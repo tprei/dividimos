@@ -12,6 +12,7 @@ import { Chip } from "@/components/ui/chip";
 import { displayNames } from "@/lib/people";
 import { cn } from "@/lib/utils";
 import { GuestClaimShareModal } from "@/components/bill/guest-claim-share-modal";
+import type { ClaimCredential } from "@/lib/claim-qr";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverDescription, PopoverTitle } from "@/components/ui/popover";
 import { haptics } from "@/hooks/use-haptics";
@@ -61,7 +62,7 @@ export function GroupMembersSection({ snapshot, meId, onDepart, settingsOnly = f
   const [shareGuest, setShareGuest] = useState<{
     guestId: string;
     guestName: string;
-    token: string;
+    credential: ClaimCredential;
     expenseTitle: string;
   } | null>(null);
   const [shareGeneration, setShareGeneration] = useState(0);
@@ -119,13 +120,13 @@ export function GroupMembersSection({ snapshot, meId, onDepart, settingsOnly = f
     setIssuingGuestId(guest.id);
     haptics.tap();
     try {
-      const { token } = await createGuestClaimToken(guest.id);
+      const { token, linkKey } = await createGuestClaimToken({ guestId: guest.id, groupId: snapshot.group.id });
       const expense = snapshot.recentExpenses.find((e) => e.id === guest.expenseId);
       const expenseTitle = expense?.title ?? snapshot.group.name;
       setShareGuest({
         guestId: guest.id,
         guestName: guest.displayName,
-        token,
+        credential: { token, linkKey },
         expenseTitle,
       });
       setShareGeneration((g) => g + 1);
@@ -406,7 +407,7 @@ export function GroupMembersSection({ snapshot, meId, onDepart, settingsOnly = f
         open={shareGuest !== null}
         onClose={() => setShareGuest(null)}
         guestName={shareGuest?.guestName ?? ""}
-        token={shareGuest?.token ?? null}
+        credential={shareGuest?.credential ?? null}
         expenseTitle={shareGuest?.expenseTitle ?? ""}
         footer={
           shareGuest !== null ? (

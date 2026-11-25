@@ -240,6 +240,7 @@ export function CounterpartyDialog({
           shareCents={inviteTarget.shareCents}
           expenseTitle={inviteTarget.expenseTitle}
           expenseId={inviteTarget.expenseId}
+          groupId={row.groupId}
         />
       )}
     </>

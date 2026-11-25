@@ -44,7 +44,7 @@ vi.mock("@/lib/sync/mutations", () => ({
 }));
 
 vi.mock("@/lib/sync/mutations-group", () => ({
-  createGuestClaimToken: vi.fn().mockResolvedValue("guest_token_123"),
+  createGuestClaimToken: vi.fn().mockResolvedValue({ token: "gst1_token", linkKey: null, expiresAt: "2099-01-01T00:00:00.000Z" }),
 }));
 
 const me: Me = {
@@ -315,7 +315,7 @@ describe("ExpenseDetail", () => {
     await user.click(within(dialog).getByRole("button", { name: "Gerar link" }));
 
     await waitFor(() => {
-      expect(createGuestClaimToken).toHaveBeenCalledWith("guest-1");
+      expect(createGuestClaimToken).toHaveBeenCalledWith({ guestId: "guest-1", groupId: "g1" });
     });
     await waitFor(() => {
       expect(refreshExpense).toHaveBeenCalledWith("e1");

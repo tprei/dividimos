@@ -12,7 +12,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { AmountHeroCard } from "@/components/shared/amount-hero-card";
-import { CLAIM_TOKEN_RE } from "@/lib/claim-qr";
+import { claimFragment, parseClaimFragment, type ClaimCredential } from "@/lib/claim-qr";
 import { createClient } from "@/lib/supabase/client";
 import { claimGuest } from "@/lib/sync/mutations-group";
 import { refreshGroup } from "@/lib/sync/refresh";
@@ -26,17 +26,17 @@ const HANDOFF_MAX_AGE_MS = 30 * 60 * 1000;
 
 
 interface ClaimState {
-  token: string | null;
+  credential: ClaimCredential | null;
   preview: ClaimPreview | null;
 }
 
 /** Read the fragment credential, then strip it from the URL unconditionally. */
-function consumeHash(): { token: string | null; hadHash: boolean } {
+function consumeHash(): { credential: ClaimCredential | null; hadHash: boolean } {
   const rawHash = window.location.hash;
   const fragment = rawHash.startsWith("#") ? rawHash.slice(1) : rawHash;
   history.replaceState(null, "", "/claim");
   return {
-    token: CLAIM_TOKEN_RE.test(fragment) ? fragment : null,
+    credential: parseClaimFragment(fragment),
     hadHash: rawHash !== "",
   };
 }
@@ -46,7 +46,7 @@ function consumeHash(): { token: string | null; hadHash: boolean } {
  * redirect to /auth. Fail closed on any storage error, wrong version, bad
  * JSON, non-credential token, or expiry.
  */
-function consumeHandoff(): string | null {
+function consumeHandoff(): ClaimCredential | null {
   let raw: string | null;
   try {
     raw = sessionStorage.getItem(HANDOFF_KEY);
@@ -55,52 +55,50 @@ function consumeHandoff(): string | null {
     return null;
   }
   if (!raw) return null;
-  let parsed: { version?: unknown; token?: unknown; storedAt?: unknown };
+  let parsed: { version?: unknown; fragment?: unknown; storedAt?: unknown };
   try {
     parsed = JSON.parse(raw);
   } catch {
     return null;
   }
-  if (parsed.version !== 1) return null;
-  if (typeof parsed.token !== "string" || !CLAIM_TOKEN_RE.test(parsed.token)) {
-    return null;
-  }
+  if (parsed.version !== 2) return null;
+  if (typeof parsed.fragment !== "string") return null;
   if (typeof parsed.storedAt !== "number") return null;
   if (Date.now() - parsed.storedAt > HANDOFF_MAX_AGE_MS) return null;
-  return parsed.token;
+  return parseClaimFragment(parsed.fragment);
 }
 
 export function ClaimPageClient() {
   const router = useRouter();
   const epochRef = useRef(0);
-  const [state, setState] = useState<ClaimState>({ token: null, preview: null });
+  const [state, setState] = useState<ClaimState>({ credential: null, preview: null });
   const [claiming, setClaiming] = useState(false);
   const [claimError, setClaimError] = useState<string | null>(null);
   const [handoffFailed, setHandoffFailed] = useState(false);
 
-  const capture = useCallback((nextToken: string | null) => {
+  const capture = useCallback((next: ClaimCredential | null) => {
     epochRef.current += 1;
     const capturedEpoch = epochRef.current;
-    if (!nextToken) {
-      setState({ token: null, preview: { kind: "not_found" } });
+    if (!next) {
+      setState({ credential: null, preview: { kind: "not_found" } });
       return;
     }
-    setState({ token: nextToken, preview: null });
+    setState({ credential: next, preview: null });
     void (async () => {
-      const preview = await previewGuestClaim(nextToken);
+      const preview = await previewGuestClaim(next.token);
       // Commit only if no newer capture superseded this one.
       if (capturedEpoch !== epochRef.current) return;
       setState((prev) =>
-        prev.token === nextToken ? { token: nextToken, preview } : prev,
+        prev.credential?.token === next.token ? { credential: next, preview } : prev,
       );
     })();
   }, []);
 
   useEffect(() => {
     const handleLocation = () => {
-      const { token, hadHash } = consumeHash();
-      if (token) {
-        capture(token);
+      const { credential, hadHash } = consumeHash();
+      if (credential) {
+        capture(credential);
         return;
       }
       // No valid credential in the fragment. A fragment-less load may be a
@@ -122,20 +120,21 @@ export function ClaimPageClient() {
   }, [capture]);
 
   // Reset transient UI whenever the captured credential changes.
-  const [prevToken, setPrevToken] = useState(state.token);
-  if (state.token !== prevToken) {
-    setPrevToken(state.token);
+  const token = state.credential?.token ?? null;
+  const [prevToken, setPrevToken] = useState(token);
+  if (token !== prevToken) {
+    setPrevToken(token);
     setHandoffFailed(false);
     setClaimError(null);
   }
 
   const handleSignIn = useCallback(() => {
-    if (!state.token) return;
+    if (!state.credential) return;
     let ok = false;
     try {
       const payload = JSON.stringify({
-        version: 1,
-        token: state.token,
+        version: 2,
+        fragment: claimFragment(state.credential),
         storedAt: Date.now(),
       });
       sessionStorage.setItem(HANDOFF_KEY, payload);
@@ -148,11 +147,12 @@ export function ClaimPageClient() {
       return;
     }
     router.replace("/auth?next=/claim");
-  }, [router, state.token]);
+  }, [router, state.credential]);
 
   const handleClaim = useCallback(async () => {
-    if (state.preview?.kind !== "ready" || !state.token) return;
-    const token = state.token;
+    if (state.preview?.kind !== "ready" || !state.credential) return;
+    const credential = state.credential;
+    const keyring = state.preview;
 
     const supabase = createClient();
     const { data: claimsData } = await supabase.auth.getClaims();
@@ -165,19 +165,19 @@ export function ClaimPageClient() {
     setClaimError(null);
 
     try {
-      const ack = await claimGuest(token);
+      const ack = await claimGuest(credential, keyring);
       haptics.success();
       await refreshGroup(ack.groupId);
-      setState((prev) => ({ token: null, preview: prev.preview }));
+      setState((prev) => ({ credential: null, preview: prev.preview }));
       router.replace(`/app/bill/${ack.expenseId}`);
     } catch (err) {
       haptics.error();
       setClaimError(ledgerErrorMessage(err));
       setClaiming(false);
     }
-  }, [handleSignIn, router, state.preview, state.token]);
+  }, [handleSignIn, router, state.preview, state.credential]);
 
-  const retryPreview = useCallback(() => capture(state.token), [capture, state.token]);
+  const retryPreview = useCallback(() => capture(state.credential), [capture, state.credential]);
 
   const { preview } = state;
 

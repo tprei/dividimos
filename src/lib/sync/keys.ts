@@ -42,6 +42,7 @@ import { decodeDirectoryKeyRows, type DirectoryKeyRow } from "@/lib/sync/ledger-
 import { type ChangedIdentity, useKeyStore } from "@/stores/key-store";
 import { getAuthGeneration, getSupabase, rpc, rpcVoid } from "./client";
 import { LedgerError } from "./errors";
+import { forgetClaimTokensSealedBefore } from "@/lib/claim-token-cache";
 
 export type TrustedKey = {
   userId: string;
@@ -416,6 +417,7 @@ export async function syncKeyrings(): Promise<void> {
   for (const group of freshGroups) {
     currentEpochs.set(group.groupId, group.currentEpoch);
   }
+  forgetClaimTokensSealedBefore(new Map(freshGroups.map((group) => [group.groupId, group.currentEpoch])));
   for (const wrap of state.wraps) {
     if (getAuthGeneration() !== auth) return;
     try {
@@ -770,6 +772,7 @@ async function rotateFromGroupState(groupId: string, userId: string, auth: numbe
   }
   if (getAuthGeneration() !== auth) return true;
   await commitEpoch(groupId, epoch, raw);
+  forgetClaimTokensSealedBefore(new Map([[groupId, epoch]]));
   clearRotationFlag(groupId);
   return true;
 }
@@ -808,7 +811,9 @@ export async function inviteeWraps(input: { groupId: string; inviteeId: string }
  * link never carries an epoch the group has moved past; null for a group
  * without a keyring.
  */
-export async function inviteLinkKeyring(groupId: string): Promise<{ linkKey: Uint8Array; sealed: Uint8Array } | null> {
+export async function inviteLinkKeyring(
+  groupId: string,
+): Promise<{ linkKey: Uint8Array; sealed: Uint8Array; epoch: number } | null> {
   await unlockedAccount();
   await syncKeyrings();
   const currentEpoch = currentEpochs.get(groupId);
@@ -819,7 +824,7 @@ export async function inviteLinkKeyring(groupId: string): Promise<{ linkKey: Uin
     if (!key) throw new LedgerError("group_locked");
     epochs.push({ epoch, key });
   }
-  return sealInviteKeyring(groupId, epochs);
+  return { ...(await sealInviteKeyring(groupId, epochs)), epoch: currentEpoch };
 }
 
 /**

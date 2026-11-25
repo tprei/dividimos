@@ -7,7 +7,8 @@ import {
   decodeUserProfileWithKey,
   decodeVendorCharge,
 } from "@/lib/ledger/decode";
-import { CLAIM_TOKEN_RE } from "@/lib/claim-qr";
+import { CLAIM_TOKEN_RE, type ClaimCredential } from "@/lib/claim-qr";
+import type { CachedClaimToken } from "@/lib/claim-token-cache";
 import { fromBase64Url, fromPgBytea, toBase64Url, toPgBytea } from "@/lib/e2ee/bytes";
 import { getAuthGeneration, rpc, rpcVoid } from "@/lib/sync/client";
 import { LedgerError, ledgerErrorMessage, type LedgerErrorCode } from "@/lib/sync/errors";
@@ -47,6 +48,11 @@ export interface GuestClaimToken {
   token: string;
   expiresAt: string;
 }
+
+export type IssuedGuestClaim = CachedClaimToken;
+
+/** What a link preview says about the keyring sealed into the link. */
+export type SealedLinkKeyring = Pick<InvitePreview, "groupId" | "currentEpoch" | "sealedKeyring">;
 
 function isObject(val: unknown): val is Record<string, unknown> {
   return typeof val === "object" && val !== null && !Array.isArray(val);
@@ -404,7 +410,7 @@ export async function deactivateInviteLink(groupId: string): Promise<void> {
 export async function joinViaLink(
   token: string,
   linkKey: string | null,
-  preview?: Pick<InvitePreview, "groupId" | "currentEpoch" | "sealedKeyring">,
+  preview?: SealedLinkKeyring,
 ): Promise<MutationAck> {
   const auth = getAuthGeneration();
   await ensureSessionAccountKeys();
@@ -425,11 +431,7 @@ export async function joinViaLink(
   return ack;
 }
 
-async function adoptLinkKeyring(
-  groupId: string,
-  linkKey: string,
-  keyring: Pick<InvitePreview, "groupId" | "currentEpoch" | "sealedKeyring">,
-): Promise<void> {
+async function adoptLinkKeyring(groupId: string, linkKey: string, keyring: SealedLinkKeyring): Promise<void> {
   if (keyring.groupId !== groupId || keyring.currentEpoch === null || keyring.sealedKeyring === null) return;
   try {
     await adoptInviteKeyring({
@@ -439,8 +441,8 @@ async function adoptLinkKeyring(
       sealed: fromPgBytea(keyring.sealedKeyring),
     });
   } catch (error) {
-    // The join stands; the group stays locked until a member releases it.
-    console.error("[join] the link's keyring could not be opened:", error);
+    // The membership stands; the group stays locked until a member releases it.
+    console.error("[link] the link's keyring could not be opened:", error);
   }
 }
 
@@ -532,17 +534,47 @@ export async function lookupUserByHandle(
   return decoded.value;
 }
 
-export async function createGuestClaimToken(guestId: string): Promise<GuestClaimToken> {
-  return await rpc("create_guest_claim_token", { p_guest_id: guestId }, decodeGuestClaimToken);
+/** Mints a claim link; a guest of a keyringed group gets the keyring sealed under the link's fragment key. */
+export function createGuestClaimToken(input: { guestId: string; groupId: string }): Promise<IssuedGuestClaim> {
+  return withCurrentEpoch(input.groupId, () => mintGuestClaimToken(input));
+}
+
+async function mintGuestClaimToken(input: { guestId: string; groupId: string }): Promise<IssuedGuestClaim> {
+  const keyring = await inviteLinkKeyring(input.groupId);
+  if (keyring === null) {
+    const issued = await rpc("create_guest_claim_token", { p_guest_id: input.guestId }, decodeGuestClaimToken);
+    return { ...issued, linkKey: null, sealedAt: null };
+  }
+  const issued = await rpc(
+    "create_guest_claim_token",
+    { p_guest_id: input.guestId, p_sealed_keyring: toPgBytea(keyring.sealed) },
+    decodeGuestClaimToken,
+  );
+  return {
+    ...issued,
+    linkKey: toBase64Url(keyring.linkKey),
+    sealedAt: { groupId: input.groupId, epoch: keyring.epoch },
+  };
 }
 
 export async function revokeGuestClaimToken(guestId: string): Promise<void> {
   await rpc("revoke_guest_claim_token", { p_guest_id: guestId }, decodeGuestId);
 }
 
-export async function claimGuest(token: string): Promise<MutationAck> {
+/**
+ * Claims a guest and, when the claim link carried its key, opens the sealed
+ * keyring the claim preview returned so the group reads at once.
+ */
+export async function claimGuest(credential: ClaimCredential, keyring: SealedLinkKeyring | null): Promise<MutationAck> {
+  const auth = getAuthGeneration();
   await ensureSessionAccountKeys();
-  const ack = await rpc("claim_guest", { p_token: token }, decodeMutationAck);
+  const ack = await rpc("claim_guest", { p_token: credential.token }, decodeMutationAck);
+  if (getAuthGeneration() === auth) {
+    if (credential.linkKey !== null && keyring !== null) await adoptLinkKeyring(ack.groupId, credential.linkKey, keyring);
+    await syncKeyrings().catch((error: unknown) => {
+      console.error("[claim] the claimed group's keyring could not be synced:", error);
+    });
+  }
   void refreshGroup(ack.groupId);
   notify(ack.eventId);
   return ack;

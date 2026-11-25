@@ -26,6 +26,7 @@ import {
 } from "./assignment-rooms";
 import { stopAllAssignmentRoomRealtime } from "./assignment-room-realtime";
 import { clearSessionCaches } from "@/lib/platform/session-caches";
+import { clearAllClaimTokens } from "@/lib/claim-token-cache";
 import { ensureAccountKeys, syncKeyrings } from "./keys";
 
 function waitForAppStoreHydration(): Promise<void> {
@@ -81,6 +82,7 @@ function sharedSignOutTeardown(signedOutUserId: string | null): void {
   stopAllAssignmentRoomRealtime();
   resetAssignmentRoomRuntime();
   clearAllAssignmentRoomCredentials();
+  clearAllClaimTokens();
   invalidateNativeRegistration();
   invalidateSyncReads();
   clearPendingVendorChargeCancellations();
@@ -143,7 +145,10 @@ export function attachAuthListener(
     advanceAuthGeneration();
     stopAllAssignmentRoomRealtime();
     resetAssignmentRoomRuntime();
-    if (previousUserId !== null) clearAllAssignmentRoomCredentials();
+    if (previousUserId !== null) {
+      clearAllAssignmentRoomCredentials();
+      clearAllClaimTokens();
+    }
     invalidateNativeRegistration();
     // Same local detach as sign-out: it kills the pending registration and
     // deletes the FCM token, so A's server row goes stale instead of
