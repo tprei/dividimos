@@ -13,6 +13,7 @@ import { useAppStore } from "@/stores/app-store";
 import { rpc, rpcVoid } from "./client";
 import { LedgerError, ledgerErrorMessage } from "./errors";
 import { loadConversation, refreshExpense, refreshGroup } from "./refresh";
+import { inviteeWraps, newGroupKeyring } from "./keys";
 import {
   createExpense,
   deleteExpense,
@@ -68,6 +69,17 @@ vi.mock("@/lib/sync/refresh", () => ({
   loadMoreExpenses: vi.fn(async () => {}),
   loadActivity: vi.fn(async () => {}),
   loadConversation: vi.fn(async () => {}),
+}));
+
+vi.mock("@/lib/sync/keys", () => ({
+  newGroupKeyring: vi.fn(async (input: { groupId: string }) => ({
+    groupId: input.groupId,
+    wraps: [],
+    commit: async () => {},
+  })),
+  inviteeWraps: vi.fn(async () => null),
+  syncKeyrings: vi.fn(async () => {}),
+  rememberContactKey: vi.fn(),
 }));
 
 const ME: Me = {
@@ -1210,6 +1222,73 @@ describe("mutations", () => {
       const ack = await createGroup("Novo Grupo", [USER_2.id]);
       expect(ack.groupId).toBe("new-g");
       expect(refreshGroup).toHaveBeenCalledWith("new-g");
+    });
+
+    it("keeps the new group's epoch key only after the server accepts the keyed group", async () => {
+      const wrap = { epoch: 1, recipientId: ME.id, recipientGeneration: 1, sealed: "\\x00" };
+      const commit = vi.fn(async () => {});
+      vi.mocked(newGroupKeyring).mockResolvedValueOnce({ groupId: "g-keyed", wraps: [wrap], commit });
+      vi.mocked(rpc).mockRejectedValueOnce(new LedgerError("incomplete_wraps"));
+      await expect(createGroup("Recusado", [USER_2.id])).rejects.toMatchObject({ code: "incomplete_wraps" });
+      expect(commit).not.toHaveBeenCalled();
+
+      vi.mocked(newGroupKeyring).mockResolvedValueOnce({ groupId: "g-keyed", wraps: [wrap], commit });
+      vi.mocked(rpc).mockResolvedValueOnce({ groupId: "g-keyed", ledgerVersion: 1, eventId: 5 });
+      await createGroup("Aceito", [USER_2.id]);
+      expect(rpc).toHaveBeenLastCalledWith(
+        "create_group",
+        { p_group_id: "g-keyed", p_name: "Aceito", p_member_ids: [USER_2.id], p_wraps: [wrap] },
+        expect.any(Function),
+      );
+      expect(commit).toHaveBeenCalledTimes(1);
+    });
+
+    it("opens an existing DM without minting keys and mints them only when the server asks", async () => {
+      useAppStore.setState({ me: ME });
+      const commit = vi.fn(async () => {});
+      const wrap = { epoch: 1, recipientId: USER_2.id, recipientGeneration: 1, sealed: "\\x03" };
+
+      vi.mocked(rpc).mockResolvedValueOnce({ groupId: "dm-old", ledgerVersion: 1, eventId: null, created: false });
+      await getOrCreateDm(USER_2.id);
+      expect(newGroupKeyring).not.toHaveBeenCalled();
+      expect(rpc).toHaveBeenLastCalledWith(
+        "get_or_create_dm",
+        { p_user_id: USER_2.id, p_wraps: null },
+        expect.any(Function),
+      );
+
+      vi.mocked(newGroupKeyring).mockResolvedValueOnce({ groupId: "dm-new", wraps: [wrap], commit });
+      vi.mocked(rpc)
+        .mockRejectedValueOnce(new LedgerError("keyring_required"))
+        .mockResolvedValueOnce({ groupId: "dm-new", ledgerVersion: 1, eventId: 9, created: true });
+      await getOrCreateDm(USER_2.id);
+      expect(rpc).toHaveBeenLastCalledWith(
+        "get_or_create_dm",
+        { p_user_id: USER_2.id, p_wraps: [wrap], p_group_id: "dm-new" },
+        expect.any(Function),
+      );
+      expect(commit).toHaveBeenCalledTimes(1);
+    });
+
+    it("sends the invitee's wraps, or null for a group without a keyring", async () => {
+      const wrap = { epoch: 1, recipientId: USER_2.id, recipientGeneration: 2, sealed: "\\x01" };
+      vi.mocked(inviteeWraps).mockResolvedValueOnce([wrap]);
+      vi.mocked(rpc).mockResolvedValueOnce({ groupId: "g1", ledgerVersion: 1, eventId: 101 });
+      await inviteMember("g1", USER_2.id);
+      expect(rpc).toHaveBeenLastCalledWith(
+        "invite_member",
+        { p_group_id: "g1", p_user_id: USER_2.id, p_wraps: [wrap] },
+        expect.any(Function),
+      );
+
+      vi.mocked(inviteeWraps).mockResolvedValueOnce(null);
+      vi.mocked(rpc).mockResolvedValueOnce({ groupId: "g1", ledgerVersion: 1, eventId: 102 });
+      await inviteMember("g1", USER_2.id);
+      expect(rpc).toHaveBeenLastCalledWith(
+        "invite_member",
+        { p_group_id: "g1", p_user_id: USER_2.id, p_wraps: null },
+        expect.any(Function),
+      );
     });
 
     it("invites, accepts, and declines membership", async () => {

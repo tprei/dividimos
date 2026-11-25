@@ -1,13 +1,4 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
 import { test, expect } from "../fixtures";
-
-async function createInviteLink(client: SupabaseClient, groupId: string): Promise<string> {
-  const { data, error } = await client.rpc("create_invite_link", { p_group_id: groupId });
-  if (error) throw new Error(`create_invite_link failed: ${error.message}`);
-  const token = (data as { token?: unknown } | null)?.token;
-  if (typeof token !== "string") throw new Error("create_invite_link returned no token");
-  return token;
-}
 
 test.describe("Security: invite links respect blocks and removals", () => {
   test("a user blocked by the group creator cannot enter through another member's link", async ({
@@ -23,7 +14,7 @@ test.describe("Security: invite links respect blocks and removals", () => {
     const anaClient = await seed.authenticateAs(ana.id);
     const { error: blockError } = await anaClient.rpc("block_user", { p_user_id: bruno.id });
     expect(blockError).toBeNull();
-    const token = await createInviteLink(await seed.authenticateAs(carol.id), group.id);
+    const { token } = await seed.createInviteLink(carol.id, group.id);
 
     const { context, page } = await newSession(bruno);
     await page.goto(`/join/${token}`);
@@ -54,7 +45,7 @@ test.describe("Security: invite links respect blocks and removals", () => {
     const sockpuppet = await seed.createUser({ name: "Conta Nova" });
     const group = await seed.createGroup(ana.id, [carol.id], "Grupo sem a Carol");
 
-    const token = await createInviteLink(await seed.authenticateAs(carol.id), group.id);
+    const { token } = await seed.createInviteLink(carol.id, group.id);
     const anaClient = await seed.authenticateAs(ana.id);
     const { error: removeError } = await anaClient.rpc("remove_member", {
       p_group_id: group.id,

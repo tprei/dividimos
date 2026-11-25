@@ -50,8 +50,7 @@ test.describe("Expenses with a pending invitee", () => {
     const bob = await seed.createUser({ name: "Bob Recusa" });
 
     const group = await seed.createGroup(alice.id, [], "Grupo Recusa");
-    const aliceClient = await seed.authenticateAs(alice.id);
-    await aliceClient.rpc("invite_member", { p_group_id: group.id, p_user_id: bob.id });
+    await seed.inviteMember(alice.id, group.id, bob.id);
 
     const expense = await seed.createExpense(group.id, alice.id, [alice.id, bob.id], {
       title: "Conta recusada",

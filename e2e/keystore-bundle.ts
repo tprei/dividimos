@@ -1,5 +1,4 @@
 import path from "node:path";
-import { build } from "vite";
 
 let built: Promise<string> | null = null;
 
@@ -16,6 +15,7 @@ export function keystoreBundle(): Promise<string> {
 async function buildKeystoreBundle(): Promise<string> {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   if (!supabaseUrl) throw new Error("bundling the keystore needs NEXT_PUBLIC_SUPABASE_URL");
+  const { build } = await import("vite");
   const root = path.resolve(__dirname, "..");
   const output = await build({
     configFile: false,

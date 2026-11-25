@@ -27,18 +27,30 @@ import {
   currentEpochKey,
   ensureAccountKeys,
   identitiesFor,
+  inviteeWraps,
   keyringWrapsForMembers,
+  newGroupKeyring,
+  rememberContactKey,
   releaseReshare,
   syncKeyrings,
   type WrapInput,
 } from "./keys";
 import { useKeyStore } from "@/stores/key-store";
 
-const authState = vi.hoisted(() => ({ generation: 0 }));
+const authState = vi.hoisted((): { generation: number; sessionUserId: string | null } => ({
+  generation: 0,
+  sessionUserId: null,
+}));
 vi.mock("@/lib/sync/client", () => ({
   rpc: vi.fn(),
   rpcVoid: vi.fn(),
-  getSupabase: vi.fn(),
+  getSupabase: () => ({
+    auth: {
+      getSession: async () => ({
+        data: { session: authState.sessionUserId === null ? null : { user: { id: authState.sessionUserId } } },
+      }),
+    },
+  }),
   getAuthGeneration: () => authState.generation,
   advanceAuthGeneration: () => {
     authState.generation += 1;
@@ -115,6 +127,7 @@ describe("keys", () => {
   beforeEach(async () => {
     vi.clearAllMocks();
     authState.generation = ++testRun;
+    authState.sessionUserId = ME;
     useKeyStore.getState().reset();
     await wipeKeystore();
   });
@@ -172,6 +185,63 @@ describe("keys", () => {
     expect(useKeyStore.getState().status).toBe("ready");
     expect(useKeyStore.getState().account?.generation).toBe(3);
     expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it("shares one key check between concurrent callers, so a first device registers once", async () => {
+    respondWith({
+      get_account_keys: () => [],
+      register_account_keys: () => ({ generation: 1, deviceId: DEVICE_ID }),
+    });
+
+    await Promise.all([ensureAccountKeys(ME), ensureAccountKeys(ME)]);
+
+    const registrations = vi.mocked(rpc).mock.calls.filter((call) => call[0] === "register_account_keys");
+    expect(registrations).toHaveLength(1);
+    expect(useKeyStore.getState().status).toBe("ready");
+  });
+
+  it("lets a write on a cold load wait for the session's keys instead of failing", async () => {
+    const mine = await makeKeys();
+    await saveAccountBundle({
+      userId: ME,
+      generation: 1,
+      bundle: accountBundleBytes(ME, 1, mine.identity.privatePkcs8, mine.encryption.privatePkcs8),
+    });
+    respondWith({ get_account_keys: () => [keyRow({ userId: ME, generation: 1, keys: mine })] });
+
+    const pending = await newGroupKeyring({ groupId: G1, memberIds: [] });
+
+    expect(pending.wraps.map((wrap) => wrap.recipientId)).toEqual([ME]);
+    expect(useKeyStore.getState().status).toBe("ready");
+  });
+
+  it("refuses a write with account_locked when this device cannot open the account", async () => {
+    const mine = await makeKeys();
+    respondWith({ get_account_keys: () => [keyRow({ userId: ME, generation: 1, keys: mine })] });
+
+    await expect(newGroupKeyring({ groupId: G1, memberIds: [] })).rejects.toMatchObject({
+      code: "account_locked",
+    });
+    expect(useKeyStore.getState().status).toBe("needs_unlock");
+  });
+
+  it("never wraps with another account's keys left in memory", async () => {
+    const mine = await makeKeys();
+    const theirs = await makeKeys();
+    await saveAccountBundle({
+      userId: OTHER,
+      generation: 1,
+      bundle: accountBundleBytes(OTHER, 1, theirs.identity.privatePkcs8, theirs.encryption.privatePkcs8),
+    });
+    const stale = await loadAccount(OTHER);
+    if (!stale) throw new Error("expected the other account to load");
+    useKeyStore.getState().setAccount(stale);
+    respondWith({ get_account_keys: () => [keyRow({ userId: ME, generation: 1, keys: mine })] });
+
+    await expect(newGroupKeyring({ groupId: G1, memberIds: [] })).rejects.toMatchObject({
+      code: "account_locked",
+    });
+    expect(useKeyStore.getState().account).toBeNull();
   });
 
   it("reports unsupported when the device cannot do E2EE", async () => {
@@ -393,5 +463,118 @@ describe("keys", () => {
     expect(await loadEpochKeyBytes({ groupId: G1, epoch: 1 })).toBeNull();
     expect(useKeyStore.getState().lockedGroupIds).toEqual([]);
     expect(useKeyStore.getState().pendingReshares).toEqual({});
+  });
+
+  it("mints one epoch-1 key wrapped once per member and keeps it only on commit", async () => {
+    const mine = await useLocalAccount();
+    const theirs = await makeKeys();
+    respondWith({
+      get_account_keys: () => [
+        keyRow({ userId: ME, generation: 1, keys: mine }),
+        keyRow({ userId: OTHER, generation: 1, keys: theirs }),
+      ],
+    });
+
+    const pending = await newGroupKeyring({ groupId: G1, memberIds: [OTHER, ME, OTHER] });
+
+    expect(pending.wraps.map((wrap) => [wrap.recipientId, wrap.epoch])).toEqual([
+      [ME, 1],
+      [OTHER, 1],
+    ]);
+    expect(await loadEpochKeyBytes({ groupId: G1, epoch: 1 })).toBeNull();
+    const theirWrap = pending.wraps.find((wrap) => wrap.recipientId === OTHER);
+    if (!theirWrap) throw new Error("expected a wrap for the member");
+    const opened = await hpkeOpen({
+      recipientKey: await importDecryptionKey(theirs.encryption.privatePkcs8),
+      recipientPublicRaw: theirs.encryption.publicRaw,
+      info: utf8(KEYRING_WRAP_INFO),
+      aad: keyringWrapAad(G1, 1, OTHER, 1),
+      sealed: fromPgBytea(theirWrap.sealed),
+    });
+
+    await pending.commit();
+
+    const stored = await loadEpochKeyBytes({ groupId: G1, epoch: 1 });
+    expect(stored !== null && equalBytes(stored, opened)).toBe(true);
+    await expect(currentEpochKey(G1)).resolves.toEqual({ epoch: 1, key: expect.anything() });
+  });
+
+  it("re-syncs keyrings once and wraps nothing for a group that has no keyring", async () => {
+    await useLocalAccount();
+    respondWith({ get_my_keyring_state: () => ({ groups: [], wraps: [], pending: [] }) });
+    await syncKeyrings();
+    vi.mocked(rpc).mockClear();
+
+    await expect(inviteeWraps({ groupId: G1, inviteeId: OTHER })).resolves.toBeNull();
+    expect(vi.mocked(rpc).mock.calls.map((call) => call[0])).toEqual(["get_my_keyring_state"]);
+  });
+
+  it("wraps every held epoch for the invitee and refuses an invitee without keys", async () => {
+    await useLocalAccount();
+    const theirs = await makeKeys();
+    await saveEpochKey({ groupId: G1, epoch: 1, raw: utf8("0123456789abcdef0123456789abcdef") });
+    await saveEpochKey({ groupId: G1, epoch: 2, raw: utf8("fedcba9876543210fedcba9876543210") });
+    respondWith({
+      get_my_keyring_state: () => ({
+        groups: [{ groupId: G1, currentEpoch: 2, rotationRequiredAt: null }],
+        wraps: [],
+        pending: [],
+      }),
+    });
+    await syncKeyrings();
+
+    respondWith({ get_account_keys: () => [] });
+    await expect(inviteeWraps({ groupId: G1, inviteeId: OTHER })).rejects.toMatchObject({
+      code: "recipient_has_no_keys",
+    });
+
+    respondWith({ get_account_keys: () => [keyRow({ userId: OTHER, generation: 3, keys: theirs })] });
+    const wraps = await inviteeWraps({ groupId: G1, inviteeId: OTHER });
+    expect(wraps?.map((wrap) => [wrap.epoch, wrap.recipientId, wrap.recipientGeneration])).toEqual([
+      [1, OTHER, 3],
+      [2, OTHER, 3],
+    ]);
+  });
+
+  it("wraps for a new contact through the key their handle lookup returned, within one session", async () => {
+    const mine = await useLocalAccount();
+    const theirs = await makeKeys();
+    rememberContactKey(OTHER, {
+      generation: 2,
+      identityPublicKey: toPgBytea(theirs.identity.publicRaw),
+      encryptionPublicKey: toPgBytea(theirs.encryption.publicRaw),
+      endorsement: null,
+    });
+    respondWith({ get_account_keys: () => [keyRow({ userId: ME, generation: 1, keys: mine })] });
+
+    const pending = await newGroupKeyring({ groupId: G1, memberIds: [OTHER] });
+    expect(pending.wraps.map((wrap) => [wrap.recipientId, wrap.recipientGeneration])).toEqual([
+      [ME, 1],
+      [OTHER, 2],
+    ]);
+
+    advanceAuthGeneration();
+    await expect(newGroupKeyring({ groupId: G2, memberIds: [OTHER] })).rejects.toMatchObject({
+      code: "recipient_has_no_keys",
+    });
+  });
+
+  it("keeps a group this device created while a keyring sync was reading", async () => {
+    const mine = await useLocalAccount();
+    const read = Promise.withResolvers<unknown>();
+    vi.mocked(rpc).mockImplementation(async (name: string, _args: unknown, decode: DecodeFn) => {
+      const raw = name === "get_my_keyring_state" ? await read.promise : [keyRow({ userId: ME, generation: 1, keys: mine })];
+      const decoded = decode(raw);
+      if (!decoded.ok) throw new LedgerError("invalid_wire");
+      return decoded.value;
+    });
+
+    const sync = syncKeyrings();
+    const pending = await newGroupKeyring({ groupId: G1, memberIds: [] });
+    await pending.commit();
+    read.resolve({ groups: [], wraps: [], pending: [] });
+    await sync;
+
+    await expect(currentEpochKey(G1)).resolves.toEqual({ epoch: 1, key: expect.anything() });
   });
 });

@@ -11,11 +11,12 @@ import {
   pgBytea,
   type Path,
 } from "@/lib/ledger/decode-expense";
-import type { WireIssue } from "@/types/ledger";
+import type { ActiveAccountKey, WireIssue } from "@/types/ledger";
 import { equalBytes, fromPgBytea, toPgBytea, utf8 } from "@/lib/e2ee/bytes";
 import { deviceLabel } from "@/lib/e2ee/device-label";
 import { generateEncryptionKeyPair, hpkeOpen, hpkeSeal } from "@/lib/e2ee/hpke";
 import { generateIdentityKeyPair, verifySignature } from "@/lib/e2ee/identity";
+import { generateSymmetricKeyBytes } from "@/lib/e2ee/aead";
 import {
   getPin,
   loadAccount,
@@ -35,7 +36,7 @@ import {
 import { detectE2eeSupport } from "@/lib/e2ee/support";
 import { decodeDirectoryKeyRows, type DirectoryKeyRow } from "@/lib/sync/ledger-wire";
 import { type ChangedIdentity, useKeyStore } from "@/stores/key-store";
-import { getAuthGeneration, rpc, rpcVoid } from "./client";
+import { getAuthGeneration, getSupabase, rpc, rpcVoid } from "./client";
 import { LedgerError } from "./errors";
 
 export type TrustedKey = {
@@ -176,6 +177,11 @@ function decodeMyKeyringState(
 // truth for currentEpochKey and releaseReshare between syncs.
 const currentEpochs = new Map<string, number>();
 
+// A group this device created after a sync's read started is missing from
+// that read; the stamp keeps the sync from forgetting it.
+let keyringClock = 0;
+const localEpochStamps = new Map<string, number>();
+
 const epochKeyCache = new Map<string, { generation: number; key: CryptoKey }>();
 
 function epochsThrough(epoch: number): number[] {
@@ -210,20 +216,38 @@ async function registerGeneration(userId: string): Promise<UnlockedAccount | nul
   return account;
 }
 
-export async function ensureAccountKeys(userId: string): Promise<void> {
-  useKeyStore.getState().setUserId(userId);
+// The shell, the auth listener and a key-dependent write can all ask for the
+// account at once; sharing one run per (auth generation, user) keeps a first
+// device from registering two generations.
+const ensuring = new Map<string, Promise<void>>();
+
+export function ensureAccountKeys(userId: string): Promise<void> {
+  const runKey = `${getAuthGeneration()}:${userId}`;
+  const inFlight = ensuring.get(runKey);
+  if (inFlight) return inFlight;
+  const run = ensureAccountKeysOnce(userId).finally(() => ensuring.delete(runKey));
+  ensuring.set(runKey, run);
+  return run;
+}
+
+async function ensureAccountKeysOnce(userId: string): Promise<void> {
+  const auth = getAuthGeneration();
+  const store = useKeyStore.getState();
+  if (store.account !== null && store.account.userId !== userId) store.setAccount(null);
+  store.setUserId(userId);
   const support = await detectE2eeSupport();
+  if (getAuthGeneration() !== auth) return;
   if (!support.ok) {
     useKeyStore.getState().setStatus("unsupported");
     return;
   }
   const local = await loadAccount(userId);
+  if (getAuthGeneration() !== auth) return;
   if (local) {
     useKeyStore.getState().setAccount(local);
     useKeyStore.getState().setStatus("ready");
     return;
   }
-  const auth = getAuthGeneration();
   const rows = await fetchDirectoryRows([userId]);
   if (getAuthGeneration() !== auth) return;
   const active = rows.find((row) => row.userId === userId && row.supersededAt === null);
@@ -235,6 +259,24 @@ export async function ensureAccountKeys(userId: string): Promise<void> {
     return;
   }
   useKeyStore.getState().setStatus("needs_unlock");
+}
+
+/**
+ * The signed-in account's keys for a write that needs them. A write can race
+ * the shell's key check on a cold load, or run on a page outside the shell,
+ * so it joins (or starts) the same check instead of failing. Keys of any
+ * other account never sign or wrap for this session.
+ */
+async function unlockedAccount(): Promise<UnlockedAccount> {
+  const { data } = await getSupabase().auth.getSession();
+  const userId = data.session?.user.id;
+  if (!userId) throw new LedgerError("unauthenticated");
+  const loaded = useKeyStore.getState().account;
+  if (loaded?.userId === userId) return loaded;
+  await ensureAccountKeys(userId);
+  const account = useKeyStore.getState().account;
+  if (account?.userId !== userId) throw new LedgerError("account_locked");
+  return account;
 }
 
 export async function fetchDirectoryRows(userIds: readonly string[]): Promise<DirectoryKeyRow[]> {
@@ -270,9 +312,15 @@ export async function syncKeyrings(): Promise<void> {
   const account = useKeyStore.getState().account;
   if (!account) return;
   const auth = getAuthGeneration();
+  const startedAt = ++keyringClock;
   const state = await rpc("get_my_keyring_state", {}, decodeMyKeyringState);
   if (getAuthGeneration() !== auth) return;
-  currentEpochs.clear();
+  const serverGroups = new Set(state.groups.map((group) => group.groupId));
+  for (const groupId of [...currentEpochs.keys()]) {
+    if (serverGroups.has(groupId)) continue;
+    if ((localEpochStamps.get(groupId) ?? 0) > startedAt) continue;
+    currentEpochs.delete(groupId);
+  }
   for (const group of state.groups) {
     currentEpochs.set(group.groupId, group.currentEpoch);
   }
@@ -328,6 +376,27 @@ export async function epochKey(groupId: string, epoch: number): Promise<CryptoKe
   return key;
 }
 
+// The directory hides people who share no group with the caller, so the
+// active key a handle lookup returned is the only way to wrap for a new
+// contact. Kept per auth generation; the server stays the source of the key.
+const contactKeys = new Map<string, { auth: number; row: DirectoryKeyRow }>();
+
+export function rememberContactKey(userId: string, key: ActiveAccountKey | null): void {
+  if (key === null) return;
+  contactKeys.set(userId, {
+    auth: getAuthGeneration(),
+    row: {
+      userId,
+      generation: key.generation,
+      identityPublicKey: key.identityPublicKey,
+      encryptionPublicKey: key.encryptionPublicKey,
+      endorsement: key.endorsement,
+      createdAt: new Date().toISOString(),
+      supersededAt: null,
+    },
+  });
+}
+
 export async function identitiesFor(userIds: string[]): Promise<Map<string, IdentityView>> {
   const views = new Map<string, IdentityView>();
   const changed: Record<string, ChangedIdentity> = {};
@@ -335,6 +404,10 @@ export async function identitiesFor(userIds: string[]): Promise<Map<string, Iden
   if (unique.length === 0) return views;
   const auth = getAuthGeneration();
   const rows = await fetchDirectoryRows(unique);
+  for (const userId of unique) {
+    const remembered = contactKeys.get(userId);
+    if (remembered?.auth === auth && !rows.some((row) => row.userId === userId)) rows.push(remembered.row);
+  }
   const rowsByUser = new Map<string, DirectoryKeyRow[]>();
   for (const row of rows) {
     const existing = rowsByUser.get(row.userId);
@@ -484,4 +557,42 @@ export async function keyringWrapsForMembers(input: {
     });
   }
   return wraps;
+}
+
+export type PendingGroupKeyring = { groupId: string; wraps: WrapInput[]; commit: () => Promise<void> };
+
+/**
+ * Mints the epoch-1 key for a group this device is about to create and wraps
+ * it for every member (the creator included). `commit` stores the key locally
+ * and must run only after the server accepted the group with these wraps.
+ */
+export async function newGroupKeyring(input: {
+  groupId: string;
+  memberIds: string[];
+}): Promise<PendingGroupKeyring> {
+  const account = await unlockedAccount();
+  const raw = generateSymmetricKeyBytes();
+  const memberIds = [...new Set([account.userId, ...input.memberIds])];
+  const wraps = await keyringWrapsForMembers({ groupId: input.groupId, epoch: 1, raw, memberIds });
+  return {
+    groupId: input.groupId,
+    wraps,
+    commit: async () => {
+      await saveEpochKey({ groupId: input.groupId, epoch: 1, raw });
+      currentEpochs.set(input.groupId, 1);
+      localEpochStamps.set(input.groupId, ++keyringClock);
+    },
+  };
+}
+
+/** Wraps every epoch this device holds for a group to the invitee's trusted key. */
+export async function inviteeWraps(input: { groupId: string; inviteeId: string }): Promise<WrapInput[] | null> {
+  await unlockedAccount();
+  if (!currentEpochs.has(input.groupId)) await syncKeyrings();
+  const currentEpoch = currentEpochs.get(input.groupId);
+  if (currentEpoch === undefined) return null;
+  const identity = (await identitiesFor([input.inviteeId])).get(input.inviteeId);
+  if (!identity) throw new LedgerError("recipient_has_no_keys");
+  if (identity.trusted === null) throw new LedgerError("identity_changed");
+  return wrapEpochsFor({ groupId: input.groupId, recipient: identity.trusted, epochs: epochsThrough(currentEpoch) });
 }
