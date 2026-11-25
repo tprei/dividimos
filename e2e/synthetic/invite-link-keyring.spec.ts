@@ -55,4 +55,36 @@ test.describe("Invite links carry the group keyring", () => {
 
     await context.close();
   });
+
+  test("a first-time joiner gets account keys before entering a keyringed group", async ({
+    seed,
+    newSession,
+    adminClient,
+  }) => {
+    const ana = await seed.createUser({ name: "Ana Estreia" });
+    const bruno = await seed.createUser({ name: "Bruno Estreante", onboarded: false });
+    expect(bruno.accountKeys).toBeNull();
+    const group = await seed.createGroup(ana.id, [], "Grupo da estreia");
+    const { token, linkKey } = await seed.createInviteLink(ana.id, group.id);
+
+    const { context, page } = await newSession(bruno);
+    await page.goto(`/join/${token}#${linkKey}`);
+    await page.getByRole("button", { name: "Entrar no grupo" }).click();
+
+    await expect
+      .poll(
+        async () => {
+          const { data } = await adminClient
+            .from("keyring_wraps")
+            .select("epoch")
+            .eq("group_id", group.id)
+            .eq("recipient_id", bruno.id);
+          return data;
+        },
+        { timeout: 15000 },
+      )
+      .toEqual([{ epoch: 1 }]);
+
+    await context.close();
+  });
 });
