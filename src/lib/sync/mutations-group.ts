@@ -18,7 +18,9 @@ import {
   inviteLinkKeyring,
   newGroupKeyring,
   rememberContactKey,
+  rotateGroupIfRequired,
   syncKeyrings,
+  withCurrentEpoch,
 } from "@/lib/sync/keys";
 import { refreshGroup } from "@/lib/sync/refresh";
 import { useAppStore } from "@/stores/app-store";
@@ -242,6 +244,10 @@ export async function leaveGroup(groupId: string): Promise<MutationAck> {
 export async function removeMember(groupId: string, userId: string): Promise<MutationAck> {
   const ack = await rpc("remove_member", { p_group_id: groupId, p_user_id: userId }, decodeMutationAck);
   void refreshGroup(groupId);
+  // The removed member still holds the current key; the remover moves the group past it now.
+  void rotateGroupIfRequired(groupId).catch((error: unknown) => {
+    console.error("[keyring] the group could not move to a new key after a removal:", error);
+  });
   notify(ack.eventId);
   return ack;
 }
@@ -358,7 +364,15 @@ export function dmErrorMessage(error: unknown): string {
 export type CreatedInviteLink = InviteLink & { linkKey: string | null };
 
 /** Mints a link whose fragment key opens the group's keyring; groups without a keyring get no key. */
-export async function createInviteLink(
+export function createInviteLink(
+  groupId: string,
+  expiresAt: string | null,
+  maxUses: number | null,
+): Promise<CreatedInviteLink> {
+  return withCurrentEpoch(groupId, () => mintInviteLink(groupId, expiresAt, maxUses));
+}
+
+async function mintInviteLink(
   groupId: string,
   expiresAt: string | null,
   maxUses: number | null,

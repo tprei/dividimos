@@ -35,7 +35,10 @@ import {
   newGroupKeyring,
   rememberContactKey,
   releaseReshare,
+  requestKeyringSync,
+  rotateGroupIfRequired,
   syncKeyrings,
+  withCurrentEpoch,
   type WrapInput,
 } from "./keys";
 import { useKeyStore } from "@/stores/key-store";
@@ -650,5 +653,129 @@ describe("keys", () => {
 
     await expect(inviteLinkKeyring(G1)).resolves.toBeNull();
     await expect(inviteLinkKeyring(G2)).rejects.toMatchObject({ code: "group_locked" });
+  });
+
+  describe("rotation", () => {
+    const FLAGGED_AT = "2026-11-02T00:00:00.000Z";
+
+    async function flagGroupFor(mine: Generated, myStatus: "invited" | "accepted") {
+      const theirs = await makeKeys();
+      respondWith({
+        get_my_keyring_state: () => ({
+          groups: [{ groupId: G1, currentEpoch: 1, rotationRequiredAt: FLAGGED_AT }],
+          wraps: [],
+          pending: [],
+        }),
+        get_group_keyring_state: () => ({
+          currentEpoch: 1,
+          rotationRequiredAt: FLAGGED_AT,
+          members: [
+            { userId: ME, status: myStatus, generation: 1 },
+            { userId: OTHER, status: "invited", generation: 1 },
+          ],
+          pending: [],
+          myWraps: [],
+        }),
+        get_account_keys: () => [
+          keyRow({ userId: ME, generation: 1, keys: mine }),
+          keyRow({ userId: OTHER, generation: 1, keys: theirs }),
+        ],
+      });
+      await syncKeyrings();
+    }
+
+    it("moves a flagged group to a new epoch wrapped for everyone still in it", async () => {
+      await flagGroupFor(await useLocalAccount(), "accepted");
+      expect(useKeyStore.getState().rotationRequiredGroupIds).toEqual([G1]);
+
+      await expect(rotateGroupIfRequired(G1)).resolves.toBe(true);
+
+      expect(rpcVoid).toHaveBeenCalledWith("rotate_group_epoch", {
+        p_group_id: G1,
+        p_expected_epoch: 1,
+        p_wraps: [
+          expect.objectContaining({ epoch: 2, recipientId: ME, recipientGeneration: 1 }),
+          expect.objectContaining({ epoch: 2, recipientId: OTHER, recipientGeneration: 1 }),
+        ],
+      });
+      await expect(currentEpochKey(G1)).resolves.toEqual({ epoch: 2, key: expect.anything() });
+      expect(useKeyStore.getState().rotationRequiredGroupIds).toEqual([]);
+    });
+
+    it("leaves the rotation to a member when this account is only invited", async () => {
+      await flagGroupFor(await useLocalAccount(), "invited");
+
+      await expect(rotateGroupIfRequired(G1)).resolves.toBe(false);
+
+      expect(rpcVoid).not.toHaveBeenCalledWith("rotate_group_epoch", expect.anything());
+    });
+
+    it("keeps no key of its own when another member rotated first", async () => {
+      await flagGroupFor(await useLocalAccount(), "accepted");
+      vi.mocked(rpcVoid).mockRejectedValueOnce(new LedgerError("stale_epoch"));
+      vi.mocked(rpc).mockClear();
+
+      await expect(rotateGroupIfRequired(G1)).resolves.toBe(false);
+
+      expect(rpc).toHaveBeenCalledWith("get_my_keyring_state", {}, expect.any(Function));
+      await expect(loadEpochKeyBytes({ groupId: G1, epoch: 2 })).resolves.toBeNull();
+      await expect(currentEpochKey(G1)).rejects.toMatchObject({ code: "group_locked" });
+    });
+
+    it("reads the members again when someone joined between the read and the rotation", async () => {
+      await flagGroupFor(await useLocalAccount(), "accepted");
+      vi.mocked(rpcVoid).mockRejectedValueOnce(new LedgerError("incomplete_wraps"));
+      vi.mocked(rpc).mockClear();
+
+      await expect(rotateGroupIfRequired(G1)).resolves.toBe(true);
+
+      const stateReads = vi.mocked(rpc).mock.calls.filter((call) => call[0] === "get_group_keyring_state");
+      expect(stateReads).toHaveLength(2);
+      await expect(currentEpochKey(G1)).resolves.toEqual({ epoch: 2, key: expect.anything() });
+    });
+
+    it("writes once more after rotating a group the server refused to write into", async () => {
+      await flagGroupFor(await useLocalAccount(), "accepted");
+      const write = vi
+        .fn<() => Promise<string>>()
+        .mockRejectedValueOnce(new LedgerError("epoch_rotation_required"))
+        .mockResolvedValueOnce("written");
+
+      await expect(withCurrentEpoch(G1, write)).resolves.toBe("written");
+
+      expect(write).toHaveBeenCalledTimes(2);
+      expect(rpcVoid).toHaveBeenCalledWith("rotate_group_epoch", expect.objectContaining({ p_expected_epoch: 1 }));
+    });
+
+    it("passes any other refusal through without writing again", async () => {
+      await flagGroupFor(await useLocalAccount(), "accepted");
+      const write = vi.fn<() => Promise<string>>().mockRejectedValue(new LedgerError("stale_version"));
+
+      await expect(withCurrentEpoch(G1, write)).rejects.toMatchObject({ code: "stale_version" });
+
+      expect(write).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it("runs one sync for a burst of keyring broadcasts plus one for what arrived during it", async () => {
+    await useLocalAccount();
+    const { promise: firstRead, resolve: release } = Promise.withResolvers<void>();
+    let reads = 0;
+    vi.mocked(rpc).mockImplementation(async (name: string, _args: unknown, decode: DecodeFn) => {
+      if (name !== "get_my_keyring_state") throw new LedgerError("unknown");
+      reads += 1;
+      if (reads === 1) await firstRead;
+      const decoded = decode({ groups: [], wraps: [], pending: [] });
+      if (!decoded.ok) throw new LedgerError("invalid_wire");
+      return decoded.value;
+    });
+
+    const drained = requestKeyringSync();
+    void requestKeyringSync();
+    void requestKeyringSync();
+    release();
+    await drained;
+
+    expect(reads).toBe(2);
   });
 });

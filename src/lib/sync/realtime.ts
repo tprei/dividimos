@@ -16,6 +16,7 @@ import { catchUpBootstrap } from "./bootstrap";
 import { handleBlocksChanged } from "./user-blocks";
 import { getAuthGeneration, getSupabase } from "./client";
 import { refreshGroup, refreshMyOpenAssignmentRooms } from "./refresh";
+import { requestKeyringSync } from "./keys";
 
 interface LedgerBroadcastPayload {
   group_id: string;
@@ -318,6 +319,9 @@ export function startRealtime(): () => void {
           // coalesced group refresh; never a per-event query burst.
           void refreshGroup(id).catch(() => {});
         })
+        .on("broadcast", { event: "keyring" }, () => {
+          if (getAuthGeneration() === authGeneration) void requestKeyringSync();
+        })
         .subscribe((status) => {
           if (getAuthGeneration() !== authGeneration) return;
           handleRecovery(status);
@@ -352,6 +356,9 @@ export function startRealtime(): () => void {
           })
           .on("broadcast", { event: "blocks_changed" }, () => {
             handleBlocksChanged();
+          })
+          .on("broadcast", { event: "keyring" }, () => {
+            if (getAuthGeneration() === authGeneration) void requestKeyringSync();
           })
           .subscribe((status) => {
             if (getAuthGeneration() !== authGeneration) return;

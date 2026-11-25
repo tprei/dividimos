@@ -18,6 +18,8 @@ import {
   subscribeChat,
 } from "./realtime";
 import { refreshGroup, refreshMyOpenAssignmentRooms } from "./refresh";
+import { requestKeyringSync } from "./keys";
+vi.mock("./keys", () => ({ requestKeyringSync: vi.fn() }));
 const authState = vi.hoisted(() => ({ generation: 0 }));
 vi.mock("./client", () => ({
   getSupabase: vi.fn(),
@@ -612,6 +614,17 @@ describe("startRealtime", () => {
     channel.emit("membership", null);
 
     expect(bootstrapReads()).toBe(0);
+  });
+
+  it("asks for one keyring sync when a group or the user topic announces a keyring change", () => {
+    useAppStore.setState({ me: meUser, groupOrder: ["group-1"] });
+    stop = startRealtime();
+
+    groupChannel("group-1").emit("keyring", { group_id: "group-1" });
+    userChannel(meUser.id).emit("keyring", { group_id: "group-7" });
+
+    expect(requestKeyringSync).toHaveBeenCalledTimes(2);
+    expect(refreshGroup).not.toHaveBeenCalled();
   });
 
   it("catches up a first join through its pass and refreshes a group once per recovery", () => {

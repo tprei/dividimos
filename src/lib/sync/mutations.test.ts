@@ -19,6 +19,7 @@ import {
   inviteeWraps,
   inviteLinkKeyring,
   newGroupKeyring,
+  rotateGroupIfRequired,
   syncKeyrings,
 } from "./keys";
 import { fromBase64Url, toBase64Url, toPgBytea } from "@/lib/e2ee/bytes";
@@ -91,6 +92,8 @@ vi.mock("@/lib/sync/keys", () => ({
   inviteLinkKeyring: vi.fn(async () => null),
   adoptInviteKeyring: vi.fn(async () => {}),
   ensureSessionAccountKeys: vi.fn(async () => {}),
+  withCurrentEpoch: (_groupId: string, write: () => Promise<unknown>) => write(),
+  rotateGroupIfRequired: vi.fn(async () => false),
 }));
 
 const ME: Me = {
@@ -1828,6 +1831,7 @@ describe("mutations", () => {
 
       vi.mocked(rpc).mockResolvedValueOnce({ groupId: "g1", ledgerVersion: 1, eventId: 106 });
       await removeMember("g1", USER_2.id);
+      expect(rotateGroupIfRequired).toHaveBeenCalledWith("g1");
     });
     it("cancels a vendor charge through the void RPC", async () => {
       vi.mocked(rpcVoid).mockResolvedValueOnce(undefined);

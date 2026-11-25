@@ -42,11 +42,13 @@ import { usePrefetchRoutes } from "@/hooks/use-prefetch-routes";
 import { isBotGroup } from "@/lib/bot-group";
 import { fade, springs } from "@/lib/animations";
 import { LedgerError, ledgerErrorMessage } from "@/lib/sync/errors";
+import { rotateGroupIfRequired } from "@/lib/sync/keys";
 import { refreshGroup, refreshOpenAssignmentRooms } from "@/lib/sync/refresh";
 import { isGroupArchived } from "@/lib/group-lifecycle";
 import { SyncErrorState } from "@/components/shared/sync-error-state";
 import { ArchivedGroupBanner } from "@/components/shared/archived-group-banner";
 import { groupReadKey, IDLE_READ, useAppStore } from "@/stores/app-store";
+import { useKeyStore } from "@/stores/key-store";
 import type { OpenAssignmentRoom } from "@/types/assignment-room";
 
 const UNAVAILABLE_CODES: Record<string, true> = {
@@ -99,6 +101,7 @@ export function GroupDetailContent({ groupId }: { groupId: string }) {
   const openRooms = useAppStore(
     (s) => s.openAssignmentRoomsByGroupId[groupId] ?? EMPTY_OPEN_ROOMS,
   );
+  const rotationRequired = useKeyStore((s) => s.rotationRequiredGroupIds.includes(groupId));
 
   const load = useCallback(() => {
     refreshGroup(groupId).catch((e: unknown) => {
@@ -129,6 +132,13 @@ export function GroupDetailContent({ groupId }: { groupId: string }) {
     openRoomsRefreshRef.current = groupId;
     void refreshOpenAssignmentRooms(groupId);
   }, [hydrated, snapshot, groupId]);
+
+  useEffect(() => {
+    if (!rotationRequired) return;
+    rotateGroupIfRequired(groupId).catch((error: unknown) => {
+      console.error("[keyring] the group could not move to a new key:", error);
+    });
+  }, [groupId, rotationRequired]);
 
   const readPending = read.status === "idle" || read.status === "loading";
   if (!hydrated || (!snapshot && !loadError && readPending)) {
