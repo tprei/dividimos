@@ -2,8 +2,14 @@
 
 import { Loader2, LogIn, UserPlus } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import {
+  forgetInviteLinkKey,
+  inviteLinkKeyFromHash,
+  rememberInviteLinkKey,
+  rememberedInviteLinkKey,
+} from "@/lib/invite-link-key";
 import { joinViaLink } from "@/lib/sync/mutations-group";
 import { ledgerErrorMessage } from "@/lib/sync/errors";
 import { haptics } from "@/hooks/use-haptics";
@@ -11,13 +17,30 @@ import { haptics } from "@/hooks/use-haptics";
 interface JoinActionsProps {
   token: string;
   isAuthenticated: boolean;
+  /** The page's own preview, so joining needs no second preview request. */
+  preview: { groupId: string | null; currentEpoch: number | null; sealedKeyring: string | null };
 }
 
-export function JoinActions({ token, isAuthenticated }: JoinActionsProps) {
+export function JoinActions({ token, isAuthenticated, preview }: JoinActionsProps) {
   const router = useRouter();
   const [joining, setJoining] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [existingGroupId, setExistingGroupId] = useState<string | null>(null);
+  const hashLinkKey = useRef<string | null>(null);
+
+  // The key leaves the address bar and history at once; this tab keeps it
+  // until the join, including across the sign-in round trip.
+  useEffect(() => {
+    if (window.location.hash === "") return;
+    const linkKey = inviteLinkKeyFromHash(window.location.hash);
+    if (linkKey !== null) {
+      hashLinkKey.current = linkKey;
+      rememberInviteLinkKey(token, linkKey);
+    }
+    history.replaceState(null, "", `/join/${token}`);
+  }, [token]);
+
+  const currentLinkKey = (): string | null => hashLinkKey.current ?? rememberedInviteLinkKey(token);
 
   if (!isAuthenticated) {
     return (
@@ -25,6 +48,8 @@ export function JoinActions({ token, isAuthenticated }: JoinActionsProps) {
         className="w-full gap-2"
         size="lg"
         onClick={() => {
+          const linkKey = currentLinkKey();
+          if (linkKey !== null) rememberInviteLinkKey(token, linkKey);
           const redirect = encodeURIComponent(`/join/${token}`);
           router.push(`/auth?next=${redirect}`);
         }}
@@ -40,7 +65,8 @@ export function JoinActions({ token, isAuthenticated }: JoinActionsProps) {
     setError(null);
 
     try {
-      const ack = await joinViaLink(token);
+      const ack = await joinViaLink(token, currentLinkKey(), preview);
+      forgetInviteLinkKey(token);
       haptics.success();
       if (ack.eventId === null) {
         setExistingGroupId(ack.groupId);

@@ -106,7 +106,7 @@ describe("ScanInvitePage router", () => {
     await decode(`${PROD}/join/${TOKEN}`);
 
     await waitFor(() => {
-      expect(mocks.joinViaLink).toHaveBeenCalledWith(TOKEN);
+      expect(mocks.joinViaLink).toHaveBeenCalledWith(TOKEN, null);
     });
     await waitFor(() => {
       expect(mocks.push).toHaveBeenCalledWith("/app/groups/g-42");

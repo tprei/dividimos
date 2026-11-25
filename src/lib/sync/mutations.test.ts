@@ -10,10 +10,11 @@ import type {
   UserProfile,
 } from "@/types/ledger";
 import { useAppStore } from "@/stores/app-store";
-import { rpc, rpcVoid } from "./client";
+import { advanceAuthGeneration, rpc, rpcVoid } from "./client";
 import { LedgerError, ledgerErrorMessage } from "./errors";
 import { loadConversation, refreshExpense, refreshGroup } from "./refresh";
-import { inviteeWraps, newGroupKeyring } from "./keys";
+import { adoptInviteKeyring, inviteeWraps, inviteLinkKeyring, newGroupKeyring, syncKeyrings } from "./keys";
+import { fromBase64Url, toBase64Url, toPgBytea } from "@/lib/e2ee/bytes";
 import {
   createExpense,
   deleteExpense,
@@ -80,6 +81,8 @@ vi.mock("@/lib/sync/keys", () => ({
   inviteeWraps: vi.fn(async () => null),
   syncKeyrings: vi.fn(async () => {}),
   rememberContactKey: vi.fn(),
+  inviteLinkKeyring: vi.fn(async () => null),
+  adoptInviteKeyring: vi.fn(async () => {}),
 }));
 
 const ME: Me = {
@@ -1291,6 +1294,105 @@ describe("mutations", () => {
       );
     });
 
+    it("seals the keyring into a new link and hands back its fragment key", async () => {
+      const linkKey = new Uint8Array(32).fill(7);
+      const sealed = Uint8Array.of(1, 2, 3);
+      vi.mocked(inviteLinkKeyring).mockResolvedValueOnce({ linkKey, sealed });
+      vi.mocked(rpc).mockResolvedValueOnce({ groupId: "g1", token: "tok", expiresAt: null, maxUses: null });
+
+      const created = await createInviteLink("g1", "2026-12-01T00:00:00.000Z", null);
+
+      expect(rpc).toHaveBeenLastCalledWith(
+        "create_invite_link",
+        {
+          p_group_id: "g1",
+          p_sealed_keyring: toPgBytea(sealed),
+          p_expires_at: "2026-12-01T00:00:00.000Z",
+          p_max_uses: undefined,
+        },
+        expect.any(Function),
+      );
+      expect(created.linkKey).toBe(toBase64Url(linkKey));
+    });
+
+    it("reads the preview before joining and opens the link's keyring after a fresh join", async () => {
+      useAppStore.setState({ hydrated: true });
+      const linkKey = toBase64Url(new Uint8Array(32).fill(9));
+      const order: string[] = [];
+      vi.mocked(rpc).mockImplementation(async (name: string) => {
+        order.push(name);
+        if (name === "preview_invite_link") {
+          return {
+            groupName: "Praia",
+            memberCount: 2,
+            creatorName: "Ana",
+            valid: true,
+            groupId: "g1",
+            currentEpoch: 1,
+            sealedKeyring: "\\x0a0b",
+          };
+        }
+        return { groupId: "g1", ledgerVersion: 1, eventId: 5 };
+      });
+
+      await joinViaLink("tok123", linkKey);
+
+      expect(order).toEqual(["preview_invite_link", "join_via_link"]);
+      expect(adoptInviteKeyring).toHaveBeenCalledWith({
+        groupId: "g1",
+        currentEpoch: 1,
+        linkKey: fromBase64Url(linkKey),
+        sealed: Uint8Array.of(0x0a, 0x0b),
+      });
+      expect(syncKeyrings).toHaveBeenCalled();
+    });
+
+    it("keeps a join whose link keyring cannot be opened, and skips adoption for a current member", async () => {
+      useAppStore.setState({ hydrated: true });
+      const linkKey = toBase64Url(new Uint8Array(32).fill(4));
+      const preview = { groupId: "g1", currentEpoch: 1, sealedKeyring: "\\x0c" };
+      const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+      vi.mocked(adoptInviteKeyring).mockRejectedValueOnce(new Error("decrypt_failed"));
+      vi.mocked(rpc).mockResolvedValueOnce({ groupId: "g1", ledgerVersion: 1, eventId: 6 });
+
+      await expect(joinViaLink("tok123", linkKey, preview)).resolves.toMatchObject({ groupId: "g1" });
+      expect(consoleError).toHaveBeenCalled();
+      consoleError.mockRestore();
+
+      vi.mocked(adoptInviteKeyring).mockClear();
+      vi.mocked(rpc).mockResolvedValueOnce({ groupId: "g1", ledgerVersion: 1, eventId: null });
+      await joinViaLink("tok123", linkKey, preview);
+      expect(adoptInviteKeyring).not.toHaveBeenCalled();
+    });
+
+    it("keeps a join whose preview carries a malformed keyring", async () => {
+      useAppStore.setState({ hydrated: true });
+      const linkKey = toBase64Url(new Uint8Array(32).fill(5));
+      const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+      vi.mocked(rpc).mockResolvedValueOnce({ groupId: "g1", ledgerVersion: 1, eventId: 7 });
+
+      await expect(
+        joinViaLink("tok123", linkKey, { groupId: "g1", currentEpoch: 1, sealedKeyring: "not-bytea" }),
+      ).resolves.toMatchObject({ groupId: "g1" });
+      expect(adoptInviteKeyring).not.toHaveBeenCalled();
+      expect(consoleError).toHaveBeenCalled();
+      consoleError.mockRestore();
+    });
+
+    it("leaves the keys alone when the account switched during the join", async () => {
+      useAppStore.setState({ hydrated: true });
+      const linkKey = toBase64Url(new Uint8Array(32).fill(6));
+      vi.mocked(rpc).mockImplementationOnce(async () => {
+        advanceAuthGeneration();
+        return { groupId: "g1", ledgerVersion: 1, eventId: 8 };
+      });
+
+      await joinViaLink("tok123", linkKey, { groupId: "g1", currentEpoch: 1, sealedKeyring: "\\x0d" });
+
+      expect(adoptInviteKeyring).not.toHaveBeenCalled();
+      expect(syncKeyrings).not.toHaveBeenCalled();
+    });
+
     it("invites, accepts, and declines membership", async () => {
       useAppStore.setState({
         hydrated: true,
@@ -1579,7 +1681,7 @@ describe("mutations", () => {
       });
       vi.mocked(rpc).mockResolvedValueOnce({ groupId: "g1", ledgerVersion: 1, eventId: 7 });
 
-      await joinViaLink("tok123");
+      await joinViaLink("tok123", null);
 
       expect(order).toEqual(["rehydrate", "refresh"]);
       rehydrate.mockRestore();
@@ -1659,13 +1761,13 @@ describe("mutations", () => {
       const link = { groupId: "g1", token: "tok123", expiresAt: null, maxUses: null };
       vi.mocked(rpc).mockResolvedValueOnce(link);
       const createdLink = await createInviteLink("g1", null, null);
-      expect(createdLink).toEqual(link);
+      expect(createdLink).toEqual({ ...link, linkKey: null });
 
       vi.mocked(rpc).mockResolvedValueOnce({ groupId: "g1" });
       await deactivateInviteLink("g1");
 
       vi.mocked(rpc).mockResolvedValueOnce({ groupId: "g1", ledgerVersion: 1, eventId: 104 });
-      await joinViaLink("tok123");
+      await joinViaLink("tok123", null);
 
       const updatedMe = { ...ME, name: "Novo Nome" };
       vi.mocked(rpc).mockResolvedValueOnce(updatedMe);

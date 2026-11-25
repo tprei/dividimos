@@ -4,6 +4,7 @@ import { equalBytes, fromPgBytea, toPgBytea, utf8 } from "@/lib/e2ee/bytes";
 import { deviceLabel } from "@/lib/e2ee/device-label";
 import { generateEncryptionKeyPair, hpkeOpen, hpkeSeal, importDecryptionKey } from "@/lib/e2ee/hpke";
 import { generateIdentityKeyPair, importSigningKey, sign, type KeyPairBytes } from "@/lib/e2ee/identity";
+import { sealInviteKeyring } from "@/lib/e2ee/invite-keyring";
 import {
   getPin,
   loadAccount,
@@ -24,10 +25,12 @@ import type * as SupportModule from "@/lib/e2ee/support";
 import { advanceAuthGeneration, rpc, rpcVoid } from "@/lib/sync/client";
 import { LedgerError } from "@/lib/sync/errors";
 import {
+  adoptInviteKeyring,
   currentEpochKey,
   ensureAccountKeys,
   identitiesFor,
   inviteeWraps,
+  inviteLinkKeyring,
   keyringWrapsForMembers,
   newGroupKeyring,
   rememberContactKey,
@@ -576,5 +579,76 @@ describe("keys", () => {
     await sync;
 
     await expect(currentEpochKey(G1)).resolves.toEqual({ epoch: 1, key: expect.anything() });
+  });
+
+  it("seals every held epoch into a link keyring a joiner can adopt", async () => {
+    const mine = await useLocalAccount();
+    const epoch1 = utf8("0123456789abcdef0123456789abcdef");
+    const epoch2 = utf8("fedcba9876543210fedcba9876543210");
+    await saveEpochKey({ groupId: G1, epoch: 1, raw: epoch1 });
+    await saveEpochKey({ groupId: G1, epoch: 2, raw: epoch2 });
+    respondWith({
+      get_my_keyring_state: () => ({
+        groups: [{ groupId: G1, currentEpoch: 2, rotationRequiredAt: null }],
+        wraps: [],
+        pending: [],
+      }),
+    });
+    await syncKeyrings();
+
+    const link = await inviteLinkKeyring(G1);
+    if (!link) throw new Error("expected a sealed keyring for a keyringed group");
+
+    await wipeKeystore();
+    await saveAccountBundle({
+      userId: ME,
+      generation: 1,
+      bundle: accountBundleBytes(ME, 1, mine.identity.privatePkcs8, mine.encryption.privatePkcs8),
+    });
+    await adoptInviteKeyring({ groupId: G1, currentEpoch: 2, linkKey: link.linkKey, sealed: link.sealed });
+
+    const stored = await loadEpochKeyBytes({ groupId: G1, epoch: 2 });
+    expect(stored !== null && equalBytes(stored, epoch2)).toBe(true);
+    expect(rpcVoid).toHaveBeenCalledWith("upload_self_wraps", {
+      p_group_id: G1,
+      p_wraps: [
+        expect.objectContaining({ epoch: 1, recipientId: ME, recipientGeneration: 1 }),
+        expect.objectContaining({ epoch: 2, recipientId: ME, recipientGeneration: 1 }),
+      ],
+    });
+  });
+
+  it("refuses a link keyring that does not cover the group's epochs, and never replaces a held key", async () => {
+    await useLocalAccount();
+    const held = utf8("0123456789abcdef0123456789abcdef");
+    const sealedOne = await sealInviteKeyring(G1, [{ epoch: 1, key: utf8("ffffffffffffffffffffffffffffffff") }]);
+    respondWith({});
+
+    await expect(
+      adoptInviteKeyring({ groupId: G1, currentEpoch: 2, linkKey: sealedOne.linkKey, sealed: sealedOne.sealed }),
+    ).rejects.toMatchObject({ code: "stale_epoch" });
+    await expect(loadEpochKeyBytes({ groupId: G1, epoch: 1 })).resolves.toBeNull();
+
+    await saveEpochKey({ groupId: G1, epoch: 1, raw: held });
+    await adoptInviteKeyring({ groupId: G1, currentEpoch: 1, linkKey: sealedOne.linkKey, sealed: sealedOne.sealed });
+
+    const stored = await loadEpochKeyBytes({ groupId: G1, epoch: 1 });
+    expect(stored !== null && equalBytes(stored, held)).toBe(true);
+    expect(rpcVoid).not.toHaveBeenCalled();
+  });
+
+  it("seals no link keyring for a group without one, and refuses one this device cannot open", async () => {
+    await useLocalAccount();
+    respondWith({
+      get_my_keyring_state: () => ({
+        groups: [{ groupId: G2, currentEpoch: 1, rotationRequiredAt: null }],
+        wraps: [],
+        pending: [],
+      }),
+    });
+    await syncKeyrings();
+
+    await expect(inviteLinkKeyring(G1)).resolves.toBeNull();
+    await expect(inviteLinkKeyring(G2)).rejects.toMatchObject({ code: "group_locked" });
   });
 });

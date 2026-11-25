@@ -47,7 +47,8 @@ beforeEach(() => {
   vi.spyOn(window, "open").mockImplementation(() => null);
 });
 
-const readyLink = { groupId, token: "tok123", expiresAt: null, maxUses: null };
+const readyLink = { groupId, token: "tok123", expiresAt: null, maxUses: null, linkKey: null };
+const LINK_KEY = "A".repeat(43);
 
 /** Opens the modal and loads contacts through the picker, as a user would. */
 async function renderWithContacts(contacts: { name: string; phone: string }[]) {
@@ -86,6 +87,7 @@ describe("GroupInviteModal", () => {
       token: string;
       expiresAt: string | null;
       maxUses: number | null;
+      linkKey: string | null;
     }>();
 
     vi.mocked(createInviteLink).mockReturnValue(promise);
@@ -106,6 +108,7 @@ describe("GroupInviteModal", () => {
       token: "tok123",
       expiresAt: null,
       maxUses: null,
+      linkKey: LINK_KEY,
     });
 
     await waitFor(() => {
@@ -120,7 +123,7 @@ describe("GroupInviteModal", () => {
     });
 
     const canvasArgs = vi.mocked(qrToCanvas).mock.calls[0];
-    expect(canvasArgs[1]).toBe(`${window.location.origin}/join/tok123`);
+    expect(canvasArgs[1]).toBe(`${window.location.origin}/join/tok123#${LINK_KEY}`);
   });
 
   it("copies the invite link to the clipboard", async () => {
@@ -129,6 +132,7 @@ describe("GroupInviteModal", () => {
       token: "tok123",
       expiresAt: null,
       maxUses: null,
+      linkKey: LINK_KEY,
     });
 
     render(
@@ -147,7 +151,7 @@ describe("GroupInviteModal", () => {
     await userEvent.click(screen.getByRole("button", { name: "Copiar link" }));
 
     expect(navigator.clipboard.writeText).toHaveBeenCalledWith(
-      `${window.location.origin}/join/tok123`,
+      `${window.location.origin}/join/tok123#${LINK_KEY}`,
     );
   });
 
@@ -157,6 +161,7 @@ describe("GroupInviteModal", () => {
       token: "tok123",
       expiresAt: null,
       maxUses: null,
+      linkKey: null,
     });
     vi.mocked(deactivateInviteLink).mockResolvedValue(undefined);
 
@@ -187,6 +192,7 @@ describe("GroupInviteModal", () => {
       token: "tok456",
       expiresAt: null,
       maxUses: null,
+      linkKey: null,
     });
 
     await userEvent.click(screen.getByRole("button", { name: "Gerar novo link" }));
@@ -221,6 +227,7 @@ describe("GroupInviteModal", () => {
       token: "tok123",
       expiresAt: null,
       maxUses: null,
+      linkKey: null,
     });
 
     render(
