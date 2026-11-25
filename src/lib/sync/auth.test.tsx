@@ -65,9 +65,10 @@ vi.mock("./keys", () => ({
 }));
 
 const mockWipeKeystore = vi.fn<() => Promise<void>>();
+const mockStoredAccountUserIds = vi.fn<() => Promise<string[]>>();
 vi.mock("@/lib/e2ee/keystore", () => ({
-  storedAccountUserIds: async () => [],
   wipeKeystore: () => mockWipeKeystore(),
+  storedAccountUserIds: () => mockStoredAccountUserIds(),
 }));
 
 type AuthEvent = "SIGNED_IN" | "SIGNED_OUT" | "TOKEN_REFRESHED" | "INITIAL_SESSION" | "USER_UPDATED";
@@ -117,6 +118,7 @@ beforeEach(async () => {
   mockEnsureAccountKeys.mockResolvedValue();
   mockSyncKeyrings.mockResolvedValue();
   mockWipeKeystore.mockResolvedValue();
+  mockStoredAccountUserIds.mockResolvedValue([]);
 
   const { getSupabase } = await import("./client");
   vi.mocked(getSupabase).mockReturnValue({
@@ -667,6 +669,66 @@ describe("account keys on a changed-user sign-in", () => {
     await vi.waitFor(() => expect(useAppStore.getState().me?.id).toBe("user-b"));
     expect(mockSyncKeyrings).not.toHaveBeenCalled();
     expect(onError).not.toHaveBeenCalled();
+    detach();
+  });
+});
+
+describe("local keys on a sign-in", () => {
+  it("keeps this device's keys when the account signing in owns them, though the store is empty", async () => {
+    mockStoredAccountUserIds.mockResolvedValueOnce(["user-a"]);
+    const detach = attachAuthListener(() => {}, () => {});
+
+    emit("SIGNED_IN", "user-a");
+
+    await vi.waitFor(() => expect(mockEnsureAccountKeys).toHaveBeenCalledWith("user-a"));
+    expect(mockWipeKeystore).not.toHaveBeenCalled();
+    detach();
+  });
+
+  it("wipes another account's keys before ensuring the new account's", async () => {
+    mockStoredAccountUserIds.mockResolvedValueOnce(["user-a"]);
+    const order: string[] = [];
+    mockWipeKeystore.mockImplementationOnce(async () => {
+      order.push("wipe");
+    });
+    mockEnsureAccountKeys.mockImplementationOnce(async () => {
+      order.push("ensure");
+    });
+    const detach = attachAuthListener(() => {}, () => {});
+    useAppStore.getState().applyBootstrap(bootstrapFor("user-a"));
+
+    emit("SIGNED_IN", "user-b");
+
+    await vi.waitFor(() => expect(order).toEqual(["wipe", "ensure"]));
+    detach();
+  });
+
+  it("still ensures the new account's keys when the wipe fails", async () => {
+    mockStoredAccountUserIds.mockResolvedValueOnce(["user-a"]);
+    mockWipeKeystore.mockRejectedValueOnce(new Error("indexeddb busy"));
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    const detach = attachAuthListener(() => {}, () => {});
+    useAppStore.getState().applyBootstrap(bootstrapFor("user-a"));
+
+    emit("SIGNED_IN", "user-b");
+
+    await vi.waitFor(() => expect(mockEnsureAccountKeys).toHaveBeenCalledWith("user-b"));
+    expect(consoleError).toHaveBeenCalled();
+    consoleError.mockRestore();
+    detach();
+  });
+
+  it("drops a stale sign-in's key check when another account signs in during its wipe", async () => {
+    const firstOwners = Promise.withResolvers<string[]>();
+    mockStoredAccountUserIds.mockReturnValueOnce(firstOwners.promise).mockResolvedValueOnce([]);
+    const detach = attachAuthListener(() => {}, () => {});
+
+    emit("SIGNED_IN", "user-a");
+    emit("SIGNED_IN", "user-b");
+    firstOwners.resolve([]);
+
+    await vi.waitFor(() => expect(mockEnsureAccountKeys).toHaveBeenCalledWith("user-b"));
+    expect(mockEnsureAccountKeys).not.toHaveBeenCalledWith("user-a");
     detach();
   });
 });
