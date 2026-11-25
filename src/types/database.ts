@@ -2295,12 +2295,20 @@ export type Database = {
             }
             Returns: Json
           }
-      create_guest_claim_token: {
-        Args: {
-          p_guest_id: string
-        }
-        Returns: Json
-      }
+      create_guest_claim_token:
+        | {
+            Args: {
+              p_guest_id: string
+            }
+            Returns: Json
+          }
+        | {
+            Args: {
+              p_guest_id: string
+              p_sealed_keyring: string
+            }
+            Returns: Json
+          }
       create_invite_link:
         | {
             Args: {

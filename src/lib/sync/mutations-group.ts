@@ -541,6 +541,7 @@ export async function revokeGuestClaimToken(guestId: string): Promise<void> {
 }
 
 export async function claimGuest(token: string): Promise<MutationAck> {
+  await ensureSessionAccountKeys();
   const ack = await rpc("claim_guest", { p_token: token }, decodeMutationAck);
   void refreshGroup(ack.groupId);
   notify(ack.eventId);

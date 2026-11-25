@@ -881,8 +881,15 @@ describe("additional wire decoders", () => {
       groupName: "Trip",
       shareCents: 2000,
       status: "ready",
+      groupId: "11111111-1111-4111-8111-111111111111",
+      currentEpoch: 1,
+      sealedKeyring: "\\x0a",
     };
     expect(decodeGuestClaimResolution(claim).ok).toBe(true);
+    expect(decodeGuestClaimResolution({ ...claim, groupId: null, currentEpoch: null, sealedKeyring: null }).ok).toBe(
+      true,
+    );
+    expect(decodeGuestClaimResolution({ ...claim, currentEpoch: 0 }).ok).toBe(false);
   });
 
   it("decodes vendor charges", () => {

@@ -880,6 +880,9 @@ const GUEST_CLAIM_RESOLUTION_KEYS = [
   "groupName",
   "shareCents",
   "status",
+  "groupId",
+  "currentEpoch",
+  "sealedKeyring",
 ] as const;
 
 export function decodeGuestClaimResolution(
@@ -902,6 +905,13 @@ export function decodeGuestClaimResolution(
   if (!sc.ok) return sc;
   const status = oneOf(raw.status, GUEST_CLAIM_STATUSES, [...path, "status"]);
   if (!status.ok) return status;
+  const groupId = nullableId(raw.groupId, [...path, "groupId"]);
+  if (!groupId.ok) return groupId;
+  const epoch = nullableInt(raw.currentEpoch, [...path, "currentEpoch"]);
+  if (!epoch.ok) return epoch;
+  if (epoch.value !== null && epoch.value < 1) return fail([...path, "currentEpoch"]);
+  const sealed = nullablePgBytea(raw.sealedKeyring, [...path, "sealedKeyring"]);
+  if (!sealed.ok) return sealed;
 
   return ok({
     guestId: gid.value,
@@ -910,6 +920,9 @@ export function decodeGuestClaimResolution(
     groupName: gn.value,
     shareCents: sc.value,
     status: status.value,
+    groupId: groupId.value,
+    currentEpoch: epoch.value,
+    sealedKeyring: sealed.value,
   });
 }
 

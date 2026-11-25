@@ -213,10 +213,13 @@ describe.skipIf(!isIntegrationTestReady)(
       );
       expect(Object.keys(resolved).sort()).toEqual(
         [
+          "currentEpoch",
           "displayName",
           "expenseTitle",
+          "groupId",
           "groupName",
           "guestId",
+          "sealedKeyring",
           "shareCents",
           "status",
         ].sort(),
