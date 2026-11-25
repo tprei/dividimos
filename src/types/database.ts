@@ -2429,14 +2429,24 @@ export type Database = {
         }
         Returns: Json
       }
-      finalize_assignment_room: {
-        Args: {
-          p_room_id: string
-          p_expected_revision: number
-          p_payload: Json
-        }
-        Returns: Json
-      }
+      finalize_assignment_room:
+        | {
+            Args: {
+              p_room_id: string
+              p_expected_revision: number
+              p_payload: Json
+            }
+            Returns: Json
+          }
+        | {
+            Args: {
+              p_room_id: string
+              p_expected_revision: number
+              p_payload: Json
+              p_wraps: Json
+            }
+            Returns: Json
+          }
       fulfill_device_approval: {
         Args: {
           p_request_id: string

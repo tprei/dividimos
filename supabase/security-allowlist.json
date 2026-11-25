@@ -910,6 +910,11 @@
       "anon": false,
       "authenticated": false,
       "note": "Internal helper; called only inside SECURITY DEFINER membership RPCs."
+    },
+    "public.finalize_assignment_room(p_room_id uuid, p_expected_revision bigint, p_payload jsonb, p_wraps jsonb)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated host-only RPC; materializes one exact ledger expense from a closed room and invites account joiners with the host's wraps."
     }
   }
 }
