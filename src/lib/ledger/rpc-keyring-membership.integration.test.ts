@@ -68,6 +68,26 @@ async function rotateTo(actor: TestUser, groupId: string, members: readonly Test
   });
 }
 
+async function rotationRequiredAt(groupId: string): Promise<string | null> {
+  const result = await withPg((db) =>
+    db.query<{ rotation_required_at: string | null }>(
+      "select rotation_required_at::text from public.groups where id = $1",
+      [groupId],
+    ),
+  );
+  return result.rows[0].rotation_required_at;
+}
+
+async function keyringBroadcasts(topic: string): Promise<number> {
+  const result = await withPg((db) =>
+    db.query<{ count: string }>(
+      "select count(*) from realtime.messages where topic = $1 and event = 'keyring'",
+      [topic],
+    ),
+  );
+  return Number(result.rows[0].count);
+}
+
 describe.skipIf(!isIntegrationTestReady)("keyed membership RPCs", () => {
   describe("create_group", () => {
     it("creates the group with an epoch-1 keyring wrapped for every member", async () => {
@@ -326,6 +346,61 @@ describe.skipIf(!isIntegrationTestReady)("keyed membership RPCs", () => {
       expect(await rpcErrorCode(authenticateAs(ana), "create_invite_link", linkArgs(groupId, sealed))).toBe(
         "epoch_rotation_required",
       );
+    });
+  });
+
+  describe("departures", () => {
+    it("flag rotation and broadcast keyring when a member leaves or is removed", async () => {
+      const [ana, bruno, carla, dora] = await createTestUsers(4);
+      const groupId = await keyedGroup(ana, "Saídas", [bruno, carla, dora]);
+      await acceptInvitation(bruno, groupId);
+      await acceptInvitation(carla, groupId);
+      const groupBefore = await keyringBroadcasts(`group:${groupId}`);
+      const inviteeBefore = await keyringBroadcasts(`user:${dora.id}`);
+
+      await rpcOk(authenticateAs(bruno), "leave_group", { p_group_id: groupId });
+      expect(await rotationRequiredAt(groupId)).not.toBeNull();
+      expect(await keyringBroadcasts(`group:${groupId}`)).toBeGreaterThan(groupBefore);
+      expect(await keyringBroadcasts(`user:${dora.id}`)).toBeGreaterThan(inviteeBefore);
+
+      await rotateTo(ana, groupId, [ana, carla, dora], 2);
+      expect(await rotationRequiredAt(groupId)).toBeNull();
+
+      await rpcOk(authenticateAs(ana), "remove_member", { p_group_id: groupId, p_user_id: carla.id });
+      expect(await rotationRequiredAt(groupId)).not.toBeNull();
+    });
+
+    it("flag rotation when an invitee declines", async () => {
+      const [ana, bruno] = await createTestUsers(2);
+      const groupId = await keyedGroup(ana, "Recusa", [bruno]);
+      await rpcOk(authenticateAs(bruno), "decline_invitation", { p_group_id: groupId });
+      expect(await rotationRequiredAt(groupId)).not.toBeNull();
+    });
+
+    it("leave no flag on a group without a keyring", async () => {
+      const [ana, bruno] = await createTestUsers(2);
+      const { groupId } = await createGroup(ana, "Sem chaveiro", [bruno.id]);
+      await acceptInvitation(bruno, groupId);
+      await rpcOk(authenticateAs(bruno), "leave_group", { p_group_id: groupId });
+      expect(await rotationRequiredAt(groupId)).toBeNull();
+    });
+
+    it("flag a group even when only invitees remain, so the first to accept rotates", async () => {
+      const [ana, bruno] = await createTestUsers(2);
+      const groupId = await keyedGroup(ana, "Só convite", [bruno]);
+      await rpcOk(authenticateAs(ana), "leave_group", { p_group_id: groupId });
+      expect(await rotationRequiredAt(groupId)).not.toBeNull();
+    });
+
+    it("flag a group whose invitation a block drops", async () => {
+      const [ana, bruno] = await createTestUsers(2);
+      const groupId = await keyedGroup(ana, "Bloqueio", [bruno]);
+      const groupBefore = await keyringBroadcasts(`group:${groupId}`);
+
+      await rpcOk(authenticateAs(bruno), "block_user", { p_user_id: ana.id });
+
+      expect(await rotationRequiredAt(groupId)).not.toBeNull();
+      expect(await keyringBroadcasts(`group:${groupId}`)).toBeGreaterThan(groupBefore);
     });
   });
 });
