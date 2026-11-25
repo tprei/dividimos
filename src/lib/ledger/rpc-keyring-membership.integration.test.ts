@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import {
   acceptInvitation,
@@ -23,6 +23,13 @@ async function rpcOk<T>(client: SupabaseClient, fn: string, args: Record<string,
 
 function rpcErrorCode(client: SupabaseClient, fn: string, args: Record<string, unknown>): Promise<string> {
   return expectRpcError(Promise.resolve(client.rpc(fn, args)));
+}
+
+function anonClient(): SupabaseClient {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (!url || !key) throw new Error("the anon client needs the Supabase URL and anon key");
+  return createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
 }
 
 async function keyedGroup(creator: TestUser, name: string, members: readonly TestUser[] = []): Promise<string> {
@@ -249,6 +256,76 @@ describe.skipIf(!isIntegrationTestReady)("keyed membership RPCs", () => {
         p_wraps: null,
       });
       expect(opened).toMatchObject({ groupId, created: false });
+    });
+  });
+
+  describe("invite links", () => {
+    const sealed = `\\x${"ab".repeat(120)}`;
+    const linkArgs = (groupId: string, sealedKeyring: string | null) => ({
+      p_group_id: groupId,
+      p_expires_at: null,
+      p_max_uses: null,
+      p_sealed_keyring: sealedKeyring,
+    });
+
+    it("stores the link-sealed keyring and hands it to anyone holding the token", async () => {
+      const [ana] = await createTestUsers(1);
+      const groupId = await keyedGroup(ana, "Com link");
+      const link = await rpcOk<{ token: string }>(authenticateAs(ana), "create_invite_link", linkArgs(groupId, sealed));
+      const preview = await rpcOk<Record<string, unknown>>(anonClient(), "preview_invite_link", {
+        p_token: link.token,
+      });
+      expect(preview).toMatchObject({ valid: true, groupId, currentEpoch: 1, sealedKeyring: sealed });
+    });
+
+    it("requires a sealed keyring exactly when the group has a keyring", async () => {
+      const [ana] = await createTestUsers(1);
+      const keyed = await keyedGroup(ana, "Com chaveiro");
+      const { groupId: keyless } = await createGroup(ana, "Sem chaveiro");
+      const client = authenticateAs(ana);
+
+      expect(await rpcErrorCode(client, "create_invite_link", linkArgs(keyed, null))).toBe("invalid_argument");
+      expect(await rpcErrorCode(client, "create_invite_link", linkArgs(keyless, sealed))).toBe("invalid_argument");
+      const link = await rpcOk<{ token: string }>(client, "create_invite_link", linkArgs(keyless, null));
+      const preview = await rpcOk<Record<string, unknown>>(client, "preview_invite_link", { p_token: link.token });
+      expect(preview).toMatchObject({ valid: true, groupId: keyless, currentEpoch: null, sealedKeyring: null });
+    });
+
+    it("hides the group and the blob once the link is replaced", async () => {
+      const [ana] = await createTestUsers(1);
+      const groupId = await keyedGroup(ana, "Link trocado");
+      const client = authenticateAs(ana);
+      const first = await rpcOk<{ token: string }>(client, "create_invite_link", linkArgs(groupId, sealed));
+      await rpcOk(client, "create_invite_link", linkArgs(groupId, sealed));
+      const preview = await rpcOk<Record<string, unknown>>(anonClient(), "preview_invite_link", {
+        p_token: first.token,
+      });
+      expect(preview).toEqual({
+        groupName: null,
+        memberCount: null,
+        creatorName: null,
+        valid: false,
+        groupId: null,
+        currentEpoch: null,
+        sealedKeyring: null,
+      });
+    });
+
+    it("denies an outsider", async () => {
+      const [ana, outsider] = await createTestUsers(2);
+      const groupId = await keyedGroup(ana, "Fechado");
+      expect(
+        await rpcErrorCode(authenticateAs(outsider), "create_invite_link", linkArgs(groupId, sealed)),
+      ).toBe("not_a_member");
+    });
+
+    it("refuses a new link while the group waits for a new epoch", async () => {
+      const [ana] = await createTestUsers(1);
+      const groupId = await keyedGroup(ana, "Girando");
+      await withPg((db) => db.query("update public.groups set rotation_required_at = now() where id = $1", [groupId]));
+      expect(await rpcErrorCode(authenticateAs(ana), "create_invite_link", linkArgs(groupId, sealed))).toBe(
+        "epoch_rotation_required",
+      );
     });
   });
 });

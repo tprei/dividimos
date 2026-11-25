@@ -915,6 +915,11 @@
       "anon": false,
       "authenticated": true,
       "note": "Authenticated host-only RPC; materializes one exact ledger expense from a closed room and invites account joiners with the host's wraps."
+    },
+    "public.create_invite_link(p_group_id uuid, p_sealed_keyring bytea, p_expires_at timestamp with time zone, p_max_uses integer)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC storing the link-sealed keyring; membership is checked inside the function."
     }
   }
 }

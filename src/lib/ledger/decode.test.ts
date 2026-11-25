@@ -864,8 +864,13 @@ describe("additional wire decoders", () => {
       memberCount: 5,
       creatorName: "Alice",
       valid: true,
+      groupId: "11111111-1111-4111-8111-111111111111",
+      currentEpoch: 2,
+      sealedKeyring: "\\x0a0b",
     };
     expect(decodeInvitePreview(preview).ok).toBe(true);
+    expect(decodeInvitePreview({ ...preview, currentEpoch: 0 }).ok).toBe(false);
+    expect(decodeInvitePreview({ ...preview, sealedKeyring: "0a0b" }).ok).toBe(false);
   });
 
   it("decodes guest claim resolution", () => {
