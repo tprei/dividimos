@@ -163,7 +163,15 @@ export async function createGroup(name: string, memberIds: string[]): Promise<Mu
   const keyring = await newGroupKeyring({ groupId: crypto.randomUUID(), memberIds });
   const ack = await rpc(
     "create_group",
-    { p_group_id: keyring.groupId, p_name: name, p_member_ids: memberIds, p_wraps: keyring.wraps },
+    {
+      p_group_id: keyring.groupId,
+      p_name: name,
+      p_member_ids: memberIds,
+      p_wraps: keyring.wraps,
+      p_commitment: toPgBytea(keyring.proof.commitment),
+      p_signature: toPgBytea(keyring.proof.signature),
+      p_creator_generation: keyring.proof.creatorGeneration,
+    },
     decodeMutationAck,
   );
   await keyring.commit();
@@ -349,7 +357,14 @@ export async function getOrCreateDm(userId: string): Promise<{ groupId: string; 
     const keyring = await newGroupKeyring({ groupId: crypto.randomUUID(), memberIds: [userId] });
     ack = await rpc(
       "get_or_create_dm",
-      { p_user_id: userId, p_wraps: keyring.wraps, p_group_id: keyring.groupId },
+      {
+        p_user_id: userId,
+        p_wraps: keyring.wraps,
+        p_group_id: keyring.groupId,
+        p_commitment: toPgBytea(keyring.proof.commitment),
+        p_signature: toPgBytea(keyring.proof.signature),
+        p_creator_generation: keyring.proof.creatorGeneration,
+      },
       decodeMutationAck,
     );
     if (ack.created) await keyring.commit();

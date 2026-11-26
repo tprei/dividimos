@@ -85,6 +85,7 @@ vi.mock("@/lib/sync/keys", () => ({
   newGroupKeyring: vi.fn(async (input: { groupId: string }) => ({
     groupId: input.groupId,
     wraps: [],
+    proof: { commitment: new Uint8Array(32), signature: new Uint8Array(64), creatorGeneration: 1 },
     commit: async () => {},
   })),
   inviteeWraps: vi.fn(async () => null),
@@ -109,6 +110,15 @@ const ME: Me = {
   onboarded: true,
   notificationPreferences: { expenses: true, settlements: true, nudges: true },
 };
+
+const PROOF = {
+  epoch: 1,
+  creatorId: ME.id,
+  creatorGeneration: 1,
+  commitment: new Uint8Array([1, 2]),
+  signature: new Uint8Array([3, 4]),
+};
+const PROOF_ARGS = { p_commitment: "\\x0102", p_signature: "\\x0304", p_creator_generation: 1 };
 
 const USER_2: UserProfile = {
   id: "user-2",
@@ -1242,17 +1252,18 @@ describe("mutations", () => {
     it("keeps the new group's epoch key only after the server accepts the keyed group", async () => {
       const wrap = { epoch: 1, recipientId: ME.id, recipientGeneration: 1, sealed: "\\x00" };
       const commit = vi.fn(async () => {});
-      vi.mocked(newGroupKeyring).mockResolvedValueOnce({ groupId: "g-keyed", wraps: [wrap], commit });
+      const keyed = { groupId: "g-keyed", wraps: [wrap], proof: { ...PROOF, groupId: "g-keyed" }, commit };
+      vi.mocked(newGroupKeyring).mockResolvedValueOnce(keyed);
       vi.mocked(rpc).mockRejectedValueOnce(new LedgerError("incomplete_wraps"));
       await expect(createGroup("Recusado", [USER_2.id])).rejects.toMatchObject({ code: "incomplete_wraps" });
       expect(commit).not.toHaveBeenCalled();
 
-      vi.mocked(newGroupKeyring).mockResolvedValueOnce({ groupId: "g-keyed", wraps: [wrap], commit });
+      vi.mocked(newGroupKeyring).mockResolvedValueOnce(keyed);
       vi.mocked(rpc).mockResolvedValueOnce({ groupId: "g-keyed", ledgerVersion: 1, eventId: 5 });
       await createGroup("Aceito", [USER_2.id]);
       expect(rpc).toHaveBeenLastCalledWith(
         "create_group",
-        { p_group_id: "g-keyed", p_name: "Aceito", p_member_ids: [USER_2.id], p_wraps: [wrap] },
+        { p_group_id: "g-keyed", p_name: "Aceito", p_member_ids: [USER_2.id], p_wraps: [wrap], ...PROOF_ARGS },
         expect.any(Function),
       );
       expect(commit).toHaveBeenCalledTimes(1);
@@ -1272,14 +1283,15 @@ describe("mutations", () => {
         expect.any(Function),
       );
 
-      vi.mocked(newGroupKeyring).mockResolvedValueOnce({ groupId: "dm-new", wraps: [wrap], commit });
+      const dm = { groupId: "dm-new", wraps: [wrap], proof: { ...PROOF, groupId: "dm-new" }, commit };
+      vi.mocked(newGroupKeyring).mockResolvedValueOnce(dm);
       vi.mocked(rpc)
         .mockRejectedValueOnce(new LedgerError("keyring_required"))
         .mockResolvedValueOnce({ groupId: "dm-new", ledgerVersion: 1, eventId: 9, created: true });
       await getOrCreateDm(USER_2.id);
       expect(rpc).toHaveBeenLastCalledWith(
         "get_or_create_dm",
-        { p_user_id: USER_2.id, p_wraps: [wrap], p_group_id: "dm-new" },
+        { p_user_id: USER_2.id, p_wraps: [wrap], p_group_id: "dm-new", ...PROOF_ARGS },
         expect.any(Function),
       );
       expect(commit).toHaveBeenCalledTimes(1);
