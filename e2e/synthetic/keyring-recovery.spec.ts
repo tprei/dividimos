@@ -13,7 +13,10 @@ test.describe("Group keys after starting without a backup", () => {
     const bruno = await seed.createUser({ name: "Bruno Libera" });
     const group = await seed.createGroup(ana.id, [bruno.id], "Grupo travado");
 
-    const { context: anaContext, page: anaPage } = await newSession({ ...ana, accountKeys: null });
+    const anaDevice = await seed.createDeviceSession(ana);
+    const { context: anaContext, page: anaPage } = await newSession(anaDevice, {
+      installAccountKeys: false,
+    });
     await anaPage.goto(`/app/groups/${group.id}`);
     const startWithoutBackup = anaPage.getByRole("button", { name: "Continuar sem backup" });
     await expect(startWithoutBackup).toBeVisible({ timeout: 15000 });

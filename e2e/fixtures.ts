@@ -12,11 +12,18 @@ interface LoginAsOptions {
   navigate?: boolean;
 }
 
+interface SessionOptions {
+  installAccountKeys?: boolean;
+}
+
 export interface SyntheticFixtures {
   adminClient: SupabaseClient;
   seed: SeedHelper;
   loginAs: (user: SeededUser, options?: LoginAsOptions) => Promise<void>;
-  newSession: (user: SeededUser) => Promise<{ context: BrowserContext; page: Page }>;
+  newSession: (
+    user: SeededUser,
+    options?: SessionOptions,
+  ) => Promise<{ context: BrowserContext; page: Page }>;
 }
 
 // ---------------------------------------------------------------------------
@@ -47,6 +54,7 @@ export async function loginInContext(
   ctx: BrowserContext,
   _pg: Page,
   user: SeededUser,
+  options: SessionOptions = {},
 ): Promise<void> {
   const baseURL = process.env.E2E_BASE_URL || "http://localhost:3000";
   const cookieName = getSupabaseCookieName();
@@ -79,7 +87,9 @@ export async function loginInContext(
     { userId: user.id, consentKey: AI_CONSENT_KEY, consentVersion: AI_CONSENT_VERSION },
   );
 
-  if (user.accountKeys) await seedBrowserKeystore(ctx, user.id, user.accountKeys);
+  if (options.installAccountKeys !== false && user.accountKeys) {
+    await seedBrowserKeystore(ctx, user.id, user.accountKeys);
+  }
 }
 
 async function seedBrowserKeystore(
@@ -178,7 +188,7 @@ export const test = base.extend<SyntheticFixtures>({
   ) => {
     const opened: BrowserContext[] = [];
 
-    const openSession = async (user: SeededUser) => {
+    const openSession = async (user: SeededUser, options?: SessionOptions) => {
       const context = await browser.newContext({
         ...contextOptions,
         viewport,
@@ -193,7 +203,7 @@ export const test = base.extend<SyntheticFixtures>({
       opened.push(context);
 
       const page = await context.newPage();
-      await loginInContext(context, page, user);
+      await loginInContext(context, page, user, options);
 
       return { context, page };
     };
