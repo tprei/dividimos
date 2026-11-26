@@ -43,9 +43,13 @@ beforeEach(() => {
   vi.mocked(rpcVoid).mockResolvedValue();
 });
 
-it("counts a newly registered device that hasn't been touched yet", async () => {
-  wire.list_my_devices = [{ id: ID, label: "Chrome", createdAt: expiresAt, lastSeenAt: null, revokedAt: null }];
-  await expect(listAccountDevices()).resolves.toEqual([{ id: ID, label: "Chrome", createdAt: expiresAt, lastSeenAt: expiresAt, revokedAt: null }]);
+it("counts a newly registered device that hasn't been touched yet and keeps the current session marker", async () => {
+  wire.list_my_devices = [{ id: ID, label: "Chrome", createdAt: expiresAt, lastSeenAt: null, revokedAt: null, current: true }];
+  await expect(listAccountDevices()).resolves.toEqual([
+    { id: ID, label: "Chrome", createdAt: expiresAt, lastSeenAt: expiresAt, revokedAt: null, current: true },
+  ]);
+  wire.list_my_devices = [{ id: ID, label: "Chrome", createdAt: expiresAt, lastSeenAt: null, revokedAt: null, current: null }];
+  await expect(listAccountDevices()).rejects.toMatchObject({ code: "invalid_wire" });
 });
 
 it("binds the first nonce and never reveals again for a different one", async () => {

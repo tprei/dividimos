@@ -15,7 +15,7 @@ export type DeviceApprovalRow = {
   commitment: Uint8Array; approverNonce: Uint8Array | null;
   ephemeralPublicKey: Uint8Array | null; requesterNonce: Uint8Array | null;
 };
-export type DeviceSummary = { id: string; label: string; createdAt: string; lastSeenAt: string; revokedAt: string | null };
+export type DeviceSummary = { id: string; label: string; createdAt: string; lastSeenAt: string; revokedAt: string | null; current: boolean };
 export type DeviceApprovalProgress = { kind: "waiting"; code: string | null } | { kind: "restored" };
 
 function shape(raw: unknown, keys: readonly string[], path: Path): raw is Record<string, unknown> {
@@ -43,13 +43,13 @@ function decodeRequest(raw: unknown, path: Path) {
   return ok({ id: requestId.value, deviceLabel, createdAt, expiresAt, commitment, approverNonce, ephemeralPublicKey, requesterNonce });
 }
 function decodeDevice(raw: unknown, path: Path) {
-  if (!shape(raw, ["id", "label", "createdAt", "lastSeenAt", "revokedAt"], path)) return fail<DeviceSummary>(path);
+  if (!shape(raw, ["id", "label", "createdAt", "lastSeenAt", "revokedAt", "current"], path)) return fail<DeviceSummary>(path);
   const deviceId = id(raw.id, [...path, "id"]);
-  const { label, createdAt, lastSeenAt, revokedAt } = raw;
+  const { label, createdAt, lastSeenAt, revokedAt, current } = raw;
   if (!deviceId.ok || typeof label !== "string" || !timestamp(createdAt)
       || (lastSeenAt !== null && !timestamp(lastSeenAt))
-      || (revokedAt !== null && !timestamp(revokedAt))) return fail<DeviceSummary>(path);
-  return ok({ id: deviceId.value, label, createdAt, lastSeenAt: lastSeenAt ?? createdAt, revokedAt });
+      || (revokedAt !== null && !timestamp(revokedAt)) || typeof current !== "boolean") return fail<DeviceSummary>(path);
+  return ok({ id: deviceId.value, label, createdAt, lastSeenAt: lastSeenAt ?? createdAt, revokedAt, current });
 }
 function decodeStart(raw: unknown) {
   if (!shape(raw, ["requestId", "expiresAt"], [])) return fail<never>([]);

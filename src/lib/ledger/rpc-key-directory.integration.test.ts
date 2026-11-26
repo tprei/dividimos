@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { adminClient, isIntegrationTestReady } from "@/test/integration-setup";
 import {
   authenticateAs,
@@ -39,7 +39,43 @@ function serviceClient(): SupabaseClient {
   return adminClient;
 }
 
+function anonClient(): SupabaseClient {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (!url || !anonKey) throw new Error("Supabase anon environment missing");
+  return createClient(url, anonKey, { auth: { persistSession: false } });
+}
+
 const hex = (bytes: number) => `\\x${randomBytes(bytes).toString("hex")}`;
+
+function registerKeys(
+  client: SupabaseClient,
+  label = "Principal",
+): Promise<{ generation: number; deviceId: string }> {
+  return rpcOk(client, "register_account_keys", {
+    p_identity_public_key: hex(32),
+    p_encryption_public_key: hex(32),
+    p_endorsement: null,
+    p_device_label: label,
+  });
+}
+
+function storeBackup(
+  client: SupabaseClient,
+  generation: number,
+  digest = hex(32),
+): Promise<{ id: string }> {
+  return rpcOk(client, "store_account_key_backup", {
+    p_generation: generation,
+    p_credential_id_digest: digest,
+    p_sealed_bundle: hex(64),
+  });
+}
+
+interface DeviceMark {
+  id: string;
+  current: boolean;
+}
 
 interface KeyRow {
   user_id: string;
@@ -328,16 +364,59 @@ describe.skipIf(!isIntegrationTestReady)("account devices", () => {
     ).resolves.toBe("device_not_found");
   });
 
-  it("caps non-revoked devices at twenty per user", async () => {
+  it("marks only the calling session's live row as current and never lists other accounts", async () => {
+    const [user, outsider] = await createTestUsers(2);
+    const first = authenticateAs(user);
+    const outsiderClient = authenticateAs(outsider);
+    const firstDevice = (await registerKeys(first, "Primeiro")).deviceId;
+    const outsiderDevice = (await registerKeys(outsiderClient, "De fora")).deviceId;
+    const second = await signInSecondSession(user);
+    const secondDevice = (
+      await rpcOk<{ deviceId: string }>(second, "register_device", { p_label: "Segundo" })
+    ).deviceId;
+    const unregistered = await signInSecondSession(user);
+
+    const marks = async (client: SupabaseClient) =>
+      (await rpcOk<DeviceMark[]>(client, "list_my_devices", {})).map((d) => [d.id, d.current]);
+    expect(await marks(first)).toEqual([[firstDevice, true], [secondDevice, false]]);
+    expect(await marks(second)).toEqual([[firstDevice, false], [secondDevice, true]]);
+    expect(await marks(unregistered)).toEqual([[firstDevice, false], [secondDevice, false]]);
+    expect(await marks(outsiderClient)).toEqual([[outsiderDevice, true]]);
+    const [row] = await rpcOk<Array<Record<string, unknown>>>(first, "list_my_devices", {});
+    expect(Object.keys(row).sort()).toEqual(
+      ["createdAt", "current", "id", "label", "lastSeenAt", "revokedAt"],
+    );
+    await expect(
+      expectRpcError(anonClient().rpc("list_my_devices", {})),
+    ).resolves.toMatch(/permission denied/);
+
+    const claimless = await withPg(async (db) => {
+      await db.query("begin");
+      try {
+        await db.query("set local role authenticated");
+        await db.query("select set_config('request.jwt.claims', $1, true)", [
+          JSON.stringify({ sub: user.id, role: "authenticated" }),
+        ]);
+        const listed = await db.query<{ devices: DeviceMark[] }>(
+          "select public.list_my_devices() as devices",
+        );
+        return listed.rows[0].devices.map((d) => [d.id, d.current]);
+      } finally {
+        await db.query("rollback");
+      }
+    });
+    expect(claimless).toEqual([[firstDevice, false], [secondDevice, false]]);
+
+    await withPg((db) =>
+      db.query("update public.account_devices set revoked_at = now() where id = $1", [firstDevice]),
+    );
+    expect(await marks(first)).toEqual([[firstDevice, false], [secondDevice, false]]);
+  });
+
+  it("registers the calling session again at the cap and refuses a novel session", async () => {
     const user = (await createTestUsers(1))[0];
     const client = authenticateAs(user);
-
-    await rpcOk(client, "register_account_keys", {
-      p_identity_public_key: hex(32),
-      p_encryption_public_key: hex(32),
-      p_endorsement: null,
-      p_device_label: "Principal",
-    });
+    const { deviceId } = await registerKeys(client);
 
     await withPg((db) =>
       db.query(
@@ -348,8 +427,31 @@ describe.skipIf(!isIntegrationTestReady)("account devices", () => {
     );
 
     await expect(
-      rpcErrorCode(client, "register_device", { p_label: "Vigésimo primeiro" }),
+      rpcOk(client, "register_device", { p_label: "  Renomeado  " }),
+    ).resolves.toEqual({ deviceId });
+    await expect(
+      rpcErrorCode(client, "register_device", { p_label: "a".repeat(61) }),
+    ).resolves.toBe("invalid_argument");
+    const novel = await signInSecondSession(user);
+    await expect(
+      rpcErrorCode(novel, "register_device", { p_label: "Vigésimo primeiro" }),
     ).resolves.toBe("too_many_devices");
+    await expect(
+      expectRpcError(anonClient().rpc("register_device", { p_label: "Sem conta" })),
+    ).resolves.toMatch(/permission denied/);
+
+    const devices = await withPg((db) =>
+      db.query<{ id: string; label: string }>(
+        "select id::text, label from public.account_devices " +
+          "where user_id = $1 and session_id is not null",
+        [user.id],
+      ),
+    );
+    expect(devices.rows).toEqual([{ id: deviceId, label: "Renomeado" }]);
+    const total = await withPg((db) =>
+      db.query("select 1 from public.account_devices where user_id = $1", [user.id]),
+    );
+    expect(total.rowCount).toBe(20);
   });
 
   it("refuses to revoke the device of the current session", async () => {
@@ -1000,6 +1102,88 @@ describe.skipIf(!isIntegrationTestReady)("account key backups", () => {
     await expect(
       rpcErrorCode(client, "delete_account_key_backup", { p_id: first.id }),
     ).resolves.toBe("backup_not_found");
+  });
+
+  it("drops superseded backups before the cap so a fresh generation can back up", async () => {
+    const [user, other] = await createTestUsers(2);
+    const client = authenticateAs(user);
+    const otherClient = authenticateAs(other);
+    const otherBackup = await storeBackup(otherClient, (await registerKeys(otherClient)).generation);
+    await registerKeys(otherClient);
+
+    const first = (await registerKeys(client)).generation;
+    const digests = Array.from({ length: 10 }, () => hex(32));
+    for (const digest of digests) await storeBackup(client, first, digest);
+    const full = await rpcOk<Array<{ id: string }>>(client, "list_account_key_backups", {});
+    await expect(
+      rpcErrorCode(client, "store_account_key_backup", {
+        p_generation: first,
+        p_credential_id_digest: hex(32),
+        p_sealed_bundle: hex(64),
+      }),
+    ).resolves.toBe("too_many_backups");
+    expect(await rpcOk(client, "list_account_key_backups", {})).toEqual(full);
+    expect((await storeBackup(client, first, digests[0])).id).toBe(full[0].id);
+
+    const second = (await registerKeys(client)).generation;
+    const fresh = await storeBackup(client, second);
+
+    const rows = await withPg((db) =>
+      db.query<{ id: string; user_id: string; generation: number }>(
+        "select id::text, user_id::text, generation from public.account_key_backups " +
+          "where user_id = any($1::uuid[])",
+        [[user.id, other.id]],
+      ),
+    );
+    expect(rows.rows.filter((row) => row.user_id === user.id)).toEqual([
+      { id: fresh.id, user_id: user.id, generation: second },
+    ]);
+    expect(rows.rows.filter((row) => row.user_id === other.id)).toEqual([
+      { id: otherBackup.id, user_id: other.id, generation: 1 },
+    ]);
+  });
+
+  it("rejects bad generations, lengths and callers without deleting superseded backups", async () => {
+    const user = (await createTestUsers(1))[0];
+    const client = authenticateAs(user);
+    const superseded = await storeBackup(client, (await registerKeys(client)).generation);
+    const active = (await registerKeys(client)).generation;
+
+    const cases: Array<[number | null, string, string]> = [
+      [active - 1, hex(32), hex(64)],
+      [active + 1, hex(32), hex(64)],
+      [0, hex(32), hex(64)],
+      [null, hex(32), hex(64)],
+      [active, hex(31), hex(64)],
+      [active, hex(32), "\\x"],
+      [active, hex(32), hex(1025)],
+    ];
+    for (const [generation, digest, bundle] of cases) {
+      await expect(
+        rpcErrorCode(client, "store_account_key_backup", {
+          p_generation: generation,
+          p_credential_id_digest: digest,
+          p_sealed_bundle: bundle,
+        }),
+      ).resolves.toBe("invalid_argument");
+    }
+    await expect(
+      expectRpcError(
+        anonClient().rpc("store_account_key_backup", {
+          p_generation: active,
+          p_credential_id_digest: hex(32),
+          p_sealed_bundle: hex(64),
+        }),
+      ),
+    ).resolves.toMatch(/permission denied/);
+
+    const rows = await withPg((db) =>
+      db.query<{ id: string }>(
+        "select id::text from public.account_key_backups where user_id = $1",
+        [user.id],
+      ),
+    );
+    expect(rows.rows).toEqual([{ id: superseded.id }]);
   });
 });
 

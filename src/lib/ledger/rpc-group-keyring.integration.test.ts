@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { Client } from "pg";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import {
   acceptInvitation,
@@ -14,6 +15,7 @@ import {
   type TestUser,
   withPg,
 } from "@/test/integration-helpers";
+import type { Database } from "@/types/database";
 
 type RpcResult<T> = { data: T | null; error: { message: string } | null };
 
@@ -1207,6 +1209,310 @@ describe.skipIf(!isIntegrationTestReady)("reshare RPC denial coverage", () => {
       } finally {
         await db.query("rollback");
       }
+    });
+  });
+});
+
+type KeyProposal = { identity: string; encryption: string; endorsement: string };
+
+const keyProposal = (): KeyProposal => ({
+  identity: hex(32),
+  encryption: hex(32),
+  endorsement: hex(64),
+});
+
+function disconnectArgs(deviceId: string, next: KeyProposal, expectedGeneration: number) {
+  return {
+    p_device_id: deviceId,
+    p_identity_public_key: next.identity,
+    p_encryption_public_key: next.encryption,
+    p_endorsement: next.endorsement,
+    p_expected_generation: expectedGeneration,
+  };
+}
+
+function successorRow(generation: number, next: KeyProposal) {
+  return {
+    generation,
+    identity: next.identity,
+    encryption: next.encryption,
+    endorsement: next.endorsement,
+    superseded: false,
+  };
+}
+
+function anonClient(): SupabaseClient {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (!url || !anonKey) throw new Error("Supabase anon environment missing");
+  return createClient(url, anonKey, { auth: { persistSession: false } });
+}
+
+interface DisconnectFixture {
+  alice: TestUser;
+  owner: SupabaseClient<Database>;
+  target: SupabaseClient<Database>;
+  ownerDeviceId: string;
+  targetDeviceId: string;
+  acceptedGroupId: string;
+  invitedGroupId: string;
+  keylessGroupId: string;
+  keyedGroupIds: string[];
+}
+
+async function disconnectFixture(): Promise<DisconnectFixture> {
+  const [alice, peer] = await createTestUsers(2);
+  const acceptedGroupId = await createGroupWithMembers(alice, [peer]);
+  const invitedGroupId = (await createGroup(peer, "Só convite", [alice.id])).groupId;
+  const keylessGroupId = await createGroupWithMembers(alice, [peer], "Sem chaves");
+  const owner = authenticateAs(alice);
+  const ownerDevice = await rpcOk<{ deviceId: string }>(owner, "register_account_keys", {
+    p_identity_public_key: hex(32),
+    p_encryption_public_key: hex(32),
+    p_endorsement: null,
+    p_device_label: "Celular",
+  });
+  await seedKeyring(acceptedGroupId, peer.id);
+  await seedKeyring(invitedGroupId, peer.id);
+  const target = await signInSecondSession(alice);
+  const targetDevice = await rpcOk<{ deviceId: string }>(target, "register_device", {
+    p_label: "Tablet",
+  });
+  return {
+    alice,
+    owner,
+    target,
+    ownerDeviceId: ownerDevice.deviceId,
+    targetDeviceId: targetDevice.deviceId,
+    acceptedGroupId,
+    invitedGroupId,
+    keylessGroupId,
+    keyedGroupIds: [acceptedGroupId, invitedGroupId].sort(),
+  };
+}
+
+async function disconnectState(f: DisconnectFixture) {
+  return withPg(async (db) => {
+    const keys = await db.query<{
+      generation: number;
+      identity: string;
+      encryption: string;
+      endorsement: string | null;
+      superseded: boolean;
+    }>(
+      "select generation, identity_public_key::text as identity, " +
+        "encryption_public_key::text as encryption, endorsement::text as endorsement, " +
+        "superseded_at is not null as superseded " +
+        "from public.account_keys where user_id = $1 order by generation",
+      [f.alice.id],
+    );
+    const devices = await db.query<{ id: string; revoked: boolean; live: boolean }>(
+      "select d.id::text as id, d.revoked_at is not null as revoked, " +
+        "exists (select 1 from auth.sessions s where s.id = d.session_id) as live " +
+        "from public.account_devices d where d.user_id = $1 order by d.created_at, d.id",
+      [f.alice.id],
+    );
+    const flagged = await db.query<{ id: string }>(
+      "select id::text as id from public.groups " +
+        "where id = any($1::uuid[]) and rotation_required_at is not null",
+      [[f.acceptedGroupId, f.invitedGroupId, f.keylessGroupId]],
+    );
+    return {
+      keys: keys.rows,
+      devices: devices.rows,
+      flagged: flagged.rows.map((row) => row.id).sort(),
+    };
+  });
+}
+
+type RpcOutcome = { error: { message: string } | null };
+
+async function lockWaiters(monitor: Client, fn: string): Promise<number> {
+  const { rows } = await monitor.query<{ waiting: number }>(
+    "select count(*)::int as waiting from pg_stat_activity " +
+      "where pid <> pg_backend_pid() and state = 'active' " +
+      "and wait_event_type = 'Lock' and query ilike $1",
+    [`%${fn}%`],
+  );
+  return rows[0].waiting;
+}
+
+// Each call is observed blocked before the next one starts, and PostgreSQL
+// grants a contended lock in queue order, so once the held key lock is
+// released the calls run in the order given.
+async function queueBehindKeyLock(
+  userId: string,
+  calls: ReadonlyArray<{ fn: string; run: () => PromiseLike<RpcOutcome> }>,
+): Promise<RpcOutcome[]> {
+  const databaseUrl = process.env.SUPABASE_DB_URL;
+  if (!databaseUrl) throw new Error("SUPABASE_DB_URL is not set");
+  const holder = new Client(databaseUrl);
+  const monitor = new Client(databaseUrl);
+  await Promise.all([holder.connect(), monitor.connect()]);
+  try {
+    await holder.query("begin");
+    await holder.query("select pg_advisory_xact_lock(hashtextextended($1::text, 73110922))", [
+      userId,
+    ]);
+    const outcomes: Array<Promise<RpcOutcome>> = [];
+    for (const call of calls) {
+      const queued = (await lockWaiters(monitor, call.fn)) + 1;
+      outcomes.push(Promise.resolve(call.run()));
+      const deadline = Date.now() + 5000;
+      while ((await lockWaiters(monitor, call.fn)) < queued) {
+        if (Date.now() > deadline) throw new Error(`${call.fn} never queued behind the key lock`);
+      }
+    }
+    await holder.query("commit");
+    return await Promise.all(outcomes);
+  } finally {
+    await Promise.all([holder.end(), monitor.end()]);
+  }
+}
+
+describe.skipIf(!isIntegrationTestReady)("revoke_device with an expected generation", () => {
+  it("rotates to the proposed successor, ends the other session and flags only keyed groups", async () => {
+    const f = await disconnectFixture();
+    const before = await disconnectState(f);
+    const next = keyProposal();
+    const topics = [
+      `group:${f.acceptedGroupId}`,
+      `group:${f.invitedGroupId}`,
+      `group:${f.keylessGroupId}`,
+      `user:${f.alice.id}`,
+    ];
+    await withPg((db) =>
+      db.query("delete from realtime.messages where topic = any($1::text[])", [topics]),
+    );
+
+    await rpcOk(f.owner, "revoke_device", disconnectArgs(f.targetDeviceId, next, 1));
+
+    await expect(rpcErrorCode(f.target, "list_my_devices", {})).resolves.toBe("session_revoked");
+    const after = await disconnectState(f);
+    expect(after).toEqual({
+      keys: [{ ...before.keys[0], superseded: true }, successorRow(2, next)],
+      devices: [
+        { id: f.ownerDeviceId, revoked: false, live: true },
+        { id: f.targetDeviceId, revoked: true, live: false },
+      ],
+      flagged: f.keyedGroupIds,
+    });
+    const events = await withPg((db) =>
+      db.query<{ topic: string; event: string }>(
+        "select topic, event from realtime.messages where topic = any($1::text[])",
+        [topics],
+      ),
+    );
+    expect(events.rows.map((row) => `${row.topic} ${row.event}`).sort()).toEqual(
+      [`group:${f.acceptedGroupId}`, `group:${f.invitedGroupId}`, `user:${f.alice.id}`]
+        .map((topic) => `${topic} keyring`)
+        .sort(),
+    );
+
+    await rpcOk(f.owner, "revoke_device", disconnectArgs(f.targetDeviceId, keyProposal(), 1));
+    expect(await disconnectState(f)).toEqual(after);
+  });
+
+  it("denies outsiders, the calling session and a stale or absent generation without side effects", async () => {
+    const f = await disconnectFixture();
+    const before = await disconnectState(f);
+    const strangerClient = await registerKeys(await createTestUser());
+
+    await expect(
+      rpcErrorCode(strangerClient, "revoke_device", disconnectArgs(f.targetDeviceId, keyProposal(), 1)),
+    ).resolves.toBe("device_not_found");
+    await expect(
+      rpcErrorCode(f.owner, "revoke_device", disconnectArgs(f.ownerDeviceId, keyProposal(), 1)),
+    ).resolves.toBe("invalid_operation");
+    await expect(
+      rpcErrorCode(f.owner, "revoke_device", disconnectArgs(f.targetDeviceId, keyProposal(), 2)),
+    ).resolves.toBe("stale_account_key");
+    for (const expected of [0, null]) {
+      await expect(
+        rpcErrorCode(f.owner, "revoke_device", {
+          ...disconnectArgs(f.targetDeviceId, keyProposal(), 1),
+          p_expected_generation: expected,
+        }),
+      ).resolves.toBe("invalid_argument");
+    }
+    await expect(
+      expectRpcError(
+        anonClient().rpc("revoke_device", disconnectArgs(f.targetDeviceId, keyProposal(), 1)),
+      ),
+    ).resolves.toMatch(/permission denied/);
+    expect(await disconnectState(f)).toEqual(before);
+
+    const keyless = await createTestUser();
+    const orphan = await withPg((db) =>
+      db.query<{ id: string }>(
+        "insert into public.account_devices (user_id, label) values ($1, 'Antigo') returning id::text as id",
+        [keyless.id],
+      ),
+    );
+    const orphanId = orphan.rows[0].id;
+    await expect(
+      rpcErrorCode(authenticateAs(keyless), "revoke_device", disconnectArgs(orphanId, keyProposal(), 1)),
+    ).resolves.toBe("stale_account_key");
+    const live = await withPg((db) =>
+      db.query("select 1 from public.account_devices where id = $1 and revoked_at is null", [orphanId]),
+    );
+    expect(live.rowCount).toBe(1);
+  });
+
+  it("lets the first of two racing disconnects rotate and rejects the other as stale", async () => {
+    const f = await disconnectFixture();
+    const before = await disconnectState(f);
+    const winner = keyProposal();
+    const [first, second] = await queueBehindKeyLock(f.alice.id, [
+      {
+        fn: "revoke_device",
+        run: () => f.owner.rpc("revoke_device", disconnectArgs(f.targetDeviceId, winner, 1)),
+      },
+      {
+        fn: "revoke_device",
+        run: () => f.target.rpc("revoke_device", disconnectArgs(f.ownerDeviceId, keyProposal(), 1)),
+      },
+    ]);
+
+    expect(first.error).toBeNull();
+    expect(second.error?.message).toBe("stale_account_key");
+    expect(await disconnectState(f)).toEqual({
+      keys: [{ ...before.keys[0], superseded: true }, successorRow(2, winner)],
+      devices: [
+        { id: f.ownerDeviceId, revoked: false, live: true },
+        { id: f.targetDeviceId, revoked: true, live: false },
+      ],
+      flagged: f.keyedGroupIds,
+    });
+  });
+
+  it("rejects a disconnect queued behind the target session registering a generation", async () => {
+    const f = await disconnectFixture();
+    const before = await disconnectState(f);
+    const registered = keyProposal();
+    const [registration, disconnect] = await queueBehindKeyLock(f.alice.id, [
+      {
+        fn: "register_account_keys",
+        run: () =>
+          f.target.rpc("register_account_keys", {
+            p_identity_public_key: registered.identity,
+            p_encryption_public_key: registered.encryption,
+            p_endorsement: registered.endorsement,
+            p_device_label: "Tablet",
+          }),
+      },
+      {
+        fn: "revoke_device",
+        run: () => f.owner.rpc("revoke_device", disconnectArgs(f.targetDeviceId, keyProposal(), 1)),
+      },
+    ]);
+
+    expect(registration.error).toBeNull();
+    expect(disconnect.error?.message).toBe("stale_account_key");
+    expect(await disconnectState(f)).toEqual({
+      keys: [{ ...before.keys[0], superseded: true }, successorRow(2, registered)],
+      devices: before.devices,
+      flagged: [],
     });
   });
 });
