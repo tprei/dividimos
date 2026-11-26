@@ -6,12 +6,12 @@ import { generateEncryptionKeyPair, hpkeOpen, hpkeSeal, importDecryptionKey } fr
 import { generateIdentityKeyPair, importSigningKey, sign, type KeyPairBytes } from "@/lib/e2ee/identity";
 import { sealInviteKeyring } from "@/lib/e2ee/invite-keyring";
 import {
+  advancePin,
   getPin,
   loadAccount,
   loadEpochKeyBytes,
   saveAccountBundle,
   saveEpochKey,
-  setPin,
   wipeKeystore,
 } from "@/lib/e2ee/keystore";
 import {
@@ -27,6 +27,7 @@ import { advanceAuthGeneration, rpc, rpcVoid } from "@/lib/sync/client";
 import { LedgerError } from "@/lib/sync/errors";
 import {
   adoptInviteKeyring,
+  approvedIdentityOf,
   contactSecurityCode,
   currentEpochKey,
   ensureAccountKeys,
@@ -44,7 +45,7 @@ import {
   withCurrentEpoch,
   type WrapInput,
 } from "./keys";
-import { useKeyStore } from "@/stores/key-store";
+import { reshareKey, useKeyStore } from "@/stores/key-store";
 
 const authState = vi.hoisted((): { generation: number; sessionUserId: string | null } => ({
   generation: 0,
@@ -282,7 +283,7 @@ describe("keys", () => {
   it("adopts an endorsed upgrade and moves the pin silently", async () => {
     const gen1 = await makeKeys();
     const gen2 = await makeKeys();
-    await setPin({ userId: OTHER, generation: 1, identityPublicRaw: gen1.identity.publicRaw });
+    await advancePin({ userId: OTHER, generation: 1, identityPublicRaw: gen1.identity.publicRaw });
     const endorsement = await sign(
       await importSigningKey(gen1.identity.privatePkcs8),
       endorsementMessage(OTHER, 2, gen2.identity.publicRaw, gen2.encryption.publicRaw),
@@ -306,7 +307,7 @@ describe("keys", () => {
   it("keeps the pin and reports an unendorsed newer generation", async () => {
     const gen1 = await makeKeys();
     const gen2 = await makeKeys();
-    await setPin({ userId: OTHER, generation: 1, identityPublicRaw: gen1.identity.publicRaw });
+    await advancePin({ userId: OTHER, generation: 1, identityPublicRaw: gen1.identity.publicRaw });
     respondWith({
       get_account_keys: () => [
         keyRow({ userId: OTHER, generation: 1, keys: gen1, superseded: true }),
@@ -324,7 +325,7 @@ describe("keys", () => {
   it("trusts nothing when the server swaps the pinned generation's key, and refuses to wrap for it", async () => {
     const pinned = await makeKeys();
     const substitute = await makeKeys();
-    await setPin({ userId: OTHER, generation: 1, identityPublicRaw: pinned.identity.publicRaw });
+    await advancePin({ userId: OTHER, generation: 1, identityPublicRaw: pinned.identity.publicRaw });
     respondWith({
       get_account_keys: () => [keyRow({ userId: OTHER, generation: 1, keys: substitute })],
     });
@@ -344,7 +345,7 @@ describe("keys", () => {
     const gen1 = await makeKeys();
     const gen2 = await makeKeys();
     const attacker = await makeKeys();
-    await setPin({ userId: OTHER, generation: 1, identityPublicRaw: gen1.identity.publicRaw });
+    await advancePin({ userId: OTHER, generation: 1, identityPublicRaw: gen1.identity.publicRaw });
     const forged = await sign(
       await importSigningKey(attacker.identity.privatePkcs8),
       endorsementMessage(OTHER, 2, gen2.identity.publicRaw, gen2.encryption.publicRaw),
@@ -424,7 +425,7 @@ describe("keys", () => {
       }),
     });
 
-    await releaseReshare({ groupId: G1, userId: OTHER, generation: 2 });
+    await releaseReshare({ groupId: G1, userId: OTHER, generation: 2, approvedIdentity: theirs.identity.publicRaw });
 
     expect(rpcVoid).toHaveBeenCalledTimes(1);
     expect(rpcVoid).toHaveBeenCalledWith(
@@ -462,9 +463,14 @@ describe("keys", () => {
   });
 
   describe("releaseReshare outcomes", () => {
+    const target = { groupId: G1, userId: OTHER, generation: 2 };
+    const key = reshareKey(target);
+    let theirs: Generated;
+    const input = () => ({ ...target, approvedIdentity: theirs.identity.publicRaw });
+
     beforeEach(async () => {
       await useLocalAccount();
-      const theirs = await makeKeys();
+      theirs = await makeKeys();
       await saveEpochKey({ groupId: G1, epoch: 1, raw: utf8("0123456789abcdef0123456789abcdef") });
       const keyring = {
         groups: [{ groupId: G1, currentEpoch: 1, rotationRequiredAt: null }],
@@ -480,9 +486,7 @@ describe("keys", () => {
     });
 
     it("concurrent releases of one tuple send one fulfill_reshare", async () => {
-      const input = { groupId: G1, userId: OTHER, generation: 2 };
-
-      await Promise.all([releaseReshare(input), releaseReshare(input)]);
+      await Promise.all([releaseReshare(input()), releaseReshare(input())]);
 
       expect(rpcVoid).toHaveBeenCalledTimes(1);
     });
@@ -490,7 +494,7 @@ describe("keys", () => {
     it("an obsolete request closes without pinning and refreshes the keyring", async () => {
       vi.mocked(rpcVoid).mockRejectedValueOnce(new LedgerError("request_obsolete"));
 
-      await releaseReshare({ groupId: G1, userId: OTHER, generation: 2 });
+      await releaseReshare(input());
 
       expect(useKeyStore.getState().reshareActions).toEqual({});
       expect(await getPin(OTHER)).toBeNull();
@@ -500,12 +504,11 @@ describe("keys", () => {
     it("a failed release stays retryable and a retry pins the new generation", async () => {
       const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
       vi.mocked(rpcVoid).mockRejectedValueOnce(new LedgerError("unknown"));
-      const input = { groupId: G1, userId: OTHER, generation: 2 };
 
-      await releaseReshare(input);
+      await releaseReshare(input());
       expect(Object.values(useKeyStore.getState().reshareActions)).toEqual(["error"]);
 
-      await releaseReshare(input);
+      await releaseReshare(input());
       expect(Object.values(useKeyStore.getState().reshareActions)).toEqual(["done"]);
       expect((await getPin(OTHER))?.generation).toBe(2);
       await syncKeyrings();
@@ -518,22 +521,155 @@ describe("keys", () => {
         advanceAuthGeneration();
       });
 
-      await releaseReshare({ groupId: G1, userId: OTHER, generation: 2 });
+      await releaseReshare(input());
 
       expect(useKeyStore.getState().reshareActions).toEqual({});
       expect(await getPin(OTHER)).toBeNull();
       expect(rpc).not.toHaveBeenLastCalledWith("get_my_keyring_state", {}, expect.any(Function));
+    });
+
+    it("does not flag first contact as changed and releases using the rendered identity", async () => {
+      useKeyStore.getState().setPendingReshares({ [G1]: [target] });
+      const views = await refreshKeyringIdentities([OTHER]);
+
+      expect(views.get(OTHER)).toEqual({ trusted: null, newerUntrusted: null });
+      expect(useKeyStore.getState().changedIdentities[OTHER]).toBeUndefined();
+      expect((await contactSecurityCode(OTHER)).changed).toBe(false);
+      expect(await getPin(OTHER)).toBeNull();
+      const approvedIdentity = approvedIdentityOf(key);
+      expect(approvedIdentity).toEqual(theirs.identity.publicRaw);
+
+      await releaseReshare({ ...target, approvedIdentity });
+
+      expect(rpcVoid).toHaveBeenCalledOnce();
+      expect(useKeyStore.getState().reshareActions[key]).toBe("done");
+      expect(await getPin(OTHER)).toEqual({ generation: target.generation, identityPublicRaw: approvedIdentity });
+    });
+
+    it("refuses an identity swapped after render, even after another surface refreshes", async () => {
+      await refreshKeyringIdentities([OTHER]);
+      respondWith({ get_my_keyring_state: () => ({
+        groups: [{ groupId: G1, currentEpoch: 1, rotationRequiredAt: null }],
+        wraps: [],
+        pending: [target],
+      }) });
+      await syncKeyrings();
+      expect(approvedIdentityOf(key)).toEqual(theirs.identity.publicRaw);
+      const substitute = await makeKeys();
+      respondWith({ get_account_keys: () => [keyRow({ ...target, keys: substitute })] });
+      await refreshKeyringIdentities([OTHER]);
+      await releaseReshare({ ...target, approvedIdentity: approvedIdentityOf(key) });
+
+      expect(rpcVoid).not.toHaveBeenCalled();
+      expect(await getPin(OTHER)).toBeNull();
+      expect(useKeyStore.getState().reshareActions[key]).toBe("error");
+    });
+
+    it("treats requests behind the current pin as obsolete", async () => {
+      const identityPublicRaw = theirs.identity.publicRaw;
+      await advancePin({ userId: OTHER, generation: 5, identityPublicRaw });
+
+      await releaseReshare({ ...input(), generation: 3 });
+
+      expect(rpcVoid).not.toHaveBeenCalled();
+      expect(await getPin(OTHER)).toEqual({ generation: 5, identityPublicRaw });
+      expect(useKeyStore.getState().reshareActions).toEqual({});
+      expect(rpc).toHaveBeenLastCalledWith("get_my_keyring_state", {}, expect.any(Function));
+    });
+
+    it.each(["release", "concurrent refresh"] as const)("uses the endorsed recipient during %s", async (mode) => {
+      const first = await makeKeys();
+      const next = await makeKeys();
+      const gen = { userId: OTHER, generation: 1 };
+      await advancePin({ ...gen, identityPublicRaw: first.identity.publicRaw });
+      const endorsement = await sign(
+        await importSigningKey(first.identity.privatePkcs8),
+        endorsementMessage(OTHER, 2, theirs.identity.publicRaw, theirs.encryption.publicRaw),
+      );
+      const rows = [
+        keyRow({ ...gen, keys: first, superseded: true }),
+        keyRow({ ...target, keys: theirs, endorsement, superseded: true }),
+        keyRow({ ...target, generation: 3, keys: next }),
+      ];
+      respondWith({
+        get_account_keys: () => rows,
+        get_my_keyring_state: () => ({ groups: [], wraps: [], pending: [] }),
+      });
+      const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      if (mode === "concurrent refresh") {
+        const nextEndorsement = await sign(
+          await importSigningKey(theirs.identity.privatePkcs8),
+          endorsementMessage(OTHER, 3, next.identity.publicRaw, next.encryption.publicRaw),
+        );
+        vi.mocked(rpcVoid).mockImplementationOnce(async () => {
+          respondWith({ get_account_keys: () => [
+            ...rows.slice(0, 2),
+            keyRow({ ...target, generation: 3, keys: next, endorsement: nextEndorsement }),
+          ] });
+          await refreshKeyringIdentities([OTHER]);
+        });
+      }
+      await releaseReshare({ ...target, approvedIdentity: next.identity.publicRaw });
+
+      expect(rpcVoid).toHaveBeenCalledOnce();
+      const advanced = mode === "concurrent refresh";
+      expect(await getPin(OTHER)).toEqual({
+        generation: advanced ? 3 : 2,
+        identityPublicRaw: (advanced ? next : theirs).identity.publicRaw,
+      });
+      expect(useKeyStore.getState().reshareActions[key]).toBe(advanced ? "error" : "done");
+      logged.mockRestore();
+    });
+
+    it("queues a release refresh behind an in-flight keyring broadcast sync", async () => {
+      const read = Promise.withResolvers<void>();
+      let reads = 0;
+      vi.mocked(rpc).mockImplementation(async (name: string, _args: unknown, decode: DecodeFn) => {
+        if (name === "get_my_keyring_state" && ++reads === 1) await read.promise;
+        const decoded = decode(name === "get_my_keyring_state"
+          ? { groups: [], wraps: [], pending: [] }
+          : [keyRow({ ...target, keys: theirs })]);
+        if (!decoded.ok) throw new LedgerError("invalid_wire");
+        return decoded.value;
+      });
+
+      const broadcast = requestKeyringSync();
+      const release = releaseReshare(input());
+      await vi.waitFor(() => expect(useKeyStore.getState().reshareActions[key]).toBe("done"));
+      expect(reads).toBe(1);
+      read.resolve();
+      await Promise.all([broadcast, release]);
+      expect(reads).toBe(2);
+    });
+
+    it("does not restore a released request from an older sync", async () => {
+      const read = Promise.withResolvers<void>();
+      vi.mocked(rpc).mockImplementationOnce(async () => {
+        await read.promise;
+        return { groups: [], wraps: [], pending: [target] };
+      });
+
+      const staleSync = syncKeyrings();
+      await releaseReshare(input());
+      await syncKeyrings();
+      expect(useKeyStore.getState().reshareActions).toEqual({});
+
+      read.resolve();
+      await staleSync;
+      expect(useKeyStore.getState().pendingReshares).toEqual({});
     });
   });
 
   it("contactSecurityCode shows the shared code and flags a new generation", async () => {
     const mine = await useLocalAccount();
     const theirs = await makeKeys();
-    const me = { userA: ME, identityA: mine.identity.publicRaw };
+    const me = { userA: ME, identityA: mine.identity.publicRaw, encryptionA: mine.encryption.publicRaw };
     respondWith({ get_account_keys: () => [keyRow({ userId: OTHER, generation: 1, keys: theirs })] });
     const first = await contactSecurityCode(OTHER);
-    const firstCode = await safetyCode({ ...me, userB: OTHER, identityB: theirs.identity.publicRaw });
-    expect(first).toEqual({ code: firstCode, changed: false });
+    const firstCode = await safetyCode({
+      ...me, userB: OTHER, identityB: theirs.identity.publicRaw, encryptionB: theirs.encryption.publicRaw,
+    });
+    expect(first).toEqual({ code: firstCode, changed: false, identity: theirs.identity.publicRaw, generation: 1 });
 
     const next = await makeKeys();
     respondWith({
@@ -543,8 +679,10 @@ describe("keys", () => {
       ],
     });
     const second = await contactSecurityCode(OTHER);
-    const nextCode = await safetyCode({ ...me, userB: OTHER, identityB: next.identity.publicRaw });
-    expect(second).toEqual({ code: nextCode, changed: true });
+    const nextCode = await safetyCode({
+      ...me, userB: OTHER, identityB: next.identity.publicRaw, encryptionB: next.encryption.publicRaw,
+    });
+    expect(second).toEqual({ code: nextCode, changed: true, identity: next.identity.publicRaw, generation: 2 });
   });
 
   it("contactSecurityCode rejects a recipient without active keys", async () => {
@@ -567,7 +705,7 @@ describe("keys", () => {
     await useLocalAccount();
     const gen1 = await makeKeys();
     const gen2 = await makeKeys();
-    await setPin({ userId: OTHER, generation: 1, identityPublicRaw: gen1.identity.publicRaw });
+    await advancePin({ userId: OTHER, generation: 1, identityPublicRaw: gen1.identity.publicRaw });
     const rows = (endorsement?: Uint8Array) => [
       keyRow({ userId: OTHER, generation: 1, keys: gen1, superseded: true }),
       keyRow({ userId: OTHER, generation: 2, keys: gen2, endorsement }),

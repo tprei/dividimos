@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import toast from "react-hot-toast";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -9,7 +9,13 @@ import { generateEncryptionKeyPair, importDecryptionKey } from "@/lib/e2ee/hpke"
 import { generateIdentityKeyPair, importSigningKey } from "@/lib/e2ee/identity";
 import type { UnlockedAccount } from "@/lib/e2ee/keystore";
 import { LedgerError } from "@/lib/sync/errors";
-import { contactSecurityCode, refreshKeyringIdentities, releaseReshare } from "@/lib/sync/keys";
+import {
+  approvedIdentityOf,
+  contactSecurityCode,
+  refreshKeyringIdentities,
+  releaseReshare,
+  type SecurityCodeComparison,
+} from "@/lib/sync/keys";
 import { useAppStore } from "@/stores/app-store";
 import { useKeyStore } from "@/stores/key-store";
 import type { GroupMember, GroupSnapshot } from "@/types/ledger";
@@ -23,8 +29,9 @@ vi.mock("@/hooks/use-haptics", () => ({
 }));
 
 vi.mock("@/lib/sync/keys", () => ({
+  approvedIdentityOf: vi.fn(() => new Uint8Array(32).fill(1)),
   contactSecurityCode: vi.fn(),
-  refreshKeyringIdentities: vi.fn(() => Promise.resolve()),
+  refreshKeyringIdentities: vi.fn(() => Promise.resolve(new Map())),
   releaseReshare: vi.fn(() => Promise.resolve()),
 }));
 
@@ -33,6 +40,8 @@ const CAROL = "user-2";
 const DAVE = "user-3";
 const G = "g1";
 const CHANGED = { [CAROL]: { generation: 2, endorsed: false } };
+const APPROVED = new Uint8Array(32).fill(1);
+const COMPARISON = { code: "12345 67890", changed: true, identity: new Uint8Array(32).fill(2), generation: 2 };
 
 let account: UnlockedAccount;
 
@@ -104,11 +113,31 @@ beforeEach(() => {
 describe("GroupKeyringActions", () => {
   it("releases a pending reshare and refreshes the shared contacts", async () => {
     render(<GroupKeyringActions groupId={G} variant="group" />);
+    vi.mocked(approvedIdentityOf).mockReturnValueOnce(null);
 
     await userEvent.click(screen.getByRole("button", { name: "Liberar contas para Carol" }));
 
-    expect(releaseReshare).toHaveBeenCalledWith({ groupId: G, userId: CAROL, generation: 2 });
-    expect(refreshKeyringIdentities).toHaveBeenCalledWith(expect.arrayContaining([CAROL]));
+    expect(releaseReshare).toHaveBeenCalledWith({ groupId: G, userId: CAROL, generation: 2, approvedIdentity: APPROVED });
+    expect(refreshKeyringIdentities).toHaveBeenLastCalledWith([CAROL]);
+  });
+
+  it.each([2, 3])("uses the comparison only for its generation (request %s)", async (generation) => {
+    vi.mocked(contactSecurityCode).mockResolvedValueOnce(COMPARISON);
+    useKeyStore.setState({ changedIdentities: CHANGED });
+    render(<GroupKeyringActions groupId={G} variant="group" />);
+
+    await userEvent.click(screen.getByRole("button", { name: "Ver código de segurança de Carol" }));
+    await screen.findByRole("dialog");
+    await userEvent.keyboard("{Escape}");
+    act(() => useKeyStore.getState().setPendingReshares({ [G]: [{ userId: CAROL, generation }] }));
+    await userEvent.click(await screen.findByRole("button", { name: "Liberar contas para Carol" }));
+
+    expect(releaseReshare).toHaveBeenCalledWith({
+      groupId: G,
+      userId: CAROL,
+      generation,
+      approvedIdentity: generation === COMPARISON.generation ? COMPARISON.identity : APPROVED,
+    });
   });
 
   it.each([
@@ -126,20 +155,21 @@ describe("GroupKeyringActions", () => {
   });
 
   it("shows a changed contact's code without accepting the reshare", async () => {
-    vi.mocked(contactSecurityCode).mockResolvedValueOnce({ code: "12345 67890", changed: true });
+    vi.mocked(contactSecurityCode).mockResolvedValueOnce(COMPARISON);
     useKeyStore.setState({ pendingReshares: {}, changedIdentities: CHANGED });
     render(<GroupKeyringActions groupId={G} variant="group" />);
 
     await userEvent.click(screen.getByRole("button", { name: "Ver código de segurança de Carol" }));
 
     expect(await screen.findByRole("dialog")).toHaveTextContent("Código de segurança");
-    expect(screen.getByText(/Esse código mudou/)).toBeInTheDocument();
+    expect(screen.getByText("Esse código mudou. Isso pode acontecer ao trocar de celular ou começar sem backup.")).toBeInTheDocument();
+    expect(screen.getByText(/ninguém no meio do caminho consegue ler as contas que vocês compartilham nem se passar por um de vocês/)).toBeInTheDocument();
     expect(contactSecurityCode).toHaveBeenCalledWith(CAROL);
     expect(releaseReshare).not.toHaveBeenCalled();
   });
 
   it("drops a comparison that finishes after the unlocked account changed", async () => {
-    const { promise, resolve } = Promise.withResolvers<{ code: string; changed: boolean }>();
+    const { promise, resolve } = Promise.withResolvers<SecurityCodeComparison>();
     vi.mocked(contactSecurityCode).mockReturnValueOnce(promise);
     useKeyStore.setState({ pendingReshares: {}, changedIdentities: CHANGED });
     render(<GroupKeyringActions groupId={G} variant="group" />);
@@ -147,7 +177,7 @@ describe("GroupKeyringActions", () => {
     await userEvent.click(screen.getByRole("button", { name: "Ver código de segurança de Carol" }));
     act(() => useKeyStore.setState({ account: { ...account } }));
     await act(async () => {
-      resolve({ code: "12345 67890", changed: true });
+      resolve(COMPARISON);
     });
 
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -166,17 +196,22 @@ describe("GroupKeyringActions", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("keeps a confirmed release visible until the surface closes", () => {
-    useKeyStore.setState({
-      pendingReshares: {},
-      reshareActions: { [`${G}:${CAROL}:2`]: "done" },
+  it("keeps the release shared when the surface that released it unmounts before confirmation", async () => {
+    const { promise, resolve } = Promise.withResolvers<void>();
+    vi.mocked(releaseReshare).mockImplementationOnce(async () => {
+      useKeyStore.getState().setReshareAction(`${G}:${CAROL}:2`, "busy");
+      await promise;
+      useKeyStore.getState().setReshareAction(`${G}:${CAROL}:2`, "done");
     });
-    const { unmount } = render(<GroupKeyringActions groupId={G} variant="group" />);
+    const group = render(<GroupKeyringActions groupId={G} variant="group" />);
+    const chat = render(<GroupKeyringActions groupId={G} variant="chat" />);
+    await userEvent.click(within(group.container).getByRole("button", { name: "Liberar contas para Carol" }));
+    await act(async () => resolve());
+    group.unmount();
 
-    expect(screen.getByRole("status")).toHaveTextContent("Liberado");
-
-    unmount();
-    expect(useKeyStore.getState().reshareActions).toEqual({});
+    expect(releaseReshare).toHaveBeenCalledTimes(1);
+    expect(within(chat.container).getByRole("status")).toHaveTextContent("Liberado");
+    expect(screen.queryByRole("button", { name: "Liberar contas para Carol" })).toBeNull();
   });
 
   it("limits the bell to the requested number of releases", () => {
@@ -218,7 +253,7 @@ describe("GroupKeyringActions", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Liberar contas para Carol" }));
 
-    expect(releaseReshare).toHaveBeenCalledWith({ groupId: G, userId: CAROL, generation: 2 });
+    expect(releaseReshare).toHaveBeenCalledWith({ groupId: G, userId: CAROL, generation: 2, approvedIdentity: APPROVED });
   });
 
   it("keeps two generations of the same contact as separate releases", async () => {
@@ -237,7 +272,7 @@ describe("GroupKeyringActions", () => {
 
     await userEvent.click(releases[1]);
 
-    expect(releaseReshare).toHaveBeenCalledWith({ groupId: G, userId: CAROL, generation: 3 });
+    expect(releaseReshare).toHaveBeenCalledWith({ groupId: G, userId: CAROL, generation: 3, approvedIdentity: APPROVED });
   });
 
   it("disables the release on every surface while it is in flight", () => {
@@ -251,6 +286,6 @@ describe("GroupKeyringActions", () => {
 
     const busy = screen.getAllByRole("button", { name: "Liberando contas para Carol" });
     expect(busy).toHaveLength(2);
-    busy.forEach((button) => expect(button).toBeDisabled());
+    busy.forEach((button) => expect(button).toHaveAttribute("aria-disabled", "true"));
   });
 });

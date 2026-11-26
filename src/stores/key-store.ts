@@ -35,7 +35,6 @@ type KeyState = KeyStateData & {
   setChangedIdentities: (changed: Record<string, ChangedIdentity>) => void;
   setReshareAction: (key: string, action: ReshareActionState) => void;
   clearReshareAction: (key: string) => void;
-  clearDoneReshares: (groupId: string) => void;
   reset: () => void;
 };
 
@@ -115,14 +114,6 @@ export const useKeyStore = create<KeyState>()((set) => ({
     set((state) => ({
       reshareActions: Object.fromEntries(
         Object.entries(state.reshareActions).filter(([candidate]) => candidate !== key),
-      ),
-    })),
-  clearDoneReshares: (groupId) =>
-    set((state) => ({
-      reshareActions: Object.fromEntries(
-        Object.entries(state.reshareActions).filter(
-          ([key, action]) => action !== "done" || !key.startsWith(`${groupId}:`),
-        ),
       ),
     })),
 }));

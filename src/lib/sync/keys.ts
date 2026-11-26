@@ -20,14 +20,15 @@ import { generateEncryptionKeyPair, hpkeOpen, hpkeSeal } from "@/lib/e2ee/hpke";
 import { generateIdentityKeyPair, verifySignature } from "@/lib/e2ee/identity";
 import { generateSymmetricKeyBytes } from "@/lib/e2ee/aead";
 import {
+  advancePin,
   getPin,
   loadAccount,
   loadEpochKey,
   loadEpochKeyBytes,
   saveAccountBundle,
   saveEpochKey,
-  setPin,
   type UnlockedAccount,
+  type PinRecord,
 } from "@/lib/e2ee/keystore";
 import { openInviteKeyring, sealInviteKeyring } from "@/lib/e2ee/invite-keyring";
 import {
@@ -400,6 +401,8 @@ export async function startWithoutBackup(): Promise<void> {
   useKeyStore.getState().setStatus("ready");
 }
 
+let publishedReshareClock = 0;
+
 export async function syncKeyrings(): Promise<void> {
   const account = useKeyStore.getState().account;
   if (!account) return;
@@ -443,16 +446,20 @@ export async function syncKeyrings(): Promise<void> {
   const rotationRequiredGroupIds = freshGroups
     .filter((group) => group.rotationRequiredAt !== null)
     .map((group) => group.groupId);
+  if (getAuthGeneration() !== auth) return;
+  useKeyStore.getState().setLockedGroupIds(lockedGroupIds);
+  useKeyStore.getState().setRotationRequiredGroupIds(rotationRequiredGroupIds);
+  if (startedAt < publishedReshareClock) return;
+  publishedReshareClock = startedAt;
+  resetReshareMemory(auth);
   const pendingReshares: Record<string, { userId: string; generation: number }[]> = {};
   for (const entry of state.pending) {
     (pendingReshares[entry.groupId] ??= []).push({
       userId: entry.userId,
       generation: entry.generation,
     });
+    rememberReshareApproval(entry);
   }
-  if (getAuthGeneration() !== auth) return;
-  useKeyStore.getState().setLockedGroupIds(lockedGroupIds);
-  useKeyStore.getState().setRotationRequiredGroupIds(rotationRequiredGroupIds);
   useKeyStore.getState().setPendingReshares(pendingReshares);
   reconcileReshareActions(new Set(state.pending.map((entry) => reshareKey(entry))));
 }
@@ -529,17 +536,72 @@ export async function identitiesFor(userIds: string[]): Promise<Map<string, Iden
   const unique = [...new Set(userIds)];
   if (unique.length === 0) return new Map<string, IdentityView>();
   const auth = getAuthGeneration();
-  return identityViews(unique, await fetchDirectoryRows(unique), auth);
+  return identityViews({ unique, serverRows: await fetchDirectoryRows(unique), auth, purpose: "wrap" });
 }
 
-async function identityViews(
-  unique: readonly string[],
-  serverRows: readonly DirectoryKeyRow[],
-  auth: number,
-): Promise<Map<string, IdentityView>> {
+function trustedKeyOf(row: DirectoryKeyRow): TrustedKey {
+  return {
+    userId: row.userId,
+    generation: row.generation,
+    identityPublicRaw: fromPgBytea(row.identityPublicKey),
+    encryptionPublicRaw: fromPgBytea(row.encryptionPublicKey),
+  };
+}
+
+async function endorsedRow(
+  rows: readonly DirectoryKeyRow[],
+  pin: PinRecord,
+): Promise<DirectoryKeyRow | null> {
+  let trusted = rows.find(
+    (row) => row.generation === pin.generation && equalBytes(fromPgBytea(row.identityPublicKey), pin.identityPublicRaw),
+  );
+  while (trusted) {
+    const generation = trusted.generation + 1;
+    const next = rows.find((row) => row.generation === generation);
+    if (!next || next.endorsement === null) break;
+    const key = trustedKeyOf(next);
+    const valid = await verifySignature(
+      fromPgBytea(trusted.identityPublicKey),
+      endorsementMessage(key.userId, key.generation, key.identityPublicRaw, key.encryptionPublicRaw),
+      fromPgBytea(next.endorsement),
+    );
+    if (!valid) break;
+    trusted = next;
+  }
+  return trusted ?? null;
+}
+
+async function resolveIdentity(input: {
+  active: DirectoryKeyRow;
+  rows: DirectoryKeyRow[];
+  auth: number;
+  policy: "tofu" | "endorsement";
+}): Promise<{ trusted: TrustedKey | null; hadPin: boolean }> {
+  const { active, rows, auth, policy } = input;
+  while (getAuthGeneration() === auth) {
+    const pin = await getPin(active.userId);
+    const row = pin ? await endorsedRow(rows, pin) : policy === "tofu" ? active : null;
+    if (getAuthGeneration() !== auth) break;
+    if (!row) return { trusted: null, hadPin: pin !== null };
+    const trusted = trustedKeyOf(row);
+    if (pin?.generation === trusted.generation) return { trusted, hadPin: true };
+    if (await advancePin(trusted) !== "refused") return { trusted, hadPin: pin !== null };
+  }
+  return { trusted: null, hadPin: false };
+}
+
+async function identityViews({ unique, serverRows, auth, purpose }: {
+  unique: readonly string[];
+  serverRows: readonly DirectoryKeyRow[];
+  auth: number;
+  purpose: "wrap" | "compare" | "refresh";
+}): Promise<Map<string, IdentityView>> {
   const views = new Map<string, IdentityView>();
   const changed: Record<string, ChangedIdentity> = {};
   const cleared = new Set<string>();
+  const pendingUsers = new Set(Object.values(useKeyStore.getState().pendingReshares).flatMap(
+    (entries) => entries.map((entry) => entry.userId),
+  ));
   const rows = [...serverRows];
   for (const userId of unique) {
     const remembered = contactKeys.get(userId);
@@ -552,56 +614,24 @@ async function identityViews(
     else rowsByUser.set(row.userId, [row]);
   }
   for (const userId of unique) {
-    const userRows = (rowsByUser.get(userId) ?? []).sort((a, b) => a.generation - b.generation);
+    const userRows = rowsByUser.get(userId) ?? [];
     const active = userRows.find((row) => row.supersededAt === null);
     if (!active) continue;
-    const keyOf = (row: DirectoryKeyRow): TrustedKey => ({
-      userId,
-      generation: row.generation,
-      identityPublicRaw: fromPgBytea(row.identityPublicKey),
-      encryptionPublicRaw: fromPgBytea(row.encryptionPublicKey),
+    const pending = pendingUsers.has(userId);
+    const { trusted, hadPin } = await resolveIdentity({
+      active,
+      rows: userRows,
+      auth,
+      policy: purpose === "refresh" || (purpose === "compare" && pending) ? "endorsement" : "tofu",
     });
-    const pin = await getPin(userId);
-    let trustedRow: DirectoryKeyRow | null;
-    let newPin: { userId: string; generation: number; identityPublicRaw: Uint8Array } | null = null;
-    if (!pin) {
-      trustedRow = active;
-      newPin = { userId, generation: active.generation, identityPublicRaw: keyOf(active).identityPublicRaw };
-    } else {
-      const pinRow = userRows.find(
-        (row) =>
-          row.generation === pin.generation &&
-          equalBytes(fromPgBytea(row.identityPublicKey), pin.identityPublicRaw),
-      );
-      trustedRow = pinRow ?? null;
-      while (trustedRow !== null) {
-        const current: DirectoryKeyRow = trustedRow;
-        const next = userRows.find((row) => row.generation === current.generation + 1);
-        if (!next || next.endorsement === null) break;
-        const valid = await verifySignature(
-          keyOf(current).identityPublicRaw,
-          endorsementMessage(userId, next.generation, fromPgBytea(next.identityPublicKey), fromPgBytea(next.encryptionPublicKey)),
-          fromPgBytea(next.endorsement),
-        );
-        if (!valid) break;
-        trustedRow = next;
-      }
-      if (trustedRow !== null && trustedRow.generation !== pin.generation) {
-        newPin = { userId, generation: trustedRow.generation, identityPublicRaw: keyOf(trustedRow).identityPublicRaw };
-      }
-    }
-    if (newPin) {
-      if (getAuthGeneration() !== auth) break;
-      await setPin(newPin);
-    }
-    const trusted = trustedRow === null ? null : keyOf(trustedRow);
-    const untrustedActive = trusted === null || active.generation > trusted.generation;
+    if (getAuthGeneration() !== auth) break;
+    const untrustedActive = hadPin && (trusted === null || active.generation > trusted.generation);
     views.set(userId, {
       trusted,
       newerUntrusted: untrustedActive ? { generation: active.generation } : null,
     });
     if (untrustedActive) changed[userId] = { generation: active.generation, endorsed: false };
-    else if (pin && newPin) cleared.add(userId);
+    else if (useKeyStore.getState().changedIdentities[userId] !== undefined) cleared.add(userId);
   }
   if (getAuthGeneration() === auth && (Object.keys(changed).length > 0 || cleared.size > 0)) {
     const store = useKeyStore.getState();
@@ -611,36 +641,89 @@ async function identityViews(
   return views;
 }
 
-export async function refreshKeyringIdentities(userIds: string[]): Promise<void> {
+export async function refreshKeyringIdentities(userIds: string[]): Promise<Map<string, IdentityView>> {
+  const auth = getAuthGeneration();
+  resetReshareMemory(auth);
   const self = useKeyStore.getState().account?.userId;
-  const others = userIds.filter((userId) => userId !== self);
-  if (others.length === 0) return;
-  await identitiesFor(others);
+  const others = [...new Set(userIds.filter((userId) => userId !== self))];
+  if (others.length === 0) return new Map();
+  const rows = await fetchDirectoryRows(others);
+  if (getAuthGeneration() !== auth) return new Map();
+  for (const userId of others) refreshedIdentities.delete(userId);
+  for (const row of rows) {
+    if (row.supersededAt === null) refreshedIdentities.set(row.userId, row);
+  }
+  for (const [groupId, pending] of Object.entries(useKeyStore.getState().pendingReshares)) {
+    for (const entry of pending) rememberReshareApproval({ groupId, ...entry });
+  }
+  return identityViews({ unique: others, serverRows: rows, auth, purpose: "refresh" });
 }
 
-export async function contactSecurityCode(userId: string): Promise<{ code: string; changed: boolean }> {
-  const account = await unlockedAccount();
+export type SecurityCodeComparison = {
+  code: string;
+  changed: boolean;
+  identity: Uint8Array;
+  generation: number;
+};
+
+export async function contactSecurityCode(userId: string): Promise<SecurityCodeComparison> {
   const auth = getAuthGeneration();
+  const account = await unlockedAccount();
+  if (getAuthGeneration() !== auth) throw new LedgerError("unauthenticated");
   const rows = await fetchDirectoryRows([userId]);
   const active = rows.find((row) => row.userId === userId && row.supersededAt === null);
-  const view = (await identityViews([userId], rows, auth)).get(userId);
+  const view = (await identityViews({ unique: [userId], serverRows: rows, auth, purpose: "compare" })).get(userId);
   if (getAuthGeneration() !== auth) throw new LedgerError("unauthenticated");
   if (!active || !view) throw new LedgerError("recipient_has_no_keys");
+  const identity = fromPgBytea(active.identityPublicKey);
   const code = await safetyCode({
     userA: account.userId,
     identityA: account.identityPublicRaw,
+    encryptionA: account.encryptionPublicRaw,
     userB: userId,
-    identityB: fromPgBytea(active.identityPublicKey),
+    identityB: identity,
+    encryptionB: fromPgBytea(active.encryptionPublicKey),
   });
-  const changed = view.newerUntrusted !== null || useKeyStore.getState().changedIdentities[userId] !== undefined;
-  return { code, changed };
+  if (getAuthGeneration() !== auth) throw new LedgerError("unauthenticated");
+  const changed = view.newerUntrusted !== null;
+  return { code, changed, identity, generation: active.generation };
 }
 
 // A done release survives the reconciliation that first confirms its absence and clears on the next one.
 const absentDone = new Set<string>();
+const approvedIdentities = new Map<string, Uint8Array>();
+const refreshedIdentities = new Map<string, DirectoryKeyRow>();
+const releaseOwners = new Map<string, symbol>();
+let reshareAuth: number | undefined;
+
+function resetReshareMemory(auth: number): void {
+  if (reshareAuth === auth) return;
+  reshareAuth = auth;
+  absentDone.clear();
+  approvedIdentities.clear();
+  refreshedIdentities.clear();
+  for (const key of releaseOwners.keys()) useKeyStore.getState().clearReshareAction(key);
+  releaseOwners.clear();
+}
+
+function rememberReshareApproval(input: ReshareTarget): void {
+  const row = refreshedIdentities.get(input.userId);
+  if (row?.generation !== input.generation) return;
+  const key = reshareKey(input);
+  // Another surface's refresh must not replace the bytes already offered for this request.
+  if (!approvedIdentities.has(key)) approvedIdentities.set(key, fromPgBytea(row.identityPublicKey));
+}
+
+export function approvedIdentityOf(key: string): Uint8Array | null {
+  resetReshareMemory(getAuthGeneration());
+  return approvedIdentities.get(key) ?? null;
+}
 
 function reconcileReshareActions(pendingKeys: ReadonlySet<string>): void {
   const { reshareActions, clearReshareAction } = useKeyStore.getState();
+  for (const key of approvedIdentities.keys()) {
+    if (!pendingKeys.has(key) && reshareActions[key] !== "busy") approvedIdentities.delete(key);
+  }
   for (const key of absentDone) {
     if (reshareActions[key] !== "done") absentDone.delete(key);
   }
@@ -655,46 +738,59 @@ function reconcileReshareActions(pendingKeys: ReadonlySet<string>): void {
   }
 }
 
-const releaseOwners = new Map<string, symbol>();
+type ReleaseInput = ReshareTarget & { approvedIdentity: Uint8Array | null };
+type ReleaseOutcome = "released" | "obsolete" | "stale" | "failed" | "refused";
 
-type ReleaseOutcome = "released" | "obsolete" | "stale" | "failed";
-
-export async function releaseReshare(input: ReshareTarget): Promise<void> {
+export async function releaseReshare(input: ReleaseInput): Promise<void> {
+  const auth = getAuthGeneration();
+  resetReshareMemory(auth);
   const key = reshareKey(input);
   const current = useKeyStore.getState().reshareActions[key];
   if (current === "busy" || current === "done") return;
   const owner = Symbol(key);
   releaseOwners.set(key, owner);
   useKeyStore.getState().setReshareAction(key, "busy");
-  const auth = getAuthGeneration();
   const outcome = await fulfillReshare(input, auth).catch((error: unknown): ReleaseOutcome => {
     if (getAuthGeneration() !== auth) return "stale";
     console.error("[keyring] releasing a reshare failed:", error);
     return "failed";
   });
-  if (outcome === "released") settleRelease(key, owner, "done");
-  else if (outcome === "failed") settleRelease(key, owner, "error");
-  else settleRelease(key, owner, null);
-  if (outcome === "released" || outcome === "obsolete") {
-    await syncKeyrings().catch((error: unknown) => {
-      console.error("[keyring] refreshing after a reshare failed:", error);
-    });
+  const currentAuth = getAuthGeneration();
+  if (currentAuth !== auth) {
+    resetReshareMemory(currentAuth);
+    return;
   }
+  if (outcome === "released") settleRelease(key, owner, "done");
+  else if (outcome === "failed" || outcome === "refused") settleRelease(key, owner, "error");
+  else settleRelease(key, owner, null);
+  if (outcome === "released" || outcome === "obsolete") await requestKeyringSync();
 }
 
-async function fulfillReshare(input: ReshareTarget, auth: number): Promise<ReleaseOutcome> {
+async function fulfillReshare(input: ReleaseInput, auth: number): Promise<ReleaseOutcome> {
   const currentEpoch = currentEpochs.get(input.groupId);
   if (currentEpoch === undefined) throw new LedgerError("group_locked");
   const rows = await fetchDirectoryRows([input.userId]);
   if (getAuthGeneration() !== auth) return "stale";
+  const pin = await getPin(input.userId);
+  if (getAuthGeneration() !== auth) return "stale";
+  if (pin && input.generation < pin.generation) return "obsolete";
   const active = rows.find((row) => row.userId === input.userId && row.supersededAt === null);
-  if (!active || active.generation !== input.generation) return "obsolete";
-  const recipient: TrustedKey = {
-    userId: input.userId,
-    generation: active.generation,
-    identityPublicRaw: fromPgBytea(active.identityPublicKey),
-    encryptionPublicRaw: fromPgBytea(active.encryptionPublicKey),
-  };
+  const trusted = pin && active ? await endorsedRow(rows.filter((row) => row.userId === input.userId), pin) : null;
+  if (getAuthGeneration() !== auth) return "stale";
+  let recipient: TrustedKey;
+  if (trusted?.generation === input.generation) {
+    recipient = trustedKeyOf(trusted);
+  } else {
+    if (!active || active.generation > input.generation) return "obsolete";
+    if (active.generation !== input.generation || !input.approvedIdentity) return "refused";
+    recipient = trustedKeyOf(active);
+    if (
+      (pin?.generation === input.generation && !equalBytes(pin.identityPublicRaw, recipient.identityPublicRaw)) ||
+      !equalBytes(input.approvedIdentity, recipient.identityPublicRaw)
+    ) {
+      return "refused";
+    }
+  }
   const wraps = await wrapEpochsFor({ groupId: input.groupId, recipient, epochs: epochsThrough(currentEpoch) });
   if (getAuthGeneration() !== auth) return "stale";
   try {
@@ -709,8 +805,13 @@ async function fulfillReshare(input: ReshareTarget, auth: number): Promise<Relea
     throw error;
   }
   if (getAuthGeneration() !== auth) return "stale";
-  await setPin({ userId: input.userId, generation: input.generation, identityPublicRaw: recipient.identityPublicRaw });
-  return getAuthGeneration() === auth ? "released" : "stale";
+  const advance = await advancePin(recipient);
+  if (getAuthGeneration() !== auth) return "stale";
+  if (advance === "refused") {
+    console.error("[keyring] pin changed while releasing a reshare");
+    return "refused";
+  }
+  return "released";
 }
 
 function settleRelease(key: string, owner: symbol, next: "done" | "error" | null): void {

@@ -6,21 +6,25 @@ import { deviceApprovalCode, deviceApprovalCommitment, safetyCode } from "./safe
 const ALICE = {
   userA: "alice",
   identityA: fromPgBytea("\\x" + "11".repeat(32)),
+  encryptionA: new Uint8Array(32).fill(0x33),
   userB: "bob",
   identityB: fromPgBytea("\\x" + "22".repeat(32)),
+  encryptionB: new Uint8Array(32).fill(0x44),
 };
 
 describe("safetyCode", () => {
   it("derives the known 12-digit code in groups of three", async () => {
-    expect(await safetyCode(ALICE)).toBe("616 350 052 754");
+    expect(await safetyCode(ALICE)).toBe("597 736 779 253");
   });
 
   it("is symmetric in argument order", async () => {
     const swapped = {
       userA: ALICE.userB,
       identityA: ALICE.identityB,
+      encryptionA: ALICE.encryptionB,
       userB: ALICE.userA,
       identityB: ALICE.identityA,
+      encryptionB: ALICE.encryptionA,
     };
     expect(await safetyCode(swapped)).toBe(await safetyCode(ALICE));
   });
@@ -35,8 +39,14 @@ describe("safetyCode", () => {
     expect(otherUser).not.toBe(await safetyCode(ALICE));
   });
 
+  it("changes when only the encryption key changes", async () => {
+    const different = { ...ALICE, encryptionB: new Uint8Array(32).fill(0x55) };
+    expect(await safetyCode(different)).not.toBe(await safetyCode(ALICE));
+  });
+
   it("always formats as four space-separated groups of three digits", async () => {
     const code = await safetyCode({
+      ...ALICE,
       userA: "0189d1a1-1a2b-7c3d-8e4f-9a0b1c2d3e4f",
       identityA: new Uint8Array(32),
       userB: "0189d1a1-1a2b-7c3d-8e4f-9a0b1c2d3e5f",

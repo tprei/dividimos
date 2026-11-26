@@ -17,6 +17,7 @@ import {
   deriveSelfDataKeyBytes,
 } from "./labels";
 import {
+  advancePin,
   exportAccountBundle,
   getPin,
   getVerificationPin,
@@ -26,7 +27,6 @@ import {
   loadEpochKeyBytes,
   saveAccountBundle,
   saveEpochKey,
-  setPin,
   setVerificationPin,
   wipeKeystore,
   type UnlockedAccount,
@@ -193,25 +193,26 @@ describe("keystore", () => {
     expect(await exportAccountBundle("99999999-9999-4999-8999-999999999999")).toBeNull();
   });
 
-  it("reads and overwrites pins", async () => {
-    const { identity } = await makeBundle(USER_A, 1);
+  it("advances pins forward without replacing bytes at the same generation", async () => {
+    const identityPublicRaw = new Uint8Array(32).fill(1);
+    const first = { userId: USER_A, generation: 1, identityPublicRaw };
+    const next = { ...first, generation: 2 };
     expect(await getPin(USER_A)).toBeNull();
-
-    await setPin({ userId: USER_A, generation: 1, identityPublicRaw: identity.publicRaw });
-    const pin = await getPin(USER_A);
-    expect(pin?.generation).toBe(1);
-    expect(equalBytes(pin?.identityPublicRaw ?? new Uint8Array(), identity.publicRaw)).toBe(true);
-
-    await setPin({ userId: USER_A, generation: 2, identityPublicRaw: identity.publicRaw });
-    expect((await getPin(USER_A))?.generation).toBe(2);
+    await expect(advancePin(first)).resolves.toBe("advanced");
+    await expect(advancePin(first)).resolves.toBe("unchanged");
+    await expect(advancePin({ ...first, identityPublicRaw: new Uint8Array(32) })).resolves.toBe("refused");
+    expect(await getPin(USER_A)).toEqual({ generation: 1, identityPublicRaw });
+    expect(await getVerificationPin(USER_A, 1)).toEqual(first);
+    await expect(Promise.all([advancePin(next), advancePin(first)])).resolves.toEqual(["advanced", "refused"]);
+    expect(await getPin(USER_A)).toEqual({ generation: 2, identityPublicRaw });
   });
 
-  it("keeps verification pins per user and generation and records them on setPin", async () => {
+  it("keeps verification pins per user and generation and records them on advancePin", async () => {
     const { identity: pinnedA } = await makeBundle(USER_A, 1);
     const { identity: pinnedB } = await makeBundle(USER_B, 3);
 
     expect(await getVerificationPin(USER_A, 1)).toBeNull();
-    await setPin({ userId: USER_A, generation: 1, identityPublicRaw: pinnedA.publicRaw });
+    await advancePin({ userId: USER_A, generation: 1, identityPublicRaw: pinnedA.publicRaw });
     const fromWrapPin = await getVerificationPin(USER_A, 1);
     expect(fromWrapPin?.generation).toBe(1);
     expect(equalBytes(fromWrapPin!.identityPublicRaw, pinnedA.publicRaw)).toBe(true);
@@ -234,7 +235,7 @@ describe("keystore", () => {
     const { identity, bundle } = await makeBundle(USER_A, 1);
     await saveAccountBundle({ userId: USER_A, generation: 1, bundle });
     await saveEpochKey({ groupId: GROUP_ID, epoch: 1, raw: new Uint8Array(32).fill(3) });
-    await setPin({ userId: USER_A, generation: 1, identityPublicRaw: identity.publicRaw });
+    await advancePin({ userId: USER_A, generation: 1, identityPublicRaw: identity.publicRaw });
     await setVerificationPin({ userId: USER_B, generation: 2, identityPublicRaw: identity.publicRaw });
 
     await wipeKeystore();
@@ -273,7 +274,7 @@ describe("keystore", () => {
     await created.promise;
 
     await saveEpochKey({ groupId: GROUP_ID, epoch: 1, raw: new Uint8Array(32).fill(5) });
-    await setPin({ userId: USER_A, generation: 1, identityPublicRaw: new Uint8Array(32).fill(6) });
+    await advancePin({ userId: USER_A, generation: 1, identityPublicRaw: new Uint8Array(32).fill(6) });
 
     expect(await listEpochs(GROUP_ID)).toEqual([1]);
     expect((await getPin(USER_A))?.generation).toBe(1);

@@ -15,8 +15,9 @@ const mutations = vi.hoisted(() => ({
 vi.mock("@/lib/sync/mutations", () => mutations);
 
 vi.mock("@/lib/sync/keys", () => ({
+  approvedIdentityOf: vi.fn(() => new Uint8Array(32)),
   contactSecurityCode: vi.fn(),
-  refreshKeyringIdentities: vi.fn(() => Promise.resolve()),
+  refreshKeyringIdentities: vi.fn(() => Promise.resolve(new Map())),
   releaseReshare: vi.fn(() => Promise.resolve()),
 }));
 

@@ -7,13 +7,24 @@ import { ReshareRequestCard } from "@/components/keys/reshare-request-card";
 import { SecurityCodeChangedNotice } from "@/components/keys/security-code-changed-notice";
 import { SecurityCodeDialog } from "@/components/keys/security-code-dialog";
 import { displayNames } from "@/lib/people";
-import { ledgerErrorMessage } from "@/lib/sync/errors";
-import { contactSecurityCode, refreshKeyringIdentities, releaseReshare } from "@/lib/sync/keys";
+import type { UnlockedAccount } from "@/lib/e2ee/keystore";
+import { LedgerError, ledgerErrorMessage } from "@/lib/sync/errors";
+import {
+  approvedIdentityOf,
+  contactSecurityCode,
+  refreshKeyringIdentities,
+  releaseReshare,
+  type SecurityCodeComparison,
+} from "@/lib/sync/keys";
 import { selectGroup } from "@/stores/app-selectors";
 import { useAppStore } from "@/stores/app-store";
-import { reshareCardsOf, useKeyStore } from "@/stores/key-store";
+import { type ReshareCard, reshareCardsOf, useKeyStore } from "@/stores/key-store";
 
-type Comparison = { name: string; code: string; changed: boolean; open: boolean };
+type Comparison = SecurityCodeComparison & {
+  owner: UnlockedAccount | null;
+  name: string;
+  open: boolean;
+};
 
 interface GroupKeyringActionsProps {
   groupId: string;
@@ -35,6 +46,7 @@ export function GroupKeyringActions({ groupId, variant, limit }: GroupKeyringAct
   const reshareActions = useKeyStore((state) => state.reshareActions);
   const changedIdentities = useKeyStore((state) => state.changedIdentities);
   const [comparison, setComparison] = useState<Comparison | null>(null);
+  const compared = useRef(new Map<string, Pick<Comparison, "owner" | "identity" | "generation">>());
   const latest = useRef(0);
 
   const members = snapshot?.members ?? [];
@@ -51,16 +63,14 @@ export function GroupKeyringActions({ groupId, variant, limit }: GroupKeyringAct
     .join(",");
 
   useEffect(() => {
-    if (!eligible || variant === "bell") return;
-    refreshKeyringIdentities(memberKey.split(",")).catch((error: unknown) => {
+    if (!eligible || (variant === "bell" && pendingKey === "")) return;
+    const userIds = variant === "bell"
+      ? pendingKey.split(",").map((entry) => entry.split(":")[0])
+      : memberKey.split(",");
+    refreshKeyringIdentities(userIds).catch((error: unknown) => {
       console.error("[keyring] refreshing shared contacts failed:", error);
     });
   }, [eligible, memberKey, pendingKey, variant]);
-
-  useEffect(() => {
-    if (variant === "bell") return;
-    return () => useKeyStore.getState().clearDoneReshares(groupId);
-  }, [groupId, variant]);
 
   if (!eligible) return null;
 
@@ -97,7 +107,36 @@ export function GroupKeyringActions({ groupId, variant, limit }: GroupKeyringAct
     );
     if (ticket !== latest.current || useKeyStore.getState().account !== owner) return;
     if ("error" in outcome) toast.error(ledgerErrorMessage(outcome.error));
-    else setComparison({ name, ...outcome.result, open: true });
+    else {
+      compared.current.set(userId, { owner, identity: outcome.result.identity, generation: outcome.result.generation });
+      setComparison({ owner, name, ...outcome.result, open: true });
+    }
+  }
+
+  async function release({ key, target }: ReshareCard) {
+    try {
+      const previous = compared.current.get(target.userId);
+      let identity = previous && previous.owner === account && previous.generation === target.generation
+        ? previous.identity
+        : approvedIdentityOf(key);
+      if (identity === null) {
+        const views = await refreshKeyringIdentities([target.userId]);
+        const state = useKeyStore.getState();
+        const action = state.reshareActions[key];
+        const pending = state.pendingReshares[target.groupId]?.some(
+          ({ userId, generation }) => userId === target.userId && generation === target.generation,
+        );
+        if (state.account !== account || !pending || action === "busy" || action === "done") return;
+        identity = approvedIdentityOf(key);
+        const view = views.get(target.userId);
+        if (identity === null && view?.trusted?.generation !== target.generation) {
+          throw new LedgerError(view ? "identity_changed" : "recipient_has_no_keys");
+        }
+      }
+      await releaseReshare({ ...target, approvedIdentity: identity });
+    } catch (error) {
+      toast.error(ledgerErrorMessage(error));
+    }
   }
 
   return (
@@ -112,7 +151,7 @@ export function GroupKeyringActions({ groupId, variant, limit }: GroupKeyringAct
                 user={{ id: card.member.userId, name, avatarUrl: card.member.user.avatarUrl }}
                 securityCodeChanged={changedKeys.has(card.key)}
                 state={reshareActions[card.key] ?? "idle"}
-                onRelease={() => void releaseReshare(card.target)}
+                onRelease={() => void release(card)}
                 onShowSecurityCode={() => void openComparison(card.member.userId, name)}
               />
             );
@@ -132,7 +171,7 @@ export function GroupKeyringActions({ groupId, variant, limit }: GroupKeyringAct
           })}
         </div>
       )}
-      {comparison && (
+      {comparison && comparison.owner === account && (
         <SecurityCodeDialog
           open={comparison.open}
           name={comparison.name}

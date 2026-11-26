@@ -23,8 +23,9 @@ vi.mock("@/lib/sync/mutations-group", () => ({
 }));
 
 vi.mock("@/lib/sync/keys", () => ({
+  approvedIdentityOf: vi.fn(() => new Uint8Array(32)),
   contactSecurityCode: vi.fn(),
-  refreshKeyringIdentities: vi.fn(() => Promise.resolve()),
+  refreshKeyringIdentities: vi.fn(() => Promise.resolve(new Map())),
   releaseReshare: vi.fn(() => Promise.resolve()),
 }));
 
@@ -409,6 +410,7 @@ describe("NotificationsSheet", () => {
         groupId: "g2",
         userId: carol.id,
         generation: 2,
+        approvedIdentity: new Uint8Array(32),
       });
     });
   });
