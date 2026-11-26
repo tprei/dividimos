@@ -2,17 +2,14 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { encodeMoneyV1 } from "./codec";
 import { foldGroupLedger, type GroupLedgerState } from "./fold";
 import {
-  expenseContentLoadedOf,
   expenseDetailOf,
+  expenseHealthOf,
   expenseSummariesOf,
-  expenseValidityOf,
   guestsOf,
   groupSpendingOf,
   settlementsOf,
   sharedSpendingBetween,
-  type LedgerExpenseRow,
   type LedgerMeta,
-  type LedgerSettlementRow,
   type LedgerVersionRow,
 } from "./projection";
 import type {
@@ -22,7 +19,7 @@ import type {
   DecryptedSettlement,
   MoneyV1,
 } from "./types";
-import type { ExpenseGroupSummary, GroupMember, UserProfile } from "@/types/ledger";
+import type { ExpenseGroupSummary, UserProfile } from "@/types/ledger";
 
 const GROUP = "20000000-0000-0000-0000-000000000001";
 const id = (prefix: string, n: number): string => `${prefix}-0000-0000-0000-${String(n).padStart(12, "0")}`;
@@ -99,6 +96,7 @@ function settle(input: {
   to: string;
   author: string;
   amountCents: number;
+  at: string;
 }): DecryptedSettlement {
   seq += 1;
   return {
@@ -116,11 +114,11 @@ function settle(input: {
     schemaVersion: 1,
     money: { v: 1, amountCents: input.amountCents, allowOverpay: false },
     signatureValid: true,
-    createdAt: "2026-11-02T10:00:00Z",
+    createdAt: input.at,
   };
 }
 
-function voidOf(id: string, authorId: string): DecryptedFact {
+function voidOf(id: string, authorId: string, at: string): DecryptedFact {
   seq += 1;
   return {
     kind: "settlement_void",
@@ -130,7 +128,7 @@ function voidOf(id: string, authorId: string): DecryptedFact {
     authorId,
     authorGeneration: 1,
     signatureValid: true,
-    createdAt: "2026-11-02T10:00:00Z",
+    createdAt: at,
   };
 }
 
@@ -153,15 +151,8 @@ function profile(n: number): UserProfile {
   return { id: user(n), handle: `user${n}`, name: `Usuário ${n}`, avatarUrl: null, isBot: false };
 }
 
-function memberRow(n: number): GroupMember {
-  return {
-    groupId: GROUP,
-    userId: user(n),
-    status: "accepted",
-    invitedBy: null,
-    acceptedAt: "2026-11-02T09:00:00Z",
-    user: profile(n),
-  };
+function profiles(...ns: number[]): Map<string, UserProfile> {
+  return new Map(ns.map((n) => [user(n), profile(n)]));
 }
 
 function groupSummary(): ExpenseGroupSummary {
@@ -171,17 +162,11 @@ function groupSummary(): ExpenseGroupSummary {
 function meta(input: Partial<LedgerMeta> = {}): LedgerMeta {
   return {
     group: groupSummary(),
-    members: [],
+    profiles: new Map(),
     guestClaimLinkGenerations: new Map(),
-    expenses: new Map<string, LedgerExpenseRow>(),
     versions: new Map<string, Map<number, LedgerVersionRow>>(),
-    settlements: new Map<string, LedgerSettlementRow>(),
     ...input,
   };
-}
-
-function expenseRow(id: string, creatorId: string, createdAt: string, deletedAt: string | null = null): [string, LedgerExpenseRow] {
-  return [id, { id, groupId: GROUP, creatorId, createdAt, deletedAt }];
 }
 
 function versionRow(
@@ -189,13 +174,13 @@ function versionRow(
   versionNo: number,
   authorId: string,
   createdAt: string,
-  money: MoneyV1 | null,
+  value: MoneyV1,
 ): [number, LedgerVersionRow] {
-  return [versionNo, { expenseId, versionNo, authorId, createdAt, money }];
+  return [versionNo, { expenseId, versionNo, authorId, createdAt, money: value }];
 }
 
 describe("settlementsOf", () => {
-  it("lists valid settlements with void stamps and drops invalid ones", () => {
+  it("lists valid settlements with fold timestamps and void stamps and drops invalid ones", () => {
     const value = money([{ u: A }, { u: B }], [200, 800], [[0, 1000]]);
     const expenseId = expense(1);
     const state = foldGroupLedger(GROUP, [
@@ -203,19 +188,13 @@ describe("settlementsOf", () => {
       member(B, "accepted"),
       member(C, "accepted"),
       version(expenseId, 1, A, value),
-      settle({ id: settlementId(1), from: B, to: A, author: B, amountCents: 600 }),
-      voidOf(settlementId(1), A),
-      settle({ id: settlementId(2), from: B, to: A, author: B, amountCents: 100 }),
-      settle({ id: settlementId(3), from: B, to: A, author: C, amountCents: 100 }),
+      settle({ id: settlementId(1), from: B, to: A, author: B, amountCents: 600, at: "2026-11-02T10:05:00Z" }),
+      voidOf(settlementId(1), A, "2026-11-02T10:07:00Z"),
+      settle({ id: settlementId(2), from: B, to: A, author: B, amountCents: 100, at: "2026-11-02T10:06:00Z" }),
+      settle({ id: settlementId(3), from: B, to: A, author: C, amountCents: 100, at: "2026-11-02T10:08:00Z" }),
     ]);
-    const metaRows = meta({
-      settlements: new Map<string, LedgerSettlementRow>([
-        [settlementId(1), { createdAt: "2026-11-02T10:05:00Z", voidedAt: "2026-11-02T10:07:00Z", voidedBy: A }],
-        [settlementId(2), { createdAt: "2026-11-02T10:06:00Z", voidedAt: null, voidedBy: null }],
-      ]),
-    });
 
-    const settlements = settlementsOf(state, metaRows);
+    const settlements = settlementsOf(state);
     expect(settlements.map((row) => row.id)).toEqual([settlementId(2), settlementId(1)]);
     expect(settlements[0]).toEqual({
       id: settlementId(2),
@@ -247,35 +226,24 @@ describe("expenseSummariesOf", () => {
   const expense1 = expense(1);
   const expense2 = expense(2);
   const expense3 = expense(3);
-  const deletedValue = aPaysForAAndB;
 
   function stateWithExpenses(): GroupLedgerState {
     return foldGroupLedger(GROUP, [
       member(A, "accepted"),
       member(B, "accepted"),
-      version(expense1, 1, A, aPaysForAAndB),
-      version(expense2, 1, A, aPaysForAAndB),
-      version(expense3, 1, A, aPaysForAAndB),
-      version(expense3, 2, A, deletedValue, { lifecycle: "deleted" }),
+      version(expense1, 1, A, aPaysForAAndB, { createdAt: "2026-11-02T10:01:00Z" }),
+      version(expense2, 1, A, aPaysForAAndB, { createdAt: "2026-11-02T10:02:00Z" }),
+      version(expense3, 1, A, aPaysForAAndB, { createdAt: "2026-11-02T10:03:00Z" }),
+      version(expense3, 2, A, aPaysForAAndB, { lifecycle: "deleted", createdAt: "2026-11-02T10:04:00Z" }),
     ]);
   }
 
-  function metaWithRows(): LedgerMeta {
-    return meta({
-      expenses: new Map([
-        expenseRow(expense1, A, "2026-11-02T10:01:00Z"),
-        expenseRow(expense2, A, "2026-11-02T10:02:00Z"),
-        expenseRow(expense3, A, "2026-11-02T10:03:00Z", "2026-11-02T10:04:00Z"),
-      ]),
-    });
-  }
-
-  it("joins content headers onto fold money and orders newest first", () => {
+  it("joins content headers onto fold money and orders newest first by creation", () => {
     const contents = new Map([
       [expense1, new Map([[1, content()]])],
       [expense3, new Map([[2, content({ title: "Deletada" })]])],
     ]);
-    const summaries = expenseSummariesOf(stateWithExpenses(), contents, VIEWER, metaWithRows());
+    const summaries = expenseSummariesOf({ state: stateWithExpenses(), contents, viewerId: VIEWER });
 
     expect(summaries.map((row) => row.id)).toEqual([expense3, expense2, expense1]);
     expect(summaries[2]).toMatchObject({
@@ -283,6 +251,7 @@ describe("expenseSummariesOf", () => {
       creatorId: A,
       status: "active",
       occurredOn: "2026-11-01",
+      createdAt: "2026-11-02T10:01:00Z",
       versionNo: 1,
       title: "Mercado",
       merchantName: "Extra",
@@ -296,9 +265,10 @@ describe("expenseSummariesOf", () => {
 
   it("keeps deleted expenses visible with zero viewer share", () => {
     const contents = new Map([[expense3, new Map([[2, content()]])]]);
-    const summaries = expenseSummariesOf(stateWithExpenses(), contents, VIEWER, metaWithRows());
+    const summaries = expenseSummariesOf({ state: stateWithExpenses(), contents, viewerId: VIEWER });
     expect(summaries[0]).toMatchObject({
       status: "deleted",
+      createdAt: "2026-11-02T10:03:00Z",
       versionNo: 2,
       title: "Mercado",
       myShareCents: 0,
@@ -307,19 +277,13 @@ describe("expenseSummariesOf", () => {
     });
   });
 
-  it("falls back to empty header fields and reports unloaded content", () => {
+  it("leaves header fields empty without content and reports the row as not display-ready", () => {
+    const state = stateWithExpenses();
     const contents = new Map([[expense1, new Map([[1, content()]])]]);
-    const summaries = expenseSummariesOf(stateWithExpenses(), contents, VIEWER, metaWithRows());
-    const unloaded = summaries.find((row) => row.id === expense2);
-    expect(unloaded).toMatchObject({ title: "", merchantName: null, occurredOn: "" });
-    expect(unloaded).not.toHaveProperty("contentLoaded");
-    expect(expenseContentLoadedOf(stateWithExpenses(), contents)).toEqual(
-      new Map([
-        [expense1, true],
-        [expense2, false],
-        [expense3, false],
-      ]),
-    );
+    const summaries = expenseSummariesOf({ state, contents, viewerId: VIEWER });
+    expect(summaries.find((row) => row.id === expense2)).toMatchObject({ title: "", merchantName: null, occurredOn: "" });
+    expect(expenseHealthOf({ state, contents, expenseId: expense2, chainValid: null })?.contentInconsistent).toBe(true);
+    expect(expenseHealthOf({ state, contents, expenseId: expense1, chainValid: null })?.contentInconsistent).toBe(false);
   });
 });
 
@@ -331,8 +295,8 @@ describe("expenseDetailOf", () => {
     title: "Churrasco",
     merchantName: null,
     items: [
-      { description: "Carne", quantityMilliunits: 1000, unitPriceCents: 80_000, totalPriceCents: 80_000, icon: "Beef" },
-      { description: "Pão", quantityMilliunits: 2000, unitPriceCents: 10_000, totalPriceCents: 20_000, icon: null },
+      { description: "Carne", quantityMilliunits: 1000, unitPriceCents: 800, totalPriceCents: 800, icon: "Beef" },
+      { description: "Pão", quantityMilliunits: 2000, unitPriceCents: 100, totalPriceCents: 200, icon: null },
     ],
     itemAssignments: [
       { itemIndex: 0, participantIndex: 0, amountCents: 800 },
@@ -343,7 +307,7 @@ describe("expenseDetailOf", () => {
   const v2Content = content({
     title: "Churrasco com amigos",
     items: [
-      { description: "Carne", quantityMilliunits: 1000, unitPriceCents: 80_000, totalPriceCents: 80_000, icon: null },
+      { description: "Carne", quantityMilliunits: 1000, unitPriceCents: 1000, totalPriceCents: 1000, icon: null },
     ],
     itemAssignments: [
       { itemIndex: 0, participantIndex: 0, amountCents: 800 },
@@ -357,27 +321,18 @@ describe("expenseDetailOf", () => {
       member(A, "accepted"),
       member(B, "accepted"),
       member(C, "accepted"),
-      version(expense1, 1, A, v1Money),
-      version(expense1, 2, A, v2Money),
-      version(expense1, 3, B, v2Money),
+      version(expense1, 1, A, v1Money, { createdAt: "2026-11-02T10:01:00Z" }),
+      version(expense1, 2, A, v2Money, { createdAt: "2026-11-02T10:02:00Z" }),
+      version(expense1, 3, B, v2Money, { createdAt: "2026-11-02T10:03:00Z" }),
       claim(G1, C),
     ]);
   }
 
   function detailMeta(): LedgerMeta {
     return meta({
-      members: [memberRow(1), memberRow(3)],
+      profiles: profiles(1, 3),
       guestClaimLinkGenerations: new Map([[G1, 2]]),
-      expenses: new Map([expenseRow(expense1, A, "2026-11-02T10:01:00Z")]),
-      versions: new Map([
-        [
-          expense1,
-          new Map([
-            versionRow(expense1, 1, A, "2026-11-02T10:01:00Z", v1Money),
-            versionRow(expense1, 2, A, "2026-11-02T10:02:00Z", v2Money),
-          ]),
-        ],
-      ]),
+      versions: new Map([[expense1, new Map([versionRow(expense1, 1, A, "2026-11-02T10:01:00Z", v1Money)])]]),
     });
   }
 
@@ -389,7 +344,7 @@ describe("expenseDetailOf", () => {
   ]);
 
   it("rebuilds payload, participants with claims, and per-valid-version change summaries", () => {
-    const detail = expenseDetailOf(detailState(), contents, expense1, VIEWER, detailMeta());
+    const detail = expenseDetailOf({ state: detailState(), contents, expenseId: expense1, meta: detailMeta() });
     expect(detail).not.toBeNull();
     if (detail === null) return;
 
@@ -481,11 +436,17 @@ describe("expenseDetailOf", () => {
     ]);
   });
 
-  it("shows the last valid version when the latest is invalid", () => {
+  it("shows the last valid version and flags the invalid latest one", () => {
     const state = detailState();
-    const detail = expenseDetailOf(state, contents, expense1, VIEWER, detailMeta());
+    const detail = expenseDetailOf({ state, contents, expenseId: expense1, meta: detailMeta() });
     expect(detail?.current.versionNo).toBe(2);
-    expect(expenseValidityOf(state, expense1)).toEqual({ invalidLatest: true, unsupported: false });
+    expect(expenseHealthOf({ state, contents, expenseId: expense1, chainValid: false })).toEqual({
+      invalidLatest: true,
+      unsupported: false,
+      contentInconsistent: false,
+      chainValid: false,
+      lastRecordedVersionNo: 3,
+    });
   });
 
   it("marks unsupported schema without hiding the last valid version", () => {
@@ -495,32 +456,39 @@ describe("expenseDetailOf", () => {
       version(expense1, 1, A, v1Money),
       version(expense1, 2, A, v2Money, { schemaVersion: 2 }),
     ]);
-    const detail = expenseDetailOf(state, contents, expense1, VIEWER, detailMeta());
+    const detail = expenseDetailOf({ state, contents, expenseId: expense1, meta: detailMeta() });
     expect(detail?.current.versionNo).toBe(1);
-    expect(expenseValidityOf(state, expense1)).toEqual({ invalidLatest: false, unsupported: true });
+    expect(expenseHealthOf({ state, contents, expenseId: expense1, chainValid: null })).toMatchObject({
+      invalidLatest: false,
+      unsupported: true,
+      lastRecordedVersionNo: 2,
+    });
   });
 
-  it("returns null without loaded content and reports deleted expenses", () => {
-    expect(expenseDetailOf(detailState(), new Map(), expense1, VIEWER, detailMeta())).toBeNull();
-    expect(expenseDetailOf(detailState(), contents, expense(9), VIEWER, detailMeta())).toBeNull();
+  it("flags content that does not rebuild the signed money", () => {
+    const state = foldGroupLedger(GROUP, [member(A, "accepted"), member(B, "accepted"), version(expense1, 1, A, v2Money)]);
+    const mismatched = new Map([[expense1, new Map([[1, v1Content]])]]);
+    expect(expenseHealthOf({ state, contents: mismatched, expenseId: expense1, chainValid: null })?.contentInconsistent)
+      .toBe(true);
+    expect(expenseHealthOf({ state, contents, expenseId: expense(9), chainValid: null })).toBeNull();
+  });
 
-    const deletedMoney = v2Money;
+  it("returns null without loaded content and reports the deleter from the fold head", () => {
+    expect(expenseDetailOf({ state: detailState(), contents: new Map(), expenseId: expense1, meta: detailMeta() }))
+      .toBeNull();
+    expect(expenseDetailOf({ state: detailState(), contents, expenseId: expense(9), meta: detailMeta() })).toBeNull();
+
     const deletedExpense = expense(4);
+    const split = money([{ u: A }, { u: B }], [500, 500], [[0, 1000]]);
     const deletedState = foldGroupLedger(GROUP, [
       member(A, "accepted"),
-      version(deletedExpense, 1, A, deletedMoney),
-      version(deletedExpense, 2, A, deletedMoney, { lifecycle: "deleted" }),
+      member(B, "accepted"),
+      version(deletedExpense, 1, A, split, { createdAt: "2026-11-02T10:01:00Z" }),
+      version(deletedExpense, 2, B, split, { lifecycle: "deleted", createdAt: "2026-11-02T10:09:00Z" }),
     ]);
     const deletedMeta = meta({
-      expenses: new Map([expenseRow(deletedExpense, A, "2026-11-02T10:01:00Z", "2026-11-02T10:09:00Z")]),
       versions: new Map([
-        [
-          deletedExpense,
-          new Map([
-            versionRow(deletedExpense, 1, A, "2026-11-02T10:01:00Z", deletedMoney),
-            versionRow(deletedExpense, 2, A, "2026-11-02T10:09:00Z", deletedMoney),
-          ]),
-        ],
+        [deletedExpense, new Map([versionRow(deletedExpense, 1, A, "2026-11-02T10:01:00Z", split)])],
       ]),
     });
     const deletedContents = new Map([
@@ -529,13 +497,16 @@ describe("expenseDetailOf", () => {
         [2, content()],
       ])],
     ]);
-    const deleted = expenseDetailOf(deletedState, deletedContents, deletedExpense, VIEWER, deletedMeta);
+    const deleted = expenseDetailOf({
+      state: deletedState, contents: deletedContents, expenseId: deletedExpense, meta: deletedMeta,
+    });
     expect(deleted).toMatchObject({
       expense: {
         status: "deleted",
         currentVersionNo: 2,
+        createdAt: "2026-11-02T10:01:00Z",
         deletedAt: "2026-11-02T10:09:00Z",
-        deletedBy: A,
+        deletedBy: B,
       },
     });
     expect(deleted?.versions.map((row) => row.versionNo)).toEqual([2, 1]);
@@ -554,10 +525,7 @@ describe("groupSpendingOf", () => {
       version(expense2, 1, A, money([{ u: A }, { g: G2 }], [500, 500], [[0, 1000]])),
       claim(G1, C),
     ]);
-    const spending = groupSpendingOf(
-      state,
-      meta({ members: [memberRow(1), memberRow(2), memberRow(3)] }),
-    );
+    const spending = groupSpendingOf(state, profiles(1, 2, 3));
 
     expect(spending.totalCents).toBe(2000);
     expect(spending.participants).toEqual([

@@ -364,6 +364,14 @@ export type LedgerExpenseContext = {
   claimLinks: { guestId: string; generation: number }[];
 };
 
+export type ExpenseReadHealth = {
+  invalidLatest: boolean;
+  unsupported: boolean;
+  contentInconsistent: boolean;
+  chainValid: boolean | null;
+  lastRecordedVersionNo: number;
+};
+
 export type WireGroupSnapshot = Omit<
   GroupSnapshot,
   "archivedAt" | "financialHistorySharedAt" | "formerMembers"

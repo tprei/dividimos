@@ -1,0 +1,284 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { encodeMoneyV1 } from "@/lib/ledger/facts/codec";
+import { foldGroupLedger } from "@/lib/ledger/facts/fold";
+import type { ContentV1, DecryptedFact, MoneyV1 } from "@/lib/ledger/facts/types";
+import type { GroupLedgerMetadata, GroupMember, UserProfile } from "@/types/ledger";
+import { FOLD_VERSION, type CachedGroupLedger } from "./ledger-cache";
+import { projectGroup } from "./ledger-projection";
+
+const GROUP = "20000000-0000-4000-8000-000000000001";
+const uid = (prefix: string, n: number): string => `${prefix}-0000-4000-8000-${String(n).padStart(12, "0")}`;
+const [A, B, C, D] = [1, 2, 3, 4].map((n) => uid("00000000", n));
+const [E1, E2, E3, E4, E5] = [1, 2, 3, 4, 5].map((n) => uid("30000000", n));
+const [S1, S2] = [1, 2].map((n) => uid("40000000", n));
+const at = (minute: number): string => `2026-11-02T10:${String(minute).padStart(2, "0")}:00.000Z`;
+
+const ana = profile(A, "Ana");
+const bruno = profile(B, "Bruno");
+const carla = profile(C, "Carla");
+const diego = profile(D, "Diego");
+
+function profile(id: string, name: string): UserProfile {
+  return { id, handle: name.toLowerCase(), name, avatarUrl: null, isBot: false };
+}
+
+function member(user: UserProfile): GroupMember {
+  return { groupId: GROUP, userId: user.id, status: "accepted", invitedBy: null, acceptedAt: at(0), user };
+}
+
+let seq = 0;
+beforeEach(() => {
+  seq = 0;
+});
+
+function membership(userId: string, change: "accepted" | "departed" = "accepted"): DecryptedFact {
+  seq += 1;
+  return { kind: "membership", seq, groupId: GROUP, userId, change, createdAt: at(0) };
+}
+
+function split(payerId: string, shares: [string, number][]): MoneyV1 {
+  const totalCents = shares.reduce((sum, [, cents]) => sum + cents, 0);
+  return {
+    v: 1,
+    expenseType: "single_amount",
+    totalCents,
+    participants: shares.map(([userId]) => ({ kind: "user", userId })),
+    shares: shares.map(([, cents]) => cents),
+    payers: [{ participantIndex: shares.findIndex(([userId]) => userId === payerId), amountCents: totalCents }],
+    assignmentRoomId: null,
+  };
+}
+
+function version(input: {
+  expenseId: string;
+  versionNo: number;
+  authorId: string;
+  money: MoneyV1;
+  minute: number;
+  lifecycle?: "active" | "deleted";
+  schemaVersion?: number;
+}): DecryptedFact {
+  seq += 1;
+  return {
+    kind: "expense_version",
+    seq,
+    groupId: GROUP,
+    expenseId: input.expenseId,
+    versionNo: input.versionNo,
+    authorId: input.authorId,
+    authorGeneration: 1,
+    epoch: 1,
+    schemaVersion: input.schemaVersion ?? 1,
+    lifecycle: input.lifecycle ?? "active",
+    participantUserIds: input.money.participants.flatMap((p) => (p.kind === "user" ? [p.userId] : [])).sort(),
+    money: input.money,
+    moneyJson: encodeMoneyV1(input.money),
+    signatureValid: true,
+    createdAt: at(input.minute),
+  };
+}
+
+function payment(input: { id: string; fromId: string; toUserId: string; amountCents: number; minute: number }): DecryptedFact {
+  seq += 1;
+  return {
+    kind: "settlement",
+    seq,
+    groupId: GROUP,
+    settlementId: input.id,
+    operationId: input.id,
+    fromKind: "user",
+    fromId: input.fromId,
+    toUserId: input.toUserId,
+    authorId: input.fromId,
+    authorGeneration: 1,
+    epoch: 1,
+    schemaVersion: 1,
+    money: { v: 1, amountCents: input.amountCents, allowOverpay: false },
+    signatureValid: true,
+    createdAt: at(input.minute),
+  };
+}
+
+function voiding(settlementId: string, authorId: string, minute: number): DecryptedFact {
+  seq += 1;
+  return {
+    kind: "settlement_void", seq, groupId: GROUP, settlementId, authorId, authorGeneration: 1, signatureValid: true,
+    createdAt: at(minute),
+  };
+}
+
+function content(title: string, overrides: Partial<ContentV1> = {}): ContentV1 {
+  return {
+    v: 1, title, merchantName: null, occurredOn: "2026-11-01", serviceFeeBasisPoints: 0, fixedFeeCents: 0,
+    items: [], itemAssignments: null, splitMethod: "equal", ...overrides,
+  };
+}
+
+function ledgerOf(facts: DecryptedFact[]): CachedGroupLedger {
+  const state = foldGroupLedger(GROUP, facts);
+  return { foldVersion: FOLD_VERSION, groupId: GROUP, lastSeq: state.lastSeq, state, blockedAtSeq: null };
+}
+
+function metadata(overrides: Partial<GroupLedgerMetadata> = {}): GroupLedgerMetadata {
+  return {
+    group: {
+      id: GROUP, kind: "group", name: "Viagem", creatorId: A, dmUserA: null, dmUserB: null,
+      ledgerVersion: 40, createdAt: at(0),
+    },
+    dmCounterparty: null,
+    members: [member(ana), member(bruno)],
+    lastEventId: 12,
+    unreadCount: 3,
+    lastMessage: null,
+    lastActivityAt: at(30),
+    archivedAt: "2026-11-01T00:00:00.000Z",
+    financialHistorySharedAt: at(1),
+    formerMembers: [carla, diego],
+    avatar: { kind: "emoji", emoji: "🏖️" },
+    ...overrides,
+  };
+}
+
+function tripFacts(): DecryptedFact[] {
+  const dinner = split(A, [[A, 1000], [B, 1000], [C, 1000]]);
+  const pizza = split(A, [[A, 300], [B, 300], [C, 300]]);
+  return [
+    membership(A),
+    membership(B),
+    membership(C),
+    version({ expenseId: E1, versionNo: 1, authorId: A, money: dinner, minute: 1 }),
+    version({ expenseId: E2, versionNo: 1, authorId: B, money: split(B, [[A, 800], [B, 800]]), minute: 2 }),
+    version({ expenseId: E2, versionNo: 2, authorId: B, money: split(B, [[A, 1000], [B, 1000]]), minute: 3 }),
+    version({ expenseId: E3, versionNo: 1, authorId: A, money: pizza, minute: 4 }),
+    version({ expenseId: E3, versionNo: 2, authorId: B, money: pizza, minute: 5, lifecycle: "deleted" }),
+    payment({ id: S1, fromId: C, toUserId: A, amountCents: 400, minute: 6 }),
+    payment({ id: S2, fromId: C, toUserId: A, amountCents: 300, minute: 7 }),
+    voiding(S2, A, 8),
+    membership(C, "departed"),
+  ];
+}
+
+const tripContents = new Map([
+  [E1, new Map([[1, content("Jantar")]])],
+  [E2, new Map([[2, content("Mercado")]])],
+  [E3, new Map([[2, content("Pizza")]])],
+]);
+
+describe("projectGroup", () => {
+  it("projects money from the fold and structure from metadata", () => {
+    const meta = metadata();
+    const { snapshot, health } = projectGroup({ meta, ledger: ledgerOf(tripFacts()), contents: tripContents, viewerId: A });
+
+    expect(snapshot).toMatchObject({
+      group: meta.group,
+      members: meta.members,
+      lastEventId: 12,
+      unreadCount: 3,
+      lastActivityAt: at(30),
+      financialHistorySharedAt: at(1),
+      balances: [
+        { kind: "user", participantId: A, netCents: 600 },
+        { kind: "user", participantId: C, netCents: -600 },
+      ],
+      pairwiseEdges: [{ fromKind: "user", fromId: C, toId: A, amountCents: 600 }],
+      guests: [],
+      expenseCount: 2,
+      overview: {
+        avatar: { kind: "emoji", emoji: "🏖️" },
+        spending: {
+          totalCents: 5000,
+          participants: [
+            { kind: "user", participantId: A, user: ana, shareCents: 2000 },
+            { kind: "user", participantId: B, user: bruno, shareCents: 2000 },
+            { kind: "user", participantId: C, user: carla, shareCents: 1000 },
+          ],
+        },
+      },
+    });
+    expect(snapshot.settlements).toEqual([{
+      id: S1, operationId: S1, groupId: GROUP, fromUserId: C, toUserId: A, amountCents: 400, status: "confirmed",
+      createdBy: C, createdAt: at(6), confirmedAt: at(6), voidedAt: null, voidedBy: null,
+    }]);
+    expect(snapshot.recentExpenses.map(({ id, versionNo, status, title, myShareCents, myPaidCents, createdAt }) => ({
+      id, versionNo, status, title, myShareCents, myPaidCents, createdAt,
+    }))).toEqual([
+      { id: E3, versionNo: 2, status: "deleted", title: "Pizza", myShareCents: 0, myPaidCents: 0, createdAt: at(4) },
+      { id: E2, versionNo: 2, status: "active", title: "Mercado", myShareCents: 1000, myPaidCents: 0, createdAt: at(2) },
+      { id: E1, versionNo: 1, status: "active", title: "Jantar", myShareCents: 1000, myPaidCents: 3000, createdAt: at(1) },
+    ]);
+    expect(snapshot.recentExpenses[1]).toMatchObject({ creatorId: B, totalCents: 2000, participantCount: 2 });
+    expect(health).toEqual({
+      [E1]: { invalidLatest: false, unsupported: false, contentInconsistent: false, chainValid: null, lastRecordedVersionNo: 1 },
+      [E2]: { invalidLatest: false, unsupported: false, contentInconsistent: false, chainValid: null, lastRecordedVersionNo: 2 },
+      [E3]: { invalidLatest: false, unsupported: false, contentInconsistent: false, chainValid: null, lastRecordedVersionNo: 2 },
+    });
+  });
+
+  it("keeps former members only while they carry a net and shows an archived group with the viewer's net as active", () => {
+    const ledger = ledgerOf(tripFacts());
+    const owed = projectGroup({ meta: metadata(), ledger, contents: tripContents, viewerId: A }).snapshot;
+    expect(owed.formerMembers).toEqual([carla]);
+    expect(owed.archivedAt).toBeNull();
+
+    const settled = projectGroup({ meta: metadata(), ledger, contents: tripContents, viewerId: B }).snapshot;
+    expect(settled.archivedAt).toBe("2026-11-01T00:00:00.000Z");
+    expect(settled.recentExpenses.find(({ id }) => id === E2)).toMatchObject({ myShareCents: 1000, myPaidCents: 2000 });
+  });
+
+  it("reports missing or inconsistent content and invalid or unsupported heads", () => {
+    const pair = split(A, [[A, 500], [B, 500]]);
+    const ledger = ledgerOf([
+      membership(A),
+      membership(B),
+      version({ expenseId: E1, versionNo: 1, authorId: A, money: pair, minute: 1 }),
+      version({ expenseId: E2, versionNo: 1, authorId: A, money: pair, minute: 2 }),
+      version({ expenseId: E4, versionNo: 1, authorId: A, money: pair, minute: 3 }),
+      version({ expenseId: E4, versionNo: 2, authorId: C, money: split(A, [[A, 1000]]), minute: 4 }),
+      version({ expenseId: E5, versionNo: 1, authorId: A, money: pair, minute: 5 }),
+      version({ expenseId: E5, versionNo: 2, authorId: A, money: pair, minute: 6, schemaVersion: 2 }),
+    ]);
+    const itemized = content("Mercado", {
+      items: [{ description: "Arroz", quantityMilliunits: 1000, unitPriceCents: 1000, totalPriceCents: 1000, icon: null }],
+    });
+    const contents = new Map([
+      [E2, new Map([[1, itemized]])],
+      [E4, new Map([[1, content("Almoço")]])],
+      [E5, new Map([[1, content("Cinema")]])],
+    ]);
+    const { snapshot, health } = projectGroup({ meta: metadata(), ledger, contents, viewerId: A });
+
+    expect(health[E1]).toMatchObject({ contentInconsistent: true, invalidLatest: false, lastRecordedVersionNo: 1 });
+    expect(snapshot.recentExpenses.find(({ id }) => id === E1)).toMatchObject({ title: "", occurredOn: "" });
+    expect(health[E2]).toMatchObject({ contentInconsistent: true });
+    expect(health[E4]).toMatchObject({ invalidLatest: true, contentInconsistent: false, lastRecordedVersionNo: 2 });
+    expect(snapshot.recentExpenses.find(({ id }) => id === E4)).toMatchObject({ versionNo: 1, title: "Almoço" });
+    expect(health[E5]).toMatchObject({ unsupported: true, lastRecordedVersionNo: 2 });
+    expect(snapshot.recentExpenses.find(({ id }) => id === E5)).toMatchObject({ versionNo: 1, myShareCents: 0 });
+    expect(snapshot.balances).toEqual([
+      { kind: "user", participantId: A, netCents: 1500 },
+      { kind: "user", participantId: B, netCents: -1500 },
+    ]);
+    expect(snapshot.expenseCount).toBe(3);
+  });
+
+  it("bounds the newest expenses like the server snapshot and leaves direct messages without spending", () => {
+    const pair = split(A, [[A, 50], [B, 50]]);
+    const expenseIds = Array.from({ length: 21 }, (_, index) => uid("50000000", index + 1));
+    const ledger = ledgerOf([
+      membership(A),
+      membership(B),
+      ...expenseIds.map((expenseId, index) => version({ expenseId, versionNo: 1, authorId: A, money: pair, minute: index + 1 })),
+    ]);
+    const meta = metadata({
+      group: { ...metadata().group, kind: "dm", dmUserA: A, dmUserB: B },
+      dmCounterparty: bruno,
+      avatar: { kind: "initials" },
+    });
+    const { snapshot } = projectGroup({ meta, ledger, contents: new Map(), viewerId: A });
+
+    expect(snapshot.expenseCount).toBe(21);
+    expect(snapshot.recentExpenses.map(({ id }) => id)).toEqual(expenseIds.slice(1).reverse());
+    expect(snapshot.overview).toEqual({ avatar: { kind: "initials" }, spending: null });
+    expect(snapshot.dmCounterparty).toEqual(bruno);
+  });
+});

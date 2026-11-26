@@ -77,6 +77,7 @@ const EXPENSE = "44444444-4444-4444-8444-444444444444";
 const CLIENT = "55555555-5555-4555-8555-555555555555";
 const SETTLEMENT = "66666666-6666-4666-8666-666666666666";
 const OPERATION = "77777777-7777-4777-8777-777777777777";
+const CREATED_AT = "2026-11-02T12:00:00.000Z";
 
 const HEADER: ExpenseHeader = {
   occurredOn: "2026-01-15",
@@ -145,7 +146,7 @@ function fakeLedger(entry: GroupLedgerState, blockedAtSeq: number | null = null)
 function confirmedSettlement(): SettlementFoldEntry {
   return {
     seq: 8, settlementId: SETTLEMENT, operationId: OPERATION, fromKind: "user",
-    fromId: ME, toUserId: OTHER, authorId: ME, amountCents: 500, allowOverpay: false,
+    fromId: ME, toUserId: OTHER, authorId: ME, amountCents: 500, allowOverpay: false, createdAt: CREATED_AT,
     valid: true, reason: null, voided: false, voidSeq: null, voidedAt: null, voidedBy: null,
   };
 }
@@ -159,7 +160,7 @@ async function confirmedLedger(_groupId: string, seq: number): Promise<CachedGro
       throw new Error("Missing expense slot");
     }
     folded.expenses.set(EXPENSE, {
-      creatorId: ME, v1AssignmentRoomId: null, lastVersionNo: versionNo, current: null,
+      creatorId: ME, createdAt: CREATED_AT, v1AssignmentRoomId: null, lastVersionNo: versionNo, current: null,
       invalidLatest: false, unsupported: false,
       versions: [{ seq, versionNo, lifecycle, valid: true, reason: null, authorId: ME, versionHash: fromPgBytea(hash) }],
     });
@@ -245,12 +246,15 @@ async function seedExpenseAtVersion1() {
   state.lastSeq = 1;
   state.expenses.set(EXPENSE, {
     creatorId: ME,
+    createdAt: CREATED_AT,
     v1AssignmentRoomId: null,
     lastVersionNo: 1,
     versions: [{ seq: 1, versionNo: 1, valid: true, reason: null, lifecycle: "active", authorId: ME }],
     current: {
       versionNo: 1,
       lifecycle: "active",
+      authorId: ME,
+      createdAt: CREATED_AT,
       money: opened.money as MoneyV1,
       moneyJson: opened.moneyJson as string,
       participantUserIds: SORTED_IDS,
@@ -621,6 +625,7 @@ describe("ledger-write", () => {
     folded.lastSeq = 7;
     folded.expenses.set(EXPENSE, {
       creatorId: null,
+      createdAt: null,
       v1AssignmentRoomId: null,
       lastVersionNo: 1,
       versions: [{ seq: 7, versionNo: 1, valid: false, reason: "bad_signature", lifecycle: "active", authorId: ME }],

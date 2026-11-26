@@ -33,6 +33,8 @@ export type ExpenseVersionRecord = {
 export type ExpenseCurrentVersion = {
   versionNo: number;
   lifecycle: "active" | "deleted";
+  authorId: string;
+  createdAt: string;
   money: MoneyV1;
   moneyJson: string;
   participantUserIds: string[];
@@ -40,6 +42,7 @@ export type ExpenseCurrentVersion = {
 
 export type ExpenseFoldEntry = {
   creatorId: string | null;
+  createdAt: string | null;
   v1AssignmentRoomId: string | null;
   lastVersionNo: number;
   versions: ExpenseVersionRecord[];
@@ -58,6 +61,7 @@ export type SettlementFoldEntry = {
   authorId: string;
   amountCents: number;
   allowOverpay: boolean;
+  createdAt: string;
   valid: boolean;
   reason: FactInvalidReason | null;
   voided: boolean;
@@ -118,6 +122,7 @@ function nextExpenseEntry(
 ): ExpenseFoldEntry {
   const base: ExpenseFoldEntry = entry ?? {
     creatorId: null,
+    createdAt: null,
     v1AssignmentRoomId: null,
     lastVersionNo: 0,
     versions: [],
@@ -142,11 +147,14 @@ function nextExpenseEntry(
   if (fact.money === null || fact.moneyJson === null) return next;
   if (fact.versionNo === 1) {
     next.creatorId = fact.authorId;
+    next.createdAt = fact.createdAt;
     next.v1AssignmentRoomId = fact.money.assignmentRoomId;
   }
   next.current = {
     versionNo: fact.versionNo,
     lifecycle: fact.lifecycle,
+    authorId: fact.authorId,
+    createdAt: fact.createdAt,
     money: fact.money,
     moneyJson: fact.moneyJson,
     participantUserIds: [...fact.participantUserIds].sort(),
@@ -189,6 +197,7 @@ function applySettlement(state: GroupLedgerState, fact: DecryptedSettlement): vo
     authorId: fact.authorId,
     amountCents,
     allowOverpay: fact.money?.allowOverpay ?? false,
+    createdAt: fact.createdAt,
     valid: verdict.ok,
     reason: verdict.ok ? null : verdict.reason,
     voided: false,
