@@ -39,6 +39,9 @@ import {
 const LEDGER_PAGE_LIMIT = 500;
 const EXPENSE_CONTENTS_PAGE_LIMIT = 30;
 const MY_EXPENSE_CONTENTS_PAGE_LIMIT = 50;
+const CONTENT_VERSIONS_LIMIT = 50;
+
+export type ExpenseVersionRef = { expenseId: string; versionNo: number };
 
 export type ExpenseContentsCursor = { createdAt: string; id: string };
 
@@ -275,6 +278,32 @@ export async function loadMyExpenseContents(cursor?: ExpenseContentsCursor): Pro
     await saveContents(decoded.saved);
   }
   return { contents: decoded.contents, nextCursor: nextCursorOf(rows, MY_EXPENSE_CONTENTS_PAGE_LIMIT) };
+}
+
+/**
+ * Opens exactly the versions the fold selected, each attested by its cached
+ * envelope, since the stored head may be a version the fold rejected.
+ */
+export async function loadContentVersions(
+  groupId: string,
+  versions: readonly ExpenseVersionRef[],
+): Promise<CachedContent[]> {
+  const auth = getAuthGeneration();
+  const batches: ExpenseVersionRef[][] = [];
+  for (let start = 0; start < versions.length; start += CONTENT_VERSIONS_LIMIT) {
+    batches.push(versions.slice(start, start + CONTENT_VERSIONS_LIMIT));
+  }
+  const opened = await Promise.all(batches.map(async (batch) => {
+    const rows = await rpc(
+      "get_expense_content_versions",
+      { p_group_id: groupId, p_versions: batch },
+      decodeGroupExpenseContents,
+    );
+    return (await openContentRows(rows, () => groupId)).saved;
+  }));
+  const saved = opened.flat();
+  if (saved.length > 0 && getAuthGeneration() === auth) await saveContents(saved);
+  return saved;
 }
 
 function unverifiedExpenseVersion(envelope: ExpenseEnvelope): DecryptedExpenseVersion {

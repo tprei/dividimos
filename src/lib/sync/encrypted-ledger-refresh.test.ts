@@ -1,0 +1,211 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { importAeadKey } from "@/lib/e2ee/aead";
+import { encodeMoneyV1 } from "@/lib/ledger/facts/codec";
+import { foldGroupLedger } from "@/lib/ledger/facts/fold";
+import type { ContentV1, DecryptedFact, MoneyV1 } from "@/lib/ledger/facts/types";
+import { groupReadKey, useAppStore } from "@/stores/app-store";
+import type { GroupLedgerMetadata, GroupMember, Me, MemberStatus } from "@/types/ledger";
+import { rpc } from "./client";
+import { refreshLedgerProjection, requireReadyLedger, syncVisibleLedgers } from "./encrypted-ledger-refresh";
+import { LedgerError } from "./errors";
+import { currentEpochKey, requestKeyringSync } from "./keys";
+import { deleteGroupLedger, FOLD_VERSION, loadContents, type CachedGroupLedger } from "./ledger-cache";
+import type * as LedgerCache from "./ledger-cache";
+import { loadContentVersions, syncGroupLedger } from "./ledger-read";
+import { invalidateReadAttempts } from "./read-attempt";
+
+vi.mock("./client", () => ({ rpc: vi.fn(), getAuthGeneration: () => 1 }));
+vi.mock("./keys", () => ({ currentEpochKey: vi.fn(), requestKeyringSync: vi.fn() }));
+vi.mock("./ledger-read", () => ({ syncGroupLedger: vi.fn(), loadContentVersions: vi.fn() }));
+vi.mock("./ledger-cache", async (importOriginal) => ({
+  ...(await importOriginal<typeof LedgerCache>()),
+  loadContents: vi.fn(),
+  deleteGroupLedger: vi.fn(),
+}));
+
+const AT = "2026-11-02T10:00:00.000Z";
+const ME_ID = "00000000-0000-4000-8000-000000000001";
+const PEER = "00000000-0000-4000-8000-000000000002";
+const groupId = (n: number): string => `20000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+const EXPENSE = "30000000-0000-4000-8000-000000000001";
+const GROUP = groupId(1);
+
+const me: Me = {
+  id: ME_ID, handle: "ana", name: "Ana", avatarUrl: null, isBot: false, email: "ana@example.com",
+  pixKeyType: null, pixKeyHint: null, onboarded: true, notificationPreferences: {},
+};
+
+function member(userId: string, status: MemberStatus, id: string): GroupMember {
+  return {
+    groupId: id, userId, status, invitedBy: null, acceptedAt: status === "accepted" ? AT : null,
+    user: { id: userId, handle: userId.slice(-4), name: userId.slice(-4), avatarUrl: null, isBot: false },
+  };
+}
+
+function metadata(id: string, input: { status?: MemberStatus; lastActivityAt?: string } = {}): GroupLedgerMetadata {
+  return {
+    group: { id, kind: "group", name: "Viagem", creatorId: PEER, dmUserA: null, dmUserB: null, ledgerVersion: 5, createdAt: AT },
+    dmCounterparty: null,
+    members: [member(ME_ID, input.status ?? "accepted", id), member(PEER, "accepted", id)],
+    lastEventId: 3,
+    unreadCount: 0,
+    lastMessage: null,
+    lastActivityAt: input.lastActivityAt ?? AT,
+    archivedAt: null,
+    financialHistorySharedAt: null,
+    formerMembers: [],
+    avatar: { kind: "initials" },
+  };
+}
+
+function ledgerOf(id: string, blockedAtSeq: number | null = null): CachedGroupLedger {
+  const money: MoneyV1 = {
+    v: 1, expenseType: "single_amount", totalCents: 1000,
+    participants: [{ kind: "user", userId: ME_ID }, { kind: "user", userId: PEER }],
+    shares: [500, 500], payers: [{ participantIndex: 0, amountCents: 1000 }], assignmentRoomId: null,
+  };
+  const facts: DecryptedFact[] = [
+    { kind: "membership", seq: 1, groupId: id, userId: ME_ID, change: "accepted", createdAt: AT },
+    { kind: "membership", seq: 2, groupId: id, userId: PEER, change: "accepted", createdAt: AT },
+    {
+      kind: "expense_version", seq: 3, groupId: id, expenseId: EXPENSE, versionNo: 1, authorId: ME_ID, authorGeneration: 1,
+      epoch: 1, schemaVersion: 1, lifecycle: "active", participantUserIds: [ME_ID, PEER].sort(), money,
+      moneyJson: encodeMoneyV1(money), signatureValid: true, createdAt: AT,
+    },
+  ];
+  const state = foldGroupLedger(id, facts);
+  return { foldVersion: FOLD_VERSION, groupId: id, lastSeq: state.lastSeq, state, blockedAtSeq };
+}
+
+function content(title: string): ContentV1 {
+  return {
+    v: 1, title, merchantName: null, occurredOn: "2026-11-01", serviceFeeBasisPoints: 0, fixedFeeCents: 0,
+    items: [], itemAssignments: null, splitMethod: "equal",
+  };
+}
+
+beforeEach(async () => {
+  vi.clearAllMocks();
+  invalidateReadAttempts();
+  useAppStore.getState().reset();
+  useAppStore.setState({ me });
+  const key = await importAeadKey(new Uint8Array(32));
+  vi.mocked(currentEpochKey).mockResolvedValue({ epoch: 1, key });
+  vi.mocked(requestKeyringSync).mockResolvedValue();
+  vi.mocked(loadContents).mockResolvedValue(new Map());
+  vi.mocked(loadContentVersions).mockResolvedValue([
+    { groupId: GROUP, expenseId: EXPENSE, versionNo: 1, content: content("Almoço") },
+  ]);
+  vi.mocked(syncGroupLedger).mockImplementation(async (id: string) => ledgerOf(id));
+  vi.mocked(rpc).mockImplementation(async (_name: unknown, args: unknown) => {
+    if (typeof args !== "object" || args === null || !("p_group_id" in args) || typeof args.p_group_id !== "string") {
+      throw new LedgerError("invalid_argument");
+    }
+    return metadata(args.p_group_id);
+  });
+});
+
+describe("refreshLedgerProjection", () => {
+  it("reads metadata beside an accepted ledger and publishes the projection with the page's content", async () => {
+    useAppStore.getState().applyLedgerMetadata([metadata(GROUP)]);
+    const meta = Promise.withResolvers<GroupLedgerMetadata>();
+    vi.mocked(rpc).mockImplementation(async () => meta.promise);
+
+    const refresh = refreshLedgerProjection(GROUP);
+    await vi.waitFor(() => expect(syncGroupLedger).toHaveBeenCalledWith(GROUP));
+    meta.resolve(metadata(GROUP));
+    await refresh;
+
+    expect(loadContentVersions).toHaveBeenCalledWith(GROUP, [{ expenseId: EXPENSE, versionNo: 1 }]);
+    const state = useAppStore.getState();
+    expect(state.ledgerRead[GROUP]).toEqual({ kind: "ready", lastSeq: 3 });
+    expect(state.reads[groupReadKey(GROUP)]).toEqual({ status: "ready" });
+    expect(state.groups[GROUP]).toMatchObject({
+      balances: [{ kind: "user", participantId: ME_ID, netCents: 500 }, { kind: "user", participantId: PEER, netCents: -500 }],
+      recentExpenses: [{ id: EXPENSE, title: "Almoço", myShareCents: 500, myPaidCents: 1000 }],
+    });
+    expect(state.expenseHealth[EXPENSE]).toMatchObject({ contentInconsistent: false, lastRecordedVersionNo: 1 });
+  });
+
+  it("publishes only metadata for an invitation and never reads its ledger", async () => {
+    vi.mocked(rpc).mockImplementation(async () => metadata(GROUP, { status: "invited" }));
+    await refreshLedgerProjection(GROUP);
+
+    expect(syncGroupLedger).not.toHaveBeenCalled();
+    expect(useAppStore.getState().groups[GROUP]).toMatchObject({ balances: [], recentExpenses: [] });
+    expect(useAppStore.getState().ledgerRead[GROUP]).toBeUndefined();
+  });
+
+  it("keeps the last ready money while the ledger is blocked or the current epoch is missing", async () => {
+    await refreshLedgerProjection(GROUP);
+    const ready = useAppStore.getState().groups[GROUP];
+
+    vi.mocked(syncGroupLedger).mockResolvedValue(ledgerOf(GROUP, 4));
+    await refreshLedgerProjection(GROUP);
+    expect(useAppStore.getState().ledgerRead[GROUP]).toEqual({ kind: "locked", blockedAtSeq: 4 });
+    expect(useAppStore.getState().groups[GROUP]?.balances).toEqual(ready?.balances);
+
+    vi.mocked(syncGroupLedger).mockResolvedValue(ledgerOf(GROUP));
+    vi.mocked(currentEpochKey).mockRejectedValue(new LedgerError("group_locked"));
+    await refreshLedgerProjection(GROUP);
+    expect(useAppStore.getState().ledgerRead[GROUP]).toEqual({ kind: "locked", blockedAtSeq: null });
+    expect(useAppStore.getState().groups[GROUP]?.recentExpenses).toEqual(ready?.recentExpenses);
+    await expect(requireReadyLedger(GROUP)).rejects.toMatchObject({ code: "group_locked" });
+  });
+
+  it("purges a group the caller left and records any other failure as its status", async () => {
+    await refreshLedgerProjection(GROUP);
+    vi.mocked(rpc).mockRejectedValue(new LedgerError("network"));
+    await expect(refreshLedgerProjection(GROUP)).rejects.toMatchObject({ code: "network" });
+    expect(useAppStore.getState().ledgerRead[GROUP]).toEqual({ kind: "error", code: "network" });
+    expect(useAppStore.getState().groups[GROUP]?.recentExpenses).toHaveLength(1);
+
+    vi.mocked(rpc).mockRejectedValue(new LedgerError("not_a_member"));
+    await expect(refreshLedgerProjection(GROUP)).rejects.toMatchObject({ code: "not_a_member" });
+    expect(useAppStore.getState().groups[GROUP]).toBeUndefined();
+    expect(useAppStore.getState().ledgerRead[GROUP]).toBeUndefined();
+    expect(deleteGroupLedger).toHaveBeenCalledWith(GROUP);
+  });
+});
+
+describe("requireReadyLedger", () => {
+  it("returns the complete fold of a readable group", async () => {
+    const state = await requireReadyLedger(GROUP);
+    expect(state.lastSeq).toBe(3);
+    vi.mocked(syncGroupLedger).mockResolvedValue(ledgerOf(GROUP, 3));
+    await expect(requireReadyLedger(GROUP)).rejects.toMatchObject({ code: "group_locked" });
+  });
+});
+
+describe("syncVisibleLedgers", () => {
+  it("waits for keys, then refreshes accepted groups newest first, four at a time", async () => {
+    const ids = [1, 2, 3, 4, 5, 6].map(groupId);
+    useAppStore.getState().applyLedgerMetadata([
+      ...ids.map((id, index) => metadata(id, { lastActivityAt: `2026-11-02T1${index}:00:00.000Z` })),
+      metadata(groupId(7), { status: "invited", lastActivityAt: "2026-11-02T19:00:00.000Z" }),
+    ]);
+    const keys = Promise.withResolvers<void>();
+    vi.mocked(requestKeyringSync).mockReturnValue(keys.promise);
+    const syncs = new Map<string, PromiseWithResolvers<CachedGroupLedger>>();
+    vi.mocked(syncGroupLedger).mockImplementation((id: string) => {
+      const sync = Promise.withResolvers<CachedGroupLedger>();
+      syncs.set(id, sync);
+      return sync.promise;
+    });
+
+    const visible = syncVisibleLedgers();
+    await Promise.resolve();
+    expect(syncGroupLedger).not.toHaveBeenCalled();
+    keys.resolve();
+    await vi.waitFor(() => expect(syncs.size).toBe(4));
+    expect([...syncs.keys()]).toEqual([...ids].reverse().slice(0, 4));
+
+    for (const [id, sync] of syncs) sync.resolve(ledgerOf(id));
+    await vi.waitFor(() => expect(syncs.size).toBe(6));
+    for (const [id, sync] of syncs) sync.resolve(ledgerOf(id));
+    await visible;
+
+    expect([...syncs.keys()]).toEqual([...ids].reverse());
+    expect(Object.keys(useAppStore.getState().ledgerRead).sort()).toEqual([...ids].sort());
+  });
+});

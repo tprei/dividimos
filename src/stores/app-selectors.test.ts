@@ -19,6 +19,7 @@ import {
   selectExpenseList,
   selectHomeRecentBills,
   selectKnownUser,
+  selectLedgerRead,
   selectMyDebts,
   selectMyExpenseRows,
   selectPairEdgeCents,
@@ -138,6 +139,14 @@ function summary(id: string, groupId: string): ExpenseSummary {
 
 beforeEach(() => {
   useAppStore.getState().reset();
+});
+
+describe("selectLedgerRead", () => {
+  it("reads a group without a finished encrypted read as loading", () => {
+    expect(selectLedgerRead(useAppStore.getState(), "g1")).toEqual({ kind: "loading" });
+    useAppStore.setState({ ledgerRead: { g1: { kind: "locked", blockedAtSeq: 4 } } });
+    expect(selectLedgerRead(useAppStore.getState(), "g1")).toEqual({ kind: "locked", blockedAtSeq: 4 });
+  });
 });
 
 describe("selectTransfers", () => {

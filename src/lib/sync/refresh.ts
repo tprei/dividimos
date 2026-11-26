@@ -25,19 +25,26 @@ import {
   settlementReadKey,
   sharedSpendingReadKey,
   useAppStore,
-  type ResourceReadState,
 } from "@/stores/app-store";
 import type { Conversation, ExpenseSummary, GroupSnapshot, PageCursor, UserProfile } from "@/types/ledger";
 import type { AssignmentRoomAccessEntry, AssignmentRoomSummary } from "@/types/assignment-room";
 import { getAuthGeneration, rpc } from "./client";
 import { LedgerError } from "./errors";
+import {
+  ACTIVITY_READ_KEY,
+  beginRead,
+  coalescedRead,
+  currentReadAttempt,
+  invalidateReadAttempts,
+  isCurrentRead,
+  readAttemptsNow,
+  trackedRead,
+} from "./read-attempt";
 
 export function readUserBlocks(): Promise<UserProfile[]> {
   return rpc("get_user_blocks", {}, (raw) => arrayOf(raw, [], decodeUserProfile));
 }
 
-const inFlightGroups = new Map<string, Promise<void>>();
-const pendingGroups = new Map<string, Promise<void>>();
 const inFlightExpensePages = new Map<string, Promise<void>>();
 const inFlightExpensePageOwners = new Map<string, symbol>();
 const inFlightSettlements = new Map<string, Promise<void>>();
@@ -48,47 +55,8 @@ let pendingHostedRooms: Promise<void> | null = null;
 let inFlightMyOpenRooms: Promise<void> | null = null;
 let pendingMyOpenRooms: Promise<void> | null = null;
 
-interface ReadAttempt {
-  generation: number;
-  authGeneration: number;
-}
-
-const readGenerations = new Map<string, ReadAttempt>();
-const ACTIVITY_READ_KEY = "activity";
-
-function setReadState(key: string, read: ResourceReadState): void {
-  if (key === ACTIVITY_READ_KEY) {
-    useAppStore.getState().setActivityRead(read);
-    return;
-  }
-  useAppStore.getState().setResourceRead(key, read);
-
-}
-
-function beginRead(key: string): ReadAttempt {
-  const previous = readGenerations.get(key);
-  const attempt: ReadAttempt = {
-    generation: (previous?.generation ?? 0) + 1,
-    authGeneration: getAuthGeneration(),
-  };
-  readGenerations.set(key, attempt);
-  setReadState(key, { status: "loading" });
-  return attempt;
-}
-
-function isCurrentRead(key: string, attempt: ReadAttempt): boolean {
-  const current = readGenerations.get(key);
-  return (
-    current?.generation === attempt.generation &&
-    current.authGeneration === attempt.authGeneration &&
-    getAuthGeneration() === attempt.authGeneration
-  );
-}
-
 export function invalidateSyncReads(): void {
-  readGenerations.clear();
-  inFlightGroups.clear();
-  pendingGroups.clear();
+  invalidateReadAttempts();
   inFlightExpensePages.clear();
   inFlightExpensePageOwners.clear();
   inFlightSettlements.clear();
@@ -98,30 +66,6 @@ export function invalidateSyncReads(): void {
   pendingHostedRooms = null;
   inFlightMyOpenRooms = null;
   pendingMyOpenRooms = null;
-}
-
-async function trackedRead<T>(
-  key: string,
-  attempt: ReadAttempt,
-  read: () => Promise<T>,
-  publish: (value: T) => void,
-): Promise<T | null> {
-  let value: T;
-  try {
-    value = await read();
-  } catch (error) {
-    if (!isCurrentRead(key, attempt)) return null;
-    setReadState(key, {
-      status: "error",
-      code: error instanceof LedgerError ? error.code : "unknown",
-    });
-    throw error;
-  }
-
-  if (!isCurrentRead(key, attempt)) return null;
-  publish(value);
-  setReadState(key, { status: "ready" });
-  return value;
 }
 
 function refreshStaleDetails(
@@ -238,34 +182,8 @@ async function executeRefreshGroup(groupId: string): Promise<void> {
   }
 }
 
-function runGroupRefresh(groupId: string): Promise<void> {
-  const task = executeRefreshGroup(groupId).finally(() => {
-    if (inFlightGroups.get(groupId) !== task) return;
-    inFlightGroups.delete(groupId);
-    const followUp = pendingGroups.get(groupId);
-    if (followUp) {
-      pendingGroups.delete(groupId);
-      inFlightGroups.set(groupId, followUp);
-    }
-  });
-  inFlightGroups.set(groupId, task);
-  return task;
-}
-
 export function refreshGroup(groupId: string): Promise<void> {
-  const current = inFlightGroups.get(groupId);
-  if (!current) return runGroupRefresh(groupId);
-
-  const scheduled = pendingGroups.get(groupId);
-  if (scheduled) return scheduled;
-
-  const authGeneration = getAuthGeneration();
-  const followUp = current.catch(() => undefined).then(() => {
-    if (getAuthGeneration() !== authGeneration) return;
-    return runGroupRefresh(groupId);
-  });
-  pendingGroups.set(groupId, followUp);
-  return followUp;
+  return coalescedRead(groupReadKey(groupId), () => executeRefreshGroup(groupId));
 }
 
 export function refreshOpenAssignmentRooms(groupId: string): Promise<void> {
@@ -320,9 +238,9 @@ function runMyOpenRoomsRead(): Promise<void> {
   // A per-group read that starts after the aggregate supersedes it for that
   // group: only groups whose per-group generation is untouched since this
   // read started may be patched by its response.
-  const perGroupAtStart = new Map(readGenerations);
+  const perGroupAtStart = readAttemptsNow();
   const appliesToGroup = (groupId: string): boolean =>
-    readGenerations.get(openAssignmentRoomsReadKey(groupId)) ===
+    currentReadAttempt(openAssignmentRoomsReadKey(groupId)) ===
     perGroupAtStart.get(openAssignmentRoomsReadKey(groupId));
   const task: Promise<void> = trackedRead(
     MY_OPEN_ASSIGNMENT_ROOMS_READ_KEY,

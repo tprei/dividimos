@@ -4,8 +4,10 @@ import type {
   Bootstrap,
   ChatMessage,
   ExpenseDetail,
+  ExpenseReadHealth,
   ExpenseSummary,
   GroupEvent,
+  GroupLedgerMetadata,
   GroupSnapshot,
   Me,
   Settlement,
@@ -921,6 +923,109 @@ describe("applyGroup", () => {
 
     expect(useAppStore.getState().groups.g1).toBe(v6b);
     expect(useAppStore.getState().groups.g1?.recentExpenses).toHaveLength(1);
+  });
+});
+
+describe("ledger metadata and projections", () => {
+  function metadata(groupId: string, overrides: Partial<GroupLedgerMetadata> = {}): GroupLedgerMetadata {
+    const base = snapshot(groupId, []);
+    return {
+      group: base.group,
+      dmCounterparty: null,
+      members: [],
+      lastEventId: 7,
+      unreadCount: 2,
+      lastMessage: null,
+      lastActivityAt: base.lastActivityAt,
+      archivedAt: null,
+      financialHistorySharedAt: null,
+      formerMembers: [],
+      avatar: { kind: "initials" },
+      ...overrides,
+    };
+  }
+
+  function health(lastRecordedVersionNo: number, chainValid: boolean | null = null): ExpenseReadHealth {
+    return { invalidLatest: false, unsupported: false, contentInconsistent: false, chainValid, lastRecordedVersionNo };
+  }
+
+  const owed = [{ kind: "user" as const, participantId: me.id, netCents: 500 }];
+
+  it("publishes structure for a new group without money and never overwrites projected money", () => {
+    useAppStore.setState({ me });
+    useAppStore.getState().applyLedgerMetadata([metadata("g1")]);
+    expect(useAppStore.getState().groups.g1).toMatchObject({
+      unreadCount: 2, balances: [], recentExpenses: [], expenseCount: 0,
+      overview: { avatar: { kind: "initials" }, spending: null },
+    });
+
+    const projected = snapshot("g1", recentExpenses(2, "g1"), { balances: owed, expenseCount: 2 });
+    useAppStore.getState().applyLedgerProjection({ snapshot: projected, status: { kind: "ready", lastSeq: 9 }, health: {} });
+    const renamed = { ...projected.group, ledgerVersion: 2, name: "Renomeado" };
+    useAppStore.getState().applyLedgerMetadata([
+      metadata("g1", { group: renamed, unreadCount: 5, archivedAt: "2026-01-03T00:00:00Z", formerMembers: [me] }),
+    ]);
+    expect(useAppStore.getState().groups.g1).toMatchObject({
+      group: renamed, unreadCount: 5, balances: owed, recentExpenses: projected.recentExpenses, expenseCount: 2,
+      archivedAt: null, formerMembers: [me],
+    });
+
+    useAppStore.getState().applyLedgerMetadata([metadata("g1", { unreadCount: 9 })]);
+    expect(useAppStore.getState().groups.g1?.unreadCount).toBe(5);
+  });
+
+  it("publishes ready projections in order and keeps the last ready money while locked or failing", () => {
+    useAppStore.setState({ me });
+    const ready = snapshot("g1", recentExpenses(1, "g1"), { balances: owed });
+    useAppStore.getState().applyLedgerProjection({ snapshot: ready, status: { kind: "ready", lastSeq: 9 }, health: {} });
+    expect(useAppStore.getState().expenseLists.g1?.ids).toEqual(["e1"]);
+    expect(useAppStore.getState().expenses.e1).toEqual(ready.recentExpenses[0]);
+
+    const older = snapshot("g1", [], { balances: [] });
+    useAppStore.getState().applyLedgerProjection({ snapshot: older, status: { kind: "ready", lastSeq: 5 }, health: {} });
+    useAppStore.getState().applyLedgerProjection({
+      snapshot: older, status: { kind: "locked", blockedAtSeq: 12 }, health: {},
+    });
+    expect(useAppStore.getState().groups.g1).toBe(ready);
+    expect(useAppStore.getState().ledgerRead.g1).toEqual({ kind: "locked", blockedAtSeq: 12 });
+
+    useAppStore.getState().applyLedgerProjection({ snapshot: older, status: { kind: "error", code: "network" }, health: {} });
+    expect(useAppStore.getState().groups.g1).toBe(ready);
+    expect(useAppStore.getState().ledgerRead.g1).toEqual({ kind: "error", code: "network" });
+
+    useAppStore.getState().applyLedgerProjection({ snapshot: older, status: { kind: "ready", lastSeq: 12 }, health: {} });
+    expect(useAppStore.getState().groups.g1).toBe(older);
+    expect(useAppStore.getState().ledgerRead.g1).toEqual({ kind: "ready", lastSeq: 12 });
+  });
+
+  it("keeps a history verdict until another version is recorded", () => {
+    const project = (lastSeq: number, entry: ExpenseReadHealth) =>
+      useAppStore.getState().applyLedgerProjection({
+        snapshot: snapshot("g1", recentExpenses(1, "g1")), status: { kind: "ready", lastSeq }, health: { e1: entry },
+      });
+    project(1, health(1, false));
+    project(2, health(1));
+    expect(useAppStore.getState().expenseHealth.e1).toEqual(health(1, false));
+    project(3, health(2));
+    expect(useAppStore.getState().expenseHealth.e1).toEqual(health(2));
+  });
+
+  it("purges readiness and health with a removed group", () => {
+    useAppStore.getState().applyLedgerProjection({
+      snapshot: snapshot("g1", recentExpenses(1, "g1")), status: { kind: "ready", lastSeq: 3 }, health: { e1: health(1) },
+    });
+    useAppStore.getState().applyLedgerProjection({
+      snapshot: snapshot("g2", [summary("e9", "g2", "2026-01-01T00:00:00Z")]), status: { kind: "ready", lastSeq: 4 },
+      health: { e9: health(1) },
+    });
+
+    useAppStore.getState().removeGroup("g1");
+    expect(useAppStore.getState().ledgerRead).toEqual({ g2: { kind: "ready", lastSeq: 4 } });
+    expect(useAppStore.getState().expenseHealth).toEqual({ e9: health(1) });
+
+    useAppStore.getState().reset();
+    expect(useAppStore.getState().ledgerRead).toEqual({});
+    expect(useAppStore.getState().expenseHealth).toEqual({});
   });
 });
 

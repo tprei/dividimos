@@ -11,7 +11,7 @@ import { groupSnapshotOf } from "@/stores/app-store-merge";
 import type { ExpenseReadHealth, GroupLedgerMetadata, GroupSnapshot, UserProfile } from "@/types/ledger";
 import type { CachedGroupLedger } from "./ledger-cache";
 
-const RECENT_EXPENSES = 20;
+export const RECENT_EXPENSES = 20;
 const RECENT_SETTLEMENTS = 50;
 
 export type GroupProjection = { snapshot: GroupSnapshot; health: Record<string, ExpenseReadHealth> };

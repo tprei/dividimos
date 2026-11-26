@@ -4,6 +4,7 @@ import type { ExpenseEnvelope, SettlementEnvelope } from "@/lib/ledger/facts/env
 import { applyFact, emptyGroupLedgerState } from "@/lib/ledger/facts/fold";
 import type { ContentV1 } from "@/lib/ledger/facts/types";
 import {
+  deleteGroupLedger,
   FOLD_VERSION,
   loadContents,
   loadExpenseEnvelopes,
@@ -151,6 +152,21 @@ describe("ledger cache", () => {
     await saveGroupLedger(entry(emptyGroupLedgerState(GROUP), 5, null), [{ kind: "expense_version", envelope: second }]);
     const envelopes = await loadExpenseEnvelopes(EXPENSE_A);
     expect(envelopes).toEqual([second]);
+  });
+
+  it("purges a group's entry and facts without touching another group", async () => {
+    const other = "10000000-0000-0000-0000-000000000010";
+    await saveGroupLedger(entry(emptyGroupLedgerState(GROUP), 5, null), [
+      { kind: "expense_version", envelope: expenseEnvelope(EXPENSE_A, 1, 5, 10) },
+    ]);
+    await saveGroupLedger({ ...entry(emptyGroupLedgerState(other), 1, null), groupId: other }, [
+      { kind: "expense_version", envelope: { ...expenseEnvelope(EXPENSE_B, 1, 1, 20), groupId: other } },
+    ]);
+    await deleteGroupLedger(GROUP);
+    await expect(loadGroupLedger(GROUP)).resolves.toBeNull();
+    await expect(loadExpenseEnvelopes(EXPENSE_A)).resolves.toEqual([]);
+    await expect(loadGroupLedger(other)).resolves.not.toBeNull();
+    await expect(loadExpenseEnvelopes(EXPENSE_B)).resolves.toHaveLength(1);
   });
 
   it("round-trips contents per expense and version", async () => {

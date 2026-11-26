@@ -3,6 +3,7 @@ import type {
   NotificationCategory,
   NotificationPreferences,
 } from "@/types";
+import type { LedgerErrorCode } from "@/lib/sync/errors";
 import type { AssignmentRoomAccess, AssignmentRoomSummary } from "@/types/assignment-room";
 
 export type { PixKeyType, NotificationCategory, NotificationPreferences };
@@ -371,6 +372,12 @@ export type ExpenseReadHealth = {
   chainValid: boolean | null;
   lastRecordedVersionNo: number;
 };
+
+export type LedgerReadStatus =
+  | { kind: "loading" }
+  | { kind: "locked"; blockedAtSeq: number | null }
+  | { kind: "ready"; lastSeq: number }
+  | { kind: "error"; code: LedgerErrorCode };
 
 export type WireGroupSnapshot = Omit<
   GroupSnapshot,

@@ -24,9 +24,12 @@ import type {
   ChatMessage,
   ConversationReadWatermark,
   ExpenseDetail,
+  ExpenseReadHealth,
   ExpenseSummary,
   GroupEvent,
+  GroupLedgerMetadata,
   GroupSnapshot,
+  LedgerReadStatus,
   Me,
   Settlement,
   SharedSpending,
@@ -39,9 +42,12 @@ import {
   computeGroupOrder,
   type ConversationMerge,
   conversationState,
+  EMPTY_GROUP_MONEY,
+  groupSnapshotOf,
   listFromSeed,
   mergeActivity,
   mergeConversation,
+  mergeExpenseHealth,
   renameDetail,
   renameInLists,
   summaryFromDetail,
@@ -173,6 +179,13 @@ interface AppStateData {
    */
   lastBootstrappedAccountId: string | null;
   blockedUsers: UserProfile[];
+  /**
+   * Encrypted ledger readiness per group id. Runtime only, cleared by reset():
+   * a fold is rebuilt from the fact cache, never trusted from this store.
+   */
+  ledgerRead: Record<string, LedgerReadStatus>;
+  /** Display health of projected expenses, keyed by expense id. Runtime only. */
+  expenseHealth: Record<string, ExpenseReadHealth>;
 }
 
 export interface AppState extends AppStateData {
@@ -181,6 +194,12 @@ export interface AppState extends AppStateData {
   setBootstrapLoading(): void;
   setBootstrapError(code: LedgerErrorCode): void;
   applyGroup(s: GroupSnapshot): void;
+  applyLedgerMetadata(meta: GroupLedgerMetadata[]): void;
+  applyLedgerProjection(input: {
+    snapshot: GroupSnapshot;
+    status: LedgerReadStatus;
+    health: Record<string, ExpenseReadHealth>;
+  }): void;
   applyOpenAssignmentRooms(groupId: string, rooms: OpenAssignmentRoom[]): void;
   applyAllOpenAssignmentRooms(
     rooms: OpenAssignmentRoom[],
@@ -248,6 +267,8 @@ const initialData: AppStateData = {
   bootstrapErrorCode: null,
   lastBootstrappedAccountId: null,
   blockedUsers: [],
+  ledgerRead: {},
+  expenseHealth: {},
 };
 
 function isHostedStatus(status: AssignmentRoomSummary["status"]): boolean {
@@ -738,6 +759,47 @@ export const useAppStore = create<AppState>()(
           };
         }),
 
+      // Metadata never carries money: a group the store already projected
+      // keeps its balances and lists, and a new one starts without any.
+      applyLedgerMetadata: (metas) =>
+        set((state) => {
+          const viewerId = state.me?.id ?? null;
+          const groups = { ...state.groups };
+          for (const meta of metas) {
+            const current = groups[meta.group.id];
+            if (current !== undefined && meta.group.ledgerVersion < current.group.ledgerVersion) continue;
+            const money = current === undefined
+              ? EMPTY_GROUP_MONEY
+              : { ...current, spending: current.overview?.spending ?? null };
+            groups[meta.group.id] = groupSnapshotOf({ meta, money, viewerId });
+          }
+          return { groups, groupOrder: computeGroupOrder(groups) };
+        }),
+
+      // Only a ready read publishes money, and never behind what this store
+      // already shows; a locked or failed read keeps the last ready money.
+      applyLedgerProjection: ({ snapshot, status, health }) =>
+        set((state) => {
+          const id = snapshot.group.id;
+          if (status.kind !== "ready") return { ledgerRead: { ...state.ledgerRead, [id]: status } };
+          const current = state.groups[id];
+          const previous = state.ledgerRead[id];
+          if (current !== undefined && snapshot.group.ledgerVersion < current.group.ledgerVersion) return {};
+          if (previous?.kind === "ready" && previous.lastSeq > status.lastSeq) return {};
+          const groups = { ...state.groups, [id]: snapshot };
+          return {
+            groups,
+            groupOrder: computeGroupOrder(groups),
+            expenses: upsertSummaries(state.expenses, snapshot.recentExpenses),
+            expenseLists: {
+              ...state.expenseLists,
+              [id]: listFromSeed(state.expenseLists[id], snapshot.recentExpenses),
+            },
+            ledgerRead: { ...state.ledgerRead, [id]: status },
+            expenseHealth: mergeExpenseHealth(state.expenseHealth, health),
+          };
+        }),
+
       setGroupArchivedAt: (groupId, archivedAt) =>
         set((state) => {
           const current = state.groups[groupId];
@@ -785,6 +847,11 @@ export const useAppStore = create<AppState>()(
           for (const [id, settlement] of Object.entries(state.settlementDetails)) {
             if (settlement.groupId !== groupId) settlementDetails[id] = settlement;
           }
+          const ledgerRead = { ...state.ledgerRead };
+          delete ledgerRead[groupId];
+          const expenseHealth = Object.fromEntries(
+            Object.entries(state.expenseHealth).filter(([expenseId]) => expenses[expenseId] !== undefined),
+          );
           return {
             groups,
             groupOrder: computeGroupOrder(groups),
@@ -797,6 +864,8 @@ export const useAppStore = create<AppState>()(
             assignmentRoomSummaries,
             assignmentRoomAccess,
             settlementDetails,
+            ledgerRead,
+            expenseHealth,
           };
         }),
 
