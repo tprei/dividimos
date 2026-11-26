@@ -40,6 +40,7 @@ import {
   rememberContactKey,
   releaseReshare,
   requestKeyringSync,
+  restoreAccountBundle,
   rotateGroupIfRequired,
   syncKeyrings,
   withCurrentEpoch,
@@ -180,6 +181,39 @@ describe("keys", () => {
       expect.anything(),
       expect.any(Function),
     );
+  });
+
+  it("requires the user, generation and both directory keys before registering or storing", async () => {
+    const [keys, different] = await Promise.all([makeKeys(), makeKeys()]);
+    const row = keyRow({ userId: ME, generation: 1, keys });
+    useKeyStore.getState().setUserId(ME);
+    for (const [userId, generation, identity, encryption] of [
+      [OTHER, 1, keys.identity, keys.encryption],
+      [ME, 2, keys.identity, keys.encryption],
+      [ME, 1, different.identity, keys.encryption],
+      [ME, 1, keys.identity, different.encryption],
+    ] as const) {
+      respondWith({ get_account_keys: () => [row] });
+      const bundle = accountBundleBytes(userId, generation, identity.privatePkcs8, encryption.privatePkcs8);
+      await expect(restoreAccountBundle({ userId: ME, bundle, auth: authState.generation })).rejects.toMatchObject({ code: "stale_account_key" });
+      expect(rpcVoid).not.toHaveBeenCalled();
+      expect(await loadAccount(ME)).toBeNull();
+    }
+  });
+
+  it("retains restored keys when keyring sync fails and retries without registering again", async () => {
+    const keys = await makeKeys();
+    useKeyStore.getState().setUserId(ME);
+    respondWith({ get_account_keys: () => [keyRow({ userId: ME, generation: 1, keys })] });
+    const bundle = accountBundleBytes(ME, 1, keys.identity.privatePkcs8, keys.encryption.privatePkcs8);
+    await expect(restoreAccountBundle({ userId: ME, bundle, auth: authState.generation })).rejects.toThrow();
+    expect((await loadAccount(ME))?.generation).toBe(1);
+    expect(useKeyStore.getState().status).toBe("needs_unlock");
+    respondWith({ get_my_keyring_state: () => ({ groups: [], wraps: [], pending: [] }) });
+    await ensureAccountKeys(ME);
+    await syncKeyrings();
+    expect(useKeyStore.getState().status).toBe("ready");
+    expect(rpcVoid).toHaveBeenCalledExactlyOnceWith("register_device", { p_label: deviceLabel(navigator.userAgent) });
   });
 
   it("becomes ready from the local keystore without touching the network", async () => {

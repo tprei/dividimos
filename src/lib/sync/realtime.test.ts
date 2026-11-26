@@ -16,6 +16,7 @@ import {
   shouldRefreshGroup,
   startRealtime,
   subscribeChat,
+  subscribeDeviceApproval,
 } from "./realtime";
 import { refreshGroup, refreshMyOpenAssignmentRooms } from "./refresh";
 import { requestKeyringSync } from "./keys";
@@ -551,6 +552,35 @@ describe("startRealtime", () => {
   function bootstrapReads(): number {
     return rpcMock.mock.calls.filter(([name]) => name === "bootstrap_overview_v2").length;
   }
+
+  it("catches up a requester on join, recovery and foreground, and ignores invalid or stale hints", () => {
+    const visibility = Object.assign(new EventTarget(), { visibilityState: "visible" });
+    vi.stubGlobal("document", visibility);
+    try {
+      const hint = vi.fn();
+      const id = "11111111-1111-4111-8111-111111111111";
+      stop = subscribeDeviceApproval(meUser.id, hint);
+      const channel = userChannel(meUser.id);
+      expect(createdChannels).toEqual([channel]);
+      expect(channel.config).toEqual({ config: { private: true } });
+      channel.emitStatus("SUBSCRIBED");
+      channel.emit("device_approval", { request_id: "invalid" });
+      channel.emit("device_approval", { id: "broadcast-id", request_id: id });
+      channel.emitStatus("CHANNEL_ERROR");
+      channel.emitStatus("SUBSCRIBED");
+      visibility.dispatchEvent(new Event("visibilitychange"));
+      authState.generation++;
+      channel.emit("device_approval", { request_id: id });
+      expect(hint.mock.calls).toEqual([[null], [id], [null], [null]]);
+      stop();
+      stop = null;
+      expect(removedChannels).toEqual([channel]);
+    } finally {
+      stop?.();
+      stop = null;
+      vi.unstubAllGlobals();
+    }
+  });
 
   it("opens the user channel with the membership event once me exists", () => {
     useAppStore.setState({ me: meUser });

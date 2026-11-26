@@ -2,6 +2,7 @@
 
 import { create } from "zustand";
 import type { UnlockedAccount } from "@/lib/e2ee/keystore";
+import type { DeviceApprovalRow } from "@/lib/sync/device-approval";
 import type { GroupMember, GroupSnapshot } from "@/types/ledger";
 
 export type KeyStoreStatus = "unknown" | "unsupported" | "needs_unlock" | "unlocking" | "ready";
@@ -23,6 +24,7 @@ type KeyStateData = {
   pendingReshares: Record<string, PendingReshare[]>;
   changedIdentities: Record<string, ChangedIdentity>;
   reshareActions: Record<string, ReshareActionState>;
+  deviceApprovalRequests: DeviceApprovalRow[];
 };
 
 type KeyState = KeyStateData & {
@@ -35,6 +37,7 @@ type KeyState = KeyStateData & {
   setChangedIdentities: (changed: Record<string, ChangedIdentity>) => void;
   setReshareAction: (key: string, action: ReshareActionState) => void;
   clearReshareAction: (key: string) => void;
+  setDeviceApprovalRequests: (rows: DeviceApprovalRow[]) => void;
   reset: () => void;
 };
 
@@ -47,6 +50,7 @@ const INITIAL: KeyStateData = {
   pendingReshares: {},
   changedIdentities: {},
   reshareActions: {},
+  deviceApprovalRequests: [],
 };
 
 // Group and user ids are UUIDs, so the separator cannot occur inside either.
@@ -107,6 +111,7 @@ export const useKeyStore = create<KeyState>()((set) => ({
   setRotationRequiredGroupIds: (rotationRequiredGroupIds) => set({ rotationRequiredGroupIds }),
   setPendingReshares: (pendingReshares) => set({ pendingReshares }),
   setChangedIdentities: (changedIdentities) => set({ changedIdentities }),
+  setDeviceApprovalRequests: (deviceApprovalRequests) => set({ deviceApprovalRequests }),
   reset: () => set({ ...INITIAL }),
   setReshareAction: (key, action) =>
     set((state) => ({ reshareActions: { ...state.reshareActions, [key]: action } })),
