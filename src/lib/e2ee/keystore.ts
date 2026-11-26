@@ -22,15 +22,24 @@ export type UnlockedAccount = {
   receiptDigestKey: Uint8Array;
 };
 
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 const DEVICE_STORE = "device";
 const ACCOUNT_STORE = "account";
 const EPOCHS_STORE = "epochs";
 const PINS_STORE = "pins";
 const VERIFICATION_STORE = "verification";
+const HANDOVER_STORE = "handover";
 const DEVICE_KEY_ID = "device";
 
 type StoredAccount = { userId: string; generation: number; sealedBundle: Uint8Array };
+type StoredHandover = { userId: string; deviceId: string; expectedGeneration: number; sealedBundle: Uint8Array };
+
+export type PendingDeviceHandover = {
+  userId: string;
+  deviceId: string;
+  expectedGeneration: number;
+  successorBundle: Uint8Array;
+};
 type StoredEpoch = Uint8Array;
 type StoredPin = { userId: string; generation: number; identityPublicRaw: Uint8Array };
 type StoredVerificationPin = { userId: string; generation: number; identityPublicRaw: Uint8Array };
@@ -102,6 +111,9 @@ function connect(): Promise<IDBDatabase> {
     if (!database.objectStoreNames.contains(VERIFICATION_STORE)) {
       database.createObjectStore(VERIFICATION_STORE);
     }
+    if (!database.objectStoreNames.contains(HANDOVER_STORE)) {
+      database.createObjectStore(HANDOVER_STORE, { keyPath: "userId" });
+    }
   };
   request.onsuccess = () => {
     const database = request.result;
@@ -154,7 +166,7 @@ function writeValue(
   return awaitTransaction(transaction);
 }
 
-function writeRow(database: IDBDatabase, storeName: string, row: StoredAccount): Promise<void> {
+function writeRow(database: IDBDatabase, storeName: string, row: StoredAccount | StoredHandover): Promise<void> {
   const transaction = database.transaction(storeName, "readwrite");
   transaction.objectStore(storeName).put(row);
   return awaitTransaction(transaction);
@@ -327,6 +339,50 @@ export function storedAccountUserIds(): Promise<string[]> {
       if (typeof key === "string") userIds.push(key);
     }
     return userIds;
+  });
+}
+
+function handoverAad(input: Omit<StoredHandover, "sealedBundle">): Uint8Array {
+  return encodeFields("keystore-device-handover", [input.userId, input.deviceId, input.expectedGeneration]);
+}
+
+export function savePendingDeviceHandover(input: PendingDeviceHandover): Promise<void> {
+  return runExclusive(async () => {
+    const { userId, deviceId, expectedGeneration, successorBundle } = input;
+    requirePositiveInteger(expectedGeneration, "expected generation");
+    const parsed = parseAccountBundle(successorBundle);
+    if (parsed.userId !== userId || parsed.generation !== expectedGeneration + 1) {
+      throw new E2eeError("malformed", "successor bundle does not follow the expected generation");
+    }
+    const record = { userId, deviceId, expectedGeneration };
+    const sealedBundle = await aeadSeal(await deviceKey(), successorBundle, handoverAad(record));
+    await writeRow(await connect(), HANDOVER_STORE, { ...record, sealedBundle });
+  });
+}
+
+export function loadPendingDeviceHandover(userId: string): Promise<PendingDeviceHandover | null> {
+  return runExclusive(async () => {
+    const stored = await readValue(await connect(), HANDOVER_STORE, userId);
+    if (stored === undefined) return null;
+    if (typeof stored !== "object" || stored === null) {
+      throw new E2eeError("malformed", "handover record is not an object");
+    }
+    const row = stored as Record<string, unknown>;
+    if (row.userId !== userId || typeof row.deviceId !== "string" || typeof row.expectedGeneration !== "number"
+        || !(row.sealedBundle instanceof Uint8Array)) {
+      throw new E2eeError("malformed", "handover record does not match its key");
+    }
+    const record = { userId, deviceId: row.deviceId, expectedGeneration: row.expectedGeneration };
+    const successorBundle = await aeadOpen(await deviceKey(), row.sealedBundle, handoverAad(record));
+    return { ...record, successorBundle };
+  });
+}
+
+export function clearPendingDeviceHandover(userId: string): Promise<void> {
+  return runExclusive(async () => {
+    const transaction = (await connect()).transaction(HANDOVER_STORE, "readwrite");
+    transaction.objectStore(HANDOVER_STORE).delete(userId);
+    await awaitTransaction(transaction);
   });
 }
 

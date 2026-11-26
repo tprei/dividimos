@@ -1078,6 +1078,7 @@ describe.skipIf(!isIntegrationTestReady)("revoke_device rotation flag", () => {
       p_identity_public_key: hex(32),
       p_encryption_public_key: hex(32),
       p_endorsement: hex(64),
+      p_expected_generation: generations.get(alice.id),
     });
 
     const groups = await withPg((db) =>
@@ -1102,6 +1103,7 @@ describe.skipIf(!isIntegrationTestReady)("revoke_device rotation flag", () => {
       p_identity_public_key: hex(32),
       p_encryption_public_key: hex(32),
       p_endorsement: hex(64),
+      p_expected_generation: generations.get(alice.id),
     });
 
     const stranger = await createTestUser();
@@ -1111,6 +1113,7 @@ describe.skipIf(!isIntegrationTestReady)("revoke_device rotation flag", () => {
         p_identity_public_key: hex(32),
         p_encryption_public_key: hex(32),
         p_endorsement: hex(64),
+        p_expected_generation: 1,
       }),
     ).resolves.toBe("device_not_found");
   });
@@ -1326,6 +1329,7 @@ async function disconnectState(f: DisconnectFixture) {
 }
 
 type RpcOutcome = { error: { message: string } | null };
+type QueuedCall = { fn: string; run: () => PromiseLike<RpcOutcome> };
 
 async function lockWaiters(monitor: Client, fn: string): Promise<number> {
   const { rows } = await monitor.query<{ waiting: number }>(
@@ -1342,7 +1346,7 @@ async function lockWaiters(monitor: Client, fn: string): Promise<number> {
 // released the calls run in the order given.
 async function queueBehindKeyLock(
   userId: string,
-  calls: ReadonlyArray<{ fn: string; run: () => PromiseLike<RpcOutcome> }>,
+  calls: ReadonlyArray<QueuedCall>,
 ): Promise<RpcOutcome[]> {
   const databaseUrl = process.env.SUPABASE_DB_URL;
   if (!databaseUrl) throw new Error("SUPABASE_DB_URL is not set");
@@ -1459,31 +1463,91 @@ describe.skipIf(!isIntegrationTestReady)("revoke_device with an expected generat
     expect(live.rowCount).toBe(1);
   });
 
-  it("lets the first of two racing disconnects rotate and rejects the other as stale", async () => {
+  async function expectRevokedBehindDisconnect(
+    queued: (f: DisconnectFixture) => Promise<QueuedCall> | QueuedCall,
+  ): Promise<DisconnectFixture> {
     const f = await disconnectFixture();
+    const late = await queued(f);
     const before = await disconnectState(f);
     const winner = keyProposal();
-    const [first, second] = await queueBehindKeyLock(f.alice.id, [
+    const [disconnect, outcome] = await queueBehindKeyLock(f.alice.id, [
       {
         fn: "revoke_device",
         run: () => f.owner.rpc("revoke_device", disconnectArgs(f.targetDeviceId, winner, 1)),
       },
-      {
-        fn: "revoke_device",
-        run: () => f.target.rpc("revoke_device", disconnectArgs(f.ownerDeviceId, keyProposal(), 1)),
-      },
+      late,
     ]);
 
-    expect(first.error).toBeNull();
-    expect(second.error?.message).toBe("stale_account_key");
+    expect(disconnect.error).toBeNull();
+    expect(outcome.error?.message).toBe("session_revoked");
     expect(await disconnectState(f)).toEqual({
       keys: [{ ...before.keys[0], superseded: true }, successorRow(2, winner)],
-      devices: [
-        { id: f.ownerDeviceId, revoked: false, live: true },
-        { id: f.targetDeviceId, revoked: true, live: false },
-      ],
+      devices: before.devices.map((device) =>
+        device.id === f.targetDeviceId ? { ...device, revoked: true, live: false } : device,
+      ),
       flagged: f.keyedGroupIds,
     });
+    return f;
+  }
+
+  it("lets the first of two racing disconnects rotate and rejects the other session as revoked", async () => {
+    await expectRevokedBehindDisconnect((f) => ({
+      fn: "revoke_device",
+      run: () => f.target.rpc("revoke_device", disconnectArgs(f.ownerDeviceId, keyProposal(), 1)),
+    }));
+  });
+
+  it("rejects a revoked session's queued disconnect of a device that is already disconnected", async () => {
+    await expectRevokedBehindDisconnect(async (f) => {
+      const old = await rpcOk<{ deviceId: string }>(await signInSecondSession(f.alice), "register_device", {
+        p_label: "Antigo",
+      });
+      await withPg((db) =>
+        db.query("update public.account_devices set revoked_at = now() where id = $1", [old.deviceId]),
+      );
+      return {
+        fn: "revoke_device",
+        run: () => f.target.rpc("revoke_device", disconnectArgs(old.deviceId, keyProposal(), 1)),
+      };
+    });
+  });
+
+  it("adds no generation for a registration queued behind a disconnect of its session", async () => {
+    await expectRevokedBehindDisconnect((f) => ({
+      fn: "register_account_keys",
+      run: () => {
+        const registered = keyProposal();
+        return f.target.rpc("register_account_keys", {
+          p_identity_public_key: registered.identity,
+          p_encryption_public_key: registered.encryption,
+          p_endorsement: registered.endorsement,
+          p_device_label: "Tablet",
+        });
+      },
+    }));
+  });
+
+  it("never re-registers a device whose disconnect committed while it waited", async () => {
+    await expectRevokedBehindDisconnect((f) => ({
+      fn: "register_device",
+      run: () => f.target.rpc("register_device", { p_label: "Tablet de novo" }),
+    }));
+  });
+
+  it("stores no backup queued behind a disconnect of its session", async () => {
+    const f = await expectRevokedBehindDisconnect((fixture) => ({
+      fn: "store_account_key_backup",
+      run: () =>
+        fixture.target.rpc("store_account_key_backup", {
+          p_generation: 2,
+          p_credential_id_digest: hex(32),
+          p_sealed_bundle: hex(64),
+        }),
+    }));
+    const backups = await withPg((db) =>
+      db.query("select 1 from public.account_key_backups where user_id = $1", [f.alice.id]),
+    );
+    expect(backups.rowCount).toBe(0);
   });
 
   it("rejects a disconnect queued behind the target session registering a generation", async () => {

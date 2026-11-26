@@ -2043,6 +2043,12 @@ export type Database = {
         }
         Returns: number
       }
+      assert_live_device_session: {
+        Args: {
+          p_user_id: string
+        }
+        Returns: undefined
+      }
       assert_member: {
         Args: {
           p_group_id: string
@@ -3073,26 +3079,16 @@ export type Database = {
         }
         Returns: undefined
       }
-      revoke_device:
-        | {
-            Args: {
-              p_device_id: string
-              p_identity_public_key: string
-              p_encryption_public_key: string
-              p_endorsement: string
-            }
-            Returns: undefined
-          }
-        | {
-            Args: {
-              p_device_id: string
-              p_identity_public_key: string
-              p_encryption_public_key: string
-              p_endorsement: string
-              p_expected_generation: number
-            }
-            Returns: undefined
-          }
+      revoke_device: {
+        Args: {
+          p_device_id: string
+          p_identity_public_key: string
+          p_encryption_public_key: string
+          p_endorsement: string
+          p_expected_generation: number
+        }
+        Returns: undefined
+      }
       revoke_guest_claim_token: {
         Args: {
           p_guest_id: string

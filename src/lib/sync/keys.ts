@@ -18,17 +18,22 @@ import type { ActiveAccountKey, WireIssue } from "@/types/ledger";
 import { equalBytes, fromPgBytea, toPgBytea, utf8 } from "@/lib/e2ee/bytes";
 import { deviceLabel } from "@/lib/e2ee/device-label";
 import { generateEncryptionKeyPair, hpkeOpen, hpkeSeal } from "@/lib/e2ee/hpke";
-import { generateIdentityKeyPair, verifySignature } from "@/lib/e2ee/identity";
+import { generateIdentityKeyPair, sign, verifySignature } from "@/lib/e2ee/identity";
 import { generateSymmetricKeyBytes } from "@/lib/e2ee/aead";
 import {
   advancePin,
+  clearPendingDeviceHandover,
   getPin,
+  listEpochs,
   loadAccount,
+  loadPendingDeviceHandover,
   validateAccountBundle,
   loadEpochKey,
   loadEpochKeyBytes,
   saveAccountBundle,
   saveEpochKey,
+  savePendingDeviceHandover,
+  type PendingDeviceHandover,
   type UnlockedAccount,
   type PinRecord,
 } from "@/lib/e2ee/keystore";
@@ -338,6 +343,8 @@ async function ensureAccountKeysOnce(userId: string): Promise<void> {
     useKeyStore.getState().setStatus("unsupported");
     return;
   }
+  await completePendingDeviceHandover(userId, auth);
+  if (getAuthGeneration() !== auth) return;
   const local = await loadAccount(userId);
   if (getAuthGeneration() !== auth) return;
   if (local) {
@@ -439,12 +446,95 @@ export async function validateActiveAccountBundle(input: { userId: string; bundl
   const [account, rows] = await Promise.all([validateAccountBundle(input.bundle), fetchDirectoryRows([input.userId])]);
   assertRecoveryAccount(input);
   const active = rows.find((row) => row.userId === input.userId && row.supersededAt === null);
-  if (account.userId !== input.userId || active?.generation !== account.generation
-      || !equalBytes(account.identityPublicRaw, fromPgBytea(active.identityPublicKey))
-      || !equalBytes(account.encryptionPublicRaw, fromPgBytea(active.encryptionPublicKey))) {
-    throw new LedgerError("stale_account_key");
-  }
+  if (account.userId !== input.userId || !isActiveKey(active, account)) throw new LedgerError("stale_account_key");
   return account;
+}
+
+function isActiveKey(row: DirectoryKeyRow | undefined, key: Omit<TrustedKey, "userId">): boolean {
+  return row?.generation === key.generation
+    && equalBytes(key.identityPublicRaw, fromPgBytea(row.identityPublicKey))
+    && equalBytes(key.encryptionPublicRaw, fromPgBytea(row.encryptionPublicKey));
+}
+
+async function activeDirectoryRow(userId: string): Promise<DirectoryKeyRow | undefined> {
+  const rows = await fetchDirectoryRows([userId]);
+  return rows.find((row) => row.userId === userId && row.supersededAt === null);
+}
+
+export type DeviceHandoverRequest = Omit<TrustedKey, "userId"> & { expectedGeneration: number; endorsement: Uint8Array };
+
+/**
+ * Seals the endorsed successor for disconnecting `deviceId` before any request leaves, so a rotation
+ * the server committed stays adoptable after a crash; one staged for the same device is reused.
+ */
+export async function stageDeviceHandover(input: { userId: string; deviceId: string; auth: number }): Promise<DeviceHandoverRequest> {
+  const { userId, deviceId } = input;
+  const { account, status } = useKeyStore.getState();
+  assertRecoveryAccount(input);
+  if (account?.userId !== userId || status !== "ready") throw new LedgerError("account_locked");
+  let staged = await loadPendingDeviceHandover(userId);
+  assertRecoveryAccount(input);
+  if (staged && staged.deviceId !== deviceId) throw new LedgerError("device_disconnect_pending");
+  if (!staged) {
+    if (!isActiveKey(await activeDirectoryRow(userId), account)) throw new LedgerError("stale_account_key");
+    assertRecoveryAccount(input);
+    await syncKeyrings();
+    const [identity, encryption] = await Promise.all([generateIdentityKeyPair(), generateEncryptionKeyPair()]);
+    const successorBundle = accountBundleBytes(userId, account.generation + 1, identity.privatePkcs8, encryption.privatePkcs8);
+    const checked = await validateAccountBundle(successorBundle);
+    const keysMatch = equalBytes(checked.identityPublicRaw, identity.publicRaw) && equalBytes(checked.encryptionPublicRaw, encryption.publicRaw);
+    if (!keysMatch) throw new LedgerError("unknown");
+    assertRecoveryAccount(input);
+    staged = { userId, deviceId, expectedGeneration: account.generation, successorBundle };
+    await savePendingDeviceHandover(staged);
+  }
+  if (staged.expectedGeneration !== account.generation) throw new LedgerError("stale_account_key");
+  const successor = await validateAccountBundle(staged.successorBundle);
+  const { generation, identityPublicRaw, encryptionPublicRaw } = successor;
+  const endorsement = await sign(account.signingKey, endorsementMessage(userId, generation, identityPublicRaw, encryptionPublicRaw));
+  assertRecoveryAccount(input);
+  return { generation, identityPublicRaw, encryptionPublicRaw, expectedGeneration: staged.expectedGeneration, endorsement };
+}
+
+/**
+ * Adopts a staged successor only once the directory shows exactly it as active, never revoking again.
+ * While the expected generation is still active the revocation may yet land, so the record stays; any
+ * other active key drops it. It is cleared only after every held epoch is wrapped to the successor.
+ */
+export async function completePendingDeviceHandover(userId: string, auth: number): Promise<void> {
+  const scope = { userId, auth };
+  const staged = await loadPendingDeviceHandover(userId);
+  if (!staged) return;
+  assertRecoveryAccount(scope);
+  const [successor, active] = await Promise.all([validateAccountBundle(staged.successorBundle), activeDirectoryRow(userId)]);
+  assertRecoveryAccount(scope);
+  if (active?.generation === staged.expectedGeneration) return;
+  if (!isActiveKey(active, successor)) {
+    await clearPendingDeviceHandover(userId);
+    return;
+  }
+  await adoptSuccessor(staged, scope);
+}
+
+async function adoptSuccessor(staged: PendingDeviceHandover, scope: { userId: string; auth: number }): Promise<void> {
+  const { userId } = scope;
+  await saveAccountBundle({ userId, generation: staged.expectedGeneration + 1, bundle: staged.successorBundle });
+  assertRecoveryAccount(scope);
+  const adopted = await loadAccount(userId);
+  if (!adopted || adopted.generation !== staged.expectedGeneration + 1) throw new LedgerError("account_locked");
+  const { groups } = await rpc("get_my_keyring_state", {}, decodeMyKeyringState);
+  for (const { groupId } of groups) {
+    const epochs = await listEpochs(groupId);
+    assertRecoveryAccount(scope);
+    if (epochs.length === 0) continue;
+    const wraps = await wrapEpochsFor({ groupId, recipient: adopted, epochs });
+    await rpcVoid("upload_self_wraps", { p_group_id: groupId, p_wraps: wraps });
+    assertRecoveryAccount(scope);
+  }
+  useKeyStore.getState().setAccount(adopted);
+  await syncKeyrings();
+  assertRecoveryAccount(scope);
+  await clearPendingDeviceHandover(userId);
 }
 
 export async function restoreAccountBundle(input: { userId: string; bundle: Uint8Array; auth: number }): Promise<void> {
