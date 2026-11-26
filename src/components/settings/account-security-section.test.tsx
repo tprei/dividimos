@@ -1,0 +1,132 @@
+import { act, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { generateEncryptionKeyPair } from "@/lib/e2ee/hpke";
+import { generateIdentityKeyPair } from "@/lib/e2ee/identity";
+import { validateAccountBundle, type UnlockedAccount } from "@/lib/e2ee/keystore";
+import { accountBundleBytes } from "@/lib/e2ee/labels";
+import type { AccountSecurity } from "@/lib/sync/account-devices";
+import { LedgerError } from "@/lib/sync/errors";
+import { useKeyStore } from "@/stores/key-store";
+import { AccountSecuritySection } from "./account-security-section";
+
+const mocks = vi.hoisted(() => ({
+  supported: vi.fn(() => true),
+  load: vi.fn<() => Promise<AccountSecurity>>(),
+  disconnect: vi.fn<(id: string) => Promise<void>>(),
+  remove: vi.fn<(id: string) => Promise<void>>(),
+  create: vi.fn(),
+}));
+vi.mock("@/lib/e2ee/passkey-prf", () => ({ supportsPasskeyBackup: () => mocks.supported() }));
+vi.mock("@/lib/sync/account-devices", () => ({
+  loadAccountSecurity: () => mocks.load(),
+  disconnectDevice: (id: string) => mocks.disconnect(id),
+}));
+vi.mock("@/lib/sync/account-backups", () => ({
+  removePasskeyBackup: (id: string) => mocks.remove(id),
+  createPasskeyBackup: () => mocks.create(),
+}));
+vi.mock("@/hooks/use-haptics", () => ({ haptics: { tap: vi.fn(), impact: vi.fn(), error: vi.fn() } }));
+
+const ME = { id: "11111111-1111-4111-8111-111111111111", handle: "ana" };
+const SEEN = "2026-11-26T12:00:00.000Z";
+const THIS_PHONE = { id: "d-1", label: "Celular", lastSeenAt: SEEN, current: true };
+const OTHER_PHONE = { id: "d-2", label: "Celular", lastSeenAt: SEEN, current: false };
+const BACKUP = { id: "b-1", createdAt: SEEN };
+
+let account: UnlockedAccount;
+
+beforeAll(async () => {
+  const [identity, encryption] = await Promise.all([generateIdentityKeyPair(), generateEncryptionKeyPair()]);
+  account = await validateAccountBundle(accountBundleBytes(ME.id, 1, identity.privatePkcs8, encryption.privatePkcs8));
+});
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.supported.mockReturnValue(true);
+  mocks.load.mockResolvedValue({ backups: [BACKUP], devices: [THIS_PHONE, OTHER_PHONE] });
+  useKeyStore.getState().reset();
+  useKeyStore.setState({ status: "ready", userId: ME.id, account });
+});
+
+describe("AccountSecuritySection", () => {
+  it("renders nothing and reads nothing until this account's keys are ready", () => {
+    useKeyStore.setState({ status: "needs_unlock", account: null });
+    const { container } = render(<AccountSecuritySection user={ME} />);
+    expect(container).toBeEmptyDOMElement();
+    expect(mocks.load).not.toHaveBeenCalled();
+  });
+
+  it("reads the inventory again after a failed load", async () => {
+    mocks.load.mockRejectedValueOnce(new LedgerError("network"));
+    const user = userEvent.setup();
+    render(<AccountSecuritySection user={ME} />);
+
+    await user.click(await screen.findByRole("button", { name: "Tentar novamente" }));
+
+    expect(await screen.findByRole("button", { name: "Desconectar Celular" })).toBeEnabled();
+    expect(mocks.load).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows devices and the platform note without an add prompt in the native app", async () => {
+    mocks.supported.mockReturnValue(false);
+    render(<AccountSecuritySection user={ME} />);
+
+    expect(await screen.findByText("Este aparelho")).toBeInTheDocument();
+    expect(screen.getByText(/só pode ser criada no Dividimos pelo navegador/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Adicionar/ })).not.toBeInTheDocument();
+  });
+
+  it("disconnects the other device by its server id, returning focus on cancel and re-reading after", async () => {
+    const done = Promise.withResolvers<void>();
+    mocks.disconnect.mockReturnValue(done.promise);
+    const user = userEvent.setup();
+    render(<AccountSecuritySection user={ME} />);
+
+    const disconnect = await screen.findByRole("button", { name: "Desconectar Celular" });
+    expect(screen.getAllByRole("button", { name: /Desconectar/ })).toHaveLength(1);
+    await user.click(disconnect);
+    await user.click(screen.getByRole("button", { name: "Cancelar" }));
+    await waitFor(() => expect(disconnect).toHaveFocus());
+    expect(mocks.disconnect).not.toHaveBeenCalled();
+
+    await user.click(disconnect);
+    await user.click(screen.getByRole("button", { name: "Desconectar" }));
+    expect(mocks.disconnect).toHaveBeenCalledWith("d-2");
+    expect(screen.getByRole("button", { name: "Desconectando Celular" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Remover chave de acesso" })).toBeDisabled();
+
+    mocks.load.mockResolvedValue({ backups: [], devices: [THIS_PHONE] });
+    await act(async () => done.resolve());
+
+    expect(await screen.findByText("Sem backup")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Desconectar/ })).not.toBeInTheDocument();
+    expect(mocks.load).toHaveBeenCalledTimes(2);
+  });
+
+  it("explains a refused disconnect and re-reads the actual inventory", async () => {
+    mocks.disconnect.mockRejectedValue(new LedgerError("device_disconnect_pending"));
+    const user = userEvent.setup();
+    render(<AccountSecuritySection user={ME} />);
+
+    await user.click(await screen.findByRole("button", { name: "Desconectar Celular" }));
+    await user.click(screen.getByRole("button", { name: "Desconectar" }));
+
+    expect(await screen.findByText(/Ainda não deu para confirmar a desconexão/)).toBeInTheDocument();
+    await waitFor(() => expect(mocks.load).toHaveBeenCalledTimes(2));
+    expect(await screen.findByRole("button", { name: "Desconectar Celular" })).toBeEnabled();
+  });
+
+  it("removes a backup after confirming and reads the list again", async () => {
+    mocks.remove.mockResolvedValue();
+    const user = userEvent.setup();
+    render(<AccountSecuritySection user={ME} />);
+
+    await user.click(await screen.findByRole("button", { name: "Remover chave de acesso" }));
+    mocks.load.mockResolvedValue({ backups: [], devices: [THIS_PHONE, OTHER_PHONE] });
+    await user.click(screen.getByRole("button", { name: "Remover" }));
+
+    expect(mocks.remove).toHaveBeenCalledWith("b-1");
+    expect(await screen.findByText("Sem backup")).toBeInTheDocument();
+  });
+});

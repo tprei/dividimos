@@ -1,0 +1,63 @@
+import type { Page } from "@playwright/test";
+import { test, expect } from "../fixtures";
+
+const LOCKED_GROUP_TITLE = "Aguardando alguém do grupo liberar o acesso";
+
+async function expectGroupHistory(page: Page, groupId: string): Promise<void> {
+  await page.goto(`/app/groups/${groupId}`);
+  await expect(page.getByRole("radiogroup", { name: "Seções do grupo" })).toBeVisible({ timeout: 30000 });
+  await expect(page.getByText(LOCKED_GROUP_TITLE)).toHaveCount(0);
+}
+
+test.describe("Device security", () => {
+  test("disconnecting another device ends its session and keeps this device's group history", async ({
+    seed,
+    newSession,
+    adminClient,
+  }) => {
+    test.setTimeout(150_000);
+    const ana = await seed.createUser({ name: "Ana Segura" });
+    const group = await seed.createGroup(ana.id, [], "Grupo seguro");
+    const phone = await seed.createDeviceSession(ana);
+    const tablet = await seed.createDeviceSession(ana);
+    await seed.registerDevice(phone, "Celular da Ana");
+    const tabletDeviceId = await seed.registerDevice(tablet, "Tablet da Ana");
+    const { page: tabletPage } = await newSession(tablet);
+    await expectGroupHistory(tabletPage, group.id);
+    const { page } = await newSession(phone);
+    await expectGroupHistory(page, group.id);
+
+    await page.goto("/app/settings");
+    const section = page.getByRole("region", { name: "Segurança" });
+    await expect(section.getByRole("listitem").filter({ hasText: "Celular da Ana" })).toContainText("Este aparelho", {
+      timeout: 30000,
+    });
+    await section.getByRole("button", { name: "Desconectar Tablet da Ana" }).click();
+    await page.getByRole("button", { name: "Desconectar", exact: true }).click();
+    await expect(section.getByText("Tablet da Ana")).toHaveCount(0, { timeout: 30000 });
+    await expect(section.getByText("Sem backup")).toBeVisible();
+
+    const { error: denied } = await seed.sessionClient(tablet).rpc("list_my_devices");
+    expect(denied?.message).toBe("session_revoked");
+    expect(await seed.deviceRowFor(tablet)).toEqual({ id: tabletDeviceId, revoked_at: expect.any(String) });
+    const generation = (ana.accountKeys?.generation ?? 0) + 1;
+    const { data: keys } = await adminClient
+      .from("account_keys")
+      .select("generation, endorsement")
+      .eq("user_id", ana.id)
+      .is("superseded_at", null);
+    expect(keys).toEqual([{ generation, endorsement: expect.any(String) }]);
+    const { data: wraps } = await adminClient
+      .from("keyring_wraps")
+      .select("epoch")
+      .eq("group_id", group.id)
+      .eq("recipient_id", ana.id)
+      .eq("recipient_generation", generation);
+    expect(wraps).toEqual([{ epoch: 1 }]);
+
+    await expectGroupHistory(page, group.id);
+    await page.reload();
+    await expect(page.getByRole("radiogroup", { name: "Seções do grupo" })).toBeVisible({ timeout: 30000 });
+    await expect(page.getByText(LOCKED_GROUP_TITLE)).toHaveCount(0);
+  });
+});
