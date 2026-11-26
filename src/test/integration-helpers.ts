@@ -1,6 +1,7 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { Client } from "pg";
 import { afterEach } from "vitest";
+import { toPgBytea } from "@/lib/e2ee/bytes";
 import type { Database } from "@/types/database";
 import type { ValidationResult } from "@/lib/expense-money";
 import { epochProofArgs } from "./e2ee-actor-keyring";
@@ -277,6 +278,9 @@ type KeyedArgs<F extends keyof PublicFunctions, K extends PropertyKey> =
   Extract<PublicFunctions[F]["Args"], Record<K, unknown>>;
 
 export type KeyedCreateArgs = KeyedArgs<"create_group", "p_commitment">;
+export type KeyedDmCreateArgs = KeyedArgs<"get_or_create_dm", "p_commitment">;
+export type KeyedInviteArgs = KeyedArgs<"invite_member", "p_wraps">;
+export type KeyedLinkArgs = KeyedArgs<"create_invite_link", "p_sealed_keyring">;
 
 export function createE2eeActor(user: TestUser): Promise<E2eeActor> {
   const held = actorSessions.get(user);
@@ -304,6 +308,34 @@ export async function createGroupArgs(
   creator: TestUser, name: string, memberIds: readonly string[] = [], groupId = crypto.randomUUID(),
 ): Promise<KeyedCreateArgs> {
   return { ...await newFixtureKeyring(creator, { groupId, memberIds }), p_name: name, p_member_ids: [...memberIds] };
+}
+
+export async function dmArgs(
+  actor: TestUser, peerId: string, groupId = crypto.randomUUID(),
+): Promise<KeyedDmCreateArgs> {
+  return { ...await newFixtureKeyring(actor, { groupId, memberIds: [peerId] }), p_user_id: peerId };
+}
+
+export async function inviteArgs(actor: TestUser, groupId: string, userId: string): Promise<KeyedInviteArgs> {
+  const recipient = fixtureUsers.get(userId);
+  const wraps = recipient?.onboarded ? await (await createE2eeActor(actor)).wrapEpochs(groupId, [
+    (await createE2eeActor(recipient)).publicKey(),
+  ]) : [];
+  return { p_group_id: groupId, p_user_id: userId, p_wraps: wraps };
+}
+
+export async function linkArgs(
+  actor: TestUser, groupId: string, options: { expiresAt?: string; maxUses?: number } = {},
+): Promise<{ args: KeyedLinkArgs; linkKey: string }> {
+  const { sealed, linkKey } = await (await createE2eeActor(actor)).sealLinkKeyring(groupId);
+  return { linkKey, args: {
+    p_group_id: groupId, p_sealed_keyring: toPgBytea(sealed),
+    p_expires_at: options.expiresAt, p_max_uses: options.maxUses,
+  } };
+}
+
+export function wrapsForActive(actor: E2eeActor, groupId: string, recipientIds: readonly string[]) {
+  return actor.wrapsForActive(groupId, recipientIds);
 }
 
 export async function createGroup(
