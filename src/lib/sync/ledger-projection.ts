@@ -18,7 +18,7 @@ const RECENT_SETTLEMENTS = 50;
 
 export type GroupProjection = { snapshot: GroupSnapshot; health: Record<string, ExpenseReadHealth> };
 
-function ledgerProfiles(meta: GroupLedgerMetadata): Map<string, UserProfile> {
+export function ledgerProfiles(meta: GroupLedgerMetadata): Map<string, UserProfile> {
   const profiles = new Map(meta.formerMembers.map((profile) => [profile.id, profile]));
   for (const member of meta.members) profiles.set(member.userId, member.user);
   return profiles;

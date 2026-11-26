@@ -4,11 +4,15 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fromBase64Url } from "@/lib/e2ee/bytes";
 import { loadAccount, saveAccountBundle, wipeKeystore } from "@/lib/e2ee/keystore";
 import type { ValidationResult } from "@/lib/expense-money";
-import { decodeGroupEvents } from "@/lib/ledger/decode";
+import { decodeExpensePage, decodeGroupEvents } from "@/lib/ledger/decode";
+import { decodeExpenseContext } from "@/lib/ledger/decode-assignment-room";
+import { decodeSharedSpending } from "@/lib/ledger/decode-expense";
 import { decodeGroupOverviewV2, decodeLedgerBootstrap } from "@/lib/ledger/decode-group-overview";
+import { decodeSettlementDetail } from "@/lib/ledger/decode-settlement-detail";
 import { rpc } from "@/lib/sync/client";
 import {
-  loadLedgerActivity, refreshLedgerProjection, requireReadyLedger, syncVisibleLedgers,
+  loadLedgerActivity, loadMyLedgerExpenses, refreshLedgerExpense, refreshLedgerProjection, refreshLedgerSettlement,
+  refreshLedgerSharedSpending, requireReadyLedger, syncVisibleLedgers,
 } from "@/lib/sync/encrypted-ledger-refresh";
 import { wipeLedgerCache } from "@/lib/sync/ledger-cache";
 import type { AppendNewExpenseInput } from "@/lib/sync/ledger-write";
@@ -24,7 +28,9 @@ import {
 } from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import type { Database } from "@/types/database";
-import type { ExpensePayload, GroupEvent, GroupSnapshot, WireIssue } from "@/types/ledger";
+import type {
+  ExpenseDetail, ExpensePayload, ExpenseSummary, GroupEvent, GroupSnapshot, Settlement, WireIssue,
+} from "@/types/ledger";
 
 type FunctionName = keyof Database["public"]["Functions"];
 
@@ -74,7 +80,9 @@ function bill(input: { groupId: string; title: string; payload: ExpensePayload }
   };
 }
 
-async function encryptedTrip(users: TestUser[]): Promise<string> {
+type Trip = { groupId: string; marketId: string; undoneId: string };
+
+async function encryptedTrip(users: TestUser[]): Promise<Trip> {
   const [ana, bruno, carla] = users;
   const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno, carla] });
   const [anaActor, brunoActor, carlaActor] = await Promise.all(users.map(createE2eeActor));
@@ -95,10 +103,10 @@ async function encryptedTrip(users: TestUser[]): Promise<string> {
     });
   }
   await carlaActor.voidSettlement({ groupId, settlementId: undone });
-  return groupId;
+  return { groupId, marketId: market.expenseId, undoneId: undone };
 }
 
-async function plaintextTrip(users: TestUser[]): Promise<string> {
+async function plaintextTrip(users: TestUser[]): Promise<Trip> {
   const [ana, bruno, carla] = users;
   const groupId = await createAcceptedGroupBySql(ana, [bruno, carla]);
   const ok = ({ error }: { error: { message: string } | null }) => expect(error).toBeNull();
@@ -123,7 +131,7 @@ async function plaintextTrip(users: TestUser[]): Promise<string> {
         ? { ok: true, value: raw.settlementId } : { ok: false, issue: { code: "invalid_wire", path: [] } }));
   }
   ok(await authenticateAs(carla).rpc("void_settlement", { p_settlement_id: settlementIds[1] }));
-  return groupId;
+  return { groupId, marketId: market.expenseId, undoneId: settlementIds[1] };
 }
 
 function storeShape(snapshot: GroupSnapshot | undefined) {
@@ -163,7 +171,7 @@ beforeEach(async () => {
 describe.skipIf(!isIntegrationTestReady)("encrypted ledger read adapter", () => {
   it("projects an encrypted group into the store shapes the plaintext path produces", async () => {
     const users = await createTestUsers(3);
-    const [encrypted, plaintext] = await Promise.all([encryptedTrip(users), plaintextTrip(users)]);
+    const [{ groupId: encrypted }, { groupId: plaintext }] = await Promise.all([encryptedTrip(users), plaintextTrip(users)]);
     const ana = await createE2eeActor(users[0]);
     const plainSnapshot = actorRpcValue(await ana.client.rpc("get_group_overview_v2", { p_group_id: plaintext }), decodeGroupOverviewV2);
     const plainActivity = actorRpcValue(
@@ -188,6 +196,59 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger read adapter", () => 
       !contentInconsistent && !invalidLatest)).toBe(true);
     expect(financialEvents(state.activity.items, encrypted)).toEqual(financialEvents(plainActivity, plaintext));
     expect(financialEvents(state.activity.items, encrypted)).toHaveLength(8);
+  });
+
+  it("reads details, payments, shared spending and personal bills as the plaintext path does", async () => {
+    const users = await createTestUsers(3);
+    const [ana, bruno, carla] = users;
+    const [encrypted, plaintext] = await Promise.all([encryptedTrip(users), plaintextTrip(users)]);
+    const [anaActor, brunoActor] = await Promise.all([createE2eeActor(ana), createE2eeActor(bruno)]);
+    await brunoActor.createExpense(bill({ groupId: encrypted.groupId, title: "Táxi", payload: equalSplitPayload([bruno.id, carla.id], 500) }));
+    await createExpense(bruno, {
+      groupId: plaintext.groupId, title: "Táxi", occurredOn: DAY, totalCents: 500, payload: equalSplitPayload([bruno.id, carla.id], 500),
+    });
+    const plainDetail = actorRpcValue(
+      await anaActor.client.rpc("get_expense_context", { p_expense_id: plaintext.marketId }), decodeExpenseContext);
+    const plainPayment = actorRpcValue(
+      await anaActor.client.rpc("get_settlement", { p_settlement_id: plaintext.undoneId }), decodeSettlementDetail);
+    const plainShared = actorRpcValue(await anaActor.client.rpc("get_shared_spending", { p_user_id: bruno.id }), decodeSharedSpending);
+    const plainMine = actorRpcValue(await anaActor.client.rpc("get_my_expenses", {}), decodeExpensePage);
+
+    await signIn(anaActor);
+    await unlock(anaActor);
+    await syncVisibleLedgers();
+    await Promise.all([
+      refreshLedgerExpense(encrypted.marketId), refreshLedgerSettlement(encrypted.undoneId),
+      refreshLedgerSharedSpending(bruno.id), loadMyLedgerExpenses(),
+    ]);
+    const state = useAppStore.getState();
+
+    const detailShape = (detail: ExpenseDetail | undefined) => ({
+      status: detail?.expense.status,
+      creatorId: detail?.expense.creatorId,
+      currentVersionNo: detail?.expense.currentVersionNo,
+      versions: detail?.versions.map(({ versionNo, title, merchantName, totalCents, authorId, changeSummary, payload }) => ({
+        versionNo, title, merchantName, totalCents, authorId, changeSummary, shares: payload.shares,
+      })),
+      participants: detail?.participants.map(({ user, shareCents, paidCents }) => ({ id: user?.id, shareCents, paidCents })),
+    });
+    expect(detailShape(state.expenseDetails[encrypted.marketId])).toEqual(detailShape(plainDetail.detail));
+    expect(state.expenseHealth[encrypted.marketId]).toMatchObject({ chainValid: true, contentInconsistent: false });
+
+    const paymentShape = ({ fromUserId, toUserId, amountCents, status, createdBy, voidedBy }: Settlement) =>
+      ({ fromUserId, toUserId, amountCents, status, createdBy, voidedBy });
+    const payment = state.settlementDetails[encrypted.undoneId];
+    expect(payment && paymentShape(payment)).toEqual(paymentShape(plainPayment));
+    expect(state.sharedSpending[bruno.id]).toEqual(plainShared);
+
+    // The plaintext read lists every bill of an accepted group; the encrypted
+    // one only those the viewer created or takes part in, so Táxi drops out.
+    const billShape = ({ title, status, totalCents, myShareCents, myPaidCents }: ExpenseSummary) =>
+      ({ title, status, totalCents, myShareCents, myPaidCents });
+    expect(plainMine.expenses.map(({ title }) => title)).toEqual(["Táxi", "Pizza", "Mercado e padaria", "Jantar"]);
+    expect(state.myExpenses.ids.map((id) => billShape(state.expenses[id])))
+      .toEqual(plainMine.expenses.filter(({ title }) => title !== "Táxi").map(billShape));
+    expect(state.myExpenses.total).toBe(plainMine.total - 1);
   });
 
   it("reports a locked ledger while keys are missing and keeps the last ready money until they arrive", async () => {

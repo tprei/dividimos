@@ -200,6 +200,7 @@ export interface AppState extends AppStateData {
     status: LedgerReadStatus;
     health: Record<string, ExpenseReadHealth>;
   }): void;
+  applyExpenseHealth(health: Record<string, ExpenseReadHealth>): void;
   applyOpenAssignmentRooms(groupId: string, rooms: OpenAssignmentRoom[]): void;
   applyAllOpenAssignmentRooms(
     rooms: OpenAssignmentRoom[],
@@ -799,6 +800,9 @@ export const useAppStore = create<AppState>()(
             expenseHealth: mergeExpenseHealth(state.expenseHealth, health),
           };
         }),
+
+      applyExpenseHealth: (health) =>
+        set((state) => ({ expenseHealth: mergeExpenseHealth(state.expenseHealth, health) })),
 
       setGroupArchivedAt: (groupId, archivedAt) =>
         set((state) => {
