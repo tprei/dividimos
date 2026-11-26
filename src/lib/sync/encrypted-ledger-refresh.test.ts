@@ -4,9 +4,11 @@ import { encodeMoneyV1 } from "@/lib/ledger/facts/codec";
 import { foldGroupLedger } from "@/lib/ledger/facts/fold";
 import type { ContentV1, DecryptedFact, MoneyV1 } from "@/lib/ledger/facts/types";
 import { groupReadKey, useAppStore } from "@/stores/app-store";
-import type { GroupLedgerMetadata, GroupMember, Me, MemberStatus } from "@/types/ledger";
+import type { GroupLedgerMetadata, GroupMember, LedgerEvent, LedgerPosition, Me, MemberStatus } from "@/types/ledger";
 import { rpc } from "./client";
-import { refreshLedgerProjection, requireReadyLedger, syncVisibleLedgers } from "./encrypted-ledger-refresh";
+import {
+  loadLedgerActivity, loadLedgerConversation, refreshLedgerProjection, requireReadyLedger, syncVisibleLedgers,
+} from "./encrypted-ledger-refresh";
 import { LedgerError } from "./errors";
 import { currentEpochKey, requestKeyringSync } from "./keys";
 import { deleteGroupLedger, FOLD_VERSION, loadContents, type CachedGroupLedger } from "./ledger-cache";
@@ -207,5 +209,39 @@ describe("syncVisibleLedgers", () => {
 
     expect([...syncs.keys()]).toEqual([...ids].reverse());
     expect(Object.keys(useAppStore.getState().ledgerRead).sort()).toEqual([...ids].sort());
+  });
+});
+
+describe("ledger events", () => {
+  function event(id: number, position: LedgerPosition): LedgerEvent {
+    return {
+      id, groupId: GROUP, actorId: ME_ID, kind: "expense_created", expenseId: EXPENSE, settlementId: null,
+      subjectUserId: null, payload: {}, createdAt: AT, actor: null, ledgerPosition: position,
+    };
+  }
+
+  it("titles activity from the fold and pages past events it leaves out", async () => {
+    useAppStore.getState().applyLedgerMetadata([metadata(GROUP)]);
+    vi.mocked(rpc).mockResolvedValue([event(9, { seq: 3, versionNo: 1 }), event(7, { seq: 2, versionNo: 1 })]);
+    await loadLedgerActivity();
+
+    expect(rpc).toHaveBeenCalledWith("get_ledger_activity", { p_before_id: Number.MAX_SAFE_INTEGER, p_limit: 50 }, expect.any(Function));
+    expect(loadContentVersions).toHaveBeenCalledWith(GROUP, [{ expenseId: EXPENSE, versionNo: 1 }]);
+    expect(useAppStore.getState().activity).toMatchObject({
+      items: [{ id: 9, expenseId: EXPENSE, expenseTitle: "Almoço" }], oldestId: 7, complete: true,
+    });
+  });
+
+  it("publishes a conversation page with its ledger events as store events", async () => {
+    useAppStore.getState().applyLedgerMetadata([metadata(GROUP)]);
+    vi.mocked(rpc).mockResolvedValue({
+      messages: [], messageCursor: null, messagesComplete: true, events: [event(9, { seq: 3, versionNo: 1 })],
+      eventCursor: { createdAt: AT, id: "9" }, eventsComplete: false, readWatermark: null,
+    });
+    await loadLedgerConversation(GROUP);
+
+    expect(useAppStore.getState().conversations[GROUP]).toMatchObject({
+      events: [{ id: 9, expenseTitle: "Almoço" }], eventCursor: { createdAt: AT, id: "9" }, eventsComplete: false,
+    });
   });
 });

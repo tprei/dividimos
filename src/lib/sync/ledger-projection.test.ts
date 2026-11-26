@@ -2,9 +2,9 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { encodeMoneyV1 } from "@/lib/ledger/facts/codec";
 import { foldGroupLedger } from "@/lib/ledger/facts/fold";
 import type { ContentV1, DecryptedFact, MoneyV1 } from "@/lib/ledger/facts/types";
-import type { GroupLedgerMetadata, GroupMember, UserProfile } from "@/types/ledger";
+import type { GroupLedgerMetadata, GroupMember, LedgerEvent, LedgerPosition, UserProfile } from "@/types/ledger";
 import { FOLD_VERSION, type CachedGroupLedger } from "./ledger-cache";
-import { projectGroup } from "./ledger-projection";
+import { projectGroup, storeEventOf } from "./ledger-projection";
 
 const GROUP = "20000000-0000-4000-8000-000000000001";
 const uid = (prefix: string, n: number): string => `${prefix}-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -280,5 +280,46 @@ describe("projectGroup", () => {
     expect(snapshot.recentExpenses.map(({ id }) => id)).toEqual(expenseIds.slice(1).reverse());
     expect(snapshot.overview).toEqual({ avatar: { kind: "initials" }, spending: null });
     expect(snapshot.dmCounterparty).toEqual(bruno);
+  });
+});
+
+describe("storeEventOf", () => {
+  type EventRef = { expenseId?: string; settlementId?: string; position: LedgerPosition | null };
+
+  function event(kind: LedgerEvent["kind"], ref: EventRef): LedgerEvent {
+    seq += 1;
+    return {
+      id: seq, groupId: GROUP, actorId: A, kind, expenseId: ref.expenseId ?? null, settlementId: ref.settlementId ?? null,
+      subjectUserId: null, payload: {}, createdAt: at(40), actor: null, ledgerPosition: ref.position,
+    };
+  }
+
+  it("titles valid financial events, leaves out rejected facts and keeps unreadable ones generic", () => {
+    const S3 = uid("40000000", 3);
+    const { state } = ledgerOf([
+      ...tripFacts(),
+      version({ expenseId: E1, versionNo: 2, authorId: D, money: split(A, [[A, 1000]]), minute: 13 }),
+      payment({ id: S3, fromId: B, toUserId: A, amountCents: 5000, minute: 14 }),
+      voiding(S1, B, 15),
+      version({ expenseId: E2, versionNo: 3, authorId: B, money: split(B, [[A, 1000], [B, 1000]]), minute: 16, schemaVersion: 2 }),
+    ]);
+    const project = (kind: LedgerEvent["kind"], ref: EventRef) =>
+      storeEventOf({ event: event(kind, ref), state, contents: tripContents });
+
+    expect(project("expense_created", { expenseId: E1, position: { seq: 4, versionNo: 1 } })?.expenseTitle).toBe("Jantar");
+    expect(project("expense_edited", { expenseId: E1, position: { seq: 13, versionNo: 2 } })).toBeNull();
+    expect(project("expense_edited", { expenseId: E2, position: { seq: 16, versionNo: 3 } })?.expenseTitle).toBeNull();
+    expect(project("expense_edited", { expenseId: E2, position: { seq: 6, versionNo: 2 } })).toMatchObject({
+      kind: "expense_edited", expenseId: E2, expenseTitle: "Mercado",
+    });
+    expect(project("settlement_recorded", { settlementId: S1, position: { seq: 9, versionNo: null } })).not.toBeNull();
+    expect(project("settlement_recorded", { settlementId: S3, position: { seq: 14, versionNo: null } })).toBeNull();
+    expect(project("settlement_voided", { settlementId: S2, position: { seq: 11, versionNo: null } })).not.toBeNull();
+    expect(project("settlement_voided", { settlementId: S1, position: { seq: 15, versionNo: null } })).toBeNull();
+    expect(project("expense_created", { expenseId: E4, position: { seq: 40, versionNo: 1 } })?.expenseTitle).toBeNull();
+    expect(project("member_joined", { position: null })).toMatchObject({ kind: "member_joined", expenseTitle: null });
+    expect(project("expense_created", { expenseId: E1, position: { seq: 2, versionNo: 1 } })).toBeNull();
+    const locked = event("expense_created", { expenseId: E1, position: { seq: 4, versionNo: 1 } });
+    expect(storeEventOf({ event: locked, state: null, contents: tripContents })).toMatchObject({ expenseTitle: null });
   });
 });

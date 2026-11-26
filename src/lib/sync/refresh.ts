@@ -440,13 +440,60 @@ export async function loadActivity(before?: number): Promise<void> {
         },
         decodeGroupEvents,
       ),
-    (items) => useAppStore.getState().applyActivity(items, items.length < ACTIVITY_PAGE_SIZE),
+    (items) =>
+      useAppStore.getState().applyActivity({
+        items,
+        complete: items.length < ACTIVITY_PAGE_SIZE,
+        oldestWireId: items.at(-1)?.id ?? null,
+      }),
   );
 }
 
 export interface ConversationPageCursors {
   messageBefore: PageCursor | null;
   eventBefore: PageCursor | null;
+}
+
+export function conversationArgs(groupId: string, cursors?: ConversationPageCursors) {
+  return {
+    p_group_id: groupId,
+    p_message_before_created_at: cursors?.messageBefore?.createdAt ?? undefined,
+    p_message_before_id: cursors?.messageBefore?.id ?? undefined,
+    p_event_before_created_at: cursors?.eventBefore?.createdAt ?? undefined,
+    p_event_before_id:
+      cursors?.eventBefore === undefined || cursors.eventBefore === null
+        ? undefined
+        : Number(cursors.eventBefore.id),
+    p_limit: 50,
+  };
+}
+
+export function publishConversation(input: {
+  groupId: string;
+  cursors?: ConversationPageCursors;
+  conversation: Conversation;
+}): void {
+  useAppStore
+    .getState()
+    .applyConversation(input.groupId, {
+      kind: input.cursors === undefined ? "head" : "older",
+      envelope: input.conversation,
+    });
+  const summaries: AssignmentRoomSummary[] = [];
+  const access: AssignmentRoomAccessEntry[] = [];
+  for (const event of input.conversation.events) {
+    if (event.assignmentRoom === undefined || event.assignmentRoom === null) continue;
+    summaries.push(event.assignmentRoom);
+    if (event.assignmentRoomAccess !== undefined) {
+      access.push({ roomId: event.assignmentRoom.id, access: event.assignmentRoomAccess });
+    }
+  }
+  if (summaries.length > 0) {
+    useAppStore.getState().applyAssignmentRoomSummaries(summaries);
+  }
+  if (access.length > 0) {
+    useAppStore.getState().setAssignmentRoomAccess(access);
+  }
 }
 
 /**
@@ -463,45 +510,8 @@ export async function loadConversation(
   return await trackedRead(
     key,
     attempt,
-    () =>
-      rpc(
-        "get_conversation_v2",
-        {
-          p_group_id: groupId,
-          p_message_before_created_at: cursors?.messageBefore?.createdAt ?? undefined,
-          p_message_before_id: cursors?.messageBefore?.id ?? undefined,
-          p_event_before_created_at: cursors?.eventBefore?.createdAt ?? undefined,
-          p_event_before_id:
-            cursors?.eventBefore === undefined || cursors.eventBefore === null
-              ? undefined
-              : Number(cursors.eventBefore.id),
-          p_limit: 50,
-        },
-        decodeConversation,
-      ),
-    (data) => {
-      useAppStore
-        .getState()
-        .applyConversation(groupId, {
-          kind: cursors === undefined ? "head" : "older",
-          envelope: data,
-        });
-      const summaries: AssignmentRoomSummary[] = [];
-      const access: AssignmentRoomAccessEntry[] = [];
-      for (const event of data.events) {
-        if (event.assignmentRoom === undefined || event.assignmentRoom === null) continue;
-        summaries.push(event.assignmentRoom);
-        if (event.assignmentRoomAccess !== undefined) {
-          access.push({ roomId: event.assignmentRoom.id, access: event.assignmentRoomAccess });
-        }
-      }
-      if (summaries.length > 0) {
-        useAppStore.getState().applyAssignmentRoomSummaries(summaries);
-      }
-      if (access.length > 0) {
-        useAppStore.getState().setAssignmentRoomAccess(access);
-      }
-    },
+    () => rpc("get_conversation_v2", conversationArgs(groupId, cursors), decodeConversation),
+    (conversation) => publishConversation({ groupId, cursors, conversation }),
   );
 }
 

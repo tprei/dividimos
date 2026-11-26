@@ -1424,11 +1424,22 @@ describe("applyActivity", () => {
     useAppStore.getState().dismissEvent(7);
     useAppStore.getState().markEventRead(8);
 
-    useAppStore
-      .getState()
-      .applyActivity([event(8, "2026-09-18T12:00:00.000Z"), event(9, "2026-09-19T12:00:00.000Z")], true);
+    useAppStore.getState().applyActivity({
+      items: [event(8, "2026-09-18T12:00:00.000Z"), event(9, "2026-09-19T12:00:00.000Z")],
+      complete: true,
+      oldestWireId: 8,
+    });
 
     expect(useAppStore.getState().activity.dismissedIds).toEqual([]);
     expect(useAppStore.getState().activity.readIds).toEqual([8]);
+  });
+
+  it("pages from the oldest wire id even when that row was left out", () => {
+    useAppStore.getState().applyActivity({ items: [event(9, "2026-09-19T12:00:00.000Z")], complete: false, oldestWireId: 4 });
+    expect(useAppStore.getState().activity.oldestId).toBe(4);
+
+    useAppStore.getState().applyActivity({ items: [event(12, "2026-09-20T12:00:00.000Z")], complete: false, oldestWireId: 12 });
+    expect(useAppStore.getState().activity.oldestId).toBe(4);
+    expect(useAppStore.getState().activity.items.map(({ id }) => id)).toEqual([12, 9]);
   });
 });
