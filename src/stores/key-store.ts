@@ -3,6 +3,7 @@
 import { create } from "zustand";
 import type { UnlockedAccount } from "@/lib/e2ee/keystore";
 import type { DeviceApprovalRow } from "@/lib/sync/device-approval";
+import type { RotationBlocker } from "@/lib/sync/keys";
 import type { GroupMember, GroupSnapshot } from "@/types/ledger";
 
 export type KeyStoreStatus = "unknown" | "unsupported" | "needs_unlock" | "unlocking" | "ready";
@@ -24,6 +25,7 @@ type KeyStateData = {
   pendingReshares: Record<string, PendingReshare[]>;
   changedIdentities: Record<string, ChangedIdentity>;
   reshareActions: Record<string, ReshareActionState>;
+  rotationBlockers: Record<string, RotationBlocker>;
   deviceApprovalRequests: DeviceApprovalRow[];
 };
 
@@ -37,6 +39,7 @@ type KeyState = KeyStateData & {
   setChangedIdentities: (changed: Record<string, ChangedIdentity>) => void;
   setReshareAction: (key: string, action: ReshareActionState) => void;
   clearReshareAction: (key: string) => void;
+  setRotationBlocker: (groupId: string, blocker: RotationBlocker | null) => void;
   setDeviceApprovalRequests: (rows: DeviceApprovalRow[]) => void;
   reset: () => void;
 };
@@ -50,8 +53,29 @@ const INITIAL: KeyStateData = {
   pendingReshares: {},
   changedIdentities: {},
   reshareActions: {},
+  rotationBlockers: {},
   deviceApprovalRequests: [],
 };
+
+function sameIds(left: readonly string[], right: readonly string[]): boolean {
+  return left.length === right.length && left.every((id, index) => id === right[index]);
+}
+
+function samePending(left: Record<string, PendingReshare[]>, right: Record<string, PendingReshare[]>): boolean {
+  const groupIds = Object.keys(right);
+  return sameIds(Object.keys(left), groupIds) && groupIds.every((groupId) => {
+    const before = left[groupId];
+    const after = right[groupId];
+    return before.length === after.length && before.every(
+      (entry, index) => entry.userId === after[index].userId && entry.generation === after[index].generation,
+    );
+  });
+}
+
+function sameBlocker(left: RotationBlocker | undefined, right: RotationBlocker): boolean {
+  if (left?.code !== right.code) return false;
+  return !("memberId" in left && "memberId" in right) || left.memberId === right.memberId;
+}
 
 // Group and user ids are UUIDs, so the separator cannot occur inside either.
 export function reshareKey({ groupId, userId, generation }: ReshareTarget): string {
@@ -107,9 +131,14 @@ export const useKeyStore = create<KeyState>()((set) => ({
   setStatus: (status) => set({ status }),
   setUserId: (userId) => set({ userId }),
   setAccount: (account) => set({ account }),
-  setLockedGroupIds: (lockedGroupIds) => set({ lockedGroupIds }),
-  setRotationRequiredGroupIds: (rotationRequiredGroupIds) => set({ rotationRequiredGroupIds }),
-  setPendingReshares: (pendingReshares) => set({ pendingReshares }),
+  setLockedGroupIds: (lockedGroupIds) =>
+    set((state) => (sameIds(state.lockedGroupIds, lockedGroupIds) ? state : { lockedGroupIds })),
+  setRotationRequiredGroupIds: (rotationRequiredGroupIds) =>
+    set((state) => (
+      sameIds(state.rotationRequiredGroupIds, rotationRequiredGroupIds) ? state : { rotationRequiredGroupIds }
+    )),
+  setPendingReshares: (pendingReshares) =>
+    set((state) => (samePending(state.pendingReshares, pendingReshares) ? state : { pendingReshares })),
   setChangedIdentities: (changedIdentities) => set({ changedIdentities }),
   setDeviceApprovalRequests: (deviceApprovalRequests) => set({ deviceApprovalRequests }),
   reset: () => set({ ...INITIAL }),
@@ -121,4 +150,17 @@ export const useKeyStore = create<KeyState>()((set) => ({
         Object.entries(state.reshareActions).filter(([candidate]) => candidate !== key),
       ),
     })),
+  setRotationBlocker: (groupId, blocker) =>
+    set((state) => {
+      if (blocker === null) {
+        if (!(groupId in state.rotationBlockers)) return state;
+        return {
+          rotationBlockers: Object.fromEntries(
+            Object.entries(state.rotationBlockers).filter(([candidate]) => candidate !== groupId),
+          ),
+        };
+      }
+      if (sameBlocker(state.rotationBlockers[groupId], blocker)) return state;
+      return { rotationBlockers: { ...state.rotationBlockers, [groupId]: blocker } };
+    }),
 }));

@@ -14,7 +14,7 @@ import {
 import type { ChatLastMessage, ChatMessage, GroupSnapshot } from "@/types/ledger";
 import { catchUpBootstrap } from "./bootstrap";
 import { handleBlocksChanged } from "./user-blocks";
-import { getAuthGeneration, getSupabase } from "./client";
+import { getAuthGeneration, getSupabase, onAuthGenerationChange } from "./client";
 import { refreshGroup, refreshMyOpenAssignmentRooms } from "./refresh";
 import { requestKeyringSync } from "./keys";
 
@@ -381,7 +381,9 @@ export function startRealtime(onApprovalHint?: ApprovalHint): () => void {
         const authGeneration = pass.generation;
         const handleRecovery = onRecovery(catchUpMemberships);
         const hint: ApprovalHint = (id) => {
-          if (!stopped && userChannelUserId === meId && getAuthGeneration() === authGeneration) onApprovalHint?.(id);
+          if (stopped || userChannelUserId !== meId || getAuthGeneration() !== authGeneration) return;
+          onApprovalHint?.(id);
+          if (id !== null) void requestKeyringSync();
         };
         userChannel = bindDeviceApproval(userTopic(meId), hint)
           .on("broadcast", { event: "membership" }, ({ payload }) => {
@@ -430,22 +432,34 @@ export function startRealtime(onApprovalHint?: ApprovalHint): () => void {
     }
   });
 
+  function closeChannels(): Promise<unknown> {
+    passes = [];
+    userTopicSubscribed = false;
+    const removals = [...(userChannel ? [userChannel] : []), ...channels.values()].map(
+      (channel) => getSupabase().removeChannel(channel),
+    );
+    userChannel = null;
+    userChannelUserId = null;
+    channels.clear();
+    return Promise.allSettled(removals);
+  }
+
+  // Handlers capture the generation they were bound under, so a generation
+  // change rebinds every topic. The topic is opened again only after the old
+  // channel left: reopening it earlier would hand back the leaving channel.
+  const stopRebinding = onAuthGenerationChange(() => {
+    void closeChannels().then(() => {
+      if (!stopped) syncChannels();
+    });
+  });
+
   syncChannels();
 
   return () => {
     stopped = true;
-    passes = [];
+    stopRebinding();
     unsubscribe();
-    userTopicSubscribed = false;
-    if (userChannel) {
-      void getSupabase().removeChannel(userChannel);
-    }
-    userChannel = null;
-    userChannelUserId = null;
-    for (const ch of channels.values()) {
-      void getSupabase().removeChannel(ch);
-    }
-    channels.clear();
+    void closeChannels();
   };
 }
 

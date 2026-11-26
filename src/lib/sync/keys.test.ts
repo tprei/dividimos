@@ -31,6 +31,7 @@ import {
   contactSecurityCode,
   currentEpochKey,
   ensureAccountKeys,
+  epochKey,
   identitiesFor,
   inviteeWraps,
   inviteLinkKeyring,
@@ -48,10 +49,11 @@ import {
 } from "./keys";
 import { reshareKey, useKeyStore } from "@/stores/key-store";
 
-const authState = vi.hoisted((): { generation: number; sessionUserId: string | null } => ({
-  generation: 0,
-  sessionUserId: null,
-}));
+const authState = vi.hoisted((): {
+  generation: number;
+  sessionUserId: string | null;
+  listeners: Set<(generation: number) => void>;
+} => ({ generation: 0, sessionUserId: null, listeners: new Set() }));
 vi.mock("@/lib/sync/client", () => ({
   rpc: vi.fn(),
   rpcVoid: vi.fn(),
@@ -63,8 +65,13 @@ vi.mock("@/lib/sync/client", () => ({
     },
   }),
   getAuthGeneration: () => authState.generation,
+  onAuthGenerationChange: (listener: (generation: number) => void) => {
+    authState.listeners.add(listener);
+    return () => authState.listeners.delete(listener);
+  },
   advanceAuthGeneration: () => {
     authState.generation += 1;
+    for (const listener of authState.listeners) listener(authState.generation);
     return authState.generation;
   },
 }));
@@ -83,8 +90,6 @@ const DEVICE_ID = "55555555-5555-4555-8555-555555555555";
 type Generated = { identity: KeyPairBytes; encryption: KeyPairBytes };
 
 type DecodeFn = (raw: unknown) => { ok: true; value: unknown } | { ok: false; issue: unknown };
-
-let testRun = 0;
 
 async function makeKeys(): Promise<Generated> {
   const [identity, encryption] = await Promise.all([
@@ -116,7 +121,7 @@ function respondWith(handlers: Record<string, () => unknown>): void {
   vi.mocked(rpc).mockImplementation(async (name: string, _args: unknown, decode: DecodeFn) => {
     const handler = handlers[name];
     if (!handler) throw new LedgerError("unknown", { message: `unexpected rpc: ${String(name)}` });
-    const decoded = decode(handler());
+    const decoded = decode(await handler());
     if (!decoded.ok) throw new LedgerError("invalid_wire");
     return decoded.value;
   });
@@ -137,7 +142,7 @@ async function useLocalAccount(): Promise<Generated> {
 describe("keys", () => {
   beforeEach(async () => {
     vi.clearAllMocks();
-    authState.generation = ++testRun;
+    advanceAuthGeneration();
     authState.sessionUserId = ME;
     useKeyStore.getState().reset();
     await wipeKeystore();
@@ -758,13 +763,19 @@ describe("keys", () => {
     expect((await getPin(OTHER))?.generation).toBe(2);
   });
 
-  it("writes nothing when a sign-out advances the auth generation mid-sync", async () => {
-    await useLocalAccount();
+  it("writes nothing from a wrap that arrives after a sign-out advanced the auth generation", async () => {
+    const mine = await useLocalAccount();
+    const sealed = await hpkeSeal({
+      recipientPublicRaw: mine.encryption.publicRaw,
+      info: utf8(KEYRING_WRAP_INFO),
+      aad: keyringWrapAad(G1, 1, ME, 1),
+      plaintext: utf8("0123456789abcdef0123456789abcdef"),
+    });
     vi.mocked(rpc).mockImplementation(async () => {
       advanceAuthGeneration();
       return {
         groups: [{ groupId: G1, currentEpoch: 1, rotationRequiredAt: null }],
-        wraps: [{ groupId: G1, epoch: 1, sealed: "\\xdead" }],
+        wraps: [{ groupId: G1, epoch: 1, sealed: toPgBytea(sealed) }],
         pending: [],
       };
     });
@@ -850,12 +861,14 @@ describe("keys", () => {
   it("wraps for a new contact through the key their handle lookup returned, within one session", async () => {
     const mine = await useLocalAccount();
     const theirs = await makeKeys();
-    rememberContactKey(OTHER, {
+    const key = {
       generation: 2,
       identityPublicKey: toPgBytea(theirs.identity.publicRaw),
       encryptionPublicKey: toPgBytea(theirs.encryption.publicRaw),
       endorsement: null,
-    });
+    };
+    const lookupStartedAt = authState.generation;
+    rememberContactKey(OTHER, key, lookupStartedAt);
     respondWith({ get_account_keys: () => [keyRow({ userId: ME, generation: 1, keys: mine })] });
 
     const pending = await newGroupKeyring({ groupId: G1, memberIds: [OTHER] });
@@ -865,6 +878,7 @@ describe("keys", () => {
     ]);
 
     advanceAuthGeneration();
+    rememberContactKey(OTHER, key, lookupStartedAt);
     await expect(newGroupKeyring({ groupId: G2, memberIds: [OTHER] })).rejects.toMatchObject({
       code: "recipient_has_no_keys",
     });
@@ -962,18 +976,23 @@ describe("keys", () => {
 
   describe("rotation", () => {
     const FLAGGED_AT = "2026-11-02T00:00:00.000Z";
+    let flaggedAt: string | null = FLAGGED_AT;
+    let theirRows: unknown[] = [];
+    let keyringRead = Promise.resolve();
 
-    async function flagGroupFor(mine: Generated, myStatus: "invited" | "accepted") {
+    async function flagGroupFor(mine: Generated, myStatus: "invited" | "accepted"): Promise<Generated> {
       const theirs = await makeKeys();
+      flaggedAt = FLAGGED_AT;
+      theirRows = [keyRow({ userId: OTHER, generation: 1, keys: theirs })];
       respondWith({
-        get_my_keyring_state: () => ({
-          groups: [{ groupId: G1, currentEpoch: 1, rotationRequiredAt: FLAGGED_AT }],
-          wraps: [],
-          pending: [],
-        }),
+        get_my_keyring_state: async () => {
+          const snapshot = { groups: [{ groupId: G1, currentEpoch: 1, rotationRequiredAt: flaggedAt }], wraps: [], pending: [] };
+          await keyringRead;
+          return snapshot;
+        },
         get_group_keyring_state: () => ({
           currentEpoch: 1,
-          rotationRequiredAt: FLAGGED_AT,
+          rotationRequiredAt: flaggedAt,
           members: [
             { userId: ME, status: myStatus, generation: 1 },
             { userId: OTHER, status: "invited", generation: 1 },
@@ -981,13 +1000,97 @@ describe("keys", () => {
           pending: [],
           myWraps: [],
         }),
-        get_account_keys: () => [
-          keyRow({ userId: ME, generation: 1, keys: mine }),
-          keyRow({ userId: OTHER, generation: 1, keys: theirs }),
-        ],
+        get_account_keys: () => [keyRow({ userId: ME, generation: 1, keys: mine }), ...theirRows],
       });
       await syncKeyrings();
+      return theirs;
     }
+
+    it("names the member a rotation waits on, joins a repeated attempt, and clears once the group rotates", async () => {
+      await flagGroupFor(await useLocalAccount(), "accepted");
+      const registered = theirRows;
+      theirRows = [];
+
+      const attempt = rotateGroupIfRequired(G1);
+      expect(rotateGroupIfRequired(G1)).toBe(attempt);
+      await expect(attempt).rejects.toMatchObject({ code: "recipient_has_no_keys" });
+      expect(useKeyStore.getState().rotationBlockers).toEqual({ [G1]: { code: "recipient_has_no_keys", memberId: OTHER } });
+
+      theirRows = registered;
+      await expect(rotateGroupIfRequired(G1)).resolves.toBe(true);
+      expect(useKeyStore.getState().rotationBlockers).toEqual({});
+      expect(useKeyStore.getState().rotationRequiredGroupIds).toEqual([]);
+    });
+
+    it("keeps a changed security code as the blocker until a keyring snapshot clears the flag", async () => {
+      const theirs = await flagGroupFor(await useLocalAccount(), "accepted");
+      await advancePin({ userId: OTHER, generation: 1, identityPublicRaw: theirs.identity.publicRaw });
+      theirRows = [keyRow({ userId: OTHER, generation: 1, keys: await makeKeys() })];
+
+      await expect(rotateGroupIfRequired(G1)).rejects.toMatchObject({ code: "identity_changed" });
+      await syncKeyrings();
+      expect(useKeyStore.getState().rotationBlockers).toEqual({ [G1]: { code: "identity_changed", memberId: OTHER } });
+
+      flaggedAt = null;
+      await syncKeyrings();
+      expect(useKeyStore.getState().rotationBlockers).toEqual({});
+      expect(useKeyStore.getState().rotationRequiredGroupIds).toEqual([]);
+    });
+
+    it("keeps memberless refusals as blockers only while this account's group is flagged", async () => {
+      await flagGroupFor(await useLocalAccount(), "accepted");
+      vi.mocked(rpcVoid).mockRejectedValueOnce(new LedgerError("recipient_has_no_keys"));
+      await expect(rotateGroupIfRequired(G1)).rejects.toMatchObject({ code: "recipient_has_no_keys" });
+      expect(useKeyStore.getState().rotationBlockers[G1]).toEqual({ code: "recipient_has_no_keys", memberId: null });
+
+      vi.mocked(rpcVoid).mockRejectedValueOnce(new LedgerError("rotate_rate_limited"));
+      await expect(rotateGroupIfRequired(G1)).rejects.toMatchObject({ code: "rotate_rate_limited" });
+      vi.mocked(rpcVoid).mockRejectedValueOnce(new LedgerError("network"));
+      await expect(rotateGroupIfRequired(G1)).rejects.toMatchObject({ code: "network" });
+      expect(useKeyStore.getState().rotationBlockers[G1]).toEqual({ code: "rotate_rate_limited" });
+
+      useKeyStore.getState().setRotationBlocker(G1, null);
+      vi.mocked(rpcVoid).mockImplementationOnce(async () => {
+        advanceAuthGeneration();
+        throw new LedgerError("rotate_rate_limited");
+      });
+      await expect(rotateGroupIfRequired(G1)).rejects.toMatchObject({ code: "rotate_rate_limited" });
+      useKeyStore.getState().setRotationRequiredGroupIds([]);
+      vi.mocked(rpcVoid).mockRejectedValueOnce(new LedgerError("rotate_rate_limited"));
+      await expect(rotateGroupIfRequired(G1)).rejects.toMatchObject({ code: "rotate_rate_limited" });
+      expect(useKeyStore.getState().rotationBlockers).toEqual({});
+    });
+
+    it("wraps to a still-valid pinned generation without a blocker", async () => {
+      const theirs = await flagGroupFor(await useLocalAccount(), "accepted");
+      await advancePin({ userId: OTHER, generation: 1, identityPublicRaw: theirs.identity.publicRaw });
+      theirRows = [
+        keyRow({ userId: OTHER, generation: 1, keys: theirs, superseded: true }),
+        keyRow({ userId: OTHER, generation: 2, keys: await makeKeys() }),
+      ];
+
+      await expect(rotateGroupIfRequired(G1)).resolves.toBe(true);
+
+      expect(rpcVoid).toHaveBeenCalledWith("rotate_group_epoch", expect.objectContaining({
+        p_wraps: expect.arrayContaining([expect.objectContaining({ recipientId: OTHER, recipientGeneration: 1 })]),
+      }));
+      expect(useKeyStore.getState().rotationBlockers).toEqual({});
+    });
+
+    it("lets no slow keyring read put back the flag or the epoch a rotation replaced", async () => {
+      await flagGroupFor(await useLocalAccount(), "accepted");
+      const slowRead = Promise.withResolvers<void>();
+      keyringRead = slowRead.promise;
+      const staleSync = syncKeyrings();
+      keyringRead = Promise.resolve();
+
+      await expect(rotateGroupIfRequired(G1)).resolves.toBe(true);
+      slowRead.resolve();
+      await staleSync;
+
+      expect(useKeyStore.getState().rotationRequiredGroupIds).toEqual([]);
+      await expect(currentEpochKey(G1)).resolves.toEqual({ epoch: 2, key: expect.anything() });
+    });
 
     it("moves a flagged group to a new epoch wrapped for everyone still in it", async () => {
       await flagGroupFor(await useLocalAccount(), "accepted");
@@ -1082,5 +1185,50 @@ describe("keys", () => {
     await drained;
 
     expect(reads).toBe(2);
+  });
+
+  it("starts a fresh keyring flight after an account switch and never runs the old flight's queued sync", async () => {
+    await useLocalAccount();
+    const reads: PromiseWithResolvers<void>[] = [];
+    vi.mocked(rpc).mockImplementation(async (_name: string, _args: unknown, decode: DecodeFn) => {
+      const read = Promise.withResolvers<void>();
+      reads.push(read);
+      await read.promise;
+      const decoded = decode({ groups: [], wraps: [], pending: [] });
+      if (!decoded.ok) throw new LedgerError("invalid_wire");
+      return decoded.value;
+    });
+
+    const old = requestKeyringSync();
+    void requestKeyringSync();
+    advanceAuthGeneration();
+    const fresh = requestKeyringSync();
+    expect(reads).toHaveLength(2);
+    reads[0].resolve();
+    await old;
+    void requestKeyringSync();
+    expect(reads).toHaveLength(2);
+    reads[1].resolve();
+    await vi.waitFor(() => expect(reads).toHaveLength(3));
+    reads[2].resolve();
+    await fresh;
+    expect(reads).toHaveLength(3);
+  });
+
+  it("keeps a late epoch load and a late group key commit out of the next account", async () => {
+    const mine = await useLocalAccount();
+    respondWith({ get_account_keys: () => [keyRow({ userId: ME, generation: 1, keys: mine })] });
+    const pending = await newGroupKeyring({ groupId: G1, memberIds: [] });
+    await saveEpochKey({ groupId: G2, epoch: 1, raw: utf8("0123456789abcdef0123456789abcdef") });
+
+    const lateLoad = epochKey(G2, 1);
+    advanceAuthGeneration();
+    await expect(lateLoad).resolves.toBeNull();
+    await pending.commit();
+
+    await expect(loadEpochKeyBytes({ groupId: G1, epoch: 1 })).resolves.toBeNull();
+    await expect(currentEpochKey(G1)).rejects.toMatchObject({ code: "group_locked" });
+    await wipeKeystore();
+    await expect(epochKey(G2, 1)).resolves.toBeNull();
   });
 });

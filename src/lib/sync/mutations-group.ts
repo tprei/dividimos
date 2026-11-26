@@ -504,6 +504,7 @@ export async function lookupUserByHandle(
   handle: string,
   signal?: AbortSignal,
 ): Promise<UserProfileWithKey | null> {
+  const auth = getAuthGeneration();
   let response: Response;
   try {
     const url = `/api/users/lookup?handle=${encodeURIComponent(handle)}`;
@@ -530,7 +531,7 @@ export async function lookupUserByHandle(
   if (!decoded.ok) {
     throw new LedgerError("invalid_wire", { cause: decoded.issue });
   }
-  rememberContactKey(decoded.value.id, decoded.value.key);
+  rememberContactKey(decoded.value.id, decoded.value.key, auth);
   return decoded.value;
 }
 

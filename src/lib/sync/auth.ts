@@ -144,6 +144,12 @@ export function attachAuthListener(
     const previousUserId = priorUserId();
     observedUserId = nextUserId;
     advanceAuthGeneration();
+    const auth = getAuthGeneration();
+    // Queued now, behind any storage write the previous account already
+    // started; only a first sign-in may keep keys this device already holds.
+    const localKeys = previousUserId === null
+      ? keepLocalKeysOnlyFor(nextUserId)
+      : Promise.all([wipeKeystore(), wipeLedgerCache()]);
     stopAllAssignmentRoomRealtime();
     resetAssignmentRoomRuntime();
     if (previousUserId !== null) {
@@ -170,10 +176,9 @@ export function attachAuthListener(
     void useBillStore.persist.rehydrate();
     useAppStore.getState().reset();
     const userId = nextUserId;
-    const auth = getAuthGeneration();
     void (async () => {
       try {
-        await keepLocalKeysOnlyFor(userId);
+        await localKeys;
       } catch (error) {
         console.error("[auth] local key and ledger wipe failed during an account switch:", error);
       }

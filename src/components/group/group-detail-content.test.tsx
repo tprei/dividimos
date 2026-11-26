@@ -3,7 +3,9 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import userEvent from "@testing-library/user-event";
 import { useSyncExternalStore } from "react";
 import { GroupDetailContent } from "./group-detail-content";
-import { LedgerError } from "@/lib/sync/errors";
+import { LedgerError, ledgerErrorMessage } from "@/lib/sync/errors";
+import { rotateGroupIfRequired } from "@/lib/sync/keys";
+import type * as KeysModule from "@/lib/sync/keys";
 import { refreshGroup, refreshOpenAssignmentRooms } from "@/lib/sync/refresh";
 import toast from "react-hot-toast";
 import { groupReadKey, useAppStore } from "@/stores/app-store";
@@ -80,6 +82,11 @@ vi.mock("@/lib/sync/refresh", () => ({
   refreshGroup: vi.fn(),
   refreshOpenAssignmentRooms: vi.fn(),
   loadMoreExpenses: vi.fn(),
+}));
+
+vi.mock("@/lib/sync/keys", async (importOriginal) => ({
+  ...(await importOriginal<typeof KeysModule>()),
+  rotateGroupIfRequired: vi.fn(async () => true),
 }));
 
 vi.mock("@/lib/sync/mutations-group", () => ({
@@ -287,6 +294,49 @@ describe("GroupDetailContent", () => {
 
     expect(screen.getByTestId("settlement-stub")).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Aguardando alguém do grupo liberar o acesso" })).not.toBeInTheDocument();
+  });
+
+  it("names the member a flagged group waits on beneath the header, even while locked, and clears in place", async () => {
+    seedLoaded();
+    useKeyStore.setState({
+      lockedGroupIds: [groupId],
+      rotationRequiredGroupIds: [groupId],
+      rotationBlockers: { [groupId]: { code: "recipient_has_no_keys", memberId: "user-2" } },
+    });
+    render(<GroupDetailContent groupId={groupId} />);
+
+    const notice = screen.getByText("Não deu pra atualizar as chaves: Carol ainda precisa abrir o Dividimos.");
+    const locked = screen.getByRole("heading", { name: "Aguardando alguém do grupo liberar o acesso" });
+    expect(notice.compareDocumentPosition(locked) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(rotateGroupIfRequired).toHaveBeenCalledExactlyOnceWith(groupId);
+
+    await userEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
+    expect(rotateGroupIfRequired).toHaveBeenCalledTimes(2);
+
+    act(() => {
+      useKeyStore.getState().setRotationBlocker(groupId, null);
+    });
+    expect(screen.queryByRole("button", { name: "Tentar de novo" })).not.toBeInTheDocument();
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it("reports an unexplained rotation failure with the sync error toast and a blocker only through the notice", async () => {
+    seedLoaded();
+    vi.mocked(rotateGroupIfRequired)
+      .mockRejectedValueOnce(new LedgerError("network"))
+      .mockRejectedValueOnce(new LedgerError("rotate_rate_limited"));
+    useKeyStore.setState({ rotationRequiredGroupIds: [groupId] });
+    render(<GroupDetailContent groupId={groupId} />);
+    await waitFor(() => expect(toast.error).toHaveBeenCalledExactlyOnceWith(ledgerErrorMessage(new LedgerError("network"))));
+
+    act(() => {
+      useKeyStore.getState().setRotationBlocker(groupId, { code: "rotate_rate_limited" });
+    });
+    await userEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
+    await vi.mocked(rotateGroupIfRequired).mock.results[1]?.value.catch(() => {});
+
+    expect(screen.getByText("O grupo atingiu o limite de atualização das chaves hoje. Tente mais tarde.")).toBeInTheDocument();
+    expect(toast.error).toHaveBeenCalledOnce();
   });
 
   it("shows a skeleton before hydration and does not fetch", () => {
