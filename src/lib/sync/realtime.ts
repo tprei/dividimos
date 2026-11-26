@@ -275,7 +275,7 @@ interface JoinPass {
   joinedUser: boolean;
 }
 
-export function startRealtime(): () => void {
+export function startRealtime(onApprovalHint?: ApprovalHint): () => void {
   const channels = new Map<string, RealtimeChannel>();
   let userChannel: RealtimeChannel | null = null;
   let userChannelUserId: string | null = null;
@@ -380,8 +380,10 @@ export function startRealtime(): () => void {
         pass.pending.add(token);
         const authGeneration = pass.generation;
         const handleRecovery = onRecovery(catchUpMemberships);
-        userChannel = getSupabase()
-          .channel(`user:${meId}`, { config: { private: true } })
+        const hint: ApprovalHint = (id) => {
+          if (!stopped && userChannelUserId === meId && getAuthGeneration() === authGeneration) onApprovalHint?.(id);
+        };
+        userChannel = bindDeviceApproval(userTopic(meId), hint)
           .on("broadcast", { event: "membership" }, ({ payload }) => {
             handleMembershipBroadcast(payload);
           })
@@ -400,7 +402,10 @@ export function startRealtime(): () => void {
           .subscribe((status) => {
             if (getAuthGeneration() !== authGeneration) return;
             if (status === "SUBSCRIBED") {
-              if (!userTopicSubscribed) onUserTopicJoined();
+              if (!userTopicSubscribed) {
+                onUserTopicJoined();
+                hint(null);
+              }
             } else {
               userTopicSubscribed = false;
             }

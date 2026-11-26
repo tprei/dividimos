@@ -94,13 +94,14 @@ function sharedSignOutTeardown(signedOutUserId: string | null): void {
 export function attachAuthListener(
   onSignedOut: () => void,
   onError: (error: unknown) => void,
+  initial?: { userId: string },
 ): () => void {
   /**
    * `undefined` means no identity event has been observed yet, so the prior
    * identity must come from the store. An explicit `null` records a real
    * sign-out and must not fall back to stale stored data.
    */
-  let observedUserId: string | null | undefined;
+  let observedUserId: string | null | undefined = initial?.userId;
   let disposed = false;
   /**
    * Events that arrived before the app store hydrated. Supabase runs this

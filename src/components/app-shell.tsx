@@ -43,6 +43,8 @@ import {
 import { attachAuthListener } from "@/lib/sync/auth";
 import { attachVisibilityRefresh, runBootstrap } from "@/lib/sync/bootstrap";
 import { ensureAccountKeys, syncKeyrings } from "@/lib/sync/keys";
+import { refreshDeviceApprovalInbox } from "@/lib/sync/device-approval";
+import { DeviceApprovalInbox } from "@/components/keys/device-approval-inbox";
 import { UnsupportedDeviceScreen } from "@/components/keys/unsupported-device-screen";
 import { LedgerError, ledgerErrorMessage } from "@/lib/sync/errors";
 import { cn } from "@/lib/utils";
@@ -59,7 +61,6 @@ import {
   ScreenRefreshContext,
 } from "@/components/shared/screen-header-actions";
 import { PullToRefreshIndicator } from "@/components/shared/pull-to-refresh-indicator";
-import { NotificationsSheet } from "@/components/dashboard/notifications-sheet";
 import { useAppStore } from "@/stores/app-store";
 
 const WIZARD_PREFIX = "/app/bill/new";
@@ -176,6 +177,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const lockedGroupIds = useKeyStore((s) => s.lockedGroupIds);
   const pendingReshares = useKeyStore((s) => s.pendingReshares);
   const reshareActions = useKeyStore((s) => s.reshareActions);
+  const approvals = useKeyStore((s) => s.deviceApprovalRequests);
 
   // Known-good means this account's own bootstrap committed. A persisted `me`
   // alone proves nothing: it may belong to a previous account or a read that
@@ -248,7 +250,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     void useAppStore.persist.rehydrate();
 
-    const stopRealtime = startRealtime();
+    const refreshApprovals = () => { void refreshDeviceApprovalInbox().catch(() => {}); };
+    const stopRealtime = startRealtime(refreshApprovals);
+    const stopWatchingKeys = useKeyStore.subscribe((state, previous) => {
+      if (state.status === "ready" && (previous.status !== "ready" || previous.userId !== state.userId)) refreshApprovals();
+    });
+    const onVisible = () => {
+      if (document.visibilityState === "visible") refreshApprovals();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    refreshApprovals();
     const stopAuth = attachAuthListener(() => {
       router.replace(routeOnUnauthenticated());
     }, reportBootstrapError);
@@ -256,6 +267,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return () => {
       stopRealtime();
       stopAuth();
+      stopWatchingKeys();
+      document.removeEventListener("visibilitychange", onVisible);
     };
   }, [router, reportBootstrapError, routeOnUnauthenticated]);
 
@@ -328,9 +341,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const bellCount = useMemo(
     () =>
-      invitations.length +
+      approvals.length + invitations.length +
       bellReshareCards(groups, me?.id, { lockedGroupIds, pendingReshares, reshareActions }).length,
-    [groups, invitations.length, lockedGroupIds, me?.id, pendingReshares, reshareActions],
+    [approvals.length, groups, invitations.length, lockedGroupIds, me?.id, pendingReshares, reshareActions],
   );
 
   const unifiedBell = useMemo(
@@ -579,9 +592,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
           <OnboardingTour userId={me?.id} />
 
-          <NotificationsSheet
+          <DeviceApprovalInbox
+            key={me.id}
             open={notificationsOpen}
             onOpenChange={setNotificationsOpen}
+            approvals={approvals}
             invitations={invitations}
             meId={me.id}
             anchor={notificationsAnchor}

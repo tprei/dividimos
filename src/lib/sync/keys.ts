@@ -401,19 +401,20 @@ export async function fetchDirectoryRows(userIds: readonly string[]): Promise<Di
 }
 
 export async function startWithoutBackup(): Promise<void> {
-  const userId = useKeyStore.getState().userId;
+  const auth = getAuthGeneration();
+  const { userId, account, status, setStatus } = useKeyStore.getState();
   if (!userId) throw new LedgerError("unauthenticated");
-  useKeyStore.getState().setStatus("unlocking");
-  let account: UnlockedAccount | null = null;
+  if (status !== "needs_unlock") throw new LedgerError("invalid_operation");
+  setStatus("unlocking");
   try {
-    account = await registerGeneration(userId);
+    const restored = account ?? await registerGeneration(userId);
+    if (restored) await finishAccountUnlock(restored, auth);
   } catch (error) {
-    useKeyStore.getState().setStatus("needs_unlock");
+    if (getAuthGeneration() === auth && useKeyStore.getState().userId === userId) {
+      setStatus("needs_unlock");
+    }
     throw error;
   }
-  if (!account) return;
-  useKeyStore.getState().setAccount(account);
-  useKeyStore.getState().setStatus("ready");
 }
 
 export async function validateActiveAccountBundle(input: { userId: string; bundle: Uint8Array; auth: number }): Promise<UnlockedAccount> {
