@@ -4,6 +4,8 @@ import { UserAvatar } from "@/components/shared/user-avatar";
 import { GroupAvatar } from "@/components/shared/group-avatar";
 import { formatBRL } from "@/lib/currency";
 import type { ConversationRowData } from "@/lib/conversations";
+import { LOCKED_GROUP_TITLE, LockedGroupNotice } from "@/components/keys/locked-group-notice";
+import { useKeyStore } from "@/stores/key-store";
 
 function formatConversationTime(isoDate: string): string {
   const date = new Date(isoDate);
@@ -31,11 +33,12 @@ export function ConversationRow({ row }: { row: ConversationRowData }) {
   const preview = row.statusLine ?? row.preview ?? "Sem mensagens";
   const showEmptyPreview = row.statusLine === null && (row.preview === null || row.preview === "Sem mensagens");
   const unreadLabel = `${row.unreadCount} mensagens não lidas`;
+  const locked = useKeyStore((state) => state.lockedGroupIds.includes(row.groupId));
 
   return (
     <Link
       href={row.href}
-      aria-label={`${row.title}, ${balanceLabel(row)}, ${row.unreadCount} não lidas`}
+      aria-label={`${row.title}, ${locked ? LOCKED_GROUP_TITLE : balanceLabel(row)}, ${row.unreadCount} não lidas`}
       data-testid={`conversation-row-${row.kind}`}
       className="flex min-h-16 min-w-0 items-center gap-3 rounded-2xl px-3 py-2.5 outline-none transition-colors hover:bg-muted/40 focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-ring motion-safe:active:scale-[0.98]"
     >
@@ -64,7 +67,10 @@ export function ConversationRow({ row }: { row: ConversationRowData }) {
         </span>
       </span>
       <span className="flex shrink-0 flex-col items-end gap-1">
-        {row.netCents !== 0 && <Money cents={row.netCents} signed size="sm" tone={row.netCents > 0 ? "positive" : "negative"} />}
+        {locked && <LockedGroupNotice variant="row" />}
+        {!locked && row.netCents !== 0 && (
+          <Money cents={row.netCents} signed size="sm" tone={row.netCents > 0 ? "positive" : "negative"} />
+        )}
         {row.unreadCount > 0 && (
           <span
             aria-label={unreadLabel}

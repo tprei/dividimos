@@ -53,7 +53,7 @@ import {
   selectPendingInvitations,
   selectUnreadTotal,
 } from "@/stores/app-selectors";
-import { useKeyStore } from "@/stores/key-store";
+import { bellReshareCards, useKeyStore } from "@/stores/key-store";
 import {
   ScreenHeaderActionsContext,
   ScreenRefreshContext,
@@ -173,6 +173,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const groups = useAppStore(useShallow((s) => s.groups));
   const activityViewedAt = useAppStore(useShallow((s) => s.activityViewedAt));
   const keyStatus = useKeyStore((s) => s.status);
+  const lockedGroupIds = useKeyStore((s) => s.lockedGroupIds);
+  const pendingReshares = useKeyStore((s) => s.pendingReshares);
+  const reshareActions = useKeyStore((s) => s.reshareActions);
 
   // Known-good means this account's own bootstrap committed. A persisted `me`
   // alone proves nothing: it may belong to a previous account or a read that
@@ -323,10 +326,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return hasUnreadActivity(newestActivityAt(groups), activityViewedAt[me.id]);
   }, [knownGood, me, groups, activityViewedAt]);
 
+  const bellCount = useMemo(
+    () =>
+      invitations.length +
+      bellReshareCards(groups, me?.id, { lockedGroupIds, pendingReshares, reshareActions }).length,
+    [groups, invitations.length, lockedGroupIds, me?.id, pendingReshares, reshareActions],
+  );
+
   const unifiedBell = useMemo(
     () => (
       <IconButton
-        aria-label={`Notificações${invitations.length > 0 ? `, ${invitations.length} convite${invitations.length > 1 ? "s" : ""}` : ""}${unread ? ", atividade nova" : ""}`}
+        aria-label={`Notificações${bellCount > 0 ? `, ${bellCount} pendente${bellCount > 1 ? "s" : ""}` : ""}${unread ? ", atividade nova" : ""}`}
         onClick={(event) => {
           haptics.tap();
           setNotificationsAnchor(event.currentTarget);
@@ -335,18 +345,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         className="relative rounded-full"
       >
         <Bell className="size-5" aria-hidden="true" />
-        {invitations.length > 0 && (
+        {bellCount > 0 && (
           <span
             aria-hidden="true"
             className="absolute right-1.5 top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-2xs font-bold text-destructive-foreground"
           >
-            {invitations.length}
+            {bellCount}
           </span>
         )}
         {unread && <span aria-hidden="true" className="absolute right-2.5 top-2.5 h-2 w-2 rounded-full bg-primary" />}
       </IconButton>
     ),
-    [invitations.length, unread],
+    [bellCount, unread],
   );
 
   // A preview anchored to a header button must not survive the navigation

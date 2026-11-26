@@ -1,8 +1,10 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useSyncExternalStore } from "react";
 import { ConversationPageClient } from "./conversation-page-client";
 import { useAppStore } from "@/stores/app-store";
+import { LOCKED_GROUP_TITLE } from "@/components/keys/locked-group-notice";
+import { useKeyStore } from "@/stores/key-store";
 import type { ChatExpenseResult } from "@/lib/chat-expense-parser";
 import type { ChatMessage, GroupEvent, GroupSnapshot, Me } from "@/types/ledger";
 const mutations = vi.hoisted(() => ({
@@ -11,6 +13,12 @@ const mutations = vi.hoisted(() => ({
   createExpense: vi.fn().mockResolvedValue({ expenseId: "exp-ack" }),
 }));
 vi.mock("@/lib/sync/mutations", () => mutations);
+
+vi.mock("@/lib/sync/keys", () => ({
+  contactSecurityCode: vi.fn(),
+  refreshKeyringIdentities: vi.fn(() => Promise.resolve()),
+  releaseReshare: vi.fn(() => Promise.resolve()),
+}));
 
 const mutationsGroup = vi.hoisted(() => ({
   getOrCreateDm: vi.fn().mockResolvedValue({ groupId: "dm-1", created: false }),
@@ -207,6 +215,7 @@ function aiDraft(overrides: Partial<ChatExpenseResult> = {}): ChatExpenseResult 
 describe("ConversationPageClient", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    useKeyStore.getState().reset();
     aiParse.result = null;
     Object.defineProperty(document, "visibilityState", {
       value: "visible",
@@ -263,6 +272,45 @@ describe("ConversationPageClient", () => {
     const text1 = screen.getByText("Primeira mensagem");
     const text2 = screen.getByText("Segunda mensagem");
     expect(text1.compareDocumentPosition(text2) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("shows the locked notice instead of balances and events until the keys open", () => {
+    const dinner: GroupEvent = {
+      id: 2,
+      groupId: "dm-1",
+      actorId: me.id,
+      kind: "expense_created",
+      expenseId: "e-2",
+      settlementId: null,
+      subjectUserId: null,
+      payload: { totalCents: 5000, title: "Jantar" },
+      createdAt: "2026-01-01T11:00:00Z",
+      actor: me,
+      expenseTitle: "Jantar",
+    };
+    act(() => useKeyStore.setState({ lockedGroupIds: ["dm-1"] }));
+    seedDm(
+      makeDmSnapshot({
+        balances: [
+          { kind: "user", participantId: me.id, netCents: -1200 },
+          { kind: "user", participantId: counterparty.id, netCents: 1200 },
+        ],
+      }),
+      { messages: [incomingMessage], events: [dinner] },
+    );
+
+    render(<ConversationPageClient counterpartyId={counterparty.id} />);
+
+    expect(screen.getByRole("heading", { name: LOCKED_GROUP_TITLE })).toBeInTheDocument();
+    expect(screen.getByText("Oi, Alice!")).toBeInTheDocument();
+    expect(screen.queryByText("Jantar")).toBeNull();
+    expect(screen.queryByText("Você deve")).toBeNull();
+    expect(screen.getByPlaceholderText("Mensagem...")).toBeInTheDocument();
+
+    act(() => useKeyStore.setState({ lockedGroupIds: [] }));
+
+    expect(screen.getByText("Você deve")).toBeInTheDocument();
+    expect(screen.getByText("Jantar")).toBeInTheDocument();
   });
 
   it("shows the archived banner and unarchives through the mutation", async () => {

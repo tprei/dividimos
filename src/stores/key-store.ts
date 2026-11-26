@@ -2,6 +2,7 @@
 
 import { create } from "zustand";
 import type { UnlockedAccount } from "@/lib/e2ee/keystore";
+import type { GroupMember, GroupSnapshot } from "@/types/ledger";
 
 export type KeyStoreStatus = "unknown" | "unsupported" | "needs_unlock" | "unlocking" | "ready";
 
@@ -57,6 +58,45 @@ export function reshareKey({ groupId, userId, generation }: ReshareTarget): stri
 export function reshareTargetOf(key: string): ReshareTarget {
   const [groupId, userId, generation] = key.split(":");
   return { groupId, userId, generation: Number(generation) };
+}
+
+type ReshareState = Pick<KeyState, "lockedGroupIds" | "pendingReshares" | "reshareActions">;
+
+export interface ReshareCard {
+  key: string;
+  target: ReshareTarget;
+  member: GroupMember;
+}
+
+export function reshareCardsOf(
+  groupId: string,
+  snapshot: GroupSnapshot | null | undefined,
+  viewerId: string | undefined,
+  state: ReshareState,
+): ReshareCard[] {
+  if (!snapshot || viewerId === undefined || state.lockedGroupIds.includes(groupId)) return [];
+  if (!snapshot.members.some((member) => member.userId === viewerId && member.status === "accepted")) return [];
+  const keys = new Set([
+    ...(state.pendingReshares[groupId] ?? []).map((entry) => reshareKey({ groupId, ...entry })),
+    ...Object.keys(state.reshareActions).filter((key) => key.startsWith(`${groupId}:`)),
+  ]);
+  return [...keys].flatMap((key) => {
+    const target = reshareTargetOf(key);
+    const member = snapshot.members.find((item) => item.userId === target.userId);
+    return member && member.userId !== viewerId ? [{ key, target, member }] : [];
+  });
+}
+
+export function bellReshareCards(
+  groups: Record<string, GroupSnapshot | null | undefined>,
+  viewerId: string | undefined,
+  state: ReshareState,
+): ReshareCard[] {
+  return Object.keys(state.pendingReshares).flatMap((groupId) =>
+    reshareCardsOf(groupId, groups[groupId], viewerId, state).filter(
+      (card) => state.reshareActions[card.key] !== "done",
+    ),
+  );
 }
 
 export const useKeyStore = create<KeyState>()((set) => ({

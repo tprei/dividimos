@@ -6,7 +6,8 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { ChatAiInput, type SendOutcome } from "@/components/chat/chat-ai-input";
-import { ChatThread } from "@/components/chat/chat-thread";
+import { ChatInput } from "@/components/chat/chat-input";
+import { ChatThread, isFinancialEvent } from "@/components/chat/chat-thread";
 import { ConversationPayButton } from "@/components/chat/conversation-pay-button";
 import { ConversationQuickActions } from "@/components/chat/conversation-quick-actions";
 import {
@@ -22,6 +23,8 @@ import type { ChatExpenseResult } from "@/lib/chat-expense-parser";
 import { PersonProfile } from "@/components/person/person-profile";
 import { personHeroLayoutId } from "@/components/person/person-profile-view";
 import { ChatBalanceStrip } from "@/components/chat/chat-balance-strip";
+import { GroupKeyringActions } from "@/components/keys/group-keyring-actions";
+import { LockedGroupNotice } from "@/components/keys/locked-group-notice";
 import { UserAvatar } from "@/components/shared/user-avatar";
 import { PullReveal, PullScale } from "@/components/shared/pull-reveal";
 import { ViewLayer, viewLayerVariants } from "@/components/shared/view-layer";
@@ -54,6 +57,7 @@ import {
   type DmMembershipView,
 } from "@/stores/app-selectors";
 import { conversationReadKey, groupReadKey, IDLE_READ, useAppStore } from "@/stores/app-store";
+import { useKeyStore } from "@/stores/key-store";
 import type {
   ExpenseHeader,
   ExpensePayload,
@@ -72,6 +76,8 @@ import { ConversationInviteScreen } from "./conversation-invite-screen";
 interface ConversationPageClientProps {
   counterpartyId: string;
 }
+
+const NO_MONEY_ROWS: never[] = [];
 
 const CHAT_HINT = { idle: "Puxe para ver o perfil", armed: "Solte para ver o perfil" };
 const PROFILE_HINT = { idle: "Puxe para voltar", armed: "Solte para voltar" };
@@ -183,6 +189,12 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
   const draftKey = useRef(crypto.randomUUID());
   const requestedKeyRef = useRef<string | null>(null);
   const groupId = dm?.group.id ?? null;
+  const lockedGroupIds = useKeyStore((state) => state.lockedGroupIds);
+  const locked = groupId !== null && lockedGroupIds.includes(groupId);
+  const events = useMemo(() => {
+    const all = conversation?.events ?? [];
+    return locked ? all.filter((event) => !isFinancialEvent(event)) : all;
+  }, [conversation, locked]);
   const accountKey = me === null ? null : `${me.id}:${counterpartyId}`;
   const activeResolveError =
     !dm && resolveError?.accountKey === accountKey ? resolveError.message : null;
@@ -332,6 +344,17 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
     },
     [groupId],
   );
+
+  const handleSendPlain = useCallback(
+    async (content: string) => {
+      if (!groupId) throw new LedgerError("unknown");
+      await sendMessage(groupId, content);
+    },
+    [groupId],
+  );
+  const handleSendPlainError = useCallback((error: unknown) => {
+    toast.error(ledgerErrorMessage(error));
+  }, []);
 
   const handleAccept = useCallback(async () => {
     if (!groupId) throw new LedgerError("unknown");
@@ -621,6 +644,8 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
                 Aguardando @{counterparty.handle} aceitar o convite
               </p>
             </div>
+          ) : locked ? (
+            <LockedGroupNotice variant="full" />
           ) : (
             <ChatBalanceStrip
               netCents={netCents}
@@ -637,7 +662,7 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
               }
             />
           )}
-          {counterpartyDeparted && netCents === 0 && (
+          {!locked && counterpartyDeparted && netCents === 0 && (
             <div className="flex min-h-8 items-center justify-center border-y border-border bg-muted/40 px-4 py-0.5">
               <p className="text-center text-xs text-muted-foreground">
                 Essa pessoa não participa mais desta conversa. O histórico foi mantido.
@@ -655,13 +680,14 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
             </div>
           ) : (
             <div className="flex min-h-0 flex-1 flex-col justify-center">
+              <GroupKeyringActions groupId={dm.group.id} variant="chat" />
               <ChatThread
                 groupId={dm.group.id}
                 meId={me.id}
                 messages={conversation?.messages ?? []}
-                events={conversation?.events ?? []}
-                settlements={dm.settlements}
-                expenses={dm.recentExpenses}
+                events={events}
+                settlements={locked ? NO_MONEY_ROWS : dm.settlements}
+                expenses={locked ? NO_MONEY_ROWS : dm.recentExpenses}
                 nameOf={nameOf}
                 profileOf={profileOf}
                 showSenderNames={false}
@@ -671,11 +697,15 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
                 onLoadMore={handleLoadMore}
                 pendingRoomId={pendingRoomId}
                 onOpenRoom={openRoom}
+                moneyHidden={locked}
                 onOpenPerson={(id) => { if (id === counterpartyId) showProfile(); }}
               />
             </div>
           )}
-          {!isCounterpartyPending && !counterpartyDeparted && groupId && (
+          {!isCounterpartyPending && !counterpartyDeparted && groupId && locked && (
+            <ChatInput onSend={handleSendPlain} onError={handleSendPlainError} />
+          )}
+          {!isCounterpartyPending && !counterpartyDeparted && groupId && !locked && (
             <>
               <AnimatePresence>
                 {chargeSheetOpen && (

@@ -2,6 +2,8 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ConversationsListContent, swipeTarget } from "./conversations-list-content";
 import { useAppStore } from "@/stores/app-store";
+import { LOCKED_GROUP_TITLE } from "@/components/keys/locked-group-notice";
+import { useKeyStore } from "@/stores/key-store";
 import type { GroupSnapshot, Me, UserProfile } from "@/types/ledger";
 
 vi.mock("next/navigation", () => ({
@@ -205,6 +207,7 @@ function panHandlersOf(root: HTMLElement) {
 describe("ConversationsListContent", () => {
   beforeEach(() => {
     useAppStore.getState().reset();
+    useKeyStore.getState().reset();
     vi.clearAllMocks();
   });
 
@@ -227,6 +230,34 @@ describe("ConversationsListContent", () => {
     const rowLink = screen.getByTestId("conversation-row-dm");
     expect(rowLink.textContent).toContain("−R$ 12,00");
     expect(rowLink.getAttribute("href")).toBe(`/app/conversations/${carol.id}`);
+  });
+
+  it("hides a locked conversation's balance and keeps it out of the settled filter", () => {
+    act(() => useKeyStore.setState({ lockedGroupIds: ["dm-1"] }));
+    seedGroups([makeDmSnapshot(carol)]);
+
+    render(<ConversationsListContent />);
+
+    const row = screen.getByRole("link", { name: new RegExp(LOCKED_GROUP_TITLE) });
+    expect(row.textContent).not.toContain("R$");
+
+    fireEvent.click(screen.getByRole("tab", { name: "Em dia" }));
+    expect(screen.queryByTestId("conversation-row-dm")).toBeNull();
+
+    fireEvent.click(screen.getByRole("tab", { name: "Todas" }));
+    act(() => {
+      useKeyStore.setState({ lockedGroupIds: [] });
+      seedGroups([
+        makeDmSnapshot(carol, {
+          balances: [
+            { kind: "user", participantId: me.id, netCents: -1200 },
+            { kind: "user", participantId: carol.id, netCents: 1200 },
+          ],
+        }),
+      ]);
+    });
+
+    expect(screen.getByTestId("conversation-row-dm").textContent).toMatch(/−R\$\s12,00/);
   });
 
   it("prefixes only an own DM preview with Você", () => {

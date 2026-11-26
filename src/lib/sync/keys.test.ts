@@ -547,6 +547,22 @@ describe("keys", () => {
     expect(second).toEqual({ code: nextCode, changed: true });
   });
 
+  it("contactSecurityCode rejects a recipient without active keys", async () => {
+    await useLocalAccount();
+    const theirs = await makeKeys();
+    respondWith({ get_account_keys: () => [] });
+    await expect(contactSecurityCode(OTHER)).rejects.toMatchObject({
+      code: "recipient_has_no_keys",
+    });
+
+    respondWith({
+      get_account_keys: () => [keyRow({ userId: OTHER, generation: 1, keys: theirs, superseded: true })],
+    });
+    await expect(contactSecurityCode(OTHER)).rejects.toMatchObject({
+      code: "recipient_has_no_keys",
+    });
+  });
+
   it("refreshKeyringIdentities clears the changed flag only when endorsed", async () => {
     await useLocalAccount();
     const gen1 = await makeKeys();

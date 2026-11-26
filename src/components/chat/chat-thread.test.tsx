@@ -89,6 +89,12 @@ describe("ChatThread", () => {
     expect(screen.getByText("Nenhuma mensagem")).toBeDefined();
   });
 
+  it("does not suggest recording a payment when the group's money is hidden", () => {
+    renderThread({ moneyHidden: true });
+    expect(screen.getByText("Envie uma mensagem para começar a conversa.")).toBeDefined();
+    expect(screen.queryByText(/registre um pagamento/)).toBeNull();
+  });
+
   it("renders messages and events", () => {
     const msg = makeMessage({ content: "Oi tudo bem?" });
     const ev = makeEvent({ id: 2 });
