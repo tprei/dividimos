@@ -2051,6 +2051,15 @@ export type Database = {
         }
         Returns: undefined
       }
+      assert_epoch_proof_creator: {
+        Args: {
+          p_actor: string
+          p_commitment: string
+          p_signature: string
+          p_creator_generation: number
+        }
+        Returns: undefined
+      }
       assert_keyring_wraps_complete: {
         Args: {
           p_group_id: string
@@ -2307,6 +2316,18 @@ export type Database = {
               p_name: string
               p_member_ids: string[]
               p_wraps: Json
+            }
+            Returns: Json
+          }
+        | {
+            Args: {
+              p_group_id: string
+              p_name: string
+              p_member_ids: string[]
+              p_wraps: Json
+              p_commitment: string
+              p_signature: string
+              p_creator_generation: number
             }
             Returns: Json
           }
@@ -2669,6 +2690,17 @@ export type Database = {
         | {
             Args: {
               p_user_id: string
+            }
+            Returns: Json
+          }
+        | {
+            Args: {
+              p_user_id: string
+              p_wraps: Json
+              p_group_id: string
+              p_commitment: string
+              p_signature: string
+              p_creator_generation: number
             }
             Returns: Json
           }
