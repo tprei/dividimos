@@ -11,6 +11,7 @@ import {
   decodeGuestParticipant,
   decodeInviteLink,
   decodeInvitePreview,
+  decodeLedgerEvent,
   decodeMe,
   decodeMutationAck,
   decodeActiveAccountKey,
@@ -805,6 +806,19 @@ describe("additional wire decoders", () => {
     expect(
       decodeGroupEvent({ ...roomEvent, assignmentRoom: summary, assignmentRoomAccess: "host" }),
     ).toMatchObject({ ok: false, issue: { path: ["assignmentRoomAccess"] } });
+  });
+
+  it("decodes encrypted ledger events by fact ids and position, never by title", () => {
+    const event = {
+      id: 3, groupId: "g-1", actorId: "u-1", kind: "expense_edited", expenseId: "e-1", settlementId: null,
+      subjectUserId: null, payload: {}, createdAt: "2026-09-01T00:00:00.000Z", actor: null,
+      ledgerPosition: { seq: 7, versionNo: 2 },
+    };
+    expect(decodeLedgerEvent(event)).toEqual({ ok: true, value: event });
+    expect(decodeLedgerEvent({ ...event, ledgerPosition: null }).ok).toBe(true);
+    expect(decodeLedgerEvent({ ...event, expenseTitle: "Dinner" })).toMatchObject({ ok: false, issue: { path: ["expenseTitle"] } });
+    expect(decodeLedgerEvent({ ...event, ledgerPosition: { seq: 7 } }))
+      .toMatchObject({ ok: false, issue: { path: ["ledgerPosition", "versionNo"] } });
   });
 
   it("decodes chat message and conversation", () => {

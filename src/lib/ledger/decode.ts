@@ -18,6 +18,9 @@ import type {
   GuestClaimStatus,
   InviteLink,
   InvitePreview,
+  LedgerConversation,
+  LedgerEvent,
+  LedgerPosition,
   Me,
   MemberStatus,
   MutationAck,
@@ -392,7 +395,7 @@ export function decodeSettlement(
   });
 }
 
-const GROUP_EVENT_KEYS = [
+const EVENT_ENVELOPE_KEYS = [
   "id",
   "groupId",
   "actorId",
@@ -403,20 +406,17 @@ const GROUP_EVENT_KEYS = [
   "payload",
   "createdAt",
   "actor",
-  "expenseTitle",
 ] as const;
+const GROUP_EVENT_KEYS = [...EVENT_ENVELOPE_KEYS, "expenseTitle"] as const;
+const LEDGER_EVENT_KEYS = [...EVENT_ENVELOPE_KEYS, "ledgerPosition"] as const;
 
 const GROUP_EVENT_OPTIONAL_KEYS = ["assignmentRoom", "assignmentRoomAccess"] as const;
 const ROOM_ACCESS: readonly AssignmentRoomAccess[] = ["none", "joined", "removed"];
 
-export function decodeGroupEvent(
-  raw: unknown,
-  path: Path = [],
-): ValidationResult<GroupEvent, WireIssue> {
-  if (!isRecord(raw)) return fail(path);
-  const k = exactKeys(raw, GROUP_EVENT_KEYS, path, GROUP_EVENT_OPTIONAL_KEYS);
-  if (!k.ok) return k;
-
+function decodeEventEnvelope(
+  raw: Record<string, unknown>,
+  path: Path,
+): ValidationResult<Omit<GroupEvent, "expenseTitle">, WireIssue> {
   const eid = int(raw.id, [...path, "id"]);
   if (!eid.ok) return eid;
   const gid = id(raw.groupId, [...path, "groupId"]);
@@ -445,10 +445,7 @@ export function decodeGroupEvent(
     actor = actorRes.value;
   }
 
-  const expTitle = nullableStr(raw.expenseTitle, [...path, "expenseTitle"]);
-  if (!expTitle.ok) return expTitle;
-
-  const event: GroupEvent = {
+  let decoded: Omit<GroupEvent, "expenseTitle"> = {
     id: eid.value,
     groupId: gid.value,
     actorId: aid.value,
@@ -459,9 +456,7 @@ export function decodeGroupEvent(
     payload,
     createdAt: ca.value,
     actor,
-    expenseTitle: expTitle.value,
   };
-  let decoded = event;
   if (raw.assignmentRoom === null) {
     decoded = { ...decoded, assignmentRoom: null };
   } else if (raw.assignmentRoom !== undefined) {
@@ -475,6 +470,44 @@ export function decodeGroupEvent(
     decoded = { ...decoded, assignmentRoomAccess: access.value };
   }
   return ok(decoded);
+}
+
+export function decodeGroupEvent(
+  raw: unknown,
+  path: Path = [],
+): ValidationResult<GroupEvent, WireIssue> {
+  if (!isRecord(raw)) return fail(path);
+  const k = exactKeys(raw, GROUP_EVENT_KEYS, path, GROUP_EVENT_OPTIONAL_KEYS);
+  if (!k.ok) return k;
+  const envelope = decodeEventEnvelope(raw, path);
+  if (!envelope.ok) return envelope;
+  const expTitle = nullableStr(raw.expenseTitle, [...path, "expenseTitle"]);
+  return expTitle.ok ? ok({ ...envelope.value, expenseTitle: expTitle.value }) : expTitle;
+}
+
+function decodeLedgerPosition(raw: unknown, path: Path): ValidationResult<LedgerPosition | null, WireIssue> {
+  if (raw === null) return ok(null);
+  if (!isRecord(raw)) return fail(path);
+  const k = exactKeys(raw, ["seq", "versionNo"], path);
+  if (!k.ok) return k;
+  const seq = int(raw.seq, [...path, "seq"]);
+  if (!seq.ok) return seq;
+  const versionNo = nullableInt(raw.versionNo, [...path, "versionNo"]);
+  return versionNo.ok ? ok({ seq: seq.value, versionNo: versionNo.value }) : versionNo;
+}
+
+export function decodeLedgerEvent(raw: unknown, path: Path = []): ValidationResult<LedgerEvent, WireIssue> {
+  if (!isRecord(raw)) return fail(path);
+  const k = exactKeys(raw, LEDGER_EVENT_KEYS, path, GROUP_EVENT_OPTIONAL_KEYS);
+  if (!k.ok) return k;
+  const envelope = decodeEventEnvelope(raw, path);
+  if (!envelope.ok) return envelope;
+  const position = decodeLedgerPosition(raw.ledgerPosition, [...path, "ledgerPosition"]);
+  return position.ok ? ok({ ...envelope.value, ledgerPosition: position.value }) : position;
+}
+
+export function decodeLedgerEvents(raw: unknown, path: Path = []): ValidationResult<LedgerEvent[], WireIssue> {
+  return arrayOf(raw, path, decodeLedgerEvent);
 }
 
 export function decodeGroupEvents(
@@ -1119,10 +1152,11 @@ function decodeReadWatermark(
   return ok({ lastReadAt: lastReadAt.value, lastReadMessageId: lastReadMessageId.value });
 }
 
-export function decodeConversation(
+function decodeConversationPage<E>(
   raw: unknown,
-  path: Path = [],
-): ValidationResult<Conversation, WireIssue> {
+  path: Path,
+  decodeEvent: (event: unknown, eventPath: Path) => ValidationResult<E, WireIssue>,
+): ValidationResult<Omit<Conversation, "events"> & { events: E[] }, WireIssue> {
   if (!isRecord(raw)) return fail(path);
   const k = exactKeys(raw, CONVERSATION_KEYS, path);
   if (!k.ok) return k;
@@ -1134,7 +1168,7 @@ export function decodeConversation(
   const messagesComplete = bool(raw.messagesComplete, [...path, "messagesComplete"]);
   if (!messagesComplete.ok) return messagesComplete;
 
-  const events = arrayOf(raw.events, [...path, "events"], decodeGroupEvent);
+  const events = arrayOf(raw.events, [...path, "events"], decodeEvent);
   if (!events.ok) return events;
   const eventCursor = decodePageCursor(raw.eventCursor, [...path, "eventCursor"], eventCursorId);
   if (!eventCursor.ok) return eventCursor;
@@ -1153,4 +1187,15 @@ export function decodeConversation(
     eventsComplete: eventsComplete.value,
     readWatermark: readWatermark.value,
   });
+}
+
+export function decodeConversation(raw: unknown, path: Path = []): ValidationResult<Conversation, WireIssue> {
+  return decodeConversationPage(raw, path, decodeGroupEvent);
+}
+
+export function decodeLedgerConversation(
+  raw: unknown,
+  path: Path = [],
+): ValidationResult<LedgerConversation, WireIssue> {
+  return decodeConversationPage(raw, path, decodeLedgerEvent);
 }
