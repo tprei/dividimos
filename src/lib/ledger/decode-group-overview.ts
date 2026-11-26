@@ -1,5 +1,8 @@
 import type { ValidationResult } from "@/lib/expense-money";
 import {
+  decodeChatLastMessage,
+  decodeGroup,
+  decodeGroupMember,
   decodeGroupSnapshot,
   decodeMe,
   decodeUserProfile,
@@ -8,11 +11,14 @@ import {
 import type {
   Bootstrap,
   GroupAvatar,
+  GroupLedgerMetadata,
   GroupOverviewData,
   GroupSnapshot,
   GroupSpending,
   GroupSpendingRow,
+  LedgerBootstrap,
   WireBootstrap,
+  UserProfile,
   WireGroupSnapshot,
   WireIssue,
 } from "@/types/ledger";
@@ -49,6 +55,10 @@ const GROUP_SPENDING_GUEST_KEYS = [
   "shareCents",
 ] as const;
 const BOOTSTRAP_OVERVIEW_KEYS = ["me", "groups", "serverTime"] as const;
+const GROUP_LEDGER_METADATA_KEYS = [
+  "group", "dmCounterparty", "members", "lastEventId", "unreadCount", "lastMessage",
+  "lastActivityAt", "archivedAt", "financialHistorySharedAt", "formerMembers", "avatar",
+] as const;
 const GROUP_KINDS = ["initials", "emoji", "photo"] as const;
 
 function nonnegativeSafeInteger(
@@ -211,6 +221,68 @@ export function decodeBootstrapOverviewV2(
   const me = decodeMe(raw.me, [...path, "me"]);
   if (!me.ok) return me;
   const groups = arrayOf(raw.groups, [...path, "groups"], decodeGroupOverviewV2);
+  if (!groups.ok) return groups;
+  const serverTime = str(raw.serverTime, [...path, "serverTime"]);
+  return serverTime.ok
+    ? ok({ me: me.value, groups: groups.value, serverTime: serverTime.value })
+    : serverTime;
+}
+
+export function decodeGroupLedgerMetadata(
+  raw: unknown,
+  path: Path = [],
+): ValidationResult<GroupLedgerMetadata, WireIssue> {
+  if (!isRecord(raw)) return fail(path);
+  const keys = exactKeys(raw, GROUP_LEDGER_METADATA_KEYS, path);
+  if (!keys.ok) return keys;
+  const group = decodeGroup(raw.group, [...path, "group"]);
+  if (!group.ok) return group;
+  const cpPath = [...path, "dmCounterparty"];
+  const dmCounterparty: ValidationResult<UserProfile | null, WireIssue> = raw.dmCounterparty === null
+    ? ok(null)
+    : group.value.kind === "dm" ? decodeUserProfile(raw.dmCounterparty, cpPath) : fail(cpPath);
+  if (!dmCounterparty.ok) return dmCounterparty;
+  const members = arrayOf(raw.members, [...path, "members"], decodeGroupMember);
+  if (!members.ok) return members;
+  const lastEventId = nonnegativeSafeInteger(raw.lastEventId, [...path, "lastEventId"]);
+  if (!lastEventId.ok) return lastEventId;
+  const unreadCount = nonnegativeSafeInteger(raw.unreadCount, [...path, "unreadCount"]);
+  if (!unreadCount.ok) return unreadCount;
+  const lastMessage = raw.lastMessage === null
+    ? ok(null) : decodeChatLastMessage(raw.lastMessage, [...path, "lastMessage"]);
+  if (!lastMessage.ok) return lastMessage;
+  const lastActivityAt = nullableStr(raw.lastActivityAt, [...path, "lastActivityAt"]);
+  if (!lastActivityAt.ok) return lastActivityAt;
+  const archivedAt = nullableStr(raw.archivedAt, [...path, "archivedAt"]);
+  if (!archivedAt.ok) return archivedAt;
+  const financialHistorySharedAt = nullableStr(raw.financialHistorySharedAt, [...path, "financialHistorySharedAt"]);
+  if (!financialHistorySharedAt.ok) return financialHistorySharedAt;
+  const formerMembers = arrayOf(raw.formerMembers, [...path, "formerMembers"], decodeUserProfile);
+  if (!formerMembers.ok) return formerMembers;
+  const avatar = decodeAvatar(raw.avatar, [...path, "avatar"]);
+  if (!avatar.ok) return avatar;
+  return ok({
+    group: group.value,
+    dmCounterparty: dmCounterparty.value,
+    members: members.value,
+    lastEventId: lastEventId.value,
+    unreadCount: unreadCount.value,
+    lastMessage: lastMessage.value,
+    lastActivityAt: lastActivityAt.value,
+    archivedAt: archivedAt.value,
+    financialHistorySharedAt: financialHistorySharedAt.value,
+    formerMembers: formerMembers.value,
+    avatar: avatar.value,
+  });
+}
+
+export function decodeLedgerBootstrap(raw: unknown, path: Path = []): ValidationResult<LedgerBootstrap, WireIssue> {
+  if (!isRecord(raw)) return fail(path);
+  const keys = exactKeys(raw, BOOTSTRAP_OVERVIEW_KEYS, path);
+  if (!keys.ok) return keys;
+  const me = decodeMe(raw.me, [...path, "me"]);
+  if (!me.ok) return me;
+  const groups = arrayOf(raw.groups, [...path, "groups"], decodeGroupLedgerMetadata);
   if (!groups.ok) return groups;
   const serverTime = str(raw.serverTime, [...path, "serverTime"]);
   return serverTime.ok

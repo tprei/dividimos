@@ -203,7 +203,7 @@ const GROUP_KEYS = [
   "createdAt",
 ] as const;
 
-function decodeGroup(
+export function decodeGroup(
   raw: unknown,
   path: Path = [],
 ): ValidationResult<Group, WireIssue> {
@@ -250,7 +250,7 @@ const GROUP_MEMBER_KEYS = [
 ] as const;
 
 
-function decodeGroupMember(
+export function decodeGroupMember(
   raw: unknown,
   path: Path = [],
 ): ValidationResult<GroupMember, WireIssue> {
@@ -561,7 +561,7 @@ export function decodeChatMessage(
 const CHAT_LAST_MESSAGE_KEYS = ["content", "senderId", "createdAt"] as const;
 const CHAT_LAST_MESSAGE_OPTIONAL_KEYS = ["erased", "sender"] as const;
 
-function decodeChatLastMessage(
+export function decodeChatLastMessage(
   raw: unknown,
   path: Path = [],
 ): ValidationResult<ChatLastMessage, WireIssue> {

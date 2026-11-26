@@ -19,6 +19,8 @@ import {
   decodeDirectoryKeyRows,
   decodeExpenseHistory,
   decodeGroupExpenseContents,
+  decodeLedgerExpenseContext,
+  decodeLedgerSettlementGroup,
   decodeLedgerSince,
   decodeMyExpenseContents,
   toCachedFacts,
@@ -304,5 +306,16 @@ describe("ledger wire decoders", () => {
     expect(decodeDirectoryKeyRows([{ ...row, identityPublicKey: "deadbeef" }]).ok).toBe(false);
     expect(decodeDirectoryKeyRows([{ ...row, extra: 1 }]).ok).toBe(false);
     expect(decodeDirectoryKeyRows([{ ...row, supersededAt: 3 }]).ok).toBe(false);
+  });
+
+  it("decodes expense and settlement locators without content", () => {
+    const context = { groupId: GROUP, assignmentRoom: { id: gid(5), hostUserId: ALICE }, claimLinks: [{ guestId: gid(6), generation: 2 }] };
+    expect(decodeLedgerExpenseContext(context)).toEqual({ ok: true, value: context });
+    expect(decodeLedgerExpenseContext({ ...context, assignmentRoom: null, claimLinks: [] }).ok).toBe(true);
+    expect(decodeLedgerExpenseContext({ ...context, title: "Almoço" }).ok).toBe(false);
+    expect(decodeLedgerExpenseContext({ ...context, assignmentRoom: { id: gid(5) } }).ok).toBe(false);
+    expect(decodeLedgerExpenseContext({ ...context, claimLinks: [{ guestId: gid(6) }] }).ok).toBe(false);
+    expect(decodeLedgerSettlementGroup({ groupId: GROUP })).toEqual({ ok: true, value: { groupId: GROUP } });
+    expect(decodeLedgerSettlementGroup({ groupId: GROUP, amountCents: 800 }).ok).toBe(false);
   });
 });

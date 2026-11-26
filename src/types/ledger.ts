@@ -351,6 +351,19 @@ export interface GroupSnapshot {
   overview?: GroupOverviewData;
 }
 
+export type GroupLedgerMetadata = Pick<GroupSnapshot,
+  "group" | "dmCounterparty" | "members" | "lastEventId" | "unreadCount" |
+  "lastMessage" | "lastActivityAt" | "archivedAt" | "financialHistorySharedAt" | "formerMembers"
+> & { avatar: GroupAvatar };
+
+export type LedgerBootstrap = { me: Me; groups: GroupLedgerMetadata[]; serverTime: string };
+
+export type LedgerExpenseContext = {
+  groupId: string;
+  assignmentRoom: { id: string; hostUserId: string } | null;
+  claimLinks: { guestId: string; generation: number }[];
+};
+
 export type WireGroupSnapshot = Omit<
   GroupSnapshot,
   "archivedAt" | "financialHistorySharedAt" | "formerMembers"

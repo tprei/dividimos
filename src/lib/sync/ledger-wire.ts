@@ -21,8 +21,8 @@ import {
   type SettlementEnvelope,
   type SettlementVoidEnvelope,
 } from "@/lib/ledger/facts/envelope";
+import type { LedgerExpenseContext, WireIssue } from "@/types/ledger";
 import type { ValidationResult } from "@/lib/expense-money";
-import type { WireIssue } from "@/types/ledger";
 import type { CachedFact } from "./ledger-cache";
 
 export type WireExpenseVersion = Omit<ExpenseEnvelope, "versionHash">;
@@ -403,6 +403,54 @@ export function decodeMyExpenseContents(
   path: Path = [],
 ): ValidationResult<MyExpenseContentRow[], WireIssue> {
   return arrayOf(raw, path, decodeMyContentRow);
+}
+
+export function decodeLedgerExpenseContext(
+  raw: unknown,
+  path: Path = [],
+): ValidationResult<LedgerExpenseContext, WireIssue> {
+  if (!isRecord(raw)) return fail(path);
+  const keys = exactKeys(raw, ["groupId", "assignmentRoom", "claimLinks"], path);
+  if (!keys.ok) return keys;
+  const groupId = idField(raw, "groupId", path);
+  if (!groupId.ok) return groupId;
+  let assignmentRoom: LedgerExpenseContext["assignmentRoom"] = null;
+  if (raw.assignmentRoom !== null) {
+    const room = raw.assignmentRoom;
+    const roomPath = [...path, "assignmentRoom"];
+    if (!isRecord(room)) return fail(roomPath);
+    const roomKeys = exactKeys(room, ["id", "hostUserId"], roomPath);
+    if (!roomKeys.ok) return roomKeys;
+    const roomId = idField(room, "id", roomPath);
+    if (!roomId.ok) return roomId;
+    const hostUserId = idField(room, "hostUserId", roomPath);
+    if (!hostUserId.ok) return hostUserId;
+    assignmentRoom = { id: roomId.value, hostUserId: hostUserId.value };
+  }
+  const claimLinks = arrayOf(raw.claimLinks, [...path, "claimLinks"], (link, linkPath): ValidationResult<
+    LedgerExpenseContext["claimLinks"][number], WireIssue
+  > => {
+    if (!isRecord(link)) return fail(linkPath);
+    const linkKeys = exactKeys(link, ["guestId", "generation"], linkPath);
+    if (!linkKeys.ok) return linkKeys;
+    const guestId = idField(link, "guestId", linkPath);
+    if (!guestId.ok) return guestId;
+    const generation = intField(link, "generation", linkPath);
+    if (!generation.ok) return generation;
+    return ok({ guestId: guestId.value, generation: generation.value });
+  });
+  return claimLinks.ok ? ok({ groupId: groupId.value, assignmentRoom, claimLinks: claimLinks.value }) : claimLinks;
+}
+
+export function decodeLedgerSettlementGroup(
+  raw: unknown,
+  path: Path = [],
+): ValidationResult<{ groupId: string }, WireIssue> {
+  if (!isRecord(raw)) return fail(path);
+  const keys = exactKeys(raw, ["groupId"], path);
+  if (!keys.ok) return keys;
+  const groupId = idField(raw, "groupId", path);
+  return groupId.ok ? ok({ groupId: groupId.value }) : groupId;
 }
 
 export function decodeExpenseHistory(

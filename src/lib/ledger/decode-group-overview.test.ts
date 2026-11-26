@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { Me, WireGroupSnapshot } from "@/types/ledger";
-import { decodeBootstrapOverviewV2, decodeGroupOverviewV2 } from "./decode-group-overview";
+import {
+  decodeBootstrapOverviewV2,
+  decodeGroupOverviewV2,
+  decodeLedgerBootstrap,
+} from "./decode-group-overview";
 
 const me: Me = {
   id: "user-1",
@@ -147,5 +151,31 @@ describe("decodeBootstrapOverviewV2", () => {
     if (!result.ok) {
       expect(result.issue.path).toEqual(["groups", 0, "formerMembers"]);
     }
+  });
+});
+
+describe("decodeLedgerBootstrap", () => {
+  const { group, dmCounterparty, members, lastEventId, unreadCount, lastMessage, lastActivityAt } =
+    wireSnapshot("group-1");
+  const metadata = {
+    group, dmCounterparty, members, lastEventId, unreadCount, lastMessage, lastActivityAt,
+    archivedAt: null, financialHistorySharedAt: null, formerMembers: [], avatar: { kind: "emoji", emoji: "🍕" },
+  };
+  const decode = (overrides: Record<string, unknown>) =>
+    decodeLedgerBootstrap({ me, groups: [{ ...metadata, ...overrides }], serverTime: "2026-09-05T00:00:00.000Z" });
+
+  it("decodes membership metadata exactly", () => {
+    expect(decode({})).toEqual({
+      ok: true, value: { me, groups: [metadata], serverTime: "2026-09-05T00:00:00.000Z" },
+    });
+  });
+
+  it.each([
+    [{ balances: [] }, ["groups", 0, "balances"]],
+    [{ dmCounterparty: members[0].user }, ["groups", 0, "dmCounterparty"]],
+    [{ unreadCount: -1 }, ["groups", 0, "unreadCount"]],
+    [{ avatar: { kind: "photo", photoId: "photo-1", emoji: "🍕" } }, ["groups", 0, "avatar", "emoji"]],
+  ])("rejects %j", (overrides, path) => {
+    expect(decode(overrides)).toEqual({ ok: false, issue: { code: "invalid_wire", path } });
   });
 });
