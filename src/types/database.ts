@@ -786,6 +786,7 @@ export type Database = {
           id: number
           kind: Database["public"]["Enums"]["event_kind"]
           ledger_expense_id: string | null
+          ledger_seq: number | null
           ledger_settlement_id: string | null
           notified_at: string | null
           payload: Json
@@ -800,6 +801,7 @@ export type Database = {
           id?: never
           kind: Database["public"]["Enums"]["event_kind"]
           ledger_expense_id?: string | null
+          ledger_seq?: number | null
           ledger_settlement_id?: string | null
           notified_at?: string | null
           payload?: Json
@@ -814,6 +816,7 @@ export type Database = {
           id?: never
           kind?: Database["public"]["Enums"]["event_kind"]
           ledger_expense_id?: string | null
+          ledger_seq?: number | null
           ledger_settlement_id?: string | null
           notified_at?: string | null
           payload?: Json
