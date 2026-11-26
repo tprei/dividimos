@@ -6,6 +6,7 @@ import toast from "react-hot-toast";
 import { useMemo, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { GroupAvatar } from "@/components/shared/group-avatar";
+import { LockedGroupNotice } from "@/components/keys/locked-group-notice";
 import { IconButton } from "@/components/ui/icon-button";
 import { ListRow } from "@/components/ui/list-row";
 import { SectionCard } from "@/components/ui/section-card";
@@ -27,6 +28,7 @@ import { archiveGroup, createGroup, unarchiveGroup } from "@/lib/sync/mutations-
 import { useInvitationActions } from "@/hooks/use-invitation-actions";
 import { selectGroupListSections, selectPendingInvitations } from "@/stores/app-selectors";
 import { useAppStore } from "@/stores/app-store";
+import { useKeyStore } from "@/stores/key-store";
 import type { GroupSnapshot } from "@/types/ledger";
 
 function GroupRow({
@@ -43,14 +45,18 @@ function GroupRow({
   const balanceLabel =
     netCents < 0 ? "a pagar" : netCents > 0 ? "a receber" : "em dia";
   const botGroup = isBotGroup(snapshot.members, meId);
+  const locked = useKeyStore((state) => state.lockedGroupIds.includes(snapshot.group.id));
+  const people = `${accepted.length + snapshot.guests.length} pessoas`;
 
   return (
     <ListRow
       href={`/app/groups/${snapshot.group.id}`}
       title={snapshot.group.name}
-      subtitle={`${accepted.length + snapshot.guests.length} pessoas · ${
-        snapshot.expenseCount
-      } conta${snapshot.expenseCount !== 1 ? "s" : ""}`}
+      subtitle={
+        locked
+          ? people
+          : `${people} · ${snapshot.expenseCount} conta${snapshot.expenseCount !== 1 ? "s" : ""}`
+      }
       leading={
         <GroupAvatar
           name={snapshot.group.name}
@@ -64,15 +70,19 @@ function GroupRow({
         ) : undefined
       }
       trailing={
-        <span className="flex flex-col items-end gap-1">
-          <Money
-            cents={netCents}
-            size="sm"
-            tone="auto"
-            label={`${balanceLabel} ${formatBRL(Math.abs(netCents))}`}
-          />
-          <span className="text-xs text-muted-foreground">{balanceLabel}</span>
-        </span>
+        locked ? (
+          <LockedGroupNotice variant="row" />
+        ) : (
+          <span className="flex flex-col items-end gap-1">
+            <Money
+              cents={netCents}
+              size="sm"
+              tone="auto"
+              label={`${balanceLabel} ${formatBRL(Math.abs(netCents))}`}
+            />
+            <span className="text-xs text-muted-foreground">{balanceLabel}</span>
+          </span>
+        )
       }
     />
   );

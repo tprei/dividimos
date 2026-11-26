@@ -20,12 +20,14 @@ import {
   endorsementMessage,
   keyringWrapAad,
 } from "@/lib/e2ee/labels";
+import { safetyCode } from "@/lib/e2ee/safety-code";
 import { detectE2eeSupport } from "@/lib/e2ee/support";
 import type * as SupportModule from "@/lib/e2ee/support";
 import { advanceAuthGeneration, rpc, rpcVoid } from "@/lib/sync/client";
 import { LedgerError } from "@/lib/sync/errors";
 import {
   adoptInviteKeyring,
+  contactSecurityCode,
   currentEpochKey,
   ensureAccountKeys,
   identitiesFor,
@@ -33,6 +35,7 @@ import {
   inviteLinkKeyring,
   keyringWrapsForMembers,
   newGroupKeyring,
+  refreshKeyringIdentities,
   rememberContactKey,
   releaseReshare,
   requestKeyringSync,
@@ -414,6 +417,11 @@ describe("keys", () => {
     await syncKeyrings();
     respondWith({
       get_account_keys: () => [keyRow({ userId: OTHER, generation: 2, keys: theirs })],
+      get_my_keyring_state: () => ({
+        groups: [{ groupId: G1, currentEpoch: 2, rotationRequiredAt: null }],
+        wraps: [],
+        pending: [],
+      }),
     });
 
     await releaseReshare({ groupId: G1, userId: OTHER, generation: 2 });
@@ -451,6 +459,115 @@ describe("keys", () => {
     const pin = await getPin(OTHER);
     expect(pin?.generation).toBe(2);
     expect(equalBytes(pin!.identityPublicRaw, theirs.identity.publicRaw)).toBe(true);
+  });
+
+  describe("releaseReshare outcomes", () => {
+    beforeEach(async () => {
+      await useLocalAccount();
+      const theirs = await makeKeys();
+      await saveEpochKey({ groupId: G1, epoch: 1, raw: utf8("0123456789abcdef0123456789abcdef") });
+      const keyring = {
+        groups: [{ groupId: G1, currentEpoch: 1, rotationRequiredAt: null }],
+        wraps: [],
+        pending: [],
+      };
+      respondWith({ get_my_keyring_state: () => keyring });
+      await syncKeyrings();
+      respondWith({
+        get_account_keys: () => [keyRow({ userId: OTHER, generation: 2, keys: theirs })],
+        get_my_keyring_state: () => keyring,
+      });
+    });
+
+    it("concurrent releases of one tuple send one fulfill_reshare", async () => {
+      const input = { groupId: G1, userId: OTHER, generation: 2 };
+
+      await Promise.all([releaseReshare(input), releaseReshare(input)]);
+
+      expect(rpcVoid).toHaveBeenCalledTimes(1);
+    });
+
+    it("an obsolete request closes without pinning and refreshes the keyring", async () => {
+      vi.mocked(rpcVoid).mockRejectedValueOnce(new LedgerError("request_obsolete"));
+
+      await releaseReshare({ groupId: G1, userId: OTHER, generation: 2 });
+
+      expect(useKeyStore.getState().reshareActions).toEqual({});
+      expect(await getPin(OTHER)).toBeNull();
+      expect(rpc).toHaveBeenLastCalledWith("get_my_keyring_state", {}, expect.any(Function));
+    });
+
+    it("a failed release stays retryable and a retry pins the new generation", async () => {
+      const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      vi.mocked(rpcVoid).mockRejectedValueOnce(new LedgerError("unknown"));
+      const input = { groupId: G1, userId: OTHER, generation: 2 };
+
+      await releaseReshare(input);
+      expect(Object.values(useKeyStore.getState().reshareActions)).toEqual(["error"]);
+
+      await releaseReshare(input);
+      expect(Object.values(useKeyStore.getState().reshareActions)).toEqual(["done"]);
+      expect((await getPin(OTHER))?.generation).toBe(2);
+      await syncKeyrings();
+      expect(useKeyStore.getState().reshareActions).toEqual({});
+      logged.mockRestore();
+    });
+
+    it("a sign-out during the release writes no pin and skips the refresh", async () => {
+      vi.mocked(rpcVoid).mockImplementationOnce(async () => {
+        advanceAuthGeneration();
+      });
+
+      await releaseReshare({ groupId: G1, userId: OTHER, generation: 2 });
+
+      expect(useKeyStore.getState().reshareActions).toEqual({});
+      expect(await getPin(OTHER)).toBeNull();
+      expect(rpc).not.toHaveBeenLastCalledWith("get_my_keyring_state", {}, expect.any(Function));
+    });
+  });
+
+  it("contactSecurityCode shows the shared code and flags a new generation", async () => {
+    const mine = await useLocalAccount();
+    const theirs = await makeKeys();
+    const me = { userA: ME, identityA: mine.identity.publicRaw };
+    respondWith({ get_account_keys: () => [keyRow({ userId: OTHER, generation: 1, keys: theirs })] });
+    const first = await contactSecurityCode(OTHER);
+    const firstCode = await safetyCode({ ...me, userB: OTHER, identityB: theirs.identity.publicRaw });
+    expect(first).toEqual({ code: firstCode, changed: false });
+
+    const next = await makeKeys();
+    respondWith({
+      get_account_keys: () => [
+        keyRow({ userId: OTHER, generation: 1, keys: theirs, superseded: true }),
+        keyRow({ userId: OTHER, generation: 2, keys: next }),
+      ],
+    });
+    const second = await contactSecurityCode(OTHER);
+    const nextCode = await safetyCode({ ...me, userB: OTHER, identityB: next.identity.publicRaw });
+    expect(second).toEqual({ code: nextCode, changed: true });
+  });
+
+  it("refreshKeyringIdentities clears the changed flag only when endorsed", async () => {
+    await useLocalAccount();
+    const gen1 = await makeKeys();
+    const gen2 = await makeKeys();
+    await setPin({ userId: OTHER, generation: 1, identityPublicRaw: gen1.identity.publicRaw });
+    const rows = (endorsement?: Uint8Array) => [
+      keyRow({ userId: OTHER, generation: 1, keys: gen1, superseded: true }),
+      keyRow({ userId: OTHER, generation: 2, keys: gen2, endorsement }),
+    ];
+    respondWith({ get_account_keys: () => rows() });
+    await refreshKeyringIdentities([OTHER]);
+    expect(useKeyStore.getState().changedIdentities[OTHER]).toEqual({ generation: 2, endorsed: false });
+
+    const signed = await sign(
+      await importSigningKey(gen1.identity.privatePkcs8),
+      endorsementMessage(OTHER, 2, gen2.identity.publicRaw, gen2.encryption.publicRaw),
+    );
+    respondWith({ get_account_keys: () => rows(signed) });
+    await refreshKeyringIdentities([OTHER]);
+    expect(useKeyStore.getState().changedIdentities[OTHER]).toBeUndefined();
+    expect((await getPin(OTHER))?.generation).toBe(2);
   });
 
   it("writes nothing when a sign-out advances the auth generation mid-sync", async () => {

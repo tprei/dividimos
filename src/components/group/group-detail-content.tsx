@@ -18,6 +18,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { GroupAvatar } from "@/components/shared/group-avatar";
+import { GroupKeyringActions } from "@/components/keys/group-keyring-actions";
+import { LockedGroupNotice } from "@/components/keys/locked-group-notice";
 import { GroupExpensesSection } from "@/components/group/group-expenses-section";
 import { groupHeroLayoutId } from "@/components/group/group-hero";
 import { GroupInviteModal } from "@/components/group/group-invite-modal";
@@ -102,6 +104,7 @@ export function GroupDetailContent({ groupId }: { groupId: string }) {
     (s) => s.openAssignmentRoomsByGroupId[groupId] ?? EMPTY_OPEN_ROOMS,
   );
   const rotationRequired = useKeyStore((s) => s.rotationRequiredGroupIds.includes(groupId));
+  const locked = useKeyStore((s) => s.lockedGroupIds.includes(groupId));
 
   const load = useCallback(() => {
     refreshGroup(groupId).catch((e: unknown) => {
@@ -369,8 +372,9 @@ export function GroupDetailContent({ groupId }: { groupId: string }) {
                 }
               />
               {isGroupArchived(snapshot) && <ArchivedGroupBanner groupId={groupId} kind="group" />}
+              <GroupKeyringActions key={groupId} groupId={groupId} />
 
-              {isAcceptedMember && meId !== null && (
+              {isAcceptedMember && meId !== null && !locked && (
                 <OpenRoomsCard
                   rooms={openRooms}
                   viewerId={meId}
@@ -380,18 +384,19 @@ export function GroupDetailContent({ groupId }: { groupId: string }) {
               )}
 
               <motion.div variants={reduced ? fade : mainContentVariants} className="mt-5">
-                <SegmentedControl aria-label="Seções do grupo" value={tab} onChange={setTab} options={[{ value: "saldos", label: "Saldos" }, { value: "contas", label: "Contas" }, { value: "membros", label: "Membros" }]} />
-                {tab === "saldos" && <div className="mt-4">
+                {locked && <LockedGroupNotice variant="full" />}
+                {!locked && <SegmentedControl aria-label="Seções do grupo" value={tab} onChange={setTab} options={[{ value: "saldos", label: "Saldos" }, { value: "contas", label: "Contas" }, { value: "membros", label: "Membros" }]} />}
+                {!locked && tab === "saldos" && <div className="mt-4">
                   <GroupSettlementView
                     groupId={groupId}
                     snapshot={snapshot}
                     meId={meId ?? ""}
                   />
                 </div>}
-                {tab === "contas" && <div className="mt-4 space-y-4">
+                {!locked && tab === "contas" && <div className="mt-4 space-y-4">
                   <GroupExpensesSection groupId={groupId} members={members} />
                 </div>}
-                {tab === "membros" && <div className="mt-4 space-y-4">
+                {(locked || tab === "membros") && <div className="mt-4 space-y-4">
                   {canInvite && (
                     <div className="flex items-center gap-2">
                       <Button

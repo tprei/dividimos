@@ -3,6 +3,7 @@ import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { GroupsListContent } from "./groups-list-content";
 import { useAppStore } from "@/stores/app-store";
+import { useKeyStore } from "@/stores/key-store";
 import type { GroupSnapshot, Me } from "@/types/ledger";
 import { LedgerError } from "@/lib/sync/errors";
 
@@ -134,6 +135,7 @@ function seed(snapshots: GroupSnapshot[], hydrated = true) {
 
 beforeEach(() => {
   useAppStore.getState().reset();
+  useKeyStore.getState().reset();
   vi.clearAllMocks();
 });
 
@@ -178,6 +180,23 @@ describe("GroupsListContent", () => {
       "href",
       "/app/groups/g1",
     );
+  });
+
+  it("shows a locked group without its balance or expense count", () => {
+    seed([
+      snapshot("g1", {
+        group: { name: "Viagem" },
+        members: [member("user-1", "Alice", "accepted"), member("user-2", "Carol", "accepted")],
+        expenseCount: 7,
+      }),
+    ]);
+    useKeyStore.setState({ lockedGroupIds: ["g1"] });
+
+    render(<GroupsListContent />);
+
+    expect(screen.getByRole("link", { name: /Aguardando alguém do grupo abrir o app/ })).toBeInTheDocument();
+    expect(screen.getByText("2 pessoas")).toBeInTheDocument();
+    expect(screen.queryByText(/\d+ contas?/)).not.toBeInTheDocument();
   });
 
   it("renders the authoritative group avatar in the list", () => {

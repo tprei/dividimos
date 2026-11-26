@@ -7,6 +7,7 @@ import { LedgerError } from "@/lib/sync/errors";
 import { refreshGroup, refreshOpenAssignmentRooms } from "@/lib/sync/refresh";
 import toast from "react-hot-toast";
 import { groupReadKey, useAppStore } from "@/stores/app-store";
+import { useKeyStore } from "@/stores/key-store";
 import type { OpenAssignmentRoom } from "@/types/assignment-room";
 import type { GroupSnapshot, Me } from "@/types/ledger";
 
@@ -253,6 +254,7 @@ function openRoom(
 beforeEach(() => {
   vi.restoreAllMocks();
   useAppStore.getState().reset();
+  useKeyStore.getState().reset();
   inviteModalProps.length = 0;
   vi.clearAllMocks();
   window.history.replaceState(null, "", `/app/groups/${groupId}`);
@@ -261,6 +263,31 @@ beforeEach(() => {
 });
 
 describe("GroupDetailContent", () => {
+  it("keeps the members and hides balances and expenses while the group is locked", () => {
+    seedLoaded();
+    useKeyStore.setState({ lockedGroupIds: [groupId] });
+
+    render(<GroupDetailContent groupId={groupId} />);
+
+    expect(screen.getByText("Aguardando alguém do grupo abrir o app")).toBeInTheDocument();
+    expect(screen.queryByRole("radiogroup", { name: "Seções do grupo" })).not.toBeInTheDocument();
+    expect(screen.queryByTestId("settlement-stub")).not.toBeInTheDocument();
+    expect(screen.getAllByText("Carol Souza").length).toBeGreaterThan(0);
+  });
+
+  it("reveals the balances once the group key arrives", () => {
+    seedLoaded();
+    useKeyStore.setState({ lockedGroupIds: [groupId] });
+    render(<GroupDetailContent groupId={groupId} />);
+
+    act(() => {
+      useKeyStore.setState({ lockedGroupIds: [] });
+    });
+
+    expect(screen.getByTestId("settlement-stub")).toBeInTheDocument();
+    expect(screen.queryByText("Aguardando alguém do grupo abrir o app")).not.toBeInTheDocument();
+  });
+
   it("shows a skeleton before hydration and does not fetch", () => {
     useAppStore.setState({ hydrated: false, me: null, groups: {}, groupOrder: [] });
 
