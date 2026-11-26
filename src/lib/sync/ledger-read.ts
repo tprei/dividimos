@@ -196,8 +196,13 @@ export function syncGroupLedger(groupId: string): Promise<CachedGroupLedger> {
   return enqueueGroupSync(groupId, null);
 }
 
-export function syncGroupLedgerThrough(groupId: string, minSeq: number): Promise<CachedGroupLedger> {
-  return enqueueGroupSync(groupId, minSeq);
+export async function syncGroupLedgerThrough(groupId: string, minSeq: number): Promise<CachedGroupLedger> {
+  const auth = getAuthGeneration();
+  const entry = await enqueueGroupSync(groupId, minSeq);
+  if (getAuthGeneration() !== auth) throw new LedgerError("unauthenticated");
+  if (entry.lastSeq >= minSeq) return entry;
+  if (entry.blockedAtSeq !== null) throw new LedgerError("group_locked");
+  throw new LedgerError("invalid_wire", { cause: "Ledger stream did not reach the acknowledged fact" });
 }
 
 async function openContentRows<Row extends GroupExpenseContentRow>(
@@ -293,10 +298,12 @@ function unverifiedExpenseVersion(envelope: ExpenseEnvelope): DecryptedExpenseVe
 }
 
 export async function loadExpenseHistory(expenseId: string): Promise<ExpenseHistory> {
+  const auth = getAuthGeneration();
   const rows = await rpc("get_expense_history", { p_expense_id: expenseId }, decodeExpenseHistory);
   const entries = await Promise.all(
     rows.map(async (row) => ({ envelope: await toExpenseEnvelope(row), contentCt: row.contentCt })),
   );
+  if (getAuthGeneration() !== auth) throw new LedgerError("unauthenticated");
   entries.sort((a, b) => a.envelope.versionNo - b.envelope.versionNo);
   const authorKeys = await resolveAuthorKeys(
     entries.map(({ envelope }) => ({
@@ -304,12 +311,14 @@ export async function loadExpenseHistory(expenseId: string): Promise<ExpenseHist
       authorGeneration: envelope.authorGeneration,
     })),
   );
+  if (getAuthGeneration() !== auth) throw new LedgerError("unauthenticated");
   const versions: DecryptedExpenseVersion[] = [];
   const contents = new Map<number, ContentV1>();
   const contentHashes = new Map<number, Uint8Array>();
   for (const entry of entries) {
     const { envelope } = entry;
     const epochKeyValue = await epochKey(envelope.groupId, envelope.epoch);
+    if (getAuthGeneration() !== auth) throw new LedgerError("unauthenticated");
     if (!epochKeyValue) throw new LedgerError("group_locked");
     const author = authorKeys.get(
       authorCacheKey({ authorId: envelope.authorId, authorGeneration: envelope.authorGeneration }),
@@ -326,7 +335,9 @@ export async function loadExpenseHistory(expenseId: string): Promise<ExpenseHist
         // Tampered or undecodable content keeps the version without display data.
       }
     }
+    if (getAuthGeneration() !== auth) throw new LedgerError("unauthenticated");
   }
   const chainValid = await verifyExpenseChain(entries.map(({ envelope }) => envelope));
+  if (getAuthGeneration() !== auth) throw new LedgerError("unauthenticated");
   return { versions, contents, contentHashes, chainValid };
 }

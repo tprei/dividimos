@@ -456,6 +456,21 @@ export function decodeDirectoryKeyRows(
   return arrayOf(raw, path, decodeDirectoryKeyRow);
 }
 
+export function decodeRegisteredKeys(
+  raw: unknown,
+  path: Path = [],
+): ValidationResult<{ generation: number; deviceId: string }, WireIssue> {
+  if (!isRecord(raw)) return fail(path);
+  const keys = exactKeys(raw, ["generation", "deviceId"], path);
+  if (!keys.ok) return keys;
+  const generation = int(raw.generation, [...path, "generation"]);
+  if (!generation.ok) return generation;
+  if (generation.value < 1) return fail([...path, "generation"]);
+  const deviceId = id(raw.deviceId, [...path, "deviceId"]);
+  if (!deviceId.ok) return deviceId;
+  return ok({ generation: generation.value, deviceId: deviceId.value });
+}
+
 const UNSET_VERSION_HASH = new Uint8Array(32);
 
 export async function toExpenseEnvelope(wire: WireExpenseVersion): Promise<ExpenseEnvelope> {

@@ -16,7 +16,7 @@ import {
   type SettlementEnvelope,
   type SettlementVoidEnvelope,
 } from "@/lib/ledger/facts/envelope";
-import { emptyGroupLedgerState, type GroupLedgerState } from "@/lib/ledger/facts/fold";
+import { emptyGroupLedgerState, type GroupLedgerState, type SettlementFoldEntry } from "@/lib/ledger/facts/fold";
 import type { MoneyV1 } from "@/lib/ledger/facts/types";
 import { rpc } from "@/lib/sync/client";
 import { LedgerError } from "@/lib/sync/errors";
@@ -48,7 +48,7 @@ vi.mock("@/lib/sync/client", () => ({
 }));
 
 vi.mock("@/lib/sync/ledger-cache", () => ({
-  FOLD_VERSION: 1,
+  FOLD_VERSION: 2,
   saveGroupLedger: vi.fn(),
   loadExpenseEnvelopes: vi.fn(),
   saveContents: vi.fn(),
@@ -117,7 +117,7 @@ function respondWith(handlers: Record<string, () => unknown>): void {
 const ACKS = {
   append_expense_version: () => ({
     expenseId: EXPENSE,
-    versionNo: 1,
+    versionNo: lastCallArgs().p_version_no,
     ledgerVersion: 7,
     eventId: 41,
   }),
@@ -140,6 +140,36 @@ function baseState(): GroupLedgerState {
 
 function fakeLedger(entry: GroupLedgerState, blockedAtSeq: number | null = null): CachedGroupLedger {
   return { foldVersion: FOLD_VERSION, groupId: GROUP, lastSeq: entry.lastSeq, state: entry, blockedAtSeq };
+}
+
+function confirmedSettlement(): SettlementFoldEntry {
+  return {
+    seq: 8, settlementId: SETTLEMENT, operationId: OPERATION, fromKind: "user",
+    fromId: ME, toUserId: OTHER, authorId: ME, amountCents: 500, allowOverpay: false,
+    valid: true, reason: null, voided: false, voidSeq: null, voidedAt: null, voidedBy: null,
+  };
+}
+
+async function confirmedLedger(_groupId: string, seq: number): Promise<CachedGroupLedger> {
+  const folded = baseState();
+  folded.lastSeq = seq;
+  if (seq === 7) {
+    const { p_version_no: versionNo, p_lifecycle: lifecycle, p_version_hash: hash } = lastCallArgs();
+    if (typeof versionNo !== "number" || typeof hash !== "string" || (lifecycle !== "active" && lifecycle !== "deleted")) {
+      throw new Error("Missing expense slot");
+    }
+    folded.expenses.set(EXPENSE, {
+      creatorId: ME, v1AssignmentRoomId: null, lastVersionNo: versionNo, current: null,
+      invalidLatest: false, unsupported: false,
+      versions: [{ seq, versionNo, lifecycle, valid: true, reason: null, authorId: ME, versionHash: fromPgBytea(hash) }],
+    });
+  } else if (seq === 8) {
+    folded.settlements.set(SETTLEMENT, confirmedSettlement());
+  } else if (seq === 9) {
+    folded.settlements.set(SETTLEMENT, { ...confirmedSettlement(), voided: true, voidSeq: 9, voidedBy: ME });
+    folded.voidVerdicts.set(seq, { ok: true });
+  }
+  return fakeLedger(folded);
 }
 
 function newExpense(): { groupId: string; expenseId: string; clientId: string } {
@@ -217,7 +247,7 @@ async function seedExpenseAtVersion1() {
     creatorId: ME,
     v1AssignmentRoomId: null,
     lastVersionNo: 1,
-    versions: [{ versionNo: 1, valid: true, lifecycle: "active" }],
+    versions: [{ seq: 1, versionNo: 1, valid: true, reason: null, lifecycle: "active", authorId: ME }],
     current: {
       versionNo: 1,
       lifecycle: "active",
@@ -229,7 +259,6 @@ async function seedExpenseAtVersion1() {
     unsupported: false,
   });
   vi.mocked(syncGroupLedger).mockResolvedValue(fakeLedger(state));
-  vi.mocked(syncGroupLedgerThrough).mockResolvedValue(fakeLedger(state));
   vi.mocked(loadExpenseEnvelopes).mockResolvedValue([envelope]);
   vi.mocked(loadContents).mockResolvedValue(new Map([[EXPENSE, new Map([[1, content]])]]));
   return { envelope, opened, content };
@@ -259,7 +288,7 @@ describe("ledger-write", () => {
 
     state = baseState();
     vi.mocked(syncGroupLedger).mockResolvedValue(fakeLedger(state));
-    vi.mocked(syncGroupLedgerThrough).mockResolvedValue(fakeLedger(state));
+    vi.mocked(syncGroupLedgerThrough).mockImplementation(confirmedLedger);
     vi.mocked(loadExpenseEnvelopes).mockResolvedValue([]);
     vi.mocked(loadContents).mockResolvedValue(new Map());
     vi.mocked(loadExpenseHistory).mockRejectedValue(
@@ -474,7 +503,7 @@ describe("ledger-write", () => {
         header: HEADER,
         payload: PAYLOAD,
       }),
-    ).rejects.toMatchObject({ code: "invalid_payload", cause: "editor_not_allowed" });
+    ).rejects.toMatchObject({ code: "not_expense_party", cause: "editor_not_allowed" });
     expect(vi.mocked(rpc).mock.calls).toHaveLength(0);
     expect(vi.mocked(syncGroupLedgerThrough).mock.calls).toHaveLength(0);
   });
@@ -494,7 +523,7 @@ describe("ledger-write", () => {
         amountCents: 600,
         allowOverpay: false,
       }),
-    ).rejects.toMatchObject({ code: "invalid_payload", cause: "settlement_overpay" });
+    ).rejects.toMatchObject({ code: "amount_exceeds_debt", cause: "settlement_overpay" });
     expect(vi.mocked(rpc).mock.calls).toHaveLength(0);
 
     const ack = await appendSettlement({
@@ -519,18 +548,7 @@ describe("ledger-write", () => {
   });
 
   it("signs a settlement void for an unvoided settlement", async () => {
-    state.settlements.set(SETTLEMENT, {
-      settlementId: SETTLEMENT,
-      operationId: OPERATION,
-      fromKind: "user",
-      fromId: ME,
-      toUserId: OTHER,
-      authorId: ME,
-      amountCents: 500,
-      allowOverpay: false,
-      valid: true,
-      voided: false,
-    });
+    state.settlements.set(SETTLEMENT, confirmedSettlement());
 
     const ack = await appendSettlementVoid({ groupId: GROUP, settlementId: SETTLEMENT });
     expect(ack).toEqual({ ledgerVersion: 9, eventId: 43 });
@@ -552,6 +570,18 @@ describe("ledger-write", () => {
       signature: fromPgBytea(args.p_signature as string),
     };
     expect(await verifySettlementVoid(envelope, account.identityPublicRaw)).toBe(true);
+  });
+
+  it("rejects a void at its ack seq even after a later void folds successfully", async () => {
+    state.settlements.set(SETTLEMENT, confirmedSettlement());
+    const folded = baseState();
+    folded.lastSeq = 11;
+    folded.voidVerdicts.set(9, { ok: false, reason: "departed_member_net_change" });
+    folded.voidVerdicts.set(11, { ok: true });
+    folded.settlements.set(SETTLEMENT, { ...confirmedSettlement(), voided: true, voidSeq: 11 });
+    vi.mocked(syncGroupLedgerThrough).mockResolvedValue(fakeLedger(folded));
+    await expect(appendSettlementVoid({ groupId: GROUP, settlementId: SETTLEMENT }))
+      .rejects.toMatchObject({ code: "fact_rejected", cause: "departed_member_net_change" });
   });
 
   it("syncs before validating and waits for its own fact after the ack", async () => {
@@ -593,7 +623,7 @@ describe("ledger-write", () => {
       creatorId: null,
       v1AssignmentRoomId: null,
       lastVersionNo: 1,
-      versions: [{ versionNo: 1, valid: false, lifecycle: "active" }],
+      versions: [{ seq: 7, versionNo: 1, valid: false, reason: "bad_signature", lifecycle: "active", authorId: ME }],
       current: null,
       invalidLatest: true,
       unsupported: false,
@@ -601,7 +631,20 @@ describe("ledger-write", () => {
     vi.mocked(syncGroupLedgerThrough).mockResolvedValue(fakeLedger(folded));
     await expect(
       appendNewExpense({ ...newExpense(), header: HEADER, payload: PAYLOAD, assignmentRoomId: null, receiptAccessKey: null }),
-    ).rejects.toMatchObject({ code: "fact_rejected" });
+    ).rejects.toMatchObject({ code: "fact_rejected", cause: "bad_signature" });
+  });
+
+  it("does not confirm another author's version even when its identity and seq match the ack", async () => {
+    vi.mocked(syncGroupLedgerThrough).mockImplementation(async (groupId, seq) => {
+      const ledger = await confirmedLedger(groupId, seq);
+      const version = ledger.state.expenses.get(EXPENSE)?.versions[0];
+      if (version === undefined) throw new Error("Missing expense slot");
+      version.authorId = OTHER;
+      return ledger;
+    });
+    await expect(appendNewExpense({
+      ...newExpense(), header: HEADER, payload: PAYLOAD, assignmentRoomId: null, receiptAccessKey: null,
+    })).rejects.toMatchObject({ code: "invalid_wire" });
   });
 
   it("edits after an invalid latest version using the last stored slot and hash", async () => {
@@ -609,7 +652,9 @@ describe("ledger-write", () => {
     const entry = state.expenses.get(EXPENSE);
     if (!entry) throw new Error("seed missing");
     entry.lastVersionNo = 2;
-    entry.versions = [...entry.versions, { versionNo: 2, valid: false, lifecycle: "active" }];
+    entry.versions = [...entry.versions, {
+      seq: 2, versionNo: 2, valid: false, reason: "bad_signature", lifecycle: "active", authorId: ME,
+    }];
     entry.invalidLatest = true;
     const v2Invalid = { ...v1, versionNo: 2, prevHash: v1.versionHash, versionHash: randomBytes(32) };
     vi.mocked(loadExpenseEnvelopes).mockResolvedValue([v1, v2Invalid]);

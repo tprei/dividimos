@@ -468,7 +468,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger RPCs under forced loc
     if (settlementOutcome?.ok) {
       expect(state.settlementSeqs).toHaveLength(1);
     } else {
-      expect(settlementOutcome?.message).toBe("counterparty_not_member");
+      expect(settlementOutcome?.message).toBe("not_a_member");
       expect(state.settlementSeqs).toHaveLength(0);
     }
   });

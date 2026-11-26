@@ -26,6 +26,7 @@ import {
   loadExpenseHistory,
   loadMyExpenseContents,
   syncGroupLedger,
+  syncGroupLedgerThrough,
 } from "./ledger-read";
 
 const authState = vi.hoisted(() => ({ generation: 1 }));
@@ -322,6 +323,7 @@ function stateJson(state: GroupLedgerState): Record<string, unknown> {
     departedUserIds: [...state.departedUserIds],
     expenses: Object.fromEntries(state.expenses),
     settlements: Object.fromEntries(state.settlements),
+    voidVerdicts: Object.fromEntries(state.voidVerdicts),
     guestOwners: Object.fromEntries(state.guestOwners),
     guestClaims: Object.fromEntries(state.guestClaims),
     rawNets: Object.fromEntries(state.rawNets),
@@ -414,6 +416,14 @@ describe("ledger read", () => {
       await openSettlement(sealedSettlement!, sealEpochKey, identities.get(OTHER)!.identity.publicRaw),
     ]);
     expect(stateJson(resumed.state)).toEqual(stateJson(expected));
+  });
+
+  it("reports a blocked ack differently from a group-version gap with no fact", async () => {
+    wireFacts = [...(await buildMembershipFacts()), await buildExpenseAFact()];
+    await expect(syncGroupLedgerThrough(GROUP, 5)).rejects.toMatchObject({ code: "group_locked" });
+    await unlockEpoch();
+    await expect(syncGroupLedgerThrough(GROUP, 6)).rejects.toMatchObject({ code: "invalid_wire" });
+    await expect(syncGroupLedgerThrough(GROUP, 5)).resolves.toMatchObject({ lastSeq: 5 });
   });
 
   it("blocks facts signed by a key that contradicts this device's pin for that generation", async () => {

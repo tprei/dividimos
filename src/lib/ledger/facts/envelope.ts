@@ -159,6 +159,7 @@ export async function openExpenseMoney(
     groupId: envelope.groupId,
     expenseId: envelope.expenseId,
     versionNo: envelope.versionNo,
+    versionHash: envelope.versionHash,
     authorId: envelope.authorId,
     authorGeneration: envelope.authorGeneration,
     epoch: envelope.epoch,

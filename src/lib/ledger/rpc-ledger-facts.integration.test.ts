@@ -19,6 +19,7 @@ import {
   type TestUser,
 } from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
+import type { Database } from "@/types/database";
 
 type RpcResult<T> = { data: T | null; error: { message: string } | null };
 
@@ -197,7 +198,7 @@ function settlementArgs(
     moneyCt?: string;
     signature?: string;
   },
-): Record<string, unknown> {
+): Database["public"]["Functions"]["append_settlement"]["Args"] {
   return {
     p_group_id: groupId,
     p_settlement_id: input.settlementId ?? randomUUID(),
@@ -1239,6 +1240,11 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger fact RPCs", () => {
 
     it("denies non-parties and would-be guest debtors", async () => {
       const { groupId, guestId } = await setupSettlementGroup();
+      const args = settlementArgs(groupId, { fromId: dora.id, toUserId: alice.id });
+      const anonymous = await anonymousClient().rpc("append_settlement", args);
+      expect(anonymous.error?.message).toMatch(/permission denied/i);
+      await expect(expectRpcError(Promise.resolve(authenticateAs(dora).rpc("append_settlement", args))))
+        .resolves.toBe("not_a_member");
 
       await expect(
         expectRpcError(
@@ -1417,7 +1423,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger fact RPCs", () => {
       ).resolves.toBe("epoch_rotation_required");
     });
 
-    it("replays the stored ack for identical operations and refuses changed fields", async () => {
+    it("replays an operation at its original seq despite resealing, blocking and rotation", async () => {
       const { groupId } = await setupSettlementGroup();
       const operationId = randomUUID();
       const settlementId = randomUUID();
@@ -1437,21 +1443,28 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger fact RPCs", () => {
         }),
       );
       expect(first.eventId).not.toBeNull();
+      await withPg(async (db) => {
+        await db.query("update public.groups set ledger_version = ledger_version + 1, rotation_required_at = now() where id = $1", [groupId]);
+      });
+      await rpcOk(aliceClient, "block_user", { p_user_id: bruno.id });
 
       const replay = await rpcOk<SettlementResult>(
         brunoClient,
         "append_settlement",
         settlementArgs(groupId, {
-          settlementId,
+          settlementId: randomUUID(),
           operationId,
           fromId: bruno.id,
           toUserId: alice.id,
-          moneyCt,
-          signature,
         }),
-      );
+      ).finally(() => rpcOk(aliceClient, "unblock_user", { p_user_id: bruno.id }));
       expect(replay.eventId).toBeNull();
       expect(replay.settlementId).toBe(settlementId);
+      expect(replay.ledgerVersion).toBe(first.ledgerVersion);
+      const otherGroup = await setupEncryptedGroup(alice, [bruno]);
+      const wrongGroup = settlementArgs(otherGroup, { operationId, fromId: bruno.id, toUserId: alice.id });
+      await expect(expectRpcError(Promise.resolve(brunoClient.rpc("append_settlement", wrongGroup))))
+        .resolves.toBe("invalid_argument");
 
       await expect(
         expectRpcError(
@@ -1604,6 +1617,13 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger fact RPCs", () => {
     it("denies non-parties, non-members, double voids and stale generations", async () => {
       const groupId = await setupEncryptedGroup(alice, [bruno, carla]);
       const settlementId = await recordSettlement(groupId);
+      const args = { p_settlement_id: settlementId, p_author_generation: 1, p_signature: hex(64) };
+      const anonymous = await anonymousClient().rpc("append_settlement_void", args);
+      expect(anonymous.error?.message).toMatch(/permission denied/i);
+      await expect(expectRpcError(Promise.resolve(authenticateAs(dora).rpc("append_settlement_void", args))))
+        .resolves.toBe("not_a_member");
+      await expect(expectRpcError(Promise.resolve(aliceClient.rpc("append_settlement_void", { ...args, p_signature: hex(63) }))))
+        .resolves.toBe("invalid_argument");
 
       await expect(
         expectRpcError(

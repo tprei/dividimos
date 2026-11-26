@@ -49,7 +49,7 @@ import {
 } from "@/lib/e2ee/labels";
 import { safetyCode } from "@/lib/e2ee/safety-code";
 import { detectE2eeSupport } from "@/lib/e2ee/support";
-import { decodeDirectoryKeyRows, type DirectoryKeyRow } from "@/lib/sync/ledger-wire";
+import { decodeDirectoryKeyRows, decodeRegisteredKeys, type DirectoryKeyRow } from "@/lib/sync/ledger-wire";
 import { type ChangedIdentity, type ReshareTarget, reshareKey, useKeyStore } from "@/stores/key-store";
 import { getAuthGeneration, getSupabase, onAuthGenerationChange, rpc, rpcVoid } from "./client";
 import { LedgerError } from "./errors";
@@ -81,9 +81,6 @@ export type PendingReshareEntry = { groupId: string; userId: string; generation:
 export type RotationBlocker =
   | { code: "identity_changed" | "recipient_has_no_keys"; memberId: string | null }
   | { code: "rotate_rate_limited" };
-
-type RegisteredKeysResult = { generation: number; deviceId: string };
-
 type KeyringGroupState = { groupId: string; currentEpoch: number; rotationRequiredAt: string | null };
 
 type KeyringWrapRow = { groupId: string; epoch: number; sealed: string };
@@ -103,8 +100,6 @@ type GroupKeyringState = {
 };
 
 type MyGroupWrap = { epoch: number; sealed: string };
-
-const REGISTERED_KEYS_KEYS = ["generation", "deviceId"] as const;
 
 // get_account_keys takes at most 100 ids per request (C9).
 const ACCOUNT_KEYS_CHUNK = 100;
@@ -126,21 +121,6 @@ const GROUP_KEYRING_MEMBER_STATUSES = ["invited", "accepted"] as const;
 const MY_GROUP_WRAP_KEYS = ["epoch", "sealed"] as const;
 
 const EPOCH_PROOF_KEYS = ["groupId", "epoch", "creatorId", "creatorGeneration", "commitment", "signature"] as const;
-
-function decodeRegisteredKeys(
-  raw: unknown,
-  path: Path = [],
-): ValidationResult<RegisteredKeysResult, WireIssue> {
-  if (!isRecord(raw)) return fail(path);
-  const keys = exactKeys(raw, REGISTERED_KEYS_KEYS, path);
-  if (!keys.ok) return keys;
-  const generation = int(raw.generation, [...path, "generation"]);
-  if (!generation.ok) return generation;
-  if (generation.value < 1) return fail([...path, "generation"]);
-  const deviceId = id(raw.deviceId, [...path, "deviceId"]);
-  if (!deviceId.ok) return deviceId;
-  return ok({ generation: generation.value, deviceId: deviceId.value });
-}
 
 function decodeKeyringGroup(
   raw: unknown,
