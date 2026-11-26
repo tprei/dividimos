@@ -445,6 +445,7 @@ describe("GroupsListContent", () => {
     await waitFor(() => {
       expect(createGroup).toHaveBeenCalledWith("Viagem pra praia", []);
       expect(routerMock.push).toHaveBeenCalledWith("/app/groups/g-new");
+      expect(useKeyStore.getState().backupOfferGroupId).toBe("g-new");
     });
   });
 
@@ -469,6 +470,7 @@ describe("GroupsListContent", () => {
       expect(toast.error).toHaveBeenCalledWith(
         "O nome precisa ter de 1 a 80 caracteres.",
       );
+      expect(useKeyStore.getState().backupOfferGroupId).toBeNull();
     });
   });
 

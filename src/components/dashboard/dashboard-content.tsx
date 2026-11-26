@@ -10,6 +10,7 @@ import toast from "react-hot-toast";
 import { CounterpartyDialog } from "@/components/dashboard/counterparty-dialog";
 import { InvitationsCard } from "@/components/dashboard/invitations-card";
 import { HomeOpenRoomsCard } from "@/components/dashboard/open-rooms-card";
+import { useBackupOffer } from "@/components/keys/use-backup-offer";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { DebtRowButton } from "@/components/dashboard/debt-row";
 import {
@@ -80,6 +81,7 @@ export function DashboardContent() {
   const { accept, decline, pendingGroupId } = useInvitationActions();
   const router = useRouter();
   const { pendingRoomId, openRoom } = useOpenGroupRoom(me?.id ?? null);
+  const offer = useBackupOffer(me ? { id: me.id, handle: me.handle } : null);
   const [selectedDebt, setSelectedDebt] = useState<DebtRow | null>(null);
   const [debtAnchor, setDebtAnchor] = useState<HTMLElement | null>(null);
   /**
@@ -344,6 +346,7 @@ export function DashboardContent() {
           </Button>
         </div>
       </section>
+      {offer?.card}
       <InvitationsCard
         invitations={invitations}
         pendingGroupId={pendingGroupId}
@@ -500,6 +503,7 @@ export function DashboardContent() {
         <QuickChargeModal
           open
           onClose={() => setQuickChargeOpen(false)}
+          onChargeConfirmed={offer?.showAfterOrphanWrite}
           anchor={quickChargeAnchor}
         />
       )}

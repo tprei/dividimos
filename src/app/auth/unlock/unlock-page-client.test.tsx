@@ -26,12 +26,18 @@ vi.mock("@/lib/sync/keys", () => ({
   startWithoutBackup: () => mockStartWithoutBackup(),
   syncKeyrings: () => mockSyncKeyrings(),
 }));
+const supports = vi.fn<() => boolean>();
+const listBackups = vi.fn<() => Promise<{ id: string; createdAt: string }[]>>();
+const restore = vi.fn<() => Promise<{ kind: "ok" | "no_prf" | "cancelled" | "not_found" }>>();
+vi.mock("@/lib/e2ee/passkey-prf", () => ({ supportsPasskeyBackup: () => supports() }));
+vi.mock("@/lib/sync/account-backups", () => ({ listPasskeyBackups: () => listBackups(), restorePasskeyBackup: () => restore() }));
+const BACKUP = { id: "backup", createdAt: "2026-11-26T12:00:00.000Z" };
 
 vi.mock("@/hooks/use-haptics", () => ({
   haptics: { tap: vi.fn(), impact: vi.fn(), success: vi.fn(), error: vi.fn(), selectionChanged: vi.fn() },
 }));
 
-import { ledgerErrorMessage } from "@/lib/sync/errors";
+import { LedgerError, ledgerErrorMessage } from "@/lib/sync/errors";
 import { useKeyStore } from "@/stores/key-store";
 import UnlockPageClient from "./unlock-page-client";
 
@@ -45,6 +51,8 @@ describe("unlock page client", () => {
     });
     mockStartWithoutBackup.mockImplementation(async () => useKeyStore.getState().setStatus("ready"));
     mockSyncKeyrings.mockResolvedValue();
+    supports.mockReturnValue(true);
+    listBackups.mockResolvedValue([]);
   });
 
   it("starts without backup and continues once after the recovery action completes", async () => {
@@ -90,5 +98,45 @@ describe("unlock page client", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Continuar sem backup" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(ledgerErrorMessage(new Error("offline")));
     expect(mockRouter.replace).not.toHaveBeenCalled();
+  });
+
+  it("restores with the passkey and continues once to the safe destination", async () => {
+    listBackups.mockResolvedValue([BACKUP]);
+    restore.mockImplementation(async () => {
+      useKeyStore.getState().setStatus("ready");
+      return { kind: "ok" };
+    });
+    render(<UnlockPageClient userId="me" next="/app/groups/g1" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Usar chave de acesso" }));
+    await waitFor(() => expect(mockRouter.replace).toHaveBeenCalledExactlyOnceWith("/app/groups/g1"));
+    expect(restore).toHaveBeenCalledOnce();
+    expect(mockStartWithoutBackup).not.toHaveBeenCalled();
+  });
+
+  it("names a passkey failure and keeps the other ways in", async () => {
+    listBackups.mockResolvedValue([BACKUP]);
+    restore.mockResolvedValue({ kind: "not_found" });
+    render(<UnlockPageClient userId="me" next="/app" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Usar chave de acesso" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Não achamos uma chave de acesso do Dividimos aqui.");
+    expect(screen.getByRole("button", { name: "Aprovar em outro aparelho" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Continuar sem backup" })).toBeEnabled();
+    expect(mockRouter.replace).not.toHaveBeenCalled();
+  });
+
+  it("never offers the passkey where it can't run and treats a failed inventory as an error, not as none", async () => {
+    supports.mockReturnValue(false);
+    const view = render(<UnlockPageClient userId="me" next="/app" />);
+    await screen.findByRole("button", { name: "Continuar sem backup" });
+    expect(screen.queryByRole("button", { name: "Usar chave de acesso" })).not.toBeInTheDocument();
+    expect(listBackups).not.toHaveBeenCalled();
+    view.unmount();
+
+    supports.mockReturnValue(true);
+    listBackups.mockRejectedValue(new LedgerError("network"));
+    render(<UnlockPageClient userId="me" next="/app" />);
+    expect(await screen.findByRole("alert")).toHaveTextContent(ledgerErrorMessage(new LedgerError("network")));
+    expect(screen.queryByRole("button", { name: "Continuar sem backup" })).not.toBeInTheDocument();
+    expect(mockStartWithoutBackup).not.toHaveBeenCalled();
   });
 });

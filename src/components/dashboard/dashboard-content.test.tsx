@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { HostedAssignmentRoom, OpenAssignmentRoom } from "@/types/assignment-room";
 import type { GroupSnapshot, Me } from "@/types/ledger";
 import { useAppStore } from "@/stores/app-store";
@@ -44,14 +44,22 @@ vi.mock("@/components/settlement/pix-qr-modal", () => ({
 }));
 
 const quickProps = vi.hoisted(() => ({
-  current: null as { open: boolean } | null,
+  current: null as { open: boolean; onChargeConfirmed?: () => void } | null,
 }));
 vi.mock("@/components/dashboard/quick-charge-modal", () => ({
-  QuickChargeModal: (props: { open: boolean }) => {
+  QuickChargeModal: (props: { open: boolean; onChargeConfirmed?: () => void }) => {
     quickProps.current = props;
     return <div data-testid="quick-charge-modal" />;
   },
 }));
+
+const passkeySupport = vi.hoisted(() => vi.fn<() => boolean>());
+vi.mock("@/lib/e2ee/passkey-prf", () => ({ supportsPasskeyBackup: passkeySupport }));
+const accountBackups = vi.hoisted(() => ({
+  listPasskeyBackups: vi.fn<() => Promise<{ id: string; createdAt: string }[]>>(),
+  createPasskeyBackup: vi.fn(),
+}));
+vi.mock("@/lib/sync/account-backups", () => accountBackups);
 
 vi.mock("@/components/pwa/install-prompt", () => ({
   InstallPrompt: () => null,
@@ -243,6 +251,8 @@ describe("DashboardContent", () => {
     vi.clearAllMocks();
     pixProps.current = null;
     quickProps.current = null;
+    passkeySupport.mockReturnValue(true);
+    accountBackups.listPasskeyBackups.mockResolvedValue([]);
     useAppStore.getState().reset();
   });
 
@@ -568,12 +578,21 @@ describe("DashboardContent", () => {
     expect(screen.getByRole("button", { name: "Lembrete enviado" })).toBeDisabled();
   });
 
-  it("opens quick charge from the home actions when a Pix key exists", async () => {
+  it.each([
+    { case: "without a backup", supported: true, backups: [], offered: true },
+    { case: "with a backup", supported: true, backups: [{ id: "b1", createdAt: "2026-11-26T12:00:00.000Z" }], offered: false },
+    { case: "in the native apps", supported: false, backups: [], offered: false },
+  ])("opens quick charge and offers a backup passkey only after a confirmed charge, $case", async ({ supported, backups, offered }) => {
+    passkeySupport.mockReturnValue(supported);
+    accountBackups.listPasskeyBackups.mockResolvedValue(backups);
     seedStore([snapshot()], meWithPixKey);
     render(<DashboardContent />);
 
     fireEvent.click(screen.getByRole("button", { name: "Cobrar rápido" }));
     await waitFor(() => expect(quickProps.current?.open).toBe(true));
+    expect(screen.queryByRole("heading", { name: "Proteja suas contas" })).not.toBeInTheDocument();
+    await act(async () => quickProps.current?.onChargeConfirmed?.());
+    expect(screen.queryAllByRole("heading", { name: "Proteja suas contas" })).toHaveLength(offered ? 1 : 0);
   });
 
   it("does not claim success when the nudge reached nobody", async () => {

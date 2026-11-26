@@ -21,6 +21,7 @@ import { GroupAvatar } from "@/components/shared/group-avatar";
 import { GroupKeyringActions } from "@/components/keys/group-keyring-actions";
 import { KeyringRotationNotice } from "@/components/keys/keyring-rotation-notice";
 import { LockedGroupNotice } from "@/components/keys/locked-group-notice";
+import { useBackupOffer } from "@/components/keys/use-backup-offer";
 import { GroupExpensesSection } from "@/components/group/group-expenses-section";
 import { groupHeroLayoutId } from "@/components/group/group-hero";
 import { GroupInviteModal } from "@/components/group/group-invite-modal";
@@ -83,6 +84,7 @@ export function GroupDetailContent({ groupId }: { groupId: string }) {
   const [isDeclining, setIsDeclining] = useState(false);
   const hydrated = useAppStore((s) => s.hydrated);
   const meId = useAppStore((s) => s.me?.id ?? null);
+  const handle = useAppStore((s) => s.me?.handle ?? null);
   const snapshot = useAppStore((s) => s.groups[groupId]);
   const [loadError, setLoadError] = useState(false);
   const [tab, setTab] = useState(requestedTab !== null && TABS[requestedTab] ? requestedTab : "saldos");
@@ -108,6 +110,11 @@ export function GroupDetailContent({ groupId }: { groupId: string }) {
   const rotationRequired = useKeyStore((s) => s.rotationRequiredGroupIds.includes(groupId));
   const locked = useKeyStore((s) => s.lockedGroupIds.includes(groupId));
   const rotationBlocker = useKeyStore((s) => s.rotationBlockers[groupId]);
+  const offer = useBackupOffer(meId !== null && handle !== null ? { id: meId, handle } : null);
+  const showOffer = offer?.showAfterOrphanWrite;
+  const offerPending = useKeyStore((s) => s.backupOfferGroupId === groupId);
+  const soleMember = snapshot?.members.length === 1
+    && snapshot.members[0].userId === meId && snapshot.members[0].status === "accepted";
 
   const load = useCallback(() => {
     refreshGroup(groupId).catch((e: unknown) => {
@@ -148,6 +155,12 @@ export function GroupDetailContent({ groupId }: { groupId: string }) {
   useEffect(() => {
     if (rotationRequired) rotate();
   }, [rotationRequired, rotate]);
+
+  useEffect(() => {
+    if (!offerPending || !soleMember || !showOffer) return;
+    useKeyStore.getState().setBackupOfferGroupId(null);
+    showOffer();
+  }, [offerPending, soleMember, showOffer]);
 
   const readPending = read.status === "idle" || read.status === "loading";
   if (!hydrated || (!snapshot && !loadError && readPending)) {
@@ -386,6 +399,7 @@ export function GroupDetailContent({ groupId }: { groupId: string }) {
               )}
               {isGroupArchived(snapshot) && <ArchivedGroupBanner groupId={groupId} kind="group" />}
               <GroupKeyringActions key={groupId} groupId={groupId} variant="group" />
+              {offer?.card && <div className="mt-5">{offer.card}</div>}
 
               {isAcceptedMember && meId !== null && !locked && (
                 <OpenRoomsCard
