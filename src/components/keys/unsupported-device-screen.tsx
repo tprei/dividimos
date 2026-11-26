@@ -13,7 +13,7 @@ export interface UnsupportedDeviceScreenProps {
 const COPY: Record<UnsupportedPlatform, { title: string; body: string; how: string }> = {
   ios: {
     title: "Atualize o iOS",
-    body: "Para proteger suas contas com criptografia, o Dividimos precisa do iOS 17 ou mais novo.",
+    body: "Para proteger suas contas com criptografia, o Dividimos precisa do iOS 18.4 ou mais novo.",
     how: "A atualização fica em Ajustes › Geral › Atualização de Software.",
   },
   android: {
