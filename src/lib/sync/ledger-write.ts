@@ -108,7 +108,7 @@ async function freshState(groupId: string): Promise<CachedGroupLedger> {
   return ledger;
 }
 
-const RECEIPT_ACCESS_KEY = /^[0-9]{44}$/;
+export const RECEIPT_ACCESS_KEY = /^[0-9]{44}$/;
 
 function assertConfirmed(reason: FactInvalidReason | null | undefined): void {
   if (reason === undefined) throw new LedgerError("invalid_wire", { cause: "Acknowledged fact is missing from the verified fold" });

@@ -1,0 +1,146 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { useAppStore } from "@/stores/app-store";
+import type { ExpenseHeader, ExpensePayload, Me } from "@/types/ledger";
+import { rpc } from "./client";
+import { createExpense } from "./encrypted-expense-mutations";
+import { LedgerError } from "./errors";
+import { newGroupKeyring, syncKeyrings } from "./keys";
+import { notify } from "./mutations";
+import { createFirstGroupExpense, type FirstExpenseDraft } from "./new-expense-group";
+
+vi.mock("./client", () => ({ rpc: vi.fn(), getAuthGeneration: () => 1 }));
+vi.mock("./encrypted-expense-mutations", () => ({ createExpense: vi.fn() }));
+vi.mock("./keys", () => ({ newGroupKeyring: vi.fn(), syncKeyrings: vi.fn() }));
+vi.mock("./mutations", () => ({ notify: vi.fn() }));
+
+const ANA = "00000000-0000-4000-8000-000000000001";
+const BRUNO = "00000000-0000-4000-8000-000000000002";
+const CARLA = "00000000-0000-4000-8000-000000000003";
+const AT = "2026-11-26T10:00:00.000Z";
+
+const draft: FirstExpenseDraft = {
+  groupId: "20000000-0000-4000-8000-000000000001", clientId: "30000000-0000-4000-8000-000000000001", ownerId: ANA,
+  groupName: "Viagem", memberIds: [BRUNO],
+};
+
+const header: ExpenseHeader = {
+  occurredOn: "2026-11-26", title: "Almoço", merchantName: null, expenseType: "single_amount", totalCents: 1000,
+  serviceFeeBasisPoints: 0, fixedFeeCents: 0,
+};
+
+const payload: ExpensePayload = {
+  items: [], participants: [{ kind: "user", userId: ANA }, { kind: "user", userId: BRUNO }], shares: [500, 500],
+  payers: [{ participantIndex: 0, amountCents: 1000 }], itemAssignments: null,
+};
+
+const me: Me = {
+  id: ANA, handle: "ana", name: "Ana", avatarUrl: null, isBot: false, email: "ana@example.com", pixKeyType: null,
+  pixKeyHint: null, onboarded: true, notificationPreferences: {},
+};
+
+const commit = vi.fn(async () => undefined);
+const ack = { groupId: draft.groupId, ledgerVersion: 4, eventId: 12, expenseId: draft.clientId, versionNo: 1 };
+
+function createdGroup(input: { name?: string; invited?: string[] } = {}): Record<string, unknown> {
+  const facts = [ANA, ...input.invited ?? [BRUNO]].map((userId, index) => ({
+    kind: "membership", seq: index + 1, groupId: draft.groupId, userId, change: index === 0 ? "accepted" : "invited", createdAt: AT,
+  }));
+  return {
+    get_group_ledger_metadata: { group: { id: draft.groupId, kind: "group", name: input.name ?? "Viagem", creatorId: ANA } },
+    get_ledger_since: {
+      facts: [...facts, { kind: "membership", seq: 9, groupId: draft.groupId, userId: CARLA, change: "invited", createdAt: "2026-11-27" }],
+      ledgerVersion: 9, hasMore: false,
+    },
+    get_group_keyring_proofs: [{ groupId: draft.groupId, epoch: 1, creatorId: ANA }],
+  };
+}
+
+function respond(answers: Record<string, unknown>): void {
+  vi.mocked(rpc).mockImplementation(async (name: string) => {
+    const answer = answers[name];
+    if (answer instanceof Error) throw answer;
+    if (answer === undefined) throw new Error(`unexpected rpc ${name}`);
+    return answer;
+  });
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  useAppStore.getState().reset();
+  useAppStore.setState({ me });
+  vi.mocked(newGroupKeyring).mockResolvedValue({
+    groupId: draft.groupId, wraps: [], commit,
+    proof: {
+      groupId: draft.groupId, epoch: 1, creatorId: ANA, creatorGeneration: 1, commitment: new Uint8Array(32),
+      signature: new Uint8Array(64),
+    },
+  });
+  vi.mocked(createExpense).mockResolvedValue(ack);
+});
+
+describe("createFirstGroupExpense", () => {
+  it("refuses a draft it could not save before any group exists", async () => {
+    const outsider = { ...payload, participants: [{ kind: "user" as const, userId: ANA }, { kind: "user" as const, userId: CARLA }] };
+    const refusals: Array<[{ draft: FirstExpenseDraft; header: ExpenseHeader; payload: ExpensePayload }, string]> = [
+      [{ draft: { ...draft, ownerId: BRUNO }, header, payload }, "invalid_argument"],
+      [{ draft, header: { ...header, receiptAccessKey: "1234" }, payload }, "invalid_argument"],
+      [{ draft, header, payload: { ...payload, shares: [500, 400] } }, "invalid_payload"],
+      [{ draft, header, payload: outsider }, "participant_not_member"],
+      [{ draft: { ...draft, ownerId: ANA, memberIds: [BRUNO, CARLA] }, header, payload: {
+        ...payload, participants: [{ kind: "user", userId: BRUNO }, { kind: "user", userId: CARLA }],
+      } }, "creator_not_participant"],
+    ];
+    for (const [input, code] of refusals) {
+      await expect(createFirstGroupExpense(input)).rejects.toMatchObject({ code });
+    }
+    expect(newGroupKeyring).not.toHaveBeenCalled();
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it("creates the group with its proven epoch before saving the expense under the draft ids", async () => {
+    respond({ create_group: { groupId: draft.groupId, ledgerVersion: 2, eventId: 11 } });
+
+    await expect(createFirstGroupExpense({ draft, header, payload })).resolves.toEqual(ack);
+
+    expect(rpc).toHaveBeenCalledWith("create_group", {
+      p_group_id: draft.groupId, p_name: "Viagem", p_member_ids: [BRUNO], p_wraps: [],
+      p_commitment: `\\x${"00".repeat(32)}`, p_signature: `\\x${"00".repeat(64)}`, p_creator_generation: 1,
+    }, expect.any(Function));
+    expect(commit).toHaveBeenCalledTimes(1);
+    expect(notify).toHaveBeenCalledWith(11);
+    expect(createExpense).toHaveBeenCalledWith({ groupId: draft.groupId, clientId: draft.clientId, header, payload });
+  });
+
+  it("adopts the group an earlier attempt created instead of minting over it", async () => {
+    respond({ create_group: new LedgerError("invalid_argument"), ...createdGroup() });
+
+    await expect(createFirstGroupExpense({ draft, header, payload })).resolves.toEqual(ack);
+
+    expect(commit).not.toHaveBeenCalled();
+    expect(syncKeyrings).toHaveBeenCalledTimes(1);
+    expect(notify).not.toHaveBeenCalled();
+    expect(createExpense).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the server's refusal when the existing group is not this draft's", async () => {
+    for (const other of [createdGroup({ name: "Outra viagem" }), createdGroup({ invited: [BRUNO, CARLA] })]) {
+      const refusal = new LedgerError("invalid_argument");
+      respond({ ...other, create_group: refusal });
+      await expect(createFirstGroupExpense({ draft, header, payload })).rejects.toBe(refusal);
+    }
+    respond({ create_group: new LedgerError("invalid_argument"), get_group_ledger_metadata: new LedgerError("not_a_member") });
+    await expect(createFirstGroupExpense({ draft, header, payload })).rejects.toMatchObject({ code: "invalid_argument" });
+    expect(syncKeyrings).not.toHaveBeenCalled();
+    expect(createExpense).not.toHaveBeenCalled();
+  });
+
+  it("reports that the group exists when its first expense fails", async () => {
+    respond({ create_group: { groupId: draft.groupId, ledgerVersion: 2, eventId: null } });
+    const failure = new LedgerError("network");
+    vi.mocked(createExpense).mockRejectedValue(failure);
+
+    await expect(createFirstGroupExpense({ draft, header, payload }))
+      .rejects.toMatchObject({ code: "group_created_expense_failed", cause: failure });
+    expect(commit).toHaveBeenCalledTimes(1);
+  });
+});

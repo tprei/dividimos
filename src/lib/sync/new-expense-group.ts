@@ -1,0 +1,123 @@
+import { toPgBytea } from "@/lib/e2ee/bytes";
+import { decodeMutationAck } from "@/lib/ledger/decode";
+import { decodeGroupLedgerMetadata } from "@/lib/ledger/decode-group-overview";
+import { buildFactPayloads } from "@/lib/ledger/facts/build";
+import { useAppStore } from "@/stores/app-store";
+import type { ExpenseHeader, ExpensePayload } from "@/types/ledger";
+import { getAuthGeneration, rpc } from "./client";
+import { createExpense, type ExpenseMutationAck } from "./encrypted-expense-mutations";
+import { LedgerError } from "./errors";
+import { decodeEpochProofs } from "./keyring-wire";
+import { newGroupKeyring, syncKeyrings } from "./keys";
+import { decodeLedgerSince } from "./ledger-wire";
+import { RECEIPT_ACCESS_KEY } from "./ledger-write";
+import { notify } from "./mutations";
+
+/** Minted once per save intent and kept with the draft, so every retry names the same group and expense. */
+export type FirstExpenseDraft = {
+  groupId: string;
+  clientId: string;
+  ownerId: string;
+  groupName: string;
+  memberIds: string[];
+};
+
+const MAX_GROUP_INVITEES = 50;
+
+function assertSession(auth: number): void {
+  if (getAuthGeneration() !== auth) throw new LedgerError("unauthenticated");
+}
+
+/** Everything that would refuse the expense once its group exists, checked before the group is created. */
+function assertFirstExpense(input: { draft: FirstExpenseDraft; header: ExpenseHeader; payload: ExpensePayload }): void {
+  const { draft, header, payload } = input;
+  const me = useAppStore.getState().me;
+  if (me === null) throw new LedgerError("unauthenticated");
+  if (me.id !== draft.ownerId || draft.memberIds.length > MAX_GROUP_INVITEES) throw new LedgerError("invalid_argument");
+  const receipt = header.receiptAccessKey ?? null;
+  if (receipt !== null && !RECEIPT_ACCESS_KEY.test(receipt)) throw new LedgerError("invalid_argument");
+  const built = buildFactPayloads({ header, payload, assignmentRoomId: null, mintGuestId: () => crypto.randomUUID() });
+  if (!built.ok) throw new LedgerError("invalid_payload", { cause: built.issue });
+  const scope = new Set([draft.ownerId, ...draft.memberIds]);
+  const userIds = built.value.money.participants.flatMap((participant) =>
+    participant.kind === "user" ? [participant.userId] : []);
+  if (!userIds.includes(draft.ownerId)) throw new LedgerError("creator_not_participant");
+  if (userIds.some((userId) => !scope.has(userId))) throw new LedgerError("participant_not_member");
+}
+
+/**
+ * A group id the server already holds belongs to this draft only while the
+ * group still records what the draft asked for when it was created: owner,
+ * name, the invitations of that same transaction, and the owner's epoch 1.
+ * Then this device adopts the uploaded wrap instead of minting a key.
+ */
+async function adoptDraftGroup(input: { draft: FirstExpenseDraft; refusal: LedgerError; auth: number }): Promise<void> {
+  const { draft, refusal, auth } = input;
+  const [meta, page, proofs] = await Promise.all([
+    rpc("get_group_ledger_metadata", { p_group_id: draft.groupId }, decodeGroupLedgerMetadata),
+    rpc("get_ledger_since", { p_group_id: draft.groupId, p_after_seq: 0 }, decodeLedgerSince),
+    rpc("get_group_keyring_proofs", { p_group_id: draft.groupId }, decodeEpochProofs),
+  ]).catch(() => {
+    throw refusal;
+  });
+  assertSession(auth);
+  const memberships = page.facts.flatMap((fact) => (fact.kind === "membership" ? [fact] : []));
+  const [opened] = memberships;
+  const invited = memberships
+    .filter(({ change, createdAt }) => change === "invited" && createdAt === opened?.createdAt)
+    .map(({ userId }) => userId)
+    .sort();
+  const intended = [...new Set(draft.memberIds)].filter((userId) => userId !== draft.ownerId).sort();
+  const sameIntent = meta.group.kind === "group" && meta.group.creatorId === draft.ownerId &&
+    meta.group.name === draft.groupName.trim() && opened?.userId === draft.ownerId && opened.change === "accepted" &&
+    invited.join(",") === intended.join(",") &&
+    proofs.some(({ epoch, creatorId }) => epoch === 1 && creatorId === draft.ownerId);
+  if (!sameIntent) throw refusal;
+  await syncKeyrings();
+}
+
+async function createDraftGroup(draft: FirstExpenseDraft, auth: number): Promise<void> {
+  const keyring = await newGroupKeyring({ groupId: draft.groupId, memberIds: draft.memberIds });
+  assertSession(auth);
+  let eventId: number | null;
+  try {
+    ({ eventId } = await rpc("create_group", {
+      p_group_id: draft.groupId,
+      p_name: draft.groupName,
+      p_member_ids: draft.memberIds,
+      p_wraps: keyring.wraps,
+      p_commitment: toPgBytea(keyring.proof.commitment),
+      p_signature: toPgBytea(keyring.proof.signature),
+      p_creator_generation: keyring.proof.creatorGeneration,
+    }, decodeMutationAck));
+  } catch (error) {
+    if (!(error instanceof LedgerError) || error.code !== "invalid_argument") throw error;
+    await adoptDraftGroup({ draft, refusal: error, auth });
+    return;
+  }
+  assertSession(auth);
+  await keyring.commit();
+  notify(eventId);
+}
+
+/**
+ * Creates the draft's group with a proven epoch 1 and then saves its first
+ * expense through the ordinary append. Once the group exists, a failed save
+ * leaves it in place and reports that the expense can be saved again there.
+ */
+export async function createFirstGroupExpense(input: {
+  draft: FirstExpenseDraft;
+  header: ExpenseHeader;
+  payload: ExpensePayload;
+}): Promise<ExpenseMutationAck> {
+  const { draft, header, payload } = input;
+  const auth = getAuthGeneration();
+  assertFirstExpense(input);
+  await createDraftGroup(draft, auth);
+  try {
+    return await createExpense({ groupId: draft.groupId, clientId: draft.clientId, header, payload });
+  } catch (error) {
+    if (getAuthGeneration() !== auth) throw error;
+    throw new LedgerError("group_created_expense_failed", { cause: error });
+  }
+}
