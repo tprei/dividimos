@@ -15,6 +15,7 @@ import type {
 import type {
   ContentV1,
   DecryptedExpenseVersion,
+  DecryptedFact,
   DecryptedSettlement,
   DecryptedSettlementVoid,
   MoneyV1,
@@ -30,6 +31,7 @@ import {
 import type { ExpenseHeader, ExpensePayload } from "@/types/ledger";
 import { getAuthGeneration, rpc } from "@/lib/sync/client";
 import { LedgerError, type LedgerErrorCode } from "@/lib/sync/errors";
+import { publishLedgerOverlay } from "@/lib/sync/encrypted-ledger-refresh";
 import {
   loadContents,
   loadExpenseEnvelopes,
@@ -43,9 +45,11 @@ import {
   settlementArgs,
   settlementVoidArgs,
   type ExpenseAppendAck,
+  type ExpenseVersionArgs,
   type SettlementAppendAck,
   type SettlementVoidAck,
 } from "@/lib/sync/ledger-append-args";
+import { stageLedgerFact } from "@/lib/sync/ledger-optimistic";
 import {
   loadExpenseHistory,
   syncGroupLedger,
@@ -67,6 +71,7 @@ export type AppendNewExpenseInput = {
 export type AppendExpenseEditInput = {
   expenseId: string;
   groupId: string;
+  expectedVersionNo: number;
   header: ExpenseHeader;
   payload: ExpensePayload;
 };
@@ -123,6 +128,55 @@ async function confirmExpenseVersion(sealed: SealedExpenseVersion, ack: ExpenseA
   return ack;
 }
 
+function showOverlay(groupId: string): void {
+  // The overlay only previews; the read after every write publishes what the server kept.
+  publishLedgerOverlay(groupId).catch(() => undefined);
+}
+
+/**
+ * Shows the sealed fact over the confirmed fold while it is appended and
+ * confirmed. A refused or unconfirmed fact leaves the store at once; a
+ * confirmed one stays shown until the next read publishes the real fold.
+ */
+async function appendStaged<T>(input: {
+  groupId: string;
+  fact: DecryptedFact;
+  content?: ContentV1;
+  append: () => Promise<T>;
+}): Promise<T> {
+  const unstage = stageLedgerFact(input.groupId, input.fact, input.content);
+  showOverlay(input.groupId);
+  try {
+    const confirmed = await input.append();
+    unstage();
+    return confirmed;
+  } catch (error) {
+    unstage();
+    showOverlay(input.groupId);
+    throw error;
+  }
+}
+
+function appendExpenseVersion(input: {
+  auth: number;
+  candidate: DecryptedExpenseVersion;
+  content: ContentV1;
+  sealed: SealedExpenseVersion;
+  args: ExpenseVersionArgs;
+}): Promise<ExpenseAppendAck> {
+  assertWriteSession(input.auth);
+  return appendStaged({
+    groupId: input.sealed.groupId,
+    fact: input.candidate,
+    content: input.content,
+    append: async () => {
+      const ack = await rpc("append_expense_version", input.args, decodeExpenseAppendAck);
+      assertWriteSession(input.auth);
+      return confirmExpenseVersion(input.sealed, ack);
+    },
+  });
+}
+
 function assertWriteSession(auth: number): void {
   if (getAuthGeneration() !== auth) throw new LedgerError("unauthenticated");
 }
@@ -173,6 +227,20 @@ function assertValid(verdict: FactValidation): void {
   if (!verdict.ok) throw new LedgerError(PREFLIGHT_CODES[verdict.reason] ?? "invalid_payload", { cause: verdict.reason });
 }
 
+/**
+ * An expense id this author already created is a retry the server acks with
+ * the original append, so the fold as it stands now must not refuse it.
+ */
+function assertNewOrRetried(state: GroupLedgerState, candidate: DecryptedExpenseVersion): void {
+  const prior = state.expenses.get(candidate.expenseId);
+  if (prior === undefined) {
+    assertValid(validateExpenseVersion(state, candidate));
+    return;
+  }
+  const original = prior.versions.find(({ versionNo }) => versionNo === 1);
+  if (original?.authorId !== candidate.authorId) throw new LedgerError("invalid_argument");
+}
+
 function userIdsOf(money: MoneyV1): string[] {
   const ids: string[] = [];
   for (const participant of money.participants) {
@@ -207,7 +275,8 @@ function carryOverMoney(current: ExpenseCurrentVersion): MoneyV1 {
   return decoded.value;
 }
 
-async function carriedContent(expenseId: string, versionNo: number): Promise<ContentV1> {
+async function carriedContent(input: { groupId: string; expenseId: string; versionNo: number }): Promise<ContentV1> {
+  const { groupId, expenseId, versionNo } = input;
   const auth = getAuthGeneration();
   const content = (await loadContents([expenseId])).get(expenseId)?.get(versionNo);
   if (content !== undefined) return content;
@@ -222,6 +291,7 @@ async function carriedContent(expenseId: string, versionNo: number): Promise<Con
     cachedEnvelope === undefined ||
     version === undefined ||
     version.expenseId !== expenseId ||
+    version.groupId !== groupId ||
     fromHistory === undefined ||
     historyHash === undefined ||
     !equalBytes(historyHash, cachedEnvelope.contentHash)
@@ -326,7 +396,7 @@ async function appendNewExpenseOnce(input: AppendNewExpenseInput, auth: number):
     money: built.value.money,
     moneyJson: encodeMoneyV1(built.value.money),
   });
-  assertValid(validateExpenseVersion(ledger.state, candidate));
+  assertNewOrRetried(ledger.state, candidate);
 
   const sealed = await sealExpenseVersion({
     metadata: expenseVersionMetadata(candidate),
@@ -342,19 +412,17 @@ async function appendNewExpenseOnce(input: AppendNewExpenseInput, auth: number):
       ? undefined
       : await hmacSha256(account.receiptDigestKey, utf8(input.receiptAccessKey));
 
-  assertWriteSession(auth);
-  const ack = await rpc(
-    "append_expense_version",
-    expenseVersionArgs(sealed, {
+  return appendExpenseVersion({
+    auth,
+    candidate,
+    content: built.value.content,
+    sealed,
+    args: expenseVersionArgs(sealed, {
       clientId: input.clientId,
       guestIds: guestIdsOf(built.value.money),
       receiptDigest,
     }),
-    decodeExpenseAppendAck,
-  );
-
-  assertWriteSession(auth);
-  return confirmExpenseVersion(sealed, ack);
+  });
 }
 
 export function appendExpenseEdit(input: AppendExpenseEditInput): Promise<ExpenseAppendAck> {
@@ -365,6 +433,7 @@ async function appendExpenseEditOnce(input: AppendExpenseEditInput, auth: number
   const account = accountOrThrow();
   const ledger = await freshState(input.groupId);
   const { current, lastVersionNo } = currentEntry(ledger.state, input.expenseId);
+  if (lastVersionNo !== input.expectedVersionNo) throw new LedgerError("stale_version");
   const built = buildFactPayloads({
     header: input.header,
     payload: input.payload,
@@ -400,18 +469,16 @@ async function appendExpenseEditOnce(input: AppendExpenseEditInput, auth: number
     prevHash,
   });
 
-  assertWriteSession(auth);
-  const ack = await rpc(
-    "append_expense_version",
-    expenseVersionArgs(sealed, {
-      expectedVersionNo: lastVersionNo,
+  return appendExpenseVersion({
+    auth,
+    candidate,
+    content: built.value.content,
+    sealed,
+    args: expenseVersionArgs(sealed, {
+      expectedVersionNo: input.expectedVersionNo,
       guestIds: guestIdsOf(built.value.money),
     }),
-    decodeExpenseAppendAck,
-  );
-
-  assertWriteSession(auth);
-  return confirmExpenseVersion(sealed, ack);
+  });
 }
 
 async function appendLifecycleVersion(input: {
@@ -442,7 +509,7 @@ async function appendLifecycleVersion(input: {
   assertValid(validateExpenseVersion(ledger.state, candidate));
 
   assertWriteSession(auth);
-  const content = await carriedContent(input.expenseId, current.versionNo);
+  const content = await carriedContent({ groupId: input.groupId, expenseId: input.expenseId, versionNo: current.versionNo });
   const prevHash = await lastStoredVersionHash(input.expenseId, lastVersionNo);
   const sealed = await sealExpenseVersion({
     metadata: expenseVersionMetadata(candidate),
@@ -453,18 +520,16 @@ async function appendLifecycleVersion(input: {
     prevHash,
   });
 
-  assertWriteSession(auth);
-  const ack = await rpc(
-    "append_expense_version",
-    expenseVersionArgs(sealed, {
+  return appendExpenseVersion({
+    auth,
+    candidate,
+    content,
+    sealed,
+    args: expenseVersionArgs(sealed, {
       expectedVersionNo: lastVersionNo,
       guestIds: guestIdsOf(money),
     }),
-    decodeExpenseAppendAck,
-  );
-
-  assertWriteSession(auth);
-  return confirmExpenseVersion(sealed, ack);
+  });
 }
 
 export function appendExpenseDeletion(input: AppendExpenseDeletionInput): Promise<ExpenseAppendAck> {
@@ -530,19 +595,20 @@ async function appendSettlementOnce(input: AppendSettlementInput, auth: number):
   });
 
   assertWriteSession(auth);
-  const ack = await rpc(
-    "append_settlement",
-    settlementArgs(sealed),
-    decodeSettlementAppendAck,
-  );
-
-  assertWriteSession(auth);
-  const { state } = await syncGroupLedgerThrough(input.groupId, ack.ledgerVersion);
-  const record = state.settlements.get(ack.settlementId);
-  assertConfirmed(record?.seq === ack.ledgerVersion && record.operationId === sealed.operationId &&
-    record.authorId === sealed.authorId && record.fromKind === sealed.fromKind && record.fromId === sealed.fromId &&
-    record.toUserId === sealed.toUserId ? record.reason : undefined);
-  return ack;
+  return appendStaged({
+    groupId: input.groupId,
+    fact: candidate,
+    append: async () => {
+      const ack = await rpc("append_settlement", settlementArgs(sealed), decodeSettlementAppendAck);
+      assertWriteSession(auth);
+      const { state } = await syncGroupLedgerThrough(input.groupId, ack.ledgerVersion);
+      const record = state.settlements.get(ack.settlementId);
+      assertConfirmed(record?.seq === ack.ledgerVersion && record.operationId === sealed.operationId &&
+        record.authorId === sealed.authorId && record.fromKind === sealed.fromKind && record.fromId === sealed.fromId &&
+        record.toUserId === sealed.toUserId ? record.reason : undefined);
+      return ack;
+    },
+  });
 }
 
 export function appendSettlementVoid(input: AppendSettlementVoidInput): Promise<SettlementVoidAck> {
@@ -578,17 +644,18 @@ async function appendSettlementVoidOnce(input: AppendSettlementVoidInput, auth: 
   });
 
   assertWriteSession(auth);
-  const ack = await rpc(
-    "append_settlement_void",
-    settlementVoidArgs(sealed),
-    decodeSettlementVoidAck,
-  );
-
-  assertWriteSession(auth);
-  const { state } = await syncGroupLedgerThrough(input.groupId, ack.ledgerVersion);
-  const verdict = state.voidVerdicts.get(ack.ledgerVersion);
-  if (verdict?.ok === false) assertConfirmed(verdict.reason);
-  const record = state.settlements.get(input.settlementId);
-  assertConfirmed(verdict?.ok && record?.voidSeq === ack.ledgerVersion && record.voidedBy === account.userId ? null : undefined);
-  return ack;
+  return appendStaged({
+    groupId: input.groupId,
+    fact: candidate,
+    append: async () => {
+      const ack = await rpc("append_settlement_void", settlementVoidArgs(sealed), decodeSettlementVoidAck);
+      assertWriteSession(auth);
+      const { state } = await syncGroupLedgerThrough(input.groupId, ack.ledgerVersion);
+      const verdict = state.voidVerdicts.get(ack.ledgerVersion);
+      if (verdict?.ok === false) assertConfirmed(verdict.reason);
+      const record = state.settlements.get(input.settlementId);
+      assertConfirmed(verdict?.ok && record?.voidSeq === ack.ledgerVersion && record.voidedBy === account.userId ? null : undefined);
+      return ack;
+    },
+  });
 }

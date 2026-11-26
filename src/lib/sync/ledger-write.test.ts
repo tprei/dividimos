@@ -19,6 +19,7 @@ import {
 import { emptyGroupLedgerState, type GroupLedgerState, type SettlementFoldEntry } from "@/lib/ledger/facts/fold";
 import type { MoneyV1 } from "@/lib/ledger/facts/types";
 import { rpc } from "@/lib/sync/client";
+import { publishLedgerOverlay } from "@/lib/sync/encrypted-ledger-refresh";
 import { LedgerError } from "@/lib/sync/errors";
 import {
   FOLD_VERSION,
@@ -27,6 +28,7 @@ import {
   type CachedGroupLedger,
 } from "@/lib/sync/ledger-cache";
 import { loadExpenseHistory, syncGroupLedger, syncGroupLedgerThrough } from "@/lib/sync/ledger-read";
+import { optimisticLedgerState } from "@/lib/sync/ledger-optimistic";
 import { currentEpochKey } from "@/lib/sync/keys";
 import {
   appendExpenseDeletion,
@@ -68,6 +70,10 @@ vi.mock("@/lib/sync/keys", () => ({
   currentEpochKey: vi.fn(),
   epochKey: vi.fn(),
   withCurrentEpoch: (_groupId: string, write: () => Promise<unknown>) => write(),
+}));
+
+vi.mock("@/lib/sync/encrypted-ledger-refresh", () => ({
+  publishLedgerOverlay: vi.fn(async () => undefined),
 }));
 
 const ME = "11111111-1111-4111-8111-111111111111";
@@ -417,6 +423,7 @@ describe("ledger-write", () => {
     await appendExpenseEdit({
       expenseId: EXPENSE,
       groupId: GROUP,
+      expectedVersionNo: 1,
       header: { ...HEADER, title: "Jantar" },
       payload: PAYLOAD,
     });
@@ -504,6 +511,7 @@ describe("ledger-write", () => {
       appendExpenseEdit({
         expenseId: EXPENSE,
         groupId: GROUP,
+        expectedVersionNo: 1,
         header: HEADER,
         payload: PAYLOAD,
       }),
@@ -665,7 +673,7 @@ describe("ledger-write", () => {
     vi.mocked(loadExpenseEnvelopes).mockResolvedValue([v1, v2Invalid]);
     vi.mocked(rpc).mockClear();
 
-    await appendExpenseEdit({ expenseId: EXPENSE, groupId: GROUP, header: HEADER, payload: PAYLOAD });
+    await appendExpenseEdit({ expenseId: EXPENSE, groupId: GROUP, expectedVersionNo: 2, header: HEADER, payload: PAYLOAD });
 
     const args = lastCallArgs();
     expect(args.p_version_no).toBe(3);
@@ -709,10 +717,92 @@ describe("ledger-write", () => {
       appendExpenseEdit({
         expenseId: EXPENSE,
         groupId: GROUP,
+        expectedVersionNo: 1,
         header: HEADER,
         payload: PAYLOAD,
       }),
     ).rejects.toMatchObject({ code: "stale_version" });
     expect(vi.mocked(rpc).mock.calls).toHaveLength(0);
+  });
+
+  it("refuses an edit whose captured version is no longer the last stored one", async () => {
+    await seedExpenseAtVersion1();
+    const entry = state.expenses.get(EXPENSE);
+    if (!entry) throw new Error("seed missing");
+    entry.lastVersionNo = 2;
+    vi.mocked(rpc).mockClear();
+
+    await expect(appendExpenseEdit({ expenseId: EXPENSE, groupId: GROUP, expectedVersionNo: 1, header: HEADER, payload: PAYLOAD }))
+      .rejects.toMatchObject({ code: "stale_version" });
+    expect(vi.mocked(rpc).mock.calls).toHaveLength(0);
+  });
+
+  it("sends a retry of its own created expense and refuses another author's id before any request", async () => {
+    await seedExpenseAtVersion1();
+    respondWith({ append_expense_version: () => ({ expenseId: EXPENSE, versionNo: 1, ledgerVersion: 1, eventId: null }) });
+    vi.mocked(syncGroupLedgerThrough).mockResolvedValue(fakeLedger(state));
+    const retry = { ...newExpense(), header: HEADER, payload: PAYLOAD, assignmentRoomId: null, receiptAccessKey: null };
+
+    await expect(appendNewExpense(retry)).resolves.toEqual({ expenseId: EXPENSE, versionNo: 1, ledgerVersion: 1, eventId: null });
+    expect(lastCallArgs().p_client_id).toBe(CLIENT);
+
+    const entry = state.expenses.get(EXPENSE);
+    if (!entry) throw new Error("seed missing");
+    entry.versions = entry.versions.map((version) => ({ ...version, authorId: OTHER }));
+    vi.mocked(rpc).mockClear();
+    await expect(appendNewExpense(retry)).rejects.toMatchObject({ code: "invalid_argument" });
+    expect(vi.mocked(rpc).mock.calls).toHaveLength(0);
+  });
+
+  it("shows a sealed version over the confirmed fold until the server confirms it", async () => {
+    let shown: number | undefined;
+    respondWith({
+      append_expense_version: () => {
+        shown = optimisticLedgerState(state).expenses.get(EXPENSE)?.current?.money.totalCents;
+        return ACKS.append_expense_version();
+      },
+    });
+
+    await appendNewExpense({ ...newExpense(), header: HEADER, payload: PAYLOAD, assignmentRoomId: null, receiptAccessKey: null });
+
+    expect(shown).toBe(1000);
+    expect(optimisticLedgerState(state).expenses.has(EXPENSE)).toBe(false);
+    expect(vi.mocked(publishLedgerOverlay).mock.calls).toEqual([[GROUP]]);
+  });
+
+  it("drops a refused version from the overlay and republishes the confirmed fold", async () => {
+    await seedExpenseAtVersion1();
+    vi.mocked(publishLedgerOverlay).mockClear();
+    let shown: string | undefined;
+    respondWith({
+      append_expense_version: () => {
+        shown = optimisticLedgerState(state).expenses.get(EXPENSE)?.current?.lifecycle;
+        throw new LedgerError("stale_version");
+      },
+    });
+
+    await expect(appendExpenseDeletion({ expenseId: EXPENSE, groupId: GROUP })).rejects.toMatchObject({ code: "stale_version" });
+
+    expect(shown).toBe("deleted");
+    expect(optimisticLedgerState(state).expenses.get(EXPENSE)?.current?.lifecycle).toBe("active");
+    expect(vi.mocked(publishLedgerOverlay).mock.calls).toEqual([[GROUP], [GROUP]]);
+  });
+
+  it("carries content from history only when the opened row belongs to this group", async () => {
+    const { envelope, opened, content } = await seedExpenseAtVersion1();
+    vi.mocked(loadContents).mockResolvedValue(new Map());
+    const history = (groupId: string) => ({
+      versions: [{ ...opened, groupId }], contents: new Map([[1, content]]),
+      contentHashes: new Map([[1, envelope.contentHash]]), chainValid: true,
+    });
+    vi.mocked(loadExpenseHistory).mockResolvedValue(history("88888888-8888-4888-8888-888888888888"));
+    vi.mocked(rpc).mockClear();
+
+    await expect(appendExpenseDeletion({ expenseId: EXPENSE, groupId: GROUP })).rejects.toMatchObject({ code: "invalid_wire" });
+    expect(vi.mocked(rpc).mock.calls).toHaveLength(0);
+
+    vi.mocked(loadExpenseHistory).mockResolvedValue(history(GROUP));
+    await appendExpenseDeletion({ expenseId: EXPENSE, groupId: GROUP });
+    expect(lastCallArgs().p_lifecycle).toBe("deleted");
   });
 });

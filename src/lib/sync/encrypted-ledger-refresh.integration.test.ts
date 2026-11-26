@@ -91,7 +91,7 @@ async function encryptedTrip(users: TestUser[]): Promise<Trip> {
   await brunoActor.createExpense(market);
   const edited = bill({ groupId, title: "Mercado e padaria", payload: equalSplitPayload([bruno.id, ana.id], 2000) });
   const header = { ...edited.header, merchantName: "Padaria Real" };
-  await brunoActor.editExpense({ groupId, expenseId: market.expenseId, header, payload: edited.payload });
+  await brunoActor.editExpense({ groupId, expenseId: market.expenseId, expectedVersionNo: 1, header, payload: edited.payload });
   const pizza = bill({ groupId, title: "Pizza", payload: equalSplitPayload([ana.id, bruno.id, carla.id], 900) });
   await anaActor.createExpense(pizza);
   await brunoActor.deleteExpense({ groupId, expenseId: pizza.expenseId });

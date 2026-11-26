@@ -12,12 +12,13 @@ import {
 } from "@/stores/app-store";
 import type {
   Conversation, ExpensePage, ExpenseReadHealth, ExpenseSummary, GroupEvent, GroupLedgerMetadata, GroupMember,
-  LedgerEvent, LedgerReadStatus, PageCursor, Settlement, SharedSpending,
+  GroupSnapshot, LedgerEvent, LedgerReadStatus, PageCursor, Settlement, SharedSpending,
 } from "@/types/ledger";
 import { getAuthGeneration, rpc } from "./client";
 import { LedgerError } from "./errors";
 import { currentEpochKey, requestKeyringSync } from "./keys";
-import { deleteGroupLedger, loadContents, type CachedGroupLedger } from "./ledger-cache";
+import { deleteGroupLedger, loadContents, loadGroupLedger, type CachedGroupLedger } from "./ledger-cache";
+import { optimisticContents, optimisticLedgerState } from "./ledger-optimistic";
 import { ledgerProfiles, projectGroup, RECENT_EXPENSES, storeEventOf, type GroupProjection } from "./ledger-projection";
 import { loadContentVersions, loadExpenseHistory, syncGroupLedger, type ExpenseVersionRef } from "./ledger-read";
 import { decodeLedgerExpenseContext, decodeLedgerSettlementGroup } from "./ledger-wire";
@@ -34,10 +35,15 @@ const PERSONAL_PAGE_SIZE = 50;
 type ReadyStatus = Extract<LedgerReadStatus, { kind: "ready" }>;
 type LockedStatus = Extract<LedgerReadStatus, { kind: "locked" }>;
 
+type ReadyView = { state: GroupLedgerState; projection: GroupProjection };
+
 type GroupLedgerRead =
   | { kind: "invited"; meta: GroupLedgerMetadata }
   | { kind: "locked"; meta: GroupLedgerMetadata; status: LockedStatus }
-  | { kind: "ready"; status: ReadyStatus; projection: GroupProjection };
+  | { kind: "ready"; meta: GroupLedgerMetadata; status: ReadyStatus; view: ReadyView };
+
+const readyMetadata = new Map<string, { auth: number; meta: GroupLedgerMetadata }>();
+const overlayPublishes = new Map<string, number>();
 
 function currentViewerId(): string {
   const viewerId = useAppStore.getState().me?.id;
@@ -92,11 +98,57 @@ async function readGroupLedger(groupId: string): Promise<GroupLedgerRead> {
   const ledger = await (ledgerRead ?? syncGroupLedger(groupId));
   const status = await ledgerStatus(groupId, ledger);
   if (status.kind === "locked") return { kind: "locked", meta, status };
-  const heads = expenseSummariesOf({ state: ledger.state, contents: new Map(), viewerId })
+  return { kind: "ready", meta, status, view: await readyView({ groupId, meta, ledger, viewerId }) };
+}
+
+/** The confirmed fold with this device's pending facts on top, and the newest heads' content opened. */
+async function readyView(input: {
+  groupId: string;
+  meta: GroupLedgerMetadata;
+  ledger: CachedGroupLedger;
+  viewerId: string;
+}): Promise<ReadyView> {
+  const { groupId, meta, ledger, viewerId } = input;
+  const state = optimisticLedgerState(ledger.state);
+  const pending = optimisticContents(ledger.state);
+  const heads = expenseSummariesOf({ state, contents: new Map(), viewerId })
     .slice(0, RECENT_EXPENSES)
-    .map(({ id, versionNo }) => ({ expenseId: id, versionNo }));
+    .flatMap(({ id, versionNo }) => (pending.get(id)?.has(versionNo) ? [] : [{ expenseId: id, versionNo }]));
   const contents = await contentsFor(groupId, heads);
-  return { kind: "ready", status, projection: projectGroup({ meta, ledger, contents, viewerId }) };
+  for (const [expenseId, versions] of pending) {
+    contents.set(expenseId, new Map([...contents.get(expenseId) ?? [], ...versions]));
+  }
+  return { state, projection: projectGroup({ meta, ledger: { ...ledger, state }, contents, viewerId }) };
+}
+
+/**
+ * A row the group showed that the newly published fold does not hold was an
+ * optimistic create the server refused. A row another read listed from a
+ * newer fold is never among them: that read published a later seq, which
+ * this older fold could not replace.
+ */
+function dropRefusedCreates(input: { groupId: string; shown: readonly ExpenseSummary[]; state: GroupLedgerState }): void {
+  const { groupId, shown, state } = input;
+  const gone = new Set(shown.flatMap(({ id }) => (state.expenses.has(id) ? [] : [id])));
+  if (gone.size === 0) return;
+  useAppStore.getState().patch((store) => {
+    const list = store.expenseLists[groupId];
+    return {
+      expenses: Object.fromEntries(Object.entries(store.expenses).filter(([id]) => !gone.has(id))),
+      expenseHealth: Object.fromEntries(Object.entries(store.expenseHealth).filter(([id]) => !gone.has(id))),
+      expenseLists: list === undefined
+        ? store.expenseLists
+        : { ...store.expenseLists, [groupId]: { ...list, ids: list.ids.filter((id) => !gone.has(id)) } },
+    };
+  });
+}
+
+function publishReady(view: ReadyView, status: ReadyStatus): void {
+  const { snapshot } = view.projection;
+  const groupId = snapshot.group.id;
+  const shown = useAppStore.getState().groups[groupId]?.recentExpenses ?? [];
+  useAppStore.getState().applyLedgerProjection({ ...view.projection, status });
+  if (useAppStore.getState().groups[groupId] === snapshot) dropRefusedCreates({ groupId, shown, state: view.state });
 }
 
 function publishStatus(groupId: string, status: LedgerReadStatus): void {
@@ -106,7 +158,8 @@ function publishStatus(groupId: string, status: LedgerReadStatus): void {
 
 function publishGroupLedger(read: GroupLedgerRead): void {
   if (read.kind === "ready") {
-    useAppStore.getState().applyLedgerProjection({ ...read.projection, status: read.status });
+    readyMetadata.set(read.meta.group.id, { auth: getAuthGeneration(), meta: read.meta });
+    publishReady(read.view, read.status);
     return;
   }
   useAppStore.getState().applyLedgerMetadata([read.meta]);
@@ -123,6 +176,7 @@ async function readLedgerProjection(groupId: string): Promise<void> {
   } catch (error) {
     if (error instanceof LedgerError && error.code === "not_a_member") {
       useAppStore.getState().removeGroup(groupId);
+      readyMetadata.delete(groupId);
       await deleteGroupLedger(groupId);
     } else {
       publishStatus(groupId, { kind: "error", code: error instanceof LedgerError ? error.code : "unknown" });
@@ -144,6 +198,36 @@ async function readLedgerProjection(groupId: string): Promise<void> {
  */
 export function refreshLedgerProjection(groupId: string): Promise<void> {
   return coalescedRead(groupReadKey(groupId), () => readLedgerProjection(groupId));
+}
+
+/** What the group shows now, with the archive flag and former members its last ready read reported. */
+function shownMetadata(shown: GroupSnapshot, read: GroupLedgerMetadata): GroupLedgerMetadata {
+  return {
+    group: shown.group, dmCounterparty: shown.dmCounterparty, members: shown.members, lastEventId: shown.lastEventId,
+    unreadCount: shown.unreadCount, lastMessage: shown.lastMessage, lastActivityAt: shown.lastActivityAt,
+    financialHistorySharedAt: shown.financialHistorySharedAt, archivedAt: read.archivedAt,
+    formerMembers: read.formerMembers, avatar: read.avatar,
+  };
+}
+
+/**
+ * Republishes a group this account already read as ready from its cached
+ * fold and this device's pending facts, without a request for the ledger;
+ * when calls overlap, the latest one publishes.
+ */
+export async function publishLedgerOverlay(groupId: string): Promise<void> {
+  const auth = getAuthGeneration();
+  const ticket = (overlayPublishes.get(groupId) ?? 0) + 1;
+  overlayPublishes.set(groupId, ticket);
+  const read = readyMetadata.get(groupId);
+  const viewerId = useAppStore.getState().me?.id;
+  if (read?.auth !== auth || viewerId === undefined) return;
+  const ledger = await loadGroupLedger(groupId);
+  const shown = useAppStore.getState().groups[groupId];
+  if (ledger === null || ledger.blockedAtSeq !== null || shown === undefined) return;
+  const view = await readyView({ groupId, meta: shownMetadata(shown, read.meta), ledger, viewerId });
+  if (overlayPublishes.get(groupId) !== ticket || getAuthGeneration() !== auth) return;
+  publishReady(view, { kind: "ready", lastSeq: ledger.lastSeq });
 }
 
 /** Every fact up to the end of the stream opened; a blocked fold is neither shown nor built on. */

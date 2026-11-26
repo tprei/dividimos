@@ -7,11 +7,13 @@ import type { WireIssue } from "@/types/ledger";
 
 type Args<N extends keyof Database["public"]["Functions"]> = Database["public"]["Functions"][N]["Args"];
 
+export type ExpenseVersionArgs = Args<"append_expense_version">;
+
 export function expenseVersionArgs(
   sealed: SealedExpenseVersion,
   input: { clientId?: string; expectedVersionNo?: number; guestIds: string[]; receiptDigest?: Uint8Array },
-): Args<"append_expense_version"> {
-  const args: Args<"append_expense_version"> = {
+): ExpenseVersionArgs {
+  const args: ExpenseVersionArgs = {
     p_group_id: sealed.groupId,
     p_expense_id: sealed.expenseId,
     p_version_no: sealed.versionNo,

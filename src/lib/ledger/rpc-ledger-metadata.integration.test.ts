@@ -160,7 +160,7 @@ describe.skipIf(!isIntegrationTestReady)("ledger locators and content versions",
     const [owner, peer] = await Promise.all([createE2eeActor(ana), createE2eeActor(bruno)]);
     const meal = lunchExpense(groupId, [ana.id, bruno.id]);
     await owner.createExpense(meal);
-    const edited = await peer.editExpense({ ...meal, header: { ...meal.header, title: "Almoço e café" } });
+    const edited = await peer.editExpense({ ...meal, expectedVersionNo: 1, header: { ...meal.header, title: "Almoço e café" } });
     const deleted = await owner.deleteExpense(meal);
     const coffee = lunchExpense(groupId, [ana.id, bruno.id]);
     await peer.createExpense(coffee);
@@ -220,7 +220,7 @@ describe.skipIf(!isIntegrationTestReady)("ledger locators and content versions",
     const [owner, peer] = await Promise.all([createE2eeActor(ana), createE2eeActor(bruno)]);
     const meal = lunchExpense(groupId, [ana.id, bruno.id]);
     await owner.createExpense(meal);
-    const edited = await peer.editExpense({ ...meal, header: { ...meal.header, title: "Jantar" } });
+    const edited = await peer.editExpense({ ...meal, expectedVersionNo: 1, header: { ...meal.header, title: "Jantar" } });
 
     const page = actorRpcValue(await peer.client.rpc("get_expense_contents", { p_group_id: groupId }),
       decodeGroupExpenseContents);

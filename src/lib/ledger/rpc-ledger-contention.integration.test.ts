@@ -1,14 +1,21 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { Client } from "pg";
+import type { ExpenseFact } from "@/lib/ledger/model";
+import type { AppendExpenseEditInput, AppendNewExpenseInput } from "@/lib/sync/ledger-write";
 import { forceLockContentionRace } from "@/test/db-race-barrier";
+import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
+import { createKeyedGroup, lunchExpense } from "@/test/e2ee-actor-fixtures";
 import {
   authenticateAs,
+  createE2eeActor,
   createTestUsers,
+  equalSplitPayload,
   resetRateLimit,
   withPg,
   type TestUser,
 } from "@/test/integration-helpers";
+import type { ExpensePayload } from "@/types/ledger";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import { randomBytes, randomUUID } from "node:crypto";
 
@@ -649,5 +656,85 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger RPCs under forced loc
     });
     expect(state).toHaveLength(2);
     expect(new Set(state).size).toBe(2);
+  });
+});
+
+describe.skipIf(!isIntegrationTestReady)("encrypted actors racing for one expense", () => {
+  async function race<T>(groupId: string, sends: ReadonlyArray<() => Promise<T>>) {
+    return forceLockContentionRace(
+      process.env.SUPABASE_DB_URL ?? "",
+      { lockSql: LOCK_GROUP_SQL, lockParams: [groupId], queryContains: ["append_expense_version"], expectedRacers: sends.length },
+      () => Promise.allSettled(sends.map((send) => send())),
+    );
+  }
+
+  async function storedFacts(expenseId: string): Promise<{ versions: number[]; events: string[] }> {
+    return withPg(async (db) => {
+      const versions = await db.query<{ version_no: number }>(
+        "SELECT version_no FROM public.ledger_expense_versions WHERE expense_id = $1 ORDER BY version_no", [expenseId]);
+      const events = await db.query<{ kind: string }>(
+        "SELECT kind::text FROM public.group_events WHERE ledger_expense_id = $1 ORDER BY id", [expenseId]);
+      return { versions: versions.rows.map(({ version_no }) => version_no), events: events.rows.map(({ kind }) => kind) };
+    });
+  }
+
+  function edit(meal: AppendNewExpenseInput, payload: ExpensePayload): AppendExpenseEditInput {
+    const totalCents = payload.shares.reduce((sum, share) => sum + share, 0);
+    return { groupId: meal.groupId, expenseId: meal.expenseId, expectedVersionNo: 1, header: { ...meal.header, totalCents }, payload };
+  }
+
+  it("lets one of two members editing the same version win and refuses the other with stale_version", async () => {
+    const [ana, bruno] = await createTestUsers(2);
+    const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno] });
+    const [owner, peer] = await Promise.all([createE2eeActor(ana), createE2eeActor(bruno)]);
+    const meal = lunchExpense(groupId, [ana.id, bruno.id]);
+    await owner.createExpense(meal);
+    const outcomes: ExpenseFact[] = [
+      { kind: "expense", expenseId: meal.expenseId, clientId: meal.clientId, status: "active", versionNo: 2, rows: [
+        { participantId: ana.id, paidCents: 3000, shareCents: 1500 }, { participantId: bruno.id, paidCents: 0, shareCents: 1500 },
+      ] },
+      { kind: "expense", expenseId: meal.expenseId, clientId: meal.clientId, status: "active", versionNo: 2, rows: [
+        { participantId: bruno.id, paidCents: 2000, shareCents: 1000 }, { participantId: ana.id, paidCents: 0, shareCents: 1000 },
+      ] },
+    ];
+    const writes = await Promise.all([
+      owner.prepareEdit(edit(meal, equalSplitPayload([ana.id, bruno.id], 3000))),
+      peer.prepareEdit(edit(meal, equalSplitPayload([bruno.id, ana.id], 2000))),
+    ]);
+
+    const { result, contention } = await race(groupId, writes.map((write) => () => write.send()));
+
+    expect(contention.observed).toBe(true);
+    const winner = result.findIndex(({ status }) => status === "fulfilled");
+    expect(result.map(({ status }) => status).sort()).toEqual(["fulfilled", "rejected"]);
+    expect(result[1 - winner]).toMatchObject({ status: "rejected", reason: { code: "stale_version" } });
+    expect(await storedFacts(meal.expenseId)).toEqual({ versions: [1, 2], events: ["expense_created", "expense_edited"] });
+    await expectActorsAgree([owner, peer], groupId, [outcomes[winner]]);
+  });
+
+  it("acks one stored create when the same author's freshly sealed retry races it, and refuses another author", async () => {
+    const [ana, bruno] = await createTestUsers(2);
+    const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno] });
+    const [owner, peer] = await Promise.all([createE2eeActor(ana), createE2eeActor(bruno)]);
+    const meal = lunchExpense(groupId, [ana.id, bruno.id]);
+    const attempts = await Promise.all([owner.prepareExpense(meal), owner.prepareExpense(meal)]);
+
+    const { result, contention } = await race(groupId, attempts.map((attempt) => () => attempt.send()));
+
+    expect(contention.observed).toBe(true);
+    const acks = result.map((outcome) => {
+      if (outcome.status === "rejected") throw outcome.reason;
+      return outcome.value;
+    });
+    expect(acks[0].ledgerVersion).toBe(acks[1].ledgerVersion);
+    expect(acks.filter(({ eventId }) => eventId === null)).toHaveLength(1);
+    expect(await storedFacts(meal.expenseId)).toEqual({ versions: [1], events: ["expense_created"] });
+
+    await expect((await peer.prepareExpense(meal)).send()).rejects.toMatchObject({ code: "invalid_argument" });
+    await expectActorsAgree([owner, peer], groupId, [{
+      kind: "expense", expenseId: meal.expenseId, clientId: meal.clientId, status: "active", versionNo: 1, rows: [
+        { participantId: ana.id, paidCents: 1600, shareCents: 800 }, { participantId: bruno.id, paidCents: 0, shareCents: 800 },
+      ],
+    }]);
   });
 });
