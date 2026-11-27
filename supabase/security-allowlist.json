@@ -886,6 +886,11 @@
       "authenticated": true,
       "note": "Authenticated RPC for settlement voids; under the group lock it checks membership before authorizing a party."
     },
+    "public.assert_dm_open(p_group_id uuid)": {
+      "anon": false,
+      "authenticated": false,
+      "note": "Internal guard raising dm_closed for new writes into a declined DM; only the write definers call it."
+    },
     "public.get_ledger_since(p_group_id uuid, p_after_seq bigint, p_limit integer)": {
       "anon": false,
       "authenticated": true,
