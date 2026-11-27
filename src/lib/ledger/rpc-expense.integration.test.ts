@@ -37,9 +37,10 @@ import {
   id,
   isRecord,
 } from "@/lib/ledger/decode-expense";
-import { expenseDetailOf, expenseSummariesOf } from "@/lib/ledger/facts/projection";
+import { decodeContentV1, decodeMoneyV1, encodeContentV1 } from "@/lib/ledger/facts/codec";
+import { expenseDetailOf, expenseHealthOf, expenseSummariesOf } from "@/lib/ledger/facts/projection";
 import type { Database } from "@/types/database";
-import type { ExpenseDetail, MutationAck } from "@/types/ledger";
+import type { ExpenseDetail, ExpenseItemPayload, MutationAck } from "@/types/ledger";
 
 assertLedgerInvariantsAfterEach();
 
@@ -213,6 +214,47 @@ async function encryptedDetail(actor: E2eeActor, { expenseId }: AppendExpenseDel
   });
   if (detail === null) throw new Error("Verified expense detail missing");
   return detail;
+}
+
+function expenseLine(description: string, cents: number): ExpenseItemPayload {
+  return { description, quantityMilliunits: 1000, unitPriceCents: cents, totalPriceCents: cents };
+}
+
+function itemizedBill(input: {
+  groupId: string; userIds: string[]; totalCents: number; items: ExpenseItemPayload[];
+  serviceFeeBasisPoints?: number; fixedFeeCents?: number;
+}): AppendNewExpenseInput {
+  const { groupId, userIds, totalCents, items, serviceFeeBasisPoints = 0, fixedFeeCents = 0 } = input;
+  const bill = newExpense(groupId, userIds, totalCents);
+  return {
+    ...bill,
+    header: { ...bill.header, expenseType: "itemized", serviceFeeBasisPoints, fixedFeeCents },
+    payload: { ...bill.payload, items },
+  };
+}
+
+async function openedMoney(actor: E2eeActor, expenseId: string) {
+  const history = await actor.history(expenseId);
+  const version = history.versions.at(-1);
+  if (!version?.signatureValid || version.money === null) throw new Error("Verified money missing");
+  return version.money;
+}
+
+async function expectPayloadRefused(input: AppendNewExpenseInput, path: readonly (string | number)[]) {
+  const { lastSeq } = await brunoActor.sync(input.groupId);
+  await expect(aliceActor.createExpense(input)).rejects.toMatchObject({
+    code: "invalid_payload", cause: { code: "invalid_fact", path },
+  });
+  const state = await brunoActor.sync(input.groupId);
+  expect(state.lastSeq).toBe(lastSeq);
+  expect(state.expenses.has(input.expenseId)).toBe(false);
+}
+
+async function expenseHealth(actor: E2eeActor, { groupId, expenseId }: AppendExpenseDeletionInput) {
+  const [state, history] = await Promise.all([actor.sync(groupId), actor.history(expenseId)]);
+  return expenseHealthOf({
+    state, expenseId, contents: new Map([[expenseId, history.contents]]), chainValid: history.chainValid,
+  });
 }
 
 beforeEach(async () => {
@@ -630,396 +672,160 @@ describe.skipIf(!isIntegrationTestReady)("ledger expense RPCs", () => {
     await expectNets([aliceActor, brunoActor, carlaActor], groupId, [[alice.id, 1500], [bruno.id, -1500]]);
   });
 
-  it("shares that do not sum to the total fail with share_total_mismatch", async () => {
-    const payload = {
-      items: [],
-      participants: [
-        { kind: "user", userId: alice.id },
-        { kind: "user", userId: bruno.id },
-      ],
-      shares: [1000, 1001],
-      payers: [{ participantIndex: 0, amountCents: 2000 }],
-      itemAssignments: null,
-    };
-    expect(
-      await expectRpcError(
-        callRpc(aliceClient, "create_expense", createArgs(validationGroupId, 2000, payload)),
-      ),
-    ).toBe("share_total_mismatch");
+  it("refuses shares that do not sum to the total before append", async () => {
+    const groupId = await createKeyedGroup({ owner: alice, accepted: [bruno] });
+    const input = newExpense(groupId, [alice.id, bruno.id], 2000);
+    input.payload.shares = [1000, 1001];
+    await expectPayloadRefused(input, ["shares"]);
   });
 
-  it("payers that do not sum to the total fail with payer_total_mismatch", async () => {
-    const payload = {
-      items: [],
-      participants: [
-        { kind: "user", userId: alice.id },
-        { kind: "user", userId: bruno.id },
-      ],
-      shares: [1000, 1000],
-      payers: [{ participantIndex: 0, amountCents: 1999 }],
-      itemAssignments: null,
-    };
-    expect(
-      await expectRpcError(
-        callRpc(aliceClient, "create_expense", createArgs(validationGroupId, 2000, payload)),
-      ),
-    ).toBe("payer_total_mismatch");
+  it("refuses payers that do not sum to the total before append", async () => {
+    const groupId = await createKeyedGroup({ owner: alice, accepted: [bruno] });
+    const input = newExpense(groupId, [alice.id, bruno.id], 2000);
+    input.payload.payers = [{ participantIndex: 0, amountCents: 1999 }];
+    await expectPayloadRefused(input, ["payers"]);
   });
 
-  it("an itemized expense whose items + fee + fixed fee miss the total fails with itemized_total_mismatch", async () => {
-    const subtotal = 10000;
-    const feeBps = 1000;
-    // Contract: fee = floor((subtotal * bps + 5000) / 10000).
-    const fee = Math.floor((subtotal * feeBps + 5000) / 10000);
-    const consistentTotal = subtotal + fee;
-    const payload = {
-      items: [
-        {
-          description: "Pão de queijo",
-          quantityMilliunits: 1000,
-          unitPriceCents: subtotal,
-          totalPriceCents: subtotal,
-        },
-      ],
-      participants: [
-        { kind: "user", userId: alice.id },
-        { kind: "user", userId: bruno.id },
-      ],
-      shares: [5500, 5501],
-      payers: [{ participantIndex: 0, amountCents: consistentTotal + 1 }],
-      itemAssignments: [{ itemIndex: 0, participantIndex: 0, amountCents: subtotal }],
-    };
-    expect(
-      await expectRpcError(
-        callRpc(
-          aliceClient,
-          "create_expense",
-          createArgs(validationGroupId, consistentTotal + 1, payload, {
-            expenseType: "itemized",
-            feeBps,
-          }),
-        ),
-      ),
-    ).toBe("itemized_total_mismatch");
+  it("marks an itemized total that disagrees with items and fees as display-only inconsistency", async () => {
+    const groupId = await createKeyedGroup({ owner: alice, accepted: [bruno] });
+    const input = itemizedBill({
+      groupId, userIds: [alice.id, bruno.id], totalCents: 11001, serviceFeeBasisPoints: 1000,
+      items: [expenseLine("Pão de queijo", 10000)],
+    });
+    input.payload.shares = [5500, 5501];
+    input.payload.itemAssignments = [{ itemIndex: 0, participantIndex: 0, amountCents: 10000 }];
+    await (await aliceActor.prepareExpense(input)).send();
+
+    for (const actor of [aliceActor, brunoActor]) {
+      expect(await expenseHealth(actor, input)).toMatchObject({ contentInconsistent: true, invalidLatest: false, chainValid: true });
+    }
+    await expectNets([aliceActor, brunoActor], groupId, [[alice.id, 5501], [bruno.id, -5501]]);
   });
 
-  it("a payer pointing at a guest fails with guest_cannot_pay", async () => {
-    const payload = {
-      items: [],
-      participants: [
-        { kind: "user", userId: alice.id },
-        { kind: "user", userId: bruno.id },
-        { kind: "guest", guestId: null, displayName: "Zé" },
-      ],
-      shares: [1000, 1000, 1000],
-      payers: [{ participantIndex: 2, amountCents: 3000 }],
-      itemAssignments: null,
-    };
-    expect(
-      await expectRpcError(
-        callRpc(aliceClient, "create_expense", createArgs(validationGroupId, 3000, payload)),
-      ),
-    ).toBe("guest_cannot_pay");
+  it("refuses a payer pointing at a guest before append", async () => {
+    const groupId = await createKeyedGroup({ owner: alice, accepted: [bruno] });
+    const input = newExpense(groupId, [alice.id, bruno.id], 3000);
+    input.payload.participants.push({ kind: "guest", guestId: null, displayName: "Zé" });
+    input.payload.shares = [1000, 1000, 1000];
+    input.payload.payers = [{ participantIndex: 2, amountCents: 3000 }];
+    await expectPayloadRefused(input, ["payers", 0, "participantIndex"]);
   });
 
-  it("a repeated participant fails with duplicate_participant", async () => {
-    const payload = {
-      items: [],
-      participants: [
-        { kind: "user", userId: alice.id },
-        { kind: "user", userId: bruno.id },
-        { kind: "user", userId: bruno.id },
-      ],
-      shares: [1000, 500, 500],
-      payers: [{ participantIndex: 0, amountCents: 2000 }],
-      itemAssignments: null,
-    };
-    expect(
-      await expectRpcError(
-        callRpc(aliceClient, "create_expense", createArgs(validationGroupId, 2000, payload)),
-      ),
-    ).toBe("duplicate_participant");
+  it("refuses a repeated participant before append", async () => {
+    const groupId = await createKeyedGroup({ owner: alice, accepted: [bruno] });
+    const input = newExpense(groupId, [alice.id, bruno.id, bruno.id], 2000);
+    input.payload.shares = [1000, 500, 500];
+    await expectPayloadRefused(input, ["participants", 2, "userId"]);
   });
 
   it("accepts an itemized expense whose assignments reconcile per item and persists them", async () => {
-    const groupId = await createGroupWithMembers(alice, [bruno]);
-    // subtotal 5000, fee 10% = 500, total 5500; assignments cover both items.
-    // Fee follows item share: alice 3000 -> +300, bruno 2000 -> +200, so
-    // shares must reconcile as items + allocated fee: [3300, 2200].
-    const payload = {
+    const groupId = await createKeyedGroup({ owner: alice, accepted: [bruno] });
+    const input = itemizedBill({
+      groupId, userIds: [alice.id, bruno.id], totalCents: 5500, serviceFeeBasisPoints: 1000,
       items: [
-        {
-          description: "Pão de queijo",
-          quantityMilliunits: 1000,
-          unitPriceCents: 3000,
-          totalPriceCents: 3000,
-        },
-        {
-          description: "Café",
-          quantityMilliunits: 2000,
-          unitPriceCents: 1000,
-          totalPriceCents: 2000,
-        },
+        expenseLine("Pão de queijo", 3000),
+        { description: "Café", quantityMilliunits: 2000, unitPriceCents: 1000, totalPriceCents: 2000 },
       ],
-      participants: [
-        { kind: "user", userId: alice.id },
-        { kind: "user", userId: bruno.id },
-      ],
-      shares: [3300, 2200],
-      payers: [{ participantIndex: 0, amountCents: 5500 }],
-      itemAssignments: [
-        { itemIndex: 0, participantIndex: 0, amountCents: 3000 },
-        { itemIndex: 1, participantIndex: 1, amountCents: 2000 },
-      ],
-    };
-    const ack = await createExpenseAck(alice, {
-      groupId,
-      totalCents: 5500,
-      expenseType: "itemized",
-      serviceFeeBps: 1000,
-      payload,
     });
-    expect(ack.versionNo).toBe(1);
-
-    const balances = await getBalances(groupId);
-    expect(balances.find((row) => row.participant_id === alice.id)?.net_cents).toBe(2200);
-    expect(balances.find((row) => row.participant_id === bruno.id)?.net_cents).toBe(-2200);
-
-    const detail = await getExpense(ack.expenseId);
-    expect(detail.current.payload.itemAssignments).toEqual([
+    input.payload.shares = [3300, 2200];
+    input.payload.itemAssignments = [
       { itemIndex: 0, participantIndex: 0, amountCents: 3000 },
       { itemIndex: 1, participantIndex: 1, amountCents: 2000 },
-    ]);
+    ];
+    expect((await aliceActor.createExpense(input)).versionNo).toBe(1);
+
+    const detail = await encryptedDetail(brunoActor, input);
+    expect(detail.current.payload.itemAssignments).toEqual(input.payload.itemAssignments);
+    expect(await expenseHealth(brunoActor, input)).toMatchObject({ contentInconsistent: false });
+    await expectNets([aliceActor, brunoActor], groupId, [[alice.id, 2200], [bruno.id, -2200]]);
   });
 
-  it("more than 50 participants fails with too_many_participants", async () => {
-    // Membership is validated after payload validation, so synthetic uuids
-    // still reach (and trip) the participant-count rule.
-    const fakeIds = Array.from({ length: 51 }, () => crypto.randomUUID());
-    const payload = {
-      items: [],
-      participants: fakeIds.map((userId) => ({ kind: "user", userId })),
-      shares: fakeIds.map(() => 0),
-      payers: [],
-      itemAssignments: null,
-    };
-    expect(
-      await expectRpcError(
-        callRpc(aliceClient, "create_expense", createArgs(validationGroupId, 1000, payload)),
-      ),
-    ).toBe("too_many_participants");
+  it("refuses more than 50 participants before append", async () => {
+    const groupId = await createKeyedGroup({ owner: alice, accepted: [bruno] });
+    const userIds = [alice.id, ...Array.from({ length: 50 }, () => crypto.randomUUID())];
+    await expectPayloadRefused(newExpense(groupId, userIds, 1000), ["participants"]);
   });
 
-  it("a payload missing the shares key fails with invalid_payload", async () => {
-    const payload = {
-      items: [],
-      participants: [{ kind: "user", userId: alice.id }],
-      payers: [{ participantIndex: 0, amountCents: 1000 }],
-      itemAssignments: null,
-    };
-    expect(
-      await expectRpcError(
-        callRpc(aliceClient, "create_expense", createArgs(validationGroupId, 1000, payload)),
-      ),
-    ).toBe("invalid_payload");
+  it("rejects money JSON missing the shares key", async () => {
+    const groupId = await createKeyedGroup({ owner: alice, accepted: [bruno] });
+    const input = newExpense(groupId, [alice.id, bruno.id], 1000);
+    await aliceActor.createExpense(input);
+    const money = await openedMoney(brunoActor, input.expenseId);
+    const missing = { ...money, shares: undefined };
+    expect(decodeMoneyV1(JSON.stringify(missing))).toEqual({ ok: false, issue: { code: "invalid_fact", path: ["shares"] } });
   });
 
-  it("an item description over 240 code points fails with invalid_payload", async () => {
-    const payload = {
-      items: [
-        {
-          description: "R".repeat(241),
-          quantityMilliunits: 1000,
-          unitPriceCents: 1000,
-          totalPriceCents: 1000,
-        },
-      ],
-      participants: [{ kind: "user", userId: alice.id }],
-      shares: [1000],
-      payers: [{ participantIndex: 0, amountCents: 1000 }],
-      itemAssignments: null,
-    };
-    expect(
-      await expectRpcError(
-        callRpc(aliceClient, "create_expense", createArgs(validationGroupId, 1000, payload)),
-      ),
-    ).toBe("invalid_payload");
+  it("an item description over 240 code points fails before append", async () => {
+    const groupId = await createKeyedGroup({ owner: alice, accepted: [bruno] });
+    const input = itemizedBill({
+      groupId, userIds: [alice.id], totalCents: 1000, items: [expenseLine("R".repeat(241), 1000)],
+    });
+    await expectPayloadRefused(input, ["items", 0, "description"]);
   });
 
-  it("an item description of exactly 240 code points is accepted on create and edit", async () => {
-    const item = {
-      description: "R".repeat(240),
-      quantityMilliunits: 1000,
-      unitPriceCents: 1000,
-      totalPriceCents: 1000,
-    };
-    const payload = {
-      items: [item],
-      participants: [{ kind: "user", userId: alice.id }],
-      shares: [1000],
-      payers: [{ participantIndex: 0, amountCents: 1000 }],
-      itemAssignments: null,
-    };
-    const created = await callRpc(
-      aliceClient,
-      "create_expense",
-      createArgs(validationGroupId, 1000, payload),
-    );
-    expect(created.error).toBeNull();
-    const ack = expenseAck("create_expense", created.data);
+  it.each(["R", "😀"])("counts 240 occurrences of %s on create and edit, not UTF-16 units", async (character) => {
+    const groupId = await createKeyedGroup({ owner: alice, accepted: [bruno] });
+    const description = character.repeat(240);
+    const input = itemizedBill({ groupId, userIds: [alice.id], totalCents: 1000, items: [expenseLine(description, 1000)] });
+    const one = await aliceActor.createExpense(input);
+    const rejected = { ...input.payload, items: [expenseLine(description + character, 1000)] };
+    await expect(aliceActor.editExpense({ ...editOf(input, 1), payload: rejected }))
+      .rejects.toMatchObject({ code: "invalid_payload", cause: { path: ["items", 0, "description"] } });
+    expect((await brunoActor.sync(groupId)).lastSeq).toBe(one.ledgerVersion);
+    expect((await aliceActor.editExpense(editOf(input, 1))).versionNo).toBe(2);
 
-    const longer = { ...payload, items: [{ ...item, description: `${item.description}R` }] };
-    expect(
-      await expectRpcError(
-        callRpc(aliceClient, "edit_expense", editArgs(ack.expenseId, ack.versionNo, 1000, longer)),
-      ),
-    ).toBe("invalid_payload");
-
-    const edited = await callRpc(
-      aliceClient,
-      "edit_expense",
-      editArgs(ack.expenseId, ack.versionNo, 1000, payload),
-    );
-    expect(edited.error).toBeNull();
-  });
-
-  it("an item description boundary counts code points, not utf-16 units", async () => {
-    const item = {
-      description: "😀".repeat(240),
-      quantityMilliunits: 1000,
-      unitPriceCents: 1000,
-      totalPriceCents: 1000,
-    };
-    const payload = {
-      items: [item],
-      participants: [{ kind: "user", userId: alice.id }],
-      shares: [1000],
-      payers: [{ participantIndex: 0, amountCents: 1000 }],
-      itemAssignments: null,
-    };
-    const created = await callRpc(
-      aliceClient,
-      "create_expense",
-      createArgs(validationGroupId, 1000, payload),
-    );
-    expect(created.error).toBeNull();
-
-    const longer = { ...payload, items: [{ ...item, description: "😀".repeat(241) }] };
-    expect(
-      await expectRpcError(
-        callRpc(aliceClient, "create_expense", createArgs(validationGroupId, 1000, longer)),
-      ),
-    ).toBe("invalid_payload");
+    const history = await brunoActor.history(input.expenseId);
+    expect([...history.contents.values()].map(({ items }) => items[0]?.description)).toEqual([description, description]);
+    await expectNets([aliceActor, brunoActor], groupId, []);
   });
 
   it("rejects a JSON quantity with a fractional representation", async () => {
-    const payload = `{"items":[{"description":"Item","quantityMilliunits":1000.0,"unitPriceCents":100,"totalPriceCents":100}],"participants":[{"kind":"user","userId":"${alice.id}"}],"shares":[100],"payers":[{"participantIndex":0,"amountCents":100}],"itemAssignments":null}`;
-    const error = await withPg(async (client) => {
-      try {
-        await client.query(
-          "select public.validate_expense_payload($1::jsonb, 'itemized'::public.expense_type, 100, 0, 0)",
-          [payload],
-        );
-        return null;
-      } catch (caught: unknown) {
-        return caught instanceof Error ? caught : new Error(String(caught));
-      }
+    const groupId = await createKeyedGroup({ owner: alice, accepted: [bruno] });
+    const input = itemizedBill({ groupId, userIds: [alice.id], totalCents: 100, items: [expenseLine("Item", 100)] });
+    await aliceActor.createExpense(input);
+    const content = (await brunoActor.history(input.expenseId)).contents.get(1);
+    if (!content) throw new Error("Verified content missing");
+    const canonical = encodeContentV1(content);
+    expect(decodeContentV1(canonical).ok).toBe(true);
+    expect(decodeContentV1(canonical.replace('"quantityMilliunits":1000', '"quantityMilliunits":1000.0')).ok).toBe(false);
+  });
+
+  it("refuses more than 5000 itemAssignments before append", async () => {
+    const groupId = await createKeyedGroup({ owner: alice, accepted: [bruno] });
+    const input = itemizedBill({
+      groupId, userIds: [alice.id, bruno.id], totalCents: 1, items: [expenseLine("Item único", 1)],
     });
-    expect(error?.message).toBe("invalid_payload");
+    input.payload.itemAssignments = Array.from({ length: 5001 }, () => ({ itemIndex: 0, participantIndex: 0, amountCents: 0 }));
+    await expectPayloadRefused(input, ["itemAssignments"]);
   });
 
-  it("more than 5000 itemAssignments fails with invalid_payload", async () => {
-    const payload = {
-      items: [
-        {
-          description: "Item único",
-          quantityMilliunits: 1000,
-          unitPriceCents: 1,
-          totalPriceCents: 1,
-        },
-      ],
-      participants: [
-        { kind: "user", userId: alice.id },
-        { kind: "user", userId: bruno.id },
-      ],
-      shares: [1, 0],
-      payers: [{ participantIndex: 0, amountCents: 1 }],
-      itemAssignments: Array.from({ length: 5001 }, () => ({
-        itemIndex: 0,
-        participantIndex: 0,
-        amountCents: 0,
-      })),
-    };
-    expect(
-      await expectRpcError(
-        callRpc(aliceClient, "create_expense", createArgs(validationGroupId, 1, payload, {
-          expenseType: "itemized",
-        })),
-      ),
-    ).toBe("invalid_payload");
+  it("refuses duplicate (itemIndex, participantIndex) assignments before append", async () => {
+    const groupId = await createKeyedGroup({ owner: alice, accepted: [bruno] });
+    const input = itemizedBill({
+      groupId, userIds: [alice.id, bruno.id], totalCents: 2000, items: [expenseLine("Jantar", 2000)],
+    });
+    input.payload.shares = [2000, 0];
+    input.payload.itemAssignments = [
+      { itemIndex: 0, participantIndex: 0, amountCents: 1200 },
+      { itemIndex: 0, participantIndex: 0, amountCents: 800 },
+    ];
+    await expectPayloadRefused(input, ["itemAssignments", 1, "itemIndex"]);
   });
 
-  it("duplicate (itemIndex, participantIndex) assignments fail with invalid_payload", async () => {
-    const payload = {
-      items: [
-        {
-          description: "Jantar",
-          quantityMilliunits: 1000,
-          unitPriceCents: 2000,
-          totalPriceCents: 2000,
-        },
-      ],
-      participants: [
-        { kind: "user", userId: alice.id },
-        { kind: "user", userId: bruno.id },
-      ],
-      shares: [2000, 0],
-      payers: [{ participantIndex: 0, amountCents: 2000 }],
-      itemAssignments: [
-        { itemIndex: 0, participantIndex: 0, amountCents: 1200 },
-        { itemIndex: 0, participantIndex: 0, amountCents: 800 },
-      ],
-    };
-    expect(
-      await expectRpcError(
-        callRpc(aliceClient, "create_expense", createArgs(validationGroupId, 2000, payload, {
-          expenseType: "itemized",
-        })),
-      ),
-    ).toBe("invalid_payload");
-  });
+  it("marks an item with no assignment as display-only inconsistency", async () => {
+    const groupId = await createKeyedGroup({ owner: alice, accepted: [bruno] });
+    const input = itemizedBill({
+      groupId, userIds: [alice.id, bruno.id], totalCents: 3000,
+      items: [expenseLine("Pão", 1000), { ...expenseLine("Café", 1000), quantityMilliunits: 2000, totalPriceCents: 2000 }],
+    });
+    input.payload.shares = [3000, 0];
+    input.payload.itemAssignments = [{ itemIndex: 0, participantIndex: 0, amountCents: 1000 }];
+    await (await aliceActor.prepareExpense(input)).send();
 
-  it("an item with no assignments fails with invalid_payload", async () => {
-    const payload = {
-      items: [
-        {
-          description: "Pão",
-          quantityMilliunits: 1000,
-          unitPriceCents: 1000,
-          totalPriceCents: 1000,
-        },
-        {
-          description: "Café",
-          quantityMilliunits: 2000,
-          unitPriceCents: 1000,
-          totalPriceCents: 2000,
-        },
-      ],
-      participants: [
-        { kind: "user", userId: alice.id },
-        { kind: "user", userId: bruno.id },
-      ],
-      shares: [3000, 0],
-      payers: [{ participantIndex: 0, amountCents: 3000 }],
-      itemAssignments: [{ itemIndex: 0, participantIndex: 0, amountCents: 1000 }],
-    };
-    expect(
-      await expectRpcError(
-        callRpc(aliceClient, "create_expense", createArgs(validationGroupId, 3000, payload, {
-          expenseType: "itemized",
-        })),
-      ),
-    ).toBe("invalid_payload");
+    for (const actor of [aliceActor, brunoActor]) {
+      expect(await expenseHealth(actor, input)).toMatchObject({ contentInconsistent: true, invalidLatest: false, chainValid: true });
+    }
+    await expectNets([aliceActor, brunoActor], groupId, []);
   });
 
   it("an unclaimed guest is materialized with a filled guestId and shows up as a guest balance", async () => {
