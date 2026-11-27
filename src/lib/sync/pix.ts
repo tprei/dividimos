@@ -1,18 +1,8 @@
 import { LedgerError } from "@/lib/sync/errors";
 
-/**
- * Failure reported by a /api/pix route: its HTTP status plus its own PT-BR
- * message. Callers map the status to their UI states.
- */
-export class PixRequestError extends Error {
-  readonly status: number;
+import { PixRequestError } from "./encrypted-pix";
 
-  constructor(status: number, message: string) {
-    super(message);
-    this.name = "PixRequestError";
-    this.status = status;
-  }
-}
+export { PixRequestError };
 
 interface PixRouteBody {
   copiaECola?: string;

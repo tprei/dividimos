@@ -479,6 +479,8 @@ export type MyPixCiphertext = { ct: string | null };
 
 export type GroupPixCiphertext = { epoch: number; ct: string };
 
+export type KeyedOnboardingAck = { kind: "completed" } | { kind: "already_completed" };
+
 /** Strict `(created_at, id)` paging boundary shared by every cursored read. */
 export interface PageCursor {
   createdAt: string;
