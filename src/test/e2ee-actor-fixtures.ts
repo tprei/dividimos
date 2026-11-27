@@ -35,6 +35,25 @@ export function lunchExpenseWithGuest(input: { groupId: string; payerId: string;
   return expense;
 }
 
+/** A bill the first participant pays in full; a string names a user, an object a guest. */
+export function splitExpense(
+  groupId: string, participants: readonly (string | { guestId: string; displayName: string })[], shares: number[],
+): AppendNewExpenseInput {
+  const totalCents = shares.reduce((sum, cents) => sum + cents, 0);
+  return {
+    groupId, expenseId: crypto.randomUUID(), clientId: crypto.randomUUID(), assignmentRoomId: null, receiptAccessKey: null,
+    header: {
+      title: "Almoço", occurredOn: "2026-11-26", expenseType: "single_amount", merchantName: null,
+      totalCents, serviceFeeBasisPoints: 0, fixedFeeCents: 0,
+    },
+    payload: {
+      items: [], shares, payers: [{ participantIndex: 0, amountCents: totalCents }], itemAssignments: null,
+      participants: participants.map((participant): ExpensePayload["participants"][number] =>
+        typeof participant === "string" ? { kind: "user", userId: participant } : { kind: "guest", ...participant }),
+    },
+  };
+}
+
 export function expenseFact(
   expense: { expenseId: string; clientId: string; payload: ExpensePayload },
   at: Pick<ExpenseFact, "versionNo" | "status"> = { versionNo: 1, status: "active" },

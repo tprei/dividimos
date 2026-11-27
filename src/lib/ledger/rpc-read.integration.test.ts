@@ -1,6 +1,15 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { isIntegrationTestReady } from "@/test/integration-setup";
+import { decodeMutationAck } from "@/lib/ledger/decode";
+import { decodeGroupLedgerMetadata, decodeLedgerBootstrap } from "@/lib/ledger/decode-group-overview";
+import { projectBalances } from "@/lib/ledger/model";
+import { FOLD_VERSION } from "@/lib/sync/ledger-cache";
+import { projectGroup } from "@/lib/sync/ledger-projection";
+import { decodeGroupExpenseContents, decodeMyExpenseContents } from "@/lib/sync/ledger-wire";
+import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
+import { createKeyedGroup, expenseFact, lunchExpense } from "@/test/e2ee-actor-fixtures";
+import { actorRpcValue } from "@/test/e2ee-actor-rpc";
 import {
   createTestUsers,
   authenticateAs,
@@ -13,6 +22,10 @@ import {
   withPg,
   getBalances,
   resetRateLimit,
+  createE2eeActor,
+  createGroupArgs,
+  dmArgs,
+  rpcDecoded,
   type TestUser,
 } from "@/test/integration-helpers";
 
@@ -336,7 +349,7 @@ describe.skipIf(!isIntegrationTestReady)("ledger read RPCs — integration", () 
     const g2Ack = await rpcOk<{ groupId: string }>(
       authenticateAs(userA),
       "create_group",
-      { p_name: "Leitura G2", p_member_ids: [userB.id] },
+      await createGroupArgs(userA, "Leitura G2", [userB.id]),
     );
     g2 = g2Ack.groupId;
     await rpcOk<unknown>(authenticateAs(userB), "decline_invitation", {
@@ -1862,8 +1875,7 @@ describe.skipIf(!isIntegrationTestReady)(
       const [alice, bob] = await createTestUsers(2);
       const cAlice = authenticateAs(alice);
 
-      const dmRes = await cAlice.rpc("get_or_create_dm", { p_user_id: bob.id });
-      const dm = dmRes.data as { groupId: string };
+      const dm = await rpcDecoded(cAlice, "get_or_create_dm", await dmArgs(alice, bob.id), decodeMutationAck);
 
       const invitedSnap = await rpcOk<GroupSnapshot>(authenticateAs(bob), "get_group", {
         p_group_id: dm.groupId,
@@ -1894,3 +1906,156 @@ describe.skipIf(!isIntegrationTestReady)(
     });
   },
 );
+
+describe.skipIf(!isIntegrationTestReady)("ledger read contracts — keyed metadata, verified folds and pages", () => {
+  async function ledgerMetadata(user: TestUser, groupId: string) {
+    return actorRpcValue(
+      await authenticateAs(user).rpc("get_group_ledger_metadata", { p_group_id: groupId }),
+      decodeGroupLedgerMetadata,
+    );
+  }
+
+  async function projectedSnapshot(user: TestUser, groupId: string) {
+    const actor = await createE2eeActor(user);
+    const state = await actor.sync(groupId);
+    const contents = new Map(await Promise.all([...state.expenses.keys()].map(
+      async (expenseId) => [expenseId, (await actor.history(expenseId)).contents] as const,
+    )));
+    const ledger = { foldVersion: FOLD_VERSION, groupId, lastSeq: state.lastSeq, state, blockedAtSeq: null };
+    return projectGroup({ meta: await ledgerMetadata(user, groupId), ledger, contents, viewerId: user.id }).snapshot;
+  }
+
+  const byNewest = (a: { expenseId: string }, b: { expenseId: string }) => (a.expenseId < b.expenseId ? 1 : -1);
+
+  it("bootstraps exactly each viewer's keyed groups with the exact Me shape", async () => {
+    const [ana, bruno, outsider] = await createTestUsers(3);
+    const shared = await createKeyedGroup({ owner: ana, accepted: [bruno], name: "Leitura G1" });
+    const declined = await createKeyedGroup({ owner: ana, accepted: [], invited: [bruno], name: "Leitura G2" });
+    await rpcOk(authenticateAs(bruno), "decline_invitation", { p_group_id: declined });
+    const [owner, peer] = await Promise.all([createE2eeActor(ana), createE2eeActor(bruno)]);
+    const meal = lunchExpense(shared, [ana.id, bruno.id]);
+    await owner.createExpense(meal);
+    const boot = async (user: TestUser) =>
+      actorRpcValue(await authenticateAs(user).rpc("bootstrap_ledger"), decodeLedgerBootstrap);
+
+    const forAna = await boot(ana);
+    expect(Object.keys(forAna.me).sort()).toEqual([...ME_KEYS].sort());
+    expect(forAna.me.id).toBe(ana.id);
+    expect(forAna.groups.map(({ group }) => group.id).sort()).toEqual([shared, declined].sort());
+    expect((await boot(bruno)).groups.map(({ group }) => group.id)).toEqual([shared]);
+    await expectActorsAgree([owner, peer], shared, [expenseFact(meal)]);
+    expect(await boot(outsider)).toMatchObject({ me: { id: outsider.id }, groups: [] });
+  });
+
+  it("projects each member's snapshot from keyed metadata and the verified fold", async () => {
+    const [ana, bruno] = await createTestUsers(2);
+    const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno], name: "Leitura de contagem" });
+    const [owner, peer] = await Promise.all([createE2eeActor(ana), createE2eeActor(bruno)]);
+    const meal = lunchExpense(groupId, [ana.id, bruno.id]);
+    const removed = lunchExpense(groupId, [bruno.id, ana.id]);
+    await owner.createExpense(meal);
+    await peer.createExpense(removed);
+    const deletion = await owner.deleteExpense(removed);
+    const facts = [expenseFact(meal), expenseFact(removed, { versionNo: deletion.versionNo, status: "deleted" })];
+    await expectActorsAgree([owner, peer], groupId, facts);
+
+    for (const user of [ana, bruno]) {
+      const snapshot = await projectedSnapshot(user, groupId);
+      const own = expenseFact(meal).rows.find(({ participantId }) => participantId === user.id);
+      expect(snapshot.members.map(({ userId }) => userId).sort()).toEqual([ana.id, bruno.id].sort());
+      expect(snapshot.balances).toEqual(projectBalances(facts));
+      expect(snapshot.expenseCount).toBe(1);
+      expect(snapshot.recentExpenses.find(({ id }) => id === removed.expenseId)?.status).toBe("deleted");
+      expect(snapshot.recentExpenses.find(({ id }) => id === meal.expenseId)).toEqual({
+        id: meal.expenseId, groupId, creatorId: ana.id, status: "active", occurredOn: meal.header.occurredOn,
+        createdAt: expect.any(String), versionNo: 1, title: meal.header.title, merchantName: null,
+        expenseType: "single_amount", totalCents: meal.header.totalCents, myShareCents: own?.shareCents,
+        myPaidCents: own?.paidCents, participantCount: 2,
+      });
+    }
+  });
+
+  it("opens the verified version history for members and refuses outsiders", async () => {
+    const [ana, bruno, outsider] = await createTestUsers(3);
+    const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno] });
+    const [owner, peer] = await Promise.all([createE2eeActor(ana), createE2eeActor(bruno)]);
+    const meal = lunchExpense(groupId, [ana.id, bruno.id]);
+    await owner.createExpense(meal);
+    await peer.editExpense({ ...meal, expectedVersionNo: 1, header: { ...meal.header, title: "Almoço e café" } });
+
+    for (const actor of [owner, peer]) {
+      const history = await actor.history(meal.expenseId);
+      expect(history.chainValid).toBe(true);
+      expect(history.versions.map(({ versionNo, authorId }) => ({ versionNo, authorId }))).toEqual([
+        { versionNo: 1, authorId: ana.id }, { versionNo: 2, authorId: bruno.id },
+      ]);
+      expect([history.contents.get(1)?.title, history.contents.get(2)?.title]).toEqual(["Almoço", "Almoço e café"]);
+      expect(history.versions[1].money?.participants).toEqual(meal.payload.participants);
+    }
+    await expectActorsAgree([owner, peer], groupId, [expenseFact(meal, { versionNo: 2, status: "active" })]);
+    expect(await expectRpcError(authenticateAs(outsider).rpc("get_expense_history", { p_expense_id: meal.expenseId })))
+      .toBe("not_a_member");
+    expect(await expectRpcError(owner.client.rpc("get_expense_history", { p_expense_id: crypto.randomUUID() })))
+      .toBe("not_a_member");
+  });
+
+  it("pages head contents by strict (created_at, id) tuples inside each viewer's scope", async () => {
+    const [ana, bruno, carla, outsider] = await createTestUsers(4);
+    const shared = await createKeyedGroup({ owner: ana, accepted: [bruno] });
+    const other = await createKeyedGroup({ owner: bruno, accepted: [carla] });
+    const [owner, peer, third] = await Promise.all([ana, bruno, carla].map((user) => createE2eeActor(user)));
+    const bills = [
+      lunchExpense(shared, [ana.id, bruno.id]), lunchExpense(shared, [bruno.id, ana.id]),
+      lunchExpense(other, [bruno.id, carla.id]), lunchExpense(other, [carla.id]),
+    ];
+    await owner.createExpense(bills[0]);
+    await peer.createExpense(bills[1]);
+    await peer.createExpense(bills[2]);
+    await third.createExpense(bills[3]);
+    await withPg((db) => db.query("UPDATE public.ledger_expenses SET created_at = $2 WHERE id = ANY($1::uuid[])", [
+      bills.map(({ expenseId }) => expenseId), "2026-09-01T12:00:00Z",
+    ]));
+    await expectActorsAgree([owner, peer], shared, bills.slice(0, 2).map((bill) => expenseFact(bill)));
+    await expectActorsAgree([peer, third], other, bills.slice(2).map((bill) => expenseFact(bill)));
+    const groupPage = async (before?: { createdAt: string; expenseId: string }) => actorRpcValue(
+      await peer.client.rpc("get_expense_contents", {
+        p_group_id: shared, p_limit: 1, p_before_created_at: before?.createdAt, p_before_id: before?.expenseId,
+      }), decodeGroupExpenseContents);
+
+    const [newer, older] = bills.slice(0, 2).sort(byNewest).map(({ expenseId }) => expenseId);
+    const first = await groupPage();
+    expect(first.map(({ expenseId }) => expenseId)).toEqual([newer]);
+    const second = await groupPage(first[0]);
+    expect(second.map(({ expenseId }) => expenseId)).toEqual([older]);
+    expect(await groupPage(second[0])).toEqual([]);
+
+    const scope = bills.slice(0, 3).map(({ groupId, expenseId }) => ({ groupId, expenseId })).sort(byNewest);
+    const head = actorRpcValue(await peer.client.rpc("get_my_expense_contents", { p_limit: 2 }), decodeMyExpenseContents);
+    expect(head.map(({ groupId, expenseId }) => ({ groupId, expenseId }))).toEqual(scope.slice(0, 2));
+    const tail = actorRpcValue(await peer.client.rpc("get_my_expense_contents", {
+      p_limit: 2, p_before_created_at: head[1].createdAt, p_before_id: head[1].expenseId,
+    }), decodeMyExpenseContents);
+    expect(tail.map(({ groupId, expenseId }) => ({ groupId, expenseId }))).toEqual(scope.slice(2));
+
+    const stranger = authenticateAs(outsider);
+    expect(await expectRpcError(stranger.rpc("get_expense_contents", { p_group_id: shared }))).toBe("not_a_member");
+    expect(actorRpcValue(await stranger.rpc("get_my_expense_contents", {}), decodeMyExpenseContents)).toEqual([]);
+  });
+
+  it("projects dmCounterparty on invited and accepted keyed DM metadata", async () => {
+    const [alice, bob] = await createTestUsers(2);
+    const opener = await createE2eeActor(alice);
+    const dm = await rpcDecoded(opener.client, "get_or_create_dm", await dmArgs(alice, bob.id), decodeMutationAck);
+    expect(await ledgerMetadata(bob, dm.groupId)).toMatchObject({ dmCounterparty: { id: alice.id }, lastMessage: null });
+
+    await acceptInvitation(bob, dm.groupId);
+    await expectActorsAgree([opener, await createE2eeActor(bob)], dm.groupId, []);
+    const sent = await rpcOk<ChatMessage>(authenticateAs(bob), "send_message", {
+      p_client_id: crypto.randomUUID(), p_group_id: dm.groupId, p_content: "olá da DM",
+    });
+    expect(await ledgerMetadata(alice, dm.groupId)).toMatchObject({
+      dmCounterparty: { id: bob.id, handle: bob.handle, name: bob.name },
+      lastMessage: { erased: false, content: "olá da DM", senderId: bob.id, createdAt: sent.createdAt, sender: { id: bob.id } },
+    });
+  });
+});
