@@ -140,6 +140,7 @@ function metadataOf(server: Server, viewerId: string = ME_ID): GroupLedgerMetada
       ledgerVersion: server.lastSeq, createdAt: AT,
     },
     dmCounterparty: null,
+    dmState: "normal",
     members: profiles.map((user) => ({
       groupId: server.groupId, userId: user.id, status: "accepted", invitedBy: null, acceptedAt: AT, user,
     })),

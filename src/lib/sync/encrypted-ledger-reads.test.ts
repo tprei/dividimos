@@ -46,6 +46,7 @@ function metadata(groupId: string): GroupLedgerMetadata {
   return {
     group: { id: groupId, kind: "group", name: "Viagem", creatorId: ME, dmUserA: null, dmUserB: null, ledgerVersion: 9, createdAt: at(0) },
     dmCounterparty: null,
+    dmState: "normal",
     members: [ME, PEER, OTHER].map((userId) => ({
       groupId, userId, status: "accepted" as const, invitedBy: null, acceptedAt: at(0), user: profile(userId),
     })),

@@ -31,6 +31,7 @@ const churras: GroupSnapshot = {
     ledgerVersion: 1,
     createdAt: "",
   },
+  dmState: "normal",
   dmCounterparty: null,
   members: [],
   balances: [],

@@ -36,6 +36,12 @@ const refresh = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/sync/refresh", () => refresh);
 
+const encryptedReads = vi.hoisted(() => ({
+  refreshLedgerProjection: vi.fn().mockResolvedValue(undefined),
+  loadLedgerConversation: vi.fn().mockResolvedValue(null),
+}));
+vi.mock("@/lib/sync/encrypted-ledger-refresh", () => encryptedReads);
+
 const realtime = vi.hoisted(() => ({
   subscribeChat: vi.fn(() => vi.fn()),
   reconcileChat: vi.fn(),
@@ -80,6 +86,7 @@ vi.mock("next/navigation", () => ({
 /** Next syncs history.pushState/replaceState into useSearchParams; so does this. */
 function syncHistoryWithSearchParams() {
   for (const method of ["pushState", "replaceState"] as const) {
+    if (vi.isMockFunction(window.history[method])) continue;
     const original = window.history[method].bind(window.history);
     vi.spyOn(window.history, method).mockImplementation((data, unused, url) => {
       original(data, unused, url);
@@ -139,6 +146,7 @@ function makeDmSnapshot(overrides: Partial<GroupSnapshot> = {}): GroupSnapshot {
       createdAt: "2026-01-01T00:00:00Z",
     },
     dmCounterparty: counterparty,
+    dmState: "normal",
     members: [
       { groupId: "dm-1", userId: me.id, status: "accepted", invitedBy: null, acceptedAt: null, user: me },
       {
@@ -486,5 +494,53 @@ describe("ConversationPageClient", () => {
       expect(document.querySelector('[data-slot="person-hero"]')).toBeNull();
     });
     expect(screen.getByTestId("chat-input")).toHaveValue("lembrete pro Bob");
+  });
+
+  it("shows the declined pair as read-only history with a backup link", () => {
+    seedDm(makeDmSnapshot({ dmState: "declined" }), { messages: [incomingMessage], events: [] });
+
+    render(<ConversationPageClient counterpartyId={counterparty.id} />);
+
+    expect(screen.getByText("Convite recusado")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Fazer backup" })).toHaveAttribute("href", "/app/settings");
+    expect(screen.getByText("Oi, Alice!")).toBeInTheDocument();
+    expect(screen.queryByTestId("chat-input")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Nova cobrança" })).toBeNull();
+    expect(screen.queryByText("Você deve")).toBeNull();
+    expect(encryptedReads.refreshLedgerProjection).toHaveBeenCalledWith("dm-1");
+    expect(encryptedReads.loadLedgerConversation).toHaveBeenCalledWith("dm-1");
+  });
+
+  it("honors a linked ?groupId for the declined copy and falls back to the active pair", () => {
+    syncHistoryWithSearchParams();
+    const closedCopy = makeDmSnapshot({
+      dmState: "declined",
+      group: { ...makeDmSnapshot().group, id: "dm-closed" },
+    });
+    const active = makeDmSnapshot({ group: { ...makeDmSnapshot().group, id: "dm-live" } });
+    useAppStore.setState({
+      hydrated: true,
+      me,
+      groups: { "dm-closed": closedCopy, "dm-live": active },
+      groupOrder: ["dm-closed", "dm-live"],
+      conversations: {},
+    });
+
+    act(() => {
+      window.history.replaceState(null, "", "/app/conversations/user-other?groupId=dm-closed");
+    });
+    render(<ConversationPageClient counterpartyId={counterparty.id} />);
+    expect(screen.getByText("Convite recusado")).toBeInTheDocument();
+    expect(screen.queryByTestId("chat-input")).toBeNull();
+
+    act(() => {
+      window.history.replaceState(null, "", "/app/conversations/user-other");
+    });
+    expect(screen.getByTestId("chat-input")).toBeInTheDocument();
+
+    act(() => {
+      window.history.replaceState(null, "", "/app/conversations/user-other?groupId=not-a-group");
+    });
+    expect(screen.getByTestId("chat-input")).toBeInTheDocument();
   });
 });

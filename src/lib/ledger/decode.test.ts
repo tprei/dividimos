@@ -52,6 +52,7 @@ describe("decodeBootstrap", () => {
           createdAt: "2026-09-01T12:00:00.000Z",
         },
         dmCounterparty: null,
+        dmState: "normal",
         members: [
           {
             groupId: "group-1",
@@ -283,6 +284,28 @@ describe("decodeBootstrap", () => {
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.value.groups[0].dmCounterparty).toBeNull();
+    }
+  });
+
+  it("rejects a snapshot without dmState", () => {
+    const invalid = JSON.parse(JSON.stringify(fixture));
+    delete invalid.groups[0].dmState;
+    const result = decodeBootstrap(invalid);
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.issue.code).toBe("invalid_wire");
+      expect(result.issue.path).toEqual(["groups", 0, "dmState"]);
+    }
+  });
+
+  it("rejects a snapshot whose dmState is unknown", () => {
+    const invalid = JSON.parse(JSON.stringify(fixture));
+    invalid.groups[0].dmState = "closed";
+    const result = decodeBootstrap(invalid);
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.issue.code).toBe("invalid_wire");
+      expect(result.issue.path).toEqual(["groups", 0, "dmState"]);
     }
   });
 

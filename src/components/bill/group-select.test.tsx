@@ -38,6 +38,7 @@ function snapshot(overrides: SnapshotOverrides = {}): GroupSnapshot {
       ledgerVersion: 1,
       createdAt: "2026-01-01T00:00:00Z",
     },
+    dmState: "normal",
     dmCounterparty: null,
     members: [],
     balances: [],
@@ -113,6 +114,7 @@ describe("GroupSelect", () => {
   it("excludes a DM whose counterpart lost membership from the bill targets", async () => {
     const deleted = snapshot({
       group: { id: "dm-gone", kind: "dm", name: "", dmUserA: me.id, dmUserB: "user-gone" },
+      dmState: "normal",
       dmCounterparty: { id: "user-gone", handle: "gone", name: "Conta excluída", avatarUrl: null, isBot: false },
       members: [member("dm-gone", me)],
     });

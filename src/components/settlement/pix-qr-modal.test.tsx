@@ -82,6 +82,7 @@ function seedLiveGroup(
           ledgerVersion: 1,
           createdAt: "2026-01-01T00:00:00Z",
         },
+        dmState: "normal",
         dmCounterparty: null,
         members: [],
         balances: [

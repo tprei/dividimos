@@ -673,8 +673,10 @@ const GROUP_SNAPSHOT_KEYS = [
   "lastActivityAt",
   "expenseCount",
   "pairwiseEdges",
+  "dmState",
 ] as const;
 const GROUP_SNAPSHOT_OPTIONAL_KEYS = ["dmCounterparty"] as const;
+const DM_STATES = ["normal", "declined"] as const;
 
 
 export function decodeGroupSnapshot(
@@ -695,6 +697,8 @@ export function decodeGroupSnapshot(
   if (dmCounterparty !== null && group.value.kind !== "dm") {
     return fail([...path, "dmCounterparty"]);
   }
+  const dmState = oneOf(raw.dmState, DM_STATES, [...path, "dmState"]);
+  if (!dmState.ok) return dmState;
   const members = arrayOf(raw.members, [...path, "members"], decodeGroupMember);
   if (!members.ok) return members;
   const balances = arrayOf(raw.balances, [...path, "balances"], decodeBalanceRow);
@@ -739,6 +743,7 @@ export function decodeGroupSnapshot(
   return ok({
     group: group.value,
     dmCounterparty,
+    dmState: dmState.value,
     members: members.value,
     balances: balances.value,
     guests: guests.value,

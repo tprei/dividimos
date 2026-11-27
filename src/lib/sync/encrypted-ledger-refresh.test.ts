@@ -51,6 +51,7 @@ function metadata(id: string, input: { status?: MemberStatus; lastActivityAt?: s
   return {
     group: { id, kind: "group", name: "Viagem", creatorId: PEER, dmUserA: null, dmUserB: null, ledgerVersion: 5, createdAt: AT },
     dmCounterparty: null,
+    dmState: "normal",
     members: [member(ME_ID, input.status ?? "accepted", id), member(PEER, "accepted", id)],
     lastEventId: 3,
     unreadCount: 0,

@@ -111,6 +111,7 @@ function seedGroup(overrides: {
       createdAt: "2026-01-01T00:00:00Z",
     },
     dmCounterparty: null,
+    dmState: "normal",
     members: overrides.members ?? [member(ME_ID, "Alice"), member(PAYEE_ID, "Bruno")],
     balances,
     guests: [],

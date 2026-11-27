@@ -32,6 +32,7 @@ function wireSnapshot(groupId: string): WireGroupSnapshot {
       createdAt: "2026-09-01T12:00:00.000Z",
     },
     dmCounterparty: null,
+    dmState: "normal",
     members: [
       {
         groupId,
@@ -155,10 +156,10 @@ describe("decodeBootstrapOverviewV2", () => {
 });
 
 describe("decodeLedgerBootstrap", () => {
-  const { group, dmCounterparty, members, lastEventId, unreadCount, lastMessage, lastActivityAt } =
+  const { group, dmCounterparty, dmState, members, lastEventId, unreadCount, lastMessage, lastActivityAt } =
     wireSnapshot("group-1");
   const metadata = {
-    group, dmCounterparty, members, lastEventId, unreadCount, lastMessage, lastActivityAt,
+    group, dmCounterparty, dmState, members, lastEventId, unreadCount, lastMessage, lastActivityAt,
     archivedAt: null, financialHistorySharedAt: null, formerMembers: [], avatar: { kind: "emoji", emoji: "🍕" },
   };
   const decode = (overrides: Record<string, unknown>) =>
@@ -173,6 +174,7 @@ describe("decodeLedgerBootstrap", () => {
   it.each([
     [{ balances: [] }, ["groups", 0, "balances"]],
     [{ dmCounterparty: members[0].user }, ["groups", 0, "dmCounterparty"]],
+    [{ dmState: "closed" }, ["groups", 0, "dmState"]],
     [{ unreadCount: -1 }, ["groups", 0, "unreadCount"]],
     [{ avatar: { kind: "photo", photoId: "photo-1", emoji: "🍕" } }, ["groups", 0, "avatar", "emoji"]],
   ])("rejects %j", (overrides, path) => {

@@ -22,6 +22,7 @@ function snapshot(overrides: Partial<GroupSnapshot> = {}): GroupSnapshot {
       createdAt: "2026-01-01T00:00:00Z",
     },
     dmCounterparty: null,
+    dmState: "normal",
     members: [member(me, "accepted"), member(bob, "accepted")],
     balances: [],
     guests: [],
