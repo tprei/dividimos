@@ -63,6 +63,38 @@ export function groupSnapshotOf(input: {
   };
 }
 
+export function moneylessSnapshot(snapshot: GroupSnapshot): GroupSnapshot {
+  return {
+    ...snapshot,
+    balances: [],
+    guests: [],
+    settlements: [],
+    recentExpenses: [],
+    expenseCount: 0,
+    pairwiseEdges: [],
+    overview: snapshot.overview === undefined
+      ? undefined
+      : { avatar: snapshot.overview.avatar, spending: null },
+  };
+}
+
+export function metadataOfSnapshot(snapshot: GroupSnapshot): GroupLedgerMetadata {
+  return {
+    group: snapshot.group,
+    dmCounterparty: snapshot.dmCounterparty,
+    dmState: snapshot.dmState,
+    members: snapshot.members,
+    lastEventId: snapshot.lastEventId,
+    unreadCount: snapshot.unreadCount,
+    lastMessage: snapshot.lastMessage,
+    lastActivityAt: snapshot.lastActivityAt,
+    archivedAt: snapshot.archivedAt,
+    financialHistorySharedAt: snapshot.financialHistorySharedAt,
+    formerMembers: snapshot.formerMembers,
+    avatar: snapshot.overview?.avatar ?? { kind: "initials" },
+  };
+}
+
 /** A chain verdict from an opened history holds until another version is recorded. */
 export function mergeExpenseHealth(
   current: Record<string, ExpenseReadHealth>,
