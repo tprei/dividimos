@@ -2058,6 +2058,30 @@ export type Database = {
         }
         Returns: Json
       }
+      append_ledger_expense_version: {
+        Args: {
+          p_group_id: string
+          p_expense_id: string
+          p_version_no: number
+          p_epoch: number
+          p_author_generation: number
+          p_schema_version: number
+          p_lifecycle: Database["public"]["Enums"]["expense_status"]
+          p_participant_user_ids: string[]
+          p_money_ct: string
+          p_content_ct: string
+          p_prev_hash: string
+          p_signature: string
+          p_version_hash: string
+          p_guest_ids: string[]
+          p_client_id?: string
+          p_expected_version_no?: number
+          p_receipt_digest?: string
+          p_assignment_room_id?: string
+          p_room_bill_ct?: string
+        }
+        Returns: Json
+      }
       append_settlement: {
         Args: {
           p_group_id: string
