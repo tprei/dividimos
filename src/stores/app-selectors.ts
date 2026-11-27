@@ -40,6 +40,36 @@ export function selectAggregateMoneyRead(state: AppState): MoneyRead {
   return aggregate;
 }
 
+/** A group whose balances can hold money between the viewer and this person: both in it, or the person left it. */
+function carriesMoneyWith(snapshot: GroupSnapshot, meId: string | undefined, userId: string): boolean {
+  if (!snapshot.members.some((member) => member.userId === meId && member.status === "accepted")) return false;
+  return (
+    snapshot.members.some((member) => member.userId === userId && member.status === "accepted")
+    || snapshot.formerMembers.some((former) => former.id === userId)
+  );
+}
+
+export function personMoneyGroupIds(state: AppState, userId: string): string[] {
+  const meId = state.me?.id;
+  return state.groupOrder.filter((groupId) => {
+    const snapshot = state.groups[groupId];
+    return snapshot !== undefined && carriesMoneyWith(snapshot, meId, userId);
+  });
+}
+
+/** Ready only when every group that can carry money with this person is, archived ones included; same precedence as the aggregate. */
+export function selectPersonMoneyRead(state: AppState, userId: string): MoneyRead {
+  const meId = state.me?.id;
+  let aggregate: MoneyRead = "ready";
+  for (const groupId of state.groupOrder) {
+    const snapshot = state.groups[groupId];
+    if (snapshot === undefined || !carriesMoneyWith(snapshot, meId, userId)) continue;
+    const read = selectMoneyRead(state, groupId);
+    if (MONEY_READ_RANK[read] > MONEY_READ_RANK[aggregate]) aggregate = read;
+  }
+  return aggregate;
+}
+
 export function selectKnownUser(state: AppState, userId: string): UserProfile | null {
   for (const id of state.groupOrder) {
     const snapshot = state.groups[id];
