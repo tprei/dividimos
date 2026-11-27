@@ -1,3 +1,4 @@
+import { fromBase64Url, toBase64Url } from "@/lib/e2ee/bytes";
 import type {
   AssignmentGroupTarget,
   AssignmentRoomCompletion,
@@ -31,6 +32,8 @@ import { ensureSessionAccountKeys, inviteeWraps, syncKeyrings, type WrapInput } 
 interface StoredRoomCredentials {
   joinToken?: string;
   memberToken?: string;
+  roomKey?: string;
+  inviteToken?: string;
 }
 
 export interface CreateAssignmentRoomInput {
@@ -125,6 +128,10 @@ function readCredentials(roomId: string): StoredRoomCredentials {
         typeof record.memberToken === "string" && MEMBER_TOKEN.test(record.memberToken)
           ? record.memberToken
           : undefined,
+      roomKey: typeof record.roomKey === "string" && /^[A-Za-z0-9_-]{43}$/.test(record.roomKey)
+        ? record.roomKey : undefined,
+      inviteToken: typeof record.inviteToken === "string" && JOIN_TOKEN.test(record.inviteToken)
+        ? record.inviteToken : undefined,
     };
   } catch {
     return {};
@@ -133,7 +140,7 @@ function readCredentials(roomId: string): StoredRoomCredentials {
 
 function writeCredentials(roomId: string, value: StoredRoomCredentials): void {
   try {
-    if (value.joinToken === undefined && value.memberToken === undefined) {
+    if (!value.joinToken && !value.memberToken && !value.inviteToken && !value.roomKey) {
       storage().removeItem(credentialKey(roomId));
       return;
     }
@@ -141,6 +148,26 @@ function writeCredentials(roomId: string, value: StoredRoomCredentials): void {
   } catch (cause) {
     throw new LedgerError("invalid_token", { cause });
   }
+}
+
+export function getAssignmentRoomKeyBytes(roomId: string): Uint8Array | null {
+  const { roomKey } = readCredentials(roomId);
+  return roomKey === undefined ? null : fromBase64Url(roomKey);
+}
+
+export function rememberAssignmentRoomKey(roomId: string, roomKey: Uint8Array): void {
+  writeCredentials(roomId, { ...readCredentials(roomId), roomKey: toBase64Url(roomKey) });
+}
+
+export function assignmentRoomInviteToken(
+  roomId: string, invite?: { joinToken: string; roomKey: Uint8Array },
+): string | null {
+  const credentials = readCredentials(roomId);
+  if (invite && !credentials.memberToken && !credentials.joinToken) {
+    writeCredentials(roomId, { inviteToken: invite.joinToken, roomKey: toBase64Url(invite.roomKey) });
+    return invite.joinToken;
+  }
+  return credentials.inviteToken ?? null;
 }
 
 export function clearAllAssignmentRoomCredentials(): void {
@@ -199,6 +226,8 @@ function publish(
   return store.install(view, attempt);
 }
 
+export { publish as publishAssignmentRoom };
+
 function errorCode(error: unknown) {
   return error instanceof LedgerError ? error.code : "unknown";
 }
@@ -255,14 +284,17 @@ function forgetAssignmentRoomCredentials(roomId: string): void {
   writeCredentials(roomId, {});
 }
 
-function forgetAssignmentRoomJoinToken(roomId: string): void {
-  const memberToken = readCredentials(roomId).memberToken;
-  writeCredentials(roomId, memberToken ? { memberToken } : {});
+export function forgetAssignmentRoomJoinToken(roomId: string): void {
+  try {
+    const { memberToken, roomKey } = readCredentials(roomId);
+    writeCredentials(roomId, { memberToken, roomKey: memberToken ? roomKey : undefined });
+  } catch {
+    // The recorded room remains valid when browser storage is unavailable.
+  }
 }
 
 function forgetAssignmentRoomMemberToken(roomId: string): void {
-  const joinToken = readCredentials(roomId).joinToken;
-  writeCredentials(roomId, joinToken ? { joinToken } : {});
+  writeCredentials(roomId, { ...readCredentials(roomId), memberToken: undefined });
 }
 
 export function clearAssignmentRoomAccess(roomId: string): void {
@@ -305,28 +337,33 @@ function announceRoomToGroup(
 export async function createAssignmentRoom(
   input: CreateAssignmentRoomInput
 ): Promise<AssignmentRoomView> {
+  return createRoom(input, (roomId, joinToken) => rpc("create_assignment_room", {
+    p_room_id: roomId,
+    p_group_target: input.groupTarget,
+    p_header: input.header,
+    p_items: input.items,
+    p_participants: input.participants,
+    p_join_token: joinToken,
+  }, decodeAssignmentRoomView));
+}
+
+export async function createRoom(
+  input: CreateAssignmentRoomInput,
+  request: (roomId: string, joinToken: string) => Promise<AssignmentRoomView>,
+): Promise<AssignmentRoomView> {
   const roomId = randomRoomId();
   const joinToken = randomToken("armj1");
   writeCredentials(roomId, { joinToken });
   const attempt = useAssignmentRoomStore.getState().beginRead(roomId);
   const authGeneration = getAuthGeneration();
   try {
-    const view = await rpc(
-      "create_assignment_room",
-      {
-        p_room_id: roomId,
-        p_group_target: input.groupTarget,
-        p_header: input.header,
-        p_items: input.items,
-        p_participants: input.participants,
-        p_join_token: joinToken,
-      },
-      decodeAssignmentRoomView
-    );
+    const view = await request(roomId, joinToken);
+    if (getAuthGeneration() !== authGeneration) throw new LedgerError("unauthenticated");
     publish(view, attempt, authGeneration);
     announceRoomToGroup(input, view);
     return view;
   } catch (error) {
+    if (getAuthGeneration() !== authGeneration) throw new LedgerError("unauthenticated");
     if (mayBeLostResponse(error)) {
       const recovered = await refreshAssignmentRoom(roomId).catch(() => null);
       if (recovered) {
@@ -344,10 +381,11 @@ export async function joinAssignmentRoom(
   input: JoinAssignmentRoomInput
 ): Promise<AssignmentRoomView> {
   if (!JOIN_TOKEN.test(input.joinToken)) throw new LedgerError("invalid_token");
-  const existingMemberToken = readCredentials(input.roomId).memberToken;
-  if (existingMemberToken) return refreshAssignmentRoomMember(input.roomId);
+  const prior = readCredentials(input.roomId);
+  if (prior.memberToken) return refreshAssignmentRoomMember(input.roomId);
   const memberToken = randomToken("armm1");
-  writeCredentials(input.roomId, { joinToken: input.joinToken, memberToken });
+  const roomKey = prior.inviteToken === input.joinToken ? prior.roomKey : undefined;
+  writeCredentials(input.roomId, { joinToken: input.joinToken, memberToken, roomKey });
   const attempt = useAssignmentRoomStore.getState().beginRead(input.roomId);
   const authGeneration = getAuthGeneration();
   try {
@@ -361,21 +399,25 @@ export async function joinAssignmentRoom(
       },
       decodeAssignmentRoomView
     );
-    writeCredentials(input.roomId, { memberToken });
+    if (getAuthGeneration() !== authGeneration) throw new LedgerError("unauthenticated");
+    writeCredentials(input.roomId, { memberToken, roomKey });
     publish(view, attempt, authGeneration);
     return view;
   } catch (error) {
+    if (getAuthGeneration() !== authGeneration) throw new LedgerError("unauthenticated");
     if (mayBeLostResponse(error)) {
       const recovered = await refreshAssignmentRoomMember(input.roomId).catch(
         () => null
       );
       if (recovered) {
-        writeCredentials(input.roomId, { memberToken });
+        if (getAuthGeneration() !== authGeneration) throw new LedgerError("unauthenticated");
+        writeCredentials(input.roomId, { memberToken, roomKey });
         return recovered;
       }
       throw error;
     }
     clearAssignmentRoomAccess(input.roomId);
+    if (roomKey) writeCredentials(input.roomId, prior);
     throw error;
   }
 }
@@ -401,6 +443,7 @@ export async function enterGroupAssignmentRoom(
       markJoined();
       return;
     } catch (error) {
+      if (getAuthGeneration() !== authGeneration) throw new LedgerError("unauthenticated");
       if (!(error instanceof LedgerError && error.code === "invalid_token")) {
         throw error;
       }
@@ -418,12 +461,14 @@ export async function enterGroupAssignmentRoom(
       { p_room_id: input.roomId, p_member_token: memberToken },
       decodeAssignmentRoomView
     );
+    if (getAuthGeneration() !== authGeneration) throw new LedgerError("unauthenticated");
     writeCredentials(input.roomId, {
       ...readCredentials(input.roomId),
       memberToken,
     });
     markJoined();
   } catch (error) {
+    if (getAuthGeneration() !== authGeneration) throw new LedgerError("unauthenticated");
     if (
       error instanceof LedgerError &&
       ENTER_REFRESH_GROUP_CODES[error.code] === true
@@ -441,6 +486,7 @@ export async function enterGroupAssignmentRoom(
         { p_room_id: input.roomId, p_member_token: memberToken },
         decodeAssignmentRoomView
       ).catch(() => null);
+      if (getAuthGeneration() !== authGeneration) throw new LedgerError("unauthenticated");
       if (recovered !== null) {
         writeCredentials(input.roomId, {
           ...readCredentials(input.roomId),
@@ -479,6 +525,7 @@ async function readRoom(
     publish(view, attempt, authGeneration);
     return view;
   } catch (error) {
+    if (getAuthGeneration() !== authGeneration) throw new LedgerError("unauthenticated");
     if (error instanceof LedgerError && error.code === "invalid_token") {
       clearAssignmentRoomAccess(roomId);
     } else {
@@ -587,6 +634,7 @@ export async function setAssignmentRoomItemClaims(
 export async function rotateAssignmentRoomJoin(
   roomId: string
 ): Promise<AssignmentRoomView> {
+  const auth = getAuthGeneration();
   const credentials = readCredentials(roomId);
   const joinToken = randomToken("armj1");
   writeCredentials(roomId, { ...credentials, joinToken });
@@ -599,6 +647,7 @@ export async function rotateAssignmentRoomJoin(
       )
     );
   } catch (error) {
+    if (getAuthGeneration() !== auth) throw new LedgerError("unauthenticated");
     if (mayBeLostResponse(error)) {
       const recovered = await refreshAssignmentRoom(roomId).catch(() => null);
       if (recovered) return recovered;
@@ -706,11 +755,9 @@ export async function finalizeAssignmentRoom(
     decodeFinalizeAssignmentRoomResult
   );
   publish(result.room, attempt, authGeneration);
-  try {
+  if (getAuthGeneration() === authGeneration) {
     forgetAssignmentRoomJoinToken(input.roomId);
-  } catch {
-    // The recorded room remains valid when browser storage is unavailable.
+    await refreshGroup(result.ack.groupId);
   }
-  if (getAuthGeneration() === authGeneration) await refreshGroup(result.ack.groupId);
   return result;
 }

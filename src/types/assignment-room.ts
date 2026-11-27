@@ -3,7 +3,6 @@ import type {
   ExpenseItemPayload,
   ExpensePayerPayload,
   ExpenseStatus,
-  InvitePreview,
   MutationAck,
   ParticipantRef,
   UserProfile,
@@ -129,7 +128,7 @@ export type AssignmentRoomLedgerCompletion = {
 /** The room guest keyring travels only while sealed at the group's current epoch. */
 export type AssignmentRoomLedgerGuestRedeem = {
   ack: MutationAck;
-  keyring: Pick<InvitePreview, "groupId" | "currentEpoch" | "sealedKeyring"> | null;
+  keyring: { groupId: string; currentEpoch: number; sealedKeyring: string } | null;
 };
 
 /**

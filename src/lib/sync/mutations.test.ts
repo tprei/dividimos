@@ -1253,12 +1253,13 @@ describe("mutations", () => {
       const wrap = { epoch: 1, recipientId: ME.id, recipientGeneration: 1, sealed: "\\x00" };
       const commit = vi.fn(async () => {});
       const keyed = { groupId: "g-keyed", wraps: [wrap], proof: { ...PROOF, groupId: "g-keyed" }, commit };
-      vi.mocked(newGroupKeyring).mockResolvedValueOnce(keyed);
+      const pending = { ...keyed, encryptionKey: vi.fn(), sealKeyring: vi.fn() };
+      vi.mocked(newGroupKeyring).mockResolvedValueOnce(pending);
       vi.mocked(rpc).mockRejectedValueOnce(new LedgerError("incomplete_wraps"));
       await expect(createGroup("Recusado", [USER_2.id])).rejects.toMatchObject({ code: "incomplete_wraps" });
       expect(commit).not.toHaveBeenCalled();
 
-      vi.mocked(newGroupKeyring).mockResolvedValueOnce(keyed);
+      vi.mocked(newGroupKeyring).mockResolvedValueOnce(pending);
       vi.mocked(rpc).mockResolvedValueOnce({ groupId: "g-keyed", ledgerVersion: 1, eventId: 5 });
       await createGroup("Aceito", [USER_2.id]);
       expect(rpc).toHaveBeenLastCalledWith(
@@ -1283,7 +1284,8 @@ describe("mutations", () => {
         expect.any(Function),
       );
 
-      const dm = { groupId: "dm-new", wraps: [wrap], proof: { ...PROOF, groupId: "dm-new" }, commit };
+      const dm = { groupId: "dm-new", wraps: [wrap], proof: { ...PROOF, groupId: "dm-new" }, commit,
+        encryptionKey: vi.fn(), sealKeyring: vi.fn() };
       vi.mocked(newGroupKeyring).mockResolvedValueOnce(dm);
       vi.mocked(rpc)
         .mockRejectedValueOnce(new LedgerError("keyring_required"))

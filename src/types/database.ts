@@ -2671,6 +2671,12 @@ export type Database = {
         }
         Returns: Json
       }
+      get_assignment_room_initial_bill: {
+        Args: {
+          p_room_id: string
+        }
+        Returns: string
+      }
       get_assignment_room_key: {
         Args: {
           p_room_id: string

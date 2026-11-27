@@ -70,6 +70,7 @@ beforeEach(() => {
   useAppStore.setState({ me });
   vi.mocked(newGroupKeyring).mockResolvedValue({
     groupId: draft.groupId, wraps: [], commit,
+    encryptionKey: vi.fn(), sealKeyring: vi.fn(),
     proof: {
       groupId: draft.groupId, epoch: 1, creatorId: ANA, creatorGeneration: 1, commitment: new Uint8Array(32),
       signature: new Uint8Array(64),

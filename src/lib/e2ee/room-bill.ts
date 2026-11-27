@@ -34,7 +34,7 @@ export function roomBillAad({ roomId, versionNo, lifecycle }: BillScope): Uint8A
 
 function text(value: unknown, field: string, maxLength: number): string {
   if (typeof value !== "string") throw new E2eeError("malformed", `${field} is not a string`);
-  if (value.trim().length < 1 || value.length > maxLength) {
+  if (!value.trim() || (value.length > maxLength && [...value].length > maxLength)) {
     throw new E2eeError("malformed", `${field} is out of bounds`);
   }
   return value;
@@ -226,7 +226,8 @@ function decodeRoomBillJson(bytes: Uint8Array): { bill: AssignmentBillBreakdown;
       throw new E2eeError("malformed", "deleted bill capsule is not the empty projection");
     }
   } else {
-    if (items.length === 0 || participants.length === 0 || canonicalIndexes.length === 0) {
+    if (items.length === 0 || participants.length === 0 ||
+        (versionNo === 1 && canonicalIndexes.length !== participants.length)) {
       throw new E2eeError("malformed", "active bill capsule is empty");
     }
     if (canonicalIndexes.some((entry) => entry.index >= participants.length)) {
