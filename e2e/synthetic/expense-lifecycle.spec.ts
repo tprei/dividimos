@@ -51,22 +51,17 @@ test.describe("Expense Lifecycle", () => {
     await expect(payRow).toHaveAccessibleName(/R\$\s*50,00/);
 
     // Bob records the payment
-    const bobClient = await seed.authenticateAs(bob.id);
-    const { error: recordError } = await bobClient.rpc("record_settlement", {
-      p_operation_id: crypto.randomUUID(),
-      p_group_id: group.id,
-      p_from_user_id: bob.id,
-      p_to_user_id: alice.id,
-      p_amount_cents: 5000,
+    const operationId = crypto.randomUUID();
+    const { settlementId } = await seed.recordPayment(bob.id, {
+      operationId, settlementId: operationId, groupId: group.id, fromKind: "user",
+      fromId: bob.id, toUserId: alice.id, amountCents: 5000, allowOverpay: false,
     });
-    expect(recordError).toBeNull();
-
     const { data: settlements } = await adminClient
       .from("settlements")
-      .select("status")
+      .select("id")
       .eq("group_id", group.id);
-    expect(settlements).toHaveLength(1);
-    expect(settlements![0].status).toBe("confirmed");
+    expect(settlements).toEqual([{ id: settlementId }]);
+    expect(await seed.getSettlement(alice.id, group.id, settlementId)).toMatchObject({ voided: false });
 
     // The group page reflects zero balances
     await page.goto(`/app/groups/${group.id}`);
@@ -122,10 +117,12 @@ test.describe("Expense Lifecycle", () => {
 
     const { data: afterSubmit } = await adminClient
       .from("expenses")
-      .select("id, status, current_version_no")
+      .select("id")
       .eq("group_id", group.id);
     expect(afterSubmit).toHaveLength(1);
-    expect(afterSubmit![0].status).toBe("active");
-    expect(afterSubmit![0].current_version_no).toBe(1);
+    const expenseId = afterSubmit?.[0]?.id;
+    if (typeof expenseId !== "string") throw new Error("No saved expense");
+    const { expense } = await seed.getExpense(alice.id, expenseId);
+    expect(expense).toMatchObject({ status: "active", currentVersionNo: 1 });
   });
 });

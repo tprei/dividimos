@@ -143,25 +143,25 @@ test.describe("DM AI parse", () => {
       timeout: 8000,
     });
 
-    // Verify the expense was created; the header lives on the current version
     const { data: expenses } = await adminClient
       .from("expenses")
-      .select("id, current_version_no")
-      .eq("group_id", dm.id)
-      .eq("status", "active");
+      .select("id")
+      .eq("group_id", dm.id);
 
     expect(expenses).toHaveLength(1);
-    const expenseId = expenses![0].id as string;
+    const expenseId = expenses?.[0]?.id;
+    if (typeof expenseId !== "string") throw new Error("No saved expense");
 
     const { data: versions } = await adminClient
       .from("expense_versions")
-      .select("title, total_cents")
-      .eq("expense_id", expenseId)
-      .eq("version_no", expenses![0].current_version_no as number);
+      .select("version_no")
+      .eq("expense_id", expenseId);
 
     expect(versions).toHaveLength(1);
-    expect(versions![0].title).toBe("Uber");
-    expect(versions![0].total_cents).toBe(2500);
+    const detail = await seed.getExpense(alice.id, expenseId);
+    expect(detail.expense.status).toBe("active");
+    expect(detail.current.title).toBe("Uber");
+    expect(detail.current.totalCents).toBe(2500);
 
     const { data: events } = await adminClient
       .from("group_events")

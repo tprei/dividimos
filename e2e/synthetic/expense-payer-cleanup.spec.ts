@@ -51,8 +51,7 @@ test.describe("Expense payer cleanup (browser)", () => {
           const { data } = await adminClient
             .from("expenses")
             .select("id")
-            .eq("group_id", group.id)
-            .eq("status", "active");
+            .eq("group_id", group.id);
           return data?.length ?? 0;
         },
         { timeout: 10000 },
@@ -61,20 +60,20 @@ test.describe("Expense payer cleanup (browser)", () => {
 
     const { data: expenses } = await adminClient
       .from("expenses")
-      .select("id, current_version_no")
-      .eq("group_id", group.id)
-      .eq("status", "active");
-    const expense = expenses![0];
+      .select("id")
+      .eq("group_id", group.id);
+    const expenseId = expenses?.[0]?.id;
+    if (typeof expenseId !== "string") throw new Error("No saved expense");
 
     const { data: versions } = await adminClient
       .from("expense_versions")
-      .select("total_cents")
-      .eq("expense_id", expense.id)
-      .eq("version_no", expense.current_version_no as number);
+      .select("version_no")
+      .eq("expense_id", expenseId);
     expect(versions).toHaveLength(1);
-    expect(versions![0].total_cents).toBe(10000);
 
-    const detail = await seed.getExpense(alice.id, expense.id);
+    const detail = await seed.getExpense(alice.id, expenseId);
+    expect(detail.expense.status).toBe("active");
+    expect(detail.current.totalCents).toBe(10000);
 
     const participantUserIds = detail.participants.map((p) => p.user?.id).sort();
     expect(participantUserIds).toEqual([alice.id, carol.id].sort());
@@ -90,13 +89,10 @@ test.describe("Expense payer cleanup (browser)", () => {
 
     // The reviewed set excluded Bob entirely -- the active ledger must
     // credit only Alice/Carol, never touch Bob.
-    const { data: balances } = await adminClient
-      .from("group_balances")
-      .select("kind, participant_id, net_cents")
-      .eq("group_id", group.id);
+    const balances = await seed.getBalances(alice.id, group.id);
 
     const netByParticipant = Object.fromEntries(
-      (balances ?? []).map((b) => [b.participant_id as string, Number(b.net_cents)]),
+      balances.map((b) => [b.participantId, b.netCents]),
     );
     expect(netByParticipant[alice.id]).toBe(5000);
     expect(netByParticipant[carol.id]).toBe(-5000);
@@ -105,7 +101,6 @@ test.describe("Expense payer cleanup (browser)", () => {
 
   test("a stale editor cannot overwrite a newer expense version (#495 item 23)", async ({
     seed,
-    adminClient,
   }) => {
     const alice = await seed.createUser({ name: "Alice Stale" });
     const bob = await seed.createUser({ name: "Bob Stale" });
@@ -120,68 +115,29 @@ test.describe("Expense payer cleanup (browser)", () => {
     );
     expect(expense.versionNo).toBe(1);
 
-    const aliceClient = await seed.authenticateAs(alice.id);
-    const occurredOn = new Date().toISOString().slice(0, 10);
-    const withoutBob = {
-      items: [],
-      participants: [
-        { kind: "user", userId: alice.id },
-        { kind: "user", userId: carol.id },
-      ],
-      shares: [4500, 4500],
-      payers: [{ participantIndex: 0, amountCents: 9000 }],
-      itemAssignments: null,
-    };
-
-    // The winning edit removes Bob and advances the expense to version 2.
-    const { error: winnerError } = await aliceClient.rpc("edit_expense", {
-      p_expense_id: expense.id,
-      p_expected_version_no: 1,
-      p_occurred_on: occurredOn,
-      p_title: "Split without Bob",
-      p_merchant_name: null,
-      p_expense_type: "single_amount",
-      p_total_cents: 9000,
-      p_service_fee_bps: 0,
-      p_fixed_fee_cents: 0,
-      p_payload: withoutBob,
-    });
-    expect(winnerError).toBeNull();
-
-    // A second view loaded before the removal still believes version 1 is
-    // current; its save must be rejected, not applied over the winner.
-    const { error: staleError } = await aliceClient.rpc("edit_expense", {
-      p_expense_id: expense.id,
-      p_expected_version_no: 1,
-      p_occurred_on: occurredOn,
-      p_title: "Split with Bob",
-      p_merchant_name: null,
-      p_expense_type: "single_amount",
-      p_total_cents: 9000,
-      p_service_fee_bps: 0,
-      p_fixed_fee_cents: 0,
-      p_payload: {
+    const initial = await seed.getExpense(alice.id, expense.id);
+    await seed.editExpense(alice.id, {
+      groupId: group.id, expenseId: expense.id, expectedVersionNo: 1,
+      header: { ...initial.current, title: "Split without Bob" },
+      payload: {
         items: [],
         participants: [
           { kind: "user", userId: alice.id },
-          { kind: "user", userId: bob.id },
           { kind: "user", userId: carol.id },
         ],
-        shares: [3000, 3000, 3000],
+        shares: [4500, 4500],
         payers: [{ participantIndex: 0, amountCents: 9000 }],
         itemAssignments: null,
       },
     });
-    expect(staleError).not.toBeNull();
-    expect(staleError!.message).toContain("stale_version");
 
-    const { data: rows } = await adminClient
-      .from("expenses")
-      .select("current_version_no")
-      .eq("id", expense.id);
-    expect(rows![0].current_version_no).toBe(2);
+    await expect(seed.editExpense(alice.id, {
+      groupId: group.id, expenseId: expense.id, expectedVersionNo: 1,
+      header: initial.current, payload: initial.current.payload,
+    })).rejects.toMatchObject({ code: "stale_version" });
 
     const detail = await seed.getExpense(alice.id, expense.id);
+    expect(detail.expense.currentVersionNo).toBe(2);
     expect(detail.participants.map((p) => p.user?.id).sort()).toEqual(
       [alice.id, carol.id].sort(),
     );
@@ -248,19 +204,17 @@ test.describe("Expense payer cleanup (browser)", () => {
 
     const { data: expenses } = await adminClient
       .from("expenses")
-      .select("id, status, current_version_no")
+      .select("id")
       .eq("group_id", group.id);
     expect(expenses).toHaveLength(1);
-    expect(expenses![0].status).toBe("active");
-    const expenseId = expenses![0].id as string;
+    const expenseId = expenses?.[0]?.id;
+    if (typeof expenseId !== "string") throw new Error("No saved expense");
 
     const { data: versions } = await adminClient
       .from("expense_versions")
-      .select("total_cents")
-      .eq("expense_id", expenseId)
-      .eq("version_no", expenses![0].current_version_no as number);
+      .select("version_no")
+      .eq("expense_id", expenseId);
     expect(versions).toHaveLength(1);
-    expect(versions![0].total_cents).toBe(9000);
 
     // The removed guest leaves no row behind, so it cannot retain a claim.
     const { data: guestsAfter } = await adminClient
@@ -270,6 +224,8 @@ test.describe("Expense payer cleanup (browser)", () => {
     expect(guestsAfter ?? []).toHaveLength(0);
 
     const detail = await seed.getExpense(alice.id, expenseId);
+    expect(detail.expense.status).toBe("active");
+    expect(detail.current.totalCents).toBe(9000);
 
     expect(detail.participants.every((p) => p.kind === "user")).toBe(true);
     expect(detail.participants.map((p) => p.user?.id).sort()).toEqual(
@@ -285,12 +241,9 @@ test.describe("Expense payer cleanup (browser)", () => {
     expect(paidByUser[bob.id]).toBe(9000);
     expect(paidByUser[alice.id]).toBe(0);
 
-    const { data: balances } = await adminClient
-      .from("group_balances")
-      .select("participant_id, net_cents")
-      .eq("group_id", group.id);
+    const balances = await seed.getBalances(alice.id, group.id);
     const netByParticipant = Object.fromEntries(
-      (balances ?? []).map((b) => [b.participant_id as string, Number(b.net_cents)]),
+      balances.map((b) => [b.participantId, b.netCents]),
     );
     expect(netByParticipant[bob.id]).toBe(4500);
     expect(netByParticipant[alice.id]).toBe(-4500);

@@ -1,6 +1,5 @@
 import { test, expect } from "../fixtures";
 import { transfersFromBalances } from "../../src/lib/ledger/transfers";
-import type { BalanceRow } from "../../src/types/ledger";
 
 test.describe("Settlement Flow", () => {
   test("three-user expense shows simplification and settles correctly", async ({
@@ -59,55 +58,26 @@ test.describe("Settlement Flow", () => {
     // Settle all remaining debts. With the normalized ledger the payable
     // edges are derived from the group's net balances, so the debtor could
     // be anyone. Recording each edge applies it to the balances immediately.
-    const aliceClient = await seed.authenticateAs(alice.id);
-    const bobClient = await seed.authenticateAs(bob.id);
-    const carolClient = await seed.authenticateAs(carol.id);
-    const clientFor: Record<string, typeof aliceClient> = {
-      [alice.id]: aliceClient,
-      [bob.id]: bobClient,
-      [carol.id]: carolClient,
-    };
-
-    const { data: balanceRows } = await adminClient
-      .from("group_balances")
-      .select("kind, participant_id, net_cents")
-      .eq("group_id", group.id);
-
-    const balances: BalanceRow[] = (balanceRows ?? []).map((row) => ({
-      kind: row.kind as BalanceRow["kind"],
-      participantId: row.participant_id as string,
-      netCents: Number(row.net_cents),
-    }));
+    const balances = await seed.getBalances(alice.id, group.id);
 
     const transfers = transfersFromBalances(balances);
     expect(transfers.length).toBeGreaterThan(0);
 
     for (const transfer of transfers) {
       const operationId = crypto.randomUUID();
-      const { error: recordError } = await clientFor[transfer.fromId].rpc(
-        "record_settlement",
-        {
-          p_operation_id: operationId,
-          p_group_id: group.id,
-          p_from_user_id: transfer.fromId,
-          p_to_user_id: transfer.toId,
-          p_amount_cents: transfer.amountCents,
-        },
-      );
-      expect(recordError).toBeNull();
+      const { settlementId } = await seed.recordPayment(transfer.fromId, {
+        operationId, settlementId: operationId, groupId: group.id, fromKind: transfer.fromKind,
+        fromId: transfer.fromId, toUserId: transfer.toId, amountCents: transfer.amountCents, allowOverpay: false,
+      });
 
       const { data: recorded } = await adminClient
         .from("settlements")
         .select("id")
         .eq("operation_id", operationId);
-      expect(recorded).toHaveLength(1);
+      expect(recorded).toEqual([{ id: settlementId }]);
     }
 
-    const { data: afterSettlement } = await adminClient
-      .from("group_balances")
-      .select("participant_id")
-      .eq("group_id", group.id);
-    expect(afterSettlement ?? []).toHaveLength(0);
+    expect(await seed.getBalances(alice.id, group.id)).toEqual([]);
 
     // A fresh session loads the settled group. The service worker serves
     // /app/** navigations cache-first, so revisiting the same URL in an
