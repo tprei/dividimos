@@ -1,11 +1,14 @@
 import { describe, it, expect, beforeAll, beforeEach } from "vitest";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { forceLockContentionRace } from "@/test/db-race-barrier";
 import type { E2eeActor } from "@/test/e2ee-actor";
+import { prepareActorClaim } from "@/test/e2ee-actor-claim";
 import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
 import { createKeyedGroup, lunchExpense } from "@/test/e2ee-actor-fixtures";
 import { decodeExpenseAppendAck } from "@/lib/sync/ledger-append-args";
-import type { AppendExpenseDeletionInput, AppendNewExpenseInput } from "@/lib/sync/ledger-write";
+import { ledgerProfiles } from "@/lib/sync/ledger-projection";
+import { decodeLedgerExpenseContext } from "@/lib/sync/ledger-wire";
+import type { AppendExpenseDeletionInput, AppendExpenseEditInput, AppendNewExpenseInput } from "@/lib/sync/ledger-write";
 import {
   createTestUsers,
   createGroup,
@@ -18,6 +21,7 @@ import {
   expectRpcError,
   authenticateAs,
   withPg,
+  rpcDecoded,
   resetRateLimit,
   decodeRpcData,
   type CreateExpenseInput,
@@ -25,13 +29,16 @@ import {
 } from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import { assertLedgerInvariantsAfterEach } from "@/test/ledger-invariants";
-import { decodeMutationAck, decodeExpensePage } from "@/lib/ledger/decode";
+import { decodeMutationAck } from "@/lib/ledger/decode";
+import { decodeGroupLedgerMetadata } from "@/lib/ledger/decode-group-overview";
 import {
   decodeExpenseDetail,
   fail,
   id,
   isRecord,
 } from "@/lib/ledger/decode-expense";
+import { expenseDetailOf, expenseSummariesOf } from "@/lib/ledger/facts/projection";
+import type { Database } from "@/types/database";
 import type { ExpenseDetail, MutationAck } from "@/types/ledger";
 
 assertLedgerInvariantsAfterEach();
@@ -45,13 +52,10 @@ let bruno: TestUser;
 let carla: TestUser;
 let outsider: TestUser;
 let aliceClient: SupabaseClient;
-let brunoClient: SupabaseClient;
-let carlaClient: SupabaseClient;
 let aliceActor: E2eeActor;
 let brunoActor: E2eeActor;
 let carlaActor: E2eeActor;
 let outsiderActor: E2eeActor;
-let outsiderClient: SupabaseClient;
 // Shared fixture for the pure-validation tests: every payload-rule error is
 // raised before any row is written, so the group is never mutated by them.
 let validationGroupId: string;
@@ -178,6 +182,39 @@ async function expectNets(actors: readonly E2eeActor[], groupId: string, nets: r
   expect(balances.reduce((sum, { netCents }) => sum + netCents, 0)).toBe(0);
 }
 
+function editOf(input: AppendNewExpenseInput, expectedVersionNo: number): AppendExpenseEditInput {
+  const { groupId, expenseId, header, payload } = input;
+  return { groupId, expenseId, expectedVersionNo, header, payload };
+}
+
+async function encryptedDetail(actor: E2eeActor, { expenseId }: AppendExpenseDeletionInput) {
+  const locator = await rpcDecoded(
+    actor.client, "get_ledger_expense_context", { p_expense_id: expenseId }, decodeLedgerExpenseContext,
+  );
+  const [meta, state, history] = await Promise.all([
+    rpcDecoded(actor.client, "get_group_ledger_metadata", { p_group_id: locator.groupId }, decodeGroupLedgerMetadata),
+    actor.sync(locator.groupId),
+    actor.history(expenseId),
+  ]);
+  const folded = new Set(state.expenses.get(expenseId)?.versions.flatMap(({ valid, seq, versionNo }) =>
+    valid ? [`${seq}:${versionNo}`] : []));
+  const versions = new Map(history.versions.flatMap(({ seq, versionNo, authorId, createdAt, money }) =>
+    money !== null && folded.has(`${seq}:${versionNo}`)
+      ? [[versionNo, { expenseId, versionNo, authorId, createdAt, money }] as const]
+      : []));
+  const detail = expenseDetailOf({
+    state, contents: new Map([[expenseId, history.contents]]), expenseId,
+    meta: {
+      group: { id: meta.group.id, name: meta.group.name, kind: meta.group.kind },
+      profiles: ledgerProfiles(meta),
+      guestClaimLinkGenerations: new Map(locator.claimLinks.map(({ guestId, generation }) => [guestId, generation])),
+      versions: new Map([[expenseId, versions]]),
+    },
+  });
+  if (detail === null) throw new Error("Verified expense detail missing");
+  return detail;
+}
+
 beforeEach(async () => {
   if (alice?.id) {
     await resetRateLimit("group_creates", alice.id);
@@ -188,9 +225,6 @@ describe.skipIf(!isIntegrationTestReady)("ledger expense RPCs", () => {
   beforeAll(async () => {
     [alice, bruno, carla, outsider] = await createTestUsers(4);
     aliceClient = authenticateAs(alice);
-    brunoClient = authenticateAs(bruno);
-    carlaClient = authenticateAs(carla);
-    outsiderClient = authenticateAs(outsider);
     [aliceActor, brunoActor, carlaActor, outsiderActor] = await Promise.all(
       [alice, bruno, carla, outsider].map(createE2eeActor),
     );
@@ -349,492 +383,251 @@ describe.skipIf(!isIntegrationTestReady)("ledger expense RPCs", () => {
   });
 
   it("create rejects a payload whose participants exclude the creator", async () => {
-    const payload = {
-      items: [],
-      participants: [
-        { kind: "user", userId: bruno.id },
-        { kind: "user", userId: carla.id },
-      ],
-      shares: [1000, 1000],
-      payers: [{ participantIndex: 0, amountCents: 2000 }],
-      itemAssignments: null,
-    };
-    expect(
-      await expectRpcError(
-        callRpc(aliceClient, "create_expense", createArgs(validationGroupId, 2000, payload)),
-      ),
-    ).toBe("creator_not_participant");
+    const groupId = await createKeyedGroup({ owner: alice, accepted: [bruno, carla] });
+    const input = newExpense(groupId, [bruno.id, carla.id], 2000);
+    const { lastSeq } = await aliceActor.sync(groupId);
+    await expect(aliceActor.createExpense(input)).rejects.toMatchObject({ code: "creator_not_participant" });
+    await expect((await aliceActor.prepareExpense(input)).send()).rejects.toMatchObject({ code: "creator_not_participant" });
+    expect((await aliceActor.sync(groupId)).lastSeq).toBe(lastSeq);
+    await expectNets([aliceActor, brunoActor, carlaActor], groupId, []);
   });
 
   it("edit total recomputes balances and records [old, new] in changeSummary.totalCents", async () => {
-    const groupId = await createGroupWithMembers(alice, [bruno]);
-    const created = await createExpense(alice, {
-      groupId,
-      totalCents: 2000,
-      payload: equalSplitPayload([alice.id, bruno.id], 2000),
-    });
+    const groupId = await createKeyedGroup({ owner: alice, accepted: [bruno] });
+    const input = newExpense(groupId, [alice.id, bruno.id], 2000);
+    await aliceActor.createExpense(input);
+    const edit = { ...newExpense(groupId, [alice.id, bruno.id], 5000), expenseId: input.expenseId };
+    await aliceActor.editExpense(editOf(edit, 1));
 
-    const { error } = await callRpc(
-      aliceClient,
-      "edit_expense",
-      editArgs(created.expenseId, 1, 5000, equalSplitPayload([alice.id, bruno.id], 5000)),
-    );
-    expect(error).toBeNull();
-
-    const balances = await getBalances(groupId);
-    expect(balances.find((row) => row.participant_id === alice.id)?.net_cents).toBe(2500);
-    expect(balances.find((row) => row.participant_id === bruno.id)?.net_cents).toBe(-2500);
-
-    const detail = await getExpense(created.expenseId);
+    const detail = await encryptedDetail(brunoActor, input);
     expect(detail.current.changeSummary?.totalCents).toEqual([2000, 5000]);
-    expect(detail.versions).toHaveLength(2);
-    expect(detail.versions[0]?.versionNo).toBe(2);
+    expect(detail.versions.map(({ versionNo }) => versionNo)).toEqual([2, 1]);
+    await expectNets([aliceActor, brunoActor], groupId, [[alice.id, 2500], [bruno.id, -2500]]);
   });
 
   it("edit swapping only the payer reports payersChanged without a total change", async () => {
-    const groupId = await createGroupWithMembers(alice, [bruno]);
-    const created = await createExpense(alice, {
-      groupId,
-      totalCents: 2000,
-      payload: equalSplitPayload([alice.id, bruno.id], 2000, 0),
-    });
+    const groupId = await createKeyedGroup({ owner: alice, accepted: [bruno] });
+    const input = newExpense(groupId, [alice.id, bruno.id], 2000);
+    await aliceActor.createExpense(input);
+    await aliceActor.editExpense({ ...editOf(input, 1), payload: equalSplitPayload([alice.id, bruno.id], 2000, 1) });
 
-    const { error } = await callRpc(
-      aliceClient,
-      "edit_expense",
-      editArgs(created.expenseId, 1, 2000, equalSplitPayload([alice.id, bruno.id], 2000, 1)),
-    );
-    expect(error).toBeNull();
-
-    const balances = await getBalances(groupId);
-    expect(balances.find((row) => row.participant_id === alice.id)?.net_cents).toBe(-1000);
-    expect(balances.find((row) => row.participant_id === bruno.id)?.net_cents).toBe(1000);
-
-    const detail = await getExpense(created.expenseId);
+    const detail = await encryptedDetail(brunoActor, input);
     expect(detail.current.changeSummary?.payersChanged).toBe(true);
     expect(detail.current.changeSummary?.totalCents).toBeNull();
+    await expectNets([aliceActor, brunoActor], groupId, [[alice.id, -1000], [bruno.id, 1000]]);
   });
 
   it("edit adding a participant reports them in participantsAdded and balances", async () => {
-    const groupId = await createGroupWithMembers(alice, [bruno, carla]);
-    const created = await createExpense(alice, {
-      groupId,
-      totalCents: 2000,
-      payload: equalSplitPayload([alice.id, bruno.id], 2000),
-    });
+    const groupId = await createKeyedGroup({ owner: alice, accepted: [bruno, carla] });
+    const input = newExpense(groupId, [alice.id, bruno.id], 2000);
+    await aliceActor.createExpense(input);
+    await aliceActor.editExpense({ ...editOf(input, 1), payload: equalSplitPayload([alice.id, bruno.id, carla.id], 2000) });
 
-    const { error } = await callRpc(
-      aliceClient,
-      "edit_expense",
-      editArgs(
-        created.expenseId,
-        1,
-        2000,
-        equalSplitPayload([alice.id, bruno.id, carla.id], 2000),
-      ),
-    );
-    expect(error).toBeNull();
-
-    const detail = await getExpense(created.expenseId);
-    expect(detail.current.changeSummary?.participantsAdded).toEqual([carla.id]);
-
-    const balances = await getBalances(groupId);
-    expect(balances.find((row) => row.participant_id === carla.id)?.net_cents).toBe(-666);
+    expect((await encryptedDetail(carlaActor, input)).current.changeSummary?.participantsAdded).toEqual([carla.id]);
+    await expectNets([aliceActor, brunoActor, carlaActor], groupId, [[alice.id, 1333], [bruno.id, -667], [carla.id, -666]]);
   });
 
   it("edit removing a participant reports participantsRemoved and drops their balance", async () => {
-    const groupId = await createGroupWithMembers(alice, [bruno, carla]);
-    const created = await createExpense(alice, {
-      groupId,
-      totalCents: 3000,
-      payload: equalSplitPayload([alice.id, bruno.id, carla.id], 3000),
-    });
+    const groupId = await createKeyedGroup({ owner: alice, accepted: [bruno, carla] });
+    const input = newExpense(groupId, [alice.id, bruno.id, carla.id], 3000);
+    await aliceActor.createExpense(input);
+    await aliceActor.editExpense({ ...editOf(input, 1), payload: equalSplitPayload([alice.id, bruno.id], 3000) });
 
-    const { error } = await callRpc(
-      aliceClient,
-      "edit_expense",
-      editArgs(created.expenseId, 1, 3000, equalSplitPayload([alice.id, bruno.id], 3000)),
-    );
-    expect(error).toBeNull();
-
-    const detail = await getExpense(created.expenseId);
-    expect(detail.current.changeSummary?.participantsRemoved).toEqual([carla.id]);
-
-    const balances = await getBalances(groupId);
-    expect(balances.find((row) => row.participant_id === carla.id)).toBeUndefined();
-    expect(balances.find((row) => row.participant_id === alice.id)?.net_cents).toBe(1500);
-    expect(balances.find((row) => row.participant_id === bruno.id)?.net_cents).toBe(-1500);
+    expect((await encryptedDetail(carlaActor, input)).current.changeSummary?.participantsRemoved).toEqual([carla.id]);
+    await expectNets([aliceActor, brunoActor, carlaActor], groupId, [[alice.id, 1500], [bruno.id, -1500]]);
   });
 
   it("edit ONLY the date preserves version 1 old date and records new date on version 2", async () => {
-    const groupId = await createGroupWithMembers(alice, [bruno]);
+    const groupId = await createKeyedGroup({ owner: alice, accepted: [bruno] });
+    const input = newExpense(groupId, [alice.id, bruno.id], 2000);
     const oldDate = "2026-08-01";
     const newDate = "2026-08-15";
-    const payload = equalSplitPayload([alice.id, bruno.id], 2000);
+    const oldHeader = { ...input.header, occurredOn: oldDate };
+    await aliceActor.createExpense({ ...input, header: oldHeader });
+    await aliceActor.editExpense({ ...editOf(input, 1), header: { ...oldHeader, occurredOn: newDate } });
 
-    const created = await createExpense(alice, {
-      groupId,
-      totalCents: 2000,
-      occurredOn: oldDate,
-      payload,
-    });
-
-    const { error } = await callRpc(aliceClient, "edit_expense", {
-      p_expense_id: created.expenseId,
-      p_expected_version_no: 1,
-      p_occurred_on: newDate,
-      p_title: "Despesa teste",
-      p_merchant_name: null,
-      p_expense_type: "single_amount",
-      p_total_cents: 2000,
-      p_service_fee_bps: 0,
-      p_fixed_fee_cents: 0,
-      p_payload: payload,
-    });
-    expect(error).toBeNull();
-
-    // Verify through get_expense history and current version
-    const detail = await getExpense(created.expenseId);
+    const detail = await encryptedDetail(brunoActor, input);
     expect(detail.expense.occurredOn).toBe(newDate);
-    expect(detail.current.versionNo).toBe(2);
-    expect(detail.current.occurredOn).toBe(newDate);
-    expect(detail.versions).toHaveLength(2);
-
-    const v2 = detail.versions.find((v) => v.versionNo === 2);
-    const v1 = detail.versions.find((v) => v.versionNo === 1);
-    expect(v2?.occurredOn).toBe(newDate);
-    expect(v1?.occurredOn).toBe(oldDate);
-
-    // Verify through get_group_expenses summary header joining current
-    const { data: pageData, error: pageErr } = await callRpc(aliceClient, "get_group_expenses", {
-      p_group_id: groupId,
-      p_limit: 10,
-    });
-    expect(pageErr).toBeNull();
-    const page = decodeRpcData("get_group_expenses", pageData, decodeExpensePage);
-    const summary = page.expenses.find((e) => e.id === created.expenseId);
-    expect(summary?.versionNo).toBe(2);
-    expect(summary?.occurredOn).toBe(newDate);
+    expect(detail.current).toMatchObject({ versionNo: 2, occurredOn: newDate });
+    expect(detail.versions.map(({ versionNo, occurredOn }) => [versionNo, occurredOn])).toEqual([[2, newDate], [1, oldDate]]);
+    const state = await brunoActor.sync(groupId);
+    const history = await brunoActor.history(input.expenseId);
+    const contents = new Map([[input.expenseId, history.contents]]);
+    expect(expenseSummariesOf({ state, contents, viewerId: bruno.id })).toEqual([
+      expect.objectContaining({ id: input.expenseId, versionNo: 2, occurredOn: newDate }),
+    ]);
+    await expectNets([aliceActor, brunoActor], groupId, [[alice.id, 1000], [bruno.id, -1000]]);
   });
 
-  it("deferred foreign keys: create, edit version bump, and claim tuple deletion maintain consistency", async () => {
-    const groupId = await createGroupWithMembers(alice, [bruno]);
-    const guestName = "Convidado FK Test";
-    const payloadWithGuest = {
-      items: [],
-      participants: [
-        { kind: "user", userId: alice.id },
-        { kind: "guest", displayName: guestName },
-      ],
-      shares: [1000, 1000],
-      payers: [{ participantIndex: 0, amountCents: 2000 }],
-      itemAssignments: null,
-    };
+  it("binds guest ownership to its first expense through claim and edit", async () => {
+    const groupId = await createKeyedGroup({ owner: alice, accepted: [bruno] });
+    const guestId = crypto.randomUUID();
+    const displayName = "Convidado FK Test";
+    const input = newExpense(groupId, [alice.id], 2000);
+    input.payload.participants.push({ kind: "guest", guestId, displayName });
+    input.payload.shares = [1000, 1000];
+    const created = await aliceActor.createExpense(input);
+    const credential = await (await prepareActorClaim(aliceActor, {
+      groupId, guestId, epoch: 1, versionNo: created.versionNo,
+      preview: { v: 1, displayName, expenseTitle: input.header.title, shareCents: 1000 },
+    })).send();
+    await brunoActor.claimGuest(credential);
+    await expectNets([aliceActor, brunoActor], groupId, [[alice.id, 1000], [bruno.id, -1000]]);
 
-    // 1. Create flow works with deferred FK (expenses row inserted before expense_versions in same tx)
-    const created = await createExpense(alice, {
-      groupId,
-      totalCents: 2000,
-      occurredOn: "2026-08-01",
-      payload: payloadWithGuest,
-    });
-    expect(created.expenseId).toBeDefined();
+    const edit = newExpense(groupId, [alice.id, bruno.id], 3000);
+    await aliceActor.editExpense(editOf({ ...edit, expenseId: input.expenseId }, 1));
+    const history = await brunoActor.history(input.expenseId);
+    expect(history.chainValid).toBe(true);
+    expect(history.versions.map(({ versionNo }) => versionNo)).toEqual([1, 2]);
+    expect(history.versions[0]?.money?.participants).toContainEqual({ kind: "guest", guestId, displayName });
+    expect((await brunoActor.sync(groupId)).guestClaims.get(guestId)).toBe(bruno.id);
 
-    // Find the guest id
-    const detailBefore = await getExpense(created.expenseId);
-    const guestPart = detailBefore.participants.find((p) => p.kind === "guest");
-    expect(guestPart?.guest?.id).toBeDefined();
-    const guestId = guestPart!.guest!.id;
-
-    // Issue claim token and claim the guest
-    const { data: tokenData } = await callRpc(
-      aliceClient,
-      "create_guest_claim_token",
-      { p_guest_id: guestId },
-    );
-    const token = guestClaimToken("create_guest_claim_token", tokenData);
-
-    const { error: claimErr } = await callRpc(brunoClient, "claim_guest", {
-      p_token: token,
-    });
-    expect(claimErr).toBeNull();
-
-    // 2. Editing bumps versions without violation
-    const { error: editErr } = await callRpc(aliceClient, "edit_expense", {
-      p_expense_id: created.expenseId,
-      p_expected_version_no: 1,
-      p_occurred_on: "2026-08-02",
-      p_title: "Despesa FK v2",
-      p_merchant_name: null,
-      p_expense_type: "single_amount",
-      p_total_cents: 3000,
-      p_service_fee_bps: 0,
-      p_fixed_fee_cents: 0,
-      p_payload: equalSplitPayload([alice.id, bruno.id], 3000),
-    });
-    expect(editErr).toBeNull();
-
-    const detailAfter = await getExpense(created.expenseId);
-    expect(detailAfter.expense.currentVersionNo).toBe(2);
-
-    // 3. Deleting a version-cited claim tuple is consistent
-    await withPg(async (pg) => {
-      const res = await pg.query("DELETE FROM public.guests WHERE id = $1", [guestId]);
-      expect(res.rowCount).toBe(1);
-    });
+    const copied = { ...input, expenseId: crypto.randomUUID(), clientId: crypto.randomUUID() };
+    await expect((await aliceActor.prepareExpense(copied)).send()).rejects.toMatchObject({ code: "invalid_argument" });
+    expect((await brunoActor.sync(groupId)).expenses.has(copied.expenseId)).toBe(false);
+    await expectNets([aliceActor, brunoActor], groupId, [[alice.id, 1500], [bruno.id, -1500]]);
   });
 
   it("edit rejects a stale p_expected_version_no", async () => {
-    const groupId = await createGroupWithMembers(alice, [bruno]);
-    const created = await createExpense(alice, {
-      groupId,
-      totalCents: 2000,
-      payload: equalSplitPayload([alice.id, bruno.id], 2000),
-    });
-    expect(
-      await expectRpcError(
-        callRpc(
-          aliceClient,
-          "edit_expense",
-          editArgs(created.expenseId, 9, 2000, equalSplitPayload([alice.id, bruno.id], 2000)),
-        ),
-      ),
-    ).toBe("stale_version");
+    const groupId = await createKeyedGroup({ owner: alice, accepted: [bruno] });
+    const input = newExpense(groupId, [alice.id, bruno.id], 2000);
+    const created = await aliceActor.createExpense(input);
+    await expect(aliceActor.editExpense(editOf(input, 9))).rejects.toMatchObject({ code: "stale_version" });
+    const proposal = await aliceActor.prepareEdit(editOf(input, 1));
+    expect(await expectRpcError(aliceActor.client.rpc("append_expense_version", {
+      ...proposal.args, p_expected_version_no: 9,
+    }))).toBe("stale_version");
+    expect((await brunoActor.sync(groupId)).lastSeq).toBe(created.ledgerVersion);
+    await expectNets([aliceActor, brunoActor], groupId, [[alice.id, 1000], [bruno.id, -1000]]);
   });
 
-  it("editing a deleted expense fails with expense_deleted", async () => {
-    const groupId = await createGroupWithMembers(alice, [bruno]);
-    const created = await createExpense(alice, {
-      groupId,
-      totalCents: 2000,
-      payload: equalSplitPayload([alice.id, bruno.id], 2000),
-    });
-    const { error: deleteError } = await callRpc(aliceClient, "delete_expense", {
-      p_expense_id: created.expenseId,
-    });
-    expect(deleteError).toBeNull();
-
-    expect(
-      await expectRpcError(
-        callRpc(
-          aliceClient,
-          "edit_expense",
-          editArgs(created.expenseId, 1, 3000, equalSplitPayload([alice.id, bruno.id], 3000)),
-        ),
-      ),
-    ).toBe("expense_deleted");
+  it("editing a deleted expense with new money cannot restore it", async () => {
+    const groupId = await createKeyedGroup({ owner: alice, accepted: [bruno] });
+    const input = newExpense(groupId, [alice.id, bruno.id], 2000);
+    await aliceActor.createExpense(input);
+    await aliceActor.deleteExpense(input);
+    const changed = { ...newExpense(groupId, [alice.id, bruno.id], 3000), expenseId: input.expenseId };
+    await expect(aliceActor.editExpense(editOf(changed, 2)))
+      .rejects.toMatchObject({ code: "invalid_payload", cause: "lifecycle_money_mismatch" });
+    const record = await (await aliceActor.prepareEdit(editOf(changed, 2))).send();
+    for (const actor of [aliceActor, brunoActor]) {
+      const entry = (await actor.sync(groupId)).expenses.get(input.expenseId);
+      expect(entry?.current).toMatchObject({ versionNo: 2, lifecycle: "deleted" });
+      expect(entry?.versions.at(-1)).toMatchObject({ seq: record.ledgerVersion, reason: "lifecycle_money_mismatch" });
+    }
+    expect(await expenseEvents(input)).toEqual(["expense_created", "expense_deleted", "expense_restored"]);
+    await expectNets([aliceActor, brunoActor], groupId, []);
   });
 
   it("delete empties balances and marks the expense deleted by the actor; restore reverses both", async () => {
-    const groupId = await createGroupWithMembers(alice, [bruno]);
-    const created = await createExpense(alice, {
-      groupId,
-      totalCents: 2000,
-      payload: equalSplitPayload([alice.id, bruno.id], 2000),
+    const groupId = await createKeyedGroup({ owner: alice, accepted: [bruno] });
+    const input = newExpense(groupId, [alice.id, bruno.id], 2000);
+    await aliceActor.createExpense(input);
+    const before = await encryptedDetail(brunoActor, input);
+    await expectNets([aliceActor, brunoActor], groupId, [[alice.id, 1000], [bruno.id, -1000]]);
+
+    await aliceActor.deleteExpense(input);
+    await expectNets([aliceActor, brunoActor], groupId, []);
+    const deleted = await encryptedDetail(brunoActor, input);
+    expect(deleted.expense).toMatchObject({
+      status: "deleted", currentVersionNo: 2, deletedBy: alice.id, deletedAt: expect.any(String),
     });
-    const balancesBefore = await getBalances(groupId);
-    expect(balancesBefore).not.toHaveLength(0);
+    expect(deleted.participants).toEqual(before.participants);
 
-    const { error: deleteError } = await callRpc(aliceClient, "delete_expense", {
-      p_expense_id: created.expenseId,
-    });
-    expect(deleteError).toBeNull();
-
-    expect(await getBalances(groupId)).toHaveLength(0);
-    const deleted = await getExpense(created.expenseId);
-    expect(deleted.expense.status).toBe("deleted");
-    expect(deleted.expense.deletedBy).toBe(alice.id);
-    expect(deleted.expense.deletedAt).not.toBeNull();
-    expect(deleted.participants).toEqual([
-      expect.objectContaining({
-        user: expect.objectContaining({ id: alice.id }),
-        shareCents: 1000,
-        paidCents: 2000,
-      }),
-      expect.objectContaining({
-        user: expect.objectContaining({ id: bruno.id }),
-        shareCents: 1000,
-        paidCents: 0,
-      }),
-    ]);
-
-    const { error: restoreError } = await callRpc(aliceClient, "restore_expense", {
-      p_expense_id: created.expenseId,
-    });
-    expect(restoreError).toBeNull();
-
-    expect(await getBalances(groupId)).toEqual(balancesBefore);
-    const restored = await getExpense(created.expenseId);
-    expect(restored.expense.status).toBe("active");
-    expect(restored.expense.deletedBy).toBeNull();
-    expect(restored.expense.deletedAt).toBeNull();
+    await brunoActor.restoreExpense(input);
+    await expectNets([aliceActor, brunoActor], groupId, [[alice.id, 1000], [bruno.id, -1000]]);
+    const restored = await encryptedDetail(aliceActor, input);
+    expect(restored.expense).toMatchObject({ status: "active", currentVersionNo: 3, deletedBy: null, deletedAt: null });
+    expect(restored.participants).toEqual(before.participants);
   });
 
-  it("a second delete and a second restore fail idempotently with exactly one event each", async () => {
-    const groupId = await createGroupWithMembers(alice, [bruno]);
-    const created = await createExpense(alice, {
-      groupId,
-      totalCents: 2000,
-      payload: equalSplitPayload([alice.id, bruno.id], 2000),
-    });
+  it("a second delete and a second restore are refused, and a forced second delete folds invalid", async () => {
+    const groupId = await createKeyedGroup({ owner: alice, accepted: [bruno] });
+    const input = newExpense(groupId, [alice.id, bruno.id], 2000);
+    await aliceActor.createExpense(input);
+    const deletion = await aliceActor.prepareDeletion(input);
+    const deleted = await deletion.send();
+    expect(await deletion.send()).toEqual({ ...deleted, eventId: null });
+    await expect(aliceActor.deleteExpense(input)).rejects.toMatchObject({ code: "expense_deleted" });
+    const forced = await (await aliceActor.prepareDeletion(input)).send();
+    for (const actor of [aliceActor, brunoActor]) {
+      const entry = (await actor.sync(groupId)).expenses.get(input.expenseId);
+      expect(entry?.current).toMatchObject({ versionNo: 2, lifecycle: "deleted" });
+      expect(entry?.versions.at(-1)).toMatchObject({ seq: forced.ledgerVersion, reason: "expense_deleted" });
+    }
 
-    const { error: deleteError } = await callRpc(aliceClient, "delete_expense", {
-      p_expense_id: created.expenseId,
-    });
-    expect(deleteError).toBeNull();
-    expect(
-      await expectRpcError(
-        callRpc(aliceClient, "delete_expense", { p_expense_id: created.expenseId }),
-      ),
-    ).toBe("expense_deleted");
-
-    const { error: restoreError } = await callRpc(aliceClient, "restore_expense", {
-      p_expense_id: created.expenseId,
-    });
-    expect(restoreError).toBeNull();
-    expect(
-      await expectRpcError(
-        callRpc(aliceClient, "restore_expense", { p_expense_id: created.expenseId }),
-      ),
-    ).toBe("expense_not_deleted");
-
-    const { rows } = await withPg((client) =>
-      client.query<{ kind: string; count: number }>(
-        "select kind, count(*)::int as count from public.group_events " +
-          "where group_id = $1 and expense_id = $2 " +
-          "and kind in ('expense_deleted','expense_restored') group by kind",
-        [groupId, created.expenseId],
-      ),
-    );
-    expect(rows.sort((x, y) => x.kind.localeCompare(y.kind))).toEqual([
-      { kind: "expense_deleted", count: 1 },
-      { kind: "expense_restored", count: 1 },
-    ]);
+    const restoration = await aliceActor.prepareRestore(input);
+    const restored = await restoration.send();
+    expect(await restoration.send()).toEqual({ ...restored, eventId: null });
+    await expect(aliceActor.restoreExpense(input)).rejects.toMatchObject({ code: "expense_not_deleted" });
+    await expect(aliceActor.prepareRestore(input)).rejects.toMatchObject({ code: "expense_not_deleted" });
+    expect(await expenseEvents(input)).toEqual(["expense_created", "expense_deleted", "expense_deleted", "expense_restored"]);
+    expect((await brunoActor.history(input.expenseId)).versions.map(({ versionNo }) => versionNo)).toEqual([1, 2, 3, 4]);
+    await expectNets([aliceActor, brunoActor], groupId, [[alice.id, 1000], [bruno.id, -1000]]);
   });
 
   it("a non-member cannot create, edit, delete or read a group expense", async () => {
-    const groupId = await createGroupWithMembers(alice, [bruno]);
-    const created = await createExpense(alice, {
-      groupId,
-      totalCents: 2000,
-      payload: equalSplitPayload([alice.id, bruno.id], 2000),
-    });
-    const payload = equalSplitPayload([alice.id, bruno.id], 2000);
-
-    expect(
-      await expectRpcError(
-        callRpc(outsiderClient, "create_expense", createArgs(groupId, 2000, payload)),
-      ),
-    ).toBe("not_a_member");
-    expect(
-      await expectRpcError(
-        callRpc(outsiderClient, "edit_expense", editArgs(created.expenseId, 1, 2000, payload)),
-      ),
-    ).toBe("not_a_member");
-    expect(
-      await expectRpcError(
-        callRpc(outsiderClient, "delete_expense", { p_expense_id: created.expenseId }),
-      ),
-    ).toBe("not_a_member");
-    expect(
-      await expectRpcError(
-        callRpc(outsiderClient, "get_expense", { p_expense_id: created.expenseId }),
-      ),
-    ).toBe("not_a_member");
+    const groupId = await createKeyedGroup({ owner: alice, accepted: [bruno] });
+    const input = newExpense(groupId, [alice.id, bruno.id], 2000);
+    const created = await aliceActor.createExpense(input);
+    const proposals = await Promise.all([
+      aliceActor.prepareExpense(newExpense(groupId, [alice.id, bruno.id], 2000)),
+      aliceActor.prepareEdit(editOf(input, 1)),
+      aliceActor.prepareDeletion(input),
+    ]);
+    for (const { args } of proposals) {
+      expect(await expectRpcError(outsiderActor.client.rpc("append_expense_version", args))).toBe("not_a_member");
+    }
+    await expect(outsiderActor.history(input.expenseId)).rejects.toMatchObject({ code: "not_a_member" });
+    const { NEXT_PUBLIC_SUPABASE_URL: url, NEXT_PUBLIC_SUPABASE_ANON_KEY: key } = process.env;
+    if (!url || !key) throw new Error("Missing anonymous client configuration");
+    const anonymous = createClient<Database>(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+    for (const { args } of proposals) {
+      const { data, error } = await anonymous.rpc("append_expense_version", args);
+      expect(data).toBeNull();
+      expect(error).not.toBeNull();
+    }
+    const deniedHistory = await anonymous.rpc("get_expense_history", { p_expense_id: input.expenseId });
+    expect(deniedHistory.data).toBeNull();
+    expect(deniedHistory.error).not.toBeNull();
+    expect((await brunoActor.sync(groupId)).lastSeq).toBe(created.ledgerVersion);
+    await expectNets([aliceActor, brunoActor], groupId, [[alice.id, 1000], [bruno.id, -1000]]);
   });
 
   it("a member who is neither author nor participant is refused with not_expense_party on edit, delete and restore", async () => {
-    const groupId = await createGroupWithMembers(alice, [bruno, carla]);
-    const created = await createExpense(alice, {
-      groupId,
-      totalCents: 2000,
-      payload: equalSplitPayload([alice.id, bruno.id], 2000),
-    });
-    const payload = equalSplitPayload([alice.id, bruno.id], 2000);
+    const groupId = await createKeyedGroup({ owner: alice, accepted: [bruno, carla] });
+    const input = newExpense(groupId, [alice.id, bruno.id], 2000);
+    const created = await aliceActor.createExpense(input);
+    await expect((await carlaActor.prepareEdit(editOf(input, 1))).send()).rejects.toMatchObject({ code: "not_expense_party" });
+    await expect((await carlaActor.prepareDeletion(input)).send()).rejects.toMatchObject({ code: "not_expense_party" });
+    expect((await carlaActor.sync(groupId)).lastSeq).toBe(created.ledgerVersion);
 
-    expect(
-      await expectRpcError(
-        callRpc(carlaClient, "edit_expense", editArgs(created.expenseId, 1, 2000, payload)),
-      ),
-    ).toBe("not_expense_party");
-    expect(
-      await expectRpcError(
-        callRpc(carlaClient, "delete_expense", { p_expense_id: created.expenseId }),
-      ),
-    ).toBe("not_expense_party");
-
-    const untouched = await getExpense(created.expenseId);
-    expect(untouched.expense.status).toBe("active");
-    expect(untouched.expense.currentVersionNo).toBe(1);
-    expect(untouched.versions).toHaveLength(1);
-
-    const { error: deleteError } = await callRpc(aliceClient, "delete_expense", {
-      p_expense_id: created.expenseId,
-    });
-    expect(deleteError).toBeNull();
-
-    expect(
-      await expectRpcError(
-        callRpc(carlaClient, "restore_expense", { p_expense_id: created.expenseId }),
-      ),
-    ).toBe("not_expense_party");
-
-    const { error: restoreError } = await callRpc(aliceClient, "restore_expense", {
-      p_expense_id: created.expenseId,
-    });
-    expect(restoreError).toBeNull();
-    expect((await getExpense(created.expenseId)).expense.status).toBe("active");
+    const deleted = await aliceActor.deleteExpense(input);
+    await expect((await carlaActor.prepareRestore(input)).send()).rejects.toMatchObject({ code: "not_expense_party" });
+    expect((await carlaActor.sync(groupId)).lastSeq).toBe(deleted.ledgerVersion);
+    await expectNets([aliceActor, brunoActor, carlaActor], groupId, []);
+    await aliceActor.restoreExpense(input);
+    await expectNets([aliceActor, brunoActor, carlaActor], groupId, [[alice.id, 1000], [bruno.id, -1000]]);
   });
 
   it("a historical participant who is not the creator may restore a deleted expense; an unrelated member may not", async () => {
-    const groupId = await createGroupWithMembers(alice, [bruno, carla]);
-    const created = await createExpense(alice, {
-      groupId,
-      totalCents: 2000,
-      payload: equalSplitPayload([alice.id, bruno.id], 2000),
-    });
+    const groupId = await createKeyedGroup({ owner: alice, accepted: [bruno, carla] });
+    const input = newExpense(groupId, [alice.id, bruno.id], 2000);
+    await aliceActor.createExpense(input);
+    const edit = { ...newExpense(groupId, [alice.id, bruno.id], 3000), expenseId: input.expenseId };
+    await brunoActor.editExpense(editOf(edit, 1));
+    await brunoActor.deleteExpense(input);
+    await brunoActor.restoreExpense(input);
+    const restored = await encryptedDetail(aliceActor, input);
+    expect(restored.expense).toMatchObject({ status: "active", currentVersionNo: 4 });
+    expect(restored.versions.map(({ versionNo }) => versionNo)).toEqual([4, 3, 2, 1]);
+    await expectNets([aliceActor, brunoActor, carlaActor], groupId, [[alice.id, 1500], [bruno.id, -1500]]);
 
-    const { error: brunoEdit } = await callRpc(
-      brunoClient,
-      "edit_expense",
-      editArgs(created.expenseId, 1, 3000, equalSplitPayload([alice.id, bruno.id], 3000)),
-    );
-    expect(brunoEdit).toBeNull();
-
-    const { error: brunoDelete } = await callRpc(brunoClient, "delete_expense", {
-      p_expense_id: created.expenseId,
-    });
-    expect(brunoDelete).toBeNull();
-
-    const { error: brunoRestore } = await callRpc(brunoClient, "restore_expense", {
-      p_expense_id: created.expenseId,
-    });
-    expect(brunoRestore).toBeNull();
-
-    const restored = await getExpense(created.expenseId);
-    expect(restored.expense.status).toBe("active");
-    expect(restored.expense.currentVersionNo).toBe(2);
-    expect(restored.versions).toHaveLength(2);
-    const balances = await getBalances(groupId);
-    expect(balances.find((row) => row.participant_id === alice.id)?.net_cents).toBe(1500);
-    expect(balances.find((row) => row.participant_id === bruno.id)?.net_cents).toBe(-1500);
-
-    const { error: secondDelete } = await callRpc(brunoClient, "delete_expense", {
-      p_expense_id: created.expenseId,
-    });
-    expect(secondDelete).toBeNull();
-
-    expect(
-      await expectRpcError(
-        callRpc(carlaClient, "restore_expense", { p_expense_id: created.expenseId }),
-      ),
-    ).toBe("not_expense_party");
-
-    const { error: creatorRestore } = await callRpc(aliceClient, "restore_expense", {
-      p_expense_id: created.expenseId,
-    });
-    expect(creatorRestore).toBeNull();
-    expect((await getExpense(created.expenseId)).expense.status).toBe("active");
+    await brunoActor.deleteExpense(input);
+    await expect(carlaActor.restoreExpense(input)).rejects.toMatchObject({ code: "not_expense_party" });
+    await aliceActor.restoreExpense(input);
+    expect((await encryptedDetail(carlaActor, input)).expense.status).toBe("active");
+    await expectNets([aliceActor, brunoActor, carlaActor], groupId, [[alice.id, 1500], [bruno.id, -1500]]);
   });
 
   it("shares that do not sum to the total fail with share_total_mismatch", async () => {
