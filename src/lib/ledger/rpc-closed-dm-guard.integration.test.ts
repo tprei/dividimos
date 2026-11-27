@@ -5,12 +5,25 @@ import { lunchExpense } from "@/test/e2ee-actor-fixtures";
 import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
 import { actorRpcValue } from "@/test/e2ee-actor-rpc";
 import {
-  acceptInvitation, createE2eeActor, createTestUsers, decodeRpcData, dmArgs, expectRpcError, rpcDecoded, withPg,
+  acceptInvitation, createE2eeActor, createExpense, createTestUsers, decodeRpcData, dmArgs, equalSplitPayload,
+  expectRpcError, rpcDecoded, withPg,
 } from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 
 const latest = Number.MAX_SAFE_INTEGER;
 const payment = { fromKind: "user" as const, amountCents: 700, allowOverpay: false };
+
+async function plaintextFacts(groupId: string) {
+  const { rows } = await withPg((db) => db.query(
+    `SELECT g.ledger_version::text AS ledger_version,
+       (SELECT count(*)::int FROM public.group_events WHERE group_id = g.id) AS events,
+       (SELECT count(*)::int FROM public.expense_versions v JOIN public.expenses e ON e.id = v.expense_id
+         WHERE e.group_id = g.id) AS versions,
+       (SELECT array_agg(e.status::text ORDER BY e.id) FROM public.expenses e WHERE e.group_id = g.id) AS expenses,
+       (SELECT array_agg(s.status::text ORDER BY s.id) FROM public.settlements s WHERE s.group_id = g.id) AS settlements
+     FROM public.groups g WHERE g.id = $1`, [groupId]));
+  return rows[0];
+}
 
 describe.skipIf(!isIntegrationTestReady)("closed DM writes", () => {
   it("keeps a closed conversation's facts readable and replayable, and refuses new writes", async () => {
@@ -84,5 +97,58 @@ describe.skipIf(!isIntegrationTestReady)("closed DM writes", () => {
     const { rows } = await withPg((db) => db.query<{ count: string }>(
       "SELECT count(*)::text FROM public.chat_messages WHERE group_id = $1", [groupId]));
     expect(Number(rows[0]?.count)).toBe(1);
+  });
+
+  it("refuses new plaintext writes to a closed DM, acknowledges their replays and still records reads", async () => {
+    const [ana, bruno] = await createTestUsers(2);
+    const [owner, peer] = await Promise.all([ana, bruno].map(createE2eeActor));
+    const { groupId } = await rpcDecoded(owner.client, "get_or_create_dm", await dmArgs(ana, bruno.id), decodeMutationAck);
+    await acceptInvitation(bruno, groupId);
+
+    const payload = equalSplitPayload([ana.id, bruno.id], 1000);
+    const bill = { groupId, clientId: crypto.randomUUID(), totalCents: 1000, payload };
+    const kept = await createExpense(ana, bill);
+    const removed = await createExpense(ana, { groupId, totalCents: 1000, payload });
+    await rpcDecoded(owner.client, "delete_expense", { p_expense_id: removed.expenseId }, decodeMutationAck);
+    const pix = {
+      p_operation_id: crypto.randomUUID(), p_group_id: groupId,
+      p_from_user_id: bruno.id, p_to_user_id: ana.id, p_amount_cents: 300,
+    };
+    const paid = await rpcDecoded(peer.client, "record_settlement", pix, decodeMutationAck);
+    const settlementId = paid.settlementId;
+    if (!settlementId) throw new Error("record_settlement acknowledged no settlement id");
+    const message = await peer.client.rpc("send_message", {
+      p_client_id: crypto.randomUUID(), p_group_id: groupId, p_content: "Paguei",
+    });
+    expect(message.error).toBeNull();
+    const { rows: [sent] } = await withPg((db) => db.query<{ id: string }>(
+      "SELECT id FROM public.chat_messages WHERE group_id = $1 AND sender_id = $2", [groupId, bruno.id]));
+
+    await withPg((db) => db.query(
+      "UPDATE public.groups SET dm_closed_at = now() WHERE id = $1 AND kind = 'dm'", [groupId]));
+    const before = await plaintextFacts(groupId);
+
+    expect(await createExpense(ana, bill)).toMatchObject({ expenseId: kept.expenseId, eventId: null });
+    expect(await rpcDecoded(peer.client, "record_settlement", pix, decodeMutationAck))
+      .toMatchObject({ settlementId, eventId: null });
+
+    await expect(createExpense(ana, { groupId, totalCents: 1000, payload })).rejects.toThrow("dm_closed");
+    expect(await expectRpcError(owner.client.rpc("edit_expense", {
+      p_expense_id: kept.expenseId, p_expected_version_no: kept.versionNo, p_occurred_on: "2026-11-26",
+      p_title: "Almoço editado", p_merchant_name: "", p_expense_type: "single_amount",
+      p_total_cents: 1000, p_service_fee_bps: 0, p_fixed_fee_cents: 0, p_payload: payload,
+    }))).toBe("dm_closed");
+    expect(await expectRpcError(owner.client.rpc("delete_expense", { p_expense_id: kept.expenseId }))).toBe("dm_closed");
+    expect(await expectRpcError(owner.client.rpc("restore_expense", { p_expense_id: removed.expenseId }))).toBe("dm_closed");
+    expect(await expectRpcError(peer.client.rpc("record_settlement", { ...pix, p_operation_id: crypto.randomUUID() })))
+      .toBe("dm_closed");
+    expect(await expectRpcError(owner.client.rpc("void_settlement", { p_settlement_id: settlementId }))).toBe("dm_closed");
+
+    const read = await owner.client.rpc("mark_read", { p_group_id: groupId, p_last_read_message_id: sent.id });
+    expect(read.error).toBeNull();
+    const { rows: reads } = await withPg((db) => db.query<{ last_read_message_id: string }>(
+      "SELECT last_read_message_id FROM public.conversation_reads WHERE group_id = $1 AND user_id = $2", [groupId, ana.id]));
+    expect(reads).toEqual([{ last_read_message_id: sent.id }]);
+    expect(await plaintextFacts(groupId)).toEqual(before);
   });
 });
