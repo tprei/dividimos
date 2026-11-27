@@ -11,5 +11,6 @@ declare global {
     dividimosSeedKeystore?: {
       seedAccount(userId: string, generation: number, bundle: string): Promise<void>;
     };
+    dividimosAccountBundle?: () => Promise<string>;
   }
 }
