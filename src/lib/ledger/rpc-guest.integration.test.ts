@@ -679,7 +679,7 @@ describe.skipIf(!isIntegrationTestReady)(
 describe.skipIf(!isIntegrationTestReady)(
   "a guest on an expense touched by a decline",
   () => {
-    it("keeps the guest claimable and turns the decliner's share into a guest", async () => {
+    it("keeps the guest claimable and the decliner's share in place", async () => {
       const [payer, invitee, stranger] = await createTestUsers(3);
       const payerClient = authenticateAs(payer);
       const { groupId } = await createGroup(payer, "Recusa com convidado", [invitee.id]);
@@ -725,8 +725,10 @@ describe.skipIf(!isIntegrationTestReady)(
           "select count(*)::int as count from public.group_members where group_id = $1 and user_id = $2",
           [groupId, invitee.id],
         );
-        const { rows: versionRows } = await client.query<{ payload: unknown }>(
-          "select payload from public.expense_versions where expense_id = $1 and version_no = 2",
+        const { rows: versionRows } = await client.query<{
+          payload: { participants: Array<{ kind: string; userId?: string; guestId?: string | null; displayName?: string }> };
+        }>(
+          "select payload from public.expense_versions where expense_id = $1 and version_no = 1",
           [created.expenseId],
         );
         return {
@@ -736,15 +738,9 @@ describe.skipIf(!isIntegrationTestReady)(
         };
       });
       expect(afterDecline.expense.status).toBe("active");
-      expect(afterDecline.expense.current_version_no).toBe(2);
+      expect(afterDecline.expense.current_version_no).toBe(1);
       expect(afterDecline.memberships).toBe(0);
-      expect(afterDecline.payload).toMatchObject({
-        participants: [
-          { kind: "user", userId: payer.id },
-          { kind: "guest", displayName: invitee.name },
-          { kind: "guest", guestId: guest.guestId, displayName: "Convidada" },
-        ],
-      });
+      expect(afterDecline.payload?.participants[1]).toEqual({ kind: "user", userId: invitee.id });
 
       const ack = await rpc<ClaimAck>(authenticateAs(stranger), "claim_guest", {
         p_token: token,
@@ -757,7 +753,8 @@ describe.skipIf(!isIntegrationTestReady)(
         balances.find((row) => row.kind === "user" && row.participant_id === userId)?.net_cents;
       expect(netOf(payer.id)).toBe(4000);
       expect(netOf(stranger.id)).toBe(-2000);
-      expect(balances.find((row) => row.kind === "guest")?.net_cents).toBe(-2000);
+      expect(netOf(invitee.id)).toBe(-2000);
+      expect(balances.some((row) => row.kind === "guest")).toBe(false);
 
       const claimedDetail = await getExpenseDetail(payerClient, created.expenseId);
       const claimed = claimedDetail.participants.find((p) => p.participantIndex === 2);
@@ -808,7 +805,8 @@ describe.skipIf(!isIntegrationTestReady)(
         balances.find((row) => row.kind === "user" && row.participant_id === userId)?.net_cents;
       expect(netOf(payer.id)).toBe(2000);
       expect(netOf(stranger.id)).toBe(-1000);
-      expect(balances.find((row) => row.kind === "guest")?.net_cents).toBe(-1000);
+      expect(netOf(invitee.id)).toBe(-1000);
+      expect(balances.some((row) => row.kind === "guest")).toBe(false);
       expect(balances.reduce((sum, row) => sum + row.net_cents, 0)).toBe(0);
     });
 

@@ -1107,7 +1107,7 @@ describe("create_expense_with_group", () => {
   });
 });
 
-describe("P7 decline metadata and restoration denial", () => {
+describe("P7 decline keeps bills and shares untouched", () => {
   type DeclineParticipants = {
     participants: Array<{ kind: string; userId?: string; guestId?: string | null; displayName?: string }>;
   };
@@ -1159,7 +1159,7 @@ describe("P7 decline metadata and restoration denial", () => {
     balances: Array<{ kind: string; participant_id: string; net_cents: number }>, userId: string,
   ) => balances.find((row) => row.kind === "user" && row.participant_id === userId)?.net_cents;
 
-  it("converts the invited decliner's share into a guest and keeps the bill", async () => {
+  it("keeps the invited decliner's user share and the bill untouched", async () => {
     if (!isIntegrationTestReady) return;
     const [owner, accepted, invitee] = await createTestUsers(3);
     const ownerClient = authenticateAs(owner);
@@ -1180,7 +1180,7 @@ describe("P7 decline metadata and restoration denial", () => {
 
     const afterDecline = await declineState(expenseId);
     expect(afterDecline.expense.status).toBe("active");
-    expect(afterDecline.expense.current_version_no).toBe(2);
+    expect(afterDecline.expense.current_version_no).toBe(1);
     expect(afterDecline.expense.declined_user_ids).toEqual([]);
     expect(await membershipCount(groupId, [invitee.id])).toBe(0);
     const guestNames = (
@@ -1191,24 +1191,21 @@ describe("P7 decline metadata and restoration denial", () => {
         )
       )
     ).rows.map((row) => row.display_name);
-    expect(guestNames).toEqual([invitee.name]);
-    expect(afterDecline.versions[1]?.payload?.participants?.[0]).toEqual({ kind: "user", userId: owner.id });
-    expect(afterDecline.versions[1]?.payload?.participants?.[1]).toEqual({ kind: "user", userId: accepted.id });
-    expect(afterDecline.versions[1]?.payload?.participants?.[2]?.kind).toBe("guest");
-    expect(afterDecline.versions[1]?.payload?.participants?.[2]?.displayName).toBe(invitee.name);
+    expect(guestNames).toEqual([]);
+    expect(afterDecline.versions).toHaveLength(1);
+    expect(afterDecline.versions[0]?.payload?.participants?.[2]).toEqual({ kind: "user", userId: invitee.id });
 
     const balances = await getBalances(groupId);
     expect(userNet(balances, owner.id)).toBe(20000);
     expect(userNet(balances, accepted.id)).toBe(-10000);
-    expect(balances.find((row) => row.kind === "guest")?.net_cents).toBe(-10000);
+    expect(userNet(balances, invitee.id)).toBe(-10000);
+    expect(balances.some((entry) => entry.kind === "guest")).toBe(false);
 
     const detail = await expenseDetail(ownerClient, expenseId);
     expect(detail.expense.status).toBe("active");
-    expect(detail.expense.currentVersionNo).toBe(2);
-    expect(detail.current.versionNo).toBe(2);
-    expect(detail.current.payload.participants[2]).toMatchObject({
-      kind: "guest", displayName: invitee.name,
-    });
+    expect(detail.expense.currentVersionNo).toBe(1);
+    expect(detail.current.versionNo).toBe(1);
+    expect(detail.current.payload.participants[2]).toEqual({ kind: "user", userId: invitee.id });
 
     const { error: inviteErr } = await ownerClient.rpc("invite_member", {
       p_group_id: groupId,
@@ -1222,14 +1219,13 @@ describe("P7 decline metadata and restoration denial", () => {
 
     const afterSecondDecline = await declineState(expenseId);
     expect(afterSecondDecline.expense.status).toBe("active");
-    expect(afterSecondDecline.expense.current_version_no).toBe(2);
-    expect(afterSecondDecline.versions).toHaveLength(2);
+    expect(afterSecondDecline.expense.current_version_no).toBe(1);
+    expect(afterSecondDecline.versions).toHaveLength(1);
   });
 
-  it("voids the bill when the decliner is a payer and keeps the restoration denial", async () => {
+  it("keeps a payer decliner's bill active with their credit", async () => {
     if (!isIntegrationTestReady) return;
     const [owner, invitee] = await createTestUsers(2);
-    const ownerClient = authenticateAs(owner);
     const inviteeClient = authenticateAs(invitee);
 
     const { groupId } = await createGroup(owner, "P7 Payer Decline", [invitee.id]);
@@ -1245,21 +1241,18 @@ describe("P7 decline metadata and restoration denial", () => {
     expect(declineError).toBeNull();
 
     const row = await declineState(expenseId);
-    expect(row.expense.status).toBe("deleted");
-    expect(row.expense.deleted_by).toBe(invitee.id);
-    expect(row.expense.declined_user_ids).toEqual([invitee.id]);
+    expect(row.expense.status).toBe("active");
+    expect(row.expense.deleted_by).toBeNull();
+    expect(row.expense.declined_user_ids).toEqual([]);
     expect(row.expense.current_version_no).toBe(1);
 
-    const err = await expectRpcError(
-      callRpc(ownerClient, "restore_expense", { p_expense_id: expenseId }),
-    );
-    expect(err).toBe("invitation_not_accepted");
-
     const balances = await getBalances(groupId);
-    expect(balances).toHaveLength(0);
+    expect(userNet(balances, owner.id)).toBe(200);
+    expect(userNet(balances, invitee.id)).toBe(-200);
+    expect(balances.some((entry) => entry.kind === "guest")).toBe(false);
   });
 
-  it("converts every invited decliner's share on its own version", async () => {
+  it("keeps every invited decliner's share on the untouched version", async () => {
     if (!isIntegrationTestReady) return;
     const [owner, invitee1, invitee2] = await createTestUsers(3);
     const c1 = authenticateAs(invitee1);
@@ -1279,20 +1272,20 @@ describe("P7 decline metadata and restoration denial", () => {
 
     const result = await declineState(expenseId);
     expect(result.expense.status).toBe("active");
-    expect(result.expense.current_version_no).toBe(3);
+    expect(result.expense.current_version_no).toBe(1);
     expect(result.expense.declined_user_ids).toEqual([]);
-    expect(result.versions[1]?.payload?.participants?.[1]?.kind).toBe("guest");
-    expect(result.versions[1]?.payload?.participants?.[1]?.displayName).toBe(invitee1.name);
-    expect(result.versions[1]?.payload?.participants?.[2]).toEqual({ kind: "user", userId: invitee2.id });
-    expect(result.versions[2]?.payload?.participants?.[1]?.kind).toBe("guest");
-    expect(result.versions[2]?.payload?.participants?.[2]?.kind).toBe("guest");
+    expect(result.versions).toHaveLength(1);
+    expect(result.versions[0]?.payload?.participants?.[1]).toEqual({ kind: "user", userId: invitee1.id });
+    expect(result.versions[0]?.payload?.participants?.[2]).toEqual({ kind: "user", userId: invitee2.id });
 
     const balances = await getBalances(groupId);
     expect(userNet(balances, owner.id)).toBe(2000);
-    expect(balances.filter((row) => row.kind === "guest")).toHaveLength(2);
+    expect(userNet(balances, invitee1.id)).toBe(-1000);
+    expect(userNet(balances, invitee2.id)).toBe(-1000);
+    expect(balances.some((row) => row.kind === "guest")).toBe(false);
   });
 
-  it("keeps a manually deleted bill deleted and restores it with the guest share", async () => {
+  it("keeps a manually deleted bill deleted and refuses the departed participant's restore", async () => {
     if (!isIntegrationTestReady) return;
     const [owner, invitee] = await createTestUsers(2);
     const ownerClient = authenticateAs(owner);
@@ -1332,33 +1325,32 @@ describe("P7 decline metadata and restoration denial", () => {
         )
       )
     ).rows[0].ledger_version;
-    expect(ledgerVersionAfter).toBe(ledgerVersionBefore + 2);
+    expect(ledgerVersionAfter).toBe(ledgerVersionBefore + 1);
 
     const afterDecline = await declineState(expenseId);
     expect(afterDecline.expense.status).toBe("deleted");
     expect(afterDecline.expense.deleted_by).toBe(owner.id);
     expect(afterDecline.expense.declined_user_ids).toEqual([]);
-    expect(afterDecline.expense.current_version_no).toBe(2);
-    expect(afterDecline.versions[1]?.payload?.participants?.[1]?.kind).toBe("guest");
-    expect(afterDecline.versions[1]?.payload?.participants?.[1]?.displayName).toBe(invitee.name);
+    expect(afterDecline.expense.current_version_no).toBe(1);
+    expect(afterDecline.versions).toHaveLength(1);
+    expect(afterDecline.versions[0]?.payload?.participants?.[1]).toEqual({ kind: "user", userId: invitee.id });
 
-    const { error: restoreErr } = await callRpc(ownerClient, "restore_expense", {
-      p_expense_id: expenseId,
-    });
-    expect(restoreErr).toBeNull();
+    const restoreErr = await expectRpcError(
+      callRpc(ownerClient, "restore_expense", { p_expense_id: expenseId }),
+    );
+    expect(restoreErr).toBe("former_member_balance");
 
     const balances = await getBalances(groupId);
-    expect(userNet(balances, owner.id)).toBe(1000);
-    expect(balances.find((row) => row.kind === "guest")?.net_cents).toBe(-1000);
+    expect(balances).toHaveLength(0);
   });
 
-  it("heals a bill voided by the old decline once the decliner converts", async () => {
+  it("keeps a bill voided before this change voided and refuses its restoration", async () => {
     if (!isIntegrationTestReady) return;
     const [owner, invitee] = await createTestUsers(2);
     const ownerClient = authenticateAs(owner);
     const inviteeClient = authenticateAs(invitee);
 
-    const { groupId } = await createGroup(owner, "P7 Legacy Void", [invitee.id]);
+    const { groupId } = await createGroup(owner, "P7 Voided Earlier", [invitee.id]);
     const { expenseId } = await createExpense(owner, {
       groupId,
       totalCents: 2000,
@@ -1370,6 +1362,7 @@ describe("P7 decline metadata and restoration denial", () => {
         "UPDATE public.expenses SET status = 'deleted', deleted_at = now(), deleted_by = $2, declined_user_ids = ARRAY[$2]::uuid[] WHERE id = $1",
         [expenseId, invitee.id],
       );
+      await pg.query("SELECT public.recompute_group_balances($1)", [groupId]);
       await pg.query(
         "DELETE FROM public.group_members WHERE group_id = $1 AND user_id = $2",
         [groupId, invitee.id],
@@ -1390,23 +1383,20 @@ describe("P7 decline metadata and restoration denial", () => {
     const afterDecline = await declineState(expenseId);
     expect(afterDecline.expense.status).toBe("deleted");
     expect(afterDecline.expense.deleted_by).toBe(invitee.id);
-    expect(afterDecline.expense.declined_user_ids).toEqual([]);
-    expect(afterDecline.expense.current_version_no).toBe(2);
-    expect(afterDecline.versions[1]?.payload?.participants?.[0]).toEqual({ kind: "user", userId: owner.id });
-    expect(afterDecline.versions[1]?.payload?.participants?.[1]?.kind).toBe("guest");
-    expect(afterDecline.versions[1]?.payload?.participants?.[1]?.displayName).toBe(invitee.name);
+    expect(afterDecline.expense.declined_user_ids).toEqual([invitee.id]);
+    expect(afterDecline.expense.current_version_no).toBe(1);
+    expect(afterDecline.versions).toHaveLength(1);
+    expect(afterDecline.versions[0]?.payload?.participants?.[1]).toEqual({ kind: "user", userId: invitee.id });
 
-    const { error: restoreErr } = await callRpc(ownerClient, "restore_expense", {
-      p_expense_id: expenseId,
-    });
-    expect(restoreErr).toBeNull();
+    const restoreErr = await expectRpcError(
+      callRpc(ownerClient, "restore_expense", { p_expense_id: expenseId }),
+    );
+    expect(restoreErr).toBe("invitation_not_accepted");
 
-    const balances = await getBalances(groupId);
-    expect(userNet(balances, owner.id)).toBe(1000);
-    expect(balances.find((row) => row.kind === "guest")?.net_cents).toBe(-1000);
+    expect(await getBalances(groupId)).toEqual([]);
   });
 
-  it("voids for the payer invitee and converts the other invitee on the same bill", async () => {
+  it("keeps both invited decliners' shares on the active bill", async () => {
     if (!isIntegrationTestReady) return;
     const [owner, payerInvitee, otherInvitee] = await createTestUsers(3);
 
@@ -1438,19 +1428,20 @@ describe("P7 decline metadata and restoration denial", () => {
     expect(otherDeclineError).toBeNull();
 
     const finalState = await declineState(expenseId);
-    expect(finalState.expense.status).toBe("deleted");
-    expect(finalState.expense.deleted_by).toBe(payerInvitee.id);
-    expect(finalState.expense.declined_user_ids).toEqual([payerInvitee.id]);
-    expect(finalState.expense.current_version_no).toBe(2);
+    expect(finalState.expense.status).toBe("active");
+    expect(finalState.expense.deleted_by).toBeNull();
+    expect(finalState.expense.declined_user_ids).toEqual([]);
+    expect(finalState.expense.current_version_no).toBe(1);
     expect(await membershipCount(groupId, [payerInvitee.id, otherInvitee.id])).toBe(0);
-    expect(finalState.versions[1]?.payload?.participants?.[0]).toEqual({ kind: "user", userId: owner.id });
-    expect(finalState.versions[1]?.payload?.participants?.[1]).toEqual({ kind: "user", userId: payerInvitee.id });
-    expect(finalState.versions[1]?.payload?.participants?.[2]).toMatchObject({
-      kind: "guest", displayName: otherInvitee.name,
-    });
+    expect(finalState.versions).toHaveLength(1);
+    expect(finalState.versions[0]?.payload?.participants?.[1]).toEqual({ kind: "user", userId: payerInvitee.id });
+    expect(finalState.versions[0]?.payload?.participants?.[2]).toEqual({ kind: "user", userId: otherInvitee.id });
 
     const balances = await getBalances(groupId);
-    expect(balances).toHaveLength(0);
+    expect(userNet(balances, owner.id)).toBe(500);
+    expect(userNet(balances, payerInvitee.id)).toBe(500);
+    expect(userNet(balances, otherInvitee.id)).toBe(-1000);
+    expect(balances.some((row) => row.kind === "guest")).toBe(false);
   });
 
   it("settled-departure delete needs the reinvite escape but restoration preserves historical participants", async () => {
@@ -1532,7 +1523,7 @@ describe("P7 decline metadata and restoration denial", () => {
   });
 
 
-  it("records and dedupes a payer decliner across repeated declines", async () => {
+  it("repeated declines leave the payer decliner's bill untouched", async () => {
     if (!isIntegrationTestReady) return;
     const [owner, invitee] = await createTestUsers(2);
     const ownerClient = authenticateAs(owner);
@@ -1551,8 +1542,8 @@ describe("P7 decline metadata and restoration denial", () => {
     expect(firstErr).toBeNull();
 
     const firstDeclineRow = await declineState(expenseId);
-    expect(firstDeclineRow.expense.status).toBe("deleted");
-    expect(firstDeclineRow.expense.declined_user_ids).toEqual([invitee.id]);
+    expect(firstDeclineRow.expense.status).toBe("active");
+    expect(firstDeclineRow.expense.declined_user_ids).toEqual([]);
 
     const { error: inviteErr } = await ownerClient.rpc("invite_member", {
       p_group_id: groupId,
@@ -1566,19 +1557,18 @@ describe("P7 decline metadata and restoration denial", () => {
     expect(secondErr).toBeNull();
 
     const secondDeclineRow = await declineState(expenseId);
-    expect(secondDeclineRow.expense.status).toBe("deleted");
+    expect(secondDeclineRow.expense.status).toBe("active");
     expect(secondDeclineRow.expense.current_version_no).toBe(1);
-    expect(secondDeclineRow.expense.declined_user_ids).toEqual([invitee.id]);
-    expect(secondDeclineRow.expense.declined_user_ids).toHaveLength(1);
+    expect(secondDeclineRow.expense.declined_user_ids).toEqual([]);
   });
 
-  it("keeps the converted bill editable without resurrecting the decliner's user share", async () => {
+  it("keeps the declined bill editable while the decliner's share stays frozen", async () => {
     if (!isIntegrationTestReady) return;
     const [owner, invitee] = await createTestUsers(2);
     const ownerClient = authenticateAs(owner);
     const inviteeClient = authenticateAs(invitee);
 
-    const { groupId } = await createGroup(owner, "P7 No Debt Resurrection", [invitee.id]);
+    const { groupId } = await createGroup(owner, "P7 Frozen Share", [invitee.id]);
     const { expenseId } = await createExpense(owner, {
       groupId,
       totalCents: 2000,
@@ -1592,33 +1582,34 @@ describe("P7 decline metadata and restoration denial", () => {
 
     const detail = await expenseDetail(ownerClient, expenseId);
     expect(detail.expense.status).toBe("active");
+    expect(detail.expense.currentVersionNo).toBe(1);
     const currentPayload = detail.current.payload;
 
-    const reAddErr = await expectRpcError(
+    const shareChangeErr = await expectRpcError(
       callRpc(
         ownerClient,
         "edit_expense",
-        editArgs(expenseId, 2, 2000, equalSplitPayload([owner.id, invitee.id], 2000)),
+        editArgs(expenseId, 1, 2000, { ...currentPayload, shares: [1500, 500] }),
       ),
     );
-    expect(reAddErr).toBe("not_a_member");
+    expect(shareChangeErr).toBe("former_member_balance");
 
     const { error: editErr } = await callRpc(
       ownerClient,
       "edit_expense",
-      editArgs(expenseId, 2, 2000, currentPayload),
+      editArgs(expenseId, 1, 2000, currentPayload),
     );
     expect(editErr).toBeNull();
 
     const afterEdit = await declineState(expenseId);
     expect(afterEdit.expense.status).toBe("active");
-    expect(afterEdit.expense.current_version_no).toBe(3);
+    expect(afterEdit.expense.current_version_no).toBe(2);
     expect(afterEdit.expense.declined_user_ids).toEqual([]);
 
     const balances = await getBalances(groupId);
     expect(userNet(balances, owner.id)).toBe(1000);
-    expect(balances.find((row) => row.kind === "guest")?.net_cents).toBe(-1000);
-    expect(balances.some((row) => row.participant_id === invitee.id)).toBe(false);
+    expect(userNet(balances, invitee.id)).toBe(-1000);
+    expect(balances.some((row) => row.kind === "guest")).toBe(false);
   });
 });
 

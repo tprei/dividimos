@@ -1160,8 +1160,8 @@ describe.skipIf(!isIntegrationTestReady)(
           )
         ).rows[0].count;
         const participants = (
-          await db.query<{ kind: string; share_cents: number; paid_cents: number }>(
-            "select kind, share_cents::int, paid_cents::int from public.current_expense_participants where expense_id = $1 order by participant_index",
+          await db.query<{ kind: string; user_id: string | null; share_cents: number; paid_cents: number }>(
+            "select kind, user_id, share_cents::int, paid_cents::int from public.current_expense_participants where expense_id = $1 order by participant_index",
             [result.ack.expenseId]
           )
         ).rows;
@@ -1176,22 +1176,28 @@ describe.skipIf(!isIntegrationTestReady)(
         return { expense, payload, memberships, ledgerRows: participants };
       });
       expect(after.expense.status).toBe("active");
-      expect(after.expense.current_version_no).toBe(2);
+      expect(after.expense.current_version_no).toBe(1);
       expect(after.expense.declined_user_ids).toEqual([]);
       expect(after.memberships).toBe(0);
       expect(
         after.payload.participants.some((p) => p.kind === "user" && p.userId === host.id)
       ).toBe(true);
-      const converted = after.payload.participants.find((p) => p.kind === "guest");
-      expect(converted?.displayName).toBe(stranger.name);
+      const strangerSlot = after.payload.participants.find(
+        (p) => p.kind === "user" && p.userId === stranger.id
+      );
+      expect(strangerSlot).toBeDefined();
 
-      const guestLedgerRow = after.ledgerRows.find((row) => row.kind === "guest");
-      expect(guestLedgerRow).toBeDefined();
+      const strangerLedgerRow = after.ledgerRows.find((row) => row.user_id === stranger.id);
+      expect(strangerLedgerRow).toBeDefined();
       const balances = await getBalances(groupId);
       expect(balances.reduce((sum, row) => sum + row.net_cents, 0)).toBe(0);
-      const guestBalance = balances.find((row) => row.kind === "guest");
-      expect(guestBalance?.net_cents).toBe(-guestLedgerRow!.share_cents);
-      const hostLedgerRow = after.ledgerRows.find((row) => row.kind === "user");
+      const strangerBalance = balances.find(
+        (row) => row.kind === "user" && row.participant_id === stranger.id
+      );
+      expect(strangerBalance?.net_cents).toBe(
+        -(strangerLedgerRow!.share_cents - strangerLedgerRow!.paid_cents)
+      );
+      const hostLedgerRow = after.ledgerRows.find((row) => row.user_id === host.id);
       const hostBalance = balances.find(
         (row) => row.kind === "user" && row.participant_id === host.id
       );
@@ -1220,7 +1226,7 @@ describe.skipIf(!isIntegrationTestReady)(
         "edit_expense",
         {
           p_expense_id: roomExpenseId,
-          p_expected_version_no: 2,
+          p_expected_version_no: 1,
           p_occurred_on: "2026-09-19",
           p_title: "Conta da sala revisada",
           p_merchant_name: "",
@@ -1240,7 +1246,7 @@ describe.skipIf(!isIntegrationTestReady)(
         )
       ).rows[0]!;
       expect(afterEdit.title).toBe("Conta da sala revisada");
-      expect(afterEdit.version_no).toBe(3);
+      expect(afterEdit.version_no).toBe(2);
     });
   }
 );
