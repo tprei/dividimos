@@ -397,7 +397,7 @@ describe.skipIf(!isIntegrationTestReady)(
         const deleteErr = await expectError(
           c1.rpc("delete_group", { p_group_id: groupId }),
         );
-        expect(deleteErr).toBe("outstanding_balance");
+        expect(deleteErr).toBe("group_has_history");
 
         const settlement = await rpc<SettlementAck>(c2, "record_settlement", {
           p_operation_id: crypto.randomUUID(),
@@ -725,7 +725,7 @@ describe.skipIf(!isIntegrationTestReady)(
       });
 
       describe("deletion matrix", () => {
-        it("keeps outstanding_balance ahead of group_has_history", async () => {
+        it("refuses with group_has_history even while balances are open", async () => {
           const groupId = await createGroupWithMembers(u1, [u2], "Latch Matrix Debt");
           await createExpense(u1, {
             groupId,
@@ -737,7 +737,7 @@ describe.skipIf(!isIntegrationTestReady)(
           const err = await expectError(
             c1.rpc("delete_group", { p_group_id: groupId }),
           );
-          expect(err).toBe("outstanding_balance");
+          expect(err).toBe("group_has_history");
         });
 
         it("denies with group_has_history when only the latch applies", async () => {

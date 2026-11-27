@@ -25,6 +25,7 @@ import {
   withCurrentEpoch,
 } from "@/lib/sync/keys";
 import { refreshGroup } from "@/lib/sync/refresh";
+import { selectPairEdgeCents } from "@/stores/app-selectors";
 import { useAppStore } from "@/stores/app-store";
 import type {
   GroupArchiveAck,
@@ -222,17 +223,21 @@ export async function declineInvitation(groupId: string): Promise<MutationAck> {
   return ack;
 }
 
-/**
- * The member's net in a fresh read of the group. It reads through
- * refreshGroup, so the verdict comes from the same ledger the screens show.
- * The server never checks nets, so routine departures consult this first.
- */
-async function freshGroupNet(groupId: string, targetUserId: string): Promise<number> {
+async function freshGroupForConsent(groupId: string) {
   const auth = getAuthGeneration();
   await refreshGroup(groupId);
   if (getAuthGeneration() !== auth) throw new LedgerError("unauthenticated");
-  const snapshot = useAppStore.getState().groups[groupId];
+  const state = useAppStore.getState();
+  const snapshot = state.groups[groupId];
   if (snapshot === undefined) throw new LedgerError("group_not_found");
+  const read = state.ledgerRead[groupId];
+  if (read?.kind === "error") throw new LedgerError(read.code);
+  if (read?.kind === "locked" || read?.kind === "loading") throw new LedgerError("group_locked");
+  return { snapshot, state };
+}
+
+async function freshGroupNet(groupId: string, targetUserId: string): Promise<number> {
+  const { snapshot } = await freshGroupForConsent(groupId);
   return myGroupNetCents(snapshot, targetUserId);
 }
 
@@ -317,6 +322,10 @@ function nudgeDelivery(outcome: NotifyOutcome | null): NudgeDelivery {
 }
 
 export async function sendNudge(groupId: string, userId: string): Promise<NudgeResult> {
+  const { state } = await freshGroupForConsent(groupId);
+  if (!state.me) throw new LedgerError("unauthenticated");
+  if (selectPairEdgeCents(state, groupId, userId, state.me.id) <= 0) throw new LedgerError("no_debt");
+
   const ack = await rpc("send_nudge", { p_group_id: groupId, p_user_id: userId }, decodeMutationAck);
   if (ack.eventId === null) return { ack, delivery: "suppressed" };
 
@@ -330,7 +339,11 @@ export async function retryNudgeDispatch(eventId: number): Promise<NudgeDelivery
 }
 
 export async function deleteGroup(groupId: string): Promise<void> {
+  const generation = getAuthGeneration();
+  const { snapshot } = await freshGroupForConsent(groupId);
+  if (snapshot.balances.some(({ netCents }) => netCents !== 0)) throw new LedgerError("outstanding_balance");
   await rpc("delete_group", { p_group_id: groupId }, decodeGroupId);
+  if (getAuthGeneration() !== generation) return;
   useAppStore.getState().removeGroup(groupId);
 }
 
@@ -367,6 +380,9 @@ async function commitGroupArchive(
 }
 
 export async function archiveGroup(groupId: string): Promise<void> {
+  const meId = useAppStore.getState().me?.id;
+  if (meId === undefined) throw new LedgerError("unauthenticated");
+  await assertSettledInGroup(groupId, meId);
   await commitGroupArchive(groupId, new Date().toISOString(), "archive_group");
 }
 

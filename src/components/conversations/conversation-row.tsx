@@ -29,16 +29,24 @@ function balanceLabel(row: ConversationRowData): string {
   return "em dia";
 }
 
-export function ConversationRow({ row }: { row: ConversationRowData }) {
-  const preview = row.statusLine ?? row.preview ?? "Sem mensagens";
-  const showEmptyPreview = row.statusLine === null && (row.preview === null || row.preview === "Sem mensagens");
-  const unreadLabel = `${row.unreadCount} mensagens não lidas`;
+export function ConversationRow({
+  row,
+  showArchiveWarning,
+}: {
+  row: ConversationRowData;
+  showArchiveWarning: boolean;
+}) {
   const locked = useKeyStore((state) => state.lockedGroupIds.includes(row.groupId));
+  const archiveWarning = showArchiveWarning && !locked ? "Arquivada com saldo" : null;
+  const preview = row.statusLine ?? row.preview ?? "Sem mensagens";
+  const showEmptyPreview =
+    archiveWarning === null && row.statusLine === null && (row.preview === null || row.preview === "Sem mensagens");
+  const unreadLabel = `${row.unreadCount} mensagens não lidas`;
 
   return (
     <Link
       href={row.href}
-      aria-label={`${row.title}, ${locked ? LOCKED_GROUP_TITLE : balanceLabel(row)}, ${row.unreadCount} não lidas`}
+      aria-label={`${row.title}, ${locked ? LOCKED_GROUP_TITLE : balanceLabel(row)}${archiveWarning === null ? "" : `, ${archiveWarning}`}, ${row.unreadCount} não lidas`}
       data-testid={`conversation-row-${row.kind}`}
       className="flex min-h-16 min-w-0 items-center gap-3 rounded-2xl px-3 py-2.5 outline-none transition-colors hover:bg-muted/40 focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-ring motion-safe:active:scale-[0.98]"
     >
@@ -58,11 +66,16 @@ export function ConversationRow({ row }: { row: ConversationRowData }) {
         </span>
         <span className="mt-0.5 flex min-w-0 items-center gap-1.5">
           <span
+            title={archiveWarning ?? undefined}
             className={`min-w-0 flex-1 truncate text-sm text-muted-foreground ${showEmptyPreview ? "italic" : ""}`}
           >
-            {row.kind === "dm" && row.previewIsMine && row.statusLine === null && "Você: "}
-            {row.kind === "group" && row.speaker && `${row.previewIsMine ? "Você" : row.speaker.name.split(" ")[0]}: `}
-            {preview}
+            {archiveWarning ?? (
+              <>
+                {row.kind === "dm" && row.previewIsMine && row.statusLine === null && "Você: "}
+                {row.kind === "group" && row.speaker && `${row.previewIsMine ? "Você" : row.speaker.name.split(" ")[0]}: `}
+                {preview}
+              </>
+            )}
           </span>
         </span>
       </span>

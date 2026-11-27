@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { GroupSnapshot, UserProfile } from "@/types/ledger";
-import { canDeleteGroup, groupArchiveAction, isGroupArchived, myGroupNetCents } from "./group-lifecycle";
+import { canDeleteGroup, groupArchiveAction, isGroupArchived, isGroupDisplayedArchived, myGroupNetCents } from "./group-lifecycle";
 
 const me: UserProfile = { id: "user-1", handle: "alice", name: "Alice", avatarUrl: null, isBot: false };
 const bob: UserProfile = { id: "user-2", handle: "bob", name: "Bob", avatarUrl: null, isBot: false };
@@ -44,6 +44,18 @@ describe("isGroupArchived", () => {
   it("reads the archive timestamp", () => {
     expect(isGroupArchived(snapshot())).toBe(false);
     expect(isGroupArchived(snapshot({ archivedAt: "2026-09-10T08:00:00.000Z" }))).toBe(true);
+  });
+
+  it("displays archived groups with a nonzero viewer balance as active without clearing the flag", () => {
+    const archived = snapshot({ archivedAt: "2026-09-10T08:00:00.000Z" });
+    expect(isGroupDisplayedArchived(archived, me.id)).toBe(true);
+    const withBalance = {
+      ...archived,
+      balances: [{ kind: "user" as const, participantId: me.id, netCents: -400 }],
+    };
+    expect(isGroupArchived(withBalance)).toBe(true);
+    expect(isGroupDisplayedArchived(withBalance, me.id)).toBe(false);
+    expect(groupArchiveAction(withBalance, me.id)).toBe("unarchive");
   });
 });
 

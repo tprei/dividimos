@@ -274,7 +274,7 @@ describe.skipIf(!isIntegrationTestReady)("blocked contact — invitations", () =
         p_group_id: groupId,
         p_user_id: bruno.id,
       }),
-    ).toBe("no_debt");
+    ).toBe("member_excluded");
   });
 
   it("denies blocked create-group member lists atomically", async () => {

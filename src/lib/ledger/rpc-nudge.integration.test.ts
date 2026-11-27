@@ -109,22 +109,18 @@ describe.skipIf(!isIntegrationTestReady)(
       ).resolves.toBe("invalid_argument");
     });
 
-    it("rejects a nudge when there is no debt (debtor nudging creditor) with no_debt", async () => {
-      await expect(
-        rpcErrorCode(clientBob, "send_nudge", {
-          p_group_id: groupId,
-          p_user_id: alice.id,
-        }),
-      ).resolves.toBe("no_debt");
+    it("delivers a nudge from the debtor to the creditor without a balance check", async () => {
+      await rpcOk<NudgeAck>(clientBob, "send_nudge", {
+        p_group_id: groupId,
+        p_user_id: alice.id,
+      });
     });
 
-    it("rejects a nudge when there is no debt between the parties with no_debt", async () => {
-      await expect(
-        rpcErrorCode(clientAlice, "send_nudge", {
-          p_group_id: groupId,
-          p_user_id: carol.id,
-        }),
-      ).resolves.toBe("no_debt");
+    it("delivers a nudge between members with no balance between them", async () => {
+      await rpcOk<NudgeAck>(clientAlice, "send_nudge", {
+        p_group_id: groupId,
+        p_user_id: carol.id,
+      });
     });
 
     it("sends a nudge and returns mutation ack with eventId", async () => {
@@ -143,13 +139,13 @@ describe.skipIf(!isIntegrationTestReady)(
       expect(typeof nudgeAck.eventId).toBe("number");
     });
 
-    it("emits a nudge event with amount in group_events", async () => {
+    it("emits a nudge event without an amount payload", async () => {
       const { rows } = await withPg((client) =>
         client.query<{
           kind: string;
           actor_id: string;
           subject_user_id: string;
-          payload: { amountCents: number };
+          payload: Record<string, never>;
           notified_at: string | null;
         }>(
           "SELECT kind, actor_id, subject_user_id, payload, notified_at FROM public.group_events WHERE id = $1",
@@ -162,7 +158,7 @@ describe.skipIf(!isIntegrationTestReady)(
       expect(event.kind).toBe("nudge");
       expect(event.actor_id).toBe(alice.id);
       expect(event.subject_user_id).toBe(bob.id);
-      expect(event.payload).toEqual({ amountCents: 3000 });
+      expect(event.payload).toEqual({});
       expect(event.notified_at).toBeNull();
     });
 

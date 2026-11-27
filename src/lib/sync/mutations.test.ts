@@ -58,6 +58,7 @@ import {
   recordVendorCharge,
   readGroupNetForConsent,
   removeMember,
+  sendNudge,
   unarchiveGroup,
   updateProfile,
 } from "./mutations-group";
@@ -1661,6 +1662,38 @@ describe("mutations", () => {
       expect(rpc).not.toHaveBeenCalled();
     });
 
+    it("blocks archive and delete locally when a fresh read shows a balance", async () => {
+      const snapshot = makeGroupSnapshot("g1");
+      snapshot.balances = [{ kind: "user", participantId: ME.id, netCents: 400 }];
+      useAppStore.setState({ me: ME, groups: { g1: snapshot }, groupOrder: ["g1"] });
+
+      await expect(archiveGroup("g1")).rejects.toMatchObject({ code: "outstanding_balance" });
+      await expect(deleteGroup("g1")).rejects.toMatchObject({ code: "outstanding_balance" });
+      expect(rpc).not.toHaveBeenCalled();
+      expect(useAppStore.getState().groups.g1).toBe(snapshot);
+    });
+
+    it("nudges only a debtor with a positive edge to the viewer after a fresh read", async () => {
+      const snapshot = makeGroupSnapshot("g1");
+      useAppStore.setState({ me: ME, groups: { g1: snapshot }, groupOrder: ["g1"] });
+      await expect(sendNudge("g1", USER_2.id)).rejects.toMatchObject({ code: "no_debt" });
+      expect(rpc).not.toHaveBeenCalled();
+
+      vi.mocked(refreshGroup).mockImplementationOnce(async () => {
+        useAppStore.setState({ groups: { g1: {
+          ...snapshot,
+          balances: [
+            { kind: "user", participantId: ME.id, netCents: 400 },
+            { kind: "user", participantId: USER_2.id, netCents: -400 },
+          ],
+        } } });
+      });
+      const ack = { groupId: "g1", ledgerVersion: 2, eventId: null };
+      vi.mocked(rpc).mockResolvedValueOnce(ack);
+      await expect(sendNudge("g1", USER_2.id)).resolves.toEqual({ ack, delivery: "suppressed" });
+      expect(rpc).toHaveBeenCalledWith("send_nudge", { p_group_id: "g1", p_user_id: USER_2.id }, expect.any(Function));
+    });
+
     it("archives optimistically and applies the ack timestamp", async () => {
       const snapshot = makeGroupSnapshot("g1");
       useAppStore.setState({
@@ -1696,7 +1729,7 @@ describe("mutations", () => {
       const failing = Promise.withResolvers<unknown>();
       vi.mocked(rpc).mockImplementationOnce(() => failing.promise);
       const pending = archiveGroup("g1");
-      expect(useAppStore.getState().groups.g1?.archivedAt).not.toBeNull();
+      await vi.waitFor(() => expect(useAppStore.getState().groups.g1?.archivedAt).not.toBeNull());
 
       failing.reject(new LedgerError("outstanding_balance"));
       await expect(pending).rejects.toMatchObject({ code: "outstanding_balance" });
@@ -1745,7 +1778,7 @@ describe("mutations", () => {
       const ack = Promise.withResolvers<unknown>();
       vi.mocked(rpc).mockImplementationOnce(() => ack.promise);
       const pending = archiveGroup("g1");
-      expect(useAppStore.getState().groups.g1?.archivedAt).not.toBeNull();
+      await vi.waitFor(() => expect(useAppStore.getState().groups.g1?.archivedAt).not.toBeNull());
 
       useAppStore.getState().setGroupArchivedAt("g1", null);
 

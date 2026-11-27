@@ -34,9 +34,11 @@ import type { GroupSnapshot } from "@/types/ledger";
 function GroupRow({
   snapshot,
   meId,
+  showArchiveWarning,
 }: {
   snapshot: GroupSnapshot;
   meId: string;
+  showArchiveWarning: boolean;
 }) {
   const accepted = snapshot.members.filter(
     (member) => member.status === "accepted"
@@ -55,7 +57,9 @@ function GroupRow({
       subtitle={
         locked
           ? people
-          : `${people} · ${snapshot.expenseCount} conta${snapshot.expenseCount !== 1 ? "s" : ""}`
+          : showArchiveWarning
+            ? "Arquivado com saldo"
+            : `${people} · ${snapshot.expenseCount} conta${snapshot.expenseCount !== 1 ? "s" : ""}`
       }
       leading={
         <GroupAvatar
@@ -91,18 +95,24 @@ function GroupRow({
 function GroupListRow({
   snapshot,
   meId,
+  archivedView,
   onArchive,
   onUnarchive,
 }: {
   snapshot: GroupSnapshot;
   meId: string;
+  archivedView: boolean;
   onArchive: () => void;
   onUnarchive: () => void;
 }) {
   const action = groupArchiveAction(snapshot, meId);
   return (
     <SwipeableArchiveRow action={action} onArchive={onArchive} onUnarchive={onUnarchive}>
-      <GroupRow snapshot={snapshot} meId={meId} />
+      <GroupRow
+        snapshot={snapshot}
+        meId={meId}
+        showArchiveWarning={!archivedView && action === "unarchive"}
+      />
     </SwipeableArchiveRow>
   );
 }
@@ -275,6 +285,7 @@ export function GroupsListContent() {
                 key={snapshot.group.id}
                 snapshot={snapshot}
                 meId={meId}
+                archivedView={archivedView}
                 onArchive={() => void changeArchive(snapshot.group.id, true)}
                 onUnarchive={() => void changeArchive(snapshot.group.id, false)}
               />
