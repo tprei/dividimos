@@ -1,7 +1,7 @@
 import { aeadOpen, aeadSeal, importAeadKey } from "./aead";
 import { encodeFields, fromBase64Url, toBase64Url } from "./bytes";
 import { E2eeError } from "./errors";
-import { keyringPayloadBytes, type KeyringEpochKey } from "./labels";
+import { keyringPayloadBytes, parseKeyringPayload, type KeyringEpochKey } from "./labels";
 
 const OWNER_LABEL = "room-owner-key";
 const GROUP_LABEL = "room-group-key";
@@ -106,6 +106,25 @@ export async function sealRoomGuestKeyring(input: {
     keyringPayloadBytes(input.groupId, input.epochs),
     roomGuestKeyringAad(input.roomId, input.groupId, currentEpoch),
   );
+}
+
+export async function openRoomGuestKeyring(input: {
+  roomId: string;
+  groupId: string;
+  epoch: number;
+  roomKey: Uint8Array;
+  ct: Uint8Array;
+}): Promise<KeyringEpochKey[]> {
+  const payload = parseKeyringPayload(await aeadOpen(
+    await importAeadKey(requireRoomKey(input.roomKey)),
+    input.ct,
+    roomGuestKeyringAad(input.roomId, input.groupId, input.epoch),
+  ));
+  if (payload.groupId !== input.groupId) throw new E2eeError("malformed", "room guest keyring names another group");
+  if (requireEpochsFromOne(payload.epochs) !== input.epoch) {
+    throw new E2eeError("malformed", "room guest keyring does not end at the epoch it was sealed for");
+  }
+  return payload.epochs;
 }
 
 function requireEpochsFromOne(epochs: readonly KeyringEpochKey[]): number {

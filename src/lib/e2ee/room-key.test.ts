@@ -3,8 +3,8 @@ import { generateSymmetricKeyBytes, importAeadKey } from "./aead";
 import { equalBytes } from "./bytes";
 import { E2eeError } from "./errors";
 import {
-  openRoomGroupKey, openRoomOwnerKey, parseRoomLinkFragment, roomGroupKeyAad, roomLinkFragment,
-  sealRoomGroupKey, sealRoomOwnerKey,
+  openRoomGroupKey, openRoomGuestKeyring, openRoomOwnerKey, parseRoomLinkFragment, roomGroupKeyAad, roomLinkFragment,
+  sealRoomGroupKey, sealRoomGuestKeyring, sealRoomOwnerKey,
 } from "./room-key";
 
 const randomKey = generateSymmetricKeyBytes;
@@ -82,5 +82,33 @@ describe("room link fragment", () => {
     }
     expect(() => roomLinkFragment("armm1_" + "A".repeat(43), randomKey())).toThrow(E2eeError);
     expect(() => roomLinkFragment(JOIN_TOKEN, generateSymmetricKeyBytes().slice(0, 16))).toThrow(E2eeError);
+  });
+});
+
+describe("room guest keyring", () => {
+  it("opens only for its room and group at the epoch it was sealed for", async () => {
+    const roomKey = randomKey();
+    const epochs = [{ epoch: 1, key: randomKey() }, { epoch: 2, key: randomKey() }];
+    const ct = await sealRoomGuestKeyring({ roomId: ROOM_ID, groupId: GROUP_ID, roomKey, epochs });
+
+    const opened = await openRoomGuestKeyring({ roomId: ROOM_ID, groupId: GROUP_ID, epoch: 2, roomKey, ct });
+    expect(opened.map(({ epoch }) => epoch)).toEqual([1, 2]);
+    expect(opened.every(({ key }, index) => equalBytes(key, epochs[index].key))).toBe(true);
+    for (const scope of [
+      { roomId: ROOM_ID, groupId: GROUP_ID, epoch: 1 },
+      { roomId: GROUP_ID, groupId: GROUP_ID, epoch: 2 },
+      { roomId: ROOM_ID, groupId: HOST_ID, epoch: 2 },
+    ]) {
+      await expect(openRoomGuestKeyring({ ...scope, roomKey, ct })).rejects.toMatchObject({ code: "decrypt_failed" });
+    }
+    await expect(openRoomGuestKeyring({ roomId: ROOM_ID, groupId: GROUP_ID, epoch: 2, roomKey: randomKey(), ct }))
+      .rejects.toMatchObject({ code: "decrypt_failed" });
+  });
+
+  it("refuses keyrings that skip an epoch or carry short keys", async () => {
+    for (const epochs of [[], [{ epoch: 2, key: randomKey() }], [{ epoch: 1, key: randomKey().slice(0, 16) }]]) {
+      await expect(sealRoomGuestKeyring({ roomId: ROOM_ID, groupId: GROUP_ID, roomKey: randomKey(), epochs }))
+        .rejects.toBeInstanceOf(E2eeError);
+    }
   });
 });
