@@ -424,16 +424,16 @@ export class SeedHelper {
   async createInviteLink(
     creatorId: string,
     groupId: string,
-  ): Promise<{ token: string; linkKey: string | null }> {
+  ): Promise<{ token: string; linkKey: string }> {
     const client = await this.authenticateAs(creatorId);
     const keyring = await this.sealGroupKeyring(groupId);
-    const { data, error } =
-      keyring === null
-        ? await client.rpc("create_invite_link", { p_group_id: groupId })
-        : await client.rpc("create_invite_link", {
-            p_group_id: groupId,
-            p_sealed_keyring: toPgBytea(keyring.sealed),
-          });
+    if (keyring === null) {
+      throw new Error("SeedHelper.createInviteLink: only a keyringed group's link previews");
+    }
+    const { data, error } = await client.rpc("create_invite_link", {
+      p_group_id: groupId,
+      p_sealed_keyring: toPgBytea(keyring.sealed),
+    });
     if (error) {
       throw new Error(`SeedHelper.createInviteLink: create_invite_link failed: ${error.message}`);
     }
@@ -441,7 +441,7 @@ export class SeedHelper {
     if (typeof token !== "string") {
       throw new Error("SeedHelper.createInviteLink: create_invite_link returned no token");
     }
-    return { token, linkKey: keyring === null ? null : toBase64Url(keyring.linkKey) };
+    return { token, linkKey: toBase64Url(keyring.linkKey) };
   }
 
   /** Mints a guest claim link the way the guest invite dialog does. */

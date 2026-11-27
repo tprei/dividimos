@@ -456,7 +456,7 @@ function issuerGuard(): () => void {
   };
 }
 
-/** Mints a link whose fragment key opens the group's keyring; groups without a keyring get no key. */
+/** Mints a link whose fragment key opens the group's keyring; a group without a keyring gets no link. */
 export async function createInviteLink(
   groupId: string,
   expiresAt: string | null,
@@ -467,17 +467,18 @@ export async function createInviteLink(
     assertIssuer();
     const keyring = await inviteLinkKeyring(groupId);
     assertIssuer();
+    if (keyring === null) throw new LedgerError("keyring_required");
     const link = await rpc("create_invite_link", {
       p_group_id: groupId,
+      p_sealed_keyring: toPgBytea(keyring.sealed),
       p_expires_at: expiresAt ?? undefined,
       p_max_uses: maxUses ?? undefined,
-      ...(keyring === null ? {} : { p_sealed_keyring: toPgBytea(keyring.sealed) }),
     }, decodeInviteLink);
     assertIssuer();
     return {
       ...link,
-      linkKey: keyring === null ? null : toBase64Url(keyring.linkKey),
-      sealedAt: keyring === null ? null : { groupId, epoch: keyring.epoch },
+      linkKey: toBase64Url(keyring.linkKey),
+      sealedAt: { groupId, epoch: keyring.epoch },
     };
   });
   assertIssuer();

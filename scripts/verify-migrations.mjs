@@ -128,12 +128,19 @@ const PARTICIPANT_COPY_RETIRED = {
   removed: true,
   note: "intentional upgrade: 20260913010800 retires the writable participant copy; participants are derived from version facts from then on",
 };
+const KEYLESS_LINK_PREVIEW_VERSION = "20261102048680";
+const KEYLESS_LINK_PREVIEW_RETIRED = {
+  label: "invite:preview",
+  after: { groupName: null, memberCount: null, creatorName: null, valid: false },
+  note: `intentional upgrade: ${KEYLESS_LINK_PREVIEW_VERSION} previews only links that carry a sealed keyring, so the ordinary fixture's keyless link reads as invalid`,
+};
 export const INTENTIONAL_UPGRADES = new Map([
   [LOOKUP_FLIP.label, LOOKUP_FLIP],
   [DM_NONCANONICAL_REPAIR.label, DM_NONCANONICAL_REPAIR],
   [DM_MEMBER_COUNT_REPAIR.label, DM_MEMBER_COUNT_REPAIR],
   [EXCLUSION_TABLE_INTRODUCED.label, EXCLUSION_TABLE_INTRODUCED],
   [PARTICIPANT_COPY_RETIRED.label, PARTICIPANT_COPY_RETIRED],
+  [KEYLESS_LINK_PREVIEW_RETIRED.label, KEYLESS_LINK_PREVIEW_RETIRED],
 ]);
 const START_ARGS = ["start", "-x", "vector,imgproxy,logflare,edge-runtime"];
 // 16_rpc_push.sql exposes only claim_push_subscription, which is granted to
@@ -1096,8 +1103,12 @@ export async function seedVerificationFixture(context) {
   const preview = await callRpc(context.actors.outsider, "preview_invite_link", {
     p_token: invite.token,
   });
-  if (preview.valid !== true) {
-    throw new Error(`preview_invite_link rejected the fresh token: ${JSON.stringify(preview)}`);
+  const { rows: [applied] } = await context.database.query(
+    "SELECT EXISTS (SELECT 1 FROM supabase_migrations.schema_migrations WHERE version = $1) AS keyed_only",
+    [KEYLESS_LINK_PREVIEW_VERSION],
+  );
+  if (preview.valid !== !applied.keyed_only) {
+    throw new Error(`preview_invite_link answered the fresh keyless token with ${JSON.stringify(preview)}`);
   }
 
   return { identities, observations: sortObservations(await collectStableObservations(context, identities)) };
@@ -1162,7 +1173,7 @@ export function compareFixtureObservations(expected, actual) {
       failures.push(`${label}: repair should delete exactly ${upgrade.dropsBy} row(s), observed before=${JSON.stringify(before)} after=${JSON.stringify(after)} (${upgrade.note})`);
       continue;
     }
-    if (after !== upgrade.after) {
+    if (!isDeepStrictEqual(after, upgrade.after)) {
       failures.push(`${label}: upgrade should be ${JSON.stringify(upgrade.after)}, observed after=${JSON.stringify(after)} (${upgrade.note})`);
     }
   }
