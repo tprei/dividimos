@@ -26,7 +26,7 @@ function version(input: { versionNo: number; totalCents: number; authorId?: stri
   return {
     kind: "expense_version", seq: 0, groupId: GROUP, expenseId: EXPENSE, versionNo: input.versionNo,
     authorId: input.authorId ?? ANA, authorGeneration: 1, epoch: 1, schemaVersion: 1, lifecycle: "active",
-    participantUserIds: [ANA, BRUNO], money: value, moneyJson: encodeMoneyV1(value), signatureValid: true, createdAt: AT,
+    participantUserIds: [ANA, BRUNO], guestIds: [], money: value, moneyJson: encodeMoneyV1(value), signatureValid: true, createdAt: AT,
   };
 }
 

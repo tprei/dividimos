@@ -150,6 +150,7 @@ function wireFromSealedExpense(sealed: SealedExpenseVersion): { fact: WireFact; 
     seq: sealed.seq, groupId: sealed.groupId, expenseId: sealed.expenseId, versionNo: sealed.versionNo,
     authorId: sealed.authorId, authorGeneration: sealed.authorGeneration, epoch: sealed.epoch,
     schemaVersion: sealed.schemaVersion, lifecycle: sealed.lifecycle, participantUserIds: sealed.participantUserIds,
+    guestIds: sealed.guestIds,
     moneyCt: toPgBytea(sealed.moneyCt), contentHash: toPgBytea(sealed.contentHash),
     prevHash: toPgBytea(sealed.prevHash), signature: toPgBytea(sealed.signature), createdAt: sealed.createdAt,
   };
@@ -180,7 +181,7 @@ async function sealPeerExpense(input: {
     metadata: {
       kind: "expense_version", seq: 0, groupId: server.groupId, expenseId, versionNo: 1, authorId,
       authorGeneration: 1, epoch: 1, schemaVersion: 1, lifecycle: "active",
-      participantUserIds: [authorId, peerId].sort(), createdAt: AT,
+      participantUserIds: [authorId, peerId].sort(), guestIds: [], createdAt: AT,
     },
     money, content, epochKey: epochSecret, signingKey: author.signingKey, prevHash: new Uint8Array(32),
   });
@@ -286,6 +287,7 @@ function handleRpc(server: Server, fn: string, args: Record<string, unknown>, ac
         authorGeneration: args.p_author_generation as number, epoch: args.p_epoch as number,
         schemaVersion: args.p_schema_version as number, lifecycle,
         participantUserIds: args.p_participant_user_ids as string[], moneyCt: args.p_money_ct as string,
+        guestIds: args.p_guest_ids,
         contentHash: sha256Hex(contentCt), prevHash: args.p_prev_hash as string,
         signature: args.p_signature as string, createdAt: AT,
       };

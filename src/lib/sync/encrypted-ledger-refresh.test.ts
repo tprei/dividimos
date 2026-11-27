@@ -75,7 +75,7 @@ function expenseVersion(input: {
   return {
     kind: "expense_version", seq: input.seq, groupId: input.groupId, expenseId: input.expenseId, versionNo: input.versionNo,
     authorId: ME_ID, authorGeneration: 1, epoch: 1, schemaVersion: 1, lifecycle: "active",
-    participantUserIds: [ME_ID, PEER].sort(), money, moneyJson: encodeMoneyV1(money), signatureValid: true,
+    participantUserIds: [ME_ID, PEER].sort(), guestIds: [], money, moneyJson: encodeMoneyV1(money), signatureValid: true,
     createdAt: input.createdAt ?? AT,
   };
 }

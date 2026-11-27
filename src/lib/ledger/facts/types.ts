@@ -66,6 +66,7 @@ export type DecryptedExpenseVersion = {
   schemaVersion: number;
   lifecycle: "active" | "deleted";
   participantUserIds: string[];
+  guestIds: string[];
   money: MoneyV1 | null;
   moneyJson: string | null;
   signatureValid: boolean;

@@ -26,6 +26,13 @@ export function lunchExpense(groupId: string, userIds: string[]): AppendNewExpen
   };
 }
 
+export function lunchExpenseWithGuest(input: { groupId: string; payerId: string; guestId: string }): AppendNewExpenseInput {
+  const expense = lunchExpense(input.groupId, [input.payerId]);
+  expense.payload.participants.push({ kind: "guest", guestId: input.guestId, displayName: "Convidada" });
+  expense.payload.shares = [800, 800];
+  return expense;
+}
+
 export async function createAcceptedGroupBySql(
   creator: TestUser,
   members: TestUser[],

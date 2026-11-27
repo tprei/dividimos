@@ -13,6 +13,7 @@ export type FactInvalidReason =
   | "unsupported_schema"
   | "money_invalid"
   | "participant_ids_mismatch"
+  | "guest_ids_mismatch"
   | "participant_not_member"
   | "author_not_accepted"
   | "author_not_participant"
@@ -126,6 +127,10 @@ export function validateExpenseVersion(
   if (money === null || fact.moneyJson === null) return invalid("money_invalid");
   const userIds = userParticipantIdsOf(money);
   if (!sameIds(fact.participantUserIds, userIds)) return invalid("participant_ids_mismatch");
+  const guestIds = guestIdsOf(money).sort();
+  if (fact.guestIds.length !== guestIds.length || guestIds.some((id, i) => id !== fact.guestIds[i])) {
+    return invalid("guest_ids_mismatch");
+  }
 
   const entry = state.expenses.get(fact.expenseId);
   if (fact.versionNo !== (entry?.lastVersionNo ?? 0) + 1) return invalid("duplicate_version");
@@ -145,7 +150,7 @@ export function validateExpenseVersion(
     if (status !== "accepted" && status !== "invited") return invalid("participant_not_member");
   }
 
-  for (const guestId of guestIdsOf(money)) {
+  for (const guestId of guestIds) {
     if (state.members.has(guestId)) return invalid("guest_id_collision");
     const owner = state.guestOwners.get(guestId);
     if (owner !== undefined && owner !== fact.expenseId) return invalid("guest_owned_elsewhere");
@@ -252,7 +257,10 @@ export function validateGuestClaim(state: GroupLedgerState, fact: DecryptedGuest
   if (state.guestClaims.has(fact.guestId)) return invalid("claim_guest_claimed");
   if (!isAccepted(state, fact.userId)) return invalid("claim_user_not_accepted");
   const current = state.expenses.get(owner)?.current ?? null;
-  if (current !== null && current.participantUserIds.includes(fact.userId)) {
+  if (current?.lifecycle !== "active" || !current.money.participants.some(
+    (participant) => participant.kind === "guest" && participant.guestId === fact.guestId,
+  )) return invalid("claim_guest_unknown");
+  if (current.participantUserIds.includes(fact.userId)) {
     return invalid("claim_user_already_participant");
   }
   return ok;

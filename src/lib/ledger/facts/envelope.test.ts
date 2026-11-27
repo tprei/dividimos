@@ -84,6 +84,7 @@ function baseMetadata(): ExpenseVersionMetadata {
     schemaVersion: 1,
     lifecycle: "active",
     participantUserIds: [uid(1), uid(2)],
+    guestIds: [],
     createdAt: CREATED_AT,
   };
 }

@@ -11,7 +11,7 @@ export type ExpenseVersionArgs = Args<"append_expense_version">;
 
 export function expenseVersionArgs(
   sealed: SealedExpenseVersion,
-  input: { clientId?: string; expectedVersionNo?: number; guestIds: string[]; receiptDigest?: Uint8Array },
+  input: { clientId?: string; expectedVersionNo?: number; receiptDigest?: Uint8Array },
 ): ExpenseVersionArgs {
   const args: ExpenseVersionArgs = {
     p_group_id: sealed.groupId,
@@ -27,7 +27,7 @@ export function expenseVersionArgs(
     p_prev_hash: toPgBytea(sealed.prevHash),
     p_signature: toPgBytea(sealed.signature),
     p_version_hash: toPgBytea(sealed.versionHash),
-    p_guest_ids: input.guestIds,
+    p_guest_ids: sealed.guestIds,
   };
   if (input.clientId !== undefined) args.p_client_id = input.clientId;
   if (input.expectedVersionNo !== undefined) args.p_expected_version_no = input.expectedVersionNo;

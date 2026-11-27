@@ -357,6 +357,7 @@ function expenseVersionCandidate(input: {
     schemaVersion: 1,
     lifecycle: input.lifecycle,
     participantUserIds: userIdsOf(input.money),
+    guestIds: guestIdsOf(input.money).sort(),
     money: input.money,
     moneyJson: input.moneyJson,
     signatureValid: true,
@@ -377,6 +378,7 @@ function expenseVersionMetadata(candidate: DecryptedExpenseVersion) {
     schemaVersion: candidate.schemaVersion,
     lifecycle: candidate.lifecycle,
     participantUserIds: candidate.participantUserIds,
+    guestIds: candidate.guestIds,
     createdAt: candidate.createdAt,
   };
 }
@@ -436,7 +438,6 @@ async function appendNewExpenseOnce(input: AppendNewExpenseInput, auth: number):
     sealed,
     args: expenseVersionArgs(sealed, {
       clientId: input.clientId,
-      guestIds: guestIdsOf(built.value.money),
       receiptDigest,
     }),
   });
@@ -493,7 +494,6 @@ async function appendExpenseEditOnce(input: AppendExpenseEditInput, auth: number
     sealed,
     args: expenseVersionArgs(sealed, {
       expectedVersionNo: input.expectedVersionNo,
-      guestIds: guestIdsOf(built.value.money),
     }),
   });
 }
@@ -544,7 +544,6 @@ async function appendLifecycleVersion(input: {
     sealed,
     args: expenseVersionArgs(sealed, {
       expectedVersionNo: lastVersionNo,
-      guestIds: guestIdsOf(money),
     }),
   });
 }

@@ -9,7 +9,7 @@ import { openE2eeActor } from "./e2ee-actor";
 import { deriveTestActorGenerationKeys } from "./e2ee-actor-keys";
 import { actorRpcValue, openActorAccount, type ActorAccountOpenings } from "./e2ee-actor-rpc";
 import { expectActorsAgree } from "./e2ee-actor-assertions";
-import { createAcceptedGroupBySql } from "./e2ee-actor-fixtures";
+import { createAcceptedGroupBySql, lunchExpenseWithGuest } from "./e2ee-actor-fixtures";
 import {
   acceptInvitation, authenticateAs, createE2eeActor, createGroupArgs, createTestUser, dmArgs,
   equalSplitPayload, inviteArgs, linkArgs, rpcDecoded, withPg, wrapsForActive,
@@ -64,6 +64,25 @@ describe.skipIf(!isIntegrationTestReady)("actor account", () => {
 });
 
 describe.skipIf(!isIntegrationTestReady)("encrypted actor ledger", () => {
+  it("folds signed guest routing and rejects a structurally tampered head", async () => {
+    const [ana, bruno] = await Promise.all([createTestUser(), createTestUser()]);
+    const groupId = await createAcceptedGroupBySql(ana, [bruno]);
+    const [owner, peer] = await Promise.all([createE2eeActor(ana), createE2eeActor(bruno)]);
+    const guestId = crypto.randomUUID();
+    const expense = lunchExpenseWithGuest({ groupId, guestId, payerId: ana.id });
+    const created = await owner.createExpense(expense);
+    expect((await owner.history(expense.expenseId)).versions[0].guestIds).toEqual([guestId]);
+    expect(owner.projection(groupId).balances).toContainEqual({ kind: "guest", participantId: guestId, netCents: -800 });
+    await withPg((pg) => pg.query(
+      "UPDATE public.ledger_expense_versions SET guest_ids = '{}' WHERE expense_id = $1 AND version_no = $2",
+      [expense.expenseId, created.versionNo],
+    ));
+    const state = await peer.sync(groupId, created.ledgerVersion);
+    expect(state.expenses.get(expense.expenseId)?.versions[0]).toMatchObject({ valid: false, reason: "guest_ids_mismatch" });
+    expect((await peer.history(expense.expenseId)).versions[0]).toMatchObject({ guestIds: [], signatureValid: true });
+    expect(peer.projection(groupId).balances).toEqual([]);
+  });
+
   it("agrees with an independent model and skips each actor's invalid signed payment", async () => {
     const [ana, bruno] = await Promise.all([createTestUser(), createTestUser()]);
     const args = await createGroupArgs(ana, "Almoço", [bruno.id]);

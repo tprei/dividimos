@@ -38,6 +38,7 @@ function expenseEnvelope(expenseId: string, versionNo: number, seq: number, seed
     schemaVersion: 1,
     lifecycle: "active",
     participantUserIds: [USER],
+    guestIds: [],
     createdAt: CREATED_AT,
     moneyCt: bytes(seed),
     contentHash: bytes(seed + 1),
