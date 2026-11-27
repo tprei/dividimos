@@ -268,14 +268,14 @@ describe("ledger model invariants", () => {
   it("treats delete then restore as a no-op", () => {
     fc.assert(
       fc.property(factsArbitrary, (facts) => {
-        const target = facts.find((fact) => fact.kind === "expense" && fact.status === "active");
+        const target = facts.find((fact): fact is ExpenseFact => fact.kind === "expense" && fact.status === "active");
         if (!target) return;
         const deleted = facts.map((fact) =>
-          fact === target ? { ...(fact as ExpenseFact), status: "deleted" as const } : fact,
+          fact === target ? { ...target, status: "deleted" as const, versionNo: target.versionNo + 1 } : fact,
         );
         const restored = deleted.map((fact) =>
-          fact.kind === "expense" && fact.expenseId === (target as ExpenseFact).expenseId
-            ? { ...fact, status: "active" as const }
+          fact.kind === "expense" && fact.expenseId === target.expenseId
+            ? { ...fact, status: "active" as const, versionNo: fact.versionNo + 1 }
             : fact,
         );
 

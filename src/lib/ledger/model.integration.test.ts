@@ -1,24 +1,20 @@
 import fc from "fast-check";
 import { beforeAll, describe, expect, it } from "vitest";
 import { allocateByWeights } from "@/lib/expense-money";
-import { decodeGroupSnapshot } from "@/lib/ledger/decode";
+import type { E2eeActor } from "@/test/e2ee-actor";
+import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
+import { createAcceptedGroupBySql } from "@/test/e2ee-actor-fixtures";
 import {
-  authenticateAs,
-  createExpense,
-  createGroupWithMembers,
+  createE2eeActor,
   createTestUsers,
   resetRateLimit,
   type TestUser,
 } from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import { propertyConfig } from "@/test/property";
-import type { WireGroupSnapshot } from "@/types/ledger";
-import {
-  type ExpenseFact,
-  type LedgerFact,
-  projectBalances,
-  projectPairwiseEdges,
-} from "./model";
+import { ledgerActionId } from "@/test/walk-driver";
+import type { ExpenseHeader, ExpensePayload } from "@/types/ledger";
+import type { ExpenseFact, LedgerFact } from "./model";
 
 interface ExpenseSpec {
   participants: number[];
@@ -85,10 +81,10 @@ function sharesFor(totalCents: number, weights: number[]): number[] {
   if (!allocated.ok) {
     throw new Error(`share allocation failed: ${allocated.issue.code}`);
   }
-  return allocated.value.map((cents) => cents as number);
+  return [...allocated.value];
 }
 
-function payloadFor(userIds: string[], shares: number[], payers: { participantIndex: number; amountCents: number }[]) {
+function payloadFor(userIds: string[], shares: number[], payers: ExpensePayload["payers"]): ExpensePayload {
   return {
     items: [],
     participants: userIds.map((userId) => ({ kind: "user", userId })),
@@ -114,30 +110,19 @@ function rowsFor(
 
 describe.skipIf(!isIntegrationTestReady)("ledger model parity", () => {
   let users: TestUser[];
+  let actors: E2eeActor[];
 
   beforeAll(async () => {
     users = await createTestUsers(USER_COUNT);
+    actors = await Promise.all(users.map(createE2eeActor));
   });
-
-  async function readSnapshot(groupId: string): Promise<WireGroupSnapshot> {
-    const client = authenticateAs(users[0]);
-    const { data, error } = await client.rpc("get_group", { p_group_id: groupId });
-    if (error) {
-      throw new Error(`get_group failed: ${error.message}`);
-    }
-    const decoded = decodeGroupSnapshot(data);
-    if (!decoded.ok) {
-      throw new Error(`get_group payload rejected at ${decoded.issue.path.join(".")}`);
-    }
-    return decoded.value;
-  }
 
   async function applyScript(groupId: string, script: ScriptSpec): Promise<LedgerFact[]> {
     const facts: LedgerFact[] = [];
 
     for (const [index, spec] of script.expenses.entries()) {
-      const participantIds = spec.participants.map((position) => users[position].id);
-      const actor = users[spec.participants[0]];
+      const participantIds = spec.participants.map((position) => actors[position].userId);
+      const actor = actors[spec.participants[0]];
       const shares = sharesFor(spec.totalCents, spec.weights);
       const firstPaid = spec.splitPayers ? Math.max(1, Math.floor(spec.totalCents / 2)) : spec.totalCents;
       const payers = spec.splitPayers
@@ -147,102 +132,77 @@ describe.skipIf(!isIntegrationTestReady)("ledger model parity", () => {
           ].filter((payer) => payer.amountCents > 0)
         : [{ participantIndex: 0, amountCents: spec.totalCents }];
 
-      const created = await createExpense(actor, {
-        groupId,
-        title: `Parity ${index}`,
-        totalCents: spec.totalCents,
+      const expenseId = ledgerActionId(groupId, `expense:${index}`);
+      const clientId = ledgerActionId(groupId, `client:${index}`);
+      const header: ExpenseHeader = {
+        title: `Parity ${index}`, occurredOn: "2026-01-01", expenseType: "single_amount", merchantName: null,
+        totalCents: spec.totalCents, serviceFeeBasisPoints: 0, fixedFeeCents: 0,
+      };
+      const created = await actor.createExpense({
+        groupId, expenseId, clientId, header, assignmentRoomId: null, receiptAccessKey: null,
         payload: payloadFor(participantIds, shares, payers),
       });
 
       let rows = rowsFor(participantIds, shares, payers);
-      let versionNo = created.versionNo;
-      const client = authenticateAs(actor);
+      expect(created.versionNo).toBe(1);
+      let versionNo = 1;
 
       if (spec.edit && shares[0] > 1) {
         const edited = [...shares];
         edited[0] -= 1;
         edited[1] += 1;
-        const { error } = await client.rpc("edit_expense", {
-          p_expense_id: created.expenseId,
-          p_expected_version_no: versionNo,
-          p_occurred_on: new Date().toISOString().slice(0, 10),
-          p_title: `Parity ${index} revisado`,
-          p_merchant_name: "",
-          p_expense_type: "single_amount",
-          p_total_cents: spec.totalCents,
-          p_service_fee_bps: 0,
-          p_fixed_fee_cents: 0,
-          p_payload: payloadFor(participantIds, edited, payers),
+        await actor.editExpense({
+          groupId, expenseId, expectedVersionNo: versionNo,
+          header: { ...header, title: `${header.title} revisado` },
+          payload: payloadFor(participantIds, edited, payers),
         });
-        if (error) {
-          throw new Error(`edit_expense failed: ${error.message}`);
-        }
         rows = rowsFor(participantIds, edited, payers);
         versionNo += 1;
       }
 
       let status: ExpenseFact["status"] = "active";
       if (spec.remove) {
-        const { error } = await client.rpc("delete_expense", { p_expense_id: created.expenseId });
-        if (error) {
-          throw new Error(`delete_expense failed: ${error.message}`);
-        }
+        await actor.deleteExpense({ groupId, expenseId });
+        versionNo += 1;
         status = "deleted";
 
         if (spec.restore) {
-          const { error: restoreError } = await client.rpc("restore_expense", {
-            p_expense_id: created.expenseId,
-          });
-          if (restoreError) {
-            throw new Error(`restore_expense failed: ${restoreError.message}`);
-          }
+          await actor.restoreExpense({ groupId, expenseId });
+          versionNo += 1;
           status = "active";
         }
       }
 
       facts.push({
         kind: "expense",
-        expenseId: created.expenseId,
-        clientId: `parity-${index}`,
+        expenseId,
+        clientId,
         status,
         versionNo,
         rows,
       });
     }
 
-    for (const spec of script.settlements) {
-      const payer = users[spec.from];
-      const payee = users[spec.to];
-      const client = authenticateAs(payer);
-      const { data, error } = await client.rpc("record_settlement", {
-        p_operation_id: crypto.randomUUID(),
-        p_group_id: groupId,
-        p_from_user_id: payer.id,
-        p_to_user_id: payee.id,
-        p_amount_cents: spec.amountCents,
-        p_allow_overpay: true,
+    for (const [index, spec] of script.settlements.entries()) {
+      const payer = actors[spec.from];
+      const payee = actors[spec.to];
+      const settlementId = ledgerActionId(groupId, `settlement:${index}`);
+      const operationId = ledgerActionId(groupId, `operation:${index}`);
+      await payer.recordSettlement({
+        groupId, settlementId, operationId, fromKind: "user", fromId: payer.userId, toUserId: payee.userId,
+        amountCents: spec.amountCents, allowOverpay: true,
       });
-      if (error) {
-        throw new Error(`record_settlement failed: ${error.message}`);
-      }
-      const settlementId = (data as { settlementId: string }).settlementId;
-
       if (spec.voided) {
-        const { error: voidError } = await client.rpc("void_settlement", {
-          p_settlement_id: settlementId,
-        });
-        if (voidError) {
-          throw new Error(`void_settlement failed: ${voidError.message}`);
-        }
+        await payer.voidSettlement({ groupId, settlementId });
       }
 
       facts.push({
         kind: "settlement",
         settlementId,
-        operationId: settlementId,
+        operationId,
         status: spec.voided ? "voided" : "confirmed",
-        fromUserId: payer.id,
-        toUserId: payee.id,
+        fromUserId: payer.userId,
+        toUserId: payee.userId,
         amountCents: spec.amountCents,
       });
     }
@@ -250,23 +210,28 @@ describe.skipIf(!isIntegrationTestReady)("ledger model parity", () => {
     return facts;
   }
 
-  it("projects the same balances and pairwise edges as the database", async () => {
-    let caseIndex = 0;
+  it("matches the model's balances, edges, versions, tombstones and allocations", async () => {
     await fc.assert(
       fc.asyncProperty(scriptSpec, async (script) => {
-        caseIndex += 1;
-        await resetRateLimit("group_creates", users[0].id);
-        const groupId = await createGroupWithMembers(
-          users[0],
-          users.slice(1),
-          `Parity ${caseIndex}`,
-        );
-
+        await Promise.all(actors.map(({ userId }) => resetRateLimit("account_keys.read", userId)));
+        const groupId = await createAcceptedGroupBySql(users[0], users.slice(1), "Parity");
         const facts = await applyScript(groupId, script);
-        const snapshot = await readSnapshot(groupId);
+        const projection = await expectActorsAgree(actors, groupId, facts);
 
-        expect(snapshot.balances).toEqual(projectBalances(facts));
-        expect(snapshot.pairwiseEdges).toEqual(projectPairwiseEdges(facts));
+        expect(projection.expenses).toEqual(facts.flatMap((fact) => fact.kind === "expense"
+          ? [{
+            expenseId: fact.expenseId, versionNo: fact.versionNo, lifecycle: fact.status,
+            shares: fact.rows.map(({ participantId: id, shareCents, paidCents }) => ({
+              kind: "user", id, shareCents, paidCents,
+            })).sort((a, b) => a.id.localeCompare(b.id)),
+          }]
+          : []).sort((a, b) => a.expenseId.localeCompare(b.expenseId)));
+        expect(projection.settlements).toEqual(facts.flatMap((fact) => fact.kind === "settlement"
+          ? [{
+            id: fact.settlementId, fromKind: "user", fromId: fact.fromUserId, toUserId: fact.toUserId,
+            amountCents: fact.amountCents, voided: fact.status === "voided",
+          }]
+          : []).sort((a, b) => a.id.localeCompare(b.id)));
       }),
       propertyConfig(50),
     );
