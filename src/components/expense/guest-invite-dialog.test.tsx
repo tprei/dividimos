@@ -6,6 +6,8 @@ import { qrToCanvas } from "@/lib/qr";
 import { GuestInviteDialog } from "./guest-invite-dialog";
 import { buildClaimUrl } from "@/lib/claim-qr";
 import { readClaimToken, readClaimTokenEntry, writeClaimToken } from "@/lib/claim-token-cache";
+import { formatBRL } from "@/lib/currency";
+import { shareKeyedLinkToWhatsApp, type KeyedWhatsAppOutcome } from "@/lib/platform/share";
 import { LedgerError } from "@/lib/sync/errors";
 import { createGuestClaimToken, revokeGuestClaimToken } from "@/lib/sync/mutations-group";
 import { refreshExpense } from "@/lib/sync/refresh";
@@ -28,8 +30,14 @@ vi.mock("@/lib/qr", () => ({
   qrToCanvas: vi.fn(() => Promise.resolve()),
 }));
 
+vi.mock("@/lib/platform/share", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  shareKeyedLinkToWhatsApp: vi.fn(),
+}));
+
 const FUTURE = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
 const LINK_KEY = "K".repeat(43);
+const KEYED_ENTRY = { token: "gst1_cachedtoken", linkKey: LINK_KEY, expiresAt: FUTURE, sealedAt: { groupId: "g1", epoch: 1 } };
 
 const guest: GuestParticipant = {
   id: "guest-1",
@@ -256,5 +264,53 @@ describe("GuestInviteDialog", () => {
       expect(toast.error).toHaveBeenCalledWith("Não achamos esse convidado.");
     });
     expect(screen.getByRole("button", { name: "Copiar link" })).toBeInTheDocument();
+  });
+
+  it("keeps a keyless claim link on the WhatsApp text anchor", () => {
+    writeClaimToken(guest.id, { token: "gst1_cachedtoken", linkKey: null, expiresAt: FUTURE, sealedAt: null });
+    renderDialog();
+
+    const href = screen.getByLabelText("Enviar pelo WhatsApp").getAttribute("href");
+    expect(href).toMatch(/^https:\/\/wa\.me\/\?text=/);
+    expect(href).toContain(encodeURIComponent("http://localhost:3000/claim#gst1_cachedtoken"));
+  });
+
+  it("sends a keyed claim link through the platform router, one tap at a time", async () => {
+    const user = userEvent.setup();
+    const pending = Promise.withResolvers<KeyedWhatsAppOutcome>();
+    vi.mocked(shareKeyedLinkToWhatsApp).mockReturnValueOnce(pending.promise).mockResolvedValue("dismissed");
+    writeClaimToken(guest.id, KEYED_ENTRY);
+    renderDialog();
+
+    expect(document.querySelector('a[href*="wa.me"]')).toBeNull();
+    const whatsapp = screen.getByRole("button", { name: "Enviar no WhatsApp" });
+    await user.click(whatsapp);
+    await user.click(whatsapp);
+
+    expect(shareKeyedLinkToWhatsApp).toHaveBeenCalledTimes(1);
+    expect(shareKeyedLinkToWhatsApp).toHaveBeenCalledWith({
+      message: `Participe da conta "Jantar" no Dividimos! Sua parte: ${formatBRL(6000)}`,
+      url: `http://localhost:3000/claim#gst1_cachedtoken~${LINK_KEY}`,
+    });
+    pending.resolve("copied");
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Mensagem copiada, é só colar no WhatsApp"));
+
+    await user.click(whatsapp);
+    expect(shareKeyedLinkToWhatsApp).toHaveBeenCalledTimes(2);
+  });
+
+  it.each<[KeyedWhatsAppOutcome, string]>([
+    ["unsupported", "Não foi possível compartilhar. Use “Copiar link”."],
+    ["clipboard_failed", "Não foi possível copiar a mensagem. Tente novamente."],
+    ["popup_blocked", "Não foi possível abrir o WhatsApp. Tente novamente."],
+  ])("tells the host why a keyed share ended %s", async (outcome, message) => {
+    const user = userEvent.setup();
+    vi.mocked(shareKeyedLinkToWhatsApp).mockResolvedValue(outcome);
+    writeClaimToken(guest.id, KEYED_ENTRY);
+    renderDialog();
+
+    await user.click(screen.getByRole("button", { name: "Enviar no WhatsApp" }));
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(message));
   });
 });

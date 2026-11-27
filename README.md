@@ -101,8 +101,9 @@ stateDiagram-v2
 - **Confirmação mútua.** Convide por `@handle`. A pessoa já pode entrar nas contas, mas só vê saldos e conversa do grupo depois de aceitar. Um grupo novo sai com no máximo 50 convites de uma vez.
 - **Só quem tem perfil.** Só dá pra convidar, chamar ou colocar numa sala quem já completou o perfil. Quem entra numa sala antes disso entra como convidado.
 - **Recusar não apaga conta.** Recusar um convite não apaga as contas dos outros: a sua parte vira um convidado com o seu nome e quem pagou pode editar ou mandar o link de claim. Se você aparece como quem pagou, a conta é anulada.
-- **Link e QR de convite.** Um link ativo por grupo, com validade e limite de usos opcionais. No Android, o link abre direto no app. Dá pra disparar o convite no WhatsApp pra vários contatos de uma vez.
+- **Link e QR de convite.** Um link ativo por grupo, com validade e limite de usos opcionais. No Android, o link abre direto no app. Um link sem chave ainda dá pra disparar no WhatsApp pra vários contatos de uma vez.
 - **Convidados sem conta.** Coloque alguém na conta só pelo nome. Um link ou QR de claim guarda a parte até a pessoa criar conta, e aí o saldo passa pra ela.
+- **Link com chave no WhatsApp.** Quando o link de convite ou de claim leva uma chave depois do `#`, a mensagem não passa pelo `wa.me` e não dá pra disparar em lote. No app do iPhone, o Dividimos tenta abrir o WhatsApp com a mensagem pronta. No navegador do celular, abre o compartilhamento do sistema. No app Android e no computador, copia a mensagem e pede pra abrir o WhatsApp sem texto, pra você colar.
 - **Leitor de convite.** **Entrar em sala** abre um leitor que reconhece QR de sala, de grupo, de perfil e de convidado.
 - **Página do grupo.** Avatar com emoji ou foto, **Gastos do grupo** com o total e a parte de cada um, e as abas **Saldos**, **Contas** e **Membros**.
 - **Sair e remover.** Só sai do grupo quem está com saldo zerado. O criador remove membros, e quem foi removido não volta sozinho por link.

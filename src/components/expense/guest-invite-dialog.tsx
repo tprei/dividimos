@@ -12,6 +12,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useClientOnly } from "@/hooks/use-client-only";
+import { useKeyedWhatsAppShare } from "@/hooks/use-keyed-whatsapp-share";
 import { buildClaimUrl, type ClaimCredential } from "@/lib/claim-qr";
 import { clearClaimToken, readClaimTokenEntry, writeClaimToken } from "@/lib/claim-token-cache";
 import { formatBRL } from "@/lib/currency";
@@ -46,6 +47,7 @@ export function GuestInviteDialog({
   groupId,
 }: GuestInviteDialogProps) {
   const canShare = useClientOnly(isShareSupported);
+  const shareKeyed = useKeyedWhatsAppShare(open);
   const [credential, setCredential] = useState<ClaimCredential | null>(null);
   const [expiresAt, setExpiresAt] = useState<string | null>(null);
   const [working, setWorking] = useState(false);
@@ -114,12 +116,17 @@ export function GuestInviteDialog({
   }, [open, guest.id, guest.claimedBy]);
 
   const claimUrl = credential ? buildClaimUrl(credential) : null;
+  const keyed = credential !== null && credential.linkKey !== null;
   const canReplace = guest.claimedBy === null;
 
   const shareText = `Participe da conta "${expenseTitle}" no Dividimos! Sua parte: ${formatBRL(shareCents)}`;
-  const whatsappUrl = claimUrl
+  const whatsappUrl = claimUrl && !keyed
     ? `https://wa.me/?text=${encodeURIComponent(`${shareText}\n${claimUrl}`)}`
     : null;
+
+  function handleKeyedWhatsApp() {
+    if (claimUrl) void shareKeyed({ message: shareText, url: claimUrl });
+  }
 
   async function handleShare() {
     if (!claimUrl) return;
@@ -166,16 +173,28 @@ export function GuestInviteDialog({
                   </p>
                 </div>
               )}
-              <Button
-                type="button"
-                variant="default"
-                nativeButton={false}
-                className="h-10 w-full gap-2 font-medium"
-                render={<a href={whatsappUrl ?? undefined} target="_blank" rel="noopener noreferrer" aria-label="Enviar pelo WhatsApp" />}
-              >
-                <MessageCircle className="size-4" />
-                Enviar no WhatsApp
-              </Button>
+              {keyed ? (
+                <Button
+                  type="button"
+                  variant="default"
+                  className="h-10 w-full gap-2 font-medium"
+                  onClick={handleKeyedWhatsApp}
+                >
+                  <MessageCircle className="size-4" />
+                  Enviar no WhatsApp
+                </Button>
+              ) : (
+                <Button
+                  type="button"
+                  variant="default"
+                  nativeButton={false}
+                  className="h-10 w-full gap-2 font-medium"
+                  render={<a href={whatsappUrl ?? undefined} target="_blank" rel="noopener noreferrer" aria-label="Enviar pelo WhatsApp" />}
+                >
+                  <MessageCircle className="size-4" />
+                  Enviar no WhatsApp
+                </Button>
+              )}
               {canShare && (
                 <Button
                   type="button"

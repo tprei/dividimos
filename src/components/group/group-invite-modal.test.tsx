@@ -8,11 +8,13 @@ import { GroupInviteModal } from "./group-invite-modal";
 import {
   createInviteLink,
   deactivateInviteLink,
+  type CreatedInviteLink,
 } from "@/lib/sync/mutations-group";
 import {
   isContactPickerSupported,
   pickContacts,
 } from "@/lib/contacts";
+import { keyedWhatsAppUsesShareSheet, shareKeyedLinkToWhatsApp, type KeyedWhatsAppOutcome } from "@/lib/platform/share";
 
 vi.mock("@/lib/qr", () => ({
   qrToCanvas: vi.fn(() => Promise.resolve()),
@@ -33,6 +35,12 @@ vi.mock("@/lib/contacts", () => ({
   pickContacts: vi.fn(),
 }));
 
+vi.mock("@/lib/platform/share", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  keyedWhatsAppUsesShareSheet: vi.fn(),
+  shareKeyedLinkToWhatsApp: vi.fn(),
+}));
+
 const groupId = "g1";
 const groupName = "Viagem";
 
@@ -45,14 +53,16 @@ beforeEach(() => {
     },
   });
   vi.spyOn(window, "open").mockImplementation(() => null);
+  vi.mocked(keyedWhatsAppUsesShareSheet).mockReturnValue(false);
 });
 
 const readyLink = { groupId, token: "tok123", expiresAt: null, maxUses: null, linkKey: null };
 const LINK_KEY = "A".repeat(43);
+const keyedLink = { ...readyLink, linkKey: LINK_KEY };
 
 /** Opens the modal and loads contacts through the picker, as a user would. */
-async function renderWithContacts(contacts: { name: string; phone: string }[]) {
-  vi.mocked(createInviteLink).mockResolvedValue(readyLink);
+async function renderWithContacts(contacts: { name: string; phone: string }[], link: CreatedInviteLink = readyLink) {
+  vi.mocked(createInviteLink).mockResolvedValue(link);
   vi.mocked(isContactPickerSupported).mockReturnValue(true);
   vi.mocked(pickContacts).mockResolvedValue({ status: "ok", contacts });
 
@@ -330,5 +340,86 @@ describe("GroupInviteModal", () => {
 
     unmount();
     expect(runBackHandlers()).toBe(false);
+  });
+
+  it("sends a keyed link through the platform router, never in a WhatsApp text URL", async () => {
+    vi.mocked(createInviteLink).mockResolvedValue(keyedLink);
+    vi.mocked(shareKeyedLinkToWhatsApp).mockResolvedValue("copied");
+    render(<GroupInviteModal open={true} onClose={vi.fn()} groupId={groupId} groupName={groupName} />);
+    await screen.findByText("Desativar link");
+
+    await userEvent.click(screen.getByRole("button", { name: "Enviar pelo WhatsApp" }));
+
+    expect(shareKeyedLinkToWhatsApp).toHaveBeenCalledWith({
+      message: `Entre no grupo "${groupName}" no Dividimos!`,
+      url: `${window.location.origin}/join/tok123#${LINK_KEY}`,
+    });
+    expect(window.open).not.toHaveBeenCalled();
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Mensagem copiada, é só colar no WhatsApp"));
+  });
+
+  it("opens a keyed link one contact at a time and marks the contact once its chat opened", async () => {
+    vi.mocked(shareKeyedLinkToWhatsApp).mockResolvedValue("copied");
+    await renderWithContacts(
+      [{ name: "Ana", phone: "+5511999999999" }, { name: "Bruno", phone: "+5522888888888" }],
+      keyedLink,
+    );
+
+    expect(screen.queryByRole("button", { name: "Enviar para todos (2)" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getAllByRole("button", { name: "Enviar" })[0]);
+
+    expect(shareKeyedLinkToWhatsApp).toHaveBeenCalledWith({
+      message: `Entre no grupo "${groupName}" no Dividimos!`,
+      url: `${window.location.origin}/join/tok123#${LINK_KEY}`,
+      phone: "+5511999999999",
+    });
+    expect(await screen.findByText("Aberto")).toBeInTheDocument();
+    expect(window.open).not.toHaveBeenCalled();
+  });
+
+  it("labels a keyed contact Compartilhar on a phone browser and keeps it after the share sheet", async () => {
+    vi.mocked(keyedWhatsAppUsesShareSheet).mockReturnValue(true);
+    vi.mocked(shareKeyedLinkToWhatsApp).mockResolvedValue("shared");
+    await renderWithContacts([{ name: "Ana", phone: "+5511999999999" }], keyedLink);
+
+    await userEvent.click(screen.getByRole("button", { name: "Compartilhar" }));
+
+    expect(shareKeyedLinkToWhatsApp).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("Aberto")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Compartilhar" })).toBeInTheDocument();
+  });
+
+  it("keeps a keyed contact retryable when the share does not open WhatsApp", async () => {
+    vi.mocked(shareKeyedLinkToWhatsApp).mockResolvedValueOnce("popup_blocked").mockResolvedValueOnce("dispatched");
+    await renderWithContacts([{ name: "Ana", phone: "+5511999999999" }], keyedLink);
+
+    await userEvent.click(screen.getByRole("button", { name: "Enviar" }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Não foi possível abrir o WhatsApp. Tente novamente."));
+    expect(screen.queryByText("Aberto")).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Enviar" }));
+    expect(await screen.findByText("Aberto")).toBeInTheDocument();
+  });
+
+  it("clears a pending keyed share when the modal closes and reopens", async () => {
+    const hung = Promise.withResolvers<KeyedWhatsAppOutcome>();
+    vi.mocked(createInviteLink).mockResolvedValue(keyedLink);
+    vi.mocked(shareKeyedLinkToWhatsApp).mockReturnValueOnce(hung.promise).mockResolvedValueOnce("copied");
+    const { rerender } = render(
+      <GroupInviteModal open={true} onClose={vi.fn()} groupId={groupId} groupName={groupName} />,
+    );
+    await screen.findByText("Desativar link");
+
+    await userEvent.click(screen.getByRole("button", { name: "Enviar pelo WhatsApp" }));
+    rerender(<GroupInviteModal open={false} onClose={vi.fn()} groupId={groupId} groupName={groupName} />);
+    rerender(<GroupInviteModal open={true} onClose={vi.fn()} groupId={groupId} groupName={groupName} />);
+    await screen.findByText("Desativar link");
+
+    hung.resolve("clipboard_failed");
+    await userEvent.click(screen.getByRole("button", { name: "Enviar pelo WhatsApp" }));
+
+    expect(shareKeyedLinkToWhatsApp).toHaveBeenCalledTimes(2);
+    expect(toast.error).not.toHaveBeenCalled();
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Mensagem copiada, é só colar no WhatsApp"));
   });
 });
