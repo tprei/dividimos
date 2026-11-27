@@ -17,6 +17,7 @@ import {
   createGroupWithMembers,
   createTestUsers,
   rpcDecoded,
+  waitForRealtimeBroadcastStream,
   withPg,
   type TestUser,
 } from "@/test/integration-helpers";
@@ -90,7 +91,10 @@ async function joinSubscribed(
 ): Promise<RealtimeChannel> {
   for (let attempt = 0; attempt < 10; attempt += 1) {
     const channel = makeChannel();
-    if ((await joinOutcome(channel, 4_000)) === "subscribed") return channel;
+    if ((await joinOutcome(channel, 4_000)) === "subscribed") {
+      await waitForRealtimeBroadcastStream();
+      return channel;
+    }
     await channel.unsubscribe();
   }
   throw new Error("private room channel did not subscribe");

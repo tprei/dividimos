@@ -6,6 +6,7 @@ import {
   createExpense,
   createGroupWithMembers,
   createTestUsers,
+  waitForRealtimeBroadcastStream,
   withPg,
   type TestUser,
 } from "@/test/integration-helpers";
@@ -92,7 +93,10 @@ async function joinPrivate(
         }
       });
     });
-    if (joined) return channel;
+    if (joined) {
+      await waitForRealtimeBroadcastStream();
+      return channel;
+    }
     await channel.unsubscribe();
     if (attempt === 5) throw new Error(`private channel ${topic} did not subscribe`);
   }
