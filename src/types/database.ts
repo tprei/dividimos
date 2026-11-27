@@ -1054,6 +1054,45 @@ export type Database = {
           },
         ]
       }
+      group_member_pix: {
+        Row: {
+          ct: string
+          epoch: number
+          group_id: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          ct: string
+          epoch: number
+          group_id: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          ct?: string
+          epoch?: number
+          group_id?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "group_member_pix_group_id_epoch_fkey"
+            columns: ["group_id", "epoch"]
+            isOneToOne: false
+            referencedRelation: "group_epochs"
+            referencedColumns: ["group_id", "epoch"]
+          },
+          {
+            foreignKeyName: "group_member_pix_group_id_user_id_fkey"
+            columns: ["group_id", "user_id"]
+            isOneToOne: true
+            referencedRelation: "group_members"
+            referencedColumns: ["group_id", "user_id"]
+          },
+        ]
+      }
       group_members: {
         Row: {
           accepted_at: string | null
@@ -1919,6 +1958,7 @@ export type Database = {
           name: string
           notification_preferences: Json
           onboarded: boolean
+          pix_ct: string | null
           pix_key_encrypted: string | null
           pix_key_hint: string | null
           pix_key_type: Database["public"]["Enums"]["pix_key_type"] | null
@@ -1935,6 +1975,7 @@ export type Database = {
           name: string
           notification_preferences?: Json
           onboarded?: boolean
+          pix_ct?: string | null
           pix_key_encrypted?: string | null
           pix_key_hint?: string | null
           pix_key_type?: Database["public"]["Enums"]["pix_key_type"] | null
@@ -1951,6 +1992,7 @@ export type Database = {
           name?: string
           notification_preferences?: Json
           onboarded?: boolean
+          pix_ct?: string | null
           pix_key_encrypted?: string | null
           pix_key_hint?: string | null
           pix_key_type?: Database["public"]["Enums"]["pix_key_type"] | null
@@ -2313,6 +2355,14 @@ export type Database = {
         Args: {
           p_room_id: string
           p_expected_revision: number
+        }
+        Returns: Json
+      }
+      complete_keyed_onboarding: {
+        Args: {
+          p_handle: string
+          p_name: string
+          p_pix_ct: string
         }
         Returns: Json
       }
@@ -2803,6 +2853,13 @@ export type Database = {
         }
         Returns: Json
       }
+      get_group_pix: {
+        Args: {
+          p_group_id: string
+          p_user_id: string
+        }
+        Returns: Json
+      }
       get_ledger_activity: {
         Args: {
           p_before_id: number
@@ -2862,6 +2919,10 @@ export type Database = {
         Returns: Json
       }
       get_my_keyring_state: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      get_my_pix: {
         Args: Record<PropertyKey, never>
         Returns: Json
       }
@@ -3219,6 +3280,20 @@ export type Database = {
       purge_realtime_message: {
         Args: {
           p_message_id: string
+        }
+        Returns: undefined
+      }
+      put_group_pix: {
+        Args: {
+          p_group_id: string
+          p_epoch: number
+          p_ct: string
+        }
+        Returns: undefined
+      }
+      put_my_pix: {
+        Args: {
+          p_ct: string
         }
         Returns: undefined
       }

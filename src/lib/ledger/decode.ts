@@ -24,11 +24,13 @@ import type {
   LedgerEvent,
   LedgerPosition,
   LedgerRoomKey,
+  GroupPixCiphertext,
   Me,
   MemberStatus,
   MutationAck,
   NotificationCategory,
   ParticipantKind,
+  MyPixCiphertext,
   PixKeyType,
   RevokedLedgerClaim,
   Settlement,
@@ -1305,4 +1307,35 @@ export function decodeLedgerConversation(
   path: Path = [],
 ): ValidationResult<LedgerConversation, WireIssue> {
   return decodeConversationPage(raw, path, decodeLedgerEvent);
+}
+
+const MY_PIX_KEYS = ["ct"] as const;
+
+export function decodeMyPix(
+  raw: unknown,
+  path: Path = [],
+): ValidationResult<MyPixCiphertext, WireIssue> {
+  if (!isRecord(raw)) return fail(path);
+  const keys = exactKeys(raw, MY_PIX_KEYS, path);
+  if (!keys.ok) return keys;
+  const ct = nullablePgBytea(raw.ct, [...path, "ct"]);
+  return ct.ok ? ok({ ct: ct.value }) : ct;
+}
+
+const GROUP_PIX_KEYS = ["ct", "epoch"] as const;
+
+export function decodeGroupPix(
+  raw: unknown,
+  path: Path = [],
+): ValidationResult<GroupPixCiphertext | null, WireIssue> {
+  if (raw === null) return ok(null);
+  if (!isRecord(raw)) return fail(path);
+  const keys = exactKeys(raw, GROUP_PIX_KEYS, path);
+  if (!keys.ok) return keys;
+  const epoch = int(raw.epoch, [...path, "epoch"]);
+  if (!epoch.ok) return epoch;
+  if (epoch.value < 1) return fail([...path, "epoch"]);
+  const ct = pgBytea(raw.ct, [...path, "ct"]);
+  if (!ct.ok) return ct;
+  return ok({ epoch: epoch.value, ct: ct.value });
 }

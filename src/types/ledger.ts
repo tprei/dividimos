@@ -475,6 +475,10 @@ export type IssuedLedgerClaim = { token: string; expiresAt: string };
 
 export type RevokedLedgerClaim = { guestId: string };
 
+export type MyPixCiphertext = { ct: string | null };
+
+export type GroupPixCiphertext = { epoch: number; ct: string };
+
 /** Strict `(created_at, id)` paging boundary shared by every cursored read. */
 export interface PageCursor {
   createdAt: string;

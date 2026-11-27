@@ -1110,6 +1110,31 @@
       "anon": false,
       "authenticated": true,
       "note": "Authenticated member-token redemption of an anonymous slot's guest through the shared claim under the group lock."
+    },
+    "public.put_my_pix(p_ct bytea)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated actor stores only their own ciphertext; a changed key clears their sharing rows in the same transaction."
+    },
+    "public.get_my_pix()": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated actor reads only their own ciphertext; rate limited per caller."
+    },
+    "public.put_group_pix(p_group_id uuid, p_epoch integer, p_ct bytea)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Accepted member publishes their own ciphertext for the group's current epoch under the group lock; no plaintext key is accepted."
+    },
+    "public.get_group_pix(p_group_id uuid, p_user_id uuid)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Accepted member with contact allowed reads an accepted payee's current-epoch ciphertext; a rotated row reads as absent."
+    },
+    "public.complete_keyed_onboarding(p_handle text, p_name text, p_pix_ct bytea)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated onboarding with the same handle/name/race guards as complete_onboarding; stores the own ciphertext atomically and never clears a saved key on skip."
     }
   }
 }
