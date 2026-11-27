@@ -1,208 +1,196 @@
-import { describe, it, expect, beforeAll } from "vitest";
-import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Database } from "@/types/database";
+import { beforeAll, describe, expect, it } from "vitest";
+import type { GuestClaimPreview } from "@/lib/e2ee/claim-preview";
+import { expenseShareOf } from "@/lib/ledger/facts/fold";
+import type { AppendNewExpenseInput } from "@/lib/sync/ledger-write";
+import type { E2eeActor } from "@/test/e2ee-actor";
+import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
+import { prepareActorClaim } from "@/test/e2ee-actor-claim";
+import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
+import type { ActorProjection } from "@/test/e2ee-actor-projection";
 import {
+  createE2eeActor,
   createTestUsers,
-  createGroupWithMembers,
-  createExpense,
   equalSplitPayload,
-  authenticateAs,
   withPg,
   type TestUser,
 } from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import { assertLedgerInvariantsAfterEach } from "@/test/ledger-invariants";
+import type { ExpenseHeader, ExpensePayload } from "@/types/ledger";
 
 assertLedgerInvariantsAfterEach();
-
-interface ParticipantRow {
-  participant_index: number;
-  kind: string;
-  user_id: string | null;
-  guest_id: string | null;
-  share_cents: number;
-  paid_cents: number;
-}
 
 interface QueryPlanRow {
   "QUERY PLAN": string;
 }
 
-interface TokenAck {
-  token: string;
+type ShareRow = ActorProjection["expenses"][number]["shares"][number];
+
+const claimPreview: GuestClaimPreview = { v: 1, displayName: "Visitante", expenseTitle: "Churrasco", shareCents: 2000 };
+
+function expenseHeader(title: string, totalCents: number): ExpenseHeader {
+  return {
+    occurredOn: "2026-11-26",
+    title,
+    merchantName: null,
+    expenseType: "single_amount",
+    totalCents,
+    serviceFeeBasisPoints: 0,
+    fixedFeeCents: 0,
+  };
 }
 
-async function callRpc<T>(
-  client: SupabaseClient<Database>,
-  fn: string,
-  args: Record<string, unknown>,
-): Promise<T> {
-  const { data, error } = await client.rpc(fn as never, args as never);
-  if (error) {
-    throw new Error(error.message);
-  }
-  return data as T;
+function newExpense(
+  groupId: string,
+  expenseId: string,
+  header: ExpenseHeader,
+  payload: ExpensePayload,
+): AppendNewExpenseInput {
+  return { groupId, expenseId, clientId: crypto.randomUUID(), assignmentRoomId: null, receiptAccessKey: null, header, payload };
 }
 
-async function fetchViewRows(expenseId: string): Promise<ParticipantRow[]> {
-  return withPg(async (pg) => {
-    const res = await pg.query<ParticipantRow>(
-      `SELECT participant_index, kind, user_id, guest_id, share_cents, paid_cents
-       FROM public.current_expense_participants
-       WHERE expense_id = $1
-       ORDER BY participant_index`,
-      [expenseId],
-    );
-    return res.rows;
-  });
+function expenseRow(projection: ActorProjection, expenseId: string) {
+  const row = projection.expenses.find((expense) => expense.expenseId === expenseId);
+  if (row === undefined) throw new Error(`expense ${expenseId} is missing from the projection`);
+  return row;
 }
 
-describe.skipIf(!isIntegrationTestReady)("current_expense_participants", () => {
+function expectShares(projection: ActorProjection, expenseId: string, expected: ShareRow[]) {
+  const { shares } = expenseRow(projection, expenseId);
+  expect(shares).toHaveLength(expected.length);
+  expect(shares).toEqual(expect.arrayContaining(expected));
+}
+
+describe.skipIf(!isIntegrationTestReady)("current expense participants", () => {
   let alice: TestUser;
   let bob: TestUser;
   let carol: TestUser;
   let outsider: TestUser;
-  let groupId: string;
+  let aliceActor: E2eeActor;
+  let bobActor: E2eeActor;
+  let carolActor: E2eeActor;
+  let outsiderActor: E2eeActor;
 
   beforeAll(async () => {
     [alice, bob, carol, outsider] = await createTestUsers(4);
-    groupId = await createGroupWithMembers(alice, [bob, carol], "Parity Group");
+    [aliceActor, bobActor, carolActor, outsiderActor] = await Promise.all([
+      createE2eeActor(alice),
+      createE2eeActor(bob),
+      createE2eeActor(carol),
+      createE2eeActor(outsider),
+    ]);
   });
 
   it("derives participants for single-payer user expense", async () => {
-    const created = await createExpense(alice, {
+    const groupId = await createKeyedGroup({ owner: alice, accepted: [bob, carol] });
+    const expenseId = crypto.randomUUID();
+    await aliceActor.createExpense(newExpense(
       groupId,
-      title: "Aluguel",
-      totalCents: 9000,
-      payload: equalSplitPayload([alice.id, bob.id, carol.id], 9000),
-    });
-
-    const viewRows = await fetchViewRows(created.expenseId);
-    expect(viewRows).toHaveLength(3);
-    expect(viewRows).toEqual([
-      { participant_index: 0, kind: "user", user_id: alice.id, guest_id: null, share_cents: 3000, paid_cents: 9000 },
-      { participant_index: 1, kind: "user", user_id: bob.id, guest_id: null, share_cents: 3000, paid_cents: 0 },
-      { participant_index: 2, kind: "user", user_id: carol.id, guest_id: null, share_cents: 3000, paid_cents: 0 },
+      expenseId,
+      expenseHeader("Aluguel", 9000),
+      equalSplitPayload([alice.id, bob.id, carol.id], 9000),
+    ));
+    const projection = await expectActorsAgree([aliceActor, bobActor, carolActor], groupId);
+    expectShares(projection, expenseId, [
+      { kind: "user", id: alice.id, shareCents: 3000, paidCents: 9000 },
+      { kind: "user", id: bob.id, shareCents: 3000, paidCents: 0 },
+      { kind: "user", id: carol.id, shareCents: 3000, paidCents: 0 },
     ]);
   });
 
   it("derives participants for multi-payer expense", async () => {
-    const created = await createExpense(alice, {
-      groupId,
-      title: "Mercado",
-      totalCents: 10000,
-      payload: {
-        items: [],
-        participants: [
-          { kind: "user", userId: alice.id },
-          { kind: "user", userId: bob.id },
-          { kind: "user", userId: carol.id },
-        ],
-        shares: [3000, 3000, 4000],
-        payers: [
-          { participantIndex: 0, amountCents: 6000 },
-          { participantIndex: 1, amountCents: 4000 },
-        ],
-        itemAssignments: null,
-      },
-    });
-
-    const viewRows = await fetchViewRows(created.expenseId);
-    expect(viewRows).toHaveLength(3);
-    expect(viewRows[0].paid_cents).toBe(6000);
-    expect(viewRows[1].paid_cents).toBe(4000);
-    expect(viewRows[2].paid_cents).toBe(0);
-    expect(viewRows).toEqual([
-      { participant_index: 0, kind: "user", user_id: alice.id, guest_id: null, share_cents: 3000, paid_cents: 6000 },
-      { participant_index: 1, kind: "user", user_id: bob.id, guest_id: null, share_cents: 3000, paid_cents: 4000 },
-      { participant_index: 2, kind: "user", user_id: carol.id, guest_id: null, share_cents: 4000, paid_cents: 0 },
+    const groupId = await createKeyedGroup({ owner: alice, accepted: [bob, carol] });
+    const expenseId = crypto.randomUUID();
+    await aliceActor.createExpense(newExpense(groupId, expenseId, expenseHeader("Mercado", 10000), {
+      items: [],
+      participants: [
+        { kind: "user", userId: alice.id },
+        { kind: "user", userId: bob.id },
+        { kind: "user", userId: carol.id },
+      ],
+      shares: [3000, 3000, 4000],
+      payers: [
+        { participantIndex: 0, amountCents: 6000 },
+        { participantIndex: 1, amountCents: 4000 },
+      ],
+      itemAssignments: null,
+    }));
+    const projection = await expectActorsAgree([aliceActor, bobActor, carolActor], groupId);
+    expectShares(projection, expenseId, [
+      { kind: "user", id: alice.id, shareCents: 3000, paidCents: 6000 },
+      { kind: "user", id: bob.id, shareCents: 3000, paidCents: 4000 },
+      { kind: "user", id: carol.id, shareCents: 4000, paidCents: 0 },
     ]);
   });
 
   it("derives participants for unclaimed guest expense", async () => {
-    const created = await createExpense(alice, {
-      groupId,
-      title: "Padaria",
-      totalCents: 6000,
-      payload: {
-        items: [],
-        participants: [
-          { kind: "user", userId: alice.id },
-          { kind: "user", userId: bob.id },
-          { kind: "guest", guestId: null, displayName: "Convidado 1" },
-        ],
-        shares: [2000, 2000, 2000],
-        payers: [{ participantIndex: 0, amountCents: 6000 }],
-        itemAssignments: null,
-      },
-    });
-
-    const viewRows = await fetchViewRows(created.expenseId);
-    expect(viewRows).toHaveLength(3);
-    const guestRow = viewRows[2];
-    expect(guestRow.kind).toBe("guest");
-    expect(guestRow.guest_id).toBeTruthy();
-    expect(guestRow.user_id).toBeNull();
+    const groupId = await createKeyedGroup({ owner: alice, accepted: [bob, carol] });
+    const expenseId = crypto.randomUUID();
+    const guestId = crypto.randomUUID();
+    await aliceActor.createExpense(newExpense(groupId, expenseId, expenseHeader("Padaria", 6000), {
+      items: [],
+      participants: [
+        { kind: "user", userId: alice.id },
+        { kind: "user", userId: bob.id },
+        { kind: "guest", guestId, displayName: "Convidado 1" },
+      ],
+      shares: [2000, 2000, 2000],
+      payers: [{ participantIndex: 0, amountCents: 6000 }],
+      itemAssignments: null,
+    }));
+    const projection = await expectActorsAgree([aliceActor, bobActor, carolActor], groupId);
+    expectShares(projection, expenseId, [
+      { kind: "user", id: alice.id, shareCents: 2000, paidCents: 6000 },
+      { kind: "user", id: bob.id, shareCents: 2000, paidCents: 0 },
+      { kind: "guest", id: guestId, shareCents: 2000, paidCents: 0 },
+    ]);
+    expect((await aliceActor.sync(groupId)).guestClaims.get(guestId)).toBeUndefined();
   });
 
   it("derives participants across guest claim and subsequent edits", async () => {
-    const created = await createExpense(alice, {
+    const groupId = await createKeyedGroup({ owner: alice, accepted: [bob, carol] });
+    const expenseId = crypto.randomUUID();
+    const guestId = crypto.randomUUID();
+    await aliceActor.createExpense(newExpense(groupId, expenseId, expenseHeader("Churrasco", 6000), {
+      items: [],
+      participants: [
+        { kind: "user", userId: alice.id },
+        { kind: "user", userId: bob.id },
+        { kind: "guest", guestId, displayName: "Visitante" },
+      ],
+      shares: [2000, 2000, 2000],
+      payers: [{ participantIndex: 0, amountCents: 6000 }],
+      itemAssignments: null,
+    }));
+
+    const credential = await (await prepareActorClaim(aliceActor, {
       groupId,
-      title: "Churrasco",
-      totalCents: 6000,
+      guestId,
+      versionNo: 1,
+      epoch: 1,
+      preview: claimPreview,
+    })).send();
+    await outsiderActor.claimGuest(credential);
+
+    const everyone = [aliceActor, bobActor, carolActor, outsiderActor];
+    const claimed = await expectActorsAgree(everyone, groupId);
+    expectShares(claimed, expenseId, [
+      { kind: "user", id: alice.id, shareCents: 2000, paidCents: 6000 },
+      { kind: "user", id: bob.id, shareCents: 2000, paidCents: 0 },
+      { kind: "guest", id: guestId, shareCents: 2000, paidCents: 0 },
+    ]);
+    expect(claimed.balances).toContainEqual({ kind: "user", participantId: outsider.id, netCents: -2000 });
+    expect(claimed.balances).not.toContainEqual(expect.objectContaining({ participantId: guestId }));
+    const claimedState = await aliceActor.sync(groupId);
+    expect(claimedState.guestClaims.get(guestId)).toBe(outsider.id);
+    expect(expenseShareOf(claimedState, expenseId, outsider.id)).toEqual({ myShareCents: 2000, myPaidCents: 0 });
+
+    await aliceActor.editExpense({
+      expenseId,
+      groupId,
+      expectedVersionNo: 1,
+      header: expenseHeader("Churrasco Atualizado", 9000),
       payload: {
-        items: [],
-        participants: [
-          { kind: "user", userId: alice.id },
-          { kind: "user", userId: bob.id },
-          { kind: "guest", guestId: null, displayName: "Visitante" },
-        ],
-        shares: [2000, 2000, 2000],
-        payers: [{ participantIndex: 0, amountCents: 6000 }],
-        itemAssignments: null,
-      },
-    });
-
-    const guestId = await withPg(async (pg) => {
-      const res = await pg.query<{ id: string }>(
-        "SELECT id FROM public.guests WHERE expense_id = $1",
-        [created.expenseId],
-      );
-      return res.rows[0]?.id;
-    });
-
-    if (!guestId) {
-      throw new Error("Guest ID not found in database for created expense");
-    }
-
-
-    const aliceClient = authenticateAs(alice);
-    const tokenAck = await callRpc<TokenAck>(aliceClient, "create_guest_claim_token", {
-      p_guest_id: guestId,
-    });
-    const token = tokenAck.token;
-
-    const outsiderClient = authenticateAs(outsider);
-    await callRpc(outsiderClient, "claim_guest", {
-      p_token: token,
-    });
-
-    const afterClaimRows = await fetchViewRows(created.expenseId);
-    expect(afterClaimRows[2].kind).toBe("user");
-    expect(afterClaimRows[2].user_id).toBe(outsider.id);
-    expect(afterClaimRows[2].guest_id).toBeNull();
-
-    await callRpc(aliceClient, "edit_expense", {
-      p_expense_id: created.expenseId,
-      p_expected_version_no: 1,
-      p_occurred_on: new Date().toISOString().slice(0, 10),
-      p_title: "Churrasco Atualizado",
-      p_merchant_name: null,
-      p_expense_type: "single_amount",
-      p_total_cents: 9000,
-      p_service_fee_bps: 0,
-      p_fixed_fee_cents: 0,
-      p_payload: {
         items: [],
         participants: [
           { kind: "user", userId: alice.id },
@@ -214,19 +202,18 @@ describe.skipIf(!isIntegrationTestReady)("current_expense_participants", () => {
         itemAssignments: null,
       },
     });
+    expectShares(await expectActorsAgree(everyone, groupId), expenseId, [
+      { kind: "user", id: alice.id, shareCents: 3000, paidCents: 9000 },
+      { kind: "user", id: bob.id, shareCents: 3000, paidCents: 0 },
+      { kind: "user", id: outsider.id, shareCents: 3000, paidCents: 0 },
+    ]);
 
-
-    await callRpc(aliceClient, "edit_expense", {
-      p_expense_id: created.expenseId,
-      p_expected_version_no: 2,
-      p_occurred_on: new Date().toISOString().slice(0, 10),
-      p_title: "Churrasco Sem Visitante",
-      p_merchant_name: null,
-      p_expense_type: "single_amount",
-      p_total_cents: 6000,
-      p_service_fee_bps: 0,
-      p_fixed_fee_cents: 0,
-      p_payload: {
+    await aliceActor.editExpense({
+      expenseId,
+      groupId,
+      expectedVersionNo: 2,
+      header: expenseHeader("Churrasco Sem Visitante", 6000),
+      payload: {
         items: [],
         participants: [
           { kind: "user", userId: alice.id },
@@ -237,46 +224,49 @@ describe.skipIf(!isIntegrationTestReady)("current_expense_participants", () => {
         itemAssignments: null,
       },
     });
-
-    const removedClaimantRows = await fetchViewRows(created.expenseId);
-    expect(removedClaimantRows).toHaveLength(2);
-    expect(removedClaimantRows.some((r) => r.user_id === outsider.id)).toBe(false);
+    expectShares(await expectActorsAgree(everyone, groupId), expenseId, [
+      { kind: "user", id: alice.id, shareCents: 3000, paidCents: 6000 },
+      { kind: "user", id: bob.id, shareCents: 3000, paidCents: 0 },
+    ]);
   });
 
-  it("produces zero rows for deleted expenses in view", async () => {
-    const created = await createExpense(alice, {
+  it("produces zero active participant rows for deleted expenses", async () => {
+    const groupId = await createKeyedGroup({ owner: alice, accepted: [bob, carol] });
+    const expenseId = crypto.randomUUID();
+    await aliceActor.createExpense(newExpense(
       groupId,
-      title: "Para deletar",
-      totalCents: 3000,
-      payload: equalSplitPayload([alice.id, bob.id], 3000),
-    });
-
-
-    const aliceClient = authenticateAs(alice);
-    await callRpc(aliceClient, "delete_expense", {
-      p_expense_id: created.expenseId,
-    });
-
-    const viewRows = await fetchViewRows(created.expenseId);
-    expect(viewRows).toEqual([]);
+      expenseId,
+      expenseHeader("Para deletar", 3000),
+      equalSplitPayload([alice.id, bob.id], 3000),
+    ));
+    await aliceActor.deleteExpense({ expenseId, groupId });
+    const projection = await expectActorsAgree([aliceActor, bobActor, carolActor], groupId);
+    expect(expenseRow(projection, expenseId).lifecycle).toBe("deleted");
+    expect(projection.expenses.filter(({ lifecycle }) => lifecycle === "active")).toEqual([]);
+    expect(projection.balances).toEqual([]);
+    const state = await aliceActor.sync(groupId);
+    expect(expenseShareOf(state, expenseId, alice.id)).toEqual({ myShareCents: 0, myPaidCents: 0 });
+    expect(expenseShareOf(state, expenseId, bob.id)).toEqual({ myShareCents: 0, myPaidCents: 0 });
   });
 
   it("pushes group and expense predicates into indexed scans without full payload expansion", async () => {
+    const groupId = await createKeyedGroup({ owner: alice, accepted: [bob, carol] });
     await withPg(async (pg) => {
       await pg.query("SET enable_seqscan = off");
-      const result = await pg.query<QueryPlanRow>(
+      const { rows } = await pg.query<QueryPlanRow>(
         `EXPLAIN (COSTS OFF)
-         SELECT *
-         FROM public.current_expense_participants cep
-         JOIN public.expenses e ON e.id = cep.expense_id
-         WHERE e.group_id = $1`,
+         SELECT e.id, v.money_ct
+         FROM public.ledger_expenses e
+         JOIN public.ledger_expense_versions v
+           ON v.expense_id = e.id AND v.version_no = e.current_version_no
+         WHERE e.group_id = $1
+         ORDER BY e.created_at DESC, e.id DESC`,
         [groupId],
       );
-      const planText = result.rows.map((r) => r["QUERY PLAN"]).join("\n");
-
-      expect(planText).not.toMatch(/Seq Scan on expense_versions/);
-      expect(planText).toMatch(/Index Scan.*expenses/);
-      expect(planText).toMatch(/Index Scan.*expense_versions/);
+      const plan = rows.map((row) => row["QUERY PLAN"]).join("\n");
+      expect(plan).not.toMatch(/Seq Scan/);
+      expect(plan).toMatch(/ledger_expenses_group_contents_idx/);
+      expect(plan).toMatch(/ledger_expense_versions_pkey/);
     });
   });
 });
