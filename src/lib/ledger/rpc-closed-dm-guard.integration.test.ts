@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { decodeLedgerConversation, decodeLedgerEvents, decodeMutationAck } from "@/lib/ledger/decode";
+import { toPgBytea } from "@/lib/e2ee/bytes";
+import type { GuestClaimPreview } from "@/lib/e2ee/claim-preview";
+import {
+  decodeIssuedLedgerClaim, decodeLedgerConversation, decodeLedgerEvents, decodeMutationAck,
+} from "@/lib/ledger/decode";
 import { decodeExpenseAppendAck } from "@/lib/sync/ledger-append-args";
-import { lunchExpense } from "@/test/e2ee-actor-fixtures";
+import { prepareActorClaim } from "@/test/e2ee-actor-claim";
+import { lunchExpense, lunchExpenseWithGuest } from "@/test/e2ee-actor-fixtures";
 import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
 import { actorRpcValue } from "@/test/e2ee-actor-rpc";
 import {
@@ -12,6 +17,7 @@ import { isIntegrationTestReady } from "@/test/integration-setup";
 
 const latest = Number.MAX_SAFE_INTEGER;
 const payment = { fromKind: "user" as const, amountCents: 700, allowOverpay: false };
+const claimPreview: GuestClaimPreview = { v: 1, displayName: "Convidada", expenseTitle: "Almoço", shareCents: 800 };
 
 async function plaintextFacts(groupId: string) {
   const { rows } = await withPg((db) => db.query(
@@ -150,5 +156,42 @@ describe.skipIf(!isIntegrationTestReady)("closed DM writes", () => {
       "SELECT last_read_message_id FROM public.conversation_reads WHERE group_id = $1 AND user_id = $2", [groupId, ana.id]));
     expect(reads).toEqual([{ last_read_message_id: sent.id }]);
     expect(await plaintextFacts(groupId)).toEqual(before);
+  });
+
+  it("refuses guest claims that would bring the decliner back into the closed DM", async () => {
+    const [ana, bruno] = await createTestUsers(2);
+    const [owner, decliner] = await Promise.all([ana, bruno].map(createE2eeActor));
+    const { groupId } = await rpcDecoded(owner.client, "get_or_create_dm", await dmArgs(ana, bruno.id), decodeMutationAck);
+    const guestId = crypto.randomUUID();
+    await owner.createExpense(lunchExpenseWithGuest({ groupId, payerId: ana.id, guestId }));
+    const plain = await createExpense(ana, {
+      groupId, totalCents: 1000,
+      payload: {
+        items: [], itemAssignments: null, shares: [500, 500], payers: [{ participantIndex: 0, amountCents: 1000 }],
+        participants: [{ kind: "user", userId: ana.id }, { kind: "guest", displayName: "Bruno convidado" }],
+      },
+    });
+    const { rows: [plainGuest] } = await withPg((db) => db.query<{ id: string }>(
+      "SELECT id FROM public.guests WHERE expense_id = $1", [plain.expenseId]));
+    const { sealed } = await owner.sealLinkKeyring(groupId);
+    const plainClaim = await rpcDecoded(owner.client, "create_guest_claim_token", {
+      p_guest_id: plainGuest.id, p_sealed_keyring: toPgBytea(sealed),
+    }, decodeIssuedLedgerClaim);
+
+    await rpcDecoded(decliner.client, "decline_invitation", { p_group_id: groupId }, decodeMutationAck);
+    const ledgerClaim = await (await prepareActorClaim(owner, {
+      groupId, guestId, versionNo: 1, epoch: 1, preview: claimPreview,
+    })).send();
+
+    expect(await expectRpcError(decliner.client.rpc("redeem_ledger_guest_claim", { p_token: ledgerClaim.token })))
+      .toBe("dm_closed");
+    expect(await expectRpcError(decliner.client.rpc("claim_guest", { p_token: plainClaim.token }))).toBe("dm_closed");
+    const { rows: [state] } = await withPg((db) => db.query(
+      `SELECT g.dm_closed_at IS NOT NULL AS closed,
+         (SELECT array_agg(gm.user_id::text) FROM public.group_members gm WHERE gm.group_id = g.id) AS members,
+         (SELECT claimed_by FROM public.ledger_guests WHERE id = $2) AS ledger_claimed_by,
+         (SELECT claimed_by FROM public.guests WHERE id = $3) AS plain_claimed_by
+       FROM public.groups g WHERE g.id = $1`, [groupId, guestId, plainGuest.id]));
+    expect(state).toEqual({ closed: true, members: [ana.id], ledger_claimed_by: null, plain_claimed_by: null });
   });
 });
