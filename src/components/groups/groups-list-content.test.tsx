@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { GroupsListContent } from "./groups-list-content";
 import { useAppStore } from "@/stores/app-store";
 import { useKeyStore } from "@/stores/key-store";
-import type { GroupSnapshot, Me } from "@/types/ledger";
+import { MONEY_READ_LABEL, type PendingMoneyRead } from "@/components/shared/money-read-state";
+import type { GroupSnapshot, LedgerReadStatus, Me } from "@/types/ledger";
 import { LedgerError } from "@/lib/sync/errors";
 
 const routerMock = vi.hoisted(() => ({
@@ -56,6 +57,10 @@ const me: Me = {
   onboarded: true,
   notificationPreferences: {},
 };
+
+const READY: LedgerReadStatus = { kind: "ready", lastSeq: 1 };
+const FAILED: LedgerReadStatus = { kind: "error", code: "network" };
+const LOCKED: LedgerReadStatus = { kind: "locked", blockedAtSeq: 3 };
 
 function member(
   userId: string,
@@ -133,6 +138,16 @@ function seed(snapshots: GroupSnapshot[], hydrated = true) {
     me,
     groups,
     groupOrder: snapshots.map((item) => item.group.id),
+    ledgerRead: Object.fromEntries(snapshots.map((item) => [item.group.id, READY])),
+  });
+}
+
+function owedTrip(): GroupSnapshot {
+  return snapshot("g1", {
+    group: { name: "Viagem" },
+    members: [member("user-1", "Alice", "accepted"), member("user-2", "Carol", "accepted")],
+    balances: [{ kind: "user", participantId: "user-1", netCents: 5000 }],
+    expenseCount: 7,
   });
 }
 
@@ -202,6 +217,37 @@ describe("GroupsListContent", () => {
     expect(screen.getByText("o grupo")).toBeInTheDocument();
     expect(screen.getByText("2 pessoas")).toBeInTheDocument();
     expect(screen.queryByText(/\d+ contas?/)).not.toBeInTheDocument();
+  });
+
+  it.each<[PendingMoneyRead, Record<string, LedgerReadStatus>]>([
+    ["loading", {}],
+    ["error", { g1: FAILED }],
+    ["locked", { g1: LOCKED }],
+  ])("keeps the balance and bill count out of a row whose money is %s", (kind, ledgerRead) => {
+    seed([owedTrip()]);
+    useAppStore.setState({ ledgerRead });
+
+    render(<GroupsListContent />);
+
+    const row = screen.getByRole("link", { name: /Viagem/ });
+    expect(within(row).getByText(MONEY_READ_LABEL[kind])).toBeInTheDocument();
+    expect(row).toHaveTextContent("2 pessoas");
+    expect(row).not.toHaveTextContent(/\d+ contas?|R\$|em dia/);
+    expect(within(row).queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("shows a row's balance in place once its money is ready", () => {
+    seed([owedTrip()]);
+    useAppStore.setState({ ledgerRead: {} });
+    render(<GroupsListContent />);
+    expect(screen.queryByLabelText(/a receber R\$\s*50,00/)).not.toBeInTheDocument();
+
+    act(() => {
+      useAppStore.setState({ ledgerRead: { g1: READY } });
+    });
+
+    expect(screen.getByLabelText(/a receber R\$\s*50,00/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Viagem/ })).toHaveTextContent("2 pessoas · 7 contas");
   });
 
   it("renders the authoritative group avatar in the list", () => {

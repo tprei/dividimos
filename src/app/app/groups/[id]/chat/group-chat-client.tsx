@@ -15,9 +15,10 @@ import {
   type GroupPaymentResult,
   type GroupPaymentStatus,
 } from "@/components/chat/group-register-payment-sheet";
-import { ChatBalanceStrip } from "@/components/chat/chat-balance-strip";
+import { ChatBalanceStrip, ChatStrip } from "@/components/chat/chat-balance-strip";
 import { GroupKeyringActions } from "@/components/keys/group-keyring-actions";
 import { LockedGroupNotice } from "@/components/keys/locked-group-notice";
+import { MoneyReadState } from "@/components/shared/money-read-state";
 import { ScreenHeader } from "@/components/shared/screen-header";
 import { IconButton } from "@/components/ui/icon-button";
 import { haptics } from "@/hooks/use-haptics";
@@ -26,9 +27,9 @@ import { isGroupArchived } from "@/lib/group-lifecycle";
 import { LedgerError, ledgerErrorMessage } from "@/lib/sync/errors";
 import { markRead, recordSettlement, sendMessage } from "@/lib/sync/mutations";
 import { subscribeChat } from "@/lib/sync/realtime";
-import { loadConversation } from "@/lib/sync/refresh";
+import { loadConversation, refreshGroup } from "@/lib/sync/refresh";
 import { ArchivedGroupBanner } from "@/components/shared/archived-group-banner";
-import { selectGroup } from "@/stores/app-selectors";
+import { selectGroup, selectMoneyRead } from "@/stores/app-selectors";
 import { useAppStore } from "@/stores/app-store";
 import { useKeyStore } from "@/stores/key-store";
 import type { UserProfile } from "@/types/ledger";
@@ -48,6 +49,8 @@ export function GroupChatClient({ groupId }: GroupChatClientProps) {
   const conversation = useAppStore((state) => state.conversations[groupId]);
   const myStatus = snapshot?.members.find((member) => member.userId === me?.id)?.status;
   const locked = useKeyStore((state) => state.lockedGroupIds.includes(groupId));
+  const moneyRead = useAppStore((state) => selectMoneyRead(state, groupId));
+  const moneyReady = moneyRead === "ready";
   const events = useMemo(() => {
     const all = conversation?.events ?? [];
     return locked ? all.filter((event) => !isFinancialEvent(event)) : all;
@@ -184,6 +187,9 @@ export function GroupChatClient({ groupId }: GroupChatClientProps) {
   const handleSendError = useCallback((error: unknown) => {
     toast.error(ledgerErrorMessage(error));
   }, []);
+  const handleRetryMoney = useCallback(() => {
+    refreshGroup(groupId).catch((error: unknown) => toast.error(ledgerErrorMessage(error)));
+  }, [groupId]);
   if (!me || !snapshot) {
     return (
       <div className="flex h-full flex-col">
@@ -250,6 +256,10 @@ export function GroupChatClient({ groupId }: GroupChatClientProps) {
       {isGroupArchived(snapshot) && <ArchivedGroupBanner groupId={groupId} kind="group" />}
       {locked ? (
         <LockedGroupNotice variant="full" />
+      ) : moneyRead !== "ready" ? (
+        <ChatStrip>
+          <MoneyReadState status={moneyRead} variant="inline" onRetry={handleRetryMoney} />
+        </ChatStrip>
       ) : (
         <ChatBalanceStrip
           netCents={netCents}
@@ -279,7 +289,7 @@ export function GroupChatClient({ groupId }: GroupChatClientProps) {
           onOpenPerson={(id) => router.push(`/app/people/${id}`)}
         />
       </div>
-      {!locked && paymentOpen && paymentCounterparties.length > 0 && (
+      {!locked && moneyReady && paymentOpen && paymentCounterparties.length > 0 && (
         <GroupRegisterPaymentSheet
           currentUser={me}
           counterparties={paymentCounterparties}
@@ -296,7 +306,7 @@ export function GroupChatClient({ groupId }: GroupChatClientProps) {
         onSend={handleSend}
         onError={handleSendError}
         actions={
-          paymentCounterparties.length > 0 && !locked ? (
+          paymentCounterparties.length > 0 && !locked && moneyReady ? (
             <IconButton
               aria-label="Registrar pagamento"
               title="Registrar pagamento"

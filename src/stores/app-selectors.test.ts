@@ -5,6 +5,7 @@ import type {
   GroupEvent,
   GroupMember,
   GroupSnapshot,
+  LedgerReadStatus,
   Me,
   MemberStatus,
   UserProfile,
@@ -14,12 +15,14 @@ import {
   formatOccurredOn,
   groupNameOf,
   rankKnownPeople,
+  selectAggregateMoneyRead,
   selectConversationListSections,
   selectDmMembership,
   selectExpenseList,
   selectHomeRecentBills,
   selectKnownUser,
   selectLedgerRead,
+  selectMoneyRead,
   selectMyDebts,
   selectMyExpenseRows,
   selectPairEdgeCents,
@@ -47,6 +50,12 @@ const me: Me = {
 
 function balance(participantId: string, netCents: number): BalanceRow {
   return { kind: "user", participantId, netCents };
+}
+
+const READY: LedgerReadStatus = { kind: "ready", lastSeq: 1 };
+
+function readyReads(...groupIds: string[]): Record<string, LedgerReadStatus> {
+  return Object.fromEntries(groupIds.map((groupId) => [groupId, READY]));
 }
 
 function snapshot(groupId: string, overrides: Partial<GroupSnapshot> = {}): GroupSnapshot {
@@ -150,6 +159,42 @@ describe("selectLedgerRead", () => {
   });
 });
 
+describe("selectMoneyRead", () => {
+  it("is the group's read kind, loading until a read finishes", () => {
+    expect(selectMoneyRead(useAppStore.getState(), "g1")).toBe("loading");
+    useAppStore.setState({ ledgerRead: { g1: { kind: "error", code: "network" } } });
+    expect(selectMoneyRead(useAppStore.getState(), "g1")).toBe("error");
+  });
+});
+
+describe("selectAggregateMoneyRead", () => {
+  it("is ready only when every accepted, non-archived group is, preferring loading, then error, then locked", () => {
+    const accepted = [member(me.id, "accepted")];
+    useAppStore.setState({
+      me,
+      groups: {
+        g1: snapshot("g1", { members: accepted }),
+        g2: snapshot("g2", { members: accepted }),
+        g3: snapshot("g3", { members: accepted }),
+        archived: snapshot("archived", { members: accepted, archivedAt: "2026-01-03T00:00:00Z" }),
+        invited: snapshot("invited", { members: [member(me.id, "invited")] }),
+      },
+      groupOrder: ["g1", "g2", "g3", "archived", "invited"],
+    });
+    const aggregateWith = (ledgerRead: Record<string, LedgerReadStatus>) => {
+      useAppStore.setState({ ledgerRead });
+      return selectAggregateMoneyRead(useAppStore.getState());
+    };
+    const locked: LedgerReadStatus = { kind: "locked", blockedAtSeq: null };
+    const failed: LedgerReadStatus = { kind: "error", code: "network" };
+
+    expect(aggregateWith(readyReads("g1", "g2", "g3"))).toBe("ready");
+    expect(aggregateWith({ g1: READY, g2: locked, g3: READY })).toBe("locked");
+    expect(aggregateWith({ g1: locked, g2: failed, g3: READY })).toBe("error");
+    expect(aggregateWith({ g1: locked, g2: failed })).toBe("loading");
+  });
+});
+
 describe("selectTransfers", () => {
   it("minimizes balances into transfers", () => {
     useAppStore.setState({
@@ -231,6 +276,7 @@ describe("selectMyDebts", () => {
         g3: snapshot("g3", { balances: [balance("user-1", 300), balance("user-4", -300)] }),
       },
       groupOrder: ["g1", "g2", "g3"],
+      ledgerRead: readyReads("g1", "g2", "g3"),
     });
 
     const debts = selectMyDebts(useAppStore.getState());
@@ -247,10 +293,27 @@ describe("selectMyDebts", () => {
       me,
       groups: { g1: snapshot("g1", { balances: [balance("user-1", -500), balance("user-2", 500)] }) },
       groupOrder: ["g1"],
+      ledgerRead: readyReads("g1"),
     });
 
     const first = selectMyDebts(useAppStore.getState());
     expect(selectMyDebts(useAppStore.getState())).toBe(first);
+  });
+
+  it("skips groups whose money is not ready and rebuilds when a read finishes", () => {
+    useAppStore.setState({
+      me,
+      groups: {
+        g1: snapshot("g1", { balances: [balance("user-1", -500), balance("user-2", 500)] }),
+        g2: snapshot("g2", { balances: [balance("user-1", 300), balance("user-4", -300)] }),
+      },
+      groupOrder: ["g1", "g2"],
+      ledgerRead: { g1: READY, g2: { kind: "locked", blockedAtSeq: 2 } },
+    });
+    expect(selectMyDebts(useAppStore.getState()).map((row) => row.groupId)).toEqual(["g1"]);
+
+    useAppStore.setState({ ledgerRead: readyReads("g1", "g2") });
+    expect(selectMyDebts(useAppStore.getState()).map((row) => row.groupId)).toEqual(["g1", "g2"]);
   });
 });
 
@@ -797,6 +860,20 @@ describe("selectConversationListSections", () => {
 
     expect(after.active).not.toBe(before.active);
     expect(after.active[0]?.unreadCount).toBe(7);
+    expect(after.active[1]).toBe(before.active[1]);
+  });
+
+  it("leaves a row's net balance unknown until its group's money is ready", () => {
+    const dm = { ...dmSnapshot("dm1"), balances: [balance(me.id, -400), balance("user-2", 400)] };
+    const other = snapshot("g1", { members: [member(me.id, "accepted")] });
+    useAppStore.setState({ me, groups: { dm1: dm, g1: other }, groupOrder: ["dm1", "g1"], ledgerRead: readyReads("g1") });
+    const before = selectConversationListSections(useAppStore.getState());
+    expect(before.active[0]?.netCents).toBeNull();
+
+    useAppStore.setState({ ledgerRead: readyReads("dm1", "g1") });
+    const after = selectConversationListSections(useAppStore.getState());
+
+    expect(after.active[0]?.netCents).toBe(-400);
     expect(after.active[1]).toBe(before.active[1]);
   });
 });

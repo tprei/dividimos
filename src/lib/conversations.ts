@@ -17,7 +17,8 @@ export interface ConversationRowData {
   speaker: UserProfile | null;
   lastMessageAt: string | null;
   unreadCount: number;
-  netCents: number;
+  /** Null while the group's money is not ready; never a guessed zero. */
+  netCents: number | null;
   statusLine: string | null;
   archiveAction: GroupArchiveAction | null;
 }
@@ -41,8 +42,9 @@ function netCentsForGroup(snapshot: GroupSnapshot, meId: string): number {
 export function conversationRow(
   snapshot: GroupSnapshot,
   meId: string,
+  moneyReady: boolean,
 ): ConversationRowData | null {
-  const netCents = netCentsForGroup(snapshot, meId);
+  const netCents = moneyReady ? netCentsForGroup(snapshot, meId) : null;
   const isDm = snapshot.group.kind === "dm";
 
   if (isDm) {
@@ -98,11 +100,12 @@ export function conversationRow(
   };
 }
 
-export function matchesFilter(filter: BalanceFilter, netCents: number): boolean {
+export function matchesFilter(filter: BalanceFilter, netCents: number | null): boolean {
+  if (filter === "all") return true;
+  if (netCents === null) return false;
   if (filter === "owes") return netCents < 0;
   if (filter === "owed") return netCents > 0;
-  if (filter === "none") return netCents === 0;
-  return true;
+  return netCents === 0;
 }
 
 export function matchesQuery(query: string, row: ConversationRowData): boolean {

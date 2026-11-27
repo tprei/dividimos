@@ -14,6 +14,7 @@ import { haptics } from "@/hooks/use-haptics";
 import { EmptyState } from "@/components/shared/empty-state";
 import { InvitationCard } from "@/components/groups/invitation-card";
 import { Money } from "@/components/shared/money";
+import { MoneyReadState } from "@/components/shared/money-read-state";
 import { ScreenHeader } from "@/components/shared/screen-header";
 import { GroupsSkeleton } from "@/components/groups/groups-skeleton";
 import { SwipeableArchiveRow } from "@/components/shared/swipeable-archive-row";
@@ -26,7 +27,7 @@ import { groupArchiveAction, myGroupNetCents } from "@/lib/group-lifecycle";
 import { ledgerErrorMessage } from "@/lib/sync/errors";
 import { archiveGroup, createGroup, unarchiveGroup } from "@/lib/sync/mutations-group";
 import { useInvitationActions } from "@/hooks/use-invitation-actions";
-import { selectGroupListSections, selectPendingInvitations } from "@/stores/app-selectors";
+import { selectGroupListSections, selectMoneyRead, selectPendingInvitations } from "@/stores/app-selectors";
 import { useAppStore } from "@/stores/app-store";
 import { useKeyStore } from "@/stores/key-store";
 import type { GroupSnapshot } from "@/types/ledger";
@@ -48,6 +49,7 @@ function GroupRow({
     netCents < 0 ? "a pagar" : netCents > 0 ? "a receber" : "em dia";
   const botGroup = isBotGroup(snapshot.members, meId);
   const locked = useKeyStore((state) => state.lockedGroupIds.includes(snapshot.group.id));
+  const moneyRead = useAppStore((state) => selectMoneyRead(state, snapshot.group.id));
   const people = `${accepted.length + snapshot.guests.length} pessoas`;
 
   return (
@@ -55,7 +57,7 @@ function GroupRow({
       href={`/app/groups/${snapshot.group.id}`}
       title={snapshot.group.name}
       subtitle={
-        locked
+        locked || moneyRead !== "ready"
           ? people
           : showArchiveWarning
             ? "Arquivado com saldo"
@@ -76,6 +78,8 @@ function GroupRow({
       trailing={
         locked ? (
           <LockedGroupNotice variant="row" />
+        ) : moneyRead !== "ready" ? (
+          <MoneyReadState status={moneyRead} variant="inline" />
         ) : (
           <span className="flex flex-col items-end gap-1">
             <Money

@@ -331,6 +331,24 @@ describe("applyBootstrap", () => {
 
     expect(useAppStore.getState().expenseLists.g1?.ids).toEqual(["e1", "e2", "e3", "e4"]);
   });
+
+  it("marks applied parent snapshots ready without overwriting an encrypted status or a kept group", () => {
+    useAppStore.setState({
+      groups: { g3: snapshot("g3", [], { group: { ...snapshot("g3", []).group, ledgerVersion: 9 } }) },
+      ledgerRead: { g2: { kind: "error", code: "network" } },
+    });
+
+    useAppStore.getState().applyBootstrap({
+      me,
+      serverTime: "2026-01-03T00:00:00Z",
+      groups: [snapshot("g1", []), snapshot("g2", []), snapshot("g3", [])],
+    });
+
+    expect(useAppStore.getState().ledgerRead).toEqual({
+      g1: { kind: "ready", lastSeq: 0 },
+      g2: { kind: "error", code: "network" },
+    });
+  });
 });
 
 describe("applyExpensePage", () => {
@@ -937,6 +955,19 @@ describe("applyGroup", () => {
 
     expect(useAppStore.getState().groups.g1).toBe(v6b);
     expect(useAppStore.getState().groups.g1?.recentExpenses).toHaveLength(1);
+  });
+
+  it("marks a parent snapshot ready once and never overwrites an encrypted status", () => {
+    useAppStore.getState().applyGroup(snapshot("g1", []));
+    const marked = useAppStore.getState().ledgerRead;
+    expect(marked.g1).toEqual({ kind: "ready", lastSeq: 0 });
+
+    useAppStore.getState().applyGroup(snapshot("g1", recentExpenses(1, "g1")));
+    expect(useAppStore.getState().ledgerRead).toBe(marked);
+
+    useAppStore.setState({ ledgerRead: { g1: { kind: "locked", blockedAtSeq: 4 } } });
+    useAppStore.getState().applyGroup(snapshot("g1", []));
+    expect(useAppStore.getState().ledgerRead.g1).toEqual({ kind: "locked", blockedAtSeq: 4 });
   });
 });
 

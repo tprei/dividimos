@@ -3,6 +3,8 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import userEvent from "@testing-library/user-event";
 import { useSyncExternalStore } from "react";
 import { GroupDetailContent } from "./group-detail-content";
+import { LOCKED_GROUP_TITLE } from "@/components/keys/locked-group-notice";
+import { MONEY_READ_LABEL } from "@/components/shared/money-read-state";
 import { LedgerError, ledgerErrorMessage } from "@/lib/sync/errors";
 import { rotateGroupIfRequired } from "@/lib/sync/keys";
 import type * as KeysModule from "@/lib/sync/keys";
@@ -11,7 +13,7 @@ import toast from "react-hot-toast";
 import { groupReadKey, useAppStore } from "@/stores/app-store";
 import { useKeyStore } from "@/stores/key-store";
 import type { OpenAssignmentRoom } from "@/types/assignment-room";
-import type { GroupSnapshot, Me } from "@/types/ledger";
+import type { GroupSnapshot, LedgerReadStatus, Me } from "@/types/ledger";
 
 const routerMock = vi.hoisted(() => ({
   push: vi.fn(),
@@ -144,6 +146,10 @@ const me: Me = {
 
 const groupId = "g1";
 
+const READY: LedgerReadStatus = { kind: "ready", lastSeq: 1 };
+const FAILED: LedgerReadStatus = { kind: "error", code: "network" };
+const LOCKED: LedgerReadStatus = { kind: "locked", blockedAtSeq: 3 };
+
 function snapshot(): GroupSnapshot {
   return {
     group: {
@@ -227,6 +233,7 @@ function seedLoaded() {
     me,
     groups: { [groupId]: snap },
     groupOrder: [groupId],
+    ledgerRead: { [groupId]: READY },
     expenseLists: {
       [groupId]: { ids: ["e1"], cursor: null, complete: true, total: null },
     },
@@ -295,6 +302,52 @@ describe("GroupDetailContent", () => {
 
     expect(screen.getByTestId("settlement-stub")).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Aguardando alguém do grupo liberar o acesso" })).not.toBeInTheDocument();
+  });
+
+  it("holds the Saldos and Contas tabs and the open rooms until the group's money is ready", async () => {
+    seedLoaded();
+    useAppStore.setState({
+      ledgerRead: {},
+      openAssignmentRoomsByGroupId: { [groupId]: [openRoom("room-1")] },
+    });
+    const user = userEvent.setup();
+    render(<GroupDetailContent groupId={groupId} />);
+
+    expect(screen.getByText(MONEY_READ_LABEL.loading)).toBeInTheDocument();
+    expect(screen.queryByTestId("settlement-stub")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Conta room-1/ })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("radio", { name: "Contas" }));
+    expect(screen.getByText(MONEY_READ_LABEL.loading)).toBeInTheDocument();
+    expect(screen.queryByText("Jantar")).not.toBeInTheDocument();
+
+    act(() => {
+      useAppStore.setState({ ledgerRead: { [groupId]: READY } });
+    });
+
+    expect(screen.getByText("Jantar")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Conta room-1/ })).toBeInTheDocument();
+  });
+
+  it("retries the group read from the Saldos tab when its money failed to open", async () => {
+    seedLoaded();
+    useAppStore.setState({ ledgerRead: { [groupId]: FAILED } });
+    const user = userEvent.setup();
+    render(<GroupDetailContent groupId={groupId} />);
+
+    expect(screen.queryByTestId("settlement-stub")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Tentar de novo" }));
+    expect(refreshGroup).toHaveBeenCalledExactlyOnceWith(groupId);
+  });
+
+  it("keeps the tabs and shows the locked notice in Saldos while the group's ledger read is locked", () => {
+    seedLoaded();
+    useAppStore.setState({ ledgerRead: { [groupId]: LOCKED } });
+    render(<GroupDetailContent groupId={groupId} />);
+
+    expect(screen.getByRole("radiogroup", { name: "Seções do grupo" })).toBeInTheDocument();
+    expect(screen.getByText(LOCKED_GROUP_TITLE)).toBeInTheDocument();
+    expect(screen.queryByTestId("settlement-stub")).not.toBeInTheDocument();
   });
 
   it("offers a backup passkey only in the solo group the user just created", async () => {

@@ -57,6 +57,9 @@ import {
 
 const STORAGE_NAMESPACE = getSupabaseStorageNamespace();
 
+// Parent (plaintext) snapshots count as ready until the encrypted switch; encrypted reads publish their own status.
+const PARENT_READY: LedgerReadStatus = { kind: "ready", lastSeq: 0 };
+
 export interface ExpenseListState {
   ids: string[];
   /** Strict boundary for the next older page; null when there is none. */
@@ -665,6 +668,7 @@ export const useAppStore = create<AppState>()(
           // expense summaries, so a stale snapshot cannot seed the map with
           // rows this store already superseded.
           let expenses = state.expenses;
+          const ledgerRead = { ...state.ledgerRead };
 
           // Groups the caller had before the request started. Anything created
           // locally afterwards is newer than the response and is preserved;
@@ -696,6 +700,7 @@ export const useAppStore = create<AppState>()(
             groups[id] = snapshot;
             expenseLists[id] = listFromSeed(state.expenseLists[id], snapshot.recentExpenses);
             conversations[id] = state.conversations[id] ?? conversationState();
+            ledgerRead[id] ??= PARENT_READY;
           }
 
           // Groups created locally after the request started are not in the
@@ -726,6 +731,7 @@ export const useAppStore = create<AppState>()(
             conversations,
             expenses,
             openAssignmentRoomsByGroupId,
+            ledgerRead,
             lastBootstrapAt: new Date().toISOString(),
             bootstrapStatus: "ready" as const,
             bootstrapErrorCode: null,
@@ -811,6 +817,9 @@ export const useAppStore = create<AppState>()(
               ...state.expenseLists,
               [id]: listFromSeed(state.expenseLists[id], s.recentExpenses),
             },
+            ledgerRead: state.ledgerRead[id] === undefined
+              ? { ...state.ledgerRead, [id]: PARENT_READY }
+              : state.ledgerRead,
           };
         }),
 

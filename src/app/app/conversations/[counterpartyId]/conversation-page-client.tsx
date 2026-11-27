@@ -22,9 +22,10 @@ import {
 import type { ChatExpenseResult } from "@/lib/chat-expense-parser";
 import { PersonProfile } from "@/components/person/person-profile";
 import { personHeroLayoutId } from "@/components/person/person-profile-view";
-import { ChatBalanceStrip } from "@/components/chat/chat-balance-strip";
+import { ChatBalanceStrip, ChatStrip } from "@/components/chat/chat-balance-strip";
 import { GroupKeyringActions } from "@/components/keys/group-keyring-actions";
 import { LockedGroupNotice } from "@/components/keys/locked-group-notice";
+import { MoneyReadState } from "@/components/shared/money-read-state";
 import { UserAvatar } from "@/components/shared/user-avatar";
 import { PullReveal, PullScale } from "@/components/shared/pull-reveal";
 import { ViewLayer, viewLayerVariants } from "@/components/shared/view-layer";
@@ -56,6 +57,7 @@ import { loadLedgerConversation, refreshLedgerProjection } from "@/lib/sync/encr
 import {
   findDmGroup,
   selectDmMembership,
+  selectMoneyRead,
   type DmMembershipView,
 } from "@/stores/app-selectors";
 import { conversationReadKey, groupReadKey, IDLE_READ, useAppStore } from "@/stores/app-store";
@@ -211,6 +213,7 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
   const groupId = dm?.group.id ?? null;
   const lockedGroupIds = useKeyStore((state) => state.lockedGroupIds);
   const locked = groupId !== null && lockedGroupIds.includes(groupId);
+  const moneyRead = useAppStore((s) => (groupId === null ? "loading" : selectMoneyRead(s, groupId)));
   const events = useMemo(() => {
     const all = conversation?.events ?? [];
     return locked ? all.filter((event) => !isFinancialEvent(event)) : all;
@@ -342,6 +345,10 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
   const handleRetryMembership = useCallback(() => {
     if (!groupId) return;
     void refreshGroup(groupId).catch(() => {});
+  }, [groupId]);
+  const handleRetryMoney = useCallback(() => {
+    if (!groupId) return;
+    refreshGroup(groupId).catch((error: unknown) => toast.error(ledgerErrorMessage(error)));
   }, [groupId]);
 
   const handleLoadMore = useCallback(() => {
@@ -679,7 +686,11 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
             </div>
           ) : locked ? (
             <LockedGroupNotice variant="full" />
-          ) : declined ? null : (
+          ) : declined ? null : moneyRead !== "ready" ? (
+            <ChatStrip className="min-h-13.5">
+              <MoneyReadState status={moneyRead} variant="inline" onRetry={handleRetryMoney} />
+            </ChatStrip>
+          ) : (
             <ChatBalanceStrip
               netCents={netCents}
               owedLabel={`${firstNameOf(counterparty.name)} te deve`}
@@ -695,7 +706,7 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
               }
             />
           )}
-          {!locked && counterpartyDeparted && netCents === 0 && (
+          {!locked && moneyRead === "ready" && counterpartyDeparted && netCents === 0 && (
             <div className="flex min-h-8 items-center justify-center border-y border-border bg-muted/40 px-4 py-0.5">
               <p className="text-center text-xs text-muted-foreground">
                 Essa pessoa não participa mais desta conversa. O histórico foi mantido.

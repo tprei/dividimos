@@ -2,11 +2,12 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { GroupChatClient } from "./group-chat-client";
 import { LOCKED_GROUP_TITLE } from "@/components/keys/locked-group-notice";
+import { MONEY_READ_LABEL } from "@/components/shared/money-read-state";
 import { LedgerError } from "@/lib/sync/errors";
 import { unarchiveGroup } from "@/lib/sync/mutations-group";
 import { useAppStore } from "@/stores/app-store";
 import { useKeyStore } from "@/stores/key-store";
-import type { ChatMessage, GroupEvent, GroupSnapshot, Me } from "@/types/ledger";
+import type { ChatMessage, GroupEvent, GroupSnapshot, LedgerReadStatus, Me } from "@/types/ledger";
 
 const mutations = vi.hoisted(() => ({
   sendMessage: vi.fn().mockResolvedValue({ id: "message-ack" }),
@@ -24,6 +25,7 @@ vi.mock("@/lib/sync/keys", () => ({
 
 const refresh = vi.hoisted(() => ({
   loadConversation: vi.fn().mockResolvedValue(undefined),
+  refreshGroup: vi.fn().mockResolvedValue(undefined),
 }));
 vi.mock("@/lib/sync/refresh", () => refresh);
 
@@ -85,6 +87,10 @@ const carol = {
   isBot: false,
 };
 
+const READY: LedgerReadStatus = { kind: "ready", lastSeq: 1 };
+const FAILED: LedgerReadStatus = { kind: "error", code: "network" };
+const LOCKED: LedgerReadStatus = { kind: "locked", blockedAtSeq: 3 };
+
 function makeSnapshot(overrides: Partial<GroupSnapshot> = {}): GroupSnapshot {
   return {
     group: {
@@ -145,6 +151,7 @@ function seed(
     me,
     groups: { [snapshot.group.id]: snapshot },
     groupOrder: [snapshot.group.id],
+    ledgerRead: { [snapshot.group.id]: READY },
     conversations: {
       [snapshot.group.id]: {
         messages,
@@ -275,6 +282,67 @@ describe("GroupChatClient", () => {
     expect(screen.getByText("Você deve")).toBeInTheDocument();
     expect(screen.getByText("Jantar")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Registrar pagamento" })).toBeInTheDocument();
+  });
+
+  it("holds the balance strip and payment until the group's money is ready", () => {
+    seed(
+      makeSnapshot({
+        balances: [
+          { kind: "user", participantId: me.id, netCents: -2500 },
+          { kind: "user", participantId: carol.id, netCents: 2500 },
+        ],
+      }),
+    );
+    useAppStore.setState({ ledgerRead: {} });
+
+    render(<GroupChatClient groupId="group-1" />);
+
+    expect(screen.getByText(MONEY_READ_LABEL.loading)).toBeInTheDocument();
+    expect(screen.queryByText("Você deve")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Registrar pagamento" })).toBeNull();
+
+    act(() => {
+      useAppStore.setState({ ledgerRead: { "group-1": READY } });
+    });
+
+    expect(screen.getByText("Você deve").parentElement?.textContent).toMatch(/R\$\s25,00/);
+    expect(screen.getByRole("button", { name: "Registrar pagamento" })).toBeInTheDocument();
+  });
+
+  it("retries the group read from the strip when its money failed to open", () => {
+    seed(
+      makeSnapshot({
+        balances: [
+          { kind: "user", participantId: me.id, netCents: -2500 },
+          { kind: "user", participantId: carol.id, netCents: 2500 },
+        ],
+      }),
+    );
+    useAppStore.setState({ ledgerRead: { "group-1": FAILED } });
+
+    render(<GroupChatClient groupId="group-1" />);
+
+    expect(screen.queryByRole("button", { name: "Registrar pagamento" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
+    expect(refresh.refreshGroup).toHaveBeenCalledExactlyOnceWith("group-1");
+  });
+
+  it("shows a locked group read in the strip without a balance or payment", () => {
+    seed(
+      makeSnapshot({
+        balances: [
+          { kind: "user", participantId: me.id, netCents: -2500 },
+          { kind: "user", participantId: carol.id, netCents: 2500 },
+        ],
+      }),
+    );
+    useAppStore.setState({ ledgerRead: { "group-1": LOCKED } });
+
+    render(<GroupChatClient groupId="group-1" />);
+
+    expect(screen.getByText(LOCKED_GROUP_TITLE)).toBeInTheDocument();
+    expect(screen.queryByText("Você deve")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Registrar pagamento" })).toBeNull();
   });
 
   it("shows the archived banner and unarchives through the mutation", async () => {
