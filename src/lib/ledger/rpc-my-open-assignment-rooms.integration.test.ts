@@ -12,6 +12,7 @@ import { isIntegrationTestReady } from "@/test/integration-setup";
 import {
   acceptInvitation,
   authenticateAs,
+  createE2eeActor,
   createGroup,
   createGroupWithMembers,
   createTestUsers,
@@ -20,6 +21,8 @@ import {
   rpcDecoded,
   type TestUser,
 } from "@/test/integration-helpers";
+import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
+import { openActorRoom } from "@/test/e2ee-actor-room";
 import { assertLedgerInvariantsAfterEach } from "@/test/ledger-invariants";
 
 assertLedgerInvariantsAfterEach();
@@ -420,5 +423,30 @@ describe.skipIf(!isIntegrationTestReady)("my open assignment rooms", () => {
     await expect(
       expectRpcError(anonClient.rpc("list_my_open_assignment_rooms"))
     ).resolves.toMatch(/permission denied/);
+  });
+});
+
+describe.skipIf(!isIntegrationTestReady)("encrypted open assignment rooms", () => {
+  it("lists keyed rooms with the joined flag and drops a ledger-finalized room", async () => {
+    const [ana, bruno, diego] = await createTestUsers(3);
+    const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno] });
+    const [host, member, outsider] = await Promise.all([ana, bruno, diego].map(createE2eeActor));
+    const target = { kind: "existing" as const, groupId };
+    const open = await openActorRoom(host, { hostName: ana.name, groupTarget: target, header: HEADER, items: ITEMS });
+    const entered = await openActorRoom(host, { hostName: ana.name, groupTarget: target, header: HEADER, items: ITEMS });
+    await entered.enter(member.client);
+    const finalizing = await openActorRoom(host, { hostName: ana.name, groupTarget: target, header: HEADER, items: ITEMS });
+    await finalizing.claim(0, [{ participantId: finalizing.hostParticipantId, ticks: 120_000 }]);
+    await (await host.prepareRoomFinalize({
+      view: await finalizing.close(), roomKey: finalizing.roomKey, payers: [{ participantIndex: 0, amountCents: 4_500 }],
+    })).send();
+
+    const mine = await listMyRooms(member.client);
+    expect(mine.map(({ id, joined, expenseId }) => ({ id, joined, expenseId }))).toEqual([
+      { id: entered.roomId, joined: true, expenseId: null },
+      { id: open.roomId, joined: false, expenseId: null },
+    ]);
+    expect(mine).toEqual(await listGroupRooms(member.client, groupId));
+    expect(await listMyRooms(outsider.client)).toEqual([]);
   });
 });

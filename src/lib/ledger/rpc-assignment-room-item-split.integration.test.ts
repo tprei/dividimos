@@ -4,11 +4,13 @@ import type { Database } from "@/types/database";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import {
   authenticateAs,
+  createE2eeActor,
   createTestUsers,
   expectRpcError,
   type TestUser,
   withPg,
 } from "@/test/integration-helpers";
+import { anonymousVisitor, openActorRoom, readActorRoomBill } from "@/test/e2ee-actor-room";
 import { assertLedgerInvariantsAfterEach } from "@/test/ledger-invariants";
 
 assertLedgerInvariantsAfterEach();
@@ -579,3 +581,37 @@ describe.skipIf(!isIntegrationTestReady)(
     });
   }
 );
+
+describe.skipIf(!isIntegrationTestReady)("encrypted assignment room item split", () => {
+  it("finalizes the host's split at its exact ticks and refuses splits once the room is finalized", async () => {
+    const [ana] = await createTestUsers(1);
+    const host = await createE2eeActor(ana);
+    const anon = anonymousVisitor();
+    const room = await openActorRoom(host, {
+      hostName: ana.name, groupTarget: { kind: "new", name: HEADER.title }, header: HEADER, items: ITEMS.slice(0, 1),
+    });
+    const bia = await room.join(anon, "Bia");
+    const caio = await room.join(anon, "Caio");
+    const slots = [room.hostParticipantId, bia.participantId, caio.participantId];
+    await room.claim(0, slots.map((participantId) => ({ participantId, ticks: 40_000 })));
+    const payers = [{ participantIndex: 0, amountCents: 4_000 }];
+    const even = await host.prepareRoomFinalize({ view: await room.close(), roomKey: room.roomKey, payers });
+    expect(even.money.shares).toEqual([1_334, 1_333, 1_333]);
+
+    const rebalanced = await room.claim(0, slots.map((participantId, index) => ({ participantId, ticks: index === 0 ? 60_000 : 30_000 })));
+    expect(rebalanced.room.status).toBe("closed");
+    await expect(even.send()).rejects.toMatchObject({ code: "stale_version" });
+    const exact = await host.prepareRoomFinalize({ view: rebalanced, roomKey: room.roomKey, payers });
+    expect(exact.money.shares).toEqual([2_000, 1_000, 1_000]);
+    await exact.send();
+
+    expect((await readActorRoomBill(anon, { roomId: room.roomId, roomKey: room.roomKey, memberToken: bia.memberToken }))
+      .shareOf(bia.participantId)).toBe(1_000);
+
+    const [item] = room.snapshot().items;
+    expect(await expectRpcError(host.client.rpc("set_assignment_room_item_claims", {
+      p_room_id: room.roomId, p_item_id: item.id, p_expected_item_revision: item.revision,
+      p_claims: [{ participantId: room.hostParticipantId, ticks: 120_000 }],
+    }))).toBe("room_closed");
+  });
+});

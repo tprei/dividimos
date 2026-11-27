@@ -4,6 +4,7 @@ import type { Database, Json } from "@/types/database";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import {
   authenticateAs,
+  createE2eeActor,
   createGroupWithMembers,
   createTestUsers,
   expectRpcError,
@@ -11,6 +12,11 @@ import {
   type TestUser,
 } from "@/test/integration-helpers";
 import { forceLockContentionRace } from "@/test/db-race-barrier";
+import { decodeAssignmentRoomView } from "@/lib/ledger/decode-assignment-room";
+import { decodeGroupLedgerMetadata } from "@/lib/ledger/decode-group-overview";
+import type { E2eeActor } from "@/test/e2ee-actor";
+import { anonymousVisitor, openActorRoom, readActorRoomBill } from "@/test/e2ee-actor-room";
+import { actorRpcValue } from "@/test/e2ee-actor-rpc";
 import { assertLedgerInvariantsAfterEach } from "@/test/ledger-invariants";
 
 assertLedgerInvariantsAfterEach();
@@ -718,3 +724,76 @@ describe.skipIf(!isIntegrationTestReady)(
     });
   }
 );
+
+function openGuestRoom(host: E2eeActor, hostName: string) {
+  return openActorRoom(host, { hostName, groupTarget: { kind: "new", name: HEADER.title }, header: HEADER, items: ITEMS });
+}
+
+describe.skipIf(!isIntegrationTestReady)("encrypted assignment room guest capabilities", () => {
+  it("keeps anonymous joiners out of the keyed group and gives same-name guests their own bill slots", async () => {
+    const [ana] = await createTestUsers(1);
+    const host = await createE2eeActor(ana);
+    const anon = anonymousVisitor();
+    const room = await openGuestRoom(host, ana.name);
+    const first = await room.join(anon, "Alex");
+    const second = await room.join(anon, "Alex");
+    await room.claim(0, [room.hostParticipantId, first.participantId, second.participantId]
+      .map((participantId) => ({ participantId, ticks: 40_000 })));
+    const prepared = await host.prepareRoomFinalize({
+      view: await room.close(), roomKey: room.roomKey, payers: [{ participantIndex: 0, amountCents: 4_000 }],
+    });
+    const guestIds = prepared.money.participants.flatMap((p) => p.kind === "guest" ? [p.guestId] : []);
+    expect(new Set(guestIds).size).toBe(2);
+    const { ack } = await prepared.send();
+
+    const metadata = actorRpcValue(
+      await host.client.rpc("get_group_ledger_metadata", { p_group_id: ack.groupId }), decodeGroupLedgerMetadata,
+    );
+    expect(metadata.members.map(({ userId }) => userId)).toEqual([host.userId]);
+    for (const [slot, index] of [[first, 1], [second, 2]] as const) {
+      const seen = await readActorRoomBill(anon, { roomId: room.roomId, roomKey: room.roomKey, memberToken: slot.memberToken });
+      expect(seen.participantIndexes.find(({ roomParticipantId }) => roomParticipantId === slot.participantId)?.index).toBe(index);
+      expect(seen.bill.participants.filter(({ isGuest }) => isGuest).map(({ displayName }) => displayName)).toEqual(["Alex", "Alex"]);
+      for (const identifier of [ack.groupId, ...guestIds]) expect(JSON.stringify(seen)).not.toContain(identifier);
+    }
+  });
+
+  it("retires removed, cross-room, expired and cancelled capabilities from the bill", async () => {
+    const [ana, carla] = await createTestUsers(2);
+    const [host, claimer] = await Promise.all([ana, carla].map(createE2eeActor));
+    const anon = anonymousVisitor();
+    const room = await openGuestRoom(host, ana.name);
+    const kept = await room.join(anon, "Bia");
+    const removed = await room.join(anon, "Caio");
+    room.track(actorRpcValue(await host.client.rpc("remove_assignment_room_participant", {
+      p_room_id: room.roomId, p_participant_id: removed.participantId,
+      p_expected_revision: room.snapshot().revision, p_join_token: joinToken("R"),
+    }), decodeAssignmentRoomView));
+    await room.claim(0, [room.hostParticipantId, kept.participantId].map((participantId) => ({ participantId, ticks: 60_000 })));
+    await (await host.prepareRoomFinalize({
+      view: await room.close(), roomKey: room.roomKey, payers: [{ participantIndex: 0, amountCents: 4_000 }],
+    })).send();
+    const read = (roomId: string, memberToken: string) => readActorRoomBill(anon, { roomId, roomKey: room.roomKey, memberToken });
+
+    expect((await read(room.roomId, kept.memberToken)).participantIndexes.map(({ roomParticipantId }) => roomParticipantId))
+      .toEqual([room.hostParticipantId, kept.participantId]);
+    await expect(read(room.roomId, removed.memberToken)).rejects.toMatchObject({ code: "invalid_token" });
+    const other = await openGuestRoom(host, ana.name);
+    const stray = await other.join(anon, "Dani");
+    await expect(read(other.roomId, kept.memberToken)).rejects.toMatchObject({ code: "invalid_token" });
+
+    await withPg((db) => db.query(
+      "update guest_credentials.assignment_room_members set expires_at = now() - interval '1 second' where room_id = $1",
+      [room.roomId],
+    ));
+    await expect(read(room.roomId, kept.memberToken)).rejects.toMatchObject({ code: "invalid_token" });
+    expect(await expectRpcError(claimer.client.rpc("redeem_assignment_room_ledger_guest", {
+      p_room_id: room.roomId, p_member_token: kept.memberToken,
+    }))).toBe("invalid_token");
+
+    other.track(actorRpcValue(await host.client.rpc("cancel_assignment_room", {
+      p_room_id: other.roomId, p_expected_revision: other.snapshot().revision,
+    }), decodeAssignmentRoomView));
+    await expect(read(other.roomId, stray.memberToken)).rejects.toMatchObject({ code: "invalid_token" });
+  });
+});

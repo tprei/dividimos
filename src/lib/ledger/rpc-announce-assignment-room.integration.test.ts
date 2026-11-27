@@ -4,12 +4,20 @@ import type { Database, Json } from "@/types/database";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import {
   authenticateAs,
+  createE2eeActor,
   createGroup,
   createTestUsers,
   expectRpcError,
   withPg,
   type TestUser,
 } from "@/test/integration-helpers";
+import { decodeAnnounceAssignmentRoomResult } from "@/lib/ledger/decode-assignment-room";
+import { decodeLedgerSince } from "@/lib/sync/ledger-wire";
+import type { AssignmentGroupTarget } from "@/types/assignment-room";
+import type { E2eeActor } from "@/test/e2ee-actor";
+import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
+import { anonymousVisitor, openActorRoom, type ActorRoom } from "@/test/e2ee-actor-room";
+import { actorRpcValue } from "@/test/e2ee-actor-rpc";
 import { assertLedgerInvariantsAfterEach } from "@/test/ledger-invariants";
 
 assertLedgerInvariantsAfterEach();
@@ -237,3 +245,63 @@ describe.skipIf(!isIntegrationTestReady)(
     });
   }
 );
+
+async function keyedAnnounceGroup() {
+  const [ana, bruno, diego] = await createTestUsers(3);
+  const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno] });
+  const [host, member, outsider] = await Promise.all([ana, bruno, diego].map(createE2eeActor));
+  const open = (groupTarget: AssignmentGroupTarget) =>
+    openActorRoom(host, { hostName: ana.name, groupTarget, header: HEADER, items: ITEMS });
+  async function finalize(room: ActorRoom) {
+    await room.claim(0, [{ participantId: room.hostParticipantId, ticks: 120_000 }]);
+    await (await host.prepareRoomFinalize({
+      view: await room.close(), roomKey: room.roomKey, payers: [{ participantIndex: 0, amountCents: ROOM_TOTAL_CENTS }],
+    })).send();
+  }
+  return { host, member, outsider, groupId, existing: { kind: "existing", groupId } as const, open, finalize };
+}
+
+async function announceAs(actor: E2eeActor, roomId: string) {
+  return actorRpcValue(await actor.client.rpc("announce_assignment_room", { p_room_id: roomId }), decodeAnnounceAssignmentRoomResult);
+}
+
+async function ledgerVersionOf(actor: E2eeActor, groupId: string) {
+  return actorRpcValue(
+    await actor.client.rpc("get_ledger_since", { p_group_id: groupId, p_after_seq: 0 }), decodeLedgerSince,
+  ).ledgerVersion;
+}
+
+describe.skipIf(!isIntegrationTestReady)("encrypted announce assignment room", () => {
+  it("announces a keyed room once without a ledger fact and replays the event after finalize", async () => {
+    const { host, member, groupId, existing, open, finalize } = await keyedAnnounceGroup();
+    const room = await open(existing);
+    const before = await ledgerVersionOf(member, groupId);
+    const { eventId } = await announceAs(host, room.roomId);
+    expect(await readRoomEvents(room.roomId)).toEqual([{
+      kind: "assignment_room_opened", payload: { roomId: room.roomId, title: HEADER.title, totalCents: ROOM_TOTAL_CENTS },
+    }]);
+    expect(await ledgerVersionOf(member, groupId)).toBe(before);
+
+    await finalize(room);
+    expect(await announceAs(host, room.roomId)).toEqual({ eventId });
+    expect(await readRoomEvents(room.roomId)).toHaveLength(1);
+  });
+
+  it("keeps announcing with the host of an open existing-group keyed room", async () => {
+    const { host, member, outsider, existing, open, finalize } = await keyedAnnounceGroup();
+    const room = await open(existing);
+    for (const caller of [member, outsider]) {
+      expect(await expectRpcError(caller.client.rpc("announce_assignment_room", { p_room_id: room.roomId })))
+        .toBe("room_host_required");
+    }
+    expect(await expectRpcError(anonymousVisitor().rpc("announce_assignment_room", { p_room_id: room.roomId })))
+      .toMatch(/permission denied/);
+    const newTarget = await open({ kind: "new", name: "Sala nova" });
+    expect(await expectRpcError(host.client.rpc("announce_assignment_room", { p_room_id: newTarget.roomId })))
+      .toBe("invalid_operation");
+    await finalize(room);
+    expect(await expectRpcError(host.client.rpc("announce_assignment_room", { p_room_id: room.roomId })))
+      .toBe("room_closed");
+    expect(await readRoomEvents(room.roomId)).toEqual([]);
+  });
+});
