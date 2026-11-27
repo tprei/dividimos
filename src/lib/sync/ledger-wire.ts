@@ -18,7 +18,7 @@ import {
 import {
   expenseVersionHash,
   type ExpenseEnvelope,
-  type SettlementEnvelope,
+  type StoredSettlementEnvelope,
   type SettlementVoidEnvelope,
 } from "@/lib/ledger/facts/envelope";
 import type { LedgerExpenseContext, WireIssue } from "@/types/ledger";
@@ -102,6 +102,7 @@ const SETTLEMENT_KEYS = [
   "schemaVersion",
   "moneyCt",
   "signature",
+  "allowOverpay",
   "createdAt",
 ] as const;
 
@@ -244,9 +245,11 @@ function decodeLedgerFact(raw: unknown, path: Path): ValidationResult<LedgerSinc
       if (!moneyCt.ok) return moneyCt;
       const signature = bytesField(raw, "signature", path);
       if (!signature.ok) return signature;
+      const allowOverpay = bool(raw.allowOverpay, [...path, "allowOverpay"]);
+      if (!allowOverpay.ok) return allowOverpay;
       const createdAt = str(raw.createdAt, [...path, "createdAt"]);
       if (!createdAt.ok) return createdAt;
-      const envelope: SettlementEnvelope = {
+      const envelope: StoredSettlementEnvelope = {
         kind: "settlement",
         seq: seq.value,
         groupId: groupId.value,
@@ -261,6 +264,7 @@ function decodeLedgerFact(raw: unknown, path: Path): ValidationResult<LedgerSinc
         schemaVersion: schemaVersion.value,
         moneyCt: moneyCt.value,
         signature: signature.value,
+        allowOverpay: allowOverpay.value,
         createdAt: createdAt.value,
       };
       return ok({ kind: "settlement", envelope });

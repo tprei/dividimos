@@ -94,6 +94,7 @@ function settlementFact(input: Partial<DecryptedSettlement> = {}): DecryptedSett
     authorGeneration: 1,
     epoch: 1,
     schemaVersion: input.schemaVersion ?? 1,
+    allowOverpay: input.allowOverpay ?? money?.allowOverpay ?? false,
     money,
     signatureValid: input.signatureValid ?? true,
     createdAt: "2026-11-02T10:00:00Z",
@@ -399,6 +400,12 @@ describe("validateSettlement", () => {
     expect(
       validateSettlement(debtState(), settlementFact({ money: { v: 1, amountCents: 101, allowOverpay: true } })),
     ).toEqual({ ok: true });
+  });
+
+  it.each([false, true])("rejects a settlement whose mirrored override %s differs from its signed money", (allowOverpay) => {
+    expect(validateSettlement(debtState(), settlementFact({
+      allowOverpay, money: { v: 1, amountCents: 100, allowOverpay: !allowOverpay },
+    }))).toEqual(expectReason("overpay_mirror_mismatch"));
   });
 
   it("counts a claimed guest's debt toward the claimer", () => {

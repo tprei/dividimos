@@ -379,7 +379,7 @@ describe("settlement seal and open", () => {
       signingKey,
     });
 
-    const opened = await openSettlement(envelope, epochKey, publicRaw);
+    const opened = await openSettlement({ ...envelope, allowOverpay: false }, epochKey, publicRaw);
     expect(opened.kind).toBe("settlement");
     expect(opened.settlementId).toBe(gid(3));
     expect(opened.operationId).toBe(gid(4));
@@ -387,6 +387,7 @@ describe("settlement seal and open", () => {
     expect(opened.fromId).toBe(uid(2));
     expect(opened.toUserId).toBe(uid(1));
     expect(opened.authorId).toBe(uid(2));
+    expect(opened.allowOverpay).toBe(false);
     expect(opened.money).toEqual(money);
     expect(opened.signatureValid).toBe(true);
     expect(opened.createdAt).toBe(CREATED_AT);
@@ -401,7 +402,7 @@ describe("settlement seal and open", () => {
     });
     flipFirstByte(envelope.moneyCt);
 
-    const opened = await openSettlement(envelope, epochKey, publicRaw);
+    const opened = await openSettlement({ ...envelope, allowOverpay: false }, epochKey, publicRaw);
     expect(opened.money).toBeNull();
     expect(opened.signatureValid).toBe(false);
   });
@@ -415,7 +416,7 @@ describe("settlement seal and open", () => {
     });
     envelope.operationId = gid(9);
 
-    const opened = await openSettlement(envelope, epochKey, publicRaw);
+    const opened = await openSettlement({ ...envelope, allowOverpay: false }, epochKey, publicRaw);
     expect(opened.signatureValid).toBe(false);
     expect(opened.money).toBeNull();
   });
@@ -428,7 +429,7 @@ describe("settlement seal and open", () => {
       signingKey,
     });
 
-    const opened = await openSettlement(envelope, epochKey, otherPublicRaw);
+    const opened = await openSettlement({ ...envelope, allowOverpay: false }, epochKey, otherPublicRaw);
     expect(opened.signatureValid).toBe(false);
     expect(opened.money).toBeNull();
   });
@@ -441,7 +442,7 @@ describe("settlement seal and open", () => {
       signingKey,
     });
 
-    const opened = await openSettlement(envelope, epochKey, publicRaw);
+    const opened = await openSettlement({ ...envelope, allowOverpay: false }, epochKey, publicRaw);
     expect(opened).toMatchObject({ signatureValid: true, money: null });
     expect(foldGroupLedger(gid(1), [opened]).settlements.get(gid(3)))
       .toMatchObject({ valid: false, reason: "money_invalid" });

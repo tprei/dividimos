@@ -36,6 +36,7 @@ export type FactInvalidReason =
   | "settlement_guest_unknown"
   | "settlement_guest_claimed"
   | "settlement_participant_not_member"
+  | "overpay_mirror_mismatch"
   | "settlement_overpay"
   | "settlement_unknown"
   | "void_author_not_party"
@@ -197,6 +198,7 @@ export function validateSettlement(state: GroupLedgerState, fact: DecryptedSettl
   if (fact.schemaVersion !== 1) return invalid("unsupported_schema");
   const money = fact.money;
   if (money === null) return invalid("money_invalid");
+  if (fact.allowOverpay !== money.allowOverpay) return invalid("overpay_mirror_mismatch");
   if (fact.fromKind === "user" && fact.fromId === fact.toUserId) return invalid("self_settlement");
 
   if (fact.fromKind === "user") {

@@ -876,10 +876,10 @@
       "authenticated": false,
       "note": "Internal expense writer shared by the public append and the host-checked room RPCs; only those definers may pass a room binding."
     },
-    "public.append_settlement(p_group_id uuid, p_settlement_id uuid, p_operation_id uuid, p_from_kind participant_kind, p_from_id uuid, p_to_user_id uuid, p_epoch integer, p_author_generation integer, p_schema_version smallint, p_money_ct bytea, p_signature bytea)": {
+    "public.append_settlement(p_group_id uuid, p_settlement_id uuid, p_operation_id uuid, p_from_kind participant_kind, p_from_id uuid, p_to_user_id uuid, p_epoch integer, p_author_generation integer, p_schema_version smallint, p_money_ct bytea, p_signature bytea, p_allow_overpay boolean)": {
       "anon": false,
       "authenticated": true,
-      "note": "Authenticated RPC for encrypted settlements; membership precedes operation replay and new writes also check parties, guests, contact and epoch."
+      "note": "Authenticated RPC for encrypted settlements; membership precedes operation replay, and new writes check parties, guests, epoch and contact for uncapped payments."
     },
     "public.append_settlement_void(p_settlement_id uuid, p_author_generation integer, p_signature bytea)": {
       "anon": false,

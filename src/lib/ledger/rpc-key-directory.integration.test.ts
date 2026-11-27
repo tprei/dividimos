@@ -1427,8 +1427,8 @@ async function insertSettlement(
     db.query(
       "insert into public.ledger_settlements " +
         "(id, operation_id, group_id, seq, from_kind, from_id, to_user_id, author_id, " +
-        "author_generation, epoch, schema_version, money_ct, signature) " +
-        "values ($1, $2, $3, $4, 'user', $5, $6, $5, 1, 1, 1, $7, $8)",
+        "author_generation, epoch, schema_version, money_ct, signature, allow_overpay) " +
+        "values ($1, $2, $3, $4, 'user', $5, $6, $5, 1, 1, 1, $7, $8, false)",
       [settlementId, crypto.randomUUID(), groupId, seq, authorId, payeeId, hex(16), hex(64)],
     ),
   );

@@ -11,7 +11,7 @@ import {
   sealSettlement,
   type ExpenseVersionMetadata,
   type SealedExpenseVersion,
-  type SettlementEnvelope,
+  type StoredSettlementEnvelope,
   type SettlementMetadata,
 } from "@/lib/ledger/facts/envelope";
 import { balancesOf, foldGroupLedger, type GroupLedgerState } from "@/lib/ledger/facts/fold";
@@ -77,7 +77,7 @@ let epochKeys: Map<string, CryptoKey>;
 let sealEpochKey: CryptoKey;
 let wireFacts: WireFactFixture[];
 let sealedExpenseA: SealedExpenseVersion;
-let sealedSettlement: SettlementEnvelope | null;
+let sealedSettlement: StoredSettlementEnvelope | null;
 let contentRows: Record<string, unknown>[];
 let myContentRows: Record<string, unknown>[];
 let historyRows: Record<string, unknown>[];
@@ -221,7 +221,7 @@ async function sealExpense(input: {
   });
 }
 
-async function sealSettlementFact(seq: number): Promise<SettlementEnvelope> {
+async function sealSettlementFact(seq: number): Promise<StoredSettlementEnvelope> {
   const metadata: SettlementMetadata = {
     kind: "settlement",
     seq,
@@ -237,12 +237,13 @@ async function sealSettlementFact(seq: number): Promise<SettlementEnvelope> {
     schemaVersion: 1,
     createdAt: CREATED_AT,
   };
-  return sealSettlement({
+  const sealed = await sealSettlement({
     metadata,
     money: { v: 1, amountCents: 300, allowOverpay: false },
     epochKey: sealEpochKey,
     signingKey: identities.get(OTHER)!.signingKey,
   });
+  return { ...sealed, allowOverpay: false };
 }
 
 function expenseWireFact(sealed: SealedExpenseVersion): WireFactFixture {
@@ -273,7 +274,7 @@ function historyWireRow(sealed: SealedExpenseVersion): Record<string, unknown> {
   return { ...fields, contentCt: toPgBytea(sealed.contentCt) };
 }
 
-function settlementWireFact(sealed: SettlementEnvelope): WireFactFixture {
+function settlementWireFact(sealed: StoredSettlementEnvelope): WireFactFixture {
   return {
     ...sealed,
     moneyCt: toPgBytea(sealed.moneyCt),

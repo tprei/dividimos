@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { GroupChatClient } from "./group-chat-client";
 import { LOCKED_GROUP_TITLE } from "@/components/keys/locked-group-notice";
+import { LedgerError } from "@/lib/sync/errors";
 import { unarchiveGroup } from "@/lib/sync/mutations-group";
 import { useAppStore } from "@/stores/app-store";
 import { useKeyStore } from "@/stores/key-store";
@@ -10,6 +11,7 @@ import type { ChatMessage, GroupEvent, GroupSnapshot, Me } from "@/types/ledger"
 const mutations = vi.hoisted(() => ({
   sendMessage: vi.fn().mockResolvedValue({ id: "message-ack" }),
   markRead: vi.fn().mockResolvedValue(undefined),
+  recordSettlement: vi.fn(),
 }));
 vi.mock("@/lib/sync/mutations", () => mutations);
 
@@ -207,6 +209,31 @@ describe("GroupChatClient", () => {
     fireEvent.change(screen.getByPlaceholderText("Mensagem..."), { target: { value: "oi" } });
     expect(payment).not.toBeInTheDocument();
   });
+
+  it.each([["fact_rejected", true], ["network", false]] as const)(
+    "retries a payment with the right operation id after %s",
+    async (code, newOperation) => {
+      seed(makeSnapshot({
+        balances: [
+          { kind: "user", participantId: me.id, netCents: -2500 },
+          { kind: "user", participantId: carol.id, netCents: 2500 },
+        ],
+      }));
+      mutations.recordSettlement.mockRejectedValueOnce(new LedgerError(code)).mockResolvedValueOnce({});
+      render(<GroupChatClient groupId="group-1" />);
+
+      fireEvent.click(screen.getByRole("button", { name: "Registrar pagamento" }));
+      fireEvent.change(screen.getByRole("textbox", { name: "Valor do pagamento" }), { target: { value: "12,00" } });
+      const confirm = screen.getByTestId("group-payment-confirm");
+      fireEvent.click(confirm);
+      await waitFor(() => expect(confirm).toBeEnabled());
+      fireEvent.click(confirm);
+      await waitFor(() => expect(mutations.recordSettlement).toHaveBeenCalledTimes(2));
+
+      const [[first], [retry]] = mutations.recordSettlement.mock.calls;
+      expect(retry.operationId !== first.operationId).toBe(newOperation);
+    },
+  );
 
   it("hides balances, payment and financial events while the group is locked", () => {
     const dinner: GroupEvent = {

@@ -177,6 +177,7 @@ describe("refreshLedgerSettlement", () => {
       facts.push({
         kind: "settlement", seq, groupId: G1, settlementId, operationId: settlementId, fromKind: "user", fromId: PEER,
         toUserId: ME, authorId: PEER, authorGeneration: 1, epoch: 1, schemaVersion: 1,
+        allowOverpay: false,
         money: { v: 1, amountCents: cents, allowOverpay: false }, signatureValid: true, createdAt: at(seq),
       });
     }

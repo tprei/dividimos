@@ -1,6 +1,6 @@
 import "fake-indexeddb/auto";
 import { beforeEach, describe, expect, it } from "vitest";
-import type { ExpenseEnvelope, SettlementEnvelope } from "@/lib/ledger/facts/envelope";
+import type { ExpenseEnvelope, StoredSettlementEnvelope } from "@/lib/ledger/facts/envelope";
 import { applyFact, emptyGroupLedgerState } from "@/lib/ledger/facts/fold";
 import type { ContentV1 } from "@/lib/ledger/facts/types";
 import {
@@ -48,7 +48,7 @@ function expenseEnvelope(expenseId: string, versionNo: number, seq: number, seed
   };
 }
 
-function settlementEnvelope(seq: number, seed: number): SettlementEnvelope {
+function settlementEnvelope(seq: number, seed: number): StoredSettlementEnvelope {
   return {
     kind: "settlement",
     seq,
@@ -62,6 +62,7 @@ function settlementEnvelope(seq: number, seed: number): SettlementEnvelope {
     authorGeneration: 1,
     epoch: 1,
     schemaVersion: 1,
+    allowOverpay: true,
     moneyCt: bytes(seed),
     signature: bytes(seed + 1, 64),
     createdAt: CREATED_AT,

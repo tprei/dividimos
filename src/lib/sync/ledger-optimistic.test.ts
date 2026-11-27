@@ -35,6 +35,7 @@ function payment(amountCents: number): DecryptedSettlement {
   return {
     kind: "settlement", seq: 0, groupId: GROUP, settlementId, operationId: settlementId, fromKind: "user", fromId: BRUNO,
     toUserId: ANA, authorId: BRUNO, authorGeneration: 1, epoch: 1, schemaVersion: 1,
+    allowOverpay: false,
     money: { v: 1, amountCents, allowOverpay: false }, signatureValid: true, createdAt: AT,
   };
 }

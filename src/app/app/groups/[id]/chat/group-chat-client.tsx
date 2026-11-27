@@ -23,7 +23,7 @@ import { IconButton } from "@/components/ui/icon-button";
 import { haptics } from "@/hooks/use-haptics";
 import { debtRowsForGroup, departedCounterpartyLabel } from "@/lib/ledger/debt-rows";
 import { isGroupArchived } from "@/lib/group-lifecycle";
-import { ledgerErrorMessage } from "@/lib/sync/errors";
+import { LedgerError, ledgerErrorMessage } from "@/lib/sync/errors";
 import { markRead, recordSettlement, sendMessage } from "@/lib/sync/mutations";
 import { subscribeChat } from "@/lib/sync/realtime";
 import { loadConversation } from "@/lib/sync/refresh";
@@ -137,6 +137,7 @@ export function GroupChatClient({ groupId }: GroupChatClientProps) {
         haptics.success();
         toast.success("Pagamento registrado");
       } catch (error) {
+        if (error instanceof LedgerError && error.code === "fact_rejected") paymentKey.current = crypto.randomUUID();
         setPaymentStatus("error");
         setPaymentError(ledgerErrorMessage(error));
       }
