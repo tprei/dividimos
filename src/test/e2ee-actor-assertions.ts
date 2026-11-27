@@ -24,3 +24,8 @@ export async function expectActorsAgree(
   }
   return projection;
 }
+
+export function fulfilled<T>(outcome: PromiseSettledResult<T>): T {
+  if (outcome.status === "rejected") throw outcome.reason;
+  return outcome.value;
+}

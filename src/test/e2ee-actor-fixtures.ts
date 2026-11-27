@@ -1,5 +1,7 @@
 import { decodeMutationAck } from "@/lib/ledger/decode";
-import type { AppendNewExpenseInput } from "@/lib/sync/ledger-write";
+import type { ExpenseFact, SettlementFact } from "@/lib/ledger/model";
+import type { AppendNewExpenseInput, AppendSettlementInput } from "@/lib/sync/ledger-write";
+import type { ExpensePayload } from "@/types/ledger";
 import {
   acceptInvitation, createE2eeActor, createGroupArgs, equalSplitPayload, rpcDecoded, withPg, type TestUser,
 } from "./integration-helpers";
@@ -31,6 +33,31 @@ export function lunchExpenseWithGuest(input: { groupId: string; payerId: string;
   expense.payload.participants.push({ kind: "guest", guestId: input.guestId, displayName: "Convidada" });
   expense.payload.shares = [800, 800];
   return expense;
+}
+
+export function expenseFact(
+  expense: { expenseId: string; clientId: string; payload: ExpensePayload },
+  at: Pick<ExpenseFact, "versionNo" | "status"> = { versionNo: 1, status: "active" },
+): ExpenseFact {
+  const { participants, shares, payers } = expense.payload;
+  const paid = new Map(payers.map(({ participantIndex, amountCents }) => [participantIndex, amountCents]));
+  return {
+    kind: "expense", expenseId: expense.expenseId, clientId: expense.clientId, ...at,
+    rows: participants.flatMap((participant, index) => participant.kind === "user"
+      ? [{ participantId: participant.userId, shareCents: shares[index], paidCents: paid.get(index) ?? 0 }]
+      : []),
+  };
+}
+
+export function payment(input: { groupId: string; fromId: string; toUserId: string; amountCents: number }): AppendSettlementInput {
+  return { ...input, settlementId: crypto.randomUUID(), operationId: crypto.randomUUID(), fromKind: "user", allowOverpay: false };
+}
+
+export function paymentFact(input: AppendSettlementInput): SettlementFact {
+  return {
+    kind: "settlement", settlementId: input.settlementId, operationId: input.operationId, status: "confirmed",
+    fromUserId: input.fromId, toUserId: input.toUserId, amountCents: input.amountCents,
+  };
 }
 
 export async function createAcceptedGroupBySql(
