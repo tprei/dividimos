@@ -1,8 +1,9 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { importAeadKey } from "@/lib/e2ee/aead";
 import { equalBytes, fromPgBytea, toBase64Url, toPgBytea } from "@/lib/e2ee/bytes";
 import { importDecryptionKey } from "@/lib/e2ee/hpke";
 import { importSigningKey } from "@/lib/e2ee/identity";
-import { accountBundleBytes, deriveReceiptDigestKeyBytes } from "@/lib/e2ee/labels";
+import { accountBundleBytes, deriveReceiptDigestKeyBytes, deriveSelfDataKeyBytes } from "@/lib/e2ee/labels";
 import type { ValidationResult } from "@/lib/expense-money";
 import { LedgerError, codeFromMessage } from "@/lib/sync/errors";
 import { decodeDirectoryKeyRows, decodeRegisteredKeys } from "@/lib/sync/ledger-wire";
@@ -18,6 +19,7 @@ export type ActorAccount = {
   encryptionPublicRaw: Uint8Array;
   signingKey: CryptoKey;
   decryptionKey: CryptoKey;
+  selfDataKey: CryptoKey;
   receiptDigestKey: Uint8Array;
   bundle: string;
 };
@@ -76,9 +78,10 @@ async function readOrRegisterActorAccount(session: ActorSession): Promise<ActorA
     !equalBytes(fromPgBytea(active.encryptionPublicKey), encryption.publicRaw)) {
     throw new LedgerError("identity_changed");
   }
-  const [signingKey, decryptionKey, receiptDigestKey] = await Promise.all([
+  const [signingKey, decryptionKey, selfDataKey, receiptDigestKey] = await Promise.all([
     importSigningKey(identity.privatePkcs8),
     importDecryptionKey(encryption.privatePkcs8),
+    importAeadKey(await deriveSelfDataKeyBytes(identity.privatePkcs8, userId)),
     deriveReceiptDigestKeyBytes(identity.privatePkcs8, userId),
   ]);
   return {
@@ -87,6 +90,7 @@ async function readOrRegisterActorAccount(session: ActorSession): Promise<ActorA
     encryptionPublicRaw: encryption.publicRaw,
     signingKey,
     decryptionKey,
+    selfDataKey,
     receiptDigestKey,
     bundle: toBase64Url(accountBundleBytes(userId, generation, identity.privatePkcs8, encryption.privatePkcs8)),
   };

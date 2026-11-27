@@ -1,0 +1,48 @@
+-- Room access half of the encrypted ledger cutover: the columns that carry a
+-- room's ledger linkage and its scoped key material. Wraps and bill capsules
+-- are opaque here; the server only bounds sizes and pairing. Finalization and
+-- completion writes arrive in later forward files.
+SET lock_timeout = '5s';
+
+ALTER TABLE public.assignment_rooms
+  ADD COLUMN ledger_expense_id uuid,
+  ADD COLUMN room_key_epoch integer,
+  ADD COLUMN room_key_ct bytea,
+  ADD COLUMN room_owner_key_ct bytea,
+  ADD COLUMN guest_keyring_ct bytea,
+  ADD COLUMN guest_keyring_epoch integer;
+
+ALTER TABLE public.assignment_rooms
+  ADD CONSTRAINT assignment_rooms_ledger_expense_key UNIQUE (ledger_expense_id),
+  ADD CONSTRAINT assignment_rooms_ledger_expense_fk
+    FOREIGN KEY (ledger_expense_id) REFERENCES public.ledger_expenses(id) ON DELETE CASCADE
+    NOT VALID,
+  ADD CONSTRAINT assignment_rooms_room_key_epoch_positive
+    CHECK (room_key_epoch IS NULL OR room_key_epoch >= 1) NOT VALID,
+  ADD CONSTRAINT assignment_rooms_room_key_bounds
+    CHECK (room_key_ct IS NULL OR octet_length(room_key_ct) BETWEEN 1 AND 256) NOT VALID,
+  ADD CONSTRAINT assignment_rooms_room_key_pair
+    CHECK ((room_key_ct IS NULL) = (room_key_epoch IS NULL)) NOT VALID,
+  ADD CONSTRAINT assignment_rooms_room_owner_key_bounds
+    CHECK (room_owner_key_ct IS NULL OR octet_length(room_owner_key_ct) BETWEEN 1 AND 256) NOT VALID,
+  ADD CONSTRAINT assignment_rooms_guest_keyring_bounds
+    CHECK (guest_keyring_ct IS NULL OR octet_length(guest_keyring_ct) BETWEEN 1 AND 65536) NOT VALID,
+  ADD CONSTRAINT assignment_rooms_guest_keyring_epoch_positive
+    CHECK (guest_keyring_epoch IS NULL OR guest_keyring_epoch >= 1) NOT VALID,
+  ADD CONSTRAINT assignment_rooms_guest_keyring_pair
+    CHECK ((guest_keyring_ct IS NULL) = (guest_keyring_epoch IS NULL)) NOT VALID;
+
+ALTER TABLE public.assignment_room_participants
+  ADD COLUMN ledger_guest_id uuid;
+
+ALTER TABLE public.assignment_room_participants
+  ADD CONSTRAINT assignment_room_participants_ledger_guest_fk
+    FOREIGN KEY (ledger_guest_id) REFERENCES public.ledger_guests(id) ON DELETE SET NULL
+    NOT VALID;
+
+ALTER TABLE public.ledger_expense_versions
+  ADD COLUMN room_bill_ct bytea;
+
+ALTER TABLE public.ledger_expense_versions
+  ADD CONSTRAINT ledger_expense_versions_room_bill_bounds
+    CHECK (room_bill_ct IS NULL OR octet_length(room_bill_ct) BETWEEN 1 AND 65536) NOT VALID;

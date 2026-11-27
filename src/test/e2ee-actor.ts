@@ -1,9 +1,11 @@
+import { generateSymmetricKeyBytes, importAeadKey } from "@/lib/e2ee/aead";
 import { equalBytes, fromBase64Url, fromPgBytea, toBase64Url } from "@/lib/e2ee/bytes";
 import type { EpochProof } from "@/lib/e2ee/epoch-proof";
-import { openInviteKeyring, sealInviteKeyring } from "@/lib/e2ee/invite-keyring";
 import { verifySignature } from "@/lib/e2ee/identity";
+import { openInviteKeyring, sealInviteKeyring } from "@/lib/e2ee/invite-keyring";
+import { openRoomGroupKey, openRoomOwnerKey, sealRoomGroupKey, sealRoomOwnerKey } from "@/lib/e2ee/room-key";
 import { endorsementMessage } from "@/lib/e2ee/labels";
-import { decodeInvitePreview, decodeLedgerClaimCapability, decodeMutationAck } from "@/lib/ledger/decode";
+import { decodeInvitePreview, decodeLedgerClaimCapability, decodeLedgerRoomKey, decodeMutationAck } from "@/lib/ledger/decode";
 import { exactKeys, fail, int, isRecord } from "@/lib/ledger/decode-expense";
 import type { GroupLedgerState } from "@/lib/ledger/facts/fold";
 import { LedgerError } from "@/lib/sync/errors";
@@ -65,6 +67,10 @@ export interface E2eeActor {
   wrapEpochs(groupId: string, recipients: readonly ActorPublicKey[]): Promise<WrapInput[]>;
   wrapsForActive(groupId: string, ids: readonly string[]): Promise<WrapInput[]>;
   sealLinkKeyring(groupId: string): Promise<{ sealed: Uint8Array; linkKey: string }>;
+  sealRoomKey(input: { roomId: string; groupId?: string }): Promise<{
+    roomKey: Uint8Array; ownerKeyCt: Uint8Array; groupKey: { epoch: number; ct: Uint8Array } | null;
+  }>;
+  openRoomKey(roomId: string): Promise<Uint8Array>;
 }
 
 export async function openE2eeActor(session: ActorSession, openings: ActorAccountOpenings = new Map()): Promise<E2eeActor> {
@@ -227,6 +233,35 @@ export async function openE2eeActor(session: ActorSession, openings: ActorAccoun
       await ring.sync();
       const { sealed, linkKey } = await sealInviteKeyring(groupId, ring.allEpochs(groupId));
       return { sealed, linkKey: toBase64Url(linkKey) };
+    },
+    async sealRoomKey({ roomId, groupId }: { roomId: string; groupId?: string }) {
+      const roomKey = generateSymmetricKeyBytes();
+      const ownerKeyCt = await sealRoomOwnerKey({
+        roomId, hostUserId: userId, roomKey, ownerKey: account.selfDataKey,
+      });
+      let groupKey: { epoch: number; ct: Uint8Array } | null = null;
+      if (groupId !== undefined) {
+        await ring.sync();
+        const epochs = ring.allEpochs(groupId);
+        const current = epochs[epochs.length - 1];
+        groupKey = {
+          epoch: current.epoch,
+          ct: await sealRoomGroupKey({
+            roomId, groupId, epoch: current.epoch, roomKey, epochKey: await importAeadKey(current.key),
+          }),
+        };
+      }
+      return { roomKey, ownerKeyCt, groupKey };
+    },
+    async openRoomKey(roomId: string) {
+      const wrap = actorRpcValue(await client.rpc("get_assignment_room_key", { p_room_id: roomId }), decodeLedgerRoomKey);
+      if (wrap.kind === "owner") {
+        return openRoomOwnerKey({ roomId, hostUserId: userId, ownerKey: account.selfDataKey, ct: fromPgBytea(wrap.ct) });
+      }
+      await ring.sync();
+      const epochKey = await ring.epochKey(wrap.groupId, wrap.epoch);
+      if (epochKey === null) throw new LedgerError("group_locked");
+      return openRoomGroupKey({ roomId, groupId: wrap.groupId, epoch: wrap.epoch, epochKey, ct: fromPgBytea(wrap.ct) });
     },
   };
 }

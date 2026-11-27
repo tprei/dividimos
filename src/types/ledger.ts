@@ -365,6 +365,11 @@ export type LedgerExpenseContext = {
   claimLinks: { guestId: string; generation: number }[];
 };
 
+/** Wrapped delivery of a room key: the host's owner wrap, or the target group's epoch wrap. */
+export type LedgerRoomKey =
+  | { kind: "owner"; ct: string }
+  | { kind: "group"; groupId: string; epoch: number; ct: string };
+
 export type ExpenseReadHealth = {
   invalidLatest: boolean;
   unsupported: boolean;
