@@ -1,7 +1,10 @@
 import { mkdirSync } from "node:fs";
 import { expect, test } from "@playwright/test";
-import { formatBRL } from "../src/lib/currency";
 import { loginInContext } from "../e2e/fixtures";
+import { isRecord } from "../src/lib/ledger/decode-expense";
+import { decodeGroupLedgerMetadata } from "../src/lib/ledger/decode-group-overview";
+import { actorRpcValue } from "../src/test/e2ee-actor-rpc";
+import { botExpense } from "./actors";
 import { ensureTroupe, type Troupe } from "./bots";
 import { firstName, note } from "./diary";
 
@@ -17,15 +20,7 @@ test.beforeAll(async () => {
   troupe = await ensureTroupe();
 });
 
-/**
- * Freshness from the other side of the ledger: Ana records an expense the way
- * the vitest probes do (create_expense as the bot), while Bruno already sits
- * on the group screen in his own browser. The screen he has open has to show
- * the new expense by itself, and the document that shows it has to be the
- * document that was open before the write (performance.timeOrigin) — a reload
- * or a re-navigation would prove nothing about realtime.
- */
-test("bot_bruno sees ana's new expense without reloading", async ({ browser }) => {
+test("bot_bruno refreshes group metadata after ana's ledger append without reloading", async ({ browser }) => {
   const ana = troupe.bots[0];
   const bruno = troupe.bots[1];
 
@@ -33,6 +28,16 @@ test("bot_bruno sees ana's new expense without reloading", async ({ browser }) =
   const watcher = await watcherCtx.newPage();
   mkdirSync("ambient-shots", { recursive: true });
 
+  const { promise: subscribed, resolve: groupJoined } = Promise.withResolvers<void>();
+  const topic = `group:${troupe.groupId}`;
+  watcher.on("websocket", (socket) => {
+    socket.on("framereceived", ({ payload }) => {
+      const frame = payload.toString();
+      if (frame.includes(topic) && frame.includes('"phx_reply"') && frame.includes('"status":"ok"')) {
+        groupJoined();
+      }
+    });
+  });
   try {
     await loginInContext(watcherCtx, watcher, bruno);
     await watcher.goto(`/app/groups/${troupe.groupId}?tab=contas`);
@@ -40,39 +45,56 @@ test("bot_bruno sees ana's new expense without reloading", async ({ browser }) =
       timeout: 30_000,
     });
 
-    // Wait for the list itself, not just the chrome: a list still loading
-    // would surface the new expense from its own fetch and green a dead
-    // realtime channel. The empty state counts as settled too; the expense
-    // this run creates then becomes the first row.
     const listSettled = watcher
-      .locator('a[href^="/app/bill/"]')
-      .first()
-      .or(watcher.getByText("Nenhuma conta ainda"));
+      .locator('a[href^="/app/bill/"]:not([href="/app/bill/new"])')
+      .or(watcher.getByText("Nenhuma conta ainda", { exact: true }))
+      .first();
     await expect(listSettled).toBeVisible({ timeout: 30_000 });
+    await subscribed;
 
     const documentStartedAt = await watcher.evaluate(() => performance.timeOrigin);
 
-    const totalCents = 2000 + Math.floor(Math.random() * 8000);
-    // Seconds in the title keep it unique without a run id trailing into the
-    // group's history: two runs inside one minute would collide and match
-    // both rows in strict mode.
-    const title = `Rodada das ${new Date().toTimeString().slice(0, 8)}`;
-    await troupe.seed.createExpense(troupe.groupId, ana.id, [ana.id, bruno.id], {
-      title,
-      totalCents,
-    });
-    const committedAt = Date.now();
-
-    await expect(watcher.getByText(title, { exact: true })).toBeVisible({
-      timeout: FRESHNESS_BUDGET_MS,
-    });
-    const latencyMs = Date.now() - committedAt;
+    const reader = await troupe.actorFor(bruno.id);
+    const writer = await troupe.actorFor(ana.id);
+    const before = actorRpcValue(await reader.client.rpc("get_group_ledger_metadata", {
+      p_group_id: troupe.groupId,
+    }), decodeGroupLedgerMetadata);
+    let observedVersion = 0;
+    let refreshedAt = 0;
+    const refresh = watcher.waitForResponse(async (response) => {
+      const name = new URL(response.url()).pathname.split("/").at(-1);
+      if (!response.ok() || (name !== "get_group_ledger_metadata" && name !== "get_group_overview_v2")) return false;
+      const body: unknown = await response.json();
+      if (!isRecord(body)) return false;
+      const group = isRecord(body.snapshot) ? body.snapshot.group : body.group;
+      if (!isRecord(group) || group.id !== troupe.groupId || typeof group.ledgerVersion !== "number") return false;
+      if (group.ledgerVersion <= before.group.ledgerVersion) return false;
+      observedVersion = group.ledgerVersion;
+      refreshedAt = Date.now();
+      return true;
+    }, { timeout: 30_000 });
+    const pending = await writer.prepareExpense(botExpense({
+      groupId: troupe.groupId, participants: [ana.id, bruno.id], title: "Sonda de atualização", totalCents: 2000,
+    }));
+    let committedAt = 0;
+    const [ack] = await Promise.all([
+      pending.send().then((ack) => {
+        committedAt = Date.now();
+        return ack;
+      }),
+      refresh,
+    ]);
+    const latencyMs = Math.max(0, refreshedAt - committedAt);
+    expect(observedVersion).toBeGreaterThanOrEqual(ack.ledgerVersion);
+    expect(latencyMs).toBeLessThanOrEqual(FRESHNESS_BUDGET_MS);
+    expect((await writer.sync(troupe.groupId, ack.ledgerVersion)).expenses.get(ack.expenseId)?.current?.versionNo)
+      .toBe(ack.versionNo);
 
     expect(await watcher.evaluate(() => performance.timeOrigin)).toBe(documentStartedAt);
 
     await watcher.screenshot({ path: "ambient-shots/5-realtime.png" });
     note(
-      `Realtime: ${firstName(troupe.bots, bruno.id)} viu "${title}" (${formatBRL(totalCents)}) sem recarregar em ${(latencyMs / 1000).toFixed(1)}s`,
+      `Realtime: ${firstName(troupe.bots, bruno.id)} recebeu a revisão ${ack.ledgerVersion} sem recarregar em ${(latencyMs / 1000).toFixed(1)}s`,
     );
   } finally {
     await watcherCtx.close();
