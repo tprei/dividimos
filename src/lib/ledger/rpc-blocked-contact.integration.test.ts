@@ -1,22 +1,27 @@
 import { describe, expect, it } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { decodeInviteLink, decodeMutationAck } from "@/lib/ledger/decode";
+import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import {
   authenticateAs,
+  createE2eeActor,
   createExpense,
   createGroup,
+  createGroupArgs,
   createGroupWithMembers,
   createTestUser,
   createTestUsers,
+  dmArgs,
   equalSplitPayload,
+  expectMembershipDenied,
   expectRpcError,
+  inviteArgs,
+  linkArgs,
+  rpcDecoded,
   withPg,
+  type TestUser,
 } from "@/test/integration-helpers";
-
-interface DmHandle {
-  groupId: string;
-  created: boolean;
-}
 
 type RpcResult<T> = { data: T | null; error: { message: string } | null };
 
@@ -40,11 +45,20 @@ async function rpcErrorCode(
   return expectRpcError(Promise.resolve(client.rpc(fn, args)));
 }
 
-async function openDm(
-  client: SupabaseClient,
-  otherId: string,
-): Promise<DmHandle> {
-  return rpcOk<DmHandle>(client, "get_or_create_dm", { p_user_id: otherId });
+async function openDm(actor: TestUser, otherId: string) {
+  return rpcDecoded(authenticateAs(actor), "get_or_create_dm", await dmArgs(actor, otherId), decodeMutationAck);
+}
+
+async function expectBlockedDm(actor: TestUser, otherId: string, groupId?: string) {
+  const client = authenticateAs(actor);
+  const args = await dmArgs(actor, otherId);
+  await expectMembershipDenied(() => client.rpc("get_or_create_dm", args), "member_excluded", groupId ?? args.p_group_id);
+}
+
+async function createLink(actor: TestUser, groupId: string) {
+  const { args, linkKey } = await linkArgs(actor, groupId);
+  const { token } = await rpcDecoded(authenticateAs(actor), "create_invite_link", args, decodeInviteLink);
+  return { token, linkKey };
 }
 
 async function countRows(query: string, params: unknown[]): Promise<number> {
@@ -58,19 +72,14 @@ describe.skipIf(!isIntegrationTestReady)("blocked contact — direct messages", 
   it("denies new and existing DMs in both directions", async () => {
     const [ana, bruno] = await createTestUsers(2);
     const anaClient = authenticateAs(ana);
-    const brunoClient = authenticateAs(bruno);
 
-    const dm = await openDm(anaClient, bruno.id);
+    const dm = await openDm(ana, bruno.id);
     expect(dm.created).toBe(true);
 
     await rpcOk(anaClient, "block_user", { p_user_id: bruno.id });
 
-    expect(
-      await rpcErrorCode(anaClient, "get_or_create_dm", { p_user_id: bruno.id }),
-    ).toBe("member_excluded");
-    expect(
-      await rpcErrorCode(brunoClient, "get_or_create_dm", { p_user_id: ana.id }),
-    ).toBe("member_excluded");
+    await expectBlockedDm(ana, bruno.id, dm.groupId);
+    await expectBlockedDm(bruno, ana.id, dm.groupId);
 
     const existing = await countRows(
       "select count(*)::text as count from public.groups where id = $1 and kind = 'dm'",
@@ -82,7 +91,7 @@ describe.skipIf(!isIntegrationTestReady)("blocked contact — direct messages", 
   it("denies new DM messages after a block while a retry replays the stored ack", async () => {
     const [ana, bruno] = await createTestUsers(2);
     const anaClient = authenticateAs(ana);
-    const dm = await openDm(anaClient, bruno.id);
+    const dm = await openDm(ana, bruno.id);
 
     const firstClientId = crypto.randomUUID();
     const first = await rpcOk<{ id: string }>(anaClient, "send_message", {
@@ -121,19 +130,14 @@ describe.skipIf(!isIntegrationTestReady)("blocked contact — direct messages", 
   it("does not clear a declined DM opt-out on blocked outreach", async () => {
     const [ana, bruno] = await createTestUsers(2);
     const anaClient = authenticateAs(ana);
-    const brunoClient = authenticateAs(bruno);
 
-    const dm = await openDm(brunoClient, ana.id);
+    const dm = await openDm(bruno, ana.id);
     await rpcOk(anaClient, "decline_invitation", { p_group_id: dm.groupId });
 
     await rpcOk(anaClient, "block_user", { p_user_id: bruno.id });
 
-    expect(
-      await rpcErrorCode(anaClient, "get_or_create_dm", { p_user_id: bruno.id }),
-    ).toBe("member_excluded");
-    expect(
-      await rpcErrorCode(brunoClient, "get_or_create_dm", { p_user_id: ana.id }),
-    ).toBe("member_excluded");
+    await expectBlockedDm(ana, bruno.id);
+    await expectBlockedDm(bruno, ana.id);
 
     const optOuts = await withPg(async (client) => {
       const result = await client.query<{ user_id: string; other_user_id: string }>(
@@ -148,17 +152,14 @@ describe.skipIf(!isIntegrationTestReady)("blocked contact — direct messages", 
   it("unblocking does not override an outstanding DM decline", async () => {
     const [ana, bruno] = await createTestUsers(2);
     const anaClient = authenticateAs(ana);
-    const brunoClient = authenticateAs(bruno);
 
-    const dm = await openDm(brunoClient, ana.id);
+    const dm = await openDm(bruno, ana.id);
     await rpcOk(anaClient, "decline_invitation", { p_group_id: dm.groupId });
 
     await rpcOk(anaClient, "block_user", { p_user_id: bruno.id });
     await rpcOk(anaClient, "unblock_user", { p_user_id: bruno.id });
 
-    expect(
-      await rpcErrorCode(brunoClient, "get_or_create_dm", { p_user_id: ana.id }),
-    ).toBe("member_excluded");
+    await expectBlockedDm(bruno, ana.id);
 
     const optOuts = await withPg(async (client) => {
       const result = await client.query<{ user_id: string; other_user_id: string }>(
@@ -174,7 +175,7 @@ describe.skipIf(!isIntegrationTestReady)("blocked contact — direct messages", 
     const [ana, bruno, carol] = await createTestUsers(3);
     const anaClient = authenticateAs(ana);
     const carolClient = authenticateAs(carol);
-    const groupId = await createGroupWithMembers(ana, [bruno, carol], "Grupo aberto");
+    const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno, carol], name: "Grupo aberto" });
 
     await rpcOk(anaClient, "block_user", { p_user_id: bruno.id });
 
@@ -185,7 +186,7 @@ describe.skipIf(!isIntegrationTestReady)("blocked contact — direct messages", 
     });
     expect(sent.id).toBeTruthy();
 
-    const dm = await openDm(anaClient, carol.id);
+    const dm = await openDm(ana, carol.id);
     expect(dm.created).toBe(true);
     await rpcOk(carolClient, "accept_invitation", { p_group_id: dm.groupId });
     await rpcOk(carolClient, "send_message", {
@@ -197,7 +198,7 @@ describe.skipIf(!isIntegrationTestReady)("blocked contact — direct messages", 
 
   it("delivers a group message live to everyone except members who blocked its sender", async () => {
     const [ana, bruno, carol] = await createTestUsers(3);
-    const groupId = await createGroupWithMembers(ana, [bruno, carol], "Grupo ao vivo");
+    const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno, carol], name: "Grupo ao vivo" });
     await rpcOk(authenticateAs(ana), "block_user", { p_user_id: bruno.id });
 
     const sent = await rpcOk<{ id: string }>(authenticateAs(bruno), "send_message", {
@@ -225,49 +226,36 @@ describe.skipIf(!isIntegrationTestReady)("blocked contact — invitations", () =
     const anaClient = authenticateAs(ana);
     const brunoClient = authenticateAs(bruno);
 
-    const reinviteGroup = await createGroup(ana, "Reconvite", [bruno.id]);
+    const reinvite = await createKeyedGroup({ owner: ana, accepted: [], invited: [bruno], name: "Reconvite" });
     await rpcOk(anaClient, "remove_member", {
-      p_group_id: reinviteGroup.groupId,
+      p_group_id: reinvite,
       p_user_id: bruno.id,
     });
 
-    const retryGroup = await createGroup(ana, "Re_tentativa", []);
-    await rpcOk(anaClient, "invite_member", {
-      p_group_id: retryGroup.groupId,
-      p_user_id: bruno.id,
-    });
+    const retry = await createKeyedGroup({ owner: ana, accepted: [], name: "Re_tentativa" });
+    const retryArgs = await inviteArgs(ana, retry, bruno.id);
+    await rpcDecoded(anaClient, "invite_member", retryArgs, decodeMutationAck);
 
-    const brunoGroup = await createGroup(bruno, "Do bruno", []);
+    const brunoGroup = await createKeyedGroup({ owner: bruno, accepted: [], name: "Do bruno" });
 
     await rpcOk(anaClient, "block_user", { p_user_id: bruno.id });
 
-    expect(
-      await rpcErrorCode(anaClient, "invite_member", {
-        p_group_id: reinviteGroup.groupId,
-        p_user_id: bruno.id,
-      }),
-    ).toBe("member_excluded");
-    const retryAck = await rpcOk<{ eventId: number | null }>(anaClient, "invite_member", {
-      p_group_id: retryGroup.groupId,
-      p_user_id: bruno.id,
-    });
+    const reinviteArgs = await inviteArgs(ana, reinvite, bruno.id);
+    await expectMembershipDenied(() => anaClient.rpc("invite_member", reinviteArgs), "member_excluded", reinvite);
+    const retryAck = await rpcDecoded(anaClient, "invite_member", retryArgs, decodeMutationAck);
     expect(retryAck.eventId).toBeNull();
-    expect(
-      await rpcErrorCode(brunoClient, "invite_member", {
-        p_group_id: brunoGroup.groupId,
-        p_user_id: ana.id,
-      }),
-    ).toBe("member_excluded");
+    const inverse = await inviteArgs(bruno, brunoGroup, ana.id);
+    await expectMembershipDenied(() => brunoClient.rpc("invite_member", inverse), "member_excluded", brunoGroup);
 
     const exclusions = await countRows(
       "select count(*)::text as count from public.group_member_exclusions where group_id = $1 and user_id = $2",
-      [reinviteGroup.groupId, bruno.id],
+      [reinvite, bruno.id],
     );
     expect(exclusions).toBe(1);
 
     const invitations = await countRows(
       "select count(*)::text as count from public.group_members where group_id = $1 and user_id = $2",
-      [retryGroup.groupId, bruno.id],
+      [retry, bruno.id],
     );
     expect(invitations).toBe(1);
   });
@@ -275,16 +263,12 @@ describe.skipIf(!isIntegrationTestReady)("blocked contact — invitations", () =
   it("returns state errors before the contact refusal", async () => {
     const [ana, bruno] = await createTestUsers(2);
     const anaClient = authenticateAs(ana);
-    const groupId = await createGroupWithMembers(ana, [bruno], "Grupo estados");
+    const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno], name: "Grupo estados" });
 
     await rpcOk(anaClient, "block_user", { p_user_id: bruno.id });
 
-    expect(
-      await rpcErrorCode(anaClient, "invite_member", {
-        p_group_id: groupId,
-        p_user_id: bruno.id,
-      }),
-    ).toBe("already_member");
+    const args = await inviteArgs(ana, groupId, bruno.id);
+    await expectMembershipDenied(() => anaClient.rpc("invite_member", args), "already_member", groupId);
     expect(
       await rpcErrorCode(anaClient, "send_nudge", {
         p_group_id: groupId,
@@ -298,12 +282,8 @@ describe.skipIf(!isIntegrationTestReady)("blocked contact — invitations", () =
     const anaClient = authenticateAs(ana);
     await rpcOk(anaClient, "block_user", { p_user_id: bruno.id });
 
-    expect(
-      await rpcErrorCode(anaClient, "create_group", {
-        p_name: "Festa",
-        p_member_ids: [carol.id, bruno.id],
-      }),
-    ).toBe("member_excluded");
+    const args = await createGroupArgs(ana, "Festa", [carol.id, bruno.id]);
+    await expectMembershipDenied(() => anaClient.rpc("create_group", args), "member_excluded", args.p_group_id);
 
     const residue = await withPg(async (client) => {
       const groups = await client.query<{ count: string }>(
@@ -333,33 +313,16 @@ describe.skipIf(!isIntegrationTestReady)("blocked contact — invitations", () =
     const anaClient = authenticateAs(ana);
     await rpcOk(anaClient, "block_user", { p_user_id: bruno.id });
 
-    expect(
-      await rpcErrorCode(anaClient, "create_group", {
-        p_name: "Lotado",
-        p_member_ids: Array.from({ length: 51 }, () => crypto.randomUUID()),
-      }),
-    ).toBe("invalid_argument");
+    const full = await createGroupArgs(ana, "Lotado", Array.from({ length: 51 }, () => crypto.randomUUID()));
+    await expectMembershipDenied(() => anaClient.rpc("create_group", full), "invalid_argument", full.p_group_id);
+    const missing = await createGroupArgs(ana, "Sem perfil", [notOnboarded.id]);
+    await expectMembershipDenied(() => anaClient.rpc("create_group", missing), "user_not_found", missing.p_group_id);
+    const mixed = await createGroupArgs(ana, "Misturado", [bruno.id, notOnboarded.id]);
+    await expectMembershipDenied(() => anaClient.rpc("create_group", mixed), "user_not_found", mixed.p_group_id);
 
-    expect(
-      await rpcErrorCode(anaClient, "create_group", {
-        p_name: "Sem perfil",
-        p_member_ids: [notOnboarded.id],
-      }),
-    ).toBe("user_not_found");
-    expect(
-      await rpcErrorCode(anaClient, "create_group", {
-        p_name: "Misturado",
-        p_member_ids: [bruno.id, notOnboarded.id],
-      }),
-    ).toBe("user_not_found");
-
-    const groupId = await createGroup(ana, "Convite sem perfil", []);
-    expect(
-      await rpcErrorCode(anaClient, "invite_member", {
-        p_group_id: groupId.groupId,
-        p_user_id: notOnboarded.id,
-      }),
-    ).toBe("user_not_found");
+    const groupId = await createKeyedGroup({ owner: ana, accepted: [], name: "Convite sem perfil" });
+    const invite = await inviteArgs(ana, groupId, notOnboarded.id);
+    await expectMembershipDenied(() => anaClient.rpc("invite_member", invite), "user_not_found", groupId);
   });
 });
 
@@ -422,16 +385,12 @@ describe.skipIf(!isIntegrationTestReady)("blocked contact — nudges", () => {
 describe.skipIf(!isIntegrationTestReady)("blocked contact — authorization first", () => {
   it("checks group membership before contact policy", async () => {
     const [ana, bruno, dave] = await createTestUsers(3);
-    const groupId = await createGroupWithMembers(ana, [bruno], "Grupo fechado");
+    const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno], name: "Grupo fechado" });
     const daveClient = authenticateAs(dave);
     await rpcOk(daveClient, "block_user", { p_user_id: bruno.id });
 
-    expect(
-      await rpcErrorCode(daveClient, "invite_member", {
-        p_group_id: groupId,
-        p_user_id: bruno.id,
-      }),
-    ).toBe("not_a_member");
+    const invite = await inviteArgs(ana, groupId, bruno.id);
+    await expectMembershipDenied(() => daveClient.rpc("invite_member", invite), "not_a_member", groupId);
     expect(
       await rpcErrorCode(daveClient, "send_message", {
         p_client_id: crypto.randomUUID(),
@@ -451,12 +410,11 @@ describe.skipIf(!isIntegrationTestReady)("blocked contact — authorization firs
 describe.skipIf(!isIntegrationTestReady)("blocked contact — joining paths", () => {
   it("refuses a stale invitation once the inviter blocks the invitee", async () => {
     const [ana, bruno] = await createTestUsers(2);
-    const { groupId } = await createGroup(ana, "Grupo do convite", [bruno.id]);
+    const groupId = await createKeyedGroup({ owner: ana, accepted: [], invited: [bruno], name: "Grupo do convite" });
     await rpcOk(authenticateAs(ana), "block_user", { p_user_id: bruno.id });
 
-    expect(
-      await rpcErrorCode(authenticateAs(bruno), "accept_invitation", { p_group_id: groupId }),
-    ).toBe("member_excluded");
+    await expectMembershipDenied(() => authenticateAs(bruno).rpc("accept_invitation", { p_group_id: groupId }),
+      "member_excluded", groupId);
     expect(
       await countRows(
         "select count(*) from group_members where group_id = $1 and user_id = $2 and status = 'invited'",
@@ -467,12 +425,11 @@ describe.skipIf(!isIntegrationTestReady)("blocked contact — joining paths", ()
 
   it("clears the invitee's pending invitation when the invitee blocks the inviter", async () => {
     const [ana, bruno] = await createTestUsers(2);
-    const { groupId } = await createGroup(ana, "Grupo do convite", [bruno.id]);
+    const groupId = await createKeyedGroup({ owner: ana, accepted: [], invited: [bruno], name: "Grupo do convite" });
     await rpcOk(authenticateAs(bruno), "block_user", { p_user_id: ana.id });
 
-    expect(
-      await rpcErrorCode(authenticateAs(bruno), "accept_invitation", { p_group_id: groupId }),
-    ).toBe("not_invited");
+    await expectMembershipDenied(() => authenticateAs(bruno).rpc("accept_invitation", { p_group_id: groupId }),
+      "not_invited", groupId);
     expect(
       await countRows(
         "select count(*) from group_members where group_id = $1 and user_id = $2",
@@ -483,23 +440,17 @@ describe.skipIf(!isIntegrationTestReady)("blocked contact — joining paths", ()
 
   it("refuses every invite link into the blocker's own group", async () => {
     const [ana, bruno, carol] = await createTestUsers(3);
-    const groupId = await createGroupWithMembers(ana, [carol], "Grupo do link");
-    const anaLink = await rpcOk<{ token: string }>(authenticateAs(ana), "create_invite_link", {
-      p_group_id: groupId,
-    });
+    const groupId = await createKeyedGroup({ owner: ana, accepted: [carol], name: "Grupo do link" });
+    const anaLink = await createLink(ana, groupId);
     await rpcOk(authenticateAs(ana), "block_user", { p_user_id: bruno.id });
-    const brunoClient = authenticateAs(bruno);
+    const { client: brunoClient } = await createE2eeActor(bruno);
 
-    expect(await rpcErrorCode(brunoClient, "join_via_link", { p_token: anaLink.token })).toBe(
-      "member_excluded",
-    );
+    await expectMembershipDenied(() => brunoClient.rpc("join_via_link", { p_token: anaLink.token }),
+      "member_excluded", groupId);
 
-    const carolLink = await rpcOk<{ token: string }>(authenticateAs(carol), "create_invite_link", {
-      p_group_id: groupId,
-    });
-    expect(await rpcErrorCode(brunoClient, "join_via_link", { p_token: carolLink.token })).toBe(
-      "member_excluded",
-    );
+    const carolLink = await createLink(carol, groupId);
+    await expectMembershipDenied(() => brunoClient.rpc("join_via_link", { p_token: carolLink.token }),
+      "member_excluded", groupId);
     expect(
       await countRows(
         "select count(*) from group_invite_links where group_id = $1 and use_count > 0",
@@ -516,13 +467,11 @@ describe.skipIf(!isIntegrationTestReady)("blocked contact — joining paths", ()
 
   it("still admits a user blocked only by a non-creator member through the creator's link", async () => {
     const [ana, bruno, carol] = await createTestUsers(3);
-    const groupId = await createGroupWithMembers(ana, [carol], "Grupo aberto");
+    const groupId = await createKeyedGroup({ owner: ana, accepted: [carol], name: "Grupo aberto" });
     await rpcOk(authenticateAs(carol), "block_user", { p_user_id: bruno.id });
-    const anaLink = await rpcOk<{ token: string }>(authenticateAs(ana), "create_invite_link", {
-      p_group_id: groupId,
-    });
+    const link = await createLink(ana, groupId);
 
-    await rpcOk(authenticateAs(bruno), "join_via_link", { p_token: anaLink.token });
+    await (await createE2eeActor(bruno)).joinViaLink(link);
     expect(
       await countRows(
         "select count(*) from group_members where group_id = $1 and user_id = $2 and status = 'accepted'",
