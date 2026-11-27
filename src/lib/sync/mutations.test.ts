@@ -1307,6 +1307,7 @@ describe("mutations", () => {
     });
 
     it("seals the keyring into a new link and hands back its fragment key", async () => {
+      useAppStore.setState({ me: ME });
       const linkKey = new Uint8Array(32).fill(7);
       const sealed = Uint8Array.of(1, 2, 3);
       vi.mocked(inviteLinkKeyring).mockResolvedValueOnce({ linkKey, sealed, epoch: 1 });
@@ -1325,6 +1326,18 @@ describe("mutations", () => {
         expect.any(Function),
       );
       expect(created.linkKey).toBe(toBase64Url(linkKey));
+      expect(created.sealedAt).toEqual({ groupId: "g1", epoch: 1 });
+    });
+
+    it.each(["invite", "claim"])("does not return a late %s credential after an account switch", async (kind) => {
+      useAppStore.setState({ me: ME });
+      vi.mocked(rpc).mockImplementationOnce(async () => {
+        advanceAuthGeneration();
+        return { groupId: "g1", token: "gst1_issued", expiresAt: null, maxUses: null };
+      });
+      const issued = kind === "invite" ? createInviteLink("g1", null, null)
+        : createGuestClaimToken({ guestId: "guest", groupId: "g1" });
+      await expect(issued).rejects.toMatchObject({ code: "unauthenticated" });
     });
 
     it("reads the preview before joining and opens the link's keyring after a fresh join", async () => {
@@ -1793,7 +1806,7 @@ describe("mutations", () => {
       const link = { groupId: "g1", token: "tok123", expiresAt: null, maxUses: null };
       vi.mocked(rpc).mockResolvedValueOnce(link);
       const createdLink = await createInviteLink("g1", null, null);
-      expect(createdLink).toEqual({ ...link, linkKey: null });
+      expect(createdLink).toEqual({ ...link, linkKey: null, sealedAt: null });
 
       vi.mocked(rpc).mockResolvedValueOnce({ groupId: "g1" });
       await deactivateInviteLink("g1");
@@ -1822,6 +1835,7 @@ describe("mutations", () => {
       expect(user).toEqual(found);
       expect(fetchMock).toHaveBeenCalledWith("/api/users/lookup?handle=amigo");
 
+      useAppStore.setState({ me: ME });
       vi.mocked(rpc).mockResolvedValueOnce({ token: "gst1_abc", expiresAt: "2026-09-18T00:00:00Z" });
       const issued = await createGuestClaimToken({ guestId: "guest-1", groupId: "g1" });
       expect(issued).toEqual({ token: "gst1_abc", expiresAt: "2026-09-18T00:00:00Z", linkKey: null, sealedAt: null });

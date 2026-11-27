@@ -7,6 +7,7 @@ import { deleteExpense } from "@/lib/sync/mutations";
 import { createGuestClaimToken } from "@/lib/sync/mutations-group";
 import { refreshExpense } from "@/lib/sync/refresh";
 import { expenseReadKey, useAppStore } from "@/stores/app-store";
+import { useKeyStore } from "@/stores/key-store";
 import type { ExpenseDetail as ExpenseDetailType, GroupSnapshot, Me } from "@/types/ledger";
 
 const routerMock = vi.hoisted(() => ({
@@ -256,6 +257,7 @@ function seedStore(
 
 beforeEach(() => {
   useAppStore.getState().reset();
+  useKeyStore.setState({ status: "ready" });
   vi.clearAllMocks();
   vi.mocked(refreshExpense).mockResolvedValue(undefined);
   window.localStorage.clear();

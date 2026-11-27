@@ -367,38 +367,48 @@ export function dmErrorMessage(error: unknown): string {
   return ledgerErrorMessage(error);
 }
 
-export type CreatedInviteLink = InviteLink & { linkKey: string | null };
+export type CreatedInviteLink = InviteLink & Pick<CachedClaimToken, "linkKey" | "sealedAt">;
 
 function assertLinkGeneration(auth: number, isCurrent?: () => boolean): void {
   if (getAuthGeneration() !== auth || isCurrent?.() === false) throw new LedgerError("unauthenticated");
 }
 
-/** Mints a link whose fragment key opens the group's keyring; groups without a keyring get no key. */
-export function createInviteLink(
-  groupId: string,
-  expiresAt: string | null,
-  maxUses: number | null,
-): Promise<CreatedInviteLink> {
-  return withCurrentEpoch(groupId, () => mintInviteLink(groupId, expiresAt, maxUses));
+function issuerGuard(): () => void {
+  const owner = useAppStore.getState().me?.id;
+  const auth = getAuthGeneration();
+  if (!owner) throw new LedgerError("unauthenticated");
+  return () => {
+    assertLinkGeneration(auth);
+    if (useAppStore.getState().me?.id !== owner) throw new LedgerError("unauthenticated");
+  };
 }
 
-async function mintInviteLink(
+/** Mints a link whose fragment key opens the group's keyring; groups without a keyring get no key. */
+export async function createInviteLink(
   groupId: string,
   expiresAt: string | null,
   maxUses: number | null,
 ): Promise<CreatedInviteLink> {
-  const keyring = await inviteLinkKeyring(groupId);
-  const options = { p_expires_at: expiresAt ?? undefined, p_max_uses: maxUses ?? undefined };
-  if (keyring === null) {
-    const link = await rpc("create_invite_link", { p_group_id: groupId, ...options }, decodeInviteLink);
-    return { ...link, linkKey: null };
-  }
-  const link = await rpc(
-    "create_invite_link",
-    { p_group_id: groupId, p_sealed_keyring: toPgBytea(keyring.sealed), ...options },
-    decodeInviteLink,
-  );
-  return { ...link, linkKey: toBase64Url(keyring.linkKey) };
+  const assertIssuer = issuerGuard();
+  const issued = await withCurrentEpoch(groupId, async () => {
+    assertIssuer();
+    const keyring = await inviteLinkKeyring(groupId);
+    assertIssuer();
+    const link = await rpc("create_invite_link", {
+      p_group_id: groupId,
+      p_expires_at: expiresAt ?? undefined,
+      p_max_uses: maxUses ?? undefined,
+      ...(keyring === null ? {} : { p_sealed_keyring: toPgBytea(keyring.sealed) }),
+    }, decodeInviteLink);
+    assertIssuer();
+    return {
+      ...link,
+      linkKey: keyring === null ? null : toBase64Url(keyring.linkKey),
+      sealedAt: keyring === null ? null : { groupId, epoch: keyring.epoch },
+    };
+  });
+  assertIssuer();
+  return issued;
 }
 
 export async function deactivateInviteLink(groupId: string): Promise<void> {
@@ -552,26 +562,26 @@ export async function lookupUserByHandle(
 }
 
 /** Mints a claim link; a guest of a keyringed group gets the keyring sealed under the link's fragment key. */
-export function createGuestClaimToken(input: { guestId: string; groupId: string }): Promise<IssuedGuestClaim> {
-  return withCurrentEpoch(input.groupId, () => mintGuestClaimToken(input));
-}
-
-async function mintGuestClaimToken(input: { guestId: string; groupId: string }): Promise<IssuedGuestClaim> {
-  const keyring = await inviteLinkKeyring(input.groupId);
-  if (keyring === null) {
-    const issued = await rpc("create_guest_claim_token", { p_guest_id: input.guestId }, decodeGuestClaimToken);
-    return { ...issued, linkKey: null, sealedAt: null };
-  }
-  const issued = await rpc(
-    "create_guest_claim_token",
-    { p_guest_id: input.guestId, p_sealed_keyring: toPgBytea(keyring.sealed) },
-    decodeGuestClaimToken,
-  );
-  return {
-    ...issued,
-    linkKey: toBase64Url(keyring.linkKey),
-    sealedAt: { groupId: input.groupId, epoch: keyring.epoch },
-  };
+export async function createGuestClaimToken(input: { guestId: string; groupId: string }): Promise<IssuedGuestClaim> {
+  const { guestId, groupId } = input;
+  const assertIssuer = issuerGuard();
+  const result = await withCurrentEpoch(groupId, async () => {
+    assertIssuer();
+    const keyring = await inviteLinkKeyring(groupId);
+    assertIssuer();
+    const issued = await rpc("create_guest_claim_token", {
+      p_guest_id: guestId,
+      ...(keyring === null ? {} : { p_sealed_keyring: toPgBytea(keyring.sealed) }),
+    }, decodeGuestClaimToken);
+    assertIssuer();
+    return {
+      ...issued,
+      linkKey: keyring === null ? null : toBase64Url(keyring.linkKey),
+      sealedAt: keyring === null ? null : { groupId, epoch: keyring.epoch },
+    };
+  });
+  assertIssuer();
+  return result;
 }
 
 export async function revokeGuestClaimToken(guestId: string): Promise<void> {

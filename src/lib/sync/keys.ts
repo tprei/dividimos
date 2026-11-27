@@ -1192,7 +1192,7 @@ export async function withCurrentEpoch<T>(groupId: string, write: () => Promise<
   try {
     return await write();
   } catch (error) {
-    if (!(error instanceof LedgerError)) throw error;
+    if (getAuthGeneration() !== auth || !(error instanceof LedgerError)) throw error;
     if (error.code === "epoch_rotation_required") await rotateGroupIfRequired(groupId);
     else if (error.code === "stale_epoch") await syncKeyrings();
     else throw error;

@@ -13,8 +13,17 @@ import {
 } from "@/components/ui/dialog";
 import { useClientOnly } from "@/hooks/use-client-only";
 import { useKeyedWhatsAppShare } from "@/hooks/use-keyed-whatsapp-share";
-import { buildClaimUrl, type ClaimCredential } from "@/lib/claim-qr";
-import { clearClaimToken, readClaimTokenEntry, writeClaimToken } from "@/lib/claim-token-cache";
+import { buildClaimUrl } from "@/lib/claim-qr";
+import {
+  clearClaimToken,
+  readClaimTokenEntry,
+  readyOwnerId,
+  writeClaimToken,
+  type CachedClaimToken,
+} from "@/lib/claim-token-cache";
+import { useAppStore } from "@/stores/app-store";
+import { useKeyStore } from "@/stores/key-store";
+import { getAuthGeneration } from "@/lib/sync/client";
 import { formatBRL } from "@/lib/currency";
 import { ledgerErrorMessage } from "@/lib/sync/errors";
 import { createGuestClaimToken, revokeGuestClaimToken } from "@/lib/sync/mutations-group";
@@ -26,6 +35,11 @@ import type { GuestParticipant } from "@/types/ledger";
 import { haptics } from "@/hooks/use-haptics";
 
 const CLAIM_QR_OPTIONS = { width: 200, margin: 1, color: { dark: "#1a1d2e", light: "#ffffff" } };
+
+/** The account entitled to this device's claim cache right now, or null after a switch or lock. */
+function sessionClaimOwner(): string | null {
+  return readyOwnerId({ status: useKeyStore.getState().status, userId: useAppStore.getState().me?.id ?? null });
+}
 
 interface GuestInviteDialogProps {
   open: boolean;
@@ -48,8 +62,10 @@ export function GuestInviteDialog({
 }: GuestInviteDialogProps) {
   const canShare = useClientOnly(isShareSupported);
   const shareKeyed = useKeyedWhatsAppShare(open);
-  const [credential, setCredential] = useState<ClaimCredential | null>(null);
-  const [expiresAt, setExpiresAt] = useState<string | null>(null);
+  const [entry, setEntry] = useState<CachedClaimToken | null>(null);
+  const keyStatus = useKeyStore((s) => s.status);
+  const meId = useAppStore((s) => s.me?.id ?? null);
+  const ownerId = readyOwnerId({ status: keyStatus, userId: meId });
   const [working, setWorking] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [qrOpen, setQrOpen] = useState(false);
@@ -57,64 +73,66 @@ export function GuestInviteDialog({
 
 
   const issue = useCallback(async () => {
-    if (inFlightRef.current) return;
+    const owner = ownerId;
+    const auth = getAuthGeneration();
+    if (inFlightRef.current || owner === null) return;
     inFlightRef.current = true;
     setWorking(true);
     try {
       const next = await createGuestClaimToken({ guestId: guest.id, groupId });
-      writeClaimToken(guest.id, next);
-      setCredential({ token: next.token, linkKey: next.linkKey });
-      setExpiresAt(next.expiresAt);
+      if (sessionClaimOwner() !== owner || getAuthGeneration() !== auth) return;
+      writeClaimToken(guest.id, owner, next);
+      setEntry(next);
       setConfirming(false);
       await refreshExpense(expenseId);
     } catch (error) {
-      toast.error(ledgerErrorMessage(error));
+      if (sessionClaimOwner() === owner && getAuthGeneration() === auth) toast.error(ledgerErrorMessage(error));
     } finally {
       inFlightRef.current = false;
       setWorking(false);
     }
-  }, [guest.id, groupId, expenseId]);
+  }, [guest.id, groupId, expenseId, ownerId]);
 
   const revoke = useCallback(async () => {
-    if (inFlightRef.current) return;
+    const owner = ownerId;
+    const auth = getAuthGeneration();
+    if (inFlightRef.current || owner === null) return;
     inFlightRef.current = true;
     setWorking(true);
     try {
       await revokeGuestClaimToken(guest.id);
+      if (sessionClaimOwner() !== owner || getAuthGeneration() !== auth) return;
       clearClaimToken(guest.id);
-      setCredential(null);
-      setExpiresAt(null);
+      setEntry(null);
       setConfirming(false);
       await refreshExpense(expenseId);
     } catch (error) {
-      toast.error(ledgerErrorMessage(error));
+      if (sessionClaimOwner() === owner && getAuthGeneration() === auth) toast.error(ledgerErrorMessage(error));
     } finally {
       inFlightRef.current = false;
       setWorking(false);
     }
-  }, [guest.id, expenseId]);
+  }, [guest.id, expenseId, ownerId]);
 
   useEffect(() => {
     if (!open) return;
     setConfirming(false);
     if (guest.claimedBy) {
-      clearClaimToken(guest.id);
-      setCredential(null);
-      setExpiresAt(null);
+      if (ownerId !== null) clearClaimToken(guest.id);
+      setEntry(null);
+      return;
+    }
+    if (ownerId === null) {
+      setEntry(null);
       return;
     }
     // Opening only reads the local cache: a popover boundary must never
     // generate or revoke a link on its own. Issuing is an explicit action.
-    const cached = readClaimTokenEntry(guest.id);
-    if (cached) {
-      setCredential({ token: cached.token, linkKey: cached.linkKey });
-      setExpiresAt(cached.expiresAt);
-    } else {
-      setCredential(null);
-      setExpiresAt(null);
-    }
-  }, [open, guest.id, guest.claimedBy]);
+    setEntry(readClaimTokenEntry(guest.id, ownerId));
+  }, [open, guest.id, guest.claimedBy, ownerId]);
 
+  const credential = entry !== null ? { token: entry.token, linkKey: entry.linkKey } : null;
+  const expiresAt = credential !== null && entry !== null ? entry.expiresAt : null;
   const claimUrl = credential ? buildClaimUrl(credential) : null;
   const keyed = credential !== null && credential.linkKey !== null;
   const canReplace = guest.claimedBy === null;

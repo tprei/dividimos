@@ -1,4 +1,5 @@
 import type { ClaimCredential } from "@/lib/claim-qr";
+import type { KeyStoreStatus } from "@/stores/key-store";
 
 const KEY_PREFIX = "dividimos:claim-token:";
 
@@ -10,6 +11,20 @@ export interface CachedClaimToken extends ClaimCredential {
   sealedAt: ClaimLinkSeal | null;
 }
 
+interface StoredClaimToken extends CachedClaimToken {
+  ownerId: string;
+}
+
+/** The account that may read or write claim tokens: only while its keys are unlocked. */
+export function readyOwnerId(state: { status: KeyStoreStatus; userId: string | null }): string | null {
+  return state.status === "ready" ? state.userId : null;
+}
+
+/** A keyed link is current only while its seal names the group's latest epoch; an unknown group fails closed. */
+export function isCurrentSeal(sealedAt: ClaimLinkSeal | null, epochs: Readonly<Record<string, number>>): boolean {
+  return sealedAt === null || epochs[sealedAt.groupId] === sealedAt.epoch;
+}
+
 function claimLinkSeal(value: unknown): ClaimLinkSeal | null {
   if (typeof value !== "object" || value === null) return null;
   if (!("groupId" in value) || typeof value.groupId !== "string") return null;
@@ -17,27 +32,29 @@ function claimLinkSeal(value: unknown): ClaimLinkSeal | null {
   return { groupId: value.groupId, epoch: value.epoch };
 }
 
-function cachedClaimToken(value: unknown): CachedClaimToken | null {
+function storedClaimToken(value: unknown): StoredClaimToken | null {
   if (typeof value !== "object" || value === null) return null;
+  if (!("ownerId" in value) || typeof value.ownerId !== "string") return null;
   if (!("token" in value) || typeof value.token !== "string") return null;
   if (!("expiresAt" in value) || typeof value.expiresAt !== "string") return null;
   // Entries written before claim links carried a key have no linkKey or sealedAt field.
   const linkKey = "linkKey" in value ? value.linkKey : null;
   if (linkKey !== null && typeof linkKey !== "string") return null;
   const sealedAt = "sealedAt" in value ? claimLinkSeal(value.sealedAt) : null;
-  return { token: value.token, linkKey, expiresAt: value.expiresAt, sealedAt };
+  return { ownerId: value.ownerId, token: value.token, linkKey, expiresAt: value.expiresAt, sealedAt };
 }
 
-function parseEntry(raw: string): CachedClaimToken | null {
+function parseEntry(raw: string): StoredClaimToken | null {
   try {
-    return cachedClaimToken(JSON.parse(raw));
+    return storedClaimToken(JSON.parse(raw));
   } catch {
     // A value from before the expiry was tracked is a bare token string.
     return null;
   }
 }
 
-export function readClaimTokenEntry(guestId: string): CachedClaimToken | null {
+/** Reads only a link its own account wrote; another account's row stays in place and reads as absent. */
+export function readClaimTokenEntry(guestId: string, ownerId: string): CachedClaimToken | null {
   let raw: string | null;
   try {
     raw = window.localStorage.getItem(KEY_PREFIX + guestId);
@@ -51,16 +68,14 @@ export function readClaimTokenEntry(guestId: string): CachedClaimToken | null {
     clearClaimToken(guestId);
     return null;
   }
-  return entry;
+  if (entry.ownerId !== ownerId) return null;
+  return { token: entry.token, linkKey: entry.linkKey, expiresAt: entry.expiresAt, sealedAt: entry.sealedAt };
 }
 
-export function readClaimToken(guestId: string): string | null {
-  return readClaimTokenEntry(guestId)?.token ?? null;
-}
-
-export function writeClaimToken(guestId: string, entry: CachedClaimToken): void {
+export function writeClaimToken(guestId: string, ownerId: string, entry: CachedClaimToken): void {
   try {
-    const stored: CachedClaimToken = {
+    const stored: StoredClaimToken = {
+      ownerId,
       token: entry.token,
       linkKey: entry.linkKey,
       expiresAt: entry.expiresAt,

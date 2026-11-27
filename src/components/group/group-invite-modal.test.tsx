@@ -10,6 +10,8 @@ import {
   deactivateInviteLink,
   type CreatedInviteLink,
 } from "@/lib/sync/mutations-group";
+import { useAppStore } from "@/stores/app-store";
+import type { Me } from "@/types/ledger";
 import {
   isContactPickerSupported,
   pickContacts,
@@ -46,6 +48,7 @@ const groupName = "Viagem";
 
 beforeEach(() => {
   vi.clearAllMocks();
+  useAppStore.setState({ me: ME });
   Object.defineProperty(navigator, "clipboard", {
     configurable: true,
     value: {
@@ -56,9 +59,21 @@ beforeEach(() => {
   vi.mocked(keyedWhatsAppUsesShareSheet).mockReturnValue(false);
 });
 
-const readyLink = { groupId, token: "tok123", expiresAt: null, maxUses: null, linkKey: null };
+const readyLink = { groupId, token: "tok123", expiresAt: null, maxUses: null, linkKey: null, sealedAt: null };
 const LINK_KEY = "A".repeat(43);
-const keyedLink = { ...readyLink, linkKey: LINK_KEY };
+const keyedLink = { ...readyLink, linkKey: LINK_KEY, sealedAt: { groupId, epoch: 1 } };
+const ME: Me = {
+  id: "user-me",
+  handle: "me_user",
+  name: "Eu Mesmo",
+  avatarUrl: null,
+  isBot: false,
+  email: "me@example.com",
+  pixKeyType: "email",
+  pixKeyHint: "me@example.com",
+  onboarded: true,
+  notificationPreferences: { expenses: true, settlements: true, nudges: true },
+};
 
 /** Opens the modal and loads contacts through the picker, as a user would. */
 async function renderWithContacts(contacts: { name: string; phone: string }[], link: CreatedInviteLink = readyLink) {
@@ -92,13 +107,7 @@ describe("GroupInviteModal", () => {
   });
 
   it("generates an invite link and draws the QR code on open", async () => {
-    const { promise, resolve } = Promise.withResolvers<{
-      groupId: string;
-      token: string;
-      expiresAt: string | null;
-      maxUses: number | null;
-      linkKey: string | null;
-    }>();
+    const { promise, resolve } = Promise.withResolvers<CreatedInviteLink>();
 
     vi.mocked(createInviteLink).mockReturnValue(promise);
 
@@ -113,13 +122,7 @@ describe("GroupInviteModal", () => {
 
     expect(screen.getByText("Gerando link...")).toBeInTheDocument();
 
-    resolve({
-      groupId,
-      token: "tok123",
-      expiresAt: null,
-      maxUses: null,
-      linkKey: LINK_KEY,
-    });
+    resolve(keyedLink);
 
     await waitFor(() => {
       expect(createInviteLink).toHaveBeenCalledWith(
@@ -137,13 +140,7 @@ describe("GroupInviteModal", () => {
   });
 
   it("copies the invite link to the clipboard", async () => {
-    vi.mocked(createInviteLink).mockResolvedValue({
-      groupId,
-      token: "tok123",
-      expiresAt: null,
-      maxUses: null,
-      linkKey: LINK_KEY,
-    });
+    vi.mocked(createInviteLink).mockResolvedValue(keyedLink);
 
     render(
       <GroupInviteModal
@@ -166,13 +163,7 @@ describe("GroupInviteModal", () => {
   });
 
   it("deactivates the link and allows generating a new one", async () => {
-    vi.mocked(createInviteLink).mockResolvedValue({
-      groupId,
-      token: "tok123",
-      expiresAt: null,
-      maxUses: null,
-      linkKey: null,
-    });
+    vi.mocked(createInviteLink).mockResolvedValue(readyLink);
     vi.mocked(deactivateInviteLink).mockResolvedValue(undefined);
 
     render(
@@ -197,13 +188,7 @@ describe("GroupInviteModal", () => {
     });
 
     // Clica em gerar novo link
-    vi.mocked(createInviteLink).mockResolvedValueOnce({
-      groupId,
-      token: "tok456",
-      expiresAt: null,
-      maxUses: null,
-      linkKey: null,
-    });
+    vi.mocked(createInviteLink).mockResolvedValueOnce(readyLink);
 
     await userEvent.click(screen.getByRole("button", { name: "Gerar novo link" }));
 
@@ -211,6 +196,17 @@ describe("GroupInviteModal", () => {
       expect(createInviteLink).toHaveBeenCalledTimes(2);
       expect(screen.getByText("Desativar link")).toBeInTheDocument();
     });
+  });
+
+  it("clears the issued link when the signed-in account changes", async () => {
+    vi.mocked(createInviteLink).mockResolvedValue(keyedLink);
+    render(<GroupInviteModal open={true} onClose={vi.fn()} groupId={groupId} groupName={groupName} />);
+    await screen.findByText("Desativar link");
+
+    useAppStore.setState({ me: { ...ME, id: "user-b" } });
+
+    expect(await screen.findByText("Este link não pode mais ser usado aqui. Gere um novo para compartilhar.")).toBeInTheDocument();
+    expect(screen.queryByText("Desativar link")).not.toBeInTheDocument();
   });
 
   it("shows an error message when link creation fails", async () => {
@@ -232,13 +228,7 @@ describe("GroupInviteModal", () => {
   });
 
   it("opens WhatsApp with a formatted message", async () => {
-    vi.mocked(createInviteLink).mockResolvedValue({
-      groupId,
-      token: "tok123",
-      expiresAt: null,
-      maxUses: null,
-      linkKey: null,
-    });
+    vi.mocked(createInviteLink).mockResolvedValue(readyLink);
 
     render(
       <GroupInviteModal
