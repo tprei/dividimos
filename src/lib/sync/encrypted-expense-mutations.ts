@@ -6,7 +6,7 @@ import { LedgerError } from "./errors";
 import type { ExpenseAppendAck } from "./ledger-append-args";
 import { decodeLedgerExpenseContext } from "./ledger-wire";
 import { appendExpenseDeletion, appendExpenseEdit, appendExpenseRestore, appendNewExpense } from "./ledger-write";
-import { notify, rollbackAndReconcile } from "./mutations";
+import { notify, rollbackAndReconcile } from "./mutation-outcome";
 
 export type ExpenseMutationAck = MutationAck & { expenseId: string; versionNo: number };
 

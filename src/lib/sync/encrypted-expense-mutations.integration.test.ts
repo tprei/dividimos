@@ -6,8 +6,8 @@ import { decodeGroupOverviewV2 } from "@/lib/ledger/decode-group-overview";
 import type { ExpenseFact } from "@/lib/ledger/model";
 import { createExpense, deleteExpense, editExpense, restoreExpense } from "@/lib/sync/encrypted-expense-mutations";
 import { refreshLedgerExpense, refreshLedgerProjection } from "@/lib/sync/encrypted-ledger-refresh";
-import { notify } from "@/lib/sync/mutations";
-import type * as Mutations from "@/lib/sync/mutations";
+import { notify } from "@/lib/sync/mutation-outcome";
+import type * as MutationOutcome from "@/lib/sync/mutation-outcome";
 import { useAppStore } from "@/stores/app-store";
 import { dispatchInOrder, forceLockContentionRace } from "@/test/db-race-barrier";
 import type { E2eeActor } from "@/test/e2ee-actor";
@@ -44,7 +44,7 @@ vi.mock("@/lib/sync/client", async () => {
   };
 });
 
-vi.mock("@/lib/sync/mutations", async (importOriginal) => ({ ...(await importOriginal<typeof Mutations>()), notify: vi.fn() }));
+vi.mock("@/lib/sync/mutation-outcome", async (importOriginal) => ({ ...(await importOriginal<typeof MutationOutcome>()), notify: vi.fn() }));
 
 async function signIn(actor: E2eeActor): Promise<void> {
   browser.auth += 1;

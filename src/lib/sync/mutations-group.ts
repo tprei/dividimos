@@ -636,7 +636,7 @@ export async function lookupUserByHandle(
 }
 
 /** Mints a claim link; a guest of a keyringed group gets the keyring sealed under the link's fragment key. */
-export async function createGuestClaimToken(input: { guestId: string; groupId: string }): Promise<IssuedGuestClaim> {
+export async function createPlaintextGuestClaimToken(input: { guestId: string; groupId: string }): Promise<IssuedGuestClaim> {
   const { guestId, groupId } = input;
   const assertIssuer = issuerGuard();
   const result = await withCurrentEpoch(groupId, async () => {
@@ -658,7 +658,7 @@ export async function createGuestClaimToken(input: { guestId: string; groupId: s
   return result;
 }
 
-export async function revokeGuestClaimToken(guestId: string): Promise<void> {
+export async function revokePlaintextGuestClaimToken(guestId: string): Promise<void> {
   await rpc("revoke_guest_claim_token", { p_guest_id: guestId }, decodeGuestId);
 }
 
@@ -666,7 +666,7 @@ export async function revokeGuestClaimToken(guestId: string): Promise<void> {
  * Claims a guest and, when the claim link carried its key, opens the sealed
  * keyring the claim preview returned so the group reads at once.
  */
-export async function claimGuest(
+export async function claimPlaintextGuest(
   credential: ClaimCredential,
   { keyring, isCurrent }: { keyring: SealedLinkKeyring | null; isCurrent?: () => boolean },
 ): Promise<MutationAck> {
@@ -737,3 +737,8 @@ export function clearPendingVendorChargeCancellations(): void {
   inFlightVendorChargeCancellations.clear();
   pendingVendorChargeCancellationDrain = null;
 }
+
+export {
+  createPlaintextGuestClaimToken as createGuestClaimToken, revokePlaintextGuestClaimToken as revokeGuestClaimToken,
+  claimPlaintextGuest as claimGuest,
+};

@@ -25,7 +25,7 @@ import {
 import { useAppStore } from "@/stores/app-store";
 import { getAuthGeneration, getSupabase, rpc } from "./client";
 import { LedgerError, type LedgerErrorCode } from "./errors";
-import { notify } from "./mutations";
+import { notify } from "./mutation-outcome";
 import { refreshGroup } from "./refresh";
 import { ensureSessionAccountKeys, inviteeWraps, syncKeyrings, type WrapInput } from "./keys";
 

@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { generatePixCode, generateSelfPixCode, PixRequestError } from "./pix";
+import {
+  generatePlaintextPixCode as generatePixCode,
+  generatePlaintextSelfPixCode as generateSelfPixCode,
+  PixRequestError,
+} from "./pix";
 import { LedgerError } from "./errors";
 
 function jsonResponse(status: number, body: unknown): Response {

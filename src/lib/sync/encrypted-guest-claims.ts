@@ -25,7 +25,7 @@ import {
   syncKeyrings,
   withCurrentEpoch,
 } from "./keys";
-import { notify } from "./mutations";
+import { notify } from "./mutation-outcome";
 
 export type IssuedGuestClaim = CachedClaimToken;
 

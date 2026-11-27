@@ -17,7 +17,7 @@ import type {
 } from "@/types/ledger";
 
 import { rpc } from "./client";
-import { deleteExpense, editExpense } from "./mutations";
+import { deletePlaintextExpense as deleteExpense, editPlaintextExpense as editExpense } from "./mutations";
 
 vi.mock("@/lib/sync/client", () => ({
   rpc: vi.fn(),

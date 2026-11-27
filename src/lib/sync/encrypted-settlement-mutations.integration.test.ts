@@ -7,8 +7,8 @@ import type { LedgerFact } from "@/lib/ledger/model";
 import { advanceAuthGeneration } from "@/lib/sync/client";
 import { loadLedgerActivity, refreshLedgerProjection, refreshLedgerSettlement } from "@/lib/sync/encrypted-ledger-refresh";
 import { recordSettlement, voidSettlement } from "@/lib/sync/encrypted-settlement-mutations";
-import { notify } from "@/lib/sync/mutations";
-import type * as Mutations from "@/lib/sync/mutations";
+import { notify } from "@/lib/sync/mutation-outcome";
+import type * as MutationOutcome from "@/lib/sync/mutation-outcome";
 import { useAppStore } from "@/stores/app-store";
 import { forceLockContentionRace } from "@/test/db-race-barrier";
 import type { E2eeActor } from "@/test/e2ee-actor";
@@ -36,7 +36,7 @@ vi.mock("@supabase/ssr", () => ({
   }),
 }));
 
-vi.mock("@/lib/sync/mutations", async (importOriginal) => ({ ...(await importOriginal<typeof Mutations>()), notify: vi.fn() }));
+vi.mock("@/lib/sync/mutation-outcome", async (importOriginal) => ({ ...(await importOriginal<typeof MutationOutcome>()), notify: vi.fn() }));
 
 const DAY = "2026-11-26";
 

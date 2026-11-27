@@ -27,9 +27,7 @@ import {
   useAppStore,
 } from "@/stores/app-store";
 import type { Conversation, ExpenseSummary, GroupSnapshot, PageCursor, UserProfile } from "@/types/ledger";
-import type { AssignmentRoomAccessEntry, AssignmentRoomSummary } from "@/types/assignment-room";
 import { getAuthGeneration, rpc } from "./client";
-import { LedgerError } from "./errors";
 import {
   ACTIVITY_READ_KEY,
   beginRead,
@@ -40,6 +38,7 @@ import {
   readAttemptsNow,
   trackedRead,
 } from "./read-attempt";
+import { conversationArgs, evictDeniedSettlement, publishConversation, type ConversationPageCursors } from "./read-publish";
 
 export function readUserBlocks(): Promise<UserProfile[]> {
   return rpc("get_user_blocks", {}, (raw) => arrayOf(raw, [], decodeUserProfile));
@@ -92,10 +91,10 @@ function refreshStaleDetails(
         detail.expense.currentVersionNo !== summary.versionNo ||
         detail.expense.status !== summary.status
       ) {
-        void refreshExpense(detail.expense.id);
+        void refreshPlaintextExpense(detail.expense.id);
       }
     } else if (versionChanged) {
-      void refreshExpense(detail.expense.id);
+      void refreshPlaintextExpense(detail.expense.id);
     }
   }
 }
@@ -119,7 +118,7 @@ function refreshStaleSettlementDetails(
   for (const [id, settlement] of Object.entries(details)) {
     if (settlement.groupId !== groupId) continue;
     if (snapshotStatuses.get(id) === settlement.status) continue;
-    void refreshSettlement(id);
+    void refreshPlaintextSettlement(id);
   }
 }
 
@@ -178,11 +177,11 @@ async function executeRefreshGroup(groupId: string): Promise<void> {
   const conversation = useAppStore.getState().conversations[groupId];
   const loaded = conversation !== undefined && conversation.messages.length > 0;
   if (loaded && prevEventId !== null && snapshot.lastEventId > prevEventId) {
-    void loadConversation(groupId);
+    void loadPlaintextConversation(groupId);
   }
 }
 
-export function refreshGroup(groupId: string): Promise<void> {
+export function refreshPlaintextGroup(groupId: string): Promise<void> {
   return coalescedRead(groupReadKey(groupId), () => executeRefreshGroup(groupId));
 }
 
@@ -275,7 +274,7 @@ export function refreshMyOpenAssignmentRooms(): Promise<void> {
   return followUp;
 }
 
-export async function refreshExpense(expenseId: string): Promise<void> {
+export async function refreshPlaintextExpense(expenseId: string): Promise<void> {
   const key = expenseReadKey(expenseId);
   const attempt = beginRead(key);
   await trackedRead(
@@ -291,22 +290,7 @@ export async function refreshExpense(expenseId: string): Promise<void> {
   );
 }
 
-/**
- * A denial is a verdict about the record itself, so the cached copy must not
- * outlive it; other failures keep the cache behind a retry.
- */
-export function evictDeniedSettlement(settlementId: string, error: unknown): void {
-  if (!(error instanceof LedgerError)) return;
-  if (error.code !== "not_a_member" && error.code !== "settlement_not_found") return;
-  useAppStore.getState().patch((state) => {
-    if (!(settlementId in state.settlementDetails)) return {};
-    const settlementDetails = { ...state.settlementDetails };
-    delete settlementDetails[settlementId];
-    return { settlementDetails };
-  });
-}
-
-export function refreshSettlement(settlementId: string): Promise<void> {
+export function refreshPlaintextSettlement(settlementId: string): Promise<void> {
   const inFlight = inFlightSettlements.get(settlementId);
   if (inFlight) return inFlight;
 
@@ -334,7 +318,7 @@ export function refreshSettlement(settlementId: string): Promise<void> {
   return task;
 }
 
-export function refreshSharedSpending(userId: string): Promise<void> {
+export function refreshPlaintextSharedSpending(userId: string): Promise<void> {
   const inFlight = inFlightSharedSpending.get(userId);
   if (inFlight) return inFlight;
 
@@ -359,7 +343,7 @@ export function refreshSharedSpending(userId: string): Promise<void> {
   return task;
 }
 
-export async function loadMoreExpenses(groupId: string): Promise<void> {
+export async function loadMorePlaintextExpenses(groupId: string): Promise<void> {
   const list = useAppStore.getState().expenseLists[groupId];
   if (!list || list.complete || inFlightExpensePages.has(groupId)) {
     return;
@@ -408,7 +392,7 @@ export async function loadMoreExpenses(groupId: string): Promise<void> {
  * Cross-group history for the bills screen. Without a cursor this reseeds the
  * list from the newest page; with one it appends the next older page.
  */
-export async function loadMyExpenses(cursor?: PageCursor): Promise<void> {
+export async function loadMyPlaintextExpenses(cursor?: PageCursor): Promise<void> {
   const attempt = beginRead(MY_EXPENSES_READ_KEY);
   await trackedRead(
     MY_EXPENSES_READ_KEY,
@@ -429,7 +413,7 @@ export async function loadMyExpenses(cursor?: PageCursor): Promise<void> {
 
 const ACTIVITY_PAGE_SIZE = 50;
 
-export async function loadActivity(before?: number): Promise<void> {
+export async function loadPlaintextActivity(before?: number): Promise<void> {
   const attempt = beginRead(ACTIVITY_READ_KEY);
   await trackedRead(
     ACTIVITY_READ_KEY,
@@ -452,59 +436,12 @@ export async function loadActivity(before?: number): Promise<void> {
   );
 }
 
-export interface ConversationPageCursors {
-  messageBefore: PageCursor | null;
-  eventBefore: PageCursor | null;
-}
-
-export function conversationArgs(groupId: string, cursors?: ConversationPageCursors) {
-  return {
-    p_group_id: groupId,
-    p_message_before_created_at: cursors?.messageBefore?.createdAt ?? undefined,
-    p_message_before_id: cursors?.messageBefore?.id ?? undefined,
-    p_event_before_created_at: cursors?.eventBefore?.createdAt ?? undefined,
-    p_event_before_id:
-      cursors?.eventBefore === undefined || cursors.eventBefore === null
-        ? undefined
-        : Number(cursors.eventBefore.id),
-    p_limit: 50,
-  };
-}
-
-export function publishConversation(input: {
-  groupId: string;
-  cursors?: ConversationPageCursors;
-  conversation: Conversation;
-}): void {
-  useAppStore
-    .getState()
-    .applyConversation(input.groupId, {
-      kind: input.cursors === undefined ? "head" : "older",
-      envelope: input.conversation,
-    });
-  const summaries: AssignmentRoomSummary[] = [];
-  const access: AssignmentRoomAccessEntry[] = [];
-  for (const event of input.conversation.events) {
-    if (event.assignmentRoom === undefined || event.assignmentRoom === null) continue;
-    summaries.push(event.assignmentRoom);
-    if (event.assignmentRoomAccess !== undefined) {
-      access.push({ roomId: event.assignmentRoom.id, access: event.assignmentRoomAccess });
-    }
-  }
-  if (summaries.length > 0) {
-    useAppStore.getState().applyAssignmentRoomSummaries(summaries);
-  }
-  if (access.length > 0) {
-    useAppStore.getState().setAssignmentRoomAccess(access);
-  }
-}
-
 /**
  * Loads the newest page when no cursors are given, or the page strictly older
  * than each stream's cursor. Each stream is paged independently: exhausting
  * one says nothing about the other.
  */
-export async function loadConversation(
+export async function loadPlaintextConversation(
   groupId: string,
   cursors?: ConversationPageCursors,
 ): Promise<Conversation | null> {
@@ -536,3 +473,10 @@ export async function loadVendorCharges(cursor?: PageCursor): Promise<void> {
     (page) => useAppStore.getState().applyChargePage(page, cursor === undefined),
   );
 }
+
+export {
+  refreshPlaintextGroup as refreshGroup, refreshPlaintextExpense as refreshExpense,
+  refreshPlaintextSettlement as refreshSettlement, refreshPlaintextSharedSpending as refreshSharedSpending,
+  loadMorePlaintextExpenses as loadMoreExpenses, loadMyPlaintextExpenses as loadMyExpenses,
+  loadPlaintextActivity as loadActivity, loadPlaintextConversation as loadConversation,
+};

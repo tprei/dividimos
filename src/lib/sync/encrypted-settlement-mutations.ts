@@ -4,7 +4,7 @@ import { getAuthGeneration } from "./client";
 import { refreshLedgerProjection, refreshLedgerSettlement } from "./encrypted-ledger-refresh";
 import type { SettlementAppendAck } from "./ledger-append-args";
 import { appendSettlement, appendSettlementVoid } from "./ledger-write";
-import { notify, rollbackAndReconcile } from "./mutations";
+import { notify, rollbackAndReconcile } from "./mutation-outcome";
 
 export type SettlementMutationAck = MutationAck & { settlementId: string };
 
