@@ -230,6 +230,25 @@ describe("GroupMembersSection", () => {
     });
   });
 
+  it("warns before leaving or removing someone whose balance is still open", async () => {
+    const unsettled = snapshot({
+      balances: [
+        { kind: "user", participantId: creatorId, netCents: 500 },
+        { kind: "user", participantId: meId, netCents: -500 },
+      ],
+    });
+    const { unmount } = render(
+      <GroupMembersSection settingsOnly snapshot={unsettled} meId={meId} onDepart={vi.fn()} />,
+    );
+    await userEvent.click(screen.getByRole("button", { name: /Sair do grupo/ }));
+    expect(screen.getByText("Você ainda tem saldo nesse grupo. Acertem as contas antes de sair.")).toBeInTheDocument();
+    unmount();
+
+    render(<GroupMembersSection snapshot={unsettled} meId={creatorId} onDepart={vi.fn()} />);
+    await userEvent.click(screen.getByRole("button", { name: "Remover Eu Mesmo" }));
+    expect(screen.getByText("Eu Mesmo ainda tem saldo nesse grupo. Acertem as contas antes.")).toBeInTheDocument();
+  });
+
   it("lets the creator delete the group", async () => {
     vi.mocked(deleteGroup).mockResolvedValue(undefined);
     const onDepart = vi.fn();

@@ -79,13 +79,14 @@ async function countRows(query: string, params: unknown[]): Promise<number> {
   });
 }
 
+/** A dead link must also drop its sealed keyring, so a leaked token opens nothing. */
 async function linkIsActive(groupId: string, token: string): Promise<boolean> {
   return withPg(async (client) => {
-    const result = await client.query<{ is_active: boolean }>(
-      "select is_active from public.group_invite_links where group_id = $1 and token = $2",
+    const result = await client.query<{ live: boolean }>(
+      "select is_active or sealed_keyring is not null as live from public.group_invite_links where group_id = $1 and token = $2",
       [groupId, token],
     );
-    return result.rows[0]?.is_active ?? false;
+    return result.rows[0]?.live ?? false;
   });
 }
 

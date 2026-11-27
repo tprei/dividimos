@@ -25,7 +25,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { ledgerErrorMessage } from "@/lib/sync/errors";
-import { canDeleteGroup, groupArchiveAction } from "@/lib/group-lifecycle";
+import { canDeleteGroup, groupArchiveAction, myGroupNetCents } from "@/lib/group-lifecycle";
 import {
   archiveGroup,
   unarchiveGroup,
@@ -79,6 +79,8 @@ export function GroupMembersSection({ snapshot, meId, onDepart, settingsOnly = f
   const creatorId = snapshot.group.creatorId;
   const isCreator = meId === creatorId;
   const archiveAction = groupArchiveAction(snapshot, meId);
+  const leaverHasBalance = myGroupNetCents(snapshot, meId) !== 0;
+  const removedHasBalance = confirmRemove !== null && myGroupNetCents(snapshot, confirmRemove.userId) !== 0;
   const isAcceptedMember = snapshot.members.some(
     (m) => m.userId === meId && m.status === "accepted",
   );
@@ -345,7 +347,9 @@ export function GroupMembersSection({ snapshot, meId, onDepart, settingsOnly = f
         <PopoverContent anchor={confirmRemove?.anchor} align="end">
           <PopoverTitle>{confirmRemove?.pending ? "Cancelar convite?" : "Remover membro?"}</PopoverTitle>
           <PopoverDescription>
-            {confirmRemove?.pending ? `Cancelar o convite de ${confirmRemove.name}?` : `${confirmRemove?.name} perderá o acesso ao grupo.`}
+            {removedHasBalance
+              ? `${confirmRemove?.name} ainda tem saldo nesse grupo. Acertem as contas antes.`
+              : confirmRemove?.pending ? `Cancelar o convite de ${confirmRemove.name}?` : `${confirmRemove?.name} perderá o acesso ao grupo.`}
           </PopoverDescription>
           <Button variant="destructive" onClick={handleRemoveMember} disabled={removing}>
             {removing ? "Removendo…" : confirmRemove?.pending ? "Cancelar convite" : "Remover"}
@@ -363,7 +367,9 @@ export function GroupMembersSection({ snapshot, meId, onDepart, settingsOnly = f
           <DialogHeader>
             <DialogTitle>Sair do grupo</DialogTitle>
             <DialogDescription>
-              Tem certeza que deseja sair de <strong>{snapshot.group.name}</strong>? Você precisará de um novo convite para voltar.
+              {leaverHasBalance
+                ? "Você ainda tem saldo nesse grupo. Acertem as contas antes de sair."
+                : <>Tem certeza que deseja sair de <strong>{snapshot.group.name}</strong>? Você precisará de um novo convite para voltar.</>}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

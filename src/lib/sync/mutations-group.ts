@@ -10,6 +10,7 @@ import {
 import { CLAIM_TOKEN_RE, type ClaimCredential } from "@/lib/claim-qr";
 import type { CachedClaimToken } from "@/lib/claim-token-cache";
 import { fromBase64Url, fromPgBytea, toBase64Url, toPgBytea } from "@/lib/e2ee/bytes";
+import { myGroupNetCents } from "@/lib/group-lifecycle";
 import { getAuthGeneration, rpc, rpcVoid } from "@/lib/sync/client";
 import { LedgerError, ledgerErrorMessage, type LedgerErrorCode } from "@/lib/sync/errors";
 import {
@@ -221,8 +222,37 @@ export async function declineInvitation(groupId: string): Promise<MutationAck> {
   return ack;
 }
 
+/**
+ * The member's net in a fresh read of the group. It reads through
+ * refreshGroup, so the verdict comes from the same ledger the screens show.
+ * The server never checks nets, so routine departures consult this first.
+ */
+async function freshGroupNet(groupId: string, targetUserId: string): Promise<number> {
+  const auth = getAuthGeneration();
+  await refreshGroup(groupId);
+  if (getAuthGeneration() !== auth) throw new LedgerError("unauthenticated");
+  const snapshot = useAppStore.getState().groups[groupId];
+  if (snapshot === undefined) throw new LedgerError("group_not_found");
+  return myGroupNetCents(snapshot, targetUserId);
+}
+
+/** Null when the group could not be read just now; never a guessed zero. */
+export async function readGroupNetForConsent(
+  groupId: string,
+  targetUserId: string,
+): Promise<{ netCents: number | null }> {
+  return { netCents: await freshGroupNet(groupId, targetUserId).catch(() => null) };
+}
+
+async function assertSettledInGroup(groupId: string, userId: string): Promise<void> {
+  if ((await freshGroupNet(groupId, userId)) !== 0) throw new LedgerError("outstanding_balance");
+}
+
 export async function leaveGroup(groupId: string): Promise<MutationAck> {
   const generation = getAuthGeneration();
+  const meId = useAppStore.getState().me?.id;
+  if (meId === undefined) throw new LedgerError("unauthenticated");
+  await assertSettledInGroup(groupId, meId);
   const priorGroup = useAppStore.getState().groups[groupId];
   const rollback: RollbackStep[] = [];
   if (priorGroup) {
@@ -256,6 +286,7 @@ export async function leaveGroup(groupId: string): Promise<MutationAck> {
 }
 
 export async function removeMember(groupId: string, userId: string): Promise<MutationAck> {
+  await assertSettledInGroup(groupId, userId);
   const ack = await rpc("remove_member", { p_group_id: groupId, p_user_id: userId }, decodeMutationAck);
   void refreshGroup(groupId);
   // The removed member still holds the current key; the remover moves the group past it now.

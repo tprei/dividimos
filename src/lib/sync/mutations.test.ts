@@ -56,6 +56,7 @@ import {
   lookupUserByHandle,
   retryPendingVendorChargeCancellations,
   recordVendorCharge,
+  readGroupNetForConsent,
   removeMember,
   unarchiveGroup,
   updateProfile,
@@ -1574,6 +1575,7 @@ describe("mutations", () => {
       const pending = Promise.withResolvers<MutationAck>();
       vi.mocked(rpc).mockImplementationOnce(() => pending.promise);
       const leaving = leaveGroup("g1");
+      await vi.waitFor(() => expect(rpc).toHaveBeenCalledTimes(1));
 
       // The group disappears before the server answers.
       expect(useAppStore.getState().groups.g1).toBeUndefined();
@@ -1593,9 +1595,10 @@ describe("mutations", () => {
       const failing = Promise.withResolvers<MutationAck>();
       vi.mocked(rpc).mockImplementationOnce(() => failing.promise);
       const rollback = leaveGroup("g1");
+      await vi.waitFor(() => expect(rpc).toHaveBeenCalledTimes(2));
       expect(useAppStore.getState().groups.g1).toBeUndefined();
 
-      failing.reject(new LedgerError("outstanding_balance"));
+      failing.reject(new LedgerError("network"));
       await expect(rollback).rejects.toThrow();
       expect(useAppStore.getState().groups.g1).toEqual(snapshot);
       expect(useAppStore.getState().groupOrder).toEqual(["g1"]);
@@ -1611,6 +1614,7 @@ describe("mutations", () => {
       const failing = Promise.withResolvers<MutationAck>();
       vi.mocked(rpc).mockImplementationOnce(() => failing.promise);
       const leaving = leaveGroup("g1");
+      await vi.waitFor(() => expect(rpc).toHaveBeenCalledTimes(1));
 
       authState.generation += 1;
       useAppStore.getState().reset();
@@ -1618,7 +1622,43 @@ describe("mutations", () => {
 
       await expect(leaving).rejects.toThrow();
       expect(useAppStore.getState().groups).toEqual({});
-      expect(refreshGroup).not.toHaveBeenCalled();
+      expect(refreshGroup).toHaveBeenCalledTimes(1);
+    });
+
+    it("refuses to leave on a nonzero net or a failed fresh read before any request", async () => {
+      const snapshot: GroupSnapshot = {
+        ...makeGroupSnapshot("g1"),
+        balances: [
+          { kind: "user", participantId: ME.id, netCents: -500 },
+          { kind: "user", participantId: USER_2.id, netCents: 500 },
+        ],
+      };
+      useAppStore.setState({ hydrated: true, me: ME, groups: { g1: snapshot }, groupOrder: ["g1"] });
+
+      await expect(leaveGroup("g1")).rejects.toMatchObject({ code: "outstanding_balance" });
+      vi.mocked(refreshGroup).mockRejectedValueOnce(new LedgerError("network"));
+      await expect(leaveGroup("g1")).rejects.toMatchObject({ code: "network" });
+
+      expect(refreshGroup).toHaveBeenCalledWith("g1");
+      expect(rpc).not.toHaveBeenCalled();
+      expect(useAppStore.getState().groups.g1).toEqual(snapshot);
+    });
+
+    it("reads a member's fresh net, never guesses one after a failed read, and keeps an unsettled member", async () => {
+      const snapshot: GroupSnapshot = {
+        ...makeGroupSnapshot("g1"),
+        balances: [
+          { kind: "user", participantId: ME.id, netCents: -300 },
+          { kind: "user", participantId: USER_2.id, netCents: 300 },
+        ],
+      };
+      useAppStore.setState({ hydrated: true, me: ME, groups: { g1: snapshot }, groupOrder: ["g1"] });
+
+      await expect(readGroupNetForConsent("g1", USER_2.id)).resolves.toEqual({ netCents: 300 });
+      vi.mocked(refreshGroup).mockRejectedValueOnce(new LedgerError("network"));
+      await expect(readGroupNetForConsent("g1", USER_2.id)).resolves.toEqual({ netCents: null });
+      await expect(removeMember("g1", USER_2.id)).rejects.toMatchObject({ code: "outstanding_balance" });
+      expect(rpc).not.toHaveBeenCalled();
     });
 
     it("archives optimistically and applies the ack timestamp", async () => {
@@ -1902,6 +1942,7 @@ describe("mutations", () => {
       const conf = await confirmVendorCharge("vc-1");
       expect(conf.status).toBe("received");
 
+      useAppStore.setState({ me: ME, groups: { g1: makeGroupSnapshot("g1") }, groupOrder: ["g1"] });
       vi.mocked(rpc).mockResolvedValueOnce({ groupId: "g1", ledgerVersion: 1, eventId: 106 });
       await removeMember("g1", USER_2.id);
       expect(rotateGroupIfRequired).toHaveBeenCalledWith("g1");

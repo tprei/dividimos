@@ -2,10 +2,13 @@ import { describe, expect, it } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { decodeMutationAck } from "@/lib/ledger/decode";
 import { decodeLedgerBootstrap } from "@/lib/ledger/decode-group-overview";
+import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
+import { createKeyedGroup, expenseFact, lunchExpense } from "@/test/e2ee-actor-fixtures";
 import type { ActorPublicKey } from "@/test/e2ee-actor-keyring";
 import { isIntegrationTestReady, registerTestUser } from "@/test/integration-setup";
 import {
   authenticateAs,
+  createE2eeActor,
   createGroupArgs,
   createTestUser,
   createTestUsers,
@@ -267,37 +270,13 @@ describe.skipIf(!isIntegrationTestReady)(
       expect(bootAfter.groups.some((g) => g.group.id === groupId)).toBe(false);
     });
 
-    it("block_user keeps an invitation that already names the blocker on a bill, so decline can convert the share", async () => {
+    it("block_user keeps an invitation that already names the blocker on a bill, and decline leaves that share frozen", async () => {
       const [attacker, victim] = await createTestUsers(2);
-      const attackerClient = authenticateAs(attacker);
       const victimClient = authenticateAs(victim);
-
-      const { groupId } = await rpcOk<{ groupId: string }>(attackerClient, "create_group", {
-        p_name: "Conta com convite",
-        p_member_ids: [victim.id],
-      });
-      await rpcOk(attackerClient, "create_expense", {
-        p_client_id: crypto.randomUUID(),
-        p_group_id: groupId,
-        p_occurred_on: new Date().toISOString().slice(0, 10),
-        p_title: "Jantar",
-        p_merchant_name: null,
-        p_expense_type: "single_amount",
-        p_total_cents: 1000,
-        p_service_fee_bps: 0,
-        p_fixed_fee_cents: 0,
-        p_chave_acesso: null,
-        p_payload: {
-          items: [],
-          participants: [
-            { kind: "user", userId: attacker.id },
-            { kind: "user", userId: victim.id },
-          ],
-          shares: [0, 1000],
-          payers: [{ participantIndex: 0, amountCents: 1000 }],
-          itemAssignments: null,
-        },
-      });
+      const author = await createE2eeActor(attacker);
+      const groupId = await createKeyedGroup({ owner: attacker, accepted: [], invited: [victim], name: "Conta com convite" });
+      const expense = lunchExpense(groupId, [attacker.id, victim.id]);
+      await author.createExpense(expense);
 
       await rpcOk(victimClient, "block_user", { p_user_id: attacker.id });
 
@@ -312,14 +291,8 @@ describe.skipIf(!isIntegrationTestReady)(
 
       await rpcOk(victimClient, "decline_invitation", { p_group_id: groupId });
 
-      const victimBalance = await withPg(async (client) => {
-        const res = await client.query<{ count: string }>(
-          "select count(*)::text as count from public.group_balances where group_id = $1 and kind = 'user' and participant_id = $2",
-          [groupId, victim.id],
-        );
-        return Number(res.rows[0].count);
-      });
-      expect(victimBalance).toBe(0);
+      const { balances } = await expectActorsAgree([author], groupId, [expenseFact(expense)]);
+      expect(balances).toContainEqual({ kind: "user", participantId: victim.id, netCents: -800 });
     });
 
     it("keeps a pending DM intact across block and unblock so the DM works again", async () => {
