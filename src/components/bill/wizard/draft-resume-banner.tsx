@@ -12,7 +12,7 @@ export interface DraftResumeBannerProps {
   itemCount: number;
   totalCents: number;
   onContinue: () => void;
-  onDiscardRequest: () => void;
+  onDiscardRequest?: () => void;
 }
 
 export function DraftResumeBanner({
@@ -46,9 +46,11 @@ export function DraftResumeBanner({
         <Button variant="secondary" size="sm" onClick={onContinue}>
           Continuar
         </Button>
-        <Button variant="ghost" size="sm" onClick={onDiscardRequest}>
-          Descartar
-        </Button>
+        {onDiscardRequest ? (
+          <Button variant="ghost" size="sm" onClick={onDiscardRequest}>
+            Descartar
+          </Button>
+        ) : null}
       </div>
     </motion.div>
   );

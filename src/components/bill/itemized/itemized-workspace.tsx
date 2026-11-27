@@ -6,6 +6,7 @@ import { SectionContent, type SectionContentProps } from "@/components/bill/item
 import type { DetailsStepProps } from "@/components/bill/wizard/details-step";
 import type { ParticipantsStepProps } from "@/components/bill/wizard/participants-step";
 import { WizardFooter } from "@/components/bill/wizard/wizard-footer";
+import { SavePendingNotice } from "@/components/bill/wizard/save-pending-notice";
 import { WizardSteps } from "@/components/bill/wizard/wizard-steps";
 import type { ItemizedSectionKey } from "@/components/bill/itemized-bill-form";
 import { ScrollHint } from "@/components/shared/scroll-hint";
@@ -44,6 +45,8 @@ export interface ItemizedWorkspaceProps {
   isEditing: boolean;
   submitting: boolean;
   conflictBlocked?: boolean;
+  pendingSave?: boolean;
+  onDiscardRequest?: () => void;
 }
 
 export function ItemizedWorkspace({
@@ -72,9 +75,11 @@ export function ItemizedWorkspace({
   isEditing,
   submitting,
   conflictBlocked,
+  pendingSave = false,
+  onDiscardRequest,
 }: ItemizedWorkspaceProps) {
   const participantCount = participants.participants.length + participants.guests.length;
-  const current = ITEMIZED_SECTIONS.indexOf(section);
+  const current = pendingSave ? ITEMIZED_SECTIONS.length - 1 : ITEMIZED_SECTIONS.indexOf(section);
   const footerRef = useRef<HTMLDivElement | null>(null);
   const paidDiff = grandTotal - store.payers.reduce((sum, payer) => sum + payer.amountCents, 0);
   const stepBlockers = [
@@ -108,38 +113,41 @@ export function ItemizedWorkspace({
   return (
     <>
       <WizardSteps steps={STEP_LABELS} current={current} />
-      <SectionContent
-        viewerId={participants.me.id}
-        section={section}
-        details={{ ...details, participants }}
-        payment={payment}
-        items={store.items}
-        amountTexts={amountInputs}
-        invalidAmountIds={invalidAmountIds}
-        serviceFeeText={serviceFeeInput}
-        serviceFeeCents={serviceFeeCents}
-        fixedFees={fixedFees}
-        grandTotal={grandTotal}
-        participants={store.participants}
-        guests={store.guests}
-        splits={store.splits}
-        expandedId={expandedId}
-        onDescriptionChange={(itemId, description) => store.updateItem(itemId, { description })}
-        onAmountChange={onAmountChange}
-        onServiceFeeChange={onServiceFeeChange}
-        onRemoveItem={store.removeItem}
-        onAddItem={store.addItem}
-        onToggleItem={onToggleItem}
-        onSaveDivision={onSaveDivision}
-        onUnassign={store.unassignItem}
-        onCloseDivision={onCloseDivision}
-        onAssignSelected={onAssignSelected}
-      />
+      <div inert={pendingSave} className="contents">
+        <SectionContent
+          viewerId={participants.me.id}
+          section={ITEMIZED_SECTIONS[current]}
+          details={{ ...details, participants }}
+          payment={payment}
+          items={store.items}
+          amountTexts={amountInputs}
+          invalidAmountIds={invalidAmountIds}
+          serviceFeeText={serviceFeeInput}
+          serviceFeeCents={serviceFeeCents}
+          fixedFees={fixedFees}
+          grandTotal={grandTotal}
+          participants={store.participants}
+          guests={store.guests}
+          splits={store.splits}
+          expandedId={expandedId}
+          onDescriptionChange={(itemId, description) => store.updateItem(itemId, { description })}
+          onAmountChange={onAmountChange}
+          onServiceFeeChange={onServiceFeeChange}
+          onRemoveItem={store.removeItem}
+          onAddItem={store.addItem}
+          onToggleItem={onToggleItem}
+          onSaveDivision={onSaveDivision}
+          onUnassign={store.unassignItem}
+          onCloseDivision={onCloseDivision}
+          onAssignSelected={onAssignSelected}
+        />
+      </div>
       <div ref={footerRef} className="mt-auto">
+        {pendingSave ? <SavePendingNotice onDiscardRequest={onDiscardRequest} /> : null}
         {/* The start questions answer themselves; the footer waits for the people. */}
         {(current > 0 || details.progress.phase === "people") && (
           <WizardFooter
-            onBack={current > 0 ? () => onSectionChange(ITEMIZED_SECTIONS[current - 1]) : null}
+            onBack={current > 0 && !pendingSave ? () => onSectionChange(ITEMIZED_SECTIONS[current - 1]) : null}
             onContinue={() => (lastStep ? onSubmit() : onSectionChange(ITEMIZED_SECTIONS[current + 1]))}
             continueLabel={lastStep ? (isEditing ? "Salvar alterações" : "Salvar conta") : "Continuar"}
             disabled={blocked !== null}
