@@ -21,6 +21,8 @@ import { actorRpcValue, type ActorAccount, type ActorSession } from "./e2ee-acto
 
 export type PendingActorWrite<T> = { send(): Promise<T> };
 
+export type PreparedActorWrite<T, A> = PendingActorWrite<T> & { args: A };
+
 type WriterLedger = {
   sync(groupId: string, throughSeq?: number): Promise<GroupLedgerState>;
   history(expenseId: string): Promise<ExpenseHistory>;
@@ -126,7 +128,7 @@ export function createActorWriter({ client, userId }: ActorSession, account: Act
       receiptDigest: receipt === null ? undefined : await hmacSha256(account.receiptDigestKey, utf8(receipt)),
     });
     const send = async () => actorRpcValue(await client.rpc("append_expense_version", args), decodeExpenseAppendAck);
-    return { send, async confirm() {
+    return { args, send, async confirm() {
       if (!(write.kind === "create" && entry)) {
         assertValid(validateExpenseVersion(state, { ...metadata, money, moneyJson, signatureValid: true }));
       }
@@ -155,7 +157,7 @@ export function createActorWriter({ client, userId }: ActorSession, account: Act
     const money: SettlementMoneyV1 = { v: 1, amountCents, allowOverpay };
     const args = settlementArgs(await sealSettlement({ metadata, money, epochKey: key, signingKey }));
     const send = async () => actorRpcValue(await client.rpc("append_settlement", args), decodeSettlementAppendAck);
-    return { send, async confirm() {
+    return { args, send, async confirm() {
       if (![...state.settlements.values()].some((prior) => prior.operationId === operationId)) {
         assertValid(validateSettlement(state, { ...metadata, money, signatureValid: true }));
       }
@@ -177,7 +179,7 @@ export function createActorWriter({ client, userId }: ActorSession, account: Act
     };
     const args = settlementVoidArgs(await sealSettlementVoid({ metadata, signingKey }));
     const send = async () => actorRpcValue(await client.rpc("append_settlement_void", args), decodeSettlementVoidAck);
-    return { send, async confirm() {
+    return { args, send, async confirm() {
       assertValid(validateSettlementVoid(state, { ...metadata, signatureValid: true }));
       const ack = await send();
       const confirmed = await ledger.sync(groupId, ack.ledgerVersion);

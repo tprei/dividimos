@@ -139,7 +139,7 @@ describe.skipIf(!isIntegrationTestReady)("ledger locators and content versions",
     const { versionNo } = await owner.createExpense(guestExpense);
     const claim = await prepareActorClaim(owner, {
       groupId, guestId, versionNo, epoch: 1,
-      preview: JSON.stringify({ v: 1, displayName: "Convidada", expenseTitle: "Almoço", shareCents: 800 }),
+      preview: { v: 1, displayName: "Convidada", expenseTitle: "Almoço", shareCents: 800 },
     });
     await claim.send();
     await claim.send();
