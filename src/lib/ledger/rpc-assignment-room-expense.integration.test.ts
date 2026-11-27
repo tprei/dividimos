@@ -1,15 +1,28 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "@/types/database";
+import type { ExpensePayload } from "@/types/ledger";
+import { importAeadKey } from "@/lib/e2ee/aead";
+import { fromPgBytea } from "@/lib/e2ee/bytes";
+import { openRoomBill } from "@/lib/e2ee/room-bill";
+import { decodeAssignmentRoomLedgerCompletion } from "@/lib/ledger/decode-assignment-room";
+import { decodeLedgerExpenseContext } from "@/lib/sync/ledger-wire";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import {
   authenticateAs,
+  createE2eeActor,
   createGroupWithMembers,
   createTestUsers,
+  equalSplitPayload,
   expectRpcError,
   withPg,
   type TestUser,
 } from "@/test/integration-helpers";
+import type { RoomVersionInput } from "@/test/e2ee-actor";
+import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
+import { createKeyedGroup, lunchExpense } from "@/test/e2ee-actor-fixtures";
+import { anonymousVisitor, openActorRoom } from "@/test/e2ee-actor-room";
+import { actorRpcValue } from "@/test/e2ee-actor-rpc";
 import { assertLedgerInvariantsAfterEach } from "@/test/ledger-invariants";
 
 assertLedgerInvariantsAfterEach();
@@ -376,3 +389,132 @@ describe.skipIf(!isIntegrationTestReady)(
     });
   }
 );
+
+const LEDGER_HEADER = { title: "Prato compartilhado", occurredOn: "2026-09-19", serviceFeeBasisPoints: 0, fixedFeeCents: 0 };
+const LEDGER_ITEM = { description: "Prato", quantityMilliunits: 1_000, unitPriceCents: 100, totalPriceCents: 100 };
+
+async function finalizedLedgerRoom() {
+  const [ana, bruno] = await createTestUsers(2);
+  const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno] });
+  const [host, member] = await Promise.all([ana, bruno].map(createE2eeActor));
+  const anon = anonymousVisitor();
+  const room = await openActorRoom(host, {
+    hostName: ana.name, groupTarget: { kind: "existing", groupId }, header: LEDGER_HEADER, items: [LEDGER_ITEM],
+    named: [{ id: crypto.randomUUID(), displayName: bruno.name, userId: bruno.id }],
+  });
+  const seated = await room.join(member.client, bruno.name);
+  const guest = await room.join(anon, "Convidada");
+  await room.claim(0, [room.hostParticipantId, seated.participantId, guest.participantId]
+    .map((participantId) => ({ participantId, ticks: 40_000 })));
+  const prepared = await host.prepareRoomFinalize({
+    view: await room.close(), roomKey: room.roomKey, payers: [{ participantIndex: 0, amountCents: 100 }],
+  });
+  await prepared.send();
+  async function guestBill() {
+    const completion = actorRpcValue(await anon.rpc("get_assignment_room_ledger_completion", {
+      p_room_id: room.roomId, p_member_token: guest.memberToken,
+    }), decodeAssignmentRoomLedgerCompletion);
+    const { bill } = await openRoomBill({
+      roomId: room.roomId, key: await importAeadKey(room.roomKey), versionNo: completion.versionNo,
+      lifecycle: completion.lifecycle, ct: fromPgBytea(completion.billCt),
+    });
+    return { completion, bill };
+  }
+  function roomEdit(expectedVersionNo: number, split: Pick<ExpensePayload, "shares" | "itemAssignments">): RoomVersionInput {
+    return {
+      roomId: room.roomId, roomKey: room.roomKey, participantIndexes: prepared.participantIndexes,
+      bill: { ...prepared.bill, ...split },
+      write: { kind: "edit", input: {
+        groupId, expenseId: room.roomId, expectedVersionNo, header: prepared.header, payload: { ...prepared.payload, ...split },
+      } },
+    };
+  }
+  return { host, member, groupId, room, prepared, guestBill, roomEdit };
+}
+
+const EDITED_ASSIGNMENTS = [
+  { itemIndex: 0, participantIndex: 0, amountCents: 40 },
+  { itemIndex: 0, participantIndex: 1, amountCents: 30 },
+  { itemIndex: 0, participantIndex: 2, amountCents: 30 },
+];
+
+describe.skipIf(!isIntegrationTestReady)("encrypted recorded assignment room expense access", () => {
+  it("locates the room expense once and projects the host's current edit to room guests", async () => {
+    const { host, groupId, room, prepared, guestBill, roomEdit } = await finalizedLedgerRoom();
+    expect(actorRpcValue(await host.client.rpc("get_ledger_expense_context", { p_expense_id: room.roomId }), decodeLedgerExpenseContext))
+      .toEqual({ groupId, assignmentRoom: { id: room.roomId, hostUserId: host.userId }, claimLinks: [] });
+    expect(prepared.money.shares).toEqual([34, 33, 33]);
+
+    await (await host.prepareRoomVersion(roomEdit(1, { shares: [40, 30, 30], itemAssignments: EDITED_ASSIGNMENTS }))).send();
+    const edited = await guestBill();
+    expect(edited.completion).toMatchObject({ versionNo: 2, lifecycle: "active", action: { kind: "sign_in" } });
+    expect(edited.bill).toMatchObject({ status: "active", versionNo: 2, shares: [40, 30, 30], itemAssignments: EDITED_ASSIGNMENTS });
+    expect(JSON.stringify(edited.completion)).not.toContain(groupId);
+
+    await (await host.prepareRoomVersion(roomEdit(2, { shares: [40, 30, 30], itemAssignments: null }))).send();
+    expect((await guestBill()).bill).toMatchObject({ versionNo: 3, itemAssignments: null, shares: [40, 30, 30] });
+  });
+
+  it("reserves room expense versions for the host and serves the redacted deleted bill", async () => {
+    const { host, member, groupId, room, prepared, guestBill, roomEdit } = await finalizedLedgerRoom();
+    const hostEdit = await host.prepareRoomVersion(roomEdit(1, { shares: [40, 30, 30], itemAssignments: EDITED_ASSIGNMENTS }));
+    expect(await expectRpcError(member.client.rpc("append_room_expense_version", {
+      p_room_id: room.roomId, p_version: hostEdit.args, p_room_bill_ct: "\\xab",
+    }))).toBe("room_host_required");
+    const memberEdit = await member.prepareEdit({
+      groupId, expenseId: room.roomId, expectedVersionNo: 1, header: prepared.header, payload: prepared.payload,
+    });
+    expect(await expectRpcError(member.client.rpc("append_expense_version", memberEdit.args))).toBe("invalid_argument");
+    const flattened = roomEdit(1, { shares: [34, 33, 33], itemAssignments: null });
+    await expect(host.prepareRoomVersion({
+      ...flattened,
+      write: { kind: "edit", input: {
+        groupId, expenseId: room.roomId, expectedVersionNo: 1,
+        header: { ...prepared.header, expenseType: "single_amount" }, payload: { ...prepared.payload, items: [], itemAssignments: null },
+      } },
+    })).rejects.toMatchObject({ code: "invalid_payload" });
+
+    const roomBill = { roomId: room.roomId, roomKey: room.roomKey };
+    await (await host.prepareRoomVersion({
+      ...roomBill, participantIndexes: [],
+      bill: { ...prepared.bill, items: [], itemAssignments: null, participants: [], shares: [], payers: [], totalCents: 0 },
+      write: { kind: "lifecycle", lifecycle: "deleted", input: { groupId, expenseId: room.roomId } },
+    })).send();
+    expect((await guestBill()).bill).toMatchObject({
+      status: "deleted", versionNo: 2, items: [], participants: [], shares: [], payers: [], totalCents: 0,
+    });
+
+    const restore = await host.prepareRoomVersion({
+      ...roomBill, participantIndexes: prepared.participantIndexes, bill: prepared.bill,
+      write: { kind: "lifecycle", lifecycle: "active", input: { groupId, expenseId: room.roomId } },
+    });
+    expect(await expectRpcError(member.client.rpc("append_room_expense_version", {
+      p_room_id: room.roomId, p_version: restore.args, p_room_bill_ct: "\\xab",
+    }))).toBe("room_host_required");
+    await restore.send();
+    expect((await guestBill()).bill).toMatchObject({ status: "active", versionNo: 3, shares: [34, 33, 33] });
+    expect((await expectActorsAgree([host, member], groupId)).expenses)
+      .toEqual([expect.objectContaining({ expenseId: room.roomId, versionNo: 3, lifecycle: "active" })]);
+  });
+
+  it("keeps ordinary expense party edits unchanged", async () => {
+    const [ana, bruno] = await createTestUsers(2);
+    const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno] });
+    const [host, member] = await Promise.all([ana, bruno].map(createE2eeActor));
+    const common = lunchExpense(groupId, [ana.id, bruno.id]);
+    const header = { ...common.header, title: "Despesa comum", totalCents: 100 };
+    const payload = equalSplitPayload([ana.id, bruno.id], 100);
+    await host.createExpense({ ...common, header, payload });
+
+    const ack = await member.editExpense({
+      groupId, expenseId: common.expenseId, expectedVersionNo: 1,
+      header: { ...header, title: "Despesa comum corrigida" }, payload: { ...payload, shares: [40, 60] },
+    });
+    expect(ack.versionNo).toBe(2);
+    const { balances } = await expectActorsAgree([host, member], groupId);
+    expect(balances).toEqual(expect.arrayContaining([
+      { kind: "user", participantId: ana.id, netCents: 60 },
+      { kind: "user", participantId: bruno.id, netCents: -60 },
+    ]));
+  });
+});
