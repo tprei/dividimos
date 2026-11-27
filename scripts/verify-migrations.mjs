@@ -19,6 +19,14 @@
 // COMPLETE catalog equality with no upgrade exemptions. `compare` diffs two
 // catalog artifacts. Failures print `::error::<reason>` lines and exit 1.
 //
+// The populated fixture follows the reviewed LEDGER_TRANSITION_VERSIONS: refs
+// carrying none of them keep the ordinary fixture; otherwise the base must
+// carry the encrypted ledger capabilities and scripts/verify-ledger-fixture.ts
+// seeds encrypted finance through real actors. When the head adds reviewed
+// versions, `fresh` also upgrades such a populated base first, refuses clear
+// finance before any DDL (financial_rows_present), and requires the upgraded
+// catalog to equal the fresh one.
+//
 // `epoch` exists only for the exact manifest-authorized reset transition:
 // the CLI requires --trusted-main and reads the reviewed reset manifest from
 // that immutable ref, never from the PR checkout. Ordinary PRs verify with
@@ -38,6 +46,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { isDeepStrictEqual, promisify } from "node:util";
 import pg from "pg";
 import { createClient } from "@supabase/supabase-js";
+import { createServer } from "vite";
 import {
   manifestMismatches,
   readResetManifest,
@@ -57,7 +66,7 @@ const execFileP = promisify(execFile);
 /** @typedef {{label: string, kind: EpochEvidenceKind, format: string, value: unknown}} EpochEvidence */
 /** @typedef {{catalog: ApplicationCatalog, identities: FixtureIdentityMap, observations: FixtureObservation[], evidence: EpochEvidence[]}} EpochSideResult */
 /** @typedef {"fresh"|"upgrade"|"epoch"} VerificationMode */
-/** @typedef {{baseRef: string, headRef: string, mode: VerificationMode, artifactDirectory: string, keep?: boolean, cwd?: string, trustedMainRef?: string}} VerificationOptions */
+/** @typedef {{baseRef: string, headRef: string, mode: VerificationMode, artifactDirectory: string, keep?: boolean, cwd?: string, trustedMainRef?: string, transitionVersions?: readonly string[]}} VerificationOptions */
 
 const MIGRATIONS_DIR = "supabase/migrations";
 const CONFIG_PATH = "supabase/config.toml";
@@ -1159,6 +1168,141 @@ export function compareFixtureObservations(expected, actual) {
   }
   return failures.sort(compareStrings);
 }
+
+// Reviewed retirement versions of the encrypted ledger cutover (range
+// 20261102049000-20261102049499). Each retirement PR appends its own versions;
+// a pair whose refs carry none of them keeps the ordinary fixture.
+export const LEDGER_TRANSITION_VERSIONS = Object.freeze([]);
+// Additive schema versions whose RPCs the ledger fixture calls; a transition base
+// that lacks any of them cannot be verified and fails instead of skipping.
+export const LEDGER_FIXTURE_CAPABILITIES = Object.freeze([
+  "20261102030000", "20261102030400", "20261102040000", "20261102040050", "20261102040100",
+  "20261102040300", "20261102040500", "20261102040600", "20261102041000", "20261102041100",
+  "20261102041200", "20261102041300", "20261102044000", "20261102044100", "20261102044200",
+]);
+// The only observations a reviewed transition may remove: the retired clear
+// finance tables and the clear Pix columns, each empty before the drop.
+export const LEDGER_RETIRED_LABELS = Object.freeze([
+  "db:count:guest_credentials.claim_tokens",
+  "db:count:public.expense_versions",
+  "db:count:public.expenses",
+  "db:count:public.group_balances",
+  "db:count:public.guests",
+  "db:count:public.settlements",
+  "db:clear-pix:public.users.pix_key_encrypted",
+  "db:clear-pix:public.users.pix_key_hint",
+  "db:clear-pix:public.users.pix_key_type",
+]);
+
+/**
+ * Chooses the populated fixture from the reviewed transition versions the two
+ * refs carry. `retiring` lists the reviewed versions only the head carries.
+ *
+ * @param {MigrationFile[]} baseFiles
+ * @param {MigrationFile[]} headFiles
+ * @param {readonly string[]} [transitionVersions]
+ * @returns {{fixture: "ordinary"|"ledger", retiring: string[]}}
+ */
+export function selectVerificationFixture(baseFiles, headFiles, transitionVersions = LEDGER_TRANSITION_VERSIONS) {
+  const baseVersions = new Set(baseFiles.map((file) => file.version));
+  const headVersions = new Set(headFiles.map((file) => file.version));
+  if (!transitionVersions.some((version) => baseVersions.has(version) || headVersions.has(version))) {
+    return { fixture: "ordinary", retiring: [] };
+  }
+  const missing = LEDGER_FIXTURE_CAPABILITIES.filter((version) => !baseVersions.has(version));
+  if (missing.length > 0) {
+    throw new Error(
+      `the base lacks the encrypted ledger capabilities ${missing.join(", ")}; the reviewed ledger transition cannot be verified from it`,
+    );
+  }
+  return {
+    fixture: "ledger",
+    retiring: transitionVersions.filter((version) => headVersions.has(version) && !baseVersions.has(version)),
+  };
+}
+
+/**
+ * Compares ledger fixture observations across an upgrade. Every retained
+ * fold, authority answer and table count must be unchanged; only a reviewed
+ * retirement may remove a retired-object observation, and only an empty one.
+ *
+ * @param {FixtureObservation[]} expected
+ * @param {FixtureObservation[]} actual
+ * @param {{retiring: readonly string[]}} plan
+ * @returns {string[]} one message per difference, empty when retained
+ */
+export function compareLedgerObservations(expected, actual, { retiring }) {
+  const failures = [];
+  const before = new Map(expected.map((observation) => [observation.label, observation.value]));
+  const after = new Map(actual.map((observation) => [observation.label, observation.value]));
+  const removable = new Set(retiring.length > 0 ? LEDGER_RETIRED_LABELS : []);
+  for (const [label, value] of before) {
+    if (after.has(label)) {
+      if (!isDeepStrictEqual(value, after.get(label))) {
+        failures.push(`${label}: before=${JSON.stringify(value)} after=${JSON.stringify(after.get(label))}`);
+      }
+    } else if (!removable.has(label)) {
+      failures.push(`${label}: before=${JSON.stringify(value)} after=missing`);
+    } else if (value !== 0) {
+      failures.push(`${label}: the transition dropped an object holding ${JSON.stringify(value)} row(s); only empty retired objects may disappear`);
+    }
+  }
+  for (const [label, value] of after) {
+    if (!before.has(label)) failures.push(`${label}: unexpected after upgrade, after=${JSON.stringify(value)}`);
+  }
+  return failures.sort(compareStrings);
+}
+
+// Shared with the retirement SQL: it takes these locks, then runs this body
+// as public.assert_financial_retirement_empty() before its first DDL.
+export const FINANCIAL_RETIREMENT_LOCKS =
+  "LOCK TABLE public.expenses, public.expense_versions, public.settlements, public.guests, " +
+  "public.group_balances, guest_credentials.claim_tokens, public.assignment_rooms, public.group_events, " +
+  "public.users IN ACCESS EXCLUSIVE MODE";
+export const FINANCIAL_RETIREMENT_GUARD = `
+DECLARE
+  v_present text[] := array_remove(ARRAY[
+    CASE WHEN EXISTS (SELECT 1 FROM public.expenses) THEN 'public.expenses' END,
+    CASE WHEN EXISTS (SELECT 1 FROM public.expense_versions) THEN 'public.expense_versions' END,
+    CASE WHEN EXISTS (SELECT 1 FROM public.settlements) THEN 'public.settlements' END,
+    CASE WHEN EXISTS (SELECT 1 FROM public.guests) THEN 'public.guests' END,
+    CASE WHEN EXISTS (SELECT 1 FROM public.group_balances) THEN 'public.group_balances' END,
+    CASE WHEN EXISTS (SELECT 1 FROM guest_credentials.claim_tokens) THEN 'guest_credentials.claim_tokens' END,
+    CASE WHEN EXISTS (SELECT 1 FROM public.assignment_rooms WHERE expense_id IS NOT NULL AND ledger_expense_id IS NULL)
+      THEN 'public.assignment_rooms.expense_id' END,
+    CASE WHEN EXISTS (SELECT 1 FROM public.group_events WHERE expense_id IS NOT NULL AND ledger_expense_id IS NULL)
+      THEN 'public.group_events.expense_id' END,
+    CASE WHEN EXISTS (SELECT 1 FROM public.group_events WHERE settlement_id IS NOT NULL AND ledger_settlement_id IS NULL)
+      THEN 'public.group_events.settlement_id' END,
+    CASE WHEN EXISTS (SELECT 1 FROM public.users WHERE pix_key_encrypted IS NOT NULL) THEN 'public.users.pix_key_encrypted' END
+  ]::text[], NULL);
+BEGIN
+  IF cardinality(v_present) > 0 THEN
+    RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'financial_rows_present', DETAIL = array_to_string(v_present, ', ');
+  END IF;
+END
+`;
+
+/**
+ * Runs the retirement guard against a disposable database under the same
+ * fixed-order locks, then releases them without changing anything.
+ *
+ * @param {pg.Client} database
+ * @throws {Error} `financial_rows_present: <objects>` when clear finance remains
+ */
+export async function assertFinancialRetirementEmpty(database) {
+  await database.query("BEGIN");
+  try {
+    await database.query("SET LOCAL lock_timeout = '5s'");
+    await database.query(FINANCIAL_RETIREMENT_LOCKS);
+    await database.query(`DO $guard$${FINANCIAL_RETIREMENT_GUARD}$guard$`);
+  } catch (error) {
+    if (error?.message !== "financial_rows_present") throw error;
+    throw new Error(`financial_rows_present: ${error.detail}; the reviewed transition would drop clear finance`);
+  } finally {
+    await database.query("ROLLBACK");
+  }
+}
 /**
  * Reads the reviewed reset manifest from the immutable trusted-main ref.
  * Reading from the checkout would let the reset PR authorize its own
@@ -1675,6 +1819,116 @@ function buildFixtureContext(env, database) {
   };
 }
 
+async function withLedgerFixture(body) {
+  const server = await createServer({
+    configFile: false,
+    root: SCRIPT_ROOT,
+    logLevel: "error",
+    appType: "custom",
+    resolve: { alias: { "@": join(SCRIPT_ROOT, "src") } },
+    server: { middlewareMode: true, hmr: false, ws: false },
+    optimizeDeps: { noDiscovery: true, include: [] },
+  });
+  try {
+    return await body(await server.ssrLoadModule("/scripts/verify-ledger-fixture.ts"));
+  } finally {
+    await server.close();
+  }
+}
+
+/**
+ * Builds one throwaway project from a ref's own config and versioned SQL files,
+ * hands its live database to `body`, and stops it unless `keep` asks the
+ * caller's later CI steps to reuse it.
+ */
+async function withVerificationProject(
+  { bin, ref, files, label, headMajor, keep, writeEnv, artifactDirectory, cwd },
+  body,
+) {
+  const config = await gitOut(["cat-file", "blob", `${ref}:${CONFIG_PATH}`], cwd);
+  const projectDir = await mkdtemp(join(tmpdir(), "verify-migrations-"));
+  try {
+    // The temp project carries only config.toml and the migration files; the
+    // declarative schemas under supabase/schemas/ are intentionally absent,
+    // the gate replays the frozen migration history.
+    const migrationsDir = join(projectDir, "supabase", "migrations");
+    await mkdir(migrationsDir, { recursive: true });
+    await writeFile(
+      join(projectDir, "supabase", "config.toml"),
+      isolateProjectConfig(config, `verify-${label}-${basename(projectDir).slice(-6)}`),
+    );
+    await writeMigrationBlobs(ref, files, migrationsDir, cwd);
+
+    await startProject(bin, projectDir);
+    const env = await readProjectEnv(bin, projectDir);
+    if (writeEnv) {
+      await writeFile(join(artifactDirectory, "env.json"), `${JSON.stringify(env, null, 2)}\n`);
+    }
+
+    const database = new pg.Client({ connectionString: env.db_url });
+    await database.connect();
+    try {
+      const actualServerMajor = await serverMajor(database);
+      if (headMajor !== null && actualServerMajor !== headMajor) {
+        throw new Error(
+          `the replayed server runs PostgreSQL ${actualServerMajor} but the head declares ${headMajor}; a major version change needs its own tested toolchain PR`,
+        );
+      }
+      return await body({ projectDir, env, database });
+    } finally {
+      await database.end();
+    }
+  } finally {
+    if (keep) {
+      await writeFile(join(artifactDirectory, "project-dir.txt"), `${projectDir}\n`);
+    } else {
+      // Cleanup is best-effort: a failed stop must never mask the primary
+      // failure with a cleanup error.
+      await run(bin, ["stop", "--no-backup"], { cwd: projectDir }).catch((error) => {
+        console.error(`verify-migrations: supabase stop failed: ${error.message}`);
+      });
+      await rm(projectDir, { recursive: true, force: true });
+    }
+  }
+}
+
+/**
+ * Seeds the selected fixture into a base project, applies only the head's new
+ * files, recaptures, and returns the upgraded catalog. At the reviewed ledger
+ * transition the retirement guard runs first, so populated clear finance
+ * stops the upgrade before any of the head's DDL.
+ */
+async function populatedUpgrade({ project, plan, apply, artifactDirectory }) {
+  const context = buildFixtureContext(project.env, project.database);
+  const upgrade = async (fixture) => {
+    const seed = await fixture.seed(context);
+    await writeFile(
+      join(artifactDirectory, "observations.json"),
+      `${JSON.stringify(seed.observations, null, 2)}\n`,
+    );
+    if (plan.retiring.length > 0) await assertFinancialRetirementEmpty(project.database);
+    await apply(project.projectDir);
+    const recaptured = await fixture.capture(context, seed.identities);
+    const failures = fixture.compare(seed.observations, recaptured);
+    if (failures.length > 0) throw new Error(failures.join("\n"));
+    const catalog = await captureApplicationCatalog(project.database);
+    catalog.observations = recaptured;
+    return catalog;
+  };
+  if (plan.fixture === "ordinary") {
+    return upgrade({
+      seed: seedVerificationFixture,
+      capture: captureVerificationFixture,
+      compare: compareFixtureObservations,
+    });
+  }
+  return withLedgerFixture((module) => upgrade({
+    seed: module.seedLedgerVerificationFixture,
+    capture: module.captureLedgerVerificationFixture,
+    compare: (expected, actual) => compareLedgerObservations(expected, actual, plan),
+  }));
+}
+
 /**
  * Runs one full verification mode and writes the artifacts.
  *
@@ -1725,6 +1979,7 @@ export async function verifyMigrations(options) {
     );
   }
   if (failures.length > 0) throw new Error(failures.join("\n"));
+  const plan = mode === "epoch" ? null : selectVerificationFixture(baseFiles, headFiles, options.transitionVersions);
   bin = await pinnedSupabaseCli();
 
   if (mode === "epoch") {
@@ -1735,55 +1990,30 @@ export async function verifyMigrations(options) {
       artifactDirectory, keep, cwd,
     });
   }
-  bin = await pinnedSupabaseCli();
-
-  const builtRef = mode === "fresh" ? headRef : baseRef;
-  const config = await gitOut(["cat-file", "blob", `${builtRef}:${CONFIG_PATH}`], cwd);
   await mkdir(artifactDirectory, { recursive: true });
-
-  const projectDir = await mkdtemp(join(tmpdir(), "verify-migrations-"));
-  try {
-    // The temp project carries only config.toml and the migration files; the
-    // declarative schemas under supabase/schemas/ are intentionally absent,
-    // the gate replays the frozen migration history.
-    const migrationsDir = join(projectDir, "supabase", "migrations");
-    await mkdir(migrationsDir, { recursive: true });
-    await writeFile(
-      join(projectDir, "supabase", "config.toml"),
-      isolateProjectConfig(config, `verify-${mode}-${basename(projectDir).slice(-6)}`),
-    );
-    await writeMigrationBlobs(builtRef, mode === "fresh" ? headFiles : baseFiles, migrationsDir, cwd);
-
-    await startProject(bin, projectDir);
-    const env = await readProjectEnv(bin, projectDir);
-    await writeFile(join(artifactDirectory, "env.json"), `${JSON.stringify(env, null, 2)}\n`);
-
-    const database = new pg.Client({ connectionString: env.db_url });
-    await database.connect();
-    try {
-      const actualServerMajor = await serverMajor(database);
-      if (headMajor !== null && actualServerMajor !== headMajor) {
-        throw new Error(
-          `the replayed server runs PostgreSQL ${actualServerMajor} but the head declares ${headMajor}; a major version change needs its own tested toolchain PR`,
-        );
-      }
-      let catalog;
-      if (mode === "fresh") {
-        catalog = await captureApplicationCatalog(database);
-      } else {
-        const context = buildFixtureContext(env, database);
-        const seed = await seedVerificationFixture(context);
-        await writeFile(
-          join(artifactDirectory, "observations.json"),
-          `${JSON.stringify(seed.observations, null, 2)}\n`,
-        );
-        await applyHeadMigrations(bin, projectDir, cwd, baseFiles, headFiles, headRef);
-        const recaptured = await captureVerificationFixture(context, seed.identities);
-        const observationFailures = compareFixtureObservations(seed.observations, recaptured);
-        if (observationFailures.length > 0) throw new Error(observationFailures.join("\n"));
-        catalog = await captureApplicationCatalog(database);
-        catalog.observations = recaptured;
-      }
+  const project = { bin, headMajor, artifactDirectory, cwd };
+  const apply = (projectDir) => applyHeadMigrations(bin, projectDir, cwd, baseFiles, headFiles, headRef);
+  // At the reviewed transition the fresh gate also upgrades a populated base;
+  // that project stops before the fresh one starts on the same ports.
+  const upgraded = mode === "fresh" && plan.retiring.length > 0
+    ? await withVerificationProject(
+      { ...project, ref: baseRef, files: baseFiles, label: "transition", keep: false, writeEnv: false },
+      (base) => populatedUpgrade({ project: base, plan, apply, artifactDirectory }),
+    )
+    : null;
+  return withVerificationProject(
+    {
+      ...project,
+      ref: mode === "fresh" ? headRef : baseRef,
+      files: mode === "fresh" ? headFiles : baseFiles,
+      label: mode,
+      keep,
+      writeEnv: true,
+    },
+    async (built) => {
+      const catalog = mode === "fresh"
+        ? await captureApplicationCatalog(built.database)
+        : await populatedUpgrade({ project: built, plan, apply, artifactDirectory });
       // Artifact contract: the catalog keeps the major the live server
       // reported (never the configured one), so compare catches a stack
       // replayed on the wrong PostgreSQL release.
@@ -1791,22 +2021,15 @@ export async function verifyMigrations(options) {
         join(artifactDirectory, "catalog.json"),
         `${JSON.stringify({ postgresMajor: catalog.postgresMajor, entries: catalog.entries }, null, 2)}\n`,
       );
+      if (upgraded !== null) {
+        const drift = compareApplicationCatalogs(catalog, upgraded);
+        if (drift.length > 0) {
+          throw new Error(drift.map((failure) => `fresh vs upgraded transition catalog: ${failure}`).join("\n"));
+        }
+      }
       return catalog;
-    } finally {
-      await database.end();
-    }
-  } finally {
-    if (keep) {
-      await writeFile(join(artifactDirectory, "project-dir.txt"), `${projectDir}\n`);
-    } else {
-      // Cleanup is best-effort: a failed stop must never mask the primary
-      // failure with a cleanup error.
-      await run(bin, ["stop", "--no-backup"], { cwd: projectDir }).catch((error) => {
-        console.error(`verify-migrations: supabase stop failed: ${error.message}`);
-      });
-      await rm(projectDir, { recursive: true, force: true });
-    }
-  }
+    },
+  );
 }
 
 const USAGE = `usage:

@@ -48,6 +48,7 @@ const PROTECTED_CI_PATHS = [
   "scripts/check-migration-safety.test.mjs",
   "scripts/verify-migrations.mjs",
   "scripts/verify-migrations.test.mjs",
+  "scripts/verify-ledger-fixture.ts",
   "supabase/config.toml",
   "supabase/security-allowlist.json",
   "package.json",

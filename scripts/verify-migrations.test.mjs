@@ -12,16 +12,23 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import {
+  assertFinancialRetirementEmpty,
   compareApplicationCatalogs,
   compareEpochObservations,
   compareEpochResults,
   compareFixtureObservations,
+  compareLedgerObservations,
   epochAuthorizationFailures,
   epochExtensionFailures,
+  FINANCIAL_RETIREMENT_LOCKS,
+  LEDGER_FIXTURE_CAPABILITIES,
+  LEDGER_RETIRED_LABELS,
+  LEDGER_TRANSITION_VERSIONS,
   PIX_FIXTURE_CIPHERTEXT,
   postgresMajor,
   readMigrationFiles,
   readTrustedResetManifest,
+  selectVerificationFixture,
   validateEpochEvidence,
   validateMigrationHistory,
   verifyMigrations,
@@ -852,4 +859,136 @@ test("verifyMigrations refuses to start without the pinned supabase CLI anywhere
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+const RETIREMENT = "20261102049000";
+const capabilityFiles = () => LEDGER_FIXTURE_CAPABILITIES.map((version) =>
+  migrationFile(version, `supabase/migrations/${version}_ledger_capability.sql`, OID_A));
+const retirementFile = migrationFile(RETIREMENT, `supabase/migrations/${RETIREMENT}_retire_reads.sql`, OID_B);
+
+test("reviewed ledger transition versions stay inside the retirement range", () => {
+  assert.deepEqual([...new Set(LEDGER_TRANSITION_VERSIONS)].sort(), [...LEDGER_TRANSITION_VERSIONS]);
+  for (const version of LEDGER_TRANSITION_VERSIONS) {
+    assert.ok(version >= "20261102049000" && version <= "20261102049499", version);
+  }
+});
+
+test("selectVerificationFixture keeps the ordinary fixture before the reviewed transition", () => {
+  assert.deepEqual(selectVerificationFixture(BASE_FILES, [...BASE_FILES, migrationFile("20260913000000", M_C, OID_C)]), {
+    fixture: "ordinary",
+    retiring: [],
+  });
+  assert.deepEqual(selectVerificationFixture(capabilityFiles(), [...capabilityFiles(), retirementFile], []), {
+    fixture: "ordinary",
+    retiring: [],
+  });
+});
+
+test("selectVerificationFixture seeds encrypted finance when the head reaches the reviewed transition", () => {
+  const base = capabilityFiles();
+  assert.deepEqual(selectVerificationFixture(base, [...base, retirementFile], [RETIREMENT]), {
+    fixture: "ledger",
+    retiring: [RETIREMENT],
+  });
+  assert.deepEqual(selectVerificationFixture([...base, retirementFile], [...base, retirementFile], [RETIREMENT]), {
+    fixture: "ledger",
+    retiring: [],
+  });
+});
+
+test("selectVerificationFixture fails a base without the encrypted capabilities instead of skipping", () => {
+  const base = capabilityFiles().slice(1);
+  assert.throws(
+    () => selectVerificationFixture(base, [...base, retirementFile], [RETIREMENT]),
+    new RegExp(`lacks the encrypted ledger capabilities ${LEDGER_FIXTURE_CAPABILITIES[0]}`),
+  );
+});
+
+test("verifyMigrations refuses an unsupported transition base before starting containers", async () => {
+  const repo = initRepo();
+  try {
+    const base = repo.commit({
+      "supabase/migrations/20261102030000_keyed_membership.sql": "select 1;\n",
+      "supabase/config.toml": 'project_id = "fixture"\n[db]\nmajor_version = 15\n',
+    }, "base without the encrypted capabilities");
+    const head = repo.commit({ [retirementFile.path]: "select 2;\n" }, "reviewed retirement");
+    const artifacts = mkdtempSync(join(tmpdir(), "verify-migrations-artifacts-"));
+    try {
+      await assert.rejects(
+        verifyMigrations({
+          baseRef: base, headRef: head, mode: "fresh", artifactDirectory: artifacts,
+          cwd: repo.dir, transitionVersions: [RETIREMENT],
+        }),
+        /lacks the encrypted ledger capabilities/,
+      );
+    } finally {
+      rmSync(artifacts, { recursive: true, force: true });
+    }
+  } finally {
+    repo.dispose();
+  }
+});
+
+const LEDGER_OBSERVATIONS = [
+  { label: "db:clear-pix:public.users.pix_key_encrypted", value: 0 },
+  { label: "db:count:public.expenses", value: 0 },
+  { label: "db:count:public.ledger_expense_versions", value: 3 },
+  { label: "ledger:bob:fold", value: { lastSeq: 9, members: [["user:alice", "accepted"]] } },
+  { label: "ledger:outsider:read", value: "not_a_member" },
+];
+const withValue = (label, value) =>
+  LEDGER_OBSERVATIONS.map((observation) => (observation.label === label ? { label, value } : observation));
+const without = (...labels) => LEDGER_OBSERVATIONS.filter((observation) => !labels.includes(observation.label));
+
+test("compareLedgerObservations accepts retained folds, counts and authority", () => {
+  assert.deepEqual(compareLedgerObservations(LEDGER_OBSERVATIONS, structuredClone(LEDGER_OBSERVATIONS), { retiring: [] }), []);
+});
+
+test("compareLedgerObservations lets the reviewed transition drop only empty retired objects", () => {
+  const dropped = without("db:count:public.expenses", "db:clear-pix:public.users.pix_key_encrypted");
+  assert.deepEqual(compareLedgerObservations(LEDGER_OBSERVATIONS, dropped, { retiring: [RETIREMENT] }), []);
+  assert.ok(LEDGER_RETIRED_LABELS.includes("db:count:public.expenses"));
+
+  const populated = withValue("db:count:public.expenses", 1);
+  const failures = compareLedgerObservations(populated, dropped, { retiring: [RETIREMENT] });
+  assert.equal(failures.length, 1);
+  assert.match(failures[0], /db:count:public\.expenses: the transition dropped an object holding 1 row/);
+});
+
+test("compareLedgerObservations refuses retired-object removal outside a reviewed transition", () => {
+  const failures = compareLedgerObservations(LEDGER_OBSERVATIONS, without("db:count:public.expenses"), { retiring: [] });
+  assert.deepEqual(failures, ["db:count:public.expenses: before=0 after=missing"]);
+});
+
+test("compareLedgerObservations rejects unexplained count, fold, authority and table changes", () => {
+  const cases = [
+    [withValue("db:count:public.ledger_expense_versions", 2), /ledger_expense_versions: before=3 after=2/],
+    [withValue("ledger:bob:fold", { lastSeq: 9, members: [["user:alice", "departed"]] }), /ledger:bob:fold/],
+    [withValue("ledger:outsider:read", "accepted"), /ledger:outsider:read: before="not_a_member" after="accepted"/],
+    [without("db:count:public.ledger_expense_versions"), /ledger_expense_versions: before=3 after=missing/],
+    [[...LEDGER_OBSERVATIONS, { label: "db:count:public.surprise", value: 0 }], /surprise: unexpected after upgrade/],
+  ];
+  for (const [actual, expected] of cases) {
+    const failures = compareLedgerObservations(LEDGER_OBSERVATIONS, actual, { retiring: [RETIREMENT] });
+    assert.equal(failures.length, 1, JSON.stringify(failures));
+    assert.match(failures[0], expected);
+  }
+});
+
+test("assertFinancialRetirementEmpty checks under the retirement locks and always rolls back", async () => {
+  const queries = [];
+  const database = (failure) => ({
+    async query(sql) {
+      queries.push(sql);
+      if (failure && sql.startsWith("DO $guard$")) throw failure;
+    },
+  });
+  await assertFinancialRetirementEmpty(database(null));
+  assert.deepEqual(queries.map((sql) => sql.split(/\s/)[0]), ["BEGIN", "SET", "LOCK", "DO", "ROLLBACK"]);
+  assert.equal(queries[2], FINANCIAL_RETIREMENT_LOCKS);
+
+  queries.length = 0;
+  const refused = Object.assign(new Error("financial_rows_present"), { detail: "public.expenses" });
+  await assert.rejects(assertFinancialRetirementEmpty(database(refused)), /^Error: financial_rows_present: public\.expenses;/);
+  assert.equal(queries.at(-1), "ROLLBACK");
 });
