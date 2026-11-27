@@ -7,16 +7,21 @@ import {
   decodeAssignmentRoomView,
   decodeHostedAssignmentRooms,
 } from "@/lib/ledger/decode-assignment-room";
+import { decodeMutationAck } from "@/lib/ledger/decode";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import {
   acceptInvitation,
   authenticateAs,
+  createE2eeActor,
   createGroup,
+  createGroupArgs,
   createTestUsers,
   expectRpcError,
   rpcDecoded,
   type TestUser,
 } from "@/test/integration-helpers";
+import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
+import { openActorRoom } from "@/test/e2ee-actor-room";
 import { assertLedgerInvariantsAfterEach } from "@/test/ledger-invariants";
 
 assertLedgerInvariantsAfterEach();
@@ -202,7 +207,9 @@ describe.skipIf(!isIntegrationTestReady)("rooms a host can get back to", () => {
   it("hides the group's name once the host is no longer a member", async () => {
     const [leaver] = await createTestUsers(1);
     const leaverClient = authenticateAs(leaver);
-    const ownGroupId = (await createGroup(host, "Churrasco", [leaver.id])).groupId;
+    const { groupId: ownGroupId } = await rpcDecoded(
+      authenticateAs(host), "create_group", await createGroupArgs(host, "Churrasco", [leaver.id]), decodeMutationAck,
+    );
     await acceptInvitation(leaver, ownGroupId);
     const created = await rpcRoom(leaverClient, "create_assignment_room", roomArgs(leaver, { kind: "existing", groupId: ownGroupId }));
     expect((await listHosted(leaverClient))[0]).toMatchObject({ id: created.room.id, groupName: "Churrasco" });
@@ -221,5 +228,27 @@ describe.skipIf(!isIntegrationTestReady)("rooms a host can get back to", () => {
     await expect(
       expectRpcError(anonClient.rpc("list_hosted_assignment_rooms")),
     ).resolves.toMatch(/permission denied/);
+  });
+});
+
+describe.skipIf(!isIntegrationTestReady)("encrypted rooms a host can get back to", () => {
+  it("keeps keyed rooms in review and drops ledger-finalized ones", async () => {
+    const [ana, bruno] = await createTestUsers(2);
+    const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno] });
+    const host = await createE2eeActor(ana);
+    const target = { kind: "existing" as const, groupId };
+    const reviewing = await openActorRoom(host, { hostName: ana.name, groupTarget: target, header: HEADER, items: ITEMS });
+    const finalizing = await openActorRoom(host, { hostName: ana.name, groupTarget: target, header: HEADER, items: ITEMS });
+    for (const room of [reviewing, finalizing]) {
+      for (const itemIndex of [0, 1]) await room.claim(itemIndex, [{ participantId: room.hostParticipantId, ticks: 120_000 }]);
+    }
+    await reviewing.close();
+    await (await host.prepareRoomFinalize({
+      view: await finalizing.close(), roomKey: finalizing.roomKey, payers: [{ participantIndex: 0, amountCents: ROOM_TOTAL_CENTS }],
+    })).send();
+
+    const rooms = await listHosted(host.client);
+    expect(rooms.find((room) => room.id === reviewing.roomId)).toMatchObject({ status: "closed", groupId, groupName: "Viagem" });
+    expect(rooms.map(({ id }) => id)).not.toContain(finalizing.roomId);
   });
 });

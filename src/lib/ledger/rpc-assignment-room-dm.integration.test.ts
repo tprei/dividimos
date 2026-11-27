@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { equalBytes } from "@/lib/e2ee/bytes";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "@/types/database";
 import type { ExpensePayload } from "@/types/ledger";
@@ -17,15 +18,20 @@ import { isIntegrationTestReady } from "@/test/integration-setup";
 import {
   acceptInvitation,
   authenticateAs,
-  createGroupWithMembers,
+  createE2eeActor,
+  createGroupArgs,
   createTestUsers,
   decodeRpcData,
+  dmArgs,
   expectRpcError,
   getBalances,
   rpcDecoded,
   withPg,
   type TestUser,
 } from "@/test/integration-helpers";
+import type { E2eeActor } from "@/test/e2ee-actor";
+import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
+import { openActorRoom } from "@/test/e2ee-actor-room";
 import { assertLedgerInvariantsAfterEach } from "@/test/ledger-invariants";
 
 assertLedgerInvariantsAfterEach();
@@ -589,9 +595,10 @@ describe.skipIf(!isIntegrationTestReady)("assignment rooms on DMs", () => {
   it("names hosted DM rooms after the partner and group rooms after the group", async () => {
     const [host, partner, other] = await createTestUsers(3);
     const hostClient = authenticateAs(host);
-    const dmId = await createDm(hostClient, partner.id);
+    const dmId = (await rpcDecoded(hostClient, "get_or_create_dm", await dmArgs(host, partner.id), decodeMutationAck)).groupId;
     const dmRoom = await createRoom(hostClient, dmRoomArgs(host, dmId));
-    const groupId = await createGroupWithMembers(host, [other], "Sala normal");
+    const { groupId } = await rpcDecoded(hostClient, "create_group", await createGroupArgs(host, "Sala normal", [other.id]), decodeMutationAck);
+    await acceptInvitation(other, groupId);
     const groupRoom = await createRoom(
       hostClient,
       roomArgs(host, { p_group_target: { kind: "existing", groupId } })
@@ -611,5 +618,69 @@ describe.skipIf(!isIntegrationTestReady)("assignment rooms on DMs", () => {
       groupId,
       groupName: "Sala normal",
     });
+  });
+});
+
+async function keyedDmPair() {
+  const [ana, bruno] = await createTestUsers(2);
+  const [host, partner] = await Promise.all([ana, bruno].map(createE2eeActor));
+  const { groupId } = await rpcDecoded(host.client, "get_or_create_dm", await dmArgs(ana, bruno.id), decodeMutationAck);
+  return { ana, bruno, host, partner, dmId: groupId };
+}
+
+async function closedDmRoom(host: E2eeActor, hostName: string, partner: E2eeActor, dmId: string) {
+  const room = await openActorRoom(host, { hostName, groupTarget: { kind: "existing", groupId: dmId }, header, items });
+  const joined = await room.join(partner.client);
+  await room.claim(0, [
+    { participantId: room.hostParticipantId, ticks: 60_000 },
+    { participantId: joined.participantId, ticks: 60_000 },
+  ]);
+  return { room, closed: await room.close() };
+}
+
+describe.skipIf(!isIntegrationTestReady)("encrypted assignment rooms on DMs", () => {
+  it("opens a keyed room against the DM that the accepted partner can open", async () => {
+    const { ana, bruno, host, partner, dmId } = await keyedDmPair();
+    await acceptInvitation(bruno, dmId);
+    const room = await openActorRoom(host, { hostName: ana.name, groupTarget: { kind: "existing", groupId: dmId }, header, items });
+    expect(room.opened.groupTarget).toEqual({ kind: "existing", groupId: dmId });
+    expect(equalBytes(await partner.openRoomKey(room.roomId), room.roomKey)).toBe(true);
+  });
+
+  it("finalizes into the DM with exactly the two users", async () => {
+    const { ana, bruno, host, partner, dmId } = await keyedDmPair();
+    await acceptInvitation(bruno, dmId);
+    const { room, closed } = await closedDmRoom(host, ana.name, partner, dmId);
+    const prepared = await host.prepareRoomFinalize({
+      view: closed, roomKey: room.roomKey, payers: [{ participantIndex: 0, amountCents: closed.room.totalCents }],
+    });
+    const { room: finalized, ack } = await prepared.send();
+
+    expect(finalized.room.status).toBe("finalized");
+    expect(ack).toMatchObject({ groupId: dmId, expenseId: room.roomId });
+    expect(prepared.money.participants).toEqual([{ kind: "user", userId: ana.id }, { kind: "user", userId: bruno.id }]);
+    expect(prepared.guestKeyring).toBeNull();
+    expect((await expectActorsAgree([host, partner], dmId)).balances).toEqual(expect.arrayContaining([
+      { kind: "user", participantId: ana.id, netCents: 1_425 },
+      { kind: "user", participantId: bruno.id, netCents: -1_425 },
+    ]));
+  });
+
+  it("finalizes while the partner is still only invited on the DM", async () => {
+    const { ana, bruno, host, partner, dmId } = await keyedDmPair();
+    const { room, closed } = await closedDmRoom(host, ana.name, partner, dmId);
+    const { ack } = await (await host.prepareRoomFinalize({
+      view: closed, roomKey: room.roomKey, payers: [{ participantIndex: 0, amountCents: closed.room.totalCents }],
+    })).send();
+
+    expect(ack.groupId).toBe(dmId);
+    const { rows } = await withPg((db) => db.query<{ user_id: string; status: string }>(
+      "select user_id, status::text from public.group_members where group_id = $1", [dmId]));
+    expect(rows).toEqual(expect.arrayContaining([
+      { user_id: ana.id, status: "accepted" }, { user_id: bruno.id, status: "invited" },
+    ]));
+    expect(rows).toHaveLength(2);
+    expect((await expectActorsAgree([host, partner], dmId)).expenses)
+      .toEqual([expect.objectContaining({ expenseId: room.roomId, versionNo: 1, lifecycle: "active" })]);
   });
 });

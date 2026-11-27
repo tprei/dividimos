@@ -7,12 +7,15 @@ import {
 import { buildAssignmentExpense } from "@/lib/assignment-room-money";
 import type { AssignmentRoomView } from "@/types/assignment-room";
 import {
+  decodeAnnounceAssignmentRoomResult,
   decodeAssignmentRoomView,
   decodeFinalizeAssignmentRoomResult,
 } from "@/lib/ledger/decode-assignment-room";
+import { decodeLedgerConversation } from "@/lib/ledger/decode";
 import type { Database, Json } from "@/types/database";
 import {
   authenticateAs,
+  createE2eeActor,
   createGroupWithMembers,
   createTestUsers,
   expectRpcError,
@@ -21,6 +24,10 @@ import {
   type TestUser,
 } from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
+import type { E2eeActor } from "@/test/e2ee-actor";
+import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
+import { anonymousVisitor, openActorRoom } from "@/test/e2ee-actor-room";
+import { actorRpcValue } from "@/test/e2ee-actor-rpc";
 import { assertLedgerInvariantsAfterEach } from "@/test/ledger-invariants";
 
 assertLedgerInvariantsAfterEach();
@@ -601,3 +608,60 @@ describe.skipIf(!isIntegrationTestReady)(
     });
   }
 );
+
+async function keyedAnnouncedRoom() {
+  const [ana, bruno, diego] = await createTestUsers(3);
+  const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno] });
+  const [host, member, outsider] = await Promise.all([ana, bruno, diego].map(createE2eeActor));
+  const room = await openActorRoom(host, {
+    hostName: ana.name, groupTarget: { kind: "existing", groupId }, header: HEADER, items: ITEMS,
+  });
+  actorRpcValue(await host.client.rpc("announce_assignment_room", { p_room_id: room.roomId }), decodeAnnounceAssignmentRoomResult);
+  return { host, member, outsider, groupId, room };
+}
+
+async function openedEvent(reader: E2eeActor, groupId: string, roomId: string) {
+  const { events } = await rpcDecoded(reader.client, "get_ledger_conversation", { p_group_id: groupId }, decodeLedgerConversation);
+  return events.find((event) => event.kind === "assignment_room_opened" && event.payload.roomId === roomId);
+}
+
+describe.skipIf(!isIntegrationTestReady)("encrypted assignment room summaries", () => {
+  it("serves the opened event with its live summary through the ledger conversation", async () => {
+    const { host, member, outsider, groupId, room } = await keyedAnnouncedRoom();
+    const opened = await openedEvent(member, groupId, room.roomId);
+    expect(opened).toMatchObject({
+      ledgerPosition: null, assignmentRoomAccess: "none",
+      assignmentRoom: {
+        id: room.roomId, groupId, status: "open", totalCents: ROOM_TOTAL_CENTS,
+        itemCount: 2, ownedItemCount: 0, claimers: [], expenseId: null,
+      },
+    });
+    expect(Object.keys(opened?.assignmentRoom ?? {}).sort()).toEqual(SUMMARY_KEYS);
+
+    for (const itemIndex of [0, 1]) await room.claim(itemIndex, [{ participantId: room.hostParticipantId, ticks: 120_000 }]);
+    await (await host.prepareRoomFinalize({
+      view: await room.close(), roomKey: room.roomKey, payers: [{ participantIndex: 0, amountCents: ROOM_TOTAL_CENTS }],
+    })).send();
+    expect((await openedEvent(member, groupId, room.roomId))?.assignmentRoom)
+      .toMatchObject({ id: room.roomId, status: "finalized", ownedItemCount: 2 });
+
+    expect(await expectRpcError(outsider.client.rpc("get_ledger_conversation", { p_group_id: groupId }))).toBe("not_a_member");
+    expect(await expectRpcError(anonymousVisitor().rpc("get_ledger_conversation", { p_group_id: groupId })))
+      .toMatch(/permission denied/);
+  });
+
+  it("tells each reader whether they joined the room or were removed from it", async () => {
+    const { host, member, groupId, room } = await keyedAnnouncedRoom();
+    const access = async (reader: E2eeActor) => (await openedEvent(reader, groupId, room.roomId))?.assignmentRoomAccess;
+    expect(await access(host)).toBe("joined");
+    expect(await access(member)).toBe("none");
+
+    const entered = await room.enter(member.client);
+    expect(await access(member)).toBe("joined");
+    room.track(actorRpcValue(await host.client.rpc("remove_assignment_room_participant", {
+      p_room_id: room.roomId, p_participant_id: entered.participantId,
+      p_expected_revision: room.snapshot().revision, p_join_token: joinToken("B"),
+    }), decodeAssignmentRoomView));
+    expect(await access(member)).toBe("removed");
+  });
+});
