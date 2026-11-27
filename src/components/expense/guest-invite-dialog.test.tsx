@@ -85,7 +85,7 @@ function stubClipboard(writeText: () => Promise<void>) {
 beforeEach(() => {
   window.localStorage.clear();
   useAppStore.setState({ me: ME });
-  useKeyStore.setState({ status: "ready" });
+  useKeyStore.setState({ status: "ready", groupEpochs: { g1: 1 } });
   vi.clearAllMocks();
   vi.mocked(refreshExpense).mockResolvedValue(undefined);
   vi.mocked(createGuestClaimToken).mockResolvedValue({
@@ -336,6 +336,18 @@ describe("GuestInviteDialog", () => {
     renderDialog();
 
     expect(screen.getByRole("button", { name: "Gerar link" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Copiar link" })).not.toBeInTheDocument();
+  });
+
+  it("keeps a keyed cached link only while its seal names the group's latest epoch", async () => {
+    writeClaimToken(guest.id, OWNER, KEYED_ENTRY);
+    renderDialog();
+
+    expect(screen.getByRole("button", { name: "Copiar link" })).toBeInTheDocument();
+
+    useKeyStore.setState({ groupEpochs: { g1: 2 } });
+
+    expect(await screen.findByRole("button", { name: "Gerar link" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Copiar link" })).not.toBeInTheDocument();
   });
 

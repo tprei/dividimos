@@ -4,7 +4,9 @@ import userEvent from "@testing-library/user-event";
 import { GroupMembersSection } from "./group-members-section";
 import { InviteByHandlePanel } from "./group-invite-panel";
 import toast from "react-hot-toast";
-import type { GroupMember, GroupSnapshot, UserProfileWithKey } from "@/types/ledger";
+import type { GroupMember, GroupSnapshot, UserProfileWithKey, Me } from "@/types/ledger";
+import { useAppStore } from "@/stores/app-store";
+import { type IssuedGuestClaim } from "@/lib/sync/mutations-group";
 
 const routerMock = vi.hoisted(() => ({
   push: vi.fn(),
@@ -101,8 +103,22 @@ function snapshot(overrides: Partial<GroupSnapshot> = {}): GroupSnapshot {
   };
 }
 
+const ME: Me = {
+  id: meId,
+  handle: "me_user",
+  name: "Eu Mesmo",
+  avatarUrl: null,
+  isBot: false,
+  email: "me@example.com",
+  pixKeyType: "email",
+  pixKeyHint: "me@example.com",
+  onboarded: true,
+  notificationPreferences: { expenses: true, settlements: true, nudges: true },
+};
+
 beforeEach(() => {
   vi.clearAllMocks();
+  useAppStore.setState({ me: ME });
 });
 
 describe("GroupMembersSection", () => {
@@ -362,6 +378,27 @@ describe("GroupMembersSection", () => {
     await waitFor(() => {
       expect(createGuestClaimToken).toHaveBeenCalledWith({ guestId: "guest-1", groupId });
     });
+  });
+
+  it("does not open the guest share for a late result after the account switches", async () => {
+    const pending = Promise.withResolvers<IssuedGuestClaim>();
+    vi.mocked(createGuestClaimToken).mockReturnValue(pending.promise);
+    render(
+      <GroupMembersSection
+        snapshot={snapshot()}
+        meId={meId}
+        onDepart={vi.fn()}
+      />,
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: /Compartilhar convite/i }));
+    useAppStore.setState({ me: { ...ME, id: "user-b" } });
+    pending.resolve({ token: "gst1_late", linkKey: null, expiresAt: new Date().toISOString(), sealedAt: null });
+
+    await waitFor(() => {
+      expect(createGuestClaimToken).toHaveBeenCalledTimes(1);
+    });
+    expect(screen.queryByText("Copiar link")).not.toBeInTheDocument();
   });
 });
 

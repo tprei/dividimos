@@ -587,6 +587,7 @@ export async function syncKeyrings(): Promise<void> {
     currentEpochs.set(group.groupId, group.currentEpoch);
   }
   forgetClaimTokensSealedBefore(new Map(freshGroups.map((group) => [group.groupId, group.currentEpoch])));
+  useKeyStore.getState().setGroupEpochs(Object.fromEntries(currentEpochs));
   for (const wrap of state.wraps) {
     if (getAuthGeneration() !== auth) return;
     try {
@@ -1090,6 +1091,7 @@ async function commitEpoch(input: { groupId: string; epoch: number; raw: Uint8Ar
   if (getAuthGeneration() !== input.auth) return;
   currentEpochs.set(input.groupId, input.epoch);
   localEpochStamps.set(input.groupId, ++keyringClock);
+  useKeyStore.getState().setGroupEpochs({ [input.groupId]: input.epoch, ...useKeyStore.getState().groupEpochs });
 }
 
 function clearRotationFlag(groupId: string): void {
@@ -1291,4 +1293,5 @@ onAuthGenerationChange(() => {
   ensuring.clear();
   rotations.clear();
   keyringFlight = null;
+  useKeyStore.getState().setGroupEpochs({});
 });
