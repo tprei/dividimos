@@ -89,6 +89,9 @@ export function createActorWriter({ client, userId }: ActorSession, account: Act
     let content: ContentV1;
     if (write.kind === "lifecycle") {
       if (!current) throw new LedgerError("invalid_payload");
+      if (write.lifecycle === "active" && current.lifecycle !== "deleted") {
+        throw new LedgerError("expense_not_deleted");
+      }
       const envelope = stored?.get(current.versionNo);
       const history = await ledger.history(expenseId);
       const openedContent = history.contents.get(current.versionNo);
