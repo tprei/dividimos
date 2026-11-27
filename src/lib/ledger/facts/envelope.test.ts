@@ -19,6 +19,7 @@ import {
   type SealedExpenseVersion,
   type SettlementMetadata,
 } from "./envelope";
+import { foldGroupLedger } from "./fold";
 import type { ContentV1, MoneyV1, SettlementMoneyV1 } from "./types";
 
 const uid = (n: number): string => `00000000-0000-0000-0000-${String(n).padStart(12, "0")}`;
@@ -257,6 +258,15 @@ describe("expense version seal and open", () => {
       openExpenseContent(envelope, envelope.contentCt, epochKey),
     ).rejects.toThrow(E2eeError);
   });
+
+  it("folds a signed version whose money does not decode as money_invalid, not bad_signature", async () => {
+    const envelope = await sealVersion({ money: { ...baseMoney(), totalCents: 0 } });
+
+    const opened = await openExpenseMoney(envelope, epochKey, publicRaw);
+    expect(opened).toMatchObject({ signatureValid: true, money: null, moneyJson: null });
+    expect(foldGroupLedger(gid(1), [opened]).expenses.get(gid(2))?.versions[0])
+      .toMatchObject({ valid: false, reason: "money_invalid" });
+  });
 });
 
 describe("expense content integrity", () => {
@@ -421,6 +431,20 @@ describe("settlement seal and open", () => {
     const opened = await openSettlement(envelope, epochKey, otherPublicRaw);
     expect(opened.signatureValid).toBe(false);
     expect(opened.money).toBeNull();
+  });
+
+  it("folds a signed zero-amount settlement as money_invalid, not bad_signature", async () => {
+    const envelope = await sealSettlement({
+      metadata: baseSettlementMetadata(),
+      money: { v: 1, amountCents: 0, allowOverpay: false },
+      epochKey,
+      signingKey,
+    });
+
+    const opened = await openSettlement(envelope, epochKey, publicRaw);
+    expect(opened).toMatchObject({ signatureValid: true, money: null });
+    expect(foldGroupLedger(gid(1), [opened]).settlements.get(gid(3)))
+      .toMatchObject({ valid: false, reason: "money_invalid" });
   });
 });
 

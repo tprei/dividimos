@@ -358,7 +358,7 @@ describe("expense payload parity through the fact pipeline", () => {
           const tampered = await sealVersion({ ...money, shares: short }, content);
           expect((await openAndValidate(tampered)).validation).toEqual({
             ok: false,
-            reason: "bad_signature",
+            reason: "money_invalid",
           });
         },
       ),

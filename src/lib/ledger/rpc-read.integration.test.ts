@@ -2042,6 +2042,16 @@ describe.skipIf(!isIntegrationTestReady)("ledger read contracts — keyed metada
     expect(actorRpcValue(await stranger.rpc("get_my_expense_contents", {}), decodeMyExpenseContents)).toEqual([]);
   });
 
+  it("refuses half a (created_at, id) cursor on both head content pages", async () => {
+    const [ana] = await createTestUsers(1);
+    const groupId = await createKeyedGroup({ owner: ana, accepted: [] });
+    const client = authenticateAs(ana);
+    for (const half of [{ p_before_created_at: "2026-09-01T12:00:00Z" }, { p_before_id: crypto.randomUUID() }]) {
+      expect(await expectRpcError(client.rpc("get_expense_contents", { p_group_id: groupId, ...half }))).toBe("invalid_argument");
+      expect(await expectRpcError(client.rpc("get_my_expense_contents", half))).toBe("invalid_argument");
+    }
+  });
+
   it("projects dmCounterparty on invited and accepted keyed DM metadata", async () => {
     const [alice, bob] = await createTestUsers(2);
     const opener = await createE2eeActor(alice);

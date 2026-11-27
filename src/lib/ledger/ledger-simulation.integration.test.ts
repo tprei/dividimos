@@ -191,6 +191,12 @@ describe.skipIf(!isIntegrationTestReady)("ledger simulation", () => {
               case "edit": {
                 if (expenses.length === 0) break;
                 const target = expenses[next.expense % expenses.length];
+                if (target.status === "deleted") {
+                  const sameMoney = { ...target.staleEdit, expectedVersionNo: target.versionNo };
+                  await expect(owner.editExpense(next.stale ? target.staleEdit : sameMoney))
+                    .rejects.toMatchObject({ code: "expense_deleted" });
+                  break;
+                }
                 if (next.stale) {
                   await expect(owner.editExpense(target.staleEdit)).rejects.toMatchObject({ code: "stale_version" });
                   break;
@@ -200,16 +206,9 @@ describe.skipIf(!isIntegrationTestReady)("ledger simulation", () => {
                   groupId, expenseId: target.id, expectedVersionNo: target.versionNo,
                   header: headerFor(`Sim edit ${step}`, next.total), payload,
                 };
-                if (target.status === "deleted" && JSON.stringify(payload) !== JSON.stringify(target.payload)) {
-                  await expect(owner.editExpense(edit)).rejects.toMatchObject({
-                    code: "invalid_payload", cause: "lifecycle_money_mismatch",
-                  });
-                  break;
-                }
                 const ack = await owner.editExpense(edit);
                 expect(ack.versionNo).toBe(target.versionNo + 1);
                 target.versionNo += 1;
-                target.status = "active";
                 target.payload = payload;
                 target.staleEdit = edit;
                 break;
