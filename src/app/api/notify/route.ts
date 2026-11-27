@@ -6,8 +6,11 @@ import { enforceRateLimit } from "@/lib/rate-limit";
 import { AppError } from "@/lib/errors";
 import {
   categoryFor,
+  encryptedEventNotification,
   eventNotification,
+  isEncryptedLedgerEvent,
   recipientsFor,
+  settlementCounterparty,
   type EventNotificationMember,
 } from "@/lib/push/event-notification";
 import type { NotificationCategory, NotificationPreferences } from "@/types";
@@ -101,7 +104,15 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   try {
-    const [groupResult, membersResult, blockersResult] = await Promise.all([
+    const encrypted = isEncryptedLedgerEvent(event);
+    const partiesRead = encrypted && event.ledger_settlement_id !== null && event.subject_user_id === null
+      ? admin
+        .from("ledger_settlements")
+        .select("from_kind, from_id, to_user_id")
+        .eq("id", event.ledger_settlement_id)
+        .maybeSingle()
+      : null;
+    const [groupResult, membersResult, blockersResult, partiesResult] = await Promise.all([
       admin
         .from("groups")
         .select("id, kind, name")
@@ -112,9 +123,11 @@ export async function POST(request: Request): Promise<Response> {
         .select("user_id, status, archived_at, users!group_members_user_id_fkey ( name, notification_preferences )")
         .eq("group_id", event.group_id),
       admin.rpc("get_push_blockers", { p_actor_id: callerId }),
+      partiesRead,
     ]);
     if (groupResult.error) throw groupResult.error;
     if (blockersResult.error) throw blockersResult.error;
+    if (partiesResult?.error) throw partiesResult.error;
     const group = groupResult.data;
     if (!group) {
       throw new Error(`group ${event.group_id} missing`);
@@ -132,12 +145,12 @@ export async function POST(request: Request): Promise<Response> {
       ),
     }));
 
-    const nameById = new Map(members.map((member) => [member.userId, member.name]));
+    const nameById = encrypted ? null : new Map(members.map((member) => [member.userId, member.name]));
     const nameOf = (id: string | null): string =>
-      id ? (nameById.get(id) ?? "") : "";
+      id ? (nameById?.get(id) ?? "") : "";
 
     let expenseTitle: string | null = null;
-    if (event.expense_id) {
+    if (!encrypted && event.expense_id) {
       const { data: expense } = await admin
         .from("expenses")
         .select("current_version_no")
@@ -156,7 +169,9 @@ export async function POST(request: Request): Promise<Response> {
 
     const category = categoryFor(event.kind);
     const memberById = new Map(members.map((member) => [member.userId, member]));
-    const targets = [...new Set(recipientsFor(event, members))].flatMap(
+    const parties = partiesResult?.data ?? null;
+    const routed = parties === null ? event : { ...event, subject_user_id: settlementCounterparty(event.actor_id, parties) };
+    const targets = [...new Set(recipientsFor(routed, members))].flatMap(
       (userId) => {
         const member = memberById.get(userId);
         if (
@@ -171,7 +186,7 @@ export async function POST(request: Request): Promise<Response> {
     );
 
     const shares = new Map<string, number>();
-    if (event.kind === "expense_created" && event.expense_id && targets.length > 0) {
+    if (!encrypted && event.kind === "expense_created" && event.expense_id && targets.length > 0) {
       const { data: participantRows } = await admin
         .from("current_expense_participants")
         .select("user_id, share_cents")
@@ -188,6 +203,7 @@ export async function POST(request: Request): Promise<Response> {
     }
 
     let skipped = 0;
+    const genericPayload = encrypted ? encryptedEventNotification(event) : null;
 
     const results = await Promise.all(
       targets.map(async (member) => {
@@ -200,7 +216,7 @@ export async function POST(request: Request): Promise<Response> {
           return { sent: 0, cleaned: 0, failed: 0 };
         }
 
-        const payload = eventNotification(event, {
+        const payload = genericPayload ?? eventNotification(event, {
           groupName: group.name,
           isDm: group.kind === "dm",
           actorName: nameOf(event.actor_id),

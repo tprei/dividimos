@@ -63,7 +63,9 @@ export function projectGroup(input: {
  * The store event for a ledger event, judged by the exact fact it records:
  * null when the fold rejected that fact, and no title while the fact lies
  * beyond the readable fold or carries an unsupported schema. The title is
- * the expense's current one, as the server used to send it.
+ * the expense's current one, as the server used to send it; a payment
+ * between members carries its verified parties and amount the same way, and
+ * names the actor's counterparty as its subject.
  */
 export function storeEventOf(input: {
   event: LedgerEvent;
@@ -84,8 +86,18 @@ export function storeEventOf(input: {
   }
   if (event.settlementId === null) return untitled;
   const settlement = state.settlements.get(event.settlementId);
-  const valid = event.kind === "settlement_voided"
-    ? state.voidVerdicts.get(position.seq)?.ok === true
-    : settlement?.seq === position.seq && settlement.valid;
-  return valid ? untitled : null;
+  if (settlement === undefined) return null;
+  if (event.kind === "settlement_voided") {
+    if (settlement.voidSeq !== position.seq) return null;
+  } else {
+    if (settlement.seq !== position.seq) return null;
+    if (!settlement.valid) return settlement.reason === "unsupported_schema" ? untitled : null;
+  }
+  if (settlement.fromKind !== "user") return untitled;
+  const { fromId, toUserId, amountCents } = settlement;
+  return {
+    ...untitled,
+    subjectUserId: event.actorId === fromId ? toUserId : fromId,
+    payload: { amountCents, fromUserId: fromId, toUserId },
+  };
 }

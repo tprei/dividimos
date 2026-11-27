@@ -139,10 +139,8 @@ export function describeEvent(event: GroupEvent, ctx: EventCopyContext): string 
     }
 
     case "settlement_recorded": {
-      const amountCents =
-        typeof event.payload?.amountCents === "number"
-          ? event.payload.amountCents
-          : 0;
+      const { amountCents } = event.payload ?? {};
+      if (typeof amountCents !== "number") return `${actor} registrou um pagamento`;
       const amount = formatBRL(amountCents);
       const fromUserId =
         typeof event.payload?.fromUserId === "string"
@@ -163,10 +161,8 @@ export function describeEvent(event: GroupEvent, ctx: EventCopyContext): string 
     }
 
     case "settlement_voided": {
-      const amountCents =
-        typeof event.payload?.amountCents === "number"
-          ? event.payload.amountCents
-          : 0;
+      const { amountCents } = event.payload ?? {};
+      if (typeof amountCents !== "number") return `${actor} desfez um pagamento`;
       const amount = formatBRL(amountCents);
       return `${actor} desfez um pagamento de ${amount}`;
     }

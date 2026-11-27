@@ -241,6 +241,23 @@ function assertNewOrRetried(state: GroupLedgerState, candidate: DecryptedExpense
   if (original?.authorId !== candidate.authorId) throw new LedgerError("invalid_argument");
 }
 
+/**
+ * A payment this author already recorded under the same operation and
+ * parties is a retry the server acks with the original append, whatever the
+ * fold says about it now.
+ */
+function assertNewOrRepeatedPayment(state: GroupLedgerState, candidate: DecryptedSettlement): void {
+  for (const prior of state.settlements.values()) {
+    if (prior.operationId !== candidate.operationId) continue;
+    if (prior.authorId !== candidate.authorId || prior.fromKind !== candidate.fromKind ||
+        prior.fromId !== candidate.fromId || prior.toUserId !== candidate.toUserId) {
+      throw new LedgerError("invalid_argument");
+    }
+    return;
+  }
+  assertValid(validateSettlement(state, candidate));
+}
+
 function userIdsOf(money: MoneyV1): string[] {
   const ids: string[] = [];
   for (const participant of money.participants) {
@@ -571,7 +588,7 @@ async function appendSettlementOnce(input: AppendSettlementInput, auth: number):
     signatureValid: true,
     createdAt: new Date().toISOString(),
   };
-  assertValid(validateSettlement(ledger.state, candidate));
+  assertNewOrRepeatedPayment(ledger.state, candidate);
 
   const sealed = await sealSettlement({
     metadata: {

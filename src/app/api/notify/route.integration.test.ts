@@ -10,7 +10,9 @@
  */
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { isIntegrationTestReady, adminClient } from "@/test/integration-setup";
+import { createKeyedGroup, lunchExpense } from "@/test/e2ee-actor-fixtures";
 import {
+  createE2eeActor,
   createExpense,
   createGroupWithMembers,
   createTestUsers,
@@ -163,6 +165,61 @@ describe.skipIf(!isIntegrationTestReady)("notify dispatch claim boundary", () =>
     const retried = await POST(notifyRequest(eventId));
     expect(retried.status).toBe(200);
     expect(await retried.json()).toMatchObject({ sent: 1, failed: 0 });
+    expect(await claimState(eventId)).not.toBeNull();
+  });
+});
+
+describe.skipIf(!isIntegrationTestReady)("notify dispatch for signed ledger appends", () => {
+  const GENERIC = { title: "Dividimos", body: "Nova atividade em um grupo" };
+
+  function storedEvent(eventId: number | null): number {
+    if (eventId === null) throw new Error("the append stored no event");
+    return eventId;
+  }
+
+  beforeEach(() => {
+    notifyUserMock.mockReset();
+  });
+
+  it("claims a signed expense once under concurrent requests and pushes only generic text", async () => {
+    const [ana, bruno, carla] = await createTestUsers(3);
+    const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno], invited: [carla] });
+    const meal = lunchExpense(groupId, [ana.id, bruno.id]);
+    const eventId = storedEvent((await (await createE2eeActor(ana)).createExpense(meal)).eventId);
+    actAs(ana);
+    notifyUserMock.mockResolvedValue({ sent: 1, cleaned: 0, failed: 0 });
+
+    const responses = await Promise.all([POST(notifyRequest(eventId)), POST(notifyRequest(eventId))]);
+
+    expect(responses.map(({ status }) => status).sort()).toEqual([200, 204]);
+    expect(notifyUserMock.mock.calls).toEqual([
+      [bruno.id, { ...GENERIC, url: `/app/bill/${meal.expenseId}`, tag: `event-${eventId}` }],
+    ]);
+    expect(await claimState(eventId)).not.toBeNull();
+  });
+
+  it("releases a signed payment's claim when delivery fails and reaches the creditor on retry", async () => {
+    const [ana, bruno] = await createTestUsers(2);
+    const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno] });
+    const [owner, debtor] = await Promise.all([createE2eeActor(ana), createE2eeActor(bruno)]);
+    await owner.createExpense(lunchExpense(groupId, [ana.id, bruno.id]));
+    const settlementId = crypto.randomUUID();
+    const eventId = storedEvent((await debtor.recordSettlement({
+      groupId, settlementId, operationId: settlementId, fromKind: "user", fromId: bruno.id, toUserId: ana.id,
+      amountCents: 800, allowOverpay: false,
+    })).eventId);
+    actAs(bruno);
+    notifyUserMock.mockResolvedValue({ sent: 0, cleaned: 0, failed: 1 });
+
+    const failed = await POST(notifyRequest(eventId));
+    expect(await failed.json()).toEqual({ sent: 0, cleaned: 0, failed: 1, recipients: 1, skipped: 0 });
+    expect(await claimState(eventId)).toBeNull();
+
+    notifyUserMock.mockResolvedValue({ sent: 1, cleaned: 0, failed: 0 });
+    const retried = await POST(notifyRequest(eventId));
+    expect(await retried.json()).toMatchObject({ sent: 1, recipients: 1 });
+    const generic = [ana.id, { ...GENERIC, url: "/app", tag: `event-${eventId}` }];
+    expect(notifyUserMock.mock.calls).toEqual([generic, generic]);
     expect(await claimState(eventId)).not.toBeNull();
   });
 });

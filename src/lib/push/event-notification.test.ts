@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   categoryFor,
+  encryptedEventNotification,
   eventNotification,
   recipientsFor,
+  settlementCounterparty,
   type EventNotificationContext,
   type EventNotificationMember,
   type GroupEventRow,
@@ -330,5 +332,23 @@ describe("eventNotification", () => {
   it("falls back to the group link when an expense event has no expense", () => {
     const payload = eventNotification(event({ expense_id: null }), ctx("bruno"));
     expect(payload.url).toBe("/app/groups/group-1");
+  });
+});
+
+describe("encrypted ledger events", () => {
+  it("carry only generic text with the bill or home link, the event tag and the category", () => {
+    const generic = { title: "Dividimos", body: "Nova atividade em um grupo", tag: "event-101" };
+    const edited = event({ kind: "expense_edited", expense_id: null, ledger_expense_id: "expense-1", ledger_seq: 7 });
+    expect(encryptedEventNotification(edited)).toEqual({ ...generic, url: "/app/bill/expense-1", category: "expenses" });
+    const voided = event({ kind: "settlement_voided", expense_id: null, ledger_settlement_id: "settlement-1", ledger_seq: 8 });
+    expect(encryptedEventNotification(voided)).toEqual({ ...generic, url: "/app", category: "settlements" });
+  });
+
+  it("route a payment to the actor's counterparty, never to a guest debtor", () => {
+    const parties = { from_kind: "user" as const, from_id: "ana", to_user_id: "bruno" };
+    expect(settlementCounterparty("ana", parties)).toBe("bruno");
+    expect(settlementCounterparty("bruno", parties)).toBe("ana");
+    expect(settlementCounterparty("bruno", { ...parties, from_kind: "guest", from_id: "guest-1" })).toBeNull();
+    expect(settlementCounterparty(null, parties)).toBeNull();
   });
 });
