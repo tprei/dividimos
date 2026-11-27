@@ -3,7 +3,7 @@ import type { EpochProof } from "@/lib/e2ee/epoch-proof";
 import { openInviteKeyring, sealInviteKeyring } from "@/lib/e2ee/invite-keyring";
 import { verifySignature } from "@/lib/e2ee/identity";
 import { endorsementMessage } from "@/lib/e2ee/labels";
-import { decodeGuestClaimResolution, decodeInvitePreview, decodeMutationAck } from "@/lib/ledger/decode";
+import { decodeInvitePreview, decodeMutationAck } from "@/lib/ledger/decode";
 import { exactKeys, fail, int, isRecord } from "@/lib/ledger/decode-expense";
 import type { GroupLedgerState } from "@/lib/ledger/facts/fold";
 import { LedgerError } from "@/lib/sync/errors";
@@ -16,6 +16,7 @@ import type {
   AppendNewExpenseInput, AppendSettlementInput, AppendSettlementVoidInput,
 } from "@/lib/sync/ledger-write";
 import type { MutationAck } from "@/types/ledger";
+import { decodeActorClaimResolution, decodeRedeemedClaim, openActorClaimPreview } from "./e2ee-actor-claim";
 import { createActorKeyring, epochProofArgs, sealActorWraps, type ActorPublicKey } from "./e2ee-actor-keyring";
 import { actorProjection, type ActorProjection } from "./e2ee-actor-projection";
 import { createActorReader } from "./e2ee-actor-read";
@@ -198,8 +199,12 @@ export async function openE2eeActor(session: ActorSession, openings: ActorAccoun
       return adoptLink({ ack, preview, linkKey });
     },
     async claimGuest({ token, linkKey }) {
-      const preview = actorRpcValue(await client.rpc("resolve_guest_claim_token", { p_token: token }), decodeGuestClaimResolution);
-      const ack = actorRpcValue(await client.rpc("claim_guest", { p_token: token }), decodeMutationAck);
+      const preview = actorRpcValue(await client.rpc("resolve_ledger_guest_claim", { p_token: token }), decodeActorClaimResolution);
+      if (preview.status !== "ready") {
+        throw new LedgerError(preview.status === "already_claimed" ? "already_claimed" : "invalid_token");
+      }
+      await openActorClaimPreview(preview, linkKey);
+      const ack = actorRpcValue(await client.rpc("redeem_ledger_guest_claim", { p_token: token }), decodeRedeemedClaim);
       return adoptLink({ ack, preview, linkKey });
     },
     async prepareKeyring(input) {

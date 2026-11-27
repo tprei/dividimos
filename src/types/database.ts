@@ -2220,6 +2220,12 @@ export type Database = {
         }
         Returns: Json
       }
+      claim_ledger_guest_participant: {
+        Args: {
+          p_guest_id: string
+        }
+        Returns: Json
+      }
       claim_push_subscription: {
         Args: {
           p_user_id: string
@@ -2897,6 +2903,16 @@ export type Database = {
         }
         Returns: boolean
       }
+      issue_ledger_guest_claim: {
+        Args: {
+          p_guest_id: string
+          p_sealed_keyring: string
+          p_sealed_preview: string
+          p_expected_version_no: number
+          p_current_epoch: number
+        }
+        Returns: Json
+      }
       join_assignment_room: {
         Args: {
           p_room_id: string
@@ -3115,6 +3131,12 @@ export type Database = {
         }
         Returns: Json
       }
+      redeem_ledger_guest_claim: {
+        Args: {
+          p_token: string
+        }
+        Returns: Json
+      }
       refresh_assignment_room_member: {
         Args: {
           p_room_id: string
@@ -3185,6 +3207,12 @@ export type Database = {
         }
         Returns: Json
       }
+      resolve_ledger_guest_claim: {
+        Args: {
+          p_token: string
+        }
+        Returns: Json
+      }
       resolve_report: {
         Args: {
           p_report_id: string
@@ -3225,6 +3253,12 @@ export type Database = {
         Returns: undefined
       }
       revoke_guest_claim_token: {
+        Args: {
+          p_guest_id: string
+        }
+        Returns: Json
+      }
+      revoke_ledger_guest_claim: {
         Args: {
           p_guest_id: string
         }
