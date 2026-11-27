@@ -1,3 +1,5 @@
+import { MAX_EXPENSE_SOURCE_TITLE_CODE_POINTS } from "@/lib/expense-money";
+import { codePoints, MAX_GUEST_DISPLAY_NAME_CODE_POINTS } from "@/lib/ledger/facts/codec";
 import { aeadOpen, aeadSeal, importAeadKey } from "./aead";
 import { encodeFields, fromUtf8, utf8 } from "./bytes";
 import { E2eeError } from "./errors";
@@ -11,8 +13,6 @@ export type GuestClaimPreview = {
 };
 
 const PREVIEW_LABEL = "guest-claim-preview";
-const MAX_NAME_LENGTH = 80;
-const MAX_TITLE_LENGTH = 160;
 const MAX_CENTS = 99_999_999;
 
 type PreviewScope = { groupId: string; guestId: string; versionNo: number };
@@ -23,7 +23,8 @@ export function claimPreviewAad({ groupId, guestId, versionNo }: PreviewScope): 
 
 function requireBoundedText(value: unknown, field: string, maxLength: number): string {
   if (typeof value !== "string") throw new E2eeError("malformed", `${field} is not a string`);
-  if (value.trim().length < 1 || value.length > maxLength) {
+  const length = codePoints(value.trim());
+  if (length < 1 || length > maxLength) {
     throw new E2eeError("malformed", `${field} is out of bounds`);
   }
   return value;
@@ -51,8 +52,8 @@ function decodePreviewJson(bytes: Uint8Array): GuestClaimPreview {
   }
   return {
     v: 1,
-    displayName: requireBoundedText(record.displayName, "displayName", MAX_NAME_LENGTH),
-    expenseTitle: requireBoundedText(record.expenseTitle, "expenseTitle", MAX_TITLE_LENGTH),
+    displayName: requireBoundedText(record.displayName, "displayName", MAX_GUEST_DISPLAY_NAME_CODE_POINTS),
+    expenseTitle: requireBoundedText(record.expenseTitle, "expenseTitle", MAX_EXPENSE_SOURCE_TITLE_CODE_POINTS),
     shareCents,
   };
 }

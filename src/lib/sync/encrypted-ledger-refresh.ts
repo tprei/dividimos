@@ -22,9 +22,9 @@ import { optimisticContents, optimisticLedgerState } from "./ledger-optimistic";
 import { ledgerProfiles, projectGroup, RECENT_EXPENSES, storeEventOf, type GroupProjection } from "./ledger-projection";
 import { loadContentVersions, loadExpenseHistory, syncGroupLedger, type ExpenseVersionRef } from "./ledger-read";
 import { decodeLedgerExpenseContext, decodeLedgerSettlementGroup } from "./ledger-wire";
-import { ACTIVITY_READ_KEY, beginRead, coalescedRead, trackedRead } from "./read-attempt";
+import { ACTIVITY_READ_KEY, beginRead, coalescedRead, isCurrentRead, trackedRead } from "./read-attempt";
 import {
-  conversationArgs, evictDeniedSettlement, publishConversation, type ConversationPageCursors,
+  conversationArgs, evictDeniedExpense, evictDeniedSettlement, publishConversation, type ConversationPageCursors,
 } from "./read-publish";
 
 const VISIBLE_SYNC_CONCURRENCY = 4;
@@ -168,13 +168,46 @@ function publishGroupLedger(read: GroupLedgerRead): void {
   if (read.kind === "locked") publishStatus(read.meta.group.id, read.status);
 }
 
+function refreshStaleLedgerDetails(input: {
+  groupId: string;
+  state: GroupLedgerState;
+  previousHealth: Readonly<Record<string, ExpenseReadHealth>>;
+}): void {
+  const { groupId, state, previousHealth } = input;
+  const { expenseDetails, settlementDetails } = useAppStore.getState();
+  for (const [id, detail] of Object.entries(expenseDetails)) {
+    if (detail.expense.groupId !== groupId) continue;
+    const entry = state.expenses.get(id);
+    if (
+      entry === undefined
+      || entry.current?.versionNo !== detail.expense.currentVersionNo
+      || entry.current?.lifecycle !== detail.expense.status
+      || previousHealth[id]?.lastRecordedVersionNo !== entry.lastVersionNo
+      || detail.participants.some(({ guest }) => guest !== null && guest.claimedBy !== (state.guestClaims.get(guest.id) ?? null))
+    ) {
+      void refreshLedgerExpense(id).catch(() => undefined);
+    }
+  }
+  const settlements = Object.values(settlementDetails).filter((detail) => detail.groupId === groupId);
+  if (settlements.length === 0) return;
+  const statuses = new Map(settlementsOf(state).map(({ id, status }) => [id, status]));
+  for (const { id, status } of settlements) {
+    if (statuses.get(id) !== status) void refreshLedgerSettlement(id, groupId).catch(() => undefined);
+  }
+}
+
 async function readLedgerProjection(groupId: string): Promise<void> {
   const key = groupReadKey(groupId);
   const attempt = beginRead(key);
   const previousEventId = useAppStore.getState().groups[groupId]?.lastEventId ?? null;
   let read: GroupLedgerRead | null;
+  let previousHealth: Readonly<Record<string, ExpenseReadHealth>> | undefined;
   try {
-    read = await trackedRead(key, attempt, () => readGroupLedger(groupId), publishGroupLedger);
+    read = await trackedRead(key, attempt, () => readGroupLedger(groupId), (value) => {
+      // Group summaries can advance recorded health without refreshing an open expense's history.
+      if (value.kind === "ready") previousHealth = useAppStore.getState().expenseHealth;
+      publishGroupLedger(value);
+    });
   } catch (error) {
     if (error instanceof LedgerError && error.code === "not_a_member") {
       useAppStore.getState().removeGroup(groupId);
@@ -187,6 +220,14 @@ async function readLedgerProjection(groupId: string): Promise<void> {
   }
   if (read === null) return;
   const state = useAppStore.getState();
+  if (
+    read.kind === "ready"
+    && previousHealth !== undefined
+    && state.groups[groupId] === read.view.projection.snapshot
+    && isCurrentRead(key, attempt)
+  ) {
+    refreshStaleLedgerDetails({ groupId, state: read.view.state, previousHealth });
+  }
   const lastEventId = state.groups[groupId]?.lastEventId ?? null;
   const chatLoaded = (state.conversations[groupId]?.messages.length ?? 0) > 0;
   if (chatLoaded && previousEventId !== null && lastEventId !== null && lastEventId > previousEventId) {
@@ -249,13 +290,12 @@ export async function requireReadyLedger(groupId: string): Promise<GroupLedgerSt
   return state;
 }
 
-/** After the shared key sync, refreshes accepted groups newest first, a few at a time. */
-export async function syncVisibleLedgers(): Promise<void> {
+async function drainLedgerReads(filter: (groupId: string) => boolean): Promise<void> {
   const auth = getAuthGeneration();
   await requestKeyringSync();
   const viewerId = useAppStore.getState().me?.id;
   if (viewerId === undefined || getAuthGeneration() !== auth) return;
-  const queue = acceptedGroupIds(viewerId);
+  const queue = acceptedGroupIds(viewerId).filter(filter);
   const drain = async (): Promise<void> => {
     for (let groupId = queue.shift(); groupId !== undefined; groupId = queue.shift()) {
       if (getAuthGeneration() !== auth) return;
@@ -264,6 +304,15 @@ export async function syncVisibleLedgers(): Promise<void> {
     }
   };
   await Promise.all(Array.from({ length: Math.min(VISIBLE_SYNC_CONCURRENCY, queue.length) }, drain));
+}
+
+/** After the shared key sync, refreshes accepted groups newest first, a few at a time. */
+export function syncVisibleLedgers(): Promise<void> {
+  return drainLedgerReads(() => true);
+}
+
+export function refreshLockedLedgers(): Promise<void> {
+  return drainLedgerReads((groupId) => useAppStore.getState().ledgerRead[groupId]?.kind !== "ready");
 }
 
 async function eventContext(
@@ -370,10 +419,15 @@ export function refreshLedgerExpense(expenseId: string): Promise<void> {
   const key = expenseReadKey(expenseId);
   return coalescedRead(key, async () => {
     const attempt = beginRead(key);
-    await trackedRead(key, attempt, () => readLedgerExpense(expenseId), ({ context, health }) => {
-      useAppStore.getState().applyExpenseContext(context);
-      useAppStore.getState().applyExpenseHealth({ [expenseId]: health });
-    });
+    try {
+      await trackedRead(key, attempt, () => readLedgerExpense(expenseId), ({ context, health }) => {
+        useAppStore.getState().applyExpenseContext(context);
+        useAppStore.getState().applyExpenseHealth({ [expenseId]: health });
+      });
+    } catch (error) {
+      if (getAuthGeneration() === attempt.authGeneration) evictDeniedExpense(expenseId, error);
+      throw error;
+    }
   });
 }
 

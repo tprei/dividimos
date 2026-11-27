@@ -6,16 +6,27 @@ import {
   sealGuestClaimPreview,
   type GuestClaimPreview,
 } from "@/lib/e2ee/claim-preview";
-import { claimGuest, issueGuestClaim, previewGuestClaim, revokeGuestClaim } from "./encrypted-guest-claims";
-import { refreshLedgerProjection } from "./encrypted-ledger-refresh";
+import { encodeMoneyV1 } from "@/lib/ledger/facts/codec";
+import { foldGroupLedger } from "@/lib/ledger/facts/fold";
+import type { ContentV1, DecryptedExpenseVersion, MoneyV1 } from "@/lib/ledger/facts/types";
+import { claimGuest, issueGuestClaim, issueGuestClaimFor, previewGuestClaim, revokeGuestClaim } from "./encrypted-guest-claims";
+import { getAuthGeneration } from "./client";
+import { refreshLedgerProjection, requireReadyLedger } from "./encrypted-ledger-refresh";
 import { LedgerError } from "./errors";
 import { adoptInviteKeyring, ensureSessionAccountKeys, inviteLinkKeyring, syncKeyrings } from "./keys";
+import { optimisticLedgerState, stageLedgerFact } from "./ledger-optimistic";
+import type { CachedContent } from "./ledger-cache";
+import { loadContentVersions } from "./ledger-read";
 import { notify } from "./mutation-outcome";
 
 const { rpcMock } = vi.hoisted(() => ({ rpcMock: vi.fn() }));
 
 vi.mock("./client", () => ({ rpc: rpcMock, getAuthGeneration: vi.fn(() => 1) }));
-vi.mock("./encrypted-ledger-refresh", () => ({ refreshLedgerProjection: vi.fn(async () => undefined) }));
+vi.mock("./encrypted-ledger-refresh", () => ({
+  refreshLedgerProjection: vi.fn(async () => undefined),
+  requireReadyLedger: vi.fn(),
+}));
+vi.mock("./ledger-read", () => ({ loadContentVersions: vi.fn() }));
 vi.mock("./keys", () => ({
   adoptInviteKeyring: vi.fn(async () => undefined),
   ensureSessionAccountKeys: vi.fn(async () => undefined),
@@ -138,6 +149,111 @@ describe("issueGuestClaim", () => {
 
     await expect(issueGuestClaim({ groupId: GROUP, guestId: GUEST, versionNo: 1, preview: PREVIEW }))
       .rejects.toMatchObject({ code: "group_locked" });
+    expect(rpcMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("issueGuestClaimFor", () => {
+  const authorId = "00000000-0000-4000-8000-000000000001";
+  const expenseId = "30000000-0000-4000-8000-000000000001";
+  const createdAt = "2026-11-02T10:00:00.000Z";
+  const content: ContentV1 = {
+    v: 1, title: `Jantar ${"🍕".repeat(80)}`, merchantName: null, occurredOn: "2026-11-02",
+    serviceFeeBasisPoints: 0, fixedFeeCents: 0, items: [], itemAssignments: null, splitMethod: "equal",
+  };
+
+  function version(versionNo: number, displayName: string, share: number): DecryptedExpenseVersion {
+    const money: MoneyV1 = {
+      v: 1, expenseType: "single_amount", totalCents: 1000,
+      participants: [{ kind: "user", userId: authorId }, { kind: "guest", guestId: GUEST, displayName }],
+      shares: [1000 - share, share], payers: [{ participantIndex: 0, amountCents: 1000 }], assignmentRoomId: null,
+    };
+    return {
+      kind: "expense_version", seq: versionNo + 1, groupId: GROUP, expenseId, versionNo, lifecycle: "active",
+      authorId, authorGeneration: 1, epoch: 1, schemaVersion: 1, participantUserIds: [authorId], guestIds: [GUEST],
+      money, moneyJson: encodeMoneyV1(money), signatureValid: true, createdAt,
+    };
+  }
+
+  const confirmed = foldGroupLedger(GROUP, [
+    { kind: "membership", seq: 1, groupId: GROUP, userId: authorId, change: "accepted", createdAt },
+    version(1, "Convidada", 600),
+    version(2, "Bia", 800),
+    { ...version(3, "Recusada", 700), signatureValid: false },
+  ]);
+
+  beforeEach(() => {
+    vi.mocked(getAuthGeneration).mockReturnValue(1);
+    vi.mocked(requireReadyLedger).mockResolvedValue(confirmed);
+    vi.mocked(loadContentVersions).mockResolvedValue([
+      { groupId: GROUP, expenseId, versionNo: 2, content },
+    ]);
+  });
+
+  it("seals the last valid confirmed version's guest, title and exact share", async () => {
+    const unstage = stageLedgerFact(GROUP, version(4, "Pendente", 900), { ...content, title: "Almoço pendente" });
+    try {
+      expect(optimisticLedgerState(confirmed).expenses.get(expenseId)?.current?.versionNo).toBe(4);
+      vi.mocked(inviteLinkKeyring).mockResolvedValue({ linkKey, sealed: new Uint8Array([7, 7]), epoch: 2 });
+      rpcMock.mockResolvedValueOnce({ token: TOKEN, expiresAt: "2026-12-04T00:00:00.000Z" });
+
+      await issueGuestClaimFor({ groupId: GROUP, guestId: GUEST });
+
+      expect(requireReadyLedger).toHaveBeenCalledWith(GROUP);
+      expect(loadContentVersions).toHaveBeenCalledExactlyOnceWith(GROUP, [{ expenseId, versionNo: 2 }]);
+      expect(rpcMock).toHaveBeenCalledExactlyOnceWith("issue_ledger_guest_claim", expect.objectContaining({
+        p_guest_id: GUEST, p_expected_version_no: 2, p_sealed_preview: expect.any(String),
+      }), expect.any(Function));
+      await expect(openGuestClaimPreview({
+        linkKey,
+        scope: { groupId: GROUP, guestId: GUEST, versionNo: 2 },
+        sealed: fromPgBytea(String(rpcMock.mock.calls[0][1].p_sealed_preview)),
+      })).resolves.toEqual({ v: 1, displayName: "Bia", expenseTitle: content.title, shareCents: 800 });
+    } finally {
+      unstage();
+    }
+  });
+
+  it("rejects a guest absent from the fold without reading content or minting", async () => {
+    await expect(issueGuestClaimFor({ groupId: GROUP, guestId: authorId })).rejects.toMatchObject({ code: "guest_not_found" });
+    expect(loadContentVersions).not.toHaveBeenCalled();
+    expect(rpcMock).not.toHaveBeenCalled();
+  });
+
+  it("does not mint without verified content for the chosen version", async () => {
+    vi.mocked(loadContentVersions).mockResolvedValueOnce([]);
+
+    await expect(issueGuestClaimFor({ groupId: GROUP, guestId: GUEST })).rejects.toMatchObject({ code: "invalid_wire" });
+    expect(rpcMock).not.toHaveBeenCalled();
+  });
+
+  it("does not seal content returned for another expense version", async () => {
+    vi.mocked(loadContentVersions).mockResolvedValueOnce([{ groupId: GROUP, expenseId, versionNo: 1, content }]);
+
+    await expect(issueGuestClaimFor({ groupId: GROUP, guestId: GUEST })).rejects.toMatchObject({ code: "invalid_wire" });
+    expect(rpcMock).not.toHaveBeenCalled();
+  });
+
+  it("does not mint after the account changes while content opens", async () => {
+    const contents = Promise.withResolvers<CachedContent[]>();
+    vi.mocked(loadContentVersions).mockReturnValueOnce(contents.promise);
+    const issued = issueGuestClaimFor({ groupId: GROUP, guestId: GUEST });
+    await vi.waitFor(() => expect(loadContentVersions).toHaveBeenCalled());
+    vi.mocked(getAuthGeneration).mockReturnValue(2);
+    contents.resolve([{ groupId: GROUP, expenseId, versionNo: 2, content }]);
+
+    await expect(issued).rejects.toMatchObject({ code: "unauthenticated" });
+    expect(inviteLinkKeyring).not.toHaveBeenCalled();
+    expect(rpcMock).not.toHaveBeenCalled();
+  });
+
+  it("does not send a claim sealed before the account changed", async () => {
+    vi.mocked(inviteLinkKeyring).mockImplementationOnce(async () => {
+      vi.mocked(getAuthGeneration).mockReturnValue(2);
+      return { linkKey, sealed: new Uint8Array([7, 7]), epoch: 2 };
+    });
+
+    await expect(issueGuestClaimFor({ groupId: GROUP, guestId: GUEST })).rejects.toMatchObject({ code: "unauthenticated" });
     expect(rpcMock).not.toHaveBeenCalled();
   });
 });

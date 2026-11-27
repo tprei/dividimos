@@ -24,7 +24,7 @@ const ICON_KEY_PATTERN = /^[a-z][a-z0-9_]{0,31}$/;
 const OCCURRED_ON_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
 const MAX_PARTICIPANTS = 50;
-const MAX_GUEST_DISPLAY_NAME_CODE_POINTS = 80;
+export const MAX_GUEST_DISPLAY_NAME_CODE_POINTS = 80;
 const MAX_ITEMS = 100;
 const MAX_ITEM_ASSIGNMENTS = 5000;
 const MAX_SERVICE_FEE_BASIS_POINTS = 10_000;
@@ -109,7 +109,7 @@ function canonicalUuid(value: unknown): value is string {
   return typeof value === "string" && UUID_PATTERN.test(value);
 }
 
-function codePoints(text: string): number {
+export function codePoints(text: string): number {
   return Array.from(text).length;
 }
 

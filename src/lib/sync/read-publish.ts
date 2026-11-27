@@ -18,6 +18,19 @@ export function evictDeniedSettlement(settlementId: string, error: unknown): voi
   });
 }
 
+export function evictDeniedExpense(expenseId: string, error: unknown): void {
+  if (!(error instanceof LedgerError)) return;
+  if (error.code !== "not_a_member" && error.code !== "expense_not_found") return;
+  useAppStore.getState().patch((state) => {
+    if (!(expenseId in state.expenseDetails) && !(expenseId in state.assignmentRoomsByExpenseId)) return {};
+    const expenseDetails = { ...state.expenseDetails };
+    const assignmentRoomsByExpenseId = { ...state.assignmentRoomsByExpenseId };
+    delete expenseDetails[expenseId];
+    delete assignmentRoomsByExpenseId[expenseId];
+    return { expenseDetails, assignmentRoomsByExpenseId };
+  });
+}
+
 export interface ConversationPageCursors {
   messageBefore: PageCursor | null;
   eventBefore: PageCursor | null;
