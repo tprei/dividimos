@@ -1,0 +1,104 @@
+import "fake-indexeddb/auto";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fromBase64Url } from "@/lib/e2ee/bytes";
+import { loadAccount, saveAccountBundle, wipeKeystore } from "@/lib/e2ee/keystore";
+import type { ValidationResult } from "@/lib/expense-money";
+import { decodeMutationAck } from "@/lib/ledger/decode";
+import { previewAccountDeletion } from "@/lib/sync/account-deletion";
+import { wipeLedgerCache } from "@/lib/sync/ledger-cache";
+import { invalidateReadAttempts } from "@/lib/sync/read-attempt";
+import { useAppStore } from "@/stores/app-store";
+import { useKeyStore } from "@/stores/key-store";
+import type { E2eeActor } from "@/test/e2ee-actor";
+import { createKeyedGroup, lunchExpense, payment } from "@/test/e2ee-actor-fixtures";
+import {
+  acceptInvitation, createE2eeActor, createTestUsers, dmArgs, rpcDecoded, withPg,
+} from "@/test/integration-helpers";
+import { isIntegrationTestReady } from "@/test/integration-setup";
+import type { Database } from "@/types/database";
+import type { WireIssue } from "@/types/ledger";
+
+type FunctionName = keyof Database["public"]["Functions"];
+
+const browser = vi.hoisted((): { client: SupabaseClient<Database> | null; auth: number } => ({ client: null, auth: 0 }));
+
+vi.mock("@/lib/sync/client", async () => {
+  // A mock factory runs before this file's own imports are bound.
+  const { actorRpcValue: rpcValue, actorRpcVoid } = await import("@/test/e2ee-actor-rpc");
+  const signedIn = (): SupabaseClient<Database> => {
+    if (browser.client === null) throw new Error("the browser has no session");
+    return browser.client;
+  };
+  return {
+    getAuthGeneration: () => browser.auth,
+    onAuthGenerationChange: () => () => undefined,
+    getSupabase: signedIn,
+    rpc: async <T,>(name: FunctionName, args: unknown, decode: (raw: unknown) => ValidationResult<T, WireIssue>) =>
+      rpcValue(await signedIn().rpc(name, args as never), decode),
+    rpcVoid: async (name: FunctionName, args: unknown) => actorRpcVoid(await signedIn().rpc(name, args as never)),
+  };
+});
+
+async function unlock(actor: E2eeActor): Promise<void> {
+  const { generation, bundle } = actor.bundle();
+  await saveAccountBundle({ userId: actor.userId, generation, bundle: fromBase64Url(bundle) });
+  useKeyStore.getState().setAccount(await loadAccount(actor.userId));
+}
+
+function byId<T extends { id: string }>(rows: readonly T[]): T[] {
+  return [...rows].sort((a, b) => (a.id < b.id ? -1 : 1));
+}
+
+beforeEach(async () => {
+  browser.auth += 1;
+  browser.client = null;
+  invalidateReadAttempts();
+  useAppStore.getState().reset();
+  useKeyStore.getState().reset();
+  await Promise.all([wipeKeystore(), wipeLedgerCache()]);
+});
+
+describe.skipIf(!isIntegrationTestReady)("previewAccountDeletion", () => {
+  it("warns about nonzero verified nets and unverifiable folds, and omits settled groups", async () => {
+    const [ana, bruno] = await createTestUsers(2, { name: "Prévia" });
+    const [owed, settled, unwrapped, invited] = await Promise.all([
+      createKeyedGroup({ owner: ana, accepted: [bruno], name: "Grupo devendo" }),
+      createKeyedGroup({ owner: ana, accepted: [bruno], name: "Grupo quitado" }),
+      createKeyedGroup({ owner: ana, accepted: [bruno], name: "Grupo sem chave" }),
+      createKeyedGroup({ owner: ana, accepted: [], invited: [bruno], name: "Grupo convidado" }),
+    ]);
+    const [owner, viewer] = await Promise.all([createE2eeActor(ana), createE2eeActor(bruno)]);
+    const dm = await rpcDecoded(owner.client, "get_or_create_dm", await dmArgs(ana, bruno.id), decodeMutationAck);
+    await acceptInvitation(bruno, dm.groupId);
+    for (const groupId of [owed, settled, invited, dm.groupId]) {
+      await owner.createExpense(lunchExpense(groupId, [ana.id, bruno.id]));
+    }
+    await viewer.recordSettlement(payment({ groupId: settled, fromId: bruno.id, toUserId: ana.id, amountCents: 800 }));
+    await withPg((pg) => pg.query(
+      "DELETE FROM public.keyring_wraps WHERE group_id = $1 AND recipient_id = $2", [unwrapped, bruno.id],
+    ));
+
+    browser.client = viewer.client;
+    await unlock(viewer);
+    const { affectedGroups } = await previewAccountDeletion();
+
+    expect(byId(affectedGroups)).toEqual(byId([
+      { id: owed, name: "Grupo devendo", state: "outstanding" },
+      { id: unwrapped, name: "Grupo sem chave", state: "unavailable" },
+      { id: invited, name: "Grupo convidado", state: "outstanding" },
+      { id: dm.groupId, name: `Conversa com ${ana.name}`, state: "outstanding" },
+    ]));
+  });
+
+  it("never reports a settled group as safe while this device holds no account keys", async () => {
+    const [ana, bruno] = await createTestUsers(2, { name: "Trancado" });
+    const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno], name: "Grupo zerado" });
+    const viewer = await createE2eeActor(bruno);
+
+    browser.client = viewer.client;
+    await expect(previewAccountDeletion()).resolves.toEqual({
+      affectedGroups: [{ id: groupId, name: "Grupo zerado", state: "unavailable" }],
+    });
+  });
+});

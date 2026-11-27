@@ -39,8 +39,7 @@ import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/shared/skeleton";
 import { ScreenHeader } from "@/components/shared/screen-header";
 import { DeleteAccountDialog, type DeleteAccountDialogState } from "@/components/settings/delete-account-dialog";
-import { deleteAccount } from "@/lib/sync/account-deletion";
-import { AccountLocalWipeError } from "@/lib/sync/account-deletion";
+import { AccountLocalWipeError, deleteAccount, previewAccountDeletion } from "@/lib/sync/account-deletion";
 import type { NotificationCategory } from "@/types";
 import type { LucideIcon } from "lucide-react";
 
@@ -107,16 +106,17 @@ function SettingsPageContent() {
   const searchParams = useSearchParams();
   const [deletionOpen, setDeletionOpen] = useState(searchParams.get("excluir") === "1");
   const [deletionConfirmed, setDeletionConfirmed] = useState(false);
+  const [warningConfirmed, setWarningConfirmed] = useState(false);
   const [deletionState, setDeletionState] = useState<DeleteAccountDialogState>({ status: "idle" });
 
   const closeDeletionDialog = useCallback(() => {
     setDeletionOpen(false);
     setDeletionConfirmed(false);
+    setWarningConfirmed(false);
     setDeletionState({ status: "idle" });
   }, []);
 
-  const confirmAccountDeletion = useCallback(async () => {
-    if (deletionState.status === "loading") return;
+  const runAccountDeletion = useCallback(async () => {
     setDeletionState({ status: "loading" });
     try {
       const result = await deleteAccount();
@@ -177,7 +177,31 @@ function SettingsPageContent() {
         message: "Não deu para excluir sua conta do Dividimos. Tente novamente.",
       });
     }
-  }, [deletionState.status, router]);
+  }, [router]);
+
+  const confirmAccountDeletion = useCallback(async () => {
+    if (deletionState.status === "loading" || deletionState.status === "checking") return;
+    if (deletionState.status === "warning" || (deletionState.status === "error" && deletionState.committed)) {
+      await runAccountDeletion();
+      return;
+    }
+    setDeletionState({ status: "checking" });
+    const preview = await previewAccountDeletion().catch(() => null);
+    if (preview === null) {
+      setDeletionState({
+        status: "error",
+        committed: false,
+        message: "Não deu para conferir seus grupos agora. Tente novamente.",
+      });
+      return;
+    }
+    if (preview.affectedGroups.length > 0) {
+      setWarningConfirmed(false);
+      setDeletionState({ status: "warning", groups: preview.affectedGroups });
+      return;
+    }
+    await runAccountDeletion();
+  }, [deletionState, runAccountDeletion]);
 
   const { granted: aiConsentGranted, revoke: revokeAiConsent } = useAiConsent();
   const [revokeAnchor, setRevokeAnchor] = useState<HTMLElement | null>(null);
@@ -377,6 +401,8 @@ function SettingsPageContent() {
         state={deletionState}
         confirmed={deletionConfirmed}
         onConfirmedChange={setDeletionConfirmed}
+        warningConfirmed={warningConfirmed}
+        onWarningConfirmedChange={setWarningConfirmed}
         onClose={closeDeletionDialog}
         onConfirm={() => void confirmAccountDeletion()}
       />

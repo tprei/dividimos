@@ -3,6 +3,14 @@ export interface AccountDeletionGroup {
   name: string;
 }
 
+export type AccountDeletionWarning = {
+  id: string;
+  name: string;
+  state: "outstanding" | "unavailable";
+};
+
+export type AccountDeletionPreview = { affectedGroups: AccountDeletionWarning[] };
+
 export type AccountDeletionResponse =
   | { ok: true; userId: string }
   | { ok: false; code: "outstanding_balance"; groups: AccountDeletionGroup[] }

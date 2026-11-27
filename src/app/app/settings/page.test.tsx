@@ -3,7 +3,7 @@ import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import type { NotificationPreferences } from "@/types";
 import type { Me } from "@/types/ledger";
 import { useAppStore } from "@/stores/app-store";
-import { AccountLocalWipeError, deleteAccount } from "@/lib/sync/account-deletion";
+import { AccountLocalWipeError, deleteAccount, previewAccountDeletion } from "@/lib/sync/account-deletion";
 
 beforeEach(() => { window.confirm = vi.fn(() => true); });
 it("does not sign out when the confirmation is cancelled", () => {
@@ -45,6 +45,7 @@ const mockSignOut = vi.fn().mockResolvedValue({ error: null });
 
 vi.mock("@/lib/sync/account-deletion", () => ({
   deleteAccount: vi.fn(),
+  previewAccountDeletion: vi.fn(async () => ({ affectedGroups: [] })),
   AccountLocalWipeError: class AccountLocalWipeError extends Error {},
 }));
 vi.mock("@/lib/sync/client", () => ({
@@ -199,6 +200,82 @@ describe("SettingsPage", () => {
       ),
     ).toBeDefined();
     expect(screen.getByRole("button", { name: "Tentar novamente" })).toBeDefined();
+  });
+
+  it("shows the preview's warnings and deletes only after the second confirmation", async () => {
+    vi.mocked(previewAccountDeletion).mockResolvedValueOnce({
+      affectedGroups: [
+        { id: "g-1", name: "Grupo devendo", state: "outstanding" },
+        { id: "g-2", name: "Conversa com Ana", state: "unavailable" },
+      ],
+    });
+    vi.mocked(deleteAccount).mockResolvedValueOnce({ ok: true, userId: "user-a" });
+    useAppStore.setState({ hydrated: true, me: makeMe("user-a") });
+    render(<SettingsPage />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Excluir sua conta do Dividimos" }));
+    fireEvent.click(await screen.findByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button", { name: "Excluir minha conta do Dividimos" }));
+
+    expect(await screen.findByRole("link", { name: "Abrir grupo Grupo devendo" })).toBeDefined();
+    expect(screen.getByRole("link", { name: "Abrir grupo Conversa com Ana" })).toBeDefined();
+    expect(deleteAccount).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Excluir mesmo assim" })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole("checkbox", { name: "Entendi que esses saldos ficam sem acerto pelo app." }));
+    fireEvent.click(screen.getByRole("button", { name: "Excluir mesmo assim" }));
+
+    await waitFor(() => expect(mockRouterReplace).toHaveBeenCalledWith("/excluir-conta?excluida=1"));
+    expect(deleteAccount).toHaveBeenCalledTimes(1);
+    expect(previewAccountDeletion).toHaveBeenCalledTimes(1);
+  });
+
+  it("deletes without a second step when no group is affected", async () => {
+    vi.mocked(deleteAccount).mockResolvedValueOnce({ ok: true, userId: "user-a" });
+    useAppStore.setState({ hydrated: true, me: makeMe("user-a") });
+    render(<SettingsPage />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Excluir sua conta do Dividimos" }));
+    fireEvent.click(await screen.findByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button", { name: "Excluir minha conta do Dividimos" }));
+
+    await waitFor(() => expect(mockRouterReplace).toHaveBeenCalledWith("/excluir-conta?excluida=1"));
+    expect(previewAccountDeletion).toHaveBeenCalledTimes(1);
+  });
+
+  it("never deletes when the preview fails and checks again on retry", async () => {
+    vi.mocked(previewAccountDeletion).mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    useAppStore.setState({ hydrated: true, me: makeMe("user-a") });
+    render(<SettingsPage />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Excluir sua conta do Dividimos" }));
+    fireEvent.click(await screen.findByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button", { name: "Excluir minha conta do Dividimos" }));
+
+    expect(await screen.findByText("Não deu para conferir seus grupos agora. Tente novamente.")).toBeDefined();
+    expect(deleteAccount).not.toHaveBeenCalled();
+
+    vi.mocked(deleteAccount).mockResolvedValueOnce({ ok: true, userId: "user-a" });
+    fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
+    await waitFor(() => expect(mockRouterReplace).toHaveBeenCalledWith("/excluir-conta?excluida=1"));
+    expect(previewAccountDeletion).toHaveBeenCalledTimes(2);
+  });
+
+  it("retries a committed deletion without checking the groups again", async () => {
+    vi.mocked(deleteAccount)
+      .mockResolvedValueOnce({ ok: false, code: "auth_delete_failed", retryable: true, userId: "user-a" })
+      .mockResolvedValueOnce({ ok: true, userId: "user-a" });
+    useAppStore.setState({ hydrated: true, me: makeMe("user-a") });
+    render(<SettingsPage />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Excluir sua conta do Dividimos" }));
+    fireEvent.click(await screen.findByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button", { name: "Excluir minha conta do Dividimos" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Tentar novamente" }));
+
+    await waitFor(() => expect(mockRouterReplace).toHaveBeenCalledWith("/excluir-conta?excluida=1"));
+    expect(previewAccountDeletion).toHaveBeenCalledTimes(1);
+    expect(deleteAccount).toHaveBeenCalledTimes(2);
   });
 
   beforeEach(() => {

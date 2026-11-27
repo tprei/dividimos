@@ -11,6 +11,7 @@ vi.mock("./client", () => ({
       getSession: () => getSessionMock(),
     },
   }),
+  onAuthGenerationChange: () => () => undefined,
 }));
 
 const completeMock = vi.fn<(userId: string) => Promise<{ ok: true }>>();
