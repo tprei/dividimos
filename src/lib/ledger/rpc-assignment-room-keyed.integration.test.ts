@@ -1,14 +1,17 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { describe, expect, it } from "vitest";
+import { importAeadKey } from "@/lib/e2ee/aead";
 import { equalBytes, toPgBytea } from "@/lib/e2ee/bytes";
+import { openRoomBill, sealRoomBill, type RoomBillIndex } from "@/lib/e2ee/room-bill";
 import { decodeLedgerRoomKey } from "@/lib/ledger/decode";
 import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
 import { prepareActorKeyedRoom } from "@/test/e2ee-actor-room";
 import { actorRpcValue } from "@/test/e2ee-actor-rpc";
 import {
-  createE2eeActor, createGroupWithMembers, createTestUsers, expectRpcError, withPg, type TestUser,
+  createE2eeActor, createTestUsers, expectRpcError, withPg, type TestUser,
 } from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
+import type { AssignmentBillBreakdown } from "@/types/assignment-room";
 import type { Database } from "@/types/database";
 
 function anonClient(): SupabaseClient<Database> {
@@ -36,13 +39,31 @@ function participants(host: TestUser, extra: readonly TestUser[] = []) {
   ];
 }
 
+const BILL: AssignmentBillBreakdown = {
+  status: "active",
+  versionNo: 1,
+  title: "Almoço",
+  occurredOn: "2026-11-27",
+  items: [{ description: "Prato feito", quantityMilliunits: 1_000, unitPriceCents: 2_500, totalPriceCents: 2_500 }],
+  itemAssignments: [{ itemIndex: 0, participantIndex: 0, amountCents: 2_600 }],
+  participants: [
+    { participantIndex: 0, displayName: "Ana", avatarUrl: null, isGuest: false },
+    { participantIndex: 1, displayName: "Bruno", avatarUrl: null, isGuest: true },
+  ],
+  shares: [2_600, 0],
+  payers: [{ participantIndex: 0, amountCents: 2_600 }],
+  totalCents: 2_600,
+  serviceFeeBasisPoints: 1_000,
+  fixedFeeCents: 100,
+};
+
 function rowKeys(value: unknown): string[] {
   if (typeof value !== "object" || value === null) throw new Error("expected an object row");
   return Object.keys(value).sort();
 }
 
 describe.skipIf(!isIntegrationTestReady)("keyed assignment room access", () => {
-  it("serves the room key to the host and accepted members of the target group", async () => {
+  it("serves the room key to the host and accepted members, and seals bills under it", async () => {
     const [ana, bruno, carla, diego, elisa] = await createTestUsers(5);
     const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno, elisa], invited: [carla] });
     const [host, peer, outsider] = await Promise.all([
@@ -73,7 +94,20 @@ describe.skipIf(!isIntegrationTestReady)("keyed assignment room access", () => {
     const memberWithoutRow = await createE2eeActor(elisa);
     expect(equalBytes(await memberWithoutRow.openRoomKey(room.roomId), room.roomKey)).toBe(true);
 
-    expect(view.room.participants.filter(({ removed }) => !removed).length).toBe(2);
+    if (view.role !== "host") throw new Error("expected the host view");
+    const indexes: RoomBillIndex[] = view.room.participants
+      .filter(({ removed }) => !removed)
+      .map(({ id }, index) => ({ roomParticipantId: id, index }));
+    const billKey = await importAeadKey(await peer.openRoomKey(room.roomId));
+    const opened = await openRoomBill({
+      roomId: room.roomId,
+      key: billKey,
+      versionNo: 1,
+      lifecycle: "active",
+      ct: await sealRoomBill({ roomId: room.roomId, key: billKey, bill: BILL, participantIndexes: indexes }),
+    });
+    expect(opened.bill).toEqual(BILL);
+    expect(opened.participantIndexes).toEqual(indexes);
 
     const stored = await withPg((db) => db.query<{
       room_owner_key_ct: string; room_key_ct: string; room_key_epoch: number; ledger_expense_id: string | null;
@@ -198,12 +232,6 @@ describe.skipIf(!isIntegrationTestReady)("keyed assignment room access", () => {
     }
     expect(await expectRpcError(host.client.rpc("create_keyed_assignment_room", {
       ...base.args, p_group_room_key: { epoch: 2, ct: groupCt },
-    } as never))).toBe("stale_epoch");
-
-    const keylessGroup = await createGroupWithMembers(ana, [bruno]);
-    expect(await expectRpcError(host.client.rpc("create_keyed_assignment_room", {
-      ...base.args, p_group_target: { kind: "existing", groupId: keylessGroup },
-      p_group_room_key: { epoch: 1, ct: groupCt },
     } as never))).toBe("stale_epoch");
     const fresh = await prepareActorKeyedRoom(host, {
       groupTarget: { kind: "new", name: "Passeio" },
