@@ -30,6 +30,7 @@ jobs:
       AMBIENT_SUPABASE_ANON_KEY: ${{ secrets.AMBIENT_SUPABASE_ANON_KEY }}
       AMBIENT_SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.AMBIENT_SUPABASE_SERVICE_ROLE_KEY }}
       AMBIENT_SUPABASE_JWT_SECRET: ${{ secrets.AMBIENT_SUPABASE_JWT_SECRET }}
+      AMBIENT_BOT_KEY_SEED: ${{ secrets.AMBIENT_BOT_KEY_SEED }}
       AMBIENT_BASE_URL: ${{ vars.AMBIENT_BASE_URL }}
       AMBIENT_GOOGLE_CLIENT_ID: ${{ vars.AMBIENT_GOOGLE_CLIENT_ID }}
 
@@ -40,6 +41,10 @@ jobs:
       - name: Check configuration
         id: config
         run: |
+          if [[ ! "$AMBIENT_BOT_KEY_SEED" =~ ^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$ ]]; then
+            echo "::error::AMBIENT_BOT_KEY_SEED must be 32 bytes encoded as base64url"
+            exit 1
+          fi
           missing=""
           for name in AMBIENT_SUPABASE_URL AMBIENT_SUPABASE_ANON_KEY AMBIENT_SUPABASE_SERVICE_ROLE_KEY AMBIENT_SUPABASE_JWT_SECRET AMBIENT_BASE_URL AMBIENT_GOOGLE_CLIENT_ID; do
             [ -n "${!name}" ] || missing="$missing $name"
