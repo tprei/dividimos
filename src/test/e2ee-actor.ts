@@ -9,7 +9,10 @@ import {
   openRoomGroupKey, openRoomGuestKeyring, openRoomOwnerKey, sealRoomGroupKey, sealRoomGuestKeyring, sealRoomOwnerKey,
 } from "@/lib/e2ee/room-key";
 import { endorsementMessage, type KeyringEpochKey } from "@/lib/e2ee/labels";
-import { decodeInvitePreview, decodeLedgerClaimCapability, decodeLedgerRoomKey, decodeMutationAck } from "@/lib/ledger/decode";
+import { openGroupPix, sealGroupPix, sealOwnPix, type PixVaultV1 } from "@/lib/e2ee/pix-vault";
+import {
+  decodeGroupPix, decodeInvitePreview, decodeLedgerClaimCapability, decodeLedgerRoomKey, decodeMutationAck,
+} from "@/lib/ledger/decode";
 import {
   decodeAssignmentRoomLedgerCompletion, decodeAssignmentRoomLedgerGuestRedeem, decodeFinalizeAssignmentRoomResult,
   decodeRoomFinalizationParticipants, type FinalizeAssignmentRoomResult,
@@ -98,6 +101,9 @@ export interface E2eeActor {
   wrapEpochs(groupId: string, recipients: readonly ActorPublicKey[]): Promise<WrapInput[]>;
   wrapsForActive(groupId: string, ids: readonly string[]): Promise<WrapInput[]>;
   sealLinkKeyring(groupId: string): Promise<{ sealed: Uint8Array; linkKey: string }>;
+  putOwnPix(pix: PixVaultV1): Promise<void>;
+  putGroupPix(groupId: string, pix: PixVaultV1): Promise<void>;
+  groupPix(groupId: string, payeeId: string): Promise<PixVaultV1 | null>;
   sealRoomKey(input: { roomId: string; groupId?: string }): Promise<{
     roomKey: Uint8Array; ownerKeyCt: Uint8Array; groupKey: { epoch: number; ct: Uint8Array } | null;
   }>;
@@ -303,6 +309,24 @@ export async function openE2eeActor(session: ActorSession, openings: ActorAccoun
       const epochKey = await ring.epochKey(wrap.groupId, wrap.epoch);
       if (epochKey === null) throw new LedgerError("group_locked");
       return openRoomGroupKey({ roomId, groupId: wrap.groupId, epoch: wrap.epoch, epochKey, ct: fromPgBytea(wrap.ct) });
+    },
+    async putOwnPix(pix) {
+      const ct = await sealOwnPix({ ...account, userId }, pix);
+      actorRpcVoid(await client.rpc("put_my_pix", { p_ct: toPgBytea(ct) }));
+    },
+    async putGroupPix(groupId, pix) {
+      await ring.sync();
+      const { epoch, key } = ring.current(groupId);
+      const ct = await sealGroupPix({ groupId, userId, epoch, key, pix });
+      actorRpcVoid(await client.rpc("put_group_pix", { p_group_id: groupId, p_epoch: epoch, p_ct: toPgBytea(ct) }));
+    },
+    async groupPix(groupId, payeeId) {
+      const row = actorRpcValue(await client.rpc("get_group_pix", { p_group_id: groupId, p_user_id: payeeId }), decodeGroupPix);
+      if (row === null) return null;
+      await ring.sync();
+      const key = await ring.epochKey(groupId, row.epoch);
+      if (key === null) throw new LedgerError("group_locked");
+      return openGroupPix({ groupId, userId: payeeId, epoch: row.epoch, key, ct: fromPgBytea(row.ct) });
     },
     async prepareRoomFinalize({ view, roomKey, payers }) {
       const roomId = view.room.id;

@@ -89,6 +89,7 @@ Native iOS parity stays a future macOS/Xcode task. Browser CI is not evidence fo
 e2e/
 ├── fixtures.ts              # Custom Playwright fixtures (adminClient, seed, loginAs)
 ├── seed-helper.ts           # SeedHelper class — creates users, groups, expenses via admin API
+├── encrypted-seed-ledger.ts # Encrypted SeedHelper backing: one test actor per seeded user
 ├── auth.setup.ts            # Session setup for legacy flow tests (not used by synthetic)
 ├── flows/                   # Legacy flow tests (shared alice/bob/carol sessions)
 └── synthetic/               # Synthetic tests (self-contained, isolated data)
@@ -125,17 +126,22 @@ test("user can see their group", async ({ page, seed, loginAs }) => {
 |---------|-------------|
 | `adminClient` | Supabase client with service role key. Bypasses RLS for test setup. |
 | `seed` | `SeedHelper` instance. Create users, groups, expenses. Auto-cleans up after test. |
+| `seedLedger` | Option selecting the `seed` backing: `"plaintext"` (default) or `"encrypted"` (signed facts written by each user's test actor, Pix sealed via `put_my_pix`/`put_group_pix`). |
 | `loginAs(user)` | Authenticate the browser by setting Supabase session cookies directly from the seeded user's tokens. |
 
 ### SeedHelper methods
 
 | Method | Description |
 |--------|-------------|
-| `createUser(options)` | Create an auth user + profile. Returns `SeededUser` with tokens. |
+| `createUser(options)` | Create an auth user + profile. Returns `SeededUser` with tokens and the account-key bundle the browser keystore installs. `pixKey` seals a Pix key in the encrypted backing. |
 | `createUsers(count, baseOptions)` | Create multiple users in parallel. |
 | `createGroup(creatorId, memberIds, name)` | Create group with all members accepted. |
 | `createExpense(groupId, creatorId, participantIds, options)` | Create an active expense (updates balances). |
 | `createExpenseWithSettlements(...)` | Create an expense and record one settlement per payable edge (balances clear). |
+| `getExpense(actorId, expenseId)` | Read one expense as that user. |
+| `getBalances(actorId, groupId)` / `getSettlement(actorId, groupId, settlementId)` | Read money as that user. Assert money here; read service-role tables only for ids and row counts. |
+| `recordPayment`, `voidPayment`, `editExpense` | Write a payment, undo it, or edit an expense as that user. |
+| `ledgerProjection(actorId, groupId)` | The user's verified fold (encrypted backing only). |
 | `authenticateAs(userId)` | Generate a fresh session for RPC calls. |
 | `cleanup()` | Delete all tracked entities in dependency order. Called automatically. |
 
