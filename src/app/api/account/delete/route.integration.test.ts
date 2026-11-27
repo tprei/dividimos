@@ -1,10 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { exportPKCS8, generateKeyPair, jwtVerify } from "jose";
 import { isIntegrationTestReady } from "@/test/integration-setup";
+import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
+import { createKeyedGroup, lunchExpense, payment } from "@/test/e2ee-actor-fixtures";
 import {
-  authenticateAs,
-  createExpense,
-  createGroupWithMembers,
+  createE2eeActor,
   createTestUsers,
   withPg,
   type TestUser,
@@ -27,20 +27,6 @@ vi.mock("next/headers", () => ({
 // Auth transport: the real SQL runs, and deleteUser is made to fail exactly
 // once before succeeding on the retry.
 const authDeleteState = vi.hoisted(() => ({ failNext: false }));
-
-const decodeState = vi.hoisted(() => ({ forceNullGroups: false }));
-
-vi.mock("@/lib/account-deletion", async (importOriginal) => {
-  const actual = await importOriginal<{
-    decodeAccountDeletionGroups: (raw: unknown) => import("@/lib/account-deletion").AccountDeletionGroup[] | null;
-    decodeAccountDeletionResponse: typeof import("@/lib/account-deletion").decodeAccountDeletionResponse;
-  }>();
-  return {
-    ...actual,
-    decodeAccountDeletionGroups: (raw: unknown) =>
-      decodeState.forceNullGroups ? null : actual.decodeAccountDeletionGroups(raw),
-  };
-});
 
 vi.mock("@/lib/supabase/admin", async (importOriginal) => {
   const actual = await importOriginal<{
@@ -162,31 +148,10 @@ function deleteRequest(body: unknown): Request {
 
 async function settledAccount(): Promise<{ leaver: TestUser; groupId: string }> {
   const [leaver, other] = await createTestUsers(2);
-  const groupId = await createGroupWithMembers(leaver, [other], "Grupo da exclusão");
-  await createExpense(leaver, {
-    groupId,
-    title: "Conta quitada",
-    occurredOn: "2026-09-27",
-    totalCents: 2000,
-    payload: {
-      items: [],
-      participants: [
-        { kind: "user", userId: leaver.id },
-        { kind: "user", userId: other.id },
-      ],
-      shares: [1000, 1000],
-      payers: [{ participantIndex: 0, amountCents: 2000 }],
-      itemAssignments: null,
-    },
-  });
-  const settle = await authenticateAs(leaver).rpc("record_settlement", {
-    p_operation_id: crypto.randomUUID(),
-    p_group_id: groupId,
-    p_from_user_id: other.id,
-    p_to_user_id: leaver.id,
-    p_amount_cents: 1000,
-  });
-  if (settle.error) throw new Error(`record_settlement failed: ${settle.error.message}`);
+  const groupId = await createKeyedGroup({ owner: leaver, accepted: [other], name: "Grupo da exclusão" });
+  const [owner, debtor] = await Promise.all([createE2eeActor(leaver), createE2eeActor(other)]);
+  await owner.createExpense(lunchExpense(groupId, [leaver.id, other.id]));
+  await debtor.recordSettlement(payment({ groupId, fromId: other.id, toUserId: leaver.id, amountCents: 800 }));
   return { leaver, groupId };
 }
 
@@ -229,57 +194,30 @@ describe.skipIf(!isIntegrationTestReady)("POST /api/account/delete", () => {
     expect(notJson.status).toBe(400);
   });
 
-  it("returns structured 409 without calling auth deletion", async () => {
+  it("erases an account that still owes and leaves the creditor's fold as it was", async () => {
     const [debtor, creditor] = await createTestUsers(2);
-    const groupId = await createGroupWithMembers(debtor, [creditor], "Grupo devendo");
-    await createExpense(debtor, {
-      groupId,
-      title: "Jantar",
-      occurredOn: "2026-09-27",
-      totalCents: 5000,
-      payload: {
-        items: [],
-        participants: [
-          { kind: "user", userId: debtor.id },
-          { kind: "user", userId: creditor.id },
-        ],
-        shares: [4000, 1000],
-        payers: [{ participantIndex: 1, amountCents: 5000 }],
-        itemAssignments: null,
-      },
-    });
+    const groupId = await createKeyedGroup({ owner: creditor, accepted: [debtor], name: "Grupo devendo" });
+    const owner = await createE2eeActor(creditor);
+    await owner.createExpense(lunchExpense(groupId, [creditor.id, debtor.id]));
+    const before = await expectActorsAgree([owner], groupId);
+    expect(before.balances).toContainEqual({ kind: "user", participantId: debtor.id, netCents: -800 });
 
     actAs(debtor);
     const response = await POST(deleteRequest({ confirmation: "EXCLUIR" }));
-    expect(response.status).toBe(409);
+    expect(response.status).toBe(200);
     expect(response.headers.get("Cache-Control")).toBe("private, no-store");
-    const body = await response.json();
-    expect(body.ok).toBe(false);
-    expect(body.code).toBe("outstanding_balance");
-    expect(body.groups).toEqual([{ id: groupId, name: "Grupo devendo" }]);
+    expect(await response.json()).toEqual({ ok: true, userId: debtor.id });
 
     const profile = await withPg(async (pg) => {
-      const result = await pg.query<{ deleted_at: string | null }>(
-        "select deleted_at from users where id = $1",
+      const result = await pg.query<{ deleted_at: string | null; name: string }>(
+        "select deleted_at, name from users where id = $1",
         [debtor.id],
       );
-      return result.rows[0]?.deleted_at;
+      return result.rows[0];
     });
-    expect(profile).toBeNull();
-
-    // Refusal details that fail validation are a 500, never a success.
-    decodeState.forceNullGroups = true;
-    try {
-      const malformed = await POST(deleteRequest({ confirmation: "EXCLUIR" }));
-      expect(malformed.status).toBe(500);
-      expect(await malformed.json()).toEqual({
-        ok: false,
-        code: "deletion_failed",
-        retryable: true,
-      });
-    } finally {
-      decodeState.forceNullGroups = false;
-    }
+    expect(profile?.deleted_at).not.toBeNull();
+    expect(profile?.name).toBe("Conta excluída");
+    expect(await expectActorsAgree([owner], groupId)).toEqual(before);
   });
 
   it("scrubs first, reports auth failure, and completes a retried request", async () => {
@@ -318,7 +256,7 @@ describe.skipIf(!isIntegrationTestReady)("POST /api/account/delete", () => {
     expect(await retried.json()).toEqual({ ok: true, userId: leaver.id });
   });
 
-  it("never returns success when the RPC fails or refusal details are malformed", async () => {
+  it("never returns success when the RPC fails", async () => {
     const [leaver] = await createTestUsers(1);
     actAs(leaver);
 

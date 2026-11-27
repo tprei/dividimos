@@ -87,22 +87,6 @@ describe("DeleteAccountDialog", () => {
     expect(base.onConfirm).toHaveBeenCalledTimes(1);
   });
 
-  it("renders refusal groups as links using the returned ids", () => {
-    render(
-      <DeleteAccountDialog
-        {...base}
-        state={{
-          status: "blocked",
-          groups: [{ id: "g-1", name: "Grupo devendo" }],
-        }}
-      />,
-    );
-
-    const link = screen.getByRole("link", { name: "Abrir grupo Grupo devendo" });
-    expect(link.getAttribute("href")).toBe("/app/groups/g-1");
-    expect(screen.getByText("Já acertei os saldos, tentar de novo")).toBeDefined();
-  });
-
   it("offers no undo after the deletion committed", () => {
     const state: DeleteAccountDialogState = {
       status: "error",

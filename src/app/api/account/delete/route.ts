@@ -4,10 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { decryptPixKey as decryptToken } from "@/lib/crypto";
 import { readAppleServerConfig, revokeAppleAuthorization } from "@/lib/apple-sign-in";
-import {
-  decodeAccountDeletionGroups,
-  type AccountDeletionResponse,
-} from "@/lib/account-deletion";
+import type { AccountDeletionResponse } from "@/lib/account-deletion";
 import type { Database } from "@/types/database";
 
 function jsonError(
@@ -183,20 +180,6 @@ export async function POST(request: Request): Promise<NextResponse<AccountDeleti
   }
   const { error: rpcError } = await admin.rpc("delete_account", { p_user_id: subject });
   if (rpcError) {
-    if (rpcError.message === "outstanding_balance") {
-      let groups: unknown = null;
-      try {
-        groups = JSON.parse(rpcError.details ?? "").groups;
-      } catch {
-        groups = null;
-      }
-      const decoded = decodeAccountDeletionGroups(groups);
-      if (!decoded) {
-        console.error("[account/delete] refusal details malformed:", rpcError.message);
-        return jsonError({ ok: false, code: "deletion_failed", retryable: true }, 500);
-      }
-      return jsonError({ ok: false, code: "outstanding_balance", groups: decoded }, 409);
-    }
     console.error("[account/delete] rpc failed:", rpcError.message);
     return jsonError({ ok: false, code: "deletion_failed", retryable: true }, 503);
   }

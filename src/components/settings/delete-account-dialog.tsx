@@ -3,7 +3,7 @@
 import { useRef } from "react";
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
-import type { AccountDeletionGroup, AccountDeletionWarning } from "@/lib/account-deletion";
+import type { AccountDeletionWarning } from "@/lib/account-deletion";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
@@ -13,7 +13,6 @@ export type DeleteAccountDialogState =
   | { status: "checking" }
   | { status: "loading" }
   | { status: "warning"; groups: readonly AccountDeletionWarning[] }
-  | { status: "blocked"; groups: readonly AccountDeletionGroup[] }
   | { status: "error"; message: string; committed: boolean }
   | { status: "success" };
 
@@ -45,7 +44,6 @@ function confirmLabel(state: DeleteAccountDialogState): string {
   if (state.status === "checking") return "Conferindo seus grupos…";
   if (state.status === "loading") return "Excluindo sua conta…";
   if (state.status === "warning") return "Excluir mesmo assim";
-  if (state.status === "blocked") return "Já acertei os saldos, tentar de novo";
   if (state.status === "error") return "Tentar novamente";
   return "Excluir minha conta do Dividimos";
 }
@@ -77,10 +75,6 @@ export function DeleteAccountDialog({ open, state, confirmed, onConfirmedChange,
             <input type="checkbox" className="mt-1 size-4 shrink-0 accent-primary" checked={warningConfirmed} onChange={(event) => onWarningConfirmedChange(event.target.checked)} />
             Entendi que esses saldos ficam sem acerto pelo app.
           </label>
-        </div>}
-        {state.status === "blocked" && <div className="space-y-2">
-          <p role="alert" className="text-sm font-medium">Antes de excluir sua conta do Dividimos, acerte os saldos destes grupos.</p>
-          <ul className="divide-y rounded-xl border">{state.groups.map((group) => <li key={group.id}><Link href={`/app/groups/${group.id}`} aria-label={`Abrir grupo ${group.name}`} className="flex min-h-11 items-center justify-between gap-3 rounded-lg px-3 py-2 text-sm font-semibold text-primary-text outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"><span className="min-w-0 break-words">{group.name}</span><ChevronRight aria-hidden="true" className="size-4 shrink-0" /></Link></li>)}</ul>
         </div>}
         {state.status === "error" && <p role="alert" className="text-sm leading-relaxed text-destructive-text">{state.message}</p>}
         {busy && <p role="status" className="text-sm text-muted-foreground">{confirmLabel(state)}</p>}

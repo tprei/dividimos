@@ -50,8 +50,8 @@ export default async function ExcluirContaPage({
               Entre no Dividimos, abra Configurações e toque em “Excluir sua conta do Dividimos”.
             </li>
             <li>
-              Antes de excluir, seus saldos precisam estar zerados em todos os grupos. Se houver
-              pendências, mostramos quais grupos você precisa acertar.
+              Antes de excluir, mostramos os grupos com saldo em aberto ou que não deu para conferir.
+              Você confirma de novo, e o saldo continua no histórico das outras pessoas.
             </li>
           </ol>
           <a
