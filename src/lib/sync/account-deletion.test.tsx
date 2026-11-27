@@ -139,6 +139,8 @@ describe("deleteAccount with a linked Apple ID", () => {
 
 describe("deleteAccount", () => {
   it("wipes the matching account after a successful response", async () => {
+    sessionStorage.setItem("dividimos.link-auth-handoff", "recipient-key");
+    sessionStorage.setItem("dividimos.claim.handoff", "retired-claim");
     await deleteAccount();
 
     expect(fetchMock).toHaveBeenCalledWith("/api/account/delete", {
@@ -153,6 +155,8 @@ describe("deleteAccount", () => {
     expect(removeNativePushConsent).toHaveBeenCalledWith("0a000000-0000-4000-8000-00000000000a");
     expect(revokeAiConsent).toHaveBeenCalledWith("0a000000-0000-4000-8000-00000000000a");
     expect(clearStorage).toHaveBeenCalled();
+    expect(sessionStorage.getItem("dividimos.link-auth-handoff")).toBeNull();
+    expect(sessionStorage.getItem("dividimos.claim.handoff")).toBeNull();
   });
 
   it("never wipes account B when a late ack names account A", async () => {

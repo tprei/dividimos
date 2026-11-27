@@ -369,6 +369,10 @@ export function dmErrorMessage(error: unknown): string {
 
 export type CreatedInviteLink = InviteLink & { linkKey: string | null };
 
+function assertLinkGeneration(auth: number, isCurrent?: () => boolean): void {
+  if (getAuthGeneration() !== auth || isCurrent?.() === false) throw new LedgerError("unauthenticated");
+}
+
 /** Mints a link whose fragment key opens the group's keyring; groups without a keyring get no key. */
 export function createInviteLink(
   groupId: string,
@@ -409,29 +413,40 @@ export async function deactivateInviteLink(groupId: string): Promise<void> {
  */
 export async function joinViaLink(
   token: string,
-  linkKey: string | null,
-  preview?: SealedLinkKeyring,
+  { linkKey, preview, isCurrent }: { linkKey: string | null; preview?: SealedLinkKeyring; isCurrent?: () => boolean },
 ): Promise<MutationAck> {
   const auth = getAuthGeneration();
+  assertLinkGeneration(auth, isCurrent);
   await ensureSessionAccountKeys();
+  assertLinkGeneration(auth, isCurrent);
   const keyring =
     linkKey === null ? null : preview ?? (await rpc("preview_invite_link", { p_token: token }, decodeInvitePreview));
+  assertLinkGeneration(auth, isCurrent);
   const ack = await rpc("join_via_link", { p_token: token }, decodeMutationAck);
+  assertLinkGeneration(auth, isCurrent);
   // /join renders outside the app shell, so the persisted store may not be
   // loaded yet; writing a refresh into it would overwrite the saved cache.
   if (!useAppStore.getState().hydrated) await useAppStore.persist.rehydrate();
-  if (ack.eventId !== null && getAuthGeneration() === auth) {
-    if (linkKey !== null && keyring !== null) await adoptLinkKeyring(ack.groupId, linkKey, keyring);
+  assertLinkGeneration(auth, isCurrent);
+  if (ack.eventId !== null) {
+    if (linkKey !== null && keyring !== null) {
+      await adoptLinkKeyring({ groupId: ack.groupId, linkKey, keyring, isCurrent });
+    }
+    assertLinkGeneration(auth, isCurrent);
     await syncKeyrings().catch((error: unknown) => {
       console.error("[join] the new group's keyring could not be synced:", error);
     });
   }
+  assertLinkGeneration(auth, isCurrent);
   await refreshGroup(ack.groupId);
+  assertLinkGeneration(auth, isCurrent);
   notify(ack.eventId);
   return ack;
 }
 
-async function adoptLinkKeyring(groupId: string, linkKey: string, keyring: SealedLinkKeyring): Promise<void> {
+async function adoptLinkKeyring({ groupId, linkKey, keyring, isCurrent }: {
+  groupId: string; linkKey: string; keyring: SealedLinkKeyring; isCurrent?: () => boolean;
+}): Promise<void> {
   if (keyring.groupId !== groupId || keyring.currentEpoch === null || keyring.sealedKeyring === null) return;
   try {
     await adoptInviteKeyring({
@@ -439,6 +454,7 @@ async function adoptLinkKeyring(groupId: string, linkKey: string, keyring: Seale
       currentEpoch: keyring.currentEpoch,
       linkKey: fromBase64Url(linkKey),
       sealed: fromPgBytea(keyring.sealedKeyring),
+      ...(isCurrent ? { isCurrent } : {}),
     });
   } catch (error) {
     // The membership stands; the group stays locked until a member releases it.
@@ -566,17 +582,26 @@ export async function revokeGuestClaimToken(guestId: string): Promise<void> {
  * Claims a guest and, when the claim link carried its key, opens the sealed
  * keyring the claim preview returned so the group reads at once.
  */
-export async function claimGuest(credential: ClaimCredential, keyring: SealedLinkKeyring | null): Promise<MutationAck> {
+export async function claimGuest(
+  credential: ClaimCredential,
+  { keyring, isCurrent }: { keyring: SealedLinkKeyring | null; isCurrent?: () => boolean },
+): Promise<MutationAck> {
   const auth = getAuthGeneration();
+  assertLinkGeneration(auth, isCurrent);
   await ensureSessionAccountKeys();
+  assertLinkGeneration(auth, isCurrent);
   const ack = await rpc("claim_guest", { p_token: credential.token }, decodeMutationAck);
-  if (getAuthGeneration() === auth) {
-    if (credential.linkKey !== null && keyring !== null) await adoptLinkKeyring(ack.groupId, credential.linkKey, keyring);
-    await syncKeyrings().catch((error: unknown) => {
-      console.error("[claim] the claimed group's keyring could not be synced:", error);
-    });
+  assertLinkGeneration(auth, isCurrent);
+  if (credential.linkKey !== null && keyring !== null) {
+    await adoptLinkKeyring({ groupId: ack.groupId, linkKey: credential.linkKey, keyring, isCurrent });
   }
-  void refreshGroup(ack.groupId);
+  assertLinkGeneration(auth, isCurrent);
+  await syncKeyrings().catch((error: unknown) => {
+    console.error("[claim] the claimed group's keyring could not be synced:", error);
+  });
+  assertLinkGeneration(auth, isCurrent);
+  await refreshGroup(ack.groupId);
+  assertLinkGeneration(auth, isCurrent);
   notify(ack.eventId);
   return ack;
 }

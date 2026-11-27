@@ -27,7 +27,7 @@ export default async function JoinPage({
   const isInvalid = preview === null || !preview.valid || !preview.groupName;
 
   const { data: claimsData } = await supabase.auth.getClaims();
-  const isAuthenticated = Boolean(claimsData?.claims?.sub);
+  const userId = claimsData?.claims?.sub ?? null;
 
   return (
     <div className="mx-auto w-full max-w-lg px-4 py-6">
@@ -39,9 +39,7 @@ export default async function JoinPage({
           <div role="alert" className="text-center">
             <h1 className="text-2xl font-bold">{INVALID_INVITE_MESSAGE}</h1>
             <p className="mt-2 text-base text-muted-foreground">Peça um novo link a quem convidou você.</p>
-            <Link href={isAuthenticated ? "/app" : "/auth"} className={cn(buttonVariants(), "mt-6 w-full")}>
-              {isAuthenticated ? "Ir para o início" : "Entrar no Dividimos"}
-            </Link>
+            <JoinActions key={token} token={token} userId={userId} preview={null} />
           </div>
         ) : (
           <div className="flex min-w-0 flex-col items-center text-center">
@@ -53,8 +51,9 @@ export default async function JoinPage({
             </p>
             <div className="mt-6 w-full">
               <JoinActions
+                key={token}
                 token={token}
-                isAuthenticated={isAuthenticated}
+                userId={userId}
                 preview={{
                   groupId: preview.groupId,
                   currentEpoch: preview.currentEpoch,
