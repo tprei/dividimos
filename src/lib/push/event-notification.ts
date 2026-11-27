@@ -54,7 +54,8 @@ export function categoryFor(kind: GroupEventRow["kind"]): NotificationCategory {
 }
 
 export function isEncryptedLedgerEvent(event: GroupEventRow): boolean {
-  return typeof event.ledger_seq === "number";
+  if (typeof event.ledger_seq === "number") return true;
+  return typeof event.ledger_expense_id === "string" || typeof event.ledger_settlement_id === "string";
 }
 
 export function settlementCounterparty(actorId: string | null, parties: SettlementPartiesRow): string | null {

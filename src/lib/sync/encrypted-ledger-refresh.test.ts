@@ -212,7 +212,7 @@ describe("pending facts", () => {
     const unstage = stageLedgerFact(GROUP, create, content("Café"));
     staged.push(unstage);
 
-    await publishLedgerOverlay(GROUP);
+    await publishLedgerOverlay(GROUP, 1);
     expect(useAppStore.getState().groups[GROUP]?.recentExpenses.map(({ title }) => title)).toEqual(["Café", "Almoço"]);
     expect(useAppStore.getState().expenseLists[GROUP]?.ids).toEqual([COFFEE, EXPENSE]);
     expect(rpc).not.toHaveBeenCalled();
@@ -220,7 +220,7 @@ describe("pending facts", () => {
     expect(loadContentVersions).not.toHaveBeenCalled();
 
     unstage();
-    await publishLedgerOverlay(GROUP);
+    await publishLedgerOverlay(GROUP, 1);
     const state = useAppStore.getState();
     expect(state.groups[GROUP]?.recentExpenses.map(({ id }) => id)).toEqual([EXPENSE]);
     expect(state.expenses[COFFEE]).toBeUndefined();

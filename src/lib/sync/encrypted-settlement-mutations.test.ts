@@ -101,6 +101,16 @@ describe("encrypted settlement mutations", () => {
     expect(refreshLedgerProjection).not.toHaveBeenCalled();
   });
 
+  it("reconciles a cached payment detail after a refused void", async () => {
+    useAppStore.getState().applySettlementDetail(detail());
+    vi.mocked(appendSettlementVoid).mockRejectedValue(new LedgerError("settlement_voided"));
+
+    await expect(voidSettlement(GROUP, PAYMENT)).rejects.toMatchObject({ code: "settlement_voided" });
+    expect(refreshLedgerProjection).toHaveBeenCalledWith(GROUP);
+    expect(refreshLedgerSettlement).toHaveBeenCalledWith(PAYMENT, GROUP);
+    expect(notified).toEqual([]);
+  });
+
   it("keeps a confirmed write when the reads after it fail", async () => {
     useAppStore.getState().applySettlementDetail(detail());
     vi.mocked(refreshLedgerProjection).mockRejectedValue(new LedgerError("network"));

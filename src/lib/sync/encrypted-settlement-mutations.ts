@@ -8,25 +8,32 @@ import { notify, rollbackAndReconcile } from "./mutations";
 
 export type SettlementMutationAck = MutationAck & { settlementId: string };
 
+async function refreshCachedSettlement(groupId: string, settlementId: string): Promise<void> {
+  if (useAppStore.getState().settlementDetails[settlementId]?.groupId === groupId) {
+    await refreshLedgerSettlement(settlementId, groupId);
+  }
+}
+
 async function confirmedSettlementWrite(input: {
   groupId: string;
+  voidedSettlementId?: string;
   write: () => Promise<SettlementAppendAck>;
 }): Promise<SettlementMutationAck> {
-  const { groupId } = input;
+  const { groupId, voidedSettlementId } = input;
   const auth = getAuthGeneration();
   let ack: SettlementAppendAck;
   try {
     ack = await input.write();
   } catch (error) {
-    if (getAuthGeneration() !== auth) throw error;
-    rollbackAndReconcile([], groupId, error, refreshLedgerProjection);
+    const reconcile = voidedSettlementId === undefined ? refreshLedgerProjection : async (id: string) => {
+      await Promise.all([refreshLedgerProjection(id), refreshCachedSettlement(id, voidedSettlementId)]);
+    };
+    rollbackAndReconcile([], groupId, error, reconcile, auth);
   }
   const { settlementId, ledgerVersion, eventId } = ack;
   if (getAuthGeneration() === auth) {
     refreshLedgerProjection(groupId).catch(() => undefined);
-    if (useAppStore.getState().settlementDetails[settlementId] !== undefined) {
-      refreshLedgerSettlement(settlementId, groupId).catch(() => undefined);
-    }
+    refreshCachedSettlement(groupId, settlementId).catch(() => undefined);
     if (eventId !== null) notify(eventId);
   }
   return { groupId, ledgerVersion, eventId, settlementId };
@@ -60,6 +67,7 @@ export function recordSettlement(input: {
 export function voidSettlement(groupId: string, settlementId: string): Promise<SettlementMutationAck> {
   return confirmedSettlementWrite({
     groupId,
+    voidedSettlementId: settlementId,
     write: async () => ({ settlementId, ...(await appendSettlementVoid({ groupId, settlementId })) }),
   });
 }

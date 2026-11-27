@@ -1023,14 +1023,17 @@ export const useAppStore = create<AppState>()(
           } else {
             assignmentRoomsByExpenseId[detail.expense.id] = assignmentRoom;
           }
+          const summary = summaryFromDetail(detail, state.me?.id ?? null);
+          const listed = state.expenses[summary.id];
           return {
             expenseDetails: {
               ...state.expenseDetails,
               [detail.expense.id]: detail,
             },
-            expenses: upsertSummaries(state.expenses, [
-              summaryFromDetail(detail, state.me?.id ?? null),
-            ]),
+            // A detail read folded before a version the list already shows never moves the row back.
+            expenses: listed !== undefined && listed.versionNo > summary.versionNo
+              ? state.expenses
+              : upsertSummaries(state.expenses, [summary]),
             assignmentRoomsByExpenseId,
           };
         }),

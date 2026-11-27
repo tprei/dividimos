@@ -75,9 +75,11 @@ async function contentsFor(
   groupId: string,
   refs: readonly ExpenseVersionRef[],
 ): Promise<Map<string, Map<number, ContentV1>>> {
+  const auth = getAuthGeneration();
   const contents = await loadContents(refs.map(({ expenseId }) => expenseId));
   const missing = refs.filter(({ expenseId, versionNo }) => contents.get(expenseId)?.has(versionNo) !== true);
   if (missing.length === 0) return contents;
+  if (getAuthGeneration() !== auth) throw new LedgerError("unauthenticated");
   for (const row of await loadContentVersions(groupId, missing)) {
     const versions = contents.get(row.expenseId) ?? new Map<number, ContentV1>();
     versions.set(row.versionNo, row.content);
@@ -215,14 +217,15 @@ function shownMetadata(shown: GroupSnapshot, read: GroupLedgerMetadata): GroupLe
  * fold and this device's pending facts, without a request for the ledger;
  * when calls overlap, the latest one publishes.
  */
-export async function publishLedgerOverlay(groupId: string): Promise<void> {
-  const auth = getAuthGeneration();
+export async function publishLedgerOverlay(groupId: string, auth: number): Promise<void> {
+  if (getAuthGeneration() !== auth) return;
   const ticket = (overlayPublishes.get(groupId) ?? 0) + 1;
   overlayPublishes.set(groupId, ticket);
   const read = readyMetadata.get(groupId);
   const viewerId = useAppStore.getState().me?.id;
   if (read?.auth !== auth || viewerId === undefined) return;
   const ledger = await loadGroupLedger(groupId);
+  if (getAuthGeneration() !== auth) return;
   const shown = useAppStore.getState().groups[groupId];
   if (ledger === null || ledger.blockedAtSeq !== null || shown === undefined) return;
   const view = await readyView({ groupId, meta: shownMetadata(shown, read.meta), ledger, viewerId });
@@ -395,7 +398,7 @@ export function refreshLedgerSettlement(settlementId: string, groupId?: string):
         (settlement) => useAppStore.getState().applySettlementDetail(settlement),
       );
     } catch (error) {
-      evictDeniedSettlement(settlementId, error);
+      if (getAuthGeneration() === attempt.authGeneration) evictDeniedSettlement(settlementId, error);
       throw error;
     }
   });

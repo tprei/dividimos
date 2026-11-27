@@ -3,6 +3,7 @@ import {
   categoryFor,
   encryptedEventNotification,
   eventNotification,
+  isEncryptedLedgerEvent,
   recipientsFor,
   settlementCounterparty,
   type EventNotificationContext,
@@ -350,5 +351,21 @@ describe("encrypted ledger events", () => {
     expect(settlementCounterparty("bruno", parties)).toBe("ana");
     expect(settlementCounterparty("bruno", { ...parties, from_kind: "guest", from_id: "guest-1" })).toBeNull();
     expect(settlementCounterparty(null, parties)).toBeNull();
+  });
+
+  it("classify an older encrypted fact by its ledger foreign key when no position was stored", () => {
+    expect(isEncryptedLedgerEvent(event({ kind: "expense_created", expense_id: null, ledger_expense_id: "expense-1" }))).toBe(true);
+    expect(isEncryptedLedgerEvent(event({ kind: "settlement_recorded", expense_id: null, ledger_settlement_id: "settlement-1" }))).toBe(true);
+    expect(isEncryptedLedgerEvent(event({ ledger_seq: 7 }))).toBe(true);
+  });
+
+  it("keep plaintext and non-financial events on the plaintext path", () => {
+    expect(isEncryptedLedgerEvent(event())).toBe(false);
+    expect(isEncryptedLedgerEvent(event({ kind: "member_joined", expense_id: null, subject_user_id: "bruno" }))).toBe(false);
+  });
+
+  it("keep an older encrypted expense generic, without actor, group, amount or title", () => {
+    const older = event({ kind: "expense_created", expense_id: null, ledger_expense_id: "expense-1", payload: { totalCents: 5000, title: "Jantar" } });
+    expect(encryptedEventNotification(older)).toEqual({ title: "Dividimos", body: "Nova atividade em um grupo", url: "/app/bill/expense-1", tag: "event-101", category: "expenses" });
   });
 });

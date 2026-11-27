@@ -39,8 +39,7 @@ async function confirmedExpenseWrite(input: {
   try {
     ack = await input.write();
   } catch (error) {
-    if (getAuthGeneration() !== auth) throw error;
-    rollbackAndReconcile([], groupId, error, refreshLedgerProjection);
+    rollbackAndReconcile([], groupId, error, refreshLedgerProjection, auth);
   }
   refreshLedgerProjection(groupId).catch(() => undefined);
   if (ack.versionNo > 1) refreshLedgerExpense(ack.expenseId).catch(() => undefined);

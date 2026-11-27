@@ -5,6 +5,7 @@ import { hmacSha256, randomBytes, sha256 } from "@/lib/e2ee/hash";
 import { generateEncryptionKeyPair, importDecryptionKey } from "@/lib/e2ee/hpke";
 import { generateIdentityKeyPair, importSigningKey } from "@/lib/e2ee/identity";
 import type { UnlockedAccount } from "@/lib/e2ee/keystore";
+import { MAX_EXPENSE_CENTS } from "@/lib/expense-money";
 import {
   expenseVersionHash,
   openExpenseContent,
@@ -772,6 +773,111 @@ describe("ledger-write", () => {
     expect(vi.mocked(rpc).mock.calls).toHaveLength(0);
   });
 
+  it("refuses a payment amount outside whole positive centavos before any work and keeps the operation id reusable", async () => {
+    state.rawNets.set(`user:${ME}`, -500);
+    state.rawNets.set(`user:${OTHER}`, 500);
+    for (const amountCents of [0, 12.5, -300, MAX_EXPENSE_CENTS + 1]) {
+      await expect(
+        appendSettlement({
+          groupId: GROUP, settlementId: SETTLEMENT, operationId: OPERATION, fromKind: "user", fromId: ME,
+          toUserId: OTHER, amountCents, allowOverpay: false,
+        }),
+      ).rejects.toMatchObject({ code: "invalid_argument" });
+    }
+    expect(vi.mocked(syncGroupLedger).mock.calls).toHaveLength(0);
+    expect(vi.mocked(rpc).mock.calls).toHaveLength(0);
+
+    await expect(
+      appendSettlement({
+        groupId: GROUP, settlementId: SETTLEMENT, operationId: OPERATION, fromKind: "user", fromId: ME,
+        toUserId: OTHER, amountCents: 500, allowOverpay: false,
+      }),
+    ).resolves.toEqual({ settlementId: SETTLEMENT, ledgerVersion: 8, eventId: 42 });
+  });
+
+  it("refuses a retry that changes the recorded amount before any request", async () => {
+    state.settlements.set(SETTLEMENT, { ...confirmedSettlement(), amountCents: 1500 });
+    await expect(
+      appendSettlement({
+        groupId: GROUP, settlementId: SETTLEMENT, operationId: OPERATION, fromKind: "user", fromId: ME,
+        toUserId: OTHER, amountCents: 1200, allowOverpay: false,
+      }),
+    ).rejects.toMatchObject({ code: "invalid_argument" });
+    expect(vi.mocked(rpc).mock.calls).toHaveLength(0);
+  });
+
+  it("refuses a replay whose stored amount differs after the ack and fold", async () => {
+    state.rawNets.set(`user:${ME}`, -1500);
+    state.rawNets.set(`user:${OTHER}`, 1500);
+    respondWith({ append_settlement: () => ({ settlementId: SETTLEMENT, ledgerVersion: 8, eventId: null }) });
+    await expect(
+      appendSettlement({
+        groupId: GROUP, settlementId: SETTLEMENT, operationId: OPERATION, fromKind: "user", fromId: ME,
+        toUserId: OTHER, amountCents: 1200, allowOverpay: false,
+      }),
+    ).rejects.toMatchObject({ code: "invalid_argument" });
+    expect(vi.mocked(rpc).mock.calls).toHaveLength(1);
+    expect(optimisticLedgerState(state).settlements.size).toBe(0);
+  });
+
+  it("refuses the concurrent twin that changes the amount while the first payment is in flight", async () => {
+    state.rawNets.set(`user:${ME}`, -2000);
+    state.rawNets.set(`user:${OTHER}`, 2000);
+    const folded = baseState();
+    folded.lastSeq = 8;
+    folded.settlements.set(SETTLEMENT, { ...confirmedSettlement(), amountCents: 1500 });
+    vi.mocked(syncGroupLedgerThrough).mockResolvedValue(fakeLedger(folded));
+    respondWith({ append_settlement: () => ({ settlementId: SETTLEMENT, ledgerVersion: 8, eventId: null }) });
+
+    const first = appendSettlement({
+      groupId: GROUP, settlementId: SETTLEMENT, operationId: OPERATION, fromKind: "user", fromId: ME,
+      toUserId: OTHER, amountCents: 1500, allowOverpay: false,
+    });
+    const twin = appendSettlement({
+      groupId: GROUP, settlementId: SETTLEMENT, operationId: OPERATION, fromKind: "user", fromId: ME,
+      toUserId: OTHER, amountCents: 1200, allowOverpay: false,
+    });
+    const twinRefusal = twin.then(
+      () => {
+        throw new Error("the twin should have been refused");
+      },
+      (error: unknown) => error,
+    );
+    await expect(first).resolves.toEqual({ settlementId: SETTLEMENT, ledgerVersion: 8, eventId: null });
+    await expect(twinRefusal).resolves.toMatchObject({ code: "invalid_argument" });
+    expect(vi.mocked(rpc).mock.calls).toHaveLength(2);
+  });
+
+  it("does not preview a replay the server stored under another settlement id as a second payment", async () => {
+    state.rawNets.set(`user:${ME}`, -800);
+    state.rawNets.set(`user:${OTHER}`, 800);
+    state.settlements.set(SETTLEMENT, confirmedSettlement());
+    const reached = Promise.withResolvers<void>();
+    const held = Promise.withResolvers<void>();
+    vi.mocked(rpc).mockImplementation(async (name: string, _args: unknown, decode: DecodeFn) => {
+      expect(name).toBe("append_settlement");
+      reached.resolve();
+      await held.promise;
+      const decoded = decode({ settlementId: SETTLEMENT, ledgerVersion: 8, eventId: null });
+      if (!decoded.ok) throw new LedgerError("invalid_wire");
+      return decoded.value;
+    });
+
+    const replay = appendSettlement({
+      groupId: GROUP, settlementId: OPERATION, operationId: OPERATION, fromKind: "user", fromId: ME,
+      toUserId: OTHER, amountCents: 500, allowOverpay: false,
+    });
+    await reached.promise;
+
+    const overlay = optimisticLedgerState(state);
+    expect(overlay.settlements.size).toBe(1);
+    expect(overlay.rawNets.get(`user:${ME}`)).toBe(-800);
+    expect(overlay.rawNets.get(`user:${OTHER}`)).toBe(800);
+
+    held.resolve();
+    await expect(replay).resolves.toEqual({ settlementId: SETTLEMENT, ledgerVersion: 8, eventId: null });
+  });
+
   it("shows a sealed version over the confirmed fold until the server confirms it", async () => {
     let shown: number | undefined;
     respondWith({
@@ -785,7 +891,7 @@ describe("ledger-write", () => {
 
     expect(shown).toBe(1000);
     expect(optimisticLedgerState(state).expenses.has(EXPENSE)).toBe(false);
-    expect(vi.mocked(publishLedgerOverlay).mock.calls).toEqual([[GROUP]]);
+    expect(vi.mocked(publishLedgerOverlay).mock.calls).toEqual([[GROUP, 1]]);
   });
 
   it("drops a refused version from the overlay and republishes the confirmed fold", async () => {
@@ -803,7 +909,7 @@ describe("ledger-write", () => {
 
     expect(shown).toBe("deleted");
     expect(optimisticLedgerState(state).expenses.get(EXPENSE)?.current?.lifecycle).toBe("active");
-    expect(vi.mocked(publishLedgerOverlay).mock.calls).toEqual([[GROUP], [GROUP]]);
+    expect(vi.mocked(publishLedgerOverlay).mock.calls).toEqual([[GROUP, 1], [GROUP, 1]]);
   });
 
   it("carries content from history only when the opened row belongs to this group", async () => {

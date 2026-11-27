@@ -1,5 +1,6 @@
 import { equalBytes, utf8 } from "@/lib/e2ee/bytes";
 import { hmacSha256 } from "@/lib/e2ee/hash";
+import { MAX_EXPENSE_CENTS } from "@/lib/expense-money";
 import { buildFactPayloads } from "@/lib/ledger/facts/build";
 import { decodeMoneyV1, encodeMoneyV1 } from "@/lib/ledger/facts/codec";
 import {
@@ -11,6 +12,7 @@ import {
 import type {
   ExpenseCurrentVersion,
   GroupLedgerState,
+  SettlementFoldEntry,
 } from "@/lib/ledger/facts/fold";
 import type {
   ContentV1,
@@ -128,9 +130,9 @@ async function confirmExpenseVersion(sealed: SealedExpenseVersion, ack: ExpenseA
   return ack;
 }
 
-function showOverlay(groupId: string): void {
+function showOverlay(groupId: string, auth: number): void {
   // The overlay only previews; the read after every write publishes what the server kept.
-  publishLedgerOverlay(groupId).catch(() => undefined);
+  publishLedgerOverlay(groupId, auth).catch(() => undefined);
 }
 
 /**
@@ -139,20 +141,21 @@ function showOverlay(groupId: string): void {
  * confirmed one stays shown until the next read publishes the real fold.
  */
 async function appendStaged<T>(input: {
+  auth: number;
   groupId: string;
   fact: DecryptedFact;
   content?: ContentV1;
   append: () => Promise<T>;
 }): Promise<T> {
   const unstage = stageLedgerFact(input.groupId, input.fact, input.content);
-  showOverlay(input.groupId);
+  showOverlay(input.groupId, input.auth);
   try {
     const confirmed = await input.append();
     unstage();
     return confirmed;
   } catch (error) {
     unstage();
-    showOverlay(input.groupId);
+    showOverlay(input.groupId, input.auth);
     throw error;
   }
 }
@@ -166,6 +169,7 @@ function appendExpenseVersion(input: {
 }): Promise<ExpenseAppendAck> {
   assertWriteSession(input.auth);
   return appendStaged({
+    auth: input.auth,
     groupId: input.sealed.groupId,
     fact: input.candidate,
     content: input.content,
@@ -241,18 +245,28 @@ function assertNewOrRetried(state: GroupLedgerState, candidate: DecryptedExpense
   if (original?.authorId !== candidate.authorId) throw new LedgerError("invalid_argument");
 }
 
+function samePayment(record: SettlementFoldEntry, candidate: DecryptedSettlement): boolean {
+  return record.operationId === candidate.operationId && record.authorId === candidate.authorId &&
+    record.fromKind === candidate.fromKind && record.fromId === candidate.fromId && record.toUserId === candidate.toUserId;
+}
+
+function assertPaymentAmount(record: SettlementFoldEntry, amountCents: number): void {
+  if (record.valid && record.amountCents !== amountCents) throw new LedgerError("invalid_argument");
+}
+
 /**
  * A payment this author already recorded under the same operation and
  * parties is a retry the server acks with the original append, whatever the
  * fold says about it now.
  */
-function assertNewOrRepeatedPayment(state: GroupLedgerState, candidate: DecryptedSettlement): void {
+function assertNewOrRepeatedPayment(
+  state: GroupLedgerState,
+  candidate: DecryptedSettlement & { money: SettlementMoneyV1 },
+): void {
   for (const prior of state.settlements.values()) {
     if (prior.operationId !== candidate.operationId) continue;
-    if (prior.authorId !== candidate.authorId || prior.fromKind !== candidate.fromKind ||
-        prior.fromId !== candidate.fromId || prior.toUserId !== candidate.toUserId) {
-      throw new LedgerError("invalid_argument");
-    }
+    if (!samePayment(prior, candidate)) throw new LedgerError("invalid_argument");
+    assertPaymentAmount(prior, candidate.money.amountCents);
     return;
   }
   assertValid(validateSettlement(state, candidate));
@@ -556,7 +570,10 @@ export function appendExpenseRestore(input: AppendExpenseRestoreInput): Promise<
   return withLedgerWrite(input.groupId, (auth) => appendLifecycleVersion({ ...input, lifecycle: "active" }, auth));
 }
 
-export function appendSettlement(input: AppendSettlementInput): Promise<SettlementAppendAck> {
+export async function appendSettlement(input: AppendSettlementInput): Promise<SettlementAppendAck> {
+  if (!Number.isInteger(input.amountCents) || input.amountCents < 1 || input.amountCents > MAX_EXPENSE_CENTS) {
+    throw new LedgerError("invalid_argument");
+  }
   return withLedgerWrite(input.groupId, (auth) => appendSettlementOnce(input, auth));
 }
 
@@ -570,7 +587,7 @@ async function appendSettlementOnce(input: AppendSettlementInput, auth: number):
     amountCents: input.amountCents,
     allowOverpay: input.allowOverpay,
   };
-  const candidate: DecryptedSettlement = {
+  const candidate = {
     kind: "settlement",
     seq: ledger.state.lastSeq + 1,
     groupId: input.groupId,
@@ -586,7 +603,7 @@ async function appendSettlementOnce(input: AppendSettlementInput, auth: number):
     money,
     signatureValid: true,
     createdAt: new Date().toISOString(),
-  };
+  } satisfies DecryptedSettlement;
   assertNewOrRepeatedPayment(ledger.state, candidate);
 
   const sealed = await sealSettlement({
@@ -612,6 +629,7 @@ async function appendSettlementOnce(input: AppendSettlementInput, auth: number):
 
   assertWriteSession(auth);
   return appendStaged({
+    auth,
     groupId: input.groupId,
     fact: candidate,
     append: async () => {
@@ -619,9 +637,11 @@ async function appendSettlementOnce(input: AppendSettlementInput, auth: number):
       assertWriteSession(auth);
       const { state } = await syncGroupLedgerThrough(input.groupId, ack.ledgerVersion);
       const record = state.settlements.get(ack.settlementId);
-      assertConfirmed(record?.seq === ack.ledgerVersion && record.operationId === sealed.operationId &&
-        record.authorId === sealed.authorId && record.fromKind === sealed.fromKind && record.fromId === sealed.fromId &&
-        record.toUserId === sealed.toUserId ? record.reason : undefined);
+      if (record === undefined || record.seq !== ack.ledgerVersion || !samePayment(record, candidate)) {
+        throw new LedgerError("invalid_wire");
+      }
+      assertConfirmed(record.reason);
+      assertPaymentAmount(record, money.amountCents);
       return ack;
     },
   });
@@ -661,6 +681,7 @@ async function appendSettlementVoidOnce(input: AppendSettlementVoidInput, auth: 
 
   assertWriteSession(auth);
   return appendStaged({
+    auth,
     groupId: input.groupId,
     fact: candidate,
     append: async () => {

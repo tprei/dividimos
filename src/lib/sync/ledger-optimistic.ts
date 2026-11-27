@@ -54,9 +54,15 @@ function verdictOf(state: GroupLedgerState, fact: DecryptedFact): FactValidation
 function overlay(confirmed: GroupLedgerState): { state: GroupLedgerState; shown: PendingLedgerFact[] } {
   const auth = getAuthGeneration();
   let state = confirmed;
+  let paymentOperations: Set<string> | undefined;
   const shown: PendingLedgerFact[] = [];
   for (const entry of pending) {
     if (entry.groupId !== confirmed.groupId || entry.authGeneration !== auth) continue;
+    if (entry.fact.kind === "settlement") {
+      paymentOperations ??= new Set(Array.from(confirmed.settlements.values(), ({ operationId }) => operationId));
+      if (paymentOperations.has(entry.fact.operationId)) continue;
+      paymentOperations.add(entry.fact.operationId);
+    }
     const fact = { ...entry.fact, seq: state.lastSeq + 1 };
     if (!verdictOf(state, fact).ok) continue;
     state = applyFact(state, fact);
