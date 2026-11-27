@@ -1,10 +1,13 @@
-import { aeadOpen, aeadSeal } from "./aead";
+import { aeadOpen, aeadSeal, importAeadKey } from "./aead";
 import { encodeFields, fromBase64Url, toBase64Url } from "./bytes";
 import { E2eeError } from "./errors";
+import { keyringPayloadBytes, type KeyringEpochKey } from "./labels";
 
 const OWNER_LABEL = "room-owner-key";
 const GROUP_LABEL = "room-group-key";
+const GUEST_KEYRING_LABEL = "room-guest-keyring";
 const ROOM_KEY_LENGTH = 32;
+const EPOCH_KEY_LENGTH = 32;
 const JOIN_TOKEN = /^armj1_[A-Za-z0-9_-]{43}$/;
 
 /**
@@ -78,6 +81,39 @@ export function parseRoomLinkFragment(fragment: string): { joinToken: string; ro
   const joinToken = fragment.slice(0, separator);
   if (!JOIN_TOKEN.test(joinToken)) throw new E2eeError("malformed", "room link fragment has no armj1 token");
   return { joinToken, roomKey: requireRoomKey(fromBase64Url(fragment.slice(separator + 1))) };
+}
+
+/**
+ * Every epoch key of the finalized group, sealed under the room key for the
+ * attendees the room turned into guests. The AAD names the group's current
+ * epoch when the host sealed it, so the capsule never opens as current after
+ * a rotation.
+ */
+export function roomGuestKeyringAad(roomId: string, groupId: string, epoch: number): Uint8Array {
+  requireEpoch(epoch);
+  return encodeFields(GUEST_KEYRING_LABEL, [roomId, groupId, epoch]);
+}
+
+export async function sealRoomGuestKeyring(input: {
+  roomId: string;
+  groupId: string;
+  roomKey: Uint8Array;
+  epochs: readonly KeyringEpochKey[];
+}): Promise<Uint8Array> {
+  const currentEpoch = requireEpochsFromOne(input.epochs);
+  return aeadSeal(
+    await importAeadKey(requireRoomKey(input.roomKey)),
+    keyringPayloadBytes(input.groupId, input.epochs),
+    roomGuestKeyringAad(input.roomId, input.groupId, currentEpoch),
+  );
+}
+
+function requireEpochsFromOne(epochs: readonly KeyringEpochKey[]): number {
+  if (epochs.length === 0 || epochs.some((entry, index) =>
+    entry.epoch !== index + 1 || entry.key.length !== EPOCH_KEY_LENGTH)) {
+    throw new E2eeError("malformed", "room guest keyring epochs must run from 1 with 32-byte keys");
+  }
+  return epochs.length;
 }
 
 function requireRoomKey(roomKey: Uint8Array): Uint8Array {
