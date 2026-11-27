@@ -112,7 +112,7 @@ export function NotificationsSheet({
   meId,
   anchor,
 }: NotificationsSheetProps) {
-  const { accept, decline, pendingGroupId } = useInvitationActions();
+  const { accept, decline, pendingGroupId, declineDialog } = useInvitationActions();
   const events = useAppStore(selectVisibleActivityEvents);
   const read = useAppStore(useShallow((s) => s.activity.read));
   const readIds = useAppStore(useShallow((s) => s.activity.readIds));
@@ -355,6 +355,7 @@ export function NotificationsSheet({
           </Link>
         </div>
       </PopoverContent>
+      {declineDialog}
     </Popover>
   );
 }

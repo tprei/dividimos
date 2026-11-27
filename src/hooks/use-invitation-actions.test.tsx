@@ -6,15 +6,17 @@ import { useAppStore } from "@/stores/app-store";
 import type { GroupSnapshot, Me } from "@/types/ledger";
 import { useInvitationActions } from "./use-invitation-actions";
 
-const { mockAccept, mockDecline, mockToast } = vi.hoisted(() => ({
+const { mockAccept, mockDecline, mockPreviewNet, mockToast } = vi.hoisted(() => ({
   mockAccept: vi.fn(),
   mockDecline: vi.fn(),
+  mockPreviewNet: vi.fn().mockResolvedValue(0),
   mockToast: { error: vi.fn(), success: vi.fn() },
 }));
 
 vi.mock("@/lib/sync/mutations-group", () => ({
   acceptInvitation: mockAccept,
   declineInvitation: mockDecline,
+  readInvitationNetForConsent: mockPreviewNet,
 }));
 
 vi.mock("react-hot-toast", () => ({

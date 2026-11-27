@@ -11,6 +11,7 @@ import { CLAIM_TOKEN_RE, type ClaimCredential } from "@/lib/claim-qr";
 import type { CachedClaimToken } from "@/lib/claim-token-cache";
 import { fromBase64Url, fromPgBytea, toBase64Url, toPgBytea } from "@/lib/e2ee/bytes";
 import { myGroupNetCents } from "@/lib/group-lifecycle";
+import { balancesOf } from "@/lib/ledger/facts/fold";
 import { getAuthGeneration, rpc, rpcVoid } from "@/lib/sync/client";
 import { LedgerError, ledgerErrorMessage, type LedgerErrorCode } from "@/lib/sync/errors";
 import {
@@ -24,6 +25,7 @@ import {
   syncKeyrings,
   withCurrentEpoch,
 } from "@/lib/sync/keys";
+import { requireReadyLedger } from "@/lib/sync/encrypted-ledger-refresh";
 import { refreshGroup } from "@/lib/sync/refresh";
 import { selectPairEdgeCents } from "@/stores/app-selectors";
 import { useAppStore } from "@/stores/app-store";
@@ -221,6 +223,15 @@ export async function declineInvitation(groupId: string): Promise<MutationAck> {
   useAppStore.getState().removeGroup(groupId);
   notify(ack.eventId);
   return ack;
+}
+
+export async function readInvitationNetForConsent(groupId: string): Promise<number | null> {
+  const viewer = useAppStore.getState().me;
+  if (viewer === null) return null;
+  const auth = getAuthGeneration();
+  const state = await requireReadyLedger(groupId).catch(() => null);
+  if (state === null || getAuthGeneration() !== auth) return null;
+  return balancesOf(state).find((row) => row.kind === "user" && row.participantId === viewer.id)?.netCents ?? 0;
 }
 
 async function freshGroupForConsent(groupId: string) {

@@ -63,16 +63,10 @@ function pullDown(target: HTMLElement, travel: number) {
   });
 }
 
-const mockAccept = vi.fn();
-const mockDecline = vi.fn();
-vi.mock("@/hooks/use-invitation-actions", () => ({
-  useInvitationActions: () => ({
-    accept: mockAccept,
-    decline: mockDecline,
-    pendingGroupId: null,
-  }),
+const { mockAccept, mockDecline } = vi.hoisted(() => ({
+  mockAccept: vi.fn(),
+  mockDecline: vi.fn(),
 }));
-
 
 vi.mock("react-hot-toast", () => ({
   default: { success: vi.fn(), error: vi.fn() },
@@ -93,6 +87,9 @@ vi.mock("@/lib/e2ee/passkey-prf", () => ({ supportsPasskeyBackup: () => true }))
 vi.mock("@/lib/sync/account-backups", () => ({ listPasskeyBackups: vi.fn(async () => []), createPasskeyBackup: vi.fn() }));
 
 vi.mock("@/lib/sync/mutations-group", () => ({
+  acceptInvitation: mockAccept,
+  declineInvitation: mockDecline,
+  readInvitationNetForConsent: vi.fn().mockResolvedValue(0),
   createInviteLink: vi.fn(),
   deactivateInviteLink: vi.fn(),
   inviteMember: vi.fn(),
@@ -902,7 +899,7 @@ describe("GroupDetailContent", () => {
     ).toBeInTheDocument();
 
     const dialog = screen.getByRole("dialog");
-    const confirmDeclineBtn = within(dialog).getByRole("button", { name: "Recusar" });
+    const confirmDeclineBtn = within(dialog).getByRole("button", { name: "Recusar convite" });
     mockDecline.mockResolvedValue(true);
     await user.click(confirmDeclineBtn);
 

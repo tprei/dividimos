@@ -132,7 +132,7 @@ export function GroupsListContent() {
     () => pendingInvitations.filter((snapshot) => snapshot.group.kind === "group"),
     [pendingInvitations],
   );
-  const { accept, decline, pendingGroupId } = useInvitationActions();
+  const { accept, decline, pendingGroupId, declineDialog } = useInvitationActions();
   const [showCreate, setShowCreate] = useState(false);
   const [newGroupName, setNewGroupName] = useState("");
   const [creating, setCreating] = useState(false);
@@ -186,6 +186,7 @@ export function GroupsListContent() {
 
   return (
     <>
+      {declineDialog}
       <ScreenHeader
         title={archivedView ? "Arquivadas" : "Grupos"}
         subtitle={archivedView ? "Grupos arquivados" : undefined}
