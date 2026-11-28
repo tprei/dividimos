@@ -15,10 +15,9 @@ import { haptics } from "@/hooks/use-haptics";
 import { buildAssignmentExpense } from "@/lib/assignment-room-money";
 import { buildAssignmentRoomUrl } from "@/lib/assignment-room-qr";
 import { allocateEvenly } from "@/lib/expense-money";
+import type { RoomFinalizationParticipant } from "@/lib/ledger/decode-assignment-room";
 import { startAssignmentRoomRealtime } from "@/lib/sync/assignment-room-realtime";
-import {
-  acceptInvitation,
-} from "@/lib/sync/mutations-group";
+import { acceptInvitation } from "@/lib/sync/mutations-group";
 import {
   cancelAssignmentRoom,
   captureAssignmentRoomLink,
@@ -29,6 +28,7 @@ import {
   getAssignmentRoomJoinToken,
   getAssignmentRoomMemberToken,
   joinAssignmentRoom,
+  readRoomFinalizationRoutes,
   refreshAssignmentRoom,
   refreshAssignmentRoomCompletion,
   removeAssignmentRoomParticipant,
@@ -114,6 +114,7 @@ export function RoomPageClient({ roomId }: RoomPageClientProps) {
   const inviteFragmentRef = useRef<string | null | undefined>(undefined);
   const [joinPending, setJoinPending] = useState(false);
   const [pageError, setPageError] = useState<string | null>(null);
+  const [finalizationRoutes, setFinalizationRoutes] = useState<{ revision: number; routes: RoomFinalizationParticipant[] } | null>(null);
   const [claimError, setClaimError] = useState<{
     itemId: string;
     participantId: string;
@@ -237,6 +238,24 @@ export function RoomPageClient({ roomId }: RoomPageClientProps) {
       return next.length === current.length ? current : next;
     });
   }, [view]);
+
+  const closedHostRevision =
+    view?.role === "host" && view.room.status === "closed" ? view.room.revision : null;
+  useEffect(() => {
+    if (closedHostRevision === null) return;
+    let active = true;
+    void readRoomFinalizationRoutes(roomId, closedHostRevision)
+      .then((routes) => {
+        if (active) setFinalizationRoutes({ revision: closedHostRevision, routes });
+      })
+      .catch((error) => {
+        if (active) setPageError(ledgerErrorMessage(error));
+      });
+    return () => {
+      active = false;
+    };
+  }, [closedHostRevision, roomId]);
+
   // "Edit claims" is only meaningful for the current closing; a new status
   // must land back on the review screen in the same render it appears.
   const roomStatus = view?.room.status ?? null;
@@ -629,6 +648,7 @@ export function RoomPageClient({ roomId }: RoomPageClientProps) {
         {pageError && <p role="alert" className="rounded-xl border p-3 text-sm text-destructive-text">{pageError}</p>}
         <RoomReview
           view={view}
+          routes={finalizationRoutes?.revision === view.room.revision ? finalizationRoutes.routes : null}
           pending={finalizePending}
           blockerMessage={
             !entry?.connected

@@ -28,6 +28,7 @@ const mocks = vi.hoisted(() => ({
   close: vi.fn(),
   cancel: vi.fn(),
   finalize: vi.fn(),
+  readRoutes: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ back: mocks.back, push: mocks.push }) }));
@@ -45,7 +46,6 @@ vi.mock("@/lib/sync/assignment-room-realtime", () => ({
   startAssignmentRoomRealtime: mocks.startRealtime,
 }));
 vi.mock("@/lib/sync/encrypted-assignment-rooms", () => ({
-  captureAssignmentRoomLink: () => window.location.hash.slice(1) || null,
   getAssignmentRoomMemberToken: () => mocks.memberToken,
   getAssignmentRoomJoinToken: () => mocks.joinToken,
   getAssignmentRoomJoinAccount: mocks.joinAccount,
@@ -59,6 +59,8 @@ vi.mock("@/lib/sync/encrypted-assignment-rooms", () => ({
   closeAssignmentRoom: mocks.close,
   cancelAssignmentRoom: mocks.cancel,
   finalizeAssignmentRoom: mocks.finalize,
+  captureAssignmentRoomLink: () => window.location.hash.slice(1) || null,
+  readRoomFinalizationRoutes: mocks.readRoutes,
 }));
 vi.mock("@/components/assignment-room/room-join", () => ({
   RoomJoin: ({
@@ -132,13 +134,16 @@ vi.mock("@/components/assignment-room/room-review", () => ({
     onEditClaims,
     onFinalize,
     onSetPayerFull,
+    routes,
   }: {
     onEditClaims: () => void;
     onFinalize: (payload: never) => void;
     onSetPayerFull: (userId: string) => void;
+    routes: readonly unknown[] | null;
   }) => (
     <section>
       <p>Revisar conta</p>
+      <p>{routes === null ? "rotas:pendentes" : `rotas:${routes.length}`}</p>
       <button type="button" onClick={onEditClaims}>Corrigir escolhas</button>
       <button type="button" onClick={() => onSetPayerFull("user-host")}>
         Selecionar pagador
@@ -306,6 +311,7 @@ beforeEach(() => {
   mocks.startRealtime.mockReturnValue(mocks.stopRealtime);
   mocks.joinAccount.mockResolvedValue(null);
   mocks.authGeneration.mockReturnValue(1);
+  mocks.readRoutes.mockResolvedValue([]);
 });
 
 describe("RoomPageClient", () => {
@@ -704,5 +710,17 @@ describe("RoomPageClient", () => {
     expect(screen.getByText("host:closed")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Voltar" }));
     expect(screen.getByText("Revisar conta")).toBeInTheDocument();
+  });
+
+  it("loads the finalization routes for a closed host before the review previews the room", async () => {
+    mocks.refresh.mockImplementation(async () => {
+      useAssignmentRoomStore.getState().install(roomView("host", "closed"));
+    });
+    mocks.readRoutes.mockResolvedValue([{ roomParticipantId: PARTICIPANT_ID, userId: "user-host" }]);
+
+    render(<RoomPageClient roomId={ROOM_ID} />);
+
+    expect(await screen.findByText("rotas:1")).toBeInTheDocument();
+    expect(mocks.readRoutes).toHaveBeenCalledWith(ROOM_ID, 4);
   });
 });
