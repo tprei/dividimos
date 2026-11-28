@@ -401,21 +401,9 @@ export type WireGroupSnapshot = Omit<
   "archivedAt" | "financialHistorySharedAt" | "formerMembers"
 >;
 
-export interface WireBootstrap {
-  me: Me;
-  groups: WireGroupSnapshot[];
-  serverTime: string;
-}
-
 export interface GroupArchiveAck {
   groupId: string;
   archivedAt: string | null;
-}
-
-export interface Bootstrap {
-  me: Me;
-  groups: GroupSnapshot[];
-  serverTime: string;
 }
 
 export type MutationAck = {

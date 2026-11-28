@@ -1,16 +1,13 @@
 import { describe, expect, it } from "vitest";
-import type { WireBootstrap } from "@/types/ledger";
 import {
-  decodeBootstrap,
   decodeChatMessage,
-  decodeConversation,
   decodeExpenseDetail,
   decodeExpensePayload,
-  decodeGroupEvent,
   decodeGuestClaimResolution,
   decodeGuestParticipant,
   decodeInviteLink,
   decodeInvitePreview,
+  decodeLedgerConversation,
   decodeLedgerEvent,
   decodeMe,
   decodeMutationAck,
@@ -20,311 +17,6 @@ import {
   decodeVendorCharge,
   decodeVendorCharges,
 } from "./decode";
-import { decodeSettlementDetail } from "./decode-settlement-detail";
-
-describe("decodeBootstrap", () => {
-  const fixture: WireBootstrap = {
-    me: {
-      id: "user-1",
-      handle: "alice",
-      name: "Alice",
-      avatarUrl: null,
-      isBot: false,
-      email: "alice@example.com",
-      pixKeyType: "email",
-      pixKeyHint: "al***@example.com",
-      onboarded: true,
-      notificationPreferences: {
-        expenses: true,
-        settlements: false,
-      },
-    },
-    groups: [
-      {
-        group: {
-          id: "group-1",
-          kind: "group",
-          name: "Trip",
-          creatorId: "user-1",
-          dmUserA: null,
-          dmUserB: null,
-          ledgerVersion: 3,
-          createdAt: "2026-09-01T12:00:00.000Z",
-        },
-        dmCounterparty: null,
-        dmState: "normal",
-        members: [
-          {
-            groupId: "group-1",
-            userId: "user-1",
-            status: "accepted",
-            invitedBy: null,
-            acceptedAt: "2026-09-01T12:00:00.000Z",
-            user: {
-              id: "user-1",
-              handle: "alice",
-              name: "Alice",
-              avatarUrl: null,
-              isBot: false,
-            },
-          },
-        ],
-        balances: [
-          {
-            kind: "user",
-            participantId: "user-1",
-            netCents: 1500,
-          },
-        ],
-        guests: [{ id: "guest-1", displayName: "Zé", expenseId: "exp-1" }],
-        settlements: [
-          {
-            id: "settle-1",
-            operationId: "op-1",
-            groupId: "group-1",
-            fromUserId: "user-2",
-            toUserId: "user-1",
-            amountCents: 1500,
-            status: "confirmed",
-            createdBy: "user-2",
-            createdAt: "2026-09-02T10:00:00.000Z",
-            confirmedAt: null,
-            voidedAt: null,
-            voidedBy: null,
-          },
-        ],
-        recentExpenses: [
-          {
-            id: "exp-1",
-            groupId: "group-1",
-            creatorId: "user-1",
-            status: "active",
-            occurredOn: "2026-09-01",
-            createdAt: "2026-09-01T13:00:00.000Z",
-            versionNo: 1,
-            title: "Lunch",
-            merchantName: "Cafe",
-            expenseType: "single_amount",
-            totalCents: 3000,
-            myShareCents: 1500,
-            myPaidCents: 3000,
-            participantCount: 2,
-          },
-        ],
-        expenseCount: 0,
-        lastEventId: 42,
-        unreadCount: 0,
-        lastMessage: {
-          content: "See you there!",
-          erased: false,
-          senderId: "user-1",
-          createdAt: "2026-09-02T11:00:00.000Z",
-          sender: {
-            id: "user-1",
-            handle: "alice",
-            name: "Alice",
-            avatarUrl: null,
-            isBot: false,
-          },
-        },
-        lastActivityAt: "2026-09-02T11:00:00.000Z",
-        pairwiseEdges: [
-          {
-            fromKind: "user",
-            fromId: "user-2",
-            toId: "user-1",
-            amountCents: 1500,
-          },
-        ],
-      },
-    ],
-    serverTime: "2026-09-05T00:00:00.000Z",
-  };
-
-  it("returns ok: true with value deep-equal to the fixture", () => {
-    const result = decodeBootstrap(fixture);
-    expect(result.ok).toBe(true);
-    if (result.ok) {
-      expect(result.value).toEqual(fixture);
-    }
-  });
-
-  it("rejects extra key at root", () => {
-    const invalid = { ...fixture, extraKey: "unexpected" };
-    const result = decodeBootstrap(invalid);
-    expect(result.ok).toBe(false);
-    if (!result.ok) {
-      expect(result.issue.code).toBe("invalid_wire");
-      expect(result.issue.path).toEqual(["extraKey"]);
-    }
-  });
-
-  it("rejects missing serverTime", () => {
-    const invalid: Record<string, unknown> = { ...fixture };
-    delete invalid.serverTime;
-    const result = decodeBootstrap(invalid);
-    expect(result.ok).toBe(false);
-    if (!result.ok) {
-      expect(result.issue.code).toBe("invalid_wire");
-      expect(result.issue.path).toEqual(["serverTime"]);
-    }
-  });
-
-  it("rejects missing expenseCount", () => {
-    const invalid = JSON.parse(JSON.stringify(fixture));
-    delete invalid.groups[0].expenseCount;
-    const result = decodeBootstrap(invalid);
-    expect(result.ok).toBe(false);
-    if (!result.ok) {
-      expect(result.issue.code).toBe("invalid_wire");
-      expect(result.issue.path).toEqual(["groups", 0, "expenseCount"]);
-    }
-  });
-
-  it("rejects netCents as a string", () => {
-    const invalid = JSON.parse(JSON.stringify(fixture));
-    invalid.groups[0].balances[0].netCents = "1500";
-    const result = decodeBootstrap(invalid);
-    expect(result.ok).toBe(false);
-    if (!result.ok) {
-      expect(result.issue.code).toBe("invalid_wire");
-      expect(result.issue.path).toEqual(["groups", 0, "balances", 0, "netCents"]);
-    }
-  });
-
-  it("rejects kind outside the enum", () => {
-    const invalid = JSON.parse(JSON.stringify(fixture));
-    invalid.groups[0].group.kind = "nonexistent_kind";
-    const result = decodeBootstrap(invalid);
-    expect(result.ok).toBe(false);
-    if (!result.ok) {
-      expect(result.issue.code).toBe("invalid_wire");
-      expect(result.issue.path).toEqual(["groups", 0, "group", "kind"]);
-    }
-  });
-
-  it("rejects lastMessage missing a key", () => {
-    const invalid = JSON.parse(JSON.stringify(fixture));
-    delete invalid.groups[0].lastMessage.createdAt;
-    const result = decodeBootstrap(invalid);
-    expect(result.ok).toBe(false);
-    if (!result.ok) {
-      expect(result.issue.code).toBe("invalid_wire");
-      expect(result.issue.path).toEqual(["groups", 0, "lastMessage", "createdAt"]);
-    }
-  });
-
-  it("rejects a pairwiseEdges entry with an unknown key", () => {
-    const invalid = JSON.parse(JSON.stringify(fixture));
-    invalid.groups[0].pairwiseEdges[0].toKind = "user";
-    const result = decodeBootstrap(invalid);
-    expect(result.ok).toBe(false);
-    if (!result.ok) {
-      expect(result.issue.code).toBe("invalid_wire");
-      expect(result.issue.path).toEqual(["groups", 0, "pairwiseEdges", 0, "toKind"]);
-    }
-  });
-
-  it("accepts a pending group snapshot with lastActivityAt: null", () => {
-    const pendingSnapshot = {
-      ...fixture.groups[0],
-      balances: [],
-      guests: [],
-      settlements: [],
-      pairwiseEdges: [],
-      recentExpenses: [],
-      expenseCount: 0,
-      unreadCount: 0,
-      lastMessage: null,
-      lastEventId: 0,
-      lastActivityAt: null,
-    };
-    const pendingBootstrap = { ...fixture, groups: [pendingSnapshot] };
-    const result = decodeBootstrap(pendingBootstrap);
-    expect(result.ok).toBe(true);
-    if (result.ok) {
-      expect(result.value.groups[0].lastActivityAt).toBeNull();
-    }
-  });
-
-  it("rejects a pairwiseEdges entry with a non-integer amount", () => {
-    const invalid = JSON.parse(JSON.stringify(fixture));
-    invalid.groups[0].pairwiseEdges[0].amountCents = 15.5;
-    const result = decodeBootstrap(invalid);
-    expect(result.ok).toBe(false);
-    if (!result.ok) {
-      expect(result.issue.code).toBe("invalid_wire");
-      expect(result.issue.path).toEqual(["groups", 0, "pairwiseEdges", 0, "amountCents"]);
-    }
-  });
-
-  it("rejects a v1 snapshot that grew lifecycle keys", () => {
-    const invalid = JSON.parse(JSON.stringify(fixture));
-    invalid.groups[0].archivedAt = null;
-    const result = decodeBootstrap(invalid);
-    expect(result.ok).toBe(false);
-    if (!result.ok) {
-      expect(result.issue.code).toBe("invalid_wire");
-      expect(result.issue.path).toEqual(["groups", 0, "archivedAt"]);
-    }
-
-    const withGroupLatch = JSON.parse(JSON.stringify(fixture));
-    withGroupLatch.groups[0].group.financialHistorySharedAt = null;
-    const groupResult = decodeBootstrap(withGroupLatch);
-    expect(groupResult.ok).toBe(false);
-    if (!groupResult.ok) {
-      expect(groupResult.issue.path).toEqual(["groups", 0, "group", "financialHistorySharedAt"]);
-    }
-  });
-
-  it("tolerates a snapshot without dmCounterparty as null", () => {
-    const invalid = JSON.parse(JSON.stringify(fixture));
-    delete invalid.groups[0].dmCounterparty;
-    const result = decodeBootstrap(invalid);
-    expect(result.ok).toBe(true);
-    if (result.ok) {
-      expect(result.value.groups[0].dmCounterparty).toBeNull();
-    }
-  });
-
-  it("rejects a snapshot without dmState", () => {
-    const invalid = JSON.parse(JSON.stringify(fixture));
-    delete invalid.groups[0].dmState;
-    const result = decodeBootstrap(invalid);
-    expect(result.ok).toBe(false);
-    if (!result.ok) {
-      expect(result.issue.code).toBe("invalid_wire");
-      expect(result.issue.path).toEqual(["groups", 0, "dmState"]);
-    }
-  });
-
-  it("rejects a snapshot whose dmState is unknown", () => {
-    const invalid = JSON.parse(JSON.stringify(fixture));
-    invalid.groups[0].dmState = "closed";
-    const result = decodeBootstrap(invalid);
-    expect(result.ok).toBe(false);
-    if (!result.ok) {
-      expect(result.issue.code).toBe("invalid_wire");
-      expect(result.issue.path).toEqual(["groups", 0, "dmState"]);
-    }
-  });
-
-  it("rejects a non-DM snapshot that carries a dmCounterparty", () => {
-    const invalid = JSON.parse(JSON.stringify(fixture));
-    invalid.groups[0].dmCounterparty = {
-      id: "user-2",
-      handle: "bob",
-      name: "Bob",
-      avatarUrl: null,
-      isBot: false,
-    };
-    const result = decodeBootstrap(invalid);
-    expect(result.ok).toBe(false);
-    if (!result.ok) {
-      expect(result.issue.path).toEqual(["groups", 0, "dmCounterparty"]);
-    }
-  });
-});
 
 describe("chat erasure wire contract", () => {
   const message = {
@@ -762,22 +454,17 @@ describe("additional wire decoders", () => {
     }
   });
 
-  it("decodes group event with arbitrary json payload", () => {
+  it("decodes encrypted ledger events by fact ids and position, never by title", () => {
     const event = {
-      id: 1,
-      groupId: "g-1",
-      actorId: "u-1",
-      kind: "expense_created",
-      expenseId: "e-1",
-      settlementId: null,
-      subjectUserId: null,
-      payload: { title: "Dinner", totalCents: 5000, customData: [1, 2, 3] },
-      createdAt: "2026-09-01T00:00:00.000Z",
-      actor: { id: "u-1", handle: "u1", name: "User 1", avatarUrl: null, isBot: false },
-      expenseTitle: "Dinner",
+      id: 3, groupId: "g-1", actorId: "u-1", kind: "expense_edited", expenseId: "e-1", settlementId: null,
+      subjectUserId: null, payload: {}, createdAt: "2026-09-01T00:00:00.000Z", actor: null,
+      ledgerPosition: { seq: 7, versionNo: 2 },
     };
-    const result = decodeGroupEvent(event);
-    expect(result.ok).toBe(true);
+    expect(decodeLedgerEvent(event)).toEqual({ ok: true, value: event });
+    expect(decodeLedgerEvent({ ...event, ledgerPosition: null }).ok).toBe(true);
+    expect(decodeLedgerEvent({ ...event, expenseTitle: "Dinner" })).toMatchObject({ ok: false, issue: { path: ["expenseTitle"] } });
+    expect(decodeLedgerEvent({ ...event, ledgerPosition: { seq: 7 } }))
+      .toMatchObject({ ok: false, issue: { path: ["ledgerPosition", "versionNo"] } });
   });
 
   it("decodes the optional assignmentRoom summary only on room events", () => {
@@ -792,7 +479,7 @@ describe("additional wire decoders", () => {
       payload: { roomId: "00000000-0000-4000-8000-000000000011", title: "Bar", totalCents: 100 },
       createdAt: "2026-09-01T00:00:00.000Z",
       actor: { id: "u-1", handle: "u1", name: "User 1", avatarUrl: null, isBot: false },
-      expenseTitle: null,
+      ledgerPosition: null,
     };
     const summary = {
       id: "00000000-0000-4000-8000-000000000011",
@@ -810,41 +497,28 @@ describe("additional wire decoders", () => {
       expenseId: null,
     };
 
-    const absent = decodeGroupEvent(roomEvent);
+    const absent = decodeLedgerEvent(roomEvent);
     expect(absent.ok && "assignmentRoom" in absent.value).toBe(false);
-    expect(decodeGroupEvent({ ...roomEvent, assignmentRoom: null })).toMatchObject({
+    expect(decodeLedgerEvent({ ...roomEvent, assignmentRoom: null })).toMatchObject({
       ok: true,
       value: { assignmentRoom: null },
     });
-    expect(decodeGroupEvent({ ...roomEvent, assignmentRoom: summary })).toMatchObject({
+    expect(decodeLedgerEvent({ ...roomEvent, assignmentRoom: summary })).toMatchObject({
       ok: true,
       value: { assignmentRoom: summary },
     });
     expect(
-      decodeGroupEvent({ ...roomEvent, assignmentRoom: { ...summary, status: "draft" } }),
+      decodeLedgerEvent({ ...roomEvent, assignmentRoom: { ...summary, status: "draft" } }),
     ).toMatchObject({ ok: false, issue: { path: ["assignmentRoom", "status"] } });
     expect(
-      decodeGroupEvent({ ...roomEvent, assignmentRoom: summary, assignmentRoomAccess: "removed" }),
+      decodeLedgerEvent({ ...roomEvent, assignmentRoom: summary, assignmentRoomAccess: "removed" }),
     ).toMatchObject({ ok: true, value: { assignmentRoomAccess: "removed" } });
     expect(
-      decodeGroupEvent({ ...roomEvent, assignmentRoom: summary, assignmentRoomAccess: "host" }),
+      decodeLedgerEvent({ ...roomEvent, assignmentRoom: summary, assignmentRoomAccess: "host" }),
     ).toMatchObject({ ok: false, issue: { path: ["assignmentRoomAccess"] } });
   });
 
-  it("decodes encrypted ledger events by fact ids and position, never by title", () => {
-    const event = {
-      id: 3, groupId: "g-1", actorId: "u-1", kind: "expense_edited", expenseId: "e-1", settlementId: null,
-      subjectUserId: null, payload: {}, createdAt: "2026-09-01T00:00:00.000Z", actor: null,
-      ledgerPosition: { seq: 7, versionNo: 2 },
-    };
-    expect(decodeLedgerEvent(event)).toEqual({ ok: true, value: event });
-    expect(decodeLedgerEvent({ ...event, ledgerPosition: null }).ok).toBe(true);
-    expect(decodeLedgerEvent({ ...event, expenseTitle: "Dinner" })).toMatchObject({ ok: false, issue: { path: ["expenseTitle"] } });
-    expect(decodeLedgerEvent({ ...event, ledgerPosition: { seq: 7 } }))
-      .toMatchObject({ ok: false, issue: { path: ["ledgerPosition", "versionNo"] } });
-  });
-
-  it("decodes chat message and conversation", () => {
+  it("decodes chat message", () => {
     const msg = {
       id: "m-1",
       clientId: "c-1",
@@ -856,35 +530,42 @@ describe("additional wire decoders", () => {
       sender: { id: "u-1", handle: "u1", name: "User 1", avatarUrl: null, isBot: false },
     };
     expect(decodeChatMessage(msg).ok).toBe(true);
+  });
 
-    const conv = {
+  it("decodes conversation cursors at full precision and rejects unsafe event ids", () => {
+    const msg = {
+      id: "m-1",
+      clientId: "c-1",
+      groupId: "g-1",
+      senderId: "u-1",
+      content: "Hello",
+      erased: false,
+      createdAt: "2026-09-01T00:00:00.000Z",
+      sender: { id: "u-1", handle: "u1", name: "User 1", avatarUrl: null, isBot: false },
+    };
+    const conversation = {
       messages: [msg],
       messageCursor: { createdAt: "2026-09-01T00:00:00.123456+00:00", id: "m-1" },
-      messagesComplete: false,
+      messagesComplete: true,
       events: [],
       eventCursor: { createdAt: "2026-09-01T00:00:00+00", id: 42 },
       eventsComplete: true,
       readWatermark: { lastReadAt: "2026-09-01T00:00:00.500000Z", lastReadMessageId: "m-1" },
     };
-    const decoded = decodeConversation(conv);
-    expect(decoded.ok).toBe(true);
-    if (!decoded.ok) return;
-
-    // Cursor timestamps keep microsecond precision, and event ids become
-    // strings because a PostgreSQL bigint cannot round-trip as a JS number.
-    expect(decoded.value.messageCursor?.createdAt).toBe("2026-09-01T00:00:00.123456Z");
-    expect(decoded.value.eventCursor?.createdAt).toBe("2026-09-01T00:00:00.000000Z");
-    expect(decoded.value.eventCursor?.id).toBe("42");
-    expect(decoded.value.readWatermark?.lastReadMessageId).toBe("m-1");
-
-    // The old two-key envelope and an unsafe event id must be rejected.
-    expect(decodeConversation({ messages: [msg], events: [] }).ok).toBe(false);
+    expect(decodeLedgerConversation(conversation)).toMatchObject({
+      ok: true,
+      value: {
+        messageCursor: { createdAt: "2026-09-01T00:00:00.123456Z", id: "m-1" },
+        eventCursor: { createdAt: "2026-09-01T00:00:00.000000Z", id: "42" },
+        readWatermark: { lastReadAt: "2026-09-01T00:00:00.500000Z", lastReadMessageId: "m-1" },
+      },
+    });
+    expect(decodeLedgerConversation({ messages: [msg], events: [] })).toMatchObject({
+      ok: false, issue: { path: ["messageCursor"] },
+    });
     expect(
-      decodeConversation({
-        ...conv,
-        eventCursor: { createdAt: "2026-09-01T00:00:00Z", id: 2 ** 53 },
-      }).ok,
-    ).toBe(false);
+      decodeLedgerConversation({ ...conversation, eventCursor: { ...conversation.eventCursor, id: 2 ** 53 } }),
+    ).toMatchObject({ ok: false, issue: { path: ["eventCursor", "id"] } });
   });
 
   it("decodes invite link and preview", () => {
@@ -1027,39 +708,5 @@ describe("additional wire decoders", () => {
         claimLinkGeneration: 1.5,
       }).ok,
     ).toBe(false);
-  });
-});
-
-describe("decodeSettlementDetail", () => {
-  const base = {
-    id: "set-1",
-    operationId: "op-1",
-    groupId: "group-1",
-    fromUserId: "user-1",
-    toUserId: "user-2",
-    amountCents: 3000,
-    status: "confirmed",
-    createdBy: "user-1",
-    createdAt: "2026-09-06T12:00:00.000Z",
-    confirmedAt: "2026-09-06T12:00:00.000Z",
-    voidedAt: null,
-    voidedBy: null,
-  };
-
-  it("unwraps the settlement key and decodes the payload", () => {
-    const result = decodeSettlementDetail({ settlement: base });
-    expect(result).toEqual({ ok: true, value: base });
-  });
-
-  it("rejects anything but the exact wrapper key", () => {
-    expect(decodeSettlementDetail({ settlement: base, extra: 1 }).ok).toBe(false);
-    expect(decodeSettlementDetail({}).ok).toBe(false);
-    expect(decodeSettlementDetail(null).ok).toBe(false);
-    expect(decodeSettlementDetail("settlement").ok).toBe(false);
-  });
-
-  it("rejects a malformed settlement payload", () => {
-    expect(decodeSettlementDetail({ settlement: { ...base, amountCents: "30" } }).ok).toBe(false);
-    expect(decodeSettlementDetail({ settlement: { ...base, status: "pending" } }).ok).toBe(false);
   });
 });
