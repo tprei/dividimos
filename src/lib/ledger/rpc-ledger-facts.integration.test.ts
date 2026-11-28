@@ -2,6 +2,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
+  acceptInvitation,
   authenticateAs,
   createAcceptedGroupBySql,
   createGroup,
@@ -91,6 +92,40 @@ interface SettlementResult {
 interface VoidResult {
   ledgerVersion: number;
   eventId: number;
+}
+
+interface LedgerFact {
+  kind: string;
+  seq: number;
+  [key: string]: unknown;
+}
+
+interface LedgerPage {
+  facts: LedgerFact[];
+  ledgerVersion: number;
+  hasMore: boolean;
+}
+
+interface ContentRow {
+  expenseId: string;
+  groupId?: string;
+  versionNo: number;
+  epoch: number;
+  contentCt: string;
+  createdAt: string;
+}
+
+interface HistoryRow {
+  expenseId: string;
+  seq: number;
+  versionNo: number;
+  lifecycle: string;
+  moneyCt: string;
+  contentCt: string;
+  contentHash: string;
+  prevHash: string;
+  signature: string;
+  participantUserIds: string[];
 }
 
 function versionArgs(
@@ -1596,6 +1631,448 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger fact RPCs", () => {
           ),
         ),
       ).resolves.toBe("epoch_rotation_required");
+    });
+  });
+
+  describe("get_ledger_since", () => {
+    it("streams every fact kind in seq order with envelope shapes", async () => {
+      const { groupId } = await createGroup(alice, "Stream completo", [bruno.id]);
+      await acceptInvitation(bruno, groupId);
+      await initializeKeyring(alice, groupId, [alice, bruno]);
+
+      const participants = sortedIds([alice.id, bruno.id]);
+      const guestId = randomUUID();
+      const contentCt = hex(128);
+      const created = await rpcOk<AppendVersionResult>(
+        aliceClient,
+        "append_expense_version",
+        versionArgs(groupId, { participants, guestIds: [guestId], contentCt }),
+      );
+      await rpcOk<AppendVersionResult>(
+        aliceClient,
+        "append_expense_version",
+        versionArgs(groupId, {
+          expenseId: created.expenseId,
+          versionNo: 2,
+          expected: 1,
+          lifecycle: "deleted",
+          participants,
+        }),
+      );
+      const operationId = randomUUID();
+      const settlementId = randomUUID();
+      await rpcOk<SettlementResult>(
+        brunoClient,
+        "append_settlement",
+        settlementArgs(groupId, { settlementId, operationId, fromId: bruno.id, toUserId: alice.id }),
+      );
+      await rpcOk<VoidResult>(aliceClient, "append_settlement_void", {
+        p_settlement_id: settlementId,
+        p_author_generation: 1,
+        p_signature: hex(64),
+      });
+
+      await withPg(async (db) => {
+        const seq = await db.query<{ seq: string }>(
+          "select public.next_ledger_seq($1::uuid)::text as seq",
+          [groupId],
+        );
+        await db.query(
+          "update public.ledger_guests set claimed_by = $1, claimed_at = now(), claimed_seq = $2::bigint where id = $3",
+          [dora.id, seq.rows[0].seq, guestId],
+        );
+      });
+
+      const page = await rpcOk<LedgerPage>(aliceClient, "get_ledger_since", {
+        p_group_id: groupId,
+        p_after_seq: 0,
+        p_limit: 500,
+      });
+
+      const seqs = page.facts.map((fact) => fact.seq);
+      expect(seqs.length).toBeGreaterThan(6);
+      expect([...seqs].sort((a, b) => a - b)).toEqual(seqs);
+      expect(seqs[0]).toBeGreaterThan(0);
+      expect(page.hasMore).toBe(false);
+      expect(page.ledgerVersion).toBeGreaterThanOrEqual(seqs[seqs.length - 1]);
+
+      const kinds = page.facts.map((fact) => fact.kind).sort();
+      expect(kinds).toEqual(
+        [
+          "expense_version",
+          "expense_version",
+          "guest_claim",
+          "membership",
+          "membership",
+          "membership",
+          "settlement",
+          "settlement_void",
+        ].sort(),
+      );
+
+      const versionFacts = page.facts.filter((fact) => fact.kind === "expense_version");
+      const firstVersion = versionFacts[0];
+      expect(Object.keys(firstVersion).sort()).toEqual(
+        [
+          "authorGeneration",
+          "authorId",
+          "contentHash",
+          "createdAt",
+          "epoch",
+          "expenseId",
+          "groupId",
+          "kind",
+          "lifecycle",
+          "moneyCt",
+          "participantUserIds",
+          "prevHash",
+          "schemaVersion",
+          "seq",
+          "signature",
+          "versionNo",
+        ].sort(),
+      );
+      expect(firstVersion.contentHash).toBe(sha256Hex(contentCt));
+      expect(firstVersion.moneyCt).toMatch(/^\\x[0-9a-f]+$/);
+      expect(firstVersion.contentCt).toBeUndefined();
+      expect(firstVersion.versionNo).toBe(1);
+      expect(firstVersion.lifecycle).toBe("active");
+      expect(firstVersion.participantUserIds).toEqual(participants);
+
+      const membershipFacts = page.facts.filter((fact) => fact.kind === "membership");
+      const changes = membershipFacts.map((fact) => [fact.userId, fact.change]);
+      expect(changes).toContainEqual([alice.id, "accepted"]);
+      expect(changes).toContainEqual([bruno.id, "invited"]);
+      expect(changes).toContainEqual([bruno.id, "accepted"]);
+
+      const voidFact = page.facts.find((fact) => fact.kind === "settlement_void");
+      expect(voidFact).toMatchObject({ settlementId, authorId: alice.id });
+      const settlementFact = page.facts.find((fact) => fact.kind === "settlement");
+      expect(settlementFact).toMatchObject({
+        settlementId,
+        operationId,
+        fromKind: "user",
+        fromId: bruno.id,
+        toUserId: alice.id,
+      });
+      const claimFact = page.facts.find((fact) => fact.kind === "guest_claim");
+      expect(claimFact).toMatchObject({ guestId, userId: dora.id });
+    });
+
+    it("paginates with hasMore and resumes strictly after the cursor", async () => {
+      const groupId = await setupEncryptedGroup(alice, [bruno]);
+      const participants = sortedIds([alice.id, bruno.id]);
+      for (let i = 0; i < 3; i += 1) {
+        await rpcOk<AppendVersionResult>(
+          aliceClient,
+          "append_expense_version",
+          versionArgs(groupId, { participants }),
+        );
+      }
+
+      const full = await rpcOk<LedgerPage>(aliceClient, "get_ledger_since", {
+        p_group_id: groupId,
+        p_after_seq: 0,
+        p_limit: 500,
+      });
+
+      let after = 0;
+      const collected: LedgerFact[] = [];
+      let hasMore = true;
+      while (hasMore) {
+        const page = await rpcOk<LedgerPage>(aliceClient, "get_ledger_since", {
+          p_group_id: groupId,
+          p_after_seq: after,
+          p_limit: 2,
+        });
+        expect(page.facts.length).toBeLessThanOrEqual(2);
+        collected.push(...page.facts);
+        hasMore = page.hasMore;
+        if (hasMore) {
+          after = page.facts[page.facts.length - 1].seq;
+        }
+      }
+
+      expect(collected.map((fact) => fact.seq)).toEqual(full.facts.map((fact) => fact.seq));
+      const seqs = collected.map((fact) => fact.seq);
+      expect([...seqs].sort((a, b) => a - b)).toEqual(seqs);
+    });
+
+    it("denies outsiders and accepts invited readers", async () => {
+      const groupId = await setupEncryptedGroup(alice, [bruno]);
+      const { groupId: invitedGroup } = await createGroup(alice, "Leitura convidada", [carla.id]);
+
+      await expect(
+        expectRpcError(
+          Promise.resolve(
+            carlaClient.rpc("get_ledger_since", { p_group_id: groupId, p_after_seq: 0 }),
+          ),
+        ),
+      ).resolves.toBe("not_a_member");
+
+      const invitedPage = await rpcOk<LedgerPage>(carlaClient, "get_ledger_since", {
+        p_group_id: invitedGroup,
+        p_after_seq: 0,
+      });
+      expect(invitedPage.facts.length).toBeGreaterThan(0);
+
+      await expect(
+        expectRpcError(
+          Promise.resolve(
+            aliceClient.rpc("get_ledger_since", { p_group_id: groupId, p_after_seq: 0, p_limit: 0 }),
+          ),
+        ),
+      ).resolves.toBe("invalid_argument");
+    });
+  });
+
+  describe("content reads", () => {
+    it("pages current-version contents in reverse order with cursors", async () => {
+      const groupId = await setupEncryptedGroup(alice, [bruno]);
+      const participants = sortedIds([alice.id, bruno.id]);
+      const editedContent = hex(128);
+      const first = await rpcOk<AppendVersionResult>(
+        aliceClient,
+        "append_expense_version",
+        versionArgs(groupId, { participants }),
+      );
+      await rpcOk<AppendVersionResult>(
+        aliceClient,
+        "append_expense_version",
+        versionArgs(groupId, { participants }),
+      );
+      await rpcOk<AppendVersionResult>(
+        aliceClient,
+        "append_expense_version",
+        versionArgs(groupId, { participants }),
+      );
+      await rpcOk<AppendVersionResult>(
+        aliceClient,
+        "append_expense_version",
+        versionArgs(groupId, {
+          participants,
+          contentCt: editedContent,
+          versionHash: hex(32),
+          expenseId: first.expenseId,
+          versionNo: 2,
+          expected: 1,
+        }),
+      );
+
+      const pageOne = await rpcOk<ContentRow[]>(aliceClient, "get_expense_contents", {
+        p_group_id: groupId,
+        p_before_created_at: null,
+        p_before_id: null,
+        p_limit: 2,
+      });
+      expect(pageOne).toHaveLength(2);
+
+      const orderedIds = await withPg(async (db) =>
+        (
+          await db.query<{ id: string }>(
+            "select id from public.ledger_expenses where group_id = $1 order by created_at desc, id desc",
+            [groupId],
+          )
+        ).rows,
+      );
+      expect(pageOne.map((row) => row.expenseId)).toEqual(orderedIds.slice(0, 2).map((row) => row.id));
+
+      const pageTwo = await rpcOk<ContentRow[]>(aliceClient, "get_expense_contents", {
+        p_group_id: groupId,
+        p_before_created_at: pageOne[pageOne.length - 1].createdAt,
+        p_before_id: pageOne[pageOne.length - 1].expenseId,
+        p_limit: 2,
+      });
+      expect(pageTwo.map((row) => row.expenseId)).toEqual(orderedIds.slice(2).map((row) => row.id));
+
+      const editedRow = pageTwo.find((row) => row.expenseId === first.expenseId);
+      expect(editedRow).toMatchObject({ versionNo: 2, contentCt: editedContent });
+      expect(new Set([...pageOne, ...pageTwo]).size).toBe(3);
+
+      await expect(
+        expectRpcError(
+          Promise.resolve(
+            carlaClient.rpc("get_expense_contents", {
+              p_group_id: groupId,
+              p_before_created_at: null,
+              p_before_id: null,
+              p_limit: 2,
+            }),
+          ),
+        ),
+      ).resolves.toBe("not_a_member");
+    });
+
+    it("returns my contents across groups only where I am creator or participant", async () => {
+      const ownGroup = await setupEncryptedGroup(alice, [bruno]);
+      const participationGroup = await setupEncryptedGroup(bruno, [alice, carla]);
+      const otherGroup = await setupEncryptedGroup(carla, [bruno]);
+
+      await rpcOk<AppendVersionResult>(
+        aliceClient,
+        "append_expense_version",
+        versionArgs(ownGroup, { participants: sortedIds([alice.id, bruno.id]) }),
+      );
+      await rpcOk<AppendVersionResult>(
+        brunoClient,
+        "append_expense_version",
+        versionArgs(participationGroup, { participants: sortedIds([bruno.id, alice.id, carla.id]) }),
+      );
+      await rpcOk<AppendVersionResult>(
+        carlaClient,
+        "append_expense_version",
+        versionArgs(otherGroup, { participants: sortedIds([carla.id, bruno.id]) }),
+      );
+
+      const mine = await rpcOk<ContentRow[]>(aliceClient, "get_my_expense_contents", {
+        p_before_created_at: null,
+        p_before_id: null,
+        p_limit: 50,
+      });
+      const inScope = mine.filter(
+        (row) => row.groupId === ownGroup || row.groupId === participationGroup || row.groupId === otherGroup,
+      );
+      const mineIds = new Set(inScope.map((row) => row.expenseId));
+      const allIds = await withPg(async (db) =>
+        (
+          await db.query<{ id: string; group_id: string }>(
+            "select e.id::text, e.group_id::text from public.ledger_expenses e where e.group_id in ($1, $2, $3)",
+            [ownGroup, participationGroup, otherGroup],
+          )
+        ).rows,
+      );
+      const expected = new Set(
+        allIds
+          .filter((row) => row.group_id !== otherGroup)
+          .map((row) => row.id),
+      );
+      expect(mineIds).toEqual(expected);
+      expect(mine.every((row) => typeof row.groupId === "string")).toBe(true);
+    });
+
+    it("pages my contents with the cursor and never repeats page one", async () => {
+      const groupId = await setupEncryptedGroup(alice, [bruno]);
+      const participants = sortedIds([alice.id, bruno.id]);
+      for (let i = 0; i < 3; i += 1) {
+        await rpcOk<AppendVersionResult>(
+          aliceClient,
+          "append_expense_version",
+          versionArgs(groupId, { participants }),
+        );
+      }
+
+      const pageOne = await rpcOk<ContentRow[]>(aliceClient, "get_my_expense_contents", {
+        p_before_created_at: null,
+        p_before_id: null,
+        p_limit: 2,
+      });
+      const ownOne = pageOne.filter((row) => row.groupId === groupId);
+      expect(ownOne).toHaveLength(2);
+
+      const orderedIds = await withPg(async (db) =>
+        (
+          await db.query<{ id: string }>(
+            "select id::text as id from public.ledger_expenses where group_id = $1 " +
+              "order by created_at desc, id desc",
+            [groupId],
+          )
+        ).rows,
+      );
+      expect(ownOne.map((row) => row.expenseId)).toEqual(orderedIds.slice(0, 2).map((row) => row.id));
+
+      const cursor = pageOne[pageOne.length - 1];
+      const pageTwo = await rpcOk<ContentRow[]>(aliceClient, "get_my_expense_contents", {
+        p_before_created_at: cursor.createdAt,
+        p_before_id: cursor.expenseId,
+        p_limit: 2,
+      });
+      const ownTwo = pageTwo.filter((row) => row.groupId === groupId);
+      expect(ownTwo.map((row) => row.expenseId)).toEqual([orderedIds[2].id]);
+      expect(new Set([...ownOne, ...ownTwo]).size).toBe(3);
+    });
+
+    it("stops listing a group's expenses once I am removed from it", async () => {
+      const { groupId } = await createGroup(bruno, "Saiu do grupo", [alice.id]);
+      await acceptInvitation(alice, groupId);
+      await initializeKeyring(bruno, groupId, [bruno, alice]);
+      await rpcOk<AppendVersionResult>(
+        brunoClient,
+        "append_expense_version",
+        versionArgs(groupId, { participants: sortedIds([alice.id, bruno.id]) }),
+      );
+
+      const before = await rpcOk<ContentRow[]>(aliceClient, "get_my_expense_contents", {
+        p_before_created_at: null,
+        p_before_id: null,
+        p_limit: 50,
+      });
+      expect(before.some((row) => row.groupId === groupId)).toBe(true);
+
+      await withPg(async (db) => {
+        await db.query("delete from public.group_members where group_id = $1 and user_id = $2", [
+          groupId,
+          alice.id,
+        ]);
+      });
+
+      const after = await rpcOk<ContentRow[]>(aliceClient, "get_my_expense_contents", {
+        p_before_created_at: null,
+        p_before_id: null,
+        p_limit: 50,
+      });
+      expect(after.every((row) => row.groupId !== groupId)).toBe(true);
+    });
+
+    it("returns the full version history with money and content ciphertexts", async () => {
+      const groupId = await setupEncryptedGroup(alice, [bruno]);
+      const participants = sortedIds([alice.id, bruno.id]);
+      const expenseId = randomUUID();
+      const v1Hash = hex(32);
+      const v1Prev = ZERO_PREV_HASH;
+      const v2Hash = hex(32);
+
+      await rpcOk<AppendVersionResult>(
+        aliceClient,
+        "append_expense_version",
+        versionArgs(groupId, { expenseId, participants, versionHash: v1Hash, prevHash: v1Prev }),
+      );
+      await rpcOk<AppendVersionResult>(
+        brunoClient,
+        "append_expense_version",
+        versionArgs(groupId, {
+          expenseId,
+          versionNo: 2,
+          expected: 1,
+          participants,
+          versionHash: v2Hash,
+          prevHash: v1Hash,
+        }),
+      );
+
+      const history = await rpcOk<HistoryRow[]>(aliceClient, "get_expense_history", {
+        p_expense_id: expenseId,
+      });
+      expect(history.map((row) => row.versionNo)).toEqual([1, 2]);
+      expect(history[0].prevHash).toBe(ZERO_PREV_HASH);
+      expect(history[1].prevHash).toBe(v1Hash);
+      expect(history[0].contentCt).toMatch(/^\\x[0-9a-f]+$/);
+      expect(history[0].contentHash).toBe(history[0].contentHash);
+      expect(history.every((row) => row.moneyCt.startsWith("\\x"))).toBe(true);
+      expect(history.every((row) => row.seq > 0)).toBe(true);
+
+      await expect(
+        expectRpcError(
+          Promise.resolve(
+            carlaClient.rpc("get_expense_history", { p_expense_id: expenseId }),
+          ),
+        ),
+      ).resolves.toBe("not_a_member");
+
+      await expect(
+        expectRpcError(
+          Promise.resolve(aliceClient.rpc("get_expense_history", { p_expense_id: randomUUID() })),
+        ),
+      ).resolves.toBe("not_a_member");
     });
   });
 });

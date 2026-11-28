@@ -2496,7 +2496,22 @@ export type Database = {
         }
         Returns: Json
       }
+      get_expense_contents: {
+        Args: {
+          p_group_id: string
+          p_before_created_at?: string
+          p_before_id?: string
+          p_limit?: number
+        }
+        Returns: Json
+      }
       get_expense_context: {
+        Args: {
+          p_expense_id: string
+        }
+        Returns: Json
+      }
+      get_expense_history: {
         Args: {
           p_expense_id: string
         }
@@ -2538,6 +2553,22 @@ export type Database = {
       get_group_overview_v2: {
         Args: {
           p_group_id: string
+        }
+        Returns: Json
+      }
+      get_ledger_since: {
+        Args: {
+          p_group_id: string
+          p_after_seq: number
+          p_limit?: number
+        }
+        Returns: Json
+      }
+      get_my_expense_contents: {
+        Args: {
+          p_before_created_at?: string
+          p_before_id?: string
+          p_limit?: number
         }
         Returns: Json
       }

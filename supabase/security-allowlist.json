@@ -861,6 +861,26 @@
       "authenticated": true,
       "note": "Authenticated RPC that voids an encrypted settlement; party and membership rules are checked inside the function."
     },
+    "public.get_ledger_since(p_group_id uuid, p_after_seq bigint, p_limit integer)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC streaming the folded fact log; accepted or invited membership is checked inside the function."
+    },
+    "public.get_expense_contents(p_group_id uuid, p_before_created_at timestamp with time zone, p_before_id uuid, p_limit integer)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC paging current-version content ciphertexts; accepted or invited membership is checked inside the function."
+    },
+    "public.get_my_expense_contents(p_before_created_at timestamp with time zone, p_before_id uuid, p_limit integer)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC paging the caller's own expense contents across groups; only creator or current-version participant rows are returned."
+    },
+    "public.get_expense_history(p_expense_id uuid)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC returning every version of one expense; accepted or invited membership is checked inside the function."
+    },
     "public.next_ledger_seq(p_group_id uuid)": {
       "anon": false,
       "authenticated": false,
