@@ -10,6 +10,7 @@ import {
   conversationReadKey, expensePageReadKey, expenseReadKey, groupReadKey, MY_EXPENSES_READ_KEY, settlementReadKey,
   sharedSpendingReadKey, type AppState, useAppStore,
 } from "@/stores/app-store";
+import { metadataOfSnapshot } from "@/stores/app-store-merge";
 import type {
   Conversation, ExpensePage, ExpenseReadHealth, ExpenseSummary, GroupEvent, GroupLedgerMetadata, GroupMember,
   GroupSnapshot, LedgerEvent, LedgerReadStatus, PageCursor, Settlement, SharedSpending,
@@ -22,7 +23,9 @@ import { optimisticContents, optimisticLedgerState } from "./ledger-optimistic";
 import { ledgerProfiles, projectGroup, RECENT_EXPENSES, storeEventOf, type GroupProjection } from "./ledger-projection";
 import { loadContentVersions, loadExpenseHistory, syncGroupLedger, type ExpenseVersionRef } from "./ledger-read";
 import { decodeLedgerExpenseContext, decodeLedgerSettlementGroup } from "./ledger-wire";
-import { ACTIVITY_READ_KEY, beginRead, coalescedRead, fenceRead, isCurrentRead, trackedRead } from "./read-attempt";
+import {
+  ACTIVITY_READ_KEY, beginRead, coalescedRead, currentReadAttempt, fenceRead, isCurrentRead, trackedRead,
+} from "./read-attempt";
 import {
   conversationArgs, evictDeniedExpense, evictDeniedSettlement, publishConversation, type ConversationPageCursors,
 } from "./read-publish";
@@ -317,20 +320,25 @@ export async function requireReadyLedger(groupId: string): Promise<GroupLedgerSt
   return state;
 }
 
+async function drainGroups(queue: string[], run: (groupId: string) => Promise<void>): Promise<void> {
+  const drain = async (): Promise<void> => {
+    for (let groupId = queue.shift(); groupId !== undefined; groupId = queue.shift()) {
+      await run(groupId);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(VISIBLE_SYNC_CONCURRENCY, queue.length) }, drain));
+}
+
 async function drainLedgerReads(filter: (groupId: string) => boolean): Promise<void> {
   const auth = getAuthGeneration();
   await requestKeyringSync();
   const viewerId = useAppStore.getState().me?.id;
   if (viewerId === undefined || getAuthGeneration() !== auth) return;
-  const queue = acceptedGroupIds(viewerId).filter(filter);
-  const drain = async (): Promise<void> => {
-    for (let groupId = queue.shift(); groupId !== undefined; groupId = queue.shift()) {
-      if (getAuthGeneration() !== auth) return;
-      // Each failure is already published as that group's read status.
-      await refreshLedgerProjection(groupId).catch(() => undefined);
-    }
-  };
-  await Promise.all(Array.from({ length: Math.min(VISIBLE_SYNC_CONCURRENCY, queue.length) }, drain));
+  await drainGroups(acceptedGroupIds(viewerId).filter(filter), async (groupId) => {
+    if (getAuthGeneration() !== auth) return;
+    // Each failure is already published as that group's read status.
+    await refreshLedgerProjection(groupId).catch(() => undefined);
+  });
 }
 
 /** After the shared key sync, refreshes accepted groups newest first, a few at a time. */
@@ -340,6 +348,59 @@ export function syncVisibleLedgers(): Promise<void> {
 
 export function refreshLockedLedgers(): Promise<void> {
   return drainLedgerReads((groupId) => useAppStore.getState().ledgerRead[groupId]?.kind !== "ready");
+}
+
+/**
+ * Paints each accepted group from its cached confirmed fold before any network read answers. Pending facts stay out,
+ * and a group a read already published is left alone.
+ */
+export async function paintCachedLedgers(): Promise<void> {
+  const auth = getAuthGeneration();
+  const { groupOrder, groups, ledgerRead, lastBootstrappedAccountId, me } = useAppStore.getState();
+  const viewerId = me?.id;
+  if (viewerId === undefined || lastBootstrappedAccountId !== viewerId) return;
+  const queue = groupOrder.filter(
+    (groupId) => ledgerRead[groupId] === undefined && acceptedIn(groups[groupId]?.members, viewerId),
+  );
+  // A cache that cannot be read leaves that group to the network read.
+  await drainGroups(queue, (groupId) => paintCachedLedger(groupId, auth, viewerId).catch(() => undefined));
+}
+
+async function paintCachedLedger(groupId: string, auth: number, viewerId: string): Promise<void> {
+  const attempt = currentReadAttempt(groupReadKey(groupId));
+  const ledger = await loadGroupLedger(groupId);
+  if (ledger === null || ledger.blockedAtSeq !== null) return;
+  const heads = expenseSummariesOf({ state: ledger.state, contents: new Map(), viewerId })
+    .slice(0, RECENT_EXPENSES)
+    .map(({ id }) => id);
+  const contents = await loadContents(heads);
+  const { groups, ledgerRead } = useAppStore.getState();
+  const current = groups[groupId];
+  if (
+    getAuthGeneration() !== auth ||
+    current === undefined ||
+    !acceptedIn(current.members, viewerId) ||
+    ledgerRead[groupId] !== undefined ||
+    currentReadAttempt(groupReadKey(groupId)) !== attempt
+  ) {
+    return;
+  }
+  const projection = projectGroup({ meta: metadataOfSnapshot(current), ledger, contents, viewerId });
+  useAppStore.getState().applyLedgerProjection({
+    ...withCachedContent(projection, contents),
+    status: { kind: "ready", lastSeq: ledger.lastSeq },
+  });
+}
+
+function withCachedContent(projection: GroupProjection, contents: ContentVersions): GroupProjection {
+  const recentExpenses = projection.snapshot.recentExpenses.filter(
+    ({ id, versionNo }) => contents.get(id)?.has(versionNo) === true,
+  );
+  const kept = new Set(recentExpenses.map(({ id }) => id));
+  return {
+    snapshot: { ...projection.snapshot, recentExpenses },
+    health: Object.fromEntries(Object.entries(projection.health).filter(([id]) => kept.has(id))),
+  };
 }
 
 async function eventContext(
