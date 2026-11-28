@@ -8,11 +8,9 @@ import { projectGroup } from "@/lib/sync/ledger-projection";
 import { decodeLedgerSettlementGroup } from "@/lib/sync/ledger-wire";
 import { isIntegrationTestReady, untrackTestGroup } from "@/test/integration-setup";
 import {
-  acceptInvitation,
   authenticateAs,
   createE2eeActor,
   createExpense,
-  createGroup,
   createGroupWithMembers,
   createTestUsers,
   equalSplitPayload,
@@ -34,36 +32,6 @@ interface SettlementAck {
   ledgerVersion: number;
   eventId: number | null;
 }
-
-interface Settlement {
-  id: string;
-  operationId: string;
-  groupId: string;
-  fromUserId: string;
-  toUserId: string;
-  amountCents: number;
-  status: string;
-  createdBy: string;
-  createdAt: string;
-  confirmedAt: string | null;
-  voidedAt: string | null;
-  voidedBy: string | null;
-}
-
-const SETTLEMENT_KEYS = [
-  "amountCents",
-  "confirmedAt",
-  "createdAt",
-  "createdBy",
-  "fromUserId",
-  "groupId",
-  "id",
-  "operationId",
-  "status",
-  "toUserId",
-  "voidedAt",
-  "voidedBy",
-];
 
 type RpcResult<T> = { data: T | null; error: { message: string } | null };
 
@@ -133,13 +101,15 @@ describe.skipIf(!isIntegrationTestReady)(
       return rows.sort((x, y) => x.participant_id.localeCompare(y.participant_id));
     }
 
-    async function activeSettlements(): Promise<Settlement[]> {
-      const snapshot = await rpcOk<{ settlements: Settlement[] }>(
-        clientB,
-        "get_group",
-        { p_group_id: groupId },
+    async function recordedCount(): Promise<number> {
+      const { rows } = await withPg((client) =>
+        client.query<{ count: number }>(
+          "select count(*)::int as count from public.group_events " +
+          "where group_id = $1 and kind = 'settlement_recorded'",
+          [groupId],
+        ),
       );
-      return snapshot.settlements;
+      return rows[0].count;
     }
 
     function recordArgs(
@@ -176,25 +146,6 @@ describe.skipIf(!isIntegrationTestReady)(
       expect(await readBalances()).toEqual(owed(2000));
     });
 
-    it("lists the recorded settlement in get_group as confirmed", async () => {
-      const settlements = await activeSettlements();
-      expect(settlements).toHaveLength(1);
-      const settlement = settlements[0];
-      expect(Object.keys(settlement).sort()).toEqual(SETTLEMENT_KEYS);
-      expect(settlement).toMatchObject({
-        id: debtorPaymentId,
-        groupId,
-        fromUserId: b.id,
-        toUserId: a.id,
-        amountCents: 1000,
-        status: "confirmed",
-        createdBy: b.id,
-        voidedAt: null,
-        voidedBy: null,
-      });
-      expect(settlement.confirmedAt).toEqual(expect.any(String));
-    });
-
     it("applies a creditor-recorded payment identically", async () => {
       const ack = await rpcOk<SettlementAck>(
         clientA,
@@ -215,7 +166,7 @@ describe.skipIf(!isIntegrationTestReady)(
       expect(ack.settlementId).toBe(debtorPaymentId);
       expect(ack.eventId).toBeNull();
       expect(await readBalances()).toEqual(owed(1500));
-      expect(await activeSettlements()).toHaveLength(2);
+      expect(await recordedCount()).toBe(2);
       const { rows } = await withPg((client) =>
         client.query<{ count: number }>(
           "select count(*)::int as count from public.group_events " +
@@ -249,7 +200,7 @@ describe.skipIf(!isIntegrationTestReady)(
         ),
       ).resolves.toBe("invalid_argument");
       expect(await readBalances()).toEqual(owed(1500));
-      expect(await activeSettlements()).toHaveLength(2);
+      expect(await recordedCount()).toBe(2);
     });
 
     it("rejects paying yourself with invalid_argument", async () => {
@@ -328,7 +279,6 @@ describe.skipIf(!isIntegrationTestReady)(
       });
       expect(ack.eventId).toEqual(expect.any(Number));
       expect(await readBalances()).toEqual(owed(3000));
-      expect(await activeSettlements()).toEqual([]);
     });
 
     it("journals one recorded event per record with the counterparty as subject", async () => {
@@ -827,168 +777,6 @@ describe.skipIf(!isIntegrationTestReady)(
   },
 );
 
-describe.skipIf(!isIntegrationTestReady)(
-  "settlement RPCs — membership-authorized detail reads",
-  () => {
-    // The creditor funds a 6000 expense split equally with the debtor, who
-    // then pays 1000 back. The third member is accepted but is no party to
-    // the payment; the pending user was invited and never accepted; the
-    // outsider never joined. Detail reads follow membership alone, not
-    // payer or recipient identity.
-    let creditor: TestUser;
-    let debtor: TestUser;
-    let thirdMember: TestUser;
-    let pending: TestUser;
-    let outsider: TestUser;
-    let clientDebtor: SupabaseClient;
-    let clientThirdMember: SupabaseClient;
-    let clientPending: SupabaseClient;
-    let clientOutsider: SupabaseClient;
-    let groupId: string;
-    let paymentId: string;
-
-    beforeAll(async () => {
-      [creditor, debtor, thirdMember, pending, outsider] = await createTestUsers(5);
-      clientDebtor = authenticateAs(debtor);
-      clientThirdMember = authenticateAs(thirdMember);
-      clientPending = authenticateAs(pending);
-      clientOutsider = authenticateAs(outsider);
-      // Inviting through group creation leaves this user unaccepted.
-      groupId = (
-        await createGroup(creditor, "Detalhes", [
-          debtor.id,
-          thirdMember.id,
-          pending.id,
-        ])
-      ).groupId;
-      await acceptInvitation(debtor, groupId);
-      await acceptInvitation(thirdMember, groupId);
-      await createExpense(creditor, {
-        groupId,
-        title: "Jantar",
-        totalCents: 6000,
-        payload: equalSplitPayload([creditor.id, debtor.id], 6000),
-      });
-      const ack = await rpcOk<SettlementAck>(clientDebtor, "record_settlement", {
-        p_operation_id: crypto.randomUUID(),
-        p_group_id: groupId,
-        p_from_user_id: debtor.id,
-        p_to_user_id: creditor.id,
-        p_amount_cents: 1000,
-      });
-      paymentId = ack.settlementId;
-    });
-
-    async function recentConfirmedIds(): Promise<string[]> {
-      const snapshot = await rpcOk<{ settlements: Settlement[] }>(
-        clientThirdMember,
-        "get_group",
-        { p_group_id: groupId },
-      );
-      return snapshot.settlements.map((settlement) => settlement.id);
-    }
-
-    it("returns the confirmed settlement to an accepted member who is not a party", async () => {
-      const wrapper = await rpcOk<{ settlement: Settlement }>(
-        clientThirdMember,
-        "get_settlement",
-        { p_settlement_id: paymentId },
-      );
-      expect(Object.keys(wrapper).sort()).toEqual(["settlement"]);
-      expect(Object.keys(wrapper.settlement).sort()).toEqual(SETTLEMENT_KEYS);
-      expect(wrapper.settlement).toMatchObject({
-        id: paymentId,
-        groupId,
-        fromUserId: debtor.id,
-        toUserId: creditor.id,
-        amountCents: 1000,
-        status: "confirmed",
-        createdBy: debtor.id,
-        voidedAt: null,
-        voidedBy: null,
-      });
-      expect(wrapper.settlement.confirmedAt).toEqual(expect.any(String));
-    });
-
-    it("still returns a settlement once it falls out of the recent confirmed bound", async () => {
-      // Fifty newer one-cent payments push the fixture's first payment past
-      // the snapshot's fifty-most-recent confirmed list; the detail read
-      // still reaches the full history. Overpay is the fixture lever to
-      // keep recording payments after the pair crosses zero.
-      for (let i = 0; i < 50; i += 1) {
-        await rpcOk<SettlementAck>(clientDebtor, "record_settlement", {
-          p_operation_id: crypto.randomUUID(),
-          p_group_id: groupId,
-          p_from_user_id: debtor.id,
-          p_to_user_id: creditor.id,
-          p_amount_cents: 1,
-          p_allow_overpay: true,
-        });
-      }
-      const recentIds = await recentConfirmedIds();
-      expect(recentIds).toHaveLength(50);
-      expect(recentIds).not.toContain(paymentId);
-      const wrapper = await rpcOk<{ settlement: Settlement }>(
-        clientThirdMember,
-        "get_settlement",
-        { p_settlement_id: paymentId },
-      );
-      expect(wrapper.settlement).toMatchObject({
-        id: paymentId,
-        status: "confirmed",
-      });
-    });
-
-    it("returns the voided settlement with its authoritative status", async () => {
-      await rpcOk<SettlementAck>(clientDebtor, "void_settlement", {
-        p_settlement_id: paymentId,
-      });
-      // Voided rows leave the confirmed list entirely but stay readable.
-      expect(await recentConfirmedIds()).not.toContain(paymentId);
-      const wrapper = await rpcOk<{ settlement: Settlement }>(
-        clientThirdMember,
-        "get_settlement",
-        { p_settlement_id: paymentId },
-      );
-      expect(Object.keys(wrapper).sort()).toEqual(["settlement"]);
-      expect(wrapper.settlement).toMatchObject({
-        id: paymentId,
-        groupId,
-        fromUserId: debtor.id,
-        toUserId: creditor.id,
-        amountCents: 1000,
-        status: "voided",
-        voidedBy: debtor.id,
-      });
-      expect(wrapper.settlement.voidedAt).toEqual(expect.any(String));
-    });
-
-    it("raises settlement_not_found for a missing id", async () => {
-      await expect(
-        rpcErrorCode(clientThirdMember, "get_settlement", {
-          p_settlement_id: crypto.randomUUID(),
-        }),
-      ).resolves.toBe("settlement_not_found");
-    });
-
-    it("denies a pending invitee with not_a_member", async () => {
-      await expect(
-        rpcErrorCode(clientPending, "get_settlement", {
-          p_settlement_id: paymentId,
-        }),
-      ).resolves.toBe("not_a_member");
-    });
-
-    it("denies an outside user with not_a_member", async () => {
-      await expect(
-        rpcErrorCode(clientOutsider, "get_settlement", {
-          p_settlement_id: paymentId,
-        }),
-      ).resolves.toBe("not_a_member");
-    });
-  },
-);
-
 describe.skipIf(!isIntegrationTestReady)("encrypted settlements: parties, replays, and voids", () => {
   it("records a payment once, acknowledges replays without appending, and voids it once", async () => {
     const [ana, bruno, carla, outsider] = await createTestUsers(4);
@@ -1216,6 +1004,20 @@ describe.skipIf(!isIntegrationTestReady)("encrypted settlements: detail reads an
     const meta = actorRpcValue(
       await bystander.client.rpc("get_group_ledger_metadata", { p_group_id: groupId }), decodeGroupLedgerMetadata);
     const state = await bystander.sync(groupId);
+    expect(settlementsOf(state).find(({ id }) => id === first.settlementId)).toEqual({
+      id: first.settlementId,
+      operationId: expect.any(String),
+      groupId,
+      fromUserId: bruno.id,
+      toUserId: ana.id,
+      amountCents: 800,
+      status: "confirmed",
+      createdBy: bruno.id,
+      createdAt: expect.any(String),
+      confirmedAt: expect.any(String),
+      voidedAt: null,
+      voidedBy: null,
+    });
     const ledger = { foldVersion: FOLD_VERSION, groupId, lastSeq: state.lastSeq, state, blockedAtSeq: null };
     const recent = projectGroup({ meta, ledger, contents: new Map(), viewerId: carla.id }).snapshot.settlements;
     expect(recent).toHaveLength(50);
@@ -1226,8 +1028,29 @@ describe.skipIf(!isIntegrationTestReady)("encrypted settlements: detail reads an
     await owner.voidSettlement({ groupId, settlementId: first.settlementId });
     const voidedFacts: LedgerFact[] = [expenseFact(lunch), { ...paymentFact(first), status: "voided" }, ...newer.map(paymentFact)];
     expect((await expectActorsAgree(actors, groupId, voidedFacts)).settlements).toContainEqual({ ...row, voided: true });
-    expect(settlementsOf(await bystander.sync(groupId)).find(({ id }) => id === first.settlementId))
-      .toMatchObject({ status: "voided", createdBy: bruno.id, voidedBy: ana.id });
+    const voidedState = await bystander.sync(groupId);
+    expect(settlementsOf(voidedState).find(({ id }) => id === first.settlementId)).toEqual({
+      id: first.settlementId,
+      operationId: expect.any(String),
+      groupId,
+      fromUserId: bruno.id,
+      toUserId: ana.id,
+      amountCents: 800,
+      status: "voided",
+      createdBy: bruno.id,
+      createdAt: expect.any(String),
+      confirmedAt: expect.any(String),
+      voidedAt: expect.any(String),
+      voidedBy: ana.id,
+    });
+    const voidedMeta = actorRpcValue(
+      await bystander.client.rpc("get_group_ledger_metadata", { p_group_id: groupId }),
+      decodeGroupLedgerMetadata,
+    );
+    const voidedLedger = { foldVersion: FOLD_VERSION, groupId, lastSeq: voidedState.lastSeq, state: voidedState, blockedAtSeq: null };
+    const voidedRecent = projectGroup({ meta: voidedMeta, ledger: voidedLedger, contents: new Map(), viewerId: carla.id }).snapshot.settlements;
+    expect(voidedRecent).toHaveLength(50);
+    expect(voidedRecent.map(({ id }) => id)).not.toContain(first.settlementId);
     for (const user of [pending, outsider]) {
       expect(await expectRpcError(authenticateAs(user).rpc("get_ledger_settlement_group", {
         p_settlement_id: first.settlementId,
