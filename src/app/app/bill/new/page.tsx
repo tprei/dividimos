@@ -124,6 +124,9 @@ function NewBillPageContent() {
   const editDetail = useAppStore((s) =>
     modes.editExpenseId ? s.expenseDetails[modes.editExpenseId] ?? null : null,
   );
+  const editHealth = useAppStore((s) =>
+    modes.editExpenseId ? s.expenseHealth[modes.editExpenseId] ?? null : null,
+  );
 
   const [billType, setBillType] = useState<ExpenseType | null>(null);
   const [step, setStep] = useState<Step>("type");
@@ -196,7 +199,7 @@ function NewBillPageContent() {
   // Derived, not stored: until an accept/intent write pins it, the edit base is
   // simply whatever version the wizard loaded.
   const effectiveBaseVersionNo =
-    editBaseVersionNo ?? editDetail?.expense.currentVersionNo ?? null;
+    editBaseVersionNo ?? editHealth?.lastRecordedVersionNo ?? null;
 
   useWizardInit({
     modes,
@@ -603,7 +606,8 @@ function NewBillPageContent() {
       setConflict({ status: "error" });
       return;
     }
-    if (!useAppStore.getState().expenseDetails[editId]) {
+    const { expenseDetails, expenseHealth } = useAppStore.getState();
+    if (!expenseDetails[editId] || !expenseHealth[editId]) {
       setConflict({ status: "error" });
       return;
     }
@@ -617,34 +621,38 @@ function NewBillPageContent() {
   const conflictRead = useAppStore((s) =>
     conflictExpenseId ? (s.reads[expenseReadKey(conflictExpenseId)] ?? IDLE_READ) : IDLE_READ,
   );
+  const conflictHealth = useAppStore((s) =>
+    conflictExpenseId ? s.expenseHealth[conflictExpenseId] ?? null : null,
+  );
+  const conflictVersionNo = conflictHealth?.lastRecordedVersionNo ?? null;
   const latestConflictDetail =
     conflict.status === "ready" &&
     conflictDetail !== null &&
-    (conflict.staleVersionNo === null ||
-      conflictDetail.expense.currentVersionNo > conflict.staleVersionNo)
+    conflictVersionNo !== null &&
+    (conflict.staleVersionNo === null || conflictVersionNo > conflict.staleVersionNo)
       ? conflictDetail
       : null;
 
   const handleAcceptConflict = useCallback(() => {
     const editId = modes.editExpenseId ?? resumedEditExpenseId;
-    if (!editId || !latestConflictDetail) return;
+    if (!editId || !latestConflictDetail || conflictVersionNo === null) return;
     const candidate = latestConflictDetail;
     if (candidate.expense.id !== editId) return;
     const snapshot = useAppStore.getState().groups[candidate.expense.groupId];
     useBillStore.getState().hydrateFromDetail(candidate, snapshot?.members ?? []);
-    setEditBaseVersionNo(candidate.expense.currentVersionNo);
+    setEditBaseVersionNo(conflictVersionNo);
     const intent = readDraftIntent();
     if (intent?.kind === "edit" && intent.expenseId === editId) {
       writeDraftIntent({
         kind: "edit",
         expenseId: editId,
-        expectedVersionNo: candidate.expense.currentVersionNo,
+        expectedVersionNo: conflictVersionNo,
         draftKey: useBillStore.getState().draftKey,
       });
     }
     setConflict({ status: "none" });
     toast.success("Conta atualizada.");
-  }, [modes.editExpenseId, resumedEditExpenseId, latestConflictDetail]);
+  }, [modes.editExpenseId, resumedEditExpenseId, latestConflictDetail, conflictVersionNo]);
 
   const conflictPanel = conflict.status !== "none" ? (
     <div className="px-4 pt-4">
