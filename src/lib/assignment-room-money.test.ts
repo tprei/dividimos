@@ -529,7 +529,7 @@ describe("buildAssignmentExpense", () => {
     ).toBe(false);
   });
 
-  it("requires a closed room with no finalized bill", () => {
+  it("requires a closed room", () => {
     const openRoom = parityRoom();
     openRoom.status = "open";
     expect(buildAssignmentExpense(hostView(openRoom, USER_REFS), []).ok).toBe(
@@ -538,20 +538,6 @@ describe("buildAssignmentExpense", () => {
 
     const finalizedRoom = parityRoom();
     finalizedRoom.status = "finalized";
-    finalizedRoom.currentBill = {
-      status: "active",
-      versionNo: 1,
-      title: finalizedRoom.title,
-      occurredOn: finalizedRoom.occurredOn,
-      items: [],
-      itemAssignments: [],
-      participants: [],
-      shares: [],
-      payers: [],
-      totalCents: finalizedRoom.totalCents,
-      serviceFeeBasisPoints: finalizedRoom.serviceFeeBasisPoints,
-      fixedFeeCents: finalizedRoom.fixedFeeCents,
-    };
     expect(
       buildAssignmentExpense(hostView(finalizedRoom, USER_REFS), []).ok,
     ).toBe(false);

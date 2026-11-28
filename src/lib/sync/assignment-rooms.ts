@@ -1,7 +1,6 @@
 import { fromBase64Url, toBase64Url } from "@/lib/e2ee/bytes";
 import type {
   AssignmentGroupTarget,
-  AssignmentRoomCompletion,
   AssignmentRoomView,
   SetAssignmentClaimInput,
   SetAssignmentItemClaimsInput,
@@ -13,7 +12,6 @@ import type {
 } from "@/types/ledger";
 import {
   decodeAnnounceAssignmentRoomResult,
-  decodeAssignmentRoomCompletion,
   decodeAssignmentRoomGuestClaimResult,
   decodeAssignmentRoomView,
   decodeFinalizeAssignmentRoomResult,
@@ -545,16 +543,6 @@ export function refreshAssignmentRoomMember(roomId: string): Promise<AssignmentR
   }
 
   return readRoom(roomId, true);
-}
-export async function refreshAssignmentRoomCompletion(
-  roomId: string,
-): Promise<AssignmentRoomCompletion> {
-  const completion = await rpc(
-    "get_assignment_room_completion",
-    { p_room_id: roomId, p_member_token: readCredentials(roomId).memberToken },
-    decodeAssignmentRoomCompletion,
-  );
-  return completion;
 }
 
 export async function claimAssignmentRoomGuest(roomId: string): Promise<MutationAck> {
