@@ -1214,7 +1214,7 @@ export function compareFixtureObservations(expected, actual) {
 // Reviewed retirement versions of the encrypted ledger cutover (range
 // 20261102049000-20261102049499). Each retirement PR appends its own versions;
 // a pair whose refs carry none of them keeps the ordinary fixture.
-export const LEDGER_TRANSITION_VERSIONS = Object.freeze([]);
+export const LEDGER_TRANSITION_VERSIONS = Object.freeze(["20261102049000"]);
 // Additive schema versions whose RPCs the ledger fixture calls; a transition base
 // that lacks any of them cannot be verified and fails instead of skipping.
 export const LEDGER_FIXTURE_CAPABILITIES = Object.freeze([
@@ -1236,6 +1236,8 @@ export const LEDGER_RETIRED_LABELS = Object.freeze([
   "db:clear-pix:public.users.pix_key_hint",
   "db:clear-pix:public.users.pix_key_type",
 ]);
+// Only the storage retirement may remove the retired observations above; the guard may not.
+const STORAGE_RETIREMENT = "20261102049300";
 
 /**
  * Chooses the populated fixture from the reviewed transition versions the two
@@ -1266,7 +1268,7 @@ export function selectVerificationFixture(baseFiles, headFiles, transitionVersio
 
 /**
  * Compares ledger fixture observations across an upgrade. Every retained
- * fold, authority answer and table count must be unchanged; only a reviewed
+ * fold, authority answer and table count must be unchanged; only the storage
  * retirement may remove a retired-object observation, and only an empty one.
  *
  * @param {FixtureObservation[]} expected
@@ -1278,7 +1280,7 @@ export function compareLedgerObservations(expected, actual, { retiring }) {
   const failures = [];
   const before = new Map(expected.map((observation) => [observation.label, observation.value]));
   const after = new Map(actual.map((observation) => [observation.label, observation.value]));
-  const removable = new Set(retiring.length > 0 ? LEDGER_RETIRED_LABELS : []);
+  const removable = new Set(retiring.includes(STORAGE_RETIREMENT) ? LEDGER_RETIRED_LABELS : []);
   for (const [label, value] of before) {
     if (after.has(label)) {
       if (!isDeepStrictEqual(value, after.get(label))) {
