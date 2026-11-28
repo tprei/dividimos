@@ -10,8 +10,8 @@ import {
   type KeyedDmCreateArgs,
   type TestUser,
 } from "@/test/integration-helpers";
-import { decodeGroupSnapshot } from "@/lib/ledger/decode";
-import { decodeGroupLedgerMetadata } from "@/lib/ledger/decode-group-overview";
+import { decodeGroupLedgerMetadata, decodeLedgerBootstrap } from "@/lib/ledger/decode-group-overview";
+import { actorRpcValue } from "@/test/e2ee-actor-rpc";
 
 type RpcResult<T> = { data: T | null; error: { message: string } | null };
 
@@ -165,8 +165,6 @@ describe.skipIf(!isIntegrationTestReady)("closed DM pairs", () => {
       { p_group_id: closed.groupId },
     );
     expect(decodeGroupLedgerMetadata(closedMeta, ["metadata"])).toMatchObject({ value: { dmState: "declined" } });
-    const closedSnap = await rpcOk<unknown>(authenticateAs(ana), "get_group", { p_group_id: closed.groupId });
-    expect(decodeGroupSnapshot(closedSnap, ["snapshot"])).toMatchObject({ value: { dmState: "declined" } });
 
     const fresh = await rpcOk<DmResult>(authenticateAs(bruno), "get_or_create_dm", await dmArgs(bruno, ana.id));
     const freshMeta = await rpcOk<unknown>(
@@ -175,7 +173,16 @@ describe.skipIf(!isIntegrationTestReady)("closed DM pairs", () => {
       { p_group_id: fresh.groupId },
     );
     expect(decodeGroupLedgerMetadata(freshMeta, ["metadata"])).toMatchObject({ value: { dmState: "normal" } });
-    const freshSnap = await rpcOk<unknown>(authenticateAs(bruno), "get_group", { p_group_id: fresh.groupId });
-    expect(decodeGroupSnapshot(freshSnap, ["snapshot"])).toMatchObject({ value: { dmState: "normal" } });
+    const anaBoot = actorRpcValue(await authenticateAs(ana).rpc("bootstrap_ledger"), decodeLedgerBootstrap);
+    expect(anaBoot.groups.find(({ group }) => group.id === closed.groupId)).toMatchObject({ dmState: "declined" });
+    expect(anaBoot.groups.find(({ group }) => group.id === fresh.groupId)).toMatchObject({ dmState: "normal" });
+    const brunoBoot = actorRpcValue(await authenticateAs(bruno).rpc("bootstrap_ledger"), decodeLedgerBootstrap);
+    expect(brunoBoot.groups.find(({ group }) => group.id === closed.groupId)).toMatchObject({
+      dmState: "declined",
+      lastEventId: 0,
+      lastMessage: null,
+      unreadCount: 0,
+    });
+    expect(brunoBoot.groups.find(({ group }) => group.id === fresh.groupId)).toMatchObject({ dmState: "normal" });
   });
 });
