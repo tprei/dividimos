@@ -37,6 +37,14 @@ export function JoinActions({ token, userId, preview }: JoinActionsProps) {
     );
   }
   if (view === null) return null;
+  const linkKey = view.link?.kind === "invite" ? view.link.linkKey : null;
+  if (linkKey === null) {
+    return (
+      <p role="alert" className="text-sm text-destructive-text">
+        Esse link está incompleto. Peça o link completo a quem te convidou.
+      </p>
+    );
+  }
 
   const { joining, error, existingGroupId } = result?.id === view.id ? result : {};
   const handleJoin = async () => {
@@ -52,7 +60,7 @@ export function JoinActions({ token, userId, preview }: JoinActionsProps) {
     setResult({ id: view.id, joining: true });
     try {
       const ack = await joinViaLink(token, {
-        linkKey: view.link?.kind === "invite" ? view.link.linkKey : null,
+        linkKey,
         preview,
         isCurrent: () => matches(view),
       });

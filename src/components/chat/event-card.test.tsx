@@ -332,7 +332,7 @@ describe("EventCard", () => {
     fireEvent.click(screen.getByTestId("event-view-settlement"));
 
     await waitFor(() => {
-      expect(refreshSettlement).toHaveBeenCalledWith("set-1");
+      expect(refreshSettlement).toHaveBeenCalledWith("set-1", "g1");
     });
     expect(screen.getByTestId("settlement-detail-popover")).toBeInTheDocument();
     expect(screen.getByTestId("event-settlement-card")).toHaveTextContent("R$ 50,00");

@@ -46,7 +46,6 @@ import { reconcileChat } from "@/lib/sync/chat-reconcile";
 import { subscribeChat } from "@/lib/sync/realtime";
 import { SyncErrorState } from "@/components/shared/sync-error-state";
 import { loadConversation, refreshGroup } from "@/lib/sync/refresh";
-import { loadLedgerConversation, refreshLedgerProjection } from "@/lib/sync/encrypted-ledger-refresh";
 import {
   findDmGroup,
   selectDmMembership,
@@ -387,8 +386,8 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
 
   useEffect(() => {
     if (!groupId || !declined || membership.status !== "accepted") return;
-    void refreshLedgerProjection(groupId).catch(() => {});
-    void loadLedgerConversation(groupId).catch(() => {});
+    void refreshGroup(groupId).catch(() => {});
+    void loadConversation(groupId).catch(() => {});
   }, [declined, groupId, membership.status]);
 
   const handleRetryHistory = useCallback(() => {
@@ -426,14 +425,11 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
     const conv = useAppStore.getState().conversations[groupId];
     if (conv === undefined) return;
     if (conv.messageCursor === null && conv.eventCursor === null) return;
-    const page = declined
-      ? loadLedgerConversation(groupId, { messageBefore: conv.messageCursor, eventBefore: conv.eventCursor })
-      : loadConversation(groupId, {
-          messageBefore: conv.messageCursor,
-          eventBefore: conv.eventCursor,
-        });
-    page.catch((error) => toast.error(ledgerErrorMessage(error)));
-  }, [declined, groupId]);
+    loadConversation(groupId, {
+      messageBefore: conv.messageCursor,
+      eventBefore: conv.eventCursor,
+    }).catch((error) => toast.error(ledgerErrorMessage(error)));
+  }, [groupId]);
 
   const handleSend = useCallback(
     async (content: string): Promise<SendOutcome> => {

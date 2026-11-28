@@ -11,7 +11,7 @@ import { removeOnboardingTour } from "@/hooks/use-onboarding-tour";
 import { isAppleSignInAvailable, reauthorizeApple } from "@/lib/capacitor/auth";
 import { wipeKeystore } from "@/lib/e2ee/keystore";
 import { decodeLedgerBootstrap } from "@/lib/ledger/decode-group-overview";
-import { balancesOf } from "@/lib/ledger/facts/fold";
+import { balancesOf, userNetCents } from "@/lib/ledger/facts/fold";
 import { wipeLedgerCache } from "@/lib/sync/ledger-cache";
 import type { GroupLedgerMetadata } from "@/types/ledger";
 import { useAppStore } from "@/stores/app-store";
@@ -125,7 +125,7 @@ async function warningFor(meta: GroupLedgerMetadata, viewerId: string): Promise<
   const warning = { id: meta.group.id, name: warningName(meta) };
   const state = await requireReadyLedger(meta.group.id).catch(() => null);
   if (state === null) return { ...warning, state: "unavailable" };
-  const owes = balancesOf(state).some((row) => row.kind === "user" && row.participantId === viewerId);
+  const owes = userNetCents(balancesOf(state), viewerId) !== 0;
   return owes ? { ...warning, state: "outstanding" } : null;
 }
 

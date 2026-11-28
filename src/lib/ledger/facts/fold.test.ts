@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { encodeMoneyV1 } from "./codec";
-import { applyFact, balancesOf, emptyGroupLedgerState, expenseShareOf, foldGroupLedger, groupSpendingOf, pairwiseEdgesOf } from "./fold";
+import { applyFact, balancesOf, emptyGroupLedgerState, expenseShareOf, foldGroupLedger, groupSpendingOf, pairwiseEdgesOf, userNetCents } from "./fold";
 import type { DecryptedFact, DecryptedExpenseVersion, DecryptedSettlement, MoneyV1 } from "./types";
 
 const GROUP_ID = "20000000-0000-0000-0000-000000000001";
@@ -179,6 +179,31 @@ describe("balancesOf", () => {
     ]);
     expect(state.expenses.get(EXPENSE_ID)?.invalidLatest).toBe(true);
     expect(state.expenses.get(EXPENSE_ID)?.versions[1]).toMatchObject({ seq: 11, reason: "bad_signature" });
+  });
+});
+
+describe("userNetCents", () => {
+  it("reads only user rows and zero when the user has none", () => {
+    const money = userMoney({
+      users: [ALICE],
+      shares: [0],
+      payers: [{ participantIndex: 0, amountCents: 150 }],
+      guests: [{ guestId: GUEST, displayName: "Cunhado", shares: [150] }],
+    });
+    const unclaimed = balancesOf(foldGroupLedger(GROUP_ID, [membership(1, ALICE, "accepted"), versionFact({ seq: 10, money })]));
+    expect(userNetCents(unclaimed, ALICE)).toBe(150);
+    expect(userNetCents(unclaimed, GUEST)).toBe(0);
+
+    const claimed = balancesOf(
+      foldGroupLedger(GROUP_ID, [
+        membership(1, ALICE, "accepted"),
+        membership(2, CARLA, "accepted"),
+        versionFact({ seq: 10, money }),
+        { kind: "guest_claim", seq: 11, groupId: GROUP_ID, guestId: GUEST, userId: CARLA, createdAt: CREATED_AT },
+      ]),
+    );
+    expect(userNetCents(claimed, CARLA)).toBe(-150);
+    expect(userNetCents([], ALICE)).toBe(0);
   });
 });
 
