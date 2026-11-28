@@ -615,6 +615,45 @@ describe.skipIf(!isIntegrationTestReady)(
         await Promise.all(channels.map((channel) => channel.unsubscribe()));
       }
     }, 180_000);
+
+    it("does not fan the room summary out to an invited member who has not accepted", async () => {
+      const [member, invitee] = await createTestUsers(2);
+      const memberClient = authenticateAs(member);
+      const inviteeClient = authenticateAs(invitee);
+      await Promise.all([
+        memberClient.realtime.setAuth(member.accessToken!),
+        inviteeClient.realtime.setAuth(invitee.accessToken!),
+      ]);
+      const groupId = await createKeyedGroup({
+        owner: host,
+        accepted: [member],
+        invited: [invitee],
+      });
+      const roomId = crypto.randomUUID();
+      const created = await rpcRoom(
+        hostClient,
+        "create_assignment_room",
+        groupRoomArgs(host, groupId, roomId, "Y")
+      );
+
+      const memberUserChannel = await joinSubscribed(() =>
+        memberClient.channel(`user:${member.id}`, { config: { private: true } })
+      );
+      const inviteeUserChannel = await joinSubscribed(() =>
+        inviteeClient.channel(`user:${invitee.id}`, { config: { private: true } })
+      );
+      const memberSummaries = channelObserver(memberUserChannel, "assignment_room");
+      const inviteeSummaries = channelObserver(inviteeUserChannel, "assignment_room");
+
+      const channels = [memberUserChannel, inviteeUserChannel];
+      try {
+        await claimHostItem(roomId, created.room.selfParticipantId, created.room.items[0]);
+        expectRoomSummaryPayload(await memberSummaries.next(), roomId, groupId);
+        await inviteeSummaries.expectNone();
+      } finally {
+        await Promise.all(channels.map((channel) => channel.unsubscribe()));
+      }
+    }, 180_000);
   }
 );
 

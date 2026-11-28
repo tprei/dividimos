@@ -78,7 +78,8 @@ describe.skipIf(!isIntegrationTestReady)("encrypted room finalization", () => {
 
     expect(ack).toMatchObject({ groupId, expenseId: room.roomId, versionNo: 1 });
     expect(ack.eventId).not.toBeNull();
-    expect(finalized.room).toMatchObject({ status: "finalized", revision: room.view.room.revision + 1, currentBill: null });
+    expect(finalized.room).toMatchObject({ status: "finalized", revision: room.view.room.revision + 1 });
+    expect(finalized.room).not.toHaveProperty("currentBill");
     const [guest] = prepared.bindings.filter(({ kind }) => kind === "guest");
     expect(nets(await expectActorsAgree([host, member, joiner], groupId))).toEqual(new Map([
       [ana.id, 4_500], [bruno.id, -1_500], [carla.id, -1_500], [guest.participantId, -1_500],
@@ -196,7 +197,9 @@ describe.skipIf(!isIntegrationTestReady)("encrypted room finalization", () => {
     expect(await expectRpcError(member.client.rpc("append_room_expense_version", outsiderVersion))).toBe("room_host_required");
     expect(await expectRpcError(anonClient().rpc("append_room_expense_version", outsiderVersion))).toMatch(/permission denied/i);
     expect((await expectActorsAgree([host, member], groupId)).balances).toEqual([]);
-    expect(await prepared.send()).toMatchObject({ ack: { ...ack, eventId: null } });
+    const replayed = await prepared.send();
+    expect(replayed).toMatchObject({ ack: { ...ack, eventId: null } });
+    expect(replayed.room).not.toHaveProperty("currentBill");
 
     await (await host.prepareRoomVersion({
       ...roomBill, participantIndexes: [],

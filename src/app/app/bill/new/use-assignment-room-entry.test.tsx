@@ -25,7 +25,6 @@ const roomView = {
     participants: [],
     claims: [],
     topic: null,
-    currentBill: null,
   },
 } satisfies AssignmentRoomView;
 

@@ -886,6 +886,8 @@ const STORAGE_RETIREMENT = "20261102049300";
 const capabilityFiles = () => LEDGER_FIXTURE_CAPABILITIES.map((version) =>
   migrationFile(version, `supabase/migrations/${version}_ledger_capability.sql`, OID_A));
 const retirementFile = migrationFile(RETIREMENT, `supabase/migrations/${RETIREMENT}_retire_reads.sql`, OID_B);
+const ROOM_RETIREMENT = "20261102049050";
+const roomRetirementFile = migrationFile(ROOM_RETIREMENT, `supabase/migrations/${ROOM_RETIREMENT}_retire_room_bill_reads.sql`, OID_B);
 
 test("reviewed ledger transition versions stay inside the retirement range", () => {
   assert.deepEqual([...new Set(LEDGER_TRANSITION_VERSIONS)].sort(), [...LEDGER_TRANSITION_VERSIONS]);
@@ -923,6 +925,14 @@ test("selectVerificationFixture seeds encrypted finance for each expense, paymen
     const file = migrationFile(version, `supabase/migrations/${version}_retire_reads.sql`, OID_B);
     assert.deepEqual(selectVerificationFixture(base, [...base, file]), { fixture: "ledger", retiring: [version] });
   }
+});
+
+test("selectVerificationFixture seeds encrypted finance when the room bill retirement reaches head", () => {
+  const base = [...capabilityFiles(), retirementFile];
+  assert.deepEqual(selectVerificationFixture(base, [...base, roomRetirementFile]), {
+    fixture: "ledger",
+    retiring: [ROOM_RETIREMENT],
+  });
 });
 
 test("selectVerificationFixture fails a base without the encrypted capabilities instead of skipping", () => {

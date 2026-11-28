@@ -221,7 +221,6 @@ function roomView(
       }],
       claims: [],
       topic: null,
-      currentBill: null,
     },
   };
   if (role === "participant") return base;
@@ -288,10 +287,6 @@ function completionBill(): AssignmentBillBreakdown {
     serviceFeeBasisPoints: 0,
     fixedFeeCents: 0,
   };
-}
-function finalizedGuestWithSnapshotBill(): AssignmentRoomView {
-  const base = roomView("participant", "finalized");
-  return { ...base, room: { ...base.room, currentBill: completionBill() } };
 }
 function decryptedCompletion(action: AssignmentRoomCompletionAction): AssignmentRoomCompletion {
   return { roomId: ROOM_ID, bill: completionBill(), selfParticipantIndex: 0, action };
@@ -620,10 +615,10 @@ describe("RoomPageClient", () => {
     expect(screen.getByRole("button", { name: signIn })).toBeInTheDocument();
   });
 
-  it("keeps a snapshot bill hidden until the decrypted completion arrives", async () => {
+  it("keeps a finalized room hidden until the decrypted completion arrives", async () => {
     mocks.memberToken = `armm1_${"B".repeat(43)}`;
     mocks.refresh.mockImplementation(async () => {
-      useAssignmentRoomStore.getState().install(finalizedGuestWithSnapshotBill());
+      useAssignmentRoomStore.getState().install(roomView("participant", "finalized"));
       useAssignmentRoomStore.getState().setConnected(ROOM_ID, true);
     });
     mocks.refreshCompletion.mockReturnValue(new Promise(() => undefined));
@@ -638,10 +633,10 @@ describe("RoomPageClient", () => {
     expect(screen.queryByText("participant:finalized")).not.toBeInTheDocument();
   });
 
-  it("shows a retry instead of a snapshot bill when the decrypted completion read fails", async () => {
+  it("shows a retry instead of the finalized room when the decrypted completion read fails", async () => {
     mocks.memberToken = `armm1_${"B".repeat(43)}`;
     mocks.refresh.mockImplementation(async () => {
-      useAssignmentRoomStore.getState().install(finalizedGuestWithSnapshotBill());
+      useAssignmentRoomStore.getState().install(roomView("participant", "finalized"));
       useAssignmentRoomStore.getState().setConnected(ROOM_ID, true);
     });
     mocks.refreshCompletion.mockRejectedValue(new LedgerError("network"));
@@ -657,7 +652,7 @@ describe("RoomPageClient", () => {
     const OTHER_ROOM_ID = "00000000-0000-4000-8000-000000000009";
     mocks.memberToken = `armm1_${"B".repeat(43)}`;
     mocks.refresh.mockImplementation(async (roomId: string) => {
-      const base = finalizedGuestWithSnapshotBill();
+      const base = roomView("participant", "finalized");
       useAssignmentRoomStore.getState().install({ ...base, room: { ...base.room, id: roomId } });
       useAssignmentRoomStore.getState().setConnected(roomId, true);
     });

@@ -21,7 +21,6 @@ function view(revision: number): AssignmentRoomView {
       participants: [],
       claims: [],
       topic: `assignment:${ROOM_ID}:${"A".repeat(43)}`,
-      currentBill: null,
     },
   };
 }

@@ -60,7 +60,6 @@ function canonicalRoom(
     occurredOn: "2026-09-23",
     selfParticipantId: fields.participants[0].id,
     topic: null,
-    currentBill: null,
     ...fields,
   };
 }
@@ -249,7 +248,6 @@ describe("projectAssignmentRoomMoney & previewClaimCents", () => {
               participants,
               claims,
               topic: null,
-              currentBill: null,
             };
 
             const preview = canonicalPreview(room);
@@ -389,7 +387,6 @@ describe("projectAssignmentRoomMoney & previewClaimCents", () => {
           { itemId: "item-single", participantId: "p-bob", ticks: 40_000 },
         ],
         topic: null,
-        currentBill: null,
       };
 
       const result = projectAssignmentRoomMoney(room);
@@ -467,7 +464,6 @@ describe("projectAssignmentRoomMoney & previewClaimCents", () => {
           { itemId: "item-1", participantId: "p-removed", ticks: 60_000 },
         ],
         topic: null,
-        currentBill: null,
       };
 
       const result = projectAssignmentRoomMoney(roomWithRemoved);
@@ -533,7 +529,6 @@ describe("projectAssignmentRoomMoney & previewClaimCents", () => {
           { itemId: "item-shared", participantId: "p-ana", ticks: 40_000 },
         ],
         topic: null,
-        currentBill: null,
       };
 
       const item = baseRoom.items[0];
@@ -645,7 +640,6 @@ describe("previewItemSplitCents", () => {
       { itemId: "item-shared", participantId: "p-bruno", ticks: 40_000 },
     ],
     topic: null,
-    currentBill: null,
   };
 
   it("sums to the line total for a full three-way split", () => {

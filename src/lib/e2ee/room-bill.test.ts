@@ -74,7 +74,7 @@ describe("room bill capsule", () => {
     const slots = [HOST_PARTICIPANT_ID, GUEST_PARTICIPANT_ID, accountSlot];
     const guestName = "😀".repeat(41);
     const plan = planRoomFinalize({ role: "host", groupTarget: { kind: "new", name: "Viagem" }, participantRefs: [],
-      room: { id: ROOM_ID, status: "closed", revision: 4, selfParticipantId: slots[0], topic: null, currentBill: null,
+      room: { id: ROOM_ID, status: "closed", revision: 4, selfParticipantId: slots[0], topic: null,
         title: "😀".repeat(81), occurredOn: BILL.occurredOn, fixedFeeCents: 2, serviceFeeBasisPoints: 0, totalCents: 6_002,
         items: [{ id: itemId, ordinal: 0, revision: 1, description: "Pizza", quantityMilliunits: 1_000,
           unitPriceCents: 6_000, totalPriceCents: 6_000 }],

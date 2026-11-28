@@ -92,7 +92,6 @@ function parityRoom(): AssignmentRoomSnapshot {
       { itemId: ITEM_ID, participantId: CIRO_ID, ticks: 40_000 },
     ],
     topic: "assignment-room:9f1c3a2e",
-    currentBill: null,
   };
 }
 

@@ -19,8 +19,7 @@ import type {
  * Privacy invariants: participant views never carry internal user IDs, guest
  * redemption tokens, group IDs, or the receipt access key. Verified account
  * identity travels only in the host view's `participantRefs`; a plain
- * participant view is the snapshot alone. `currentBill` stays null until the
- * room finalizes.
+ * participant view is the snapshot alone.
  */
 
 export type AssignmentRoomStatus = "open" | "closed" | "finalized" | "cancelled";
@@ -150,7 +149,6 @@ export interface AssignmentRoomSnapshot {
   participants: AssignmentRoomParticipant[];
   claims: AssignmentRoomClaim[];
   topic: string | null;
-  currentBill: AssignmentBillBreakdown | null;
 }
 
 /**

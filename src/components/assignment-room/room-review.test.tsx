@@ -50,7 +50,6 @@ function hostView(): Extract<AssignmentRoomView, { role: "host" }> {
       ],
       claims: [{ itemId: "meal", participantId: "host", ticks: 120_000 }],
       topic: null,
-      currentBill: null,
     },
   };
 }
