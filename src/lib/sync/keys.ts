@@ -6,11 +6,9 @@ import {
   id,
   int,
   isRecord,
-  nullablePgBytea,
   nullableStr,
   ok,
   pgBytea,
-  str,
   type Path,
 } from "@/lib/ledger/decode-expense";
 import type { WireIssue } from "@/types/ledger";
@@ -35,6 +33,7 @@ import {
   keyringWrapAad,
 } from "@/lib/e2ee/labels";
 import { detectE2eeSupport } from "@/lib/e2ee/support";
+import { decodeDirectoryKeyRows, type DirectoryKeyRow } from "@/lib/sync/ledger-wire";
 import { type ChangedIdentity, useKeyStore } from "@/stores/key-store";
 import { getAuthGeneration, rpc, rpcVoid } from "./client";
 import { LedgerError } from "./errors";
@@ -64,16 +63,6 @@ export type PendingReshareEntry = { groupId: string; userId: string; generation:
 
 type RegisteredKeysResult = { generation: number; deviceId: string };
 
-type AccountKeyRow = {
-  userId: string;
-  generation: number;
-  identityPublicKey: string;
-  encryptionPublicKey: string;
-  endorsement: string | null;
-  createdAt: string;
-  supersededAt: string | null;
-};
-
 type KeyringGroupState = { groupId: string; currentEpoch: number; rotationRequiredAt: string | null };
 
 type KeyringWrapRow = { groupId: string; epoch: number; sealed: string };
@@ -86,15 +75,8 @@ type MyKeyringState = {
 
 const REGISTERED_KEYS_KEYS = ["generation", "deviceId"] as const;
 
-const ACCOUNT_KEY_ROW_KEYS = [
-  "userId",
-  "generation",
-  "identityPublicKey",
-  "encryptionPublicKey",
-  "endorsement",
-  "createdAt",
-  "supersededAt",
-] as const;
+// get_account_keys takes at most 100 ids per request (C9).
+const ACCOUNT_KEYS_CHUNK = 100;
 
 const KEYRING_GROUP_KEYS = ["groupId", "currentEpoch", "rotationRequiredAt"] as const;
 
@@ -117,46 +99,6 @@ function decodeRegisteredKeys(
   const deviceId = id(raw.deviceId, [...path, "deviceId"]);
   if (!deviceId.ok) return deviceId;
   return ok({ generation: generation.value, deviceId: deviceId.value });
-}
-
-function decodeAccountKeyRow(
-  raw: unknown,
-  path: Path = [],
-): ValidationResult<AccountKeyRow, WireIssue> {
-  if (!isRecord(raw)) return fail(path);
-  const keys = exactKeys(raw, ACCOUNT_KEY_ROW_KEYS, path);
-  if (!keys.ok) return keys;
-  const userId = id(raw.userId, [...path, "userId"]);
-  if (!userId.ok) return userId;
-  const generation = int(raw.generation, [...path, "generation"]);
-  if (!generation.ok) return generation;
-  if (generation.value < 1) return fail([...path, "generation"]);
-  const identity = pgBytea(raw.identityPublicKey, [...path, "identityPublicKey"]);
-  if (!identity.ok) return identity;
-  const encryption = pgBytea(raw.encryptionPublicKey, [...path, "encryptionPublicKey"]);
-  if (!encryption.ok) return encryption;
-  const endorsement = nullablePgBytea(raw.endorsement, [...path, "endorsement"]);
-  if (!endorsement.ok) return endorsement;
-  const createdAt = str(raw.createdAt, [...path, "createdAt"]);
-  if (!createdAt.ok) return createdAt;
-  const supersededAt = nullableStr(raw.supersededAt, [...path, "supersededAt"]);
-  if (!supersededAt.ok) return supersededAt;
-  return ok({
-    userId: userId.value,
-    generation: generation.value,
-    identityPublicKey: identity.value,
-    encryptionPublicKey: encryption.value,
-    endorsement: endorsement.value,
-    createdAt: createdAt.value,
-    supersededAt: supersededAt.value,
-  });
-}
-
-function decodeAccountKeyRows(
-  raw: unknown,
-  path: Path = [],
-): ValidationResult<AccountKeyRow[], WireIssue> {
-  return arrayOf(raw, path, decodeAccountKeyRow);
 }
 
 function decodeKeyringGroup(
@@ -282,7 +224,7 @@ export async function ensureAccountKeys(userId: string): Promise<void> {
     return;
   }
   const auth = getAuthGeneration();
-  const rows = await rpc("get_account_keys", { p_user_ids: [userId] }, decodeAccountKeyRows);
+  const rows = await fetchDirectoryRows([userId]);
   if (getAuthGeneration() !== auth) return;
   const active = rows.find((row) => row.userId === userId && row.supersededAt === null);
   if (!active) {
@@ -293,6 +235,19 @@ export async function ensureAccountKeys(userId: string): Promise<void> {
     return;
   }
   useKeyStore.getState().setStatus("needs_unlock");
+}
+
+export async function fetchDirectoryRows(userIds: readonly string[]): Promise<DirectoryKeyRow[]> {
+  const rows: DirectoryKeyRow[] = [];
+  for (let index = 0; index < userIds.length; index += ACCOUNT_KEYS_CHUNK) {
+    const part = await rpc(
+      "get_account_keys",
+      { p_user_ids: userIds.slice(index, index + ACCOUNT_KEYS_CHUNK) },
+      decodeDirectoryKeyRows,
+    );
+    rows.push(...part);
+  }
+  return rows;
 }
 
 export async function startWithoutBackup(): Promise<void> {
@@ -379,8 +334,8 @@ export async function identitiesFor(userIds: string[]): Promise<Map<string, Iden
   const unique = [...new Set(userIds)];
   if (unique.length === 0) return views;
   const auth = getAuthGeneration();
-  const rows = await rpc("get_account_keys", { p_user_ids: unique }, decodeAccountKeyRows);
-  const rowsByUser = new Map<string, AccountKeyRow[]>();
+  const rows = await fetchDirectoryRows(unique);
+  const rowsByUser = new Map<string, DirectoryKeyRow[]>();
   for (const row of rows) {
     const existing = rowsByUser.get(row.userId);
     if (existing) existing.push(row);
@@ -390,14 +345,14 @@ export async function identitiesFor(userIds: string[]): Promise<Map<string, Iden
     const userRows = (rowsByUser.get(userId) ?? []).sort((a, b) => a.generation - b.generation);
     const active = userRows.find((row) => row.supersededAt === null);
     if (!active) continue;
-    const keyOf = (row: AccountKeyRow): TrustedKey => ({
+    const keyOf = (row: DirectoryKeyRow): TrustedKey => ({
       userId,
       generation: row.generation,
       identityPublicRaw: fromPgBytea(row.identityPublicKey),
       encryptionPublicRaw: fromPgBytea(row.encryptionPublicKey),
     });
     const pin = await getPin(userId);
-    let trustedRow: AccountKeyRow | null;
+    let trustedRow: DirectoryKeyRow | null;
     let newPin: { userId: string; generation: number; identityPublicRaw: Uint8Array } | null = null;
     if (!pin) {
       trustedRow = active;
@@ -410,7 +365,7 @@ export async function identitiesFor(userIds: string[]): Promise<Map<string, Iden
       );
       trustedRow = pinRow ?? null;
       while (trustedRow !== null) {
-        const current: AccountKeyRow = trustedRow;
+        const current: DirectoryKeyRow = trustedRow;
         const next = userRows.find((row) => row.generation === current.generation + 1);
         if (!next || next.endorsement === null) break;
         const valid = await verifySignature(
@@ -452,7 +407,7 @@ export async function releaseReshare(input: {
   const currentEpoch = currentEpochs.get(input.groupId);
   if (currentEpoch === undefined) throw new LedgerError("group_locked");
   const auth = getAuthGeneration();
-  const rows = await rpc("get_account_keys", { p_user_ids: [input.userId] }, decodeAccountKeyRows);
+  const rows = await fetchDirectoryRows([input.userId]);
   const row = rows.find(
     (candidate) => candidate.userId === input.userId && candidate.generation === input.generation,
   );
