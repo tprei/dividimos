@@ -1,4 +1,4 @@
-import { buildAssignmentExpense } from "@/lib/assignment-room-money";
+import { buildAssignmentDivision, buildAssignmentExpense } from "@/lib/assignment-room-money";
 import type { RoomBillIndex } from "@/lib/e2ee/room-bill";
 import { allocateByWeights, allocateEvenly, computeServiceFeeCents } from "@/lib/expense-money";
 import type { RoomFinalizationParticipant } from "@/lib/ledger/decode-assignment-room";
@@ -96,11 +96,13 @@ export function canonicalRoomPayload(payload: ExpensePayload, header: ExpenseHea
   };
 }
 
-export function planRoomFinalize(
-  view: HostRoomView,
-  routes: readonly RoomFinalizationParticipant[],
-  payers: readonly ExpensePayerPayload[],
-): RoomFinalizePlan {
+function roomHeader(room: HostRoomView["room"]): ExpenseHeader {
+  const { title, occurredOn, totalCents, serviceFeeBasisPoints, fixedFeeCents } = room;
+  return { title, merchantName: null, occurredOn, expenseType: "itemized", totalCents,
+    serviceFeeBasisPoints, fixedFeeCents };
+}
+
+function routeRoomView(view: HostRoomView, routes: readonly RoomFinalizationParticipant[]) {
   const bindings = routes.map(({ roomParticipantId, userId }): RoomBinding => {
     if (userId !== null) return { roomParticipantId, kind: "user", participantId: userId };
     return { roomParticipantId, kind: "guest", participantId: crypto.randomUUID() };
@@ -116,18 +118,30 @@ export function planRoomFinalize(
       ? { kind: "user" as const, userId: binding.participantId }
       : { kind: "guest" as const, guestId: binding.participantId, displayName } };
   });
+  return { bindings, participantRefs, roomSlots };
+}
+
+function slotIdsByParticipant(bindings: readonly RoomBinding[]): Map<string, string> {
+  return new Map(bindings.map((binding) => [`${binding.kind}:${binding.participantId}`, binding.roomParticipantId]));
+}
+
+export function planRoomFinalize(
+  view: HostRoomView,
+  routes: readonly RoomFinalizationParticipant[],
+  payers: readonly ExpensePayerPayload[],
+): RoomFinalizePlan {
+  const { bindings, participantRefs, roomSlots } = routeRoomView(view, routes);
   const built = buildAssignmentExpense({ ...view, participantRefs }, payers);
   if (!built.ok) throw new LedgerError("invalid_payload", { cause: built.issue });
-  const { title, occurredOn, totalCents, serviceFeeBasisPoints, fixedFeeCents } = view.room;
-  const header: ExpenseHeader = { title, merchantName: null, occurredOn, expenseType: "itemized", totalCents,
-    serviceFeeBasisPoints, fixedFeeCents };
+  const header = roomHeader(view.room);
+  const { serviceFeeBasisPoints, fixedFeeCents } = header;
   const payload = canonicalRoomPayload(built.value, header);
   const facts = buildFactPayloads({ header, payload, assignmentRoomId: view.room.id,
     mintGuestId: () => { throw new LedgerError("invalid_payload"); } });
   if (!facts.ok) throw new LedgerError("invalid_payload", { cause: facts.issue });
   const { money, content } = facts.value;
   if (!checkContentAgainstMoney(content, money)) throw new LedgerError("invalid_payload");
-  const slotsByParticipant = new Map(bindings.map((binding) => [`${binding.kind}:${binding.participantId}`, binding.roomParticipantId]));
+  const slotsByParticipant = slotIdsByParticipant(bindings);
   const participantIndexes: RoomBillIndex[] = [];
   const participants = money.participants.map((participant, participantIndex) => {
     const slot = roomSlots.get(slotsByParticipant.get(participantKey(participant)) ?? "");
@@ -139,4 +153,23 @@ export function planRoomFinalize(
     participants, items: projectedItems(content), itemAssignments: content.itemAssignments, shares: money.shares,
     payers: money.payers, totalCents: money.totalCents, serviceFeeBasisPoints, fixedFeeCents };
   return { header, payload, bindings, money, content, bill, participantIndexes };
+}
+
+export function previewRoomDivision(
+  view: HostRoomView,
+  routes: readonly RoomFinalizationParticipant[],
+): { payload: ExpensePayload; roomParticipantIds: string[] } {
+  const { bindings, participantRefs } = routeRoomView(view, routes);
+  const built = buildAssignmentDivision({ ...view, participantRefs });
+  if (!built.ok) throw new LedgerError("invalid_payload", { cause: built.issue });
+  const payload = canonicalRoomPayload(built.value, roomHeader(view.room));
+  const slotsByParticipant = slotIdsByParticipant(bindings);
+  const roomParticipantIds = payload.participants.map((participant) => {
+    const slot = participant.kind === "user"
+      ? slotsByParticipant.get(`user:${participant.userId}`)
+      : participant.guestId === null ? undefined : slotsByParticipant.get(`guest:${participant.guestId}`);
+    if (slot === undefined) throw new LedgerError("invalid_payload");
+    return slot;
+  });
+  return { payload, roomParticipantIds };
 }

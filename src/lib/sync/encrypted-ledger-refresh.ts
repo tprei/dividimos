@@ -8,7 +8,7 @@ import {
 import type { ContentV1 } from "@/lib/ledger/facts/types";
 import {
   conversationReadKey, expensePageReadKey, expenseReadKey, groupReadKey, MY_EXPENSES_READ_KEY, settlementReadKey,
-  sharedSpendingReadKey, useAppStore,
+  sharedSpendingReadKey, type AppState, useAppStore,
 } from "@/stores/app-store";
 import type {
   Conversation, ExpensePage, ExpenseReadHealth, ExpenseSummary, GroupEvent, GroupLedgerMetadata, GroupMember,
@@ -22,7 +22,7 @@ import { optimisticContents, optimisticLedgerState } from "./ledger-optimistic";
 import { ledgerProfiles, projectGroup, RECENT_EXPENSES, storeEventOf, type GroupProjection } from "./ledger-projection";
 import { loadContentVersions, loadExpenseHistory, syncGroupLedger, type ExpenseVersionRef } from "./ledger-read";
 import { decodeLedgerExpenseContext, decodeLedgerSettlementGroup } from "./ledger-wire";
-import { ACTIVITY_READ_KEY, beginRead, coalescedRead, isCurrentRead, trackedRead } from "./read-attempt";
+import { ACTIVITY_READ_KEY, beginRead, coalescedRead, fenceRead, isCurrentRead, trackedRead } from "./read-attempt";
 import {
   conversationArgs, evictDeniedExpense, evictDeniedSettlement, publishConversation, type ConversationPageCursors,
 } from "./read-publish";
@@ -44,6 +44,34 @@ type GroupLedgerRead =
 
 const readyMetadata = new Map<string, { auth: number; meta: GroupLedgerMetadata }>();
 const overlayPublishes = new Map<string, number>();
+
+/**
+ * Call in the same tick as the drop: a read fetched before the removal must not resurrect the group.
+ * Fenced reads never write their own state, so the group's read entries are cleared here.
+ */
+export function fenceDroppedGroupReads(
+  groupIds: readonly string[],
+  previous: Pick<AppState, "expenseDetails" | "settlementDetails">,
+): void {
+  const keys = new Set<string>();
+  for (const id of groupIds) {
+    keys.add(groupReadKey(id));
+    keys.add(conversationReadKey(id));
+    keys.add(expensePageReadKey(id));
+    readyMetadata.delete(id);
+    overlayPublishes.set(id, (overlayPublishes.get(id) ?? 0) + 1);
+    for (const { expense } of Object.values(previous.expenseDetails)) {
+      if (expense.groupId === id) keys.add(expenseReadKey(expense.id));
+    }
+    for (const settlement of Object.values(previous.settlementDetails)) {
+      if (settlement.groupId === id) keys.add(settlementReadKey(settlement.id));
+    }
+  }
+  for (const key of keys) fenceRead(key);
+  useAppStore.setState(({ reads }) => ({
+    reads: Object.fromEntries(Object.entries(reads).filter(([key]) => !keys.has(key))),
+  }));
+}
 
 function currentViewerId(): string {
   const viewerId = useAppStore.getState().me?.id;

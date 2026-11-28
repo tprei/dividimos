@@ -17,9 +17,9 @@ import {
 import { decodeGroupOverviewV2 } from "../src/lib/ledger/decode-group-overview";
 import { decodeSettlementDetail } from "../src/lib/ledger/decode-settlement-detail";
 import { transfersFromBalances } from "../src/lib/ledger/transfers";
-import type { SettlementAppendAck } from "../src/lib/sync/ledger-append-args";
+import type { ExpenseAppendAck, SettlementAppendAck } from "../src/lib/sync/ledger-append-args";
 import type { AppendExpenseEditInput, AppendSettlementInput, AppendSettlementVoidInput } from "../src/lib/sync/ledger-write";
-import type { ActorProjection } from "../src/test/e2ee-actor";
+import type { ActorProjection, RoomVersionInput } from "../src/test/e2ee-actor";
 import { actorRpcValue, actorRpcVoid } from "../src/test/e2ee-actor-rpc";
 import type { Database } from "../src/types/database";
 import type {
@@ -770,6 +770,11 @@ export class SeedHelper {
     await this.encrypted?.assertSettlementAgreement(creatorId, groupId);
 
     return { expense, settlements };
+  }
+
+  async editRoomExpense(actorId: string, input: RoomVersionInput): Promise<ExpenseAppendAck> {
+    if (!this.encrypted) throw new Error("editRoomExpense needs the encrypted backing");
+    return this.encrypted.editRoomExpense(actorId, input);
   }
 
   async getExpense(actorId: string, expenseId: string): Promise<ExpenseDetail> {
