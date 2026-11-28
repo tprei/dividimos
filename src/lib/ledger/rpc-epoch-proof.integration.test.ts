@@ -101,6 +101,34 @@ async function storedEpoch(groupId: string): Promise<StoredEpoch> {
   return result.rows[0];
 }
 
+async function currentEpoch(groupId: string): Promise<number | null> {
+  const result = await withPg((db) =>
+    db.query<{ current_epoch: number | null }>("select current_epoch from public.groups where id = $1", [groupId]),
+  );
+  return result.rows[0].current_epoch;
+}
+
+type StructuralEvent = {
+  id: string;
+  kind: string;
+  actor_id: string;
+  subject_user_id: string | null;
+  payload: { userIds: string[] };
+  expense_id: string | null;
+  settlement_id: string | null;
+};
+
+async function structuralEvents(groupId: string): Promise<StructuralEvent[]> {
+  const result = await withPg((db) =>
+    db.query<StructuralEvent>(
+      "select id::text as id, kind, actor_id, subject_user_id, payload, expense_id, settlement_id " +
+        "from public.group_events where group_id = $1 order by id",
+      [groupId],
+    ),
+  );
+  return result.rows;
+}
+
 async function committedGroup(creator: TestUser, members: readonly TestUser[] = []): Promise<string> {
   const generation = await registerTestKeys(creator);
   const groupId = crypto.randomUUID();
@@ -272,6 +300,33 @@ describe.skipIf(!isIntegrationTestReady)("committed epoch proofs", () => {
       });
     });
 
+    it("sets epoch 1 and records the invitation event under the returned id", async () => {
+      const [ana, bruno] = await createTestUsers(2);
+      const generation = await registerTestKeys(ana);
+      const groupId = crypto.randomUUID();
+      const ack = await rpcOk<{ groupId: string; eventId: number }>(authenticateAs(ana), "create_group", {
+        p_group_id: groupId,
+        p_name: "Evento",
+        p_member_ids: [bruno.id],
+        p_wraps: await testWraps([ana, bruno], [1]),
+        ...wireProof(await signedProof({ creatorId: ana.id, groupId, creatorGeneration: generation })),
+      });
+
+      expect(await currentEpoch(groupId)).toBe(1);
+      expect(await countRows("select count(*) from public.keyring_wraps where group_id = $1", [groupId])).toBe(2);
+      expect(await structuralEvents(groupId)).toEqual([
+        {
+          id: String(ack.eventId),
+          kind: "member_invited",
+          actor_id: ana.id,
+          subject_user_id: bruno.id,
+          payload: { userIds: [bruno.id] },
+          expense_id: null,
+          settlement_id: null,
+        },
+      ]);
+    });
+
     it("denies anonymous callers", async () => {
       const [ana] = await createTestUsers(1);
       const generation = await registerTestKeys(ana);
@@ -397,6 +452,35 @@ describe.skipIf(!isIntegrationTestReady)("committed epoch proofs", () => {
       });
     });
 
+    it("sets epoch 1 and records the invitation event under the returned id", async () => {
+      const [ana, bruno] = await createTestUsers(2);
+      const generation = await registerTestKeys(ana);
+      const groupId = crypto.randomUUID();
+      const ack = await rpcOk<{ groupId: string; eventId: number; created: boolean }>(
+        authenticateAs(ana),
+        "get_or_create_dm",
+        {
+          p_user_id: bruno.id,
+          p_wraps: await testWraps([ana, bruno], [1]),
+          p_group_id: groupId,
+          ...wireProof(await signedProof({ creatorId: ana.id, groupId, creatorGeneration: generation })),
+        },
+      );
+
+      expect(await currentEpoch(groupId)).toBe(1);
+      expect(await structuralEvents(groupId)).toEqual([
+        {
+          id: String(ack.eventId),
+          kind: "member_invited",
+          actor_id: ana.id,
+          subject_user_id: bruno.id,
+          payload: { userIds: [bruno.id] },
+          expense_id: null,
+          settlement_id: null,
+        },
+      ]);
+    });
+
     it("returns the existing direct message and ignores the wraps and proof", async () => {
       const [ana, bruno] = await createTestUsers(2);
       const existing = await directMessage(ana, bruno);
@@ -412,6 +496,30 @@ describe.skipIf(!isIntegrationTestReady)("committed epoch proofs", () => {
 
       expect(ack).toMatchObject({ groupId: existing, created: false });
       expect(await groupCount(bogusId)).toBe(0);
+    });
+
+    it("gives racing creators one direct message and the loser sees it as existing", async () => {
+      const [ana, bruno] = await createTestUsers(2);
+      const generation = await registerTestKeys(ana);
+      const candidates = [crypto.randomUUID(), crypto.randomUUID()];
+      const wraps = await testWraps([ana, bruno], [1]);
+      const acks = await Promise.all(
+        candidates.map(async (groupId) =>
+          rpcOk<{ groupId: string; created: boolean }>(authenticateAs(ana), "get_or_create_dm", {
+            p_user_id: bruno.id,
+            p_wraps: wraps,
+            p_group_id: groupId,
+            ...wireProof(await signedProof({ creatorId: ana.id, groupId, creatorGeneration: generation })),
+          }),
+        ),
+      );
+
+      const winners = acks.filter((ack) => ack.created);
+      expect(winners).toHaveLength(1);
+      expect(acks.map((ack) => ack.groupId)).toEqual([winners[0].groupId, winners[0].groupId]);
+      expect(await directMessageCount(ana, bruno)).toBe(1);
+      const counts = await Promise.all(candidates.map((groupId) => groupCount(groupId)));
+      expect(counts).toEqual(candidates.map((groupId) => (groupId === winners[0].groupId ? 1 : 0)));
     });
 
     it("sends a call without proof parameters to the keyed overload, which refuses to create", async () => {
