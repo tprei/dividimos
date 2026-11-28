@@ -2,16 +2,22 @@ import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { Me } from "@/types/ledger";
+import type { Me, OwnPixStatus } from "@/types/ledger";
 import { useAppStore } from "@/stores/app-store";
+import type * as PixModule from "@/lib/sync/pix";
+import { LedgerError } from "@/lib/sync/errors";
 
-const { updatePixKeyMock } = vi.hoisted(() => ({
-  updatePixKeyMock: vi.fn(),
+const { saveProfilePixMock, selectOwnPixMock } = vi.hoisted(() => ({
+  saveProfilePixMock: vi.fn(),
+  selectOwnPixMock: vi.fn(),
 }));
-vi.mock("@/app/app/profile/actions", () => ({
-  updatePixKey: (expectedUserId: string, formData: FormData) =>
-    updatePixKeyMock(expectedUserId, formData),
+vi.mock("@/lib/sync/pix", async (importOriginal) => ({
+  ...(await importOriginal<typeof PixModule>()),
+  saveProfilePix: saveProfilePixMock,
+  selectOwnPix: selectOwnPixMock,
 }));
+
+const LOADING: OwnPixStatus = { kind: "loading" };
 
 import { PixKeyDialog } from "./pix-key-dialog";
 
@@ -45,15 +51,12 @@ function setup() {
 beforeEach(() => {
   vi.resetAllMocks();
   useAppStore.getState().reset();
-  updatePixKeyMock.mockResolvedValue({
-    pixKeyType: "email",
-    pixKeyHint: "a**@test.com",
-  });
+  selectOwnPixMock.mockReturnValue(LOADING);
 });
 
 describe("PixKeyDialog", () => {
-  it("seeds the type from me and starts with an empty key", () => {
-    useAppStore.setState({ me: { ...me, pixKeyType: "cpf", pixKeyHint: "***.456.789-**" } });
+  it("seeds the type from the own Pix status and starts with an empty key", () => {
+    selectOwnPixMock.mockReturnValue({ kind: "ready", type: "cpf", hint: "***.456.789-**" });
     setup();
 
     expect(screen.getByRole("radio", { name: "CPF" })).toBeChecked();
@@ -74,21 +77,13 @@ describe("PixKeyDialog", () => {
   it("formats phone input and submits the +55 prefixed key", async () => {
     const user = userEvent.setup();
     const { onSaved, onOpenChange } = setup();
-    updatePixKeyMock.mockResolvedValueOnce({
-      pixKeyType: "phone",
-      pixKeyHint: "(11) 99999-8888",
-    });
     await user.click(screen.getByRole("radio", { name: "Telefone" }));
     await user.type(screen.getByPlaceholderText("(11) 99999-9999"), "11999998888");
     expect(screen.getByLabelText("Chave")).toHaveValue("(11) 99999-8888");
 
     await user.click(screen.getByRole("button", { name: "Salvar" }));
 
-    expect(updatePixKeyMock).toHaveBeenCalledTimes(1);
-    expect(updatePixKeyMock.mock.calls[0][0]).toBe("u1");
-    const formData = updatePixKeyMock.mock.calls[0][1] as FormData;
-    expect(formData.get("pixKeyType")).toBe("phone");
-    expect(formData.get("pixKey")).toBe("+5511999998888");
+    expect(saveProfilePixMock).toHaveBeenCalledWith("u1", { v: 1, type: "phone", key: "+5511999998888" });
 
     await waitFor(() => {
       expect(onSaved).toHaveBeenCalledTimes(1);
@@ -99,18 +94,13 @@ describe("PixKeyDialog", () => {
   it("submits a CPF as digits only", async () => {
     const user = userEvent.setup();
     const { onSaved } = setup();
-    updatePixKeyMock.mockResolvedValueOnce({
-      pixKeyType: "cpf",
-      pixKeyHint: "***.***.*47*-25",
-    });
     await user.click(screen.getByRole("radio", { name: "CPF" }));
     await user.type(screen.getByPlaceholderText("000.000.000-00"), "52998224725");
     expect(screen.getByLabelText("Chave")).toHaveValue("529.982.247-25");
 
     await user.click(screen.getByRole("button", { name: "Salvar" }));
 
-    const formData = updatePixKeyMock.mock.calls[0][1] as FormData;
-    expect(formData.get("pixKey")).toBe("52998224725");
+    expect(saveProfilePixMock).toHaveBeenCalledWith("u1", { v: 1, type: "cpf", key: "52998224725" });
     await waitFor(() => expect(onSaved).toHaveBeenCalled());
   });
 
@@ -125,22 +115,20 @@ describe("PixKeyDialog", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "CPF inválido. Confira os números.",
     );
-    expect(updatePixKeyMock).not.toHaveBeenCalled();
+    expect(saveProfilePixMock).not.toHaveBeenCalled();
     expect(onSaved).not.toHaveBeenCalled();
   });
 
   it("strips a pasted country code from a phone key", async () => {
     const user = userEvent.setup();
     setup();
-    updatePixKeyMock.mockResolvedValueOnce({ pixKeyType: "phone", pixKeyHint: "***8888" });
     await user.click(screen.getByRole("radio", { name: "Telefone" }));
     await user.type(screen.getByPlaceholderText("(11) 99999-9999"), "+5511999998888");
     expect(screen.getByLabelText("Chave")).toHaveValue("(11) 99999-8888");
 
     await user.click(screen.getByRole("button", { name: "Salvar" }));
 
-    const formData = updatePixKeyMock.mock.calls[0][1] as FormData;
-    expect(formData.get("pixKey")).toBe("+5511999998888");
+    expect(saveProfilePixMock).toHaveBeenCalledWith("u1", { v: 1, type: "phone", key: "+5511999998888" });
   });
 
   it("keeps only uuid characters for a random key", async () => {
@@ -158,9 +146,7 @@ describe("PixKeyDialog", () => {
   it("keeps the dialog open with the typed value and shows the error when the save fails", async () => {
     const user = userEvent.setup();
     const { onSaved, onOpenChange } = setup();
-    updatePixKeyMock.mockResolvedValueOnce({
-      error: "Chave Pix invalida para o tipo selecionado",
-    });
+    saveProfilePixMock.mockRejectedValueOnce(new LedgerError("invalid_argument"));
 
     await user.type(screen.getByLabelText("Chave"), "valid@example.com");
     await user.click(screen.getByRole("button", { name: "Salvar" }));
