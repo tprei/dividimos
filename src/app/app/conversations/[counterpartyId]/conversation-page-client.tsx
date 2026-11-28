@@ -5,20 +5,13 @@ import { Loader2 } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import toast from "react-hot-toast";
-import { ChatAiInput, type SendOutcome } from "@/components/chat/chat-ai-input";
+import { ChatAiInput, type DraftConfirmOutcome, type SendOutcome } from "@/components/chat/chat-ai-input";
 import { ChatInput } from "@/components/chat/chat-input";
 import { ChatThread, isFinancialEvent } from "@/components/chat/chat-thread";
 import { ConversationPayButton } from "@/components/chat/conversation-pay-button";
 import { ConversationQuickActions } from "@/components/chat/conversation-quick-actions";
-import {
-  QuickChargeSheet,
-  type QuickChargeStatus,
-} from "@/components/chat/quick-charge-sheet";
-import {
-  QuickSplitSheet,
-  type QuickSplitResult,
-  type QuickSplitStatus,
-} from "@/components/chat/quick-split-sheet";
+import { QuickChargeSheet } from "@/components/chat/quick-charge-sheet";
+import { QuickSplitSheet, type QuickSplitForm, type QuickSplitResult } from "@/components/chat/quick-split-sheet";
 import type { ChatExpenseResult } from "@/lib/chat-expense-parser";
 import { PersonProfile } from "@/components/person/person-profile";
 import { personHeroLayoutId } from "@/components/person/person-profile-view";
@@ -62,13 +55,7 @@ import {
 } from "@/stores/app-selectors";
 import { conversationReadKey, groupReadKey, IDLE_READ, useAppStore } from "@/stores/app-store";
 import { useKeyStore } from "@/stores/key-store";
-import type {
-  ExpenseHeader,
-  ExpensePayload,
-  Me,
-  MutationAck,
-  UserProfile,
-} from "@/types/ledger";
+import type { Me, UserProfile } from "@/types/ledger";
 import {
   dmExpenseHeader,
   dmExpensePayload,
@@ -77,6 +64,18 @@ import {
   wizardUrl,
 } from "./conversation-expense-builder";
 import { ConversationInviteScreen } from "./conversation-invite-screen";
+import {
+  chargeAttempts,
+  clearSettledDmAttempt,
+  confirmDmAttempt,
+  dmAttemptScope,
+  dmCreateStatus,
+  dmPendingView,
+  draftAttempts,
+  splitAttempts,
+  useDmAttempt,
+  type DmBuild,
+} from "./dm-create-attempts";
 interface ConversationPageClientProps {
   counterpartyId: string;
 }
@@ -130,6 +129,64 @@ function resolveQuickSplitActors(
   };
 }
 
+function buildChargeSend(
+  groupId: string,
+  result: ChatExpenseResult,
+  me: Me,
+  counterparty: UserProfile,
+): DmBuild {
+  const actorResult = resolveDraftActors({ ...result, splitType: "equal" }, me, counterparty);
+  if (actorResult.kind === "error") return { error: actorResult.message };
+  const payerIsSelf = actorResult.actors.payerId === me.id;
+  return {
+    sent: {
+      groupId,
+      header: dmExpenseHeader(result.title || "Cobrança", result.amountCents, null),
+      payload: dmExpensePayload(
+        me,
+        counterparty.id,
+        payerIsSelf ? [0, result.amountCents] : [result.amountCents, 0],
+        payerIsSelf ? 0 : 1,
+        result.amountCents,
+      ),
+    },
+  };
+}
+
+function buildSplitSend(
+  groupId: string,
+  result: QuickSplitResult,
+  me: Me,
+  counterparty: UserProfile,
+): DmBuild {
+  const actorResult = resolveQuickSplitActors(result, me, counterparty);
+  if (actorResult.kind === "error") return { error: actorResult.message };
+  return {
+    sent: {
+      groupId,
+      header: dmExpenseHeader(result.title, result.amountCents, null),
+      payload: dmExpensePayload(
+        me,
+        counterparty.id,
+        [actorResult.myShare, actorResult.otherShare],
+        actorResult.payerIndex,
+        result.amountCents,
+      ),
+    },
+  };
+}
+
+function buildDraftSend(
+  groupId: string,
+  result: ChatExpenseResult,
+  me: Me,
+  counterparty: UserProfile,
+): DmBuild {
+  const resolution = resolveDraftExpense(groupId, me, counterparty, result);
+  if (resolution.kind === "wizard") return { redirect: resolution.url };
+  if (resolution.kind === "error") return { error: resolution.message };
+  return { sent: { groupId, header: resolution.header, payload: resolution.payload } };
+}
 
 export function ConversationPageClient({ counterpartyId }: ConversationPageClientProps) {
   const router = useRouter();
@@ -162,11 +219,7 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
 
   const [chargeSheetOpen, setChargeSheetOpen] = useState(false);
   const [chargeAnchor, setChargeAnchor] = useState<HTMLElement | null>(null);
-  const [chargeStatus, setChargeStatus] = useState<QuickChargeStatus>("idle");
-  const [chargeError, setChargeError] = useState<string | undefined>();
   const [splitSheetOpen, setSplitSheetOpen] = useState(false);
-  const [splitStatus, setSplitStatus] = useState<QuickSplitStatus>("idle");
-  const [splitError, setSplitError] = useState<string | undefined>();
   const { keyboardOpen } = useAppViewport();
   const reduced = useReducedMotion() ?? false;
   const screenRef = useRef<HTMLDivElement | null>(null);
@@ -178,12 +231,6 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
     profileFocusSelector: '[data-slot="person-hero"] [aria-label="Voltar"]',
   });
   const gestureEnabled = !keyboardOpen && !chargeSheetOpen && !splitSheetOpen;
-  const showProfile = useCallback(() => {
-    if (chargeStatus === "confirming") return;
-    setChargeSheetOpen(false);
-    setSplitSheetOpen(false);
-    openProfile();
-  }, [chargeStatus, openProfile]);
   // The store's boundary is what the server can prove is contiguous; the
   // thread confirms it actually rendered that far before we acknowledge it.
   const readableThroughId = conversation?.reconcile.readableThroughMessageId ?? null;
@@ -204,13 +251,25 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
     dm ? (s.reads[conversationReadKey(dm.group.id)] ?? IDLE_READ) : IDLE_READ,
   );
 
-  const chargeResetTimer = useRef<number | undefined>(undefined);
-  const splitResetTimer = useRef<number | undefined>(undefined);
-  const chargeKey = useRef(crypto.randomUUID());
-  const splitKey = useRef(crypto.randomUUID());
-  const draftKey = useRef(crypto.randomUUID());
   const requestedKeyRef = useRef<string | null>(null);
   const groupId = dm?.group.id ?? null;
+  const dmScope = me && groupId ? dmAttemptScope(me.id, groupId) : null;
+  const chargeEntry = useDmAttempt(chargeAttempts, dmScope);
+  const splitEntry = useDmAttempt(splitAttempts, dmScope);
+  const draftEntry = useDmAttempt(draftAttempts, dmScope);
+  const chargeStatus = dmCreateStatus(chargeEntry);
+  const splitStatus = dmCreateStatus(splitEntry);
+  const chargeError = chargeEntry?.state === "refused" ? chargeEntry.message : undefined;
+  const splitError = splitEntry?.state === "refused" ? splitEntry.message : undefined;
+  const chargeSaved = chargeEntry?.state === "saved";
+  const splitSaved = splitEntry?.state === "saved";
+  const sending = chargeStatus === "confirming" || splitStatus === "confirming";
+  const showProfile = useCallback(() => {
+    if (sending) return;
+    setChargeSheetOpen(false);
+    setSplitSheetOpen(false);
+    openProfile();
+  }, [sending, openProfile]);
   const lockedGroupIds = useKeyStore((state) => state.lockedGroupIds);
   const locked = groupId !== null && lockedGroupIds.includes(groupId);
   const moneyRead = useAppStore((s) => (groupId === null ? "loading" : selectMoneyRead(s, groupId)));
@@ -304,11 +363,22 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
   }, [accountKey, dm, requestDm, resolveError]);
 
   useEffect(() => {
-    return () => {
-      clearTimeout(chargeResetTimer.current);
-      clearTimeout(splitResetTimer.current);
-    };
-  }, []);
+    if (!chargeSaved) return;
+    const timer = window.setTimeout(() => {
+      clearSettledDmAttempt(chargeAttempts, dmScope);
+      setChargeSheetOpen(false);
+    }, 1200);
+    return () => window.clearTimeout(timer);
+  }, [chargeSaved, dmScope]);
+
+  useEffect(() => {
+    if (!splitSaved) return;
+    const timer = window.setTimeout(() => {
+      clearSettledDmAttempt(splitAttempts, dmScope);
+      setSplitSheetOpen(false);
+    }, 1200);
+    return () => window.clearTimeout(timer);
+  }, [splitSaved, dmScope]);
 
   useEffect(() => {
     if (!groupId) return;
@@ -403,114 +473,34 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
     await decline(groupId, { onDeclined: () => router.replace("/app/conversations") });
   }, [decline, groupId, router]);
 
-  const createDmExpense = useCallback(
-    async (
-      clientId: string,
-      header: ExpenseHeader,
-      payload: ExpensePayload,
-    ): Promise<MutationAck> => {
-      if (!groupId) throw new Error("no_group");
-      return await createExpense({ groupId, clientId, header, payload });
-    },
-    [groupId],
-  );
   const handleQuickChargeConfirm = useCallback(
-    async (result: ChatExpenseResult) => {
-      if (!me || !counterparty) return;
-      const actorResult = resolveDraftActors(
-        {
-          ...result,
-          splitType: "equal",
-        },
-        me,
-        counterparty,
-      );
-      if (actorResult.kind === "error") {
-        setChargeStatus("error");
-        setChargeError(actorResult.message);
-        return;
-      }
-      setChargeStatus("confirming");
-      setChargeError(undefined);
-      const payerIsSelf = actorResult.actors.payerId === me.id;
-      const header = dmExpenseHeader(result.title || "Cobrança", result.amountCents, null);
-      const payload = dmExpensePayload(
-        me,
-        counterparty.id,
-        payerIsSelf ? [0, result.amountCents] : [result.amountCents, 0],
-        payerIsSelf ? 0 : 1,
-        result.amountCents,
-      );
-      try {
-        const latestActors = resolveDraftActors(
-          {
-            ...result,
-            splitType: "equal",
-          },
-          me,
-          counterparty,
-        );
-        if (latestActors.kind === "error") {
-          setChargeStatus("error");
-          setChargeError(latestActors.message);
-          return;
-        }
-        await createDmExpense(chargeKey.current, header, payload);
-        setChargeStatus("confirmed");
-        haptics.success();
-        chargeKey.current = crypto.randomUUID();
-        chargeResetTimer.current = window.setTimeout(() => {
-          setChargeSheetOpen(false);
-          setChargeStatus("idle");
-        }, 1200);
-      } catch (error) {
-        setChargeStatus("error");
-        setChargeError(ledgerErrorMessage(error));
-      }
+    async (result: ChatExpenseResult): Promise<void> => {
+      if (!groupId || !me || !counterparty) return;
+      const outcome = await confirmDmAttempt({
+        store: chargeAttempts,
+        scope: dmAttemptScope(me.id, groupId),
+        view: result,
+        build: () => buildChargeSend(groupId, result, me, counterparty),
+        send: createExpense,
+      });
+      if (outcome.kind === "saved") haptics.success();
     },
-    [me, counterparty, createDmExpense],
+    [groupId, me, counterparty],
   );
 
   const handleQuickSplitConfirm = useCallback(
-    async (result: QuickSplitResult) => {
-      if (!me || !counterparty) return;
-      const actorResult = resolveQuickSplitActors(result, me, counterparty);
-      if (actorResult.kind === "error") {
-        setSplitStatus("error");
-        setSplitError(actorResult.message);
-        return;
-      }
-      setSplitStatus("confirming");
-      setSplitError(undefined);
-      const header = dmExpenseHeader(result.title, result.amountCents, null);
-      const payload = dmExpensePayload(
-        me,
-        counterparty.id,
-        [actorResult.myShare, actorResult.otherShare],
-        actorResult.payerIndex,
-        result.amountCents,
-      );
-      try {
-        const latestActors = resolveQuickSplitActors(result, me, counterparty);
-        if (latestActors.kind === "error") {
-          setSplitStatus("error");
-          setSplitError(latestActors.message);
-          return;
-        }
-        await createDmExpense(splitKey.current, header, payload);
-        setSplitStatus("confirmed");
-        haptics.success();
-        splitKey.current = crypto.randomUUID();
-        splitResetTimer.current = window.setTimeout(() => {
-          setSplitSheetOpen(false);
-          setSplitStatus("idle");
-        }, 1200);
-      } catch (error) {
-        setSplitStatus("error");
-        setSplitError(ledgerErrorMessage(error));
-      }
+    async (result: QuickSplitResult, form: QuickSplitForm): Promise<void> => {
+      if (!groupId || !me || !counterparty) return;
+      const outcome = await confirmDmAttempt({
+        store: splitAttempts,
+        scope: dmAttemptScope(me.id, groupId),
+        view: form,
+        build: () => buildSplitSend(groupId, result, me, counterparty),
+        send: createExpense,
+      });
+      if (outcome.kind === "saved") haptics.success();
     },
-    [me, counterparty, createDmExpense],
+    [groupId, me, counterparty],
   );
 
   const handleEditDraft = useCallback(
@@ -527,34 +517,28 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
   );
 
   const handleConfirmDraft = useCallback(
-    async (
-      result: ChatExpenseResult,
-    ): Promise<{ expenseId: string } | { error: string }> => {
+    async (result: ChatExpenseResult): Promise<DraftConfirmOutcome> => {
       if (!groupId || !me || !counterparty) return { error: "Conversa não disponível." };
-      const actorResult = resolveDraftActors(result, me, counterparty);
-      if (actorResult.kind === "error") return { error: actorResult.message };
-
-      const resolution = resolveDraftExpense(groupId, me, counterparty, result);
-      if (resolution.kind === "wizard") {
-        const latestActors = resolveDraftActors(result, me, counterparty);
-        if (latestActors.kind === "error") return { error: latestActors.message };
-        router.push(wizardUrl(groupId, result, latestActors.actors));
-        return { expenseId: "" };
-      }
-      if (resolution.kind === "error") {
-        return { error: resolution.message };
-      }
-      try {
-        const latestActors = resolveDraftActors(result, me, counterparty);
-        if (latestActors.kind === "error") return { error: latestActors.message };
-        const ack = await createDmExpense(draftKey.current, resolution.header, resolution.payload);
-        draftKey.current = crypto.randomUUID();
-        return { expenseId: ack.expenseId ?? "" };
-      } catch (error) {
-        return { error: ledgerErrorMessage(error) };
+      const outcome = await confirmDmAttempt({
+        store: draftAttempts,
+        scope: dmAttemptScope(me.id, groupId),
+        view: result,
+        build: () => buildDraftSend(groupId, result, me, counterparty),
+        send: createExpense,
+      });
+      switch (outcome.kind) {
+        case "saved":
+          return { expenseId: outcome.expenseId };
+        case "refused":
+          return { error: outcome.message };
+        case "redirect":
+          router.push(outcome.url);
+          return { expenseId: "" };
+        case "unresolved":
+          return { unresolved: true };
       }
     },
-    [groupId, me, counterparty, createDmExpense, router],
+    [groupId, me, counterparty, router],
   );
 
   if (!me || (resolving && !dm)) {
@@ -754,6 +738,7 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
               <AnimatePresence>
                 {chargeSheetOpen && (
                   <QuickChargeSheet
+                    key={dmScope}
                     counterpartyName={counterparty.name}
                     counterpartyHandle={counterparty.handle}
                     currentUserHandle={me.handle}
@@ -765,21 +750,26 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
                     onLeavePending={() => setChargeSheetOpen(false)}
                     status={chargeStatus}
                     errorMessage={chargeError}
+                    frozen={dmPendingView(chargeEntry)?.view}
                     anchor={chargeAnchor}
                   />
                 )}
               </AnimatePresence>
-              <QuickSplitSheet
-                open={splitSheetOpen}
-                onClose={() => setSplitSheetOpen(false)}
-                currentUserId={me.id}
-                currentUserHandle={me.handle}
-                counterparty={counterparty}
-                onConfirm={handleQuickSplitConfirm}
-                status={splitStatus}
-                errorMessage={splitError}
-              />
+              {splitSheetOpen && (
+                <QuickSplitSheet
+                  key={dmScope}
+                  onClose={() => setSplitSheetOpen(false)}
+                  currentUserId={me.id}
+                  currentUserHandle={me.handle}
+                  counterparty={counterparty}
+                  onConfirm={handleQuickSplitConfirm}
+                  status={splitStatus}
+                  errorMessage={splitError}
+                  frozen={dmPendingView(splitEntry)?.view}
+                />
+              )}
               <ChatAiInput
+                key={dmScope}
                 groupId={dm.group.id}
                 members={[
                   { handle: me.handle, name: me.name },
@@ -788,21 +778,20 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
                 onSend={handleSend}
                 onConfirmDraft={handleConfirmDraft}
                 onEditDraft={handleEditDraft}
+                pendingDraft={dmPendingView(draftEntry)}
                 actions={
                   <ConversationQuickActions
                     onCharge={(trigger) => {
-                      if (chargeStatus === "confirming") return;
+                      if (sending) return;
+                      clearSettledDmAttempt(chargeAttempts, dmScope);
                       setSplitSheetOpen(false);
-                      setChargeStatus("idle");
-                      setChargeError(undefined);
                       setChargeAnchor(trigger);
                       setChargeSheetOpen((prev) => !prev);
                     }}
                     onSplit={() => {
-                      if (chargeStatus === "confirming") return;
+                      if (sending) return;
+                      clearSettledDmAttempt(splitAttempts, dmScope);
                       setChargeSheetOpen(false);
-                      setSplitStatus("idle");
-                      setSplitError(undefined);
                       setSplitSheetOpen((prev) => !prev);
                     }}
                   />
