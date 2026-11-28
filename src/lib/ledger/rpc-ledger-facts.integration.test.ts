@@ -386,6 +386,630 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger fact RPCs", () => {
         ),
       ).resolves.toBe("stale_epoch");
     });
+
+    it("rejects a superseded author generation and unsupported schema versions", async () => {
+      const groupId = await setupEncryptedGroup(alice, [bruno]);
+      const participants = sortedIds([alice.id, bruno.id]);
+
+      await expect(
+        expectRpcError(
+          Promise.resolve(
+            aliceClient.rpc(
+              "append_expense_version",
+              versionArgs(groupId, { participants, generation: 7 }),
+            ),
+          ),
+        ),
+      ).resolves.toBe("stale_account_key");
+
+      await expect(
+        expectRpcError(
+          Promise.resolve(
+            aliceClient.rpc(
+              "append_expense_version",
+              versionArgs(groupId, { participants, schemaVersion: 2 }),
+            ),
+          ),
+        ),
+      ).resolves.toBe("unsupported_schema");
+    });
+
+    it("enforces ciphertext and hash size caps", async () => {
+      const groupId = await setupEncryptedGroup(alice, [bruno]);
+      const participants = sortedIds([alice.id, bruno.id]);
+
+      await expect(
+        expectRpcError(
+          Promise.resolve(
+            aliceClient.rpc(
+              "append_expense_version",
+              versionArgs(groupId, { participants, moneyCt: hex(4097) }),
+            ),
+          ),
+        ),
+      ).resolves.toBe("invalid_argument");
+
+      await expect(
+        expectRpcError(
+          Promise.resolve(
+            aliceClient.rpc(
+              "append_expense_version",
+              versionArgs(groupId, { participants, contentCt: hex(65537) }),
+            ),
+          ),
+        ),
+      ).resolves.toBe("invalid_argument");
+
+      await expect(
+        expectRpcError(
+          Promise.resolve(
+            aliceClient.rpc("append_expense_version", {
+              ...versionArgs(groupId, { participants }),
+              p_prev_hash: hex(31),
+            }),
+          ),
+        ),
+      ).resolves.toBe("invalid_argument");
+
+      await expect(
+        expectRpcError(
+          Promise.resolve(
+            aliceClient.rpc("append_expense_version", {
+              ...versionArgs(groupId, { participants }),
+              p_signature: hex(63),
+            }),
+          ),
+        ),
+      ).resolves.toBe("invalid_argument");
+
+      await expect(
+        expectRpcError(
+          Promise.resolve(
+            aliceClient.rpc("append_expense_version", {
+              ...versionArgs(groupId, { participants }),
+              p_version_hash: hex(33),
+            }),
+          ),
+        ),
+      ).resolves.toBe("invalid_argument");
+
+      await expect(
+        expectRpcError(
+          Promise.resolve(
+            aliceClient.rpc(
+              "append_expense_version",
+              versionArgs(groupId, { participants, receiptDigest: hex(31) }),
+            ),
+          ),
+        ),
+      ).resolves.toBe("invalid_argument");
+    });
+
+    it("requires sorted distinct participant ids within the cap", async () => {
+      const groupId = await setupEncryptedGroup(alice, [bruno]);
+
+      const [smaller, larger] = alice.id < bruno.id ? [alice.id, bruno.id] : [bruno.id, alice.id];
+      await expect(
+        expectRpcError(
+          Promise.resolve(
+            aliceClient.rpc(
+              "append_expense_version",
+              versionArgs(groupId, { participants: [larger, smaller] }),
+            ),
+          ),
+        ),
+      ).resolves.toBe("invalid_argument");
+
+      await expect(
+        expectRpcError(
+          Promise.resolve(
+            aliceClient.rpc(
+              "append_expense_version",
+              versionArgs(groupId, { participants: [alice.id, alice.id] }),
+            ),
+          ),
+        ),
+      ).resolves.toBe("invalid_argument");
+
+      await expect(
+        expectRpcError(
+          Promise.resolve(
+            aliceClient.rpc("append_expense_version", versionArgs(groupId, { participants: [] })),
+          ),
+        ),
+      ).resolves.toBe("invalid_argument");
+
+      const fiftyOne = sortedIds(
+        Array.from({ length: 51 }, (_, i) =>
+          i < 2 ? [alice.id, bruno.id][i] : randomUUID(),
+        ),
+      );
+      await expect(
+        expectRpcError(
+          Promise.resolve(
+            aliceClient.rpc(
+              "append_expense_version",
+              versionArgs(groupId, { participants: fiftyOne }),
+            ),
+          ),
+        ),
+      ).resolves.toBe("invalid_argument");
+    });
+
+    it("rejects participants outside the group membership", async () => {
+      const groupId = await setupEncryptedGroup(alice, [bruno]);
+
+      await expect(
+        expectRpcError(
+          Promise.resolve(
+            aliceClient.rpc(
+              "append_expense_version",
+              versionArgs(groupId, { participants: sortedIds([alice.id, dora.id]) }),
+            ),
+          ),
+        ),
+      ).resolves.toBe("participant_not_member");
+    });
+
+    it("blocks newly added participants through the contact guard", async () => {
+      const groupId = await setupEncryptedGroup(alice, [bruno]);
+      await withPg(async (db) => {
+        await db.query(
+          "insert into public.group_members (group_id, user_id, status, accepted_at) values ($1, $2, 'accepted', now())",
+          [groupId, carla.id],
+        );
+      });
+      await rpcOk(carlaClient, "block_user", { p_user_id: alice.id });
+
+      const created = await rpcOk<AppendVersionResult>(
+        aliceClient,
+        "append_expense_version",
+        versionArgs(groupId, { participants: sortedIds([alice.id, bruno.id]) }),
+      );
+
+      await expect(
+        expectRpcError(
+          Promise.resolve(
+            aliceClient.rpc(
+              "append_expense_version",
+              versionArgs(groupId, {
+                expenseId: created.expenseId,
+                versionNo: 2,
+                expected: 1,
+                participants: sortedIds([alice.id, bruno.id, carla.id]),
+              }),
+            ),
+          ),
+        ),
+      ).resolves.toBe("member_excluded");
+
+      await rpcOk(carlaClient, "unblock_user", { p_user_id: alice.id });
+    });
+
+    it("requires the creator inside version 1 participants", async () => {
+      const groupId = await setupEncryptedGroup(alice, [bruno]);
+
+      await expect(
+        expectRpcError(
+          Promise.resolve(
+            aliceClient.rpc(
+              "append_expense_version",
+              versionArgs(groupId, { participants: [bruno.id] }),
+            ),
+          ),
+        ),
+      ).resolves.toBe("creator_not_participant");
+    });
+
+    it("denies editors who are neither creator nor current participant", async () => {
+      const groupId = await setupEncryptedGroup(alice, [bruno]);
+      await withPg(async (db) => {
+        await db.query(
+          "insert into public.group_members (group_id, user_id, status, accepted_at) values ($1, $2, 'accepted', now())",
+          [groupId, carla.id],
+        );
+      });
+
+      const created = await rpcOk<AppendVersionResult>(
+        aliceClient,
+        "append_expense_version",
+        versionArgs(groupId, { participants: sortedIds([alice.id, bruno.id]) }),
+      );
+
+      await expect(
+        expectRpcError(
+          Promise.resolve(
+            carlaClient.rpc(
+              "append_expense_version",
+              versionArgs(groupId, {
+                expenseId: created.expenseId,
+                versionNo: 2,
+                expected: 1,
+                participants: sortedIds([alice.id, bruno.id]),
+              }),
+            ),
+          ),
+        ),
+      ).resolves.toBe("not_expense_party");
+    });
+
+    it("raises stale_version for slot and expectation mismatches", async () => {
+      const groupId = await setupEncryptedGroup(alice, [bruno]);
+      const participants = sortedIds([alice.id, bruno.id]);
+      const created = await rpcOk<AppendVersionResult>(
+        aliceClient,
+        "append_expense_version",
+        versionArgs(groupId, { participants }),
+      );
+
+      await expect(
+        expectRpcError(
+          Promise.resolve(
+            aliceClient.rpc(
+              "append_expense_version",
+              versionArgs(groupId, {
+                expenseId: created.expenseId,
+                versionNo: 2,
+                expected: 2,
+                participants,
+              }),
+            ),
+          ),
+        ),
+      ).resolves.toBe("stale_version");
+
+      await expect(
+        expectRpcError(
+          Promise.resolve(
+            aliceClient.rpc(
+              "append_expense_version",
+              versionArgs(groupId, {
+                expenseId: created.expenseId,
+                versionNo: 3,
+                expected: 1,
+                participants,
+              }),
+            ),
+          ),
+        ),
+      ).resolves.toBe("stale_version");
+
+      await rpcOk<AppendVersionResult>(
+        aliceClient,
+        "append_expense_version",
+        versionArgs(groupId, {
+          expenseId: created.expenseId,
+          versionNo: 2,
+          expected: 1,
+          participants,
+          versionHash: hex(32),
+        }),
+      );
+      await expect(
+        expectRpcError(
+          Promise.resolve(
+            aliceClient.rpc(
+              "append_expense_version",
+              versionArgs(groupId, {
+                expenseId: created.expenseId,
+                versionNo: 2,
+                expected: 1,
+                participants,
+                versionHash: hex(32),
+              }),
+            ),
+          ),
+        ),
+      ).resolves.toBe("stale_version");
+    });
+
+    it("replays an identical version as a stored ack without a new event", async () => {
+      const groupId = await setupEncryptedGroup(alice, [bruno]);
+      const participants = sortedIds([alice.id, bruno.id]);
+      const expenseId = randomUUID();
+      const versionHash = hex(32);
+
+      const base = await rpcOk<AppendVersionResult>(
+        aliceClient,
+        "append_expense_version",
+        versionArgs(groupId, { expenseId, participants }),
+      );
+
+      const first = await rpcOk<AppendVersionResult>(
+        aliceClient,
+        "append_expense_version",
+        versionArgs(groupId, {
+          expenseId: base.expenseId,
+          versionNo: 2,
+          expected: 1,
+          participants,
+          versionHash,
+        }),
+      );
+      expect(first.eventId).not.toBeNull();
+
+      const retry = await rpcOk<AppendVersionResult>(
+        aliceClient,
+        "append_expense_version",
+        versionArgs(groupId, {
+          expenseId: base.expenseId,
+          versionNo: 2,
+          expected: 1,
+          participants,
+          versionHash,
+        }),
+      );
+
+      const counts = await withPg(async (db) =>
+        (
+          await db.query<{ versions: string; events: string }>(
+            "select " +
+              "(select count(*) from public.ledger_expense_versions where expense_id = $1)::text as versions, " +
+              "(select count(*) from public.group_events where group_id = $2)::text as events",
+            [base.expenseId, groupId],
+          )
+        ).rows,
+      );
+      expect(retry.eventId).toBeNull();
+      expect(retry.versionNo).toBe(2);
+      expect(counts[0]).toMatchObject({ versions: "2", events: "2" });
+    });
+
+    it("acks client id replays and rejects client id reuse across expenses", async () => {
+      const groupId = await setupEncryptedGroup(alice, [bruno]);
+      const participants = sortedIds([alice.id, bruno.id]);
+      const expenseId = randomUUID();
+      const clientId = randomUUID();
+      const versionHash = hex(32);
+
+      const first = await rpcOk<AppendVersionResult>(
+        aliceClient,
+        "append_expense_version",
+        versionArgs(groupId, { expenseId, clientId, participants, versionHash }),
+      );
+      expect(first.eventId).not.toBeNull();
+
+      const replay = await rpcOk<AppendVersionResult>(
+        aliceClient,
+        "append_expense_version",
+        versionArgs(groupId, { expenseId, clientId, participants, versionHash }),
+      );
+      expect(replay.eventId).toBeNull();
+      expect(replay.expenseId).toBe(expenseId);
+      expect(replay.versionNo).toBe(1);
+
+      await expect(
+        expectRpcError(
+          Promise.resolve(
+            aliceClient.rpc(
+              "append_expense_version",
+              versionArgs(groupId, { clientId, participants }),
+            ),
+          ),
+        ),
+      ).resolves.toBe("invalid_argument");
+    });
+
+    it("reserves assignment room ids as expense client ids", async () => {
+      const groupId = await setupEncryptedGroup(alice, [bruno]);
+      const participants = sortedIds([alice.id, bruno.id]);
+      const roomId = randomUUID();
+
+      await withPg(async (db) => {
+        await db.query(
+          "insert into public.assignment_rooms (id, host_user_id, group_target, header) values ($1, $2, '{}', '{}')",
+          [roomId, bruno.id],
+        );
+      });
+
+      await expect(
+        expectRpcError(
+          Promise.resolve(
+            aliceClient.rpc(
+              "append_expense_version",
+              versionArgs(groupId, { clientId: roomId, participants }),
+            ),
+          ),
+        ),
+      ).resolves.toBe("invalid_argument");
+
+      await withPg(async (db) => {
+        await db.query(
+          "update public.assignment_rooms set status = 'closed', closed_at = now() where id = $1",
+          [roomId],
+        );
+      });
+
+      const allowed = await rpcOk<AppendVersionResult>(
+        brunoClient,
+        "append_expense_version",
+        versionArgs(groupId, { clientId: roomId, participants }),
+      );
+      expect(allowed.versionNo).toBe(1);
+    });
+
+    it("keeps receipt digests unique per creator", async () => {
+      const groupId = await setupEncryptedGroup(alice, [bruno]);
+      const participants = sortedIds([alice.id, bruno.id]);
+      const digest = hex(32);
+
+      await rpcOk<AppendVersionResult>(
+        aliceClient,
+        "append_expense_version",
+        versionArgs(groupId, { participants, receiptDigest: digest }),
+      );
+
+      await expect(
+        expectRpcError(
+          Promise.resolve(
+            aliceClient.rpc(
+              "append_expense_version",
+              versionArgs(groupId, { participants, receiptDigest: digest }),
+            ),
+          ),
+        ),
+      ).resolves.toBe("duplicate_receipt");
+
+      const otherCreator = await rpcOk<AppendVersionResult>(
+        brunoClient,
+        "append_expense_version",
+        versionArgs(groupId, { participants, receiptDigest: digest }),
+      );
+      expect(otherCreator.versionNo).toBe(1);
+    });
+
+    it("maps a restore colliding with an active receipt to duplicate_receipt", async () => {
+      const groupId = await setupEncryptedGroup(alice, [bruno]);
+      const participants = sortedIds([alice.id, bruno.id]);
+      const digest = hex(32);
+
+      const first = await rpcOk<AppendVersionResult>(
+        aliceClient,
+        "append_expense_version",
+        versionArgs(groupId, { participants, receiptDigest: digest }),
+      );
+      await rpcOk<AppendVersionResult>(
+        aliceClient,
+        "append_expense_version",
+        versionArgs(groupId, {
+          expenseId: first.expenseId,
+          versionNo: 2,
+          expected: 1,
+          lifecycle: "deleted",
+          participants,
+        }),
+      );
+      const second = await rpcOk<AppendVersionResult>(
+        aliceClient,
+        "append_expense_version",
+        versionArgs(groupId, { participants, receiptDigest: digest }),
+      );
+      expect(second.versionNo).toBe(1);
+
+      await expect(
+        expectRpcError(
+          Promise.resolve(
+            aliceClient.rpc(
+              "append_expense_version",
+              versionArgs(groupId, {
+                expenseId: first.expenseId,
+                versionNo: 3,
+                expected: 2,
+                lifecycle: "active",
+                participants,
+              }),
+            ),
+          ),
+        ),
+      ).resolves.toBe("duplicate_receipt");
+
+      const states = await withPg(async (db) =>
+        (
+          await db.query<{ status: string }>(
+            "select status::text as status from public.ledger_expenses " +
+              "where creator_id = $1 and receipt_digest = $2 order by created_at, id",
+            [alice.id, digest],
+          )
+        ).rows,
+      );
+      expect(states.map((row) => row.status)).toEqual(["deleted", "active"]);
+    });
+
+    it("registers guest ids, rejects cross-group reuse and user-owned ids", async () => {
+      const groupId = await setupEncryptedGroup(alice, [bruno]);
+      const otherGroup = await setupEncryptedGroup(alice, [bruno]);
+      const participants = sortedIds([alice.id, bruno.id]);
+      const guestId = randomUUID();
+
+      const created = await rpcOk<AppendVersionResult>(
+        aliceClient,
+        "append_expense_version",
+        versionArgs(groupId, { participants, guestIds: [guestId] }),
+      );
+
+      const guestRows = await withPg(async (db) =>
+        (
+          await db.query<{ group_id: string; created_in_expense_id: string }>(
+            "select group_id::text, created_in_expense_id::text from public.ledger_guests where id = $1",
+            [guestId],
+          )
+        ).rows,
+      );
+      expect(guestRows[0]).toMatchObject({ group_id: groupId, created_in_expense_id: created.expenseId });
+
+      await rpcOk<AppendVersionResult>(
+        aliceClient,
+        "append_expense_version",
+        versionArgs(groupId, {
+          expenseId: created.expenseId,
+          versionNo: 2,
+          expected: 1,
+          participants,
+          guestIds: [guestId],
+        }),
+      );
+      const guestCount = await withPg(async (db) =>
+        (
+          await db.query<{ count: string }>(
+            "select count(*)::text as count from public.ledger_guests where id = $1",
+            [guestId],
+          )
+        ).rows,
+      );
+      expect(guestCount[0].count).toBe("1");
+
+      await expect(
+        expectRpcError(
+          Promise.resolve(
+            aliceClient.rpc(
+              "append_expense_version",
+              versionArgs(otherGroup, { participants, guestIds: [guestId] }),
+            ),
+          ),
+        ),
+      ).resolves.toBe("invalid_argument");
+
+      await expect(
+        expectRpcError(
+          Promise.resolve(
+            aliceClient.rpc(
+              "append_expense_version",
+              versionArgs(otherGroup, { participants, guestIds: [bruno.id] }),
+            ),
+          ),
+        ),
+      ).resolves.toBe("invalid_argument");
+    });
+
+    it("latches shared financial history only when others can see the expense", async () => {
+      const soloGroup = await createAcceptedGroupBySql(alice, []);
+      await initializeKeyring(alice, soloGroup, [alice]);
+      await rpcOk<AppendVersionResult>(
+        aliceClient,
+        "append_expense_version",
+        versionArgs(soloGroup, { participants: [alice.id] }),
+      );
+
+      const sharedGroup = await setupEncryptedGroup(alice, [bruno]);
+      await rpcOk<AppendVersionResult>(
+        aliceClient,
+        "append_expense_version",
+        versionArgs(sharedGroup, { participants: sortedIds([alice.id, bruno.id]) }),
+      );
+
+      const latches = await withPg(async (db) =>
+        (
+          await db.query<{ solo: string | null; shared: string | null }>(
+            "select " +
+              "(select financial_history_shared_at::text from public.groups where id = $1) as solo, " +
+              "(select financial_history_shared_at::text from public.groups where id = $2) as shared",
+            [soloGroup, sharedGroup],
+          )
+        ).rows,
+      );
+      expect(latches[0].solo).toBeNull();
+      expect(latches[0].shared).not.toBeNull();
+    });
   });
 
   describe("append_settlement", () => {
