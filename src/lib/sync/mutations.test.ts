@@ -1,8 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import type {
   ChatMessage,
-  ExpenseHeader,
-  ExpensePayload,
   GroupSnapshot,
   Me,
   MutationAck,
@@ -29,11 +27,9 @@ import { emptyGroupLedgerState, type GroupLedgerState } from "@/lib/ledger/facts
 import type * as EncryptedLedgerRefresh from "./encrypted-ledger-refresh";
 import { requireReadyLedger } from "./encrypted-ledger-refresh";
 import {
-  deletePlaintextExpense as deleteExpense,
   markRead,
   notify,
   recordPlaintextSettlement as recordSettlement,
-  restorePlaintextExpense as restoreExpense,
   sendMessage,
   voidPlaintextSettlement as voidSettlement,
 } from "./mutations";
@@ -79,7 +75,6 @@ vi.mock("@/lib/sync/client", () => ({
 
 vi.mock("@/lib/sync/refresh", () => ({
   refreshGroup: vi.fn(async () => {}),
-  refreshExpense: vi.fn(async () => {}),
   loadMoreExpenses: vi.fn(async () => {}),
   loadActivity: vi.fn(async () => {}),
   loadConversation: vi.fn(async () => {}),
@@ -196,26 +191,6 @@ function ledgerWithNets(nets: Record<string, number>): GroupLedgerState {
 
 const SETTLE_ID = "22222222-2222-4222-8222-222222222222";
 
-const HEADER: ExpenseHeader = {
-  occurredOn: "2026-01-02",
-  title: "Almoço",
-  merchantName: "Restaurante",
-  expenseType: "single_amount",
-  totalCents: 5000,
-  serviceFeeBasisPoints: 0,
-  fixedFeeCents: 0,
-};
-
-const PAYLOAD: ExpensePayload = {
-  items: [],
-  participants: [
-    { kind: "user", userId: ME.id },
-    { kind: "user", userId: USER_2.id },
-  ],
-  shares: [2500, 2500],
-  payers: [{ participantIndex: 0, amountCents: 5000 }],
-  itemAssignments: null,
-};
 describe("mutations", () => {
   const originalFetch = globalThis.fetch;
 
@@ -423,191 +398,6 @@ describe("mutations", () => {
       const conversation = useAppStore.getState().conversations.g1;
       expect(conversation?.messages.map((m) => m.id)).toEqual(["msg-old"]);
       expect(loadConversation).toHaveBeenCalledWith("g1");
-    });
-  });
-
-  describe("deleteExpense and restoreExpense", () => {
-    it("flips status and balances on delete and restore", async () => {
-      const g1 = makeGroupSnapshot("g1");
-      g1.balances = [
-        { kind: "user", participantId: ME.id, netCents: 2500 },
-        { kind: "user", participantId: USER_2.id, netCents: -2500 },
-      ];
-
-      const summary = {
-        id: "exp-1",
-        groupId: "g1",
-        creatorId: ME.id,
-        status: "active" as const,
-        occurredOn: "2026-01-02",
-        createdAt: "2026-01-02T00:00:00.000Z",
-        versionNo: 1,
-        title: "Almoço",
-        merchantName: null,
-        expenseType: "single_amount" as const,
-        totalCents: 5000,
-        myShareCents: 2500,
-        myPaidCents: 5000,
-        participantCount: 2,
-      };
-
-      const detail = {
-        expense: {
-          id: "exp-1",
-          groupId: "g1",
-          creatorId: ME.id,
-          status: "active" as const,
-          currentVersionNo: 1,
-          occurredOn: "2026-01-02",
-          createdAt: "2026-01-02T00:00:00.000Z",
-          deletedAt: null,
-          deletedBy: null,
-        },
-        current: {
-          expenseId: "exp-1",
-          versionNo: 1,
-          authorId: ME.id,
-          createdAt: "2026-01-02T00:00:00.000Z",
-          ...HEADER,
-          payload: PAYLOAD,
-          changeSummary: null,
-        },
-        versions: [],
-        participants: [],
-        group: { id: "g1", name: "Viagem", kind: "group" as const },
-      };
-
-      useAppStore.setState({
-        hydrated: true,
-        me: ME,
-        groups: { g1 },
-        groupOrder: ["g1"],
-        expenseLists: { g1: { ids: ["exp-1"], cursor: null, complete: true, total: null } },
-        expenses: { "exp-1": summary },
-        expenseDetails: { "exp-1": detail },
-        activity: { items: [], oldestId: null, complete: false, read: { status: "idle" }, readIds: [], dismissedIds: [] },
-        conversations: {},
-        lastBootstrapAt: "2026-01-01T00:00:00.000Z",
-      });
-
-      vi.mocked(rpc).mockResolvedValueOnce({
-        groupId: "g1",
-        expenseId: "exp-1",
-        versionNo: 1,
-        ledgerVersion: 3,
-        eventId: 60,
-      });
-
-      await deleteExpense("exp-1");
-
-      expect(useAppStore.getState().expenses["exp-1"]?.status).toBe("deleted");
-      expect(useAppStore.getState().groups.g1?.balances).toEqual([]);
-
-      vi.mocked(rpc).mockResolvedValueOnce({
-        groupId: "g1",
-        expenseId: "exp-1",
-        versionNo: 1,
-        ledgerVersion: 4,
-        eventId: 61,
-      });
-
-      await restoreExpense("exp-1");
-
-      expect(useAppStore.getState().expenses["exp-1"]?.status).toBe("active");
-      const meBalance = useAppStore.getState().groups.g1?.balances.find((b) => b.participantId === ME.id);
-      expect(meBalance?.netCents).toBe(2500);
-    });
-
-    it("attributes the optimistic delete to the viewer before the RPC resolves", async () => {
-      const detail = {
-        expense: {
-          id: "exp-1",
-          groupId: "g1",
-          creatorId: ME.id,
-          status: "active" as const,
-          currentVersionNo: 1,
-          occurredOn: "2026-01-02",
-          createdAt: "2026-01-02T00:00:00.000Z",
-          deletedAt: null,
-          deletedBy: null,
-        },
-        current: {
-          expenseId: "exp-1",
-          versionNo: 1,
-          authorId: ME.id,
-          createdAt: "2026-01-02T00:00:00.000Z",
-          ...HEADER,
-          payload: PAYLOAD,
-          changeSummary: null,
-        },
-        versions: [],
-        participants: [],
-        group: { id: "g1", name: "Viagem", kind: "group" as const },
-      };
-
-      useAppStore.setState({ hydrated: true, me: ME, expenseDetails: { "exp-1": detail } });
-
-      const { promise: pendingRpc, resolve: resolveRpc } = Promise.withResolvers<MutationAck>();
-      vi.mocked(rpc).mockImplementationOnce(() => pendingRpc);
-
-      const pending = deleteExpense("exp-1");
-
-      const expense = useAppStore.getState().expenseDetails["exp-1"]?.expense;
-      expect(expense?.status).toBe("deleted");
-      expect(expense?.deletedBy).toBe(ME.id);
-      expect(expense?.deletedAt).toEqual(expect.any(String));
-
-      resolveRpc({ groupId: "g1", ledgerVersion: 2, eventId: 60 });
-      await pending;
-    });
-
-    it("clears the optimistic restore attribution and restores it verbatim on rollback", async () => {
-      const deletedAt = "2026-01-03T00:00:00.000Z";
-      const detail = {
-        expense: {
-          id: "exp-1",
-          groupId: "g1",
-          creatorId: ME.id,
-          status: "deleted" as const,
-          currentVersionNo: 1,
-          occurredOn: "2026-01-02",
-          createdAt: "2026-01-02T00:00:00.000Z",
-          deletedAt,
-          deletedBy: USER_2.id,
-        },
-        current: {
-          expenseId: "exp-1",
-          versionNo: 1,
-          authorId: ME.id,
-          createdAt: "2026-01-02T00:00:00.000Z",
-          ...HEADER,
-          payload: PAYLOAD,
-          changeSummary: null,
-        },
-        versions: [],
-        participants: [],
-        group: { id: "g1", name: "Viagem", kind: "group" as const },
-      };
-
-      useAppStore.setState({ hydrated: true, me: ME, expenseDetails: { "exp-1": detail } });
-
-      const { promise: pendingRpc, reject: rejectRpc } = Promise.withResolvers<MutationAck>();
-      vi.mocked(rpc).mockImplementationOnce(() => pendingRpc);
-
-      const pending = restoreExpense("exp-1");
-      await Promise.resolve();
-
-      const expense = useAppStore.getState().expenseDetails["exp-1"]?.expense;
-      expect(expense?.status).toBe("active");
-      expect(expense?.deletedBy).toBeNull();
-      expect(expense?.deletedAt).toBeNull();
-
-      rejectRpc(new LedgerError("stale_version"));
-      await expect(pending).rejects.toBeInstanceOf(LedgerError);
-
-      expect(useAppStore.getState().expenseDetails["exp-1"]).toBe(detail);
-      expect(useAppStore.getState().expenseDetails["exp-1"]?.expense.deletedBy).toBe(USER_2.id);
-      expect(useAppStore.getState().expenseDetails["exp-1"]?.expense.deletedAt).toBe(deletedAt);
     });
   });
 
