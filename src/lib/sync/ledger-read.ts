@@ -1,0 +1,382 @@
+import { equalBytes, fromPgBytea } from "@/lib/e2ee/bytes";
+import { getVerificationPin, setVerificationPin } from "@/lib/e2ee/keystore";
+import {
+  openExpenseContent,
+  openExpenseMoney,
+  openSettlement,
+  verifyExpenseChain,
+  verifySettlementVoid,
+  type ExpenseEnvelope,
+} from "@/lib/ledger/facts/envelope";
+import { applyFacts, emptyGroupLedgerState } from "@/lib/ledger/facts/fold";
+import type {
+  ContentV1,
+  DecryptedExpenseVersion,
+  DecryptedFact,
+} from "@/lib/ledger/facts/types";
+import { getAuthGeneration, rpc } from "./client";
+import { LedgerError } from "./errors";
+import { epochKey, fetchDirectoryRows } from "./keys";
+import {
+  FOLD_VERSION,
+  loadExpenseEnvelopes,
+  loadGroupLedger,
+  saveContents,
+  saveGroupLedger,
+  type CachedContent,
+  type CachedFact,
+  type CachedGroupLedger,
+} from "./ledger-cache";
+import {
+  decodeExpenseHistory,
+  decodeGroupExpenseContents,
+  decodeLedgerSince,
+  decodeMyExpenseContents,
+  toCachedFacts,
+  toExpenseEnvelope,
+  type GroupExpenseContentRow,
+} from "./ledger-wire";
+
+const LEDGER_PAGE_LIMIT = 500;
+const EXPENSE_CONTENTS_PAGE_LIMIT = 30;
+const MY_EXPENSE_CONTENTS_PAGE_LIMIT = 50;
+
+export type ExpenseContentsCursor = { createdAt: string; id: string };
+
+export type ExpenseContentsPage = {
+  contents: Map<string, ContentV1>;
+  nextCursor: ExpenseContentsCursor | null;
+};
+
+export type ExpenseHistory = {
+  versions: DecryptedExpenseVersion[];
+  contents: Map<number, ContentV1>;
+  contentHashes: Map<number, Uint8Array>;
+  chainValid: boolean;
+};
+
+type AuthorKeyRef = { authorId: string; authorGeneration: number };
+
+const authorKeyCache = new Map<string, { authGeneration: number; identityPublicRaw: Uint8Array }>();
+
+const groupSyncsInFlight = new Map<string, Promise<CachedGroupLedger>>();
+
+function authorCacheKey(author: AuthorKeyRef): string {
+  return `${author.authorId}:${author.authorGeneration}`;
+}
+
+function factSeq(fact: CachedFact): number {
+  return fact.kind === "membership" || fact.kind === "guest_claim" ? fact.seq : fact.envelope.seq;
+}
+
+function factAuthor(fact: CachedFact): AuthorKeyRef | null {
+  return fact.kind === "membership" || fact.kind === "guest_claim"
+    ? null
+    : { authorId: fact.envelope.authorId, authorGeneration: fact.envelope.authorGeneration };
+}
+
+async function resolveAuthorKeys(authors: readonly AuthorKeyRef[]): Promise<Map<string, Uint8Array>> {
+  const auth = getAuthGeneration();
+  const resolved = new Map<string, Uint8Array>();
+  const missing = new Map<string, AuthorKeyRef>();
+  for (const author of authors) {
+    const cacheKey = authorCacheKey(author);
+    const cached = authorKeyCache.get(cacheKey);
+    if (cached !== undefined && cached.authGeneration === auth) {
+      resolved.set(cacheKey, cached.identityPublicRaw);
+      continue;
+    }
+    authorKeyCache.delete(cacheKey);
+    missing.set(cacheKey, author);
+  }
+  if (missing.size === 0) return resolved;
+  const authorIds = [...new Set([...missing.values()].map((author) => author.authorId))];
+  const rows = await fetchDirectoryRows(authorIds);
+  const encodedByKey = new Map<string, string>();
+  for (const row of rows) {
+    encodedByKey.set(`${row.userId}:${row.generation}`, row.identityPublicKey);
+  }
+  for (const [cacheKey, author] of missing) {
+    const encoded = encodedByKey.get(cacheKey);
+    if (encoded === undefined) continue;
+    const identityPublicRaw = fromPgBytea(encoded);
+    const pin = await getVerificationPin(author.authorId, author.authorGeneration);
+    if (pin !== null && !equalBytes(pin.identityPublicRaw, identityPublicRaw)) {
+      continue;
+    }
+    if (pin === null && getAuthGeneration() === auth) {
+      await setVerificationPin({
+        userId: author.authorId,
+        generation: author.authorGeneration,
+        identityPublicRaw,
+      });
+    }
+    resolved.set(cacheKey, identityPublicRaw);
+    if (getAuthGeneration() === auth) {
+      authorKeyCache.set(cacheKey, { authGeneration: auth, identityPublicRaw });
+    }
+  }
+  return resolved;
+}
+
+async function openFact(
+  groupId: string,
+  fact: CachedFact,
+  authorKeys: Map<string, Uint8Array>,
+): Promise<DecryptedFact | null> {
+  switch (fact.kind) {
+    case "membership":
+    case "guest_claim":
+      return fact;
+    case "expense_version":
+    case "settlement": {
+      const epochKeyValue = await epochKey(groupId, fact.envelope.epoch);
+      if (!epochKeyValue) return null;
+      const author = authorKeys.get(
+        authorCacheKey({
+          authorId: fact.envelope.authorId,
+          authorGeneration: fact.envelope.authorGeneration,
+        }),
+      );
+      if (!author) return null;
+      return fact.kind === "expense_version"
+        ? openExpenseMoney(fact.envelope, epochKeyValue, author)
+        : openSettlement(fact.envelope, epochKeyValue, author);
+    }
+    case "settlement_void": {
+      const author = authorKeys.get(
+        authorCacheKey({
+          authorId: fact.envelope.authorId,
+          authorGeneration: fact.envelope.authorGeneration,
+        }),
+      );
+      if (!author) return null;
+      const signatureValid = await verifySettlementVoid(fact.envelope, author);
+      return {
+        kind: "settlement_void",
+        seq: fact.envelope.seq,
+        groupId: fact.envelope.groupId,
+        settlementId: fact.envelope.settlementId,
+        authorId: fact.envelope.authorId,
+        authorGeneration: fact.envelope.authorGeneration,
+        signatureValid,
+        createdAt: fact.envelope.createdAt,
+      };
+    }
+  }
+}
+
+async function runGroupSync(groupId: string, minSeq: number | null): Promise<CachedGroupLedger> {
+  const auth = getAuthGeneration();
+  const cached = await loadGroupLedger(groupId);
+  if (getAuthGeneration() !== auth) {
+    return cached ?? emptyEntry(groupId);
+  }
+  let entry = cached ?? emptyEntry(groupId);
+  let afterSeq = entry.blockedAtSeq !== null ? entry.blockedAtSeq - 1 : entry.lastSeq;
+  for (;;) {
+    const page = await rpc(
+      "get_ledger_since",
+      { p_group_id: groupId, p_after_seq: afterSeq, p_limit: LEDGER_PAGE_LIMIT },
+      decodeLedgerSince,
+    );
+    if (getAuthGeneration() !== auth) return entry;
+    const facts = await toCachedFacts(page.facts);
+    const authorKeys = await resolveAuthorKeys(
+      facts.flatMap((fact): AuthorKeyRef[] => {
+        const author = factAuthor(fact);
+        return author === null ? [] : [author];
+      }),
+    );
+    if (getAuthGeneration() !== auth) return entry;
+    const opened: DecryptedFact[] = [];
+    const folded: CachedFact[] = [];
+    let blockedAtSeq: number | null = null;
+    for (const fact of facts) {
+      const decrypted = await openFact(groupId, fact, authorKeys);
+      if (decrypted === null) {
+        blockedAtSeq = factSeq(fact);
+        break;
+      }
+      opened.push(decrypted);
+      folded.push(fact);
+    }
+    entry = {
+      foldVersion: FOLD_VERSION,
+      groupId,
+      lastSeq: opened.length === 0 ? entry.lastSeq : opened[opened.length - 1].seq,
+      state: applyFacts(entry.state, opened),
+      blockedAtSeq,
+    };
+    if (getAuthGeneration() !== auth) return entry;
+    await saveGroupLedger(entry, folded);
+    if (blockedAtSeq !== null || page.facts.length === 0 || !page.hasMore) break;
+    if (minSeq !== null && entry.lastSeq >= minSeq) break;
+    afterSeq = entry.lastSeq;
+  }
+  return entry;
+}
+
+function emptyEntry(groupId: string): CachedGroupLedger {
+  return { foldVersion: FOLD_VERSION, groupId, lastSeq: 0, state: emptyGroupLedgerState(groupId), blockedAtSeq: null };
+}
+
+function enqueueGroupSync(groupId: string, minSeq: number | null): Promise<CachedGroupLedger> {
+  const auth = getAuthGeneration();
+  const key = `${auth}:${groupId}`;
+  const previous = groupSyncsInFlight.get(key);
+  const sync = (async (): Promise<CachedGroupLedger> => {
+    if (previous !== undefined) {
+      const prior = await previous;
+      if (getAuthGeneration() !== auth) return prior;
+      if (minSeq === null || prior.lastSeq >= minSeq) return prior;
+    }
+    return await runGroupSync(groupId, minSeq);
+  })();
+  groupSyncsInFlight.set(key, sync);
+  sync
+    .finally(() => {
+      if (groupSyncsInFlight.get(key) === sync) groupSyncsInFlight.delete(key);
+    })
+    .catch(() => undefined);
+  return sync;
+}
+
+export function syncGroupLedger(groupId: string): Promise<CachedGroupLedger> {
+  return enqueueGroupSync(groupId, null);
+}
+
+export function syncGroupLedgerThrough(groupId: string, minSeq: number): Promise<CachedGroupLedger> {
+  return enqueueGroupSync(groupId, minSeq);
+}
+
+async function openContentRows<Row extends GroupExpenseContentRow>(
+  rows: readonly Row[],
+  groupIdOf: (row: Row) => string,
+): Promise<{ saved: CachedContent[]; contents: Map<string, ContentV1> }> {
+  const saved: CachedContent[] = [];
+  const contents = new Map<string, ContentV1>();
+  for (const row of rows) {
+    const envelopes = await loadExpenseEnvelopes(row.expenseId);
+    const envelope = envelopes.find((candidate) => candidate.versionNo === row.versionNo);
+    if (envelope === undefined) continue;
+    const epochKeyValue = await epochKey(groupIdOf(row), row.epoch);
+    if (!epochKeyValue) continue;
+    try {
+      const content = await openExpenseContent(envelope, row.contentCt, epochKeyValue);
+      contents.set(row.expenseId, content);
+      saved.push({ groupId: groupIdOf(row), expenseId: row.expenseId, versionNo: row.versionNo, content });
+    } catch {
+      // A row whose ciphertext fails the attested hash or canonical decode
+      // stays out of the page instead of poisoning the cursor.
+    }
+  }
+  return { saved, contents };
+}
+
+function nextCursorOf(rows: readonly GroupExpenseContentRow[], limit: number): ExpenseContentsCursor | null {
+  if (rows.length < limit) return null;
+  const last = rows[rows.length - 1];
+  return { createdAt: last.createdAt, id: last.expenseId };
+}
+
+export async function loadExpenseContents(
+  groupId: string,
+  cursor?: ExpenseContentsCursor,
+): Promise<ExpenseContentsPage> {
+  const auth = getAuthGeneration();
+  const rows = await rpc(
+    "get_expense_contents",
+    {
+      p_group_id: groupId,
+      ...(cursor === undefined
+        ? {}
+        : { p_before_created_at: cursor.createdAt, p_before_id: cursor.id }),
+      p_limit: EXPENSE_CONTENTS_PAGE_LIMIT,
+    },
+    decodeGroupExpenseContents,
+  );
+  const decoded = await openContentRows(rows, () => groupId);
+  if (decoded.saved.length > 0 && getAuthGeneration() === auth) {
+    await saveContents(decoded.saved);
+  }
+  return { contents: decoded.contents, nextCursor: nextCursorOf(rows, EXPENSE_CONTENTS_PAGE_LIMIT) };
+}
+
+export async function loadMyExpenseContents(cursor?: ExpenseContentsCursor): Promise<ExpenseContentsPage> {
+  const auth = getAuthGeneration();
+  const rows = await rpc(
+    "get_my_expense_contents",
+    {
+      ...(cursor === undefined
+        ? {}
+        : { p_before_created_at: cursor.createdAt, p_before_id: cursor.id }),
+      p_limit: MY_EXPENSE_CONTENTS_PAGE_LIMIT,
+    },
+    decodeMyExpenseContents,
+  );
+  const decoded = await openContentRows(rows, (row) => row.groupId);
+  if (decoded.saved.length > 0 && getAuthGeneration() === auth) {
+    await saveContents(decoded.saved);
+  }
+  return { contents: decoded.contents, nextCursor: nextCursorOf(rows, MY_EXPENSE_CONTENTS_PAGE_LIMIT) };
+}
+
+function unverifiedExpenseVersion(envelope: ExpenseEnvelope): DecryptedExpenseVersion {
+  return {
+    kind: "expense_version",
+    seq: envelope.seq,
+    groupId: envelope.groupId,
+    expenseId: envelope.expenseId,
+    versionNo: envelope.versionNo,
+    authorId: envelope.authorId,
+    authorGeneration: envelope.authorGeneration,
+    epoch: envelope.epoch,
+    schemaVersion: envelope.schemaVersion,
+    lifecycle: envelope.lifecycle,
+    participantUserIds: envelope.participantUserIds,
+    money: null,
+    moneyJson: null,
+    signatureValid: false,
+    createdAt: envelope.createdAt,
+  };
+}
+
+export async function loadExpenseHistory(expenseId: string): Promise<ExpenseHistory> {
+  const rows = await rpc("get_expense_history", { p_expense_id: expenseId }, decodeExpenseHistory);
+  const entries = await Promise.all(
+    rows.map(async (row) => ({ envelope: await toExpenseEnvelope(row), contentCt: row.contentCt })),
+  );
+  entries.sort((a, b) => a.envelope.versionNo - b.envelope.versionNo);
+  const authorKeys = await resolveAuthorKeys(
+    entries.map(({ envelope }) => ({
+      authorId: envelope.authorId,
+      authorGeneration: envelope.authorGeneration,
+    })),
+  );
+  const versions: DecryptedExpenseVersion[] = [];
+  const contents = new Map<number, ContentV1>();
+  const contentHashes = new Map<number, Uint8Array>();
+  for (const entry of entries) {
+    const { envelope } = entry;
+    const epochKeyValue = await epochKey(envelope.groupId, envelope.epoch);
+    if (!epochKeyValue) throw new LedgerError("group_locked");
+    const author = authorKeys.get(
+      authorCacheKey({ authorId: envelope.authorId, authorGeneration: envelope.authorGeneration }),
+    );
+    const version = author === undefined
+      ? unverifiedExpenseVersion(envelope)
+      : await openExpenseMoney(envelope, epochKeyValue, author);
+    versions.push(version);
+    contentHashes.set(envelope.versionNo, envelope.contentHash);
+    if (version.signatureValid) {
+      try {
+        contents.set(envelope.versionNo, await openExpenseContent(envelope, entry.contentCt, epochKeyValue));
+      } catch {
+        // Tampered or undecodable content keeps the version without display data.
+      }
+    }
+  }
+  const chainValid = await verifyExpenseChain(entries.map(({ envelope }) => envelope));
+  return { versions, contents, contentHashes, chainValid };
+}
