@@ -791,6 +791,81 @@ export class SeedHelper {
     );
   }
 
+  // Structural columns only: money stays sealed in encrypted mode.
+  async expenseIds(groupId: string): Promise<string[]> {
+    const { data, error } = this.encrypted
+      ? await this.admin.from("ledger_expenses").select("id").eq("group_id", groupId).order("created_at")
+      : await this.admin.from("expenses").select("id").eq("group_id", groupId).order("created_at");
+    if (error) throw new Error(`SeedHelper.expenseIds: ${error.message}`);
+    return data.map((row) => row.id);
+  }
+
+  async expenseVersionNos(expenseId: string): Promise<number[]> {
+    const { data, error } = this.encrypted
+      ? await this.admin
+          .from("ledger_expense_versions")
+          .select("version_no")
+          .eq("expense_id", expenseId)
+          .order("version_no")
+      : await this.admin
+          .from("expense_versions")
+          .select("version_no")
+          .eq("expense_id", expenseId)
+          .order("version_no");
+    if (error) throw new Error(`SeedHelper.expenseVersionNos: ${error.message}`);
+    return data.map((row) => row.version_no);
+  }
+
+  async settlementIds(groupId: string): Promise<string[]> {
+    const { data, error } = this.encrypted
+      ? await this.admin.from("ledger_settlements").select("id").eq("group_id", groupId)
+      : await this.admin.from("settlements").select("id").eq("group_id", groupId);
+    if (error) throw new Error(`SeedHelper.settlementIds: ${error.message}`);
+    return data.map((row) => row.id);
+  }
+
+  async settlementIdsForOperation(operationId: string): Promise<string[]> {
+    const { data, error } = this.encrypted
+      ? await this.admin.from("ledger_settlements").select("id").eq("operation_id", operationId)
+      : await this.admin.from("settlements").select("id").eq("operation_id", operationId);
+    if (error) throw new Error(`SeedHelper.settlementIdsForOperation: ${error.message}`);
+    return data.map((row) => row.id);
+  }
+
+  async groupEvents(
+    groupId: string,
+    kinds: Database["public"]["Enums"]["event_kind"][],
+  ): Promise<
+    Array<{ id: number; kind: string; expenseId: string | null; settlementId: string | null }>
+  > {
+    if (this.encrypted) {
+      const { data, error } = await this.admin
+        .from("group_events")
+        .select("id, kind, ledger_expense_id, ledger_settlement_id")
+        .eq("group_id", groupId)
+        .in("kind", kinds);
+      if (error) throw new Error(`SeedHelper.groupEvents: ${error.message}`);
+      return data.map((row) => ({
+        id: row.id,
+        kind: row.kind,
+        expenseId: row.ledger_expense_id,
+        settlementId: row.ledger_settlement_id,
+      }));
+    }
+    const { data, error } = await this.admin
+      .from("group_events")
+      .select("id, kind, expense_id, settlement_id")
+      .eq("group_id", groupId)
+      .in("kind", kinds);
+    if (error) throw new Error(`SeedHelper.groupEvents: ${error.message}`);
+    return data.map((row) => ({
+      id: row.id,
+      kind: row.kind,
+      expenseId: row.expense_id,
+      settlementId: row.settlement_id,
+    }));
+  }
+
   async ledgerProjection(actorId: string, groupId: string): Promise<ActorProjection> {
     if (!this.encrypted) throw new Error("ledgerProjection requires encrypted fixtures");
     return this.encrypted.ledgerProjection(actorId, groupId);

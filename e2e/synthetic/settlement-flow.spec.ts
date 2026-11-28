@@ -7,7 +7,6 @@ test.describe("Settlement Flow", () => {
     seed,
     loginAs,
     newSession,
-    adminClient,
   }) => {
     const alice = await seed.createUser({ name: "Alice Settle" });
     const bob = await seed.createUser({ name: "Bob Settle" });
@@ -70,11 +69,7 @@ test.describe("Settlement Flow", () => {
         fromId: transfer.fromId, toUserId: transfer.toId, amountCents: transfer.amountCents, allowOverpay: false,
       });
 
-      const { data: recorded } = await adminClient
-        .from("settlements")
-        .select("id")
-        .eq("operation_id", operationId);
-      expect(recorded).toEqual([{ id: settlementId }]);
+      expect(await seed.settlementIdsForOperation(operationId)).toEqual([settlementId]);
     }
 
     expect(await seed.getBalances(alice.id, group.id)).toEqual([]);

@@ -32,7 +32,6 @@ test.describe("DM settlements", () => {
 
   test("recording applies the payment to balances immediately", async ({
     seed,
-    adminClient,
   }) => {
     const alice = await seed.createUser({ name: "Alice DM RPC" });
     const bob = await seed.createUser({ name: "Bob DM RPC" });
@@ -56,9 +55,7 @@ test.describe("DM settlements", () => {
       operationId, settlementId: operationId, groupId: dm.id, fromKind: "user",
       fromId: alice.id, toUserId: bob.id, amountCents: 2500, allowOverpay: false,
     });
-    const { data: settlements } = await adminClient
-      .from("settlements").select("id").eq("group_id", dm.id);
-    expect(settlements).toEqual([{ id: settlementId }]);
+    expect(await seed.settlementIds(dm.id)).toEqual([settlementId]);
     expect(await seed.getSettlement(bob.id, dm.id, settlementId)).toMatchObject({
       fromId: alice.id, toUserId: bob.id, amountCents: 2500, voided: false,
     });
@@ -71,12 +68,8 @@ test.describe("DM settlements", () => {
     expect(await netFor(alice.id)).toBe(-2500);
     expect(await netFor(bob.id)).toBe(2500);
 
-    const { data: events } = await adminClient
-      .from("group_events")
-      .select("kind")
-      .eq("group_id", dm.id)
-      .in("kind", ["settlement_recorded", "settlement_voided"]);
-    expect((events ?? []).map((e) => e.kind).sort()).toEqual([
+    const events = await seed.groupEvents(dm.id, ["settlement_recorded", "settlement_voided"]);
+    expect(events.map((e) => e.kind).sort()).toEqual([
       "settlement_recorded",
       "settlement_voided",
     ]);
@@ -85,7 +78,6 @@ test.describe("DM settlements", () => {
   test("reconciles a committed payment after the first response is lost", async ({
     page,
     seed,
-    adminClient,
     loginAs,
   }) => {
     const alice = await seed.createUser({ name: "Alice Response Loss" });
@@ -127,35 +119,20 @@ test.describe("DM settlements", () => {
     // settlement must survive exactly once.
     await expect
       .poll(
-        async () => {
-          const { data } = await adminClient
-            .from("settlements")
-            .select("id")
-            .eq("group_id", dm.id);
-          return data?.length ?? 0;
-        },
+        async () => (await seed.settlementIds(dm.id)).length,
         { timeout: 10000 },
       )
       .toBe(1);
 
-    const { data: settlements, error: settlementsError } = await adminClient
-      .from("settlements")
-      .select("id")
-      .eq("group_id", dm.id);
-    expect(settlementsError).toBeNull();
-    expect(settlements).toHaveLength(1);
-    const settlementId = settlements?.[0]?.id;
+    const settlementIds = await seed.settlementIds(dm.id);
+    expect(settlementIds).toHaveLength(1);
+    const settlementId = settlementIds[0];
     if (typeof settlementId !== "string") throw new Error("No recorded payment");
     expect(await seed.getSettlement(alice.id, dm.id, settlementId)).toMatchObject({
       fromId: alice.id, toUserId: bob.id, amountCents: 2500, voided: false,
     });
 
-    const { data: events, error: eventsError } = await adminClient
-      .from("group_events")
-      .select("id")
-      .eq("group_id", dm.id)
-      .eq("kind", "settlement_recorded");
-    expect(eventsError).toBeNull();
+    const events = await seed.groupEvents(dm.id, ["settlement_recorded"]);
     expect(events).toHaveLength(1);
 
     const netFor = async (userId: string) => (await seed.getBalances(userId, dm.id))
