@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { isIntegrationTestReady, untrackTestGroup } from "@/test/integration-setup";
-import { decodeGroupEvents, decodeInviteLink, decodeInvitePreview, decodeMutationAck } from "@/lib/ledger/decode";
+import { decodeLedgerEvents, decodeInviteLink, decodeInvitePreview, decodeMutationAck } from "@/lib/ledger/decode";
 import { decodeGroupLedgerMetadata, decodeLedgerBootstrap } from "@/lib/ledger/decode-group-overview";
 import type { Database } from "@/types/database";
 import { createKeyedGroup, expenseFact, lunchExpense, payment, splitExpense } from "@/test/e2ee-actor-fixtures";
@@ -1280,10 +1280,10 @@ WHERE (
         const m5 = g5?.members.find((m) => m.userId === u5.id);
         expect(m5?.status).toBe("accepted");
 
-        const act5 = await rpcDecoded(c5, "get_activity", {
+        const act5 = await rpcDecoded(c5, "get_ledger_activity", {
           p_before_id: Number.MAX_SAFE_INTEGER,
           p_limit: 50,
-        }, decodeGroupEvents);
+        }, decodeLedgerEvents);
         const joinEvent = act5.find(
           (e) =>
             e.groupId === groupId &&

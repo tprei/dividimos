@@ -6,7 +6,7 @@ import type { ValidationResult } from "@/lib/expense-money";
 import type { WireIssue } from "@/types/ledger";
 import { encryptPixKey } from "@/lib/crypto";
 import {
-  decodeConversation,
+  decodeLedgerConversation,
   decodeMe,
   decodeUserProfile,
 } from "@/lib/ledger/decode";
@@ -893,11 +893,11 @@ describe.skipIf(!isIntegrationTestReady)("users.is_bot", () => {
     });
     expect(sendError).toBeNull();
 
-    const { data, error } = await viewerClient.rpc("get_conversation", {
+    const { data, error } = await viewerClient.rpc("get_ledger_conversation", {
       p_group_id: groupId,
     });
     expect(error).toBeNull();
-    const conversation = must(decodeConversation(data));
+    const conversation = must(decodeLedgerConversation(data));
     const message = conversation.messages.find((m) => m.content === "oi");
     expect(message).toBeDefined();
     expect(message!.sender?.isBot).toBe(true);

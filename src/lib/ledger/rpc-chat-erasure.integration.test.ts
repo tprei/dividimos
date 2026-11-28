@@ -12,6 +12,7 @@ import {
   type TestUser,
 } from "@/test/integration-helpers";
 import { decodeGroupLedgerMetadata } from "@/lib/ledger/decode-group-overview";
+import { decodeLedgerConversation } from "@/lib/ledger/decode";
 
 interface UserProfile {
   id: string;
@@ -30,13 +31,6 @@ interface ChatMessage {
   erased: boolean;
   createdAt: string;
   sender: UserProfile;
-}
-
-interface ConversationEnvelope {
-  messages: ChatMessage[];
-  messageCursor: { createdAt: string; id: string } | null;
-  messagesComplete: boolean;
-  readWatermark: { lastReadAt: string; lastReadMessageId: string } | null;
 }
 
 type RpcResult<T> = { data: T | null; error: { message: string } | null };
@@ -95,10 +89,11 @@ describe.skipIf(!isIntegrationTestReady)("chat erasure", () => {
   });
 
   it("erases text without changing message identity, order, or read watermark", async () => {
-    const before = await rpcOk<ConversationEnvelope>(
+    const before = await rpcDecoded(
       authenticateAs(alice),
-      "get_conversation",
+      "get_ledger_conversation",
       { p_group_id: groupId, p_limit: 1 },
+      decodeLedgerConversation,
     );
     expect(before.messageCursor).not.toBeNull();
 
@@ -114,10 +109,11 @@ describe.skipIf(!isIntegrationTestReady)("chat erasure", () => {
     expect(erased.senderId).toBe(alice.id);
     expect(erased.sender).toMatchObject({ id: alice.id });
 
-    const after = await rpcOk<ConversationEnvelope>(
+    const after = await rpcDecoded(
       authenticateAs(alice),
-      "get_conversation",
+      "get_ledger_conversation",
       { p_group_id: groupId, p_limit: 1 },
+      decodeLedgerConversation,
     );
 
     expect(after.messages).toHaveLength(1);
@@ -204,15 +200,16 @@ describe.skipIf(!isIntegrationTestReady)("chat erasure", () => {
     expect(retry.erased).toBe(true);
     expect(retry.content).toBeNull();
 
-    const history = await rpcOk<ConversationEnvelope>(
+    const history = await rpcDecoded(
       authenticateAs(bob),
-      "get_conversation",
+      "get_ledger_conversation",
       { p_group_id: groupId, p_limit: 50 },
+      decodeLedgerConversation,
     );
     expect(history.messages.find((m) => m.id === second.id)?.erased).toBe(true);
 
     const code = await expectRpcError(
-      authenticateAs(outsider).rpc("get_conversation", {
+      authenticateAs(outsider).rpc("get_ledger_conversation", {
         p_group_id: groupId,
         p_limit: 50,
       }),

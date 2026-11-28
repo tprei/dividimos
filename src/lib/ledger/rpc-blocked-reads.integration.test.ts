@@ -6,26 +6,21 @@ import { createKeyedGroup, expenseFact, lunchExpense, payment, paymentFact } fro
 import {
   authenticateAs,
   createE2eeActor,
-  createExpense,
   createGroupArgs,
   createGroupWithMembers,
   createTestUsers,
-  equalSplitPayload,
   expectRpcError,
-  getBalances,
   rpcDecoded,
   withPg,
-  type TestUser,
 } from "@/test/integration-helpers";
 import { actorRpcValue } from "@/test/e2ee-actor-rpc";
-import { decodeConversation, decodeLedgerConversation } from "@/lib/ledger/decode";
+import { decodeLedgerConversation } from "@/lib/ledger/decode";
 import {
   decodeGroupLedgerMetadata,
-  decodeGroupOverviewV2,
   decodeLedgerBootstrap,
 } from "@/lib/ledger/decode-group-overview";
 import type { Database } from "@/types/database";
-import type { ChatMessage, Conversation, GroupLedgerMetadata, GroupSnapshot } from "@/types/ledger";
+import type { ChatMessage, LedgerConversation } from "@/types/ledger";
 
 type RpcResult<T> = { data: T | null; error: { message: string } | null };
 
@@ -46,32 +41,17 @@ async function conversation(
   groupId: string,
   before?: { createdAt: string; id: string },
   limit = 50,
-  read: "get_conversation" | "get_conversation_v2" = "get_conversation",
-): Promise<Conversation> {
+): Promise<LedgerConversation> {
   return rpcDecoded(
     client,
-    read,
+    "get_ledger_conversation",
     {
       p_group_id: groupId,
       p_message_before_created_at: before?.createdAt,
       p_message_before_id: before?.id,
-      p_event_before_created_at: undefined,
-      p_event_before_id: undefined,
       p_limit: limit,
     },
-    decodeConversation,
-  );
-}
-
-async function snapshot(
-  client: SupabaseClient,
-  groupId: string,
-): Promise<GroupSnapshot> {
-  return rpcDecoded(
-    client,
-    "get_group_overview_v2",
-    { p_group_id: groupId },
-    decodeGroupOverviewV2,
+    decodeLedgerConversation,
   );
 }
 
@@ -110,49 +90,16 @@ async function seedMessage(
   return { id, senderId, createdAt };
 }
 
-type ChatReads = {
-  name: string;
-  group: (owner: TestUser, members: TestUser[], name: string) => Promise<string>;
-  expense: (payer: TestUser, groupId: string, memberIds: string[]) => Promise<unknown>;
-  conversation: (
-    client: SupabaseClient<Database>, groupId: string, before?: { createdAt: string; id: string }, limit?: number,
-  ) => Promise<Pick<Conversation, "messages" | "messageCursor" | "messagesComplete">>;
-  preview: (
-    client: SupabaseClient<Database>, groupId: string,
-  ) => Promise<Pick<GroupLedgerMetadata, "lastMessage" | "unreadCount" | "lastActivityAt">>;
-};
-
 const ledgerPreview = (client: SupabaseClient<Database>, groupId: string) =>
   rpcDecoded(client, "get_group_ledger_metadata", { p_group_id: groupId }, decodeGroupLedgerMetadata);
 
-const CHAT_READS: ChatReads[] = [
-  {
-    name: "plaintext reads",
-    group: createGroupWithMembers,
-    expense: (payer, groupId, memberIds) =>
-      createExpense(payer, { groupId, totalCents: 4000, payload: equalSplitPayload(memberIds, 4000) }),
-    conversation,
-    preview: ledgerPreview,
-  },
-  {
-    name: "keyed ledger reads",
-    group: (owner, members, name) => createKeyedGroup({ owner, accepted: members, name }),
-    expense: async (payer, groupId, memberIds) =>
-      (await createE2eeActor(payer)).createExpense(lunchExpense(groupId, memberIds)),
-    conversation: (client, groupId, before, limit) => rpcDecoded(client, "get_ledger_conversation", {
-      p_group_id: groupId, p_message_before_created_at: before?.createdAt, p_message_before_id: before?.id, p_limit: limit,
-    }, decodeLedgerConversation),
-    preview: ledgerPreview,
-  },
-];
-
-describe.skipIf(!isIntegrationTestReady).each(CHAT_READS)("blocked chat reads â€” history with $name", (reads) => {
+describe.skipIf(!isIntegrationTestReady)("blocked chat reads â€” history", () => {
   it("hides blocked senders from the blocker but not the reverse viewer or a third member", async () => {
     const [ana, bruno, carol] = await createTestUsers(3);
     const anaClient = authenticateAs(ana);
     const brunoClient = authenticateAs(bruno);
     const carolClient = authenticateAs(carol);
-    const groupId = await reads.group(ana, [bruno, carol], "Grupo leitura");
+    const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno, carol], name: "Grupo leitura" });
 
     await send(anaClient, groupId, "da ana");
     await send(brunoClient, groupId, "do bruno");
@@ -160,25 +107,20 @@ describe.skipIf(!isIntegrationTestReady).each(CHAT_READS)("blocked chat reads â€
 
     await rpcOk(anaClient, "block_user", { p_user_id: bruno.id });
 
-    const seenByAna = await reads.conversation(anaClient, groupId);
+    const seenByAna = await conversation(anaClient, groupId);
     expect(seenByAna.messages.map((message) => message.content)).toEqual([
       "da carol",
       "da ana",
     ]);
-    const seenByAnaV2 = await conversation(anaClient, groupId, undefined, 50, "get_conversation_v2");
-    expect(seenByAnaV2.messages.map((message) => message.content)).toEqual([
-      "da carol",
-      "da ana",
-    ]);
 
-    const seenByBruno = await reads.conversation(brunoClient, groupId);
+    const seenByBruno = await conversation(brunoClient, groupId);
     expect(seenByBruno.messages.map((message) => message.content)).toEqual([
       "da carol",
       "do bruno",
       "da ana",
     ]);
 
-    const seenByCarol = await reads.conversation(carolClient, groupId);
+    const seenByCarol = await conversation(carolClient, groupId);
     expect(seenByCarol.messages.map((message) => message.content)).toEqual([
       "da carol",
       "do bruno",
@@ -189,7 +131,7 @@ describe.skipIf(!isIntegrationTestReady).each(CHAT_READS)("blocked chat reads â€
   it("filters before pagination with equal timestamps and hidden rows across page boundaries", async () => {
     const [ana, bruno] = await createTestUsers(2);
     const anaClient = authenticateAs(ana);
-    const groupId = await reads.group(ana, [bruno], "Grupo paginado");
+    const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno], name: "Grupo paginado" });
 
     const at = new Date("2026-09-20T12:00:00Z");
     const seeded: SeededMessage[] = [];
@@ -206,7 +148,7 @@ describe.skipIf(!isIntegrationTestReady).each(CHAT_READS)("blocked chat reads â€
       .filter((message) => message.senderId === ana.id)
       .map((message) => message.id);
 
-    const page1 = await reads.conversation(anaClient, groupId, undefined, 2);
+    const page1 = await conversation(anaClient, groupId, undefined, 2);
     expect(page1.messages.map((message) => message.id)).toEqual([
       visibleIds[2],
       visibleIds[1],
@@ -215,7 +157,7 @@ describe.skipIf(!isIntegrationTestReady).each(CHAT_READS)("blocked chat reads â€
     expect(page1.messageCursor?.id).toBe(visibleIds[1]);
     expect(page1.messageCursor).not.toBeNull();
 
-    const page2 = await reads.conversation(
+    const page2 = await conversation(
       anaClient,
       groupId,
       page1.messageCursor!,
@@ -227,14 +169,14 @@ describe.skipIf(!isIntegrationTestReady).each(CHAT_READS)("blocked chat reads â€
 
     await rpcOk(anaClient, "unblock_user", { p_user_id: bruno.id });
 
-    const restoredPage1 = await reads.conversation(anaClient, groupId, undefined, 2);
-    const restoredPage2 = await reads.conversation(
+    const restoredPage1 = await conversation(anaClient, groupId, undefined, 2);
+    const restoredPage2 = await conversation(
       anaClient,
       groupId,
       restoredPage1.messageCursor!,
       2,
     );
-    const restoredPage3 = await reads.conversation(
+    const restoredPage3 = await conversation(
       anaClient,
       groupId,
       restoredPage2.messageCursor!,
@@ -254,18 +196,18 @@ describe.skipIf(!isIntegrationTestReady).each(CHAT_READS)("blocked chat reads â€
     const [ana, bruno] = await createTestUsers(2);
     const anaClient = authenticateAs(ana);
     const brunoClient = authenticateAs(bruno);
-    const groupId = await reads.group(ana, [bruno], "Grupo silencioso");
+    const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno], name: "Grupo silencioso" });
 
     await send(brunoClient, groupId, "sÃ³ eu");
 
     await rpcOk(anaClient, "block_user", { p_user_id: bruno.id });
 
-    const seen = await reads.conversation(anaClient, groupId);
+    const seen = await conversation(anaClient, groupId);
     expect(seen.messages).toEqual([]);
     expect(seen.messagesComplete).toBe(true);
     expect(seen.messageCursor).toBeNull();
 
-    const view = await reads.preview(anaClient, groupId);
+    const view = await ledgerPreview(anaClient, groupId);
     expect(view.lastMessage).toBeNull();
     expect(view.unreadCount).toBe(0);
   });
@@ -274,7 +216,7 @@ describe.skipIf(!isIntegrationTestReady).each(CHAT_READS)("blocked chat reads â€
     const [ana, bruno, carol] = await createTestUsers(3);
     const anaClient = authenticateAs(ana);
     const carolClient = authenticateAs(carol);
-    const groupId = await reads.group(ana, [bruno, carol], "Grupo nÃ£o lidas");
+    const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno, carol], name: "Grupo nÃ£o lidas" });
 
     const first = await send(carolClient, groupId, "primeira");
     await rpcOk(anaClient, "mark_read", {
@@ -287,11 +229,11 @@ describe.skipIf(!isIntegrationTestReady).each(CHAT_READS)("blocked chat reads â€
     const brunoSender = authenticateAs(bruno);
     await send(brunoSender, groupId, "terceira");
 
-    const view = await reads.preview(anaClient, groupId);
+    const view = await ledgerPreview(anaClient, groupId);
     expect(view.unreadCount).toBe(1);
     expect(view.lastMessage?.content).toBe("segunda");
 
-    const seen = await reads.conversation(anaClient, groupId);
+    const seen = await conversation(anaClient, groupId);
     expect(seen.messages.map((message) => message.content)).toEqual([
       "segunda",
       "primeira",
@@ -301,9 +243,9 @@ describe.skipIf(!isIntegrationTestReady).each(CHAT_READS)("blocked chat reads â€
   it("chooses the latest visible preview and ignores hidden chat-only activity ordering", async () => {
     const [ana, bruno] = await createTestUsers(2);
     const anaClient = authenticateAs(ana);
-    const groupId = await reads.group(ana, [bruno], "Grupo atividade");
+    const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno], name: "Grupo atividade" });
 
-    await reads.expense(ana, groupId, [ana.id, bruno.id]);
+    await (await createE2eeActor(ana)).createExpense(lunchExpense(groupId, [ana.id, bruno.id]));
 
     await rpcOk(anaClient, "block_user", { p_user_id: bruno.id });
 
@@ -330,53 +272,18 @@ describe.skipIf(!isIntegrationTestReady).each(CHAT_READS)("blocked chat reads â€
     const hiddenAt = new Date("2026-09-21T11:00:00Z");
     await seedMessage(groupId, bruno.id, hiddenAt, 900);
 
-    const view = await reads.preview(anaClient, groupId);
+    const view = await ledgerPreview(anaClient, groupId);
     expect(view.lastMessage?.content).toBe("visÃ­vel");
     expect(view.lastMessage?.senderId).toBe(ana.id);
     expect(new Date(view.lastActivityAt!).getTime()).toBe(visibleAt.getTime());
 
-    const seen = await reads.conversation(anaClient, groupId);
+    const seen = await conversation(anaClient, groupId);
     expect(seen.messages.map((message) => message.content)).toEqual(["visÃ­vel"]);
     expect(seen.messagesComplete).toBe(true);
   });
 });
 
 describe.skipIf(!isIntegrationTestReady)("blocked chat reads â€” finance and invitations", () => {
-  it("preserves financial events balances guests settlements and expense summaries", async () => {
-    const [ana, bruno] = await createTestUsers(2);
-    const anaClient = authenticateAs(ana);
-    const groupId = await createGroupWithMembers(ana, [bruno], "Grupo financeiro");
-
-    const created = await createExpense(ana, {
-      groupId,
-      totalCents: 10000,
-      payload: equalSplitPayload([ana.id, bruno.id], 10000),
-    });
-
-    const balancesBefore = await getBalances(groupId);
-    await rpcOk(anaClient, "block_user", { p_user_id: bruno.id });
-
-    const view = await snapshot(anaClient, groupId);
-    expect(view.expenseCount).toBe(1);
-    expect(view.balances).toEqual(
-      balancesBefore.map((row) => ({
-        kind: row.kind,
-        participantId: row.participant_id,
-        netCents: row.net_cents,
-      })),
-    );
-    expect(view.recentExpenses).toHaveLength(1);
-    expect(view.lastEventId).toBeGreaterThan(0);
-
-    const seen = await conversation(anaClient, groupId);
-    expect(seen.events.length).toBeGreaterThan(0);
-
-    const detail = await rpcOk<unknown>(anaClient, "get_expense", {
-      p_expense_id: created.expenseId,
-    });
-    expect(detail).toBeTruthy();
-  });
-
   it("keeps every member's verified fold, history and events when the blocker hides chat", async () => {
     const [ana, bruno] = await createTestUsers(2);
     const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno] });
@@ -390,6 +297,7 @@ describe.skipIf(!isIntegrationTestReady)("blocked chat reads â€” finance and inv
     const events = async () => (await rpcDecoded(anaActor.client, "get_ledger_conversation", { p_group_id: groupId },
       decodeLedgerConversation)).events;
     const eventsBefore = await events();
+    expect(eventsBefore.map((event) => event.id)).toContain(settled.eventId);
 
     await rpcOk(anaActor.client, "block_user", { p_user_id: bruno.id });
     await send(brunoActor.client, groupId, "nÃ£o aparece");
@@ -429,33 +337,33 @@ describe.skipIf(!isIntegrationTestReady)("blocked chat reads â€” finance and inv
 
     expect(
       await expectRpcError(
-        Promise.resolve(daveClient.rpc("get_conversation", { p_group_id: groupId })),
+        Promise.resolve(daveClient.rpc("get_ledger_conversation", { p_group_id: groupId })),
       ),
     ).toBe("not_a_member");
   });
 });
 
-describe.skipIf(!isIntegrationTestReady).each(CHAT_READS)("blocked chat reads â€” unblock with $name", (reads) => {
+describe.skipIf(!isIntegrationTestReady)("blocked chat reads â€” unblock", () => {
   it("restores history preview and unread calculation after unblock", async () => {
     const [ana, bruno] = await createTestUsers(2);
     const anaClient = authenticateAs(ana);
     const brunoClient = authenticateAs(bruno);
-    const groupId = await reads.group(ana, [bruno], "Grupo retorno");
+    const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno], name: "Grupo retorno" });
 
     await send(brunoClient, groupId, "m1");
     await send(brunoClient, groupId, "m2");
 
     await rpcOk(anaClient, "block_user", { p_user_id: bruno.id });
-    const blocked = await reads.preview(anaClient, groupId);
+    const blocked = await ledgerPreview(anaClient, groupId);
     expect(blocked.lastMessage).toBeNull();
 
     await rpcOk(anaClient, "unblock_user", { p_user_id: bruno.id });
 
-    const restored = await reads.preview(anaClient, groupId);
+    const restored = await ledgerPreview(anaClient, groupId);
     expect(restored.lastMessage?.content).toBe("m2");
     expect(restored.unreadCount).toBe(2);
 
-    const seen = await reads.conversation(anaClient, groupId);
+    const seen = await conversation(anaClient, groupId);
     expect(seen.messages.map((message) => message.content)).toEqual(["m2", "m1"]);
   });
 
@@ -463,7 +371,7 @@ describe.skipIf(!isIntegrationTestReady).each(CHAT_READS)("blocked chat reads â€
     const [ana, bruno] = await createTestUsers(2);
     const anaClient = authenticateAs(ana);
     const brunoClient = authenticateAs(bruno);
-    const groupId = await reads.group(ana, [bruno], "Grupo apagado");
+    const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno], name: "Grupo apagado" });
 
     const message = await send(brunoClient, groupId, "texto pÃºblico");
 
@@ -471,7 +379,7 @@ describe.skipIf(!isIntegrationTestReady).each(CHAT_READS)("blocked chat reads â€
     await rpcOk(anaClient, "unblock_user", { p_user_id: bruno.id });
     await adminClient!.rpc("erase_chat_message", { p_message_id: message.id });
 
-    const seen = await reads.conversation(anaClient, groupId);
+    const seen = await conversation(anaClient, groupId);
     const erased = seen.messages.find((entry) => entry.id === message.id);
     expect(erased?.content).toBeNull();
     expect(erased?.erased).toBe(true);

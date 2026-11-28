@@ -68,19 +68,6 @@ interface RoomsResponse {
   rooms: OpenRoom[];
 }
 
-interface ConversationEvent {
-  id: number;
-  kind: string;
-  payload: Record<string, unknown>;
-  assignmentRoom?: RoomSummary | null;
-  assignmentRoomAccess?: string;
-}
-
-interface ConversationResponse {
-  messages: unknown[];
-  events: ConversationEvent[];
-}
-
 const SUMMARY_KEYS = [
   "claimers",
   "createdAt",
@@ -464,20 +451,20 @@ describe.skipIf(!isIntegrationTestReady)(
       await channel.unsubscribe();
     }, 120_000);
 
-    it("serves the opened event with its live summary through get_conversation_v2", async () => {
+    it("serves the opened event with its live summary through get_ledger_conversation", async () => {
       const created = await createRoom(hostClient, roomArgs(host, existingTarget(groupId)));
       await rpc<{ eventId: number }>(hostClient, "announce_assignment_room", {
         p_room_id: created.room.id,
       });
 
-      const v1 = await rpc<ConversationResponse>(memberClient, "get_conversation", {
-        p_group_id: groupId,
-      });
-      const v2 = await rpc<ConversationResponse>(memberClient, "get_conversation_v2", {
-        p_group_id: groupId,
-      });
+      const conversation = await rpcDecoded(
+        memberClient,
+        "get_ledger_conversation",
+        { p_group_id: groupId },
+        decodeLedgerConversation,
+      );
 
-      const opened = v2.events.filter(
+      const opened = conversation.events.filter(
         (event) => event.kind === "assignment_room_opened"
       );
       expect(opened).toHaveLength(1);
@@ -489,10 +476,10 @@ describe.skipIf(!isIntegrationTestReady)(
         "assignmentRoomAccess",
         "createdAt",
         "expenseId",
-        "expenseTitle",
         "groupId",
         "id",
         "kind",
+        "ledgerPosition",
         "payload",
         "settlementId",
         "subjectUserId",
@@ -507,12 +494,6 @@ describe.skipIf(!isIntegrationTestReady)(
       expect(opened[0].assignmentRoom!.claimers).toEqual([]);
       expect(opened[0].assignmentRoom!.expenseId).toBeNull();
       expect(opened[0].assignmentRoomAccess).toBe("none");
-
-      expect(v1.events.some((event) => event.kind === "assignment_room_opened")).toBe(false);
-      expect(
-        v2.events.filter((event) => event.kind !== "assignment_room_opened")
-      ).toEqual(v1.events);
-      expect(v2.messages).toEqual(v1.messages);
 
       const claimed = await claimEveryItemAsHost(hostClient, created);
       const closed = await rpcRoom(hostClient, "close_assignment_room", {
@@ -537,10 +518,11 @@ describe.skipIf(!isIntegrationTestReady)(
         decodeFinalizeAssignmentRoomResult
       );
 
-      const finalizedRead = await rpc<ConversationResponse>(
+      const finalizedRead = await rpcDecoded(
         memberClient,
-        "get_conversation_v2",
-        { p_group_id: groupId }
+        "get_ledger_conversation",
+        { p_group_id: groupId },
+        decodeLedgerConversation,
       );
       const finalizedOpened = finalizedRead.events.find(
         (event) =>
@@ -553,12 +535,12 @@ describe.skipIf(!isIntegrationTestReady)(
 
       await expect(
         expectRpcError(
-          outsiderClient.rpc("get_conversation_v2", { p_group_id: groupId })
+          outsiderClient.rpc("get_ledger_conversation", { p_group_id: groupId })
         )
       ).resolves.toContain("not_a_member");
       await expect(
         expectRpcError(
-          anonClient.rpc("get_conversation_v2", { p_group_id: groupId })
+          anonClient.rpc("get_ledger_conversation", { p_group_id: groupId })
         )
       ).resolves.toMatch(/permission denied/);
     });
@@ -569,9 +551,12 @@ describe.skipIf(!isIntegrationTestReady)(
         p_room_id: created.room.id,
       });
       const accessFor = async (client: Client): Promise<string | undefined> => {
-        const read = await rpc<ConversationResponse>(client, "get_conversation_v2", {
-          p_group_id: groupId,
-        });
+        const read = await rpcDecoded(
+          client,
+          "get_ledger_conversation",
+          { p_group_id: groupId },
+          decodeLedgerConversation,
+        );
         return read.events.find(
           (event) =>
             event.kind === "assignment_room_opened" && event.payload.roomId === created.room.id
