@@ -622,6 +622,37 @@ describe("settlement details", () => {
     expect(syncGroupLedger).toHaveBeenCalledTimes(2);
     expect(useAppStore.getState().settlementDetails.payment).toBeDefined();
   });
+
+  it("keeps an open settlement detail without re-reading it when the refreshed fold agrees", async () => {
+    vi.mocked(syncGroupLedger).mockResolvedValue(ledgerOf(GROUP, null, [paymentFact()]));
+    await refreshLedgerSettlement("payment", GROUP);
+    const detail = useAppStore.getState().settlementDetails.payment;
+    expect(detail?.status).toBe("confirmed");
+    vi.clearAllMocks();
+
+    await refreshLedgerProjection(GROUP);
+
+    expect(useAppStore.getState().settlementDetails.payment).toBe(detail);
+    expect(syncGroupLedger).toHaveBeenCalledTimes(1);
+    expect(rpc).not.toHaveBeenCalledWith("get_ledger_settlement_group", expect.anything(), expect.any(Function));
+  });
+
+  it("re-reads an open settlement the refreshed fold voids and publishes it as voided", async () => {
+    vi.mocked(syncGroupLedger).mockResolvedValue(ledgerOf(GROUP, null, [paymentFact()]));
+    await refreshLedgerSettlement("payment", GROUP);
+    expect(useAppStore.getState().settlementDetails.payment?.status).toBe("confirmed");
+    const voided: DecryptedFact = {
+      kind: "settlement_void", seq: 5, groupId: GROUP, settlementId: "payment",
+      authorId: ME_ID, authorGeneration: 1, signatureValid: true, createdAt: AT,
+    };
+    vi.mocked(syncGroupLedger).mockResolvedValue(ledgerOf(GROUP, null, [paymentFact(), voided]));
+
+    await refreshLedgerProjection(GROUP);
+
+    await vi.waitFor(() => expect(useAppStore.getState().settlementDetails.payment).toMatchObject({
+      status: "voided", voidedBy: ME_ID,
+    }), { interval: 5 });
+  });
 });
 
 describe("pending facts", () => {
