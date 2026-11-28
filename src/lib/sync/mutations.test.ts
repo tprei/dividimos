@@ -1597,15 +1597,16 @@ describe("mutations", () => {
 
     it("looks up user through the route boundary, issues and claims guest token, and manages vendor charges", async () => {
       const fetchMock = vi.fn<typeof fetch>(async () => new Response("{}", { status: 200 }));
+      const found = { ...USER_2, key: null };
       fetchMock.mockResolvedValueOnce(
-        new Response(JSON.stringify({ profile: USER_2 }), {
+        new Response(JSON.stringify({ profile: found }), {
           status: 200,
           headers: { "content-type": "application/json" },
         }),
       );
       globalThis.fetch = fetchMock;
       const user = await lookupUserByHandle("amigo");
-      expect(user).toEqual(USER_2);
+      expect(user).toEqual(found);
       expect(fetchMock).toHaveBeenCalledWith("/api/users/lookup?handle=amigo");
 
       vi.mocked(rpc).mockResolvedValueOnce({ token: "gst1_abc", expiresAt: "2026-09-18T00:00:00Z" });
@@ -1717,9 +1718,10 @@ describe("mutations", () => {
     }
 
     it("returns the decoded profile for a 200 route answer", async () => {
-      stubRoute(routeResponse(200, { profile: USER_2 }));
+      const found = { ...USER_2, key: null };
+      stubRoute(routeResponse(200, { profile: found }));
 
-      await expect(lookupUserByHandle("  Amigo  ")).resolves.toEqual(USER_2);
+      await expect(lookupUserByHandle("  Amigo  ")).resolves.toEqual(found);
       expect(globalThis.fetch).toHaveBeenCalledWith("/api/users/lookup?handle=%20%20Amigo%20%20");
     });
 

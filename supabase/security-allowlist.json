@@ -141,6 +141,11 @@
       "authenticated": false,
       "note": "Internal broadcast helper; called only inside ledger RPCs."
     },
+    "public.broadcast_user_event(p_user_id uuid, p_event text, p_payload jsonb)": {
+      "anon": false,
+      "authenticated": false,
+      "note": "Internal key-directory helper; called only inside SECURITY DEFINER RPCs."
+    },
     "public.cancel_assignment_room(p_room_id uuid, p_expected_revision bigint)": {
       "anon": false,
       "authenticated": true,
@@ -710,6 +715,11 @@
       "anon": false,
       "authenticated": false,
       "note": "Service-role only; the API route derives the caller id from verified claims and the subject from Apple's signed id_token."
+    },
+    "public.store_keyring_wraps(p_group_id uuid, p_actor uuid, p_wraps jsonb)": {
+      "anon": false,
+      "authenticated": false,
+      "note": "Service-role-only wrap writer; caller-facing RPCs enforce who may deliver which wraps."
     },
     "public.read_apple_credential_for_revocation(p_user_id uuid)": {
       "anon": false,

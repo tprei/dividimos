@@ -56,7 +56,7 @@ describe("handle availability", () => {
     vi.useFakeTimers();
     const first = Promise.withResolvers<null>();
     lookup.mockReturnValueOnce(first.promise);
-    lookup.mockResolvedValueOnce({ ...me, id: "other", handle: "ocupado" });
+    lookup.mockResolvedValueOnce({ ...me, id: "other", handle: "ocupado", key: null });
     render(<OnboardForm me={me} action={action} next="/app" />);
     const field = screen.getByLabelText("Handle");
     fireEvent.change(field, { target: { value: "novo_nome" } });

@@ -63,8 +63,10 @@ export {
   decodeExpenseDetail,
   decodeExpensePayload,
   decodeGuestParticipant,
+  decodeActiveAccountKey,
   decodeUserProfile,
-  decodeUserProfileOrNull,
+  decodeUserProfileWithKey,
+  pgBytea,
 } from "./decode-expense";
 
 const PIX_KEY_TYPES: readonly PixKeyType[] = ["cpf", "email", "phone", "random"];

@@ -1,6 +1,7 @@
 import type { ValidationResult } from "@/lib/expense-money";
 import { isItemIconKey } from "@/lib/item-icons";
 import type {
+  ActiveAccountKey,
   ChangeSummary,
   ExpenseDetail,
   ExpenseGroupSummary,
@@ -21,6 +22,7 @@ import type {
   ParticipantRef,
   SharedSpending,
   UserProfile,
+  UserProfileWithKey,
   WireIssue,
 } from "@/types/ledger";
 
@@ -158,12 +160,78 @@ export function decodeUserProfile(
   return ok({ id: i.value, handle: h.value, name: n.value, avatarUrl: a.value, isBot });
 }
 
-export function decodeUserProfileOrNull(
+export function pgBytea(val: unknown, path: Path): ValidationResult<string, WireIssue> {
+  return typeof val === "string" && /^\\x([0-9a-f]{2})+$/.test(val) ? ok(val) : fail(path);
+}
+
+export function nullablePgBytea(
+  val: unknown,
+  path: Path,
+): ValidationResult<string | null, WireIssue> {
+  return val === null ? ok(null) : pgBytea(val, path);
+}
+
+const ACTIVE_ACCOUNT_KEY_KEYS = [
+  "generation",
+  "identityPublicKey",
+  "encryptionPublicKey",
+  "endorsement",
+] as const;
+
+export function decodeActiveAccountKey(
   raw: unknown,
   path: Path = [],
-): ValidationResult<UserProfile | null, WireIssue> {
-  if (raw === null) return ok(null);
-  return decodeUserProfile(raw, path);
+): ValidationResult<ActiveAccountKey, WireIssue> {
+  if (!isRecord(raw)) return fail(path);
+  const k = exactKeys(raw, ACTIVE_ACCOUNT_KEY_KEYS, path);
+  if (!k.ok) return k;
+  const g = int(raw.generation, [...path, "generation"]);
+  if (!g.ok) return g;
+  if (g.value < 1) return fail([...path, "generation"]);
+  const identity = pgBytea(raw.identityPublicKey, [...path, "identityPublicKey"]);
+  if (!identity.ok) return identity;
+  const encryption = pgBytea(raw.encryptionPublicKey, [...path, "encryptionPublicKey"]);
+  if (!encryption.ok) return encryption;
+  const endorsement = nullablePgBytea(raw.endorsement, [...path, "endorsement"]);
+  if (!endorsement.ok) return endorsement;
+  return ok({
+    generation: g.value,
+    identityPublicKey: identity.value,
+    encryptionPublicKey: encryption.value,
+    endorsement: endorsement.value,
+  });
+}
+
+const LOOKUP_PROFILE_KEYS = [...USER_PROFILE_KEYS, "key"] as const;
+
+export function decodeUserProfileWithKey(
+  raw: unknown,
+  path: Path = [],
+): ValidationResult<UserProfileWithKey, WireIssue> {
+  if (!isRecord(raw)) return fail(path);
+  const k = exactKeys(raw, LOOKUP_PROFILE_KEYS, path, USER_PROFILE_OPTIONAL_KEYS);
+  if (!k.ok) return k;
+  const i = id(raw.id, [...path, "id"]);
+  if (!i.ok) return i;
+  const h = str(raw.handle, [...path, "handle"]);
+  if (!h.ok) return h;
+  const n = str(raw.name, [...path, "name"]);
+  if (!n.ok) return n;
+  const a = nullableStr(raw.avatarUrl, [...path, "avatarUrl"]);
+  if (!a.ok) return a;
+  let isBot = false;
+  if ("isBot" in raw) {
+    const b = bool(raw.isBot, [...path, "isBot"]);
+    if (!b.ok) return b;
+    isBot = b.value;
+  }
+  let key: ActiveAccountKey | null = null;
+  if (raw.key !== null) {
+    const d = decodeActiveAccountKey(raw.key, [...path, "key"]);
+    if (!d.ok) return d;
+    key = d.value;
+  }
+  return ok({ id: i.value, handle: h.value, name: n.value, avatarUrl: a.value, isBot, key });
 }
 
 const SHARED_SPENDING_KEYS = [
