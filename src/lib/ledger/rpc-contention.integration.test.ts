@@ -14,7 +14,6 @@ import {
 } from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import { assertLedgerInvariantsAfterEach } from "@/test/ledger-invariants";
-import type { ExpenseDetail } from "@/types/ledger";
 
 assertLedgerInvariantsAfterEach();
 
@@ -562,8 +561,12 @@ describe.skipIf(!isIntegrationTestReady)("ledger RPCs under forced lock contenti
         membership: member.rows[0]?.status ?? null,
       };
     });
-    const afterRace = await rpcOk<ExpenseDetail>(aliceClient, "get_expense", {
-      p_expense_id: created.expenseId,
+    const afterRace = await withPg(async (client) => {
+      const rows = await client.query<{ payload: { participants: Array<{ kind: string }> } }>(
+        "select payload from public.expense_versions where expense_id = $1 order by version_no desc limit 1",
+        [created.expenseId],
+      );
+      return rows.rows[0].payload;
     });
 
     expect(afterRace.participants).toHaveLength(2);

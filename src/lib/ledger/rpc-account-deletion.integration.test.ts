@@ -11,9 +11,7 @@ import { adminClient, isIntegrationTestReady } from "@/test/integration-setup";
 import {
   authenticateAs,
   createE2eeActor,
-  createExpense,
   createTestUser,
-  createGroupWithMembers,
   createTestUsers,
   expectRpcError,
   linkArgs,
@@ -245,78 +243,29 @@ describe.skipIf(!isIntegrationTestReady)("delete_account RPC", () => {
     expect(await signedHistory(routed, leaver.id)).toEqual(history);
   });
 
-  it("replaces a claimed guest's typed name in every bill version, including ones before the claim", async () => {
-    const [leaver, other] = await createTestUsers(2);
-    const groupId = await createGroupWithMembers(other, [leaver], "Grupo do convidado");
-    const otherClient = authenticateAs(other);
-    const expense = await createExpense(other, {
-      groupId,
-      totalCents: 1000,
-      payload: {
-        items: [],
-        participants: [
-          { kind: "user", userId: other.id },
-          { kind: "guest", displayName: "Nome Real do Leaver" },
-        ],
-        shares: [500, 500],
-        payers: [{ participantIndex: 0, amountCents: 1000 }],
-        itemAssignments: null,
-      },
-    });
-    const view = await rpcOk<{ participants: Array<{ kind: string; guest: { id: string } | null }> }>(
-      otherClient,
-      "get_expense",
-      { p_expense_id: expense.expenseId },
+  it("keeps every signed version, guest fact and history byte for byte when a claimed guest's account is erased", async () => {
+    const [ana, leaver] = await createTestUsers(2);
+    const groupId = await createKeyedGroup({ owner: ana, accepted: [leaver], name: "Grupo do convidado" });
+    const [owner, debtor] = await Promise.all([createE2eeActor(ana), createE2eeActor(leaver)]);
+    const guestId = crypto.randomUUID();
+    const expense = lunchExpenseWithGuest({ groupId, guestId, payerId: ana.id });
+    await owner.createExpense(expense);
+    await owner.editExpense({ ...expense, expectedVersionNo: 1, header: { ...expense.header, title: "Conta editada" } });
+    await debtor.claimGuest(
+      await (await prepareActorClaim(owner, { groupId, guestId, versionNo: 2, epoch: 1, preview: guestPreview })).send(),
     );
-    const guestId = view.participants.find((entry) => entry.kind === "guest")?.guest?.id;
-    await rpcOk(otherClient, "edit_expense", {
-      p_expense_id: expense.expenseId,
-      p_expected_version_no: 1,
-      p_occurred_on: "2026-09-27",
-      p_title: "Conta editada",
-      p_merchant_name: null,
-      p_expense_type: "single_amount",
-      p_total_cents: 1000,
-      p_service_fee_bps: 0,
-      p_fixed_fee_cents: 0,
-      p_payload: {
-        items: [],
-        participants: [
-          { kind: "user", userId: other.id },
-          { kind: "guest", guestId, displayName: "Nome Real do Leaver" },
-        ],
-        shares: [500, 500],
-        payers: [{ participantIndex: 0, amountCents: 1000 }],
-        itemAssignments: null,
-      },
+    await debtor.recordSettlement({
+      ...payment({ groupId, fromId: leaver.id, toUserId: ana.id, amountCents: 500 }), allowOverpay: true,
     });
-    const token = await rpcOk<{ token: string }>(otherClient, "create_guest_claim_token", {
-      p_guest_id: guestId,
-    });
-    await rpcOk(authenticateAs(leaver), "claim_guest", { p_token: token.token });
-    await rpcOk(authenticateAs(leaver), "record_settlement", {
-      p_operation_id: crypto.randomUUID(),
-      p_group_id: groupId,
-      p_from_user_id: leaver.id,
-      p_to_user_id: other.id,
-      p_amount_cents: 500,
-    });
+    const signed = await signedHistory([groupId], leaver.id);
+    expect(signed.versions).toHaveLength(2);
+    const history = await owner.history(expense.expenseId);
 
     await deleteUser(leaver.id);
 
-    const versions = await withPg(async (pg) => {
-      const result = await pg.query<{ version_no: number; payload: { participants: Array<Record<string, unknown>>; shares: number[] } }>(
-        "select version_no, payload from expense_versions where expense_id = $1 order by version_no",
-        [expense.expenseId],
-      );
-      return result.rows;
-    });
-    expect(versions.map((row) => row.version_no)).toEqual([1, 2]);
-    for (const row of versions) {
-      expect(JSON.stringify(row.payload)).not.toContain("Nome Real do Leaver");
-      expect(row.payload.participants[1]).toEqual({ kind: "guest", guestId, displayName: "Conta excluída" });
-      expect(row.payload.shares).toEqual([500, 500]);
-    }
+    expect(await signedHistory([groupId], leaver.id)).toEqual(signed);
+    expect(await owner.history(expense.expenseId)).toEqual(history);
+    expect(JSON.stringify(signed)).not.toContain("Convidada");
   });
 
   it("removes invited and accepted memberships and transfers creator to the earliest accepted survivor", async () => {

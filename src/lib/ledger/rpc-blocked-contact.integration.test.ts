@@ -498,12 +498,13 @@ describe.skipIf(!isIntegrationTestReady)("blocked contact — joining paths", ()
         itemAssignments: null,
       },
     });
-    const view = await rpcOk<{ participants: Array<{ kind: string; guest: { id: string } | null }> }>(
-      anaClient,
-      "get_expense",
-      { p_expense_id: expense.expenseId },
-    );
-    const guestId = view.participants.find((entry) => entry.kind === "guest")?.guest?.id;
+    const guestId = await withPg(async (client) => {
+      const rows = await client.query<{ id: string }>(
+        "select id from public.guests where expense_id = $1",
+        [expense.expenseId],
+      );
+      return rows.rows[0].id;
+    });
     const token = await rpcOk<{ token: string }>(anaClient, "create_guest_claim_token", {
       p_guest_id: guestId,
     });
