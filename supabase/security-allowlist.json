@@ -286,6 +286,11 @@
       "authenticated": false,
       "note": "Service-role account anonymization after the all-groups balance guard."
     },
+    "public.delete_account_key_backup(p_id uuid)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC; membership and authorization are checked inside the function."
+    },
     "public.edit_expense(p_expense_id uuid, p_expected_version_no integer, p_occurred_on date, p_title text, p_merchant_name text, p_expense_type expense_type, p_total_cents integer, p_service_fee_bps integer, p_fixed_fee_cents integer, p_payload jsonb)": {
       "anon": false,
       "authenticated": true,
@@ -535,6 +540,11 @@
       "anon": false,
       "authenticated": true,
       "note": "Authenticated membership RPC; lists the group's open existing-target rooms with host profiles only."
+    },
+    "public.list_account_key_backups()": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC; membership and authorization are checked inside the function."
     },
     "public.list_device_approval_requests()": {
       "anon": false,
@@ -800,6 +810,11 @@
       "anon": false,
       "authenticated": true,
       "note": "Authenticated RPC; member clears own archived flag."
+    },
+    "public.store_account_key_backup(p_generation integer, p_credential_id_digest bytea, p_sealed_bundle bytea)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC; membership and authorization are checked inside the function."
     },
     "public.store_apple_credential(p_user_id uuid, p_apple_subject text, p_refresh_token_encrypted text)": {
       "anon": false,
