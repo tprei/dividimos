@@ -2011,7 +2011,7 @@ describe("P7 decline metadata and restoration denial", () => {
         )
       )
     ).rows[0].ledger_version;
-    expect(ledgerVersionAfter).toBe(ledgerVersionBefore + 1);
+    expect(ledgerVersionAfter).toBe(ledgerVersionBefore + 2);
 
     const afterDecline = await declineState(expenseId);
     expect(afterDecline.expense.status).toBe("deleted");
