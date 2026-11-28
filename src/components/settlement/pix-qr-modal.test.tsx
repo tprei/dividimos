@@ -2,9 +2,18 @@ import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
 import { useState } from "react";
 import { LedgerError } from "@/lib/sync/errors";
+import type * as PixModule from "@/lib/sync/pix";
+import { PixRequestError } from "@/lib/sync/pix";
 
 vi.mock("@/lib/qr", () => ({
   qrToCanvas: vi.fn(() => Promise.resolve()),
+}));
+
+const mocks = vi.hoisted(() => ({ generatePixCode: vi.fn() }));
+
+vi.mock("@/lib/sync/pix", async (importOriginal) => ({
+  ...(await importOriginal<typeof PixModule>()),
+  generatePixCode: mocks.generatePixCode,
 }));
 
 
@@ -122,11 +131,8 @@ const defaultProps = {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  global.fetch = vi.fn().mockResolvedValue({
-    ok: true,
-    status: 200,
-    json: () => Promise.resolve({ copiaECola: "pix-payload" }),
-  });
+  mocks.generatePixCode.mockReset();
+  mocks.generatePixCode.mockResolvedValue("pix-payload");
   useAppStore.getState().reset();
   seedLiveGroup(-10000, 10000);
 });
@@ -148,11 +154,9 @@ describe("PixQrModal", () => {
 
   it("shows the recipient missing-key card with an out-of-band register CTA", async () => {
     const onMarkPaid = vi.fn().mockResolvedValue(undefined);
-    global.fetch = vi.fn().mockResolvedValue({
-      ok: false,
-      status: 404,
-      json: () => Promise.resolve({ error: "Destinatario sem chave Pix configurada" }),
-    });
+    mocks.generatePixCode.mockRejectedValue(
+      new PixRequestError(404, "Destinatário sem chave Pix configurada"),
+    );
 
     render(<PixQrModal {...defaultProps} onMarkPaid={onMarkPaid} />);
 
@@ -174,7 +178,7 @@ describe("PixQrModal", () => {
   });
 
   it("shows the generation error card with retry on a transport failure", async () => {
-    global.fetch = vi.fn().mockRejectedValue(new Error("Network error"));
+    mocks.generatePixCode.mockRejectedValue(new LedgerError("network"));
 
     render(<PixQrModal {...defaultProps} />);
 
@@ -198,19 +202,10 @@ describe("PixQrModal", () => {
   });
 
   it("retries the generation immediately with the same amount after a failure", async () => {
-    const mockFetch = vi
-      .fn()
-      .mockResolvedValueOnce({
-        ok: false,
-        status: 500,
-        json: () => Promise.resolve({ error: "Erro ao processar a chave Pix" }),
-      })
-      .mockResolvedValue({
-        ok: true,
-        status: 200,
-        json: () => Promise.resolve({ copiaECola: "fetched-br-code" }),
-      });
-    global.fetch = mockFetch;
+    mocks.generatePixCode.mockRejectedValueOnce(
+      new PixRequestError(500, "Erro ao processar chave Pix do destinatário"),
+    );
+    mocks.generatePixCode.mockResolvedValue("fetched-br-code");
 
     render(<PixQrModal {...defaultProps} />);
 
@@ -239,21 +234,19 @@ describe("PixQrModal", () => {
         expect.anything(),
       );
     }, { timeout: 3000 });
-    expect(mockFetch).toHaveBeenCalledTimes(2);
-    const retryInit = mockFetch.mock.calls[1][1] as RequestInit;
-    expect(JSON.parse(retryInit.body as string)).toEqual({
+    expect(mocks.generatePixCode).toHaveBeenCalledTimes(2);
+    expect(mocks.generatePixCode).toHaveBeenNthCalledWith(2, {
       recipientUserId: "user-123",
       amountCents: 10000,
       groupId: "group-456",
+      signal: expect.any(AbortSignal),
     });
   });
 
   it("shows the owner missing-key card with a profile link", async () => {
-    global.fetch = vi.fn().mockResolvedValue({
-      ok: false,
-      status: 404,
-      json: () => Promise.resolve({ error: "Voce nao tem chave Pix configurada" }),
-    });
+    mocks.generatePixCode.mockRejectedValue(
+      new PixRequestError(404, "Voce nao tem chave Pix configurada"),
+    );
 
     render(<PixQrModal {...defaultProps} />);
 
@@ -268,11 +261,7 @@ describe("PixQrModal", () => {
       .mockRejectedValueOnce(new Error("Clipboard blocked"))
       .mockResolvedValue(undefined);
     vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
-    global.fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      status: 200,
-      json: () => Promise.resolve({ copiaECola: "br-code-for-10000" }),
-    });
+    mocks.generatePixCode.mockResolvedValue("br-code-for-10000");
 
     render(<PixQrModal {...defaultProps} />);
 
@@ -523,63 +512,45 @@ describe("PixQrModal", () => {
     expect(document.activeElement).toBe(triggerButton);
   });
 
-  it("POSTs to /api/pix/generate with initial amount after debounce elapses", async () => {
-    const mockFetch = vi.fn().mockResolvedValue({
-      ok: true,
-      json: () => Promise.resolve({ copiaECola: "fetched-br-code" }),
-    });
-    global.fetch = mockFetch;
+  it("calls generatePixCode with the initial amount after the debounce elapses", async () => {
+    mocks.generatePixCode.mockResolvedValue("fetched-br-code");
 
     render(<PixQrModal {...defaultProps} />);
 
-    expect(mockFetch).not.toHaveBeenCalled();
+    expect(mocks.generatePixCode).not.toHaveBeenCalled();
 
     await waitFor(
       () => {
-        expect(mockFetch).toHaveBeenCalledWith(
-          "/api/pix/generate",
-          expect.objectContaining({
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              recipientUserId: "user-123",
-              amountCents: 10000,
-              groupId: "group-456",
-            }),
-          }),
-        );
+        expect(mocks.generatePixCode).toHaveBeenCalledWith({
+          recipientUserId: "user-123",
+          amountCents: 10000,
+          groupId: "group-456",
+          signal: expect.any(AbortSignal),
+        });
       },
       { timeout: 1000 },
     );
   });
 
-  it("sends partial amount in request when slider is moved before debounce completes", async () => {
-    const mockFetch = vi.fn().mockResolvedValue({
-      ok: true,
-      json: () => Promise.resolve({ copiaECola: "fetched-br-code" }),
-    });
-    global.fetch = mockFetch;
+  it("calls generatePixCode with the partial amount when the slider moves before the debounce completes", async () => {
+    mocks.generatePixCode.mockResolvedValue("fetched-br-code");
 
     render(<PixQrModal {...defaultProps} />);
 
     const slider = screen.getByRole("slider", { name: /Valor do pagamento/i }) as HTMLInputElement;
     fireEvent.change(slider, { target: { value: "5000" } });
 
-    expect(mockFetch).not.toHaveBeenCalled();
+    expect(mocks.generatePixCode).not.toHaveBeenCalled();
 
     await waitFor(
       () => {
-        expect(mockFetch).toHaveBeenCalledWith(
-          "/api/pix/generate",
-          expect.objectContaining({
-            body: JSON.stringify({
-              recipientUserId: "user-123",
-              amountCents: 5000,
-              groupId: "group-456",
-            }),
-          }),
-        );
-        expect(mockFetch).toHaveBeenCalledTimes(1);
+        expect(mocks.generatePixCode).toHaveBeenCalledWith({
+          recipientUserId: "user-123",
+          amountCents: 5000,
+          groupId: "group-456",
+          signal: expect.any(AbortSignal),
+        });
+        expect(mocks.generatePixCode).toHaveBeenCalledTimes(1);
       },
       { timeout: 1000 },
     );
@@ -588,11 +559,7 @@ describe("PixQrModal", () => {
   it("never offers a payload generated for a different amount", async () => {
     const writeText = vi.fn();
     vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
-    global.fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      status: 200,
-      json: () => Promise.resolve({ copiaECola: "br-code-for-10000" }),
-    });
+    mocks.generatePixCode.mockResolvedValue("br-code-for-10000");
 
     render(<PixQrModal {...defaultProps} />);
 
@@ -614,11 +581,7 @@ describe("PixQrModal", () => {
 
   it("keeps the payload after a failed settlement attempt", async () => {
     const onMarkPaid = vi.fn().mockRejectedValue(new LedgerError("network"));
-    global.fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      status: 200,
-      json: () => Promise.resolve({ copiaECola: "br-code-for-10000" }),
-    });
+    mocks.generatePixCode.mockResolvedValue("br-code-for-10000");
 
     render(<PixQrModal {...defaultProps} onMarkPaid={onMarkPaid} />);
 
@@ -640,14 +603,9 @@ describe("PixQrModal", () => {
   });
 
   it("refetches and repaints the QR when the amount changes", async () => {
-    global.fetch = vi.fn().mockImplementation((_url: string, init: RequestInit) => {
-      const { amountCents } = JSON.parse(init.body as string) as { amountCents: number };
-      return Promise.resolve({
-        ok: true,
-        status: 200,
-        json: () => Promise.resolve({ copiaECola: `br-code-${amountCents}` }),
-      });
-    });
+    const codeFor = ({ amountCents }: { amountCents: number }) =>
+      Promise.resolve(`br-code-${amountCents}`);
+    mocks.generatePixCode.mockImplementation(codeFor);
 
     render(<PixQrModal {...defaultProps} />);
 
@@ -764,13 +722,8 @@ describe("PixQrModal", () => {
     expect(qrToCanvas).not.toHaveBeenCalled();
   });
 
-  it("paints the QR on disclosure expand without issuing a fetch", async () => {
-    const mockFetch = vi.fn().mockResolvedValue({
-      ok: true,
-      status: 200,
-      json: () => Promise.resolve({ copiaECola: "br-code-10000" }),
-    });
-    global.fetch = mockFetch;
+  it("paints the QR on disclosure expand without generating a new code", async () => {
+    mocks.generatePixCode.mockResolvedValue("br-code-10000");
     render(<PixQrModal {...defaultProps} />);
 
     await waitFor(() => {
@@ -778,9 +731,9 @@ describe("PixQrModal", () => {
         screen.getByRole("button", { name: "Mostrar QR code" }),
       ).toBeInTheDocument();
     });
-    expect(mockFetch).toHaveBeenCalledTimes(1);
+    expect(mocks.generatePixCode).toHaveBeenCalledTimes(1);
 
-    mockFetch.mockClear();
+    mocks.generatePixCode.mockClear();
     vi.mocked(qrToCanvas).mockClear();
 
     fireEvent.click(
@@ -790,7 +743,7 @@ describe("PixQrModal", () => {
     await waitFor(() => {
       expect(qrToCanvas).toHaveBeenCalledTimes(1);
     });
-    expect(mockFetch).not.toHaveBeenCalled();
+    expect(mocks.generatePixCode).not.toHaveBeenCalled();
     expect(
       screen.getByRole("button", { name: /Ocultar QR code/ }),
     ).toHaveAttribute("aria-expanded", "true");
@@ -994,11 +947,7 @@ describe("PixQrModal", () => {
     const onMarkPaid = vi.fn().mockRejectedValue(
       new LedgerError("amount_exceeds_debt"),
     );
-    global.fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      status: 200,
-      json: () => Promise.resolve({ copiaECola: "br-code-10000" }),
-    });
+    mocks.generatePixCode.mockResolvedValue("br-code-10000");
 
     render(<PixQrModal {...defaultProps} onMarkPaid={onMarkPaid} />);
 

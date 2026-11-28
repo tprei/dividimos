@@ -234,15 +234,13 @@ export class SeedHelper {
         ? `synth_${testId.slice(0, 4)}***@test.dividimos.local`
         : `***@hint`;
 
+    const profileUpdate = this.encrypted
+      ? { handle, name, onboarded }
+      : { handle, name, onboarded, pix_key_type: pixKeyType, pix_key_hint: pixKeyHint };
+
     const { error: profileError } = await this.admin
       .from("users")
-      .update({
-        handle,
-        name,
-        pix_key_type: pixKeyType,
-        pix_key_hint: pixKeyHint,
-        onboarded,
-      })
+      .update(profileUpdate)
       .eq("id", userId);
 
     if (profileError) {
