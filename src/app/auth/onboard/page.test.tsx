@@ -108,6 +108,11 @@ describe("OnboardForm Pix skip", () => {
     expect(
       screen.getByText("Pode cadastrar agora ou depois, no seu perfil."),
     ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Sua chave Pix é criptografada no seu aparelho antes de ir para o servidor. As pessoas dos seus grupos conseguem abri-la para gerar o código de pagamento.",
+      ),
+    ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Pular por agora" })).toBeInTheDocument();
   });
 

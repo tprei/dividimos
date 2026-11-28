@@ -30,7 +30,7 @@ import { useKeyStore } from "@/stores/key-store";
 import { dispatchInOrder, forceLockContentionRace } from "@/test/db-race-barrier";
 import type { E2eeActor } from "@/test/e2ee-actor";
 import { createKeyedGroup, lunchExpense } from "@/test/e2ee-actor-fixtures";
-import { enterBrowserAs } from "@/test/e2ee-browser";
+import { browserSession, enterBrowserAs } from "@/test/e2ee-browser";
 import {
   authenticateAs,
   createE2eeActor,
@@ -52,6 +52,10 @@ vi.mock("@supabase/ssr", () => ({
     rpc: (...args: Parameters<BrowserRpc>) => {
       if (browser.client === null) throw new Error("the browser has no session");
       return browser.client.rpc(...args);
+    },
+    get auth() {
+      if (browser.client === null) throw new Error("the browser has no session");
+      return browser.client.auth;
     },
   }),
 }));
@@ -654,6 +658,7 @@ describe.skipIf(!isIntegrationTestReady)("local pix generation", () => {
     const actor = await createE2eeActor(fresh);
 
     await signIn(actor);
+    browser.client = await browserSession(fresh);
     await expect(completeKeyedOnboarding({ expectedUserId: fresh.id, handle: "Guarda_Chave", name: "Chaveada", pix: PIX }))
       .resolves.toEqual({ kind: "completed" });
 

@@ -83,6 +83,17 @@ vi.mock("@/lib/sync/keys", () => ({
   ensureAccountKeys: vi.fn(async () => {}),
   syncKeyrings: vi.fn(async () => {}),
 }));
+const mockRefreshLockedLedgers = vi.fn(async () => {});
+const mockDetachPixVaultSync = vi.fn();
+const mockAttachPixVaultSync = vi.fn(() => mockDetachPixVaultSync);
+vi.mock("@/lib/sync/encrypted-ledger-refresh", async (importOriginal) => ({
+  ...(await importOriginal<typeof EncryptedLedgerRefreshModule>()),
+  refreshLockedLedgers: () => mockRefreshLockedLedgers(),
+}));
+vi.mock("@/lib/sync/pix-vault-sync", async (importOriginal) => ({
+  ...(await importOriginal<typeof PixVaultSyncModule>()),
+  attachPixVaultSync: () => mockAttachPixVaultSync(),
+}));
 
 let mockNativePlatform = false;
 
@@ -117,6 +128,10 @@ import { ensureAccountKeys } from "@/lib/sync/keys";
 import type { GroupSnapshot, Me } from "@/types/ledger";
 import { AppShell } from "./app-shell";
 import { ScreenHeader } from "@/components/shared/screen-header";
+import { syncKeyrings } from "@/lib/sync/keys";
+import { useKeyStore } from "@/stores/key-store";
+import type * as EncryptedLedgerRefreshModule from "@/lib/sync/encrypted-ledger-refresh";
+import type * as PixVaultSyncModule from "@/lib/sync/pix-vault-sync";
 
 const mockMe: Me = {
   id: "user-1",
@@ -144,6 +159,10 @@ describe("AppShell hydration & auth lifecycle", () => {
       bootstrapErrorCode: null,
       lastBootstrappedAccountId: null,
     });
+  });
+
+  afterEach(() => {
+    useKeyStore.getState().reset();
   });
 
   it("renders skeleton before hydration and omits children", () => {
@@ -291,6 +310,36 @@ describe("AppShell hydration & auth lifecycle", () => {
     expect(unsubRealtime).toHaveBeenCalled();
     expect(unsubVisibility).toHaveBeenCalled();
     expect(unsubAuth).toHaveBeenCalled();
+  });
+
+  it("refreshes locked ledgers when the key store becomes ready", () => {
+    render(<AppShell><div>content</div></AppShell>);
+
+    act(() => {
+      useKeyStore.getState().setStatus("ready");
+    });
+
+    expect(mockRefreshLockedLedgers).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not sync keyrings after bootstrap", async () => {
+    useAppStore.setState({ hydrated: true });
+    render(<AppShell><div>content</div></AppShell>);
+    await act(async () => {});
+
+    expect(mockRunBootstrap).toHaveBeenCalledTimes(1);
+    expect(syncKeyrings).not.toHaveBeenCalled();
+  });
+
+  it("attaches the pix vault sync once on mount and detaches it on unmount", () => {
+    const { unmount } = render(<AppShell><div>content</div></AppShell>);
+
+    expect(mockAttachPixVaultSync).toHaveBeenCalledTimes(1);
+    expect(mockDetachPixVaultSync).not.toHaveBeenCalled();
+
+    unmount();
+
+    expect(mockDetachPixVaultSync).toHaveBeenCalledTimes(1);
   });
 });
 

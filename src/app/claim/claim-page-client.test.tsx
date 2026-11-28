@@ -2,15 +2,13 @@ import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 import { advanceAuthGeneration } from "@/lib/sync/client";
-import { claimGuest } from "@/lib/sync/mutations-group";
+import { claimGuest, previewGuestClaim } from "@/lib/sync/encrypted-guest-claims";
 import { ClaimPageClient } from "./claim-page-client";
-import { previewGuestClaim } from "./claim-preview-actions";
 
 const mocks = vi.hoisted(() => ({ session: vi.fn<() => Promise<string | null>>(), replace: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: mocks.replace }) }));
 vi.mock("@/lib/sync/auth", () => ({ currentSessionUserId: mocks.session, attachAuthListener: () => () => {} }));
-vi.mock("@/lib/sync/mutations-group", () => ({ claimGuest: vi.fn() }));
-vi.mock("./claim-preview-actions", () => ({ previewGuestClaim: vi.fn() }));
+vi.mock("@/lib/sync/encrypted-guest-claims", () => ({ claimGuest: vi.fn(), previewGuestClaim: vi.fn() }));
 
 const credential = { token: `gst1_${"C".repeat(43)}`, linkKey: "K".repeat(43) };
 const link = `/claim#${credential.token}~${credential.linkKey}`;
@@ -34,6 +32,7 @@ it("stages only on explicit sign-in and claims once on the marked return", async
   const user = userEvent.setup();
   const { unmount } = render(<ClaimPageClient />);
   const enter = await screen.findByRole("button", { name: "Entrar" });
+  expect(previewGuestClaim).toHaveBeenCalledWith(`${credential.token}~${credential.linkKey}`);
   expect(location.hash).toBe("");
   expect(sessionStorage.length).toBe(0);
   await user.click(enter);
@@ -44,7 +43,7 @@ it("stages only on explicit sign-in and claims once on the marked return", async
   history.replaceState(null, "", "/claim?handoff=1");
   const returned = render(<ClaimPageClient />);
   await user.click(await screen.findByRole("button", { name: "Confirmar participação" }));
-  expect(claimGuest).toHaveBeenCalledWith(credential, { keyring: preview, isCurrent: expect.any(Function) });
+  expect(claimGuest).toHaveBeenCalledWith(credential);
   expect(mocks.replace).toHaveBeenCalledWith("/app/bill/bill");
   expect(location.search).toBe("");
   expect(sessionStorage.length).toBe(0);
@@ -79,10 +78,16 @@ it("ignores a late claim across an account switch and only accepts a fresh link"
   expect(await screen.findByRole("button", { name: "Confirmar participação" })).toBeEnabled();
 });
 
-it("does not stage from an authenticated preview that requests sign-in", async () => {
-  vi.mocked(previewGuestClaim).mockResolvedValue({ kind: "sign_in_required" });
+it("explains an incomplete link and offers neither sign-in nor claim", async () => {
+  history.replaceState(null, "", `/claim#${credential.token}`);
+  vi.mocked(previewGuestClaim).mockResolvedValue({ kind: "invalid_link" });
   render(<ClaimPageClient />);
-  expect(await screen.findByText("Reabra o link do convite.")).toBeVisible();
+  expect(
+    await screen.findByText("Esse link está incompleto. Peça o link completo a quem te convidou."),
+  ).toBeVisible();
+  expect(previewGuestClaim).toHaveBeenCalledWith(credential.token);
   expect(screen.queryByRole("button", { name: "Entrar" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Confirmar participação" })).not.toBeInTheDocument();
+  expect(claimGuest).not.toHaveBeenCalled();
   expect(sessionStorage.length).toBe(0);
 });

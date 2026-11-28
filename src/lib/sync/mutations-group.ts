@@ -739,6 +739,7 @@ export function clearPendingVendorChargeCancellations(): void {
 }
 
 export {
-  createPlaintextGuestClaimToken as createGuestClaimToken, revokePlaintextGuestClaimToken as revokeGuestClaimToken,
-  claimPlaintextGuest as claimGuest,
-};
+  claimGuest,
+  issueGuestClaimFor as createGuestClaimToken,
+  revokeGuestClaim as revokeGuestClaimToken,
+} from "./encrypted-guest-claims";

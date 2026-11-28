@@ -318,4 +318,18 @@ describe("claimGuest", () => {
     expect(syncKeyrings).toHaveBeenCalled();
     expect(refreshLedgerProjection).toHaveBeenCalledWith(GROUP);
   });
+
+  it("refuses to redeem when the account changes while the keys load", async () => {
+    const { promise: gate, resolve: release } = Promise.withResolvers<void>();
+    vi.mocked(getAuthGeneration).mockReturnValue(1);
+    vi.mocked(ensureSessionAccountKeys).mockImplementationOnce(() => gate);
+    rpcMock.mockResolvedValueOnce(await readyCapability());
+
+    const claim = claimGuest({ token: TOKEN, linkKey: toBase64Url(linkKey) });
+    vi.mocked(getAuthGeneration).mockReturnValue(2);
+    release();
+
+    await expect(claim).rejects.toMatchObject({ code: "unauthenticated" });
+    expect(rpcMock.mock.calls.filter(([name]) => name === "redeem_ledger_guest_claim")).toHaveLength(0);
+  });
 });

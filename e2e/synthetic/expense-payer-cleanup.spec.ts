@@ -184,32 +184,36 @@ test.describe("Expense payer cleanup (browser)", () => {
 
     expect(await seed.expenseVersionNos(expenseId)).toHaveLength(1);
 
-    // The removed guest leaves no row behind, so it cannot retain a claim.
+    // The removed guest is never submitted, so the append creates no ledger guest row for it.
     const { data: guestsAfter } = await adminClient
-      .from("guests")
+      .from("ledger_guests")
       .select("id")
-      .eq("expense_id", expenseId);
+      .eq("created_in_expense_id", expenseId);
     expect(guestsAfter ?? []).toHaveLength(0);
 
     const detail = await seed.getExpense(alice.id, expenseId);
     expect(detail.expense.status).toBe("active");
     expect(detail.current.totalCents).toBe(9000);
 
-    expect(detail.participants.every((p) => p.kind === "user")).toBe(true);
-    expect(detail.participants.map((p) => p.user?.id).sort()).toEqual(
-      [alice.id, bob.id].sort(),
+    const payload = detail.current.payload;
+    expect(payload.participants).toHaveLength(2);
+    expect(payload.participants).toEqual(
+      expect.arrayContaining([
+        { kind: "user", userId: alice.id },
+        { kind: "user", userId: bob.id },
+      ]),
     );
-    expect(
-      detail.participants.reduce((sum, p) => sum + p.shareCents, 0),
-    ).toBe(9000);
+    expect(payload.shares.reduce((sum, cents) => sum + cents, 0)).toBe(9000);
 
-    const paidByUser = Object.fromEntries(
-      detail.participants.map((p) => [p.user?.id ?? "", p.paidCents]),
-    );
-    expect(paidByUser[bob.id]).toBe(9000);
-    expect(paidByUser[alice.id]).toBe(0);
+    const paidBy = (userId: string) => {
+      const index = payload.participants.findIndex((p) => p.kind === "user" && p.userId === userId);
+      return payload.payers.find((payer) => payer.participantIndex === index)?.amountCents ?? 0;
+    };
+    expect(paidBy(bob.id)).toBe(9000);
+    expect(paidBy(alice.id)).toBe(0);
 
     const balances = await seed.getBalances(alice.id, group.id);
+    expect(balances.filter((b) => b.kind === "guest")).toHaveLength(0);
     const netByParticipant = Object.fromEntries(
       balances.map((b) => [b.participantId, b.netCents]),
     );

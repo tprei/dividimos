@@ -39,6 +39,7 @@ import {
   trackedRead,
 } from "./read-attempt";
 import { conversationArgs, evictDeniedSettlement, publishConversation, type ConversationPageCursors } from "./read-publish";
+import { refreshLedgerProjection } from "./encrypted-ledger-refresh";
 
 export function readUserBlocks(): Promise<UserProfile[]> {
   return rpc("get_user_blocks", {}, (raw) => arrayOf(raw, [], decodeUserProfile));
@@ -474,9 +475,17 @@ export async function loadVendorCharges(cursor?: PageCursor): Promise<void> {
   );
 }
 
+export function refreshGroup(groupId: string): Promise<void> {
+  void refreshOpenAssignmentRooms(groupId).catch(() => undefined);
+  return refreshLedgerProjection(groupId);
+}
+
 export {
-  refreshPlaintextGroup as refreshGroup, refreshPlaintextExpense as refreshExpense,
-  refreshPlaintextSettlement as refreshSettlement, refreshPlaintextSharedSpending as refreshSharedSpending,
-  loadMorePlaintextExpenses as loadMoreExpenses, loadMyPlaintextExpenses as loadMyExpenses,
-  loadPlaintextActivity as loadActivity, loadPlaintextConversation as loadConversation,
-};
+  refreshLedgerExpense as refreshExpense,
+  refreshLedgerSettlement as refreshSettlement,
+  refreshLedgerSharedSpending as refreshSharedSpending,
+  loadMoreLedgerExpenses as loadMoreExpenses,
+  loadMyLedgerExpenses as loadMyExpenses,
+  loadLedgerActivity as loadActivity,
+  loadLedgerConversation as loadConversation,
+} from "./encrypted-ledger-refresh";

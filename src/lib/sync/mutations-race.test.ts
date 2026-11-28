@@ -18,13 +18,25 @@ import type {
 
 import { rpc } from "./client";
 import { deletePlaintextExpense as deleteExpense, editPlaintextExpense as editExpense } from "./mutations";
+import type * as RefreshModule from "./refresh";
 
 vi.mock("@/lib/sync/client", () => ({
   rpc: vi.fn(),
   rpcVoid: vi.fn(),
   getSupabase: vi.fn(),
   getAuthGeneration: vi.fn(() => 0),
+  onAuthGenerationChange: () => () => {},
 }));
+// The plaintext binding in mutations.ts must read plaintext too.
+vi.mock("@/lib/sync/refresh", async (importOriginal) => {
+  const actual = await importOriginal<typeof RefreshModule>();
+  return {
+    ...actual,
+    refreshGroup: actual.refreshPlaintextGroup,
+    refreshExpense: actual.refreshPlaintextExpense,
+    loadConversation: actual.loadPlaintextConversation,
+  };
+});
 // Fresh ids per run: refreshGroup's in-flight registry is module state in
 // refresh.ts, and a run that aborts on a failing expectation would otherwise
 // leave an entry bound to a dead scheduler that later runs wait on forever.

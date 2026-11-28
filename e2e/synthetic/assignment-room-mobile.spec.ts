@@ -349,10 +349,10 @@ test.describe("Assignment room on a phone", () => {
 
       const roomRow = await adminClient
         .from("assignment_rooms")
-        .select("expense_id")
+        .select("ledger_expense_id")
         .eq("id", roomId)
         .single();
-      const expenseId = roomRow.data?.expense_id;
+      const expenseId = roomRow.data?.ledger_expense_id;
       if (typeof expenseId !== "string") throw new Error("Finalized room has no expense");
       const detail = await seed.getExpense(host.id, expenseId);
       expect(detail.current.payload.participants).toContainEqual({ kind: "user", userId: member.id });

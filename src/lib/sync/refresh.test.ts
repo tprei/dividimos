@@ -33,6 +33,7 @@ const clientState = vi.hoisted(() => ({ authGeneration: 0 }));
 vi.mock("./client", () => ({
   rpc: vi.fn(),
   getAuthGeneration: () => clientState.authGeneration,
+  onAuthGenerationChange: () => () => {},
 }));
 
 const ME: Me = {

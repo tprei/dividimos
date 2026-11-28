@@ -13,7 +13,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { haptics } from "@/hooks/use-haptics";
 import { buildAssignmentExpense } from "@/lib/assignment-room-money";
-import { buildAssignmentRoomUrl, readAssignmentRoomFragment } from "@/lib/assignment-room-qr";
+import { buildAssignmentRoomUrl } from "@/lib/assignment-room-qr";
 import { allocateEvenly } from "@/lib/expense-money";
 import { startAssignmentRoomRealtime } from "@/lib/sync/assignment-room-realtime";
 import {
@@ -21,6 +21,7 @@ import {
 } from "@/lib/sync/mutations-group";
 import {
   cancelAssignmentRoom,
+  captureAssignmentRoomLink,
   claimAssignmentRoomGuest,
   closeAssignmentRoom,
   finalizeAssignmentRoom,
@@ -34,7 +35,7 @@ import {
   rotateAssignmentRoomJoin,
   setAssignmentRoomClaim,
   setAssignmentRoomItemClaims,
-} from "@/lib/sync/assignment-rooms";
+} from "@/lib/sync/encrypted-assignment-rooms";
 import { attachAuthListener } from "@/lib/sync/auth";
 import { getAuthGeneration } from "@/lib/sync/client";
 import { ledgerErrorMessage } from "@/lib/sync/errors";
@@ -149,7 +150,7 @@ export function RoomPageClient({ roomId }: RoomPageClientProps) {
   useEffect(() => {
     const fragmentToken =
       inviteFragmentRef.current === undefined
-        ? readAssignmentRoomFragment(roomId, window.location.hash)
+        ? captureAssignmentRoomLink(roomId)
         : inviteFragmentRef.current;
     inviteFragmentRef.current = fragmentToken;
     try {

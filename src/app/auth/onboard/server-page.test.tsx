@@ -1,13 +1,12 @@
 import { Children, isValidElement, type ReactElement } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Me } from "@/types/ledger";
-import type { OnboardingInput } from "./types";
+import { OnboardVaultForm } from "./onboard-form-vault";
 
 const mocks = vi.hoisted(() => ({
   getUser: vi.fn(),
   createClient: vi.fn(),
   resolveAuthProfile: vi.fn(),
-  completeOnboarding: vi.fn().mockResolvedValue(undefined),
   redirect: vi.fn((destination: string): never => {
     throw new Error(`REDIRECT:${destination}`);
   }),
@@ -16,7 +15,6 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/lib/supabase/server", () => ({ createClient: mocks.createClient }));
 vi.mock("@/lib/auth", () => ({ resolveAuthProfile: mocks.resolveAuthProfile }));
 vi.mock("next/navigation", () => ({ redirect: mocks.redirect }));
-vi.mock("./actions", () => ({ completeOnboarding: mocks.completeOnboarding }));
 
 import OnboardPage from "./page";
 
@@ -48,45 +46,21 @@ describe("server onboarding boundary", () => {
   async function renderedForm(next: string) {
     const result = await OnboardPage({ searchParams: Promise.resolve({ next }) });
     const form = Children.toArray(result.props.children).find(
-      (
-        child,
-      ): child is ReactElement<{
-        submit: (input: OnboardingInput) => Promise<unknown>;
-        next?: string;
-      }> =>
-        isValidElement<{ submit?: unknown; next?: unknown }>(child) &&
-        typeof child.props.submit === "function",
+      (child): child is ReactElement<{ me: Me; next: string }> =>
+        isValidElement(child) && child.type === OnboardVaultForm,
     );
     if (!form) throw new Error("onboarding form missing from the page");
     return form;
   }
 
-  it("passes verified identity and destination through the server action closure", async () => {
+  it("passes the verified identity and safe destination to the vault form", async () => {
     const form = await renderedForm("/groups");
-    expect(form.props).toMatchObject({ next: "/groups" });
-
-    await form.props.submit({ handle: "ana_costa", name: "Ana Costa", pix: null });
-
-    expect(mocks.completeOnboarding).toHaveBeenCalledWith("user-a", "/groups", expect.any(FormData));
-    const formData = mocks.completeOnboarding.mock.calls[0][2] as FormData;
-    expect(formData.get("intent")).toBe("skip");
-    expect(formData.get("handle")).toBe("ana_costa");
-    expect(formData.get("name")).toBe("Ana Costa");
+    expect(form.props).toEqual({ me: profile(), next: "/groups" });
   });
 
-  it("sends a Pix key as the fields the onboarding action reads", async () => {
-    const form = await renderedForm("/groups");
-
-    await form.props.submit({
-      handle: "ana_costa",
-      name: "Ana Costa",
-      pix: { v: 1, type: "random", key: "0f1e2d3c-4b5a-6978-8976-a5b4c3d2e1f0" },
-    });
-
-    const formData = mocks.completeOnboarding.mock.calls[0][2] as FormData;
-    expect(formData.get("intent")).toBeNull();
-    expect(formData.get("pixKeyType")).toBe("random");
-    expect(formData.get("pixKey")).toBe("0f1e2d3c-4b5a-6978-8976-a5b4c3d2e1f0");
+  it("sanitizes an external destination before it reaches the vault form", async () => {
+    const form = await renderedForm("https://evil.example/steal");
+    expect(form.props.next).toBe("/app");
   });
 
   it("does not render the form when the profile is already onboarded", async () => {

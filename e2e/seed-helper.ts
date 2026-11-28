@@ -1,12 +1,13 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { SignJWT } from "jose";
-import { generateSymmetricKeyBytes } from "../src/lib/e2ee/aead";
-import { toBase64Url, toPgBytea, utf8 } from "../src/lib/e2ee/bytes";
+import { generateSymmetricKeyBytes, importAeadKey } from "../src/lib/e2ee/aead";
+import { fromPgBytea, toBase64Url, toPgBytea, utf8 } from "../src/lib/e2ee/bytes";
 import { generateEncryptionKeyPair, hpkeSeal } from "../src/lib/e2ee/hpke";
 import { generateIdentityKeyPair } from "../src/lib/e2ee/identity";
 import { sealInviteKeyring } from "../src/lib/e2ee/invite-keyring";
 import { accountBundleBytes, KEYRING_WRAP_INFO, keyringWrapAad } from "../src/lib/e2ee/labels";
 import { pixHint, type PixVaultV1 } from "../src/lib/e2ee/pix-vault";
+import { openRoomBill } from "../src/lib/e2ee/room-bill";
 import type { ValidationResult } from "../src/lib/expense-money";
 import { allocateEvenly } from "../src/lib/expense-money";
 import {
@@ -14,6 +15,7 @@ import {
   decodeExpenseDetail,
   decodeMutationAck,
 } from "../src/lib/ledger/decode";
+import { pgBytea } from "../src/lib/ledger/decode-expense";
 import { decodeGroupOverviewV2 } from "../src/lib/ledger/decode-group-overview";
 import { decodeSettlementDetail } from "../src/lib/ledger/decode-settlement-detail";
 import { transfersFromBalances } from "../src/lib/ledger/transfers";
@@ -704,6 +706,10 @@ export class SeedHelper {
     };
   }
 
+  async rotateGroup(actorId: string, groupId: string): Promise<void> {
+    await this.encrypted?.rotateGroup(actorId, groupId);
+  }
+
   private async createPlaintextExpense(
     creatorId: string, groupId: string, clientId: string, header: ExpenseHeader, payload: ExpensePayload,
   ) {
@@ -775,6 +781,27 @@ export class SeedHelper {
   async editRoomExpense(actorId: string, input: RoomVersionInput): Promise<ExpenseAppendAck> {
     if (!this.encrypted) throw new Error("editRoomExpense needs the encrypted backing");
     return this.encrypted.editRoomExpense(actorId, input);
+  }
+
+  async roomInitialBill(
+    actorId: string,
+    roomId: string,
+  ): Promise<Pick<RoomVersionInput, "roomKey" | "bill" | "participantIndexes">> {
+    if (!this.encrypted) throw new Error("roomInitialBill needs the encrypted backing");
+    const roomKey = await (await this.encrypted.actor(actorId)).openRoomKey(roomId);
+    const client = await this.authenticateAs(actorId);
+    const ct = actorRpcValue(
+      await client.rpc("get_assignment_room_initial_bill", { p_room_id: roomId }),
+      (value) => pgBytea(value, []),
+    );
+    const { bill, participantIndexes } = await openRoomBill({
+      roomId,
+      key: await importAeadKey(roomKey),
+      versionNo: 1,
+      lifecycle: "active",
+      ct: fromPgBytea(ct),
+    });
+    return { roomKey, bill, participantIndexes };
   }
 
   async getExpense(actorId: string, expenseId: string): Promise<ExpenseDetail> {

@@ -161,7 +161,9 @@ describe("PixQrModal", () => {
     render(<PixQrModal {...defaultProps} onMarkPaid={onMarkPaid} />);
 
     await waitFor(() => {
-      expect(screen.getByText(/Bob Santos ainda não cadastrou/)).toBeInTheDocument();
+      expect(
+        screen.getByText(/Bob Santos ainda não liberou a chave Pix neste grupo/),
+      ).toBeInTheDocument();
     });
     expect(
       screen.queryByRole("button", { name: /Copiar código Pix/i }),

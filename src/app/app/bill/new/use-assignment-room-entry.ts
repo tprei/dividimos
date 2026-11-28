@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useRef, useState } from "react";
 import type { ReceiptOcrResult } from "@/lib/receipt-ocr";
-import { createAssignmentRoom } from "@/lib/sync/assignment-rooms";
+import { createAssignmentRoom } from "@/lib/sync/encrypted-assignment-rooms";
 import { ledgerErrorMessage } from "@/lib/sync/errors";
 
 interface AssignmentRoomHost {

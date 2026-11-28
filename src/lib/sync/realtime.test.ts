@@ -20,12 +20,13 @@ import {
   subscribeDeviceApproval,
 } from "./realtime";
 import { refreshGroup, refreshMyOpenAssignmentRooms } from "./refresh";
-import { requestKeyringSync } from "./keys";
-import type * as KeysModule from "./keys";
-vi.mock("./keys", async (importOriginal) => {
-  const actual = await importOriginal<typeof KeysModule>();
-  return { ...actual, requestKeyringSync: vi.fn(actual.requestKeyringSync) };
-});
+import type * as EncryptedLedgerRefreshModule from "./encrypted-ledger-refresh";
+import { refreshLockedLedgers } from "./encrypted-ledger-refresh";
+vi.mock("./encrypted-ledger-refresh", async (importOriginal) => ({
+  ...(await importOriginal<typeof EncryptedLedgerRefreshModule>()),
+  refreshLockedLedgers: vi.fn(async () => {}),
+  syncVisibleLedgers: vi.fn(async () => {}),
+}));
 const authState = vi.hoisted(() => ({ generation: 0, listeners: new Set<(generation: number) => void>() }));
 vi.mock("./client", () => ({
   getSupabase: vi.fn(),
@@ -567,7 +568,7 @@ describe("startRealtime", () => {
   }
 
   function bootstrapReads(): number {
-    return rpcMock.mock.calls.filter(([name]) => name === "bootstrap_overview_v2").length;
+    return rpcMock.mock.calls.filter(([name]) => name === "bootstrap_ledger").length;
   }
 
   it("catches up a requester on join, recovery and foreground, and ignores invalid or stale hints", () => {
@@ -589,7 +590,7 @@ describe("startRealtime", () => {
       authState.generation++;
       channel.emit("device_approval", { request_id: id });
       expect(hint.mock.calls).toEqual([[null], [id], [null], [null]]);
-      expect(requestKeyringSync).not.toHaveBeenCalled();
+      expect(refreshLockedLedgers).not.toHaveBeenCalled();
       stop();
       stop = null;
       expect(removedChannels).toEqual([channel]);
@@ -610,7 +611,7 @@ describe("startRealtime", () => {
     expect(channel.listeners.has("membership")).toBe(true);
   });
 
-  it("sends a valid hint on the shell's channel to the inbox and the keyring scheduler, and malformed or disposed ones nowhere", () => {
+  it("sends a valid hint on the shell's channel to the inbox and the locked-ledger refresh, and malformed or disposed ones nowhere", () => {
     useAppStore.setState({ me: meUser });
     const hint = vi.fn();
     const id = "11111111-1111-4111-8111-111111111111";
@@ -624,13 +625,13 @@ describe("startRealtime", () => {
     channel.emitStatus("CHANNEL_ERROR");
     channel.emitStatus("SUBSCRIBED");
     expect(hint.mock.calls).toEqual([[null], [id], [null]]);
-    expect(requestKeyringSync).toHaveBeenCalledOnce();
+    expect(refreshLockedLedgers).toHaveBeenCalledOnce();
 
     stop();
     stop = null;
     channel.emit("device_approval", { request_id: id });
     expect(hint).toHaveBeenCalledTimes(3);
-    expect(requestKeyringSync).toHaveBeenCalledOnce();
+    expect(refreshLockedLedgers).toHaveBeenCalledOnce();
   });
 
   it("opens no user channel before sign-in and opens it when me appears", () => {
@@ -687,14 +688,14 @@ describe("startRealtime", () => {
     expect(bootstrapReads()).toBe(0);
   });
 
-  it("asks for one keyring sync when a group or the user topic announces a keyring change", () => {
+  it("refreshes locked ledgers once per keyring announcement from a group or the user topic", () => {
     useAppStore.setState({ me: meUser, groupOrder: ["group-1"] });
     stop = startRealtime();
 
     groupChannel("group-1").emit("keyring", { group_id: "group-1" });
     userChannel(meUser.id).emit("keyring", { group_id: "group-7" });
 
-    expect(requestKeyringSync).toHaveBeenCalledTimes(2);
+    expect(refreshLockedLedgers).toHaveBeenCalledTimes(2);
     expect(refreshGroup).not.toHaveBeenCalled();
   });
 
@@ -715,48 +716,27 @@ describe("startRealtime", () => {
     oldUser.emit("keyring", { group_id: "group-1" });
     oldGroup.emit("keyring", { group_id: "group-1" });
     expect(hint).not.toHaveBeenCalled();
-    expect(requestKeyringSync).not.toHaveBeenCalled();
+    expect(refreshLockedLedgers).not.toHaveBeenCalled();
 
     freshUser.emit("device_approval", { request_id: id });
     freshGroup.emit("keyring", { group_id: "group-1" });
     expect(hint).toHaveBeenCalledExactlyOnceWith(id);
-    expect(requestKeyringSync).toHaveBeenCalledTimes(2);
+    expect(refreshLockedLedgers).toHaveBeenCalledTimes(2);
   });
 
-  it("folds a mixed device and keyring burst into one keyring sync plus one follow-up", async () => {
-    const key = await crypto.subtle.generateKey({ name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-    useKeyStore.getState().setAccount({
-      userId: meUser.id,
-      generation: 1,
-      identityPublicRaw: new Uint8Array(32),
-      encryptionPublicRaw: new Uint8Array(32),
-      signingKey: key,
-      decryptionKey: key,
-      selfDataKey: key,
-      receiptDigestKey: new Uint8Array(32),
-    });
-    const firstRead = Promise.withResolvers<void>();
-    let reads = 0;
-    rpcMock.mockImplementation(async (name: string) => {
-      if (name !== "get_my_keyring_state") return bootstrapResponse;
-      reads += 1;
-      if (reads === 1) await firstRead.promise;
-      return { groups: [], wraps: [], pending: [] };
-    });
-    useAppStore.setState({ me: meUser, groupOrder: ["group-1"] });
+  it("routes a mixed device and keyring burst to the locked-ledger refresh and the hint channel", () => {
     const hint = vi.fn();
     const id = "11111111-1111-4111-8111-111111111111";
+    useAppStore.setState({ me: meUser, groupOrder: ["group-1"] });
     stop = startRealtime(hint);
 
     groupChannel("group-1").emit("keyring", { group_id: "group-1" });
     userChannel(meUser.id).emit("device_approval", { request_id: id });
     userChannel(meUser.id).emit("keyring", { group_id: "group-1" });
     userChannel(meUser.id).emit("device_approval", { request_id: id });
-    firstRead.resolve();
-    await vi.mocked(requestKeyringSync).mock.results[0]?.value;
 
     expect(hint.mock.calls).toEqual([[id], [id]]);
-    expect(reads).toBe(2);
+    expect(refreshLockedLedgers).toHaveBeenCalledTimes(4);
   });
 
   it("catches up a first join through its pass and refreshes a group once per recovery", () => {

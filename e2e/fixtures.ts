@@ -136,7 +136,7 @@ function requireEnv(name: string): string {
 // ---------------------------------------------------------------------------
 
 export const test = base.extend<SyntheticFixtures>({
-  seedLedger: ["plaintext", { option: true }],
+  seedLedger: ["encrypted", { option: true }],
 
   adminClient: async ({}, provide) => {
     const supabaseUrl = requireEnv("NEXT_PUBLIC_SUPABASE_URL");

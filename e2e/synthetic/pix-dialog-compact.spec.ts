@@ -89,7 +89,7 @@ test.describe("Cobrar via Pix dialog stays usable in little vertical space", () 
     await expect(
       dialog.getByRole("button", { name: /Registrar pagamento|Já paguei/ }),
     ).toBeInViewport();
-    const missingKey = dialog.getByText("Bob Credor ainda não cadastrou uma chave Pix");
+    const missingKey = dialog.getByText("Bob Credor ainda não liberou a chave Pix neste grupo");
     await expect(missingKey).toBeVisible();
     await expect.poll(() => missingKey.evaluate((element) => {
       const slider = element.closest('[role="dialog"]')?.querySelector('input[type="range"]');

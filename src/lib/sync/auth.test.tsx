@@ -649,7 +649,7 @@ describe("account keys on a changed-user sign-in", () => {
     vi.mocked(rpc).mockReturnValueOnce(bootstrap as never);
   }
 
-  it("ensures the account keys before bootstrapping and syncs keyrings once ready", async () => {
+  it("ensures the account keys before bootstrapping", async () => {
     const detach = attachAuthListener(() => {}, () => {});
     useAppStore.getState().applyBootstrap(bootstrapFor("user-a"));
 
@@ -670,7 +670,7 @@ describe("account keys on a changed-user sign-in", () => {
 
     await vi.waitFor(() => expect(useAppStore.getState().me?.id).toBe("user-b"));
     expect(mockEnsureAccountKeys).toHaveBeenCalledWith("user-b");
-    expect(mockSyncKeyrings).toHaveBeenCalledTimes(1);
+    expect(mockSyncKeyrings).not.toHaveBeenCalled();
     detach();
   });
 
