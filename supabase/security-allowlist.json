@@ -316,6 +316,11 @@
       "authenticated": true,
       "note": "Authenticated host-only RPC; materializes one exact ledger expense from a closed room."
     },
+    "public.get_account_keys(p_user_ids uuid[])": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated public-key directory read; returns generations only for the caller and accounts sharing a group with them."
+    },
     "public.get_assignment_room_completion(p_room_id uuid, p_member_token text)": {
       "anon": true,
       "authenticated": true,
@@ -486,6 +491,11 @@
       "authenticated": true,
       "note": "Authenticated membership RPC; lists the group's open existing-target rooms with host profiles only."
     },
+    "public.list_my_devices()": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated caller-owned device list read."
+    },
     "public.list_hosted_assignment_rooms()": {
       "anon": false,
       "authenticated": true,
@@ -646,6 +656,11 @@
       "authenticated": true,
       "note": "Authenticated host-only RPC; rotates the room join credential while the room is open."
     },
+    "public.revoke_device(p_device_id uuid, p_identity_public_key bytea, p_encryption_public_key bytea, p_endorsement bytea)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC; membership and authorization are checked inside the function."
+    },
     "public.revoke_guest_claim_token(p_guest_id uuid)": {
       "anon": false,
       "authenticated": true,
@@ -680,6 +695,11 @@
       "anon": false,
       "authenticated": false,
       "note": "Table trigger; no client execution path."
+    },
+    "public.touch_device(p_device_id uuid)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC; membership and authorization are checked inside the function."
     },
     "public.unblock_user(p_user_id uuid)": {
       "anon": false,
@@ -725,6 +745,16 @@
       "anon": false,
       "authenticated": false,
       "note": "Service-role only; feeds the deletion route's Apple token revocation and deliberately reads tombstoned profiles."
+    },
+    "public.register_account_keys(p_identity_public_key bytea, p_encryption_public_key bytea, p_endorsement bytea, p_device_label text)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC; membership and authorization are checked inside the function."
+    },
+    "public.register_device(p_label text)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC; membership and authorization are checked inside the function."
     },
     "public.delete_apple_credential(p_user_id uuid)": {
       "anon": false,

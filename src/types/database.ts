@@ -2024,6 +2024,12 @@ export type Database = {
         }
         Returns: Json
       }
+      get_account_keys: {
+        Args: {
+          p_user_ids: string[]
+        }
+        Returns: Json
+      }
       get_activity: {
         Args: {
           p_before_id: number
@@ -2315,6 +2321,10 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: Json
       }
+      list_my_devices: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
       list_my_open_assignment_rooms: {
         Args: Record<PropertyKey, never>
         Returns: Json
@@ -2419,6 +2429,21 @@ export type Database = {
         }
         Returns: Json
       }
+      register_account_keys: {
+        Args: {
+          p_identity_public_key: string
+          p_encryption_public_key: string
+          p_endorsement?: string
+          p_device_label?: string
+        }
+        Returns: Json
+      }
+      register_device: {
+        Args: {
+          p_label: string
+        }
+        Returns: Json
+      }
       remove_assignment_room_participant: {
         Args: {
           p_room_id: string
@@ -2480,6 +2505,15 @@ export type Database = {
           p_expense_id: string
         }
         Returns: Json
+      }
+      revoke_device: {
+        Args: {
+          p_device_id: string
+          p_identity_public_key: string
+          p_encryption_public_key: string
+          p_endorsement: string
+        }
+        Returns: undefined
       }
       revoke_guest_claim_token: {
         Args: {
@@ -2553,6 +2587,12 @@ export type Database = {
           p_wraps: Json
         }
         Returns: number
+      }
+      touch_device: {
+        Args: {
+          p_device_id: string
+        }
+        Returns: undefined
       }
       unarchive_group: {
         Args: {
