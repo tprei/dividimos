@@ -1,0 +1,397 @@
+import "fake-indexeddb/auto";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { equalBytes, fromPgBytea, toPgBytea, utf8 } from "@/lib/e2ee/bytes";
+import { deviceLabel } from "@/lib/e2ee/device-label";
+import { generateEncryptionKeyPair, hpkeOpen, hpkeSeal, importDecryptionKey } from "@/lib/e2ee/hpke";
+import { generateIdentityKeyPair, importSigningKey, sign, type KeyPairBytes } from "@/lib/e2ee/identity";
+import {
+  getPin,
+  loadAccount,
+  loadEpochKeyBytes,
+  saveAccountBundle,
+  saveEpochKey,
+  setPin,
+  wipeKeystore,
+} from "@/lib/e2ee/keystore";
+import {
+  KEYRING_WRAP_INFO,
+  accountBundleBytes,
+  endorsementMessage,
+  keyringWrapAad,
+} from "@/lib/e2ee/labels";
+import { detectE2eeSupport } from "@/lib/e2ee/support";
+import type * as SupportModule from "@/lib/e2ee/support";
+import { advanceAuthGeneration, rpc, rpcVoid } from "@/lib/sync/client";
+import { LedgerError } from "@/lib/sync/errors";
+import {
+  currentEpochKey,
+  ensureAccountKeys,
+  identitiesFor,
+  keyringWrapsForMembers,
+  releaseReshare,
+  syncKeyrings,
+  type WrapInput,
+} from "./keys";
+import { useKeyStore } from "@/stores/key-store";
+
+const authState = vi.hoisted(() => ({ generation: 0 }));
+vi.mock("@/lib/sync/client", () => ({
+  rpc: vi.fn(),
+  rpcVoid: vi.fn(),
+  getSupabase: vi.fn(),
+  getAuthGeneration: () => authState.generation,
+  advanceAuthGeneration: () => {
+    authState.generation += 1;
+    return authState.generation;
+  },
+}));
+
+vi.mock("@/lib/e2ee/support", async (importOriginal) => {
+  const actual = await importOriginal<typeof SupportModule>();
+  return { ...actual, detectE2eeSupport: vi.fn(actual.detectE2eeSupport) };
+});
+
+const ME = "11111111-1111-4111-8111-111111111111";
+const OTHER = "22222222-2222-4222-8222-222222222222";
+const G1 = "33333333-3333-4333-8333-333333333333";
+const G2 = "44444444-4444-4444-8444-444444444444";
+const DEVICE_ID = "55555555-5555-4555-8555-555555555555";
+
+type Generated = { identity: KeyPairBytes; encryption: KeyPairBytes };
+
+type DecodeFn = (raw: unknown) => { ok: true; value: unknown } | { ok: false; issue: unknown };
+
+let testRun = 0;
+
+async function makeKeys(): Promise<Generated> {
+  const [identity, encryption] = await Promise.all([
+    generateIdentityKeyPair(),
+    generateEncryptionKeyPair(),
+  ]);
+  return { identity, encryption };
+}
+
+function keyRow(input: {
+  userId: string;
+  generation: number;
+  keys: Generated;
+  endorsement?: Uint8Array;
+  superseded?: boolean;
+}) {
+  return {
+    userId: input.userId,
+    generation: input.generation,
+    identityPublicKey: toPgBytea(input.keys.identity.publicRaw),
+    encryptionPublicKey: toPgBytea(input.keys.encryption.publicRaw),
+    endorsement: input.endorsement ? toPgBytea(input.endorsement) : null,
+    createdAt: "2026-01-01T00:00:00.000Z",
+    supersededAt: input.superseded ? "2026-01-02T00:00:00.000Z" : null,
+  };
+}
+
+function respondWith(handlers: Record<string, () => unknown>): void {
+  vi.mocked(rpc).mockImplementation(async (name: string, _args: unknown, decode: DecodeFn) => {
+    const handler = handlers[name];
+    if (!handler) throw new LedgerError("unknown", { message: `unexpected rpc: ${String(name)}` });
+    const decoded = decode(handler());
+    if (!decoded.ok) throw new LedgerError("invalid_wire");
+    return decoded.value;
+  });
+  vi.mocked(rpcVoid).mockResolvedValue(undefined);
+}
+
+async function useLocalAccount(): Promise<Generated> {
+  const keys = await makeKeys();
+  await saveAccountBundle({
+    userId: ME,
+    generation: 1,
+    bundle: accountBundleBytes(ME, 1, keys.identity.privatePkcs8, keys.encryption.privatePkcs8),
+  });
+  useKeyStore.getState().setAccount((await loadAccount(ME))!);
+  return keys;
+}
+
+describe("keys", () => {
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    authState.generation = ++testRun;
+    useKeyStore.getState().reset();
+    await wipeKeystore();
+  });
+
+  it("registers silently on first sign-in and becomes ready", async () => {
+    respondWith({
+      get_account_keys: () => [],
+      register_account_keys: () => ({ generation: 1, deviceId: DEVICE_ID }),
+    });
+
+    await ensureAccountKeys(ME);
+
+    expect(useKeyStore.getState().status).toBe("ready");
+    expect(useKeyStore.getState().account?.generation).toBe(1);
+    expect(rpc).toHaveBeenCalledWith("get_account_keys", { p_user_ids: [ME] }, expect.any(Function));
+    expect(rpc).toHaveBeenCalledWith(
+      "register_account_keys",
+      {
+        p_identity_public_key: expect.stringMatching(/^\\x[0-9a-f]{64}$/),
+        p_encryption_public_key: expect.stringMatching(/^\\x[0-9a-f]{64}$/),
+        p_device_label: deviceLabel(navigator.userAgent),
+      },
+      expect.any(Function),
+    );
+    expect((await loadAccount(ME))?.generation).toBe(1);
+  });
+
+  it("reports needs_unlock when the server holds keys this device cannot open", async () => {
+    const mine = await makeKeys();
+    respondWith({
+      get_account_keys: () => [keyRow({ userId: ME, generation: 2, keys: mine })],
+    });
+
+    await ensureAccountKeys(ME);
+
+    expect(useKeyStore.getState().status).toBe("needs_unlock");
+    expect(useKeyStore.getState().account).toBeNull();
+    expect(rpc).not.toHaveBeenCalledWith(
+      "register_account_keys",
+      expect.anything(),
+      expect.any(Function),
+    );
+  });
+
+  it("becomes ready from the local keystore without touching the network", async () => {
+    const keys = await makeKeys();
+    await saveAccountBundle({
+      userId: ME,
+      generation: 3,
+      bundle: accountBundleBytes(ME, 3, keys.identity.privatePkcs8, keys.encryption.privatePkcs8),
+    });
+
+    await ensureAccountKeys(ME);
+
+    expect(useKeyStore.getState().status).toBe("ready");
+    expect(useKeyStore.getState().account?.generation).toBe(3);
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it("reports unsupported when the device cannot do E2EE", async () => {
+    vi.mocked(detectE2eeSupport).mockResolvedValueOnce({ ok: false, missing: ["indexeddb"] });
+
+    await ensureAccountKeys(ME);
+
+    expect(useKeyStore.getState().status).toBe("unsupported");
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it("pins the active generation on first contact (TOFU)", async () => {
+    const theirs = await makeKeys();
+    respondWith({
+      get_account_keys: () => [keyRow({ userId: OTHER, generation: 1, keys: theirs })],
+    });
+
+    const view = (await identitiesFor([OTHER])).get(OTHER)!;
+
+    expect(view.trusted?.generation).toBe(1);
+    expect(equalBytes(view.trusted!.identityPublicRaw, theirs.identity.publicRaw)).toBe(true);
+    expect(equalBytes(view.trusted!.encryptionPublicRaw, theirs.encryption.publicRaw)).toBe(true);
+    expect(view.newerUntrusted).toBeNull();
+    const pin = await getPin(OTHER);
+    expect(pin?.generation).toBe(1);
+    expect(equalBytes(pin!.identityPublicRaw, theirs.identity.publicRaw)).toBe(true);
+  });
+
+  it("adopts an endorsed upgrade and moves the pin silently", async () => {
+    const gen1 = await makeKeys();
+    const gen2 = await makeKeys();
+    await setPin({ userId: OTHER, generation: 1, identityPublicRaw: gen1.identity.publicRaw });
+    const endorsement = await sign(
+      await importSigningKey(gen1.identity.privatePkcs8),
+      endorsementMessage(OTHER, 2, gen2.identity.publicRaw, gen2.encryption.publicRaw),
+    );
+    respondWith({
+      get_account_keys: () => [
+        keyRow({ userId: OTHER, generation: 1, keys: gen1, superseded: true }),
+        keyRow({ userId: OTHER, generation: 2, keys: gen2, endorsement }),
+      ],
+    });
+
+    const view = (await identitiesFor([OTHER])).get(OTHER)!;
+
+    expect(view.trusted?.generation).toBe(2);
+    expect(view.newerUntrusted).toBeNull();
+    const pin = await getPin(OTHER);
+    expect(pin?.generation).toBe(2);
+    expect(equalBytes(pin!.identityPublicRaw, gen2.identity.publicRaw)).toBe(true);
+  });
+
+  it("keeps the pin and reports an unendorsed newer generation", async () => {
+    const gen1 = await makeKeys();
+    const gen2 = await makeKeys();
+    await setPin({ userId: OTHER, generation: 1, identityPublicRaw: gen1.identity.publicRaw });
+    respondWith({
+      get_account_keys: () => [
+        keyRow({ userId: OTHER, generation: 1, keys: gen1, superseded: true }),
+        keyRow({ userId: OTHER, generation: 2, keys: gen2 }),
+      ],
+    });
+
+    const view = (await identitiesFor([OTHER])).get(OTHER)!;
+
+    expect(view.trusted?.generation).toBe(1);
+    expect(view.newerUntrusted).toEqual({ generation: 2 });
+    expect((await getPin(OTHER))?.generation).toBe(1);
+  });
+
+  it("trusts nothing when the server swaps the pinned generation's key, and refuses to wrap for it", async () => {
+    const pinned = await makeKeys();
+    const substitute = await makeKeys();
+    await setPin({ userId: OTHER, generation: 1, identityPublicRaw: pinned.identity.publicRaw });
+    respondWith({
+      get_account_keys: () => [keyRow({ userId: OTHER, generation: 1, keys: substitute })],
+    });
+
+    const view = (await identitiesFor([OTHER])).get(OTHER)!;
+
+    expect(view.trusted).toBeNull();
+    expect(view.newerUntrusted).toEqual({ generation: 1 });
+    expect(equalBytes((await getPin(OTHER))!.identityPublicRaw, pinned.identity.publicRaw)).toBe(true);
+    expect(useKeyStore.getState().changedIdentities[OTHER]).toEqual({ generation: 1, endorsed: false });
+    await expect(
+      keyringWrapsForMembers({ groupId: G1, epoch: 1, raw: new Uint8Array(32), memberIds: [OTHER] }),
+    ).rejects.toMatchObject({ code: "identity_changed" });
+  });
+
+  it("rejects an endorsement signed by someone else", async () => {
+    const gen1 = await makeKeys();
+    const gen2 = await makeKeys();
+    const attacker = await makeKeys();
+    await setPin({ userId: OTHER, generation: 1, identityPublicRaw: gen1.identity.publicRaw });
+    const forged = await sign(
+      await importSigningKey(attacker.identity.privatePkcs8),
+      endorsementMessage(OTHER, 2, gen2.identity.publicRaw, gen2.encryption.publicRaw),
+    );
+    respondWith({
+      get_account_keys: () => [
+        keyRow({ userId: OTHER, generation: 1, keys: gen1, superseded: true }),
+        keyRow({ userId: OTHER, generation: 2, keys: gen2, endorsement: forged }),
+      ],
+    });
+
+    const view = (await identitiesFor([OTHER])).get(OTHER)!;
+
+    expect(view.trusted?.generation).toBe(1);
+    expect(view.newerUntrusted).toEqual({ generation: 2 });
+    expect((await getPin(OTHER))?.generation).toBe(1);
+  });
+
+  it("stores good wraps, skips a corrupt one, and computes locked groups", async () => {
+    const mine = await useLocalAccount();
+    const epoch1 = utf8("0123456789abcdef0123456789abcdef");
+    const goodWrap = toPgBytea(
+      await hpkeSeal({
+        recipientPublicRaw: mine.encryption.publicRaw,
+        info: utf8(KEYRING_WRAP_INFO),
+        aad: keyringWrapAad(G1, 1, ME, 1),
+        plaintext: epoch1,
+      }),
+    );
+    respondWith({
+      get_my_keyring_state: () => ({
+        groups: [
+          { groupId: G1, currentEpoch: 1, rotationRequiredAt: null },
+          { groupId: G2, currentEpoch: 1, rotationRequiredAt: null },
+        ],
+        wraps: [
+          { groupId: G1, epoch: 1, sealed: goodWrap },
+          { groupId: G2, epoch: 1, sealed: "\\x0011" },
+        ],
+        pending: [{ groupId: G2, userId: OTHER, generation: 3 }],
+      }),
+    });
+
+    await syncKeyrings();
+
+    expect(rpc).toHaveBeenCalledWith("get_my_keyring_state", {}, expect.any(Function));
+    const stored = await loadEpochKeyBytes({ groupId: G1, epoch: 1 });
+    expect(stored !== null && equalBytes(stored, epoch1)).toBe(true);
+    const state = useKeyStore.getState();
+    expect(state.lockedGroupIds).toEqual([G2]);
+    expect(state.pendingReshares).toEqual({ [G2]: [{ userId: OTHER, generation: 3 }] });
+    await expect(currentEpochKey(G1)).resolves.toEqual({ epoch: 1, key: expect.anything() });
+    await expect(currentEpochKey(G2)).rejects.toMatchObject({ code: "group_locked" });
+  });
+
+  it("releaseReshare pins the target and sends exactly one wrap per epoch", async () => {
+    await useLocalAccount();
+    const theirs = await makeKeys();
+    const epoch1 = utf8("0123456789abcdef0123456789abcdef");
+    const epoch2 = utf8("fedcba9876543210fedcba9876543210");
+    await saveEpochKey({ groupId: G1, epoch: 1, raw: epoch1 });
+    await saveEpochKey({ groupId: G1, epoch: 2, raw: epoch2 });
+    respondWith({
+      get_my_keyring_state: () => ({
+        groups: [{ groupId: G1, currentEpoch: 2, rotationRequiredAt: null }],
+        wraps: [],
+        pending: [{ groupId: G1, userId: OTHER, generation: 2 }],
+      }),
+    });
+    await syncKeyrings();
+    respondWith({
+      get_account_keys: () => [keyRow({ userId: OTHER, generation: 2, keys: theirs })],
+    });
+
+    await releaseReshare({ groupId: G1, userId: OTHER, generation: 2 });
+
+    expect(rpcVoid).toHaveBeenCalledTimes(1);
+    expect(rpcVoid).toHaveBeenCalledWith(
+      "fulfill_reshare",
+      {
+        p_group_id: G1,
+        p_user_id: OTHER,
+        p_generation: 2,
+        p_wraps: expect.any(Array),
+      },
+    );
+    const call = vi.mocked(rpcVoid).mock.calls[0]!;
+    // Mock generics collapse to their constraint; the call shape is fixed here.
+    const fulfillArgs = call[1] as { p_wraps: WrapInput[] };
+    const wraps = fulfillArgs.p_wraps;
+    expect(wraps).toHaveLength(2);
+    expect(wraps.map((wrap) => wrap.epoch)).toEqual([1, 2]);
+    const decryptionKey = await importDecryptionKey(theirs.encryption.privatePkcs8);
+    for (const wrap of wraps) {
+      expect(wrap.recipientId).toBe(OTHER);
+      expect(wrap.recipientGeneration).toBe(2);
+      const opened = await hpkeOpen({
+        recipientKey: decryptionKey,
+        recipientPublicRaw: theirs.encryption.publicRaw,
+        info: utf8(KEYRING_WRAP_INFO),
+        aad: keyringWrapAad(G1, wrap.epoch, OTHER, 2),
+        sealed: fromPgBytea(wrap.sealed),
+      });
+      const expected = wrap.epoch === 1 ? epoch1 : epoch2;
+      expect(equalBytes(opened, expected)).toBe(true);
+    }
+    const pin = await getPin(OTHER);
+    expect(pin?.generation).toBe(2);
+    expect(equalBytes(pin!.identityPublicRaw, theirs.identity.publicRaw)).toBe(true);
+  });
+
+  it("writes nothing when a sign-out advances the auth generation mid-sync", async () => {
+    await useLocalAccount();
+    vi.mocked(rpc).mockImplementation(async () => {
+      advanceAuthGeneration();
+      return {
+        groups: [{ groupId: G1, currentEpoch: 1, rotationRequiredAt: null }],
+        wraps: [{ groupId: G1, epoch: 1, sealed: "\\xdead" }],
+        pending: [],
+      };
+    });
+
+    await syncKeyrings();
+
+    expect(await loadEpochKeyBytes({ groupId: G1, epoch: 1 })).toBeNull();
+    expect(useKeyStore.getState().lockedGroupIds).toEqual([]);
+    expect(useKeyStore.getState().pendingReshares).toEqual({});
+  });
+});
