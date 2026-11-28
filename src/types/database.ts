@@ -2773,12 +2773,6 @@ export type Database = {
         }
         Returns: Json
       }
-      get_expense: {
-        Args: {
-          p_expense_id: string
-        }
-        Returns: Json
-      }
       get_expense_content_versions: {
         Args: {
           p_group_id: string
@@ -2795,12 +2789,6 @@ export type Database = {
         }
         Returns: Json
       }
-      get_expense_context: {
-        Args: {
-          p_expense_id: string
-        }
-        Returns: Json
-      }
       get_expense_history: {
         Args: {
           p_expense_id: string
@@ -2810,15 +2798,6 @@ export type Database = {
       get_group_avatar: {
         Args: {
           p_group_id: string
-        }
-        Returns: Json
-      }
-      get_group_expenses: {
-        Args: {
-          p_group_id: string
-          p_before_created_at?: string
-          p_before_id?: string
-          p_limit?: number
         }
         Returns: Json
       }
@@ -2893,14 +2872,6 @@ export type Database = {
         }
         Returns: Json
       }
-      get_my_expenses: {
-        Args: {
-          p_before_created_at?: string
-          p_before_id?: string
-          p_limit?: number
-        }
-        Returns: Json
-      }
       get_my_keyring_proofs: {
         Args: Record<PropertyKey, never>
         Returns: Json
@@ -2953,18 +2924,6 @@ export type Database = {
         Args: {
           p_room_id: string
           p_expected_revision: number
-        }
-        Returns: Json
-      }
-      get_settlement: {
-        Args: {
-          p_settlement_id: string
-        }
-        Returns: Json
-      }
-      get_shared_spending: {
-        Args: {
-          p_user_id: string
         }
         Returns: Json
       }
@@ -3121,20 +3080,6 @@ export type Database = {
         }
         Returns: Json
       }
-      ledger_expense_summary_json: {
-        Args: {
-          p_expense_id: string
-          p_viewer: string
-        }
-        Returns: Json
-      }
-      ledger_expense_version_json: {
-        Args: {
-          p_expense_id: string
-          p_version_no: number
-        }
-        Returns: Json
-      }
       ledger_group_metadata_json: {
         Args: {
           p_group_id: string
@@ -3145,12 +3090,6 @@ export type Database = {
       ledger_me_json: {
         Args: {
           p_user_id: string
-        }
-        Returns: Json
-      }
-      ledger_settlement_json: {
-        Args: {
-          p_settlement_id: string
         }
         Returns: Json
       }

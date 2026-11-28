@@ -391,32 +391,12 @@
       "authenticated": true,
       "note": "Authenticated RPC; membership and authorization are checked inside the function."
     },
-    "public.get_expense(p_expense_id uuid)": {
-      "anon": false,
-      "authenticated": true,
-      "note": "Authenticated RPC; membership and authorization are checked inside the function."
-    },
-    "public.get_expense_context(p_expense_id uuid)": {
-      "anon": false,
-      "authenticated": true,
-      "note": "Authenticated single-round-trip expense detail plus linked assignment-room metadata."
-    },
     "public.get_group_avatar(p_group_id uuid)": {
       "anon": false,
       "authenticated": true,
       "note": "Authenticated membership-checked group avatar read."
     },
-    "public.get_group_expenses(p_group_id uuid, p_before_created_at timestamp with time zone, p_before_id uuid, p_limit integer)": {
-      "anon": false,
-      "authenticated": true,
-      "note": "Authenticated RPC; membership and authorization are checked inside the function."
-    },
     "public.get_group_keyring_state(p_group_id uuid)": {
-      "anon": false,
-      "authenticated": true,
-      "note": "Authenticated RPC; membership and authorization are checked inside the function."
-    },
-    "public.get_my_expenses(p_before_created_at timestamp with time zone, p_before_id uuid, p_limit integer)": {
       "anon": false,
       "authenticated": true,
       "note": "Authenticated RPC; membership and authorization are checked inside the function."
@@ -440,16 +420,6 @@
       "anon": false,
       "authenticated": false,
       "note": "Service-role-only push eligibility read."
-    },
-    "public.get_settlement(p_settlement_id uuid)": {
-      "anon": false,
-      "authenticated": true,
-      "note": "Authenticated membership-checked settlement detail read."
-    },
-    "public.get_shared_spending(p_user_id uuid)": {
-      "anon": false,
-      "authenticated": true,
-      "note": "Authenticated aggregate read over active expenses in the caller's accepted groups that both the caller and the target take part in; unknown targets return zeros."
     },
     "public.get_user_blocks()": {
       "anon": false,
@@ -571,22 +541,7 @@
       "authenticated": false,
       "note": "Internal serializer; reachable only through membership-checked read RPCs."
     },
-    "public.ledger_expense_summary_json(p_expense_id uuid, p_viewer uuid)": {
-      "anon": false,
-      "authenticated": false,
-      "note": "Internal serializer; reachable only through membership-checked read RPCs."
-    },
-    "public.ledger_expense_version_json(p_expense_id uuid, p_version_no integer)": {
-      "anon": false,
-      "authenticated": false,
-      "note": "Internal serializer; reachable only through membership-checked read RPCs."
-    },
     "public.ledger_me_json(p_user_id uuid)": {
-      "anon": false,
-      "authenticated": false,
-      "note": "Internal serializer; reachable only through membership-checked read RPCs."
-    },
-    "public.ledger_settlement_json(p_settlement_id uuid)": {
       "anon": false,
       "authenticated": false,
       "note": "Internal serializer; reachable only through membership-checked read RPCs."
