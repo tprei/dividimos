@@ -2,6 +2,7 @@ import { useAppStore } from "@/stores/app-store";
 import { useBillStore } from "@/stores/bill-store";
 import { useKeyStore } from "@/stores/key-store";
 import { storedAccountUserIds, wipeKeystore } from "@/lib/e2ee/keystore";
+import { wipeLedgerCache } from "@/lib/sync/ledger-cache";
 import { archiveCurrentDraft, restoreAccountDraft } from "@/lib/bill-draft-isolation";
 import { forgetAppleAccount, forgetGoogleAccount } from "@/lib/capacitor/auth";
 import { clearPendingSignInName } from "@/lib/pending-sign-in-name";
@@ -59,20 +60,20 @@ type IdentityEvent = "SIGNED_IN" | "SIGNED_OUT";
 let deletionMarkerUserId: string | null = null;
 
 function wipeKeystoreIgnoringFailures(): void {
-  wipeKeystore().catch((error: unknown) => {
-    console.error("[auth] keystore wipe failed during sign-out:", error);
+  Promise.all([wipeKeystore(), wipeLedgerCache()]).catch((error: unknown) => {
+    console.error("[auth] local key and ledger wipe failed during sign-out:", error);
   });
 }
 
 /**
- * A sign-in keeps this device's keys only when they belong to the account
- * signing in. An empty app store alone (first launch, cleared app data) is
- * not an account switch and must not cost the device its keys.
+ * A sign-in keeps this device's keys and ledger cache only when they belong
+ * to the account signing in. An empty app store alone (first launch, cleared
+ * app data) is not an account switch and must not cost the device its keys.
  */
 async function keepLocalKeysOnlyFor(userId: string): Promise<void> {
   const owners = await storedAccountUserIds();
   if (owners.length === 1 && owners[0] === userId) return;
-  await wipeKeystore();
+  await Promise.all([wipeKeystore(), wipeLedgerCache()]);
 }
 
 function sharedSignOutTeardown(signedOutUserId: string | null): void {
@@ -242,7 +243,7 @@ export async function completeAccountDeletionSignOut(
     return { ok: false, error };
   }
   try {
-    await wipeKeystore();
+    await Promise.all([wipeKeystore(), wipeLedgerCache()]);
   } catch (error) {
     console.error("[auth] keystore wipe failed during sign-out:", error);
   }

@@ -56,6 +56,10 @@ vi.mock("@/lib/e2ee/keystore", () => ({
   wipeKeystore: vi.fn(async () => {}),
 }));
 
+vi.mock("@/lib/sync/ledger-cache", () => ({
+  wipeLedgerCache: vi.fn(async () => {}),
+}));
+
 const appleAvailable = vi.fn(() => false);
 const reauthorizeApple = vi.fn();
 vi.mock("@/lib/capacitor/auth", () => ({

@@ -22,16 +22,18 @@ export type UnlockedAccount = {
   receiptDigestKey: Uint8Array;
 };
 
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const DEVICE_STORE = "device";
 const ACCOUNT_STORE = "account";
 const EPOCHS_STORE = "epochs";
 const PINS_STORE = "pins";
+const VERIFICATION_STORE = "verification";
 const DEVICE_KEY_ID = "device";
 
 type StoredAccount = { userId: string; generation: number; sealedBundle: Uint8Array };
 type StoredEpoch = Uint8Array;
 type StoredPin = { userId: string; generation: number; identityPublicRaw: Uint8Array };
+type StoredVerificationPin = { userId: string; generation: number; identityPublicRaw: Uint8Array };
 
 let operationChain: Promise<unknown> = Promise.resolve();
 let deviceKeyPromise: Promise<CryptoKey> | null = null;
@@ -85,14 +87,30 @@ function connect(): Promise<IDBDatabase> {
   const request = requireIndexedDb().open(databaseName(), DB_VERSION);
   request.onupgradeneeded = () => {
     const database = request.result;
-    database.createObjectStore(DEVICE_STORE);
-    database.createObjectStore(ACCOUNT_STORE, { keyPath: "userId" });
-    database.createObjectStore(EPOCHS_STORE);
-    database.createObjectStore(PINS_STORE, { keyPath: "userId" });
+    if (!database.objectStoreNames.contains(DEVICE_STORE)) {
+      database.createObjectStore(DEVICE_STORE);
+    }
+    if (!database.objectStoreNames.contains(ACCOUNT_STORE)) {
+      database.createObjectStore(ACCOUNT_STORE, { keyPath: "userId" });
+    }
+    if (!database.objectStoreNames.contains(EPOCHS_STORE)) {
+      database.createObjectStore(EPOCHS_STORE);
+    }
+    if (!database.objectStoreNames.contains(PINS_STORE)) {
+      database.createObjectStore(PINS_STORE, { keyPath: "userId" });
+    }
+    if (!database.objectStoreNames.contains(VERIFICATION_STORE)) {
+      database.createObjectStore(VERIFICATION_STORE);
+    }
   };
   request.onsuccess = () => {
-    cachedDatabase = request.result;
-    resolve(request.result);
+    const database = request.result;
+    database.onversionchange = () => {
+      database.close();
+      if (cachedDatabase === database) cachedDatabase = null;
+    };
+    cachedDatabase = database;
+    resolve(database);
   };
   request.onerror = () =>
     reject(request.error ?? new E2eeError("malformed", "failed to open the keystore database"));
@@ -400,11 +418,60 @@ export function setPin(input: {
       throw new E2eeError("malformed", "pin identity key must be 32 bytes");
     }
     const database = await connect();
-    await writeRow(database, PINS_STORE, {
+    // Trusting a generation for wrapping also pins it for fact verification,
+    // so a later different key at that generation counts as a substitution.
+    const transaction = database.transaction([PINS_STORE, VERIFICATION_STORE], "readwrite");
+    const row: StoredPin = {
       userId: input.userId,
       generation: input.generation,
       identityPublicRaw: input.identityPublicRaw,
-    });
+    };
+    transaction.objectStore(PINS_STORE).put(row);
+    transaction.objectStore(VERIFICATION_STORE).put(row, verificationPinId(input.userId, input.generation));
+    return awaitTransaction(transaction);
+  });
+}
+
+function verificationPinId(userId: string, generation: number): string {
+  return `${userId}:${generation}`;
+}
+
+export function getVerificationPin(userId: string, generation: number): Promise<StoredVerificationPin | null> {
+  return runExclusive(async () => {
+    const database = await connect();
+    const stored = await readValue(database, VERIFICATION_STORE, verificationPinId(userId, generation));
+    if (stored === undefined) return null;
+    if (typeof stored !== "object" || stored === null) {
+      throw new E2eeError("malformed", "verification pin record is not an object");
+    }
+    const row = stored as Record<string, unknown>;
+    if (row.userId !== userId || row.generation !== generation) {
+      throw new E2eeError("malformed", "verification pin record does not match its key");
+    }
+    if (!(row.identityPublicRaw instanceof Uint8Array)) {
+      throw new E2eeError("malformed", "verification pin record has no identity key");
+    }
+    return { userId, generation, identityPublicRaw: row.identityPublicRaw };
+  });
+}
+
+export function setVerificationPin(input: {
+  userId: string;
+  generation: number;
+  identityPublicRaw: Uint8Array;
+}): Promise<void> {
+  return runExclusive(async () => {
+    requirePositiveInteger(input.generation, "verification pin generation");
+    if (!(input.identityPublicRaw instanceof Uint8Array) || input.identityPublicRaw.length !== 32) {
+      throw new E2eeError("malformed", "verification pin identity key must be 32 bytes");
+    }
+    const database = await connect();
+    const row: StoredVerificationPin = {
+      userId: input.userId,
+      generation: input.generation,
+      identityPublicRaw: input.identityPublicRaw,
+    };
+    await writeValue(database, VERIFICATION_STORE, verificationPinId(input.userId, input.generation), row);
   });
 }
 
@@ -417,6 +484,7 @@ export async function wipeKeystore(): Promise<void> {
     }
     const { promise, resolve, reject } = Promise.withResolvers<void>();
     const request = requireIndexedDb().deleteDatabase(databaseName());
+    request.onblocked = () => resolve();
     request.onsuccess = () => resolve();
     request.onerror = () =>
       reject(request.error ?? new E2eeError("malformed", "failed to delete the keystore database"));

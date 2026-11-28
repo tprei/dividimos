@@ -9,6 +9,7 @@ import { revokeAiConsent } from "@/lib/ai-consent";
 import { removeOnboardingTour } from "@/hooks/use-onboarding-tour";
 import { isAppleSignInAvailable, reauthorizeApple } from "@/lib/capacitor/auth";
 import { wipeKeystore } from "@/lib/e2ee/keystore";
+import { wipeLedgerCache } from "@/lib/sync/ledger-cache";
 import { useAppStore } from "@/stores/app-store";
 import { registerAppleCredential } from "./apple-credential";
 import {
@@ -73,7 +74,7 @@ async function finishSuccessfulDeletion(userId: string): Promise<void> {
     wipeErrors.push(error);
   }
   try {
-    await wipeKeystore();
+    await Promise.all([wipeKeystore(), wipeLedgerCache()]);
   } catch (error) {
     wipeErrors.push(error);
   }

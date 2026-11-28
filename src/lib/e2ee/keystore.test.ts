@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { getSupabaseStorageNamespace } from "@/lib/supabase/client";
 import { aeadOpen, aeadSeal, importAeadKey } from "./aead";
 import { equalBytes, fromUtf8, utf8 } from "./bytes";
+import { E2eeError } from "./errors";
 import { generateEncryptionKeyPair, hpkeOpen, hpkeSeal } from "./hpke";
 import {
   type KeyPairBytes,
@@ -18,6 +19,7 @@ import {
 import {
   exportAccountBundle,
   getPin,
+  getVerificationPin,
   listEpochs,
   loadAccount,
   loadEpochKey,
@@ -25,6 +27,7 @@ import {
   saveAccountBundle,
   saveEpochKey,
   setPin,
+  setVerificationPin,
   wipeKeystore,
   type UnlockedAccount,
 } from "./keystore";
@@ -54,7 +57,7 @@ async function makeBundle(userId: string, generation: number): Promise<Generated
 
 function readStoredDeviceKey(): Promise<CryptoKey | undefined> {
   const { promise, resolve, reject } = Promise.withResolvers<CryptoKey | undefined>();
-  const request = indexedDB.open(DATABASE_NAME, 1);
+  const request = indexedDB.open(DATABASE_NAME, 2);
   request.onsuccess = () => {
     const database = request.result;
     const read = database.transaction("device", "readonly").objectStore("device").get("device");
@@ -203,11 +206,36 @@ describe("keystore", () => {
     expect((await getPin(USER_A))?.generation).toBe(2);
   });
 
+  it("keeps verification pins per user and generation and records them on setPin", async () => {
+    const { identity: pinnedA } = await makeBundle(USER_A, 1);
+    const { identity: pinnedB } = await makeBundle(USER_B, 3);
+
+    expect(await getVerificationPin(USER_A, 1)).toBeNull();
+    await setPin({ userId: USER_A, generation: 1, identityPublicRaw: pinnedA.publicRaw });
+    const fromWrapPin = await getVerificationPin(USER_A, 1);
+    expect(fromWrapPin?.generation).toBe(1);
+    expect(equalBytes(fromWrapPin!.identityPublicRaw, pinnedA.publicRaw)).toBe(true);
+    expect(await getVerificationPin(USER_A, 2)).toBeNull();
+
+    const other = await makeBundle(USER_A, 2);
+    await setVerificationPin({ userId: USER_A, generation: 2, identityPublicRaw: other.identity.publicRaw });
+    expect(equalBytes((await getVerificationPin(USER_A, 2))!.identityPublicRaw, other.identity.publicRaw)).toBe(true);
+    expect(equalBytes((await getVerificationPin(USER_A, 1))!.identityPublicRaw, pinnedA.publicRaw)).toBe(true);
+
+    await setVerificationPin({ userId: USER_B, generation: 3, identityPublicRaw: pinnedB.publicRaw });
+    expect(equalBytes((await getVerificationPin(USER_B, 3))!.identityPublicRaw, pinnedB.publicRaw)).toBe(true);
+
+    await setVerificationPin({ userId: USER_A, generation: 2, identityPublicRaw: pinnedA.publicRaw });
+    expect(equalBytes((await getVerificationPin(USER_A, 2))!.identityPublicRaw, pinnedA.publicRaw)).toBe(true);
+    await expect(setVerificationPin({ userId: USER_A, generation: 0, identityPublicRaw: pinnedA.publicRaw })).rejects.toBeInstanceOf(E2eeError);
+  });
+
   it("wipes accounts, epochs and pins", async () => {
     const { identity, bundle } = await makeBundle(USER_A, 1);
     await saveAccountBundle({ userId: USER_A, generation: 1, bundle });
     await saveEpochKey({ groupId: GROUP_ID, epoch: 1, raw: new Uint8Array(32).fill(3) });
     await setPin({ userId: USER_A, generation: 1, identityPublicRaw: identity.publicRaw });
+    await setVerificationPin({ userId: USER_B, generation: 2, identityPublicRaw: identity.publicRaw });
 
     await wipeKeystore();
 
@@ -217,11 +245,69 @@ describe("keystore", () => {
     expect(await exportAccountBundle(USER_A)).toBeNull();
     expect(await listEpochs(GROUP_ID)).toEqual([]);
     expect(await getPin(USER_A)).toBeNull();
+    expect(await getVerificationPin(USER_A, 1)).toBeNull();
+    expect(await getVerificationPin(USER_B, 2)).toBeNull();
 
     await saveEpochKey({ groupId: GROUP_ID, epoch: 1, raw: new Uint8Array(32).fill(4) });
     expect(equalBytes(
       (await loadEpochKeyBytes({ groupId: GROUP_ID, epoch: 1 }))!,
       new Uint8Array(32).fill(4),
     )).toBe(true);
+  });
+
+  it("upgrades a v1 database in place without losing stored rows", async () => {
+    const created = Promise.withResolvers<void>();
+    const create = indexedDB.open(DATABASE_NAME, 1);
+    create.onupgradeneeded = () => {
+      const database = create.result;
+      database.createObjectStore("device");
+      database.createObjectStore("account", { keyPath: "userId" });
+      database.createObjectStore("epochs");
+      database.createObjectStore("pins", { keyPath: "userId" });
+    };
+    create.onsuccess = () => {
+      create.result.close();
+      created.resolve();
+    };
+    create.onerror = () => created.reject(create.error);
+    await created.promise;
+
+    await saveEpochKey({ groupId: GROUP_ID, epoch: 1, raw: new Uint8Array(32).fill(5) });
+    await setPin({ userId: USER_A, generation: 1, identityPublicRaw: new Uint8Array(32).fill(6) });
+
+    expect(await listEpochs(GROUP_ID)).toEqual([1]);
+    expect((await getPin(USER_A))?.generation).toBe(1);
+    expect(await getVerificationPin(USER_A, 1)).not.toBeNull();
+  });
+
+  it("closes its connection on versionchange so another tab's upgrade is not blocked", async () => {
+    await saveEpochKey({ groupId: GROUP_ID, epoch: 1, raw: new Uint8Array(32).fill(7) });
+
+    const upgraded = Promise.withResolvers<boolean>();
+    const request = indexedDB.open(DATABASE_NAME, 99);
+    let blocked = false;
+    request.onblocked = () => {
+      blocked = true;
+    };
+    request.onsuccess = () => {
+      request.result.close();
+      upgraded.resolve(blocked);
+    };
+    request.onerror = () => upgraded.reject(request.error);
+
+    expect(await upgraded.promise).toBe(false);
+  });
+
+  it("resolves a wipe that is blocked by another open connection", async () => {
+    await saveEpochKey({ groupId: GROUP_ID, epoch: 1, raw: new Uint8Array(32).fill(9) });
+
+    const holder = indexedDB.open(DATABASE_NAME);
+    const held = Promise.withResolvers<IDBDatabase>();
+    holder.onsuccess = () => held.resolve(holder.result);
+    const database = await held.promise;
+
+    await wipeKeystore();
+
+    database.close();
   });
 });
