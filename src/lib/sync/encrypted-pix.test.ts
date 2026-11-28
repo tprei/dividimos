@@ -17,10 +17,19 @@ import {
 } from "./encrypted-pix";
 import { LedgerError } from "./errors";
 
-const { rpcMock, epochKeyMock, currentEpochKeyMock, authState } = vi.hoisted(() => ({
+const {
+  rpcMock,
+  epochKeyMock,
+  currentEpochKeyMock,
+  ensureAccountKeysMock,
+  sessionUserIdMock,
+  authState,
+} = vi.hoisted(() => ({
   rpcMock: vi.fn(),
   epochKeyMock: vi.fn(),
   currentEpochKeyMock: vi.fn(),
+  ensureAccountKeysMock: vi.fn(),
+  sessionUserIdMock: vi.fn(),
   authState: { generation: 1 },
 }));
 
@@ -31,7 +40,9 @@ vi.mock("./client", () => ({
 }));
 vi.mock("./keys", () => ({
   currentEpochKey: currentEpochKeyMock,
+  ensureAccountKeys: ensureAccountKeysMock,
   epochKey: epochKeyMock,
+  sessionUserId: sessionUserIdMock,
   withCurrentEpoch: (_groupId: string, write: () => Promise<unknown>) => write(),
 }));
 
@@ -169,6 +180,8 @@ beforeEach(async () => {
   epochKeyMock.mockResolvedValue(groupKey);
   currentEpochKeyMock.mockReset();
   currentEpochKeyMock.mockResolvedValue({ epoch: 1, key: groupKey });
+  ensureAccountKeysMock.mockReset().mockResolvedValue(undefined);
+  sessionUserIdMock.mockReset().mockResolvedValue(ME_ID);
 });
 
 describe("generateSelfPixCode", () => {
@@ -398,7 +411,7 @@ describe("completeKeyedOnboarding", () => {
   it("seals the key under the account and decodes the ack", async () => {
     mockRpc({ complete_keyed_onboarding: { kind: "completed" } });
 
-    await expect(completeKeyedOnboarding({ handle: "  Chaveada ", name: " Chaveada ", pix: PIX }))
+    await expect(completeKeyedOnboarding({ expectedUserId: ME_ID, handle: "  Chaveada ", name: " Chaveada ", pix: PIX }))
       .resolves.toEqual({ kind: "completed" });
 
     const call = rpcMock.mock.calls[0];
@@ -412,24 +425,26 @@ describe("completeKeyedOnboarding", () => {
   it("passes already_completed through", async () => {
     mockRpc({ complete_keyed_onboarding: { kind: "already_completed" } });
 
-    await expect(completeKeyedOnboarding({ handle: "chaveada", name: "Chaveada", pix: PIX }))
+    await expect(completeKeyedOnboarding({ expectedUserId: ME_ID, handle: "chaveada", name: "Chaveada", pix: PIX }))
       .resolves.toEqual({ kind: "already_completed" });
   });
 
   it("finishes without a key through update_profile and never calls the blob overload", async () => {
+    useKeyStore.getState().reset();
     mockRpc({ update_profile: { ok: true } });
 
-    await expect(completeKeyedOnboarding({ handle: "sem_chave", name: "Sem Chave", pix: null }))
+    await expect(completeKeyedOnboarding({ expectedUserId: ME_ID, handle: "sem_chave", name: "Sem Chave", pix: null }))
       .resolves.toEqual({ kind: "completed" });
 
     expect(rpcMock).toHaveBeenCalledWith("update_profile", { p_handle: "sem_chave", p_name: "Sem Chave" });
     expect(rpcMock).not.toHaveBeenCalledWith("complete_keyed_onboarding", expect.anything(), expect.anything());
+    expect(ensureAccountKeysMock).not.toHaveBeenCalled();
   });
 
   it("rejects invalid handle and name locally without a request", async () => {
-    await expect(completeKeyedOnboarding({ handle: "ab", name: "Chaveada", pix: null }))
+    await expect(completeKeyedOnboarding({ expectedUserId: ME_ID, handle: "ab", name: "Chaveada", pix: null }))
       .rejects.toMatchObject({ code: "invalid_handle" });
-    await expect(completeKeyedOnboarding({ handle: "chaveada", name: "", pix: null }))
+    await expect(completeKeyedOnboarding({ expectedUserId: ME_ID, handle: "chaveada", name: "", pix: null }))
       .rejects.toMatchObject({ code: "invalid_name" });
     expect(rpcMock).not.toHaveBeenCalled();
   });
@@ -437,7 +452,7 @@ describe("completeKeyedOnboarding", () => {
   it("requires an unlocked account", async () => {
     useKeyStore.getState().reset();
 
-    await expect(completeKeyedOnboarding({ handle: "chaveada", name: "Chaveada", pix: PIX }))
+    await expect(completeKeyedOnboarding({ expectedUserId: ME_ID, handle: "chaveada", name: "Chaveada", pix: PIX }))
       .rejects.toMatchObject({ code: "account_locked" });
     expect(rpcMock).not.toHaveBeenCalled();
   });
@@ -448,8 +463,34 @@ describe("completeKeyedOnboarding", () => {
       return { kind: "completed" };
     });
 
-    await expect(completeKeyedOnboarding({ handle: "chaveada", name: "Chaveada", pix: PIX }))
+    await expect(completeKeyedOnboarding({ expectedUserId: ME_ID, handle: "chaveada", name: "Chaveada", pix: PIX }))
       .rejects.toMatchObject({ code: "unauthenticated" });
+  });
+
+  it("ensures the account keys before a first save seals the key", async () => {
+    useKeyStore.getState().reset();
+    ensureAccountKeysMock.mockImplementationOnce(async () => {
+      useKeyStore.getState().setAccount((await fixture()).account);
+    });
+    mockRpc({ complete_keyed_onboarding: { kind: "completed" } });
+
+    await expect(
+      completeKeyedOnboarding({ expectedUserId: ME_ID, handle: "chaveada", name: "Chaveada", pix: PIX }),
+    ).resolves.toEqual({ kind: "completed" });
+
+    expect(ensureAccountKeysMock).toHaveBeenCalledWith(ME_ID);
+    expect(rpcMock).toHaveBeenCalledWith("complete_keyed_onboarding", expect.anything(), expect.any(Function));
+  });
+
+  it("refuses a session that is not the expected user before any request", async () => {
+    sessionUserIdMock.mockResolvedValue("44444444-4444-4444-8444-444444444444");
+
+    await expect(completeKeyedOnboarding({ expectedUserId: ME_ID, handle: "chaveada", name: "Chaveada", pix: PIX }))
+      .rejects.toMatchObject({ code: "unauthenticated" });
+    await expect(completeKeyedOnboarding({ expectedUserId: ME_ID, handle: "chaveada", name: "Chaveada", pix: null }))
+      .rejects.toMatchObject({ code: "unauthenticated" });
+    expect(rpcMock).not.toHaveBeenCalled();
+    expect(ensureAccountKeysMock).not.toHaveBeenCalled();
   });
 });
 

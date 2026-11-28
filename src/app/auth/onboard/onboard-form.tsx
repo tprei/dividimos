@@ -14,7 +14,7 @@ import { useAppStore } from "@/stores/app-store";
 import { Input } from "@/components/ui/input";
 import type { PixKeyType } from "@/types";
 import type { Me } from "@/types/ledger";
-import type { OnboardingActionResult } from "./types";
+import type { OnboardingSubmit } from "./types";
 import { haptics } from "@/hooks/use-haptics";
 import { usePendingSignInName } from "@/hooks/use-pending-sign-in-name";
 import { springs } from "@/lib/animations";
@@ -24,7 +24,7 @@ import { onboardingNameFallback } from "@/lib/pending-sign-in-name";
 
 type OnboardingFormProps = {
   me: Me;
-  action: (formData: FormData) => Promise<OnboardingActionResult>;
+  submit: OnboardingSubmit;
   next: string;
 };
 
@@ -69,7 +69,7 @@ const PIX_KEY_OPTIONS: { type: PixKeyType; label: string; short?: string; icon: 
   { type: "random", label: "Chave aleatória", short: "Aleatória", icon: KeyRound },
 ];
 
-function OnboardPageContent({ me, action, next }: OnboardingFormProps) {
+function OnboardPageContent({ me, submit, next }: OnboardingFormProps) {
   const router = useRouter();
   const [leaving, setLeaving] = useState(false);
   const [leaveFailed, setLeaveFailed] = useState(false);
@@ -122,7 +122,7 @@ function OnboardPageContent({ me, action, next }: OnboardingFormProps) {
   const [handleError, setHandleError] = useState("");
   const userEmail = me.email;
   const pixEmail = isApplePrivateRelayEmail(userEmail) ? "" : userEmail;
-  const [pixKeyType, setPixKeyType] = useState<PixKeyType>(me.pixKeyType ?? "email");
+  const [pixKeyType, setPixKeyType] = useState<PixKeyType>("email");
   const [customPixInput, setCustomPixInput] = useState("");
   const [pixError, setPixError] = useState("");
   const [isPending, startTransition] = useTransition();
@@ -233,40 +233,34 @@ function OnboardPageContent({ me, action, next }: OnboardingFormProps) {
 
   const handleSubmit = () => {
     const pixKeyValue = toPixKeyValue(pixKeyType, customPixInput);
-    const formData = new FormData();
-    formData.set("handle", handle);
-    formData.set("pixKey", pixKeyValue);
-    formData.set("pixKeyType", pixKeyType);
-    formData.set("name", name.trim());
 
     startTransition(async () => {
-      const result = await action(formData);
-      if (result?.error) {
-        if (result.error.includes("Handle")) {
-          setStep("profile");
-          setHandleError(result.error);
-        } else {
-          setPixError(result.error);
-        }
+      const result = await submit({
+        handle,
+        name: name.trim(),
+        pix: { v: 1, type: pixKeyType, key: pixKeyValue },
+      });
+      if (result === undefined) {
+        router.replace(next);
+      } else if (result.error.includes("Handle")) {
+        setStep("profile");
+        setHandleError(result.error);
+      } else {
+        setPixError(result.error);
       }
     });
   };
 
   const handleSkip = () => {
-    const formData = new FormData();
-    formData.set("intent", "skip");
-    formData.set("handle", handle);
-    formData.set("name", name.trim());
-
     startTransition(async () => {
-      const result = await action(formData);
-      if (result?.error) {
-        if (result.error.includes("Handle") || result.error.includes("Nome")) {
-          setStep("profile");
-          setHandleError(result.error);
-        } else {
-          setPixError(result.error);
-        }
+      const result = await submit({ handle, name: name.trim(), pix: null });
+      if (result === undefined) {
+        router.replace(next);
+      } else if (result.error.includes("Handle") || result.error.includes("Nome")) {
+        setStep("profile");
+        setHandleError(result.error);
+      } else {
+        setPixError(result.error);
       }
     });
   };
@@ -551,6 +545,6 @@ function OnboardPageContent({ me, action, next }: OnboardingFormProps) {
   );
 }
 
-export default function OnboardForm({ me, action, next }: OnboardingFormProps) {
-  return <OnboardPageContent me={me} action={action} next={next} />;
+export default function OnboardForm({ me, submit, next }: OnboardingFormProps) {
+  return <OnboardPageContent me={me} submit={submit} next={next} />;
 }

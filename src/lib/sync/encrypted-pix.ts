@@ -23,7 +23,7 @@ import type {
 } from "@/types/ledger";
 import { getAuthGeneration, rpc, rpcVoid } from "./client";
 import { LedgerError } from "./errors";
-import { currentEpochKey, epochKey, withCurrentEpoch } from "./keys";
+import { currentEpochKey, ensureAccountKeys, epochKey, sessionUserId, withCurrentEpoch } from "./keys";
 
 export type PixVaultOutcome =
   | { kind: "ready"; pix: PixVaultV1; hint: string }
@@ -246,16 +246,17 @@ function openOutcome(promise: Promise<PixVaultV1>): Promise<PixVaultOutcome> {
 }
 
 export async function completeKeyedOnboarding(input: {
+  expectedUserId: string;
   handle: string;
   name: string;
   pix: PixVaultV1 | null;
 }): Promise<KeyedOnboardingAck> {
-  const account = requireAccount();
   const handle = input.handle.trim().toLowerCase();
   const name = input.name.trim();
   if (!/^[a-z0-9_]{3,30}$/.test(handle)) throw new LedgerError("invalid_handle");
   if (name.length < 1 || name.length > 80) throw new LedgerError("invalid_name");
   const auth = getAuthGeneration();
+  if ((await sessionUserId()) !== input.expectedUserId) throw new LedgerError("unauthenticated");
   // The chosen overload takes a non-null blob, so a keyless finish goes
   // through update_profile, which never touches a saved key.
   if (input.pix === null) {
@@ -263,6 +264,10 @@ export async function completeKeyedOnboarding(input: {
     if (getAuthGeneration() !== auth) throw new LedgerError("unauthenticated");
     return { kind: "completed" };
   }
+  await ensureAccountKeys(input.expectedUserId);
+  const account = useKeyStore.getState().account;
+  if (account?.userId !== input.expectedUserId) throw new LedgerError("account_locked");
+  if (getAuthGeneration() !== auth) throw new LedgerError("unauthenticated");
   const ct = toPgBytea(await sealOwnPix(account, input.pix));
   const ack = await rpc(
     "complete_keyed_onboarding",
