@@ -441,6 +441,11 @@
       "authenticated": false,
       "note": "Internal rate-limit machinery; server-side callers only."
     },
+    "public.initialize_group_keyring(p_group_id uuid, p_wraps jsonb)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC; membership and authorization are checked inside the function."
+    },
     "public.invalidate_assignment_room_expense()": {
       "anon": false,
       "authenticated": false,
@@ -656,6 +661,11 @@
       "authenticated": true,
       "note": "Authenticated host-only RPC; rotates the room join credential while the room is open."
     },
+    "public.rotate_group_epoch(p_group_id uuid, p_expected_epoch integer, p_wraps jsonb)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC; membership and authorization are checked inside the function."
+    },
     "public.revoke_device(p_device_id uuid, p_identity_public_key bytea, p_encryption_public_key bytea, p_endorsement bytea)": {
       "anon": false,
       "authenticated": true,
@@ -707,6 +717,11 @@
       "note": "Authenticated caller-owned explicit block lifecycle."
     },
     "public.update_profile(p_name text, p_handle text, p_notification_preferences jsonb)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC; membership and authorization are checked inside the function."
+    },
+    "public.upload_self_wraps(p_group_id uuid, p_wraps jsonb)": {
       "anon": false,
       "authenticated": true,
       "note": "Authenticated RPC; membership and authorization are checked inside the function."
