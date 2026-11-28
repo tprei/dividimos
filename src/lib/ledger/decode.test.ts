@@ -1,10 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   decodeChatMessage,
-  decodeExpenseDetail,
   decodeExpensePayload,
   decodeGuestClaimResolution,
-  decodeGuestParticipant,
   decodeInviteLink,
   decodeInvitePreview,
   decodeLedgerConversation,
@@ -622,91 +620,5 @@ describe("additional wire decoders", () => {
     };
     expect(decodeVendorCharge(charge).ok).toBe(true);
     expect(decodeVendorCharges([charge]).ok).toBe(true);
-  });
-
-  it("decodes expense detail", () => {
-    const detail = {
-      expense: {
-        id: "e-1",
-        groupId: "g-1",
-        creatorId: "u-1",
-        status: "active",
-        currentVersionNo: 1,
-        occurredOn: "2026-09-01",
-        createdAt: "2026-09-01T00:00:00.000Z",
-        deletedAt: null,
-        deletedBy: null,
-      },
-      current: {
-        expenseId: "e-1",
-        versionNo: 1,
-        authorId: "u-1",
-        createdAt: "2026-09-01T00:00:00.000Z",
-        occurredOn: "2026-09-01",
-        title: "Coffee",
-        merchantName: null,
-        expenseType: "single_amount",
-        totalCents: 1000,
-        serviceFeeBasisPoints: 0,
-        fixedFeeCents: 0,
-        payload: {
-          items: [],
-          participants: [{ kind: "user", userId: "u-1" }],
-          shares: [1000],
-          payers: [{ participantIndex: 0, amountCents: 1000 }],
-          itemAssignments: null,
-        },
-        changeSummary: null,
-      },
-      versions: [],
-      participants: [
-        {
-          participantIndex: 0,
-          kind: "user",
-          shareCents: 1000,
-          paidCents: 1000,
-          user: { id: "u-1", handle: "u1", name: "User 1", avatarUrl: null, isBot: false },
-          guest: null,
-        },
-      ],
-      group: {
-        id: "g-1",
-        name: "Trip",
-        kind: "group",
-      },
-    };
-    expect(decodeExpenseDetail(detail).ok).toBe(true);
-  });
-  it("decodes guest participants with the claim link generation and exact keys", () => {
-    const guest = {
-      id: "guest-1",
-      displayName: "Zé",
-      claimedBy: null,
-      claimLinkGeneration: 2,
-    };
-    const result = decodeGuestParticipant(guest);
-    expect(result.ok).toBe(true);
-    if (result.ok) {
-      expect(result.value).toEqual(guest);
-    }
-
-    expect(
-      decodeGuestParticipant({ ...guest, unexpected: true }).ok,
-    ).toBe(false);
-    expect(
-      decodeGuestParticipant({
-        id: "guest-1",
-        displayName: "Zé",
-        claimedBy: null,
-      }).ok,
-    ).toBe(false);
-    expect(
-      decodeGuestParticipant({
-        id: "guest-1",
-        displayName: "Zé",
-        claimedBy: null,
-        claimLinkGeneration: 1.5,
-      }).ok,
-    ).toBe(false);
   });
 });

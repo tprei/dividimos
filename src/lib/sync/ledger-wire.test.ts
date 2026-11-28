@@ -327,6 +327,8 @@ describe("ledger wire decoders", () => {
     expect(decodeLedgerExpenseContext({ ...context, title: "Almoço" }).ok).toBe(false);
     expect(decodeLedgerExpenseContext({ ...context, assignmentRoom: { id: gid(5) } }).ok).toBe(false);
     expect(decodeLedgerExpenseContext({ ...context, claimLinks: [{ guestId: gid(6) }] }).ok).toBe(false);
+    expect(decodeLedgerExpenseContext({ ...context, claimLinks: [{ guestId: gid(6), generation: 2, extra: 1 }] }).ok).toBe(false);
+    expect(decodeLedgerExpenseContext({ ...context, claimLinks: [{ guestId: gid(6), generation: 1.5 }] }).ok).toBe(false);
     expect(decodeLedgerSettlementGroup({ groupId: GROUP })).toEqual({ ok: true, value: { groupId: GROUP } });
     expect(decodeLedgerSettlementGroup({ groupId: GROUP, amountCents: 800 }).ok).toBe(false);
   });

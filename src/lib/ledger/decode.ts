@@ -7,7 +7,6 @@ import type {
   ConversationReadWatermark,
   EventKind,
   ChargePage,
-  ExpensePage,
   Group,
   GroupEvent,
   GroupKind,
@@ -39,7 +38,6 @@ import type {
 import {
   arrayOf,
   bool,
-  decodeExpenseSummaries,
   decodeUserProfile,
   exactKeys,
   fail,
@@ -63,9 +61,7 @@ export type { Path };
 export type { WireIssue };
 
 export {
-  decodeExpenseDetail,
   decodeExpensePayload,
-  decodeGuestParticipant,
   decodeActiveAccountKey,
   decodeUserProfile,
   decodeUserProfileWithKey,
@@ -849,7 +845,6 @@ const CONVERSATION_KEYS = [
   "readWatermark",
 ] as const;
 const CURSOR_KEYS = ["createdAt", "id"] as const;
-const EXPENSE_PAGE_KEYS = ["expenses", "nextCursor", "complete", "total"] as const;
 const CHARGE_PAGE_KEYS = [
   "charges",
   "nextCursor",
@@ -892,30 +887,6 @@ export function decodeChargePage(
   });
 }
 
-export function decodeExpensePage(
-  raw: unknown,
-  path: Path = [],
-): ValidationResult<ExpensePage, WireIssue> {
-  if (!isRecord(raw)) return fail(path);
-  const k = exactKeys(raw, EXPENSE_PAGE_KEYS, path);
-  if (!k.ok) return k;
-
-  const expenses = decodeExpenseSummaries(raw.expenses, [...path, "expenses"]);
-  if (!expenses.ok) return expenses;
-  const nextCursor = decodePageCursor(raw.nextCursor, [...path, "nextCursor"], id);
-  if (!nextCursor.ok) return nextCursor;
-  const complete = bool(raw.complete, [...path, "complete"]);
-  if (!complete.ok) return complete;
-  const total = int(raw.total, [...path, "total"]);
-  if (!total.ok) return total;
-
-  return ok({
-    expenses: expenses.value,
-    nextCursor: nextCursor.value,
-    complete: complete.value,
-    total: total.value,
-  });
-}
 const READ_WATERMARK_KEYS = ["lastReadAt", "lastReadMessageId"] as const;
 
 /**
