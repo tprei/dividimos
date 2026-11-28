@@ -8,6 +8,7 @@ import { removeNativePushConsent } from "@/lib/push/native-consent";
 import { revokeAiConsent } from "@/lib/ai-consent";
 import { removeOnboardingTour } from "@/hooks/use-onboarding-tour";
 import { isAppleSignInAvailable, reauthorizeApple } from "@/lib/capacitor/auth";
+import { wipeKeystore } from "@/lib/e2ee/keystore";
 import { useAppStore } from "@/stores/app-store";
 import { registerAppleCredential } from "./apple-credential";
 import {
@@ -68,6 +69,11 @@ async function finishSuccessfulDeletion(userId: string): Promise<void> {
   try {
     clearDraftIntent();
     clearAllClaimTokens();
+  } catch (error) {
+    wipeErrors.push(error);
+  }
+  try {
+    await wipeKeystore();
   } catch (error) {
     wipeErrors.push(error);
   }
