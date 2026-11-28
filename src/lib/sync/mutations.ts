@@ -1,4 +1,4 @@
-import { applyExpenseDelta, applySettlementDelta, hasUnresolvedParticipants } from "@/lib/ledger/apply";
+import { applyExpenseDelta, applySettlementDelta } from "@/lib/ledger/apply";
 import { decodeChatMessage, decodeMutationAck } from "@/lib/ledger/decode";
 import { getAuthGeneration, rpc, rpcVoid } from "@/lib/sync/client";
 import { LedgerError } from "@/lib/sync/errors";
@@ -7,8 +7,6 @@ import { useAppStore } from "@/stores/app-store";
 import type {
   ChatMessage,
   ExpenseDetail,
-  ExpenseHeader,
-  ExpensePayload,
   ExpenseSummary,
   GroupSnapshot,
   MutationAck,
@@ -40,27 +38,6 @@ function revertExpenseDetail(expenseId: string, patched: ExpenseDetail, prior: E
   };
 }
 
-function removeOptimisticExpense(
-  clientId: string,
-  groupId: string,
-  patched: ExpenseSummary,
-): RollbackStep {
-  return () => {
-    useAppStore.getState().patch((s) => {
-      if (s.expenses[clientId] !== patched || patched.groupId !== groupId) return {};
-      const expenses = { ...s.expenses };
-      delete expenses[clientId];
-      const list = s.expenseLists[groupId];
-      return {
-        expenses,
-        expenseLists: list
-          ? { ...s.expenseLists, [groupId]: { ...list, ids: list.ids.filter((id) => id !== clientId) } }
-          : s.expenseLists,
-      };
-    });
-  };
-}
-
 function removeOptimisticMessage(groupId: string, clientId: string): RollbackStep {
   return () => {
     useAppStore.getState().patch((s) => {
@@ -73,213 +50,6 @@ function removeOptimisticMessage(groupId: string, clientId: string): RollbackSte
       };
     });
   };
-}
-
-function computeMyShareAndPaid(
-  payload: ExpensePayload,
-  meId: string | undefined,
-): { myShareCents: number; myPaidCents: number } {
-  if (!meId) return { myShareCents: 0, myPaidCents: 0 };
-  const idx = payload.participants.findIndex((p) => p.kind === "user" && p.userId === meId);
-  if (idx === -1) return { myShareCents: 0, myPaidCents: 0 };
-  let myPaidCents = 0;
-  for (const payer of payload.payers) {
-    if (payer.participantIndex === idx) myPaidCents += payer.amountCents;
-  }
-  return { myShareCents: payload.shares[idx] ?? 0, myPaidCents };
-}
-
-export async function createPlaintextExpense(input: {
-  groupId: string;
-  clientId: string;
-  header: ExpenseHeader;
-  payload: ExpensePayload;
-}): Promise<MutationAck> {
-  const { groupId, clientId, header, payload } = input;
-  const store = useAppStore.getState();
-  const me = store.me;
-  if (!me) throw new LedgerError("unauthenticated");
-
-  const { myShareCents, myPaidCents } = computeMyShareAndPaid(payload, me.id);
-  const optimisticExpense: ExpenseSummary = {
-    id: clientId,
-    groupId,
-    creatorId: me.id,
-    status: "active",
-    occurredOn: header.occurredOn,
-    createdAt: new Date().toISOString(),
-    versionNo: 1,
-    title: header.title,
-    merchantName: header.merchantName,
-    expenseType: header.expenseType,
-    totalCents: header.totalCents,
-    myShareCents,
-    myPaidCents,
-    participantCount: payload.participants.length,
-  };
-  const rollback: RollbackStep[] = [
-    removeOptimisticExpense(clientId, groupId, optimisticExpense),
-  ];
-
-  store.upsertExpense(optimisticExpense);
-  const priorGroup = store.groups[groupId];
-  if (priorGroup) {
-    const patchedGroup: GroupSnapshot = {
-      ...priorGroup,
-      balances: applyExpenseDelta(priorGroup.balances, payload, 1),
-    };
-    store.patch((s) => ({
-      groups: s.groups[groupId] ? { ...s.groups, [groupId]: patchedGroup } : s.groups,
-    }));
-    rollback.push(revertGroup(groupId, patchedGroup, priorGroup));
-  }
-
-  try {
-    const ack = await rpc(
-      "create_expense",
-      {
-        p_client_id: clientId,
-        p_group_id: groupId,
-        p_occurred_on: header.occurredOn,
-        p_title: header.title,
-        p_merchant_name: header.merchantName ?? "",
-        p_expense_type: header.expenseType,
-        p_total_cents: header.totalCents,
-        p_service_fee_bps: header.serviceFeeBasisPoints,
-        p_fixed_fee_cents: header.fixedFeeCents,
-        p_payload: payload,
-        p_chave_acesso: header.receiptAccessKey ?? undefined,
-      },
-      decodeMutationAck,
-    );
-    if (ack.expenseId) {
-      useAppStore.getState().replaceExpenseId(clientId, ack.expenseId);
-    }
-    void refreshGroup(groupId);
-    notify(ack.eventId);
-    return ack;
-  } catch (error) {
-    rollbackAndReconcile(rollback, groupId, error, refreshGroup);
-  }
-}
-
-/**
- * Creates a group and its first expense in one server transaction.
- *
- * There is no optimistic patch here: the group does not exist yet, so there
- * is nothing in the store to patch and nothing to roll back. The caller
- * refreshes from the ack.
- */
-export async function createExpenseWithGroup(input: {
-  groupName: string;
-  memberIds: string[];
-  clientId: string;
-  header: ExpenseHeader;
-  payload: ExpensePayload;
-}): Promise<MutationAck> {
-  const { groupName, memberIds, clientId, header, payload } = input;
-  if (!useAppStore.getState().me) throw new LedgerError("unauthenticated");
-
-  const ack = await rpc(
-    "create_expense_with_group",
-    {
-      p_client_id: clientId,
-      p_group_name: groupName,
-      p_member_ids: memberIds,
-      p_occurred_on: header.occurredOn,
-      p_title: header.title,
-      p_merchant_name: header.merchantName ?? "",
-      p_expense_type: header.expenseType,
-      p_total_cents: header.totalCents,
-      p_service_fee_bps: header.serviceFeeBasisPoints,
-      p_fixed_fee_cents: header.fixedFeeCents,
-      p_payload: payload,
-      p_chave_acesso: header.receiptAccessKey ?? undefined,
-    },
-    decodeMutationAck,
-  );
-  void refreshGroup(ack.groupId);
-  notify(ack.eventId);
-  return ack;
-}
-
-export async function editPlaintextExpense(input: {
-  expenseId: string;
-  expectedVersionNo: number;
-  header: ExpenseHeader;
-  payload: ExpensePayload;
-}): Promise<MutationAck> {
-  const { expenseId, expectedVersionNo, header, payload } = input;
-  const store = useAppStore.getState();
-  const me = store.me;
-  if (!me) throw new LedgerError("unauthenticated");
-
-  const detail = store.expenseDetails[expenseId];
-  const summary = store.expenses[expenseId];
-  const groupId = detail?.expense.groupId ?? summary?.groupId;
-  const group = groupId ? store.groups[groupId] : undefined;
-
-  let balances = group?.balances;
-  if (
-    group &&
-    detail?.current.payload &&
-    !hasUnresolvedParticipants(detail.current.payload) &&
-    !hasUnresolvedParticipants(payload)
-  ) {
-    balances = applyExpenseDelta(group.balances, detail.current.payload, -1);
-    balances = applyExpenseDelta(balances, payload, 1);
-  }
-
-  const { myShareCents, myPaidCents } = computeMyShareAndPaid(payload, me.id);
-
-  const patchedSummary: ExpenseSummary | null = summary
-    ? {
-        ...summary,
-        occurredOn: header.occurredOn,
-        versionNo: expectedVersionNo + 1,
-        title: header.title,
-        merchantName: header.merchantName,
-        expenseType: header.expenseType,
-        totalCents: header.totalCents,
-        myShareCents,
-        myPaidCents,
-        participantCount: payload.participants.length,
-      }
-    : null;
-  const patchedGroup = groupId && group && balances ? { ...group, balances } : null;
-
-  const rollback: RollbackStep[] = [];
-  store.patch((s) => ({
-    ...(patchedSummary ? { expenses: { ...s.expenses, [expenseId]: patchedSummary } } : {}),
-    ...(patchedGroup && groupId ? { groups: { ...s.groups, [groupId]: patchedGroup } } : {}),
-  }));
-  if (patchedSummary && summary) rollback.push(revertExpenseSummary(expenseId, patchedSummary, summary));
-  if (patchedGroup && group && groupId) rollback.push(revertGroup(groupId, patchedGroup, group));
-
-  try {
-    const ack = await rpc(
-      "edit_expense",
-      {
-        p_expense_id: expenseId,
-        p_expected_version_no: expectedVersionNo,
-        p_occurred_on: header.occurredOn,
-        p_title: header.title,
-        p_merchant_name: header.merchantName ?? "",
-        p_expense_type: header.expenseType,
-        p_total_cents: header.totalCents,
-        p_service_fee_bps: header.serviceFeeBasisPoints,
-        p_fixed_fee_cents: header.fixedFeeCents,
-        p_payload: payload,
-      },
-      decodeMutationAck,
-    );
-    void refreshExpense(expenseId);
-    void refreshGroup(ack.groupId);
-    notify(ack.eventId);
-    return ack;
-  } catch (error) {
-    rollbackAndReconcile(rollback, groupId, error, refreshGroup);
-  }
 }
 
 export async function deletePlaintextExpense(expenseId: string): Promise<MutationAck> {
