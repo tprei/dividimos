@@ -1,0 +1,109 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { detectE2eeSupport } from "./support";
+
+type ProbeRequestLike = {
+  result: { close(): void };
+  onsuccess: ((event: Event) => void) | null;
+  onerror: ((event: Event) => void) | null;
+  onblocked: ((event: Event) => void) | null;
+};
+
+function fakeIndexedDbFactory(): {
+  open(name: string): ProbeRequestLike;
+  deleteDatabase(name: string): ProbeRequestLike;
+} {
+  const database = { close: () => undefined };
+  const request = (): ProbeRequestLike => {
+    const req: ProbeRequestLike = { result: database, onsuccess: null, onerror: null, onblocked: null };
+    queueMicrotask(() => req.onsuccess?.(new Event("success")));
+    return req;
+  };
+  return {
+    open: () => request(),
+    deleteDatabase: () => request(),
+  };
+}
+
+function subtleRejectingEd25519(): SubtleCrypto {
+  const real = globalThis.crypto.subtle;
+  return new Proxy(real, {
+    get(target, property, receiver) {
+      if (property !== "generateKey") {
+        const value = Reflect.get(target, property, receiver);
+        return typeof value === "function" ? value.bind(target) : value;
+      }
+      return (algorithm: AlgorithmIdentifier, extractable: boolean, keyUsages: KeyUsage[]) => {
+        const name = typeof algorithm === "string" ? algorithm : algorithm.name;
+        if (name === "Ed25519") {
+          return Promise.reject(new DOMException("not allowed", "NotSupportedError"));
+        }
+        return real.generateKey(algorithm, extractable, keyUsages);
+      };
+    },
+  });
+}
+
+function subtleRejectingExportKey(): SubtleCrypto {
+  const real = globalThis.crypto.subtle;
+  return new Proxy(real, {
+    get(target, property, receiver) {
+      if (property !== "exportKey") {
+        const value = Reflect.get(target, property, receiver);
+        return typeof value === "function" ? value.bind(target) : value;
+      }
+      return () => Promise.reject(new DOMException("not allowed", "NotSupportedError"));
+    },
+  });
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("detectE2eeSupport", () => {
+  it("only misses indexeddb in the node test environment", async () => {
+    expect(await detectE2eeSupport()).toEqual({ ok: false, missing: ["indexeddb"] });
+  });
+
+  it("reports ok with a working indexeddb", async () => {
+    vi.stubGlobal("indexedDB", fakeIndexedDbFactory());
+    expect(await detectE2eeSupport()).toEqual({ ok: true });
+  });
+
+  it("reports subtle when crypto.subtle is absent", async () => {
+    vi.stubGlobal("crypto", { getRandomValues: globalThis.crypto.getRandomValues });
+    vi.stubGlobal("indexedDB", fakeIndexedDbFactory());
+    expect(await detectE2eeSupport()).toEqual({ ok: false, missing: ["subtle"] });
+  });
+
+  it("reports ed25519 when Ed25519 key generation fails but X25519 works", async () => {
+    vi.stubGlobal("crypto", { getRandomValues: globalThis.crypto.getRandomValues, subtle: subtleRejectingEd25519() });
+    vi.stubGlobal("indexedDB", fakeIndexedDbFactory());
+    expect(await detectE2eeSupport()).toEqual({ ok: false, missing: ["ed25519"] });
+  });
+
+  it("reports ed25519 and x25519 when exportKey fails", async () => {
+    vi.stubGlobal("crypto", { getRandomValues: globalThis.crypto.getRandomValues, subtle: subtleRejectingExportKey() });
+    vi.stubGlobal("indexedDB", fakeIndexedDbFactory());
+    expect(await detectE2eeSupport()).toEqual({ ok: false, missing: ["ed25519", "x25519"] });
+  });
+
+  it("reports indexeddb when the probe database cannot be opened", async () => {
+    vi.stubGlobal("indexedDB", {
+      open: () => {
+        throw new Error("blocked");
+      },
+      deleteDatabase: () => {
+        throw new Error("blocked");
+      },
+    });
+    expect(await detectE2eeSupport()).toEqual({ ok: false, missing: ["indexeddb"] });
+  });
+
+  it("never throws even without any platform support", async () => {
+    vi.stubGlobal("crypto", undefined);
+    vi.stubGlobal("indexedDB", undefined);
+    expect(await detectE2eeSupport()).toEqual({ ok: false, missing: ["subtle", "indexeddb"] });
+  });
+});
