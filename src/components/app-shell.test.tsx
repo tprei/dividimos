@@ -79,6 +79,11 @@ vi.mock("@/lib/sync/auth", () => ({
     mockAttachAuthListener(cb, onError),
 }));
 
+vi.mock("@/lib/sync/keys", () => ({
+  ensureAccountKeys: vi.fn(async () => {}),
+  syncKeyrings: vi.fn(async () => {}),
+}));
+
 let mockNativePlatform = false;
 
 type TapAction = { notification?: { data?: { url?: unknown } } };
@@ -511,6 +516,9 @@ describe("AppShell haptics", () => {
   it("withholds success feedback when the refresh failed", async () => {
     mockPathname.mockReturnValue("/app");
     render(<AppShell><div>content</div></AppShell>);
+    // Flush the mount's ensure-then-bootstrap chain so only the pull consumes
+    // the queued failure.
+    await act(async () => {});
     // Queue the failure after mount so the mount bootstrap does not consume it.
     mockRunBootstrap.mockRejectedValueOnce(new Error("offline"));
 
@@ -535,6 +543,8 @@ describe("AppShell haptics", () => {
   it("never refreshes from a pull on an ineligible route", async () => {
     mockPathname.mockReturnValue("/app/settings");
     render(<AppShell><div>content</div></AppShell>);
+    // Flush the mount's ensure-then-bootstrap chain so pulls count cleanly.
+    await act(async () => {});
     mockRunBootstrap.mockClear();
 
     const main = document.querySelector("main")!;
@@ -556,6 +566,8 @@ describe("AppShell haptics", () => {
   it("does not refresh from a pull while a tab navigation is pending", async () => {
     mockPathname.mockReturnValue("/app");
     render(<AppShell><div>content</div></AppShell>);
+    // Flush the mount's ensure-then-bootstrap chain so pulls count cleanly.
+    await act(async () => {});
     mockRunBootstrap.mockClear();
 
     fireEvent.click(screen.getByRole("link", { name: "Grupos" }));
@@ -579,6 +591,8 @@ describe("AppShell haptics", () => {
   it("abandons a pull that turns horizontal", async () => {
     mockPathname.mockReturnValue("/app");
     render(<AppShell><div>content</div></AppShell>);
+    // Flush the mount's ensure-then-bootstrap chain so pulls count cleanly.
+    await act(async () => {});
     mockRunBootstrap.mockClear();
 
     const main = document.querySelector("main")!;
@@ -600,6 +614,8 @@ describe("AppShell haptics", () => {
   it("does not refresh from a pull that stops short of the threshold", async () => {
     mockPathname.mockReturnValue("/app");
     render(<AppShell><div>content</div></AppShell>);
+    // Flush the mount's ensure-then-bootstrap chain so pulls count cleanly.
+    await act(async () => {});
     mockRunBootstrap.mockClear();
 
     const main = document.querySelector("main")!;
@@ -623,6 +639,8 @@ describe("AppShell haptics", () => {
   it("cancels a pull that is eased back under the threshold before release", async () => {
     mockPathname.mockReturnValue("/app");
     render(<AppShell><div>content</div></AppShell>);
+    // Flush the mount's ensure-then-bootstrap chain so pulls count cleanly.
+    await act(async () => {});
     mockRunBootstrap.mockClear();
 
     const main = document.querySelector("main")!;
@@ -674,6 +692,8 @@ describe("AppShell haptics", () => {
     it("ignores a pull that begins right after a fling reached the top", async () => {
       mockPathname.mockReturnValue("/app");
       render(<AppShell><div>content</div></AppShell>);
+      // Flush the mount's ensure-then-bootstrap chain so pulls count cleanly.
+      await act(async () => {});
       mockRunBootstrap.mockClear();
       const main = document.querySelector("main")!;
 
@@ -692,6 +712,8 @@ describe("AppShell haptics", () => {
     it("refreshes once when the list had settled at the top before the pull", async () => {
       mockPathname.mockReturnValue("/app");
       render(<AppShell><div>content</div></AppShell>);
+      // Flush the mount's ensure-then-bootstrap chain so pulls count cleanly.
+      await act(async () => {});
       mockRunBootstrap.mockClear();
       const main = document.querySelector("main")!;
 
@@ -709,6 +731,8 @@ describe("AppShell haptics", () => {
     it("refreshes after a scroll back to the top even while the edge is still bouncing", async () => {
       mockPathname.mockReturnValue("/app");
       render(<AppShell><div>content</div></AppShell>);
+      // Flush the mount's ensure-then-bootstrap chain so pulls count cleanly.
+      await act(async () => {});
       mockRunBootstrap.mockClear();
       const main = document.querySelector("main")!;
 
