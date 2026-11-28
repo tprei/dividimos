@@ -1019,7 +1019,7 @@ async function commitEpoch(input: { groupId: string; epoch: number; raw: Uint8Ar
   if (getAuthGeneration() !== input.auth) return;
   currentEpochs.set(input.groupId, input.epoch);
   localEpochStamps.set(input.groupId, ++keyringClock);
-  useKeyStore.getState().setGroupEpochs({ [input.groupId]: input.epoch, ...useKeyStore.getState().groupEpochs });
+  useKeyStore.getState().setGroupEpochs({ ...useKeyStore.getState().groupEpochs, [input.groupId]: input.epoch });
 }
 
 function clearRotationFlag(groupId: string): void {

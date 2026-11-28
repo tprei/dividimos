@@ -1274,6 +1274,14 @@ describe("keys", () => {
       expect(useKeyStore.getState().rotationRequiredGroupIds).toEqual([]);
     });
 
+    it("records a committed rotation and keeps the other groups' epochs", async () => {
+      await flagGroupFor(await useLocalAccount(), "accepted");
+      useKeyStore.getState().setGroupEpochs({ [G1]: 1, [G2]: 7 });
+
+      await expect(rotateGroupIfRequired(G1)).resolves.toBe(true);
+      expect(useKeyStore.getState().groupEpochs).toEqual({ [G1]: 2, [G2]: 7 });
+    });
+
     it("keeps a changed security code as the blocker until a keyring snapshot clears the flag", async () => {
       const theirs = await flagGroupFor(await useLocalAccount(), "accepted");
       await advancePin({ userId: OTHER, generation: 1, identityPublicRaw: theirs.identity.publicRaw });

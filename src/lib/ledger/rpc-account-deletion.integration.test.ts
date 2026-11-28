@@ -157,8 +157,9 @@ describe.skipIf(!isIntegrationTestReady)("delete_account RPC", () => {
     const claim = await (await prepareActorClaim(issuer, { groupId, guestId, versionNo: 1, epoch: 1, preview: guestPreview })).send();
     const { args: link } = await linkArgs(leaver, groupId);
     await rpcDecoded(client, "create_invite_link", link, decodeInviteLink);
-    expect((await client.rpc("put_my_pix", { p_ct: hex(64) })).error).toBeNull();
-    expect((await client.rpc("put_group_pix", { p_group_id: groupId, p_epoch: 1, p_ct: hex(64) })).error).toBeNull();
+    const ownCt = hex(64);
+    expect((await client.rpc("put_my_pix", { p_ct: ownCt })).error).toBeNull();
+    expect((await client.rpc("put_group_pix", { p_group_id: groupId, p_epoch: 1, p_ct: hex(64), p_own_ct: ownCt })).error).toBeNull();
     await rpcOk(client, "store_account_key_backup", {
       p_generation: issuer.publicKey().generation, p_credential_id_digest: hex(32), p_sealed_bundle: hex(512),
     });
