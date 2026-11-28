@@ -57,10 +57,6 @@ interface EditAck {
   eventId: number | null;
 }
 
-interface BootstrapPayload {
-  groups: Array<{ group: { id: string } }>;
-}
-
 async function rpc<T>(
   client: SupabaseClient,
   fn: string,
@@ -362,11 +358,8 @@ describe.skipIf(!isIntegrationTestReady)(
     });
 
     it("adds the claimer to the group bootstrap", async () => {
-      const bootstrap = await rpc<BootstrapPayload>(
-        outsiderClient,
-        "bootstrap",
-      );
-      expect(bootstrap.groups.map((g) => g.group.id)).toContain(groupId);
+      const bootstrap = actorRpcValue(await outsiderClient.rpc("bootstrap_ledger"), decodeLedgerBootstrap);
+      expect(bootstrap.groups.map((meta) => meta.group.id)).toContain(groupId);
     });
 
     it("resolves the claimed token with status already_claimed", async () => {
