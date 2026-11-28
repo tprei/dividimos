@@ -17,7 +17,6 @@ import {
   acceptInvitation,
   createGroupWithMembers,
   createExpense,
-  equalSplitPayload,
   expectRpcError,
   withPg,
   getBalances,
@@ -36,23 +35,6 @@ interface UserProfile {
   name: string;
   avatarUrl: string | null;
   isBot: boolean;
-}
-
-interface ExpenseSummary {
-  id: string;
-  groupId: string;
-  creatorId: string;
-  status: string;
-  occurredOn: string;
-  createdAt: string;
-  versionNo: number;
-  title: string;
-  merchantName: string | null;
-  expenseType: string;
-  totalCents: number;
-  myShareCents: number;
-  myPaidCents: number;
-  participantCount: number;
 }
 
 interface ExpenseVersion {
@@ -107,13 +89,6 @@ interface ChatMessage {
   sender: UserProfile;
 }
 
-interface ExpensePageWire {
-  expenses: ExpenseSummary[];
-  nextCursor: { createdAt: string; id: string } | null;
-  complete: boolean;
-  total: number;
-}
-
 interface PageCursorWire {
   createdAt: string;
   id: string | number;
@@ -158,8 +133,6 @@ const ME_KEYS = [
   "notificationPreferences",
 ];
 
-const EXPENSE_DETAIL_KEYS = ["expense", "current", "versions", "participants", "group"];
-
 const PUBLIC_TABLES = [
   "users",
   "groups",
@@ -186,12 +159,9 @@ describe.skipIf(!isIntegrationTestReady)("ledger read RPCs — integration", () 
   let userX!: TestUser;
   let g1!: string;
   let g2!: string;
-  let expenseId!: string;
   let msgA!: ChatMessage;
   let msgB!: ChatMessage;
 
-  const EXPENSE_TITLE = "Jantar de sexta";
-  const EXPENSE_DATE = "2026-09-01";
   const MSG_A = "primeira mensagem do A";
   const MSG_B = "primeira mensagem do B";
 
@@ -199,14 +169,6 @@ describe.skipIf(!isIntegrationTestReady)("ledger read RPCs — integration", () 
     [userA, userB, userX] = await createTestUsers(3);
 
     g1 = await createGroupWithMembers(userA, [userB], "Leitura G1");
-    const created = await createExpense(userA, {
-      groupId: g1,
-      title: EXPENSE_TITLE,
-      occurredOn: EXPENSE_DATE,
-      totalCents: 1000,
-      payload: equalSplitPayload([userA.id, userB.id], 1000),
-    });
-    expenseId = created.expenseId;
 
     msgA = await rpcOk<ChatMessage>(authenticateAs(userA), "send_message", {
       p_client_id: crypto.randomUUID(),
@@ -230,29 +192,6 @@ describe.skipIf(!isIntegrationTestReady)("ledger read RPCs — integration", () 
     await rpcOk<unknown>(authenticateAs(userB), "decline_invitation", {
       p_group_id: g2,
     });
-  });
-
-  it("get_expense rejects an outsider with not_a_member", async () => {
-    const code = await expectRpcError(
-      authenticateAs(userX).rpc("get_expense", { p_expense_id: expenseId }),
-    );
-    expect(code).toBe("not_a_member");
-  });
-
-  it("get_expense returns ExpenseDetail with exact top-level keys and participants ordered", async () => {
-    const detail = await rpcOk<ExpenseDetail>(
-      authenticateAs(userB),
-      "get_expense",
-      { p_expense_id: expenseId },
-    );
-    expect(Object.keys(detail).sort()).toEqual([...EXPENSE_DETAIL_KEYS].sort());
-    expect(detail.participants.map((p) => p.participantIndex)).toEqual([0, 1]);
-    expect(detail.participants.map((p) => p.user?.id).sort()).toEqual(
-      [userA.id, userB.id].sort(),
-    );
-    expect(detail.group.id).toBe(g1);
-    expect(detail.current.versionNo).toBe(1);
-    expect(detail.versions).toHaveLength(1);
   });
 
   it("get_ledger_conversation returns a newest-first envelope with the exact keys", async () => {
@@ -384,100 +323,6 @@ describe.skipIf(!isIntegrationTestReady)("ledger read RPCs — integration", () 
     const hasG2 = events.some((e) => e.groupId === g2);
     expect(hasG1).toBe(true);
     expect(hasG2).toBe(true);
-  });
-
-  it("get_group_expenses returns a cursored envelope with the group total", async () => {
-    const page = await rpcOk<ExpensePageWire>(
-      authenticateAs(userA),
-      "get_group_expenses",
-      { p_group_id: g1, p_limit: 30 },
-    );
-    expect(Object.keys(page).sort()).toEqual(
-      ["complete", "expenses", "nextCursor", "total"].sort(),
-    );
-    expect(page.expenses).toHaveLength(1);
-    expect(page.expenses[0]!.id).toBe(expenseId);
-    expect(page.complete).toBe(true);
-    expect(page.nextCursor).toBeNull();
-    expect(page.total).toBe(1);
-  });
-
-  it("get_group_expenses rejects outsiders, half cursors and bad limits", async () => {
-    expect(
-      await expectRpcError(
-        authenticateAs(userX).rpc("get_group_expenses", { p_group_id: g1, p_limit: 30 }),
-      ),
-    ).toBe("not_a_member");
-
-    expect(
-      await expectRpcError(
-        authenticateAs(userA).rpc("get_group_expenses", {
-          p_group_id: g1,
-          p_before_created_at: "2026-09-01T00:00:00Z",
-        }),
-      ),
-    ).toBe("invalid_argument");
-
-    expect(
-      await expectRpcError(
-        authenticateAs(userA).rpc("get_group_expenses", { p_group_id: g1, p_limit: 0 }),
-      ),
-    ).toBe("invalid_argument");
-  });
-
-  it("get_my_expenses pages across groups with a total beyond the page", async () => {
-    const pagingGroup = await createGroupWithMembers(userA, [userB], "Histórico");
-    const created: string[] = [];
-    for (let i = 0; i < 3; i++) {
-      const ack = await createExpense(userA, {
-        groupId: pagingGroup,
-        title: `Despesa ${i}`,
-        totalCents: 1000 + i,
-        payload: equalSplitPayload([userA.id, userB.id], 1000 + i),
-      });
-      created.push(ack.expenseId);
-    }
-
-    const first = await rpcOk<ExpensePageWire>(authenticateAs(userA), "get_my_expenses", {
-      p_limit: 2,
-    });
-    expect(first.expenses).toHaveLength(2);
-    expect(first.complete).toBe(false);
-    expect(first.nextCursor).not.toBeNull();
-    // The total spans every visible group, not this page.
-    expect(first.total).toBeGreaterThan(2);
-
-    const seen = new Set(first.expenses.map((e) => e.id));
-    let cursor = first.nextCursor;
-    let complete = first.complete;
-    let guard = 0;
-    while (!complete) {
-      const next: ExpensePageWire = await rpcOk<ExpensePageWire>(
-        authenticateAs(userA),
-        "get_my_expenses",
-        {
-          p_limit: 2,
-          p_before_created_at: cursor!.createdAt,
-          p_before_id: cursor!.id,
-        },
-      );
-      for (const row of next.expenses) {
-        expect(seen.has(row.id)).toBe(false);
-        seen.add(row.id);
-      }
-      cursor = next.nextCursor;
-      complete = next.complete;
-      if (++guard > 20) throw new Error("cursor walk failed to terminate");
-    }
-
-    expect(seen.size).toBe(first.total);
-    for (const id of created) expect(seen.has(id)).toBe(true);
-
-    // Another member's unrelated group must not appear for this caller.
-    const outsider = await rpcOk<ExpensePageWire>(authenticateAs(userX), "get_my_expenses", {
-      p_limit: 50,
-    });
-    expect(outsider.expenses.some((e: ExpenseSummary) => created.includes(e.id))).toBe(false);
   });
 
   it("send_message is idempotent on client id", async () => {
@@ -1532,7 +1377,7 @@ describe.skipIf(!isIntegrationTestReady)("ledger read contracts — keyed metada
         { versionNo: 1, authorId: ana.id }, { versionNo: 2, authorId: bruno.id },
       ]);
       expect([history.contents.get(1)?.title, history.contents.get(2)?.title]).toEqual(["Almoço", "Almoço e café"]);
-      expect(history.versions[1].money?.participants).toEqual(meal.payload.participants);
+      expect(history.versions.map(({ money }) => money?.participants)).toEqual([meal.payload.participants, meal.payload.participants]);
     }
     await expectActorsAgree([owner, peer], groupId, [expenseFact(meal, { versionNo: 2, status: "active" })]);
     expect(await expectRpcError(authenticateAs(outsider).rpc("get_expense_history", { p_expense_id: meal.expenseId })))
@@ -1592,6 +1437,14 @@ describe.skipIf(!isIntegrationTestReady)("ledger read contracts — keyed metada
       expect(await expectRpcError(client.rpc("get_expense_contents", { p_group_id: groupId, ...half }))).toBe("invalid_argument");
       expect(await expectRpcError(client.rpc("get_my_expense_contents", half))).toBe("invalid_argument");
     }
+  });
+
+  it("refuses a non-positive limit on both head content pages", async () => {
+    const [ana] = await createTestUsers(1);
+    const groupId = await createKeyedGroup({ owner: ana, accepted: [] });
+    const client = authenticateAs(ana);
+    expect(await expectRpcError(client.rpc("get_expense_contents", { p_group_id: groupId, p_limit: 0 }))).toBe("invalid_argument");
+    expect(await expectRpcError(client.rpc("get_my_expense_contents", { p_limit: 0 }))).toBe("invalid_argument");
   });
 
   it("projects dmCounterparty on invited and accepted keyed DM metadata", async () => {

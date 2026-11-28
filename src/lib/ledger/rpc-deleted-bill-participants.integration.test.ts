@@ -5,10 +5,7 @@ import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
 import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
 import type { ActorProjection } from "@/test/e2ee-actor-projection";
 import {
-  authenticateAs,
   createE2eeActor,
-  createExpense,
-  createGroupWithMembers,
   createTestUsers,
   equalSplitPayload,
   expectRpcError,
@@ -149,17 +146,6 @@ describe.skipIf(!isIntegrationTestReady)("participants of deleted bills", () => 
 
     await expect(outsiderActor.history(expenseId)).rejects.toMatchObject({ code: "not_a_member" });
     expect(await expectRpcError(outsiderActor.client.rpc("get_ledger_expense_context", { p_expense_id: expenseId })))
-      .toBe("not_a_member");
-  });
-
-  it("denies the live context read for a deleted bill to a non-member", async () => {
-    const [alice, bob, outsider] = await createTestUsers(3);
-    const groupId = await createGroupWithMembers(alice, [bob], "Leitura negada");
-    const { expenseId } = await createExpense(alice, {
-      groupId, title: "Padaria", totalCents: 3000, payload: equalSplitPayload([alice.id, bob.id], 3000),
-    });
-    expect((await authenticateAs(alice).rpc("delete_expense", { p_expense_id: expenseId })).error).toBeNull();
-    expect(await expectRpcError(authenticateAs(outsider).rpc("get_expense_context", { p_expense_id: expenseId })))
       .toBe("not_a_member");
   });
 });
