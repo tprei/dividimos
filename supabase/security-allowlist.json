@@ -261,6 +261,11 @@
       "authenticated": true,
       "note": "Authenticated RPC; membership and authorization are checked inside the function."
     },
+    "public.discard_my_wraps(p_group_id uuid)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC; membership and authorization are checked inside the function."
+    },
     "public.delete_group(p_group_id uuid)": {
       "anon": false,
       "authenticated": true,
@@ -315,6 +320,11 @@
       "anon": false,
       "authenticated": true,
       "note": "Authenticated host-only RPC; materializes one exact ledger expense from a closed room."
+    },
+    "public.fulfill_reshare(p_group_id uuid, p_user_id uuid, p_generation integer, p_wraps jsonb)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC; membership and authorization are checked inside the function."
     },
     "public.get_account_keys(p_user_ids uuid[])": {
       "anon": false,
@@ -381,7 +391,17 @@
       "authenticated": true,
       "note": "Authenticated RPC; membership and authorization are checked inside the function."
     },
+    "public.get_group_keyring_state(p_group_id uuid)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC; membership and authorization are checked inside the function."
+    },
     "public.get_my_expenses(p_before_created_at timestamp with time zone, p_before_id uuid, p_limit integer)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC; membership and authorization are checked inside the function."
+    },
+    "public.get_my_keyring_state()": {
       "anon": false,
       "authenticated": true,
       "note": "Authenticated RPC; membership and authorization are checked inside the function."

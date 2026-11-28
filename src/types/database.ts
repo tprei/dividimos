@@ -1955,6 +1955,12 @@ export type Database = {
         }
         Returns: Json
       }
+      discard_my_wraps: {
+        Args: {
+          p_group_id: string
+        }
+        Returns: undefined
+      }
       edit_expense: {
         Args: {
           p_expense_id: string
@@ -2023,6 +2029,15 @@ export type Database = {
           p_payload: Json
         }
         Returns: Json
+      }
+      fulfill_reshare: {
+        Args: {
+          p_group_id: string
+          p_user_id: string
+          p_generation: number
+          p_wraps: Json
+        }
+        Returns: undefined
       }
       get_account_keys: {
         Args: {
@@ -2106,6 +2121,12 @@ export type Database = {
         }
         Returns: Json
       }
+      get_group_keyring_state: {
+        Args: {
+          p_group_id: string
+        }
+        Returns: Json
+      }
       get_group_overview: {
         Args: {
           p_group_id: string
@@ -2124,6 +2145,10 @@ export type Database = {
           p_before_id?: string
           p_limit?: number
         }
+        Returns: Json
+      }
+      get_my_keyring_state: {
+        Args: Record<PropertyKey, never>
         Returns: Json
       }
       get_my_profile: {
