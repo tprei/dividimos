@@ -1,44 +1,33 @@
-import {
-  decodeConversation,
-  decodeExpensePage,
-  decodeGroupEvents,
-  decodeChargePage,
-} from "@/lib/ledger/decode";
+import { decodeExpensePage, decodeChargePage } from "@/lib/ledger/decode";
 import {
   decodeExpenseContext,
   decodeHostedAssignmentRooms,
   decodeOpenAssignmentRooms,
 } from "@/lib/ledger/decode-assignment-room";
 import { decodeSettlementDetail } from "@/lib/ledger/decode-settlement-detail";
-import { decodeGroupOverviewV2 } from "@/lib/ledger/decode-group-overview";
 import { arrayOf, decodeSharedSpending, decodeUserProfile } from "@/lib/ledger/decode-expense";
 import {
   CHARGES_READ_KEY,
-  conversationReadKey,
   expensePageReadKey,
   expenseReadKey,
   HOSTED_ASSIGNMENT_ROOMS_READ_KEY,
   MY_OPEN_ASSIGNMENT_ROOMS_READ_KEY,
   MY_EXPENSES_READ_KEY,
-  groupReadKey,
   openAssignmentRoomsReadKey,
   settlementReadKey,
   sharedSpendingReadKey,
   useAppStore,
 } from "@/stores/app-store";
-import type { Conversation, ExpenseSummary, GroupSnapshot, PageCursor, UserProfile } from "@/types/ledger";
+import type { PageCursor, UserProfile } from "@/types/ledger";
 import { getAuthGeneration, rpc } from "./client";
 import {
-  ACTIVITY_READ_KEY,
   beginRead,
-  coalescedRead,
   currentReadAttempt,
   invalidateReadAttempts,
-  isCurrentRead,
   readAttemptsNow,
   trackedRead,
 } from "./read-attempt";
-import { conversationArgs, evictDeniedSettlement, publishConversation, type ConversationPageCursors } from "./read-publish";
+import { evictDeniedSettlement } from "./read-publish";
 import { refreshLedgerProjection } from "./encrypted-ledger-refresh";
 
 export function readUserBlocks(): Promise<UserProfile[]> {
@@ -68,61 +57,6 @@ export function invalidateSyncReads(): void {
   pendingMyOpenRooms = null;
 }
 
-function refreshStaleDetails(
-  groupId: string,
-  snapshot: GroupSnapshot,
-  prevLedgerVersion: number | null,
-): void {
-  const versionChanged =
-    prevLedgerVersion === null ||
-    prevLedgerVersion !== snapshot.group.ledgerVersion;
-
-  const summariesById = new Map<string, ExpenseSummary>();
-  for (const exp of snapshot.recentExpenses) {
-    summariesById.set(exp.id, exp);
-  }
-
-  const details = useAppStore.getState().expenseDetails;
-  for (const detail of Object.values(details)) {
-    if (detail.expense.groupId !== groupId) continue;
-
-    const summary = summariesById.get(detail.expense.id);
-    if (summary) {
-      if (
-        detail.expense.currentVersionNo !== summary.versionNo ||
-        detail.expense.status !== summary.status
-      ) {
-        void refreshPlaintextExpense(detail.expense.id);
-      }
-    } else if (versionChanged) {
-      void refreshPlaintextExpense(detail.expense.id);
-    }
-  }
-}
-
-function refreshStaleSettlementDetails(
-  groupId: string,
-  snapshot: GroupSnapshot,
-  prevLedgerVersion: number | null,
-): void {
-  if (prevLedgerVersion !== null && prevLedgerVersion === snapshot.group.ledgerVersion) {
-    return;
-  }
-
-  // The snapshot only carries its bounded recent-confirmed list, so a detail
-  // it omits may simply be older or voided: a matching status is the only
-  // cheap proof the cached copy is still fresh.
-  const snapshotStatuses = new Map(
-    snapshot.settlements.map((s) => [s.id, s.status] as const),
-  );
-  const details = useAppStore.getState().settlementDetails;
-  for (const [id, settlement] of Object.entries(details)) {
-    if (settlement.groupId !== groupId) continue;
-    if (snapshotStatuses.get(id) === settlement.status) continue;
-    void refreshPlaintextSettlement(id);
-  }
-}
-
 function startOpenAssignmentRoomsRead(groupId: string): Promise<void> | null {
   const state = useAppStore.getState();
   const cached = state.groups[groupId];
@@ -149,41 +83,6 @@ function startOpenAssignmentRoomsRead(groupId: string): Promise<void> | null {
     (): undefined => undefined,
     (): undefined => undefined,
   );
-}
-
-
-async function executeRefreshGroup(groupId: string): Promise<void> {
-  const state = useAppStore.getState();
-  const prev = state.groups[groupId];
-  const prevVersion = prev?.group.ledgerVersion ?? null;
-  const prevEventId = prev?.lastEventId ?? null;
-
-  const key = groupReadKey(groupId);
-  const attempt = beginRead(key);
-
-  const overviewRead = trackedRead(
-    key,
-    attempt,
-    () => rpc("get_group_overview_v2", { p_group_id: groupId }, decodeGroupOverviewV2),
-    (value) => useAppStore.getState().applyGroup(value),
-  );
-  const roomsRead = startOpenAssignmentRoomsRead(groupId);
-
-  const snapshot = await overviewRead;
-  await roomsRead;
-
-  if (snapshot === null || !isCurrentRead(key, attempt)) return;
-  refreshStaleDetails(groupId, snapshot, prevVersion);
-  refreshStaleSettlementDetails(groupId, snapshot, prevVersion);
-  const conversation = useAppStore.getState().conversations[groupId];
-  const loaded = conversation !== undefined && conversation.messages.length > 0;
-  if (loaded && prevEventId !== null && snapshot.lastEventId > prevEventId) {
-    void loadPlaintextConversation(groupId);
-  }
-}
-
-export function refreshPlaintextGroup(groupId: string): Promise<void> {
-  return coalescedRead(groupReadKey(groupId), () => executeRefreshGroup(groupId));
 }
 
 export function refreshOpenAssignmentRooms(groupId: string): Promise<void> {
@@ -409,50 +308,6 @@ export async function loadMyPlaintextExpenses(cursor?: PageCursor): Promise<void
         decodeExpensePage,
       ),
     (page) => useAppStore.getState().applyMyExpensePage(page, cursor === undefined),
-  );
-}
-
-const ACTIVITY_PAGE_SIZE = 50;
-
-export async function loadPlaintextActivity(before?: number): Promise<void> {
-  const attempt = beginRead(ACTIVITY_READ_KEY);
-  await trackedRead(
-    ACTIVITY_READ_KEY,
-    attempt,
-    () =>
-      rpc(
-        "get_activity",
-        {
-          p_before_id: before ?? Number.MAX_SAFE_INTEGER,
-          p_limit: ACTIVITY_PAGE_SIZE,
-        },
-        decodeGroupEvents,
-      ),
-    (items) =>
-      useAppStore.getState().applyActivity({
-        items,
-        complete: items.length < ACTIVITY_PAGE_SIZE,
-        oldestWireId: items.at(-1)?.id ?? null,
-      }),
-  );
-}
-
-/**
- * Loads the newest page when no cursors are given, or the page strictly older
- * than each stream's cursor. Each stream is paged independently: exhausting
- * one says nothing about the other.
- */
-export async function loadPlaintextConversation(
-  groupId: string,
-  cursors?: ConversationPageCursors,
-): Promise<Conversation | null> {
-  const key = conversationReadKey(groupId);
-  const attempt = beginRead(key);
-  return await trackedRead(
-    key,
-    attempt,
-    () => rpc("get_conversation_v2", conversationArgs(groupId, cursors), decodeConversation),
-    (conversation) => publishConversation({ groupId, cursors, conversation }),
   );
 }
 

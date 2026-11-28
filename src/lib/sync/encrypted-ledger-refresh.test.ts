@@ -6,8 +6,10 @@ import type {
   ContentV1, DecryptedExpenseVersion, DecryptedFact, DecryptedGuestClaim, MoneyV1,
 } from "@/lib/ledger/facts/types";
 import {
-  conversationReadKey, expensePageReadKey, expenseReadKey, groupReadKey, settlementReadKey, useAppStore,
+  conversationReadKey, expensePageReadKey, expenseReadKey, groupReadKey,
+  openAssignmentRoomsReadKey, settlementReadKey, useAppStore,
 } from "@/stores/app-store";
+import type { AssignmentRoomSummary } from "@/types/assignment-room";
 import type {
   GroupLedgerMetadata, GroupMember, LedgerEvent, LedgerExpenseContext, LedgerPosition, Me, MemberStatus,
 } from "@/types/ledger";
@@ -24,6 +26,7 @@ import type * as LedgerCache from "./ledger-cache";
 import { stageLedgerFact } from "./ledger-optimistic";
 import { loadContentVersions, loadExpenseHistory, syncGroupLedger, type ExpenseHistory } from "./ledger-read";
 import { invalidateReadAttempts } from "./read-attempt";
+import { refreshGroup } from "./refresh";
 
 vi.mock("./client", () => ({ rpc: vi.fn(), getAuthGeneration: vi.fn() }));
 vi.mock("./keys", () => ({ currentEpochKey: vi.fn(), requestKeyringSync: vi.fn(), sessionUserId: vi.fn() }));
@@ -105,6 +108,27 @@ function content(title: string): ContentV1 {
   return {
     v: 1, title, merchantName: null, occurredOn: "2026-11-01", serviceFeeBasisPoints: 0, fixedFeeCents: 0,
     items: [], itemAssignments: null, splitMethod: "equal",
+  };
+}
+
+function paymentFact(): Extract<DecryptedFact, { kind: "settlement" }> {
+  return {
+    kind: "settlement",
+    seq: 4,
+    groupId: GROUP,
+    settlementId: "payment",
+    operationId: "operation",
+    fromKind: "user",
+    fromId: PEER,
+    toUserId: ME_ID,
+    authorId: ME_ID,
+    authorGeneration: 1,
+    epoch: 1,
+    schemaVersion: 1,
+    allowOverpay: false,
+    money: { v: 1, amountCents: 300, allowOverpay: false },
+    signatureValid: true,
+    createdAt: AT,
   };
 }
 
@@ -205,6 +229,86 @@ describe("refreshLedgerProjection", () => {
     expect(useAppStore.getState().groups[GROUP]).toBeUndefined();
     expect(useAppStore.getState().ledgerRead[GROUP]).toBeUndefined();
     expect(deleteGroupLedger).toHaveBeenCalledWith(GROUP);
+  });
+});
+
+describe("refreshGroup", () => {
+  it("coalesces a burst into one flight and one follow-up", async () => {
+    const first = Promise.withResolvers<CachedGroupLedger>();
+    vi.mocked(syncGroupLedger).mockReturnValueOnce(first.promise);
+
+    const running = refreshLedgerProjection(GROUP);
+    const second = refreshGroup(GROUP);
+    const third = refreshGroup(GROUP);
+    expect(third).toBe(second);
+
+    first.resolve(ledgerOf(GROUP));
+    await Promise.all([running, second]);
+    expect(syncGroupLedger).toHaveBeenCalledTimes(2);
+  });
+
+  it("drops the queued follow-up after the auth generation changes", async () => {
+    const first = Promise.withResolvers<CachedGroupLedger>();
+    vi.mocked(syncGroupLedger).mockReturnValueOnce(first.promise);
+
+    const running = refreshLedgerProjection(GROUP);
+    const queued = refreshGroup(GROUP);
+    vi.mocked(getAuthGeneration).mockReturnValue(2);
+    first.resolve(ledgerOf(GROUP));
+
+    await running;
+    await expect(queued).resolves.toBeUndefined();
+    expect(syncGroupLedger).toHaveBeenCalledTimes(1);
+  });
+
+  it("lets a newer read own the state when an older one settles late", async () => {
+    const first = Promise.withResolvers<CachedGroupLedger>();
+    const second = Promise.withResolvers<CachedGroupLedger>();
+    vi.mocked(syncGroupLedger)
+      .mockReturnValueOnce(first.promise)
+      .mockReturnValueOnce(second.promise);
+
+    const running = refreshLedgerProjection(GROUP);
+    const queued = refreshGroup(GROUP);
+
+    first.resolve(ledgerOf(GROUP));
+    await running;
+    await vi.waitFor(() => expect(syncGroupLedger).toHaveBeenCalledTimes(2));
+    expect(useAppStore.getState().reads[groupReadKey(GROUP)]).toEqual({ status: "loading" });
+
+    second.resolve(ledgerOf(GROUP));
+    await queued;
+    expect(useAppStore.getState().reads[groupReadKey(GROUP)]).toEqual({ status: "ready" });
+  });
+
+  it("settles the projection while the open-rooms read is pending", async () => {
+    const rooms = Promise.withResolvers<unknown>();
+    vi.mocked(rpc).mockReturnValueOnce(rooms.promise);
+
+    await refreshGroup(GROUP);
+
+    expect(useAppStore.getState().reads[groupReadKey(GROUP)]).toEqual({ status: "ready" });
+    expect(useAppStore.getState().openAssignmentRoomsByGroupId[GROUP]).toBeUndefined();
+
+    rooms.resolve([]);
+    await vi.waitFor(() => {
+      expect(useAppStore.getState().reads[openAssignmentRoomsReadKey(GROUP)]).toEqual({
+        status: "ready",
+      });
+    });
+    expect(useAppStore.getState().openAssignmentRoomsByGroupId[GROUP]).toEqual([]);
+  });
+
+  it("records a failed open-rooms read without failing the projection", async () => {
+    vi.mocked(rpc).mockRejectedValueOnce(new LedgerError("network"));
+
+    await expect(refreshGroup(GROUP)).resolves.toBeUndefined();
+    await vi.waitFor(() => {
+      expect(useAppStore.getState().reads[openAssignmentRoomsReadKey(GROUP)]).toEqual({
+        status: "error",
+        code: "network",
+      });
+    });
   });
 });
 
@@ -352,12 +456,7 @@ describe("open ledger details", () => {
   });
 
   it("publishes a void and evicts an absent payment from open settlement details", async () => {
-    const payment: DecryptedFact = {
-      kind: "settlement", seq: 4, groupId: GROUP, settlementId: "payment", operationId: "operation",
-      fromKind: "user", fromId: PEER, toUserId: ME_ID, authorId: ME_ID, authorGeneration: 1,
-      epoch: 1, schemaVersion: 1, allowOverpay: false, money: { v: 1, amountCents: 300, allowOverpay: false },
-      signatureValid: true, createdAt: AT,
-    };
+    const payment = paymentFact();
     const absent = { ...payment, seq: 5, settlementId: "absent", operationId: "other-operation" };
     const voided: DecryptedFact = {
       kind: "settlement_void", seq: 6, groupId: GROUP, settlementId: payment.settlementId,
@@ -381,6 +480,19 @@ describe("open ledger details", () => {
       expect(state.reads[settlementReadKey(absent.settlementId)]).toEqual({ status: "error", code: "settlement_not_found" });
     }, { interval: 5 });
     expect(rpc).not.toHaveBeenCalledWith("get_ledger_settlement_group", expect.anything(), expect.any(Function));
+  });
+
+  it("reads no settlement detail that was never opened", async () => {
+    vi.mocked(syncGroupLedger).mockResolvedValue(ledgerOf(GROUP, null, [paymentFact()]));
+
+    await refreshLedgerProjection(GROUP);
+
+    expect(useAppStore.getState().settlementDetails).toEqual({});
+    expect(rpc).not.toHaveBeenCalledWith(
+      "get_ledger_settlement_group",
+      expect.anything(),
+      expect.any(Function),
+    );
   });
 });
 
@@ -598,6 +710,88 @@ describe("ledger events", () => {
     expect(useAppStore.getState().conversations[GROUP]).toMatchObject({
       events: [{ id: 9, expenseTitle: "Almoço" }], eventCursor: { createdAt: AT, id: "9" }, eventsComplete: false,
     });
+  });
+
+  it("publishes rows and marks completeness only from a successful short page", async () => {
+    vi.mocked(rpc).mockResolvedValueOnce([event(7, { seq: 3, versionNo: 1 })]);
+
+    await loadLedgerActivity();
+
+    expect(useAppStore.getState().activity).toMatchObject({
+      items: [{ id: 7 }],
+      complete: true,
+      read: { status: "ready" },
+    });
+  });
+
+  it("records the failure code and keeps existing rows", async () => {
+    vi.mocked(rpc).mockResolvedValueOnce([event(7, { seq: 3, versionNo: 1 })]);
+    await loadLedgerActivity();
+
+    vi.mocked(rpc).mockRejectedValueOnce(new LedgerError("network"));
+    await expect(loadLedgerActivity()).rejects.toThrow();
+
+    expect(useAppStore.getState().activity).toMatchObject({
+      items: [{ id: 7 }],
+      read: { status: "error", code: "network" },
+    });
+  });
+
+  it("ignores a result from the previous auth generation", async () => {
+    const first = Promise.withResolvers<LedgerEvent[]>();
+    const second = Promise.withResolvers<LedgerEvent[]>();
+    vi.mocked(rpc).mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+
+    const oldRead = loadLedgerActivity();
+    vi.mocked(getAuthGeneration).mockReturnValue(2);
+    const currentRead = loadLedgerActivity();
+
+    first.reject(new LedgerError("network"));
+    await oldRead;
+    expect(useAppStore.getState().activity.read).toEqual({ status: "loading" });
+
+    second.resolve([]);
+    await currentRead;
+    expect(useAppStore.getState().activity.read).toEqual({ status: "ready" });
+  });
+
+  it("keeps each room event's summary from the conversation page", async () => {
+    const summary: AssignmentRoomSummary = {
+      id: "50000000-0000-4000-8000-000000000001",
+      groupId: GROUP,
+      status: "closed",
+      revision: 5,
+      title: "Almoço",
+      occurredOn: "2026-11-01",
+      totalCents: 1000,
+      host: me,
+      createdAt: AT,
+      itemCount: 0,
+      ownedItemCount: 0,
+      claimers: [],
+      expenseId: null,
+    };
+    vi.mocked(rpc).mockResolvedValueOnce({
+      messages: [],
+      messageCursor: null,
+      messagesComplete: true,
+      events: [
+        {
+          ...event(9, { seq: 3, versionNo: 1 }),
+          expenseId: null,
+          kind: "assignment_room_opened",
+          payload: { roomId: summary.id },
+          assignmentRoom: summary,
+        },
+      ],
+      eventCursor: null,
+      eventsComplete: true,
+      readWatermark: null,
+    });
+
+    await loadLedgerConversation(GROUP);
+
+    expect(useAppStore.getState().assignmentRoomSummaries[summary.id]).toEqual(summary);
   });
 });
 
