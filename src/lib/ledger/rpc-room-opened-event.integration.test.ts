@@ -83,20 +83,19 @@ describe.skipIf(!isIntegrationTestReady)(
     });
 
     it("advances lastEventId without moving lastActivityAt", async () => {
-      interface SnapshotRead {
-        snapshot: { lastEventId: number; lastActivityAt: string | null };
-      }
-      const before = await rpc<SnapshotRead>(memberClient, "get_group_overview", {
-        p_group_id: groupId,
-      });
+      const before = actorRpcValue(
+        await memberClient.rpc("get_group_ledger_metadata", { p_group_id: groupId }),
+        decodeGroupLedgerMetadata,
+      );
 
       await insertRoomOpenedEvent();
 
-      const after = await rpc<SnapshotRead>(memberClient, "get_group_overview", {
-        p_group_id: groupId,
-      });
-      expect(after.snapshot.lastEventId).toBeGreaterThan(before.snapshot.lastEventId);
-      expect(after.snapshot.lastActivityAt).toBe(before.snapshot.lastActivityAt);
+      const after = actorRpcValue(
+        await memberClient.rpc("get_group_ledger_metadata", { p_group_id: groupId }),
+        decodeGroupLedgerMetadata,
+      );
+      expect(after.lastEventId).toBeGreaterThan(before.lastEventId);
+      expect(after.lastActivityAt).toBe(before.lastActivityAt);
     });
   }
 );

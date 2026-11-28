@@ -7,9 +7,11 @@ import {
   createGroupWithMembers,
   createTestUsers,
   expectRpcError,
+  rpcDecoded,
   withPg,
   type TestUser,
 } from "@/test/integration-helpers";
+import { decodeGroupLedgerMetadata } from "@/lib/ledger/decode-group-overview";
 
 interface UserProfile {
   id: string;
@@ -183,14 +185,12 @@ describe.skipIf(!isIntegrationTestReady)("chat erasure", () => {
       p_message_id: second.id,
     });
 
-    const snapshot = await rpcOk<{
-      lastMessage: {
-        content: string | null;
-        erased: boolean;
-        senderId: string;
-        createdAt: string;
-      } | null;
-    }>(authenticateAs(alice), "get_group", { p_group_id: groupId });
+    const snapshot = await rpcDecoded(
+      authenticateAs(alice),
+      "get_group_ledger_metadata",
+      { p_group_id: groupId },
+      decodeGroupLedgerMetadata,
+    );
     expect(snapshot.lastMessage?.content).toBeNull();
     expect(snapshot.lastMessage?.erased).toBe(true);
     expect(snapshot.lastMessage?.senderId).toBe(bob.id);
