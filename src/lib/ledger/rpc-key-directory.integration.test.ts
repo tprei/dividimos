@@ -1,10 +1,11 @@
 import { randomBytes } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { isIntegrationTestReady } from "@/test/integration-setup";
+import { adminClient, isIntegrationTestReady } from "@/test/integration-setup";
 import {
   authenticateAs,
   createGroup,
+  createGroupWithMembers,
   createTestUsers,
   expectRpcError,
   signInSecondSession,
@@ -31,6 +32,11 @@ async function rpcErrorCode(
   args: Record<string, unknown>,
 ): Promise<string> {
   return expectRpcError(Promise.resolve(client.rpc(fn, args)));
+}
+
+function serviceClient(): SupabaseClient {
+  if (!adminClient) throw new Error("service role key missing");
+  return adminClient;
 }
 
 const hex = (bytes: number) => `\\x${randomBytes(bytes).toString("hex")}`;
@@ -448,6 +454,34 @@ describe.skipIf(!isIntegrationTestReady)("account devices", () => {
     expect(activeKeys.rows[0].generation).toBe(maxGeneration.rows[0].max + 1);
     expect(activeKeys.rows[0].superseded_at).toBeNull();
     expect(activeKeys.rows[0].endorsement).not.toBeNull();
+  });
+
+  it("rejects a revoked session's token with session_revoked", async () => {
+    const user = (await createTestUsers(1))[0];
+    const client = authenticateAs(user);
+
+    await rpcOk(client, "register_account_keys", {
+      p_identity_public_key: hex(32),
+      p_encryption_public_key: hex(32),
+      p_endorsement: null,
+      p_device_label: "Sessão original",
+    });
+
+    const second = await signInSecondSession(user);
+    const device = await rpcOk<{ deviceId: string }>(second, "register_device", {
+      p_label: "Sessão nova",
+    });
+
+    await rpcOk(client, "revoke_device", {
+      p_device_id: device.deviceId,
+      p_identity_public_key: hex(32),
+      p_encryption_public_key: hex(32),
+      p_endorsement: hex(64),
+    });
+
+    await expect(
+      rpcErrorCode(second, "get_account_keys", { p_user_ids: [user.id] }),
+    ).resolves.toBe("session_revoked");
   });
 
   it("refuses to touch or list another user's devices", async () => {
@@ -876,5 +910,224 @@ describe.skipIf(!isIntegrationTestReady)("device approval", () => {
     expect(outcomes.filter((o) => o.status === "consumed")).toEqual([
       { status: "consumed", sealedBundle: null },
     ]);
+  });
+});
+
+describe.skipIf(!isIntegrationTestReady)("account key backups", () => {
+  it("upserts, lists and deletes backups isolated per user", async () => {
+    const [user, other] = await createTestUsers(2);
+    const client = authenticateAs(user);
+
+    await expect(
+      rpcErrorCode(client, "store_account_key_backup", {
+        p_generation: 1,
+        p_credential_id_digest: hex(32),
+        p_sealed_bundle: hex(64),
+      }),
+    ).resolves.toBe("no_account_keys");
+
+    const generation = (
+      await rpcOk<{ generation: number }>(client, "register_account_keys", {
+        p_identity_public_key: hex(32),
+        p_encryption_public_key: hex(32),
+        p_endorsement: null,
+        p_device_label: "Principal",
+      })
+    ).generation;
+
+    const digest = hex(32);
+    const bundle = hex(1024);
+    const first = await rpcOk<{ id: string }>(client, "store_account_key_backup", {
+      p_generation: generation,
+      p_credential_id_digest: digest,
+      p_sealed_bundle: bundle,
+    });
+
+    await expect(
+      rpcErrorCode(client, "store_account_key_backup", {
+        p_generation: generation + 5,
+        p_credential_id_digest: hex(32),
+        p_sealed_bundle: hex(16),
+      }),
+    ).resolves.toBe("invalid_argument");
+
+    const updatedBundle = hex(32);
+    const upserted = await rpcOk<{ id: string }>(client, "store_account_key_backup", {
+      p_generation: generation,
+      p_credential_id_digest: digest,
+      p_sealed_bundle: updatedBundle,
+    });
+    expect(upserted.id).toBe(first.id);
+
+    const second = await rpcOk<{ id: string }>(client, "store_account_key_backup", {
+      p_generation: generation,
+      p_credential_id_digest: hex(32),
+      p_sealed_bundle: hex(16),
+    });
+
+    const listed = await rpcOk<
+      Array<{ id: string; generation: number; credentialIdDigest: string; sealedBundle: string }>
+    >(client, "list_account_key_backups", {});
+    expect(listed).toEqual([
+      {
+        id: first.id,
+        generation,
+        credentialIdDigest: digest,
+        sealedBundle: updatedBundle,
+        createdAt: expect.any(String),
+      },
+      {
+        id: second.id,
+        generation,
+        credentialIdDigest: expect.stringMatching(/^\\x/),
+        sealedBundle: expect.stringMatching(/^\\x/),
+        createdAt: expect.any(String),
+      },
+    ]);
+
+    const otherClient = authenticateAs(other);
+    expect(await rpcOk(otherClient, "list_account_key_backups", {})).toEqual([]);
+    await expect(
+      rpcErrorCode(otherClient, "delete_account_key_backup", { p_id: first.id }),
+    ).resolves.toBe("backup_not_found");
+
+    await rpcOk(client, "delete_account_key_backup", { p_id: first.id });
+    expect(
+      (await rpcOk<Array<{ id: string }>>(client, "list_account_key_backups", {})).map(
+        (b) => b.id,
+      ),
+    ).toEqual([second.id]);
+    await expect(
+      rpcErrorCode(client, "delete_account_key_backup", { p_id: first.id }),
+    ).resolves.toBe("backup_not_found");
+  });
+});
+
+describe.skipIf(!isIntegrationTestReady)("delete_account key material purge", () => {
+  it("removes every key row and flags keyringed accepted groups for rotation", async () => {
+    const [user, member] = await createTestUsers(2);
+    const client = authenticateAs(user);
+
+    const keyringedGroupId = await createGroupWithMembers(user, [member]);
+    const invitedGroupId = (await createGroup(member, "Só convite", [user.id])).groupId;
+
+    await rpcOk(client, "register_account_keys", {
+      p_identity_public_key: hex(32),
+      p_encryption_public_key: hex(32),
+      p_endorsement: null,
+      p_device_label: "Principal",
+    });
+    const device = await rpcOk<{ deviceId: string }>(client, "register_device", {
+      p_label: "Secundário",
+    });
+    const backup = await rpcOk<{ id: string }>(client, "store_account_key_backup", {
+      p_generation: 1,
+      p_credential_id_digest: hex(32),
+      p_sealed_bundle: hex(64),
+    });
+    await rpcOk(client, "create_device_approval_request", {
+      p_device_label: "Novo",
+      p_commitment: hex(32),
+    });
+
+    await withPg(async (db) => {
+      for (const groupId of [keyringedGroupId, invitedGroupId]) {
+        await db.query(
+          "insert into public.group_epochs (group_id, epoch, created_by) values ($1, 1, $2)",
+          [groupId, user.id],
+        );
+        await db.query("update public.groups set current_epoch = 1 where id = $1", [groupId]);
+        await db.query(
+          "insert into public.keyring_wraps (group_id, epoch, recipient_id, recipient_generation, sealed, created_by) " +
+            "values ($1, 1, $2, 1, $3, $2)",
+          [groupId, user.id, hex(32)],
+        );
+      }
+    });
+
+    await rpcOk(client, "register_account_keys", {
+      p_identity_public_key: hex(32),
+      p_encryption_public_key: hex(32),
+      p_endorsement: null,
+      p_device_label: "Segunda geração",
+    });
+
+    const purge = await rpcOk<{ userId: string }>(
+      serviceClient(),
+      "delete_account",
+      { p_user_id: user.id },
+    );
+    expect(purge.userId).toBe(user.id);
+
+    const state = await withPg(async (db) => {
+      const counts = await db.query<{
+        keys: string;
+        devices: string;
+        backups: string;
+        approvals: string;
+        wraps: string;
+      }>(
+        "select " +
+          "(select count(*)::text from public.account_keys where user_id = $1) as keys, " +
+          "(select count(*)::text from public.account_devices where user_id = $1) as devices, " +
+          "(select count(*)::text from public.account_key_backups where user_id = $1) as backups, " +
+          "(select count(*)::text from public.device_approval_requests where user_id = $1) as approvals, " +
+          "(select count(*)::text from public.keyring_wraps where recipient_id = $1) as wraps",
+        [user.id],
+      );
+      const groups = await db.query<{ id: string; rotation_required_at: string | null }>(
+        "select id, rotation_required_at::text from public.groups where id = any($1::uuid[]) order by id",
+        [[invitedGroupId, keyringedGroupId]],
+      );
+      return { counts: counts.rows[0], groups: groups.rows };
+    });
+
+    expect(state.counts).toEqual({
+      keys: "0",
+      devices: "0",
+      backups: "0",
+      approvals: "0",
+      wraps: "0",
+    });
+    const flags = new Map(
+      state.groups.map((g: { id: string; rotation_required_at: string | null }) => [
+        g.id,
+        g.rotation_required_at,
+      ]),
+    );
+    expect(flags.get(invitedGroupId)).toEqual(expect.any(String));
+    expect(flags.get(keyringedGroupId)).toEqual(expect.any(String));
+
+    // Derived state no longer references the departed account: the surviving
+    // accepted member sees the keyring without the deleted user as pending.
+    const peerClient = authenticateAs(member);
+    const keyringState = await rpcOk<{
+      members: Array<{ userId: string }>;
+      pending: Array<{ userId: string }>;
+    }>(peerClient, "get_group_keyring_state", { p_group_id: keyringedGroupId });
+    expect(keyringState.members.map((m) => m.userId)).toEqual([member.id]);
+    expect(keyringState.pending).toEqual([]);
+    const myState = await rpcOk<{
+      groups: Array<{ groupId: string; rotationRequiredAt: string | null }>;
+      pending: Array<{ userId: string }>;
+    }>(peerClient, "get_my_keyring_state", {});
+    expect(
+      myState.groups.map((g) => [g.groupId, g.rotationRequiredAt !== null]).sort(),
+    ).toEqual(
+      [
+        [invitedGroupId, true],
+        [keyringedGroupId, true],
+      ].sort(),
+    );
+    expect(myState.pending).toEqual([]);
+
+    const devicesGone = await withPg((db) =>
+      db.query("select 1 from public.account_devices where id = $1", [device.deviceId]),
+    );
+    const backupsGone = await withPg((db) =>
+      db.query("select 1 from public.account_key_backups where id = $1", [backup.id]),
+    );
+    expect(devicesGone.rowCount).toBe(0);
+    expect(backupsGone.rowCount).toBe(0);
   });
 });

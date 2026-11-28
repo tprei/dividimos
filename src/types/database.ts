@@ -1950,6 +1950,12 @@ export type Database = {
         }
         Returns: Json
       }
+      delete_account_key_backup: {
+        Args: {
+          p_id: string
+        }
+        Returns: undefined
+      }
       delete_apple_credential: {
         Args: {
           p_user_id: string
@@ -2375,6 +2381,10 @@ export type Database = {
         }
         Returns: Json
       }
+      list_account_key_backups: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
       list_device_approval_requests: {
         Args: Record<PropertyKey, never>
         Returns: Json
@@ -2654,6 +2664,14 @@ export type Database = {
           p_actor_id: string
           p_emoji: string
           p_photo_id: string
+        }
+        Returns: Json
+      }
+      store_account_key_backup: {
+        Args: {
+          p_generation: number
+          p_credential_id_digest: string
+          p_sealed_bundle: string
         }
         Returns: Json
       }
