@@ -407,7 +407,11 @@ describe("mutations", () => {
         const refreshed = makeGroupSnapshot("g2");
         refreshed.group.ledgerVersion = 9;
         refreshed.balances = [{ kind: "user", participantId: ME.id, netCents: -900 }];
-        useAppStore.getState().applyGroup(refreshed);
+        useAppStore.getState().applyLedgerProjection({
+          snapshot: refreshed,
+          status: { kind: "ready", lastSeq: 0 },
+          health: {},
+        });
         throw new Error("network");
       });
 
@@ -441,7 +445,11 @@ describe("mutations", () => {
       refreshed.group.ledgerVersion = 9;
       refreshed.balances = [{ kind: "user", participantId: ME.id, netCents: -900 }];
       vi.mocked(rpc).mockImplementationOnce(async () => {
-        useAppStore.getState().applyGroup(refreshed);
+        useAppStore.getState().applyLedgerProjection({
+          snapshot: refreshed,
+          status: { kind: "ready", lastSeq: 0 },
+          health: {},
+        });
         throw new Error("network");
       });
 

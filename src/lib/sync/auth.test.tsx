@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { stageLinkAuthHandoff } from "@/lib/link-auth-handoff";
-import type { Bootstrap, Me } from "@/types/ledger";
+import type { LedgerBootstrap, Me } from "@/types/ledger";
 import { useAppStore } from "@/stores/app-store";
 import { useKeyStore } from "@/stores/key-store";
 import {
@@ -93,7 +93,7 @@ function me(id: string): Me {
   };
 }
 
-function bootstrapFor(id: string): Bootstrap {
+function bootstrapFor(id: string): LedgerBootstrap {
   return { me: me(id), groups: [], serverTime: "2026-01-01T00:00:00.000Z" };
 }
 
@@ -177,14 +177,14 @@ describe("account deletion sign-out", () => {
 });
 
 describe("bootstrap account epoch", () => {
-  function queueBootstrapOnce(bootstrap: Promise<Bootstrap>): void {
+  function queueBootstrapOnce(bootstrap: Promise<LedgerBootstrap>): void {
     vi.mocked(rpc).mockReturnValueOnce(bootstrap as never);
   }
 
   it("drops a pending bootstrap after sign-out but keeps a same-user refresh", async () => {
     const detach = attachAuthListener(() => {}, () => {});
 
-    const first = Promise.withResolvers<Bootstrap>();
+    const first = Promise.withResolvers<LedgerBootstrap>();
     queueBootstrapOnce(first.promise);
     const pending = runBootstrap();
 
@@ -194,7 +194,7 @@ describe("bootstrap account epoch", () => {
 
     expect(useAppStore.getState().me).toBeNull();
 
-    const second = Promise.withResolvers<Bootstrap>();
+    const second = Promise.withResolvers<LedgerBootstrap>();
     queueBootstrapOnce(second.promise);
     const afterRefresh = runBootstrap();
     emit("TOKEN_REFRESHED", "user-a");
@@ -207,11 +207,11 @@ describe("bootstrap account epoch", () => {
 
   it("reboots the same account after a sign-out event", async () => {
     const detach = attachAuthListener(() => {}, () => {});
-    useAppStore.getState().applyBootstrap(bootstrapFor("user-a"));
+    useAppStore.getState().applyLedgerBootstrap(bootstrapFor("user-a"));
 
     emit("SIGNED_OUT", null);
 
-    const fresh = Promise.withResolvers<Bootstrap>();
+    const fresh = Promise.withResolvers<LedgerBootstrap>();
     queueBootstrapOnce(fresh.promise);
     emit("SIGNED_IN", "user-a");
     fresh.resolve(bootstrapFor("user-a"));
@@ -222,9 +222,9 @@ describe("bootstrap account epoch", () => {
 
   it("drops account A's pending bootstrap across A to B to A", async () => {
     const detach = attachAuthListener(() => {}, () => {});
-    useAppStore.getState().applyBootstrap(bootstrapFor("user-a"));
+    useAppStore.getState().applyLedgerBootstrap(bootstrapFor("user-a"));
 
-    const stale = Promise.withResolvers<Bootstrap>();
+    const stale = Promise.withResolvers<LedgerBootstrap>();
     queueBootstrapOnce(stale.promise);
     const pending = runBootstrap();
 
@@ -242,7 +242,7 @@ describe("bootstrap account epoch", () => {
 
   it("ignores a repeated sign-in for the same user", async () => {
     const detach = attachAuthListener(() => {}, () => {});
-    useAppStore.getState().applyBootstrap(bootstrapFor("user-a"));
+    useAppStore.getState().applyLedgerBootstrap(bootstrapFor("user-a"));
 
     emit("SIGNED_IN", "user-a");
     emit("INITIAL_SESSION", "user-a");
@@ -255,7 +255,7 @@ describe("bootstrap account epoch", () => {
   it("does not let a torn-down root publish into a remounted root", async () => {
     const detach = attachAuthListener(() => {}, () => {});
 
-    const stale = Promise.withResolvers<Bootstrap>();
+    const stale = Promise.withResolvers<LedgerBootstrap>();
     queueBootstrapOnce(stale.promise);
     const pending = runBootstrap();
 
@@ -269,7 +269,7 @@ describe("bootstrap account epoch", () => {
   });
   it("ignores an auth event queued after the listener is detached", () => {
     const detach = attachAuthListener(() => {}, () => {});
-    useAppStore.getState().applyBootstrap(bootstrapFor("user-a"));
+    useAppStore.getState().applyLedgerBootstrap(bootstrapFor("user-a"));
 
     detach();
     emit("SIGNED_OUT", null);
@@ -280,13 +280,13 @@ describe("bootstrap account epoch", () => {
   it("starts a fresh request instead of reusing an invalidated one", async () => {
     const detach = attachAuthListener(() => {}, () => {});
 
-    const stale = Promise.withResolvers<Bootstrap>();
+    const stale = Promise.withResolvers<LedgerBootstrap>();
     queueBootstrapOnce(stale.promise);
     const pending = runBootstrap();
 
     emit("SIGNED_OUT", null);
 
-    const fresh = Promise.withResolvers<Bootstrap>();
+    const fresh = Promise.withResolvers<LedgerBootstrap>();
     queueBootstrapOnce(fresh.promise);
     const next = runBootstrap();
     expect(rpc).toHaveBeenCalledTimes(2);
@@ -305,7 +305,7 @@ describe("bootstrap account epoch", () => {
 
     const detach = attachAuthListener(() => {}, () => {});
 
-    const first = Promise.withResolvers<Bootstrap>();
+    const first = Promise.withResolvers<LedgerBootstrap>();
     queueBootstrapOnce(first.promise);
     const pending = runBootstrap();
 
@@ -346,7 +346,7 @@ describe("assignment room credential isolation", () => {
   it("purges room capabilities on sign-out and signed-in account switches", () => {
     const detach = attachAuthListener(() => {}, () => {});
     localStorage.setItem(roomKey, JSON.stringify({ memberToken: "secret-a" }));
-    useAppStore.getState().applyBootstrap(bootstrapFor("user-a"));
+    useAppStore.getState().applyLedgerBootstrap(bootstrapFor("user-a"));
 
     emit("SIGNED_IN", "user-b");
     expect(localStorage.getItem(roomKey)).toBeNull();
@@ -376,7 +376,7 @@ describe("bill draft account isolation", () => {
     window.localStorage.clear();
     const detach = attachAuthListener(() => {}, () => {});
     emit("SIGNED_IN", "user-a");
-    useAppStore.getState().applyBootstrap(bootstrapFor("user-a"));
+    useAppStore.getState().applyLedgerBootstrap(bootstrapFor("user-a"));
     useBillStore.getState().setCurrentUser({
       id: "user-a",
       email: "a@example.com",
@@ -409,7 +409,7 @@ describe("bill draft account isolation", () => {
     window.localStorage.clear();
     const detach = attachAuthListener(() => {}, () => {});
     emit("SIGNED_IN", "user-a");
-    useAppStore.getState().applyBootstrap(bootstrapFor("user-a"));
+    useAppStore.getState().applyLedgerBootstrap(bootstrapFor("user-a"));
 
     useBillStore.getState().setCurrentUser({
       id: "user-a",
@@ -542,7 +542,7 @@ describe("sign-out push detach", () => {
   it("ignores USER_UPDATED events without resetting or bootstrapping", async () => {
     const onSignedOut = vi.fn();
     const detach = attachAuthListener(onSignedOut, () => {});
-    useAppStore.getState().applyBootstrap(bootstrapFor("user-a"));
+    useAppStore.getState().applyLedgerBootstrap(bootstrapFor("user-a"));
 
     emit("USER_UPDATED", "user-a");
 
@@ -554,7 +554,7 @@ describe("sign-out push detach", () => {
 
   it("drops local push delivery when the session ends elsewhere", async () => {
     const detach = attachAuthListener(() => {}, () => {});
-    useAppStore.getState().applyBootstrap(bootstrapFor("user-a"));
+    useAppStore.getState().applyLedgerBootstrap(bootstrapFor("user-a"));
 
     emit("SIGNED_OUT", null);
 
@@ -567,7 +567,7 @@ describe("sign-out push detach", () => {
 
   it("detaches push locally on a direct account switch without touching the server", async () => {
     const detach = attachAuthListener(() => {}, () => {});
-    useAppStore.getState().applyBootstrap(bootstrapFor("user-a"));
+    useAppStore.getState().applyLedgerBootstrap(bootstrapFor("user-a"));
 
     emit("SIGNED_IN", "user-b");
 
@@ -582,7 +582,7 @@ describe("sign-out push detach", () => {
 describe("session caches on sign-out", () => {
   it("SIGNED_OUT drops the session caches and pending sign-in name", () => {
     const detach = attachAuthListener(() => {}, () => {});
-    useAppStore.getState().applyBootstrap(bootstrapFor("user-a"));
+    useAppStore.getState().applyLedgerBootstrap(bootstrapFor("user-a"));
 
     emit("SIGNED_OUT", null);
 
@@ -593,7 +593,7 @@ describe("session caches on sign-out", () => {
 
   it("keeps the session caches when a different account signs in", () => {
     const detach = attachAuthListener(() => {}, () => {});
-    useAppStore.getState().applyBootstrap(bootstrapFor("user-a"));
+    useAppStore.getState().applyLedgerBootstrap(bootstrapFor("user-a"));
 
     emit("SIGNED_IN", "user-b");
 
@@ -645,17 +645,17 @@ describe("keystore wipe on sign-out", () => {
 });
 
 describe("account keys on a changed-user sign-in", () => {
-  function queueBootstrapOnce(bootstrap: Promise<Bootstrap>): void {
+  function queueBootstrapOnce(bootstrap: Promise<LedgerBootstrap>): void {
     vi.mocked(rpc).mockReturnValueOnce(bootstrap as never);
   }
 
   it("ensures the account keys before bootstrapping", async () => {
     const detach = attachAuthListener(() => {}, () => {});
-    useAppStore.getState().applyBootstrap(bootstrapFor("user-a"));
+    useAppStore.getState().applyLedgerBootstrap(bootstrapFor("user-a"));
 
     const ensured = Promise.withResolvers<void>();
     mockEnsureAccountKeys.mockImplementationOnce(() => ensured.promise);
-    const fresh = Promise.withResolvers<Bootstrap>();
+    const fresh = Promise.withResolvers<LedgerBootstrap>();
     queueBootstrapOnce(fresh.promise);
 
     emit("SIGNED_IN", "user-b");
@@ -677,10 +677,10 @@ describe("account keys on a changed-user sign-in", () => {
   it("still bootstraps when ensuring the keys fails and skips the keyring sync", async () => {
     const onError = vi.fn();
     const detach = attachAuthListener(() => {}, onError);
-    useAppStore.getState().applyBootstrap(bootstrapFor("user-a"));
+    useAppStore.getState().applyLedgerBootstrap(bootstrapFor("user-a"));
 
     mockEnsureAccountKeys.mockRejectedValueOnce(new Error("offline"));
-    const fresh = Promise.withResolvers<Bootstrap>();
+    const fresh = Promise.withResolvers<LedgerBootstrap>();
     queueBootstrapOnce(fresh.promise);
 
     emit("SIGNED_IN", "user-b");
@@ -714,7 +714,7 @@ describe("local keys on a sign-in", () => {
       order.push("ensure");
     });
     const detach = attachAuthListener(() => {}, () => {});
-    useAppStore.getState().applyBootstrap(bootstrapFor("user-a"));
+    useAppStore.getState().applyLedgerBootstrap(bootstrapFor("user-a"));
 
     emit("SIGNED_IN", "user-b");
     expect(mockWipeKeystore).toHaveBeenCalledOnce();
@@ -727,7 +727,7 @@ describe("local keys on a sign-in", () => {
     mockWipeKeystore.mockRejectedValueOnce(new Error("indexeddb busy"));
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
     const detach = attachAuthListener(() => {}, () => {});
-    useAppStore.getState().applyBootstrap(bootstrapFor("user-a"));
+    useAppStore.getState().applyLedgerBootstrap(bootstrapFor("user-a"));
 
     emit("SIGNED_IN", "user-b");
 

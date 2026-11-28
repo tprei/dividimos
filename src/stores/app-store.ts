@@ -17,7 +17,6 @@ import type {
   OpenAssignmentRoom,
 } from "@/types/assignment-room";
 import type {
-  Bootstrap,
   ChargePage,
   ExpensePage,
   PageCursor,
@@ -58,9 +57,6 @@ import {
 } from "./app-store-merge";
 
 const STORAGE_NAMESPACE = getSupabaseStorageNamespace();
-
-// Parent (plaintext) snapshots count as ready until the encrypted switch; encrypted reads publish their own status.
-const PARENT_READY: LedgerReadStatus = { kind: "ready", lastSeq: 0 };
 
 export interface ExpenseListState {
   ids: string[];
@@ -198,11 +194,9 @@ interface AppStateData {
 
 export interface AppState extends AppStateData {
   setHydrated(): void;
-  applyBootstrap(b: Bootstrap, knownGroupIds?: readonly string[]): void;
   applyLedgerBootstrap(b: LedgerBootstrap, knownGroupIds?: readonly string[]): void;
   setBootstrapLoading(): void;
   setBootstrapError(code: LedgerErrorCode): void;
-  applyGroup(s: GroupSnapshot): void;
   applyLedgerMetadata(meta: GroupLedgerMetadata[]): void;
   applyLedgerProjection(input: {
     snapshot: GroupSnapshot;
@@ -677,86 +671,6 @@ export const useAppStore = create<AppState>()(
       ...initialData,
       setHydrated: () => set({ hydrated: true }),
 
-      applyBootstrap: (b, knownGroupIds) =>
-        set((state) => {
-          const groups: Record<string, GroupSnapshot> = {};
-          const expenseLists: Record<string, ExpenseListState> = {};
-          const conversations: Record<string, ConversationState> = {};
-          // Only groups the response actually won are allowed to contribute
-          // expense summaries, so a stale snapshot cannot seed the map with
-          // rows this store already superseded.
-          let expenses = state.expenses;
-          const ledgerRead = { ...state.ledgerRead };
-
-          // Groups the caller had before the request started. Anything created
-          // locally afterwards is newer than the response and is preserved;
-          // anything removed afterwards must not be resurrected.
-          const atRequestStart = knownGroupIds === undefined ? null : new Set(knownGroupIds);
-
-          for (const snapshot of b.groups) {
-            const id = snapshot.group.id;
-            const current = state.groups[id];
-
-            if (atRequestStart !== null && atRequestStart.has(id) && current === undefined) {
-              // It existed when the request left and is gone now, so it was
-              // removed locally afterwards: this response predates that.
-              continue;
-            }
-
-            if (current !== undefined && snapshot.group.ledgerVersion < current.group.ledgerVersion) {
-              // The response is older than what this store already holds, so
-              // every slice derived from it stays as-is.
-              groups[id] = current;
-              const currentList = state.expenseLists[id];
-              if (currentList !== undefined) expenseLists[id] = currentList;
-              const currentConversation = state.conversations[id];
-              if (currentConversation !== undefined) conversations[id] = currentConversation;
-              continue;
-            }
-
-            expenses = upsertSummaries(expenses, snapshot.recentExpenses);
-            groups[id] = snapshot;
-            expenseLists[id] = listFromSeed(state.expenseLists[id], snapshot.recentExpenses);
-            conversations[id] = state.conversations[id] ?? conversationState();
-            ledgerRead[id] ??= PARENT_READY;
-          }
-
-          // Groups created locally after the request started are not in the
-          // response yet, but they are newer than it.
-          if (atRequestStart !== null) {
-            for (const [id, snapshot] of Object.entries(state.groups)) {
-              if (groups[id] !== undefined || atRequestStart.has(id)) continue;
-              groups[id] = snapshot;
-              const currentList = state.expenseLists[id];
-              if (currentList !== undefined) expenseLists[id] = currentList;
-              const currentConversation = state.conversations[id];
-              if (currentConversation !== undefined) conversations[id] = currentConversation;
-            }
-          }
-
-          const openAssignmentRoomsByGroupId: Record<string, OpenAssignmentRoom[]> =
-            {};
-          for (const [id, rooms] of Object.entries(state.openAssignmentRoomsByGroupId)) {
-            if (groups[id] === undefined) continue;
-            openAssignmentRoomsByGroupId[id] = rooms;
-          }
-
-          return {
-            me: b.me,
-            groups,
-            groupOrder: computeGroupOrder(groups),
-            expenseLists,
-            conversations,
-            expenses,
-            openAssignmentRoomsByGroupId,
-            ledgerRead,
-            lastBootstrapAt: new Date().toISOString(),
-            bootstrapStatus: "ready" as const,
-            bootstrapErrorCode: null,
-            lastBootstrappedAccountId: b.me.id,
-          };
-        }),
-
       // Groups the caller knew when the request left decide what absence
       // means: one created since is newer than the response and stays, one
       // removed since is not resurrected, and any other is dropped.
@@ -819,27 +733,6 @@ export const useAppStore = create<AppState>()(
       // stays on screen behind a retryable warning.
       setBootstrapError: (code) =>
         set({ bootstrapStatus: "error" as const, bootstrapErrorCode: code }),
-
-      applyGroup: (s) =>
-        set((state) => {
-          const id = s.group.id;
-          const current = state.groups[id];
-          if (current && s.group.ledgerVersion < current.group.ledgerVersion) return {};
-          const groups = { ...state.groups, [id]: s };
-          const expenses = upsertSummaries(state.expenses, s.recentExpenses);
-          return {
-            groups,
-            groupOrder: computeGroupOrder(groups),
-            expenses,
-            expenseLists: {
-              ...state.expenseLists,
-              [id]: listFromSeed(state.expenseLists[id], s.recentExpenses),
-            },
-            ledgerRead: state.ledgerRead[id] === undefined
-              ? { ...state.ledgerRead, [id]: PARENT_READY }
-              : state.ledgerRead,
-          };
-        }),
 
       // Metadata never carries money: a group the store already projected
       // keeps its balances and lists, and a new one starts without any.
