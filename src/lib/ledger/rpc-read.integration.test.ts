@@ -141,7 +141,7 @@ describe.skipIf(!isIntegrationTestReady)("ledger read RPCs — integration", () 
     });
 
     // G2 ends up A-only, but carries one event (member_invited from creation)
-    // so get_activity can be checked across both of A's groups.
+    // so get_ledger_activity can be checked across both of A's groups.
     const g2Ack = await rpcOk<{ groupId: string }>(
       authenticateAs(userA),
       "create_group",

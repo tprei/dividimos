@@ -371,21 +371,6 @@
       "authenticated": true,
       "note": "Returns the first bill capsule only to the room host while accepted in the expense group; the host needs its slot mapping when signing later versions."
     },
-    "public.get_activity(p_before_id bigint, p_limit integer)": {
-      "anon": false,
-      "authenticated": true,
-      "note": "Authenticated RPC; membership and authorization are checked inside the function."
-    },
-    "public.get_conversation(p_group_id uuid, p_message_before_created_at timestamp with time zone, p_message_before_id uuid, p_event_before_created_at timestamp with time zone, p_event_before_id bigint, p_limit integer)": {
-      "anon": false,
-      "authenticated": true,
-      "note": "Authenticated RPC; membership and authorization are checked inside the function."
-    },
-    "public.get_conversation_v2(p_group_id uuid, p_message_before_created_at timestamp with time zone, p_message_before_id uuid, p_event_before_created_at timestamp with time zone, p_event_before_id bigint, p_limit integer)": {
-      "anon": false,
-      "authenticated": true,
-      "note": "Authenticated RPC; serves the assignment_room_opened event with its live room summary to builds that know the kind."
-    },
     "public.get_device_approval(p_request_id uuid)": {
       "anon": false,
       "authenticated": true,
@@ -856,20 +841,15 @@
       "authenticated": true,
       "note": "Accepted-membership check before a bounded batch of exact expense-version ciphertexts."
     },
-    "public.ledger_event_envelope_json(p_event_id bigint)": {
-      "anon": false,
-      "authenticated": false,
-      "note": "Internal event serializer exposing encrypted fact ids and the ledger position, never expense titles or amounts."
-    },
     "public.get_ledger_activity(p_before_id bigint, p_limit integer)": {
       "anon": false,
       "authenticated": true,
-      "note": "Caller's accepted-group activity with encrypted fact ids only; same scope and cursor as get_activity."
+      "note": "Caller's accepted-group activity with encrypted fact ids only; newest-first ids below p_before_id, limit clamped to 1-200."
     },
     "public.get_ledger_conversation(p_group_id uuid, p_message_before_created_at timestamp with time zone, p_message_before_id uuid, p_event_before_created_at timestamp with time zone, p_event_before_id bigint, p_limit integer)": {
       "anon": false,
       "authenticated": true,
-      "note": "Accepted membership is checked first; conversation page with encrypted fact ids under get_conversation_v2 cursors."
+      "note": "Accepted membership is checked first; conversation page with encrypted fact ids under message and event tuple cursors."
     },
     "public.next_ledger_seq(p_group_id uuid)": {
       "anon": false,

@@ -917,9 +917,9 @@ test("selectVerificationFixture seeds encrypted finance when the head reaches th
   });
 });
 
-test("selectVerificationFixture seeds encrypted finance for each expense and payment retirement", () => {
+test("selectVerificationFixture seeds encrypted finance for each expense, payment and event retirement", () => {
   const base = capabilityFiles();
-  for (const version of ["20261102049010", "20261102049020"]) {
+  for (const version of ["20261102049010", "20261102049020", "20261102049040"]) {
     const file = migrationFile(version, `supabase/migrations/${version}_retire_reads.sql`, OID_B);
     assert.deepEqual(selectVerificationFixture(base, [...base, file]), { fixture: "ledger", retiring: [version] });
   }
