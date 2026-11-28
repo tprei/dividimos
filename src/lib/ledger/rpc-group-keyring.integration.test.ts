@@ -3,9 +3,11 @@ import { describe, expect, it } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import {
+  acceptInvitation,
   authenticateAs,
   createGroup,
   createGroupWithMembers,
+  createTestUser,
   createTestUsers,
   expectRpcError,
   type TestUser,
@@ -102,13 +104,21 @@ async function seedWraps(
   });
 }
 
+const byUserId = (a: { userId: string }, b: { userId: string }) =>
+  a.userId < b.userId ? -1 : 1;
+
+const byGroupId = (a: { groupId: string }, b: { groupId: string }) =>
+  a.groupId < b.groupId ? -1 : 1;
+
 describe.skipIf(!isIntegrationTestReady)("group keyring RPC authorization", () => {
   it("denies every group keyring RPC to outsiders without an existence oracle", async () => {
     const [member, outsider] = await createTestUsers(2);
     const groupId = (await createGroup(member, "Grupo fechado", [])).groupId;
     await seedKeyring(groupId, member.id);
 
+    const memberClient = authenticateAs(member);
     const outsiderClient = authenticateAs(outsider);
+    const missingGroup = crypto.randomUUID();
 
     await expect(
       rpcErrorCode(outsiderClient, "initialize_group_keyring", {
@@ -129,6 +139,24 @@ describe.skipIf(!isIntegrationTestReady)("group keyring RPC authorization", () =
         p_wraps: wrapSet(new Map(), 2),
       }),
     ).resolves.toBe("not_a_member");
+    await expect(
+      rpcErrorCode(outsiderClient, "get_group_keyring_state", { p_group_id: groupId }),
+    ).resolves.toBe("not_a_member");
+
+    // A missing group must be indistinguishable from a real group the caller
+    // does not belong to: one denial code, no existence oracle.
+    await expect(
+      rpcErrorCode(memberClient, "get_group_keyring_state", { p_group_id: missingGroup }),
+    ).resolves.toBe("not_a_member");
+
+    await expect(
+      rpcErrorCode(outsiderClient, "fulfill_reshare", {
+        p_group_id: groupId,
+        p_user_id: member.id,
+        p_generation: 1,
+        p_wraps: [],
+      }),
+    ).resolves.toBe("not_a_member");
   });
 });
 
@@ -147,13 +175,24 @@ describe.skipIf(!isIntegrationTestReady)("initialize_group_keyring", () => {
       p_wraps: wrapSet(generations, 1),
     });
 
-    const initialized = await withPg((db) =>
-      db.query<{ current_epoch: number | null; rotation_required_at: string | null }>(
-        "select current_epoch, rotation_required_at::text from public.groups where id = $1",
-        [groupId],
-      ),
+    const state = await rpcOk<{
+      currentEpoch: number | null;
+      rotationRequiredAt: string | null;
+      members: Array<{ userId: string; status: string; generation: number | null }>;
+      pending: Array<{ groupId: string; userId: string; generation: number }>;
+      myWraps: Array<{ epoch: number; sealed: string }>;
+    }>(aliceClient, "get_group_keyring_state", { p_group_id: groupId });
+
+    expect(state.currentEpoch).toBe(1);
+    expect(state.rotationRequiredAt).toBeNull();
+    expect([...state.members].sort(byUserId)).toEqual(
+      [
+        { userId: alice.id, status: "accepted", generation: generations.get(alice.id) },
+        { userId: bob.id, status: "accepted", generation: generations.get(bob.id) },
+      ].sort(byUserId),
     );
-    expect(initialized.rows[0]).toEqual({ current_epoch: 1, rotation_required_at: null });
+    expect(state.pending).toEqual([]);
+    expect(state.myWraps).toEqual([{ epoch: 1, sealed: expect.stringMatching(/^\\x[0-9a-f]+$/) }]);
 
     const rows = await withPg(async (db) => {
       const epochs = await db.query<{ epoch: number; created_by: string }>(
@@ -377,16 +416,12 @@ describe.skipIf(!isIntegrationTestReady)("upload_self_wraps", () => {
       ],
     });
 
-    const stored = await withPg((db) =>
-      db.query<{ epoch: number; recipient_id: string; recipient_generation: number }>(
-        "select epoch, recipient_id, recipient_generation from public.keyring_wraps " +
-          "where group_id = $1",
-        [groupId],
-      ),
+    const state = await rpcOk<{ myWraps: Array<{ epoch: number; sealed: string }> }>(
+      aliceClient,
+      "get_group_keyring_state",
+      { p_group_id: groupId },
     );
-    expect(stored.rows).toEqual([
-      { epoch: 1, recipient_id: alice.id, recipient_generation: aliceGeneration },
-    ]);
+    expect(state.myWraps).toEqual([{ epoch: 1, sealed: expect.stringMatching(/^\\x/) }]);
   });
 
   it("rejects a caller with no registered keys", async () => {
@@ -491,6 +526,13 @@ describe.skipIf(!isIntegrationTestReady)("rotate_group_epoch", () => {
     expect(after.wraps.filter((w) => w.epoch === 2)).toHaveLength(2);
     expect(after.keyringEvents).toBeGreaterThan(0);
 
+    const state = await rpcOk<{ currentEpoch: number; myWraps: Array<{ epoch: number }> }>(
+      client,
+      "get_group_keyring_state",
+      { p_group_id: groupId },
+    );
+    expect(state.currentEpoch).toBe(2);
+    expect(state.myWraps.map((w) => w.epoch)).toEqual([1, 2]);
   });
 
   it("rate limits rotation per group, shared by every caller", async () => {
@@ -595,6 +637,21 @@ describe.skipIf(!isIntegrationTestReady)("rotate_group_epoch", () => {
     });
     expect(stored).toEqual([{ recipient_generation: bobOldGeneration }]);
 
+    // bob's active generation has no wrap in the new epoch, so he stays
+    // pending for a reshare; alice's does not. His own view never lists him.
+    const bobState = await rpcOk<{ myWraps: Array<unknown>; pending: Array<unknown> }>(
+      bobClient,
+      "get_group_keyring_state",
+      { p_group_id: groupId },
+    );
+    expect(bobState.myWraps).toEqual([]);
+    expect(bobState.pending).toEqual([]);
+
+    const bobNewGeneration = (await activeGenerations([bob.id])).get(bob.id)!;
+    const aliceState = await rpcOk<{
+      pending: Array<{ groupId: string; userId: string; generation: number }>;
+    }>(authenticateAs(alice), "get_group_keyring_state", { p_group_id: groupId });
+    expect(aliceState.pending).toEqual([{ groupId, userId: bob.id, generation: bobNewGeneration }]);
   });
 
   it("rotate refuses beyond 1000 epochs", async () => {
@@ -635,6 +692,360 @@ describe.skipIf(!isIntegrationTestReady)("rotate_group_epoch", () => {
   });
 });
 
+describe.skipIf(!isIntegrationTestReady)("reshare requests", () => {
+  it("derives pending state, lets a peer fulfill it and proves the re-share retry", async () => {
+    const [alice, bob, carol] = await createTestUsers(3);
+    const groupId = await createGroupWithMembers(alice, [bob, carol]);
+    await registerKeys(alice);
+    const bobClient = await registerKeys(bob);
+    const carolClient = await registerKeys(carol);
+    const firstGenerations = await activeGenerations([alice.id, bob.id, carol.id]);
+    await seedKeyring(groupId, alice.id);
+    await seedWraps(groupId, 1, alice.id, firstGenerations);
+
+    const aliceClient = authenticateAs(alice);
+    await rpcOk(aliceClient, "register_account_keys", {
+      p_identity_public_key: hex(32),
+      p_encryption_public_key: hex(32),
+      p_endorsement: null,
+      p_device_label: "Aparelho novo",
+    });
+    const resharedGeneration = (await activeGenerations([alice.id])).get(alice.id)!;
+
+    // Pending is derived, not stored: bob sees alice waiting at her new
+    // active generation; alice never sees herself.
+    const bobView = () =>
+      rpcOk<{ pending: Array<{ groupId: string; userId: string; generation: number }> }>(
+        bobClient,
+        "get_group_keyring_state",
+        { p_group_id: groupId },
+      );
+    expect(await bobView()).toMatchObject({
+      pending: [{ groupId, userId: alice.id, generation: resharedGeneration }],
+    });
+    const aliceView = await rpcOk<{ pending: Array<unknown> }>(
+      aliceClient,
+      "get_group_keyring_state",
+      { p_group_id: groupId },
+    );
+    expect(aliceView.pending).toEqual([]);
+
+    const carolView = await rpcOk<{
+      pending: Array<{ groupId: string; userId: string; generation: number }>;
+    }>(carolClient, "get_group_keyring_state", { p_group_id: groupId });
+    expect(carolView.pending).toEqual([{ groupId, userId: alice.id, generation: resharedGeneration }]);
+
+    const wrapsFor = (generation: number) => [
+      { epoch: 1, recipientId: alice.id, recipientGeneration: generation, sealed: hex(48) },
+    ];
+
+    await expect(
+      rpcErrorCode(aliceClient, "fulfill_reshare", {
+        p_group_id: groupId,
+        p_user_id: alice.id,
+        p_generation: resharedGeneration,
+        p_wraps: wrapsFor(resharedGeneration),
+      }),
+    ).resolves.toBe("invalid_operation");
+
+    await expect(
+      rpcErrorCode(bobClient, "fulfill_reshare", {
+        p_group_id: groupId,
+        p_user_id: alice.id,
+        p_generation: firstGenerations.get(alice.id)!,
+        p_wraps: wrapsFor(firstGenerations.get(alice.id)!),
+      }),
+    ).resolves.toBe("request_obsolete");
+
+    await expect(
+      rpcErrorCode(bobClient, "fulfill_reshare", {
+        p_group_id: groupId,
+        p_user_id: alice.id,
+        p_generation: resharedGeneration,
+        p_wraps: [],
+      }),
+    ).resolves.toBe("incomplete_wraps");
+
+    await rpcOk(bobClient, "fulfill_reshare", {
+      p_group_id: groupId,
+      p_user_id: alice.id,
+      p_generation: resharedGeneration,
+      p_wraps: wrapsFor(resharedGeneration),
+    });
+
+    const stored = await withPg(async (db) => {
+      const wraps = await db.query<{ recipient_generation: number; epoch: number }>(
+        "select recipient_generation, epoch from public.keyring_wraps where group_id = $1 and recipient_id = $2 order by epoch, recipient_generation",
+        [groupId, alice.id],
+      );
+      const events = await db.query<{ event: string }>(
+        "select event from realtime.messages where topic = $1 and event = 'keyring'",
+        [`group:${groupId}`],
+      );
+      return { wraps: wraps.rows, keyringEvents: events.rowCount };
+    });
+    expect(stored.wraps).toEqual([
+      { recipient_generation: firstGenerations.get(alice.id), epoch: 1 },
+      { recipient_generation: resharedGeneration, epoch: 1 },
+    ]);
+    expect(stored.keyringEvents).toBeGreaterThan(0);
+
+    expect((await bobView()).pending).toEqual([]);
+
+    await expect(
+      rpcErrorCode(bobClient, "fulfill_reshare", {
+        p_group_id: groupId,
+        p_user_id: alice.id,
+        p_generation: resharedGeneration,
+        p_wraps: wrapsFor(resharedGeneration),
+      }),
+    ).resolves.toBe("request_obsolete");
+
+    // Discarding records the authors of the discarded wraps: the recorded
+    // author is barred, another peer can still re-fulfill.
+    await rpcOk(aliceClient, "discard_my_wraps", { p_group_id: groupId });
+    const discards = await withPg((db) =>
+      db.query<{ user_id: string; generation: number; fulfilled_by: string }>(
+        "select user_id, generation, fulfilled_by from public.keyring_discards " +
+          "where group_id = $1 and user_id = $2",
+        [groupId, alice.id],
+      ),
+    );
+    expect(discards.rows).toEqual([
+      { user_id: alice.id, generation: resharedGeneration, fulfilled_by: bob.id },
+    ]);
+    expect(await bobView()).toMatchObject({
+      pending: [{ groupId, userId: alice.id, generation: resharedGeneration }],
+    });
+
+    await expect(
+      rpcErrorCode(bobClient, "fulfill_reshare", {
+        p_group_id: groupId,
+        p_user_id: alice.id,
+        p_generation: resharedGeneration,
+        p_wraps: wrapsFor(resharedGeneration),
+      }),
+    ).resolves.toBe("invalid_operation");
+
+    await rpcOk(carolClient, "fulfill_reshare", {
+      p_group_id: groupId,
+      p_user_id: alice.id,
+      p_generation: resharedGeneration,
+      p_wraps: wrapsFor(resharedGeneration),
+    });
+    expect((await bobView()).pending).toEqual([]);
+
+    // Drift is refused without leaking stale key material: an old generation
+    // and an endorsed key both report obsolete.
+    await rpcOk(aliceClient, "register_account_keys", {
+      p_identity_public_key: hex(32),
+      p_encryption_public_key: hex(32),
+      p_endorsement: null,
+      p_device_label: "Outro aparelho",
+    });
+    await expect(
+      rpcErrorCode(bobClient, "fulfill_reshare", {
+        p_group_id: groupId,
+        p_user_id: alice.id,
+        p_generation: resharedGeneration,
+        p_wraps: wrapsFor(resharedGeneration),
+      }),
+    ).resolves.toBe("request_obsolete");
+
+    await rpcOk(aliceClient, "register_account_keys", {
+      p_identity_public_key: hex(32),
+      p_encryption_public_key: hex(32),
+      p_endorsement: hex(64),
+      p_device_label: "Endossado",
+    });
+    const endorsedGeneration = (await activeGenerations([alice.id])).get(alice.id)!;
+    const endorsedView = await rpcOk<{
+      pending: Array<{ groupId: string; userId: string; generation: number }>;
+    }>(bobClient, "get_group_keyring_state", { p_group_id: groupId });
+    expect(endorsedView.pending).toEqual([
+      { groupId, userId: alice.id, generation: endorsedGeneration },
+    ]);
+
+    await rpcOk(bobClient, "fulfill_reshare", {
+      p_group_id: groupId,
+      p_user_id: alice.id,
+      p_generation: endorsedGeneration,
+      p_wraps: wrapsFor(endorsedGeneration),
+    });
+    const endorsedWraps = await withPg((db) =>
+      db.query<{ recipient_generation: number }>(
+        "select recipient_generation from public.keyring_wraps " +
+          "where group_id = $1 and recipient_id = $2 and recipient_generation = $3",
+        [groupId, alice.id, endorsedGeneration],
+      ),
+    );
+    expect(endorsedWraps.rows).toEqual([{ recipient_generation: endorsedGeneration }]);
+    expect((await bobView()).pending).toEqual([]);
+  });
+
+  it("serves groups, wraps and pending peers across groups", async () => {
+    const [alice] = await createTestUsers(1);
+    const otherGroupId = await createGroupWithMembers(alice, []);
+    await registerKeys(alice);
+    const generation = (await activeGenerations([alice.id])).get(alice.id)!;
+
+    const groupId = await createGroupWithMembers(alice, []);
+    await seedKeyring(groupId, alice.id);
+    await seedWraps(groupId, 1, alice.id, new Map([[alice.id, generation]]));
+    await seedKeyring(otherGroupId, alice.id);
+    await seedWraps(otherGroupId, 1, alice.id, new Map([[alice.id, generation]]));
+
+    const state = await rpcOk<{
+      groups: Array<{ groupId: string; currentEpoch: number; rotationRequiredAt: string | null }>;
+      wraps: Array<{ groupId: string; epoch: number; sealed: string }>;
+      pending: Array<{ groupId: string; userId: string; generation: number }>;
+    }>(authenticateAs(alice), "get_my_keyring_state", {});
+    expect([...state.groups].sort(byGroupId)).toEqual(
+      [
+        { groupId, currentEpoch: 1, rotationRequiredAt: null },
+        { groupId: otherGroupId, currentEpoch: 1, rotationRequiredAt: null },
+      ].sort(byGroupId),
+    );
+    expect([...state.wraps].sort(byGroupId)).toEqual(
+      [
+        { groupId, epoch: 1, sealed: expect.stringMatching(/^\\x/) },
+        { groupId: otherGroupId, epoch: 1, sealed: expect.stringMatching(/^\\x/) },
+      ].sort(byGroupId),
+    );
+    expect(state.pending).toEqual([]);
+
+    const keylessUser = await createTestUser();
+    expect(await rpcOk(authenticateAs(keylessUser), "get_my_keyring_state", {})).toEqual({
+      groups: [],
+      wraps: [],
+      pending: [],
+    });
+  });
+
+  it("pending covers generation 1 and endorsed keys and discard bars the recorded author", async () => {
+    const [alice, bob, carol, dave] = await createTestUsers(4);
+    const groupId = (await createGroup(alice, "Grupo teste", [bob.id, carol.id, dave.id])).groupId;
+    await acceptInvitation(bob, groupId);
+    await acceptInvitation(carol, groupId);
+    const aliceClient = await registerKeys(alice);
+    const bobClient = await registerKeys(bob);
+    await registerKeys(carol);
+    const generations = await activeGenerations([alice.id, bob.id, carol.id]);
+    await seedKeyring(groupId, alice.id);
+    await seedWraps(groupId, 1, carol.id, generations);
+
+    const bobGeneration = generations.get(bob.id)!;
+    await rpcOk(bobClient, "discard_my_wraps", { p_group_id: groupId });
+    const discards = await withPg((db) =>
+      db.query<{ user_id: string; generation: number; fulfilled_by: string }>(
+        "select user_id, generation, fulfilled_by from public.keyring_discards " +
+          "where group_id = $1 and user_id = $2",
+        [groupId, bob.id],
+      ),
+    );
+    expect(discards.rows).toEqual([
+      { user_id: bob.id, generation: bobGeneration, fulfilled_by: carol.id },
+    ]);
+
+    const alicePending = () =>
+      rpcOk<{ pending: Array<{ groupId: string; userId: string; generation: number }> }>(
+        aliceClient,
+        "get_group_keyring_state",
+        { p_group_id: groupId },
+      );
+    expect(await alicePending()).toMatchObject({
+      pending: [{ groupId, userId: bob.id, generation: bobGeneration }],
+    });
+
+    const daveView = await rpcOk<{ pending: Array<unknown> }>(
+      authenticateAs(dave),
+      "get_group_keyring_state",
+      { p_group_id: groupId },
+    );
+    expect(daveView.pending).toEqual([]);
+
+    const wrapsFor = (generation: number) => [
+      { epoch: 1, recipientId: bob.id, recipientGeneration: generation, sealed: hex(48) },
+    ];
+
+    await rpcOk(aliceClient, "fulfill_reshare", {
+      p_group_id: groupId,
+      p_user_id: bob.id,
+      p_generation: bobGeneration,
+      p_wraps: wrapsFor(bobGeneration),
+    });
+    expect((await alicePending()).pending).toEqual([]);
+
+    await rpcOk(bobClient, "register_account_keys", {
+      p_identity_public_key: hex(32),
+      p_encryption_public_key: hex(32),
+      p_endorsement: hex(64),
+      p_device_label: "Endossado",
+    });
+    const bobSecondGeneration = (await activeGenerations([bob.id])).get(bob.id)!;
+    expect(await alicePending()).toMatchObject({
+      pending: [{ groupId, userId: bob.id, generation: bobSecondGeneration }],
+    });
+
+    await rpcOk(aliceClient, "fulfill_reshare", {
+      p_group_id: groupId,
+      p_user_id: bob.id,
+      p_generation: bobSecondGeneration,
+      p_wraps: wrapsFor(bobSecondGeneration),
+    });
+    const stored = await withPg((db) =>
+      db.query<{ recipient_generation: number }>(
+        "select recipient_generation from public.keyring_wraps " +
+          "where group_id = $1 and recipient_id = $2 order by recipient_generation",
+        [groupId, bob.id],
+      ),
+    );
+    expect(stored.rows).toEqual([
+      { recipient_generation: bobGeneration },
+      { recipient_generation: bobSecondGeneration },
+    ]);
+    expect((await alicePending()).pending).toEqual([]);
+
+    await rpcOk(bobClient, "discard_my_wraps", { p_group_id: groupId });
+    const secondDiscards = await withPg((db) =>
+      db.query<{ user_id: string; generation: number; fulfilled_by: string }>(
+        "select user_id, generation, fulfilled_by from public.keyring_discards " +
+          "where group_id = $1 and user_id = $2 order by generation",
+        [groupId, bob.id],
+      ),
+    );
+    expect(secondDiscards.rows).toEqual([
+      { user_id: bob.id, generation: bobGeneration, fulfilled_by: carol.id },
+      { user_id: bob.id, generation: bobSecondGeneration, fulfilled_by: alice.id },
+    ]);
+
+    await expect(
+      rpcErrorCode(aliceClient, "fulfill_reshare", {
+        p_group_id: groupId,
+        p_user_id: bob.id,
+        p_generation: bobSecondGeneration,
+        p_wraps: wrapsFor(bobSecondGeneration),
+      }),
+    ).resolves.toBe("invalid_operation");
+
+    // The bar is per (group, user, generation): alice can still fulfill a
+    // later generation of the same member.
+    await rpcOk(bobClient, "register_account_keys", {
+      p_identity_public_key: hex(32),
+      p_encryption_public_key: hex(32),
+      p_endorsement: null,
+      p_device_label: "Terceiro",
+    });
+    const bobThirdGeneration = (await activeGenerations([bob.id])).get(bob.id)!;
+    await rpcOk(aliceClient, "fulfill_reshare", {
+      p_group_id: groupId,
+      p_user_id: bob.id,
+      p_generation: bobThirdGeneration,
+      p_wraps: wrapsFor(bobThirdGeneration),
+    });
+  });
+});
+
 describe.skipIf(!isIntegrationTestReady)("group keyring RPC anonymous denial", () => {
   it("refuses anonymous execution of every group keyring RPC", async () => {
     await withPg(async (db) => {
@@ -645,6 +1056,39 @@ describe.skipIf(!isIntegrationTestReady)("group keyring RPC anonymous denial", (
           ["initialize_group_keyring", "null::uuid, '[]'::jsonb"],
           ["upload_self_wraps", "null::uuid, '[]'::jsonb"],
           ["rotate_group_epoch", "null::uuid, 1, '[]'::jsonb"],
+        ] as const) {
+          await db.query("savepoint anon_call");
+          await expect(db.query(`select public.${rpc}(${args})`)).rejects.toMatchObject({
+            code: "42501",
+            message: `permission denied for function ${rpc}`,
+          });
+          await db.query("rollback to savepoint anon_call");
+          await db.query("release savepoint anon_call");
+        }
+      } finally {
+        await db.query("rollback");
+      }
+    });
+  });
+});
+
+describe.skipIf(!isIntegrationTestReady)("reshare RPC denial coverage", () => {
+  it("denies outsiders and anonymous callers for the reshare RPCs", async () => {
+    const [owner, outsider] = await createTestUsers(2);
+    const groupId = await createGroupWithMembers(owner, []);
+    await seedKeyring(groupId, owner.id);
+    await expect(
+      rpcErrorCode(authenticateAs(outsider), "discard_my_wraps", { p_group_id: groupId }),
+    ).resolves.toBe("not_a_member");
+    await withPg(async (db) => {
+      await db.query("begin");
+      try {
+        await db.query("set local role anon");
+        for (const [rpc, args] of [
+          ["fulfill_reshare", "null::uuid, null::uuid, 1, '[]'::jsonb"],
+          ["discard_my_wraps", "null::uuid"],
+          ["get_group_keyring_state", "null::uuid"],
+          ["get_my_keyring_state", ""],
         ] as const) {
           await db.query("savepoint anon_call");
           await expect(db.query(`select public.${rpc}(${args})`)).rejects.toMatchObject({
