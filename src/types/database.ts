@@ -3296,24 +3296,15 @@ export type Database = {
         }
         Returns: undefined
       }
-      put_group_pix:
-        | {
-            Args: {
-              p_group_id: string
-              p_epoch: number
-              p_ct: string
-            }
-            Returns: undefined
-          }
-        | {
-            Args: {
-              p_group_id: string
-              p_epoch: number
-              p_ct: string
-              p_own_ct: string
-            }
-            Returns: undefined
-          }
+      put_group_pix: {
+        Args: {
+          p_group_id: string
+          p_epoch: number
+          p_ct: string
+          p_own_ct: string
+        }
+        Returns: undefined
+      }
       put_my_pix: {
         Args: {
           p_ct: string
