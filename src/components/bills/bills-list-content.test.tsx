@@ -124,7 +124,7 @@ function seedStore(
   options: { ids?: string[]; complete?: boolean; total?: number | null } = {},
 ) {
   // The server owns history order, so the list is seeded with its ids. The
-  // default mirrors what get_my_expenses returns: newest created first.
+  // default is newest created first.
   const ids =
     options.ids ??
     Object.values(expenses)
