@@ -2197,6 +2197,13 @@ export type Database = {
         }
         Returns: boolean
       }
+      initialize_group_keyring: {
+        Args: {
+          p_group_id: string
+          p_wraps: Json
+        }
+        Returns: undefined
+      }
       invite_member: {
         Args: {
           p_group_id: string
@@ -2528,6 +2535,14 @@ export type Database = {
         }
         Returns: Json
       }
+      rotate_group_epoch: {
+        Args: {
+          p_group_id: string
+          p_expected_epoch: number
+          p_wraps: Json
+        }
+        Returns: Json
+      }
       send_message: {
         Args: {
           p_client_id: string
@@ -2613,6 +2628,13 @@ export type Database = {
           p_notification_preferences?: Json
         }
         Returns: Json
+      }
+      upload_self_wraps: {
+        Args: {
+          p_group_id: string
+          p_wraps: Json
+        }
+        Returns: undefined
       }
       validate_assignment_room_receipt: {
         Args: {
