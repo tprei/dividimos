@@ -1,7 +1,6 @@
 import { mkdirSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import { loginInContext } from "../e2e/fixtures";
-import { isRecord } from "../src/lib/ledger/decode-expense";
 import { decodeGroupLedgerMetadata } from "../src/lib/ledger/decode-group-overview";
 import { actorRpcValue } from "../src/test/e2ee-actor-rpc";
 import { botExpense } from "./actors";
@@ -63,13 +62,12 @@ test("bot_bruno refreshes group metadata after ana's ledger append without reloa
     let refreshedAt = 0;
     const refresh = watcher.waitForResponse(async (response) => {
       const name = new URL(response.url()).pathname.split("/").at(-1);
-      if (!response.ok() || (name !== "get_group_ledger_metadata" && name !== "get_group_overview_v2")) return false;
-      const body: unknown = await response.json();
-      if (!isRecord(body)) return false;
-      const group = isRecord(body.snapshot) ? body.snapshot.group : body.group;
-      if (!isRecord(group) || group.id !== troupe.groupId || typeof group.ledgerVersion !== "number") return false;
-      if (group.ledgerVersion <= before.group.ledgerVersion) return false;
-      observedVersion = group.ledgerVersion;
+      if (!response.ok() || name !== "get_group_ledger_metadata") return false;
+      const decoded = decodeGroupLedgerMetadata(await response.json());
+      if (!decoded.ok || decoded.value.group.id !== troupe.groupId) return false;
+      const { ledgerVersion } = decoded.value.group;
+      if (ledgerVersion <= before.group.ledgerVersion) return false;
+      observedVersion = ledgerVersion;
       refreshedAt = Date.now();
       return true;
     }, { timeout: 30_000 });

@@ -207,7 +207,7 @@ export async function ensureTroupe(): Promise<Troupe> {
     auth: { persistSession: false, autoRefreshToken: false },
     global: { fetch: edgeRetryFetch },
   });
-  const seed = new SeedHelper(admin, "plaintext", edgeRetryFetch);
+  const seed = new SeedHelper(admin, edgeRetryFetch);
 
   const bots: SeededUser[] = [];
   for (const spec of BOT_SPECS) {

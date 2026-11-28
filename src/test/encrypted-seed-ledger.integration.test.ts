@@ -15,7 +15,7 @@ const helpers: SeedHelper[] = [];
 
 function encryptedSeed(): SeedHelper {
   if (adminClient === null) throw new Error("Integration tests need the service client");
-  const seed = new SeedHelper(adminClient, "encrypted");
+  const seed = new SeedHelper(adminClient);
   helpers.push(seed);
   return seed;
 }

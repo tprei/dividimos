@@ -1,28 +1,18 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { SignJWT } from "jose";
-import { generateSymmetricKeyBytes, importAeadKey } from "../src/lib/e2ee/aead";
-import { fromPgBytea, toBase64Url, toPgBytea, utf8 } from "../src/lib/e2ee/bytes";
-import { generateEncryptionKeyPair, hpkeSeal } from "../src/lib/e2ee/hpke";
-import { generateIdentityKeyPair } from "../src/lib/e2ee/identity";
-import { sealInviteKeyring } from "../src/lib/e2ee/invite-keyring";
-import { accountBundleBytes, KEYRING_WRAP_INFO, keyringWrapAad } from "../src/lib/e2ee/labels";
+import { importAeadKey } from "../src/lib/e2ee/aead";
+import { fromPgBytea } from "../src/lib/e2ee/bytes";
 import { pixHint, type PixVaultV1 } from "../src/lib/e2ee/pix-vault";
 import { openRoomBill } from "../src/lib/e2ee/room-bill";
 import type { ValidationResult } from "../src/lib/expense-money";
 import { allocateEvenly } from "../src/lib/expense-money";
-import {
-  decodeChatMessage,
-  decodeExpenseDetail,
-  decodeMutationAck,
-} from "../src/lib/ledger/decode";
+import { decodeChatMessage } from "../src/lib/ledger/decode";
 import { pgBytea } from "../src/lib/ledger/decode-expense";
-import { decodeGroupOverviewV2 } from "../src/lib/ledger/decode-group-overview";
-import { decodeSettlementDetail } from "../src/lib/ledger/decode-settlement-detail";
 import { transfersFromBalances } from "../src/lib/ledger/transfers";
 import type { ExpenseAppendAck, SettlementAppendAck } from "../src/lib/sync/ledger-append-args";
 import type { AppendExpenseEditInput, AppendSettlementInput, AppendSettlementVoidInput } from "../src/lib/sync/ledger-write";
 import type { ActorProjection, RoomVersionInput } from "../src/test/e2ee-actor";
-import { actorRpcValue, actorRpcVoid } from "../src/test/e2ee-actor-rpc";
+import { actorRpcValue } from "../src/test/e2ee-actor-rpc";
 import type { Database } from "../src/types/database";
 import type {
   BalanceRow,
@@ -56,13 +46,6 @@ export interface SeededUser {
   refreshToken: string;
   /** The registered account keys as the app stores them; null until the user onboards. */
   accountKeys: { generation: number; bundle: string } | null;
-}
-
-interface SeededWrap {
-  epoch: number;
-  recipientId: string;
-  recipientGeneration: number;
-  sealed: string;
 }
 
 export interface SeededGroup {
@@ -148,21 +131,13 @@ export class SeedHelper {
   private userIds: string[] = [];
   private groupIds: string[] = [];
   private sessionCache = new Map<string, string>();
-  private encryptionKeys = new Map<string, { generation: number; publicRaw: Uint8Array }>();
-  private epochKeys = new Map<string, Uint8Array[]>();
   private devicePasswords = new Map<string, string>();
-  private readonly encrypted: EncryptedSeedLedger | null;
+  private readonly encrypted: EncryptedSeedLedger;
 
-  constructor(
-    admin: SupabaseClient,
-    ledger: "plaintext" | "encrypted" = "plaintext",
-    clientFetch?: typeof fetch,
-  ) {
+  constructor(admin: SupabaseClient, clientFetch?: typeof fetch) {
     this.admin = admin;
     this.clientFetch = clientFetch;
-    this.encrypted = ledger === "encrypted"
-      ? new EncryptedSeedLedger((userId) => this.authenticatedClient(userId))
-      : null;
+    this.encrypted = new EncryptedSeedLedger((userId) => this.authenticatedClient(userId));
     this.supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
     this.supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
 
@@ -236,13 +211,9 @@ export class SeedHelper {
         ? `synth_${testId.slice(0, 4)}***@test.dividimos.local`
         : `***@hint`;
 
-    const profileUpdate = this.encrypted
-      ? { handle, name, onboarded }
-      : { handle, name, onboarded, pix_key_type: pixKeyType, pix_key_hint: pixKeyHint };
-
     const { error: profileError } = await this.admin
       .from("users")
-      .update(profileUpdate)
+      .update({ handle, name, onboarded })
       .eq("id", userId);
 
     if (profileError) {
@@ -280,9 +251,7 @@ export class SeedHelper {
     }
 
     this.sessionCache.set(userId, accessToken);
-    const accountKeys = !onboarded ? null
-      : this.encrypted ? await this.encrypted.register(userId, pix)
-      : await this.registerAccountKeys(userId);
+    const accountKeys = onboarded ? await this.encrypted.register(userId, pix) : null;
 
     return {
       id: userId,
@@ -297,55 +266,6 @@ export class SeedHelper {
       refreshToken,
       accountKeys,
     };
-  }
-
-  /**
-   * Generates real account keys the way a first device does, registers the
-   * public halves, and returns the private bundle the browser keystore holds.
-   */
-  private async registerAccountKeys(userId: string): Promise<{ generation: number; bundle: string }> {
-    const [identity, encryption] = await Promise.all([
-      generateIdentityKeyPair(),
-      generateEncryptionKeyPair(),
-    ]);
-    const client = await this.authenticateAs(userId);
-    const { data, error } = await client.rpc("register_account_keys", {
-      p_identity_public_key: toPgBytea(identity.publicRaw),
-      p_encryption_public_key: toPgBytea(encryption.publicRaw),
-      p_device_label: "Navegador de teste",
-    });
-    if (error) {
-      throw new Error(`SeedHelper.registerAccountKeys: register_account_keys failed: ${error.message}`);
-    }
-    const generation =
-      typeof data === "object" && data !== null && "generation" in data ? data.generation : null;
-    if (typeof generation !== "number") {
-      throw new Error("SeedHelper.registerAccountKeys: register_account_keys returned no generation");
-    }
-    this.encryptionKeys.set(userId, { generation, publicRaw: encryption.publicRaw });
-    const bundle = accountBundleBytes(userId, generation, identity.privatePkcs8, encryption.privatePkcs8);
-    return { generation, bundle: toBase64Url(bundle) };
-  }
-
-  private async sealWraps(groupId: string, recipientIds: string[], epochs: Uint8Array[]): Promise<SeededWrap[]> {
-    const wraps: SeededWrap[] = [];
-    for (const recipientId of recipientIds) {
-      const recipient = this.encryptionKeys.get(recipientId);
-      if (!recipient) {
-        throw new Error(`SeedHelper.sealWraps: ${recipientId} has no seeded keys to wrap for`);
-      }
-      for (const [index, raw] of epochs.entries()) {
-        const epoch = index + 1;
-        const sealed = await hpkeSeal({
-          recipientPublicRaw: recipient.publicRaw,
-          info: utf8(KEYRING_WRAP_INFO),
-          aad: keyringWrapAad(groupId, epoch, recipientId, recipient.generation),
-          plaintext: raw,
-        });
-        wraps.push({ epoch, recipientId, recipientGeneration: recipient.generation, sealed: toPgBytea(sealed) });
-      }
-    }
-    return wraps;
   }
 
   async createUsers(
@@ -375,9 +295,7 @@ export class SeedHelper {
     const testId = generateTestId();
     const name = groupName ?? `Synth Group ${testId.slice(0, 8)}`;
 
-    const ack = this.encrypted
-      ? await this.encrypted.createGroup(creatorId, name, memberIds)
-      : await this.createPlaintextGroup(creatorId, name, memberIds);
+    const ack = await this.encrypted.createGroup(creatorId, name, memberIds);
     this.groupIds.push(ack.groupId);
 
     for (const memberId of memberIds) {
@@ -391,7 +309,7 @@ export class SeedHelper {
         );
       }
     }
-    await this.encrypted?.publishPix(ack.groupId, [creatorId, ...memberIds]);
+    await this.encrypted.publishPix(ack.groupId, [creatorId, ...memberIds]);
 
     return {
       id: ack.groupId,
@@ -401,44 +319,12 @@ export class SeedHelper {
     };
   }
 
-  private async createPlaintextGroup(creatorId: string, name: string, memberIds: string[]) {
-    const client = await this.authenticateAs(creatorId);
-    const groupId = crypto.randomUUID();
-    const epochKey = generateSymmetricKeyBytes();
-    const { data, error } = await client.rpc("create_group", {
-      p_group_id: groupId,
-      p_name: name,
-      p_member_ids: memberIds,
-      p_wraps: await this.sealWraps(groupId, [creatorId, ...memberIds], [epochKey]),
-    });
-    if (error) throw new Error(`SeedHelper.createGroup: create_group failed: ${error.message}`);
-    const ack = unwrap(decodeMutationAck(data), "SeedHelper.createGroup: malformed create_group acknowledgment");
-    this.epochKeys.set(ack.groupId, [epochKey]);
-    return ack;
-  }
-
   async inviteMember(
     creatorId: string,
     groupId: string,
     userId: string,
   ): Promise<void> {
-    if (this.encrypted) return this.encrypted.inviteMember(creatorId, groupId, userId);
-    const client = await this.authenticateAs(creatorId);
-    const epochs = this.epochKeys.get(groupId);
-    const { data, error } = await client.rpc("invite_member", {
-      p_group_id: groupId,
-      p_user_id: userId,
-      p_wraps: epochs === undefined ? null : await this.sealWraps(groupId, [userId], epochs),
-    });
-
-    if (error) {
-      throw new Error(`SeedHelper.inviteMember: invite_member failed: ${error.message}`);
-    }
-
-    unwrap(
-      decodeMutationAck(data),
-      "SeedHelper.inviteMember: malformed invite_member acknowledgment",
-    );
+    return this.encrypted.inviteMember(creatorId, groupId, userId);
   }
 
   /**
@@ -450,24 +336,7 @@ export class SeedHelper {
     creatorId: string,
     groupId: string,
   ): Promise<{ token: string; linkKey: string }> {
-    if (this.encrypted) return this.encrypted.createInviteLink(creatorId, groupId);
-    const client = await this.authenticateAs(creatorId);
-    const keyring = await this.sealGroupKeyring(groupId);
-    if (keyring === null) {
-      throw new Error("SeedHelper.createInviteLink: only a keyringed group's link previews");
-    }
-    const { data, error } = await client.rpc("create_invite_link", {
-      p_group_id: groupId,
-      p_sealed_keyring: toPgBytea(keyring.sealed),
-    });
-    if (error) {
-      throw new Error(`SeedHelper.createInviteLink: create_invite_link failed: ${error.message}`);
-    }
-    const token = typeof data === "object" && data !== null && "token" in data ? data.token : null;
-    if (typeof token !== "string") {
-      throw new Error("SeedHelper.createInviteLink: create_invite_link returned no token");
-    }
-    return { token, linkKey: toBase64Url(keyring.linkKey) };
+    return this.encrypted.createInviteLink(creatorId, groupId);
   }
 
   /** Mints a guest claim link the way the guest invite dialog does. */
@@ -476,33 +345,7 @@ export class SeedHelper {
     groupId: string,
     guestId: string,
   ): Promise<{ token: string; linkKey: string | null }> {
-    if (this.encrypted) return this.encrypted.createGuestClaimToken(creatorId, groupId, guestId);
-    const client = await this.authenticateAs(creatorId);
-    const keyring = await this.sealGroupKeyring(groupId);
-    const { data, error } =
-      keyring === null
-        ? await client.rpc("create_guest_claim_token", { p_guest_id: guestId })
-        : await client.rpc("create_guest_claim_token", {
-            p_guest_id: guestId,
-            p_sealed_keyring: toPgBytea(keyring.sealed),
-          });
-    if (error) {
-      throw new Error(`SeedHelper.createGuestClaimToken: create_guest_claim_token failed: ${error.message}`);
-    }
-    const token = typeof data === "object" && data !== null && "token" in data ? data.token : null;
-    if (typeof token !== "string") {
-      throw new Error("SeedHelper.createGuestClaimToken: create_guest_claim_token returned no token");
-    }
-    return { token, linkKey: keyring === null ? null : toBase64Url(keyring.linkKey) };
-  }
-
-  private async sealGroupKeyring(groupId: string): Promise<{ linkKey: Uint8Array; sealed: Uint8Array } | null> {
-    const epochs = this.epochKeys.get(groupId);
-    if (epochs === undefined) return null;
-    return sealInviteKeyring(
-      groupId,
-      epochs.map((key, index) => ({ epoch: index + 1, key })),
-    );
+    return this.encrypted.createGuestClaimToken(creatorId, groupId, guestId);
   }
 
   // -----------------------------------------------------------------------
@@ -514,9 +357,7 @@ export class SeedHelper {
     userB: SeededUser,
     options: CreateDmGroupOptions = {},
   ): Promise<SeededGroup> {
-    const ack = this.encrypted
-      ? await this.encrypted.createDmGroup(userA.id, userB.id)
-      : await this.createPlaintextDmGroup(userA.id, userB.id);
+    const ack = await this.encrypted.createDmGroup(userA.id, userB.id);
 
     if (!this.groupIds.includes(ack.groupId)) {
       this.groupIds.push(ack.groupId);
@@ -548,9 +389,9 @@ export class SeedHelper {
           );
         }
       }
-      await this.encrypted?.publishPix(ack.groupId, [userB.id]);
+      await this.encrypted.publishPix(ack.groupId, [userB.id]);
     }
-    await this.encrypted?.publishPix(ack.groupId, [userA.id]);
+    await this.encrypted.publishPix(ack.groupId, [userA.id]);
 
     return {
       id: ack.groupId,
@@ -558,21 +399,6 @@ export class SeedHelper {
       creatorId: userA.id,
       memberIds: [userA.id, userB.id],
     };
-  }
-
-  private async createPlaintextDmGroup(creatorId: string, peerId: string) {
-    const client = await this.authenticateAs(creatorId);
-    const groupId = crypto.randomUUID();
-    const epochKey = generateSymmetricKeyBytes();
-    const { data, error } = await client.rpc("get_or_create_dm", {
-      p_user_id: peerId,
-      p_group_id: groupId,
-      p_wraps: await this.sealWraps(groupId, [creatorId, peerId], [epochKey]),
-    });
-    if (error) throw new Error(`SeedHelper.createDmGroup: get_or_create_dm failed: ${error.message}`);
-    const ack = unwrap(decodeMutationAck(data), "SeedHelper.createDmGroup: malformed get_or_create_dm acknowledgment");
-    if (ack.created) this.epochKeys.set(ack.groupId, [epochKey]);
-    return ack;
   }
 
   // -----------------------------------------------------------------------
@@ -689,11 +515,9 @@ export class SeedHelper {
       serviceFeeBasisPoints: serviceFeeBps,
     };
     const clientId = crypto.randomUUID();
-    const ack = this.encrypted
-      ? await this.encrypted.createExpense(creatorId, {
-        groupId, clientId, expenseId: clientId, header, payload, assignmentRoomId: null, receiptAccessKey: null,
-      })
-      : await this.createPlaintextExpense(creatorId, groupId, clientId, header, payload);
+    const ack = await this.encrypted.createExpense(creatorId, {
+      groupId, clientId, expenseId: clientId, header, payload, assignmentRoomId: null, receiptAccessKey: null,
+    });
 
     return {
       id: ack.expenseId,
@@ -707,31 +531,7 @@ export class SeedHelper {
   }
 
   async rotateGroup(actorId: string, groupId: string): Promise<void> {
-    await this.encrypted?.rotateGroup(actorId, groupId);
-  }
-
-  private async createPlaintextExpense(
-    creatorId: string, groupId: string, clientId: string, header: ExpenseHeader, payload: ExpensePayload,
-  ) {
-    const client = await this.authenticateAs(creatorId);
-    const { data, error } = await client.rpc("create_expense", {
-      p_client_id: clientId,
-      p_group_id: groupId,
-      p_occurred_on: header.occurredOn,
-      p_title: header.title,
-      p_merchant_name: header.merchantName,
-      p_expense_type: header.expenseType,
-      p_total_cents: header.totalCents,
-      p_service_fee_bps: header.serviceFeeBasisPoints,
-      p_fixed_fee_cents: header.fixedFeeCents,
-      p_payload: payload,
-    });
-    if (error) throw new Error(`SeedHelper.createExpense: create_expense failed: ${error.message}`);
-    const ack = unwrap(decodeMutationAck(data), "SeedHelper.createExpense: malformed create_expense acknowledgment");
-    if (!ack.expenseId || ack.versionNo === undefined) {
-      throw new Error("SeedHelper.createExpense: create_expense returned no expenseId or versionNo");
-    }
-    return { expenseId: ack.expenseId, versionNo: ack.versionNo };
+    await this.encrypted.rotateGroup(actorId, groupId);
   }
 
   async createExpenseWithSettlements(
@@ -773,13 +573,12 @@ export class SeedHelper {
         status: "confirmed",
       });
     }
-    await this.encrypted?.assertSettlementAgreement(creatorId, groupId);
+    await this.encrypted.assertSettlementAgreement(creatorId, groupId);
 
     return { expense, settlements };
   }
 
   async editRoomExpense(actorId: string, input: RoomVersionInput): Promise<ExpenseAppendAck> {
-    if (!this.encrypted) throw new Error("editRoomExpense needs the encrypted backing");
     return this.encrypted.editRoomExpense(actorId, input);
   }
 
@@ -787,7 +586,6 @@ export class SeedHelper {
     actorId: string,
     roomId: string,
   ): Promise<Pick<RoomVersionInput, "roomKey" | "bill" | "participantIndexes">> {
-    if (!this.encrypted) throw new Error("roomInitialBill needs the encrypted backing");
     const roomKey = await (await this.encrypted.actor(actorId)).openRoomKey(roomId);
     const client = await this.authenticateAs(actorId);
     const ct = actorRpcValue(
@@ -805,59 +603,38 @@ export class SeedHelper {
   }
 
   async getExpense(actorId: string, expenseId: string): Promise<ExpenseDetail> {
-    if (this.encrypted) return this.encrypted.getExpense(actorId, expenseId);
-    const client = await this.authenticateAs(actorId);
-    const { data, error } = await client.rpc("get_expense", {
-      p_expense_id: expenseId,
-    });
-
-    if (error) {
-      throw new Error(`SeedHelper.getExpense: get_expense failed: ${error.message}`);
-    }
-
-    return unwrap(
-      decodeExpenseDetail(data),
-      "SeedHelper.getExpense: malformed get_expense response",
-    );
+    return this.encrypted.getExpense(actorId, expenseId);
   }
 
-  // Structural columns only: money stays sealed in encrypted mode.
+  // Structural columns only: money stays sealed.
   async expenseIds(groupId: string): Promise<string[]> {
-    const { data, error } = this.encrypted
-      ? await this.admin.from("ledger_expenses").select("id").eq("group_id", groupId).order("created_at")
-      : await this.admin.from("expenses").select("id").eq("group_id", groupId).order("created_at");
+    const { data, error } = await this.admin
+      .from("ledger_expenses")
+      .select("id")
+      .eq("group_id", groupId)
+      .order("created_at");
     if (error) throw new Error(`SeedHelper.expenseIds: ${error.message}`);
     return data.map((row) => row.id);
   }
 
   async expenseVersionNos(expenseId: string): Promise<number[]> {
-    const { data, error } = this.encrypted
-      ? await this.admin
-          .from("ledger_expense_versions")
-          .select("version_no")
-          .eq("expense_id", expenseId)
-          .order("version_no")
-      : await this.admin
-          .from("expense_versions")
-          .select("version_no")
-          .eq("expense_id", expenseId)
-          .order("version_no");
+    const { data, error } = await this.admin
+      .from("ledger_expense_versions")
+      .select("version_no")
+      .eq("expense_id", expenseId)
+      .order("version_no");
     if (error) throw new Error(`SeedHelper.expenseVersionNos: ${error.message}`);
     return data.map((row) => row.version_no);
   }
 
   async settlementIds(groupId: string): Promise<string[]> {
-    const { data, error } = this.encrypted
-      ? await this.admin.from("ledger_settlements").select("id").eq("group_id", groupId)
-      : await this.admin.from("settlements").select("id").eq("group_id", groupId);
+    const { data, error } = await this.admin.from("ledger_settlements").select("id").eq("group_id", groupId);
     if (error) throw new Error(`SeedHelper.settlementIds: ${error.message}`);
     return data.map((row) => row.id);
   }
 
   async settlementIdsForOperation(operationId: string): Promise<string[]> {
-    const { data, error } = this.encrypted
-      ? await this.admin.from("ledger_settlements").select("id").eq("operation_id", operationId)
-      : await this.admin.from("settlements").select("id").eq("operation_id", operationId);
+    const { data, error } = await this.admin.from("ledger_settlements").select("id").eq("operation_id", operationId);
     if (error) throw new Error(`SeedHelper.settlementIdsForOperation: ${error.message}`);
     return data.map((row) => row.id);
   }
@@ -868,105 +645,45 @@ export class SeedHelper {
   ): Promise<
     Array<{ id: number; kind: string; expenseId: string | null; settlementId: string | null }>
   > {
-    if (this.encrypted) {
-      const { data, error } = await this.admin
-        .from("group_events")
-        .select("id, kind, ledger_expense_id, ledger_settlement_id")
-        .eq("group_id", groupId)
-        .in("kind", kinds);
-      if (error) throw new Error(`SeedHelper.groupEvents: ${error.message}`);
-      return data.map((row) => ({
-        id: row.id,
-        kind: row.kind,
-        expenseId: row.ledger_expense_id,
-        settlementId: row.ledger_settlement_id,
-      }));
-    }
     const { data, error } = await this.admin
       .from("group_events")
-      .select("id, kind, expense_id, settlement_id")
+      .select("id, kind, ledger_expense_id, ledger_settlement_id")
       .eq("group_id", groupId)
       .in("kind", kinds);
     if (error) throw new Error(`SeedHelper.groupEvents: ${error.message}`);
     return data.map((row) => ({
       id: row.id,
       kind: row.kind,
-      expenseId: row.expense_id,
-      settlementId: row.settlement_id,
+      expenseId: row.ledger_expense_id,
+      settlementId: row.ledger_settlement_id,
     }));
   }
 
   async ledgerProjection(actorId: string, groupId: string): Promise<ActorProjection> {
-    if (!this.encrypted) throw new Error("ledgerProjection requires encrypted fixtures");
     return this.encrypted.ledgerProjection(actorId, groupId);
   }
 
   async getBalances(actorId: string, groupId: string): Promise<BalanceRow[]> {
-    if (this.encrypted) return (await this.ledgerProjection(actorId, groupId)).balances;
-    const client = await this.authenticateAs(actorId);
-    return actorRpcValue(await client.rpc("get_group_overview_v2", {
-      p_group_id: groupId,
-    }), decodeGroupOverviewV2).balances;
+    return (await this.ledgerProjection(actorId, groupId)).balances;
   }
 
   async getSettlement(actorId: string, groupId: string, settlementId: string): Promise<ActorProjection["settlements"][number]> {
-    if (this.encrypted) {
-      const { settlements } = await this.ledgerProjection(actorId, groupId);
-      const settlement = settlements.find(({ id }) => id === settlementId);
-      if (!settlement) throw new Error(`No verified settlement ${settlementId}`);
-      return settlement;
-    }
-    const client = await this.authenticateAs(actorId);
-    const { id, fromUserId, toUserId, amountCents, status } = actorRpcValue(await client.rpc("get_settlement", {
-      p_settlement_id: settlementId,
-    }), decodeSettlementDetail);
-    return { id, fromKind: "user", fromId: fromUserId, toUserId, amountCents, voided: status === "voided" };
+    const { settlements } = await this.ledgerProjection(actorId, groupId);
+    const settlement = settlements.find(({ id }) => id === settlementId);
+    if (!settlement) throw new Error(`No verified settlement ${settlementId}`);
+    return settlement;
   }
 
   async recordPayment(actorId: string, input: AppendSettlementInput): Promise<SettlementAppendAck> {
-    if (this.encrypted) return this.encrypted.recordPayment(actorId, input);
-    if (input.fromKind !== "user") throw new Error("Plaintext fixtures require a registered payer");
-    const client = await this.authenticateAs(actorId);
-    const { settlementId, eventId, ledgerVersion } = actorRpcValue(await client.rpc("record_settlement", {
-      p_group_id: input.groupId,
-      p_operation_id: input.operationId,
-      p_from_user_id: input.fromId,
-      p_to_user_id: input.toUserId,
-      p_amount_cents: input.amountCents,
-      p_allow_overpay: input.allowOverpay,
-    }), decodeMutationAck);
-    if (!settlementId) throw new Error("record_settlement returned no settlement ID");
-    return { settlementId, eventId, ledgerVersion };
+    return this.encrypted.recordPayment(actorId, input);
   }
 
   async voidPayment(actorId: string, input: AppendSettlementVoidInput): Promise<void> {
-    if (this.encrypted) {
-      await (await this.encrypted.actor(actorId)).voidSettlement(input);
-      return;
-    }
-    const client = await this.authenticateAs(actorId);
-    actorRpcVoid(await client.rpc("void_settlement", { p_settlement_id: input.settlementId }));
+    await (await this.encrypted.actor(actorId)).voidSettlement(input);
   }
 
   async editExpense(actorId: string, input: AppendExpenseEditInput): Promise<void> {
-    if (this.encrypted) {
-      await (await this.encrypted.actor(actorId)).editExpense(input);
-      return;
-    }
-    const client = await this.authenticateAs(actorId);
-    const { expenseId, expectedVersionNo, header, payload } = input;
-    actorRpcVoid(await client.rpc("edit_expense", {
-      p_expense_id: expenseId,
-      p_expected_version_no: expectedVersionNo,
-      p_occurred_on: header.occurredOn,
-      p_title: header.title,
-      p_merchant_name: header.merchantName,
-      p_expense_type: header.expenseType,
-      p_total_cents: header.totalCents,
-      p_service_fee_bps: header.serviceFeeBasisPoints,
-      p_fixed_fee_cents: header.fixedFeeCents,
-      p_payload: payload,
-    }));
+    await (await this.encrypted.actor(actorId)).editExpense(input);
   }
 
   // -----------------------------------------------------------------------
@@ -1122,9 +839,7 @@ export class SeedHelper {
     this.groupIds = [];
     this.userIds = [];
     this.sessionCache.clear();
-    this.encryptionKeys.clear();
-    this.epochKeys.clear();
-    this.encrypted?.clear();
+    this.encrypted.clear();
     this.devicePasswords.clear();
   }
 }
