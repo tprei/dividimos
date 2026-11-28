@@ -334,6 +334,35 @@ export async function withPg<T>(
 }
 
 /**
+ * Resolves once Realtime streams `realtime.send` rows. A cold Realtime tenant
+ * acknowledges a private join before it creates its replication slot, and a
+ * row committed before that slot is consistent is never broadcast.
+ */
+export async function waitForRealtimeBroadcastStream(): Promise<void> {
+  const deadline = Date.now() + 10_000;
+  await withPg(async (pg) => {
+    for (;;) {
+      const { rows } = await pg.query<{ streaming: boolean }>(
+        `select exists (
+           select 1
+           from pg_replication_slots slot
+           join pg_stat_replication sender on sender.pid = slot.active_pid
+           where slot.slot_name like 'supabase_realtime_messages_replication_slot%'
+             and sender.state = 'streaming'
+         ) as streaming`,
+      );
+      if (rows[0]?.streaming) return;
+      if (Date.now() >= deadline) {
+        throw new Error("Realtime broadcast replication is not streaming");
+      }
+      const { promise, resolve } = Promise.withResolvers<void>();
+      setTimeout(resolve, 20);
+      await promise;
+    }
+  });
+}
+
+/**
  * Clears one rate-limit bucket for one subject. Only suites that reuse a
  * fixed fixture user across more calls than a real person would make in
  * the window may call it, and only for the bucket they would otherwise
