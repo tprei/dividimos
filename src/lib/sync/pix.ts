@@ -68,3 +68,7 @@ export function generatePlaintextPixCode(input: {
 }
 
 export { generatePlaintextSelfPixCode as generateSelfPixCode, generatePlaintextPixCode as generatePixCode };
+export {
+  savePlaintextProfilePix as saveProfilePix,
+  selectPlaintextOwnPix as selectOwnPix,
+} from "./plaintext-pix-profile";

@@ -387,6 +387,15 @@ export type LedgerReadStatus =
   | { kind: "ready"; lastSeq: number }
   | { kind: "error"; code: LedgerErrorCode };
 
+/** This account's own Pix key as this device knows it: only type and masked hint, never the key. */
+export type OwnPixStatus =
+  | { kind: "loading" }
+  | { kind: "missing" }
+  | { kind: "locked" }
+  | { kind: "invalid" }
+  | { kind: "error"; code: LedgerErrorCode }
+  | { kind: "ready"; type: PixKeyType; hint: string };
+
 export type WireGroupSnapshot = Omit<
   GroupSnapshot,
   "archivedAt" | "financialHistorySharedAt" | "formerMembers"

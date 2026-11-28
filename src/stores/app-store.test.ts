@@ -1239,12 +1239,14 @@ describe("reset", () => {
       groups: [snapshot("g1", recentExpenses(2, "g1"))],
     });
     useAppStore.setState({ openAssignmentRoomsByGroupId: { g1: [openRoom()] } });
+    useAppStore.getState().setOwnPix({ kind: "ready", type: "email", hint: "a**@test.com" });
     expect(useAppStore.getState().me).not.toBeNull();
 
     useAppStore.getState().reset();
 
     const state = useAppStore.getState();
     expect(state.me).toBeNull();
+    expect(state.ownPix).toEqual({ kind: "loading" });
     expect(state.groups).toEqual({});
     expect(state.groupOrder).toEqual([]);
     expect(state.expenseLists).toEqual({});
@@ -1434,7 +1436,7 @@ describe("app-store persistence", () => {
   it("writes no ledger money to the v10 IndexedDB row while retaining room and vendor amounts", async () => {
     const { useAppStore: store } = await import("./app-store");
     const storage = createIdbStorage(`dividimos:${namespace}`, "app");
-    store.setState(ledgerState);
+    store.setState({ ...ledgerState, ownPix: { kind: "ready", type: "email", hint: "a**@test.com" } });
     const raw = await storage.getItem(key);
     assert(raw !== null);
     expect(raw).not.toMatch(/"(netCents|amountCents|totalCents|shares|expenseLists|myExpenses|expenses|expenseDetails)":/);

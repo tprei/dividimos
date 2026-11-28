@@ -32,6 +32,7 @@ import type {
   LedgerBootstrap,
   LedgerReadStatus,
   Me,
+  OwnPixStatus,
   Settlement,
   SharedSpending,
   Transfer,
@@ -191,6 +192,8 @@ interface AppStateData {
   ledgerRead: Record<string, LedgerReadStatus>;
   /** Display health of projected expenses, keyed by expense id. Runtime only. */
   expenseHealth: Record<string, ExpenseReadHealth>;
+  /** Own Pix key status as this device knows it. Runtime only, set by the sync layer. */
+  ownPix: OwnPixStatus;
 }
 
 export interface AppState extends AppStateData {
@@ -238,12 +241,14 @@ export interface AppState extends AppStateData {
   patch(fn: (state: AppState) => Partial<AppState>): void;
   applyChargePage(page: ChargePage, reset: boolean): void;
   upsertVendorCharge(c: VendorCharge): void;
+  setOwnPix(status: OwnPixStatus): void;
   reset(): void;
 }
 
 const initialData: AppStateData = {
   hydrated: false,
   me: null,
+  ownPix: { kind: "loading" },
   groups: {},
   groupOrder: [],
   expenseLists: {},
@@ -1170,6 +1175,8 @@ export const useAppStore = create<AppState>()(
 
       setActivityRead: (read) =>
         set((state) => ({ activity: { ...state.activity, read } })),
+
+      setOwnPix: (ownPix) => set({ ownPix }),
 
       setResourceRead: (key, read) =>
         set((state) => ({ reads: { ...state.reads, [key]: read } })),

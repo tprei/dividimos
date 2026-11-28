@@ -45,6 +45,7 @@ import { selectDebtRows, type DebtRow } from "@/lib/ledger/debt-rows";
 import { ledgerErrorMessage, LedgerError } from "@/lib/sync/errors";
 import { recordSettlement } from "@/lib/sync/mutations";
 import { retryNudgeDispatch, sendNudge } from "@/lib/sync/mutations-group";
+import { selectOwnPix } from "@/lib/sync/pix";
 import { useMe } from "@/hooks/use-me";
 import { useInvitationActions } from "@/hooks/use-invitation-actions";
 import { useOpenGroupRoom } from "@/hooks/use-open-group-room";
@@ -80,6 +81,7 @@ export function DashboardContent() {
   const invitations = useAppStore(selectHomeInvitations);
   const showFirstUseCard = useAppStore(selectShowFirstUseCard);
   const moneyRead = useAppStore(selectAggregateMoneyRead);
+  const ownPix = useAppStore(selectOwnPix);
   const { accept, decline, pendingGroupId, declineDialog } = useInvitationActions();
   const router = useRouter();
   const { pendingRoomId, openRoom } = useOpenGroupRoom(me?.id ?? null);
@@ -250,7 +252,7 @@ export function DashboardContent() {
     haptics.tap();
     setQuickChargeAnchor(event.currentTarget);
     setSelectedDebt(null);
-    if (!me.pixKeyHint) {
+    if (ownPix.kind === "missing" || ownPix.kind === "invalid") {
       setMissingKeyOpen(true);
       return;
     }

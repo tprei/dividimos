@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { Me } from "@/types/ledger";
+import { useAppStore } from "@/stores/app-store";
 
 const { updatePixKeyMock } = vi.hoisted(() => ({
   updatePixKeyMock: vi.fn(),
@@ -27,14 +28,14 @@ const me: Me = {
   notificationPreferences: {},
 };
 
-function setup(meOverrides: Partial<Me> = {}) {
+function setup() {
   const onOpenChange = vi.fn();
   const onSaved = vi.fn();
   render(
     <PixKeyDialog
       open
       onOpenChange={onOpenChange}
-      me={{ ...me, ...meOverrides }}
+      me={me}
       onSaved={onSaved}
     />,
   );
@@ -43,6 +44,7 @@ function setup(meOverrides: Partial<Me> = {}) {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  useAppStore.getState().reset();
   updatePixKeyMock.mockResolvedValue({
     pixKeyType: "email",
     pixKeyHint: "a**@test.com",
@@ -51,7 +53,8 @@ beforeEach(() => {
 
 describe("PixKeyDialog", () => {
   it("seeds the type from me and starts with an empty key", () => {
-    setup({ pixKeyType: "cpf" });
+    useAppStore.setState({ me: { ...me, pixKeyType: "cpf", pixKeyHint: "***.456.789-**" } });
+    setup();
 
     expect(screen.getByRole("radio", { name: "CPF" })).toBeChecked();
     expect(screen.getByLabelText("Chave")).toHaveValue("");
@@ -88,10 +91,7 @@ describe("PixKeyDialog", () => {
     expect(formData.get("pixKey")).toBe("+5511999998888");
 
     await waitFor(() => {
-      expect(onSaved).toHaveBeenCalledWith({
-        pixKeyType: "phone",
-        pixKeyHint: "(11) 99999-8888",
-      });
+      expect(onSaved).toHaveBeenCalledTimes(1);
       expect(onOpenChange).toHaveBeenCalledWith(false);
     });
   });
@@ -167,7 +167,7 @@ describe("PixKeyDialog", () => {
 
     expect(
       await screen.findByRole("alert"),
-    ).toHaveTextContent("Chave Pix invalida para o tipo selecionado");
+    ).toHaveTextContent("Alguns dados estão inválidos.");
     expect(screen.getByLabelText("Chave")).toHaveValue("valid@example.com");
     expect(onSaved).not.toHaveBeenCalled();
     expect(onOpenChange).not.toHaveBeenCalledWith(false);

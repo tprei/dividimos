@@ -2,8 +2,6 @@
 
 import { useEffect, useState } from "react";
 import { haptics } from "@/hooks/use-haptics";
-import { updatePixKey } from "@/app/app/profile/actions";
-import type { UpdatePixKeySuccess } from "@/app/app/profile/actions";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -15,6 +13,9 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PIX_KEY_ERRORS, validatePixKey } from "@/lib/pix";
+import { ledgerErrorMessage } from "@/lib/sync/errors";
+import { saveProfilePix, selectOwnPix } from "@/lib/sync/pix";
+import { useAppStore } from "@/stores/app-store";
 import type { PixKeyType } from "@/types";
 import type { Me } from "@/types/ledger";
 
@@ -71,11 +72,13 @@ export interface PixKeyDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   me: Me;
-  onSaved: (result: UpdatePixKeySuccess) => void;
+  onSaved: () => void;
 }
 
 export function PixKeyDialog({ open, onOpenChange, me, onSaved }: PixKeyDialogProps) {
-  const [pixType, setPixType] = useState<PixKeyType>(me.pixKeyType ?? "email");
+  const ownPix = useAppStore(selectOwnPix);
+  const initialType: PixKeyType = ownPix.kind === "ready" ? ownPix.type : "email";
+  const [pixType, setPixType] = useState<PixKeyType>(initialType);
   const [pixInput, setPixInput] = useState("");
   const [pixError, setPixError] = useState("");
   const [isSaving, setIsSaving] = useState(false);
@@ -83,7 +86,7 @@ export function PixKeyDialog({ open, onOpenChange, me, onSaved }: PixKeyDialogPr
   if (open !== prevOpen) {
     setPrevOpen(open);
     if (open) {
-      setPixType(me.pixKeyType ?? "email");
+      setPixType(initialType);
       setPixInput("");
       setPixError("");
     }
@@ -108,19 +111,12 @@ export function PixKeyDialog({ open, onOpenChange, me, onSaved }: PixKeyDialogPr
     }
     setIsSaving(true);
     try {
-      const formData = new FormData();
-      formData.set("pixKey", key);
-      formData.set("pixKeyType", pixType);
-      const result = await updatePixKey(me.id, formData);
-      if ("error" in result) {
-        setPixError(result.error);
-        return;
-      }
-      onSaved(result);
+      await saveProfilePix(me.id, { v: 1, type: pixType, key });
+      onSaved();
       haptics.success();
       onOpenChange(false);
-    } catch {
-      setPixError("Erro ao salvar. Tente novamente.");
+    } catch (error) {
+      setPixError(ledgerErrorMessage(error));
     } finally {
       setIsSaving(false);
     }
