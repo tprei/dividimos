@@ -5,7 +5,7 @@ import { PeoplePicker } from "./people-picker";
 import type { PeoplePickerProps } from "./people-picker";
 import { lookupUserByHandle } from "@/lib/sync/mutations-group";
 import { useAppStore } from "@/stores/app-store";
-import type { GroupMember, GroupSnapshot, Me, MemberStatus, UserProfile } from "@/types/ledger";
+import type { GroupMember, GroupSnapshot, Me, MemberStatus, UserProfile, UserProfileWithKey } from "@/types/ledger";
 
 vi.mock("@/lib/sync/mutations-group", () => ({
   lookupUserByHandle: vi.fn(),
@@ -271,10 +271,9 @@ describe("PeoplePicker", () => {
     seedStore([snapshot("g1", "group", [member("g1", meProfile, "accepted"), member("g1", anaPaula, "accepted")])]);
     vi.useFakeTimers();
     const { onAddPerson } = renderPicker();
-    let resolveLookup: ((profile: UserProfile | null) => void) | undefined;
-    lookup.mockImplementation(
-      () => new Promise<UserProfile | null>((resolve) => { resolveLookup = resolve; }),
-    );
+    const { promise: pendingLookup, resolve: resolveLookup } =
+      Promise.withResolvers<UserProfileWithKey | null>();
+    lookup.mockImplementation(() => pendingLookup);
 
     typeQuery("@ana");
     await settleLookup(500);
@@ -283,12 +282,12 @@ describe("PeoplePicker", () => {
     pressEnter();
     expect(onAddPerson).not.toHaveBeenCalled();
 
-    await act(async () => { resolveLookup?.(anaRemote); });
+    await act(async () => { resolveLookup({ ...anaRemote, key: null }); });
     expect(screen.getByRole("button", { name: "Adicionar Ana Souza" })).toBeInTheDocument();
 
     pressEnter();
     expect(onAddPerson).toHaveBeenCalledTimes(1);
-    expect(onAddPerson).toHaveBeenCalledWith(anaRemote);
+    expect(onAddPerson).toHaveBeenCalledWith({ ...anaRemote, key: null });
     expect(onAddPerson).not.toHaveBeenCalledWith(anaPaula);
   });
 
@@ -297,7 +296,7 @@ describe("PeoplePicker", () => {
     seedStore([], [zeca]);
     vi.useFakeTimers();
     const { onAddPerson } = renderPicker();
-    lookup.mockResolvedValue(zeca);
+    lookup.mockResolvedValue({ ...zeca, key: null });
 
     typeQuery("@zeca_b");
     await settleLookup(500);
@@ -313,7 +312,7 @@ describe("PeoplePicker", () => {
     seedStore([]);
     vi.useFakeTimers();
     const { onAddPerson } = renderPicker();
-    lookup.mockResolvedValue(joana);
+    lookup.mockResolvedValue({ ...joana, key: null });
 
     typeQuery("@joana_x");
     await settleLookup(500);

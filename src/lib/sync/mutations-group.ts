@@ -3,7 +3,7 @@ import {
   decodeInviteLink,
   decodeMe,
   decodeMutationAck,
-  decodeUserProfile,
+  decodeUserProfileWithKey,
   decodeVendorCharge,
 } from "@/lib/ledger/decode";
 import { CLAIM_TOKEN_RE } from "@/lib/claim-qr";
@@ -17,7 +17,7 @@ import type {
   Me,
   MutationAck,
   NotificationPreferences,
-  UserProfile,
+  UserProfileWithKey,
   VendorCharge,
   WireIssue,
 } from "@/types/ledger";
@@ -394,7 +394,10 @@ export async function updateProfile(input: {
   }
 }
 
-export async function lookupUserByHandle(handle: string, signal?: AbortSignal): Promise<UserProfile | null> {
+export async function lookupUserByHandle(
+  handle: string,
+  signal?: AbortSignal,
+): Promise<UserProfileWithKey | null> {
   let response: Response;
   try {
     const url = `/api/users/lookup?handle=${encodeURIComponent(handle)}`;
@@ -417,7 +420,7 @@ export async function lookupUserByHandle(handle: string, signal?: AbortSignal): 
     throw new LedgerError("invalid_wire", { cause: error });
   }
   const profile = isObject(body) ? body.profile : undefined;
-  const decoded = decodeUserProfile(profile);
+  const decoded = decodeUserProfileWithKey(profile);
   if (!decoded.ok) {
     throw new LedgerError("invalid_wire", { cause: decoded.issue });
   }

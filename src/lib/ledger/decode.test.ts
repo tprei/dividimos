@@ -13,8 +13,9 @@ import {
   decodeInvitePreview,
   decodeMe,
   decodeMutationAck,
+  decodeActiveAccountKey,
   decodeUserProfile,
-  decodeUserProfileOrNull,
+  decodeUserProfileWithKey,
   decodeVendorCharge,
   decodeVendorCharges,
 } from "./decode";
@@ -588,8 +589,7 @@ describe("decodeExpensePayload", () => {
 });
 
 describe("additional wire decoders", () => {
-  it("decodes user profile and null profile", () => {
-    expect(decodeUserProfileOrNull(null)).toEqual({ ok: true, value: null });
+  it("decodes user profile", () => {
     const user = {
       id: "u-1",
       handle: "bob",
@@ -615,6 +615,65 @@ describe("additional wire decoders", () => {
     if (!result.ok) {
       expect(result.issue.path.at(-1)).toBe("isBot");
     }
+  });
+
+  describe("decodeUserProfileWithKey", () => {
+    const profile = { id: "u-1", handle: "bob", name: "Bob", avatarUrl: null, isBot: false };
+    const key = {
+      generation: 2,
+      identityPublicKey: "\\xaa01",
+      encryptionPublicKey: "\\xbb02",
+      endorsement: "\\xcc03",
+    };
+
+    it("decodes a profile carrying an active key", () => {
+      expect(decodeUserProfileWithKey({ ...profile, key })).toEqual({
+        ok: true,
+        value: { ...profile, key },
+      });
+    });
+
+    it("decodes a profile whose key is null and defaults isBot", () => {
+      expect(decodeUserProfileWithKey({ ...profile, key: null })).toEqual({
+        ok: true,
+        value: { ...profile, isBot: false, key: null },
+      });
+    });
+
+    it("requires the key field", () => {
+      expect(decodeUserProfileWithKey(profile).ok).toBe(false);
+    });
+
+    it("rejects unknown and malformed keys", () => {
+      expect(decodeUserProfileWithKey({ ...profile, key, extra: 1 }).ok).toBe(false);
+      const result = decodeUserProfileWithKey({ ...profile, key: { ...key, generation: 0 } });
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.issue.path).toEqual(["key", "generation"]);
+      }
+      expect(
+        decodeUserProfileWithKey({ ...profile, key: { ...key, identityPublicKey: "aa01" } }).ok,
+      ).toBe(false);
+      expect(
+        decodeUserProfileWithKey({ ...profile, key: { ...key, endorsement: "\\zz" } }).ok,
+      ).toBe(false);
+    });
+  });
+
+  describe("decodeActiveAccountKey", () => {
+    it("decodes a well-formed key and rejects bad shapes", () => {
+      const key = {
+        generation: 1,
+        identityPublicKey: "\\xaa01",
+        encryptionPublicKey: "\\xbb02",
+        endorsement: null,
+      };
+      expect(decodeActiveAccountKey(key)).toEqual({ ok: true, value: key });
+      expect(decodeActiveAccountKey(null).ok).toBe(false);
+      expect(decodeActiveAccountKey({ ...key, extra: true }).ok).toBe(false);
+      expect(decodeActiveAccountKey({ ...key, generation: 1.5 }).ok).toBe(false);
+      expect(decodeActiveAccountKey({ ...key, encryptionPublicKey: "\\xa" }).ok).toBe(false);
+    });
   });
 
   const meFixture = {

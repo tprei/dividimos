@@ -34,6 +34,124 @@ export type Database = {
   }
   public: {
     Tables: {
+      account_devices: {
+        Row: {
+          created_at: string
+          id: string
+          label: string
+          last_seen_at: string | null
+          revoked_at: string | null
+          session_id: string | null
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          label: string
+          last_seen_at?: string | null
+          revoked_at?: string | null
+          session_id?: string | null
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          label?: string
+          last_seen_at?: string | null
+          revoked_at?: string | null
+          session_id?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "account_devices_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      account_key_backups: {
+        Row: {
+          created_at: string
+          credential_id_digest: string
+          generation: number
+          id: string
+          sealed_bundle: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          credential_id_digest: string
+          generation: number
+          id?: string
+          sealed_bundle: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          credential_id_digest?: string
+          generation?: number
+          id?: string
+          sealed_bundle?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "account_key_backups_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "account_key_backups_user_id_generation_fkey"
+            columns: ["user_id", "generation"]
+            isOneToOne: false
+            referencedRelation: "account_keys"
+            referencedColumns: ["user_id", "generation"]
+          },
+        ]
+      }
+      account_keys: {
+        Row: {
+          created_at: string
+          encryption_public_key: string
+          endorsement: string | null
+          generation: number
+          identity_public_key: string
+          superseded_at: string | null
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          encryption_public_key: string
+          endorsement?: string | null
+          generation: number
+          identity_public_key: string
+          superseded_at?: string | null
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          encryption_public_key?: string
+          endorsement?: string | null
+          generation?: number
+          identity_public_key?: string
+          superseded_at?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "account_keys_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       apple_sign_in_credentials: {
         Row: {
           apple_subject: string
@@ -344,6 +462,59 @@ export type Database = {
           },
         ]
       }
+      device_approval_requests: {
+        Row: {
+          approved_at: string | null
+          approver_nonce: string | null
+          commitment: string
+          consumed_at: string | null
+          created_at: string
+          device_label: string
+          ephemeral_public_key: string | null
+          expires_at: string
+          id: string
+          requester_nonce: string | null
+          sealed_bundle: string | null
+          user_id: string
+        }
+        Insert: {
+          approved_at?: string | null
+          approver_nonce?: string | null
+          commitment: string
+          consumed_at?: string | null
+          created_at?: string
+          device_label: string
+          ephemeral_public_key?: string | null
+          expires_at: string
+          id?: string
+          requester_nonce?: string | null
+          sealed_bundle?: string | null
+          user_id: string
+        }
+        Update: {
+          approved_at?: string | null
+          approver_nonce?: string | null
+          commitment?: string
+          consumed_at?: string | null
+          created_at?: string
+          device_label?: string
+          ephemeral_public_key?: string | null
+          expires_at?: string
+          id?: string
+          requester_nonce?: string | null
+          sealed_bundle?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "device_approval_requests_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       dm_opt_outs: {
         Row: {
           created_at: string
@@ -547,6 +718,42 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "group_balances_group_id_fkey"
+            columns: ["group_id"]
+            isOneToOne: false
+            referencedRelation: "groups"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      group_epochs: {
+        Row: {
+          created_at: string
+          created_by: string
+          epoch: number
+          group_id: string
+        }
+        Insert: {
+          created_at?: string
+          created_by: string
+          epoch: number
+          group_id: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          epoch?: number
+          group_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "group_epochs_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "group_epochs_group_id_fkey"
             columns: ["group_id"]
             isOneToOne: false
             referencedRelation: "groups"
@@ -828,6 +1035,7 @@ export type Database = {
           avatar_photo_id: string | null
           created_at: string
           creator_id: string
+          current_epoch: number | null
           dm_user_a: string | null
           dm_user_b: string | null
           financial_history_shared_at: string | null
@@ -835,12 +1043,14 @@ export type Database = {
           kind: Database["public"]["Enums"]["group_kind"]
           ledger_version: number
           name: string
+          rotation_required_at: string | null
         }
         Insert: {
           avatar_emoji?: string | null
           avatar_photo_id?: string | null
           created_at?: string
           creator_id: string
+          current_epoch?: number | null
           dm_user_a?: string | null
           dm_user_b?: string | null
           financial_history_shared_at?: string | null
@@ -848,12 +1058,14 @@ export type Database = {
           kind?: Database["public"]["Enums"]["group_kind"]
           ledger_version?: number
           name: string
+          rotation_required_at?: string | null
         }
         Update: {
           avatar_emoji?: string | null
           avatar_photo_id?: string | null
           created_at?: string
           creator_id?: string
+          current_epoch?: number | null
           dm_user_a?: string | null
           dm_user_b?: string | null
           financial_history_shared_at?: string | null
@@ -861,6 +1073,7 @@ export type Database = {
           kind?: Database["public"]["Enums"]["group_kind"]
           ledger_version?: number
           name?: string
+          rotation_required_at?: string | null
         }
         Relationships: [
           {
@@ -949,6 +1162,118 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "expenses"
             referencedColumns: ["id"]
+          },
+        ]
+      }
+      keyring_discards: {
+        Row: {
+          created_at: string
+          fulfilled_by: string
+          generation: number
+          group_id: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          fulfilled_by: string
+          generation: number
+          group_id: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          fulfilled_by?: string
+          generation?: number
+          group_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "keyring_discards_fulfilled_by_fkey"
+            columns: ["fulfilled_by"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "keyring_discards_group_id_fkey"
+            columns: ["group_id"]
+            isOneToOne: false
+            referencedRelation: "groups"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "keyring_discards_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      keyring_wraps: {
+        Row: {
+          created_at: string
+          created_by: string
+          epoch: number
+          group_id: string
+          recipient_generation: number
+          recipient_id: string
+          sealed: string
+        }
+        Insert: {
+          created_at?: string
+          created_by: string
+          epoch: number
+          group_id: string
+          recipient_generation: number
+          recipient_id: string
+          sealed: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          epoch?: number
+          group_id?: string
+          recipient_generation?: number
+          recipient_id?: string
+          sealed?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "keyring_wraps_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "keyring_wraps_group_id_epoch_fkey"
+            columns: ["group_id", "epoch"]
+            isOneToOne: false
+            referencedRelation: "group_epochs"
+            referencedColumns: ["group_id", "epoch"]
+          },
+          {
+            foreignKeyName: "keyring_wraps_group_id_fkey"
+            columns: ["group_id"]
+            isOneToOne: false
+            referencedRelation: "groups"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "keyring_wraps_recipient_id_fkey"
+            columns: ["recipient_id"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "keyring_wraps_recipient_id_recipient_generation_fkey"
+            columns: ["recipient_id", "recipient_generation"]
+            isOneToOne: false
+            referencedRelation: "account_keys"
+            referencedColumns: ["user_id", "generation"]
           },
         ]
       }
@@ -1430,6 +1755,14 @@ export type Database = {
         Args: {
           p_user_id: string
           p_group_id: string
+        }
+        Returns: undefined
+      }
+      broadcast_user_event: {
+        Args: {
+          p_user_id: string
+          p_event: string
+          p_payload: Json
         }
         Returns: undefined
       }
@@ -2212,6 +2545,14 @@ export type Database = {
           p_refresh_token_encrypted: string
         }
         Returns: undefined
+      }
+      store_keyring_wraps: {
+        Args: {
+          p_group_id: string
+          p_actor: string
+          p_wraps: Json
+        }
+        Returns: number
       }
       unarchive_group: {
         Args: {

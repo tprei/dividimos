@@ -31,6 +31,7 @@ test.describe("Profile lookup", () => {
       name: "Alice Lookup",
       avatarUrl: null,
       isBot: false,
+      key: null,
     });
   });
 
