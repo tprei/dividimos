@@ -13,7 +13,7 @@ import {
   generateSelfPixCode,
   publishGroupPix,
   readMyPix,
-  reshareMyPix,
+  saveMyPix,
 } from "./encrypted-pix";
 import { LedgerError } from "./errors";
 
@@ -483,19 +483,12 @@ describe("readMyPix", () => {
   });
 });
 
-describe("reshareMyPix", () => {
-  it("stops at the first group that refuses a changed own key", async () => {
-    seedGroup();
-    const snapshot = useAppStore.getState().groups[GROUP_ID];
-    if (snapshot === undefined) throw new Error("the seeded group is missing");
-    const otherGroupId = "44444444-4444-4444-8444-444444444444";
-    const other = { ...snapshot, group: { ...snapshot.group, id: otherGroupId } };
-    useAppStore.setState({ groups: { ...useAppStore.getState().groups, [otherGroupId]: other } });
-    rpcMock.mockRejectedValueOnce(new LedgerError("pix_changed"));
+describe("saveMyPix", () => {
+  it("posts only the own ciphertext, never group rows", async () => {
+    const sealed = await saveMyPix(PIX);
 
-    await reshareMyPix({ pix: PIX, ct: fromPgBytea((await fixture()).ownCt) });
-
+    expect(sealed.pix).toEqual(PIX);
     expect(rpcMock).toHaveBeenCalledTimes(1);
-    expect(rpcMock).toHaveBeenCalledWith("put_group_pix", expect.objectContaining({ p_group_id: GROUP_ID }));
+    expect(rpcMock).toHaveBeenCalledWith("put_my_pix", { p_ct: toPgBytea(sealed.ct) });
   });
 });

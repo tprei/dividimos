@@ -185,14 +185,17 @@ function requireAccount(): UnlockedAccount {
   return account;
 }
 
-/** Seals the key under this account's self-data key; a changed key drops every sharing row server-side. */
-export async function saveMyPix(pix: PixVaultV1): Promise<void> {
+/**
+ * Seals and stores the key. A changed key drops every sharing row server-side,
+ * so callers re-share the returned seal, the exact ciphertext group posts bind to.
+ */
+export async function saveMyPix(pix: PixVaultV1): Promise<OwnPixSeal> {
   const account = requireAccount();
   const auth = getAuthGeneration();
   const ct = await sealOwnPix(account, pix);
   await rpcVoid("put_my_pix", { p_ct: toPgBytea(ct) });
   if (getAuthGeneration() !== auth) throw new LedgerError("unauthenticated");
-  await reshareMyPix({ pix, ct });
+  return { pix, ct };
 }
 
 export async function publishGroupPix(groupId: string, own: OwnPixSeal): Promise<number> {
@@ -208,31 +211,6 @@ export async function publishGroupPix(groupId: string, own: OwnPixSeal): Promise
     });
     return epoch;
   });
-}
-
-/**
- * Re-publishes the saved key to every group this account is accepted in. A
- * group the server refuses keeps its missing key; bootstrap, accept and
- * keyring events call this again until it lands.
- */
-export async function reshareMyPix(own: OwnPixSeal): Promise<void> {
-  const { me, groups } = useAppStore.getState();
-  if (me === null) return;
-  const accepted = Object.values(groups)
-    .filter((snapshot) => snapshot.members.some(
-      (member) => member.userId === me.id && member.status === "accepted",
-    ))
-    .map((snapshot) => snapshot.group.id);
-  for (const groupId of accepted) {
-    try {
-      await publishGroupPix(groupId, own);
-    } catch (error) {
-      if (!(error instanceof LedgerError)) throw error;
-      // The server holds a newer own key, so every other group would refuse this one too.
-      if (error.code === "pix_changed") return;
-      console.error(`[pix] re-sharing the key with a group failed: ${error.code}`);
-    }
-  }
 }
 
 export async function readMyPix(): Promise<OwnPixOutcome> {
