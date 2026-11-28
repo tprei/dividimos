@@ -196,6 +196,11 @@
       "authenticated": true,
       "note": "Authenticated RPC; membership and authorization are checked inside the function."
     },
+    "public.consume_device_approval(p_request_id uuid)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC; membership and authorization are checked inside the function."
+    },
     "public.confirm_vendor_charge(p_charge_id uuid)": {
       "anon": false,
       "authenticated": true,
@@ -205,6 +210,11 @@
       "anon": false,
       "authenticated": true,
       "note": "Authenticated RPC; validates the reviewed receipt and binds the host to auth.uid()."
+    },
+    "public.create_device_approval_request(p_device_label text, p_commitment bytea)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC; membership and authorization are checked inside the function."
     },
     "public.create_expense(p_client_id uuid, p_group_id uuid, p_occurred_on date, p_title text, p_merchant_name text, p_expense_type expense_type, p_total_cents integer, p_service_fee_bps integer, p_fixed_fee_cents integer, p_payload jsonb, p_chave_acesso text)": {
       "anon": false,
@@ -321,6 +331,11 @@
       "authenticated": true,
       "note": "Authenticated host-only RPC; materializes one exact ledger expense from a closed room."
     },
+    "public.fulfill_device_approval(p_request_id uuid, p_sealed_bundle bytea)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC; membership and authorization are checked inside the function."
+    },
     "public.fulfill_reshare(p_group_id uuid, p_user_id uuid, p_generation integer, p_wraps jsonb)": {
       "anon": false,
       "authenticated": true,
@@ -355,6 +370,11 @@
       "anon": false,
       "authenticated": true,
       "note": "Authenticated RPC; serves the assignment_room_opened event with its live room summary to builds that know the kind."
+    },
+    "public.get_device_approval(p_request_id uuid)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC; membership and authorization are checked inside the function."
     },
     "public.get_expense(p_expense_id uuid)": {
       "anon": false,
@@ -516,6 +536,11 @@
       "authenticated": true,
       "note": "Authenticated membership RPC; lists the group's open existing-target rooms with host profiles only."
     },
+    "public.list_device_approval_requests()": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC; membership and authorization are checked inside the function."
+    },
     "public.list_my_devices()": {
       "anon": false,
       "authenticated": true,
@@ -671,6 +696,11 @@
       "authenticated": false,
       "note": "Service-role operator resolution from the Supabase dashboard."
     },
+    "public.respond_device_approval(p_request_id uuid, p_approver_nonce bytea)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC; membership and authorization are checked inside the function."
+    },
     "public.restore_expense(p_expense_id uuid)": {
       "anon": false,
       "authenticated": true,
@@ -682,6 +712,11 @@
       "note": "Authenticated host-only RPC; rotates the room join credential while the room is open."
     },
     "public.rotate_group_epoch(p_group_id uuid, p_expected_epoch integer, p_wraps jsonb)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC; membership and authorization are checked inside the function."
+    },
+    "public.reveal_device_approval(p_request_id uuid, p_ephemeral_public_key bytea, p_requester_nonce bytea)": {
       "anon": false,
       "authenticated": true,
       "note": "Authenticated RPC; membership and authorization are checked inside the function."

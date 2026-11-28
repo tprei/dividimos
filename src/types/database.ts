@@ -1840,6 +1840,12 @@ export type Database = {
         }
         Returns: boolean
       }
+      consume_device_approval: {
+        Args: {
+          p_request_id: string
+        }
+        Returns: Json
+      }
       create_assignment_room: {
         Args: {
           p_room_id: string
@@ -1848,6 +1854,13 @@ export type Database = {
           p_items: Json
           p_participants: Json
           p_join_token: string
+        }
+        Returns: Json
+      }
+      create_device_approval_request: {
+        Args: {
+          p_device_label: string
+          p_commitment: string
         }
         Returns: Json
       }
@@ -2030,6 +2043,13 @@ export type Database = {
         }
         Returns: Json
       }
+      fulfill_device_approval: {
+        Args: {
+          p_request_id: string
+          p_sealed_bundle: string
+        }
+        Returns: undefined
+      }
       fulfill_reshare: {
         Args: {
           p_group_id: string
@@ -2085,6 +2105,12 @@ export type Database = {
           p_event_before_created_at?: string
           p_event_before_id?: number
           p_limit?: number
+        }
+        Returns: Json
+      }
+      get_device_approval: {
+        Args: {
+          p_request_id: string
         }
         Returns: Json
       }
@@ -2349,6 +2375,10 @@ export type Database = {
         }
         Returns: Json
       }
+      list_device_approval_requests: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
       list_hosted_assignment_rooms: {
         Args: Record<PropertyKey, never>
         Returns: Json
@@ -2532,11 +2562,26 @@ export type Database = {
         }
         Returns: undefined
       }
+      respond_device_approval: {
+        Args: {
+          p_request_id: string
+          p_approver_nonce: string
+        }
+        Returns: undefined
+      }
       restore_expense: {
         Args: {
           p_expense_id: string
         }
         Returns: Json
+      }
+      reveal_device_approval: {
+        Args: {
+          p_request_id: string
+          p_ephemeral_public_key: string
+          p_requester_nonce: string
+        }
+        Returns: undefined
       }
       revoke_device: {
         Args: {
