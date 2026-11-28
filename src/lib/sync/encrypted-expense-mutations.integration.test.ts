@@ -2,7 +2,6 @@ import "fake-indexeddb/auto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ValidationResult } from "@/lib/expense-money";
-import { decodeGroupOverviewV2 } from "@/lib/ledger/decode-group-overview";
 import type { ExpenseFact } from "@/lib/ledger/model";
 import { createExpense, deleteExpense, editExpense, restoreExpense } from "@/lib/sync/encrypted-expense-mutations";
 import { refreshLedgerExpense, refreshLedgerProjection } from "@/lib/sync/encrypted-ledger-refresh";
@@ -14,11 +13,7 @@ import type { E2eeActor } from "@/test/e2ee-actor";
 import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
 import { createKeyedGroup, lunchExpense } from "@/test/e2ee-actor-fixtures";
 import { enterBrowserAs } from "@/test/e2ee-browser";
-import { actorRpcValue } from "@/test/e2ee-actor-rpc";
-import {
-  authenticateAs, createAcceptedGroupBySql, createE2eeActor, createExpense as createPlaintextExpense, createTestUsers,
-  equalSplitPayload, withPg, type TestUser,
-} from "@/test/integration-helpers";
+import { createE2eeActor, createTestUsers, equalSplitPayload, withPg } from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import type { Database } from "@/types/database";
 import type { BalanceRow, WireIssue } from "@/types/ledger";
@@ -52,24 +47,6 @@ async function signIn(actor: E2eeActor): Promise<void> {
   await enterBrowserAs(actor);
 }
 
-async function plaintextBalances(ana: TestUser, bruno: TestUser): Promise<BalanceRow[]> {
-  const groupId = await createAcceptedGroupBySql(ana, [bruno]);
-  const ok = ({ error }: { error: { message: string } | null }) => expect(error).toBeNull();
-  const lunch = await createPlaintextExpense(ana, {
-    groupId, title: "Almoço", occurredOn: "2026-11-26", totalCents: 1600, payload: equalSplitPayload([ana.id, bruno.id], 1600),
-  });
-  ok(await authenticateAs(bruno).rpc("edit_expense", {
-    p_expense_id: lunch.expenseId, p_expected_version_no: lunch.versionNo, p_occurred_on: "2026-11-26",
-    p_title: "Almoço e sobremesa", p_merchant_name: "", p_expense_type: "single_amount", p_total_cents: 4200,
-    p_service_fee_bps: 0, p_fixed_fee_cents: 0,
-    p_payload: equalSplitPayload([bruno.id, ana.id], 4200),
-  }));
-  ok(await authenticateAs(ana).rpc("delete_expense", { p_expense_id: lunch.expenseId }));
-  ok(await authenticateAs(bruno).rpc("restore_expense", { p_expense_id: lunch.expenseId }));
-  const overview = actorRpcValue(await authenticateAs(ana).rpc("get_group_overview_v2", { p_group_id: groupId }), decodeGroupOverviewV2);
-  return overview.balances;
-}
-
 async function storedFacts(expenseId: string): Promise<{ versions: number[]; events: string[] }> {
   return withPg(async (db) => {
     const versions = await db.query<{ version_no: number }>(
@@ -80,12 +57,20 @@ async function storedFacts(expenseId: string): Promise<{ versions: number[]; eve
   });
 }
 
+async function storedEventIds(expenseId: string): Promise<number[]> {
+  return withPg(async (db) => {
+    const events = await db.query<{ id: string }>(
+      "SELECT id FROM public.group_events WHERE ledger_expense_id = $1 ORDER BY id", [expenseId]);
+    return events.rows.map(({ id }) => Number(id));
+  });
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
 });
 
 describe.skipIf(!isIntegrationTestReady)("encrypted expense adapter", () => {
-  it("lets two members create, edit, delete and restore one expense and agree with the plaintext path", async () => {
+  it("lets two members create, edit, delete and restore one expense and agree on the balances", async () => {
     const [ana, bruno] = await createTestUsers(2);
     const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno] });
     const [anaActor, brunoActor] = await Promise.all([createE2eeActor(ana), createE2eeActor(bruno)]);
@@ -97,16 +82,30 @@ describe.skipIf(!isIntegrationTestReady)("encrypted expense adapter", () => {
     const created = await createExpense({ groupId, clientId: expenseId, header: lunch.header, payload: lunch.payload });
     await signIn(brunoActor);
     await refreshLedgerProjection(groupId);
+    expect(useAppStore.getState().groups[groupId]?.balances).toEqual(
+      [
+        { kind: "user", participantId: ana.id, netCents: 800 },
+        { kind: "user", participantId: bruno.id, netCents: -800 },
+      ].sort((a, b) => (a.participantId < b.participantId ? -1 : 1)),
+    );
     const edited = await editExpense({
       expenseId, expectedVersionNo: created.versionNo, header: { ...lunch.header, title: "Almoço e sobremesa", totalCents: 4200 },
       payload: equalSplitPayload([bruno.id, ana.id], 4200),
     });
     await signIn(anaActor);
     await refreshLedgerProjection(groupId);
+    expect(useAppStore.getState().groups[groupId]?.balances).toEqual(
+      [
+        { kind: "user", participantId: bruno.id, netCents: 2100 },
+        { kind: "user", participantId: ana.id, netCents: -2100 },
+      ].sort((a, b) => (a.participantId < b.participantId ? -1 : 1)),
+    );
     await refreshLedgerExpense(expenseId);
     const deleted = await deleteExpense(expenseId);
     await refreshLedgerExpense(expenseId);
     expect(useAppStore.getState().expenseDetails[expenseId]?.expense).toMatchObject({ status: "deleted", deletedBy: ana.id });
+    await refreshLedgerProjection(groupId);
+    expect(useAppStore.getState().groups[groupId]?.balances).toEqual([]);
     await signIn(brunoActor);
     const restored = await restoreExpense(expenseId);
     await refreshLedgerProjection(groupId);
@@ -114,13 +113,21 @@ describe.skipIf(!isIntegrationTestReady)("encrypted expense adapter", () => {
     const acks = [created, edited, deleted, restored];
     expect(acks.map(({ groupId: ackGroup, expenseId: ackExpense, versionNo }) => ({ ackGroup, ackExpense, versionNo })))
       .toEqual([1, 2, 3, 4].map((versionNo) => ({ ackGroup: groupId, ackExpense: expenseId, versionNo })));
-    expect(vi.mocked(notify).mock.calls).toEqual(acks.map(({ eventId }) => [eventId]));
+    const eventIds = await storedEventIds(expenseId);
+    expect(eventIds).toHaveLength(4);
+    expect(acks.map(({ eventId }) => eventId)).toEqual(eventIds);
+    expect(vi.mocked(notify).mock.calls).toEqual(eventIds.map((id) => [id]));
     expect(acks.every(({ eventId }) => eventId !== null)).toBe(true);
-    const plaintext = await plaintextBalances(ana, bruno);
-    expect(plaintext).toHaveLength(2);
-    const agreed = await expectActorsAgree([anaActor, brunoActor], groupId);
-    expect(agreed.balances).toEqual(plaintext);
-    expect(useAppStore.getState().groups[groupId]?.balances).toEqual(plaintext);
+    const balances: BalanceRow[] = [
+      { kind: "user", participantId: bruno.id, netCents: 2100 },
+      { kind: "user", participantId: ana.id, netCents: -2100 },
+    ];
+    balances.sort((a, b) => (a.participantId < b.participantId ? -1 : 1));
+    await expectActorsAgree([anaActor, brunoActor], groupId, {
+      balances,
+      pairwiseEdges: [{ fromKind: "user", fromId: ana.id, toId: bruno.id, amountCents: 2100 }],
+    });
+    expect(useAppStore.getState().groups[groupId]?.balances).toEqual(balances);
     expect(useAppStore.getState().ledgerRead[groupId]).toEqual({ kind: "ready", lastSeq: restored.ledgerVersion });
   });
 
