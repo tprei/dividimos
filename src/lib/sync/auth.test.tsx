@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Bootstrap, Me } from "@/types/ledger";
 import { useAppStore } from "@/stores/app-store";
+import { useKeyStore } from "@/stores/key-store";
 import {
   attachAuthListener,
   clearAccountDeletionMarker,
@@ -56,6 +57,19 @@ vi.mock("@/lib/platform/session-caches", () => ({
   clearSessionCaches: (...args: unknown[]) => mockClearSessionCaches(...args),
 }));
 
+const mockEnsureAccountKeys = vi.fn<(userId: string) => Promise<void>>();
+const mockSyncKeyrings = vi.fn<() => Promise<void>>();
+vi.mock("./keys", () => ({
+  ensureAccountKeys: (userId: string) => mockEnsureAccountKeys(userId),
+  syncKeyrings: () => mockSyncKeyrings(),
+}));
+
+const mockWipeKeystore = vi.fn<() => Promise<void>>();
+vi.mock("@/lib/e2ee/keystore", () => ({
+  storedAccountUserIds: async () => [],
+  wipeKeystore: () => mockWipeKeystore(),
+}));
+
 type AuthEvent = "SIGNED_IN" | "SIGNED_OUT" | "TOKEN_REFRESHED" | "INITIAL_SESSION" | "USER_UPDATED";
 type AuthHandler = (event: AuthEvent, session: { user: { id: string } } | null) => void;
 
@@ -94,11 +108,15 @@ beforeEach(async () => {
   useAppStore.getState().reset();
   const { useBillStore } = await import("@/stores/bill-store");
   useBillStore.getState().reset();
+  useKeyStore.getState().reset();
   window.localStorage.clear();
   // Listener-driven re-bootstraps must not consume a queued response; only the
   // requests a test explicitly resolves are allowed to settle.
   vi.mocked(rpc).mockImplementation(() => new Promise(() => {}) as never);
   mockSignOut.mockResolvedValue({ error: null });
+  mockEnsureAccountKeys.mockResolvedValue();
+  mockSyncKeyrings.mockResolvedValue();
+  mockWipeKeystore.mockResolvedValue();
 
   const { getSupabase } = await import("./client");
   vi.mocked(getSupabase).mockReturnValue({
@@ -558,6 +576,97 @@ describe("session caches on sign-out", () => {
     emit("SIGNED_IN", "user-b");
 
     expect(mockClearSessionCaches).not.toHaveBeenCalled();
+    detach();
+  });
+});
+
+describe("keystore wipe on sign-out", () => {
+  it("resets the key store and wipes the keystore when the sign-out event lands", () => {
+    useKeyStore.getState().setUserId("user-a");
+    useKeyStore.getState().setStatus("ready");
+    const detach = attachAuthListener(() => {}, () => {});
+
+    emit("SIGNED_OUT", null);
+
+    expect(useKeyStore.getState().status).toBe("unknown");
+    expect(useKeyStore.getState().userId).toBeNull();
+    expect(mockWipeKeystore).toHaveBeenCalledTimes(1);
+    detach();
+  });
+
+  it("completes the sign-out even when the keystore wipe fails", async () => {
+    mockWipeKeystore.mockRejectedValueOnce(new Error("indexeddb busy"));
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    const onSignedOut = vi.fn();
+    const detach = attachAuthListener(onSignedOut, () => {});
+
+    emit("SIGNED_OUT", null);
+
+    expect(onSignedOut).toHaveBeenCalledTimes(1);
+    expect(useAppStore.getState().me).toBeNull();
+    await vi.waitFor(() => expect(consoleError).toHaveBeenCalled());
+    consoleError.mockRestore();
+    detach();
+  });
+
+  it("wipes the keystore when completing an account deletion sign-out", async () => {
+    useKeyStore.getState().setUserId("user-a");
+    const stop = attachAuthListener(() => {}, () => {});
+
+    const result = await completeAccountDeletionSignOut("user-a");
+
+    expect(result).toEqual({ ok: true });
+    expect(mockWipeKeystore).toHaveBeenCalledTimes(1);
+    expect(useKeyStore.getState().userId).toBeNull();
+    stop();
+  });
+});
+
+describe("account keys on a changed-user sign-in", () => {
+  function queueBootstrapOnce(bootstrap: Promise<Bootstrap>): void {
+    vi.mocked(rpc).mockReturnValueOnce(bootstrap as never);
+  }
+
+  it("ensures the account keys before bootstrapping and syncs keyrings once ready", async () => {
+    const detach = attachAuthListener(() => {}, () => {});
+    useAppStore.getState().applyBootstrap(bootstrapFor("user-a"));
+
+    const ensured = Promise.withResolvers<void>();
+    mockEnsureAccountKeys.mockImplementationOnce(() => ensured.promise);
+    const fresh = Promise.withResolvers<Bootstrap>();
+    queueBootstrapOnce(fresh.promise);
+
+    emit("SIGNED_IN", "user-b");
+
+    // The keys hold the bootstrap back: nothing reads the server before
+    // ensureAccountKeys settles.
+    expect(rpc).not.toHaveBeenCalled();
+
+    useKeyStore.getState().setStatus("ready");
+    ensured.resolve();
+    fresh.resolve(bootstrapFor("user-b"));
+
+    await vi.waitFor(() => expect(useAppStore.getState().me?.id).toBe("user-b"));
+    expect(mockEnsureAccountKeys).toHaveBeenCalledWith("user-b");
+    expect(mockSyncKeyrings).toHaveBeenCalledTimes(1);
+    detach();
+  });
+
+  it("still bootstraps when ensuring the keys fails and skips the keyring sync", async () => {
+    const onError = vi.fn();
+    const detach = attachAuthListener(() => {}, onError);
+    useAppStore.getState().applyBootstrap(bootstrapFor("user-a"));
+
+    mockEnsureAccountKeys.mockRejectedValueOnce(new Error("offline"));
+    const fresh = Promise.withResolvers<Bootstrap>();
+    queueBootstrapOnce(fresh.promise);
+
+    emit("SIGNED_IN", "user-b");
+    fresh.resolve(bootstrapFor("user-b"));
+
+    await vi.waitFor(() => expect(useAppStore.getState().me?.id).toBe("user-b"));
+    expect(mockSyncKeyrings).not.toHaveBeenCalled();
+    expect(onError).not.toHaveBeenCalled();
     detach();
   });
 });

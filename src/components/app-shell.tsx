@@ -1,5 +1,6 @@
 "use client";
 
+import { Capacitor } from "@capacitor/core";
 import { motion, useReducedMotion } from "framer-motion";
 import {
   Bell,
@@ -41,6 +42,8 @@ import {
 } from "@/lib/push/notification-destination";
 import { attachAuthListener } from "@/lib/sync/auth";
 import { attachVisibilityRefresh, runBootstrap } from "@/lib/sync/bootstrap";
+import { ensureAccountKeys, syncKeyrings } from "@/lib/sync/keys";
+import { UnsupportedDeviceScreen } from "@/components/keys/unsupported-device-screen";
 import { LedgerError, ledgerErrorMessage } from "@/lib/sync/errors";
 import { cn } from "@/lib/utils";
 import { startRealtime } from "@/lib/sync/realtime";
@@ -50,6 +53,7 @@ import {
   selectPendingInvitations,
   selectUnreadTotal,
 } from "@/stores/app-selectors";
+import { useKeyStore } from "@/stores/key-store";
 import {
   ScreenHeaderActionsContext,
   ScreenRefreshContext,
@@ -168,6 +172,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const lastBootstrappedAccountId = useAppStore((s) => s.lastBootstrappedAccountId);
   const groups = useAppStore(useShallow((s) => s.groups));
   const activityViewedAt = useAppStore(useShallow((s) => s.activityViewedAt));
+  const keyStatus = useKeyStore((s) => s.status);
 
   // Known-good means this account's own bootstrap committed. A persisted `me`
   // alone proves nothing: it may belong to a previous account or a read that
@@ -216,7 +221,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     runBootstrap()
       .catch((err) => {
         if (err instanceof LedgerError && err.code === "account_deleted") return;
-        if (err instanceof LedgerError && err.code === "unauthenticated") {
+        if (err instanceof LedgerError && (err.code === "unauthenticated" || err.code === "session_revoked")) {
           router.replace(routeOnUnauthenticated());
           return;
         }
@@ -228,7 +233,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const reportBootstrapError = useCallback(
     (err: unknown) => {
       if (err instanceof LedgerError && err.code === "account_deleted") return;
-      if (err instanceof LedgerError && err.code === "unauthenticated") {
+      if (err instanceof LedgerError && (err.code === "unauthenticated" || err.code === "session_revoked")) {
         router.replace(routeOnUnauthenticated());
         return;
       }
@@ -253,9 +258,33 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!hydrated) return;
-    runBootstrap().catch(reportBootstrapError);
+    const userId = useAppStore.getState().me?.id ?? null;
+    const keys = useKeyStore.getState();
+    if (userId === null || (keys.userId !== null && keys.userId === userId)) {
+      // The keys for this account were already established (fresh sign-in or
+      // a return from the unlock screen); pull-to-refresh and visibility
+      // refreshes reach bootstrap through this same branch without ensure.
+      runBootstrap()
+        .then(() => {
+          if (useKeyStore.getState().status === "ready") return syncKeyrings();
+        })
+        .catch(reportBootstrapError);
+      return attachVisibilityRefresh(reportBootstrapError);
+    }
+    void ensureAccountKeys(userId)
+      .catch(() => undefined)
+      .then(() => runBootstrap())
+      .then(() => {
+        if (useKeyStore.getState().status === "ready") return syncKeyrings();
+      })
+      .catch(reportBootstrapError);
     return attachVisibilityRefresh(reportBootstrapError);
   }, [hydrated, reportBootstrapError]);
+
+  useEffect(() => {
+    if (keyStatus !== "needs_unlock") return;
+    router.replace(`/auth/unlock?next=${encodeURIComponent(`${pathname}${window.location.search}`)}`);
+  }, [keyStatus, router, pathname]);
 
   useEffect(() => {
     // Only an explicitly decoded, committed profile may route to onboarding: a
@@ -378,7 +407,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       return true;
     } catch (err) {
       if (err instanceof LedgerError && err.code === "account_deleted") return false;
-      if (err instanceof LedgerError && err.code === "unauthenticated") {
+      if (err instanceof LedgerError && (err.code === "unauthenticated" || err.code === "session_revoked")) {
         router.replace(routeOnUnauthenticated());
         return false;
       }
@@ -433,6 +462,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // while the pull's refresh runs, the gap fits the whole pill.
   let contentOffset = 0;
   if (!reducedMotion) contentOffset = firing ? 52 : pullDistance * 0.55;
+
+  const retryKeyDetection = useCallback(() => {
+    const userId = useAppStore.getState().me?.id ?? null;
+    if (userId === null) return;
+    void ensureAccountKeys(userId).catch(() => {});
+  }, []);
+
+  if (keyStatus === "unsupported") {
+    const platform = Capacitor.getPlatform();
+    return (
+      <UnsupportedDeviceScreen
+        platform={platform === "ios" || platform === "android" ? platform : "web"}
+        onRetry={retryKeyDetection}
+      />
+    );
+  }
 
   const PendingSkeleton = pendingNavigation.showSkeleton
     ? pendingSkeletonFor(pendingNavigation.href)
