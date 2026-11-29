@@ -39,7 +39,7 @@ export function expenseVersionArgs(
   return args;
 }
 
-export function settlementArgs(sealed: SettlementEnvelope): Args<"append_settlement"> {
+export function settlementArgs(sealed: SettlementEnvelope, allowOverpay: boolean): SettlementVersionArgs {
   return {
     p_group_id: sealed.groupId,
     p_settlement_id: sealed.settlementId,
@@ -52,6 +52,7 @@ export function settlementArgs(sealed: SettlementEnvelope): Args<"append_settlem
     p_schema_version: sealed.schemaVersion,
     p_money_ct: toPgBytea(sealed.moneyCt),
     p_signature: toPgBytea(sealed.signature),
+    p_allow_overpay: allowOverpay,
   };
 }
 

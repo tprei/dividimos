@@ -86,6 +86,7 @@ export type DecryptedSettlement = {
   authorGeneration: number;
   epoch: number;
   schemaVersion: number;
+  allowOverpay: boolean;
   money: SettlementMoneyV1 | null;
   signatureValid: boolean;
   createdAt: string;

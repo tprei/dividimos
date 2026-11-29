@@ -350,6 +350,7 @@ export function PixQrModal({
         handleSuccessClose();
       }, 2500);
     } catch (error) {
+      if (error instanceof LedgerError && error.code === "fact_rejected") settleKey.current = crypto.randomUUID();
       setIsSettling(false);
       if (error instanceof LedgerError && error.code === "amount_exceeds_debt") {
         // The ledger moved under us; the mutation's rollback/refresh restores

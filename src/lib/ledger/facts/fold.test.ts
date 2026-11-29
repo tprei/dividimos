@@ -85,6 +85,7 @@ function settlementFact(input: Partial<DecryptedSettlement>): DecryptedSettlemen
     authorGeneration: 1,
     epoch: 1,
     schemaVersion: 1,
+    allowOverpay: money.allowOverpay,
     money,
     signatureValid: true,
     createdAt: CREATED_AT,

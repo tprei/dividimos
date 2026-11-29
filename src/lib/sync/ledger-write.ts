@@ -609,6 +609,7 @@ async function appendSettlementOnce(input: AppendSettlementInput, auth: number):
     authorGeneration: account.generation,
     epoch,
     schemaVersion: 1,
+    allowOverpay: money.allowOverpay,
     money,
     signatureValid: true,
     createdAt: new Date().toISOString(),
@@ -642,7 +643,7 @@ async function appendSettlementOnce(input: AppendSettlementInput, auth: number):
     groupId: input.groupId,
     fact: candidate,
     append: async () => {
-      const ack = await rpc("append_settlement", settlementArgs(sealed), decodeSettlementAppendAck);
+      const ack = await rpc("append_settlement", settlementArgs(sealed, money.allowOverpay), decodeSettlementAppendAck);
       assertWriteSession(auth);
       const { state } = await syncGroupLedgerThrough(input.groupId, ack.ledgerVersion);
       const record = state.settlements.get(ack.settlementId);

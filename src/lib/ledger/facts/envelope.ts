@@ -84,6 +84,8 @@ export type SettlementEnvelope = SettlementMetadata & {
   signature: Uint8Array;
 };
 
+export type StoredSettlementEnvelope = SettlementEnvelope & { allowOverpay: boolean };
+
 export type SettlementSealInput = {
   metadata: SettlementMetadata;
   money: SettlementMoneyV1;
@@ -344,7 +346,7 @@ export async function sealSettlement(input: SettlementSealInput): Promise<Settle
 }
 
 export async function openSettlement(
-  envelope: SettlementEnvelope,
+  envelope: StoredSettlementEnvelope,
   epochKey: CryptoKey,
   identityPublicRaw: Uint8Array,
 ): Promise<DecryptedSettlement> {
@@ -361,6 +363,7 @@ export async function openSettlement(
     authorGeneration: envelope.authorGeneration,
     epoch: envelope.epoch,
     schemaVersion: envelope.schemaVersion,
+    allowOverpay: envelope.allowOverpay,
     money: null,
     signatureValid: false,
     createdAt: envelope.createdAt,

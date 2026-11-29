@@ -162,11 +162,11 @@ export function createActorWriter({ client, userId }: ActorSession, account: Act
       createdAt: new Date().toISOString(),
     };
     const money: SettlementMoneyV1 = { v: 1, amountCents, allowOverpay };
-    const args = settlementArgs(await sealSettlement({ metadata, money, epochKey: key, signingKey }));
+    const args = settlementArgs(await sealSettlement({ metadata, money, epochKey: key, signingKey }), money.allowOverpay);
     const send = async () => actorRpcValue(await client.rpc("append_settlement", args), decodeSettlementAppendAck);
     return { args, send, async confirm() {
       if (![...state.settlements.values()].some((prior) => prior.operationId === operationId)) {
-        assertValid(validateSettlement(state, { ...metadata, money, signatureValid: true }));
+        assertValid(validateSettlement(state, { ...metadata, money, signatureValid: true, allowOverpay }));
       }
       const ack = await send();
       if (ack.eventId !== null && ack.settlementId !== settlementId) throw new LedgerError("invalid_wire");

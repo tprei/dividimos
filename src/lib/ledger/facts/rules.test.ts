@@ -102,6 +102,7 @@ function settle(input: {
     authorGeneration: 1,
     epoch: 1,
     schemaVersion: 1,
+    allowOverpay: input.allowOverpay ?? false,
     money: { v: 1, amountCents: input.amountCents, allowOverpay: input.allowOverpay ?? false },
     signatureValid: input.signatureValid ?? true,
     createdAt: "2026-11-02T10:00:00Z",

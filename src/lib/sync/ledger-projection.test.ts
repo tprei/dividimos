@@ -94,6 +94,7 @@ function payment(input: { id: string; fromId: string; toUserId: string; amountCe
     authorGeneration: 1,
     epoch: 1,
     schemaVersion: 1,
+    allowOverpay: false,
     money: { v: 1, amountCents: input.amountCents, allowOverpay: false },
     signatureValid: true,
     createdAt: at(input.minute),

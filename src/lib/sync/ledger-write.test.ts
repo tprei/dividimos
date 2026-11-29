@@ -14,7 +14,7 @@ import {
   verifyExpenseChain,
   verifySettlementVoid,
   type SealedExpenseVersion,
-  type SettlementEnvelope,
+  type StoredSettlementEnvelope,
   type SettlementVoidEnvelope,
 } from "@/lib/ledger/facts/envelope";
 import { emptyGroupLedgerState, type GroupLedgerState, type SettlementFoldEntry } from "@/lib/ledger/facts/fold";
@@ -218,7 +218,7 @@ async function expenseEnvelopeFromArgs(
   };
 }
 
-function settlementEnvelopeFromArgs(args: Record<string, unknown>): SettlementEnvelope {
+function settlementEnvelopeFromArgs(args: Record<string, unknown>): StoredSettlementEnvelope {
   return {
     kind: "settlement",
     seq: 1,
@@ -232,6 +232,7 @@ function settlementEnvelopeFromArgs(args: Record<string, unknown>): SettlementEn
     authorGeneration: account.generation,
     epoch: 1,
     schemaVersion: 1,
+    allowOverpay: args.p_allow_overpay === true,
     moneyCt: fromPgBytea(args.p_money_ct as string),
     signature: fromPgBytea(args.p_signature as string),
     createdAt: new Date().toISOString(),
@@ -586,6 +587,7 @@ describe("ledger-write", () => {
     const args = lastCallArgs();
     expect(args.p_from_kind).toBe("user");
     expect(args.p_operation_id).toBe(OPERATION);
+    expect(args.p_allow_overpay).toBe(false);
     const envelope = settlementEnvelopeFromArgs(args);
     const opened = await openSettlement(envelope, epochKey, account.identityPublicRaw);
     expect(opened.signatureValid).toBe(true);

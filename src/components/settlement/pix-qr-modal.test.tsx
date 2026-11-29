@@ -317,6 +317,25 @@ describe("PixQrModal", () => {
     });
   });
 
+  it("rotates the operation id only when the fold terminally rejected the payment", async () => {
+    const onMarkPaid = vi.fn()
+      .mockRejectedValueOnce(new LedgerError("network"))
+      .mockRejectedValueOnce(new LedgerError("fact_rejected"))
+      .mockResolvedValueOnce(undefined);
+    render(<PixQrModal {...defaultProps} onMarkPaid={onMarkPaid} />);
+
+    fireEvent.click(await readyButton(/Já paguei/i));
+    await waitFor(() => expect(toastError).toHaveBeenCalledTimes(1));
+    fireEvent.click(await readyButton(/Já paguei/i));
+    await waitFor(() => expect(toastError).toHaveBeenCalledTimes(2));
+    fireEvent.click(await readyButton(/Já paguei/i));
+    await waitFor(() => expect(onMarkPaid).toHaveBeenCalledTimes(3));
+
+    const [[, first], [, uncertainRetry], [, rejectedRetry]] = onMarkPaid.mock.calls;
+    expect(uncertainRetry).toBe(first);
+    expect(rejectedRetry).not.toBe(first);
+  });
+
   it("pays a partial amount chosen through the half chip", async () => {
     const onMarkPaid = vi.fn().mockResolvedValue(undefined);
     render(

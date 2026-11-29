@@ -9,7 +9,7 @@ import {
   verifyExpenseChain,
   type ExpenseVersionMetadata,
   type SealedExpenseVersion,
-  type SettlementEnvelope,
+  type StoredSettlementEnvelope,
   type SettlementMetadata,
   type SettlementVoidEnvelope,
   type SettlementVoidMetadata,
@@ -130,7 +130,7 @@ function expenseWire(sealed: SealedExpenseVersion): Record<string, unknown> {
   };
 }
 
-async function settlementFixture(): Promise<{ raw: Record<string, unknown>; envelope: SettlementEnvelope }> {
+async function settlementFixture(): Promise<{ raw: Record<string, unknown>; envelope: StoredSettlementEnvelope }> {
   const epochKey = await importAeadKey(generateSymmetricKeyBytes());
   const identity = await generateIdentityKeyPair();
   const signingKey = await importSigningKey(identity.privatePkcs8);
@@ -149,15 +149,16 @@ async function settlementFixture(): Promise<{ raw: Record<string, unknown>; enve
     schemaVersion: 1,
     createdAt: CREATED_AT,
   };
-  const settlementMoney: SettlementMoneyV1 = { v: 1, amountCents: 300, allowOverpay: false };
+  const settlementMoney: SettlementMoneyV1 = { v: 1, amountCents: 300, allowOverpay: true };
   const sealed = await sealSettlement({ metadata, money: settlementMoney, epochKey, signingKey });
+  const envelope = { ...sealed, allowOverpay: settlementMoney.allowOverpay };
   return {
     raw: {
-      ...sealed,
+      ...envelope,
       moneyCt: toPgBytea(sealed.moneyCt),
       signature: toPgBytea(sealed.signature),
     },
-    envelope: sealed,
+    envelope,
   };
 }
 
@@ -247,6 +248,15 @@ describe("ledger wire decoders", () => {
     expect(
       decodeLedgerSince(fullPage([{ kind: "membership", seq: 1, groupId: GROUP, userId: ALICE, change: "kicked", createdAt: CREATED_AT }])).ok,
     ).toBe(false);
+  });
+
+  it("requires exactly the settlement wire keys and a boolean overpay mirror", async () => {
+    const { raw } = await settlementFixture();
+    const { allowOverpay, ...withoutMirror } = raw;
+    expect(allowOverpay).toBe(true);
+    expect(decodeLedgerSince(fullPage([withoutMirror])).ok).toBe(false);
+    expect(decodeLedgerSince(fullPage([{ ...raw, allowOverpay: "true" }])).ok).toBe(false);
+    expect(decodeLedgerSince(fullPage([{ ...raw, amountCents: 300 }])).ok).toBe(false);
   });
 
   it("decodes content pages for one group and across groups", async () => {

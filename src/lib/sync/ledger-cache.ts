@@ -1,6 +1,6 @@
 import type {
   ExpenseEnvelope,
-  SettlementEnvelope,
+  StoredSettlementEnvelope,
   SettlementVoidEnvelope,
 } from "@/lib/ledger/facts/envelope";
 import type { GroupLedgerState } from "@/lib/ledger/facts/fold";
@@ -8,7 +8,7 @@ import type { ContentV1 } from "@/lib/ledger/facts/types";
 import { getSupabaseStorageNamespace } from "@/lib/supabase/client";
 import { LedgerError } from "./errors";
 
-export const FOLD_VERSION = 4;
+export const FOLD_VERSION = 5;
 
 export type CachedGroupLedger = {
   foldVersion: number;
@@ -20,7 +20,7 @@ export type CachedGroupLedger = {
 
 export type CachedFact =
   | { kind: "expense_version"; envelope: ExpenseEnvelope }
-  | { kind: "settlement"; envelope: SettlementEnvelope }
+  | { kind: "settlement"; envelope: StoredSettlementEnvelope }
   | { kind: "settlement_void"; envelope: SettlementVoidEnvelope }
   | {
       kind: "membership";

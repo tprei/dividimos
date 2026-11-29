@@ -1610,6 +1610,7 @@ export type Database = {
       }
       ledger_settlements: {
         Row: {
+          allow_overpay: boolean
           author_generation: number
           author_id: string
           created_at: string
@@ -1631,6 +1632,7 @@ export type Database = {
           voided_at: string | null
         }
         Insert: {
+          allow_overpay: boolean
           author_generation: number
           author_id: string
           created_at?: string
@@ -1652,6 +1654,7 @@ export type Database = {
           voided_at?: string | null
         }
         Update: {
+          allow_overpay?: boolean
           author_generation?: number
           author_id?: string
           created_at?: string
@@ -2145,6 +2148,7 @@ export type Database = {
           p_schema_version: number
           p_money_ct: string
           p_signature: string
+          p_allow_overpay: boolean
         }
         Returns: Json
       }

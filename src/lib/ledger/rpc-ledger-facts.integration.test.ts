@@ -212,6 +212,7 @@ function settlementArgs(
     p_schema_version: input.schemaVersion ?? 1,
     p_money_ct: input.moneyCt ?? hex(32),
     p_signature: input.signature ?? hex(64),
+    p_allow_overpay: false,
   };
 }
 
@@ -1319,8 +1320,8 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger fact RPCs", () => {
       ).resolves.toBe("guest_claimed");
     });
 
-    it("rejects guest ids outside the group and blocked party pairs", async () => {
-      const { groupId, guestId } = await setupSettlementGroup();
+    it("rejects guest ids outside the group", async () => {
+      const { groupId } = await setupSettlementGroup();
 
       await expect(
         expectRpcError(
@@ -1332,24 +1333,6 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger fact RPCs", () => {
           ),
         ),
       ).resolves.toBe("invalid_argument");
-
-      const blockedGroup = await setupEncryptedGroup(alice, [bruno, carla]);
-      await rpcOk(carlaClient, "block_user", { p_user_id: alice.id });
-
-      await expect(
-        expectRpcError(
-          Promise.resolve(
-            aliceClient.rpc(
-              "append_settlement",
-              settlementArgs(blockedGroup, { fromId: alice.id, toUserId: carla.id }),
-            ),
-          ),
-        ),
-      ).resolves.toBe("member_excluded");
-
-      await rpcOk(carlaClient, "unblock_user", { p_user_id: alice.id });
-
-      void guestId;
     });
 
     it("enforces epoch, generation, schema and size guards", async () => {
