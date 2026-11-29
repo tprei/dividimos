@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   decodeChatMessage,
   decodeExpensePayload,
-  decodeGuestClaimResolution,
   decodeInviteLink,
   decodeInvitePreview,
   decodeLedgerConversation,
@@ -587,25 +586,6 @@ describe("additional wire decoders", () => {
     expect(decodeInvitePreview(preview).ok).toBe(true);
     expect(decodeInvitePreview({ ...preview, currentEpoch: 0 }).ok).toBe(false);
     expect(decodeInvitePreview({ ...preview, sealedKeyring: "0a0b" }).ok).toBe(false);
-  });
-
-  it("decodes guest claim resolution", () => {
-    const claim = {
-      guestId: "g-1",
-      displayName: "Guest 1",
-      expenseTitle: "Dinner",
-      groupName: "Trip",
-      shareCents: 2000,
-      status: "ready",
-      groupId: "11111111-1111-4111-8111-111111111111",
-      currentEpoch: 1,
-      sealedKeyring: "\\x0a",
-    };
-    expect(decodeGuestClaimResolution(claim).ok).toBe(true);
-    expect(decodeGuestClaimResolution({ ...claim, groupId: null, currentEpoch: null, sealedKeyring: null }).ok).toBe(
-      true,
-    );
-    expect(decodeGuestClaimResolution({ ...claim, currentEpoch: 0 }).ok).toBe(false);
   });
 
   it("decodes vendor charges", () => {

@@ -7,7 +7,6 @@ import {
   decodeUserProfileWithKey,
   decodeVendorCharge,
 } from "@/lib/ledger/decode";
-import { CLAIM_TOKEN_RE, type ClaimCredential } from "@/lib/claim-qr";
 import type { CachedClaimToken } from "@/lib/claim-token-cache";
 import { fromBase64Url, fromPgBytea, toBase64Url, toPgBytea } from "@/lib/e2ee/bytes";
 import { balancesOf, transfersOf, userNetCents } from "@/lib/ledger/facts/fold";
@@ -45,11 +44,6 @@ import {
   type NotifyOutcome,
   type RollbackStep,
 } from "./mutations";
-
-export interface GuestClaimToken {
-  token: string;
-  expiresAt: string;
-}
 
 export type IssuedGuestClaim = CachedClaimToken;
 
@@ -139,26 +133,6 @@ function decodeGroupArchiveAck(raw: unknown): ValidationResult<GroupArchiveAck, 
     return { ok: true, value: { groupId: raw.groupId, archivedAt: raw.archivedAt } };
   }
   return { ok: false, issue: { code: "invalid_wire", path: ["archivedAt"] } };
-}
-
-function decodeGuestClaimToken(raw: unknown): ValidationResult<GuestClaimToken, WireIssue> {
-  if (
-    isObject(raw) &&
-    typeof raw.token === "string" &&
-    CLAIM_TOKEN_RE.test(raw.token) &&
-    typeof raw.expiresAt === "string" &&
-    raw.expiresAt.length > 0
-  ) {
-    return { ok: true, value: { token: raw.token, expiresAt: raw.expiresAt } };
-  }
-  return { ok: false, issue: { code: "invalid_wire", path: ["token"] } };
-}
-
-function decodeGuestId(raw: unknown): ValidationResult<{ guestId: string }, WireIssue> {
-  if (isObject(raw) && typeof raw.guestId === "string") {
-    return { ok: true, value: { guestId: raw.guestId } };
-  }
-  return { ok: false, issue: { code: "invalid_wire", path: ["guestId"] } };
 }
 
 export async function createGroup(name: string, memberIds: string[]): Promise<MutationAck> {
@@ -619,61 +593,6 @@ export async function lookupUserByHandle(
   }
   rememberContactKey(decoded.value.id, decoded.value.key, auth);
   return decoded.value;
-}
-
-/** Mints a claim link; a guest of a keyringed group gets the keyring sealed under the link's fragment key. */
-export async function createPlaintextGuestClaimToken(input: { guestId: string; groupId: string }): Promise<IssuedGuestClaim> {
-  const { guestId, groupId } = input;
-  const assertIssuer = issuerGuard();
-  const result = await withCurrentEpoch(groupId, async () => {
-    assertIssuer();
-    const keyring = await inviteLinkKeyring(groupId);
-    assertIssuer();
-    const issued = await rpc("create_guest_claim_token", {
-      p_guest_id: guestId,
-      ...(keyring === null ? {} : { p_sealed_keyring: toPgBytea(keyring.sealed) }),
-    }, decodeGuestClaimToken);
-    assertIssuer();
-    return {
-      ...issued,
-      linkKey: keyring === null ? null : toBase64Url(keyring.linkKey),
-      sealedAt: keyring === null ? null : { groupId, epoch: keyring.epoch },
-    };
-  });
-  assertIssuer();
-  return result;
-}
-
-export async function revokePlaintextGuestClaimToken(guestId: string): Promise<void> {
-  await rpc("revoke_guest_claim_token", { p_guest_id: guestId }, decodeGuestId);
-}
-
-/**
- * Claims a guest and, when the claim link carried its key, opens the sealed
- * keyring the claim preview returned so the group reads at once.
- */
-export async function claimPlaintextGuest(
-  credential: ClaimCredential,
-  { keyring, isCurrent }: { keyring: SealedLinkKeyring | null; isCurrent?: () => boolean },
-): Promise<MutationAck> {
-  const auth = getAuthGeneration();
-  assertLinkGeneration(auth, isCurrent);
-  await ensureSessionAccountKeys();
-  assertLinkGeneration(auth, isCurrent);
-  const ack = await rpc("claim_guest", { p_token: credential.token }, decodeMutationAck);
-  assertLinkGeneration(auth, isCurrent);
-  if (credential.linkKey !== null && keyring !== null) {
-    await adoptLinkKeyring({ groupId: ack.groupId, linkKey: credential.linkKey, keyring, isCurrent });
-  }
-  assertLinkGeneration(auth, isCurrent);
-  await syncKeyrings().catch((error: unknown) => {
-    console.error("[claim] the claimed group's keyring could not be synced:", error);
-  });
-  assertLinkGeneration(auth, isCurrent);
-  await refreshGroup(ack.groupId);
-  assertLinkGeneration(auth, isCurrent);
-  notify(ack.eventId);
-  return ack;
 }
 
 export async function recordVendorCharge(

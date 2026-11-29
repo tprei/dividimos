@@ -11,8 +11,6 @@ import type {
   GroupEvent,
   GroupKind,
   GroupMember,
-  GuestClaimResolution,
-  GuestClaimStatus,
   InviteLink,
   InvitePreview,
   IssuedLedgerClaim,
@@ -92,11 +90,6 @@ const EVENT_KINDS: readonly EventKind[] = [
   "guest_claimed",
   "assignment_room_opened",
   "nudge",
-];
-const GUEST_CLAIM_STATUSES: readonly GuestClaimStatus[] = [
-  "ready",
-  "already_claimed",
-  "not_found",
 ];
 const VENDOR_CHARGE_STATUSES: readonly VendorChargeStatus[] = [
   "pending",
@@ -624,59 +617,6 @@ export function decodeInvitePreview(
     creatorName: cn.value,
     valid: v.value,
     groupId: gid.value,
-    currentEpoch: epoch.value,
-    sealedKeyring: sealed.value,
-  });
-}
-
-const GUEST_CLAIM_RESOLUTION_KEYS = [
-  "guestId",
-  "displayName",
-  "expenseTitle",
-  "groupName",
-  "shareCents",
-  "status",
-  "groupId",
-  "currentEpoch",
-  "sealedKeyring",
-] as const;
-
-export function decodeGuestClaimResolution(
-  raw: unknown,
-  path: Path = [],
-): ValidationResult<GuestClaimResolution, WireIssue> {
-  if (!isRecord(raw)) return fail(path);
-  const k = exactKeys(raw, GUEST_CLAIM_RESOLUTION_KEYS, path);
-  if (!k.ok) return k;
-
-  const gid = nullableId(raw.guestId, [...path, "guestId"]);
-  if (!gid.ok) return gid;
-  const dn = nullableStr(raw.displayName, [...path, "displayName"]);
-  if (!dn.ok) return dn;
-  const et = nullableStr(raw.expenseTitle, [...path, "expenseTitle"]);
-  if (!et.ok) return et;
-  const gn = nullableStr(raw.groupName, [...path, "groupName"]);
-  if (!gn.ok) return gn;
-  const sc = nullableInt(raw.shareCents, [...path, "shareCents"]);
-  if (!sc.ok) return sc;
-  const status = oneOf(raw.status, GUEST_CLAIM_STATUSES, [...path, "status"]);
-  if (!status.ok) return status;
-  const groupId = nullableId(raw.groupId, [...path, "groupId"]);
-  if (!groupId.ok) return groupId;
-  const epoch = nullableInt(raw.currentEpoch, [...path, "currentEpoch"]);
-  if (!epoch.ok) return epoch;
-  if (epoch.value !== null && epoch.value < 1) return fail([...path, "currentEpoch"]);
-  const sealed = nullablePgBytea(raw.sealedKeyring, [...path, "sealedKeyring"]);
-  if (!sealed.ok) return sealed;
-
-  return ok({
-    guestId: gid.value,
-    displayName: dn.value,
-    expenseTitle: et.value,
-    groupName: gn.value,
-    shareCents: sc.value,
-    status: status.value,
-    groupId: groupId.value,
     currentEpoch: epoch.value,
     sealedKeyring: sealed.value,
   });

@@ -76,6 +76,7 @@ describe("encrypted settlement mutations", () => {
       groupId: GROUP, ledgerVersion: 9, eventId: 50, settlementId: PAYMENT,
     });
     expect(appendSettlementVoid).toHaveBeenCalledWith({ groupId: GROUP, settlementId: PAYMENT });
+    expect(refreshLedgerProjection).toHaveBeenCalledWith(GROUP);
     expect(refreshLedgerSettlement).not.toHaveBeenCalled();
 
     useAppStore.getState().applySettlementDetail(detail());
@@ -132,5 +133,20 @@ describe("encrypted settlement mutations", () => {
     expect(refreshLedgerProjection).not.toHaveBeenCalled();
     expect(refreshLedgerSettlement).not.toHaveBeenCalled();
     expect(notified).toEqual([]);
+  });
+
+  it("replays under the same operation id after a refused first attempt", async () => {
+    vi.mocked(appendSettlement)
+      .mockRejectedValueOnce(new LedgerError("group_locked"))
+      .mockResolvedValueOnce({ settlementId: PAYMENT, ledgerVersion: 8, eventId: 42 });
+    const input = { groupId: GROUP, operationId: PAYMENT, fromUserId: ME, toUserId: PEER, amountCents: 1500 };
+
+    await expect(recordSettlement(input)).rejects.toMatchObject({ code: "group_locked" });
+    await expect(recordSettlement(input)).resolves.toEqual({
+      groupId: GROUP, ledgerVersion: 8, eventId: 42, settlementId: PAYMENT,
+    });
+    expect(appendSettlement).toHaveBeenNthCalledWith(1, expect.objectContaining({ settlementId: PAYMENT, operationId: PAYMENT }));
+    expect(appendSettlement).toHaveBeenNthCalledWith(2, expect.objectContaining({ settlementId: PAYMENT, operationId: PAYMENT }));
+    expect(notified).toEqual([{ eventId: 42 }]);
   });
 });

@@ -30,7 +30,6 @@ export type EventKind =
   | "nudge";
 
 export type VendorChargeStatus = "pending" | "received";
-export type GuestClaimStatus = "ready" | "already_claimed" | "not_found";
 
 export interface UserProfile {
   id: string;
@@ -443,20 +442,6 @@ export interface InvitePreview {
   sealedKeyring: string | null;
 }
 
-export interface GuestClaimResolution {
-  guestId: string | null;
-  displayName: string | null;
-  expenseTitle: string | null;
-  groupName: string | null;
-  shareCents: number | null;
-  status: GuestClaimStatus;
-  groupId: string | null;
-  currentEpoch: number | null;
-  sealedKeyring: string | null;
-}
-
-
-/** Encrypted claim-capability wire shape; separate from the clear decoder's resolution until that path is removed. */
 export type LedgerClaimCapability =
   | { status: "not_found" }
   | { status: "already_claimed" }
