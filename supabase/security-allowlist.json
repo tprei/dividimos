@@ -916,6 +916,21 @@
       "authenticated": false,
       "note": "Internal helper; called only inside SECURITY DEFINER membership RPCs."
     },
+    "public.create_group(p_group_id uuid, p_name text, p_member_ids uuid[], p_wraps jsonb, p_commitment bytea, p_signature bytea, p_creator_generation integer)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC creating a group with its epoch-1 keyring and committed epoch proof; wrap completeness and the creator's key generation are checked inside the function."
+    },
+    "public.get_or_create_dm(p_user_id uuid, p_wraps jsonb, p_group_id uuid, p_commitment bytea, p_signature bytea, p_creator_generation integer)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC creating a direct message with its epoch-1 keyring and committed epoch proof; an existing direct message ignores the wraps and proof."
+    },
+    "public.assert_epoch_proof_creator(p_actor uuid, p_commitment bytea, p_signature bytea, p_creator_generation integer)": {
+      "anon": false,
+      "authenticated": false,
+      "note": "Internal helper; checks the creator's active key generation before a committed epoch is stored."
+    },
     "public.finalize_assignment_room(p_room_id uuid, p_expected_revision bigint, p_payload jsonb, p_wraps jsonb)": {
       "anon": false,
       "authenticated": true,
