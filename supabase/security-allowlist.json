@@ -854,7 +854,7 @@
     "public.append_expense_version(p_group_id uuid, p_expense_id uuid, p_version_no integer, p_epoch integer, p_author_generation integer, p_schema_version smallint, p_lifecycle expense_status, p_participant_user_ids uuid[], p_money_ct bytea, p_content_ct bytea, p_prev_hash bytea, p_signature bytea, p_version_hash bytea, p_guest_ids uuid[], p_client_id uuid, p_expected_version_no integer, p_receipt_digest bytea)": {
       "anon": false,
       "authenticated": true,
-      "note": "Authenticated RPC for encrypted expense facts; membership, epoch, generation, slot and contact rules are checked inside the function."
+      "note": "Authenticated RPC for encrypted expenses; membership, replay identity, epoch, generation, slot, contact and guest ownership guards apply."
     },
     "public.append_settlement(p_group_id uuid, p_settlement_id uuid, p_operation_id uuid, p_from_kind participant_kind, p_from_id uuid, p_to_user_id uuid, p_epoch integer, p_author_generation integer, p_schema_version smallint, p_money_ct bytea, p_signature bytea)": {
       "anon": false,

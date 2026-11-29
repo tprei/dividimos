@@ -3,9 +3,7 @@ import { getVerificationPin, setVerificationPin } from "@/lib/e2ee/keystore";
 import {
   openExpenseContent,
   openExpenseMoney,
-  openSettlement,
   verifyExpenseChain,
-  verifySettlementVoid,
   type ExpenseEnvelope,
 } from "@/lib/ledger/facts/envelope";
 import { applyFacts, emptyGroupLedgerState } from "@/lib/ledger/facts/fold";
@@ -27,6 +25,7 @@ import {
   type CachedFact,
   type CachedGroupLedger,
 } from "./ledger-cache";
+import { factAuthor, factSeq, openLedgerFact, type AuthorKeyRef, type LedgerFactKeys } from "./ledger-open";
 import {
   decodeExpenseHistory,
   decodeGroupExpenseContents,
@@ -55,24 +54,12 @@ export type ExpenseHistory = {
   chainValid: boolean;
 };
 
-type AuthorKeyRef = { authorId: string; authorGeneration: number };
-
 const authorKeyCache = new Map<string, { authGeneration: number; identityPublicRaw: Uint8Array }>();
 
 const groupSyncsInFlight = new Map<string, Promise<CachedGroupLedger>>();
 
 function authorCacheKey(author: AuthorKeyRef): string {
   return `${author.authorId}:${author.authorGeneration}`;
-}
-
-function factSeq(fact: CachedFact): number {
-  return fact.kind === "membership" || fact.kind === "guest_claim" ? fact.seq : fact.envelope.seq;
-}
-
-function factAuthor(fact: CachedFact): AuthorKeyRef | null {
-  return fact.kind === "membership" || fact.kind === "guest_claim"
-    ? null
-    : { authorId: fact.envelope.authorId, authorGeneration: fact.envelope.authorGeneration };
 }
 
 async function resolveAuthorKeys(authors: readonly AuthorKeyRef[]): Promise<Map<string, Uint8Array>> {
@@ -92,6 +79,7 @@ async function resolveAuthorKeys(authors: readonly AuthorKeyRef[]): Promise<Map<
   if (missing.size === 0) return resolved;
   const authorIds = [...new Set([...missing.values()].map((author) => author.authorId))];
   const rows = await fetchDirectoryRows(authorIds);
+  if (getAuthGeneration() !== auth) return resolved;
   const encodedByKey = new Map<string, string>();
   for (const row of rows) {
     encodedByKey.set(`${row.userId}:${row.generation}`, row.identityPublicKey);
@@ -101,69 +89,22 @@ async function resolveAuthorKeys(authors: readonly AuthorKeyRef[]): Promise<Map<
     if (encoded === undefined) continue;
     const identityPublicRaw = fromPgBytea(encoded);
     const pin = await getVerificationPin(author.authorId, author.authorGeneration);
+    if (getAuthGeneration() !== auth) return resolved;
     if (pin !== null && !equalBytes(pin.identityPublicRaw, identityPublicRaw)) {
       continue;
     }
-    if (pin === null && getAuthGeneration() === auth) {
+    if (pin === null) {
       await setVerificationPin({
         userId: author.authorId,
         generation: author.authorGeneration,
         identityPublicRaw,
       });
+      if (getAuthGeneration() !== auth) return resolved;
     }
     resolved.set(cacheKey, identityPublicRaw);
-    if (getAuthGeneration() === auth) {
-      authorKeyCache.set(cacheKey, { authGeneration: auth, identityPublicRaw });
-    }
+    authorKeyCache.set(cacheKey, { authGeneration: auth, identityPublicRaw });
   }
   return resolved;
-}
-
-async function openFact(
-  groupId: string,
-  fact: CachedFact,
-  authorKeys: Map<string, Uint8Array>,
-): Promise<DecryptedFact | null> {
-  switch (fact.kind) {
-    case "membership":
-    case "guest_claim":
-      return fact;
-    case "expense_version":
-    case "settlement": {
-      const epochKeyValue = await epochKey(groupId, fact.envelope.epoch);
-      if (!epochKeyValue) return null;
-      const author = authorKeys.get(
-        authorCacheKey({
-          authorId: fact.envelope.authorId,
-          authorGeneration: fact.envelope.authorGeneration,
-        }),
-      );
-      if (!author) return null;
-      return fact.kind === "expense_version"
-        ? openExpenseMoney(fact.envelope, epochKeyValue, author)
-        : openSettlement(fact.envelope, epochKeyValue, author);
-    }
-    case "settlement_void": {
-      const author = authorKeys.get(
-        authorCacheKey({
-          authorId: fact.envelope.authorId,
-          authorGeneration: fact.envelope.authorGeneration,
-        }),
-      );
-      if (!author) return null;
-      const signatureValid = await verifySettlementVoid(fact.envelope, author);
-      return {
-        kind: "settlement_void",
-        seq: fact.envelope.seq,
-        groupId: fact.envelope.groupId,
-        settlementId: fact.envelope.settlementId,
-        authorId: fact.envelope.authorId,
-        authorGeneration: fact.envelope.authorGeneration,
-        signatureValid,
-        createdAt: fact.envelope.createdAt,
-      };
-    }
-  }
 }
 
 async function runGroupSync(groupId: string, minSeq: number | null): Promise<CachedGroupLedger> {
@@ -182,18 +123,26 @@ async function runGroupSync(groupId: string, minSeq: number | null): Promise<Cac
     );
     if (getAuthGeneration() !== auth) return entry;
     const facts = await toCachedFacts(page.facts);
+    if (getAuthGeneration() !== auth) return entry;
     const authorKeys = await resolveAuthorKeys(
       facts.flatMap((fact): AuthorKeyRef[] => {
+        const factGroupId = fact.kind === "membership" || fact.kind === "guest_claim" ? fact.groupId : fact.envelope.groupId;
+        if (factGroupId !== groupId) throw new LedgerError("invalid_wire", { cause: "Ledger fact belongs to another group" });
         const author = factAuthor(fact);
         return author === null ? [] : [author];
       }),
     );
     if (getAuthGeneration() !== auth) return entry;
+    const keys: LedgerFactKeys = {
+      epochKey,
+      authorKey: (authorId, authorGeneration) => authorKeys.get(`${authorId}:${authorGeneration}`) ?? null,
+    };
     const opened: DecryptedFact[] = [];
     const folded: CachedFact[] = [];
     let blockedAtSeq: number | null = null;
     for (const fact of facts) {
-      const decrypted = await openFact(groupId, fact, authorKeys);
+      const decrypted = await openLedgerFact(fact, keys);
+      if (getAuthGeneration() !== auth) return entry;
       if (decrypted === null) {
         blockedAtSeq = factSeq(fact);
         break;
@@ -210,6 +159,7 @@ async function runGroupSync(groupId: string, minSeq: number | null): Promise<Cac
     };
     if (getAuthGeneration() !== auth) return entry;
     await saveGroupLedger(entry, folded);
+    if (getAuthGeneration() !== auth) return entry;
     if (blockedAtSeq !== null || page.facts.length === 0 || !page.hasMore) break;
     if (minSeq !== null && entry.lastSeq >= minSeq) break;
     afterSeq = entry.lastSeq;

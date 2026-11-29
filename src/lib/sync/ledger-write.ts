@@ -1,24 +1,11 @@
-import { equalBytes, toPgBytea, utf8 } from "@/lib/e2ee/bytes";
+import { equalBytes, utf8 } from "@/lib/e2ee/bytes";
 import { hmacSha256 } from "@/lib/e2ee/hash";
-import type { Database } from "@/types/database";
-import {
-  exactKeys,
-  fail,
-  id,
-  int,
-  isRecord,
-  nullableInt,
-  ok,
-  type Path,
-} from "@/lib/ledger/decode-expense";
-import type { ValidationResult } from "@/lib/expense-money";
 import { buildFactPayloads } from "@/lib/ledger/facts/build";
 import { decodeMoneyV1, encodeMoneyV1 } from "@/lib/ledger/facts/codec";
 import {
   sealExpenseVersion,
   sealSettlement,
   sealSettlementVoid,
-  type SealedExpenseVersion,
 } from "@/lib/ledger/facts/envelope";
 import type {
   ExpenseCurrentVersion,
@@ -38,7 +25,7 @@ import {
   validateSettlementVoid,
   type FactValidation,
 } from "@/lib/ledger/facts/validate";
-import type { ExpenseHeader, ExpensePayload, WireIssue } from "@/types/ledger";
+import type { ExpenseHeader, ExpensePayload } from "@/types/ledger";
 import { rpc } from "@/lib/sync/client";
 import { LedgerError } from "@/lib/sync/errors";
 import {
@@ -46,6 +33,17 @@ import {
   loadExpenseEnvelopes,
   type CachedGroupLedger,
 } from "@/lib/sync/ledger-cache";
+import {
+  decodeExpenseAppendAck,
+  decodeSettlementAppendAck,
+  decodeSettlementVoidAck,
+  expenseVersionArgs,
+  settlementArgs,
+  settlementVoidArgs,
+  type ExpenseAppendAck,
+  type SettlementAppendAck,
+  type SettlementVoidAck,
+} from "@/lib/sync/ledger-append-args";
 import {
   loadExpenseHistory,
   syncGroupLedger,
@@ -96,85 +94,6 @@ export type AppendSettlementVoidInput = {
   groupId: string;
   settlementId: string;
 };
-
-export type ExpenseAppendAck = {
-  expenseId: string;
-  versionNo: number;
-  ledgerVersion: number;
-  eventId: number | null;
-};
-
-export type SettlementAppendAck = {
-  settlementId: string;
-  ledgerVersion: number;
-  eventId: number | null;
-};
-
-export type SettlementVoidAck = {
-  ledgerVersion: number;
-  eventId: number | null;
-};
-
-const EXPENSE_ACK_KEYS = ["expenseId", "versionNo", "ledgerVersion", "eventId"] as const;
-const SETTLEMENT_ACK_KEYS = ["settlementId", "ledgerVersion", "eventId"] as const;
-const SETTLEMENT_VOID_ACK_KEYS = ["ledgerVersion", "eventId"] as const;
-
-export function decodeExpenseAppendAck(
-  raw: unknown,
-  path: Path = [],
-): ValidationResult<ExpenseAppendAck, WireIssue> {
-  if (!isRecord(raw)) return fail(path);
-  const keys = exactKeys(raw, EXPENSE_ACK_KEYS, path);
-  if (!keys.ok) return keys;
-  const expenseId = id(raw.expenseId, [...path, "expenseId"]);
-  if (!expenseId.ok) return expenseId;
-  const versionNo = int(raw.versionNo, [...path, "versionNo"]);
-  if (!versionNo.ok) return versionNo;
-  const ledgerVersion = int(raw.ledgerVersion, [...path, "ledgerVersion"]);
-  if (!ledgerVersion.ok) return ledgerVersion;
-  const eventId = nullableInt(raw.eventId, [...path, "eventId"]);
-  if (!eventId.ok) return eventId;
-  return ok({
-    expenseId: expenseId.value,
-    versionNo: versionNo.value,
-    ledgerVersion: ledgerVersion.value,
-    eventId: eventId.value,
-  });
-}
-
-export function decodeSettlementAppendAck(
-  raw: unknown,
-  path: Path = [],
-): ValidationResult<SettlementAppendAck, WireIssue> {
-  if (!isRecord(raw)) return fail(path);
-  const keys = exactKeys(raw, SETTLEMENT_ACK_KEYS, path);
-  if (!keys.ok) return keys;
-  const settlementId = id(raw.settlementId, [...path, "settlementId"]);
-  if (!settlementId.ok) return settlementId;
-  const ledgerVersion = int(raw.ledgerVersion, [...path, "ledgerVersion"]);
-  if (!ledgerVersion.ok) return ledgerVersion;
-  const eventId = nullableInt(raw.eventId, [...path, "eventId"]);
-  if (!eventId.ok) return eventId;
-  return ok({
-    settlementId: settlementId.value,
-    ledgerVersion: ledgerVersion.value,
-    eventId: eventId.value,
-  });
-}
-
-export function decodeSettlementVoidAck(
-  raw: unknown,
-  path: Path = [],
-): ValidationResult<SettlementVoidAck, WireIssue> {
-  if (!isRecord(raw)) return fail(path);
-  const keys = exactKeys(raw, SETTLEMENT_VOID_ACK_KEYS, path);
-  if (!keys.ok) return keys;
-  const ledgerVersion = int(raw.ledgerVersion, [...path, "ledgerVersion"]);
-  if (!ledgerVersion.ok) return ledgerVersion;
-  const eventId = nullableInt(raw.eventId, [...path, "eventId"]);
-  if (!eventId.ok) return eventId;
-  return ok({ ledgerVersion: ledgerVersion.value, eventId: eventId.value });
-}
 
 async function freshState(groupId: string): Promise<CachedGroupLedger> {
   const ledger = await syncGroupLedger(groupId);
@@ -325,44 +244,6 @@ function expenseVersionMetadata(candidate: DecryptedExpenseVersion) {
   };
 }
 
-type AppendExpenseVersionArgs = Database["public"]["Functions"]["append_expense_version"]["Args"];
-
-function expenseVersionArgs(
-  sealed: SealedExpenseVersion,
-  input: {
-    groupId: string;
-    expenseId: string;
-    clientId?: string;
-    versionNo: number;
-    expectedVersionNo: number | null;
-    lifecycle: "active" | "deleted";
-    participantUserIds: string[];
-    guestIds: string[];
-    receiptDigest: Uint8Array | null;
-  },
-): AppendExpenseVersionArgs {
-  const args: AppendExpenseVersionArgs = {
-    p_group_id: input.groupId,
-    p_expense_id: input.expenseId,
-    p_version_no: input.versionNo,
-    p_epoch: sealed.epoch,
-    p_author_generation: sealed.authorGeneration,
-    p_schema_version: sealed.schemaVersion,
-    p_lifecycle: input.lifecycle,
-    p_participant_user_ids: input.participantUserIds,
-    p_money_ct: toPgBytea(sealed.moneyCt),
-    p_content_ct: toPgBytea(sealed.contentCt),
-    p_prev_hash: toPgBytea(sealed.prevHash),
-    p_signature: toPgBytea(sealed.signature),
-    p_version_hash: toPgBytea(sealed.versionHash),
-    p_guest_ids: input.guestIds,
-  };
-  if (input.clientId !== undefined) args.p_client_id = input.clientId;
-  if (input.expectedVersionNo !== null) args.p_expected_version_no = input.expectedVersionNo;
-  if (input.receiptDigest !== null) args.p_receipt_digest = toPgBytea(input.receiptDigest);
-  return args;
-}
-
 export function appendNewExpense(input: AppendNewExpenseInput): Promise<ExpenseAppendAck> {
   return withCurrentEpoch(input.groupId, () => appendNewExpenseOnce(input));
 }
@@ -407,19 +288,13 @@ async function appendNewExpenseOnce(input: AppendNewExpenseInput): Promise<Expen
 
   const receiptDigest =
     input.receiptAccessKey === null
-      ? null
+      ? undefined
       : await hmacSha256(account.receiptDigestKey, utf8(input.receiptAccessKey));
 
   const ack = await rpc(
     "append_expense_version",
     expenseVersionArgs(sealed, {
-      groupId: input.groupId,
-      expenseId: input.expenseId,
       clientId: input.clientId,
-      versionNo: 1,
-      expectedVersionNo: null,
-      lifecycle: "active",
-      participantUserIds: candidate.participantUserIds,
       guestIds: guestIdsOf(built.value.money),
       receiptDigest,
     }),
@@ -474,14 +349,8 @@ async function appendExpenseEditOnce(input: AppendExpenseEditInput): Promise<Exp
   const ack = await rpc(
     "append_expense_version",
     expenseVersionArgs(sealed, {
-      groupId: input.groupId,
-      expenseId: input.expenseId,
-      versionNo,
       expectedVersionNo: lastVersionNo,
-      lifecycle: "active",
-      participantUserIds: candidate.participantUserIds,
       guestIds: guestIdsOf(built.value.money),
-      receiptDigest: null,
     }),
     decodeExpenseAppendAck,
   );
@@ -529,14 +398,8 @@ async function appendLifecycleVersion(input: {
   const ack = await rpc(
     "append_expense_version",
     expenseVersionArgs(sealed, {
-      groupId: input.groupId,
-      expenseId: input.expenseId,
-      versionNo,
       expectedVersionNo: lastVersionNo,
-      lifecycle: input.lifecycle,
-      participantUserIds: candidate.participantUserIds,
       guestIds: guestIdsOf(money),
-      receiptDigest: null,
     }),
     decodeExpenseAppendAck,
   );
@@ -607,19 +470,7 @@ async function appendSettlementOnce(input: AppendSettlementInput): Promise<Settl
 
   const ack = await rpc(
     "append_settlement",
-    {
-      p_group_id: input.groupId,
-      p_settlement_id: input.settlementId,
-      p_operation_id: input.operationId,
-      p_from_kind: input.fromKind,
-      p_from_id: input.fromId,
-      p_to_user_id: input.toUserId,
-      p_epoch: epoch,
-      p_author_generation: account.generation,
-      p_schema_version: 1,
-      p_money_ct: toPgBytea(sealed.moneyCt),
-      p_signature: toPgBytea(sealed.signature),
-    },
+    settlementArgs(sealed),
     decodeSettlementAppendAck,
   );
 
@@ -661,11 +512,7 @@ async function appendSettlementVoidOnce(input: AppendSettlementVoidInput): Promi
 
   const ack = await rpc(
     "append_settlement_void",
-    {
-      p_settlement_id: input.settlementId,
-      p_author_generation: account.generation,
-      p_signature: toPgBytea(sealed.signature),
-    },
+    settlementVoidArgs(sealed),
     decodeSettlementVoidAck,
   );
 
