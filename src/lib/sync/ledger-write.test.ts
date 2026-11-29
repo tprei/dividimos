@@ -1,0 +1,667 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { importAeadKey, generateSymmetricKeyBytes } from "@/lib/e2ee/aead";
+import { equalBytes, fromPgBytea, toPgBytea, utf8 } from "@/lib/e2ee/bytes";
+import { hmacSha256, randomBytes, sha256 } from "@/lib/e2ee/hash";
+import { generateEncryptionKeyPair, importDecryptionKey } from "@/lib/e2ee/hpke";
+import { generateIdentityKeyPair, importSigningKey } from "@/lib/e2ee/identity";
+import type { UnlockedAccount } from "@/lib/e2ee/keystore";
+import {
+  expenseVersionHash,
+  openExpenseContent,
+  openExpenseMoney,
+  openSettlement,
+  verifyExpenseChain,
+  verifySettlementVoid,
+  type SealedExpenseVersion,
+  type SettlementEnvelope,
+  type SettlementVoidEnvelope,
+} from "@/lib/ledger/facts/envelope";
+import { emptyGroupLedgerState, type GroupLedgerState } from "@/lib/ledger/facts/fold";
+import type { MoneyV1 } from "@/lib/ledger/facts/types";
+import { rpc } from "@/lib/sync/client";
+import { LedgerError } from "@/lib/sync/errors";
+import {
+  FOLD_VERSION,
+  loadContents,
+  loadExpenseEnvelopes,
+  type CachedGroupLedger,
+} from "@/lib/sync/ledger-cache";
+import { loadExpenseHistory, syncGroupLedger, syncGroupLedgerThrough } from "@/lib/sync/ledger-read";
+import { currentEpochKey } from "@/lib/sync/keys";
+import {
+  appendExpenseDeletion,
+  appendExpenseEdit,
+  appendExpenseRestore,
+  appendNewExpense,
+  appendSettlement,
+  appendSettlementVoid,
+} from "./ledger-write";
+import { useKeyStore } from "@/stores/key-store";
+import type { ExpenseHeader, ExpensePayload } from "@/types/ledger";
+
+vi.mock("@/lib/sync/client", () => ({
+  rpc: vi.fn(),
+  rpcVoid: vi.fn(),
+  getSupabase: vi.fn(),
+  getAuthGeneration: vi.fn(() => 1),
+  advanceAuthGeneration: vi.fn(),
+}));
+
+vi.mock("@/lib/sync/ledger-cache", () => ({
+  FOLD_VERSION: 1,
+  saveGroupLedger: vi.fn(),
+  loadExpenseEnvelopes: vi.fn(),
+  saveContents: vi.fn(),
+  loadContents: vi.fn(),
+  wipeLedgerCache: vi.fn(),
+}));
+
+vi.mock("@/lib/sync/ledger-read", () => ({
+  syncGroupLedger: vi.fn(),
+  syncGroupLedgerThrough: vi.fn(),
+  loadExpenseContents: vi.fn(),
+  loadMyExpenseContents: vi.fn(),
+  loadExpenseHistory: vi.fn(),
+}));
+
+vi.mock("@/lib/sync/keys", () => ({
+  currentEpochKey: vi.fn(),
+  epochKey: vi.fn(),
+}));
+
+const ME = "11111111-1111-4111-8111-111111111111";
+const OTHER = "22222222-2222-4222-8222-222222222222";
+const GROUP = "33333333-3333-4333-8333-333333333333";
+const EXPENSE = "44444444-4444-4444-8444-444444444444";
+const CLIENT = "55555555-5555-4555-8555-555555555555";
+const SETTLEMENT = "66666666-6666-4666-8666-666666666666";
+const OPERATION = "77777777-7777-4777-8777-777777777777";
+
+const HEADER: ExpenseHeader = {
+  occurredOn: "2026-01-15",
+  title: "Almoço",
+  merchantName: null,
+  expenseType: "single_amount",
+  totalCents: 1000,
+  serviceFeeBasisPoints: 0,
+  fixedFeeCents: 0,
+};
+
+const PAYLOAD: ExpensePayload = {
+  items: [],
+  participants: [
+    { kind: "user", userId: ME },
+    { kind: "user", userId: OTHER },
+  ],
+  shares: [500, 500],
+  payers: [{ participantIndex: 0, amountCents: 1000 }],
+  itemAssignments: null,
+  splitMethod: null,
+};
+
+const SORTED_IDS = [ME, OTHER].sort();
+
+type DecodeFn = (raw: unknown) => { ok: true; value: unknown } | { ok: false; issue: unknown };
+
+function respondWith(handlers: Record<string, () => unknown>): void {
+  vi.mocked(rpc).mockImplementation(async (name: string, _args: unknown, decode: DecodeFn) => {
+    const handler = handlers[name];
+    if (!handler) throw new LedgerError("unknown", { message: `unexpected rpc: ${String(name)}` });
+    const decoded = decode(handler());
+    if (!decoded.ok) throw new LedgerError("invalid_wire");
+    return decoded.value;
+  });
+}
+
+const ACKS = {
+  append_expense_version: () => ({
+    expenseId: EXPENSE,
+    versionNo: 1,
+    ledgerVersion: 7,
+    eventId: 41,
+  }),
+  append_settlement: () => ({ settlementId: SETTLEMENT, ledgerVersion: 8, eventId: 42 }),
+  append_settlement_void: () => ({ ledgerVersion: 9, eventId: 43 }),
+};
+
+let account: UnlockedAccount;
+let epochKey: CryptoKey;
+let state: GroupLedgerState;
+
+function baseState(): GroupLedgerState {
+  const fresh = emptyGroupLedgerState(GROUP);
+  fresh.members = new Map([
+    [ME, "accepted"],
+    [OTHER, "accepted"],
+  ]);
+  return fresh;
+}
+
+function fakeLedger(entry: GroupLedgerState, blockedAtSeq: number | null = null): CachedGroupLedger {
+  return { foldVersion: FOLD_VERSION, groupId: GROUP, lastSeq: entry.lastSeq, state: entry, blockedAtSeq };
+}
+
+function newExpense(): { groupId: string; expenseId: string; clientId: string } {
+  return { groupId: GROUP, expenseId: EXPENSE, clientId: CLIENT };
+}
+
+function lastCallArgs(): Record<string, unknown> {
+  const calls = vi.mocked(rpc).mock.calls;
+  expect(calls.length).toBeGreaterThan(0);
+  return calls[calls.length - 1][1] as Record<string, unknown>;
+}
+
+async function expenseEnvelopeFromArgs(
+  args: Record<string, unknown>,
+  input: { versionNo: number; lifecycle: "active" | "deleted"; participantUserIds: string[] },
+): Promise<SealedExpenseVersion> {
+  const contentCt = fromPgBytea(args.p_content_ct as string);
+  return {
+    kind: "expense_version",
+    seq: 1,
+    groupId: args.p_group_id as string,
+    expenseId: args.p_expense_id as string,
+    versionNo: input.versionNo,
+    authorId: account.userId,
+    authorGeneration: account.generation,
+    epoch: 1,
+    schemaVersion: 1,
+    lifecycle: input.lifecycle,
+    participantUserIds: input.participantUserIds,
+    createdAt: new Date().toISOString(),
+    moneyCt: fromPgBytea(args.p_money_ct as string),
+    contentCt,
+    contentHash: await sha256(contentCt),
+    prevHash: fromPgBytea(args.p_prev_hash as string),
+    signature: fromPgBytea(args.p_signature as string),
+    versionHash: fromPgBytea(args.p_version_hash as string),
+  };
+}
+
+function settlementEnvelopeFromArgs(args: Record<string, unknown>): SettlementEnvelope {
+  return {
+    kind: "settlement",
+    seq: 1,
+    groupId: args.p_group_id as string,
+    settlementId: args.p_settlement_id as string,
+    operationId: args.p_operation_id as string,
+    fromKind: args.p_from_kind as "user" | "guest",
+    fromId: args.p_from_id as string,
+    toUserId: args.p_to_user_id as string,
+    authorId: account.userId,
+    authorGeneration: account.generation,
+    epoch: 1,
+    schemaVersion: 1,
+    moneyCt: fromPgBytea(args.p_money_ct as string),
+    signature: fromPgBytea(args.p_signature as string),
+    createdAt: new Date().toISOString(),
+  };
+}
+
+async function seedExpenseAtVersion1() {
+  await appendNewExpense({ ...newExpense(), header: HEADER, payload: PAYLOAD, assignmentRoomId: null, receiptAccessKey: null });
+  const envelope = await expenseEnvelopeFromArgs(lastCallArgs(), {
+    versionNo: 1,
+    lifecycle: "active",
+    participantUserIds: SORTED_IDS,
+  });
+  const opened = await openExpenseMoney(envelope, epochKey, account.identityPublicRaw);
+  expect(opened.signatureValid).toBe(true);
+  expect(opened.money).not.toBeNull();
+  const content = await openExpenseContent(envelope, envelope.contentCt, epochKey);
+
+  state = baseState();
+  state.lastSeq = 1;
+  state.expenses.set(EXPENSE, {
+    creatorId: ME,
+    v1AssignmentRoomId: null,
+    lastVersionNo: 1,
+    versions: [{ versionNo: 1, valid: true, lifecycle: "active" }],
+    current: {
+      versionNo: 1,
+      lifecycle: "active",
+      money: opened.money as MoneyV1,
+      moneyJson: opened.moneyJson as string,
+      participantUserIds: SORTED_IDS,
+    },
+    invalidLatest: false,
+    unsupported: false,
+  });
+  vi.mocked(syncGroupLedger).mockResolvedValue(fakeLedger(state));
+  vi.mocked(syncGroupLedgerThrough).mockResolvedValue(fakeLedger(state));
+  vi.mocked(loadExpenseEnvelopes).mockResolvedValue([envelope]);
+  vi.mocked(loadContents).mockResolvedValue(new Map([[EXPENSE, new Map([[1, content]])]]));
+  return { envelope, opened, content };
+}
+
+describe("ledger-write", () => {
+  beforeEach(async () => {
+    vi.resetAllMocks();
+    useKeyStore.getState().reset();
+
+    const identity = await generateIdentityKeyPair();
+    const encryption = await generateEncryptionKeyPair();
+    account = {
+      userId: ME,
+      generation: 1,
+      identityPublicRaw: identity.publicRaw,
+      encryptionPublicRaw: encryption.publicRaw,
+      signingKey: await importSigningKey(identity.privatePkcs8),
+      decryptionKey: await importDecryptionKey(encryption.privatePkcs8),
+      selfDataKey: await importAeadKey(generateSymmetricKeyBytes()),
+      receiptDigestKey: randomBytes(32),
+    };
+    useKeyStore.getState().setAccount(account);
+
+    epochKey = await importAeadKey(generateSymmetricKeyBytes());
+    vi.mocked(currentEpochKey).mockResolvedValue({ epoch: 1, key: epochKey });
+
+    state = baseState();
+    vi.mocked(syncGroupLedger).mockResolvedValue(fakeLedger(state));
+    vi.mocked(syncGroupLedgerThrough).mockResolvedValue(fakeLedger(state));
+    vi.mocked(loadExpenseEnvelopes).mockResolvedValue([]);
+    vi.mocked(loadContents).mockResolvedValue(new Map());
+    vi.mocked(loadExpenseHistory).mockRejectedValue(
+      new LedgerError("unknown", { message: "unexpected loadExpenseHistory" }),
+    );
+    respondWith(ACKS);
+  });
+
+  it("seals version 1 so it opens back to the same money and verifies with the account key", async () => {
+    const ack = await appendNewExpense({
+      ...newExpense(),
+      header: HEADER,
+      payload: PAYLOAD,
+      assignmentRoomId: null,
+      receiptAccessKey: null,
+    });
+
+    expect(ack).toEqual({ expenseId: EXPENSE, versionNo: 1, ledgerVersion: 7, eventId: 41 });
+    expect(vi.mocked(syncGroupLedgerThrough).mock.calls).toEqual([[GROUP, 7]]);
+
+    const args = lastCallArgs();
+    expect(args.p_client_id).toBe(CLIENT);
+    expect(args.p_version_no).toBe(1);
+    expect(args.p_expected_version_no).toBeUndefined();
+    expect(args.p_epoch).toBe(1);
+    expect(args.p_author_generation).toBe(1);
+    expect(args.p_schema_version).toBe(1);
+    expect(args.p_lifecycle).toBe("active");
+    expect(args.p_participant_user_ids).toEqual(SORTED_IDS);
+    expect(args.p_guest_ids).toEqual([]);
+    expect(args.p_prev_hash).toBe(toPgBytea(new Uint8Array(32)));
+    expect(args.p_receipt_digest).toBeUndefined();
+
+    const envelope = await expenseEnvelopeFromArgs(args, {
+      versionNo: 1,
+      lifecycle: "active",
+      participantUserIds: SORTED_IDS,
+    });
+    const opened = await openExpenseMoney(envelope, epochKey, account.identityPublicRaw);
+    expect(opened.signatureValid).toBe(true);
+    expect(opened.money).toEqual({
+      v: 1,
+      expenseType: "single_amount",
+      totalCents: 1000,
+      participants: [
+        { kind: "user", userId: ME },
+        { kind: "user", userId: OTHER },
+      ],
+      shares: [500, 500],
+      payers: [{ participantIndex: 0, amountCents: 1000 }],
+      assignmentRoomId: null,
+    });
+    const content = await openExpenseContent(envelope, envelope.contentCt, epochKey);
+    expect(content.title).toBe("Almoço");
+    expect(await expenseVersionHash(envelope)).toEqual(fromPgBytea(args.p_version_hash as string));
+    expect(await verifyExpenseChain([envelope])).toBe(true);
+  });
+
+  it("mints guest ids into the money and reports them in p_guest_ids", async () => {
+    await appendNewExpense({
+      ...newExpense(),
+      header: HEADER,
+      payload: {
+        ...PAYLOAD,
+        participants: [
+          { kind: "user", userId: ME },
+          { kind: "user", userId: OTHER },
+          { kind: "guest", guestId: null, displayName: "Bia" },
+        ],
+        shares: [400, 400, 200],
+      },
+      assignmentRoomId: null,
+      receiptAccessKey: null,
+    });
+
+    const args = lastCallArgs();
+    const guestIds = args.p_guest_ids as string[];
+    expect(guestIds).toHaveLength(1);
+
+    const envelope = await expenseEnvelopeFromArgs(args, {
+      versionNo: 1,
+      lifecycle: "active",
+      participantUserIds: SORTED_IDS,
+    });
+    const opened = await openExpenseMoney(envelope, epochKey, account.identityPublicRaw);
+    expect(opened.signatureValid).toBe(true);
+    expect(opened.money?.participants[2]).toEqual({
+      kind: "guest",
+      guestId: guestIds[0],
+      displayName: "Bia",
+    });
+  });
+
+  it("sends an HMAC receipt digest for v1 with a receipt key and none without", async () => {
+    const chave = "3".repeat(44);
+    await appendNewExpense({
+      ...newExpense(),
+      header: HEADER,
+      payload: PAYLOAD,
+      assignmentRoomId: null,
+      receiptAccessKey: chave,
+    });
+    let args = lastCallArgs();
+    const digest = fromPgBytea(args.p_receipt_digest as string);
+    expect(digest).toEqual(await hmacSha256(account.receiptDigestKey, utf8(chave)));
+    expect(equalBytes(digest, utf8(chave))).toBe(false);
+
+    await appendNewExpense({
+      ...newExpense(),
+      header: HEADER,
+      payload: PAYLOAD,
+      assignmentRoomId: null,
+      receiptAccessKey: null,
+    });
+    args = lastCallArgs();
+    expect(args.p_receipt_digest).toBeUndefined();
+  });
+
+  it("edit carries the previous versionHash and chains onto it", async () => {
+    const { envelope: v1 } = await seedExpenseAtVersion1();
+
+    await appendExpenseEdit({
+      expenseId: EXPENSE,
+      groupId: GROUP,
+      header: { ...HEADER, title: "Jantar" },
+      payload: PAYLOAD,
+    });
+
+    const args = lastCallArgs();
+    expect(args.p_version_no).toBe(2);
+    expect(args.p_expected_version_no).toBe(1);
+    expect(args.p_prev_hash).toBe(toPgBytea(v1.versionHash));
+    expect(args.p_lifecycle).toBe("active");
+    expect(vi.mocked(syncGroupLedgerThrough).mock.calls.at(-1)?.[0]).toEqual(GROUP);
+
+    const v2 = await expenseEnvelopeFromArgs(args, {
+      versionNo: 2,
+      lifecycle: "active",
+      participantUserIds: SORTED_IDS,
+    });
+    expect(await verifyExpenseChain([v1, v2])).toBe(true);
+    const opened = await openExpenseMoney(v2, epochKey, account.identityPublicRaw);
+    expect(opened.signatureValid).toBe(true);
+    const content = await openExpenseContent(v2, v2.contentCt, epochKey);
+    expect(content.title).toBe("Jantar");
+  });
+
+  it("delete reuses the current money byte-equal and keeps the chain", async () => {
+    const { envelope: v1 } = await seedExpenseAtVersion1();
+    const moneyJson = (state.expenses.get(EXPENSE)?.current?.moneyJson ?? "") as string;
+
+    await appendExpenseDeletion({ expenseId: EXPENSE, groupId: GROUP });
+
+    const args = lastCallArgs();
+    expect(args.p_version_no).toBe(2);
+    expect(args.p_expected_version_no).toBe(1);
+    expect(args.p_lifecycle).toBe("deleted");
+
+    const v2 = await expenseEnvelopeFromArgs(args, {
+      versionNo: 2,
+      lifecycle: "deleted",
+      participantUserIds: SORTED_IDS,
+    });
+    const opened = await openExpenseMoney(v2, epochKey, account.identityPublicRaw);
+    expect(opened.signatureValid).toBe(true);
+    expect(opened.moneyJson).toBe(moneyJson);
+    expect(await verifyExpenseChain([v1, v2])).toBe(true);
+  });
+
+  it("restore reuses the deleted money byte-equal under lifecycle active", async () => {
+    await seedExpenseAtVersion1();
+    const entry = state.expenses.get(EXPENSE);
+    if (!entry?.current) throw new Error("seed missing");
+    const moneyJson = entry.current.moneyJson;
+    entry.current = { ...entry.current, lifecycle: "deleted" };
+
+    await appendExpenseRestore({ expenseId: EXPENSE, groupId: GROUP });
+
+    const args = lastCallArgs();
+    expect(args.p_lifecycle).toBe("active");
+    const v2 = await expenseEnvelopeFromArgs(args, {
+      versionNo: 2,
+      lifecycle: "active",
+      participantUserIds: SORTED_IDS,
+    });
+    const opened = await openExpenseMoney(v2, epochKey, account.identityPublicRaw);
+    expect(opened.moneyJson).toBe(moneyJson);
+  });
+
+  it("refuses a locally invalid edit without calling the RPC", async () => {
+    await seedExpenseAtVersion1();
+    const entry = state.expenses.get(EXPENSE);
+    if (!entry?.current) throw new Error("seed missing");
+    entry.creatorId = OTHER;
+    entry.current = {
+      ...entry.current,
+      participantUserIds: [OTHER],
+      money: {
+        ...entry.current.money,
+        participants: [{ kind: "user", userId: OTHER }],
+        shares: [1000],
+      },
+    };
+
+    vi.mocked(rpc).mockClear();
+    vi.mocked(syncGroupLedgerThrough).mockClear();
+
+    await expect(
+      appendExpenseEdit({
+        expenseId: EXPENSE,
+        groupId: GROUP,
+        header: HEADER,
+        payload: PAYLOAD,
+      }),
+    ).rejects.toMatchObject({ code: "invalid_payload", cause: "editor_not_allowed" });
+    expect(vi.mocked(rpc).mock.calls).toHaveLength(0);
+    expect(vi.mocked(syncGroupLedgerThrough).mock.calls).toHaveLength(0);
+  });
+
+  it("refuses a settlement overpay without the flag and passes a covered one", async () => {
+    state.rawNets.set(`user:${ME}`, -500);
+    state.rawNets.set(`user:${OTHER}`, 500);
+
+    await expect(
+      appendSettlement({
+        groupId: GROUP,
+        settlementId: SETTLEMENT,
+        operationId: OPERATION,
+        fromKind: "user",
+        fromId: ME,
+        toUserId: OTHER,
+        amountCents: 600,
+        allowOverpay: false,
+      }),
+    ).rejects.toMatchObject({ code: "invalid_payload", cause: "settlement_overpay" });
+    expect(vi.mocked(rpc).mock.calls).toHaveLength(0);
+
+    const ack = await appendSettlement({
+      groupId: GROUP,
+      settlementId: SETTLEMENT,
+      operationId: OPERATION,
+      fromKind: "user",
+      fromId: ME,
+      toUserId: OTHER,
+      amountCents: 500,
+      allowOverpay: false,
+    });
+    expect(ack).toEqual({ settlementId: SETTLEMENT, ledgerVersion: 8, eventId: 42 });
+
+    const args = lastCallArgs();
+    expect(args.p_from_kind).toBe("user");
+    expect(args.p_operation_id).toBe(OPERATION);
+    const envelope = settlementEnvelopeFromArgs(args);
+    const opened = await openSettlement(envelope, epochKey, account.identityPublicRaw);
+    expect(opened.signatureValid).toBe(true);
+    expect(opened.money).toEqual({ v: 1, amountCents: 500, allowOverpay: false });
+  });
+
+  it("signs a settlement void for an unvoided settlement", async () => {
+    state.settlements.set(SETTLEMENT, {
+      settlementId: SETTLEMENT,
+      operationId: OPERATION,
+      fromKind: "user",
+      fromId: ME,
+      toUserId: OTHER,
+      authorId: ME,
+      amountCents: 500,
+      allowOverpay: false,
+      valid: true,
+      voided: false,
+    });
+
+    const ack = await appendSettlementVoid({ groupId: GROUP, settlementId: SETTLEMENT });
+    expect(ack).toEqual({ ledgerVersion: 9, eventId: 43 });
+
+    const args = lastCallArgs();
+    expect(Object.keys(args).sort()).toEqual([
+      "p_author_generation",
+      "p_settlement_id",
+      "p_signature",
+    ]);
+    const envelope: SettlementVoidEnvelope = {
+      kind: "settlement_void",
+      seq: 1,
+      groupId: GROUP,
+      settlementId: SETTLEMENT,
+      authorId: account.userId,
+      authorGeneration: account.generation,
+      createdAt: new Date().toISOString(),
+      signature: fromPgBytea(args.p_signature as string),
+    };
+    expect(await verifySettlementVoid(envelope, account.identityPublicRaw)).toBe(true);
+  });
+
+  it("syncs before validating and waits for its own fact after the ack", async () => {
+    await appendNewExpense({
+      ...newExpense(),
+      header: HEADER,
+      payload: PAYLOAD,
+      assignmentRoomId: null,
+      receiptAccessKey: null,
+    });
+
+    expect(vi.mocked(syncGroupLedger).mock.calls).toEqual([[GROUP]]);
+    expect(vi.mocked(syncGroupLedger).mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(rpc).mock.invocationCallOrder[0],
+    );
+    expect(vi.mocked(syncGroupLedgerThrough).mock.calls).toEqual([[GROUP, 7]]);
+  });
+
+  it("refuses to write into a group whose fold is blocked", async () => {
+    vi.mocked(syncGroupLedger).mockResolvedValue(fakeLedger(state, 3));
+    await expect(
+      appendNewExpense({ ...newExpense(), header: HEADER, payload: PAYLOAD, assignmentRoomId: null, receiptAccessKey: null }),
+    ).rejects.toMatchObject({ code: "group_locked" });
+    expect(vi.mocked(rpc).mock.calls).toHaveLength(0);
+  });
+
+  it("rejects a malformed receipt key before any I/O", async () => {
+    await expect(
+      appendNewExpense({ ...newExpense(), header: HEADER, payload: PAYLOAD, assignmentRoomId: null, receiptAccessKey: "1234 5678" }),
+    ).rejects.toMatchObject({ code: "invalid_argument" });
+    expect(vi.mocked(syncGroupLedger).mock.calls).toHaveLength(0);
+    expect(vi.mocked(rpc).mock.calls).toHaveLength(0);
+  });
+
+  it("reports fact_rejected when its own fact folds invalid", async () => {
+    const folded = baseState();
+    folded.lastSeq = 7;
+    folded.expenses.set(EXPENSE, {
+      creatorId: null,
+      v1AssignmentRoomId: null,
+      lastVersionNo: 1,
+      versions: [{ versionNo: 1, valid: false, lifecycle: "active" }],
+      current: null,
+      invalidLatest: true,
+      unsupported: false,
+    });
+    vi.mocked(syncGroupLedgerThrough).mockResolvedValue(fakeLedger(folded));
+    await expect(
+      appendNewExpense({ ...newExpense(), header: HEADER, payload: PAYLOAD, assignmentRoomId: null, receiptAccessKey: null }),
+    ).rejects.toMatchObject({ code: "fact_rejected" });
+  });
+
+  it("edits after an invalid latest version using the last stored slot and hash", async () => {
+    const { envelope: v1 } = await seedExpenseAtVersion1();
+    const entry = state.expenses.get(EXPENSE);
+    if (!entry) throw new Error("seed missing");
+    entry.lastVersionNo = 2;
+    entry.versions = [...entry.versions, { versionNo: 2, valid: false, lifecycle: "active" }];
+    entry.invalidLatest = true;
+    const v2Invalid = { ...v1, versionNo: 2, prevHash: v1.versionHash, versionHash: randomBytes(32) };
+    vi.mocked(loadExpenseEnvelopes).mockResolvedValue([v1, v2Invalid]);
+    vi.mocked(rpc).mockClear();
+
+    await appendExpenseEdit({ expenseId: EXPENSE, groupId: GROUP, header: HEADER, payload: PAYLOAD });
+
+    const args = lastCallArgs();
+    expect(args.p_version_no).toBe(3);
+    expect(args.p_expected_version_no).toBe(2);
+    expect(args.p_prev_hash).toBe(toPgBytea(v2Invalid.versionHash));
+  });
+
+  it("throws unauthenticated without an account and group_locked without the epoch key", async () => {
+    useKeyStore.getState().setAccount(null);
+    await expect(
+      appendNewExpense({
+        ...newExpense(),
+        header: HEADER,
+        payload: PAYLOAD,
+        assignmentRoomId: null,
+        receiptAccessKey: null,
+      }),
+    ).rejects.toMatchObject({ code: "unauthenticated" });
+    expect(vi.mocked(rpc).mock.calls).toHaveLength(0);
+
+    useKeyStore.getState().setAccount(account);
+    vi.mocked(currentEpochKey).mockRejectedValue(new LedgerError("group_locked"));
+    await expect(
+      appendNewExpense({
+        ...newExpense(),
+        header: HEADER,
+        payload: PAYLOAD,
+        assignmentRoomId: null,
+        receiptAccessKey: null,
+      }),
+    ).rejects.toMatchObject({ code: "group_locked" });
+    expect(vi.mocked(rpc).mock.calls).toHaveLength(0);
+  });
+
+  it("refuses edits whose cached envelopes do not reach the current version", async () => {
+    await seedExpenseAtVersion1();
+    vi.mocked(loadExpenseEnvelopes).mockResolvedValue([]);
+    vi.mocked(rpc).mockClear();
+
+    await expect(
+      appendExpenseEdit({
+        expenseId: EXPENSE,
+        groupId: GROUP,
+        header: HEADER,
+        payload: PAYLOAD,
+      }),
+    ).rejects.toMatchObject({ code: "stale_version" });
+    expect(vi.mocked(rpc).mock.calls).toHaveLength(0);
+  });
+});
