@@ -298,6 +298,19 @@ describe.skipIf(!isIntegrationTestReady)("committed epoch proofs", () => {
         creator_generation: generation,
         created_by: ana.id,
       });
+      const state = await rpcOk<{ epochs: unknown[] }>(authenticateAs(ana), "get_group_keyring_state", {
+        p_group_id: groupId,
+      });
+      expect(state.epochs).toEqual([
+        {
+          groupId,
+          epoch: 1,
+          creatorId: ana.id,
+          creatorGeneration: generation,
+          commitment: toPgBytea(proof.commitment),
+          signature: toPgBytea(proof.signature),
+        },
+      ]);
     });
 
     it("sets epoch 1 and records the invitation event under the returned id", async () => {
