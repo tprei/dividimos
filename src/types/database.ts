@@ -2636,6 +2636,12 @@ export type Database = {
         }
         Returns: Json
       }
+      get_group_keyring_proofs: {
+        Args: {
+          p_group_id: string
+        }
+        Returns: Json
+      }
       get_group_keyring_state: {
         Args: {
           p_group_id: string
@@ -2676,6 +2682,10 @@ export type Database = {
           p_before_id?: string
           p_limit?: number
         }
+        Returns: Json
+      }
+      get_my_keyring_proofs: {
+        Args: Record<PropertyKey, never>
         Returns: Json
       }
       get_my_keyring_state: {
@@ -2773,13 +2783,24 @@ export type Database = {
         }
         Returns: boolean
       }
-      initialize_group_keyring: {
-        Args: {
-          p_group_id: string
-          p_wraps: Json
-        }
-        Returns: undefined
-      }
+      initialize_group_keyring:
+        | {
+            Args: {
+              p_group_id: string
+              p_wraps: Json
+            }
+            Returns: undefined
+          }
+        | {
+            Args: {
+              p_group_id: string
+              p_wraps: Json
+              p_commitment: string
+              p_signature: string
+              p_creator_generation: number
+            }
+            Returns: undefined
+          }
       invite_member:
         | {
             Args: {
@@ -3150,14 +3171,26 @@ export type Database = {
         }
         Returns: Json
       }
-      rotate_group_epoch: {
-        Args: {
-          p_group_id: string
-          p_expected_epoch: number
-          p_wraps: Json
-        }
-        Returns: Json
-      }
+      rotate_group_epoch:
+        | {
+            Args: {
+              p_group_id: string
+              p_expected_epoch: number
+              p_wraps: Json
+            }
+            Returns: Json
+          }
+        | {
+            Args: {
+              p_group_id: string
+              p_expected_epoch: number
+              p_wraps: Json
+              p_commitment: string
+              p_signature: string
+              p_creator_generation: number
+            }
+            Returns: Json
+          }
       send_message: {
         Args: {
           p_client_id: string

@@ -3,6 +3,9 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import {
   authenticateAs,
+  createExpense,
+  createGroup,
+  createGroupWithMembers,
   createTestUsers,
   expectRpcError,
   registerTestKeys,
@@ -46,11 +49,16 @@ function pgBytes(length: number): string {
   return toPgBytea(randomBytes(length));
 }
 
-async function signedProof(input: { creatorId: string; groupId: string; creatorGeneration: number }): Promise<EpochProof> {
+async function signedProof(input: {
+  creatorId: string;
+  groupId: string;
+  creatorGeneration: number;
+  epoch?: number;
+}): Promise<EpochProof> {
   const identity = await generateIdentityKeyPair();
   return makeEpochProof({
     groupId: input.groupId,
-    epoch: 1,
+    epoch: input.epoch ?? 1,
     creatorId: input.creatorId,
     creatorGeneration: input.creatorGeneration,
     raw: randomBytes(32),
@@ -116,6 +124,128 @@ async function directMessage(actor: TestUser, invitee: TestUser): Promise<string
     ...wireProof(await signedProof({ creatorId: actor.id, groupId, creatorGeneration: generation })),
   });
   return ack.groupId;
+}
+
+type WireProof = {
+  groupId: string;
+  epoch: number;
+  creatorId: string;
+  creatorGeneration: number;
+  commitment: string;
+  signature: string;
+};
+
+type GroupState = { current_epoch: number | null; rotation_required: boolean; epochs: number };
+
+type KeyringInput = { actor: TestUser; groupId: string; epoch: number; wrapped: TestUser[] };
+
+function wireOf(proof: EpochProof): WireProof {
+  return {
+    groupId: proof.groupId,
+    epoch: proof.epoch,
+    creatorId: proof.creatorId,
+    creatorGeneration: proof.creatorGeneration,
+    commitment: toPgBytea(proof.commitment),
+    signature: toPgBytea(proof.signature),
+  };
+}
+
+function groupProofs(client: SupabaseClient, groupId: string): Promise<WireProof[]> {
+  return rpcOk<WireProof[]>(client, "get_group_keyring_proofs", { p_group_id: groupId });
+}
+
+async function rpcVoid(client: SupabaseClient, fn: string, args: Record<string, unknown>): Promise<void> {
+  const { error } = (await client.rpc(fn, args)) as RpcResult<unknown>;
+  if (error) throw new Error(`${fn} failed: ${error.message}`);
+}
+
+function rotateErrorCode(client: SupabaseClient, args: Record<string, unknown>): Promise<string> {
+  return rpcErrorCode(client, "rotate_group_epoch", { p_expected_epoch: 1, ...args });
+}
+
+async function execSql(sql: string, params: unknown[]): Promise<void> {
+  await withPg((db) => db.query(sql, params));
+}
+
+async function guestIdOf(expenseId: string): Promise<string> {
+  const result = await withPg((db) =>
+    db.query<{ id: string }>(
+      "select id from public.guests where expense_id = $1 order by id limit 1",
+      [expenseId],
+    ),
+  );
+  const [guest] = result.rows;
+  if (guest === undefined) throw new Error(`expense ${expenseId} has no guests`);
+  return guest.id;
+}
+
+async function inviteLinkStates(groupId: string): Promise<{ is_active: boolean; cleared: boolean }[]> {
+  const result = await withPg((db) =>
+    db.query<{ is_active: boolean; cleared: boolean }>(
+      "select is_active, sealed_keyring is null as cleared from public.group_invite_links where group_id = $1",
+      [groupId],
+    ),
+  );
+  return result.rows;
+}
+
+function claimTokenCount(groupId: string): Promise<number> {
+  return countRows(
+    "select count(*) from guest_credentials.claim_tokens ct join public.guests g on g.id = ct.guest_id " +
+      "join public.expenses e on e.id = g.expense_id where e.group_id = $1",
+    [groupId],
+  );
+}
+
+async function rekeyUser(user: TestUser): Promise<void> {
+  await execSql(
+    "update public.account_keys set superseded_at = now() where user_id = $1 and superseded_at is null",
+    [user.id],
+  );
+  await execSql(
+    "insert into public.account_keys (user_id, generation, identity_public_key, encryption_public_key) " +
+      "values ($1, 2, extensions.gen_random_bytes(32), extensions.gen_random_bytes(32))",
+    [user.id],
+  );
+}
+
+async function groupState(groupId: string): Promise<GroupState> {
+  const result = await withPg((db) =>
+    db.query<GroupState>(
+      "select g.current_epoch, g.rotation_required_at is not null as rotation_required, " +
+        "(select count(*)::int from public.group_epochs e where e.group_id = g.id) as epochs " +
+        "from public.groups g where g.id = $1",
+      [groupId],
+    ),
+  );
+  return result.rows[0];
+}
+
+async function keyringArgs(input: KeyringInput): Promise<{ args: Record<string, unknown>; proof: EpochProof }> {
+  const { actor, groupId, epoch, wrapped } = input;
+  const creatorGeneration = await registerTestKeys(actor);
+  const proof = await signedProof({ creatorId: actor.id, groupId, creatorGeneration, epoch });
+  const wraps = await testWraps(wrapped, [epoch]);
+  return { args: { p_group_id: groupId, p_wraps: wraps, ...wireProof(proof) }, proof };
+}
+
+async function initializedGroup(owner: TestUser, invitee: TestUser): Promise<{ groupId: string; proof: EpochProof }> {
+  const { groupId } = await createGroup(owner, "Comprometido", [invitee.id]);
+  const { args, proof } = await keyringArgs({ actor: owner, groupId, epoch: 1, wrapped: [owner, invitee] });
+  await rpcVoid(authenticateAs(owner), "initialize_group_keyring", args);
+  return { groupId, proof };
+}
+
+async function mixedGroup(owner: TestUser, invitee: TestUser): Promise<{ groupId: string; committed: EpochProof[] }> {
+  const wrapped = [owner, invitee];
+  const { groupId } = await createGroup(owner, "Mista", [invitee.id]);
+  const client = authenticateAs(owner);
+  await rpcVoid(client, "initialize_group_keyring", { p_group_id: groupId, p_wraps: await testWraps(wrapped, [1]) });
+  const second = await keyringArgs({ actor: owner, groupId, epoch: 2, wrapped });
+  await rpcVoid(client, "rotate_group_epoch", { ...second.args, p_expected_epoch: 1 });
+  const third = await keyringArgs({ actor: owner, groupId, epoch: 3, wrapped });
+  await rpcVoid(client, "rotate_group_epoch", { ...third.args, p_expected_epoch: 2 });
+  return { groupId, committed: [second.proof, third.proof] };
 }
 
 describe.skipIf(!isIntegrationTestReady)("committed epoch proofs", () => {
@@ -393,6 +523,298 @@ describe.skipIf(!isIntegrationTestReady)("committed epoch proofs", () => {
 
       expect(message).toMatch(/permission denied/i);
       expect(await directMessageCount(ana, bruno)).toBe(0);
+    });
+  });
+
+  describe("initialize_group_keyring", () => {
+    it("stores the creator's proof with the epoch-1 keyring", async () => {
+      const [ana, bruno] = await createTestUsers(2);
+      const groupId = await createGroupWithMembers(ana, [bruno]);
+      const { args, proof } = await keyringArgs({ actor: ana, groupId, epoch: 1, wrapped: [ana, bruno] });
+
+      await rpcVoid(authenticateAs(ana), "initialize_group_keyring", args);
+
+      expect(await groupState(groupId)).toEqual({ current_epoch: 1, rotation_required: false, epochs: 1 });
+      expect(await groupProofs(authenticateAs(bruno), groupId)).toEqual([wireOf(proof)]);
+    });
+
+    it("refuses a caller outside the group", async () => {
+      const [ana, bruno, carla] = await createTestUsers(3);
+      const groupId = await createGroupWithMembers(ana, [bruno]);
+      const { args } = await keyringArgs({ actor: carla, groupId, epoch: 1, wrapped: [ana, bruno] });
+
+      expect(await rpcErrorCode(authenticateAs(carla), "initialize_group_keyring", args)).toBe("not_a_member");
+      expect(await groupState(groupId)).toEqual({ current_epoch: null, rotation_required: false, epochs: 0 });
+    });
+
+    it("refuses a group that already has a keyring", async () => {
+      const [ana, bruno] = await createTestUsers(2);
+      const { groupId } = await initializedGroup(ana, bruno);
+      const { args } = await keyringArgs({ actor: ana, groupId, epoch: 1, wrapped: [ana, bruno] });
+
+      expect(await rpcErrorCode(authenticateAs(ana), "initialize_group_keyring", args)).toBe("keyring_exists");
+      expect(await groupState(groupId)).toEqual({ current_epoch: 1, rotation_required: false, epochs: 1 });
+    });
+
+    it.each([
+      { code: "invalid_argument", label: "a null group", override: { p_group_id: null } },
+      { code: "invalid_argument", label: "a null commitment", override: { p_commitment: null } },
+      { code: "invalid_argument", label: "a 31-byte commitment", override: { p_commitment: pgBytes(31) } },
+      { code: "invalid_argument", label: "a 63-byte signature", override: { p_signature: pgBytes(63) } },
+      { code: "invalid_argument", label: "creator generation 0", override: { p_creator_generation: 0 } },
+      { code: "invalid_argument", label: "wraps that are not an array", override: { p_wraps: {} } },
+      { code: "invalid_argument", label: "an empty wraps array", override: { p_wraps: [] } },
+      {
+        code: "invalid_argument",
+        label: "a malformed wrap",
+        override: { p_wraps: [{ epoch: 1, recipientId: "nope", recipientGeneration: 1 }] },
+      },
+      { code: "stale_account_key", label: "a stale creator generation", override: { p_creator_generation: 2 } },
+    ])("refuses $label when initializing", async ({ code, override }) => {
+      const [ana, bruno] = await createTestUsers(2);
+      const groupId = await createGroupWithMembers(ana, [bruno]);
+      const { args } = await keyringArgs({ actor: ana, groupId, epoch: 1, wrapped: [ana, bruno] });
+
+      const message = await rpcErrorCode(authenticateAs(ana), "initialize_group_keyring", { ...args, ...override });
+
+      expect(message).toBe(code);
+      expect(await groupState(groupId)).toEqual({ current_epoch: null, rotation_required: false, epochs: 0 });
+    });
+
+    it("refuses a member without account keys", async () => {
+      const [ana, bruno] = await createTestUsers(2);
+      const groupId = await createGroupWithMembers(ana, [bruno]);
+      const { args } = await keyringArgs({ actor: ana, groupId, epoch: 1, wrapped: [ana] });
+
+      expect(await rpcErrorCode(authenticateAs(ana), "initialize_group_keyring", args)).toBe("recipient_has_no_keys");
+      expect(await groupState(groupId)).toEqual({ current_epoch: null, rotation_required: false, epochs: 0 });
+    });
+
+    it("refuses wraps that miss a member", async () => {
+      const [ana, bruno] = await createTestUsers(2);
+      const groupId = await createGroupWithMembers(ana, [bruno]);
+      await registerTestKeys(bruno);
+      const { args } = await keyringArgs({ actor: ana, groupId, epoch: 1, wrapped: [ana] });
+
+      expect(await rpcErrorCode(authenticateAs(ana), "initialize_group_keyring", args)).toBe("incomplete_wraps");
+      expect(await groupState(groupId)).toEqual({ current_epoch: null, rotation_required: false, epochs: 0 });
+    });
+
+    it("accepts wraps sealed to a superseded recipient generation", async () => {
+      const [ana, bruno] = await createTestUsers(2);
+      const groupId = await createGroupWithMembers(ana, [bruno]);
+      const { args } = await keyringArgs({ actor: ana, groupId, epoch: 1, wrapped: [ana, bruno] });
+      await rekeyUser(bruno);
+
+      await rpcVoid(authenticateAs(ana), "initialize_group_keyring", args);
+      expect(await groupState(groupId)).toEqual({ current_epoch: 1, rotation_required: false, epochs: 1 });
+    });
+  });
+
+  describe("rotate_group_epoch", () => {
+    it("stores the next epoch's proof and clears the rotation flag", async () => {
+      const [ana, bruno] = await createTestUsers(2);
+      const { groupId, proof: first } = await initializedGroup(ana, bruno);
+      await execSql("update public.groups set rotation_required_at = now() where id = $1", [groupId]);
+      const { args, proof } = await keyringArgs({ actor: ana, groupId, epoch: 2, wrapped: [ana, bruno] });
+
+      const result = await rpcOk<{ epoch: number }>(authenticateAs(ana), "rotate_group_epoch", {
+        ...args,
+        p_expected_epoch: 1,
+      });
+
+      expect(result).toEqual({ epoch: 2 });
+      expect(await groupState(groupId)).toEqual({ current_epoch: 2, rotation_required: false, epochs: 2 });
+      expect(await groupProofs(authenticateAs(bruno), groupId)).toEqual([wireOf(first), wireOf(proof)]);
+    });
+
+    it("refuses a caller outside the group", async () => {
+      const [ana, bruno, carla] = await createTestUsers(3);
+      const { groupId } = await initializedGroup(ana, bruno);
+      const { args } = await keyringArgs({ actor: carla, groupId, epoch: 2, wrapped: [ana, bruno] });
+
+      expect(await rotateErrorCode(authenticateAs(carla), args)).toBe("not_a_member");
+      expect(await groupState(groupId)).toMatchObject({ current_epoch: 1, epochs: 1 });
+    });
+
+    it.each([
+      { code: "invalid_argument", label: "a null group", override: { p_group_id: null } },
+      { code: "invalid_argument", label: "a null expected epoch", override: { p_expected_epoch: null } },
+      { code: "invalid_argument", label: "a 31-byte commitment", override: { p_commitment: pgBytes(31) } },
+      { code: "invalid_argument", label: "an empty wraps array", override: { p_wraps: [] } },
+      { code: "stale_epoch", label: "a stale expected epoch", override: { p_expected_epoch: 2 } },
+      { code: "stale_account_key", label: "a stale creator generation", override: { p_creator_generation: 2 } },
+    ])("refuses $label when rotating", async ({ code, override }) => {
+      const [ana, bruno] = await createTestUsers(2);
+      const { groupId } = await initializedGroup(ana, bruno);
+      const { args } = await keyringArgs({ actor: ana, groupId, epoch: 2, wrapped: [ana, bruno] });
+
+      expect(await rotateErrorCode(authenticateAs(ana), { ...args, ...override })).toBe(code);
+      expect(await groupState(groupId)).toMatchObject({ current_epoch: 1, epochs: 1 });
+    });
+
+    it("refuses rotation of a group without a keyring", async () => {
+      const [ana, bruno] = await createTestUsers(2);
+      const groupId = await createGroupWithMembers(ana, [bruno]);
+      const { args } = await keyringArgs({ actor: ana, groupId, epoch: 2, wrapped: [ana, bruno] });
+
+      expect(await rotateErrorCode(authenticateAs(ana), args)).toBe("stale_epoch");
+      expect(await groupState(groupId)).toEqual({ current_epoch: null, rotation_required: false, epochs: 0 });
+    });
+
+    it("refuses rotation at the epoch limit", async () => {
+      const [ana, bruno] = await createTestUsers(2);
+      const { groupId } = await initializedGroup(ana, bruno);
+      await execSql("update public.groups set current_epoch = 1000 where id = $1", [groupId]);
+      const { args } = await keyringArgs({ actor: ana, groupId, epoch: 1001, wrapped: [ana, bruno] });
+
+      expect(await rotateErrorCode(authenticateAs(ana), { ...args, p_expected_epoch: 1000 })).toBe("epoch_limit");
+      expect(await groupState(groupId)).toMatchObject({ current_epoch: 1000, epochs: 1 });
+    });
+
+    it("refuses rotation once the daily budget is spent", async () => {
+      const [ana, bruno] = await createTestUsers(2);
+      const { groupId } = await initializedGroup(ana, bruno);
+      await execSql(
+        "select public.increment_rate_limit('keyring.rotate', $1, 12, 86400) from generate_series(1, 12)",
+        [groupId],
+      );
+      const { args } = await keyringArgs({ actor: ana, groupId, epoch: 2, wrapped: [ana, bruno] });
+
+      expect(await rotateErrorCode(authenticateAs(ana), args)).toBe("rotate_rate_limited");
+      expect(await groupState(groupId)).toMatchObject({ current_epoch: 1, epochs: 1 });
+    });
+
+    it("refuses a creator whose account keys were superseded", async () => {
+      const [ana, bruno] = await createTestUsers(2);
+      const { groupId } = await initializedGroup(ana, bruno);
+      const { args } = await keyringArgs({ actor: ana, groupId, epoch: 2, wrapped: [ana, bruno] });
+      await execSql("update public.account_keys set superseded_at = now() where user_id = $1", [ana.id]);
+
+      expect(await rotateErrorCode(authenticateAs(ana), args)).toBe("no_account_keys");
+    });
+
+    it("refuses a recipient whose account keys were superseded", async () => {
+      const [ana, bruno] = await createTestUsers(2);
+      const { groupId } = await initializedGroup(ana, bruno);
+      await execSql("update public.account_keys set superseded_at = now() where user_id = $1", [bruno.id]);
+      const { args } = await keyringArgs({ actor: ana, groupId, epoch: 2, wrapped: [ana] });
+
+      expect(await rotateErrorCode(authenticateAs(ana), args)).toBe("recipient_has_no_keys");
+      expect(await groupState(groupId)).toMatchObject({ current_epoch: 1, epochs: 1 });
+    });
+
+    it("refuses wraps that miss a member", async () => {
+      const [ana, bruno] = await createTestUsers(2);
+      const { groupId } = await initializedGroup(ana, bruno);
+      const { args } = await keyringArgs({ actor: ana, groupId, epoch: 2, wrapped: [ana] });
+
+      expect(await rotateErrorCode(authenticateAs(ana), args)).toBe("incomplete_wraps");
+      expect(await groupState(groupId)).toMatchObject({ current_epoch: 1, epochs: 1 });
+    });
+
+    it("refuses wraps sealed to an unregistered recipient generation", async () => {
+      const [ana, bruno] = await createTestUsers(2);
+      const { groupId } = await initializedGroup(ana, bruno);
+      const { args } = await keyringArgs({ actor: ana, groupId, epoch: 2, wrapped: [ana, bruno] });
+      const stale = (await testWraps([ana, bruno], [2])).map((wrap) => ({ ...wrap, recipientGeneration: 2 }));
+
+      expect(await rotateErrorCode(authenticateAs(ana), { ...args, p_wraps: stale })).toBe("incomplete_wraps");
+      expect(await groupState(groupId)).toMatchObject({ current_epoch: 1, epochs: 1 });
+    });
+
+    it("rotates to a registered superseded generation and leaves the active generation pending", async () => {
+      const [ana, bruno] = await createTestUsers(2);
+      const { groupId } = await initializedGroup(ana, bruno);
+      const { args } = await keyringArgs({ actor: ana, groupId, epoch: 2, wrapped: [ana, bruno] });
+      await rekeyUser(bruno);
+
+      const client = authenticateAs(ana);
+      expect(await rpcOk<{ epoch: number }>(
+        client,
+        "rotate_group_epoch",
+        { ...args, p_expected_epoch: 1 },
+      )).toEqual({ epoch: 2 });
+      expect(await groupState(groupId)).toMatchObject({ current_epoch: 2, epochs: 2 });
+      const state = await rpcOk<{ pending: { groupId: string; userId: string; generation: number }[] }>(
+        client,
+        "get_my_keyring_state",
+        {},
+      );
+      expect(state.pending).toContainEqual({ groupId, userId: bruno.id, generation: 2 });
+    });
+
+    it("deactivates invite links, clears their sealed keyrings, and invalidates guest claim tokens", async () => {
+      const [ana, bruno] = await createTestUsers(2);
+      const groupId = await createGroupWithMembers(ana, [bruno]);
+      const expense = await createExpense(bruno, {
+        groupId,
+        totalCents: 10000,
+        payload: {
+          items: [],
+          participants: [
+            { kind: "user", userId: bruno.id },
+            { kind: "guest", displayName: "Cobrador" },
+          ],
+          shares: [5000, 5000],
+          payers: [{ participantIndex: 0, amountCents: 10000 }],
+          itemAssignments: null,
+        },
+      });
+      const { args: first } = await keyringArgs({ actor: ana, groupId, epoch: 1, wrapped: [ana, bruno] });
+      await rpcVoid(authenticateAs(ana), "initialize_group_keyring", first);
+      await rpcVoid(authenticateAs(bruno), "create_guest_claim_token", {
+        p_guest_id: await guestIdOf(expense.expenseId),
+        p_sealed_keyring: pgBytes(64),
+      });
+      await rpcVoid(authenticateAs(ana), "create_invite_link", {
+        p_group_id: groupId,
+        p_sealed_keyring: pgBytes(64),
+      });
+      expect(await inviteLinkStates(groupId)).toEqual([{ is_active: true, cleared: false }]);
+      expect(await claimTokenCount(groupId)).toBe(1);
+
+      const { args: next } = await keyringArgs({ actor: ana, groupId, epoch: 2, wrapped: [ana, bruno] });
+      await rpcVoid(authenticateAs(ana), "rotate_group_epoch", { ...next, p_expected_epoch: 1 });
+      expect(await inviteLinkStates(groupId)).toEqual([{ is_active: false, cleared: true }]);
+      expect(await claimTokenCount(groupId)).toBe(0);
+    });
+  });
+
+  describe("keyring proof reads", () => {
+    it("returns committed proofs in epoch order and omits proof-free epochs", async () => {
+      const [ana, bruno, carla] = await createTestUsers(3);
+      const { groupId, committed } = await mixedGroup(ana, bruno);
+
+      expect(await groupProofs(authenticateAs(bruno), groupId)).toEqual(committed.map(wireOf));
+      const mine = await rpcOk<WireProof[]>(authenticateAs(bruno), "get_my_keyring_proofs", {});
+      expect(mine).toEqual(committed.map(wireOf));
+      expect(await rpcOk<WireProof[]>(authenticateAs(carla), "get_my_keyring_proofs", {})).toEqual([]);
+    });
+
+    it("refuses outsiders and a null group on group proof reads", async () => {
+      const [ana, bruno, carla] = await createTestUsers(3);
+      const { groupId } = await initializedGroup(ana, bruno);
+
+      const outsider = await rpcErrorCode(authenticateAs(carla), "get_group_keyring_proofs", { p_group_id: groupId });
+      const nullGroup = await rpcErrorCode(authenticateAs(ana), "get_group_keyring_proofs", { p_group_id: null });
+
+      expect(outsider).toBe("not_a_member");
+      expect(nullGroup).toBe("invalid_argument");
+    });
+  });
+
+  describe("keyring RPCs for anonymous callers", () => {
+    const groupId = crypto.randomUUID();
+    const proofArgs = { p_commitment: pgBytes(32), p_signature: pgBytes(64), p_creator_generation: 1 };
+
+    it.each([
+      { fn: "initialize_group_keyring", args: { p_group_id: groupId, p_wraps: [], ...proofArgs } },
+      { fn: "rotate_group_epoch", args: { p_group_id: groupId, p_expected_epoch: 1, p_wraps: [], ...proofArgs } },
+      { fn: "get_group_keyring_proofs", args: { p_group_id: groupId } },
+      { fn: "get_my_keyring_proofs", args: {} },
+    ])("denies anonymous callers of $fn", async ({ fn, args }) => {
+      expect(await rpcErrorCode(anonClient(), fn, args)).toMatch(/permission denied/i);
     });
   });
 });

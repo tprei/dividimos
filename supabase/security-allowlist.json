@@ -931,6 +931,26 @@
       "authenticated": false,
       "note": "Internal helper; checks the creator's active key generation before a committed epoch is stored."
     },
+    "public.initialize_group_keyring(p_group_id uuid, p_wraps jsonb, p_commitment bytea, p_signature bytea, p_creator_generation integer)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC creating the group's epoch-1 keyring with its committed epoch proof; wrap completeness and the creator's key generation are checked inside the function."
+    },
+    "public.rotate_group_epoch(p_group_id uuid, p_expected_epoch integer, p_wraps jsonb, p_commitment bytea, p_signature bytea, p_creator_generation integer)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC rotating the group keyring with its committed epoch proof; epoch, wrap completeness, rate limit, and the creator's key generation are checked inside the function."
+    },
+    "public.get_my_keyring_proofs()": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC; returns epoch proofs for the caller's invited or accepted groups only."
+    },
+    "public.get_group_keyring_proofs(p_group_id uuid)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC; membership is checked inside the function before returning the group's epoch proofs."
+    },
     "public.finalize_assignment_room(p_room_id uuid, p_expected_revision bigint, p_payload jsonb, p_wraps jsonb)": {
       "anon": false,
       "authenticated": true,
