@@ -476,6 +476,12 @@ export interface Conversation {
   readWatermark: ConversationReadWatermark | null;
 }
 
+export type LedgerPosition = { seq: number; versionNo: number | null };
+
+export type LedgerEvent = Omit<GroupEvent, "expenseTitle"> & { ledgerPosition: LedgerPosition | null };
+
+export type LedgerConversation = Omit<Conversation, "events"> & { events: LedgerEvent[] };
+
 export interface WireIssue {
   code: "invalid_wire";
   path: readonly (string | number)[];

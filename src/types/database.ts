@@ -2680,6 +2680,24 @@ export type Database = {
         }
         Returns: Json
       }
+      get_ledger_activity: {
+        Args: {
+          p_before_id: number
+          p_limit?: number
+        }
+        Returns: Json
+      }
+      get_ledger_conversation: {
+        Args: {
+          p_group_id: string
+          p_message_before_created_at?: string
+          p_message_before_id?: string
+          p_event_before_created_at?: string
+          p_event_before_id?: number
+          p_limit?: number
+        }
+        Returns: Json
+      }
       get_ledger_expense_context: {
         Args: {
           p_expense_id: string
@@ -2900,6 +2918,12 @@ export type Database = {
       ledger_chat_message_json: {
         Args: {
           p_message_id: string
+        }
+        Returns: Json
+      }
+      ledger_event_envelope_json: {
+        Args: {
+          p_event_id: number
         }
         Returns: Json
       }

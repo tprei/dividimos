@@ -916,6 +916,21 @@
       "authenticated": true,
       "note": "Accepted-membership check before a bounded batch of exact expense-version ciphertexts."
     },
+    "public.ledger_event_envelope_json(p_event_id bigint)": {
+      "anon": false,
+      "authenticated": false,
+      "note": "Internal event serializer exposing encrypted fact ids and the ledger position, never expense titles or amounts."
+    },
+    "public.get_ledger_activity(p_before_id bigint, p_limit integer)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Caller's accepted-group activity with encrypted fact ids only; same scope and cursor as get_activity."
+    },
+    "public.get_ledger_conversation(p_group_id uuid, p_message_before_created_at timestamp with time zone, p_message_before_id uuid, p_event_before_created_at timestamp with time zone, p_event_before_id bigint, p_limit integer)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Accepted membership is checked first; conversation page with encrypted fact ids under get_conversation_v2 cursors."
+    },
     "public.next_ledger_seq(p_group_id uuid)": {
       "anon": false,
       "authenticated": false,
