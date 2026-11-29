@@ -206,6 +206,7 @@ async function expenseEnvelopeFromArgs(
     schemaVersion: 1,
     lifecycle: input.lifecycle,
     participantUserIds: input.participantUserIds,
+    guestIds: Array.isArray(args.p_guest_ids) ? args.p_guest_ids : [],
     createdAt: new Date().toISOString(),
     moneyCt: fromPgBytea(args.p_money_ct as string),
     contentCt,

@@ -319,6 +319,7 @@ function unverifiedExpenseVersion(envelope: ExpenseEnvelope): DecryptedExpenseVe
     schemaVersion: envelope.schemaVersion,
     lifecycle: envelope.lifecycle,
     participantUserIds: envelope.participantUserIds,
+    guestIds: envelope.guestIds,
     money: null,
     moneyJson: null,
     signatureValid: false,

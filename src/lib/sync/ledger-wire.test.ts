@@ -91,6 +91,7 @@ async function sealChain(): Promise<SealedExpenseVersion[]> {
       schemaVersion: 1,
       lifecycle: "active",
       participantUserIds: [ALICE, BOB],
+      guestIds: [],
       createdAt: CREATED_AT,
     };
     const version = await sealExpenseVersion({
@@ -120,6 +121,7 @@ function expenseWire(sealed: SealedExpenseVersion): Record<string, unknown> {
     schemaVersion: sealed.schemaVersion,
     lifecycle: sealed.lifecycle,
     participantUserIds: sealed.participantUserIds,
+    guestIds: sealed.guestIds,
     createdAt: sealed.createdAt,
     moneyCt: toPgBytea(sealed.moneyCt),
     contentHash: toPgBytea(sealed.contentHash),

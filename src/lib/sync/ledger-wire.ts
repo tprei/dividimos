@@ -76,6 +76,7 @@ const EXPENSE_VERSION_FIELDS = [
   "schemaVersion",
   "lifecycle",
   "participantUserIds",
+  "guestIds",
   "moneyCt",
   "contentHash",
   "prevHash",
@@ -170,6 +171,8 @@ function decodeExpenseVersionFields(
   if (!lifecycle.ok) return lifecycle;
   const participantUserIds = arrayOf(raw.participantUserIds, [...path, "participantUserIds"], id);
   if (!participantUserIds.ok) return participantUserIds;
+  const guestIds = arrayOf(raw.guestIds, [...path, "guestIds"], id);
+  if (!guestIds.ok) return guestIds;
   const moneyCt = bytesField(raw, "moneyCt", path);
   if (!moneyCt.ok) return moneyCt;
   const contentHash = bytesField(raw, "contentHash", path);
@@ -192,6 +195,7 @@ function decodeExpenseVersionFields(
     schemaVersion: schemaVersion.value,
     lifecycle: lifecycle.value,
     participantUserIds: participantUserIds.value,
+    guestIds: guestIds.value,
     moneyCt: moneyCt.value,
     contentHash: contentHash.value,
     prevHash: prevHash.value,

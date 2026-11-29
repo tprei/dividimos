@@ -116,13 +116,13 @@ export function createActorWriter({ client, userId }: ActorSession, account: Act
       versionNo: (expectedVersionNo ?? 0) + 1, authorId: userId, authorGeneration: generation,
       epoch, schemaVersion: 1, lifecycle: write.kind === "lifecycle" ? write.lifecycle : "active" as const,
       participantUserIds: money.participants.flatMap((p) => p.kind === "user" ? [p.userId] : []).sort(),
+      guestIds: money.participants.flatMap((p) => p.kind === "guest" ? [p.guestId] : []).sort(),
       createdAt: new Date().toISOString(),
     };
     const sealed = await sealExpenseVersion({ metadata, money, content, epochKey: key, signingKey, prevHash });
     const args = expenseVersionArgs(sealed, {
       expectedVersionNo,
       clientId: write.kind === "create" ? write.input.clientId : undefined,
-      guestIds: money.participants.flatMap((p) => p.kind === "guest" ? [p.guestId] : []),
       receiptDigest: receipt === null ? undefined : await hmacSha256(account.receiptDigestKey, utf8(receipt)),
     });
     const send = async () => actorRpcValue(await client.rpc("append_expense_version", args), decodeExpenseAppendAck);

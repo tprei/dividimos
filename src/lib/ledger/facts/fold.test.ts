@@ -62,6 +62,7 @@ function versionFact(input: Partial<DecryptedExpenseVersion> & { money: MoneyV1 
     participantUserIds:
       input.participantUserIds ??
       (money === null ? [] : money.participants.flatMap((p) => (p.kind === "user" ? [p.userId] : []))),
+    guestIds: input.guestIds ?? money?.participants.flatMap((p) => p.kind === "guest" ? [p.guestId] : []).sort() ?? [],
     money,
     moneyJson: input.moneyJson ?? (money === null ? null : encodeMoneyV1(money)),
     signatureValid: input.signatureValid ?? true,

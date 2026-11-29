@@ -70,6 +70,7 @@ function versionFact(input: Partial<DecryptedExpenseVersion> = {}): DecryptedExp
     participantUserIds:
       input.participantUserIds ??
       (money === null ? [] : money.participants.flatMap((p) => (p.kind === "user" ? [p.userId] : []))),
+    guestIds: input.guestIds ?? money?.participants.flatMap((p) => p.kind === "guest" ? [p.guestId] : []).sort() ?? [],
     money,
     moneyJson:
       input.moneyJson !== undefined ? input.moneyJson : money === null ? null : encodeMoneyV1(money),
@@ -143,6 +144,11 @@ describe("validateExpenseVersion", () => {
     expect(
       validateExpenseVersion(acceptedPair(), versionFact({ participantUserIds: [BRUNO, ALICE] })),
     ).toEqual({ ok: true });
+  });
+
+  it("rejects unsigned guest routing that disagrees with the signed money", () => {
+    expect(validateExpenseVersion(acceptedPair(), versionFact({ guestIds: [uid(99)] })))
+      .toEqual(expectReason("guest_ids_mismatch"));
   });
 
   it("requires the author to be accepted and every user participant to be a member at seq", () => {

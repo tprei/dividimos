@@ -140,6 +140,7 @@ interface HistoryRow {
   prevHash: string;
   signature: string;
   participantUserIds: string[];
+  guestIds: string[];
 }
 
 function versionArgs(
@@ -715,26 +716,26 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger fact RPCs", () => {
         metadata: {
           kind: "expense_version", seq: 0, groupId, expenseId, lifecycle: "active",
           versionNo: input.versionNo, authorId: input.author.user.id, authorGeneration: 1, epoch: 1,
-          schemaVersion: 1, participantUserIds: input.participantUserIds, createdAt: new Date().toISOString(),
+          schemaVersion: 1, participantUserIds: input.participantUserIds, guestIds: [], createdAt: new Date().toISOString(),
         },
         epochKey, signingKey: input.author.signingKey, money, content, prevHash: input.prevHash,
       });
 
       const initial = await seal({ versionNo: 1, author: creator, prevHash: new Uint8Array(32), participantUserIds });
       await rpcOk(creator.client, "append_expense_version",
-        expenseVersionArgs(initial, { clientId: randomUUID(), guestIds: [] }));
+        expenseVersionArgs(initial, { clientId: randomUUID() }));
       const forged = await seal({
         versionNo: 2, author: creator, prevHash: initial.versionHash, participantUserIds: [creator.user.id],
       });
       forged.signature[0] ^= 1;
       forged.versionHash = await expenseVersionHash(forged);
       const forgedAck = await rpcOk<AppendVersionResult>(creator.client, "append_expense_version",
-        expenseVersionArgs(forged, { expectedVersionNo: 1, guestIds: [] }));
+        expenseVersionArgs(forged, { expectedVersionNo: 1 }));
       expect((await openExpenseMoney(forged, epochKey, creator.identity.publicRaw)).signatureValid).toBe(false);
 
       const repair = await seal({ versionNo: 3, author: editor, prevHash: forged.versionHash, participantUserIds });
       const ack = await rpcOk<AppendVersionResult>(editor.client, "append_expense_version",
-        expenseVersionArgs(repair, { expectedVersionNo: 2, guestIds: [] }));
+        expenseVersionArgs(repair, { expectedVersionNo: 2 }));
       expect(ack).toMatchObject({ expenseId, versionNo: 3, ledgerVersion: forgedAck.ledgerVersion + 1 });
       expect(ack.eventId).not.toBeNull();
       expect(await openExpenseMoney(repair, epochKey, editor.identity.publicRaw)).toMatchObject({ signatureValid: true, money });
@@ -1076,6 +1077,12 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger fact RPCs", () => {
       const otherGroup = await setupEncryptedGroup(alice, [bruno]);
       const participants = sortedIds([alice.id, bruno.id]);
       const guestId = randomUUID();
+      for (const guestIds of [[guestId, guestId], sortedIds([guestId, randomUUID()]).reverse(),
+        Array.from({ length: 49 }, () => randomUUID()).sort()]) {
+        await expect(expectRpcError(aliceClient.rpc("append_expense_version", versionArgs(groupId, {
+          participants, guestIds,
+        })))).resolves.toBe("invalid_argument");
+      }
 
       const created = await rpcOk<AppendVersionResult>(
         aliceClient,
@@ -1864,6 +1871,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger fact RPCs", () => {
           "epoch",
           "expenseId",
           "groupId",
+          "guestIds",
           "kind",
           "lifecycle",
           "moneyCt",
@@ -1881,6 +1889,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger fact RPCs", () => {
       expect(firstVersion.versionNo).toBe(1);
       expect(firstVersion.lifecycle).toBe("active");
       expect(firstVersion.participantUserIds).toEqual(participants);
+      expect(firstVersion.guestIds).toEqual([guestId]);
 
       const membershipFacts = page.facts.filter((fact) => fact.kind === "membership");
       const changes = membershipFacts.map((fact) => [fact.userId, fact.change]);

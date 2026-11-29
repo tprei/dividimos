@@ -70,6 +70,7 @@ function version(input: { groupId: string; expenseId: string; versionNo: number;
     kind: "expense_version", seq, groupId: input.groupId, expenseId: input.expenseId, versionNo: input.versionNo,
     authorId: ME, authorGeneration: 1, epoch: 1, schemaVersion: 1, lifecycle: "active",
     participantUserIds: input.money.participants.flatMap((p) => (p.kind === "user" ? [p.userId] : [])).sort(),
+    guestIds: input.money.participants.flatMap((p) => (p.kind === "guest" ? [p.guestId] : [])).sort(),
     money: input.money, moneyJson: encodeMoneyV1(input.money), signatureValid: true, createdAt: at(input.minute),
   };
 }

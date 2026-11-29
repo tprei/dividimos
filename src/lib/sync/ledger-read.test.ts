@@ -208,6 +208,7 @@ async function sealExpense(input: {
     schemaVersion: 1,
     lifecycle: "active",
     participantUserIds: [ME, OTHER],
+    guestIds: [],
     createdAt: CREATED_AT,
   };
   return sealExpenseVersion({
@@ -257,6 +258,7 @@ function expenseWireFact(sealed: SealedExpenseVersion): WireFactFixture {
     schemaVersion: sealed.schemaVersion,
     lifecycle: sealed.lifecycle,
     participantUserIds: sealed.participantUserIds,
+    guestIds: sealed.guestIds,
     createdAt: sealed.createdAt,
     moneyCt: toPgBytea(sealed.moneyCt),
     contentHash: toPgBytea(sealed.contentHash),
@@ -575,6 +577,7 @@ describe("ledger read", () => {
           schemaVersion: 1,
           lifecycle: "active",
           participantUserIds: [ME, OTHER],
+          guestIds: [],
           createdAt: CREATED_AT,
         },
         money: moneyFor([400, 600], 0),

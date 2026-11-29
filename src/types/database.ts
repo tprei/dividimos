@@ -1329,6 +1329,7 @@ export type Database = {
           epoch: number
           expense_id: string
           group_id: string
+          guest_ids: string[]
           lifecycle: Database["public"]["Enums"]["expense_status"]
           money_ct: string
           participant_user_ids: string[]
@@ -1348,6 +1349,7 @@ export type Database = {
           epoch: number
           expense_id: string
           group_id: string
+          guest_ids?: string[]
           lifecycle: Database["public"]["Enums"]["expense_status"]
           money_ct: string
           participant_user_ids: string[]
@@ -1367,6 +1369,7 @@ export type Database = {
           epoch?: number
           expense_id?: string
           group_id?: string
+          guest_ids?: string[]
           lifecycle?: Database["public"]["Enums"]["expense_status"]
           money_ct?: string
           participant_user_ids?: string[]

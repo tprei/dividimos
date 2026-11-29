@@ -66,6 +66,7 @@ function versionFact(
     schemaVersion: 1,
     lifecycle,
     participantUserIds: money === null ? [] : sortedParticipantUserIds(money),
+    guestIds: money?.participants.flatMap((p) => p.kind === "guest" ? [p.guestId] : []).sort() ?? [],
     money,
     moneyJson,
     signatureValid: true,

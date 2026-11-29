@@ -71,6 +71,7 @@ function version(input: {
     schemaVersion: input.schemaVersion ?? 1,
     lifecycle: input.lifecycle ?? "active",
     participantUserIds: input.money.participants.flatMap((p) => (p.kind === "user" ? [p.userId] : [])).sort(),
+    guestIds: input.money.participants.flatMap((p) => (p.kind === "guest" ? [p.guestId] : [])).sort(),
     money: input.money,
     moneyJson: encodeMoneyV1(input.money),
     signatureValid: true,
