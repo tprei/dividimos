@@ -1675,7 +1675,7 @@ WHERE (
         expect(message).toContain("counterparty_not_member");
       });
 
-      it("keeps the decliner's bill alive as a guest share and the others untouched", async () => {
+      it("keeps the decliner's bill active with their share and the others untouched", async () => {
         const [creator, invitee, other] = await createTestUsers(3);
         const { groupId } = await createGroup(creator, "Recusa", [invitee.id, other.id]);
         await acceptInvitation(other, groupId);
@@ -1706,34 +1706,20 @@ WHERE (
         });
         expect(statuses.get(withInvitee.expenseId)).toMatchObject({
           status: "active",
-          current_version_no: 2,
+          current_version_no: 1,
         });
         expect(statuses.get(withoutInvitee.expenseId)).toMatchObject({
           status: "active",
           current_version_no: 1,
         });
 
-        const converted = (
-          await withPg(async (pg) =>
-            pg.query<{
-              payload: { participants: Array<{ kind: string; userId?: string; displayName?: string }> };
-            }>(
-              "select payload from public.expense_versions where expense_id = $1 and version_no = 2",
-              [withInvitee.expenseId],
-            )
-          )
-        ).rows[0]?.payload?.participants;
-        expect(converted?.[0]).toEqual({ kind: "user", userId: creator.id });
-        expect(converted?.[1]?.kind).toBe("guest");
-        expect(converted?.[1]?.displayName).toBe(invitee.name);
-
         const balances = await getBalances(groupId);
-        expect(balances.some((row) => row.participant_id === invitee.id)).toBe(false);
         const netOf = (userId: string): number | undefined =>
           balances.find((row) => row.kind === "user" && row.participant_id === userId)?.net_cents;
         expect(netOf(creator.id)).toBe(5000);
         expect(netOf(other.id)).toBe(-3000);
-        expect(balances.find((row) => row.kind === "guest")?.net_cents).toBe(-2000);
+        expect(netOf(invitee.id)).toBe(-2000);
+        expect(balances.some((row) => row.kind === "guest")).toBe(false);
 
         const snapshot = await rpc<{ recentExpenses: Array<{ id: string; myShareCents: number }> }>(
           authenticateAs(creator),
@@ -1937,7 +1923,7 @@ WHERE (
         expect(await getBalances(legacyGroupId)).toHaveLength(0);
       });
 
-      it("refuses a decline that would leave a reinvited former member with a balance", async () => {
+      it("keeps a reinvited former member's decline a pure membership fact", async () => {
         const declineGroupId = await createGroupWithMembers(creator, [member], "Recusa");
         const billId = (
           await createExpense(creator, {
@@ -1969,24 +1955,20 @@ WHERE (
         );
         expect(acceptedErr).toBe("not_invited");
 
-        const err = await expectError(
-          clientMember.rpc("decline_invitation", { p_group_id: declineGroupId }),
-        );
-        expect(err).toBe("outstanding_balance");
+        const ack = await rpc<MutationAck>(clientMember, "decline_invitation", { p_group_id: declineGroupId });
+        expect(ack.groupId).toBe(declineGroupId);
 
         const { rows } = await withPg((pg) =>
-          pg.query<{ expense_status: string; member_status: string | null }>(
+          pg.query<{ expense_status: string; member_status: string | null; departures: number }>(
             "select e.status as expense_status, " +
-              "(select status::text from public.group_members where group_id = $1 and user_id = $3) as member_status " +
+              "(select status::text from public.group_members where group_id = $1 and user_id = $3) as member_status, " +
+              "(select count(*)::int from public.group_member_departures where group_id = $1 and user_id = $3) as departures " +
               "from public.expenses e where e.id = $2",
             [declineGroupId, billId, member.id],
           ),
         );
-        expect(rows[0]).toEqual({ expense_status: "active", member_status: "invited" });
+        expect(rows[0]).toEqual({ expense_status: "active", member_status: null, departures: 1 });
         expect(await getBalances(declineGroupId)).toHaveLength(0);
-
-        await acceptInvitation(member, declineGroupId);
-        await rpc<MutationAck>(clientMember, "leave_group", { p_group_id: declineGroupId });
       });
     });
   },

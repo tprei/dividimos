@@ -103,8 +103,8 @@ async function expenseState(
 describe.skipIf(!isIntegrationTestReady)(
   "former-member departure guard integration tests",
   () => {
-    describe("trap: invitation naming a departed member is declinable again", () => {
-      it("declines the payer invitee by converting their slot to a guest instead of voiding the bill", async () => {
+    describe("a pending invitation naming a departed member is declinable again", () => {
+      it("declines the payer invitee keeping their signed share on the bill", async () => {
         const [mallory, victim, frank] = await createTestUsers(3);
         const { groupId } = await createGroup(mallory, "Armadilha", [victim.id, frank.id]);
         await acceptInvitation(frank, groupId);
@@ -148,29 +148,23 @@ describe.skipIf(!isIntegrationTestReady)(
         );
         expect(victimMembership.rows[0].count).toBe(0);
         const balances = await getBalances(groupId);
-        expect(balances.find((row) => row.participant_id === victim.id)).toBeUndefined();
-        expect(balances.find((row) => row.participant_id === frank.id)).toBeUndefined();
+        expect(userNet(balances, victim.id)).toBe(-49999899);
         expect(userNet(balances, mallory.id)).toBe(49999899);
-        expect(
-          balances.filter((row) => row.kind === "guest").map((row) => row.net_cents).sort((a, b) => a - b),
-        ).toEqual([-49999999, 100]);
+        expect(balances.some((row) => row.kind === "guest")).toBe(false);
 
-        // The payer bill stayed alive: the decliner's slot became a guest,
-        // so the departed member's net never moved.
         const payerBill = await expenseState(billWithVictimAsPayer.expenseId);
-        expect(payerBill).toMatchObject({ status: "active", current_version_no: 2 });
-        const converted = (
+        expect(payerBill).toMatchObject({ status: "active", current_version_no: 1 });
+        const payerParticipants = (
           await withPg(async (pg) =>
             pg.query<{
               payload: { participants: Array<{ kind: string; userId?: string; displayName?: string }> };
             }>(
-              "select payload from public.expense_versions where expense_id = $1 and version_no = 2",
+              "select payload from public.expense_versions where expense_id = $1 and version_no = 1",
               [billWithVictimAsPayer.expenseId],
             )
           )
         ).rows[0]?.payload?.participants;
-        expect(converted?.[1]?.kind).toBe("guest");
-        expect(converted?.[1]?.displayName).toBe(victim.name);
+        expect(payerParticipants?.[1]).toEqual({ kind: "user", userId: victim.id });
       });
     });
 
@@ -264,8 +258,8 @@ describe.skipIf(!isIntegrationTestReady)(
       });
     });
 
-    describe("fresh pending invitee decline is unchanged", () => {
-      it("keeps the bill active as a guest share with no user row for the decliner", async () => {
+    describe("fresh pending invitee decline", () => {
+      it("keeps the bill active with the invitee's signed share", async () => {
         const [creator, invitee] = await createTestUsers(2);
         const { groupId } = await createGroup(creator, "Recusa simples", [invitee.id]);
         const bill = await createExpense(creator, {
@@ -281,29 +275,17 @@ describe.skipIf(!isIntegrationTestReady)(
         expect(ack.groupId).toBe(groupId);
 
         const balances = await getBalances(groupId);
-        expect(balances.find((row) => row.participant_id === invitee.id)).toBeUndefined();
+        expect(userNet(balances, invitee.id)).toBe(-3000);
         expect(userNet(balances, creator.id)).toBe(3000);
-        expect(balances.find((row) => row.kind === "guest")?.net_cents).toBe(-3000);
+        expect(balances.some((row) => row.kind === "guest")).toBe(false);
 
         const billState = await expenseState(bill.expenseId);
-        expect(billState).toMatchObject({ status: "active", current_version_no: 2 });
-        const converted = (
-          await withPg(async (pg) =>
-            pg.query<{
-              payload: { participants: Array<{ kind: string; userId?: string; displayName?: string }> };
-            }>(
-              "select payload from public.expense_versions where expense_id = $1 and version_no = 2",
-              [bill.expenseId],
-            )
-          )
-        ).rows[0]?.payload?.participants;
-        expect(converted?.[1]?.kind).toBe("guest");
-        expect(converted?.[1]?.displayName).toBe(invitee.name);
+        expect(billState).toMatchObject({ status: "active", current_version_no: 1 });
       });
     });
 
-    describe("payer-decliner with no departed members still voids", () => {
-      it("deletes the bill, credits the decliner, and keeps the version untouched", async () => {
+    describe("payer-decliner with no departed members", () => {
+      it("keeps the bill active and the payer's credit in place", async () => {
         const [owner, payer] = await createTestUsers(2);
         const { groupId } = await createGroup(owner, "Pagante recusa", [payer.id]);
         const bill = await createExpense(owner, {
@@ -318,9 +300,9 @@ describe.skipIf(!isIntegrationTestReady)(
         expect(ack.groupId).toBe(groupId);
 
         expect(await expenseState(bill.expenseId)).toEqual({
-          status: "deleted",
-          deleted_by: payer.id,
-          declined_user_ids: [payer.id],
+          status: "active",
+          deleted_by: null,
+          declined_user_ids: [],
           current_version_no: 1,
         });
         const payerMembership = await withPg((pg) =>
@@ -330,12 +312,14 @@ describe.skipIf(!isIntegrationTestReady)(
           ),
         );
         expect(payerMembership.rows[0].count).toBe(0);
-        expect(await getBalances(groupId)).toHaveLength(0);
+        const balances = await getBalances(groupId);
+        expect(userNet(balances, payer.id)).toBe(1000);
+        expect(userNet(balances, owner.id)).toBe(-1000);
       });
     });
 
-    describe("decliner who is themself the protected former member", () => {
-      it("reports outstanding_balance and rolls the whole transaction back", async () => {
+    describe("decliner who is themself a reinvited former member", () => {
+      it("succeeds and leaves the settled history untouched", async () => {
         const [creator, member] = await createTestUsers(2);
         const cMember = authenticateAs(member);
         const groupId = await createGroupWithMembers(creator, [member], "Recusa protegida");
@@ -360,14 +344,17 @@ describe.skipIf(!isIntegrationTestReady)(
           p_user_id: member.id,
         });
 
-        const err = await expectError(
-          authenticateAs(member).rpc("decline_invitation", { p_group_id: groupId }),
+        const ack = await rpc<MutationAck>(
+          authenticateAs(member),
+          "decline_invitation",
+          { p_group_id: groupId },
         );
-        expect(err).toBe("outstanding_balance");
+        expect(ack.groupId).toBe(groupId);
 
         const state = await withPg(async (pg) => {
-          const membership = await pg.query<{ status: string }>(
-            "SELECT status::text AS status FROM public.group_members WHERE group_id = $1 AND user_id = $2",
+          const membership = await pg.query<{ count: number; departures: number }>(
+            "SELECT (SELECT count(*)::int FROM public.group_members WHERE group_id = $1 AND user_id = $2) AS count, " +
+              "(SELECT count(*)::int FROM public.group_member_departures WHERE group_id = $1 AND user_id = $2) AS departures",
             [groupId, member.id],
           );
           const expense = await pg.query<{ status: string; current_version_no: number }>(
@@ -376,7 +363,7 @@ describe.skipIf(!isIntegrationTestReady)(
           );
           return { membership: membership.rows[0], expense: expense.rows[0] };
         });
-        expect(state.membership).toEqual({ status: "invited" });
+        expect(state.membership).toEqual({ count: 0, departures: 1 });
         expect(state.expense).toMatchObject({ status: "active", current_version_no: 1 });
         expect(await getBalances(groupId)).toHaveLength(0);
       });

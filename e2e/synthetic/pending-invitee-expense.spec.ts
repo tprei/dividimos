@@ -40,7 +40,7 @@ test.describe("Expenses with a pending invitee", () => {
     expect(members?.[0]?.status).toBe("invited");
   });
 
-  test("declining the invitation turns the invitee's share into a guest", async ({
+  test("declining the invitation keeps the invitee's bill active", async ({
     page,
     seed,
     loginAs,
