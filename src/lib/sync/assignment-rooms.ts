@@ -26,7 +26,7 @@ import { getAuthGeneration, getSupabase, rpc } from "./client";
 import { LedgerError, type LedgerErrorCode } from "./errors";
 import { notify } from "./mutations";
 import { refreshGroup } from "./refresh";
-import { inviteeWraps, type WrapInput } from "./keys";
+import { ensureSessionAccountKeys, inviteeWraps, syncKeyrings, type WrapInput } from "./keys";
 
 interface StoredRoomCredentials {
   joinToken?: string;
@@ -514,13 +514,17 @@ export async function claimAssignmentRoomGuest(roomId: string): Promise<Mutation
   const memberToken = readCredentials(roomId).memberToken;
   if (!memberToken) throw new LedgerError("invalid_token");
   const authGeneration = getAuthGeneration();
+  await ensureSessionAccountKeys();
   const ack = await rpc(
     "claim_assignment_room_guest",
     { p_room_id: roomId, p_member_token: memberToken },
     decodeAssignmentRoomGuestClaimResult,
   );
   if (getAuthGeneration() === authGeneration) {
-    await Promise.all([refreshGroup(ack.groupId), refreshAssignmentRoom(roomId)]);
+    const keyrings = syncKeyrings().catch((error: unknown) => {
+      console.error("[room] the claimed group's keyring could not be synced:", error);
+    });
+    await Promise.all([refreshGroup(ack.groupId), refreshAssignmentRoom(roomId), keyrings]);
   }
   return ack;
 }

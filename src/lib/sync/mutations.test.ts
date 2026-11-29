@@ -1810,6 +1810,7 @@ describe("mutations", () => {
 
       vi.mocked(rpc).mockResolvedValueOnce({ groupId: "g1", ledgerVersion: 1, eventId: 105 });
       await claimGuest("token-abc");
+      expect(ensureSessionAccountKeys).toHaveBeenCalled();
 
       const charge = {
         id: "vc-1",

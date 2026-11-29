@@ -417,6 +417,9 @@ export interface GuestClaimResolution {
   groupName: string | null;
   shareCents: number | null;
   status: GuestClaimStatus;
+  groupId: string | null;
+  currentEpoch: number | null;
+  sealedKeyring: string | null;
 }
 
 /** Strict `(created_at, id)` paging boundary shared by every cursored read. */

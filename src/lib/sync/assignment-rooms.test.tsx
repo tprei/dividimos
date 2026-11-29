@@ -8,6 +8,8 @@ const mocks = vi.hoisted(() => ({
   refreshGroup: vi.fn(() => Promise.resolve()),
   notify: vi.fn(),
   inviteeWraps: vi.fn(async (): Promise<unknown[] | null> => null),
+  ensureSessionAccountKeys: vi.fn(async () => {}),
+  syncKeyrings: vi.fn(async () => {}),
 }));
 
 vi.mock("./client", () => ({
@@ -16,7 +18,11 @@ vi.mock("./client", () => ({
 }));
 vi.mock("./refresh", () => ({ refreshGroup: mocks.refreshGroup }));
 vi.mock("./mutations", () => ({ notify: mocks.notify }));
-vi.mock("./keys", () => ({ inviteeWraps: mocks.inviteeWraps }));
+vi.mock("./keys", () => ({
+  inviteeWraps: mocks.inviteeWraps,
+  ensureSessionAccountKeys: mocks.ensureSessionAccountKeys,
+  syncKeyrings: mocks.syncKeyrings,
+}));
 
 import {
   cancelAssignmentRoom,
@@ -594,6 +600,10 @@ describe("assignment room sync", () => {
 
     await expect(claimAssignmentRoomGuest(ROOM_ID)).resolves.toEqual(ack);
     expect(mocks.refreshGroup).toHaveBeenCalledWith(ack.groupId);
+    expect(mocks.ensureSessionAccountKeys.mock.invocationCallOrder[0]).toBeLessThan(
+      mocks.rpc.mock.invocationCallOrder[0],
+    );
+    expect(mocks.syncKeyrings).toHaveBeenCalled();
     expect(mocks.rpc.mock.calls.map(([name]) => name)).toEqual([
       "claim_assignment_room_guest",
       "get_assignment_room",

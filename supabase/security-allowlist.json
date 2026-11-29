@@ -925,6 +925,11 @@
       "anon": false,
       "authenticated": false,
       "note": "Internal helper; departures call it to require a new epoch."
+    },
+    "public.create_guest_claim_token(p_guest_id uuid, p_sealed_keyring bytea)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC storing the link-sealed keyring; membership is checked inside the function."
     }
   }
 }
