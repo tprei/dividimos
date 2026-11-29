@@ -67,6 +67,7 @@ vi.mock("@/lib/sync/ledger-read", () => ({
 vi.mock("@/lib/sync/keys", () => ({
   currentEpochKey: vi.fn(),
   epochKey: vi.fn(),
+  withCurrentEpoch: (_groupId: string, write: () => Promise<unknown>) => write(),
 }));
 
 const ME = "11111111-1111-4111-8111-111111111111";

@@ -6,8 +6,10 @@ import {
   id,
   int,
   isRecord,
+  nullableInt,
   nullableStr,
   ok,
+  oneOf,
   pgBytea,
   type Path,
 } from "@/lib/ledger/decode-expense";
@@ -76,6 +78,16 @@ type MyKeyringState = {
   pending: PendingReshareEntry[];
 };
 
+type GroupKeyringMember = { userId: string; status: "invited" | "accepted"; generation: number | null };
+
+type GroupKeyringState = {
+  currentEpoch: number | null;
+  rotationRequiredAt: string | null;
+  members: GroupKeyringMember[];
+};
+
+type MyGroupWrap = { epoch: number; sealed: string };
+
 const REGISTERED_KEYS_KEYS = ["generation", "deviceId"] as const;
 
 // get_account_keys takes at most 100 ids per request (C9).
@@ -88,6 +100,14 @@ const KEYRING_WRAP_KEYS = ["groupId", "epoch", "sealed"] as const;
 const PENDING_RESHARE_KEYS = ["groupId", "userId", "generation"] as const;
 
 const MY_KEYRING_STATE_KEYS = ["groups", "wraps", "pending"] as const;
+
+const GROUP_KEYRING_STATE_KEYS = ["currentEpoch", "rotationRequiredAt", "members", "pending", "myWraps"] as const;
+
+const GROUP_KEYRING_MEMBER_KEYS = ["userId", "status", "generation"] as const;
+
+const GROUP_KEYRING_MEMBER_STATUSES = ["invited", "accepted"] as const;
+
+const MY_GROUP_WRAP_KEYS = ["epoch", "sealed"] as const;
 
 function decodeRegisteredKeys(
   raw: unknown,
@@ -173,6 +193,60 @@ function decodeMyKeyringState(
   const pending = arrayOf(raw.pending, [...path, "pending"], decodePendingReshare);
   if (!pending.ok) return pending;
   return ok({ groups: groups.value, wraps: wraps.value, pending: pending.value });
+}
+
+function decodeGroupKeyringMember(
+  raw: unknown,
+  path: Path = [],
+): ValidationResult<GroupKeyringMember, WireIssue> {
+  if (!isRecord(raw)) return fail(path);
+  const keys = exactKeys(raw, GROUP_KEYRING_MEMBER_KEYS, path);
+  if (!keys.ok) return keys;
+  const userId = id(raw.userId, [...path, "userId"]);
+  if (!userId.ok) return userId;
+  const status = oneOf(raw.status, GROUP_KEYRING_MEMBER_STATUSES, [...path, "status"]);
+  if (!status.ok) return status;
+  const generation = nullableInt(raw.generation, [...path, "generation"]);
+  if (!generation.ok) return generation;
+  if (generation.value !== null && generation.value < 1) return fail([...path, "generation"]);
+  return ok({ userId: userId.value, status: status.value, generation: generation.value });
+}
+
+function decodeMyGroupWrap(raw: unknown, path: Path = []): ValidationResult<MyGroupWrap, WireIssue> {
+  if (!isRecord(raw)) return fail(path);
+  const keys = exactKeys(raw, MY_GROUP_WRAP_KEYS, path);
+  if (!keys.ok) return keys;
+  const epoch = int(raw.epoch, [...path, "epoch"]);
+  if (!epoch.ok) return epoch;
+  if (epoch.value < 1) return fail([...path, "epoch"]);
+  const sealed = pgBytea(raw.sealed, [...path, "sealed"]);
+  if (!sealed.ok) return sealed;
+  return ok({ epoch: epoch.value, sealed: sealed.value });
+}
+
+function decodeGroupKeyringState(
+  raw: unknown,
+  path: Path = [],
+): ValidationResult<GroupKeyringState, WireIssue> {
+  if (!isRecord(raw)) return fail(path);
+  const keys = exactKeys(raw, GROUP_KEYRING_STATE_KEYS, path);
+  if (!keys.ok) return keys;
+  const currentEpoch = nullableInt(raw.currentEpoch, [...path, "currentEpoch"]);
+  if (!currentEpoch.ok) return currentEpoch;
+  if (currentEpoch.value !== null && currentEpoch.value < 1) return fail([...path, "currentEpoch"]);
+  const rotationRequiredAt = nullableStr(raw.rotationRequiredAt, [...path, "rotationRequiredAt"]);
+  if (!rotationRequiredAt.ok) return rotationRequiredAt;
+  const members = arrayOf(raw.members, [...path, "members"], decodeGroupKeyringMember);
+  if (!members.ok) return members;
+  const pending = arrayOf(raw.pending, [...path, "pending"], decodePendingReshare);
+  if (!pending.ok) return pending;
+  const myWraps = arrayOf(raw.myWraps, [...path, "myWraps"], decodeMyGroupWrap);
+  if (!myWraps.ok) return myWraps;
+  return ok({
+    currentEpoch: currentEpoch.value,
+    rotationRequiredAt: rotationRequiredAt.value,
+    members: members.value,
+  });
 }
 
 // Current epoch per group as of the last syncKeyrings run; the source of
@@ -337,7 +411,9 @@ export async function syncKeyrings(): Promise<void> {
     if ((localEpochStamps.get(groupId) ?? 0) > startedAt) continue;
     currentEpochs.delete(groupId);
   }
-  for (const group of state.groups) {
+  // An epoch this device committed after the read started is newer than the read.
+  const freshGroups = state.groups.filter((group) => (localEpochStamps.get(group.groupId) ?? 0) < startedAt);
+  for (const group of freshGroups) {
     currentEpochs.set(group.groupId, group.currentEpoch);
   }
   for (const wrap of state.wraps) {
@@ -357,10 +433,13 @@ export async function syncKeyrings(): Promise<void> {
   }
   if (getAuthGeneration() !== auth) return;
   const lockedGroupIds: string[] = [];
-  for (const group of state.groups) {
+  for (const group of freshGroups) {
     const key = await epochKey(group.groupId, group.currentEpoch);
     if (!key) lockedGroupIds.push(group.groupId);
   }
+  const rotationRequiredGroupIds = freshGroups
+    .filter((group) => group.rotationRequiredAt !== null)
+    .map((group) => group.groupId);
   const pendingReshares: Record<string, { userId: string; generation: number }[]> = {};
   for (const entry of state.pending) {
     (pendingReshares[entry.groupId] ??= []).push({
@@ -370,7 +449,36 @@ export async function syncKeyrings(): Promise<void> {
   }
   if (getAuthGeneration() !== auth) return;
   useKeyStore.getState().setLockedGroupIds(lockedGroupIds);
+  useKeyStore.getState().setRotationRequiredGroupIds(rotationRequiredGroupIds);
   useKeyStore.getState().setPendingReshares(pendingReshares);
+}
+
+let broadcastSync: Promise<void> | null = null;
+let broadcastSyncQueued = false;
+
+/**
+ * Runs one keyring sync for a burst of `keyring` broadcasts: at most one sync
+ * in flight and one more for whatever arrived during it, never one per event.
+ * Resolves once no request is left waiting.
+ */
+export function requestKeyringSync(): Promise<void> {
+  if (broadcastSync) {
+    broadcastSyncQueued = true;
+    return broadcastSync;
+  }
+  broadcastSync = drainKeyringSyncs().finally(() => {
+    broadcastSync = null;
+  });
+  return broadcastSync;
+}
+
+async function drainKeyringSyncs(): Promise<void> {
+  do {
+    broadcastSyncQueued = false;
+    await syncKeyrings().catch((error: unknown) => {
+      console.error("[keyring] a sync after a keyring broadcast failed:", error);
+    });
+  } while (broadcastSyncQueued);
 }
 
 export async function currentEpochKey(groupId: string): Promise<{ epoch: number; key: CryptoKey }> {
@@ -593,12 +701,94 @@ export async function newGroupKeyring(input: {
   return {
     groupId: input.groupId,
     wraps,
-    commit: async () => {
-      await saveEpochKey({ groupId: input.groupId, epoch: 1, raw });
-      currentEpochs.set(input.groupId, 1);
-      localEpochStamps.set(input.groupId, ++keyringClock);
-    },
+    commit: () => commitEpoch(input.groupId, 1, raw),
   };
+}
+
+async function commitEpoch(groupId: string, epoch: number, raw: Uint8Array): Promise<void> {
+  await saveEpochKey({ groupId, epoch, raw });
+  currentEpochs.set(groupId, epoch);
+  localEpochStamps.set(groupId, ++keyringClock);
+}
+
+function clearRotationFlag(groupId: string): void {
+  const store = useKeyStore.getState();
+  if (!store.rotationRequiredGroupIds.includes(groupId)) return;
+  store.setRotationRequiredGroupIds(store.rotationRequiredGroupIds.filter((flagged) => flagged !== groupId));
+}
+
+const rotations = new Map<string, Promise<boolean>>();
+
+/**
+ * Mints the next epoch for a group a departure flagged and wraps it for every
+ * member still in it. Resolves true when this device rotated. Otherwise the
+ * local keyring is brought up to the server's epoch where this account can
+ * read it; an invited account cannot rotate and waits for a member.
+ */
+export function rotateGroupIfRequired(groupId: string): Promise<boolean> {
+  const key = `${getAuthGeneration()}:${groupId}`;
+  const running = rotations.get(key);
+  if (running) return running;
+  const rotation = rotateGroupOnce(groupId).finally(() => rotations.delete(key));
+  rotations.set(key, rotation);
+  return rotation;
+}
+
+async function rotateGroupOnce(groupId: string): Promise<boolean> {
+  const account = await unlockedAccount();
+  const auth = getAuthGeneration();
+  try {
+    return await rotateFromGroupState(groupId, account.userId, auth);
+  } catch (error) {
+    // Someone joined or was invited between the state read and the rotation.
+    if (!(error instanceof LedgerError) || error.code !== "incomplete_wraps") throw error;
+    return rotateFromGroupState(groupId, account.userId, auth);
+  }
+}
+
+async function rotateFromGroupState(groupId: string, userId: string, auth: number): Promise<boolean> {
+  const state = await rpc("get_group_keyring_state", { p_group_id: groupId }, decodeGroupKeyringState);
+  if (getAuthGeneration() !== auth || state.currentEpoch === null) return false;
+  if (state.rotationRequiredAt === null) {
+    clearRotationFlag(groupId);
+    if (currentEpochs.get(groupId) !== state.currentEpoch) await syncKeyrings();
+    return false;
+  }
+  const isAccepted = state.members.some((member) => member.userId === userId && member.status === "accepted");
+  if (!isAccepted) return false;
+  const epoch = state.currentEpoch + 1;
+  const raw = generateSymmetricKeyBytes();
+  const memberIds = state.members.map((member) => member.userId);
+  const wraps = await keyringWrapsForMembers({ groupId, epoch, raw, memberIds });
+  if (getAuthGeneration() !== auth) return false;
+  try {
+    await rpcVoid("rotate_group_epoch", { p_group_id: groupId, p_expected_epoch: state.currentEpoch, p_wraps: wraps });
+  } catch (error) {
+    if (!(error instanceof LedgerError) || error.code !== "stale_epoch") throw error;
+    await syncKeyrings();
+    return false;
+  }
+  if (getAuthGeneration() !== auth) return true;
+  await commitEpoch(groupId, epoch, raw);
+  clearRotationFlag(groupId);
+  return true;
+}
+
+/**
+ * Runs a keyed write once more after the server refused the epoch it was
+ * sealed under: a flagged group moves to a new epoch first, a stale one
+ * syncs the epoch another member minted.
+ */
+export async function withCurrentEpoch<T>(groupId: string, write: () => Promise<T>): Promise<T> {
+  try {
+    return await write();
+  } catch (error) {
+    if (!(error instanceof LedgerError)) throw error;
+    if (error.code === "epoch_rotation_required") await rotateGroupIfRequired(groupId);
+    else if (error.code === "stale_epoch") await syncKeyrings();
+    else throw error;
+    return write();
+  }
 }
 
 /** Wraps every epoch this device holds for a group to the invitee's trusted key. */

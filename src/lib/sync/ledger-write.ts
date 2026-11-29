@@ -51,7 +51,7 @@ import {
   syncGroupLedger,
   syncGroupLedgerThrough,
 } from "@/lib/sync/ledger-read";
-import { currentEpochKey } from "@/lib/sync/keys";
+import { currentEpochKey, withCurrentEpoch } from "@/lib/sync/keys";
 import { useKeyStore } from "@/stores/key-store";
 
 export type AppendNewExpenseInput = {
@@ -363,7 +363,11 @@ function expenseVersionArgs(
   return args;
 }
 
-export async function appendNewExpense(input: AppendNewExpenseInput): Promise<ExpenseAppendAck> {
+export function appendNewExpense(input: AppendNewExpenseInput): Promise<ExpenseAppendAck> {
+  return withCurrentEpoch(input.groupId, () => appendNewExpenseOnce(input));
+}
+
+async function appendNewExpenseOnce(input: AppendNewExpenseInput): Promise<ExpenseAppendAck> {
   const account = accountOrThrow();
   if (input.receiptAccessKey !== null && !RECEIPT_ACCESS_KEY.test(input.receiptAccessKey)) {
     throw new LedgerError("invalid_argument");
@@ -425,7 +429,11 @@ export async function appendNewExpense(input: AppendNewExpenseInput): Promise<Ex
   return confirmExpenseVersion(input.groupId, ack);
 }
 
-export async function appendExpenseEdit(input: AppendExpenseEditInput): Promise<ExpenseAppendAck> {
+export function appendExpenseEdit(input: AppendExpenseEditInput): Promise<ExpenseAppendAck> {
+  return withCurrentEpoch(input.groupId, () => appendExpenseEditOnce(input));
+}
+
+async function appendExpenseEditOnce(input: AppendExpenseEditInput): Promise<ExpenseAppendAck> {
   const account = accountOrThrow();
   const ledger = await freshState(input.groupId);
   const { current, lastVersionNo } = currentEntry(ledger.state, input.expenseId);
@@ -537,14 +545,18 @@ async function appendLifecycleVersion(input: {
 }
 
 export function appendExpenseDeletion(input: AppendExpenseDeletionInput): Promise<ExpenseAppendAck> {
-  return appendLifecycleVersion({ ...input, lifecycle: "deleted" });
+  return withCurrentEpoch(input.groupId, () => appendLifecycleVersion({ ...input, lifecycle: "deleted" }));
 }
 
 export function appendExpenseRestore(input: AppendExpenseRestoreInput): Promise<ExpenseAppendAck> {
-  return appendLifecycleVersion({ ...input, lifecycle: "active" });
+  return withCurrentEpoch(input.groupId, () => appendLifecycleVersion({ ...input, lifecycle: "active" }));
 }
 
-export async function appendSettlement(input: AppendSettlementInput): Promise<SettlementAppendAck> {
+export function appendSettlement(input: AppendSettlementInput): Promise<SettlementAppendAck> {
+  return withCurrentEpoch(input.groupId, () => appendSettlementOnce(input));
+}
+
+async function appendSettlementOnce(input: AppendSettlementInput): Promise<SettlementAppendAck> {
   const account = accountOrThrow();
   const ledger = await freshState(input.groupId);
   const { epoch, key } = await currentEpochKey(input.groupId);
@@ -615,9 +627,11 @@ export async function appendSettlement(input: AppendSettlementInput): Promise<Se
   return ack;
 }
 
-export async function appendSettlementVoid(
-  input: AppendSettlementVoidInput,
-): Promise<SettlementVoidAck> {
+export function appendSettlementVoid(input: AppendSettlementVoidInput): Promise<SettlementVoidAck> {
+  return withCurrentEpoch(input.groupId, () => appendSettlementVoidOnce(input));
+}
+
+async function appendSettlementVoidOnce(input: AppendSettlementVoidInput): Promise<SettlementVoidAck> {
   const account = accountOrThrow();
   const ledger = await freshState(input.groupId);
   const candidate: DecryptedSettlementVoid = {

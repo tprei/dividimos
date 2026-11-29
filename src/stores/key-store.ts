@@ -14,6 +14,7 @@ type KeyStateData = {
   userId: string | null;
   account: UnlockedAccount | null;
   lockedGroupIds: string[];
+  rotationRequiredGroupIds: string[];
   pendingReshares: Record<string, PendingReshare[]>;
   changedIdentities: Record<string, ChangedIdentity>;
 };
@@ -23,6 +24,7 @@ type KeyState = KeyStateData & {
   setUserId: (userId: string | null) => void;
   setAccount: (account: UnlockedAccount | null) => void;
   setLockedGroupIds: (groupIds: string[]) => void;
+  setRotationRequiredGroupIds: (groupIds: string[]) => void;
   setPendingReshares: (pending: Record<string, PendingReshare[]>) => void;
   setChangedIdentities: (changed: Record<string, ChangedIdentity>) => void;
   reset: () => void;
@@ -33,6 +35,7 @@ const INITIAL: KeyStateData = {
   userId: null,
   account: null,
   lockedGroupIds: [],
+  rotationRequiredGroupIds: [],
   pendingReshares: {},
   changedIdentities: {},
 };
@@ -43,6 +46,7 @@ export const useKeyStore = create<KeyState>()((set) => ({
   setUserId: (userId) => set({ userId }),
   setAccount: (account) => set({ account }),
   setLockedGroupIds: (lockedGroupIds) => set({ lockedGroupIds }),
+  setRotationRequiredGroupIds: (rotationRequiredGroupIds) => set({ rotationRequiredGroupIds }),
   setPendingReshares: (pendingReshares) => set({ pendingReshares }),
   setChangedIdentities: (changedIdentities) => set({ changedIdentities }),
   reset: () => set({ ...INITIAL }),
