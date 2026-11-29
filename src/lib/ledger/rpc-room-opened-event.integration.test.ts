@@ -4,11 +4,18 @@ import type { Database } from "@/types/database";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import {
   authenticateAs,
+  createE2eeActor,
   createGroupWithMembers,
   createTestUsers,
   withPg,
   type TestUser,
 } from "@/test/integration-helpers";
+import { decodeLedgerEvents } from "@/lib/ledger/decode";
+import { decodeAnnounceAssignmentRoomResult } from "@/lib/ledger/decode-assignment-room";
+import { decodeGroupLedgerMetadata } from "@/lib/ledger/decode-group-overview";
+import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
+import { openActorRoom } from "@/test/e2ee-actor-room";
+import { actorRpcValue } from "@/test/e2ee-actor-rpc";
 
 type Client = SupabaseClient<Database>;
 
@@ -93,3 +100,33 @@ describe.skipIf(!isIntegrationTestReady)(
     });
   }
 );
+
+describe.skipIf(!isIntegrationTestReady)("encrypted assignment_room_opened event visibility", () => {
+  it("keeps an announced keyed room out of the ledger activity and the group's activity time", async () => {
+    const [ana, bruno] = await createTestUsers(2);
+    const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno] });
+    const [host, member] = await Promise.all([ana, bruno].map(createE2eeActor));
+    const metadata = async () => actorRpcValue(
+      await member.client.rpc("get_group_ledger_metadata", { p_group_id: groupId }), decodeGroupLedgerMetadata,
+    );
+    const before = await metadata();
+    const room = await openActorRoom(host, {
+      hostName: ana.name, groupTarget: { kind: "existing", groupId },
+      header: { title: "Conta do grupo", occurredOn: "2026-11-27", serviceFeeBasisPoints: 0, fixedFeeCents: 0 },
+      items: [{ description: "Pizza", quantityMilliunits: 1_000, unitPriceCents: 4_500, totalPriceCents: 4_500 }],
+    });
+    const { eventId } = actorRpcValue(
+      await host.client.rpc("announce_assignment_room", { p_room_id: room.roomId }), decodeAnnounceAssignmentRoomResult,
+    );
+
+    const activity = actorRpcValue(
+      await member.client.rpc("get_ledger_activity", { p_before_id: Number.MAX_SAFE_INTEGER }), decodeLedgerEvents,
+    );
+    expect(activity.some(({ id }) => id === eventId)).toBe(false);
+    expect(activity.some(({ kind, groupId: eventGroupId }) => kind === "member_invited" && eventGroupId === groupId)).toBe(true);
+    const after = await metadata();
+    expect(after.lastEventId).toBe(eventId);
+    expect(after.lastEventId).toBeGreaterThan(before.lastEventId);
+    expect(after.lastActivityAt).toBe(before.lastActivityAt);
+  });
+});

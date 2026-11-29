@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { GuestClaimPreview } from "@/lib/e2ee/claim-preview";
+import { decodeAssignmentRoomView } from "@/lib/ledger/decode-assignment-room";
 import type { AppendExpenseEditInput, AppendNewExpenseInput } from "@/lib/sync/ledger-write";
-import type { E2eeActor } from "@/test/e2ee-actor";
+import type { E2eeActor, RoomVersionInput } from "@/test/e2ee-actor";
 import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
 import { prepareActorClaim } from "@/test/e2ee-actor-claim";
 import { createKeyedGroup, lunchExpenseWithGuest } from "@/test/e2ee-actor-fixtures";
-import { actorRpcVoid } from "@/test/e2ee-actor-rpc";
+import { anonymousVisitor, openActorRoom, readActorRoomBill } from "@/test/e2ee-actor-room";
+import { actorRpcValue, actorRpcVoid } from "@/test/e2ee-actor-rpc";
 import {
   authenticateAs,
   createE2eeActor,
@@ -14,6 +16,7 @@ import {
   equalSplitPayload,
   expectRpcError,
   withPg,
+  type TestUser,
 } from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import type { ExpenseHeader, ExpensePayload } from "@/types/ledger";
@@ -313,5 +316,104 @@ describe.skipIf(!isIntegrationTestReady)("blocked expenses — participants", ()
     const { args } = await anaActor.prepareExpense(newExpense(groupId, "Raw", 1000, equalSplitPayload([ana.id], 1000)));
     expect(await expectRpcError(daveActor.client.rpc("append_expense_version", args))).toBe("not_a_member");
     expect((await anaActor.history(expenseId)).versions).toHaveLength(1);
+  });
+});
+
+async function blockedRoomSetup() {
+  const [ana, bruno, carla, dave] = await createTestUsers(4);
+  const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno, carla] });
+  const [host, seated, member, outsider] = await Promise.all([ana, bruno, carla, dave].map(createE2eeActor));
+  const anon = anonymousVisitor();
+  const room = await openActorRoom(host, {
+    hostName: ana.name, groupTarget: { kind: "existing", groupId },
+    header: { title: "Rodízio", occurredOn: "2026-11-27", serviceFeeBasisPoints: 0, fixedFeeCents: 0 },
+    items: [{ description: "Rodízio", quantityMilliunits: 1_000, unitPriceCents: 3_000, totalPriceCents: 3_000 }],
+  });
+  const entered = await room.enter(seated.client);
+  const guest = await room.join(anon, "Convidada");
+  await room.claim(0, [room.hostParticipantId, entered.participantId, guest.participantId]
+    .map((participantId) => ({ participantId, ticks: 40_000 })));
+  const prepared = await host.prepareRoomFinalize({
+    view: await room.close(), roomKey: room.roomKey, payers: [{ participantIndex: 0, amountCents: 3_000 }],
+  });
+  await prepared.send();
+  for (const blocked of [bruno, carla, dave]) await block(host, blocked.id);
+  const guests = prepared.payload.participants.filter((participant) => participant.kind === "guest");
+  function roomEdit(users: readonly TestUser[], shares: number[]): RoomVersionInput {
+    const participants = [...users.map(({ id }) => ({ kind: "user" as const, userId: id })), ...guests];
+    const names = [...users.map(({ name }) => name), ...guests.map(({ displayName }) => displayName)];
+    return {
+      roomId: room.roomId, roomKey: room.roomKey, participantIndexes: prepared.participantIndexes,
+      bill: { ...prepared.bill, itemAssignments: null, shares, participants: names.map((displayName, participantIndex) => ({
+        participantIndex, displayName, avatarUrl: null, isGuest: participantIndex >= users.length,
+      })) },
+      write: { kind: "edit", input: {
+        groupId, expenseId: room.roomId, expectedVersionNo: 1, header: prepared.header,
+        payload: { ...prepared.payload, participants, shares, itemAssignments: null },
+      } },
+    };
+  }
+  async function guestSees() {
+    const { completion } = await readActorRoomBill(anon, { roomId: room.roomId, roomKey: room.roomKey, memberToken: guest.memberToken });
+    const { room: view } = actorRpcValue(await anon.rpc("get_assignment_room", {
+      p_room_id: room.roomId, p_member_token: guest.memberToken,
+    }), decodeAssignmentRoomView);
+    return { versionNo: completion.versionNo, revision: view.revision };
+  }
+  return { ana, bruno, carla, host, seated, member, outsider, groupId, room, guest, roomEdit, guestSees };
+}
+
+describe.skipIf(!isIntegrationTestReady)("blocked expenses — encrypted room", () => {
+  it("refuses a host's room version that adds a newly blocked account before any append", async () => {
+    const { ana, bruno, carla, host, room, roomEdit, guestSees } = await blockedRoomSetup();
+    const before = await guestSees();
+
+    await expect((await host.prepareRoomVersion(roomEdit([ana, bruno, carla], [750, 750, 750, 750]))).send())
+      .rejects.toMatchObject({ code: "member_excluded" });
+    expect(await guestSees()).toEqual(before);
+    expect((await host.history(room.roomId)).versions).toHaveLength(1);
+  });
+
+  it("accepts a room version that only carries the blocked party over", async () => {
+    const { ana, bruno, host, seated, groupId, roomEdit, guestSees } = await blockedRoomSetup();
+
+    const edited = await (await host.prepareRoomVersion(roomEdit([ana, bruno], [1_500, 1_000, 500]))).send();
+    expect(edited.versionNo).toBe(2);
+    expect(await guestSees()).toMatchObject({ versionNo: 2 });
+    expect((await expectActorsAgree([host, seated], groupId)).balances).toEqual(expect.arrayContaining([
+      { kind: "user", participantId: ana.id, netCents: 1_500 },
+      { kind: "user", participantId: bruno.id, netCents: -1_000 },
+    ]));
+  });
+
+  it("refuses a blocked raw room append independently of the fold", async () => {
+    const { ana, bruno, carla, host, seated, member, groupId, room, roomEdit } = await blockedRoomSetup();
+
+    const { args } = await host.prepareRoomVersion(roomEdit([ana, bruno, carla], [750, 750, 750, 750]));
+    expect(await expectRpcError(host.client.rpc("append_room_expense_version", {
+      p_room_id: room.roomId, p_version: args, p_room_bill_ct: "\\xab",
+    }))).toBe("member_excluded");
+    const projection = await expectActorsAgree([host, seated, member], groupId);
+    expect(projection.expenses).toEqual([expect.objectContaining({ expenseId: room.roomId, versionNo: 1 })]);
+    expect(projection.balances).toEqual(expect.arrayContaining([
+      { kind: "user", participantId: ana.id, netCents: 2_000 },
+      { kind: "user", participantId: bruno.id, netCents: -1_000 },
+    ]));
+  });
+
+  it("refuses a blocked claimer's room guest redemption and keeps the guest claimable", async () => {
+    const { host, outsider, groupId, room, guest } = await blockedRoomSetup();
+    const [eva] = await createTestUsers(1);
+    const claimer = await createE2eeActor(eva);
+
+    expect(await expectRpcError(outsider.client.rpc("redeem_assignment_room_ledger_guest", {
+      p_room_id: room.roomId, p_member_token: guest.memberToken,
+    }))).toBe("member_excluded");
+    expect((await claimer.roomLedgerCompletion({ roomId: room.roomId, memberToken: guest.memberToken })).action)
+      .toEqual({ kind: "claim_guest" });
+    expect(await claimer.redeemRoomLedgerGuest({ roomId: room.roomId, memberToken: guest.memberToken, roomKey: room.roomKey }))
+      .toMatchObject({ groupId, expenseId: room.roomId });
+    expect((await expectActorsAgree([host, claimer], groupId)).balances)
+      .toContainEqual({ kind: "user", participantId: eva.id, netCents: -1_000 });
   });
 });

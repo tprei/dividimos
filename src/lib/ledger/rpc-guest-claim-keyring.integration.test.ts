@@ -4,6 +4,7 @@ import { isIntegrationTestReady } from "@/test/integration-setup";
 import {
   acceptInvitation,
   authenticateAs,
+  createE2eeActor,
   createExpense,
   createGroup,
   createTestUsers,
@@ -15,7 +16,9 @@ import {
   type TestUser,
 } from "@/test/integration-helpers";
 import { exactKeys, fail, isRecord, ok, str, type Path } from "@/lib/ledger/decode-expense";
-import { decodeGuestClaimResolution, decodeMutationAck } from "@/lib/ledger/decode";
+import { decodeGuestClaimResolution, decodeLedgerClaimCapability, decodeMutationAck } from "@/lib/ledger/decode";
+import { prepareActorClaim } from "@/test/e2ee-actor-claim";
+import { createKeyedGroup, lunchExpenseWithGuest } from "@/test/e2ee-actor-fixtures";
 import type { ValidationResult } from "@/lib/expense-money";
 import type { Database } from "@/types/database";
 import type { WireIssue } from "@/types/ledger";
@@ -161,5 +164,27 @@ describe.skipIf(!isIntegrationTestReady)("keyed guest claim tokens", () => {
       "no_account_keys",
     );
     await rpcDecoded(authenticateAs(dora), "claim_guest", { p_token: keylessToken.token }, decodeMutationAck);
+  });
+});
+
+describe.skipIf(!isIntegrationTestReady)("encrypted ledger guest claim keyrings", () => {
+  it("store exactly the sealed keyring and preview and refuse a missing or oversized one", async () => {
+    const [ana] = await createTestUsers(1);
+    const groupId = await createKeyedGroup({ owner: ana, accepted: [] });
+    const owner = await createE2eeActor(ana);
+    const guestId = crypto.randomUUID();
+    await owner.createExpense(lunchExpenseWithGuest({ groupId, payerId: ana.id, guestId }));
+    const { args, send } = await prepareActorClaim(owner, {
+      groupId, guestId, versionNo: 1, epoch: 1,
+      preview: { v: 1, displayName: "Convidada", expenseTitle: "Almoço", shareCents: 800 },
+    });
+    for (const malformed of [
+      { p_sealed_keyring: null }, { p_sealed_preview: null }, { p_sealed_keyring: `\\x${"00".repeat(65537)}` },
+    ]) {
+      expect(await rpcErrorCode(owner.client, "issue_ledger_guest_claim", { ...args, ...malformed })).toBe("invalid_argument");
+    }
+    const { token } = await send();
+    expect(await rpcDecoded(anonClient(), "resolve_ledger_guest_claim", { p_token: token }, decodeLedgerClaimCapability))
+      .toMatchObject({ status: "ready", currentEpoch: 1, sealedKeyring: args.p_sealed_keyring, sealedPreview: args.p_sealed_preview });
   });
 });

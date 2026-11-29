@@ -643,7 +643,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted assignment room summaries", 
       view: await room.close(), roomKey: room.roomKey, payers: [{ participantIndex: 0, amountCents: ROOM_TOTAL_CENTS }],
     })).send();
     expect((await openedEvent(member, groupId, room.roomId))?.assignmentRoom)
-      .toMatchObject({ id: room.roomId, status: "finalized", ownedItemCount: 2 });
+      .toMatchObject({ id: room.roomId, status: "finalized", ownedItemCount: 2, expenseId: room.roomId });
 
     expect(await expectRpcError(outsider.client.rpc("get_ledger_conversation", { p_group_id: groupId }))).toBe("not_a_member");
     expect(await expectRpcError(anonymousVisitor().rpc("get_ledger_conversation", { p_group_id: groupId })))
