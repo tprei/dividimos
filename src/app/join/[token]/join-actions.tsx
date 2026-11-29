@@ -1,83 +1,69 @@
 "use client";
 
 import { Loader2, LogIn, UserPlus } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import {
-  forgetInviteLinkKey,
-  inviteLinkKeyFromHash,
-  rememberInviteLinkKey,
-  rememberedInviteLinkKey,
-} from "@/lib/invite-link-key";
+import { buttonVariants } from "@/components/ui/button-variants";
+import { cn } from "@/lib/utils";
+import { useLinkRecipient } from "@/hooks/use-link-recipient";
 import { joinViaLink } from "@/lib/sync/mutations-group";
 import { ledgerErrorMessage } from "@/lib/sync/errors";
 import { haptics } from "@/hooks/use-haptics";
 
 interface JoinActionsProps {
   token: string;
-  isAuthenticated: boolean;
-  /** The page's own preview, so joining needs no second preview request. */
-  preview: { groupId: string | null; currentEpoch: number | null; sealedKeyring: string | null };
+  userId: string | null;
+  preview: { groupId: string | null; currentEpoch: number | null; sealedKeyring: string | null } | null;
 }
 
-export function JoinActions({ token, isAuthenticated, preview }: JoinActionsProps) {
+export function JoinActions({ token, userId, preview }: JoinActionsProps) {
   const router = useRouter();
-  const [joining, setJoining] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [existingGroupId, setExistingGroupId] = useState<string | null>(null);
-  const hashLinkKey = useRef<string | null>(null);
+  const { view, matches, verify, signIn } = useLinkRecipient({ kind: "invite", token }, userId);
+  const [result, setResult] = useState<{
+    id: number;
+    joining?: boolean;
+    error?: string;
+    existingGroupId?: string;
+  } | null>(null);
 
-  // The key leaves the address bar and history at once; this tab keeps it
-  // until the join, including across the sign-in round trip.
-  useEffect(() => {
-    if (window.location.hash === "") return;
-    const linkKey = inviteLinkKeyFromHash(window.location.hash);
-    if (linkKey !== null) {
-      hashLinkKey.current = linkKey;
-      rememberInviteLinkKey(token, linkKey);
-    }
-    history.replaceState(null, "", `/join/${token}`);
-  }, [token]);
-
-  const currentLinkKey = (): string | null => hashLinkKey.current ?? rememberedInviteLinkKey(token);
-
-  if (!isAuthenticated) {
+  if (view === "reopen") return <p role="alert" className="text-sm text-destructive-text">Reabra o link do convite.</p>;
+  if (preview === null) {
     return (
-      <Button
-        className="w-full gap-2"
-        size="lg"
-        onClick={() => {
-          const linkKey = currentLinkKey();
-          if (linkKey !== null) rememberInviteLinkKey(token, linkKey);
-          const redirect = encodeURIComponent(`/join/${token}`);
-          router.push(`/auth?next=${redirect}`);
-        }}
-      >
-        <LogIn className="h-4 w-4" />
-        Entrar no grupo
-      </Button>
+      <Link href={userId ? "/app" : "/auth"} className={cn(buttonVariants(), "mt-6 w-full")}>
+        {userId ? "Ir para o início" : "Entrar no Dividimos"}
+      </Link>
     );
   }
+  if (view === null) return null;
 
+  const { joining, error, existingGroupId } = result?.id === view.id ? result : {};
   const handleJoin = async () => {
-    setJoining(true);
-    setError(null);
-
+    if (view.userId === null) {
+      await signIn(view, (path) => router.push(path));
+      return;
+    }
+    if (!(await verify(view)) || !matches(view)) return;
+    if (existingGroupId) {
+      router.push(`/app/groups/${existingGroupId}`);
+      return;
+    }
+    setResult({ id: view.id, joining: true });
     try {
-      const ack = await joinViaLink(token, currentLinkKey(), preview);
-      forgetInviteLinkKey(token);
+      const ack = await joinViaLink(token, {
+        linkKey: view.link?.kind === "invite" ? view.link.linkKey : null,
+        preview,
+        isCurrent: () => matches(view),
+      });
+      if (!(await verify(view)) || !matches(view)) return;
       haptics.success();
-      if (ack.eventId === null) {
-        setExistingGroupId(ack.groupId);
-        setJoining(false);
-        return;
-      }
-      router.push(`/app/groups/${ack.groupId}`);
+      if (ack.eventId === null) setResult({ id: view.id, existingGroupId: ack.groupId });
+      else router.push(`/app/groups/${ack.groupId}`);
     } catch (error) {
+      if (!(await verify(view)) || !matches(view)) return;
       haptics.error();
-      setError(ledgerErrorMessage(error));
-      setJoining(false);
+      setResult({ id: view.id, error: ledgerErrorMessage(error) });
     }
   };
 
@@ -87,11 +73,13 @@ export function JoinActions({ token, isAuthenticated, preview }: JoinActionsProp
       <Button
         className="w-full gap-2"
         size="lg"
-        onClick={existingGroupId ? () => router.push(`/app/groups/${existingGroupId}`) : handleJoin}
+        onClick={handleJoin}
         disabled={joining}
       >
         {joining ? (
           <Loader2 className="h-4 w-4 animate-spin" />
+        ) : view.userId === null ? (
+          <LogIn className="h-4 w-4" />
         ) : (
           <UserPlus className="h-4 w-4" />
         )}

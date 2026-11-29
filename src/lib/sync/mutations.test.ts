@@ -1347,7 +1347,7 @@ describe("mutations", () => {
         return { groupId: "g1", ledgerVersion: 1, eventId: 5 };
       });
 
-      await joinViaLink("tok123", linkKey);
+      await joinViaLink("tok123", { linkKey });
 
       expect(order).toEqual(["preview_invite_link", "join_via_link"]);
       const [ensuredAt] = vi.mocked(ensureSessionAccountKeys).mock.invocationCallOrder;
@@ -1370,13 +1370,13 @@ describe("mutations", () => {
       vi.mocked(adoptInviteKeyring).mockRejectedValueOnce(new Error("decrypt_failed"));
       vi.mocked(rpc).mockResolvedValueOnce({ groupId: "g1", ledgerVersion: 1, eventId: 6 });
 
-      await expect(joinViaLink("tok123", linkKey, preview)).resolves.toMatchObject({ groupId: "g1" });
+      await expect(joinViaLink("tok123", { linkKey, preview })).resolves.toMatchObject({ groupId: "g1" });
       expect(consoleError).toHaveBeenCalled();
       consoleError.mockRestore();
 
       vi.mocked(adoptInviteKeyring).mockClear();
       vi.mocked(rpc).mockResolvedValueOnce({ groupId: "g1", ledgerVersion: 1, eventId: null });
-      await joinViaLink("tok123", linkKey, preview);
+      await joinViaLink("tok123", { linkKey, preview });
       expect(adoptInviteKeyring).not.toHaveBeenCalled();
     });
 
@@ -1387,7 +1387,7 @@ describe("mutations", () => {
       vi.mocked(rpc).mockResolvedValueOnce({ groupId: "g1", ledgerVersion: 1, eventId: 7 });
 
       await expect(
-        joinViaLink("tok123", linkKey, { groupId: "g1", currentEpoch: 1, sealedKeyring: "not-bytea" }),
+        joinViaLink("tok123", { linkKey, preview: { groupId: "g1", currentEpoch: 1, sealedKeyring: "not-bytea" } }),
       ).resolves.toMatchObject({ groupId: "g1" });
       expect(adoptInviteKeyring).not.toHaveBeenCalled();
       expect(consoleError).toHaveBeenCalled();
@@ -1402,10 +1402,27 @@ describe("mutations", () => {
         return { groupId: "g1", ledgerVersion: 1, eventId: 8 };
       });
 
-      await joinViaLink("tok123", linkKey, { groupId: "g1", currentEpoch: 1, sealedKeyring: "\\x0d" });
+      await expect(joinViaLink("tok123", {
+        linkKey, preview: { groupId: "g1", currentEpoch: 1, sealedKeyring: "\\x0d" },
+      })).rejects.toMatchObject({ code: "unauthenticated" });
 
       expect(adoptInviteKeyring).not.toHaveBeenCalled();
       expect(syncKeyrings).not.toHaveBeenCalled();
+      expect(refreshGroup).not.toHaveBeenCalled();
+    });
+
+    it("does not adopt a claim result when another link replaced it", async () => {
+      const credential = { token: "old", linkKey: toBase64Url(new Uint8Array(32).fill(3)) };
+      let current = true;
+      vi.mocked(rpc).mockImplementationOnce(async () => {
+        current = false;
+        return { groupId: "g1", expenseId: "bill", ledgerVersion: 1, eventId: 8 };
+      });
+      await expect(claimGuest(credential, {
+        keyring: { groupId: "g1", currentEpoch: 1, sealedKeyring: "\\x07" }, isCurrent: () => current,
+      })).rejects.toMatchObject({ code: "unauthenticated" });
+      expect(adoptInviteKeyring).not.toHaveBeenCalled();
+      expect(refreshGroup).not.toHaveBeenCalled();
     });
 
     it("invites, accepts, and declines membership", async () => {
@@ -1696,7 +1713,7 @@ describe("mutations", () => {
       });
       vi.mocked(rpc).mockResolvedValueOnce({ groupId: "g1", ledgerVersion: 1, eventId: 7 });
 
-      await joinViaLink("tok123", null);
+      await joinViaLink("tok123", { linkKey: null });
 
       expect(order).toEqual(["rehydrate", "refresh"]);
       rehydrate.mockRestore();
@@ -1782,7 +1799,7 @@ describe("mutations", () => {
       await deactivateInviteLink("g1");
 
       vi.mocked(rpc).mockResolvedValueOnce({ groupId: "g1", ledgerVersion: 1, eventId: 104 });
-      await joinViaLink("tok123", null);
+      await joinViaLink("tok123", { linkKey: null });
 
       const updatedMe = { ...ME, name: "Novo Nome" };
       vi.mocked(rpc).mockResolvedValueOnce(updatedMe);
@@ -1822,14 +1839,14 @@ describe("mutations", () => {
       expect(keyed.sealedAt).toEqual({ groupId: "g1", epoch: 3 });
 
       vi.mocked(rpc).mockResolvedValueOnce({ groupId: "g1", ledgerVersion: 1, eventId: 105 });
-      await claimGuest({ token: "token-abc", linkKey: null }, null);
+      await claimGuest({ token: "token-abc", linkKey: null }, { keyring: null });
       expect(ensureSessionAccountKeys).toHaveBeenCalled();
       expect(adoptInviteKeyring).not.toHaveBeenCalled();
 
       vi.mocked(rpc).mockResolvedValueOnce({ groupId: "g1", ledgerVersion: 2, eventId: 106 });
       await claimGuest(
         { token: "token-def", linkKey: toBase64Url(linkKey) },
-        { groupId: "g1", currentEpoch: 1, sealedKeyring: "\\x07" },
+        { keyring: { groupId: "g1", currentEpoch: 1, sealedKeyring: "\\x07" } },
       );
       expect(adoptInviteKeyring).toHaveBeenCalledWith({
         groupId: "g1",

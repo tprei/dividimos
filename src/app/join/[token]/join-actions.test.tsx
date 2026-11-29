@@ -6,6 +6,8 @@ import { joinViaLink } from "@/lib/sync/mutations-group";
 import { LedgerError, ledgerErrorMessage } from "@/lib/sync/errors";
 
 const pushMock = vi.fn();
+const session = vi.hoisted(() => vi.fn<() => Promise<string | null>>());
+vi.mock("@/lib/sync/auth", () => ({ currentSessionUserId: session, attachAuthListener: () => () => {} }));
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: pushMock }),
@@ -16,37 +18,36 @@ vi.mock("@/lib/sync/mutations-group", () => ({
 }));
 
 const joinMock = vi.mocked(joinViaLink);
+const TOKEN = "T".repeat(32);
+const PATH = `/join/${TOKEN}`;
 
 beforeEach(() => {
   pushMock.mockClear();
   joinMock.mockReset();
   joinMock.mockResolvedValue({ groupId: "group-1", ledgerVersion: 2, eventId: 7 });
   window.sessionStorage.clear();
-  window.history.replaceState(null, "", "/join/abc-123");
+  session.mockResolvedValue("account");
+  window.history.replaceState(null, "", PATH);
 });
 
 const LINK_KEY = "B".repeat(43);
 const PREVIEW = { groupId: "group-1", currentEpoch: 1, sealedKeyring: "\\x00" };
 
 const defaultProps = {
-  token: "abc-123",
-  isAuthenticated: true,
+  token: TOKEN,
+  userId: "account",
   preview: PREVIEW,
 };
 
 describe("JoinActions", () => {
 
   it("redirects to auth with next param when login button clicked", async () => {
+    session.mockResolvedValue(null);
     const user = userEvent.setup();
-    render(
-      <JoinActions
-        {...defaultProps}
-        isAuthenticated={false}
-      />,
-    );
+    render(<JoinActions {...defaultProps} userId={null} />);
 
-    await user.click(screen.getByRole("button", { name: "Entrar no grupo" }));
-    expect(pushMock).toHaveBeenCalledWith("/auth?next=%2Fjoin%2Fabc-123");
+    await user.click(await screen.findByRole("button", { name: "Entrar no grupo" }));
+    expect(pushMock).toHaveBeenCalledWith(`/auth?next=${encodeURIComponent(PATH)}`);
   });
 
 
@@ -54,9 +55,9 @@ describe("JoinActions", () => {
     const user = userEvent.setup();
     render(<JoinActions {...defaultProps} />);
 
-    await user.click(screen.getByText("Entrar no grupo"));
+    await user.click(await screen.findByText("Entrar no grupo"));
 
-    expect(joinMock).toHaveBeenCalledWith("abc-123", null, PREVIEW);
+    expect(joinMock).toHaveBeenCalledWith(TOKEN, { linkKey: null, preview: PREVIEW, isCurrent: expect.any(Function) });
     expect(pushMock).toHaveBeenCalledWith("/app/groups/group-1");
   });
 
@@ -65,7 +66,7 @@ describe("JoinActions", () => {
     const user = userEvent.setup();
     render(<JoinActions {...defaultProps} />);
 
-    await user.click(screen.getByText("Entrar no grupo"));
+    await user.click(await screen.findByText("Entrar no grupo"));
     expect(screen.getByRole("status")).toHaveTextContent("Você já faz parte deste grupo.");
     await user.click(screen.getByRole("button", { name: "Abrir grupo" }));
     expect(pushMock).toHaveBeenCalledWith("/app/groups/group-1");
@@ -76,7 +77,7 @@ describe("JoinActions", () => {
     const user = userEvent.setup();
     render(<JoinActions {...defaultProps} />);
 
-    await user.click(screen.getByText("Entrar no grupo"));
+    await user.click(await screen.findByText("Entrar no grupo"));
 
     expect(pushMock).not.toHaveBeenCalled();
     expect(screen.getByText("Esse convite não é mais válido.")).toBeInTheDocument();
@@ -88,7 +89,7 @@ describe("JoinActions", () => {
     const user = userEvent.setup();
     render(<JoinActions {...defaultProps} />);
 
-    await user.click(screen.getByText("Entrar no grupo"));
+    await user.click(await screen.findByText("Entrar no grupo"));
 
     expect(screen.getByText("Não foi possível incluir essa pessoa nessa interação.")).toBeInTheDocument();
   });
@@ -98,7 +99,7 @@ describe("JoinActions", () => {
     const user = userEvent.setup();
     render(<JoinActions {...defaultProps} />);
 
-    await user.click(screen.getByText("Entrar no grupo"));
+    await user.click(await screen.findByText("Entrar no grupo"));
 
     expect(
       screen.getByText(ledgerErrorMessage(new Error("boom"))),
@@ -106,31 +107,43 @@ describe("JoinActions", () => {
   });
 
   it("takes the fragment's link key out of the address bar and hands it to the join", async () => {
-    window.history.replaceState(null, "", `/join/abc-123#${LINK_KEY}`);
+    window.history.replaceState(null, "", `${PATH}#${LINK_KEY}`);
     const user = userEvent.setup();
     render(<JoinActions {...defaultProps} />);
 
     expect(window.location.hash).toBe("");
-    expect(window.location.pathname).toBe("/join/abc-123");
+    expect(window.location.pathname).toBe(PATH);
+    expect(sessionStorage.length).toBe(0);
 
-    await user.click(screen.getByText("Entrar no grupo"));
+    await user.click(await screen.findByText("Entrar no grupo"));
 
-    expect(joinMock).toHaveBeenCalledWith("abc-123", LINK_KEY, PREVIEW);
+    expect(joinMock).toHaveBeenCalledWith(TOKEN, { linkKey: LINK_KEY, preview: PREVIEW, isCurrent: expect.any(Function) });
   });
 
-  it("keeps the link key through sign-in without putting it in the redirect", async () => {
-    window.history.replaceState(null, "", `/join/abc-123#${LINK_KEY}`);
+  it.each([true, false])("uses the staged key only on a marked return (%s)", async (marked) => {
+    session.mockResolvedValue(null);
+    window.history.replaceState(null, "", `${PATH}#${LINK_KEY}`);
     const user = userEvent.setup();
-    const { unmount } = render(<JoinActions {...defaultProps} isAuthenticated={false} />);
-    await user.click(screen.getByRole("button", { name: "Entrar no grupo" }));
-    expect(pushMock).toHaveBeenCalledWith("/auth?next=%2Fjoin%2Fabc-123");
+    const { unmount } = render(<JoinActions {...defaultProps} userId={null} />);
+    await user.click(await screen.findByRole("button", { name: "Entrar no grupo" }));
+    expect(pushMock).toHaveBeenCalledWith(`/auth?next=${encodeURIComponent(`${PATH}?handoff=1`)}`);
     unmount();
 
-    window.history.replaceState(null, "", "/join/abc-123");
+    session.mockResolvedValue("account");
+    window.history.replaceState(null, "", marked ? `${PATH}?handoff=1` : PATH);
     render(<JoinActions {...defaultProps} />);
-    await user.click(screen.getByText("Entrar no grupo"));
+    await user.click(await screen.findByText("Entrar no grupo"));
 
-    expect(joinMock).toHaveBeenCalledWith("abc-123", LINK_KEY, PREVIEW);
-    expect(window.sessionStorage.length).toBe(0);
+    expect(joinMock).toHaveBeenCalledWith(TOKEN, { linkKey: marked ? LINK_KEY : null, preview: PREVIEW, isCurrent: expect.any(Function) });
+    expect(window.location.search).toBe("");
+    expect(sessionStorage.length).toBe(0);
+  });
+
+  it("does not turn a missing marked return into a keyless join", async () => {
+    window.history.replaceState(null, "", `${PATH}?handoff=1`);
+    render(<JoinActions {...defaultProps} />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Reabra o link do convite.");
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    expect(joinMock).not.toHaveBeenCalled();
   });
 });

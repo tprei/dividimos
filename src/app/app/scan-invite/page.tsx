@@ -50,7 +50,7 @@ export default function ScanInvitePage() {
         setPaused(true);
         void (async () => {
           try {
-            const ack = await joinViaLink(invite.token, invite.linkKey);
+            const ack = await joinViaLink(invite.token, { linkKey: invite.linkKey });
             router.push(`/app/groups/${ack.groupId}`);
           } catch (error) {
             toast.error(ledgerErrorMessage(error));

@@ -1251,18 +1251,22 @@ export async function adoptInviteKeyring(input: {
   currentEpoch: number;
   linkKey: Uint8Array;
   sealed: Uint8Array;
+  isCurrent?: () => boolean;
 }): Promise<void> {
   const auth = getAuthGeneration();
+  const isCurrent = () => getAuthGeneration() === auth && input.isCurrent?.() !== false;
   const account = await unlockedAccount();
+  if (!isCurrent()) return;
   const epochs = await openInviteKeyring(input.groupId, input.linkKey, input.sealed);
+  if (!isCurrent()) return;
   if (epochs.length !== input.currentEpoch) throw new LedgerError("stale_epoch");
   const missing: KeyringEpochKey[] = [];
   for (const entry of epochs) {
     if (!(await loadEpochKeyBytes({ groupId: input.groupId, epoch: entry.epoch }))) missing.push(entry);
   }
-  if (getAuthGeneration() !== auth || missing.length === 0) return;
+  if (!isCurrent() || missing.length === 0) return;
   await Promise.all(missing.map(({ epoch, key }) => saveEpochKey({ groupId: input.groupId, epoch, raw: key })));
-  if (getAuthGeneration() !== auth) return;
+  if (!isCurrent()) return;
   const wraps = await wrapEpochsFor({
     groupId: input.groupId,
     recipient: {
@@ -1273,7 +1277,7 @@ export async function adoptInviteKeyring(input: {
     },
     epochs: missing.map((entry) => entry.epoch),
   });
-  if (getAuthGeneration() !== auth) return;
+  if (!isCurrent()) return;
   await rpcVoid("upload_self_wraps", { p_group_id: input.groupId, p_wraps: wraps });
 }
 

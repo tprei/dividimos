@@ -27,6 +27,7 @@ import {
 import { stopAllAssignmentRoomRealtime } from "./assignment-room-realtime";
 import { clearSessionCaches } from "@/lib/platform/session-caches";
 import { clearAllClaimTokens } from "@/lib/claim-token-cache";
+import { clearLinkAuthHandoff } from "@/lib/link-auth-handoff";
 import { ensureAccountKeys, syncKeyrings } from "./keys";
 
 function waitForAppStoreHydration(): Promise<void> {
@@ -77,12 +78,19 @@ async function keepLocalKeysOnlyFor(userId: string): Promise<void> {
   await Promise.all([wipeKeystore(), wipeLedgerCache()]);
 }
 
+export async function currentSessionUserId(): Promise<string | null> {
+  const { data, error } = await getSupabase().auth.getSession();
+  if (error) throw error;
+  return data.session?.user.id ?? null;
+}
+
 function sharedSignOutTeardown(signedOutUserId: string | null): void {
   advanceAuthGeneration();
   stopAllAssignmentRoomRealtime();
   resetAssignmentRoomRuntime();
   clearAllAssignmentRoomCredentials();
   clearAllClaimTokens();
+  clearLinkAuthHandoff();
   invalidateNativeRegistration();
   invalidateSyncReads();
   clearPendingVendorChargeCancellations();
@@ -94,7 +102,7 @@ function sharedSignOutTeardown(signedOutUserId: string | null): void {
 export function attachAuthListener(
   onSignedOut: () => void,
   onError: (error: unknown) => void,
-  initial?: { userId: string },
+  initial?: { userId: string | null; preserveRuntimeOnDetach?: boolean },
 ): () => void {
   /**
    * `undefined` means no identity event has been observed yet, so the prior
@@ -155,6 +163,7 @@ export function attachAuthListener(
     if (previousUserId !== null) {
       clearAllAssignmentRoomCredentials();
       clearAllClaimTokens();
+      clearLinkAuthHandoff();
     }
     invalidateNativeRegistration();
     // Same local detach as sign-out: it kills the pending registration and
@@ -230,6 +239,7 @@ export function attachAuthListener(
     // cannot publish into a remounted root.
     disposed = true;
     data.subscription.unsubscribe();
+    if (initial?.preserveRuntimeOnDetach) return;
     advanceAuthGeneration();
     stopAllAssignmentRoomRealtime();
     resetAssignmentRoomRuntime();

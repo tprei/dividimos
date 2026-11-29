@@ -1,6 +1,7 @@
 import type { AccountDeletionResponse } from "@/lib/account-deletion";
 import { decodeAccountDeletionResponse } from "@/lib/account-deletion";
 import { clearAllClaimTokens } from "@/lib/claim-token-cache";
+import { clearLinkAuthHandoff } from "@/lib/link-auth-handoff";
 import { clearDraftIntent } from "@/lib/draft-intent";
 import { removeAccountDraft } from "@/lib/bill-draft-isolation";
 import { removeConfirmationPreferences } from "@/lib/confirmation-preferences";
@@ -70,6 +71,7 @@ async function finishSuccessfulDeletion(userId: string): Promise<void> {
   try {
     clearDraftIntent();
     clearAllClaimTokens();
+    clearLinkAuthHandoff();
   } catch (error) {
     wipeErrors.push(error);
   }
