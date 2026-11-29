@@ -161,6 +161,8 @@ describe.skipIf(!isIntegrationTestReady)("encrypted settlement adapter", () => {
     const rival = await brunoActor.prepareVoid({ groupId, settlementId });
     await signIn(anaActor);
     await refreshLedgerProjection(groupId);
+    await refreshLedgerSettlement(settlementId, groupId);
+    expect(useAppStore.getState().settlementDetails[settlementId]?.status).toBe("confirmed");
 
     const { result, contention } = await forceLockContentionRace(
       process.env.SUPABASE_DB_URL ?? "",
@@ -184,6 +186,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted settlement adapter", () => {
     expect(vi.mocked(notify).mock.calls).toEqual(debtorWon ? [] : [[winner.value.eventId]]);
 
     await refreshLedgerProjection(groupId);
+    await vi.waitUntil(() => useAppStore.getState().settlementDetails[settlementId]?.status === "voided", { timeout: 10_000 });
     const facts: LedgerFact[] = [
       { kind: "expense", expenseId: lunch.expenseId, clientId: lunch.clientId, status: "active", versionNo: 1, rows: [
         { participantId: ana.id, paidCents: 1600, shareCents: 800 }, { participantId: bruno.id, paidCents: 0, shareCents: 800 },

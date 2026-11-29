@@ -77,7 +77,6 @@ type Server = {
   expenses: Map<string, { currentVersionNo: number; status: "active" | "deleted"; versions: StoredVersion[] }>;
   settlements: Map<string, StoredSettlement>;
   rejectIds: Set<string>;
-  rejectKinds: Record<"edit" | "delete" | "void", boolean[]>;
   committedEvents: Set<number>;
 };
 
@@ -125,8 +124,16 @@ function headerFor(totalCents: number): ExpenseHeader {
   };
 }
 
+function peerProfileOf(server: Server, viewerId: string): UserProfile {
+  for (const fact of server.facts) {
+    if (fact.kind !== "membership" || typeof fact.userId !== "string" || fact.userId === viewerId) continue;
+    return fact.userId === SECOND_ID ? SECOND_PROFILE : fact.userId === ME_ID ? ME_PROFILE : OTHER;
+  }
+  return OTHER;
+}
+
 function metadataOf(server: Server, viewerId: string = ME_ID): GroupLedgerMetadata {
-  const profiles = viewerId === SECOND_ID ? [SECOND_PROFILE, ME_PROFILE] : [ME_PROFILE, OTHER];
+  const profiles = [viewerId === SECOND_ID ? SECOND_PROFILE : ME_PROFILE, peerProfileOf(server, viewerId)];
   return {
     group: {
       id: server.groupId, kind: "group", name: "Viagem", creatorId: profiles[0].id, dmUserA: null, dmUserB: null,
@@ -227,7 +234,7 @@ async function seedServer(input: {
       { kind: "membership", seq: 2, groupId: input.groupId, userId: secondId, change: "accepted", createdAt: AT },
     ],
     expenses: new Map(), settlements: new Map(), rejectIds: new Set(),
-    rejectKinds: { edit: [], delete: [], void: [] }, committedEvents: new Set(),
+    committedEvents: new Set(),
   };
   await sealPeerExpense({ server, expenseId: input.expenseId, totalCents: 10_000, authorId: firstId, peerId: secondId });
   if (input.settlementId !== undefined) {
@@ -275,8 +282,7 @@ function handleRpc(server: Server, fn: string, args: Record<string, unknown>, ac
         if (args.p_expected_version_no !== existing.currentVersionNo || versionNo !== existing.currentVersionNo + 1) {
           throw new LedgerError("stale_version");
         }
-        const kind = lifecycle === "deleted" ? "delete" : "edit";
-        if (server.rejectKinds[kind].shift() === true) throw new LedgerError("network");
+        if (server.rejectIds.delete(`edit:${expenseId}:${versionNo}`)) throw new LedgerError("network");
       }
       const seq = (server.lastSeq += 1);
       const eventId = (server.eventSeq += 1);
@@ -334,7 +340,7 @@ function handleRpc(server: Server, fn: string, args: Record<string, unknown>, ac
       const existing = server.settlements.get(settlementId);
       if (existing === undefined) throw new LedgerError("settlement_not_found");
       if (existing.voidSeq !== null) throw new LedgerError("settlement_voided");
-      if (server.rejectKinds.void.shift() === true) throw new LedgerError("network");
+      if (server.rejectIds.delete(`void:${settlementId}`)) throw new LedgerError("network");
       const seq = (server.lastSeq += 1);
       const eventId = (server.eventSeq += 1);
       server.committedEvents.add(eventId);
@@ -399,16 +405,16 @@ function awaitProjectionRefreshes() {
 
 type Operation =
   | { kind: "create"; totalCents: number; reject: boolean }
-  | { kind: "edit"; totalCents: number; stale: boolean; reject: boolean }
-  | { kind: "delete"; reject: boolean }
+  | { kind: "edit"; totalCents: number; stale: boolean }
+  | { kind: "delete" }
   | { kind: "settle"; amountCents: number; reject: boolean }
   | { kind: "void"; reject: boolean }
   | { kind: "realtime"; totalCents: number };
 
 const operation: fc.Arbitrary<Operation> = fc.oneof(
   fc.record({ kind: fc.constant("create" as const), totalCents: fc.integer({ min: 2, max: 100_000 }), reject: fc.boolean() }),
-  fc.record({ kind: fc.constant("edit" as const), totalCents: fc.integer({ min: 2, max: 100_000 }), stale: fc.boolean(), reject: fc.boolean() }),
-  fc.record({ kind: fc.constant("delete" as const), reject: fc.boolean() }),
+  fc.record({ kind: fc.constant("edit" as const), totalCents: fc.integer({ min: 2, max: 100_000 }), stale: fc.boolean() }),
+  fc.record({ kind: fc.constant("delete" as const) }),
   fc.record({ kind: fc.constant("settle" as const), amountCents: fc.integer({ min: 1, max: 5_000 }), reject: fc.boolean() }),
   fc.record({ kind: fc.constant("void" as const), reject: fc.boolean() }),
   fc.record({ kind: fc.constant("realtime" as const), totalCents: fc.integer({ min: 2, max: 100_000 }) }),
@@ -449,6 +455,7 @@ beforeEach(async () => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 async function startSession(server: Server, user: Me = ME): Promise<void> {
@@ -489,14 +496,12 @@ describe("encrypted mutations under interleaved responses", () => {
               }
               case "edit": {
                 const shown = useAppStore.getState().expenses[expenseId]?.versionNo ?? 1;
-                server.rejectKinds.edit.push(next.reject);
                 return editExpense({
                   expenseId, expectedVersionNo: next.stale ? shown - 1 : shown,
                   header: headerFor(next.totalCents), payload: payloadFor(next.totalCents),
                 }).catch(() => undefined);
               }
               case "delete":
-                server.rejectKinds.delete.push(next.reject);
                 return deleteExpense(expenseId).catch(() => undefined);
               case "settle": {
                 const operationId = uuid(6, extraSeq);
@@ -506,7 +511,7 @@ describe("encrypted mutations under interleaved responses", () => {
                 }).catch(() => undefined);
               }
               case "void":
-                server.rejectKinds.void.push(next.reject);
+                if (next.reject) server.rejectIds.add(`void:${settlementId}`);
                 return voidSettlement(groupId, settlementId).catch(() => undefined);
               case "realtime":
                 return scheduler.schedule(Promise.resolve()).then(async () => {
@@ -644,5 +649,104 @@ describe("encrypted mutations under interleaved responses", () => {
     expect(useAppStore.getState().groups[groupA]).toBeUndefined();
     expect(useAppStore.getState().groups[groupB]).toEqual(secondSnapshot);
     expect(notified).toEqual([]);
+  });
+
+  it("refuses an edit sent against a pending optimistic version and lands it once that version confirms", async () => {
+    runSeq += 1;
+    const groupId = uuid(2, runSeq);
+    const expenseId = uuid(3, runSeq);
+    const server = await seedServer({ groupId, expenseId });
+    await startSession(server);
+    const held = Promise.withResolvers<void>();
+    let holding = true;
+    bindServer(server, {
+      actorId: ME_ID,
+      onRpc: async (fn) => {
+        if (fn === "append_expense_version" && holding) {
+          holding = false;
+          await held.promise;
+        }
+      },
+    });
+
+    const pending = editExpense({ expenseId, expectedVersionNo: 1, header: headerFor(20_000), payload: payloadFor(20_000) });
+    await vi.waitUntil(() => useAppStore.getState().expenses[expenseId]?.versionNo === 2);
+    await expect(
+      editExpense({ expenseId, expectedVersionNo: 2, header: headerFor(30_000), payload: payloadFor(30_000) }),
+    ).rejects.toMatchObject({ code: "stale_version" });
+
+    held.resolve();
+    await expect(pending).resolves.toMatchObject({ versionNo: 2 });
+    await expect(
+      editExpense({ expenseId, expectedVersionNo: 2, header: headerFor(30_000), payload: payloadFor(30_000) }),
+    ).resolves.toMatchObject({ versionNo: 3 });
+
+    await awaitProjectionRefreshes();
+    const expected = await foldServer(server);
+    expect(useAppStore.getState().groups[groupId]?.balances).toEqual(balancesOf(expected));
+    expect(useAppStore.getState().expenses[expenseId]).toMatchObject({ versionNo: 3, totalCents: 30_000 });
+    expect(optimisticLedgerState(expected)).toBe(expected);
+  });
+
+  it("binds an injected network failure to the edit that reaches the wire", async () => {
+    runSeq += 1;
+    const groupId = uuid(2, runSeq);
+    const expenseId = uuid(3, runSeq);
+    const server = await seedServer({ groupId, expenseId });
+    await startSession(server);
+    bindServer(server, { actorId: ME_ID });
+
+    await expect(
+      editExpense({ expenseId, expectedVersionNo: 1, header: headerFor(20_000), payload: payloadFor(20_000) }),
+    ).resolves.toMatchObject({ versionNo: 2 });
+
+    server.rejectIds.add(`edit:${expenseId}:3`);
+    await expect(
+      editExpense({ expenseId, expectedVersionNo: 2, header: headerFor(30_000), payload: payloadFor(30_000) }),
+    ).rejects.toMatchObject({ code: "network" });
+    await expect(
+      editExpense({ expenseId, expectedVersionNo: 2, header: headerFor(30_000), payload: payloadFor(30_000) }),
+    ).resolves.toMatchObject({ versionNo: 3 });
+
+    await awaitProjectionRefreshes();
+    const expected = await foldServer(server);
+    expect(useAppStore.getState().groups[groupId]?.balances).toEqual(balancesOf(expected));
+    expect(server.expenses.get(expenseId)?.versions).toHaveLength(3);
+    expect(notified.every((id) => server.committedEvents.has(id))).toBe(true);
+  });
+
+  it("keeps a failed write's reconcile retries in the session that started them", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    runSeq += 1;
+    const groupId = uuid(2, runSeq);
+    const expenseId = uuid(3, runSeq);
+    const server = await seedServer({ groupId, expenseId, memberIds: [ME_ID, SECOND_ID] });
+    await startSession(server, ME);
+
+    let reconcileReads = 0;
+    bindServer(server, {
+      actorId: ME_ID,
+      onRpc: (fn) => {
+        if (fn === "get_group_ledger_metadata") {
+          reconcileReads += 1;
+          throw new LedgerError("network");
+        }
+      },
+    });
+    const operationId = uuid(6, runSeq);
+    server.rejectIds.add(operationId);
+    await expect(recordSettlement({
+      groupId, operationId, fromUserId: SECOND_ID, toUserId: ME_ID, amountCents: 1_000,
+    })).rejects.toMatchObject({ code: "network" });
+    expect(reconcileReads).toBe(1);
+
+    await startSession(server, SECOND);
+    const loadedBySecond = useAppStore.getState().groups[groupId];
+    expect(loadedBySecond?.balances).toEqual(balancesOf(await foldServer(server)));
+    vi.mocked(rpc).mockClear();
+
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(vi.mocked(rpc).mock.calls).toHaveLength(0);
+    expect(useAppStore.getState().groups[groupId]).toBe(loadedBySecond);
   });
 });

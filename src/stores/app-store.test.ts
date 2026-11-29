@@ -423,6 +423,19 @@ describe("applyExpenseContext", () => {
 
     expect(useAppStore.getState().assignmentRoomsByExpenseId.e1).toBeUndefined();
   });
+
+  it("keeps a newer listed version when an older detail read lands late", () => {
+    const newer = detail("e1");
+    useAppStore.getState().applyExpenseContext({
+      detail: { ...newer, expense: { ...newer.expense, currentVersionNo: 3 } },
+      assignmentRoom: null,
+    });
+
+    useAppStore.getState().applyExpenseContext({ detail: detail("e1"), assignmentRoom: null });
+
+    expect(useAppStore.getState().expenses.e1?.versionNo).toBe(3);
+    expect(useAppStore.getState().expenseDetails.e1?.expense.currentVersionNo).toBe(1);
+  });
 });
 
 describe("summaryFromDetail", () => {
