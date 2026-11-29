@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "@/types/database";
 import { adminClient, isIntegrationTestReady } from "@/test/integration-setup";
 import {
   authenticateAs,
@@ -8,8 +9,10 @@ import {
   createGroupWithMembers,
   createTestUsers,
   expectRpcError,
+  registerTestKeys,
   signInSecondSession,
   withPg,
+  type TestUser,
 } from "@/test/integration-helpers";
 
 type RpcResult<T> = { data: T | null; error: { message: string } | null };
@@ -1192,7 +1195,7 @@ describe.skipIf(!isIntegrationTestReady)("account key backups", () => {
 });
 
 describe.skipIf(!isIntegrationTestReady)("delete_account key material purge", () => {
-  it("removes every key row and flags keyringed accepted groups for rotation", async () => {
+  it("removes private key material, keeps public generations and flags keyringed groups for rotation", async () => {
     const [user, member] = await createTestUsers(2);
     const client = authenticateAs(user);
 
@@ -1271,7 +1274,7 @@ describe.skipIf(!isIntegrationTestReady)("delete_account key material purge", ()
     });
 
     expect(state.counts).toEqual({
-      keys: "0",
+      keys: "2",
       devices: "0",
       backups: "0",
       approvals: "0",
@@ -1317,5 +1320,167 @@ describe.skipIf(!isIntegrationTestReady)("delete_account key material purge", ()
     );
     expect(devicesGone.rowCount).toBe(0);
     expect(backupsGone.rowCount).toBe(0);
+  });
+});
+
+type DirectoryKey = { userId: string; generation: number };
+
+async function visibleKeys(
+  caller: TestUser,
+  userIds: string[],
+): Promise<Array<[string, number]>> {
+  const rows = await rpcOk<DirectoryKey[]>(authenticateAs(caller), "get_account_keys", {
+    p_user_ids: userIds,
+  });
+  return rows.map((row): [string, number] => [row.userId, row.generation]);
+}
+
+async function departGroup(groupId: string, userId: string): Promise<void> {
+  await withPg((db) =>
+    db.query("delete from public.group_members where group_id = $1 and user_id = $2", [
+      groupId,
+      userId,
+    ]),
+  );
+}
+
+async function insertExpenseVersion(
+  groupId: string,
+  authorId: string,
+  seq: number,
+): Promise<void> {
+  const expenseId = crypto.randomUUID();
+  await withPg(async (db) => {
+    await db.query(
+      "insert into public.ledger_expenses " +
+        "(id, client_id, group_id, creator_id, status, current_version_no) " +
+        "values ($1, $2, $3, $4, 'active', 1)",
+      [expenseId, crypto.randomUUID(), groupId, authorId],
+    );
+    await db.query(
+      "insert into public.ledger_expense_versions " +
+        "(expense_id, version_no, group_id, seq, author_id, author_generation, epoch, " +
+        "schema_version, lifecycle, participant_user_ids, money_ct, content_ct, prev_hash, " +
+        "signature, version_hash) " +
+        "values ($1, 1, $2, $3, $4, 1, 1, 1, 'active', $5::uuid[], $6, $7, $8, $9, $10)",
+      [
+        expenseId,
+        groupId,
+        seq,
+        authorId,
+        [authorId],
+        hex(16),
+        hex(32),
+        hex(32),
+        hex(64),
+        hex(32),
+      ],
+    );
+  });
+}
+
+async function insertSettlement(
+  groupId: string,
+  seq: number,
+  authorId: string,
+  payeeId: string,
+): Promise<string> {
+  const settlementId = crypto.randomUUID();
+  await withPg((db) =>
+    db.query(
+      "insert into public.ledger_settlements " +
+        "(id, operation_id, group_id, seq, from_kind, from_id, to_user_id, author_id, " +
+        "author_generation, epoch, schema_version, money_ct, signature) " +
+        "values ($1, $2, $3, $4, 'user', $5, $6, $5, 1, 1, 1, $7, $8)",
+      [settlementId, crypto.randomUUID(), groupId, seq, authorId, payeeId, hex(16), hex(64)],
+    ),
+  );
+  return settlementId;
+}
+
+async function voidSettlement(
+  settlementId: string,
+  voidSeq: number,
+  voidAuthorId: string,
+): Promise<void> {
+  await withPg((db) =>
+    db.query(
+      "update public.ledger_settlements set void_seq = $2, void_author_id = $3, " +
+        "void_author_generation = 1, void_signature = $4, voided_at = now() where id = $1",
+      [settlementId, voidSeq, voidAuthorId, hex(64)],
+    ),
+  );
+}
+
+describe.skipIf(!isIntegrationTestReady)("get_account_keys for authored facts", () => {
+  it("keeps a departed author's generation visible through the expense versions it wrote", async () => {
+    const [alice, bob] = await createTestUsers(2);
+    const groupId = await createGroupWithMembers(alice, [bob]);
+    await registerTestKeys(bob);
+    await insertExpenseVersion(groupId, bob.id, 1);
+    await departGroup(groupId, bob.id);
+
+    expect(await visibleKeys(alice, [bob.id])).toEqual([[bob.id, 1]]);
+  });
+
+  it("keeps a deleted author's generation visible to members who share its facts", async () => {
+    const [alice, carol] = await createTestUsers(2);
+    const groupId = await createGroupWithMembers(alice, [carol]);
+    await registerTestKeys(carol);
+    await insertExpenseVersion(groupId, carol.id, 1);
+    await rpcOk(serviceClient(), "delete_account", { p_user_id: carol.id });
+
+    expect(await visibleKeys(alice, [carol.id])).toEqual([[carol.id, 1]]);
+  });
+
+  it("keeps the generation of a member who voided a settlement after leaving", async () => {
+    const [alice, bob, dave] = await createTestUsers(3);
+    const groupId = await createGroupWithMembers(alice, [bob, dave]);
+    await registerTestKeys(dave);
+    const settlementId = await insertSettlement(groupId, 1, bob.id, alice.id);
+    await voidSettlement(settlementId, 2, dave.id);
+    await departGroup(groupId, dave.id);
+
+    expect(await visibleKeys(alice, [dave.id])).toEqual([[dave.id, 1]]);
+  });
+
+  it("keeps a creator's generation visible after its epoch proof outlives the account", async () => {
+    const [alice, erin] = await createTestUsers(2);
+    const groupId = await createGroupWithMembers(alice, [erin]);
+    await registerTestKeys(erin);
+    await withPg((db) =>
+      db.query(
+        "insert into public.group_epochs (group_id, epoch, created_by, commitment, signature, " +
+          "creator_generation) values ($1, 1, $2, $3, $4, 1)",
+        [groupId, erin.id, hex(32), hex(64)],
+      ),
+    );
+    await rpcOk(serviceClient(), "delete_account", { p_user_id: erin.id });
+
+    expect(await visibleKeys(alice, [erin.id])).toEqual([[erin.id, 1]]);
+  });
+
+  it("omits authored generations from strangers and from callers who left the group", async () => {
+    const [alice, bob, stranger] = await createTestUsers(3);
+    const groupId = await createGroupWithMembers(alice, [bob]);
+    await registerTestKeys(alice);
+    await insertExpenseVersion(groupId, alice.id, 1);
+
+    expect(await visibleKeys(stranger, [alice.id])).toEqual([]);
+    expect(await visibleKeys(bob, [alice.id])).toEqual([[alice.id, 1]]);
+    await departGroup(groupId, bob.id);
+    expect(await visibleKeys(bob, [alice.id])).toEqual([]);
+  });
+
+  it("denies anon callers", async () => {
+    const [someone] = await createTestUsers(1);
+    const anon = createClient<Database>(
+      process.env.NEXT_PUBLIC_SUPABASE_URL!,
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+      { auth: { persistSession: false, autoRefreshToken: false } },
+    );
+    await expect(
+      expectRpcError(anon.rpc("get_account_keys", { p_user_ids: [someone.id] })),
+    ).resolves.toMatch(/permission denied/i);
   });
 });

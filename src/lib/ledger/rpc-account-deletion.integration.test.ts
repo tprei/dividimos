@@ -455,6 +455,7 @@ describe.skipIf(!isIntegrationTestReady)("delete_account RPC", () => {
       p_expires_at: null,
     });
     await withPg(async (pg) => {
+      await pg.query("update group_invite_links set sealed_keyring = '\\xab' where created_by = $1", [leaver.id]);
       await pg.query(
         "insert into rate_limit_counters (bucket, subject, window_start, count) values ('lookup', $1, now(), 1)",
         [leaver.id],
@@ -484,8 +485,8 @@ describe.skipIf(!isIntegrationTestReady)("delete_account RPC", () => {
         [leaver.id],
       );
       const counters = await pg.query("select 1 from rate_limit_counters where subject = $1", [leaver.id]);
-      const links = await pg.query<{ is_active: boolean }>(
-        "select is_active from group_invite_links where created_by = $1",
+      const links = await pg.query<{ is_active: boolean; sealed_keyring: Buffer | null }>(
+        "select is_active, sealed_keyring from group_invite_links where created_by = $1",
         [leaver.id],
       );
       return {
@@ -502,7 +503,8 @@ describe.skipIf(!isIntegrationTestReady)("delete_account RPC", () => {
     expect(state.relationships).toBe(0);
     expect(state.claimNames).toEqual(["Conta excluída"]);
     expect(state.counters).toBe(0);
-    expect(state.links.every((l) => !l.is_active)).toBe(true);
+    expect(state.links.length).toBeGreaterThan(0);
+    expect(state.links.every((l) => !l.is_active && l.sealed_keyring === null)).toBe(true);
   });
 
   it("revokes room capabilities and preserves finalized financial history", async () => {
