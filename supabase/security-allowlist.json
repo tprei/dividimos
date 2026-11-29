@@ -216,6 +216,11 @@
       "authenticated": true,
       "note": "Authenticated RPC; validates the reviewed receipt and binds the host to auth.uid()."
     },
+    "public.create_keyed_assignment_room(p_room_id uuid, p_group_target jsonb, p_header jsonb, p_items jsonb, p_participants jsonb, p_join_token text, p_room_owner_key_ct bytea, p_group_room_key jsonb)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated host RPC; structural creation and opaque key wraps are stored in one transaction."
+    },
     "public.create_device_approval_request(p_device_label text, p_commitment bytea)": {
       "anon": false,
       "authenticated": true,
@@ -365,6 +370,11 @@
       "anon": true,
       "authenticated": true,
       "note": "Capability or authenticated-host read; returns only the role-scoped room view."
+    },
+    "public.get_assignment_room_key(p_room_id uuid)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Wrapped room key delivery to the host or an accepted member of the room's existing-group target; entry rules deny removed and blocked callers."
     },
     "public.get_activity(p_before_id bigint, p_limit integer)": {
       "anon": false,

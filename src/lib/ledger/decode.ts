@@ -23,6 +23,7 @@ import type {
   LedgerConversation,
   LedgerEvent,
   LedgerPosition,
+  LedgerRoomKey,
   Me,
   MemberStatus,
   MutationAck,
@@ -1037,6 +1038,32 @@ export function decodeRevokedLedgerClaim(
   if (!keys.ok) return keys;
   const guestId = id(raw.guestId, [...path, "guestId"]);
   return guestId.ok ? ok({ guestId: guestId.value }) : guestId;
+}
+
+const LEDGER_ROOM_KEY_OWNER_KEYS = ["kind", "ct"] as const;
+const LEDGER_ROOM_KEY_GROUP_KEYS = ["kind", "groupId", "epoch", "ct"] as const;
+
+export function decodeLedgerRoomKey(
+  raw: unknown,
+  path: Path = [],
+): ValidationResult<LedgerRoomKey, WireIssue> {
+  if (!isRecord(raw)) return fail(path);
+  if (raw.kind === "owner") {
+    const keys = exactKeys(raw, LEDGER_ROOM_KEY_OWNER_KEYS, path);
+    if (!keys.ok) return keys;
+    const ct = pgBytea(raw.ct, [...path, "ct"]);
+    return ct.ok ? ok({ kind: "owner", ct: ct.value }) : ct;
+  }
+  if (raw.kind !== "group") return fail([...path, "kind"]);
+  const keys = exactKeys(raw, LEDGER_ROOM_KEY_GROUP_KEYS, path);
+  if (!keys.ok) return keys;
+  const groupId = id(raw.groupId, [...path, "groupId"]);
+  if (!groupId.ok) return groupId;
+  const epoch = int(raw.epoch, [...path, "epoch"]);
+  if (!epoch.ok) return epoch;
+  if (epoch.value < 1) return fail([...path, "epoch"]);
+  const ct = pgBytea(raw.ct, [...path, "ct"]);
+  return ct.ok ? ok({ kind: "group", groupId: groupId.value, epoch: epoch.value, ct: ct.value }) : ct;
 }
 
 const VENDOR_CHARGE_KEYS = [

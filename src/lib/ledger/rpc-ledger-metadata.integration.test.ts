@@ -7,8 +7,9 @@ import {
   decodeLedgerSettlementGroup, decodeMyExpenseContents,
 } from "@/lib/sync/ledger-wire";
 import { prepareActorClaim } from "@/test/e2ee-actor-claim";
-import { actorRpcValue } from "@/test/e2ee-actor-rpc";
 import { createKeyedGroup, lunchExpense, lunchExpenseWithGuest } from "@/test/e2ee-actor-fixtures";
+import { prepareActorKeyedRoom } from "@/test/e2ee-actor-room";
+import { actorRpcValue } from "@/test/e2ee-actor-rpc";
 import {
   createE2eeActor, createTestUsers, dmArgs, expectRpcError, rpcDecoded, withPg, type TestUser,
 } from "@/test/integration-helpers";
@@ -144,11 +145,27 @@ describe.skipIf(!isIntegrationTestReady)("ledger locators and content versions",
     await claim.send();
     await claim.send();
 
+    const room = await prepareActorKeyedRoom(owner, {
+      groupTarget: { kind: "existing", groupId },
+      header: { title: "Almoço", occurredOn: "2026-11-27", serviceFeeBasisPoints: 0, fixedFeeCents: 0 },
+      items: [{ description: "Prato", quantityMilliunits: 1_000, unitPriceCents: 2_500, totalPriceCents: 2_500 }],
+      participants: [{ id: crypto.randomUUID(), displayName: ana.name, userId: ana.id }],
+    });
+    await room.send();
+    await withPg((db) => db.query(
+      "update public.assignment_rooms set ledger_expense_id = $1 where id = $2",
+      [guestExpense.expenseId, room.roomId],
+    ));
+
     for (const actor of [owner, peer]) {
       expect(actorRpcValue(await actor.client.rpc("get_ledger_expense_context", { p_expense_id: expense.expenseId }),
         decodeLedgerExpenseContext)).toEqual({ groupId, assignmentRoom: null, claimLinks: [] });
       expect(actorRpcValue(await actor.client.rpc("get_ledger_expense_context", { p_expense_id: guestExpense.expenseId }),
-        decodeLedgerExpenseContext)).toEqual({ groupId, assignmentRoom: null, claimLinks: [{ guestId, generation: 2 }] });
+        decodeLedgerExpenseContext)).toEqual({
+        groupId,
+        assignmentRoom: { id: room.roomId, hostUserId: ana.id },
+        claimLinks: [{ guestId, generation: 2 }],
+      });
       expect(actorRpcValue(await actor.client.rpc("get_ledger_settlement_group", { p_settlement_id: settlementId }),
         decodeLedgerSettlementGroup)).toEqual({ groupId });
     }

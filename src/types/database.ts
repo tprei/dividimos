@@ -269,6 +269,7 @@ export type Database = {
           display_name: string
           expense_participant_index: number | null
           id: string
+          ledger_guest_id: string | null
           ordinal: number
           removed_at: string | null
           room_id: string
@@ -278,6 +279,7 @@ export type Database = {
           display_name: string
           expense_participant_index?: number | null
           id: string
+          ledger_guest_id?: string | null
           ordinal: number
           removed_at?: string | null
           room_id: string
@@ -287,12 +289,20 @@ export type Database = {
           display_name?: string
           expense_participant_index?: number | null
           id?: string
+          ledger_guest_id?: string | null
           ordinal?: number
           removed_at?: string | null
           room_id?: string
           user_id?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "assignment_room_participants_ledger_guest_fk"
+            columns: ["ledger_guest_id"]
+            isOneToOne: false
+            referencedRelation: "ledger_guests"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "assignment_room_participants_room_id_fkey"
             columns: ["room_id"]
@@ -315,10 +325,16 @@ export type Database = {
           created_at: string
           expense_id: string | null
           group_target: Json
+          guest_keyring_ct: string | null
+          guest_keyring_epoch: number | null
           header: Json
           host_user_id: string
           id: string
+          ledger_expense_id: string | null
           revision: number
+          room_key_ct: string | null
+          room_key_epoch: number | null
+          room_owner_key_ct: string | null
           status: string
         }
         Insert: {
@@ -326,10 +342,16 @@ export type Database = {
           created_at?: string
           expense_id?: string | null
           group_target: Json
+          guest_keyring_ct?: string | null
+          guest_keyring_epoch?: number | null
           header: Json
           host_user_id: string
           id: string
+          ledger_expense_id?: string | null
           revision?: number
+          room_key_ct?: string | null
+          room_key_epoch?: number | null
+          room_owner_key_ct?: string | null
           status?: string
         }
         Update: {
@@ -337,10 +359,16 @@ export type Database = {
           created_at?: string
           expense_id?: string | null
           group_target?: Json
+          guest_keyring_ct?: string | null
+          guest_keyring_epoch?: number | null
           header?: Json
           host_user_id?: string
           id?: string
+          ledger_expense_id?: string | null
           revision?: number
+          room_key_ct?: string | null
+          room_key_epoch?: number | null
+          room_owner_key_ct?: string | null
           status?: string
         }
         Relationships: [
@@ -370,6 +398,13 @@ export type Database = {
             columns: ["host_user_id"]
             isOneToOne: false
             referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "assignment_rooms_ledger_expense_fk"
+            columns: ["ledger_expense_id"]
+            isOneToOne: true
+            referencedRelation: "ledger_expenses"
             referencedColumns: ["id"]
           },
         ]
@@ -1334,6 +1369,7 @@ export type Database = {
           money_ct: string
           participant_user_ids: string[]
           prev_hash: string
+          room_bill_ct: string | null
           schema_version: number
           seq: number
           signature: string
@@ -1354,6 +1390,7 @@ export type Database = {
           money_ct: string
           participant_user_ids: string[]
           prev_hash: string
+          room_bill_ct?: string | null
           schema_version: number
           seq: number
           signature: string
@@ -1374,6 +1411,7 @@ export type Database = {
           money_ct?: string
           participant_user_ids?: string[]
           prev_hash?: string
+          room_bill_ct?: string | null
           schema_version?: number
           seq?: number
           signature?: string
@@ -2386,6 +2424,19 @@ export type Database = {
             }
             Returns: Json
           }
+      create_keyed_assignment_room: {
+        Args: {
+          p_room_id: string
+          p_group_target: Json
+          p_header: Json
+          p_items: Json
+          p_participants: Json
+          p_join_token: string
+          p_room_owner_key_ct: string
+          p_group_room_key: Json
+        }
+        Returns: Json
+      }
       current_user_id: {
         Args: Record<PropertyKey, never>
         Returns: string
@@ -2573,6 +2624,12 @@ export type Database = {
         Args: {
           p_room_id: string
           p_member_token?: string
+        }
+        Returns: Json
+      }
+      get_assignment_room_key: {
+        Args: {
+          p_room_id: string
         }
         Returns: Json
       }
