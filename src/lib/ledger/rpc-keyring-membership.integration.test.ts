@@ -360,6 +360,8 @@ describe.skipIf(!isIntegrationTestReady)("keyed membership RPCs", () => {
 
       await rpcOk(authenticateAs(bruno), "leave_group", { p_group_id: groupId });
       expect(await rotationRequiredAt(groupId)).not.toBeNull();
+      expect(await wrapCount(groupId, bruno.id)).toBe(0);
+      expect(await wrapCount(groupId, ana.id)).toBe(1);
       expect(await keyringBroadcasts(`group:${groupId}`)).toBeGreaterThan(groupBefore);
       expect(await keyringBroadcasts(`user:${dora.id}`)).toBeGreaterThan(inviteeBefore);
 
@@ -368,6 +370,8 @@ describe.skipIf(!isIntegrationTestReady)("keyed membership RPCs", () => {
 
       await rpcOk(authenticateAs(ana), "remove_member", { p_group_id: groupId, p_user_id: carla.id });
       expect(await rotationRequiredAt(groupId)).not.toBeNull();
+      expect(await wrapCount(groupId, carla.id)).toBe(0);
+      expect(await wrapCount(groupId, dora.id)).toBe(2);
     });
 
     it("flag rotation when an invitee declines", async () => {
@@ -400,6 +404,7 @@ describe.skipIf(!isIntegrationTestReady)("keyed membership RPCs", () => {
       await rpcOk(authenticateAs(bruno), "block_user", { p_user_id: ana.id });
 
       expect(await rotationRequiredAt(groupId)).not.toBeNull();
+      expect(await wrapCount(groupId, bruno.id)).toBe(0);
       expect(await keyringBroadcasts(`group:${groupId}`)).toBeGreaterThan(groupBefore);
     });
   });

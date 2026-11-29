@@ -4,7 +4,8 @@ import { isIntegrationTestReady, untrackTestGroup } from "@/test/integration-set
 import { decodeGroupEvents, decodeInviteLink, decodeInvitePreview, decodeMutationAck } from "@/lib/ledger/decode";
 import { decodeGroupLedgerMetadata, decodeLedgerBootstrap } from "@/lib/ledger/decode-group-overview";
 import type { Database } from "@/types/database";
-import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
+import { createKeyedGroup, expenseFact, lunchExpense } from "@/test/e2ee-actor-fixtures";
+import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
 import {
   createTestUsers,
   authenticateAs,
@@ -102,13 +103,6 @@ interface DmAck {
   ledgerVersion: number;
   eventId: number | null;
   created: boolean;
-}
-
-interface InviteLinkAck {
-  groupId: string;
-  token: string;
-  expiresAt: string | null;
-  maxUses: number | null;
 }
 
 async function rpc<T>(
@@ -368,49 +362,27 @@ describe.skipIf(!isIntegrationTestReady)(
         expect(err).toBe("not_creator");
       });
 
-      it("blocks leave_group by outstanding_balance until the payment is recorded, then excludes group from bootstrap", async () => {
-        const groupId = await createGroupWithMembers(u1, [u2], "Leave Group");
+      it("lets a debtor leave structurally while the creditor's fold keeps the debt frozen", async () => {
+        const [creditor, debtor] = await createTestUsers(2);
+        const groupId = await createKeyedGroup({ owner: creditor, accepted: [debtor], name: "Leave Group" });
+        const author = await createE2eeActor(creditor);
+        const leaver = await createE2eeActor(debtor);
+        const expense = lunchExpense(groupId, [creditor.id, debtor.id]);
+        await author.createExpense(expense);
+        await expectActorsAgree([author, leaver], groupId, [expenseFact(expense)]);
 
-        await createExpense(u1, {
-          groupId,
-          totalCents: 1000,
-          payload: equalSplitPayload([u1.id, u2.id], 1000, 0),
-        });
-
-        const balancesBefore = await getBalances(groupId);
-        const leaverBalance = balancesBefore.find(
-          (b) => b.participant_id === u2.id,
-        );
-        expect(leaverBalance?.net_cents).toBe(-500);
-
-        const leaveErr = await expectError(
-          c2.rpc("leave_group", { p_group_id: groupId }),
-        );
-        expect(leaveErr).toBe("outstanding_balance");
-
-        const opId = crypto.randomUUID();
-        const recordData = await rpc<SettlementAck>(c2, "record_settlement", {
-          p_operation_id: opId,
-          p_group_id: groupId,
-          p_from_user_id: u2.id,
-          p_to_user_id: u1.id,
-          p_amount_cents: 500,
-        });
-        expect(recordData.settlementId).toBeDefined();
-
-        const balancesAfter = await getBalances(groupId);
-        expect(balancesAfter).toHaveLength(0);
-
-        const leaveAck = await rpc<MutationAck>(c2, "leave_group", {
-          p_group_id: groupId,
-        });
+        const leaveAck = await rpcDecoded(leaver.client, "leave_group", { p_group_id: groupId }, decodeMutationAck);
         expect(leaveAck.groupId).toBe(groupId);
 
-        const bootLeaver = await rpc<BootstrapPayload>(c2, "bootstrap");
-        const foundGroup = bootLeaver.groups.find(
-          (g) => g.group.id === groupId,
-        );
-        expect(foundGroup).toBeUndefined();
+        const frozen = await expectActorsAgree([author], groupId, [expenseFact(expense)]);
+        expect(frozen.balances).toContainEqual({ kind: "user", participantId: debtor.id, netCents: -800 });
+        expect((await author.sync(groupId)).lastSeq).toBe(leaveAck.ledgerVersion);
+        await expect(leaver.sync(groupId)).rejects.toMatchObject({ code: "not_a_member" });
+        const wraps = await withPg((pg) => pg.query(
+          "select 1 from public.keyring_wraps where group_id = $1 and recipient_id = $2", [groupId, debtor.id],
+        ));
+        expect(wraps.rowCount).toBe(0);
+        expect((await portfolio(leaver.client)).groups.some((meta) => meta.group.id === groupId)).toBe(false);
       });
 
       it("never lets the creator destroy a shared group's financial history", async () => {
@@ -651,37 +623,34 @@ describe.skipIf(!isIntegrationTestReady)(
         expect(await latchOf(groupId)).toBe(true);
       });
 
-      it("sets the latch when an acceptance joins a group that already holds facts", async () => {
-        const groupId = (await createGroup(u1, "Latch Accept Facts", [])).groupId;
-        await createExpense(u1, {
-          groupId,
-          totalCents: 1000,
-          payload: equalSplitPayload([u1.id], 1000),
-        });
+      it("sets the latch when an acceptance joins a group that already holds encrypted facts", async () => {
+        const [owner, joiner] = await createTestUsers(2);
+        const groupId = await createKeyedGroup({ owner, accepted: [], name: "Latch Accept Facts" });
+        await (await createE2eeActor(owner)).createExpense(lunchExpense(groupId, [owner.id]));
         expect(await latchOf(groupId)).toBe(false);
 
-        await rpc<MutationAck>(c1, "invite_member", {
-          p_group_id: groupId,
-          p_user_id: u2.id,
-        });
-        await acceptInvitation(u2, groupId);
+        await rpcDecoded(authenticateAs(owner), "invite_member", await inviteArgs(owner, groupId, joiner.id),
+          decodeMutationAck);
+        await acceptInvitation(joiner, groupId);
         expect(await latchOf(groupId)).toBe(true);
       });
 
-      it("sets the latch when a link join lands on a group that already holds facts", async () => {
-        const groupId = (await createGroup(u1, "Latch Link Facts", [])).groupId;
-        await createExpense(u1, {
-          groupId,
-          totalCents: 1000,
-          payload: equalSplitPayload([u1.id], 1000),
-        });
+      it("sets the latch when a link join lands on a group that already holds encrypted facts", async () => {
+        const [owner, joiner] = await createTestUsers(2);
+        const groupId = await createKeyedGroup({ owner, accepted: [], name: "Latch Link Facts" });
+        await (await createE2eeActor(owner)).createExpense(lunchExpense(groupId, [owner.id]));
         expect(await latchOf(groupId)).toBe(false);
 
-        const link = await rpc<InviteLinkAck>(c1, "create_invite_link", {
-          p_group_id: groupId,
-        });
-        await rpc<MutationAck>(c3, "join_via_link", { p_token: link.token });
+        await (await createE2eeActor(joiner)).joinViaLink(await keyedLink(owner, groupId));
         expect(await latchOf(groupId)).toBe(true);
+      });
+
+      it("leaves the latch alone when a join lands on a group without encrypted facts", async () => {
+        const [owner, joiner] = await createTestUsers(2);
+        const groupId = await createKeyedGroup({ owner, accepted: [], name: "Latch Empty Join" });
+
+        await (await createE2eeActor(joiner)).joinViaLink(await keyedLink(owner, groupId));
+        expect(await latchOf(groupId)).toBe(false);
       });
 
       it("sets the latch when a guest claim grants membership for an existing expense", async () => {
