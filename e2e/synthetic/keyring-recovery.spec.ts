@@ -1,6 +1,6 @@
 import { test, expect } from "../fixtures";
 
-const LOCKED_TITLE = "Aguardando alguém do grupo abrir o app";
+const LOCKED_TITLE = "Aguardando alguém do grupo liberar o acesso";
 const RELEASE_ANA = "Liberar contas para Ana";
 
 test.describe("Group keys after starting without a backup", () => {

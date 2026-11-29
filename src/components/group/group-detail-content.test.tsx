@@ -269,7 +269,8 @@ describe("GroupDetailContent", () => {
 
     render(<GroupDetailContent groupId={groupId} />);
 
-    expect(screen.getByText("Aguardando alguém do grupo abrir o app")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Aguardando alguém do grupo liberar o acesso" })).toBeInTheDocument();
+    expect(screen.getByText("As contas deste grupo são criptografadas. Elas aparecem aqui assim que alguém do grupo tocar em Liberar.")).toBeInTheDocument();
     expect(screen.queryByRole("radiogroup", { name: "Seções do grupo" })).not.toBeInTheDocument();
     expect(screen.queryByTestId("settlement-stub")).not.toBeInTheDocument();
     expect(screen.getAllByText("Carol Souza").length).toBeGreaterThan(0);
@@ -285,7 +286,7 @@ describe("GroupDetailContent", () => {
     });
 
     expect(screen.getByTestId("settlement-stub")).toBeInTheDocument();
-    expect(screen.queryByText("Aguardando alguém do grupo abrir o app")).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Aguardando alguém do grupo liberar o acesso" })).not.toBeInTheDocument();
   });
 
   it("shows a skeleton before hydration and does not fetch", () => {

@@ -16,21 +16,40 @@ function renderCard(overrides: Partial<ReshareRequestCardProps> = {}) {
 describe("ReshareRequestCard", () => {
   it("releases with one tap", () => {
     const { props } = renderCard();
-    expect(screen.getByText("trocou de celular", { exact: false })).toBeInTheDocument();
+    expect(screen.getByText("precisa voltar a ver as contas")).toHaveTextContent("Thiago precisa voltar a ver as contas");
     fireEvent.click(screen.getByRole("button", { name: "Liberar contas para Thiago" }));
     expect(props.onRelease).toHaveBeenCalledOnce();
   });
 
-  it("blocks a second tap while releasing, then confirms without an action", () => {
-    const { props, rerender } = renderCard({ state: "busy" });
-    const button = screen.getByRole("button", { name: "Liberando contas para Thiago" });
-    expect(button).toBeDisabled();
+  it("blocks a second tap while releasing, then moves focus to the confirmation", () => {
+    const { props, rerender } = renderCard();
+    const button = screen.getByRole("button", { name: "Liberar contas para Thiago" });
+    button.focus();
+    rerender(<ReshareRequestCard {...props} state="busy" />);
+    expect(screen.getByRole("button", { name: "Liberando contas para Thiago" })).toBe(button);
+    expect(button).toHaveAttribute("aria-disabled", "true");
+    expect(button).toHaveFocus();
     fireEvent.click(button);
     expect(props.onRelease).not.toHaveBeenCalled();
 
     rerender(<ReshareRequestCard {...props} state="done" />);
-    expect(screen.getByRole("status")).toHaveTextContent("Liberado");
+    const status = screen.getByRole("status");
+    expect(status).toHaveTextContent("Liberado");
+    expect(status).toHaveAttribute("tabindex", "-1");
+    expect(status).toHaveFocus();
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("leaves focus alone if it has moved off the release button", () => {
+    const { props, rerender } = renderCard({ securityCodeChanged: true, onShowSecurityCode: vi.fn() });
+    screen.getByRole("button", { name: "Liberar contas para Thiago" }).focus();
+    rerender(<ReshareRequestCard {...props} state="busy" />);
+    const codeButton = screen.getByRole("button", { name: "Ver código de segurança de Thiago" });
+    codeButton.focus();
+
+    rerender(<ReshareRequestCard {...props} state="done" />);
+    expect(screen.getByRole("status")).not.toHaveFocus();
+    expect(codeButton).toHaveFocus();
   });
 
   it("offers a retry after a failure", () => {

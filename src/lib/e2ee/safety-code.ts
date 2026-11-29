@@ -11,14 +11,19 @@ const CODE_GROUP_SIZE = 3;
 export async function safetyCode(input: {
   userA: string;
   identityA: Uint8Array;
+  encryptionA: Uint8Array;
   userB: string;
   identityB: Uint8Array;
+  encryptionB: Uint8Array;
 }): Promise<string> {
-  const first = { userId: input.userA, identity: input.identityA };
-  const second = { userId: input.userB, identity: input.identityB };
+  const first = { userId: input.userA, identity: input.identityA, encryption: input.encryptionA };
+  const second = { userId: input.userB, identity: input.identityB, encryption: input.encryptionB };
   const [older, newer] = compareIdentityPair(first, second) <= 0 ? [first, second] : [second, first];
   const digest = await sha256(
-    encodeFields(SAFETY_CODE_LABEL, [older.userId, older.identity, newer.userId, newer.identity]),
+    encodeFields(SAFETY_CODE_LABEL, [
+      older.userId, older.identity, older.encryption,
+      newer.userId, newer.identity, newer.encryption,
+    ]),
   );
   return digitsInGroups(digest, 12);
 }

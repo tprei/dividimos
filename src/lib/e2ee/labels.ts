@@ -15,7 +15,7 @@ export const ACCOUNT_BACKUP_LABEL = "account-backup";
 export const ACCOUNT_BACKUP_INFO = "dividimos/account-backup/v1";
 export const SELF_DATA_INFO = "dividimos/self-data/v1";
 export const RECEIPT_DIGEST_INFO = "dividimos/receipt-digest/v1";
-export const SAFETY_CODE_LABEL = "safety-code";
+export const SAFETY_CODE_LABEL = "safety-code-v2";
 export const KEYRING_PAYLOAD_LABEL = "keyring";
 export const INVITE_KEYRING_LABEL = "invite-keyring";
 

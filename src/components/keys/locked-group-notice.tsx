@@ -8,7 +8,7 @@ export interface LockedGroupNoticeProps {
   variant?: "full" | "row";
 }
 
-export const LOCKED_GROUP_TITLE = "Aguardando alguém do grupo abrir o app";
+export const LOCKED_GROUP_TITLE = "Aguardando alguém do grupo liberar o acesso";
 
 export function LockedGroupNotice({ variant = "full" }: LockedGroupNoticeProps): React.JSX.Element {
   const reducedMotion = useReducedMotion();
@@ -38,7 +38,7 @@ export function LockedGroupNotice({ variant = "full" }: LockedGroupNoticeProps):
       </div>
       <h3 className="mt-3 text-base font-semibold text-balance">{LOCKED_GROUP_TITLE}</h3>
       <p className="mt-1 max-w-72 text-sm leading-relaxed text-muted-foreground">
-        As contas deste grupo são criptografadas. Elas aparecem aqui sozinhas assim que alguém do grupo abrir o Dividimos.
+        As contas deste grupo são criptografadas. Elas aparecem aqui assim que alguém do grupo tocar em Liberar.
       </p>
     </motion.div>
   );

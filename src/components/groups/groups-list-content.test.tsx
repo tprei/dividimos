@@ -194,7 +194,9 @@ describe("GroupsListContent", () => {
 
     render(<GroupsListContent />);
 
-    expect(screen.getByRole("link", { name: /Aguardando alguém do grupo abrir o app/ })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Aguardando alguém do grupo liberar o acesso/ })).toBeInTheDocument();
+    expect(screen.getByText("Aguardando")).toBeInTheDocument();
+    expect(screen.getByText("o grupo")).toBeInTheDocument();
     expect(screen.getByText("2 pessoas")).toBeInTheDocument();
     expect(screen.queryByText(/\d+ contas?/)).not.toBeInTheDocument();
   });

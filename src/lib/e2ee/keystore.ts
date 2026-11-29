@@ -1,6 +1,6 @@
 import { getSupabaseStorageNamespace } from "@/lib/supabase/client";
 import { aeadOpen, aeadSeal, importAeadKey } from "./aead";
-import { asBufferSource, encodeFields, fromBase64Url } from "./bytes";
+import { asBufferSource, encodeFields, equalBytes, fromBase64Url } from "./bytes";
 import { E2eeError } from "./errors";
 import { importDecryptionKey } from "./hpke";
 import { importSigningKey } from "./identity";
@@ -154,7 +154,7 @@ function writeValue(
   return awaitTransaction(transaction);
 }
 
-function writeRow(database: IDBDatabase, storeName: string, row: StoredAccount | StoredPin): Promise<void> {
+function writeRow(database: IDBDatabase, storeName: string, row: StoredAccount): Promise<void> {
   const transaction = database.transaction(storeName, "readwrite");
   transaction.objectStore(storeName).put(row);
   return awaitTransaction(transaction);
@@ -386,49 +386,64 @@ export async function listEpochs(groupId: string): Promise<number[]> {
   });
 }
 
-export function getPin(
-  userId: string,
-): Promise<{ generation: number; identityPublicRaw: Uint8Array } | null> {
+export type PinRecord = Omit<StoredPin, "userId">;
+
+function parsePin(userId: string, stored: unknown): PinRecord | null {
+  if (stored === undefined) return null;
+  if (typeof stored !== "object" || stored === null) {
+    throw new E2eeError("malformed", "pin record is not an object");
+  }
+  const row = stored as Record<string, unknown>;
+  if (row.userId !== userId || typeof row.generation !== "number") {
+    throw new E2eeError("malformed", "pin record does not match its key");
+  }
+  if (!(row.identityPublicRaw instanceof Uint8Array)) {
+    throw new E2eeError("malformed", "pin record has no identity key");
+  }
+  return { generation: row.generation, identityPublicRaw: row.identityPublicRaw };
+}
+
+export function getPin(userId: string): Promise<PinRecord | null> {
   return runExclusive(async () => {
     const database = await connect();
-    const stored = await readValue(database, PINS_STORE, userId);
-    if (stored === undefined) return null;
-    if (typeof stored !== "object" || stored === null) {
-      throw new E2eeError("malformed", "pin record is not an object");
-    }
-    const row = stored as Record<string, unknown>;
-    if (row.userId !== userId || typeof row.generation !== "number") {
-      throw new E2eeError("malformed", "pin record does not match its key");
-    }
-    if (!(row.identityPublicRaw instanceof Uint8Array)) {
-      throw new E2eeError("malformed", "pin record has no identity key");
-    }
-    return { generation: row.generation, identityPublicRaw: row.identityPublicRaw };
+    return parsePin(userId, await readValue(database, PINS_STORE, userId));
   });
 }
 
-export function setPin(input: {
-  userId: string;
-  generation: number;
-  identityPublicRaw: Uint8Array;
-}): Promise<void> {
+export type PinAdvance = "advanced" | "unchanged" | "refused";
+
+export function advancePin(input: StoredPin): Promise<PinAdvance> {
   return runExclusive(async () => {
-    requirePositiveInteger(input.generation, "pin generation");
-    if (!(input.identityPublicRaw instanceof Uint8Array) || input.identityPublicRaw.length !== 32) {
+    const { userId, generation, identityPublicRaw } = input;
+    requirePositiveInteger(generation, "pin generation");
+    if (!(identityPublicRaw instanceof Uint8Array) || identityPublicRaw.length !== 32) {
       throw new E2eeError("malformed", "pin identity key must be 32 bytes");
     }
     const database = await connect();
-    // Trusting a generation for wrapping also pins it for fact verification,
-    // so a later different key at that generation counts as a substitution.
     const transaction = database.transaction([PINS_STORE, VERIFICATION_STORE], "readwrite");
-    const row: StoredPin = {
-      userId: input.userId,
-      generation: input.generation,
-      identityPublicRaw: input.identityPublicRaw,
+    const pins = transaction.objectStore(PINS_STORE);
+    const request = pins.get(userId);
+    const decision = Promise.withResolvers<PinAdvance>();
+    request.onsuccess = () => {
+      let pin: PinRecord | null;
+      try {
+        pin = parsePin(userId, request.result);
+      } catch (error) {
+        decision.reject(error);
+        return;
+      }
+      if (pin && generation <= pin.generation) {
+        const matches = generation === pin.generation && equalBytes(pin.identityPublicRaw, identityPublicRaw);
+        decision.resolve(matches ? "unchanged" : "refused");
+        return;
+      }
+      const row = { userId, generation, identityPublicRaw };
+      pins.put(row);
+      transaction.objectStore(VERIFICATION_STORE).put(row, verificationPinId(userId, generation));
+      decision.resolve("advanced");
     };
-    transaction.objectStore(PINS_STORE).put(row);
-    transaction.objectStore(VERIFICATION_STORE).put(row, verificationPinId(input.userId, input.generation));
-    return awaitTransaction(transaction);
+    const [result] = await Promise.all([decision.promise, awaitTransaction(transaction)]);
+    return result;
   });
 }
 
