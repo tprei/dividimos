@@ -1152,6 +1152,7 @@ export type Database = {
           created_at: string
           creator_id: string
           current_epoch: number | null
+          dm_closed_at: string | null
           dm_user_a: string | null
           dm_user_b: string | null
           financial_history_shared_at: string | null
@@ -1167,6 +1168,7 @@ export type Database = {
           created_at?: string
           creator_id: string
           current_epoch?: number | null
+          dm_closed_at?: string | null
           dm_user_a?: string | null
           dm_user_b?: string | null
           financial_history_shared_at?: string | null
@@ -1182,6 +1184,7 @@ export type Database = {
           created_at?: string
           creator_id?: string
           current_epoch?: number | null
+          dm_closed_at?: string | null
           dm_user_a?: string | null
           dm_user_b?: string | null
           financial_history_shared_at?: string | null
