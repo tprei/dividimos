@@ -30,7 +30,7 @@ describe.skipIf(!isIntegrationTestReady)("ledger event positions", () => {
     await expect(owner.createExpense(meal)).resolves.toMatchObject({ ledgerVersion: created.ledgerVersion, eventId: null });
     const acks: { ledgerVersion: number; eventId: number | null }[] = [
       created,
-      await peer.editExpense({ ...meal, header: { ...meal.header, title: "Almoço e café" } }),
+      await peer.editExpense({ ...meal, expectedVersionNo: created.versionNo, header: { ...meal.header, title: "Almoço e café" } }),
       await peer.recordSettlement(payment),
     ];
     await expect(peer.recordSettlement(payment)).resolves.toMatchObject({ ledgerVersion: acks[2].ledgerVersion, eventId: null });
@@ -50,7 +50,9 @@ describe.skipIf(!isIntegrationTestReady)("ledger event reads", () => {
     const [owner, peer] = await Promise.all([createE2eeActor(ana), createE2eeActor(bruno)]);
     const meal = lunchExpense(groupId, [ana.id, bruno.id]);
     const created = await owner.createExpense(meal);
-    const edited = await peer.editExpense({ ...meal, header: { ...meal.header, title: "Almoço e café" } });
+    const edited = await peer.editExpense({
+      ...meal, expectedVersionNo: created.versionNo, header: { ...meal.header, title: "Almoço e café" },
+    });
     const settlementId = crypto.randomUUID();
     const settled = await peer.recordSettlement({
       groupId, settlementId, operationId: crypto.randomUUID(), fromKind: "user", fromId: bruno.id,

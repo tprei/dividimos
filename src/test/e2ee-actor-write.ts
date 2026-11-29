@@ -77,6 +77,7 @@ export function createActorWriter({ client, userId }: ActorSession, account: Act
     let prevHash: Uint8Array = new Uint8Array(32);
     if (write.kind !== "create") {
       if (expectedVersionNo === undefined) throw new LedgerError("expense_not_found");
+      if (write.kind === "edit" && write.input.expectedVersionNo !== expectedVersionNo) throw new LedgerError("stale_version");
       const head = stored?.get(expectedVersionNo);
       if (head === undefined) throw new LedgerError("stale_version");
       prevHash = head.versionHash;

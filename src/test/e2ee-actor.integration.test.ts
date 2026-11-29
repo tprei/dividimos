@@ -87,7 +87,9 @@ describe.skipIf(!isIntegrationTestReady)("encrypted actor ledger", () => {
     const original = await owner.createExpense(expense);
     await expectActorsAgree(actors, groupId, [model]);
     await expect(owner.createExpense(expense)).resolves.toMatchObject({ ledgerVersion: original.ledgerVersion, eventId: null });
-    const edited = await peer.editExpense({ ...expense, header: { ...expense.header, title: "Almoço e café" } });
+    const edited = await peer.editExpense({
+      ...expense, expectedVersionNo: original.versionNo, header: { ...expense.header, title: "Almoço e café" },
+    });
     const payment = {
       groupId, settlementId: crypto.randomUUID(), operationId: crypto.randomUUID(),
       fromKind: "user" as const, fromId: bruno.id, toUserId: ana.id, amountCents: 800, allowOverpay: false,

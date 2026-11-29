@@ -1,18 +1,20 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { importAeadKey } from "@/lib/e2ee/aead";
 import { encodeMoneyV1 } from "@/lib/ledger/facts/codec";
 import { foldGroupLedger } from "@/lib/ledger/facts/fold";
-import type { ContentV1, DecryptedFact, MoneyV1 } from "@/lib/ledger/facts/types";
+import type { ContentV1, DecryptedExpenseVersion, DecryptedFact, MoneyV1 } from "@/lib/ledger/facts/types";
 import { groupReadKey, useAppStore } from "@/stores/app-store";
 import type { GroupLedgerMetadata, GroupMember, LedgerEvent, LedgerPosition, Me, MemberStatus } from "@/types/ledger";
 import { rpc } from "./client";
 import {
-  loadLedgerActivity, loadLedgerConversation, refreshLedgerProjection, requireReadyLedger, syncVisibleLedgers,
+  loadLedgerActivity, loadLedgerConversation, publishLedgerOverlay, refreshLedgerProjection, requireReadyLedger,
+  syncVisibleLedgers,
 } from "./encrypted-ledger-refresh";
 import { LedgerError } from "./errors";
 import { currentEpochKey, requestKeyringSync } from "./keys";
-import { deleteGroupLedger, FOLD_VERSION, loadContents, type CachedGroupLedger } from "./ledger-cache";
+import { deleteGroupLedger, FOLD_VERSION, loadContents, loadGroupLedger, type CachedGroupLedger } from "./ledger-cache";
 import type * as LedgerCache from "./ledger-cache";
+import { stageLedgerFact } from "./ledger-optimistic";
 import { loadContentVersions, syncGroupLedger } from "./ledger-read";
 import { invalidateReadAttempts } from "./read-attempt";
 
@@ -23,6 +25,7 @@ vi.mock("./ledger-cache", async (importOriginal) => ({
   ...(await importOriginal<typeof LedgerCache>()),
   loadContents: vi.fn(),
   deleteGroupLedger: vi.fn(),
+  loadGroupLedger: vi.fn(),
 }));
 
 const AT = "2026-11-02T10:00:00.000Z";
@@ -60,20 +63,28 @@ function metadata(id: string, input: { status?: MemberStatus; lastActivityAt?: s
   };
 }
 
-function ledgerOf(id: string, blockedAtSeq: number | null = null): CachedGroupLedger {
+function expenseVersion(input: {
+  groupId: string; expenseId: string; seq: number; versionNo: number; totalCents: number; createdAt?: string;
+}): DecryptedExpenseVersion {
+  const half = input.totalCents / 2;
   const money: MoneyV1 = {
-    v: 1, expenseType: "single_amount", totalCents: 1000,
+    v: 1, expenseType: "single_amount", totalCents: input.totalCents,
     participants: [{ kind: "user", userId: ME_ID }, { kind: "user", userId: PEER }],
-    shares: [500, 500], payers: [{ participantIndex: 0, amountCents: 1000 }], assignmentRoomId: null,
+    shares: [half, half], payers: [{ participantIndex: 0, amountCents: input.totalCents }], assignmentRoomId: null,
   };
+  return {
+    kind: "expense_version", seq: input.seq, groupId: input.groupId, expenseId: input.expenseId, versionNo: input.versionNo,
+    authorId: ME_ID, authorGeneration: 1, epoch: 1, schemaVersion: 1, lifecycle: "active",
+    participantUserIds: [ME_ID, PEER].sort(), money, moneyJson: encodeMoneyV1(money), signatureValid: true,
+    createdAt: input.createdAt ?? AT,
+  };
+}
+
+function ledgerOf(id: string, blockedAtSeq: number | null = null): CachedGroupLedger {
   const facts: DecryptedFact[] = [
     { kind: "membership", seq: 1, groupId: id, userId: ME_ID, change: "accepted", createdAt: AT },
     { kind: "membership", seq: 2, groupId: id, userId: PEER, change: "accepted", createdAt: AT },
-    {
-      kind: "expense_version", seq: 3, groupId: id, expenseId: EXPENSE, versionNo: 1, authorId: ME_ID, authorGeneration: 1,
-      epoch: 1, schemaVersion: 1, lifecycle: "active", participantUserIds: [ME_ID, PEER].sort(), money,
-      moneyJson: encodeMoneyV1(money), signatureValid: true, createdAt: AT,
-    },
+    expenseVersion({ groupId: id, expenseId: EXPENSE, seq: 3, versionNo: 1, totalCents: 1000 }),
   ];
   const state = foldGroupLedger(id, facts);
   return { foldVersion: FOLD_VERSION, groupId: id, lastSeq: state.lastSeq, state, blockedAtSeq };
@@ -167,6 +178,54 @@ describe("refreshLedgerProjection", () => {
     expect(useAppStore.getState().groups[GROUP]).toBeUndefined();
     expect(useAppStore.getState().ledgerRead[GROUP]).toBeUndefined();
     expect(deleteGroupLedger).toHaveBeenCalledWith(GROUP);
+  });
+});
+
+describe("pending facts", () => {
+  const COFFEE = "30000000-0000-4000-8000-000000000002";
+  const staged: Array<() => void> = [];
+
+  afterEach(() => {
+    for (const unstage of staged.splice(0)) unstage();
+  });
+
+  it("keeps a pending edit over the fold a read brings, without asking for its content", async () => {
+    const edit = expenseVersion({ groupId: GROUP, expenseId: EXPENSE, seq: 0, versionNo: 2, totalCents: 3000 });
+    staged.push(stageLedgerFact(GROUP, edit, content("Almoço e café")));
+    await refreshLedgerProjection(GROUP);
+
+    expect(loadContentVersions).not.toHaveBeenCalled();
+    expect(useAppStore.getState().ledgerRead[GROUP]).toEqual({ kind: "ready", lastSeq: 3 });
+    expect(useAppStore.getState().groups[GROUP]?.recentExpenses).toMatchObject([
+      { id: EXPENSE, title: "Almoço e café", totalCents: 3000, versionNo: 2 },
+    ]);
+  });
+
+  it("republishes a pending create without reading the ledger and drops it once refused", async () => {
+    vi.mocked(loadContents).mockResolvedValue(new Map([[EXPENSE, new Map([[1, content("Almoço")]])]]));
+    await refreshLedgerProjection(GROUP);
+    vi.clearAllMocks();
+    vi.mocked(loadGroupLedger).mockResolvedValue(ledgerOf(GROUP));
+    const create = expenseVersion({
+      groupId: GROUP, expenseId: COFFEE, seq: 0, versionNo: 1, totalCents: 400, createdAt: "2026-11-02T11:00:00.000Z",
+    });
+    const unstage = stageLedgerFact(GROUP, create, content("Café"));
+    staged.push(unstage);
+
+    await publishLedgerOverlay(GROUP);
+    expect(useAppStore.getState().groups[GROUP]?.recentExpenses.map(({ title }) => title)).toEqual(["Café", "Almoço"]);
+    expect(useAppStore.getState().expenseLists[GROUP]?.ids).toEqual([COFFEE, EXPENSE]);
+    expect(rpc).not.toHaveBeenCalled();
+    expect(syncGroupLedger).not.toHaveBeenCalled();
+    expect(loadContentVersions).not.toHaveBeenCalled();
+
+    unstage();
+    await publishLedgerOverlay(GROUP);
+    const state = useAppStore.getState();
+    expect(state.groups[GROUP]?.recentExpenses.map(({ id }) => id)).toEqual([EXPENSE]);
+    expect(state.expenses[COFFEE]).toBeUndefined();
+    expect(state.expenseHealth[COFFEE]).toBeUndefined();
+    expect(state.expenseLists[GROUP]?.ids).toEqual([EXPENSE]);
   });
 });
 
