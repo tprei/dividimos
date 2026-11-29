@@ -147,7 +147,7 @@ export function createActorKeyring({ client, userId }: ActorSession, account: Ac
       makeEpochProof({ groupId, epoch, creatorId: userId, creatorGeneration: account.generation, raw, signingKey: account.signingKey }),
       sealActorWraps({ groupId, recipients, epochs: [{ epoch, key: raw }] }),
     ]);
-    return { proof, wraps };
+    return { proof, wraps, raw };
   }
 
   return {

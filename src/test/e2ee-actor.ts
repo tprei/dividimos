@@ -1,32 +1,42 @@
 import { generateSymmetricKeyBytes, importAeadKey } from "@/lib/e2ee/aead";
-import { equalBytes, fromBase64Url, fromPgBytea, toBase64Url } from "@/lib/e2ee/bytes";
+import { equalBytes, fromBase64Url, fromPgBytea, toBase64Url, toPgBytea } from "@/lib/e2ee/bytes";
 import type { EpochProof } from "@/lib/e2ee/epoch-proof";
 import { verifySignature } from "@/lib/e2ee/identity";
 import { openInviteKeyring, sealInviteKeyring } from "@/lib/e2ee/invite-keyring";
-import { openRoomGroupKey, openRoomOwnerKey, sealRoomGroupKey, sealRoomOwnerKey } from "@/lib/e2ee/room-key";
+import { sealRoomBill, type RoomBillIndex } from "@/lib/e2ee/room-bill";
+import {
+  openRoomGroupKey, openRoomOwnerKey, sealRoomGroupKey, sealRoomGuestKeyring, sealRoomOwnerKey,
+} from "@/lib/e2ee/room-key";
 import { endorsementMessage } from "@/lib/e2ee/labels";
 import { decodeInvitePreview, decodeLedgerClaimCapability, decodeLedgerRoomKey, decodeMutationAck } from "@/lib/ledger/decode";
+import {
+  decodeFinalizeAssignmentRoomResult, decodeRoomFinalizationParticipants, type FinalizeAssignmentRoomResult,
+} from "@/lib/ledger/decode-assignment-room";
 import { exactKeys, fail, int, isRecord } from "@/lib/ledger/decode-expense";
+import { sealExpenseVersion } from "@/lib/ledger/facts/envelope";
 import type { GroupLedgerState } from "@/lib/ledger/facts/fold";
 import { LedgerError } from "@/lib/sync/errors";
 import type { WrapInput } from "@/lib/sync/keys";
 import { decodeGroupKeyringState, decodeEpochProofs } from "@/lib/sync/keyring-wire";
-import type {
-  ExpenseAppendAck, ExpenseVersionArgs, SettlementAppendAck, SettlementVersionArgs,
-  SettlementVoidAck, SettlementVoidArgs,
+import {
+  decodeExpenseAppendAck, expenseVersionArgs, type ExpenseAppendAck, type ExpenseVersionArgs,
+  type SettlementAppendAck, type SettlementVersionArgs, type SettlementVoidAck, type SettlementVoidArgs,
 } from "@/lib/sync/ledger-append-args";
 import type { ExpenseHistory } from "@/lib/sync/ledger-read";
 import type {
   AppendExpenseDeletionInput, AppendExpenseEditInput, AppendExpenseRestoreInput,
   AppendNewExpenseInput, AppendSettlementInput, AppendSettlementVoidInput,
 } from "@/lib/sync/ledger-write";
-import type { MutationAck } from "@/types/ledger";
+import type { AssignmentBillBreakdown } from "@/types/assignment-room";
+import type { Database } from "@/types/database";
+import type { ExpensePayerPayload, MutationAck } from "@/types/ledger";
 import { openActorClaimPreview } from "./e2ee-actor-claim";
 import { createActorKeyring, epochProofArgs, sealActorWraps, type ActorPublicKey } from "./e2ee-actor-keyring";
 import { actorProjection, type ActorProjection } from "./e2ee-actor-projection";
 import { createActorReader } from "./e2ee-actor-read";
 import { actorRpcValue, actorRpcVoid, openActorAccount, type ActorAccountOpenings, type ActorSession } from "./e2ee-actor-rpc";
-import { createActorWriter, type PreparedActorWrite } from "./e2ee-actor-write";
+import { planRoomFinalize, type HostRoomView, type RoomFinalizePlan } from "./e2ee-actor-room";
+import { createActorWriter, type ExpenseWrite, type PreparedActorWrite } from "./e2ee-actor-write";
 
 export type { ActorSession } from "./e2ee-actor-rpc";
 export type { ActorProjection } from "./e2ee-actor-projection";
@@ -35,6 +45,25 @@ export type { PendingActorWrite, PreparedActorWrite } from "./e2ee-actor-write";
 type LinkCredential = { token: string; linkKey: string };
 type LinkPreview = { groupId: string | null; currentEpoch: number | null; sealedKeyring: string | null };
 type WrapPin = ActorPublicKey & { identityPublicRaw?: Uint8Array };
+type RoomFinalizeArgs = Extract<
+  Database["public"]["Functions"]["finalize_assignment_room"], { Args: { p_ledger: unknown } }
+>["Args"];
+
+export type PreparedRoomFinalize = RoomFinalizePlan & {
+  ledger: ExpenseVersionArgs & { p_room_bill_ct: string };
+  guestKeyring: { epoch: number; ct: string } | null;
+  args: RoomFinalizeArgs;
+  groupId: string;
+  send(): Promise<FinalizeAssignmentRoomResult>;
+};
+
+export type RoomVersionInput = {
+  roomId: string;
+  roomKey: Uint8Array;
+  bill: AssignmentBillBreakdown;
+  participantIndexes: RoomBillIndex[];
+  write: Exclude<ExpenseWrite, { kind: "create" }>;
+};
 
 export interface E2eeActor {
   readonly userId: string;
@@ -71,6 +100,10 @@ export interface E2eeActor {
     roomKey: Uint8Array; ownerKeyCt: Uint8Array; groupKey: { epoch: number; ct: Uint8Array } | null;
   }>;
   openRoomKey(roomId: string): Promise<Uint8Array>;
+  prepareRoomFinalize(input: {
+    view: HostRoomView; roomKey: Uint8Array; payers: readonly ExpensePayerPayload[];
+  }): Promise<PreparedRoomFinalize>;
+  prepareRoomVersion(input: RoomVersionInput): Promise<PreparedActorWrite<ExpenseAppendAck, ExpenseVersionArgs>>;
 }
 
 export async function openE2eeActor(session: ActorSession, openings: ActorAccountOpenings = new Map()): Promise<E2eeActor> {
@@ -263,5 +296,69 @@ export async function openE2eeActor(session: ActorSession, openings: ActorAccoun
       if (epochKey === null) throw new LedgerError("group_locked");
       return openRoomGroupKey({ roomId, groupId: wrap.groupId, epoch: wrap.epoch, epochKey, ct: fromPgBytea(wrap.ct) });
     },
+    async prepareRoomFinalize({ view, roomKey, payers }) {
+      const roomId = view.room.id;
+      const routes = actorRpcValue(await client.rpc("get_room_finalization_participants", {
+        p_room_id: roomId, p_expected_revision: view.room.revision,
+      }), decodeRoomFinalizationParticipants);
+      const plan = planRoomFinalize(view, routes, payers);
+      const target = view.groupTarget;
+      const groupId = target.kind === "existing" ? target.groupId : crypto.randomUUID();
+      const self = { userId, generation: account.generation, encryptionPublicRaw: account.encryptionPublicRaw };
+      const minted = target.kind === "new" ? await ring.mint({ groupId, epoch: 1, recipients: [self] }) : null;
+      if (minted === null) await ring.sync();
+      const epochs = minted === null ? ring.allEpochs(groupId) : [{ epoch: 1, key: minted.raw }];
+      const members = minted === null
+        ? actorRpcValue(await client.rpc("get_group_keyring_state", { p_group_id: groupId }), decodeGroupKeyringState)
+          .members.map((member) => member.userId)
+        : [userId];
+      const epoch = epochs.length;
+      const { money, content, bindings } = plan;
+      const sealed = await sealExpenseVersion({
+        metadata: {
+          kind: "expense_version", groupId, expenseId: roomId, seq: 0, versionNo: 1, authorId: userId,
+          authorGeneration: account.generation, epoch, schemaVersion: 1, lifecycle: "active",
+          participantUserIds: money.participants.flatMap((p) => p.kind === "user" ? [p.userId] : []).sort(),
+          guestIds: money.participants.flatMap((p) => p.kind === "guest" ? [p.guestId] : []).sort(),
+          createdAt: new Date().toISOString(),
+        },
+        money, content, epochKey: await importAeadKey(epochs[epoch - 1].key), signingKey: account.signingKey,
+        prevHash: new Uint8Array(32),
+      });
+      const billCt = await sealRoomBill({
+        roomId, key: await importAeadKey(roomKey), bill: plan.bill, participantIndexes: plan.participantIndexes,
+      });
+      const ledger = { ...expenseVersionArgs(sealed, { clientId: roomId }), p_room_bill_ct: toPgBytea(billCt) };
+      const invitees = bindings.flatMap(({ kind, participantId }) =>
+        kind === "user" && !members.includes(participantId) ? [participantId] : []);
+      const guestKeyring = bindings.some(({ kind }) => kind === "guest")
+        ? { epoch, ct: toPgBytea(await sealRoomGuestKeyring({ roomId, groupId, roomKey, epochs })) }
+        : null;
+      const args: RoomFinalizeArgs = {
+        p_room_id: roomId,
+        p_expected_revision: view.room.revision,
+        p_ledger: ledger,
+        p_group_keyring: minted === null ? null : {
+          groupId, wraps: minted.wraps, creatorGeneration: minted.proof.creatorGeneration,
+          commitment: toPgBytea(minted.proof.commitment), signature: toPgBytea(minted.proof.signature),
+        },
+        p_invitee_wraps: await sealActorWraps({ groupId, recipients: await wrapRecipients(invitees), epochs }),
+        p_guest_keyring: guestKeyring,
+        p_bindings: bindings,
+      };
+      return {
+        ...plan, ledger, guestKeyring, args, groupId,
+        send: async () => actorRpcValue(await client.rpc("finalize_assignment_room", args), decodeFinalizeAssignmentRoomResult),
+      };
+    },
+    prepareRoomVersion: ({ roomId, roomKey, bill, participantIndexes, write }) => writer.expense(write, async (args) => {
+      const billCt = await sealRoomBill({
+        roomId, key: await importAeadKey(roomKey), participantIndexes,
+        bill: { ...bill, versionNo: args.p_version_no, status: args.p_lifecycle },
+      });
+      return actorRpcValue(await client.rpc("append_room_expense_version", {
+        p_room_id: roomId, p_version: args, p_room_bill_ct: toPgBytea(billCt),
+      }), decodeExpenseAppendAck);
+    }),
   };
 }

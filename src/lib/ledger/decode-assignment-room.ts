@@ -498,6 +498,23 @@ export function decodeAssignmentRoomGuestClaimResult(
   return decodeMutationAck(raw, path);
 }
 
+export type RoomFinalizationParticipant = { roomParticipantId: string; userId: string | null };
+
+export function decodeRoomFinalizationParticipants(
+  raw: unknown,
+  path: Path = [],
+): ValidationResult<RoomFinalizationParticipant[], WireIssue> {
+  return arrayOf<RoomFinalizationParticipant>(raw, path, (entry, entryPath) => {
+    if (!isRecord(entry)) return fail(entryPath);
+    const keys = exactKeys(entry, ["roomParticipantId", "userId"], entryPath);
+    if (!keys.ok) return keys;
+    const roomParticipantId = id(entry.roomParticipantId, [...entryPath, "roomParticipantId"]);
+    if (!roomParticipantId.ok) return roomParticipantId;
+    const userId = nullableId(entry.userId, [...entryPath, "userId"]);
+    return userId.ok ? ok({ roomParticipantId: roomParticipantId.value, userId: userId.value }) : userId;
+  });
+}
+
 export function decodeExpenseContext(
   raw: unknown,
   path: Path = []

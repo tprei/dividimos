@@ -2082,6 +2082,14 @@ export type Database = {
         }
         Returns: Json
       }
+      append_room_expense_version: {
+        Args: {
+          p_room_id: string
+          p_version: Json
+          p_room_bill_ct: string
+        }
+        Returns: Json
+      }
       append_settlement: {
         Args: {
           p_group_id: string
@@ -2589,6 +2597,18 @@ export type Database = {
             Args: {
               p_room_id: string
               p_expected_revision: number
+              p_ledger: Json
+              p_group_keyring: Json
+              p_invitee_wraps: Json
+              p_guest_keyring: Json
+              p_bindings: Json
+            }
+            Returns: Json
+          }
+        | {
+            Args: {
+              p_room_id: string
+              p_expected_revision: number
               p_payload: Json
             }
             Returns: Json
@@ -2867,6 +2887,13 @@ export type Database = {
           p_actor_id: string
         }
         Returns: string[]
+      }
+      get_room_finalization_participants: {
+        Args: {
+          p_room_id: string
+          p_expected_revision: number
+        }
+        Returns: Json
       }
       get_settlement: {
         Args: {
@@ -3344,6 +3371,38 @@ export type Database = {
           p_guest_id: string
         }
         Returns: Json
+      }
+      room_ledger_version_fields: {
+        Args: {
+          p_args: Json
+          p_extra_keys: string[]
+        }
+        Returns: {
+          group_id: string
+          expense_id: string
+          version_no: number
+          epoch: number
+          author_generation: number
+          schema_version: number
+          lifecycle: Database["public"]["Enums"]["expense_status"]
+          participant_user_ids: string[]
+          money_ct: string
+          content_ct: string
+          prev_hash: string
+          signature: string
+          version_hash: string
+          guest_ids: string[]
+          client_id: string
+          expected_version_no: number
+          room_bill_ct: string
+        }[]
+      }
+      room_participant_routes_to_account: {
+        Args: {
+          p_room_id: string
+          p_user_id: string
+        }
+        Returns: boolean
       }
       rotate_assignment_room_join: {
         Args: {

@@ -1070,6 +1070,31 @@
       "anon": false,
       "authenticated": false,
       "note": "Internal claim recorder; only capability-checked callers may use it."
+    },
+    "public.room_ledger_version_fields(p_args jsonb, p_extra_keys text[])": {
+      "anon": false,
+      "authenticated": false,
+      "note": "Internal exact-key parser for the version args the room RPCs carry as JSON; no table access."
+    },
+    "public.room_participant_routes_to_account(p_room_id uuid, p_user_id uuid)": {
+      "anon": false,
+      "authenticated": false,
+      "note": "Internal account-or-guest route of a room participant from blocks and target-group exclusions."
+    },
+    "public.get_room_finalization_participants(p_room_id uuid, p_expected_revision bigint)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Host-only read of a closed room's participant routes at the expected revision; no money or key material."
+    },
+    "public.finalize_assignment_room(p_room_id uuid, p_expected_revision bigint, p_ledger jsonb, p_group_keyring jsonb, p_invitee_wraps jsonb, p_guest_keyring jsonb, p_bindings jsonb)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Host-only atomic finalization: rechecks room, routes and group under locks, invites account joiners, appends one room-bound encrypted version."
+    },
+    "public.append_room_expense_version(p_room_id uuid, p_version jsonb, p_room_bill_ct bytea)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Host-only later version of a room-bound expense through the shared writer; bumps the room revision on new facts."
     }
   }
 }

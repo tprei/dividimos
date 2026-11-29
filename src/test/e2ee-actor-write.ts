@@ -9,7 +9,7 @@ import type { ContentV1, MoneyV1, SettlementMoneyV1 } from "@/lib/ledger/facts/t
 import { LedgerError, type LedgerErrorCode } from "@/lib/sync/errors";
 import {
   decodeExpenseAppendAck, decodeSettlementAppendAck, decodeSettlementVoidAck,
-  expenseVersionArgs, settlementArgs, settlementVoidArgs,
+  expenseVersionArgs, settlementArgs, settlementVoidArgs, type ExpenseAppendAck, type ExpenseVersionArgs,
 } from "@/lib/sync/ledger-append-args";
 import type { ExpenseHistory } from "@/lib/sync/ledger-read";
 import type {
@@ -30,10 +30,12 @@ type WriterLedger = {
   current(groupId: string): { epoch: number; key: CryptoKey };
 };
 
-type ExpenseWrite =
+export type ExpenseWrite =
   | { kind: "create"; input: AppendNewExpenseInput }
   | { kind: "edit"; input: AppendExpenseEditInput }
   | { kind: "lifecycle"; input: AppendExpenseDeletionInput | AppendExpenseRestoreInput; lifecycle: ExpenseStatus };
+
+type ExpenseAppend = (args: ExpenseVersionArgs) => Promise<ExpenseAppendAck>;
 
 const preflightCodes: Partial<Record<string, LedgerErrorCode>> = {
   duplicate_version: "stale_version",
@@ -67,8 +69,10 @@ function assertConfirmed(reason: string | null | undefined) {
 
 export function createActorWriter({ client, userId }: ActorSession, account: ActorAccount, ledger: WriterLedger) {
   const { signingKey, generation } = account;
+  const appendExpenseVersion: ExpenseAppend = async (args) =>
+    actorRpcValue(await client.rpc("append_expense_version", args), decodeExpenseAppendAck);
 
-  async function expense(write: ExpenseWrite) {
+  async function expense(write: ExpenseWrite, append = appendExpenseVersion) {
     const { groupId, expenseId } = write.input;
     const state = await ledger.sync(groupId);
     const { epoch, key } = ledger.current(groupId);
@@ -130,7 +134,7 @@ export function createActorWriter({ client, userId }: ActorSession, account: Act
       clientId: write.kind === "create" ? write.input.clientId : undefined,
       receiptDigest: receipt === null ? undefined : await hmacSha256(account.receiptDigestKey, utf8(receipt)),
     });
-    const send = async () => actorRpcValue(await client.rpc("append_expense_version", args), decodeExpenseAppendAck);
+    const send = () => append(args);
     return { args, send, async confirm() {
       if (!(write.kind === "create" && entry)) {
         assertValid(validateExpenseVersion(state, { ...metadata, money, moneyJson, signatureValid: true }));
