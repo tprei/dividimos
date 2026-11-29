@@ -60,7 +60,7 @@ beforeEach(async () => {
   vi.resetAllMocks();
   await wipeKeystore();
   freshDevice();
-  wire = { list_account_key_backups: [], get_my_keyring_state: { groups: [], wraps: [], pending: [] } };
+  wire = { list_account_key_backups: [], get_my_keyring_state: { groups: [], wraps: [], pending: [], epochs: [] } };
   vi.mocked(rpc).mockImplementation(async (name, _args, decode) => {
     const decoded = decode(wire[name]);
     if (!decoded.ok) throw new LedgerError("invalid_wire");

@@ -39,7 +39,7 @@ import { decodeDirectoryKeyRows, decodeRegisteredKeys, type DirectoryKeyRow } fr
 import { type ChangedIdentity, type ReshareTarget, reshareKey, useKeyStore } from "@/stores/key-store";
 import { getAuthGeneration, getSupabase, onAuthGenerationChange, rpc, rpcVoid } from "./client";
 import { LedgerError } from "./errors";
-import { decodeEpochProofs, decodeGroupKeyringState, decodeMyKeyringState } from "./keyring-wire";
+import { decodeGroupKeyringState, decodeMyKeyringState } from "./keyring-wire";
 import { forgetClaimTokensSealedBefore } from "@/lib/claim-token-cache";
 
 export type TrustedKey = {
@@ -270,8 +270,8 @@ async function verifyProof(input: {
 }
 
 async function readGroupProofs(groupId: string): Promise<EpochProof[] | null> {
-  const proofs = await rpc("get_group_keyring_proofs", { p_group_id: groupId }, decodeEpochProofs);
-  return proofs.every((proof) => proof.groupId === groupId) ? proofs : null;
+  const { epochs } = await rpc("get_group_keyring_state", { p_group_id: groupId }, decodeGroupKeyringState);
+  return epochs.every((proof) => proof.groupId === groupId) ? epochs : null;
 }
 
 export async function startWithoutBackup(): Promise<void> {
@@ -425,10 +425,7 @@ export async function syncKeyrings(): Promise<void> {
   const startedAt = ++keyringClock;
   const state = await rpc("get_my_keyring_state", {}, decodeMyKeyringState);
   if (getAuthGeneration() !== auth) return;
-  const proofs = state.groups.length === 0 && state.wraps.length === 0
-    ? []
-    : await rpc("get_my_keyring_proofs", {}, decodeEpochProofs);
-  if (getAuthGeneration() !== auth) return;
+  const proofs = state.epochs;
   const creatorRows = await fetchDirectoryRows([...new Set(proofs.map((proof) => proof.creatorId))]);
   if (getAuthGeneration() !== auth) return;
   const proofsByEpoch = new Map(proofs.map((proof) => [`${proof.groupId}:${proof.epoch}`, proof]));

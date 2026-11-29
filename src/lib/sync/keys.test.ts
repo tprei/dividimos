@@ -131,14 +131,14 @@ async function signedProofRow(
   return { ...fields, commitment: toPgBytea(commitment), signature: toPgBytea(signature) };
 }
 
-const NO_PROOFS: Record<string, () => unknown> = {
-  get_my_keyring_proofs: () => [],
-  get_group_keyring_proofs: () => [],
+const EMPTY_GROUP_STATE = { currentEpoch: 1, rotationRequiredAt: null, members: [], pending: [], myWraps: [], epochs: [] };
+const NO_GROUP_STATE: Record<string, () => unknown> = {
+  get_group_keyring_state: () => EMPTY_GROUP_STATE,
 };
 
 function respondWith(handlers: Record<string, () => unknown>): void {
   vi.mocked(rpc).mockImplementation(async (name: string, _args: unknown, decode: DecodeFn) => {
-    const handler = handlers[name] ?? NO_PROOFS[name];
+    const handler = handlers[name] ?? NO_GROUP_STATE[name];
     if (!handler) throw new LedgerError("unknown", { message: `unexpected rpc: ${String(name)}` });
     const decoded = decode(await handler());
     if (!decoded.ok) throw new LedgerError("invalid_wire");
@@ -169,12 +169,15 @@ describe("keyring state epochs", () => {
       raw: utf8("0123456789abcdef0123456789abcdef"),
     });
 
-  it("decodes both states with and without committed epochs", async () => {
+  it("decodes both states with committed epochs", async () => {
     const proof = await signedProof();
-    expect(decodeMyKeyringState(myState).ok).toBe(true);
     expect(decodeMyKeyringState({ ...myState, epochs: [proof] }).ok).toBe(true);
-    expect(decodeGroupKeyringState(groupState).ok).toBe(true);
     expect(decodeGroupKeyringState({ ...groupState, epochs: [proof] }).ok).toBe(true);
+  });
+
+  it("requires epochs in both states", () => {
+    expect(decodeMyKeyringState(myState).ok).toBe(false);
+    expect(decodeGroupKeyringState(groupState).ok).toBe(false);
   });
 
   it("rejects malformed epochs in both states", async () => {
@@ -193,8 +196,8 @@ describe("keyring state epochs", () => {
   });
 
   it("still rejects unknown top-level keys beside epochs", () => {
-    expect(decodeMyKeyringState({ ...myState, extra: [] }).ok).toBe(false);
-    expect(decodeGroupKeyringState({ ...groupState, extra: [] }).ok).toBe(false);
+    expect(decodeMyKeyringState({ ...myState, epochs: [], extra: [] }).ok).toBe(false);
+    expect(decodeGroupKeyringState({ ...groupState, epochs: [], extra: [] }).ok).toBe(false);
   });
 });
 
@@ -237,7 +240,7 @@ describe("keys", () => {
       respondWith({
         get_account_keys: () => [],
         register_account_keys: () => ({ generation: 1, deviceId: DEVICE_ID }),
-        get_my_keyring_state: () => ({ groups: [], wraps: [], pending: [] }),
+        get_my_keyring_state: () => ({ groups: [], wraps: [], pending: [], epochs: [] }),
       });
       await ensureAccountKeys(ME);
       await vi.waitFor(() => expect(useKeyStore.getState().durableStorageDenied).toBe(true));
@@ -292,7 +295,7 @@ describe("keys", () => {
     await expect(restoreAccountBundle({ userId: ME, bundle, auth: authState.generation })).rejects.toThrow();
     expect((await loadAccount(ME))?.generation).toBe(1);
     expect(useKeyStore.getState().status).toBe("needs_unlock");
-    respondWith({ get_my_keyring_state: () => ({ groups: [], wraps: [], pending: [] }) });
+    respondWith({ get_my_keyring_state: () => ({ groups: [], wraps: [], pending: [], epochs: [] }) });
     await ensureAccountKeys(ME);
     await syncKeyrings();
     expect(useKeyStore.getState().status).toBe("ready");
@@ -503,9 +506,8 @@ describe("keys", () => {
           { groupId: G2, epoch: 1, sealed: "\\x0011" },
         ],
         pending: [{ groupId: G2, userId: OTHER, generation: 3 }],
+        epochs: [],
       }),
-      get_my_keyring_proofs: () => [],
-      get_group_keyring_proofs: () => [],
     });
 
     await syncKeyrings();
@@ -544,9 +546,8 @@ describe("keys", () => {
         groups: [G1, G2, G3].map((groupId) => ({ groupId, currentEpoch: 1, rotationRequiredAt: null })),
         wraps,
         pending: [],
+        epochs: [own, forged],
       }),
-      get_my_keyring_proofs: () => [own, forged],
-      get_group_keyring_proofs: () => [],
       get_account_keys: () => [keyRow({ userId: ME, generation: 1, keys: mine })],
     });
 
@@ -569,8 +570,8 @@ describe("keys", () => {
         groups: [{ groupId: G1, currentEpoch: 2, rotationRequiredAt: null }],
         wraps: [],
         pending: [{ groupId: G1, userId: OTHER, generation: 2 }],
+        epochs: [],
       }),
-      get_my_keyring_proofs: () => [],
     });
     await syncKeyrings();
     respondWith({
@@ -579,8 +580,8 @@ describe("keys", () => {
         groups: [{ groupId: G1, currentEpoch: 2, rotationRequiredAt: null }],
         wraps: [],
         pending: [],
+        epochs: [],
       }),
-      get_group_keyring_proofs: () => [],
     });
 
     await releaseReshare({ groupId: G1, userId: OTHER, generation: 2, approvedIdentity: theirs.identity.publicRaw });
@@ -634,6 +635,7 @@ describe("keys", () => {
         groups: [{ groupId: G1, currentEpoch: 1, rotationRequiredAt: null }],
         wraps: [],
         pending: [],
+        epochs: [],
       };
       respondWith({ get_my_keyring_state: () => keyring });
       await syncKeyrings();
@@ -656,7 +658,7 @@ describe("keys", () => {
 
       expect(useKeyStore.getState().reshareActions).toEqual({});
       expect(await getPin(OTHER)).toBeNull();
-      expect(vi.mocked(rpc).mock.calls.slice(-2).map(([name]) => name)).toEqual(["get_my_keyring_state", "get_my_keyring_proofs"]);
+      expect(vi.mocked(rpc).mock.calls.slice(-1).map(([name]) => name)).toEqual(["get_my_keyring_state"]);
     });
 
     it("a failed release stays retryable and a retry pins the new generation", async () => {
@@ -710,6 +712,7 @@ describe("keys", () => {
         groups: [{ groupId: G1, currentEpoch: 1, rotationRequiredAt: null }],
         wraps: [],
         pending: [target],
+        epochs: [],
       }) });
       await syncKeyrings();
       expect(approvedIdentityOf(key)).toEqual(theirs.identity.publicRaw);
@@ -732,7 +735,7 @@ describe("keys", () => {
       expect(rpcVoid).not.toHaveBeenCalled();
       expect(await getPin(OTHER)).toEqual({ generation: 5, identityPublicRaw });
       expect(useKeyStore.getState().reshareActions).toEqual({});
-      expect(vi.mocked(rpc).mock.calls.slice(-2).map(([name]) => name)).toEqual(["get_my_keyring_state", "get_my_keyring_proofs"]);
+      expect(vi.mocked(rpc).mock.calls.slice(-1).map(([name]) => name)).toEqual(["get_my_keyring_state"]);
     });
 
     it.each(["release", "concurrent refresh"] as const)("uses the endorsed recipient during %s", async (mode) => {
@@ -751,7 +754,7 @@ describe("keys", () => {
       ];
       respondWith({
         get_account_keys: () => rows,
-        get_my_keyring_state: () => ({ groups: [], wraps: [], pending: [] }),
+        get_my_keyring_state: () => ({ groups: [], wraps: [], pending: [], epochs: [] }),
       });
       const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
       if (mode === "concurrent refresh") {
@@ -785,7 +788,7 @@ describe("keys", () => {
       vi.mocked(rpc).mockImplementation(async (name: string, _args: unknown, decode: DecodeFn) => {
         if (name === "get_my_keyring_state" && ++reads === 1) await read.promise;
         const decoded = decode(name === "get_my_keyring_state"
-          ? { groups: [], wraps: [], pending: [] }
+          ? { groups: [], wraps: [], pending: [], epochs: [] }
           : [keyRow({ ...target, keys: theirs })]);
         if (!decoded.ok) throw new LedgerError("invalid_wire");
         return decoded.value;
@@ -804,7 +807,7 @@ describe("keys", () => {
       const read = Promise.withResolvers<void>();
       vi.mocked(rpc).mockImplementationOnce(async () => {
         await read.promise;
-        return { groups: [], wraps: [], pending: [target] };
+        return { groups: [], wraps: [], pending: [target], epochs: [] };
       });
 
       const staleSync = syncKeyrings();
@@ -896,6 +899,7 @@ describe("keys", () => {
         groups: [{ groupId: G1, currentEpoch: 1, rotationRequiredAt: null }],
         wraps: [{ groupId: G1, epoch: 1, sealed: toPgBytea(sealed) }],
         pending: [],
+        epochs: [],
       };
     });
 
@@ -914,7 +918,6 @@ describe("keys", () => {
         keyRow({ userId: ME, generation: 1, keys: mine }),
         keyRow({ userId: OTHER, generation: 1, keys: theirs }),
       ],
-      get_group_keyring_proofs: () => [],
     });
 
     const pending = await newGroupKeyring({ groupId: G1, memberIds: [OTHER, ME, OTHER] });
@@ -957,7 +960,7 @@ describe("keys", () => {
 
   it("re-syncs keyrings once and wraps nothing for a group that has no keyring", async () => {
     await useLocalAccount();
-    respondWith({ get_my_keyring_state: () => ({ groups: [], wraps: [], pending: [] }) });
+    respondWith({ get_my_keyring_state: () => ({ groups: [], wraps: [], pending: [], epochs: [] }) });
     await syncKeyrings();
     vi.mocked(rpc).mockClear();
 
@@ -975,8 +978,8 @@ describe("keys", () => {
         groups: [{ groupId: G1, currentEpoch: 2, rotationRequiredAt: null }],
         wraps: [],
         pending: [],
+        epochs: [],
       }),
-      get_my_keyring_proofs: () => [],
     });
     await syncKeyrings();
 
@@ -987,7 +990,6 @@ describe("keys", () => {
 
     respondWith({
       get_account_keys: () => [keyRow({ userId: OTHER, generation: 3, keys: theirs })],
-      get_group_keyring_proofs: () => [],
     });
     const wraps = await inviteeWraps({ groupId: G1, inviteeId: OTHER });
     expect(wraps?.map((wrap) => [wrap.epoch, wrap.recipientId, wrap.recipientGeneration])).toEqual([
@@ -1026,7 +1028,7 @@ describe("keys", () => {
     const mine = await useLocalAccount();
     const read = Promise.withResolvers<unknown>();
     vi.mocked(rpc).mockImplementation(async (name: string, _args: unknown, decode: DecodeFn) => {
-      if (name === "get_group_keyring_proofs") return [];
+      if (name === "get_group_keyring_state") return EMPTY_GROUP_STATE;
       const raw = name === "get_my_keyring_state" ? await read.promise : [keyRow({ userId: ME, generation: 1, keys: mine })];
       const decoded = decode(raw);
       if (!decoded.ok) throw new LedgerError("invalid_wire");
@@ -1036,7 +1038,7 @@ describe("keys", () => {
     const sync = syncKeyrings();
     const pending = await newGroupKeyring({ groupId: G1, memberIds: [] });
     await pending.commit();
-    read.resolve({ groups: [], wraps: [], pending: [] });
+    read.resolve({ groups: [], wraps: [], pending: [], epochs: [] });
     await sync;
 
     await expect(currentEpochKey(G1)).resolves.toEqual({ epoch: 1, key: expect.anything() });
@@ -1051,7 +1053,7 @@ describe("keys", () => {
     const forged = await signedProofRow(await makeKeys(), { groupId: G1, epoch: 1, creatorId: ME, raw: epoch1 });
     const orphan = await signedProofRow(mine, { groupId: G1, epoch: 2, creatorId: OTHER, raw: epoch2 });
     respondWith({
-      get_group_keyring_proofs: () => [forged, orphan],
+      get_group_keyring_state: () => ({ ...EMPTY_GROUP_STATE, epochs: [forged, orphan] }),
       get_account_keys: () => [keyRow({ userId: ME, generation: 1, keys: mine })],
     });
 
@@ -1071,7 +1073,7 @@ describe("keys", () => {
     await saveEpochKey({ groupId: G1, epoch: 1, raw });
     const otherGroup = await signedProofRow(mine, { groupId: G2, epoch: 1, creatorId: ME, raw });
     respondWith({
-      get_group_keyring_proofs: () => [otherGroup],
+      get_group_keyring_state: () => ({ ...EMPTY_GROUP_STATE, epochs: [otherGroup] }),
       get_account_keys: () => [keyRow({ userId: ME, generation: 1, keys: mine })],
     });
 
@@ -1098,9 +1100,9 @@ describe("keys", () => {
         groups: [{ groupId: G1, currentEpoch: 1, rotationRequiredAt: null }],
         wraps: [],
         pending: [],
+        epochs: [proof],
       }),
-      get_my_keyring_proofs: () => [proof],
-      get_group_keyring_proofs: () => [proof],
+      get_group_keyring_state: () => ({ ...EMPTY_GROUP_STATE, epochs: [proof] }),
       get_account_keys: () => [keyRow({ userId: OTHER, generation: 1, keys: directory })],
     });
 
@@ -1132,8 +1134,7 @@ describe("keys", () => {
       return signedProofRow(mine, { groupId, epoch: 1, creatorId: ME, raw });
     }));
     respondWith({
-      get_my_keyring_state: () => ({ groups, wraps: [], pending: [] }),
-      get_my_keyring_proofs: () => proofs,
+      get_my_keyring_state: () => ({ groups, wraps: [], pending: [], epochs: proofs }),
       get_account_keys: () => [keyRow({ userId: ME, generation: 1, keys: mine })],
     });
 
@@ -1144,7 +1145,6 @@ describe("keys", () => {
     }
     expect(vi.mocked(rpc).mock.calls.map(([name]) => name)).toEqual([
       "get_my_keyring_state",
-      "get_my_keyring_proofs",
       "get_account_keys",
     ]);
   });
@@ -1160,9 +1160,8 @@ describe("keys", () => {
         groups: [{ groupId: G1, currentEpoch: 2, rotationRequiredAt: null }],
         wraps: [],
         pending: [],
+        epochs: [],
       }),
-      get_my_keyring_proofs: () => [],
-      get_group_keyring_proofs: () => [],
     });
     await syncKeyrings();
 
@@ -1196,7 +1195,7 @@ describe("keys", () => {
     const forged = await signedProofRow(await makeKeys(), { groupId: G1, epoch: 1, creatorId: ME, raw: key });
     const valid = await signedProofRow(mine, { groupId: G1, epoch: 2, creatorId: ME, raw: laterKey });
     respondWith({
-      get_group_keyring_proofs: () => [forged, valid],
+      get_group_keyring_state: () => ({ ...EMPTY_GROUP_STATE, epochs: [forged, valid] }),
       get_account_keys: () => [keyRow({ userId: ME, generation: 1, keys: mine })],
     });
 
@@ -1215,7 +1214,7 @@ describe("keys", () => {
     const link = await sealInviteKeyring(G1, [{ epoch: 1, key: raw }]);
     const proof = await signedProofRow(mine, { groupId: G2, epoch: 1, creatorId: ME, raw });
     respondWith({
-      get_group_keyring_proofs: () => [proof],
+      get_group_keyring_state: () => ({ ...EMPTY_GROUP_STATE, epochs: [proof] }),
       get_account_keys: () => [keyRow({ userId: ME, generation: 1, keys: mine })],
     });
 
@@ -1251,8 +1250,8 @@ describe("keys", () => {
         groups: [{ groupId: G2, currentEpoch: 1, rotationRequiredAt: null }],
         wraps: [],
         pending: [],
+        epochs: [],
       }),
-      get_my_keyring_proofs: () => [],
     });
     await syncKeyrings();
 
@@ -1277,7 +1276,7 @@ describe("keys", () => {
       ];
       respondWith({
         get_my_keyring_state: async () => {
-          const snapshot = { groups: [{ groupId: G1, currentEpoch: 1, rotationRequiredAt: flaggedAt }], wraps: [], pending: [] };
+          const snapshot = { groups: [{ groupId: G1, currentEpoch: 1, rotationRequiredAt: flaggedAt }], wraps: [], pending: [], epochs: [] };
           await keyringRead;
           return snapshot;
         },
@@ -1290,10 +1289,9 @@ describe("keys", () => {
           ],
           pending: [],
           myWraps: [],
+          epochs: [],
         }),
         get_account_keys: () => [keyRow({ userId: ME, generation: 1, keys: mine }), ...theirRows],
-        get_my_keyring_proofs: () => [],
-        get_group_keyring_proofs: () => [],
       });
       await syncKeyrings();
       return theirs;
@@ -1509,7 +1507,7 @@ describe("keys", () => {
       if (name !== "get_my_keyring_state") throw new LedgerError("unknown");
       reads += 1;
       if (reads === 1) await firstRead;
-      const decoded = decode({ groups: [], wraps: [], pending: [] });
+      const decoded = decode({ groups: [], wraps: [], pending: [], epochs: [] });
       if (!decoded.ok) throw new LedgerError("invalid_wire");
       return decoded.value;
     });
@@ -1530,7 +1528,7 @@ describe("keys", () => {
       const read = Promise.withResolvers<void>();
       reads.push(read);
       await read.promise;
-      const decoded = decode({ groups: [], wraps: [], pending: [] });
+      const decoded = decode({ groups: [], wraps: [], pending: [], epochs: [] });
       if (!decoded.ok) throw new LedgerError("invalid_wire");
       return decoded.value;
     });

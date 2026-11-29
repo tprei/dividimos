@@ -178,8 +178,9 @@ function wireOf(proof: EpochProof): WireProof {
   };
 }
 
-function groupProofs(client: SupabaseClient, groupId: string): Promise<WireProof[]> {
-  return rpcOk<WireProof[]>(client, "get_group_keyring_proofs", { p_group_id: groupId });
+async function groupProofs(client: SupabaseClient, groupId: string): Promise<WireProof[]> {
+  const state = await rpcOk<{ epochs: WireProof[] }>(client, "get_group_keyring_state", { p_group_id: groupId });
+  return state.epochs;
 }
 
 async function rpcVoid(client: SupabaseClient, fn: string, args: Record<string, unknown>): Promise<void> {
@@ -908,17 +909,17 @@ describe.skipIf(!isIntegrationTestReady)("committed epoch proofs", () => {
       const { groupId, committed } = await mixedGroup(ana, bruno);
 
       expect(await groupProofs(authenticateAs(bruno), groupId)).toEqual(committed.map(wireOf));
-      const mine = await rpcOk<WireProof[]>(authenticateAs(bruno), "get_my_keyring_proofs", {});
+      const mine = (await rpcOk<{ epochs: WireProof[] }>(authenticateAs(bruno), "get_my_keyring_state", {})).epochs;
       expect(mine).toEqual(committed.map(wireOf));
-      expect(await rpcOk<WireProof[]>(authenticateAs(carla), "get_my_keyring_proofs", {})).toEqual([]);
+      expect((await rpcOk<{ epochs: WireProof[] }>(authenticateAs(carla), "get_my_keyring_state", {})).epochs).toEqual([]);
     });
 
     it("refuses outsiders and a null group on group proof reads", async () => {
       const [ana, bruno, carla] = await createTestUsers(3);
       const { groupId } = await initializedGroup(ana, bruno);
 
-      const outsider = await rpcErrorCode(authenticateAs(carla), "get_group_keyring_proofs", { p_group_id: groupId });
-      const nullGroup = await rpcErrorCode(authenticateAs(ana), "get_group_keyring_proofs", { p_group_id: null });
+      const outsider = await rpcErrorCode(authenticateAs(carla), "get_group_keyring_state", { p_group_id: groupId });
+      const nullGroup = await rpcErrorCode(authenticateAs(ana), "get_group_keyring_state", { p_group_id: null });
 
       expect(outsider).toBe("not_a_member");
       expect(nullGroup).toBe("invalid_argument");
@@ -932,8 +933,8 @@ describe.skipIf(!isIntegrationTestReady)("committed epoch proofs", () => {
     it.each([
       { fn: "initialize_group_keyring", args: { p_group_id: groupId, p_wraps: [], ...proofArgs } },
       { fn: "rotate_group_epoch", args: { p_group_id: groupId, p_expected_epoch: 1, p_wraps: [], ...proofArgs } },
-      { fn: "get_group_keyring_proofs", args: { p_group_id: groupId } },
-      { fn: "get_my_keyring_proofs", args: {} },
+      { fn: "get_group_keyring_state", args: { p_group_id: groupId } },
+      { fn: "get_my_keyring_state", args: {} },
     ])("denies anonymous callers of $fn", async ({ fn, args }) => {
       expect(await rpcErrorCode(anonClient(), fn, args)).toMatch(/permission denied/i);
     });

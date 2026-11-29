@@ -14,6 +14,7 @@ type MyKeyringState = {
   groups: KeyringGroupState[];
   wraps: KeyringWrapRow[];
   pending: PendingReshareEntry[];
+  epochs: EpochProof[];
 };
 
 type GroupKeyringMember = { userId: string; status: "invited" | "accepted"; generation: number | null };
@@ -22,6 +23,7 @@ type GroupKeyringState = {
   currentEpoch: number | null;
   rotationRequiredAt: string | null;
   members: GroupKeyringMember[];
+  epochs: EpochProof[];
 };
 
 type MyGroupWrap = { epoch: number; sealed: string };
@@ -33,12 +35,9 @@ const KEYRING_WRAP_KEYS = ["groupId", "epoch", "sealed"] as const;
 
 const PENDING_RESHARE_KEYS = ["groupId", "userId", "generation"] as const;
 
-const MY_KEYRING_STATE_KEYS = ["groups", "wraps", "pending"] as const;
+const MY_KEYRING_STATE_KEYS = ["groups", "wraps", "pending", "epochs"] as const;
 
-const GROUP_KEYRING_STATE_KEYS = ["currentEpoch", "rotationRequiredAt", "members", "pending", "myWraps"] as const;
-
-// Optional until every server emits epochs.
-const KEYRING_STATE_OPTIONAL_KEYS = ["epochs"] as const;
+const GROUP_KEYRING_STATE_KEYS = ["currentEpoch", "rotationRequiredAt", "members", "pending", "myWraps", "epochs"] as const;
 
 const GROUP_KEYRING_MEMBER_KEYS = ["userId", "status", "generation"] as const;
 
@@ -108,7 +107,7 @@ export function decodeMyKeyringState(
   path: Path = [],
 ): ValidationResult<MyKeyringState, WireIssue> {
   if (!isRecord(raw)) return fail(path);
-  const keys = exactKeys(raw, MY_KEYRING_STATE_KEYS, path, KEYRING_STATE_OPTIONAL_KEYS);
+  const keys = exactKeys(raw, MY_KEYRING_STATE_KEYS, path);
   if (!keys.ok) return keys;
   const groups = arrayOf(raw.groups, [...path, "groups"], decodeKeyringGroup);
   if (!groups.ok) return groups;
@@ -116,11 +115,9 @@ export function decodeMyKeyringState(
   if (!wraps.ok) return wraps;
   const pending = arrayOf(raw.pending, [...path, "pending"], decodePendingReshare);
   if (!pending.ok) return pending;
-  if ("epochs" in raw) {
-    const epochs = arrayOf(raw.epochs, [...path, "epochs"], decodeEpochProof);
-    if (!epochs.ok) return epochs;
-  }
-  return ok({ groups: groups.value, wraps: wraps.value, pending: pending.value });
+  const epochs = arrayOf(raw.epochs, [...path, "epochs"], decodeEpochProof);
+  if (!epochs.ok) return epochs;
+  return ok({ groups: groups.value, wraps: wraps.value, pending: pending.value, epochs: epochs.value });
 }
 
 function decodeGroupKeyringMember(
@@ -157,7 +154,7 @@ export function decodeGroupKeyringState(
   path: Path = [],
 ): ValidationResult<GroupKeyringState, WireIssue> {
   if (!isRecord(raw)) return fail(path);
-  const keys = exactKeys(raw, GROUP_KEYRING_STATE_KEYS, path, KEYRING_STATE_OPTIONAL_KEYS);
+  const keys = exactKeys(raw, GROUP_KEYRING_STATE_KEYS, path);
   if (!keys.ok) return keys;
   const currentEpoch = nullableInt(raw.currentEpoch, [...path, "currentEpoch"]);
   if (!currentEpoch.ok) return currentEpoch;
@@ -170,14 +167,13 @@ export function decodeGroupKeyringState(
   if (!pending.ok) return pending;
   const myWraps = arrayOf(raw.myWraps, [...path, "myWraps"], decodeMyGroupWrap);
   if (!myWraps.ok) return myWraps;
-  if ("epochs" in raw) {
-    const epochs = arrayOf(raw.epochs, [...path, "epochs"], decodeEpochProof);
-    if (!epochs.ok) return epochs;
-  }
+  const epochs = arrayOf(raw.epochs, [...path, "epochs"], decodeEpochProof);
+  if (!epochs.ok) return epochs;
   return ok({
     currentEpoch: currentEpoch.value,
     rotationRequiredAt: rotationRequiredAt.value,
     members: members.value,
+    epochs: epochs.value,
   });
 }
 
@@ -211,9 +207,5 @@ function decodeEpochProof(raw: unknown, path: Path = []): ValidationResult<Epoch
     commitment: commitmentBytes,
     signature: signatureBytes,
   });
-}
-
-export function decodeEpochProofs(raw: unknown): ValidationResult<EpochProof[], WireIssue> {
-  return arrayOf(raw, [], decodeEpochProof);
 }
 
