@@ -17,9 +17,12 @@ import {
   createTestUsers,
   expectRpcError,
   getBalances,
+  registerTestKeys,
   rpcDecoded,
+  testWraps,
   withPg,
   type TestUser,
+  type TestWrap,
 } from "@/test/integration-helpers";
 import { forceLockContentionRace } from "@/test/db-race-barrier";
 import { assertLedgerInvariantsAfterEach } from "@/test/ledger-invariants";
@@ -587,6 +590,76 @@ describe.skipIf(!isIntegrationTestReady)(
       expect(byUser.get(groupOwner.id)).toBe("accepted");
       expect(byUser.get(selected.id)).toBe("invited");
       expect(membership.invitations).toBe(1);
+    });
+
+    it("invites an account joiner into a keyringed group only with the joiner's wraps", async () => {
+      const groupId = crypto.randomUUID();
+      const created = await hostClient.rpc("create_group", {
+        p_group_id: groupId,
+        p_name: "Grupo com chaveiro",
+        p_member_ids: [groupOwner.id],
+        p_wraps: await testWraps([host, groupOwner], [1]),
+      });
+      expect(created.error).toBeNull();
+      await registerTestKeys(selected);
+      const { args, closed } = await closedAccountRoom(selectedClient, {
+        kind: "existing",
+        groupId,
+      });
+      const finalizeKeyed = (wraps: TestWrap[] | null) =>
+        hostClient.rpc("finalize_assignment_room", {
+          p_room_id: args.p_room_id,
+          p_expected_revision: closed.room.revision,
+          p_payload: expensePayload(closed),
+          p_wraps: wraps,
+        });
+
+      expect(await expectRpcError(finalizeKeyed(null))).toContain("invalid_argument");
+      expect(
+        await expectRpcError(finalizeKeyed(await testWraps([groupOwner], [1])))
+      ).toContain("invalid_argument");
+
+      const finalized = await finalizeKeyed(await testWraps([selected], [1]));
+      expect(finalized.error).toBeNull();
+      const wraps = await withPg((db) =>
+        db.query<{ recipient_id: string }>(
+          "select recipient_id from public.keyring_wraps where group_id = $1 and recipient_id = $2",
+          [groupId, selected.id]
+        )
+      );
+      expect(wraps.rows).toHaveLength(1);
+    });
+
+    it("finalizes into a group without a keyring with null wraps", async () => {
+      const groupId = await createGroupWithMembers(host, [], "Grupo sem chaveiro");
+      const { args, closed } = await closedAccountRoom(selectedClient, {
+        kind: "existing",
+        groupId,
+      });
+      const finalized = await hostClient.rpc("finalize_assignment_room", {
+        p_room_id: args.p_room_id,
+        p_expected_revision: closed.room.revision,
+        p_payload: expensePayload(closed),
+        p_wraps: null,
+      });
+      expect(finalized.error).toBeNull();
+    });
+
+    it("rejects wraps that are not a list", async () => {
+      const groupId = await createGroupWithMembers(host, [], "Grupo com lista");
+      const { args, closed } = await closedAccountRoom(selectedClient, {
+        kind: "existing",
+        groupId,
+      });
+      const code = await expectRpcError(
+        hostClient.rpc("finalize_assignment_room", {
+          p_room_id: args.p_room_id,
+          p_expected_revision: closed.room.revision,
+          p_payload: expensePayload(closed),
+          p_wraps: { epoch: 1 },
+        })
+      );
+      expect(code).toContain("invalid_argument");
     });
 
     it("rolls back the invitation when the payload is forged", async () => {
