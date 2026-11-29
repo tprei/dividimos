@@ -1,16 +1,12 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import type { Database, Json } from "@/types/database";
-import { buildAssignmentExpense } from "@/lib/assignment-room-money";
-import type { AssignmentRoomView } from "@/types/assignment-room";
+import type { Database } from "@/types/database";
+import type { AssignmentGroupTarget, AssignmentRoomView } from "@/types/assignment-room";
 import { decodeAssignmentRoomView, decodeOpenAssignmentRooms } from "@/lib/ledger/decode-assignment-room";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import {
-  acceptInvitation,
   authenticateAs,
   createE2eeActor,
-  createGroup,
-  createGroupWithMembers,
   createTestUsers,
   expectRpcError,
   rpcDecoded,
@@ -18,14 +14,14 @@ import {
   type TestUser,
 } from "@/test/integration-helpers";
 import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
-import { openActorRoom } from "@/test/e2ee-actor-room";
+import { openActorRoom, prepareActorKeyedRoom } from "@/test/e2ee-actor-room";
 import { assertLedgerInvariantsAfterEach } from "@/test/ledger-invariants";
 
 assertLedgerInvariantsAfterEach();
 
 type Client = SupabaseClient<Database>;
 type CreateArgs =
-  Database["public"]["Functions"]["create_assignment_room"]["Args"];
+  Database["public"]["Functions"]["create_keyed_assignment_room"]["Args"];
 type RoomView = AssignmentRoomView;
 
 interface OpenRoom {
@@ -58,7 +54,7 @@ const ITEMS = [
 ];
 const ROOM_TOTAL_CENTS = 4_500;
 
-function existingTarget(groupId: string): Json {
+function existingTarget(groupId: string): AssignmentGroupTarget {
   return { kind: "existing", groupId };
 }
 
@@ -71,17 +67,14 @@ function memberToken(): string {
   return `armm1_${random}`;
 }
 
-function roomArgs(host: TestUser, groupTarget: Json): CreateArgs {
-  return {
-    p_room_id: crypto.randomUUID(),
-    p_group_target: groupTarget,
-    p_header: HEADER,
-    p_items: ITEMS,
-    p_participants: [
-      { id: crypto.randomUUID(), displayName: host.name, userId: host.id },
-    ],
-    p_join_token: joinToken("A"),
-  };
+async function roomArgs(host: TestUser, groupTarget: AssignmentGroupTarget): Promise<CreateArgs> {
+  const { args } = await prepareActorKeyedRoom(await createE2eeActor(host), {
+    groupTarget,
+    header: HEADER,
+    items: ITEMS,
+    participants: [{ id: crypto.randomUUID(), displayName: host.name, userId: host.id }],
+  });
+  return args;
 }
 
 async function rpc<T>(
@@ -102,8 +95,8 @@ async function rpcRoom(
   return rpcDecoded(client, name, args as never, decodeAssignmentRoomView);
 }
 
-async function createRoom(client: Client, args: CreateArgs): Promise<RoomView> {
-  return rpcRoom(client, "create_assignment_room", args);
+async function createRoom(client: Client, args: Promise<CreateArgs>): Promise<RoomView> {
+  return rpcRoom(client, "create_keyed_assignment_room", await args);
 }
 
 async function enterRoom(
@@ -164,21 +157,20 @@ async function claimEveryItemAsHost(
   return view;
 }
 
-async function finalizeRoom(hostClient: Client, created: RoomView): Promise<void> {
+async function finalizeRoom(host: TestUser, hostClient: Client, created: RoomView): Promise<void> {
   const claimed = await claimEveryItemAsHost(hostClient, created);
   const closed = await closeRoom(hostClient, created.room.id, claimed.room.revision);
   if (closed.role !== "host") {
     throw new Error("expected a host view after closing the room");
   }
-  const built = buildAssignmentExpense(closed, [
-    { participantIndex: 0, amountCents: closed.room.totalCents },
-  ]);
-  if (!built.ok) throw new Error(JSON.stringify(built.issue));
-  await rpc(hostClient, "finalize_assignment_room", {
-    p_room_id: created.room.id,
-    p_expected_revision: closed.room.revision,
-    p_payload: built.value,
+  const actor = await createE2eeActor(host);
+  const roomKey = await actor.openRoomKey(created.room.id);
+  const prepared = await actor.prepareRoomFinalize({
+    view: closed,
+    roomKey,
+    payers: [{ participantIndex: 0, amountCents: closed.room.totalCents }],
   });
+  await prepared.send();
 }
 
 describe.skipIf(!isIntegrationTestReady)(
@@ -218,19 +210,17 @@ describe.skipIf(!isIntegrationTestReady)(
         { auth: { persistSession: false, autoRefreshToken: false } }
       );
 
-      const created = await createGroup(host, "Grupo salas", [
-        member.id,
-        invitedOnly.id,
-        latecomer.id,
-        leftMember.id,
-        removedMember.id,
-      ]);
-      groupId = created.groupId;
-      await acceptInvitation(member, groupId);
-      await acceptInvitation(latecomer, groupId);
-      await acceptInvitation(leftMember, groupId);
-      await acceptInvitation(removedMember, groupId);
-      otherGroupId = await createGroupWithMembers(host, [member], "Outro grupo");
+      groupId = await createKeyedGroup({
+        owner: host,
+        accepted: [member, latecomer, leftMember, removedMember],
+        invited: [invitedOnly],
+        name: "Grupo salas",
+      });
+      otherGroupId = await createKeyedGroup({
+        owner: host,
+        accepted: [member],
+        name: "Outro grupo",
+      });
     });
 
     it("lists the group's open rooms newest first with exactly the documented keys", async () => {
@@ -303,7 +293,7 @@ describe.skipIf(!isIntegrationTestReady)(
       });
 
       const finalized = await createRoom(hostClient, roomArgs(host, existingTarget(groupId)));
-      await finalizeRoom(hostClient, finalized);
+      await finalizeRoom(host, hostClient, finalized);
 
       const otherGroup = await createRoom(
         hostClient,
@@ -584,7 +574,7 @@ describe.skipIf(!isIntegrationTestReady)(
     it("lets an existing participant re-enter a finalized room", async () => {
       const created = await createRoom(hostClient, roomArgs(host, existingTarget(groupId)));
       const first = await enterRoom(memberClient, created.room.id, memberToken());
-      await finalizeRoom(hostClient, created);
+      await finalizeRoom(host, hostClient, created);
 
       const reEntered = await enterRoom(memberClient, created.room.id, memberToken());
       expect(reEntered.room.selfParticipantId).toBe(first.room.selfParticipantId);
@@ -619,6 +609,8 @@ describe.skipIf(!isIntegrationTestReady)(
         p_group_id: groupId,
         p_user_id: removedMember.id,
       });
+      const actor = await createE2eeActor(host);
+      await actor.rotate(groupId);
       const created = await createRoom(hostClient, roomArgs(host, existingTarget(groupId)));
 
       for (const client of [leftMemberClient, removedMemberClient]) {

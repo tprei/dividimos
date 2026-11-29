@@ -1,11 +1,10 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import type { Database, Json } from "@/types/database";
+import type { Database } from "@/types/database";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import {
   authenticateAs,
   createE2eeActor,
-  createGroupWithMembers,
   createTestUsers,
   expectRpcError,
   withPg,
@@ -15,7 +14,14 @@ import { forceLockContentionRace } from "@/test/db-race-barrier";
 import { decodeAssignmentRoomView } from "@/lib/ledger/decode-assignment-room";
 import { decodeGroupLedgerMetadata } from "@/lib/ledger/decode-group-overview";
 import type { E2eeActor } from "@/test/e2ee-actor";
-import { anonymousVisitor, openActorRoom, readActorRoomBill } from "@/test/e2ee-actor-room";
+import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
+import type { CreateAssignmentRoomInput } from "@/lib/sync/assignment-rooms";
+import {
+  anonymousVisitor,
+  openActorRoom,
+  prepareActorKeyedRoom,
+  readActorRoomBill,
+} from "@/test/e2ee-actor-room";
 import { actorRpcValue } from "@/test/e2ee-actor-rpc";
 import { assertLedgerInvariantsAfterEach } from "@/test/ledger-invariants";
 
@@ -23,7 +29,7 @@ assertLedgerInvariantsAfterEach();
 
 type Client = SupabaseClient<Database>;
 type CreateArgs =
-  Database["public"]["Functions"]["create_assignment_room"]["Args"];
+  Database["public"]["Functions"]["create_keyed_assignment_room"]["Args"];
 
 interface RoomView {
   role: "host" | "participant";
@@ -66,21 +72,24 @@ function memberToken(fill: string): string {
   return `armm1_${fill.repeat(43)}`;
 }
 
-function createArgs(
+async function createArgs(
   host: TestUser,
-  extraParticipants: Json[] = []
-): CreateArgs {
-  return {
-    p_room_id: crypto.randomUUID(),
-    p_group_target: { kind: "new", name: "Conta compartilhada" },
-    p_header: HEADER,
-    p_items: ITEMS,
-    p_participants: [
+  extraParticipants: CreateAssignmentRoomInput["participants"] = [],
+  groupTarget: CreateAssignmentRoomInput["groupTarget"] = {
+    kind: "new",
+    name: "Conta compartilhada",
+  }
+): Promise<CreateArgs> {
+  const prepared = await prepareActorKeyedRoom(await createE2eeActor(host), {
+    groupTarget,
+    header: HEADER,
+    items: ITEMS,
+    participants: [
       { id: crypto.randomUUID(), displayName: host.name, userId: host.id },
       ...extraParticipants,
     ],
-    p_join_token: joinToken("A"),
-  };
+  });
+  return prepared.args;
 }
 
 async function rpc<T>(
@@ -94,7 +103,7 @@ async function rpc<T>(
 }
 
 async function createRoom(client: Client, args: CreateArgs): Promise<RoomView> {
-  return rpc<RoomView>(client, "create_assignment_room", args);
+  return rpc<RoomView>(client, "create_keyed_assignment_room", args);
 }
 
 async function joinRoom(
@@ -136,7 +145,7 @@ describe.skipIf(!isIntegrationTestReady)(
     });
 
     it("joins anonymously without creating group membership", async () => {
-      const args = createArgs(host);
+      const args = await createArgs(host);
       await createRoom(hostClient, args);
       const before = await withPg(async (db) => {
         const result = await db.query(
@@ -176,7 +185,7 @@ describe.skipIf(!isIntegrationTestReady)(
     });
 
     it("keeps same-name guests distinct and retries by member capability after rotation", async () => {
-      const args = createArgs(host);
+      const args = await createArgs(host);
       const created = await createRoom(hostClient, args);
       const firstToken = memberToken("C");
       const secondToken = memberToken("D");
@@ -223,7 +232,7 @@ describe.skipIf(!isIntegrationTestReady)(
 
     it("keeps a preseeded account on its own row and admits a new account holder", async () => {
       const selectedId = crypto.randomUUID();
-      const args = createArgs(host, [
+      const args = await createArgs(host, [
         { id: selectedId, displayName: selected.name, userId: selected.id },
       ]);
       await createRoom(hostClient, args);
@@ -277,7 +286,7 @@ describe.skipIf(!isIntegrationTestReady)(
     });
 
     it("refuses a removed account and an account excluded from the group", async () => {
-      const args = createArgs(host);
+      const args = await createArgs(host);
       const created = await createRoom(hostClient, args);
       const joined = await joinRoom(
         selectedClient,
@@ -304,19 +313,20 @@ describe.skipIf(!isIntegrationTestReady)(
         )
       ).toContain("invalid_token");
 
-      const groupId = await createGroupWithMembers(
-        host,
-        [outsider],
-        "Grupo com exclusao"
-      );
+      const groupId = await createKeyedGroup({
+        owner: host,
+        accepted: [outsider],
+        name: "Grupo com exclusao",
+      });
       await rpc<unknown>(hostClient, "remove_member", {
         p_group_id: groupId,
         p_user_id: outsider.id,
       });
-      const excludedRoom: CreateArgs = {
-        ...createArgs(host),
-        p_group_target: { kind: "existing", groupId },
-      };
+      await (await createE2eeActor(host)).rotate(groupId);
+      const excludedRoom = await createArgs(host, [], {
+        kind: "existing",
+        groupId,
+      });
       await createRoom(hostClient, excludedRoom);
       expect(
         await expectRpcError(
@@ -337,7 +347,7 @@ describe.skipIf(!isIntegrationTestReady)(
     });
 
     it("never reuses the ordinal of a removed participant", async () => {
-      const args = createArgs(host);
+      const args = await createArgs(host);
       const created = await createRoom(hostClient, args);
       const guest = await joinRoom(
         anonClient,
@@ -391,7 +401,7 @@ describe.skipIf(!isIntegrationTestReady)(
     });
 
     it("keeps one active row when the same account joins twice at once", async () => {
-      const args = createArgs(host);
+      const args = await createArgs(host);
       await createRoom(hostClient, args);
       const [first, second] = await Promise.all([
         selectedClient.rpc("join_assignment_room", {
@@ -426,7 +436,7 @@ describe.skipIf(!isIntegrationTestReady)(
         displayName: `Convidado ${index}`,
         userId: null,
       }));
-      const args = createArgs(host, slots);
+      const args = await createArgs(host, slots);
       await createRoom(hostClient, args);
       expect(
         await expectRpcError(
@@ -441,8 +451,8 @@ describe.skipIf(!isIntegrationTestReady)(
     });
 
     it("keeps capabilities room-bound and rejects expired access opaquely", async () => {
-      const roomA = createArgs(host);
-      const roomB = createArgs(host);
+      const roomA = await createArgs(host);
+      const roomB = await createArgs(host);
       await createRoom(hostClient, roomA);
       await createRoom(hostClient, roomB);
       const token = memberToken("H");
@@ -485,7 +495,7 @@ describe.skipIf(!isIntegrationTestReady)(
     });
 
     it("refreshes valid access and removal revokes it while rotating room credentials", async () => {
-      const args = createArgs(host);
+      const args = await createArgs(host);
       await createRoom(hostClient, args);
       const token = memberToken("I");
       const joined = await joinRoom(
@@ -556,7 +566,7 @@ describe.skipIf(!isIntegrationTestReady)(
         displayName: `Convidado ${index}`,
         userId: null,
       }));
-      const args = createArgs(host, slots);
+      const args = await createArgs(host, slots);
       await createRoom(hostClient, args);
       expect(
         await expectRpcError(
@@ -571,7 +581,7 @@ describe.skipIf(!isIntegrationTestReady)(
     });
 
     it("cancels once and invalidates member reads", async () => {
-      const args = createArgs(host);
+      const args = await createArgs(host);
       const created = await createRoom(hostClient, args);
       const token = memberToken("L");
       await joinRoom(
@@ -606,7 +616,7 @@ describe.skipIf(!isIntegrationTestReady)(
     });
 
     it("serializes a queued member retry against removal", async () => {
-      const args = createArgs(host);
+      const args = await createArgs(host);
       await createRoom(hostClient, args);
       const token = memberToken("M");
       const joined = await joinRoom(
@@ -666,7 +676,7 @@ describe.skipIf(!isIntegrationTestReady)(
     });
 
     it("serializes a queued refresh against removal", async () => {
-      const args = createArgs(host);
+      const args = await createArgs(host);
       await createRoom(hostClient, args);
       const token = memberToken("O");
       const joined = await joinRoom(

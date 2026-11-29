@@ -12,7 +12,12 @@ import {
 } from "@/test/integration-helpers";
 import { forceLockContentionRace } from "@/test/db-race-barrier";
 import { decodeAssignmentRoomView } from "@/lib/ledger/decode-assignment-room";
-import { anonymousVisitor, openActorRoom, readActorRoomBill } from "@/test/e2ee-actor-room";
+import {
+  anonymousVisitor,
+  openActorRoom,
+  prepareActorKeyedRoom,
+  readActorRoomBill,
+} from "@/test/e2ee-actor-room";
 import { actorRpcValue } from "@/test/e2ee-actor-rpc";
 import { assertLedgerInvariantsAfterEach } from "@/test/ledger-invariants";
 
@@ -20,7 +25,7 @@ assertLedgerInvariantsAfterEach();
 
 type Client = SupabaseClient<Database>;
 type CreateArgs =
-  Database["public"]["Functions"]["create_assignment_room"]["Args"];
+  Database["public"]["Functions"]["create_keyed_assignment_room"]["Args"];
 
 interface RoomView {
   role: "host" | "participant";
@@ -68,17 +73,14 @@ function memberToken(fill: string): string {
   return `armm1_${fill.repeat(43)}`;
 }
 
-function roomArgs(host: TestUser): CreateArgs {
-  return {
-    p_room_id: crypto.randomUUID(),
-    p_group_target: { kind: "new", name: "Conta compartilhada" },
-    p_header: HEADER,
-    p_items: ITEMS,
-    p_participants: [
-      { id: crypto.randomUUID(), displayName: host.name, userId: host.id },
-    ],
-    p_join_token: joinToken("A"),
-  };
+async function roomArgs(host: TestUser): Promise<CreateArgs> {
+  const { args } = await prepareActorKeyedRoom(await createE2eeActor(host), {
+    groupTarget: { kind: "new", name: "Conta compartilhada" },
+    header: HEADER,
+    items: ITEMS,
+    participants: [{ id: crypto.randomUUID(), displayName: host.name, userId: host.id }],
+  });
+  return args;
 }
 
 async function rpc<T>(
@@ -92,18 +94,18 @@ async function rpc<T>(
 }
 
 async function createRoom(client: Client, args: CreateArgs): Promise<RoomView> {
-  return rpc<RoomView>(client, "create_assignment_room", args);
+  return rpc<RoomView>(client, "create_keyed_assignment_room", args);
 }
 
 async function joinRoom(
   client: Client,
-  roomId: string,
+  args: CreateArgs,
   token: string,
   name: string
 ): Promise<RoomView> {
   return rpc<RoomView>(client, "join_assignment_room", {
-    p_room_id: roomId,
-    p_join_token: joinToken("A"),
+    p_room_id: args.p_room_id,
+    p_join_token: args.p_join_token,
     p_member_token: token,
     p_display_name: name,
   });
@@ -146,10 +148,10 @@ describe.skipIf(!isIntegrationTestReady)(
     });
 
     it("uses absolute ticks, item revisions, and self-only guest writes", async () => {
-      const args = roomArgs(host);
+      const args = await roomArgs(host);
       const created = await createRoom(hostClient, args);
       const token = memberToken("B");
-      const guest = await joinRoom(anonClient, args.p_room_id, token, "Bia");
+      const guest = await joinRoom(anonClient, args, token, "Bia");
       const item = guest.room.items[0];
       const hostId = created.room.selfParticipantId;
       const guestId = guest.room.selfParticipantId;
@@ -239,7 +241,7 @@ describe.skipIf(!isIntegrationTestReady)(
     });
 
     it("requires exact quantity claims and closes only explicitly", async () => {
-      const args = roomArgs(host);
+      const args = await roomArgs(host);
       const created = await createRoom(hostClient, args);
       const hostId = created.room.selfParticipantId;
       const first = await setClaim(
@@ -295,10 +297,10 @@ describe.skipIf(!isIntegrationTestReady)(
     });
 
     it("rejects guest edits after close and all edits after cancellation", async () => {
-      const args = roomArgs(host);
+      const args = await roomArgs(host);
       const created = await createRoom(hostClient, args);
       const token = memberToken("C");
-      const guest = await joinRoom(anonClient, args.p_room_id, token, "Caio");
+      const guest = await joinRoom(anonClient, args, token, "Caio");
       let view = await setClaim(
         hostClient,
         args.p_room_id,
@@ -334,7 +336,7 @@ describe.skipIf(!isIntegrationTestReady)(
         )
       ).toContain("room_closed");
 
-      const cancelledArgs = roomArgs(host);
+      const cancelledArgs = await roomArgs(host);
       const cancelledRoom = await createRoom(hostClient, cancelledArgs);
       await rpc(hostClient, "cancel_assignment_room", {
         p_room_id: cancelledArgs.p_room_id,
@@ -355,12 +357,12 @@ describe.skipIf(!isIntegrationTestReady)(
     });
 
     it("serializes contested claims on one item", async () => {
-      const args = roomArgs(host);
+      const args = await roomArgs(host);
       const created = await createRoom(hostClient, args);
       const firstToken = memberToken("D");
       const secondToken = memberToken("E");
-      const first = await joinRoom(anonClient, args.p_room_id, firstToken, "Dani");
-      const second = await joinRoom(anonClient, args.p_room_id, secondToken, "Eli");
+      const first = await joinRoom(anonClient, args, firstToken, "Dani");
+      const second = await joinRoom(anonClient, args, secondToken, "Eli");
       const item = created.room.items[0];
       const race = await forceLockContentionRace(
         process.env.SUPABASE_DB_URL!,
@@ -404,12 +406,12 @@ describe.skipIf(!isIntegrationTestReady)(
     });
 
     it("serializes release against claim and claim against closing", async () => {
-      const args = roomArgs(host);
+      const args = await roomArgs(host);
       const created = await createRoom(hostClient, args);
       const firstToken = memberToken("F");
       const secondToken = memberToken("G");
-      const first = await joinRoom(anonClient, args.p_room_id, firstToken, "Fê");
-      const second = await joinRoom(anonClient, args.p_room_id, secondToken, "Gabi");
+      const first = await joinRoom(anonClient, args, firstToken, "Fê");
+      const second = await joinRoom(anonClient, args, secondToken, "Gabi");
       const claimed = await setClaim(
         anonClient,
         args.p_room_id,
@@ -495,11 +497,11 @@ describe.skipIf(!isIntegrationTestReady)(
     });
 
     it("keeps claim removal races coherent and rejects cross-room ids", async () => {
-      const args = roomArgs(host);
+      const args = await roomArgs(host);
       const created = await createRoom(hostClient, args);
       const token = memberToken("H");
-      const guest = await joinRoom(anonClient, args.p_room_id, token, "Helô");
-      const otherArgs = roomArgs(host);
+      const guest = await joinRoom(anonClient, args, token, "Helô");
+      const otherArgs = await roomArgs(host);
       const other = await createRoom(hostClient, otherArgs);
       expect(
         await expectRpcError(
