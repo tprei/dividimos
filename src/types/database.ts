@@ -1995,6 +1995,30 @@ export type Database = {
         }
         Returns: Json
       }
+      append_settlement: {
+        Args: {
+          p_group_id: string
+          p_settlement_id: string
+          p_operation_id: string
+          p_from_kind: Database["public"]["Enums"]["participant_kind"]
+          p_from_id: string
+          p_to_user_id: string
+          p_epoch: number
+          p_author_generation: number
+          p_schema_version: number
+          p_money_ct: string
+          p_signature: string
+        }
+        Returns: Json
+      }
+      append_settlement_void: {
+        Args: {
+          p_settlement_id: string
+          p_author_generation: number
+          p_signature: string
+        }
+        Returns: Json
+      }
       archive_group: {
         Args: {
           p_group_id: string
