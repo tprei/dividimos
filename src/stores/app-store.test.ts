@@ -81,6 +81,7 @@ function snapshot(
       createdAt: "2026-01-01T00:00:00Z",
     },
     dmCounterparty: null,
+    dmState: "normal",
     members: [],
     balances: [],
     guests: [],
@@ -945,6 +946,7 @@ describe("ledger metadata and projections", () => {
     return {
       group: base.group,
       dmCounterparty: null,
+      dmState: "normal",
       members: [],
       lastEventId: 7,
       unreadCount: 2,

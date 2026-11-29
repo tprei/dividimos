@@ -30,6 +30,7 @@ function group(id: string): GroupSnapshot {
       createdAt: "2026-09-01T00:00:00.000Z",
     },
     dmCounterparty: null,
+    dmState: "normal",
     members: [],
     balances: [],
     archivedAt: null,

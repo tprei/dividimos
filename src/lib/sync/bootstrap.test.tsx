@@ -257,6 +257,7 @@ describe("runBootstrap and the open rooms list", () => {
           lastActivityAt: "2026-01-02T00:00:00.000Z",
           expenseCount: 0,
           pairwiseEdges: [],
+          dmState: "normal",
           overview: { avatar: { kind: "initials" }, spending: null },
           archivedAt: null,
           financialHistorySharedAt: null,

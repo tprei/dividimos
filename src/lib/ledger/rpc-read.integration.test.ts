@@ -60,6 +60,7 @@ interface GroupInfo {
 interface GroupSnapshot {
   group: GroupInfo;
   dmCounterparty: UserProfile | null;
+  dmState: "normal" | "declined";
   members: Array<{
     groupId: string;
     userId: string;
@@ -244,6 +245,7 @@ const ME_KEYS = [
 const SNAPSHOT_KEYS = [
   "group",
   "dmCounterparty",
+  "dmState",
   "members",
   "balances",
   "guests",

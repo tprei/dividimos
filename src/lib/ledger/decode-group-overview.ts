@@ -56,9 +56,10 @@ const GROUP_SPENDING_GUEST_KEYS = [
 ] as const;
 const BOOTSTRAP_OVERVIEW_KEYS = ["me", "groups", "serverTime"] as const;
 const GROUP_LEDGER_METADATA_KEYS = [
-  "group", "dmCounterparty", "members", "lastEventId", "unreadCount", "lastMessage",
+  "group", "dmCounterparty", "dmState", "members", "lastEventId", "unreadCount", "lastMessage",
   "lastActivityAt", "archivedAt", "financialHistorySharedAt", "formerMembers", "avatar",
 ] as const;
+const DM_STATES = ["normal", "declined"] as const;
 const GROUP_KINDS = ["initials", "emoji", "photo"] as const;
 
 function nonnegativeSafeInteger(
@@ -242,6 +243,8 @@ export function decodeGroupLedgerMetadata(
     ? ok(null)
     : group.value.kind === "dm" ? decodeUserProfile(raw.dmCounterparty, cpPath) : fail(cpPath);
   if (!dmCounterparty.ok) return dmCounterparty;
+  const dmState = oneOf(raw.dmState, DM_STATES, [...path, "dmState"]);
+  if (!dmState.ok) return dmState;
   const members = arrayOf(raw.members, [...path, "members"], decodeGroupMember);
   if (!members.ok) return members;
   const lastEventId = nonnegativeSafeInteger(raw.lastEventId, [...path, "lastEventId"]);
@@ -264,6 +267,7 @@ export function decodeGroupLedgerMetadata(
   return ok({
     group: group.value,
     dmCounterparty: dmCounterparty.value,
+    dmState: dmState.value,
     members: members.value,
     lastEventId: lastEventId.value,
     unreadCount: unreadCount.value,

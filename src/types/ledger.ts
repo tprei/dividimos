@@ -332,9 +332,12 @@ export interface SharedSpending {
 }
 
 
+export type DmState = "normal" | "declined";
+
 export interface GroupSnapshot {
   group: Group;
   dmCounterparty: UserProfile | null;
+  dmState: DmState;
   members: GroupMember[];
   balances: BalanceRow[];
   guests: GroupGuest[];
@@ -353,7 +356,7 @@ export interface GroupSnapshot {
 }
 
 export type GroupLedgerMetadata = Pick<GroupSnapshot,
-  "group" | "dmCounterparty" | "members" | "lastEventId" | "unreadCount" |
+  "group" | "dmCounterparty" | "dmState" | "members" | "lastEventId" | "unreadCount" |
   "lastMessage" | "lastActivityAt" | "archivedAt" | "financialHistorySharedAt" | "formerMembers"
 > & { avatar: GroupAvatar };
 

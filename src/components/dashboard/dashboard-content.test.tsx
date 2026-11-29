@@ -151,6 +151,7 @@ function snapshot(overrides: SnapshotOverrides = {}): GroupSnapshot {
       ledgerVersion: 1,
       createdAt: "2026-01-01T00:00:00Z",
     },
+    dmState: "normal",
     dmCounterparty: null,
     members: [
       { groupId: "g1", userId: me.id, status: "accepted", invitedBy: null, acceptedAt: null, user: me },
@@ -184,6 +185,7 @@ function invitedDmSnapshot(): GroupSnapshot {
       dmUserA: me.id,
       dmUserB: carol.id,
     },
+    dmState: "normal",
     dmCounterparty: carol,
     members: [
       { groupId: "g-dm", userId: me.id, status: "invited", invitedBy: carol.id, acceptedAt: null, user: me },

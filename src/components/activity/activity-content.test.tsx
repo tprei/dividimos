@@ -74,6 +74,7 @@ const groupNormal: GroupSnapshot = {
     dmUserB: null,
     createdAt: "2026-09-01T00:00:00Z",
   },
+  dmState: "normal",
   dmCounterparty: null,
   members: [
     {
@@ -119,6 +120,7 @@ const groupDm: GroupSnapshot = {
     dmUserB: bob.id,
     createdAt: "2026-09-01T00:00:00Z",
   },
+  dmState: "normal",
   dmCounterparty: bob,
   members: [
     {

@@ -128,6 +128,7 @@ function metadata(overrides: Partial<GroupLedgerMetadata> = {}): GroupLedgerMeta
       ledgerVersion: 40, createdAt: at(0),
     },
     dmCounterparty: null,
+    dmState: "normal",
     members: [member(ana), member(bruno)],
     lastEventId: 12,
     unreadCount: 3,
@@ -274,6 +275,7 @@ describe("projectGroup", () => {
     const meta = metadata({
       group: { ...metadata().group, kind: "dm", dmUserA: A, dmUserB: B },
       dmCounterparty: bruno,
+      dmState: "normal",
       avatar: { kind: "initials" },
     });
     const { snapshot } = projectGroup({ meta, ledger, contents: new Map(), viewerId: A });

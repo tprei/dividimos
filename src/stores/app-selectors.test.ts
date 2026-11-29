@@ -61,6 +61,7 @@ function snapshot(groupId: string, overrides: Partial<GroupSnapshot> = {}): Grou
       ledgerVersion: 1,
       createdAt: "2026-01-01T00:00:00Z",
     },
+    dmState: "normal",
     dmCounterparty: null,
     members: [],
     balances: [],
@@ -501,6 +502,7 @@ describe("selectDmMembership", () => {
       ledgerVersion: 1,
       createdAt: "2026-01-01T00:00:00.000Z",
     },
+    dmState: "normal",
     dmCounterparty: null,
     members:
       status === null
@@ -898,6 +900,7 @@ describe("groupNameOf", () => {
         ledgerVersion: 1,
         createdAt: "2026-01-01T00:00:00Z",
       },
+      dmState: "normal",
       dmCounterparty: { id: "user-gone", handle: "gone", name: "Conta excluída", avatarUrl: null, isBot: false },
       members: [member(me.id, "accepted")],
     });
@@ -1178,6 +1181,7 @@ describe("rankKnownPeople", () => {
           createdAt: "2026-01-01T00:00:00Z",
         },
         members: [member(me.id, "accepted")],
+        dmState: "normal",
         dmCounterparty: namedMember("user-5", "invited", me.id).user,
       }),
     };

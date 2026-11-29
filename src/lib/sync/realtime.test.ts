@@ -98,6 +98,7 @@ const baseSnapshot: GroupSnapshot = {
     createdAt: "2026-09-01T10:00:00.000Z",
   },
   dmCounterparty: null,
+  dmState: "normal",
   members: [],
   balances: [],
   guests: [],

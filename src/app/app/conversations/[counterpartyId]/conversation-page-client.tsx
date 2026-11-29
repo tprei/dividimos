@@ -2,7 +2,7 @@
 
 import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from "framer-motion";
 import { Loader2 } from "lucide-react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { ChatAiInput, type SendOutcome } from "@/components/chat/chat-ai-input";
@@ -32,6 +32,7 @@ import { firstNameOf } from "@/lib/people";
 import { isGroupArchived } from "@/lib/group-lifecycle";
 import { ScreenHeader } from "@/components/shared/screen-header";
 import { ArchivedGroupBanner } from "@/components/shared/archived-group-banner";
+import { ClosedConversationNotice } from "@/components/conversations/closed-conversation-notice";
 import { haptics } from "@/hooks/use-haptics";
 import { useOpenGroupRoom } from "@/hooks/use-open-group-room";
 import { useAppViewport } from "@/hooks/use-app-viewport";
@@ -51,6 +52,7 @@ import { reconcileChat } from "@/lib/sync/chat-reconcile";
 import { subscribeChat } from "@/lib/sync/realtime";
 import { SyncErrorState } from "@/components/shared/sync-error-state";
 import { loadConversation, refreshGroup } from "@/lib/sync/refresh";
+import { loadLedgerConversation, refreshLedgerProjection } from "@/lib/sync/encrypted-ledger-refresh";
 import {
   findDmGroup,
   selectDmMembership,
@@ -129,8 +131,25 @@ function resolveQuickSplitActors(
 
 export function ConversationPageClient({ counterpartyId }: ConversationPageClientProps) {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const requestedGroupId = searchParams.get("groupId");
   const me = useAppStore((s) => s.me);
-  const dm = useAppStore((s) => (me ? findDmGroup(s, me.id, counterpartyId) : null));
+  // The list links the declined copy with ?groupId=; honor it only when it
+  // names this pair with the viewer accepted.
+  const dm = useAppStore((s) => {
+    if (!me) return null;
+    const candidate = requestedGroupId === null ? undefined : s.groups[requestedGroupId];
+    if (
+      candidate !== undefined &&
+      candidate.group.kind === "dm" &&
+      (candidate.group.dmUserA === me.id || candidate.group.dmUserB === me.id) &&
+      (candidate.group.dmUserA === counterpartyId || candidate.group.dmUserB === counterpartyId) &&
+      candidate.members.some((member) => member.userId === me.id && member.status === "accepted")
+    ) {
+      return candidate;
+    }
+    return findDmGroup(s, me.id, counterpartyId);
+  });
   const conversation = useAppStore((s) => (dm ? s.conversations[dm.group.id] : undefined));
   const { pendingRoomId, openRoom } = useOpenGroupRoom(me?.id ?? null);
   const [resolveError, setResolveError] = useState<{
@@ -217,6 +236,7 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
     [dm, me, groupRead],
   );
   const isCounterpartyPending = counterpartyMember?.status === "invited";
+  const declined = dm?.dmState === "declined";
 
   const debtRows = useMemo(
     () => (dm && me ? debtRowsForGroup(dm, me.id) : []),
@@ -291,6 +311,12 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
     return subscribeChat(groupId);
   }, [groupId, me?.id]);
 
+  useEffect(() => {
+    if (!groupId || !declined || membership.status !== "accepted") return;
+    void refreshLedgerProjection(groupId).catch(() => {});
+    void loadLedgerConversation(groupId).catch(() => {});
+  }, [declined, groupId, membership.status]);
+
   const handleRetryHistory = useCallback(() => {
     if (groupId === null) return;
     reconcileChat(groupId);
@@ -322,11 +348,14 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
     const conv = useAppStore.getState().conversations[groupId];
     if (conv === undefined) return;
     if (conv.messageCursor === null && conv.eventCursor === null) return;
-    loadConversation(groupId, {
-      messageBefore: conv.messageCursor,
-      eventBefore: conv.eventCursor,
-    }).catch((error) => toast.error(ledgerErrorMessage(error)));
-  }, [groupId]);
+    const page = declined
+      ? loadLedgerConversation(groupId, { messageBefore: conv.messageCursor, eventBefore: conv.eventCursor })
+      : loadConversation(groupId, {
+          messageBefore: conv.messageCursor,
+          eventBefore: conv.eventCursor,
+        });
+    page.catch((error) => toast.error(ledgerErrorMessage(error)));
+  }, [declined, groupId]);
 
   const handleSend = useCallback(
     async (content: string): Promise<SendOutcome> => {
@@ -638,6 +667,7 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
             titleClickLabel={`Ver perfil de ${counterparty.name}`}
           />
           {isGroupArchived(dm) && <ArchivedGroupBanner groupId={dm.group.id} kind="conversation" />}
+          {declined && <ClosedConversationNotice />}
           {isCounterpartyPending ? (
             <div className="flex min-h-8 items-center justify-center border-y border-border bg-muted/40 px-4 py-0.5">
               <p className="text-center text-xs text-muted-foreground">
@@ -646,7 +676,7 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
             </div>
           ) : locked ? (
             <LockedGroupNotice variant="full" />
-          ) : (
+          ) : declined ? null : (
             <ChatBalanceStrip
               netCents={netCents}
               owedLabel={`${firstNameOf(counterparty.name)} te deve`}
@@ -702,10 +732,10 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
               />
             </div>
           )}
-          {!isCounterpartyPending && !counterpartyDeparted && groupId && locked && (
+          {!isCounterpartyPending && !counterpartyDeparted && groupId && !declined && locked && (
             <ChatInput onSend={handleSendPlain} onError={handleSendPlainError} />
           )}
-          {!isCounterpartyPending && !counterpartyDeparted && groupId && !locked && (
+          {!isCounterpartyPending && !counterpartyDeparted && groupId && !declined && !locked && (
             <>
               <AnimatePresence>
                 {chargeSheetOpen && (

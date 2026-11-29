@@ -62,6 +62,7 @@ function makeSnapshot(
       createdAt: "2026-01-01T00:00:00Z",
     },
     dmCounterparty: kind === "dm" ? carol : null,
+    dmState: "normal",
     members: kind === "dm" ? [member(groupId, me), member(groupId, carol)] : [member(groupId, me), member(groupId, carol), member(groupId, dan)],
     balances: [],
     guests: [],

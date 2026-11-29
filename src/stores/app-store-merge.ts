@@ -44,6 +44,7 @@ export function groupSnapshotOf(input: {
   return {
     group: meta.group,
     dmCounterparty: meta.dmCounterparty,
+    dmState: meta.dmState,
     members: meta.members,
     balances: money.balances,
     guests: money.guests,

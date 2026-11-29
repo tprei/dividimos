@@ -65,6 +65,7 @@ function makeSnapshot(
       ledgerVersion: 1,
       createdAt: "",
     },
+    dmState: "normal",
     dmCounterparty: null,
     members: members.map((m) => ({
       groupId: id,

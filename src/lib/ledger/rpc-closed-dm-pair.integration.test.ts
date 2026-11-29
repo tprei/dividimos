@@ -10,6 +10,8 @@ import {
   type KeyedDmCreateArgs,
   type TestUser,
 } from "@/test/integration-helpers";
+import { decodeGroupSnapshot } from "@/lib/ledger/decode";
+import { decodeGroupLedgerMetadata } from "@/lib/ledger/decode-group-overview";
 
 type RpcResult<T> = { data: T | null; error: { message: string } | null };
 
@@ -150,5 +152,30 @@ describe.skipIf(!isIntegrationTestReady)("closed DM pairs", () => {
     );
     expect(refusal).toBe("dm_closed");
     expect(await groupFacts(first.groupId)).toEqual(before);
+  });
+
+  it("reports dmState declined to the old accepter and normal on the fresh pair", async () => {
+    const [ana, bruno] = await createTestUsers(2);
+    const closed = await rpcOk<DmResult>(authenticateAs(ana), "get_or_create_dm", await dmArgs(ana, bruno.id));
+    await closeDm(closed.groupId);
+
+    const closedMeta = await rpcOk<unknown>(
+      authenticateAs(ana),
+      "get_group_ledger_metadata",
+      { p_group_id: closed.groupId },
+    );
+    expect(decodeGroupLedgerMetadata(closedMeta, ["metadata"])).toMatchObject({ value: { dmState: "declined" } });
+    const closedSnap = await rpcOk<unknown>(authenticateAs(ana), "get_group", { p_group_id: closed.groupId });
+    expect(decodeGroupSnapshot(closedSnap, ["snapshot"])).toMatchObject({ value: { dmState: "declined" } });
+
+    const fresh = await rpcOk<DmResult>(authenticateAs(bruno), "get_or_create_dm", await dmArgs(bruno, ana.id));
+    const freshMeta = await rpcOk<unknown>(
+      authenticateAs(bruno),
+      "get_group_ledger_metadata",
+      { p_group_id: fresh.groupId },
+    );
+    expect(decodeGroupLedgerMetadata(freshMeta, ["metadata"])).toMatchObject({ value: { dmState: "normal" } });
+    const freshSnap = await rpcOk<unknown>(authenticateAs(bruno), "get_group", { p_group_id: fresh.groupId });
+    expect(decodeGroupSnapshot(freshSnap, ["snapshot"])).toMatchObject({ value: { dmState: "normal" } });
   });
 });

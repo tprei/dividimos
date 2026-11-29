@@ -162,6 +162,7 @@ describe.skipIf(!isIntegrationTestReady)("group overview reads", () => {
       [
         "balances",
         "dmCounterparty",
+        "dmState",
         "expenseCount",
         "group",
         "guests",

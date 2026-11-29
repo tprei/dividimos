@@ -202,10 +202,10 @@ export function refreshLedgerProjection(groupId: string): Promise<void> {
   return coalescedRead(groupReadKey(groupId), () => readLedgerProjection(groupId));
 }
 
-/** What the group shows now, with the archive flag and former members its last ready read reported. */
+/** What the group shows now, with the archive flag, dm state, and former members its last ready read reported. */
 function shownMetadata(shown: GroupSnapshot, read: GroupLedgerMetadata): GroupLedgerMetadata {
   return {
-    group: shown.group, dmCounterparty: shown.dmCounterparty, members: shown.members, lastEventId: shown.lastEventId,
+    group: shown.group, dmCounterparty: shown.dmCounterparty, dmState: read.dmState, members: shown.members, lastEventId: shown.lastEventId,
     unreadCount: shown.unreadCount, lastMessage: shown.lastMessage, lastActivityAt: shown.lastActivityAt,
     financialHistorySharedAt: shown.financialHistorySharedAt, archivedAt: read.archivedAt,
     formerMembers: read.formerMembers, avatar: read.avatar,
