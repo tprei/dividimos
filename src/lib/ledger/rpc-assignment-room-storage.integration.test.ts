@@ -8,7 +8,7 @@ import {
 } from "@/test/integration-setup";
 import {
   authenticateAs,
-  createGroupWithMembers,
+  createE2eeActor,
   createTestUser,
   createTestUsers,
   decodeRpcData,
@@ -17,6 +17,8 @@ import {
   withPg,
   type TestUser,
 } from "@/test/integration-helpers";
+import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
+import { openActorRoom, prepareActorKeyedRoom } from "@/test/e2ee-actor-room";
 import { assertLedgerInvariantsAfterEach } from "@/test/ledger-invariants";
 import { decodeAssignmentRoomView } from "@/lib/ledger/decode-assignment-room";
 import type { AssignmentRoomView } from "@/types/assignment-room";
@@ -345,7 +347,7 @@ describe.skipIf(!isIntegrationTestReady)("assignment room storage RPCs", () => {
   });
 
   it("accepts an existing group only for an accepted member", async () => {
-    const groupId = await createGroupWithMembers(host, [selected]);
+    const groupId = await createKeyedGroup({ owner: host, accepted: [selected] });
     const groupArgs = roomArgs(host, {
       p_group_target: { kind: "existing", groupId },
       p_participants: participants(host, [
@@ -494,5 +496,52 @@ describe.skipIf(!isIntegrationTestReady)("assignment room storage RPCs", () => {
       return result.rows[0];
     });
     expect(counts).toEqual({ rooms: 0, items: 0, participants: 0, access: 0 });
+  });
+});
+
+async function ledgerCounts() {
+  const { rows } = await withPg((db) => db.query<Record<string, number>>(
+    `select (select count(*)::int from public.groups) as groups,
+            (select count(*)::int from public.ledger_expenses) as expenses,
+            (select count(*)::int from public.ledger_expense_versions) as versions,
+            (select count(*)::int from public.ledger_guests) as guests,
+            (select count(*)::int from public.ledger_membership_facts) as memberships`));
+  return rows[0];
+}
+
+describe.skipIf(!isIntegrationTestReady)("encrypted assignment room storage", () => {
+  it("opens a one-person keyed room without writing any ledger facts", async () => {
+    const [ana] = await createTestUsers(1);
+    const host = await createE2eeActor(ana);
+    const before = await ledgerCounts();
+    const room = await openActorRoom(host, { hostName: ana.name, groupTarget: { kind: "new", name: "Viagem" }, header, items });
+
+    expect(room.opened).toMatchObject({
+      role: "host",
+      room: { id: room.roomId, revision: 1, status: "open", title: "Almoço", totalCents: 2_850, currentBill: null, claims: [] },
+      groupTarget: { kind: "new", name: "Viagem" },
+    });
+    expect(await ledgerCounts()).toEqual(before);
+    const { rows } = await withPg((db) => db.query(
+      `select room_owner_key_ct is not null as owner_wrap, room_key_ct, room_key_epoch, ledger_expense_id
+       from public.assignment_rooms where id = $1`, [room.roomId]));
+    expect(rows).toEqual([{ owner_wrap: true, room_key_ct: null, room_key_epoch: null, ledger_expense_id: null }]);
+  });
+
+  it("accepts an existing keyed group only for an accepted member", async () => {
+    const [ana, bruno, diego] = await createTestUsers(3);
+    const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno] });
+    const [host, outsider] = await Promise.all([ana, diego].map(createE2eeActor));
+    const room = await openActorRoom(host, {
+      hostName: ana.name, groupTarget: { kind: "existing", groupId }, header, items,
+      named: [{ id: crypto.randomUUID(), displayName: bruno.name, userId: bruno.id }],
+    });
+    expect(room.opened.groupTarget).toEqual({ kind: "existing", groupId });
+
+    const foreign = await prepareActorKeyedRoom(host, {
+      groupTarget: { kind: "existing", groupId }, header, items,
+      participants: [{ id: crypto.randomUUID(), displayName: diego.name, userId: diego.id }],
+    });
+    expect(await expectRpcError(outsider.client.rpc("create_keyed_assignment_room", foreign.args))).toBe("not_a_member");
   });
 });

@@ -14,13 +14,15 @@ import { decodeMutationAck } from "@/lib/ledger/decode";
 import type { Database } from "@/types/database";
 import {
   authenticateAs,
-  createGroupWithMembers,
+  createE2eeActor,
   createTestUsers,
   rpcDecoded,
   withPg,
   type TestUser,
 } from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
+import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
+import { anonymousVisitor, openActorRoom } from "@/test/e2ee-actor-room";
 import { assertLedgerInvariantsAfterEach } from "@/test/ledger-invariants";
 
 assertLedgerInvariantsAfterEach();
@@ -546,7 +548,7 @@ describe.skipIf(!isIntegrationTestReady)(
       const [member] = await createTestUsers(1);
       const memberClient = authenticateAs(member);
       await memberClient.realtime.setAuth(member.accessToken!);
-      const groupId = await createGroupWithMembers(host, [member], "Grupo sala em tempo real");
+      const groupId = await createKeyedGroup({ owner: host, accepted: [member] });
       const roomId = crypto.randomUUID();
       const created = await rpcRoom(
         hostClient,
@@ -581,7 +583,7 @@ describe.skipIf(!isIntegrationTestReady)(
         memberClient.realtime.setAuth(member.accessToken!),
         formerClient.realtime.setAuth(former.accessToken!),
       ]);
-      const groupId = await createGroupWithMembers(host, [member, former], "Grupo sala removida");
+      const groupId = await createKeyedGroup({ owner: host, accepted: [member, former] });
       const formerUserChannel = await joinSubscribed(() =>
         formerClient.channel(`user:${former.id}`, { config: { private: true } })
       );
@@ -615,3 +617,56 @@ describe.skipIf(!isIntegrationTestReady)(
     }, 180_000);
   }
 );
+
+async function roomInvalidations(topic: string): Promise<unknown[]> {
+  const { rows } = await withPg((db) => db.query<{ payload: unknown }>(
+    "select payload from realtime.messages where topic = $1 and event = 'assignment' order by (payload->>'revision')::bigint",
+    [topic]));
+  return rows.map(({ payload }) => payload);
+}
+
+describe.skipIf(!isIntegrationTestReady)("encrypted assignment room invalidations", () => {
+  it("invalidates a finalized keyed room once for its bill edit and never for an unrelated group event", async () => {
+    const [ana] = await createTestUsers(1);
+    const host = await createE2eeActor(ana);
+    const room = await openActorRoom(host, {
+      hostName: ana.name, groupTarget: { kind: "new", name: "Conta compartilhada" }, header: HEADER, items: ITEMS,
+    });
+    await room.join(anonymousVisitor(), "Convidada");
+    await room.claim(0, [{ participantId: room.hostParticipantId, ticks: 120_000 }]);
+    const closed = await room.close();
+    const topic = roomTopic(closed);
+    const prepared = await host.prepareRoomFinalize({
+      view: closed, roomKey: room.roomKey, payers: [{ participantIndex: 0, amountCents: 4_000 }],
+    });
+    const { room: finalized, ack } = await prepared.send();
+    expect(finalized.room.revision).toBe(closed.room.revision + 1);
+    expect((await roomInvalidations(topic)).at(-1)).toEqual({ revision: finalized.room.revision });
+
+    const title = "Conta corrigida";
+    await (await host.prepareRoomVersion({
+      roomId: room.roomId, roomKey: room.roomKey, participantIndexes: prepared.participantIndexes,
+      bill: { ...prepared.bill, title },
+      write: { kind: "edit", input: {
+        groupId: ack.groupId, expenseId: room.roomId, expectedVersionNo: 1, header: { ...prepared.header, title }, payload: prepared.payload,
+      } },
+    })).send();
+    const afterEdit = await roomInvalidations(topic);
+    expect(afterEdit.slice(-2)).toEqual([{ revision: finalized.room.revision }, { revision: finalized.room.revision + 1 }]);
+
+    await withPg(async (db) => {
+      await db.query("begin");
+      try {
+        const event = await db.query<{ id: string }>(
+          "insert into public.group_events (group_id, actor_id, kind, payload) values ($1, $2, 'member_joined', '{}'::jsonb) returning id::text",
+          [ack.groupId, ana.id]);
+        await db.query("select public.broadcast_group($1, $2, $3)", [ack.groupId, 1, event.rows[0].id]);
+        await db.query("commit");
+      } catch (error) {
+        await db.query("rollback");
+        throw error;
+      }
+    });
+    expect(await roomInvalidations(topic)).toEqual(afterEdit);
+  });
+});

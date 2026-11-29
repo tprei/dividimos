@@ -3,11 +3,12 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "@/types/database";
 import { buildAssignmentExpense } from "@/lib/assignment-room-money";
 import type { AssignmentRoomView } from "@/types/assignment-room";
-import { decodeAssignmentRoomView } from "@/lib/ledger/decode-assignment-room";
+import { decodeAssignmentRoomView, decodeOpenAssignmentRooms } from "@/lib/ledger/decode-assignment-room";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import {
   acceptInvitation,
   authenticateAs,
+  createE2eeActor,
   createGroup,
   createGroupWithMembers,
   createTestUsers,
@@ -16,6 +17,8 @@ import {
   withPg,
   type TestUser,
 } from "@/test/integration-helpers";
+import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
+import { openActorRoom } from "@/test/e2ee-actor-room";
 import { assertLedgerInvariantsAfterEach } from "@/test/ledger-invariants";
 
 assertLedgerInvariantsAfterEach();
@@ -634,3 +637,38 @@ describe.skipIf(!isIntegrationTestReady)(
     });
   }
 );
+
+describe.skipIf(!isIntegrationTestReady)("encrypted assignment rooms for existing groups", () => {
+  it("excludes a ledger-finalized room from the group's open rooms", async () => {
+    const [ana, bruno] = await createTestUsers(2);
+    const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno] });
+    const [host, member] = await Promise.all([ana, bruno].map(createE2eeActor));
+    const target = { kind: "existing" as const, groupId };
+    const open = await openActorRoom(host, { hostName: ana.name, groupTarget: target, header: HEADER, items: ITEMS });
+    const finalizing = await openActorRoom(host, { hostName: ana.name, groupTarget: target, header: HEADER, items: ITEMS });
+    await finalizing.claim(0, [{ participantId: finalizing.hostParticipantId, ticks: 120_000 }]);
+    const { room: finalized } = await (await host.prepareRoomFinalize({
+      view: await finalizing.close(), roomKey: finalizing.roomKey, payers: [{ participantIndex: 0, amountCents: ROOM_TOTAL_CENTS }],
+    })).send();
+    expect(finalized.room.status).toBe("finalized");
+
+    const listed = await rpcDecoded(member.client, "list_open_assignment_rooms", { p_group_id: groupId }, decodeOpenAssignmentRooms);
+    expect(listed.map(({ id }) => id)).toEqual([open.roomId]);
+  });
+
+  it("lets an existing participant re-enter a ledger-finalized room", async () => {
+    const [ana, bruno] = await createTestUsers(2);
+    const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno] });
+    const [host, member] = await Promise.all([ana, bruno].map(createE2eeActor));
+    const room = await openActorRoom(host, { hostName: ana.name, groupTarget: { kind: "existing", groupId }, header: HEADER, items: ITEMS });
+    const entered = await room.enter(member.client);
+    await room.claim(0, [{ participantId: room.hostParticipantId, ticks: 120_000 }]);
+    await (await host.prepareRoomFinalize({
+      view: await room.close(), roomKey: room.roomKey, payers: [{ participantIndex: 0, amountCents: ROOM_TOTAL_CENTS }],
+    })).send();
+
+    const reEntered = await room.enter(member.client);
+    expect(reEntered.participantId).toBe(entered.participantId);
+    expect(room.snapshot().status).toBe("finalized");
+  });
+});
