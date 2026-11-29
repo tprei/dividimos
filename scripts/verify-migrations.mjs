@@ -51,6 +51,7 @@ import {
   manifestMismatches,
   readResetManifest,
 } from "./check-migration-history.mjs";
+import { assertRetirementRefusals } from "./verify-financial-retirement-fixture.mjs";
 
 const execFileP = promisify(execFile);
 
@@ -1246,7 +1247,7 @@ const STORAGE_RETIREMENT = "20261102049300";
  * @param {MigrationFile[]} baseFiles
  * @param {MigrationFile[]} headFiles
  * @param {readonly string[]} [transitionVersions]
- * @returns {{fixture: "ordinary"|"ledger", retiring: string[]}}
+ * @returns {{fixture: "ordinary"|"ledger", retiring: string[], baseSupportsClearRefusalFixture?: boolean}}
  */
 export function selectVerificationFixture(baseFiles, headFiles, transitionVersions = LEDGER_TRANSITION_VERSIONS) {
   const baseVersions = new Set(baseFiles.map((file) => file.version));
@@ -1260,9 +1261,13 @@ export function selectVerificationFixture(baseFiles, headFiles, transitionVersio
       `the base lacks the encrypted ledger capabilities ${missing.join(", ")}; the reviewed ledger transition cannot be verified from it`,
     );
   }
+  // Clear-refusal evidence needs the guard in base and none of the later retirements 49190, 49200, 49210 already applied in base.
+  const baseSupportsClearRefusalFixture = baseVersions.has("20261102049000")
+    && !["20261102049190", "20261102049200", "20261102049210"].some((version) => baseVersions.has(version));
   return {
     fixture: "ledger",
     retiring: transitionVersions.filter((version) => headVersions.has(version) && !baseVersions.has(version)),
+    baseSupportsClearRefusalFixture,
   };
 }
 
@@ -1951,6 +1956,13 @@ async function populatedUpgrade({ project, plan, apply, artifactDirectory }) {
       join(artifactDirectory, "observations.json"),
       `${JSON.stringify(seed.observations, null, 2)}\n`,
     );
+    if (plan.baseSupportsClearRefusalFixture && plan.retiring.length > 0) {
+      await assertRetirementRefusals(project.database, seed.identities["user:alice"], {
+        locks: FINANCIAL_RETIREMENT_LOCKS,
+        body: FINANCIAL_RETIREMENT_GUARD,
+        pixCiphertext: PIX_FIXTURE_CIPHERTEXT,
+      });
+    }
     if (plan.retiring.length > 0) await assertFinancialRetirementEmpty(project.database);
     await apply(project.projectDir);
     const recaptured = await fixture.capture(context, seed.identities);
