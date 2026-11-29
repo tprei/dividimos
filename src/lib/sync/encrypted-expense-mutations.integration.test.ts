@@ -9,7 +9,7 @@ import { refreshLedgerExpense, refreshLedgerProjection } from "@/lib/sync/encryp
 import { notify } from "@/lib/sync/mutations";
 import type * as Mutations from "@/lib/sync/mutations";
 import { useAppStore } from "@/stores/app-store";
-import { forceLockContentionRace } from "@/test/db-race-barrier";
+import { dispatchInOrder, forceLockContentionRace } from "@/test/db-race-barrier";
 import type { E2eeActor } from "@/test/e2ee-actor";
 import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
 import { createKeyedGroup, lunchExpense } from "@/test/e2ee-actor-fixtures";
@@ -80,18 +80,6 @@ async function storedFacts(expenseId: string): Promise<{ versions: number[]; eve
   });
 }
 
-async function appendsQueued(count: number): Promise<void> {
-  await withPg(async (db) => {
-    for (let poll = 0; poll < 2000; poll += 1) {
-      const { rows } = await db.query<{ waiting: number }>(
-        `SELECT count(*)::int AS waiting FROM pg_stat_activity
-          WHERE state = 'active' AND wait_event_type = 'Lock' AND query ILIKE '%append_expense_version%'`);
-      if ((rows[0]?.waiting ?? 0) >= count) return;
-    }
-    throw new Error("the rival append never queued on the group lock");
-  });
-}
-
 beforeEach(() => {
   vi.clearAllMocks();
 });
@@ -149,21 +137,21 @@ describe.skipIf(!isIntegrationTestReady)("encrypted expense adapter", () => {
     await signIn(brunoActor);
     await refreshLedgerProjection(groupId);
 
+    const databaseUrl = process.env.SUPABASE_DB_URL ?? "";
     const { result, contention } = await forceLockContentionRace(
-      process.env.SUPABASE_DB_URL ?? "",
+      databaseUrl,
       {
         lockSql: "select id from public.groups where id = $1 for update", lockParams: [groupId],
         queryContains: ["append_expense_version"], expectedRacers: 2,
       },
-      async () => {
-        const first = rival.send();
-        await appendsQueued(1);
-        const second = editExpense({
+      () => dispatchInOrder({
+        databaseUrl, queryContains: "append_expense_version",
+        first: () => rival.send(),
+        second: () => editExpense({
           expenseId: meal.expenseId, expectedVersionNo: 1, header: { ...meal.header, totalCents: 2000 },
           payload: equalSplitPayload([bruno.id, ana.id], 2000),
-        });
-        return Promise.allSettled([first, second]);
-      },
+        }),
+      }),
     );
 
     expect(contention.observed).toBe(true);
