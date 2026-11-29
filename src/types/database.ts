@@ -769,6 +769,8 @@ export type Database = {
           group_id: string
           id: number
           kind: Database["public"]["Enums"]["event_kind"]
+          ledger_expense_id: string | null
+          ledger_settlement_id: string | null
           notified_at: string | null
           payload: Json
           settlement_id: string | null
@@ -781,6 +783,8 @@ export type Database = {
           group_id: string
           id?: never
           kind: Database["public"]["Enums"]["event_kind"]
+          ledger_expense_id?: string | null
+          ledger_settlement_id?: string | null
           notified_at?: string | null
           payload?: Json
           settlement_id?: string | null
@@ -793,6 +797,8 @@ export type Database = {
           group_id?: string
           id?: never
           kind?: Database["public"]["Enums"]["event_kind"]
+          ledger_expense_id?: string | null
+          ledger_settlement_id?: string | null
           notified_at?: string | null
           payload?: Json
           settlement_id?: string | null
@@ -832,6 +838,20 @@ export type Database = {
             columns: ["group_id"]
             isOneToOne: false
             referencedRelation: "groups"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "group_events_ledger_expense_fk"
+            columns: ["ledger_expense_id"]
+            isOneToOne: false
+            referencedRelation: "ledger_expenses"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "group_events_ledger_settlement_fk"
+            columns: ["ledger_settlement_id"]
+            isOneToOne: false
+            referencedRelation: "ledger_settlements"
             referencedColumns: ["id"]
           },
           {
@@ -1277,6 +1297,310 @@ export type Database = {
           },
         ]
       }
+      ledger_expense_versions: {
+        Row: {
+          author_generation: number
+          author_id: string
+          content_ct: string
+          content_hash: string | null
+          created_at: string
+          epoch: number
+          expense_id: string
+          group_id: string
+          lifecycle: Database["public"]["Enums"]["expense_status"]
+          money_ct: string
+          participant_user_ids: string[]
+          prev_hash: string
+          schema_version: number
+          seq: number
+          signature: string
+          version_hash: string
+          version_no: number
+        }
+        Insert: {
+          author_generation: number
+          author_id: string
+          content_ct: string
+          content_hash?: string | null
+          created_at?: string
+          epoch: number
+          expense_id: string
+          group_id: string
+          lifecycle: Database["public"]["Enums"]["expense_status"]
+          money_ct: string
+          participant_user_ids: string[]
+          prev_hash: string
+          schema_version: number
+          seq: number
+          signature: string
+          version_hash: string
+          version_no: number
+        }
+        Update: {
+          author_generation?: number
+          author_id?: string
+          content_ct?: string
+          content_hash?: string | null
+          created_at?: string
+          epoch?: number
+          expense_id?: string
+          group_id?: string
+          lifecycle?: Database["public"]["Enums"]["expense_status"]
+          money_ct?: string
+          participant_user_ids?: string[]
+          prev_hash?: string
+          schema_version?: number
+          seq?: number
+          signature?: string
+          version_hash?: string
+          version_no?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ledger_expense_versions_author_id_fkey"
+            columns: ["author_id"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ledger_expense_versions_expense_id_fkey"
+            columns: ["expense_id"]
+            isOneToOne: false
+            referencedRelation: "ledger_expenses"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ledger_expense_versions_group_id_fkey"
+            columns: ["group_id"]
+            isOneToOne: false
+            referencedRelation: "groups"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ledger_expenses: {
+        Row: {
+          client_id: string
+          created_at: string
+          creator_id: string
+          current_version_no: number
+          deleted_at: string | null
+          group_id: string
+          id: string
+          receipt_digest: string | null
+          status: Database["public"]["Enums"]["expense_status"]
+        }
+        Insert: {
+          client_id: string
+          created_at?: string
+          creator_id: string
+          current_version_no: number
+          deleted_at?: string | null
+          group_id: string
+          id: string
+          receipt_digest?: string | null
+          status: Database["public"]["Enums"]["expense_status"]
+        }
+        Update: {
+          client_id?: string
+          created_at?: string
+          creator_id?: string
+          current_version_no?: number
+          deleted_at?: string | null
+          group_id?: string
+          id?: string
+          receipt_digest?: string | null
+          status?: Database["public"]["Enums"]["expense_status"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ledger_expenses_creator_id_fkey"
+            columns: ["creator_id"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ledger_expenses_group_id_fkey"
+            columns: ["group_id"]
+            isOneToOne: false
+            referencedRelation: "groups"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ledger_guests: {
+        Row: {
+          claimed_at: string | null
+          claimed_by: string | null
+          claimed_seq: number | null
+          created_at: string
+          created_in_expense_id: string
+          group_id: string
+          id: string
+        }
+        Insert: {
+          claimed_at?: string | null
+          claimed_by?: string | null
+          claimed_seq?: number | null
+          created_at?: string
+          created_in_expense_id: string
+          group_id: string
+          id: string
+        }
+        Update: {
+          claimed_at?: string | null
+          claimed_by?: string | null
+          claimed_seq?: number | null
+          created_at?: string
+          created_in_expense_id?: string
+          group_id?: string
+          id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ledger_guests_claimed_by_fkey"
+            columns: ["claimed_by"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ledger_guests_created_in_expense_id_fkey"
+            columns: ["created_in_expense_id"]
+            isOneToOne: false
+            referencedRelation: "ledger_expenses"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ledger_guests_group_id_fkey"
+            columns: ["group_id"]
+            isOneToOne: false
+            referencedRelation: "groups"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ledger_membership_facts: {
+        Row: {
+          change: string
+          created_at: string
+          group_id: string
+          seq: number
+          user_id: string
+        }
+        Insert: {
+          change: string
+          created_at?: string
+          group_id: string
+          seq: number
+          user_id: string
+        }
+        Update: {
+          change?: string
+          created_at?: string
+          group_id?: string
+          seq?: number
+          user_id?: string
+        }
+        Relationships: []
+      }
+      ledger_settlements: {
+        Row: {
+          author_generation: number
+          author_id: string
+          created_at: string
+          epoch: number
+          from_id: string
+          from_kind: Database["public"]["Enums"]["participant_kind"]
+          group_id: string
+          id: string
+          money_ct: string
+          operation_id: string
+          schema_version: number
+          seq: number
+          signature: string
+          to_user_id: string
+          void_author_generation: number | null
+          void_author_id: string | null
+          void_seq: number | null
+          void_signature: string | null
+          voided_at: string | null
+        }
+        Insert: {
+          author_generation: number
+          author_id: string
+          created_at?: string
+          epoch: number
+          from_id: string
+          from_kind: Database["public"]["Enums"]["participant_kind"]
+          group_id: string
+          id: string
+          money_ct: string
+          operation_id: string
+          schema_version: number
+          seq: number
+          signature: string
+          to_user_id: string
+          void_author_generation?: number | null
+          void_author_id?: string | null
+          void_seq?: number | null
+          void_signature?: string | null
+          voided_at?: string | null
+        }
+        Update: {
+          author_generation?: number
+          author_id?: string
+          created_at?: string
+          epoch?: number
+          from_id?: string
+          from_kind?: Database["public"]["Enums"]["participant_kind"]
+          group_id?: string
+          id?: string
+          money_ct?: string
+          operation_id?: string
+          schema_version?: number
+          seq?: number
+          signature?: string
+          to_user_id?: string
+          void_author_generation?: number | null
+          void_author_id?: string | null
+          void_seq?: number | null
+          void_signature?: string | null
+          voided_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ledger_settlements_author_id_fkey"
+            columns: ["author_id"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ledger_settlements_group_id_fkey"
+            columns: ["group_id"]
+            isOneToOne: false
+            referencedRelation: "groups"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ledger_settlements_to_user_id_fkey"
+            columns: ["to_user_id"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ledger_settlements_void_author_id_fkey"
+            columns: ["void_author_id"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       push_subscriptions: {
         Row: {
           channel: string
@@ -1646,6 +1970,28 @@ export type Database = {
       announce_assignment_room: {
         Args: {
           p_room_id: string
+        }
+        Returns: Json
+      }
+      append_expense_version: {
+        Args: {
+          p_group_id: string
+          p_expense_id: string
+          p_version_no: number
+          p_epoch: number
+          p_author_generation: number
+          p_schema_version: number
+          p_lifecycle: Database["public"]["Enums"]["expense_status"]
+          p_participant_user_ids: string[]
+          p_money_ct: string
+          p_content_ct: string
+          p_prev_hash: string
+          p_signature: string
+          p_version_hash: string
+          p_guest_ids: string[]
+          p_client_id?: string
+          p_expected_version_no?: number
+          p_receipt_digest?: string
         }
         Returns: Json
       }
@@ -2438,6 +2784,12 @@ export type Database = {
           p_report_id: string
         }
         Returns: undefined
+      }
+      next_ledger_seq: {
+        Args: {
+          p_group_id: string
+        }
+        Returns: number
       }
       pairwise_from_nets: {
         Args: {

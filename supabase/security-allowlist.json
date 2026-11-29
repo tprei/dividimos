@@ -845,6 +845,21 @@
       "anon": false,
       "authenticated": false,
       "note": "Service-role only; the deletion route drops the row only after Apple confirmed the revocation."
+    },
+    "public.append_expense_version(p_group_id uuid, p_expense_id uuid, p_version_no integer, p_epoch integer, p_author_generation integer, p_schema_version smallint, p_lifecycle expense_status, p_participant_user_ids uuid[], p_money_ct bytea, p_content_ct bytea, p_prev_hash bytea, p_signature bytea, p_version_hash bytea, p_guest_ids uuid[], p_client_id uuid, p_expected_version_no integer, p_receipt_digest bytea)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC for encrypted expense facts; membership, epoch, generation, slot and contact rules are checked inside the function."
+    },
+    "public.next_ledger_seq(p_group_id uuid)": {
+      "anon": false,
+      "authenticated": false,
+      "note": "Internal sequencing helper; called only inside ledger RPCs and the membership-fact trigger, which run as the definer owner."
+    },
+    "public.append_group_membership_fact()": {
+      "anon": false,
+      "authenticated": false,
+      "note": "Internal trigger helper on group_members; mirrors membership rows into the ordered fact log and is never called directly."
     }
   }
 }

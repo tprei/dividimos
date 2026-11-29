@@ -22,6 +22,8 @@ function event(overrides: Partial<GroupEventRow> = {}): GroupEventRow {
     kind: "expense_created",
     expense_id: "expense-1",
     settlement_id: null,
+    ledger_expense_id: null,
+    ledger_settlement_id: null,
     subject_user_id: null,
     payload: {},
     created_at: "2026-09-06T12:00:00Z",
