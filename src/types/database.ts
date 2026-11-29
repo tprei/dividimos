@@ -2032,6 +2032,14 @@ export type Database = {
         }
         Returns: undefined
       }
+      assert_keyring_wraps_complete: {
+        Args: {
+          p_group_id: string
+          p_epoch: number
+          p_wraps: Json
+        }
+        Returns: number
+      }
       assert_member: {
         Args: {
           p_group_id: string
@@ -2267,13 +2275,23 @@ export type Database = {
         }
         Returns: Json
       }
-      create_group: {
-        Args: {
-          p_name: string
-          p_member_ids: string[]
-        }
-        Returns: Json
-      }
+      create_group:
+        | {
+            Args: {
+              p_group_id: string
+              p_name: string
+              p_member_ids: string[]
+              p_wraps: Json
+            }
+            Returns: Json
+          }
+        | {
+            Args: {
+              p_name: string
+              p_member_ids: string[]
+            }
+            Returns: Json
+          }
       create_guest_claim_token: {
         Args: {
           p_guest_id: string
@@ -2588,12 +2606,21 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: Json
       }
-      get_or_create_dm: {
-        Args: {
-          p_user_id: string
-        }
-        Returns: Json
-      }
+      get_or_create_dm:
+        | {
+            Args: {
+              p_user_id: string
+            }
+            Returns: Json
+          }
+        | {
+            Args: {
+              p_user_id: string
+              p_wraps: Json
+              p_group_id?: string
+            }
+            Returns: Json
+          }
       get_push_blockers: {
         Args: {
           p_actor_id: string
@@ -2662,13 +2689,22 @@ export type Database = {
         }
         Returns: undefined
       }
-      invite_member: {
-        Args: {
-          p_group_id: string
-          p_user_id: string
-        }
-        Returns: Json
-      }
+      invite_member:
+        | {
+            Args: {
+              p_group_id: string
+              p_user_id: string
+            }
+            Returns: Json
+          }
+        | {
+            Args: {
+              p_group_id: string
+              p_user_id: string
+              p_wraps: Json
+            }
+            Returns: Json
+          }
       is_former_member: {
         Args: {
           p_group_id: string

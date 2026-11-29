@@ -216,6 +216,50 @@ export async function rpcDecoded<F extends keyof PublicFunctions, T>(
   return decodeRpcData(fn, data, decode);
 }
 
+function randomHexBytes(length: number): string {
+  return `\\x${Buffer.from(crypto.getRandomValues(new Uint8Array(length))).toString("hex")}`;
+}
+
+/**
+ * Returns the user's active key generation, inserting opaque generation-1
+ * keys first when the user has none. The server never interprets key bytes,
+ * so random bytes stand in for real Ed25519/X25519 keys in SQL contract tests.
+ */
+export async function registerTestKeys(user: { id: string }): Promise<number> {
+  return withPg(async (client) => {
+    await client.query(
+      "insert into public.account_keys (user_id, generation, identity_public_key, encryption_public_key) " +
+        "select $1, 1, extensions.gen_random_bytes(32), extensions.gen_random_bytes(32) " +
+        "where not exists (select 1 from public.account_keys where user_id = $1)",
+      [user.id],
+    );
+    const active = await client.query<{ generation: number }>(
+      "select generation from public.account_keys where user_id = $1 and superseded_at is null",
+      [user.id],
+    );
+    const row = active.rows[0];
+    if (row === undefined) throw new Error(`user ${user.id} has keys but no active generation`);
+    return row.generation;
+  });
+}
+
+export type TestWrap = { epoch: number; recipientId: string; recipientGeneration: number; sealed: string };
+
+/** Opaque wraps: one per (epoch, recipient) at each recipient's registered generation. */
+export async function testWraps(
+  recipients: readonly { id: string }[],
+  epochs: readonly number[],
+): Promise<TestWrap[]> {
+  const wraps: TestWrap[] = [];
+  for (const recipient of recipients) {
+    const generation = await registerTestKeys(recipient);
+    for (const epoch of epochs) {
+      wraps.push({ epoch, recipientId: recipient.id, recipientGeneration: generation, sealed: randomHexBytes(80) });
+    }
+  }
+  return wraps;
+}
+
 export async function createGroup(
   creator: TestUser,
   name: string,

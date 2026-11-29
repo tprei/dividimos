@@ -890,6 +890,26 @@
       "anon": false,
       "authenticated": false,
       "note": "Internal trigger helper on group_members; mirrors membership rows into the ordered fact log and is never called directly."
+    },
+    "public.create_group(p_group_id uuid, p_name text, p_member_ids uuid[], p_wraps jsonb)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC creating a group with its epoch-1 keyring; wrap completeness is checked inside the function."
+    },
+    "public.get_or_create_dm(p_user_id uuid, p_wraps jsonb, p_group_id uuid)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC; opening an existing DM needs no wraps, and a new DM gets its epoch-1 keyring in the same transaction."
+    },
+    "public.invite_member(p_group_id uuid, p_user_id uuid, p_wraps jsonb)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC; a keyringed group requires wraps for every epoch for the invitee."
+    },
+    "public.assert_keyring_wraps_complete(p_group_id uuid, p_epoch integer, p_wraps jsonb)": {
+      "anon": false,
+      "authenticated": false,
+      "note": "Internal helper; called only inside SECURITY DEFINER membership RPCs."
     }
   }
 }

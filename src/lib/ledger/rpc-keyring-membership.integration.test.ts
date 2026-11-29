@@ -1,0 +1,254 @@
+import { describe, expect, it } from "vitest";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { isIntegrationTestReady } from "@/test/integration-setup";
+import {
+  acceptInvitation,
+  authenticateAs,
+  createGroup,
+  createTestUsers,
+  expectRpcError,
+  registerTestKeys,
+  testWraps,
+  withPg,
+  type TestUser,
+} from "@/test/integration-helpers";
+
+type RpcResult<T> = { data: T | null; error: { message: string } | null };
+
+async function rpcOk<T>(client: SupabaseClient, fn: string, args: Record<string, unknown>): Promise<T> {
+  const { data, error } = (await client.rpc(fn, args)) as RpcResult<T>;
+  if (error) throw new Error(`${fn} failed: ${error.message}`);
+  return data as T;
+}
+
+function rpcErrorCode(client: SupabaseClient, fn: string, args: Record<string, unknown>): Promise<string> {
+  return expectRpcError(Promise.resolve(client.rpc(fn, args)));
+}
+
+async function keyedGroup(creator: TestUser, name: string, members: readonly TestUser[] = []): Promise<string> {
+  const groupId = crypto.randomUUID();
+  await rpcOk(authenticateAs(creator), "create_group", {
+    p_group_id: groupId,
+    p_name: name,
+    p_member_ids: members.map((member) => member.id),
+    p_wraps: await testWraps([creator, ...members], [1]),
+  });
+  return groupId;
+}
+
+async function currentEpoch(groupId: string): Promise<number | null> {
+  const result = await withPg((db) =>
+    db.query<{ current_epoch: number | null }>("select current_epoch from public.groups where id = $1", [groupId]),
+  );
+  return result.rows[0].current_epoch;
+}
+
+async function wrapCount(groupId: string, recipientId: string): Promise<number> {
+  const result = await withPg((db) =>
+    db.query<{ count: string }>(
+      "select count(*) from public.keyring_wraps where group_id = $1 and recipient_id = $2",
+      [groupId, recipientId],
+    ),
+  );
+  return Number(result.rows[0].count);
+}
+
+async function rotateTo(actor: TestUser, groupId: string, members: readonly TestUser[], epoch: number): Promise<void> {
+  await rpcOk(authenticateAs(actor), "rotate_group_epoch", {
+    p_group_id: groupId,
+    p_expected_epoch: epoch - 1,
+    p_wraps: await testWraps(members, [epoch]),
+  });
+}
+
+describe.skipIf(!isIntegrationTestReady)("keyed membership RPCs", () => {
+  describe("create_group", () => {
+    it("creates the group with an epoch-1 keyring wrapped for every member", async () => {
+      const [ana, bruno] = await createTestUsers(2);
+      const groupId = crypto.randomUUID();
+      const ack = await rpcOk<{ groupId: string }>(authenticateAs(ana), "create_group", {
+        p_group_id: groupId,
+        p_name: "Viagem",
+        p_member_ids: [bruno.id],
+        p_wraps: await testWraps([ana, bruno], [1]),
+      });
+
+      expect(ack.groupId).toBe(groupId);
+      expect(await currentEpoch(groupId)).toBe(1);
+      expect(await wrapCount(groupId, ana.id)).toBe(1);
+      expect(await wrapCount(groupId, bruno.id)).toBe(1);
+    });
+
+    it("refuses wraps that miss a member, repeat a member, or name an outsider", async () => {
+      const [ana, bruno, carla] = await createTestUsers(3);
+      await Promise.all([ana, bruno, carla].map(registerTestKeys));
+      const client = authenticateAs(ana);
+      const create = async (wraps: unknown) =>
+        rpcErrorCode(client, "create_group", {
+          p_group_id: crypto.randomUUID(),
+          p_name: "Incompleto",
+          p_member_ids: [bruno.id],
+          p_wraps: wraps,
+        });
+
+      expect(await create(await testWraps([ana], [1]))).toBe("incomplete_wraps");
+      expect(await create(await testWraps([ana, ana], [1]))).toBe("incomplete_wraps");
+      expect(await create(await testWraps([ana, carla], [1]))).toBe("incomplete_wraps");
+    });
+
+    it("refuses an id that already exists", async () => {
+      const [ana] = await createTestUsers(1);
+      const groupId = await keyedGroup(ana, "Primeiro");
+      const code = await rpcErrorCode(authenticateAs(ana), "create_group", {
+        p_group_id: groupId,
+        p_name: "Segundo",
+        p_member_ids: [],
+        p_wraps: await testWraps([ana], [1]),
+      });
+      expect(code).toBe("invalid_argument");
+    });
+
+    it("refuses a member without registered keys", async () => {
+      const [ana, semChave] = await createTestUsers(2);
+      const code = await rpcErrorCode(authenticateAs(ana), "create_group", {
+        p_group_id: crypto.randomUUID(),
+        p_name: "Sem chave",
+        p_member_ids: [semChave.id],
+        p_wraps: await testWraps([ana], [1]),
+      });
+      expect(code).toBe("recipient_has_no_keys");
+    });
+  });
+
+  describe("invite_member", () => {
+    it("requires wraps for every epoch for the invitee", async () => {
+      const [ana, bruno, carla] = await createTestUsers(3);
+      const groupId = await keyedGroup(ana, "Rotacionado", [bruno]);
+      await acceptInvitation(bruno, groupId);
+      await rotateTo(ana, groupId, [ana, bruno], 2);
+      const client = authenticateAs(ana);
+
+      expect(
+        await rpcErrorCode(client, "invite_member", {
+          p_group_id: groupId,
+          p_user_id: carla.id,
+          p_wraps: await testWraps([carla], [1]),
+        }),
+      ).toBe("incomplete_wraps");
+      expect(
+        await rpcErrorCode(client, "invite_member", { p_group_id: groupId, p_user_id: carla.id, p_wraps: null }),
+      ).toBe("invalid_argument");
+
+      await rpcOk(client, "invite_member", {
+        p_group_id: groupId,
+        p_user_id: carla.id,
+        p_wraps: await testWraps([carla], [1, 2]),
+      });
+      expect(await wrapCount(groupId, carla.id)).toBe(2);
+    });
+
+    it("refuses wraps addressed to someone other than the invitee", async () => {
+      const [ana, bruno, carla] = await createTestUsers(3);
+      await Promise.all([bruno, carla].map(registerTestKeys));
+      const groupId = await keyedGroup(ana, "Errado");
+      const code = await rpcErrorCode(authenticateAs(ana), "invite_member", {
+        p_group_id: groupId,
+        p_user_id: bruno.id,
+        p_wraps: await testWraps([carla], [1]),
+      });
+      expect(code).toBe("incomplete_wraps");
+    });
+
+    it("refuses an invitee without keys", async () => {
+      const [ana, semChave] = await createTestUsers(2);
+      const groupId = await keyedGroup(ana, "Convite sem chave");
+      const code = await rpcErrorCode(authenticateAs(ana), "invite_member", {
+        p_group_id: groupId,
+        p_user_id: semChave.id,
+        p_wraps: [],
+      });
+      expect(code).toBe("recipient_has_no_keys");
+    });
+
+    it("invites into a group without a keyring only when no wraps are sent", async () => {
+      const [ana, bruno] = await createTestUsers(2);
+      const { groupId } = await createGroup(ana, "Sem chaveiro");
+      const client = authenticateAs(ana);
+
+      expect(
+        await rpcErrorCode(client, "invite_member", {
+          p_group_id: groupId,
+          p_user_id: bruno.id,
+          p_wraps: await testWraps([bruno], [1]),
+        }),
+      ).toBe("invalid_argument");
+      await rpcOk(client, "invite_member", { p_group_id: groupId, p_user_id: bruno.id, p_wraps: null });
+      expect(await wrapCount(groupId, bruno.id)).toBe(0);
+    });
+
+    it("denies an outsider before looking at the wraps", async () => {
+      const [ana, outsider, bruno] = await createTestUsers(3);
+      const groupId = await keyedGroup(ana, "Fechado");
+      const code = await rpcErrorCode(authenticateAs(outsider), "invite_member", {
+        p_group_id: groupId,
+        p_user_id: bruno.id,
+        p_wraps: await testWraps([bruno], [1]),
+      });
+      expect(code).toBe("not_a_member");
+    });
+  });
+
+  describe("get_or_create_dm", () => {
+    it("creates a DM with an epoch-1 keyring and returns the existing one afterwards", async () => {
+      const [ana, bruno] = await createTestUsers(2);
+      const groupId = crypto.randomUUID();
+      const first = await rpcOk<{ groupId: string; created: boolean }>(authenticateAs(ana), "get_or_create_dm", {
+        p_user_id: bruno.id,
+        p_group_id: groupId,
+        p_wraps: await testWraps([ana, bruno], [1]),
+      });
+      expect(first).toMatchObject({ groupId, created: true });
+      expect(await currentEpoch(groupId)).toBe(1);
+
+      const second = await rpcOk<{ groupId: string; created: boolean }>(authenticateAs(bruno), "get_or_create_dm", {
+        p_user_id: ana.id,
+        p_group_id: crypto.randomUUID(),
+        p_wraps: await testWraps([ana, bruno], [1]),
+      });
+      expect(second).toMatchObject({ groupId, created: false });
+      expect(await wrapCount(groupId, ana.id)).toBe(1);
+    });
+
+    it("refuses to create a DM without the other person's wrap", async () => {
+      const [ana, bruno] = await createTestUsers(2);
+      await registerTestKeys(bruno);
+      const code = await rpcErrorCode(authenticateAs(ana), "get_or_create_dm", {
+        p_user_id: bruno.id,
+        p_group_id: crypto.randomUUID(),
+        p_wraps: await testWraps([ana], [1]),
+      });
+      expect(code).toBe("incomplete_wraps");
+    });
+
+    it("opens an existing DM without wraps and asks for a keyring to create one", async () => {
+      const [ana, bruno] = await createTestUsers(2);
+      await registerTestKeys(bruno);
+      const client = authenticateAs(ana);
+
+      expect(await rpcErrorCode(client, "get_or_create_dm", { p_user_id: bruno.id, p_wraps: null })).toBe(
+        "keyring_required",
+      );
+      const groupId = crypto.randomUUID();
+      await rpcOk(client, "get_or_create_dm", {
+        p_user_id: bruno.id,
+        p_group_id: groupId,
+        p_wraps: await testWraps([ana, bruno], [1]),
+      });
+      const opened = await rpcOk<{ groupId: string; created: boolean }>(authenticateAs(bruno), "get_or_create_dm", {
+        p_user_id: ana.id,
+        p_wraps: null,
+      });
+      expect(opened).toMatchObject({ groupId, created: false });
+    });
+  });
+});
