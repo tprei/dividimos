@@ -25,7 +25,6 @@ import {
   listEpochs,
   loadAccount,
   loadPendingDeviceHandover,
-  loadEpochKey,
   loadEpochKeyBytes,
   saveAccountBundle,
   saveEpochKey,
@@ -141,16 +140,16 @@ describe("keystore", () => {
     const raw = new Uint8Array(32).fill(7);
     await saveEpochKey({ groupId: GROUP_ID, epoch: 2, raw });
 
-    const key = await loadEpochKey({ groupId: GROUP_ID, epoch: 2 });
-    expect(key).not.toBeNull();
-    const sealed = await aeadSeal(key!, utf8("lançamento"), utf8("ledger"));
-    const opened = await aeadOpen(key!, sealed, utf8("ledger"));
+    const stored = await loadEpochKeyBytes({ groupId: GROUP_ID, epoch: 2 });
+    if (!stored) throw new Error("epoch key was not stored");
+    expect(equalBytes(stored, raw)).toBe(true);
+    const key = await importAeadKey(stored);
+    const sealed = await aeadSeal(key, utf8("lançamento"), utf8("ledger"));
+    const opened = await aeadOpen(key, sealed, utf8("ledger"));
     expect(fromUtf8(opened)).toBe("lançamento");
 
-    expect(equalBytes((await loadEpochKeyBytes({ groupId: GROUP_ID, epoch: 2 }))!, raw)).toBe(true);
-    expect(await loadEpochKey({ groupId: GROUP_ID, epoch: 9 })).toBeNull();
     expect(await loadEpochKeyBytes({ groupId: GROUP_ID, epoch: 9 })).toBeNull();
-    expect(await loadEpochKey({ groupId: "outro", epoch: 2 })).toBeNull();
+    expect(await loadEpochKeyBytes({ groupId: "outro", epoch: 2 })).toBeNull();
 
     await saveEpochKey({ groupId: GROUP_ID, epoch: 1, raw });
     await saveEpochKey({ groupId: GROUP_ID, epoch: 7, raw });
@@ -170,7 +169,7 @@ describe("keystore", () => {
     const accountB = await loadAccount(USER_B);
     expect(accountA?.userId).toBe(USER_A);
     expect(accountB?.userId).toBe(USER_B);
-    expect(await loadEpochKey({ groupId: GROUP_ID, epoch: 1 })).not.toBeNull();
+    expect(await loadEpochKeyBytes({ groupId: GROUP_ID, epoch: 1 })).not.toBeNull();
 
     const deviceKey = await readStoredDeviceKey();
     expect(deviceKey).toBeInstanceOf(CryptoKey);

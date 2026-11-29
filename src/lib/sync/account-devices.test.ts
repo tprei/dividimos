@@ -58,6 +58,8 @@ const handlers: Record<string, () => unknown> = {
   get_my_keyring_state: () => ({
     groups: [G1, G2].map((groupId) => ({ groupId, currentEpoch: 2, rotationRequiredAt: SEEN })), wraps: [], pending: [],
   }),
+  get_my_keyring_proofs: () => [],
+  get_group_keyring_proofs: () => [],
   list_my_devices: () => [device(PHONE, true), device(TABLET, false), device(LAPTOP, false)],
   list_account_key_backups: () => server.active.generation === 1
     ? [{ id: PHONE, generation: 1, credentialIdDigest: toPgBytea(new Uint8Array(32)), sealedBundle: "\\x00", createdAt: SEEN }]

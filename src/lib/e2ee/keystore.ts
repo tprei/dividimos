@@ -412,16 +412,6 @@ export function saveEpochKey(input: {
   });
 }
 
-export function loadEpochKey(input: {
-  groupId: string;
-  epoch: number;
-}): Promise<CryptoKey | null> {
-  return runExclusive(async () => {
-    const raw = await openSealedEpoch(input.groupId, input.epoch);
-    return raw ? importAeadKey(raw) : null;
-  });
-}
-
 export function loadEpochKeyBytes(input: {
   groupId: string;
   epoch: number;
