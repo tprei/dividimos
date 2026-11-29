@@ -30,6 +30,7 @@ vi.mock("@/lib/sync/keys", () => ({
 
 const ME = "user-1";
 const CAROL = "user-2";
+const DAVE = "user-3";
 const G = "g1";
 const CHANGED = { [CAROL]: { generation: 2, endorsed: false } };
 
@@ -102,7 +103,7 @@ beforeEach(() => {
 
 describe("GroupKeyringActions", () => {
   it("releases a pending reshare and refreshes the shared contacts", async () => {
-    render(<GroupKeyringActions groupId={G} />);
+    render(<GroupKeyringActions groupId={G} variant="group" />);
 
     await userEvent.click(screen.getByRole("button", { name: "Liberar contas para Carol" }));
 
@@ -119,7 +120,7 @@ describe("GroupKeyringActions", () => {
     { reason: "no account is unlocked", setup: () => useKeyStore.setState({ account: null }) },
   ])("renders nothing when $reason", ({ setup }) => {
     setup();
-    render(<GroupKeyringActions groupId={G} />);
+    render(<GroupKeyringActions groupId={G} variant="group" />);
 
     expect(screen.queryByRole("button")).toBeNull();
   });
@@ -127,7 +128,7 @@ describe("GroupKeyringActions", () => {
   it("shows a changed contact's code without accepting the reshare", async () => {
     vi.mocked(contactSecurityCode).mockResolvedValueOnce({ code: "12345 67890", changed: true });
     useKeyStore.setState({ pendingReshares: {}, changedIdentities: CHANGED });
-    render(<GroupKeyringActions groupId={G} />);
+    render(<GroupKeyringActions groupId={G} variant="group" />);
 
     await userEvent.click(screen.getByRole("button", { name: "Ver código de segurança de Carol" }));
 
@@ -141,7 +142,7 @@ describe("GroupKeyringActions", () => {
     const { promise, resolve } = Promise.withResolvers<{ code: string; changed: boolean }>();
     vi.mocked(contactSecurityCode).mockReturnValueOnce(promise);
     useKeyStore.setState({ pendingReshares: {}, changedIdentities: CHANGED });
-    render(<GroupKeyringActions groupId={G} />);
+    render(<GroupKeyringActions groupId={G} variant="group" />);
 
     await userEvent.click(screen.getByRole("button", { name: "Ver código de segurança de Carol" }));
     act(() => useKeyStore.setState({ account: { ...account } }));
@@ -155,7 +156,7 @@ describe("GroupKeyringActions", () => {
   it("reports a recipient without keys instead of opening the code", async () => {
     vi.mocked(contactSecurityCode).mockRejectedValueOnce(new LedgerError("recipient_has_no_keys"));
     useKeyStore.setState({ pendingReshares: {}, changedIdentities: CHANGED });
-    render(<GroupKeyringActions groupId={G} />);
+    render(<GroupKeyringActions groupId={G} variant="group" />);
 
     await userEvent.click(screen.getByRole("button", { name: "Ver código de segurança de Carol" }));
 
@@ -170,11 +171,86 @@ describe("GroupKeyringActions", () => {
       pendingReshares: {},
       reshareActions: { [`${G}:${CAROL}:2`]: "done" },
     });
-    const { unmount } = render(<GroupKeyringActions groupId={G} />);
+    const { unmount } = render(<GroupKeyringActions groupId={G} variant="group" />);
 
     expect(screen.getByRole("status")).toHaveTextContent("Liberado");
 
     unmount();
     expect(useKeyStore.getState().reshareActions).toEqual({});
+  });
+
+  it("limits the bell to the requested number of releases", () => {
+    seed([member(ME, "Ana", "accepted"), member(CAROL, "Carol", "accepted"), member(DAVE, "Dave", "accepted")]);
+    useKeyStore.setState({
+      pendingReshares: {
+        [G]: [
+          { userId: CAROL, generation: 2 },
+          { userId: DAVE, generation: 2 },
+        ],
+      },
+    });
+    render(<GroupKeyringActions groupId={G} variant="bell" limit={1} />);
+
+    expect(screen.getByRole("button", { name: "Liberar contas para Carol" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Liberar contas para Dave" })).toBeNull();
+  });
+
+  it("renders nothing on the bell when the only release is already done", () => {
+    useKeyStore.setState({
+      pendingReshares: { [G]: [{ userId: CAROL, generation: 2 }] },
+      reshareActions: { [`${G}:${CAROL}:2`]: "done" },
+      changedIdentities: {},
+    });
+    const { container } = render(<GroupKeyringActions groupId={G} variant="bell" />);
+
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it("renders nothing on the bell when only a changed security code is known", () => {
+    useKeyStore.setState({ pendingReshares: {}, reshareActions: {}, changedIdentities: CHANGED });
+    const { container } = render(<GroupKeyringActions groupId={G} variant="bell" />);
+
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it.each(["chat", "bell"] as const)("releases from the %s surface", async (variant) => {
+    render(<GroupKeyringActions groupId={G} variant={variant} />);
+
+    await userEvent.click(screen.getByRole("button", { name: "Liberar contas para Carol" }));
+
+    expect(releaseReshare).toHaveBeenCalledWith({ groupId: G, userId: CAROL, generation: 2 });
+  });
+
+  it("keeps two generations of the same contact as separate releases", async () => {
+    useKeyStore.setState({
+      pendingReshares: {
+        [G]: [
+          { userId: CAROL, generation: 2 },
+          { userId: CAROL, generation: 3 },
+        ],
+      },
+    });
+    render(<GroupKeyringActions groupId={G} variant="group" />);
+
+    const releases = screen.getAllByRole("button", { name: "Liberar contas para Carol" });
+    expect(releases).toHaveLength(2);
+
+    await userEvent.click(releases[1]);
+
+    expect(releaseReshare).toHaveBeenCalledWith({ groupId: G, userId: CAROL, generation: 3 });
+  });
+
+  it("disables the release on every surface while it is in flight", () => {
+    useKeyStore.setState({ reshareActions: { [`${G}:${CAROL}:2`]: "busy" } });
+    render(
+      <>
+        <GroupKeyringActions groupId={G} variant="group" />
+        <GroupKeyringActions groupId={G} variant="bell" />
+      </>,
+    );
+
+    const busy = screen.getAllByRole("button", { name: "Liberando contas para Carol" });
+    expect(busy).toHaveLength(2);
+    busy.forEach((button) => expect(button).toBeDisabled());
   });
 });

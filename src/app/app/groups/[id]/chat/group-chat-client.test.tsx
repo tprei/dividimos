@@ -1,15 +1,23 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { GroupChatClient } from "./group-chat-client";
+import { LOCKED_GROUP_TITLE } from "@/components/keys/locked-group-notice";
 import { unarchiveGroup } from "@/lib/sync/mutations-group";
 import { useAppStore } from "@/stores/app-store";
-import type { ChatMessage, GroupSnapshot, Me } from "@/types/ledger";
+import { useKeyStore } from "@/stores/key-store";
+import type { ChatMessage, GroupEvent, GroupSnapshot, Me } from "@/types/ledger";
 
 const mutations = vi.hoisted(() => ({
   sendMessage: vi.fn().mockResolvedValue({ id: "message-ack" }),
   markRead: vi.fn().mockResolvedValue(undefined),
 }));
 vi.mock("@/lib/sync/mutations", () => mutations);
+
+vi.mock("@/lib/sync/keys", () => ({
+  contactSecurityCode: vi.fn(),
+  refreshKeyringIdentities: vi.fn(() => Promise.resolve()),
+  releaseReshare: vi.fn(() => Promise.resolve()),
+}));
 
 const refresh = vi.hoisted(() => ({
   loadConversation: vi.fn().mockResolvedValue(undefined),
@@ -126,6 +134,7 @@ function seed(
   snapshot: GroupSnapshot,
   messages: ChatMessage[] = [],
   readableThroughMessageId: string | null = null,
+  events: GroupEvent[] = [],
 ): void {
   useAppStore.setState({
     hydrated: true,
@@ -135,7 +144,7 @@ function seed(
     conversations: {
       [snapshot.group.id]: {
         messages,
-        events: [],
+        events,
         messageCursor: null,
         messagesComplete: true,
         eventCursor: null,
@@ -150,6 +159,7 @@ function seed(
 describe("GroupChatClient", () => {
   beforeEach(() => {
     useAppStore.getState().reset();
+    useKeyStore.getState().reset();
     vi.clearAllMocks();
     Object.defineProperty(document, "visibilityState", {
       value: "visible",
@@ -195,6 +205,47 @@ describe("GroupChatClient", () => {
     const payment = screen.getByRole("button", { name: "Registrar pagamento" });
     fireEvent.change(screen.getByPlaceholderText("Mensagem..."), { target: { value: "oi" } });
     expect(payment).not.toBeInTheDocument();
+  });
+
+  it("hides balances, payment and financial events while the group is locked", () => {
+    const dinner: GroupEvent = {
+      id: 1,
+      groupId: "group-1",
+      actorId: me.id,
+      kind: "expense_created",
+      expenseId: "e-1",
+      settlementId: null,
+      subjectUserId: null,
+      payload: { totalCents: 5000, title: "Jantar" },
+      createdAt: "2026-01-01T11:00:00Z",
+      actor: me,
+      expenseTitle: "Jantar",
+    };
+    seed(
+      makeSnapshot({
+        balances: [
+          { kind: "user", participantId: me.id, netCents: -2500 },
+          { kind: "user", participantId: carol.id, netCents: 2500 },
+        ],
+      }),
+      [],
+      null,
+      [dinner],
+    );
+    act(() => useKeyStore.setState({ lockedGroupIds: ["group-1"] }));
+
+    render(<GroupChatClient groupId="group-1" />);
+
+    expect(screen.getByRole("heading", { name: LOCKED_GROUP_TITLE })).toBeInTheDocument();
+    expect(screen.queryByText("Você deve")).toBeNull();
+    expect(screen.queryByText("Jantar")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Registrar pagamento" })).toBeNull();
+
+    act(() => useKeyStore.setState({ lockedGroupIds: [] }));
+
+    expect(screen.getByText("Você deve")).toBeInTheDocument();
+    expect(screen.getByText("Jantar")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Registrar pagamento" })).toBeInTheDocument();
   });
 
   it("shows the archived banner and unarchives through the mutation", async () => {

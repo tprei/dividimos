@@ -85,6 +85,14 @@ function eventMarker(
   return peopleMarker(eventPeopleIds(event));
 }
 
+export function isFinancialEvent(event: GroupEvent): boolean {
+  return (
+    event.kind.startsWith("expense_") ||
+    event.kind.startsWith("settlement_") ||
+    event.kind === "assignment_room_opened"
+  );
+}
+
 interface ChatThreadProps {
   groupId: string;
   meId: string;
@@ -107,6 +115,8 @@ interface ChatThreadProps {
   onOpenRoom?: (room: OpenableGroupRoom) => void;
   /** Makes other people's rail avatars open their profile. */
   onOpenPerson?: (userId: string) => void;
+  /** The group's keyring is locked here, so the thread offers no money actions. */
+  moneyHidden?: boolean;
 }
 
 export function ChatThread({
@@ -127,6 +137,7 @@ export function ChatThread({
   pendingRoomId = null,
   onOpenRoom,
   onOpenPerson,
+  moneyHidden = false,
 }: ChatThreadProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -194,7 +205,11 @@ export function ChatThread({
       <EmptyState
         icon={MessageCircle}
         title="Nenhuma mensagem"
-        description="Envie uma mensagem ou registre um pagamento para começar a conversa."
+        description={
+          moneyHidden
+            ? "Envie uma mensagem para começar a conversa."
+            : "Envie uma mensagem ou registre um pagamento para começar a conversa."
+        }
       />
     );
   }

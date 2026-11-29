@@ -372,7 +372,7 @@ export function GroupDetailContent({ groupId }: { groupId: string }) {
                 }
               />
               {isGroupArchived(snapshot) && <ArchivedGroupBanner groupId={groupId} kind="group" />}
-              <GroupKeyringActions key={groupId} groupId={groupId} />
+              <GroupKeyringActions key={groupId} groupId={groupId} variant="group" />
 
               {isAcceptedMember && meId !== null && !locked && (
                 <OpenRoomsCard

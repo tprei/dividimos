@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import toast from "react-hot-toast";
+import { ChatRailRow } from "@/components/chat/chat-rail-row";
 import { ReshareRequestCard } from "@/components/keys/reshare-request-card";
 import { SecurityCodeChangedNotice } from "@/components/keys/security-code-changed-notice";
 import { SecurityCodeDialog } from "@/components/keys/security-code-dialog";
@@ -10,61 +11,81 @@ import { ledgerErrorMessage } from "@/lib/sync/errors";
 import { contactSecurityCode, refreshKeyringIdentities, releaseReshare } from "@/lib/sync/keys";
 import { selectGroup } from "@/stores/app-selectors";
 import { useAppStore } from "@/stores/app-store";
-import { reshareKey, reshareTargetOf, useKeyStore } from "@/stores/key-store";
-import type { PendingReshare } from "@/stores/key-store";
+import { reshareCardsOf, useKeyStore } from "@/stores/key-store";
 
 type Comparison = { name: string; code: string; changed: boolean; open: boolean };
 
-const NO_RESHARES: PendingReshare[] = [];
+interface GroupKeyringActionsProps {
+  groupId: string;
+  variant: "group" | "chat" | "bell";
+  limit?: number;
+}
 
-export function GroupKeyringActions({ groupId }: { groupId: string }): React.JSX.Element | null {
+const CONTAINER_CLASS: Record<GroupKeyringActionsProps["variant"], string> = {
+  group: "mt-5 space-y-2",
+  chat: "space-y-2 px-4 pt-3",
+  bell: "space-y-2",
+};
+
+export function GroupKeyringActions({ groupId, variant, limit }: GroupKeyringActionsProps): React.JSX.Element | null {
   const snapshot = useAppStore((state) => selectGroup(state, groupId));
   const account = useKeyStore((state) => state.account);
-  const locked = useKeyStore((state) => state.lockedGroupIds.includes(groupId));
-  const pending = useKeyStore((state) => state.pendingReshares[groupId] ?? NO_RESHARES);
-  const changedIdentities = useKeyStore((state) => state.changedIdentities);
+  const lockedGroupIds = useKeyStore((state) => state.lockedGroupIds);
+  const pendingReshares = useKeyStore((state) => state.pendingReshares);
   const reshareActions = useKeyStore((state) => state.reshareActions);
+  const changedIdentities = useKeyStore((state) => state.changedIdentities);
   const [comparison, setComparison] = useState<Comparison | null>(null);
   const latest = useRef(0);
 
   const members = snapshot?.members ?? [];
   const accepted = members.filter((member) => member.status === "accepted");
   const viewerId = account?.userId;
-  const eligible = viewerId !== undefined && !locked && accepted.some((member) => member.userId === viewerId);
+  const eligible =
+    viewerId !== undefined &&
+    !lockedGroupIds.includes(groupId) &&
+    accepted.some((member) => member.userId === viewerId);
   const memberKey = accepted.map((member) => member.userId).sort().join(",");
-  const pendingKey = pending.map((entry) => `${entry.userId}:${entry.generation}`).sort().join(",");
+  const pendingKey = (pendingReshares[groupId] ?? [])
+    .map((entry) => `${entry.userId}:${entry.generation}`)
+    .sort()
+    .join(",");
 
   useEffect(() => {
-    if (!eligible) return;
+    if (!eligible || variant === "bell") return;
     refreshKeyringIdentities(memberKey.split(",")).catch((error: unknown) => {
       console.error("[keyring] refreshing shared contacts failed:", error);
     });
-  }, [eligible, memberKey, pendingKey]);
+  }, [eligible, memberKey, pendingKey, variant]);
 
-  useEffect(() => () => useKeyStore.getState().clearDoneReshares(groupId), [groupId]);
+  useEffect(() => {
+    if (variant === "bell") return;
+    return () => useKeyStore.getState().clearDoneReshares(groupId);
+  }, [groupId, variant]);
 
   if (!eligible) return null;
 
   const names = displayNames(members.map((member) => member.user), { style: "short" });
-  const keys = [
-    ...new Set([
-      ...pending.map((entry) => reshareKey({ groupId, ...entry })),
-      ...Object.keys(reshareActions).filter((key) => key.startsWith(`${groupId}:`)),
-    ]),
-  ];
-  const cards = keys.flatMap((key) => {
-    const target = reshareTargetOf(key);
-    const member = members.find((item) => item.userId === target.userId);
-    if (!member || member.userId === viewerId) return [];
-    const changed = changedIdentities[target.userId]?.generation === target.generation;
-    return [{ key, target, member, changed }];
-  });
-  const notices = accepted.filter(
-    (member) =>
-      member.userId !== viewerId &&
-      changedIdentities[member.userId] !== undefined &&
-      !cards.some((card) => card.member.userId === member.userId && card.changed),
+  const reshares = reshareCardsOf(groupId, snapshot, viewerId, { lockedGroupIds, pendingReshares, reshareActions });
+  const changedKeys = new Set(
+    reshares
+      .filter(({ target }) => changedIdentities[target.userId]?.generation === target.generation)
+      .map(({ key }) => key),
   );
+  const shown =
+    variant === "bell"
+      ? reshares.filter((card) => reshareActions[card.key] !== "done").slice(0, limit)
+      : reshares;
+  const notices =
+    variant === "bell"
+      ? []
+      : accepted.filter(
+          (member) =>
+            member.userId !== viewerId &&
+            changedIdentities[member.userId] !== undefined &&
+            !reshares.some(
+              (card) => card.member.userId === member.userId && changedKeys.has(card.key),
+            ),
+        );
 
   async function openComparison(userId: string, name: string) {
     latest.current += 1;
@@ -81,29 +102,32 @@ export function GroupKeyringActions({ groupId }: { groupId: string }): React.JSX
 
   return (
     <>
-      {(cards.length > 0 || notices.length > 0) && (
-        <div className="mt-5 space-y-2">
-          {cards.map(({ key, target, member, changed }) => {
-            const name = names.get(member.userId) ?? member.user.name;
+      {(shown.length > 0 || notices.length > 0) && (
+        <div className={CONTAINER_CLASS[variant]}>
+          {shown.map((card) => {
+            const name = names.get(card.member.userId) ?? card.member.user.name;
             return (
               <ReshareRequestCard
-                key={key}
-                user={{ id: member.userId, name, avatarUrl: member.user.avatarUrl }}
-                securityCodeChanged={changed}
-                state={reshareActions[key] ?? "idle"}
-                onRelease={() => void releaseReshare(target)}
-                onShowSecurityCode={() => void openComparison(member.userId, name)}
+                key={card.key}
+                user={{ id: card.member.userId, name, avatarUrl: card.member.user.avatarUrl }}
+                securityCodeChanged={changedKeys.has(card.key)}
+                state={reshareActions[card.key] ?? "idle"}
+                onRelease={() => void releaseReshare(card.target)}
+                onShowSecurityCode={() => void openComparison(card.member.userId, name)}
               />
             );
           })}
           {notices.map((member) => {
             const name = names.get(member.userId) ?? member.user.name;
-            return (
-              <SecurityCodeChangedNotice
-                key={member.userId}
-                name={name}
-                onShowCode={() => void openComparison(member.userId, name)}
-              />
+            const notice = (
+              <SecurityCodeChangedNotice name={name} onShowCode={() => void openComparison(member.userId, name)} />
+            );
+            return variant === "chat" ? (
+              <ChatRailRow key={member.userId} marker={{ kind: "system" }}>
+                {notice}
+              </ChatRailRow>
+            ) : (
+              <Fragment key={member.userId}>{notice}</Fragment>
             );
           })}
         </div>

@@ -28,6 +28,7 @@ import { archiveGroup, unarchiveGroup } from "@/lib/sync/mutations-group";
 import { ledgerErrorMessage } from "@/lib/sync/errors";
 import { useMe } from "@/hooks/use-me";
 import { useAppStore } from "@/stores/app-store";
+import { useKeyStore } from "@/stores/key-store";
 import { selectConversationListSections } from "@/stores/app-selectors";
 
 const FILTERS: Array<{ key: BalanceFilter; label: string }> = [
@@ -53,6 +54,7 @@ export function ConversationsListContent() {
   const me = useMe();
   const archivedView = useSearchParams().get("view") === "archived";
   const sections = useAppStore(selectConversationListSections);
+  const lockedGroupIds = useKeyStore((state) => state.lockedGroupIds);
   const rows = archivedView ? sections.archived : sections.active;
   const panStartedInRow = useRef(false);
   const reduceMotion = useReducedMotion();
@@ -93,8 +95,14 @@ export function ConversationsListContent() {
   };
 
   const visibleRows = useMemo(
-    () => rows.filter((row) => matchesQuery(query, row) && matchesFilter(filter, row.netCents)),
-    [filter, query, rows],
+    () =>
+      rows.filter(
+        (row) =>
+          matchesQuery(query, row) &&
+          (filter === "all" ||
+            (!lockedGroupIds.includes(row.groupId) && matchesFilter(filter, row.netCents))),
+      ),
+    [filter, lockedGroupIds, query, rows],
   );
   const hasFilters = query.trim().length > 0 || filter !== "all";
   const showFilteredEmpty = rows.length > 0 && visibleRows.length === 0 && hasFilters;
