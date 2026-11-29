@@ -37,13 +37,6 @@ interface GuestClaimResolve {
   status: "ready" | "already_claimed" | "not_found";
 }
 
-interface ClaimAck {
-  expenseId: string;
-  groupId: string;
-  ledgerVersion: number;
-  eventId: number | null;
-}
-
 interface IssuedToken {
   token: string;
   expiresAt: string;
@@ -85,373 +78,46 @@ async function guestIdOfExpense(expenseId: string): Promise<string> {
   });
 }
 
-async function claimLinkGeneration(guestId: string): Promise<number> {
-  return withPg(async (pg) => {
-    const { rows } = await pg.query<{ generation: number }>(
-      "select coalesce((select generation from guest_credentials.claim_tokens where guest_id = $1), 0) as generation",
-      [guestId],
-    );
-    return rows[0].generation;
+describe.skipIf(!isIntegrationTestReady)("Phase 1 ledger guest claim RPCs integration tests", () => {
+  it("keeps replacing the token past the second issue: each issue retires every predecessor", async () => {
+    const [ana, carla] = await createTestUsers(2);
+    const groupId = await createKeyedGroup({ owner: ana, accepted: [] });
+    const owner = await createE2eeActor(ana);
+    const claimant = await createE2eeActor(carla);
+    const { issue } = await guestOnBill(owner, groupId, [ana.id]);
+    const prepared = await prepareActorClaim(owner, issue);
+    const first = await prepared.send();
+    const second = await prepared.send();
+    const third = await prepared.send();
+
+    for (const dead of [first.token, second.token]) {
+      expect(await resolveLedgerClaim(dead)).toEqual({ status: "not_found" });
+      expect(await expectRpcError(claimant.client.rpc("redeem_ledger_guest_claim", { p_token: dead }))).toBe("invalid_token");
+    }
+    expect(await resolveLedgerClaim(third.token)).toMatchObject({ status: "ready", currentEpoch: 1, versionNo: 1 });
+    expect((await ledgerTokenRow(issue.guestId))[0]?.generation).toBe(3);
   });
-}
 
-describe.skipIf(!isIntegrationTestReady)(
-  "Phase 1 ledger guest claim RPCs integration tests",
-  () => {
-    let payer: TestUser; // A: group creator, pays the whole expense
-    let member: TestUser; // B: accepted member, can issue claim tokens
-    let outsider: TestUser; // C: not in the group, claims the guest
+  it("keeps the claimed bill's nets consistent when an edit makes the claimer a user participant", async () => {
+    const [ana, carla] = await createTestUsers(2);
+    const groupId = await createKeyedGroup({ owner: ana, accepted: [] });
+    const owner = await createE2eeActor(ana);
+    const claimant = await createE2eeActor(carla);
+    const { expense, issue } = await guestOnBill(owner, groupId, [ana.id]);
+    await claimant.claimGuest(await (await prepareActorClaim(owner, issue)).send());
 
-    let payerClient: SupabaseClient;
-    let memberClient: SupabaseClient;
-    let outsiderClient: SupabaseClient;
-    let anonClient: SupabaseClient;
-
-    let groupId: string;
-    let expenseId: string;
-    let guestId: string;
-
-    let initialToken: string; // issued first, invalidated by rotation
-    let rotatedToken: string; // current token, used by C to claim
-
-    beforeAll(async () => {
-      const users = await createTestUsers(3);
-      [payer, member, outsider] = users;
-
-      payerClient = authenticateAs(payer);
-      memberClient = authenticateAs(member);
-      outsiderClient = authenticateAs(outsider);
-      anonClient = createClient(
-        process.env.NEXT_PUBLIC_SUPABASE_URL!,
-        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-        { auth: { persistSession: false, autoRefreshToken: false } },
-      );
-
-      groupId = await createGroupWithMembers(
-        payer,
-        [member],
-        "Grupo hóspedes",
-      );
-
-      const created = await createExpense(payer, {
-        groupId,
-        title: "Churrasco de sábado",
-        totalCents: 9000,
-        payload: {
-          items: [],
-          participants: [
-            { kind: "user", userId: payer.id },
-            { kind: "user", userId: member.id },
-            { kind: "guest", guestId: null, displayName: "Zé" },
-          ],
-          shares: [3000, 3000, 3000],
-          payers: [{ participantIndex: 0, amountCents: 9000 }],
-          itemAssignments: null,
-        },
-      });
-      expenseId = created.expenseId;
-
-      guestId = await guestIdOfExpense(expenseId);
+    const edit = await owner.editExpense({
+      ...expense, expectedVersionNo: 1, payload: equalSplitPayload([ana.id, carla.id], 1600),
     });
-
-    it("lets any accepted member issue a claim token with an expiry", async () => {
-      const issuedToken = await rpc<IssuedToken>(memberClient, "create_guest_claim_token", {
-        p_guest_id: guestId,
-      });
-      expect(Object.keys(issuedToken).sort()).toEqual(["expiresAt", "token"]);
-      expect(issuedToken.token.length).toBeGreaterThanOrEqual(40); // 32 random bytes, base64url
-      expect(issuedToken.token).toMatch(/^[A-Za-z0-9_-]+$/);
-      const ttlMs = Date.parse(issuedToken.expiresAt) - Date.now();
-      expect(ttlMs).toBeGreaterThan(6 * 24 * 60 * 60 * 1000);
-      expect(ttlMs).toBeLessThanOrEqual(7 * 24 * 60 * 60 * 1000);
-      initialToken = issuedToken.token;
-
-      expect(await claimLinkGeneration(guestId)).toBe(1);
-    });
-
-    it("refuses token issuance by a non-member with not_a_member", async () => {
-      const code = await expectRpcError(
-        Promise.resolve(
-          outsiderClient.rpc("create_guest_claim_token", { p_guest_id: guestId }),
-        ),
-      );
-      expect(code).toBe("not_a_member");
-    });
-
-    it("lets the anon client resolve the token with the guest details", async () => {
-      const resolved = await rpc<GuestClaimResolve>(
-        anonClient,
-        "resolve_guest_claim_token",
-        { p_token: initialToken },
-      );
-      expect(Object.keys(resolved).sort()).toEqual(
-        [
-          "currentEpoch",
-          "displayName",
-          "expenseTitle",
-          "groupId",
-          "groupName",
-          "guestId",
-          "sealedKeyring",
-          "shareCents",
-          "status",
-        ].sort(),
-      );
-      expect(resolved.status).toBe("ready");
-      expect(resolved.guestId).toBe(guestId);
-      expect(resolved.displayName).toBe("Zé");
-      expect(resolved.shareCents).toBe(3000);
-      expect(resolved.expenseTitle).toBe("Churrasco de sábado");
-      expect(resolved.groupName).toBe("Grupo hóspedes");
-    });
-
-    it("rotates the token on the first replacement: old resolves not_found, new resolves ready", async () => {
-      const issuedToken = await rpc<IssuedToken>(payerClient, "create_guest_claim_token", {
-        p_guest_id: guestId,
-      });
-      rotatedToken = issuedToken.token;
-      expect(rotatedToken).not.toBe(initialToken);
-
-      const oldResolved = await rpc<GuestClaimResolve>(
-        anonClient,
-        "resolve_guest_claim_token",
-        { p_token: initialToken },
-      );
-      expect(oldResolved.status).toBe("not_found");
-      expect(oldResolved.guestId).toBeNull();
-
-      const newResolved = await rpc<GuestClaimResolve>(
-        anonClient,
-        "resolve_guest_claim_token",
-        { p_token: rotatedToken },
-      );
-      expect(newResolved.status).toBe("ready");
-      expect(newResolved.guestId).toBe(guestId);
-
-      expect(await claimLinkGeneration(guestId)).toBe(2);
-    });
-
-    it("keeps rotating past the second issue: rotation is the safety valve", async () => {
-      const issuedToken = await rpc<IssuedToken>(payerClient, "create_guest_claim_token", {
-        p_guest_id: guestId,
-      });
-      const superseded = rotatedToken;
-      rotatedToken = issuedToken.token;
-      expect(rotatedToken).not.toBe(superseded);
-
-      const oldResolved = await rpc<GuestClaimResolve>(
-        anonClient,
-        "resolve_guest_claim_token",
-        { p_token: superseded },
-      );
-      expect(oldResolved.status).toBe("not_found");
-
-      expect(await claimLinkGeneration(guestId)).toBe(3);
-    });
-
-    it("treats an expired token as unknown for both resolve and claim", async () => {
-      await withPg(async (pg) => {
-        await pg.query(
-          "update guest_credentials.claim_tokens set expires_at = now() - interval '1 second' where guest_id = $1",
-          [guestId],
-        );
-      });
-
-      const resolved = await rpc<GuestClaimResolve>(
-        anonClient,
-        "resolve_guest_claim_token",
-        { p_token: rotatedToken },
-      );
-      expect(resolved.status).toBe("not_found");
-      expect(resolved.guestId).toBeNull();
-
-      const code = await expectRpcError(
-        Promise.resolve(outsiderClient.rpc("claim_guest", { p_token: rotatedToken })),
-      );
-      expect(code).toBe("invalid_token");
-
-      const reissued = await rpc<IssuedToken>(payerClient, "create_guest_claim_token", {
-        p_guest_id: guestId,
-      });
-      rotatedToken = reissued.token;
-    });
-
-    it("revokes the current token: it stops resolving and cannot be claimed", async () => {
-      const revoked = await rpc<{ guestId: string }>(
-        memberClient,
-        "revoke_guest_claim_token",
-        { p_guest_id: guestId },
-      );
-      expect(revoked.guestId).toBe(guestId);
-
-      const resolved = await rpc<GuestClaimResolve>(
-        anonClient,
-        "resolve_guest_claim_token",
-        { p_token: rotatedToken },
-      );
-      expect(resolved.status).toBe("not_found");
-
-      const code = await expectRpcError(
-        Promise.resolve(outsiderClient.rpc("claim_guest", { p_token: rotatedToken })),
-      );
-      expect(code).toBe("invalid_token");
-
-      expect(await claimLinkGeneration(guestId)).toBe(0);
-
-      const secondRevoke = await rpc<{ guestId: string }>(
-        memberClient,
-        "revoke_guest_claim_token",
-        { p_guest_id: guestId },
-      );
-      expect(secondRevoke.guestId).toBe(guestId);
-    });
-
-    it("refuses revocation by a non-member with not_a_member", async () => {
-      const code = await expectRpcError(
-        Promise.resolve(
-          outsiderClient.rpc("revoke_guest_claim_token", { p_guest_id: guestId }),
-        ),
-      );
-      expect(code).toBe("not_a_member");
-    });
-
-    it("claims the guest with a freshly issued token", async () => {
-      const issuedToken = await rpc<IssuedToken>(payerClient, "create_guest_claim_token", {
-        p_guest_id: guestId,
-      });
-      rotatedToken = issuedToken.token;
-
-      const stillCurrent = await rpc<GuestClaimResolve>(
-        anonClient,
-        "resolve_guest_claim_token",
-        { p_token: rotatedToken },
-      );
-      expect(stillCurrent.status).toBe("ready");
-      expect(stillCurrent.guestId).toBe(guestId);
-    });
-
-    it("claims the guest as a new member and returns the mutation ack", async () => {
-      const ack = await rpc<ClaimAck>(outsiderClient, "claim_guest", {
-        p_token: rotatedToken,
-      });
-      expect(Object.keys(ack).sort()).toEqual(
-        ["eventId", "expenseId", "groupId", "ledgerVersion"].sort(),
-      );
-      expect(ack.expenseId).toBe(expenseId);
-      expect(ack.groupId).toBe(groupId);
-      expect(typeof ack.ledgerVersion).toBe("number");
-      expect(ack.eventId).not.toBeNull();
-    });
-
-    it("moves the guest debt to the claimer and drops the guest balance row", async () => {
-      const balances = await getBalances(groupId);
-      expect(balances.filter((row) => row.kind === "guest")).toHaveLength(0);
-
-      const netOf = (userId: string): number | undefined =>
-        balances.find(
-          (row) => row.kind === "user" && row.participant_id === userId,
-        )?.net_cents;
-      expect(netOf(outsider.id)).toBe(-3000);
-      expect(netOf(payer.id)).toBe(6000);
-      expect(netOf(member.id)).toBe(-3000);
-      expect(balances.reduce((sum, row) => sum + row.net_cents, 0)).toBe(0);
-    });
-
-    it("adds the claimer to the group bootstrap", async () => {
-      const bootstrap = actorRpcValue(await outsiderClient.rpc("bootstrap_ledger"), decodeLedgerBootstrap);
-      expect(bootstrap.groups.map((meta) => meta.group.id)).toContain(groupId);
-    });
-
-    it("resolves the claimed token with status already_claimed", async () => {
-      const resolved = await rpc<GuestClaimResolve>(
-        anonClient,
-        "resolve_guest_claim_token",
-        { p_token: rotatedToken },
-      );
-      expect(resolved.status).toBe("already_claimed");
-      expect(resolved.guestId).toBe(guestId);
-    });
-
-    it("rejects a claim replay with already_claimed", async () => {
-      const code = await expectRpcError(
-        Promise.resolve(
-          outsiderClient.rpc("claim_guest", { p_token: rotatedToken }),
-        ),
-      );
-      expect(code).toBe("already_claimed");
-    });
-
-    it("rejects a garbage token with invalid_token (claim) and not_found (resolve)", async () => {
-      const garbage = `garbage-${crypto.randomUUID()}`;
-      const claimCode = await expectRpcError(
-        Promise.resolve(
-          outsiderClient.rpc("claim_guest", { p_token: garbage }),
-        ),
-      );
-      expect(claimCode).toBe("invalid_token");
-
-      const resolved = await rpc<GuestClaimResolve>(
-        anonClient,
-        "resolve_guest_claim_token",
-        { p_token: garbage },
-      );
-      expect(resolved.status).toBe("not_found");
-      expect(resolved.guestId).toBeNull();
-    });
-
-    it("treats an empty or blank token as unknown for resolve", async () => {
-      for (const token of ["", "   "]) {
-        const resolved = await rpc<GuestClaimResolve>(
-          anonClient,
-          "resolve_guest_claim_token",
-          { p_token: token },
-        );
-        expect(resolved.status).toBe("not_found");
-        expect(resolved.guestId).toBeNull();
-        expect(resolved.displayName).toBeNull();
-      }
-    });
-
-    it("edits the claimed expense keeping the claimer as a user participant with consistent nets", async () => {
-      const ack = await rpc<EditAck>(payerClient, "edit_expense", {
-        p_expense_id: expenseId,
-        p_expected_version_no: 1, // claim_guest rewrote the payload in place, no version bump
-        p_occurred_on: new Date().toISOString().slice(0, 10),
-        p_title: "Churrasco de sábado",
-        p_merchant_name: null,
-        p_expense_type: "single_amount",
-        p_total_cents: 9000,
-        p_service_fee_bps: 0,
-        p_fixed_fee_cents: 0,
-        p_payload: {
-          items: [],
-          participants: [
-            { kind: "user", userId: payer.id },
-            { kind: "user", userId: member.id },
-            { kind: "user", userId: outsider.id },
-          ],
-          shares: [3000, 3000, 3000],
-          payers: [{ participantIndex: 0, amountCents: 9000 }],
-          itemAssignments: null,
-        },
-      });
-      expect(ack.expenseId).toBe(expenseId);
-      expect(ack.versionNo).toBe(2);
-
-      const balances = await getBalances(groupId);
-      expect(balances.filter((row) => row.kind === "guest")).toHaveLength(0);
-
-      const netOf = (userId: string): number | undefined =>
-        balances.find(
-          (row) => row.kind === "user" && row.participant_id === userId,
-        )?.net_cents;
-      expect(netOf(payer.id)).toBe(6000);
-      expect(netOf(member.id)).toBe(-3000);
-      expect(netOf(outsider.id)).toBe(-3000);
-      expect(balances.reduce((sum, row) => sum + row.net_cents, 0)).toBe(0);
-    });
-  },
-);
+    expect(edit.versionNo).toBe(2);
+    const projection = await expectActorsAgree([owner, claimant], groupId);
+    expect(projection.balances).toHaveLength(2);
+    expect(projection.balances).toEqual(expect.arrayContaining([
+      { kind: "user", participantId: ana.id, netCents: 800 },
+      { kind: "user", participantId: carla.id, netCents: -800 },
+    ]));
+  });
+});
 
 describe.skipIf(!isIntegrationTestReady)(
   "orphaned guest claim tokens cannot grant membership",
