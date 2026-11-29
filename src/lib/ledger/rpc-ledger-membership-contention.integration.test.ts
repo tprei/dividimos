@@ -53,6 +53,14 @@ describe.skipIf(!isIntegrationTestReady)("encrypted actors racing to open groups
     });
   }
 
+  async function memberStatuses(groupId: string) {
+    return withPg(async (db) => {
+      const members = await db.query<{ userId: string; status: string }>(
+        `SELECT user_id AS "userId", status::text AS status FROM public.group_members WHERE group_id = $1`, [groupId]);
+      return Object.fromEntries(members.rows.map(({ userId, status }) => [userId, status] as const));
+    });
+  }
+
   it("keeps one keyed group and one first expense under the draft ids when two clients of the owner race both steps", async () => {
     const [ana, bruno] = await createTestUsers(2);
     const [first, peer] = await Promise.all([createE2eeActor(ana), createE2eeActor(bruno)]);
@@ -77,6 +85,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted actors racing to open groups
     expect(await storedGroup(groupId, meal.expenseId)).toEqual({
       commitments: [drafts[winner].p_commitment], versions: [], events: [invited],
     });
+    expect(await memberStatuses(groupId)).toEqual({ [ana.id]: "accepted", [bruno.id]: "invited" });
 
     const attempts = await Promise.all([first.prepareExpense(meal), second.prepareExpense(meal)]);
     const appended = await forceLockContentionRace(
@@ -117,6 +126,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted actors racing to open groups
     expect(await storedDm([ana.id, bruno.id], [dmId, otherArgs.p_group_id])).toEqual({
       dms: [dmId], epochs: [{ groupId: dmId, epoch: 1, createdBy: creator.userId, commitment: creatorArgs.p_commitment }], optOuts: 0,
     });
+    expect(await memberStatuses(dmId)).toEqual({ [creator.userId]: "accepted", [other.userId]: "invited" });
     const meal = lunchExpense(dmId, [creator.userId, other.userId]);
     await creator.createExpense(meal);
     await expectActorsAgree([creator, other], dmId, [expenseFact(meal)]);
