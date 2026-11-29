@@ -37,6 +37,7 @@ import { haptics } from "@/hooks/use-haptics";
 import { useOpenGroupRoom } from "@/hooks/use-open-group-room";
 import { useAppViewport } from "@/hooks/use-app-viewport";
 import { useInfoView } from "@/hooks/use-info-view";
+import { useInvitationActions } from "@/hooks/use-invitation-actions";
 import { fade, springs } from "@/lib/animations";
 import { debtRowsForGroup } from "@/lib/ledger/debt-rows";
 import { LedgerError, ledgerErrorMessage } from "@/lib/sync/errors";
@@ -44,7 +45,6 @@ import { getAuthGeneration } from "@/lib/sync/client";
 import { createExpense, markRead, sendMessage } from "@/lib/sync/mutations";
 import {
   acceptInvitation,
-  declineInvitation,
   dmErrorMessage,
   getOrCreateDm,
 } from "@/lib/sync/mutations-group";
@@ -151,6 +151,7 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
     return findDmGroup(s, me.id, counterpartyId);
   });
   const conversation = useAppStore((s) => (dm ? s.conversations[dm.group.id] : undefined));
+  const { decline, declineDialog } = useInvitationActions();
   const { pendingRoomId, openRoom } = useOpenGroupRoom(me?.id ?? null);
   const [resolveError, setResolveError] = useState<{
     accountKey: string;
@@ -392,9 +393,8 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
 
   const handleDecline = useCallback(async () => {
     if (!groupId) throw new LedgerError("unknown");
-    await declineInvitation(groupId);
-    router.replace("/app/conversations");
-  }, [groupId, router]);
+    await decline(groupId, { onDeclined: () => router.replace("/app/conversations") });
+  }, [decline, groupId, router]);
 
   const createDmExpense = useCallback(
     async (
@@ -617,11 +617,14 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
 
   if (membership.status === "invited") {
     return (
-      <ConversationInviteScreen
-        counterparty={counterparty}
-        onAccept={handleAccept}
-        onDecline={handleDecline}
-      />
+      <>
+        <ConversationInviteScreen
+          counterparty={counterparty}
+          onAccept={handleAccept}
+          onDecline={handleDecline}
+        />
+        {declineDialog}
+      </>
     );
   }
 

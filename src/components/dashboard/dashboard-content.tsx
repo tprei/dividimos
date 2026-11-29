@@ -78,7 +78,7 @@ export function DashboardContent() {
   const rooms = useAppStore(selectHomeRooms);
   const invitations = useAppStore(selectHomeInvitations);
   const showFirstUseCard = useAppStore(selectShowFirstUseCard);
-  const { accept, decline, pendingGroupId } = useInvitationActions();
+  const { accept, decline, pendingGroupId, declineDialog } = useInvitationActions();
   const router = useRouter();
   const { pendingRoomId, openRoom } = useOpenGroupRoom(me?.id ?? null);
   const offer = useBackupOffer(me ? { id: me.id, handle: me.handle } : null);
@@ -358,6 +358,7 @@ export function DashboardContent() {
         }}
         onOpen={openInvitation}
       />
+      {declineDialog}
       <HomeOpenRoomsCard rooms={rooms} pendingRoomId={pendingRoomId} onOpen={openRoom} />
       <NotificationPrompt />
 

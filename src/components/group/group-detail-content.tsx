@@ -2,14 +2,6 @@
 
 import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from "framer-motion";
 import { Bot, MessageSquare, Share2, UserPlus, Users, UsersRound } from "lucide-react";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { useAppViewport } from "@/hooks/use-app-viewport";
 import { useInfoView } from "@/hooks/use-info-view";
 import { useInvitationActions } from "@/hooks/use-invitation-actions";
@@ -79,9 +71,7 @@ export function GroupDetailContent({ groupId }: { groupId: string }) {
   const requestedTab = searchParams.get("tab");
   const reduced = useReducedMotion() ?? false;
   const { keyboardOpen } = useAppViewport();
-  const { accept, decline, pendingGroupId } = useInvitationActions();
-  const [confirmDecline, setConfirmDecline] = useState(false);
-  const [isDeclining, setIsDeclining] = useState(false);
+  const { accept, decline, pendingGroupId, declineDialog } = useInvitationActions();
   const hydrated = useAppStore((s) => s.hydrated);
   const meId = useAppStore((s) => s.me?.id ?? null);
   const handle = useAppStore((s) => s.me?.handle ?? null);
@@ -245,7 +235,11 @@ export function GroupDetailContent({ groupId }: { groupId: string }) {
           <Button
             variant="outline"
             className="min-h-11 flex-1 rounded-lg"
-            onClick={() => setConfirmDecline(true)}
+            disabled={pendingGroupId === groupId}
+            onClick={() => void decline(groupId, {
+              alwaysConfirm: true,
+              onDeclined: () => router.replace("/app/groups"),
+            })}
           >
             Recusar
           </Button>
@@ -261,47 +255,7 @@ export function GroupDetailContent({ groupId }: { groupId: string }) {
         </div>
         </div>
 
-        <Dialog
-          open={confirmDecline}
-          onOpenChange={(open) => {
-            if (!open) setConfirmDecline(false);
-          }}
-        >
-          <DialogContent showCloseButton={false}>
-            <DialogHeader>
-              <DialogTitle>Recusar convite?</DialogTitle>
-              <DialogDescription>
-                Você precisará de um novo convite para voltar.
-              </DialogDescription>
-            </DialogHeader>
-            <DialogFooter>
-              <Button
-                variant="outline"
-                className="min-h-11"
-                onClick={() => setConfirmDecline(false)}
-                disabled={isDeclining}
-              >
-                Cancelar
-              </Button>
-              <Button
-                variant="destructive"
-                className="min-h-11"
-                onClick={async () => {
-                  setIsDeclining(true);
-                  try {
-                    const declined = await decline(groupId);
-                    if (declined) router.replace("/app/groups");
-                  } finally {
-                    setIsDeclining(false);
-                  }
-                }}
-                disabled={isDeclining}
-              >
-                {isDeclining ? "Recusando…" : "Recusar"}
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
+        {declineDialog}
       </div>
     );
   }

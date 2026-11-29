@@ -25,6 +25,7 @@ vi.mock("@/lib/sync/mutations-group", () => ({
   createGroup: vi.fn(),
   acceptInvitation: vi.fn(),
   declineInvitation: vi.fn(),
+  readInvitationNetForConsent: vi.fn(),
 }));
 
 vi.mock("@/lib/sync/refresh", () => ({
@@ -40,6 +41,7 @@ import {
   acceptInvitation,
   createGroup,
   declineInvitation,
+  readInvitationNetForConsent,
 } from "@/lib/sync/mutations-group";
 
 const me: Me = {
@@ -395,7 +397,7 @@ describe("GroupsListContent", () => {
     expect(refreshGroup).not.toHaveBeenCalled();
   });
 
-  it("declines an invitation through the shared action", async () => {
+  it("declines a settled invitation through the shared action without asking", async () => {
     seed([
       snapshot("g2", {
         group: { name: "Casa nova" },
@@ -405,6 +407,7 @@ describe("GroupsListContent", () => {
         ],
       }),
     ]);
+    vi.mocked(readInvitationNetForConsent).mockResolvedValueOnce(0);
     vi.mocked(declineInvitation).mockResolvedValue({
       groupId: "g2",
       ledgerVersion: 1,
@@ -419,7 +422,68 @@ describe("GroupsListContent", () => {
     await waitFor(() => {
       expect(declineInvitation).toHaveBeenCalledWith("g2");
     });
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(toast.success).toHaveBeenCalledWith("Convite recusado");
+  });
+
+  it.each([
+    [300, "Há um saldo em aberto."],
+    [null, "Não deu para conferir se há saldo em aberto."],
+  ])("warns before declining with preview %s and commits only after confirmation", async (net, warning) => {
+    seed([
+      snapshot("g2", {
+        group: { name: "Casa nova" },
+        members: [
+          member("user-1", "Alice", "invited", "user-2"),
+          member("user-2", "Carol", "accepted"),
+        ],
+      }),
+    ]);
+    vi.mocked(readInvitationNetForConsent).mockResolvedValueOnce(net);
+    vi.mocked(declineInvitation).mockResolvedValue({
+      groupId: "g2",
+      ledgerVersion: 1,
+      eventId: 1,
+    });
+
+    render(<GroupsListContent />);
+    expect(screen.queryByText(warning, { exact: false })).toBeNull();
+    await userEvent.click(
+      screen.getByRole("button", { name: "Recusar convite para Casa nova" }),
+    );
+    expect(await screen.findByText(warning, { exact: false })).toBeInTheDocument();
+    expect(declineInvitation).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "Recusar convite" }));
+
+    await waitFor(() => {
+      expect(declineInvitation).toHaveBeenCalledWith("g2");
+    });
+    expect(toast.success).toHaveBeenCalledWith("Convite recusado");
+  });
+
+  it("keeps the invitation when the decline warning is cancelled", async () => {
+    seed([
+      snapshot("g2", {
+        group: { name: "Casa nova" },
+        members: [
+          member("user-1", "Alice", "invited", "user-2"),
+          member("user-2", "Carol", "accepted"),
+        ],
+      }),
+    ]);
+    vi.mocked(readInvitationNetForConsent).mockResolvedValueOnce(-250);
+
+    render(<GroupsListContent />);
+    await userEvent.click(
+      screen.getByRole("button", { name: "Recusar convite para Casa nova" }),
+    );
+    await userEvent.click(await screen.findByRole("button", { name: "Cancelar" }));
+
+    await waitFor(() => {
+      expect(screen.queryByText("Há um saldo em aberto.", { exact: false })).toBeNull();
+    });
+    expect(declineInvitation).not.toHaveBeenCalled();
+    expect(screen.getByText("Convite · Casa nova")).toBeInTheDocument();
   });
 
   it("creates a group and navigates to its detail", async () => {
