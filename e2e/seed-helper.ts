@@ -137,6 +137,7 @@ export class SeedHelper {
   private sessionCache = new Map<string, string>();
   private encryptionKeys = new Map<string, { generation: number; publicRaw: Uint8Array }>();
   private epochKeys = new Map<string, Uint8Array[]>();
+  private devicePasswords = new Map<string, string>();
 
   constructor(admin: SupabaseClient, clientFetch?: typeof fetch) {
     this.admin = admin;
@@ -820,6 +821,69 @@ export class SeedHelper {
     this.sessionCache.set(user.id, user.accessToken);
   }
 
+  async createDeviceSession(user: SeededUser): Promise<SeededUser> {
+    let password = this.devicePasswords.get(user.id);
+    if (!password) {
+      password = `device_${generateTestId()}_pass!`;
+      const { error } = await this.admin.auth.admin.updateUserById(user.id, { password });
+      if (error) {
+        throw new Error(`SeedHelper.createDeviceSession: password set failed: ${error.message}`);
+      }
+      this.devicePasswords.set(user.id, password);
+    }
+
+    const anonClient = createClient(this.supabaseUrl, this.supabaseAnonKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const { data, error } = await anonClient.auth.signInWithPassword({
+      email: user.email,
+      password,
+    });
+    if (error || !data.session) {
+      throw new Error(`SeedHelper.createDeviceSession: sign-in failed: ${error?.message}`);
+    }
+
+    return {
+      ...user,
+      accessToken: data.session.access_token,
+      refreshToken: data.session.refresh_token,
+    };
+  }
+
+  sessionClient(user: SeededUser): SupabaseClient {
+    return createClient(this.supabaseUrl, this.supabaseAnonKey, {
+      global: { headers: { Authorization: `Bearer ${user.accessToken}` } },
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+  }
+
+  async registerDevice(user: SeededUser, label: string): Promise<string> {
+    const { data, error } = await this.sessionClient(user).rpc("register_device", {
+      p_label: label,
+    });
+    if (error || typeof data?.deviceId !== "string") {
+      throw new Error(`SeedHelper.registerDevice: ${error?.message ?? "no deviceId returned"}`);
+    }
+    return data.deviceId;
+  }
+
+  async deviceRowFor(user: SeededUser): Promise<{ id: string; revoked_at: string | null } | null> {
+    const claims = JSON.parse(
+      Buffer.from(user.accessToken.split(".")[1], "base64url").toString("utf8"),
+    ) as { session_id?: string };
+    if (!claims.session_id) {
+      throw new Error("SeedHelper.deviceRowFor: access token has no session_id claim");
+    }
+    const { data, error } = await this.admin
+      .from("account_devices")
+      .select("id, revoked_at")
+      .eq("user_id", user.id)
+      .eq("session_id", claims.session_id)
+      .maybeSingle();
+    if (error) throw new Error(`SeedHelper.deviceRowFor: ${error.message}`);
+    return data;
+  }
+
   // -----------------------------------------------------------------------
   // Cleanup
   // -----------------------------------------------------------------------
@@ -877,6 +941,7 @@ export class SeedHelper {
     this.groupIds = [];
     this.userIds = [];
     this.sessionCache.clear();
+    this.devicePasswords.clear();
   }
 }
 
