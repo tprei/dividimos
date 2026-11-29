@@ -470,6 +470,7 @@ describe.skipIf(!isIntegrationTestReady)("account devices", () => {
         p_identity_public_key: hex(32),
         p_encryption_public_key: hex(32),
         p_endorsement: hex(64),
+        p_expected_generation: 1,
       }),
     ).resolves.toBe("invalid_operation");
 
@@ -526,12 +527,14 @@ describe.skipIf(!isIntegrationTestReady)("account devices", () => {
       p_identity_public_key: hex(32),
       p_encryption_public_key: hex(32),
       p_endorsement: hex(64),
+      p_expected_generation: maxGeneration.rows[0].max,
     });
     await rpcOk(first, "revoke_device", {
       p_device_id: device.deviceId,
       p_identity_public_key: hex(32),
       p_encryption_public_key: hex(32),
       p_endorsement: hex(64),
+      p_expected_generation: maxGeneration.rows[0].max,
     });
 
     const after = await withPg(async (db) => {
@@ -579,6 +582,7 @@ describe.skipIf(!isIntegrationTestReady)("account devices", () => {
       p_identity_public_key: hex(32),
       p_encryption_public_key: hex(32),
       p_endorsement: hex(64),
+      p_expected_generation: 1,
     });
 
     await expect(

@@ -18,15 +18,18 @@ import {
 } from "./labels";
 import {
   advancePin,
+  clearPendingDeviceHandover,
   exportAccountBundle,
   getPin,
   getVerificationPin,
   listEpochs,
   loadAccount,
+  loadPendingDeviceHandover,
   loadEpochKey,
   loadEpochKeyBytes,
   saveAccountBundle,
   saveEpochKey,
+  savePendingDeviceHandover,
   setVerificationPin,
   wipeKeystore,
   type UnlockedAccount,
@@ -57,7 +60,7 @@ async function makeBundle(userId: string, generation: number): Promise<Generated
 
 function readStoredDeviceKey(): Promise<CryptoKey | undefined> {
   const { promise, resolve, reject } = Promise.withResolvers<CryptoKey | undefined>();
-  const request = indexedDB.open(DATABASE_NAME, 2);
+  const request = indexedDB.open(DATABASE_NAME);
   request.onsuccess = () => {
     const database = request.result;
     const read = database.transaction("device", "readonly").objectStore("device").get("device");
@@ -254,6 +257,40 @@ describe("keystore", () => {
       (await loadEpochKeyBytes({ groupId: GROUP_ID, epoch: 1 }))!,
       new Uint8Array(32).fill(4),
     )).toBe(true);
+  });
+
+  it("keeps a staged successor sealed to its device, target and expected generation until cleared or wiped", async () => {
+    const { bundle } = await makeBundle(USER_A, 3);
+    const staged = { userId: USER_A, deviceId: "device-b", expectedGeneration: 2, successorBundle: bundle };
+    await expect(savePendingDeviceHandover({ ...staged, expectedGeneration: 3 })).rejects.toBeInstanceOf(E2eeError);
+    await savePendingDeviceHandover(staged);
+
+    const loaded = await loadPendingDeviceHandover(USER_A);
+    expect(loaded).toMatchObject({ userId: USER_A, deviceId: "device-b", expectedGeneration: 2 });
+    expect(equalBytes(loaded!.successorBundle, bundle)).toBe(true);
+    expect(await loadPendingDeviceHandover(USER_B)).toBeNull();
+
+    const retargeted = Promise.withResolvers<void>();
+    const open = indexedDB.open(DATABASE_NAME);
+    open.onsuccess = () => {
+      const store = open.result.transaction("handover", "readwrite").objectStore("handover");
+      const read = store.get(USER_A);
+      read.onsuccess = () => {
+        store.put({ ...read.result, deviceId: "device-c" }).onsuccess = () => {
+          open.result.close();
+          retargeted.resolve();
+        };
+      };
+    };
+    await retargeted.promise;
+    await expect(loadPendingDeviceHandover(USER_A)).rejects.toThrow();
+
+    await savePendingDeviceHandover(staged);
+    await clearPendingDeviceHandover(USER_A);
+    expect(await loadPendingDeviceHandover(USER_A)).toBeNull();
+    await savePendingDeviceHandover(staged);
+    await wipeKeystore();
+    expect(await loadPendingDeviceHandover(USER_A)).toBeNull();
   });
 
   it("upgrades a v1 database in place without losing stored rows", async () => {

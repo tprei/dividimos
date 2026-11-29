@@ -39,17 +39,19 @@ function decodeBackup(raw: unknown, path: Path) {
   return ok<AccountBackup>({ id, createdAt, generation: generation.value, credentialIdDigest, sealedBundle });
 }
 
-let inventory: { auth: number; read: Promise<AccountBackup[]> } | null = null;
+let inventory: { auth: number; generation: number | undefined; read: Promise<AccountBackup[]> } | null = null;
 let creating: { auth: number; run: Promise<BackupActionResult> } | null = null;
 onAuthGenerationChange(() => {
   inventory = null;
   creating = null;
 });
 
+// Only the active generation's backups are listed, so a new generation is a new inventory.
 function readBackups(): Promise<AccountBackup[]> {
   const auth = getAuthGeneration();
-  if (inventory?.auth === auth) return inventory.read;
-  const slot = { auth, read: rpc("list_account_key_backups", {}, (raw) => arrayOf(raw, [], decodeBackup)) };
+  const generation = useKeyStore.getState().account?.generation;
+  if (inventory?.auth === auth && inventory.generation === generation) return inventory.read;
+  const slot = { auth, generation, read: rpc("list_account_key_backups", {}, (raw) => arrayOf(raw, [], decodeBackup)) };
   inventory = slot;
   slot.read.catch(() => {
     if (inventory === slot) inventory = null;
@@ -59,6 +61,11 @@ function readBackups(): Promise<AccountBackup[]> {
 
 export async function listPasskeyBackups(): Promise<PasskeyBackupSummary[]> {
   return (await readBackups()).map(({ id, createdAt }) => ({ id, createdAt }));
+}
+
+export async function removePasskeyBackup(backupId: string): Promise<void> {
+  await rpcVoid("delete_account_key_backup", { p_id: backupId });
+  inventory = null;
 }
 
 export function createPasskeyBackup(user: { id: string; handle: string }): Promise<BackupActionResult> {
