@@ -193,6 +193,42 @@ function applyGuestClaim(state: GroupLedgerState, fact: DecryptedGuestClaim): vo
   if (validateGuestClaim(state, fact).ok) state.guestClaims.set(fact.guestId, fact.userId);
 }
 
+function cloneState(state: GroupLedgerState, lastSeq: number): GroupLedgerState {
+  return {
+    groupId: state.groupId,
+    lastSeq,
+    members: new Map(state.members),
+    departedUserIds: new Set(state.departedUserIds),
+    expenses: new Map(state.expenses),
+    settlements: new Map(state.settlements),
+    guestOwners: new Map(state.guestOwners),
+    guestClaims: new Map(state.guestClaims),
+    rawNets: new Map(state.rawNets),
+  };
+}
+
+function applyFactInto(state: GroupLedgerState, fact: DecryptedFact): void {
+  if (fact.groupId !== state.groupId) return;
+  switch (fact.kind) {
+    case "expense_version":
+      applyExpenseVersion(state, fact);
+      break;
+    case "settlement":
+      applySettlement(state, fact);
+      break;
+    case "settlement_void":
+      applySettlementVoid(state, fact);
+      break;
+    case "membership":
+      state.members.set(fact.userId, fact.change);
+      if (fact.change === "departed") state.departedUserIds.add(fact.userId);
+      break;
+    case "guest_claim":
+      applyGuestClaim(state, fact);
+      break;
+  }
+}
+
 /**
  * Fold one fact in `seq` order. A seq that does not advance is a programming
  * error in the sync layer, which owns pagination and retries. A fact for
@@ -202,41 +238,27 @@ export function applyFact(state: GroupLedgerState, fact: DecryptedFact): GroupLe
   if (!Number.isSafeInteger(fact.seq) || fact.seq <= state.lastSeq) {
     throw new RangeError(`fact seq ${fact.seq} does not advance folded seq ${state.lastSeq}`);
   }
-  const next: GroupLedgerState = {
-    groupId: state.groupId,
-    lastSeq: fact.seq,
-    members: new Map(state.members),
-    departedUserIds: new Set(state.departedUserIds),
-    expenses: new Map(state.expenses),
-    settlements: new Map(state.settlements),
-    guestOwners: new Map(state.guestOwners),
-    guestClaims: new Map(state.guestClaims),
-    rawNets: new Map(state.rawNets),
-  };
-  if (fact.groupId !== state.groupId) return next;
-  switch (fact.kind) {
-    case "expense_version":
-      applyExpenseVersion(next, fact);
-      break;
-    case "settlement":
-      applySettlement(next, fact);
-      break;
-    case "settlement_void":
-      applySettlementVoid(next, fact);
-      break;
-    case "membership":
-      next.members.set(fact.userId, fact.change);
-      if (fact.change === "departed") next.departedUserIds.add(fact.userId);
-      break;
-    case "guest_claim":
-      applyGuestClaim(next, fact);
-      break;
+  const next = cloneState(state, fact.seq);
+  applyFactInto(next, fact);
+  return next;
+}
+
+/** Fold a page of seq-ascending facts with one state clone instead of one per fact. */
+export function applyFacts(state: GroupLedgerState, facts: readonly DecryptedFact[]): GroupLedgerState {
+  if (facts.length === 0) return state;
+  for (let index = 0; index < facts.length; index++) {
+    const seq = facts[index].seq;
+    if (!Number.isSafeInteger(seq) || seq <= (index === 0 ? state.lastSeq : facts[index - 1].seq)) {
+      throw new RangeError(`fact seq ${seq} does not advance the folded seq`);
+    }
   }
+  const next = cloneState(state, facts[facts.length - 1].seq);
+  for (const fact of facts) applyFactInto(next, fact);
   return next;
 }
 
 export function foldGroupLedger(groupId: string, facts: readonly DecryptedFact[]): GroupLedgerState {
-  return facts.reduce((state, fact) => applyFact(state, fact), emptyGroupLedgerState(groupId));
+  return applyFacts(emptyGroupLedgerState(groupId), facts);
 }
 
 function activeCurrentOf(entry: ExpenseFoldEntry): ExpenseCurrentVersion | null {
