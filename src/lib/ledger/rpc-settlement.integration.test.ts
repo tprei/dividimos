@@ -638,7 +638,7 @@ describe.skipIf(!isIntegrationTestReady)(
         rpcErrorCode(clientGroupCreator, "delete_group", {
           p_group_id: expenseGroupId,
         }),
-      ).resolves.toBe("outstanding_balance");
+      ).resolves.toBe("group_has_history");
 
       await rpcOk<SettlementAck>(clientMember, "record_settlement", {
         p_operation_id: crypto.randomUUID(),

@@ -176,7 +176,7 @@ describe.skipIf(!isIntegrationTestReady)(
       expect(unarchived.archivedAt).toBeNull();
     });
 
-    it("denies archive and unarchive to outsiders, pending invitees, and members with balances, and rejects null group ids", async () => {
+    it("denies archive and unarchive to outsiders and pending invitees, and rejects null group ids", async () => {
       const { groupId } = await createGroup(u1, "Grupo denegado", [u2.id, u3.id]);
       await acceptInvitation(u2, groupId);
 
@@ -201,18 +201,6 @@ describe.skipIf(!isIntegrationTestReady)(
       );
       expect(unarchiveInviteeErr).toBe("not_a_member");
 
-      await createExpense(u1, {
-        groupId,
-        totalCents: 1000,
-        payload: equalSplitPayload([u1.id, u2.id], 1000),
-      });
-
-      const debtorErr = await expectError(c2.rpc("archive_group", { p_group_id: groupId }));
-      expect(debtorErr).toBe("outstanding_balance");
-
-      const creditorErr = await expectError(c1.rpc("archive_group", { p_group_id: groupId }));
-      expect(creditorErr).toBe("outstanding_balance");
-
       const nullArchiveErr = await expectError(
         c1.rpc("archive_group" as never, { p_group_id: null } as never),
       );
@@ -224,7 +212,7 @@ describe.skipIf(!isIntegrationTestReady)(
       expect(nullUnarchiveErr).toBe("invalid_argument");
     });
 
-    it("auto-unarchives a member whose net becomes nonzero and keeps archived one at zero net", async () => {
+    it("keeps members archived when an expense moves their net until they explicitly reopen", async () => {
       const chargedGroupId = await createGroupWithMembers(u1, [u2, u3]);
       await rpc<ArchiveAck>(c2, "archive_group", { p_group_id: chargedGroupId });
 
@@ -235,7 +223,7 @@ describe.skipIf(!isIntegrationTestReady)(
       });
 
       const chargedEntry = await readV2(c2, chargedGroupId);
-      expect(chargedEntry.archivedAt).toBeNull();
+      expect(chargedEntry.archivedAt).not.toBeNull();
 
       const untouchedGroupId = await createGroupWithMembers(u1, [u2, u3]);
       await rpc<ArchiveAck>(c2, "archive_group", { p_group_id: untouchedGroupId });
@@ -248,6 +236,11 @@ describe.skipIf(!isIntegrationTestReady)(
 
       const untouchedEntry = await readV2(c2, untouchedGroupId);
       expect(untouchedEntry.archivedAt).not.toBeNull();
+
+      const reopened = await rpc<ArchiveAck>(c2, "unarchive_group", { p_group_id: chargedGroupId });
+      expect(reopened.archivedAt).toBeNull();
+      const reopenedEntry = await readV2(c2, chargedGroupId);
+      expect(reopenedEntry.archivedAt).toBeNull();
     });
 
     it("keeps a group archived when a message arrives after the archive", async () => {
@@ -278,7 +271,7 @@ describe.skipIf(!isIntegrationTestReady)(
       expect(entry.formerMembers).toEqual([]);
     });
 
-    it("reproduces the production sequence: former-member balances surface, block delete and archive, and clear when the settlement is voided", async () => {
+    it("reproduces the production sequence: former-member balances surface, the latch blocks delete, and archive persists across the void", async () => {
       const groupId = await createGroupWithMembers(u1, [u2]);
 
       const expense = await createExpense(u1, {
@@ -329,11 +322,10 @@ describe.skipIf(!isIntegrationTestReady)(
       expect(entry.financialHistorySharedAt).not.toBeNull();
 
       expect(await expectError(c1.rpc("delete_group", { p_group_id: groupId }))).toBe(
-        "outstanding_balance",
+        "group_has_history",
       );
-      expect(await expectError(c1.rpc("archive_group", { p_group_id: groupId }))).toBe(
-        "outstanding_balance",
-      );
+      const archiveAck = await rpc<ArchiveAck>(c1, "archive_group", { p_group_id: groupId });
+      expect(typeof archiveAck.archivedAt).toBe("string");
 
       await rpc<MutationAck>(c1, "void_settlement", { p_settlement_id: settlement.settlementId });
 
@@ -341,8 +333,8 @@ describe.skipIf(!isIntegrationTestReady)(
       expect(entryAfterVoid.snapshot.balances).toEqual([]);
       expect(entryAfterVoid.formerMembers).toEqual([]);
 
-      const archiveAck = await rpc<ArchiveAck>(c1, "archive_group", { p_group_id: groupId });
-      expect(typeof archiveAck.archivedAt).toBe("string");
+      const reArchiveAck = await rpc<ArchiveAck>(c1, "archive_group", { p_group_id: groupId });
+      expect(reArchiveAck.archivedAt).toBe(archiveAck.archivedAt);
 
       expect(await expectError(c1.rpc("delete_group", { p_group_id: groupId }))).toBe(
         "group_has_history",

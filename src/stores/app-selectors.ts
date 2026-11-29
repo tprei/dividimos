@@ -1,6 +1,6 @@
 import { transfersFromBalances, transfersInvolving } from "@/lib/ledger/transfers";
 import { conversationRow, type ConversationRowData } from "@/lib/conversations";
-import { isGroupArchived } from "@/lib/group-lifecycle";
+import { isGroupArchived, isGroupDisplayedArchived } from "@/lib/group-lifecycle";
 import type { BalanceRow, ExpenseSummary, GroupEvent, GroupSnapshot, LedgerReadStatus, Me, Transfer, UserProfile } from "@/types/ledger";
 import type { ExpenseListState } from "./app-store";
 import type { LedgerErrorCode } from "@/lib/sync/errors";
@@ -298,7 +298,7 @@ export function selectGroupListSections(state: AppState): GroupListSections {
     if (!snapshot || snapshot.group.kind !== "group") continue;
     const member = snapshot.members.find((item) => item.userId === meId);
     if (member?.status !== "accepted") continue;
-    if (isGroupArchived(snapshot)) {
+    if (isGroupDisplayedArchived(snapshot, meId)) {
       archived.push(snapshot);
       if (snapshot.unreadCount > 0) archivedUnreadCount += 1;
     } else {
@@ -516,7 +516,7 @@ export function selectConversationListSections(
         : { snapshot, row: conversationRow(snapshot, meId) };
     entries.set(groupId, entry);
     if (entry.row === null) continue;
-    if (isGroupArchived(snapshot)) {
+    if (isGroupDisplayedArchived(snapshot, meId)) {
       archived.push(entry.row);
       if (entry.row.unreadCount > 0) archivedUnreadCount += 1;
     } else {

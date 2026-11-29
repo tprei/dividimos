@@ -230,7 +230,10 @@ export function ConversationsListContent() {
                   onArchive={() => void changeArchive(row.groupId, true)}
                   onUnarchive={() => void changeArchive(row.groupId, false)}
                 >
-                  <ConversationRow row={row} />
+                  <ConversationRow
+                    row={row}
+                    showArchiveWarning={!archivedView && row.archiveAction === "unarchive"}
+                  />
                 </SwipeableArchiveRow>
               </motion.li>
             ))}

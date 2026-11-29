@@ -318,13 +318,18 @@ describe("selectGroupListSections", () => {
           members: [member(me.id, "accepted")],
           archivedAt: "2026-01-03T00:00:00Z",
         }),
+        g4: snapshot("g4", {
+          members: [member(me.id, "accepted")],
+          archivedAt: "2026-01-04T00:00:00Z",
+          balances: [{ kind: "user", participantId: me.id, netCents: -400 }],
+        }),
       },
-      groupOrder: ["g2", "g1", "g3"],
+      groupOrder: ["g2", "g1", "g4", "g3"],
     });
 
     const sections = selectGroupListSections(useAppStore.getState());
 
-    expect(sections.active.map((s) => s.group.id)).toEqual(["g1"]);
+    expect(sections.active.map((s) => s.group.id)).toEqual(["g1", "g4"]);
     expect(sections.archived.map((s) => s.group.id)).toEqual(["g2", "g3"]);
     expect(sections.archivedUnreadCount).toBe(1);
   });
@@ -709,18 +714,24 @@ describe("selectConversationListSections", () => {
           members: [member(me.id, "accepted")],
           archivedAt: "2026-01-03T00:00:00Z",
         }),
+        dm1: {
+          ...dmSnapshot("dm1"),
+          archivedAt: "2026-01-04T00:00:00Z",
+          balances: [{ kind: "user", participantId: me.id, netCents: 400 }],
+        },
       },
-      groupOrder: ["g1", "g2", "g3"],
+      groupOrder: ["g1", "dm1", "g2", "g3"],
     });
 
     const { active, archived, archivedUnreadCount } = selectConversationListSections(
       useAppStore.getState(),
     );
 
-    expect(active.map((row) => row.groupId)).toEqual(["g1"]);
+    expect(active.map((row) => row.groupId)).toEqual(["g1", "dm1"]);
     expect(archived.map((row) => row.groupId)).toEqual(["g2", "g3"]);
     expect(archivedUnreadCount).toBe(1);
     expect(active[0]?.archiveAction).toBe("archive");
+    expect(active[1]?.archiveAction).toBe("unarchive");
     expect(archived[0]?.archiveAction).toBe("unarchive");
     expect(archived[1]?.archiveAction).toBe("unarchive");
   });
