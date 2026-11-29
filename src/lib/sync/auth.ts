@@ -169,7 +169,7 @@ export function attachAuthListener(
       try {
         await keepLocalKeysOnlyFor(userId);
       } catch (error) {
-        console.error("[auth] keystore wipe failed during an account switch:", error);
+        console.error("[auth] local key and ledger wipe failed during an account switch:", error);
       }
       // Another sign-in or sign-out while the wipe ran owns the session now.
       if (getAuthGeneration() !== auth) return;
