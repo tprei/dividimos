@@ -304,6 +304,31 @@ describe("spending projections", () => {
   });
 });
 
+describe("fold provenance", () => {
+  it("keeps the first version's creation, the head's author and timestamp, and each settlement's time", () => {
+    const money = userMoney({ users: [ALICE, BRUNO], shares: [50, 50], payers: [{ participantIndex: 0, amountCents: 100 }] });
+    const state = foldGroupLedger(GROUP_ID, [
+      membership(1, ALICE, "accepted"),
+      membership(2, BRUNO, "accepted"),
+      { ...versionFact({ seq: 10, money }), createdAt: "2026-11-02T10:01:00Z" },
+      {
+        ...settlementFact({ seq: 11, fromId: BRUNO, toUserId: ALICE, money: { v: 1, amountCents: 50, allowOverpay: false } }),
+        createdAt: "2026-11-02T10:02:00Z",
+      },
+      {
+        ...versionFact({ seq: 12, versionNo: 2, authorId: BRUNO, lifecycle: "deleted", money }),
+        createdAt: "2026-11-02T10:03:00Z",
+      },
+    ]);
+    expect(state.expenses.get(EXPENSE_ID)).toMatchObject({
+      creatorId: ALICE,
+      createdAt: "2026-11-02T10:01:00Z",
+      current: { versionNo: 2, lifecycle: "deleted", authorId: BRUNO, createdAt: "2026-11-02T10:03:00Z" },
+    });
+    expect(state.settlements.get(SETTLEMENT_ID)).toMatchObject({ valid: true, createdAt: "2026-11-02T10:02:00Z" });
+  });
+});
+
 describe("incremental fold", () => {
   it("matches a one-shot fold and rejects seq regressions", () => {
     const facts: DecryptedFact[] = [

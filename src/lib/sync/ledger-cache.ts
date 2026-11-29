@@ -8,7 +8,7 @@ import type { ContentV1 } from "@/lib/ledger/facts/types";
 import { getSupabaseStorageNamespace } from "@/lib/supabase/client";
 import { LedgerError } from "./errors";
 
-export const FOLD_VERSION = 2;
+export const FOLD_VERSION = 3;
 
 export type CachedGroupLedger = {
   foldVersion: number;
