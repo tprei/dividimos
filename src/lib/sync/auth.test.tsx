@@ -66,6 +66,7 @@ vi.mock("./keys", () => ({
 
 const mockWipeKeystore = vi.fn<() => Promise<void>>();
 vi.mock("@/lib/e2ee/keystore", () => ({
+  storedAccountUserIds: async () => [],
   wipeKeystore: () => mockWipeKeystore(),
 }));
 

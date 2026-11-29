@@ -296,6 +296,18 @@ export function exportAccountBundle(userId: string): Promise<Uint8Array | null> 
   });
 }
 
+/** The users whose account bundle this device holds. */
+export function storedAccountUserIds(): Promise<string[]> {
+  return runExclusive(async () => {
+    const database = await connect();
+    const userIds: string[] = [];
+    for (const key of await readAllKeys(database, ACCOUNT_STORE)) {
+      if (typeof key === "string") userIds.push(key);
+    }
+    return userIds;
+  });
+}
+
 async function openSealedEpoch(groupId: string, epoch: number): Promise<Uint8Array | null> {
   const database = await connect();
   const stored: unknown = await readValue(database, EPOCHS_STORE, epochRecordId(groupId, epoch));

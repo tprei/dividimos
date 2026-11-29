@@ -1,13 +1,14 @@
 import { useAppStore } from "@/stores/app-store";
 import { useBillStore } from "@/stores/bill-store";
 import { useKeyStore } from "@/stores/key-store";
-import { wipeKeystore } from "@/lib/e2ee/keystore";
+import { storedAccountUserIds, wipeKeystore } from "@/lib/e2ee/keystore";
 import { archiveCurrentDraft, restoreAccountDraft } from "@/lib/bill-draft-isolation";
 import { forgetAppleAccount, forgetGoogleAccount } from "@/lib/capacitor/auth";
 import { clearPendingSignInName } from "@/lib/pending-sign-in-name";
 import { runBootstrap } from "./bootstrap";
 import {
   advanceAuthGeneration,
+  getAuthGeneration,
   getSupabase,
 } from "./client";
 import { invalidateSyncReads } from "./refresh";
@@ -61,6 +62,17 @@ function wipeKeystoreIgnoringFailures(): void {
   wipeKeystore().catch((error: unknown) => {
     console.error("[auth] keystore wipe failed during sign-out:", error);
   });
+}
+
+/**
+ * A sign-in keeps this device's keys only when they belong to the account
+ * signing in. An empty app store alone (first launch, cleared app data) is
+ * not an account switch and must not cost the device its keys.
+ */
+async function keepLocalKeysOnlyFor(userId: string): Promise<void> {
+  const owners = await storedAccountUserIds();
+  if (owners.length === 1 && owners[0] === userId) return;
+  await wipeKeystore();
 }
 
 function sharedSignOutTeardown(signedOutUserId: string | null): void {
@@ -144,7 +156,6 @@ export function attachAuthListener(
     archiveCurrentDraft(previousUserId);
     useBillStore.getState().reset();
     useKeyStore.getState().reset();
-    wipeKeystoreIgnoringFailures();
     restoreAccountDraft(nextUserId);
     // The archived payload was written to the persist key by hand; pull it into
     // the in-memory store so the first mutation does not overwrite it with the
@@ -152,7 +163,15 @@ export function attachAuthListener(
     void useBillStore.persist.rehydrate();
     useAppStore.getState().reset();
     const userId = nextUserId;
+    const auth = getAuthGeneration();
     void (async () => {
+      try {
+        await keepLocalKeysOnlyFor(userId);
+      } catch (error) {
+        console.error("[auth] keystore wipe failed during an account switch:", error);
+      }
+      // Another sign-in or sign-out while the wipe ran owns the session now.
+      if (getAuthGeneration() !== auth) return;
       try {
         await ensureAccountKeys(userId);
       } catch {
