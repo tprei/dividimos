@@ -886,6 +886,36 @@
       "authenticated": true,
       "note": "Authenticated RPC returning every version of one expense; accepted or invited membership is checked inside the function."
     },
+    "public.ledger_group_metadata_json(p_group_id uuid, p_viewer uuid)": {
+      "anon": false,
+      "authenticated": false,
+      "note": "Internal membership-scoped metadata serializer; never projects financial content."
+    },
+    "public.get_group_ledger_metadata(p_group_id uuid)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Accepted or invited membership is checked before returning group metadata; invited reads are redacted."
+    },
+    "public.bootstrap_ledger()": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Caller-only portfolio metadata for accepted and invited memberships."
+    },
+    "public.get_ledger_expense_context(p_expense_id uuid)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Expense locator scoped to accepted members; returns identifiers only."
+    },
+    "public.get_ledger_settlement_group(p_settlement_id uuid)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Settlement locator scoped to accepted members; returns the group id only."
+    },
+    "public.get_expense_content_versions(p_group_id uuid, p_versions jsonb)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Accepted-membership check before a bounded batch of exact expense-version ciphertexts."
+    },
     "public.next_ledger_seq(p_group_id uuid)": {
       "anon": false,
       "authenticated": false,

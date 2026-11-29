@@ -1,4 +1,30 @@
-import { createGroupArgs, withPg, type TestUser } from "./integration-helpers";
+import { decodeMutationAck } from "@/lib/ledger/decode";
+import type { AppendNewExpenseInput } from "@/lib/sync/ledger-write";
+import {
+  acceptInvitation, createE2eeActor, createGroupArgs, equalSplitPayload, rpcDecoded, withPg, type TestUser,
+} from "./integration-helpers";
+
+export async function createKeyedGroup(input: {
+  owner: TestUser; accepted: TestUser[]; invited?: TestUser[];
+}): Promise<string> {
+  const invitees = [...input.accepted, ...input.invited ?? []].map(({ id }) => id);
+  const args = await createGroupArgs(input.owner, "Viagem", invitees);
+  const { client } = await createE2eeActor(input.owner);
+  const { groupId } = await rpcDecoded(client, "create_group", args, decodeMutationAck);
+  await Promise.all(input.accepted.map((user) => acceptInvitation(user, groupId)));
+  return groupId;
+}
+
+export function lunchExpense(groupId: string, userIds: string[]): AppendNewExpenseInput {
+  return {
+    groupId, expenseId: crypto.randomUUID(), clientId: crypto.randomUUID(), assignmentRoomId: null, receiptAccessKey: null,
+    header: {
+      title: "Almoço", occurredOn: "2026-11-26", expenseType: "single_amount", merchantName: null,
+      totalCents: 1600, serviceFeeBasisPoints: 0, fixedFeeCents: 0,
+    },
+    payload: equalSplitPayload(userIds, 1600),
+  };
+}
 
 export async function createAcceptedGroupBySql(
   creator: TestUser,
