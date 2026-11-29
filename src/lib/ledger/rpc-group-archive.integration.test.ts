@@ -1,5 +1,8 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import { type SupabaseClient } from "@supabase/supabase-js";
+import { decodeMutationAck } from "@/lib/ledger/decode";
+import { decodeGroupLedgerMetadata } from "@/lib/ledger/decode-group-overview";
+import type { Database } from "@/types/database";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import {
   createTestUsers,
@@ -9,7 +12,9 @@ import {
   acceptInvitation,
   createExpense,
   equalSplitPayload,
+  dmArgs,
   expectRpcError,
+  rpcDecoded,
   withPg,
   type TestUser,
 } from "@/test/integration-helpers";
@@ -60,11 +65,6 @@ interface SettlementAck {
   eventId: number | null;
 }
 
-interface DmAck {
-  groupId: string;
-  created: boolean;
-}
-
 async function rpc<T>(
   client: SupabaseClient,
   fn: string,
@@ -110,7 +110,7 @@ describe.skipIf(!isIntegrationTestReady)(
     let u3: TestUser;
     let u4: TestUser;
 
-    let c1: SupabaseClient;
+    let c1: SupabaseClient<Database>;
     let c2: SupabaseClient;
     let c3: SupabaseClient;
     let c4: SupabaseClient;
@@ -163,14 +163,14 @@ describe.skipIf(!isIntegrationTestReady)(
     });
 
     it("archives DMs like groups", async () => {
-      const dm = await rpc<DmAck>(c1, "get_or_create_dm", { p_user_id: u2.id });
+      const dm = await rpcDecoded(c1, "get_or_create_dm", await dmArgs(u1, u2.id), decodeMutationAck);
 
       const ack = await rpc<ArchiveAck>(c1, "archive_group", { p_group_id: dm.groupId });
       expect(typeof ack.archivedAt).toBe("string");
 
-      const entry = await readV2(c1, dm.groupId);
+      const entry = await rpcDecoded(c1, "get_group_ledger_metadata", { p_group_id: dm.groupId }, decodeGroupLedgerMetadata);
       expect(entry.archivedAt).toBe(ack.archivedAt);
-      expect(entry.snapshot.group.kind).toBe("dm");
+      expect(entry.group.kind).toBe("dm");
 
       const unarchived = await rpc<ArchiveAck>(c1, "unarchive_group", { p_group_id: dm.groupId });
       expect(unarchived.archivedAt).toBeNull();

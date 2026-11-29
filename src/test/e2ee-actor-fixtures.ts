@@ -7,10 +7,10 @@ import {
 } from "./integration-helpers";
 
 export async function createKeyedGroup(input: {
-  owner: TestUser; accepted: TestUser[]; invited?: TestUser[];
+  owner: TestUser; accepted: TestUser[]; invited?: TestUser[]; name?: string;
 }): Promise<string> {
   const invitees = [...input.accepted, ...input.invited ?? []].map(({ id }) => id);
-  const args = await createGroupArgs(input.owner, "Viagem", invitees);
+  const args = await createGroupArgs(input.owner, input.name ?? "Viagem", invitees);
   const { client } = await createE2eeActor(input.owner);
   const { groupId } = await rpcDecoded(client, "create_group", args, decodeMutationAck);
   await Promise.all(input.accepted.map((user) => acceptInvitation(user, groupId)));

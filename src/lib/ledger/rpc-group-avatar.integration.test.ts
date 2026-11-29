@@ -1,12 +1,17 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { decodeMutationAck } from "@/lib/ledger/decode";
+import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
+import type { Database } from "@/types/database";
 import { adminClient, isIntegrationTestReady } from "@/test/integration-setup";
 import {
   acceptInvitation,
   authenticateAs,
-  createGroupWithMembers,
+  dmArgs,
   createTestUsers,
   expectRpcError,
+  inviteArgs,
+  rpcDecoded,
   type TestUser,
 } from "@/test/integration-helpers";
 
@@ -23,7 +28,7 @@ describe.skipIf(!isIntegrationTestReady)("group avatar RPCs", () => {
   let member: TestUser;
   let pending: TestUser;
   let outsider: TestUser;
-  let ownerClient: SupabaseClient;
+  let ownerClient: SupabaseClient<Database>;
   let memberClient: SupabaseClient;
   let pendingClient: SupabaseClient;
   let outsiderClient: SupabaseClient;
@@ -35,9 +40,8 @@ describe.skipIf(!isIntegrationTestReady)("group avatar RPCs", () => {
     memberClient = authenticateAs(member);
     pendingClient = authenticateAs(pending);
     outsiderClient = authenticateAs(outsider);
-    groupId = await createGroupWithMembers(owner, [member], "Avatares");
-    const { error } = await ownerClient.rpc("invite_member" as never, { p_group_id: groupId, p_user_id: pending.id } as never);
-    if (error) throw new Error(`invite_member failed: ${error.message}`);
+    groupId = await createKeyedGroup({ owner, accepted: [member], name: "Avatares" });
+    await rpcDecoded(ownerClient, "invite_member", await inviteArgs(owner, groupId, pending.id), decodeMutationAck);
   });
 
   it("keeps setter service-only and protects accepted-member reads", async () => {
@@ -57,7 +61,7 @@ describe.skipIf(!isIntegrationTestReady)("group avatar RPCs", () => {
     expect(both.error?.message).toContain("invalid_argument");
     const invalid = await adminClient.rpc("set_group_avatar" as never, { p_group_id: groupId, p_actor_id: owner.id, p_emoji: "😀", p_photo_id: null } as never);
     expect(invalid.error?.message).toContain("invalid_argument");
-    const dm = await rpc<{ groupId: string }>(ownerClient, "get_or_create_dm", { p_user_id: member.id });
+    const dm = await rpcDecoded(ownerClient, "get_or_create_dm", await dmArgs(owner, member.id), decodeMutationAck);
     const dmSet = await adminClient.rpc("set_group_avatar" as never, { p_group_id: dm.groupId, p_actor_id: owner.id, p_emoji: "🏠", p_photo_id: null } as never);
     expect(dmSet.error?.message).toContain("invalid_operation");
     await acceptInvitation(member, dm.groupId);

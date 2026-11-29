@@ -5,9 +5,12 @@ import type { Database } from "@/types/database";
 import { adminClient, isIntegrationTestReady } from "@/test/integration-setup";
 import {
   authenticateAs,
+  createGroupArgs,
   createTestUsers,
+  expectMembershipDenied,
   expectRpcError,
   withPg,
+  type KeyedCreateArgs,
   type TestUser,
 } from "@/test/integration-helpers";
 
@@ -53,12 +56,14 @@ async function insertRoom(room: {
 describe.skipIf(!isIntegrationTestReady)("deleted account guards", () => {
   let alice: TestUser;
   let deleted: TestUser;
+  let deletedCreate: KeyedCreateArgs;
   let service: SupabaseClient;
 
   beforeAll(async () => {
     if (!adminClient) throw new Error("service role key missing");
     service = adminClient;
     [alice, deleted] = await createTestUsers(2);
+    deletedCreate = await createGroupArgs(deleted, "Grupo novo");
     await withPg(async (pg) => {
       const result = await pg.query(
         "update public.users set deleted_at = now() where id = $1 returning id",
@@ -86,12 +91,10 @@ describe.skipIf(!isIntegrationTestReady)("deleted account guards", () => {
     ).resolves.toBe("account_deleted");
 
     await expect(
-      rpcErrorCode(authed, "bootstrap_overview", {}),
+      rpcErrorCode(authed, "bootstrap_ledger", {}),
     ).resolves.toBe("account_deleted");
 
-    await expect(
-      rpcErrorCode(authed, "create_group", { p_name: "Grupo novo", p_member_ids: [] }),
-    ).resolves.toBe("account_deleted");
+    await expectMembershipDenied(() => authed.rpc("create_group", deletedCreate), "account_deleted", deletedCreate.p_group_id);
   });
 
   it("does not change ordinary unauthenticated and membership denial codes", async () => {
@@ -106,14 +109,11 @@ describe.skipIf(!isIntegrationTestReady)("deleted account guards", () => {
     })) as RpcResult<unknown>;
     expect(anonErase.error?.message).toMatch(/permission denied/i);
 
-    const anonGroup = (await anon.rpc("create_group", {
-      p_name: "Grupo",
-      p_member_ids: [],
-    })) as RpcResult<unknown>;
-    expect(anonGroup.error?.message).toMatch(/permission denied/i);
+    const args = await createGroupArgs(alice, "Grupo");
+    await expectMembershipDenied(() => anon.rpc("create_group", args), /permission denied/i, args.p_group_id);
 
     await expect(
-      rpcErrorCode(authenticateAs(alice), "get_group", { p_group_id: crypto.randomUUID() }),
+      rpcErrorCode(authenticateAs(alice), "get_group_ledger_metadata", { p_group_id: crypto.randomUUID() }),
     ).resolves.toBe("not_a_member");
   });
 

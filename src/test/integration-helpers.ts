@@ -1,10 +1,10 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { Client } from "pg";
-import { afterEach } from "vitest";
+import { afterEach, expect } from "vitest";
 import { toPgBytea } from "@/lib/e2ee/bytes";
 import type { Database } from "@/types/database";
 import type { ValidationResult } from "@/lib/expense-money";
-import { epochProofArgs } from "./e2ee-actor-keyring";
+import { epochProofArgs, type ActorPublicKey } from "./e2ee-actor-keyring";
 import { openE2eeActor, type E2eeActor } from "./e2ee-actor";
 import type { ActorAccountOpenings } from "./e2ee-actor-rpc";
 import type { ExpensePayload, WireIssue } from "@/types/ledger";
@@ -290,14 +290,20 @@ export function createE2eeActor(user: TestUser): Promise<E2eeActor> {
   return actor;
 }
 
-async function newFixtureKeyring(creator: TestUser, input: { groupId: string; memberIds: readonly string[] }) {
+async function fixtureRecipient(recipient: string | ActorPublicKey): Promise<ActorPublicKey | undefined> {
+  if (typeof recipient !== "string") return recipient;
+  const user = fixtureUsers.get(recipient);
+  return user?.onboarded ? (await createE2eeActor(user)).publicKey() : undefined;
+}
+
+async function newFixtureKeyring(
+  creator: TestUser, input: { groupId: string; memberIds: readonly (string | ActorPublicKey)[] },
+) {
   const owner = await createE2eeActor(creator);
-  const members = [...new Set(input.memberIds)].flatMap((id) => {
-    if (id === creator.id) return [];
-    const user = fixtureUsers.get(id);
-    return user?.onboarded ? [user] : [];
-  });
-  const recipients = await Promise.all(members.map(async (user) => (await createE2eeActor(user)).publicKey()));
+  const members = new Map(input.memberIds.map((member) => [typeof member === "string" ? member : member.userId, member]));
+  members.delete(creator.id);
+  const recipients = (await Promise.all([...members.values()].map(fixtureRecipient)))
+    .filter((recipient) => recipient !== undefined);
   const { proof, wraps } = await owner.prepareKeyring({
     groupId: input.groupId, epoch: 1, recipients: [owner.publicKey(), ...recipients],
   });
@@ -311,17 +317,19 @@ export async function createGroupArgs(
 }
 
 export async function dmArgs(
-  actor: TestUser, peerId: string, groupId = crypto.randomUUID(),
+  actor: TestUser, peer: string | ActorPublicKey, groupId = crypto.randomUUID(),
 ): Promise<KeyedDmCreateArgs> {
-  return { ...await newFixtureKeyring(actor, { groupId, memberIds: [peerId] }), p_user_id: peerId };
+  const p_user_id = typeof peer === "string" ? peer : peer.userId;
+  return { ...await newFixtureKeyring(actor, { groupId, memberIds: [peer] }), p_user_id };
 }
 
-export async function inviteArgs(actor: TestUser, groupId: string, userId: string): Promise<KeyedInviteArgs> {
-  const recipient = fixtureUsers.get(userId);
-  const wraps = recipient?.onboarded ? await (await createE2eeActor(actor)).wrapEpochs(groupId, [
-    (await createE2eeActor(recipient)).publicKey(),
-  ]) : [];
-  return { p_group_id: groupId, p_user_id: userId, p_wraps: wraps };
+export async function inviteArgs(
+  actor: TestUser, groupId: string, recipient: string | ActorPublicKey,
+): Promise<KeyedInviteArgs> {
+  const p_user_id = typeof recipient === "string" ? recipient : recipient.userId;
+  const key = await fixtureRecipient(recipient);
+  const wraps = key ? await (await createE2eeActor(actor)).wrapEpochs(groupId, [key]) : [];
+  return { p_group_id: groupId, p_user_id, p_wraps: wraps };
 }
 
 export async function linkArgs(
@@ -521,4 +529,20 @@ export async function expectRpcError(
     throw new Error("Expected RPC to fail, but it succeeded");
   }
   return error.message;
+}
+
+export async function expectMembershipDenied(
+  call: () => PromiseLike<{ data: unknown; error: { message: string } | null }>,
+  message: string | RegExp,
+  groupId: string,
+): Promise<void> {
+  const facts = async () => (await withPg((pg) => pg.query(
+    "SELECT seq, change, user_id FROM public.ledger_membership_facts WHERE group_id = $1 ORDER BY seq", [groupId],
+  ))).rows;
+  const before = await facts();
+  const result = await call();
+  expect(result.data).toBeNull();
+  if (typeof message === "string") expect(result.error?.message).toBe(message);
+  else expect(result.error?.message).toMatch(message);
+  expect(await facts()).toEqual(before);
 }
