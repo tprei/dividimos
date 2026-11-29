@@ -736,6 +736,11 @@
       "authenticated": true,
       "note": "Authenticated RPC; membership and authorization are checked inside the function."
     },
+    "public.revoke_device(p_device_id uuid, p_identity_public_key bytea, p_encryption_public_key bytea, p_endorsement bytea, p_expected_generation integer)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC; device ownership and the expected active key generation are checked inside the function."
+    },
     "public.revoke_guest_claim_token(p_guest_id uuid)": {
       "anon": false,
       "authenticated": true,
