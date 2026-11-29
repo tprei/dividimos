@@ -1,3 +1,4 @@
+import { planRoomFinalize, type HostRoomView, type RoomFinalizePlan } from "@/lib/assignment-room-bill";
 import { generateSymmetricKeyBytes, importAeadKey } from "@/lib/e2ee/aead";
 import { equalBytes, fromBase64Url, fromPgBytea, toBase64Url, toPgBytea } from "@/lib/e2ee/bytes";
 import type { EpochProof } from "@/lib/e2ee/epoch-proof";
@@ -36,7 +37,6 @@ import { createActorKeyring, epochProofArgs, sealActorWraps, type ActorPublicKey
 import { actorProjection, type ActorProjection } from "./e2ee-actor-projection";
 import { createActorReader } from "./e2ee-actor-read";
 import { actorRpcValue, actorRpcVoid, openActorAccount, type ActorAccountOpenings, type ActorSession } from "./e2ee-actor-rpc";
-import { planRoomFinalize, type HostRoomView, type RoomFinalizePlan } from "./e2ee-actor-room";
 import { createActorWriter, type ExpenseWrite, type PreparedActorWrite } from "./e2ee-actor-write";
 
 export type { ActorSession } from "./e2ee-actor-rpc";

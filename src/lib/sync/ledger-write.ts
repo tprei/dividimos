@@ -58,6 +58,7 @@ import {
   syncGroupLedgerThrough,
 } from "@/lib/sync/ledger-read";
 import { currentEpochKey, withCurrentEpoch } from "@/lib/sync/keys";
+import { prepareRoomExpenseVersion } from "@/lib/sync/room-ledger-version";
 import { useKeyStore } from "@/stores/key-store";
 
 export type AppendNewExpenseInput = {
@@ -117,7 +118,7 @@ function assertConfirmed(reason: FactInvalidReason | null | undefined): void {
   if (reason !== null) throw new LedgerError("fact_rejected", { cause: reason });
 }
 
-async function confirmExpenseVersion(sealed: SealedExpenseVersion, ack: ExpenseAppendAck): Promise<ExpenseAppendAck> {
+export async function confirmExpenseVersion(sealed: SealedExpenseVersion, ack: ExpenseAppendAck): Promise<ExpenseAppendAck> {
   if (ack.expenseId !== sealed.expenseId || ack.versionNo !== sealed.versionNo) throw new LedgerError("invalid_wire");
   const { state } = await syncGroupLedgerThrough(sealed.groupId, ack.ledgerVersion);
   const record = state.expenses.get(ack.expenseId)?.versions.find(
@@ -174,7 +175,11 @@ function appendExpenseVersion(input: {
     fact: input.candidate,
     content: input.content,
     append: async () => {
-      const ack = await rpc("append_expense_version", input.args, decodeExpenseAppendAck);
+      const money = input.candidate.money;
+      const roomId = money?.assignmentRoomId;
+      const ack = roomId && money && input.candidate.versionNo > 1
+        ? await prepareRoomExpenseVersion({ roomId, args: input.args, money, content: input.content, auth: input.auth })
+        : await rpc("append_expense_version", input.args, decodeExpenseAppendAck);
       assertWriteSession(input.auth);
       return confirmExpenseVersion(input.sealed, ack);
     },

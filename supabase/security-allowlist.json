@@ -376,6 +376,11 @@
       "authenticated": true,
       "note": "Wrapped room key delivery to the host or an accepted member of the room's existing-group target; entry rules deny removed and blocked callers."
     },
+    "public.get_assignment_room_initial_bill(p_room_id uuid)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Returns the first bill capsule only to the room host while accepted in the expense group; the host needs its slot mapping when signing later versions."
+    },
     "public.get_activity(p_before_id bigint, p_limit integer)": {
       "anon": false,
       "authenticated": true,

@@ -5,7 +5,7 @@ import { deviceLabel } from "@/lib/e2ee/device-label";
 import { type EpochProof, makeEpochProof, verifyEpochProof } from "@/lib/e2ee/epoch-proof";
 import { generateEncryptionKeyPair, hpkeOpen, hpkeSeal } from "@/lib/e2ee/hpke";
 import { generateIdentityKeyPair, sign, verifySignature } from "@/lib/e2ee/identity";
-import { generateSymmetricKeyBytes, importAeadKey } from "@/lib/e2ee/aead";
+import { aeadSeal, generateSymmetricKeyBytes, importAeadKey } from "@/lib/e2ee/aead";
 import {
   advancePin,
   clearPendingDeviceHandover,
@@ -29,6 +29,7 @@ import {
   KEYRING_WRAP_INFO,
   accountBundleBytes,
   endorsementMessage,
+  keyringPayloadBytes,
   keyringWrapAad,
   type KeyringEpochKey,
 } from "@/lib/e2ee/labels";
@@ -876,7 +877,7 @@ function settleRelease(key: string, owner: symbol, next: "done" | "error" | null
   else store.setReshareAction(key, next);
 }
 
-async function storedEpochsForUse(groupId: string, epochs: number[]): Promise<KeyringEpochKey[]> {
+export async function storedEpochsForUse(groupId: string, epochs: number[]): Promise<KeyringEpochKey[]> {
   const auth = getAuthGeneration();
   let evidence: { proofs: EpochProof[] | null; creatorRows: DirectoryKeyRow[] } | undefined;
   const stored: KeyringEpochKey[] = [];
@@ -973,6 +974,8 @@ export type PendingGroupKeyring = {
   groupId: string;
   wraps: WrapInput[];
   proof: EpochProof;
+  encryptionKey: () => Promise<CryptoKey>;
+  sealKeyring: (input: { key: CryptoKey; aad: Uint8Array }) => Promise<Uint8Array>;
   commit: () => Promise<void>;
 };
 
@@ -1004,6 +1007,8 @@ export async function newGroupKeyring(input: {
     groupId: input.groupId,
     wraps,
     proof,
+    encryptionKey: () => importAeadKey(raw),
+    sealKeyring: ({ key, aad }) => aeadSeal(key, keyringPayloadBytes(input.groupId, [{ epoch: 1, key: raw }]), aad),
     commit: () => commitEpoch({ groupId: input.groupId, epoch: 1, raw, auth }),
   };
 }
@@ -1188,13 +1193,22 @@ export async function adoptInviteKeyring(input: {
   sealed: Uint8Array;
   isCurrent?: () => boolean;
 }): Promise<void> {
+  return adoptGroupKeyring(input, () => openInviteKeyring(input.groupId, input.linkKey, input.sealed));
+}
+
+export async function adoptGroupKeyring(
+  input: { groupId: string; currentEpoch: number; isCurrent?: () => boolean },
+  open: () => Promise<KeyringEpochKey[]>,
+): Promise<void> {
   const auth = getAuthGeneration();
   const isCurrent = () => getAuthGeneration() === auth && input.isCurrent?.() !== false;
   const account = await unlockedAccount();
   if (!isCurrent()) return;
-  const epochs = await openInviteKeyring(input.groupId, input.linkKey, input.sealed);
+  const epochs = await open();
   if (!isCurrent()) return;
-  if (epochs.length !== input.currentEpoch) throw new LedgerError("stale_epoch");
+  if (epochs.length !== input.currentEpoch || epochs.some(({ epoch }, index) => epoch !== index + 1)) {
+    throw new LedgerError("stale_epoch");
+  }
   const missing: KeyringEpochKey[] = [];
   for (const entry of epochs) {
     if (!(await loadEpochKeyBytes({ groupId: input.groupId, epoch: entry.epoch }))) missing.push(entry);

@@ -1,0 +1,142 @@
+import { buildAssignmentExpense } from "@/lib/assignment-room-money";
+import type { RoomBillIndex } from "@/lib/e2ee/room-bill";
+import { allocateByWeights, allocateEvenly, computeServiceFeeCents } from "@/lib/expense-money";
+import type { RoomFinalizationParticipant } from "@/lib/ledger/decode-assignment-room";
+import { buildFactPayloads, checkContentAgainstMoney } from "@/lib/ledger/facts/build";
+import type { ContentV1, MoneyV1, ParticipantV1 } from "@/lib/ledger/facts/types";
+import { LedgerError } from "@/lib/sync/errors";
+import type { AssignmentBillBreakdown, AssignmentRoomView } from "@/types/assignment-room";
+import type { ExpenseHeader, ExpensePayload, ExpensePayerPayload, ExpenseStatus, UserProfile } from "@/types/ledger";
+
+export type HostRoomView = Extract<AssignmentRoomView, { role: "host" }>;
+type RoomBinding = { roomParticipantId: string; kind: "user" | "guest"; participantId: string };
+type RoomBillProjection = { bill: AssignmentBillBreakdown; participantIndexes: RoomBillIndex[] };
+export type RoomFinalizePlan = RoomBillProjection & {
+  header: ExpenseHeader;
+  payload: ExpensePayload;
+  bindings: RoomBinding[];
+  money: MoneyV1;
+  content: ContentV1;
+};
+
+function participantKey(participant: ParticipantV1): string {
+  return participant.kind === "user" ? `user:${participant.userId}` : `guest:${participant.guestId}`;
+}
+
+function projectedItems(content: ContentV1) {
+  return content.items.map(({ icon, ...item }) => icon === null ? item : { ...item, icon });
+}
+
+export function projectRoomBill(input: {
+  money: MoneyV1;
+  content: ContentV1;
+  versionNo: number;
+  lifecycle: ExpenseStatus;
+  profiles: readonly UserProfile[];
+  original?: { money: MoneyV1; projection: RoomBillProjection };
+}): RoomBillProjection {
+  const { content, money, original } = input;
+  const header = { status: input.lifecycle, versionNo: input.versionNo, title: content.title, occurredOn: content.occurredOn };
+  if (input.lifecycle === "deleted") return {
+    bill: { ...header, items: [], itemAssignments: null, participants: [], shares: [], payers: [], totalCents: 0,
+      serviceFeeBasisPoints: 0, fixedFeeCents: 0 },
+    participantIndexes: [],
+  };
+  if (!checkContentAgainstMoney(content, money)) throw new LedgerError("invalid_payload");
+  const originalIndexes = new Map(original?.projection.participantIndexes.map(({ roomParticipantId, index }) => {
+    const participant = original.money.participants[index];
+    if (!participant) throw new LedgerError("invalid_wire");
+    return [participantKey(participant), { roomParticipantId, profile: original.projection.bill.participants[index] }];
+  }));
+  const profiles = new Map(input.profiles.map((user) => [user.id, user]));
+  const participantIndexes: RoomBillIndex[] = [];
+  const participants = money.participants.map((participant, participantIndex) => {
+    const previous = originalIndexes.get(participantKey(participant));
+    if (previous) participantIndexes.push({ roomParticipantId: previous.roomParticipantId, index: participantIndex });
+    const profile = participant.kind === "user" ? profiles.get(participant.userId) : undefined;
+    const displayName = participant.kind === "guest" ? participant.displayName : previous?.profile.displayName ?? profile?.name;
+    if (displayName === undefined) throw new LedgerError("invalid_wire");
+    return {
+      participantIndex,
+      displayName,
+      avatarUrl: previous?.profile.avatarUrl ?? profile?.avatarUrl ?? null,
+      isGuest: participant.kind === "guest",
+    };
+  });
+  return {
+    bill: { ...header, items: projectedItems(content),
+      itemAssignments: content.itemAssignments, participants, shares: money.shares, payers: money.payers,
+      totalCents: money.totalCents, serviceFeeBasisPoints: content.serviceFeeBasisPoints, fixedFeeCents: content.fixedFeeCents },
+    participantIndexes,
+  };
+}
+
+export function canonicalRoomPayload(payload: ExpensePayload, header: ExpenseHeader): ExpensePayload {
+  const users: number[] = [];
+  const guests: number[] = [];
+  payload.participants.forEach(({ kind }, index) => (kind === "user" ? users : guests).push(index));
+  const order = [...users, ...guests];
+  if (order.every((index, position) => index === position)) return payload;
+  const indexes = new Array<number>(order.length);
+  order.forEach((index, position) => { indexes[index] = position; });
+  const itemShares = order.map(() => 0);
+  const itemAssignments = payload.itemAssignments?.map((row) => {
+    const participantIndex = indexes[row.participantIndex];
+    itemShares[participantIndex] += row.amountCents;
+    return { ...row, participantIndex };
+  }) ?? null;
+  const service = computeServiceFeeCents(itemShares.reduce((sum, cents) => sum + cents, 0), header.serviceFeeBasisPoints);
+  const feeShares = service.ok ? allocateByWeights(service.value, itemShares) : service;
+  const fixedShares = allocateEvenly(header.fixedFeeCents, order.length);
+  if (!feeShares.ok || !fixedShares.ok) throw new LedgerError("invalid_payload");
+  return {
+    ...payload, itemAssignments, participants: order.map((index) => payload.participants[index]),
+    payers: payload.payers.map((row) => ({ ...row, participantIndex: indexes[row.participantIndex] })),
+    shares: itemShares.map((cents, index) => cents + feeShares.value[index] + fixedShares.value[index]),
+  };
+}
+
+export function planRoomFinalize(
+  view: HostRoomView,
+  routes: readonly RoomFinalizationParticipant[],
+  payers: readonly ExpensePayerPayload[],
+): RoomFinalizePlan {
+  const bindings = routes.map(({ roomParticipantId, userId }): RoomBinding => {
+    if (userId !== null) return { roomParticipantId, kind: "user", participantId: userId };
+    return { roomParticipantId, kind: "guest", participantId: crypto.randomUUID() };
+  }).sort((a, b) => a.roomParticipantId < b.roomParticipantId ? -1 : 1);
+  const active = view.room.participants.filter(({ removed }) => !removed);
+  const byRoomId = new Map(bindings.map((binding) => [binding.roomParticipantId, binding]));
+  if (byRoomId.size !== routes.length || active.length !== routes.length) throw new LedgerError("stale_version");
+  const roomSlots = new Map(active.map((slot) => [slot.id, slot]));
+  const participantRefs = active.map(({ id, displayName }) => {
+    const binding = byRoomId.get(id);
+    if (!binding) throw new LedgerError("stale_version");
+    return { participantId: id, ref: binding.kind === "user"
+      ? { kind: "user" as const, userId: binding.participantId }
+      : { kind: "guest" as const, guestId: binding.participantId, displayName } };
+  });
+  const built = buildAssignmentExpense({ ...view, participantRefs }, payers);
+  if (!built.ok) throw new LedgerError("invalid_payload", { cause: built.issue });
+  const { title, occurredOn, totalCents, serviceFeeBasisPoints, fixedFeeCents } = view.room;
+  const header: ExpenseHeader = { title, merchantName: null, occurredOn, expenseType: "itemized", totalCents,
+    serviceFeeBasisPoints, fixedFeeCents };
+  const payload = canonicalRoomPayload(built.value, header);
+  const facts = buildFactPayloads({ header, payload, assignmentRoomId: view.room.id,
+    mintGuestId: () => { throw new LedgerError("invalid_payload"); } });
+  if (!facts.ok) throw new LedgerError("invalid_payload", { cause: facts.issue });
+  const { money, content } = facts.value;
+  if (!checkContentAgainstMoney(content, money)) throw new LedgerError("invalid_payload");
+  const slotsByParticipant = new Map(bindings.map((binding) => [`${binding.kind}:${binding.participantId}`, binding.roomParticipantId]));
+  const participantIndexes: RoomBillIndex[] = [];
+  const participants = money.participants.map((participant, participantIndex) => {
+    const slot = roomSlots.get(slotsByParticipant.get(participantKey(participant)) ?? "");
+    if (!slot) throw new LedgerError("invalid_payload");
+    participantIndexes.push({ roomParticipantId: slot.id, index: participantIndex });
+    return { participantIndex, displayName: slot.displayName, avatarUrl: slot.avatarUrl, isGuest: participant.kind === "guest" };
+  });
+  const bill: AssignmentBillBreakdown = { status: "active", versionNo: 1, title: content.title, occurredOn: content.occurredOn,
+    participants, items: projectedItems(content), itemAssignments: content.itemAssignments, shares: money.shares,
+    payers: money.payers, totalCents: money.totalCents, serviceFeeBasisPoints, fixedFeeCents };
+  return { header, payload, bindings, money, content, bill, participantIndexes };
+}
