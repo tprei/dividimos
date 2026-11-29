@@ -471,6 +471,20 @@ describe("ledger-write", () => {
     expect(await verifyExpenseChain([v1, v2])).toBe(true);
   });
 
+  it("refuses to restore an active expense before preparing or staging a version", async () => {
+    await seedExpenseAtVersion1();
+    vi.mocked(rpc).mockClear();
+    vi.mocked(currentEpochKey).mockClear();
+    vi.mocked(publishLedgerOverlay).mockClear();
+
+    await expect(appendExpenseRestore({ expenseId: EXPENSE, groupId: GROUP }))
+      .rejects.toMatchObject({ code: "expense_not_deleted" });
+
+    expect(currentEpochKey).not.toHaveBeenCalled();
+    expect(publishLedgerOverlay).not.toHaveBeenCalled();
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
   it("restore reuses the deleted money byte-equal under lifecycle active", async () => {
     await seedExpenseAtVersion1();
     const entry = state.expenses.get(EXPENSE);

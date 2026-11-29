@@ -520,6 +520,9 @@ async function appendLifecycleVersion(input: {
   const account = accountOrThrow();
   const ledger = await freshState(input.groupId);
   const { current, lastVersionNo } = currentEntry(ledger.state, input.expenseId);
+  if (input.lifecycle === "active" && current.lifecycle !== "deleted") {
+    throw new LedgerError("expense_not_deleted");
+  }
   const money = carryOverMoney(current);
   assertWriteSession(auth);
   const { epoch, key } = await currentEpochKey(input.groupId);
