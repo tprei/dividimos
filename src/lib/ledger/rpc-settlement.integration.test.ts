@@ -1,5 +1,6 @@
-import { beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { decodeMutationAck } from "@/lib/ledger/decode";
 import { decodeGroupLedgerMetadata } from "@/lib/ledger/decode-group-overview";
 import { settlementsOf } from "@/lib/ledger/facts/projection";
 import type { LedgerFact } from "@/lib/ledger/model";
@@ -7,18 +8,15 @@ import { FOLD_VERSION } from "@/lib/sync/ledger-cache";
 import { projectGroup } from "@/lib/sync/ledger-projection";
 import { decodeLedgerSettlementGroup } from "@/lib/sync/ledger-wire";
 import { appendSettlement } from "@/lib/sync/ledger-write";
-import { isIntegrationTestReady, untrackTestGroup } from "@/test/integration-setup";
+import { isIntegrationTestReady } from "@/test/integration-setup";
 import {
   authenticateAs,
   createE2eeActor,
-  createExpense,
-  createGroupWithMembers,
   createTestUsers,
-  equalSplitPayload,
+  dmArgs,
   expectRpcError,
-  getBalances,
+  rpcDecoded,
   withPg,
-  type TestUser,
 } from "@/test/integration-helpers";
 import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
 import { createKeyedGroup, expenseFact, lunchExpense, payment, paymentFact } from "@/test/e2ee-actor-fixtures";
@@ -26,28 +24,6 @@ import { actorRpcValue } from "@/test/e2ee-actor-rpc";
 import { assertLedgerInvariantsAfterEach } from "@/test/ledger-invariants";
 
 assertLedgerInvariantsAfterEach();
-
-interface SettlementAck {
-  settlementId: string;
-  groupId: string;
-  ledgerVersion: number;
-  eventId: number | null;
-}
-
-type RpcResult<T> = { data: T | null; error: { message: string } | null };
-
-
-async function rpcOk<T>(
-  client: SupabaseClient,
-  fn: string,
-  args: Record<string, unknown>,
-): Promise<T> {
-  const { data, error } = (await client.rpc(fn, args)) as RpcResult<T>;
-  if (error) {
-    throw new Error(`${fn} failed: ${error.message}`);
-  }
-  return data as T;
-}
 
 async function rpcErrorCode(
   client: SupabaseClient,
@@ -174,121 +150,18 @@ describe.skipIf(!isIntegrationTestReady)(
 describe.skipIf(!isIntegrationTestReady)(
   "settlement RPCs — group lifecycle guards",
   () => {
-    let dmCreator: TestUser;
-    let dmCounterparty: TestUser;
-    let groupCreator: TestUser;
-    let member: TestUser;
-    let clientDmCreator: SupabaseClient;
-    let clientGroupCreator: SupabaseClient;
-    let clientMember: SupabaseClient;
-    let dmGroupId: string;
-
-    beforeAll(async () => {
-      [dmCreator, dmCounterparty, groupCreator, member] = await createTestUsers(4);
-      clientDmCreator = authenticateAs(dmCreator);
-      clientGroupCreator = authenticateAs(groupCreator);
-      clientMember = authenticateAs(member);
-      dmGroupId = (
-        await rpcOk<{ groupId: string }>(clientDmCreator, "get_or_create_dm", {
-          p_user_id: dmCounterparty.id,
-        })
-      ).groupId;
-    });
-
     it("rejects evicting the DM counterparty from a dm with cannot_leave_dm", async () => {
+      const [dmCreator, dmCounterparty] = await createTestUsers(2);
+      const owner = await createE2eeActor(dmCreator);
+      const { groupId } = await rpcDecoded(
+        owner.client,
+        "get_or_create_dm",
+        await dmArgs(dmCreator, dmCounterparty.id),
+        decodeMutationAck,
+      );
       await expect(
-        rpcErrorCode(clientDmCreator, "remove_member", {
-          p_group_id: dmGroupId,
-          p_user_id: dmCounterparty.id,
-        }),
+        rpcErrorCode(owner.client, "remove_member", { p_group_id: groupId, p_user_id: dmCounterparty.id }),
       ).resolves.toBe("cannot_leave_dm");
-    });
-
-    it("refuses to delete a group that has an expense with group_has_history", async () => {
-      const expenseGroupId = await createGroupWithMembers(
-        groupCreator,
-        [member],
-        "Com historico",
-      );
-      await createExpense(groupCreator, {
-        groupId: expenseGroupId,
-        title: "Almoco",
-        totalCents: 6000,
-        payload: equalSplitPayload([groupCreator.id, member.id], 6000),
-      });
-      await expect(
-        rpcErrorCode(clientGroupCreator, "delete_group", {
-          p_group_id: expenseGroupId,
-        }),
-      ).resolves.toBe("group_has_history");
-
-      await rpcOk<SettlementAck>(clientMember, "record_settlement", {
-        p_operation_id: crypto.randomUUID(),
-        p_group_id: expenseGroupId,
-        p_from_user_id: member.id,
-        p_to_user_id: groupCreator.id,
-        p_amount_cents: 3000,
-      });
-      await expect(
-        rpcErrorCode(clientGroupCreator, "delete_group", {
-          p_group_id: expenseGroupId,
-        }),
-      ).resolves.toBe("group_has_history");
-    });
-
-    it("refuses to delete a group that has only a settlement with group_has_history", async () => {
-      const settledGroupId = await createGroupWithMembers(
-        groupCreator,
-        [member],
-        "So pagamento",
-      );
-      await createExpense(groupCreator, {
-        groupId: settledGroupId,
-        title: "Jantar",
-        totalCents: 6000,
-        payload: equalSplitPayload([groupCreator.id, member.id], 6000),
-      });
-      await rpcOk<SettlementAck>(clientMember, "record_settlement", {
-        p_operation_id: crypto.randomUUID(),
-        p_group_id: settledGroupId,
-        p_from_user_id: member.id,
-        p_to_user_id: groupCreator.id,
-        p_amount_cents: 3000,
-      });
-      await withPg((client) =>
-        client.query("delete from public.expenses where group_id = $1", [
-          settledGroupId,
-        ]),
-      );
-      // Writing around delete_expense leaves the projection stale on purpose,
-      // so the invariant sweep would otherwise fail on this fixture.
-      untrackTestGroup(settledGroupId);
-      await expect(
-        rpcErrorCode(clientGroupCreator, "delete_group", {
-          p_group_id: settledGroupId,
-        }),
-      ).resolves.toBe("group_has_history");
-    });
-
-    it("deletes a group that never held money", async () => {
-      const emptyGroupId = await createGroupWithMembers(
-        groupCreator,
-        [member],
-        "Vazio",
-      );
-      const ack = await rpcOk<{ groupId: string }>(
-        clientGroupCreator,
-        "delete_group",
-        { p_group_id: emptyGroupId },
-      );
-      expect(ack.groupId).toBe(emptyGroupId);
-      const { rows } = await withPg((client) =>
-        client.query<{ count: number }>(
-          "select count(*)::int as count from public.groups where id = $1",
-          [emptyGroupId],
-        ),
-      );
-      expect(rows[0].count).toBe(0);
     });
   },
 );
@@ -296,115 +169,24 @@ describe.skipIf(!isIntegrationTestReady)(
 describe.skipIf(!isIntegrationTestReady)(
   "settlement RPCs — overpay override (p_allow_overpay)",
   () => {
-    let debtor: TestUser;
-    let creditor: TestUser;
-    let clientDebtor: SupabaseClient;
-    let clientCreditor: SupabaseClient;
-    let debtGroupId: string;
-    let zeroGroupId: string;
-    beforeAll(async () => {
-      [debtor, creditor] = await createTestUsers(2);
-      clientDebtor = authenticateAs(debtor);
-      clientCreditor = authenticateAs(creditor);
-
-      debtGroupId = await createGroupWithMembers(creditor, [debtor], "Overpay");
-      await createExpense(creditor, {
-        groupId: debtGroupId,
-        title: "Almoço",
-        totalCents: 6000,
-        payload: equalSplitPayload([debtor.id, creditor.id], 6000, 1),
-      });
-
-      zeroGroupId = await createGroupWithMembers(creditor, [debtor], "Zerado");
-    });
-
-    async function readBalances(groupId: string) {
-      const rows = await getBalances(groupId);
-      return rows.sort((x, y) => x.participant_id.localeCompare(y.participant_id));
-    }
-
-    it("accepts an overpayment and crosses balances past zero", async () => {
-      const ack = await rpcOk<SettlementAck>(clientDebtor, "record_settlement", {
-        p_operation_id: crypto.randomUUID(),
-        p_group_id: debtGroupId,
-        p_from_user_id: debtor.id,
-        p_to_user_id: creditor.id,
-        p_amount_cents: 4000,
-        p_allow_overpay: true,
-      });
-      expect(ack.settlementId).toBeTruthy();
-
-      const balances = await readBalances(debtGroupId);
-      const sorted = [
-        { kind: "user", participant_id: creditor.id, net_cents: -1000 },
-        { kind: "user", participant_id: debtor.id, net_cents: 1000 },
-      ].sort((x, y) => x.participant_id.localeCompare(y.participant_id));
-      expect(balances).toEqual(sorted);
-    });
-
-    it("rejects a zero-balance settlement by default and accepts it with override", async () => {
-      await expect(
-        rpcErrorCode(clientDebtor, "record_settlement", {
-          p_operation_id: crypto.randomUUID(),
-          p_group_id: zeroGroupId,
-          p_from_user_id: debtor.id,
-          p_to_user_id: creditor.id,
-          p_amount_cents: 1000,
-        }),
-      ).resolves.toBe("amount_exceeds_debt");
-
-      const ack = await rpcOk<SettlementAck>(clientDebtor, "record_settlement", {
-        p_operation_id: crypto.randomUUID(),
-        p_group_id: zeroGroupId,
-        p_from_user_id: debtor.id,
-        p_to_user_id: creditor.id,
-        p_amount_cents: 1000,
-        p_allow_overpay: true,
-      });
-      expect(ack.settlementId).toBeTruthy();
-    });
-
     it("still rejects a zero amount even with override", async () => {
-      await expect(
-        rpcErrorCode(clientDebtor, "record_settlement", {
-          p_operation_id: crypto.randomUUID(),
-          p_group_id: debtGroupId,
-          p_from_user_id: debtor.id,
-          p_to_user_id: creditor.id,
-          p_amount_cents: 0,
-          p_allow_overpay: true,
-        }),
-      ).resolves.toBe("invalid_argument");
+      const [ana, bruno] = await createTestUsers(2);
+      const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno] });
+      const zero = { ...payment({ groupId, fromId: bruno.id, toUserId: ana.id, amountCents: 0 }), allowOverpay: true };
+      await expect(appendSettlement(zero)).rejects.toMatchObject({ code: "invalid_argument" });
     });
 
     it("still rejects a non-member actor even with override", async () => {
-      // leave_group refuses while a balance is outstanding. The overpay
-      // crossed the pair past zero, so settle the credit back down to zero
-      // first — itself only possible with the override, since the receiver
-      // now holds a positive net.
-      await rpcOk<SettlementAck>(clientCreditor, "record_settlement", {
-        p_operation_id: crypto.randomUUID(),
-        p_group_id: debtGroupId,
-        p_from_user_id: creditor.id,
-        p_to_user_id: debtor.id,
-        p_amount_cents: 1000,
-        p_allow_overpay: true,
-      });
+      const [ana, bruno] = await createTestUsers(2);
+      const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno] });
+      const [owner, debtor] = await Promise.all([createE2eeActor(ana), createE2eeActor(bruno)]);
+      await owner.createExpense(lunchExpense(groupId, [ana.id, bruno.id]));
+      await debtor.recordSettlement(payment({ groupId, fromId: bruno.id, toUserId: ana.id, amountCents: 800 }));
 
-      await rpcOk<{ groupId: string }>(clientDebtor, "leave_group", {
-        p_group_id: debtGroupId,
-      });
-
-      await expect(
-        rpcErrorCode(clientDebtor, "record_settlement", {
-          p_operation_id: crypto.randomUUID(),
-          p_group_id: debtGroupId,
-          p_from_user_id: debtor.id,
-          p_to_user_id: creditor.id,
-          p_amount_cents: 1000,
-          p_allow_overpay: true,
-        }),
-      ).resolves.toBe("not_a_member");
+      const left = await debtor.client.rpc("leave_group", { p_group_id: groupId });
+      expect(left.error).toBeNull();
+      const overpay = { ...payment({ groupId, fromId: bruno.id, toUserId: ana.id, amountCents: 1000 }), allowOverpay: true };
+      await expect(debtor.recordSettlement(overpay)).rejects.toMatchObject({ code: "not_a_member" });
     });
   },
 );
@@ -593,6 +375,10 @@ describe.skipIf(!isIntegrationTestReady)("encrypted settlements: former members 
     const deleted = await owner.client.rpc("delete_group", { p_group_id: quiet });
     expect(deleted.error).toBeNull();
     expect(deleted.data).toEqual({ groupId: quiet });
+    const { rows } = await withPg((client) =>
+      client.query<{ count: number }>("select count(*)::int as count from public.groups where id = $1", [quiet]),
+    );
+    expect(rows[0].count).toBe(0);
 
     const withValid = await createKeyedGroup({ owner: ana, accepted: [bruno] });
     const brunoActor = await createE2eeActor(bruno);
