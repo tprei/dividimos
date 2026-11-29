@@ -2169,6 +2169,12 @@ export type Database = {
         }
         Returns: Json
       }
+      assert_dm_open: {
+        Args: {
+          p_group_id: string
+        }
+        Returns: undefined
+      }
       assert_dm_pair_allowed: {
         Args: {
           p_group_id: string
