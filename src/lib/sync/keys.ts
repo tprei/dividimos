@@ -37,9 +37,10 @@ import {
   keyringWrapAad,
   type KeyringEpochKey,
 } from "@/lib/e2ee/labels";
+import { safetyCode } from "@/lib/e2ee/safety-code";
 import { detectE2eeSupport } from "@/lib/e2ee/support";
 import { decodeDirectoryKeyRows, type DirectoryKeyRow } from "@/lib/sync/ledger-wire";
-import { type ChangedIdentity, useKeyStore } from "@/stores/key-store";
+import { type ChangedIdentity, type ReshareTarget, reshareKey, useKeyStore } from "@/stores/key-store";
 import { getAuthGeneration, getSupabase, rpc, rpcVoid } from "./client";
 import { LedgerError } from "./errors";
 import { forgetClaimTokensSealedBefore } from "@/lib/claim-token-cache";
@@ -453,6 +454,7 @@ export async function syncKeyrings(): Promise<void> {
   useKeyStore.getState().setLockedGroupIds(lockedGroupIds);
   useKeyStore.getState().setRotationRequiredGroupIds(rotationRequiredGroupIds);
   useKeyStore.getState().setPendingReshares(pendingReshares);
+  reconcileReshareActions(new Set(state.pending.map((entry) => reshareKey(entry))));
 }
 
 let broadcastSync: Promise<void> | null = null;
@@ -524,12 +526,21 @@ export function rememberContactKey(userId: string, key: ActiveAccountKey | null)
 }
 
 export async function identitiesFor(userIds: string[]): Promise<Map<string, IdentityView>> {
+  const unique = [...new Set(userIds)];
+  if (unique.length === 0) return new Map<string, IdentityView>();
+  const auth = getAuthGeneration();
+  return identityViews(unique, await fetchDirectoryRows(unique), auth);
+}
+
+async function identityViews(
+  unique: readonly string[],
+  serverRows: readonly DirectoryKeyRow[],
+  auth: number,
+): Promise<Map<string, IdentityView>> {
   const views = new Map<string, IdentityView>();
   const changed: Record<string, ChangedIdentity> = {};
-  const unique = [...new Set(userIds)];
-  if (unique.length === 0) return views;
-  const auth = getAuthGeneration();
-  const rows = await fetchDirectoryRows(unique);
+  const cleared = new Set<string>();
+  const rows = [...serverRows];
   for (const userId of unique) {
     const remembered = contactKeys.get(userId);
     if (remembered?.auth === auth && !rows.some((row) => row.userId === userId)) rows.push(remembered.row);
@@ -590,46 +601,124 @@ export async function identitiesFor(userIds: string[]): Promise<Map<string, Iden
       newerUntrusted: untrustedActive ? { generation: active.generation } : null,
     });
     if (untrustedActive) changed[userId] = { generation: active.generation, endorsed: false };
+    else if (pin && newPin) cleared.add(userId);
   }
-  if (getAuthGeneration() === auth && Object.keys(changed).length > 0) {
+  if (getAuthGeneration() === auth && (Object.keys(changed).length > 0 || cleared.size > 0)) {
     const store = useKeyStore.getState();
-    store.setChangedIdentities({ ...store.changedIdentities, ...changed });
+    const next = Object.entries({ ...store.changedIdentities, ...changed });
+    store.setChangedIdentities(Object.fromEntries(next.filter(([userId]) => !cleared.has(userId))));
   }
   return views;
 }
 
-export async function releaseReshare(input: {
-  groupId: string;
-  userId: string;
-  generation: number;
-}): Promise<void> {
+export async function refreshKeyringIdentities(userIds: string[]): Promise<void> {
+  const self = useKeyStore.getState().account?.userId;
+  const others = userIds.filter((userId) => userId !== self);
+  if (others.length === 0) return;
+  await identitiesFor(others);
+}
+
+export async function contactSecurityCode(userId: string): Promise<{ code: string; changed: boolean }> {
+  const account = await unlockedAccount();
+  const auth = getAuthGeneration();
+  const rows = await fetchDirectoryRows([userId]);
+  const active = rows.find((row) => row.userId === userId && row.supersededAt === null);
+  const view = (await identityViews([userId], rows, auth)).get(userId);
+  if (getAuthGeneration() !== auth) throw new LedgerError("unauthenticated");
+  if (!active || !view) throw new LedgerError("recipient_has_no_keys");
+  const code = await safetyCode({
+    userA: account.userId,
+    identityA: account.identityPublicRaw,
+    userB: userId,
+    identityB: fromPgBytea(active.identityPublicKey),
+  });
+  const changed = view.newerUntrusted !== null || useKeyStore.getState().changedIdentities[userId] !== undefined;
+  return { code, changed };
+}
+
+// A done release survives the reconciliation that first confirms its absence and clears on the next one.
+const absentDone = new Set<string>();
+
+function reconcileReshareActions(pendingKeys: ReadonlySet<string>): void {
+  const { reshareActions, clearReshareAction } = useKeyStore.getState();
+  for (const key of absentDone) {
+    if (reshareActions[key] !== "done") absentDone.delete(key);
+  }
+  for (const [key, action] of Object.entries(reshareActions)) {
+    if (action === "busy" || pendingKeys.has(key)) continue;
+    if (action === "done" && !absentDone.has(key)) {
+      absentDone.add(key);
+      continue;
+    }
+    absentDone.delete(key);
+    clearReshareAction(key);
+  }
+}
+
+const releaseOwners = new Map<string, symbol>();
+
+type ReleaseOutcome = "released" | "obsolete" | "stale" | "failed";
+
+export async function releaseReshare(input: ReshareTarget): Promise<void> {
+  const key = reshareKey(input);
+  const current = useKeyStore.getState().reshareActions[key];
+  if (current === "busy" || current === "done") return;
+  const owner = Symbol(key);
+  releaseOwners.set(key, owner);
+  useKeyStore.getState().setReshareAction(key, "busy");
+  const auth = getAuthGeneration();
+  const outcome = await fulfillReshare(input, auth).catch((error: unknown): ReleaseOutcome => {
+    if (getAuthGeneration() !== auth) return "stale";
+    console.error("[keyring] releasing a reshare failed:", error);
+    return "failed";
+  });
+  if (outcome === "released") settleRelease(key, owner, "done");
+  else if (outcome === "failed") settleRelease(key, owner, "error");
+  else settleRelease(key, owner, null);
+  if (outcome === "released" || outcome === "obsolete") {
+    await syncKeyrings().catch((error: unknown) => {
+      console.error("[keyring] refreshing after a reshare failed:", error);
+    });
+  }
+}
+
+async function fulfillReshare(input: ReshareTarget, auth: number): Promise<ReleaseOutcome> {
   const currentEpoch = currentEpochs.get(input.groupId);
   if (currentEpoch === undefined) throw new LedgerError("group_locked");
-  const auth = getAuthGeneration();
   const rows = await fetchDirectoryRows([input.userId]);
-  const row = rows.find(
-    (candidate) => candidate.userId === input.userId && candidate.generation === input.generation,
-  );
-  if (!row) throw new LedgerError("request_obsolete");
-  const identityPublicRaw = fromPgBytea(row.identityPublicKey);
-  if (getAuthGeneration() !== auth) return;
-  await setPin({ userId: input.userId, generation: input.generation, identityPublicRaw });
-  const wraps = await wrapEpochsFor({
-    groupId: input.groupId,
-    recipient: {
-      userId: input.userId,
-      generation: input.generation,
-      identityPublicRaw,
-      encryptionPublicRaw: fromPgBytea(row.encryptionPublicKey),
-    },
-    epochs: epochsThrough(currentEpoch),
-  });
-  await rpcVoid("fulfill_reshare", {
-    p_group_id: input.groupId,
-    p_user_id: input.userId,
-    p_generation: input.generation,
-    p_wraps: wraps,
-  });
+  if (getAuthGeneration() !== auth) return "stale";
+  const active = rows.find((row) => row.userId === input.userId && row.supersededAt === null);
+  if (!active || active.generation !== input.generation) return "obsolete";
+  const recipient: TrustedKey = {
+    userId: input.userId,
+    generation: active.generation,
+    identityPublicRaw: fromPgBytea(active.identityPublicKey),
+    encryptionPublicRaw: fromPgBytea(active.encryptionPublicKey),
+  };
+  const wraps = await wrapEpochsFor({ groupId: input.groupId, recipient, epochs: epochsThrough(currentEpoch) });
+  if (getAuthGeneration() !== auth) return "stale";
+  try {
+    await rpcVoid("fulfill_reshare", {
+      p_group_id: input.groupId,
+      p_user_id: input.userId,
+      p_generation: input.generation,
+      p_wraps: wraps,
+    });
+  } catch (error) {
+    if (error instanceof LedgerError && error.code === "request_obsolete") return "obsolete";
+    throw error;
+  }
+  if (getAuthGeneration() !== auth) return "stale";
+  await setPin({ userId: input.userId, generation: input.generation, identityPublicRaw: recipient.identityPublicRaw });
+  return getAuthGeneration() === auth ? "released" : "stale";
+}
+
+function settleRelease(key: string, owner: symbol, next: "done" | "error" | null): void {
+  if (releaseOwners.get(key) !== owner) return;
+  releaseOwners.delete(key);
+  const store = useKeyStore.getState();
+  if (next === null) store.clearReshareAction(key);
+  else store.setReshareAction(key, next);
 }
 
 export async function wrapEpochsFor(input: {

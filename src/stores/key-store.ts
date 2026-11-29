@@ -9,6 +9,10 @@ export type PendingReshare = { userId: string; generation: number };
 
 export type ChangedIdentity = { generation: number; endorsed: boolean };
 
+export type ReshareActionState = "busy" | "done" | "error";
+
+export type ReshareTarget = { groupId: string; userId: string; generation: number };
+
 type KeyStateData = {
   status: KeyStoreStatus;
   userId: string | null;
@@ -17,6 +21,7 @@ type KeyStateData = {
   rotationRequiredGroupIds: string[];
   pendingReshares: Record<string, PendingReshare[]>;
   changedIdentities: Record<string, ChangedIdentity>;
+  reshareActions: Record<string, ReshareActionState>;
 };
 
 type KeyState = KeyStateData & {
@@ -27,6 +32,9 @@ type KeyState = KeyStateData & {
   setRotationRequiredGroupIds: (groupIds: string[]) => void;
   setPendingReshares: (pending: Record<string, PendingReshare[]>) => void;
   setChangedIdentities: (changed: Record<string, ChangedIdentity>) => void;
+  setReshareAction: (key: string, action: ReshareActionState) => void;
+  clearReshareAction: (key: string) => void;
+  clearDoneReshares: (groupId: string) => void;
   reset: () => void;
 };
 
@@ -38,7 +46,18 @@ const INITIAL: KeyStateData = {
   rotationRequiredGroupIds: [],
   pendingReshares: {},
   changedIdentities: {},
+  reshareActions: {},
 };
+
+// Group and user ids are UUIDs, so the separator cannot occur inside either.
+export function reshareKey({ groupId, userId, generation }: ReshareTarget): string {
+  return `${groupId}:${userId}:${generation}`;
+}
+
+export function reshareTargetOf(key: string): ReshareTarget {
+  const [groupId, userId, generation] = key.split(":");
+  return { groupId, userId, generation: Number(generation) };
+}
 
 export const useKeyStore = create<KeyState>()((set) => ({
   ...INITIAL,
@@ -50,4 +69,20 @@ export const useKeyStore = create<KeyState>()((set) => ({
   setPendingReshares: (pendingReshares) => set({ pendingReshares }),
   setChangedIdentities: (changedIdentities) => set({ changedIdentities }),
   reset: () => set({ ...INITIAL }),
+  setReshareAction: (key, action) =>
+    set((state) => ({ reshareActions: { ...state.reshareActions, [key]: action } })),
+  clearReshareAction: (key) =>
+    set((state) => ({
+      reshareActions: Object.fromEntries(
+        Object.entries(state.reshareActions).filter(([candidate]) => candidate !== key),
+      ),
+    })),
+  clearDoneReshares: (groupId) =>
+    set((state) => ({
+      reshareActions: Object.fromEntries(
+        Object.entries(state.reshareActions).filter(
+          ([key, action]) => action !== "done" || !key.startsWith(`${groupId}:`),
+        ),
+      ),
+    })),
 }));
