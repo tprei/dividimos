@@ -876,4 +876,73 @@ describe("POST /api/notify", () => {
     expect(notified).toContain("eva");
     expect(notified).not.toContain("david");
   });
+
+  describe("encrypted ledger events", () => {
+    const GENERIC = { title: "Dividimos", body: "Nova atividade em um grupo" };
+
+    function ledgerEventRow(input: { id: number; actorId: string; kind: "expense_created" | "settlement_recorded" | "settlement_voided" }) {
+      const expense = input.kind === "expense_created";
+      return {
+        id: input.id, group_id: "group-1", actor_id: input.actorId, kind: input.kind, expense_id: null, settlement_id: null,
+        ledger_expense_id: expense ? "ledger-expense-1" : null, ledger_settlement_id: expense ? null : "ledger-settlement-1",
+        ledger_seq: 12, subject_user_id: null, payload: {}, created_at: "2026-11-26T12:00:00Z", notified_at: null,
+      };
+    }
+
+    function seedGroup(eventRow: unknown, members: unknown[]): void {
+      adminMock.onTable("group_events", { data: eventRow });
+      adminMock.onTable("groups", { data: { id: "group-1", kind: "dm", name: "Viagem" } });
+      adminMock.onTable("group_members", { data: members });
+    }
+
+    it("pushes generic text for an expense and never reads its title or shares", async () => {
+      serverMock.setUser({ id: "ana" });
+      seedGroup(ledgerEventRow({ id: 201, actorId: "ana", kind: "expense_created" }), [
+        memberRow("ana"), memberRow("bruno"), memberRow("carol", "invited"), memberRow("david", "accepted", {}, "2026-11-01"),
+        memberRow("eva", "accepted", { expenses: false }),
+      ]);
+
+      const res = await POST(makeRequest({ eventId: 201 }));
+
+      expect(await res.json()).toMatchObject({ sent: 1, recipients: 1 });
+      expect(mockNotifyUser.mock.calls).toEqual([
+        ["bruno", { ...GENERIC, url: "/app/bill/ledger-expense-1", tag: "event-201" }],
+      ]);
+      for (const table of ["expenses", "expense_versions", "current_expense_participants", "ledger_settlements"]) {
+        expect(adminMock.findCalls(table)).toEqual([]);
+      }
+    });
+
+    it("reaches the actor's counterparty for a payment or its void, whoever records it", async () => {
+      const parties = { from_kind: "user", from_id: "ana", to_user_id: "bruno" };
+      serverMock.setUser({ id: "ana" });
+      seedGroup(ledgerEventRow({ id: 202, actorId: "ana", kind: "settlement_recorded" }), [memberRow("ana"), memberRow("bruno")]);
+      adminMock.onTable("ledger_settlements", { data: parties });
+      await POST(makeRequest({ eventId: 202 }));
+
+      serverMock.setUser({ id: "bruno" });
+      seedGroup({ ...ledgerEventRow({ id: 203, actorId: "bruno", kind: "settlement_voided" }), subject_user_id: "ana" }, [
+        memberRow("ana"), memberRow("bruno"),
+      ]);
+      await POST(makeRequest({ eventId: 203 }));
+
+      expect(mockNotifyUser.mock.calls).toEqual([
+        ["bruno", { ...GENERIC, url: "/app", tag: "event-202" }],
+        ["ana", { ...GENERIC, url: "/app", tag: "event-203" }],
+      ]);
+      expect(adminMock.findCalls("ledger_settlements", "eq").map(({ args }) => args)).toEqual([["id", "ledger-settlement-1"]]);
+    });
+
+    it("reaches nobody when a creditor records a guest's payment, and keeps the claim", async () => {
+      serverMock.setUser({ id: "bruno" });
+      seedGroup(ledgerEventRow({ id: 204, actorId: "bruno", kind: "settlement_recorded" }), [memberRow("ana"), memberRow("bruno")]);
+      adminMock.onTable("ledger_settlements", { data: { from_kind: "guest", from_id: "guest-1", to_user_id: "bruno" } });
+
+      const res = await POST(makeRequest({ eventId: 204 }));
+
+      expect(await res.json()).toEqual({ sent: 0, cleaned: 0, failed: 0, recipients: 0, skipped: 0 });
+      expect(mockNotifyUser).not.toHaveBeenCalled();
+      expect(adminMock.findCalls("group_events", "update")).toHaveLength(1);
+    });
+  });
 });

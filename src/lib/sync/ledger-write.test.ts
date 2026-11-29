@@ -754,6 +754,23 @@ describe("ledger-write", () => {
     expect(vi.mocked(rpc).mock.calls).toHaveLength(0);
   });
 
+  it("sends a retry of its own recorded payment and refuses another author's operation before any request", async () => {
+    state.settlements.set(SETTLEMENT, confirmedSettlement());
+    respondWith({ append_settlement: () => ({ settlementId: SETTLEMENT, ledgerVersion: 8, eventId: null }) });
+    const retry = {
+      groupId: GROUP, settlementId: SETTLEMENT, operationId: OPERATION, fromKind: "user" as const, fromId: ME, toUserId: OTHER,
+      amountCents: 500, allowOverpay: false,
+    };
+
+    await expect(appendSettlement(retry)).resolves.toEqual({ settlementId: SETTLEMENT, ledgerVersion: 8, eventId: null });
+    expect(lastCallArgs().p_operation_id).toBe(OPERATION);
+
+    state.settlements.set(SETTLEMENT, { ...confirmedSettlement(), authorId: OTHER });
+    vi.mocked(rpc).mockClear();
+    await expect(appendSettlement(retry)).rejects.toMatchObject({ code: "invalid_argument" });
+    expect(vi.mocked(rpc).mock.calls).toHaveLength(0);
+  });
+
   it("shows a sealed version over the confirmed fold until the server confirms it", async () => {
     let shown: number | undefined;
     respondWith({

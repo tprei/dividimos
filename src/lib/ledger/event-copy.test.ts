@@ -205,6 +205,11 @@ describe("describeEvent", () => {
         "Alice pagou R$\u00A030,00 pra você",
       );
     });
+
+    it("does not show an amount until a payment is readable", () => {
+      const event = makeEvent({ kind: "settlement_recorded", payload: {} });
+      expect(describeEvent(event, baseCtx)).toBe("Alice registrou um pagamento");
+    });
   });
 
   describe("settlement_voided", () => {
@@ -216,6 +221,11 @@ describe("describeEvent", () => {
       expect(describeEvent(event, baseCtx)).toBe(
         "Alice desfez um pagamento de R$\u00A025,00",
       );
+    });
+
+    it("does not show an amount until the voided payment is readable", () => {
+      const event = makeEvent({ kind: "settlement_voided", payload: {} });
+      expect(describeEvent(event, baseCtx)).toBe("Alice desfez um pagamento");
     });
   });
 

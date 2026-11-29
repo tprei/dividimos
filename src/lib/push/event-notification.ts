@@ -1,9 +1,15 @@
+import { BRAND } from "@/lib/brand";
 import { formatBRL } from "@/lib/currency";
 import { describeEvent } from "@/lib/ledger/event-copy";
 import type { NotificationCategory, NotificationPreferences } from "@/types";
 import type { Database } from "@/types/database";
 
 export type GroupEventRow = Database["public"]["Tables"]["group_events"]["Row"];
+
+export type SettlementPartiesRow = Pick<
+  Database["public"]["Tables"]["ledger_settlements"]["Row"],
+  "from_kind" | "from_id" | "to_user_id"
+>;
 
 export interface EventNotificationMember {
   userId: string;
@@ -45,6 +51,16 @@ export function categoryFor(kind: GroupEventRow["kind"]): NotificationCategory {
   if (kind === "nudge") return "nudges";
   if (kind === "assignment_room_opened") return "expenses";
   return "groups";
+}
+
+export function isEncryptedLedgerEvent(event: GroupEventRow): boolean {
+  return typeof event.ledger_seq === "number";
+}
+
+export function settlementCounterparty(actorId: string | null, parties: SettlementPartiesRow): string | null {
+  if (actorId === null) return null;
+  if (actorId !== parties.to_user_id) return parties.to_user_id;
+  return parties.from_kind === "user" ? parties.from_id : null;
 }
 
 export function recipientsFor(
@@ -145,6 +161,16 @@ export function eventNotification(
     title: ctx.isDm ? ctx.actorName : ctx.groupName,
     body: `${body}${shareSuffix}`,
     url: eventUrl(event, ctx.isDm),
+    tag: `event-${event.id}`,
+    category: categoryFor(event.kind),
+  };
+}
+
+export function encryptedEventNotification(event: GroupEventRow): EventNotificationPayload {
+  return {
+    title: BRAND.name,
+    body: "Nova atividade em um grupo",
+    url: event.ledger_expense_id === null ? "/app" : `/app/bill/${event.ledger_expense_id}`,
     tag: `event-${event.id}`,
     category: categoryFor(event.kind),
   };

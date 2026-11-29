@@ -113,10 +113,10 @@ describe("Service Worker — push events", () => {
   describe("push event", () => {
     it("shows notification with JSON payload", async () => {
       const payload = {
-        title: "Nova despesa",
-        body: "Alice adicionou uma despesa de R$ 50,00",
-        url: "/app/groups/123",
-        tag: "expense-456",
+        title: "Dividimos",
+        body: "Nova atividade em um grupo",
+        url: "/app/bill/456",
+        tag: "event-456",
       };
 
       const event = {
@@ -130,12 +130,12 @@ describe("Service Worker — push events", () => {
       sw.listeners["push"]![0]!(event);
       await Promise.all(event._promises);
 
-      expect(sw.registration.showNotification).toHaveBeenCalledWith("Nova despesa", {
-        body: "Alice adicionou uma despesa de R$ 50,00",
+      expect(sw.registration.showNotification).toHaveBeenCalledWith("Dividimos", {
+        body: "Nova atividade em um grupo",
         icon: "/icon-192.png",
         badge: "/badge-72.png",
-        tag: "expense-456",
-        data: { url: "/app/groups/123" },
+        tag: "event-456",
+        data: { url: "/app/bill/456" },
       });
     });
 

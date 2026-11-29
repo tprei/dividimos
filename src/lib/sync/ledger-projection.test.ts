@@ -312,10 +312,19 @@ describe("storeEventOf", () => {
     expect(project("expense_edited", { expenseId: E2, position: { seq: 6, versionNo: 2 } })).toMatchObject({
       kind: "expense_edited", expenseId: E2, expenseTitle: "Mercado",
     });
-    expect(project("settlement_recorded", { settlementId: S1, position: { seq: 9, versionNo: null } })).not.toBeNull();
+    const received = { amountCents: 400, fromUserId: C, toUserId: A };
+    expect(project("settlement_recorded", { settlementId: S1, position: { seq: 9, versionNo: null } }))
+      .toMatchObject({ subjectUserId: C, payload: received, expenseTitle: null });
+    const paid = { ...event("settlement_recorded", { settlementId: S1, position: { seq: 9, versionNo: null } }), actorId: C };
+    expect(storeEventOf({ event: paid, state, contents: tripContents })).toMatchObject({ subjectUserId: A, payload: received });
     expect(project("settlement_recorded", { settlementId: S3, position: { seq: 14, versionNo: null } })).toBeNull();
-    expect(project("settlement_voided", { settlementId: S2, position: { seq: 11, versionNo: null } })).not.toBeNull();
+    expect(project("settlement_voided", { settlementId: S2, position: { seq: 11, versionNo: null } }))
+      .toMatchObject({ subjectUserId: C, payload: { amountCents: 300, fromUserId: C, toUserId: A } });
+    expect(project("settlement_voided", { settlementId: S1, position: { seq: 11, versionNo: null } })).toBeNull();
     expect(project("settlement_voided", { settlementId: S1, position: { seq: 15, versionNo: null } })).toBeNull();
+    const unread = project("settlement_recorded", { settlementId: S1, position: { seq: 40, versionNo: null } });
+    expect(unread).toMatchObject({ subjectUserId: null });
+    expect(unread?.payload).toEqual({});
     expect(project("expense_created", { expenseId: E4, position: { seq: 40, versionNo: 1 } })?.expenseTitle).toBeNull();
     expect(project("member_joined", { position: null })).toMatchObject({ kind: "member_joined", expenseTitle: null });
     expect(project("expense_created", { expenseId: E1, position: { seq: 2, versionNo: 1 } })).toBeNull();
