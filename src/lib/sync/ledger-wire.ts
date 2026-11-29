@@ -65,8 +65,7 @@ const LIFECYCLES = ["active", "deleted"] as const;
 const MEMBERSHIP_CHANGES = ["invited", "accepted", "departed"] as const;
 const FROM_KINDS = ["user", "guest"] as const;
 
-const EXPENSE_VERSION_KEYS = [
-  "kind",
+const EXPENSE_VERSION_FIELDS = [
   "seq",
   "groupId",
   "expenseId",
@@ -83,6 +82,9 @@ const EXPENSE_VERSION_KEYS = [
   "signature",
   "createdAt",
 ] as const;
+
+const EXPENSE_VERSION_KEYS = ["kind", ...EXPENSE_VERSION_FIELDS] as const;
+const EXPENSE_HISTORY_KEYS = [...EXPENSE_VERSION_FIELDS, "contentCt"] as const;
 
 const SETTLEMENT_KEYS = [
   "kind",
@@ -409,7 +411,7 @@ export function decodeExpenseHistory(
 ): ValidationResult<WireExpenseHistoryRow[], WireIssue> {
   return arrayOf(raw, path, (row, rowPath) => {
     if (!isRecord(row)) return fail(rowPath);
-    const keys = exactKeys(row, [...EXPENSE_VERSION_KEYS, "contentCt"], rowPath);
+    const keys = exactKeys(row, EXPENSE_HISTORY_KEYS, rowPath);
     if (!keys.ok) return keys;
     const wire = decodeExpenseVersionFields(row, rowPath);
     if (!wire.ok) return wire;

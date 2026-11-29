@@ -270,10 +270,12 @@ describe("ledger wire decoders", () => {
 
   it("rebuilds chained envelopes from history rows", async () => {
     const sealed = await sealChain();
-    const rows = sealed.map((version) => ({
-      ...expenseWire(version),
-      contentCt: toPgBytea(version.contentCt),
-    }));
+    const rows = sealed.map((version) => {
+      const fields = expenseWire(version);
+      delete fields.kind;
+      return { ...fields, contentCt: toPgBytea(version.contentCt) };
+    });
+    expect(decodeExpenseHistory(rows.map((row) => ({ ...row, kind: "expense_version" }))).ok).toBe(false);
     const decoded = decodeExpenseHistory(rows);
     expect(decoded.ok).toBe(true);
     if (!decoded.ok) return;

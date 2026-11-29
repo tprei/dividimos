@@ -266,7 +266,9 @@ function expenseWireFact(sealed: SealedExpenseVersion): WireFactFixture {
 }
 
 function historyWireRow(sealed: SealedExpenseVersion): Record<string, unknown> {
-  return { ...expenseWireFact(sealed), contentCt: toPgBytea(sealed.contentCt) };
+  const fields = expenseWireFact(sealed);
+  delete fields.kind;
+  return { ...fields, contentCt: toPgBytea(sealed.contentCt) };
 }
 
 function settlementWireFact(sealed: SettlementEnvelope): WireFactFixture {
