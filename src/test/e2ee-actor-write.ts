@@ -1,0 +1,192 @@
+import { equalBytes, utf8 } from "@/lib/e2ee/bytes";
+import { hmacSha256 } from "@/lib/e2ee/hash";
+import { buildFactPayloads } from "@/lib/ledger/facts/build";
+import { encodeMoneyV1 } from "@/lib/ledger/facts/codec";
+import { sealExpenseVersion, sealSettlement, sealSettlementVoid, type ExpenseEnvelope } from "@/lib/ledger/facts/envelope";
+import type { GroupLedgerState } from "@/lib/ledger/facts/fold";
+import { validateExpenseVersion, validateSettlement, validateSettlementVoid, type FactValidation } from "@/lib/ledger/facts/validate";
+import type { ContentV1, MoneyV1, SettlementMoneyV1 } from "@/lib/ledger/facts/types";
+import { LedgerError, type LedgerErrorCode } from "@/lib/sync/errors";
+import {
+  decodeExpenseAppendAck, decodeSettlementAppendAck, decodeSettlementVoidAck,
+  expenseVersionArgs, settlementArgs, settlementVoidArgs,
+} from "@/lib/sync/ledger-append-args";
+import type { ExpenseHistory } from "@/lib/sync/ledger-read";
+import type {
+  AppendNewExpenseInput, AppendExpenseEditInput, AppendExpenseDeletionInput,
+  AppendExpenseRestoreInput, AppendSettlementInput, AppendSettlementVoidInput,
+} from "@/lib/sync/ledger-write";
+import type { ExpenseStatus } from "@/types/ledger";
+import { actorRpcValue, type ActorAccount, type ActorSession } from "./e2ee-actor-rpc";
+
+export type PendingActorWrite<T> = { send(): Promise<T> };
+
+type WriterLedger = {
+  sync(groupId: string, throughSeq?: number): Promise<GroupLedgerState>;
+  history(expenseId: string): Promise<ExpenseHistory>;
+  envelope(groupId: string, expenseId: string): ReadonlyMap<number, ExpenseEnvelope> | undefined;
+  current(groupId: string): { epoch: number; key: CryptoKey };
+};
+
+type ExpenseWrite =
+  | { kind: "create"; input: AppendNewExpenseInput }
+  | { kind: "edit"; input: AppendExpenseEditInput }
+  | { kind: "lifecycle"; input: AppendExpenseDeletionInput | AppendExpenseRestoreInput; lifecycle: ExpenseStatus };
+
+const preflightCodes: Partial<Record<string, LedgerErrorCode>> = {
+  duplicate_version: "stale_version",
+  departed_member_net_change: "former_member_balance",
+  settlement_overpay: "amount_exceeds_debt",
+  author_not_participant: "creator_not_participant",
+  editor_not_allowed: "not_expense_party",
+  assignment_room_editor: "not_expense_party",
+  settlement_author_not_party: "not_party",
+  guest_settlement_author: "not_party",
+  void_author_not_party: "not_party",
+  author_not_accepted: "not_a_member",
+  void_author_not_accepted: "not_a_member",
+  participant_not_member: "participant_not_member",
+  restore_participant_not_accepted: "participant_not_member",
+  settlement_participant_not_member: "counterparty_not_member",
+  expense_deleted: "expense_deleted",
+  settlement_already_voided: "settlement_voided",
+  settlement_unknown: "settlement_not_found",
+  settlement_guest_claimed: "guest_claimed",
+};
+
+function assertValid(verdict: FactValidation) {
+  if (!verdict.ok) throw new LedgerError(preflightCodes[verdict.reason] ?? "invalid_payload", { cause: verdict.reason });
+}
+
+function assertConfirmed(reason: string | null | undefined) {
+  if (reason === undefined) throw new LedgerError("invalid_wire");
+  if (reason !== null) throw new LedgerError("fact_rejected", { cause: reason });
+}
+
+export function createActorWriter({ client, userId }: ActorSession, account: ActorAccount, ledger: WriterLedger) {
+  const { signingKey, generation } = account;
+
+  async function expense(write: ExpenseWrite) {
+    const { groupId, expenseId } = write.input;
+    const state = await ledger.sync(groupId);
+    const { epoch, key } = ledger.current(groupId);
+    const stored = ledger.envelope(groupId, expenseId);
+    const entry = state.expenses.get(expenseId);
+    const expectedVersionNo = write.kind === "create" ? undefined : entry?.lastVersionNo;
+    const current = entry?.current;
+    let prevHash: Uint8Array = new Uint8Array(32);
+    if (write.kind !== "create") {
+      if (expectedVersionNo === undefined) throw new LedgerError("expense_not_found");
+      const head = stored?.get(expectedVersionNo);
+      if (head === undefined) throw new LedgerError("stale_version");
+      prevHash = head.versionHash;
+    }
+
+    let money: MoneyV1;
+    let content: ContentV1;
+    if (write.kind === "lifecycle") {
+      if (!current) throw new LedgerError("invalid_payload");
+      const envelope = stored?.get(current.versionNo);
+      const history = await ledger.history(expenseId);
+      const openedContent = history.contents.get(current.versionNo);
+      const contentHash = history.contentHashes.get(current.versionNo);
+      const matchingVersion = history.versions.find((version) => version.versionNo === current.versionNo);
+      if (!envelope || !openedContent || !contentHash || !equalBytes(contentHash, envelope.contentHash) ||
+          matchingVersion?.groupId !== groupId || matchingVersion.moneyJson !== current.moneyJson) {
+        throw new LedgerError("invalid_wire");
+      }
+      money = current.money;
+      content = openedContent;
+    } else {
+      const built = buildFactPayloads({
+        header: write.input.header, payload: write.input.payload,
+        assignmentRoomId: write.kind === "create" ? write.input.assignmentRoomId : current?.money.assignmentRoomId ?? null,
+        mintGuestId: () => crypto.randomUUID(),
+      });
+      if (!built.ok) throw new LedgerError("invalid_payload", { cause: built.issue });
+      ({ money, content } = built.value);
+    }
+    const moneyJson = encodeMoneyV1(money);
+    if (write.kind === "lifecycle" && moneyJson !== current?.moneyJson) throw new LedgerError("invalid_wire");
+    const receipt = write.kind === "create" ? write.input.receiptAccessKey : null;
+    if (receipt !== null && !/^[0-9]{44}$/.test(receipt)) throw new LedgerError("invalid_argument");
+    const metadata = {
+      kind: "expense_version" as const, groupId, expenseId, seq: state.lastSeq + 1,
+      versionNo: (expectedVersionNo ?? 0) + 1, authorId: userId, authorGeneration: generation,
+      epoch, schemaVersion: 1, lifecycle: write.kind === "lifecycle" ? write.lifecycle : "active" as const,
+      participantUserIds: money.participants.flatMap((p) => p.kind === "user" ? [p.userId] : []).sort(),
+      createdAt: new Date().toISOString(),
+    };
+    const sealed = await sealExpenseVersion({ metadata, money, content, epochKey: key, signingKey, prevHash });
+    const args = expenseVersionArgs(sealed, {
+      expectedVersionNo,
+      clientId: write.kind === "create" ? write.input.clientId : undefined,
+      guestIds: money.participants.flatMap((p) => p.kind === "guest" ? [p.guestId] : []),
+      receiptDigest: receipt === null ? undefined : await hmacSha256(account.receiptDigestKey, utf8(receipt)),
+    });
+    const send = async () => actorRpcValue(await client.rpc("append_expense_version", args), decodeExpenseAppendAck);
+    return { send, async confirm() {
+      if (!(write.kind === "create" && entry)) {
+        assertValid(validateExpenseVersion(state, { ...metadata, money, moneyJson, signatureValid: true }));
+      }
+      const ack = await send();
+      if (ack.expenseId !== expenseId || ack.versionNo !== metadata.versionNo) throw new LedgerError("invalid_wire");
+      const confirmed = await ledger.sync(groupId, ack.ledgerVersion);
+      const record = confirmed.expenses.get(expenseId)?.versions.find((v) =>
+        v.seq === ack.ledgerVersion && v.versionNo === ack.versionNo && v.authorId === userId);
+      if (ack.versionNo > 1 && (!record?.versionHash || !equalBytes(record.versionHash, sealed.versionHash))) {
+        throw new LedgerError("invalid_wire");
+      }
+      assertConfirmed(record?.reason);
+      return ack;
+    } };
+  }
+
+  async function settlement(input: AppendSettlementInput) {
+    const { groupId, settlementId, operationId, fromKind, fromId, toUserId, amountCents, allowOverpay } = input;
+    const state = await ledger.sync(groupId);
+    const { epoch, key } = ledger.current(groupId);
+    const metadata = {
+      kind: "settlement" as const, groupId, settlementId, operationId, fromKind, fromId, toUserId,
+      seq: state.lastSeq + 1, authorId: userId, authorGeneration: generation, epoch, schemaVersion: 1,
+      createdAt: new Date().toISOString(),
+    };
+    const money: SettlementMoneyV1 = { v: 1, amountCents, allowOverpay };
+    const args = settlementArgs(await sealSettlement({ metadata, money, epochKey: key, signingKey }));
+    const send = async () => actorRpcValue(await client.rpc("append_settlement", args), decodeSettlementAppendAck);
+    return { send, async confirm() {
+      if (![...state.settlements.values()].some((prior) => prior.operationId === operationId)) {
+        assertValid(validateSettlement(state, { ...metadata, money, signatureValid: true }));
+      }
+      const ack = await send();
+      if (ack.eventId !== null && ack.settlementId !== settlementId) throw new LedgerError("invalid_wire");
+      const confirmed = await ledger.sync(groupId, ack.ledgerVersion);
+      const record = confirmed.settlements.get(ack.settlementId);
+      assertConfirmed(record?.seq === ack.ledgerVersion && record.operationId === operationId && record.authorId === userId &&
+        record.fromKind === fromKind && record.fromId === fromId && record.toUserId === toUserId ? record.reason : undefined);
+      return ack;
+    } };
+  }
+
+  async function voidWrite({ groupId, settlementId }: AppendSettlementVoidInput) {
+    const state = await ledger.sync(groupId);
+    const metadata = {
+      kind: "settlement_void" as const, groupId, settlementId, seq: state.lastSeq + 1,
+      authorId: userId, authorGeneration: generation, createdAt: new Date().toISOString(),
+    };
+    const args = settlementVoidArgs(await sealSettlementVoid({ metadata, signingKey }));
+    const send = async () => actorRpcValue(await client.rpc("append_settlement_void", args), decodeSettlementVoidAck);
+    return { send, async confirm() {
+      assertValid(validateSettlementVoid(state, { ...metadata, signatureValid: true }));
+      const ack = await send();
+      const confirmed = await ledger.sync(groupId, ack.ledgerVersion);
+      const verdict = confirmed.voidVerdicts.get(ack.ledgerVersion);
+      if (verdict?.ok === false) assertConfirmed(verdict.reason);
+      const record = confirmed.settlements.get(settlementId);
+      assertConfirmed(verdict?.ok && record?.voidSeq === ack.ledgerVersion && record.voidedBy === userId ? null : undefined);
+      return ack;
+    } };
+  }
+
+  return { expense, settlement, voidWrite };
+}

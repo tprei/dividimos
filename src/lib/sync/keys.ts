@@ -177,7 +177,7 @@ function decodePendingReshare(
   return ok({ groupId: groupId.value, userId: userId.value, generation: generation.value });
 }
 
-function decodeMyKeyringState(
+export function decodeMyKeyringState(
   raw: unknown,
   path: Path = [],
 ): ValidationResult<MyKeyringState, WireIssue> {
@@ -279,7 +279,7 @@ function decodeEpochProof(raw: unknown, path: Path = []): ValidationResult<Epoch
   });
 }
 
-function decodeEpochProofs(raw: unknown): ValidationResult<EpochProof[], WireIssue> {
+export function decodeEpochProofs(raw: unknown): ValidationResult<EpochProof[], WireIssue> {
   return arrayOf(raw, [], decodeEpochProof);
 }
 

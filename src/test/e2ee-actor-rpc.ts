@@ -12,7 +12,7 @@ import { deriveTestActorGenerationKeys } from "./e2ee-actor-keys";
 
 export type ActorSession = { userId: string; client: SupabaseClient<Database>; seed: Uint8Array; generation?: number };
 
-type ActorAccount = {
+export type ActorAccount = {
   generation: number;
   identityPublicRaw: Uint8Array;
   encryptionPublicRaw: Uint8Array;

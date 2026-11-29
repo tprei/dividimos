@@ -1,8 +1,12 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { Client } from "pg";
+import { afterEach } from "vitest";
 import type { Database } from "@/types/database";
 import type { ValidationResult } from "@/lib/expense-money";
-import type { WireIssue } from "@/types/ledger";
+import { epochProofArgs } from "./e2ee-actor-keyring";
+import { openE2eeActor, type E2eeActor } from "./e2ee-actor";
+import type { ActorAccountOpenings } from "./e2ee-actor-rpc";
+import type { ExpensePayload, WireIssue } from "@/types/ledger";
 import {
   adminClient,
   registerTestUser,
@@ -22,6 +26,13 @@ export interface TestUser {
   accessToken?: string;
   refreshToken?: string;
 }
+
+const fixtureUsers = new Map<string, TestUser>();
+const actorOpenings: ActorAccountOpenings = new Map();
+let actorSessions = new WeakMap<TestUser, { accessToken: string | undefined; actor: Promise<E2eeActor> }>();
+const actorSeed = new Uint8Array(32).fill(42);
+
+afterEach(() => { actorSessions = new WeakMap(); });
 
 export interface CreateTestUserOptions {
   handle?: string;
@@ -122,7 +133,7 @@ export async function createTestUser(
     throw new Error(`Failed to sign in test user: ${signInError?.message}`);
   }
 
-  return {
+  const user: TestUser = {
     id: userId,
     email,
     handle,
@@ -134,6 +145,8 @@ export async function createTestUser(
     accessToken: signInData.session.access_token,
     refreshToken: signInData.session.refresh_token,
   };
+  fixtureUsers.set(userId, user);
+  return user;
 }
 
 export function authenticateAs(user: TestUser): SupabaseClient<Database> {
@@ -260,6 +273,39 @@ export async function testWraps(
   return wraps;
 }
 
+type KeyedArgs<F extends keyof PublicFunctions, K extends PropertyKey> =
+  Extract<PublicFunctions[F]["Args"], Record<K, unknown>>;
+
+export type KeyedCreateArgs = KeyedArgs<"create_group", "p_commitment">;
+
+export function createE2eeActor(user: TestUser): Promise<E2eeActor> {
+  const held = actorSessions.get(user);
+  if (held !== undefined && held.accessToken === user.accessToken) return held.actor;
+  const actor = openE2eeActor({ userId: user.id, client: authenticateAs(user), seed: actorSeed }, actorOpenings);
+  actorSessions.set(user, { accessToken: user.accessToken, actor });
+  return actor;
+}
+
+async function newFixtureKeyring(creator: TestUser, input: { groupId: string; memberIds: readonly string[] }) {
+  const owner = await createE2eeActor(creator);
+  const members = [...new Set(input.memberIds)].flatMap((id) => {
+    if (id === creator.id) return [];
+    const user = fixtureUsers.get(id);
+    return user?.onboarded ? [user] : [];
+  });
+  const recipients = await Promise.all(members.map(async (user) => (await createE2eeActor(user)).publicKey()));
+  const { proof, wraps } = await owner.prepareKeyring({
+    groupId: input.groupId, epoch: 1, recipients: [owner.publicKey(), ...recipients],
+  });
+  return { p_group_id: input.groupId, p_wraps: wraps, ...epochProofArgs(proof) };
+}
+
+export async function createGroupArgs(
+  creator: TestUser, name: string, memberIds: readonly string[] = [], groupId = crypto.randomUUID(),
+): Promise<KeyedCreateArgs> {
+  return { ...await newFixtureKeyring(creator, { groupId, memberIds }), p_name: name, p_member_ids: [...memberIds] };
+}
+
 export async function createGroup(
   creator: TestUser,
   name: string,
@@ -370,7 +416,7 @@ export function equalSplitPayload(
   userIds: string[],
   totalCents: number,
   payerIndex = 0,
-): unknown {
+): ExpensePayload {
   const base = Math.floor(totalCents / userIds.length);
   const remainder = totalCents % userIds.length;
   const shares = userIds.map((_, index) => (index < remainder ? base + 1 : base));
