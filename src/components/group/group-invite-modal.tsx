@@ -22,6 +22,8 @@ import {
   createInviteLink,
   deactivateInviteLink,
 } from "@/lib/sync/mutations-group";
+import { useAppStore } from "@/stores/app-store";
+import type { ClaimLinkSeal } from "@/lib/claim-token-cache";
 import {
   buildWhatsAppLink,
   isContactPickerSupported,
@@ -56,7 +58,13 @@ export function GroupInviteModal({
   const [contacts, setContacts] = useState<InviteContact[]>([]);
   const [picking, setPicking] = useState(false);
   const [linkState, setLinkState] = useState<LinkState>("idle");
-  const [link, setLink] = useState<{ token: string; linkKey: string | null } | null>(null);
+  const [link, setLink] = useState<{
+    token: string;
+    linkKey: string | null;
+    sealedAt: ClaimLinkSeal | null;
+    ownerId: string;
+  } | null>(null);
+  const ownerId = useAppStore((s) => s.me?.id ?? null);
   const [deactivating, setDeactivating] = useState(false);
   const [prevOpen, setPrevOpen] = useState(open);
   if (open !== prevOpen) {
@@ -77,8 +85,8 @@ export function GroupInviteModal({
     // backdoor; two hours covers everyone scanning in the moment.
     createInviteLink(groupId, new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString(), null)
       .then((created) => {
-        if (!active) return;
-        setLink({ token: created.token, linkKey: created.linkKey });
+        if (!active || ownerId === null || useAppStore.getState().me?.id !== ownerId) return;
+        setLink({ token: created.token, linkKey: created.linkKey, sealedAt: created.sealedAt, ownerId });
         setLinkState("ready");
       })
       .catch((e: unknown) => {
@@ -92,11 +100,12 @@ export function GroupInviteModal({
     return () => {
       active = false;
     };
-  }, [open, groupId, linkState]);
+  }, [open, groupId, linkState, ownerId]);
 
   const keyed = link !== null && link.linkKey !== null;
+  const usable = link !== null && link.ownerId === ownerId;
   const joinUrl =
-    link && typeof window !== "undefined"
+    link !== null && usable && typeof window !== "undefined"
       ? `${window.location.origin}${inviteLinkPath(link.token, link.linkKey)}`
       : "";
 
@@ -224,9 +233,11 @@ export function GroupInviteModal({
   }, []);
 
   const handleDeactivate = useCallback(async () => {
+    const owner = ownerId;
     setDeactivating(true);
     try {
       await deactivateInviteLink(groupId);
+      if (owner === null || useAppStore.getState().me?.id !== owner) return;
       setLink(null);
       setLinkState("revoked");
       haptics.success();
@@ -236,7 +247,7 @@ export function GroupInviteModal({
     } finally {
       setDeactivating(false);
     }
-  }, [groupId]);
+  }, [groupId, ownerId]);
 
 
   const handleRegenerate = useCallback(() => {
@@ -255,7 +266,7 @@ export function GroupInviteModal({
           <DialogDescription className="truncate" title={groupName}>{groupName}</DialogDescription>
         </DialogHeader>
 
-          {linkState === "ready" ? (
+          {linkState === "ready" && link !== null && usable ? (
             <>
               <div className="mx-auto flex w-fit justify-center rounded-2xl bg-paper p-2">
                 <canvas ref={canvasRef} aria-label="QR code do convite" />
@@ -277,10 +288,10 @@ export function GroupInviteModal({
                 </Button>
               </div>
             </>
-          ) : linkState === "revoked" ? (
+          ) : linkState === "revoked" || linkState === "ready" ? (
             <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed py-12">
               <p className="text-sm text-muted-foreground">
-                Nenhum link de convite ativo.
+                {linkState === "ready" ? "Este link não pode mais ser usado aqui. Gere um novo para compartilhar." : "Nenhum link de convite ativo."}
               </p>
               <Button
                 size="sm"
