@@ -2460,6 +2460,12 @@ export type Database = {
             }
             Returns: Json
           }
+      flag_group_keyring_rotation: {
+        Args: {
+          p_group_id: string
+        }
+        Returns: undefined
+      }
       fulfill_device_approval: {
         Args: {
           p_request_id: string

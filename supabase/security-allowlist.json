@@ -920,6 +920,11 @@
       "anon": false,
       "authenticated": true,
       "note": "Authenticated RPC storing the link-sealed keyring; membership is checked inside the function."
+    },
+    "public.flag_group_keyring_rotation(p_group_id uuid)": {
+      "anon": false,
+      "authenticated": false,
+      "note": "Internal helper; departures call it to require a new epoch."
     }
   }
 }
