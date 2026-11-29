@@ -231,6 +231,16 @@ export function saveGroupLedger(entry: CachedGroupLedger, facts: readonly Cached
   });
 }
 
+export function deleteGroupLedger(groupId: string): Promise<void> {
+  return runExclusive(async () => {
+    const database = await connect();
+    const transaction = database.transaction([GROUPS_STORE, FACTS_STORE], "readwrite");
+    transaction.objectStore(GROUPS_STORE).delete(groupId);
+    transaction.objectStore(FACTS_STORE).delete(IDBKeyRange.bound(`${groupId}:`, `${groupId}:\uffff`));
+    return awaitTransaction(transaction);
+  });
+}
+
 export function loadExpenseEnvelopes(expenseId: string): Promise<ExpenseEnvelope[]> {
   return runExclusive(async () => {
     const database = await connect();

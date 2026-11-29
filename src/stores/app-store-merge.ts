@@ -2,6 +2,7 @@ import type {
   ChatMessage,
   Conversation,
   ExpenseDetail,
+  ExpenseReadHealth,
   ExpenseSummary,
   ExpensePage,
   PageCursor,
@@ -59,6 +60,22 @@ export function groupSnapshotOf(input: {
     formerMembers: meta.formerMembers.filter((profile) => withNet.has(profile.id)),
     overview: { avatar: meta.avatar, spending: money.spending },
   };
+}
+
+/** A chain verdict from an opened history holds until another version is recorded. */
+export function mergeExpenseHealth(
+  current: Record<string, ExpenseReadHealth>,
+  incoming: Record<string, ExpenseReadHealth>,
+): Record<string, ExpenseReadHealth> {
+  const next = { ...current };
+  for (const [expenseId, health] of Object.entries(incoming)) {
+    const previous = current[expenseId];
+    next[expenseId] =
+      health.chainValid === null && previous?.lastRecordedVersionNo === health.lastRecordedVersionNo
+        ? { ...health, chainValid: previous.chainValid }
+        : health;
+  }
+  return next;
 }
 
 export function upsertSummaries(

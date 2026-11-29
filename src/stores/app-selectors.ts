@@ -1,14 +1,21 @@
 import { transfersFromBalances, transfersInvolving } from "@/lib/ledger/transfers";
 import { conversationRow, type ConversationRowData } from "@/lib/conversations";
 import { isGroupArchived } from "@/lib/group-lifecycle";
-import type { BalanceRow, ExpenseSummary, GroupEvent, GroupSnapshot, Me, Transfer, UserProfile } from "@/types/ledger";
+import type { BalanceRow, ExpenseSummary, GroupEvent, GroupSnapshot, LedgerReadStatus, Me, Transfer, UserProfile } from "@/types/ledger";
 import type { ExpenseListState } from "./app-store";
 import type { LedgerErrorCode } from "@/lib/sync/errors";
 import type { ResourceReadState } from "./app-store";
 import type { AppState, MyDebts } from "./app-store";
 
+const LEDGER_LOADING: LedgerReadStatus = { kind: "loading" };
+
 export function selectGroup(state: AppState, id: string): GroupSnapshot | null {
   return state.groups[id] ?? null;
+}
+
+/** A group without a finished encrypted read is loading, never settled. */
+export function selectLedgerRead(state: AppState, groupId: string): LedgerReadStatus {
+  return state.ledgerRead[groupId] ?? LEDGER_LOADING;
 }
 
 export function selectKnownUser(state: AppState, userId: string): UserProfile | null {
