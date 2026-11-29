@@ -506,7 +506,7 @@ describe.skipIf(!isIntegrationTestReady)("ledger expense RPCs", () => {
     await aliceActor.deleteExpense(input);
     const changed = { ...newExpense(groupId, [alice.id, bruno.id], 3000), expenseId: input.expenseId };
     await expect(aliceActor.editExpense(editOf(changed, 2)))
-      .rejects.toMatchObject({ code: "invalid_payload", cause: "lifecycle_money_mismatch" });
+      .rejects.toMatchObject({ code: "expense_deleted" });
     const record = await (await aliceActor.prepareEdit(editOf(changed, 2))).send();
     for (const actor of [aliceActor, brunoActor]) {
       const entry = (await actor.sync(groupId)).expenses.get(input.expenseId);

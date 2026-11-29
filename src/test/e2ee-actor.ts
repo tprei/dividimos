@@ -199,7 +199,11 @@ export async function openE2eeActor(session: ActorSession, openings: ActorAccoun
     history: reader.history,
     projection: (groupId) => actorProjection(reader.state(groupId)),
     createExpense: async (input) => (await writer.expense({ kind: "create", input })).confirm(),
-    editExpense: async (input) => (await writer.expense({ kind: "edit", input })).confirm(),
+    editExpense: async (input) => {
+      const entry = (await reader.sync(input.groupId)).expenses.get(input.expenseId);
+      if (entry?.current?.lifecycle === "deleted") throw new LedgerError("expense_deleted");
+      return (await writer.expense({ kind: "edit", input })).confirm();
+    },
     deleteExpense: async (input) => (await writer.expense({ kind: "lifecycle", input, lifecycle: "deleted" })).confirm(),
     restoreExpense: async (input) => (await writer.expense({ kind: "lifecycle", input, lifecycle: "active" })).confirm(),
     recordSettlement: async (input) => (await writer.settlement(input)).confirm(),

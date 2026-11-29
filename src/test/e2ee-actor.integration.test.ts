@@ -135,6 +135,8 @@ describe.skipIf(!isIntegrationTestReady)("encrypted actor ledger", () => {
     await expectActorsAgree(actors, groupId, [{ ...model, versionNo: edited.versionNo }]);
     const deleted = await peer.deleteExpense(expense);
     await expectActorsAgree(actors, groupId, [{ ...model, versionNo: deleted.versionNo, status: "deleted" }]);
+    await expect(owner.editExpense({ ...expense, expectedVersionNo: deleted.versionNo }))
+      .rejects.toMatchObject({ code: "expense_deleted" });
     const restored = await owner.restoreExpense(expense);
     const projection = await expectActorsAgree(actors, groupId, [{ ...model, versionNo: restored.versionNo }]);
     expect(projection.settlements[0]).toMatchObject({ id: payment.settlementId, voided: true });

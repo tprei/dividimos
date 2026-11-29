@@ -195,10 +195,7 @@ export async function openExpenseMoney(
       ),
     );
     const decoded = decodeMoneyV1(moneyJson);
-    if (!decoded.ok) {
-      base.signatureValid = false;
-      return base;
-    }
+    if (!decoded.ok) return base;
     base.money = decoded.value;
     base.moneyJson = moneyJson;
     return base;
@@ -377,10 +374,7 @@ export async function openSettlement(
   try {
     const json = fromUtf8(await aeadOpen(epochKey, envelope.moneyCt, settlementAad(envelope)));
     const decoded = decodeSettlementMoneyV1(json);
-    if (!decoded.ok) {
-      base.signatureValid = false;
-      return base;
-    }
+    if (!decoded.ok) return base;
     base.money = decoded.value;
     return base;
   } catch {

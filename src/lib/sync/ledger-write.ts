@@ -470,6 +470,7 @@ async function appendExpenseEditOnce(input: AppendExpenseEditInput, auth: number
   const account = accountOrThrow();
   const ledger = await freshState(input.groupId);
   const { current, lastVersionNo } = currentEntry(ledger.state, input.expenseId);
+  if (current.lifecycle === "deleted") throw new LedgerError("expense_deleted");
   if (lastVersionNo !== input.expectedVersionNo) throw new LedgerError("stale_version");
   const built = buildFactPayloads({
     header: input.header,
