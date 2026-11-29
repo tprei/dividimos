@@ -9,6 +9,10 @@ test.describe("DM auto-creation", () => {
   }) => {
     const alice = await seed.createUser({ name: "Alice DM Open" });
     const bob = await seed.createUser({ name: "Bob DM Open" });
+    // A conversation opened by id reaches someone the caller already shares a
+    // group with; strangers are reached through their handle, which carries
+    // the key the DM's keyring is wrapped for.
+    await seed.createGroup(alice.id, [bob.id], "Grupo em comum");
 
     await loginAs(alice, { navigate: false });
     await page.goto(`/app/conversations/${bob.id}`);

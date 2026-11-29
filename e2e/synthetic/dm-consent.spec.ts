@@ -8,6 +8,7 @@ test.describe("DM consent", () => {
   }) => {
     const alice = await seed.createUser({ name: "Alice Consent" });
     const bob = await seed.createUser({ name: "Bob Consent" });
+    await seed.createGroup(alice.id, [bob.id], "Grupo em comum");
 
     await loginAs(alice, { navigate: false });
     await page.goto(`/app/conversations/${bob.id}`);
