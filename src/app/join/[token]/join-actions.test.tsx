@@ -21,11 +21,17 @@ beforeEach(() => {
   pushMock.mockClear();
   joinMock.mockReset();
   joinMock.mockResolvedValue({ groupId: "group-1", ledgerVersion: 2, eventId: 7 });
+  window.sessionStorage.clear();
+  window.history.replaceState(null, "", "/join/abc-123");
 });
+
+const LINK_KEY = "B".repeat(43);
+const PREVIEW = { groupId: "group-1", currentEpoch: 1, sealedKeyring: "\\x00" };
 
 const defaultProps = {
   token: "abc-123",
   isAuthenticated: true,
+  preview: PREVIEW,
 };
 
 describe("JoinActions", () => {
@@ -50,7 +56,7 @@ describe("JoinActions", () => {
 
     await user.click(screen.getByText("Entrar no grupo"));
 
-    expect(joinMock).toHaveBeenCalledWith("abc-123");
+    expect(joinMock).toHaveBeenCalledWith("abc-123", null, PREVIEW);
     expect(pushMock).toHaveBeenCalledWith("/app/groups/group-1");
   });
 
@@ -97,5 +103,34 @@ describe("JoinActions", () => {
     expect(
       screen.getByText(ledgerErrorMessage(new Error("boom"))),
     ).toBeInTheDocument();
+  });
+
+  it("takes the fragment's link key out of the address bar and hands it to the join", async () => {
+    window.history.replaceState(null, "", `/join/abc-123#${LINK_KEY}`);
+    const user = userEvent.setup();
+    render(<JoinActions {...defaultProps} />);
+
+    expect(window.location.hash).toBe("");
+    expect(window.location.pathname).toBe("/join/abc-123");
+
+    await user.click(screen.getByText("Entrar no grupo"));
+
+    expect(joinMock).toHaveBeenCalledWith("abc-123", LINK_KEY, PREVIEW);
+  });
+
+  it("keeps the link key through sign-in without putting it in the redirect", async () => {
+    window.history.replaceState(null, "", `/join/abc-123#${LINK_KEY}`);
+    const user = userEvent.setup();
+    const { unmount } = render(<JoinActions {...defaultProps} isAuthenticated={false} />);
+    await user.click(screen.getByRole("button", { name: "Entrar no grupo" }));
+    expect(pushMock).toHaveBeenCalledWith("/auth?next=%2Fjoin%2Fabc-123");
+    unmount();
+
+    window.history.replaceState(null, "", "/join/abc-123");
+    render(<JoinActions {...defaultProps} />);
+    await user.click(screen.getByText("Entrar no grupo"));
+
+    expect(joinMock).toHaveBeenCalledWith("abc-123", LINK_KEY, PREVIEW);
+    expect(window.sessionStorage.length).toBe(0);
   });
 });

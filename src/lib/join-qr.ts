@@ -1,14 +1,17 @@
 // Group-invite link transport.
 //
-// The invite modal advertises `<origin>/join/<token>` as a QR payload, so the
-// scanners must recognize exactly that shape and nothing else. This module is
-// the single source of truth for reading those links, mirroring the origin
-// and shape discipline `claim-qr.ts` applies to guest credentials.
+// The invite modal advertises `<origin>/join/<token>#<linkKey>` as a QR
+// payload, so the scanners must recognize exactly that shape (the fragment is
+// absent for a group without a keyring) and nothing else. This module is the
+// single source of truth for reading those links, mirroring the origin and
+// shape discipline `claim-qr.ts` applies to guest credentials.
 
 import { PRODUCTION_CLAIM_ORIGIN } from "./claim-qr";
+import { inviteLinkKeyFromHash, inviteLinkPath } from "./invite-link-key";
 
 export interface JoinQrResult {
   token: string;
+  linkKey: string | null;
   url: string;
 }
 
@@ -29,10 +32,11 @@ function isAcceptedOrigin(origin: string): boolean {
  * Parse a scanned invite link.
  *
  * Accepts only the production origin (plus loopback outside production) with
- * pathname exactly `/join/<token>`, no query and no fragment. Relative inputs
- * starting with `/` resolve against the production origin.
+ * pathname exactly `/join/<token>`, no query, and either no fragment or a
+ * well-formed link key. Relative inputs starting with `/` resolve against the
+ * production origin.
  *
- * @returns The invite token and the local `/join/<token>` path, or `null`.
+ * @returns The invite token, its link key, and the local join path, or `null`.
  */
 export function parseJoinQrCode(data: string): JoinQrResult | null {
   if (WHITESPACE_RE.test(data)) return null;
@@ -44,7 +48,9 @@ export function parseJoinQrCode(data: string): JoinQrResult | null {
     return null;
   }
 
-  if (parsed.search !== "" || parsed.hash !== "") return null;
+  if (parsed.search !== "") return null;
+  const linkKey = inviteLinkKeyFromHash(parsed.hash);
+  if (parsed.hash !== "" && linkKey === null) return null;
   if (!isAcceptedOrigin(parsed.origin)) return null;
 
   const segments = parsed.pathname.split("/");
@@ -53,5 +59,5 @@ export function parseJoinQrCode(data: string): JoinQrResult | null {
   const token = segments[2];
   if (!JOIN_TOKEN_RE.test(token)) return null;
 
-  return { token, url: `/join/${token}` };
+  return { token, linkKey, url: inviteLinkPath(token, linkKey) };
 }

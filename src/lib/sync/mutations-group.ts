@@ -1,20 +1,30 @@
 import type { ValidationResult } from "@/lib/expense-money";
 import {
   decodeInviteLink,
+  decodeInvitePreview,
   decodeMe,
   decodeMutationAck,
   decodeUserProfileWithKey,
   decodeVendorCharge,
 } from "@/lib/ledger/decode";
 import { CLAIM_TOKEN_RE } from "@/lib/claim-qr";
+import { fromBase64Url, fromPgBytea, toBase64Url, toPgBytea } from "@/lib/e2ee/bytes";
 import { getAuthGeneration, rpc, rpcVoid } from "@/lib/sync/client";
 import { LedgerError, ledgerErrorMessage, type LedgerErrorCode } from "@/lib/sync/errors";
-import { inviteeWraps, newGroupKeyring, rememberContactKey, syncKeyrings } from "@/lib/sync/keys";
+import {
+  adoptInviteKeyring,
+  inviteeWraps,
+  inviteLinkKeyring,
+  newGroupKeyring,
+  rememberContactKey,
+  syncKeyrings,
+} from "@/lib/sync/keys";
 import { refreshGroup } from "@/lib/sync/refresh";
 import { useAppStore } from "@/stores/app-store";
 import type {
   GroupArchiveAck,
   InviteLink,
+  InvitePreview,
   Me,
   MutationAck,
   NotificationPreferences,
@@ -344,30 +354,78 @@ export function dmErrorMessage(error: unknown): string {
   return ledgerErrorMessage(error);
 }
 
+export type CreatedInviteLink = InviteLink & { linkKey: string | null };
+
+/** Mints a link whose fragment key opens the group's keyring; groups without a keyring get no key. */
 export async function createInviteLink(
   groupId: string,
   expiresAt: string | null,
   maxUses: number | null,
-): Promise<InviteLink> {
-  return await rpc(
+): Promise<CreatedInviteLink> {
+  const keyring = await inviteLinkKeyring(groupId);
+  const options = { p_expires_at: expiresAt ?? undefined, p_max_uses: maxUses ?? undefined };
+  if (keyring === null) {
+    const link = await rpc("create_invite_link", { p_group_id: groupId, ...options }, decodeInviteLink);
+    return { ...link, linkKey: null };
+  }
+  const link = await rpc(
     "create_invite_link",
-    { p_group_id: groupId, p_expires_at: expiresAt ?? undefined, p_max_uses: maxUses ?? undefined },
+    { p_group_id: groupId, p_sealed_keyring: toPgBytea(keyring.sealed), ...options },
     decodeInviteLink,
   );
+  return { ...link, linkKey: toBase64Url(keyring.linkKey) };
 }
 
 export async function deactivateInviteLink(groupId: string): Promise<void> {
   await rpc("deactivate_invite_link", { p_group_id: groupId }, decodeGroupId);
 }
 
-export async function joinViaLink(token: string): Promise<MutationAck> {
+/**
+ * Joins through a link and, when the link carried its key, opens the sealed
+ * keyring so the group reads at once. `preview` is the page's own preview
+ * when it already fetched one; otherwise it is read before joining, because
+ * a join can use up the link.
+ */
+export async function joinViaLink(
+  token: string,
+  linkKey: string | null,
+  preview?: Pick<InvitePreview, "groupId" | "currentEpoch" | "sealedKeyring">,
+): Promise<MutationAck> {
+  const auth = getAuthGeneration();
+  const keyring =
+    linkKey === null ? null : preview ?? (await rpc("preview_invite_link", { p_token: token }, decodeInvitePreview));
   const ack = await rpc("join_via_link", { p_token: token }, decodeMutationAck);
   // /join renders outside the app shell, so the persisted store may not be
   // loaded yet; writing a refresh into it would overwrite the saved cache.
   if (!useAppStore.getState().hydrated) await useAppStore.persist.rehydrate();
+  if (ack.eventId !== null && getAuthGeneration() === auth) {
+    if (linkKey !== null && keyring !== null) await adoptLinkKeyring(ack.groupId, linkKey, keyring);
+    await syncKeyrings().catch((error: unknown) => {
+      console.error("[join] the new group's keyring could not be synced:", error);
+    });
+  }
   await refreshGroup(ack.groupId);
   notify(ack.eventId);
   return ack;
+}
+
+async function adoptLinkKeyring(
+  groupId: string,
+  linkKey: string,
+  keyring: Pick<InvitePreview, "groupId" | "currentEpoch" | "sealedKeyring">,
+): Promise<void> {
+  if (keyring.groupId !== groupId || keyring.currentEpoch === null || keyring.sealedKeyring === null) return;
+  try {
+    await adoptInviteKeyring({
+      groupId,
+      currentEpoch: keyring.currentEpoch,
+      linkKey: fromBase64Url(linkKey),
+      sealed: fromPgBytea(keyring.sealedKeyring),
+    });
+  } catch (error) {
+    // The join stands; the group stays locked until a member releases it.
+    console.error("[join] the link's keyring could not be opened:", error);
+  }
 }
 
 export async function updateProfile(input: {

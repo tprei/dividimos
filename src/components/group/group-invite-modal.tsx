@@ -26,6 +26,7 @@ import {
   isContactPickerSupported,
   pickContacts,
 } from "@/lib/contacts";
+import { inviteLinkPath } from "@/lib/invite-link-key";
 import { copyText } from "@/lib/platform/clipboard";
 import { isShareSupported, shareLink } from "@/lib/platform/share";
 import { qrToCanvas } from "@/lib/qr";
@@ -52,14 +53,14 @@ export function GroupInviteModal({
   const [contacts, setContacts] = useState<InviteContact[]>([]);
   const [picking, setPicking] = useState(false);
   const [linkState, setLinkState] = useState<LinkState>("idle");
-  const [token, setToken] = useState<string | null>(null);
+  const [link, setLink] = useState<{ token: string; linkKey: string | null } | null>(null);
   const [deactivating, setDeactivating] = useState(false);
   const [prevOpen, setPrevOpen] = useState(open);
   if (open !== prevOpen) {
     setPrevOpen(open);
     if (!open) {
       setContacts([]);
-      setToken(null);
+      setLink(null);
       setLinkState("idle");
       requestedRef.current = false;
     }
@@ -72,9 +73,9 @@ export function GroupInviteModal({
     // A QR in a group photo or screenshot would otherwise be a permanent
     // backdoor; two hours covers everyone scanning in the moment.
     createInviteLink(groupId, new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString(), null)
-      .then((link) => {
+      .then((created) => {
         if (!active) return;
-        setToken(link.token);
+        setLink({ token: created.token, linkKey: created.linkKey });
         setLinkState("ready");
       })
       .catch((e: unknown) => {
@@ -91,8 +92,8 @@ export function GroupInviteModal({
   }, [open, groupId, linkState]);
 
   const joinUrl =
-    token && typeof window !== "undefined"
-      ? `${window.location.origin}/join/${token}`
+    link && typeof window !== "undefined"
+      ? `${window.location.origin}${inviteLinkPath(link.token, link.linkKey)}`
       : "";
 
   useEffect(() => {
@@ -187,7 +188,7 @@ export function GroupInviteModal({
     setDeactivating(true);
     try {
       await deactivateInviteLink(groupId);
-      setToken(null);
+      setLink(null);
       setLinkState("revoked");
       haptics.success();
       toast.success("Link desativado");

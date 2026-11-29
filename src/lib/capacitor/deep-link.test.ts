@@ -98,6 +98,13 @@ describe("resolveDeepLinkTarget", () => {
       );
     });
 
+    it("keeps the link key fragment of a keyringed group's invite", () => {
+      const linkKey = "Q".repeat(43);
+      expect(resolveDeepLinkTarget(`https://www.dividimos.ai/join/${INVITE}#${linkKey}`)).toBe(
+        `/join/${INVITE}#${linkKey}`,
+      );
+    });
+
     it("rejects an invite link whose token is not an invite token", () => {
       expect(resolveDeepLinkTarget("https://www.dividimos.ai/join/tok?from=email")).toBeNull();
       expect(resolveDeepLinkTarget("https://www.dividimos.ai/join/")).toBeNull();

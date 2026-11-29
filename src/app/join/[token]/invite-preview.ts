@@ -3,6 +3,9 @@ export interface InvitePreview {
   memberCount: number | null;
   creatorName: string | null;
   valid: boolean;
+  groupId: string | null;
+  currentEpoch: number | null;
+  sealedKeyring: string | null;
 }
 
 // `preview_invite_link` returns the same shape for every invalid case (unknown, inactive,
@@ -16,5 +19,8 @@ export function parseInvitePreview(raw: unknown): InvitePreview | null {
   const memberCount = typeof record.memberCount === "number" ? record.memberCount : null;
   const creatorName = typeof record.creatorName === "string" ? record.creatorName : null;
   const valid = record.valid === true;
-  return { groupName, memberCount, creatorName, valid };
+  const groupId = typeof record.groupId === "string" ? record.groupId : null;
+  const currentEpoch = typeof record.currentEpoch === "number" ? record.currentEpoch : null;
+  const sealedKeyring = typeof record.sealedKeyring === "string" ? record.sealedKeyring : null;
+  return { groupName, memberCount, creatorName, valid, groupId, currentEpoch, sealedKeyring };
 }

@@ -52,7 +52,15 @@ export default async function JoinPage({
               Convite de {preview.creatorName ?? "um amigo"}
             </p>
             <div className="mt-6 w-full">
-              <JoinActions token={token} isAuthenticated={isAuthenticated} />
+              <JoinActions
+                token={token}
+                isAuthenticated={isAuthenticated}
+                preview={{
+                  groupId: preview.groupId,
+                  currentEpoch: preview.currentEpoch,
+                  sealedKeyring: preview.sealedKeyring,
+                }}
+              />
             </div>
           </div>
         )}

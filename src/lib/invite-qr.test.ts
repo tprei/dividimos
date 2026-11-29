@@ -20,15 +20,21 @@ describe("INVITE_TOKEN_RE", () => {
 
 describe("parseGroupInviteQrCode", () => {
   it("accepts a production join URL", () => {
-    expect(parseGroupInviteQrCode(production(`/join/${TOKEN}`))).toEqual({ token: TOKEN });
+    expect(parseGroupInviteQrCode(production(`/join/${TOKEN}`))).toEqual({ token: TOKEN, linkKey: null });
   });
 
   it("accepts a loopback join URL outside production", () => {
     vi.stubEnv("NODE_ENV", "development");
     expect(parseGroupInviteQrCode(`http://localhost:3000/join/${TOKEN}`)).toEqual({
       token: TOKEN,
+      linkKey: null,
     });
     vi.unstubAllEnvs();
+  });
+
+  it("reads the link key a keyringed group's invite carries", () => {
+    const linkKey = "k".repeat(43);
+    expect(parseGroupInviteQrCode(production(`/join/${TOKEN}#${linkKey}`))).toEqual({ token: TOKEN, linkKey });
   });
 
   it("rejects a wrong-length token", () => {
@@ -39,7 +45,7 @@ describe("parseGroupInviteQrCode", () => {
     expect(parseGroupInviteQrCode(`https://evil.example.com/join/${TOKEN}`)).toBeNull();
   });
 
-  it("rejects query strings and fragments", () => {
+  it("rejects query strings and malformed fragments", () => {
     expect(parseGroupInviteQrCode(production(`/join/${TOKEN}?x=1`))).toBeNull();
     expect(parseGroupInviteQrCode(production(`/join/${TOKEN}#frag`))).toBeNull();
   });

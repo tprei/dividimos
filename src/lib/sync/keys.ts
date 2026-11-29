@@ -27,11 +27,13 @@ import {
   setPin,
   type UnlockedAccount,
 } from "@/lib/e2ee/keystore";
+import { openInviteKeyring, sealInviteKeyring } from "@/lib/e2ee/invite-keyring";
 import {
   KEYRING_WRAP_INFO,
   accountBundleBytes,
   endorsementMessage,
   keyringWrapAad,
+  type KeyringEpochKey,
 } from "@/lib/e2ee/labels";
 import { detectE2eeSupport } from "@/lib/e2ee/support";
 import { decodeDirectoryKeyRows, type DirectoryKeyRow } from "@/lib/sync/ledger-wire";
@@ -595,4 +597,60 @@ export async function inviteeWraps(input: { groupId: string; inviteeId: string }
   if (!identity) throw new LedgerError("recipient_has_no_keys");
   if (identity.trusted === null) throw new LedgerError("identity_changed");
   return wrapEpochsFor({ groupId: input.groupId, recipient: identity.trusted, epochs: epochsThrough(currentEpoch) });
+}
+
+/**
+ * Seals every epoch of a group under a fresh link key, synced first so the
+ * link never carries an epoch the group has moved past; null for a group
+ * without a keyring.
+ */
+export async function inviteLinkKeyring(groupId: string): Promise<{ linkKey: Uint8Array; sealed: Uint8Array } | null> {
+  await unlockedAccount();
+  await syncKeyrings();
+  const currentEpoch = currentEpochs.get(groupId);
+  if (currentEpoch === undefined) return null;
+  const epochs: KeyringEpochKey[] = [];
+  for (const epoch of epochsThrough(currentEpoch)) {
+    const key = await loadEpochKeyBytes({ groupId, epoch });
+    if (!key) throw new LedgerError("group_locked");
+    epochs.push({ epoch, key });
+  }
+  return sealInviteKeyring(groupId, epochs);
+}
+
+/**
+ * Keeps the epoch keys an invite link carried and uploads this account's own
+ * wraps for them, so the joiner's other devices open the group without
+ * waiting for a member to release it. The keyring must cover exactly the
+ * group's epochs 1..`currentEpoch` as the server reports them; a key this
+ * device already holds is never replaced.
+ */
+export async function adoptInviteKeyring(input: {
+  groupId: string;
+  currentEpoch: number;
+  linkKey: Uint8Array;
+  sealed: Uint8Array;
+}): Promise<void> {
+  const account = await unlockedAccount();
+  const auth = getAuthGeneration();
+  const epochs = await openInviteKeyring(input.groupId, input.linkKey, input.sealed);
+  if (epochs.length !== input.currentEpoch) throw new LedgerError("stale_epoch");
+  const missing: KeyringEpochKey[] = [];
+  for (const entry of epochs) {
+    if (!(await loadEpochKeyBytes({ groupId: input.groupId, epoch: entry.epoch }))) missing.push(entry);
+  }
+  if (getAuthGeneration() !== auth || missing.length === 0) return;
+  for (const { epoch, key } of missing) await saveEpochKey({ groupId: input.groupId, epoch, raw: key });
+  const wraps = await wrapEpochsFor({
+    groupId: input.groupId,
+    recipient: {
+      userId: account.userId,
+      generation: account.generation,
+      identityPublicRaw: account.identityPublicRaw,
+      encryptionPublicRaw: account.encryptionPublicRaw,
+    },
+    epochs: missing.map((entry) => entry.epoch),
+  });
+  if (getAuthGeneration() !== auth) return;
+  await rpcVoid("upload_self_wraps", { p_group_id: input.groupId, p_wraps: wraps });
 }
