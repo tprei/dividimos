@@ -18,6 +18,8 @@ export const RECEIPT_DIGEST_INFO = "dividimos/receipt-digest/v1";
 export const SAFETY_CODE_LABEL = "safety-code-v2";
 export const KEYRING_PAYLOAD_LABEL = "keyring";
 export const INVITE_KEYRING_LABEL = "invite-keyring";
+export const EPOCH_COMMITMENT_LABEL = "epoch-commitment";
+export const EPOCH_COMMITMENT_SIGNATURE_LABEL = "epoch-commitment-signature";
 
 const TAG_STRING = 0x01;
 const TAG_INT = 0x02;
@@ -52,6 +54,26 @@ export function deviceApprovalAad(userId: string, requestId: string): Uint8Array
 
 export function accountBackupAad(userId: string, generation: number): Uint8Array {
   return encodeFields(ACCOUNT_BACKUP_LABEL, [userId, generation]);
+}
+
+export function epochCommitmentInput(groupId: string, epoch: number): Uint8Array {
+  return encodeFields(EPOCH_COMMITMENT_LABEL, [groupId, epoch]);
+}
+
+export function epochCommitmentMessage(input: {
+  groupId: string;
+  epoch: number;
+  creatorId: string;
+  creatorGeneration: number;
+  commitment: Uint8Array;
+}): Uint8Array {
+  return encodeFields(EPOCH_COMMITMENT_SIGNATURE_LABEL, [
+    input.groupId,
+    input.epoch,
+    input.creatorId,
+    input.creatorGeneration,
+    input.commitment,
+  ]);
 }
 
 export type AccountBundle = {

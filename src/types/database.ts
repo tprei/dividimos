@@ -727,22 +727,31 @@ export type Database = {
       }
       group_epochs: {
         Row: {
+          commitment: string | null
           created_at: string
           created_by: string
+          creator_generation: number | null
           epoch: number
           group_id: string
+          signature: string | null
         }
         Insert: {
+          commitment?: string | null
           created_at?: string
           created_by: string
+          creator_generation?: number | null
           epoch: number
           group_id: string
+          signature?: string | null
         }
         Update: {
+          commitment?: string | null
           created_at?: string
           created_by?: string
+          creator_generation?: number | null
           epoch?: number
           group_id?: string
+          signature?: string | null
         }
         Relationships: [
           {
@@ -751,6 +760,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "users"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "group_epochs_creator_key_fk"
+            columns: ["created_by", "creator_generation"]
+            isOneToOne: false
+            referencedRelation: "account_keys"
+            referencedColumns: ["user_id", "generation"]
           },
           {
             foreignKeyName: "group_epochs_group_id_fkey"
