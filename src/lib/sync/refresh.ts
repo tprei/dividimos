@@ -291,6 +291,21 @@ export async function refreshExpense(expenseId: string): Promise<void> {
   );
 }
 
+/**
+ * A denial is a verdict about the record itself, so the cached copy must not
+ * outlive it; other failures keep the cache behind a retry.
+ */
+export function evictDeniedSettlement(settlementId: string, error: unknown): void {
+  if (!(error instanceof LedgerError)) return;
+  if (error.code !== "not_a_member" && error.code !== "settlement_not_found") return;
+  useAppStore.getState().patch((state) => {
+    if (!(settlementId in state.settlementDetails)) return {};
+    const settlementDetails = { ...state.settlementDetails };
+    delete settlementDetails[settlementId];
+    return { settlementDetails };
+  });
+}
+
 export function refreshSettlement(settlementId: string): Promise<void> {
   const inFlight = inFlightSettlements.get(settlementId);
   if (inFlight) return inFlight;
@@ -307,19 +322,7 @@ export function refreshSettlement(settlementId: string): Promise<void> {
         (settlement) => useAppStore.getState().applySettlementDetail(settlement),
       );
     } catch (error) {
-      // A denial is a verdict about the record itself, so the cached copy
-      // must not outlive it; other failures keep the cache behind a retry.
-      if (
-        error instanceof LedgerError &&
-        (error.code === "not_a_member" || error.code === "settlement_not_found")
-      ) {
-        useAppStore.getState().patch((state) => {
-          if (!(settlementId in state.settlementDetails)) return {};
-          const settlementDetails = { ...state.settlementDetails };
-          delete settlementDetails[settlementId];
-          return { settlementDetails };
-        });
-      }
+      evictDeniedSettlement(settlementId, error);
       throw error;
     } finally {
       if (inFlightSettlements.get(settlementId) === task) {
