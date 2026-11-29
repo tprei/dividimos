@@ -693,6 +693,88 @@ test("the reviewed epoch migrations report nothing", () => {
   }
 });
 
+const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+const RETIREMENT_FILE = "supabase/migrations/20261102049000_retire_financial_reads.sql";
+// Each retired object, the landed version cited for its replacement, and
+// the replacement that file defines.
+const RETIREMENT_DIRECTIVES = [
+  ["public.get_expense(uuid)", "20261102041100", "FUNCTION public.get_expense_content_versions"],
+  [
+    "public.create_expense(uuid,uuid,date,text,text,public.expense_type,integer,integer,integer,jsonb,text)",
+    "20261102040500",
+    "FUNCTION public.append_expense_version",
+  ],
+  ["public.claim_guest(text)", "20261102044200", "FUNCTION public.redeem_ledger_guest_claim"],
+  ["public.finalize_assignment_room(uuid,bigint,jsonb)", "20261102046500", "FUNCTION public.finalize_assignment_room"],
+  ["public.group_events.expense_id", "20261102020000", "COLUMN ledger_expense_id"],
+  ["guest_credentials.claim_tokens", "20261102044100", "TABLE guest_credentials.ledger_claim_tokens"],
+  ["public.expense_versions", "20261102020000", "TABLE public.ledger_expense_versions"],
+  ["public.expenses", "20261102020000", "TABLE public.ledger_expenses"],
+];
+const RETIREMENT_DDL = [
+  "SET lock_timeout = '5s';",
+  "SELECT public.assert_financial_retirement_empty();",
+  "DROP FUNCTION public.get_expense(uuid);",
+  "DROP FUNCTION public.create_expense(uuid, uuid, date, text, text, public.expense_type, integer, integer, integer, jsonb, text),",
+  "  public.claim_guest(text);",
+  "DROP FUNCTION public.finalize_assignment_room(uuid, bigint, jsonb);",
+  "ALTER TABLE public.group_events DROP COLUMN expense_id;",
+  "DROP TABLE guest_credentials.claim_tokens RESTRICT;",
+  "DROP TABLE public.expense_versions, public.expenses RESTRICT;",
+];
+
+function landedVersionFiles() {
+  return execFileSync("git", ["ls-tree", "-r", "--name-only", "HEAD", "--", "supabase/migrations"], {
+    cwd: REPO_ROOT,
+    encoding: "utf8",
+  }).split("\n").filter((path) => path.endsWith(".sql"));
+}
+
+function retirementSql(directives) {
+  return [
+    ...directives.map(([object, version]) => `-- supersedes: ${object} introduced ${version}`),
+    ...RETIREMENT_DDL,
+    "",
+  ].join("\n");
+}
+
+test("the retirement's real supersede directives cite landed files that define the replacement", () => {
+  const landed = landedVersionFiles();
+  for (const [object, version, replacement] of RETIREMENT_DIRECTIVES) {
+    const path = landed.find((candidate) => candidate.includes(`/${version}_`));
+    assert.ok(path, `${object} cites ${version}, which is not a landed version`);
+    const sql = execFileSync("git", ["show", `HEAD:${path}`], { cwd: REPO_ROOT, encoding: "utf8" });
+    assert.ok(sql.includes(replacement), `${path} does not define ${replacement}`);
+  }
+  const versions = new Set(landed.map((path) => path.match(/(\d{14})_/)?.[1]));
+  assert.deepEqual(checkMigration(RETIREMENT_FILE, retirementSql(RETIREMENT_DIRECTIVES), versions), []);
+});
+
+test("every object in a multi-object retirement drop needs its own directive", () => {
+  const versions = new Set(landedVersionFiles().map((path) => path.match(/(\d{14})_/)?.[1]));
+  for (const omitted of RETIREMENT_DIRECTIVES) {
+    const findings = checkMigration(
+      RETIREMENT_FILE,
+      retirementSql(RETIREMENT_DIRECTIVES.filter((directive) => directive !== omitted)),
+      versions,
+    );
+    assert.equal(findings.length, 1, `dropping ${omitted[0]} without its directive`);
+    assert.match(findings[0].message, new RegExp(omitted[0].split("(")[0].split(".").pop()));
+  }
+});
+
+test("the spec's stale abbreviated versions authorize no retirement", () => {
+  const versions = new Set(landedVersionFiles().map((path) => path.match(/(\d{14})_/)?.[1]));
+  for (const stale of ["20261102042100", "20261102043200"]) {
+    const directives = RETIREMENT_DIRECTIVES.map(([object, version, replacement]) =>
+      object === "public.claim_guest(text)" ? [object, stale, replacement] : [object, version, replacement]);
+    const findings = checkMigration(RETIREMENT_FILE, retirementSql(directives), versions);
+    assert.equal(findings.length, 1);
+    assert.equal(findings[0].rule, "contract/drop-function-without-supersede");
+    assert.match(findings[0].message, new RegExp(`cites version ${stale}`));
+  }
+});
+
 test("--paths refuses to run alongside base and head revisions", () => {
   const repo = initRepo();
   try {
