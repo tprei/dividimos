@@ -19,6 +19,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { GroupAvatar } from "@/components/shared/group-avatar";
 import { GroupKeyringActions } from "@/components/keys/group-keyring-actions";
+import { KeyringRotationNotice } from "@/components/keys/keyring-rotation-notice";
 import { LockedGroupNotice } from "@/components/keys/locked-group-notice";
 import { GroupExpensesSection } from "@/components/group/group-expenses-section";
 import { groupHeroLayoutId } from "@/components/group/group-hero";
@@ -44,9 +45,10 @@ import { usePrefetchRoutes } from "@/hooks/use-prefetch-routes";
 import { isBotGroup } from "@/lib/bot-group";
 import { fade, springs } from "@/lib/animations";
 import { LedgerError, ledgerErrorMessage } from "@/lib/sync/errors";
-import { rotateGroupIfRequired } from "@/lib/sync/keys";
+import { rotateGroupIfRequired, rotationBlockerOf } from "@/lib/sync/keys";
 import { refreshGroup, refreshOpenAssignmentRooms } from "@/lib/sync/refresh";
 import { isGroupArchived } from "@/lib/group-lifecycle";
+import { displayNames } from "@/lib/people";
 import { SyncErrorState } from "@/components/shared/sync-error-state";
 import { ArchivedGroupBanner } from "@/components/shared/archived-group-banner";
 import { groupReadKey, IDLE_READ, useAppStore } from "@/stores/app-store";
@@ -105,6 +107,7 @@ export function GroupDetailContent({ groupId }: { groupId: string }) {
   );
   const rotationRequired = useKeyStore((s) => s.rotationRequiredGroupIds.includes(groupId));
   const locked = useKeyStore((s) => s.lockedGroupIds.includes(groupId));
+  const rotationBlocker = useKeyStore((s) => s.rotationBlockers[groupId]);
 
   const load = useCallback(() => {
     refreshGroup(groupId).catch((e: unknown) => {
@@ -136,12 +139,15 @@ export function GroupDetailContent({ groupId }: { groupId: string }) {
     void refreshOpenAssignmentRooms(groupId);
   }, [hydrated, snapshot, groupId]);
 
-  useEffect(() => {
-    if (!rotationRequired) return;
+  const rotate = useCallback(() => {
     rotateGroupIfRequired(groupId).catch((error: unknown) => {
-      console.error("[keyring] the group could not move to a new key:", error);
+      if (rotationBlockerOf(error) === null) toast.error(ledgerErrorMessage(error));
     });
-  }, [groupId, rotationRequired]);
+  }, [groupId]);
+
+  useEffect(() => {
+    if (rotationRequired) rotate();
+  }, [rotationRequired, rotate]);
 
   const readPending = read.status === "idle" || read.status === "loading";
   if (!hydrated || (!snapshot && !loadError && readPending)) {
@@ -293,6 +299,10 @@ export function GroupDetailContent({ groupId }: { groupId: string }) {
   const canInvite = meId !== null && (isCreator || isAcceptedMember);
   const invitePanelOpen = showInvitePanel && canInvite && tab === "membros" && view === "main";
   const gestureEnabled = !keyboardOpen && !showInviteModal && !invitePanelOpen;
+  const blockedMemberId = rotationBlocker && "memberId" in rotationBlocker ? rotationBlocker.memberId : null;
+  const blockedMemberName = blockedMemberId === null
+    ? null
+    : displayNames(members.map((member) => member.user), { style: "short" }).get(blockedMemberId) ?? null;
   return (
     <PullReveal
       ref={screenRef}
@@ -371,6 +381,9 @@ export function GroupDetailContent({ groupId }: { groupId: string }) {
                   )
                 }
               />
+              {rotationBlocker && (
+                <KeyringRotationNotice blocker={rotationBlocker} memberName={blockedMemberName} onRetry={rotate} />
+              )}
               {isGroupArchived(snapshot) && <ArchivedGroupBanner groupId={groupId} kind="group" />}
               <GroupKeyringActions key={groupId} groupId={groupId} variant="group" />
 

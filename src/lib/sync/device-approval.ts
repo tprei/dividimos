@@ -6,7 +6,7 @@ import { DEVICE_APPROVAL_INFO, deviceApprovalAad } from "@/lib/e2ee/labels";
 import { deviceApprovalCode, deviceApprovalCommitment } from "@/lib/e2ee/safety-code";
 import { arrayOf, exactKeys, fail, id, isRecord, ok, oneOf, pgBytea, type Path } from "@/lib/ledger/decode-expense";
 import { useKeyStore } from "@/stores/key-store";
-import { getAuthGeneration, rpc, rpcVoid } from "./client";
+import { getAuthGeneration, onAuthGenerationChange, rpc, rpcVoid } from "./client";
 import { LedgerError } from "./errors";
 import { recoveryAccountUserId, restoreAccountBundle, validateActiveAccountBundle } from "./keys";
 
@@ -215,8 +215,7 @@ function readyInbox(): Inbox | null {
   inbox ??= { userId, auth: getAuthGeneration(), challenges: new Map(), dismissed: new Map(), dirty: false };
   return inbox;
 }
-useKeyStore.subscribe(({ userId }, previous) => {
-  if (userId === previous.userId) return;
+onAuthGenerationChange(() => {
   requester = null;
   starting = null;
   if (inbox) clearTimeout(inbox.timer);

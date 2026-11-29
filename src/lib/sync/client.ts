@@ -20,16 +20,24 @@ let clientInstance: SupabaseClient<Database> | null = null;
  * never persisted.
  */
 let authGeneration = 0;
+const authGenerationListeners = new Set<(generation: number) => void>();
 
 export function getAuthGeneration(): number {
   return authGeneration;
 }
 
-export function advanceAuthGeneration(): number {
-  authGeneration += 1;
-  return authGeneration;
+export function onAuthGenerationChange(listener: (generation: number) => void): () => void {
+  authGenerationListeners.add(listener);
+  return () => {
+    authGenerationListeners.delete(listener);
+  };
 }
 
+export function advanceAuthGeneration(): number {
+  authGeneration += 1;
+  for (const listener of authGenerationListeners) listener(authGeneration);
+  return authGeneration;
+}
 
 export function getSupabase(): SupabaseClient<Database> {
   if (!clientInstance) {

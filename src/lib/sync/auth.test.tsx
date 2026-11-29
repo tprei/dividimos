@@ -686,7 +686,6 @@ describe("local keys on a sign-in", () => {
   });
 
   it("wipes another account's keys before ensuring the new account's", async () => {
-    mockStoredAccountUserIds.mockResolvedValueOnce(["user-a"]);
     const order: string[] = [];
     mockWipeKeystore.mockImplementationOnce(async () => {
       order.push("wipe");
@@ -698,13 +697,13 @@ describe("local keys on a sign-in", () => {
     useAppStore.getState().applyBootstrap(bootstrapFor("user-a"));
 
     emit("SIGNED_IN", "user-b");
+    expect(mockWipeKeystore).toHaveBeenCalledOnce();
 
     await vi.waitFor(() => expect(order).toEqual(["wipe", "ensure"]));
     detach();
   });
 
   it("still ensures the new account's keys when the wipe fails", async () => {
-    mockStoredAccountUserIds.mockResolvedValueOnce(["user-a"]);
     mockWipeKeystore.mockRejectedValueOnce(new Error("indexeddb busy"));
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
     const detach = attachAuthListener(() => {}, () => {});

@@ -19,6 +19,7 @@ import {
   inviteeWraps,
   inviteLinkKeyring,
   newGroupKeyring,
+  rememberContactKey,
   rotateGroupIfRequired,
   syncKeyrings,
 } from "./keys";
@@ -1946,6 +1947,19 @@ describe("mutations", () => {
 
       await expect(lookupUserByHandle("  Amigo  ")).resolves.toEqual(found);
       expect(globalThis.fetch).toHaveBeenCalledWith("/api/users/lookup?handle=%20%20Amigo%20%20");
+    });
+
+    it("remembers a late answer's key under the generation the lookup started in", async () => {
+      const found = { ...USER_2, key: null };
+      const startedIn = authState.generation;
+      globalThis.fetch = vi.fn(async () => {
+        advanceAuthGeneration();
+        return routeResponse(200, { profile: found });
+      });
+
+      await lookupUserByHandle("amigo");
+
+      expect(rememberContactKey).toHaveBeenCalledExactlyOnceWith(found.id, null, startedIn);
     });
 
     it("cancels a pending lookup without returning an available handle", async () => {

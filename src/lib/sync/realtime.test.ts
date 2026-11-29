@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { useAppStore } from "@/stores/app-store";
+import { useKeyStore } from "@/stores/key-store";
 import type { Database } from "@/types/database";
 import type { ChatMessage, GroupMember, GroupSnapshot, Me } from "@/types/ledger";
 import { catchUpBootstrap } from "./bootstrap";
@@ -20,13 +21,27 @@ import {
 } from "./realtime";
 import { refreshGroup, refreshMyOpenAssignmentRooms } from "./refresh";
 import { requestKeyringSync } from "./keys";
-vi.mock("./keys", () => ({ requestKeyringSync: vi.fn() }));
-const authState = vi.hoisted(() => ({ generation: 0 }));
+import type * as KeysModule from "./keys";
+vi.mock("./keys", async (importOriginal) => {
+  const actual = await importOriginal<typeof KeysModule>();
+  return { ...actual, requestKeyringSync: vi.fn(actual.requestKeyringSync) };
+});
+const authState = vi.hoisted(() => ({ generation: 0, listeners: new Set<(generation: number) => void>() }));
 vi.mock("./client", () => ({
   getSupabase: vi.fn(),
   rpc: vi.fn(),
   getAuthGeneration: () => authState.generation,
+  onAuthGenerationChange: (listener: (generation: number) => void) => {
+    authState.listeners.add(listener);
+    return () => authState.listeners.delete(listener);
+  },
 }));
+
+function advanceAuth(): void {
+  authState.generation += 1;
+  for (const listener of authState.listeners) listener(authState.generation);
+}
+
 vi.mock("./refresh", () => ({
   loadConversation: vi.fn(async () => null),
   refreshGroup: vi.fn(async () => {}),
@@ -518,6 +533,7 @@ describe("startRealtime", () => {
     removedChannels = [];
     authState.generation = 0;
     useAppStore.getState().reset();
+    useKeyStore.getState().reset();
     rpcMock.mockResolvedValue(bootstrapResponse as never);
 
     const fakeSupabase = {
@@ -572,6 +588,7 @@ describe("startRealtime", () => {
       authState.generation++;
       channel.emit("device_approval", { request_id: id });
       expect(hint.mock.calls).toEqual([[null], [id], [null], [null]]);
+      expect(requestKeyringSync).not.toHaveBeenCalled();
       stop();
       stop = null;
       expect(removedChannels).toEqual([channel]);
@@ -592,7 +609,7 @@ describe("startRealtime", () => {
     expect(channel.listeners.has("membership")).toBe(true);
   });
 
-  it("dispatches approval hints on the shell's existing channel without opening a second one", () => {
+  it("sends a valid hint on the shell's channel to the inbox and the keyring scheduler, and malformed or disposed ones nowhere", () => {
     useAppStore.setState({ me: meUser });
     const hint = vi.fn();
     const id = "11111111-1111-4111-8111-111111111111";
@@ -601,9 +618,18 @@ describe("startRealtime", () => {
     expect(createdChannels).toEqual([channel]);
     channel.emitStatus("SUBSCRIBED");
     channel.emit("device_approval", { request_id: id });
+    channel.emit("device_approval", { request_id: "invalid" });
+    channel.emit("device_approval", { request_id: id, group_id: "group-1" });
     channel.emitStatus("CHANNEL_ERROR");
     channel.emitStatus("SUBSCRIBED");
     expect(hint.mock.calls).toEqual([[null], [id], [null]]);
+    expect(requestKeyringSync).toHaveBeenCalledOnce();
+
+    stop();
+    stop = null;
+    channel.emit("device_approval", { request_id: id });
+    expect(hint).toHaveBeenCalledTimes(3);
+    expect(requestKeyringSync).toHaveBeenCalledOnce();
   });
 
   it("opens no user channel before sign-in and opens it when me appears", () => {
@@ -669,6 +695,67 @@ describe("startRealtime", () => {
 
     expect(requestKeyringSync).toHaveBeenCalledTimes(2);
     expect(refreshGroup).not.toHaveBeenCalled();
+  });
+
+  it("rebinds both topics after an auth change, even for the same account and groups", async () => {
+    useAppStore.setState({ me: meUser, groupOrder: ["group-1"] });
+    const hint = vi.fn();
+    const id = "11111111-1111-4111-8111-111111111111";
+    stop = startRealtime(hint);
+    const [oldGroup, oldUser] = createdChannels;
+
+    advanceAuth();
+    expect(removedChannels).toEqual([oldUser, oldGroup]);
+    await vi.waitFor(() => expect(createdChannels).toHaveLength(4));
+    const [, , freshGroup, freshUser] = createdChannels;
+    expect([freshGroup.topic, freshUser.topic]).toEqual(["group:group-1", `user:${meUser.id}`]);
+
+    oldUser.emit("device_approval", { request_id: id });
+    oldUser.emit("keyring", { group_id: "group-1" });
+    oldGroup.emit("keyring", { group_id: "group-1" });
+    expect(hint).not.toHaveBeenCalled();
+    expect(requestKeyringSync).not.toHaveBeenCalled();
+
+    freshUser.emit("device_approval", { request_id: id });
+    freshGroup.emit("keyring", { group_id: "group-1" });
+    expect(hint).toHaveBeenCalledExactlyOnceWith(id);
+    expect(requestKeyringSync).toHaveBeenCalledTimes(2);
+  });
+
+  it("folds a mixed device and keyring burst into one keyring sync plus one follow-up", async () => {
+    const key = await crypto.subtle.generateKey({ name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+    useKeyStore.getState().setAccount({
+      userId: meUser.id,
+      generation: 1,
+      identityPublicRaw: new Uint8Array(32),
+      encryptionPublicRaw: new Uint8Array(32),
+      signingKey: key,
+      decryptionKey: key,
+      selfDataKey: key,
+      receiptDigestKey: new Uint8Array(32),
+    });
+    const firstRead = Promise.withResolvers<void>();
+    let reads = 0;
+    rpcMock.mockImplementation(async (name: string) => {
+      if (name !== "get_my_keyring_state") return bootstrapResponse;
+      reads += 1;
+      if (reads === 1) await firstRead.promise;
+      return { groups: [], wraps: [], pending: [] };
+    });
+    useAppStore.setState({ me: meUser, groupOrder: ["group-1"] });
+    const hint = vi.fn();
+    const id = "11111111-1111-4111-8111-111111111111";
+    stop = startRealtime(hint);
+
+    groupChannel("group-1").emit("keyring", { group_id: "group-1" });
+    userChannel(meUser.id).emit("device_approval", { request_id: id });
+    userChannel(meUser.id).emit("keyring", { group_id: "group-1" });
+    userChannel(meUser.id).emit("device_approval", { request_id: id });
+    firstRead.resolve();
+    await vi.mocked(requestKeyringSync).mock.results[0]?.value;
+
+    expect(hint.mock.calls).toEqual([[id], [id]]);
+    expect(reads).toBe(2);
   });
 
   it("catches up a first join through its pass and refreshes a group once per recovery", () => {

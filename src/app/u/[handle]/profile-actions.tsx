@@ -6,6 +6,7 @@ import { useState } from "react";
 import toast from "react-hot-toast";
 import { Button } from "@/components/ui/button";
 import { dmErrorMessage, getOrCreateDm } from "@/lib/sync/mutations-group";
+import { getAuthGeneration } from "@/lib/sync/client";
 import { rememberContactKey } from "@/lib/sync/keys";
 import { useStartBillWithUser } from "@/components/profile/use-start-bill-with-user";
 import { useAppStore } from "@/stores/app-store";
@@ -29,7 +30,7 @@ export function SendMessageButton({ targetUserId, targetKey }: ProfileActionProp
   const handleSendMessage = async () => {
     setLoading(true);
     try {
-      rememberContactKey(targetUserId, targetKey);
+      rememberContactKey(targetUserId, targetKey, getAuthGeneration());
       await getOrCreateDm(targetUserId);
       router.push(`/app/conversations/${targetUserId}`);
     } catch (error) {
@@ -63,7 +64,7 @@ export function SplitBillButton({ targetUserId, targetKey }: ProfileActionProps)
   return (
     <Button
       onClick={() => {
-        rememberContactKey(targetUserId, targetKey);
+        rememberContactKey(targetUserId, targetKey, getAuthGeneration());
         void startBill(targetUserId);
       }}
       disabled={starting}
