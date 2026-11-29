@@ -10,6 +10,7 @@ import type {
 } from "./types";
 import { contributingRowsOf, foldKey } from "./nets";
 import {
+  type FactInvalidReason,
   type FactValidation,
   validateExpenseVersion,
   validateGuestClaim,
@@ -21,6 +22,10 @@ export type MemberFoldStatus = "invited" | "accepted" | "departed";
 
 export type ExpenseVersionRecord = {
   versionNo: number;
+  seq: number;
+  authorId: string;
+  versionHash?: Uint8Array;
+  reason: FactInvalidReason | null;
   valid: boolean;
   lifecycle: "active" | "deleted";
 };
@@ -44,6 +49,7 @@ export type ExpenseFoldEntry = {
 };
 
 export type SettlementFoldEntry = {
+  seq: number;
   settlementId: string;
   operationId: string;
   fromKind: "user" | "guest";
@@ -53,7 +59,11 @@ export type SettlementFoldEntry = {
   amountCents: number;
   allowOverpay: boolean;
   valid: boolean;
+  reason: FactInvalidReason | null;
   voided: boolean;
+  voidSeq: number | null;
+  voidedAt: string | null;
+  voidedBy: string | null;
 };
 
 export type GroupLedgerState = {
@@ -63,6 +73,7 @@ export type GroupLedgerState = {
   departedUserIds: Set<string>;
   expenses: Map<string, ExpenseFoldEntry>;
   settlements: Map<string, SettlementFoldEntry>;
+  voidVerdicts: Map<number, FactValidation>;
   guestOwners: Map<string, string>;
   guestClaims: Map<string, string>;
   rawNets: Map<string, number>;
@@ -76,6 +87,7 @@ export function emptyGroupLedgerState(groupId: string): GroupLedgerState {
     departedUserIds: new Set(),
     expenses: new Map(),
     settlements: new Map(),
+    voidVerdicts: new Map(),
     guestOwners: new Map(),
     guestClaims: new Map(),
     rawNets: new Map(),
@@ -116,7 +128,11 @@ function nextExpenseEntry(
   const next: ExpenseFoldEntry = {
     ...base,
     lastVersionNo: fact.versionNo === base.lastVersionNo + 1 ? fact.versionNo : base.lastVersionNo,
-    versions: [...base.versions, { versionNo: fact.versionNo, valid: verdict.ok, lifecycle: fact.lifecycle }],
+    versions: [...base.versions, {
+      versionNo: fact.versionNo, seq: fact.seq, valid: verdict.ok,
+      reason: verdict.ok ? null : verdict.reason, lifecycle: fact.lifecycle,
+      authorId: fact.authorId, versionHash: fact.versionHash,
+    }],
   };
   if (!verdict.ok) {
     next.invalidLatest = verdict.reason !== "unsupported_schema";
@@ -164,6 +180,7 @@ function applySettlement(state: GroupLedgerState, fact: DecryptedSettlement): vo
   if (state.settlements.has(fact.settlementId)) return;
   const amountCents = fact.money?.amountCents ?? 0;
   state.settlements.set(fact.settlementId, {
+    seq: fact.seq,
     settlementId: fact.settlementId,
     operationId: fact.operationId,
     fromKind: fact.fromKind,
@@ -173,7 +190,11 @@ function applySettlement(state: GroupLedgerState, fact: DecryptedSettlement): vo
     amountCents,
     allowOverpay: fact.money?.allowOverpay ?? false,
     valid: verdict.ok,
+    reason: verdict.ok ? null : verdict.reason,
     voided: false,
+    voidSeq: null,
+    voidedAt: null,
+    voidedBy: null,
   });
   if (!verdict.ok) return;
   bumpRawNet(state.rawNets, foldKey(fact.fromKind, fact.fromId), amountCents);
@@ -181,10 +202,14 @@ function applySettlement(state: GroupLedgerState, fact: DecryptedSettlement): vo
 }
 
 function applySettlementVoid(state: GroupLedgerState, fact: DecryptedSettlementVoid): void {
-  if (!validateSettlementVoid(state, fact).ok) return;
+  const verdict = validateSettlementVoid(state, fact);
+  state.voidVerdicts.set(fact.seq, verdict);
+  if (!verdict.ok) return;
   const settlement = state.settlements.get(fact.settlementId);
   if (settlement === undefined) return;
-  state.settlements.set(fact.settlementId, { ...settlement, voided: true });
+  state.settlements.set(fact.settlementId, {
+    ...settlement, voided: true, voidSeq: fact.seq, voidedAt: fact.createdAt, voidedBy: fact.authorId,
+  });
   bumpRawNet(state.rawNets, foldKey(settlement.fromKind, settlement.fromId), -settlement.amountCents);
   bumpRawNet(state.rawNets, foldKey("user", settlement.toUserId), settlement.amountCents);
 }
@@ -201,6 +226,7 @@ function cloneState(state: GroupLedgerState, lastSeq: number): GroupLedgerState 
     departedUserIds: new Set(state.departedUserIds),
     expenses: new Map(state.expenses),
     settlements: new Map(state.settlements),
+    voidVerdicts: new Map(state.voidVerdicts),
     guestOwners: new Map(state.guestOwners),
     guestClaims: new Map(state.guestClaims),
     rawNets: new Map(state.rawNets),

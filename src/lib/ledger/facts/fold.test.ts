@@ -176,6 +176,7 @@ describe("balancesOf", () => {
       { kind: "user", participantId: BRUNO, netCents: -50 },
     ]);
     expect(state.expenses.get(EXPENSE_ID)?.invalidLatest).toBe(true);
+    expect(state.expenses.get(EXPENSE_ID)?.versions[1]).toMatchObject({ seq: 11, reason: "bad_signature" });
   });
 });
 
@@ -207,6 +208,19 @@ describe("settlement folds", () => {
       settlementFact({ seq: 11, fromKind: "guest", fromId: GUEST, toUserId: ALICE, authorId: ALICE }),
       { kind: "settlement_void", seq: 12, groupId: GROUP_ID, settlementId: SETTLEMENT_ID, authorId: ALICE, authorGeneration: 1, signatureValid: true, createdAt: CREATED_AT },
     ]);
+    expect(voided.voidVerdicts.get(12)).toEqual({ ok: true });
+    expect(voided.settlements.get(SETTLEMENT_ID)).toMatchObject({
+      voidSeq: 12, voidedAt: CREATED_AT, voidedBy: ALICE,
+    });
+    const rejected = applyFact(settled, {
+      kind: "settlement_void", seq: 12, groupId: GROUP_ID, settlementId: SETTLEMENT_ID,
+      authorId: ALICE, authorGeneration: 1, signatureValid: false, createdAt: CREATED_AT,
+    });
+    expect(rejected.voidVerdicts.get(12)).toEqual({ ok: false, reason: "bad_signature" });
+    expect(rejected.settlements.get(SETTLEMENT_ID)).toMatchObject({
+      voidSeq: null, voidedAt: null, voidedBy: null,
+    });
+    expect(balancesOf(rejected)).toEqual(balancesOf(settled));
     expect(balancesOf(voided)).toEqual([
       { kind: "user", participantId: ALICE, netCents: 100 },
       { kind: "guest", participantId: GUEST, netCents: -100 },
@@ -240,7 +254,7 @@ describe("settlement folds", () => {
       membership(2, BRUNO, "accepted"),
       settlementFact({ seq: 10, money: { v: 1, amountCents: 999, allowOverpay: false } }),
     ]);
-    expect(state.settlements.get(SETTLEMENT_ID)?.valid).toBe(false);
+    expect(state.settlements.get(SETTLEMENT_ID)).toMatchObject({ seq: 10, valid: false, reason: "settlement_overpay" });
     expect(state.rawNets.size).toBe(0);
     expect(balancesOf(state)).toEqual([]);
     expect(pairwiseEdgesOf(state)).toEqual([]);

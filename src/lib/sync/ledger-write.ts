@@ -6,6 +6,7 @@ import {
   sealExpenseVersion,
   sealSettlement,
   sealSettlementVoid,
+  type SealedExpenseVersion,
 } from "@/lib/ledger/facts/envelope";
 import type {
   ExpenseCurrentVersion,
@@ -23,11 +24,12 @@ import {
   validateExpenseVersion,
   validateSettlement,
   validateSettlementVoid,
+  type FactInvalidReason,
   type FactValidation,
 } from "@/lib/ledger/facts/validate";
 import type { ExpenseHeader, ExpensePayload } from "@/types/ledger";
-import { rpc } from "@/lib/sync/client";
-import { LedgerError } from "@/lib/sync/errors";
+import { getAuthGeneration, rpc } from "@/lib/sync/client";
+import { LedgerError, type LedgerErrorCode } from "@/lib/sync/errors";
 import {
   loadContents,
   loadExpenseEnvelopes,
@@ -103,17 +105,41 @@ async function freshState(groupId: string): Promise<CachedGroupLedger> {
 
 const RECEIPT_ACCESS_KEY = /^[0-9]{44}$/;
 
-async function confirmExpenseVersion(groupId: string, ack: ExpenseAppendAck): Promise<ExpenseAppendAck> {
-  const ledger = await syncGroupLedgerThrough(groupId, ack.ledgerVersion);
-  const record = ledger.state.expenses.get(ack.expenseId)?.versions.find((v) => v.versionNo === ack.versionNo);
-  if (record !== undefined && !record.valid) throw new LedgerError("fact_rejected");
+function assertConfirmed(reason: FactInvalidReason | null | undefined): void {
+  if (reason === undefined) throw new LedgerError("invalid_wire", { cause: "Acknowledged fact is missing from the verified fold" });
+  if (reason !== null) throw new LedgerError("fact_rejected", { cause: reason });
+}
+
+async function confirmExpenseVersion(sealed: SealedExpenseVersion, ack: ExpenseAppendAck): Promise<ExpenseAppendAck> {
+  if (ack.expenseId !== sealed.expenseId || ack.versionNo !== sealed.versionNo) throw new LedgerError("invalid_wire");
+  const { state } = await syncGroupLedgerThrough(sealed.groupId, ack.ledgerVersion);
+  const record = state.expenses.get(ack.expenseId)?.versions.find(
+    (version) => version.versionNo === ack.versionNo && version.seq === ack.ledgerVersion && version.authorId === sealed.authorId,
+  );
+  if (ack.versionNo !== 1 && (record?.versionHash === undefined || !equalBytes(record.versionHash, sealed.versionHash))) {
+    throw new LedgerError("invalid_wire");
+  }
+  assertConfirmed(record?.reason);
   return ack;
 }
 
-async function confirmSettlement(groupId: string, settlementId: string, ledgerVersion: number): Promise<void> {
-  const ledger = await syncGroupLedgerThrough(groupId, ledgerVersion);
-  const settlement = ledger.state.settlements.get(settlementId);
-  if (settlement !== undefined && !settlement.valid) throw new LedgerError("fact_rejected");
+function assertWriteSession(auth: number): void {
+  if (getAuthGeneration() !== auth) throw new LedgerError("unauthenticated");
+}
+
+function withLedgerWrite<T>(groupId: string, write: (auth: number) => Promise<T>): Promise<T> {
+  const auth = getAuthGeneration();
+  return withCurrentEpoch(groupId, async () => {
+    assertWriteSession(auth);
+    try {
+      const ack = await write(auth);
+      assertWriteSession(auth);
+      return ack;
+    } catch (error) {
+      assertWriteSession(auth);
+      throw error;
+    }
+  });
 }
 
 function accountOrThrow() {
@@ -122,8 +148,29 @@ function accountOrThrow() {
   return account;
 }
 
+const PREFLIGHT_CODES: Partial<Record<FactInvalidReason, LedgerErrorCode>> = {
+  duplicate_version: "stale_version",
+  departed_member_net_change: "former_member_balance",
+  settlement_overpay: "amount_exceeds_debt",
+  author_not_participant: "creator_not_participant",
+  editor_not_allowed: "not_expense_party",
+  assignment_room_editor: "not_expense_party",
+  settlement_author_not_party: "not_party",
+  guest_settlement_author: "not_party",
+  void_author_not_party: "not_party",
+  author_not_accepted: "not_a_member",
+  void_author_not_accepted: "not_a_member",
+  participant_not_member: "participant_not_member",
+  restore_participant_not_accepted: "participant_not_member",
+  settlement_participant_not_member: "counterparty_not_member",
+  expense_deleted: "expense_deleted",
+  settlement_already_voided: "settlement_voided",
+  settlement_unknown: "settlement_not_found",
+  settlement_guest_claimed: "guest_claimed",
+};
+
 function assertValid(verdict: FactValidation): void {
-  if (!verdict.ok) throw new LedgerError("invalid_payload", { cause: verdict.reason });
+  if (!verdict.ok) throw new LedgerError(PREFLIGHT_CODES[verdict.reason] ?? "invalid_payload", { cause: verdict.reason });
 }
 
 function userIdsOf(money: MoneyV1): string[] {
@@ -161,10 +208,13 @@ function carryOverMoney(current: ExpenseCurrentVersion): MoneyV1 {
 }
 
 async function carriedContent(expenseId: string, versionNo: number): Promise<ContentV1> {
+  const auth = getAuthGeneration();
   const content = (await loadContents([expenseId])).get(expenseId)?.get(versionNo);
   if (content !== undefined) return content;
   const cachedEnvelope = (await loadExpenseEnvelopes(expenseId)).find((envelope) => envelope.versionNo === versionNo);
+  assertWriteSession(auth);
   const history = await loadExpenseHistory(expenseId);
+  assertWriteSession(auth);
   const version = history.versions.find((candidate) => candidate.versionNo === versionNo);
   const fromHistory = history.contents.get(versionNo);
   const historyHash = history.contentHashes.get(versionNo);
@@ -245,10 +295,10 @@ function expenseVersionMetadata(candidate: DecryptedExpenseVersion) {
 }
 
 export function appendNewExpense(input: AppendNewExpenseInput): Promise<ExpenseAppendAck> {
-  return withCurrentEpoch(input.groupId, () => appendNewExpenseOnce(input));
+  return withLedgerWrite(input.groupId, (auth) => appendNewExpenseOnce(input, auth));
 }
 
-async function appendNewExpenseOnce(input: AppendNewExpenseInput): Promise<ExpenseAppendAck> {
+async function appendNewExpenseOnce(input: AppendNewExpenseInput, auth: number): Promise<ExpenseAppendAck> {
   const account = accountOrThrow();
   if (input.receiptAccessKey !== null && !RECEIPT_ACCESS_KEY.test(input.receiptAccessKey)) {
     throw new LedgerError("invalid_argument");
@@ -260,6 +310,7 @@ async function appendNewExpenseOnce(input: AppendNewExpenseInput): Promise<Expen
     assignmentRoomId: input.assignmentRoomId,
     mintGuestId: () => crypto.randomUUID(),
   });
+  assertWriteSession(auth);
   if (!built.ok) throw new LedgerError("invalid_payload", { cause: built.issue });
   const { epoch, key } = await currentEpochKey(input.groupId);
 
@@ -291,6 +342,7 @@ async function appendNewExpenseOnce(input: AppendNewExpenseInput): Promise<Expen
       ? undefined
       : await hmacSha256(account.receiptDigestKey, utf8(input.receiptAccessKey));
 
+  assertWriteSession(auth);
   const ack = await rpc(
     "append_expense_version",
     expenseVersionArgs(sealed, {
@@ -301,14 +353,15 @@ async function appendNewExpenseOnce(input: AppendNewExpenseInput): Promise<Expen
     decodeExpenseAppendAck,
   );
 
-  return confirmExpenseVersion(input.groupId, ack);
+  assertWriteSession(auth);
+  return confirmExpenseVersion(sealed, ack);
 }
 
 export function appendExpenseEdit(input: AppendExpenseEditInput): Promise<ExpenseAppendAck> {
-  return withCurrentEpoch(input.groupId, () => appendExpenseEditOnce(input));
+  return withLedgerWrite(input.groupId, (auth) => appendExpenseEditOnce(input, auth));
 }
 
-async function appendExpenseEditOnce(input: AppendExpenseEditInput): Promise<ExpenseAppendAck> {
+async function appendExpenseEditOnce(input: AppendExpenseEditInput, auth: number): Promise<ExpenseAppendAck> {
   const account = accountOrThrow();
   const ledger = await freshState(input.groupId);
   const { current, lastVersionNo } = currentEntry(ledger.state, input.expenseId);
@@ -319,6 +372,7 @@ async function appendExpenseEditOnce(input: AppendExpenseEditInput): Promise<Exp
     mintGuestId: () => crypto.randomUUID(),
   });
   if (!built.ok) throw new LedgerError("invalid_payload", { cause: built.issue });
+  assertWriteSession(auth);
   const { epoch, key } = await currentEpochKey(input.groupId);
   const versionNo = lastVersionNo + 1;
 
@@ -346,6 +400,7 @@ async function appendExpenseEditOnce(input: AppendExpenseEditInput): Promise<Exp
     prevHash,
   });
 
+  assertWriteSession(auth);
   const ack = await rpc(
     "append_expense_version",
     expenseVersionArgs(sealed, {
@@ -355,18 +410,20 @@ async function appendExpenseEditOnce(input: AppendExpenseEditInput): Promise<Exp
     decodeExpenseAppendAck,
   );
 
-  return confirmExpenseVersion(input.groupId, ack);
+  assertWriteSession(auth);
+  return confirmExpenseVersion(sealed, ack);
 }
 
 async function appendLifecycleVersion(input: {
   groupId: string;
   expenseId: string;
   lifecycle: "active" | "deleted";
-}): Promise<ExpenseAppendAck> {
+}, auth: number): Promise<ExpenseAppendAck> {
   const account = accountOrThrow();
   const ledger = await freshState(input.groupId);
   const { current, lastVersionNo } = currentEntry(ledger.state, input.expenseId);
   const money = carryOverMoney(current);
+  assertWriteSession(auth);
   const { epoch, key } = await currentEpochKey(input.groupId);
   const versionNo = lastVersionNo + 1;
 
@@ -384,6 +441,7 @@ async function appendLifecycleVersion(input: {
   });
   assertValid(validateExpenseVersion(ledger.state, candidate));
 
+  assertWriteSession(auth);
   const content = await carriedContent(input.expenseId, current.versionNo);
   const prevHash = await lastStoredVersionHash(input.expenseId, lastVersionNo);
   const sealed = await sealExpenseVersion({
@@ -395,6 +453,7 @@ async function appendLifecycleVersion(input: {
     prevHash,
   });
 
+  assertWriteSession(auth);
   const ack = await rpc(
     "append_expense_version",
     expenseVersionArgs(sealed, {
@@ -404,24 +463,26 @@ async function appendLifecycleVersion(input: {
     decodeExpenseAppendAck,
   );
 
-  return confirmExpenseVersion(input.groupId, ack);
+  assertWriteSession(auth);
+  return confirmExpenseVersion(sealed, ack);
 }
 
 export function appendExpenseDeletion(input: AppendExpenseDeletionInput): Promise<ExpenseAppendAck> {
-  return withCurrentEpoch(input.groupId, () => appendLifecycleVersion({ ...input, lifecycle: "deleted" }));
+  return withLedgerWrite(input.groupId, (auth) => appendLifecycleVersion({ ...input, lifecycle: "deleted" }, auth));
 }
 
 export function appendExpenseRestore(input: AppendExpenseRestoreInput): Promise<ExpenseAppendAck> {
-  return withCurrentEpoch(input.groupId, () => appendLifecycleVersion({ ...input, lifecycle: "active" }));
+  return withLedgerWrite(input.groupId, (auth) => appendLifecycleVersion({ ...input, lifecycle: "active" }, auth));
 }
 
 export function appendSettlement(input: AppendSettlementInput): Promise<SettlementAppendAck> {
-  return withCurrentEpoch(input.groupId, () => appendSettlementOnce(input));
+  return withLedgerWrite(input.groupId, (auth) => appendSettlementOnce(input, auth));
 }
 
-async function appendSettlementOnce(input: AppendSettlementInput): Promise<SettlementAppendAck> {
+async function appendSettlementOnce(input: AppendSettlementInput, auth: number): Promise<SettlementAppendAck> {
   const account = accountOrThrow();
   const ledger = await freshState(input.groupId);
+  assertWriteSession(auth);
   const { epoch, key } = await currentEpochKey(input.groupId);
   const money: SettlementMoneyV1 = {
     v: 1,
@@ -468,21 +529,27 @@ async function appendSettlementOnce(input: AppendSettlementInput): Promise<Settl
     signingKey: account.signingKey,
   });
 
+  assertWriteSession(auth);
   const ack = await rpc(
     "append_settlement",
     settlementArgs(sealed),
     decodeSettlementAppendAck,
   );
 
-  await confirmSettlement(input.groupId, input.settlementId, ack.ledgerVersion);
+  assertWriteSession(auth);
+  const { state } = await syncGroupLedgerThrough(input.groupId, ack.ledgerVersion);
+  const record = state.settlements.get(ack.settlementId);
+  assertConfirmed(record?.seq === ack.ledgerVersion && record.operationId === sealed.operationId &&
+    record.authorId === sealed.authorId && record.fromKind === sealed.fromKind && record.fromId === sealed.fromId &&
+    record.toUserId === sealed.toUserId ? record.reason : undefined);
   return ack;
 }
 
 export function appendSettlementVoid(input: AppendSettlementVoidInput): Promise<SettlementVoidAck> {
-  return withCurrentEpoch(input.groupId, () => appendSettlementVoidOnce(input));
+  return withLedgerWrite(input.groupId, (auth) => appendSettlementVoidOnce(input, auth));
 }
 
-async function appendSettlementVoidOnce(input: AppendSettlementVoidInput): Promise<SettlementVoidAck> {
+async function appendSettlementVoidOnce(input: AppendSettlementVoidInput, auth: number): Promise<SettlementVoidAck> {
   const account = accountOrThrow();
   const ledger = await freshState(input.groupId);
   const candidate: DecryptedSettlementVoid = {
@@ -510,12 +577,18 @@ async function appendSettlementVoidOnce(input: AppendSettlementVoidInput): Promi
     signingKey: account.signingKey,
   });
 
+  assertWriteSession(auth);
   const ack = await rpc(
     "append_settlement_void",
     settlementVoidArgs(sealed),
     decodeSettlementVoidAck,
   );
 
-  await syncGroupLedgerThrough(input.groupId, ack.ledgerVersion);
+  assertWriteSession(auth);
+  const { state } = await syncGroupLedgerThrough(input.groupId, ack.ledgerVersion);
+  const verdict = state.voidVerdicts.get(ack.ledgerVersion);
+  if (verdict?.ok === false) assertConfirmed(verdict.reason);
+  const record = state.settlements.get(input.settlementId);
+  assertConfirmed(verdict?.ok && record?.voidSeq === ack.ledgerVersion && record.voidedBy === account.userId ? null : undefined);
   return ack;
 }

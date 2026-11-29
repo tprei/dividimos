@@ -859,12 +859,12 @@
     "public.append_settlement(p_group_id uuid, p_settlement_id uuid, p_operation_id uuid, p_from_kind participant_kind, p_from_id uuid, p_to_user_id uuid, p_epoch integer, p_author_generation integer, p_schema_version smallint, p_money_ct bytea, p_signature bytea)": {
       "anon": false,
       "authenticated": true,
-      "note": "Authenticated RPC for encrypted settlements; party, guest-claim, membership, contact and epoch rules are checked inside the function."
+      "note": "Authenticated RPC for encrypted settlements; membership precedes operation replay and new writes also check parties, guests, contact and epoch."
     },
     "public.append_settlement_void(p_settlement_id uuid, p_author_generation integer, p_signature bytea)": {
       "anon": false,
       "authenticated": true,
-      "note": "Authenticated RPC that voids an encrypted settlement; party and membership rules are checked inside the function."
+      "note": "Authenticated RPC for settlement voids; under the group lock it checks membership before authorizing a party."
     },
     "public.get_ledger_since(p_group_id uuid, p_after_seq bigint, p_limit integer)": {
       "anon": false,

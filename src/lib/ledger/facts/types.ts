@@ -59,6 +59,7 @@ export type DecryptedExpenseVersion = {
   groupId: string;
   expenseId: string;
   versionNo: number;
+  versionHash?: Uint8Array;
   authorId: string;
   authorGeneration: number;
   epoch: number;
