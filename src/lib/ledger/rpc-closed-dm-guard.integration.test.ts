@@ -1,17 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { toPgBytea } from "@/lib/e2ee/bytes";
 import type { GuestClaimPreview } from "@/lib/e2ee/claim-preview";
 import {
-  decodeIssuedLedgerClaim, decodeLedgerConversation, decodeLedgerEvents, decodeMutationAck,
+  decodeLedgerConversation, decodeLedgerEvents, decodeMutationAck,
 } from "@/lib/ledger/decode";
 import { decodeExpenseAppendAck } from "@/lib/sync/ledger-append-args";
 import { prepareActorClaim } from "@/test/e2ee-actor-claim";
-import { lunchExpense, lunchExpenseWithGuest } from "@/test/e2ee-actor-fixtures";
+import { lunchExpense, lunchExpenseWithGuest, splitExpense } from "@/test/e2ee-actor-fixtures";
 import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
 import { actorRpcValue } from "@/test/e2ee-actor-rpc";
 import {
-  acceptInvitation, createE2eeActor, createExpense, createTestUsers, decodeRpcData, dmArgs, equalSplitPayload,
-  expectRpcError, rpcDecoded, withPg,
+  acceptInvitation, createE2eeActor, createTestUsers, decodeRpcData, dmArgs, expectRpcError, rpcDecoded, withPg,
 } from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 
@@ -111,18 +109,17 @@ describe.skipIf(!isIntegrationTestReady)("closed DM writes", () => {
     const { groupId } = await rpcDecoded(owner.client, "get_or_create_dm", await dmArgs(ana, bruno.id), decodeMutationAck);
     await acceptInvitation(bruno, groupId);
 
-    const payload = equalSplitPayload([ana.id, bruno.id], 1000);
-    const bill = { groupId, clientId: crypto.randomUUID(), totalCents: 1000, payload };
-    const kept = await createExpense(ana, bill);
-    const removed = await createExpense(ana, { groupId, totalCents: 1000, payload });
-    await rpcDecoded(owner.client, "delete_expense", { p_expense_id: removed.expenseId }, decodeMutationAck);
+    const bill = splitExpense(groupId, [ana.id, bruno.id], [500, 500]);
+    const keptWrite = await owner.prepareExpense(bill);
+    const kept = await keptWrite.send();
+    const removed = await owner.createExpense(splitExpense(groupId, [ana.id, bruno.id], [500, 500]));
+    await owner.deleteExpense({ groupId, expenseId: removed.expenseId });
     const pix = {
-      p_operation_id: crypto.randomUUID(), p_group_id: groupId,
-      p_from_user_id: bruno.id, p_to_user_id: ana.id, p_amount_cents: 300,
+      groupId, settlementId: crypto.randomUUID(), operationId: crypto.randomUUID(), fromKind: "user" as const,
+      fromId: bruno.id, toUserId: ana.id, amountCents: 300, allowOverpay: false,
     };
-    const paid = await rpcDecoded(peer.client, "record_settlement", pix, decodeMutationAck);
-    const settlementId = paid.settlementId;
-    if (!settlementId) throw new Error("record_settlement acknowledged no settlement id");
+    const paidWrite = await peer.prepareSettlement(pix);
+    const { settlementId } = await paidWrite.send();
     const message = await peer.client.rpc("send_message", {
       p_client_id: crypto.randomUUID(), p_group_id: groupId, p_content: "Paguei",
     });
@@ -134,21 +131,26 @@ describe.skipIf(!isIntegrationTestReady)("closed DM writes", () => {
       "UPDATE public.groups SET dm_closed_at = now() WHERE id = $1 AND kind = 'dm'", [groupId]));
     const before = await plaintextFacts(groupId);
 
-    expect(await createExpense(ana, bill)).toMatchObject({ expenseId: kept.expenseId, eventId: null });
-    expect(await rpcDecoded(peer.client, "record_settlement", pix, decodeMutationAck))
-      .toMatchObject({ settlementId, eventId: null });
+    expect(await keptWrite.send()).toMatchObject({ expenseId: kept.expenseId, eventId: null });
+    expect(await paidWrite.send()).toMatchObject({ settlementId, eventId: null });
 
-    await expect(createExpense(ana, { groupId, totalCents: 1000, payload })).rejects.toThrow("dm_closed");
-    expect(await expectRpcError(owner.client.rpc("edit_expense", {
-      p_expense_id: kept.expenseId, p_expected_version_no: kept.versionNo, p_occurred_on: "2026-11-26",
-      p_title: "Almoço editado", p_merchant_name: "", p_expense_type: "single_amount",
-      p_total_cents: 1000, p_service_fee_bps: 0, p_fixed_fee_cents: 0, p_payload: payload,
-    }))).toBe("dm_closed");
-    expect(await expectRpcError(owner.client.rpc("delete_expense", { p_expense_id: kept.expenseId }))).toBe("dm_closed");
-    expect(await expectRpcError(owner.client.rpc("restore_expense", { p_expense_id: removed.expenseId }))).toBe("dm_closed");
-    expect(await expectRpcError(peer.client.rpc("record_settlement", { ...pix, p_operation_id: crypto.randomUUID() })))
-      .toBe("dm_closed");
-    expect(await expectRpcError(owner.client.rpc("void_settlement", { p_settlement_id: settlementId }))).toBe("dm_closed");
+    await expect(owner.createExpense(splitExpense(groupId, [ana.id, bruno.id], [500, 500])))
+      .rejects.toMatchObject({ code: "dm_closed" });
+    const edit = await owner.prepareEdit({
+      groupId, expenseId: kept.expenseId, expectedVersionNo: kept.versionNo,
+      header: { ...bill.header, title: "Almoço editado" }, payload: bill.payload,
+    });
+    expect(await expectRpcError(owner.client.rpc("append_expense_version", edit.args))).toBe("dm_closed");
+    const deletion = await owner.prepareDeletion({ groupId, expenseId: kept.expenseId });
+    expect(await expectRpcError(owner.client.rpc("append_expense_version", deletion.args))).toBe("dm_closed");
+    const restore = await owner.prepareRestore({ groupId, expenseId: removed.expenseId });
+    expect(await expectRpcError(owner.client.rpc("append_expense_version", restore.args))).toBe("dm_closed");
+    const repeat = await peer.prepareSettlement({
+      ...pix, settlementId: crypto.randomUUID(), operationId: crypto.randomUUID(),
+    });
+    expect(await expectRpcError(peer.client.rpc("append_settlement", repeat.args))).toBe("dm_closed");
+    const voided = await owner.prepareVoid({ groupId, settlementId });
+    expect(await expectRpcError(owner.client.rpc("append_settlement_void", voided.args))).toBe("dm_closed");
 
     const read = await owner.client.rpc("mark_read", { p_group_id: groupId, p_last_read_message_id: sent.id });
     expect(read.error).toBeNull();
@@ -164,34 +166,28 @@ describe.skipIf(!isIntegrationTestReady)("closed DM writes", () => {
     const { groupId } = await rpcDecoded(owner.client, "get_or_create_dm", await dmArgs(ana, bruno.id), decodeMutationAck);
     const guestId = crypto.randomUUID();
     await owner.createExpense(lunchExpenseWithGuest({ groupId, payerId: ana.id, guestId }));
-    const plain = await createExpense(ana, {
-      groupId, totalCents: 1000,
-      payload: {
-        items: [], itemAssignments: null, shares: [500, 500], payers: [{ participantIndex: 0, amountCents: 1000 }],
-        participants: [{ kind: "user", userId: ana.id }, { kind: "guest", displayName: "Bruno convidado" }],
-      },
-    });
-    const { rows: [plainGuest] } = await withPg((db) => db.query<{ id: string }>(
-      "SELECT id FROM public.guests WHERE expense_id = $1", [plain.expenseId]));
-    const { sealed } = await owner.sealLinkKeyring(groupId);
-    const plainClaim = await rpcDecoded(owner.client, "create_guest_claim_token", {
-      p_guest_id: plainGuest.id, p_sealed_keyring: toPgBytea(sealed),
-    }, decodeIssuedLedgerClaim);
+    const otherGuestId = crypto.randomUUID();
+    await owner.createExpense(lunchExpenseWithGuest({ groupId, payerId: ana.id, guestId: otherGuestId }));
 
     await rpcDecoded(decliner.client, "decline_invitation", { p_group_id: groupId }, decodeMutationAck);
     const ledgerClaim = await (await prepareActorClaim(owner, {
       groupId, guestId, versionNo: 1, epoch: 1, preview: claimPreview,
     })).send();
 
+    const otherClaim = await (await prepareActorClaim(owner, {
+      groupId, guestId: otherGuestId, versionNo: 1, epoch: 1, preview: claimPreview,
+    })).send();
+
     expect(await expectRpcError(decliner.client.rpc("redeem_ledger_guest_claim", { p_token: ledgerClaim.token })))
       .toBe("dm_closed");
-    expect(await expectRpcError(decliner.client.rpc("claim_guest", { p_token: plainClaim.token }))).toBe("dm_closed");
+    expect(await expectRpcError(decliner.client.rpc("redeem_ledger_guest_claim", { p_token: otherClaim.token })))
+      .toBe("dm_closed");
     const { rows: [state] } = await withPg((db) => db.query(
       `SELECT g.dm_closed_at IS NOT NULL AS closed,
          (SELECT array_agg(gm.user_id::text) FROM public.group_members gm WHERE gm.group_id = g.id) AS members,
          (SELECT claimed_by FROM public.ledger_guests WHERE id = $2) AS ledger_claimed_by,
-         (SELECT claimed_by FROM public.guests WHERE id = $3) AS plain_claimed_by
-       FROM public.groups g WHERE g.id = $1`, [groupId, guestId, plainGuest.id]));
-    expect(state).toEqual({ closed: true, members: [ana.id], ledger_claimed_by: null, plain_claimed_by: null });
+         (SELECT claimed_by FROM public.ledger_guests WHERE id = $3) AS other_claimed_by
+       FROM public.groups g WHERE g.id = $1`, [groupId, guestId, otherGuestId]));
+    expect(state).toEqual({ closed: true, members: [ana.id], ledger_claimed_by: null, other_claimed_by: null });
   });
 });

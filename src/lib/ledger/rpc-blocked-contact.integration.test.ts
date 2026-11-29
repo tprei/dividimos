@@ -1,13 +1,14 @@
 import { describe, expect, it } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import type { GuestClaimPreview } from "@/lib/e2ee/claim-preview";
 import { decodeInviteLink, decodeMutationAck } from "@/lib/ledger/decode";
-import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
+import { prepareActorClaim } from "@/test/e2ee-actor-claim";
+import { createKeyedGroup, lunchExpenseWithGuest } from "@/test/e2ee-actor-fixtures";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import {
   authenticateAs,
   createE2eeActor,
   createExpense,
-  createGroup,
   createGroupArgs,
   createGroupWithMembers,
   createTestUser,
@@ -22,6 +23,8 @@ import {
   withPg,
   type TestUser,
 } from "@/test/integration-helpers";
+
+const claimPreview: GuestClaimPreview = { v: 1, displayName: "Convidada", expenseTitle: "Almoço", shareCents: 800 };
 
 type RpcResult<T> = { data: T | null; error: { message: string } | null };
 
@@ -482,39 +485,21 @@ describe.skipIf(!isIntegrationTestReady)("blocked contact — joining paths", ()
 
   it("refuses a guest claim on the blocked person's bill and leaves the guest unclaimed", async () => {
     const [ana, bruno] = await createTestUsers(2);
-    const anaClient = authenticateAs(ana);
-    const { groupId } = await createGroup(ana, "Grupo do convidado");
-    const expense = await createExpense(ana, {
-      groupId,
-      totalCents: 1000,
-      payload: {
-        items: [],
-        participants: [
-          { kind: "user", userId: ana.id },
-          { kind: "guest", displayName: "Bruno convidado" },
-        ],
-        shares: [500, 500],
-        payers: [{ participantIndex: 0, amountCents: 1000 }],
-        itemAssignments: null,
-      },
-    });
-    const guestId = await withPg(async (client) => {
-      const rows = await client.query<{ id: string }>(
-        "select id from public.guests where expense_id = $1",
-        [expense.expenseId],
-      );
-      return rows.rows[0].id;
-    });
-    const token = await rpcOk<{ token: string }>(anaClient, "create_guest_claim_token", {
-      p_guest_id: guestId,
-    });
-    await rpcOk(authenticateAs(bruno), "block_user", { p_user_id: ana.id });
+    const anaActor = await createE2eeActor(ana);
+    const brunoActor = await createE2eeActor(bruno);
+    const groupId = await createKeyedGroup({ owner: ana, accepted: [], name: "Grupo do convidado" });
+    const guestId = crypto.randomUUID();
+    await anaActor.createExpense(lunchExpenseWithGuest({ groupId, payerId: ana.id, guestId }));
+    const claim = await (await prepareActorClaim(anaActor, {
+      groupId, guestId, versionNo: 1, epoch: 1, preview: claimPreview,
+    })).send();
+    await rpcOk(brunoActor.client, "block_user", { p_user_id: ana.id });
 
-    expect(await rpcErrorCode(authenticateAs(bruno), "claim_guest", { p_token: token.token })).toBe(
-      "member_excluded",
-    );
     expect(
-      await countRows("select count(*) from guests where id = $1 and claimed_by is not null", [guestId]),
+      await rpcErrorCode(brunoActor.client, "redeem_ledger_guest_claim", { p_token: claim.token }),
+    ).toBe("member_excluded");
+    expect(
+      await countRows("select count(*) from ledger_guests where id = $1 and claimed_by is not null", [guestId]),
     ).toBe(0);
     expect(
       await countRows("select count(*) from group_members where group_id = $1 and user_id = $2", [

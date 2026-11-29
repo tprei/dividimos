@@ -1,15 +1,15 @@
 import { describe, expect, it } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import type { GuestClaimPreview } from "@/lib/e2ee/claim-preview";
 import { decodeInviteLink, decodeMutationAck } from "@/lib/ledger/decode";
 import { balancesOf } from "@/lib/ledger/facts/fold";
-import { createKeyedGroup, lunchExpense, payment } from "@/test/e2ee-actor-fixtures";
+import { prepareActorClaim } from "@/test/e2ee-actor-claim";
+import { createKeyedGroup, lunchExpense, lunchExpenseWithGuest, payment } from "@/test/e2ee-actor-fixtures";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import {
   acceptInvitation,
   authenticateAs,
   createE2eeActor,
-  createExpense,
-  createGroupWithMembers,
   createTestUsers,
   equalSplitPayload,
   expectMembershipDenied,
@@ -21,6 +21,7 @@ import {
 } from "@/test/integration-helpers";
 
 const OCCURRED_ON = "2026-09-26";
+const claimPreview: GuestClaimPreview = { v: 1, displayName: "Convidada", expenseTitle: "Almoço", shareCents: 800 };
 
 interface WithGroupAck {
   expenseId: string;
@@ -112,43 +113,20 @@ describe.skipIf(!isIntegrationTestReady)("blocked side doors — join paths, set
   it("denies a guest claim when the creator blocks the claimer and the expense belongs to another member", async () => {
     const [creator, member, claimer] = await createTestUsers(3);
     const creatorClient = authenticateAs(creator);
-    const memberClient = authenticateAs(member);
-    const claimerClient = authenticateAs(claimer);
+    const memberActor = await createE2eeActor(member);
+    const claimerActor = await createE2eeActor(claimer);
 
-    const groupId = await createGroupWithMembers(creator, [member], "Grupo guest");
-    const expense = await createExpense(member, {
-      groupId,
-      totalCents: 10000,
-      payload: {
-        items: [],
-        participants: [
-          { kind: "user", userId: member.id },
-          { kind: "guest", displayName: "Cobrador" },
-        ],
-        shares: [5000, 5000],
-        payers: [{ participantIndex: 0, amountCents: 10000 }],
-        itemAssignments: null,
-      },
-    });
-
-    const guestId = await withPg(async (client) => {
-      const result = await client.query<{ id: string }>(
-        "select id from public.guests where expense_id = $1 order by id limit 1",
-        [expense.expenseId],
-      );
-      return result.rows[0]?.id ?? "";
-    });
-    expect(guestId).not.toBe("");
-    const token = await rpcOk<{ token: string }>(
-      memberClient,
-      "create_guest_claim_token",
-      { p_guest_id: guestId },
-    );
+    const groupId = await createKeyedGroup({ owner: creator, accepted: [member], name: "Grupo guest" });
+    const guestId = crypto.randomUUID();
+    await memberActor.createExpense(lunchExpenseWithGuest({ groupId, payerId: member.id, guestId }));
+    const claim = await (await prepareActorClaim(memberActor, {
+      groupId, guestId, versionNo: 1, epoch: 1, preview: claimPreview,
+    })).send();
 
     await rpcOk(creatorClient, "block_user", { p_user_id: claimer.id });
 
     expect(
-      await rpcErrorCode(claimerClient, "claim_guest", { p_token: token.token }),
+      await rpcErrorCode(claimerActor.client, "redeem_ledger_guest_claim", { p_token: claim.token }),
     ).toBe("member_excluded");
     expect(await membershipRows(groupId, claimer.id)).toEqual([]);
   });
