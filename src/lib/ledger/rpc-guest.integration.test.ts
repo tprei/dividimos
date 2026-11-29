@@ -1,19 +1,13 @@
-import { describe, it, expect, beforeAll } from "vitest";
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { describe, it, expect } from "vitest";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import {
   createTestUsers,
   authenticateAs,
   createE2eeActor,
-  createGroup,
-  createGroupWithMembers,
-  createExpense,
   dmArgs,
   equalSplitPayload,
-  getBalances,
   expectRpcError,
   withPg,
-  type TestUser,
 } from "@/test/integration-helpers";
 import type { GuestClaimPreview } from "@/lib/e2ee/claim-preview";
 import { decodeLedgerClaimCapability, decodeMutationAck } from "@/lib/ledger/decode";
@@ -27,56 +21,6 @@ import { actorRpcValue } from "@/test/e2ee-actor-rpc";
 import { assertLedgerInvariantsAfterEach } from "@/test/ledger-invariants";
 
 assertLedgerInvariantsAfterEach();
-
-interface GuestClaimResolve {
-  guestId: string | null;
-  displayName: string | null;
-  expenseTitle: string | null;
-  groupName: string | null;
-  shareCents: number | null;
-  status: "ready" | "already_claimed" | "not_found";
-}
-
-interface IssuedToken {
-  token: string;
-  expiresAt: string;
-}
-
-interface EditAck {
-  expenseId: string;
-  groupId: string;
-  versionNo: number;
-  ledgerVersion: number;
-  eventId: number | null;
-}
-
-async function rpc<T>(
-  client: SupabaseClient,
-  fn: string,
-  args: Record<string, unknown> = {},
-): Promise<T> {
-  const { data, error } = (await client.rpc(fn, args)) as {
-    data: T | null;
-    error: { message: string } | null;
-  };
-  if (error) {
-    throw new Error(`RPC ${fn} failed: ${error.message}`);
-  }
-  return data as T;
-}
-
-async function guestIdOfExpense(expenseId: string): Promise<string> {
-  return withPg(async (pg) => {
-    const { rows } = await pg.query<{ id: string }>(
-      "select id from public.guests where expense_id = $1",
-      [expenseId],
-    );
-    if (rows.length !== 1) {
-      throw new Error("Fixture failure: guest row was not materialized");
-    }
-    return rows[0].id;
-  });
-}
 
 describe.skipIf(!isIntegrationTestReady)("Phase 1 ledger guest claim RPCs integration tests", () => {
   it("keeps replacing the token past the second issue: each issue retires every predecessor", async () => {
@@ -116,186 +60,6 @@ describe.skipIf(!isIntegrationTestReady)("Phase 1 ledger guest claim RPCs integr
       { kind: "user", participantId: ana.id, netCents: 800 },
       { kind: "user", participantId: carla.id, netCents: -800 },
     ]));
-  });
-});
-
-describe.skipIf(!isIntegrationTestReady)(
-  "orphaned guest claim tokens cannot grant membership",
-  () => {
-    let payer: TestUser;
-    let member: TestUser;
-    let stranger: TestUser;
-    let payerClient: SupabaseClient;
-    let strangerClient: SupabaseClient;
-    let anonClient: SupabaseClient;
-    let groupId: string;
-    let guestId: string;
-    let token: string;
-
-    beforeAll(async () => {
-      [payer, member, stranger] = await createTestUsers(3);
-      payerClient = authenticateAs(payer);
-      strangerClient = authenticateAs(stranger);
-      anonClient = createClient(
-        process.env.NEXT_PUBLIC_SUPABASE_URL!,
-        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-        { auth: { persistSession: false, autoRefreshToken: false } },
-      );
-
-      groupId = await createGroupWithMembers(payer, [member], "Grupo órfãos");
-      const created = await createExpense(payer, {
-        groupId,
-        title: "Convidado depois removido",
-        totalCents: 6000,
-        payload: {
-          items: [],
-          participants: [
-            { kind: "user", userId: payer.id },
-            { kind: "user", userId: member.id },
-            { kind: "guest", guestId: null, displayName: "Zé órfão" },
-          ],
-          shares: [2000, 2000, 2000],
-          payers: [{ participantIndex: 0, amountCents: 6000 }],
-          itemAssignments: null,
-        },
-      });
-
-      guestId = await guestIdOfExpense(created.expenseId);
-
-      token = (
-        await rpc<IssuedToken>(payerClient, "create_guest_claim_token", {
-          p_guest_id: guestId,
-        })
-      ).token;
-
-      const ack = await rpc<EditAck>(payerClient, "edit_expense", {
-        p_expense_id: created.expenseId,
-        p_expected_version_no: 1,
-        p_occurred_on: new Date().toISOString().slice(0, 10),
-        p_title: "Convidado depois removido",
-        p_merchant_name: null,
-        p_expense_type: "single_amount",
-        p_total_cents: 6000,
-        p_service_fee_bps: 0,
-        p_fixed_fee_cents: 0,
-        p_payload: {
-          items: [],
-          participants: [
-            { kind: "user", userId: payer.id },
-            { kind: "user", userId: member.id },
-          ],
-          shares: [3000, 3000],
-          payers: [{ participantIndex: 0, amountCents: 6000 }],
-          itemAssignments: null,
-        },
-      });
-      expect(ack.versionNo).toBe(2);
-    });
-
-    it("drops the unclaimed guest, its claim token, and stops resolving the token", async () => {
-      const counts = await withPg(async (client) => {
-        const guests = await client.query<{ count: number }>(
-          "select count(*)::int as count from public.guests where id = $1",
-          [guestId],
-        );
-        const tokens = await client.query<{ count: number }>(
-          "select count(*)::int as count from guest_credentials.claim_tokens " +
-            "where token_digest = extensions.digest(convert_to($1, 'utf8'), 'sha256')",
-          [token],
-        );
-        return { guests: guests.rows[0]?.count ?? 0, tokens: tokens.rows[0]?.count ?? 0 };
-      });
-      expect(counts.guests).toBe(0);
-      expect(counts.tokens).toBe(0);
-
-      const resolved = await rpc<GuestClaimResolve>(anonClient, "resolve_guest_claim_token", {
-        p_token: token,
-      });
-      expect(resolved.status).toBe("not_found");
-      expect(resolved.guestId).toBeNull();
-    });
-
-    it("rejects claiming the orphaned token with invalid_token and no membership appears", async () => {
-      const code = await expectRpcError(
-        Promise.resolve(strangerClient.rpc("claim_guest", { p_token: token })),
-      );
-      expect(code).toBe("invalid_token");
-
-      const memberCount = await withPg(async (client) => {
-        const memberships = await client.query<{ count: number }>(
-          "select count(*)::int as count from public.group_members " +
-            "where group_id = $1 and user_id = $2",
-          [groupId, stranger.id],
-        );
-        return memberships.rows[0]?.count ?? 0;
-      });
-      expect(memberCount).toBe(0);
-
-      const balances = await getBalances(groupId);
-      expect(balances.filter((row) => row.kind === "guest")).toHaveLength(0);
-    });
-  },
-);
-
-describe.skipIf(!isIntegrationTestReady)("P9 immutable guest claim facts", () => {
-  it("enforces guests_claim_tuple_valid check constraint on public.guests", async () => {
-    const [alice] = await createTestUsers(1);
-    const { groupId } = await createGroup(alice, "Tuple Test Group");
-    const created = await createExpense(alice, {
-      groupId,
-      title: "Tuple Expense",
-      totalCents: 2000,
-      payload: {
-        items: [],
-        participants: [
-          { kind: "user", userId: alice.id },
-          { kind: "guest", guestId: null, displayName: "Guest Tuple" },
-        ],
-        shares: [1000, 1000],
-        payers: [{ participantIndex: 0, amountCents: 2000 }],
-        itemAssignments: null,
-      },
-    });
-
-    const guestId = await guestIdOfExpense(created.expenseId);
-
-    await withPg(async (pg) => {
-      // 1. Partial: claimed_by set, others null -> reject
-      await expect(
-        pg.query(
-          "UPDATE public.guests SET claimed_by = $1, claimed_at = NULL, claimed_version_no = NULL WHERE id = $2::uuid",
-          [alice.id, guestId],
-        ),
-      ).rejects.toThrow(/guests_claim_tuple_valid/);
-
-      // 2. Partial: claimed_by + claimed_at set, claimed_version_no null -> reject
-      await expect(
-        pg.query(
-          "UPDATE public.guests SET claimed_by = $1, claimed_at = now(), claimed_version_no = NULL WHERE id = $2::uuid",
-          [alice.id, guestId],
-        ),
-      ).rejects.toThrow(/guests_claim_tuple_valid/);
-
-      // 3. Partial: claimed_version_no set, others null -> reject
-      await expect(
-        pg.query(
-          "UPDATE public.guests SET claimed_by = NULL, claimed_at = NULL, claimed_version_no = 1 WHERE id = $1::uuid",
-          [guestId],
-        ),
-      ).rejects.toThrow(/guests_claim_tuple_valid/);
-
-      // 4. All set -> valid
-      await pg.query(
-        "UPDATE public.guests SET claimed_by = $1, claimed_at = now(), claimed_version_no = 1 WHERE id = $2::uuid",
-        [alice.id, guestId],
-      );
-
-      // 5. All cleared -> valid
-      await pg.query(
-        "UPDATE public.guests SET claimed_by = NULL, claimed_at = NULL, claimed_version_no = NULL WHERE id = $1::uuid",
-        [guestId],
-      );
-    });
   });
 });
 
@@ -451,6 +215,18 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger guest links", () => {
     await expect(update("claimed_by = NULL, claimed_at = NULL, claimed_seq = 1", [])).rejects.toThrow(/ledger_guests_claim_(seq_)?state/);
     await update("claimed_by = $2, claimed_at = now(), claimed_seq = 1000000", [ana.id]);
     await update("claimed_by = NULL, claimed_at = NULL, claimed_seq = NULL", []);
+  });
+
+  it("drops an unclaimed guest from the balances when an edit removes its slot", async () => {
+    const [ana, bob] = await createTestUsers(2);
+    const groupId = await createKeyedGroup({ owner: ana, accepted: [bob] });
+    const owner = await createE2eeActor(ana);
+    const { expense } = await guestOnBill(owner, groupId, [ana.id, bob.id]);
+    const before = await expectActorsAgree([owner], groupId);
+    expect(before.balances.filter((row) => row.kind === "guest")).toHaveLength(1);
+    await owner.editExpense({ ...expense, expectedVersionNo: 1, payload: equalSplitPayload([ana.id, bob.id], 2400) });
+    const after = await expectActorsAgree([owner], groupId);
+    expect(after.balances.filter((row) => row.kind === "guest")).toEqual([]);
   });
 
   it("keeps v1 and v2 guest-shaped after a claim, shows the claimer as a user from v3, and revokes a removed participant", async () => {
