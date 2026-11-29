@@ -276,6 +276,10 @@ async function unlockAccount(parsed: AccountBundle): Promise<UnlockedAccount> {
   };
 }
 
+export async function validateAccountBundle(bundle: Uint8Array): Promise<UnlockedAccount> {
+  return unlockAccount(parseAccountBundle(bundle));
+}
+
 export function saveAccountBundle(input: {
   userId: string;
   generation: number;

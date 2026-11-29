@@ -230,6 +230,43 @@ function onRecovery(onRecovered: () => void): (status: string) => void {
   };
 }
 
+type ApprovalHint = (requestId: string | null) => void;
+
+function userTopic(userId: string): RealtimeChannel {
+  return getSupabase().channel(`user:${userId}`, { config: { private: true } });
+}
+
+function bindDeviceApproval(channel: RealtimeChannel, onHint: ApprovalHint): RealtimeChannel {
+  return channel.on("broadcast", { event: "device_approval" }, ({ payload }) => {
+    if (!isRecord(payload) || !exactKeys(payload, ["request_id"], [], ["id"]).ok) return;
+    const id = payload.request_id;
+    if (typeof id === "string" && /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i.test(id)) onHint(id);
+  });
+}
+
+export function subscribeDeviceApproval(userId: string, onHint: ApprovalHint): () => void {
+  const auth = getAuthGeneration();
+  let stopped = false;
+  let joined = false;
+  const hint: ApprovalHint = (id) => {
+    if (!stopped && getAuthGeneration() === auth) onHint(id);
+  };
+  const channel = bindDeviceApproval(userTopic(userId), hint).subscribe((status) => {
+    const subscribed = status === "SUBSCRIBED";
+    if (subscribed && !joined) hint(null);
+    joined = subscribed;
+  });
+  const onVisible = () => {
+    if (document.visibilityState === "visible") hint(null);
+  };
+  document.addEventListener("visibilitychange", onVisible);
+  return () => {
+    stopped = true;
+    document.removeEventListener("visibilitychange", onVisible);
+    void getSupabase().removeChannel(channel);
+  };
+}
+
 interface JoinPass {
   generation: number;
   pending: Set<symbol>;

@@ -23,6 +23,7 @@ import {
   advancePin,
   getPin,
   loadAccount,
+  validateAccountBundle,
   loadEpochKey,
   loadEpochKeyBytes,
   saveAccountBundle,
@@ -273,6 +274,7 @@ async function registerGeneration(userId: string): Promise<UnlockedAccount | nul
     generateIdentityKeyPair(),
     generateEncryptionKeyPair(),
   ]);
+  if (getAuthGeneration() !== auth) return null;
   const registered = await rpc(
     "register_account_keys",
     {
@@ -363,6 +365,19 @@ async function sessionUserId(): Promise<string> {
   return userId;
 }
 
+export async function recoveryAccountUserId(): Promise<string> {
+  const auth = getAuthGeneration();
+  const userId = await sessionUserId();
+  if (getAuthGeneration() !== auth) throw new LedgerError("unauthenticated");
+  return userId;
+}
+
+function assertRecoveryAccount({ userId, auth }: { userId: string; auth: number }): void {
+  if (getAuthGeneration() !== auth || useKeyStore.getState().userId !== userId) {
+    throw new LedgerError("unauthenticated");
+  }
+}
+
 /**
  * Registers keys for the session's account when it has none yet, so a first
  * join can enter a keyringed group; keys held only on another device leave
@@ -401,6 +416,47 @@ export async function startWithoutBackup(): Promise<void> {
   useKeyStore.getState().setStatus("ready");
 }
 
+export async function validateActiveAccountBundle(input: { userId: string; bundle: Uint8Array; auth: number }): Promise<UnlockedAccount> {
+  assertRecoveryAccount(input);
+  const [account, rows] = await Promise.all([validateAccountBundle(input.bundle), fetchDirectoryRows([input.userId])]);
+  assertRecoveryAccount(input);
+  const active = rows.find((row) => row.userId === input.userId && row.supersededAt === null);
+  if (account.userId !== input.userId || active?.generation !== account.generation
+      || !equalBytes(account.identityPublicRaw, fromPgBytea(active.identityPublicKey))
+      || !equalBytes(account.encryptionPublicRaw, fromPgBytea(active.encryptionPublicKey))) {
+    throw new LedgerError("stale_account_key");
+  }
+  return account;
+}
+
+export async function restoreAccountBundle(input: { userId: string; bundle: Uint8Array; auth: number }): Promise<void> {
+  assertRecoveryAccount(input);
+  const { setStatus } = useKeyStore.getState();
+  setStatus("unlocking");
+  try {
+    const account = await validateActiveAccountBundle(input);
+    assertRecoveryAccount(input);
+    await rpcVoid("register_device", { p_label: deviceLabel(navigator.userAgent) });
+    assertRecoveryAccount(input);
+    await saveAccountBundle({ userId: input.userId, generation: account.generation, bundle: input.bundle });
+    await finishAccountUnlock(account, input.auth);
+  } catch (error) {
+    if (getAuthGeneration() === input.auth && useKeyStore.getState().userId === input.userId) {
+      setStatus("needs_unlock");
+    }
+    throw error;
+  }
+}
+
+async function finishAccountUnlock(account: UnlockedAccount, auth: number): Promise<void> {
+  const scope = { userId: account.userId, auth };
+  assertRecoveryAccount(scope);
+  useKeyStore.getState().setAccount(account);
+  await syncKeyrings();
+  assertRecoveryAccount(scope);
+  useKeyStore.getState().setStatus("ready");
+}
+
 let publishedReshareClock = 0;
 
 export async function syncKeyrings(): Promise<void> {
@@ -432,6 +488,7 @@ export async function syncKeyrings(): Promise<void> {
         aad: keyringWrapAad(wrap.groupId, wrap.epoch, account.userId, account.generation),
         sealed: fromPgBytea(wrap.sealed),
       });
+      if (getAuthGeneration() !== auth) return;
       await saveEpochKey({ groupId: wrap.groupId, epoch: wrap.epoch, raw });
     } catch {
       // A wrap sealed for another generation or tampered en route is unusable; the group stays locked.
