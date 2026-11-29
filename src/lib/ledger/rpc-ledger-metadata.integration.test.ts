@@ -6,8 +6,9 @@ import {
   decodeExpenseHistory, decodeGroupExpenseContents, decodeLedgerExpenseContext,
   decodeLedgerSettlementGroup, decodeMyExpenseContents,
 } from "@/lib/sync/ledger-wire";
+import { prepareActorClaim } from "@/test/e2ee-actor-claim";
 import { actorRpcValue } from "@/test/e2ee-actor-rpc";
-import { createKeyedGroup, lunchExpense } from "@/test/e2ee-actor-fixtures";
+import { createKeyedGroup, lunchExpense, lunchExpenseWithGuest } from "@/test/e2ee-actor-fixtures";
 import {
   createE2eeActor, createTestUsers, dmArgs, expectRpcError, rpcDecoded, withPg, type TestUser,
 } from "@/test/integration-helpers";
@@ -133,16 +134,31 @@ describe.skipIf(!isIntegrationTestReady)("ledger locators and content versions",
       toUserId: ana.id, amountCents: 800, allowOverpay: false,
     });
     await peer.deleteExpense(expense);
+    const guestId = crypto.randomUUID();
+    const guestExpense = lunchExpenseWithGuest({ groupId, guestId, payerId: ana.id });
+    const { versionNo } = await owner.createExpense(guestExpense);
+    const claim = await prepareActorClaim(owner, {
+      groupId, guestId, versionNo, epoch: 1,
+      preview: JSON.stringify({ v: 1, displayName: "Convidada", expenseTitle: "Almoço", shareCents: 800 }),
+    });
+    await claim.send();
+    await claim.send();
 
     for (const actor of [owner, peer]) {
       expect(actorRpcValue(await actor.client.rpc("get_ledger_expense_context", { p_expense_id: expense.expenseId }),
         decodeLedgerExpenseContext)).toEqual({ groupId, assignmentRoom: null, claimLinks: [] });
+      expect(actorRpcValue(await actor.client.rpc("get_ledger_expense_context", { p_expense_id: guestExpense.expenseId }),
+        decodeLedgerExpenseContext)).toEqual({ groupId, assignmentRoom: null, claimLinks: [{ guestId, generation: 2 }] });
       expect(actorRpcValue(await actor.client.rpc("get_ledger_settlement_group", { p_settlement_id: settlementId }),
         decodeLedgerSettlementGroup)).toEqual({ groupId });
     }
     const unknown = crypto.randomUUID();
     for (const client of [await clientOf(carla), await clientOf(diego), owner.client]) {
       const expenseId = client === owner.client ? unknown : expense.expenseId;
+      if (client !== owner.client) {
+        expect(await expectRpcError(client.rpc("get_ledger_expense_context", { p_expense_id: guestExpense.expenseId })))
+          .toBe("not_a_member");
+      }
       const id = client === owner.client ? unknown : settlementId;
       expect(await expectRpcError(client.rpc("get_ledger_expense_context", { p_expense_id: expenseId }))).toBe("not_a_member");
       expect(await expectRpcError(client.rpc("get_ledger_settlement_group", { p_settlement_id: id }))).toBe("not_a_member");
