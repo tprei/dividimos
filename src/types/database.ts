@@ -879,6 +879,7 @@ export type Database = {
           id: string
           is_active: boolean
           max_uses: number | null
+          sealed_keyring: string | null
           token: string
           use_count: number
         }
@@ -890,6 +891,7 @@ export type Database = {
           id?: string
           is_active?: boolean
           max_uses?: number | null
+          sealed_keyring?: string | null
           token: string
           use_count?: number
         }
@@ -901,6 +903,7 @@ export type Database = {
           id?: string
           is_active?: boolean
           max_uses?: number | null
+          sealed_keyring?: string | null
           token?: string
           use_count?: number
         }
@@ -2298,14 +2301,24 @@ export type Database = {
         }
         Returns: Json
       }
-      create_invite_link: {
-        Args: {
-          p_group_id: string
-          p_expires_at?: string
-          p_max_uses?: number
-        }
-        Returns: Json
-      }
+      create_invite_link:
+        | {
+            Args: {
+              p_group_id: string
+              p_expires_at?: string
+              p_max_uses?: number
+            }
+            Returns: Json
+          }
+        | {
+            Args: {
+              p_group_id: string
+              p_sealed_keyring: string
+              p_expires_at?: string
+              p_max_uses?: number
+            }
+            Returns: Json
+          }
       current_user_id: {
         Args: Record<PropertyKey, never>
         Returns: string

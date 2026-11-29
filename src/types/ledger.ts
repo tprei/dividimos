@@ -405,6 +405,9 @@ export interface InvitePreview {
   memberCount: number | null;
   creatorName: string | null;
   valid: boolean;
+  groupId: string | null;
+  currentEpoch: number | null;
+  sealedKeyring: string | null;
 }
 
 export interface GuestClaimResolution {

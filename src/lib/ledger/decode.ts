@@ -47,6 +47,7 @@ import {
   isRecord,
   nullableId,
   nullableInt,
+  nullablePgBytea,
   nullableStr,
   ok,
   oneOf,
@@ -832,6 +833,9 @@ const INVITE_PREVIEW_KEYS = [
   "memberCount",
   "creatorName",
   "valid",
+  "groupId",
+  "currentEpoch",
+  "sealedKeyring",
 ] as const;
 
 export function decodeInvitePreview(
@@ -850,12 +854,22 @@ export function decodeInvitePreview(
   if (!cn.ok) return cn;
   const v = bool(raw.valid, [...path, "valid"]);
   if (!v.ok) return v;
+  const gid = nullableId(raw.groupId, [...path, "groupId"]);
+  if (!gid.ok) return gid;
+  const epoch = nullableInt(raw.currentEpoch, [...path, "currentEpoch"]);
+  if (!epoch.ok) return epoch;
+  if (epoch.value !== null && epoch.value < 1) return fail([...path, "currentEpoch"]);
+  const sealed = nullablePgBytea(raw.sealedKeyring, [...path, "sealedKeyring"]);
+  if (!sealed.ok) return sealed;
 
   return ok({
     groupName: gn.value,
     memberCount: mc.value,
     creatorName: cn.value,
     valid: v.value,
+    groupId: gid.value,
+    currentEpoch: epoch.value,
+    sealedKeyring: sealed.value,
   });
 }
 
