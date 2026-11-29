@@ -1,31 +1,25 @@
 import { describe, expect, it } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { decodeInviteLink, decodeMutationAck } from "@/lib/ledger/decode";
+import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import {
   acceptInvitation,
   authenticateAs,
+  createE2eeActor,
   createExpense,
   createGroupWithMembers,
   createTestUsers,
   equalSplitPayload,
+  expectMembershipDenied,
   expectRpcError,
+  inviteArgs,
+  linkArgs,
+  rpcDecoded,
   withPg,
 } from "@/test/integration-helpers";
 
 const OCCURRED_ON = "2026-09-26";
-
-interface MutationAck {
-  groupId: string;
-  ledgerVersion: number;
-  eventId: number | null;
-}
-
-interface InviteLinkAck {
-  groupId: string;
-  token: string;
-  expiresAt: string | null;
-  maxUses: number | null;
-}
 
 interface WithGroupAck {
   expenseId: string;
@@ -89,17 +83,15 @@ describe.skipIf(!isIntegrationTestReady)("blocked side doors — join paths, set
     const [creator, member, joiner] = await createTestUsers(3);
     const creatorClient = authenticateAs(creator);
     const memberClient = authenticateAs(member);
-    const joinerClient = authenticateAs(joiner);
+    const { client: joinerClient } = await createE2eeActor(joiner);
 
-    const groupId = await createGroupWithMembers(creator, [member], "Grupo link");
+    const groupId = await createKeyedGroup({ owner: creator, accepted: [member], name: "Grupo link" });
     await rpcOk(creatorClient, "block_user", { p_user_id: joiner.id });
 
-    const link = await rpcOk<InviteLinkAck>(memberClient, "create_invite_link", {
-      p_group_id: groupId,
-    });
-    expect(
-      await rpcErrorCode(joinerClient, "join_via_link", { p_token: link.token }),
-    ).toBe("member_excluded");
+    const { args } = await linkArgs(member, groupId);
+    const link = await rpcDecoded(memberClient, "create_invite_link", args, decodeInviteLink);
+    await expectMembershipDenied(() => joinerClient.rpc("join_via_link", { p_token: link.token }),
+      "member_excluded", groupId);
     expect(await membershipRows(groupId, joiner.id)).toEqual([]);
   });
 
@@ -109,16 +101,12 @@ describe.skipIf(!isIntegrationTestReady)("blocked side doors — join paths, set
     const memberClient = authenticateAs(member);
     const inviteeClient = authenticateAs(invitee);
 
-    const groupId = await createGroupWithMembers(creator, [member], "Grupo convite");
+    const groupId = await createKeyedGroup({ owner: creator, accepted: [member], name: "Grupo convite" });
     await rpcOk(creatorClient, "block_user", { p_user_id: invitee.id });
 
-    await rpcOk(memberClient, "invite_member", {
-      p_group_id: groupId,
-      p_user_id: invitee.id,
-    });
-    expect(
-      await rpcErrorCode(inviteeClient, "accept_invitation", { p_group_id: groupId }),
-    ).toBe("member_excluded");
+    await rpcDecoded(memberClient, "invite_member", await inviteArgs(member, groupId, invitee.id), decodeMutationAck);
+    await expectMembershipDenied(() => inviteeClient.rpc("accept_invitation", { p_group_id: groupId }),
+      "member_excluded", groupId);
     expect(await membershipRows(groupId, invitee.id)).toEqual([
       { status: "invited" },
     ]);
@@ -374,22 +362,15 @@ describe.skipIf(!isIntegrationTestReady)("blocked side doors — join paths, set
   it("keeps ordinary third-party invite and link joins working when nobody is blocked", async () => {
     const [creator, inviter, invitee, linkJoiner] = await createTestUsers(4);
     const inviterClient = authenticateAs(inviter);
-    const linkJoinerClient = authenticateAs(linkJoiner);
 
-    const groupId = await createGroupWithMembers(creator, [inviter], "Grupo aberto");
+    const groupId = await createKeyedGroup({ owner: creator, accepted: [inviter], name: "Grupo aberto" });
 
-    await rpcOk(inviterClient, "invite_member", {
-      p_group_id: groupId,
-      p_user_id: invitee.id,
-    });
+    await rpcDecoded(inviterClient, "invite_member", await inviteArgs(inviter, groupId, invitee.id), decodeMutationAck);
     await acceptInvitation(invitee, groupId);
 
-    const link = await rpcOk<InviteLinkAck>(inviterClient, "create_invite_link", {
-      p_group_id: groupId,
-    });
-    const joined = await rpcOk<MutationAck>(linkJoinerClient, "join_via_link", {
-      p_token: link.token,
-    });
+    const { args, linkKey } = await linkArgs(inviter, groupId);
+    const { token } = await rpcDecoded(inviterClient, "create_invite_link", args, decodeInviteLink);
+    const joined = await (await createE2eeActor(linkJoiner)).joinViaLink({ token, linkKey });
     expect(joined.groupId).toBe(groupId);
     expect(
       (await membershipRows(groupId, invitee.id)).map((row) => row.status),
