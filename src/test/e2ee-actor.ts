@@ -3,29 +3,32 @@ import type { EpochProof } from "@/lib/e2ee/epoch-proof";
 import { openInviteKeyring, sealInviteKeyring } from "@/lib/e2ee/invite-keyring";
 import { verifySignature } from "@/lib/e2ee/identity";
 import { endorsementMessage } from "@/lib/e2ee/labels";
-import { decodeInvitePreview, decodeMutationAck } from "@/lib/ledger/decode";
+import { decodeInvitePreview, decodeLedgerClaimCapability, decodeMutationAck } from "@/lib/ledger/decode";
 import { exactKeys, fail, int, isRecord } from "@/lib/ledger/decode-expense";
 import type { GroupLedgerState } from "@/lib/ledger/facts/fold";
 import { LedgerError } from "@/lib/sync/errors";
 import type { WrapInput } from "@/lib/sync/keys";
 import { decodeGroupKeyringState, decodeEpochProofs } from "@/lib/sync/keyring-wire";
-import type { ExpenseAppendAck, SettlementAppendAck, SettlementVoidAck } from "@/lib/sync/ledger-append-args";
+import type {
+  ExpenseAppendAck, ExpenseVersionArgs, SettlementAppendAck, SettlementVersionArgs,
+  SettlementVoidAck, SettlementVoidArgs,
+} from "@/lib/sync/ledger-append-args";
 import type { ExpenseHistory } from "@/lib/sync/ledger-read";
 import type {
   AppendExpenseDeletionInput, AppendExpenseEditInput, AppendExpenseRestoreInput,
   AppendNewExpenseInput, AppendSettlementInput, AppendSettlementVoidInput,
 } from "@/lib/sync/ledger-write";
 import type { MutationAck } from "@/types/ledger";
-import { decodeActorClaimResolution, decodeRedeemedClaim, openActorClaimPreview } from "./e2ee-actor-claim";
+import { openActorClaimPreview } from "./e2ee-actor-claim";
 import { createActorKeyring, epochProofArgs, sealActorWraps, type ActorPublicKey } from "./e2ee-actor-keyring";
 import { actorProjection, type ActorProjection } from "./e2ee-actor-projection";
 import { createActorReader } from "./e2ee-actor-read";
 import { actorRpcValue, actorRpcVoid, openActorAccount, type ActorAccountOpenings, type ActorSession } from "./e2ee-actor-rpc";
-import { createActorWriter, type PendingActorWrite } from "./e2ee-actor-write";
+import { createActorWriter, type PreparedActorWrite } from "./e2ee-actor-write";
 
 export type { ActorSession } from "./e2ee-actor-rpc";
 export type { ActorProjection } from "./e2ee-actor-projection";
-export type { PendingActorWrite } from "./e2ee-actor-write";
+export type { PendingActorWrite, PreparedActorWrite } from "./e2ee-actor-write";
 
 type LinkCredential = { token: string; linkKey: string };
 type LinkPreview = { groupId: string | null; currentEpoch: number | null; sealedKeyring: string | null };
@@ -46,12 +49,12 @@ export interface E2eeActor {
   restoreExpense(input: AppendExpenseRestoreInput): Promise<ExpenseAppendAck>;
   recordSettlement(input: AppendSettlementInput): Promise<SettlementAppendAck>;
   voidSettlement(input: AppendSettlementVoidInput): Promise<SettlementVoidAck>;
-  prepareExpense(input: AppendNewExpenseInput): Promise<PendingActorWrite<ExpenseAppendAck>>;
-  prepareEdit(input: AppendExpenseEditInput): Promise<PendingActorWrite<ExpenseAppendAck>>;
-  prepareDeletion(input: AppendExpenseDeletionInput): Promise<PendingActorWrite<ExpenseAppendAck>>;
-  prepareRestore(input: AppendExpenseRestoreInput): Promise<PendingActorWrite<ExpenseAppendAck>>;
-  prepareSettlement(input: AppendSettlementInput): Promise<PendingActorWrite<SettlementAppendAck>>;
-  prepareVoid(input: AppendSettlementVoidInput): Promise<PendingActorWrite<SettlementVoidAck>>;
+  prepareExpense(input: AppendNewExpenseInput): Promise<PreparedActorWrite<ExpenseAppendAck, ExpenseVersionArgs>>;
+  prepareEdit(input: AppendExpenseEditInput): Promise<PreparedActorWrite<ExpenseAppendAck, ExpenseVersionArgs>>;
+  prepareDeletion(input: AppendExpenseDeletionInput): Promise<PreparedActorWrite<ExpenseAppendAck, ExpenseVersionArgs>>;
+  prepareRestore(input: AppendExpenseRestoreInput): Promise<PreparedActorWrite<ExpenseAppendAck, ExpenseVersionArgs>>;
+  prepareSettlement(input: AppendSettlementInput): Promise<PreparedActorWrite<SettlementAppendAck, SettlementVersionArgs>>;
+  prepareVoid(input: AppendSettlementVoidInput): Promise<PreparedActorWrite<SettlementVoidAck, SettlementVoidArgs>>;
   rotate(groupId: string): Promise<number>;
   releaseReshare(groupId: string, recipient: E2eeActor): Promise<void>;
   joinViaLink(credential: LinkCredential): Promise<MutationAck>;
@@ -199,12 +202,12 @@ export async function openE2eeActor(session: ActorSession, openings: ActorAccoun
       return adoptLink({ ack, preview, linkKey });
     },
     async claimGuest({ token, linkKey }) {
-      const preview = actorRpcValue(await client.rpc("resolve_ledger_guest_claim", { p_token: token }), decodeActorClaimResolution);
+      const preview = actorRpcValue(await client.rpc("resolve_ledger_guest_claim", { p_token: token }), decodeLedgerClaimCapability);
       if (preview.status !== "ready") {
         throw new LedgerError(preview.status === "already_claimed" ? "already_claimed" : "invalid_token");
       }
       await openActorClaimPreview(preview, linkKey);
-      const ack = actorRpcValue(await client.rpc("redeem_ledger_guest_claim", { p_token: token }), decodeRedeemedClaim);
+      const ack = actorRpcValue(await client.rpc("redeem_ledger_guest_claim", { p_token: token }), decodeMutationAck);
       return adoptLink({ ack, preview, linkKey });
     },
     async prepareKeyring(input) {

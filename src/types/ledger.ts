@@ -450,6 +450,26 @@ export interface GuestClaimResolution {
   sealedKeyring: string | null;
 }
 
+
+/** Encrypted claim-capability wire shape; separate from the clear decoder's resolution until that path is removed. */
+export type LedgerClaimCapability =
+  | { status: "not_found" }
+  | { status: "already_claimed" }
+  | {
+      status: "ready";
+      guestId: string;
+      versionNo: number;
+      groupId: string;
+      groupName: string;
+      currentEpoch: number;
+      sealedKeyring: string;
+      sealedPreview: string;
+    };
+
+export type IssuedLedgerClaim = { token: string; expiresAt: string };
+
+export type RevokedLedgerClaim = { guestId: string };
+
 /** Strict `(created_at, id)` paging boundary shared by every cursored read. */
 export interface PageCursor {
   createdAt: string;

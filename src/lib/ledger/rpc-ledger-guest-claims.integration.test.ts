@@ -1,14 +1,13 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { describe, expect, it } from "vitest";
 import { toBase64Url } from "@/lib/e2ee/bytes";
-import { decodeLedgerEvents, decodeMutationAck } from "@/lib/ledger/decode";
+import type { GuestClaimPreview } from "@/lib/e2ee/claim-preview";
+import { decodeLedgerClaimCapability, decodeLedgerEvents, decodeMutationAck, decodeRevokedLedgerClaim } from "@/lib/ledger/decode";
 import { decodeGroupLedgerMetadata } from "@/lib/ledger/decode-group-overview";
 import { groupSpendingOf } from "@/lib/ledger/facts/projection";
 import { decodeLedgerSince } from "@/lib/sync/ledger-wire";
 import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
-import {
-  decodeActorClaimResolution, decodeRevokedClaim, openActorClaimPreview, prepareActorClaim,
-} from "@/test/e2ee-actor-claim";
+import { openActorClaimPreview, prepareActorClaim } from "@/test/e2ee-actor-claim";
 import { createKeyedGroup, lunchExpense, lunchExpenseWithGuest } from "@/test/e2ee-actor-fixtures";
 import { actorRpcValue } from "@/test/e2ee-actor-rpc";
 import {
@@ -18,7 +17,7 @@ import { isIntegrationTestReady } from "@/test/integration-setup";
 import type { Database } from "@/types/database";
 
 type ClaimClient = SupabaseClient<Database>;
-const preview = JSON.stringify({ v: 1, displayName: "Convidada", expenseTitle: "Almoço", shareCents: 800 });
+const preview: GuestClaimPreview = { v: 1, displayName: "Convidada", expenseTitle: "Almoço", shareCents: 800 };
 
 function anonClient(): ClaimClient {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -28,7 +27,7 @@ function anonClient(): ClaimClient {
 }
 
 async function resolve(client: ClaimClient, token: string) {
-  return actorRpcValue(await client.rpc("resolve_ledger_guest_claim", { p_token: token }), decodeActorClaimResolution);
+  return actorRpcValue(await client.rpc("resolve_ledger_guest_claim", { p_token: token }), decodeLedgerClaimCapability);
 }
 
 async function guestExpense() {
@@ -64,7 +63,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger guest capabilities", 
     const capability = await resolve(anonClient(), credential.token);
     expect(capability).toMatchObject({ status: "ready", groupId, groupName: "Viagem", guestId, versionNo: 1, currentEpoch: 1 });
     if (capability.status !== "ready") throw new Error("missing claim capability");
-    expect(await openActorClaimPreview(capability, credential.linkKey)).toBe(preview);
+    expect(await openActorClaimPreview(capability, credential.linkKey)).toEqual(preview);
     await expect(claimant.claimGuest({ ...credential, linkKey: toBase64Url(new Uint8Array(32)) })).rejects.toThrow();
     expect(await expectRpcError(claimant.client.rpc("get_ledger_since", { p_group_id: groupId, p_after_seq: 0 })))
       .toBe("not_a_member");
@@ -109,7 +108,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger guest capabilities", 
     expect(second.token).not.toBe(first.token);
     await expectDeadToken(claimant.client, first.token);
     for (let i = 0; i < 2; i++) {
-      expect(actorRpcValue(await owner.client.rpc("revoke_ledger_guest_claim", { p_guest_id: issue.guestId }), decodeRevokedClaim))
+      expect(actorRpcValue(await owner.client.rpc("revoke_ledger_guest_claim", { p_guest_id: issue.guestId }), decodeRevokedLedgerClaim))
         .toEqual({ guestId: issue.guestId });
     }
     await expectDeadToken(claimant.client, second.token);

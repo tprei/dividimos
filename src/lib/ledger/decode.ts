@@ -18,6 +18,8 @@ import type {
   GuestClaimStatus,
   InviteLink,
   InvitePreview,
+  IssuedLedgerClaim,
+  LedgerClaimCapability,
   LedgerConversation,
   LedgerEvent,
   LedgerPosition,
@@ -27,6 +29,7 @@ import type {
   NotificationCategory,
   ParticipantKind,
   PixKeyType,
+  RevokedLedgerClaim,
   Settlement,
   SettlementStatus,
   Transfer,
@@ -54,6 +57,7 @@ import {
   nullableStr,
   ok,
   oneOf,
+  pgBytea,
   str,
 } from "./decode-expense";
 import type { Path } from "./decode-expense";
@@ -957,6 +961,82 @@ export function decodeGuestClaimResolution(
     currentEpoch: epoch.value,
     sealedKeyring: sealed.value,
   });
+}
+
+const LEDGER_CLAIM_TERMINAL_KEYS = ["status"] as const;
+const LEDGER_CLAIM_READY_KEYS = [
+  "status", "guestId", "versionNo", "groupId", "groupName", "currentEpoch", "sealedKeyring", "sealedPreview",
+] as const;
+
+export function decodeLedgerClaimCapability(
+  raw: unknown,
+  path: Path = [],
+): ValidationResult<LedgerClaimCapability, WireIssue> {
+  if (!isRecord(raw)) return fail(path);
+  if (raw.status === "not_found" || raw.status === "already_claimed") {
+    const keys = exactKeys(raw, LEDGER_CLAIM_TERMINAL_KEYS, path);
+    return keys.ok ? ok({ status: raw.status }) : keys;
+  }
+  if (raw.status !== "ready") return fail([...path, "status"]);
+  const keys = exactKeys(raw, LEDGER_CLAIM_READY_KEYS, path);
+  if (!keys.ok) return keys;
+
+  const guestId = id(raw.guestId, [...path, "guestId"]);
+  if (!guestId.ok) return guestId;
+  const versionNo = int(raw.versionNo, [...path, "versionNo"]);
+  if (!versionNo.ok) return versionNo;
+  if (versionNo.value < 1) return fail([...path, "versionNo"]);
+  const groupId = id(raw.groupId, [...path, "groupId"]);
+  if (!groupId.ok) return groupId;
+  const groupName = str(raw.groupName, [...path, "groupName"]);
+  if (!groupName.ok) return groupName;
+  const currentEpoch = int(raw.currentEpoch, [...path, "currentEpoch"]);
+  if (!currentEpoch.ok) return currentEpoch;
+  if (currentEpoch.value < 1) return fail([...path, "currentEpoch"]);
+  const sealedKeyring = pgBytea(raw.sealedKeyring, [...path, "sealedKeyring"]);
+  if (!sealedKeyring.ok) return sealedKeyring;
+  const sealedPreview = pgBytea(raw.sealedPreview, [...path, "sealedPreview"]);
+  if (!sealedPreview.ok) return sealedPreview;
+
+  return ok({
+    status: "ready",
+    guestId: guestId.value,
+    versionNo: versionNo.value,
+    groupId: groupId.value,
+    groupName: groupName.value,
+    currentEpoch: currentEpoch.value,
+    sealedKeyring: sealedKeyring.value,
+    sealedPreview: sealedPreview.value,
+  });
+}
+
+const ISSUED_LEDGER_CLAIM_KEYS = ["token", "expiresAt"] as const;
+
+export function decodeIssuedLedgerClaim(
+  raw: unknown,
+  path: Path = [],
+): ValidationResult<IssuedLedgerClaim, WireIssue> {
+  if (!isRecord(raw)) return fail(path);
+  const keys = exactKeys(raw, ISSUED_LEDGER_CLAIM_KEYS, path);
+  if (!keys.ok) return keys;
+  const token = str(raw.token, [...path, "token"]);
+  if (!token.ok) return token;
+  if (!/^gst1_[A-Za-z0-9_-]{43}$/.test(token.value)) return fail([...path, "token"]);
+  const expiresAt = str(raw.expiresAt, [...path, "expiresAt"]);
+  if (!expiresAt.ok) return expiresAt;
+  if (!Number.isFinite(Date.parse(expiresAt.value))) return fail([...path, "expiresAt"]);
+  return ok({ token: token.value, expiresAt: expiresAt.value });
+}
+
+export function decodeRevokedLedgerClaim(
+  raw: unknown,
+  path: Path = [],
+): ValidationResult<RevokedLedgerClaim, WireIssue> {
+  if (!isRecord(raw)) return fail(path);
+  const keys = exactKeys(raw, ["guestId"], path);
+  if (!keys.ok) return keys;
+  const guestId = id(raw.guestId, [...path, "guestId"]);
+  return guestId.ok ? ok({ guestId: guestId.value }) : guestId;
 }
 
 const VENDOR_CHARGE_KEYS = [

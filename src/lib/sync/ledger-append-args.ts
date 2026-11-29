@@ -9,6 +9,10 @@ type Args<N extends keyof Database["public"]["Functions"]> = Database["public"][
 
 export type ExpenseVersionArgs = Args<"append_expense_version">;
 
+export type SettlementVersionArgs = Args<"append_settlement">;
+
+export type SettlementVoidArgs = Args<"append_settlement_void">;
+
 export function expenseVersionArgs(
   sealed: SealedExpenseVersion,
   input: { clientId?: string; expectedVersionNo?: number; receiptDigest?: Uint8Array },
