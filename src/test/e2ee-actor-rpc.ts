@@ -34,6 +34,10 @@ export function actorRpcValue<T>(
   return parsed.value;
 }
 
+export function actorRpcVoid({ error }: { error: { message: string } | null }): void {
+  if (error !== null) throw new LedgerError(codeFromMessage(error.message), { cause: error });
+}
+
 export async function openActorAccount(session: ActorSession, openings: ActorAccountOpenings): Promise<ActorAccount> {
   const inFlight = openings.get(session.userId);
   if (inFlight !== undefined) {

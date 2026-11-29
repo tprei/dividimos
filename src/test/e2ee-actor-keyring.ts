@@ -4,7 +4,8 @@ import { makeEpochProof, verifyEpochProof, type EpochProof } from "@/lib/e2ee/ep
 import { hpkeOpen, hpkeSeal } from "@/lib/e2ee/hpke";
 import { KEYRING_WRAP_INFO, keyringWrapAad, type KeyringEpochKey } from "@/lib/e2ee/labels";
 import { LedgerError } from "@/lib/sync/errors";
-import { decodeEpochProofs, decodeMyKeyringState, type WrapInput } from "@/lib/sync/keys";
+import type { WrapInput } from "@/lib/sync/keys";
+import { decodeEpochProofs, decodeMyKeyringState } from "@/lib/sync/keyring-wire";
 import { decodeDirectoryKeyRows } from "@/lib/sync/ledger-wire";
 import { actorRpcValue, type ActorAccount, type ActorSession } from "./e2ee-actor-rpc";
 
@@ -129,6 +130,16 @@ export function createActorKeyring({ client, userId }: ActorSession, account: Ac
     return { epoch, key };
   }
 
+  function allEpochs(groupId: string): KeyringEpochKey[] {
+    const { epoch: currentEpoch } = current(groupId);
+    return Array.from({ length: currentEpoch }, (_, index) => {
+      const epoch = index + 1;
+      const stored = epochs.get(groupId)?.get(epoch);
+      if (!stored) throw new LedgerError("group_locked");
+      return { epoch, key: stored.raw };
+    });
+  }
+
   async function mint(input: { groupId: string; epoch: number; recipients: readonly ActorPublicKey[] }) {
     const { groupId, epoch, recipients } = input;
     const raw = generateSymmetricKeyBytes();
@@ -140,7 +151,7 @@ export function createActorKeyring({ client, userId }: ActorSession, account: Ac
   }
 
   return {
-    resolveAuthors, epochKey, current, mint,
+    directory, resolveAuthors, proofVerifier, epochKey, current, allEpochs, mint,
     async sync() {
       if (inFlight) await inFlight;
       return inFlight ??= sync().finally(() => { inFlight = undefined; });

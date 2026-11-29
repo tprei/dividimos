@@ -2,15 +2,17 @@ import { describe, expect, it } from "vitest";
 import { fromBase64Url, toPgBytea, utf8 } from "@/lib/e2ee/bytes";
 import { sign, verifySignature } from "@/lib/e2ee/identity";
 import { parseAccountBundle } from "@/lib/e2ee/labels";
-import { decodeMutationAck } from "@/lib/ledger/decode";
+import { decodeInviteLink, decodeMutationAck } from "@/lib/ledger/decode";
 import type { ExpenseFact } from "@/lib/ledger/model";
 import { decodeRegisteredKeys } from "@/lib/sync/ledger-wire";
+import { openE2eeActor } from "./e2ee-actor";
 import { deriveTestActorGenerationKeys } from "./e2ee-actor-keys";
 import { actorRpcValue, openActorAccount, type ActorAccountOpenings } from "./e2ee-actor-rpc";
 import { expectActorsAgree } from "./e2ee-actor-assertions";
+import { createAcceptedGroupBySql } from "./e2ee-actor-fixtures";
 import {
-  acceptInvitation, authenticateAs, createE2eeActor, createGroupArgs, createTestUser,
-  equalSplitPayload, rpcDecoded, withPg,
+  acceptInvitation, authenticateAs, createE2eeActor, createGroupArgs, createTestUser, dmArgs,
+  equalSplitPayload, inviteArgs, linkArgs, rpcDecoded, withPg, wrapsForActive,
 } from "./integration-helpers";
 import { isIntegrationTestReady } from "./integration-setup";
 
@@ -121,12 +123,10 @@ describe.skipIf(!isIntegrationTestReady)("encrypted actor ledger", () => {
     expect(history.contents.get(restored.versionNo)?.title).toBe("Almoço e café");
   });
 
-  it("locks without a wrap and never reuses a rejected epoch", async () => {
+  it("locks without a wrap, adopts a reshare independently, and never reuses a rejected epoch", async () => {
     const [ana, bruno] = await Promise.all([createTestUser(), createTestUser()]);
-    const args = await createGroupArgs(ana, "Pizza", [bruno.id]);
+    const groupId = await createAcceptedGroupBySql(ana, [bruno]);
     const [owner, peer] = await Promise.all([createE2eeActor(ana), createE2eeActor(bruno)]);
-    const { groupId } = await rpcDecoded(owner.client, "create_group", args, decodeMutationAck);
-    await acceptInvitation(bruno, groupId);
     await withPg((db) => db.query("DELETE FROM public.keyring_wraps WHERE group_id = $1 AND recipient_id = $2", [groupId, bruno.id]));
     await owner.createExpense({
       groupId, expenseId: crypto.randomUUID(), clientId: crypto.randomUUID(), receiptAccessKey: null, assignmentRoomId: null,
@@ -137,14 +137,48 @@ describe.skipIf(!isIntegrationTestReady)("encrypted actor ledger", () => {
       payload: equalSplitPayload([ana.id, bruno.id], 900),
     });
     await expect(peer.sync(groupId)).rejects.toMatchObject({ code: "group_locked" });
+    await owner.releaseReshare(groupId, peer);
+    expect((await expectActorsAgree([owner, peer], groupId)).balances).toHaveLength(2);
     const signature = await withPg(async (db) => {
       const { rows: [row] } = await db.query<{ signature: Buffer }>(
         "SELECT signature FROM public.group_epochs WHERE group_id = $1 AND epoch = 1", [groupId]);
       await db.query("UPDATE public.group_epochs SET signature = $2 WHERE group_id = $1 AND epoch = 1", [groupId, Buffer.alloc(64)]);
       return row.signature;
     });
-    await expect(owner.sync(groupId)).rejects.toMatchObject({ code: "group_locked" });
+    await expect(peer.sync(groupId)).rejects.toMatchObject({ code: "group_locked" });
     await withPg((db) => db.query("UPDATE public.group_epochs SET signature = $2 WHERE group_id = $1 AND epoch = 1", [groupId, signature]));
-    await expect(owner.sync(groupId)).rejects.toMatchObject({ code: "group_locked" });
+    await expect(peer.sync(groupId)).rejects.toMatchObject({ code: "group_locked" });
+    expect((await owner.sync(groupId)).expenses.size).toBe(1);
+  });
+
+  it("uses proof-bearing DM args and wraps for invitation, rotation and link joining", async () => {
+    const [ana, bruno, carla, diego] = await Promise.all(Array.from({ length: 4 }, () => createTestUser()));
+    const owner = await createE2eeActor(ana);
+    const dm = await rpcDecoded(owner.client, "get_or_create_dm", await dmArgs(ana, bruno.id), decodeMutationAck);
+    expect(dm.created).toBe(true);
+    expect((await owner.sync(dm.groupId)).members.get(bruno.id)).toBe("invited");
+    const args = await createGroupArgs(ana, "Pizza");
+    const { groupId } = await rpcDecoded(owner.client, "create_group", args, decodeMutationAck);
+    await rpcDecoded(owner.client, "invite_member", await inviteArgs(ana, groupId, carla.id), decodeMutationAck);
+    await acceptInvitation(carla, groupId);
+    const session = { userId: carla.id, client: authenticateAs(carla), seed, generation: 2 };
+    const { identity, encryption } = await deriveTestActorGenerationKeys(session);
+    actorRpcValue(await session.client.rpc("register_account_keys", {
+      p_identity_public_key: toPgBytea(identity.publicRaw),
+      p_encryption_public_key: toPgBytea(encryption.publicRaw),
+      p_device_label: "Navegador de teste",
+    }), decodeRegisteredKeys);
+    const upgraded = await openE2eeActor(session);
+    await expect(owner.rotate(groupId)).resolves.toBe(2);
+    await expect(upgraded.sync(groupId)).rejects.toMatchObject({ code: "group_locked" });
+    await expect(wrapsForActive(owner, groupId, [carla.id])).rejects.toMatchObject({ code: "identity_changed" });
+    await owner.releaseReshare(groupId, upgraded);
+    expect((await wrapsForActive(owner, groupId, [carla.id])).map((wrap) => wrap.epoch)).toEqual([1, 2]);
+    const link = await linkArgs(ana, groupId, { maxUses: 1 });
+    const { token } = await rpcDecoded(owner.client, "create_invite_link", link.args, decodeInviteLink);
+    const linkJoiner = await createE2eeActor(diego);
+    await expect(linkJoiner.joinViaLink({ token, linkKey: link.linkKey })).resolves.toMatchObject({ groupId });
+    await expectActorsAgree([owner, upgraded, linkJoiner], groupId, []);
+    expect((await linkJoiner.sync(groupId)).members.get(diego.id)).toBe("accepted");
   });
 });
