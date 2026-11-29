@@ -1,5 +1,9 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { SignJWT } from "jose";
+import { toBase64Url, toPgBytea } from "../src/lib/e2ee/bytes";
+import { generateEncryptionKeyPair } from "../src/lib/e2ee/hpke";
+import { generateIdentityKeyPair } from "../src/lib/e2ee/identity";
+import { accountBundleBytes } from "../src/lib/e2ee/labels";
 import type { ValidationResult } from "../src/lib/expense-money";
 import { allocateEvenly } from "../src/lib/expense-money";
 import {
@@ -36,6 +40,8 @@ export interface SeededUser {
   isBot: boolean;
   accessToken: string;
   refreshToken: string;
+  /** The registered account keys as the app stores them; null until the user onboards. */
+  accountKeys: { generation: number; bundle: string } | null;
 }
 
 export interface SeededGroup {
@@ -253,7 +259,35 @@ export class SeedHelper {
       isBot: false,
       accessToken,
       refreshToken,
+      accountKeys: onboarded ? await this.registerAccountKeys(userId) : null,
     };
+  }
+
+  /**
+   * Generates real account keys the way a first device does, registers the
+   * public halves, and returns the private bundle the browser keystore holds.
+   */
+  private async registerAccountKeys(userId: string): Promise<{ generation: number; bundle: string }> {
+    const [identity, encryption] = await Promise.all([
+      generateIdentityKeyPair(),
+      generateEncryptionKeyPair(),
+    ]);
+    const client = await this.authenticateAs(userId);
+    const { data, error } = await client.rpc("register_account_keys", {
+      p_identity_public_key: toPgBytea(identity.publicRaw),
+      p_encryption_public_key: toPgBytea(encryption.publicRaw),
+      p_device_label: "Navegador de teste",
+    });
+    if (error) {
+      throw new Error(`SeedHelper.registerAccountKeys: register_account_keys failed: ${error.message}`);
+    }
+    const generation =
+      typeof data === "object" && data !== null && "generation" in data ? data.generation : null;
+    if (typeof generation !== "number") {
+      throw new Error("SeedHelper.registerAccountKeys: register_account_keys returned no generation");
+    }
+    const bundle = accountBundleBytes(userId, generation, identity.privatePkcs8, encryption.privatePkcs8);
+    return { generation, bundle: toBase64Url(bundle) };
   }
 
   async createUsers(

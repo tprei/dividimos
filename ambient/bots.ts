@@ -320,6 +320,7 @@ async function ensureBot(
     isBot: true,
     accessToken,
     refreshToken: "noop",
+    accountKeys: null,
   };
 
   seed.registerSession(botUser);
@@ -476,6 +477,7 @@ async function findOwner(troupe: Troupe): Promise<SeededUser | null> {
     isBot: false,
     accessToken: await troupe.seed.mintAccessToken(data.id, email),
     refreshToken: "noop",
+    accountKeys: null,
   };
   troupe.seed.registerSession(owner);
   return owner;
