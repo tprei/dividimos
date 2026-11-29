@@ -117,7 +117,7 @@ describe("QuickChargeModal", () => {
     });
   });
 
-  it("confirms charge and upserts confirmed charge into store", async () => {
+  it("confirms charge, upserts it into the store and reports the confirmation once", async () => {
     const onConfirmed = vi.fn();
     render(
       <QuickChargeModal
@@ -134,7 +134,7 @@ describe("QuickChargeModal", () => {
     await waitFor(() => {
       expect(screen.getByText(/Já recebi/i)).toBeInTheDocument();
     });
-
+    expect(onConfirmed).not.toHaveBeenCalled();
     fireEvent.click(screen.getByText(/Já recebi/i));
 
     await waitFor(() => {
@@ -143,6 +143,9 @@ describe("QuickChargeModal", () => {
 
     const storeCharges = useAppStore.getState().vendorCharges;
     expect(storeCharges[0].status).toBe("received");
+    await waitFor(() => expect(onConfirmed).toHaveBeenCalledOnce());
+    fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
+    expect(onConfirmed).toHaveBeenCalledOnce();
   });
   it("does not insert when the modal closes before Pix generation resolves", async () => {
     const { promise: codePromise, resolve: resolveCode } = Promise.withResolvers<string>();
@@ -308,7 +311,8 @@ describe("QuickChargeModal", () => {
   it("allows retrying confirmation after a failed request", async () => {
     vi.mocked(confirmVendorCharge).mockRejectedValueOnce(new Error("offline"));
 
-    render(<QuickChargeModal anchor={null} open={true} onClose={vi.fn()} />);
+    const onConfirmed = vi.fn();
+    render(<QuickChargeModal anchor={null} open={true} onClose={vi.fn()} onChargeConfirmed={onConfirmed} />);
     fireEvent.click(screen.getByRole("button", { name: "Adicionar R$20" }));
     fireEvent.click(screen.getByRole("button", { name: "Gerar QR" }));
     await waitFor(() => expect(screen.getByText(/Já recebi/i)).toBeInTheDocument());
@@ -318,12 +322,14 @@ describe("QuickChargeModal", () => {
       expect(confirmVendorCharge).toHaveBeenCalledTimes(1),
     );
     await waitFor(() => expect(screen.getByText(/Já recebi/i)).toBeInTheDocument());
+    expect(onConfirmed).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByText(/Já recebi/i));
     await waitFor(() =>
       expect(confirmVendorCharge).toHaveBeenCalledTimes(2),
     );
     expect(useAppStore.getState().vendorCharges[0].status).toBe("received");
+    expect(onConfirmed).toHaveBeenCalledOnce();
   });
 
   it("falls back to a selectable code and keeps copy enabled when the clipboard rejects", async () => {

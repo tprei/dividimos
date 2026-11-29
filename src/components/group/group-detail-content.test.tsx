@@ -89,6 +89,9 @@ vi.mock("@/lib/sync/keys", async (importOriginal) => ({
   rotateGroupIfRequired: vi.fn(async () => true),
 }));
 
+vi.mock("@/lib/e2ee/passkey-prf", () => ({ supportsPasskeyBackup: () => true }));
+vi.mock("@/lib/sync/account-backups", () => ({ listPasskeyBackups: vi.fn(async () => []), createPasskeyBackup: vi.fn() }));
+
 vi.mock("@/lib/sync/mutations-group", () => ({
   createInviteLink: vi.fn(),
   deactivateInviteLink: vi.fn(),
@@ -294,6 +297,22 @@ describe("GroupDetailContent", () => {
 
     expect(screen.getByTestId("settlement-stub")).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Aguardando alguém do grupo liberar o acesso" })).not.toBeInTheDocument();
+  });
+
+  it("offers a backup passkey only in the solo group the user just created", async () => {
+    seedLoaded();
+    useKeyStore.getState().setBackupOfferGroupId(groupId);
+    const shared = render(<GroupDetailContent groupId={groupId} />);
+    await act(async () => {});
+    expect(screen.queryByRole("heading", { name: "Proteja suas contas" })).not.toBeInTheDocument();
+    expect(useKeyStore.getState().backupOfferGroupId).toBe(groupId);
+    shared.unmount();
+
+    const solo = snapshot();
+    useAppStore.setState({ groups: { [groupId]: { ...solo, members: solo.members.slice(0, 1) } } });
+    render(<GroupDetailContent groupId={groupId} />);
+    expect(await screen.findByRole("heading", { name: "Proteja suas contas" })).toBeInTheDocument();
+    expect(useKeyStore.getState().backupOfferGroupId).toBeNull();
   });
 
   it("names the member a flagged group waits on beneath the header, even while locked, and clears in place", async () => {

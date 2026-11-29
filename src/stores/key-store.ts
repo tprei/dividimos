@@ -27,6 +27,8 @@ type KeyStateData = {
   reshareActions: Record<string, ReshareActionState>;
   rotationBlockers: Record<string, RotationBlocker>;
   deviceApprovalRequests: DeviceApprovalRow[];
+  backupOfferGroupId: string | null;
+  durableStorageDenied: boolean;
 };
 
 type KeyState = KeyStateData & {
@@ -41,6 +43,8 @@ type KeyState = KeyStateData & {
   clearReshareAction: (key: string) => void;
   setRotationBlocker: (groupId: string, blocker: RotationBlocker | null) => void;
   setDeviceApprovalRequests: (rows: DeviceApprovalRow[]) => void;
+  setBackupOfferGroupId: (groupId: string | null) => void;
+  setDurableStorageDenied: (denied: boolean) => void;
   reset: () => void;
 };
 
@@ -55,6 +59,8 @@ const INITIAL: KeyStateData = {
   reshareActions: {},
   rotationBlockers: {},
   deviceApprovalRequests: [],
+  backupOfferGroupId: null,
+  durableStorageDenied: false,
 };
 
 function sameIds(left: readonly string[], right: readonly string[]): boolean {
@@ -141,6 +147,8 @@ export const useKeyStore = create<KeyState>()((set) => ({
     set((state) => (samePending(state.pendingReshares, pendingReshares) ? state : { pendingReshares })),
   setChangedIdentities: (changedIdentities) => set({ changedIdentities }),
   setDeviceApprovalRequests: (deviceApprovalRequests) => set({ deviceApprovalRequests }),
+  setBackupOfferGroupId: (backupOfferGroupId) => set({ backupOfferGroupId }),
+  setDurableStorageDenied: (durableStorageDenied) => set({ durableStorageDenied }),
   reset: () => set({ ...INITIAL }),
   setReshareAction: (key, action) =>
     set((state) => ({ reshareActions: { ...state.reshareActions, [key]: action } })),

@@ -1,3 +1,4 @@
+import { Capacitor } from "@capacitor/core";
 import type { ValidationResult } from "@/lib/expense-money";
 import {
   arrayOf,
@@ -301,6 +302,17 @@ async function registerGeneration(userId: string): Promise<UnlockedAccount | nul
   return account;
 }
 
+const durableStorageRequests = new Set<string>();
+
+function requestDurableStorage(userId: string): void {
+  if (Capacitor.isNativePlatform() || typeof navigator.storage?.persist !== "function"
+      || durableStorageRequests.has(userId)) return;
+  durableStorageRequests.add(userId);
+  void navigator.storage.persist().catch(() => false).then((persisted) => {
+    if (!persisted && useKeyStore.getState().userId === userId) useKeyStore.getState().setDurableStorageDenied(true);
+  });
+}
+
 // The shell, the auth listener and a key-dependent write can all ask for the
 // account at once; sharing one run per (auth generation, user) keeps a first
 // device from registering two generations.
@@ -341,6 +353,7 @@ async function ensureAccountKeysOnce(userId: string): Promise<void> {
     if (!account) return;
     useKeyStore.getState().setAccount(account);
     useKeyStore.getState().setStatus("ready");
+    requestDurableStorage(userId);
     return;
   }
   useKeyStore.getState().setStatus("needs_unlock");
@@ -376,7 +389,7 @@ export async function recoveryAccountUserId(): Promise<string> {
   return userId;
 }
 
-function assertRecoveryAccount({ userId, auth }: { userId: string; auth: number }): void {
+export function assertRecoveryAccount({ userId, auth }: { userId: string; auth: number }): void {
   if (getAuthGeneration() !== auth || useKeyStore.getState().userId !== userId) {
     throw new LedgerError("unauthenticated");
   }
@@ -460,6 +473,7 @@ async function finishAccountUnlock(account: UnlockedAccount, auth: number): Prom
   await syncKeyrings();
   assertRecoveryAccount(scope);
   useKeyStore.getState().setStatus("ready");
+  requestDurableStorage(account.userId);
 }
 
 let publishedReshareClock = 0;

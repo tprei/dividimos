@@ -43,6 +43,7 @@ import {
   requestKeyringSync,
   restoreAccountBundle,
   rotateGroupIfRequired,
+  startWithoutBackup,
   syncKeyrings,
   withCurrentEpoch,
   type WrapInput,
@@ -169,6 +170,25 @@ describe("keys", () => {
       expect.any(Function),
     );
     expect((await loadAccount(ME))?.generation).toBe(1);
+  });
+
+  it("asks this browser once to keep a new account's keys and flags the backup offer when it refuses", async () => {
+    const persist = vi.fn(async () => false);
+    vi.stubGlobal("navigator", { userAgent: navigator.userAgent, storage: { persist } });
+    try {
+      respondWith({
+        get_account_keys: () => [],
+        register_account_keys: () => ({ generation: 1, deviceId: DEVICE_ID }),
+        get_my_keyring_state: () => ({ groups: [], wraps: [], pending: [] }),
+      });
+      await ensureAccountKeys(ME);
+      await vi.waitFor(() => expect(useKeyStore.getState().durableStorageDenied).toBe(true));
+      useKeyStore.getState().setStatus("needs_unlock");
+      await startWithoutBackup();
+      expect(persist).toHaveBeenCalledOnce();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("reports needs_unlock when the server holds keys this device cannot open", async () => {

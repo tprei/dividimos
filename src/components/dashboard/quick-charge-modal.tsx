@@ -346,13 +346,11 @@ export function QuickChargeModal({
       if (!isCurrentOperation(operation)) return;
       operation.confirmed = true;
       useAppStore.getState().upsertVendorCharge(confirmed);
+      onChargeConfirmed?.();
 
       haptics.success();
       setPhase("success");
-      autoCloseRef.current = setTimeout(() => {
-        closeModal();
-        onChargeConfirmed?.();
-      }, 2500);
+      autoCloseRef.current = setTimeout(closeModal, 2500);
     } catch {
       operation.confirmationStarted = false;
       if (operation.abandoned && operation.chargeId) {
@@ -377,8 +375,7 @@ export function QuickChargeModal({
     const operation = operationRef.current;
     if (operation) operation.confirmed = true;
     closeModal();
-    onChargeConfirmed?.();
-  }, [closeModal, onChargeConfirmed]);
+  }, [closeModal]);
 
   const handleBackToInput = useCallback(() => {
     if (isConfirming) return;

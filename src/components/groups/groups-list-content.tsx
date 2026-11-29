@@ -160,6 +160,7 @@ export function GroupsListContent() {
     try {
       const ack = await createGroup(name, []);
       haptics.success();
+      useKeyStore.getState().setBackupOfferGroupId(ack.groupId);
       router.push(`/app/groups/${ack.groupId}`);
     } catch (error) {
       haptics.error();

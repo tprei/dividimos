@@ -8,7 +8,10 @@ import {
   type UnlockScreenState,
 } from "@/components/keys/unlock-accounts-screen";
 import { UnsupportedDeviceScreen } from "@/components/keys/unsupported-device-screen";
+import { useClientOnly } from "@/hooks/use-client-only";
+import { supportsPasskeyBackup } from "@/lib/e2ee/passkey-prf";
 import { safeRedirect } from "@/lib/safe-redirect";
+import { listPasskeyBackups, restorePasskeyBackup } from "@/lib/sync/account-backups";
 import { attachAuthListener } from "@/lib/sync/auth";
 import { getAuthGeneration } from "@/lib/sync/client";
 import { advanceDeviceApproval, cancelDeviceApproval, listAccountDevices, startDeviceApproval } from "@/lib/sync/device-approval";
@@ -28,7 +31,11 @@ export default function UnlockPageClient({ userId, next }: { userId: string; nex
   const status = useKeyStore((state) => state.status);
   const [state, setState] = useState<UnlockScreenState>(LOADING);
   const [hasOtherDevice, setHasOtherDevice] = useState(false);
-  const actions = useRef<{ retry: () => void; start: () => void; friends: () => void; cancel: () => void } | null>(null);
+  const [hasPasskeyBackup, setHasPasskeyBackup] = useState(false);
+  const passkeySupported = useClientOnly(supportsPasskeyBackup);
+  const actions = useRef<{
+    retry: () => void; start: () => void; friends: () => void; passkey: () => void; cancel: () => void;
+  } | null>(null);
   const destination = safeRedirect(next);
 
   useEffect(() => {
@@ -78,9 +85,12 @@ export default function UnlockPageClient({ userId, next }: { userId: string; nex
           await syncKeyrings();
           proceed();
         } else if (useKeyStore.getState().status === "needs_unlock") {
-          const devices = await listAccountDevices();
+          const [devices, backups] = await Promise.all([
+            listAccountDevices(), supportsPasskeyBackup() ? listPasskeyBackups() : [],
+          ]);
           if (!current()) return;
           setHasOtherDevice(devices.some((device) => device.revokedAt === null));
+          setHasPasskeyBackup(backups.length > 0);
           setState({ kind: "choose" });
         }
       } catch (error) {
@@ -138,6 +148,21 @@ export default function UnlockPageClient({ userId, next }: { userId: string; nex
         fail(error);
       }
     };
+    const restoreWithPasskey = async () => {
+      if (!current() || request || busy) return;
+      busy = true;
+      setState({ kind: "passkey_pending" });
+      try {
+        const result = await restorePasskeyBackup();
+        if (!current()) return;
+        if (result.kind === "ok") proceed();
+        else setState({ kind: "passkey_failed", reason: result.kind });
+      } catch (error) {
+        fail(error);
+      } finally {
+        busy = false;
+      }
+    };
     const unsubscribe = subscribeDeviceApproval(userId, (id) => void reconcile(id));
     const stopAuth = attachAuthListener(() => {
       active = false;
@@ -155,6 +180,7 @@ export default function UnlockPageClient({ userId, next }: { userId: string; nex
       retry: () => void load("check"),
       start: () => void start(),
       friends: () => void load("friends"),
+      passkey: () => void restoreWithPasskey(),
       cancel: () => {
         if (!current() || useKeyStore.getState().status === "unlocking") return;
         cancel();
@@ -178,11 +204,11 @@ export default function UnlockPageClient({ userId, next }: { userId: string; nex
   }
   return (
     <UnlockAccountsScreen
-      hasPasskeyBackup={false}
-      passkeySupported={false}
+      hasPasskeyBackup={hasPasskeyBackup}
+      passkeySupported={passkeySupported}
       hasOtherDevice={hasOtherDevice}
       state={status === "unlocking" ? LOADING : state}
-      onUsePasskey={() => {}}
+      onUsePasskey={() => actions.current?.passkey()}
       onApproveFromOtherDevice={() => actions.current?.start()}
       onStartWithoutBackup={() => state.kind === "error" && state.retry ? actions.current?.retry() : actions.current?.friends()}
       onCancelApproval={() => actions.current?.cancel()}
