@@ -11,6 +11,7 @@ import {
   type CreatedInviteLink,
 } from "@/lib/sync/mutations-group";
 import { useAppStore } from "@/stores/app-store";
+import { useKeyStore } from "@/stores/key-store";
 import type { Me } from "@/types/ledger";
 import {
   isContactPickerSupported,
@@ -49,6 +50,7 @@ const groupName = "Viagem";
 beforeEach(() => {
   vi.clearAllMocks();
   useAppStore.setState({ me: ME });
+  useKeyStore.setState({ groupEpochs: { [groupId]: 1 } });
   Object.defineProperty(navigator, "clipboard", {
     configurable: true,
     value: {
@@ -196,6 +198,17 @@ describe("GroupInviteModal", () => {
       expect(createInviteLink).toHaveBeenCalledTimes(2);
       expect(screen.getByText("Desativar link")).toBeInTheDocument();
     });
+  });
+
+  it("hides the QR and asks for a new link once the group's key rotated past the seal", async () => {
+    vi.mocked(createInviteLink).mockResolvedValue(keyedLink);
+    render(<GroupInviteModal open={true} onClose={vi.fn()} groupId={groupId} groupName={groupName} />);
+    await screen.findByText("Desativar link");
+
+    useKeyStore.setState({ groupEpochs: { [groupId]: 2 } });
+
+    expect(await screen.findByText("Este link não pode mais ser usado aqui. Gere um novo para compartilhar.")).toBeInTheDocument();
+    expect(screen.queryByText("Desativar link")).not.toBeInTheDocument();
   });
 
   it("clears the issued link when the signed-in account changes", async () => {

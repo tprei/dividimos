@@ -34,6 +34,10 @@ import {
   leaveGroup,
   removeMember,
 } from "@/lib/sync/mutations-group";
+import { isCurrentSeal, type ClaimLinkSeal } from "@/lib/claim-token-cache";
+import { useAppStore } from "@/stores/app-store";
+import { useKeyStore } from "@/stores/key-store";
+import { getAuthGeneration } from "@/lib/sync/client";
 import type { GroupSnapshot } from "@/types/ledger";
 
 
@@ -47,6 +51,8 @@ interface GroupMembersSectionProps {
 
 export function GroupMembersSection({ snapshot, meId, onDepart, settingsOnly = false }: GroupMembersSectionProps) {
   const router = useRouter();
+  const meIdNow = useAppStore((s) => s.me?.id ?? null);
+  const epochs = useKeyStore((s) => s.groupEpochs);
   const [confirmRemove, setConfirmRemove] = useState<{
     userId: string;
     name: string;
@@ -63,6 +69,8 @@ export function GroupMembersSection({ snapshot, meId, onDepart, settingsOnly = f
     guestId: string;
     guestName: string;
     credential: ClaimCredential;
+    sealedAt: ClaimLinkSeal | null;
+    ownerId: string;
     expenseTitle: string;
   } | null>(null);
   const [shareGeneration, setShareGeneration] = useState(0);
@@ -117,22 +125,29 @@ export function GroupMembersSection({ snapshot, meId, onDepart, settingsOnly = f
     displayName: string;
     expenseId: string;
   }) => {
+    const owner = useAppStore.getState().me?.id ?? null;
+    const auth = getAuthGeneration();
+    if (owner === null) return;
     setIssuingGuestId(guest.id);
     haptics.tap();
     try {
-      const { token, linkKey } = await createGuestClaimToken({ guestId: guest.id, groupId: snapshot.group.id });
+      const issued = await createGuestClaimToken({ guestId: guest.id, groupId: snapshot.group.id });
+      if (useAppStore.getState().me?.id !== owner || getAuthGeneration() !== auth) return;
       const expense = snapshot.recentExpenses.find((e) => e.id === guest.expenseId);
-      const expenseTitle = expense?.title ?? snapshot.group.name;
       setShareGuest({
         guestId: guest.id,
         guestName: guest.displayName,
-        credential: { token, linkKey },
-        expenseTitle,
+        credential: { token: issued.token, linkKey: issued.linkKey },
+        sealedAt: issued.sealedAt,
+        ownerId: owner,
+        expenseTitle: expense?.title ?? snapshot.group.name,
       });
       setShareGeneration((g) => g + 1);
     } catch (error) {
-      haptics.error();
-      toast.error(ledgerErrorMessage(error));
+      if (useAppStore.getState().me?.id === owner && getAuthGeneration() === auth) {
+        haptics.error();
+        toast.error(ledgerErrorMessage(error));
+      }
     } finally {
       setIssuingGuestId(null);
     }
@@ -407,7 +422,11 @@ export function GroupMembersSection({ snapshot, meId, onDepart, settingsOnly = f
         open={shareGuest !== null}
         onClose={() => setShareGuest(null)}
         guestName={shareGuest?.guestName ?? ""}
-        credential={shareGuest?.credential ?? null}
+        credential={
+          shareGuest !== null && shareGuest.ownerId === meIdNow && isCurrentSeal(shareGuest.sealedAt, epochs)
+            ? shareGuest.credential
+            : null
+        }
         expenseTitle={shareGuest?.expenseTitle ?? ""}
         footer={
           shareGuest !== null ? (

@@ -29,6 +29,7 @@ type KeyStateData = {
   deviceApprovalRequests: DeviceApprovalRow[];
   backupOfferGroupId: string | null;
   durableStorageDenied: boolean;
+  groupEpochs: Record<string, number>;
 };
 
 type KeyState = KeyStateData & {
@@ -45,6 +46,7 @@ type KeyState = KeyStateData & {
   setDeviceApprovalRequests: (rows: DeviceApprovalRow[]) => void;
   setBackupOfferGroupId: (groupId: string | null) => void;
   setDurableStorageDenied: (denied: boolean) => void;
+  setGroupEpochs: (groupEpochs: Record<string, number>) => void;
   reset: () => void;
 };
 
@@ -61,6 +63,7 @@ const INITIAL: KeyStateData = {
   deviceApprovalRequests: [],
   backupOfferGroupId: null,
   durableStorageDenied: false,
+  groupEpochs: {},
 };
 
 function sameIds(left: readonly string[], right: readonly string[]): boolean {
@@ -149,6 +152,7 @@ export const useKeyStore = create<KeyState>()((set) => ({
   setDeviceApprovalRequests: (deviceApprovalRequests) => set({ deviceApprovalRequests }),
   setBackupOfferGroupId: (backupOfferGroupId) => set({ backupOfferGroupId }),
   setDurableStorageDenied: (durableStorageDenied) => set({ durableStorageDenied }),
+  setGroupEpochs: (groupEpochs) => set({ groupEpochs }),
   reset: () => set({ ...INITIAL }),
   setReshareAction: (key, action) =>
     set((state) => ({ reshareActions: { ...state.reshareActions, [key]: action } })),

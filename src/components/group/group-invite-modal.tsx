@@ -23,7 +23,8 @@ import {
   deactivateInviteLink,
 } from "@/lib/sync/mutations-group";
 import { useAppStore } from "@/stores/app-store";
-import type { ClaimLinkSeal } from "@/lib/claim-token-cache";
+import { useKeyStore } from "@/stores/key-store";
+import { isCurrentSeal, type ClaimLinkSeal } from "@/lib/claim-token-cache";
 import {
   buildWhatsAppLink,
   isContactPickerSupported,
@@ -65,6 +66,7 @@ export function GroupInviteModal({
     ownerId: string;
   } | null>(null);
   const ownerId = useAppStore((s) => s.me?.id ?? null);
+  const groupEpoch = useKeyStore((s) => s.groupEpochs[groupId]);
   const [deactivating, setDeactivating] = useState(false);
   const [prevOpen, setPrevOpen] = useState(open);
   if (open !== prevOpen) {
@@ -103,7 +105,8 @@ export function GroupInviteModal({
   }, [open, groupId, linkState, ownerId]);
 
   const keyed = link !== null && link.linkKey !== null;
-  const usable = link !== null && link.ownerId === ownerId;
+  const usable = link !== null && link.ownerId === ownerId
+    && isCurrentSeal(link.sealedAt, groupEpoch === undefined ? {} : { [groupId]: groupEpoch });
   const joinUrl =
     link !== null && usable && typeof window !== "undefined"
       ? `${window.location.origin}${inviteLinkPath(link.token, link.linkKey)}`

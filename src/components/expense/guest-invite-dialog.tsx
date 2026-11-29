@@ -16,6 +16,7 @@ import { useKeyedWhatsAppShare } from "@/hooks/use-keyed-whatsapp-share";
 import { buildClaimUrl } from "@/lib/claim-qr";
 import {
   clearClaimToken,
+  isCurrentSeal,
   readClaimTokenEntry,
   readyOwnerId,
   writeClaimToken,
@@ -66,6 +67,7 @@ export function GuestInviteDialog({
   const keyStatus = useKeyStore((s) => s.status);
   const meId = useAppStore((s) => s.me?.id ?? null);
   const ownerId = readyOwnerId({ status: keyStatus, userId: meId });
+  const epochs = useKeyStore((s) => s.groupEpochs);
   const [working, setWorking] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [qrOpen, setQrOpen] = useState(false);
@@ -131,7 +133,8 @@ export function GuestInviteDialog({
     setEntry(readClaimTokenEntry(guest.id, ownerId));
   }, [open, guest.id, guest.claimedBy, ownerId]);
 
-  const credential = entry !== null ? { token: entry.token, linkKey: entry.linkKey } : null;
+  const usable = entry !== null && isCurrentSeal(entry.sealedAt, epochs);
+  const credential = usable && entry !== null ? { token: entry.token, linkKey: entry.linkKey } : null;
   const expiresAt = credential !== null && entry !== null ? entry.expiresAt : null;
   const claimUrl = credential ? buildClaimUrl(credential) : null;
   const keyed = credential !== null && credential.linkKey !== null;
