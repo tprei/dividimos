@@ -1,0 +1,443 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { generateSymmetricKeyBytes, importAeadKey } from "@/lib/e2ee/aead";
+import { fromPgBytea, toPgBytea } from "@/lib/e2ee/bytes";
+import type { UnlockedAccount } from "@/lib/e2ee/keystore";
+import { openOwnPix, sealGroupPix, sealOwnPix, type PixVaultV1 } from "@/lib/e2ee/pix-vault";
+import { generatePixCopiaECola } from "@/lib/pix";
+import { useAppStore } from "@/stores/app-store";
+import { useKeyStore } from "@/stores/key-store";
+import type { BalanceRow, GroupMember, GroupSnapshot, LedgerReadStatus, Me } from "@/types/ledger";
+import { completeKeyedOnboarding, generatePixCode, generateSelfPixCode } from "./encrypted-pix";
+import { LedgerError } from "./errors";
+
+const { rpcMock, epochKeyMock, authState } = vi.hoisted(() => ({
+  rpcMock: vi.fn(),
+  epochKeyMock: vi.fn(),
+  authState: { generation: 1 },
+}));
+
+vi.mock("./client", () => ({
+  rpc: rpcMock,
+  rpcVoid: rpcMock,
+  getAuthGeneration: () => authState.generation,
+}));
+vi.mock("./keys", () => ({
+  currentEpochKey: vi.fn(),
+  epochKey: epochKeyMock,
+  withCurrentEpoch: (_groupId: string, write: () => Promise<unknown>) => write(),
+}));
+
+const ME_ID = "11111111-1111-4111-8111-111111111111";
+const PAYEE_ID = "22222222-2222-4222-8222-222222222222";
+const GROUP_ID = "33333333-3333-4333-8333-333333333333";
+const RANDOM_KEY = "0f1e2d3c-4b5a-6978-8976-a5b4c3d2e1f0";
+const PIX: PixVaultV1 = { v: 1, type: "random", key: RANDOM_KEY };
+
+const ME: Me = {
+  id: ME_ID,
+  handle: "alice",
+  name: "Alice",
+  avatarUrl: null,
+  isBot: false,
+  email: "alice@example.com",
+  pixKeyType: null,
+  pixKeyHint: null,
+  onboarded: true,
+  notificationPreferences: {},
+};
+
+interface Fixture {
+  account: UnlockedAccount;
+  groupKey: CryptoKey;
+  ownCt: string;
+  groupCt: string;
+}
+
+let fixturePromise: Promise<Fixture> | null = null;
+
+function fixture(): Promise<Fixture> {
+  fixturePromise ??= (async () => {
+    const selfKey = await importAeadKey(generateSymmetricKeyBytes());
+    const groupKey = await importAeadKey(generateSymmetricKeyBytes());
+    const account: UnlockedAccount = {
+      userId: ME_ID,
+      generation: 1,
+      identityPublicRaw: new Uint8Array(32),
+      encryptionPublicRaw: new Uint8Array(32),
+      signingKey: selfKey,
+      decryptionKey: selfKey,
+      selfDataKey: selfKey,
+      receiptDigestKey: new Uint8Array(32),
+    };
+    return {
+      account,
+      groupKey,
+      ownCt: toPgBytea(await sealOwnPix(account, PIX)),
+      groupCt: toPgBytea(await sealGroupPix({ groupId: GROUP_ID, userId: PAYEE_ID, epoch: 1, key: groupKey, pix: PIX })),
+    };
+  })();
+  return fixturePromise;
+}
+
+function member(userId: string, name: string, status: GroupMember["status"] = "accepted"): GroupMember {
+  return {
+    groupId: GROUP_ID,
+    userId,
+    status,
+    invitedBy: null,
+    acceptedAt: status === "accepted" ? "2026-01-02T00:00:00Z" : null,
+    user: { id: userId, handle: `${name.toLowerCase()}-handle`, name, avatarUrl: null, isBot: false },
+  };
+}
+
+function seedGroup(overrides: {
+  read?: LedgerReadStatus;
+  balances?: BalanceRow[];
+  members?: GroupMember[];
+} = {}): void {
+  const balances = overrides.balances ?? [
+    { kind: "user", participantId: ME_ID, netCents: -800 },
+    { kind: "user", participantId: PAYEE_ID, netCents: 800 },
+  ];
+  const snapshot: GroupSnapshot = {
+    group: {
+      id: GROUP_ID,
+      kind: "group",
+      name: "Viagem",
+      creatorId: ME_ID,
+      dmUserA: null,
+      dmUserB: null,
+      ledgerVersion: 4,
+      createdAt: "2026-01-01T00:00:00Z",
+    },
+    dmCounterparty: null,
+    members: overrides.members ?? [member(ME_ID, "Alice"), member(PAYEE_ID, "Bruno")],
+    balances,
+    guests: [],
+    settlements: [],
+    recentExpenses: [],
+    expenseCount: 1,
+    lastEventId: 3,
+    unreadCount: 0,
+    lastMessage: null,
+    lastActivityAt: "2026-01-02T00:00:00Z",
+    pairwiseEdges: [],
+    archivedAt: null,
+    financialHistorySharedAt: null,
+    formerMembers: [],
+  };
+  useAppStore.setState({
+    me: ME,
+    groups: { [GROUP_ID]: snapshot },
+    groupOrder: [GROUP_ID],
+    ledgerRead: { [GROUP_ID]: overrides.read ?? { kind: "ready", lastSeq: 4 } },
+  });
+}
+
+function mockRpc(handlers: Record<string, unknown>): void {
+  rpcMock.mockImplementation(async (name: string, _args: unknown, decode?: (raw: unknown) => { ok: boolean; value?: unknown }) => {
+    if (!Object.hasOwn(handlers, name)) throw new Error(`unexpected rpc ${name}`);
+    const value = handlers[name];
+    if (decode === undefined) return value;
+    const decoded = decode(value);
+    if (!decoded.ok) throw new LedgerError("invalid_wire");
+    return decoded.value;
+  });
+}
+
+async function expectPixRefusal(promise: Promise<string>, status: number, message: string): Promise<void> {
+  await expect(promise).rejects.toMatchObject({ name: "PixRequestError", status, message });
+}
+
+beforeEach(async () => {
+  const { groupKey } = await fixture();
+  useAppStore.getState().reset();
+  useKeyStore.getState().reset();
+  useKeyStore.getState().setAccount((await fixture()).account);
+  authState.generation = 1;
+  rpcMock.mockReset();
+  epochKeyMock.mockReset();
+  epochKeyMock.mockResolvedValue(groupKey);
+});
+
+describe("generateSelfPixCode", () => {
+  it("builds the copia e cola from the own vault and the profile name", async () => {
+    useAppStore.setState({ me: ME });
+    mockRpc({ get_my_pix: { ct: (await fixture()).ownCt } });
+
+    await expect(generateSelfPixCode({ amountCents: 1500 })).resolves.toBe(
+      generatePixCopiaECola({ pixKey: RANDOM_KEY, merchantName: "Alice", merchantCity: "SAO PAULO", amountCents: 1500 }),
+    );
+  });
+
+  it("refuses an unsigned browser with 401", async () => {
+    await expectPixRefusal(generateSelfPixCode({ amountCents: 500 }), 401, "Não autenticado");
+    expect(rpcMock).not.toHaveBeenCalled();
+  });
+
+  it("refuses invalid amounts with 400", async () => {
+    useAppStore.setState({ me: ME });
+    for (const amountCents of [0, -100, 12.5, 100_000_00 + 1]) {
+      await expectPixRefusal(generateSelfPixCode({ amountCents }), 400, "Valor invalido");
+    }
+    expect(rpcMock).not.toHaveBeenCalled();
+  });
+
+  it("maps a missing own key to the owner refusal", async () => {
+    useAppStore.setState({ me: ME });
+    mockRpc({ get_my_pix: { ct: null } });
+
+    await expectPixRefusal(generateSelfPixCode({ amountCents: 500 }), 404, "Voce nao tem chave Pix configurada");
+  });
+
+  it("maps a locked account to account_locked", async () => {
+    useAppStore.setState({ me: ME });
+    useKeyStore.getState().reset();
+    mockRpc({ get_my_pix: { ct: (await fixture()).ownCt } });
+
+    await expect(generateSelfPixCode({ amountCents: 500 })).rejects.toMatchObject({ code: "account_locked" });
+  });
+
+  it("maps a corrupted own ciphertext to 500", async () => {
+    useAppStore.setState({ me: ME });
+    mockRpc({ get_my_pix: { ct: "\\x00112233445566778899aabbccddeeff0011" } });
+
+    await expectPixRefusal(generateSelfPixCode({ amountCents: 500 }), 500, "Erro ao processar sua chave Pix");
+  });
+
+  it("surfaces the vault rate limit as 429", async () => {
+    useAppStore.setState({ me: ME });
+    rpcMock.mockRejectedValue(new LedgerError("pix_rate_limited"));
+
+    await expectPixRefusal(
+      generateSelfPixCode({ amountCents: 500 }),
+      429,
+      "Muitas requisições. Tente novamente em alguns segundos.",
+    );
+  });
+});
+
+describe("generatePixCode", () => {
+  it("builds the payee's code across the exact open edge", async () => {
+    seedGroup();
+    mockRpc({ get_group_pix: { epoch: 1, ct: (await fixture()).groupCt } });
+
+    await expect(
+      generatePixCode({ groupId: GROUP_ID, recipientUserId: PAYEE_ID, amountCents: 800 }),
+    ).resolves.toBe(
+      generatePixCopiaECola({ pixKey: RANDOM_KEY, merchantName: "Bruno", merchantCity: "SAO PAULO", amountCents: 800 }),
+    );
+    expect(JSON.stringify(useAppStore.getState())).not.toContain(RANDOM_KEY);
+  });
+
+  it("collects through the own key inside the group without an edge", async () => {
+    seedGroup({ balances: [] });
+    mockRpc({ get_my_pix: { ct: (await fixture()).ownCt } });
+
+    await expect(
+      generatePixCode({ groupId: GROUP_ID, recipientUserId: ME_ID, amountCents: 300 }),
+    ).resolves.toBe(
+      generatePixCopiaECola({ pixKey: RANDOM_KEY, merchantName: "Alice", merchantCity: "SAO PAULO", amountCents: 300 }),
+    );
+  });
+
+  it("refuses a group the viewer does not hold as an accepted member", async () => {
+    useAppStore.setState({ me: ME });
+    await expectPixRefusal(
+      generatePixCode({ groupId: GROUP_ID, recipientUserId: PAYEE_ID, amountCents: 100 }),
+      403,
+      "Acesso negado",
+    );
+
+    seedGroup({ members: [member(ME_ID, "Alice", "invited"), member(PAYEE_ID, "Bruno")] });
+    await expectPixRefusal(
+      generatePixCode({ groupId: GROUP_ID, recipientUserId: PAYEE_ID, amountCents: 100 }),
+      403,
+      "Acesso negado",
+    );
+    expect(rpcMock).not.toHaveBeenCalled();
+  });
+
+  it("refuses invalid input with 400 before touching the vault", async () => {
+    seedGroup();
+    await expectPixRefusal(
+      generatePixCode({ groupId: "", recipientUserId: PAYEE_ID, amountCents: 100 }),
+      400,
+      "Dados inválidos",
+    );
+    await expectPixRefusal(
+      generatePixCode({ groupId: GROUP_ID, recipientUserId: "", amountCents: 100 }),
+      400,
+      "Dados inválidos",
+    );
+    await expectPixRefusal(
+      generatePixCode({ groupId: GROUP_ID, recipientUserId: PAYEE_ID, amountCents: 100_000_00 + 1 }),
+      400,
+      "Dados inválidos",
+    );
+    expect(rpcMock).not.toHaveBeenCalled();
+  });
+
+  it("refuses while the projection is not ready", async () => {
+    seedGroup({ read: { kind: "loading" } });
+    await expect(
+      generatePixCode({ groupId: GROUP_ID, recipientUserId: PAYEE_ID, amountCents: 100 }),
+    ).rejects.toMatchObject({ code: "network" });
+  });
+
+  it("reports a locked group instead of a payable guess", async () => {
+    seedGroup({ read: { kind: "locked", blockedAtSeq: 3 } });
+    await expect(
+      generatePixCode({ groupId: GROUP_ID, recipientUserId: PAYEE_ID, amountCents: 100 }),
+    ).rejects.toMatchObject({ code: "group_locked" });
+    expect(rpcMock).not.toHaveBeenCalled();
+  });
+
+  it("refuses an amount above the exact edge and a dissolved edge", async () => {
+    seedGroup();
+    await expectPixRefusal(
+      generatePixCode({ groupId: GROUP_ID, recipientUserId: PAYEE_ID, amountCents: 801 }),
+      403,
+      "Acesso negado",
+    );
+
+    seedGroup({ balances: [] });
+    await expectPixRefusal(
+      generatePixCode({ groupId: GROUP_ID, recipientUserId: PAYEE_ID, amountCents: 100 }),
+      403,
+      "Acesso negado",
+    );
+    expect(rpcMock).not.toHaveBeenCalled();
+  });
+
+  it("refuses a payee who is not an accepted member", async () => {
+    seedGroup({ members: [member(ME_ID, "Alice"), member(PAYEE_ID, "Bruno", "invited")] });
+    await expectPixRefusal(
+      generatePixCode({ groupId: GROUP_ID, recipientUserId: PAYEE_ID, amountCents: 100 }),
+      403,
+      "Acesso negado",
+    );
+    expect(rpcMock).not.toHaveBeenCalled();
+  });
+
+  it("maps a missing payee key to the recipient refusal", async () => {
+    seedGroup();
+    mockRpc({ get_group_pix: null });
+
+    await expectPixRefusal(
+      generatePixCode({ groupId: GROUP_ID, recipientUserId: PAYEE_ID, amountCents: 800 }),
+      404,
+      "Destinatário sem chave Pix configurada",
+    );
+  });
+
+  it("maps a missing epoch key to group_locked", async () => {
+    seedGroup();
+    epochKeyMock.mockResolvedValue(null);
+    mockRpc({ get_group_pix: { epoch: 1, ct: (await fixture()).groupCt } });
+
+    await expect(
+      generatePixCode({ groupId: GROUP_ID, recipientUserId: PAYEE_ID, amountCents: 800 }),
+    ).rejects.toMatchObject({ code: "group_locked" });
+  });
+
+  it("maps a corrupted payee ciphertext to 500", async () => {
+    seedGroup();
+    mockRpc({ get_group_pix: { epoch: 1, ct: "\\x00112233445566778899aabbccddeeff0011" } });
+
+    await expectPixRefusal(
+      generatePixCode({ groupId: GROUP_ID, recipientUserId: PAYEE_ID, amountCents: 800 }),
+      500,
+      "Erro ao processar chave Pix do destinatário",
+    );
+  });
+
+  it("returns nothing when the request is aborted mid-flight", async () => {
+    seedGroup();
+    mockRpc({ get_group_pix: { epoch: 1, ct: (await fixture()).groupCt } });
+
+    const controller = new AbortController();
+    const pending = generatePixCode({ groupId: GROUP_ID, recipientUserId: PAYEE_ID, amountCents: 800, signal: controller.signal });
+    controller.abort();
+    await expect(pending).rejects.toMatchObject({ name: "AbortError" });
+
+    const aborted = new AbortController();
+    aborted.abort();
+    await expect(
+      generatePixCode({ groupId: GROUP_ID, recipientUserId: PAYEE_ID, amountCents: 800, signal: aborted.signal }),
+    ).rejects.toMatchObject({ name: "AbortError" });
+  });
+
+  it("rechecks the session before returning the code", async () => {
+    seedGroup();
+    rpcMock.mockImplementation(async () => {
+      authState.generation = 2;
+      return { epoch: 1, ct: (await fixture()).groupCt };
+    });
+
+    await expectPixRefusal(
+      generatePixCode({ groupId: GROUP_ID, recipientUserId: PAYEE_ID, amountCents: 800 }),
+      401,
+      "Não autenticado",
+    );
+  });
+});
+
+describe("completeKeyedOnboarding", () => {
+  it("seals the key under the account and decodes the ack", async () => {
+    mockRpc({ complete_keyed_onboarding: { kind: "completed" } });
+
+    await expect(completeKeyedOnboarding({ handle: "  Chaveada ", name: " Chaveada ", pix: PIX }))
+      .resolves.toEqual({ kind: "completed" });
+
+    const call = rpcMock.mock.calls[0];
+    if (call === undefined) throw new Error("complete_keyed_onboarding was not called");
+    const args = call[1] as { p_handle: string; p_name: string; p_pix_ct: string };
+    expect(args.p_handle).toBe("chaveada");
+    expect(args.p_name).toBe("Chaveada");
+    await expect(openOwnPix((await fixture()).account, fromPgBytea(args.p_pix_ct))).resolves.toEqual(PIX);
+  });
+
+  it("passes already_completed through", async () => {
+    mockRpc({ complete_keyed_onboarding: { kind: "already_completed" } });
+
+    await expect(completeKeyedOnboarding({ handle: "chaveada", name: "Chaveada", pix: PIX }))
+      .resolves.toEqual({ kind: "already_completed" });
+  });
+
+  it("finishes without a key through update_profile and never calls the blob overload", async () => {
+    mockRpc({ update_profile: { ok: true } });
+
+    await expect(completeKeyedOnboarding({ handle: "sem_chave", name: "Sem Chave", pix: null }))
+      .resolves.toEqual({ kind: "completed" });
+
+    expect(rpcMock).toHaveBeenCalledWith("update_profile", { p_handle: "sem_chave", p_name: "Sem Chave" });
+    expect(rpcMock).not.toHaveBeenCalledWith("complete_keyed_onboarding", expect.anything(), expect.anything());
+  });
+
+  it("rejects invalid handle and name locally without a request", async () => {
+    await expect(completeKeyedOnboarding({ handle: "ab", name: "Chaveada", pix: null }))
+      .rejects.toMatchObject({ code: "invalid_handle" });
+    await expect(completeKeyedOnboarding({ handle: "chaveada", name: "", pix: null }))
+      .rejects.toMatchObject({ code: "invalid_name" });
+    expect(rpcMock).not.toHaveBeenCalled();
+  });
+
+  it("requires an unlocked account", async () => {
+    useKeyStore.getState().reset();
+
+    await expect(completeKeyedOnboarding({ handle: "chaveada", name: "Chaveada", pix: PIX }))
+      .rejects.toMatchObject({ code: "account_locked" });
+    expect(rpcMock).not.toHaveBeenCalled();
+  });
+
+  it("rechecks the session after the request", async () => {
+    rpcMock.mockImplementation(async () => {
+      authState.generation = 2;
+      return { kind: "completed" };
+    });
+
+    await expect(completeKeyedOnboarding({ handle: "chaveada", name: "Chaveada", pix: PIX }))
+      .rejects.toMatchObject({ code: "unauthenticated" });
+  });
+});

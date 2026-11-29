@@ -4,13 +4,29 @@ import { createClient } from "@supabase/supabase-js";
 import { describe, expect, it, vi } from "vitest";
 import type { ValidationResult } from "@/lib/expense-money";
 import type { PixVaultV1 } from "@/lib/e2ee/pix-vault";
+import { wipeKeystore } from "@/lib/e2ee/keystore";
+import { generatePixCopiaECola } from "@/lib/pix";
 import { decodeGroupPix, decodeMyPix } from "@/lib/ledger/decode";
+import { decodeLedgerBootstrap } from "@/lib/ledger/decode-group-overview";
 import { exactKeys, fail, isRecord, ok, str, type Path } from "@/lib/ledger/decode-expense";
-import { advanceAuthGeneration } from "@/lib/sync/client";
-import { publishGroupPix, readGroupPix, readMyPix, saveMyPix } from "@/lib/sync/encrypted-pix";
+import { advanceAuthGeneration, rpc } from "@/lib/sync/client";
+import { wipeLedgerCache } from "@/lib/sync/ledger-cache";
+import { refreshLedgerProjection } from "@/lib/sync/encrypted-ledger-refresh";
+import {
+  completeKeyedOnboarding,
+  generatePixCode,
+  generateSelfPixCode,
+  publishGroupPix,
+  readGroupPix,
+  readMyPix,
+  saveMyPix,
+} from "@/lib/sync/encrypted-pix";
+import { LedgerError } from "@/lib/sync/errors";
+import { PixRequestError } from "@/lib/sync/pix";
 import { useAppStore } from "@/stores/app-store";
+import { useKeyStore } from "@/stores/key-store";
 import type { E2eeActor } from "@/test/e2ee-actor";
-import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
+import { createKeyedGroup, lunchExpense } from "@/test/e2ee-actor-fixtures";
 import { enterBrowserAs } from "@/test/e2ee-browser";
 import {
   authenticateAs,
@@ -19,6 +35,7 @@ import {
   createTestUsers,
   expectRpcError,
   withPg,
+  type TestUser,
 } from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import type { Database } from "@/types/database";
@@ -82,6 +99,17 @@ async function signIn(actor: E2eeActor): Promise<void> {
   advanceAuthGeneration();
   browser.client = actor.client;
   await enterBrowserAs(actor);
+}
+
+async function signInWithoutKeys(actor: E2eeActor): Promise<void> {
+  advanceAuthGeneration();
+  browser.client = actor.client;
+  useAppStore.getState().reset();
+  useKeyStore.getState().reset();
+  await Promise.all([wipeKeystore(), wipeLedgerCache()]);
+  const { me, groups } = await rpc("bootstrap_ledger", {}, decodeLedgerBootstrap);
+  useAppStore.setState({ me });
+  useAppStore.getState().applyLedgerMetadata(groups);
 }
 
 async function storedOwnPix(userId: string): Promise<string | null> {
@@ -333,5 +361,150 @@ describe.skipIf(!isIntegrationTestReady)("pix vault", () => {
     const rows = await withPg((db) =>
       db.query<{ user_id: string }>("select user_id from public.group_member_pix where group_id = $1", [groupId]));
     expect(rows.rows.map(({ user_id }) => user_id)).toEqual([bruno.id]);
+  });
+});
+
+async function payableEdgeFixture(): Promise<{
+  groupId: string;
+  ana: TestUser;
+  bruno: TestUser;
+  anaActor: E2eeActor;
+  brunoActor: E2eeActor;
+}> {
+  const [ana, bruno] = await createTestUsers(2);
+  const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno] });
+  const [anaActor, brunoActor] = await Promise.all([createE2eeActor(ana), createE2eeActor(bruno)]);
+  await anaActor.createExpense(lunchExpense(groupId, [ana.id, bruno.id]));
+  await signIn(anaActor);
+  await saveMyPix(PIX);
+  await signIn(brunoActor);
+  await refreshLedgerProjection(groupId);
+  return { groupId, ana, bruno, anaActor, brunoActor };
+}
+
+describe.skipIf(!isIntegrationTestReady)("local pix generation", () => {
+  it("generates the creditor's copia e cola locally across an open payable edge", async () => {
+    const { groupId, ana } = await payableEdgeFixture();
+
+    const state = useAppStore.getState();
+    expect(state.ledgerRead[groupId]).toMatchObject({ kind: "ready" });
+    const payeeName = state.groups[groupId]?.members.find((member) => member.userId === ana.id)?.user.name;
+    if (payeeName === undefined) throw new Error("the creditor is not in the debtor's projection");
+
+    const code = await generatePixCode({ groupId, recipientUserId: ana.id, amountCents: 800 });
+    expect(code).toBe(
+      generatePixCopiaECola({ pixKey: RANDOM_KEY, merchantName: payeeName, merchantCity: "SAO PAULO", amountCents: 800 }),
+    );
+    expect(JSON.stringify(useAppStore.getState())).not.toContain(RANDOM_KEY);
+  });
+
+  it("refuses an over-edge amount, a dissolved edge and the creditor direction", async () => {
+    const { groupId, ana, bruno, anaActor, brunoActor } = await payableEdgeFixture();
+
+    const refusal = await generatePixCode({ groupId, recipientUserId: ana.id, amountCents: 801 })
+      .catch((error: unknown) => error);
+    expect(refusal).toBeInstanceOf(PixRequestError);
+    expect(refusal).toMatchObject({ status: 403, message: "Acesso negado" });
+
+    await brunoActor.recordSettlement({
+      groupId,
+      settlementId: crypto.randomUUID(),
+      operationId: crypto.randomUUID(),
+      fromKind: "user",
+      fromId: bruno.id,
+      toUserId: ana.id,
+      amountCents: 800,
+      allowOverpay: false,
+    });
+    await refreshLedgerProjection(groupId);
+    await expect(generatePixCode({ groupId, recipientUserId: ana.id, amountCents: 1 }))
+      .rejects.toMatchObject({ status: 403 });
+
+    await signIn(anaActor);
+    await refreshLedgerProjection(groupId);
+    await expect(generatePixCode({ groupId, recipientUserId: bruno.id, amountCents: 100 }))
+      .rejects.toMatchObject({ status: 403 });
+  });
+
+  it("maps a missing payee key and a missing own key to their PT-BR refusals", async () => {
+    const [ana, bruno] = await createTestUsers(2);
+    const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno] });
+    const [anaActor, brunoActor] = await Promise.all([createE2eeActor(ana), createE2eeActor(bruno)]);
+    await anaActor.createExpense(lunchExpense(groupId, [ana.id, bruno.id]));
+
+    await signIn(brunoActor);
+    await refreshLedgerProjection(groupId);
+    await expect(generatePixCode({ groupId, recipientUserId: ana.id, amountCents: 800 }))
+      .rejects.toMatchObject({ status: 404, message: "Destinatário sem chave Pix configurada" });
+    await expect(generateSelfPixCode({ amountCents: 500 }))
+      .rejects.toMatchObject({ status: 404, message: "Voce nao tem chave Pix configurada" });
+  });
+
+  it("reports a locked group instead of a payable guess", async () => {
+    const { groupId, ana, brunoActor } = await payableEdgeFixture();
+
+    await signInWithoutKeys(brunoActor);
+    await refreshLedgerProjection(groupId);
+    expect(useAppStore.getState().ledgerRead[groupId]).toMatchObject({ kind: "locked" });
+    const failure = await generatePixCode({ groupId, recipientUserId: ana.id, amountCents: 800 })
+      .catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(LedgerError);
+    expect(failure).toMatchObject({ code: "group_locked", message: "As chaves deste grupo ainda não chegaram." });
+  });
+
+  it("returns nothing when the generation is aborted mid-flight", async () => {
+    const { groupId, ana } = await payableEdgeFixture();
+
+    const controller = new AbortController();
+    const pending = generatePixCode({ groupId, recipientUserId: ana.id, amountCents: 800, signal: controller.signal });
+    controller.abort();
+    await expect(pending).rejects.toMatchObject({ name: "AbortError" });
+    expect(JSON.stringify(useAppStore.getState())).not.toContain(RANDOM_KEY);
+  });
+
+  it("charges through the own key without any edge", async () => {
+    const [bruno] = await createTestUsers(1);
+    const brunoActor = await createE2eeActor(bruno);
+
+    await signIn(brunoActor);
+    await saveMyPix(OTHER_PIX);
+
+    const name = useAppStore.getState().me?.name;
+    if (name === undefined) throw new Error("the browser has no profile");
+    await expect(generateSelfPixCode({ amountCents: 500 })).resolves.toBe(
+      generatePixCopiaECola({ pixKey: OTHER_KEY, merchantName: name, merchantCity: "SAO PAULO", amountCents: 500 }),
+    );
+  });
+
+  it("refuses an unsigned browser and a blocked pair without a code", async () => {
+    const { groupId, ana, bruno, brunoActor } = await payableEdgeFixture();
+
+    useAppStore.getState().reset();
+    await expect(generateSelfPixCode({ amountCents: 500 }))
+      .rejects.toMatchObject({ status: 401, message: "Não autenticado" });
+
+    await signIn(brunoActor);
+    await refreshLedgerProjection(groupId);
+    await withPg((db) =>
+      db.query("insert into public.user_blocks (blocker_id, blocked_id) values ($1, $2)", [bruno.id, ana.id]));
+    await expect(generatePixCode({ groupId, recipientUserId: ana.id, amountCents: 800 }))
+      .rejects.toMatchObject({ code: "member_excluded" });
+  });
+
+  it("completes keyed onboarding with a sealed key and never clears it on a later skip", async () => {
+    const fresh = await createTestUser({ handle: "guarda_chave", onboarded: false });
+    const actor = await createE2eeActor(fresh);
+
+    await signIn(actor);
+    await expect(completeKeyedOnboarding({ handle: "Guarda_Chave", name: "Chaveada", pix: PIX }))
+      .resolves.toEqual({ kind: "completed" });
+
+    expect(await storedOwnPix(fresh.id)).toMatch(/^\\x[0-9a-f]+$/);
+    expect(await readMyPix()).toEqual(READY_PIX);
+    expect(JSON.stringify(useAppStore.getState())).not.toContain(RANDOM_KEY);
+
+    await expect(completeKeyedOnboarding({ handle: "outra", name: "Chaveada", pix: null }))
+      .resolves.toEqual({ kind: "completed" });
+    expect(await readMyPix()).toEqual(READY_PIX);
   });
 });

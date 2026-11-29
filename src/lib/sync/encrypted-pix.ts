@@ -9,10 +9,18 @@ import {
   sealOwnPix,
   type PixVaultV1,
 } from "@/lib/e2ee/pix-vault";
-import { decodeGroupPix, decodeMyPix } from "@/lib/ledger/decode";
-import { useAppStore } from "@/stores/app-store";
+import { generatePixCopiaECola } from "@/lib/pix";
+import { decodeGroupPix, decodeKeyedOnboardingAck, decodeMyPix } from "@/lib/ledger/decode";
+import { useAppStore, type AppState } from "@/stores/app-store";
+import { selectLedgerRead, selectPairEdgeCents } from "@/stores/app-selectors";
 import { useKeyStore } from "@/stores/key-store";
-import type { GroupPixCiphertext, MyPixCiphertext } from "@/types/ledger";
+import type {
+  GroupPixCiphertext,
+  GroupSnapshot,
+  KeyedOnboardingAck,
+  Me,
+  MyPixCiphertext,
+} from "@/types/ledger";
 import { getAuthGeneration, rpc, rpcVoid } from "./client";
 import { LedgerError } from "./errors";
 import { currentEpochKey, epochKey, withCurrentEpoch } from "./keys";
@@ -22,6 +30,148 @@ export type PixVaultOutcome =
   | { kind: "missing" }
   | { kind: "invalid" }
   | { kind: "locked" };
+
+/**
+ * Refusal of a Pix code request: a status plus its own PT-BR message, in the
+ * shape the pay and charge surfaces already map to their cards.
+ */
+export class PixRequestError extends Error {
+  readonly status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.name = "PixRequestError";
+    this.status = status;
+  }
+}
+
+const DENIED = "Acesso negado";
+const MAX_PIX_CENTS = 100_000_00;
+
+function assertNotAborted(signal: AbortSignal | undefined): void {
+  if (signal?.aborted) throw new DOMException("pix code generation aborted", "AbortError");
+}
+
+function requireViewer(): Me {
+  const me = useAppStore.getState().me;
+  if (me === null) throw new PixRequestError(401, "Não autenticado");
+  return me;
+}
+
+function requireAmountCents(amountCents: number, refusal: string): void {
+  if (!Number.isInteger(amountCents) || amountCents <= 0 || amountCents > MAX_PIX_CENTS) {
+    throw new PixRequestError(400, refusal);
+  }
+}
+
+/**
+ * The group a code may be generated in: the viewer is an accepted member and
+ * this device finished the encrypted read. A locked fold is reported as
+ * group_locked, never as a payable-looking guess.
+ */
+function requireReadyGroup(state: AppState, groupId: string, viewerId: string): GroupSnapshot {
+  const snapshot = state.groups[groupId];
+  if (
+    snapshot === undefined ||
+    !snapshot.members.some((member) => member.userId === viewerId && member.status === "accepted")
+  ) {
+    throw new PixRequestError(403, DENIED);
+  }
+  const read = selectLedgerRead(state, groupId);
+  if (read.kind === "locked") throw new LedgerError("group_locked");
+  if (read.kind !== "ready") throw new LedgerError("network");
+  return snapshot;
+}
+
+function vaultKey(outcome: PixVaultOutcome, own: boolean): PixVaultV1 {
+  if (outcome.kind === "ready") return outcome.pix;
+  if (outcome.kind === "missing") {
+    throw new PixRequestError(
+      404,
+      own ? "Voce nao tem chave Pix configurada" : "Destinatário sem chave Pix configurada",
+    );
+  }
+  if (outcome.kind === "locked") throw new LedgerError(own ? "account_locked" : "group_locked");
+  throw new PixRequestError(
+    500,
+    own ? "Erro ao processar sua chave Pix" : "Erro ao processar chave Pix do destinatário",
+  );
+}
+
+async function awaitVault(outcome: Promise<PixVaultOutcome>): Promise<PixVaultOutcome> {
+  try {
+    return await outcome;
+  } catch (error) {
+    if (error instanceof LedgerError && error.code === "pix_rate_limited") {
+      throw new PixRequestError(429, "Muitas requisições. Tente novamente em alguns segundos.");
+    }
+    throw error;
+  }
+}
+
+/** Pix "copia e cola" for charging through the caller's own key. */
+export async function generateSelfPixCode(input: {
+  amountCents: number;
+  signal?: AbortSignal;
+}): Promise<string> {
+  const me = requireViewer();
+  requireAmountCents(input.amountCents, "Valor invalido");
+  assertNotAborted(input.signal);
+  const auth = getAuthGeneration();
+  const pix = vaultKey(await awaitVault(readMyPix()), true);
+  const code = generatePixCopiaECola({
+    pixKey: pix.key,
+    merchantName: me.name,
+    merchantCity: "SAO PAULO",
+    amountCents: input.amountCents,
+  });
+  assertNotAborted(input.signal);
+  if (getAuthGeneration() !== auth) throw new PixRequestError(401, "Não autenticado");
+  return code;
+}
+
+/** Pix "copia e cola" for paying a group member you owe. */
+export async function generatePixCode(input: {
+  groupId: string;
+  recipientUserId: string;
+  amountCents: number;
+  signal?: AbortSignal;
+}): Promise<string> {
+  const me = requireViewer();
+  if (!input.groupId || !input.recipientUserId) throw new PixRequestError(400, "Dados inválidos");
+  requireAmountCents(input.amountCents, "Dados inválidos");
+  assertNotAborted(input.signal);
+  const state = useAppStore.getState();
+  const snapshot = requireReadyGroup(state, input.groupId, me.id);
+  const own = input.recipientUserId === me.id;
+  let payeeName = me.name;
+  if (!own) {
+    const payee = snapshot.members.find(
+      (member) => member.userId === input.recipientUserId && member.status === "accepted",
+    );
+    if (payee === undefined) throw new PixRequestError(403, DENIED);
+    // Only the exact minimized edge of this group's ready projection pays;
+    // sums across groups never fabricate a payable pair.
+    if (input.amountCents > selectPairEdgeCents(state, input.groupId, me.id, input.recipientUserId)) {
+      throw new PixRequestError(403, DENIED);
+    }
+    payeeName = payee.user.name;
+  }
+  const auth = getAuthGeneration();
+  const pix = vaultKey(
+    await awaitVault(own ? readMyPix() : readGroupPix(input.groupId, input.recipientUserId)),
+    own,
+  );
+  const code = generatePixCopiaECola({
+    pixKey: pix.key,
+    merchantName: payeeName,
+    merchantCity: "SAO PAULO",
+    amountCents: input.amountCents,
+  });
+  assertNotAborted(input.signal);
+  if (getAuthGeneration() !== auth) throw new PixRequestError(401, "Não autenticado");
+  return code;
+}
 
 function requireAccount(): UnlockedAccount {
   const account = useKeyStore.getState().account;
@@ -99,4 +249,32 @@ function openOutcome(promise: Promise<PixVaultV1>): Promise<PixVaultOutcome> {
       throw error;
     },
   );
+}
+
+export async function completeKeyedOnboarding(input: {
+  handle: string;
+  name: string;
+  pix: PixVaultV1 | null;
+}): Promise<KeyedOnboardingAck> {
+  const account = requireAccount();
+  const handle = input.handle.trim().toLowerCase();
+  const name = input.name.trim();
+  if (!/^[a-z0-9_]{3,30}$/.test(handle)) throw new LedgerError("invalid_handle");
+  if (name.length < 1 || name.length > 80) throw new LedgerError("invalid_name");
+  const auth = getAuthGeneration();
+  // The chosen overload takes a non-null blob, so a keyless finish goes
+  // through update_profile, which never touches a saved key.
+  if (input.pix === null) {
+    await rpcVoid("update_profile", { p_handle: handle, p_name: name });
+    if (getAuthGeneration() !== auth) throw new LedgerError("unauthenticated");
+    return { kind: "completed" };
+  }
+  const ct = toPgBytea(await sealOwnPix(account, input.pix));
+  const ack = await rpc(
+    "complete_keyed_onboarding",
+    { p_handle: handle, p_name: name, p_pix_ct: ct },
+    decodeKeyedOnboardingAck,
+  );
+  if (getAuthGeneration() !== auth) throw new LedgerError("unauthenticated");
+  return ack;
 }

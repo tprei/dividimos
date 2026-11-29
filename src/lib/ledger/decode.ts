@@ -19,6 +19,7 @@ import type {
   InviteLink,
   InvitePreview,
   IssuedLedgerClaim,
+  KeyedOnboardingAck,
   LedgerClaimCapability,
   LedgerConversation,
   LedgerEvent,
@@ -1338,4 +1339,19 @@ export function decodeGroupPix(
   const ct = pgBytea(raw.ct, [...path, "ct"]);
   if (!ct.ok) return ct;
   return ok({ epoch: epoch.value, ct: ct.value });
+}
+
+const KEYED_ONBOARDING_KEYS = ["kind"] as const;
+
+export function decodeKeyedOnboardingAck(
+  raw: unknown,
+  path: Path = [],
+): ValidationResult<KeyedOnboardingAck, WireIssue> {
+  if (!isRecord(raw)) return fail(path);
+  const keys = exactKeys(raw, KEYED_ONBOARDING_KEYS, path);
+  if (!keys.ok) return keys;
+  const kind = str(raw.kind, [...path, "kind"]);
+  if (!kind.ok) return kind;
+  if (kind.value !== "completed" && kind.value !== "already_completed") return fail([...path, "kind"]);
+  return ok({ kind: kind.value });
 }
