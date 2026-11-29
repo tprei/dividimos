@@ -7,9 +7,31 @@ const mocks = vi.hoisted(() => ({
   rpc: vi.fn(),
   refreshGroup: vi.fn(() => Promise.resolve()),
   notify: vi.fn(),
-  inviteeWraps: vi.fn(async (): Promise<unknown[] | null> => null),
   ensureSessionAccountKeys: vi.fn(async () => {}),
   syncKeyrings: vi.fn(async () => {}),
+  adoptGroupKeyring: vi.fn(),
+  currentEpochKey: vi.fn(),
+  identitiesFor: vi.fn(),
+  newGroupKeyring: vi.fn(),
+  storedEpochsForUse: vi.fn(),
+  withCurrentEpoch: vi.fn(),
+  wrapEpochsFor: vi.fn(),
+  readRoomKey: vi.fn(),
+  roomAccount: vi.fn(),
+  syncGroupLedger: vi.fn(),
+  confirmExpenseVersion: vi.fn(),
+  expenseVersionArgs: vi.fn(),
+  refreshLedgerProjection: vi.fn(),
+  importAeadKey: vi.fn(),
+  sealRoomOwnerKey: vi.fn(),
+  sealRoomGroupKey: vi.fn(),
+  sealRoomGuestKeyring: vi.fn(),
+  sealRoomBill: vi.fn(),
+  openRoomBill: vi.fn(),
+  planRoomFinalize: vi.fn(),
+  sealExpenseVersion: vi.fn(),
+  encodeMoneyV1: vi.fn(),
+  validateExpenseVersion: vi.fn(),
 }));
 
 vi.mock("./client", () => ({
@@ -19,18 +41,66 @@ vi.mock("./client", () => ({
 vi.mock("./refresh", () => ({ refreshGroup: mocks.refreshGroup }));
 vi.mock("./mutation-outcome", () => ({ notify: mocks.notify }));
 vi.mock("./keys", () => ({
-  inviteeWraps: mocks.inviteeWraps,
+  adoptGroupKeyring: mocks.adoptGroupKeyring,
+  currentEpochKey: mocks.currentEpochKey,
   ensureSessionAccountKeys: mocks.ensureSessionAccountKeys,
+  identitiesFor: mocks.identitiesFor,
+  newGroupKeyring: mocks.newGroupKeyring,
+  storedEpochsForUse: mocks.storedEpochsForUse,
   syncKeyrings: mocks.syncKeyrings,
+  withCurrentEpoch: mocks.withCurrentEpoch,
+  wrapEpochsFor: mocks.wrapEpochsFor,
+}));
+vi.mock("./room-ledger-version", () => ({
+  readRoomKey: mocks.readRoomKey,
+  roomAccount: mocks.roomAccount,
+}));
+vi.mock("./ledger-read", () => ({ syncGroupLedger: mocks.syncGroupLedger }));
+vi.mock("./ledger-write", () => ({
+  confirmExpenseVersion: mocks.confirmExpenseVersion,
+}));
+vi.mock("./ledger-append-args", () => ({
+  expenseVersionArgs: mocks.expenseVersionArgs,
+}));
+vi.mock("./encrypted-ledger-refresh", () => ({
+  refreshLedgerProjection: mocks.refreshLedgerProjection,
+}));
+vi.mock("@/lib/e2ee/aead", async () => ({
+  ...(await vi.importActual<typeof AeadModule>("@/lib/e2ee/aead")),
+  importAeadKey: mocks.importAeadKey,
+}));
+vi.mock("@/lib/e2ee/room-key", async () => ({
+  ...(await vi.importActual<typeof RoomKeyModule>("@/lib/e2ee/room-key")),
+  sealRoomGroupKey: mocks.sealRoomGroupKey,
+  sealRoomGuestKeyring: mocks.sealRoomGuestKeyring,
+  sealRoomOwnerKey: mocks.sealRoomOwnerKey,
+}));
+vi.mock("@/lib/e2ee/room-bill", async () => ({
+  ...(await vi.importActual<typeof RoomBillModule>("@/lib/e2ee/room-bill")),
+  openRoomBill: mocks.openRoomBill,
+  sealRoomBill: mocks.sealRoomBill,
+}));
+vi.mock("@/lib/assignment-room-bill", async () => ({
+  ...(await vi.importActual<typeof AssignmentRoomBillModule>("@/lib/assignment-room-bill")),
+  planRoomFinalize: mocks.planRoomFinalize,
+}));
+vi.mock("@/lib/ledger/facts/envelope", async () => ({
+  ...(await vi.importActual<typeof EnvelopeModule>("@/lib/ledger/facts/envelope")),
+  sealExpenseVersion: mocks.sealExpenseVersion,
+}));
+vi.mock("@/lib/ledger/facts/codec", async () => ({
+  ...(await vi.importActual<typeof CodecModule>("@/lib/ledger/facts/codec")),
+  encodeMoneyV1: mocks.encodeMoneyV1,
+}));
+vi.mock("@/lib/ledger/facts/validate", async () => ({
+  ...(await vi.importActual<typeof ValidateModule>("@/lib/ledger/facts/validate")),
+  validateExpenseVersion: mocks.validateExpenseVersion,
 }));
 
 import {
   cancelAssignmentRoom,
-  claimAssignmentRoomGuest,
   clearAssignmentRoomAccess,
-  createAssignmentRoom,
   enterGroupAssignmentRoom,
-  finalizeAssignmentRoom,
   getAssignmentRoomJoinToken,
   getAssignmentRoomMemberToken,
   joinAssignmentRoom,
@@ -40,15 +110,33 @@ import {
   setAssignmentRoomItemClaims,
   type CreateAssignmentRoomInput,
 } from "./assignment-rooms";
+import {
+  claimAssignmentRoomGuest,
+  createAssignmentRoom,
+  finalizeAssignmentRoom,
+} from "./encrypted-assignment-rooms";
 
 import { useAssignmentRoomStore } from "@/stores/assignment-room-store";
 import { useAppStore } from "@/stores/app-store";
+import { emptyGroupLedgerState } from "@/lib/ledger/facts/fold";
+import type * as AeadModule from "@/lib/e2ee/aead";
+import type * as RoomKeyModule from "@/lib/e2ee/room-key";
+import type * as RoomBillModule from "@/lib/e2ee/room-bill";
+import type * as AssignmentRoomBillModule from "@/lib/assignment-room-bill";
+import type * as EnvelopeModule from "@/lib/ledger/facts/envelope";
+import type * as CodecModule from "@/lib/ledger/facts/codec";
+import type * as ValidateModule from "@/lib/ledger/facts/validate";
 
 const ROOM_ID = "00000000-0000-4000-8000-000000000001";
 const ITEM_ID = "00000000-0000-4000-8000-000000000002";
 const PARTICIPANT_ID = "00000000-0000-4000-8000-000000000003";
 const JOIN_TOKEN = `armj1_${"A".repeat(43)}`;
 const OTHER_ROOM_ID = "00000000-0000-4000-8000-000000000009";
+const HOST_ID = "00000000-0000-4000-8000-0000000000a1";
+const MEMBER_ID = "00000000-0000-4000-8000-0000000000a2";
+const JOINER_ID = "00000000-0000-4000-8000-0000000000a3";
+const GUEST_ID = "00000000-0000-4000-8000-0000000000b1";
+const KEY = new Uint8Array(32);
 
 function view(revision: number, status: "open" | "cancelled" = "open"): AssignmentRoomView {
   return {
@@ -81,11 +169,41 @@ function view(revision: number, status: "open" | "cancelled" = "open"): Assignme
   };
 }
 
+function hostView(revision: number) {
+  return {
+    role: "host",
+    room: view(revision).room,
+    groupTarget: { kind: "existing", groupId: "group-1" },
+    participantRefs: [],
+  };
+}
+
 function decodeThrough<T>(value: T) {
   return async (_name: string, _args: unknown, decode: (raw: unknown) => unknown) => {
     const decoded = decode(value) as { ok: boolean; value?: T };
     if (!decoded.ok) throw new Error("fixture failed decoding");
     return decoded.value;
+  };
+}
+
+function replyBy(replies: Record<string, unknown>) {
+  return async (
+    name: string,
+    args: unknown,
+    decode: (raw: unknown) => unknown,
+  ) => {
+    if (!(name in replies)) throw new Error(`unexpected rpc ${name}`);
+    return decodeThrough(replies[name])(name, args, decode);
+  };
+}
+
+function finalizePlan(participants: unknown[]) {
+  return {
+    bill: {},
+    participantIndexes: [],
+    money: { participants },
+    content: {},
+    bindings: [],
   };
 }
 
@@ -107,6 +225,47 @@ function createInput(
 
 describe("assignment room sync", () => {
   beforeEach(() => {
+    mocks.ensureSessionAccountKeys.mockReset();
+    mocks.syncKeyrings.mockReset();
+    mocks.currentEpochKey
+      .mockReset()
+      .mockResolvedValue({ epoch: 1, key: KEY });
+    mocks.identitiesFor.mockReset().mockResolvedValue(new Map());
+    mocks.storedEpochsForUse
+      .mockReset()
+      .mockImplementation((_groupId: string, epochs: number[]) =>
+        Promise.resolve(epochs),
+      );
+    mocks.withCurrentEpoch
+      .mockReset()
+      .mockImplementation((_groupId: string, run: () => unknown) => run());
+    mocks.wrapEpochsFor.mockReset().mockResolvedValue([]);
+    mocks.readRoomKey.mockReset().mockResolvedValue(KEY);
+    mocks.roomAccount.mockReset().mockReturnValue({
+      userId: HOST_ID,
+      generation: 1,
+      signingKey: KEY,
+      selfDataKey: KEY,
+    });
+    mocks.syncGroupLedger.mockReset().mockResolvedValue({
+      state: emptyGroupLedgerState("group-1"),
+      blockedAtSeq: null,
+    });
+    mocks.confirmExpenseVersion.mockReset().mockResolvedValue(undefined);
+    mocks.expenseVersionArgs.mockReset().mockReturnValue({});
+    mocks.refreshLedgerProjection.mockReset().mockResolvedValue(undefined);
+    mocks.importAeadKey.mockReset().mockReturnValue(KEY);
+    mocks.sealRoomOwnerKey.mockReset().mockReturnValue(new Uint8Array([5]));
+    mocks.sealRoomGroupKey.mockReset().mockReturnValue(new Uint8Array([6]));
+    mocks.sealRoomGuestKeyring.mockReset().mockReturnValue(new Uint8Array([3]));
+    mocks.sealRoomBill.mockReset().mockReturnValue(new Uint8Array([4]));
+    mocks.openRoomBill
+      .mockReset()
+      .mockReturnValue({ bill: {}, participantIndexes: [] });
+    mocks.planRoomFinalize.mockReset().mockReturnValue(finalizePlan([]));
+    mocks.sealExpenseVersion.mockReset().mockReturnValue({});
+    mocks.encodeMoneyV1.mockReset().mockReturnValue("{}");
+    mocks.validateExpenseVersion.mockReset().mockReturnValue({ ok: true });
     localStorage.clear();
     mocks.authGeneration = 1;
 
@@ -370,17 +529,22 @@ describe("assignment room sync", () => {
   });
 
   it("installs finalization and refreshes the signed-in group exactly once", async () => {
-    const finalized = {
-      room: view(6),
-      ack: {
-        groupId: "group-1",
-        expenseId: "expense-1",
-        versionNo: 1,
-        ledgerVersion: 4,
-        eventId: 8,
-      },
-    };
-    mocks.rpc.mockImplementation(decodeThrough(finalized));
+    mocks.rpc.mockImplementation(
+      replyBy({
+        get_assignment_room: hostView(5),
+        get_room_finalization_participants: [],
+        finalize_assignment_room: {
+          room: hostView(6),
+          ack: {
+            groupId: "group-1",
+            expenseId: ROOM_ID,
+            versionNo: 1,
+            ledgerVersion: 4,
+            eventId: 8,
+          },
+        },
+      }),
+    );
     const memberToken = `armm1_${"E".repeat(43)}`;
     localStorage.setItem(
       `dividimos.assignment-room.${ROOM_ID}`,
@@ -400,8 +564,8 @@ describe("assignment room sync", () => {
       },
     });
 
-    expect(mocks.refreshGroup).toHaveBeenCalledOnce();
-    expect(mocks.refreshGroup).toHaveBeenCalledWith("group-1");
+    expect(mocks.refreshLedgerProjection).toHaveBeenCalledOnce();
+    expect(mocks.refreshLedgerProjection).toHaveBeenCalledWith("group-1");
     expect(useAssignmentRoomStore.getState().rooms[ROOM_ID].view?.room.revision).toBe(6);
     expect(getAssignmentRoomMemberToken(ROOM_ID)).toBe(memberToken);
     expect(
@@ -410,74 +574,47 @@ describe("assignment room sync", () => {
   });
 
   it("wraps the keyring only for account participants the target group lacks", async () => {
-    const host = "00000000-0000-4000-8000-0000000000a1";
-    const member = "00000000-0000-4000-8000-0000000000a2";
-    const joiner = "00000000-0000-4000-8000-0000000000a3";
-    const profile = (id: string) => ({ id, handle: `h_${id.slice(-2)}`, name: "Pessoa", avatarUrl: null, isBot: false });
-    const membership = (userId: string) => ({
-      groupId: "group-1",
-      userId,
-      status: "accepted" as const,
-      invitedBy: null,
-      acceptedAt: "2026-01-01T00:00:00.000Z",
-      user: profile(userId),
+    const joinerTrusted = { userId: JOINER_ID };
+    const ledger = emptyGroupLedgerState("group-1");
+    ledger.members.set(HOST_ID, "accepted");
+    ledger.members.set(MEMBER_ID, "accepted");
+    mocks.syncGroupLedger.mockResolvedValueOnce({
+      state: ledger,
+      blockedAtSeq: null,
     });
-    useAppStore.setState({
-      groups: {
-        "group-1": {
-          group: {
-            id: "group-1",
-            kind: "group",
-            name: "Viagem",
-            creatorId: host,
-            dmUserA: null,
-            dmUserB: null,
-            ledgerVersion: 1,
-            createdAt: "2026-01-01T00:00:00.000Z",
-          },
-          dmCounterparty: null,
-          dmState: "normal",
-          members: [membership(host), membership(member)],
-          balances: [],
-          guests: [],
-          settlements: [],
-          recentExpenses: [],
-          lastEventId: 0,
-          unreadCount: 0,
-          lastMessage: null,
-          lastActivityAt: null,
-          expenseCount: 0,
-          pairwiseEdges: [],
-          archivedAt: null,
-          financialHistorySharedAt: null,
-          formerMembers: [],
-        },
-      },
-    });
-    useAssignmentRoomStore.setState({
-      rooms: {
-        [ROOM_ID]: {
-          view: {
-            role: "host",
-            room: view(5).room,
-            groupTarget: { kind: "existing", groupId: "group-1" },
-            participantRefs: [],
-          },
-          status: "ready",
-          connected: false,
-          pendingItemIds: [],
-          errorCode: null,
-          latestActivity: null,
-        },
-      },
-    });
-    const joinerWrap = { epoch: 1, recipientId: joiner, recipientGeneration: 1, sealed: "\\x02" };
-    mocks.inviteeWraps.mockResolvedValueOnce([joinerWrap]);
+    mocks.planRoomFinalize.mockReturnValueOnce(
+      finalizePlan([
+        { kind: "user", userId: HOST_ID },
+        { kind: "user", userId: MEMBER_ID },
+        { kind: "user", userId: JOINER_ID },
+        { kind: "guest", guestId: GUEST_ID },
+      ]),
+    );
+    mocks.identitiesFor.mockResolvedValueOnce(
+      new Map([[JOINER_ID, { trusted: joinerTrusted }]]),
+    );
+    const joinerWrap = {
+      epoch: 1,
+      recipientId: JOINER_ID,
+      recipientGeneration: 1,
+      sealed: "\\x02",
+    };
+    mocks.wrapEpochsFor.mockResolvedValueOnce([joinerWrap]);
     mocks.rpc.mockImplementation(
-      decodeThrough({
-        room: view(6),
-        ack: { groupId: "group-1", expenseId: "expense-1", versionNo: 1, ledgerVersion: 4, eventId: 8 },
-      })
+      replyBy({
+        get_assignment_room: hostView(5),
+        get_room_finalization_participants: [],
+        finalize_assignment_room: {
+          room: hostView(6),
+          ack: {
+            groupId: "group-1",
+            expenseId: ROOM_ID,
+            versionNo: 1,
+            ledgerVersion: 4,
+            eventId: 8,
+          },
+        },
+      }),
     );
 
     await finalizeAssignmentRoom({
@@ -486,9 +623,9 @@ describe("assignment room sync", () => {
       payload: {
         items: [],
         participants: [
-          { kind: "user", userId: host },
-          { kind: "user", userId: member },
-          { kind: "user", userId: joiner },
+          { kind: "user", userId: HOST_ID },
+          { kind: "user", userId: MEMBER_ID },
+          { kind: "user", userId: JOINER_ID },
           { kind: "guest", guestId: null, displayName: "Convidada" },
         ],
         shares: [],
@@ -498,12 +635,21 @@ describe("assignment room sync", () => {
       },
     });
 
-    expect(mocks.inviteeWraps).toHaveBeenCalledOnce();
-    expect(mocks.inviteeWraps).toHaveBeenCalledWith({ groupId: "group-1", inviteeId: joiner });
+    expect(mocks.identitiesFor).toHaveBeenCalledOnce();
+    expect(mocks.identitiesFor).toHaveBeenCalledWith([JOINER_ID]);
+    expect(mocks.wrapEpochsFor).toHaveBeenCalledOnce();
+    expect(mocks.wrapEpochsFor).toHaveBeenCalledWith({
+      groupId: "group-1",
+      recipient: joinerTrusted,
+      epochs: [1],
+    });
     expect(mocks.rpc).toHaveBeenCalledWith(
       "finalize_assignment_room",
-      expect.objectContaining({ p_wraps: [joinerWrap] }),
-      expect.any(Function)
+      expect.objectContaining({
+        p_invitee_wraps: [joinerWrap],
+        p_guest_keyring: expect.anything(),
+      }),
+      expect.any(Function),
     );
   });
 
@@ -554,22 +700,36 @@ describe("assignment room sync", () => {
       ledgerVersion: 4,
       eventId: 8,
     };
-    mocks.rpc
-      .mockImplementationOnce(async (name, args, decode) => {
-        expect(name).toBe("claim_assignment_room_guest");
-        expect(args).toEqual({ p_room_id: ROOM_ID, p_member_token: memberToken });
-        return decodeThrough(ack)(name, args, decode);
-      })
-      .mockImplementationOnce(decodeThrough(view(3)));
+    mocks.rpc.mockImplementation(
+      replyBy({
+        get_assignment_room_ledger_completion: {
+          roomId: ROOM_ID,
+          versionNo: 1,
+          lifecycle: "active",
+          billCt: "\\x01",
+          action: { kind: "claim_guest" },
+        },
+        get_assignment_room: view(3),
+        redeem_assignment_room_ledger_guest: { ack, keyring: null },
+      }),
+    );
 
     await expect(claimAssignmentRoomGuest(ROOM_ID)).resolves.toEqual(ack);
-    expect(mocks.refreshGroup).toHaveBeenCalledWith(ack.groupId);
+    expect(mocks.rpc).toHaveBeenCalledWith(
+      "redeem_assignment_room_ledger_guest",
+      { p_room_id: ROOM_ID, p_member_token: memberToken },
+      expect.any(Function),
+    );
+    expect(mocks.refreshLedgerProjection).toHaveBeenCalledWith(ack.groupId);
+    expect(mocks.syncKeyrings).toHaveBeenCalled();
+    expect(mocks.notify).toHaveBeenCalledWith(8);
     expect(mocks.ensureSessionAccountKeys.mock.invocationCallOrder[0]).toBeLessThan(
       mocks.rpc.mock.invocationCallOrder[0],
     );
-    expect(mocks.syncKeyrings).toHaveBeenCalled();
     expect(mocks.rpc.mock.calls.map(([name]) => name)).toEqual([
-      "claim_assignment_room_guest",
+      "get_assignment_room_ledger_completion",
+      "get_assignment_room",
+      "redeem_assignment_room_ledger_guest",
       "get_assignment_room",
     ]);
   });
@@ -756,7 +916,7 @@ describe("assignment room sync", () => {
 
     expect(created).toEqual(view(2));
     expect(mocks.rpc.mock.calls.map(([name]) => name)).toEqual([
-      "create_assignment_room",
+      "create_keyed_assignment_room",
       "announce_assignment_room",
     ]);
     expect(mocks.rpc.mock.calls[1]?.[1]).toEqual({ p_room_id: ROOM_ID });
