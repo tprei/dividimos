@@ -147,6 +147,26 @@ async function readRoomEvents(
   );
 }
 
+type RoomEventRow = {
+  kind: string;
+  actor_id: string | null;
+  subject_user_id: string | null;
+  expense_id: string | null;
+  settlement_id: string | null;
+  ledger_expense_id: string | null;
+  ledger_settlement_id: string | null;
+  ledger_seq: string | null;
+};
+
+async function readRoomEventRows(roomId: string): Promise<RoomEventRow[]> {
+  return withPg((client) =>
+    client.query<RoomEventRow>(
+      "select kind, actor_id, subject_user_id, expense_id, settlement_id, ledger_expense_id, ledger_settlement_id, ledger_seq from public.group_events where payload->>'roomId' = $1",
+      [roomId]
+    ).then((result) => result.rows)
+  );
+}
+
 describe.skipIf(!isIntegrationTestReady)(
   "announce assignment room",
   () => {
@@ -186,6 +206,16 @@ describe.skipIf(!isIntegrationTestReady)(
         title: HEADER.title,
         totalCents: ROOM_TOTAL_CENTS,
       });
+      expect(await readRoomEventRows(created.room.id)).toEqual([{
+        kind: "assignment_room_opened",
+        actor_id: host.id,
+        subject_user_id: null,
+        expense_id: null,
+        settlement_id: null,
+        ledger_expense_id: null,
+        ledger_settlement_id: null,
+        ledger_seq: null,
+      }]);
 
       const replay = await rpc<{ eventId: number }>(hostClient, "announce_assignment_room", {
         p_room_id: created.room.id,
