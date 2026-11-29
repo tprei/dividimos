@@ -16,9 +16,9 @@ export type UnlockScreenState =
   | { kind: "choose" }
   | { kind: "passkey_pending" }
   | { kind: "passkey_failed"; reason: PasskeyFailureReason }
-  | { kind: "waiting_approval"; code: string }
+  | { kind: "waiting_approval"; code: string | null }
   | { kind: "loading"; done: number; total: number }
-  | { kind: "error"; message: string };
+  | { kind: "error"; message: string; retry?: boolean };
 
 export interface UnlockAccountsScreenProps {
   hasPasskeyBackup: boolean;
@@ -173,8 +173,9 @@ function OptionsPhase({
 }) {
   const pending = state.kind === "passkey_pending";
   const passkeyFailedHard = state.kind === "passkey_failed" && state.reason !== "cancelled";
-  const options = rankedOptions({ passkey, passkeyFailedHard, device });
-  const groupsOnly = options.length === 1;
+  const retry = state.kind === "error" && state.retry;
+  const options = retry ? (["groups"] as const) : rankedOptions({ passkey, passkeyFailedHard, device });
+  const groupsOnly = !retry && options.length === 1;
   const notice = noticeFor(state);
   const handlers: Record<UnlockOption, () => void> = {
     passkey: onUsePasskey,
@@ -224,11 +225,11 @@ function OptionsPhase({
               }}
             >
               {busy ? <Loader2 aria-hidden="true" className="motion-safe:animate-spin" /> : Icon && <Icon aria-hidden="true" />}
-              {busy ? "Esperando a chave de acesso…" : label}
+              {busy ? "Esperando a chave de acesso…" : retry ? "Tentar novamente" : label}
             </Button>
           );
         })}
-        {!groupsOnly && (
+        {!groupsOnly && !retry && (
           <p className="px-2 text-center text-xs leading-relaxed text-muted-foreground">
             {FRIENDS_PATH_COPY} O que só você via, como o Cobrar rápido, não volta.
           </p>
@@ -252,22 +253,37 @@ function UnlockNotice({ notice }: { notice: Notice }) {
   );
 }
 
-function WaitingPhase({ code, focusHeading, onCancel }: { code: string; focusHeading: boolean; onCancel: () => void }) {
+function WaitingPhase({ code, focusHeading, onCancel }: { code: string | null; focusHeading: boolean; onCancel: () => void }) {
   return (
     <>
       <HeroIcon icon={Smartphone} />
       <PhaseHeading focusOnMount={focusHeading}>Aprove no outro aparelho</PhaseHeading>
-      <p className="mt-2 text-base leading-relaxed text-muted-foreground">
-        Abra o Dividimos no aparelho que você já usa. Ele vai mostrar este mesmo código.
+      <p className="mt-2 grid text-base leading-relaxed text-muted-foreground">
+        <span aria-hidden={code !== null} className="col-start-1 row-start-1 aria-hidden:invisible">
+          Abra o Dividimos no aparelho que você já usa e toque no pedido de aprovação.
+        </span>
+        <span aria-hidden={code === null} className="col-start-1 row-start-1 aria-hidden:invisible">
+          Abra o Dividimos no aparelho que você já usa. Ele vai mostrar este mesmo código.
+        </span>
       </p>
       <div className="mt-8 rounded-2xl border bg-card px-4 py-6 text-center">
         <p className="text-xs font-semibold text-muted-foreground">Código para conferir</p>
-        <ComparisonCode code={code} size="lg" className="mt-2" />
+        <div className="mt-2 grid min-h-11 place-items-center">
+          {code === null ? (
+            <p role="status" className="text-sm text-muted-foreground">Esperando o outro aparelho…</p>
+          ) : (
+            <ComparisonCode code={code} size="lg" />
+          )}
+        </div>
       </div>
-      <p role="status" className="mt-4 flex items-center justify-center gap-2 text-sm text-muted-foreground">
-        <Loader2 aria-hidden="true" className="size-4 motion-safe:animate-spin" />
-        Esperando aprovação…
-      </p>
+      <div className="mt-4 min-h-5">
+        {code !== null && (
+          <p role="status" className="flex items-center justify-center gap-2 text-sm text-muted-foreground">
+            <Loader2 aria-hidden="true" className="size-4 motion-safe:animate-spin" />
+            Esperando aprovação…
+          </p>
+        )}
+      </div>
       <div className="mt-auto pt-8">
         <Button type="button" size="lg" variant="outline" className="w-full" onClick={onCancel}>
           Cancelar

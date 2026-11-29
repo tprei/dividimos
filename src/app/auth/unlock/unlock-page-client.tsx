@@ -1,47 +1,191 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { Capacitor } from "@capacitor/core";
 import { useRouter } from "next/navigation";
 import {
   UnlockAccountsScreen,
   type UnlockScreenState,
 } from "@/components/keys/unlock-accounts-screen";
+import { UnsupportedDeviceScreen } from "@/components/keys/unsupported-device-screen";
 import { safeRedirect } from "@/lib/safe-redirect";
-import { ledgerErrorMessage } from "@/lib/sync/errors";
-import { startWithoutBackup, syncKeyrings } from "@/lib/sync/keys";
+import { attachAuthListener } from "@/lib/sync/auth";
+import { getAuthGeneration } from "@/lib/sync/client";
+import { advanceDeviceApproval, cancelDeviceApproval, listAccountDevices, startDeviceApproval } from "@/lib/sync/device-approval";
+import { LedgerError, ledgerErrorMessage } from "@/lib/sync/errors";
+import { ensureAccountKeys, recoveryAccountUserId, startWithoutBackup, syncKeyrings } from "@/lib/sync/keys";
+import { subscribeDeviceApproval } from "@/lib/sync/realtime";
+import { useAppStore } from "@/stores/app-store";
 import { useKeyStore } from "@/stores/key-store";
 
-export default function UnlockPageClient({ next }: { next: string }) {
+const LOADING = { kind: "loading", done: 0, total: 0 } satisfies UnlockScreenState;
+type Request = {
+  id: string | null; timer?: ReturnType<typeof setTimeout>; busy: boolean; dirty: boolean;
+};
+
+export default function UnlockPageClient({ userId, next }: { userId: string; next: string }) {
   const router = useRouter();
-  const keyStatus = useKeyStore((state) => state.status);
-  const [state, setState] = useState<UnlockScreenState>({ kind: "choose" });
+  const status = useKeyStore((state) => state.status);
+  const [state, setState] = useState<UnlockScreenState>(LOADING);
+  const [hasOtherDevice, setHasOtherDevice] = useState(false);
+  const actions = useRef<{ retry: () => void; start: () => void; friends: () => void; cancel: () => void } | null>(null);
   const destination = safeRedirect(next);
 
   useEffect(() => {
-    if (keyStatus === "ready") router.replace(destination);
-  }, [keyStatus, destination, router]);
-
-  const startWithoutBackupAndContinue = useCallback(async () => {
-    setState({ kind: "loading", done: 0, total: 0 });
-    try {
-      await startWithoutBackup();
-      await syncKeyrings();
+    const auth = getAuthGeneration();
+    let active = true;
+    let redirected = false;
+    let busy = false;
+    let request: Request | null = null;
+    const mounted = () => active && getAuthGeneration() === auth;
+    const current = () => mounted() && useKeyStore.getState().userId === userId;
+    const fail = (error: unknown, retry = !!useKeyStore.getState().account) => {
+      if (!mounted()) return;
+      const message = error instanceof LedgerError && error.code === "request_obsolete" ? error.message : ledgerErrorMessage(error);
+      setState({ kind: "error", message, retry });
+    };
+    const cancel = () => {
+      clearTimeout(request?.timer);
+      if (request?.id) cancelDeviceApproval(request.id);
+      request = null;
+    };
+    const proceed = () => {
+      if (!current() || redirected || useKeyStore.getState().status !== "ready") return;
+      redirected = true;
       router.replace(destination);
-    } catch (error) {
-      setState({ kind: "error", message: ledgerErrorMessage(error) });
-    }
-  }, [destination, router]);
+    };
+    const load = async (mode: "check" | "friends") => {
+      if (busy || !mounted() || request) return;
+      busy = true;
+      setState(LOADING);
+      try {
+        if (mode === "friends") {
+          if (!current()) return;
+          await startWithoutBackup();
+          proceed();
+          return;
+        }
+        const sessionUserId = await recoveryAccountUserId();
+        if (!mounted()) return;
+        if (sessionUserId !== userId) {
+          router.refresh();
+          fail(new LedgerError("unauthenticated"), true);
+          return;
+        }
+        await ensureAccountKeys(userId);
+        if (!current()) return;
+        if (useKeyStore.getState().status === "ready") {
+          await syncKeyrings();
+          proceed();
+        } else if (useKeyStore.getState().status === "needs_unlock") {
+          const devices = await listAccountDevices();
+          if (!current()) return;
+          setHasOtherDevice(devices.some((device) => device.revokedAt === null));
+          setState({ kind: "choose" });
+        }
+      } catch (error) {
+        fail(error, mode === "check" || !!useKeyStore.getState().account);
+      } finally {
+        busy = false;
+      }
+    };
 
+    const reconcile = async (id: string | null) => {
+      const attempt = request;
+      if (!current() || !attempt?.id || (id !== null && id !== attempt.id)) return;
+      attempt.dirty = true;
+      if (attempt.busy) return;
+      attempt.busy = true;
+      try {
+        while (attempt.dirty && current() && request === attempt) {
+          attempt.dirty = false;
+          const progress = await advanceDeviceApproval(attempt.id);
+          if (!current() || request !== attempt) return;
+          if (progress.kind === "restored") {
+            cancel();
+            proceed();
+          } else setState({ kind: "waiting_approval", code: progress.code });
+        }
+      } catch (error) {
+        if (!current() || request !== attempt) return;
+        cancel();
+        fail(error);
+      } finally {
+        attempt.busy = false;
+      }
+    };
+    const start = async () => {
+      if (!current() || request || busy) return;
+      const attempt: Request = { id: null, busy: false, dirty: false };
+      request = attempt;
+      setState({ kind: "waiting_approval", code: null });
+      try {
+        const { requestId, expiresAt } = await startDeviceApproval();
+        if (!current() || request !== attempt) {
+          cancelDeviceApproval(requestId);
+          return;
+        }
+        request.id = requestId;
+        request.timer = setTimeout(() => {
+          if (!current() || request !== attempt || useKeyStore.getState().status === "unlocking") return;
+          cancel();
+          setState({ kind: "error", message: "Esse pedido expirou. Peça de novo." });
+        }, Math.max(0, Date.parse(expiresAt) - Date.now()));
+        void reconcile(null);
+      } catch (error) {
+        if (!current() || request !== attempt) return;
+        cancel();
+        fail(error);
+      }
+    };
+    const unsubscribe = subscribeDeviceApproval(userId, (id) => void reconcile(id));
+    const stopAuth = attachAuthListener(() => {
+      active = false;
+      cancel();
+      router.replace(`/auth?next=${encodeURIComponent(destination)}`);
+    }, (error) => fail(error, true), { userId });
+    const stopKeys = useKeyStore.subscribe(() => {
+      if (!active || getAuthGeneration() === auth) return;
+      active = false;
+      cancel();
+      router.refresh();
+    });
+    void useAppStore.persist.rehydrate();
+    actions.current = {
+      retry: () => void load("check"),
+      start: () => void start(),
+      friends: () => void load("friends"),
+      cancel: () => {
+        if (!current() || useKeyStore.getState().status === "unlocking") return;
+        cancel();
+        setState({ kind: "choose" });
+      },
+    };
+    void load("check");
+    return () => {
+      active = false;
+      cancel();
+      actions.current = null;
+      stopKeys();
+      unsubscribe();
+      stopAuth();
+    };
+  }, [destination, router, userId]);
+
+  if (status === "unsupported") {
+    const platform = Capacitor.getPlatform();
+    return <UnsupportedDeviceScreen platform={platform === "ios" || platform === "android" ? platform : "web"} onRetry={() => actions.current?.retry()} />;
+  }
   return (
     <UnlockAccountsScreen
       hasPasskeyBackup={false}
       passkeySupported={false}
-      hasOtherDevice={false}
-      state={state}
+      hasOtherDevice={hasOtherDevice}
+      state={status === "unlocking" ? LOADING : state}
       onUsePasskey={() => {}}
-      onApproveFromOtherDevice={() => {}}
-      onStartWithoutBackup={() => void startWithoutBackupAndContinue()}
-      onCancelApproval={() => {}}
+      onApproveFromOtherDevice={() => actions.current?.start()}
+      onStartWithoutBackup={() => state.kind === "error" && state.retry ? actions.current?.retry() : actions.current?.friends()}
+      onCancelApproval={() => actions.current?.cancel()}
     />
   );
 }

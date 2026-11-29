@@ -56,5 +56,5 @@ export default async function UnlockPage({
   }
   if (userResult.data.user == null) authRedirect(destination);
 
-  return <UnlockPageClient next={destination} />;
+  return <UnlockPageClient key={userResult.data.user.id} userId={userResult.data.user.id} next={destination} />;
 }

@@ -592,6 +592,20 @@ describe("startRealtime", () => {
     expect(channel.listeners.has("membership")).toBe(true);
   });
 
+  it("dispatches approval hints on the shell's existing channel without opening a second one", () => {
+    useAppStore.setState({ me: meUser });
+    const hint = vi.fn();
+    const id = "11111111-1111-4111-8111-111111111111";
+    stop = startRealtime(hint);
+    const channel = userChannel(meUser.id);
+    expect(createdChannels).toEqual([channel]);
+    channel.emitStatus("SUBSCRIBED");
+    channel.emit("device_approval", { request_id: id });
+    channel.emitStatus("CHANNEL_ERROR");
+    channel.emitStatus("SUBSCRIBED");
+    expect(hint.mock.calls).toEqual([[null], [id], [null]]);
+  });
+
   it("opens no user channel before sign-in and opens it when me appears", () => {
     stop = startRealtime();
     expect(createdChannels).toStrictEqual([]);

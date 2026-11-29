@@ -18,8 +18,7 @@ function renderScreen(overrides: Partial<UnlockAccountsScreenProps> = {}) {
     onCancelApproval: vi.fn(),
     ...overrides,
   };
-  render(<UnlockAccountsScreen {...props} />);
-  return props;
+  return { props, ...render(<UnlockAccountsScreen {...props} />) };
 }
 
 function buttonNames(): string[] {
@@ -28,7 +27,7 @@ function buttonNames(): string[] {
 
 describe("UnlockAccountsScreen", () => {
   it("leads with the passkey and sends each choice to its own callback", () => {
-    const props = renderScreen();
+    const { props } = renderScreen();
     expect(buttonNames()).toEqual(["Usar chave de acesso", "Aprovar em outro aparelho", "Continuar sem backup"]);
 
     fireEvent.click(screen.getByRole("button", { name: "Usar chave de acesso" }));
@@ -45,7 +44,7 @@ describe("UnlockAccountsScreen", () => {
   });
 
   it("makes the groups path the only, normal choice with no backup and no other device", () => {
-    const props = renderScreen({ hasPasskeyBackup: false, hasOtherDevice: false });
+    const { props } = renderScreen({ hasPasskeyBackup: false, hasOtherDevice: false });
     expect(buttonNames()).toEqual(["Continuar sem backup"]);
     expect(screen.getByText("Seus grupos vão liberar suas contas quando alguém abrir o app.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Continuar sem backup" }));
@@ -53,7 +52,7 @@ describe("UnlockAccountsScreen", () => {
   });
 
   it("locks every option while the passkey prompt is open", () => {
-    const props = renderScreen({ state: { kind: "passkey_pending" } });
+    const { props } = renderScreen({ state: { kind: "passkey_pending" } });
     const passkey = screen.getByRole("button", { name: "Esperando a chave de acesso…" });
     expect(passkey).toHaveAttribute("aria-busy", "true");
     for (const button of screen.getAllByRole("button")) expect(button).toBeDisabled();
@@ -74,12 +73,32 @@ describe("UnlockAccountsScreen", () => {
   });
 
   it("shows the code to compare while waiting and lets the person cancel", () => {
-    const props = renderScreen({ state: { kind: "waiting_approval", code: "482 913" } });
+    const { props } = renderScreen({ state: { kind: "waiting_approval", code: "482 913" } });
     expect(screen.getByText("482")).toBeInTheDocument();
     expect(screen.getByText("913")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Usar chave de acesso" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
     expect(props.onCancelApproval).toHaveBeenCalledOnce();
+  });
+
+  it("waits without digits and keeps focus when the code appears", () => {
+    const { props, rerender } = renderScreen({ state: { kind: "waiting_approval", code: null } });
+    const panel = screen.getByText("Código para conferir").parentElement;
+    expect(screen.getByRole("status")).toHaveTextContent("Esperando o outro aparelho…");
+    expect(panel).toContainElement(screen.getByRole("status"));
+    expect(panel).not.toHaveTextContent(/\d/);
+    expect(screen.getByText(/toque no pedido de aprovação/)).not.toHaveAttribute("aria-hidden", "true");
+    expect(screen.getByText(/vai mostrar este mesmo código/)).toHaveAttribute("aria-hidden", "true");
+    const cancel = screen.getByRole("button", { name: "Cancelar" });
+    cancel.focus();
+    fireEvent.click(cancel);
+    expect(props.onCancelApproval).toHaveBeenCalledOnce();
+
+    rerender(<UnlockAccountsScreen {...props} state={{ kind: "waiting_approval", code: "482 913" }} />);
+    expect(screen.getByText("Código para conferir").parentElement).toBe(panel);
+    expect(panel).toContainElement(screen.getByText("482"));
+    expect(screen.getByRole("status")).toHaveTextContent("Esperando aprovação…");
+    expect(cancel).toHaveFocus();
   });
 
   it("reports group-by-group progress while loading", () => {

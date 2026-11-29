@@ -9,6 +9,7 @@ import { generateEncryptionKeyPair, importDecryptionKey } from "@/lib/e2ee/hpke"
 import { generateIdentityKeyPair, importSigningKey } from "@/lib/e2ee/identity";
 import type { UnlockedAccount } from "@/lib/e2ee/keystore";
 import { loadActivity } from "@/lib/sync/refresh";
+import type { DeviceApprovalRow } from "@/lib/sync/device-approval";
 import { useAppStore } from "@/stores/app-store";
 import { useKeyStore } from "@/stores/key-store";
 import type { GroupEvent, GroupSnapshot, Me, UserProfile } from "@/types/ledger";
@@ -192,8 +193,9 @@ function rowFor(text: string): HTMLElement {
   return row as HTMLElement;
 }
 
-function renderSheet(invitations: GroupSnapshot[] = []) {
+function renderSheet(invitations: GroupSnapshot[] = [], approvals: DeviceApprovalRow[] = []) {
   const user = userEvent.setup();
+  const onOpenApproval = vi.fn();
   // A real mounted anchor: the popover positions against the bell exactly as
   // the dashboard does.
   const anchor = document.createElement("button");
@@ -204,11 +206,13 @@ function renderSheet(invitations: GroupSnapshot[] = []) {
       open
       onOpenChange={vi.fn()}
       invitations={invitations}
+      approvals={approvals}
+      onOpenApproval={onOpenApproval}
       meId={me.id}
       anchor={anchor}
     />,
   );
-  return { user };
+  return { user, onOpenApproval };
 }
 
 describe("NotificationsSheet", () => {
@@ -234,6 +238,21 @@ describe("NotificationsSheet", () => {
       },
     });
     vi.mocked(loadActivity).mockResolvedValue(undefined);
+  });
+
+  it("puts device approval first and opens it explicitly", async () => {
+    const row: DeviceApprovalRow = {
+      id: "a-device", deviceLabel: "Chrome", createdAt: "2026-09-18T12:00:00.000Z",
+      expiresAt: "2026-09-18T12:10:00.000Z", commitment: new Uint8Array(32),
+      approverNonce: null, ephemeralPublicKey: null, requesterNonce: null,
+    };
+    const { user, onOpenApproval } = renderSheet([], [row]);
+    const approval = within(screen.getAllByRole("listitem")[0]).getByRole("button", {
+      name: "Novo aparelho quer acessar suas contas",
+    });
+    expect(onOpenApproval).not.toHaveBeenCalled();
+    await user.click(approval);
+    expect(onOpenApproval).toHaveBeenCalledExactlyOnceWith(row);
   });
 
   it("discards a row: it leaves the preview and stops counting as unread", async () => {

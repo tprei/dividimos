@@ -1,11 +1,13 @@
 "use client";
 
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { Smartphone } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { NotificationRow } from "./notification-row";
 import { GroupKeyringActions } from "@/components/keys/group-keyring-actions";
+import { timeAgo } from "@/components/keys/relative-time";
 import { UserAvatar } from "@/components/shared/user-avatar";
 import { useInvitationActions } from "@/hooks/use-invitation-actions";
 import { groupNameOf, selectVisibleActivityEvents } from "@/stores/app-selectors";
@@ -19,6 +21,7 @@ import { formatRelativeDate } from "@/lib/datetime";
 import { describeEvent } from "@/lib/ledger/event-copy";
 import { getGroupName, makeNameOf } from "@/lib/ledger/group-names";
 import { loadActivity } from "@/lib/sync/refresh";
+import type { DeviceApprovalRow } from "@/lib/sync/device-approval";
 import { useAppStore } from "@/stores/app-store";
 import { bellReshareCards, useKeyStore } from "@/stores/key-store";
 import type { GroupEvent, GroupSnapshot } from "@/types/ledger";
@@ -30,6 +33,8 @@ export interface NotificationsSheetProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   invitations: GroupSnapshot[];
+  approvals: DeviceApprovalRow[];
+  onOpenApproval: (row: DeviceApprovalRow) => void;
   meId: string;
   anchor: HTMLElement | null;
 }
@@ -102,6 +107,8 @@ export function NotificationsSheet({
   open,
   onOpenChange,
   invitations,
+  approvals,
+  onOpenApproval,
   meId,
   anchor,
 }: NotificationsSheetProps) {
@@ -147,7 +154,9 @@ export function NotificationsSheet({
     [events, dismissedIds],
   );
   // Dismissed rows leave before the cap, so the next row fills the slot.
-  const previewInvitations = invitations.slice(0, PREVIEW_LIMIT);
+  const previewApprovals = approvals.slice(0, PREVIEW_LIMIT);
+  const previewInvitations = invitations.slice(0, PREVIEW_LIMIT - previewApprovals.length);
+  const remainingRows = PREVIEW_LIMIT - previewApprovals.length - previewInvitations.length;
   const reshareGroups = useGroupSnapshots(Object.keys(pendingReshares));
   const reshareCards = useMemo(
     () => bellReshareCards(reshareGroups, meId, { lockedGroupIds, pendingReshares, reshareActions }),
@@ -157,18 +166,18 @@ export function NotificationsSheet({
   // tuple never appears twice.
   const reshareRuns = useMemo(() => {
     const counts = new Map<string, number>();
-    for (const { target } of reshareCards.slice(0, PREVIEW_LIMIT - previewInvitations.length)) {
+    for (const { target } of reshareCards.slice(0, remainingRows)) {
       counts.set(target.groupId, (counts.get(target.groupId) ?? 0) + 1);
     }
     return Array.from(counts, ([groupId, count]) => ({ groupId, count }));
-  }, [reshareCards, previewInvitations.length]);
+  }, [reshareCards, remainingRows]);
   const previewReshareCount = reshareRuns.reduce((sum, run) => sum + run.count, 0);
   const previewEvents = useMemo<GroupEvent[]>(
     () =>
       events
         .filter((event) => !dismissedIds.includes(event.id))
-        .slice(0, PREVIEW_LIMIT - previewInvitations.length - previewReshareCount),
-    [events, dismissedIds, previewInvitations.length, previewReshareCount],
+        .slice(0, remainingRows - previewReshareCount),
+    [events, dismissedIds, remainingRows, previewReshareCount],
   );
   const actorNames = useMemo(() => displayNames(
     previewEvents.flatMap((event) => event.actor ? [event.actor] : []),
@@ -182,6 +191,7 @@ export function NotificationsSheet({
   const groups = useGroupSnapshots(previewGroupIds);
 
   const empty =
+    previewApprovals.length === 0 &&
     previewInvitations.length === 0 &&
     previewReshareCount === 0 &&
     previewEvents.length === 0 &&
@@ -230,8 +240,28 @@ export function NotificationsSheet({
           <p className="py-4 text-center text-sm text-muted-foreground">Nenhuma notificação</p>
         )}
 
-        {(previewInvitations.length > 0 || previewReshareCount > 0 || previewEvents.length > 0) && (
+        {(previewApprovals.length > 0 || previewInvitations.length > 0 || previewReshareCount > 0 || previewEvents.length > 0) && (
           <ul className="flex min-h-0 flex-col divide-y divide-border overflow-y-auto overscroll-contain">
+            {previewApprovals.map((row) => (
+              <li key={row.id}>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="h-auto min-h-11 w-full justify-start gap-2.5 rounded-xl p-2 text-left"
+                  aria-label="Novo aparelho quer acessar suas contas"
+                  onClick={() => {
+                    haptics.tap();
+                    onOpenApproval(row);
+                  }}
+                >
+                  <Smartphone aria-hidden="true" />
+                  <span className="min-w-0">
+                    <span className="block whitespace-normal text-sm font-semibold">Novo aparelho quer acessar suas contas</span>
+                    <span className="block truncate text-xs text-muted-foreground">{row.deviceLabel}, {timeAgo(row.createdAt)}</span>
+                  </span>
+                </Button>
+              </li>
+            ))}
             {previewInvitations.map((snapshot) => (
               <InvitationRow
                 key={snapshot.group.id}
