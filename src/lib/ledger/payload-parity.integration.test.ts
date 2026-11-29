@@ -1,7 +1,8 @@
 import fc from "fast-check";
 import { beforeAll, describe, expect, it } from "vitest";
-import type { Client } from "pg";
 
+import { generateSymmetricKeyBytes, importAeadKey } from "@/lib/e2ee/aead";
+import { generateIdentityKeyPair, importSigningKey } from "@/lib/e2ee/identity";
 import {
   allocateByWeights,
   allocateEvenly,
@@ -9,10 +10,20 @@ import {
   type ExpenseCents,
   type ValidationResult,
 } from "@/lib/expense-money";
-import { createTestUsers, withPg, type TestUser } from "@/test/integration-helpers";
-import { isIntegrationTestReady } from "@/test/integration-setup";
+import { buildFactPayloads, checkContentAgainstMoney } from "@/lib/ledger/facts/build";
+import { decodeContentV1, encodeContentV1 } from "@/lib/ledger/facts/codec";
+import {
+  type ExpenseVersionMetadata,
+  openExpenseContent,
+  openExpenseMoney,
+  type SealedExpenseVersion,
+  sealExpenseVersion,
+} from "@/lib/ledger/facts/envelope";
+import { foldGroupLedger } from "@/lib/ledger/facts/fold";
+import type { ContentV1, DecryptedMembership, MoneyV1 } from "@/lib/ledger/facts/types";
+import { validateExpenseVersion } from "@/lib/ledger/facts/validate";
 import { propertyConfig } from "@/test/property";
-import type { ExpensePayload } from "@/types/ledger";
+import type { ExpenseHeader, ExpensePayload } from "@/types/ledger";
 
 const MAX_TOTAL_CENTS = 99_999_999;
 
@@ -30,40 +41,107 @@ function unwrapCents(result: ValidationResult<ExpenseCents>): number {
   return result.value as number;
 }
 
-async function validate(
-  client: Client,
-  payload: ExpensePayload,
-  expenseType: "itemized" | "single_amount",
-  totalCents: number,
-  feeBps: number,
-  fixedFeeCents: number,
-): Promise<ExpensePayload> {
-  const result = await client.query<{ result: ExpensePayload }>(
-    "select public.validate_expense_payload($1::jsonb, $2::public.expense_type, " +
-      "$3::integer, $4::integer, $5::integer) as result",
-    [JSON.stringify(payload), expenseType, totalCents, feeBps, fixedFeeCents],
-  );
-  return result.rows[0].result;
+const USER_IDS = Array.from({ length: 6 }, () => crypto.randomUUID());
+const GROUP_ID = crypto.randomUUID();
+const EXPENSE_ID = crypto.randomUUID();
+
+function membershipFacts(): DecryptedMembership[] {
+  return USER_IDS.map((userId, index): DecryptedMembership => ({
+    kind: "membership",
+    seq: index + 1,
+    groupId: GROUP_ID,
+    userId,
+    change: "accepted",
+    createdAt: "2026-09-01T00:00:00.000Z",
+  }));
 }
 
-async function validationError(
-  client: Client,
-  payloadJson: string,
-  expenseType: "itemized" | "single_amount",
+const GROUP_STATE = foldGroupLedger(GROUP_ID, membershipFacts());
+
+interface ExpenseKeys {
+  publicRaw: Uint8Array;
+  signingKey: CryptoKey;
+  epochKey: CryptoKey;
+}
+
+async function createKeys(): Promise<ExpenseKeys> {
+  const identity = await generateIdentityKeyPair();
+  return {
+    publicRaw: identity.publicRaw,
+    signingKey: await importSigningKey(identity.privatePkcs8),
+    epochKey: await importAeadKey(generateSymmetricKeyBytes()),
+  };
+}
+
+let keys: ExpenseKeys;
+
+function headerOf(
+  expenseType: ExpenseHeader["expenseType"],
   totalCents: number,
-  feeBps: number,
-  fixedFeeCents: number,
-): Promise<string> {
-  try {
-    await client.query(
-      "select public.validate_expense_payload($1::jsonb, $2::public.expense_type, " +
-        "$3::integer, $4::integer, $5::integer)",
-      [payloadJson, expenseType, totalCents, feeBps, fixedFeeCents],
-    );
-  } catch (error) {
-    return (error as Error).message;
-  }
-  throw new Error("expected validate_expense_payload to reject");
+  serviceFeeBasisPoints = 0,
+  fixedFeeCents = 0,
+): ExpenseHeader {
+  return {
+    occurredOn: "2026-09-26",
+    title: "Conta",
+    merchantName: null,
+    expenseType,
+    totalCents,
+    serviceFeeBasisPoints,
+    fixedFeeCents,
+  };
+}
+
+function buildOk(
+  header: ExpenseHeader,
+  payload: ExpensePayload,
+): { money: MoneyV1; content: ContentV1 } {
+  const built = buildFactPayloads({
+    header,
+    payload,
+    mintGuestId: () => crypto.randomUUID(),
+    assignmentRoomId: null,
+  });
+  if (!built.ok) throw new Error(`fact build failed: ${JSON.stringify(built.issue)}`);
+  return built.value;
+}
+
+async function sealVersion(money: MoneyV1, content: ContentV1): Promise<SealedExpenseVersion> {
+  const participantUserIds = money.participants.flatMap((p) =>
+    p.kind === "user" ? [p.userId] : [],
+  );
+  const metadata: ExpenseVersionMetadata = {
+    kind: "expense_version",
+    seq: 7,
+    groupId: GROUP_ID,
+    expenseId: EXPENSE_ID,
+    versionNo: 1,
+    authorId: participantUserIds[0],
+    authorGeneration: 1,
+    epoch: 1,
+    schemaVersion: 1,
+    lifecycle: "active",
+    participantUserIds,
+    guestIds: money.participants.flatMap((p) => (p.kind === "guest" ? [p.guestId] : [])),
+    createdAt: "2026-09-26T12:00:00.000Z",
+  };
+  return sealExpenseVersion({
+    metadata,
+    money,
+    content,
+    epochKey: keys.epochKey,
+    signingKey: keys.signingKey,
+    prevHash: new Uint8Array(32),
+  });
+}
+
+async function openAndValidate(sealed: SealedExpenseVersion) {
+  const fact = await openExpenseMoney(sealed, keys.epochKey, keys.publicRaw);
+  const content = await openExpenseContent(sealed, sealed.contentCt, keys.epochKey);
+  return {
+    validation: validateExpenseVersion(GROUP_STATE, fact),
+    displayMatches: fact.money !== null && checkContentAgainstMoney(content, fact.money),
+  };
 }
 
 interface ItemizedCase {
@@ -85,7 +163,7 @@ function itemizedCase(userIds: readonly string[]): fc.Arbitrary<ItemizedCase> {
       items: fc.array(
         fc.record({
           quantityMilliunits: fc.integer({ min: 1, max: 10_000 }),
-          unitPriceCents: fc.integer({ min: 0, max: 200_000 }),
+          unitPriceCents: fc.integer({ min: 1, max: 200_000 }),
           assignMask: fc.integer({ min: 1, max: 63 }),
         }),
         { minLength: 1, maxLength: 8 },
@@ -160,150 +238,153 @@ function itemizedCase(userIds: readonly string[]): fc.Arbitrary<ItemizedCase> {
       (value) =>
         value.totalCents >= 1 &&
         value.totalCents <= MAX_TOTAL_CENTS &&
+        value.payload.items.every((item) => item.totalPriceCents >= 1) &&
         value.payload.payers.every((payer) => payer.amountCents >= 1),
     );
 }
 
-describe.skipIf(!isIntegrationTestReady)("validate_expense_payload TypeScript parity", () => {
-  let users: TestUser[] = [];
-
+describe("expense payload parity through the fact pipeline", () => {
   beforeAll(async () => {
-    users = await createTestUsers(6);
+    keys = await createKeys();
   });
 
   it("accepts exactly the itemized shares the TypeScript allocators produce", async () => {
-    await withPg(async (client) => {
-      await fc.assert(
-        fc.asyncProperty(
-          itemizedCase(users.map((user) => user.id)),
-          async ({ payload, totalCents, feeBps, fixedFeeCents }) => {
-            // validate_expense_payload echoes the shares it was given, so the
-            // parity lives in whether it accepts them: its own fee split and
-            // fixed-fee split have to land on the same vector.
-            await expect(
-              validate(client, payload, "itemized", totalCents, feeBps, fixedFeeCents),
-            ).resolves.toBeTruthy();
-          },
-        ),
-        propertyConfig(150),
-      );
-    });
+    await fc.assert(
+      fc.asyncProperty(
+        itemizedCase(USER_IDS),
+        async ({ payload, totalCents, feeBps, fixedFeeCents }) => {
+          const { money, content } = buildOk(
+            headerOf("itemized", totalCents, feeBps, fixedFeeCents),
+            payload,
+          );
+          const { validation, displayMatches } = await openAndValidate(
+            await sealVersion(money, content),
+          );
+          expect(validation).toEqual({ ok: true });
+          expect(displayMatches).toBe(true);
+        },
+      ),
+      propertyConfig(150),
+    );
   });
 
-  it("rejects a share decomposition that no longer matches the item assignments", async () => {
-    await withPg(async (client) => {
-      await fc.assert(
-        fc.asyncProperty(
-          itemizedCase(users.map((user) => user.id)),
-          fc.nat({ max: 100 }),
-          async ({ payload, totalCents, feeBps, fixedFeeCents }, pick) => {
-            const count = payload.shares.length;
-            const donor = pick % count;
-            const receiver = (donor + 1) % count;
-            fc.pre(payload.shares[donor] >= 1);
+  it("accepts a share split that drifts from the item assignments and flags it only in display", async () => {
+    await fc.assert(
+      fc.asyncProperty(
+        itemizedCase(USER_IDS),
+        fc.nat({ max: 100 }),
+        async ({ payload, totalCents, feeBps, fixedFeeCents }, pick) => {
+          const count = payload.shares.length;
+          const donor = pick % count;
+          const receiver = (donor + 1) % count;
+          fc.pre(payload.shares[donor] >= 1);
 
-            const shares = [...payload.shares];
-            shares[donor] -= 1;
-            shares[receiver] += 1;
+          const shares = [...payload.shares];
+          shares[donor] -= 1;
+          shares[receiver] += 1;
 
-            const message = await validationError(
-              client,
-              JSON.stringify({ ...payload, shares }),
-              "itemized",
-              totalCents,
-              feeBps,
-              fixedFeeCents,
-            );
-            expect(message).toBe("item_assignment_share_mismatch");
-          },
-        ),
-        propertyConfig(150),
-      );
-    });
+          const { money, content } = buildOk(
+            headerOf("itemized", totalCents, feeBps, fixedFeeCents),
+            { ...payload, shares },
+          );
+          const { validation, displayMatches } = await openAndValidate(
+            await sealVersion(money, content),
+          );
+          expect(validation).toEqual({ ok: true });
+          expect(displayMatches).toBe(false);
+        },
+      ),
+      propertyConfig(150),
+    );
   });
 
-  it("rejects a total that no longer equals items plus fees", async () => {
-    await withPg(async (client) => {
-      await fc.assert(
-        fc.asyncProperty(
-          itemizedCase(users.map((user) => user.id)),
-          async ({ payload, totalCents, feeBps, fixedFeeCents }) => {
-            const message = await validationError(
-              client,
-              JSON.stringify(payload),
-              "itemized",
-              totalCents,
-              feeBps,
-              fixedFeeCents + 1,
-            );
-            expect(message).toBe("itemized_total_mismatch");
-          },
-        ),
-        propertyConfig(150),
-      );
-    });
+  it("accepts a fixed fee that drifts from the total and flags it only in display", async () => {
+    await fc.assert(
+      fc.asyncProperty(
+        itemizedCase(USER_IDS),
+        async ({ payload, totalCents, feeBps, fixedFeeCents }) => {
+          const { money, content } = buildOk(
+            headerOf("itemized", totalCents, feeBps, fixedFeeCents + 1),
+            payload,
+          );
+          const { validation, displayMatches } = await openAndValidate(
+            await sealVersion(money, content),
+          );
+          expect(validation).toEqual({ ok: true });
+          expect(displayMatches).toBe(false);
+        },
+      ),
+      propertyConfig(150),
+    );
   });
 
   it("accepts an evenly split single amount and rejects a short share", async () => {
-    await withPg(async (client) => {
-      await fc.assert(
-        fc.asyncProperty(
-          fc.integer({ min: 2, max: 6 }),
-          fc.integer({ min: 8, max: MAX_TOTAL_CENTS }),
-          async (participantCount, totalCents) => {
-            const participants = users.slice(0, participantCount);
-            const shares = unwrap(allocateEvenly(totalCents, participantCount));
-            const payload: ExpensePayload = {
-              items: [],
-              participants: participants.map((user) => ({ kind: "user", userId: user.id })),
-              shares,
-              payers: [{ participantIndex: 0, amountCents: totalCents }],
-              itemAssignments: null,
-            };
+    await fc.assert(
+      fc.asyncProperty(
+        fc.integer({ min: 2, max: 6 }),
+        fc.integer({ min: 8, max: MAX_TOTAL_CENTS }),
+        async (participantCount, totalCents) => {
+          const shares = unwrap(allocateEvenly(totalCents, participantCount));
+          const payload: ExpensePayload = {
+            items: [],
+            participants: USER_IDS.slice(0, participantCount).map((userId) => ({
+              kind: "user",
+              userId,
+            })),
+            shares,
+            payers: [{ participantIndex: 0, amountCents: totalCents }],
+            itemAssignments: null,
+          };
+          const header = headerOf("single_amount", totalCents);
 
-            await expect(
-              validate(client, payload, "single_amount", totalCents, 0, 0),
-            ).resolves.toBeTruthy();
+          const { money, content } = buildOk(header, payload);
+          const { validation, displayMatches } = await openAndValidate(
+            await sealVersion(money, content),
+          );
+          expect(validation).toEqual({ ok: true });
+          expect(displayMatches).toBe(true);
 
-            const short = [...shares];
-            short[0] -= 1;
-            const message = await validationError(
-              client,
-              JSON.stringify({ ...payload, shares: short }),
-              "single_amount",
-              totalCents,
-              0,
-              0,
-            );
-            expect(message).toBe("share_total_mismatch");
-          },
-        ),
-        propertyConfig(150),
-      );
-    });
+          const short = [...shares];
+          short[0] -= 1;
+          expect(
+            buildFactPayloads({
+              header,
+              payload: { ...payload, shares: short },
+              mintGuestId: () => crypto.randomUUID(),
+              assignmentRoomId: null,
+            }),
+          ).toEqual({ ok: false, issue: { code: "invalid_fact", path: ["shares"] } });
+
+          const tampered = await sealVersion({ ...money, shares: short }, content);
+          expect((await openAndValidate(tampered)).validation).toEqual({
+            ok: false,
+            reason: "bad_signature",
+          });
+        },
+      ),
+      propertyConfig(150),
+    );
   });
 
-  it("rejects non-integer item numbers on every field alike", async () => {
+  it("rejects non-canonical item numbers on every field alike", () => {
     const fields = ["quantityMilliunits", "unitPriceCents", "totalPriceCents"] as const;
-    await withPg(async (client) => {
-      for (const field of fields) {
-        const item: Record<string, unknown> = {
-          description: "Item",
-          quantityMilliunits: 1000,
-          unitPriceCents: 100,
-          totalPriceCents: 100,
-        };
-        const json = JSON.stringify({
-          items: [item],
-          participants: [{ kind: "user", userId: users[0].id }],
-          shares: [100],
-          payers: [{ participantIndex: 0, amountCents: 100 }],
-          itemAssignments: [{ itemIndex: 0, participantIndex: 0, amountCents: 100 }],
-        }).replace(`"${field}":${item[field]}`, `"${field}":${item[field]}.0`);
-
-        const message = await validationError(client, json, "itemized", 100, 0, 0);
-        expect(message).toBe("invalid_payload");
-      }
+    const { content } = buildOk(headerOf("itemized", 100), {
+      items: [
+        { description: "Item", quantityMilliunits: 1000, unitPriceCents: 100, totalPriceCents: 100 },
+      ],
+      participants: [{ kind: "user", userId: USER_IDS[0] }],
+      shares: [100],
+      payers: [{ participantIndex: 0, amountCents: 100 }],
+      itemAssignments: [{ itemIndex: 0, participantIndex: 0, amountCents: 100 }],
     });
+    const json = encodeContentV1(content);
+    for (const field of fields) {
+      const value = content.items[0][field];
+      const tampered = json.replace(`"${field}":${value}`, `"${field}":${value}.0`);
+      expect(decodeContentV1(tampered)).toMatchObject({
+        ok: false,
+        issue: { code: "invalid_fact", path: [] },
+      });
+    }
   });
 });
