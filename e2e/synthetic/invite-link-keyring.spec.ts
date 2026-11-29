@@ -6,7 +6,6 @@ test.describe("Invite links carry the group keyring", () => {
     const bruno = await seed.createUser({ name: "Bruno Pelo Link" });
     const group = await seed.createGroup(ana.id, [], "Grupo com chaveiro");
     const { token, linkKey } = await seed.createInviteLink(ana.id, group.id);
-    if (linkKey === null) throw new Error("the seeded group has no keyring");
 
     await page.goto(`/join/${token}#${linkKey}`);
     await expect(page.getByRole("heading", { name: "Grupo com chaveiro" })).toBeVisible({ timeout: 10000 });
@@ -105,7 +104,6 @@ test.describe("Invite links carry the group keyring", () => {
     const carla = await seed.createUser({ name: "Carla Troca" });
     const group = await seed.createGroup(ana.id, [], "Grupo da troca");
     const { token, linkKey } = await seed.createInviteLink(ana.id, group.id);
-    if (linkKey === null) throw new Error("the seeded group has no keyring");
 
     const { context, page } = await newSession(bruno);
     await page.goto(`/join/${token}#${linkKey}`);

@@ -341,6 +341,26 @@ test("compareFixtureObservations accepts a base that already carries the lookup 
   assert.deepEqual(failures, []);
 });
 
+const keylessPreview = { groupName: "Verify Group", memberCount: 1, creatorName: "Alice", valid: true };
+const retiredPreview = { groupName: null, memberCount: null, creatorName: null, valid: false };
+
+test("compareFixtureObservations accepts the keyless link preview retirement", () => {
+  const failures = compareFixtureObservations(
+    [{ label: "invite:preview", value: keylessPreview }],
+    [{ label: "invite:preview", value: retiredPreview }],
+  );
+  assert.deepEqual(failures, []);
+});
+
+test("compareFixtureObservations rejects a keyless link that still previews after the upgrade", () => {
+  const failures = compareFixtureObservations(
+    [{ label: "invite:preview", value: keylessPreview }],
+    [{ label: "invite:preview", value: keylessPreview }],
+  );
+  assert.equal(failures.length, 1);
+  assert.match(failures[0], /invite:preview: upgrade should be/);
+});
+
 test("compareFixtureObservations accepts a reviewed migration introducing an empty table", () => {
   const failures = compareFixtureObservations(
     [{ label: "db:count:public.groups", value: 3 }],

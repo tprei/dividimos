@@ -298,7 +298,7 @@ describe.skipIf(!isIntegrationTestReady)("keyed membership RPCs", () => {
       expect(preview).toMatchObject({ valid: true, groupId, currentEpoch: 1, sealedKeyring: sealed });
     });
 
-    it("requires a sealed keyring exactly when the group has a keyring", async () => {
+    it("requires a sealed keyring on every committed link and never previews a keyless one", async () => {
       const [ana] = await createTestUsers(1);
       const keyed = await keyedGroup(ana, "Com chaveiro");
       const { groupId: keyless } = await createGroup(ana, "Sem chaveiro");
@@ -306,9 +306,10 @@ describe.skipIf(!isIntegrationTestReady)("keyed membership RPCs", () => {
 
       expect(await rpcErrorCode(client, "create_invite_link", linkArgs(keyed, null))).toBe("invalid_argument");
       expect(await rpcErrorCode(client, "create_invite_link", linkArgs(keyless, sealed))).toBe("invalid_argument");
-      const link = await rpcOk<{ token: string }>(client, "create_invite_link", linkArgs(keyless, null));
+      expect(await rpcErrorCode(client, "create_invite_link", linkArgs(keyless, null))).toBe("invalid_argument");
+      const link = await rpcOk<{ token: string }>(client, "create_invite_link", { p_group_id: keyless });
       const preview = await rpcOk<Record<string, unknown>>(client, "preview_invite_link", { p_token: link.token });
-      expect(preview).toMatchObject({ valid: true, groupId: keyless, currentEpoch: null, sealedKeyring: null });
+      expect(preview).toMatchObject({ valid: false, groupId: null, currentEpoch: null, sealedKeyring: null });
     });
 
     it("hides the group and the blob once the link is replaced", async () => {

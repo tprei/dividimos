@@ -1346,8 +1346,16 @@ describe("mutations", () => {
       expect(created.sealedAt).toEqual({ groupId: "g1", epoch: 1 });
     });
 
+    it("refuses to mint a link for a group without a keyring, which could never be previewed", async () => {
+      useAppStore.setState({ me: ME });
+
+      await expect(createInviteLink("g1", null, null)).rejects.toMatchObject({ code: "keyring_required" });
+      expect(rpc).not.toHaveBeenCalledWith("create_invite_link", expect.anything(), expect.anything());
+    });
+
     it.each(["invite", "claim"])("does not return a late %s credential after an account switch", async (kind) => {
       useAppStore.setState({ me: ME });
+      vi.mocked(inviteLinkKeyring).mockResolvedValueOnce({ linkKey: new Uint8Array(32), sealed: Uint8Array.of(1), epoch: 1 });
       vi.mocked(rpc).mockImplementationOnce(async () => {
         advanceAuthGeneration();
         return { groupId: "g1", token: "gst1_issued", expiresAt: null, maxUses: null };
@@ -1892,9 +1900,11 @@ describe("mutations", () => {
       expect(globalThis.fetch).not.toHaveBeenCalled();
 
       const link = { groupId: "g1", token: "tok123", expiresAt: null, maxUses: null };
+      const linkKey = new Uint8Array(32).fill(5);
+      vi.mocked(inviteLinkKeyring).mockResolvedValueOnce({ linkKey, sealed: Uint8Array.of(5), epoch: 2 });
       vi.mocked(rpc).mockResolvedValueOnce(link);
       const createdLink = await createInviteLink("g1", null, null);
-      expect(createdLink).toEqual({ ...link, linkKey: null, sealedAt: null });
+      expect(createdLink).toEqual({ ...link, linkKey: toBase64Url(linkKey), sealedAt: { groupId: "g1", epoch: 2 } });
 
       vi.mocked(rpc).mockResolvedValueOnce({ groupId: "g1" });
       await deactivateInviteLink("g1");
