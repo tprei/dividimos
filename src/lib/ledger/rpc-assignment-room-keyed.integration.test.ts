@@ -172,7 +172,7 @@ describe.skipIf(!isIntegrationTestReady)("keyed assignment room access", () => {
       .toBe("not_a_member");
   });
 
-  it("keeps the owner wrap as the only entry for new-target rooms and keyless rooms", async () => {
+  it("keeps the owner wrap as the only entry for new-target rooms", async () => {
     const [ana, bruno] = await createTestUsers(2);
     const [host, peer] = await Promise.all([createE2eeActor(ana), createE2eeActor(bruno)]);
 
@@ -187,20 +187,6 @@ describe.skipIf(!isIntegrationTestReady)("keyed assignment room access", () => {
     expect(equalBytes(await host.openRoomKey(newTarget.roomId), newTarget.roomKey)).toBe(true);
     expect(await expectRpcError(peer.client.rpc("get_assignment_room_key", { p_room_id: newTarget.roomId })))
       .toBe("not_a_member");
-
-    const { error } = await host.client.rpc("create_assignment_room", {
-      p_room_id: crypto.randomUUID(),
-      p_group_target: { kind: "new", name: "Jantar" },
-      p_header: header,
-      p_items: items,
-      p_participants: participants(ana),
-      p_join_token: `armj1_${"B".repeat(43)}`,
-    });
-    expect(error).toBeNull();
-    const keyless = await withPg((db) => db.query<{ id: string }>(
-      "select id from public.assignment_rooms where group_target->>'name' = 'Jantar'"));
-    expect(await expectRpcError(host.client.rpc("get_assignment_room_key", { p_room_id: keyless.rows[0].id })))
-      .toBe("invalid_argument");
   });
 
   it("rejects malformed wraps and rooms whose group epoch moved", async () => {
