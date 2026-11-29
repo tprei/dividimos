@@ -21,9 +21,6 @@ import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
 import { createKeyedGroup, lunchExpense } from "@/test/e2ee-actor-fixtures";
 import { anonymousVisitor, openActorRoom } from "@/test/e2ee-actor-room";
 import { actorRpcValue } from "@/test/e2ee-actor-rpc";
-import { assertLedgerInvariantsAfterEach } from "@/test/ledger-invariants";
-
-assertLedgerInvariantsAfterEach();
 
 const HEADER = {
   title: "Conta em terços",

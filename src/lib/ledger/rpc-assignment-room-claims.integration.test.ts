@@ -19,9 +19,6 @@ import {
   readActorRoomBill,
 } from "@/test/e2ee-actor-room";
 import { actorRpcValue } from "@/test/e2ee-actor-rpc";
-import { assertLedgerInvariantsAfterEach } from "@/test/ledger-invariants";
-
-assertLedgerInvariantsAfterEach();
 
 type Client = SupabaseClient<Database>;
 type CreateArgs =

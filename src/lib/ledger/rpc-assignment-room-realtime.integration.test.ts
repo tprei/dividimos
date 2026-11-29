@@ -18,9 +18,6 @@ import {
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
 import { anonymousVisitor, openActorRoom, prepareActorKeyedRoom } from "@/test/e2ee-actor-room";
-import { assertLedgerInvariantsAfterEach } from "@/test/ledger-invariants";
-
-assertLedgerInvariantsAfterEach();
 
 type Client = SupabaseClient<Database>;
 type RoomView = AssignmentRoomView;

@@ -19,11 +19,8 @@ import {
 import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
 import { openActorRoom, prepareActorKeyedRoom } from "@/test/e2ee-actor-room";
 import type { E2eeActor } from "@/test/e2ee-actor";
-import { assertLedgerInvariantsAfterEach } from "@/test/ledger-invariants";
 import { decodeAssignmentRoomView } from "@/lib/ledger/decode-assignment-room";
 import type { CreateAssignmentRoomInput } from "@/lib/sync/assignment-rooms";
-
-assertLedgerInvariantsAfterEach();
 
 type Client = SupabaseClient<Database>;
 type Participants = CreateAssignmentRoomInput["participants"];

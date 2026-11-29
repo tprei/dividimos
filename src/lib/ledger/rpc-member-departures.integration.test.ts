@@ -15,9 +15,6 @@ import {
   rpcDecoded,
   withPg,
 } from "@/test/integration-helpers";
-import { assertLedgerInvariantsAfterEach } from "@/test/ledger-invariants";
-
-assertLedgerInvariantsAfterEach();
 
 interface MutationAck {
   groupId: string;

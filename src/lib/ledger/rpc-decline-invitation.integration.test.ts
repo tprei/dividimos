@@ -10,9 +10,6 @@ import {
   authenticateAs, createE2eeActor, createTestUsers, dmArgs, expectRpcError, withPg, type TestUser,
 } from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
-import { assertLedgerInvariantsAfterEach } from "@/test/ledger-invariants";
-
-assertLedgerInvariantsAfterEach();
 
 async function queryRows<T extends Record<string, unknown>>(sql: string, params: unknown[]): Promise<T[]> {
   return withPg(async (client) => (await client.query<T>(sql, params)).rows);

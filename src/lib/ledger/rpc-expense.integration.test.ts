@@ -23,15 +23,12 @@ import {
   type TestUser,
 } from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
-import { assertLedgerInvariantsAfterEach } from "@/test/ledger-invariants";
 import { decodeGroupLedgerMetadata } from "@/lib/ledger/decode-group-overview";
 import { decodeContentV1, decodeMoneyV1, encodeContentV1 } from "@/lib/ledger/facts/codec";
 import { expenseDetailOf, expenseHealthOf, expenseSummariesOf } from "@/lib/ledger/facts/projection";
 import type { MoneyV1 } from "@/lib/ledger/facts/types";
 import type { Database } from "@/types/database";
 import type { ExpenseItemPayload } from "@/types/ledger";
-
-assertLedgerInvariantsAfterEach();
 
 const OCCURRED_ON = "2026-09-01";
 

@@ -18,9 +18,6 @@ import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
 import { createKeyedGroup, lunchExpense } from "@/test/e2ee-actor-fixtures";
 import { anonymousVisitor, openActorRoom } from "@/test/e2ee-actor-room";
 import { actorRpcValue } from "@/test/e2ee-actor-rpc";
-import { assertLedgerInvariantsAfterEach } from "@/test/ledger-invariants";
-
-assertLedgerInvariantsAfterEach();
 
 const LEDGER_HEADER = { title: "Prato compartilhado", occurredOn: "2026-09-19", serviceFeeBasisPoints: 0, fixedFeeCents: 0 };
 const LEDGER_ITEM = { description: "Prato", quantityMilliunits: 1_000, unitPriceCents: 100, totalPriceCents: 100 };

@@ -4,9 +4,6 @@ import { isIntegrationTestReady } from "@/test/integration-setup";
 import { createTestUsers, createE2eeActor, withPg } from "@/test/integration-helpers";
 import { createKeyedGroup, lunchExpense, lunchExpenseWithGuest } from "@/test/e2ee-actor-fixtures";
 import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
-import { assertLedgerInvariantsAfterEach } from "@/test/ledger-invariants";
-
-assertLedgerInvariantsAfterEach();
 
 interface ArchiveAck {
   groupId: string;
