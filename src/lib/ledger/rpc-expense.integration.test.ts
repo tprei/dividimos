@@ -28,13 +28,12 @@ import {
 } from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import { assertLedgerInvariantsAfterEach } from "@/test/ledger-invariants";
-import { decodeMutationAck } from "@/lib/ledger/decode";
 import { decodeGroupLedgerMetadata } from "@/lib/ledger/decode-group-overview";
 import { decodeContentV1, decodeMoneyV1, encodeContentV1 } from "@/lib/ledger/facts/codec";
 import { expenseDetailOf, expenseHealthOf, expenseSummariesOf } from "@/lib/ledger/facts/projection";
 import type { MoneyV1 } from "@/lib/ledger/facts/types";
 import type { Database } from "@/types/database";
-import type { ExpenseItemPayload, MutationAck } from "@/types/ledger";
+import type { ExpenseItemPayload } from "@/types/ledger";
 
 assertLedgerInvariantsAfterEach();
 
@@ -46,7 +45,6 @@ let alice: TestUser;
 let bruno: TestUser;
 let carla: TestUser;
 let outsider: TestUser;
-let aliceClient: SupabaseClient;
 let aliceActor: E2eeActor;
 let brunoActor: E2eeActor;
 let carlaActor: E2eeActor;
@@ -59,17 +57,6 @@ async function callRpc(
 ): Promise<RpcResult> {
   const { data, error } = (await client.rpc(fn, args)) as RpcResult;
   return { data, error };
-}
-
-function expenseAck(
-  fn: string,
-  data: unknown,
-): MutationAck & { expenseId: string; versionNo: number } {
-  const ack = decodeRpcData(fn, data, decodeMutationAck);
-  if (typeof ack.expenseId !== "string" || typeof ack.versionNo !== "number") {
-    throw new Error(`${fn} ack is missing expenseId or versionNo`);
-  }
-  return { ...ack, expenseId: ack.expenseId, versionNo: ack.versionNo };
 }
 
 function editArgs(
@@ -222,7 +209,6 @@ beforeEach(async () => {
 describe.skipIf(!isIntegrationTestReady)("ledger expense RPCs", () => {
   beforeAll(async () => {
     [alice, bruno, carla, outsider] = await createTestUsers(4);
-    aliceClient = authenticateAs(alice);
     [aliceActor, brunoActor, carlaActor, outsiderActor] = await Promise.all(
       [alice, bruno, carla, outsider].map(createE2eeActor),
     );
@@ -571,6 +557,7 @@ describe.skipIf(!isIntegrationTestReady)("ledger expense RPCs", () => {
       aliceActor.prepareExpense(newExpense(groupId, [alice.id, bruno.id], 2000)),
       aliceActor.prepareEdit(editOf(input, 1)),
       aliceActor.prepareDeletion(input),
+      aliceActor.prepareExpense(input),
     ]);
     for (const { args } of proposals) {
       expect(await expectRpcError(outsiderActor.client.rpc("append_expense_version", args))).toBe("not_a_member");
@@ -950,159 +937,6 @@ describe.skipIf(!isIntegrationTestReady)("ledger expense RPCs", () => {
         .toMatchObject({ ok: false, issue: { path: ["splitMethod"] } });
       await expectNets([aliceActor, brunoActor], groupId, [[alice.id, 500], [bruno.id, -500]]);
     });
-  });
-});
-
-describe("create_expense_with_group", () => {
-  function args(clientId: string, payload: unknown, overrides: Record<string, unknown> = {}) {
-    return {
-      p_client_id: clientId,
-      p_group_name: "Viagem",
-      p_member_ids: [bruno.id],
-      p_occurred_on: OCCURRED_ON,
-      p_title: "Jantar",
-      p_merchant_name: "Cantina",
-      p_expense_type: "single_amount",
-      p_total_cents: 10000,
-      p_service_fee_bps: 0,
-      p_fixed_fee_cents: 0,
-      p_payload: payload,
-      p_chave_acesso: null,
-      ...overrides,
-    };
-  }
-
-  it("creates the group and its first expense together", async () => {
-    if (!isIntegrationTestReady) return;
-    const clientId = crypto.randomUUID();
-    const payload = equalSplitPayload([alice.id, bruno.id], 10000);
-
-    const { data, error } = await callRpc(
-      aliceClient,
-      "create_expense_with_group",
-      args(clientId, payload),
-    );
-    expect(error).toBeNull();
-    const ack = expenseAck("create_expense_with_group", data);
-
-    expect(ack.groupId).toBeTruthy();
-    expect(ack.expenseId).toBeTruthy();
-
-    const row = await withPg((pg) =>
-      pg.query("select group_id, status from expenses where id = $1", [ack.expenseId]),
-    );
-    expect(row.rows[0].group_id).toBe(ack.groupId);
-    expect(row.rows[0].status).toBe("active");
-  });
-
-  it("leaves no group behind when the expense is invalid", async () => {
-    if (!isIntegrationTestReady) return;
-    const before = await withPg((pg) =>
-      pg.query("select count(*)::int as n from groups where creator_id = $1", [alice.id]),
-    );
-
-    // Shares that do not add up to the total: create_expense rejects this.
-    const badPayload = {
-      items: [],
-      participants: [
-        { kind: "user", userId: alice.id },
-        { kind: "user", userId: bruno.id },
-      ],
-      shares: [4000, 4000],
-      payers: [{ participantIndex: 0, amountCents: 10000 }],
-      itemAssignments: null,
-    };
-
-    expect(
-      await expectRpcError(
-        callRpc(aliceClient, "create_expense_with_group", args(crypto.randomUUID(), badPayload)),
-      ),
-    ).toBe("share_total_mismatch");
-
-    const after = await withPg((pg) =>
-      pg.query("select count(*)::int as n from groups where creator_id = $1", [alice.id]),
-    );
-    expect(after.rows[0].n).toBe(before.rows[0].n);
-  });
-
-  it("refuses more than 50 member ids and leaves no group behind", async () => {
-    if (!isIntegrationTestReady) return;
-    const before = await withPg((pg) =>
-      pg.query("select count(*)::int as n from groups where creator_id = $1", [alice.id]),
-    );
-
-    expect(
-      await expectRpcError(
-        callRpc(
-          aliceClient,
-          "create_expense_with_group",
-          args(crypto.randomUUID(), equalSplitPayload([alice.id, bruno.id], 10000), {
-            p_member_ids: Array.from({ length: 51 }, () => crypto.randomUUID()),
-          }),
-        ),
-      ),
-    ).toBe("invalid_argument");
-
-    const after = await withPg((pg) =>
-      pg.query("select count(*)::int as n from groups where creator_id = $1", [alice.id]),
-    );
-    expect(after.rows[0].n).toBe(before.rows[0].n);
-  });
-
-  it("returns the original pair when the same client id is replayed", async () => {
-    if (!isIntegrationTestReady) return;
-    const clientId = crypto.randomUUID();
-    const payload = equalSplitPayload([alice.id, bruno.id], 10000);
-
-    const first = expenseAck(
-      "create_expense_with_group",
-      (
-        await callRpc(
-          aliceClient,
-          "create_expense_with_group",
-          args(clientId, payload),
-        )
-      ).data,
-    );
-    const replay = expenseAck(
-      "create_expense_with_group",
-      (
-        await callRpc(
-          aliceClient,
-          "create_expense_with_group",
-          args(clientId, payload),
-        )
-      ).data,
-    );
-
-    expect(replay.expenseId).toBe(first.expenseId);
-    expect(replay.groupId).toBe(first.groupId);
-
-    const groups = await withPg((pg) =>
-      pg.query("select count(*)::int as n from groups where id = $1", [first.groupId]),
-    );
-    expect(groups.rows[0].n).toBe(1);
-  });
-
-  it("refuses to replay another member's expense", async () => {
-    if (!isIntegrationTestReady) return;
-    const clientId = crypto.randomUUID();
-    const payload = equalSplitPayload([alice.id, bruno.id], 10000);
-    await callRpc(aliceClient, "create_expense_with_group", args(clientId, payload));
-
-    // The outsider holds the same client id but no membership.
-    expect(
-      await expectRpcError(
-        callRpc(
-          authenticateAs(outsider),
-          "create_expense_with_group",
-          args(clientId, equalSplitPayload([outsider.id], 10000), {
-            p_member_ids: [],
-            p_payload: equalSplitPayload([outsider.id], 10000),
-          }),
-        ),
-      ),
-    ).toBe("not_a_member");
   });
 });
 
