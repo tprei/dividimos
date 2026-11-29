@@ -3,18 +3,15 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { GuestClaimPreview } from "@/lib/e2ee/claim-preview";
 import { decodeInviteLink, decodeMutationAck } from "@/lib/ledger/decode";
 import { prepareActorClaim } from "@/test/e2ee-actor-claim";
-import { createKeyedGroup, lunchExpenseWithGuest } from "@/test/e2ee-actor-fixtures";
+import { createKeyedGroup, lunchExpenseWithGuest, splitExpense } from "@/test/e2ee-actor-fixtures";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import {
   authenticateAs,
   createE2eeActor,
-  createExpense,
   createGroupArgs,
-  createGroupWithMembers,
   createTestUser,
   createTestUsers,
   dmArgs,
-  equalSplitPayload,
   expectMembershipDenied,
   expectRpcError,
   inviteArgs,
@@ -335,26 +332,17 @@ describe.skipIf(!isIntegrationTestReady)("blocked contact — nudges", () => {
     const anaClient = authenticateAs(ana);
     const brunoClient = authenticateAs(bruno);
 
-    const anaOwedGroup = await createGroupWithMembers(ana, [bruno], "Grupo nudge ida");
-    await createExpense(ana, {
-      groupId: anaOwedGroup,
-      totalCents: 10000,
-      payload: equalSplitPayload([ana.id, bruno.id], 10000),
-    });
+    const anaActor = await createE2eeActor(ana);
+    const brunoActor = await createE2eeActor(bruno);
 
-    const brunoOwedGroup = await createGroupWithMembers(bruno, [ana], "Grupo nudge volta");
-    await createExpense(bruno, {
-      groupId: brunoOwedGroup,
-      totalCents: 12000,
-      payload: equalSplitPayload([bruno.id, ana.id], 12000),
-    });
+    const anaOwedGroup = await createKeyedGroup({ owner: ana, accepted: [bruno], name: "Grupo nudge ida" });
+    await anaActor.createExpense(splitExpense(anaOwedGroup, [ana.id, bruno.id], [5000, 5000]));
 
-    const carolGroup = await createGroupWithMembers(ana, [carol], "Grupo nudge carol");
-    await createExpense(ana, {
-      groupId: carolGroup,
-      totalCents: 5000,
-      payload: equalSplitPayload([ana.id, carol.id], 5000),
-    });
+    const brunoOwedGroup = await createKeyedGroup({ owner: bruno, accepted: [ana], name: "Grupo nudge volta" });
+    await brunoActor.createExpense(splitExpense(brunoOwedGroup, [bruno.id, ana.id], [6000, 6000]));
+
+    const carolGroup = await createKeyedGroup({ owner: ana, accepted: [carol], name: "Grupo nudge carol" });
+    await anaActor.createExpense(splitExpense(carolGroup, [ana.id, carol.id], [2500, 2500]));
 
     await rpcOk(anaClient, "block_user", { p_user_id: bruno.id });
 

@@ -18,7 +18,6 @@ import {
   createTestUsers,
   authenticateAs,
   acceptInvitation,
-  createGroupWithMembers,
   expectRpcError,
   withPg,
   resetRateLimit,
@@ -129,7 +128,7 @@ describe.skipIf(!isIntegrationTestReady)("ledger read RPCs — integration", () 
   beforeAll(async () => {
     [userA, userB, userX] = await createTestUsers(3);
 
-    g1 = await createGroupWithMembers(userA, [userB], "Leitura G1");
+    g1 = await createKeyedGroup({ owner: userA, accepted: [userB], name: "Leitura G1" });
 
     msgA = await rpcOk<ChatMessage>(authenticateAs(userA), "send_message", {
       p_client_id: crypto.randomUUID(),
@@ -346,7 +345,7 @@ describe.skipIf(!isIntegrationTestReady)("ledger read RPCs — integration", () 
   it("pages every message exactly once when many share a created_at", async () => {
     // A dedicated group keeps the shared-timestamp rows away from the other
     // tests' fixtures.
-    const pagingGroup = await createGroupWithMembers(userA, [userB], "Paginação");
+    const pagingGroup = await createKeyedGroup({ owner: userA, accepted: [userB], name: "Paginação" });
     const total = 55;
     const sent: string[] = [];
     for (let i = 0; i < total; i++) {

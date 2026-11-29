@@ -2,13 +2,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { adminClient, isIntegrationTestReady } from "@/test/integration-setup";
 import {
-  createExpense,
-  createGroupWithMembers,
+  createE2eeActor,
   createTestUsers,
-  equalSplitPayload,
   withPg,
   type TestUser,
 } from "@/test/integration-helpers";
+import { createKeyedGroup, splitExpense } from "@/test/e2ee-actor-fixtures";
 
 const mockNotifyUser = vi.hoisted(() =>
   vi.fn<
@@ -88,6 +87,11 @@ async function notifiedAt(eventId: number): Promise<string | null> {
   });
 }
 
+function storedEvent(eventId: number | null): number {
+  if (eventId === null) throw new Error("the append stored no event");
+  return eventId;
+}
+
 describe.skipIf(!isIntegrationTestReady)("notify route — blocked recipients", () => {
   beforeEach(() => {
     mockNotifyUser.mockClear();
@@ -96,37 +100,35 @@ describe.skipIf(!isIntegrationTestReady)("notify route — blocked recipients", 
 
   it("suppresses a queued pre-block event at dispatch while delivering to an allowed recipient", async () => {
     const [ana, bruno, carla] = await createTestUsers(3);
-    const groupId = await createGroupWithMembers(ana, [bruno, carla], "Grupo push");
-    const created = await createExpense(bruno, {
-      groupId,
-      totalCents: 9000,
-      payload: equalSplitPayload([bruno.id, ana.id, carla.id], 9000),
-    });
+    const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno, carla], name: "Grupo push" });
+    const created = await (await createE2eeActor(bruno)).createExpense(
+      splitExpense(groupId, [bruno.id, ana.id, carla.id], [3000, 3000, 3000]),
+    );
+    const eventId = storedEvent(created.eventId);
 
     await blockAs(ana, bruno.id);
 
     actorSession.current = await signInAs(bruno);
-    const res = await POST(notifyRequest(created.eventId));
+    const res = await POST(notifyRequest(eventId));
 
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ sent: 1, recipients: 1 });
     expect(mockNotifyUser.mock.calls.map((call) => call[0])).toEqual([carla.id]);
-    expect(await notifiedAt(created.eventId)).not.toBeNull();
+    expect(await notifiedAt(eventId)).not.toBeNull();
   });
 
   it("does not suppress the reverse direction unless that recipient also blocked the actor", async () => {
     const [ana, bruno, carla] = await createTestUsers(3);
-    const groupId = await createGroupWithMembers(ana, [bruno, carla], "Grupo reverso");
-    const created = await createExpense(ana, {
-      groupId,
-      totalCents: 6000,
-      payload: equalSplitPayload([ana.id, bruno.id, carla.id], 6000),
-    });
+    const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno, carla], name: "Grupo reverso" });
+    const created = await (await createE2eeActor(ana)).createExpense(
+      splitExpense(groupId, [ana.id, bruno.id, carla.id], [2000, 2000, 2000]),
+    );
+    const eventId = storedEvent(created.eventId);
 
     await blockAs(ana, bruno.id);
 
     actorSession.current = await signInAs(ana);
-    const res = await POST(notifyRequest(created.eventId));
+    const res = await POST(notifyRequest(eventId));
 
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ sent: 2, recipients: 2 });
@@ -137,12 +139,11 @@ describe.skipIf(!isIntegrationTestReady)("notify route — blocked recipients", 
 
   it("keeps notification-preference suppression alongside blocking", async () => {
     const [ana, bruno, carla] = await createTestUsers(3);
-    const groupId = await createGroupWithMembers(ana, [bruno, carla], "Grupo preferências");
-    const created = await createExpense(bruno, {
-      groupId,
-      totalCents: 6000,
-      payload: equalSplitPayload([bruno.id, ana.id, carla.id], 6000),
-    });
+    const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno, carla], name: "Grupo preferências" });
+    const created = await (await createE2eeActor(bruno)).createExpense(
+      splitExpense(groupId, [bruno.id, ana.id, carla.id], [2000, 2000, 2000]),
+    );
+    const eventId = storedEvent(created.eventId);
 
     const { error } = await adminClient!
       .from("users")
@@ -152,7 +153,7 @@ describe.skipIf(!isIntegrationTestReady)("notify route — blocked recipients", 
     await blockAs(ana, bruno.id);
 
     actorSession.current = await signInAs(bruno);
-    const res = await POST(notifyRequest(created.eventId));
+    const res = await POST(notifyRequest(eventId));
 
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ sent: 0, recipients: 0 });
@@ -161,21 +162,20 @@ describe.skipIf(!isIntegrationTestReady)("notify route — blocked recipients", 
 
   it("returns no targets without disclosing the block and keeps the claim consumed", async () => {
     const [ana, bruno] = await createTestUsers(2);
-    const groupId = await createGroupWithMembers(ana, [bruno], "Grupo silencioso");
-    const created = await createExpense(bruno, {
-      groupId,
-      totalCents: 4000,
-      payload: equalSplitPayload([bruno.id, ana.id], 4000),
-    });
+    const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno], name: "Grupo silencioso" });
+    const created = await (await createE2eeActor(bruno)).createExpense(
+      splitExpense(groupId, [bruno.id, ana.id], [2000, 2000]),
+    );
+    const eventId = storedEvent(created.eventId);
 
     await blockAs(ana, bruno.id);
 
     actorSession.current = await signInAs(bruno);
-    const res = await POST(notifyRequest(created.eventId));
+    const res = await POST(notifyRequest(eventId));
 
     expect(res.status).toBe(200);
     const json = (await res.json()) as Record<string, unknown>;
     expect(json).toMatchObject({ sent: 0, recipients: 0 });
-    expect(await notifiedAt(created.eventId)).not.toBeNull();
+    expect(await notifiedAt(eventId)).not.toBeNull();
   });
 });

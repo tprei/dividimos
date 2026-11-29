@@ -4,11 +4,12 @@ import type { Database } from "@/types/database";
 import { isIntegrationTestReady, adminClient } from "@/test/integration-setup";
 import {
   authenticateAs,
-  createGroupWithMembers,
   createTestUsers,
+  inviteArgs,
   withPg,
   type TestUser,
 } from "@/test/integration-helpers";
+import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
 import { POST as reportsPost } from "./route";
 
 vi.mock("server-only", () => ({}));
@@ -122,7 +123,11 @@ interface Scene {
 
 async function createScene(messageText = "mensagem denunciável da rota"): Promise<Scene> {
   const [host, member, outsider] = await createTestUsers(3);
-  const groupId = await createGroupWithMembers(host, [member], "Grupo rota denúncias");
+  const groupId = await createKeyedGroup({
+    owner: host,
+    accepted: [member],
+    name: "Grupo rota denúncias",
+  });
   const message = await send(host, groupId, messageText);
   return { host, member, outsider, groupId, messageId: message.id };
 }
@@ -464,10 +469,11 @@ describe.skipIf(!isIntegrationTestReady)("reports route — real RPCs against lo
 
     const [otherMember] = await createTestUsers(1);
     limitedSubjects.push(otherMember.id);
-    await rpcOk<unknown>(authenticateAs(scene.host), "invite_member", {
-      p_group_id: scene.groupId,
-      p_user_id: otherMember.id,
-    });
+    await rpcOk<unknown>(
+      authenticateAs(scene.host),
+      "invite_member",
+      await inviteArgs(scene.host, scene.groupId, otherMember.id),
+    );
     await rpcOk<unknown>(authenticateAs(otherMember), "accept_invitation", {
       p_group_id: scene.groupId,
     });
