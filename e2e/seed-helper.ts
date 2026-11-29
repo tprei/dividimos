@@ -425,14 +425,7 @@ export class SeedHelper {
     groupId: string,
   ): Promise<{ token: string; linkKey: string | null }> {
     const client = await this.authenticateAs(creatorId);
-    const epochs = this.epochKeys.get(groupId);
-    const keyring =
-      epochs === undefined
-        ? null
-        : await sealInviteKeyring(
-            groupId,
-            epochs.map((key, index) => ({ epoch: index + 1, key })),
-          );
+    const keyring = await this.sealGroupKeyring(groupId);
     const { data, error } =
       keyring === null
         ? await client.rpc("create_invite_link", { p_group_id: groupId })
@@ -448,6 +441,40 @@ export class SeedHelper {
       throw new Error("SeedHelper.createInviteLink: create_invite_link returned no token");
     }
     return { token, linkKey: keyring === null ? null : toBase64Url(keyring.linkKey) };
+  }
+
+  /** Mints a guest claim link the way the guest invite dialog does. */
+  async createGuestClaimToken(
+    creatorId: string,
+    groupId: string,
+    guestId: string,
+  ): Promise<{ token: string; linkKey: string | null }> {
+    const client = await this.authenticateAs(creatorId);
+    const keyring = await this.sealGroupKeyring(groupId);
+    const { data, error } =
+      keyring === null
+        ? await client.rpc("create_guest_claim_token", { p_guest_id: guestId })
+        : await client.rpc("create_guest_claim_token", {
+            p_guest_id: guestId,
+            p_sealed_keyring: toPgBytea(keyring.sealed),
+          });
+    if (error) {
+      throw new Error(`SeedHelper.createGuestClaimToken: create_guest_claim_token failed: ${error.message}`);
+    }
+    const token = typeof data === "object" && data !== null && "token" in data ? data.token : null;
+    if (typeof token !== "string") {
+      throw new Error("SeedHelper.createGuestClaimToken: create_guest_claim_token returned no token");
+    }
+    return { token, linkKey: keyring === null ? null : toBase64Url(keyring.linkKey) };
+  }
+
+  private async sealGroupKeyring(groupId: string): Promise<{ linkKey: Uint8Array; sealed: Uint8Array } | null> {
+    const epochs = this.epochKeys.get(groupId);
+    if (epochs === undefined) return null;
+    return sealInviteKeyring(
+      groupId,
+      epochs.map((key, index) => ({ epoch: index + 1, key })),
+    );
   }
 
   // -----------------------------------------------------------------------

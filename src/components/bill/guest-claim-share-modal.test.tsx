@@ -15,7 +15,7 @@ const defaultProps = {
   open: true,
   onClose: vi.fn(),
   guestName: "João",
-  token: "test-token-123",
+  credential: { token: "test-token-123", linkKey: "K".repeat(43) },
   shareAmountCents: 4500,
   expenseTitle: "Almoço",
 };
@@ -25,13 +25,13 @@ describe("GuestClaimShareModal", () => {
     vi.clearAllMocks();
   });
 
-  it("renders nothing when closed or token is null", () => {
+  it("renders nothing when closed or the credential is null", () => {
     const { container, rerender } = render(
       <GuestClaimShareModal {...defaultProps} open={false} />,
     );
     expect(container).toBeEmptyDOMElement();
 
-    rerender(<GuestClaimShareModal {...defaultProps} token={null} />);
+    rerender(<GuestClaimShareModal {...defaultProps} credential={null} />);
     expect(container).toBeEmptyDOMElement();
   });
 
@@ -59,7 +59,7 @@ describe("GuestClaimShareModal", () => {
 
     await waitFor(() => {
       expect(writeText).toHaveBeenCalledWith(
-        expect.stringContaining("#test-token-123"),
+        expect.stringContaining(`#test-token-123~${"K".repeat(43)}`),
       );
     });
     expect(toast.default.success).toHaveBeenCalledWith("Link copiado!");

@@ -12,7 +12,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useClientOnly } from "@/hooks/use-client-only";
-import { buildClaimUrl } from "@/lib/claim-qr";
+import { buildClaimUrl, type ClaimCredential } from "@/lib/claim-qr";
 import { clearClaimToken, readClaimTokenEntry, writeClaimToken } from "@/lib/claim-token-cache";
 import { formatBRL } from "@/lib/currency";
 import { ledgerErrorMessage } from "@/lib/sync/errors";
@@ -33,6 +33,7 @@ interface GuestInviteDialogProps {
   shareCents: number;
   expenseTitle: string;
   expenseId: string;
+  groupId: string;
 }
 
 export function GuestInviteDialog({
@@ -42,9 +43,10 @@ export function GuestInviteDialog({
   shareCents,
   expenseTitle,
   expenseId,
+  groupId,
 }: GuestInviteDialogProps) {
   const canShare = useClientOnly(isShareSupported);
-  const [token, setToken] = useState<string | null>(null);
+  const [credential, setCredential] = useState<ClaimCredential | null>(null);
   const [expiresAt, setExpiresAt] = useState<string | null>(null);
   const [working, setWorking] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -57,9 +59,9 @@ export function GuestInviteDialog({
     inFlightRef.current = true;
     setWorking(true);
     try {
-      const next = await createGuestClaimToken(guest.id);
-      writeClaimToken(guest.id, next.token, next.expiresAt);
-      setToken(next.token);
+      const next = await createGuestClaimToken({ guestId: guest.id, groupId });
+      writeClaimToken(guest.id, next);
+      setCredential({ token: next.token, linkKey: next.linkKey });
       setExpiresAt(next.expiresAt);
       setConfirming(false);
       await refreshExpense(expenseId);
@@ -69,7 +71,7 @@ export function GuestInviteDialog({
       inFlightRef.current = false;
       setWorking(false);
     }
-  }, [guest.id, expenseId]);
+  }, [guest.id, groupId, expenseId]);
 
   const revoke = useCallback(async () => {
     if (inFlightRef.current) return;
@@ -78,7 +80,7 @@ export function GuestInviteDialog({
     try {
       await revokeGuestClaimToken(guest.id);
       clearClaimToken(guest.id);
-      setToken(null);
+      setCredential(null);
       setExpiresAt(null);
       setConfirming(false);
       await refreshExpense(expenseId);
@@ -95,7 +97,7 @@ export function GuestInviteDialog({
     setConfirming(false);
     if (guest.claimedBy) {
       clearClaimToken(guest.id);
-      setToken(null);
+      setCredential(null);
       setExpiresAt(null);
       return;
     }
@@ -103,15 +105,15 @@ export function GuestInviteDialog({
     // generate or revoke a link on its own. Issuing is an explicit action.
     const cached = readClaimTokenEntry(guest.id);
     if (cached) {
-      setToken(cached.token);
+      setCredential({ token: cached.token, linkKey: cached.linkKey });
       setExpiresAt(cached.expiresAt);
     } else {
-      setToken(null);
+      setCredential(null);
       setExpiresAt(null);
     }
   }, [open, guest.id, guest.claimedBy]);
 
-  const claimUrl = token ? buildClaimUrl(token) : null;
+  const claimUrl = credential ? buildClaimUrl(credential) : null;
   const canReplace = guest.claimedBy === null;
 
   const shareText = `Participe da conta "${expenseTitle}" no Dividimos! Sua parte: ${formatBRL(shareCents)}`;

@@ -18,6 +18,9 @@ export type ClaimPreview =
       expenseTitle: string;
       groupName: string;
       shareCents: number;
+      groupId: string | null;
+      currentEpoch: number | null;
+      sealedKeyring: string | null;
     };
 
 function notFound(): ClaimPreview {
@@ -53,6 +56,9 @@ export async function previewGuestClaim(token: string): Promise<ClaimPreview> {
       expenseTitle: (raw.expenseTitle as string) ?? "",
       groupName: (raw.groupName as string) ?? "",
       shareCents: typeof raw.shareCents === "number" ? raw.shareCents : 0,
+      groupId: typeof raw.groupId === "string" ? raw.groupId : null,
+      currentEpoch: typeof raw.currentEpoch === "number" ? raw.currentEpoch : null,
+      sealedKeyring: typeof raw.sealedKeyring === "string" ? raw.sealedKeyring : null,
     };
   }
 

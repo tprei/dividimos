@@ -341,7 +341,9 @@ describe("GroupMembersSection", () => {
   it("allows sharing an invite with a guest", async () => {
     vi.mocked(createGuestClaimToken).mockResolvedValue({
       token: "gst1_claimtokenxyz",
+      linkKey: null,
       expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+      sealedAt: null,
     });
 
     render(
@@ -358,7 +360,7 @@ describe("GroupMembersSection", () => {
     await userEvent.click(shareButton);
 
     await waitFor(() => {
-      expect(createGuestClaimToken).toHaveBeenCalledWith("guest-1");
+      expect(createGuestClaimToken).toHaveBeenCalledWith({ guestId: "guest-1", groupId });
     });
   });
 });

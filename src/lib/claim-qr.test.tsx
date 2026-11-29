@@ -7,6 +7,7 @@ import {
 } from "./claim-qr";
 
 const TOKEN = "gst1_" + "a".repeat(43);
+const LINK_KEY = "K".repeat(43);
 
 describe("CLAIM_TOKEN_RE", () => {
   it("accepts a well-formed credential", () => {
@@ -28,12 +29,17 @@ describe("parseClaimQrCode", () => {
   describe("accepts", () => {
     it("parses a production-origin fragment URL", () => {
       const result = parseClaimQrCode(`${PRODUCTION_CLAIM_ORIGIN}/claim#${TOKEN}`);
-      expect(result).toEqual({ token: TOKEN, url: `/claim#${TOKEN}` });
+      expect(result).toEqual({ token: TOKEN, linkKey: null, url: `/claim#${TOKEN}` });
     });
 
     it("parses a relative /claim#<token> input", () => {
       const result = parseClaimQrCode(`/claim#${TOKEN}`);
-      expect(result).toEqual({ token: TOKEN, url: `/claim#${TOKEN}` });
+      expect(result).toEqual({ token: TOKEN, linkKey: null, url: `/claim#${TOKEN}` });
+    });
+
+    it("keeps the link key a keyringed group's claim link carries", () => {
+      const result = parseClaimQrCode(`${PRODUCTION_CLAIM_ORIGIN}/claim#${TOKEN}~${LINK_KEY}`);
+      expect(result).toEqual({ token: TOKEN, linkKey: LINK_KEY, url: `/claim#${TOKEN}~${LINK_KEY}` });
     });
 
     it("parses a localhost dev URL in non-production", () => {
@@ -137,6 +143,12 @@ describe("parseClaimQrCode", () => {
         parseClaimQrCode(`${PRODUCTION_CLAIM_ORIGIN}/claim#${"inv_" + "a".repeat(43)}`),
       ).toBeNull();
     });
+
+    it("rejects a malformed or repeated link key", () => {
+      expect(parseClaimQrCode(`${PRODUCTION_CLAIM_ORIGIN}/claim#${TOKEN}~`)).toBeNull();
+      expect(parseClaimQrCode(`${PRODUCTION_CLAIM_ORIGIN}/claim#${TOKEN}~${LINK_KEY}x`)).toBeNull();
+      expect(parseClaimQrCode(`${PRODUCTION_CLAIM_ORIGIN}/claim#${TOKEN}~${LINK_KEY}~${LINK_KEY}`)).toBeNull();
+    });
   });
 
   describe("rejects garbage", () => {
@@ -153,13 +165,15 @@ describe("buildClaimUrl", () => {
   it("builds a production-origin fragment URL in production", () => {
     vi.stubEnv("NODE_ENV", "production");
     try {
-      expect(buildClaimUrl(TOKEN)).toBe(`${PRODUCTION_CLAIM_ORIGIN}/claim#${TOKEN}`);
+      expect(buildClaimUrl({ token: TOKEN, linkKey: null })).toBe(`${PRODUCTION_CLAIM_ORIGIN}/claim#${TOKEN}`);
     } finally {
       vi.unstubAllEnvs();
     }
   });
 
-  it("uses the window origin otherwise", () => {
-    expect(buildClaimUrl(TOKEN)).toBe(`${window.location.origin}/claim#${TOKEN}`);
+  it("uses the window origin otherwise and appends the link key", () => {
+    expect(buildClaimUrl({ token: TOKEN, linkKey: LINK_KEY })).toBe(
+      `${window.location.origin}/claim#${TOKEN}~${LINK_KEY}`,
+    );
   });
 });

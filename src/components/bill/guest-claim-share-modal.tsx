@@ -8,7 +8,7 @@ import toast from "react-hot-toast";
 import { useClientOnly } from "@/hooks/use-client-only";
 import { useBackHandler } from "@/hooks/use-back-handler";
 import { Button } from "@/components/ui/button";
-import { buildClaimUrl } from "@/lib/claim-qr";
+import { buildClaimUrl, type ClaimCredential } from "@/lib/claim-qr";
 import { formatBRL } from "@/lib/currency";
 import { copyText } from "@/lib/platform/clipboard";
 import { isShareSupported, shareLink } from "@/lib/platform/share";
@@ -19,7 +19,7 @@ interface GuestClaimShareModalProps {
   onClose: () => void;
   guestName: string;
   /** Transient credential from the issuer response; null while closed. */
-  token: string | null;
+  credential: ClaimCredential | null;
   shareAmountCents?: number;
   expenseTitle: string;
   footer?: ReactNode;
@@ -29,18 +29,18 @@ export function GuestClaimShareModal({
   open,
   onClose,
   guestName,
-  token,
+  credential,
   shareAmountCents,
   expenseTitle,
   footer,
 }: GuestClaimShareModalProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const canShare = useClientOnly(isShareSupported);
-  useBackHandler(open && token !== null, onClose);
+  useBackHandler(open && credential !== null, onClose);
 
   // The credential lives only in the fragment; buildClaimUrl never puts it in
-  // a path, query, or header. With no transient token there is nothing to show.
-  const claimUrl = token ? buildClaimUrl(token) : "";
+  // a path, query, or header. With no transient credential there is nothing to show.
+  const claimUrl = credential ? buildClaimUrl(credential) : "";
 
   useEffect(() => {
     if (!open || !claimUrl || !canvasRef.current) return;
@@ -72,7 +72,7 @@ export function GuestClaimShareModal({
     else toast.error("Não deu pra copiar");
   };
 
-  if (!open || token === null) return null;
+  if (!open || credential === null) return null;
 
   return (
     <AnimatePresence>
