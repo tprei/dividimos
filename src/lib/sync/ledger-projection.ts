@@ -1,4 +1,4 @@
-import { balancesOf, pairwiseEdgesOf } from "@/lib/ledger/facts/fold";
+import { balancesOf, pairwiseEdgesOf, type GroupLedgerState } from "@/lib/ledger/facts/fold";
 import {
   expenseHealthOf,
   expenseSummariesOf,
@@ -8,7 +8,9 @@ import {
   type ContentVersions,
 } from "@/lib/ledger/facts/projection";
 import { groupSnapshotOf } from "@/stores/app-store-merge";
-import type { ExpenseReadHealth, GroupLedgerMetadata, GroupSnapshot, UserProfile } from "@/types/ledger";
+import type {
+  ExpenseReadHealth, GroupEvent, GroupLedgerMetadata, GroupSnapshot, LedgerEvent, UserProfile,
+} from "@/types/ledger";
 import type { CachedGroupLedger } from "./ledger-cache";
 
 export const RECENT_EXPENSES = 20;
@@ -55,4 +57,35 @@ export function projectGroup(input: {
     spending: meta.group.kind === "dm" ? null : groupSpendingOf(state, ledgerProfiles(meta)),
   };
   return { snapshot: groupSnapshotOf({ meta, money, viewerId }), health };
+}
+
+/**
+ * The store event for a ledger event, judged by the exact fact it records:
+ * null when the fold rejected that fact, and no title while the fact lies
+ * beyond the readable fold or carries an unsupported schema. The title is
+ * the expense's current one, as the server used to send it.
+ */
+export function storeEventOf(input: {
+  event: LedgerEvent;
+  state: GroupLedgerState | null;
+  contents: ContentVersions;
+}): GroupEvent | null {
+  const { ledgerPosition: position, ...event } = input.event;
+  const untitled: GroupEvent = { ...event, expenseTitle: null };
+  const { state } = input;
+  if (position === null || state === null || position.seq > state.lastSeq) return untitled;
+  if (event.expenseId !== null && position.versionNo !== null) {
+    const entry = state.expenses.get(event.expenseId);
+    const record = entry?.versions.find(({ seq, versionNo }) => seq === position.seq && versionNo === position.versionNo);
+    if (entry === undefined || record === undefined) return null;
+    if (!record.valid) return record.reason === "unsupported_schema" ? untitled : null;
+    const head = entry.current === null ? null : input.contents.get(event.expenseId)?.get(entry.current.versionNo);
+    return { ...event, expenseTitle: head?.title ?? null };
+  }
+  if (event.settlementId === null) return untitled;
+  const settlement = state.settlements.get(event.settlementId);
+  const valid = event.kind === "settlement_voided"
+    ? state.voidVerdicts.get(position.seq)?.ok === true
+    : settlement?.seq === position.seq && settlement.valid;
+  return valid ? untitled : null;
 }

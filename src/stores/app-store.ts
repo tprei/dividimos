@@ -217,7 +217,7 @@ export interface AppState extends AppStateData {
   applySharedSpending(userId: string, spending: SharedSpending): void;
   applyExpensePage(groupId: string, page: ExpensePage): void;
   applyMyExpensePage(page: ExpensePage, reset: boolean): void;
-  applyActivity(items: GroupEvent[], complete: boolean): void;
+  applyActivity(page: { items: GroupEvent[]; complete: boolean; oldestWireId: number | null }): void;
   setActivityRead(read: ResourceReadState): void;
   setResourceRead(key: string, read: ResourceReadState): void;
   markActivityViewed(accountId: string, newestAt: string): void;
@@ -1064,14 +1064,18 @@ export const useAppStore = create<AppState>()(
         })),
 
       // Rows are published only from a successful read, so a failure can never
-      // shrink the list or mark it complete.
-      applyActivity: (items, complete) =>
+      // shrink the list or mark it complete. The cursor follows the wire page,
+      // so rows a reader leaves out can never stall paging.
+      applyActivity: ({ items, complete, oldestWireId }) =>
         set((state) => {
           const merged = mergeActivity(state.activity.items, items);
           const cached = new Set(merged.items.map((event) => event.id));
+          const cursors = [state.activity.oldestId, merged.oldestId, oldestWireId]
+            .filter((id): id is number => id !== null);
           return {
             activity: {
-              ...merged,
+              items: merged.items,
+              oldestId: cursors.length === 0 ? null : Math.min(...cursors),
               complete,
               read: { status: "ready" as const },
               // Local read/dismiss state only outlives rows still cached.
