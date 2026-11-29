@@ -162,6 +162,26 @@ describe.skipIf(!isIntegrationTestReady)("first expense of a new group", () => {
     await expectActorsAgree([anaActor, brunoActor], failed.groupId, [lunchFact(failed, ana, bruno)]);
   });
 
+  it("rejects a short share sum and an oversized member list before leaving a group or expense", async () => {
+    const [ana, bruno] = await createTestUsers(2);
+    const owner = await createE2eeActor(ana);
+    await createE2eeActor(bruno);
+    await signIn(ana);
+    await lookUp(bruno);
+
+    const badShares = bill(draftFor(ana, [bruno]), [ana.id, bruno.id]);
+    badShares.payload.shares = [800, 799];
+    await expect(createFirstGroupExpense(badShares))
+      .rejects.toMatchObject({ code: "invalid_payload", cause: { path: ["shares"] } });
+    const tooMany = bill(draftFor(ana, [bruno]), [ana.id, bruno.id]);
+    tooMany.draft.memberIds.push(...Array.from({ length: 50 }, () => crypto.randomUUID()));
+    await expect(createFirstGroupExpense(tooMany)).rejects.toMatchObject({ code: "invalid_argument" });
+    for (const { draft } of [badShares, tooMany]) {
+      expect(await stored(draft)).toEqual({ groups: 0, epochs: [], versions: [], events: [] });
+      await expect(owner.history(draft.clientId)).rejects.toMatchObject({ code: "not_a_member" });
+    }
+  });
+
   it("creates nothing for a refused draft, a blocked invitee or another account's draft", async () => {
     const [ana, bruno, carla] = await createTestUsers(3);
     await Promise.all([createE2eeActor(bruno), createE2eeActor(carla)]);
