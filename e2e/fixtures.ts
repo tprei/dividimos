@@ -1,6 +1,7 @@
 import { test as base, type BrowserContext, type Page } from "@playwright/test";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { SeedHelper, type SeededUser } from "./seed-helper";
+import { keystoreBundle } from "./keystore-bundle";
 import { AI_CONSENT_KEY, AI_CONSENT_VERSION } from "../src/lib/ai-consent";
 
 // ---------------------------------------------------------------------------
@@ -77,6 +78,27 @@ export async function loginInContext(
     },
     { userId: user.id, consentKey: AI_CONSENT_KEY, consentVersion: AI_CONSENT_VERSION },
   );
+
+  if (user.accountKeys) await seedBrowserKeystore(ctx, user.id, user.accountKeys);
+}
+
+async function seedBrowserKeystore(
+  ctx: BrowserContext,
+  userId: string,
+  keys: { generation: number; bundle: string },
+): Promise<void> {
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/offline.html");
+    await page.addScriptTag({ content: await keystoreBundle() });
+    await page.evaluate(async (input) => {
+      const keystore = window.dividimosSeedKeystore;
+      if (!keystore) throw new Error("the seeded keystore bundle did not load");
+      await keystore.seedAccount(input.userId, input.generation, input.bundle);
+    }, { userId, generation: keys.generation, bundle: keys.bundle });
+  } finally {
+    await page.close();
+  }
 }
 
 // ---------------------------------------------------------------------------

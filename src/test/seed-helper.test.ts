@@ -77,7 +77,7 @@ describe("SeedHelper", () => {
       });
 
       const helper = new SeedHelper(admin);
-      await helper.createUser();
+      await helper.createUser({ onboarded: false });
       await helper.cleanup();
 
       expect(deletedTables).toEqual(["groups", "users"]);
@@ -96,7 +96,7 @@ describe("SeedHelper", () => {
       });
 
       const helper = new SeedHelper(admin);
-      await helper.createUser();
+      await helper.createUser({ onboarded: false });
 
       await expect(helper.cleanup()).rejects.toThrow(
         /group delete failed: fk violation/,
@@ -112,7 +112,7 @@ describe("SeedHelper", () => {
       });
 
       const helper = new SeedHelper(admin);
-      await helper.createUser();
+      await helper.createUser({ onboarded: false });
 
       await expect(helper.cleanup()).rejects.toThrow(
         /group membership query failed: timeout/,
