@@ -479,8 +479,7 @@ describe.skipIf(!isIntegrationTestReady)("rotate_group_epoch", () => {
     const client = authenticateAs(alice);
     await rpcOk(client, "create_invite_link", {
       p_group_id: groupId,
-      p_expires_at: null,
-      p_max_uses: null,
+      p_sealed_keyring: `\\x${"ab".repeat(120)}`,
     });
 
     await withPg((db) =>

@@ -13,6 +13,7 @@ import { getAuthGeneration, rpc, rpcVoid } from "@/lib/sync/client";
 import { LedgerError, ledgerErrorMessage, type LedgerErrorCode } from "@/lib/sync/errors";
 import {
   adoptInviteKeyring,
+  ensureSessionAccountKeys,
   inviteeWraps,
   inviteLinkKeyring,
   newGroupKeyring,
@@ -392,6 +393,7 @@ export async function joinViaLink(
   preview?: Pick<InvitePreview, "groupId" | "currentEpoch" | "sealedKeyring">,
 ): Promise<MutationAck> {
   const auth = getAuthGeneration();
+  await ensureSessionAccountKeys();
   const keyring =
     linkKey === null ? null : preview ?? (await rpc("preview_invite_link", { p_token: token }, decodeInvitePreview));
   const ack = await rpc("join_via_link", { p_token: token }, decodeMutationAck);

@@ -13,7 +13,14 @@ import { useAppStore } from "@/stores/app-store";
 import { advanceAuthGeneration, rpc, rpcVoid } from "./client";
 import { LedgerError, ledgerErrorMessage } from "./errors";
 import { loadConversation, refreshExpense, refreshGroup } from "./refresh";
-import { adoptInviteKeyring, inviteeWraps, inviteLinkKeyring, newGroupKeyring, syncKeyrings } from "./keys";
+import {
+  adoptInviteKeyring,
+  ensureSessionAccountKeys,
+  inviteeWraps,
+  inviteLinkKeyring,
+  newGroupKeyring,
+  syncKeyrings,
+} from "./keys";
 import { fromBase64Url, toBase64Url, toPgBytea } from "@/lib/e2ee/bytes";
 import {
   createExpense,
@@ -83,6 +90,7 @@ vi.mock("@/lib/sync/keys", () => ({
   rememberContactKey: vi.fn(),
   inviteLinkKeyring: vi.fn(async () => null),
   adoptInviteKeyring: vi.fn(async () => {}),
+  ensureSessionAccountKeys: vi.fn(async () => {}),
 }));
 
 const ME: Me = {
@@ -1338,6 +1346,9 @@ describe("mutations", () => {
       await joinViaLink("tok123", linkKey);
 
       expect(order).toEqual(["preview_invite_link", "join_via_link"]);
+      const [ensuredAt] = vi.mocked(ensureSessionAccountKeys).mock.invocationCallOrder;
+      const [firstRpcAt] = vi.mocked(rpc).mock.invocationCallOrder;
+      expect(ensuredAt).toBeLessThan(firstRpcAt);
       expect(adoptInviteKeyring).toHaveBeenCalledWith({
         groupId: "g1",
         currentEpoch: 1,

@@ -270,15 +270,29 @@ async function ensureAccountKeysOnce(userId: string): Promise<void> {
  * other account never sign or wrap for this session.
  */
 async function unlockedAccount(): Promise<UnlockedAccount> {
-  const { data } = await getSupabase().auth.getSession();
-  const userId = data.session?.user.id;
-  if (!userId) throw new LedgerError("unauthenticated");
+  const userId = await sessionUserId();
   const loaded = useKeyStore.getState().account;
   if (loaded?.userId === userId) return loaded;
   await ensureAccountKeys(userId);
   const account = useKeyStore.getState().account;
   if (account?.userId !== userId) throw new LedgerError("account_locked");
   return account;
+}
+
+async function sessionUserId(): Promise<string> {
+  const { data } = await getSupabase().auth.getSession();
+  const userId = data.session?.user.id;
+  if (!userId) throw new LedgerError("unauthenticated");
+  return userId;
+}
+
+/**
+ * Registers keys for the session's account when it has none yet, so a first
+ * join can enter a keyringed group; keys held only on another device leave
+ * this one locked without failing.
+ */
+export async function ensureSessionAccountKeys(): Promise<void> {
+  await ensureAccountKeys(await sessionUserId());
 }
 
 export async function fetchDirectoryRows(userIds: readonly string[]): Promise<DirectoryKeyRow[]> {

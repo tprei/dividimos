@@ -403,4 +403,48 @@ describe.skipIf(!isIntegrationTestReady)("keyed membership RPCs", () => {
       expect(await keyringBroadcasts(`group:${groupId}`)).toBeGreaterThan(groupBefore);
     });
   });
+
+  describe("keyless overloads", () => {
+    it("refuse a keyringed group but keep serving groups without one", async () => {
+      const [ana, bruno] = await createTestUsers(2);
+      const keyed = await keyedGroup(ana, "Com chaveiro");
+      const { groupId: keyless } = await createGroup(ana, "Sem chaveiro");
+      const client = authenticateAs(ana);
+
+      expect(await rpcErrorCode(client, "invite_member", { p_group_id: keyed, p_user_id: bruno.id })).toBe(
+        "keyring_required",
+      );
+      expect(await rpcErrorCode(client, "create_invite_link", { p_group_id: keyed })).toBe("keyring_required");
+
+      await rpcOk(client, "invite_member", { p_group_id: keyless, p_user_id: bruno.id });
+      await rpcOk(client, "create_invite_link", { p_group_id: keyless });
+    });
+
+    it("turn away a link joiner without keys from a keyringed group only", async () => {
+      const [ana, bruno, carla] = await createTestUsers(3);
+      const keyed = await keyedGroup(ana, "Com chaveiro");
+      const { groupId: keyless } = await createGroup(ana, "Sem chaveiro");
+      const keyedLink = await rpcOk<{ token: string }>(authenticateAs(ana), "create_invite_link", {
+        p_group_id: keyed,
+        p_sealed_keyring: `\\x${"ab".repeat(120)}`,
+      });
+      const keylessLink = await rpcOk<{ token: string }>(authenticateAs(ana), "create_invite_link", {
+        p_group_id: keyless,
+      });
+
+      expect(await rpcErrorCode(authenticateAs(bruno), "join_via_link", { p_token: keyedLink.token })).toBe(
+        "no_account_keys",
+      );
+      await rpcOk(authenticateAs(bruno), "join_via_link", { p_token: keylessLink.token });
+
+      await registerTestKeys(carla);
+      await rpcOk(authenticateAs(carla), "join_via_link", { p_token: keyedLink.token });
+      const uses = await withPg((db) =>
+        db.query<{ use_count: number }>("select use_count from public.group_invite_links where token = $1", [
+          keyedLink.token,
+        ]),
+      );
+      expect(uses.rows[0].use_count).toBe(1);
+    });
+  });
 });
