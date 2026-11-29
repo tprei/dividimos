@@ -3,6 +3,8 @@ import type {
   ExpenseItemPayload,
   ExpensePayerPayload,
   ExpenseStatus,
+  InvitePreview,
+  MutationAck,
   ParticipantRef,
   UserProfile,
 } from "@/types/ledger";
@@ -110,6 +112,25 @@ export interface AssignmentRoomCompletion {
   selfParticipantIndex: number | null;
   action: AssignmentRoomCompletionAction;
 }
+
+/**
+ * A finalized room's encrypted completion: the current version's bill
+ * capsule, opened client-side with the room key, and the viewer's next step.
+ * Group and expense ids appear only in actions for the viewer's own account.
+ */
+export type AssignmentRoomLedgerCompletion = {
+  roomId: string;
+  versionNo: number;
+  lifecycle: ExpenseStatus;
+  billCt: string;
+  action: AssignmentRoomCompletionAction;
+};
+
+/** The room guest keyring travels only while sealed at the group's current epoch. */
+export type AssignmentRoomLedgerGuestRedeem = {
+  ack: MutationAck;
+  keyring: Pick<InvitePreview, "groupId" | "currentEpoch" | "sealedKeyring"> | null;
+};
 
 /**
  * Full room state as seen by any member. The header fields mirror the existing

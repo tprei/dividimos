@@ -6,6 +6,8 @@ import type {
   AssignmentRoomCompletion,
   AssignmentRoomCompletionAction,
   AssignmentRoomItem,
+  AssignmentRoomLedgerCompletion,
+  AssignmentRoomLedgerGuestRedeem,
   AssignmentRoomParticipant,
   AssignmentRoomSnapshot,
   AssignmentRoomSummary,
@@ -39,6 +41,7 @@ import {
   nullableStr,
   ok,
   oneOf,
+  pgBytea,
   str,
   type Path,
 } from "./decode-expense";
@@ -512,6 +515,55 @@ export function decodeRoomFinalizationParticipants(
     if (!roomParticipantId.ok) return roomParticipantId;
     const userId = nullableId(entry.userId, [...entryPath, "userId"]);
     return userId.ok ? ok({ roomParticipantId: roomParticipantId.value, userId: userId.value }) : userId;
+  });
+}
+
+export function decodeAssignmentRoomLedgerCompletion(
+  raw: unknown,
+  path: Path = [],
+): ValidationResult<AssignmentRoomLedgerCompletion, WireIssue> {
+  if (!isRecord(raw)) return fail(path);
+  const keys = exactKeys(raw, ["roomId", "versionNo", "lifecycle", "billCt", "action"], path);
+  if (!keys.ok) return keys;
+  const roomId = id(raw.roomId, [...path, "roomId"]);
+  if (!roomId.ok) return roomId;
+  const versionNo = int(raw.versionNo, [...path, "versionNo"]);
+  if (!versionNo.ok) return versionNo;
+  const lifecycle = oneOf(raw.lifecycle, ["active", "deleted"] as const, [...path, "lifecycle"]);
+  if (!lifecycle.ok) return lifecycle;
+  const billCt = pgBytea(raw.billCt, [...path, "billCt"]);
+  if (!billCt.ok) return billCt;
+  const action = decodeAssignmentRoomCompletionAction(raw.action, [...path, "action"]);
+  if (!action.ok) return action;
+  return ok({
+    roomId: roomId.value, versionNo: versionNo.value, lifecycle: lifecycle.value,
+    billCt: billCt.value, action: action.value,
+  });
+}
+
+export function decodeAssignmentRoomLedgerGuestRedeem(
+  raw: unknown,
+  path: Path = [],
+): ValidationResult<AssignmentRoomLedgerGuestRedeem, WireIssue> {
+  if (!isRecord(raw)) return fail(path);
+  const keys = exactKeys(raw, ["ack", "keyring"], path);
+  if (!keys.ok) return keys;
+  const ack = decodeMutationAck(raw.ack, [...path, "ack"]);
+  if (!ack.ok) return ack;
+  if (raw.keyring === null) return ok({ ack: ack.value, keyring: null });
+  const keyringPath = [...path, "keyring"];
+  if (!isRecord(raw.keyring)) return fail(keyringPath);
+  const keyringKeys = exactKeys(raw.keyring, ["groupId", "currentEpoch", "sealedKeyring"], keyringPath);
+  if (!keyringKeys.ok) return keyringKeys;
+  const groupId = id(raw.keyring.groupId, [...keyringPath, "groupId"]);
+  if (!groupId.ok) return groupId;
+  const currentEpoch = int(raw.keyring.currentEpoch, [...keyringPath, "currentEpoch"]);
+  if (!currentEpoch.ok) return currentEpoch;
+  const sealedKeyring = pgBytea(raw.keyring.sealedKeyring, [...keyringPath, "sealedKeyring"]);
+  if (!sealedKeyring.ok) return sealedKeyring;
+  return ok({
+    ack: ack.value,
+    keyring: { groupId: groupId.value, currentEpoch: currentEpoch.value, sealedKeyring: sealedKeyring.value },
   });
 }
 

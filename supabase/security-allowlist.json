@@ -1095,6 +1095,16 @@
       "anon": false,
       "authenticated": true,
       "note": "Host-only later version of a room-bound expense through the shared writer; bumps the room revision on new facts."
+    },
+    "public.get_assignment_room_ledger_completion(p_room_id uuid, p_member_token text)": {
+      "anon": true,
+      "authenticated": true,
+      "note": "Capability-authorized finalized-room read of the current encrypted bill capsule; group and expense ids only reach the matching account."
+    },
+    "public.redeem_assignment_room_ledger_guest(p_room_id uuid, p_member_token text)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated member-token redemption of an anonymous slot's guest through the shared claim under the group lock."
     }
   }
 }

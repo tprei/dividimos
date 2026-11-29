@@ -5,12 +5,13 @@ import { verifySignature } from "@/lib/e2ee/identity";
 import { openInviteKeyring, sealInviteKeyring } from "@/lib/e2ee/invite-keyring";
 import { sealRoomBill, type RoomBillIndex } from "@/lib/e2ee/room-bill";
 import {
-  openRoomGroupKey, openRoomOwnerKey, sealRoomGroupKey, sealRoomGuestKeyring, sealRoomOwnerKey,
+  openRoomGroupKey, openRoomGuestKeyring, openRoomOwnerKey, sealRoomGroupKey, sealRoomGuestKeyring, sealRoomOwnerKey,
 } from "@/lib/e2ee/room-key";
-import { endorsementMessage } from "@/lib/e2ee/labels";
+import { endorsementMessage, type KeyringEpochKey } from "@/lib/e2ee/labels";
 import { decodeInvitePreview, decodeLedgerClaimCapability, decodeLedgerRoomKey, decodeMutationAck } from "@/lib/ledger/decode";
 import {
-  decodeFinalizeAssignmentRoomResult, decodeRoomFinalizationParticipants, type FinalizeAssignmentRoomResult,
+  decodeAssignmentRoomLedgerCompletion, decodeAssignmentRoomLedgerGuestRedeem, decodeFinalizeAssignmentRoomResult,
+  decodeRoomFinalizationParticipants, type FinalizeAssignmentRoomResult,
 } from "@/lib/ledger/decode-assignment-room";
 import { exactKeys, fail, int, isRecord } from "@/lib/ledger/decode-expense";
 import { sealExpenseVersion } from "@/lib/ledger/facts/envelope";
@@ -27,7 +28,7 @@ import type {
   AppendExpenseDeletionInput, AppendExpenseEditInput, AppendExpenseRestoreInput,
   AppendNewExpenseInput, AppendSettlementInput, AppendSettlementVoidInput,
 } from "@/lib/sync/ledger-write";
-import type { AssignmentBillBreakdown } from "@/types/assignment-room";
+import type { AssignmentBillBreakdown, AssignmentRoomLedgerCompletion } from "@/types/assignment-room";
 import type { Database } from "@/types/database";
 import type { ExpensePayerPayload, MutationAck } from "@/types/ledger";
 import { openActorClaimPreview } from "./e2ee-actor-claim";
@@ -44,6 +45,7 @@ export type { PendingActorWrite, PreparedActorWrite } from "./e2ee-actor-write";
 
 type LinkCredential = { token: string; linkKey: string };
 type LinkPreview = { groupId: string | null; currentEpoch: number | null; sealedKeyring: string | null };
+type KeyringOpener = (sealed: { groupId: string; epoch: number; ct: Uint8Array }) => Promise<KeyringEpochKey[]>;
 type WrapPin = ActorPublicKey & { identityPublicRaw?: Uint8Array };
 type RoomFinalizeArgs = Extract<
   Database["public"]["Functions"]["finalize_assignment_room"], { Args: { p_ledger: unknown } }
@@ -104,6 +106,8 @@ export interface E2eeActor {
     view: HostRoomView; roomKey: Uint8Array; payers: readonly ExpensePayerPayload[];
   }): Promise<PreparedRoomFinalize>;
   prepareRoomVersion(input: RoomVersionInput): Promise<PreparedActorWrite<ExpenseAppendAck, ExpenseVersionArgs>>;
+  roomLedgerCompletion(input: { roomId: string; memberToken?: string }): Promise<AssignmentRoomLedgerCompletion>;
+  redeemRoomLedgerGuest(input: { roomId: string; memberToken: string; roomKey: Uint8Array }): Promise<MutationAck>;
 }
 
 export async function openE2eeActor(session: ActorSession, openings: ActorAccountOpenings = new Map()): Promise<E2eeActor> {
@@ -158,13 +162,13 @@ export async function openE2eeActor(session: ActorSession, openings: ActorAccoun
     return sealActorWraps({ groupId, recipients, epochs: ring.allEpochs(groupId) });
   };
 
-  async function adoptLink(input: { ack: MutationAck; preview: LinkPreview; linkKey: string }) {
-    const { ack, preview, linkKey } = input;
+  async function adoptKeyring(input: { ack: MutationAck; preview: LinkPreview; open: KeyringOpener }) {
+    const { ack, preview, open } = input;
     const { groupId } = ack;
     if (preview.groupId !== groupId || preview.currentEpoch === null || preview.sealedKeyring === null) {
       throw new LedgerError("group_locked");
     }
-    const epochs = await openInviteKeyring(groupId, fromBase64Url(linkKey), fromPgBytea(preview.sealedKeyring));
+    const epochs = await open({ groupId, epoch: preview.currentEpoch, ct: fromPgBytea(preview.sealedKeyring) });
     if (epochs.length !== preview.currentEpoch) throw new LedgerError("stale_epoch");
     const state = actorRpcValue(await client.rpc("get_group_keyring_state", { p_group_id: groupId }), decodeGroupKeyringState);
     if (state.currentEpoch !== preview.currentEpoch) throw new LedgerError("stale_epoch");
@@ -238,7 +242,7 @@ export async function openE2eeActor(session: ActorSession, openings: ActorAccoun
     async joinViaLink({ token, linkKey }) {
       const preview = actorRpcValue(await client.rpc("preview_invite_link", { p_token: token }), decodeInvitePreview);
       const ack = actorRpcValue(await client.rpc("join_via_link", { p_token: token }), decodeMutationAck);
-      return adoptLink({ ack, preview, linkKey });
+      return adoptKeyring({ ack, preview, open: ({ groupId, ct }) => openInviteKeyring(groupId, fromBase64Url(linkKey), ct) });
     },
     async claimGuest({ token, linkKey }) {
       const preview = actorRpcValue(await client.rpc("resolve_ledger_guest_claim", { p_token: token }), decodeLedgerClaimCapability);
@@ -247,7 +251,7 @@ export async function openE2eeActor(session: ActorSession, openings: ActorAccoun
       }
       await openActorClaimPreview(preview, linkKey);
       const ack = actorRpcValue(await client.rpc("redeem_ledger_guest_claim", { p_token: token }), decodeMutationAck);
-      return adoptLink({ ack, preview, linkKey });
+      return adoptKeyring({ ack, preview, open: ({ groupId, ct }) => openInviteKeyring(groupId, fromBase64Url(linkKey), ct) });
     },
     async prepareKeyring(input) {
       const prepared = await ring.mint(input);
@@ -360,5 +364,17 @@ export async function openE2eeActor(session: ActorSession, openings: ActorAccoun
         p_room_id: roomId, p_version: args, p_room_bill_ct: toPgBytea(billCt),
       }), decodeExpenseAppendAck);
     }),
+    async roomLedgerCompletion({ roomId, memberToken }) {
+      return actorRpcValue(await client.rpc("get_assignment_room_ledger_completion", {
+        p_room_id: roomId, ...(memberToken === undefined ? {} : { p_member_token: memberToken }),
+      }), decodeAssignmentRoomLedgerCompletion);
+    },
+    async redeemRoomLedgerGuest({ roomId, memberToken, roomKey }) {
+      const { ack, keyring } = actorRpcValue(await client.rpc("redeem_assignment_room_ledger_guest", {
+        p_room_id: roomId, p_member_token: memberToken,
+      }), decodeAssignmentRoomLedgerGuestRedeem);
+      if (keyring === null) return ack;
+      return adoptKeyring({ ack, preview: keyring, open: (sealed) => openRoomGuestKeyring({ ...sealed, roomId, roomKey }) });
+    },
   };
 }
