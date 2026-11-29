@@ -9,6 +9,7 @@ import {
 import { CLAIM_TOKEN_RE } from "@/lib/claim-qr";
 import { getAuthGeneration, rpc, rpcVoid } from "@/lib/sync/client";
 import { LedgerError, ledgerErrorMessage, type LedgerErrorCode } from "@/lib/sync/errors";
+import { inviteeWraps, newGroupKeyring, rememberContactKey, syncKeyrings } from "@/lib/sync/keys";
 import { refreshGroup } from "@/lib/sync/refresh";
 import { useAppStore } from "@/stores/app-store";
 import type {
@@ -140,14 +141,25 @@ function decodeGuestId(raw: unknown): ValidationResult<{ guestId: string }, Wire
 }
 
 export async function createGroup(name: string, memberIds: string[]): Promise<MutationAck> {
-  const ack = await rpc("create_group", { p_name: name, p_member_ids: memberIds }, decodeMutationAck);
+  const keyring = await newGroupKeyring({ groupId: crypto.randomUUID(), memberIds });
+  const ack = await rpc(
+    "create_group",
+    { p_group_id: keyring.groupId, p_name: name, p_member_ids: memberIds, p_wraps: keyring.wraps },
+    decodeMutationAck,
+  );
+  await keyring.commit();
   await refreshGroup(ack.groupId);
   notify(ack.eventId);
   return ack;
 }
 
 export async function inviteMember(groupId: string, userId: string): Promise<MutationAck> {
-  const ack = await rpc("invite_member", { p_group_id: groupId, p_user_id: userId }, decodeMutationAck);
+  const wraps = await inviteeWraps({ groupId, inviteeId: userId });
+  const ack = await rpc(
+    "invite_member",
+    { p_group_id: groupId, p_user_id: userId, p_wraps: wraps },
+    decodeMutationAck,
+  );
   void refreshGroup(groupId);
   notify(ack.eventId);
   return ack;
@@ -300,8 +312,26 @@ export async function unarchiveGroup(groupId: string): Promise<void> {
   await commitGroupArchive(groupId, null, "unarchive_group");
 }
 
+/**
+ * Opens the DM without wraps first: an existing DM needs none, and only a new
+ * one makes the server answer keyring_required, so the peer's key is fetched
+ * and an epoch key minted only when the DM is actually created.
+ */
 export async function getOrCreateDm(userId: string): Promise<{ groupId: string; created: boolean }> {
-  const ack = await rpc("get_or_create_dm", { p_user_id: userId }, decodeMutationAck);
+  let ack: MutationAck;
+  try {
+    ack = await rpc("get_or_create_dm", { p_user_id: userId, p_wraps: null }, decodeMutationAck);
+  } catch (error) {
+    if (!(error instanceof LedgerError && error.code === "keyring_required")) throw error;
+    const keyring = await newGroupKeyring({ groupId: crypto.randomUUID(), memberIds: [userId] });
+    ack = await rpc(
+      "get_or_create_dm",
+      { p_user_id: userId, p_wraps: keyring.wraps, p_group_id: keyring.groupId },
+      decodeMutationAck,
+    );
+    if (ack.created) await keyring.commit();
+    else await syncKeyrings();
+  }
   notify(ack.eventId);
   await refreshGroup(ack.groupId);
   return { groupId: ack.groupId, created: ack.created ?? false };
@@ -424,6 +454,7 @@ export async function lookupUserByHandle(
   if (!decoded.ok) {
     throw new LedgerError("invalid_wire", { cause: decoded.issue });
   }
+  rememberContactKey(decoded.value.id, decoded.value.key);
   return decoded.value;
 }
 

@@ -26,6 +26,7 @@ import { getAuthGeneration, getSupabase, rpc } from "./client";
 import { LedgerError, type LedgerErrorCode } from "./errors";
 import { notify } from "./mutations";
 import { refreshGroup } from "./refresh";
+import { inviteeWraps, type WrapInput } from "./keys";
 
 interface StoredRoomCredentials {
   joinToken?: string;
@@ -660,17 +661,43 @@ export async function cancelAssignmentRoom(
   return view;
 }
 
+async function finalizeInviteeWraps(roomId: string, payload: ExpensePayload): Promise<WrapInput[] | null> {
+  const view = useAssignmentRoomStore.getState().rooms[roomId]?.view;
+  if (view?.role !== "host" || view.groupTarget.kind !== "existing") return null;
+  const groupId = view.groupTarget.groupId;
+  const members = new Set(
+    (useAppStore.getState().groups[groupId]?.members ?? [])
+      .filter((member) => member.status === "accepted" || member.status === "invited")
+      .map((member) => member.userId),
+  );
+  const hostId = useAppStore.getState().me?.id;
+  const inviteeIds = new Set<string>();
+  for (const participant of payload.participants) {
+    if (participant.kind !== "user" || participant.userId === hostId) continue;
+    if (!members.has(participant.userId)) inviteeIds.add(participant.userId);
+  }
+  const wraps: WrapInput[] = [];
+  for (const inviteeId of inviteeIds) {
+    const own = await inviteeWraps({ groupId, inviteeId });
+    if (own === null) return null;
+    wraps.push(...own);
+  }
+  return wraps;
+}
+
 export async function finalizeAssignmentRoom(
   input: FinalizeAssignmentRoomInput
 ): Promise<FinalizeAssignmentRoomOutput> {
   const attempt = useAssignmentRoomStore.getState().capture(input.roomId);
   const authGeneration = getAuthGeneration();
+  const wraps = await finalizeInviteeWraps(input.roomId, input.payload);
   const result = await rpc(
     "finalize_assignment_room",
     {
       p_room_id: input.roomId,
       p_expected_revision: input.expectedRevision,
       p_payload: input.payload,
+      p_wraps: wraps,
     },
     decodeFinalizeAssignmentRoomResult
   );

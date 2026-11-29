@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   rpc: vi.fn(),
   refreshGroup: vi.fn(() => Promise.resolve()),
   notify: vi.fn(),
+  inviteeWraps: vi.fn(async (): Promise<unknown[] | null> => null),
 }));
 
 vi.mock("./client", () => ({
@@ -15,6 +16,7 @@ vi.mock("./client", () => ({
 }));
 vi.mock("./refresh", () => ({ refreshGroup: mocks.refreshGroup }));
 vi.mock("./mutations", () => ({ notify: mocks.notify }));
+vi.mock("./keys", () => ({ inviteeWraps: mocks.inviteeWraps }));
 
 import {
   cancelAssignmentRoom,
@@ -401,6 +403,103 @@ describe("assignment room sync", () => {
     expect(
       localStorage.getItem(`dividimos.assignment-room.${ROOM_ID}`)
     ).not.toContain(JOIN_TOKEN);
+  });
+
+  it("wraps the keyring only for account participants the target group lacks", async () => {
+    const host = "00000000-0000-4000-8000-0000000000a1";
+    const member = "00000000-0000-4000-8000-0000000000a2";
+    const joiner = "00000000-0000-4000-8000-0000000000a3";
+    const profile = (id: string) => ({ id, handle: `h_${id.slice(-2)}`, name: "Pessoa", avatarUrl: null, isBot: false });
+    const membership = (userId: string) => ({
+      groupId: "group-1",
+      userId,
+      status: "accepted" as const,
+      invitedBy: null,
+      acceptedAt: "2026-01-01T00:00:00.000Z",
+      user: profile(userId),
+    });
+    useAppStore.setState({
+      groups: {
+        "group-1": {
+          group: {
+            id: "group-1",
+            kind: "group",
+            name: "Viagem",
+            creatorId: host,
+            dmUserA: null,
+            dmUserB: null,
+            ledgerVersion: 1,
+            createdAt: "2026-01-01T00:00:00.000Z",
+          },
+          dmCounterparty: null,
+          members: [membership(host), membership(member)],
+          balances: [],
+          guests: [],
+          settlements: [],
+          recentExpenses: [],
+          lastEventId: 0,
+          unreadCount: 0,
+          lastMessage: null,
+          lastActivityAt: null,
+          expenseCount: 0,
+          pairwiseEdges: [],
+          archivedAt: null,
+          financialHistorySharedAt: null,
+          formerMembers: [],
+        },
+      },
+    });
+    useAssignmentRoomStore.setState({
+      rooms: {
+        [ROOM_ID]: {
+          view: {
+            role: "host",
+            room: view(5).room,
+            groupTarget: { kind: "existing", groupId: "group-1" },
+            participantRefs: [],
+          },
+          status: "ready",
+          connected: false,
+          pendingItemIds: [],
+          errorCode: null,
+          latestActivity: null,
+        },
+      },
+    });
+    const joinerWrap = { epoch: 1, recipientId: joiner, recipientGeneration: 1, sealed: "\\x02" };
+    mocks.inviteeWraps.mockResolvedValueOnce([joinerWrap]);
+    mocks.rpc.mockImplementation(
+      decodeThrough({
+        room: view(6),
+        ack: { groupId: "group-1", expenseId: "expense-1", versionNo: 1, ledgerVersion: 4, eventId: 8 },
+      })
+    );
+
+    await finalizeAssignmentRoom({
+      roomId: ROOM_ID,
+      expectedRevision: 5,
+      payload: {
+        items: [],
+        participants: [
+          { kind: "user", userId: host },
+          { kind: "user", userId: member },
+          { kind: "user", userId: joiner },
+          { kind: "guest", guestId: null, displayName: "Convidada" },
+        ],
+        shares: [],
+        payers: [],
+        itemAssignments: null,
+        splitMethod: "fixed",
+      },
+    });
+
+    expect(mocks.inviteeWraps).toHaveBeenCalledOnce();
+    expect(mocks.inviteeWraps).toHaveBeenCalledWith({ groupId: "group-1", inviteeId: joiner });
+    expect(mocks.rpc).toHaveBeenCalledWith(
+      "finalize_assignment_room",
+      expect.objectContaining({ p_wraps: [joinerWrap] }),
+      expect.any(Function)
+    );
   });
 
   it("persists the replacement host invitation before rotating it", async () => {

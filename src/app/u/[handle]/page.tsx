@@ -10,7 +10,7 @@ import { buttonVariants } from "@/components/ui/button-variants";
 import { SendMessageButton, SplitBillButton } from "./profile-actions";
 import { ReportContentAction } from "@/components/reports/report-content-action";
 import { UserBlockAction } from "@/components/profile/user-block-action";
-import type { UserProfile } from "@/types/ledger";
+import type { UserProfileWithKey } from "@/types/ledger";
 
 export default async function PublicProfilePage({
   params,
@@ -20,7 +20,7 @@ export default async function PublicProfilePage({
   const { handle } = await params;
   const normalizedHandle = handle.toLowerCase().trim();
 
-  let profile: UserProfile | null = null;
+  let profile: UserProfileWithKey | null = null;
   let anonymous = false;
   let unavailable = false;
   try {
@@ -142,8 +142,8 @@ export default async function PublicProfilePage({
 
         {callerId && !isSelf && (
           <>
-            <SplitBillButton targetUserId={profile.id} />
-            <SendMessageButton targetUserId={profile.id} />
+            <SplitBillButton targetUserId={profile.id} targetKey={profile.key} />
+            <SendMessageButton targetUserId={profile.id} targetKey={profile.key} />
             <ReportContentAction
               key={`${callerId}:${profile.id}`}
               subject={profile}

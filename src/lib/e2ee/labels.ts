@@ -1,4 +1,4 @@
-import { encodeFields, equalBytes, fromUtf8, utf8 } from "./bytes";
+import { encodeFields, equalBytes, fromUtf8, utf8, type Field } from "./bytes";
 import { E2eeError } from "./errors";
 import { hkdfSha256, sha256 } from "./hash";
 
@@ -16,6 +16,8 @@ export const ACCOUNT_BACKUP_INFO = "dividimos/account-backup/v1";
 export const SELF_DATA_INFO = "dividimos/self-data/v1";
 export const RECEIPT_DIGEST_INFO = "dividimos/receipt-digest/v1";
 export const SAFETY_CODE_LABEL = "safety-code";
+export const KEYRING_PAYLOAD_LABEL = "keyring";
+export const INVITE_KEYRING_LABEL = "invite-keyring";
 
 const TAG_STRING = 0x01;
 const TAG_INT = 0x02;
@@ -79,6 +81,30 @@ export function parseAccountBundle(bytes: Uint8Array): AccountBundle {
     throw new E2eeError("malformed", "account bundle has trailing bytes");
   }
   return { userId, generation, identityPkcs8, encryptionPkcs8 };
+}
+
+export type KeyringEpochKey = { epoch: number; key: Uint8Array };
+
+export function inviteKeyringAad(groupId: string): Uint8Array {
+  return encodeFields(INVITE_KEYRING_LABEL, [groupId]);
+}
+
+export function keyringPayloadBytes(groupId: string, epochs: readonly KeyringEpochKey[]): Uint8Array {
+  const fields: Field[] = [groupId];
+  for (const entry of epochs) fields.push(entry.epoch, entry.key);
+  return encodeFields(KEYRING_PAYLOAD_LABEL, fields);
+}
+
+export function parseKeyringPayload(bytes: Uint8Array): { groupId: string; epochs: KeyringEpochKey[] } {
+  const reader = { bytes, offset: 0 };
+  skipLabel(reader, KEYRING_PAYLOAD_LABEL);
+  const groupId = readStringField(reader);
+  const epochs: KeyringEpochKey[] = [];
+  while (reader.offset < bytes.length) {
+    const epoch = readIntField(reader);
+    epochs.push({ epoch, key: readBytesField(reader) });
+  }
+  return { groupId, epochs };
 }
 
 export async function deriveSelfDataKeyBytes(

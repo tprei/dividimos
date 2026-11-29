@@ -1,9 +1,11 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { SignJWT } from "jose";
-import { toBase64Url, toPgBytea } from "../src/lib/e2ee/bytes";
-import { generateEncryptionKeyPair } from "../src/lib/e2ee/hpke";
+import { generateSymmetricKeyBytes } from "../src/lib/e2ee/aead";
+import { toBase64Url, toPgBytea, utf8 } from "../src/lib/e2ee/bytes";
+import { generateEncryptionKeyPair, hpkeSeal } from "../src/lib/e2ee/hpke";
 import { generateIdentityKeyPair } from "../src/lib/e2ee/identity";
-import { accountBundleBytes } from "../src/lib/e2ee/labels";
+import { sealInviteKeyring } from "../src/lib/e2ee/invite-keyring";
+import { accountBundleBytes, KEYRING_WRAP_INFO, keyringWrapAad } from "../src/lib/e2ee/labels";
 import type { ValidationResult } from "../src/lib/expense-money";
 import { allocateEvenly } from "../src/lib/expense-money";
 import {
@@ -42,6 +44,13 @@ export interface SeededUser {
   refreshToken: string;
   /** The registered account keys as the app stores them; null until the user onboards. */
   accountKeys: { generation: number; bundle: string } | null;
+}
+
+interface SeededWrap {
+  epoch: number;
+  recipientId: string;
+  recipientGeneration: number;
+  sealed: string;
 }
 
 export interface SeededGroup {
@@ -126,6 +135,8 @@ export class SeedHelper {
   private userIds: string[] = [];
   private groupIds: string[] = [];
   private sessionCache = new Map<string, string>();
+  private encryptionKeys = new Map<string, { generation: number; publicRaw: Uint8Array }>();
+  private epochKeys = new Map<string, Uint8Array[]>();
 
   constructor(admin: SupabaseClient, clientFetch?: typeof fetch) {
     this.admin = admin;
@@ -286,8 +297,30 @@ export class SeedHelper {
     if (typeof generation !== "number") {
       throw new Error("SeedHelper.registerAccountKeys: register_account_keys returned no generation");
     }
+    this.encryptionKeys.set(userId, { generation, publicRaw: encryption.publicRaw });
     const bundle = accountBundleBytes(userId, generation, identity.privatePkcs8, encryption.privatePkcs8);
     return { generation, bundle: toBase64Url(bundle) };
+  }
+
+  private async sealWraps(groupId: string, recipientIds: string[], epochs: Uint8Array[]): Promise<SeededWrap[]> {
+    const wraps: SeededWrap[] = [];
+    for (const recipientId of recipientIds) {
+      const recipient = this.encryptionKeys.get(recipientId);
+      if (!recipient) {
+        throw new Error(`SeedHelper.sealWraps: ${recipientId} has no seeded keys to wrap for`);
+      }
+      for (const [index, raw] of epochs.entries()) {
+        const epoch = index + 1;
+        const sealed = await hpkeSeal({
+          recipientPublicRaw: recipient.publicRaw,
+          info: utf8(KEYRING_WRAP_INFO),
+          aad: keyringWrapAad(groupId, epoch, recipientId, recipient.generation),
+          plaintext: raw,
+        });
+        wraps.push({ epoch, recipientId, recipientGeneration: recipient.generation, sealed: toPgBytea(sealed) });
+      }
+    }
+    return wraps;
   }
 
   async createUsers(
@@ -318,9 +351,13 @@ export class SeedHelper {
     const name = groupName ?? `Synth Group ${testId.slice(0, 8)}`;
 
     const creatorClient = await this.authenticateAs(creatorId);
+    const groupId = crypto.randomUUID();
+    const epochKey = generateSymmetricKeyBytes();
     const { data, error } = await creatorClient.rpc("create_group", {
+      p_group_id: groupId,
       p_name: name,
       p_member_ids: memberIds,
+      p_wraps: await this.sealWraps(groupId, [creatorId, ...memberIds], [epochKey]),
     });
 
     if (error) {
@@ -333,6 +370,7 @@ export class SeedHelper {
     );
 
     this.groupIds.push(ack.groupId);
+    this.epochKeys.set(ack.groupId, [epochKey]);
 
     for (const memberId of memberIds) {
       const memberClient = await this.authenticateAs(memberId);
@@ -360,9 +398,11 @@ export class SeedHelper {
     userId: string,
   ): Promise<void> {
     const client = await this.authenticateAs(creatorId);
+    const epochs = this.epochKeys.get(groupId);
     const { data, error } = await client.rpc("invite_member", {
       p_group_id: groupId,
       p_user_id: userId,
+      p_wraps: epochs === undefined ? null : await this.sealWraps(groupId, [userId], epochs),
     });
 
     if (error) {
@@ -375,6 +415,41 @@ export class SeedHelper {
     );
   }
 
+  /**
+   * Mints an invite link the way the invite modal does: a keyringed group's
+   * link seals every epoch key under a fresh link key that only the returned
+   * fragment carries.
+   */
+  async createInviteLink(
+    creatorId: string,
+    groupId: string,
+  ): Promise<{ token: string; linkKey: string | null }> {
+    const client = await this.authenticateAs(creatorId);
+    const epochs = this.epochKeys.get(groupId);
+    const keyring =
+      epochs === undefined
+        ? null
+        : await sealInviteKeyring(
+            groupId,
+            epochs.map((key, index) => ({ epoch: index + 1, key })),
+          );
+    const { data, error } =
+      keyring === null
+        ? await client.rpc("create_invite_link", { p_group_id: groupId })
+        : await client.rpc("create_invite_link", {
+            p_group_id: groupId,
+            p_sealed_keyring: toPgBytea(keyring.sealed),
+          });
+    if (error) {
+      throw new Error(`SeedHelper.createInviteLink: create_invite_link failed: ${error.message}`);
+    }
+    const token = typeof data === "object" && data !== null && "token" in data ? data.token : null;
+    if (typeof token !== "string") {
+      throw new Error("SeedHelper.createInviteLink: create_invite_link returned no token");
+    }
+    return { token, linkKey: keyring === null ? null : toBase64Url(keyring.linkKey) };
+  }
+
   // -----------------------------------------------------------------------
   // DM creation
   // -----------------------------------------------------------------------
@@ -385,9 +460,13 @@ export class SeedHelper {
     options: CreateDmGroupOptions = {},
   ): Promise<SeededGroup> {
     const client = await this.authenticateAs(userA.id);
+    const groupId = crypto.randomUUID();
+    const epochKey = generateSymmetricKeyBytes();
 
     const { data, error } = await client.rpc("get_or_create_dm", {
       p_user_id: userB.id,
+      p_group_id: groupId,
+      p_wraps: await this.sealWraps(groupId, [userA.id, userB.id], [epochKey]),
     });
 
     if (error) {
@@ -398,6 +477,7 @@ export class SeedHelper {
       decodeMutationAck(data),
       "SeedHelper.createDmGroup: malformed get_or_create_dm acknowledgment",
     );
+    if (ack.created) this.epochKeys.set(ack.groupId, [epochKey]);
 
     if (!this.groupIds.includes(ack.groupId)) {
       this.groupIds.push(ack.groupId);
