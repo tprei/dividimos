@@ -1,24 +1,18 @@
 import { afterAll, describe, expect, it } from "vitest";
+import { decodeInviteLink, decodeMutationAck } from "@/lib/ledger/decode";
+import { forceLockContentionRace } from "@/test/db-race-barrier";
+import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
 import { adminClient, isIntegrationTestReady } from "@/test/integration-setup";
 import {
   authenticateAs,
-  createGroup,
+  createGroupArgs,
   createTestUsers,
+  expectMembershipDenied,
   expectRpcError,
+  linkArgs,
+  rpcDecoded,
   withPg,
 } from "@/test/integration-helpers";
-
-interface InviteLinkPayload {
-  token: string;
-  expiresAt: string | null;
-  maxUses: number | null;
-}
-
-interface CreateGroupPayload {
-  groupId: string;
-  ledgerVersion: number;
-  eventId: number | null;
-}
 
 interface UserProfilePayload {
   id: string;
@@ -26,14 +20,6 @@ interface UserProfilePayload {
   name: string;
   avatarUrl: string | null;
 }
-function sleep(ms: number): Promise<void> {
-  // Real delay is needed for concurrent RPCs to reach PostgreSQL and serialize
-  // behind the victim's row lock before committing the held deletion transaction.
-  const { promise, resolve } = Promise.withResolvers<void>();
-  setTimeout(resolve, ms);
-  return promise;
-}
-
 
 describe.skipIf(!isIntegrationTestReady)("account deletion race guards", () => {
   const createdGroupIds: string[] = [];
@@ -52,42 +38,28 @@ describe.skipIf(!isIntegrationTestReady)("account deletion race guards", () => {
     const victimClient = authenticateAs(victim);
     const creatorClient = authenticateAs(creator);
 
-    const { groupId } = await createGroup(creator, "Grupo do Link");
+    const groupId = await createKeyedGroup({ owner: creator, accepted: [], name: "Grupo do Link" });
     createdGroupIds.push(groupId);
 
-    const linkRes = await creatorClient.rpc("create_invite_link", {
-      p_group_id: groupId,
-    });
-    expect(linkRes.error).toBeNull();
-    const linkData = linkRes.data as InviteLinkPayload | null;
-    const inviteToken = linkData?.token ?? "";
-    expect(inviteToken).toBeTruthy();
+    const { args: link } = await linkArgs(creator, groupId);
+    const { token } = await rpcDecoded(creatorClient, "create_invite_link", link, decodeInviteLink);
+    expect(token).toBeTruthy();
+    const create = await createGroupArgs(victim, "Ghost Group");
+    const databaseUrl = process.env.SUPABASE_DB_URL;
+    if (!databaseUrl) throw new Error("SUPABASE_DB_URL is required");
+    const { contention } = await forceLockContentionRace(databaseUrl, {
+      lockSql: "SELECT public.delete_account($1)",
+      lockParams: [victim.id],
+      queryContains: ["update_profile", "create_group", "join_via_link"],
+      expectedRacers: 3,
+    }, () => Promise.all([
+      expect(expectRpcError(victimClient.rpc("update_profile", { p_name: "Ghost Name" }))).resolves.toBe("account_deleted"),
+      expectMembershipDenied(() => victimClient.rpc("create_group", create), "account_deleted", create.p_group_id),
+      expectMembershipDenied(() => victimClient.rpc("join_via_link", { p_token: token }), "account_deleted", groupId),
+    ]));
+    expect(contention.observed).toBe(true);
 
     await withPg(async (pg) => {
-      await pg.query("BEGIN");
-      await pg.query("SELECT public.delete_account($1)", [victim.id]);
-
-      // While held open, invoke mutating RPCs as the victim
-      const updatePromise = victimClient.rpc("update_profile", {
-        p_name: "Ghost Name",
-      });
-      const groupPromise = victimClient.rpc("create_group", {
-        p_name: "Ghost Group",
-        p_member_ids: [],
-      });
-      const joinPromise = victimClient.rpc("join_via_link", {
-        p_token: inviteToken,
-      });
-
-      // Small delay ensuring RPC calls have started and blocked behind the victim's row lock
-      await sleep(100);
-
-      await pg.query("COMMIT");
-
-      await expect(expectRpcError(updatePromise)).resolves.toBe("account_deleted");
-      await expect(expectRpcError(groupPromise)).resolves.toBe("account_deleted");
-      await expect(expectRpcError(joinPromise)).resolves.toBe("account_deleted");
-
       const userRes = await pg.query<{
         name: string;
         handle: string;
@@ -114,10 +86,7 @@ describe.skipIf(!isIntegrationTestReady)("account deletion race guards", () => {
 
   it("repairs a seeded ghost account when delete_account is retried", async () => {
     const [ghostUser, groupHost] = await createTestUsers(2);
-    const { groupId: freshGroupId } = await createGroup(
-      groupHost,
-      "Grupo de Teste Ghost",
-    );
+    const freshGroupId = await createKeyedGroup({ owner: groupHost, accepted: [], name: "Grupo de Teste Ghost" });
     createdGroupIds.push(freshGroupId);
 
     await withPg(async (pg) => {
@@ -203,15 +172,9 @@ describe.skipIf(!isIntegrationTestReady)("account deletion race guards", () => {
     expect(updated?.id).toBe(liveUser.id);
     expect(updated?.name).toBe("Usuario Live Atualizado");
 
-    const groupRes = await client.rpc("create_group", {
-      p_name: "Grupo Valido Sem Erro",
-      p_member_ids: [],
-    });
-    expect(groupRes.error).toBeNull();
-    const groupData = groupRes.data as CreateGroupPayload | null;
-    expect(groupData?.groupId).toBeDefined();
-    if (groupData?.groupId) {
-      createdGroupIds.push(groupData.groupId);
-    }
+    const { groupId } = await rpcDecoded(client, "create_group",
+      await createGroupArgs(liveUser, "Grupo Valido Sem Erro"), decodeMutationAck);
+    expect(groupId).toBeDefined();
+    createdGroupIds.push(groupId);
   });
 });
