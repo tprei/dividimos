@@ -264,10 +264,10 @@ export default function PrivacyPage() {
           </p>
           <p className="mt-2">
             Para excluir sua conta do Dividimos, entre no app, abra Configurações e toque em
-            “Excluir sua conta do Dividimos”. Antes, seus saldos precisam estar zerados em todos os
-            grupos, tanto o que você deve quanto o que tem a receber, inclusive em conversas e em
-            grupos de que você já saiu. Se houver pendências, o app mostra quais grupos precisam de
-            acerto. Se não conseguir resolver uma pendência, fale com a gente.
+            “Excluir sua conta do Dividimos”. Antes, o app mostra os grupos em que você tem saldo em
+            aberto ou em que não deu para conferir o saldo, e pede uma segunda confirmação. Esses
+            saldos continuam no histórico das outras pessoas, que não vão conseguir acertar com você
+            pelo app. Se tiver dúvida sobre uma pendência, fale com a gente.
           </p>
           <p className="mt-2">
             Na exclusão, seu nome passa a aparecer como “Conta excluída”. Seu e-mail, o endereço da

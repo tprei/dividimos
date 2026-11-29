@@ -125,10 +125,6 @@ function SettingsPageContent() {
         router.replace("/excluir-conta?excluida=1");
         return;
       }
-      if (result.code === "outstanding_balance") {
-        setDeletionState({ status: "blocked", groups: result.groups });
-        return;
-      }
       if (result.code === "auth_delete_failed") {
         setDeletionState({
           status: "error",
