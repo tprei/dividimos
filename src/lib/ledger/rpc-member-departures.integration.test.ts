@@ -83,6 +83,27 @@ function departureCount(groupId: string, userId: string): Promise<number> {
   });
 }
 
+type GroupEventRow = {
+  kind: string;
+  actor_id: string | null;
+  subject_user_id: string | null;
+  expense_id: string | null;
+  settlement_id: string | null;
+  ledger_expense_id: string | null;
+  ledger_settlement_id: string | null;
+  ledger_seq: string | null;
+};
+
+function groupEventRows(groupId: string, kind: string): Promise<GroupEventRow[]> {
+  return withPg(async (pg) => {
+    const { rows } = await pg.query<GroupEventRow>(
+      "SELECT kind, actor_id, subject_user_id, expense_id, settlement_id, ledger_expense_id, ledger_settlement_id, ledger_seq FROM public.group_events WHERE group_id = $1 AND kind = $2",
+      [groupId, kind],
+    );
+    return rows;
+  });
+}
+
 async function expenseState(
   expenseId: string,
 ): Promise<{ status: string; deleted_by: string | null; declined_user_ids: string[]; current_version_no: number } | undefined> {
@@ -430,6 +451,31 @@ describe.skipIf(!isIntegrationTestReady)(
           p_user_id: removed.id,
         });
         expect(await departureCount(removedGroupId, removed.id)).toBe(1);
+
+        expect(await groupEventRows(leftGroupId, "member_left")).toEqual([
+          {
+            kind: "member_left",
+            actor_id: leaver.id,
+            subject_user_id: leaver.id,
+            expense_id: null,
+            settlement_id: null,
+            ledger_expense_id: null,
+            ledger_settlement_id: null,
+            ledger_seq: null,
+          },
+        ]);
+        expect(await groupEventRows(removedGroupId, "member_removed")).toEqual([
+          {
+            kind: "member_removed",
+            actor_id: remover.id,
+            subject_user_id: removed.id,
+            expense_id: null,
+            settlement_id: null,
+            ledger_expense_id: null,
+            ledger_settlement_id: null,
+            ledger_seq: null,
+          },
+        ]);
       });
     });
   },
