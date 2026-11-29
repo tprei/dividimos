@@ -32,6 +32,7 @@ import { ledgerErrorMessage } from "@/lib/sync/errors";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { SelectField } from "@/components/ui/select-field";
+import { AccountSecuritySection } from "@/components/settings/account-security-section";
 import { BlockedUsersSettings } from "@/components/settings/blocked-users-settings";
 import { LinkedAccountsSettings } from "@/components/settings/linked-accounts-settings";
 import { Separator } from "@/components/ui/separator";
@@ -321,6 +322,8 @@ function SettingsPageContent() {
       </motion.div>
 
       <LinkedAccountsSettings key={`linked-${me.id}`} />
+
+      <AccountSecuritySection key={`security-${me.id}`} user={me} />
 
       <BlockedUsersSettings key={me.id} />
 
