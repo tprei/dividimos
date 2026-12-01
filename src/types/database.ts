@@ -3450,6 +3450,13 @@ export type Database = {
         }
         Returns: Json
       }
+      retire_closed_bot_group: {
+        Args: {
+          p_group_id: string
+          p_expected_ledger_version: number
+        }
+        Returns: boolean
+      }
       reveal_device_approval: {
         Args: {
           p_request_id: string

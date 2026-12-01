@@ -1,5 +1,7 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { SeedHelper, type SeededUser } from "../e2e/seed-helper";
+import { openE2eeActor, type E2eeActor } from "../src/test/e2ee-actor";
+import { botClient } from "./actors";
 import { decodeGroupSnapshot } from "../src/lib/ledger/decode";
 import { transfersFromBalances } from "../src/lib/ledger/transfers";
 import { note } from "./diary";
@@ -28,6 +30,8 @@ export const MAX_ACTIVE_BOT_EXPENSES = 60;
 // showing up in his app. Override with AMBIENT_OWNER_HANDLE, or set it empty
 // to keep every bot group private.
 export const OWNER_HANDLE = process.env.AMBIENT_OWNER_HANDLE ?? "tprei";
+export const JOURNEY_GROUP_PREFIX = "Jornada dos bots";
+export const TRIP_GROUP_PREFIX = "Viagem dos bots";
 
 export interface Troupe {
   env: AmbientEnv;
@@ -35,6 +39,7 @@ export interface Troupe {
   seed: SeedHelper;
   bots: SeededUser[];
   groupId: string;
+  actorFor(userId: string): Promise<E2eeActor>;
 }
 
 interface ActiveExpense {
@@ -164,6 +169,7 @@ export async function sweepBotGroups(troupe: Troupe): Promise<SweptHistory> {
     .from("groups")
     .select("id,group_members!inner(user_id)")
     .in("creator_id", botIds)
+    .is("current_epoch", null)
     .returns<{ id: string }[]>();
   if (error) {
     throw new Error(`ambient: list bot groups failed: ${error.message}`);
@@ -405,7 +411,18 @@ export async function ensureTroupe(): Promise<Troupe> {
     }
   }
 
-  const troupe: Troupe = { env, admin, seed, bots, groupId };
+  const byId = new Map(bots.map((bot) => [bot.id, bot]));
+  const actors = new Map<string, Promise<E2eeActor>>();
+  function actorFor(userId: string): Promise<E2eeActor> {
+    const bot = byId.get(userId);
+    if (!bot) throw new Error(`ambient: ${userId} is not a troupe bot`);
+    const existing = actors.get(userId);
+    if (existing) return existing;
+    const opened = openE2eeActor({ userId, client: botClient(env, bot.accessToken), seed: env.botKeySeed });
+    actors.set(userId, opened);
+    return opened;
+  }
+  const troupe: Troupe = { env, admin, seed, bots, groupId, actorFor };
 
   const owner = await syncOwnerMembership(troupe, groupId);
   if (owner === "joined") {

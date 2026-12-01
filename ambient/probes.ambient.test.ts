@@ -1,10 +1,22 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { readAmbientEnv } from "./env";
 
 const env = readAmbientEnv();
+const loopback = ["localhost", "127.0.0.1", "[::1]"].includes(new URL(env.baseUrl).hostname);
+
+describe("ambient actor configuration", () => {
+  it.each([undefined, "not-base64url"])("rejects a missing or malformed seed", (seed) => {
+    vi.stubEnv("AMBIENT_BOT_KEY_SEED", seed);
+    try {
+      expect(readAmbientEnv).toThrow(/AMBIENT_BOT_KEY_SEED/);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+});
 
 describe("production probes", () => {
-  it("serves the app with the production supabase ref", async () => {
+  it("serves the app with the configured supabase instance", async () => {
     const res = await fetch(`${env.baseUrl}/auth`);
     expect(res.status).toBe(200);
 
@@ -20,11 +32,11 @@ describe("production probes", () => {
     ).join("\n");
     // The client bundle must embed the live Supabase ref; a deploy still
     // pointing at the retired project ref must fail this probe.
-    expect(chunks).toContain(env.supabaseRef);
+    expect(chunks).toContain(loopback ? env.supabaseUrl : env.supabaseRef);
     expect(chunks).not.toContain("yqhsqkrxgafrifephppa");
   });
 
-  it("gets the /auth/popup redirect accepted by google", async () => {
+  it.skipIf(loopback)("gets the /auth/popup redirect accepted by google", async () => {
     const url = `https://accounts.google.com/o/oauth2/v2/auth?client_id=${env.googleClientId}&redirect_uri=${encodeURIComponent(`${env.baseUrl}/auth/popup`)}&response_type=id_token&scope=openid%20email%20profile&nonce=probe`;
     const res = await fetch(url, { redirect: "manual" });
     expect(res.status).toBeLessThan(400);

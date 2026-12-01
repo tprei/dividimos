@@ -1140,6 +1140,11 @@
       "anon": false,
       "authenticated": true,
       "note": "Authenticated onboarding with the same handle/name/race guards as complete_onboarding; stores the own ciphertext atomically and never clears a saved key on skip."
+    },
+    "public.retire_closed_bot_group(p_group_id uuid, p_expected_ledger_version bigint)": {
+      "anon": false,
+      "authenticated": false,
+      "note": "Only the ambient service may retire closed bot-only groups at the revision independently checked by its actors."
     }
   }
 }

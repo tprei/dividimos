@@ -1,9 +1,12 @@
+import { fromBase64Url, toBase64Url } from "../src/lib/e2ee/bytes";
+
 export interface AmbientEnv {
   supabaseUrl: string;
   supabaseRef: string;
   anonKey: string;
   serviceRoleKey: string;
   jwtSecret: string;
+  botKeySeed: Uint8Array;
   baseUrl: string;
   googleClientId: string;
 }
@@ -13,6 +16,7 @@ const NAMES = [
   "AMBIENT_SUPABASE_ANON_KEY",
   "AMBIENT_SUPABASE_SERVICE_ROLE_KEY",
   "AMBIENT_SUPABASE_JWT_SECRET",
+  "AMBIENT_BOT_KEY_SEED",
   "AMBIENT_BASE_URL",
   "AMBIENT_GOOGLE_CLIENT_ID",
 ] as const;
@@ -34,6 +38,11 @@ export function readAmbientEnv(): AmbientEnv {
   const supabaseUrl = process.env.AMBIENT_SUPABASE_URL!.replace(/\/$/, "");
   const baseUrl = process.env.AMBIENT_BASE_URL!.replace(/\/$/, "");
   const supabaseRef = new URL(supabaseUrl).hostname.split(".")[0];
+  const encodedSeed = process.env.AMBIENT_BOT_KEY_SEED ?? "";
+  const botKeySeed = /^[A-Za-z0-9_-]{43}$/.test(encodedSeed) ? fromBase64Url(encodedSeed) : new Uint8Array();
+  if (botKeySeed.length !== 32 || toBase64Url(botKeySeed) !== encodedSeed) {
+    throw new Error("ambient: AMBIENT_BOT_KEY_SEED must be 32 bytes encoded as base64url");
+  }
 
   return {
     supabaseUrl,
@@ -41,6 +50,7 @@ export function readAmbientEnv(): AmbientEnv {
     anonKey: process.env.AMBIENT_SUPABASE_ANON_KEY!,
     serviceRoleKey: process.env.AMBIENT_SUPABASE_SERVICE_ROLE_KEY!,
     jwtSecret: process.env.AMBIENT_SUPABASE_JWT_SECRET!,
+    botKeySeed,
     baseUrl,
     googleClientId: process.env.AMBIENT_GOOGLE_CLIENT_ID!,
   };
