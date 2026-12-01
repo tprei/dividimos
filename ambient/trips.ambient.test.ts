@@ -5,12 +5,11 @@ import {
   projectTransfers,
 } from "../src/lib/ledger/model";
 import type { ExpensePayload } from "../src/types/ledger";
-import { ensureTroupe, type Troupe } from "./bots";
+import { ensureTroupe, sweepBotGroups, type Troupe } from "./bots";
 import { TRIPS } from "./trip-scripts";
 import {
   factId,
   findOrStartTrip,
-  leaveSettledTrips,
   pendingSteps,
   runPendingSteps,
   type Trip,
@@ -126,11 +125,13 @@ function simulate(trip: Trip): TripModelContext {
       }
       case "delete": {
         expenseOf(step.targetKey).status = "deleted";
+        expenseOf(step.targetKey).versionNo += 1;
         rebuild();
         break;
       }
       case "restore": {
         expenseOf(step.targetKey).status = "active";
+        expenseOf(step.targetKey).versionNo += 1;
         rebuild();
         break;
       }
@@ -333,6 +334,6 @@ describe("bot trips", () => {
   });
 
   it("leaves settled trips from earlier days behind", async () => {
-    await leaveSettledTrips(troupe, ctx.groupId);
+    await sweepBotGroups(troupe);
   });
 });
