@@ -2,10 +2,13 @@ import type { Page } from "@playwright/test";
 import { test, expect } from "../fixtures";
 
 const LOCKED_GROUP_TITLE = "Aguardando alguém do grupo liberar o acesso";
+const EXPENSE_TITLE = "Conta antes da desconexão";
 
-async function expectGroupHistory(page: Page, groupId: string): Promise<void> {
-  await page.goto(`/app/groups/${groupId}`);
-  await expect(page.getByRole("radiogroup", { name: "Seções do grupo" })).toBeVisible({ timeout: 30000 });
+async function expectGroupHistory(page: Page): Promise<void> {
+  const sections = page.getByRole("radiogroup", { name: "Seções do grupo" });
+  await expect(sections).toBeVisible({ timeout: 30000 });
+  await sections.getByText("Contas", { exact: true }).click();
+  await expect(page.getByText(EXPENSE_TITLE, { exact: true })).toBeVisible({ timeout: 30000 });
   await expect(page.getByText(LOCKED_GROUP_TITLE)).toHaveCount(0);
 }
 
@@ -18,14 +21,15 @@ test.describe("Device security", () => {
     test.setTimeout(150_000);
     const ana = await seed.createUser({ name: "Ana Segura" });
     const group = await seed.createGroup(ana.id, [], "Grupo seguro");
+    await seed.createExpense(group.id, ana.id, [ana.id], { title: EXPENSE_TITLE, totalCents: 2_500 });
     const phone = await seed.createDeviceSession(ana);
     const tablet = await seed.createDeviceSession(ana);
     await seed.registerDevice(phone, "Celular da Ana");
     const tabletDeviceId = await seed.registerDevice(tablet, "Tablet da Ana");
     const { page: tabletPage } = await newSession(tablet);
-    await expectGroupHistory(tabletPage, group.id);
+    await tabletPage.goto(`/app/groups/${group.id}`);
+    await expectGroupHistory(tabletPage);
     const { page } = await newSession(phone);
-    await expectGroupHistory(page, group.id);
 
     await page.goto("/app/settings");
     const section = page.getByRole("region", { name: "Segurança" });
@@ -36,6 +40,7 @@ test.describe("Device security", () => {
     await page.getByRole("button", { name: "Desconectar", exact: true }).click();
     await expect(section.getByText("Tablet da Ana")).toHaveCount(0, { timeout: 30000 });
     await expect(section.getByText("Sem backup")).toBeVisible();
+    await expect(section.getByRole("alert")).toHaveCount(0);
 
     const { error: denied } = await seed.sessionClient(tablet).rpc("list_my_devices");
     expect(denied?.message).toBe("session_revoked");
@@ -55,9 +60,9 @@ test.describe("Device security", () => {
       .eq("recipient_generation", generation);
     expect(wraps).toEqual([{ epoch: 1 }]);
 
-    await expectGroupHistory(page, group.id);
+    await page.goto(`/app/groups/${group.id}`);
+    await expectGroupHistory(page);
     await page.reload();
-    await expect(page.getByRole("radiogroup", { name: "Seções do grupo" })).toBeVisible({ timeout: 30000 });
-    await expect(page.getByText(LOCKED_GROUP_TITLE)).toHaveCount(0);
+    await expectGroupHistory(page);
   });
 });

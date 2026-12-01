@@ -183,6 +183,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // alone proves nothing: it may belong to a previous account or a read that
   // never succeeded.
   const knownGood = me !== null && lastBootstrappedAccountId === me.id;
+  const readyAccountId = hydrated && bootstrapStatus === "ready" && knownGood ? lastBootstrappedAccountId : null;
   const notificationTapsOpen = useAppStore(selectNotificationTapsOpen);
 
   const [retrying, setRetrying] = useState(false);
@@ -296,6 +297,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       .catch(reportBootstrapError);
     return attachVisibilityRefresh(reportBootstrapError);
   }, [hydrated, reportBootstrapError]);
+
+  useEffect(() => {
+    if (readyAccountId === null || useKeyStore.getState().userId === readyAccountId) return;
+    void ensureAccountKeys(readyAccountId).catch(() => undefined);
+  }, [readyAccountId]);
 
   useEffect(() => {
     if (keyStatus !== "needs_unlock") return;
