@@ -113,6 +113,7 @@ import { haptics } from "@/hooks/use-haptics";
 import { useAppStore } from "@/stores/app-store";
 import { clearHeldNotificationDestination } from "@/lib/push/notification-destination";
 import { LedgerError } from "@/lib/sync/errors";
+import { ensureAccountKeys } from "@/lib/sync/keys";
 import type { GroupSnapshot, Me } from "@/types/ledger";
 import { AppShell } from "./app-shell";
 import { ScreenHeader } from "@/components/shared/screen-header";
@@ -258,6 +259,20 @@ describe("AppShell hydration & auth lifecycle", () => {
     expect(mockRunBootstrap).toHaveBeenCalledTimes(1);
     expect(mockAttachVisibilityRefresh).toHaveBeenCalledTimes(1);
     rehydrate.mockRestore();
+  });
+
+  it("starts account keys when cold bootstrap commits the first profile", async () => {
+    useAppStore.setState({ hydrated: true });
+    render(<AppShell><div>content</div></AppShell>);
+    expect(ensureAccountKeys).not.toHaveBeenCalled();
+
+    await act(async () => {
+      useAppStore.setState({ me: mockMe, bootstrapStatus: "ready", lastBootstrappedAccountId: mockMe.id });
+    });
+
+    expect(ensureAccountKeys).toHaveBeenCalledExactlyOnceWith(mockMe.id);
+    expect(mockRunBootstrap).toHaveBeenCalledTimes(1);
+    expect(mockAttachVisibilityRefresh).toHaveBeenCalledTimes(1);
   });
 
   it("cleans up sync subscriptions on unmount", () => {
