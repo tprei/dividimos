@@ -448,7 +448,7 @@ describe.skipIf(!isIntegrationTestReady)("pix vault", () => {
                 to_regprocedure('public.put_group_pix(uuid, integer, bytea, bytea)') is not null as four_arg,
                 has_function_privilege('anon', 'public.put_group_pix(uuid, integer, bytea, bytea)', 'EXECUTE') as anon,
                 has_function_privilege('authenticated', 'public.put_group_pix(uuid, integer, bytea, bytea)', 'EXECUTE') as authenticated`));
-    expect(grants.rows[0]).toEqual({ three_arg: true, four_arg: true, anon: false, authenticated: true });
+    expect(grants.rows[0]).toEqual({ three_arg: false, four_arg: true, anon: false, authenticated: true });
   });
 
   it.each([
