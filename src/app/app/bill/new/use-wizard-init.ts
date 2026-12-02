@@ -8,7 +8,7 @@ import { ledgerErrorMessage } from "@/lib/sync/errors";
 import { useAppStore } from "@/stores/app-store";
 import { selectCreatePending, useBillStore } from "@/stores/bill-store";
 import { getDraftOwner, setDraftOwner } from "@/lib/bill-draft-isolation";
-import type { ExpenseDetail, Me, UserProfile } from "@/types/ledger";
+import type { ExpenseDetail, ExpenseReadHealth, Me, UserProfile } from "@/types/ledger";
 import type { ExpenseType, User } from "@/types";
 import type { Step, WizardModes } from "./wizard-modes";
 import { writeDraftIntent } from "@/lib/draft-intent";
@@ -200,7 +200,7 @@ export function useWizardInit({
     const editId = modes.editExpenseId;
     if (!editId || !me || editLoadedRef.current || selectCreatePending(useBillStore.getState())) return;
 
-    const hydrate = (detail: ExpenseDetail) => {
+    const hydrate = (detail: ExpenseDetail, health: ExpenseReadHealth) => {
       editLoadedRef.current = true;
       const snapshot = useAppStore.getState().groups[detail.expense.groupId];
       const billStore = useBillStore.getState();
@@ -208,10 +208,12 @@ export function useWizardInit({
       billStore.hydrateFromDetail(detail, snapshot?.members ?? []);
 
       const hydrated = useBillStore.getState();
+      // Pin the last recorded version: the write path checks against it. The shown
+      // version can be older when the newest recorded version is invalid.
       writeDraftIntent({
         kind: "edit",
         expenseId: editId,
-        expectedVersionNo: detail.expense.currentVersionNo,
+        expectedVersionNo: health.lastRecordedVersionNo,
         draftKey: hydrated.draftKey,
       });
       onSetIsEditing(true);
@@ -228,16 +230,23 @@ export function useWizardInit({
       }
     };
 
-    const cached = useAppStore.getState().expenseDetails[editId];
-    if (cached) {
-      hydrate(cached);
+    const cachedDetail = useAppStore.getState().expenseDetails[editId];
+    const cachedHealth = useAppStore.getState().expenseHealth[editId];
+    // List reads update health without its detail; trust the cache only when both name the same version.
+    if (
+      cachedDetail &&
+      cachedHealth &&
+      cachedHealth.lastRecordedVersionNo === cachedDetail.expense.currentVersionNo
+    ) {
+      hydrate(cachedDetail, cachedHealth);
       return;
     }
 
     void refreshExpense(editId)
       .then(() => {
         const detail = useAppStore.getState().expenseDetails[editId];
-        if (detail) hydrate(detail);
+        const health = useAppStore.getState().expenseHealth[editId];
+        if (detail && health) hydrate(detail, health);
       })
       .catch((e) => {
         toast.error(ledgerErrorMessage(e));
