@@ -19,7 +19,7 @@ import type {
   ExpenseHeader, ExpensePayload, GroupLedgerMetadata, Me, UserProfile,
 } from "@/types/ledger";
 import { rpc } from "./client";
-import { createExpense, deleteExpense, editExpense } from "./encrypted-expense-mutations";
+import { createExpense, deleteExpense, editExpense, restoreExpense } from "./encrypted-expense-mutations";
 import { refreshLedgerProjection } from "./encrypted-ledger-refresh";
 import * as ledgerRefresh from "./encrypted-ledger-refresh";
 import { recordSettlement, voidSettlement } from "./encrypted-settlement-mutations";
@@ -846,6 +846,107 @@ describe("encrypted mutations under interleaved responses", () => {
     expect(useAppStore.getState().expenses[draftId]).toBeUndefined();
     expect(useAppStore.getState().expenses[peerId]).toMatchObject({ versionNo: 1, totalCents: 40_000 });
     expect(useAppStore.getState().expenses[expenseId]).toMatchObject({ versionNo: 1 });
+    expect(useAppStore.getState().groups[groupId]?.balances).toEqual(balancesOf(expected));
+    expect(optimisticLedgerState(expected)).toBe(expected);
+  });
+
+  it("flips status and balances on delete and restore", async () => {
+    runSeq += 1;
+    const groupId = uuid(2, runSeq);
+    const expenseId = uuid(3, runSeq);
+    const server = await seedServer({ groupId, expenseId });
+    await startSession(server);
+    const confirmed = await foldServer(server);
+    expect(useAppStore.getState().groups[groupId]?.balances).toEqual(balancesOf(confirmed));
+
+    await deleteExpense(expenseId);
+    await awaitProjectionRefreshes();
+    expect(useAppStore.getState().expenses[expenseId]?.status).toBe("deleted");
+    const deletedBalances = useAppStore.getState().groups[groupId]?.balances;
+    expect(deletedBalances).toEqual(balancesOf(await foldServer(server)));
+    expect(deletedBalances).not.toEqual(balancesOf(confirmed));
+
+    await restoreExpense(expenseId);
+    await awaitProjectionRefreshes();
+    expect(useAppStore.getState().expenses[expenseId]?.status).toBe("active");
+    expect(useAppStore.getState().groups[groupId]?.balances).toEqual(balancesOf(confirmed));
+  });
+
+  it("shows a pending delete as deleted with recomputed balances and attributes the confirmed delete to the viewer", async () => {
+    runSeq += 1;
+    const groupId = uuid(2, runSeq);
+    const expenseId = uuid(3, runSeq);
+    const server = await seedServer({ groupId, expenseId });
+    await startSession(server);
+    const held = Promise.withResolvers<void>();
+    let holdNext = true;
+    bindServer(server, {
+      actorId: ME_ID,
+      onRpc: async (fn) => {
+        if (fn !== "append_expense_version" || !holdNext) return;
+        holdNext = false;
+        await held.promise;
+      },
+    });
+
+    const pending = deleteExpense(expenseId);
+    await vi.waitUntil(() => useAppStore.getState().expenses[expenseId]?.status === "deleted");
+    expect(useAppStore.getState().groups[groupId]?.balances).toEqual(balancesOf(optimisticLedgerState(await foldServer(server))));
+
+    held.resolve();
+    await expect(pending).resolves.toMatchObject({ versionNo: 2 });
+    await awaitProjectionRefreshes();
+    await vi.waitUntil(() => useAppStore.getState().expenseDetails[expenseId]?.expense.deletedBy === ME_ID);
+    expect(useAppStore.getState().expenseDetails[expenseId]?.expense).toMatchObject({
+      status: "deleted",
+      deletedBy: ME_ID,
+      deletedAt: expect.any(String),
+    });
+    const expected = await foldServer(server);
+    expect(useAppStore.getState().groups[groupId]?.balances).toEqual(balancesOf(expected));
+    expect(optimisticLedgerState(expected)).toBe(expected);
+  });
+
+  it("restores the confirmed deletion when a refused restore rolls back, and leaves a survivor untouched", async () => {
+    runSeq += 1;
+    const groupId = uuid(2, runSeq);
+    const expenseId = uuid(3, runSeq);
+    const survivorId = uuid(5, runSeq);
+    const server = await seedServer({ groupId, expenseId });
+    await startSession(server);
+    await deleteExpense(expenseId);
+    await awaitProjectionRefreshes();
+    await vi.waitUntil(() => useAppStore.getState().expenseDetails[expenseId]?.expense.deletedBy === ME_ID);
+    await createExpense({ groupId, clientId: survivorId, header: headerFor(40_000), payload: payloadFor(40_000) });
+    await awaitProjectionRefreshes();
+    const confirmedSummary = useAppStore.getState().expenses[expenseId];
+    const confirmedDetail = useAppStore.getState().expenseDetails[expenseId];
+    const confirmedBalances = useAppStore.getState().groups[groupId]?.balances;
+    expect(confirmedBalances).toEqual(balancesOf(await foldServer(server)));
+
+    const held = Promise.withResolvers<void>();
+    let holdNext = true;
+    bindServer(server, {
+      actorId: ME_ID,
+      onRpc: async (fn) => {
+        if (fn !== "append_expense_version" || !holdNext) return;
+        holdNext = false;
+        await held.promise;
+        throw new LedgerError("network");
+      },
+    });
+
+    const refused = restoreExpense(expenseId);
+    await vi.waitUntil(() => useAppStore.getState().expenses[expenseId]?.status === "active");
+    expect(useAppStore.getState().groups[groupId]?.balances).not.toEqual(confirmedBalances);
+
+    held.resolve();
+    await expect(refused).rejects.toMatchObject({ code: "network" });
+    await awaitProjectionRefreshes();
+    const expected = await foldServer(server);
+    expect(useAppStore.getState().expenses[expenseId]).toEqual(confirmedSummary);
+    expect(useAppStore.getState().expenseDetails[expenseId]).toEqual(confirmedDetail);
+    expect(useAppStore.getState().expenses[survivorId]).toMatchObject({ versionNo: 1, totalCents: 40_000 });
     expect(useAppStore.getState().groups[groupId]?.balances).toEqual(balancesOf(expected));
     expect(optimisticLedgerState(expected)).toBe(expected);
   });
