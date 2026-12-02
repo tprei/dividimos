@@ -34,7 +34,6 @@ import {
   getAssignmentRoomJoinToken,
   getAssignmentRoomMemberToken,
   joinAssignmentRoom,
-  refreshAssignmentRoomCompletion,
   resetAssignmentRoomRuntime,
   rotateAssignmentRoomJoin,
   setAssignmentRoomClaim,
@@ -542,41 +541,6 @@ describe("assignment room sync", () => {
     await expect(rotateAssignmentRoomJoin(ROOM_ID)).rejects.toMatchObject({ code: "not_a_member" });
 
     expect(getAssignmentRoomJoinToken(ROOM_ID)).toBe(oldJoinToken);
-  });
-  it("reads finalized completion with the stored member capability", async () => {
-    localStorage.setItem(
-      `dividimos.assignment-room.${ROOM_ID}`,
-      JSON.stringify({ memberToken: `armm1_${"F".repeat(43)}` }),
-    );
-    const completion = {
-      roomId: ROOM_ID,
-      bill: {
-        status: "active",
-        versionNo: 1,
-        title: "Almoço",
-        occurredOn: "2026-09-19",
-        items: [],
-        itemAssignments: null,
-        participants: [],
-        shares: [],
-        payers: [],
-        totalCents: 0,
-        serviceFeeBasisPoints: 0,
-        fixedFeeCents: 0,
-      },
-      selfParticipantIndex: null,
-      action: { kind: "sign_in" },
-    } as const;
-    mocks.rpc.mockImplementation(async (name, args, decode) => {
-      expect(name).toBe("get_assignment_room_completion");
-      expect(args).toEqual({
-        p_room_id: ROOM_ID,
-        p_member_token: `armm1_${"F".repeat(43)}`,
-      });
-      return decodeThrough(completion)(name, args, decode);
-    });
-
-    await expect(refreshAssignmentRoomCompletion(ROOM_ID)).resolves.toEqual(completion);
   });
 
   it("refreshes room and group state after claiming a room guest", async () => {

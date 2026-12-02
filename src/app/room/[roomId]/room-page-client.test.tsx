@@ -2,7 +2,12 @@ import { StrictMode } from "react";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { AssignmentBillBreakdown, AssignmentRoomView } from "@/types/assignment-room";
+import type {
+  AssignmentBillBreakdown,
+  AssignmentRoomCompletion,
+  AssignmentRoomCompletionAction,
+  AssignmentRoomView,
+} from "@/types/assignment-room";
 
 const mocks = vi.hoisted(() => ({
   rehydrate: vi.fn(() => Promise.resolve()),
@@ -284,17 +289,12 @@ function completionBill(): AssignmentBillBreakdown {
     fixedFeeCents: 0,
   };
 }
-function finalizedGuestView(): AssignmentRoomView {
+function finalizedGuestWithSnapshotBill(): AssignmentRoomView {
   const base = roomView("participant", "finalized");
   return { ...base, room: { ...base.room, currentBill: completionBill() } };
 }
-function signInCompletion() {
-  return {
-    roomId: ROOM_ID,
-    bill: completionBill(),
-    selfParticipantIndex: 0,
-    action: { kind: "sign_in" as const },
-  };
+function decryptedCompletion(action: AssignmentRoomCompletionAction): AssignmentRoomCompletion {
+  return { roomId: ROOM_ID, bill: completionBill(), selfParticipantIndex: 0, action };
 }
 
 
@@ -450,16 +450,11 @@ describe("RoomPageClient", () => {
       useAssignmentRoomStore.getState().install(roomView("host", "finalized"));
       useAssignmentRoomStore.getState().setConnected(ROOM_ID, true);
     });
-    mocks.refreshCompletion.mockResolvedValue({
-      roomId: ROOM_ID,
-      bill: completionBill(),
-      selfParticipantIndex: 0,
-      action: {
-        kind: "view_expense",
-        expenseId: "00000000-0000-4000-8000-000000000004",
-        groupId: "00000000-0000-4000-8000-000000000005",
-      },
-    });
+    mocks.refreshCompletion.mockResolvedValue(decryptedCompletion({
+      kind: "view_expense",
+      expenseId: "00000000-0000-4000-8000-000000000004",
+      groupId: "00000000-0000-4000-8000-000000000005",
+    }));
 
     render(<RoomPageClient roomId={ROOM_ID} />);
 
@@ -476,16 +471,11 @@ describe("RoomPageClient", () => {
       useAssignmentRoomStore.getState().install(roomView("host", "finalized"));
       useAssignmentRoomStore.getState().setConnected(ROOM_ID, true);
     });
-    mocks.refreshCompletion.mockResolvedValue({
-      roomId: ROOM_ID,
-      bill: completionBill(),
-      selfParticipantIndex: 0,
-      action: {
-        kind: "accept_invitation",
-        expenseId: "00000000-0000-4000-8000-000000000006",
-        groupId: "00000000-0000-4000-8000-000000000007",
-      },
-    });
+    mocks.refreshCompletion.mockResolvedValue(decryptedCompletion({
+      kind: "accept_invitation",
+      expenseId: "00000000-0000-4000-8000-000000000006",
+      groupId: "00000000-0000-4000-8000-000000000007",
+    }));
     mocks.acceptInvitation.mockResolvedValue(undefined);
 
     render(<RoomPageClient roomId={ROOM_ID} />);
@@ -509,22 +499,12 @@ describe("RoomPageClient", () => {
     });
     const expenseId = "00000000-0000-4000-8000-000000000008";
     mocks.refreshCompletion
-      .mockResolvedValueOnce({
-        roomId: ROOM_ID,
-        bill: completionBill(),
-        selfParticipantIndex: 0,
-        action: { kind: "claim_guest" },
-      })
-      .mockResolvedValueOnce({
-        roomId: ROOM_ID,
-        bill: completionBill(),
-        selfParticipantIndex: 0,
-        action: {
-          kind: "view_expense",
-          expenseId,
-          groupId: "00000000-0000-4000-8000-000000000009",
-        },
-      });
+      .mockResolvedValueOnce(decryptedCompletion({ kind: "claim_guest" }))
+      .mockResolvedValueOnce(decryptedCompletion({
+        kind: "view_expense",
+        expenseId,
+        groupId: "00000000-0000-4000-8000-000000000009",
+      }));
     mocks.claimGuest.mockResolvedValue({ expenseId });
 
     render(<RoomPageClient roomId={ROOM_ID} />);
@@ -541,12 +521,12 @@ describe("RoomPageClient", () => {
   it("offers a retry when the guest's completion read fails and shows the sign-in action after it succeeds", async () => {
     mocks.memberToken = `armm1_${"B".repeat(43)}`;
     mocks.refresh.mockImplementation(async () => {
-      useAssignmentRoomStore.getState().install(finalizedGuestView());
+      useAssignmentRoomStore.getState().install(roomView("participant", "finalized"));
       useAssignmentRoomStore.getState().setConnected(ROOM_ID, true);
     });
     mocks.refreshCompletion
       .mockRejectedValueOnce(new LedgerError("network"))
-      .mockResolvedValueOnce(signInCompletion());
+      .mockResolvedValueOnce(decryptedCompletion({ kind: "sign_in" }));
 
     render(<RoomPageClient roomId={ROOM_ID} />);
 
@@ -563,12 +543,12 @@ describe("RoomPageClient", () => {
   it("retries a failed completion read when the guest returns to the tab", async () => {
     mocks.memberToken = `armm1_${"B".repeat(43)}`;
     mocks.refresh.mockImplementation(async () => {
-      useAssignmentRoomStore.getState().install(finalizedGuestView());
+      useAssignmentRoomStore.getState().install(roomView("participant", "finalized"));
       useAssignmentRoomStore.getState().setConnected(ROOM_ID, true);
     });
     mocks.refreshCompletion
       .mockRejectedValueOnce(new LedgerError("network"))
-      .mockResolvedValueOnce(signInCompletion());
+      .mockResolvedValueOnce(decryptedCompletion({ kind: "sign_in" }));
 
     render(<RoomPageClient roomId={ROOM_ID} />);
 
@@ -586,10 +566,10 @@ describe("RoomPageClient", () => {
   it("starts one retry when the guest comes back online and to the tab", async () => {
     mocks.memberToken = `armm1_${"B".repeat(43)}`;
     mocks.refresh.mockImplementation(async () => {
-      useAssignmentRoomStore.getState().install(finalizedGuestView());
+      useAssignmentRoomStore.getState().install(roomView("participant", "finalized"));
       useAssignmentRoomStore.getState().setConnected(ROOM_ID, true);
     });
-    const retry = Promise.withResolvers<ReturnType<typeof signInCompletion>>();
+    const retry = Promise.withResolvers<AssignmentRoomCompletion>();
     mocks.refreshCompletion
       .mockRejectedValueOnce(new LedgerError("network"))
       .mockReturnValueOnce(retry.promise);
@@ -606,7 +586,7 @@ describe("RoomPageClient", () => {
     expect(mocks.refreshCompletion).toHaveBeenCalledTimes(2);
 
     await act(async () => {
-      retry.resolve(signInCompletion());
+      retry.resolve(decryptedCompletion({ kind: "sign_in" }));
     });
     expect(
       await screen.findByRole("button", { name: "Entrar para vincular minha parte" }),
@@ -616,11 +596,11 @@ describe("RoomPageClient", () => {
   it("keeps the working action when a later completion refetch fails", async () => {
     mocks.memberToken = `armm1_${"B".repeat(43)}`;
     mocks.refresh.mockImplementation(async () => {
-      useAssignmentRoomStore.getState().install(finalizedGuestView());
+      useAssignmentRoomStore.getState().install(roomView("participant", "finalized"));
       useAssignmentRoomStore.getState().setConnected(ROOM_ID, true);
     });
     mocks.refreshCompletion
-      .mockResolvedValueOnce(signInCompletion())
+      .mockResolvedValueOnce(decryptedCompletion({ kind: "sign_in" }))
       .mockRejectedValueOnce(new LedgerError("network"));
 
     render(<RoomPageClient roomId={ROOM_ID} />);
@@ -628,7 +608,7 @@ describe("RoomPageClient", () => {
     const signIn = "Entrar para vincular minha parte";
     expect(await screen.findByRole("button", { name: signIn })).toBeInTheDocument();
     act(() => {
-      const current = finalizedGuestView();
+      const current = roomView("participant", "finalized");
       useAssignmentRoomStore.getState().install({
         ...current,
         room: { ...current.room, revision: current.room.revision + 1 },
@@ -638,6 +618,65 @@ describe("RoomPageClient", () => {
     expect(await screen.findByRole("alert")).toBeInTheDocument();
     expect(mocks.refreshCompletion).toHaveBeenCalledTimes(2);
     expect(screen.getByRole("button", { name: signIn })).toBeInTheDocument();
+  });
+
+  it("keeps a snapshot bill hidden until the decrypted completion arrives", async () => {
+    mocks.memberToken = `armm1_${"B".repeat(43)}`;
+    mocks.refresh.mockImplementation(async () => {
+      useAssignmentRoomStore.getState().install(finalizedGuestWithSnapshotBill());
+      useAssignmentRoomStore.getState().setConnected(ROOM_ID, true);
+    });
+    mocks.refreshCompletion.mockReturnValue(new Promise(() => undefined));
+
+    render(<RoomPageClient roomId={ROOM_ID} />);
+
+    await waitFor(() => {
+      expect(mocks.refreshCompletion).toHaveBeenCalled();
+    });
+    expect(screen.getByText("Carregando sala...")).toBeInTheDocument();
+    expect(screen.queryByText("Conta registrada")).not.toBeInTheDocument();
+    expect(screen.queryByText("participant:finalized")).not.toBeInTheDocument();
+  });
+
+  it("shows a retry instead of a snapshot bill when the decrypted completion read fails", async () => {
+    mocks.memberToken = `armm1_${"B".repeat(43)}`;
+    mocks.refresh.mockImplementation(async () => {
+      useAssignmentRoomStore.getState().install(finalizedGuestWithSnapshotBill());
+      useAssignmentRoomStore.getState().setConnected(ROOM_ID, true);
+    });
+    mocks.refreshCompletion.mockRejectedValue(new LedgerError("network"));
+
+    render(<RoomPageClient roomId={ROOM_ID} />);
+
+    expect(await screen.findByRole("button", { name: "Tentar de novo" })).toBeInTheDocument();
+    expect(screen.queryByText("Conta registrada")).not.toBeInTheDocument();
+    expect(screen.queryByText("participant:finalized")).not.toBeInTheDocument();
+  });
+
+  it("does not show the previous room's completion after switching to another finalized room", async () => {
+    const OTHER_ROOM_ID = "00000000-0000-4000-8000-000000000009";
+    mocks.memberToken = `armm1_${"B".repeat(43)}`;
+    mocks.refresh.mockImplementation(async (roomId: string) => {
+      const base = finalizedGuestWithSnapshotBill();
+      useAssignmentRoomStore.getState().install({ ...base, room: { ...base.room, id: roomId } });
+      useAssignmentRoomStore.getState().setConnected(roomId, true);
+    });
+    mocks.refreshCompletion.mockImplementation((roomId: string) =>
+      roomId === ROOM_ID
+        ? Promise.resolve(decryptedCompletion({ kind: "sign_in" }))
+        : new Promise(() => undefined),
+    );
+
+    const { rerender } = render(<RoomPageClient roomId={ROOM_ID} />);
+    expect(await screen.findByText("Conta registrada")).toBeInTheDocument();
+
+    rerender(<RoomPageClient roomId={OTHER_ROOM_ID} />);
+
+    await waitFor(() => {
+      expect(mocks.refreshCompletion).toHaveBeenLastCalledWith(OTHER_ROOM_ID);
+    });
+    expect(screen.getByText("Carregando sala...")).toBeInTheDocument();
+    expect(screen.queryByText("Conta registrada")).not.toBeInTheDocument();
   });
 
   it("opens the invitation from the one-time ?invite=1 flag and strips it from history", async () => {
