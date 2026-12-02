@@ -47,45 +47,6 @@ interface MeProfile extends UserProfile {
   notificationPreferences: Record<string, unknown> | null;
 }
 
-interface GroupMember {
-  groupId: string;
-  userId: string;
-  status: "invited" | "accepted";
-  invitedBy: string | null;
-  acceptedAt: string | null;
-  user: UserProfile;
-}
-
-interface GroupInfo {
-  id: string;
-  kind: "group" | "dm";
-  name: string;
-  creatorId: string;
-  dmUserA: string | null;
-  dmUserB: string | null;
-  ledgerVersion: number;
-  createdAt: string;
-}
-
-interface GroupSnapshot {
-  group: GroupInfo;
-  members: GroupMember[];
-  balances: Array<{ kind: string; participantId: string; netCents: number }>;
-  settlements: unknown[];
-  recentExpenses: unknown[];
-  lastEventId: number;
-  unreadCount: number;
-  lastMessage: unknown | null;
-  lastActivityAt: string;
-  expenseCount: number;
-}
-
-interface BootstrapPayload {
-  me: MeProfile;
-  groups: GroupSnapshot[];
-  serverTime: string;
-}
-
 interface MutationAck {
   groupId: string;
   ledgerVersion: number;
@@ -414,7 +375,7 @@ describe.skipIf(!isIntegrationTestReady)(
         );
         expect(settledErr).toBe("group_has_history");
 
-        const bootMember = await rpc<BootstrapPayload>(c2, "bootstrap");
+        const bootMember = await portfolio(c2);
         expect(
           bootMember.groups.find((g) => g.group.id === groupId),
         ).toBeDefined();
@@ -434,7 +395,7 @@ describe.skipIf(!isIntegrationTestReady)(
         });
         expect(deleteAck.groupId).toBe(groupId);
 
-        const bootCreator = await rpc<BootstrapPayload>(c1, "bootstrap");
+        const bootCreator = await portfolio(c1);
         expect(
           bootCreator.groups.find((g) => g.group.id === groupId),
         ).toBeUndefined();
