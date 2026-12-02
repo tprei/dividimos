@@ -24,6 +24,7 @@ import {
 } from "@/lib/sync/encrypted-pix";
 import { LedgerError } from "@/lib/sync/errors";
 import { PixRequestError } from "@/lib/sync/pix";
+import { saveVaultProfilePix } from "@/lib/sync/pix-vault-sync";
 import { useAppStore } from "@/stores/app-store";
 import { useKeyStore } from "@/stores/key-store";
 import { dispatchInOrder, forceLockContentionRace } from "@/test/db-race-barrier";
@@ -54,6 +55,8 @@ vi.mock("@supabase/ssr", () => ({
     },
   }),
 }));
+
+vi.mock("server-only", () => ({}));
 
 const RANDOM_KEY = "0f1e2d3c-4b5a-6978-8976-a5b4c3d2e1f0";
 const OTHER_KEY = "8a7b6c5d-4e3f-2918-8976-a5b4c3d2e1f0";
@@ -160,6 +163,7 @@ describe.skipIf(!isIntegrationTestReady)("pix vault", () => {
 
     await signIn(anaActor);
     await saveMyPix(PIX);
+    await publishGroupPix(groupId, await savedOwnSeal());
 
     await signIn(brunoActor);
     const shared = await brunoActor.client.rpc("get_group_pix", { p_group_id: groupId, p_user_id: ana.id });
@@ -179,7 +183,7 @@ describe.skipIf(!isIntegrationTestReady)("pix vault", () => {
     const brunoActor = await createE2eeActor(bruno);
 
     await signIn(anaActor);
-    await saveMyPix(PIX);
+    await saveVaultProfilePix(ana.id, PIX);
 
     await signIn(brunoActor);
     expect(await readGroupPix(weekend, ana.id)).toEqual(READY_PIX);
@@ -189,11 +193,12 @@ describe.skipIf(!isIntegrationTestReady)("pix vault", () => {
 
   it("drops every sharing row when the own ciphertext changes, and keeps them when it does not", async () => {
     const [ana, bruno] = await createTestUsers(2);
-    await createKeyedGroup({ owner: ana, accepted: [bruno] });
+    const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno] });
     const anaActor = await createE2eeActor(ana);
 
     await signIn(anaActor);
     await saveMyPix(PIX);
+    await publishGroupPix(groupId, await savedOwnSeal());
     expect(await sharedPixCount(ana.id)).toBe(1);
 
     const unchanged = await storedOwnPix(ana.id);
@@ -268,6 +273,7 @@ describe.skipIf(!isIntegrationTestReady)("pix vault", () => {
 
     await signIn(anaActor);
     await saveMyPix(PIX);
+    await publishGroupPix(groupId, await savedOwnSeal());
     await withPg((db) =>
       db.query("insert into public.user_blocks (blocker_id, blocked_id) values ($1, $2)", [bruno.id, ana.id]));
 
@@ -528,6 +534,7 @@ async function payableEdgeFixture(): Promise<{
   await anaActor.createExpense(lunchExpense(groupId, [ana.id, bruno.id]));
   await signIn(anaActor);
   await saveMyPix(PIX);
+  await publishGroupPix(groupId, await savedOwnSeal());
   await signIn(brunoActor);
   await refreshLedgerProjection(groupId);
   return { groupId, ana, bruno, anaActor, brunoActor };
