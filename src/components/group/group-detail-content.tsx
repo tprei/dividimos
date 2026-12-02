@@ -25,6 +25,7 @@ import { GroupSettlementView } from "@/components/group/group-settlement-view";
 import { OpenRoomsCard } from "@/components/group/open-rooms-card";
 import { NotificationPrompt } from "@/components/pwa/notification-prompt";
 import { EmptyState } from "@/components/shared/empty-state";
+import { MoneyReadState } from "@/components/shared/money-read-state";
 import { ScreenHeader } from "@/components/shared/screen-header";
 import { GroupRowSkeleton } from "@/components/shared/skeleton";
 import { Button } from "@/components/ui/button";
@@ -44,6 +45,7 @@ import { isGroupArchived } from "@/lib/group-lifecycle";
 import { displayNames } from "@/lib/people";
 import { SyncErrorState } from "@/components/shared/sync-error-state";
 import { ArchivedGroupBanner } from "@/components/shared/archived-group-banner";
+import { selectMoneyRead } from "@/stores/app-selectors";
 import { groupReadKey, IDLE_READ, useAppStore } from "@/stores/app-store";
 import { useKeyStore } from "@/stores/key-store";
 import type { OpenAssignmentRoom } from "@/types/assignment-room";
@@ -99,6 +101,7 @@ export function GroupDetailContent({ groupId }: { groupId: string }) {
   );
   const rotationRequired = useKeyStore((s) => s.rotationRequiredGroupIds.includes(groupId));
   const locked = useKeyStore((s) => s.lockedGroupIds.includes(groupId));
+  const moneyRead = useAppStore((s) => selectMoneyRead(s, groupId));
   const rotationBlocker = useKeyStore((s) => s.rotationBlockers[groupId]);
   const offer = useBackupOffer(meId !== null && handle !== null ? { id: meId, handle } : null);
   const showOffer = offer?.showAfterOrphanWrite;
@@ -355,7 +358,7 @@ export function GroupDetailContent({ groupId }: { groupId: string }) {
               <GroupKeyringActions key={groupId} groupId={groupId} variant="group" />
               {offer?.card && <div className="mt-5">{offer.card}</div>}
 
-              {isAcceptedMember && meId !== null && !locked && (
+              {isAcceptedMember && meId !== null && !locked && moneyRead === "ready" && (
                 <OpenRoomsCard
                   rooms={openRooms}
                   viewerId={meId}
@@ -368,14 +371,22 @@ export function GroupDetailContent({ groupId }: { groupId: string }) {
                 {locked && <LockedGroupNotice variant="full" />}
                 {!locked && <SegmentedControl aria-label="Seções do grupo" value={tab} onChange={setTab} options={[{ value: "saldos", label: "Saldos" }, { value: "contas", label: "Contas" }, { value: "membros", label: "Membros" }]} />}
                 {!locked && tab === "saldos" && <div className="mt-4">
-                  <GroupSettlementView
-                    groupId={groupId}
-                    snapshot={snapshot}
-                    meId={meId ?? ""}
-                  />
+                  {moneyRead === "ready" ? (
+                    <GroupSettlementView
+                      groupId={groupId}
+                      snapshot={snapshot}
+                      meId={meId ?? ""}
+                    />
+                  ) : (
+                    <MoneyReadState status={moneyRead} variant="card" onRetry={load} />
+                  )}
                 </div>}
                 {!locked && tab === "contas" && <div className="mt-4 space-y-4">
-                  <GroupExpensesSection groupId={groupId} members={members} />
+                  {moneyRead === "ready" ? (
+                    <GroupExpensesSection groupId={groupId} members={members} />
+                  ) : (
+                    <MoneyReadState status={moneyRead} variant="card" onRetry={load} />
+                  )}
                 </div>}
                 {(locked || tab === "membros") && <div className="mt-4 space-y-4">
                   {canInvite && (

@@ -4,9 +4,10 @@ import { useSyncExternalStore } from "react";
 import { ConversationPageClient } from "./conversation-page-client";
 import { useAppStore } from "@/stores/app-store";
 import { LOCKED_GROUP_TITLE } from "@/components/keys/locked-group-notice";
+import { MONEY_READ_LABEL } from "@/components/shared/money-read-state";
 import { useKeyStore } from "@/stores/key-store";
 import type { ChatExpenseResult } from "@/lib/chat-expense-parser";
-import type { ChatMessage, GroupEvent, GroupSnapshot, Me } from "@/types/ledger";
+import type { ChatMessage, GroupEvent, GroupSnapshot, LedgerReadStatus, Me } from "@/types/ledger";
 const mutations = vi.hoisted(() => ({
   sendMessage: vi.fn().mockResolvedValue({ id: "msg-ack" }),
   markRead: vi.fn().mockResolvedValue(undefined),
@@ -132,6 +133,10 @@ const incomingMessage: ChatMessage = {
   sender: counterparty,
 };
 
+const READY: LedgerReadStatus = { kind: "ready", lastSeq: 1 };
+const FAILED: LedgerReadStatus = { kind: "error", code: "network" };
+const LOCKED: LedgerReadStatus = { kind: "locked", blockedAtSeq: 3 };
+
 
 function makeDmSnapshot(overrides: Partial<GroupSnapshot> = {}): GroupSnapshot {
   return {
@@ -184,6 +189,7 @@ function seedDm(
     me,
     groups: { [snapshot.group.id]: snapshot },
     groupOrder: [snapshot.group.id],
+    ledgerRead: { [snapshot.group.id]: READY },
     conversations: {
       [snapshot.group.id]: {
         messages: conversation.messages,
@@ -320,6 +326,70 @@ describe("ConversationPageClient", () => {
 
     expect(screen.getByText("Você deve")).toBeInTheDocument();
     expect(screen.getByText("Jantar")).toBeInTheDocument();
+  });
+
+  it("holds the balance strip and pay button until the DM's money is ready", () => {
+    seedDm(
+      makeDmSnapshot({
+        balances: [
+          { kind: "user", participantId: me.id, netCents: -1200 },
+          { kind: "user", participantId: counterparty.id, netCents: 1200 },
+        ],
+      }),
+      { messages: [], events: [] },
+    );
+    useAppStore.setState({ ledgerRead: {} });
+
+    render(<ConversationPageClient counterpartyId={counterparty.id} />);
+
+    expect(screen.getByText(MONEY_READ_LABEL.loading)).toBeInTheDocument();
+    expect(screen.queryByText("Você deve")).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Pagar/ })).toBeNull();
+
+    act(() => {
+      useAppStore.setState({ ledgerRead: { "dm-1": READY } });
+    });
+
+    expect(screen.getByText("Você deve").parentElement?.textContent).toMatch(/R\$\s12,00/);
+    expect(screen.getByRole("button", { name: /^Pagar/ })).toBeInTheDocument();
+  });
+
+  it("retries the DM read from the strip when its money failed to open", () => {
+    seedDm(
+      makeDmSnapshot({
+        balances: [
+          { kind: "user", participantId: me.id, netCents: -1200 },
+          { kind: "user", participantId: counterparty.id, netCents: 1200 },
+        ],
+      }),
+      { messages: [], events: [] },
+    );
+    useAppStore.setState({ ledgerRead: { "dm-1": FAILED } });
+
+    render(<ConversationPageClient counterpartyId={counterparty.id} />);
+
+    expect(screen.queryByText("Você deve")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
+    expect(refresh.refreshGroup).toHaveBeenCalledExactlyOnceWith("dm-1");
+  });
+
+  it("shows a locked DM read in the strip without a balance or pay button", () => {
+    seedDm(
+      makeDmSnapshot({
+        balances: [
+          { kind: "user", participantId: me.id, netCents: -1200 },
+          { kind: "user", participantId: counterparty.id, netCents: 1200 },
+        ],
+      }),
+      { messages: [], events: [] },
+    );
+    useAppStore.setState({ ledgerRead: { "dm-1": LOCKED } });
+
+    render(<ConversationPageClient counterpartyId={counterparty.id} />);
+
+    expect(screen.getByText(LOCKED_GROUP_TITLE)).toBeInTheDocument();
+    expect(screen.queryByText("Você deve")).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Pagar/ })).toBeNull();
   });
 
   it("shows the archived banner and unarchives through the mutation", async () => {

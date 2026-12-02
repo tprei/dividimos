@@ -1,6 +1,6 @@
 import { transfersFromBalances } from "@/lib/ledger/transfers";
 import type { AppState } from "@/stores/app-store";
-import type { BalanceRow, GroupSnapshot, MemberStatus, ParticipantKind } from "@/types/ledger";
+import type { BalanceRow, GroupSnapshot, LedgerReadStatus, MemberStatus, ParticipantKind } from "@/types/ledger";
 
 export interface DebtRow {
   groupId: string;
@@ -92,6 +92,7 @@ export function debtRowsForGroup(snapshot: GroupSnapshot, meId: string): DebtRow
 
 interface DebtRowsCache {
   groups: Record<string, GroupSnapshot>;
+  ledgerRead: Record<string, LedgerReadStatus>;
   meId: string | null;
   rows: DebtRow[];
 }
@@ -100,18 +101,24 @@ let debtRowsCache: DebtRowsCache | null = null;
 
 export function selectDebtRows(state: AppState): DebtRow[] {
   const meId = state.me?.id ?? null;
-  if (debtRowsCache && debtRowsCache.groups === state.groups && debtRowsCache.meId === meId) {
+  if (
+    debtRowsCache &&
+    debtRowsCache.groups === state.groups &&
+    debtRowsCache.ledgerRead === state.ledgerRead &&
+    debtRowsCache.meId === meId
+  ) {
     return debtRowsCache.rows;
   }
   const rows: DebtRow[] = [];
   if (meId !== null) {
     for (const groupId of state.groupOrder) {
       const snapshot = state.groups[groupId];
-      if (!snapshot) continue;
+      // selectMoneyRead's predicate, which this module can't import: app-selectors reaches it through lib/conversations.
+      if (!snapshot || state.ledgerRead[groupId]?.kind !== "ready") continue;
       rows.push(...debtRowsForGroup(snapshot, meId));
     }
   }
-  debtRowsCache = { groups: state.groups, meId, rows };
+  debtRowsCache = { groups: state.groups, ledgerRead: state.ledgerRead, meId, rows };
   return rows;
 }
 

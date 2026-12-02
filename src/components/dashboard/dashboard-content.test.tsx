@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { ScreenRefreshContext } from "@/components/shared/screen-header-actions";
 import type { HostedAssignmentRoom, OpenAssignmentRoom } from "@/types/assignment-room";
-import type { GroupSnapshot, Me } from "@/types/ledger";
+import type { GroupSnapshot, LedgerReadStatus, Me } from "@/types/ledger";
 import { useAppStore } from "@/stores/app-store";
 import { LedgerError } from "@/lib/sync/errors";
 
@@ -135,6 +136,9 @@ const me: Me = {
 const carol = { id: "user-2", handle: "carol", name: "Carol Souza", avatarUrl: null, isBot: false };
 const dave = { id: "user-3", handle: "dave", name: "Dave Lima", avatarUrl: null, isBot: false };
 const meWithPixKey: Me = { ...me, pixKeyHint: "a****@banco.com" };
+const READY: LedgerReadStatus = { kind: "ready", lastSeq: 1 };
+const FAILED: LedgerReadStatus = { kind: "error", code: "network" };
+const LOCKED: LedgerReadStatus = { kind: "locked", blockedAtSeq: 3 };
 type SnapshotOverrides = Omit<Partial<GroupSnapshot>, "group"> & {
   group?: Partial<GroupSnapshot["group"]>;
 };
@@ -205,7 +209,13 @@ function invitedGroupSnapshot(): GroupSnapshot {
 
 function seedStore(snapshots: GroupSnapshot[], user: Me = me) {
   const groups = Object.fromEntries(snapshots.map((item) => [item.group.id, item]));
-  useAppStore.setState({ hydrated: true, me: user, groups, groupOrder: snapshots.map((item) => item.group.id) });
+  useAppStore.setState({
+    hydrated: true,
+    me: user,
+    groups,
+    groupOrder: snapshots.map((item) => item.group.id),
+    ledgerRead: Object.fromEntries(snapshots.map((item) => [item.group.id, READY])),
+  });
 }
 
 function openRoom(overrides: Partial<OpenAssignmentRoom> = {}): OpenAssignmentRoom {
@@ -501,6 +511,81 @@ describe("DashboardContent", () => {
     expect(screen.getByText(/20,00/)).toBeInTheDocument();
     expect(screen.getAllByText(/50,00/).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/30,00/).length).toBeGreaterThan(0);
+  });
+
+  it("holds the hero total while a group loads and lists debts only from ready groups", () => {
+    seedStore([
+      snapshot({
+        balances: [
+          { kind: "user", participantId: me.id, netCents: -5000 },
+          { kind: "user", participantId: carol.id, netCents: 5000 },
+        ],
+      }),
+      snapshot({
+        group: { id: "g2", name: "Almoço" },
+        members: [
+          { groupId: "g2", userId: me.id, status: "accepted", invitedBy: null, acceptedAt: null, user: me },
+          { groupId: "g2", userId: dave.id, status: "accepted", invitedBy: null, acceptedAt: null, user: dave },
+        ],
+        balances: [
+          { kind: "user", participantId: me.id, netCents: 3000 },
+          { kind: "user", participantId: dave.id, netCents: -3000 },
+        ],
+      }),
+    ]);
+    useAppStore.setState({ ledgerRead: { g1: READY } });
+    render(<DashboardContent />);
+
+    const hero = screen.getByRole("region", { name: "Seu saldo" });
+    expect(within(hero).getByText("Carregando saldos")).toBeInTheDocument();
+    expect(within(hero).queryByText(/R\$/)).not.toBeInTheDocument();
+    expect(screen.queryByText("Tudo acertado")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Carol Souza, você deve/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Dave Lima, te deve/ })).not.toBeInTheDocument();
+
+    act(() => {
+      useAppStore.setState({ ledgerRead: { g1: READY, g2: READY } });
+    });
+
+    expect(within(hero).getByText("Você deve no total")).toBeInTheDocument();
+    expect(within(hero).getByText(/20,00/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Dave Lima, te deve/ })).toBeInTheDocument();
+  });
+
+  it.each([
+    ["error", FAILED],
+    ["locked", LOCKED],
+  ] as const)("shows no total and no debt rows while a group's money is %s", (_kind, read) => {
+    seedStore([
+      snapshot({
+        balances: [
+          { kind: "user", participantId: me.id, netCents: -5000 },
+          { kind: "user", participantId: carol.id, netCents: 5000 },
+        ],
+      }),
+    ]);
+    useAppStore.setState({ ledgerRead: { g1: read } });
+    render(<DashboardContent />);
+
+    const hero = screen.getByRole("region", { name: "Seu saldo" });
+    expect(within(hero).getByText("Alguns grupos não abriram")).toBeInTheDocument();
+    expect(within(hero).queryByText(/R\$/)).not.toBeInTheDocument();
+    expect(screen.queryByText("Tudo acertado")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Carol Souza, você deve/ })).not.toBeInTheDocument();
+  });
+
+  it("keeps the screen refresh as the retry while a group's money failed to open", () => {
+    const refresh = vi.fn();
+    seedStore([snapshot()]);
+    useAppStore.setState({ ledgerRead: { g1: FAILED } });
+    render(
+      <ScreenRefreshContext.Provider value={{ refreshing: false, refresh }}>
+        <DashboardContent />
+      </ScreenRefreshContext.Provider>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Atualizar" }));
+    expect(refresh).toHaveBeenCalledOnce();
   });
 
   it("opens the pay Pix flow from a payable row and records its direction", async () => {

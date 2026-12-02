@@ -1,10 +1,11 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ConversationsListContent, swipeTarget } from "./conversations-list-content";
 import { useAppStore } from "@/stores/app-store";
 import { LOCKED_GROUP_TITLE } from "@/components/keys/locked-group-notice";
+import { MONEY_READ_LABEL, type PendingMoneyRead } from "@/components/shared/money-read-state";
 import { useKeyStore } from "@/stores/key-store";
-import type { GroupSnapshot, Me, UserProfile } from "@/types/ledger";
+import type { GroupSnapshot, LedgerReadStatus, Me, UserProfile } from "@/types/ledger";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }),
@@ -67,6 +68,10 @@ const bob: UserProfile = {
   avatarUrl: null,
   isBot: false,
 };
+
+const READY: LedgerReadStatus = { kind: "ready", lastSeq: 1 };
+const FAILED: LedgerReadStatus = { kind: "error", code: "network" };
+const LOCKED: LedgerReadStatus = { kind: "locked", blockedAtSeq: 3 };
 
 function makeDmSnapshot(
   counterparty: UserProfile = carol,
@@ -179,6 +184,7 @@ function seedGroups(snapshots: GroupSnapshot[]) {
     me,
     groups: Object.fromEntries(snapshots.map((snapshot) => [snapshot.group.id, snapshot])),
     groupOrder: snapshots.map((snapshot) => snapshot.group.id),
+    ledgerRead: Object.fromEntries(snapshots.map((snapshot) => [snapshot.group.id, READY])),
   });
 }
 
@@ -257,6 +263,55 @@ describe("ConversationsListContent", () => {
           ],
         }),
       ]);
+    });
+
+    expect(screen.getByTestId("conversation-row-dm").textContent).toMatch(/−R\$\s12,00/);
+  });
+
+  it.each<[PendingMoneyRead, Record<string, LedgerReadStatus>]>([
+    ["loading", {}],
+    ["error", { "dm-1": FAILED }],
+    ["locked", { "dm-1": LOCKED }],
+  ])("keeps a %s balance out of the row and out of every balance filter", (kind, ledgerRead) => {
+    seedGroups([
+      makeDmSnapshot(carol, {
+        balances: [
+          { kind: "user", participantId: me.id, netCents: -1200 },
+          { kind: "user", participantId: carol.id, netCents: 1200 },
+        ],
+      }),
+    ]);
+    useAppStore.setState({ ledgerRead });
+
+    render(<ConversationsListContent />);
+
+    const row = screen.getByRole("link", { name: new RegExp(`^Carol Souza, ${MONEY_READ_LABEL[kind]}`) });
+    expect(row.textContent).not.toContain("R$");
+    expect(within(row).queryByRole("button")).toBeNull();
+
+    for (const tab of ["A pagar", "A receber", "Em dia"]) {
+      fireEvent.click(screen.getByRole("tab", { name: tab }));
+      expect(screen.queryByTestId("conversation-row-dm")).toBeNull();
+    }
+    fireEvent.click(screen.getByRole("tab", { name: "Todas" }));
+    expect(screen.getByTestId("conversation-row-dm")).toBeInTheDocument();
+  });
+
+  it("shows the balance in place once the conversation's money is ready", () => {
+    seedGroups([
+      makeDmSnapshot(carol, {
+        balances: [
+          { kind: "user", participantId: me.id, netCents: -1200 },
+          { kind: "user", participantId: carol.id, netCents: 1200 },
+        ],
+      }),
+    ]);
+    useAppStore.setState({ ledgerRead: {} });
+    render(<ConversationsListContent />);
+    expect(screen.getByTestId("conversation-row-dm").textContent).not.toContain("R$");
+
+    act(() => {
+      useAppStore.setState({ ledgerRead: { "dm-1": READY } });
     });
 
     expect(screen.getByTestId("conversation-row-dm").textContent).toMatch(/−R\$\s12,00/);

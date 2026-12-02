@@ -48,6 +48,7 @@ import { retryNudgeDispatch, sendNudge } from "@/lib/sync/mutations-group";
 import { useMe } from "@/hooks/use-me";
 import { useInvitationActions } from "@/hooks/use-invitation-actions";
 import { useOpenGroupRoom } from "@/hooks/use-open-group-room";
+import { selectAggregateMoneyRead } from "@/stores/app-selectors";
 import { useAppStore } from "@/stores/app-store";
 
 const PixQrModal = dynamic(
@@ -78,6 +79,7 @@ export function DashboardContent() {
   const rooms = useAppStore(selectHomeRooms);
   const invitations = useAppStore(selectHomeInvitations);
   const showFirstUseCard = useAppStore(selectShowFirstUseCard);
+  const moneyRead = useAppStore(selectAggregateMoneyRead);
   const { accept, decline, pendingGroupId, declineDialog } = useInvitationActions();
   const router = useRouter();
   const { pendingRoomId, openRoom } = useOpenGroupRoom(me?.id ?? null);
@@ -256,7 +258,9 @@ export function DashboardContent() {
   };
 
   let balanceLabel = "Tudo acertado";
-  if (net > 0) balanceLabel = "A receber no total";
+  if (moneyRead === "loading") balanceLabel = "Carregando saldos";
+  else if (moneyRead !== "ready") balanceLabel = "Alguns grupos não abriram";
+  else if (net > 0) balanceLabel = "A receber no total";
   else if (net < 0) balanceLabel = "Você deve no total";
 
   return (
@@ -287,7 +291,8 @@ export function DashboardContent() {
         <AmountHeroCard
           data-tour="balance-card"
           label={balanceLabel}
-          cents={net}
+          cents={moneyRead === "ready" ? net : null}
+          loading={moneyRead === "loading"}
           tone="auto"
           details={homeMode === "first-use" ? [] : [
             { label: "A pagar", value: <Money cents={owesTotal} size="sm" tone={owesTotal > 0 ? "negative" : "neutral"} /> },

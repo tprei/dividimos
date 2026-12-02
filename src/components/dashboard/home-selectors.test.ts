@@ -155,6 +155,7 @@ describe("selectHomeMode", () => {
       me,
       groups: { [debtGroup.group.id]: debtGroup },
       groupOrder: [debtGroup.group.id],
+      ledgerRead: { [debtGroup.group.id]: { kind: "ready", lastSeq: 1 } },
     });
     expect(selectHomeMode(useAppStore.getState())).toBe("outstanding");
   });
@@ -794,6 +795,7 @@ describe("selectShowFirstUseCard", () => {
       me,
       groups: { [debtGroup.group.id]: debtGroup },
       groupOrder: [debtGroup.group.id],
+      ledgerRead: { [debtGroup.group.id]: { kind: "ready", lastSeq: 1 } },
     });
 
     expect(selectHomeMode(useAppStore.getState())).toBe("outstanding");
