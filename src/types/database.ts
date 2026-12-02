@@ -2191,6 +2191,10 @@ export type Database = {
         }
         Returns: undefined
       }
+      assert_financial_retirement_empty: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
       assert_keyring_wraps_complete: {
         Args: {
           p_group_id: string
@@ -2266,19 +2270,7 @@ export type Database = {
         }
         Returns: Json
       }
-      bootstrap: {
-        Args: Record<PropertyKey, never>
-        Returns: Json
-      }
       bootstrap_ledger: {
-        Args: Record<PropertyKey, never>
-        Returns: Json
-      }
-      bootstrap_overview: {
-        Args: Record<PropertyKey, never>
-        Returns: Json
-      }
-      bootstrap_overview_v2: {
         Args: Record<PropertyKey, never>
         Returns: Json
       }
@@ -2815,12 +2807,6 @@ export type Database = {
         }
         Returns: Json
       }
-      get_group: {
-        Args: {
-          p_group_id: string
-        }
-        Returns: Json
-      }
       get_group_avatar: {
         Args: {
           p_group_id: string
@@ -2849,18 +2835,6 @@ export type Database = {
         Returns: Json
       }
       get_group_ledger_metadata: {
-        Args: {
-          p_group_id: string
-        }
-        Returns: Json
-      }
-      get_group_overview: {
-        Args: {
-          p_group_id: string
-        }
-        Returns: Json
-      }
-      get_group_overview_v2: {
         Args: {
           p_group_id: string
         }
@@ -3161,28 +3135,7 @@ export type Database = {
         }
         Returns: Json
       }
-      ledger_group_lifecycle_json: {
-        Args: {
-          p_group_id: string
-          p_viewer: string
-        }
-        Returns: Json
-      }
       ledger_group_metadata_json: {
-        Args: {
-          p_group_id: string
-          p_viewer: string
-        }
-        Returns: Json
-      }
-      ledger_group_overview_json: {
-        Args: {
-          p_group_id: string
-          p_viewer: string
-        }
-        Returns: Json
-      }
-      ledger_group_snapshot_json: {
         Args: {
           p_group_id: string
           p_viewer: string

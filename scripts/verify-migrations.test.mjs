@@ -882,6 +882,7 @@ test("verifyMigrations refuses to start without the pinned supabase CLI anywhere
 });
 
 const RETIREMENT = "20261102049000";
+const STORAGE_RETIREMENT = "20261102049300";
 const capabilityFiles = () => LEDGER_FIXTURE_CAPABILITIES.map((version) =>
   migrationFile(version, `supabase/migrations/${version}_ledger_capability.sql`, OID_A));
 const retirementFile = migrationFile(RETIREMENT, `supabase/migrations/${RETIREMENT}_retire_reads.sql`, OID_B);
@@ -964,15 +965,20 @@ test("compareLedgerObservations accepts retained folds, counts and authority", (
   assert.deepEqual(compareLedgerObservations(LEDGER_OBSERVATIONS, structuredClone(LEDGER_OBSERVATIONS), { retiring: [] }), []);
 });
 
-test("compareLedgerObservations lets the reviewed transition drop only empty retired objects", () => {
+test("compareLedgerObservations lets the storage transition drop only empty retired objects", () => {
   const dropped = without("db:count:public.expenses", "db:clear-pix:public.users.pix_key_encrypted");
-  assert.deepEqual(compareLedgerObservations(LEDGER_OBSERVATIONS, dropped, { retiring: [RETIREMENT] }), []);
+  assert.deepEqual(compareLedgerObservations(LEDGER_OBSERVATIONS, dropped, { retiring: [STORAGE_RETIREMENT] }), []);
   assert.ok(LEDGER_RETIRED_LABELS.includes("db:count:public.expenses"));
 
   const populated = withValue("db:count:public.expenses", 1);
-  const failures = compareLedgerObservations(populated, dropped, { retiring: [RETIREMENT] });
+  const failures = compareLedgerObservations(populated, dropped, { retiring: [STORAGE_RETIREMENT] });
   assert.equal(failures.length, 1);
   assert.match(failures[0], /db:count:public\.expenses: the transition dropped an object holding 1 row/);
+});
+
+test("compareLedgerObservations keeps the guard retirement from dropping a retired object", () => {
+  const failures = compareLedgerObservations(LEDGER_OBSERVATIONS, without("db:count:public.expenses"), { retiring: [RETIREMENT] });
+  assert.deepEqual(failures, ["db:count:public.expenses: before=0 after=missing"]);
 });
 
 test("compareLedgerObservations refuses retired-object removal outside a reviewed transition", () => {
