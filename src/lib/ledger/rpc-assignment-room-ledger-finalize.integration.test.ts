@@ -236,6 +236,52 @@ describe.skipIf(!isIntegrationTestReady)("encrypted room finalization", () => {
     expect(nets(await expectActorsAgree([host, member], groupId)).get(guest.participantId)).toBe(-2_000);
   });
 
+  it("holds each linked edit, deletion and restore behind an in-flight finalization and replays without a second bump", async () => {
+    const { host, groupId, room } = await memberAndRoom([]);
+    const prepared = await host.prepareRoomFinalize({ view: room.view, roomKey: room.roomKey, payers: HOST_PAYS });
+    const { room: finalized } = await prepared.send();
+    const expense = { groupId, expenseId: room.roomId };
+    const payers = [{ participantIndex: 0, amountCents: 3_000 }, { participantIndex: 1, amountCents: 3_000 }];
+    const split = { header: prepared.header, payload: { ...prepared.payload, payers } };
+    const roomBill = { roomId: room.roomId, roomKey: room.roomKey, participantIndexes: prepared.participantIndexes };
+    const holdFinalize = <T>(send: () => Promise<T>) => forceLockContentionRace(databaseUrl, {
+      lockSql: "select pg_advisory_xact_lock(hashtextextended('assignment-room-finalize:' || $1, 0))",
+      lockParams: [room.roomId],
+      queryContains: ["append_room_expense_version"],
+      expectedRacers: 1,
+    }, send);
+
+    const edit = await host.prepareRoomVersion({
+      ...roomBill, bill: { ...prepared.bill, payers }, write: { kind: "edit", input: { ...expense, expectedVersionNo: 1, ...split } },
+    });
+    const edited = await holdFinalize(() => edit.send());
+    expect(edited.contention.observed).toBe(true);
+    expect(edited.result).toMatchObject({ expenseId: room.roomId, versionNo: 2 });
+    expect(edited.result.eventId).not.toBeNull();
+    expect(await roomRow(room.roomId)).toMatchObject({ revision: finalized.room.revision + 1 });
+    expect(await edit.send()).toEqual({ ...edited.result, eventId: null });
+    expect(await roomRow(room.roomId)).toMatchObject({ revision: finalized.room.revision + 1 });
+
+    const deletion = await host.prepareRoomVersion({
+      ...roomBill, participantIndexes: [],
+      bill: { ...prepared.bill, items: [], itemAssignments: null, participants: [], shares: [], payers: [], totalCents: 0 },
+      write: { kind: "lifecycle", lifecycle: "deleted", input: expense },
+    });
+    const deleted = await holdFinalize(() => deletion.send());
+    expect(deleted.contention.observed).toBe(true);
+    expect(deleted.result).toMatchObject({ expenseId: room.roomId, versionNo: 3 });
+    expect(await roomRow(room.roomId)).toMatchObject({ revision: finalized.room.revision + 2 });
+
+    const restore = await host.prepareRoomVersion({
+      ...roomBill, bill: { ...prepared.bill, payers },
+      write: { kind: "lifecycle", lifecycle: "active", input: expense },
+    });
+    const restored = await holdFinalize(() => restore.send());
+    expect(restored.contention.observed).toBe(true);
+    expect(restored.result).toMatchObject({ expenseId: room.roomId, versionNo: 4 });
+    expect(await roomRow(room.roomId)).toMatchObject({ status: "finalized", revision: finalized.room.revision + 3 });
+  });
+
   it.each([true, false])("orders a finalization against the host correcting the closed room (finalize first: %s)", async (finalizeFirst) => {
     const { host, member, groupId, room } = await memberAndRoom([]);
     const prepared = await host.prepareRoomFinalize({ view: room.view, roomKey: room.roomKey, payers: HOST_PAYS });

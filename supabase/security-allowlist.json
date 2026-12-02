@@ -201,6 +201,11 @@
       "authenticated": true,
       "note": "Authenticated RPC; validates the reviewed receipt and binds the host to auth.uid()."
     },
+    "public.create_assignment_room_draft(p_room_id uuid, p_group_target jsonb, p_header jsonb, p_items jsonb, p_participants jsonb, p_join_token text)": {
+      "anon": false,
+      "authenticated": false,
+      "note": "Private structural room writer with no client EXECUTE; reached only through create_keyed_assignment_room."
+    },
     "public.create_keyed_assignment_room(p_room_id uuid, p_group_target jsonb, p_header jsonb, p_items jsonb, p_participants jsonb, p_join_token text, p_room_owner_key_ct bytea, p_group_room_key jsonb)": {
       "anon": false,
       "authenticated": true,
@@ -994,7 +999,7 @@
     "public.append_room_expense_version(p_room_id uuid, p_version jsonb, p_room_bill_ct bytea)": {
       "anon": false,
       "authenticated": true,
-      "note": "Host-only later version of a room-bound expense through the shared writer; bumps the room revision on new facts."
+      "note": "Host-only later version of a room-bound expense; takes the room finalize lock before the shared writer and bumps the room revision on new facts."
     },
     "public.get_assignment_room_ledger_completion(p_room_id uuid, p_member_token text)": {
       "anon": true,

@@ -2404,6 +2404,17 @@ export type Database = {
         }
         Returns: Json
       }
+      create_assignment_room_draft: {
+        Args: {
+          p_room_id: string
+          p_group_target: Json
+          p_header: Json
+          p_items: Json
+          p_participants: Json
+          p_join_token: string
+        }
+        Returns: Json
+      }
       create_device_approval_request: {
         Args: {
           p_device_label: string

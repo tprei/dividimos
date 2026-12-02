@@ -267,4 +267,21 @@ describe.skipIf(!isIntegrationTestReady)("keyed assignment room access", () => {
         .toBe("room_cancelled");
     }
   });
+
+  it("keeps the structural draft writer out of every client role while the keyed constructor stays callable", async () => {
+    const { rows: [writer] } = await withPg((pg) =>
+      pg.query<{ anon: boolean; authenticated: boolean; service_role: boolean; public_execute: boolean; keyed_authenticated: boolean }>(
+        `SELECT has_function_privilege('anon', p.oid, 'EXECUTE') AS anon,
+                has_function_privilege('authenticated', p.oid, 'EXECUTE') AS authenticated,
+                has_function_privilege('service_role', p.oid, 'EXECUTE') AS service_role,
+                EXISTS (SELECT 1 FROM aclexplode(p.proacl) AS a WHERE a.grantee = 0 AND a.privilege_type = 'EXECUTE') AS public_execute,
+                has_function_privilege('authenticated', 'public.create_keyed_assignment_room(uuid, jsonb, jsonb, jsonb, jsonb, text, bytea, jsonb)', 'EXECUTE') AS keyed_authenticated
+           FROM pg_proc p
+          WHERE p.oid = 'public.create_assignment_room_draft(uuid, jsonb, jsonb, jsonb, jsonb, text)'::regprocedure`,
+      ),
+    );
+    expect(writer).toEqual({
+      anon: false, authenticated: false, service_role: false, public_execute: false, keyed_authenticated: true,
+    });
+  });
 });
