@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { loginInContext } from "../e2e/fixtures";
+import { botExpense } from "./actors";
 import { ensureTroupe, type Troupe } from "./bots";
 import { note } from "./diary";
 
@@ -114,10 +115,10 @@ test("[experimental] every member renders one label that fits", async ({ browser
     if ((await rows.count()) === 0) {
       const ana = troupe.bots[0];
       const bruno = troupe.bots[1];
-      await troupe.seed.createExpense(troupe.groupId, ana.id, [ana.id, bruno.id], {
-        title: "Sonda de identidade",
-        totalCents: 4321,
-      });
+      const actor = await troupe.actorFor(ana.id);
+      await actor.createExpense(botExpense({
+        groupId: troupe.groupId, participants: [ana.id, bruno.id], title: "Sonda de identidade", totalCents: 4321,
+      }));
       await expect(rows.first()).toBeVisible({ timeout: 20_000 });
     }
 

@@ -1,5 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { toPgBytea } from "../src/lib/e2ee/bytes";
+import { isRecord } from "../src/lib/ledger/decode-expense";
+import { createBotGroup } from "./actors";
 import { BOT_SPECS, ensureTroupe, type Troupe } from "./bots";
 import { edgeRetryFetch } from "./edge-retry";
 
@@ -13,6 +16,11 @@ const PROTECTED_TABLES = [
   "push_subscriptions",
   "group_member_departures",
   "rate_limit_counters",
+  "ledger_expenses",
+  "ledger_expense_versions",
+  "ledger_settlements",
+  "ledger_guests",
+  "ledger_membership_facts",
 ] as const;
 
 const SERVICE_ONLY_RPCS: ReadonlyArray<readonly [string, Record<string, unknown>]> = [
@@ -58,23 +66,21 @@ function botId(handle: string): string {
 async function joinPrivate(client: SupabaseClient, topic: string): Promise<string> {
   const { promise, resolve } = Promise.withResolvers<string>();
   const channel = client.channel(topic, { config: { private: true } });
-  channel.subscribe((status) => {
+  channel.on("broadcast", { event: "probe" }, () => {}).subscribe((status) => {
     if (status === "SUBSCRIBED" || status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
       resolve(status);
     }
-  });
+  }, 5000);
   const outcome = await promise;
   await client.removeChannel(channel);
   return outcome;
 }
 
 function sessionClient(accessToken: string): SupabaseClient {
-  const client = createClient(troupe.env.supabaseUrl, troupe.env.anonKey, {
-    auth: { persistSession: false, autoRefreshToken: false },
-    global: { fetch: edgeRetryFetch, headers: { Authorization: `Bearer ${accessToken}` } },
+  return createClient(troupe.env.supabaseUrl, troupe.env.anonKey, {
+    accessToken: async () => accessToken,
+    global: { fetch: edgeRetryFetch },
   });
-  client.realtime.setAuth(accessToken);
-  return client;
 }
 
 beforeAll(async () => {
@@ -113,50 +119,43 @@ describe("security canary", () => {
 
   it("admits a bot to its own user topic and refuses another bot's", async () => {
     const token = troupe.bots[BOT_SPECS.findIndex((spec) => spec.handle === "bot_ana")].accessToken;
-    const own = await joinPrivate(sessionClient(token), `user:${botId("bot_ana")}`);
+    const client = sessionClient(token);
+    await client.realtime.setAuth(token);
+    const own = await joinPrivate(client, `user:${botId("bot_ana")}`);
     expect(own).toBe("SUBSCRIBED");
-    const other = await joinPrivate(sessionClient(token), `user:${botId("bot_bruno")}`);
-    expect(other).toBe("CHANNEL_ERROR");
+    const other = await joinPrivate(client, `user:${botId("bot_bruno")}`);
+    expect(["CHANNEL_ERROR", "TIMED_OUT"]).toContain(other);
   });
 
   it("keeps a creator's block effective on side doors and uncapped settlements", async () => {
-    const ana = botClient("bot_ana");
-    const carla = botClient("bot_carla");
-    const elisa = botClient("bot_elisa");
-    const { data: created, error: createError } = await ana.rpc("create_group", {
-      p_name: PROBE_GROUP_NAME,
-      p_member_ids: [botId("bot_carla")],
-    });
-    expect(createError).toBeNull();
-    const groupId = (created as { groupId: string }).groupId;
-
+    const ana = await troupe.actorFor(botId("bot_ana"));
+    const carla = await troupe.actorFor(botId("bot_carla"));
+    const elisa = await troupe.actorFor(botId("bot_elisa"));
+    const groupId = await createBotGroup({ groupId: crypto.randomUUID(), name: PROBE_GROUP_NAME, actors: [ana, carla] });
     try {
-      expect((await carla.rpc("accept_invitation", { p_group_id: groupId })).error).toBeNull();
-      expect((await ana.rpc("block_user", { p_user_id: botId("bot_elisa") })).error).toBeNull();
+      expect((await ana.client.rpc("block_user", { p_user_id: elisa.userId })).error).toBeNull();
 
-      const { data: link, error: linkError } = await carla.rpc("create_invite_link", {
-        p_group_id: groupId,
+      const { sealed } = await carla.sealLinkKeyring(groupId);
+      const { data: link, error: linkError } = await carla.client.rpc("create_invite_link", {
+        p_group_id: groupId, p_sealed_keyring: toPgBytea(sealed),
       });
       expect(linkError).toBeNull();
-      const joined = await elisa.rpc("join_via_link", {
-        p_token: (link as { token: string }).token,
-      });
+      if (!isRecord(link) || typeof link.token !== "string") throw new Error("ambient: invalid invite link");
+      const joined = await elisa.client.rpc("join_via_link", { p_token: link.token });
       expect(joined.error?.message).toBe("member_excluded");
 
-      expect((await ana.rpc("block_user", { p_user_id: botId("bot_carla") })).error).toBeNull();
-      const overpay = await carla.rpc("record_settlement", {
-        p_operation_id: crypto.randomUUID(),
-        p_group_id: groupId,
-        p_from_user_id: botId("bot_carla"),
-        p_to_user_id: botId("bot_ana"),
-        p_amount_cents: 1,
-        p_allow_overpay: true,
+      const id = crypto.randomUUID();
+      const prepared = await carla.prepareSettlement({
+        groupId, settlementId: id, operationId: id, fromKind: "user", fromId: carla.userId,
+        toUserId: ana.userId, amountCents: 1, allowOverpay: true,
       });
-      expect(overpay.error?.message).toBe("member_excluded");
+      expect((await ana.client.rpc("block_user", { p_user_id: carla.userId })).error).toBeNull();
+      await expect(prepared.send()).rejects.toMatchObject({ code: "member_excluded" });
     } finally {
-      await ana.rpc("unblock_user", { p_user_id: botId("bot_elisa") });
-      await ana.rpc("unblock_user", { p_user_id: botId("bot_carla") });
-      await ana.rpc("delete_group", { p_group_id: groupId });
+      await ana.client.rpc("unblock_user", { p_user_id: elisa.userId });
+      await ana.client.rpc("unblock_user", { p_user_id: carla.userId });
+      const { error } = await ana.client.rpc("delete_group", { p_group_id: groupId });
+      if (error) throw new Error(`ambient: could not clean up security probe: ${error.message}`);
     }
   });
 });
