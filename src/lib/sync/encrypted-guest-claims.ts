@@ -13,10 +13,11 @@ import {
   decodeMutationAck,
   decodeRevokedLedgerClaim,
 } from "@/lib/ledger/decode";
+import { guestsOf } from "@/lib/ledger/facts/projection";
 import { useAppStore } from "@/stores/app-store";
 import type { LedgerClaimCapability, MutationAck } from "@/types/ledger";
 import { getAuthGeneration, rpc } from "./client";
-import { refreshLedgerProjection } from "./encrypted-ledger-refresh";
+import { refreshLedgerProjection, requireReadyLedger } from "./encrypted-ledger-refresh";
 import { LedgerError } from "./errors";
 import {
   adoptInviteKeyring,
@@ -25,6 +26,7 @@ import {
   syncKeyrings,
   withCurrentEpoch,
 } from "./keys";
+import { loadContentVersions } from "./ledger-read";
 import { notify } from "./mutation-outcome";
 
 export type IssuedGuestClaim = CachedClaimToken;
@@ -54,6 +56,7 @@ async function mintGuestClaim(input: {
   versionNo: number;
   preview: GuestClaimPreview;
 }): Promise<IssuedGuestClaim> {
+  const auth = getAuthGeneration();
   const keyring = await inviteLinkKeyring(input.groupId);
   if (keyring === null) throw new LedgerError("group_locked");
   const sealedPreview = await sealGuestClaimPreview({
@@ -61,6 +64,7 @@ async function mintGuestClaim(input: {
     scope: { groupId: input.groupId, guestId: input.guestId, versionNo: input.versionNo },
     preview: input.preview,
   });
+  if (getAuthGeneration() !== auth) throw new LedgerError("unauthenticated");
   const issued = await rpc(
     "issue_ledger_guest_claim",
     {
@@ -88,6 +92,28 @@ export function issueGuestClaim(input: {
   preview: GuestClaimPreview;
 }): Promise<IssuedGuestClaim> {
   return withCurrentEpoch(input.groupId, () => mintGuestClaim(input));
+}
+
+/** Issues a claim for a guest of the group's current verified fold, sealing the preview the fragment opens. */
+export async function issueGuestClaimFor(input: { guestId: string; groupId: string }): Promise<IssuedGuestClaim> {
+  const { guestId, groupId } = input;
+  const auth = getAuthGeneration();
+  const state = await requireReadyLedger(groupId);
+  const guest = guestsOf(state).find(({ id }) => id === guestId);
+  const current = guest && state.expenses.get(guest.expenseId)?.current;
+  if (!guest || !current) throw new LedgerError("guest_not_found");
+  const index = current.money.participants.findIndex((p) => p.kind === "guest" && p.guestId === guestId);
+  const ref = { expenseId: guest.expenseId, versionNo: current.versionNo };
+  const row = (await loadContentVersions(groupId, [ref]))
+    .find(({ expenseId, versionNo }) => expenseId === ref.expenseId && versionNo === ref.versionNo);
+  if (getAuthGeneration() !== auth) throw new LedgerError("unauthenticated");
+  if (row === undefined) throw new LedgerError("invalid_wire");
+  return issueGuestClaim({
+    groupId,
+    guestId,
+    versionNo: current.versionNo,
+    preview: { v: 1, displayName: guest.displayName, expenseTitle: row.content.title, shareCents: current.money.shares[index] },
+  });
 }
 
 export async function revokeGuestClaim(guestId: string): Promise<void> {

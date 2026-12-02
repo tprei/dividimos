@@ -966,6 +966,111 @@ describe("ledger metadata and projections", () => {
 
   const owed = [{ kind: "user" as const, participantId: me.id, netCents: 500 }];
 
+  describe("applyLedgerBootstrap", () => {
+    const serverTime = "2026-01-06T00:00:00Z";
+
+    it("keeps a projection that arrived while an older bootstrap was in flight", () => {
+      const store = useAppStore.getState();
+      const incoming = metadata("g1");
+      store.applyLedgerMetadata([incoming]);
+      const known = useAppStore.getState().groupOrder;
+      const projected = snapshot("g1", recentExpenses(1, "g1"), {
+        group: { ...incoming.group, ledgerVersion: 2 }, balances: owed, expenseCount: 1,
+      });
+      store.applyLedgerProjection({ snapshot: projected, status: { kind: "ready", lastSeq: 9 }, health: {} });
+      const list = useAppStore.getState().expenseLists.g1;
+
+      store.applyLedgerBootstrap({ me, serverTime, groups: [incoming] }, known);
+
+      const state = useAppStore.getState();
+      expect(state.groups.g1).toBe(projected);
+      expect(state.expenseLists.g1).toBe(list);
+      expect(state.ledgerRead.g1).toEqual({ kind: "ready", lastSeq: 9 });
+    });
+
+    it("keeps a group created after the request and does not resurrect one removed since", () => {
+      const store = useAppStore.getState();
+      const removed = metadata("removed");
+      store.applyLedgerMetadata([removed]);
+      const known = useAppStore.getState().groupOrder;
+      store.removeGroup("removed");
+      const created = snapshot("created", recentExpenses(1, "created"));
+      store.applyLedgerProjection({ snapshot: created, status: { kind: "ready", lastSeq: 3 }, health: {} });
+
+      store.applyLedgerBootstrap({ me, serverTime, groups: [removed] }, known);
+
+      const state = useAppStore.getState();
+      expect(state.groupOrder).toEqual(["created"]);
+      expect(state.groups.created).toBe(created);
+      expect(state.groups.removed).toBeUndefined();
+      expect(state.expenseLists.created?.ids).toEqual(["e1"]);
+      expect(state.ledgerRead.created).toEqual({ kind: "ready", lastSeq: 3 });
+    });
+
+    it("drops absent groups and their slices, keeping money when updating retained metadata", () => {
+      const g1 = snapshot("g1", recentExpenses(1, "g1"), { balances: owed, expenseCount: 1 });
+      const g2 = snapshot("g2", []);
+      const conversation = conversationState({ messages: [message("m1", "m1", serverTime)] });
+      const store = useAppStore.getState();
+      for (const group of [g1, g2]) {
+        store.applyLedgerProjection({ snapshot: group, status: { kind: "ready", lastSeq: 5 }, health: {} });
+      }
+      const keptList = useAppStore.getState().expenseLists.g1;
+      const room = openRoom();
+      const payment = (id: string, groupId: string): Settlement => ({
+        id, operationId: id, groupId, fromUserId: me.id, toUserId: "user-2", amountCents: 100, status: "confirmed",
+        createdBy: me.id, createdAt: serverTime, confirmedAt: serverTime, voidedAt: null, voidedBy: null,
+      });
+      useAppStore.setState({
+        conversations: { g1: conversation, g2: conversationState() },
+        openAssignmentRoomsByGroupId: { g1: [room], g2: [{ ...room, id: "room-2", groupId: "g2" }] },
+        expenseDetails: { kept: detail("kept", "g1"), dropped: detail("dropped", "g2"), linked: detail("linked", "other") },
+        assignmentRoomsByExpenseId: { dropped: { id: "room-2", hostUserId: me.id }, linked: { id: "room-3", hostUserId: me.id } },
+        settlementDetails: { kept: payment("kept", "g1"), dropped: payment("dropped", "g2"), linked: payment("linked", "other") },
+      });
+      const group = { ...g1.group, ledgerVersion: 2, name: "Renomeado" };
+
+      store.applyLedgerBootstrap({
+        me, serverTime, groups: [metadata("g1", { group, archivedAt: serverTime, formerMembers: [me] })],
+      }, ["g1", "g2"]);
+
+      const state = useAppStore.getState();
+      expect(state.groupOrder).toEqual(["g1"]);
+      expect(state.groups).toEqual({ g1: expect.objectContaining({
+        group, balances: owed, recentExpenses: g1.recentExpenses, expenseCount: 1, archivedAt: null, formerMembers: [me],
+      }) });
+      expect(state.expenseLists).toEqual({ g1: keptList });
+      expect(state.conversations).toEqual({ g1: conversation });
+      expect(state.openAssignmentRoomsByGroupId).toEqual({ g1: [room] });
+      expect(state.ledgerRead).toEqual({ g1: { kind: "ready", lastSeq: 5 } });
+      expect(Object.keys(state.expenseDetails).sort()).toEqual(["kept", "linked"]);
+      expect(state.assignmentRoomsByExpenseId).toEqual({ linked: { id: "room-3", hostUserId: me.id } });
+      expect(Object.keys(state.settlementDetails).sort()).toEqual(["kept", "linked"]);
+    });
+
+    it("publishes a new metadata-only group and records the successful account bootstrap", () => {
+      const store = useAppStore.getState();
+      store.setBootstrapError("network");
+
+      store.applyLedgerBootstrap({ me, serverTime, groups: [metadata("g1")] });
+
+      const state = useAppStore.getState();
+      expect(state.me).toEqual(me);
+      expect(state.groupOrder).toEqual(["g1"]);
+      expect(state.groups.g1).toMatchObject({
+        balances: [], guests: [], settlements: [], recentExpenses: [], expenseCount: 0, pairwiseEdges: [],
+        overview: { avatar: { kind: "initials" }, spending: null },
+      });
+      expect(state.conversations.g1).toEqual(conversationState());
+      expect(state.ledgerRead.g1).toBeUndefined();
+      expect(state.expenseLists.g1).toBeUndefined();
+      expect(state.lastBootstrapAt).not.toBeNull();
+      expect(state.bootstrapStatus).toBe("ready");
+      expect(state.bootstrapErrorCode).toBeNull();
+      expect(state.lastBootstrappedAccountId).toBe(me.id);
+    });
+  });
+
   it("publishes structure for a new group without money and never overwrites projected money", () => {
     useAppStore.setState({ me });
     useAppStore.getState().applyLedgerMetadata([metadata("g1")]);

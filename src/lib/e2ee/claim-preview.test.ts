@@ -16,6 +16,15 @@ describe("guest claim preview", () => {
     expect(opened).toEqual(PREVIEW);
   });
 
+  it("accepts the ledger's trimmed code-point bounds and keeps the exact strings", async () => {
+    const linkKey = generateSymmetricKeyBytes();
+    const preview = { ...PREVIEW, displayName: ` ${"🍕".repeat(80)} `, expenseTitle: `Jantar ${"🍕".repeat(153)}` };
+
+    const sealed = await sealGuestClaimPreview({ linkKey, scope: SCOPE, preview });
+
+    await expect(openGuestClaimPreview({ linkKey, scope: SCOPE, sealed })).resolves.toEqual(preview);
+  });
+
   it("refuses another key, a flipped byte, or another scope", async () => {
     const linkKey = generateSymmetricKeyBytes();
     const sealed = await sealGuestClaimPreview({ linkKey, scope: SCOPE, preview: PREVIEW });
@@ -54,9 +63,9 @@ describe("guest claim preview", () => {
   it("refuses unknown schema versions and out-of-bounds values", () => {
     const bad: GuestClaimPreview[] = [
       { ...PREVIEW, displayName: "   " },
-      { ...PREVIEW, displayName: "a".repeat(81) },
+      { ...PREVIEW, displayName: "🍕".repeat(81) },
       { ...PREVIEW, expenseTitle: "" },
-      { ...PREVIEW, expenseTitle: "a".repeat(161) },
+      { ...PREVIEW, expenseTitle: "🍕".repeat(161) },
       { ...PREVIEW, shareCents: -1 },
       { ...PREVIEW, shareCents: 100_000_000 },
       { ...PREVIEW, shareCents: 800.5 },
