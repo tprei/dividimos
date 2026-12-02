@@ -1,12 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { ExpenseDetail, GroupSnapshot, Me, Settlement } from "@/types/ledger";
+import type { GroupSnapshot, Me } from "@/types/ledger";
 import type { HostedAssignmentRoom, OpenAssignmentRoom } from "@/types/assignment-room";
 import {
-  expensePageReadKey,
-  expenseReadKey,
   MY_OPEN_ASSIGNMENT_ROOMS_READ_KEY,
   openAssignmentRoomsReadKey,
-  settlementReadKey,
   useAppStore,
 } from "@/stores/app-store";
 import { rpc } from "./client";
@@ -14,13 +11,10 @@ import type * as EncryptedLedgerRefresh from "./encrypted-ledger-refresh";
 import { refreshLedgerProjection } from "./encrypted-ledger-refresh";
 import {
   invalidateSyncReads,
-  loadMorePlaintextExpenses as loadMoreExpenses,
   refreshGroup,
   refreshHostedAssignmentRooms,
   refreshMyOpenAssignmentRooms,
   refreshOpenAssignmentRooms,
-  refreshPlaintextExpense as refreshExpense,
-  refreshPlaintextSettlement as refreshSettlement,
 } from "./refresh";
 import { LedgerError } from "./errors";
 
@@ -76,48 +70,6 @@ function snapshot(groupId: string, ledgerVersion: number): GroupSnapshot {
     archivedAt: null,
     financialHistorySharedAt: null,
     formerMembers: [],
-  };
-}
-
-function expenseDetail(): ExpenseDetail {
-  const current = {
-    expenseId: "e1",
-    versionNo: 1,
-    authorId: ME.id,
-    occurredOn: "2026-01-01",
-    title: "Almoço",
-    merchantName: null,
-    expenseType: "single_amount" as const,
-    totalCents: 100,
-    serviceFeeBasisPoints: 0,
-    fixedFeeCents: 0,
-    payload: {
-      items: [],
-      participants: [{ kind: "user" as const, userId: ME.id }],
-      shares: [100],
-      payers: [{ participantIndex: 0, amountCents: 100 }],
-      itemAssignments: null,
-      splitMethod: "fixed" as const,
-    },
-    changeSummary: null,
-    createdAt: "2026-01-01T00:00:00Z",
-  };
-  return {
-    expense: {
-      id: "e1",
-      groupId: "g1",
-      creatorId: ME.id,
-      status: "active",
-      currentVersionNo: 1,
-      occurredOn: "2026-01-01",
-      createdAt: "2026-01-01T00:00:00Z",
-      deletedAt: null,
-      deletedBy: null,
-    },
-    current,
-    versions: [current],
-    participants: [],
-    group: { id: "g1", name: "Grupo", kind: "group" },
   };
 }
 
@@ -530,178 +482,5 @@ describe("refreshMyOpenAssignmentRooms", () => {
       status: "error",
       code: "network",
     });
-  });
-});
-
-
-describe("refreshExpense", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    clientState.authGeneration = 0;
-    invalidateSyncReads();
-    useAppStore.getState().reset();
-  });
-
-  it("installs detail and room metadata from one contextual RPC", async () => {
-    vi.mocked(rpc).mockResolvedValueOnce({
-      detail: expenseDetail(),
-      assignmentRoom: { id: "room-1", hostUserId: ME.id },
-    } as never);
-
-    await refreshExpense("e1");
-
-    expect(rpc).toHaveBeenCalledTimes(1);
-    expect(rpc).toHaveBeenCalledWith(
-      "get_expense_context",
-      { p_expense_id: "e1" },
-      expect.any(Function),
-    );
-    expect(useAppStore.getState().expenseDetails.e1).toBeDefined();
-    expect(useAppStore.getState().assignmentRoomsByExpenseId.e1).toEqual({
-      id: "room-1",
-      hostUserId: ME.id,
-    });
-    expect(useAppStore.getState().reads[expenseReadKey("e1")]).toEqual({
-      status: "ready",
-    });
-  });
-});
-
-describe("resource read state", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    clientState.authGeneration = 0;
-    invalidateSyncReads();
-    useAppStore.getState().reset();
-  });
-
-  it("keeps the cursor and rows when an older expense page fails", async () => {
-    useAppStore.setState({
-      expenseLists: {
-        g1: { ids: ["e1"], cursor: { createdAt: "2026-01-02T00:00:00Z", id: "e1" }, complete: false, total: null },
-      },
-    });
-
-    vi.mocked(rpc).mockRejectedValueOnce(new LedgerError("network"));
-    await expect(loadMoreExpenses("g1")).rejects.toThrow();
-
-    const list = useAppStore.getState().expenseLists.g1;
-    expect(list?.ids).toEqual(["e1"]);
-    expect(list?.cursor).toEqual({ createdAt: "2026-01-02T00:00:00Z", id: "e1" });
-    expect(list?.complete).toBe(false);
-    expect(useAppStore.getState().reads[expensePageReadKey("g1")]).toEqual({
-      status: "error",
-      code: "network",
-    });
-  });
-});
-
-function settlementFixture(overrides: Partial<Settlement> = {}): Settlement {
-  return {
-    id: "set-1",
-    operationId: "op-1",
-    groupId: "g1",
-    fromUserId: "user-a",
-    toUserId: "user-b",
-    amountCents: 3000,
-    status: "confirmed",
-    createdBy: "user-a",
-    createdAt: "2026-09-06T12:00:00.000Z",
-    confirmedAt: "2026-09-06T12:00:00.000Z",
-    voidedAt: null,
-    voidedBy: null,
-    ...overrides,
-  };
-}
-
-describe("refreshSettlement", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    clientState.authGeneration = 0;
-    invalidateSyncReads();
-    useAppStore.getState().reset();
-  });
-
-  it("publishes the authoritative record for the current account", async () => {
-    vi.mocked(rpc).mockResolvedValue(settlementFixture({ amountCents: 4500 }));
-
-    await refreshSettlement("set-1");
-
-    expect(rpc).toHaveBeenCalledWith(
-      "get_settlement",
-      { p_settlement_id: "set-1" },
-      expect.any(Function),
-    );
-    expect(useAppStore.getState().settlementDetails["set-1"]?.amountCents).toBe(4500);
-    expect(useAppStore.getState().reads[settlementReadKey("set-1")]).toEqual({ status: "ready" });
-  });
-
-  it("never publishes when the auth generation changed mid-read", async () => {
-    const { promise, resolve } = Promise.withResolvers<Settlement>();
-    vi.mocked(rpc).mockReturnValue(promise);
-
-    const pending = refreshSettlement("set-1");
-    clientState.authGeneration = 1;
-    resolve(settlementFixture());
-    await pending;
-
-    expect(useAppStore.getState().settlementDetails["set-1"]).toBeUndefined();
-    expect(useAppStore.getState().reads[settlementReadKey("set-1")]).toEqual({ status: "loading" });
-  });
-
-  it("removes the cached detail and exposes the error on settlement_not_found", async () => {
-    useAppStore.getState().applySettlementDetail(settlementFixture());
-    vi.mocked(rpc).mockRejectedValue(new LedgerError("settlement_not_found"));
-
-    await expect(refreshSettlement("set-1")).rejects.toThrow();
-
-    expect(useAppStore.getState().settlementDetails["set-1"]).toBeUndefined();
-    expect(useAppStore.getState().reads[settlementReadKey("set-1")]).toEqual({
-      status: "error",
-      code: "settlement_not_found",
-    });
-  });
-
-  it("removes the cached detail on not_a_member denials", async () => {
-    useAppStore.getState().applySettlementDetail(settlementFixture());
-    vi.mocked(rpc).mockRejectedValue(new LedgerError("not_a_member"));
-
-    await expect(refreshSettlement("set-1")).rejects.toThrow();
-
-    expect(useAppStore.getState().settlementDetails["set-1"]).toBeUndefined();
-    expect(useAppStore.getState().reads[settlementReadKey("set-1")]).toEqual({
-      status: "error",
-      code: "not_a_member",
-    });
-  });
-
-  it("keeps the cached detail behind a retry warning on network failure", async () => {
-    const cached = settlementFixture();
-    useAppStore.getState().applySettlementDetail(cached);
-    vi.mocked(rpc).mockRejectedValue(new LedgerError("network"));
-
-    await expect(refreshSettlement("set-1")).rejects.toThrow();
-
-    expect(useAppStore.getState().settlementDetails["set-1"]).toEqual(cached);
-    expect(useAppStore.getState().reads[settlementReadKey("set-1")]).toEqual({
-      status: "error",
-      code: "network",
-    });
-  });
-
-  it("shares one in-flight read among concurrent callers", async () => {
-    const { promise, resolve } = Promise.withResolvers<Settlement>();
-    vi.mocked(rpc).mockReturnValue(promise);
-
-    const first = refreshSettlement("set-1");
-    const second = refreshSettlement("set-1");
-    expect(second).toBe(first);
-    expect(rpc).toHaveBeenCalledTimes(1);
-
-    resolve(settlementFixture());
-    await Promise.all([first, second]);
-
-    expect(rpc).toHaveBeenCalledTimes(1);
-    expect(useAppStore.getState().settlementDetails["set-1"]?.id).toBe("set-1");
   });
 });

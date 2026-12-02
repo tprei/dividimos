@@ -15,7 +15,8 @@ import type {
 } from "@/types/ledger";
 import { getAuthGeneration, rpc } from "./client";
 import {
-  fenceDroppedGroupReads, loadLedgerActivity, loadLedgerConversation, paintCachedLedgers, publishLedgerOverlay,
+  fenceDroppedGroupReads, loadLedgerActivity, loadLedgerConversation, loadMoreLedgerExpenses,
+  paintCachedLedgers, publishLedgerOverlay,
   refreshLedgerExpense, refreshLedgerProjection, refreshLedgerSettlement, refreshLockedLedgers, requireReadyLedger,
   syncVisibleLedgers,
 } from "./encrypted-ledger-refresh";
@@ -334,6 +335,19 @@ describe("open ledger details", () => {
     expect(rpc).not.toHaveBeenCalledWith("get_ledger_expense_context", expect.anything(), expect.any(Function));
   });
 
+  it("installs detail and room metadata from one contextual lookup", async () => {
+    vi.mocked(rpc).mockImplementationOnce(async () => ({
+      groupId: GROUP, assignmentRoom: { id: "room", hostUserId: ME_ID }, claimLinks: [],
+    } satisfies LedgerExpenseContext));
+
+    await refreshLedgerExpense(EXPENSE);
+
+    expect(vi.mocked(rpc).mock.calls.filter(([name]) => name === "get_ledger_expense_context")).toHaveLength(1);
+    expect(useAppStore.getState().expenseDetails[EXPENSE]?.expense.currentVersionNo).toBe(1);
+    expect(useAppStore.getState().assignmentRoomsByExpenseId[EXPENSE]).toEqual({ id: "room", hostUserId: ME_ID });
+    expect(useAppStore.getState().reads[expenseReadKey(EXPENSE)]).toEqual({ status: "ready" });
+  });
+
   it.each(["active", "deleted"] as const)("re-reads an open expense after a remote %s version", async (lifecycle) => {
     await refreshLedgerExpense(EXPENSE);
     const next = { ...initial, seq: 4, versionNo: 2, lifecycle };
@@ -493,6 +507,120 @@ describe("open ledger details", () => {
       expect.anything(),
       expect.any(Function),
     );
+  });
+});
+
+describe("expense pages", () => {
+  const cursor = { createdAt: AT, id: EXPENSE };
+  const list = { ids: [EXPENSE], cursor, complete: false, total: null };
+
+  it("keeps the cursor and rows when an older page fails", async () => {
+    useAppStore.setState({ expenseLists: { [GROUP]: list } });
+    vi.mocked(syncGroupLedger).mockRejectedValueOnce(new LedgerError("network"));
+
+    await expect(loadMoreLedgerExpenses(GROUP)).rejects.toBeInstanceOf(LedgerError);
+
+    expect(useAppStore.getState().expenseLists[GROUP]).toEqual(list);
+    expect(useAppStore.getState().reads[expensePageReadKey(GROUP)]).toEqual({ status: "error", code: "network" });
+  });
+
+  it("does not ask again for a page already loading", async () => {
+    useAppStore.setState({ expenseLists: { [GROUP]: list } });
+    const pending = Promise.withResolvers<CachedGroupLedger>();
+    vi.mocked(syncGroupLedger).mockReturnValueOnce(pending.promise);
+
+    const first = loadMoreLedgerExpenses(GROUP);
+    await vi.waitFor(() => expect(syncGroupLedger).toHaveBeenCalledTimes(1));
+    await loadMoreLedgerExpenses(GROUP);
+    expect(syncGroupLedger).toHaveBeenCalledTimes(1);
+
+    pending.resolve(ledgerOf(GROUP));
+    await first;
+  });
+});
+
+describe("settlement details", () => {
+  it("publishes the settlement the fold records and marks its read ready", async () => {
+    vi.mocked(syncGroupLedger).mockResolvedValueOnce(ledgerOf(GROUP, null, [paymentFact()]));
+
+    await refreshLedgerSettlement("payment", GROUP);
+
+    expect(useAppStore.getState().settlementDetails.payment).toMatchObject({
+      id: "payment", fromUserId: PEER, toUserId: ME_ID, amountCents: 300, status: "confirmed",
+    });
+    expect(useAppStore.getState().reads[settlementReadKey("payment")]).toEqual({ status: "ready" });
+  });
+
+  it("never publishes when the auth generation changes mid-read", async () => {
+    const pending = Promise.withResolvers<CachedGroupLedger>();
+    vi.mocked(syncGroupLedger).mockReturnValueOnce(pending.promise);
+
+    const running = refreshLedgerSettlement("payment", GROUP);
+    vi.mocked(getAuthGeneration).mockReturnValue(2);
+    pending.resolve(ledgerOf(GROUP, null, [paymentFact()]));
+    await running;
+
+    expect(useAppStore.getState().settlementDetails.payment).toBeUndefined();
+    expect(useAppStore.getState().reads[settlementReadKey("payment")]).toEqual({ status: "loading" });
+  });
+
+  it("removes the cached detail and exposes the error on settlement_not_found", async () => {
+    vi.mocked(syncGroupLedger).mockResolvedValueOnce(ledgerOf(GROUP, null, [paymentFact()]));
+    await refreshLedgerSettlement("payment", GROUP);
+    expect(useAppStore.getState().settlementDetails.payment).toBeDefined();
+    vi.mocked(syncGroupLedger).mockResolvedValueOnce(ledgerOf(GROUP));
+
+    await expect(refreshLedgerSettlement("payment", GROUP)).rejects.toBeInstanceOf(LedgerError);
+
+    expect(useAppStore.getState().settlementDetails.payment).toBeUndefined();
+    expect(useAppStore.getState().reads[settlementReadKey("payment")]).toEqual({
+      status: "error", code: "settlement_not_found",
+    });
+  });
+
+  it("removes the cached detail on not_a_member denials", async () => {
+    vi.mocked(syncGroupLedger).mockResolvedValueOnce(ledgerOf(GROUP, null, [paymentFact()]));
+    await refreshLedgerSettlement("payment", GROUP);
+    expect(useAppStore.getState().settlementDetails.payment).toBeDefined();
+    vi.mocked(rpc).mockRejectedValueOnce(new LedgerError("not_a_member"));
+
+    await expect(refreshLedgerSettlement("payment")).rejects.toBeInstanceOf(LedgerError);
+
+    expect(useAppStore.getState().settlementDetails.payment).toBeUndefined();
+    expect(useAppStore.getState().reads[settlementReadKey("payment")]).toEqual({
+      status: "error", code: "not_a_member",
+    });
+  });
+
+  it("keeps the cached detail behind a retry warning on network failure", async () => {
+    vi.mocked(syncGroupLedger).mockResolvedValueOnce(ledgerOf(GROUP, null, [paymentFact()]));
+    await refreshLedgerSettlement("payment", GROUP);
+    const cached = useAppStore.getState().settlementDetails.payment;
+    expect(cached).toBeDefined();
+    vi.mocked(syncGroupLedger).mockRejectedValueOnce(new LedgerError("network"));
+
+    await expect(refreshLedgerSettlement("payment", GROUP)).rejects.toBeInstanceOf(LedgerError);
+
+    expect(useAppStore.getState().settlementDetails.payment).toBe(cached);
+    expect(useAppStore.getState().reads[settlementReadKey("payment")]).toEqual({ status: "error", code: "network" });
+  });
+
+  it("shares one in-flight read among concurrent callers", async () => {
+    const pending = Promise.withResolvers<CachedGroupLedger>();
+    vi.mocked(syncGroupLedger)
+      .mockReturnValueOnce(pending.promise)
+      .mockResolvedValueOnce(ledgerOf(GROUP, null, [paymentFact()]));
+
+    const first = refreshLedgerSettlement("payment", GROUP);
+    const second = refreshLedgerSettlement("payment", GROUP);
+    const third = refreshLedgerSettlement("payment", GROUP);
+    expect(third).toBe(second);
+
+    pending.resolve(ledgerOf(GROUP, null, [paymentFact()]));
+    await Promise.all([first, second, third]);
+
+    expect(syncGroupLedger).toHaveBeenCalledTimes(2);
+    expect(useAppStore.getState().settlementDetails.payment).toBeDefined();
   });
 });
 

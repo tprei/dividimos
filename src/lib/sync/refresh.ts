@@ -1,21 +1,14 @@
-import { decodeExpensePage, decodeChargePage } from "@/lib/ledger/decode";
+import { decodeChargePage } from "@/lib/ledger/decode";
 import {
-  decodeExpenseContext,
   decodeHostedAssignmentRooms,
   decodeOpenAssignmentRooms,
 } from "@/lib/ledger/decode-assignment-room";
-import { decodeSettlementDetail } from "@/lib/ledger/decode-settlement-detail";
-import { arrayOf, decodeSharedSpending, decodeUserProfile } from "@/lib/ledger/decode-expense";
+import { arrayOf, decodeUserProfile } from "@/lib/ledger/decode-expense";
 import {
   CHARGES_READ_KEY,
-  expensePageReadKey,
-  expenseReadKey,
   HOSTED_ASSIGNMENT_ROOMS_READ_KEY,
   MY_OPEN_ASSIGNMENT_ROOMS_READ_KEY,
-  MY_EXPENSES_READ_KEY,
   openAssignmentRoomsReadKey,
-  settlementReadKey,
-  sharedSpendingReadKey,
   useAppStore,
 } from "@/stores/app-store";
 import type { PageCursor, UserProfile } from "@/types/ledger";
@@ -27,17 +20,12 @@ import {
   readAttemptsNow,
   trackedRead,
 } from "./read-attempt";
-import { evictDeniedSettlement } from "./read-publish";
 import { refreshLedgerProjection } from "./encrypted-ledger-refresh";
 
 export function readUserBlocks(): Promise<UserProfile[]> {
   return rpc("get_user_blocks", {}, (raw) => arrayOf(raw, [], decodeUserProfile));
 }
 
-const inFlightExpensePages = new Map<string, Promise<void>>();
-const inFlightExpensePageOwners = new Map<string, symbol>();
-const inFlightSettlements = new Map<string, Promise<void>>();
-const inFlightSharedSpending = new Map<string, Promise<void>>();
 const inFlightOpenRooms = new Map<string, Promise<void>>();
 let inFlightHostedRooms: Promise<void> | null = null;
 let pendingHostedRooms: Promise<void> | null = null;
@@ -46,10 +34,6 @@ let pendingMyOpenRooms: Promise<void> | null = null;
 
 export function invalidateSyncReads(): void {
   invalidateReadAttempts();
-  inFlightExpensePages.clear();
-  inFlightExpensePageOwners.clear();
-  inFlightSettlements.clear();
-  inFlightSharedSpending.clear();
   inFlightOpenRooms.clear();
   inFlightHostedRooms = null;
   pendingHostedRooms = null;
@@ -172,143 +156,6 @@ export function refreshMyOpenAssignmentRooms(): Promise<void> {
   });
   pendingMyOpenRooms = followUp;
   return followUp;
-}
-
-export async function refreshPlaintextExpense(expenseId: string): Promise<void> {
-  const key = expenseReadKey(expenseId);
-  const attempt = beginRead(key);
-  await trackedRead(
-    key,
-    attempt,
-    () =>
-      rpc(
-        "get_expense_context",
-        { p_expense_id: expenseId },
-        decodeExpenseContext,
-      ),
-    (context) => useAppStore.getState().applyExpenseContext(context),
-  );
-}
-
-export function refreshPlaintextSettlement(settlementId: string): Promise<void> {
-  const inFlight = inFlightSettlements.get(settlementId);
-  if (inFlight) return inFlight;
-
-  const key = settlementReadKey(settlementId);
-  const attempt = beginRead(key);
-  let task = Promise.resolve();
-  task = (async () => {
-    try {
-      await trackedRead(
-        key,
-        attempt,
-        () => rpc("get_settlement", { p_settlement_id: settlementId }, decodeSettlementDetail),
-        (settlement) => useAppStore.getState().applySettlementDetail(settlement),
-      );
-    } catch (error) {
-      evictDeniedSettlement(settlementId, error);
-      throw error;
-    } finally {
-      if (inFlightSettlements.get(settlementId) === task) {
-        inFlightSettlements.delete(settlementId);
-      }
-    }
-  })();
-  inFlightSettlements.set(settlementId, task);
-  return task;
-}
-
-export function refreshPlaintextSharedSpending(userId: string): Promise<void> {
-  const inFlight = inFlightSharedSpending.get(userId);
-  if (inFlight) return inFlight;
-
-  const key = sharedSpendingReadKey(userId);
-  const attempt = beginRead(key);
-  let task = Promise.resolve();
-  task = (async () => {
-    try {
-      await trackedRead(
-        key,
-        attempt,
-        () => rpc("get_shared_spending", { p_user_id: userId }, decodeSharedSpending),
-        (spending) => useAppStore.getState().applySharedSpending(userId, spending),
-      );
-    } finally {
-      if (inFlightSharedSpending.get(userId) === task) {
-        inFlightSharedSpending.delete(userId);
-      }
-    }
-  })();
-  inFlightSharedSpending.set(userId, task);
-  return task;
-}
-
-export async function loadMorePlaintextExpenses(groupId: string): Promise<void> {
-  const list = useAppStore.getState().expenseLists[groupId];
-  if (!list || list.complete || inFlightExpensePages.has(groupId)) {
-    return;
-  }
-  const before = list.cursor;
-  if (before === null) {
-    return;
-  }
-
-  const key = expensePageReadKey(groupId);
-  const attempt = beginRead(key);
-  const owner = Symbol("expense_page");
-
-  const task = (async () => {
-    try {
-      await trackedRead(
-        key,
-        attempt,
-        () =>
-          rpc(
-            "get_group_expenses",
-            {
-              p_group_id: groupId,
-              p_before_created_at: before.createdAt,
-              p_before_id: before.id,
-              p_limit: 30,
-            },
-            decodeExpensePage,
-          ),
-        (page) => useAppStore.getState().applyExpensePage(groupId, page),
-      );
-    } finally {
-      if (inFlightExpensePageOwners.get(groupId) === owner) {
-        inFlightExpensePages.delete(groupId);
-        inFlightExpensePageOwners.delete(groupId);
-      }
-    }
-  })();
-
-  inFlightExpensePages.set(groupId, task);
-  inFlightExpensePageOwners.set(groupId, owner);
-  await task;
-}
-
-/**
- * Cross-group history for the bills screen. Without a cursor this reseeds the
- * list from the newest page; with one it appends the next older page.
- */
-export async function loadMyPlaintextExpenses(cursor?: PageCursor): Promise<void> {
-  const attempt = beginRead(MY_EXPENSES_READ_KEY);
-  await trackedRead(
-    MY_EXPENSES_READ_KEY,
-    attempt,
-    () =>
-      rpc(
-        "get_my_expenses",
-        {
-          p_before_created_at: cursor?.createdAt ?? undefined,
-          p_before_id: cursor?.id ?? undefined,
-          p_limit: 50,
-        },
-        decodeExpensePage,
-      ),
-    (page) => useAppStore.getState().applyMyExpensePage(page, cursor === undefined),
-  );
 }
 
 export async function loadVendorCharges(cursor?: PageCursor): Promise<void> {
