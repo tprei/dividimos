@@ -1,9 +1,10 @@
-import { decodeBootstrapOverviewV2 } from "@/lib/ledger/decode-group-overview";
+import { decodeLedgerBootstrap } from "@/lib/ledger/decode-group-overview";
 import { LedgerError } from "@/lib/sync/errors";
 import { useAppStore } from "@/stores/app-store";
 import type { UserProfile } from "@/types/ledger";
 import { getAuthGeneration, rpc } from "./client";
 import { readUserBlocks, refreshHostedAssignmentRooms, refreshMyOpenAssignmentRooms } from "./refresh";
+import { fenceDroppedGroupReads, syncVisibleLedgers } from "./encrypted-ledger-refresh";
 
 let blockListEpoch = 0;
 
@@ -27,14 +28,14 @@ async function executeBootstrap(generation: number): Promise<void> {
   store.setBootstrapLoading();
   void refreshHostedAssignmentRooms();
   // Tracked and coalesced with the realtime handler's refresh; the store
-  // action makes apply order against applyBootstrap irrelevant.
+  // action makes apply order against applyLedgerBootstrap irrelevant.
   void refreshMyOpenAssignmentRooms();
 
   let data;
   let blockedUsers: UserProfile[] | null;
   try {
     [data, blockedUsers] = await Promise.all([
-      rpc("bootstrap_overview_v2", {}, decodeBootstrapOverviewV2),
+      rpc("bootstrap_ledger", {}, decodeLedgerBootstrap),
       readUserBlocks().catch(() => null),
     ]);
   } catch (error) {
@@ -54,7 +55,10 @@ async function executeBootstrap(generation: number): Promise<void> {
   if (getAuthGeneration() !== generation) return;
   const state = useAppStore.getState();
   if (blockedUsers !== null && blockListEpoch === epoch) state.applyUserBlocks(blockedUsers);
-  state.applyBootstrap(data, knownGroupIds);
+  state.applyLedgerBootstrap(data, knownGroupIds);
+  const kept = useAppStore.getState().groups;
+  fenceDroppedGroupReads(Object.keys(state.groups).filter((id) => kept[id] === undefined), state);
+  void syncVisibleLedgers().catch(() => undefined);
 }
 
 export function runBootstrap(): Promise<void> {

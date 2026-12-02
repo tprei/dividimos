@@ -329,15 +329,20 @@ describe("GroupDetailContent", () => {
     expect(screen.getByRole("button", { name: /Conta room-1/ })).toBeInTheDocument();
   });
 
-  it("retries the group read from the Saldos tab when its money failed to open", async () => {
+  it("reopens the money from the Saldos tab once the retried group read succeeds", async () => {
     seedLoaded();
     useAppStore.setState({ ledgerRead: { [groupId]: FAILED } });
+    vi.mocked(refreshGroup).mockImplementationOnce(async () => {
+      useAppStore.setState({ ledgerRead: { [groupId]: READY } });
+    });
     const user = userEvent.setup();
     render(<GroupDetailContent groupId={groupId} />);
 
     expect(screen.queryByTestId("settlement-stub")).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Tentar de novo" }));
     expect(refreshGroup).toHaveBeenCalledExactlyOnceWith(groupId);
+    expect(screen.getByTestId("settlement-stub")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Tentar de novo" })).not.toBeInTheDocument();
   });
 
   it("keeps the tabs and shows the locked notice in Saldos while the group's ledger read is locked", () => {

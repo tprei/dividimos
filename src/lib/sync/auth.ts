@@ -28,7 +28,7 @@ import { stopAllAssignmentRoomRealtime } from "./assignment-room-realtime";
 import { clearSessionCaches } from "@/lib/platform/session-caches";
 import { clearAllClaimTokens } from "@/lib/claim-token-cache";
 import { clearLinkAuthHandoff } from "@/lib/link-auth-handoff";
-import { ensureAccountKeys, syncKeyrings } from "./keys";
+import { ensureAccountKeys } from "./keys";
 
 function waitForAppStoreHydration(): Promise<void> {
   if (useAppStore.getState().hydrated) {
@@ -200,9 +200,6 @@ export function attachAuthListener(
         // the app usable while the keys settle.
       }
       await runBootstrap();
-      if (useKeyStore.getState().status === "ready") {
-        await syncKeyrings();
-      }
     })().catch(onError);
   };
 

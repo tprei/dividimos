@@ -55,7 +55,9 @@ export interface Guest {
 export interface WizardCreate {
   header: ExpenseHeader;
   payload: ExpensePayload;
-  target: { kind: "existing"; groupId: string } | { kind: "create"; groupName: string; memberIds: string[] };
+  target:
+    | { kind: "existing"; groupId: string }
+    | { kind: "create"; groupId: string; ownerId: string; groupName: string; memberIds: string[] };
 }
 
 export interface ExpenseState {
@@ -1324,7 +1326,7 @@ export const useBillStore = create<ExpenseState>()(
     {
       name: `dividimos-draft:${STORAGE_NAMESPACE}`,
       storage: createJSONStorage(() => localStorage),
-      version: 3,
+      version: 4,
       migrate: (persistedState) => {
         const state = persistedState as Partial<ExpenseState>;
         return {

@@ -546,11 +546,11 @@ test.describe("Assignment room multi-client acceptance", () => {
 
       const roomRow = await adminClient
         .from("assignment_rooms")
-        .select("expense_id,status")
+        .select("ledger_expense_id,status")
         .eq("id", roomId as string)
         .single();
       expect(roomRow.data?.status).toBe("finalized");
-      const expenseId = roomRow.data?.expense_id;
+      const expenseId = roomRow.data?.ledger_expense_id;
       if (typeof expenseId !== "string") throw new Error("Finalized room has no expense");
       const { expense, current } = await seed.getExpense(host.id, expenseId);
       expect(expense.status).toBe("active");
@@ -573,24 +573,42 @@ test.describe("Assignment room multi-client acceptance", () => {
           index === 0 ? { ...item, description: "Cervejas geladas" } : item,
         ),
       };
-      const hostClient = await seed.authenticateAs(host.id);
+      const { roomKey, bill, participantIndexes } = await seed.roomInitialBill(host.id, roomId as string);
+      const editedBill = {
+        ...bill,
+        items: bill.items.map((item, index) =>
+          index === 0 ? { ...item, description: "Cervejas geladas" } : item,
+        ),
+      };
       await observeRemote(
         testInfo,
         "edit",
         async () => {
-          const { error } = await hostClient.rpc("edit_expense", {
-            p_expense_id: expenseId,
-            p_expected_version_no: current.versionNo,
-            p_occurred_on: current.occurredOn,
-            p_title: current.title,
-            p_merchant_name: current.merchantName,
-            p_expense_type: current.expenseType,
-            p_total_cents: current.totalCents,
-            p_service_fee_bps: current.serviceFeeBasisPoints,
-            p_fixed_fee_cents: current.fixedFeeCents,
-            p_payload: editedPayload,
+          await seed.editRoomExpense(host.id, {
+            roomId: roomId as string,
+            roomKey,
+            bill: editedBill,
+            participantIndexes,
+            write: {
+              kind: "edit",
+              input: {
+                groupId: expense.groupId,
+                expenseId,
+                expectedVersionNo: current.versionNo,
+                header: {
+                  occurredOn: current.occurredOn,
+                  title: current.title,
+                  merchantName: current.merchantName,
+                  expenseType: current.expenseType,
+                  totalCents: current.totalCents,
+                  serviceFeeBasisPoints: current.serviceFeeBasisPoints,
+                  fixedFeeCents: current.fixedFeeCents,
+                  receiptAccessKey: current.receiptAccessKey,
+                },
+                payload: editedPayload,
+              },
+            },
           });
-          expect(error).toBeNull();
         },
         async () => {
           for (const surface of [page, guestBPage]) {

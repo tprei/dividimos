@@ -5,7 +5,7 @@ import { useAssignmentRoomEntry } from "./use-assignment-room-entry";
 
 const mocks = vi.hoisted(() => ({ create: vi.fn(), push: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: mocks.push }) }));
-vi.mock("@/lib/sync/assignment-rooms", () => ({ createAssignmentRoom: mocks.create }));
+vi.mock("@/lib/sync/encrypted-assignment-rooms", () => ({ createAssignmentRoom: mocks.create }));
 
 const roomView = {
   role: "host",

@@ -4,7 +4,8 @@ import { useCallback, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { haptics } from "@/hooks/use-haptics";
 import { buildExpensePayload } from "@/lib/ledger/payload";
-import { createExpense, createExpenseWithGroup, editExpense } from "@/lib/sync/mutations";
+import { createExpense, editExpense } from "@/lib/sync/mutations";
+import { createFirstGroupExpense } from "@/lib/sync/new-expense-group";
 import { dmErrorMessage, getOrCreateDm, inviteMember } from "@/lib/sync/mutations-group";
 import { LedgerError, ledgerErrorMessage } from "@/lib/sync/errors";
 import { useAppStore } from "@/stores/app-store";
@@ -99,6 +100,19 @@ function isCurrentAttempt(generation: number, clientId: string): boolean {
   return getAuthGeneration() === generation && useBillStore.getState().pendingCreate?.clientId === clientId;
 }
 
+// The owner must be the signed-in user: createFirstGroupExpense rejects any other.
+function newCreateTarget(plan: Extract<GroupPlan, { kind: "create" }>): WizardCreate["target"] {
+  const ownerId = useAppStore.getState().me?.id;
+  if (!ownerId) throw new LedgerError("unauthenticated");
+  return {
+    kind: "create",
+    groupId: crypto.randomUUID(),
+    ownerId,
+    groupName: plan.name,
+    memberIds: plan.memberIds,
+  };
+}
+
 export function useWizardSubmit({
   router,
   editExpenseId,
@@ -161,9 +175,7 @@ export function useWizardSubmit({
             return false;
           }
           const target: WizardCreate["target"] =
-            plan.kind === "create"
-              ? { kind: "create", groupName: plan.name, memberIds: plan.memberIds }
-              : { kind: "existing", groupId: plan.groupId };
+            plan.kind === "create" ? newCreateTarget(plan) : { kind: "existing", groupId: plan.groupId };
           if (target.kind === "existing") {
             await inviteMissingMembers(target.groupId, state.participants);
           }
@@ -174,14 +186,18 @@ export function useWizardSubmit({
         }
 
         const attempt = saved;
-        // A brand-new group is written together with the bill, so a failure
-        // here cannot leave behind a group nobody asked for.
+        // The group id was fixed when this attempt was saved, so a retry adopts
+        // the group the server already has instead of making a second one.
         const ack =
           attempt.sent.target.kind === "create"
-            ? await createExpenseWithGroup({
-                groupName: attempt.sent.target.groupName,
-                memberIds: attempt.sent.target.memberIds,
-                clientId: attempt.clientId,
+            ? await createFirstGroupExpense({
+                draft: {
+                  groupId: attempt.sent.target.groupId,
+                  clientId: attempt.clientId,
+                  ownerId: attempt.sent.target.ownerId,
+                  groupName: attempt.sent.target.groupName,
+                  memberIds: attempt.sent.target.memberIds,
+                },
                 header: attempt.sent.header,
                 payload: attempt.sent.payload,
               })
@@ -209,7 +225,12 @@ export function useWizardSubmit({
             toast.error(UNKNOWN_OUTCOME_MESSAGE);
             return false;
           }
+          // The group exists but the bill was refused: the draft moves onto that group.
+          // This must follow clearPendingCreate, since updateExpense ignores a frozen create.
           useBillStore.getState().clearPendingCreate();
+          if (error instanceof LedgerError && error.code === "group_created_expense_failed") {
+            useBillStore.getState().updateExpense({ groupId: saved.sent.target.groupId });
+          }
           useBillStore.getState().rotateDraftKey();
         }
         if (error instanceof LedgerError && error.code === "stale_version") {

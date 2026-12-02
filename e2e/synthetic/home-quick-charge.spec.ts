@@ -48,10 +48,6 @@ test.describe("Home quick charge and Pix amount editing", () => {
       pixKeyType: "email",
       pixKey: "alice-qr@test.dividimos.local",
     });
-    // Seeded users carry only a key hint, so the server has nothing to encode.
-    await page.route("**/api/pix/generate-self", (route) =>
-      route.fulfill({ json: { copiaECola: "00020126580014br.gov.bcb.pix0136alice-qr@test.dividimos.local" } }),
-    );
 
     await page.setViewportSize({ width: 390, height: 844 });
     await loginAs(alice);

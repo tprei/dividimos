@@ -5,6 +5,7 @@ test.describe("Pix key dialog", () => {
     page,
     seed,
     loginAs,
+    adminClient,
   }) => {
     const alice = await seed.createUser({
       name: "Alice Pix",
@@ -51,9 +52,20 @@ test.describe("Pix key dialog", () => {
     await expect(page.getByRole("combobox")).toHaveCount(0);
     await expect(page.getByRole("listbox")).toHaveCount(0);
 
+    const readVault = async () =>
+      adminClient.from("users").select("pix_ct,pix_key_hint").eq("id", alice.id).single();
+    const { data: seeded } = await readVault();
+
     await page.getByLabel("Chave", { exact: true }).fill("11999998888");
     await page.getByRole("button", { name: "Salvar" }).click();
     await expect(dialog).not.toBeVisible();
+    await expect(
+      page.getByText("Telefone", { exact: true }).filter({ visible: true }),
+    ).toBeVisible();
+    await expect.poll(async () => (await readVault()).data?.pix_ct).not.toBe(seeded?.pix_ct);
+    const { data: saved } = await readVault();
+    expect(saved?.pix_ct).toBeTruthy();
+    expect(saved?.pix_key_hint).toBeNull();
   });
 
   test("another user's profile page never shows the key or its hint", async ({

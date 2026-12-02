@@ -44,7 +44,8 @@ vi.mock("@/lib/sync/client", () => ({ getAuthGeneration: mocks.authGeneration })
 vi.mock("@/lib/sync/assignment-room-realtime", () => ({
   startAssignmentRoomRealtime: mocks.startRealtime,
 }));
-vi.mock("@/lib/sync/assignment-rooms", () => ({
+vi.mock("@/lib/sync/encrypted-assignment-rooms", () => ({
+  captureAssignmentRoomLink: () => window.location.hash.slice(1) || null,
   getAssignmentRoomMemberToken: () => mocks.memberToken,
   getAssignmentRoomJoinToken: () => mocks.joinToken,
   getAssignmentRoomJoinAccount: mocks.joinAccount,

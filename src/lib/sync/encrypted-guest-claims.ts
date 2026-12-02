@@ -198,6 +198,7 @@ export async function claimGuest(credential: ClaimCredential): Promise<MutationA
     scope: { groupId: capability.groupId, guestId: capability.guestId, versionNo: capability.versionNo },
     sealed: fromPgBytea(capability.sealedPreview),
   });
+  if (getAuthGeneration() !== auth) throw new LedgerError("unauthenticated");
   const ack = await rpc("redeem_ledger_guest_claim", { p_token: token }, decodeMutationAck);
   if (!useAppStore.getState().hydrated) await useAppStore.persist.rehydrate();
   if (getAuthGeneration() === auth) {

@@ -563,6 +563,9 @@ export async function markRead(groupId: string, lastReadMessageId: string): Prom
 }
 
 export {
-  createPlaintextExpense as createExpense, editPlaintextExpense as editExpense, deletePlaintextExpense as deleteExpense,
-  restorePlaintextExpense as restoreExpense, recordPlaintextSettlement as recordSettlement, voidPlaintextSettlement as voidSettlement,
-};
+  createExpense,
+  editExpense,
+  deleteExpense,
+  restoreExpense,
+} from "./encrypted-expense-mutations";
+export { recordSettlement, voidSettlement } from "./encrypted-settlement-mutations";

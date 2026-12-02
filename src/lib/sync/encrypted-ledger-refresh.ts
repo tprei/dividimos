@@ -16,7 +16,7 @@ import type {
 } from "@/types/ledger";
 import { getAuthGeneration, rpc } from "./client";
 import { LedgerError } from "./errors";
-import { currentEpochKey, requestKeyringSync } from "./keys";
+import { currentEpochKey, requestKeyringSync, sessionUserId } from "./keys";
 import { deleteGroupLedger, loadContents, loadGroupLedger, type CachedGroupLedger } from "./ledger-cache";
 import { optimisticContents, optimisticLedgerState } from "./ledger-optimistic";
 import { ledgerProfiles, projectGroup, RECENT_EXPENSES, storeEventOf, type GroupProjection } from "./ledger-projection";
@@ -73,10 +73,9 @@ export function fenceDroppedGroupReads(
   }));
 }
 
-function currentViewerId(): string {
-  const viewerId = useAppStore.getState().me?.id;
-  if (viewerId === undefined) throw new LedgerError("unauthenticated");
-  return viewerId;
+async function currentViewerId(): Promise<string> {
+  // The store has no viewer on a fresh /join; the session's account is the one the read is for.
+  return useAppStore.getState().me?.id ?? sessionUserId();
 }
 
 function acceptedIn(members: readonly GroupMember[] | undefined, viewerId: string): boolean {
@@ -117,7 +116,7 @@ async function contentsFor(
 }
 
 async function readGroupLedger(groupId: string): Promise<GroupLedgerRead> {
-  const viewerId = currentViewerId();
+  const viewerId = await currentViewerId();
   const metadataRead = rpc("get_group_ledger_metadata", { p_group_id: groupId }, decodeGroupLedgerMetadata);
   const ledgerRead = acceptedIn(useAppStore.getState().groups[groupId]?.members, viewerId)
     ? syncGroupLedger(groupId)
@@ -359,7 +358,7 @@ async function eventContext(
 }
 
 async function storeEvents(events: readonly LedgerEvent[]): Promise<GroupEvent[]> {
-  const viewerId = currentViewerId();
+  const viewerId = await currentViewerId();
   const { groups } = useAppStore.getState();
   const groupIds = new Set(events.flatMap(({ groupId, ledgerPosition }) =>
     ledgerPosition !== null && acceptedIn(groups[groupId]?.members, viewerId) ? [groupId] : []));
@@ -487,7 +486,7 @@ export function refreshLedgerSettlement(settlementId: string, groupId?: string):
 }
 
 async function readSharedSpending(userId: string): Promise<SharedSpending> {
-  const viewerId = currentViewerId();
+  const viewerId = await currentViewerId();
   if (userId === viewerId) throw new LedgerError("invalid_argument");
   const states = await Promise.all(acceptedGroupIds(viewerId).map(completeLedger));
   const total: SharedSpending = { expenseCount: 0, totalCents: 0, myShareCents: 0, theirShareCents: 0 };
@@ -580,7 +579,7 @@ export async function loadMoreLedgerExpenses(groupId: string): Promise<void> {
     key,
     attempt,
     async () => {
-      const viewerId = currentViewerId();
+      const viewerId = await currentViewerId();
       const state = await completeLedger(groupId);
       const rows = expenseSummariesOf({ state, contents: new Map(), viewerId });
       return expensePage({ rows, states: new Map([[groupId, state]]), viewerId, cursor, size: GROUP_PAGE_SIZE });
@@ -612,7 +611,7 @@ export async function loadMyLedgerExpenses(cursor?: PageCursor): Promise<void> {
     MY_EXPENSES_READ_KEY,
     attempt,
     async () => {
-      const viewerId = currentViewerId();
+      const viewerId = await currentViewerId();
       const states = new Map(await Promise.all(acceptedGroupIds(viewerId).map(
         async (groupId) => [groupId, await completeLedger(groupId)] as const,
       )));

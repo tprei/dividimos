@@ -35,9 +35,11 @@ export default function PrivacyPage() {
               endereço alternativo que encaminha as mensagens para você.
             </li>
             <li>
-              <strong className="text-foreground">Chave Pix:</strong> se você cadastrar uma chave,
-              guardamos o tipo, um trecho mascarado e a chave criptografada. A chave completa só é
-              usada no servidor para gerar códigos Pix, e fica dentro do código gerado.
+              <strong className="text-foreground">Chave Pix:</strong> se você cadastrar uma chave, ela é
+              criptografada no seu aparelho antes de ir para o nosso banco, e o servidor não consegue abri-la.
+              Para os grupos gerarem códigos Pix, seu aparelho também guarda no banco uma cópia criptografada
+              da chave para cada grupo de que você participa. O tipo e o trecho mascarado são calculados no
+              aparelho.
             </li>
             <li>
               <strong className="text-foreground">Despesas e grupos:</strong> nomes e fotos de
@@ -159,10 +161,12 @@ export default function PrivacyPage() {
             <li>
               <strong className="text-foreground">Outras pessoas no Dividimos:</strong> nome,
               handle e foto identificam seu perfil. Quem participa vê as despesas, divisões,
-              pagamentos e conversas a que tem acesso. No perfil, os outros veem só o tipo e o
-              trecho mascarado da sua chave Pix. O código com a chave completa é gerado para quem
-              tem saldo a te pagar e quando você mesmo gera um código para receber, como na cobrança
-              rápida; quem recebe ou lê esse código vê a chave completa.
+              pagamentos e conversas a que tem acesso. No perfil, os outros não veem sua chave Pix nem o
+              trecho mascarado. Em cada grupo, quem participa e não está bloqueado com você consegue abrir
+              sua chave Pix completa no próprio aparelho, mesmo sem saldo a te pagar; o app só mostra o
+              código Pix a quem tem saldo a te pagar nesse grupo e quando você mesmo gera um código, como na
+              cobrança rápida. Quem recebe ou lê o código vê a chave completa. Quando alguém sai de um grupo,
+              sua chave fica indisponível nele até o Dividimos abrir de novo em um aparelho seu.
             </li>
             <li>
               <strong className="text-foreground">Contatos e WhatsApp:</strong> ao escolher um
@@ -231,8 +235,9 @@ export default function PrivacyPage() {
         <section>
           <h2 className="text-base font-semibold">5. Segurança</h2>
           <p className="mt-2">
-            A comunicação com nossos servidores usa HTTPS. Chaves Pix, tokens do FCM e inscrições
-            de Web Push são criptografados com AES-256-GCM antes de irem para o banco.
+            A comunicação com nossos servidores usa HTTPS. Sua chave Pix é criptografada com AES-256-GCM no seu
+            aparelho, e só os seus aparelhos e os das pessoas dos seus grupos conseguem abri-la. Tokens do FCM e
+            inscrições de Web Push são criptografados com AES-256-GCM antes de irem para o banco.
           </p>
           <p className="mt-2">
             O acesso aos dados passa por verificação de conta e, quando necessário, de participação

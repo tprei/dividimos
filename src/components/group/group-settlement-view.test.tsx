@@ -133,6 +133,7 @@ beforeEach(() => {
     groupId,
     ledgerVersion: 8,
     eventId: 4,
+    settlementId: "settlement-1",
   });
 });
 

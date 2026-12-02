@@ -615,7 +615,7 @@ export function PixQrModal({
                       <>
                         <KeyRound className="size-6 text-muted-foreground" aria-hidden="true" />
                         <p className="text-sm text-muted-foreground">
-                          {recipientName} ainda não cadastrou uma chave Pix
+                          {recipientName} ainda não liberou a chave Pix neste grupo
                         </p>
                       </>
                     ) : payload.status === "missing-key-owner" ? (

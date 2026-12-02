@@ -38,6 +38,7 @@ test.describe("Security: an invitation can always be declined", () => {
     const frankClient = await seed.authenticateAs(frank.id);
     const { error: leaveError } = await frankClient.rpc("leave_group", { p_group_id: group.id });
     expect(leaveError).toBeNull();
+    await seed.rotateGroup(mallory.id, group.id);
 
     await seed.createExpense(group.id, mallory.id, [], {
       title: "Divida inventada",
@@ -55,6 +56,8 @@ test.describe("Security: an invitation can always be declined", () => {
     await expect(page.getByText("Convite · Armadilha de convite")).toBeVisible({ timeout: 10000 });
 
     await page.getByRole("button", { name: "Recusar convite para Armadilha de convite" }).click();
+    const declineDialog = page.getByRole("dialog", { name: "Recusar convite?" });
+    await declineDialog.getByRole("button", { name: "Recusar convite", exact: true }).click();
     await expect(page.getByText("Convite · Armadilha de convite")).not.toBeVisible({ timeout: 10000 });
 
     await expect

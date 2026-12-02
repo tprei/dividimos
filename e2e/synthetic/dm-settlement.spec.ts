@@ -91,7 +91,7 @@ test.describe("DM settlements", () => {
     });
 
     let lostResponse = false;
-    await page.route("**/rest/v1/rpc/record_settlement", async (route) => {
+    await page.route("**/rest/v1/rpc/append_settlement", async (route) => {
       if (lostResponse) {
         await route.continue();
         return;

@@ -127,6 +127,10 @@ export class EncryptedSeedLedger {
     return (await this.actor(actorId)).createExpense(input);
   }
 
+  async rotateGroup(actorId: string, groupId: string): Promise<void> {
+    await (await this.actor(actorId)).rotate(groupId);
+  }
+
   async editRoomExpense(actorId: string, input: RoomVersionInput): Promise<ExpenseAppendAck> {
     const write = await (await this.actor(actorId)).prepareRoomVersion(input);
     return write.send();

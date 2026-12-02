@@ -15,7 +15,8 @@ import { AmountHeroCard } from "@/components/shared/amount-hero-card";
 import { useLinkRecipient } from "@/hooks/use-link-recipient";
 import { claimGuest } from "@/lib/sync/mutations-group";
 import { ledgerErrorMessage } from "@/lib/sync/errors";
-import { previewGuestClaim, type ClaimPreview } from "./claim-preview-actions";
+import { claimFragment } from "@/lib/claim-qr";
+import { previewGuestClaim, type GuestClaimPreviewOutcome } from "@/lib/sync/encrypted-guest-claims";
 import { GuestAvatar } from "@/components/shared/guest-avatar";
 import { haptics } from "@/hooks/use-haptics";
 
@@ -23,19 +24,19 @@ export function ClaimPageClient() {
   const router = useRouter();
   const { view, matches, verify, signIn } = useLinkRecipient({ kind: "claim" });
   const [attempt, setAttempt] = useState(0);
-  const [result, setResult] = useState<{ id: number; attempt: number; preview: ClaimPreview } | null>(null);
+  const [result, setResult] = useState<{ id: number; attempt: number; preview: GuestClaimPreviewOutcome } | null>(null);
   const [action, setAction] = useState<{ id: number; claiming?: boolean; error?: string } | null>(null);
 
   const recipient = view === "reopen" ? null : view;
   const credential = recipient?.link?.kind === "claim" ? recipient.link.credential : null;
-  const preview: ClaimPreview | null = recipient === null ? null : credential === null ? { kind: "not_found" }
+  const preview: GuestClaimPreviewOutcome | null = recipient === null ? null : credential === null ? { kind: "not_found" }
     : result?.id === recipient.id && result.attempt === attempt ? result.preview : null;
   const { claiming, error: claimError } = action && action.id === recipient?.id ? action : {};
 
   useEffect(() => {
     if (!recipient || !credential) return;
     let active = true;
-    void previewGuestClaim(credential.token).catch((): ClaimPreview => ({ kind: "unavailable" })).then((preview) => {
+    void previewGuestClaim(claimFragment(credential)).catch((): GuestClaimPreviewOutcome => ({ kind: "unavailable" })).then((preview) => {
       if (active && matches(recipient)) setResult({ id: recipient.id, attempt, preview });
     });
     return () => { active = false; };
@@ -51,7 +52,7 @@ export function ClaimPageClient() {
         || !(await verify(recipient)) || !matches(recipient)) return;
     setAction({ id: recipient.id, claiming: true });
     try {
-      const ack = await claimGuest(credential, { keyring: preview, isCurrent: () => matches(recipient) });
+      const ack = await claimGuest(credential);
       if (!(await verify(recipient)) || !matches(recipient)) return;
       haptics.success();
       router.replace(`/app/bill/${ack.expenseId}`);
@@ -96,21 +97,15 @@ export function ClaimPageClient() {
             Tentar de novo
           </Button>
         </div>
-      ) : preview.kind === "sign_in_required" ? (
+      ) : preview.kind === "invalid_link" ? (
         <div className="flex flex-col items-center rounded-2xl border bg-card p-8 text-center">
-          <div className="flex h-12 w-12 items-center justify-center rounded-full bg-primary/10">
-            <LogIn className="h-6 w-6 text-primary-text" />
+          <div className="flex h-12 w-12 items-center justify-center rounded-full bg-muted">
+            <AlertCircle className="h-6 w-6 text-muted-foreground" />
           </div>
-          <h1 className="mt-4 text-lg font-bold">Entre para confirmar</h1>
+          <h1 className="mt-4 text-lg font-bold">Convite inválido</h1>
           <p className="mt-2 text-sm text-muted-foreground">
-            {recipient?.userId === null ? "Você precisa entrar na sua conta para participar desta conta." : "Reabra o link do convite."}
+            Esse link está incompleto. Peça o link completo a quem te convidou.
           </p>
-          {recipient?.userId === null && (
-            <Button className="mt-5 w-full gap-2" size="lg" onClick={handleSignIn}>
-              <LogIn className="h-4 w-4" />
-              Entrar
-            </Button>
-          )}
         </div>
       ) : preview.kind === "already_claimed" ? (
         <div className="flex flex-col items-center rounded-2xl border bg-card p-8 text-center">

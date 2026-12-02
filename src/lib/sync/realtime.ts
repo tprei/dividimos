@@ -16,7 +16,7 @@ import { catchUpBootstrap } from "./bootstrap";
 import { handleBlocksChanged } from "./user-blocks";
 import { getAuthGeneration, getSupabase, onAuthGenerationChange } from "./client";
 import { refreshGroup, refreshMyOpenAssignmentRooms } from "./refresh";
-import { requestKeyringSync } from "./keys";
+import { refreshLockedLedgers } from "./encrypted-ledger-refresh";
 
 interface LedgerBroadcastPayload {
   group_id: string;
@@ -357,7 +357,7 @@ export function startRealtime(onApprovalHint?: ApprovalHint): () => void {
           void refreshGroup(id).catch(() => {});
         })
         .on("broadcast", { event: "keyring" }, () => {
-          if (getAuthGeneration() === authGeneration) void requestKeyringSync();
+          if (getAuthGeneration() === authGeneration) void refreshLockedLedgers().catch(() => undefined);
         })
         .subscribe((status) => {
           if (getAuthGeneration() !== authGeneration) return;
@@ -383,7 +383,7 @@ export function startRealtime(onApprovalHint?: ApprovalHint): () => void {
         const hint: ApprovalHint = (id) => {
           if (stopped || userChannelUserId !== meId || getAuthGeneration() !== authGeneration) return;
           onApprovalHint?.(id);
-          if (id !== null) void requestKeyringSync();
+          if (id !== null) void refreshLockedLedgers().catch(() => undefined);
         };
         userChannel = bindDeviceApproval(userTopic(meId), hint)
           .on("broadcast", { event: "membership" }, ({ payload }) => {
@@ -399,7 +399,7 @@ export function startRealtime(onApprovalHint?: ApprovalHint): () => void {
             handleBlocksChanged();
           })
           .on("broadcast", { event: "keyring" }, () => {
-            if (getAuthGeneration() === authGeneration) void requestKeyringSync();
+            if (getAuthGeneration() === authGeneration) void refreshLockedLedgers().catch(() => undefined);
           })
           .subscribe((status) => {
             if (getAuthGeneration() !== authGeneration) return;

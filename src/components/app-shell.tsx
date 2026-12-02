@@ -42,7 +42,9 @@ import {
 } from "@/lib/push/notification-destination";
 import { attachAuthListener } from "@/lib/sync/auth";
 import { attachVisibilityRefresh, runBootstrap } from "@/lib/sync/bootstrap";
-import { ensureAccountKeys, syncKeyrings } from "@/lib/sync/keys";
+import { ensureAccountKeys } from "@/lib/sync/keys";
+import { refreshLockedLedgers } from "@/lib/sync/encrypted-ledger-refresh";
+import { attachPixVaultSync } from "@/lib/sync/pix-vault-sync";
 import { refreshDeviceApprovalInbox } from "@/lib/sync/device-approval";
 import { DeviceApprovalInbox } from "@/components/keys/device-approval-inbox";
 import { UnsupportedDeviceScreen } from "@/components/keys/unsupported-device-screen";
@@ -254,7 +256,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     const refreshApprovals = () => { void refreshDeviceApprovalInbox().catch(() => {}); };
     const stopRealtime = startRealtime(refreshApprovals);
     const stopWatchingKeys = useKeyStore.subscribe((state, previous) => {
-      if (state.status === "ready" && (previous.status !== "ready" || previous.userId !== state.userId)) refreshApprovals();
+      if (state.status === "ready" && (previous.status !== "ready" || previous.userId !== state.userId)) {
+        refreshApprovals();
+        void refreshLockedLedgers().catch(() => undefined);
+      }
     });
     const onVisible = () => {
       if (document.visibilityState === "visible") refreshApprovals();
@@ -264,11 +269,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     const stopAuth = attachAuthListener(() => {
       router.replace(routeOnUnauthenticated());
     }, reportBootstrapError);
+    const stopPixVault = attachPixVaultSync();
 
     return () => {
       stopRealtime();
       stopAuth();
       stopWatchingKeys();
+      stopPixVault();
       document.removeEventListener("visibilitychange", onVisible);
     };
   }, [router, reportBootstrapError, routeOnUnauthenticated]);
@@ -281,19 +288,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       // The keys for this account were already established (fresh sign-in or
       // a return from the unlock screen); pull-to-refresh and visibility
       // refreshes reach bootstrap through this same branch without ensure.
-      runBootstrap()
-        .then(() => {
-          if (useKeyStore.getState().status === "ready") return syncKeyrings();
-        })
-        .catch(reportBootstrapError);
+      runBootstrap().catch(reportBootstrapError);
       return attachVisibilityRefresh(reportBootstrapError);
     }
     void ensureAccountKeys(userId)
       .catch(() => undefined)
       .then(() => runBootstrap())
-      .then(() => {
-        if (useKeyStore.getState().status === "ready") return syncKeyrings();
-      })
       .catch(reportBootstrapError);
     return attachVisibilityRefresh(reportBootstrapError);
   }, [hydrated, reportBootstrapError]);

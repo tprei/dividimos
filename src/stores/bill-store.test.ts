@@ -1817,7 +1817,7 @@ describe("occurredOn and draft persistence", () => {
     useBillStore.getState().setOccurredOn("2026-09-06");
 
     const persisted = JSON.parse(localStorage.getItem(DRAFT_STORAGE_KEY) ?? "{}");
-    expect(persisted.version).toBe(3);
+    expect(persisted.version).toBe(4);
     expect(persisted.state.occurredOn).toBe("2026-09-06");
     expect(persisted.state.totalAmountInput).toBe(4200);
     expect(persisted.state.receiptAccessKey).toBe(useBillStore.getState().receiptAccessKey);

@@ -17,7 +17,7 @@ import {
   refreshLedgerProjection, refreshLedgerSettlement, refreshLockedLedgers, requireReadyLedger, syncVisibleLedgers,
 } from "./encrypted-ledger-refresh";
 import { LedgerError } from "./errors";
-import { currentEpochKey, requestKeyringSync } from "./keys";
+import { currentEpochKey, requestKeyringSync, sessionUserId } from "./keys";
 import { deleteGroupLedger, FOLD_VERSION, loadContents, loadGroupLedger, type CachedGroupLedger } from "./ledger-cache";
 import type * as LedgerCache from "./ledger-cache";
 import { stageLedgerFact } from "./ledger-optimistic";
@@ -25,7 +25,7 @@ import { loadContentVersions, loadExpenseHistory, syncGroupLedger, type ExpenseH
 import { invalidateReadAttempts } from "./read-attempt";
 
 vi.mock("./client", () => ({ rpc: vi.fn(), getAuthGeneration: vi.fn() }));
-vi.mock("./keys", () => ({ currentEpochKey: vi.fn(), requestKeyringSync: vi.fn() }));
+vi.mock("./keys", () => ({ currentEpochKey: vi.fn(), requestKeyringSync: vi.fn(), sessionUserId: vi.fn() }));
 vi.mock("./ledger-read", () => ({ syncGroupLedger: vi.fn(), loadContentVersions: vi.fn(), loadExpenseHistory: vi.fn() }));
 vi.mock("./ledger-cache", async (importOriginal) => ({
   ...(await importOriginal<typeof LedgerCache>()),
@@ -154,6 +154,16 @@ describe("refreshLedgerProjection", () => {
       recentExpenses: [{ id: EXPENSE, title: "Almoço", myShareCents: 500, myPaidCents: 1000 }],
     });
     expect(state.expenseHealth[EXPENSE]).toMatchObject({ contentInconsistent: false, lastRecordedVersionNo: 1 });
+  });
+
+  it("reads a group as the session's account when the store has no viewer yet", async () => {
+    useAppStore.setState({ me: null });
+    vi.mocked(sessionUserId).mockResolvedValue(ME_ID);
+
+    await refreshLedgerProjection(GROUP);
+
+    expect(useAppStore.getState().ledgerRead[GROUP]).toEqual({ kind: "ready", lastSeq: 3 });
+    expect(useAppStore.getState().reads[groupReadKey(GROUP)]).toEqual({ status: "ready" });
   });
 
   it("publishes only metadata for an invitation and never reads its ledger", async () => {
