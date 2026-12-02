@@ -681,7 +681,7 @@ describe("selectMyExpenseRows", () => {
     });
     const before = selectMyExpenseRows(useAppStore.getState());
 
-    // What applyGroup produces for a refresh of g2: a new record, a new g2
+    // What applyLedgerProjection produces for a refresh of g2: a new record, a new g2
     // snapshot, and a reordered groupOrder. Nothing g1's rows render changed.
     useAppStore.setState({
       groups: {

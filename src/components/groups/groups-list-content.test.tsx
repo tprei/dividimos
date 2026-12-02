@@ -390,7 +390,11 @@ describe("GroupsListContent", () => {
     let resolveAccept!: () => void;
     const acceptPromise = new Promise<{ groupId: string; ledgerVersion: number; eventId: number }>((resolve) => {
       resolveAccept = () => {
-        useAppStore.getState().applyGroup(acceptedSnapshot);
+        useAppStore.getState().applyLedgerProjection({
+          snapshot: acceptedSnapshot,
+          status: READY,
+          health: {},
+        });
         resolve({ groupId: "g2", ledgerVersion: 2, eventId: 1 });
       };
     });

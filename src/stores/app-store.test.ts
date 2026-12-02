@@ -1,10 +1,9 @@
-import { conversationState, summaryFromDetail } from "./app-store-merge";
+import { conversationState, metadataOfSnapshot, summaryFromDetail } from "./app-store-merge";
 import { IDBFactory } from "fake-indexeddb";
 import { afterEach, assert, beforeEach, describe, expect, it, vi } from "vitest";
 import { createIdbStorage } from "@/lib/idb-storage";
 import { getSupabaseStorageNamespace } from "@/lib/supabase/client";
 import type {
-  Bootstrap,
   ChatMessage,
   ExpenseDetail,
   ExpenseReadHealth,
@@ -205,93 +204,7 @@ beforeEach(() => {
   useAppStore.getState().reset();
 });
 
-describe("applyBootstrap", () => {
-  it("keeps unrelated expenseDetails and drops groups absent from the payload", () => {
-    useAppStore.setState({
-      me,
-      groups: { g1: snapshot("g1", []), g2: snapshot("g2", []) },
-      groupOrder: ["g1", "g2"],
-      expenseLists: {
-        g1: { ids: ["e1"], cursor: { createdAt: "2026-01-02T00:00:00Z", id: "e1" }, complete: true, total: null },
-        g2: { ids: [], cursor: null, complete: true, total: null },
-      },
-      conversations: {
-        g1: conversationState({ messages: [message("m1", "m1", "2026-01-02T00:00:00Z")] }),
-        g2: conversationState(),
-      },
-      expenseDetails: { e1: detail("e1", "g1"), e2: detail("e2", "g2") },
-    });
-
-    const payload: Bootstrap = {
-      me,
-      serverTime: "2026-01-03T00:00:00Z",
-      groups: [snapshot("g2", [summary("e3", "g2", "2026-01-03T00:00:00Z")])],
-    };
-    useAppStore.getState().applyBootstrap(payload);
-
-    const state = useAppStore.getState();
-    expect(Object.keys(state.groups)).toEqual(["g2"]);
-    expect(state.groupOrder).toEqual(["g2"]);
-    expect(state.expenseLists.g1).toBeUndefined();
-    expect(state.conversations.g1).toBeUndefined();
-    expect(Object.keys(state.expenseDetails).sort()).toEqual(["e1", "e2"]);
-    expect(state.me).toEqual(me);
-    expect(state.lastBootstrapAt).not.toBeNull();
-  });
-
-  it("retains every slice of a group whose incoming snapshot is older", () => {
-    const localExpense = summary("e-local", "g1", "2026-01-05T00:00:00Z");
-    useAppStore.setState({
-      me,
-      groups: { g1: snapshot("g1", [localExpense], { group: { ...snapshot("g1", []).group, ledgerVersion: 9 } }) },
-      groupOrder: ["g1"],
-      expenseLists: { g1: { ids: ["e-local"], cursor: null, complete: true, total: null } },
-      conversations: { g1: conversationState({ messages: [message("m1", "m1", "2026-01-02T00:00:00Z")] }) },
-      expenses: { "e-local": localExpense },
-    });
-
-    const stale = snapshot("g1", [summary("e-stale", "g1", "2026-01-01T00:00:00Z")], {
-      group: { ...snapshot("g1", []).group, ledgerVersion: 4 },
-    });
-    useAppStore.getState().applyBootstrap({ me, serverTime: "2026-01-06T00:00:00Z", groups: [stale] }, ["g1"]);
-
-    const state = useAppStore.getState();
-    expect(state.groups.g1?.group.ledgerVersion).toBe(9);
-    expect(state.expenseLists.g1?.ids).toEqual(["e-local"]);
-    expect(state.conversations.g1?.messages).toHaveLength(1);
-    // A rejected group must not have seeded its expenses either.
-    expect(state.expenses["e-stale"]).toBeUndefined();
-  });
-
-  it("keeps a group created after the request started and does not resurrect a removed one", () => {
-    useAppStore.setState({
-      me,
-      groups: { "g-new": snapshot("g-new", []) },
-      groupOrder: ["g-new"],
-    });
-
-    // The request left when only g-old existed: g-new is newer than this
-    // response, and g-old was removed after it started.
-    useAppStore.getState().applyBootstrap(
-      { me, serverTime: "2026-01-06T00:00:00Z", groups: [snapshot("g-old", [])] },
-      ["g-old"],
-    );
-
-    const state = useAppStore.getState();
-    expect(Object.keys(state.groups)).toEqual(["g-new"]);
-  });
-
-  it("records the bootstrapped account and clears the error", () => {
-    useAppStore.setState({ bootstrapStatus: "error", bootstrapErrorCode: "network" });
-
-    useAppStore.getState().applyBootstrap({ me, serverTime: "2026-01-06T00:00:00Z", groups: [] });
-
-    const state = useAppStore.getState();
-    expect(state.bootstrapStatus).toBe("ready");
-    expect(state.bootstrapErrorCode).toBeNull();
-    expect(state.lastBootstrappedAccountId).toBe(me.id);
-  });
-
+describe("bootstrap failure", () => {
   it("keeps projections when a read fails", () => {
     useAppStore.setState({
       me,
@@ -308,71 +221,6 @@ describe("applyBootstrap", () => {
     expect(state.bootstrapErrorCode).toBe("network");
     expect(Object.keys(state.groups)).toEqual(["g1"]);
     expect(state.lastBootstrappedAccountId).toBe(me.id);
-  });
-
-  it("seeds complete=false when the snapshot has 20 recent expenses", () => {
-    useAppStore.getState().applyBootstrap({
-      me,
-      serverTime: "2026-01-03T00:00:00Z",
-      groups: [snapshot("g1", recentExpenses(20, "g1"))],
-    });
-    expect(useAppStore.getState().expenseLists.g1?.complete).toBe(false);
-  });
-
-  it("seeds a conversation the reader can consume for a group it has never opened", () => {
-    useAppStore.getState().applyBootstrap({
-      me,
-      serverTime: "2026-01-03T00:00:00Z",
-      groups: [snapshot("g1", [])],
-    });
-
-    // The chat screen reads the reconcile slice on first render; a seed
-    // missing it took the whole conversation down.
-    const conversation = useAppStore.getState().conversations.g1;
-    expect(conversation?.reconcile.readableThroughMessageId).toBeNull();
-    expect(conversation?.messagesComplete).toBe(false);
-    expect(conversation?.messageCursor).toBeNull();
-  });
-
-  it("seeds complete=true when the snapshot has fewer than 20 recent expenses", () => {
-    useAppStore.getState().applyBootstrap({
-      me,
-      serverTime: "2026-01-03T00:00:00Z",
-      groups: [snapshot("g1", recentExpenses(3, "g1"))],
-    });
-    expect(useAppStore.getState().expenseLists.g1?.complete).toBe(true);
-  });
-
-  it("merges a re-seeded list: new head first, previous tail preserved, ids deduped", () => {
-    useAppStore.setState({
-      me,
-      groups: { g1: snapshot("g1", [summary("e2", "g1", "2026-01-01T00:00:02Z"), summary("e3", "g1", "2026-01-01T00:00:01Z")]) },
-      expenseLists: { g1: { ids: ["e2", "e3", "e4"], cursor: { createdAt: "2026-01-01T00:00:00Z", id: "e4" }, complete: true, total: null } },
-    });
-
-    useAppStore.getState().applyGroup(
-      snapshot("g1", [summary("e1", "g1", "2026-01-01T00:00:03Z"), summary("e2", "g1", "2026-01-01T00:00:02Z")]),
-    );
-
-    expect(useAppStore.getState().expenseLists.g1?.ids).toEqual(["e1", "e2", "e3", "e4"]);
-  });
-
-  it("marks applied parent snapshots ready without overwriting an encrypted status or a kept group", () => {
-    useAppStore.setState({
-      groups: { g3: snapshot("g3", [], { group: { ...snapshot("g3", []).group, ledgerVersion: 9 } }) },
-      ledgerRead: { g2: { kind: "error", code: "network" } },
-    });
-
-    useAppStore.getState().applyBootstrap({
-      me,
-      serverTime: "2026-01-03T00:00:00Z",
-      groups: [snapshot("g1", []), snapshot("g2", []), snapshot("g3", [])],
-    });
-
-    expect(useAppStore.getState().ledgerRead).toEqual({
-      g1: { kind: "ready", lastSeq: 0 },
-      g2: { kind: "error", code: "network" },
-    });
   });
 });
 
@@ -558,23 +406,6 @@ describe("openAssignmentRoomsByGroupId", () => {
 
     useAppStore.getState().removeGroup("g1");
     expect(useAppStore.getState().openAssignmentRoomsByGroupId).toEqual({});
-  });
-
-  it("prunes open-room entries for groups the bootstrap dropped", () => {
-    useAppStore.setState({
-      groups: { g1: snapshot("g1", []), g2: snapshot("g2", []) },
-      openAssignmentRoomsByGroupId: { g1: [openRoom()], g2: [openRoom()] },
-    });
-
-    useAppStore.getState().applyBootstrap({
-      me,
-      serverTime: "2026-01-06T00:00:00Z",
-      groups: [snapshot("g1", [])],
-    });
-
-    expect(useAppStore.getState().openAssignmentRoomsByGroupId).toEqual({
-      g1: [openRoom()],
-    });
   });
 
   it("marks one room joined without touching the others", () => {
@@ -955,47 +786,6 @@ describe("applyConversation", () => {
   });
 });
 
-describe("applyGroup", () => {
-  it("drops snapshots strictly older than the stored ledgerVersion", () => {
-    const v6 = snapshot("g1", []);
-    v6.group.ledgerVersion = 6;
-    useAppStore.getState().applyGroup(v6);
-
-    const v5 = snapshot("g1", recentExpenses(1, "g1"), { lastEventId: 99 });
-    v5.group.ledgerVersion = 5;
-    useAppStore.getState().applyGroup(v5);
-
-    expect(useAppStore.getState().groups.g1).toBe(v6);
-    expect(useAppStore.getState().groups.g1?.group.ledgerVersion).toBe(6);
-  });
-
-  it("applies snapshots at the same ledgerVersion", () => {
-    const v6 = snapshot("g1", []);
-    v6.group.ledgerVersion = 6;
-    useAppStore.getState().applyGroup(v6);
-
-    const v6b = snapshot("g1", recentExpenses(1, "g1"), { lastEventId: 42 });
-    v6b.group.ledgerVersion = 6;
-    useAppStore.getState().applyGroup(v6b);
-
-    expect(useAppStore.getState().groups.g1).toBe(v6b);
-    expect(useAppStore.getState().groups.g1?.recentExpenses).toHaveLength(1);
-  });
-
-  it("marks a parent snapshot ready once and never overwrites an encrypted status", () => {
-    useAppStore.getState().applyGroup(snapshot("g1", []));
-    const marked = useAppStore.getState().ledgerRead;
-    expect(marked.g1).toEqual({ kind: "ready", lastSeq: 0 });
-
-    useAppStore.getState().applyGroup(snapshot("g1", recentExpenses(1, "g1")));
-    expect(useAppStore.getState().ledgerRead).toBe(marked);
-
-    useAppStore.setState({ ledgerRead: { g1: { kind: "locked", blockedAtSeq: 4 } } });
-    useAppStore.getState().applyGroup(snapshot("g1", []));
-    expect(useAppStore.getState().ledgerRead.g1).toEqual({ kind: "locked", blockedAtSeq: 4 });
-  });
-});
-
 describe("ledger metadata and projections", () => {
   function metadata(groupId: string, overrides: Partial<GroupLedgerMetadata> = {}): GroupLedgerMetadata {
     const base = snapshot(groupId, []);
@@ -1125,6 +915,47 @@ describe("ledger metadata and projections", () => {
       expect(state.bootstrapErrorCode).toBeNull();
       expect(state.lastBootstrappedAccountId).toBe(me.id);
     });
+
+    it("retains every slice of a group whose incoming metadata is older", () => {
+      const localExpense = summary("e-local", "g1", "2026-01-05T00:00:00Z");
+      useAppStore.setState({
+        me,
+        groups: { g1: snapshot("g1", [localExpense], { group: { ...snapshot("g1", []).group, ledgerVersion: 9 } }) },
+        groupOrder: ["g1"],
+        expenseLists: { g1: { ids: ["e-local"], cursor: null, complete: true, total: null } },
+        conversations: { g1: conversationState({ messages: [message("m1", "m1", "2026-01-02T00:00:00Z")] }) },
+        expenses: { "e-local": localExpense },
+      });
+
+      useAppStore.getState().applyLedgerBootstrap(
+        { me, serverTime, groups: [metadata("g1", { group: { ...snapshot("g1", []).group, ledgerVersion: 4 } })] },
+        ["g1"],
+      );
+
+      const state = useAppStore.getState();
+      expect(state.groups.g1?.group.ledgerVersion).toBe(9);
+      expect(state.expenseLists.g1?.ids).toEqual(["e-local"]);
+      expect(state.conversations.g1?.messages).toHaveLength(1);
+      expect(state.expenses).toEqual({ "e-local": localExpense });
+    });
+
+    it("keeps encrypted read statuses through a metadata bootstrap without inventing readiness", () => {
+      useAppStore.setState({
+        groups: { g3: snapshot("g3", [], { group: { ...snapshot("g3", []).group, ledgerVersion: 9 } }) },
+        ledgerRead: { g2: { kind: "error", code: "network" }, g3: { kind: "locked", blockedAtSeq: 4 } },
+      });
+
+      useAppStore.getState().applyLedgerBootstrap({
+        me,
+        serverTime,
+        groups: [metadata("g1"), metadata("g2"), metadata("g3")],
+      });
+
+      expect(useAppStore.getState().ledgerRead).toEqual({
+        g2: { kind: "error", code: "network" },
+        g3: { kind: "locked", blockedAtSeq: 4 },
+      });
+    });
   });
 
   it("publishes structure for a new group without money and never overwrites projected money", () => {
@@ -1203,6 +1034,68 @@ describe("ledger metadata and projections", () => {
     expect(useAppStore.getState().ledgerRead).toEqual({});
     expect(useAppStore.getState().expenseHealth).toEqual({});
   });
+
+  describe("applyLedgerProjection", () => {
+    it("seeds complete=false when the snapshot has 20 recent expenses", () => {
+      useAppStore.getState().applyLedgerProjection({
+        snapshot: snapshot("g1", recentExpenses(20, "g1")),
+        status: { kind: "ready", lastSeq: 0 },
+        health: {},
+      });
+      expect(useAppStore.getState().expenseLists.g1?.complete).toBe(false);
+    });
+
+    it("seeds complete=true when the snapshot has fewer than 20 recent expenses", () => {
+      useAppStore.getState().applyLedgerProjection({
+        snapshot: snapshot("g1", recentExpenses(3, "g1")),
+        status: { kind: "ready", lastSeq: 0 },
+        health: {},
+      });
+      expect(useAppStore.getState().expenseLists.g1?.complete).toBe(true);
+    });
+
+    it("merges a re-seeded list: new head first, previous tail preserved, ids deduped", () => {
+      useAppStore.setState({
+        me,
+        groups: { g1: snapshot("g1", [summary("e2", "g1", "2026-01-01T00:00:02Z"), summary("e3", "g1", "2026-01-01T00:00:01Z")]) },
+        expenseLists: { g1: { ids: ["e2", "e3", "e4"], cursor: { createdAt: "2026-01-01T00:00:00Z", id: "e4" }, complete: true, total: null } },
+      });
+
+      useAppStore.getState().applyLedgerProjection({
+        snapshot: snapshot("g1", [summary("e1", "g1", "2026-01-01T00:00:03Z"), summary("e2", "g1", "2026-01-01T00:00:02Z")]),
+        status: { kind: "ready", lastSeq: 0 },
+        health: {},
+      });
+
+      expect(useAppStore.getState().expenseLists.g1?.ids).toEqual(["e1", "e2", "e3", "e4"]);
+    });
+
+    it("drops snapshots strictly older than the stored ledgerVersion", () => {
+      const v6 = snapshot("g1", []);
+      v6.group.ledgerVersion = 6;
+      useAppStore.getState().applyLedgerProjection({ snapshot: v6, status: { kind: "ready", lastSeq: 0 }, health: {} });
+
+      const v5 = snapshot("g1", recentExpenses(1, "g1"), { lastEventId: 99 });
+      v5.group.ledgerVersion = 5;
+      useAppStore.getState().applyLedgerProjection({ snapshot: v5, status: { kind: "ready", lastSeq: 0 }, health: {} });
+
+      expect(useAppStore.getState().groups.g1).toBe(v6);
+      expect(useAppStore.getState().groups.g1?.group.ledgerVersion).toBe(6);
+    });
+
+    it("applies snapshots at the same ledgerVersion", () => {
+      const v6 = snapshot("g1", []);
+      v6.group.ledgerVersion = 6;
+      useAppStore.getState().applyLedgerProjection({ snapshot: v6, status: { kind: "ready", lastSeq: 0 }, health: {} });
+
+      const v6b = snapshot("g1", recentExpenses(1, "g1"), { lastEventId: 42 });
+      v6b.group.ledgerVersion = 6;
+      useAppStore.getState().applyLedgerProjection({ snapshot: v6b, status: { kind: "ready", lastSeq: 0 }, health: {} });
+
+      expect(useAppStore.getState().groups.g1).toBe(v6b);
+      expect(useAppStore.getState().groups.g1?.recentExpenses).toHaveLength(1);
+    });
+  });
 });
 
 describe("setGroupArchivedAt", () => {
@@ -1233,10 +1126,15 @@ describe("setGroupArchivedAt", () => {
 
 describe("reset", () => {
   it("restores the initial state, keeps hydrated and clears persisted storage", () => {
-    useAppStore.getState().applyBootstrap({
+    useAppStore.getState().applyLedgerBootstrap({
       me,
       serverTime: "2026-01-03T00:00:00Z",
-      groups: [snapshot("g1", recentExpenses(2, "g1"))],
+      groups: [metadataOfSnapshot(snapshot("g1", []))],
+    });
+    useAppStore.getState().applyLedgerProjection({
+      snapshot: snapshot("g1", recentExpenses(2, "g1")),
+      status: { kind: "ready", lastSeq: 0 },
+      health: {},
     });
     useAppStore.setState({ openAssignmentRoomsByGroupId: { g1: [openRoom()] } });
     useAppStore.getState().setOwnPix({ kind: "ready", type: "email", hint: "a**@test.com" });
@@ -1661,7 +1559,11 @@ describe("settlement details", () => {
   });
 
   it("prunes a group's details on removeGroup", () => {
-    useAppStore.getState().applyGroup(snapshot("g1", []));
+    useAppStore.getState().applyLedgerBootstrap({
+      me,
+      serverTime: "2026-01-06T00:00:00Z",
+      groups: [metadataOfSnapshot(snapshot("g1", []))],
+    });
     useAppStore.getState().applySettlementDetail(settlementDetail("set-keep", "g1"));
     useAppStore.getState().applySettlementDetail(settlementDetail("set-other", "g2"));
 
