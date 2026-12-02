@@ -2,12 +2,15 @@ import { randomBytes } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { Client } from "pg";
+import { toPgBytea } from "@/lib/e2ee/bytes";
+import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
+import { type ActorPublicKey, epochProofArgs } from "@/test/e2ee-actor-keyring";
+import { deriveTestActorGenerationKeys } from "@/test/e2ee-actor-keys";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import {
-  acceptInvitation,
   authenticateAs,
-  createGroup,
-  createGroupWithMembers,
+  createAcceptedGroupBySql,
+  createE2eeActor,
   createTestUser,
   createTestUsers,
   expectRpcError,
@@ -68,43 +71,28 @@ async function activeGenerations(userIds: string[]): Promise<Map<string, number>
   return new Map(rows.rows.map((row) => [row.user_id, row.generation]));
 }
 
-function wrapSet(
-  generations: Map<string, number>,
-  epoch: number,
-): Array<{ epoch: number; recipientId: string; recipientGeneration: number; sealed: string }> {
-  return [...generations.entries()].map(([recipientId, recipientGeneration]) => ({
-    epoch,
-    recipientId,
-    recipientGeneration,
-    sealed: hex(48),
-  }));
+// Same seed as the integration actors, so generation keys registered here match theirs.
+const actorSeed = new Uint8Array(32).fill(42);
+
+async function generationKey(user: TestUser, generation: number): Promise<ActorPublicKey> {
+  const { encryption } = await deriveTestActorGenerationKeys({ seed: actorSeed, userId: user.id, generation });
+  return { userId: user.id, generation, encryptionPublicRaw: encryption.publicRaw };
 }
 
-async function seedKeyring(groupId: string, creatorId: string, epoch = 1): Promise<void> {
-  await withPg(async (db) => {
-    await db.query(
-      "insert into public.group_epochs (group_id, epoch, created_by) values ($1, $2, $3)",
-      [groupId, epoch, creatorId],
-    );
-    await db.query("update public.groups set current_epoch = $2 where id = $1", [groupId, epoch]);
+async function registerGeneration(
+  user: TestUser,
+  generation: number,
+  deviceLabel: string,
+  endorsement: string | null = null,
+): Promise<ActorPublicKey> {
+  const { identity, encryption } = await deriveTestActorGenerationKeys({ seed: actorSeed, userId: user.id, generation });
+  await rpcOk(authenticateAs(user), "register_account_keys", {
+    p_identity_public_key: toPgBytea(identity.publicRaw),
+    p_encryption_public_key: toPgBytea(encryption.publicRaw),
+    p_endorsement: endorsement,
+    p_device_label: deviceLabel,
   });
-}
-
-async function seedWraps(
-  groupId: string,
-  epoch: number,
-  creatorId: string,
-  generations: Map<string, number>,
-): Promise<void> {
-  await withPg(async (db) => {
-    for (const [recipientId, generation] of generations) {
-      await db.query(
-        "insert into public.keyring_wraps (group_id, epoch, recipient_id, recipient_generation, sealed, created_by) " +
-          "values ($1, $2, $3, $4, $5, $6)",
-        [groupId, epoch, recipientId, generation, hex(48), creatorId],
-      );
-    }
-  });
+  return { userId: user.id, generation, encryptionPublicRaw: encryption.publicRaw };
 }
 
 const byUserId = (a: { userId: string }, b: { userId: string }) =>
@@ -116,8 +104,11 @@ const byGroupId = (a: { groupId: string }, b: { groupId: string }) =>
 describe.skipIf(!isIntegrationTestReady)("group keyring RPC authorization", () => {
   it("denies every group keyring RPC to outsiders without an existence oracle", async () => {
     const [member, outsider] = await createTestUsers(2);
-    const groupId = (await createGroup(member, "Grupo fechado", [])).groupId;
-    await seedKeyring(groupId, member.id);
+    const groupId = await createKeyedGroup({
+      owner: member,
+      accepted: [],
+      name: "Grupo fechado",
+    });
 
     const memberClient = authenticateAs(member);
     const outsiderClient = authenticateAs(outsider);
@@ -126,20 +117,26 @@ describe.skipIf(!isIntegrationTestReady)("group keyring RPC authorization", () =
     await expect(
       rpcErrorCode(outsiderClient, "initialize_group_keyring", {
         p_group_id: groupId,
-        p_wraps: wrapSet(new Map(), 1),
+        p_wraps: [],
+        p_commitment: null,
+        p_signature: null,
+        p_creator_generation: null,
       }),
     ).resolves.toBe("not_a_member");
     await expect(
       rpcErrorCode(outsiderClient, "upload_self_wraps", {
         p_group_id: groupId,
-        p_wraps: wrapSet(new Map(), 1),
+        p_wraps: [],
       }),
     ).resolves.toBe("not_a_member");
     await expect(
       rpcErrorCode(outsiderClient, "rotate_group_epoch", {
         p_group_id: groupId,
         p_expected_epoch: 1,
-        p_wraps: wrapSet(new Map(), 2),
+        p_wraps: [],
+        p_commitment: null,
+        p_signature: null,
+        p_creator_generation: null,
       }),
     ).resolves.toBe("not_a_member");
     await expect(
@@ -166,16 +163,23 @@ describe.skipIf(!isIntegrationTestReady)("group keyring RPC authorization", () =
 describe.skipIf(!isIntegrationTestReady)("initialize_group_keyring", () => {
   it("stores epoch 1 wraps for every member's active generation exactly once", async () => {
     const [alice, bob] = await createTestUsers(2);
-    const groupId = await createGroupWithMembers(alice, [bob]);
-    await registerKeys(alice);
-    await registerKeys(bob);
+    const groupId = await createAcceptedGroupBySql(alice, [bob]);
 
-    const generations = await activeGenerations([alice.id, bob.id]);
+    const aliceActor = await createE2eeActor(alice);
+    const bobActor = await createE2eeActor(bob);
+    const aliceKey = aliceActor.publicKey();
+    const bobKey = bobActor.publicKey();
+    const { proof, wraps } = await aliceActor.prepareKeyring({
+      groupId,
+      epoch: 1,
+      recipients: [aliceKey, bobKey],
+    });
     const aliceClient = authenticateAs(alice);
 
     await rpcOk(aliceClient, "initialize_group_keyring", {
       p_group_id: groupId,
-      p_wraps: wrapSet(generations, 1),
+      p_wraps: wraps,
+      ...epochProofArgs(proof),
     });
 
     const state = await rpcOk<{
@@ -190,8 +194,8 @@ describe.skipIf(!isIntegrationTestReady)("initialize_group_keyring", () => {
     expect(state.rotationRequiredAt).toBeNull();
     expect([...state.members].sort(byUserId)).toEqual(
       [
-        { userId: alice.id, status: "accepted", generation: generations.get(alice.id) },
-        { userId: bob.id, status: "accepted", generation: generations.get(bob.id) },
+        { userId: alice.id, status: "accepted", generation: 1 },
+        { userId: bob.id, status: "accepted", generation: 1 },
       ].sort(byUserId),
     );
     expect(state.pending).toEqual([]);
@@ -212,142 +216,82 @@ describe.skipIf(!isIntegrationTestReady)("initialize_group_keyring", () => {
     expect(rows.wraps).toHaveLength(2);
   });
 
-  it("rejects duplicate initialization, missing member keys, and incomplete sets", async () => {
+  it("rejects duplicate initialization and wraps for another epoch", async () => {
     const [alice, bob, lateJoiner] = await createTestUsers(3);
     const client = authenticateAs(alice);
 
-    const readyGroup = await createGroupWithMembers(alice, [bob]);
-    await registerKeys(alice);
-    await registerKeys(bob);
-    const generations = await activeGenerations([alice.id, bob.id]);
+    const aliceActor = await createE2eeActor(alice);
+    const aliceKey = aliceActor.publicKey();
+    const bobKey = (await createE2eeActor(bob)).publicKey();
+    const readyGroup = await createKeyedGroup({ owner: alice, accepted: [bob] });
 
-    await rpcOk(client, "initialize_group_keyring", {
-      p_group_id: readyGroup,
-      p_wraps: wrapSet(generations, 1),
-    });
     await expect(
       rpcErrorCode(client, "initialize_group_keyring", {
         p_group_id: readyGroup,
-        p_wraps: wrapSet(generations, 1),
+        p_wraps: [],
+        p_commitment: null,
+        p_signature: null,
+        p_creator_generation: null,
       }),
     ).resolves.toBe("keyring_exists");
 
-    const pendingGroup = await createGroupWithMembers(alice, [lateJoiner]);
+    const pendingGroup = await createAcceptedGroupBySql(alice, [lateJoiner]);
+    const lateKey = (await createE2eeActor(lateJoiner)).publicKey();
+
+    const epochTwo = await aliceActor.prepareKeyring({
+      groupId: pendingGroup,
+      epoch: 2,
+      recipients: [aliceKey, bobKey, lateKey],
+    });
     await expect(
       rpcErrorCode(client, "initialize_group_keyring", {
         p_group_id: pendingGroup,
-        p_wraps: wrapSet(generations, 1),
-      }),
-    ).resolves.toBe("recipient_has_no_keys");
-
-    await registerKeys(lateJoiner);
-    const fullGenerations = await activeGenerations([alice.id, bob.id, lateJoiner.id]);
-
-    await expect(
-      rpcErrorCode(client, "initialize_group_keyring", {
-        p_group_id: pendingGroup,
-        p_wraps: wrapSet(generations, 1),
-      }),
-    ).resolves.toBe("incomplete_wraps");
-
-    const withDuplicate = [
-      ...wrapSet(fullGenerations, 1),
-      { epoch: 1, recipientId: bob.id, recipientGeneration: 1, sealed: hex(48) },
-    ];
-    await expect(
-      rpcErrorCode(client, "initialize_group_keyring", {
-        p_group_id: pendingGroup,
-        p_wraps: withDuplicate,
-      }),
-    ).resolves.toBe("incomplete_wraps");
-
-    await expect(
-      rpcErrorCode(client, "initialize_group_keyring", {
-        p_group_id: pendingGroup,
-        p_wraps: wrapSet(fullGenerations, 2),
+        p_wraps: epochTwo.wraps,
+        ...epochProofArgs(epochTwo.proof),
       }),
     ).resolves.toBe("incomplete_wraps");
   });
 
-  it("completeness needs one wrap per member, not two generations of one member", async () => {
+  it("rotation completeness needs one wrap per member, not two generations of one member", async () => {
     const [alice, bob] = await createTestUsers(2);
-    const groupId = await createGroupWithMembers(alice, [bob]);
-    const aliceClient = await registerKeys(alice);
-    await registerKeys(bob);
-    const firstGenerations = await activeGenerations([alice.id, bob.id]);
-
-    await rpcOk(aliceClient, "register_account_keys", {
-      p_identity_public_key: hex(32),
-      p_encryption_public_key: hex(32),
-      p_endorsement: null,
-      p_device_label: "Segunda geração",
+    const rotateGroupId = await createKeyedGroup({
+      owner: bob,
+      accepted: [alice],
+      name: "Outro grupo",
     });
-    const aliceSecondGeneration = (await activeGenerations([alice.id])).get(alice.id)!;
+    const bobActor = await createE2eeActor(bob);
+    const bobKey = bobActor.publicKey();
+    const aliceFirst = (await createE2eeActor(alice)).publicKey();
+    const aliceSecond = await generationKey(alice, 2);
+    await registerGeneration(alice, 2, "Segunda geração");
+    const bobClient = authenticateAs(bob);
 
-    const twoGenerationsOfAlice = [
-      {
-        epoch: 1,
-        recipientId: alice.id,
-        recipientGeneration: firstGenerations.get(alice.id)!,
-        sealed: hex(48),
-      },
-      {
-        epoch: 1,
-        recipientId: alice.id,
-        recipientGeneration: aliceSecondGeneration,
-        sealed: hex(48),
-      },
-    ];
+    const twoGenerations = await bobActor.prepareKeyring({
+      groupId: rotateGroupId,
+      epoch: 2,
+      recipients: [aliceFirst, aliceSecond],
+    });
     await expect(
-      rpcErrorCode(aliceClient, "initialize_group_keyring", {
-        p_group_id: groupId,
-        p_wraps: twoGenerationsOfAlice,
-      }),
-    ).resolves.toBe("incomplete_wraps");
-
-    const group = await withPg((db) =>
-      db.query<{ current_epoch: number | null }>(
-        "select current_epoch from public.groups where id = $1",
-        [groupId],
-      ),
-    );
-    expect(group.rows[0].current_epoch).toBeNull();
-
-    const duplicatedRecipient = [
-      {
-        epoch: 1,
-        recipientId: alice.id,
-        recipientGeneration: firstGenerations.get(alice.id)!,
-        sealed: hex(48),
-      },
-      {
-        epoch: 1,
-        recipientId: alice.id,
-        recipientGeneration: firstGenerations.get(alice.id)!,
-        sealed: hex(48),
-      },
-      {
-        epoch: 1,
-        recipientId: bob.id,
-        recipientGeneration: firstGenerations.get(bob.id)!,
-        sealed: hex(48),
-      },
-    ];
-    await expect(
-      rpcErrorCode(aliceClient, "initialize_group_keyring", {
-        p_group_id: groupId,
-        p_wraps: duplicatedRecipient,
-      }),
-    ).resolves.toBe("incomplete_wraps");
-
-    const rotateGroupId = await createGroupWithMembers(alice, [bob], "Outro grupo");
-    await seedKeyring(rotateGroupId, alice.id);
-    await seedWraps(rotateGroupId, 1, alice.id, firstGenerations);
-    await expect(
-      rpcErrorCode(aliceClient, "rotate_group_epoch", {
+      rpcErrorCode(bobClient, "rotate_group_epoch", {
         p_group_id: rotateGroupId,
         p_expected_epoch: 1,
-        p_wraps: twoGenerationsOfAlice.map((w) => ({ ...w, epoch: 2 })),
+        p_wraps: twoGenerations.wraps,
+        ...epochProofArgs(twoGenerations.proof),
+      }),
+    ).resolves.toBe("incomplete_wraps");
+
+    const pair = await bobActor.prepareKeyring({
+      groupId: rotateGroupId,
+      epoch: 2,
+      recipients: [aliceFirst, bobKey],
+    });
+    const aliceFirstWrap = pair.wraps.find((wrap) => wrap.recipientId === alice.id)!;
+    await expect(
+      rpcErrorCode(bobClient, "rotate_group_epoch", {
+        p_group_id: rotateGroupId,
+        p_expected_epoch: 1,
+        p_wraps: [...pair.wraps, aliceFirstWrap],
+        ...epochProofArgs(pair.proof),
       }),
     ).resolves.toBe("incomplete_wraps");
   });
@@ -356,67 +300,47 @@ describe.skipIf(!isIntegrationTestReady)("initialize_group_keyring", () => {
 describe.skipIf(!isIntegrationTestReady)("upload_self_wraps", () => {
   it("accepts only the caller's own wraps for their active generation", async () => {
     const [alice, bob] = await createTestUsers(2);
-    const groupId = await createGroupWithMembers(alice, [bob]);
-    await registerKeys(alice);
-    await registerKeys(bob);
-    const generations = await activeGenerations([alice.id, bob.id]);
-    await seedKeyring(groupId, alice.id);
+    const groupId = await createKeyedGroup({ owner: alice, accepted: [bob] });
+    const aliceActor = await createE2eeActor(alice);
+    const bobKey = (await createE2eeActor(bob)).publicKey();
+    // Sealed before gen 2 exists: the gen-1 actor cannot sync the group afterwards.
+    const [bobWrap] = await aliceActor.wrapEpochs(groupId, [bobKey]);
+    const [own] = await aliceActor.wrapEpochs(groupId, [await generationKey(alice, 2)]);
+    await registerGeneration(alice, 2, "Segundo aparelho");
 
     const aliceClient = authenticateAs(alice);
-    const aliceGeneration = generations.get(alice.id)!;
 
     await expect(
       rpcErrorCode(aliceClient, "upload_self_wraps", {
         p_group_id: groupId,
-        p_wraps: [
-          {
-            epoch: 1,
-            recipientId: bob.id,
-            recipientGeneration: generations.get(bob.id),
-            sealed: hex(48),
-          },
-        ],
+        p_wraps: [bobWrap],
       }),
     ).resolves.toBe("invalid_argument");
 
     await expect(
       rpcErrorCode(aliceClient, "upload_self_wraps", {
         p_group_id: groupId,
-        p_wraps: [
-          {
-            epoch: 1,
-            recipientId: alice.id,
-            recipientGeneration: aliceGeneration + 3,
-            sealed: hex(48),
-          },
-        ],
+        p_wraps: [{ ...own, recipientGeneration: 5 }],
       }),
     ).resolves.toBe("invalid_argument");
 
     await expect(
       rpcErrorCode(aliceClient, "upload_self_wraps", {
         p_group_id: groupId,
-        p_wraps: [
-          { epoch: 9, recipientId: alice.id, recipientGeneration: aliceGeneration, sealed: hex(48) },
-        ],
+        p_wraps: [{ ...own, epoch: 9 }],
       }),
     ).resolves.toBe("invalid_argument");
 
     await expect(
       rpcErrorCode(aliceClient, "upload_self_wraps", {
         p_group_id: groupId,
-        p_wraps: [
-          { epoch: 1, recipientId: alice.id, recipientGeneration: aliceGeneration, sealed: hex(48) },
-          { epoch: 1, recipientId: alice.id, recipientGeneration: aliceGeneration, sealed: hex(48) },
-        ],
+        p_wraps: [own, own],
       }),
     ).resolves.toBe("invalid_argument");
 
     await rpcOk(aliceClient, "upload_self_wraps", {
       p_group_id: groupId,
-      p_wraps: [
-        { epoch: 1, recipientId: alice.id, recipientGeneration: aliceGeneration, sealed: hex(48) },
-      ],
+      p_wraps: [own],
     });
 
     const state = await rpcOk<{ myWraps: Array<{ epoch: number; sealed: string }> }>(
@@ -427,16 +351,18 @@ describe.skipIf(!isIntegrationTestReady)("upload_self_wraps", () => {
     expect(state.myWraps).toEqual([{ epoch: 1, sealed: expect.stringMatching(/^\\x/) }]);
   });
 
-  it("rejects a caller with no registered keys", async () => {
-    const [alice, keyless] = await createTestUsers(2);
-    const groupId = await createGroupWithMembers(alice, [keyless]);
-    await registerKeys(alice);
-    await seedKeyring(groupId, alice.id);
+  it("rejects a caller whose account keys are all superseded", async () => {
+    const [alice, retired] = await createTestUsers(2);
+    await createE2eeActor(retired);
+    const groupId = await createKeyedGroup({ owner: alice, accepted: [retired] });
+    await withPg((db) =>
+      db.query("update public.account_keys set superseded_at = now() where user_id = $1", [retired.id]),
+    );
 
     await expect(
-      rpcErrorCode(authenticateAs(keyless), "upload_self_wraps", {
+      rpcErrorCode(authenticateAs(retired), "upload_self_wraps", {
         p_group_id: groupId,
-        p_wraps: [{ epoch: 1, recipientId: keyless.id, recipientGeneration: 1, sealed: hex(48) }],
+        p_wraps: [],
       }),
     ).resolves.toBe("no_account_keys");
   });
@@ -445,18 +371,28 @@ describe.skipIf(!isIntegrationTestReady)("upload_self_wraps", () => {
 describe.skipIf(!isIntegrationTestReady)("rotate_group_epoch", () => {
   it("rejects stale epochs and incomplete wrap sets", async () => {
     const [alice, bob] = await createTestUsers(2);
-    const groupId = await createGroupWithMembers(alice, [bob]);
-    await registerKeys(alice);
-    await registerKeys(bob);
-    const generations = await activeGenerations([alice.id, bob.id]);
-    await seedKeyring(groupId, alice.id);
+    const groupId = await createKeyedGroup({ owner: alice, accepted: [bob] });
+    const aliceActor = await createE2eeActor(alice);
+    const aliceKey = aliceActor.publicKey();
+    const bobKey = (await createE2eeActor(bob)).publicKey();
+    const full = await aliceActor.prepareKeyring({
+      groupId,
+      epoch: 2,
+      recipients: [aliceKey, bobKey],
+    });
+    const partial = await aliceActor.prepareKeyring({
+      groupId,
+      epoch: 2,
+      recipients: [aliceKey],
+    });
 
     const client = authenticateAs(alice);
     await expect(
       rpcErrorCode(client, "rotate_group_epoch", {
         p_group_id: groupId,
         p_expected_epoch: 5,
-        p_wraps: wrapSet(generations, 2),
+        p_wraps: full.wraps,
+        ...epochProofArgs(full.proof),
       }),
     ).resolves.toBe("stale_epoch");
 
@@ -464,19 +400,18 @@ describe.skipIf(!isIntegrationTestReady)("rotate_group_epoch", () => {
       rpcErrorCode(client, "rotate_group_epoch", {
         p_group_id: groupId,
         p_expected_epoch: 1,
-        p_wraps: wrapSet(new Map([[alice.id, generations.get(alice.id)!]]), 2),
+        p_wraps: partial.wraps,
+        ...epochProofArgs(partial.proof),
       }),
     ).resolves.toBe("incomplete_wraps");
   });
 
   it("bumps the epoch, retires the invite link and broadcasts keyring", async () => {
     const [alice, bob] = await createTestUsers(2);
-    const groupId = await createGroupWithMembers(alice, [bob]);
-    await registerKeys(alice);
-    await registerKeys(bob);
-    const generations = await activeGenerations([alice.id, bob.id]);
-    await seedKeyring(groupId, alice.id);
-    await seedWraps(groupId, 1, alice.id, generations);
+    const groupId = await createKeyedGroup({ owner: alice, accepted: [bob] });
+    const aliceActor = await createE2eeActor(alice);
+    const aliceKey = aliceActor.publicKey();
+    const bobKey = (await createE2eeActor(bob)).publicKey();
 
     const client = authenticateAs(alice);
     await rpcOk(client, "create_invite_link", {
@@ -488,10 +423,16 @@ describe.skipIf(!isIntegrationTestReady)("rotate_group_epoch", () => {
       db.query("update public.groups set rotation_required_at = now() where id = $1", [groupId]),
     );
 
+    const next = await aliceActor.prepareKeyring({
+      groupId,
+      epoch: 2,
+      recipients: [aliceKey, bobKey],
+    });
     const rotated = await rpcOk<{ epoch: number }>(client, "rotate_group_epoch", {
       p_group_id: groupId,
       p_expected_epoch: 1,
-      p_wraps: wrapSet(generations, 2),
+      p_wraps: next.wraps,
+      ...epochProofArgs(next.proof),
     });
     expect(rotated.epoch).toBe(2);
 
@@ -539,15 +480,16 @@ describe.skipIf(!isIntegrationTestReady)("rotate_group_epoch", () => {
 
   it("rate limits rotation per group, shared by every caller", async () => {
     const [alice, bob] = await createTestUsers(2);
-    const groupId = await createGroupWithMembers(alice, [bob]);
-    const otherGroupId = await createGroupWithMembers(alice, [bob], "Outro grupo");
-    await registerKeys(alice);
-    await registerKeys(bob);
-    const generations = await activeGenerations([alice.id, bob.id]);
-    await seedKeyring(groupId, alice.id);
-    await seedWraps(groupId, 1, alice.id, generations);
-    await seedKeyring(otherGroupId, alice.id);
-    await seedWraps(otherGroupId, 1, alice.id, generations);
+    const groupId = await createKeyedGroup({ owner: alice, accepted: [bob] });
+    const otherGroupId = await createKeyedGroup({
+      owner: alice,
+      accepted: [bob],
+      name: "Outro grupo",
+    });
+    const aliceActor = await createE2eeActor(alice);
+    const bobActor = await createE2eeActor(bob);
+    const aliceKey = aliceActor.publicKey();
+    const bobKey = bobActor.publicKey();
 
     await withPg((db) =>
       db.query(
@@ -558,27 +500,45 @@ describe.skipIf(!isIntegrationTestReady)("rotate_group_epoch", () => {
       ),
     );
 
+    const probe = await aliceActor.prepareKeyring({
+      groupId,
+      epoch: 2,
+      recipients: [aliceKey, bobKey],
+    });
     await expect(
       rpcErrorCode(authenticateAs(alice), "rotate_group_epoch", {
         p_group_id: groupId,
         p_expected_epoch: 1,
-        p_wraps: wrapSet(generations, 2),
+        p_wraps: probe.wraps,
+        ...epochProofArgs(probe.proof),
       }),
     ).resolves.toBe("rotate_rate_limited");
 
+    const bobProbe = await bobActor.prepareKeyring({
+      groupId,
+      epoch: 2,
+      recipients: [aliceKey, bobKey],
+    });
     // The budget belongs to the group: a second caller shares the exhaustion.
     await expect(
       rpcErrorCode(authenticateAs(bob), "rotate_group_epoch", {
         p_group_id: groupId,
         p_expected_epoch: 1,
-        p_wraps: wrapSet(generations, 2),
+        p_wraps: bobProbe.wraps,
+        ...epochProofArgs(bobProbe.proof),
       }),
     ).resolves.toBe("rotate_rate_limited");
 
+    const otherNext = await aliceActor.prepareKeyring({
+      groupId: otherGroupId,
+      epoch: 2,
+      recipients: [aliceKey, bobKey],
+    });
     await rpcOk(authenticateAs(alice), "rotate_group_epoch", {
       p_group_id: otherGroupId,
       p_expected_epoch: 1,
-      p_wraps: wrapSet(generations, 2),
+      p_wraps: otherNext.wraps,
+      ...epochProofArgs(otherNext.proof),
     });
 
     await withPg((db) =>
@@ -592,41 +552,32 @@ describe.skipIf(!isIntegrationTestReady)("rotate_group_epoch", () => {
     await rpcOk(authenticateAs(alice), "rotate_group_epoch", {
       p_group_id: groupId,
       p_expected_epoch: 1,
-      p_wraps: wrapSet(generations, 2),
+      p_wraps: probe.wraps,
+      ...epochProofArgs(probe.proof),
     });
   });
 
   it("accepts wraps sealed to a member's trusted old generation on rotate", async () => {
     const [alice, bob] = await createTestUsers(2);
-    const groupId = await createGroupWithMembers(alice, [bob]);
-    await registerKeys(alice);
-    const bobClient = await registerKeys(bob);
-    const generations = await activeGenerations([alice.id, bob.id]);
-    await seedKeyring(groupId, alice.id);
-    await seedWraps(groupId, 1, alice.id, generations);
+    const groupId = await createKeyedGroup({ owner: alice, accepted: [bob] });
+    const aliceActor = await createE2eeActor(alice);
+    const bobActor = await createE2eeActor(bob);
+    const aliceKey = aliceActor.publicKey();
+    const bobOld = bobActor.publicKey();
+    await registerGeneration(bob, 2, "Aparelho novo");
 
-    const bobOldGeneration = generations.get(bob.id)!;
-    await rpcOk(bobClient, "register_account_keys", {
-      p_identity_public_key: hex(32),
-      p_encryption_public_key: hex(32),
-      p_endorsement: null,
-      p_device_label: "Aparelho novo",
+    const next = await aliceActor.prepareKeyring({
+      groupId,
+      epoch: 2,
+      recipients: [aliceKey, bobOld],
     });
-
     // The server cannot verify signatures, so any registered generation of a
     // member is a valid wrap target; trusting it is the client's decision.
     const rotated = await rpcOk<{ epoch: number }>(authenticateAs(alice), "rotate_group_epoch", {
       p_group_id: groupId,
       p_expected_epoch: 1,
-      p_wraps: [
-        {
-          epoch: 2,
-          recipientId: alice.id,
-          recipientGeneration: generations.get(alice.id)!,
-          sealed: hex(48),
-        },
-        { epoch: 2, recipientId: bob.id, recipientGeneration: bobOldGeneration, sealed: hex(48) },
-      ],
+      p_wraps: next.wraps,
+      ...epochProofArgs(next.proof),
     });
     expect(rotated.epoch).toBe(2);
 
@@ -637,33 +588,30 @@ describe.skipIf(!isIntegrationTestReady)("rotate_group_epoch", () => {
       );
       return bobWraps.rows;
     });
-    expect(stored).toEqual([{ recipient_generation: bobOldGeneration }]);
+    expect(stored).toEqual([{ recipient_generation: 1 }]);
 
     // bob's active generation has no wrap in the new epoch, so he stays
     // pending for a reshare; alice's does not. His own view never lists him.
     const bobState = await rpcOk<{ myWraps: Array<unknown>; pending: Array<unknown> }>(
-      bobClient,
+      authenticateAs(bob),
       "get_group_keyring_state",
       { p_group_id: groupId },
     );
     expect(bobState.myWraps).toEqual([]);
     expect(bobState.pending).toEqual([]);
 
-    const bobNewGeneration = (await activeGenerations([bob.id])).get(bob.id)!;
     const aliceState = await rpcOk<{
       pending: Array<{ groupId: string; userId: string; generation: number }>;
     }>(authenticateAs(alice), "get_group_keyring_state", { p_group_id: groupId });
-    expect(aliceState.pending).toEqual([{ groupId, userId: bob.id, generation: bobNewGeneration }]);
+    expect(aliceState.pending).toEqual([{ groupId, userId: bob.id, generation: 2 }]);
   });
 
   it("rotate refuses beyond 1000 epochs", async () => {
     const [alice, bob] = await createTestUsers(2);
-    const groupId = await createGroupWithMembers(alice, [bob]);
-    await registerKeys(alice);
-    await registerKeys(bob);
-    const generations = await activeGenerations([alice.id, bob.id]);
-    await seedKeyring(groupId, alice.id);
-    await seedWraps(groupId, 1, alice.id, generations);
+    const groupId = await createKeyedGroup({ owner: alice, accepted: [bob] });
+    const aliceActor = await createE2eeActor(alice);
+    const aliceKey = aliceActor.publicKey();
+    const bobKey = (await createE2eeActor(bob)).publicKey();
 
     await withPg(async (db) => {
       await db.query("update public.groups set current_epoch = 999 where id = $1", [groupId]);
@@ -673,10 +621,16 @@ describe.skipIf(!isIntegrationTestReady)("rotate_group_epoch", () => {
       );
     });
 
+    const next = await aliceActor.prepareKeyring({
+      groupId,
+      epoch: 1000,
+      recipients: [aliceKey, bobKey],
+    });
     const rotated = await rpcOk<{ epoch: number }>(authenticateAs(alice), "rotate_group_epoch", {
       p_group_id: groupId,
       p_expected_epoch: 999,
-      p_wraps: wrapSet(generations, 1000),
+      p_wraps: next.wraps,
+      ...epochProofArgs(next.proof),
     });
     expect(rotated.epoch).toBe(1000);
 
@@ -684,11 +638,17 @@ describe.skipIf(!isIntegrationTestReady)("rotate_group_epoch", () => {
       db.query("update public.groups set current_epoch = 1000 where id = $1", [groupId]),
     );
 
+    const beyond = await aliceActor.prepareKeyring({
+      groupId,
+      epoch: 1001,
+      recipients: [aliceKey, bobKey],
+    });
     await expect(
       rpcErrorCode(authenticateAs(alice), "rotate_group_epoch", {
         p_group_id: groupId,
         p_expected_epoch: 1000,
-        p_wraps: wrapSet(generations, 1001),
+        p_wraps: beyond.wraps,
+        ...epochProofArgs(beyond.proof),
       }),
     ).resolves.toBe("epoch_limit");
   });
@@ -697,22 +657,17 @@ describe.skipIf(!isIntegrationTestReady)("rotate_group_epoch", () => {
 describe.skipIf(!isIntegrationTestReady)("reshare requests", () => {
   it("derives pending state, lets a peer fulfill it and proves the re-share retry", async () => {
     const [alice, bob, carol] = await createTestUsers(3);
-    const groupId = await createGroupWithMembers(alice, [bob, carol]);
-    await registerKeys(alice);
-    const bobClient = await registerKeys(bob);
-    const carolClient = await registerKeys(carol);
-    const firstGenerations = await activeGenerations([alice.id, bob.id, carol.id]);
-    await seedKeyring(groupId, alice.id);
-    await seedWraps(groupId, 1, alice.id, firstGenerations);
-
+    const groupId = await createKeyedGroup({ owner: alice, accepted: [bob, carol] });
+    const aliceActor = await createE2eeActor(alice);
+    const bobActor = await createE2eeActor(bob);
+    const aliceFirst = aliceActor.publicKey();
     const aliceClient = authenticateAs(alice);
-    await rpcOk(aliceClient, "register_account_keys", {
-      p_identity_public_key: hex(32),
-      p_encryption_public_key: hex(32),
-      p_endorsement: null,
-      p_device_label: "Aparelho novo",
-    });
-    const resharedGeneration = (await activeGenerations([alice.id])).get(alice.id)!;
+    const bobClient = authenticateAs(bob);
+    const carolClient = authenticateAs(carol);
+
+    const aliceSecond = await registerGeneration(alice, 2, "Aparelho novo");
+    const secondWraps = await bobActor.wrapEpochs(groupId, [aliceSecond]);
+    const firstWraps = await bobActor.wrapEpochs(groupId, [aliceFirst]);
 
     // Pending is derived, not stored: bob sees alice waiting at her new
     // active generation; alice never sees herself.
@@ -723,7 +678,7 @@ describe.skipIf(!isIntegrationTestReady)("reshare requests", () => {
         { p_group_id: groupId },
       );
     expect(await bobView()).toMatchObject({
-      pending: [{ groupId, userId: alice.id, generation: resharedGeneration }],
+      pending: [{ groupId, userId: alice.id, generation: 2 }],
     });
     const aliceView = await rpcOk<{ pending: Array<unknown> }>(
       aliceClient,
@@ -735,18 +690,14 @@ describe.skipIf(!isIntegrationTestReady)("reshare requests", () => {
     const carolView = await rpcOk<{
       pending: Array<{ groupId: string; userId: string; generation: number }>;
     }>(carolClient, "get_group_keyring_state", { p_group_id: groupId });
-    expect(carolView.pending).toEqual([{ groupId, userId: alice.id, generation: resharedGeneration }]);
-
-    const wrapsFor = (generation: number) => [
-      { epoch: 1, recipientId: alice.id, recipientGeneration: generation, sealed: hex(48) },
-    ];
+    expect(carolView.pending).toEqual([{ groupId, userId: alice.id, generation: 2 }]);
 
     await expect(
       rpcErrorCode(aliceClient, "fulfill_reshare", {
         p_group_id: groupId,
         p_user_id: alice.id,
-        p_generation: resharedGeneration,
-        p_wraps: wrapsFor(resharedGeneration),
+        p_generation: 2,
+        p_wraps: secondWraps,
       }),
     ).resolves.toBe("invalid_operation");
 
@@ -754,8 +705,8 @@ describe.skipIf(!isIntegrationTestReady)("reshare requests", () => {
       rpcErrorCode(bobClient, "fulfill_reshare", {
         p_group_id: groupId,
         p_user_id: alice.id,
-        p_generation: firstGenerations.get(alice.id)!,
-        p_wraps: wrapsFor(firstGenerations.get(alice.id)!),
+        p_generation: 1,
+        p_wraps: firstWraps,
       }),
     ).resolves.toBe("request_obsolete");
 
@@ -763,7 +714,7 @@ describe.skipIf(!isIntegrationTestReady)("reshare requests", () => {
       rpcErrorCode(bobClient, "fulfill_reshare", {
         p_group_id: groupId,
         p_user_id: alice.id,
-        p_generation: resharedGeneration,
+        p_generation: 2,
         p_wraps: [],
       }),
     ).resolves.toBe("incomplete_wraps");
@@ -771,8 +722,8 @@ describe.skipIf(!isIntegrationTestReady)("reshare requests", () => {
     await rpcOk(bobClient, "fulfill_reshare", {
       p_group_id: groupId,
       p_user_id: alice.id,
-      p_generation: resharedGeneration,
-      p_wraps: wrapsFor(resharedGeneration),
+      p_generation: 2,
+      p_wraps: secondWraps,
     });
 
     const stored = await withPg(async (db) => {
@@ -787,8 +738,8 @@ describe.skipIf(!isIntegrationTestReady)("reshare requests", () => {
       return { wraps: wraps.rows, keyringEvents: events.rowCount };
     });
     expect(stored.wraps).toEqual([
-      { recipient_generation: firstGenerations.get(alice.id), epoch: 1 },
-      { recipient_generation: resharedGeneration, epoch: 1 },
+      { recipient_generation: 1, epoch: 1 },
+      { recipient_generation: 2, epoch: 1 },
     ]);
     expect(stored.keyringEvents).toBeGreaterThan(0);
 
@@ -798,8 +749,8 @@ describe.skipIf(!isIntegrationTestReady)("reshare requests", () => {
       rpcErrorCode(bobClient, "fulfill_reshare", {
         p_group_id: groupId,
         p_user_id: alice.id,
-        p_generation: resharedGeneration,
-        p_wraps: wrapsFor(resharedGeneration),
+        p_generation: 2,
+        p_wraps: secondWraps,
       }),
     ).resolves.toBe("request_obsolete");
 
@@ -814,94 +765,74 @@ describe.skipIf(!isIntegrationTestReady)("reshare requests", () => {
       ),
     );
     expect(discards.rows).toEqual([
-      { user_id: alice.id, generation: resharedGeneration, fulfilled_by: bob.id },
+      { user_id: alice.id, generation: 2, fulfilled_by: bob.id },
     ]);
     expect(await bobView()).toMatchObject({
-      pending: [{ groupId, userId: alice.id, generation: resharedGeneration }],
+      pending: [{ groupId, userId: alice.id, generation: 2 }],
     });
 
     await expect(
       rpcErrorCode(bobClient, "fulfill_reshare", {
         p_group_id: groupId,
         p_user_id: alice.id,
-        p_generation: resharedGeneration,
-        p_wraps: wrapsFor(resharedGeneration),
+        p_generation: 2,
+        p_wraps: secondWraps,
       }),
     ).resolves.toBe("invalid_operation");
 
     await rpcOk(carolClient, "fulfill_reshare", {
       p_group_id: groupId,
       p_user_id: alice.id,
-      p_generation: resharedGeneration,
-      p_wraps: wrapsFor(resharedGeneration),
+      p_generation: 2,
+      p_wraps: secondWraps,
     });
     expect((await bobView()).pending).toEqual([]);
 
     // Drift is refused without leaking stale key material: an old generation
     // and an endorsed key both report obsolete.
-    await rpcOk(aliceClient, "register_account_keys", {
-      p_identity_public_key: hex(32),
-      p_encryption_public_key: hex(32),
-      p_endorsement: null,
-      p_device_label: "Outro aparelho",
-    });
+    await registerGeneration(alice, 3, "Outro aparelho");
     await expect(
       rpcErrorCode(bobClient, "fulfill_reshare", {
         p_group_id: groupId,
         p_user_id: alice.id,
-        p_generation: resharedGeneration,
-        p_wraps: wrapsFor(resharedGeneration),
+        p_generation: 2,
+        p_wraps: secondWraps,
       }),
     ).resolves.toBe("request_obsolete");
 
-    await rpcOk(aliceClient, "register_account_keys", {
-      p_identity_public_key: hex(32),
-      p_encryption_public_key: hex(32),
-      p_endorsement: hex(64),
-      p_device_label: "Endossado",
-    });
-    const endorsedGeneration = (await activeGenerations([alice.id])).get(alice.id)!;
+    const aliceEndorsed = await registerGeneration(alice, 4, "Endossado", hex(64));
     const endorsedView = await rpcOk<{
       pending: Array<{ groupId: string; userId: string; generation: number }>;
     }>(bobClient, "get_group_keyring_state", { p_group_id: groupId });
-    expect(endorsedView.pending).toEqual([
-      { groupId, userId: alice.id, generation: endorsedGeneration },
-    ]);
+    expect(endorsedView.pending).toEqual([{ groupId, userId: alice.id, generation: 4 }]);
 
     await rpcOk(bobClient, "fulfill_reshare", {
       p_group_id: groupId,
       p_user_id: alice.id,
-      p_generation: endorsedGeneration,
-      p_wraps: wrapsFor(endorsedGeneration),
+      p_generation: 4,
+      p_wraps: await bobActor.wrapEpochs(groupId, [aliceEndorsed]),
     });
     const endorsedWraps = await withPg((db) =>
       db.query<{ recipient_generation: number }>(
         "select recipient_generation from public.keyring_wraps " +
           "where group_id = $1 and recipient_id = $2 and recipient_generation = $3",
-        [groupId, alice.id, endorsedGeneration],
+        [groupId, alice.id, 4],
       ),
     );
-    expect(endorsedWraps.rows).toEqual([{ recipient_generation: endorsedGeneration }]);
+    expect(endorsedWraps.rows).toEqual([{ recipient_generation: 4 }]);
     expect((await bobView()).pending).toEqual([]);
   });
 
   it("serves groups, wraps and pending peers across groups", async () => {
     const [alice] = await createTestUsers(1);
-    const otherGroupId = await createGroupWithMembers(alice, []);
-    await registerKeys(alice);
-    const generation = (await activeGenerations([alice.id])).get(alice.id)!;
-
-    const groupId = await createGroupWithMembers(alice, []);
-    await seedKeyring(groupId, alice.id);
-    await seedWraps(groupId, 1, alice.id, new Map([[alice.id, generation]]));
-    await seedKeyring(otherGroupId, alice.id);
-    await seedWraps(otherGroupId, 1, alice.id, new Map([[alice.id, generation]]));
+    const otherGroupId = await createKeyedGroup({ owner: alice, accepted: [] });
+    const groupId = await createKeyedGroup({ owner: alice, accepted: [] });
 
     const state = await rpcOk<{
       groups: Array<{ groupId: string; currentEpoch: number; rotationRequiredAt: string | null }>;
       wraps: Array<{ groupId: string; epoch: number; sealed: string }>;
       pending: Array<{ groupId: string; userId: string; generation: number }>;
-      epochs: Array<unknown>;
+      epochs: Array<{ groupId: string }>;
     }>(authenticateAs(alice), "get_my_keyring_state", {});
     expect([...state.groups].sort(byGroupId)).toEqual(
       [
@@ -916,11 +847,23 @@ describe.skipIf(!isIntegrationTestReady)("reshare requests", () => {
       ].sort(byGroupId),
     );
     expect(state.pending).toEqual([]);
-    expect(state.epochs).toEqual([]);
-    const groupRead = await rpcOk<{ epochs: Array<unknown> }>(authenticateAs(alice), "get_group_keyring_state", {
-      p_group_id: groupId,
+    const committedEpoch = (id: string) => ({
+      groupId: id,
+      epoch: 1,
+      creatorId: alice.id,
+      creatorGeneration: 1,
+      commitment: expect.stringMatching(/^\\x/),
+      signature: expect.stringMatching(/^\\x/),
     });
-    expect(groupRead.epochs).toEqual([]);
+    expect([...state.epochs].sort(byGroupId)).toEqual(
+      [committedEpoch(groupId), committedEpoch(otherGroupId)].sort(byGroupId),
+    );
+    const groupRead = await rpcOk<{ epochs: Array<{ groupId: string }> }>(
+      authenticateAs(alice),
+      "get_group_keyring_state",
+      { p_group_id: groupId },
+    );
+    expect(groupRead.epochs).toEqual([committedEpoch(groupId)]);
 
     const keylessUser = await createTestUser();
     expect(await rpcOk(authenticateAs(keylessUser), "get_my_keyring_state", {})).toEqual({
@@ -933,17 +876,15 @@ describe.skipIf(!isIntegrationTestReady)("reshare requests", () => {
 
   it("pending covers generation 1 and endorsed keys and discard bars the recorded author", async () => {
     const [alice, bob, carol, dave] = await createTestUsers(4);
-    const groupId = (await createGroup(alice, "Grupo teste", [bob.id, carol.id, dave.id])).groupId;
-    await acceptInvitation(bob, groupId);
-    await acceptInvitation(carol, groupId);
-    const aliceClient = await registerKeys(alice);
-    const bobClient = await registerKeys(bob);
-    await registerKeys(carol);
-    const generations = await activeGenerations([alice.id, bob.id, carol.id]);
-    await seedKeyring(groupId, alice.id);
-    await seedWraps(groupId, 1, carol.id, generations);
+    const groupId = await createKeyedGroup({
+      owner: carol, accepted: [alice, bob], invited: [dave], name: "Grupo teste",
+    });
+    const aliceActor = await createE2eeActor(alice);
+    const bobActor = await createE2eeActor(bob);
+    const bobFirst = bobActor.publicKey();
+    const aliceClient = authenticateAs(alice);
+    const bobClient = authenticateAs(bob);
 
-    const bobGeneration = generations.get(bob.id)!;
     await rpcOk(bobClient, "discard_my_wraps", { p_group_id: groupId });
     const discards = await withPg((db) =>
       db.query<{ user_id: string; generation: number; fulfilled_by: string }>(
@@ -953,7 +894,7 @@ describe.skipIf(!isIntegrationTestReady)("reshare requests", () => {
       ),
     );
     expect(discards.rows).toEqual([
-      { user_id: bob.id, generation: bobGeneration, fulfilled_by: carol.id },
+      { user_id: bob.id, generation: 1, fulfilled_by: carol.id },
     ]);
 
     const alicePending = () =>
@@ -963,7 +904,7 @@ describe.skipIf(!isIntegrationTestReady)("reshare requests", () => {
         { p_group_id: groupId },
       );
     expect(await alicePending()).toMatchObject({
-      pending: [{ groupId, userId: bob.id, generation: bobGeneration }],
+      pending: [{ groupId, userId: bob.id, generation: 1 }],
     });
 
     const daveView = await rpcOk<{ pending: Array<unknown> }>(
@@ -973,34 +914,24 @@ describe.skipIf(!isIntegrationTestReady)("reshare requests", () => {
     );
     expect(daveView.pending).toEqual([]);
 
-    const wrapsFor = (generation: number) => [
-      { epoch: 1, recipientId: bob.id, recipientGeneration: generation, sealed: hex(48) },
-    ];
-
     await rpcOk(aliceClient, "fulfill_reshare", {
       p_group_id: groupId,
       p_user_id: bob.id,
-      p_generation: bobGeneration,
-      p_wraps: wrapsFor(bobGeneration),
+      p_generation: 1,
+      p_wraps: await aliceActor.wrapEpochs(groupId, [bobFirst]),
     });
     expect((await alicePending()).pending).toEqual([]);
 
-    await rpcOk(bobClient, "register_account_keys", {
-      p_identity_public_key: hex(32),
-      p_encryption_public_key: hex(32),
-      p_endorsement: hex(64),
-      p_device_label: "Endossado",
-    });
-    const bobSecondGeneration = (await activeGenerations([bob.id])).get(bob.id)!;
+    const bobSecond = await registerGeneration(bob, 2, "Endossado", hex(64));
     expect(await alicePending()).toMatchObject({
-      pending: [{ groupId, userId: bob.id, generation: bobSecondGeneration }],
+      pending: [{ groupId, userId: bob.id, generation: 2 }],
     });
 
     await rpcOk(aliceClient, "fulfill_reshare", {
       p_group_id: groupId,
       p_user_id: bob.id,
-      p_generation: bobSecondGeneration,
-      p_wraps: wrapsFor(bobSecondGeneration),
+      p_generation: 2,
+      p_wraps: await aliceActor.wrapEpochs(groupId, [bobSecond]),
     });
     const stored = await withPg((db) =>
       db.query<{ recipient_generation: number }>(
@@ -1010,8 +941,8 @@ describe.skipIf(!isIntegrationTestReady)("reshare requests", () => {
       ),
     );
     expect(stored.rows).toEqual([
-      { recipient_generation: bobGeneration },
-      { recipient_generation: bobSecondGeneration },
+      { recipient_generation: 1 },
+      { recipient_generation: 2 },
     ]);
     expect((await alicePending()).pending).toEqual([]);
 
@@ -1024,33 +955,27 @@ describe.skipIf(!isIntegrationTestReady)("reshare requests", () => {
       ),
     );
     expect(secondDiscards.rows).toEqual([
-      { user_id: bob.id, generation: bobGeneration, fulfilled_by: carol.id },
-      { user_id: bob.id, generation: bobSecondGeneration, fulfilled_by: alice.id },
+      { user_id: bob.id, generation: 1, fulfilled_by: carol.id },
+      { user_id: bob.id, generation: 2, fulfilled_by: alice.id },
     ]);
 
     await expect(
       rpcErrorCode(aliceClient, "fulfill_reshare", {
         p_group_id: groupId,
         p_user_id: bob.id,
-        p_generation: bobSecondGeneration,
-        p_wraps: wrapsFor(bobSecondGeneration),
+        p_generation: 2,
+        p_wraps: await aliceActor.wrapEpochs(groupId, [bobSecond]),
       }),
     ).resolves.toBe("invalid_operation");
 
     // The bar is per (group, user, generation): alice can still fulfill a
     // later generation of the same member.
-    await rpcOk(bobClient, "register_account_keys", {
-      p_identity_public_key: hex(32),
-      p_encryption_public_key: hex(32),
-      p_endorsement: null,
-      p_device_label: "Terceiro",
-    });
-    const bobThirdGeneration = (await activeGenerations([bob.id])).get(bob.id)!;
+    const bobThird = await registerGeneration(bob, 3, "Terceiro");
     await rpcOk(aliceClient, "fulfill_reshare", {
       p_group_id: groupId,
       p_user_id: bob.id,
-      p_generation: bobThirdGeneration,
-      p_wraps: wrapsFor(bobThirdGeneration),
+      p_generation: 3,
+      p_wraps: await aliceActor.wrapEpochs(groupId, [bobThird]),
     });
   });
 });
@@ -1058,19 +983,15 @@ describe.skipIf(!isIntegrationTestReady)("reshare requests", () => {
 describe.skipIf(!isIntegrationTestReady)("revoke_device rotation flag", () => {
   it("revokes a second session's device and flags accepted and invited keyringed groups", async () => {
     const [alice, peer] = await createTestUsers(2);
-    const acceptedGroupId = await createGroupWithMembers(alice, [peer]);
-    const invitedGroupId = (await createGroup(peer, "Só convite", [alice.id])).groupId;
-    await registerKeys(alice);
+    const acceptedGroupId = await createKeyedGroup({ owner: alice, accepted: [peer] });
+    const invitedGroupId = await createKeyedGroup({
+      owner: peer,
+      accepted: [],
+      invited: [alice],
+      name: "Só convite",
+    });
 
     const generations = await activeGenerations([alice.id]);
-    await seedKeyring(acceptedGroupId, peer.id);
-    await seedWraps(
-      acceptedGroupId,
-      1,
-      peer.id,
-      new Map([[alice.id, generations.get(alice.id)!]]),
-    );
-    await seedKeyring(invitedGroupId, peer.id);
 
     // The caller's own session cannot be revoked (invalid_operation, covered
     // by the device tests), so a second signed-in device provides the target.
@@ -1129,28 +1050,15 @@ describe.skipIf(!isIntegrationTestReady)("revoke_device rotation flag", () => {
 describe.skipIf(!isIntegrationTestReady)("register_account_keys keyring broadcast", () => {
   it("broadcasts keyring to keyringed groups and invitee user topics", async () => {
     const [alice, bob] = await createTestUsers(2);
-    const acceptedGroupId = await createGroupWithMembers(alice, [bob]);
-    const invitedGroupId = (await createGroup(bob, "Só convite", [alice.id])).groupId;
-    const aliceClient = await registerKeys(alice);
-    await registerKeys(bob);
-    const generations = await activeGenerations([alice.id, bob.id]);
-
-    await seedKeyring(acceptedGroupId, alice.id);
-    await seedWraps(acceptedGroupId, 1, alice.id, generations);
-    await seedKeyring(invitedGroupId, bob.id);
-    await seedWraps(invitedGroupId, 1, bob.id, new Map([[alice.id, generations.get(alice.id)!]]));
+    const acceptedGroupId = await createKeyedGroup({ owner: alice, accepted: [bob] });
+    const invitedGroupId = await createKeyedGroup({ owner: bob, accepted: [], invited: [alice], name: "Só convite" });
 
     const topics = [`group:${acceptedGroupId}`, `group:${invitedGroupId}`, `user:${alice.id}`];
     await withPg((db) =>
       db.query("delete from realtime.messages where topic = any($1::text[])", [topics]),
     );
 
-    await rpcOk(aliceClient, "register_account_keys", {
-      p_identity_public_key: hex(32),
-      p_encryption_public_key: hex(32),
-      p_endorsement: null,
-      p_device_label: "Redifusão",
-    });
+    await registerGeneration(alice, 2, "Redifusão");
 
     const events = await withPg((db) =>
       db.query<{ topic: string; event: string }>(
@@ -1171,9 +1079,9 @@ describe.skipIf(!isIntegrationTestReady)("group keyring RPC anonymous denial", (
       try {
         await db.query("set local role anon");
         for (const [rpc, args] of [
-          ["initialize_group_keyring", "null::uuid, '[]'::jsonb"],
+          ["initialize_group_keyring", "null::uuid, '[]'::jsonb, null::bytea, null::bytea, null::integer"],
           ["upload_self_wraps", "null::uuid, '[]'::jsonb"],
-          ["rotate_group_epoch", "null::uuid, 1, '[]'::jsonb"],
+          ["rotate_group_epoch", "null::uuid, 1, '[]'::jsonb, null::bytea, null::bytea, null::integer"],
         ] as const) {
           await db.query("savepoint anon_call");
           await expect(db.query(`select public.${rpc}(${args})`)).rejects.toMatchObject({
@@ -1193,8 +1101,7 @@ describe.skipIf(!isIntegrationTestReady)("group keyring RPC anonymous denial", (
 describe.skipIf(!isIntegrationTestReady)("reshare RPC denial coverage", () => {
   it("denies outsiders and anonymous callers for the reshare RPCs", async () => {
     const [owner, outsider] = await createTestUsers(2);
-    const groupId = await createGroupWithMembers(owner, []);
-    await seedKeyring(groupId, owner.id);
+    const groupId = await createKeyedGroup({ owner, accepted: [] });
     await expect(
       rpcErrorCode(authenticateAs(outsider), "discard_my_wraps", { p_group_id: groupId }),
     ).resolves.toBe("not_a_member");
@@ -1266,24 +1173,31 @@ interface DisconnectFixture {
   targetDeviceId: string;
   acceptedGroupId: string;
   invitedGroupId: string;
-  keylessGroupId: string;
+  outsideGroupId: string;
   keyedGroupIds: string[];
 }
 
 async function disconnectFixture(): Promise<DisconnectFixture> {
   const [alice, peer] = await createTestUsers(2);
-  const acceptedGroupId = await createGroupWithMembers(alice, [peer]);
-  const invitedGroupId = (await createGroup(peer, "Só convite", [alice.id])).groupId;
-  const keylessGroupId = await createGroupWithMembers(alice, [peer], "Sem chaves");
-  const owner = authenticateAs(alice);
-  const ownerDevice = await rpcOk<{ deviceId: string }>(owner, "register_account_keys", {
-    p_identity_public_key: hex(32),
-    p_encryption_public_key: hex(32),
-    p_endorsement: null,
-    p_device_label: "Celular",
+  const acceptedGroupId = await createKeyedGroup({ owner: alice, accepted: [peer] });
+  const invitedGroupId = await createKeyedGroup({
+    owner: peer,
+    accepted: [],
+    invited: [alice],
+    name: "Só convite",
   });
-  await seedKeyring(acceptedGroupId, peer.id);
-  await seedKeyring(invitedGroupId, peer.id);
+  const outsideGroupId = await createKeyedGroup({
+    owner: peer,
+    accepted: [],
+    name: "Sem a conta revogada",
+  });
+  const owner = authenticateAs(alice);
+  const ownerDevices = await withPg((db) =>
+    db.query<{ id: string }>(
+      "select id::text as id from public.account_devices where user_id = $1",
+      [alice.id],
+    ),
+  );
   const target = await signInSecondSession(alice);
   const targetDevice = await rpcOk<{ deviceId: string }>(target, "register_device", {
     p_label: "Tablet",
@@ -1292,11 +1206,11 @@ async function disconnectFixture(): Promise<DisconnectFixture> {
     alice,
     owner,
     target,
-    ownerDeviceId: ownerDevice.deviceId,
+    ownerDeviceId: ownerDevices.rows[0]!.id,
     targetDeviceId: targetDevice.deviceId,
     acceptedGroupId,
     invitedGroupId,
-    keylessGroupId,
+    outsideGroupId,
     keyedGroupIds: [acceptedGroupId, invitedGroupId].sort(),
   };
 }
@@ -1325,7 +1239,7 @@ async function disconnectState(f: DisconnectFixture) {
     const flagged = await db.query<{ id: string }>(
       "select id::text as id from public.groups " +
         "where id = any($1::uuid[]) and rotation_required_at is not null",
-      [[f.acceptedGroupId, f.invitedGroupId, f.keylessGroupId]],
+      [[f.acceptedGroupId, f.invitedGroupId, f.outsideGroupId]],
     );
     return {
       keys: keys.rows,
@@ -1382,14 +1296,14 @@ async function queueBehindKeyLock(
 }
 
 describe.skipIf(!isIntegrationTestReady)("revoke_device with an expected generation", () => {
-  it("rotates to the proposed successor, ends the other session and flags only keyed groups", async () => {
+  it("rotates to the proposed successor, ends the other session and flags only the revoked account's groups", async () => {
     const f = await disconnectFixture();
     const before = await disconnectState(f);
     const next = keyProposal();
     const topics = [
       `group:${f.acceptedGroupId}`,
       `group:${f.invitedGroupId}`,
-      `group:${f.keylessGroupId}`,
+      `group:${f.outsideGroupId}`,
       `user:${f.alice.id}`,
     ];
     await withPg((db) =>
