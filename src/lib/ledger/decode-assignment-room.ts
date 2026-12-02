@@ -31,7 +31,6 @@ import {
   decodeExpensePayerPayload,
   decodeParticipantRef,
   decodeUserProfile,
-  decodeExpenseDetail,
   exactKeys,
   fail,
   id,
@@ -61,8 +60,6 @@ export interface FinalizeAssignmentRoomResult {
   ack: MutationAck;
 }
 
-const CONTEXT_KEYS = ["detail", "assignmentRoom"] as const;
-const ROOM_METADATA_KEYS = ["id", "hostUserId"] as const;
 const SNAPSHOT_KEYS = [
   "id",
   "revision",
@@ -564,40 +561,6 @@ export function decodeAssignmentRoomLedgerGuestRedeem(
   return ok({
     ack: ack.value,
     keyring: { groupId: groupId.value, currentEpoch: currentEpoch.value, sealedKeyring: sealedKeyring.value },
-  });
-}
-
-export function decodeExpenseContext(
-  raw: unknown,
-  path: Path = []
-): ValidationResult<ExpenseContext, WireIssue> {
-  if (!isRecord(raw)) return fail(path);
-  const keys = exactKeys(raw, CONTEXT_KEYS, path);
-  if (!keys.ok) return keys;
-  const detail = decodeExpenseDetail(raw.detail, [...path, "detail"]);
-  if (!detail.ok) return detail;
-  if (raw.assignmentRoom === null) {
-    return ok({ detail: detail.value, assignmentRoom: null });
-  }
-  if (!isRecord(raw.assignmentRoom)) {
-    return fail([...path, "assignmentRoom"]);
-  }
-  const roomKeys = exactKeys(
-    raw.assignmentRoom,
-    ROOM_METADATA_KEYS,
-    [...path, "assignmentRoom"]
-  );
-  if (!roomKeys.ok) return roomKeys;
-  const roomId = id(raw.assignmentRoom.id, [...path, "assignmentRoom", "id"]);
-  if (!roomId.ok) return roomId;
-  const hostUserId = id(
-    raw.assignmentRoom.hostUserId,
-    [...path, "assignmentRoom", "hostUserId"]
-  );
-  if (!hostUserId.ok) return hostUserId;
-  return ok({
-    detail: detail.value,
-    assignmentRoom: { id: roomId.value, hostUserId: hostUserId.value },
   });
 }
 
