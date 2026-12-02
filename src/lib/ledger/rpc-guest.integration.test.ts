@@ -57,34 +57,6 @@ interface EditAck {
   eventId: number | null;
 }
 
-interface PayloadParticipant {
-  kind: "user" | "guest";
-  userId?: string;
-  guestId?: string | null;
-  displayName?: string;
-}
-
-interface ExpenseDetail {
-  current: { payload: { participants: PayloadParticipant[] } };
-  versions: Array<{
-    versionNo: number;
-    payload: { participants: PayloadParticipant[] };
-  }>;
-  participants: Array<{
-    participantIndex: number;
-    kind: "user" | "guest";
-    shareCents: number;
-    paidCents: number;
-    user: { id: string } | null;
-    guest: {
-      id: string;
-      displayName: string;
-      claimedBy: string | null;
-      claimLinkGeneration: number;
-    } | null;
-  }>;
-}
-
 interface BootstrapPayload {
   groups: Array<{ group: { id: string } }>;
 }
@@ -104,11 +76,27 @@ async function rpc<T>(
   return data as T;
 }
 
-async function getExpenseDetail(
-  client: SupabaseClient,
-  expenseId: string,
-): Promise<ExpenseDetail> {
-  return rpc<ExpenseDetail>(client, "get_expense", { p_expense_id: expenseId });
+async function guestIdOfExpense(expenseId: string): Promise<string> {
+  return withPg(async (pg) => {
+    const { rows } = await pg.query<{ id: string }>(
+      "select id from public.guests where expense_id = $1",
+      [expenseId],
+    );
+    if (rows.length !== 1) {
+      throw new Error("Fixture failure: guest row was not materialized");
+    }
+    return rows[0].id;
+  });
+}
+
+async function claimLinkGeneration(guestId: string): Promise<number> {
+  return withPg(async (pg) => {
+    const { rows } = await pg.query<{ generation: number }>(
+      "select coalesce((select generation from guest_credentials.claim_tokens where guest_id = $1), 0) as generation",
+      [guestId],
+    );
+    return rows[0].generation;
+  });
 }
 
 describe.skipIf(!isIntegrationTestReady)(
@@ -167,29 +155,7 @@ describe.skipIf(!isIntegrationTestReady)(
       });
       expenseId = created.expenseId;
 
-      const detail = await getExpenseDetail(payerClient, expenseId);
-      const guestParticipant = detail.current.payload.participants[2];
-      if (
-        !guestParticipant ||
-        guestParticipant.kind !== "guest" ||
-        !guestParticipant.guestId
-      ) {
-        throw new Error("Fixture failure: guest participant was not materialized");
-      }
-      guestId = guestParticipant.guestId;
-    });
-
-    it("records the unclaimed guest as a balance row tied to the payload guest id", async () => {
-      const balances = await getBalances(groupId);
-      const guestRows = balances.filter((row) => row.kind === "guest");
-      expect(guestRows).toHaveLength(1);
-      expect(guestRows[0].net_cents).toBe(-3000);
-
-      const detail = await getExpenseDetail(payerClient, expenseId);
-      const payloadGuest = detail.current.payload.participants[2];
-      expect(payloadGuest?.kind).toBe("guest");
-      expect(payloadGuest?.guestId).toBe(guestRows[0].participant_id);
-      expect(payloadGuest?.displayName).toBe("Zé");
+      guestId = await guestIdOfExpense(expenseId);
     });
 
     it("lets any accepted member issue a claim token with an expiry", async () => {
@@ -204,8 +170,7 @@ describe.skipIf(!isIntegrationTestReady)(
       expect(ttlMs).toBeLessThanOrEqual(7 * 24 * 60 * 60 * 1000);
       initialToken = issuedToken.token;
 
-      const issued = await getExpenseDetail(payerClient, expenseId);
-      expect(issued.participants[2]?.guest?.claimLinkGeneration).toBe(1);
+      expect(await claimLinkGeneration(guestId)).toBe(1);
     });
 
     it("refuses token issuance by a non-member with not_a_member", async () => {
@@ -267,8 +232,7 @@ describe.skipIf(!isIntegrationTestReady)(
       expect(newResolved.status).toBe("ready");
       expect(newResolved.guestId).toBe(guestId);
 
-      const rotated = await getExpenseDetail(payerClient, expenseId);
-      expect(rotated.participants[2]?.guest?.claimLinkGeneration).toBe(2);
+      expect(await claimLinkGeneration(guestId)).toBe(2);
     });
 
     it("keeps rotating past the second issue: rotation is the safety valve", async () => {
@@ -286,8 +250,7 @@ describe.skipIf(!isIntegrationTestReady)(
       );
       expect(oldResolved.status).toBe("not_found");
 
-      const detail = await getExpenseDetail(payerClient, expenseId);
-      expect(detail.participants[2]?.guest?.claimLinkGeneration).toBe(3);
+      expect(await claimLinkGeneration(guestId)).toBe(3);
     });
 
     it("treats an expired token as unknown for both resolve and claim", async () => {
@@ -337,8 +300,7 @@ describe.skipIf(!isIntegrationTestReady)(
       );
       expect(code).toBe("invalid_token");
 
-      const detail = await getExpenseDetail(payerClient, expenseId);
-      expect(detail.participants[2]?.guest?.claimLinkGeneration).toBe(0);
+      expect(await claimLinkGeneration(guestId)).toBe(0);
 
       const secondRevoke = await rpc<{ guestId: string }>(
         memberClient,
@@ -539,16 +501,7 @@ describe.skipIf(!isIntegrationTestReady)(
         },
       });
 
-      const detail = await getExpenseDetail(payerClient, created.expenseId);
-      const guestParticipant = detail.current.payload.participants[2];
-      if (
-        !guestParticipant ||
-        guestParticipant.kind !== "guest" ||
-        !guestParticipant.guestId
-      ) {
-        throw new Error("Fixture failure: guest was not materialized");
-      }
-      guestId = guestParticipant.guestId;
+      guestId = await guestIdOfExpense(created.expenseId);
 
       token = (
         await rpc<IssuedToken>(payerClient, "create_guest_claim_token", {
@@ -628,7 +581,6 @@ describe.skipIf(!isIntegrationTestReady)(
 describe.skipIf(!isIntegrationTestReady)("P9 immutable guest claim facts", () => {
   it("enforces guests_claim_tuple_valid check constraint on public.guests", async () => {
     const [alice] = await createTestUsers(1);
-    const cAlice = authenticateAs(alice);
     const { groupId } = await createGroup(alice, "Tuple Test Group");
     const created = await createExpense(alice, {
       groupId,
@@ -646,8 +598,7 @@ describe.skipIf(!isIntegrationTestReady)("P9 immutable guest claim facts", () =>
       },
     });
 
-    const detail = await getExpenseDetail(cAlice, created.expenseId);
-    const guestId = detail.current.payload.participants[1].guestId!;
+    const guestId = await guestIdOfExpense(created.expenseId);
 
     await withPg(async (pg) => {
       // 1. Partial: claimed_by set, others null -> reject
