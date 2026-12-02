@@ -7,7 +7,7 @@ import { decodeAssignmentRoomView } from "@/lib/ledger/decode-assignment-room";
 import { toBase64Url } from "@/lib/e2ee/bytes";
 import { randomBytes } from "@/lib/e2ee/hash";
 import type * as Client from "@/lib/sync/client";
-import type * as Mutations from "@/lib/sync/mutations";
+import type * as MutationOutcome from "@/lib/sync/mutation-outcome";
 import {
   captureAssignmentRoomLink, claimRoomLedgerGuest, closeAssignmentRoom, createAssignmentRoom, finalizeAssignmentRoom,
   getAssignmentRoomJoinToken, joinAssignmentRoom, refreshRoomLedgerCompletion, rotateAssignmentRoomJoin, setAssignmentRoomItemClaims,
@@ -37,8 +37,8 @@ vi.mock("@/lib/sync/client", async (importOriginal) => {
     rpcVoid: (async (name, args) => actorRpcVoid(await client().rpc(name, args))) as typeof original.rpcVoid };
 });
 
-vi.mock("@/lib/sync/mutations", async (importOriginal) => ({
-  ...await importOriginal<typeof Mutations>(), notify: vi.fn(),
+vi.mock("@/lib/sync/mutation-outcome", async (importOriginal) => ({
+  ...await importOriginal<typeof MutationOutcome>(), notify: vi.fn(),
 }));
 
 function openBrowser() {

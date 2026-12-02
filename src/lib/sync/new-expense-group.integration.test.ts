@@ -4,8 +4,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ValidationResult } from "@/lib/expense-money";
 import type { ExpenseFact } from "@/lib/ledger/model";
 import { rememberContactKey } from "@/lib/sync/keys";
-import { notify } from "@/lib/sync/mutations";
-import type * as Mutations from "@/lib/sync/mutations";
+import { notify } from "@/lib/sync/mutation-outcome";
+import type * as MutationOutcome from "@/lib/sync/mutation-outcome";
 import { createFirstGroupExpense, type FirstExpenseDraft } from "@/lib/sync/new-expense-group";
 import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
 import { lunchExpense } from "@/test/e2ee-actor-fixtures";
@@ -49,7 +49,7 @@ vi.mock("@/lib/sync/client", async () => {
   };
 });
 
-vi.mock("@/lib/sync/mutations", async (importOriginal) => ({ ...(await importOriginal<typeof Mutations>()), notify: vi.fn() }));
+vi.mock("@/lib/sync/mutation-outcome", async (importOriginal) => ({ ...(await importOriginal<typeof MutationOutcome>()), notify: vi.fn() }));
 
 async function signIn(user: TestUser): Promise<void> {
   const actor = await createE2eeActor(user);

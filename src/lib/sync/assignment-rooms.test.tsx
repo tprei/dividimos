@@ -17,7 +17,7 @@ vi.mock("./client", () => ({
   rpc: mocks.rpc,
 }));
 vi.mock("./refresh", () => ({ refreshGroup: mocks.refreshGroup }));
-vi.mock("./mutations", () => ({ notify: mocks.notify }));
+vi.mock("./mutation-outcome", () => ({ notify: mocks.notify }));
 vi.mock("./keys", () => ({
   inviteeWraps: mocks.inviteeWraps,
   ensureSessionAccountKeys: mocks.ensureSessionAccountKeys,

@@ -10,7 +10,7 @@ import { claimGuest, issueGuestClaim, previewGuestClaim, revokeGuestClaim } from
 import { refreshLedgerProjection } from "./encrypted-ledger-refresh";
 import { LedgerError } from "./errors";
 import { adoptInviteKeyring, ensureSessionAccountKeys, inviteLinkKeyring, syncKeyrings } from "./keys";
-import { notify } from "./mutations";
+import { notify } from "./mutation-outcome";
 
 const { rpcMock } = vi.hoisted(() => ({ rpcMock: vi.fn() }));
 
@@ -23,7 +23,7 @@ vi.mock("./keys", () => ({
   syncKeyrings: vi.fn(async () => undefined),
   withCurrentEpoch: (_groupId: string, write: () => Promise<unknown>) => write(),
 }));
-vi.mock("./mutations", () => ({ notify: vi.fn() }));
+vi.mock("./mutation-outcome", () => ({ notify: vi.fn() }));
 vi.mock("@/stores/app-store", () => ({
   useAppStore: { getState: () => ({ hydrated: true }), persist: { rehydrate: vi.fn() } },
 }));

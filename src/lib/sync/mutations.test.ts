@@ -25,20 +25,20 @@ import {
 } from "./keys";
 import { fromBase64Url, toBase64Url, toPgBytea } from "@/lib/e2ee/bytes";
 import {
-  createExpense,
-  deleteExpense,
-  editExpense,
+  createPlaintextExpense as createExpense,
+  deletePlaintextExpense as deleteExpense,
+  editPlaintextExpense as editExpense,
   markRead,
   notify,
-  recordSettlement,
-  restoreExpense,
+  recordPlaintextSettlement as recordSettlement,
+  restorePlaintextExpense as restoreExpense,
   sendMessage,
-  voidSettlement,
+  voidPlaintextSettlement as voidSettlement,
 } from "./mutations";
 import {
   acceptInvitation,
   archiveGroup,
-  claimGuest,
+  claimPlaintextGuest as claimGuest,
   cancelVendorCharge,
   clearPendingVendorChargeCancellations,
   confirmVendorCharge,
@@ -50,7 +50,7 @@ import {
   dmErrorMessage,
   getOrCreateDm,
   inviteMember,
-  createGuestClaimToken,
+  createPlaintextGuestClaimToken as createGuestClaimToken,
   joinViaLink,
   leaveGroup,
   lookupUserByHandle,

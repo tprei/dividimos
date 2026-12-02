@@ -17,15 +17,15 @@ import {
 import { rpc } from "./client";
 import {
   invalidateSyncReads,
-  loadActivity,
-  loadConversation,
-  loadMoreExpenses,
-  refreshExpense,
-  refreshGroup,
+  loadPlaintextActivity as loadActivity,
+  loadPlaintextConversation as loadConversation,
+  loadMorePlaintextExpenses as loadMoreExpenses,
+  refreshPlaintextExpense as refreshExpense,
+  refreshPlaintextGroup as refreshGroup,
   refreshHostedAssignmentRooms,
   refreshMyOpenAssignmentRooms,
   refreshOpenAssignmentRooms,
-  refreshSettlement,
+  refreshPlaintextSettlement as refreshSettlement,
 } from "./refresh";
 import { LedgerError } from "./errors";
 

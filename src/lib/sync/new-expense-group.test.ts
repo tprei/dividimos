@@ -5,13 +5,13 @@ import { rpc } from "./client";
 import { createExpense } from "./encrypted-expense-mutations";
 import { LedgerError } from "./errors";
 import { newGroupKeyring, syncKeyrings } from "./keys";
-import { notify } from "./mutations";
+import { notify } from "./mutation-outcome";
 import { createFirstGroupExpense, type FirstExpenseDraft } from "./new-expense-group";
 
 vi.mock("./client", () => ({ rpc: vi.fn(), getAuthGeneration: () => 1 }));
 vi.mock("./encrypted-expense-mutations", () => ({ createExpense: vi.fn() }));
 vi.mock("./keys", () => ({ newGroupKeyring: vi.fn(), syncKeyrings: vi.fn() }));
-vi.mock("./mutations", () => ({ notify: vi.fn() }));
+vi.mock("./mutation-outcome", () => ({ notify: vi.fn() }));
 
 const ANA = "00000000-0000-4000-8000-000000000001";
 const BRUNO = "00000000-0000-4000-8000-000000000002";

@@ -34,7 +34,7 @@ import {
 import { expenseVersionArgs } from "./ledger-append-args";
 import { syncGroupLedger } from "./ledger-read";
 import { confirmExpenseVersion } from "./ledger-write";
-import { notify } from "./mutations";
+import { notify } from "./mutation-outcome";
 import { keyedRoomArgs } from "./room-write-args";
 import { readRoomKey, roomAccount } from "./room-ledger-version";
 

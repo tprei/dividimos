@@ -11,7 +11,7 @@ import { decodeEpochProofs } from "./keyring-wire";
 import { newGroupKeyring, syncKeyrings } from "./keys";
 import { decodeLedgerSince } from "./ledger-wire";
 import { RECEIPT_ACCESS_KEY } from "./ledger-write";
-import { notify } from "./mutations";
+import { notify } from "./mutation-outcome";
 
 /** Minted once per save intent and kept with the draft, so every retry names the same group and expense. */
 export type FirstExpenseDraft = {

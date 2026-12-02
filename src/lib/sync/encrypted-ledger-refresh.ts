@@ -25,7 +25,7 @@ import { decodeLedgerExpenseContext, decodeLedgerSettlementGroup } from "./ledge
 import { ACTIVITY_READ_KEY, beginRead, coalescedRead, trackedRead } from "./read-attempt";
 import {
   conversationArgs, evictDeniedSettlement, publishConversation, type ConversationPageCursors,
-} from "./refresh";
+} from "./read-publish";
 
 const VISIBLE_SYNC_CONCURRENCY = 4;
 const EVENT_PAGE_SIZE = 50;

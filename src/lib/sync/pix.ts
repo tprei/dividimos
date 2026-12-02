@@ -42,7 +42,7 @@ async function requestPixCode(
 }
 
 /** Pix "copia e cola" for charging through the caller's own key. */
-export function generateSelfPixCode(input: {
+export function generatePlaintextSelfPixCode(input: {
   amountCents: number;
   signal?: AbortSignal;
 }): Promise<string> {
@@ -50,7 +50,7 @@ export function generateSelfPixCode(input: {
 }
 
 /** Pix "copia e cola" for paying a group member you owe. */
-export function generatePixCode(input: {
+export function generatePlaintextPixCode(input: {
   recipientUserId: string;
   amountCents: number;
   groupId: string;
@@ -66,3 +66,5 @@ export function generatePixCode(input: {
     input.signal,
   );
 }
+
+export { generatePlaintextSelfPixCode as generateSelfPixCode, generatePlaintextPixCode as generatePixCode };
