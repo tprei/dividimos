@@ -24,20 +24,25 @@ type InputMode = "normal" | "ai";
 /** Explicit result so the input knows whether the text may be cleared. */
 export type SendOutcome = { ok: true } | { ok: false; message: string };
 
+/** unresolved: the send is unknown or superseded; the draft stays until retried. */
+export type DraftConfirmOutcome =
+  | { expenseId: string }
+  | { error: string }
+  | { unresolved: true };
+
 interface ChatAiInputProps {
   groupId: string;
   members?: MemberContext[];
   onSend?: (text: string) => Promise<SendOutcome>;
-  onConfirmDraft: (
-    result: ChatExpenseResult,
-  ) => Promise<{ expenseId: string } | { error: string }>;
+  onConfirmDraft: (result: ChatExpenseResult) => Promise<DraftConfirmOutcome>;
   onEditDraft: (result: ChatExpenseResult) => void;
+  pendingDraft: { view: ChatExpenseResult; status: "confirming" | "unknown" } | null;
   disabled?: boolean;
   actions?: ReactNode;
 }
 
 export function ChatAiInput(props: ChatAiInputProps) {
-  const { groupId, members, onSend, onConfirmDraft, onEditDraft, disabled = false, actions } = props;
+  const { groupId, members, onSend, onConfirmDraft, onEditDraft, pendingDraft, disabled = false, actions } = props;
   const [mode, setMode] = useState<InputMode>("normal");
   const [text, setText] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
@@ -49,13 +54,15 @@ export function ChatAiInput(props: ChatAiInputProps) {
     setMode("normal");
     reset();
   }, [reset]);
-  const hasDraft = result !== null;
+  const draftView = pendingDraft?.view ?? result;
+  const hasDraft = draftView !== null;
   const [confirmStatus, setConfirmStatus] = useState<ChatDraftStatus>("idle");
   const [confirmError, setConfirmError] = useState<string | undefined>();
   const isConfirming = confirmStatus === "confirming";
+  const isPending = isConfirming || pendingDraft !== null;
 
   const handleSparkleToggle = useCallback(() => {
-    if (isConfirming) return;
+    if (isPending) return;
     if (hasDraft && !window.confirm("Descartar esta conta?")) return;
     if (hasDraft || isParsing) {
       reset();
@@ -77,7 +84,7 @@ export function ChatAiInput(props: ChatAiInputProps) {
     }
     setMode("normal");
     setTimeout(() => inputRef.current?.focus(), 50);
-  }, [hasDraft, isParsing, isConfirming, reset, isAiMode, requestConsent, declineToNormal]);
+  }, [hasDraft, isParsing, isPending, reset, isAiMode, requestConsent, declineToNormal]);
 
   // Synchronous so a double submit cannot start two sends before React
   // re-renders with the pending state.
@@ -143,14 +150,14 @@ export function ChatAiInput(props: ChatAiInputProps) {
         e.preventDefault();
         handleSubmit();
       }
-      if (e.key === "Escape" && isAiMode && !isConfirming) {
+      if (e.key === "Escape" && isAiMode && !isPending) {
         if (hasDraft && !window.confirm("Descartar esta conta?")) return;
         setMode("normal");
         reset();
         setText("");
       }
     },
-    [handleSubmit, isAiMode, isConfirming, hasDraft, reset],
+    [handleSubmit, isAiMode, isPending, hasDraft, reset],
   );
 
   const handleConfirm = useCallback(
@@ -158,6 +165,10 @@ export function ChatAiInput(props: ChatAiInputProps) {
       setConfirmStatus("confirming");
       setConfirmError(undefined);
       const outcome = await onConfirmDraft(draft);
+      if ("unresolved" in outcome) {
+        setConfirmStatus("idle");
+        return;
+      }
       if ("error" in outcome) {
         setConfirmStatus("error");
         setConfirmError(outcome.error);
@@ -174,13 +185,13 @@ export function ChatAiInput(props: ChatAiInputProps) {
 
   const handleEdit = useCallback(
     (draft: ChatExpenseResult) => {
-      if (isConfirming) return;
+      if (isPending) return;
       onEditDraft(draft);
       reset();
       setText("");
       setMode("normal");
     },
-    [onEditDraft, reset, isConfirming],
+    [onEditDraft, reset, isPending],
   );
 
   return (
@@ -212,7 +223,7 @@ export function ChatAiInput(props: ChatAiInputProps) {
             className="max-h-[calc(var(--app-viewport-height,100dvh)*0.35)] overflow-y-auto overscroll-contain rounded-2xl"
           >
             <ChatDraftCard
-              result={result}
+              result={draftView}
               onConfirm={handleConfirm}
               onDiscard={() => {
                 if (!window.confirm("Descartar esta conta?")) return;
@@ -220,7 +231,7 @@ export function ChatAiInput(props: ChatAiInputProps) {
                 setMode("normal");
               }}
               onEdit={handleEdit}
-              status={confirmStatus}
+              status={pendingDraft?.status ?? confirmStatus}
               errorMessage={confirmError}
             />
           </motion.div>

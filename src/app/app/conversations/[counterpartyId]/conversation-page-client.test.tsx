@@ -2,10 +2,12 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useSyncExternalStore } from "react";
 import { ConversationPageClient } from "./conversation-page-client";
+import { chargeAttempts, draftAttempts, splitAttempts } from "./dm-create-attempts";
 import { useAppStore } from "@/stores/app-store";
 import { LOCKED_GROUP_TITLE } from "@/components/keys/locked-group-notice";
 import { MONEY_READ_LABEL } from "@/components/shared/money-read-state";
 import { useKeyStore } from "@/stores/key-store";
+import { LedgerError } from "@/lib/sync/errors";
 import type { ChatExpenseResult } from "@/lib/chat-expense-parser";
 import type { ChatMessage, GroupEvent, GroupSnapshot, LedgerReadStatus, Me } from "@/types/ledger";
 const mutations = vi.hoisted(() => ({
@@ -232,6 +234,9 @@ describe("ConversationPageClient", () => {
     vi.clearAllMocks();
     useKeyStore.getState().reset();
     aiParse.result = null;
+    chargeAttempts.setState({ entries: {} });
+    splitAttempts.setState({ entries: {} });
+    draftAttempts.setState({ entries: {} });
     Object.defineProperty(document, "visibilityState", {
       value: "visible",
       configurable: true,
@@ -542,6 +547,43 @@ describe("ConversationPageClient", () => {
     });
     expect(mutations.createExpense).not.toHaveBeenCalled();
   });
+
+  it("keeps a charge unknown after a lost response and retries the same request", async () => {
+    vi.mocked(mutations.createExpense).mockRejectedValueOnce(new LedgerError("network"));
+    seedDm(makeDmSnapshot(), { messages: [], events: [] });
+
+    render(<ConversationPageClient counterpartyId={counterparty.id} />);
+    fireEvent.click(screen.getByRole("button", { name: "Nova cobrança" }));
+    fireEvent.change(screen.getByTestId("quick-charge-amount"), { target: { value: "100,00" } });
+    fireEvent.click(screen.getByTestId("quick-charge-confirm"));
+
+    await waitFor(() => expect(screen.getByTestId("quick-charge-unknown")).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId("quick-charge-confirm"));
+
+    await waitFor(() => expect(mutations.createExpense).toHaveBeenCalledTimes(2));
+    const calls = vi.mocked(mutations.createExpense).mock.calls;
+    expect(calls[1]).toEqual(calls[0]);
+  });
+
+  it("starts a refused charge over with a new request once the amount changes", async () => {
+    vi.mocked(mutations.createExpense).mockRejectedValueOnce(new LedgerError("invalid_payload"));
+    seedDm(makeDmSnapshot(), { messages: [], events: [] });
+
+    render(<ConversationPageClient counterpartyId={counterparty.id} />);
+    fireEvent.click(screen.getByRole("button", { name: "Nova cobrança" }));
+    fireEvent.change(screen.getByTestId("quick-charge-amount"), { target: { value: "100,00" } });
+    fireEvent.click(screen.getByTestId("quick-charge-confirm"));
+
+    await waitFor(() => expect(screen.getByTestId("quick-charge-error")).toBeInTheDocument());
+    fireEvent.change(screen.getByTestId("quick-charge-amount"), { target: { value: "120,00" } });
+    fireEvent.click(screen.getByTestId("quick-charge-confirm"));
+
+    await waitFor(() => expect(mutations.createExpense).toHaveBeenCalledTimes(2));
+    const calls = vi.mocked(mutations.createExpense).mock.calls;
+    expect(calls[1][0].clientId).not.toBe(calls[0][0].clientId);
+    expect(calls[1][0].header).toEqual(expect.objectContaining({ totalCents: 12000 }));
+  });
+
   it("keeps the composer draft across a profile round trip", async () => {
     syncHistoryWithSearchParams();
     seedDm(makeDmSnapshot(), { messages: [], events: [] });
