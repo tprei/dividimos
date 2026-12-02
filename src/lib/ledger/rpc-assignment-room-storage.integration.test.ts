@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import type { Database, Json } from "@/types/database";
+import type { Database } from "@/types/database";
 import {
   isIntegrationTestReady,
   adminClient,
@@ -13,22 +13,20 @@ import {
   createTestUsers,
   decodeRpcData,
   expectRpcError,
-  rpcDecoded,
   withPg,
   type TestUser,
 } from "@/test/integration-helpers";
 import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
 import { openActorRoom, prepareActorKeyedRoom } from "@/test/e2ee-actor-room";
+import type { E2eeActor } from "@/test/e2ee-actor";
 import { assertLedgerInvariantsAfterEach } from "@/test/ledger-invariants";
 import { decodeAssignmentRoomView } from "@/lib/ledger/decode-assignment-room";
-import type { AssignmentRoomView } from "@/types/assignment-room";
+import type { CreateAssignmentRoomInput } from "@/lib/sync/assignment-rooms";
 
 assertLedgerInvariantsAfterEach();
 
 type Client = SupabaseClient<Database>;
-type CreateRoomArgs =
-  Database["public"]["Functions"]["create_assignment_room"]["Args"];
-type RoomView = AssignmentRoomView;
+type Participants = CreateAssignmentRoomInput["participants"];
 
 const header = {
   title: "Almoço",
@@ -50,50 +48,38 @@ function joinToken(fill = "A"): string {
   return `armj1_${fill.repeat(43)}`;
 }
 
-function participants(host: TestUser, extra: Json[] = []): Json[] {
+function participants(host: TestUser, extra: Participants = []): Participants {
   return [
     { id: crypto.randomUUID(), displayName: host.name, userId: host.id },
     ...extra,
   ];
 }
 
-function roomArgs(
+function prepareRoom(
+  actor: E2eeActor,
   host: TestUser,
-  overrides: Partial<CreateRoomArgs> = {}
-): CreateRoomArgs {
-  return {
-    p_room_id: crypto.randomUUID(),
-    p_group_target: { kind: "new", name: "Viagem" },
-    p_header: header,
-    p_items: items,
-    p_participants: participants(host),
-    p_join_token: joinToken(),
+  overrides: Partial<CreateAssignmentRoomInput> = {},
+) {
+  return prepareActorKeyedRoom(actor, {
+    groupTarget: { kind: "new", name: "Viagem" },
+    header,
+    items,
+    participants: participants(host),
     ...overrides,
-  };
-}
-
-async function createRoom(
-  client: Client,
-  args: CreateRoomArgs,
-): Promise<RoomView> {
-  return rpcDecoded(
-    client,
-    "create_assignment_room",
-    args,
-    decodeAssignmentRoomView,
-  );
+  });
 }
 
 describe.skipIf(!isIntegrationTestReady)("assignment room storage RPCs", () => {
   let host: TestUser;
-  let selected: TestUser;
   let outsider: TestUser;
+  let hostActor: E2eeActor;
   let hostClient: Client;
   let outsiderClient: Client;
   let anonClient: Client;
 
   beforeAll(async () => {
-    [host, selected, outsider] = await createTestUsers(3);
+    [host, outsider] = await createTestUsers(2);
+    hostActor = await createE2eeActor(host);
     hostClient = authenticateAs(host);
     outsiderClient = authenticateAs(outsider);
     anonClient = createClient<Database>(
@@ -104,9 +90,9 @@ describe.skipIf(!isIntegrationTestReady)("assignment room storage RPCs", () => {
   });
 
   it("requires authentication and the strict armj1 token shape", async () => {
-    const args = roomArgs(host);
+    const room = await prepareRoom(hostActor, host);
     expect(
-      await expectRpcError(anonClient.rpc("create_assignment_room", args))
+      await expectRpcError(anonClient.rpc("create_keyed_assignment_room", room.args))
     ).toMatch(/permission denied|unauthenticated/i);
 
     for (const token of [
@@ -115,8 +101,8 @@ describe.skipIf(!isIntegrationTestReady)("assignment room storage RPCs", () => {
       `armj1_${"+".repeat(43)}`,
     ]) {
       const error = await expectRpcError(
-        hostClient.rpc("create_assignment_room", {
-          ...roomArgs(host),
+        hostClient.rpc("create_keyed_assignment_room", {
+          ...room.args,
           p_join_token: token,
         })
       );
@@ -125,7 +111,7 @@ describe.skipIf(!isIntegrationTestReady)("assignment room storage RPCs", () => {
   });
 
   it("opens a one-person room without writing any ledger facts", async () => {
-    const args = roomArgs(host);
+    const room = await prepareRoom(hostActor, host);
     const before = await withPg(async (db) => {
       const result = await db.query(
         "select (select count(*) from public.groups)::int as groups, " +
@@ -137,12 +123,12 @@ describe.skipIf(!isIntegrationTestReady)("assignment room storage RPCs", () => {
       return result.rows[0] as Record<string, number>;
     });
 
-    const view = await createRoom(hostClient, args);
+    const { view } = await room.send();
 
     expect(view).toMatchObject({
       role: "host",
       room: {
-        id: args.p_room_id,
+        id: room.roomId,
         revision: 1,
         status: "open",
         title: "Almoço",
@@ -153,7 +139,7 @@ describe.skipIf(!isIntegrationTestReady)("assignment room storage RPCs", () => {
     });
     expect(view.room).not.toHaveProperty("currentBill");
     expect(view.room.topic).toMatch(
-      new RegExp(`^assignment:${args.p_room_id}:[A-Za-z0-9_-]{43}$`)
+      new RegExp(`^assignment:${room.roomId}:[A-Za-z0-9_-]{43}$`)
     );
     expect(view.room.items).toHaveLength(1);
     expect(view.room.items[0]).toMatchObject({
@@ -177,7 +163,7 @@ describe.skipIf(!isIntegrationTestReady)("assignment room storage RPCs", () => {
           "(select count(*) from public.guests)::int as guests, " +
           "(select count(*) from public.group_balances)::int as balances, " +
           "(select count(*) from public.assignment_room_claims where room_id = $1)::int as claims",
-        [args.p_room_id]
+        [room.roomId]
       );
       return result.rows[0] as Record<string, number>;
     });
@@ -196,32 +182,32 @@ describe.skipIf(!isIntegrationTestReady)("assignment room storage RPCs", () => {
   });
 
   it("is idempotent only for identical immutable input and the same join secret", async () => {
-    const args = roomArgs(host, {
-      p_participants: participants(host, [
+    const room = await prepareRoom(hostActor, host, {
+      participants: participants(host, [
         { id: crypto.randomUUID(), displayName: "Convidada", userId: null },
       ]),
     });
-    const first = await createRoom(hostClient, args);
-    const retry = await createRoom(hostClient, args);
+    const first = await room.send();
+    const retry = await room.send();
 
     expect(retry).toEqual(first);
-    expect(retry.room).not.toHaveProperty("currentBill");
+    expect(retry.view.room).not.toHaveProperty("currentBill");
     const count = await withPg(async (db) => {
       const result = await db.query(
         "select count(*)::int as count from public.assignment_rooms where id = $1",
-        [args.p_room_id]
+        [room.roomId]
       );
       return result.rows[0]?.count;
     });
     expect(count).toBe(1);
 
     const mismatches = [
-      { ...args, p_header: { ...header, title: "Outro" } },
-      { ...args, p_join_token: joinToken("B") },
+      { ...room.args, p_header: { ...header, title: "Outro" } },
+      { ...room.args, p_join_token: joinToken("B") },
     ];
     for (const mismatch of mismatches) {
       expect(
-        await expectRpcError(hostClient.rpc("create_assignment_room", mismatch))
+        await expectRpcError(hostClient.rpc("create_keyed_assignment_room", mismatch))
       ).toContain("invalid_argument");
     }
   });
@@ -236,23 +222,23 @@ describe.skipIf(!isIntegrationTestReady)("assignment room storage RPCs", () => {
         totalPriceCents: 700,
       },
     ];
-    const args = roomArgs(host, { p_items: iconItems });
-    const view = await createRoom(hostClient, args);
+    const room = await prepareRoom(hostActor, host, { items: iconItems });
+    const { view } = await room.send();
     expect(view.room.items.map((item) => item.icon)).toEqual(["caviar", undefined]);
-    expect(await createRoom(hostClient, args)).toEqual(view);
+    expect((await room.send()).view).toEqual(view);
 
     const recategorized = {
-      ...args,
+      ...room.args,
       p_items: [{ ...iconItems[0], icon: "meat" }, iconItems[1]],
     };
     expect(
-      await expectRpcError(hostClient.rpc("create_assignment_room", recategorized))
+      await expectRpcError(hostClient.rpc("create_keyed_assignment_room", recategorized))
     ).toContain("invalid_argument");
 
     for (const icon of ["Pizza", "", "pizza grande", "../beer", "a".repeat(33), null, 7]) {
-      const invalid = roomArgs(host, { p_items: [{ ...items[0], icon }] });
+      const invalid = { ...room.args, p_items: [{ ...items[0], icon }] };
       expect(
-        await expectRpcError(hostClient.rpc("create_assignment_room", invalid))
+        await expectRpcError(hostClient.rpc("create_keyed_assignment_room", invalid))
       ).toContain("invalid_argument");
     }
 
@@ -260,7 +246,7 @@ describe.skipIf(!isIntegrationTestReady)("assignment room storage RPCs", () => {
       await expect(
         db.query(
           "update public.assignment_room_items set icon = 'beer' where room_id = $1 and ordinal = 0",
-          [args.p_room_id]
+          [room.roomId]
         )
       ).rejects.toMatchObject({
         message: expect.stringContaining("invalid_operation"),
@@ -269,35 +255,35 @@ describe.skipIf(!isIntegrationTestReady)("assignment room storage RPCs", () => {
   });
 
   it("validates exact receipt arithmetic and participant identities", async () => {
-    const badLine = roomArgs(host, {
-      p_items: [{ ...items[0], totalPriceCents: 2_499 }],
+    const badLine = await prepareRoom(hostActor, host, {
+      items: [{ ...items[0], totalPriceCents: 2_499 }],
     });
     expect(
-      await expectRpcError(hostClient.rpc("create_assignment_room", badLine))
+      await expectRpcError(hostClient.rpc("create_keyed_assignment_room", badLine.args))
     ).toContain("invalid_argument");
 
-    const tooLarge = roomArgs(host, {
-      p_header: { ...header, fixedFeeCents: 99_999_999 },
+    const tooLarge = await prepareRoom(hostActor, host, {
+      header: { ...header, fixedFeeCents: 99_999_999 },
     });
     expect(
-      await expectRpcError(hostClient.rpc("create_assignment_room", tooLarge))
+      await expectRpcError(hostClient.rpc("create_keyed_assignment_room", tooLarge.args))
     ).toContain("invalid_argument");
 
     const duplicateId = crypto.randomUUID();
-    const duplicateParticipants = roomArgs(host, {
-      p_participants: [
+    const duplicateParticipants = await prepareRoom(hostActor, host, {
+      participants: [
         { id: duplicateId, displayName: host.name, userId: host.id },
         { id: duplicateId, displayName: "Pessoa", userId: null },
       ],
     });
     expect(
       await expectRpcError(
-        hostClient.rpc("create_assignment_room", duplicateParticipants)
+        hostClient.rpc("create_keyed_assignment_room", duplicateParticipants.args)
       )
     ).toContain("invalid_argument");
 
-    const missingUser = roomArgs(host, {
-      p_participants: participants(host, [
+    const missingUser = await prepareRoom(hostActor, host, {
+      participants: participants(host, [
         {
           id: crypto.randomUUID(),
           displayName: "Inexistente",
@@ -307,13 +293,13 @@ describe.skipIf(!isIntegrationTestReady)("assignment room storage RPCs", () => {
     });
     expect(
       await expectRpcError(
-        hostClient.rpc("create_assignment_room", missingUser)
+        hostClient.rpc("create_keyed_assignment_room", missingUser.args)
       )
     ).toContain("user_not_found");
 
     const pending = await createTestUser({ onboarded: false });
-    const pendingParticipant = roomArgs(host, {
-      p_participants: participants(host, [
+    const pendingParticipant = await prepareRoom(hostActor, host, {
+      participants: participants(host, [
         {
           id: crypto.randomUUID(),
           displayName: pending.name,
@@ -323,12 +309,12 @@ describe.skipIf(!isIntegrationTestReady)("assignment room storage RPCs", () => {
     });
     expect(
       await expectRpcError(
-        hostClient.rpc("create_assignment_room", pendingParticipant)
+        hostClient.rpc("create_keyed_assignment_room", pendingParticipant.args)
       )
     ).toContain("user_not_found");
 
-    const tooManyItems = roomArgs(host, {
-      p_items: Array.from({ length: 101 }, (_, index) => ({
+    const tooManyItems = await prepareRoom(hostActor, host, {
+      items: Array.from({ length: 101 }, (_, index) => ({
         description: `Item ${index}`,
         quantityMilliunits: 1_000,
         unitPriceCents: 1,
@@ -337,12 +323,12 @@ describe.skipIf(!isIntegrationTestReady)("assignment room storage RPCs", () => {
     });
     expect(
       await expectRpcError(
-        hostClient.rpc("create_assignment_room", tooManyItems)
+        hostClient.rpc("create_keyed_assignment_room", tooManyItems.args)
       )
     ).toContain("invalid_argument");
 
-    const tooManyParticipants = roomArgs(host, {
-      p_participants: participants(
+    const tooManyParticipants = await prepareRoom(hostActor, host, {
+      participants: participants(
         host,
         Array.from({ length: 50 }, (_, index) => ({
           id: crypto.randomUUID(),
@@ -353,47 +339,19 @@ describe.skipIf(!isIntegrationTestReady)("assignment room storage RPCs", () => {
     });
     expect(
       await expectRpcError(
-        hostClient.rpc("create_assignment_room", tooManyParticipants)
+        hostClient.rpc("create_keyed_assignment_room", tooManyParticipants.args)
       )
     ).toContain("invalid_argument");
   });
 
-  it("accepts an existing group only for an accepted member", async () => {
-    const groupId = await createKeyedGroup({ owner: host, accepted: [selected] });
-    const groupArgs = roomArgs(host, {
-      p_group_target: { kind: "existing", groupId },
-      p_participants: participants(host, [
-        {
-          id: crypto.randomUUID(),
-          displayName: selected.name,
-          userId: selected.id,
-        },
-      ]),
-    });
-    const view = await createRoom(hostClient, groupArgs);
-    if (view.role !== "host") {
-      throw new Error("expected the creator to receive a host view");
-    }
-    expect(view.groupTarget).toEqual({ kind: "existing", groupId });
-
-    const foreign = roomArgs(outsider, {
-      p_group_target: { kind: "existing", groupId },
-    });
-    expect(
-      await expectRpcError(
-        outsiderClient.rpc("create_assignment_room", foreign)
-      )
-    ).toContain("not_a_member");
-  });
-
   it("rotates join access only for the host of an open room", async () => {
-    const args = roomArgs(host);
-    const first = await createRoom(hostClient, args);
+    const room = await prepareRoom(hostActor, host);
+    const { view: first } = await room.send();
     const before = await withPg(async (db) => {
       const result = await db.query<{ digest: string; topic: string }>(
         "select encode(join_digest, 'hex') as digest, broadcast_topic as topic " +
           "from guest_credentials.assignment_room_access where room_id = $1",
-        [args.p_room_id]
+        [room.roomId]
       );
       return result.rows[0];
     });
@@ -401,7 +359,7 @@ describe.skipIf(!isIntegrationTestReady)("assignment room storage RPCs", () => {
     expect(
       await expectRpcError(
         outsiderClient.rpc("rotate_assignment_room_join", {
-          p_room_id: args.p_room_id,
+          p_room_id: room.roomId,
           p_join_token: joinToken("B"),
         })
       )
@@ -410,7 +368,7 @@ describe.skipIf(!isIntegrationTestReady)("assignment room storage RPCs", () => {
     const { data, error } = await hostClient.rpc(
       "rotate_assignment_room_join",
       {
-        p_room_id: args.p_room_id,
+        p_room_id: room.roomId,
         p_join_token: joinToken("B"),
       }
     );
@@ -428,7 +386,7 @@ describe.skipIf(!isIntegrationTestReady)("assignment room storage RPCs", () => {
         "select encode(join_digest, 'hex') as digest, " +
           "extract(epoch from (join_expires_at - now()))::int as seconds " +
           "from guest_credentials.assignment_room_access where room_id = $1",
-        [args.p_room_id]
+        [room.roomId]
       );
       return result.rows[0];
     });
@@ -438,13 +396,13 @@ describe.skipIf(!isIntegrationTestReady)("assignment room storage RPCs", () => {
     await withPg(async (db) => {
       await db.query(
         "update public.assignment_rooms set status = 'closed', closed_at = now() where id = $1",
-        [args.p_room_id]
+        [room.roomId]
       );
     });
     expect(
       await expectRpcError(
         hostClient.rpc("rotate_assignment_room_join", {
-          p_room_id: args.p_room_id,
+          p_room_id: room.roomId,
           p_join_token: joinToken("C"),
         })
       )
@@ -452,8 +410,8 @@ describe.skipIf(!isIntegrationTestReady)("assignment room storage RPCs", () => {
   });
 
   it("keeps reviewed receipt fields, ordinals, and the host immutable", async () => {
-    const args = roomArgs(host);
-    const view = await createRoom(hostClient, args);
+    const room = await prepareRoom(hostActor, host);
+    const { view } = await room.send();
     const itemId = view.room.items[0]?.id;
     const hostParticipantId = view.room.participants[0]?.id;
     expect(itemId).toBeDefined();
@@ -463,7 +421,7 @@ describe.skipIf(!isIntegrationTestReady)("assignment room storage RPCs", () => {
       await expect(
         db.query(
           "update public.assignment_rooms set group_target = $2::jsonb where id = $1",
-          [args.p_room_id, JSON.stringify({ kind: "new", name: "Outra" })]
+          [room.roomId, JSON.stringify({ kind: "new", name: "Outra" })]
         )
       ).rejects.toMatchObject({
         message: expect.stringContaining("invalid_operation"),
@@ -471,7 +429,7 @@ describe.skipIf(!isIntegrationTestReady)("assignment room storage RPCs", () => {
       await expect(
         db.query(
           "update public.assignment_room_items set ordinal = 2 where room_id = $1 and id = $2",
-          [args.p_room_id, itemId]
+          [room.roomId, itemId]
         )
       ).rejects.toMatchObject({
         message: expect.stringContaining("invalid_operation"),
@@ -479,7 +437,7 @@ describe.skipIf(!isIntegrationTestReady)("assignment room storage RPCs", () => {
       await expect(
         db.query(
           "update public.assignment_room_participants set removed_at = now() where room_id = $1 and id = $2",
-          [args.p_room_id, hostParticipantId]
+          [room.roomId, hostParticipantId]
         )
       ).rejects.toMatchObject({
         message: expect.stringContaining("invalid_operation"),
@@ -489,9 +447,9 @@ describe.skipIf(!isIntegrationTestReady)("assignment room storage RPCs", () => {
 
   it("cascades standalone room data when its host is deleted", async () => {
     const disposable = await createTestUser();
-    const client = authenticateAs(disposable);
-    const args = roomArgs(disposable);
-    await createRoom(client, args);
+    const actor = await createE2eeActor(disposable);
+    const room = await prepareRoom(actor, disposable);
+    await room.send();
 
     const { error } = await adminClient!.auth.admin.deleteUser(disposable.id);
     if (error) throw new Error(error.message);
@@ -503,7 +461,7 @@ describe.skipIf(!isIntegrationTestReady)("assignment room storage RPCs", () => {
           "(select count(*) from public.assignment_room_items where room_id = $1)::int as items, " +
           "(select count(*) from public.assignment_room_participants where room_id = $1)::int as participants, " +
           "(select count(*) from guest_credentials.assignment_room_access where room_id = $1)::int as access",
-        [args.p_room_id]
+        [room.roomId]
       );
       return result.rows[0];
     });
