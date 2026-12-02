@@ -125,7 +125,8 @@ describe.skipIf(!isIntegrationTestReady)("decline_invitation membership facts", 
     );
     expect(state[0].groups).toBe(0);
     expect(state[0].opt_outs).toBe(1);
-    expect(await expectRpcError(inviterClient.rpc("get_or_create_dm", { p_user_id: invitee.id }))).toBe("member_excluded");
+    const reopen = await dmArgs(inviter, invitee.id);
+    expect(await expectRpcError(inviterClient.rpc("get_or_create_dm", reopen))).toBe("member_excluded");
   });
 
   it("closes a pending DM with money, keeping the pair group and signed history", async () => {

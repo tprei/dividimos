@@ -1,21 +1,20 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { isIntegrationTestReady, untrackTestGroup } from "@/test/integration-setup";
+import { isIntegrationTestReady } from "@/test/integration-setup";
 import { decodeLedgerEvents, decodeInviteLink, decodeInvitePreview, decodeMutationAck } from "@/lib/ledger/decode";
 import { decodeGroupLedgerMetadata, decodeLedgerBootstrap } from "@/lib/ledger/decode-group-overview";
 import type { Database } from "@/types/database";
-import { createKeyedGroup, expenseFact, lunchExpense, payment, splitExpense } from "@/test/e2ee-actor-fixtures";
+import { createKeyedGroup, expenseFact, lunchExpense, payment, paymentFact, splitExpense } from "@/test/e2ee-actor-fixtures";
 import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
+import type { E2eeActor } from "@/test/e2ee-actor";
+import type { AppendNewExpenseInput, AppendSettlementInput } from "@/lib/sync/ledger-write";
 import { prepareActorClaim } from "@/test/e2ee-actor-claim";
 import {
   createTestUsers,
   authenticateAs,
-  createGroup,
   createE2eeActor,
   createGroupArgs,
-  createGroupWithMembers,
   acceptInvitation,
-  createExpense,
   equalSplitPayload,
   dmArgs,
   inviteArgs,
@@ -51,13 +50,6 @@ interface MutationAck {
   groupId: string;
   ledgerVersion: number;
   eventId: number | null;
-}
-
-interface SettlementAck {
-  settlementId: string;
-  groupId: string;
-  ledgerVersion: number;
-  eventId: number;
 }
 
 interface DmAck {
@@ -260,9 +252,8 @@ describe.skipIf(!isIntegrationTestReady)(
         expect(leftovers.rows[0].n).toBe(0);
       });
 
-      it("refuses create_expense_with_group for a non-onboarded member id", async () => {
+      it("refuses a keyed create for a non-onboarded member id and leaves no group", async () => {
         const [pending] = await createTestUsers(1, { onboarded: false });
-        const client: SupabaseClient = c1;
         const before = await withPg((pg) =>
           pg.query(
             "select count(*)::int as n from groups where creator_id = $1",
@@ -270,24 +261,8 @@ describe.skipIf(!isIntegrationTestReady)(
           ),
         );
 
-        expect(
-          await expectError(
-            client.rpc("create_expense_with_group", {
-              p_client_id: crypto.randomUUID(),
-              p_group_name: "Grupo Pendente",
-              p_member_ids: [pending.id],
-              p_occurred_on: "2026-09-19",
-              p_title: "Jantar",
-              p_merchant_name: "Cantina",
-              p_expense_type: "single_amount",
-              p_total_cents: 10000,
-              p_service_fee_bps: 0,
-              p_fixed_fee_cents: 0,
-              p_payload: equalSplitPayload([u1.id, pending.id], 10000),
-              p_chave_acesso: null,
-            }),
-          ),
-        ).toBe("user_not_found");
+        const create = await createGroupArgs(u1, "Grupo Pendente", [pending.id]);
+        await expectDenied(() => c1.rpc("create_group", create), "user_not_found", create.p_group_id);
 
         const after = await withPg((pg) =>
           pg.query(
@@ -314,7 +289,7 @@ describe.skipIf(!isIntegrationTestReady)(
 
     describe("leave_group, remove_member, and delete_group", () => {
       it("enforces not_creator on remove_member", async () => {
-        const groupId = await createGroupWithMembers(u1, [u2], "Removal Group");
+        const groupId = await createKeyedGroup({ owner: u1, accepted: [u2], name: "Removal Group" });
         const err = await expectError(
           c2.rpc("remove_member", {
             p_group_id: groupId,
@@ -348,27 +323,17 @@ describe.skipIf(!isIntegrationTestReady)(
       });
 
       it("never lets the creator destroy a shared group's financial history", async () => {
-        const groupId = await createGroupWithMembers(u1, [u2], "Delete Group");
-
-        await createExpense(u1, {
-          groupId,
-          totalCents: 600,
-          payload: equalSplitPayload([u1.id, u2.id], 600, 0),
-        });
+        const groupId = await createKeyedGroup({ owner: u1, accepted: [u2], name: "Delete Group" });
+        await (await createE2eeActor(u1)).createExpense(splitExpense(groupId, [u1.id, u2.id], [300, 300]));
 
         const deleteErr = await expectError(
           c1.rpc("delete_group", { p_group_id: groupId }),
         );
         expect(deleteErr).toBe("group_has_history");
 
-        const settlement = await rpc<SettlementAck>(c2, "record_settlement", {
-          p_operation_id: crypto.randomUUID(),
-          p_group_id: groupId,
-          p_from_user_id: u2.id,
-          p_to_user_id: u1.id,
-          p_amount_cents: 300,
-        });
-        expect(settlement.settlementId).toBeDefined();
+        await (await createE2eeActor(u2)).recordSettlement(
+          payment({ groupId, fromId: u2.id, toUserId: u1.id, amountCents: 300 }),
+        );
 
         const settledErr = await expectError(
           c1.rpc("delete_group", { p_group_id: groupId }),
@@ -382,13 +347,9 @@ describe.skipIf(!isIntegrationTestReady)(
       });
 
       it("deletes a solo group the creator never shared", async () => {
-        const groupId = await createGroupWithMembers(u1, [], "Solo Group");
+        const groupId = await createKeyedGroup({ owner: u1, accepted: [], name: "Solo Group" });
 
-        await createExpense(u1, {
-          groupId,
-          totalCents: 600,
-          payload: equalSplitPayload([u1.id], 600, 0),
-        });
+        await (await createE2eeActor(u1)).createExpense(splitExpense(groupId, [u1.id], [600]));
 
         const deleteAck = await rpc<{ groupId: string }>(c1, "delete_group", {
           p_group_id: groupId,
@@ -405,7 +366,7 @@ describe.skipIf(!isIntegrationTestReady)(
         const [owner, peer] = await createTestUsers(2);
         const cOwner = authenticateAs(owner);
 
-        const groupId = await createGroupWithMembers(owner, [peer], "Abandoned Group");
+        const groupId = await createKeyedGroup({ owner, accepted: [peer], name: "Abandoned Group" });
 
         const leaveAck = await rpc<{ groupId: string }>(cOwner, "leave_group", {
           p_group_id: groupId,
@@ -448,31 +409,25 @@ describe.skipIf(!isIntegrationTestReady)(
           );
         });
 
-      const zeroNetPayload = (a: string, b: string, cents: number) => {
-        const half = cents / 2;
+      const zeroNetExpense = (groupId: string, a: string, b: string, cents: number) => {
+        const input = splitExpense(groupId, [a, b], [cents / 2, cents / 2]);
         return {
-          items: [],
-          participants: [
-            { kind: "user", userId: a },
-            { kind: "user", userId: b },
-          ],
-          shares: [half, half],
-          payers: [
-            { participantIndex: 0, amountCents: half },
-            { participantIndex: 1, amountCents: half },
-          ],
-          itemAssignments: null,
+          ...input,
+          payload: {
+            ...input.payload,
+            payers: [
+              { participantIndex: 0, amountCents: cents / 2 },
+              { participantIndex: 1, amountCents: cents / 2 },
+            ],
+          },
         };
       };
 
       it("keeps the creator from destroying history a departed member once shared", async () => {
-        const groupId = await createGroupWithMembers(u1, [u2], "Latch Anchor");
-
-        await createExpense(u1, {
-          groupId,
-          totalCents: 1000,
-          payload: zeroNetPayload(u1.id, u2.id, 1000),
-        });
+        const groupId = await createKeyedGroup({ owner: u1, accepted: [u2], name: "Latch Anchor" });
+        const author = await createE2eeActor(u1);
+        const expense = zeroNetExpense(groupId, u1.id, u2.id, 1000);
+        await author.createExpense(expense);
 
         const leaveAck = await rpc<MutationAck>(c2, "leave_group", {
           p_group_id: groupId,
@@ -485,103 +440,57 @@ describe.skipIf(!isIntegrationTestReady)(
         expect(deleteErr).toBe("group_has_history");
 
         await expect(await latchOf(groupId)).toBe(true);
-
-        const facts = await withPg(async (pg) => {
-          const { rows } = await pg.query<{ id: string }>(
-            "select id from public.expenses where group_id = $1",
-            [groupId],
-          );
-          return rows;
-        });
-        expect(facts).toHaveLength(1);
+        await expectActorsAgree([author], groupId, [expenseFact(expense)]);
       });
 
       it("sets the latch when an expense lands in a group with two accepted members", async () => {
-        const groupId = await createGroupWithMembers(u1, [u2], "Latch Pair");
-        await createExpense(u1, {
-          groupId,
-          totalCents: 1000,
-          payload: zeroNetPayload(u1.id, u2.id, 1000),
-        });
+        const groupId = await createKeyedGroup({ owner: u1, accepted: [u2], name: "Latch Pair" });
+        await (await createE2eeActor(u1)).createExpense(zeroNetExpense(groupId, u1.id, u2.id, 1000));
         expect(await latchOf(groupId)).toBe(true);
       });
 
       it("sets the latch when a solo creation names an invited user", async () => {
-        const groupId = (await createGroup(u1, "Latch Solo Named", [u2.id])).groupId;
-        await createExpense(u1, {
-          groupId,
-          totalCents: 1000,
-          payload: {
-            items: [],
-            participants: [
-              { kind: "user", userId: u1.id },
-              { kind: "user", userId: u2.id },
-            ],
-            shares: [500, 500],
-            payers: [{ participantIndex: 0, amountCents: 1000 }],
-            itemAssignments: null,
-          },
-        });
+        const groupId = await createKeyedGroup({ owner: u1, accepted: [], invited: [u2], name: "Latch Solo Named" });
+        await (await createE2eeActor(u1)).createExpense(splitExpense(groupId, [u1.id, u2.id], [500, 500]));
         expect(await latchOf(groupId)).toBe(true);
       });
 
+      it("does not latch a pending invitee beside solo facts that don't name them", async () => {
+        const groupId = await createKeyedGroup({ owner: u1, accepted: [], invited: [u2], name: "Pending Invitee Solo Facts" });
+        await (await createE2eeActor(u1)).createExpense(splitExpense(groupId, [u1.id], [1000]));
+        expect(await latchOf(groupId)).toBe(false);
+      });
+
       it("sets the latch when an edit names a newly invited user", async () => {
-        const groupId = (await createGroup(u1, "Latch Edit Named", [])).groupId;
-        const expense = await createExpense(u1, {
-          groupId,
-          totalCents: 1000,
-          payload: equalSplitPayload([u1.id], 1000),
-        });
+        const groupId = await createKeyedGroup({ owner: u1, accepted: [], name: "Latch Edit Named" });
+        const author = await createE2eeActor(u1);
+        const expense = splitExpense(groupId, [u1.id], [1000]);
+        const created = await author.createExpense(expense);
         expect(await latchOf(groupId)).toBe(false);
 
-        await rpc<MutationAck>(c1, "invite_member", {
-          p_group_id: groupId,
-          p_user_id: u2.id,
-        });
-        await rpc<MutationAck>(c1, "edit_expense", {
-          p_expense_id: expense.expenseId,
-          p_expected_version_no: expense.versionNo,
-          p_occurred_on: new Date().toISOString().slice(0, 10),
-          p_title: "Latch Edit Named",
-          p_merchant_name: null,
-          p_expense_type: "single_amount",
-          p_total_cents: 1000,
-          p_service_fee_bps: 0,
-          p_fixed_fee_cents: 0,
-          p_payload: {
-            items: [],
-            participants: [
-              { kind: "user", userId: u1.id },
-              { kind: "user", userId: u2.id },
-            ],
-            shares: [500, 500],
-            payers: [{ participantIndex: 0, amountCents: 1000 }],
-            itemAssignments: null,
-          },
+        await rpc<MutationAck>(c1, "invite_member", await inviteArgs(u1, groupId, u2.id));
+        const edited = splitExpense(groupId, [u1.id, u2.id], [500, 500]);
+        await author.editExpense({
+          expenseId: expense.expenseId,
+          groupId,
+          expectedVersionNo: created.versionNo,
+          header: { ...edited.header, title: "Latch Edit Named", occurredOn: new Date().toISOString().slice(0, 10) },
+          payload: edited.payload,
         });
         expect(await latchOf(groupId)).toBe(true);
       });
 
       it("sets the latch when a restore reactivates facts shared with the group", async () => {
-        const groupId = (await createGroup(u1, "Latch Restore", [])).groupId;
-        const expense = await createExpense(u1, {
-          groupId,
-          totalCents: 1000,
-          payload: equalSplitPayload([u1.id], 1000),
-        });
-        await rpc<MutationAck>(c1, "delete_expense", {
-          p_expense_id: expense.expenseId,
-        });
-        await rpc<MutationAck>(c1, "invite_member", {
-          p_group_id: groupId,
-          p_user_id: u2.id,
-        });
+        const groupId = await createKeyedGroup({ owner: u1, accepted: [], name: "Latch Restore" });
+        const author = await createE2eeActor(u1);
+        const expense = splitExpense(groupId, [u1.id], [1000]);
+        await author.createExpense(expense);
+        await author.deleteExpense({ expenseId: expense.expenseId, groupId });
+        await rpc<MutationAck>(c1, "invite_member", await inviteArgs(u1, groupId, u2.id));
         await acceptInvitation(u2, groupId);
         await clearLatch(groupId);
 
-        await rpc<MutationAck>(c1, "restore_expense", {
-          p_expense_id: expense.expenseId,
-        });
+        await author.restoreExpense({ expenseId: expense.expenseId, groupId });
         expect(await latchOf(groupId)).toBe(true);
       });
 
@@ -639,26 +548,18 @@ describe.skipIf(!isIntegrationTestReady)(
       });
 
       it("sets the latch when a settlement is recorded", async () => {
-        const groupId = await createGroupWithMembers(u1, [u2], "Latch Settlement");
-        await createExpense(u1, {
-          groupId,
-          totalCents: 1000,
-          payload: equalSplitPayload([u1.id, u2.id], 1000),
-        });
+        const groupId = await createKeyedGroup({ owner: u1, accepted: [u2], name: "Latch Settlement" });
+        await (await createE2eeActor(u1)).createExpense(splitExpense(groupId, [u1.id, u2.id], [500, 500]));
         await clearLatch(groupId);
 
-        await rpc<SettlementAck>(c2, "record_settlement", {
-          p_operation_id: crypto.randomUUID(),
-          p_group_id: groupId,
-          p_from_user_id: u2.id,
-          p_to_user_id: u1.id,
-          p_amount_cents: 500,
-        });
+        await (await createE2eeActor(u2)).recordSettlement(
+          payment({ groupId, fromId: u2.id, toUserId: u1.id, amountCents: 500 }),
+        );
         expect(await latchOf(groupId)).toBe(true);
       });
 
       it("does not set the latch for an empty group holding only an invitation", async () => {
-        const groupId = (await createGroup(u1, "Latch Empty Invite", [u2.id])).groupId;
+        const groupId = await createKeyedGroup({ owner: u1, accepted: [], invited: [u2], name: "Latch Empty Invite" });
         expect(await latchOf(groupId)).toBe(false);
 
         await acceptInvitation(u2, groupId);
@@ -666,12 +567,8 @@ describe.skipIf(!isIntegrationTestReady)(
       });
 
       it("does not set the latch for a zero-net solo expense and still deletes the group", async () => {
-        const groupId = (await createGroup(u1, "Latch Solo Zero", [])).groupId;
-        await createExpense(u1, {
-          groupId,
-          totalCents: 600,
-          payload: equalSplitPayload([u1.id], 600),
-        });
+        const groupId = await createKeyedGroup({ owner: u1, accepted: [], name: "Latch Solo Zero" });
+        await (await createE2eeActor(u1)).createExpense(splitExpense(groupId, [u1.id], [600]));
         expect(await latchOf(groupId)).toBe(false);
 
         const deleteAck = await rpc<{ groupId: string }>(c1, "delete_group", {
@@ -682,12 +579,8 @@ describe.skipIf(!isIntegrationTestReady)(
 
       describe("deletion matrix", () => {
         it("refuses with group_has_history even while balances are open", async () => {
-          const groupId = await createGroupWithMembers(u1, [u2], "Latch Matrix Debt");
-          await createExpense(u1, {
-            groupId,
-            totalCents: 1000,
-            payload: equalSplitPayload([u1.id, u2.id], 1000),
-          });
+          const groupId = await createKeyedGroup({ owner: u1, accepted: [u2], name: "Latch Matrix Debt" });
+          await (await createE2eeActor(u1)).createExpense(splitExpense(groupId, [u1.id, u2.id], [500, 500]));
           expect(await latchOf(groupId)).toBe(true);
 
           const err = await expectError(
@@ -697,12 +590,8 @@ describe.skipIf(!isIntegrationTestReady)(
         });
 
         it("denies with group_has_history when only the latch applies", async () => {
-          const groupId = await createGroupWithMembers(u1, [u2], "Latch Matrix Latch");
-          await createExpense(u1, {
-            groupId,
-            totalCents: 1000,
-            payload: zeroNetPayload(u1.id, u2.id, 1000),
-          });
+          const groupId = await createKeyedGroup({ owner: u1, accepted: [u2], name: "Latch Matrix Latch" });
+          await (await createE2eeActor(u1)).createExpense(zeroNetExpense(groupId, u1.id, u2.id, 1000));
           await rpc<MutationAck>(c2, "leave_group", { p_group_id: groupId });
 
           const err = await expectError(
@@ -712,7 +601,7 @@ describe.skipIf(!isIntegrationTestReady)(
         });
 
         it("still deletes a membered group with no facts and no latch", async () => {
-          const groupId = await createGroupWithMembers(u1, [u2], "Latch Matrix Empty");
+          const groupId = await createKeyedGroup({ owner: u1, accepted: [u2], name: "Latch Matrix Empty" });
           expect(await latchOf(groupId)).toBe(false);
 
           const ack = await rpc<{ groupId: string }>(c1, "delete_group", {
@@ -722,160 +611,16 @@ describe.skipIf(!isIntegrationTestReady)(
         });
       });
 
-      describe("financial-history backfill", () => {
-        const backfillSql = `
-UPDATE public.groups g
-SET financial_history_shared_at = COALESCE(
-      (
-        SELECT MIN(e.created_at) FROM public.expenses e WHERE e.group_id = g.id
-      ),
-      (
-        SELECT MIN(s.created_at) FROM public.settlements s WHERE s.group_id = g.id
-      )
-    )
-WHERE (
-      EXISTS (SELECT 1 FROM public.expenses e WHERE e.group_id = g.id)
-      OR EXISTS (SELECT 1 FROM public.settlements s WHERE s.group_id = g.id)
-    )
-    AND (
-      EXISTS (
-        SELECT 1 FROM public.group_members m
-        WHERE m.group_id = g.id AND m.user_id <> g.creator_id
-      )
-      OR EXISTS (
-        SELECT 1 FROM public.group_events ev
-        WHERE ev.group_id = g.id
-          AND ev.kind IN ('member_joined', 'member_left', 'member_removed')
-      )
-      OR EXISTS (
-        SELECT 1
-        FROM public.expenses e
-        JOIN public.expense_versions ev
-          ON ev.expense_id = e.id AND ev.version_no = e.current_version_no,
-        LATERAL jsonb_array_elements(
-          CASE
-            WHEN jsonb_typeof(ev.payload->'participants') = 'array'
-            THEN ev.payload->'participants'
-            ELSE '[]'::jsonb
-          END
-        ) AS pp(p)
-        WHERE e.group_id = g.id
-          AND pp.p->>'kind' = 'user'
-          AND pp.p ? 'userId'
-          AND (pp.p->>'userId')::uuid <> g.creator_id
-      )
-      OR EXISTS (
-        SELECT 1 FROM public.settlements s
-        WHERE s.group_id = g.id
-          AND (s.from_user_id <> g.creator_id OR s.to_user_id <> g.creator_id)
-      )
-    );
-`;
+      it("does not latch an invitation that ended before any sharing", async () => {
+        const groupId = await createKeyedGroup({ owner: u1, accepted: [], invited: [u2], name: "Declined Before Sharing" });
+        await (await createE2eeActor(u1)).createExpense(splitExpense(groupId, [u1.id], [1000]));
+        await rpc<MutationAck>(c2, "decline_invitation", { p_group_id: groupId });
+        expect(await latchOf(groupId)).toBe(false);
 
-        const runBackfill = () =>
-          withPg(async (pg) => {
-            await pg.query(backfillSql);
-          });
-        it("latches a surviving noncreator membership beside facts", async () => {
-          const groupId = (await createGroup(u1, "Backfill Surviving Member", [u2.id])).groupId;
-          await createExpense(u1, {
-            groupId,
-            totalCents: 1000,
-            payload: equalSplitPayload([u1.id], 1000),
-          });
-          await clearLatch(groupId);
-
-          await runBackfill();
-          expect(await latchOf(groupId)).toBe(true);
+        const ack = await rpc<{ groupId: string }>(c1, "delete_group", {
+          p_group_id: groupId,
         });
-
-        it("latches member join and leave events after the membership is gone", async () => {
-          const groupId = await createGroupWithMembers(u1, [u2], "Backfill Departed");
-          await createExpense(u1, {
-            groupId,
-            totalCents: 1000,
-            payload: zeroNetPayload(u1.id, u2.id, 1000),
-          });
-          await rpc<MutationAck>(c2, "leave_group", { p_group_id: groupId });
-          await clearLatch(groupId);
-
-          await runBackfill();
-          expect(await latchOf(groupId)).toBe(true);
-        });
-
-        it("latches a noncreator participant in the current facts", async () => {
-          const groupId = crypto.randomUUID();
-          const expenseId = crypto.randomUUID();
-          await withPg(async (pg) => {
-            await pg.query("BEGIN");
-            await pg.query(
-              "insert into public.groups (id, kind, name, creator_id) " +
-                "values ($1, 'group', 'Backfill Participant', $2)",
-              [groupId, u1.id],
-            );
-            await pg.query(
-              "insert into public.expenses (id, client_id, group_id, creator_id) " +
-                "values ($1, $2, $3, $4)",
-              [expenseId, crypto.randomUUID(), groupId, u1.id],
-            );
-            await pg.query(
-              "insert into public.expense_versions " +
-                "(expense_id, version_no, author_id, occurred_on, title, expense_type, total_cents, payload) " +
-                "values ($1, 1, $2, current_date, 'Backfill Participant', 'single_amount', 1000, $3)",
-              [
-                expenseId,
-                u1.id,
-                JSON.stringify({
-                  items: [],
-                  participants: [
-                    { kind: "user", userId: u1.id },
-                    { kind: "user", userId: u2.id },
-                  ],
-                  shares: [500, 500],
-                  payers: [{ participantIndex: 0, amountCents: 1000 }],
-                  itemAssignments: null,
-                }),
-              ],
-            );
-            await pg.query("COMMIT");
-          });
-          untrackTestGroup(groupId);
-
-          await runBackfill();
-          expect(await latchOf(groupId)).toBe(true);
-        });
-
-        it("does not latch an invitation that ended before any sharing", async () => {
-          const groupId = (await createGroup(u1, "Backfill Declined", [u2.id])).groupId;
-          await createExpense(u1, {
-            groupId,
-            totalCents: 1000,
-            payload: equalSplitPayload([u1.id], 1000),
-          });
-          await rpc<MutationAck>(c2, "decline_invitation", { p_group_id: groupId });
-          await clearLatch(groupId);
-
-          await runBackfill();
-          expect(await latchOf(groupId)).toBe(false);
-
-          const ack = await rpc<{ groupId: string }>(c1, "delete_group", {
-            p_group_id: groupId,
-          });
-          expect(ack.groupId).toBe(groupId);
-        });
-
-        it("does not latch solo facts with no sharing evidence", async () => {
-          const groupId = (await createGroup(u1, "Backfill Solo", [])).groupId;
-          await createExpense(u1, {
-            groupId,
-            totalCents: 600,
-            payload: equalSplitPayload([u1.id], 600),
-          });
-          await clearLatch(groupId);
-
-          await runBackfill();
-          expect(await latchOf(groupId)).toBe(false);
-        });
+        expect(ack.groupId).toBe(groupId);
       });
     });
 
@@ -1681,121 +1426,81 @@ WHERE (
       let clientCreator: SupabaseClient;
       let clientMember: SupabaseClient;
       let groupId: string;
-      let sharedExpenseId: string;
-      let soloExpenseId: string;
-      let settlementId: string;
+      let creatorActor: E2eeActor;
+      let memberActor: E2eeActor;
+      let sharedExpense: AppendNewExpenseInput;
+      let soloExpense: AppendNewExpenseInput;
+      let settlement: AppendSettlementInput;
 
       beforeAll(async () => {
         [creator, member, third] = await createTestUsers(3);
         clientCreator = authenticateAs(creator);
         clientMember = authenticateAs(member);
+        creatorActor = await createE2eeActor(creator);
+        memberActor = await createE2eeActor(member);
       });
 
       it("refuses to delete a bill that would move a removed member from zero to owed", async () => {
-        groupId = await createGroupWithMembers(creator, [member, third], "Guarda");
-        sharedExpenseId = (
-          await createExpense(creator, {
-            groupId,
-            title: "Churrasco",
-            totalCents: 10000,
-            payload: equalSplitPayload([creator.id, member.id], 10000, 0),
-          })
-        ).expenseId;
+        groupId = await createKeyedGroup({ owner: creator, accepted: [member, third], name: "Guarda" });
+        sharedExpense = splitExpense(groupId, [creator.id, member.id], [5000, 5000]);
+        await creatorActor.createExpense(sharedExpense);
 
-        settlementId = (
-          await rpc<SettlementAck>(clientMember, "record_settlement", {
-            p_operation_id: crypto.randomUUID(),
-            p_group_id: groupId,
-            p_from_user_id: member.id,
-            p_to_user_id: creator.id,
-            p_amount_cents: 5000,
-          })
-        ).settlementId;
-        expect(await getBalances(groupId)).toHaveLength(0);
+        settlement = payment({ groupId, fromId: member.id, toUserId: creator.id, amountCents: 5000 });
+        await memberActor.recordSettlement(settlement);
+        await expectActorsAgree([creatorActor, memberActor], groupId, [expenseFact(sharedExpense), paymentFact(settlement)]);
 
         await rpc<MutationAck>(clientCreator, "remove_member", {
           p_group_id: groupId,
           p_user_id: member.id,
         });
+        await creatorActor.rotate(groupId);
 
-        const err = await expectError(
-          clientCreator.rpc("delete_expense", { p_expense_id: sharedExpenseId }),
-        );
-        expect(err).toBe("former_member_balance");
+        await expect(creatorActor.deleteExpense({ expenseId: sharedExpense.expenseId, groupId })).rejects.toMatchObject({
+          code: "former_member_balance",
+        });
 
-        const { rows } = await withPg((pg) =>
-          pg.query<{ status: string }>(
-            "select status from public.expenses where id = $1",
-            [sharedExpenseId],
-          ),
-        );
-        expect(rows[0].status).toBe("active");
-        expect(await getBalances(groupId)).toHaveLength(0);
+        await expectActorsAgree([creatorActor], groupId, [expenseFact(sharedExpense), paymentFact(settlement)]);
       });
 
       it("still accepts edits that leave the removed member's balance unchanged", async () => {
         const occurredOn = new Date().toISOString().slice(0, 10);
-        await rpc<MutationAck>(clientCreator, "edit_expense", {
-          p_expense_id: sharedExpenseId,
-          p_expected_version_no: 1,
-          p_occurred_on: occurredOn,
-          p_title: "Churrasco renomeado",
-          p_merchant_name: null,
-          p_expense_type: "single_amount",
-          p_total_cents: 10000,
-          p_service_fee_bps: 0,
-          p_fixed_fee_cents: 0,
-          p_payload: equalSplitPayload([creator.id, member.id], 10000, 0),
+        await creatorActor.editExpense({
+          expenseId: sharedExpense.expenseId,
+          groupId,
+          expectedVersionNo: 1,
+          header: { ...sharedExpense.header, title: "Churrasco renomeado", occurredOn },
+          payload: sharedExpense.payload,
         });
 
-        soloExpenseId = (
-          await createExpense(creator, {
-            groupId,
-            title: "Com o terceiro",
-            totalCents: 2000,
-            payload: equalSplitPayload([creator.id, third.id], 2000, 0),
-          })
-        ).expenseId;
-        await rpc<MutationAck>(clientCreator, "edit_expense", {
-          p_expense_id: soloExpenseId,
-          p_expected_version_no: 1,
-          p_occurred_on: occurredOn,
-          p_title: "Com o terceiro renomeado",
-          p_merchant_name: null,
-          p_expense_type: "single_amount",
-          p_total_cents: 2000,
-          p_service_fee_bps: 0,
-          p_fixed_fee_cents: 0,
-          p_payload: equalSplitPayload([creator.id, third.id], 2000, 0),
+        soloExpense = splitExpense(groupId, [creator.id, third.id], [1000, 1000]);
+        await creatorActor.createExpense(soloExpense);
+        await creatorActor.editExpense({
+          expenseId: soloExpense.expenseId,
+          groupId,
+          expectedVersionNo: 1,
+          header: { ...soloExpense.header, title: "Com o terceiro renomeado", occurredOn },
+          payload: soloExpense.payload,
         });
 
-        const balances = await getBalances(groupId);
-        const expected = [
-          { kind: "user", participant_id: creator.id, net_cents: 1000 },
-          { kind: "user", participant_id: third.id, net_cents: -1000 },
-        ].sort((x, y) => x.participant_id.localeCompare(y.participant_id));
-        expect([...balances].sort((x, y) => x.participant_id.localeCompare(y.participant_id))).toEqual(
-          expected,
-        );
+        const projection = await expectActorsAgree([creatorActor], groupId, [
+          expenseFact(sharedExpense, { versionNo: 2, status: "active" }),
+          paymentFact(settlement),
+          expenseFact(soloExpense, { versionNo: 2, status: "active" }),
+        ]);
+        expect(Object.fromEntries(projection.balances.map((row) => [row.participantId, row.netCents]))).toEqual({
+          [creator.id]: 1000,
+          [third.id]: -1000,
+        });
       });
 
       it("unblocks the group by reinviting, deleting, voiding, and archiving", async () => {
-        await rpc<MutationAck>(clientCreator, "invite_member", {
-          p_group_id: groupId,
-          p_user_id: member.id,
-        });
+        await rpc<MutationAck>(clientCreator, "invite_member", await inviteArgs(creator, groupId, member.id));
         await acceptInvitation(member, groupId);
 
-        await rpc<MutationAck>(clientCreator, "delete_expense", {
-          p_expense_id: sharedExpenseId,
-        });
-        await rpc<MutationAck>(clientCreator, "delete_expense", {
-          p_expense_id: soloExpenseId,
-        });
-        await rpc<MutationAck>(clientCreator, "void_settlement", {
-          p_settlement_id: settlementId,
-        });
-        expect(await getBalances(groupId)).toHaveLength(0);
+        await creatorActor.deleteExpense({ expenseId: sharedExpense.expenseId, groupId });
+        await creatorActor.deleteExpense({ expenseId: soloExpense.expenseId, groupId });
+        await creatorActor.voidSettlement({ groupId, settlementId: settlement.settlementId });
+        await expectActorsAgree([creatorActor], groupId, []);
 
         await rpc<MutationAck>(clientMember, "leave_group", { p_group_id: groupId });
         const ack = await rpc<{ groupId: string; archivedAt: string | null }>(
@@ -1807,87 +1512,32 @@ WHERE (
         expect(ack.archivedAt).toBeTruthy();
       });
 
-      it("allows restoring the bill that zeroes a legacy stuck former-member balance", async () => {
-        const legacyGroupId = await createGroupWithMembers(creator, [member], "Legado");
-        const billId = (
-          await createExpense(creator, {
-            groupId: legacyGroupId,
-            title: "Conta antiga",
-            totalCents: 2286,
-            payload: equalSplitPayload([creator.id, member.id], 2286, 0),
-          })
-        ).expenseId;
+      it("refuses restoring a bill that names a former member and keeps the frozen balance", async () => {
+        const stuckGroupId = await createKeyedGroup({ owner: creator, accepted: [member], name: "Conta antiga" });
+        const owed = splitExpense(stuckGroupId, [creator.id, member.id], [1143, 1143]);
+        await creatorActor.createExpense(owed);
+        const split = splitExpense(stuckGroupId, [creator.id, member.id], [1143, 1143]);
+        const paidByMember = { ...split, payload: { ...split.payload, payers: [{ participantIndex: 1, amountCents: 2286 }] } };
+        await creatorActor.createExpense(paidByMember);
+        await creatorActor.deleteExpense({ expenseId: paidByMember.expenseId, groupId: stuckGroupId });
 
-        await rpc<SettlementAck>(clientMember, "record_settlement", {
-          p_operation_id: crypto.randomUUID(),
-          p_group_id: legacyGroupId,
-          p_from_user_id: member.id,
-          p_to_user_id: creator.id,
-          p_amount_cents: 643,
-        });
-        await rpc<SettlementAck>(clientMember, "record_settlement", {
-          p_operation_id: crypto.randomUUID(),
-          p_group_id: legacyGroupId,
-          p_from_user_id: member.id,
-          p_to_user_id: creator.id,
-          p_amount_cents: 500,
-        });
-        expect(await getBalances(legacyGroupId)).toHaveLength(0);
+        await rpc<MutationAck>(clientCreator, "remove_member", { p_group_id: stuckGroupId, p_user_id: member.id });
+        await creatorActor.rotate(stuckGroupId);
+        await expectActorsAgree([creatorActor], stuckGroupId, [expenseFact(owed)]);
 
-        await rpc<MutationAck>(clientCreator, "remove_member", {
-          p_group_id: legacyGroupId,
-          p_user_id: member.id,
-        });
-
-        await withPg(async (pg) => {
-          await pg.query(
-            "update public.expenses set status = 'deleted', deleted_at = now(), deleted_by = $2 where id = $1",
-            [billId, creator.id],
-          );
-          await pg.query(
-            "insert into public.group_balances (group_id, kind, participant_id, net_cents) " +
-              "values ($1, 'user', $2, 1143), ($1, 'user', $3, -1143)",
-            [legacyGroupId, member.id, creator.id],
-          );
-        });
-
-        await withPg(async (pg) => {
-          const { rows } = await pg.query<{ version: string }>(
-            "select public.recompute_group_balances($1)::text as version",
-            [legacyGroupId],
-          );
-          expect(Number(rows[0].version)).toBeGreaterThan(0);
-        });
-        const stuck = await getBalances(legacyGroupId);
-        expect(stuck.find((row) => row.participant_id === member.id)?.net_cents).toBe(1143);
-
-        await rpc<MutationAck>(clientCreator, "restore_expense", { p_expense_id: billId });
-
-        expect(await getBalances(legacyGroupId)).toHaveLength(0);
+        await expect(creatorActor.restoreExpense({ expenseId: paidByMember.expenseId, groupId: stuckGroupId }))
+          .rejects.toMatchObject({ code: "participant_not_member" });
+        await expectActorsAgree([creatorActor], stuckGroupId, [expenseFact(owed)]);
       });
 
       it("keeps a reinvited former member's decline a pure membership fact", async () => {
-        const declineGroupId = await createGroupWithMembers(creator, [member], "Recusa");
-        const billId = (
-          await createExpense(creator, {
-            groupId: declineGroupId,
-            title: "Jantar",
-            totalCents: 6000,
-            payload: equalSplitPayload([creator.id, member.id], 6000, 0),
-          })
-        ).expenseId;
-        await rpc<SettlementAck>(clientMember, "record_settlement", {
-          p_operation_id: crypto.randomUUID(),
-          p_group_id: declineGroupId,
-          p_from_user_id: member.id,
-          p_to_user_id: creator.id,
-          p_amount_cents: 3000,
-        });
+        const declineGroupId = await createKeyedGroup({ owner: creator, accepted: [member], name: "Recusa" });
+        const bill = splitExpense(declineGroupId, [creator.id, member.id], [3000, 3000]);
+        await creatorActor.createExpense(bill);
+        const declineSettlement = payment({ groupId: declineGroupId, fromId: member.id, toUserId: creator.id, amountCents: 3000 });
+        await memberActor.recordSettlement(declineSettlement);
         await rpc<MutationAck>(clientMember, "leave_group", { p_group_id: declineGroupId });
-        await rpc<MutationAck>(clientCreator, "invite_member", {
-          p_group_id: declineGroupId,
-          p_user_id: member.id,
-        });
+        await rpc<MutationAck>(clientCreator, "invite_member", await inviteArgs(creator, declineGroupId, member.id));
 
         const outsiderErr = await expectError(
           authenticateAs(third).rpc("decline_invitation", { p_group_id: declineGroupId }),
@@ -1902,16 +1552,14 @@ WHERE (
         expect(ack.groupId).toBe(declineGroupId);
 
         const { rows } = await withPg((pg) =>
-          pg.query<{ expense_status: string; member_status: string | null; departures: number }>(
-            "select e.status as expense_status, " +
-              "(select status::text from public.group_members where group_id = $1 and user_id = $3) as member_status, " +
-              "(select count(*)::int from public.group_member_departures where group_id = $1 and user_id = $3) as departures " +
-              "from public.expenses e where e.id = $2",
-            [declineGroupId, billId, member.id],
+          pg.query<{ member_status: string | null; departures: number }>(
+            "select (select status::text from public.group_members where group_id = $1 and user_id = $2) as member_status, " +
+              "(select count(*)::int from public.group_member_departures where group_id = $1 and user_id = $2) as departures",
+            [declineGroupId, member.id],
           ),
         );
-        expect(rows[0]).toEqual({ expense_status: "active", member_status: null, departures: 1 });
-        expect(await getBalances(declineGroupId)).toHaveLength(0);
+        expect(rows[0]).toEqual({ member_status: null, departures: 1 });
+        await expectActorsAgree([creatorActor], declineGroupId, [expenseFact(bill), paymentFact(declineSettlement)]);
       });
     });
   },
