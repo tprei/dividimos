@@ -319,6 +319,19 @@ describe("claimGuest", () => {
     expect(refreshLedgerProjection).toHaveBeenCalledWith(GROUP);
   });
 
+  it("does not adopt the redeemed keyring when the account changes during redemption", async () => {
+    vi.mocked(getAuthGeneration).mockReturnValue(1);
+    rpcMock.mockResolvedValueOnce(await readyCapability()).mockImplementationOnce(async () => {
+      vi.mocked(getAuthGeneration).mockReturnValue(2);
+      return ACK;
+    });
+
+    await expect(claimGuest({ token: TOKEN, linkKey: toBase64Url(linkKey) })).resolves.toEqual(ACK);
+    expect(adoptInviteKeyring).not.toHaveBeenCalled();
+    expect(syncKeyrings).not.toHaveBeenCalled();
+    expect(refreshLedgerProjection).toHaveBeenCalledWith(GROUP);
+  });
+
   it("refuses to redeem when the account changes while the keys load", async () => {
     const { promise: gate, resolve: release } = Promise.withResolvers<void>();
     vi.mocked(getAuthGeneration).mockReturnValue(1);

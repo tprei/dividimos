@@ -4,7 +4,6 @@ import type {
   GroupSnapshot,
   Me,
   MutationAck,
-  Settlement,
   UserProfile,
 } from "@/types/ledger";
 import { useAppStore } from "@/stores/app-store";
@@ -29,14 +28,11 @@ import { requireReadyLedger } from "./encrypted-ledger-refresh";
 import {
   markRead,
   notify,
-  recordPlaintextSettlement as recordSettlement,
   sendMessage,
-  voidPlaintextSettlement as voidSettlement,
 } from "./mutations";
 import {
   acceptInvitation,
   archiveGroup,
-  claimPlaintextGuest as claimGuest,
   cancelVendorCharge,
   clearPendingVendorChargeCancellations,
   confirmVendorCharge,
@@ -48,7 +44,6 @@ import {
   dmErrorMessage,
   getOrCreateDm,
   inviteMember,
-  createPlaintextGuestClaimToken as createGuestClaimToken,
   joinViaLink,
   leaveGroup,
   lookupUserByHandle,
@@ -188,8 +183,6 @@ function ledgerWithNets(nets: Record<string, number>): GroupLedgerState {
   for (const [userId, net] of Object.entries(nets)) state.rawNets.set(foldKey("user", userId), net);
   return state;
 }
-
-const SETTLE_ID = "22222222-2222-4222-8222-222222222222";
 
 describe("mutations", () => {
   const originalFetch = globalThis.fetch;
@@ -401,170 +394,6 @@ describe("mutations", () => {
     });
   });
 
-  describe("recordSettlement and voidSettlement", () => {
-    it("sends both party ids, applies a confirmed settlement and moves balances", async () => {
-      useAppStore.setState({
-        hydrated: true,
-        me: ME,
-        groups: { g1: makeGroupSnapshot("g1") },
-        groupOrder: ["g1"],
-        expenseLists: {},
-        expenses: {},
-        expenseDetails: {},
-        activity: { items: [], oldestId: null, complete: false, read: { status: "idle" }, readIds: [], dismissedIds: [] },
-        conversations: {},
-        lastBootstrapAt: "2026-01-01T00:00:00.000Z",
-      });
-
-      vi.mocked(rpc).mockResolvedValueOnce({
-        groupId: "g1",
-        settlementId: "settle-server-1",
-        ledgerVersion: 1,
-        eventId: 70,
-      });
-
-      const ack = await recordSettlement({
-        operationId: SETTLE_ID,
-        groupId: "g1",
-        fromUserId: ME.id,
-        toUserId: USER_2.id,
-        amountCents: 2000,
-      });
-      expect(ack.settlementId).toBe("settle-server-1");
-
-      expect(rpc).toHaveBeenCalledWith(
-        "record_settlement",
-        {
-          p_operation_id: expect.any(String),
-          p_group_id: "g1",
-          p_from_user_id: ME.id,
-          p_to_user_id: USER_2.id,
-          p_amount_cents: 2000,
-          p_allow_overpay: false,
-        },
-        expect.any(Function),
-      );
-
-      const group = useAppStore.getState().groups.g1;
-      expect(group?.settlements).toHaveLength(1);
-      const settlement = group?.settlements[0];
-      expect(settlement?.id).toBe("settle-server-1");
-      expect(settlement?.operationId).toEqual(expect.any(String));
-      expect(settlement?.status).toBe("confirmed");
-      expect(settlement?.confirmedAt).not.toBeNull();
-      expect(settlement?.fromUserId).toBe(ME.id);
-      expect(settlement?.toUserId).toBe(USER_2.id);
-      const meBalance = group?.balances.find((b) => b.participantId === ME.id);
-      const otherBalance = group?.balances.find((b) => b.participantId === USER_2.id);
-      expect(meBalance?.netCents).toBe(2000);
-      expect(otherBalance?.netCents).toBe(-2000);
-    });
-
-    it("rolls back the settlement and balances when the record fails", async () => {
-      useAppStore.setState({
-        hydrated: true,
-        me: ME,
-        groups: { g1: makeGroupSnapshot("g1") },
-        groupOrder: ["g1"],
-        expenseLists: {},
-        expenses: {},
-        expenseDetails: {},
-        activity: { items: [], oldestId: null, complete: false, read: { status: "idle" }, readIds: [], dismissedIds: [] },
-        conversations: {},
-        lastBootstrapAt: "2026-01-01T00:00:00.000Z",
-      });
-
-      const prevGroup = useAppStore.getState().groups.g1;
-      vi.mocked(rpc).mockRejectedValueOnce(new Error("not_party"));
-
-      await expect(
-        recordSettlement({
-          operationId: SETTLE_ID,
-          groupId: "g1",
-          fromUserId: ME.id,
-          toUserId: USER_2.id,
-          amountCents: 2000,
-        }),
-      ).rejects.toThrow("not_party");
-
-      expect(useAppStore.getState().groups.g1).toBe(prevGroup);
-      expect(useAppStore.getState().groups.g1?.settlements).toHaveLength(0);
-    });
-
-    it("voids an applied settlement, removes it and restores balances", async () => {
-      const applied: Settlement = {
-        id: "s-applied",
-        operationId: "op-applied",
-        groupId: "g1",
-        fromUserId: ME.id,
-        toUserId: USER_2.id,
-        amountCents: 1000,
-        status: "confirmed",
-        createdBy: ME.id,
-        createdAt: "2026-01-01T00:00:00.000Z",
-        confirmedAt: "2026-01-01T00:00:00.000Z",
-        voidedAt: null,
-        voidedBy: null,
-      };
-      const g1 = makeGroupSnapshot("g1");
-      g1.settlements = [applied];
-      g1.balances = [
-        { kind: "user", participantId: ME.id, netCents: -1000 },
-        { kind: "user", participantId: USER_2.id, netCents: 1000 },
-      ];
-
-      useAppStore.setState({
-        hydrated: true,
-        me: ME,
-        groups: { g1 },
-        groupOrder: ["g1"],
-        expenseLists: {},
-        expenses: {},
-        expenseDetails: {},
-        activity: {
-          items: [
-            {
-              id: 90,
-              groupId: "g1",
-              actorId: ME.id,
-              kind: "settlement_recorded",
-              expenseId: null,
-              settlementId: "s-applied",
-              subjectUserId: USER_2.id,
-              payload: { fromUserId: ME.id, toUserId: USER_2.id, amountCents: 1000 },
-              createdAt: "2026-01-01T00:00:00.000Z",
-              actor: null,
-              expenseTitle: null,
-            },
-          ],
-          oldestId: 90,
-          complete: false,
-          read: { status: "ready" },
-          readIds: [],
-          dismissedIds: [],
-        },
-        conversations: {},
-        lastBootstrapAt: "2026-01-01T00:00:00.000Z",
-      });
-
-      vi.mocked(rpc).mockResolvedValueOnce({
-        groupId: "g1",
-        settlementId: "s-applied",
-        ledgerVersion: 1,
-        eventId: 80,
-      });
-
-      await voidSettlement("g1", "s-applied");
-
-      const group = useAppStore.getState().groups.g1;
-      expect(group?.settlements).toHaveLength(0);
-      const meBalance = group?.balances.find((b) => b.participantId === ME.id);
-      const otherBalance = group?.balances.find((b) => b.participantId === USER_2.id);
-      expect(meBalance?.netCents).toBe(-2000);
-      expect(otherBalance?.netCents).toBe(2000);
-    });
-  });
-
   describe("markRead", () => {
     it("keeps unread state until the server confirms the boundary", async () => {
       useAppStore.setState({
@@ -716,15 +545,14 @@ describe("mutations", () => {
       expect(rpc).not.toHaveBeenCalledWith("create_invite_link", expect.anything(), expect.anything());
     });
 
-    it.each(["invite", "claim"])("does not return a late %s credential after an account switch", async (kind) => {
+    it("does not return a late invite credential after an account switch", async () => {
       useAppStore.setState({ me: ME });
       vi.mocked(inviteLinkKeyring).mockResolvedValueOnce({ linkKey: new Uint8Array(32), sealed: Uint8Array.of(1), epoch: 1 });
       vi.mocked(rpc).mockImplementationOnce(async () => {
         advanceAuthGeneration();
         return { groupId: "g1", token: "gst1_issued", expiresAt: null, maxUses: null };
       });
-      const issued = kind === "invite" ? createInviteLink("g1", null, null)
-        : createGuestClaimToken({ guestId: "guest", groupId: "g1" });
+      const issued = createInviteLink("g1", null, null);
       await expect(issued).rejects.toMatchObject({ code: "unauthenticated" });
     });
 
@@ -809,20 +637,6 @@ describe("mutations", () => {
 
       expect(adoptInviteKeyring).not.toHaveBeenCalled();
       expect(syncKeyrings).not.toHaveBeenCalled();
-      expect(refreshGroup).not.toHaveBeenCalled();
-    });
-
-    it("does not adopt a claim result when another link replaced it", async () => {
-      const credential = { token: "old", linkKey: toBase64Url(new Uint8Array(32).fill(3)) };
-      let current = true;
-      vi.mocked(rpc).mockImplementationOnce(async () => {
-        current = false;
-        return { groupId: "g1", expenseId: "bill", ledgerVersion: 1, eventId: 8 };
-      });
-      await expect(claimGuest(credential, {
-        keyring: { groupId: "g1", currentEpoch: 1, sealedKeyring: "\\x07" }, isCurrent: () => current,
-      })).rejects.toMatchObject({ code: "unauthenticated" });
-      expect(adoptInviteKeyring).not.toHaveBeenCalled();
       expect(refreshGroup).not.toHaveBeenCalled();
     });
 
@@ -1272,7 +1086,7 @@ describe("mutations", () => {
       expect(useAppStore.getState().me?.name).toBe("Novo Nome");
     });
 
-    it("looks up user through the route boundary, issues and claims guest token, and manages vendor charges", async () => {
+    it("looks up user through the route boundary and manages vendor charges", async () => {
       const fetchMock = vi.fn<typeof fetch>(async () => new Response("{}", { status: 200 }));
       const found = { ...USER_2, key: null };
       fetchMock.mockResolvedValueOnce(
@@ -1285,41 +1099,6 @@ describe("mutations", () => {
       const user = await lookupUserByHandle("amigo");
       expect(user).toEqual(found);
       expect(fetchMock).toHaveBeenCalledWith("/api/users/lookup?handle=amigo");
-
-      useAppStore.setState({ me: ME });
-      vi.mocked(rpc).mockResolvedValueOnce({ token: "gst1_abc", expiresAt: "2026-09-18T00:00:00Z" });
-      const issued = await createGuestClaimToken({ guestId: "guest-1", groupId: "g1" });
-      expect(issued).toEqual({ token: "gst1_abc", expiresAt: "2026-09-18T00:00:00Z", linkKey: null, sealedAt: null });
-
-      const linkKey = new Uint8Array(32).fill(3);
-      vi.mocked(inviteLinkKeyring).mockResolvedValueOnce({ linkKey, sealed: Uint8Array.of(7), epoch: 3 });
-      vi.mocked(rpc).mockResolvedValueOnce({ token: "gst1_def", expiresAt: "2026-09-18T00:00:00Z" });
-      const keyed = await createGuestClaimToken({ guestId: "guest-2", groupId: "g1" });
-      expect(rpc).toHaveBeenLastCalledWith(
-        "create_guest_claim_token",
-        { p_guest_id: "guest-2", p_sealed_keyring: toPgBytea(Uint8Array.of(7)) },
-        expect.any(Function),
-      );
-      expect(keyed.linkKey).toBe(toBase64Url(linkKey));
-      expect(keyed.sealedAt).toEqual({ groupId: "g1", epoch: 3 });
-
-      vi.mocked(rpc).mockResolvedValueOnce({ groupId: "g1", ledgerVersion: 1, eventId: 105 });
-      await claimGuest({ token: "token-abc", linkKey: null }, { keyring: null });
-      expect(ensureSessionAccountKeys).toHaveBeenCalled();
-      expect(adoptInviteKeyring).not.toHaveBeenCalled();
-
-      vi.mocked(rpc).mockResolvedValueOnce({ groupId: "g1", ledgerVersion: 2, eventId: 106 });
-      await claimGuest(
-        { token: "token-def", linkKey: toBase64Url(linkKey) },
-        { keyring: { groupId: "g1", currentEpoch: 1, sealedKeyring: "\\x07" } },
-      );
-      expect(adoptInviteKeyring).toHaveBeenCalledWith({
-        groupId: "g1",
-        currentEpoch: 1,
-        linkKey,
-        sealed: Uint8Array.of(7),
-      });
-      expect(syncKeyrings).toHaveBeenCalled();
 
       const charge = {
         id: "vc-1",

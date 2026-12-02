@@ -16,7 +16,7 @@ import {
   type TestUser,
 } from "@/test/integration-helpers";
 import { exactKeys, fail, isRecord, ok, str, type Path } from "@/lib/ledger/decode-expense";
-import { decodeGuestClaimResolution, decodeLedgerClaimCapability, decodeMutationAck } from "@/lib/ledger/decode";
+import { decodeLedgerClaimCapability, decodeMutationAck } from "@/lib/ledger/decode";
 import { prepareActorClaim } from "@/test/e2ee-actor-claim";
 import { createKeyedGroup, lunchExpenseWithGuest } from "@/test/e2ee-actor-fixtures";
 import type { ValidationResult } from "@/lib/expense-money";
@@ -32,6 +32,16 @@ function decodeIssuedToken(raw: unknown, path: Path = []): ValidationResult<{ to
   const token = str(raw.token, [...path, "token"]);
   if (!token.ok) return token;
   return ok({ token: token.value });
+}
+
+const RESOLUTION_KEYS = [
+  "guestId", "displayName", "expenseTitle", "groupName", "shareCents", "status", "groupId", "currentEpoch", "sealedKeyring",
+] as const;
+function decodeResolution(raw: unknown, path: Path = []): ValidationResult<Record<string, unknown>, WireIssue> {
+  if (!isRecord(raw)) return fail(path);
+  const keys = exactKeys(raw, RESOLUTION_KEYS, path);
+  if (!keys.ok) return keys;
+  return ok(raw);
 }
 
 // The generated types refuse null for a bytea argument; the server must still refuse it.
@@ -100,7 +110,7 @@ describe.skipIf(!isIntegrationTestReady)("keyed guest claim tokens", () => {
       anonClient(),
       "resolve_guest_claim_token",
       { p_token: token },
-      decodeGuestClaimResolution,
+      decodeResolution,
     );
     expect(ready).toMatchObject({ status: "ready", groupId, currentEpoch: 1, sealedKeyring: SEALED });
 
@@ -110,7 +120,7 @@ describe.skipIf(!isIntegrationTestReady)("keyed guest claim tokens", () => {
       anonClient(),
       "resolve_guest_claim_token",
       { p_token: token },
-      decodeGuestClaimResolution,
+      decodeResolution,
     );
     expect(claimed).toMatchObject({ status: "already_claimed", groupId: null, currentEpoch: null, sealedKeyring: null });
   });
