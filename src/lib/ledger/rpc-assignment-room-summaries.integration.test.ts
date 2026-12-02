@@ -507,7 +507,7 @@ describe.skipIf(!isIntegrationTestReady)(
         { participantIndex: 0, amountCents: closed.room.totalCents },
       ]);
       if (!built.ok) throw new Error(JSON.stringify(built.issue));
-      const finalized = await rpcDecoded(
+      await rpcDecoded(
         hostClient,
         "finalize_assignment_room",
         {
@@ -531,7 +531,7 @@ describe.skipIf(!isIntegrationTestReady)(
       );
       expect(finalizedOpened).toBeDefined();
       expect(finalizedOpened!.assignmentRoom!.status).toBe("finalized");
-      expect(finalizedOpened!.assignmentRoom!.expenseId).toBe(finalized.ack.expenseId);
+      expect(finalizedOpened!.assignmentRoom!.expenseId).toBeNull();
 
       await expect(
         expectRpcError(

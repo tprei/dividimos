@@ -147,11 +147,11 @@ describe.skipIf(!isIntegrationTestReady)("assignment room storage RPCs", () => {
         status: "open",
         title: "Almoço",
         totalCents: 2_850,
-        currentBill: null,
         claims: [],
       },
       groupTarget: { kind: "new", name: "Viagem" },
     });
+    expect(view.room).not.toHaveProperty("currentBill");
     expect(view.room.topic).toMatch(
       new RegExp(`^assignment:${args.p_room_id}:[A-Za-z0-9_-]{43}$`)
     );
@@ -184,6 +184,17 @@ describe.skipIf(!isIntegrationTestReady)("assignment room storage RPCs", () => {
     expect(after).toEqual({ ...before, claims: 0 });
   });
 
+  it("drops the retired plaintext bill read functions", async () => {
+    const retired = await withPg(async (db) => {
+      const result = await db.query(
+        `select to_regprocedure('public.get_assignment_room_completion(uuid,text)') is null as completion_gone,
+                to_regprocedure('public.assignment_room_bill_breakdown(uuid)') is null as breakdown_gone`
+      );
+      return result.rows[0];
+    });
+    expect(retired).toEqual({ completion_gone: true, breakdown_gone: true });
+  });
+
   it("is idempotent only for identical immutable input and the same join secret", async () => {
     const args = roomArgs(host, {
       p_participants: participants(host, [
@@ -194,6 +205,7 @@ describe.skipIf(!isIntegrationTestReady)("assignment room storage RPCs", () => {
     const retry = await createRoom(hostClient, args);
 
     expect(retry).toEqual(first);
+    expect(retry.room).not.toHaveProperty("currentBill");
     const count = await withPg(async (db) => {
       const result = await db.query(
         "select count(*)::int as count from public.assignment_rooms where id = $1",
@@ -518,9 +530,10 @@ describe.skipIf(!isIntegrationTestReady)("encrypted assignment room storage", ()
 
     expect(room.opened).toMatchObject({
       role: "host",
-      room: { id: room.roomId, revision: 1, status: "open", title: "Almoço", totalCents: 2_850, currentBill: null, claims: [] },
+      room: { id: room.roomId, revision: 1, status: "open", title: "Almoço", totalCents: 2_850, claims: [] },
       groupTarget: { kind: "new", name: "Viagem" },
     });
+    expect(room.opened.room).not.toHaveProperty("currentBill");
     expect(await ledgerCounts()).toEqual(before);
     const { rows } = await withPg((db) => db.query(
       `select room_owner_key_ct is not null as owner_wrap, room_key_ct, room_key_epoch, ledger_expense_id

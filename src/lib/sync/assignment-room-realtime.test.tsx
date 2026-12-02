@@ -78,7 +78,6 @@ function view(revision: number): AssignmentRoomView {
       participants: [],
       claims: [],
       topic: mocks.topic,
-      currentBill: null,
     },
   };
 }

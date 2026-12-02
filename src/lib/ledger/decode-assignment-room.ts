@@ -1,9 +1,7 @@
 import type { ValidationResult } from "@/lib/expense-money";
 import type {
-  AssignmentBillBreakdown,
   AssignmentGroupTarget,
   AssignmentRoomClaim,
-  AssignmentRoomCompletion,
   AssignmentRoomCompletionAction,
   AssignmentRoomItem,
   AssignmentRoomLedgerCompletion,
@@ -26,9 +24,7 @@ import { decodeMutationAck } from "./decode";
 import {
   arrayOf,
   bool,
-  decodeExpenseItemAssignmentPayload,
   decodeExpenseItemPayload,
-  decodeExpensePayerPayload,
   decodeParticipantRef,
   decodeUserProfile,
   exactKeys,
@@ -74,7 +70,6 @@ const SNAPSHOT_KEYS = [
   "participants",
   "claims",
   "topic",
-  "currentBill",
 ] as const;
 const ITEM_KEYS = [
   "id",
@@ -95,26 +90,6 @@ const PARTICIPANT_KEYS = [
   "removed",
 ] as const;
 const CLAIM_KEYS = ["itemId", "participantId", "ticks"] as const;
-const BILL_KEYS = [
-  "status",
-  "versionNo",
-  "title",
-  "occurredOn",
-  "items",
-  "itemAssignments",
-  "participants",
-  "shares",
-  "payers",
-  "totalCents",
-  "serviceFeeBasisPoints",
-  "fixedFeeCents",
-] as const;
-const BILL_PARTICIPANT_KEYS = [
-  "participantIndex",
-  "displayName",
-  "avatarUrl",
-  "isGuest",
-] as const;
 const ROOM_SUMMARY_KEYS = [
   "id",
   "groupId",
@@ -216,87 +191,6 @@ function decodeRoomClaim(
   });
 }
 
-function decodeBillParticipant(raw: unknown, path: Path) {
-  if (!isRecord(raw)) return fail<AssignmentBillBreakdown["participants"][number]>(path);
-  const keys = exactKeys(raw, BILL_PARTICIPANT_KEYS, path);
-  if (!keys.ok) return keys;
-  const participantIndex = int(raw.participantIndex, [...path, "participantIndex"]);
-  if (!participantIndex.ok) return participantIndex;
-  const displayName = str(raw.displayName, [...path, "displayName"]);
-  if (!displayName.ok) return displayName;
-  const avatarUrl = nullableStr(raw.avatarUrl, [...path, "avatarUrl"]);
-  if (!avatarUrl.ok) return avatarUrl;
-  const isGuest = bool(raw.isGuest, [...path, "isGuest"]);
-  if (!isGuest.ok) return isGuest;
-  return ok({
-    participantIndex: participantIndex.value,
-    displayName: displayName.value,
-    avatarUrl: avatarUrl.value,
-    isGuest: isGuest.value,
-  });
-}
-
-function decodeBill(
-  raw: unknown,
-  path: Path
-): ValidationResult<AssignmentBillBreakdown, WireIssue> {
-  if (!isRecord(raw)) return fail(path);
-  const keys = exactKeys(raw, BILL_KEYS, path);
-  if (!keys.ok) return keys;
-  const status = oneOf(raw.status, ["active", "deleted"] as const, [...path, "status"]);
-  if (!status.ok) return status;
-  const versionNo = int(raw.versionNo, [...path, "versionNo"]);
-  if (!versionNo.ok) return versionNo;
-  const title = str(raw.title, [...path, "title"]);
-  if (!title.ok) return title;
-  const occurredOn = str(raw.occurredOn, [...path, "occurredOn"]);
-  if (!occurredOn.ok) return occurredOn;
-  const items = arrayOf(raw.items, [...path, "items"], decodeExpenseItemPayload);
-  if (!items.ok) return items;
-  const itemAssignments =
-    raw.itemAssignments === null
-      ? ok(null)
-      : arrayOf(
-          raw.itemAssignments,
-          [...path, "itemAssignments"],
-          decodeExpenseItemAssignmentPayload
-        );
-  if (!itemAssignments.ok) return itemAssignments;
-  const participants = arrayOf(
-    raw.participants,
-    [...path, "participants"],
-    decodeBillParticipant
-  );
-  if (!participants.ok) return participants;
-  const shares = arrayOf(raw.shares, [...path, "shares"], int);
-  if (!shares.ok) return shares;
-  const payers = arrayOf(raw.payers, [...path, "payers"], decodeExpensePayerPayload);
-  if (!payers.ok) return payers;
-  const totalCents = int(raw.totalCents, [...path, "totalCents"]);
-  if (!totalCents.ok) return totalCents;
-  const serviceFeeBasisPoints = int(
-    raw.serviceFeeBasisPoints,
-    [...path, "serviceFeeBasisPoints"]
-  );
-  if (!serviceFeeBasisPoints.ok) return serviceFeeBasisPoints;
-  const fixedFeeCents = int(raw.fixedFeeCents, [...path, "fixedFeeCents"]);
-  if (!fixedFeeCents.ok) return fixedFeeCents;
-  return ok({
-    status: status.value,
-    versionNo: versionNo.value,
-    title: title.value,
-    occurredOn: occurredOn.value,
-    items: items.value,
-    itemAssignments: itemAssignments.value,
-    participants: participants.value,
-    shares: shares.value,
-    payers: payers.value,
-    totalCents: totalCents.value,
-    serviceFeeBasisPoints: serviceFeeBasisPoints.value,
-    fixedFeeCents: fixedFeeCents.value,
-  });
-}
-
 function decodeSnapshot(
   raw: unknown,
   path: Path
@@ -341,11 +235,6 @@ function decodeSnapshot(
   if (!claims.ok) return claims;
   const topic = nullableStr(raw.topic, [...path, "topic"]);
   if (!topic.ok) return topic;
-  const currentBill =
-    raw.currentBill === null
-      ? ok(null)
-      : decodeBill(raw.currentBill, [...path, "currentBill"]);
-  if (!currentBill.ok) return currentBill;
   return ok({
     id: roomId.value,
     revision: revision.value,
@@ -360,7 +249,6 @@ function decodeSnapshot(
     participants: participants.value,
     claims: claims.value,
     topic: topic.value,
-    currentBill: currentBill.value,
   });
 }
 
@@ -463,32 +351,6 @@ function decodeAssignmentRoomCompletionAction(
     return ok({ kind: raw.kind });
   }
   return fail([...path, "kind"]);
-}
-
-export function decodeAssignmentRoomCompletion(
-  raw: unknown,
-  path: Path = [],
-): ValidationResult<AssignmentRoomCompletion, WireIssue> {
-  if (!isRecord(raw)) return fail(path);
-  const keys = exactKeys(raw, ["roomId", "bill", "selfParticipantIndex", "action"], path);
-  if (!keys.ok) return keys;
-  const roomId = id(raw.roomId, [...path, "roomId"]);
-  if (!roomId.ok) return roomId;
-  const bill = decodeBill(raw.bill, [...path, "bill"]);
-  if (!bill.ok) return bill;
-  const selfParticipantIndex =
-    raw.selfParticipantIndex === null
-      ? ok(null)
-      : int(raw.selfParticipantIndex, [...path, "selfParticipantIndex"]);
-  if (!selfParticipantIndex.ok) return selfParticipantIndex;
-  const action = decodeAssignmentRoomCompletionAction(raw.action, [...path, "action"]);
-  if (!action.ok) return action;
-  return ok({
-    roomId: roomId.value,
-    bill: bill.value,
-    selfParticipantIndex: selfParticipantIndex.value,
-    action: action.value,
-  });
 }
 
 export function decodeAssignmentRoomGuestClaimResult(

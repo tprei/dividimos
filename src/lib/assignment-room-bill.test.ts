@@ -54,7 +54,6 @@ function usersRoom(overrides: Partial<AssignmentRoomSnapshot> = {}): AssignmentR
       { itemId: ITEM_ID, participantId: BRUNO_ID, ticks: 60_000 },
     ],
     topic: "assignment-room:9f1c3a2e",
-    currentBill: null,
     ...overrides,
   };
 }

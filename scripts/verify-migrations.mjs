@@ -1214,7 +1214,7 @@ export function compareFixtureObservations(expected, actual) {
 // Reviewed retirement versions of the encrypted ledger cutover (range
 // 20261102049000-20261102049499). Each retirement PR appends its own versions;
 // a pair whose refs carry none of them keeps the ordinary fixture.
-export const LEDGER_TRANSITION_VERSIONS = Object.freeze(["20261102049000", "20261102049010", "20261102049020", "20261102049040"]);
+export const LEDGER_TRANSITION_VERSIONS = Object.freeze(["20261102049000", "20261102049010", "20261102049020", "20261102049040", "20261102049050"]);
 // Additive schema versions whose RPCs the ledger fixture calls; a transition base
 // that lacks any of them cannot be verified and fails instead of skipping.
 export const LEDGER_FIXTURE_CAPABILITIES = Object.freeze([

@@ -77,7 +77,6 @@ function view(revision: number, status: "open" | "cancelled" = "open"): Assignme
       participants: [],
       claims: [],
       topic: `assignment:${ROOM_ID}:${"B".repeat(43)}`,
-      currentBill: null,
     },
   };
 }

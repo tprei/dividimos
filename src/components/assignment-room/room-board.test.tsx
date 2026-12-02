@@ -52,7 +52,6 @@ function participantView(
       ],
       claims,
       topic: null,
-      currentBill: null,
     },
   };
 }
