@@ -1131,6 +1131,11 @@
       "authenticated": true,
       "note": "Accepted member publishes their own ciphertext for the group's current epoch under the group lock; no plaintext key is accepted."
     },
+    "public.put_group_pix(p_group_id uuid, p_epoch integer, p_ct bytea, p_own_ct bytea)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Accepted member publishes their own ciphertext for the group's current epoch under the group lock, only while it matches the ciphertext the member saved; no plaintext key is accepted."
+    },
     "public.get_group_pix(p_group_id uuid, p_user_id uuid)": {
       "anon": false,
       "authenticated": true,
