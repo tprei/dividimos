@@ -39,6 +39,7 @@ jobs:
               scripts/check-migration-history.test.mjs \
               scripts/check-migration-safety.mjs \
               scripts/check-migration-safety.test.mjs \
+              scripts/verify-financial-retirement-fixture.mjs \
               scripts/verify-migrations.mjs \
               scripts/verify-migrations.test.mjs \
               src/test/integration-setup.ts \

@@ -912,10 +912,12 @@ test("selectVerificationFixture seeds encrypted finance when the head reaches th
   assert.deepEqual(selectVerificationFixture(base, [...base, retirementFile], [RETIREMENT]), {
     fixture: "ledger",
     retiring: [RETIREMENT],
+    baseSupportsClearRefusalFixture: false,
   });
   assert.deepEqual(selectVerificationFixture([...base, retirementFile], [...base, retirementFile], [RETIREMENT]), {
     fixture: "ledger",
     retiring: [],
+    baseSupportsClearRefusalFixture: true,
   });
 });
 
@@ -923,7 +925,11 @@ test("selectVerificationFixture seeds encrypted finance for each expense, paymen
   const base = capabilityFiles();
   for (const version of ["20261102049010", "20261102049020", "20261102049040"]) {
     const file = migrationFile(version, `supabase/migrations/${version}_retire_reads.sql`, OID_B);
-    assert.deepEqual(selectVerificationFixture(base, [...base, file]), { fixture: "ledger", retiring: [version] });
+    assert.deepEqual(selectVerificationFixture(base, [...base, file]), {
+      fixture: "ledger",
+      retiring: [version],
+      baseSupportsClearRefusalFixture: false,
+    });
   }
 });
 
@@ -932,7 +938,13 @@ test("selectVerificationFixture seeds encrypted finance when the room bill retir
   assert.deepEqual(selectVerificationFixture(base, [...base, roomRetirementFile]), {
     fixture: "ledger",
     retiring: [ROOM_RETIREMENT],
+    baseSupportsClearRefusalFixture: true,
   });
+});
+
+test("selectVerificationFixture withholds the clear-refusal proof once a later retirement is in base", () => {
+  const base = [...capabilityFiles(), retirementFile, migrationFile("20261102049190", retirementFile.path, OID_B)];
+  assert.equal(selectVerificationFixture(base, base).baseSupportsClearRefusalFixture, false);
 });
 
 test("selectVerificationFixture fails a base without the encrypted capabilities instead of skipping", () => {
