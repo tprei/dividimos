@@ -100,13 +100,17 @@ async function seedBrowserKeystore(
 ): Promise<void> {
   const page = await ctx.newPage();
   try {
+    // Traces record every call's arguments but never a binding's return value,
+    // so the private bundle reaches the page only as one.
+    await page.exposeBinding("dividimosAccountBundle", () => keys.bundle);
     await page.goto("/offline.html");
     await page.addScriptTag({ content: await keystoreBundle() });
     await page.evaluate(async (input) => {
       const keystore = window.dividimosSeedKeystore;
-      if (!keystore) throw new Error("the seeded keystore bundle did not load");
-      await keystore.seedAccount(input.userId, input.generation, input.bundle);
-    }, { userId, generation: keys.generation, bundle: keys.bundle });
+      const accountBundle = window.dividimosAccountBundle;
+      if (!keystore || !accountBundle) throw new Error("the seeded keystore bundle did not load");
+      await keystore.seedAccount(input.userId, input.generation, await accountBundle());
+    }, { userId, generation: keys.generation });
   } finally {
     await page.close();
   }

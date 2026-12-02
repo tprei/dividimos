@@ -127,7 +127,9 @@ test("user can see their group", async ({ page, seed, loginAs }) => {
 | `adminClient` | Supabase client with service role key. Bypasses RLS for test setup. |
 | `seed` | `SeedHelper` instance. Create users, groups, expenses. Auto-cleans up after test. |
 | `seedLedger` | Option selecting the `seed` backing: `"plaintext"` (default) or `"encrypted"` (signed facts written by each user's test actor, Pix sealed via `put_my_pix`/`put_group_pix`). |
-| `loginAs(user)` | Authenticate the browser by setting Supabase session cookies directly from the seeded user's tokens. |
+| `loginAs(user)` | Authenticate the browser by setting Supabase session cookies directly from the seeded user's tokens, then install the user's account keys in the browser keystore. |
+
+Playwright traces record every call's arguments and every network response, and CI uploads them as artifacts. Key material must never reach the browser as a call argument (`page.evaluate`, `addInitScript`) or a mocked response (`route.fulfill`); the fixtures hand the account bundle over as a page binding's return value, which traces do not record.
 
 ### SeedHelper methods
 
