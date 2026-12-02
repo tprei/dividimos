@@ -44,7 +44,6 @@ test.describe("Expenses with a pending invitee", () => {
     page,
     seed,
     loginAs,
-    adminClient,
   }) => {
     const alice = await seed.createUser({ name: "Alice Recusa" });
     const bob = await seed.createUser({ name: "Bob Recusa" });
@@ -62,11 +61,8 @@ test.describe("Expenses with a pending invitee", () => {
     const { error } = await bobClient.rpc("decline_invitation", { p_group_id: group.id });
     expect(error).toBeNull();
 
-    const { data: rows } = await adminClient
-      .from("expenses")
-      .select("id, status")
-      .eq("id", expense.id);
-    expect(rows?.[0]?.status).toBe("active");
+    const detail = await seed.getExpense(alice.id, expense.id);
+    expect(detail.expense.status).toBe("active");
 
     await loginAs(alice);
     await page.goto(`/app/groups/${group.id}`);

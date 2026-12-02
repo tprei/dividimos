@@ -16,9 +16,10 @@ test.describe("Guest claim links carry the group keyring", () => {
       shares: [2000, 2000],
       payers: [{ participantIndex: 0, amountCents: 4000 }],
     });
-    const { data: guest } = await adminClient.from("guests").select("id").eq("expense_id", expense.id).single();
-    if (!guest) throw new Error("the seeded expense has no guest");
-    const { token, linkKey } = await seed.createGuestClaimToken(ana.id, group.id, guest.id);
+    const detail = await seed.getExpense(ana.id, expense.id);
+    const guestId = detail.participants.find((participant) => participant.guest?.displayName === "Bruno")?.guest?.id;
+    if (!guestId) throw new Error("the seeded expense has no guest");
+    const { token, linkKey } = await seed.createGuestClaimToken(ana.id, group.id, guestId);
     expect(linkKey).not.toBeNull();
 
     await page.goto(`/claim#${token}~${linkKey}`);

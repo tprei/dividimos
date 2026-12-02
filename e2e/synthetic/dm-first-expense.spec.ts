@@ -47,8 +47,7 @@ test.describe("DM first expense", () => {
           const { data } = await adminClient
             .from("expenses")
             .select("id")
-            .eq("group_id", dm.id)
-            .eq("status", "active");
+            .eq("group_id", dm.id);
           return data?.length ?? 0;
         },
         { timeout: 10000 },
@@ -57,11 +56,12 @@ test.describe("DM first expense", () => {
 
     const { data: expenses } = await adminClient
       .from("expenses")
-      .select("id, status, group_id")
-      .eq("group_id", dm.id)
-      .eq("status", "active");
-
-    const expense = expenses![0];
+      .select("id")
+      .eq("group_id", dm.id);
+    const expenseId = expenses?.[0]?.id;
+    if (typeof expenseId !== "string") throw new Error("No saved expense");
+    const detail = await seed.getExpense(alice.id, expenseId);
+    expect(detail.expense.status).toBe("active");
 
     const { data: events } = await adminClient
       .from("group_events")
@@ -70,7 +70,7 @@ test.describe("DM first expense", () => {
       .eq("kind", "expense_created");
 
     expect(events).toHaveLength(1);
-    expect(events![0].expense_id).toBe(expense.id);
+    expect(events?.[0]?.expense_id).toBe(expenseId);
 
     await page.goto(`/app/conversations/${bob.id}`);
     await page.waitForLoadState("networkidle");

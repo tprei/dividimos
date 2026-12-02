@@ -352,27 +352,14 @@ test.describe("Assignment room on a phone", () => {
         .select("expense_id")
         .eq("id", roomId)
         .single();
-      const expenseRow = await adminClient
-        .from("expenses")
-        .select("group_id,current_version_no")
-        .eq("id", roomRow.data?.expense_id as string)
-        .single();
-      const version = await adminClient
-        .from("expense_versions")
-        .select("payload")
-        .eq("expense_id", roomRow.data?.expense_id as string)
-        .eq("version_no", expenseRow.data?.current_version_no as number)
-        .single();
-      const payload = version.data?.payload as {
-        participants: Array<{ kind: string; userId?: string }>;
-      };
-      expect(payload.participants).toEqual(
-        expect.arrayContaining([{ kind: "user", userId: member.id }]),
-      );
+      const expenseId = roomRow.data?.expense_id;
+      if (typeof expenseId !== "string") throw new Error("Finalized room has no expense");
+      const detail = await seed.getExpense(host.id, expenseId);
+      expect(detail.current.payload.participants).toContainEqual({ kind: "user", userId: member.id });
       const membership = await adminClient
         .from("group_members")
         .select("status")
-        .eq("group_id", expenseRow.data?.group_id as string)
+        .eq("group_id", detail.expense.groupId)
         .eq("user_id", member.id)
         .single();
       expect(membership.data?.status).toBe("invited");

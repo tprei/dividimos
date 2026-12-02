@@ -59,10 +59,11 @@ test.describe("Mobile interactions", () => {
     await discard;
     await expect(form).toBeHidden();
 
-    const { data } = await adminClient
+    const { data, error } = await adminClient
       .from("settlements")
       .select("id")
       .eq("group_id", group.id);
+    expect(error).toBeNull();
     expect(data ?? []).toEqual([]);
   });
 
