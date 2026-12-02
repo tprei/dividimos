@@ -27,18 +27,18 @@ describe("rpc failures", () => {
   });
 
   it.each([
-    ["rpc", () => rpc("bootstrap_overview", {}, acceptAnything)],
-    ["rpcVoid", () => rpcVoid("bootstrap_overview", {})],
+    ["rpc", () => rpc("bootstrap_ledger", {}, acceptAnything)],
+    ["rpcVoid", () => rpcVoid("bootstrap_ledger", {})],
   ])("%s reads a sessionless 401 as unauthenticated", async (_name, call) => {
-    respondWith(401, "permission denied for function bootstrap_overview");
+    respondWith(401, "permission denied for function bootstrap_ledger");
 
     await expect(call()).rejects.toMatchObject({ code: "unauthenticated" });
   });
 
   it("does not read a signed-in 403 as a sign-out", async () => {
-    respondWith(403, "permission denied for function bootstrap_overview");
+    respondWith(403, "permission denied for function bootstrap_ledger");
 
-    await expect(rpc("bootstrap_overview", {}, acceptAnything)).rejects.not.toMatchObject({
+    await expect(rpc("bootstrap_ledger", {}, acceptAnything)).rejects.not.toMatchObject({
       code: "unauthenticated",
     });
   });
@@ -46,7 +46,7 @@ describe("rpc failures", () => {
   it("reads a request that never reached the server as offline", async () => {
     respondWith(0, "TypeError: Load failed", "");
 
-    await expect(rpc("bootstrap_overview", {}, acceptAnything)).rejects.toMatchObject({
+    await expect(rpc("bootstrap_ledger", {}, acceptAnything)).rejects.toMatchObject({
       code: "network",
     });
   });
