@@ -1,5 +1,8 @@
 import { conversationState, summaryFromDetail } from "./app-store-merge";
-import { beforeEach, describe, expect, it } from "vitest";
+import { IDBFactory } from "fake-indexeddb";
+import { afterEach, assert, beforeEach, describe, expect, it, vi } from "vitest";
+import { createIdbStorage } from "@/lib/idb-storage";
+import { getSupabaseStorageNamespace } from "@/lib/supabase/client";
 import type {
   Bootstrap,
   ChatMessage,
@@ -18,7 +21,7 @@ import type {
   HostedAssignmentRoom,
   OpenAssignmentRoom,
 } from "@/types/assignment-room";
-import { migrateAppState, settlementReadKey, useAppStore } from "./app-store";
+import { migrateAppState, settlementReadKey, useAppStore, type AppState } from "./app-store";
 
 const me: Me = {
   id: "user-1",
@@ -100,7 +103,7 @@ function snapshot(
   return { ...base, ...overrides, group: { ...base.group, ...overrides.group } };
 }
 
-function message(id: string, clientId: string, createdAt: string): ChatMessage {
+function message(id: string, clientId: string, createdAt: string): Extract<ChatMessage, { erased: false }> {
   return { id, clientId, groupId: "g1", senderId: me.id, content: `msg ${id}`, erased: false, createdAt, sender: me };
 }
 
@@ -173,6 +176,28 @@ function openRoom(): OpenAssignmentRoom {
     claimers: [],
     expenseId: null,
     joined: false,
+  };
+}
+
+function settlementDetail(
+  id: string,
+  groupId: string,
+  overrides: Partial<Settlement> = {},
+): Settlement {
+  return {
+    id,
+    operationId: `op-${id}`,
+    groupId,
+    fromUserId: "user-1",
+    toUserId: "user-2",
+    amountCents: 5000,
+    status: "confirmed",
+    createdBy: "user-1",
+    createdAt: "2026-09-06T12:00:00.000Z",
+    confirmedAt: "2026-09-06T12:00:00.000Z",
+    voidedAt: null,
+    voidedBy: null,
+    ...overrides,
   };
 }
 
@@ -1316,6 +1341,133 @@ describe("vendor charges", () => {
   });
 });
 
+describe("app-store persistence", () => {
+  const at = "2026-09-06T12:00:00.000Z";
+  const peer = { id: "user-2", handle: "bob", name: "Bob", avatarUrl: null, isBot: false };
+  const avatar = { kind: "emoji", emoji: "🍉" } as const;
+  const expense = summary("e1", "g1", at);
+  const chatMessage = message("m1", "m1", at);
+  const ledgerEvent = { ...event(3, at), payload: { amountCents: 250 } };
+  const list = { ids: [expense.id], cursor: { createdAt: at, id: expense.id }, complete: true, total: 1 };
+  const receipts = { readIds: [3], dismissedIds: [4] };
+  const groups = {
+    g1: snapshot("g1", [expense], {
+      members: [{ groupId: "g1", userId: me.id, status: "accepted", invitedBy: null, acceptedAt: at, user: me }],
+      balances: [{ kind: "user", participantId: me.id, netCents: 500 }],
+      guests: [{ id: "guest-1", displayName: "Cris", expenseId: expense.id }],
+      settlements: [settlementDetail("settlement-1", "g1")],
+      pairwiseEdges: [{ fromKind: "user", fromId: peer.id, toId: me.id, amountCents: 500 }],
+      expenseCount: 1,
+      overview: { avatar, spending: { totalCents: 1000, participants: [] } },
+      lastEventId: 3,
+      unreadCount: 1,
+      lastMessage: { senderId: me.id, createdAt: at, sender: me, erased: false, content: chatMessage.content },
+      lastActivityAt: at,
+      archivedAt: at,
+      financialHistorySharedAt: at,
+      formerMembers: [peer],
+    }),
+  };
+  const metadata = {
+    me,
+    groupOrder: ["g1"],
+    activityViewedAt: { [me.id]: at },
+    lastBootstrapAt: at,
+    lastBootstrappedAccountId: me.id,
+    blockedUsers: [peer],
+  };
+  const chat = conversationState({ messages: [chatMessage], messagesComplete: true, messageCursor: { createdAt: at, id: chatMessage.id } });
+  const ledgerState = {
+    ...metadata,
+    groups,
+    expenseLists: { g1: list },
+    myExpenses: list,
+    expenses: { e1: expense },
+    expenseDetails: { e1: detail("e1") },
+    activity: { ...receipts, items: [ledgerEvent], oldestId: ledgerEvent.id, complete: true, read: { status: "ready" } },
+    conversations: {
+      g1: { ...chat, events: [ledgerEvent], eventCursor: { createdAt: at, id: String(ledgerEvent.id) }, eventsComplete: true },
+    },
+  } satisfies Partial<AppState>;
+  const storedGroup = {
+    ...groups.g1,
+    balances: [], guests: [], settlements: [], recentExpenses: [], pairwiseEdges: [], expenseCount: 0,
+    overview: { avatar, spending: null },
+  };
+  const room = openRoom();
+  const nonLedgerState = {
+    assignmentRoomsByExpenseId: { e1: { id: room.id, hostUserId: room.host.id } },
+    openAssignmentRoomsByGroupId: { g1: [room] },
+    hostedAssignmentRooms: [{ ...room, groupName: "Group g1" }],
+    vendorCharges: [{ id: "vc-1", userId: me.id, amountCents: 1500, description: "Entrega", status: "pending", createdAt: at, confirmedAt: null }],
+    chargeSummary: { cursor: null, complete: true, total: 1, receivedCount: 0, receivedTodayCents: 0 },
+  } satisfies Partial<AppState>;
+  const namespace = getSupabaseStorageNamespace();
+  const key = `dividimos-app:${namespace}`;
+
+  beforeEach(() => {
+    vi.stubGlobal("indexedDB", new IDBFactory());
+    vi.resetModules();
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("drops v9 money projections and keeps group, chat, room, and account metadata", async () => {
+    const storage = createIdbStorage(`dividimos:${namespace}`, "app");
+    await storage.setItem(key, JSON.stringify({ version: 9, state: { ...ledgerState, ...nonLedgerState } }));
+    const { useAppStore: store } = await import("./app-store");
+    await store.persist.rehydrate();
+
+    const hydrated = store.getState();
+    expect(hydrated).toMatchObject({ ...metadata, ...nonLedgerState, hydrated: true });
+    expect(hydrated.groups).toEqual({ g1: storedGroup });
+    expect(hydrated.expenseLists).toEqual({});
+    expect(hydrated.myExpenses).toEqual({ ids: [], cursor: null, complete: false, total: null });
+    expect(hydrated.expenses).toEqual({});
+    expect(hydrated.expenseDetails).toEqual({});
+    expect(hydrated.activity).toEqual({ ...receipts, items: [], oldestId: null, complete: false, read: { status: "idle" } });
+    expect(hydrated.conversations).toEqual({ g1: chat });
+    const raw = await storage.getItem(key);
+    expect(raw).toContain('"version":10');
+    expect(raw).not.toMatch(/"(netCents|shares|expenseLists|myExpenses|expenses|expenseDetails)":/);
+  });
+
+  it("writes no ledger money to the v10 IndexedDB row while retaining room and vendor amounts", async () => {
+    const { useAppStore: store } = await import("./app-store");
+    const storage = createIdbStorage(`dividimos:${namespace}`, "app");
+    store.setState(ledgerState);
+    const raw = await storage.getItem(key);
+    assert(raw !== null);
+    expect(raw).not.toMatch(/"(netCents|amountCents|totalCents|shares|expenseLists|myExpenses|expenses|expenseDetails)":/);
+    expect(JSON.parse(raw)).toEqual({
+      version: 10,
+      state: {
+        ...metadata,
+        groups: { g1: storedGroup },
+        activity: receipts,
+        conversations: { g1: chat },
+        assignmentRoomsByExpenseId: {},
+        openAssignmentRoomsByGroupId: {},
+        hostedAssignmentRooms: [],
+        vendorCharges: [],
+        chargeSummary: store.getInitialState().chargeSummary,
+      },
+    });
+
+    store.setState(nonLedgerState);
+    const withOtherAmounts = await storage.getItem(key);
+    assert(withOtherAmounts !== null);
+    expect(JSON.parse(withOtherAmounts)).toMatchObject({ version: 10, state: nonLedgerState });
+
+    vi.resetModules();
+    const { useAppStore: reloaded } = await import("./app-store");
+    await reloaded.persist.rehydrate();
+    expect(reloaded.getState()).toMatchObject(nonLedgerState);
+    expect(reloaded.getState().activity).toEqual({
+      ...reloaded.getInitialState().activity, ...receipts,
+    });
+  });
+});
+
 describe("migrateAppState", () => {
   it("drops group snapshots persisted before the erased-chat contract instead of backfilling them", () => {
     const legacyGroup: Record<string, unknown> = { ...snapshot("g1", []) };
@@ -1331,13 +1483,9 @@ describe("migrateAppState", () => {
     expect(migrated.groupOrder).toEqual([]);
   });
 
-  it("keeps the persisted authoritative count when present", () => {
-    const migrated = migrateAppState({
-      groups: { g1: snapshot("g1", [], { expenseCount: 4 }) },
-      groupOrder: ["g1"],
-    }, 9);
-
-    expect(migrated.groups.g1?.expenseCount).toBe(4);
+  it("preserves the absence of an overview when dropping v9 projections", () => {
+    const restored = migrateAppState({ groups: { g1: snapshot("g1", []) } }, 9);
+    expect(restored.groups.g1?.overview).toBeUndefined();
   });
 
   it("fills missing persisted fields with initial data", () => {
@@ -1347,7 +1495,7 @@ describe("migrateAppState", () => {
     expect(migrated.me).toBeNull();
     expect(migrated.vendorCharges).toEqual([]);
   });
-  it("normalizes old read and pagination shapes before renderers consume them", () => {
+  it("normalizes the old activity read shape and discards expense pagination", () => {
     const migrated = migrateAppState({
       activity: { items: [], complete: false },
       expenseLists: {
@@ -1360,12 +1508,7 @@ describe("migrateAppState", () => {
     }, 8);
 
     expect(migrated.activity.read).toEqual({ status: "idle" });
-    expect(migrated.expenseLists.g1).toEqual({
-      ids: ["e1"],
-      cursor: { createdAt: "2026-01-02T00:00:00Z", id: "e1" },
-      complete: false,
-      total: null,
-    });
+    expect(migrated.expenseLists).toEqual({});
   });
 
   it("gives an activity slice persisted before read receipts existed empty id lists", () => {
@@ -1480,28 +1623,6 @@ describe("migrateAppState", () => {
 });
 
 describe("settlement details", () => {
-  function settlementDetail(
-    id: string,
-    groupId: string,
-    overrides: Partial<Settlement> = {},
-  ): Settlement {
-    return {
-      id,
-      operationId: `op-${id}`,
-      groupId,
-      fromUserId: "user-1",
-      toUserId: "user-2",
-      amountCents: 5000,
-      status: "confirmed",
-      createdBy: "user-1",
-      createdAt: "2026-09-06T12:00:00.000Z",
-      confirmedAt: "2026-09-06T12:00:00.000Z",
-      voidedAt: null,
-      voidedBy: null,
-      ...overrides,
-    };
-  }
-
   it("keys reads by settlement id", () => {
     expect(settlementReadKey("set-1")).toBe("settlement:set-1");
   });
