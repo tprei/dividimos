@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { describe, expect, it } from "vitest";
 import { decodeInviteLink, decodeMutationAck } from "@/lib/ledger/decode";
+import { epochProofArgs } from "@/test/e2ee-actor-keyring";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import {
   authenticateAs,
@@ -13,7 +14,6 @@ import {
   expectRpcError,
   linkArgs,
   rpcDecoded,
-  testWraps,
   withPg,
   type TestUser,
 } from "@/test/integration-helpers";
@@ -88,15 +88,18 @@ describe.skipIf(!isIntegrationTestReady)("link credential retirement", () => {
     expect(await linkState(token)).toEqual({ active: false, uses: 0, sealed: false });
   });
 
-  it("retires every link keyring when a keyless rotation completes", async () => {
+  it("retires every link keyring when a direct rotation RPC completes", async () => {
     const [ana] = await createTestUsers(1);
     const groupId = await keyedGroup(ana);
     const { token } = await createLink(ana, groupId);
+    const owner = await createE2eeActor(ana);
+    const { wraps, proof } = await owner.prepareKeyring({ groupId, epoch: 2, recipients: [owner.publicKey()] });
 
     await rpcOk(authenticateAs(ana), "rotate_group_epoch", {
       p_group_id: groupId,
       p_expected_epoch: 1,
-      p_wraps: await testWraps([ana], [2]),
+      p_wraps: wraps,
+      ...epochProofArgs(proof),
     });
     expect(await currentEpoch(groupId)).toBe(2);
     expect(await linkState(token)).toEqual({ active: false, uses: 0, sealed: false });
@@ -112,15 +115,22 @@ describe.skipIf(!isIntegrationTestReady)("link credential retirement", () => {
     );
     await withPg((db) => db.query("UPDATE public.groups SET dm_closed_at = now() WHERE id = $1", [groupId]));
 
+    const owner = await createE2eeActor(ana);
+    const brunoActor = await createE2eeActor(bruno);
+    const { wraps, proof } = await owner.prepareKeyring({
+      groupId,
+      epoch: 2,
+      recipients: [owner.publicKey(), brunoActor.publicKey()],
+    });
     expect(
       await rpcErrorCode(authenticateAs(ana), "rotate_group_epoch", {
         p_group_id: groupId,
         p_expected_epoch: 1,
-        p_wraps: await testWraps([ana, bruno], [2]),
+        p_wraps: wraps,
+        ...epochProofArgs(proof),
       }),
     ).toBe("dm_closed");
 
-    const owner = await createE2eeActor(ana);
     await expect(owner.rotate(groupId)).rejects.toMatchObject({ code: "dm_closed" });
     expect(await currentEpoch(groupId)).toBe(1);
   });
@@ -132,11 +142,14 @@ describe.skipIf(!isIntegrationTestReady)("link credential retirement", () => {
     const { token } = await rpcDecoded(authenticateAs(ana), "create_invite_link", link.args, decodeInviteLink);
     const outsider = authenticateAs(eve);
 
+    const owner = await createE2eeActor(ana);
+    const { wraps, proof } = await owner.prepareKeyring({ groupId, epoch: 2, recipients: [owner.publicKey()] });
     expect(
       await rpcErrorCode(outsider, "rotate_group_epoch", {
         p_group_id: groupId,
         p_expected_epoch: 1,
-        p_wraps: await testWraps([ana], [2]),
+        p_wraps: wraps,
+        ...epochProofArgs(proof),
       }),
     ).toBe("not_a_member");
     expect(await rpcErrorCode(outsider, "deactivate_invite_link", { p_group_id: groupId })).toBe("not_a_member");
