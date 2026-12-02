@@ -4,9 +4,7 @@ import { createE2eeActor, createTestUsers } from "@/test/integration-helpers";
 import type { GuestClaimPreview } from "@/lib/e2ee/claim-preview";
 import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
 import { prepareActorClaim } from "@/test/e2ee-actor-claim";
-import {
-  createKeyedGroup, expenseFact, lunchExpenseWithGuest, payment, paymentFact, splitExpense,
-} from "@/test/e2ee-actor-fixtures";
+import { createKeyedGroup, lunchExpenseWithGuest, payment, splitExpense } from "@/test/e2ee-actor-fixtures";
 
 async function nettedGroup() {
   const [a, b, c] = await createTestUsers(3);
@@ -22,14 +20,13 @@ async function nettedGroup() {
   await aActor.createExpense(jantar);
   await bActor.createExpense(uber);
   await cActor.createExpense(cinema);
-  const expenses = [expenseFact(jantar), expenseFact(uber), expenseFact(cinema)];
-  return { a, b, c, groupId, aActor, bActor, cActor, expenses };
+  return { a, b, c, groupId, aActor, bActor, cActor };
 }
 
 describe.skipIf(!isIntegrationTestReady)("encrypted group pairwise edges", () => {
   it("nets each pair across expenses, then applies a payment to its pair", async () => {
-    const { a, b, c, groupId, aActor, bActor, cActor, expenses } = await nettedGroup();
-    const before = await expectActorsAgree([aActor, bActor, cActor], groupId, expenses);
+    const { a, b, c, groupId, aActor, bActor, cActor } = await nettedGroup();
+    const before = await expectActorsAgree([aActor, bActor, cActor], groupId);
     expect(before.pairwiseEdges).toHaveLength(2);
     expect(before.pairwiseEdges).toEqual(
       expect.arrayContaining([
@@ -47,25 +44,24 @@ describe.skipIf(!isIntegrationTestReady)("encrypted group pairwise edges", () =>
     );
     const settlement = payment({ groupId, fromId: b.id, toUserId: a.id, amountCents: 1500 });
     await bActor.recordSettlement(settlement);
-    const after = await expectActorsAgree(
-      [aActor, bActor, cActor],
-      groupId,
-      [...expenses, paymentFact(settlement)],
-    );
+    const after = await expectActorsAgree([aActor, bActor, cActor], groupId);
     expect(after.pairwiseEdges).toEqual([{ fromKind: "user", fromId: c.id, toId: a.id, amountCents: 1000 }]);
+    expect(after.balances).toHaveLength(2);
+    expect(after.balances).toEqual(
+      expect.arrayContaining([
+        { kind: "user", participantId: a.id, netCents: 1000 },
+        { kind: "user", participantId: c.id, netCents: -1000 },
+      ]),
+    );
   });
 
   it("applies a settlement the creditor records to the pair it touches and drops settled pairs", async () => {
-    const { a, b, c, groupId, aActor, bActor, cActor, expenses } = await nettedGroup();
-    const before = await expectActorsAgree([aActor, bActor, cActor], groupId, expenses);
+    const { a, b, c, groupId, aActor, bActor, cActor } = await nettedGroup();
+    const before = await expectActorsAgree([aActor, bActor, cActor], groupId);
     expect(before.pairwiseEdges).toContainEqual({ fromKind: "user", fromId: b.id, toId: a.id, amountCents: 1500 });
     const settlement = payment({ groupId, fromId: b.id, toUserId: a.id, amountCents: 1500 });
     await aActor.recordSettlement(settlement);
-    const after = await expectActorsAgree(
-      [aActor, bActor, cActor],
-      groupId,
-      [...expenses, paymentFact(settlement)],
-    );
+    const after = await expectActorsAgree([aActor, bActor, cActor], groupId);
     expect(after.pairwiseEdges).toEqual([{ fromKind: "user", fromId: c.id, toId: a.id, amountCents: 1000 }]);
     expect(after.balances).toHaveLength(2);
     expect(after.balances).toEqual(
