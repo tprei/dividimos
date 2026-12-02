@@ -50,6 +50,7 @@ import {
   withCurrentEpoch,
   type WrapInput,
 } from "./keys";
+import { decodeGroupKeyringState, decodeMyKeyringState } from "./keyring-wire";
 import { reshareKey, useKeyStore } from "@/stores/key-store";
 
 const authState = vi.hoisted((): {
@@ -156,6 +157,46 @@ async function useLocalAccount(): Promise<Generated> {
   useKeyStore.getState().setAccount((await loadAccount(ME))!);
   return keys;
 }
+
+describe("keyring state epochs", () => {
+  const myState = { groups: [], wraps: [], pending: [] };
+  const groupState = { currentEpoch: 1, rotationRequiredAt: null, members: [], pending: [], myWraps: [] };
+  const signedProof = async () =>
+    signedProofRow(await makeKeys(), {
+      groupId: G1,
+      epoch: 1,
+      creatorId: ME,
+      raw: utf8("0123456789abcdef0123456789abcdef"),
+    });
+
+  it("decodes both states with and without committed epochs", async () => {
+    const proof = await signedProof();
+    expect(decodeMyKeyringState(myState).ok).toBe(true);
+    expect(decodeMyKeyringState({ ...myState, epochs: [proof] }).ok).toBe(true);
+    expect(decodeGroupKeyringState(groupState).ok).toBe(true);
+    expect(decodeGroupKeyringState({ ...groupState, epochs: [proof] }).ok).toBe(true);
+  });
+
+  it("rejects malformed epochs in both states", async () => {
+    const proof = await signedProof();
+    const malformed = [
+      {},
+      [{ ...proof, commitment: toPgBytea(new Uint8Array(31)) }],
+      [{ ...proof, signature: toPgBytea(new Uint8Array(63)) }],
+      [{ ...proof, epoch: 0 }],
+      [{ ...proof, extra: true }],
+    ];
+    for (const epochs of malformed) {
+      expect(decodeMyKeyringState({ ...myState, epochs }).ok).toBe(false);
+      expect(decodeGroupKeyringState({ ...groupState, epochs }).ok).toBe(false);
+    }
+  });
+
+  it("still rejects unknown top-level keys beside epochs", () => {
+    expect(decodeMyKeyringState({ ...myState, extra: [] }).ok).toBe(false);
+    expect(decodeGroupKeyringState({ ...groupState, extra: [] }).ok).toBe(false);
+  });
+});
 
 describe("keys", () => {
   beforeEach(async () => {

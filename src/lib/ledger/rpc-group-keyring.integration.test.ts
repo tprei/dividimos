@@ -901,6 +901,7 @@ describe.skipIf(!isIntegrationTestReady)("reshare requests", () => {
       groups: Array<{ groupId: string; currentEpoch: number; rotationRequiredAt: string | null }>;
       wraps: Array<{ groupId: string; epoch: number; sealed: string }>;
       pending: Array<{ groupId: string; userId: string; generation: number }>;
+      epochs: Array<unknown>;
     }>(authenticateAs(alice), "get_my_keyring_state", {});
     expect([...state.groups].sort(byGroupId)).toEqual(
       [
@@ -915,12 +916,18 @@ describe.skipIf(!isIntegrationTestReady)("reshare requests", () => {
       ].sort(byGroupId),
     );
     expect(state.pending).toEqual([]);
+    expect(state.epochs).toEqual([]);
+    const groupRead = await rpcOk<{ epochs: Array<unknown> }>(authenticateAs(alice), "get_group_keyring_state", {
+      p_group_id: groupId,
+    });
+    expect(groupRead.epochs).toEqual([]);
 
     const keylessUser = await createTestUser();
     expect(await rpcOk(authenticateAs(keylessUser), "get_my_keyring_state", {})).toEqual({
       groups: [],
       wraps: [],
       pending: [],
+      epochs: [],
     });
   });
 
