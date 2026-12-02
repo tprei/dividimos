@@ -5,17 +5,15 @@ import type { Database } from "@/types/database";
 import { decodeAssignmentRoomView } from "@/lib/ledger/decode-assignment-room";
 import { decodeDirectoryKeyRows } from "@/lib/sync/ledger-wire";
 import type { E2eeActor } from "@/test/e2ee-actor";
+import { createKeyedGroup, lunchExpense, payment } from "@/test/e2ee-actor-fixtures";
 import { prepareActorKeyedRoom } from "@/test/e2ee-actor-room";
 import { actorRpcValue } from "@/test/e2ee-actor-rpc";
 import { adminClient, isIntegrationTestReady } from "@/test/integration-setup";
 import {
   authenticateAs,
   createE2eeActor,
-  createGroup,
-  createGroupWithMembers,
   createTestUsers,
   expectRpcError,
-  registerTestKeys,
   signInSecondSession,
   withPg,
   type TestUser,
@@ -226,20 +224,7 @@ describe.skipIf(!isIntegrationTestReady)("account key directory", () => {
   it("hides keys of deleted accounts and caps the id list", async () => {
     const [user, other] = await createTestUsers(2);
     const client = authenticateAs(user);
-    await createGroup(user, "Grupo compartilhado", [other.id]);
-
-    await rpcOk(client, "register_account_keys", {
-      p_identity_public_key: hex(32),
-      p_encryption_public_key: hex(32),
-      p_endorsement: null,
-      p_device_label: "Celular",
-    });
-    await rpcOk(authenticateAs(other), "register_account_keys", {
-      p_identity_public_key: hex(32),
-      p_encryption_public_key: hex(32),
-      p_endorsement: null,
-      p_device_label: "Celular",
-    });
+    await createKeyedGroup({ owner: user, accepted: [], invited: [other], name: "Grupo compartilhado" });
 
     const before = await rpcOk<Array<{ userId: string }>>(client, "get_account_keys", {
       p_user_ids: [user.id, other.id],
@@ -264,16 +249,9 @@ describe.skipIf(!isIntegrationTestReady)("account key directory", () => {
 
   it("omits strangers without a shared group but returns invited group peers", async () => {
     const [user, peer, stranger] = await createTestUsers(3);
-    await createGroup(user, "Dupla", [peer.id]);
+    await createKeyedGroup({ owner: user, accepted: [], invited: [peer], name: "Dupla" });
 
-    for (const account of [user, peer, stranger]) {
-      await rpcOk(authenticateAs(account), "register_account_keys", {
-        p_identity_public_key: hex(32),
-        p_encryption_public_key: hex(32),
-        p_endorsement: null,
-        p_device_label: "Celular",
-      });
-    }
+    await createE2eeActor(stranger);
 
     const keys = await rpcOk<Array<{ userId: string }>>(authenticateAs(user), "get_account_keys", {
       p_user_ids: [stranger.id, user.id, peer.id],
@@ -1236,15 +1214,11 @@ describe.skipIf(!isIntegrationTestReady)("delete_account key material purge", ()
     const [user, member] = await createTestUsers(2);
     const client = authenticateAs(user);
 
-    const keyringedGroupId = await createGroupWithMembers(user, [member]);
-    const invitedGroupId = (await createGroup(member, "Só convite", [user.id])).groupId;
-
-    await rpcOk(client, "register_account_keys", {
-      p_identity_public_key: hex(32),
-      p_encryption_public_key: hex(32),
-      p_endorsement: null,
-      p_device_label: "Principal",
+    const keyringedGroupId = await createKeyedGroup({ owner: user, accepted: [member] });
+    const invitedGroupId = await createKeyedGroup({
+      owner: member, accepted: [], invited: [user], name: "Só convite",
     });
+
     const device = await rpcOk<{ deviceId: string }>(client, "register_device", {
       p_label: "Secundário",
     });
@@ -1256,21 +1230,6 @@ describe.skipIf(!isIntegrationTestReady)("delete_account key material purge", ()
     await rpcOk(client, "create_device_approval_request", {
       p_device_label: "Novo",
       p_commitment: hex(32),
-    });
-
-    await withPg(async (db) => {
-      for (const groupId of [keyringedGroupId, invitedGroupId]) {
-        await db.query(
-          "insert into public.group_epochs (group_id, epoch, created_by) values ($1, 1, $2)",
-          [groupId, user.id],
-        );
-        await db.query("update public.groups set current_epoch = 1 where id = $1", [groupId]);
-        await db.query(
-          "insert into public.keyring_wraps (group_id, epoch, recipient_id, recipient_generation, sealed, created_by) " +
-            "values ($1, 1, $2, 1, $3, $2)",
-          [groupId, user.id, hex(32)],
-        );
-      }
     });
 
     await rpcOk(client, "register_account_keys", {
@@ -1381,80 +1340,12 @@ async function departGroup(groupId: string, userId: string): Promise<void> {
   );
 }
 
-async function insertExpenseVersion(
-  groupId: string,
-  authorId: string,
-  seq: number,
-): Promise<void> {
-  const expenseId = crypto.randomUUID();
-  await withPg(async (db) => {
-    await db.query(
-      "insert into public.ledger_expenses " +
-        "(id, client_id, group_id, creator_id, status, current_version_no) " +
-        "values ($1, $2, $3, $4, 'active', 1)",
-      [expenseId, crypto.randomUUID(), groupId, authorId],
-    );
-    await db.query(
-      "insert into public.ledger_expense_versions " +
-        "(expense_id, version_no, group_id, seq, author_id, author_generation, epoch, " +
-        "schema_version, lifecycle, participant_user_ids, money_ct, content_ct, prev_hash, " +
-        "signature, version_hash) " +
-        "values ($1, 1, $2, $3, $4, 1, 1, 1, 'active', $5::uuid[], $6, $7, $8, $9, $10)",
-      [
-        expenseId,
-        groupId,
-        seq,
-        authorId,
-        [authorId],
-        hex(16),
-        hex(32),
-        hex(32),
-        hex(64),
-        hex(32),
-      ],
-    );
-  });
-}
-
-async function insertSettlement(
-  groupId: string,
-  seq: number,
-  authorId: string,
-  payeeId: string,
-): Promise<string> {
-  const settlementId = crypto.randomUUID();
-  await withPg((db) =>
-    db.query(
-      "insert into public.ledger_settlements " +
-        "(id, operation_id, group_id, seq, from_kind, from_id, to_user_id, author_id, " +
-        "author_generation, epoch, schema_version, money_ct, signature, allow_overpay) " +
-        "values ($1, $2, $3, $4, 'user', $5, $6, $5, 1, 1, 1, $7, $8, false)",
-      [settlementId, crypto.randomUUID(), groupId, seq, authorId, payeeId, hex(16), hex(64)],
-    ),
-  );
-  return settlementId;
-}
-
-async function voidSettlement(
-  settlementId: string,
-  voidSeq: number,
-  voidAuthorId: string,
-): Promise<void> {
-  await withPg((db) =>
-    db.query(
-      "update public.ledger_settlements set void_seq = $2, void_author_id = $3, " +
-        "void_author_generation = 1, void_signature = $4, voided_at = now() where id = $1",
-      [settlementId, voidSeq, voidAuthorId, hex(64)],
-    ),
-  );
-}
-
 describe.skipIf(!isIntegrationTestReady)("get_account_keys for authored facts", () => {
   it("keeps a departed author's generation visible through the expense versions it wrote", async () => {
     const [alice, bob] = await createTestUsers(2);
-    const groupId = await createGroupWithMembers(alice, [bob]);
-    await registerTestKeys(bob);
-    await insertExpenseVersion(groupId, bob.id, 1);
+    const groupId = await createKeyedGroup({ owner: alice, accepted: [bob] });
+    const bobActor = await createE2eeActor(bob);
+    await bobActor.createExpense(lunchExpense(groupId, [bob.id, alice.id]));
     await departGroup(groupId, bob.id);
 
     expect(await visibleKeys(alice, [bob.id])).toEqual([[bob.id, 1]]);
@@ -1462,9 +1353,9 @@ describe.skipIf(!isIntegrationTestReady)("get_account_keys for authored facts", 
 
   it("keeps a deleted author's generation visible to members who share its facts", async () => {
     const [alice, carol] = await createTestUsers(2);
-    const groupId = await createGroupWithMembers(alice, [carol]);
-    await registerTestKeys(carol);
-    await insertExpenseVersion(groupId, carol.id, 1);
+    const groupId = await createKeyedGroup({ owner: alice, accepted: [carol] });
+    const carolActor = await createE2eeActor(carol);
+    await carolActor.createExpense(lunchExpense(groupId, [carol.id, alice.id]));
     await rpcOk(serviceClient(), "delete_account", { p_user_id: carol.id });
 
     expect(await visibleKeys(alice, [carol.id])).toEqual([[carol.id, 1]]);
@@ -1472,10 +1363,15 @@ describe.skipIf(!isIntegrationTestReady)("get_account_keys for authored facts", 
 
   it("keeps the generation of a member who voided a settlement after leaving", async () => {
     const [alice, bob, dave] = await createTestUsers(3);
-    const groupId = await createGroupWithMembers(alice, [bob, dave]);
-    await registerTestKeys(dave);
-    const settlementId = await insertSettlement(groupId, 1, bob.id, alice.id);
-    await voidSettlement(settlementId, 2, dave.id);
+    const groupId = await createKeyedGroup({ owner: alice, accepted: [bob, dave] });
+    const settlement = {
+      ...payment({ groupId, fromId: bob.id, toUserId: dave.id, amountCents: 800 }),
+      allowOverpay: true,
+    };
+    const bobActor = await createE2eeActor(bob);
+    await bobActor.recordSettlement(settlement);
+    const daveActor = await createE2eeActor(dave);
+    await daveActor.voidSettlement({ groupId, settlementId: settlement.settlementId });
     await departGroup(groupId, dave.id);
 
     expect(await visibleKeys(alice, [dave.id])).toEqual([[dave.id, 1]]);
@@ -1483,15 +1379,7 @@ describe.skipIf(!isIntegrationTestReady)("get_account_keys for authored facts", 
 
   it("keeps a creator's generation visible after its epoch proof outlives the account", async () => {
     const [alice, erin] = await createTestUsers(2);
-    const groupId = await createGroupWithMembers(alice, [erin]);
-    await registerTestKeys(erin);
-    await withPg((db) =>
-      db.query(
-        "insert into public.group_epochs (group_id, epoch, created_by, commitment, signature, " +
-          "creator_generation) values ($1, 1, $2, $3, $4, 1)",
-        [groupId, erin.id, hex(32), hex(64)],
-      ),
-    );
+    await createKeyedGroup({ owner: erin, accepted: [alice] });
     await rpcOk(serviceClient(), "delete_account", { p_user_id: erin.id });
 
     expect(await visibleKeys(alice, [erin.id])).toEqual([[erin.id, 1]]);
@@ -1499,9 +1387,9 @@ describe.skipIf(!isIntegrationTestReady)("get_account_keys for authored facts", 
 
   it("omits authored generations from strangers and from callers who left the group", async () => {
     const [alice, bob, stranger] = await createTestUsers(3);
-    const groupId = await createGroupWithMembers(alice, [bob]);
-    await registerTestKeys(alice);
-    await insertExpenseVersion(groupId, alice.id, 1);
+    const groupId = await createKeyedGroup({ owner: alice, accepted: [bob] });
+    const aliceActor = await createE2eeActor(alice);
+    await aliceActor.createExpense(lunchExpense(groupId, [alice.id, bob.id]));
 
     expect(await visibleKeys(stranger, [alice.id])).toEqual([]);
     expect(await visibleKeys(bob, [alice.id])).toEqual([[alice.id, 1]]);
