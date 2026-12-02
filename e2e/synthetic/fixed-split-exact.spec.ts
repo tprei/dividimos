@@ -5,7 +5,6 @@ test.describe("Fixed-amount exact inputs", () => {
     page,
     seed,
     loginAs,
-    adminClient,
   }) => {
     const alice = await seed.createUser({ name: "Alice Fixed" });
     const bob = await seed.createUser({ name: "Bob Fixed" });
@@ -54,22 +53,12 @@ test.describe("Fixed-amount exact inputs", () => {
     // Verify the expense landed active with the three R$ 50 shares
     await expect
       .poll(
-        async () => {
-          const { data } = await adminClient
-            .from("expenses")
-            .select("id")
-            .eq("group_id", group.id);
-          return data?.length ?? 0;
-        },
+        async () => (await seed.expenseIds(group.id)).length,
         { timeout: 10000 },
       )
       .toBeGreaterThan(0);
 
-    const { data: expenses } = await adminClient
-      .from("expenses")
-      .select("id")
-      .eq("group_id", group.id);
-    const expenseId = expenses?.[0]?.id;
+    const expenseId = (await seed.expenseIds(group.id))[0];
     if (typeof expenseId !== "string") throw new Error("No saved expense");
 
     const detail = await seed.getExpense(alice.id, expenseId);
@@ -82,11 +71,7 @@ test.describe("Fixed-amount exact inputs", () => {
     expect(shareByUser[bob.id]).toBe(5000);
     expect(shareByUser[carol.id]).toBe(5000);
 
-    const { data: version } = await adminClient
-      .from("expense_versions")
-      .select("version_no")
-      .eq("expense_id", expenseId);
-    expect(version).toEqual([{ version_no: 1 }]);
+    expect(await seed.expenseVersionNos(expenseId)).toEqual([1]);
     expect(detail.current.totalCents).toBe(15000);
   });
 });

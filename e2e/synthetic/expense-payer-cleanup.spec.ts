@@ -11,7 +11,6 @@ test.describe("Expense payer cleanup (browser)", () => {
     page,
     seed,
     loginAs,
-    adminClient,
   }) => {
     const alice = await seed.createUser({ name: "Alice Cleanup" });
     const bob = await seed.createUser({ name: "Bob Cleanup" });
@@ -47,29 +46,15 @@ test.describe("Expense payer cleanup (browser)", () => {
 
     await expect
       .poll(
-        async () => {
-          const { data } = await adminClient
-            .from("expenses")
-            .select("id")
-            .eq("group_id", group.id);
-          return data?.length ?? 0;
-        },
+        async () => (await seed.expenseIds(group.id)).length,
         { timeout: 10000 },
       )
       .toBeGreaterThan(0);
 
-    const { data: expenses } = await adminClient
-      .from("expenses")
-      .select("id")
-      .eq("group_id", group.id);
-    const expenseId = expenses?.[0]?.id;
+    const expenseId = (await seed.expenseIds(group.id))[0];
     if (typeof expenseId !== "string") throw new Error("No saved expense");
 
-    const { data: versions } = await adminClient
-      .from("expense_versions")
-      .select("version_no")
-      .eq("expense_id", expenseId);
-    expect(versions).toHaveLength(1);
+    expect(await seed.expenseVersionNos(expenseId)).toHaveLength(1);
 
     const detail = await seed.getExpense(alice.id, expenseId);
     expect(detail.expense.status).toBe("active");
@@ -174,11 +159,7 @@ test.describe("Expense payer cleanup (browser)", () => {
     await expect(page.getByText(guestName)).not.toBeVisible();
 
     // The form keeps the draft local: nothing is persisted before submit.
-    const { data: beforeSubmit } = await adminClient
-      .from("expenses")
-      .select("id")
-      .eq("group_id", group.id);
-    expect(beforeSubmit ?? []).toHaveLength(0);
+    expect(await seed.expenseIds(group.id)).toHaveLength(0);
 
     await page.getByRole("button", { name: "Continuar", exact: true }).click();
     await page.getByRole("button", { name: "Continuar", exact: true }).click();
@@ -191,30 +172,17 @@ test.describe("Expense payer cleanup (browser)", () => {
 
     await expect
       .poll(
-        async () => {
-          const { data } = await adminClient
-            .from("expenses")
-            .select("id")
-            .eq("group_id", group.id);
-          return data?.length ?? 0;
-        },
+        async () => (await seed.expenseIds(group.id)).length,
         { timeout: 10000 },
       )
       .toBe(1);
 
-    const { data: expenses } = await adminClient
-      .from("expenses")
-      .select("id")
-      .eq("group_id", group.id);
-    expect(expenses).toHaveLength(1);
-    const expenseId = expenses?.[0]?.id;
+    const expenseIds = await seed.expenseIds(group.id);
+    expect(expenseIds).toHaveLength(1);
+    const expenseId = expenseIds[0];
     if (typeof expenseId !== "string") throw new Error("No saved expense");
 
-    const { data: versions } = await adminClient
-      .from("expense_versions")
-      .select("version_no")
-      .eq("expense_id", expenseId);
-    expect(versions).toHaveLength(1);
+    expect(await seed.expenseVersionNos(expenseId)).toHaveLength(1);
 
     // The removed guest leaves no row behind, so it cannot retain a claim.
     const { data: guestsAfter } = await adminClient

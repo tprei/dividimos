@@ -5,7 +5,6 @@ test.describe("DM first expense", () => {
     page,
     seed,
     loginAs,
-    adminClient,
   }) => {
     const alice = await seed.createUser({ name: "Alice DM Expense" });
     const bob = await seed.createUser({ name: "Bob DM Expense" });
@@ -43,34 +42,21 @@ test.describe("DM first expense", () => {
     // slightly behind the navigation.
     await expect
       .poll(
-        async () => {
-          const { data } = await adminClient
-            .from("expenses")
-            .select("id")
-            .eq("group_id", dm.id);
-          return data?.length ?? 0;
-        },
+        async () => (await seed.expenseIds(dm.id)).length,
         { timeout: 10000 },
       )
       .toBeGreaterThan(0);
 
-    const { data: expenses } = await adminClient
-      .from("expenses")
-      .select("id")
-      .eq("group_id", dm.id);
-    const expenseId = expenses?.[0]?.id;
+    const expenseIds = await seed.expenseIds(dm.id);
+    const expenseId = expenseIds[0];
     if (typeof expenseId !== "string") throw new Error("No saved expense");
     const detail = await seed.getExpense(alice.id, expenseId);
     expect(detail.expense.status).toBe("active");
 
-    const { data: events } = await adminClient
-      .from("group_events")
-      .select("id, kind, expense_id")
-      .eq("group_id", dm.id)
-      .eq("kind", "expense_created");
+    const events = await seed.groupEvents(dm.id, ["expense_created"]);
 
     expect(events).toHaveLength(1);
-    expect(events?.[0]?.expense_id).toBe(expenseId);
+    expect(events[0].expenseId).toBe(expenseId);
 
     await page.goto(`/app/conversations/${bob.id}`);
     await page.waitForLoadState("networkidle");
@@ -85,7 +71,6 @@ test.describe("DM first expense", () => {
     seed,
     loginAs,
     newSession,
-    adminClient,
   }) => {
     const alice = await seed.createUser({ name: "Alice DM Both" });
     const bob = await seed.createUser({ name: "Bob DM Both" });
@@ -115,11 +100,7 @@ test.describe("DM first expense", () => {
       timeout: 5000,
     });
 
-    const { data: events } = await adminClient
-      .from("group_events")
-      .select("id, expense_id")
-      .eq("group_id", dm.id)
-      .eq("kind", "expense_created");
+    const events = await seed.groupEvents(dm.id, ["expense_created"]);
 
     expect(events).toHaveLength(1);
 
@@ -130,7 +111,6 @@ test.describe("DM first expense", () => {
     page,
     seed,
     loginAs,
-    adminClient,
   }) => {
     const alice = await seed.createUser({ name: "Alice DM Seed" });
     const bob = await seed.createUser({ name: "Bob DM Seed" });
@@ -143,11 +123,7 @@ test.describe("DM first expense", () => {
       expenseType: "single_amount",
     });
 
-    const { data: events } = await adminClient
-      .from("group_events")
-      .select("id, expense_id")
-      .eq("group_id", dm.id)
-      .eq("kind", "expense_created");
+    const events = await seed.groupEvents(dm.id, ["expense_created"]);
 
     expect(events).toHaveLength(1);
 
