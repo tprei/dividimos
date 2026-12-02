@@ -1,8 +1,6 @@
 import "fake-indexeddb/auto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { decodeGroupEvents, decodeMutationAck } from "@/lib/ledger/decode";
-import { decodeGroupOverviewV2 } from "@/lib/ledger/decode-group-overview";
 import type { LedgerFact } from "@/lib/ledger/model";
 import { advanceAuthGeneration } from "@/lib/sync/client";
 import { loadLedgerActivity, refreshLedgerProjection, refreshLedgerSettlement } from "@/lib/sync/encrypted-ledger-refresh";
@@ -15,14 +13,10 @@ import type { E2eeActor } from "@/test/e2ee-actor";
 import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
 import { createKeyedGroup, lunchExpense } from "@/test/e2ee-actor-fixtures";
 import { enterBrowserAs } from "@/test/e2ee-browser";
-import { actorRpcValue } from "@/test/e2ee-actor-rpc";
-import {
-  authenticateAs, createAcceptedGroupBySql, createE2eeActor, createExpense as createPlaintextExpense, createTestUsers,
-  equalSplitPayload, withPg, type TestUser,
-} from "@/test/integration-helpers";
+import { createE2eeActor, createTestUsers, equalSplitPayload, withPg } from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import type { Database } from "@/types/database";
-import type { GroupEvent, Settlement } from "@/types/ledger";
+import type { BalanceRow, GroupEvent } from "@/types/ledger";
 
 type BrowserRpc = SupabaseClient<Database>["rpc"];
 const browser = vi.hoisted((): { client: SupabaseClient<Database> | null } => ({ client: null }));
@@ -38,46 +32,16 @@ vi.mock("@supabase/ssr", () => ({
 
 vi.mock("@/lib/sync/mutation-outcome", async (importOriginal) => ({ ...(await importOriginal<typeof MutationOutcome>()), notify: vi.fn() }));
 
-const DAY = "2026-11-26";
-
 async function signIn(actor: E2eeActor): Promise<void> {
   advanceAuthGeneration();
   browser.client = actor.client;
   await enterBrowserAs(actor);
 }
 
-function paymentShape({ fromUserId, toUserId, amountCents, status, createdBy }: Settlement) {
-  return { fromUserId, toUserId, amountCents, status, createdBy };
-}
-
 function paymentEvents(events: readonly GroupEvent[], groupId: string) {
   return events
     .filter((event) => event.groupId === groupId && event.kind.startsWith("settlement_"))
     .map(({ kind, actorId, subjectUserId, payload }) => ({ kind, actorId, subjectUserId, payload }));
-}
-
-async function plaintextStory(ana: TestUser, bruno: TestUser) {
-  const groupId = await createAcceptedGroupBySql(ana, [bruno]);
-  await createPlaintextExpense(ana, {
-    groupId, title: "Almoço", occurredOn: DAY, totalCents: 4200, payload: equalSplitPayload([ana.id, bruno.id], 4200),
-  });
-  const record = async (user: TestUser, amountCents: number): Promise<string> => {
-    const { settlementId } = actorRpcValue(await authenticateAs(user).rpc("record_settlement", {
-      p_operation_id: crypto.randomUUID(), p_group_id: groupId, p_from_user_id: bruno.id, p_to_user_id: ana.id,
-      p_amount_cents: amountCents, p_allow_overpay: false,
-    }), decodeMutationAck);
-    if (settlementId === undefined) throw new Error("record_settlement acked without a settlement");
-    return settlementId;
-  };
-  const paid = await record(bruno, 1500);
-  const received = await record(ana, 600);
-  expect((await authenticateAs(ana).rpc("void_settlement", { p_settlement_id: paid })).error).toBeNull();
-  expect((await authenticateAs(bruno).rpc("void_settlement", { p_settlement_id: received })).error).toBeNull();
-  const viewer = authenticateAs(ana);
-  const snapshot = actorRpcValue(await viewer.rpc("get_group_overview_v2", { p_group_id: groupId }), decodeGroupOverviewV2);
-  const activity = actorRpcValue(
-    await viewer.rpc("get_activity", { p_before_id: Number.MAX_SAFE_INTEGER, p_limit: 50 }), decodeGroupEvents);
-  return { snapshot, events: paymentEvents(activity, groupId) };
 }
 
 async function storedVoids(settlementId: string): Promise<{ voidSeq: number | null; voidAuthor: string | null; events: string[] }> {
@@ -95,12 +59,20 @@ async function storedVoids(settlementId: string): Promise<{ voidSeq: number | nu
   });
 }
 
+async function storedEventIds(settlementId: string): Promise<number[]> {
+  return withPg(async (db) => {
+    const events = await db.query<{ id: string }>(
+      "SELECT id FROM public.group_events WHERE ledger_settlement_id = $1 ORDER BY id", [settlementId]);
+    return events.rows.map(({ id }) => Number(id));
+  });
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
 });
 
 describe.skipIf(!isIntegrationTestReady)("encrypted settlement adapter", () => {
-  it("lets debtor and creditor record and void payments and agree with the plaintext path", async () => {
+  it("lets debtor and creditor record and void payments and agree on the balances", async () => {
     const [ana, bruno] = await createTestUsers(2);
     const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno] });
     const [anaActor, brunoActor] = await Promise.all([createE2eeActor(ana), createE2eeActor(bruno)]);
@@ -131,20 +103,35 @@ describe.skipIf(!isIntegrationTestReady)("encrypted settlement adapter", () => {
     const acks = [paid, received, undone, secondVoid];
     expect(acks.every((ack) => ack.groupId === groupId)).toBe(true);
     expect(acks.every(({ eventId }) => eventId !== null)).toBe(true);
-    expect(vi.mocked(notify).mock.calls).toEqual(acks.map(({ eventId }) => [eventId]));
-    const plaintext = await plaintextStory(ana, bruno);
-    expect(plaintext.snapshot.balances).toHaveLength(2);
-    const agreed = await expectActorsAgree([anaActor, brunoActor], groupId);
-    expect(agreed.balances).toEqual(plaintext.snapshot.balances);
+    const paidEvents = await storedEventIds(paid.settlementId);
+    const receivedEvents = await storedEventIds(received.settlementId);
+    expect(paidEvents).toHaveLength(2);
+    expect(receivedEvents).toHaveLength(2);
+    const ordered = [paidEvents[0], receivedEvents[0], paidEvents[1], receivedEvents[1]];
+    expect(acks.map(({ eventId }) => eventId)).toEqual(ordered);
+    expect(vi.mocked(notify).mock.calls).toEqual(ordered.map((id) => [id]));
+    const balances: BalanceRow[] = [
+      { kind: "user", participantId: ana.id, netCents: 2100 },
+      { kind: "user", participantId: bruno.id, netCents: -2100 },
+    ];
+    balances.sort((a, b) => (a.participantId < b.participantId ? -1 : 1));
+    await expectActorsAgree([anaActor, brunoActor], groupId, {
+      balances,
+      pairwiseEdges: [{ fromKind: "user", fromId: bruno.id, toId: ana.id, amountCents: 2100 }],
+    });
     const shown = useAppStore.getState();
-    expect(shown.groups[groupId]?.balances).toEqual(plaintext.snapshot.balances);
-    expect(shown.groups[groupId]?.settlements.map(paymentShape)).toEqual(plaintext.snapshot.settlements.map(paymentShape));
+    expect(shown.groups[groupId]?.balances).toEqual(balances);
+    expect(shown.groups[groupId]?.settlements).toEqual([]);
     expect(shown.ledgerRead[groupId]).toEqual({ kind: "ready", lastSeq: secondVoid.ledgerVersion });
-    expect(paymentEvents(shown.activity.items, groupId)).toEqual(plaintext.events);
-    expect(plaintext.events).toHaveLength(4);
+    expect(paymentEvents(shown.activity.items, groupId)).toEqual([
+      { kind: "settlement_voided", actorId: bruno.id, subjectUserId: ana.id, payload: { amountCents: 600, fromUserId: bruno.id, toUserId: ana.id } },
+      { kind: "settlement_voided", actorId: ana.id, subjectUserId: bruno.id, payload: { amountCents: 1500, fromUserId: bruno.id, toUserId: ana.id } },
+      { kind: "settlement_recorded", actorId: ana.id, subjectUserId: bruno.id, payload: { amountCents: 600, fromUserId: bruno.id, toUserId: ana.id } },
+      { kind: "settlement_recorded", actorId: bruno.id, subjectUserId: ana.id, payload: { amountCents: 1500, fromUserId: bruno.id, toUserId: ana.id } },
+    ]);
     await signIn(anaActor);
     await refreshLedgerProjection(groupId);
-    expect(useAppStore.getState().groups[groupId]?.balances).toEqual(agreed.balances);
+    expect(useAppStore.getState().groups[groupId]?.balances).toEqual(balances);
   });
 
   it("stores exactly one void when both parties undo the same payment at once", async () => {
@@ -183,7 +170,9 @@ describe.skipIf(!isIntegrationTestReady)("encrypted settlement adapter", () => {
       voidSeq: winner.value.ledgerVersion, voidAuthor: debtorWon ? bruno.id : ana.id,
       events: ["settlement_recorded", "settlement_voided"],
     });
-    expect(vi.mocked(notify).mock.calls).toEqual(debtorWon ? [] : [[winner.value.eventId]]);
+    const voidEventIds = await storedEventIds(settlementId);
+    expect(voidEventIds).toHaveLength(2);
+    expect(vi.mocked(notify).mock.calls).toEqual(debtorWon ? [] : [[voidEventIds[1]]]);
 
     await refreshLedgerProjection(groupId);
     await vi.waitUntil(() => useAppStore.getState().settlementDetails[settlementId]?.status === "voided", { timeout: 10_000 });
