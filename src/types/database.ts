@@ -2705,13 +2705,6 @@ export type Database = {
         }
         Returns: Json
       }
-      get_activity: {
-        Args: {
-          p_before_id: number
-          p_limit?: number
-        }
-        Returns: Json
-      }
       get_assignment_room: {
         Args: {
           p_room_id: string
@@ -2742,28 +2735,6 @@ export type Database = {
         Args: {
           p_room_id: string
           p_member_token?: string
-        }
-        Returns: Json
-      }
-      get_conversation: {
-        Args: {
-          p_group_id: string
-          p_message_before_created_at?: string
-          p_message_before_id?: string
-          p_event_before_created_at?: string
-          p_event_before_id?: number
-          p_limit?: number
-        }
-        Returns: Json
-      }
-      get_conversation_v2: {
-        Args: {
-          p_group_id: string
-          p_message_before_created_at?: string
-          p_message_before_id?: string
-          p_event_before_created_at?: string
-          p_event_before_id?: number
-          p_limit?: number
         }
         Returns: Json
       }
@@ -3065,12 +3036,6 @@ export type Database = {
       ledger_chat_message_json: {
         Args: {
           p_message_id: string
-        }
-        Returns: Json
-      }
-      ledger_event_envelope_json: {
-        Args: {
-          p_event_id: number
         }
         Returns: Json
       }
