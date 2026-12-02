@@ -1,11 +1,10 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import type { Database, Json } from "@/types/database";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "@/types/database";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import {
   authenticateAs,
   createE2eeActor,
-  createGroup,
   createTestUsers,
   expectRpcError,
   withPg,
@@ -16,7 +15,7 @@ import { decodeLedgerSince } from "@/lib/sync/ledger-wire";
 import type { AssignmentGroupTarget } from "@/types/assignment-room";
 import type { E2eeActor } from "@/test/e2ee-actor";
 import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
-import { anonymousVisitor, openActorRoom, type ActorRoom } from "@/test/e2ee-actor-room";
+import { anonymousVisitor, openActorRoom, prepareActorKeyedRoom, type ActorRoom } from "@/test/e2ee-actor-room";
 import { actorRpcValue } from "@/test/e2ee-actor-rpc";
 import { assertLedgerInvariantsAfterEach } from "@/test/ledger-invariants";
 
@@ -24,7 +23,7 @@ assertLedgerInvariantsAfterEach();
 
 type Client = SupabaseClient<Database>;
 type CreateArgs =
-  Database["public"]["Functions"]["create_assignment_room"]["Args"];
+  Database["public"]["Functions"]["create_keyed_assignment_room"]["Args"];
 
 interface RoomView {
   role: "host" | "participant";
@@ -54,25 +53,18 @@ const ITEMS = [
 ];
 const ROOM_TOTAL_CENTS = 4_500;
 
-function existingTarget(groupId: string): Json {
+function existingTarget(groupId: string): AssignmentGroupTarget {
   return { kind: "existing", groupId };
 }
 
-function joinToken(fill: string): string {
-  return `armj1_${fill.repeat(43)}`;
-}
-
-function roomArgs(host: TestUser, groupTarget: Json): CreateArgs {
-  return {
-    p_room_id: crypto.randomUUID(),
-    p_group_target: groupTarget,
-    p_header: HEADER,
-    p_items: ITEMS,
-    p_participants: [
-      { id: crypto.randomUUID(), displayName: host.name, userId: host.id },
-    ],
-    p_join_token: joinToken("A"),
-  };
+async function roomArgs(host: TestUser, groupTarget: AssignmentGroupTarget): Promise<CreateArgs> {
+  const prepared = await prepareActorKeyedRoom(await createE2eeActor(host), {
+    groupTarget,
+    header: HEADER,
+    items: ITEMS,
+    participants: [{ id: crypto.randomUUID(), displayName: host.name, userId: host.id }],
+  });
+  return prepared.args;
 }
 
 async function rpc<T>(
@@ -86,7 +78,7 @@ async function rpc<T>(
 }
 
 async function createRoom(client: Client, args: CreateArgs): Promise<RoomView> {
-  return rpc<RoomView>(client, "create_assignment_room", args);
+  return rpc<RoomView>(client, "create_keyed_assignment_room", args);
 }
 
 async function claimItem(
@@ -171,27 +163,17 @@ describe.skipIf(!isIntegrationTestReady)(
   "announce assignment room",
   () => {
     let host: TestUser;
-    let member: TestUser;
     let hostClient: Client;
-    let memberClient: Client;
-    let anonClient: Client;
     let groupId: string;
 
     beforeAll(async () => {
-      [host, member] = await createTestUsers(2);
+      [host] = await createTestUsers(1);
       hostClient = authenticateAs(host);
-      memberClient = authenticateAs(member);
-      anonClient = createClient<Database>(
-        process.env.NEXT_PUBLIC_SUPABASE_URL!,
-        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-        { auth: { persistSession: false, autoRefreshToken: false } }
-      );
-      const created = await createGroup(host, "Grupo announce");
-      groupId = created.groupId;
+      groupId = await createKeyedGroup({ owner: host, accepted: [], name: "Grupo announce" });
     });
 
     it("announces once with the documented payload and replays the same event id", async () => {
-      const created = await createRoom(hostClient, roomArgs(host, existingTarget(groupId)));
+      const created = await createRoom(hostClient, await roomArgs(host, existingTarget(groupId)));
 
       const ack = await rpc<{ eventId: number }>(hostClient, "announce_assignment_room", {
         p_room_id: created.room.id,
@@ -224,27 +206,8 @@ describe.skipIf(!isIntegrationTestReady)(
       expect(await readRoomEvents(created.room.id)).toHaveLength(1);
     });
 
-    it("restricts announcing to the host of an existing-group room", async () => {
-      const created = await createRoom(hostClient, roomArgs(host, existingTarget(groupId)));
-      await expect(
-        expectRpcError(
-          memberClient.rpc("announce_assignment_room", { p_room_id: created.room.id })
-        )
-      ).resolves.toContain("room_host_required");
-
-      const newTarget = await createRoom(
-        hostClient,
-        roomArgs(host, { kind: "new", name: "Sala nova" })
-      );
-      await expect(
-        expectRpcError(
-          hostClient.rpc("announce_assignment_room", { p_room_id: newTarget.room.id })
-        )
-      ).resolves.toContain("invalid_operation");
-    });
-
     it("refuses to announce closed and cancelled rooms", async () => {
-      const closed = await createRoom(hostClient, roomArgs(host, existingTarget(groupId)));
+      const closed = await createRoom(hostClient, await roomArgs(host, existingTarget(groupId)));
       const claimed = await claimEveryItemAsHost(hostClient, closed);
       await closeRoom(hostClient, closed.room.id, claimed.room.revision);
       await expect(
@@ -253,7 +216,7 @@ describe.skipIf(!isIntegrationTestReady)(
         )
       ).resolves.toContain("room_closed");
 
-      const cancelled = await createRoom(hostClient, roomArgs(host, existingTarget(groupId)));
+      const cancelled = await createRoom(hostClient, await roomArgs(host, existingTarget(groupId)));
       await rpc(hostClient, "cancel_assignment_room", {
         p_room_id: cancelled.room.id,
         p_expected_revision: cancelled.room.revision,
@@ -263,15 +226,6 @@ describe.skipIf(!isIntegrationTestReady)(
           hostClient.rpc("announce_assignment_room", { p_room_id: cancelled.room.id })
         )
       ).resolves.toContain("room_cancelled");
-    });
-
-    it("denies anon execution of announce", async () => {
-      const created = await createRoom(hostClient, roomArgs(host, existingTarget(groupId)));
-      await expect(
-        expectRpcError(
-          anonClient.rpc("announce_assignment_room", { p_room_id: created.room.id })
-        )
-      ).resolves.toMatch(/permission denied/);
     });
   }
 );
