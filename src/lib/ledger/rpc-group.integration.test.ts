@@ -15,12 +15,10 @@ import {
   createE2eeActor,
   createGroupArgs,
   acceptInvitation,
-  equalSplitPayload,
   dmArgs,
   inviteArgs,
   linkArgs,
   rpcDecoded,
-  getBalances,
   withPg,
   expectMembershipDenied as expectDenied,
   expectRpcError,
@@ -635,9 +633,7 @@ describe.skipIf(!isIntegrationTestReady)(
         expect(dm1.created).toBe(true);
         expect(dm1.groupId).toBeDefined();
 
-        const dm2 = await rpcDecoded(c2, "get_or_create_dm", {
-          ...await dmArgs(u2, u1.id), p_wraps: null,
-        }, decodeMutationAck);
+        const dm2 = await rpcDecoded(c2, "get_or_create_dm", await dmArgs(u2, u1.id), decodeMutationAck);
         expect(dm2.groupId).toBe(dm1.groupId);
         expect(dm2.created).toBe(false);
 
@@ -673,9 +669,9 @@ describe.skipIf(!isIntegrationTestReady)(
         const token = "test_dm_link_" + crypto.randomUUID().replace(/-/g, "");
         await withPg(async (pg) => {
           await pg.query(
-            `INSERT INTO public.group_invite_links (group_id, token, created_by, is_active)
-             VALUES ($1, $2, $3, true)`,
-            [dm.groupId, token, alice.id],
+            `INSERT INTO public.group_invite_links (group_id, token, created_by, is_active, sealed_keyring)
+             VALUES ($1, $2, $3, true, $4)`,
+            [dm.groupId, token, alice.id, args.p_sealed_keyring],
           );
         });
 
@@ -739,40 +735,25 @@ describe.skipIf(!isIntegrationTestReady)(
       it("accepts an expense naming the invited counterparty", async () => {
         const [initiator, invitee] = await createTestUsers(2);
         const initiatorClient = authenticateAs(initiator);
-        const dm = await rpc<DmAck>(initiatorClient, "get_or_create_dm", {
-          p_user_id: invitee.id,
-        });
-        const ack = await rpc<{ expenseId: string }>(initiatorClient, "create_expense", {
-          p_client_id: crypto.randomUUID(),
-          p_group_id: dm.groupId,
-          p_occurred_on: new Date().toISOString().slice(0, 10),
-          p_title: "Almoço",
-          p_merchant_name: null,
-          p_expense_type: "single_amount",
-          p_total_cents: 1000,
-          p_service_fee_bps: 0,
-          p_fixed_fee_cents: 0,
-          p_payload: equalSplitPayload([initiator.id, invitee.id], 1000, 0),
-        });
+        const dm = await rpc<DmAck>(initiatorClient, "get_or_create_dm", await dmArgs(initiator, invitee.id));
+        const initiatorActor = await createE2eeActor(initiator);
+        const ack = await initiatorActor.createExpense(
+          splitExpense(dm.groupId, [initiator.id, invitee.id], [500, 500]),
+        );
         expect(ack.expenseId).toBeTruthy();
 
-        const balances = await getBalances(dm.groupId);
-        expect(balances.find((row) => row.participant_id === invitee.id)?.net_cents).toBe(-500);
+        const projection = await expectActorsAgree([initiatorActor], dm.groupId);
+        expect(projection.balances).toContainEqual({ kind: "user", participantId: invitee.id, netCents: -500 });
       });
 
-      it("blocks record_settlement toward the invited counterparty with counterparty_not_member", async () => {
+      it("blocks append_settlement toward the invited counterparty with counterparty_not_member", async () => {
         const [initiator, invitee] = await createTestUsers(2);
         const client = authenticateAs(initiator);
-        const dm = await rpc<DmAck>(client, "get_or_create_dm", { p_user_id: invitee.id });
-        const err = await expectError(
-          client.rpc("record_settlement", {
-            p_operation_id: crypto.randomUUID(),
-            p_group_id: dm.groupId,
-            p_from_user_id: initiator.id,
-            p_to_user_id: invitee.id,
-            p_amount_cents: 100,
-          }),
+        const dm = await rpc<DmAck>(client, "get_or_create_dm", await dmArgs(initiator, invitee.id));
+        const { args } = await (await createE2eeActor(initiator)).prepareSettlement(
+          payment({ groupId: dm.groupId, fromId: initiator.id, toUserId: invitee.id, amountCents: 100 }),
         );
+        const err = await expectError(client.rpc("append_settlement", args));
         expect(err).toBe("counterparty_not_member");
       });
 
@@ -943,16 +924,12 @@ describe.skipIf(!isIntegrationTestReady)(
         const dm1 = await rpcDecoded(c1, "get_or_create_dm", await dmArgs(u1, u7.id), decodeMutationAck);
         expect(dm1.created).toBe(true);
 
-        const dm2 = await rpcDecoded(c1, "get_or_create_dm", {
-          ...await dmArgs(u1, u7.id), p_wraps: null,
-        }, decodeMutationAck);
+        const dm2 = await rpcDecoded(c1, "get_or_create_dm", await dmArgs(u1, u7.id), decodeMutationAck);
         expect(dm2.groupId).toBe(dm1.groupId);
         expect(dm2.created).toBe(false);
         expect(dm2.eventId).toBeNull();
 
-        const dm3 = await rpcDecoded(c7, "get_or_create_dm", {
-          ...await dmArgs(u7, u1.id), p_wraps: null,
-        }, decodeMutationAck);
+        const dm3 = await rpcDecoded(c7, "get_or_create_dm", await dmArgs(u7, u1.id), decodeMutationAck);
         expect(dm3.groupId).toBe(dm1.groupId);
         expect(dm3.created).toBe(false);
         expect(dm3.eventId).toBeNull();
@@ -1347,7 +1324,7 @@ describe.skipIf(!isIntegrationTestReady)(
         });
 
         // Reusing or calling get_or_create_dm now fails with member_excluded
-        await expectDenied(() => cAlice.rpc("get_or_create_dm", { ...args, p_wraps: null }), "member_excluded", dm.groupId);
+        await expectDenied(() => cAlice.rpc("get_or_create_dm", args), "member_excluded", dm.groupId);
       });
     });
 
