@@ -17,7 +17,6 @@ interface SessionOptions {
 }
 
 export interface SyntheticFixtures {
-  seedLedger: "plaintext" | "encrypted";
   adminClient: SupabaseClient;
   seed: SeedHelper;
   loginAs: (user: SeededUser, options?: LoginAsOptions) => Promise<void>;
@@ -136,8 +135,6 @@ function requireEnv(name: string): string {
 // ---------------------------------------------------------------------------
 
 export const test = base.extend<SyntheticFixtures>({
-  seedLedger: ["encrypted", { option: true }],
-
   adminClient: async ({}, provide) => {
     const supabaseUrl = requireEnv("NEXT_PUBLIC_SUPABASE_URL");
     const serviceRoleKey = requireEnv("SUPABASE_SERVICE_ROLE_KEY");
@@ -149,8 +146,8 @@ export const test = base.extend<SyntheticFixtures>({
     await provide(client);
   },
 
-  seed: async ({ adminClient, seedLedger }, provide) => {
-    const helper = new SeedHelper(adminClient, seedLedger);
+  seed: async ({ adminClient }, provide) => {
+    const helper = new SeedHelper(adminClient);
     await provide(helper);
     await helper.cleanup();
   },
