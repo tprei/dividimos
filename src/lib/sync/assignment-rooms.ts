@@ -12,9 +12,7 @@ import type {
 } from "@/types/ledger";
 import {
   decodeAnnounceAssignmentRoomResult,
-  decodeAssignmentRoomGuestClaimResult,
   decodeAssignmentRoomView,
-  decodeFinalizeAssignmentRoomResult,
 } from "@/lib/ledger/decode-assignment-room";
 import {
   useAssignmentRoomStore,
@@ -25,7 +23,6 @@ import { getAuthGeneration, getSupabase, rpc } from "./client";
 import { LedgerError, type LedgerErrorCode } from "./errors";
 import { notify } from "./mutation-outcome";
 import { refreshGroup } from "./refresh";
-import { ensureSessionAccountKeys, inviteeWraps, syncKeyrings, type WrapInput } from "./keys";
 
 interface StoredRoomCredentials {
   joinToken?: string;
@@ -332,19 +329,6 @@ function announceRoomToGroup(
   void announceAssignmentRoom(view.room.id).catch(() => undefined);
 }
 
-export async function createAssignmentRoom(
-  input: CreateAssignmentRoomInput
-): Promise<AssignmentRoomView> {
-  return createRoom(input, (roomId, joinToken) => rpc("create_assignment_room", {
-    p_room_id: roomId,
-    p_group_target: input.groupTarget,
-    p_header: input.header,
-    p_items: input.items,
-    p_participants: input.participants,
-    p_join_token: joinToken,
-  }, decodeAssignmentRoomView));
-}
-
 export async function createRoom(
   input: CreateAssignmentRoomInput,
   request: (roomId: string, joinToken: string) => Promise<AssignmentRoomView>,
@@ -545,25 +529,6 @@ export function refreshAssignmentRoomMember(roomId: string): Promise<AssignmentR
   return readRoom(roomId, true);
 }
 
-export async function claimAssignmentRoomGuest(roomId: string): Promise<MutationAck> {
-  const memberToken = readCredentials(roomId).memberToken;
-  if (!memberToken) throw new LedgerError("invalid_token");
-  const authGeneration = getAuthGeneration();
-  await ensureSessionAccountKeys();
-  const ack = await rpc(
-    "claim_assignment_room_guest",
-    { p_room_id: roomId, p_member_token: memberToken },
-    decodeAssignmentRoomGuestClaimResult,
-  );
-  if (getAuthGeneration() === authGeneration) {
-    const keyrings = syncKeyrings().catch((error: unknown) => {
-      console.error("[room] the claimed group's keyring could not be synced:", error);
-    });
-    await Promise.all([refreshGroup(ack.groupId), refreshAssignmentRoom(roomId), keyrings]);
-  }
-  return ack;
-}
-
 export async function setAssignmentRoomClaim(
   input: SetAssignmentClaimInput
 ): Promise<AssignmentRoomView> {
@@ -700,52 +665,4 @@ export async function cancelAssignmentRoom(
   );
   forgetAssignmentRoomCredentials(input.roomId);
   return view;
-}
-
-async function finalizeInviteeWraps(roomId: string, payload: ExpensePayload): Promise<WrapInput[] | null> {
-  const view = useAssignmentRoomStore.getState().rooms[roomId]?.view;
-  if (view?.role !== "host" || view.groupTarget.kind !== "existing") return null;
-  const groupId = view.groupTarget.groupId;
-  const members = new Set(
-    (useAppStore.getState().groups[groupId]?.members ?? [])
-      .filter((member) => member.status === "accepted" || member.status === "invited")
-      .map((member) => member.userId),
-  );
-  const hostId = useAppStore.getState().me?.id;
-  const inviteeIds = new Set<string>();
-  for (const participant of payload.participants) {
-    if (participant.kind !== "user" || participant.userId === hostId) continue;
-    if (!members.has(participant.userId)) inviteeIds.add(participant.userId);
-  }
-  const wraps: WrapInput[] = [];
-  for (const inviteeId of inviteeIds) {
-    const own = await inviteeWraps({ groupId, inviteeId });
-    if (own === null) return null;
-    wraps.push(...own);
-  }
-  return wraps;
-}
-
-export async function finalizeAssignmentRoom(
-  input: FinalizeAssignmentRoomInput
-): Promise<FinalizeAssignmentRoomOutput> {
-  const attempt = useAssignmentRoomStore.getState().capture(input.roomId);
-  const authGeneration = getAuthGeneration();
-  const wraps = await finalizeInviteeWraps(input.roomId, input.payload);
-  const result = await rpc(
-    "finalize_assignment_room",
-    {
-      p_room_id: input.roomId,
-      p_expected_revision: input.expectedRevision,
-      p_payload: input.payload,
-      p_wraps: wraps,
-    },
-    decodeFinalizeAssignmentRoomResult
-  );
-  publish(result.room, attempt, authGeneration);
-  if (getAuthGeneration() === authGeneration) {
-    forgetAssignmentRoomJoinToken(input.roomId);
-    await refreshGroup(result.ack.groupId);
-  }
-  return result;
 }

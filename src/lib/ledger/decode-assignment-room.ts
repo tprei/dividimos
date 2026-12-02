@@ -353,13 +353,6 @@ function decodeAssignmentRoomCompletionAction(
   return fail([...path, "kind"]);
 }
 
-export function decodeAssignmentRoomGuestClaimResult(
-  raw: unknown,
-  path: Path = [],
-): ValidationResult<MutationAck, WireIssue> {
-  return decodeMutationAck(raw, path);
-}
-
 export type RoomFinalizationParticipant = { roomParticipantId: string; userId: string | null };
 
 export function decodeRoomFinalizationParticipants(
