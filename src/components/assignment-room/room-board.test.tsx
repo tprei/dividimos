@@ -116,6 +116,35 @@ describe("RoomBoard", () => {
     ])} {...boardProps} />);
     expect(screen.queryByText(/R\$/)).not.toBeInTheDocument();
   });
+
+  it("gives the fixed-fee cent to the routed user before the guest", () => {
+    const base = participantView(
+      [
+        { itemId: "beer", participantId: "person-a", ticks: 60_000 },
+        { itemId: "beer", participantId: "person-b", ticks: 60_000 },
+      ],
+      "open",
+      "person-b",
+    );
+    const view: AssignmentRoomView = {
+      ...base,
+      room: {
+        ...base.room,
+        serviceFeeBasisPoints: 0,
+        totalCents: 2_001,
+        items: [
+          { id: "beer", ordinal: 0, revision: 2, description: "Cerveja", quantityMilliunits: 1_000, unitPriceCents: 2_000, totalPriceCents: 2_000 },
+        ],
+        participants: [
+          { id: "person-a", ordinal: 0, displayName: "Bia", avatarUrl: null, isGuest: true, removed: false },
+          { id: "person-b", ordinal: 1, displayName: "Caio", avatarUrl: null, isGuest: false, removed: false },
+        ],
+      },
+    };
+    render(<RoomBoard view={view} {...boardProps} />);
+    expect(screen.getByText("Sua parte").parentElement).toHaveTextContent(/R\$\s*10,01/);
+  });
+
   it("keeps a partially owned line in both personal and available sections", () => {
     render(
       <RoomBoard

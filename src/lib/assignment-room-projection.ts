@@ -136,18 +136,32 @@ export function projectAssignmentRoomMoney(
   }
   // The unowned bucket carries its weighted slice of the service fee (it will
   // land on whoever takes those items) and none of the per-person fixed fee.
-  const serviceShares = allocateByWeights(serviceFee.value, [...itemsCents, unclaimedItemsCents]);
+  // Fee remainder cents follow canonicalRoomPayload's users-first order, so the board matches what finalize records.
+  const feeOrder = active
+    .map((participant, index) => ({ index, guest: participant.isGuest ? 1 : 0 }))
+    .sort((a, b) => a.guest - b.guest || a.index - b.index)
+    .map(({ index }) => index);
+  const serviceShares = allocateByWeights(serviceFee.value, [
+    ...feeOrder.map((index) => itemsCents[index]),
+    unclaimedItemsCents,
+  ]);
   if (!serviceShares.ok) return serviceShares;
   const fixedShares = allocateEvenly(room.fixedFeeCents, active.length);
   if (!fixedShares.ok) return fixedShares;
+  const serviceFeeByIndex = active.map(() => 0);
+  const fixedFeeByIndex = active.map(() => 0);
+  feeOrder.forEach((index, position) => {
+    serviceFeeByIndex[index] = serviceShares.value[position];
+    fixedFeeByIndex[index] = fixedShares.value[position];
+  });
 
   const byParticipant: Record<string, RoomParticipantMoney> = {};
   active.forEach((participant, index) => {
     byParticipant[participant.id] = {
       itemsCents: itemsCents[index],
-      withFeeCents: itemsCents[index] + serviceShares.value[index] + fixedShares.value[index],
-      serviceFeeCents: serviceShares.value[index],
-      fixedFeeCents: fixedShares.value[index],
+      withFeeCents: itemsCents[index] + serviceFeeByIndex[index] + fixedFeeByIndex[index],
+      serviceFeeCents: serviceFeeByIndex[index],
+      fixedFeeCents: fixedFeeByIndex[index],
       lineCount: lineCounts[index],
     };
   });

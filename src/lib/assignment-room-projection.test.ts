@@ -1,10 +1,8 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
-import {
-  ROOM_TICKS_PER_MILLIUNIT,
-  buildAssignmentDivision,
-} from "@/lib/assignment-room-money";
+import { previewRoomDivision } from "@/lib/assignment-room-bill";
+import { ROOM_TICKS_PER_MILLIUNIT } from "@/lib/assignment-room-money";
 import {
   previewClaimCents,
   previewItemSplitCents,
@@ -20,6 +18,7 @@ import {
   computeExpenseLineTotalCents,
   type ExpenseQuantity,
 } from "@/lib/expense-quantity";
+import type { RoomFinalizationParticipant } from "@/lib/ledger/decode-assignment-room";
 import { propertyConfig } from "@/test/property";
 import type {
   AssignmentItemShare,
@@ -47,9 +46,56 @@ function makeParticipant(
   };
 }
 
+function canonicalRoom(
+  fields: Pick<
+    AssignmentRoomSnapshot,
+    "participants" | "items" | "claims" | "serviceFeeBasisPoints" | "fixedFeeCents" | "totalCents"
+  >,
+): AssignmentRoomSnapshot {
+  return {
+    id: "room-canonical-order",
+    revision: 1,
+    status: "closed",
+    title: "Canonical order",
+    occurredOn: "2026-09-23",
+    selfParticipantId: fields.participants[0].id,
+    topic: null,
+    currentBill: null,
+    ...fields,
+  };
+}
+
+function canonicalPreview(room: AssignmentRoomSnapshot) {
+  const routes: RoomFinalizationParticipant[] = room.participants
+    .filter(({ removed }) => !removed)
+    .map(({ id, isGuest }) => ({ roomParticipantId: id, userId: isGuest ? null : `user-${id}` }));
+  const view: HostView = {
+    role: "host",
+    room,
+    groupTarget: { kind: "new", name: "Canonical" },
+    // previewRoomDivision replaces these refs with ones routed from `routes`.
+    participantRefs: [],
+  };
+  return previewRoomDivision(view, routes);
+}
+
+function expectCanonicalShares(room: AssignmentRoomSnapshot, expected: Record<string, number>) {
+  const preview = canonicalPreview(room);
+  const canonical = Object.fromEntries(
+    preview.roomParticipantIds.map((id, idx): [string, number] => [id, preview.payload.shares[idx]]),
+  );
+  expect(canonical).toEqual(expected);
+  const projection = projectAssignmentRoomMoney(room);
+  expect(projection.ok).toBe(true);
+  if (!projection.ok) return;
+  for (const [id, cents] of Object.entries(expected)) {
+    expect(projection.value.byParticipant[id].withFeeCents).toBe(cents);
+  }
+}
+
 describe("projectAssignmentRoomMoney & previewClaimCents", () => {
   describe("(a) property test with PROPERTY_RUNS (>= 200)", () => {
-    it("matches buildAssignmentDivision shares and total for random fully-claimed closed rooms", () => {
+    it("matches the canonical routed preview shares and total for random fully-claimed closed rooms", () => {
       fc.assert(
         fc.property(
           fc.integer({ min: 1, max: 8 }), // activeCount
@@ -206,49 +252,96 @@ describe("projectAssignmentRoomMoney & previewClaimCents", () => {
               currentBill: null,
             };
 
-            const activeParticipants = participants.filter((p) => !p.removed);
-            const hostView: HostView = {
-              role: "host",
-              room,
-              groupTarget: { kind: "new", name: "PropGroup" },
-              participantRefs: activeParticipants.map((p) => ({
-                participantId: p.id,
-                ref: {
-                  kind: "guest",
-                  guestId: null,
-                  displayName: p.displayName,
-                },
-              })),
-            };
-
-            const divisionResult = buildAssignmentDivision(hostView);
-            expect(divisionResult.ok).toBe(true);
-            if (!divisionResult.ok) return;
+            const preview = canonicalPreview(room);
 
             const projectionResult = projectAssignmentRoomMoney(room);
             expect(projectionResult.ok).toBe(true);
             if (!projectionResult.ok) return;
 
-            const division = divisionResult.value;
             const projection = projectionResult.value;
 
-            // Grand total matches division payload total
-            const divisionTotal = division.shares.reduce((a, b) => a + b, 0);
-            expect(projection.totalCents).toBe(divisionTotal);
+            const previewTotal = preview.payload.shares.reduce((a, b) => a + b, 0);
+            expect(projection.totalCents).toBe(previewTotal);
             expect(projection.itemsSubtotalCents).toBe(subtotal);
             expect(projection.claimedItemsCents).toBe(subtotal);
             expect(projection.unclaimedItemsCents).toBe(0);
             expect(projection.unownedLineCount).toBe(0);
 
-            // Every active participant's withFeeCents equals their division share by index
-            activeParticipants.forEach((p, idx) => {
-              const money = projection.byParticipant[p.id];
+            preview.roomParticipantIds.forEach((id, idx) => {
+              const money = projection.byParticipant[id];
               expect(money).toBeDefined();
-              expect(money.withFeeCents).toBe(division.shares[idx]);
+              expect(money.withFeeCents).toBe(preview.payload.shares[idx]);
             });
           },
         ),
         propertyConfig(200),
+      );
+    });
+  });
+
+  describe("(c) canonical fee order over routed rooms", () => {
+    const host = makeParticipant("host", 0);
+    const guest = makeParticipant("guest", 1);
+    const account = makeParticipant("account", 2);
+    const lineItem = (ordinal: number, id: string, unitPriceCents: number): AssignmentRoomItem => ({
+      id,
+      ordinal,
+      revision: 1,
+      description: id,
+      quantityMilliunits: 1_000,
+      unitPriceCents,
+      totalPriceCents: unitPriceCents,
+    });
+
+    it("gives fixed-fee cents to users before a guest", () => {
+      expectCanonicalShares(
+        canonicalRoom({
+          participants: [host, guest, account],
+          items: [lineItem(0, "meal", 3_000)],
+          claims: [
+            { itemId: "meal", participantId: "host", ticks: 40_000 },
+            { itemId: "meal", participantId: "guest", ticks: 40_000 },
+            { itemId: "meal", participantId: "account", ticks: 40_000 },
+          ],
+          serviceFeeBasisPoints: 0,
+          fixedFeeCents: 2,
+          totalCents: 3_002,
+        }),
+        { host: 1_001, guest: 1_000, account: 1_001 },
+      );
+    });
+
+    it("splits a tied service fee users first, then the guest", () => {
+      const room = canonicalRoom({
+        participants: [host, guest, account],
+        items: [lineItem(0, "a", 1_000), lineItem(1, "b", 1_000), lineItem(2, "c", 1_000)],
+        claims: [
+          { itemId: "a", participantId: "host", ticks: 120_000 },
+          { itemId: "b", participantId: "account", ticks: 120_000 },
+          { itemId: "c", participantId: "guest", ticks: 120_000 },
+        ],
+        serviceFeeBasisPoints: 5,
+        fixedFeeCents: 0,
+        totalCents: 3_002,
+      });
+      expectCanonicalShares(room, { host: 1_001, guest: 1_000, account: 1_001 });
+      expect(projectAssignmentRoomMoney(room)).toMatchObject({ ok: true, value: { unclaimedItemsCents: 0 } });
+    });
+
+    it("keeps a users-only room on host-first fee order", () => {
+      expectCanonicalShares(
+        canonicalRoom({
+          participants: [host, account],
+          items: [lineItem(0, "meal", 2_000)],
+          claims: [
+            { itemId: "meal", participantId: "host", ticks: 60_000 },
+            { itemId: "meal", participantId: "account", ticks: 60_000 },
+          ],
+          serviceFeeBasisPoints: 0,
+          fixedFeeCents: 1,
+          totalCents: 2_001,
+        }),
+        { host: 1_001, account: 1_000 },
       );
     });
   });

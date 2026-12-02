@@ -2,6 +2,7 @@ import { useState } from "react";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import type { RoomFinalizationParticipant } from "@/lib/ledger/decode-assignment-room";
 import type { AssignmentBillBreakdown, AssignmentRoomView } from "@/types/assignment-room";
 import { RoomBreakdown } from "./room-breakdown";
 import { RoomReview, type RoomPayerDraft } from "./room-review";
@@ -9,6 +10,11 @@ import { RoomReview, type RoomPayerDraft } from "./room-review";
 vi.mock("next/navigation", () => ({ useRouter: () => ({ back: vi.fn() }) }));
 
 const ROOM_ID = "00000000-0000-4000-8000-000000000001";
+
+const DEFAULT_ROUTES: readonly RoomFinalizationParticipant[] = [
+  { roomParticipantId: "host", userId: "user-host" },
+  { roomParticipantId: "guest", userId: null },
+];
 
 function hostView(): Extract<AssignmentRoomView, { role: "host" }> {
   return {
@@ -83,19 +89,24 @@ function currentBill(overrides: Partial<AssignmentBillBreakdown> = {}): Assignme
 function ControlledRoomReview({
   onFinalize,
   blockerMessage,
+  view = hostView(),
+  routes = DEFAULT_ROUTES,
 }: {
   onFinalize: () => void;
   blockerMessage?: string;
+  view?: Extract<AssignmentRoomView, { role: "host" }>;
+  routes?: readonly RoomFinalizationParticipant[] | null;
 }) {
   const [payers, setPayers] = useState<RoomPayerDraft[]>([]);
   return (
     <RoomReview
-      view={hostView()}
+      view={view}
+      routes={routes}
       pending={false}
       blockerMessage={blockerMessage}
       payers={payers}
       onSetPayerFull={(userId) =>
-        setPayers([{ userId, amountCents: hostView().room.totalCents }])
+        setPayers([{ userId, amountCents: view.room.totalCents }])
       }
       onSplitPaymentEqually={() => undefined}
       onSetPayerAmount={(userId, amountCents) =>
@@ -161,6 +172,46 @@ describe("RoomReview", () => {
     expect(onFinalize).not.toHaveBeenCalled();
   });
 
+  it("orders the final board users before a guest when the fixed-fee cent is tied", () => {
+    const base = hostView();
+    render(
+      <ControlledRoomReview
+        onFinalize={vi.fn()}
+        view={{
+          ...base,
+          room: {
+            ...base.room,
+            fixedFeeCents: 1,
+            totalCents: 11_001,
+            participants: [
+              { id: "guest", ordinal: 0, displayName: "Bia", avatarUrl: null, isGuest: true, removed: false },
+              { id: "host", ordinal: 1, displayName: "Ana", avatarUrl: null, isGuest: false, removed: false },
+            ],
+            claims: [
+              { itemId: "meal", participantId: "guest", ticks: 60_000 },
+              { itemId: "meal", participantId: "host", ticks: 60_000 },
+            ],
+          },
+        }}
+      />,
+    );
+    const board = screen.getByRole("region", { name: "Por pessoa" });
+    expect(within(board).getByRole("button", { name: /Você/ })).toHaveTextContent(/R\$\s*55,01/);
+    expect(within(board).getByRole("button", { name: /Bia/ })).toHaveTextContent(/R\$\s*55,00/);
+  });
+
+  it("shows the board as pending and blocks finalize until the routes load", async () => {
+    const user = userEvent.setup();
+    const onFinalize = vi.fn();
+    render(<ControlledRoomReview onFinalize={onFinalize} routes={null} />);
+    expect(screen.getByRole("heading", { name: "Quadro final" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Por pessoa" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /^Registrar conta/ }));
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Carregando a divisão final. Aguarde antes de registrar a conta.",
+    );
+    expect(onFinalize).not.toHaveBeenCalled();
+  });
 
 });
 
