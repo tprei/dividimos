@@ -84,10 +84,12 @@ vi.mock("@/lib/sync/keys", () => ({
   syncKeyrings: vi.fn(async () => {}),
 }));
 const mockRefreshLockedLedgers = vi.fn(async () => {});
+const mockPaintCachedLedgers = vi.fn(async () => {});
 const mockDetachPixVaultSync = vi.fn();
 const mockAttachPixVaultSync = vi.fn(() => mockDetachPixVaultSync);
 vi.mock("@/lib/sync/encrypted-ledger-refresh", async (importOriginal) => ({
   ...(await importOriginal<typeof EncryptedLedgerRefreshModule>()),
+  paintCachedLedgers: () => mockPaintCachedLedgers(),
   refreshLockedLedgers: () => mockRefreshLockedLedgers(),
 }));
 vi.mock("@/lib/sync/pix-vault-sync", async (importOriginal) => ({
@@ -263,7 +265,7 @@ describe("AppShell hydration & auth lifecycle", () => {
     );
   });
 
-  it("starts the bootstrap and visibility refresh only once the store has hydrated", () => {
+  it("starts the cache paint, bootstrap and visibility refresh only once the store has hydrated", () => {
     const rehydrate = vi
       .spyOn(useAppStore.persist, "rehydrate")
       .mockReturnValue(new Promise<void>(() => {}));
@@ -271,12 +273,17 @@ describe("AppShell hydration & auth lifecycle", () => {
     render(<AppShell><div>content</div></AppShell>);
     expect(mockRunBootstrap).not.toHaveBeenCalled();
     expect(mockAttachVisibilityRefresh).not.toHaveBeenCalled();
+    expect(mockPaintCachedLedgers).not.toHaveBeenCalled();
 
     act(() => {
       useAppStore.setState({ hydrated: true });
     });
     expect(mockRunBootstrap).toHaveBeenCalledTimes(1);
     expect(mockAttachVisibilityRefresh).toHaveBeenCalledTimes(1);
+    expect(mockPaintCachedLedgers).toHaveBeenCalledTimes(1);
+    const [paintedAt] = mockPaintCachedLedgers.mock.invocationCallOrder;
+    const [bootstrappedAt] = mockRunBootstrap.mock.invocationCallOrder;
+    expect(paintedAt).toBeLessThan(bootstrappedAt);
     rehydrate.mockRestore();
   });
 

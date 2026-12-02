@@ -43,7 +43,7 @@ import {
 import { attachAuthListener } from "@/lib/sync/auth";
 import { attachVisibilityRefresh, runBootstrap } from "@/lib/sync/bootstrap";
 import { ensureAccountKeys } from "@/lib/sync/keys";
-import { refreshLockedLedgers } from "@/lib/sync/encrypted-ledger-refresh";
+import { paintCachedLedgers, refreshLockedLedgers } from "@/lib/sync/encrypted-ledger-refresh";
 import { attachPixVaultSync } from "@/lib/sync/pix-vault-sync";
 import { refreshDeviceApprovalInbox } from "@/lib/sync/device-approval";
 import { DeviceApprovalInbox } from "@/components/keys/device-approval-inbox";
@@ -282,6 +282,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!hydrated) return;
+    void paintCachedLedgers();
     const userId = useAppStore.getState().me?.id ?? null;
     const keys = useKeyStore.getState();
     if (userId === null || (keys.userId !== null && keys.userId === userId)) {

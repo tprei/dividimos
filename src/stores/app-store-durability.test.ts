@@ -6,7 +6,7 @@ import { generateIdentityKeyPair, importSigningKey } from "@/lib/e2ee/identity";
 import { createIdbStorage } from "@/lib/idb-storage";
 import { openExpenseMoney, sealExpenseVersion } from "@/lib/ledger/facts/envelope";
 import { foldGroupLedger } from "@/lib/ledger/facts/fold";
-import type { ContentV1, DecryptedMembership, MoneyV1 } from "@/lib/ledger/facts/types";
+import type { ContentV1, DecryptedFact, DecryptedMembership, MoneyV1 } from "@/lib/ledger/facts/types";
 import { getSupabaseStorageNamespace } from "@/lib/supabase/client";
 import { rpc } from "@/lib/sync/client";
 import { publishLedgerOverlay, refreshLedgerProjection } from "@/lib/sync/encrypted-ledger-refresh";
@@ -34,6 +34,7 @@ const GROUP = "33333333-3333-4333-8333-333333333333";
 const CONFIRMED = "44444444-4444-4444-8444-444444444444";
 const PENDING = "55555555-5555-4555-8555-555555555555";
 const PAYMENT = "66666666-6666-4666-8666-666666666666";
+const CONFIRMED_PAYMENT = "77777777-7777-4777-8777-777777777777";
 const AT = "2026-11-02T12:00:00.000Z";
 const me: Me = {
   id: ME, name: "Ana", handle: "ana", avatarUrl: null, isBot: false, email: "ana@example.com",
@@ -79,7 +80,13 @@ async function seedConfirmedLedger(): Promise<CachedGroupLedger> {
     kind: "membership", seq: index + 1, groupId: GROUP, userId, change: "accepted", createdAt: AT,
   }));
   const verified = await openExpenseMoney(envelope, key, identity.publicRaw);
-  const state = foldGroupLedger(GROUP, [...membership, verified]);
+  const confirmedPayment: DecryptedFact = {
+    kind: "settlement", seq: 4, groupId: GROUP, settlementId: CONFIRMED_PAYMENT, operationId: CONFIRMED_PAYMENT,
+    fromKind: "user", fromId: ME, toUserId: PEER, authorId: ME, authorGeneration: 1, epoch: 1,
+    schemaVersion: 1, allowOverpay: false, money: { v: 1, amountCents: 125, allowOverpay: false },
+    signatureValid: true, createdAt: AT,
+  };
+  const state = foldGroupLedger(GROUP, [...membership, verified, confirmedPayment]);
   const confirmed = { foldVersion: FOLD_VERSION, groupId: GROUP, lastSeq: state.lastSeq, state, blockedAtSeq: null };
   await saveGroupLedger(confirmed, [...membership, { kind: "expense_version", envelope }]);
   await saveContents([{ groupId: GROUP, expenseId: CONFIRMED, versionNo: 1, content }]);
@@ -88,7 +95,7 @@ async function seedConfirmedLedger(): Promise<CachedGroupLedger> {
   return confirmed;
 }
 
-it("does not restore a pending payment or a held expense append after an offline reload", async () => {
+it("paints only the confirmed fold after an offline reload, without pending facts", async () => {
   const confirmed = await seedConfirmedLedger();
   const entered = Promise.withResolvers<void>();
   const heldAppend = new Promise<never>(() => {});
@@ -106,7 +113,7 @@ it("does not restore a pending payment or a held expense append after an offline
   expect(useAppStore.getState().groups[GROUP]?.recentExpenses.map(({ id }) => id)).toEqual([CONFIRMED]);
 
   stageLedgerFact(GROUP, {
-    kind: "settlement", seq: 4, groupId: GROUP, settlementId: PAYMENT, operationId: PAYMENT,
+    kind: "settlement", seq: 5, groupId: GROUP, settlementId: PAYMENT, operationId: PAYMENT,
     fromKind: "user", fromId: ME, toUserId: PEER, authorId: ME, authorGeneration: 1, epoch: 1,
     schemaVersion: 1, allowOverpay: false, money: { v: 1, amountCents: 125, allowOverpay: false },
     signatureValid: true, createdAt: AT,
@@ -126,10 +133,12 @@ it("does not restore a pending payment or a held expense append after an offline
   await publishLedgerOverlay(GROUP, 1);
   const before = useAppStore.getState();
   expect(before.ledgerRead[GROUP]).toEqual({ kind: "ready", lastSeq: confirmed.lastSeq });
-  expect(before.groups[GROUP]?.settlements.map(({ id }) => id)).toEqual([PAYMENT]);
+  const settled = before.groups[GROUP]?.settlements.map(({ id }) => id);
+  expect(settled).toHaveLength(2);
+  expect(settled).toEqual(expect.arrayContaining([PAYMENT, CONFIRMED_PAYMENT]));
   expect(before.groups[GROUP]?.recentExpenses.map(({ id }) => id)).toEqual(expect.arrayContaining([PENDING, CONFIRMED]));
   expect(before.expenses[PENDING]?.title).toBe("Café");
-  expect(before.groups[GROUP]?.balances).toContainEqual({ kind: "user", participantId: ME, netCents: -875 });
+  expect(before.groups[GROUP]?.balances).toContainEqual({ kind: "user", participantId: ME, netCents: -750 });
 
   const namespace = getSupabaseStorageNamespace();
   const raw = await createIdbStorage(`dividimos:${namespace}`, "app").getItem(`dividimos-app:${namespace}`);
@@ -144,10 +153,12 @@ it("does not restore a pending payment or a held expense append after an offline
   vi.mocked(rpc).mockRejectedValue(network);
   vi.mocked(syncGroupLedger).mockRejectedValue(network);
   const { useAppStore: reloaded } = await import("./app-store");
-  const { selectAggregateMoneyRead, selectMoneyRead, selectMyDebts } = await import("./app-selectors");
+  const { selectAggregateMoneyRead, selectMoneyRead, selectMyDebts, selectPairEdgeCents } =
+    await import("./app-selectors");
   const { optimisticLedgerState } = await import("@/lib/sync/ledger-optimistic");
   const { loadExpenseEnvelopes, loadGroupLedger } = await import("@/lib/sync/ledger-cache");
-  const { refreshLedgerProjection: refreshOffline } = await import("@/lib/sync/encrypted-ledger-refresh");
+  const { refreshLedgerProjection: refreshOffline, paintCachedLedgers } =
+    await import("@/lib/sync/encrypted-ledger-refresh");
   await reloaded.persist.rehydrate();
 
   const after = reloaded.getState();
@@ -162,6 +173,16 @@ it("does not restore a pending payment or a held expense append after an offline
   expect(selectMoneyRead(after, GROUP)).toBe("loading");
   expect(selectAggregateMoneyRead(after)).toBe("loading");
   expect(selectMyDebts(after)).toEqual([]);
+  await paintCachedLedgers();
+  const painted = reloaded.getState();
+  expect(painted.ledgerRead[GROUP]).toEqual({ kind: "ready", lastSeq: confirmed.lastSeq });
+  expect(painted.groups[GROUP]?.recentExpenses.map(({ id }) => id)).toEqual([CONFIRMED]);
+  expect(painted.groups[GROUP]?.settlements.map(({ id }) => id)).toEqual([CONFIRMED_PAYMENT]);
+  expect(painted.groups[GROUP]?.balances).toContainEqual({ kind: "user", participantId: ME, netCents: -375 });
+  expect(painted.expenses[PENDING]).toBeUndefined();
+  expect(selectMoneyRead(painted, GROUP)).toBe("ready");
+  expect(selectMyDebts(painted).map(({ groupId }) => groupId)).toEqual([GROUP]);
+  expect(selectPairEdgeCents(painted, GROUP, ME, PEER)).toBe(375);
 
   const retained = await loadGroupLedger(GROUP);
   expect(retained).toEqual(confirmed);
