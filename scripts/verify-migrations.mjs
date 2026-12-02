@@ -694,14 +694,14 @@ function memberStatusEntries(snapshot, identities) {
     .sort(compareStrings);
 }
 
-function participantRef(participant, identities) {
-  if (participant.kind === "user" && participant.user) {
-    return identityRef(identities, participant.user.id);
+function participantRef(row, identities) {
+  if (row.kind === "user" && row.user_id !== null) {
+    return identityRef(identities, row.user_id);
   }
-  if (participant.kind === "guest" && participant.guest) {
-    return `guest:${participant.guest.displayName}`;
+  if (row.kind === "guest" && row.display_name !== null) {
+    return `guest:${row.display_name}`;
   }
-  throw new Error(`unresolved expense participant: ${JSON.stringify(participant)}`);
+  throw new Error(`unresolved expense participant: ${JSON.stringify(row)}`);
 }
 
 /**
@@ -719,34 +719,58 @@ async function collectStableObservations(context, identities) {
   const groupId = identities["group:main"];
   const observations = [];
 
-  const snapshot = await callRpc(alice, "get_group", { p_group_id: groupId });
-  observations.push({ label: "group:main:members", value: memberStatusEntries(snapshot, identities) });
-  const carolMembership = snapshot.members.find(
+  const metadata = await callRpc(alice, "get_group_ledger_metadata", { p_group_id: groupId });
+  observations.push({ label: "group:main:members", value: memberStatusEntries(metadata, identities) });
+  const carolMembership = metadata.members.find(
     (member) => member.userId === identities["user:carol"],
   );
   observations.push({ label: "guest:claim:outcome", value: carolMembership?.status ?? "absent" });
+  const balanceRows = await context.database.query(
+    "select kind, participant_id, net_cents from public.group_balances where group_id = $1",
+    [groupId],
+  );
   observations.push({
     label: "balances:post-void",
-    value: snapshot.balances
+    value: balanceRows.rows
       .map(
         (balance) =>
-          `${balance.kind}|${identityRef(identities, balance.participantId)}|${balance.netCents}`,
+          `${balance.kind}|${identityRef(identities, balance.participant_id)}|${balance.net_cents}`,
       )
       .sort(compareStrings),
   });
 
-  const expenseView = await callRpc(alice, "get_expense", { p_expense_id: identities["expense:main"] });
-  observations.push({ label: "expense:main:version", value: expenseView.expense.currentVersionNo });
-  observations.push({ label: "expense:main:status", value: expenseView.expense.status });
+  const expenseId = identities["expense:main"];
+  const expenseRows = await context.database.query(
+    `select e.current_version_no::int as current_version_no, e.status,
+            v.total_cents::int as total_cents
+       from public.expenses e
+       join public.expense_versions v
+         on v.expense_id = e.id and v.version_no = e.current_version_no
+      where e.id = $1`,
+    [expenseId],
+  );
+  if (expenseRows.rows.length !== 1) {
+    throw new Error(`expense ${expenseId} disappeared before recapture`);
+  }
+  const [expense] = expenseRows.rows;
+  const participantRows = await context.database.query(
+    `select ep.kind, ep.user_id, gst.display_name, ep.share_cents, ep.paid_cents
+       from public.expense_participants_any_status ep
+       left join public.guests gst on gst.id = ep.guest_id
+      where ep.expense_id = $1`,
+    [expenseId],
+  );
+  observations.push({ label: "expense:main:version", value: expense.current_version_no });
+  observations.push({ label: "expense:main:status", value: expense.status });
   observations.push({
     label: "expense:main:amounts",
     value: {
-      totalCents: expenseView.current.totalCents,
-      participants: expenseView.participants
-        .map((participant) => ({
-          participant: participantRef(participant, identities),
-          shareCents: participant.shareCents,
-          paidCents: participant.paidCents,
+      totalCents: expense.total_cents,
+      participants: participantRows.rows
+        .map((row) => ({
+          participant: participantRef(row, identities),
+          shareCents: row.share_cents,
+          paidCents: row.paid_cents,
         }))
         .sort((a, b) => compareStrings(a.participant, b.participant)),
     },
@@ -762,7 +786,7 @@ async function collectStableObservations(context, identities) {
   for (const actor of ["alice", "bob"]) {
     conversations.set(
       actor,
-      await callRpc(context.actors[actor], "get_conversation", { p_group_id: groupId }),
+      await callRpc(context.actors[actor], "get_ledger_conversation", { p_group_id: groupId }),
     );
   }
   const chronological = [...conversations.get("alice").messages].reverse();
@@ -833,7 +857,7 @@ async function collectStableObservations(context, identities) {
     },
   });
 
-  const dm = await callRpc(alice, "get_group", { p_group_id: identities["group:dm"] });
+  const dm = await callRpc(alice, "get_group_ledger_metadata", { p_group_id: identities["group:dm"] });
   // The canonical pair's membership state is this label's contract; any
   // noncanonical row is exactly what dm:noncanonical-members observes (and
   // what 20260913010200 deletes), so it must not leak into the pair view.
@@ -1003,12 +1027,19 @@ export async function seedVerificationFixture(context) {
     },
   });
   identities["expense:guest"] = guestExpense.expenseId;
-  const guestView = await callRpc(alice, "get_expense", { p_expense_id: guestExpense.expenseId });
-  const guestParticipant = guestView.participants.find((participant) => participant.kind === "guest");
-  if (!guestParticipant || !guestParticipant.guest) {
+  const guestRows = await context.database.query(
+    `select ep.guest_id as id
+       from public.expense_participants_any_status ep
+       join public.guests gst on gst.id = ep.guest_id
+      where ep.expense_id = $1 and ep.kind = 'guest'
+      order by ep.participant_index
+      limit 1`,
+    [guestExpense.expenseId],
+  );
+  if (guestRows.rows.length !== 1) {
     throw new Error("guest participant missing after create_expense");
   }
-  identities["guest:main"] = guestParticipant.guest.id;
+  identities["guest:main"] = guestRows.rows[0].id;
 
   const claim = await callRpc(alice, "create_guest_claim_token", {
     p_guest_id: identities["guest:main"],
