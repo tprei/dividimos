@@ -1,14 +1,15 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { isIntegrationTestReady } from "@/test/integration-setup";
-import { decodeMutationAck } from "@/lib/ledger/decode";
+import type { Database } from "@/types/database";
+import { decodeLedgerConversation, decodeLedgerEvents, decodeMutationAck } from "@/lib/ledger/decode";
 import { decodeGroupLedgerMetadata, decodeLedgerBootstrap } from "@/lib/ledger/decode-group-overview";
 import { projectBalances } from "@/lib/ledger/model";
 import { FOLD_VERSION } from "@/lib/sync/ledger-cache";
 import { projectGroup, RECENT_EXPENSES } from "@/lib/sync/ledger-projection";
 import { decodeGroupExpenseContents, decodeMyExpenseContents } from "@/lib/sync/ledger-wire";
 import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
-import { createKeyedGroup, expenseFact, lunchExpense } from "@/test/e2ee-actor-fixtures";
+import { createKeyedGroup, expenseFact, lunchExpense, payment } from "@/test/e2ee-actor-fixtures";
 import { actorRpcValue } from "@/test/e2ee-actor-rpc";
 import {
   createTestUsers,
@@ -106,20 +107,6 @@ interface ChatMessage {
   sender: UserProfile;
 }
 
-interface GroupEvent {
-  id: number;
-  groupId: string;
-  actorId: string | null;
-  kind: string;
-  expenseId: string | null;
-  settlementId: string | null;
-  subjectUserId: string | null;
-  payload: unknown;
-  createdAt: string;
-  actor: UserProfile | null;
-  expenseTitle: string | null;
-}
-
 interface ExpensePageWire {
   expenses: ExpenseSummary[];
   nextCursor: { createdAt: string; id: string } | null;
@@ -130,16 +117,6 @@ interface ExpensePageWire {
 interface PageCursorWire {
   createdAt: string;
   id: string | number;
-}
-
-interface Conversation {
-  messages: ChatMessage[];
-  messageCursor: PageCursorWire | null;
-  messagesComplete: boolean;
-  events: GroupEvent[];
-  eventCursor: PageCursorWire | null;
-  eventsComplete: boolean;
-  readWatermark: { lastReadAt: string; lastReadMessageId: string } | null;
 }
 
 type RpcResult<T> = {
@@ -183,17 +160,6 @@ const ME_KEYS = [
 
 const EXPENSE_DETAIL_KEYS = ["expense", "current", "versions", "participants", "group"];
 
-const CHAT_MESSAGE_KEYS = [
-  "id",
-  "clientId",
-  "groupId",
-  "senderId",
-  "content",
-  "erased",
-  "createdAt",
-  "sender",
-];
-
 const PUBLIC_TABLES = [
   "users",
   "groups",
@@ -211,6 +177,8 @@ const PUBLIC_TABLES = [
   "rate_limit_counters",
   "vendor_charges",
 ] as const;
+
+type ConversationArgs = Database["public"]["Functions"]["get_ledger_conversation"]["Args"];
 
 describe.skipIf(!isIntegrationTestReady)("ledger read RPCs — integration", () => {
   let userA!: TestUser;
@@ -287,11 +255,25 @@ describe.skipIf(!isIntegrationTestReady)("ledger read RPCs — integration", () 
     expect(detail.versions).toHaveLength(1);
   });
 
-  it("get_conversation returns a newest-first envelope with the exact keys", async () => {
-    const conv = await rpcOk<Conversation>(
+  it("get_ledger_conversation returns a newest-first envelope with the exact keys", async () => {
+    const keyed = await createKeyedGroup({ owner: userA, accepted: [userB] });
+    const expense = lunchExpense(keyed, [userA.id, userB.id]);
+    await (await createE2eeActor(userA)).createExpense(expense);
+    await rpcOk<ChatMessage>(authenticateAs(userA), "send_message", {
+      p_client_id: crypto.randomUUID(),
+      p_group_id: keyed,
+      p_content: MSG_A,
+    });
+    await rpcOk<ChatMessage>(authenticateAs(userB), "send_message", {
+      p_client_id: crypto.randomUUID(),
+      p_group_id: keyed,
+      p_content: MSG_B,
+    });
+    const conv = await rpcDecoded(
       authenticateAs(userB),
-      "get_conversation",
-      { p_group_id: g1, p_limit: 50 },
+      "get_ledger_conversation",
+      { p_group_id: keyed, p_limit: 50 },
+      decodeLedgerConversation,
     );
     expect(Object.keys(conv).sort()).toEqual(
       [
@@ -304,38 +286,41 @@ describe.skipIf(!isIntegrationTestReady)("ledger read RPCs — integration", () 
         "readWatermark",
       ].sort(),
     );
-    expect(conv.messages).toHaveLength(2);
-    expect(Object.keys(conv.messages[0]!).sort()).toEqual([...CHAT_MESSAGE_KEYS].sort());
-    expect(conv.messages[0]!.content).toBe(MSG_B);
-    expect(conv.messages[1]!.content).toBe(MSG_A);
+    expect(conv.messages.map((message) => message.content)).toEqual([MSG_B, MSG_A]);
     expect(conv.messagesComplete).toBe(true);
     expect(conv.messageCursor).toBeNull();
-
-    const expenseCreated = conv.events.find((e) => e.kind === "expense_created");
-    if (!expenseCreated) throw new Error("expense_created event missing");
-    expect(expenseCreated.expenseTitle).toBe(EXPENSE_TITLE);
+    expect(conv.events.map((event) => event.kind)).toEqual([
+      "expense_created",
+      "member_joined",
+      "member_invited",
+    ]);
+    const expenseCreated = conv.events[0]!;
+    expect(expenseCreated.expenseId).toBe(expense.expenseId);
+    expect(expenseCreated.payload).toEqual({});
+    expect(expenseCreated.ledgerPosition?.versionNo).toBe(1);
   });
 
-  it("get_conversation applies a strict (created_at, id) message boundary", async () => {
-    const page = await rpcOk<Conversation>(
+  it("get_ledger_conversation applies a strict (created_at, id) message boundary", async () => {
+    const page = await rpcDecoded(
       authenticateAs(userB),
-      "get_conversation",
+      "get_ledger_conversation",
       {
         p_group_id: g1,
         p_message_before_created_at: msgA.createdAt,
         p_message_before_id: msgA.id,
         p_limit: 50,
       },
+      decodeLedgerConversation,
     );
     // msgA is the oldest message, and the boundary is strict.
     expect(page.messages).toHaveLength(0);
     expect(page.messagesComplete).toBe(true);
   });
 
-  it("get_conversation rejects outsiders, half cursors and out-of-range limits", async () => {
+  it("get_ledger_conversation rejects outsiders, half cursors and out-of-range limits", async () => {
     expect(
       await expectRpcError(
-        authenticateAs(userX).rpc("get_conversation", { p_group_id: g1, p_limit: 50 }),
+        authenticateAs(userX).rpc("get_ledger_conversation", { p_group_id: g1, p_limit: 50 }),
       ),
     ).toBe("not_a_member");
 
@@ -346,25 +331,28 @@ describe.skipIf(!isIntegrationTestReady)("ledger read RPCs — integration", () 
       { p_group_id: g1, p_event_before_id: 1 },
     ]) {
       expect(
-        await expectRpcError(authenticateAs(userB).rpc("get_conversation", args)),
+        await expectRpcError(authenticateAs(userB).rpc("get_ledger_conversation", args)),
       ).toBe("invalid_argument");
     }
 
     for (const limit of [0, 101]) {
       expect(
         await expectRpcError(
-          authenticateAs(userB).rpc("get_conversation", { p_group_id: g1, p_limit: limit }),
+          authenticateAs(userB).rpc("get_ledger_conversation", { p_group_id: g1, p_limit: limit }),
         ),
       ).toBe("invalid_argument");
     }
   });
 
-  it("get_conversation echoes the caller's own read watermark", async () => {
-    const withoutReceipt = await rpcOk<Conversation>(
-      authenticateAs(userB),
-      "get_conversation",
-      { p_group_id: g1, p_limit: 50 },
-    );
+  it("get_ledger_conversation echoes the caller's own read watermark", async () => {
+    const conversationOf = (user: TestUser) =>
+      rpcDecoded(
+        authenticateAs(user),
+        "get_ledger_conversation",
+        { p_group_id: g1, p_limit: 50 },
+        decodeLedgerConversation,
+      );
+    const withoutReceipt = await conversationOf(userB);
     expect(withoutReceipt.readWatermark).toBeNull();
 
     const { error } = await rpc(authenticateAs(userB), "mark_read", {
@@ -373,27 +361,20 @@ describe.skipIf(!isIntegrationTestReady)("ledger read RPCs — integration", () 
     });
     expect(error).toBeNull();
 
-    const afterReceipt = await rpcOk<Conversation>(
-      authenticateAs(userB),
-      "get_conversation",
-      { p_group_id: g1, p_limit: 50 },
-    );
+    const afterReceipt = await conversationOf(userB);
     expect(afterReceipt.readWatermark?.lastReadMessageId).toBe(msgA.id);
 
     // The watermark is per caller: A's receipt must not leak into B's envelope.
-    const forA = await rpcOk<Conversation>(
-      authenticateAs(userA),
-      "get_conversation",
-      { p_group_id: g1, p_limit: 50 },
-    );
+    const forA = await conversationOf(userA);
     expect(forA.readWatermark?.lastReadMessageId).not.toBe(msgA.id);
   });
 
-  it("get_activity merges events from both groups with ids strictly descending", async () => {
-    const events = await rpcOk<GroupEvent[]>(
+  it("get_ledger_activity merges events from both groups with ids strictly descending", async () => {
+    const events = await rpcDecoded(
       authenticateAs(userA),
-      "get_activity",
-      { p_before_id: null, p_limit: 50 },
+      "get_ledger_activity",
+      { p_before_id: Number.MAX_SAFE_INTEGER, p_limit: 50 },
+      decodeLedgerEvents,
     );
     expect(events.length).toBeGreaterThanOrEqual(2);
     for (let i = 1; i < events.length; i++) {
@@ -513,10 +494,11 @@ describe.skipIf(!isIntegrationTestReady)("ledger read RPCs — integration", () 
     });
     expect(second.id).toBe(first.id);
 
-    const conv = await rpcOk<Conversation>(
+    const conv = await rpcDecoded(
       authenticateAs(userA),
-      "get_conversation",
+      "get_ledger_conversation",
       { p_group_id: g1, p_limit: 50 },
+      decodeLedgerConversation,
     );
     // 2 fixture messages + 1 idempotent message = 3 messages total
     expect(conv.messages).toHaveLength(3);
@@ -593,10 +575,11 @@ describe.skipIf(!isIntegrationTestReady)("ledger read RPCs — integration", () 
         args.p_message_before_created_at = cursor.createdAt;
         args.p_message_before_id = cursor.id;
       }
-      const conv: Conversation = await rpcOk<Conversation>(
+      const conv = await rpcDecoded(
         authenticateAs(userA),
-        "get_conversation",
-        args,
+        "get_ledger_conversation",
+        args as ConversationArgs,
+        decodeLedgerConversation,
       );
       seen.push(...conv.messages.map((m) => m.id));
       cursor = conv.messageCursor;
@@ -613,53 +596,26 @@ describe.skipIf(!isIntegrationTestReady)("ledger read RPCs — integration", () 
   });
 
   it("walks every event exactly once when several share a created_at", async () => {
-    // A dedicated group keeps the shared-timestamp events away from the
-    // other tests' fixtures.
-    const eventGroup = await createGroupWithMembers(userA, [userB], "Eventos");
-    await createExpense(userA, {
-      groupId: eventGroup,
-      title: "Evento 1",
-      totalCents: 2000,
-      payload: equalSplitPayload([userA.id, userB.id], 2000),
-    });
-    await createExpense(userA, {
-      groupId: eventGroup,
-      title: "Evento 2",
-      totalCents: 1000,
-      payload: equalSplitPayload([userA.id, userB.id], 1000),
-    });
+    // A keyed group keeps the shared-timestamp events away from the other
+    // tests' fixtures, and every write goes through the signed ledger path.
+    const eventGroup = await createKeyedGroup({ owner: userA, accepted: [userB], name: "Eventos" });
+    const actorA = await createE2eeActor(userA);
+    const actorB = await createE2eeActor(userB);
+    await actorA.createExpense(lunchExpense(eventGroup, [userA.id, userB.id]));
+    await actorA.createExpense(lunchExpense(eventGroup, [userA.id, userB.id]));
     // B owes A for the first expense, so B can settle part of the debt.
-    const settlement = await rpcOk<{ settlementId: string }>(
-      authenticateAs(userB),
-      "record_settlement",
-      {
-        p_operation_id: crypto.randomUUID(),
-        p_group_id: eventGroup,
-        p_from_user_id: userB.id,
-        p_to_user_id: userA.id,
-        p_amount_cents: 800,
-      },
+    await actorB.recordSettlement(
+      payment({ groupId: eventGroup, fromId: userB.id, toUserId: userA.id, amountCents: 800 }),
     );
-    expect(settlement.settlementId).toBeTruthy();
-    const third = await createExpense(userA, {
+    const thirdExpense = lunchExpense(eventGroup, [userA.id, userB.id]);
+    await actorA.createExpense(thirdExpense);
+    await actorA.editExpense({
+      expenseId: thirdExpense.expenseId,
       groupId: eventGroup,
-      title: "Evento 3",
-      totalCents: 4000,
-      payload: equalSplitPayload([userA.id, userB.id], 4000),
+      expectedVersionNo: 1,
+      header: { ...thirdExpense.header, title: "Evento 3 editado" },
+      payload: thirdExpense.payload,
     });
-    const edited = await rpcOk<{ eventId: number }>(authenticateAs(userA), "edit_expense", {
-      p_expense_id: third.expenseId,
-      p_expected_version_no: third.versionNo,
-      p_occurred_on: "2026-02-01",
-      p_title: "Evento 3 editado",
-      p_merchant_name: null,
-      p_expense_type: "single_amount",
-      p_total_cents: 5000,
-      p_service_fee_bps: 0,
-      p_fixed_fee_cents: 0,
-      p_payload: equalSplitPayload([userA.id, userB.id], 5000),
-    });
-    expect(edited.eventId).toBeGreaterThan(0);
 
     // Messages ride along in the same walk: their cursor pairing must stay
     // intact while the event cursor advances through its own ties.
@@ -680,20 +636,33 @@ describe.skipIf(!isIntegrationTestReady)("ledger read RPCs — integration", () 
       ),
     );
 
-    const expectedEvents = await withPg(async (pg) => {
-      const result = await pg.query<{ id: string }>(
-        "select id::text from group_events where group_id = $1 order by created_at desc, id desc",
-        [eventGroup],
-      );
-      return result.rows.map((row) => row.id);
-    });
-    const expectedMessages = await withPg(async (pg) => {
-      const result = await pg.query<{ id: string }>(
-        "select id::text from chat_messages where group_id = $1 order by created_at desc, id desc",
-        [eventGroup],
-      );
-      return result.rows.map((row) => row.id);
-    });
+    // The viewer's full read is the oracle for both streams' order.
+    const full = await rpcDecoded(
+      authenticateAs(userA),
+      "get_ledger_conversation",
+      { p_group_id: eventGroup, p_limit: 100 },
+      decodeLedgerConversation,
+    );
+    const expectedEvents = full.events.map((event) => String(event.id));
+    const expectedMessages = full.messages.map((message) => message.id);
+    expect(expectedEvents).toHaveLength(7);
+    expect(expectedMessages).toHaveLength(5);
+    expect(full.events.map((event) => event.kind)).toEqual([
+      "expense_edited",
+      "expense_created",
+      "settlement_recorded",
+      "expense_created",
+      "expense_created",
+      "member_joined",
+      "member_invited",
+    ]);
+    expect(full.messages.map((message) => message.content)).toEqual([
+      "evento mensagem 4",
+      "evento mensagem 3",
+      "evento mensagem 2",
+      "evento mensagem 1",
+      "evento mensagem 0",
+    ]);
 
     const seenEvents: string[] = [];
     const seenMessages: string[] = [];
@@ -713,7 +682,12 @@ describe.skipIf(!isIntegrationTestReady)("ledger read RPCs — integration", () 
         args.p_event_before_created_at = eventCursor.createdAt;
         args.p_event_before_id = eventCursor.id;
       }
-      const conv = await rpcOk<Conversation>(authenticateAs(userA), "get_conversation", args);
+      const conv = await rpcDecoded(
+        authenticateAs(userA),
+        "get_ledger_conversation",
+        args as ConversationArgs,
+        decodeLedgerConversation,
+      );
       // A completed stream answers with its first page again (its cursor is
       // null), so its rows are frozen once its complete flag flips.
       if (!messagesComplete) {
@@ -742,40 +716,35 @@ describe.skipIf(!isIntegrationTestReady)("ledger read RPCs — integration", () 
     // three and the walk keeps going for the events alone.
     expect(pages).toBe(4);
 
-    // get_activity pages by event id alone: its typed arg set is only
-    // { p_before_id, p_limit } — a timestamp cursor cannot even compile —
-    // so exercising the walk through the typed client proves the shape.
-    // p_before_id is a required argument, so the first page starts above the
-    // newest known id instead of relying on an absent cursor.
-    const expectedActivity = await withPg(async (pg) => {
-      const result = await pg.query<{ id: string }>(
-        "select ev.id::text from group_events ev " +
-          "where ev.group_id in " +
-          "(select gm.group_id from group_members gm where gm.user_id = $1 and gm.status = 'accepted') " +
-          "order by ev.id desc",
-        [userA.id],
+    // p_before_id is required, so the first page starts above the newest known id.
+    const expectedActivity = await rpcDecoded(
+      authenticateAs(userA),
+      "get_ledger_activity",
+      { p_before_id: Number.MAX_SAFE_INTEGER, p_limit: 200 },
+      decodeLedgerEvents,
+    );
+    const walked: { id: number; groupId: string }[] = [];
+    let beforeId = Number.MAX_SAFE_INTEGER;
+    for (;;) {
+      const page = await rpcDecoded(
+        authenticateAs(userA),
+        "get_ledger_activity",
+        { p_before_id: beforeId, p_limit: 2 },
+        decodeLedgerEvents,
       );
-      return result.rows.map((row) => row.id);
-    });
-    const seenActivity: string[] = [];
-    if (expectedActivity.length > 0) {
-      let beforeId = Number(expectedActivity[0]) + 1;
-      for (;;) {
-        const page = await rpcOk<GroupEvent[]>(
-          authenticateAs(userA),
-          "get_activity",
-          { p_before_id: beforeId, p_limit: 2 },
-        );
-        if (page.length === 0) break;
-        for (const event of page) {
-          expect(seenActivity).not.toContain(String(event.id));
-          seenActivity.push(String(event.id));
-        }
-        if (page.length < 2) break;
-        beforeId = page[page.length - 1]!.id;
+      if (page.length === 0) break;
+      for (const event of page) {
+        expect(walked.some((seen) => seen.id === event.id)).toBe(false);
+        walked.push({ id: event.id, groupId: event.groupId });
       }
+      if (page.length < 2) break;
+      beforeId = page[page.length - 1]!.id;
     }
-    expect(seenActivity).toEqual(expectedActivity);
+    // The oracle is capped at the newest 200 events, so compare prefix-for-prefix.
+    expect(walked.slice(0, expectedActivity.length).map((event) => event.id)).toEqual(
+      expectedActivity.map((event) => event.id),
+    );
+    expect(walked.filter((event) => event.groupId === eventGroup)).toHaveLength(7);
   });
   it("validates incoming read watermarks and preserves tuple order", async () => {
     expect(
@@ -826,14 +795,13 @@ describe.skipIf(!isIntegrationTestReady)("ledger read RPCs — integration", () 
 
     await mark(newer.id);
     await mark(older.id);
-    const receiptAfterOlder = await withPg(async (pg) => {
-      const result = await pg.query<{ last_read_message_id: string }>(
-        "select last_read_message_id from conversation_reads where user_id = $1 and group_id = $2",
-        [userA.id, g1],
-      );
-      return result.rows[0]?.last_read_message_id;
-    });
-    expect(receiptAfterOlder).toBe(newer.id);
+    const receiptAfterOlder = await rpcDecoded(
+      authenticateAs(userA),
+      "get_ledger_conversation",
+      { p_group_id: g1, p_limit: 50 },
+      decodeLedgerConversation,
+    );
+    expect(receiptAfterOlder.readWatermark?.lastReadMessageId).toBe(newer.id);
 
     const equalOne = await rpcOk<ChatMessage>(authenticateAs(userB), "send_message", {
       p_client_id: crypto.randomUUID(),
@@ -866,14 +834,13 @@ describe.skipIf(!isIntegrationTestReady)("ledger read RPCs — integration", () 
       equalOne.id > equalTwo.id ? [equalOne.id, equalTwo.id] : [equalTwo.id, equalOne.id];
     await mark(highId);
     await mark(lowId);
-    const receiptAfterEqualTimestamp = await withPg(async (pg) => {
-      const result = await pg.query<{ last_read_message_id: string }>(
-        "select last_read_message_id from conversation_reads where user_id = $1 and group_id = $2",
-        [userA.id, g1],
-      );
-      return result.rows[0]?.last_read_message_id;
-    });
-    expect(receiptAfterEqualTimestamp).toBe(highId);
+    const receiptAfterEqualTimestamp = await rpcDecoded(
+      authenticateAs(userA),
+      "get_ledger_conversation",
+      { p_group_id: g1, p_limit: 50 },
+      decodeLedgerConversation,
+    );
+    expect(receiptAfterEqualTimestamp.readWatermark?.lastReadMessageId).toBe(highId);
 
     const concurrent = await Promise.all([
       rpcOk<ChatMessage>(authenticateAs(userA), "send_message", {
@@ -887,15 +854,17 @@ describe.skipIf(!isIntegrationTestReady)("ledger read RPCs — integration", () 
         p_content: "concurrent B",
       }),
     ]);
-    const storedConcurrent = await withPg(async (pg) => {
-      const result = await pg.query<{ id: string; created_at: string }>(
-        "select id, created_at::text from chat_messages where id = any($1::uuid[]) order by created_at, id",
-        [concurrent.map((message) => message.id)],
-      );
-      return result.rows;
-    });
+    const afterConcurrent = await rpcDecoded(
+      authenticateAs(userA),
+      "get_ledger_conversation",
+      { p_group_id: g1, p_limit: 100 },
+      decodeLedgerConversation,
+    );
+    const storedConcurrent = afterConcurrent.messages.filter((message) =>
+      concurrent.some((sent) => sent.id === message.id),
+    );
     expect(storedConcurrent).toHaveLength(2);
-    expect(storedConcurrent[0]?.created_at).not.toBe(storedConcurrent[1]?.created_at);
+    expect(storedConcurrent[0]?.createdAt).not.toBe(storedConcurrent[1]?.createdAt);
   });
 
 });
