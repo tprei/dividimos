@@ -30,7 +30,6 @@ import { isIntegrationTestReady } from "@/test/integration-setup";
 import { assertLedgerInvariantsAfterEach } from "@/test/ledger-invariants";
 import { decodeMutationAck } from "@/lib/ledger/decode";
 import { decodeGroupLedgerMetadata } from "@/lib/ledger/decode-group-overview";
-import { decodeExpenseDetail } from "@/lib/ledger/decode-expense";
 import { decodeContentV1, decodeMoneyV1, encodeContentV1 } from "@/lib/ledger/facts/codec";
 import { expenseDetailOf, expenseHealthOf, expenseSummariesOf } from "@/lib/ledger/facts/projection";
 import type { MoneyV1 } from "@/lib/ledger/facts/types";
@@ -1149,12 +1148,6 @@ describe("P7 decline keeps bills and shares untouched", () => {
     });
   }
 
-  async function expenseDetail(client: SupabaseClient, expenseId: string) {
-    const detailRpc = await callRpc(client, "get_expense", { p_expense_id: expenseId });
-    expect(detailRpc.error).toBeNull();
-    return decodeRpcData("get_expense", detailRpc.data, decodeExpenseDetail);
-  }
-
   const userNet = (
     balances: Array<{ kind: string; participant_id: string; net_cents: number }>, userId: string,
   ) => balances.find((row) => row.kind === "user" && row.participant_id === userId)?.net_cents;
@@ -1200,12 +1193,6 @@ describe("P7 decline keeps bills and shares untouched", () => {
     expect(userNet(balances, accepted.id)).toBe(-10000);
     expect(userNet(balances, invitee.id)).toBe(-10000);
     expect(balances.some((entry) => entry.kind === "guest")).toBe(false);
-
-    const detail = await expenseDetail(ownerClient, expenseId);
-    expect(detail.expense.status).toBe("active");
-    expect(detail.expense.currentVersionNo).toBe(1);
-    expect(detail.current.versionNo).toBe(1);
-    expect(detail.current.payload.participants[2]).toEqual({ kind: "user", userId: invitee.id });
 
     const { error: inviteErr } = await ownerClient.rpc("invite_member", {
       p_group_id: groupId,
@@ -1580,10 +1567,10 @@ describe("P7 decline keeps bills and shares untouched", () => {
     });
     expect(declineErr).toBeNull();
 
-    const detail = await expenseDetail(ownerClient, expenseId);
-    expect(detail.expense.status).toBe("active");
-    expect(detail.expense.currentVersionNo).toBe(1);
-    const currentPayload = detail.current.payload;
+    const declined = await declineState(expenseId);
+    expect(declined.expense.status).toBe("active");
+    expect(declined.expense.current_version_no).toBe(1);
+    const currentPayload = equalSplitPayload([owner.id, invitee.id], 2000);
 
     const shareChangeErr = await expectRpcError(
       callRpc(
@@ -1626,6 +1613,7 @@ describe.skipIf(!isIntegrationTestReady)("signed expense history after decline",
     expect((await invited.client.rpc("decline_invitation", { p_group_id: groupId })).error).toBeNull();
     const after = await observer.history(input.expenseId);
     expect(after).toEqual(before);
+    expect(after.versions[0]?.money?.participants[2]).toEqual({ kind: "user", userId: invitee.id });
     const state = await observer.sync(groupId);
     expect(state.members.get(invitee.id)).toBe("departed");
     expect(state.expenses.get(input.expenseId)?.current).toMatchObject({ lifecycle: "active", versionNo: 1 });
@@ -1699,6 +1687,21 @@ describe.skipIf(!isIntegrationTestReady)("signed expense history after decline",
       ["active", "deleted", "active"].map((lifecycle) => [lifecycle, deleted.versions[0]?.moneyJson]),
     );
     await expectNets([author, observer, invited], groupId, [[owner.id, 1000], [invitee.id, -1000]]);
+  });
+
+  it("accepts a same-payload edit of a declined bill after rotation while the decliner's share stays frozen", async () => {
+    const [owner, invitee] = await createTestUsers(2);
+    const [author, invited] = await Promise.all([owner, invitee].map(createE2eeActor));
+    const groupId = await createKeyedGroup({ owner, accepted: [], invited: [invitee] });
+    const input = newExpense(groupId, [owner.id, invitee.id], 2000);
+    await author.createExpense(input);
+    expect((await invited.client.rpc("decline_invitation", { p_group_id: groupId })).error).toBeNull();
+    await author.rotate(groupId);
+    const unfrozen = { ...editOf(input, 1), payload: { ...input.payload, shares: [1500, 500] } };
+    await expect(author.editExpense(unfrozen)).rejects.toMatchObject({ code: "former_member_balance" });
+    expect((await author.editExpense(editOf(input, 1))).versionNo).toBe(2);
+    expect((await author.sync(groupId)).expenses.get(input.expenseId)?.current).toMatchObject({ lifecycle: "active", versionNo: 2 });
+    await expectNets([author], groupId, [[owner.id, 1000], [invitee.id, -1000]]);
   });
 });
 
