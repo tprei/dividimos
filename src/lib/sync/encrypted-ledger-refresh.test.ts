@@ -5,14 +5,16 @@ import { foldGroupLedger } from "@/lib/ledger/facts/fold";
 import type {
   ContentV1, DecryptedExpenseVersion, DecryptedFact, DecryptedGuestClaim, MoneyV1,
 } from "@/lib/ledger/facts/types";
-import { expenseReadKey, groupReadKey, settlementReadKey, useAppStore } from "@/stores/app-store";
+import {
+  conversationReadKey, expensePageReadKey, expenseReadKey, groupReadKey, settlementReadKey, useAppStore,
+} from "@/stores/app-store";
 import type {
   GroupLedgerMetadata, GroupMember, LedgerEvent, LedgerExpenseContext, LedgerPosition, Me, MemberStatus,
 } from "@/types/ledger";
 import { getAuthGeneration, rpc } from "./client";
 import {
-  loadLedgerActivity, loadLedgerConversation, publishLedgerOverlay, refreshLedgerExpense, refreshLedgerProjection,
-  refreshLedgerSettlement, refreshLockedLedgers, requireReadyLedger, syncVisibleLedgers,
+  fenceDroppedGroupReads, loadLedgerActivity, loadLedgerConversation, publishLedgerOverlay, refreshLedgerExpense,
+  refreshLedgerProjection, refreshLedgerSettlement, refreshLockedLedgers, requireReadyLedger, syncVisibleLedgers,
 } from "./encrypted-ledger-refresh";
 import { LedgerError } from "./errors";
 import { currentEpochKey, requestKeyringSync } from "./keys";
@@ -416,6 +418,54 @@ describe("pending facts", () => {
     expect(state.expenses[COFFEE]).toBeUndefined();
     expect(state.expenseHealth[COFFEE]).toBeUndefined();
     expect(state.expenseLists[GROUP]?.ids).toEqual([EXPENSE]);
+  });
+});
+
+describe("dropped groups", () => {
+  it("keeps a group out of the store when a read in flight across its drop resolves", async () => {
+    useAppStore.getState().applyLedgerMetadata([metadata(GROUP)]);
+    const meta = Promise.withResolvers<GroupLedgerMetadata>();
+    vi.mocked(rpc).mockImplementation(async () => meta.promise);
+
+    const refresh = refreshLedgerProjection(GROUP);
+    await vi.waitFor(() => expect(syncGroupLedger).toHaveBeenCalledWith(GROUP));
+    useAppStore.getState().setResourceRead(conversationReadKey(GROUP), { status: "ready" });
+    useAppStore.getState().setResourceRead(expensePageReadKey(GROUP), { status: "ready" });
+    const previous = useAppStore.getState();
+    expect(previous.reads[groupReadKey(GROUP)]).toEqual({ status: "loading" });
+    useAppStore.getState().applyLedgerBootstrap({ me, groups: [], serverTime: AT }, [GROUP]);
+    fenceDroppedGroupReads([GROUP], previous);
+    meta.resolve(metadata(GROUP));
+    await refresh;
+
+    const state = useAppStore.getState();
+    expect(state.groups[GROUP]).toBeUndefined();
+    expect(state.ledgerRead[GROUP]).toBeUndefined();
+    expect(state.expenseLists[GROUP]).toBeUndefined();
+    expect(state.groupOrder).not.toContain(GROUP);
+    expect(state.reads[groupReadKey(GROUP)]).toBeUndefined();
+    expect(state.reads[conversationReadKey(GROUP)]).toBeUndefined();
+    expect(state.reads[expensePageReadKey(GROUP)]).toBeUndefined();
+  });
+
+  it("keeps a group out of the store when an overlay paused across its drop resumes", async () => {
+    await refreshLedgerProjection(GROUP);
+    vi.mocked(loadContents).mockClear();
+    const contents = Promise.withResolvers<Map<string, Map<number, ContentV1>>>();
+    vi.mocked(loadContents).mockReturnValueOnce(contents.promise);
+    vi.mocked(loadGroupLedger).mockResolvedValueOnce(ledgerOf(GROUP));
+
+    const overlay = publishLedgerOverlay(GROUP, 1);
+    await vi.waitFor(() => expect(loadContents).toHaveBeenCalledTimes(1));
+    const previous = useAppStore.getState();
+    expect(previous.reads[groupReadKey(GROUP)]).toEqual({ status: "ready" });
+    useAppStore.getState().applyLedgerBootstrap({ me, groups: [], serverTime: AT }, [GROUP]);
+    fenceDroppedGroupReads([GROUP], previous);
+    contents.resolve(new Map());
+    await overlay;
+
+    expect(useAppStore.getState().groups[GROUP]).toBeUndefined();
+    expect(useAppStore.getState().reads[groupReadKey(GROUP)]).toBeUndefined();
   });
 });
 

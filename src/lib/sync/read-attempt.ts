@@ -41,6 +41,13 @@ export function isCurrentRead(key: string, attempt: ReadAttempt): boolean {
   );
 }
 
+/** Retires the read in flight for `key` so its response never publishes; no-op when nothing is in flight. */
+export function fenceRead(key: string): void {
+  const previous = readGenerations.get(key);
+  if (previous === undefined) return;
+  readGenerations.set(key, { ...previous, generation: previous.generation + 1 });
+}
+
 export function currentReadAttempt(key: string): ReadAttempt | undefined {
   return readGenerations.get(key);
 }

@@ -5,11 +5,11 @@ import { decodeInviteLink, decodeMutationAck } from "../src/lib/ledger/decode";
 import { decodeGroupLedgerMetadata } from "../src/lib/ledger/decode-group-overview";
 import { expenseDetailOf, type LedgerVersionRow } from "../src/lib/ledger/facts/projection";
 import { decodeGroupKeyringState } from "../src/lib/sync/keyring-wire";
-import type { SettlementAppendAck } from "../src/lib/sync/ledger-append-args";
+import type { ExpenseAppendAck, SettlementAppendAck } from "../src/lib/sync/ledger-append-args";
 import { ledgerProfiles } from "../src/lib/sync/ledger-projection";
 import { decodeLedgerExpenseContext } from "../src/lib/sync/ledger-wire";
 import type { AppendNewExpenseInput, AppendSettlementInput } from "../src/lib/sync/ledger-write";
-import { openE2eeActor, type ActorProjection, type E2eeActor } from "../src/test/e2ee-actor";
+import { openE2eeActor, type ActorProjection, type E2eeActor, type RoomVersionInput } from "../src/test/e2ee-actor";
 import { prepareActorClaim } from "../src/test/e2ee-actor-claim";
 import { epochProofArgs } from "../src/test/e2ee-actor-keyring";
 import { actorRpcValue } from "../src/test/e2ee-actor-rpc";
@@ -125,6 +125,11 @@ export class EncryptedSeedLedger {
 
   async createExpense(actorId: string, input: AppendNewExpenseInput) {
     return (await this.actor(actorId)).createExpense(input);
+  }
+
+  async editRoomExpense(actorId: string, input: RoomVersionInput): Promise<ExpenseAppendAck> {
+    const write = await (await this.actor(actorId)).prepareRoomVersion(input);
+    return write.send();
   }
 
   async ledgerProjection(actorId: string, groupId: string): Promise<ActorProjection> {

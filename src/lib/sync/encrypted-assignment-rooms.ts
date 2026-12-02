@@ -8,7 +8,7 @@ import {
 } from "@/lib/e2ee/room-key";
 import {
   decodeAssignmentRoomLedgerCompletion, decodeAssignmentRoomLedgerGuestRedeem,
-  decodeAssignmentRoomView, decodeFinalizeAssignmentRoomResult, decodeRoomFinalizationParticipants,
+  decodeAssignmentRoomView, decodeFinalizeAssignmentRoomResult, decodeRoomFinalizationParticipants, type RoomFinalizationParticipant,
 } from "@/lib/ledger/decode-assignment-room";
 import { encodeMoneyV1 } from "@/lib/ledger/facts/codec";
 import { sealExpenseVersion } from "@/lib/ledger/facts/envelope";
@@ -160,6 +160,11 @@ async function replayFinalization(view: HostRoomView, auth: number): Promise<Fin
   return { room: view, ack: { groupId, expenseId, versionNo: 1, ledgerVersion: first.seq, eventId: null } };
 }
 
+export function readRoomFinalizationRoutes(roomId: string, expectedRevision: number): Promise<RoomFinalizationParticipant[]> {
+  return rpc("get_room_finalization_participants", { p_room_id: roomId, p_expected_revision: expectedRevision },
+    decodeRoomFinalizationParticipants);
+}
+
 export async function finalizeAssignmentRoom(input: FinalizeAssignmentRoomInput): Promise<FinalizeAssignmentRoomOutput> {
   const auth = getAuthGeneration();
   const { roomId } = input;
@@ -173,7 +178,7 @@ export async function finalizeAssignmentRoom(input: FinalizeAssignmentRoomInput)
   const groupId = target.kind === "existing" ? target.groupId : crypto.randomUUID();
   const attempt = useAssignmentRoomStore.getState().capture(roomId);
   const [routes, roomKey] = await Promise.all([
-    rpc("get_room_finalization_participants", { p_room_id: roomId, p_expected_revision: input.expectedRevision }, decodeRoomFinalizationParticipants),
+    readRoomFinalizationRoutes(roomId, input.expectedRevision),
     readRoomKey(roomId, "host"),
   ]);
   const plan = planRoomFinalize(view, routes, input.payload.payers);
