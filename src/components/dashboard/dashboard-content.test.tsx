@@ -2,9 +2,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { ScreenRefreshContext } from "@/components/shared/screen-header-actions";
 import type { HostedAssignmentRoom, OpenAssignmentRoom } from "@/types/assignment-room";
-import type { GroupSnapshot, LedgerReadStatus, Me } from "@/types/ledger";
-import { useAppStore } from "@/stores/app-store";
+import type { GroupSnapshot, LedgerReadStatus, Me, OwnPixStatus } from "@/types/ledger";
+import { useAppStore, type AppState } from "@/stores/app-store";
 import { LedgerError } from "@/lib/sync/errors";
+import type * as PixModule from "@/lib/sync/pix";
 
 
 const mutations = vi.hoisted(() => ({
@@ -54,6 +55,15 @@ vi.mock("@/components/dashboard/quick-charge-modal", () => ({
   },
 }));
 
+const ownPixOverride = vi.hoisted(() => ({ current: null as OwnPixStatus | null }));
+vi.mock("@/lib/sync/pix", async (importOriginal) => {
+  const actual = await importOriginal<typeof PixModule>();
+  return {
+    ...actual,
+    selectOwnPix: (state: AppState) => ownPixOverride.current ?? actual.selectOwnPix(state),
+  };
+});
+
 const passkeySupport = vi.hoisted(() => vi.fn<() => boolean>());
 vi.mock("@/lib/e2ee/passkey-prf", () => ({ supportsPasskeyBackup: passkeySupport }));
 const accountBackups = vi.hoisted(() => ({
@@ -87,6 +97,7 @@ vi.mock("@/lib/sync/client", () => ({
   }),
   getAuthGeneration: () => 1,
   advanceAuthGeneration: () => 1,
+  onAuthGenerationChange: () => () => {},
   rpc: vi.fn(),
 }));
 
@@ -263,6 +274,7 @@ describe("DashboardContent", () => {
     vi.clearAllMocks();
     pixProps.current = null;
     quickProps.current = null;
+    ownPixOverride.current = null;
     passkeySupport.mockReturnValue(true);
     accountBackups.listPasskeyBackups.mockResolvedValue([]);
     useAppStore.getState().reset();
@@ -728,26 +740,51 @@ describe("DashboardContent", () => {
     expect(screen.getByRole("button", { name: "Lembrete enviado" })).toBeDisabled();
   });
 
-  it("opens the missing-key dialog from Cobrar rápido without a Pix key", () => {
-    seedStore([
-      snapshot({
-        balances: [
-          { kind: "user", participantId: me.id, netCents: 5000 },
-          { kind: "user", participantId: carol.id, netCents: -5000 },
-        ],
-      }),
-    ]);
-    render(<DashboardContent />);
+  it.each([{ kind: "missing" }, { kind: "invalid" }] as const)(
+    "opens the missing-key dialog from Cobrar rápido when own Pix is $kind",
+    (status) => {
+      ownPixOverride.current = status;
+      seedStore([
+        snapshot({
+          balances: [
+            { kind: "user", participantId: me.id, netCents: 5000 },
+            { kind: "user", participantId: carol.id, netCents: -5000 },
+          ],
+        }),
+      ]);
+      render(<DashboardContent />);
 
-    const charge = screen.getByRole("button", { name: "Cobrar rápido" });
-    expect(charge).toBeEnabled();
-    fireEvent.click(charge);
+      const charge = screen.getByRole("button", { name: "Cobrar rápido" });
+      expect(charge).toBeEnabled();
+      fireEvent.click(charge);
 
-    expect(screen.getByText("Pra receber, você precisa de uma chave Pix.")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Cadastrar agora" })).toHaveAttribute("href", "/app/profile");
-    fireEvent.click(screen.getByRole("button", { name: "Fechar diálogo" }));
-    expect(screen.queryByText("Pra receber, você precisa de uma chave Pix.")).not.toBeInTheDocument();
-  });
+      expect(screen.getByText("Pra receber, você precisa de uma chave Pix.")).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "Cadastrar agora" })).toHaveAttribute("href", "/app/profile");
+      fireEvent.click(screen.getByRole("button", { name: "Fechar diálogo" }));
+      expect(screen.queryByText("Pra receber, você precisa de uma chave Pix.")).not.toBeInTheDocument();
+    },
+  );
+
+  it.each([{ kind: "loading" }, { kind: "ready", type: "email", hint: "a**@test.com" }] as const)(
+    "opens quick charge from Cobrar rápido when own Pix is $kind",
+    async (status) => {
+      ownPixOverride.current = status;
+      seedStore([
+        snapshot({
+          balances: [
+            { kind: "user", participantId: me.id, netCents: 5000 },
+            { kind: "user", participantId: carol.id, netCents: -5000 },
+          ],
+        }),
+      ]);
+      render(<DashboardContent />);
+
+      fireEvent.click(screen.getByRole("button", { name: "Cobrar rápido" }));
+
+      await waitFor(() => expect(quickProps.current?.open).toBe(true));
+      expect(screen.queryByText("Pra receber, você precisa de uma chave Pix.")).not.toBeInTheDocument();
+    },
+  );
 
   it("keeps guest rows free of Pix and nudge actions", () => {
     seedStore([

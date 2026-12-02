@@ -7,6 +7,8 @@ import { afterAll, beforeAll, vi } from "vitest";
 import { createClient } from "@supabase/supabase-js";
 import { Client } from "pg";
 
+vi.mock("server-only", () => ({}));
+
 const REALTIME_MESSAGE_PARTITIONS = `
 DO $$
 DECLARE
