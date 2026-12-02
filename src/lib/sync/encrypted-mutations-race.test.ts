@@ -750,4 +750,103 @@ describe("encrypted mutations under interleaved responses", () => {
     expect(vi.mocked(rpc).mock.calls).toHaveLength(0);
     expect(useAppStore.getState().groups[groupId]).toBe(loadedBySecond);
   });
+
+  it("removes only a refused create's overlay and keeps the confirmed expenses", async () => {
+    runSeq += 1;
+    const groupId = uuid(2, runSeq);
+    const expenseId = uuid(3, runSeq);
+    const draftId = uuid(5, runSeq);
+    const server = await seedServer({ groupId, expenseId });
+    await startSession(server);
+    server.rejectIds.add(draftId);
+
+    await expect(
+      createExpense({ groupId, clientId: draftId, header: headerFor(20_000), payload: payloadFor(20_000) }),
+    ).rejects.toMatchObject({ code: "network" });
+
+    await awaitProjectionRefreshes();
+    const expected = await foldServer(server);
+    expect(useAppStore.getState().expenses[draftId]).toBeUndefined();
+    expect(useAppStore.getState().expenses[expenseId]).toMatchObject({ versionNo: 1 });
+    expect(useAppStore.getState().groups[groupId]?.balances).toEqual(balancesOf(expected));
+    expect(optimisticLedgerState(expected)).toBe(expected);
+  });
+
+  it("keeps a newer retry's overlay when an earlier attempt with the same client id is refused", async () => {
+    runSeq += 1;
+    const groupId = uuid(2, runSeq);
+    const expenseId = uuid(3, runSeq);
+    const draftId = uuid(5, runSeq);
+    const server = await seedServer({ groupId, expenseId });
+    await startSession(server);
+    const firstHeld = Promise.withResolvers<void>();
+    const secondHeld = Promise.withResolvers<void>();
+    let attempts = 0;
+    bindServer(server, {
+      actorId: ME_ID,
+      onRpc: async (fn) => {
+        if (fn !== "append_expense_version") return;
+        attempts += 1;
+        if (attempts === 1) {
+          await firstHeld.promise;
+          throw new LedgerError("network");
+        }
+        await secondHeld.promise;
+      },
+    });
+
+    const first = createExpense({ groupId, clientId: draftId, header: headerFor(20_000), payload: payloadFor(20_000) });
+    await vi.waitUntil(() => attempts === 1);
+    const retry = createExpense({ groupId, clientId: draftId, header: headerFor(30_000), payload: payloadFor(30_000) });
+    await vi.waitUntil(() => attempts === 2);
+
+    firstHeld.resolve();
+    await expect(first).rejects.toMatchObject({ code: "network" });
+    await vi.waitUntil(() => useAppStore.getState().expenses[draftId]?.totalCents === 30_000);
+    secondHeld.resolve();
+    await expect(retry).resolves.toMatchObject({ versionNo: 1 });
+
+    await awaitProjectionRefreshes();
+    const expected = await foldServer(server);
+    expect(useAppStore.getState().expenses[draftId]).toMatchObject({ versionNo: 1, totalCents: 30_000 });
+    expect(optimisticLedgerState(expected)).toBe(expected);
+  });
+
+  it("keeps a projection published mid-flight when a refused create rolls back", async () => {
+    runSeq += 1;
+    const groupId = uuid(2, runSeq);
+    const expenseId = uuid(3, runSeq);
+    const draftId = uuid(5, runSeq);
+    const peerId = uuid(6, runSeq);
+    const server = await seedServer({ groupId, expenseId });
+    await startSession(server);
+    const held = Promise.withResolvers<void>();
+    let holdNext = true;
+    bindServer(server, {
+      actorId: ME_ID,
+      onRpc: async (fn) => {
+        if (fn !== "append_expense_version" || !holdNext) return;
+        holdNext = false;
+        await held.promise;
+        throw new LedgerError("network");
+      },
+    });
+
+    const refused = createExpense({ groupId, clientId: draftId, header: headerFor(20_000), payload: payloadFor(20_000) });
+    await vi.waitUntil(() => !holdNext);
+    await expect(
+      createExpense({ groupId, clientId: peerId, header: headerFor(40_000), payload: payloadFor(40_000) }),
+    ).resolves.toMatchObject({ versionNo: 1 });
+    await awaitProjectionRefreshes();
+
+    held.resolve();
+    await expect(refused).rejects.toMatchObject({ code: "network" });
+    await awaitProjectionRefreshes();
+    const expected = await foldServer(server);
+    expect(useAppStore.getState().expenses[draftId]).toBeUndefined();
+    expect(useAppStore.getState().expenses[peerId]).toMatchObject({ versionNo: 1, totalCents: 40_000 });
+    expect(useAppStore.getState().expenses[expenseId]).toMatchObject({ versionNo: 1 });
+    expect(useAppStore.getState().groups[groupId]?.balances).toEqual(balancesOf(expected));
+    expect(optimisticLedgerState(expected)).toBe(expected);
+  });
 });

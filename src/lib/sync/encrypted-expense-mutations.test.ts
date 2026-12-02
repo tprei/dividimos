@@ -127,4 +127,47 @@ describe("encrypted expense mutations", () => {
     await expect(restoreExpense(EXPENSE)).resolves.toMatchObject({ versionNo: 6, eventId: 52 });
     expect(notified).toEqual([{ eventId: 52 }]);
   });
+
+  it("does not reconcile a refused create once the account has changed", async () => {
+    vi.mocked(appendNewExpense).mockImplementationOnce(async () => {
+      vi.mocked(getAuthGeneration).mockReturnValue(2);
+      throw new LedgerError("unauthenticated");
+    });
+
+    await expect(createExpense({ groupId: GROUP, clientId: EXPENSE, header: HEADER, payload: PAYLOAD }))
+      .rejects.toMatchObject({ code: "unauthenticated" });
+    expect(refreshLedgerProjection).not.toHaveBeenCalled();
+    expect(notified).toEqual([]);
+  });
+
+  it("reports a stale edit, reconciles its group, and lets a fresh edit land", async () => {
+    useAppStore.getState().upsertExpense(summary(GROUP));
+    const before = useAppStore.getState().expenses[EXPENSE];
+    vi.mocked(appendExpenseEdit).mockRejectedValueOnce(new LedgerError("stale_version"));
+
+    await expect(editExpense({ expenseId: EXPENSE, expectedVersionNo: 2, header: HEADER, payload: PAYLOAD }))
+      .rejects.toMatchObject({ code: "stale_version" });
+    expect(useAppStore.getState().expenses[EXPENSE]).toBe(before);
+    expect(refreshLedgerProjection).toHaveBeenCalledWith(GROUP);
+    expect(notified).toEqual([]);
+
+    vi.mocked(appendExpenseEdit).mockResolvedValueOnce({ expenseId: EXPENSE, versionNo: 4, ledgerVersion: 9, eventId: 50 });
+    await expect(editExpense({ expenseId: EXPENSE, expectedVersionNo: 3, header: HEADER, payload: PAYLOAD }))
+      .resolves.toMatchObject({ versionNo: 4, eventId: 50 });
+    expect(refreshLedgerExpense).toHaveBeenCalledWith(EXPENSE);
+    expect(notified).toEqual([{ eventId: 50 }]);
+  });
+
+  it("reconciles only the refused write's group and keeps another group's entry", async () => {
+    vi.mocked(appendNewExpense).mockImplementationOnce(async () => {
+      useAppStore.getState().upsertExpense(summary(OTHER_GROUP));
+      throw new LedgerError("network");
+    });
+
+    await expect(createExpense({ groupId: GROUP, clientId: EXPENSE, header: HEADER, payload: PAYLOAD }))
+      .rejects.toMatchObject({ code: "network" });
+    expect(refreshLedgerProjection).toHaveBeenCalledTimes(1);
+    expect(refreshLedgerProjection).toHaveBeenCalledWith(GROUP);
+    expect(useAppStore.getState().expenses[EXPENSE]).toEqual(summary(OTHER_GROUP));
+  });
 });
