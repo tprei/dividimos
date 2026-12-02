@@ -4,6 +4,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import OnboardForm from "./onboard-form";
 import type { Me } from "@/types/ledger";
+import type { OnboardingSubmit } from "./types";
 import { lookupUserByHandle } from "@/lib/sync/mutations-group";
 
 vi.mock("@/lib/sync/mutations-group", () => ({ lookupUserByHandle: vi.fn() }));
@@ -43,7 +44,7 @@ const me: Me = {
   notificationPreferences: {},
 };
 
-const action = vi.fn().mockResolvedValue(undefined);
+const submit = vi.fn<OnboardingSubmit>().mockResolvedValue(undefined);
 
 async function advanceToPixStep(user: ReturnType<typeof userEvent.setup>) {
   await screen.findByDisplayValue("ana_costa");
@@ -57,7 +58,7 @@ describe("handle availability", () => {
     const first = Promise.withResolvers<null>();
     lookup.mockReturnValueOnce(first.promise);
     lookup.mockResolvedValueOnce({ ...me, id: "other", handle: "ocupado", key: null });
-    render(<OnboardForm me={me} action={action} next="/app" />);
+    render(<OnboardForm me={me} submit={submit} next="/app" />);
     const field = screen.getByLabelText("Handle");
     fireEvent.change(field, { target: { value: "novo_nome" } });
     await act(async () => { await vi.advanceTimersByTimeAsync(499); });
@@ -80,7 +81,7 @@ describe("handle availability", () => {
   it("does not call a failed lookup available or leave pending work on unmount", async () => {
     vi.useFakeTimers();
     lookup.mockRejectedValueOnce(new Error("offline"));
-    const { unmount } = render(<OnboardForm me={me} action={action} next="/app" />);
+    const { unmount } = render(<OnboardForm me={me} submit={submit} next="/app" />);
     fireEvent.change(screen.getByLabelText("Handle"), { target: { value: "novo_nome" } });
     await act(async () => { await vi.advanceTimersByTimeAsync(500); });
     expect(screen.getByRole("status")).toHaveTextContent("Não conseguimos verificar agora.");
@@ -93,14 +94,14 @@ describe("handle availability", () => {
 
 describe("OnboardForm Pix skip", () => {
   it("renders Nome and Handle together on the profile step", () => {
-    render(<OnboardForm me={me} action={action} next="/app" />);
+    render(<OnboardForm me={me} submit={submit} next="/app" />);
     expect(screen.getByLabelText("Nome")).toHaveValue("Ana Costa");
     expect(screen.getByLabelText("Handle")).toHaveValue("ana_costa");
   });
 
   it("renders contract copy and Pular por agora on the Pix step", async () => {
     const user = userEvent.setup();
-    render(<OnboardForm me={me} action={action} next="/app" />);
+    render(<OnboardForm me={me} submit={submit} next="/app" />);
 
     await advanceToPixStep(user);
 
@@ -111,13 +112,13 @@ describe("OnboardForm Pix skip", () => {
   });
 
   beforeEach(() => {
-    action.mockClear();
+    submit.mockClear();
   });
 
 
   it("offers the e-mail only as an explicit chip and never pre-fills the key", async () => {
     const user = userEvent.setup();
-    render(<OnboardForm me={me} action={action} next="/app" />);
+    render(<OnboardForm me={me} submit={submit} next="/app" />);
 
     await advanceToPixStep(user);
 
@@ -138,7 +139,7 @@ describe("OnboardForm Pix skip", () => {
   it("never offers an Apple Hide My Email address as the Pix key", async () => {
     const user = userEvent.setup();
     const relayMe: Me = { ...me, email: "x7k2p9qd4m@privaterelay.appleid.com" };
-    render(<OnboardForm me={relayMe} action={action} next="/app" />);
+    render(<OnboardForm me={relayMe} submit={submit} next="/app" />);
 
     await advanceToPixStep(user);
 
@@ -148,26 +149,24 @@ describe("OnboardForm Pix skip", () => {
 
   it("submits skip intent without a Pix key", async () => {
     const user = userEvent.setup();
-    render(<OnboardForm me={me} action={action} next="/app" />);
+    render(<OnboardForm me={me} submit={submit} next="/app" />);
 
     await advanceToPixStep(user);
     await user.click(screen.getByRole("button", { name: "Pular por agora" }));
 
-    await waitFor(() => expect(action).toHaveBeenCalledTimes(1));
-    const formData = action.mock.calls[0][0] as FormData;
-    expect(formData.get("intent")).toBe("skip");
-    expect(formData.get("handle")).toBe("ana_costa");
+    await waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
+    expect(submit.mock.calls[0][0]).toEqual({ handle: "ana_costa", name: "Ana Costa", pix: null });
   });
 });
 
 describe("OnboardForm phone Pix key", () => {
   beforeEach(() => {
-    action.mockClear();
+    submit.mockClear();
   });
 
   it("renders the Telefone Pix key option on the Pix step", async () => {
     const user = userEvent.setup();
-    render(<OnboardForm me={me} action={action} next="/app" />);
+    render(<OnboardForm me={me} submit={submit} next="/app" />);
 
     await advanceToPixStep(user);
 
@@ -176,7 +175,7 @@ describe("OnboardForm phone Pix key", () => {
 
   it("selecting Telefone switches placeholder and inputMode to numeric", async () => {
     const user = userEvent.setup();
-    render(<OnboardForm me={me} action={action} next="/app" />);
+    render(<OnboardForm me={me} submit={submit} next="/app" />);
 
     await advanceToPixStep(user);
     await user.click(screen.getByRole("button", { name: "Telefone" }));
@@ -187,7 +186,7 @@ describe("OnboardForm phone Pix key", () => {
 
   it("formats a typed phone number and submits without client identity fields", async () => {
     const user = userEvent.setup();
-    render(<OnboardForm me={me} action={action} next="/app" />);
+    render(<OnboardForm me={me} submit={submit} next="/app" />);
 
     await advanceToPixStep(user);
     await user.click(screen.getByRole("button", { name: "Telefone" }));
@@ -204,20 +203,20 @@ describe("OnboardForm phone Pix key", () => {
     await user.click(screen.getByRole("button", { name: /Começar a usar/i }));
 
     await waitFor(() => {
-      expect(action).toHaveBeenCalledTimes(1);
+      expect(submit).toHaveBeenCalledTimes(1);
     });
-    const formData = action.mock.calls[0][0] as FormData;
-    expect(formData.get("pixKeyType")).toBe("phone");
-    expect(formData.get("pixKey")).toBe("+5511999998888");
-    expect(formData.get("userId")).toBeNull();
-    expect(formData.get("next")).toBeNull();
+    expect(submit.mock.calls[0][0]).toEqual({
+      handle: "ana_costa",
+      name: "Ana Costa",
+      pix: { v: 1, type: "phone", key: "+5511999998888" },
+    });
   });
 });
 
 describe("switching accounts", () => {
   it("discards the unfinished account and returns to auth with the original destination", async () => {
     const user = userEvent.setup();
-    render(<OnboardForm me={me} action={action} next="/invite?token=abc" />);
+    render(<OnboardForm me={me} submit={submit} next="/invite?token=abc" />);
 
     expect(screen.getByText("ana@example.com")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Usar outra conta" }));
@@ -231,7 +230,7 @@ describe("switching accounts", () => {
   it("still leaves when the account is gone but the local wipe failed", async () => {
     deletionMocks.deleteAccount.mockRejectedValueOnce(new deletionMocks.AccountLocalWipeError("wipe"));
     const user = userEvent.setup();
-    render(<OnboardForm me={me} action={action} next="/app" />);
+    render(<OnboardForm me={me} submit={submit} next="/app" />);
 
     await user.click(screen.getByRole("button", { name: "Usar outra conta" }));
 
@@ -244,7 +243,7 @@ describe("switching accounts", () => {
   ])("stays put and explains when %s", async (_case, arrange) => {
     arrange();
     const user = userEvent.setup();
-    render(<OnboardForm me={me} action={action} next="/app" />);
+    render(<OnboardForm me={me} submit={submit} next="/app" />);
 
     await user.click(screen.getByRole("button", { name: "Usar outra conta" }));
 
@@ -254,7 +253,7 @@ describe("switching accounts", () => {
   });
 
   it("resets local state when the session ends while onboarding", async () => {
-    render(<OnboardForm me={me} action={action} next="/app" />);
+    render(<OnboardForm me={me} submit={submit} next="/app" />);
 
     const [onSignedOut] = authMocks.attachAuthListener.mock.calls[0];
     act(() => {
@@ -278,7 +277,7 @@ describe("onboarding name prefill", () => {
       "dividimos:pending-sign-in-name",
       JSON.stringify({ userId: "user-a", name: "Apple User Name" }),
     );
-    render(<OnboardForm me={me} action={action} next="/app" />);
+    render(<OnboardForm me={me} submit={submit} next="/app" />);
     expect(screen.getByLabelText("Nome")).toHaveValue("Apple User Name");
   });
 
@@ -288,7 +287,7 @@ describe("onboarding name prefill", () => {
       name: "relay123",
       email: "relay123@privaterelay.appleid.com",
     };
-    render(<OnboardForm me={relayMe} action={action} next="/app" />);
+    render(<OnboardForm me={relayMe} submit={submit} next="/app" />);
     expect(screen.getByLabelText("Nome")).toHaveValue("");
   });
 
@@ -298,14 +297,13 @@ describe("onboarding name prefill", () => {
       JSON.stringify({ userId: "user-a", name: "Apple User Name" }),
     );
     const user = userEvent.setup();
-    action.mockResolvedValueOnce(undefined);
-    render(<OnboardForm me={me} action={action} next="/app" />);
+    submit.mockResolvedValueOnce(undefined);
+    render(<OnboardForm me={me} submit={submit} next="/app" />);
 
     await advanceToPixStep(user);
     await user.click(screen.getByRole("button", { name: "Pular por agora" }));
 
-    await waitFor(() => expect(action).toHaveBeenCalled());
-    const formData = action.mock.calls.at(-1)?.[0] as FormData;
-    expect(formData.get("name")).toBe("Apple User Name");
+    await waitFor(() => expect(submit).toHaveBeenCalled());
+    expect(submit).toHaveBeenLastCalledWith(expect.objectContaining({ name: "Apple User Name" }));
   });
 });

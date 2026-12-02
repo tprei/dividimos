@@ -6,6 +6,7 @@ import { safeRedirect } from "@/lib/safe-redirect";
 import { createClient } from "@/lib/supabase/server";
 import OnboardForm from "./onboard-form";
 import { completeOnboarding } from "./actions";
+import type { OnboardingInput } from "./types";
 import { buttonVariants } from "@/components/ui/button-variants";
 
 type OnboardSearchParams = Promise<{ next?: string | string[] }>;
@@ -29,6 +30,19 @@ function retryPage(destination: string) {
       </section>
     </main>
   );
+}
+
+function onboardingFormData(input: OnboardingInput): FormData {
+  const formData = new FormData();
+  formData.set("handle", input.handle);
+  formData.set("name", input.name);
+  if (input.pix === null) {
+    formData.set("intent", "skip");
+  } else {
+    formData.set("pixKey", input.pix.key);
+    formData.set("pixKeyType", input.pix.type);
+  }
+  return formData;
 }
 
 export default async function OnboardPage({
@@ -67,15 +81,15 @@ export default async function OnboardPage({
   if (me.id !== userResult.data.user.id) return retryPage(destination);
   if (me.onboarded) redirect(destination);
 
-  async function submitOnboarding(formData: FormData) {
+  async function submitOnboarding(input: OnboardingInput) {
     "use server";
-    return completeOnboarding(me.id, destination, formData);
+    return completeOnboarding(me.id, destination, onboardingFormData(input));
   }
 
   return (
     <>
       <Scenery variant="onboard" className="-z-10" />
-      <OnboardForm me={me} action={submitOnboarding} next={destination} />
+      <OnboardForm me={me} submit={submitOnboarding} next={destination} />
     </>
   );
 }

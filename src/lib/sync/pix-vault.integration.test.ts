@@ -654,14 +654,14 @@ describe.skipIf(!isIntegrationTestReady)("local pix generation", () => {
     const actor = await createE2eeActor(fresh);
 
     await signIn(actor);
-    await expect(completeKeyedOnboarding({ handle: "Guarda_Chave", name: "Chaveada", pix: PIX }))
+    await expect(completeKeyedOnboarding({ expectedUserId: fresh.id, handle: "Guarda_Chave", name: "Chaveada", pix: PIX }))
       .resolves.toEqual({ kind: "completed" });
 
     expect(await storedOwnPix(fresh.id)).toMatch(/^\\x[0-9a-f]+$/);
     expect(await readMyPix()).toMatchObject(READY_PIX);
     expect(JSON.stringify(useAppStore.getState())).not.toContain(RANDOM_KEY);
 
-    await expect(completeKeyedOnboarding({ handle: "outra", name: "Chaveada", pix: null }))
+    await expect(completeKeyedOnboarding({ expectedUserId: fresh.id, handle: "outra", name: "Chaveada", pix: null }))
       .resolves.toEqual({ kind: "completed" });
     expect(await readMyPix()).toMatchObject(READY_PIX);
   });

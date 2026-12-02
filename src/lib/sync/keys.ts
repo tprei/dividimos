@@ -202,7 +202,7 @@ async function unlockedAccount(): Promise<UnlockedAccount> {
   return account;
 }
 
-async function sessionUserId(): Promise<string> {
+export async function sessionUserId(): Promise<string> {
   const { data } = await getSupabase().auth.getSession();
   const userId = data.session?.user.id;
   if (!userId) throw new LedgerError("unauthenticated");
