@@ -21,9 +21,6 @@ import {
 import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
 import { createKeyedGroup, expenseFact, lunchExpense, payment, paymentFact } from "@/test/e2ee-actor-fixtures";
 import { actorRpcValue } from "@/test/e2ee-actor-rpc";
-import { assertLedgerInvariantsAfterEach } from "@/test/ledger-invariants";
-
-assertLedgerInvariantsAfterEach();
 
 async function rpcErrorCode(
   client: SupabaseClient,

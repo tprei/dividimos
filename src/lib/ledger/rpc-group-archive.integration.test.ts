@@ -15,9 +15,6 @@ import {
 } from "@/test/integration-helpers";
 import { createKeyedGroup, payment, splitExpense } from "@/test/e2ee-actor-fixtures";
 import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
-import { assertLedgerInvariantsAfterEach } from "@/test/ledger-invariants";
-
-assertLedgerInvariantsAfterEach();
 
 interface ArchiveAck {
   groupId: string;

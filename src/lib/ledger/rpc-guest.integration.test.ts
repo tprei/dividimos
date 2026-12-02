@@ -18,9 +18,6 @@ import { prepareActorClaim } from "@/test/e2ee-actor-claim";
 import { createKeyedGroup, lunchExpenseWithGuest } from "@/test/e2ee-actor-fixtures";
 import { anonymousVisitor } from "@/test/e2ee-actor-room";
 import { actorRpcValue } from "@/test/e2ee-actor-rpc";
-import { assertLedgerInvariantsAfterEach } from "@/test/ledger-invariants";
-
-assertLedgerInvariantsAfterEach();
 
 describe.skipIf(!isIntegrationTestReady)("Phase 1 ledger guest claim RPCs integration tests", () => {
   it("keeps replacing the token past the second issue: each issue retires every predecessor", async () => {

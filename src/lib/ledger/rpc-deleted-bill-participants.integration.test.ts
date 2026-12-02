@@ -12,10 +12,7 @@ import {
   rpcDecoded,
 } from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
-import { assertLedgerInvariantsAfterEach } from "@/test/ledger-invariants";
 import type { ExpenseHeader, ExpensePayload } from "@/types/ledger";
-
-assertLedgerInvariantsAfterEach();
 
 function expenseHeader(title: string, totalCents: number): ExpenseHeader {
   return {

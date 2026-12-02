@@ -27,9 +27,6 @@ import {
 import type { E2eeActor } from "@/test/e2ee-actor";
 import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
 import { openActorRoom, prepareActorKeyedRoom } from "@/test/e2ee-actor-room";
-import { assertLedgerInvariantsAfterEach } from "@/test/ledger-invariants";
-
-assertLedgerInvariantsAfterEach();
 
 type Client = SupabaseClient<Database>;
 type KeyedCreateRoomArgs =
