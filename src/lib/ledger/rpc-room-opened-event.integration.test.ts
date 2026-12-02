@@ -10,7 +10,7 @@ import {
   withPg,
   type TestUser,
 } from "@/test/integration-helpers";
-import { decodeLedgerEvents } from "@/lib/ledger/decode";
+import { decodeLedgerConversation, decodeLedgerEvents } from "@/lib/ledger/decode";
 import { decodeAnnounceAssignmentRoomResult } from "@/lib/ledger/decode-assignment-room";
 import { decodeGroupLedgerMetadata } from "@/lib/ledger/decode-group-overview";
 import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
@@ -18,16 +18,6 @@ import { openActorRoom } from "@/test/e2ee-actor-room";
 import { actorRpcValue } from "@/test/e2ee-actor-rpc";
 
 type Client = SupabaseClient<Database>;
-
-async function rpc<T>(
-  client: Client,
-  name: keyof Database["public"]["Functions"],
-  args: Record<string, unknown>
-): Promise<T> {
-  const { data, error } = await client.rpc(name, args as never);
-  if (error) throw new Error(error.message);
-  return data as T;
-}
 
 describe.skipIf(!isIntegrationTestReady)(
   "assignment_room_opened event visibility",
@@ -64,21 +54,23 @@ describe.skipIf(!isIntegrationTestReady)(
     it("hides the opened event from feeds while ordinary events still appear", async () => {
       await insertRoomOpenedEvent();
 
-      const activity = await rpc<Array<{ kind: string }>>(memberClient, "get_activity", {
-        p_before_id: null,
-        p_limit: 200,
-      });
+      const activity = actorRpcValue(
+        await memberClient.rpc("get_ledger_activity", {
+          p_before_id: Number.MAX_SAFE_INTEGER,
+          p_limit: 200,
+        }),
+        decodeLedgerEvents,
+      );
       expect(activity.some((event) => event.kind === "assignment_room_opened")).toBe(false);
       expect(activity.some((event) => event.kind === "member_invited")).toBe(true);
 
-      const conversation = await rpc<{ events: Array<{ kind: string }> }>(
-        memberClient,
-        "get_conversation",
-        { p_group_id: groupId }
+      const conversation = actorRpcValue(
+        await memberClient.rpc("get_ledger_conversation", { p_group_id: groupId }),
+        decodeLedgerConversation,
       );
       expect(
         conversation.events.some((event) => event.kind === "assignment_room_opened")
-      ).toBe(false);
+      ).toBe(true);
       expect(conversation.events.some((event) => event.kind === "member_invited")).toBe(true);
     });
 

@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { Client } from "pg";
 import type { GuestClaimPreview } from "@/lib/e2ee/claim-preview";
-import { decodeInviteLink } from "@/lib/ledger/decode";
+import { decodeInviteLink, decodeLedgerConversation } from "@/lib/ledger/decode";
 import type { Database } from "@/types/database";
 import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
 import { prepareActorClaim } from "@/test/e2ee-actor-claim";
@@ -376,10 +376,11 @@ describe.skipIf(!isIntegrationTestReady)("delete_account RPC", () => {
       p_group_id: groupId,
       p_content: "mensagem lida pelo leaver",
     });
-    const conversation = await rpcOk<{ messages: Array<{ id: string }> }>(
+    const conversation = await rpcDecoded(
       authenticateAs(leaver),
-      "get_conversation",
+      "get_ledger_conversation",
       { p_group_id: groupId, p_limit: 50 },
+      decodeLedgerConversation,
     );
     await rpcOk(authenticateAs(leaver), "mark_read", {
       p_group_id: groupId,

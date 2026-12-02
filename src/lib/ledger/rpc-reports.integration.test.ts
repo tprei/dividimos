@@ -8,9 +8,11 @@ import {
   createTestUsers,
   expectRpcError,
   getBalances,
+  rpcDecoded,
   withPg,
   type TestUser,
 } from "@/test/integration-helpers";
+import { decodeLedgerConversation } from "@/lib/ledger/decode";
 
 interface ConversationMessage {
   id: string;
@@ -135,10 +137,11 @@ async function reportCount(where: string, params: unknown[]): Promise<string> {
 }
 
 async function conversationOf(user: TestUser, groupId: string): Promise<ConversationMessage[]> {
-  const envelope = await rpcOk<{ messages: ConversationMessage[] }>(
+  const envelope = await rpcDecoded(
     authenticateAs(user),
-    "get_conversation",
+    "get_ledger_conversation",
     { p_group_id: groupId, p_limit: 50 },
+    decodeLedgerConversation,
   );
   return envelope.messages;
 }
