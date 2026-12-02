@@ -2,21 +2,18 @@
  * Dispatch-claim boundary for POST /api/notify.
  *
  * The route runs against the real database and the real Supabase session
- * reader: the actor signs in for real, the group event is produced by the
- * real create_expense RPC, and the claim is the route's real conditional
+ * reader: the actor signs in for real, the group event is a signed append
+ * from the actor's E2EE client, and the claim is the route's real conditional
  * update on group_events.notified_at. Only the outbound push transport is
  * stubbed (notifyUser) — the route requires a deliverable recipient, but a
  * test must not send actual web pushes.
  */
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { isIntegrationTestReady, adminClient } from "@/test/integration-setup";
-import { createKeyedGroup, lunchExpense } from "@/test/e2ee-actor-fixtures";
+import { createKeyedGroup, lunchExpense, splitExpense } from "@/test/e2ee-actor-fixtures";
 import {
   createE2eeActor,
-  createExpense,
-  createGroupWithMembers,
   createTestUsers,
-  equalSplitPayload,
   type TestUser,
 } from "@/test/integration-helpers";
 
@@ -93,6 +90,11 @@ async function claimState(eventId: number): Promise<string | null> {
   return data.notified_at;
 }
 
+function storedEvent(eventId: number | null): number {
+  if (eventId === null) throw new Error("the append stored no event");
+  return eventId;
+}
+
 describe.skipIf(!isIntegrationTestReady)("notify dispatch claim boundary", () => {
   let actor: TestUser;
   let member: TestUser;
@@ -100,14 +102,12 @@ describe.skipIf(!isIntegrationTestReady)("notify dispatch claim boundary", () =>
 
   beforeAll(async () => {
     [actor, member] = await createTestUsers(2);
-    const groupId = await createGroupWithMembers(actor, [member]);
-    const { eventId } = await createExpense(actor, {
-      groupId,
-      totalCents: 5000,
-      payload: equalSplitPayload([actor.id, member.id], 5000),
-    });
-    claimedEventId = eventId;
-    expect(await claimState(eventId)).toBeNull();
+    const groupId = await createKeyedGroup({ owner: actor, accepted: [member] });
+    const ack = await (await createE2eeActor(actor)).createExpense(
+      splitExpense(groupId, [actor.id, member.id], [2500, 2500]),
+    );
+    claimedEventId = storedEvent(ack.eventId);
+    expect(await claimState(claimedEventId)).toBeNull();
     actAs(actor);
   });
 
@@ -139,12 +139,11 @@ describe.skipIf(!isIntegrationTestReady)("notify dispatch claim boundary", () =>
   });
 
   it("releases the claim when delivery fails, so a retry can claim again", async () => {
-    const groupId = await createGroupWithMembers(actor, [member]);
-    const { eventId } = await createExpense(actor, {
-      groupId,
-      totalCents: 5000,
-      payload: equalSplitPayload([actor.id, member.id], 5000),
-    });
+    const groupId = await createKeyedGroup({ owner: actor, accepted: [member] });
+    const ack = await (await createE2eeActor(actor)).createExpense(
+      splitExpense(groupId, [actor.id, member.id], [2500, 2500]),
+    );
+    const eventId = storedEvent(ack.eventId);
     expect(await claimState(eventId)).toBeNull();
 
     notifyUserMock.mockResolvedValue({ sent: 0, cleaned: 0, failed: 2 });
@@ -171,11 +170,6 @@ describe.skipIf(!isIntegrationTestReady)("notify dispatch claim boundary", () =>
 
 describe.skipIf(!isIntegrationTestReady)("notify dispatch for signed ledger appends", () => {
   const GENERIC = { title: "Dividimos", body: "Nova atividade em um grupo" };
-
-  function storedEvent(eventId: number | null): number {
-    if (eventId === null) throw new Error("the append stored no event");
-    return eventId;
-  }
 
   beforeEach(() => {
     notifyUserMock.mockReset();
