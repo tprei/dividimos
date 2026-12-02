@@ -47,10 +47,15 @@ export default function ScanInvitePage() {
 
       const invite = parseGroupInviteQrCode(data);
       if (invite) {
+        const linkKey = invite.linkKey;
+        if (linkKey === null) {
+          setHint("Esse link está incompleto. Peça o link completo a quem te convidou.");
+          return;
+        }
         setPaused(true);
         void (async () => {
           try {
-            const ack = await joinViaLink(invite.token, { linkKey: invite.linkKey });
+            const ack = await joinViaLink(invite.token, { linkKey });
             router.push(`/app/groups/${ack.groupId}`);
           } catch (error) {
             toast.error(ledgerErrorMessage(error));

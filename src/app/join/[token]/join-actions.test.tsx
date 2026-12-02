@@ -21,16 +21,16 @@ const joinMock = vi.mocked(joinViaLink);
 const TOKEN = "T".repeat(32);
 const PATH = `/join/${TOKEN}`;
 
+const LINK_KEY = "B".repeat(43);
 beforeEach(() => {
   pushMock.mockClear();
   joinMock.mockReset();
   joinMock.mockResolvedValue({ groupId: "group-1", ledgerVersion: 2, eventId: 7 });
   window.sessionStorage.clear();
   session.mockResolvedValue("account");
-  window.history.replaceState(null, "", PATH);
+  window.history.replaceState(null, "", `${PATH}#${LINK_KEY}`);
 });
 
-const LINK_KEY = "B".repeat(43);
 const PREVIEW = { groupId: "group-1", currentEpoch: 1, sealedKeyring: "\\x00" };
 
 const defaultProps = {
@@ -47,7 +47,7 @@ describe("JoinActions", () => {
     render(<JoinActions {...defaultProps} userId={null} />);
 
     await user.click(await screen.findByRole("button", { name: "Entrar no grupo" }));
-    expect(pushMock).toHaveBeenCalledWith(`/auth?next=${encodeURIComponent(PATH)}`);
+    expect(pushMock).toHaveBeenCalledWith(`/auth?next=${encodeURIComponent(`${PATH}?handoff=1`)}`);
   });
 
 
@@ -57,7 +57,7 @@ describe("JoinActions", () => {
 
     await user.click(await screen.findByText("Entrar no grupo"));
 
-    expect(joinMock).toHaveBeenCalledWith(TOKEN, { linkKey: null, preview: PREVIEW, isCurrent: expect.any(Function) });
+    expect(joinMock).toHaveBeenCalledWith(TOKEN, { linkKey: LINK_KEY, preview: PREVIEW, isCurrent: expect.any(Function) });
     expect(pushMock).toHaveBeenCalledWith("/app/groups/group-1");
   });
 
@@ -120,9 +120,8 @@ describe("JoinActions", () => {
     expect(joinMock).toHaveBeenCalledWith(TOKEN, { linkKey: LINK_KEY, preview: PREVIEW, isCurrent: expect.any(Function) });
   });
 
-  it.each([true, false])("uses the staged key only on a marked return (%s)", async (marked) => {
+  it("uses the staged key only on a marked return", async () => {
     session.mockResolvedValue(null);
-    window.history.replaceState(null, "", `${PATH}#${LINK_KEY}`);
     const user = userEvent.setup();
     const { unmount } = render(<JoinActions {...defaultProps} userId={null} />);
     await user.click(await screen.findByRole("button", { name: "Entrar no grupo" }));
@@ -130,11 +129,11 @@ describe("JoinActions", () => {
     unmount();
 
     session.mockResolvedValue("account");
-    window.history.replaceState(null, "", marked ? `${PATH}?handoff=1` : PATH);
+    window.history.replaceState(null, "", `${PATH}?handoff=1`);
     render(<JoinActions {...defaultProps} />);
     await user.click(await screen.findByText("Entrar no grupo"));
 
-    expect(joinMock).toHaveBeenCalledWith(TOKEN, { linkKey: marked ? LINK_KEY : null, preview: PREVIEW, isCurrent: expect.any(Function) });
+    expect(joinMock).toHaveBeenCalledWith(TOKEN, { linkKey: LINK_KEY, preview: PREVIEW, isCurrent: expect.any(Function) });
     expect(window.location.search).toBe("");
     expect(sessionStorage.length).toBe(0);
   });
@@ -143,6 +142,28 @@ describe("JoinActions", () => {
     window.history.replaceState(null, "", `${PATH}?handoff=1`);
     render(<JoinActions {...defaultProps} />);
     expect(await screen.findByRole("alert")).toHaveTextContent("Reabra o link do convite.");
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    expect(joinMock).not.toHaveBeenCalled();
+  });
+
+  it("does not use the staged key on an unmarked return", async () => {
+    session.mockResolvedValue(null);
+    const user = userEvent.setup();
+    const { unmount } = render(<JoinActions {...defaultProps} userId={null} />);
+    await user.click(await screen.findByRole("button", { name: "Entrar no grupo" }));
+    unmount();
+
+    session.mockResolvedValue("account");
+    window.history.replaceState(null, "", PATH);
+    render(<JoinActions {...defaultProps} />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Esse link está incompleto. Peça o link completo a quem te convidou.");
+    expect(joinMock).not.toHaveBeenCalled();
+  });
+
+  it("shows the incomplete-link alert and never joins when the fragment is missing", async () => {
+    window.history.replaceState(null, "", PATH);
+    render(<JoinActions {...defaultProps} />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Esse link está incompleto. Peça o link completo a quem te convidou.");
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
     expect(joinMock).not.toHaveBeenCalled();
   });

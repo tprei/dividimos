@@ -39,12 +39,6 @@ const refresh = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/sync/refresh", () => refresh);
 
-const encryptedReads = vi.hoisted(() => ({
-  refreshLedgerProjection: vi.fn().mockResolvedValue(undefined),
-  loadLedgerConversation: vi.fn().mockResolvedValue(null),
-}));
-vi.mock("@/lib/sync/encrypted-ledger-refresh", () => encryptedReads);
-
 const realtime = vi.hoisted(() => ({
   subscribeChat: vi.fn(() => vi.fn()),
   reconcileChat: vi.fn(),
@@ -619,8 +613,8 @@ describe("ConversationPageClient", () => {
     expect(screen.queryByTestId("chat-input")).toBeNull();
     expect(screen.queryByRole("button", { name: "Nova cobrança" })).toBeNull();
     expect(screen.queryByText("Você deve")).toBeNull();
-    expect(encryptedReads.refreshLedgerProjection).toHaveBeenCalledWith("dm-1");
-    expect(encryptedReads.loadLedgerConversation).toHaveBeenCalledWith("dm-1");
+    expect(refresh.refreshGroup).toHaveBeenCalledWith("dm-1");
+    expect(refresh.loadConversation).toHaveBeenCalledWith("dm-1");
   });
 
   it("honors a linked ?groupId for the declined copy and falls back to the active pair", () => {

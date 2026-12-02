@@ -10,8 +10,7 @@ import {
 import { CLAIM_TOKEN_RE, type ClaimCredential } from "@/lib/claim-qr";
 import type { CachedClaimToken } from "@/lib/claim-token-cache";
 import { fromBase64Url, fromPgBytea, toBase64Url, toPgBytea } from "@/lib/e2ee/bytes";
-import { myGroupNetCents } from "@/lib/group-lifecycle";
-import { balancesOf } from "@/lib/ledger/facts/fold";
+import { balancesOf, transfersOf, userNetCents } from "@/lib/ledger/facts/fold";
 import { getAuthGeneration, rpc, rpcVoid } from "@/lib/sync/client";
 import { LedgerError, ledgerErrorMessage, type LedgerErrorCode } from "@/lib/sync/errors";
 import {
@@ -27,7 +26,6 @@ import {
 } from "@/lib/sync/keys";
 import { requireReadyLedger } from "@/lib/sync/encrypted-ledger-refresh";
 import { refreshGroup } from "@/lib/sync/refresh";
-import { selectPairEdgeCents } from "@/stores/app-selectors";
 import { useAppStore } from "@/stores/app-store";
 import type {
   GroupArchiveAck,
@@ -231,25 +229,14 @@ export async function readInvitationNetForConsent(groupId: string): Promise<numb
   const auth = getAuthGeneration();
   const state = await requireReadyLedger(groupId).catch(() => null);
   if (state === null || getAuthGeneration() !== auth) return null;
-  return balancesOf(state).find((row) => row.kind === "user" && row.participantId === viewer.id)?.netCents ?? 0;
+  return userNetCents(balancesOf(state), viewer.id);
 }
 
-async function freshGroupForConsent(groupId: string) {
+async function freshConfirmedLedger(groupId: string) {
   const auth = getAuthGeneration();
-  await refreshGroup(groupId);
+  const state = await requireReadyLedger(groupId);
   if (getAuthGeneration() !== auth) throw new LedgerError("unauthenticated");
-  const state = useAppStore.getState();
-  const snapshot = state.groups[groupId];
-  if (snapshot === undefined) throw new LedgerError("group_not_found");
-  const read = state.ledgerRead[groupId];
-  if (read?.kind === "error") throw new LedgerError(read.code);
-  if (read?.kind === "locked" || read?.kind === "loading") throw new LedgerError("group_locked");
-  return { snapshot, state };
-}
-
-async function freshGroupNet(groupId: string, targetUserId: string): Promise<number> {
-  const { snapshot } = await freshGroupForConsent(groupId);
-  return myGroupNetCents(snapshot, targetUserId);
+  return state;
 }
 
 /** Null when the group could not be read just now; never a guessed zero. */
@@ -257,11 +244,13 @@ export async function readGroupNetForConsent(
   groupId: string,
   targetUserId: string,
 ): Promise<{ netCents: number | null }> {
-  return { netCents: await freshGroupNet(groupId, targetUserId).catch(() => null) };
+  const state = await freshConfirmedLedger(groupId).catch(() => null);
+  return { netCents: state === null ? null : userNetCents(balancesOf(state), targetUserId) };
 }
 
 async function assertSettledInGroup(groupId: string, userId: string): Promise<void> {
-  if ((await freshGroupNet(groupId, userId)) !== 0) throw new LedgerError("outstanding_balance");
+  const net = userNetCents(balancesOf(await freshConfirmedLedger(groupId)), userId);
+  if (net !== 0) throw new LedgerError("outstanding_balance");
 }
 
 export async function leaveGroup(groupId: string): Promise<MutationAck> {
@@ -333,9 +322,11 @@ function nudgeDelivery(outcome: NotifyOutcome | null): NudgeDelivery {
 }
 
 export async function sendNudge(groupId: string, userId: string): Promise<NudgeResult> {
-  const { state } = await freshGroupForConsent(groupId);
-  if (!state.me) throw new LedgerError("unauthenticated");
-  if (selectPairEdgeCents(state, groupId, userId, state.me.id) <= 0) throw new LedgerError("no_debt");
+  const fold = await freshConfirmedLedger(groupId);
+  const me = useAppStore.getState().me;
+  if (!me) throw new LedgerError("unauthenticated");
+  const owesMe = transfersOf(fold).some((t) => t.fromId === userId && t.toId === me.id && t.amountCents > 0);
+  if (!owesMe) throw new LedgerError("no_debt");
 
   const ack = await rpc("send_nudge", { p_group_id: groupId, p_user_id: userId }, decodeMutationAck);
   if (ack.eventId === null) return { ack, delivery: "suppressed" };
@@ -351,8 +342,7 @@ export async function retryNudgeDispatch(eventId: number): Promise<NudgeDelivery
 
 export async function deleteGroup(groupId: string): Promise<void> {
   const generation = getAuthGeneration();
-  const { snapshot } = await freshGroupForConsent(groupId);
-  if (snapshot.balances.some(({ netCents }) => netCents !== 0)) throw new LedgerError("outstanding_balance");
+  if (balancesOf(await freshConfirmedLedger(groupId)).length > 0) throw new LedgerError("outstanding_balance");
   await rpc("delete_group", { p_group_id: groupId }, decodeGroupId);
   if (getAuthGeneration() !== generation) return;
   useAppStore.getState().removeGroup(groupId);
@@ -490,21 +480,19 @@ export async function deactivateInviteLink(groupId: string): Promise<void> {
 }
 
 /**
- * Joins through a link and, when the link carried its key, opens the sealed
- * keyring so the group reads at once. `preview` is the page's own preview
- * when it already fetched one; otherwise it is read before joining, because
- * a join can use up the link.
+ * Joins through a link and opens its sealed keyring so the group reads at
+ * once. `preview` is the page's own preview when it already fetched one;
+ * otherwise it is read before joining, because a join can use up the link.
  */
 export async function joinViaLink(
   token: string,
-  { linkKey, preview, isCurrent }: { linkKey: string | null; preview?: SealedLinkKeyring; isCurrent?: () => boolean },
+  { linkKey, preview, isCurrent }: { linkKey: string; preview?: SealedLinkKeyring; isCurrent?: () => boolean },
 ): Promise<MutationAck> {
   const auth = getAuthGeneration();
   assertLinkGeneration(auth, isCurrent);
   await ensureSessionAccountKeys();
   assertLinkGeneration(auth, isCurrent);
-  const keyring =
-    linkKey === null ? null : preview ?? (await rpc("preview_invite_link", { p_token: token }, decodeInvitePreview));
+  const keyring = preview ?? (await rpc("preview_invite_link", { p_token: token }, decodeInvitePreview));
   assertLinkGeneration(auth, isCurrent);
   const ack = await rpc("join_via_link", { p_token: token }, decodeMutationAck);
   assertLinkGeneration(auth, isCurrent);
@@ -513,9 +501,7 @@ export async function joinViaLink(
   if (!useAppStore.getState().hydrated) await useAppStore.persist.rehydrate();
   assertLinkGeneration(auth, isCurrent);
   if (ack.eventId !== null) {
-    if (linkKey !== null && keyring !== null) {
-      await adoptLinkKeyring({ groupId: ack.groupId, linkKey, keyring, isCurrent });
-    }
+    await adoptLinkKeyring({ groupId: ack.groupId, linkKey, keyring, isCurrent });
     assertLinkGeneration(auth, isCurrent);
     await syncKeyrings().catch((error: unknown) => {
       console.error("[join] the new group's keyring could not be synced:", error);

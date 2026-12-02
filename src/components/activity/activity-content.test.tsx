@@ -493,7 +493,7 @@ describe("ActivityContent", () => {
     fireEvent.click(screen.getByTestId("activity-view-settlement"));
 
     await waitFor(() => {
-      expect(refreshSettlement).toHaveBeenCalledWith("sett-789");
+      expect(refreshSettlement).toHaveBeenCalledWith("sett-789", "group-dm");
     });
     expect(screen.getByTestId("settlement-detail-popover")).toBeInTheDocument();
   });

@@ -31,7 +31,7 @@ test.describe("Invite links carry the group keyring", () => {
     await context.close();
   });
 
-  test("a joiner without the fragment still joins and waits for a member to release the group", async ({
+  test("a joiner without the fragment is asked for the complete link", async ({
     seed,
     newSession,
     adminClient,
@@ -43,21 +43,17 @@ test.describe("Invite links carry the group keyring", () => {
 
     const { context, page } = await newSession(bruno);
     await page.goto(`/join/${token}`);
-    await page.getByRole("button", { name: "Entrar no grupo" }).click();
-    await page.waitForURL(new RegExp(`/app/groups/${group.id}`), { timeout: 15000 });
+    await expect(
+      page.getByRole("alert").filter({ hasText: "Esse link está incompleto. Peça o link completo a quem te convidou." }),
+    ).toBeVisible({ timeout: 10000 });
+    await expect(page.getByRole("button", { name: "Entrar no grupo" })).not.toBeVisible();
 
     const { data: membership } = await adminClient
       .from("group_members")
       .select("status")
       .eq("group_id", group.id)
       .eq("user_id", bruno.id);
-    expect(membership).toEqual([{ status: "accepted" }]);
-    const { data: wraps } = await adminClient
-      .from("keyring_wraps")
-      .select("epoch")
-      .eq("group_id", group.id)
-      .eq("recipient_id", bruno.id);
-    expect(wraps).toEqual([]);
+    expect(membership).toEqual([]);
 
     await context.close();
   });

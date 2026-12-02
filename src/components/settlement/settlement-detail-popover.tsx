@@ -55,8 +55,8 @@ export function SettlementDetailPopover({
 
   useEffect(() => {
     if (!open || (read !== undefined && read.status !== "idle")) return;
-    void refreshSettlement(settlementId).catch(() => undefined);
-  }, [open, read, settlementId]);
+    void refreshSettlement(settlementId, groupId).catch(() => undefined);
+  }, [open, read, settlementId, groupId]);
 
   const resolvePerson = useCallback(
     (userId: string): Person => {
@@ -72,8 +72,8 @@ export function SettlementDetailPopover({
   );
 
   const retry = useCallback(() => {
-    void refreshSettlement(settlementId).catch(() => undefined);
-  }, [settlementId]);
+    void refreshSettlement(settlementId, groupId).catch(() => undefined);
+  }, [settlementId, groupId]);
 
   const payer = settlement ? resolvePerson(settlement.fromUserId) : null;
   const recipient = settlement ? resolvePerson(settlement.toUserId) : null;

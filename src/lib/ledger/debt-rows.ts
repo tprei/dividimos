@@ -1,6 +1,7 @@
+import { userNetCents } from "@/lib/ledger/facts/fold";
 import { transfersFromBalances } from "@/lib/ledger/transfers";
 import type { AppState } from "@/stores/app-store";
-import type { BalanceRow, GroupSnapshot, LedgerReadStatus, MemberStatus, ParticipantKind } from "@/types/ledger";
+import type { GroupSnapshot, LedgerReadStatus, MemberStatus, ParticipantKind } from "@/types/ledger";
 
 export interface DebtRow {
   groupId: string;
@@ -144,19 +145,11 @@ export function departedCounterpartyLabel(rows: DebtRow[]): string | undefined {
   return parts.join("; ");
 }
 
-function userNetCents(balances: readonly BalanceRow[], participantId: string): number {
-  for (const row of balances) {
-    if (row.kind === "user" && row.participantId === participantId) return row.netCents;
-  }
-  return 0;
-}
-
 /**
- * Amount `fromId` may still pay `toId` in `groupId`: the cap the
- * `record_settlement` RPC derives from the two raw nets, not the minimized
- * pair edge. A reroute can dissolve the greedy edge while both nets still
- * face each other, and only the nets decide whether the debt settled. Like
- * the RPC, only user balances count, so guest counterparties cap at 0.
+ * Amount `fromId` may still pay `toId` in `groupId`. The cap is the two nets,
+ * as `settlement_overpay` in `src/lib/ledger/facts/validate.ts` derives it, not
+ * the minimized pair edge: a reroute can dissolve the greedy edge while both
+ * nets still face each other. Only user balances count, so a guest caps at 0.
  */
 export function selectOutstandingCents(
   state: AppState,

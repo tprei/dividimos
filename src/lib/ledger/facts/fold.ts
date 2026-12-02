@@ -368,6 +368,11 @@ export function transfersOf(state: GroupLedgerState): Transfer[] {
   return transfersFromBalances(balancesOf(state));
 }
 
+/** Zero for a user without a nonzero balance; `balancesOf` drops those rows. */
+export function userNetCents(balances: readonly BalanceRow[], userId: string): number {
+  return balances.find((row) => row.kind === "user" && row.participantId === userId)?.netCents ?? 0;
+}
+
 interface PairNet {
   leftId: string;
   rightId: string;

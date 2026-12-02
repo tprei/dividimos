@@ -14,10 +14,10 @@ test.describe("Security: invite links respect blocks and removals", () => {
     const anaClient = await seed.authenticateAs(ana.id);
     const { error: blockError } = await anaClient.rpc("block_user", { p_user_id: bruno.id });
     expect(blockError).toBeNull();
-    const { token } = await seed.createInviteLink(carol.id, group.id);
+    const { token, linkKey } = await seed.createInviteLink(carol.id, group.id);
 
     const { context, page } = await newSession(bruno);
-    await page.goto(`/join/${token}`);
+    await page.goto(`/join/${token}#${linkKey}`);
     await expect(page.getByRole("heading", { name: "Grupo da Ana" })).toBeVisible({ timeout: 10000 });
     await page.getByRole("button", { name: "Entrar no grupo" }).click();
     await expect(
@@ -45,7 +45,7 @@ test.describe("Security: invite links respect blocks and removals", () => {
     const sockpuppet = await seed.createUser({ name: "Conta Nova" });
     const group = await seed.createGroup(ana.id, [carol.id], "Grupo sem a Carol");
 
-    const { token } = await seed.createInviteLink(carol.id, group.id);
+    const { token, linkKey } = await seed.createInviteLink(carol.id, group.id);
     const anaClient = await seed.authenticateAs(ana.id);
     const { error: removeError } = await anaClient.rpc("remove_member", {
       p_group_id: group.id,
@@ -54,7 +54,7 @@ test.describe("Security: invite links respect blocks and removals", () => {
     expect(removeError).toBeNull();
 
     const { context, page } = await newSession(sockpuppet);
-    await page.goto(`/join/${token}`);
+    await page.goto(`/join/${token}#${linkKey}`);
     await expect(page.getByRole("heading", { name: "Este convite não é mais válido." })).toBeVisible({
       timeout: 10000,
     });

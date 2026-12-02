@@ -130,6 +130,7 @@ describe("SettlementDetailPopover", () => {
     expect(screen.getByTestId("settlement-detail-amount")).toHaveTextContent("R$ 30,00");
     fireEvent.click(screen.getByTestId("settlement-detail-retry"));
     expect(refreshSettlement).toHaveBeenCalledTimes(1);
+    expect(refreshSettlement).toHaveBeenLastCalledWith("set-1", "g1");
   });
 
   it("shows a retry instead of inventing a payment after the first failure", () => {
@@ -140,6 +141,7 @@ describe("SettlementDetailPopover", () => {
     expect(screen.queryByTestId("settlement-detail-amount")).not.toBeInTheDocument();
     fireEvent.click(screen.getByTestId("settlement-detail-retry"));
     expect(refreshSettlement).toHaveBeenCalledTimes(1);
+    expect(refreshSettlement).toHaveBeenLastCalledWith("set-1", "g1");
   });
 
   it("distinguishes a missing payment from a lost group membership", () => {
