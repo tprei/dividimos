@@ -6,7 +6,11 @@ test.describe("Pix key dialog", () => {
     seed,
     loginAs,
   }) => {
-    const alice = await seed.createUser({ name: "Alice Pix", pixKeyType: "email" });
+    const alice = await seed.createUser({
+      name: "Alice Pix",
+      pixKeyType: "email",
+      pixKey: "alice-pix@test.dividimos.local",
+    });
 
     await loginAs(alice, { navigate: false });
     await page.setViewportSize({ width: 390, height: 600 });
@@ -60,6 +64,7 @@ test.describe("Pix key dialog", () => {
     const owner = await seed.createUser({
       name: "Carol Pix",
       pixKeyType: "email",
+      pixKey: "carol-pix@test.dividimos.local",
     });
     const visitor = await seed.createUser({ name: "Dave Peek" });
     await loginAs(visitor, { navigate: false });

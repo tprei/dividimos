@@ -6,7 +6,11 @@ test.describe("Cobrar rápido popover compresses for the keyboard", () => {
     seed,
     loginAs,
   }) => {
-    const alice = await seed.createUser({ name: "Alice Rápida", pixKeyType: "email" });
+    const alice = await seed.createUser({
+      name: "Alice Rápida",
+      pixKeyType: "email",
+      pixKey: "alice-rapida@test.dividimos.local",
+    });
 
     await loginAs(alice);
     await page.getByRole("button", { name: "Cobrar rápido" }).click();
