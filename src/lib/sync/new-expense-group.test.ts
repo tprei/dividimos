@@ -51,7 +51,10 @@ function createdGroup(input: { name?: string; invited?: string[] } = {}): Record
       facts: [...facts, { kind: "membership", seq: 9, groupId: draft.groupId, userId: CARLA, change: "invited", createdAt: "2026-11-27" }],
       ledgerVersion: 9, hasMore: false,
     },
-    get_group_keyring_proofs: [{ groupId: draft.groupId, epoch: 1, creatorId: ANA }],
+    get_group_keyring_state: {
+      currentEpoch: 1, rotationRequiredAt: null, members: [], pending: [], myWraps: [],
+      epochs: [{ groupId: draft.groupId, epoch: 1, creatorId: ANA }],
+    },
   };
 }
 

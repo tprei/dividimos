@@ -5,7 +5,7 @@ import { hpkeOpen, hpkeSeal } from "@/lib/e2ee/hpke";
 import { KEYRING_WRAP_INFO, keyringWrapAad, type KeyringEpochKey } from "@/lib/e2ee/labels";
 import { LedgerError } from "@/lib/sync/errors";
 import type { WrapInput } from "@/lib/sync/keys";
-import { decodeEpochProofs, decodeMyKeyringState } from "@/lib/sync/keyring-wire";
+import { decodeMyKeyringState } from "@/lib/sync/keyring-wire";
 import { decodeDirectoryKeyRows } from "@/lib/sync/ledger-wire";
 import { actorRpcValue, type ActorAccount, type ActorSession } from "./e2ee-actor-rpc";
 
@@ -88,8 +88,7 @@ export function createActorKeyring({ client, userId }: ActorSession, account: Ac
 
   async function sync() {
     const state = actorRpcValue(await client.rpc("get_my_keyring_state"), decodeMyKeyringState);
-    const proofs = state.groups.length === 0 ? [] : actorRpcValue(await client.rpc("get_my_keyring_proofs"), decodeEpochProofs);
-    const verify = await proofVerifier(proofs);
+    const verify = await proofVerifier(state.epochs);
     const groups = new Map(state.groups.map((group) => [group.groupId, group.currentEpoch]));
     for (const [groupId, ring] of epochs) {
       if (!groups.has(groupId)) {

@@ -7,7 +7,7 @@ import type { ExpenseHeader, ExpensePayload } from "@/types/ledger";
 import { getAuthGeneration, rpc } from "./client";
 import { createExpense, type ExpenseMutationAck } from "./encrypted-expense-mutations";
 import { LedgerError } from "./errors";
-import { decodeEpochProofs } from "./keyring-wire";
+import { decodeGroupKeyringState } from "./keyring-wire";
 import { newGroupKeyring, syncKeyrings } from "./keys";
 import { decodeLedgerSince } from "./ledger-wire";
 import { RECEIPT_ACCESS_KEY } from "./ledger-write";
@@ -53,10 +53,10 @@ function assertFirstExpense(input: { draft: FirstExpenseDraft; header: ExpenseHe
  */
 async function adoptDraftGroup(input: { draft: FirstExpenseDraft; refusal: LedgerError; auth: number }): Promise<void> {
   const { draft, refusal, auth } = input;
-  const [meta, page, proofs] = await Promise.all([
+  const [meta, page, state] = await Promise.all([
     rpc("get_group_ledger_metadata", { p_group_id: draft.groupId }, decodeGroupLedgerMetadata),
     rpc("get_ledger_since", { p_group_id: draft.groupId, p_after_seq: 0 }, decodeLedgerSince),
-    rpc("get_group_keyring_proofs", { p_group_id: draft.groupId }, decodeEpochProofs),
+    rpc("get_group_keyring_state", { p_group_id: draft.groupId }, decodeGroupKeyringState),
   ]).catch(() => {
     throw refusal;
   });
@@ -71,7 +71,7 @@ async function adoptDraftGroup(input: { draft: FirstExpenseDraft; refusal: Ledge
   const sameIntent = meta.group.kind === "group" && meta.group.creatorId === draft.ownerId &&
     meta.group.name === draft.groupName.trim() && opened?.userId === draft.ownerId && opened.change === "accepted" &&
     invited.join(",") === intended.join(",") &&
-    proofs.some(({ epoch, creatorId }) => epoch === 1 && creatorId === draft.ownerId);
+    state.epochs.some(({ epoch, creatorId }) => epoch === 1 && creatorId === draft.ownerId);
   if (!sameIntent) throw refusal;
   await syncKeyrings();
 }

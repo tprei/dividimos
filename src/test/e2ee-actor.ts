@@ -22,7 +22,7 @@ import { sealExpenseVersion } from "@/lib/ledger/facts/envelope";
 import type { GroupLedgerState } from "@/lib/ledger/facts/fold";
 import { LedgerError } from "@/lib/sync/errors";
 import type { WrapInput } from "@/lib/sync/keys";
-import { decodeGroupKeyringState, decodeEpochProofs } from "@/lib/sync/keyring-wire";
+import { decodeGroupKeyringState } from "@/lib/sync/keyring-wire";
 import {
   decodeExpenseAppendAck, expenseVersionArgs, type ExpenseAppendAck, type ExpenseVersionArgs,
   type SettlementAppendAck, type SettlementVersionArgs, type SettlementVoidAck, type SettlementVoidArgs,
@@ -179,8 +179,7 @@ export async function openE2eeActor(session: ActorSession, openings: ActorAccoun
     if (epochs.length !== preview.currentEpoch) throw new LedgerError("stale_epoch");
     const state = actorRpcValue(await client.rpc("get_group_keyring_state", { p_group_id: groupId }), decodeGroupKeyringState);
     if (state.currentEpoch !== preview.currentEpoch) throw new LedgerError("stale_epoch");
-    const proofs = actorRpcValue(await client.rpc("get_group_keyring_proofs", { p_group_id: groupId }), decodeEpochProofs);
-    const verify = await ring.proofVerifier(proofs);
+    const verify = await ring.proofVerifier(state.epochs);
     await ring.sync();
     const missing = [];
     for (const entry of epochs) {
