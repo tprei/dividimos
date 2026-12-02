@@ -1,6 +1,8 @@
+import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Client } from "pg";
 import { toPgBytea } from "@/lib/e2ee/bytes";
+import type { PixVaultV1 } from "@/lib/e2ee/pix-vault";
 import {
   decodeChargePage, decodeInvitePreview, decodeLedgerClaimCapability, decodeLedgerConversation, decodeMutationAck,
 } from "@/lib/ledger/decode";
@@ -31,6 +33,7 @@ const FINANCE_ACTORS: readonly FinanceActor[] = ["alice", "bob", "carol"];
 const ACTOR_SEED = new Uint8Array(32).fill(23);
 const RECEIPT_ACCESS_KEY = "35260927654896000136550010000927651092765109";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
+const ALICE_PIX: PixVaultV1 = { v: 1, type: "email", key: "alice-pix@verify-ledger.dividimos.local" };
 const EXPECTED: Readonly<Record<string, unknown>> = {
   "expense:main:head": { versionNo: 2, lifecycle: "active" },
   "settlement:main:state": { valid: true, voided: true },
@@ -42,12 +45,19 @@ const EXPECTED: Readonly<Record<string, unknown>> = {
   "ledger:outsider:read": "not_a_member",
   "dm:outsider:read": "not_a_member",
   "lookup:direct:authenticated": "denied",
+  "pix:alice:read": pixDigest(ALICE_PIX),
+  "pix:bob:read": pixDigest(ALICE_PIX),
+  "pix:carol:read": pixDigest(ALICE_PIX),
 };
 
 function requireIdentity(identities: Record<string, string>, name: string): string {
   const value = identities[name];
   if (value === undefined) throw new Error(`ledger fixture identity ${name} is missing`);
   return value;
+}
+
+function pixDigest(pix: PixVaultV1 | null): string | null {
+  return pix === null ? null : createHash("sha256").update(JSON.stringify([pix.v, pix.type, pix.key])).digest("hex");
 }
 
 function normalize(value: unknown, names: ReadonlyMap<string, string>, label: string): unknown {
@@ -156,6 +166,12 @@ async function claimGuest({ actors: { alice, carol }, identities }: SeedRun): Pr
   identities["guest:claim:token"] = credential.token;
 }
 
+async function sharePix({ actors: { alice }, identities }: SeedRun): Promise<void> {
+  // put_my_pix drops the user's group shares whenever the own key changes, so the group share must follow it.
+  await alice.putOwnPix(ALICE_PIX);
+  await alice.putGroupPix(identities["group:main"], ALICE_PIX);
+}
+
 async function settleAndVoid({ actors: { alice, bob }, identities }: SeedRun): Promise<void> {
   identities["settlement:main"] = crypto.randomUUID();
   identities["settlement:main:operation"] = crypto.randomUUID();
@@ -214,7 +230,7 @@ async function openDm({ actors: { alice, carol }, identities }: SeedRun): Promis
 }
 
 const SEED_STEPS: readonly ((run: SeedRun) => Promise<void>)[] = [
-  openKeyedGroup, recordExpenses, claimGuest, settleAndVoid, sendChat, recordVendorCharges, openInviteLink, openDm,
+  openKeyedGroup, recordExpenses, claimGuest, sharePix, settleAndVoid, sendChat, recordVendorCharges, openInviteLink, openDm,
 ];
 
 async function openFinanceActors(
@@ -266,8 +282,12 @@ async function captureFinance(context: VerificationLedgerContext, identities: Re
     "select receipt_digest as digest from public.ledger_expenses where id = $1", [expenseId],
   );
   const stored = digest.rows[0]?.digest ?? null;
+  const pix = await Promise.all(FINANCE_ACTORS.map(async (name) => ({
+    label: `pix:${name}:read`, value: pixDigest(await actors[name].groupPix(groupId, actors.alice.userId)),
+  })));
   return [
     ...folds.map(({ name, value }) => ({ label: `ledger:${name}:fold`, value })),
+    ...pix,
     { label: "expense:main:head", value: { versionNo: head.versionNo, lifecycle: head.lifecycle } },
     { label: "settlement:main:state", value: { valid: settlement.valid, voided: settlement.voided } },
     { label: "settlement:main:void", value: voidSeq === null ? null : alice.state.voidVerdicts.get(voidSeq) ?? null },
