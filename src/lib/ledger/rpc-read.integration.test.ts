@@ -5,7 +5,7 @@ import { decodeMutationAck } from "@/lib/ledger/decode";
 import { decodeGroupLedgerMetadata, decodeLedgerBootstrap } from "@/lib/ledger/decode-group-overview";
 import { projectBalances } from "@/lib/ledger/model";
 import { FOLD_VERSION } from "@/lib/sync/ledger-cache";
-import { projectGroup } from "@/lib/sync/ledger-projection";
+import { projectGroup, RECENT_EXPENSES } from "@/lib/sync/ledger-projection";
 import { decodeGroupExpenseContents, decodeMyExpenseContents } from "@/lib/sync/ledger-wire";
 import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
 import { createKeyedGroup, expenseFact, lunchExpense } from "@/test/e2ee-actor-fixtures";
@@ -13,7 +13,6 @@ import { actorRpcValue } from "@/test/e2ee-actor-rpc";
 import {
   createTestUsers,
   authenticateAs,
-  createGroup,
   acceptInvitation,
   createGroupWithMembers,
   createExpense,
@@ -36,60 +35,6 @@ interface UserProfile {
   name: string;
   avatarUrl: string | null;
   isBot: boolean;
-}
-
-interface MeProfile extends UserProfile {
-  email: string;
-  pixKeyType: string | null;
-  pixKeyHint: string | null;
-  onboarded: boolean;
-  notificationPreferences: Record<string, unknown> | null;
-}
-
-interface GroupInfo {
-  id: string;
-  kind: string;
-  name: string;
-  creatorId: string;
-  dmUserA: string | null;
-  dmUserB: string | null;
-  ledgerVersion: number;
-  createdAt: string;
-}
-
-interface GroupSnapshot {
-  group: GroupInfo;
-  dmCounterparty: UserProfile | null;
-  dmState: "normal" | "declined";
-  members: Array<{
-    groupId: string;
-    userId: string;
-    status: string;
-    invitedBy: string | null;
-    acceptedAt: string | null;
-    user: UserProfile;
-  }>;
-  balances: Array<{ kind: string; participantId: string; netCents: number }>;
-  guests: Array<{ id: string; displayName: string; expenseId: string }>;
-  settlements: unknown[];
-  recentExpenses: ExpenseSummary[];
-  lastEventId: number;
-  unreadCount: number;
-  lastMessage: {
-    content: string | null;
-    erased: boolean;
-    senderId: string;
-    createdAt: string;
-    sender: UserProfile;
-  } | null;
-  lastActivityAt: string | null;
-  expenseCount: number;
-  pairwiseEdges: Array<{
-    fromKind: string;
-    fromId: string;
-    toId: string;
-    amountCents: number;
-  }>;
 }
 
 interface ExpenseSummary {
@@ -197,12 +142,6 @@ interface Conversation {
   readWatermark: { lastReadAt: string; lastReadMessageId: string } | null;
 }
 
-interface BootstrapPayload {
-  me: MeProfile;
-  groups: GroupSnapshot[];
-  serverTime: string;
-}
-
 type RpcResult<T> = {
   data: T | null;
   error: { message: string; code?: string } | null;
@@ -240,40 +179,6 @@ const ME_KEYS = [
   "pixKeyHint",
   "onboarded",
   "notificationPreferences",
-];
-
-const SNAPSHOT_KEYS = [
-  "group",
-  "dmCounterparty",
-  "dmState",
-  "members",
-  "balances",
-  "guests",
-  "settlements",
-  "recentExpenses",
-  "lastEventId",
-  "unreadCount",
-  "lastMessage",
-  "lastActivityAt",
-  "expenseCount",
-  "pairwiseEdges",
-];
-
-const EXPENSE_SUMMARY_KEYS = [
-  "id",
-  "groupId",
-  "creatorId",
-  "status",
-  "occurredOn",
-  "createdAt",
-  "versionNo",
-  "title",
-  "merchantName",
-  "expenseType",
-  "totalCents",
-  "myShareCents",
-  "myPaidCents",
-  "participantCount",
 ];
 
 const EXPENSE_DETAIL_KEYS = ["expense", "current", "versions", "participants", "group"];
@@ -357,130 +262,6 @@ describe.skipIf(!isIntegrationTestReady)("ledger read RPCs — integration", () 
     await rpcOk<unknown>(authenticateAs(userB), "decline_invitation", {
       p_group_id: g2,
     });
-  });
-
-  it("bootstraps A with exactly G1 and G2 and the exact Me shape", async () => {
-    const boot = await rpcOk<BootstrapPayload>(authenticateAs(userA), "bootstrap", {});
-    expect(Object.keys(boot.me).sort()).toEqual([...ME_KEYS].sort());
-    expect("pixKeyEncrypted" in boot.me).toBe(false);
-    expect(boot.me.id).toBe(userA.id);
-    expect(boot.groups.map((g) => g.group.id).sort()).toEqual([g1, g2].sort());
-    expect(typeof boot.serverTime).toBe("string");
-  });
-
-  it("bootstraps B with only G1", async () => {
-    const boot = await rpcOk<BootstrapPayload>(authenticateAs(userB), "bootstrap", {});
-    expect(boot.groups.map((g) => g.group.id)).toEqual([g1]);
-  });
-
-  it("bootstraps an outsider with no groups", async () => {
-    const boot = await rpcOk<BootstrapPayload>(authenticateAs(userX), "bootstrap", {});
-    expect(boot.me.id).toBe(userX.id);
-    expect(boot.groups).toEqual([]);
-  });
-
-  it("get_group exposes exactly the snapshot keys with members and balances", async () => {
-    const snap = await rpcOk<GroupSnapshot>(authenticateAs(userA), "get_group", {
-      p_group_id: g1,
-    });
-    expect(Object.keys(snap).sort()).toEqual([...SNAPSHOT_KEYS].sort());
-    expect(snap.group.id).toBe(g1);
-    expect(snap.members.map((m) => m.userId).sort()).toEqual(
-      [userA.id, userB.id].sort(),
-    );
-    // A paid the whole 1000 and owes half; B owes half.
-    const balanceA = snap.balances.find(
-      (b) => b.kind === "user" && b.participantId === userA.id,
-    );
-    const balanceB = snap.balances.find(
-      (b) => b.kind === "user" && b.participantId === userB.id,
-    );
-    expect(balanceA?.netCents).toBe(500);
-    expect(balanceB?.netCents).toBe(-500);
-  });
-
-  it("recentExpenses carries exact ExpenseSummary keys and per-viewer shares", async () => {
-    const snapA = await rpcOk<GroupSnapshot>(authenticateAs(userA), "get_group", {
-      p_group_id: g1,
-    });
-    expect(snapA.recentExpenses).toHaveLength(1);
-    const forA = snapA.recentExpenses[0];
-    if (!forA) throw new Error("expected one recent expense for A");
-    expect(Object.keys(forA).sort()).toEqual([...EXPENSE_SUMMARY_KEYS].sort());
-    expect(forA.id).toBe(expenseId);
-    expect(forA.totalCents).toBe(1000);
-    expect(forA.occurredOn).toBe(EXPENSE_DATE);
-    expect(forA.participantCount).toBe(2);
-    expect(forA.myShareCents).toBe(500);
-    expect(forA.myPaidCents).toBe(1000);
-
-    const snapB = await rpcOk<GroupSnapshot>(authenticateAs(userB), "get_group", {
-      p_group_id: g1,
-    });
-    const forB = snapB.recentExpenses[0];
-    if (!forB) throw new Error("expected one recent expense for B");
-    expect(forB.myShareCents).toBe(500);
-    expect(forB.myPaidCents).toBe(0);
-  });
-
-  it("reports the active expense count instead of the recent preview length", async () => {
-    const [countUser, countMember] = await createTestUsers(2);
-    const countGroup = await createGroupWithMembers(
-      countUser,
-      [countMember],
-      "Leitura de contagem",
-    );
-    await createExpense(countUser, {
-      groupId: countGroup,
-      title: "Despesa ativa",
-      totalCents: 1000,
-      payload: equalSplitPayload([countUser.id, countMember.id], 1000),
-    });
-    const deleted = await createExpense(countUser, {
-      groupId: countGroup,
-      title: "Despesa removida",
-      totalCents: 2000,
-      payload: equalSplitPayload([countUser.id, countMember.id], 2000),
-    });
-    await rpcOk(authenticateAs(countUser), "delete_expense", {
-      p_expense_id: deleted.expenseId,
-    });
-
-    const snap = await rpcOk<GroupSnapshot>(authenticateAs(countUser), "get_group", {
-      p_group_id: countGroup,
-    });
-    expect(snap.expenseCount).toBe(1);
-  });
-
-  it("counts unread per sender, and mark_read clears only the caller's count", async () => {
-    const bootA1 = await rpcOk<BootstrapPayload>(authenticateAs(userA), "bootstrap", {});
-    const before = bootA1.groups.find((g) => g.group.id === g1);
-    if (!before) throw new Error("G1 missing from A's bootstrap");
-    expect(before.unreadCount).toBe(1);
-    expect(before.lastMessage).toEqual({
-      content: MSG_B,
-      erased: false,
-      senderId: userB.id,
-      createdAt: msgB.createdAt,
-      sender: expect.objectContaining({ id: userB.id }),
-    });
-
-    const { error } = await rpc(authenticateAs(userA), "mark_read", {
-      p_group_id: g1,
-      p_last_read_message_id: msgB.id,
-    });
-    expect(error).toBeNull();
-
-    const bootA2 = await rpcOk<BootstrapPayload>(authenticateAs(userA), "bootstrap", {});
-    const after = bootA2.groups.find((g) => g.group.id === g1);
-    if (!after) throw new Error("G1 missing from A's bootstrap after mark_read");
-    expect(after.unreadCount).toBe(0);
-
-    // B never marked read: A's message is still unread for B.
-    const bootB = await rpcOk<BootstrapPayload>(authenticateAs(userB), "bootstrap", {});
-    const forB = bootB.groups.find((g) => g.group.id === g1);
-    if (!forB) throw new Error("G1 missing from B's bootstrap");
-    expect(forB.unreadCount).toBe(1);
   });
 
   it("get_expense rejects an outsider with not_a_member", async () => {
@@ -1120,182 +901,6 @@ describe.skipIf(!isIntegrationTestReady)("ledger read RPCs — integration", () 
 });
 
 describe.skipIf(!isIntegrationTestReady)(
-  "ledger read RPCs — invited viewer scoping",
-  () => {
-    let inviter!: TestUser;
-    let invited!: TestUser;
-    let member!: TestUser;
-    let groupId!: string;
-
-    const MESSAGE = "mensagem para aceitos";
-
-    beforeAll(async () => {
-      [inviter, invited, member] = await createTestUsers(3);
-
-      groupId = (await createGroup(inviter, "Convite restrito", [invited.id, member.id]))
-        .groupId;
-      await acceptInvitation(member, groupId);
-
-      await createExpense(inviter, {
-        groupId,
-        title: "Churrasco fechado",
-        totalCents: 1000,
-        payload: {
-          items: [],
-          participants: [
-            { kind: "user", userId: inviter.id },
-            { kind: "user", userId: member.id },
-            { kind: "guest", guestId: null, displayName: "Zé" },
-          ],
-          shares: [333, 333, 334],
-          payers: [{ participantIndex: 0, amountCents: 1000 }],
-          itemAssignments: null,
-        },
-      });
-
-      await rpcOk<{ settlementId: string }>(authenticateAs(member), "record_settlement", {
-        p_operation_id: crypto.randomUUID(),
-        p_group_id: groupId,
-        p_from_user_id: member.id,
-        p_to_user_id: inviter.id,
-        p_amount_cents: 100,
-      });
-      await rpcOk<ChatMessage>(authenticateAs(inviter), "send_message", {
-        p_client_id: crypto.randomUUID(),
-        p_group_id: groupId,
-        p_content: MESSAGE,
-      });
-    });
-
-    it("shows an invited viewer only their invitation: no money, guests or chat", async () => {
-      const snap = await rpcOk<GroupSnapshot>(authenticateAs(invited), "get_group", {
-        p_group_id: groupId,
-      });
-      expect(snap.balances).toEqual([]);
-      expect(snap.guests).toEqual([]);
-      expect(snap.settlements).toEqual([]);
-      expect(snap.recentExpenses).toEqual([]);
-      expect(snap.pairwiseEdges).toEqual([]);
-      expect(snap.expenseCount).toBe(0);
-      expect(snap.unreadCount).toBe(0);
-      expect(snap.lastMessage).toBeNull();
-      expect(snap.dmCounterparty).toBeNull();
-      expect(snap.lastActivityAt).toBeNull();
-      expect(snap.lastEventId).toBe(0);
-      expect(snap.group.ledgerVersion).toBe(0);
-
-      // Verify exact key sets for allowlist snapshot
-      expect(Object.keys(snap).sort()).toEqual(SNAPSHOT_KEYS.slice().sort());
-      expect(Object.keys(snap.group).sort()).toEqual([
-        "id", "kind", "name", "creatorId", "dmUserA", "dmUserB", "ledgerVersion", "createdAt"
-      ].sort());
-
-      expect(snap.members.map((m) => m.userId).sort()).toEqual(
-        [invited.id, inviter.id].sort(),
-      );
-      for (const m of snap.members) {
-        expect(Object.keys(m).sort()).toEqual([
-          "acceptedAt", "groupId", "invitedBy", "status", "user", "userId"
-        ].sort());
-        expect(Object.keys(m.user).sort()).toEqual([
-          "avatarUrl", "handle", "id", "isBot", "name"
-        ].sort());
-      }
-      const invitedRow = snap.members.find((m) => m.userId === invited.id);
-      expect(invitedRow?.status).toBe("invited");
-      expect(invitedRow?.invitedBy).toBe(inviter.id);
-    });
-
-    it("still exposes the full snapshot to an accepted member", async () => {
-      const snap = await rpcOk<GroupSnapshot>(authenticateAs(member), "get_group", {
-        p_group_id: groupId,
-      });
-      expect(snap.members.map((m) => m.userId).sort()).toEqual(
-        [inviter.id, invited.id, member.id].sort(),
-      );
-      expect(snap.balances).toHaveLength(3);
-      expect(snap.guests).toHaveLength(1);
-      expect(snap.settlements).toHaveLength(1);
-      expect(snap.recentExpenses).toHaveLength(1);
-      expect(snap.expenseCount).toBe(1);
-      expect(snap.unreadCount).toBe(1);
-      expect(snap.lastMessage?.content).toBe(MESSAGE);
-      expect(snap.lastMessage?.erased).toBe(false);
-      expect(snap.lastMessage?.sender).toMatchObject({ id: inviter.id });
-      expect(snap.dmCounterparty).toBeNull();
-    });
-
-    it("applies the same invitation scoping inside bootstrap", async () => {
-      const boot = await rpcOk<BootstrapPayload>(authenticateAs(invited), "bootstrap", {});
-      const snap = boot.groups.find((g) => g.group.id === groupId);
-      if (!snap) throw new Error("invited group missing from bootstrap");
-      expect(snap.balances).toEqual([]);
-      expect(snap.guests).toEqual([]);
-      expect(snap.settlements).toEqual([]);
-      expect(snap.recentExpenses).toEqual([]);
-      expect(snap.pairwiseEdges).toEqual([]);
-      expect(snap.expenseCount).toBe(0);
-      expect(snap.unreadCount).toBe(0);
-      expect(snap.lastMessage).toBeNull();
-      expect(snap.dmCounterparty).toBeNull();
-      expect(snap.lastActivityAt).toBeNull();
-      expect(snap.lastEventId).toBe(0);
-      expect(snap.group.ledgerVersion).toBe(0);
-
-      expect(Object.keys(snap).sort()).toEqual(SNAPSHOT_KEYS.slice().sort());
-      expect(Object.keys(snap.group).sort()).toEqual([
-        "id", "kind", "name", "creatorId", "dmUserA", "dmUserB", "ledgerVersion", "createdAt"
-      ].sort());
-      expect(snap.members.map((m) => m.userId).sort()).toEqual(
-        [invited.id, inviter.id].sort(),
-      );
-      for (const m of snap.members) {
-        expect(Object.keys(m).sort()).toEqual([
-          "acceptedAt", "groupId", "invitedBy", "status", "user", "userId"
-        ].sort());
-        expect(Object.keys(m.user).sort()).toEqual([
-          "avatarUrl", "handle", "id", "isBot", "name"
-        ].sort());
-      }
-    });
-
-    it("unrelated accepted-member activity does not change the pending response", async () => {
-      const snapBefore = await rpcOk<GroupSnapshot>(authenticateAs(invited), "get_group", {
-        p_group_id: groupId,
-      });
-
-      // Member creates another expense and chat message
-      await createExpense(member, {
-        groupId,
-        title: "Segundo gasto secreto",
-        totalCents: 2000,
-        payload: {
-          items: [],
-          participants: [
-            { kind: "user", userId: inviter.id },
-            { kind: "user", userId: member.id },
-          ],
-          shares: [1000, 1000],
-          payers: [{ participantIndex: 0, amountCents: 2000 }],
-          itemAssignments: null,
-        },
-      });
-      await rpcOk<ChatMessage>(authenticateAs(member), "send_message", {
-        p_client_id: crypto.randomUUID(),
-        p_group_id: groupId,
-        p_content: "outra mensagem secreta",
-      });
-
-      const snapAfter = await rpcOk<GroupSnapshot>(authenticateAs(invited), "get_group", {
-        p_group_id: groupId,
-      });
-
-      expect(snapAfter).toEqual(snapBefore);
-    });
-  },
-);
-
-describe.skipIf(!isIntegrationTestReady)(
   "expense payload integrity — server-side arithmetic",
   () => {
     it("refuses an item whose stated total contradicts quantity x unit price", async () => {
@@ -1872,40 +1477,6 @@ describe.skipIf(!isIntegrationTestReady)(
       );
       expect(createErr).toBe("invalid_operation");
     });
-
-    it("projects dmCounterparty on accepted and invited DM snapshots", async () => {
-      const [alice, bob] = await createTestUsers(2);
-      const cAlice = authenticateAs(alice);
-
-      const dm = await rpcDecoded(cAlice, "get_or_create_dm", await dmArgs(alice, bob.id), decodeMutationAck);
-
-      const invitedSnap = await rpcOk<GroupSnapshot>(authenticateAs(bob), "get_group", {
-        p_group_id: dm.groupId,
-      });
-      expect(invitedSnap.dmCounterparty).toMatchObject({ id: alice.id });
-      expect(invitedSnap.lastMessage).toBeNull();
-
-      await acceptInvitation(bob, dm.groupId);
-      const sent = await rpcOk<ChatMessage>(authenticateAs(bob), "send_message", {
-        p_client_id: crypto.randomUUID(),
-        p_group_id: dm.groupId,
-        p_content: "olá da DM",
-      });
-
-      const acceptedSnap = await rpcOk<GroupSnapshot>(authenticateAs(alice), "get_group", {
-        p_group_id: dm.groupId,
-      });
-      expect(acceptedSnap.dmCounterparty).toMatchObject({
-        id: bob.id,
-        handle: bob.handle,
-        name: bob.name,
-      });
-      expect(acceptedSnap.lastMessage?.erased).toBe(false);
-      expect(acceptedSnap.lastMessage?.content).toBe("olá da DM");
-      expect(acceptedSnap.lastMessage?.senderId).toBe(bob.id);
-      expect(acceptedSnap.lastMessage?.sender).toMatchObject({ id: bob.id });
-      expect(acceptedSnap.lastMessage?.createdAt).toBe(sent.createdAt);
-    });
   },
 );
 
@@ -2069,5 +1640,87 @@ describe.skipIf(!isIntegrationTestReady)("ledger read contracts — keyed metada
       dmCounterparty: { id: bob.id, handle: bob.handle, name: bob.name },
       lastMessage: { erased: false, content: "olá da DM", senderId: bob.id, createdAt: sent.createdAt, sender: { id: bob.id } },
     });
+  });
+
+  it("shows invited viewers structural metadata only, stable across accepted-member activity", async () => {
+    const [inviter, member, invitee] = await createTestUsers(3);
+    const groupId = await createKeyedGroup({
+      owner: inviter,
+      accepted: [member],
+      invited: [invitee],
+      name: "Convite estrutural",
+    });
+    const memberActor = await createE2eeActor(member);
+    const before = await ledgerMetadata(invitee, groupId);
+    expect(before).toMatchObject({
+      group: { id: groupId, ledgerVersion: 0 },
+      dmCounterparty: null,
+      dmState: "normal",
+      lastEventId: 0,
+      unreadCount: 0,
+      lastMessage: null,
+      lastActivityAt: null,
+      archivedAt: null,
+      financialHistorySharedAt: null,
+      formerMembers: [],
+      avatar: { kind: "initials" },
+    });
+    expect(before.members.map(({ userId }) => userId).sort()).toEqual([inviter.id, invitee.id].sort());
+    expect(before.members.find(({ userId }) => userId === invitee.id)).toMatchObject({
+      status: "invited",
+      invitedBy: inviter.id,
+    });
+
+    await memberActor.createExpense(lunchExpense(groupId, [member.id, inviter.id]));
+    await rpcOk<ChatMessage>(authenticateAs(member), "send_message", {
+      p_client_id: crypto.randomUUID(),
+      p_group_id: groupId,
+      p_content: "atividade do membro",
+    });
+
+    expect(await ledgerMetadata(invitee, groupId)).toEqual(before);
+    const boot = actorRpcValue(await authenticateAs(invitee).rpc("bootstrap_ledger"), decodeLedgerBootstrap);
+    expect(boot.groups.find(({ group }) => group.id === groupId)).toEqual(before);
+  });
+
+  it("counts every active keyed expense while recentExpenses stays at the preview length", async () => {
+    const [ana, bruno] = await createTestUsers(2);
+    const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno], name: "Contagem completa" });
+    const owner = await createE2eeActor(ana);
+    for (let i = 0; i <= RECENT_EXPENSES; i += 1) {
+      await owner.createExpense(lunchExpense(groupId, [ana.id, bruno.id]));
+    }
+    const view = await projectedSnapshot(bruno, groupId);
+    expect(view.expenseCount).toBe(RECENT_EXPENSES + 1);
+    expect(view.recentExpenses).toHaveLength(RECENT_EXPENSES);
+  }, 60_000);
+
+  it("counts unread per viewer and clears only the caller's count on mark_read", async () => {
+    const [ana, bruno] = await createTestUsers(2);
+    const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno], name: "Leituras" });
+    await rpcOk<ChatMessage>(authenticateAs(ana), "send_message", {
+      p_client_id: crypto.randomUUID(),
+      p_group_id: groupId,
+      p_content: "mensagem da Ana",
+    });
+    const fromBruno = await rpcOk<ChatMessage>(authenticateAs(bruno), "send_message", {
+      p_client_id: crypto.randomUUID(),
+      p_group_id: groupId,
+      p_content: "mensagem do Bruno",
+    });
+
+    expect(await ledgerMetadata(ana, groupId)).toMatchObject({
+      unreadCount: 1,
+      lastMessage: { content: "mensagem do Bruno", senderId: bruno.id, erased: false },
+    });
+    expect(await ledgerMetadata(bruno, groupId)).toMatchObject({ unreadCount: 1 });
+
+    const { error } = await authenticateAs(ana).rpc("mark_read", {
+      p_group_id: groupId,
+      p_last_read_message_id: fromBruno.id,
+    });
+    expect(error).toBeNull();
+    expect(await ledgerMetadata(ana, groupId)).toMatchObject({ unreadCount: 0 });
+    expect(await ledgerMetadata(bruno, groupId)).toMatchObject({ unreadCount: 1 });
   });
 });

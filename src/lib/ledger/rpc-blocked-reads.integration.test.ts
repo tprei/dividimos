@@ -17,10 +17,15 @@ import {
   withPg,
   type TestUser,
 } from "@/test/integration-helpers";
+import { actorRpcValue } from "@/test/e2ee-actor-rpc";
 import { decodeConversation, decodeLedgerConversation } from "@/lib/ledger/decode";
-import { decodeGroupLedgerMetadata, decodeGroupOverviewV2 } from "@/lib/ledger/decode-group-overview";
+import {
+  decodeGroupLedgerMetadata,
+  decodeGroupOverviewV2,
+  decodeLedgerBootstrap,
+} from "@/lib/ledger/decode-group-overview";
 import type { Database } from "@/types/database";
-import type { ChatMessage, Conversation, GroupSnapshot } from "@/types/ledger";
+import type { ChatMessage, Conversation, GroupLedgerMetadata, GroupSnapshot } from "@/types/ledger";
 
 type RpcResult<T> = { data: T | null; error: { message: string } | null };
 
@@ -114,8 +119,11 @@ type ChatReads = {
   ) => Promise<Pick<Conversation, "messages" | "messageCursor" | "messagesComplete">>;
   preview: (
     client: SupabaseClient<Database>, groupId: string,
-  ) => Promise<Pick<GroupSnapshot, "lastMessage" | "unreadCount" | "lastActivityAt">>;
+  ) => Promise<Pick<GroupLedgerMetadata, "lastMessage" | "unreadCount" | "lastActivityAt">>;
 };
+
+const ledgerPreview = (client: SupabaseClient<Database>, groupId: string) =>
+  rpcDecoded(client, "get_group_ledger_metadata", { p_group_id: groupId }, decodeGroupLedgerMetadata);
 
 const CHAT_READS: ChatReads[] = [
   {
@@ -124,7 +132,7 @@ const CHAT_READS: ChatReads[] = [
     expense: (payer, groupId, memberIds) =>
       createExpense(payer, { groupId, totalCents: 4000, payload: equalSplitPayload(memberIds, 4000) }),
     conversation,
-    preview: snapshot,
+    preview: ledgerPreview,
   },
   {
     name: "keyed ledger reads",
@@ -134,8 +142,7 @@ const CHAT_READS: ChatReads[] = [
     conversation: (client, groupId, before, limit) => rpcDecoded(client, "get_ledger_conversation", {
       p_group_id: groupId, p_message_before_created_at: before?.createdAt, p_message_before_id: before?.id, p_limit: limit,
     }, decodeLedgerConversation),
-    preview: (client, groupId) =>
-      rpcDecoded(client, "get_group_ledger_metadata", { p_group_id: groupId }, decodeGroupLedgerMetadata),
+    preview: ledgerPreview,
   },
 ];
 
@@ -407,10 +414,18 @@ describe.skipIf(!isIntegrationTestReady)("blocked chat reads — finance and inv
     );
     const daveClient = authenticateAs(dave);
 
-    const invited = await snapshot(daveClient, invite.groupId);
+    const invited = await rpcDecoded(
+      daveClient,
+      "get_group_ledger_metadata",
+      { p_group_id: invite.groupId },
+      decodeGroupLedgerMetadata,
+    );
     expect(invited.lastMessage).toBeNull();
     expect(invited.unreadCount).toBe(0);
-    expect(invited.balances).toEqual([]);
+    expect(invited.lastEventId).toBe(0);
+    expect(invited.members.map(({ userId }) => userId).sort()).toEqual([ana.id, dave.id].sort());
+    const boot = actorRpcValue(await daveClient.rpc("bootstrap_ledger"), decodeLedgerBootstrap);
+    expect(boot.groups.find(({ group }) => group.id === invite.groupId)).toEqual(invited);
 
     expect(
       await expectRpcError(
