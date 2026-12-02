@@ -86,17 +86,13 @@ describe.skipIf(!isIntegrationTestReady)("account deletion race guards", () => {
 
   it("repairs a seeded ghost account when delete_account is retried", async () => {
     const [ghostUser, groupHost] = await createTestUsers(2);
-    const freshGroupId = await createKeyedGroup({ owner: groupHost, accepted: [], name: "Grupo de Teste Ghost" });
+    const freshGroupId = await createKeyedGroup({ owner: groupHost, accepted: [ghostUser], name: "Grupo de Teste Ghost" });
     createdGroupIds.push(freshGroupId);
 
     await withPg(async (pg) => {
       await pg.query(
         "update public.users set handle = 'ghost_x', name = 'Ghost Real', onboarded = true, deleted_at = now() where id = $1",
         [ghostUser.id],
-      );
-      await pg.query(
-        "insert into public.group_members (group_id, user_id, status, accepted_at) values ($1, $2, 'accepted', now())",
-        [freshGroupId, ghostUser.id],
       );
     });
 

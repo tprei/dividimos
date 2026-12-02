@@ -1,9 +1,12 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import type { RealtimeChannel, SupabaseClient } from "@supabase/supabase-js";
+import type { GuestClaimPreview } from "@/lib/e2ee/claim-preview";
+import { prepareActorClaim } from "@/test/e2ee-actor-claim";
+import { createKeyedGroup, lunchExpenseWithGuest } from "@/test/e2ee-actor-fixtures";
 import { adminClient, isIntegrationTestReady } from "@/test/integration-setup";
 import {
   authenticateAs,
-  createExpense,
+  createE2eeActor,
   createGroupWithMembers,
   createTestUsers,
   withPg,
@@ -258,36 +261,17 @@ describe.skipIf(!isIntegrationTestReady)("realtime erasure purge", () => {
 
   it("delete_account revokes the guest claim tokens the account minted", async () => {
     const [minter, payer, sockpuppet] = await createTestUsers(3);
-    const groupId = await createGroupWithMembers(payer, [minter], "Grupo convidado");
-    await createExpense(payer, {
-      groupId,
-      totalCents: 1000,
-      payload: {
-        items: [],
-        participants: [
-          { kind: "user", userId: payer.id },
-          { kind: "guest", displayName: "Convidada" },
-        ],
-        shares: [500, 500],
-        payers: [{ participantIndex: 0, amountCents: 1000 }],
-        itemAssignments: null,
-      },
-    });
-    const guestId = await withPg(async (pg) => {
-      const { rows } = await pg.query<{ id: string }>(
-        "select g.id from public.guests g join public.expenses e on e.id = g.expense_id where e.group_id = $1",
-        [groupId],
-      );
-      return rows[0].id;
-    });
-    const token = await rpcOk<{ token: string }>(authenticateAs(minter), "create_guest_claim_token", {
-      p_guest_id: guestId,
-    });
+    const groupId = await createKeyedGroup({ owner: payer, accepted: [minter], name: "Grupo convidado" });
+    const [payerActor, minterActor] = await Promise.all([createE2eeActor(payer), createE2eeActor(minter)]);
+    const guestId = crypto.randomUUID();
+    const preview: GuestClaimPreview = { v: 1, displayName: "Convidada", expenseTitle: "Almoço", shareCents: 800 };
+    await payerActor.createExpense(lunchExpenseWithGuest({ groupId, guestId, payerId: payer.id }));
+    const issued = await (await prepareActorClaim(minterActor, { groupId, guestId, versionNo: 1, epoch: 1, preview })).send();
 
     const { error } = await service.rpc("delete_account", { p_user_id: minter.id });
     expect(error).toBeNull();
 
-    const claim = await authenticateAs(sockpuppet).rpc("claim_guest", { p_token: token.token });
-    expect(claim.error?.message).toBe("invalid_token");
+    const redeemed = await authenticateAs(sockpuppet).rpc("redeem_ledger_guest_claim", { p_token: issued.token });
+    expect(redeemed.error?.message).toBe("invalid_token");
   });
 });

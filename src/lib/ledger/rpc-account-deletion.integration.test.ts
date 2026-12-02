@@ -356,7 +356,7 @@ describe.skipIf(!isIntegrationTestReady)("delete_account RPC", () => {
     expect(theirsAfter?.erased_at).toBeNull();
   });
 
-  it("clears personal push, reads, counters, relationships and claimed guest names", async () => {
+  it("clears personal push, reads, counters and relationships", async () => {
     const [leaver, other] = await createTestUsers(2);
     const groupId = await createKeyedGroup({ owner: leaver, accepted: [other], name: "Grupo da limpeza" });
 
@@ -396,10 +396,6 @@ describe.skipIf(!isIntegrationTestReady)("delete_account RPC", () => {
         other.id,
       ]);
       await pg.query("insert into dm_opt_outs (user_id, other_user_id) values ($1, $2)", [other.id, leaver.id]);
-      await pg.query(
-        "insert into group_events (group_id, kind, actor_id, subject_user_id, payload) values ($1, 'guest_claimed', $2, $2, $3)",
-        [groupId, leaver.id, JSON.stringify({ displayName: "Nome Verdadeiro" })],
-      );
     });
 
     await deleteUser(leaver.id);
@@ -411,20 +407,49 @@ describe.skipIf(!isIntegrationTestReady)("delete_account RPC", () => {
         "select 1 from user_blocks where $1 in (blocker_id, blocked_id) union all select 1 from dm_opt_outs where $1 in (user_id, other_user_id)",
         [leaver.id],
       );
-      const claimNames = await pg.query<{ name: string }>(
-        "select payload->>'displayName' as name from group_events where kind = 'guest_claimed' and subject_user_id = $1",
-        [leaver.id],
-      );
       const counters = await pg.query("select 1 from rate_limit_counters where subject = $1", [leaver.id]);
       return {
         subs: subs.rowCount,
         reads: reads.rowCount,
         relationships: relationships.rowCount,
-        claimNames: claimNames.rows.map((row) => row.name),
         counters: counters.rowCount,
       };
     });
-    expect(state).toEqual({ subs: 0, reads: 0, relationships: 0, claimNames: ["Conta excluída"], counters: 0 });
+    expect(state).toEqual({ subs: 0, reads: 0, relationships: 0, counters: 0 });
+  });
+
+  it("claimed guest names never reach group events, before or after deletion", async () => {
+    const [leaver, other] = await createTestUsers(2);
+    const groupId = await createKeyedGroup({ owner: leaver, accepted: [other], name: "Grupo do convidado" });
+    const [owner, claimer] = await Promise.all([createE2eeActor(other), createE2eeActor(leaver)]);
+    const guestId = crypto.randomUUID();
+    const expense = lunchExpenseWithGuest({ groupId, guestId, payerId: other.id });
+    await owner.createExpense(expense);
+    await claimer.claimGuest(
+      await (await prepareActorClaim(owner, { groupId, guestId, versionNo: 1, epoch: 1, preview: guestPreview })).send(),
+    );
+
+    const claimed = await withPg(async (pg) => {
+      const rows = await pg.query<{ id: string; payload: Record<string, unknown> }>(
+        "select id, payload from group_events where kind = 'guest_claimed' and subject_user_id = $1",
+        [leaver.id],
+      );
+      return rows.rows;
+    });
+    expect(claimed).toHaveLength(1);
+    expect(claimed[0]!.payload).not.toHaveProperty("displayName");
+
+    await deleteUser(leaver.id);
+
+    const afterDeletion = await withPg(async (pg) => {
+      const rows = await pg.query<{ id: string; payload: Record<string, unknown> }>(
+        "select id, payload from group_events where id = $1",
+        [claimed[0]!.id],
+      );
+      return rows.rows;
+    });
+    expect(afterDeletion).toHaveLength(1);
+    expect(afterDeletion[0]!.payload).not.toHaveProperty("displayName");
   });
 
   it("revokes room capabilities and preserves finalized financial history", async () => {

@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { Client } from "pg";
 import type { Database } from "@/types/database";
+import { toPgBytea } from "@/lib/e2ee/bytes";
 import { adminClient, isIntegrationTestReady } from "@/test/integration-setup";
 import {
   authenticateAs,
@@ -81,12 +82,10 @@ describe.skipIf(!isIntegrationTestReady)("deleted account guards", () => {
     ).resolves.toBe("account_deleted");
 
     await expect(
-      rpcErrorCode(authed, "complete_onboarding", {
+      rpcErrorCode(authed, "complete_keyed_onboarding", {
         p_handle: "deleted_handle",
         p_name: "Deleted",
-        p_pix_key_type: "email",
-        p_pix_key_encrypted: "Zm9v",
-        p_pix_key_hint: "a@b.com",
+        p_pix_ct: toPgBytea(new Uint8Array(100)),
       }),
     ).resolves.toBe("account_deleted");
 
