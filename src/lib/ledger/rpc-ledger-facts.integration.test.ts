@@ -81,6 +81,9 @@ async function initializeKeyring(
   await rpcOk(authenticateAs(creator), "initialize_group_keyring", {
     p_group_id: groupId,
     p_wraps: wraps,
+    p_commitment: hex(32),
+    p_signature: hex(64),
+    p_creator_generation: 1,
   });
 }
 
@@ -1549,6 +1552,9 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger fact RPCs", () => {
           recipientGeneration: 1,
           sealed: hex(48),
         })),
+        p_commitment: hex(32),
+        p_signature: hex(64),
+        p_creator_generation: 1,
       });
 
       const retry = await rpcOk<SettlementResult>(brunoClient, "append_settlement", call());
