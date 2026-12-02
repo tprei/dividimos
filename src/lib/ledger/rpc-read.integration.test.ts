@@ -9,7 +9,7 @@ import { FOLD_VERSION } from "@/lib/sync/ledger-cache";
 import { projectGroup, RECENT_EXPENSES } from "@/lib/sync/ledger-projection";
 import { decodeGroupExpenseContents, decodeMyExpenseContents } from "@/lib/sync/ledger-wire";
 import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
-import { createKeyedGroup, expenseFact, lunchExpense, payment } from "@/test/e2ee-actor-fixtures";
+import { createKeyedGroup, expenseFact, lunchExpense, payment, splitExpense } from "@/test/e2ee-actor-fixtures";
 import { actorRpcValue } from "@/test/e2ee-actor-rpc";
 import {
   createTestUsers,
@@ -19,11 +19,11 @@ import {
   createExpense,
   expectRpcError,
   withPg,
-  getBalances,
   resetRateLimit,
   createE2eeActor,
   createGroupArgs,
   dmArgs,
+  inviteArgs,
   rpcDecoded,
   type TestUser,
 } from "@/test/integration-helpers";
@@ -35,47 +35,6 @@ interface UserProfile {
   name: string;
   avatarUrl: string | null;
   isBot: boolean;
-}
-
-interface ExpenseVersion {
-  expenseId: string;
-  versionNo: number;
-  authorId: string;
-  createdAt: string;
-  occurredOn: string;
-  title: string;
-  merchantName: string | null;
-  expenseType: string;
-  totalCents: number;
-  serviceFeeBasisPoints: number;
-  fixedFeeCents: number;
-  payload: unknown;
-  changeSummary: unknown;
-}
-
-interface ExpenseDetail {
-  expense: {
-    id: string;
-    groupId: string;
-    creatorId: string;
-    status: string;
-    currentVersionNo: number;
-    occurredOn: string;
-    createdAt: string;
-    deletedAt: string | null;
-    deletedBy: string | null;
-  };
-  current: ExpenseVersion;
-  versions: ExpenseVersion[];
-  participants: Array<{
-    participantIndex: number;
-    kind: string;
-    shareCents: number;
-    paidCents: number;
-    user: UserProfile | null;
-    guest: unknown;
-  }>;
-  group: { id: string; name: string; kind: string };
 }
 
 interface ChatMessage {
@@ -988,48 +947,28 @@ describe.skipIf(!isIntegrationTestReady)(
   () => {
     it("keeps edit of E2 possible after A leaves with zero net and delete and repair reachable via reinvite (F4)", async () => {
       const [ay, bee, cee] = await createTestUsers(3);
-      const groupId = await createGroupWithMembers(ay, [bee, cee], "F4");
+      const groupId = await createKeyedGroup({ owner: ay, accepted: [bee, cee], name: "F4" });
+      const [ayActor, beeActor, ceeActor] = await Promise.all([ay, bee, cee].map(createE2eeActor));
 
-      const balanceMap = async () => {
-        const rows = await getBalances(groupId);
-        return new Map(rows.map((r) => [r.participant_id, r.net_cents]));
+      const balanceMap = async (actors: Array<typeof ayActor>) => {
+        const { balances } = await expectActorsAgree(actors, groupId);
+        return new Map(balances.map((row) => [row.participantId, row.netCents]));
       };
 
-      await createExpense(ay, {
-        groupId,
-        title: "E1 — bee paid",
-        occurredOn: "2026-01-10",
-        totalCents: 10000,
-        payload: {
-          items: [],
-          participants: [
-            { kind: "user", userId: ay.id },
-            { kind: "user", userId: bee.id },
-          ],
-          shares: [5000, 5000],
-          payers: [{ participantIndex: 1, amountCents: 10000 }],
-          itemAssignments: null,
-        },
-      });
-      const e2Payload = {
-        items: [],
-        participants: [
-          { kind: "user", userId: ay.id },
-          { kind: "user", userId: cee.id },
-        ],
-        shares: [5000, 5000],
-        payers: [{ participantIndex: 0, amountCents: 10000 }],
-        itemAssignments: null,
-      };
-      const e2 = await createExpense(ay, {
-        groupId,
-        title: "E2 — ay paid",
-        occurredOn: "2026-01-10",
-        totalCents: 10000,
-        payload: e2Payload,
-      });
+      const e1 = splitExpense(groupId, [ay.id, bee.id], [5000, 5000]);
+      e1.header.title = "E1 — bee paid";
+      e1.header.occurredOn = "2026-01-10";
+      e1.payload.payers = [{ participantIndex: 1, amountCents: 10000 }];
+      await ayActor.createExpense(e1);
+      const e2 = splitExpense(groupId, [ay.id, cee.id], [5000, 5000]);
+      e2.header.title = "E2 — ay paid";
+      e2.header.occurredOn = "2026-01-10";
+      await ayActor.createExpense(e2);
+      const participantsOf = async () =>
+        (await ceeActor.history(e2.expenseId)).versions.at(-1)?.participantUserIds;
+      const sortedPair = [ay.id, cee.id].sort();
 
-      let balances = await balanceMap();
+      let balances = await balanceMap([ayActor, beeActor, ceeActor]);
       expect(balances.get(bee.id)).toBe(5000);
       expect(balances.get(cee.id)).toBe(-5000);
       expect(balances.has(ay.id)).toBe(false);
@@ -1044,84 +983,43 @@ describe.skipIf(!isIntegrationTestReady)(
           .then((r) => r.rowCount),
       );
       expect(stillMember).toBe(0);
+      await ceeActor.rotate(groupId);
 
-      await rpcOk(authenticateAs(cee), "edit_expense", {
-        p_expense_id: e2.expenseId,
-        p_expected_version_no: 1,
-        p_occurred_on: "2026-01-10",
-        p_title: "E2 — ay paid (editada)",
-        p_merchant_name: "",
-        p_expense_type: "single_amount",
-        p_total_cents: 10000,
-        p_service_fee_bps: 0,
-        p_fixed_fee_cents: 0,
-        p_payload: e2Payload,
+      await ceeActor.editExpense({
+        expenseId: e2.expenseId,
+        groupId,
+        expectedVersionNo: 1,
+        header: { ...e2.header, title: "E2 — ay paid (editada)" },
+        payload: e2.payload,
       });
-      const versionAfterEdit = await withPg((pg) =>
-        pg
-          .query<{ current_version_no: number }>(
-            "select current_version_no from expenses where id = $1",
-            [e2.expenseId],
-          )
-          .then((r) => r.rows[0]?.current_version_no),
-      );
-      expect(versionAfterEdit).toBe(2);
-      expect(
-        (
-          await rpcOk<ExpenseDetail>(authenticateAs(cee), "get_expense", {
-            p_expense_id: e2.expenseId,
-          })
-        ).participants.map((participant) => participant.user?.id ?? null),
-      ).toEqual([ay.id, cee.id]);
-      balances = await balanceMap();
+      expect((await ceeActor.sync(groupId)).expenses.get(e2.expenseId)?.current).toMatchObject({
+        lifecycle: "active",
+        versionNo: 2,
+      });
+      expect(await participantsOf()).toEqual(sortedPair);
+      balances = await balanceMap([beeActor, ceeActor]);
       expect(balances.get(bee.id)).toBe(5000);
       expect(balances.get(cee.id)).toBe(-5000);
       expect(balances.has(ay.id)).toBe(false);
 
-      const deleteErr = await expectRpcError(
-        authenticateAs(cee).rpc("delete_expense", { p_expense_id: e2.expenseId }),
-      );
-      expect(deleteErr).toBe("former_member_balance");
-      expect(
-        (
-          await rpcOk<ExpenseDetail>(authenticateAs(cee), "get_expense", {
-            p_expense_id: e2.expenseId,
-          })
-        ).participants.map((participant) => participant.user?.id ?? null),
-      ).toEqual([ay.id, cee.id]);
-      balances = await balanceMap();
+      await expect(ceeActor.deleteExpense({ expenseId: e2.expenseId, groupId })).rejects.toMatchObject({
+        code: "former_member_balance",
+      });
+      expect(await participantsOf()).toEqual(sortedPair);
+      balances = await balanceMap([beeActor, ceeActor]);
       expect(balances.get(bee.id)).toBe(5000);
       expect(balances.get(cee.id)).toBe(-5000);
       expect(balances.has(ay.id)).toBe(false);
 
       // Documented escape: reinvite the departed member, accept, delete and
       // repair in their presence, and they leave again at zero.
-      await rpcOk(authenticateAs(bee), "invite_member", {
-        p_group_id: groupId,
-        p_user_id: ay.id,
-      });
+      await rpcDecoded(authenticateAs(bee), "invite_member", await inviteArgs(bee, groupId, ay.id), decodeMutationAck);
       await acceptInvitation(ay, groupId);
 
-      await rpcOk(authenticateAs(cee), "delete_expense", {
-        p_expense_id: e2.expenseId,
-      });
-      expect(
-        (
-          await rpcOk<ExpenseDetail>(authenticateAs(cee), "get_expense", {
-            p_expense_id: e2.expenseId,
-          })
-        ).participants.map((participant) => participant.user?.id ?? null),
-      ).toEqual([ay.id, cee.id]);
-      await rpcOk(authenticateAs(cee), "restore_expense", {
-        p_expense_id: e2.expenseId,
-      });
-      expect(
-        (
-          await rpcOk<ExpenseDetail>(authenticateAs(cee), "get_expense", {
-            p_expense_id: e2.expenseId,
-          })
-        ).participants.map((participant) => participant.user?.id ?? null),
-      ).toEqual([ay.id, cee.id]);
+      expect((await ceeActor.deleteExpense({ expenseId: e2.expenseId, groupId })).versionNo).toBe(3);
+      expect(await participantsOf()).toEqual(sortedPair);
+      expect((await ceeActor.restoreExpense({ expenseId: e2.expenseId, groupId })).versionNo).toBe(4);
+      expect(await participantsOf()).toEqual(sortedPair);
 
       await rpcOk(authenticateAs(ay), "leave_group", { p_group_id: groupId });
       const memberStatusAfterSecondDeparture = await withPg((pg) =>
@@ -1133,7 +1031,7 @@ describe.skipIf(!isIntegrationTestReady)(
           .then((r) => r.rowCount),
       );
       expect(memberStatusAfterSecondDeparture).toBe(0);
-      balances = await balanceMap();
+      balances = await balanceMap([beeActor, ceeActor]);
       expect(balances.get(bee.id)).toBe(5000);
       expect(balances.get(cee.id)).toBe(-5000);
       expect(balances.has(ay.id)).toBe(false);
