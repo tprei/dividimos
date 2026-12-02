@@ -9,9 +9,11 @@ import { dmErrorMessage, getOrCreateDm, inviteMember } from "@/lib/sync/mutation
 import { LedgerError, ledgerErrorMessage } from "@/lib/sync/errors";
 import { useAppStore } from "@/stores/app-store";
 import type { GroupPlan } from "@/components/bill/single-bill/use-group-resolution";
-import { useBillStore } from "@/stores/bill-store";
+import { useBillStore, type WizardCreate } from "@/stores/bill-store";
 import type { User } from "@/types";
 import { clearDraftIntent, readDraftIntent } from "@/lib/draft-intent";
+import { getAuthGeneration } from "@/lib/sync/client";
+import { attemptAfterFailure, attemptToSend, type CreateAttempt } from "@/lib/sync/create-attempt";
 
 async function inviteMissingMembers(groupId: string, participants: User[]): Promise<void> {
   const snapshot = useAppStore.getState().groups[groupId];
@@ -87,6 +89,16 @@ export async function planGroup(input: GroupPlanInput): Promise<GroupPlan> {
   };
 }
 
+const UNKNOWN_OUTCOME_MESSAGE = "Não sabemos se a conta foi salva. Toque em Salvar de novo para confirmar.";
+
+type SentAttempt = CreateAttempt<WizardCreate> & { sent: WizardCreate };
+
+// A completion may only touch the attempt it started: after an account switch or a replaced draft,
+// another draft's frozen create must not be cleared or navigated away from.
+function isCurrentAttempt(generation: number, clientId: string): boolean {
+  return getAuthGeneration() === generation && useBillStore.getState().pendingCreate?.clientId === clientId;
+}
+
 export function useWizardSubmit({
   router,
   editExpenseId,
@@ -101,70 +113,88 @@ export function useWizardSubmit({
     async (planGroup: () => Promise<GroupPlan>): Promise<boolean> => {
       if (inFlight.current) return false;
 
+      const generation = getAuthGeneration();
       const state = useBillStore.getState();
-      const occurredOn = state.occurredOn ?? todayIsoDate();
-      const result = buildExpensePayload(state, occurredOn);
-      if (!result.ok) {
-        haptics.error();
-        toast.error(payloadIssueMessage(result.issue));
-        return false;
-      }
+      // A saved attempt is resent exactly as persisted: its payload and target were fixed when it was saved.
+      let saved: SentAttempt | null = state.pendingCreate?.sent
+        ? { clientId: state.pendingCreate.clientId, sent: state.pendingCreate.sent }
+        : null;
 
       inFlight.current = true;
       setSubmitting(true);
       try {
-        const { header, payload } = result.value;
-        if (editExpenseId) {
-          const intent = readDraftIntent();
-          const fallbackVersion =
-            intent?.kind === "edit" &&
-            (intent.expenseId === state.expense?.id || intent.expenseId === editExpenseId)
-              ? intent.expectedVersionNo
-              : null;
-          const versionNo = expectedVersionNo ?? fallbackVersion ?? 0;
+        if (!saved) {
+          const occurredOn = state.occurredOn ?? todayIsoDate();
+          const result = buildExpensePayload(state, occurredOn);
+          if (!result.ok) {
+            haptics.error();
+            toast.error(payloadIssueMessage(result.issue));
+            return false;
+          }
+          const { header, payload } = result.value;
+          if (editExpenseId) {
+            const intent = readDraftIntent();
+            const fallbackVersion =
+              intent?.kind === "edit" &&
+              (intent.expenseId === state.expense?.id || intent.expenseId === editExpenseId)
+                ? intent.expectedVersionNo
+                : null;
+            const versionNo = expectedVersionNo ?? fallbackVersion ?? 0;
 
-          await editExpense({
-            expenseId: editExpenseId,
-            expectedVersionNo: versionNo,
-            header,
-            payload,
-          });
-          haptics.success();
-          useBillStore.getState().reset();
-          clearDraftIntent();
-          router.replace(`/app/bill/${editExpenseId}`);
-          return true;
+            await editExpense({
+              expenseId: editExpenseId,
+              expectedVersionNo: versionNo,
+              header,
+              payload,
+            });
+            haptics.success();
+            useBillStore.getState().reset();
+            clearDraftIntent();
+            router.replace(`/app/bill/${editExpenseId}`);
+            return true;
+          }
+
+          const plan = await planGroup();
+          if (plan.kind === "invalid") return false;
+          if (plan.kind === "none") {
+            toast.error("Falta escolher o grupo da conta.");
+            return false;
+          }
+          const target: WizardCreate["target"] =
+            plan.kind === "create"
+              ? { kind: "create", groupName: plan.name, memberIds: plan.memberIds }
+              : { kind: "existing", groupId: plan.groupId };
+          if (target.kind === "existing") {
+            await inviteMissingMembers(target.groupId, state.participants);
+          }
+          if (getAuthGeneration() !== generation) return false;
+
+          saved = attemptToSend({ clientId: state.draftKey, sent: null }, { header, payload, target });
+          useBillStore.getState().setPendingCreate(saved);
         }
 
-        const plan = await planGroup();
-        if (plan.kind === "invalid") return false;
-        if (plan.kind === "none") {
-          toast.error("Falta escolher o grupo da conta.");
-          return false;
-        }
-
+        const attempt = saved;
         // A brand-new group is written together with the bill, so a failure
         // here cannot leave behind a group nobody asked for.
-        let ack;
-        if (plan.kind === "create") {
-          ack = await createExpenseWithGroup({
-            groupName: plan.name,
-            memberIds: plan.memberIds,
-            clientId: state.draftKey,
-            header,
-            payload,
-          });
-        } else {
-          await inviteMissingMembers(plan.groupId, state.participants);
-          ack = await createExpense({
-            groupId: plan.groupId,
-            clientId: state.draftKey,
-            header,
-            payload,
-          });
-        }
+        const ack =
+          attempt.sent.target.kind === "create"
+            ? await createExpenseWithGroup({
+                groupName: attempt.sent.target.groupName,
+                memberIds: attempt.sent.target.memberIds,
+                clientId: attempt.clientId,
+                header: attempt.sent.header,
+                payload: attempt.sent.payload,
+              })
+            : await createExpense({
+                groupId: attempt.sent.target.groupId,
+                clientId: attempt.clientId,
+                header: attempt.sent.header,
+                payload: attempt.sent.payload,
+              });
 
+        if (!isCurrentAttempt(generation, attempt.clientId)) return false;
         haptics.success();
+        useBillStore.getState().clearPendingCreate();
         useBillStore.getState().reset();
         clearDraftIntent();
         // Replace, not push: the bill's back arrow calls router.back(), which
@@ -173,6 +203,15 @@ export function useWizardSubmit({
         return true;
       } catch (error) {
         haptics.error();
+        if (saved) {
+          if (!isCurrentAttempt(generation, saved.clientId)) return false;
+          if (attemptAfterFailure(saved, error) === saved) {
+            toast.error(UNKNOWN_OUTCOME_MESSAGE);
+            return false;
+          }
+          useBillStore.getState().clearPendingCreate();
+          useBillStore.getState().rotateDraftKey();
+        }
         if (error instanceof LedgerError && error.code === "stale_version") {
           onStaleVersion();
           return false;

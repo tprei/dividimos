@@ -34,7 +34,7 @@ import {
 import { refreshExpense } from "@/lib/sync/refresh";
 import { SyncErrorState } from "@/components/shared/sync-error-state";
 import { LedgerError, ledgerErrorMessage } from "@/lib/sync/errors";
-import { useBillStore } from "@/stores/bill-store";
+import { selectCreatePending, useBillStore } from "@/stores/bill-store";
 import { expenseReadKey, IDLE_READ, useAppStore, type ResourceReadState } from "@/stores/app-store";
 import { useShallow } from "zustand/react/shallow";
 import { useMe } from "@/hooks/use-me";
@@ -60,6 +60,8 @@ const TypeStep = dynamic(
   () => import("@/components/bill/wizard/type-step").then((m) => ({ default: m.TypeStep })),
   { ssr: false },
 );
+
+const PENDING_CREATE_MESSAGE = "Salve a conta pendente antes de criar outra.";
 
 type ExpenseConflict =
   | { status: "none" }
@@ -100,6 +102,7 @@ function NewBillPageContent() {
     modes.editExpenseId ? (s.reads[expenseReadKey(modes.editExpenseId)] ?? IDLE_READ) : IDLE_READ,
   );
   const me = useMe();
+  const pendingSave = useBillStore(selectCreatePending);
 
   const store = useBillStore(
     useShallow((s) => ({
@@ -328,6 +331,10 @@ function NewBillPageContent() {
   const handleTypeSelect = useCallback(
     (type: ExpenseType) => {
       const liveStore = useBillStore.getState();
+      if (selectCreatePending(liveStore)) {
+        toast.error(PENDING_CREATE_MESSAGE);
+        return;
+      }
       const currentType = liveStore.expense?.expenseType;
       if (
         me &&
@@ -348,6 +355,10 @@ function NewBillPageContent() {
 
   const applyScanReplacement = useCallback(
     (candidate: ScanDraftCandidate) => {
+      if (selectCreatePending(useBillStore.getState())) {
+        toast.error(PENDING_CREATE_MESSAGE);
+        return;
+      }
       commitScanReplacement(candidate);
       setBillType("itemized");
       setStep("items");
@@ -366,6 +377,10 @@ function NewBillPageContent() {
 
   const handleReviewSubmit = useCallback((result: ReceiptOcrResult, occurredOn: string) => {
     if (!me) return;
+    if (selectCreatePending(useBillStore.getState())) {
+      toast.error(PENDING_CREATE_MESSAGE);
+      return;
+    }
 
     const liveStore = useBillStore.getState();
     const candidate = buildScanDraftCandidate({
@@ -463,6 +478,10 @@ function NewBillPageContent() {
     (result: VoiceExpenseResult, resolvedParticipants: ResolvedParticipant[]) => {
       if (!me) return;
       const liveStore = useBillStore.getState();
+      if (selectCreatePending(liveStore)) {
+        toast.error(PENDING_CREATE_MESSAGE);
+        return;
+      }
       if (hasMeaningfulDraft(liveStore, me.id)) {
         setPendingVoice({ result, resolvedParticipants });
         setDiscardDialogMode("voice");
@@ -502,6 +521,12 @@ function NewBillPageContent() {
     }
   }, [effectiveBaseVersionNo]);
 
+  const [resumedPendingSave, setResumedPendingSave] = useState(false);
+  if (mounted && pendingSave && step === "type" && !resumedPendingSave) {
+    setResumedPendingSave(true);
+    handleResumeDraft();
+  }
+
   const draftSummary = useMemo(() => {
     const isItemized = store.expense?.expenseType === "itemized";
     const named = store.expense?.title || null;
@@ -522,7 +547,25 @@ function NewBillPageContent() {
     setDiscardDialogOpen(true);
   }, []);
 
+  const handlePendingDiscardRequest = useCallback(() => {
+    setDiscardDialogMode("pending-discard");
+    setDiscardDialogOpen(true);
+  }, []);
+
   const handleDiscardConfirm = useCallback(() => {
+    if (discardDialogMode === "pending-discard") {
+      useBillStore.getState().reset();
+      clearDraftIntent();
+      setDismissedThisMount(true);
+      setStep("type");
+      setDiscardDialogOpen(false);
+      return;
+    }
+    if (selectCreatePending(useBillStore.getState())) {
+      toast.error(PENDING_CREATE_MESSAGE);
+      setDiscardDialogOpen(false);
+      return;
+    }
     if (discardDialogMode === "type-switch") {
       clearDraftIntent();
       if (pendingType) {
@@ -654,6 +697,18 @@ function NewBillPageContent() {
       </DialogContent>
     </Dialog>
   );
+  const discardDialog = (
+    <DiscardDraftDialog
+      open={discardDialogOpen}
+      draftTitle={draftSummary.title ?? draftSummary.fallbackTitle}
+      itemCount={draftSummary.itemCount}
+      totalCents={draftSummary.totalCents}
+      mode={discardDialogMode}
+      isItemized={store.expense?.expenseType === "itemized"}
+      onDiscard={handleDiscardConfirm}
+      onKeep={handleDiscardKeep}
+    />
+  );
 
   if (!mounted || !me) {
     return (
@@ -701,11 +756,14 @@ function NewBillPageContent() {
         onBack={requestClose}
         isEditing={isEditing}
         submitting={submitting}
+        pendingSave={pendingSave}
+        onDiscardRequest={handlePendingDiscardRequest}
         initialSection={itemizedSectionFor(step)}
         conflictPanel={conflictPanel}
         conflictBlocked={conflictBlockedReason !== null}
       />
         {leaveDialog}
+        {discardDialog}
       </>
     );
   }
@@ -725,10 +783,13 @@ function NewBillPageContent() {
         onBack={requestClose}
         submit={submit}
         submitting={submitting}
+        pendingSave={pendingSave}
+        onDiscardRequest={handlePendingDiscardRequest}
         conflictPanel={conflictPanel}
         submitBlockedReason={conflictBlockedReason}
       />
         {leaveDialog}
+        {discardDialog}
       </>
     );
   }
@@ -751,7 +812,7 @@ function NewBillPageContent() {
             itemCount={draftSummary.itemCount}
             totalCents={draftSummary.totalCents}
             onContinue={handleResumeDraft}
-            onDiscardRequest={handleBannerDiscardRequest}
+            onDiscardRequest={pendingSave ? undefined : handleBannerDiscardRequest}
           />
         </div>
       )}
@@ -817,16 +878,7 @@ function NewBillPageContent() {
         onKeep={handleKeepDraft}
         onRemember={(choice) => updateConfirmations({ scanDraftChoice: choice })}
       />
-      <DiscardDraftDialog
-        open={discardDialogOpen}
-        draftTitle={draftSummary.title ?? draftSummary.fallbackTitle}
-        itemCount={draftSummary.itemCount}
-        totalCents={draftSummary.totalCents}
-        mode={discardDialogMode}
-        isItemized={store.expense?.expenseType === "itemized"}
-        onDiscard={handleDiscardConfirm}
-        onKeep={handleDiscardKeep}
-      />
+      {discardDialog}
     </div>
   );
 }

@@ -250,3 +250,9 @@ export function ledgerErrorMessage(error: unknown): string {
   }
   return MESSAGES.unknown;
 }
+
+export function isUnknownOutcome(error: unknown): boolean {
+  if (!(error instanceof LedgerError)) return true;
+  if (error.code === "group_created_expense_failed") return isUnknownOutcome(error.cause);
+  return error.code === "network" || error.code === "unknown" || error.code === "invalid_wire";
+}
