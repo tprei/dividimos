@@ -4,8 +4,9 @@ import { isIntegrationTestReady, untrackTestGroup } from "@/test/integration-set
 import { decodeGroupEvents, decodeInviteLink, decodeInvitePreview, decodeMutationAck } from "@/lib/ledger/decode";
 import { decodeGroupLedgerMetadata, decodeLedgerBootstrap } from "@/lib/ledger/decode-group-overview";
 import type { Database } from "@/types/database";
-import { createKeyedGroup, expenseFact, lunchExpense } from "@/test/e2ee-actor-fixtures";
+import { createKeyedGroup, expenseFact, lunchExpense, payment, splitExpense } from "@/test/e2ee-actor-fixtures";
 import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
+import { prepareActorClaim } from "@/test/e2ee-actor-claim";
 import {
   createTestUsers,
   authenticateAs,
@@ -654,31 +655,25 @@ describe.skipIf(!isIntegrationTestReady)(
       });
 
       it("sets the latch when a guest claim grants membership for an existing expense", async () => {
-        const groupId = (await createGroup(u1, "Latch Guest Claim", [])).groupId;
-        const expense = await createExpense(u1, {
-          groupId,
-          totalCents: 1000,
-          payload: {
-            items: [],
-            participants: [
-              { kind: "user", userId: u1.id },
-              { kind: "guest", displayName: "Cobrador" },
-            ],
-            shares: [500, 500],
-            payers: [{ participantIndex: 0, amountCents: 1000 }],
-            itemAssignments: null,
-          },
-        });
+        const groupId = await createKeyedGroup({ owner: u1, accepted: [], name: "Latch Guest Claim" });
+        const ownerActor = await createE2eeActor(u1);
+        const guestId = crypto.randomUUID();
+        const created = await ownerActor.createExpense(
+          splitExpense(groupId, [u1.id, { guestId, displayName: "Cobrador" }], [500, 500]),
+        );
+        await clearLatch(groupId);
         expect(await latchOf(groupId)).toBe(false);
 
-        const view = await rpc<{
-          participants: Array<{ kind: string; guest: { id: string } | null }>;
-        }>(c1, "get_expense", { p_expense_id: expense.expenseId });
-        const guest = view.participants.find((p) => p.kind === "guest");
-        const token = await rpc<{ token: string }>(c1, "create_guest_claim_token", {
-          p_guest_id: guest?.guest?.id ?? "",
-        });
-        await rpc<unknown>(c5, "claim_guest", { p_token: token.token });
+        const credential = await (
+          await prepareActorClaim(ownerActor, {
+            groupId,
+            guestId,
+            versionNo: created.versionNo,
+            epoch: 1,
+            preview: { v: 1, displayName: "Cobrador", expenseTitle: "Almoço", shareCents: 500 },
+          })
+        ).send();
+        await (await createE2eeActor(u5)).claimGuest(credential);
         expect(await latchOf(groupId)).toBe(true);
       });
 
@@ -1118,27 +1113,30 @@ WHERE (
 
       it("keeps shared expense balances correct once the counterparty accepts", async () => {
         const [initiator, invitee] = await createTestUsers(2);
-        const dm = await rpc<DmAck>(authenticateAs(initiator), "get_or_create_dm", { p_user_id: invitee.id });
+        const initiatorActor = await createE2eeActor(initiator);
+        const inviteeActor = await createE2eeActor(invitee);
+        const dm = await rpcDecoded(
+          authenticateAs(initiator),
+          "get_or_create_dm",
+          await dmArgs(initiator, invitee.id),
+          decodeMutationAck,
+        );
 
         const acceptAck = await rpc<MutationAck>(authenticateAs(invitee), "accept_invitation", {
           p_group_id: dm.groupId,
         });
         expect(acceptAck.groupId).toBe(dm.groupId);
 
-        const expense = await createExpense(initiator, {
-          groupId: dm.groupId,
-          totalCents: 1000,
-          payload: equalSplitPayload([initiator.id, invitee.id], 1000, 0),
-        });
-        expect(expense.expenseId).toBeDefined();
+        const expense = splitExpense(dm.groupId, [initiator.id, invitee.id], [500, 500]);
+        await initiatorActor.createExpense(expense);
 
-        const balances = await getBalances(dm.groupId);
-        const payerBalance = balances.find((b) => b.participant_id === initiator.id);
-        const counterpartyBalance = balances.find(
-          (b) => b.participant_id === invitee.id,
-        );
-        expect(payerBalance?.net_cents).toBe(500);
-        expect(counterpartyBalance?.net_cents).toBe(-500);
+        const projection = await expectActorsAgree([initiatorActor, inviteeActor], dm.groupId, [
+          expenseFact(expense),
+        ]);
+        expect(Object.fromEntries(projection.balances.map((row) => [row.participantId, row.netCents]))).toEqual({
+          [initiator.id]: 500,
+          [invitee.id]: -500,
+        });
       });
 
       it("removes the whole DM group when the invitation is declined, blocks the inviter's re-invite, and lets the decliner reach out", async () => {
@@ -1650,84 +1648,68 @@ WHERE (
     describe("expenses with a pending invitee", () => {
       it("splits with an invited member but refuses to settle with them", async () => {
         const [creator, invitee] = await createTestUsers(2);
-        const { groupId } = await createGroup(creator, "Pendente", [invitee.id]);
-
-        const { expenseId } = await createExpense(creator, {
-          groupId,
-          totalCents: 5000,
-          payload: equalSplitPayload([creator.id, invitee.id], 5000),
+        const groupId = await createKeyedGroup({
+          owner: creator,
+          accepted: [],
+          invited: [invitee],
+          name: "Pendente",
         });
-        expect(expenseId).toBeTruthy();
+        const creatorActor = await createE2eeActor(creator);
 
-        const balances = await getBalances(groupId);
-        const inviteeBalance = balances.find((row) => row.participant_id === invitee.id);
-        expect(inviteeBalance?.net_cents).toBe(-2500);
+        const expense = splitExpense(groupId, [creator.id, invitee.id], [2500, 2500]);
+        await creatorActor.createExpense(expense);
 
-        const message = await expectError(
-          authenticateAs(creator).rpc("record_settlement", {
-            p_operation_id: crypto.randomUUID(),
-            p_group_id: groupId,
-            p_from_user_id: invitee.id,
-            p_to_user_id: creator.id,
-            p_amount_cents: 2500,
-          }),
-        );
-        expect(message).toContain("counterparty_not_member");
+        const projection = await expectActorsAgree([creatorActor], groupId, [expenseFact(expense)]);
+        expect(Object.fromEntries(projection.balances.map((row) => [row.participantId, row.netCents]))).toEqual({
+          [creator.id]: 2500,
+          [invitee.id]: -2500,
+        });
+
+        await expect(
+          creatorActor.recordSettlement(
+            payment({ groupId, fromId: invitee.id, toUserId: creator.id, amountCents: 2500 }),
+          ),
+        ).rejects.toMatchObject({ code: "counterparty_not_member" });
       });
 
       it("keeps the decliner's bill active with their share and the others untouched", async () => {
         const [creator, invitee, other] = await createTestUsers(3);
-        const { groupId } = await createGroup(creator, "Recusa", [invitee.id, other.id]);
-        await acceptInvitation(other, groupId);
+        const groupId = await createKeyedGroup({
+          owner: creator,
+          accepted: [other],
+          invited: [invitee],
+          name: "Recusa",
+        });
+        const creatorActor = await createE2eeActor(creator);
+        const otherActor = await createE2eeActor(other);
 
-        const withInvitee = await createExpense(creator, {
-          groupId,
-          totalCents: 4000,
-          payload: equalSplitPayload([creator.id, invitee.id], 4000),
-        });
-        const withoutInvitee = await createExpense(creator, {
-          groupId,
-          totalCents: 6000,
-          payload: equalSplitPayload([creator.id, other.id], 6000),
-        });
+        const withInvitee = splitExpense(groupId, [creator.id, invitee.id], [2000, 2000]);
+        const withoutInvitee = splitExpense(groupId, [creator.id, other.id], [3000, 3000]);
+        await creatorActor.createExpense(withInvitee);
+        await creatorActor.createExpense(withoutInvitee);
 
         await rpc(authenticateAs(invitee), "decline_invitation", { p_group_id: groupId });
 
-        const statuses = await withPg(async (pg) => {
-          const result = await pg.query<{
-            id: string;
-            status: string;
-            current_version_no: number;
-          }>(
-            "select id, status, current_version_no from public.expenses where group_id = $1",
-            [groupId],
-          );
-          return new Map(result.rows.map((row) => [row.id, row]));
+        const projection = await expectActorsAgree([creatorActor, otherActor], groupId);
+        expect(projection.expenses.find((row) => row.expenseId === withInvitee.expenseId)).toMatchObject({
+          lifecycle: "active",
+          versionNo: 1,
         });
-        expect(statuses.get(withInvitee.expenseId)).toMatchObject({
-          status: "active",
-          current_version_no: 1,
+        expect(projection.expenses.find((row) => row.expenseId === withoutInvitee.expenseId)).toMatchObject({
+          lifecycle: "active",
+          versionNo: 1,
         });
-        expect(statuses.get(withoutInvitee.expenseId)).toMatchObject({
-          status: "active",
-          current_version_no: 1,
+        expect(Object.fromEntries(projection.balances.map((row) => [row.participantId, row.netCents]))).toEqual({
+          [creator.id]: 5000,
+          [other.id]: -3000,
+          [invitee.id]: -2000,
         });
-
-        const balances = await getBalances(groupId);
-        const netOf = (userId: string): number | undefined =>
-          balances.find((row) => row.kind === "user" && row.participant_id === userId)?.net_cents;
-        expect(netOf(creator.id)).toBe(5000);
-        expect(netOf(other.id)).toBe(-3000);
-        expect(netOf(invitee.id)).toBe(-2000);
-        expect(balances.some((row) => row.kind === "guest")).toBe(false);
-
-        const snapshot = await rpc<{ recentExpenses: Array<{ id: string; myShareCents: number }> }>(
-          authenticateAs(creator),
-          "get_group",
-          { p_group_id: groupId },
-        );
-        const summary = snapshot.recentExpenses.find((row) => row.id === withInvitee.expenseId);
-        expect(summary?.myShareCents).toBe(2000);
+        expect(projection.balances.some((row) => row.kind === "guest")).toBe(false);
+        expect(
+          projection.expenses
+            .find((row) => row.expenseId === withInvitee.expenseId)
+            ?.shares.find((share) => share.kind === "user" && share.id === creator.id)?.shareCents,
+        ).toBe(2000);
       });
     });
 

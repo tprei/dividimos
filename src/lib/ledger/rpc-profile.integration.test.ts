@@ -6,11 +6,11 @@ import type { ValidationResult } from "@/lib/expense-money";
 import type { WireIssue } from "@/types/ledger";
 import { encryptPixKey } from "@/lib/crypto";
 import {
-  decodeBootstrap,
   decodeConversation,
   decodeMe,
   decodeUserProfile,
 } from "@/lib/ledger/decode";
+import { decodeLedgerBootstrap } from "@/lib/ledger/decode-group-overview";
 import { maskPixKey } from "@/lib/pix";
 import { nameToHandle } from "@/lib/handle";
 import {
@@ -20,12 +20,13 @@ import {
 } from "@/test/integration-setup";
 import {
   authenticateAs,
-  createGroupWithMembers,
   createTestUser,
   expectRpcError,
+  rpcDecoded,
   withPg,
   type TestUser,
 } from "@/test/integration-helpers";
+import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
 
 vi.mock("server-only", () => ({}));
 
@@ -842,15 +843,13 @@ describe.skipIf(!isIntegrationTestReady)("users.is_bot", () => {
       .update({ is_bot: true })
       .eq("id", bot.id);
     expect(error).toBeNull();
-    groupId = await createGroupWithMembers(bot, [viewer], "Grupo bot");
+    groupId = await createKeyedGroup({ owner: bot, accepted: [viewer], name: "Grupo bot" });
     botClient = authenticateAs(bot);
     viewerClient = authenticateAs(viewer);
   });
 
   it("surfaces the flag on group members and on me through bootstrap", async () => {
-    const { data, error } = await viewerClient.rpc("bootstrap");
-    expect(error).toBeNull();
-    const bootstrap = must(decodeBootstrap(data));
+    const bootstrap = await rpcDecoded(viewerClient, "bootstrap_ledger", {}, decodeLedgerBootstrap);
     const snapshot = bootstrap.groups.find(
       (group) => group.group.id === groupId,
     );
@@ -864,9 +863,8 @@ describe.skipIf(!isIntegrationTestReady)("users.is_bot", () => {
     ).toBe(false);
     expect(bootstrap.me.isBot).toBe(false);
 
-    const { data: botData, error: botError } = await botClient.rpc("bootstrap");
-    expect(botError).toBeNull();
-    expect(must(decodeBootstrap(botData)).me.isBot).toBe(true);
+    const botBootstrap = await rpcDecoded(botClient, "bootstrap_ledger", {}, decodeLedgerBootstrap);
+    expect(botBootstrap.me.isBot).toBe(true);
   });
 
   it("keeps the flag when the bot updates its own profile", async () => {
