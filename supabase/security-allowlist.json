@@ -311,6 +311,11 @@
       "authenticated": false,
       "note": "Internal helper; called only inside SECURITY DEFINER RPCs."
     },
+    "public.emit_ledger_event(p_group_id uuid, p_kind event_kind, p_actor uuid, p_subject_user_id uuid, p_payload jsonb)": {
+      "anon": false,
+      "authenticated": false,
+      "note": "Internal helper; called only inside SECURITY DEFINER RPCs."
+    },
     "public.enter_group_assignment_room(p_room_id uuid, p_member_token text)": {
       "anon": false,
       "authenticated": true,

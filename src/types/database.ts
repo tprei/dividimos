@@ -2614,6 +2614,16 @@ export type Database = {
         }
         Returns: number
       }
+      emit_ledger_event: {
+        Args: {
+          p_group_id: string
+          p_kind: Database["public"]["Enums"]["event_kind"]
+          p_actor: string
+          p_subject_user_id?: string
+          p_payload?: Json
+        }
+        Returns: number
+      }
       enter_group_assignment_room: {
         Args: {
           p_room_id: string
