@@ -7,12 +7,20 @@ import { generatePixCopiaECola } from "@/lib/pix";
 import { useAppStore } from "@/stores/app-store";
 import { useKeyStore } from "@/stores/key-store";
 import type { BalanceRow, GroupMember, GroupSnapshot, LedgerReadStatus, Me } from "@/types/ledger";
-import { completeKeyedOnboarding, generatePixCode, generateSelfPixCode } from "./encrypted-pix";
+import {
+  completeKeyedOnboarding,
+  generatePixCode,
+  generateSelfPixCode,
+  publishGroupPix,
+  readMyPix,
+  reshareMyPix,
+} from "./encrypted-pix";
 import { LedgerError } from "./errors";
 
-const { rpcMock, epochKeyMock, authState } = vi.hoisted(() => ({
+const { rpcMock, epochKeyMock, currentEpochKeyMock, authState } = vi.hoisted(() => ({
   rpcMock: vi.fn(),
   epochKeyMock: vi.fn(),
+  currentEpochKeyMock: vi.fn(),
   authState: { generation: 1 },
 }));
 
@@ -22,7 +30,7 @@ vi.mock("./client", () => ({
   getAuthGeneration: () => authState.generation,
 }));
 vi.mock("./keys", () => ({
-  currentEpochKey: vi.fn(),
+  currentEpochKey: currentEpochKeyMock,
   epochKey: epochKeyMock,
   withCurrentEpoch: (_groupId: string, write: () => Promise<unknown>) => write(),
 }));
@@ -159,6 +167,8 @@ beforeEach(async () => {
   rpcMock.mockReset();
   epochKeyMock.mockReset();
   epochKeyMock.mockResolvedValue(groupKey);
+  currentEpochKeyMock.mockReset();
+  currentEpochKeyMock.mockResolvedValue({ epoch: 1, key: groupKey });
 });
 
 describe("generateSelfPixCode", () => {
@@ -440,5 +450,52 @@ describe("completeKeyedOnboarding", () => {
 
     await expect(completeKeyedOnboarding({ handle: "chaveada", name: "Chaveada", pix: PIX }))
       .rejects.toMatchObject({ code: "unauthenticated" });
+  });
+});
+
+describe("publishGroupPix", () => {
+  it("binds the group post to the own ciphertext and returns the epoch it sealed under", async () => {
+    const { groupKey, ownCt } = await fixture();
+    currentEpochKeyMock.mockResolvedValue({ epoch: 3, key: groupKey });
+    mockRpc({ put_group_pix: null });
+
+    await expect(publishGroupPix(GROUP_ID, { pix: PIX, ct: fromPgBytea(ownCt) })).resolves.toBe(3);
+    expect(rpcMock).toHaveBeenCalledWith("put_group_pix", {
+      p_group_id: GROUP_ID,
+      p_epoch: 3,
+      p_ct: expect.any(String),
+      p_own_ct: ownCt,
+    });
+  });
+});
+
+describe("readMyPix", () => {
+  it("returns the own key with the exact ciphertext the server holds", async () => {
+    const { ownCt } = await fixture();
+    mockRpc({ get_my_pix: { ct: ownCt } });
+
+    await expect(readMyPix()).resolves.toEqual({
+      kind: "ready",
+      pix: PIX,
+      hint: "0f1e2d3c...e1f0",
+      ct: fromPgBytea(ownCt),
+    });
+  });
+});
+
+describe("reshareMyPix", () => {
+  it("stops at the first group that refuses a changed own key", async () => {
+    seedGroup();
+    const snapshot = useAppStore.getState().groups[GROUP_ID];
+    if (snapshot === undefined) throw new Error("the seeded group is missing");
+    const otherGroupId = "44444444-4444-4444-8444-444444444444";
+    const other = { ...snapshot, group: { ...snapshot.group, id: otherGroupId } };
+    useAppStore.setState({ groups: { ...useAppStore.getState().groups, [otherGroupId]: other } });
+    rpcMock.mockRejectedValueOnce(new LedgerError("pix_changed"));
+
+    await reshareMyPix({ pix: PIX, ct: fromPgBytea((await fixture()).ownCt) });
+
+    expect(rpcMock).toHaveBeenCalledTimes(1);
+    expect(rpcMock).toHaveBeenCalledWith("put_group_pix", expect.objectContaining({ p_group_id: GROUP_ID }));
   });
 });

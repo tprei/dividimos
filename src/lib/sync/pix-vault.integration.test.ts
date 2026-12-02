@@ -16,6 +16,7 @@ import {
   completeKeyedOnboarding,
   generatePixCode,
   generateSelfPixCode,
+  type OwnPixSeal,
   publishGroupPix,
   readGroupPix,
   readMyPix,
@@ -120,6 +121,12 @@ async function storedOwnPix(userId: string): Promise<string | null> {
   return hex === null ? null : `\\x${hex}`;
 }
 
+async function savedOwnSeal(): Promise<OwnPixSeal> {
+  const saved = await readMyPix();
+  if (saved.kind !== "ready") throw new Error("the own key is not saved");
+  return { pix: saved.pix, ct: saved.ct };
+}
+
 async function sharedPixCount(userId: string): Promise<number> {
   const rows = await withPg((db) =>
     db.query<{ count: string }>("select count(*)::text as count from public.group_member_pix where user_id = $1", [userId]));
@@ -142,7 +149,7 @@ describe.skipIf(!isIntegrationTestReady)("pix vault", () => {
     expect(wireKeys(mine.data)).toEqual(["ct"]);
     expect(decodeMyPix(mine.data).ok).toBe(true);
 
-    expect(await readMyPix()).toEqual(READY_PIX);
+    expect(await readMyPix()).toMatchObject(READY_PIX);
     expect(JSON.stringify(useAppStore.getState())).not.toContain(RANDOM_KEY);
   });
 
@@ -213,7 +220,7 @@ describe.skipIf(!isIntegrationTestReady)("pix vault", () => {
     expect(await readGroupPix(groupId, ana.id)).toEqual({ kind: "missing" });
 
     await signIn(anaActor);
-    await publishGroupPix(groupId, PIX);
+    await publishGroupPix(groupId, await savedOwnSeal());
     await signIn(brunoActor);
     expect(await readGroupPix(groupId, ana.id)).toEqual(READY_PIX);
   });
@@ -225,8 +232,9 @@ describe.skipIf(!isIntegrationTestReady)("pix vault", () => {
 
     expect(await rawRpcError(anon, "put_my_pix", { p_ct: BLOB(100) })).toMatch(/permission denied for function put_my_pix/);
     expect(await rawRpcError(anon, "get_my_pix", {})).toMatch(/permission denied for function get_my_pix/);
-    expect(await rawRpcError(anon, "put_group_pix", { p_group_id: groupId, p_epoch: 1, p_ct: BLOB(100) }))
-      .toMatch(/permission denied for function put_group_pix/);
+    expect(await rawRpcError(anon, "put_group_pix", {
+      p_group_id: groupId, p_epoch: 1, p_ct: BLOB(100), p_own_ct: BLOB(100),
+    })).toMatch(/permission denied for function put_group_pix/);
     expect(await rawRpcError(anon, "get_group_pix", { p_group_id: groupId, p_user_id: ana.id }))
       .toMatch(/permission denied for function get_group_pix/);
     expect(await rawRpcError(anon, "complete_keyed_onboarding", { p_handle: "sem_chave", p_name: "Anon", p_pix_ct: BLOB(100) }))
@@ -239,16 +247,18 @@ describe.skipIf(!isIntegrationTestReady)("pix vault", () => {
 
     expect(await rawRpcError(authenticateAs(carla), "get_group_pix", { p_group_id: groupId, p_user_id: ana.id }))
       .toBe("not_a_member");
-    expect(await rawRpcError(authenticateAs(carla), "put_group_pix", { p_group_id: groupId, p_epoch: 1, p_ct: BLOB(100) }))
-      .toBe("not_a_member");
+    expect(await rawRpcError(authenticateAs(carla), "put_group_pix", {
+      p_group_id: groupId, p_epoch: 1, p_ct: BLOB(100), p_own_ct: BLOB(100),
+    })).toBe("not_a_member");
     expect(await rawRpcError(authenticateAs(dora), "get_group_pix", { p_group_id: groupId, p_user_id: ana.id }))
       .toBe("not_a_member");
     expect(await rawRpcError(authenticateAs(bruno), "get_group_pix", { p_group_id: groupId, p_user_id: dora.id }))
       .toBe("user_not_found");
     expect(await rawRpcError(authenticateAs(bruno), "get_group_pix", { p_group_id: crypto.randomUUID(), p_user_id: ana.id }))
       .toBe("group_not_found");
-    expect(await rawRpcError(authenticateAs(ana), "put_group_pix", { p_group_id: crypto.randomUUID(), p_epoch: 1, p_ct: BLOB(100) }))
-      .toBe("group_not_found");
+    expect(await rawRpcError(authenticateAs(ana), "put_group_pix", {
+      p_group_id: crypto.randomUUID(), p_epoch: 1, p_ct: BLOB(100), p_own_ct: BLOB(100),
+    })).toBe("group_not_found");
   });
 
   it("refuses a blocked pair even between accepted members", async () => {
@@ -273,13 +283,14 @@ describe.skipIf(!isIntegrationTestReady)("pix vault", () => {
 
     expect(await rawRpcError(client, "put_my_pix", { p_ct: BLOB(0) })).toBe("invalid_argument");
     expect(await rawRpcError(client, "put_my_pix", { p_ct: BLOB(1025) })).toBe("invalid_argument");
-    expect(await rawRpcError(client, "put_group_pix", { p_group_id: groupId, p_epoch: 0, p_ct: BLOB(100) }))
+    expect(await rawRpcError(client, "put_group_pix", { p_group_id: groupId, p_epoch: 0, p_ct: BLOB(100), p_own_ct: BLOB(100) }))
       .toBe("invalid_argument");
-    expect(await rawRpcError(client, "put_group_pix", { p_group_id: groupId, p_epoch: 2, p_ct: BLOB(100) }))
+    expect(await rawRpcError(client, "put_group_pix", { p_group_id: groupId, p_epoch: 2, p_ct: BLOB(100), p_own_ct: BLOB(100) }))
       .toBe("stale_epoch");
-    expect(await rawRpcError(client, "put_group_pix", { p_group_id: groupId, p_epoch: 1, p_ct: BLOB(1025) }))
+    expect(await rawRpcError(client, "put_group_pix", { p_group_id: groupId, p_epoch: 1, p_ct: BLOB(1025), p_own_ct: BLOB(100) }))
       .toBe("invalid_argument");
-    await expect(client.rpc("put_group_pix", { p_group_id: groupId, p_epoch: 1, p_ct: BLOB(100) }))
+    expect((await client.rpc("put_my_pix", { p_ct: BLOB(100) })).error).toBeNull();
+    await expect(client.rpc("put_group_pix", { p_group_id: groupId, p_epoch: 1, p_ct: BLOB(100), p_own_ct: BLOB(100) }))
       .resolves.toMatchObject({ data: null });
 
     await expect(withPg((db) =>
@@ -293,8 +304,9 @@ describe.skipIf(!isIntegrationTestReady)("pix vault", () => {
 
     await withPg((db) =>
       db.query("update public.groups set rotation_required_at = now() where id = $1", [groupId]));
-    expect(await rawRpcError(authenticateAs(ana), "put_group_pix", { p_group_id: groupId, p_epoch: 1, p_ct: BLOB(100) }))
-      .toBe("epoch_rotation_required");
+    expect(await rawRpcError(authenticateAs(ana), "put_group_pix", {
+      p_group_id: groupId, p_epoch: 1, p_ct: BLOB(100), p_own_ct: BLOB(100),
+    })).toBe("epoch_rotation_required");
   });
 
   it("rate limits own vault reads per caller", async () => {
@@ -353,7 +365,8 @@ describe.skipIf(!isIntegrationTestReady)("pix vault", () => {
     const brunoActor = await createE2eeActor(bruno);
 
     await signIn(brunoActor);
-    await publishGroupPix(groupId, OTHER_PIX);
+    await saveMyPix(OTHER_PIX);
+    await publishGroupPix(groupId, await savedOwnSeal());
 
     await signIn(anaActor);
     expect(await readGroupPix(groupId, bruno.id))
@@ -638,11 +651,11 @@ describe.skipIf(!isIntegrationTestReady)("local pix generation", () => {
       .resolves.toEqual({ kind: "completed" });
 
     expect(await storedOwnPix(fresh.id)).toMatch(/^\\x[0-9a-f]+$/);
-    expect(await readMyPix()).toEqual(READY_PIX);
+    expect(await readMyPix()).toMatchObject(READY_PIX);
     expect(JSON.stringify(useAppStore.getState())).not.toContain(RANDOM_KEY);
 
     await expect(completeKeyedOnboarding({ handle: "outra", name: "Chaveada", pix: null }))
       .resolves.toEqual({ kind: "completed" });
-    expect(await readMyPix()).toEqual(READY_PIX);
+    expect(await readMyPix()).toMatchObject(READY_PIX);
   });
 });

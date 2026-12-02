@@ -123,6 +123,7 @@ export async function openE2eeActor(session: ActorSession, openings: ActorAccoun
   const reader = createActorReader(session, ring);
   const writer = createActorWriter(session, account, { ...reader, current: ring.current });
   const wrapPins = new Map<string, WrapPin>();
+  let ownPixCt: Uint8Array | null = null;
 
   function rememberContacts(recipients: readonly ActorPublicKey[]) {
     for (const recipient of recipients) {
@@ -313,12 +314,16 @@ export async function openE2eeActor(session: ActorSession, openings: ActorAccoun
     async putOwnPix(pix) {
       const ct = await sealOwnPix({ ...account, userId }, pix);
       actorRpcVoid(await client.rpc("put_my_pix", { p_ct: toPgBytea(ct) }));
+      ownPixCt = ct;
     },
     async putGroupPix(groupId, pix) {
+      if (ownPixCt === null) throw new Error("putGroupPix needs putOwnPix first");
       await ring.sync();
       const { epoch, key } = ring.current(groupId);
       const ct = await sealGroupPix({ groupId, userId, epoch, key, pix });
-      actorRpcVoid(await client.rpc("put_group_pix", { p_group_id: groupId, p_epoch: epoch, p_ct: toPgBytea(ct) }));
+      actorRpcVoid(await client.rpc("put_group_pix", {
+        p_group_id: groupId, p_epoch: epoch, p_ct: toPgBytea(ct), p_own_ct: toPgBytea(ownPixCt),
+      }));
     },
     async groupPix(groupId, payeeId) {
       const row = actorRpcValue(await client.rpc("get_group_pix", { p_group_id: groupId, p_user_id: payeeId }), decodeGroupPix);
