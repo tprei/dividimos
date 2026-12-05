@@ -1015,6 +1015,26 @@
       "anon": false,
       "authenticated": true,
       "note": "Authenticated actor stores only their own ciphertext under their active account generation; a changed key clears their sharing rows in the same transaction."
+    },
+    "public.clear_invite_profile_preview()": {
+      "anon": false,
+      "authenticated": false,
+      "note": "Internal trigger clears the sealed invite profile preview when a link loses its keyring or stops being active."
+    },
+    "public.invite_member(p_group_id uuid, p_user_id uuid, p_wraps jsonb)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC; a keyringed group requires wraps for every epoch for the invitee."
+    },
+    "public.create_invite_link(p_group_id uuid, p_sealed_keyring bytea, p_profile_preview_ct bytea, p_profile_epoch integer, p_profile_revision integer, p_expires_at timestamp with time zone, p_max_uses integer)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC storing the link-sealed keyring and the sealed profile preview taken at issue; membership, the current epoch, and the profile revision are checked inside the function."
+    },
+    "public.preview_invite_link(p_token text, p_preview_version smallint)": {
+      "anon": true,
+      "authenticated": true,
+      "note": "Anonymous token endpoint (invite/claim preview); the unguessable token is the authorization."
     }
   }
 }

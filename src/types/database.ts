@@ -2542,14 +2542,27 @@ export type Database = {
         }
         Returns: Json
       }
-      create_invite_link: {
-        Args: {
-          p_group_id: string
-          p_expires_at?: string
-          p_max_uses?: number
-        }
-        Returns: Json
-      }
+      create_invite_link:
+        | {
+            Args: {
+              p_group_id: string
+              p_expires_at?: string
+              p_max_uses?: number
+            }
+            Returns: Json
+          }
+        | {
+            Args: {
+              p_group_id: string
+              p_sealed_keyring: string
+              p_profile_preview_ct: string
+              p_profile_epoch: number
+              p_profile_revision: number
+              p_expires_at?: string
+              p_max_uses?: number
+            }
+            Returns: Json
+          }
       current_user_id: {
         Args: Record<PropertyKey, never>
         Returns: string
@@ -2980,13 +2993,22 @@ export type Database = {
         }
         Returns: undefined
       }
-      invite_member: {
-        Args: {
-          p_group_id: string
-          p_user_id: string
-        }
-        Returns: Json
-      }
+      invite_member:
+        | {
+            Args: {
+              p_group_id: string
+              p_user_id: string
+            }
+            Returns: Json
+          }
+        | {
+            Args: {
+              p_group_id: string
+              p_user_id: string
+              p_wraps: Json
+            }
+            Returns: Json
+          }
       is_former_member: {
         Args: {
           p_group_id: string
@@ -3188,12 +3210,20 @@ export type Database = {
           amount_cents: number
         }[]
       }
-      preview_invite_link: {
-        Args: {
-          p_token: string
-        }
-        Returns: Json
-      }
+      preview_invite_link:
+        | {
+            Args: {
+              p_token: string
+            }
+            Returns: Json
+          }
+        | {
+            Args: {
+              p_token: string
+              p_preview_version: number
+            }
+            Returns: Json
+          }
       purge_realtime_message: {
         Args: {
           p_message_id: string
