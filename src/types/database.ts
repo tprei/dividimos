@@ -2448,6 +2448,12 @@ export type Database = {
         }
         Returns: Json
       }
+      discard_my_wraps: {
+        Args: {
+          p_group_id: string
+        }
+        Returns: undefined
+      }
       edit_expense: {
         Args: {
           p_expense_id: string
@@ -2520,6 +2526,15 @@ export type Database = {
       flag_group_keyring_rotation: {
         Args: {
           p_group_id: string
+        }
+        Returns: undefined
+      }
+      fulfill_reshare: {
+        Args: {
+          p_group_id: string
+          p_user_id: string
+          p_generation: number
+          p_wraps: Json
         }
         Returns: undefined
       }
