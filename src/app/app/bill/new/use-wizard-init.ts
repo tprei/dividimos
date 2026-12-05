@@ -6,6 +6,7 @@ import { meToLegacyUser } from "@/hooks/use-auth";
 import { refreshExpense } from "@/lib/sync/refresh";
 import { ledgerErrorMessage } from "@/lib/sync/errors";
 import { useAppStore } from "@/stores/app-store";
+import { selectRecordedExpenseDetail } from "@/stores/app-selectors";
 import { selectCreatePending, useBillStore } from "@/stores/bill-store";
 import { getDraftOwner, setDraftOwner } from "@/lib/bill-draft-isolation";
 import type { ExpenseDetail, Me, UserProfile } from "@/types/ledger";
@@ -95,6 +96,7 @@ export interface WizardInitInput {
   onSetStep: (step: Step) => void;
   onSetIsEditing: (isEditing: boolean) => void;
   onSetIsDmMode: (isDm: boolean) => void;
+  onSetEditBase: (base: EditBaseVersion) => void;
 }
 
 
@@ -118,15 +120,16 @@ export function useWizardInit({
   onSetStep,
   onSetIsEditing,
   onSetIsDmMode,
+  onSetEditBase,
 }: WizardInitInput) {
   const dmLoadedRef = useRef(false);
   const draftEditLoadedRef = useRef(false);
-  const editLoadedRef = useRef(false);
+  const editLoadedForRef = useRef<string | null>(null);
   const voiceStepRef = useRef(false);
 
   // DM quick-charge mode: consume ?dm=<userId>&groupId=<id>&type=<expenseType>.
   useEffect(() => {
-    if (!modes.dm || !me || dmLoadedRef.current) return;
+    if (!modes.dm || !me || dmLoadedRef.current || selectCreatePending(useBillStore.getState())) return;
     dmLoadedRef.current = true;
 
     const snapshot = useAppStore.getState().groups[modes.dm.groupId];
@@ -153,7 +156,7 @@ export function useWizardInit({
 
   // Chat draft edit mode: consume ?groupId=<id>&title=<text>&amount=<cents>.
   useEffect(() => {
-    if (!modes.chatDraft || !me || draftEditLoadedRef.current) return;
+    if (!modes.chatDraft || !me || draftEditLoadedRef.current || selectCreatePending(useBillStore.getState())) return;
     draftEditLoadedRef.current = true;
 
     const chatDraft = modes.chatDraft;
@@ -201,22 +204,29 @@ export function useWizardInit({
   // Edit mode: consume ?edit=<id> from the store's cached expense detail.
   useEffect(() => {
     const editId = modes.editExpenseId;
-    if (!editId || !me || editLoadedRef.current) return;
+    if (!editId) {
+      editLoadedForRef.current = null;
+      return;
+    }
+    if (!me || editLoadedForRef.current === editId || selectCreatePending(useBillStore.getState())) return;
 
     const hydrate = (detail: ExpenseDetail) => {
-      editLoadedRef.current = true;
+      editLoadedForRef.current = editId;
       const snapshot = useAppStore.getState().groups[detail.expense.groupId];
       const billStore = useBillStore.getState();
       billStore.setCurrentUser(meToLegacyUser(me));
       billStore.hydrateFromDetail(detail, snapshot?.members ?? []);
 
       const hydrated = useBillStore.getState();
+      // Pin the last recorded version: the write path checks against it. The shown
+      // version can be older when the newest recorded version is invalid.
       writeDraftIntent({
         kind: "edit",
         expenseId: editId,
-        expectedVersionNo: detail.expense.currentVersionNo,
+        expectedVersionNo: detail.expense.lastRecordedVersionNo,
         draftKey: hydrated.draftKey,
       });
+      onSetEditBase({ expenseId: editId, versionNo: detail.expense.lastRecordedVersionNo });
       onSetIsEditing(true);
       onSetBillType(hydrated.expense?.expenseType ?? "single_amount");
 
@@ -231,21 +241,27 @@ export function useWizardInit({
       }
     };
 
-    const cached = useAppStore.getState().expenseDetails[editId];
+    // List reads update health without its detail; trust a detail only when health names the same version.
+    const trustedDetail = () => selectRecordedExpenseDetail(useAppStore.getState(), editId);
+    const cached = trustedDetail();
     if (cached) {
       hydrate(cached);
       return;
     }
 
+    let active = true;
     void refreshExpense(editId)
       .then(() => {
-        const detail = useAppStore.getState().expenseDetails[editId];
+        if (!active) return;
+        const detail = trustedDetail();
         if (detail) hydrate(detail);
       })
       .catch((e) => {
+        if (!active) return;
         toast.error(ledgerErrorMessage(e));
       });
-  }, [modes.editExpenseId, me, onSetIsEditing, onSetBillType, onSetStep]);
+    return () => { active = false; };
+  }, [modes.editExpenseId, me, onSetIsEditing, onSetBillType, onSetStep, onSetEditBase]);
 
   useEffect(() => {
     const groupIdParam = modes.entryGroupId;

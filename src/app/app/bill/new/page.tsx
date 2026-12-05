@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { useBackHandler } from "@/hooks/use-back-handler";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useCallback, useMemo, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ItemizedBillForm, type ItemizedSectionKey } from "@/components/bill/itemized-bill-form";
 import { ParticipantsDialog } from "@/components/bill/itemized/participants-dialog";
 import { SingleBillForm } from "@/components/bill/single-bill-form";
@@ -34,8 +34,9 @@ import {
 import { refreshExpense } from "@/lib/sync/refresh";
 import { SyncErrorState } from "@/components/shared/sync-error-state";
 import { LedgerError, ledgerErrorMessage } from "@/lib/sync/errors";
-import { useBillStore } from "@/stores/bill-store";
+import { selectCreatePending, useBillStore } from "@/stores/bill-store";
 import { expenseReadKey, IDLE_READ, useAppStore, type ResourceReadState } from "@/stores/app-store";
+import { selectRecordedExpenseDetail } from "@/stores/app-selectors";
 import { useShallow } from "zustand/react/shallow";
 import { useMe } from "@/hooks/use-me";
 import { useConfirmationPreferences } from "@/hooks/use-confirmation-preferences";
@@ -45,7 +46,7 @@ import toast from "react-hot-toast";
 import type { ExpenseDetail, GroupSnapshot } from "@/types/ledger";
 import { ExpenseConflictPanel } from "@/components/bill/wizard/expense-conflict-panel";
 import type { ExpenseType, User } from "@/types";
-import { ensureDraftOwnedBy, selectDraftForType, useWizardInit } from "./use-wizard-init";
+import { ensureDraftOwnedBy, selectDraftForType, useWizardInit, type EditBaseVersion } from "./use-wizard-init";
 import { parseWizardModes, type Step } from "./wizard-modes";
 import { planGroup, todayIsoDate, useWizardSubmit } from "./use-wizard-submit";
 import { buildScanDraftCandidate, type ScanDraftCandidate } from "./scan-replacement";
@@ -61,11 +62,15 @@ const TypeStep = dynamic(
   { ssr: false },
 );
 
+const PENDING_CREATE_MESSAGE = "Salve a conta pendente antes de criar outra.";
+
 type ExpenseConflict =
   | { status: "none" }
-  | { status: "loading" }
-  | { status: "ready"; staleVersionNo: number | null }
-  | { status: "error" };
+  | { status: "loading"; expenseId: string }
+  | { status: "ready"; expenseId: string; staleVersionNo: number | null }
+  | { status: "error"; expenseId: string };
+
+const NO_CONFLICT: ExpenseConflict = { status: "none" };
 
 function conflictPanelStatus(
   conflict: ExpenseConflict,
@@ -100,6 +105,7 @@ function NewBillPageContent() {
     modes.editExpenseId ? (s.reads[expenseReadKey(modes.editExpenseId)] ?? IDLE_READ) : IDLE_READ,
   );
   const me = useMe();
+  const pendingSave = useBillStore(selectCreatePending);
 
   const store = useBillStore(
     useShallow((s) => ({
@@ -139,7 +145,7 @@ function NewBillPageContent() {
   const [confirmations, updateConfirmations] = useConfirmationPreferences(me?.id ?? "");
   const [resumedEditExpenseId, setResumedEditExpenseId] = useState<string | null>(null);
   const [conflict, setConflict] = useState<ExpenseConflict>({ status: "none" });
-  const [editBaseVersionNo, setEditBaseVersionNo] = useState<number | null>(null);
+  const [editBase, setEditBase] = useState<EditBaseVersion | null>(null);
   const [dismissedThisMount, setDismissedThisMount] = useState(false);
   const [discardDialogOpen, setDiscardDialogOpen] = useState(false);
   const [discardDialogMode, setDiscardDialogMode] = useState<DiscardDraftMode>("type-switch");
@@ -190,10 +196,15 @@ function NewBillPageContent() {
     onSelectGroupDefault: handleSelectGroup,
   });
 
-  // Derived, not stored: until an accept/intent write pins it, the edit base is
-  // simply whatever version the wizard loaded.
+  const activeEditId = modes.editExpenseId ?? resumedEditExpenseId;
   const effectiveBaseVersionNo =
-    editBaseVersionNo ?? editDetail?.expense.currentVersionNo ?? null;
+    editBase !== null && editBase.expenseId === activeEditId ? editBase.versionNo : null;
+
+  const [conflictEditId, setConflictEditId] = useState(activeEditId);
+  if (conflictEditId !== activeEditId) {
+    setConflictEditId(activeEditId);
+    setConflict(NO_CONFLICT);
+  }
 
   useWizardInit({
     modes,
@@ -204,6 +215,7 @@ function NewBillPageContent() {
     onSetStep: setStep,
     onSetIsEditing: setIsEditing,
     onSetIsDmMode: setIsDmMode,
+    onSetEditBase: setEditBase,
   });
 
   const handlePickContacts = useCallback(async () => {
@@ -328,6 +340,10 @@ function NewBillPageContent() {
   const handleTypeSelect = useCallback(
     (type: ExpenseType) => {
       const liveStore = useBillStore.getState();
+      if (selectCreatePending(liveStore)) {
+        toast.error(PENDING_CREATE_MESSAGE);
+        return;
+      }
       const currentType = liveStore.expense?.expenseType;
       if (
         me &&
@@ -348,6 +364,10 @@ function NewBillPageContent() {
 
   const applyScanReplacement = useCallback(
     (candidate: ScanDraftCandidate) => {
+      if (selectCreatePending(useBillStore.getState())) {
+        toast.error(PENDING_CREATE_MESSAGE);
+        return;
+      }
       commitScanReplacement(candidate);
       setBillType("itemized");
       setStep("items");
@@ -366,6 +386,10 @@ function NewBillPageContent() {
 
   const handleReviewSubmit = useCallback((result: ReceiptOcrResult, occurredOn: string) => {
     if (!me) return;
+    if (selectCreatePending(useBillStore.getState())) {
+      toast.error(PENDING_CREATE_MESSAGE);
+      return;
+    }
 
     const liveStore = useBillStore.getState();
     const candidate = buildScanDraftCandidate({
@@ -441,8 +465,6 @@ function NewBillPageContent() {
             email: "",
             handle: rp.handle,
             name: rp.name,
-            pixKeyType: "email",
-            pixKeyHint: "",
             avatarUrl: rp.avatarUrl,
             onboarded: true,
             createdAt: "",
@@ -463,6 +485,10 @@ function NewBillPageContent() {
     (result: VoiceExpenseResult, resolvedParticipants: ResolvedParticipant[]) => {
       if (!me) return;
       const liveStore = useBillStore.getState();
+      if (selectCreatePending(liveStore)) {
+        toast.error(PENDING_CREATE_MESSAGE);
+        return;
+      }
       if (hasMeaningfulDraft(liveStore, me.id)) {
         setPendingVoice({ result, resolvedParticipants });
         setDiscardDialogMode("voice");
@@ -496,11 +522,15 @@ function NewBillPageContent() {
     if (intent?.kind === "edit" && intent.expenseId === draft.id) {
       setIsEditing(true);
       setResumedEditExpenseId(intent.expenseId);
-      if (effectiveBaseVersionNo === null && intent.expectedVersionNo !== null) {
-        setEditBaseVersionNo(intent.expectedVersionNo);
-      }
+      setEditBase({ expenseId: intent.expenseId, versionNo: intent.expectedVersionNo });
     }
-  }, [effectiveBaseVersionNo]);
+  }, []);
+
+  const [resumedPendingSave, setResumedPendingSave] = useState(false);
+  if (mounted && pendingSave && step === "type" && !resumedPendingSave) {
+    setResumedPendingSave(true);
+    handleResumeDraft();
+  }
 
   const draftSummary = useMemo(() => {
     const isItemized = store.expense?.expenseType === "itemized";
@@ -522,7 +552,25 @@ function NewBillPageContent() {
     setDiscardDialogOpen(true);
   }, []);
 
+  const handlePendingDiscardRequest = useCallback(() => {
+    setDiscardDialogMode("pending-discard");
+    setDiscardDialogOpen(true);
+  }, []);
+
   const handleDiscardConfirm = useCallback(() => {
+    if (discardDialogMode === "pending-discard") {
+      useBillStore.getState().reset();
+      clearDraftIntent();
+      setDismissedThisMount(true);
+      setStep("type");
+      setDiscardDialogOpen(false);
+      return;
+    }
+    if (selectCreatePending(useBillStore.getState())) {
+      toast.error(PENDING_CREATE_MESSAGE);
+      setDiscardDialogOpen(false);
+      return;
+    }
     if (discardDialogMode === "type-switch") {
       clearDraftIntent();
       if (pendingType) {
@@ -548,65 +596,78 @@ function NewBillPageContent() {
     setDiscardDialogOpen(false);
   }, []);
 
+  const conflictAttempt = useRef(0);
+
+  useEffect(() => {
+    conflictAttempt.current += 1;
+  }, [activeEditId]);
+
   const handleStaleVersion = useCallback(async () => {
-    const editId = modes.editExpenseId ?? resumedEditExpenseId;
+    const editId = activeEditId;
     if (!editId) return;
+    const attempt = ++conflictAttempt.current;
     const staleVersionNo = effectiveBaseVersionNo;
-    setConflict({ status: "loading" });
+    setConflict({ status: "loading", expenseId: editId });
     try {
       await refreshExpense(editId);
     } catch (e) {
+      if (attempt !== conflictAttempt.current) return;
       toast.error(ledgerErrorMessage(e));
-      setConflict({ status: "error" });
+      setConflict({ status: "error", expenseId: editId });
       return;
     }
-    if (!useAppStore.getState().expenseDetails[editId]) {
-      setConflict({ status: "error" });
+    if (attempt !== conflictAttempt.current) return;
+    if (!selectRecordedExpenseDetail(useAppStore.getState(), editId)) {
+      setConflict({ status: "error", expenseId: editId });
       return;
     }
-    setConflict({ status: "ready", staleVersionNo });
-  }, [modes.editExpenseId, resumedEditExpenseId, effectiveBaseVersionNo]);
+    setConflict({ status: "ready", expenseId: editId, staleVersionNo });
+  }, [activeEditId, effectiveBaseVersionNo]);
 
-  const conflictExpenseId = modes.editExpenseId ?? resumedEditExpenseId;
+  const scopedConflict =
+    conflict.status !== "none" && conflict.expenseId === activeEditId ? conflict : NO_CONFLICT;
+
   const conflictDetail = useAppStore((s) =>
-    conflictExpenseId ? s.expenseDetails[conflictExpenseId] ?? null : null,
+    activeEditId ? s.expenseDetails[activeEditId] ?? null : null,
   );
   const conflictRead = useAppStore((s) =>
-    conflictExpenseId ? (s.reads[expenseReadKey(conflictExpenseId)] ?? IDLE_READ) : IDLE_READ,
+    activeEditId ? (s.reads[expenseReadKey(activeEditId)] ?? IDLE_READ) : IDLE_READ,
   );
+  const conflictVersionNo = conflictDetail?.expense.lastRecordedVersionNo ?? null;
   const latestConflictDetail =
-    conflict.status === "ready" &&
+    scopedConflict.status === "ready" &&
     conflictDetail !== null &&
-    (conflict.staleVersionNo === null ||
-      conflictDetail.expense.currentVersionNo > conflict.staleVersionNo)
+    conflictVersionNo !== null &&
+    (scopedConflict.staleVersionNo === null || conflictVersionNo > scopedConflict.staleVersionNo)
       ? conflictDetail
       : null;
 
   const handleAcceptConflict = useCallback(() => {
-    const editId = modes.editExpenseId ?? resumedEditExpenseId;
+    const editId = activeEditId;
     if (!editId || !latestConflictDetail) return;
     const candidate = latestConflictDetail;
     if (candidate.expense.id !== editId) return;
+    const versionNo = candidate.expense.lastRecordedVersionNo;
     const snapshot = useAppStore.getState().groups[candidate.expense.groupId];
     useBillStore.getState().hydrateFromDetail(candidate, snapshot?.members ?? []);
-    setEditBaseVersionNo(candidate.expense.currentVersionNo);
+    setEditBase({ expenseId: editId, versionNo });
     const intent = readDraftIntent();
     if (intent?.kind === "edit" && intent.expenseId === editId) {
       writeDraftIntent({
         kind: "edit",
         expenseId: editId,
-        expectedVersionNo: candidate.expense.currentVersionNo,
+        expectedVersionNo: versionNo,
         draftKey: useBillStore.getState().draftKey,
       });
     }
     setConflict({ status: "none" });
     toast.success("Conta atualizada.");
-  }, [modes.editExpenseId, resumedEditExpenseId, latestConflictDetail]);
+  }, [activeEditId, latestConflictDetail]);
 
-  const conflictPanel = conflict.status !== "none" ? (
+  const conflictPanel = scopedConflict.status !== "none" ? (
     <div className="px-4 pt-4">
       <ExpenseConflictPanel
-        status={conflictPanelStatus(conflict, latestConflictDetail, conflictRead)}
+        status={conflictPanelStatus(scopedConflict, latestConflictDetail, conflictRead)}
         detail={latestConflictDetail}
         onRetry={handleStaleVersion}
         onAccept={handleAcceptConflict}
@@ -614,13 +675,13 @@ function NewBillPageContent() {
     </div>
   ) : null;
   const conflictBlockedReason =
-    conflict.status !== "none"
+    scopedConflict.status !== "none"
       ? "Tem uma versão mais recente desta conta."
       : null;
 
   const { submitting, submit } = useWizardSubmit({
     router,
-    editExpenseId: modes.editExpenseId ?? resumedEditExpenseId,
+    editExpenseId: activeEditId,
     expectedVersionNo: effectiveBaseVersionNo,
     onStaleVersion: handleStaleVersion,
   });
@@ -635,7 +696,6 @@ function NewBillPageContent() {
     }));
   }, [me, submit, createGroupEnabled, createGroupName, defaultGroupName]);
 
-  const activeEditId = modes.editExpenseId ?? resumedEditExpenseId;
   const closeHref = isDmMode && modes.dm ? `/app/conversations/${modes.dm.userId}` : isEditing && activeEditId ? `/app/bill/${activeEditId}` : "/app";
   const requestClose = () => {
     if (me && hasMeaningfulDraft(store, me.id)) setLeaveOpen(true);
@@ -653,6 +713,18 @@ function NewBillPageContent() {
         </div>
       </DialogContent>
     </Dialog>
+  );
+  const discardDialog = (
+    <DiscardDraftDialog
+      open={discardDialogOpen}
+      draftTitle={draftSummary.title ?? draftSummary.fallbackTitle}
+      itemCount={draftSummary.itemCount}
+      totalCents={draftSummary.totalCents}
+      mode={discardDialogMode}
+      isItemized={store.expense?.expenseType === "itemized"}
+      onDiscard={handleDiscardConfirm}
+      onKeep={handleDiscardKeep}
+    />
   );
 
   if (!mounted || !me) {
@@ -682,7 +754,7 @@ function NewBillPageContent() {
     return (
       <>
         <ItemizedBillForm
-        key={`${store.expense?.id}:${editBaseVersionNo}`}
+        key={`${store.expense?.id}:${effectiveBaseVersionNo ?? ""}`}
         me={me}
         groups={groupSnapshots}
         selectedGroupId={selectedGroupId}
@@ -701,11 +773,14 @@ function NewBillPageContent() {
         onBack={requestClose}
         isEditing={isEditing}
         submitting={submitting}
+        pendingSave={pendingSave}
+        onDiscardRequest={handlePendingDiscardRequest}
         initialSection={itemizedSectionFor(step)}
         conflictPanel={conflictPanel}
         conflictBlocked={conflictBlockedReason !== null}
       />
         {leaveDialog}
+        {discardDialog}
       </>
     );
   }
@@ -714,7 +789,7 @@ function NewBillPageContent() {
     return (
       <>
         <SingleBillForm
-        key={`${store.expense?.id}:${editBaseVersionNo}`}
+        key={`${store.expense?.id}:${effectiveBaseVersionNo ?? ""}`}
         me={me}
         groups={groupSnapshots}
         initialGroupId={selectedGroupId}
@@ -725,10 +800,13 @@ function NewBillPageContent() {
         onBack={requestClose}
         submit={submit}
         submitting={submitting}
+        pendingSave={pendingSave}
+        onDiscardRequest={handlePendingDiscardRequest}
         conflictPanel={conflictPanel}
         submitBlockedReason={conflictBlockedReason}
       />
         {leaveDialog}
+        {discardDialog}
       </>
     );
   }
@@ -751,7 +829,7 @@ function NewBillPageContent() {
             itemCount={draftSummary.itemCount}
             totalCents={draftSummary.totalCents}
             onContinue={handleResumeDraft}
-            onDiscardRequest={handleBannerDiscardRequest}
+            onDiscardRequest={pendingSave ? undefined : handleBannerDiscardRequest}
           />
         </div>
       )}
@@ -817,16 +895,7 @@ function NewBillPageContent() {
         onKeep={handleKeepDraft}
         onRemember={(choice) => updateConfirmations({ scanDraftChoice: choice })}
       />
-      <DiscardDraftDialog
-        open={discardDialogOpen}
-        draftTitle={draftSummary.title ?? draftSummary.fallbackTitle}
-        itemCount={draftSummary.itemCount}
-        totalCents={draftSummary.totalCents}
-        mode={discardDialogMode}
-        isItemized={store.expense?.expenseType === "itemized"}
-        onDiscard={handleDiscardConfirm}
-        onKeep={handleDiscardKeep}
-      />
+      {discardDialog}
     </div>
   );
 }
