@@ -54,4 +54,19 @@ describe("useOpenGroupRoom", () => {
     expect(enterRoomMock).not.toHaveBeenCalled();
     expect(routerMock.push).toHaveBeenCalledWith("/room/room-1");
   });
+
+  it("routes a group-less room straight to the room without entering", async () => {
+    const { result } = renderHook(() => useOpenGroupRoom("user-1"));
+
+    await act(async () => {
+      await result.current.openRoom({
+        id: "room-1",
+        groupId: null,
+        host: { id: "user-2" },
+      });
+    });
+
+    expect(enterRoomMock).not.toHaveBeenCalled();
+    expect(routerMock.push).toHaveBeenCalledWith("/room/room-1");
+  });
 });

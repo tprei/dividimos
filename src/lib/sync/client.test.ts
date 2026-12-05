@@ -1,9 +1,12 @@
+import { createClient } from "@supabase/supabase-js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ValidationResult } from "@/lib/expense-money";
+import type { Database } from "@/types/database";
 import type { WireIssue } from "@/types/ledger";
 import { rpc, rpcVoid } from "./client";
 
 const mocks = vi.hoisted(() => ({ rpc: vi.fn() }));
+const GROUP = "10000000-0000-4000-8000-000000000001";
 
 vi.mock("@supabase/ssr", () => ({
   createBrowserClient: () => ({ rpc: mocks.rpc }),
@@ -27,18 +30,18 @@ describe("rpc failures", () => {
   });
 
   it.each([
-    ["rpc", () => rpc("bootstrap_overview", {}, acceptAnything)],
-    ["rpcVoid", () => rpcVoid("bootstrap_overview", {})],
+    ["rpc", () => rpc("bootstrap_ledger", { p_chat_version: 1 }, acceptAnything)],
+    ["rpcVoid", () => rpcVoid("bootstrap_ledger", { p_chat_version: 1 })],
   ])("%s reads a sessionless 401 as unauthenticated", async (_name, call) => {
-    respondWith(401, "permission denied for function bootstrap_overview");
+    respondWith(401, "permission denied for function bootstrap_ledger");
 
     await expect(call()).rejects.toMatchObject({ code: "unauthenticated" });
   });
 
   it("does not read a signed-in 403 as a sign-out", async () => {
-    respondWith(403, "permission denied for function bootstrap_overview");
+    respondWith(403, "permission denied for function bootstrap_ledger");
 
-    await expect(rpc("bootstrap_overview", {}, acceptAnything)).rejects.not.toMatchObject({
+    await expect(rpc("bootstrap_ledger", { p_chat_version: 1 }, acceptAnything)).rejects.not.toMatchObject({
       code: "unauthenticated",
     });
   });
@@ -46,8 +49,46 @@ describe("rpc failures", () => {
   it("reads a request that never reached the server as offline", async () => {
     respondWith(0, "TypeError: Load failed", "");
 
-    await expect(rpc("bootstrap_overview", {}, acceptAnything)).rejects.toMatchObject({
+    await expect(rpc("bootstrap_ledger", { p_chat_version: 1 }, acceptAnything)).rejects.toMatchObject({
       code: "network",
     });
+  });
+
+  it.each([
+    ["get_ledger_since", () => rpc("get_ledger_since", { p_group_id: GROUP, p_after_seq: 0 }, acceptAnything)],
+    ["get_account_keys", () => rpc("get_account_keys", { p_user_ids: [GROUP] }, acceptAnything)],
+    ["get_group_keyring_state", () => rpc("get_group_keyring_state", { p_group_id: GROUP }, acceptAnything)],
+    ["get_my_keyring_state", () => rpc("get_my_keyring_state", {}, acceptAnything)],
+  ] as const)("aborts a stalled %s response body as a network error", async (_name, call) => {
+    vi.useFakeTimers();
+    try {
+      const started = Promise.withResolvers<AbortSignal | null>();
+      const transport = createClient<Database>("https://example.test", "test-key", {
+        accessToken: async () => null,
+        global: {
+          async fetch(_input, init) {
+            const signal = init?.signal ?? null;
+            started.resolve(signal);
+            return new Response(new ReadableStream({
+              start(body) {
+                signal?.addEventListener("abort", () => body.error(signal.reason), { once: true });
+              },
+            }));
+          },
+        },
+      });
+      mocks.rpc.mockImplementation(transport.rpc.bind(transport));
+
+      const outcome = call().catch((error: unknown) => error);
+      const signal = await started.promise;
+      expect(signal?.aborted).toBe(false);
+      await vi.advanceTimersByTimeAsync(14_999);
+      expect(signal?.aborted).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(signal?.aborted).toBe(true);
+      expect(await outcome).toMatchObject({ name: "LedgerError", code: "network" });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

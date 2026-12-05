@@ -5,7 +5,10 @@ import { Clock } from "lucide-react";
 import { Chip } from "@/components/ui/chip";
 import { Button } from "@/components/ui/button";
 
-export type PendingOperationStatus = "idle" | "confirming" | "confirmed" | "error";
+export type PendingOperationStatus = "idle" | "confirming" | "confirmed" | "error" | "unknown";
+
+export const UNKNOWN_OUTCOME_MESSAGE =
+  "Não sabemos se foi salvo. Toque em confirmar de novo; não vai duplicar.";
 
 const PENDING_OPERATION_TIMEOUT_MS = 15000;
 
