@@ -7,6 +7,8 @@ import { afterAll, beforeAll, vi } from "vitest";
 import { createClient } from "@supabase/supabase-js";
 import { Client } from "pg";
 
+vi.mock("server-only", () => ({}));
+
 const REALTIME_MESSAGE_PARTITIONS = `
 DO $$
 DECLARE
@@ -36,10 +38,31 @@ const missingEnvVars = REQUIRED_ENV_VARS.filter(
   (name) => typeof process.env[name] !== "string" || process.env[name] === "",
 );
 
+// Integration CI sets INTEGRATION_STRICT=1 to fail closed instead of
+// silently skipping every suite: an unprovisioned workflow must be red,
+// not green. Stricter than hasRequiredEnv below, which keeps the legacy
+// skip behavior: an empty value counts as missing only in strict mode.
+if (process.env.INTEGRATION_STRICT === "1" && missingEnvVars.length > 0) {
+  console.error(
+    "::error::Integration execution requires NEXT_PUBLIC_SUPABASE_URL, " +
+      "NEXT_PUBLIC_SUPABASE_ANON_KEY and SUPABASE_SERVICE_ROLE_KEY " +
+      `(missing: ${missingEnvVars.join(", ")})`,
+  );
+  process.exit(1);
+}
+
 const hasRequiredEnv =
   typeof process.env.NEXT_PUBLIC_SUPABASE_URL === "string" &&
   typeof process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY === "string" &&
   typeof process.env.SUPABASE_SERVICE_ROLE_KEY === "string";
+
+if (!hasRequiredEnv) {
+  console.warn(
+    "[integration-setup] Missing required environment variables. " +
+      "Integration tests will be skipped. " +
+      "Run `supabase start` and ensure env vars are set.",
+  );
+}
 
 export const adminClient = hasRequiredEnv
   ? createClient(
@@ -57,35 +80,6 @@ export function registerTestUser(userId: string): void {
 
 export function unregisterTestUser(userId: string): void {
   testUserIds.delete(userId);
-}
-
-export const isIntegrationTestReady = hasRequiredEnv;
-
-// Integration CI sets INTEGRATION_STRICT=1 to fail closed instead of
-// silently skipping every suite: an unprovisioned workflow must be red,
-// not green. Stricter than hasRequiredEnv below, which keeps the legacy
-// skip behavior: an empty value counts as missing only in strict mode.
-if (process.env.INTEGRATION_STRICT === "1" && missingEnvVars.length > 0) {
-  console.error(
-    "::error::Integration execution requires NEXT_PUBLIC_SUPABASE_URL, " +
-      "NEXT_PUBLIC_SUPABASE_ANON_KEY and SUPABASE_SERVICE_ROLE_KEY " +
-      `(missing: ${missingEnvVars.join(", ")})`,
-  );
-  process.exit(1);
-}
-
-if (!hasRequiredEnv) {
-  console.warn(
-    "[integration-setup] Missing required environment variables. " +
-      "Integration tests will be skipped. " +
-      "Run `supabase start` and ensure env vars are set.",
-  );
-}
-
-const exemptGroupIds = new Set<string>();
-
-export function isTestGroupExempt(groupId: string): boolean {
-  return exemptGroupIds.has(groupId);
 }
 
 beforeAll(async () => {
@@ -172,3 +166,5 @@ afterAll(async () => {
 
   testUserIds.clear();
 });
+
+export const isIntegrationTestReady = hasRequiredEnv;
