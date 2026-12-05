@@ -89,7 +89,7 @@
     "public.archive_group(p_group_id uuid)": {
       "anon": false,
       "authenticated": true,
-      "note": "Authenticated RPC; member archives own view, zero own balance required."
+      "note": "Authenticated RPC; member archives own view; open balances never block it."
     },
     "public.assert_member(p_group_id uuid, p_user_id uuid)": {
       "anon": false,
@@ -706,6 +706,11 @@
       "authenticated": true,
       "note": "Authenticated host-only RPC; writes several participants' shares of one item in one revision."
     },
+    "public.set_group_avatar(p_group_id uuid, p_expected_profile_revision integer, p_profile_epoch integer, p_profile_ct bytea, p_photo_id uuid, p_photo_ct bytea)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC storing the sealed group profile photo; membership, the expected profile revision, and the current epoch are checked inside the function."
+    },
     "public.set_group_avatar(p_group_id uuid, p_actor_id uuid, p_emoji text, p_photo_id uuid)": {
       "anon": false,
       "authenticated": false,
@@ -916,6 +921,11 @@
       "authenticated": true,
       "note": "Authenticated RPC; membership and authorization are checked inside the function."
     },
+    "public.get_group_profile_photo(p_group_id uuid, p_photo_id uuid)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated membership-checked read of one sealed group photo; the server returns ciphertext only."
+    },
     "public.reveal_device_approval(p_request_id uuid, p_ephemeral_public_key bytea, p_requester_nonce bytea)": {
       "anon": false,
       "authenticated": true,
@@ -1090,6 +1100,11 @@
       "anon": false,
       "authenticated": true,
       "note": "Authenticated onboarding with the handle, name and race guards; stores the own ciphertext atomically and never clears a saved key on skip."
+    },
+    "public.try_charge_group_departure(p_group_id uuid, p_actor uuid, p_bucket text)": {
+      "anon": false,
+      "authenticated": false,
+      "note": "Internal helper under the group lock. Leave and remove spend the actor's keyring.departure budget; a group decline or a block's invitation drop spends keyring.decline only when it newly flags the group."
     },
     "public.get_group_pix(p_group_id uuid, p_user_id uuid)": {
       "anon": false,

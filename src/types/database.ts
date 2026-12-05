@@ -2996,6 +2996,13 @@ export type Database = {
         }
         Returns: Json
       }
+      get_group_profile_photo: {
+        Args: {
+          p_group_id: string
+          p_photo_id: string
+        }
+        Returns: string
+      }
       get_ledger_expense_context: {
         Args: {
           p_expense_id: string
@@ -3686,15 +3693,27 @@ export type Database = {
         }
         Returns: Json
       }
-      set_group_avatar: {
-        Args: {
-          p_group_id: string
-          p_actor_id: string
-          p_emoji: string
-          p_photo_id: string
-        }
-        Returns: Json
-      }
+      set_group_avatar:
+        | {
+            Args: {
+              p_group_id: string
+              p_actor_id: string
+              p_emoji: string
+              p_photo_id: string
+            }
+            Returns: Json
+          }
+        | {
+            Args: {
+              p_group_id: string
+              p_expected_profile_revision: number
+              p_profile_epoch: number
+              p_profile_ct: string
+              p_photo_id?: string
+              p_photo_ct?: string
+            }
+            Returns: Json
+          }
       store_account_key_backup: {
         Args: {
           p_generation: number
@@ -3724,6 +3743,14 @@ export type Database = {
           p_device_id: string
         }
         Returns: undefined
+      }
+      try_charge_group_departure: {
+        Args: {
+          p_group_id: string
+          p_actor: string
+          p_bucket: string
+        }
+        Returns: boolean
       }
       unarchive_group: {
         Args: {
