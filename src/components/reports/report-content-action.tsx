@@ -3,20 +3,18 @@
 import { useRef, useState } from "react";
 import { Flag } from "lucide-react";
 import type { UserProfile } from "@/types/ledger";
-import type { ReportDialogState } from "@/components/reports/report-dialog";
-import { ReportDialog } from "@/components/reports/report-dialog";
+import { ReportDialog, type ReportDialogState } from "@/components/reports/report-dialog";
 import { ReportActionMenu } from "@/components/reports/report-action-menu";
-import { reportContent } from "@/lib/sync/reports";
-import { LedgerError, ledgerErrorMessage } from "@/lib/sync/errors";
 import { Button } from "@/components/ui/button";
-import type { ReportInput, ReportReason } from "@/lib/reports";
+import type { ReportReason } from "@/lib/reports";
+import { reportContent } from "@/lib/sync/reports";
+import { LedgerError, ledgerErrorMessage, type LedgerErrorCode } from "@/lib/sync/errors";
+import type { ReportInput } from "@/lib/reports";
 
-const RETRYABLE_CODES: Record<string, boolean> = {
+const RETRYABLE_CODES: Partial<Record<LedgerErrorCode, true>> = {
   report_delivery_failed: true,
   report_rate_limited: true,
   report_rate_limit_unavailable: true,
-  network: true,
-  invalid_wire: true,
 };
 
 export interface ReportContentActionProps {
