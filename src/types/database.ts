@@ -2390,6 +2390,12 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: Json
       }
+      bootstrap_ledger: {
+        Args: {
+          p_chat_version: number
+        }
+        Returns: Json
+      }
       bootstrap_overview: {
         Args: Record<PropertyKey, never>
         Returns: Json
@@ -2977,6 +2983,13 @@ export type Database = {
         }
         Returns: Json
       }
+      get_group_ledger_metadata: {
+        Args: {
+          p_group_id: string
+          p_chat_version: number
+        }
+        Returns: Json
+      }
       get_group_overview: {
         Args: {
           p_group_id: string
@@ -3002,6 +3015,25 @@ export type Database = {
           p_photo_id: string
         }
         Returns: string
+      }
+      get_ledger_activity: {
+        Args: {
+          p_before_id: number
+          p_limit?: number
+        }
+        Returns: Json
+      }
+      get_ledger_conversation: {
+        Args: {
+          p_group_id: string
+          p_message_before_created_at: string
+          p_message_before_id: string
+          p_event_before_created_at: string
+          p_event_before_id: number
+          p_limit: number
+          p_chat_version: number
+        }
+        Returns: Json
       }
       get_ledger_expense_context: {
         Args: {
@@ -3263,6 +3295,14 @@ export type Database = {
         Args: {
           p_group_id: string
           p_viewer: string
+        }
+        Returns: Json
+      }
+      ledger_group_metadata_json: {
+        Args: {
+          p_group_id: string
+          p_viewer: string
+          p_chat_version: number
         }
         Returns: Json
       }

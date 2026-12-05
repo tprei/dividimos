@@ -19,8 +19,6 @@ const me: User = {
   email: "me@example.com",
   handle: "me",
   name: "Eu Mesmo",
-  pixKeyType: "email",
-  pixKeyHint: "",
   onboarded: true,
   createdAt: "2026-01-01T00:00:00Z",
 };
@@ -30,8 +28,6 @@ const otherUser: User = {
   email: "other@example.com",
   handle: "other",
   name: "Outro Usuário",
-  pixKeyType: "email",
-  pixKeyHint: "",
   onboarded: true,
   createdAt: "2026-01-01T00:00:00Z",
 };

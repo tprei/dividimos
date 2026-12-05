@@ -1006,6 +1006,21 @@
       "authenticated": true,
       "note": "Authenticated RPC returning every version of one expense; accepted or invited membership is checked inside the function."
     },
+    "public.ledger_group_metadata_json(p_group_id uuid, p_viewer uuid, p_chat_version smallint)": {
+      "anon": false,
+      "authenticated": false,
+      "note": "Private serializer for sealed-chat metadata; callers check membership."
+    },
+    "public.get_group_ledger_metadata(p_group_id uuid, p_chat_version smallint)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Accepted and invited members can read sealed metadata; invited reads omit chat."
+    },
+    "public.bootstrap_ledger(p_chat_version smallint)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Caller-only portfolio metadata with sealed chat previews."
+    },
     "public.get_ledger_since(p_group_id uuid, p_after_seq bigint, p_limit integer)": {
       "anon": false,
       "authenticated": true,
@@ -1095,6 +1110,16 @@
       "anon": false,
       "authenticated": true,
       "note": "Accepted-membership check before a bounded batch of exact expense-version ciphertexts."
+    },
+    "public.get_ledger_activity(p_before_id bigint, p_limit integer)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Caller's accepted-group activity with encrypted fact ids only; newest-first ids below p_before_id, limit clamped to 1-200."
+    },
+    "public.get_ledger_conversation(p_group_id uuid, p_message_before_created_at timestamp with time zone, p_message_before_id uuid, p_event_before_created_at timestamp with time zone, p_event_before_id bigint, p_limit integer, p_chat_version smallint)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Accepted members read visible sealed messages, tombstones, and structural events on independent cursors."
     },
     "public.get_ledger_expense_context(p_expense_id uuid)": {
       "anon": false,

@@ -13,6 +13,10 @@ export function myGroupNetCents(snapshot: GroupSnapshot, meId: string): number {
   return row?.netCents ?? 0;
 }
 
+export function isGroupDisplayedArchived(snapshot: GroupSnapshot, meId: string): boolean {
+  return isGroupArchived(snapshot) && myGroupNetCents(snapshot, meId) === 0;
+}
+
 export function groupArchiveAction(
   snapshot: GroupSnapshot,
   meId: string,
