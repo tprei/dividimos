@@ -131,3 +131,37 @@ export async function forceLockContentionRace<T>(
     await monitor.end();
   }
 }
+
+async function waitForLockWaiter(databaseUrl: string, queryContains: string): Promise<void> {
+  const monitor = new Client(databaseUrl);
+  await monitor.connect();
+  try {
+    const deadline = Date.now() + 4000;
+    while (Date.now() < deadline) {
+      const { rows } = await monitor.query(
+        `SELECT pid FROM pg_stat_activity
+          WHERE pid <> pg_backend_pid() AND state = 'active' AND wait_event_type = 'Lock' AND query ILIKE $1`,
+        [`%${queryContains}%`],
+      );
+      if (rows.length > 0) return;
+      await sleep(2);
+    }
+    throw new Error(`no backend running ${queryContains} waited on a lock`);
+  } finally {
+    await monitor.end();
+  }
+}
+
+/**
+ * Dispatches `first`, waits until a backend running `queryContains` is blocked
+ * on a lock, then dispatches `second`. Lock waiters are granted in arrival
+ * order, so `first` takes the contended lock before `second` once it is free.
+ */
+export async function dispatchInOrder<A, B>(input: {
+  databaseUrl: string; queryContains: string; first: () => Promise<A>; second: () => Promise<B>;
+}): Promise<[PromiseSettledResult<Awaited<A>>, PromiseSettledResult<Awaited<B>>]> {
+  const queued = Promise.allSettled([input.first()]);
+  await waitForLockWaiter(input.databaseUrl, input.queryContains);
+  const [[first], [second]] = await Promise.all([queued, Promise.allSettled([input.second()])]);
+  return [first, second];
+}
