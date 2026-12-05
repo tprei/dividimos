@@ -208,6 +208,7 @@ describe("useWizardInit chat actors", () => {
             creatorId: me.id,
             status: "active",
             currentVersionNo: 3,
+            lastRecordedVersionNo: 3,
             occurredOn: "2026-09-01",
             createdAt: "2026-09-01T00:00:00Z",
             deletedAt: null,

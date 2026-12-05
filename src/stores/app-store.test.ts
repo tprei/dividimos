@@ -1,5 +1,8 @@
 import { conversationState, summaryFromDetail } from "./app-store-merge";
-import { beforeEach, describe, expect, it } from "vitest";
+import { IDBFactory } from "fake-indexeddb";
+import { afterEach, assert, beforeEach, describe, expect, it, vi } from "vitest";
+import { createIdbStorage } from "@/lib/idb-storage";
+import { getSupabaseStorageNamespace } from "@/lib/supabase/storage-namespace";
 import type {
   Bootstrap,
   ChatMessage,
@@ -16,7 +19,7 @@ import type {
 
   OpenAssignmentRoom,
 } from "@/types/assignment-room";
-import { migrateAppState, settlementReadKey, useAppStore } from "./app-store";
+import { migrateAppState, settlementReadKey, useAppStore, type AppState } from "./app-store";
 
 const me: Me = {
   id: "user-1",
@@ -25,8 +28,6 @@ const me: Me = {
   avatarUrl: null,
   isBot: false,
   email: "alice@example.com",
-  pixKeyType: null,
-  pixKeyHint: null,
   onboarded: true,
   notificationPreferences: {},
 };
@@ -97,8 +98,30 @@ function snapshot(
   return { ...base, ...overrides, group: { ...base.group, ...overrides.group } };
 }
 
-function message(id: string, clientId: string, createdAt: string): ChatMessage {
+function message(id: string, clientId: string, createdAt: string): Extract<ChatMessage, { content: string }> {
   return { id, clientId, groupId: "g1", senderId: me.id, content: `msg ${id}`, erased: false, createdAt, sender: me };
+}
+
+function settlementDetail(
+  id: string,
+  groupId: string,
+  overrides: Partial<Settlement> = {},
+): Settlement {
+  return {
+    id,
+    operationId: `op-${id}`,
+    groupId,
+    fromUserId: "user-1",
+    toUserId: "user-2",
+    amountCents: 5000,
+    status: "confirmed",
+    createdBy: "user-1",
+    createdAt: "2026-09-06T12:00:00.000Z",
+    confirmedAt: "2026-09-06T12:00:00.000Z",
+    voidedAt: null,
+    voidedBy: null,
+    ...overrides,
+  };
 }
 
 function event(id: number, createdAt: string): GroupEvent {
@@ -140,6 +163,7 @@ function detail(expenseId: string, groupId = "g1"): ExpenseDetail {
       creatorId: me.id,
       status: "active",
       currentVersionNo: 1,
+      lastRecordedVersionNo: 1,
       occurredOn: "2026-01-01",
       createdAt: "2026-01-01T00:00:00Z",
       deletedAt: null,
@@ -160,6 +184,7 @@ function openRoom(): OpenAssignmentRoom {
     groupId: "g1",
     status: "open",
     revision: 1,
+    locked: false,
     title: "Almoço",
     occurredOn: "2026-09-19",
     totalCents: 100,
@@ -420,6 +445,35 @@ describe("applyExpenseContext", () => {
     });
 
     expect(useAppStore.getState().assignmentRoomsByExpenseId.e1).toBeUndefined();
+  });
+
+  it("keeps a newer detail, room, and list row when an older detail read lands late", () => {
+    const newer = detail("e1");
+    useAppStore.getState().applyExpenseContext({
+      detail: { ...newer, expense: { ...newer.expense, currentVersionNo: 3, lastRecordedVersionNo: 3 } },
+      assignmentRoom: null,
+    });
+
+    useAppStore.getState().applyExpenseContext({
+      detail: detail("e1"),
+      assignmentRoom: { id: "room-old", hostUserId: me.id },
+    });
+
+    expect(useAppStore.getState().expenses.e1?.versionNo).toBe(3);
+    expect(useAppStore.getState().expenseDetails.e1?.expense.currentVersionNo).toBe(3);
+    expect(useAppStore.getState().assignmentRoomsByExpenseId.e1).toBeUndefined();
+  });
+
+  it("drops a detail whose recorded head the projection has passed", () => {
+    useAppStore.setState({
+      expenseHealth: {
+        e1: { invalidLatest: false, unsupported: false, contentInconsistent: false, chainValid: null, lastRecordedVersionNo: 2 },
+      },
+    });
+
+    useAppStore.getState().applyExpenseContext({ detail: detail("e1"), assignmentRoom: null });
+
+    expect(useAppStore.getState().expenseDetails.e1).toBeUndefined();
   });
 });
 
@@ -1042,6 +1096,15 @@ describe("vendor charges", () => {
     expect(summary.receivedTodayCents).toBe(5_000_000_000);
   });
 
+  it("clears vendor history and today's sum back to unavailable", () => {
+    useAppStore.getState().applyChargePage(chargePage([charge1]), true);
+    useAppStore.getState().setReceivedTodayCents(5_000);
+    useAppStore.getState().clearVendorHistory();
+
+    expect(useAppStore.getState().vendorCharges).toEqual([]);
+    expect(useAppStore.getState().chargeSummary).toEqual(useAppStore.getInitialState().chargeSummary);
+  });
+
   it("upserts a new vendor charge at the beginning", () => {
     useAppStore.getState().applyChargePage(chargePage([charge1]), true);
     useAppStore.getState().upsertVendorCharge(charge2);
@@ -1057,6 +1120,208 @@ describe("vendor charges", () => {
     };
     useAppStore.getState().upsertVendorCharge(updatedCharge1);
     expect(useAppStore.getState().vendorCharges).toEqual([updatedCharge1, charge2]);
+  });
+
+  it("moves the total on record and the received count on confirm, without double counting", () => {
+    useAppStore.getState().applyChargePage(chargePage([charge1], { total: 5, receivedCount: 2 }), true);
+
+    const recorded: VendorCharge = { ...charge1, id: "vc-3", status: "pending", confirmedAt: null };
+    useAppStore.getState().upsertVendorCharge(recorded);
+    expect(useAppStore.getState().chargeSummary).toMatchObject({ total: 6, receivedCount: 2 });
+
+    const confirmed: VendorCharge = { ...charge1, status: "received", confirmedAt: "2026-01-01T10:15:00Z" };
+    useAppStore.getState().upsertVendorCharge(confirmed);
+    expect(useAppStore.getState().chargeSummary).toMatchObject({ total: 6, receivedCount: 3 });
+
+    useAppStore.getState().upsertVendorCharge(confirmed);
+    expect(useAppStore.getState().chargeSummary).toMatchObject({ total: 6, receivedCount: 3 });
+  });
+
+  it("does not move the total for a charge first seen as received", () => {
+    useAppStore.getState().applyChargePage(chargePage([charge1], { total: 5, receivedCount: 2 }), true);
+
+    useAppStore.getState().upsertVendorCharge(charge2);
+    expect(useAppStore.getState().chargeSummary).toMatchObject({ total: 5, receivedCount: 3 });
+  });
+
+  it("keeps counts the server has not reported unknown", () => {
+    useAppStore.getState().upsertVendorCharge(charge1);
+    expect(useAppStore.getState().chargeSummary).toMatchObject({ total: null, receivedCount: null });
+  });
+});
+
+describe("app-store persistence", () => {
+  const at = "2026-09-06T12:00:00.000Z";
+  const peer = { id: "user-2", handle: "bob", name: "Bob", avatarUrl: null, isBot: false };
+  const avatar = { kind: "emoji", emoji: "🍕" } as const;
+  const expense = summary("e1", "g1", at);
+  const chatMessage = message("m1", "m1", at);
+  const ledgerEvent = { ...event(3, at), payload: { amountCents: 250 } };
+  const list = { ids: [expense.id], cursor: { createdAt: at, id: expense.id }, complete: true, total: 1 };
+  const receipts = { readIds: [3], dismissedIds: [4] };
+  const groups = {
+    g1: snapshot("g1", [expense], {
+      members: [{ groupId: "g1", userId: me.id, status: "accepted", invitedBy: null, acceptedAt: at, user: me }],
+      balances: [{ kind: "user", participantId: me.id, netCents: 500 }],
+      guests: [{ id: "guest-1", displayName: "Cris", expenseId: expense.id }],
+      settlements: [settlementDetail("settlement-1", "g1")],
+      pairwiseEdges: [{ fromKind: "user", fromId: peer.id, toId: me.id, amountCents: 500 }],
+      expenseCount: 1,
+      overview: { avatar, spending: { totalCents: 1000, participants: [] } },
+      lastEventId: 3,
+      unreadCount: 1,
+      lastMessage: { senderId: me.id, createdAt: at, sender: me, erased: false, content: chatMessage.content },
+      lastActivityAt: at,
+      archivedAt: at,
+      financialHistorySharedAt: at,
+      formerGuests: [],
+      formerMembers: [peer],
+    }),
+  };
+  const metadata = {
+    me,
+    groupOrder: ["g1"],
+    activityViewedAt: { [me.id]: at },
+    lastBootstrapAt: at,
+    lastBootstrappedAccountId: me.id,
+    blockedUsers: [peer],
+  };
+  const chat = conversationState({ messages: [chatMessage], messagesComplete: true, messageCursor: { createdAt: at, id: chatMessage.id } });
+  const ledgerState = {
+    ...metadata,
+    groups,
+    expenseLists: { g1: list },
+    myExpenses: list,
+    expenses: { e1: expense },
+    expenseDetails: { e1: detail("e1") },
+    activity: { ...receipts, items: [ledgerEvent], oldestId: ledgerEvent.id, complete: true, read: { status: "ready" } },
+    conversations: {
+      g1: { ...chat, events: [ledgerEvent], eventCursor: { createdAt: at, id: String(ledgerEvent.id) }, eventsComplete: true },
+    },
+  } satisfies Partial<AppState>;
+  const storedGroup = {
+    ...groups.g1,
+    group: { ...groups.g1.group, name: "Grupo" },
+    balances: [], guests: [], settlements: [], recentExpenses: [], pairwiseEdges: [], expenseCount: 0,
+    overview: { avatar: { kind: "initials" }, spending: null },
+    lastMessage: null,
+  };
+  const room = openRoom();
+  const vendorRow = {
+    id: "vc-1",
+    userId: me.id,
+    amountCents: 1500,
+    description: "Entrega",
+    status: "pending",
+    createdAt: at,
+    confirmedAt: null,
+  } satisfies VendorCharge;
+  const nonLedgerState = {
+    assignmentRoomsByExpenseId: { e1: { id: room.id, hostUserId: room.host.id } },
+    openAssignmentRoomsByGroupId: { g1: [room] },
+    hostedAssignmentRooms: [room],
+  } satisfies Partial<AppState>;
+  const namespace = getSupabaseStorageNamespace();
+  const key = `dividimos-app:${namespace}`;
+
+  beforeEach(() => {
+    vi.stubGlobal("indexedDB", new IDBFactory());
+    vi.resetModules();
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("drops v9 money, chat content and vendor projections and keeps group, room, and account metadata", async () => {
+    const storage = createIdbStorage(`dividimos:${namespace}`, "app");
+    await storage.setItem(
+      key,
+      JSON.stringify({
+        version: 9,
+        state: {
+          ...ledgerState,
+          ...nonLedgerState,
+          vendorCharges: [vendorRow],
+          chargeSummary: { cursor: null, complete: true, total: 1, receivedCount: 1, receivedTodayCents: 500 },
+        },
+      }),
+    );
+    const { useAppStore: store } = await import("./app-store");
+    await store.persist.rehydrate();
+
+    const hydrated = store.getState();
+    expect(hydrated).toMatchObject({ ...metadata, ...nonLedgerState, hydrated: true });
+    expect(hydrated.groups).toEqual({ g1: storedGroup });
+    expect(hydrated.expenseLists).toEqual({});
+    expect(hydrated.myExpenses).toEqual({ ids: [], cursor: null, complete: false, total: null });
+    expect(hydrated.expenses).toEqual({});
+    expect(hydrated.expenseDetails).toEqual({});
+    expect(hydrated.activity).toEqual({ ...receipts, items: [], oldestId: null, complete: false, read: { status: "idle" } });
+    expect(hydrated.conversations).toEqual({});
+    expect(hydrated.vendorCharges).toEqual([]);
+    expect(hydrated.chargeSummary).toEqual(store.getInitialState().chargeSummary);
+    const raw = await storage.getItem(key);
+    expect(raw).toContain('"version":13');
+    expect(raw).not.toMatch(/"(netCents|shares|expenseLists|myExpenses|expenses|expenseDetails)":/);
+  });
+
+  it("drops vendor charges and today's sum from a persisted v12 row", async () => {
+    const storage = createIdbStorage(`dividimos:${namespace}`, "app");
+    await storage.setItem(
+      key,
+      JSON.stringify({
+        version: 12,
+        state: {
+          ...ledgerState,
+          ...nonLedgerState,
+          vendorCharges: [vendorRow],
+          chargeSummary: { cursor: null, complete: true, total: 1, receivedCount: 1, receivedTodayCents: 500 },
+        },
+      }),
+    );
+    const { useAppStore: store } = await import("./app-store");
+    await store.persist.rehydrate();
+
+    expect(store.getState().vendorCharges).toEqual([]);
+    expect(store.getState().chargeSummary).toEqual(store.getInitialState().chargeSummary);
+  });
+
+  it("writes no ledger money, chat content or vendor charges to the IndexedDB row while retaining room metadata", async () => {
+    const { useAppStore: store } = await import("./app-store");
+    const storage = createIdbStorage(`dividimos:${namespace}`, "app");
+    store.setState({
+      ...ledgerState,
+      vendorCharges: [vendorRow],
+      ownPix: { kind: "ready", type: "email", hint: "a**@test.com" },
+    });
+    store.getState().setReceivedTodayCents(5_000);
+    const raw = await storage.getItem(key);
+    assert(raw !== null);
+    expect(raw).not.toMatch(/"(netCents|amountCents|totalCents|shares|expenseLists|myExpenses|expenses|expenseDetails|conversations)":/);
+    expect(raw).not.toContain(chatMessage.content);
+    expect(JSON.parse(raw)).toEqual({
+      version: 13,
+      state: {
+        ...metadata,
+        groups: { g1: storedGroup },
+        activity: receipts,
+        assignmentRoomsByExpenseId: {},
+        openAssignmentRoomsByGroupId: {},
+        hostedAssignmentRooms: [],
+      },
+    });
+
+    store.setState(nonLedgerState);
+    const withOtherAmounts = await storage.getItem(key);
+    assert(withOtherAmounts !== null);
+    expect(JSON.parse(withOtherAmounts)).toMatchObject({ version: 13, state: nonLedgerState });
+
+    vi.resetModules();
+    const { useAppStore: reloaded } = await import("./app-store");
+    await reloaded.persist.rehydrate();
+    expect(reloaded.getState()).toMatchObject(nonLedgerState);
+    expect(reloaded.getState().activity).toEqual({
+      ...reloaded.getInitialState().activity, ...receipts,
+    });
+    expect(reloaded.getState().chargeSummary).toEqual(reloaded.getInitialState().chargeSummary);
   });
 });
 
@@ -1075,13 +1340,9 @@ describe("migrateAppState", () => {
     expect(migrated.groupOrder).toEqual([]);
   });
 
-  it("keeps the persisted authoritative count when present", () => {
-    const migrated = migrateAppState({
-      groups: { g1: snapshot("g1", [], { expenseCount: 4 }) },
-      groupOrder: ["g1"],
-    }, 9);
-
-    expect(migrated.groups.g1?.expenseCount).toBe(4);
+  it("preserves the absence of an overview when dropping v9 projections", () => {
+    const restored = migrateAppState({ groups: { g1: snapshot("g1", []) } }, 9);
+    expect(restored.groups.g1?.overview).toBeUndefined();
   });
 
   it("fills missing persisted fields with initial data", () => {
@@ -1091,7 +1352,7 @@ describe("migrateAppState", () => {
     expect(migrated.me).toBeNull();
     expect(migrated.vendorCharges).toEqual([]);
   });
-  it("normalizes old read and pagination shapes before renderers consume them", () => {
+  it("normalizes the old activity read shape and discards expense pagination", () => {
     const migrated = migrateAppState({
       activity: { items: [], complete: false },
       expenseLists: {
@@ -1104,12 +1365,7 @@ describe("migrateAppState", () => {
     }, 8);
 
     expect(migrated.activity.read).toEqual({ status: "idle" });
-    expect(migrated.expenseLists.g1).toEqual({
-      ids: ["e1"],
-      cursor: { createdAt: "2026-01-02T00:00:00Z", id: "e1" },
-      complete: false,
-      total: null,
-    });
+    expect(migrated.expenseLists).toEqual({});
   });
 
   it("gives an activity slice persisted before read receipts existed empty id lists", () => {
@@ -1207,6 +1463,7 @@ describe("migrateAppState", () => {
     const archivedSnapshot = snapshot("g1", [], {
       archivedAt: "2026-09-10T08:00:00.000Z",
       financialHistorySharedAt: "2026-09-09T08:00:00.000Z",
+      formerGuests: [],
       formerMembers: [{ id: "u2", handle: "bob", name: "Bob", avatarUrl: null, isBot: false }],
     });
 
@@ -1224,27 +1481,7 @@ describe("migrateAppState", () => {
 });
 
 describe("settlement details", () => {
-  function settlementDetail(
-    id: string,
-    groupId: string,
-    overrides: Partial<Settlement> = {},
-  ): Settlement {
-    return {
-      id,
-      operationId: `op-${id}`,
-      groupId,
-      fromUserId: "user-1",
-      toUserId: "user-2",
-      amountCents: 5000,
-      status: "confirmed",
-      createdBy: "user-1",
-      createdAt: "2026-09-06T12:00:00.000Z",
-      confirmedAt: "2026-09-06T12:00:00.000Z",
-      voidedAt: null,
-      voidedBy: null,
-      ...overrides,
-    };
-  }
+
 
   it("keys reads by settlement id", () => {
     expect(settlementReadKey("set-1")).toBe("settlement:set-1");

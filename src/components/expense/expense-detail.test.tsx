@@ -117,6 +117,7 @@ function makeDetail(
       creatorId: "user-1",
       status,
       currentVersionNo: 2,
+      lastRecordedVersionNo: 2,
       occurredOn: "2026-09-01",
       createdAt: "2026-09-01T12:00:00Z",
       deletedAt: status === "deleted" ? "2026-09-02T12:00:00Z" : null,

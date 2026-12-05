@@ -48,12 +48,14 @@ import {
   mergeChatPreview,
   mergeConversation,
   mergeExpenseHealth,
+  moneylessSnapshot,
   type OpenedGroupMetadata,
   type OpenedLedgerBootstrap,
   renameDetail,
   renameInLists,
   summaryFromDetail,
   upsertSummaries,
+  withoutOpenedIdentity,
 } from "./app-store-merge";
 
 
@@ -237,6 +239,8 @@ export interface AppState extends AppStateData {
   replaceExpenseId(oldId: string, newId: string): void;
   patch(fn: (state: AppState) => Partial<AppState>): void;
   applyChargePage(page: ChargePage, reset: boolean): void;
+  setReceivedTodayCents(cents: number | null): void;
+  clearVendorHistory(): void;
   upsertVendorCharge(c: VendorCharge): void;
   setOwnPix(status: OwnPixStatus): void;
   reset(): void;
@@ -372,12 +376,34 @@ function normalizeExpenseList(value: unknown): ExpenseListState {
   };
 }
 
+function withoutPixKeyHints(me: Me): Me {
+  const copy = { ...me, isBot: me.isBot ?? false } as Me & Record<string, unknown>;
+  delete copy.pixKeyType;
+  delete copy.pixKeyHint;
+  return copy;
+}
+
+function chargeSummaryAfterUpsert(
+  summary: AppState["chargeSummary"],
+  previous: VendorCharge | undefined,
+  next: VendorCharge,
+): AppState["chargeSummary"] {
+  const recorded = previous === undefined && next.status === "pending";
+  const receivedDelta = (next.status === "received" ? 1 : 0) - (previous?.status === "received" ? 1 : 0);
+  return {
+    ...summary,
+    total: recorded && summary.total !== null ? summary.total + 1 : summary.total,
+    receivedCount: summary.receivedCount === null ? null : summary.receivedCount + receivedDelta,
+  };
+}
+
 export function migrateAppState(persisted: unknown, version: number): AppStateData {
   const root =
     persisted !== null && typeof persisted === "object" && !Array.isArray(persisted)
       ? (persisted as Record<string, unknown>)
       : {};
   const dropChatProjections = version < 9;
+  const dropMoneyProjections = version < 10;
   const legacy = root as Partial<AppStateData>;
   const groups: Record<string, GroupSnapshot> = {};
   const persistedGroups =
@@ -395,7 +421,7 @@ export function migrateAppState(persisted: unknown, version: number): AppStateDa
             : member?.user,
         }))
       : [];
-    groups[id] = {
+    const normalized = {
       ...snapshot,
       members,
       expenseCount: snapshot.expenseCount ?? 0,
@@ -403,11 +429,15 @@ export function migrateAppState(persisted: unknown, version: number): AppStateDa
       archivedAt: snapshot.archivedAt ?? null,
       financialHistorySharedAt: snapshot.financialHistorySharedAt ?? null,
       formerMembers: Array.isArray(snapshot.formerMembers) ? snapshot.formerMembers : [],
+      formerGuests: Array.isArray(snapshot.formerGuests) ? snapshot.formerGuests : [],
+      lastMessage: null,
     };
+    groups[id] = withoutOpenedIdentity(dropMoneyProjections ? moneylessSnapshot(normalized) : normalized);
   }
 
   const expenseLists: Record<string, ExpenseListState> = {};
   const persistedExpenseLists =
+    !dropMoneyProjections &&
     root.expenseLists !== null &&
     typeof root.expenseLists === "object" &&
     !Array.isArray(root.expenseLists)
@@ -422,7 +452,7 @@ export function migrateAppState(persisted: unknown, version: number): AppStateDa
       ? (root.activity as Record<string, unknown>)
       : {};
   const activity: AppStateData["activity"] = {
-    items: Array.isArray(persistedActivity.items)
+    items: !dropMoneyProjections && Array.isArray(persistedActivity.items)
       ? (persistedActivity.items as GroupEvent[]).map((event) => ({
           ...event,
           actor: event?.actor
@@ -430,8 +460,10 @@ export function migrateAppState(persisted: unknown, version: number): AppStateDa
             : event?.actor,
         }))
       : [],
-    oldestId: typeof persistedActivity.oldestId === "number" ? persistedActivity.oldestId : null,
-    complete: typeof persistedActivity.complete === "boolean" ? persistedActivity.complete : false,
+    oldestId: !dropMoneyProjections && typeof persistedActivity.oldestId === "number"
+      ? persistedActivity.oldestId
+      : null,
+    complete: !dropMoneyProjections && persistedActivity.complete === true,
     read: { status: "idle" },
     readIds: Array.isArray(persistedActivity.readIds)
       ? persistedActivity.readIds.filter((id): id is number => typeof id === "number")
@@ -441,62 +473,13 @@ export function migrateAppState(persisted: unknown, version: number): AppStateDa
       : [],
   };
 
-  const conversations: Record<string, ConversationState> = {};
-  const persistedConversations =
-    root.conversations !== null &&
-    typeof root.conversations === "object" &&
-    !Array.isArray(root.conversations)
-      ? (root.conversations as Record<string, unknown>)
-      : {};
-  for (const [groupId, value] of Object.entries(persistedConversations)) {
-    const cached =
-      value !== null && typeof value === "object" && !Array.isArray(value)
-        ? (value as Partial<ConversationState>)
-        : {};
-    const rawMessages = Array.isArray(cached.messages) ? (cached.messages as ChatMessage[]) : [];
-    const messages = rawMessages.map((msg) => ({
-      ...msg,
-      sender: msg?.sender
-        ? { ...msg.sender, isBot: msg.sender.isBot ?? false }
-        : msg?.sender,
-    }));
-    const rawEvents = Array.isArray(cached.events) ? (cached.events as GroupEvent[]) : [];
-    const events = rawEvents.map((event) => ({
-      ...event,
-      actor: event?.actor
-        ? { ...event.actor, isBot: event.actor.isBot ?? false }
-        : event?.actor,
-    }));
-    const paired =
-      cached.messagesComplete !== undefined && cached.eventsComplete !== undefined;
-    conversations[groupId] = paired
-      ? conversationState({
-          ...cached,
-          messages,
-          events,
-          messageCursor: normalizeCursor(cached.messageCursor),
-          eventCursor: normalizeCursor(cached.eventCursor),
-          messagesComplete: cached.messagesComplete === true,
-          eventsComplete: cached.eventsComplete === true,
-          reconcile: normalizeConversationReconcile(cached.reconcile),
-        })
-      : conversationState({
-          messages,
-          events,
-          messageCursor: null,
-          messagesComplete: false,
-          eventCursor: null,
-          eventsComplete: false,
-          readWatermark: null,
-          reconcile: { status: "idle", readableThroughMessageId: null },
-        });
-  }
-
   const persistedExpenses =
+    !dropMoneyProjections &&
     root.expenses !== null && typeof root.expenses === "object" && !Array.isArray(root.expenses)
       ? (root.expenses as Record<string, ExpenseSummary>)
       : {};
   const persistedExpenseDetails =
+    !dropMoneyProjections &&
     root.expenseDetails !== null &&
     typeof root.expenseDetails === "object" &&
     !Array.isArray(root.expenseDetails)
@@ -529,7 +512,6 @@ export function migrateAppState(persisted: unknown, version: number): AppStateDa
   > = {};
   for (const [expenseId, value] of Object.entries(persistedAssignmentRooms)) {
     if (
-      expenseDetails[expenseId] &&
       value !== null &&
       typeof value === "object" &&
       !Array.isArray(value) &&
@@ -554,7 +536,8 @@ export function migrateAppState(persisted: unknown, version: number): AppStateDa
         typeof room === "object" &&
         room !== null &&
         !Array.isArray(room) &&
-        typeof (room as Record<string, unknown>).id === "string",
+        typeof (room as Record<string, unknown>).id === "string" &&
+        typeof (room as Record<string, unknown>).locked === "boolean",
     );
   }
   const hostedAssignmentRooms = Array.isArray(root.hostedAssignmentRooms)
@@ -563,7 +546,8 @@ export function migrateAppState(persisted: unknown, version: number): AppStateDa
           typeof room === "object" &&
           room !== null &&
           !Array.isArray(room) &&
-          typeof (room as Record<string, unknown>).id === "string",
+          typeof (room as Record<string, unknown>).id === "string" &&
+          typeof (room as Record<string, unknown>).locked === "boolean",
       )
     : [];
   const groupOrder = Array.isArray(root.groupOrder)
@@ -579,23 +563,13 @@ export function migrateAppState(persisted: unknown, version: number): AppStateDa
           ),
         )
       : {};
-  const chargeSummary =
-    root.chargeSummary !== null &&
-    typeof root.chargeSummary === "object" &&
-    !Array.isArray(root.chargeSummary)
-      ? {
-          ...initialData.chargeSummary,
-          ...(root.chargeSummary as Partial<AppStateData["chargeSummary"]>),
-        }
-      : initialData.chargeSummary;
-
   return {
     ...initialData,
-    me: legacy.me ? { ...legacy.me, isBot: legacy.me.isBot ?? false } : null,
+    me: legacy.me ? withoutPixKeyHints(legacy.me) : null,
     groups: dropChatProjections ? {} : groups,
     groupOrder: dropChatProjections ? [] : groupOrder,
     expenseLists,
-    myExpenses: normalizeExpenseList(root.myExpenses),
+    myExpenses: dropMoneyProjections ? initialData.myExpenses : normalizeExpenseList(root.myExpenses),
     expenses: persistedExpenses,
     expenseDetails,
     assignmentRoomsByExpenseId,
@@ -603,11 +577,6 @@ export function migrateAppState(persisted: unknown, version: number): AppStateDa
     hostedAssignmentRooms,
     activity,
     activityViewedAt,
-    conversations: dropChatProjections ? {} : conversations,
-    vendorCharges: Array.isArray(root.vendorCharges)
-      ? (root.vendorCharges as VendorCharge[])
-      : [],
-    chargeSummary,
     lastBootstrapAt:
       dropChatProjections || typeof legacy.lastBootstrapAt !== "string"
         ? null
@@ -616,6 +585,7 @@ export function migrateAppState(persisted: unknown, version: number): AppStateDa
       !dropChatProjections && typeof legacy.lastBootstrappedAccountId === "string"
         ? legacy.lastBootstrappedAccountId
         : null,
+    blockedUsers: !dropChatProjections && Array.isArray(legacy.blockedUsers) ? legacy.blockedUsers : [],
   };
 }
 
@@ -1069,6 +1039,11 @@ export const useAppStore = create<AppState>()(
 
       applyExpenseContext: ({ detail, assignmentRoom }) =>
         set((state) => {
+          const held = state.expenseDetails[detail.expense.id];
+          const recorded = state.expenseHealth[detail.expense.id]?.lastRecordedVersionNo;
+          const incoming = detail.expense.lastRecordedVersionNo;
+          if (held !== undefined && incoming < held.expense.lastRecordedVersionNo) return {};
+          if (recorded !== undefined && incoming < recorded) return {};
           const assignmentRoomsByExpenseId = {
             ...state.assignmentRoomsByExpenseId,
           };
@@ -1077,14 +1052,17 @@ export const useAppStore = create<AppState>()(
           } else {
             assignmentRoomsByExpenseId[detail.expense.id] = assignmentRoom;
           }
+          const summary = summaryFromDetail(detail, state.me?.id ?? null);
+          const listed = state.expenses[summary.id];
           return {
             expenseDetails: {
               ...state.expenseDetails,
               [detail.expense.id]: detail,
             },
-            expenses: upsertSummaries(state.expenses, [
-              summaryFromDetail(detail, state.me?.id ?? null),
-            ]),
+            // A detail read folded before a version the list already shows never moves the row back.
+            expenses: listed !== undefined && listed.versionNo > summary.versionNo
+              ? state.expenses
+              : upsertSummaries(state.expenses, [summary]),
             assignmentRoomsByExpenseId,
           };
         }),
@@ -1284,15 +1262,21 @@ export const useAppStore = create<AppState>()(
           };
         }),
 
+      setReceivedTodayCents: (cents) =>
+        set((state) => ({ chargeSummary: { ...state.chargeSummary, receivedTodayCents: cents } })),
+      clearVendorHistory: () => set({ vendorCharges: [], chargeSummary: initialData.chargeSummary }),
+
       upsertVendorCharge: (c) =>
         set((state) => {
           const idx = state.vendorCharges.findIndex((x) => x.id === c.id);
+          const previous = idx === -1 ? undefined : state.vendorCharges[idx];
+          const chargeSummary = chargeSummaryAfterUpsert(state.chargeSummary, previous, c);
           if (idx === -1) {
-            return { vendorCharges: [c, ...state.vendorCharges] };
+            return { vendorCharges: [c, ...state.vendorCharges], chargeSummary };
           }
           const next = [...state.vendorCharges];
           next[idx] = c;
-          return { vendorCharges: next };
+          return { vendorCharges: next, chargeSummary };
         }),
 
 
@@ -1308,30 +1292,36 @@ export const useAppStore = create<AppState>()(
       storage: createJSONStorage(() => createIdbStorage(`dividimos:${STORAGE_NAMESPACE}`, "app")),
       partialize: (state) => ({
         me: state.me,
-        groups: state.groups,
+        groups: Object.fromEntries(
+          Object.entries(state.groups).map(([id, group]) => [
+            id,
+            withoutOpenedIdentity({ ...moneylessSnapshot(group), lastMessage: null }),
+          ]),
+        ),
         groupOrder: state.groupOrder,
-        expenseLists: state.expenseLists,
-        myExpenses: state.myExpenses,
-        expenses: state.expenses,
-        expenseDetails: state.expenseDetails,
         assignmentRoomsByExpenseId: state.assignmentRoomsByExpenseId,
         openAssignmentRoomsByGroupId: state.openAssignmentRoomsByGroupId,
         hostedAssignmentRooms: state.hostedAssignmentRooms,
-        activity: state.activity,
+        activity: { readIds: state.activity.readIds, dismissedIds: state.activity.dismissedIds },
         activityViewedAt: state.activityViewedAt,
-        conversations: state.conversations,
-        vendorCharges: state.vendorCharges,
-        chargeSummary: state.chargeSummary,
         lastBootstrapAt: state.lastBootstrapAt,
         lastBootstrappedAccountId: state.lastBootstrappedAccountId,
         blockedUsers: state.blockedUsers,
       }),
+      merge: (persisted, current) => {
+        const cached = persisted as Partial<AppStateData> | undefined;
+        return {
+          ...current,
+          ...cached,
+          activity: cached?.activity === undefined ? current.activity : { ...current.activity, ...cached.activity },
+        };
+      },
       onRehydrateStorage: () => () => {
         useAppStore.setState({ hydrated: true });
       },
       skipHydration: true,
       migrate: migrateAppState,
-      version: 9,
+      version: 13,
     },
   ),
 );
@@ -1339,17 +1329,5 @@ export const useAppStore = create<AppState>()(
 
 
 
-function normalizeConversationReconcile(value: unknown): ConversationReconcileState {
-  const record =
-    value !== null && typeof value === "object" && !Array.isArray(value)
-      ? (value as Record<string, unknown>)
-      : null;
-  return {
-    status: "idle",
-    readableThroughMessageId:
-      record !== null && typeof record.readableThroughMessageId === "string"
-        ? record.readableThroughMessageId
-        : null,
-  };
-}
+
 

@@ -87,6 +87,7 @@ function expenseDetail(): ExpenseDetail {
       creatorId: me.id,
       status: "active",
       currentVersionNo: 1,
+      lastRecordedVersionNo: 1,
       occurredOn: "2026-09-01",
       createdAt: "2026-09-01T12:00:00Z",
       deletedAt: null,

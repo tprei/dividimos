@@ -761,6 +761,7 @@ function decodeExpenseRecord(
     creatorId: cid.value,
     status: status.value,
     currentVersionNo: currentVersionNo.value,
+    lastRecordedVersionNo: currentVersionNo.value,
     occurredOn: occurredOn.value,
     createdAt: createdAt.value,
     deletedAt: deletedAt.value,

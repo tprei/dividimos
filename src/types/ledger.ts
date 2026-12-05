@@ -209,7 +209,7 @@ export interface ExpenseRecord {
   creatorId: string;
   status: ExpenseStatus;
   currentVersionNo: number;
-  lastRecordedVersionNo?: number;
+  lastRecordedVersionNo: number;
   occurredOn: string;
   createdAt: string;
   deletedAt: string | null;
