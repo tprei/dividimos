@@ -13,7 +13,7 @@ import type {
   UserProfileWithKey,
   WireIssue,
 } from "@/types/ledger";
-import type { ExpenseDetail, ExpenseGroupSummary, ExpenseRecord, ExpenseStatus, ExpenseSummary, ExpenseType, ExpenseVersion, GroupKind, GuestParticipant, Participant, ParticipantKind, SharedSpending } from "@/types/ledger";
+import type { ExpenseDetail, ExpenseGroupSummary, ExpenseRecord, ExpenseStatus, ExpenseSummary, ExpenseType, ExpenseVersion, GroupKind, GuestParticipant, Participant, ParticipantKind } from "@/types/ledger";
 
 export type Path = readonly (string | number)[];
 
@@ -448,44 +448,6 @@ export function decodeChangeSummary(
     participantsAdded: added.value,
     participantsRemoved: removed.value,
     payersChanged: payersChanged.value,
-  });
-}
-
-export function decodeUserProfileOrNull(
-  raw: unknown,
-  path: Path = [],
-): ValidationResult<UserProfile | null, WireIssue> {
-  if (raw === null) return ok(null);
-  return decodeUserProfile(raw, path);
-}
-
-const SHARED_SPENDING_KEYS = [
-  "expenseCount",
-  "totalCents",
-  "myShareCents",
-  "theirShareCents",
-] as const;
-
-export function decodeSharedSpending(
-  raw: unknown,
-  path: Path = [],
-): ValidationResult<SharedSpending, WireIssue> {
-  if (!isRecord(raw)) return fail(path);
-  const k = exactKeys(raw, SHARED_SPENDING_KEYS, path);
-  if (!k.ok) return k;
-  const expenseCount = int(raw.expenseCount, [...path, "expenseCount"]);
-  if (!expenseCount.ok) return expenseCount;
-  const totalCents = int(raw.totalCents, [...path, "totalCents"]);
-  if (!totalCents.ok) return totalCents;
-  const myShareCents = int(raw.myShareCents, [...path, "myShareCents"]);
-  if (!myShareCents.ok) return myShareCents;
-  const theirShareCents = int(raw.theirShareCents, [...path, "theirShareCents"]);
-  if (!theirShareCents.ok) return theirShareCents;
-  return ok({
-    expenseCount: expenseCount.value,
-    totalCents: totalCents.value,
-    myShareCents: myShareCents.value,
-    theirShareCents: theirShareCents.value,
   });
 }
 

@@ -1,10 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { GroupSnapshot, Me } from "@/types/ledger";
-import type {
-  AssignmentRoomSummary,
-  OpenAssignmentRoom,
-  OpenedAssignmentRoomSummary,
-} from "@/types/assignment-room";
+import type { ChargePage, GroupSnapshot, Me, VendorCharge } from "@/types/ledger";
+import type { AssignmentRoomSummary, OpenAssignmentRoom } from "@/types/assignment-room";
+import type { UnlockedAccount } from "@/lib/e2ee/keystore";
 import {
   MY_OPEN_ASSIGNMENT_ROOMS_READ_KEY,
   openAssignmentRoomsReadKey,
@@ -15,17 +12,17 @@ import type * as EncryptedLedgerRefresh from "./encrypted-ledger-refresh";
 import { refreshLedgerProjection } from "./encrypted-ledger-refresh";
 import {
   invalidateSyncReads,
-
+  loadVendorCharges,
   refreshGroup,
   refreshHostedAssignmentRooms,
   refreshMyOpenAssignmentRooms,
   refreshOpenAssignmentRooms,
 } from "./refresh";
+import type * as VendorCharges from "./vendor-charges";
+import { loadReceivedTodayCents, openChargePage, vendorAccount } from "./vendor-charges";
 import { LedgerError } from "./errors";
 
 const clientState = vi.hoisted(() => ({ authGeneration: 0 }));
-vi.mock("./sealed-room-summary", () => ({ openListedRoomSummary: (room: unknown) => Promise.resolve(room) }));
-
 vi.mock("./client", () => ({
   rpc: vi.fn(),
   getAuthGeneration: () => clientState.authGeneration,
@@ -35,7 +32,15 @@ vi.mock("./encrypted-ledger-refresh", async (importOriginal) => ({
   ...(await importOriginal<typeof EncryptedLedgerRefresh>()),
   refreshLedgerProjection: vi.fn(async () => undefined),
 }));
+vi.mock("./sealed-room-summary", () => ({ openListedRoomSummary: (room: unknown) => Promise.resolve(room) }));
+// Breaks the chat-reconcile -> refresh import cycle, which otherwise bypasses the mock above.
 vi.mock("./chat-reconcile", () => ({ reconcileChat: vi.fn() }));
+vi.mock("./vendor-charges", async (importOriginal) => ({
+  ...(await importOriginal<typeof VendorCharges>()),
+  vendorAccount: vi.fn(),
+  openChargePage: vi.fn(),
+  loadReceivedTodayCents: vi.fn(),
+}));
 
 const ME: Me = {
   id: "user-me",
@@ -44,8 +49,6 @@ const ME: Me = {
   avatarUrl: null,
   isBot: false,
   email: "me@example.com",
-  pixKeyType: "email",
-  pixKeyHint: "me@example.com",
   onboarded: true,
   notificationPreferences: { expenses: true, settlements: true, nudges: true },
 };
@@ -63,6 +66,7 @@ function snapshot(groupId: string, ledgerVersion: number): GroupSnapshot {
       createdAt: "2026-01-01T00:00:00.000Z",
     },
     dmCounterparty: null,
+    dmState: "normal",
     members: [],
     balances: [],
     guests: [],
@@ -76,17 +80,18 @@ function snapshot(groupId: string, ledgerVersion: number): GroupSnapshot {
     pairwiseEdges: [],
     archivedAt: null,
     financialHistorySharedAt: null,
+    formerGuests: [],
     formerMembers: [],
   };
 }
 
-
-function openRoom(): OpenedAssignmentRoomSummary & { joined: boolean } {
+function openRoom(): OpenAssignmentRoom {
   return {
     id: "00000000-0000-4000-8000-000000000009",
     groupId: "g1",
     status: "open",
     revision: 1,
+    locked: false,
     title: "Almoço",
     occurredOn: "2026-09-19",
     totalCents: 111,
@@ -115,7 +120,6 @@ function memberSnapshot(groupId: string, ledgerVersion: number): GroupSnapshot {
     ],
   };
 }
-
 
 describe("refreshGroup", () => {
   beforeEach(() => {
@@ -327,7 +331,7 @@ describe("refreshOpenAssignmentRooms", () => {
 });
 
 describe("refreshHostedAssignmentRooms", () => {
-  function hosted(ownedItemCount: number): OpenedAssignmentRoomSummary {
+  function hosted(ownedItemCount: number): AssignmentRoomSummary {
     return {
       id: "00000000-0000-4000-8000-000000000009",
       groupId: null,
@@ -494,15 +498,77 @@ describe("refreshMyOpenAssignmentRooms", () => {
   });
 });
 
+describe("loadVendorCharges", () => {
+  const ACCOUNT = {} as UnlockedAccount;
+  const CHARGE: VendorCharge = {
+    id: "vc-1",
+    userId: ME.id,
+    locked: false,
+    amountCents: 2500,
+    description: "Ingresso",
+    status: "received",
+    createdAt: "2026-09-01T12:00:00.000Z",
+    confirmedAt: "2026-09-01T12:05:00.000Z",
+  };
+  const PAGE: ChargePage = {
+    charges: [CHARGE],
+    nextCursor: null,
+    complete: true,
+    total: 2500,
+    receivedCount: 1,
+  };
 
+  beforeEach(() => {
+    vi.clearAllMocks();
+    clientState.authGeneration = 0;
+    invalidateSyncReads();
+    useAppStore.getState().reset();
+    vi.mocked(vendorAccount).mockResolvedValue(ACCOUNT);
+  });
 
+  it("replaces the history with the first page and today's total", async () => {
+    vi.mocked(rpc).mockResolvedValueOnce({});
+    vi.mocked(openChargePage).mockResolvedValueOnce(PAGE);
+    vi.mocked(loadReceivedTodayCents).mockResolvedValueOnce(2500);
 
+    await loadVendorCharges();
 
+    expect(useAppStore.getState()).toMatchObject({
+      vendorCharges: [CHARGE],
+      chargeSummary: { complete: true, total: 2500, receivedCount: 1, receivedTodayCents: 2500 },
+    });
+  });
 
+  it("shows the total as unavailable when a charge of the day is locked here", async () => {
+    vi.mocked(rpc).mockResolvedValueOnce({});
+    vi.mocked(openChargePage).mockResolvedValueOnce(PAGE);
+    vi.mocked(loadReceivedTodayCents).mockResolvedValueOnce(null);
 
+    await loadVendorCharges();
 
+    expect(useAppStore.getState().chargeSummary).toMatchObject({ receivedTodayCents: null });
+  });
 
+  it("keeps the stored history when the read fails on the network", async () => {
+    useAppStore.getState().applyChargePage(PAGE, true);
+    useAppStore.getState().setReceivedTodayCents(2500);
+    const { vendorCharges, chargeSummary } = useAppStore.getState();
+    vi.mocked(rpc).mockRejectedValueOnce(new LedgerError("network"));
 
+    await expect(loadVendorCharges()).rejects.toMatchObject({ code: "network" });
 
+    expect(useAppStore.getState().vendorCharges).toBe(vendorCharges);
+    expect(useAppStore.getState().chargeSummary).toBe(chargeSummary);
+  });
 
+  it("clears the stored history and rethrows on any other failure", async () => {
+    useAppStore.getState().applyChargePage(PAGE, true);
+    useAppStore.getState().setReceivedTodayCents(2500);
+    vi.mocked(rpc).mockRejectedValueOnce(new LedgerError("invalid_payload"));
 
+    await expect(loadVendorCharges()).rejects.toMatchObject({ code: "invalid_payload" });
+
+    expect(useAppStore.getState().vendorCharges).toEqual([]);
+    expect(useAppStore.getState().chargeSummary).toEqual(useAppStore.getInitialState().chargeSummary);
+  });
+});

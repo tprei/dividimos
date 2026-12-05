@@ -3,6 +3,7 @@ import {
   decodeOpenAssignmentRooms,
 } from "@/lib/ledger/decode-assignment-room";
 import { arrayOf, decodeUserProfile } from "@/lib/ledger/decode-expense";
+import { decodeSealedVendorChargesPage } from "@/lib/ledger/decode-vendor-charge";
 import {
   CHARGES_READ_KEY,
   HOSTED_ASSIGNMENT_ROOMS_READ_KEY,
@@ -12,10 +13,18 @@ import {
 } from "@/stores/app-store";
 import type { PageCursor, UserProfile } from "@/types/ledger";
 import { getAuthGeneration, rpc } from "./client";
-import { beginRead, currentReadAttempt, invalidateReadAttempts, readAttemptsNow, trackedRead } from "./read-attempt";
+import { LedgerError } from "./errors";
+import {
+  beginRead,
+  currentReadAttempt,
+  invalidateReadAttempts,
+  isCurrentRead,
+  readAttemptsNow,
+  trackedRead,
+} from "./read-attempt";
 import { openListedRooms, openListedSummaries } from "./read-publish";
 import { refreshLedgerProjection } from "./encrypted-ledger-refresh";
-import { decodeChargePage } from "@/lib/ledger/decode";
+import { loadReceivedTodayCents, openChargePage, vendorAccount } from "./vendor-charges";
 
 export function readUserBlocks(): Promise<UserProfile[]> {
   return rpc("get_user_blocks", {}, (raw) => arrayOf(raw, [], decodeUserProfile));
@@ -158,21 +167,40 @@ export function refreshMyOpenAssignmentRooms(): Promise<void> {
 
 export async function loadVendorCharges(cursor?: PageCursor): Promise<void> {
   const attempt = beginRead(CHARGES_READ_KEY);
-  await trackedRead(
-    CHARGES_READ_KEY,
-    attempt,
-    () =>
-      rpc(
-        "get_vendor_charges",
-        {
-          p_before_created_at: cursor?.createdAt ?? undefined,
-          p_before_id: cursor?.id ?? undefined,
-          p_limit: 50,
-        },
-        decodeChargePage,
-      ),
-    (page) => useAppStore.getState().applyChargePage(page, cursor === undefined),
-  );
+  try {
+    await trackedRead(
+      CHARGES_READ_KEY,
+      attempt,
+      async () => {
+        const account = await vendorAccount();
+        const page = await rpc(
+          "get_vendor_charges",
+          {
+            p_before_created_at: cursor?.createdAt ?? null,
+            p_before_id: cursor?.id ?? null,
+            p_limit: 50,
+            p_wire_version: 1,
+          },
+          decodeSealedVendorChargesPage,
+        );
+        const opened = await openChargePage(account, page);
+        const total = cursor === undefined ? await loadReceivedTodayCents(account) : undefined;
+        return { opened, total };
+      },
+      ({ opened, total }) => {
+        useAppStore.getState().applyChargePage(opened, cursor === undefined);
+        if (total !== undefined) useAppStore.getState().setReceivedTodayCents(total);
+      },
+    );
+  } catch (error) {
+    if (
+      isCurrentRead(CHARGES_READ_KEY, attempt) &&
+      !(error instanceof LedgerError && error.code === "network")
+    ) {
+      useAppStore.getState().clearVendorHistory();
+    }
+    throw error;
+  }
 }
 
 export function refreshGroup(groupId: string): Promise<void> {
