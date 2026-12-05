@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { stageLinkAuthHandoff } from "@/lib/link-auth-handoff";
 import type { Bootstrap, Me } from "@/types/ledger";
 import { useAppStore } from "@/stores/app-store";
 import {
@@ -96,6 +97,7 @@ beforeEach(async () => {
   const { useBillStore } = await import("@/stores/bill-store");
   useBillStore.getState().reset();
   window.localStorage.clear();
+  window.sessionStorage.clear();
   // Listener-driven re-bootstraps must not consume a queued response; only the
   // requests a test explicitly resolves are allowed to settle.
   vi.mocked(rpc).mockImplementation(() => new Promise(() => {}) as never);
@@ -299,6 +301,24 @@ describe("bootstrap account epoch", () => {
     expect(useAppStore.getState().me?.id).toBe("user-a");
     detach();
   });
+});
+
+it("keeps an anonymous handoff on first login and clears all link caches on switch or sign-out", () => {
+  const detach = attachAuthListener(() => {}, () => {}, { userId: null, preserveRuntimeOnDetach: true });
+  const link = { kind: "invite", token: "I".repeat(32), linkKey: "K".repeat(43) } as const;
+  const cacheKey = "dividimos:claim-token:guest";
+  stageLinkAuthHandoff(link);
+  emit("SIGNED_IN", "user-a");
+  emit("TOKEN_REFRESHED", "user-a");
+  expect(sessionStorage.length).toBe(1);
+  for (const [event, userId] of [["SIGNED_IN", "user-b"], ["SIGNED_IN", "user-a"], ["SIGNED_OUT", null]] as const) {
+    sessionStorage.setItem("dividimos.join-link-key.one", link.linkKey);
+    localStorage.setItem(cacheKey, link.linkKey);
+    emit(event, userId);
+    expect(sessionStorage.length).toBe(0);
+    expect(localStorage.getItem(cacheKey)).toBeNull();
+  }
+  detach();
 });
 
 describe("assignment room credential isolation", () => {

@@ -22,6 +22,8 @@ import {
 } from "./assignment-rooms";
 import { stopAllAssignmentRoomRealtime } from "./assignment-room-realtime";
 import { clearSessionCaches } from "@/lib/platform/session-caches";
+import { clearAllClaimTokens } from "@/lib/claim-token-cache";
+import { clearLinkAuthHandoff } from "@/lib/link-auth-handoff";
 
 function waitForAppStoreHydration(): Promise<void> {
   if (useAppStore.getState().hydrated) {
@@ -59,6 +61,8 @@ function sharedSignOutTeardown(signedOutUserId: string | null): void {
   stopAllAssignmentRoomRealtime();
   resetAssignmentRoomRuntime();
   clearAllAssignmentRoomCredentials();
+  clearAllClaimTokens();
+  clearLinkAuthHandoff();
   invalidateNativeRegistration();
   invalidateSyncReads();
   clearPendingVendorChargeCancellations();
@@ -67,16 +71,23 @@ function sharedSignOutTeardown(signedOutUserId: string | null): void {
   void detachLocalPushForSignOut(signedOutUserId);
 }
 
+export async function currentSessionUserId(): Promise<string | null> {
+  const { data, error } = await getSupabase().auth.getSession();
+  if (error) throw error;
+  return data.session?.user.id ?? null;
+}
+
 export function attachAuthListener(
   onSignedOut: () => void,
   onError: (error: unknown) => void,
+  initial?: { userId: string | null; preserveRuntimeOnDetach?: boolean },
 ): () => void {
   /**
    * `undefined` means no identity event has been observed yet, so the prior
    * identity must come from the store. An explicit `null` records a real
    * sign-out and must not fall back to stale stored data.
    */
-  let observedUserId: string | null | undefined;
+  let observedUserId: string | null | undefined = initial?.userId;
   let disposed = false;
   /**
    * Events that arrived before the app store hydrated. Supabase runs this
@@ -119,7 +130,11 @@ export function attachAuthListener(
     advanceAuthGeneration();
     stopAllAssignmentRoomRealtime();
     resetAssignmentRoomRuntime();
-    if (previousUserId !== null) clearAllAssignmentRoomCredentials();
+    if (previousUserId !== null) {
+      clearAllAssignmentRoomCredentials();
+      clearAllClaimTokens();
+      clearLinkAuthHandoff();
+    }
     invalidateNativeRegistration();
     // Same local detach as sign-out: it kills the pending registration and
     // deletes the FCM token, so A's server row goes stale instead of
@@ -174,6 +189,7 @@ export function attachAuthListener(
     // cannot publish into a remounted root.
     disposed = true;
     data.subscription.unsubscribe();
+    if (initial?.preserveRuntimeOnDetach) return;
     advanceAuthGeneration();
     stopAllAssignmentRoomRealtime();
     resetAssignmentRoomRuntime();
