@@ -1,15 +1,17 @@
 import type { GroupEvent, GroupSnapshot } from "@/types/ledger";
-import { isGroupArchived } from "@/lib/group-lifecycle";
 
 /**
  * Newest activity timestamp across the authoritative group snapshots. Group
  * snapshots already carry `lastActivityAt`, so the badge reads the same data
  * the rest of the app trusts instead of keeping its own copy.
  */
-export function newestActivityAt(groups: Record<string, GroupSnapshot>): string | null {
+export function newestActivityAt(
+  groups: Record<string, GroupSnapshot>,
+  hiddenGroupIds: ReadonlySet<string>,
+): string | null {
   let newest: string | null = null;
   for (const snapshot of Object.values(groups)) {
-    if (isGroupArchived(snapshot)) continue;
+    if (hiddenGroupIds.has(snapshot.group.id)) continue;
     if (snapshot.lastActivityAt !== null && (newest === null || snapshot.lastActivityAt > newest)) {
       newest = snapshot.lastActivityAt;
     }

@@ -1,10 +1,17 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import * as framerMotion from "framer-motion";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { NotificationsSheet } from "./notifications-sheet";
+import { generateSymmetricKeyBytes, importAeadKey } from "@/lib/e2ee/aead";
+import { randomBytes } from "@/lib/e2ee/hash";
+import { generateEncryptionKeyPair, importDecryptionKey } from "@/lib/e2ee/hpke";
+import { generateIdentityKeyPair, importSigningKey } from "@/lib/e2ee/identity";
+import type { UnlockedAccount } from "@/lib/e2ee/keystore";
 import { loadActivity } from "@/lib/sync/refresh";
+import type { DeviceApprovalRow } from "@/lib/sync/device-approval";
 import { useAppStore } from "@/stores/app-store";
+import { useKeyStore } from "@/stores/key-store";
 import type { GroupEvent, GroupSnapshot, Me, UserProfile } from "@/types/ledger";
 
 vi.mock("@/lib/sync/refresh", () => ({
@@ -14,6 +21,12 @@ vi.mock("@/lib/sync/refresh", () => ({
 vi.mock("@/lib/sync/mutations-group", () => ({
   acceptInvitation: vi.fn(),
   declineInvitation: vi.fn(),
+}));
+
+vi.mock("@/lib/sync/keyring", () => ({
+  approvedIdentityOf: vi.fn(() => new Uint8Array(32)),
+  refreshKeyringIdentities: vi.fn(() => Promise.resolve(new Map())),
+  releaseReshare: vi.fn(() => Promise.resolve()),
 }));
 
 vi.mock("next/link", () => ({
@@ -33,6 +46,7 @@ vi.mock("next/link", () => ({
 }));
 
 import { acceptInvitation, declineInvitation } from "@/lib/sync/mutations-group";
+import { releaseReshare } from "@/lib/sync/keyring";
 
 const me: Me = {
   id: "user-1",
@@ -41,8 +55,6 @@ const me: Me = {
   avatarUrl: null,
   isBot: false,
   email: "alice@example.com",
-  pixKeyType: null,
-  pixKeyHint: null,
   onboarded: true,
   notificationPreferences: {},
 };
@@ -54,6 +66,24 @@ const carol: UserProfile = {
   avatarUrl: null,
   isBot: false,
 };
+
+let account: UnlockedAccount;
+
+beforeAll(async () => {
+  const identity = await generateIdentityKeyPair();
+  const encryption = await generateEncryptionKeyPair();
+  account = {
+    userId: me.id,
+    generation: 1,
+    identityPublicRaw: identity.publicRaw,
+    encryptionPublicRaw: encryption.publicRaw,
+    signingKey: await importSigningKey(identity.privatePkcs8),
+    decryptionKey: await importDecryptionKey(encryption.privatePkcs8),
+    selfDataKey: await importAeadKey(generateSymmetricKeyBytes()),
+    receiptDigestKey: randomBytes(32),
+    vendorDataKey: await importAeadKey(generateSymmetricKeyBytes()),
+  };
+});
 
 function memberOf(
   groupId: string,
@@ -165,8 +195,9 @@ function rowFor(text: string): HTMLElement {
   return row as HTMLElement;
 }
 
-function renderSheet(invitations: GroupSnapshot[] = []) {
+function renderSheet(invitations: GroupSnapshot[] = [], approvals: DeviceApprovalRow[] = []) {
   const user = userEvent.setup();
+  const onOpenApproval = vi.fn();
   // A real mounted anchor: the popover positions against the bell exactly as
   // the dashboard does.
   const anchor = document.createElement("button");
@@ -177,11 +208,13 @@ function renderSheet(invitations: GroupSnapshot[] = []) {
       open
       onOpenChange={vi.fn()}
       invitations={invitations}
+      approvals={approvals}
+      onOpenApproval={onOpenApproval}
       meId={me.id}
       anchor={anchor}
     />,
   );
-  return { user };
+  return { user, onOpenApproval };
 }
 
 describe("NotificationsSheet", () => {
@@ -189,6 +222,8 @@ describe("NotificationsSheet", () => {
     vi.clearAllMocks();
     vi.spyOn(framerMotion, "useReducedMotion").mockReturnValue(true);
     useAppStore.getState().reset();
+    useKeyStore.getState().reset();
+    useKeyStore.setState({ account });
     useAppStore.setState({
       me,
       groups: { g1: snapshot() },
@@ -205,6 +240,21 @@ describe("NotificationsSheet", () => {
       },
     });
     vi.mocked(loadActivity).mockResolvedValue(undefined);
+  });
+
+  it("puts device approval first and opens it explicitly", async () => {
+    const row: DeviceApprovalRow = {
+      id: "a-device", deviceLabel: "Chrome", createdAt: "2026-09-18T12:00:00.000Z",
+      expiresAt: "2026-09-18T12:10:00.000Z", commitment: new Uint8Array(32),
+      approverNonce: null, ephemeralPublicKey: null, requesterNonce: null,
+    };
+    const { user, onOpenApproval } = renderSheet([], [row]);
+    const approval = within(screen.getAllByRole("listitem")[0]).getByRole("button", {
+      name: "Novo aparelho quer acessar suas contas",
+    });
+    expect(onOpenApproval).not.toHaveBeenCalled();
+    await user.click(approval);
+    expect(onOpenApproval).toHaveBeenCalledExactlyOnceWith(row);
   });
 
   it("discards a row: it leaves the preview and stops counting as unread", async () => {
@@ -324,5 +374,65 @@ describe("NotificationsSheet", () => {
     expect(screen.getByText("Viagem")).toBeInTheDocument();
     expect(screen.getByText("Convite pendente")).toBeInTheDocument();
     expect(screen.queryByText("quer conversar com você")).not.toBeInTheDocument();
+  });
+
+  it("keeps a reshare release above the activity and out of Descartar todas", async () => {
+    useAppStore.setState({
+      groups: {
+        g1: {
+          ...snapshot("g1"),
+          members: [memberOf("g1", me, "accepted", null), memberOf("g1", carol, "accepted", null)],
+        },
+      },
+    });
+    useKeyStore.setState({ pendingReshares: { g1: [{ userId: carol.id, generation: 2 }] } });
+    const { user } = renderSheet();
+
+    const release = screen.getByRole("button", { name: "Liberar contas para Carol" });
+    expect(release.compareDocumentPosition(rowFor("Alguém adicionou Pizza"))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Descartar todas" }));
+
+    await waitFor(() => {
+      expect(screen.queryByText("Alguém adicionou Pizza")).not.toBeInTheDocument();
+    });
+    expect(release).toBeInTheDocument();
+  });
+
+  it("releases each group's reshare from its own row", async () => {
+    useAppStore.setState({
+      groups: {
+        g1: {
+          ...snapshot("g1"),
+          members: [memberOf("g1", me, "accepted", null), memberOf("g1", carol, "accepted", null)],
+        },
+        g2: {
+          ...snapshot("g2"),
+          members: [memberOf("g2", me, "accepted", null), memberOf("g2", carol, "accepted", null)],
+        },
+      },
+    });
+    useKeyStore.setState({
+      pendingReshares: {
+        g1: [{ userId: carol.id, generation: 2 }],
+        g2: [{ userId: carol.id, generation: 2 }],
+      },
+    });
+    const { user } = renderSheet();
+
+    const releases = screen.getAllByRole("button", { name: "Liberar contas para Carol" });
+    expect(releases).toHaveLength(2);
+    await user.click(releases[1]);
+
+    await waitFor(() => {
+      expect(releaseReshare).toHaveBeenCalledWith({
+        groupId: "g2",
+        userId: carol.id,
+        generation: 2,
+        approvedIdentity: new Uint8Array(32),
+      });
+    });
   });
 });

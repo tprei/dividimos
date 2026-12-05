@@ -72,17 +72,11 @@ function isCurrent(groupId: string, run: Run): boolean {
 function reachesKnownMessages(
   messages: readonly Conversation["messages"][number][],
   knownOldestMessage: string | null,
-  watermark: string | null,
 ): boolean {
   if (messages.length === 0) {
-    return knownOldestMessage !== null || watermark !== null;
+    return knownOldestMessage !== null;
   }
-  const oldest = messages[messages.length - 1];
-  if (oldest === undefined) return false;
-  return (
-    (knownOldestMessage !== null && oldest.id === knownOldestMessage) ||
-    (watermark !== null && oldest.id === watermark)
-  );
+  return knownOldestMessage !== null && messages.some(({ id }) => id === knownOldestMessage);
 }
 
 function reachesKnownEvents(
@@ -96,9 +90,10 @@ function reachesKnownEvents(
 async function runReconciliation(groupId: string, run: Run): Promise<void> {
   const store = useAppStore.getState();
   const before = store.conversations[groupId];
+  const freshMessages = (before?.messages.length ?? 0) === 0;
+  const freshEvents = (before?.events.length ?? 0) === 0;
   const knownOldestMessage = before?.messages[0]?.id ?? null;
   const knownOldestEventId = before?.events[0]?.id ?? null;
-  const watermark = before?.readWatermark?.lastReadMessageId ?? null;
 
   store.setConversationReconcile(groupId, "loading");
 
@@ -121,16 +116,20 @@ async function runReconciliation(groupId: string, run: Run): Promise<void> {
     }
     firstPage = false;
 
+    const watermarkId: string | null = page.readWatermark?.lastReadMessageId ?? null;
     messagesSettled =
       messagesSettled ||
       page.messagesComplete ||
       page.messageCursor === null ||
-      reachesKnownMessages(page.messages, knownOldestMessage, watermark);
+      reachesKnownMessages(page.messages, knownOldestMessage) ||
+      (freshMessages &&
+        (watermarkId === null || page.messages.some(({ id }) => id === watermarkId)));
     eventsSettled =
       eventsSettled ||
       page.eventsComplete ||
       page.eventCursor === null ||
-      reachesKnownEvents(page.events, knownOldestEventId);
+      reachesKnownEvents(page.events, knownOldestEventId) ||
+      freshEvents;
 
     if (messagesSettled && eventsSettled) break;
 

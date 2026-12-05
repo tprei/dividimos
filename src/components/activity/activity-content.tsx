@@ -25,7 +25,7 @@ import { LedgerError, ledgerErrorMessage } from "@/lib/sync/errors";
 import { voidSettlement } from "@/lib/sync/mutations";
 import { createWriteSlot, newVoidIntent, type VoidIntent } from "@/lib/sync/ledger-write-intent";
 import { loadActivity } from "@/lib/sync/refresh";
-import { selectVisibleActivityEvents } from "@/stores/app-selectors";
+import { selectDisplayedArchivedGroupIds, selectVisibleActivityEvents } from "@/stores/app-selectors";
 import { useAppStore } from "@/stores/app-store";
 import type { GroupEvent, GroupSnapshot } from "@/types/ledger";
 
@@ -229,6 +229,7 @@ export function ActivityContent() {
   const complete = useAppStore((s) => s.activity.complete);
   const read = useAppStore(useShallow((s) => s.activity.read));
   const groups = useAppStore(useShallow((s) => s.groups));
+  const displayedArchivedGroupIds = useAppStore(selectDisplayedArchivedGroupIds);
   const me = useAppStore((s) => s.me);
 
   const [isLoadingMore, setIsLoadingMore] = useState(false);
@@ -265,7 +266,7 @@ export function ActivityContent() {
     load();
   }, [load]);
 
-  const newestAt = useMemo(() => newestActivityAt(groups), [groups]);
+  const newestAt = useMemo(() => newestActivityAt(groups, displayedArchivedGroupIds), [groups, displayedArchivedGroupIds]);
   const accountId = me?.id ?? null;
 
   useEffect(() => {
