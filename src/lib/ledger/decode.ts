@@ -47,7 +47,7 @@ import type { Path } from "./decode-expense";
 import { decodeSealedRoomSummary } from "./decode-sealed-room";
 import { decodeInviteProfileWire } from "./decode-group-profile";
 import type { AssignmentRoomAccess } from "@/types/assignment-room";
-import type { BalanceRow, ChatMessage, ChatLastMessage, Conversation, ChargePage, ExpensePage, Group, GroupGuest, GuestClaimResolution, GuestClaimStatus, ParticipantKind, PixKeyType, Settlement, SettlementStatus, Transfer, UserProfile, VendorCharge, VendorChargeStatus, WireBootstrap, WireGroupSnapshot } from "@/types/ledger";
+import type { BalanceRow, ChatMessage, ChatLastMessage, Conversation, ChargePage, ExpensePage, Group, GroupGuest, GuestClaimResolution, GuestClaimStatus, ParticipantKind, Settlement, SettlementStatus, Transfer, UserProfile, VendorCharge, VendorChargeStatus, WireBootstrap, WireGroupSnapshot } from "@/types/ledger";
 import { decodeExpenseSummaries, decodeExpenseSummary } from "./decode-expense";
 import { decodeAssignmentRoomSummary } from "./decode-assignment-room";
 
@@ -93,8 +93,6 @@ const ME_KEYS = [
   "name",
   "avatarUrl",
   "email",
-  "pixKeyType",
-  "pixKeyHint",
   "onboarded",
   "notificationPreferences",
 ] as const;
@@ -127,15 +125,6 @@ export function decodeMe(
   const em = str(raw.email, [...path, "email"]);
   if (!em.ok) return em;
 
-  let pixKeyType: PixKeyType | null = null;
-  if (raw.pixKeyType !== null) {
-    const pkt = oneOf(raw.pixKeyType, PIX_KEY_TYPES, [...path, "pixKeyType"]);
-    if (!pkt.ok) return pkt;
-    pixKeyType = pkt.value;
-  }
-
-  const pkh = nullableStr(raw.pixKeyHint, [...path, "pixKeyHint"]);
-  if (!pkh.ok) return pkh;
   const onb = bool(raw.onboarded, [...path, "onboarded"]);
   if (!onb.ok) return onb;
 
@@ -161,8 +150,6 @@ export function decodeMe(
     avatarUrl: a.value,
     isBot,
     email: em.value,
-    pixKeyType,
-    pixKeyHint: pkh.value,
     onboarded: onb.value,
     notificationPreferences: prefObj as Me["notificationPreferences"],
   });
@@ -748,8 +735,6 @@ export function decodeKeyedOnboardingAck(
   if (kind.value !== "completed" && kind.value !== "already_completed") return fail([...path, "kind"]);
   return ok({ kind: kind.value });
 }
-
-const PIX_KEY_TYPES: readonly PixKeyType[] = ["cpf", "email", "phone", "random"];
 const PARTICIPANT_KINDS: readonly ParticipantKind[] = ["user", "guest"];
 const SETTLEMENT_STATUSES: readonly SettlementStatus[] = [
   "confirmed",

@@ -29,8 +29,6 @@ describe("decodeBootstrap", () => {
       avatarUrl: null,
       isBot: false,
       email: "alice@example.com",
-      pixKeyType: "email",
-      pixKeyHint: "al***@example.com",
       onboarded: true,
       notificationPreferences: {
         expenses: true,
@@ -624,8 +622,6 @@ describe("additional wire decoders", () => {
     avatarUrl: null,
     isBot: false,
     email: "alice@example.com",
-    pixKeyType: "email",
-    pixKeyHint: "al***@example.com",
     onboarded: true,
     notificationPreferences: {
       expenses: true,

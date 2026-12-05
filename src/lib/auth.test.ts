@@ -17,8 +17,6 @@ function validMe(overrides: Partial<Record<string, unknown>> = {}): Record<strin
     avatarUrl: "https://cdn.example.com/alice.png",
     isBot: false,
     email: "alice@example.com",
-    pixKeyType: "cpf",
-    pixKeyHint: "***.456.789-**",
     onboarded: true,
     notificationPreferences: { expenses: true, settlements: false },
     ...overrides,
@@ -116,8 +114,6 @@ describe("resolveAuthProfile", () => {
         avatarUrl: "https://cdn.example.com/alice.png",
         isBot: false,
         email: "alice@example.com",
-        pixKeyType: "cpf",
-        pixKeyHint: "***.456.789-**",
         onboarded: true,
         notificationPreferences: { expenses: true, settlements: false },
       },
@@ -127,7 +123,7 @@ describe("resolveAuthProfile", () => {
   it("returns ok when nullable fields are null", async () => {
     mock.setUser({ id: "user-a" });
     mock.onRpc("get_my_profile", {
-      data: validMe({ avatarUrl: null, pixKeyType: null, pixKeyHint: null }),
+      data: validMe({ avatarUrl: null }),
     });
 
     const result = await resolveAuthProfile();
@@ -141,8 +137,6 @@ describe("resolveAuthProfile", () => {
         avatarUrl: null,
         isBot: false,
         email: "alice@example.com",
-        pixKeyType: null,
-        pixKeyHint: null,
         onboarded: true,
         notificationPreferences: { expenses: true, settlements: false },
       },
@@ -171,7 +165,7 @@ describe("resolveAuthProfile", () => {
   });
 
   const malformedRows: { label: string; row: Record<string, unknown> }[] = [
-    { label: "invalid pixKeyType", row: { ...validMe(), pixKeyType: "telepathy" } },
+    { label: "retired pixKeyType key", row: { ...validMe(), pixKeyType: "email" } },
     { label: "missing required name field", row: omit(validMe(), "name") },
     {
       label: "invalid notificationPreferences category",
