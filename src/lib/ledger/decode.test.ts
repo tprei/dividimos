@@ -327,6 +327,15 @@ describe("additional wire decoders", () => {
     }
   });
 
+  it.each(["pixKeyType", "pixKeyHint"])("rejects me that still carries the retired %s key", (key) => {
+    const rawMe = { ...meFixture, [key]: "email" };
+    const result = decodeMe(rawMe);
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.issue.path.at(-1)).toBe(key);
+    }
+  });
+
   it("decodes me with every notification category update_profile accepts", () => {
     const rawMe = {
       ...meFixture,
@@ -354,7 +363,7 @@ describe("additional wire decoders", () => {
     }
   });
 
-  it("decodes group event with arbitrary json payload", () => {
+  it("decodes encrypted ledger events by fact ids and position, never by title", () => {
     const event = {
       id: 3, groupId: "g-1", actorId: "u-1", kind: "expense_edited", expenseId: "e-1", settlementId: null,
       subjectUserId: null, payload: {}, createdAt: "2026-09-01T00:00:00.000Z", actor: null,
@@ -376,7 +385,7 @@ describe("additional wire decoders", () => {
       expenseId: null,
       settlementId: null,
       subjectUserId: null,
-      payload: { roomId: "00000000-0000-4000-8000-000000000011", title: "Bar", totalCents: 100 },
+      payload: { roomId: "00000000-0000-4000-8000-000000000011" },
       createdAt: "2026-09-01T00:00:00.000Z",
       actor: { id: "u-1", handle: "u1", name: "User 1", avatarUrl: null, isBot: false },
       ledgerPosition: null,
