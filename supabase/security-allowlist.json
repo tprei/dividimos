@@ -935,6 +935,46 @@
       "anon": false,
       "authenticated": true,
       "note": "Authenticated RPC paging the caller's own expense contents across groups; only creator or current-version participant rows are returned."
+    },
+    "guest_credentials.ledger_guest_routing(p_guest_id uuid)": {
+      "anon": false,
+      "authenticated": false,
+      "note": "Internal structural route for a guest in the current active version of its owning expense."
+    },
+    "guest_credentials.lock_ledger_claim_token(p_token text)": {
+      "anon": false,
+      "authenticated": false,
+      "note": "Internal capability lookup; writes nothing. Stale or dead unclaimed tokens are refused without the group lock; live unclaimed tokens lock the group and recheck digest, expiry, issuer, and routing."
+    },
+    "guest_credentials.retire_ledger_guest_tokens_on_epoch_change()": {
+      "anon": false,
+      "authenticated": false,
+      "note": "Internal trigger clears link material when the group epoch changes or requires rotation."
+    },
+    "public.claim_ledger_guest_participant(p_guest_id uuid)": {
+      "anon": false,
+      "authenticated": false,
+      "note": "Internal claim recorder; only capability-checked callers may use it."
+    },
+    "public.issue_ledger_guest_claim(p_guest_id uuid, p_sealed_keyring bytea, p_sealed_preview bytea, p_expected_version_no integer, p_current_epoch integer, p_preview_schema smallint)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Accepted members issue a capability for a current unclaimed guest; only sealed previews and keyrings are stored."
+    },
+    "public.redeem_ledger_guest_claim(p_token text)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated bearer redemption; unclaimed capabilities are rechecked under the group lock, and the claimant replays the stored acknowledgement without a lock."
+    },
+    "public.resolve_ledger_guest_claim(p_token text, p_preview_version smallint)": {
+      "anon": true,
+      "authenticated": true,
+      "note": "Bearer access to the scoped encrypted preview and keyring; no group membership is granted."
+    },
+    "public.revoke_ledger_guest_claim(p_guest_id uuid)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Accepted members retire the guest capability and clear sealed material."
     }
   }
 }
