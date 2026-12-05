@@ -2119,6 +2119,77 @@ export type Database = {
         }
         Returns: Json
       }
+      append_expense_version: {
+        Args: {
+          p_group_id: string
+          p_expense_id: string
+          p_version_no: number
+          p_epoch: number
+          p_author_generation: number
+          p_schema_version: number
+          p_lifecycle: Database["public"]["Enums"]["expense_status"]
+          p_participant_user_ids: string[]
+          p_money_ct: string
+          p_content_ct: string
+          p_prev_hash: string
+          p_signature: string
+          p_version_hash: string
+          p_guest_ids: string[]
+          p_client_id?: string
+          p_expected_version_no?: number
+          p_receipt_digest?: string
+        }
+        Returns: Json
+      }
+      append_ledger_expense_version: {
+        Args: {
+          p_group_id: string
+          p_expense_id: string
+          p_version_no: number
+          p_epoch: number
+          p_author_generation: number
+          p_schema_version: number
+          p_lifecycle: Database["public"]["Enums"]["expense_status"]
+          p_participant_user_ids: string[]
+          p_money_ct: string
+          p_content_ct: string
+          p_prev_hash: string
+          p_signature: string
+          p_version_hash: string
+          p_guest_ids: string[]
+          p_client_id?: string
+          p_expected_version_no?: number
+          p_receipt_digest?: string
+          p_assignment_room_id?: string
+          p_room_bill_ct?: string
+        }
+        Returns: Json
+      }
+      append_settlement: {
+        Args: {
+          p_group_id: string
+          p_settlement_id: string
+          p_operation_id: string
+          p_from_kind: Database["public"]["Enums"]["participant_kind"]
+          p_from_id: string
+          p_to_user_id: string
+          p_epoch: number
+          p_author_generation: number
+          p_schema_version: number
+          p_money_ct: string
+          p_signature: string
+          p_allow_overpay: boolean
+        }
+        Returns: Json
+      }
+      append_settlement_void: {
+        Args: {
+          p_settlement_id: string
+          p_author_generation: number
+          p_signature: string
+        }
+        Returns: Json
+      }
       archive_group: {
         Args: {
           p_group_id: string
@@ -2520,6 +2591,16 @@ export type Database = {
           p_actor: string
           p_expense_id?: string
           p_settlement_id?: string
+          p_subject_user_id?: string
+          p_payload?: Json
+        }
+        Returns: number
+      }
+      emit_ledger_event: {
+        Args: {
+          p_group_id: string
+          p_kind: Database["public"]["Enums"]["event_kind"]
+          p_actor: string
           p_subject_user_id?: string
           p_payload?: Json
         }
@@ -2959,6 +3040,12 @@ export type Database = {
           p_report_id: string
         }
         Returns: undefined
+      }
+      next_ledger_seq: {
+        Args: {
+          p_group_id: string
+        }
+        Returns: number
       }
       pairwise_from_nets: {
         Args: {

@@ -2011,7 +2011,21 @@ describe("P7 decline metadata and restoration denial", () => {
         )
       )
     ).rows[0].ledger_version;
-    expect(ledgerVersionAfter).toBe(ledgerVersionBefore + 1);
+    // decline_invitation recomputes balances (+1) and the group_members DELETE
+    // trigger records the departed invitee as its own fact (+1), so the decline
+    // advances the ledger exactly twice.
+    expect(ledgerVersionAfter).toBe(ledgerVersionBefore + 2);
+    const departedFacts = (
+      await withPg(async (pg) =>
+        pg.query<{ seq: number; user_id: string; change: string }>(
+          "SELECT seq::int, user_id, change FROM public.ledger_membership_facts " +
+            "WHERE group_id = $1 AND user_id = $2 AND change = 'departed'",
+          [groupId, invitee.id],
+        )
+      )
+    ).rows;
+    expect(departedFacts).toHaveLength(1);
+    expect(departedFacts[0].seq).toBe(ledgerVersionAfter);
 
     const afterDecline = await declineState(expenseId);
     expect(afterDecline.expense.status).toBe("deleted");
