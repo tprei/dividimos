@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useShallow } from "zustand/react/shallow";
 import toast from "react-hot-toast";
 import { OnboardingTour } from "@/components/onboarding/onboarding-tour";
@@ -39,8 +39,9 @@ import {
   resolveNotificationDestination,
   takeHeldNotificationDestination,
 } from "@/lib/push/notification-destination";
-import { attachAuthListener } from "@/lib/sync/auth";
+import { attachAuthListener, currentSessionUserId, isDeletionEpoch } from "@/lib/sync/auth";
 import { attachVisibilityRefresh, runBootstrap } from "@/lib/sync/bootstrap";
+import { getAuthGeneration, onAuthGenerationChange } from "@/lib/sync/client";
 import { LedgerError, ledgerErrorMessage } from "@/lib/sync/errors";
 import { cn } from "@/lib/utils";
 import { startRealtime } from "@/lib/sync/realtime";
@@ -169,10 +170,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const groups = useAppStore(useShallow((s) => s.groups));
   const activityViewedAt = useAppStore(useShallow((s) => s.activityViewedAt));
 
-  // Known-good means this account's own bootstrap committed. A persisted `me`
-  // alone proves nothing: it may belong to a previous account or a read that
-  // never succeeded.
-  const knownGood = me !== null && lastBootstrappedAccountId === me.id;
+  const [sessionCapture, setSessionCapture] = useState<{ auth: number; userId: string | null } | null>(null);
+  // Subscribing re-renders on every generation advance, so no screen keeps
+  // speaking for the previous epoch's subject while the next read is pending.
+  const authGeneration = useSyncExternalStore(onAuthGenerationChange, getAuthGeneration, getAuthGeneration);
+
+  // The live session for the running epoch, read once per epoch. A persisted
+  // `me` alone proves nothing: it may belong to a previous account, so every
+  // use of cached data waits for this read.
+  const sessionEpoch = sessionCapture !== null && sessionCapture.auth === authGeneration
+    ? sessionCapture
+    : null;
+  // Known-good means this account's own bootstrap committed this epoch, or
+  // the persisted cache belongs to the live session's account.
+  const knownGood = me !== null && lastBootstrappedAccountId === me.id
+    && (bootstrapStatus === "ready" || (sessionEpoch !== null && sessionEpoch.userId === me.id));
   const notificationTapsOpen = useAppStore(selectNotificationTapsOpen);
 
   const [retrying, setRetrying] = useState(false);
@@ -180,10 +192,24 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [deletionError, setDeletionError] = useState<string | null>(null);
 
   const finishDeletion = useCallback(async () => {
+    const userId = sessionEpoch !== null ? sessionEpoch.userId : null;
+    if (userId === null) return;
+    // The epoch this finish starts under; the deletion replaces it with the
+    // one its own sign-out confirms, so an account that took over mid-flight
+    // keeps its screen and its navigation.
+    let settledAuth = getAuthGeneration();
     setDeletionBusy(true);
     setDeletionError(null);
     try {
-      const result = await deleteAccount();
+      const result = await deleteAccount(userId, (auth) => {
+        settledAuth = auth;
+      });
+      if (getAuthGeneration() !== settledAuth) {
+        if (!result.ok) {
+          console.error("[app-shell] account deletion failed after the session changed:", result);
+        }
+        return;
+      }
       if (result.ok) {
         router.replace("/excluir-conta?excluida=1");
         return;
@@ -195,14 +221,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       );
     } catch (err) {
       if (err instanceof AccountLocalWipeError) {
-        router.replace("/excluir-conta?excluida=1&limpeza=parcial");
+        if (getAuthGeneration() === settledAuth) {
+          router.replace("/excluir-conta?excluida=1&limpeza=parcial");
+        } else {
+          console.error("[app-shell] account deletion left local data behind after the session changed:", err.causes);
+        }
         return;
       }
-      setDeletionError("Não deu para excluir sua conta do Dividimos. Tente novamente.");
+      if (getAuthGeneration() === settledAuth) {
+        setDeletionError("Não deu para excluir sua conta do Dividimos. Tente novamente.");
+      } else {
+        console.error("[app-shell] account deletion failed after the session changed:", err);
+      }
     } finally {
       setDeletionBusy(false);
     }
-  }, [router]);
+  }, [sessionEpoch, router]);
 
   // Where a session-less exit goes. A notification tap held while the
   // session was in doubt rides along; /auth re-applies it after login.
@@ -251,11 +285,40 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     };
   }, [router, reportBootstrapError, routeOnUnauthenticated]);
 
+  // Startup session authority: the SDK session decides whose cached data
+  // this device may show. One read per epoch (initialization and every
+  // generation advance); a read that resolves late never overwrites a newer
+  // epoch's.
   useEffect(() => {
     if (!hydrated) return;
+    let current = true;
+    let epoch = 0;
+    const capture = () => {
+      const auth = getAuthGeneration();
+      const mine = ++epoch;
+      void currentSessionUserId().then(
+        (userId) => {
+          if (current && mine === epoch) setSessionCapture({ auth, userId });
+        },
+        () => {
+          if (current && mine === epoch) setSessionCapture({ auth, userId: null });
+        },
+      );
+    };
+    capture();
+    const stopGenerationWatch = onAuthGenerationChange(capture);
+    return () => {
+      current = false;
+      stopGenerationWatch();
+    };
+  }, [hydrated]);
+
+  useEffect(() => {
+    if (!hydrated || sessionEpoch === null) return;
+    if (sessionEpoch.userId === null && isDeletionEpoch(sessionEpoch.auth)) return;
     runBootstrap().catch(reportBootstrapError);
     return attachVisibilityRefresh(reportBootstrapError);
-  }, [hydrated, reportBootstrapError]);
+  }, [hydrated, sessionEpoch, reportBootstrapError]);
 
   useEffect(() => {
     // Only an explicitly decoded, committed profile may route to onboarding: a
@@ -438,7 +501,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     ? pendingSkeletonFor(pendingNavigation.href)
     : null;
 
-  const pendingDeletion = bootstrapErrorCode === "account_deleted";
+  // The retry speaks for the account the live session named when the
+  // bootstrap reported the deletion; a subject from an older epoch never
+  // finishes here.
+  const pendingDeletion = bootstrapErrorCode === "account_deleted"
+    && sessionEpoch !== null
+    && sessionEpoch.userId !== null;
 
   return (
     <>

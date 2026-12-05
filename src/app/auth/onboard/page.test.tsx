@@ -19,7 +19,15 @@ const authMocks = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/sync/auth", () => authMocks);
 const deletionMocks = vi.hoisted(() => {
-  class AccountLocalWipeError extends Error {}
+  class AccountLocalWipeError extends Error {
+    readonly causes: unknown[];
+
+    constructor(causes: unknown[]) {
+      super("local wipe failed");
+      this.name = "AccountLocalWipeError";
+      this.causes = causes;
+    }
+  }
   return { deleteAccount: vi.fn(), AccountLocalWipeError };
 });
 vi.mock("@/lib/sync/account-deletion", () => deletionMocks);
@@ -223,10 +231,11 @@ describe("switching accounts", () => {
       expect(nav.replace).toHaveBeenCalledWith("/auth?next=%2Finvite%3Ftoken%3Dabc"),
     );
     expect(deletionMocks.deleteAccount).toHaveBeenCalledTimes(1);
+    expect(deletionMocks.deleteAccount).toHaveBeenCalledWith("user-a", expect.any(Function));
   });
 
   it("still leaves when the account is gone but the local wipe failed", async () => {
-    deletionMocks.deleteAccount.mockRejectedValueOnce(new deletionMocks.AccountLocalWipeError("wipe"));
+    deletionMocks.deleteAccount.mockRejectedValueOnce(new deletionMocks.AccountLocalWipeError([new Error("wipe")]));
     const user = userEvent.setup();
     render(<OnboardForm me={me} submit={submit} next="/app" />);
 

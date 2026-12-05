@@ -33,6 +33,8 @@ const mockPushState = {
   retry: vi.fn(),
 };
 
+const authGenerationState = vi.hoisted(() => ({ generation: 0 }));
+
 const mockRouterReplace = vi.fn();
 vi.mock("next/navigation", () => ({
   useRouter: () => ({
@@ -54,6 +56,7 @@ vi.mock("@/lib/sync/client", () => ({
     },
   }),
   onAuthGenerationChange: () => () => {},
+  getAuthGeneration: () => authGenerationState.generation,
 }));
 
 const { updateProfileMock } = vi.hoisted(() => ({
@@ -174,6 +177,7 @@ describe("SettingsPage", () => {
     fireEvent.click(await screen.findByRole("checkbox"));
     fireEvent.click(screen.getByRole("button", { name: "Excluir minha conta do Dividimos" }));
 
+    expect(deleteAccount).toHaveBeenCalledWith("user-a", expect.any(Function));
     await waitFor(() => {
       expect(mockRouterReplace).toHaveBeenCalledWith("/excluir-conta?excluida=1&limpeza=parcial");
     });

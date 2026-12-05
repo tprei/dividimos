@@ -10,6 +10,7 @@ import { readClipboardText } from "@/lib/platform/clipboard";
 import { isApplePrivateRelayEmail } from "@/lib/apple-private-relay";
 import { AccountLocalWipeError, deleteAccount } from "@/lib/sync/account-deletion";
 import { attachAuthListener } from "@/lib/sync/auth";
+import { getAuthGeneration } from "@/lib/sync/client";
 import { useAppStore } from "@/stores/app-store";
 import { Input } from "@/components/ui/input";
 import type { PixKeyType } from "@/types";
@@ -95,19 +96,28 @@ function OnboardPageContent({ me, submit, next }: OnboardingFormProps) {
     if (leaving) return;
     setLeaving(true);
     setLeaveFailed(false);
+    // The discard belongs to the profile this screen displays. Once its own
+    // sign-out runs, the deletion confirms the epoch it left behind instead,
+    // so an account that took over mid-flight keeps its navigation.
+    let settledAuth = getAuthGeneration();
     try {
-      const result = await deleteAccount();
+      const result = await deleteAccount(me.id, (auth) => {
+        settledAuth = auth;
+      });
       if (result.ok) {
-        leaveToAuth();
+        if (getAuthGeneration() === settledAuth) leaveToAuth();
         return;
       }
-      setLeaveFailed(true);
+      if (getAuthGeneration() === settledAuth) setLeaveFailed(true);
+      else console.error("[onboard] unfinished account discard failed after the session changed:", result);
     } catch (error) {
       if (error instanceof AccountLocalWipeError) {
-        leaveToAuth();
+        if (getAuthGeneration() === settledAuth) leaveToAuth();
+        else console.error("[onboard] unfinished account discard left local data behind:", error.causes);
         return;
       }
-      setLeaveFailed(true);
+      if (getAuthGeneration() === settledAuth) setLeaveFailed(true);
+      else console.error("[onboard] unfinished account discard failed after the session changed:", error);
     } finally {
       setLeaving(false);
     }

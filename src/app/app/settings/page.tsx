@@ -29,6 +29,7 @@ import { RevokeAiConsentPopover } from "@/components/ai/revoke-ai-consent-popove
 import { useAppStore } from "@/stores/app-store";
 import { updateProfile } from "@/lib/sync/mutations-group";
 import { ledgerErrorMessage } from "@/lib/sync/errors";
+import { getAuthGeneration } from "@/lib/sync/client";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { SelectField } from "@/components/ui/select-field";
@@ -106,6 +107,7 @@ function SettingsPageContent() {
   const [deletionOpen, setDeletionOpen] = useState(searchParams.get("excluir") === "1");
   const [deletionConfirmed, setDeletionConfirmed] = useState(false);
   const [deletionState, setDeletionState] = useState<DeleteAccountDialogState>({ status: "idle" });
+  const [deletionOwnerId, setDeletionOwnerId] = useState(me?.id);
 
   const closeDeletionDialog = useCallback(() => {
     setDeletionOpen(false);
@@ -113,11 +115,36 @@ function SettingsPageContent() {
     setDeletionState({ status: "idle" });
   }, []);
 
+  // The typed confirmations were given for the account that was on screen. A
+  // different owner must confirm from scratch instead of inheriting them.
+  if (deletionOwnerId !== me?.id) {
+    setDeletionOwnerId(me?.id);
+    setDeletionConfirmed(false);
+    setDeletionState({ status: "idle" });
+  }
+
   const confirmAccountDeletion = useCallback(async () => {
-    if (deletionState.status === "loading") return;
+    if (deletionState.status === "loading" || me === null) return;
+    const ownerId = me.id;
+    // The epoch this flow starts under. Once its own sign-out runs, the
+    // deletion confirms the epoch it left behind instead, so an account that
+    // took over mid-flight keeps its screen and its navigation.
+    let settledAuth = getAuthGeneration();
     setDeletionState({ status: "loading" });
     try {
-      const result = await deleteAccount();
+      const result = await deleteAccount(ownerId, (auth) => {
+        settledAuth = auth;
+      });
+      if (getAuthGeneration() !== settledAuth) {
+        // Another epoch owns the screen. The confirmed account's data is
+        // already erased locally; a route, toast or dialog state here would
+        // speak for the wrong owner, so a real failure is reported, not
+        // dropped.
+        if (!result.ok) {
+          console.error("[settings] account deletion failed after the screen changed owner:", result);
+        }
+        return;
+      }
       if (result.ok) {
         setDeletionState({ status: "success" });
         router.replace("/excluir-conta?excluida=1");
@@ -166,16 +193,24 @@ function SettingsPageContent() {
       });
     } catch (error) {
       if (error instanceof AccountLocalWipeError) {
-        router.replace("/excluir-conta?excluida=1&limpeza=parcial");
+        if (getAuthGeneration() === settledAuth) {
+          router.replace("/excluir-conta?excluida=1&limpeza=parcial");
+        } else {
+          console.error("[settings] account deletion left local data behind after the screen changed owner:", error.causes);
+        }
         return;
       }
-      setDeletionState({
-        status: "error",
-        committed: false,
-        message: "Não deu para excluir sua conta do Dividimos. Tente novamente.",
-      });
+      if (getAuthGeneration() === settledAuth) {
+        setDeletionState({
+          status: "error",
+          committed: false,
+          message: "Não deu para excluir sua conta do Dividimos. Tente novamente.",
+        });
+      } else {
+        console.error("[settings] account deletion failed after the screen changed owner:", error);
+      }
     }
-  }, [deletionState.status, router]);
+  }, [deletionState.status, me, router]);
 
   const { granted: aiConsentGranted, revoke: revokeAiConsent } = useAiConsent();
   const [revokeAnchor, setRevokeAnchor] = useState<HTMLElement | null>(null);
