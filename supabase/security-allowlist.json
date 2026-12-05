@@ -286,6 +286,11 @@
       "authenticated": false,
       "note": "Internal erasure helper; called only by erase_chat_message and delete_account."
     },
+    "public.erase_room_participant_identity(p_user_id uuid)": {
+      "anon": false,
+      "authenticated": false,
+      "note": "Service-role account-erasure helper; clears sealed participant identity on deletion."
+    },
     "public.emit_event(p_group_id uuid, p_kind event_kind, p_actor uuid, p_expense_id uuid, p_settlement_id uuid, p_subject_user_id uuid, p_payload jsonb)": {
       "anon": false,
       "authenticated": false,
@@ -320,6 +325,11 @@
       "anon": true,
       "authenticated": true,
       "note": "Capability or authenticated-host read; returns only the role-scoped room view."
+    },
+    "public.get_assignment_room_key(p_room_id uuid)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Wrapped room key delivery to the host or an accepted member of the room's existing-group target; entry rules deny removed and blocked callers."
     },
     "public.get_activity(p_before_id bigint, p_limit integer)": {
       "anon": false,
@@ -500,6 +510,16 @@
       "anon": false,
       "authenticated": false,
       "note": "Private sealed room-snapshot serializer; called only inside authorized assignment-room RPCs."
+    },
+    "public.sealed_assignment_room_summary(p_room_id uuid)": {
+      "anon": false,
+      "authenticated": false,
+      "note": "Private sealed room-summary serializer; called only inside assignment_room_summary_json."
+    },
+    "public.sealed_room_opened_payload(p_room_id uuid)": {
+      "anon": false,
+      "authenticated": false,
+      "note": "Private event-payload serializer for announce_assignment_room; emits only roomId."
     },
     "public.ledger_chat_message_json(p_message_id uuid)": {
       "anon": false,
@@ -990,6 +1010,31 @@
       "anon": false,
       "authenticated": false,
       "note": "Internal claim recorder; only capability-checked callers may use it."
+    },
+    "public.room_ledger_version_fields(p_args jsonb, p_extra_keys text[])": {
+      "anon": false,
+      "authenticated": false,
+      "note": "Internal exact-key parser for the version args the room RPCs carry as JSON; no table access."
+    },
+    "public.room_participant_routes_to_account(p_room_id uuid, p_user_id uuid)": {
+      "anon": false,
+      "authenticated": false,
+      "note": "Internal account-or-guest route of a room participant from blocks and target-group exclusions."
+    },
+    "public.get_room_finalization_participants(p_room_id uuid, p_expected_revision bigint)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Host-only read of a closed room's participant routes at the expected revision; no money or key material."
+    },
+    "public.finalize_assignment_room(p_room_id uuid, p_expected_revision bigint, p_ledger jsonb, p_group_keyring jsonb, p_invitee_wraps jsonb, p_guest_keyring jsonb, p_bindings jsonb, p_new_group_profile_ct bytea, p_new_group_room_key jsonb)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Host-only atomic finalization: rechecks room, routes and group under locks, creates a new group target with its sealed profile and room key, invites account joiners, appends one room-bound encrypted version."
+    },
+    "public.append_room_expense_version(p_room_id uuid, p_version jsonb, p_room_bill_ct bytea)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Host-only later version of a room-bound expense; takes the room finalize lock before the shared writer and bumps the room revision on new facts."
     },
     "public.issue_ledger_guest_claim(p_guest_id uuid, p_sealed_keyring bytea, p_sealed_preview bytea, p_expected_version_no integer, p_current_epoch integer, p_preview_schema smallint)": {
       "anon": false,

@@ -2250,6 +2250,14 @@ export type Database = {
         }
         Returns: Json
       }
+      append_room_expense_version: {
+        Args: {
+          p_room_id: string
+          p_version: Json
+          p_room_bill_ct: string
+        }
+        Returns: Json
+      }
       append_settlement: {
         Args: {
           p_group_id: string
@@ -2774,6 +2782,12 @@ export type Database = {
         }
         Returns: Json
       }
+      erase_room_participant_identity: {
+        Args: {
+          p_user_id: string
+        }
+        Returns: undefined
+      }
       expense_change_summary: {
         Args: {
           p_expense_id: string
@@ -2782,14 +2796,29 @@ export type Database = {
         }
         Returns: Json
       }
-      finalize_assignment_room: {
-        Args: {
-          p_room_id: string
-          p_expected_revision: number
-          p_payload: Json
-        }
-        Returns: Json
-      }
+      finalize_assignment_room:
+        | {
+            Args: {
+              p_room_id: string
+              p_expected_revision: number
+              p_ledger: Json
+              p_group_keyring: Json
+              p_invitee_wraps: Json
+              p_guest_keyring: Json
+              p_bindings: Json
+              p_new_group_profile_ct?: string
+              p_new_group_room_key?: Json
+            }
+            Returns: Json
+          }
+        | {
+            Args: {
+              p_room_id: string
+              p_expected_revision: number
+              p_payload: Json
+            }
+            Returns: Json
+          }
       flag_group_keyring_rotation: {
         Args: {
           p_group_id: string
@@ -2837,6 +2866,12 @@ export type Database = {
         Args: {
           p_room_id: string
           p_member_token?: string
+        }
+        Returns: Json
+      }
+      get_assignment_room_key: {
+        Args: {
+          p_room_id: string
         }
         Returns: Json
       }
@@ -3019,6 +3054,13 @@ export type Database = {
           p_actor_id: string
         }
         Returns: string[]
+      }
+      get_room_finalization_participants: {
+        Args: {
+          p_room_id: string
+          p_expected_revision: number
+        }
+        Returns: Json
       }
       get_settlement: {
         Args: {
@@ -3519,6 +3561,38 @@ export type Database = {
         }
         Returns: Json
       }
+      room_ledger_version_fields: {
+        Args: {
+          p_args: Json
+          p_extra_keys: string[]
+        }
+        Returns: {
+          group_id: string
+          expense_id: string
+          version_no: number
+          epoch: number
+          author_generation: number
+          schema_version: number
+          lifecycle: Database["public"]["Enums"]["expense_status"]
+          participant_user_ids: string[]
+          money_ct: string
+          content_ct: string
+          prev_hash: string
+          signature: string
+          version_hash: string
+          guest_ids: string[]
+          client_id: string
+          expected_version_no: number
+          room_bill_ct: string
+        }[]
+      }
+      room_participant_routes_to_account: {
+        Args: {
+          p_room_id: string
+          p_user_id: string
+        }
+        Returns: boolean
+      }
       rotate_assignment_room_join: {
         Args: {
           p_room_id: string
@@ -3542,6 +3616,18 @@ export type Database = {
           p_room_id: string
           p_self_participant_id: string
           p_host: boolean
+        }
+        Returns: Json
+      }
+      sealed_assignment_room_summary: {
+        Args: {
+          p_room_id: string
+        }
+        Returns: Json
+      }
+      sealed_room_opened_payload: {
+        Args: {
+          p_room_id: string
         }
         Returns: Json
       }
