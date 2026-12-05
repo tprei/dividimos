@@ -7,12 +7,12 @@ import {
   projectTransfers,
 } from "../src/lib/ledger/model";
 import type { ExpensePayload, ExpenseType, ParticipantRef } from "../src/types/ledger";
+import { openActorGroupMetadata } from "../src/test/e2ee-actor-rpc";
+import { ledgerActionId } from "../src/test/walk-driver";
 import type { ExpenseHeader } from "../src/types/ledger";
-import { TRIP_GROUP_PREFIX, type Troupe } from "./bots";
+import { archiveBotGroup, createBotGroup, isVerified, verifyActors } from "./actors";
+import { botGroupKind, listBotGroups, TRIP_GROUP_PREFIX, tripCreator, type Troupe } from "./bots";
 import { firstName, note } from "./diary";
-import { createHash } from "node:crypto";
-import { decodeGroupSnapshot } from "../src/lib/ledger/decode";
-import { projectPairwiseEdges } from "../src/lib/ledger/model";
 
 const DIARY_NOTES_PER_RUN = 2;
 const PAGE_SIZE = 1000;
@@ -137,22 +137,7 @@ export interface Trip {
   steps: TripStep[];
 }
 
-/**
- * Stable uuid for a step's fact. create_expense is idempotent by client id
- * and record_settlement by operation id, so a retry after a lost response
- * finds the existing fact instead of writing a second one.
- */
-export function factId(groupId: string, key: string): string {
-  const hex = createHash("sha256").update(`${groupId}:${key}`).digest("hex");
-  const variant = ((parseInt(hex.slice(16, 17), 16) & 0x3) | 0x8).toString(16);
-  return [
-    hex.slice(0, 8),
-    hex.slice(8, 12),
-    `4${hex.slice(13, 16)}`,
-    `${variant}${hex.slice(17, 20)}`,
-    hex.slice(20, 32),
-  ].join("-");
-}
+export const factId = ledgerActionId;
 
 export function netOf(ctx: TripModelContext, member: number): number {
   const id = ctx.members[member].id;
@@ -182,152 +167,57 @@ function rowsFromPayload(payload: ExpensePayload): ExpenseRow[] {
   });
 }
 
-/**
- * Rebuilds the trip's facts from the database with the service-role client,
- * the same read-only use the expense prune already makes of it. Expenses and
- * settlements are read together; the version bodies need the expense ids, so
- * they follow in a second read. Every read pages past the PostgREST row
- * cutoff, because settlements are never swept and a busy group outgrows it.
- */
-export async function replayTrip(troupe: Troupe, groupId: string): Promise<TripState> {
-  const [expenseRows, settlementRows] = await Promise.all([
-    readEveryRow<ExpenseTableRow>("trip replay: list expenses", (from, to) =>
-      troupe.admin
-        .from("expenses")
-        .select("id,client_id,status,current_version_no", { count: "exact" })
-        .eq("group_id", groupId)
-        .order("created_at", { ascending: true })
-        .order("id", { ascending: true })
-        .range(from, to)
-        .returns<ExpenseTableRow[]>(),
-    ),
-    readEveryRow<SettlementRow>("trip replay: list settlements", (from, to) =>
-      troupe.admin
-        .from("settlements")
-        .select("id,operation_id,status,from_user_id,to_user_id,amount_cents", {
-          count: "exact",
-        })
-        .eq("group_id", groupId)
-        .order("created_at", { ascending: true })
-        .order("id", { ascending: true })
-        .range(from, to)
-        .returns<SettlementRow[]>(),
-    ),
-  ]);
-
-  let versionRows: VersionRow[] = [];
-  if (expenseRows.length > 0) {
-    versionRows = await readEveryRow<VersionRow>("trip replay: list expense versions", (from, to) =>
-      troupe.admin
-        .from("expense_versions")
-        .select(
-          "expense_id,version_no,occurred_on,title,expense_type,total_cents,service_fee_bps,fixed_fee_cents,payload",
-          { count: "exact" },
-        )
-        .in(
-          "expense_id",
-          expenseRows.map((row) => row.id),
-        )
-        .order("expense_id", { ascending: true })
-        .order("version_no", { ascending: true })
-        .range(from, to)
-        .returns<VersionRow[]>(),
-    );
-  }
-
-  const expenses = expenseRows.map((row): ExpenseRecord => {
-    const version = versionRows.find(
-      (candidate) =>
-        candidate.expense_id === row.id && candidate.version_no === row.current_version_no,
-    );
-    if (!version) {
-      throw new Error(`trip replay: expense ${row.id} has no version ${row.current_version_no}`);
-    }
-    return {
-      expenseId: row.id,
-      clientId: row.client_id,
-      status: row.status,
-      versionNo: row.current_version_no,
-      occurredOn: version.occurred_on,
-      title: version.title,
-      expenseType: version.expense_type,
-      totalCents: version.total_cents,
-      serviceFeeBps: version.service_fee_bps,
-      fixedFeeCents: version.fixed_fee_cents,
-      payload: version.payload,
-    };
-  });
-
-  const settlements = settlementRows.map(
-    (row): SettlementRecord => ({
-      settlementId: row.id,
-      operationId: row.operation_id,
-      status: row.status,
-      fromUserId: row.from_user_id,
-      toUserId: row.to_user_id,
-      amountCents: row.amount_cents,
-    }),
-  );
-
-  const facts: LedgerFact[] = [
-    ...expenses.map(
-      (expense): LedgerFact => ({
-        kind: "expense",
-        expenseId: expense.expenseId,
-        clientId: expense.clientId,
-        status: expense.status,
-        versionNo: expense.versionNo,
-        rows: rowsFromPayload(expense.payload),
-      }),
-    ),
-    ...settlements.map(
-      (settlement): LedgerFact => ({
-        kind: "settlement",
-        settlementId: settlement.settlementId,
-        operationId: settlement.operationId,
-        status: settlement.status,
-        fromUserId: settlement.fromUserId,
-        toUserId: settlement.toUserId,
-        amountCents: settlement.amountCents,
-      }),
-    ),
+function rebuildFacts(state: TripState): void {
+  state.facts = [
+    ...state.expenses.map((expense): LedgerFact => ({
+      kind: "expense", expenseId: expense.expenseId, clientId: expense.clientId,
+      status: expense.status, versionNo: expense.versionNo, rows: rowsFromPayload(expense.payload),
+    })),
+    ...state.settlements.map((settlement): LedgerFact => ({ kind: "settlement", ...settlement })),
   ];
-
-  return { facts, expenses, settlements };
 }
 
-/** Production must answer exactly what the model says, every step. */
+export async function replayTrip(troupe: Troupe, groupId: string): Promise<TripState> {
+  const actor = await troupe.actorFor(troupe.bots[0].id);
+  const ledger = await actor.sync(groupId);
+  if (!isVerified(ledger)) throw new Error(`trip ${groupId} contains invalid facts`);
+  const expenses = await Promise.all([...ledger.expenses].map(async ([expenseId, entry]): Promise<ExpenseRecord> => {
+    const current = entry.current;
+    if (!current) throw new Error(`trip ${groupId} has no current version of ${expenseId}`);
+    const history = await actor.history(expenseId);
+    const content = history.contents.get(current.versionNo);
+    if (!history.chainValid || !content) throw new Error(`trip ${groupId} has unverifiable content for ${expenseId}`);
+    return {
+      expenseId, clientId: expenseId, status: current.lifecycle, versionNo: current.versionNo,
+      occurredOn: content.occurredOn, title: content.title, expenseType: current.money.expenseType,
+      totalCents: current.money.totalCents, serviceFeeBps: content.serviceFeeBasisPoints,
+      fixedFeeCents: content.fixedFeeCents,
+      payload: {
+        items: content.items.map(({ icon, ...item }) => ({ ...item, icon: icon ?? undefined })),
+        itemAssignments: content.itemAssignments,
+        participants: current.money.participants, shares: current.money.shares, payers: current.money.payers,
+      },
+    };
+  }));
+  const settlements = [...ledger.settlements.values()].map((payment): SettlementRecord => {
+    if (payment.fromKind !== "user") throw new Error(`trip ${groupId} contains a guest payment`);
+    return {
+      settlementId: payment.settlementId, operationId: payment.operationId,
+      fromUserId: payment.fromId, toUserId: payment.toUserId, amountCents: payment.amountCents,
+      status: payment.voided ? "voided" : "confirmed",
+    };
+  });
+  const state = { facts: [], expenses, settlements };
+  rebuildFacts(state);
+  return state;
+}
+
 export async function verifyAgainstProduction(ctx: TripContext, label: string): Promise<void> {
-  const client = await ctx.troupe.seed.authenticateAs(ctx.members[0].id);
-  const { data, error } = await client.rpc("get_group", { p_group_id: ctx.groupId });
-  if (error) {
-    throw new Error(`trip get_group failed at ${label}: ${error.message}`);
-  }
-  const decoded = decodeGroupSnapshot(data);
-  if (!decoded.ok) {
-    throw new Error(
-      `trip snapshot rejected at ${label}: ${decoded.issue.path.join(".") || "<root>"}`,
-    );
-  }
-
-  const expectedBalances = projectBalances(ctx.state.facts);
-  const expectedEdges = projectPairwiseEdges(ctx.state.facts);
-  const actualBalances = decoded.value.balances;
-  const actualEdges = decoded.value.pairwiseEdges;
-
-  if (JSON.stringify(actualBalances) !== JSON.stringify(expectedBalances)) {
-    note(`Trip diverged at ${label}: balances do not match the model`);
-    throw new Error(
-      `trip ${ctx.groupId} diverged at ${label}: balances expected ` +
-        `${JSON.stringify(expectedBalances)} got ${JSON.stringify(actualBalances)}`,
-    );
-  }
-  if (JSON.stringify(actualEdges) !== JSON.stringify(expectedEdges)) {
-    note(`Trip diverged at ${label}: pairwise edges do not match the model`);
-    throw new Error(
-      `trip ${ctx.groupId} diverged at ${label}: pairwise edges expected ` +
-        `${JSON.stringify(expectedEdges)} got ${JSON.stringify(actualEdges)}`,
-    );
+  const actors = await Promise.all(ctx.members.map((member) => ctx.troupe.actorFor(member.id)));
+  try {
+    await verifyActors({ groupId: ctx.groupId, actors, facts: ctx.state.facts });
+  } catch (cause) {
+    throw new Error(`trip ${ctx.groupId} diverged at ${label}`, { cause });
   }
 }
 
@@ -459,20 +349,17 @@ async function recordSettlement(
   amountCents: number,
   allowOverpay: boolean,
 ): Promise<void> {
-  await callStep(
-    ctx,
-    actor,
-    "record_settlement",
-    {
-      p_operation_id: factId(ctx.groupId, key),
-      p_group_id: ctx.groupId,
-      p_from_user_id: ctx.members[fromMember].id,
-      p_to_user_id: ctx.members[toMember].id,
-      p_amount_cents: amountCents,
-      p_allow_overpay: allowOverpay,
-    },
-    key,
-  );
+  const id = factId(ctx.groupId, key);
+  const fromId = ctx.members[fromMember].id;
+  const toUserId = ctx.members[toMember].id;
+  const signer = await ctx.troupe.actorFor(ctx.members[actor].id);
+  await signer.recordSettlement({
+    groupId: ctx.groupId, settlementId: id, operationId: id, fromKind: "user",
+    fromId, toUserId, amountCents, allowOverpay,
+  });
+  ctx.state.settlements.push({
+    settlementId: id, operationId: id, fromUserId: fromId, toUserId, amountCents, status: "confirmed",
+  });
 }
 
 function memberIndexOf(ctx: TripContext, userId: string): number {
@@ -483,11 +370,6 @@ function memberIndexOf(ctx: TripContext, userId: string): number {
   return index;
 }
 
-/**
- * Advances the script by at most `maxFactSteps` writes, verifying production
- * against the model after each one. Already-applied steps are recognised from
- * the replayed facts, so a retried or resumed run repeats nothing.
- */
 export async function runPendingSteps(
   ctx: TripContext,
   trip: Trip,
@@ -534,24 +416,18 @@ export async function runPendingSteps(
           payers: spec.payers,
           itemAssignments: null,
         };
-        await callStep(
-          ctx,
-          step.actor,
-          "create_expense",
-          {
-            p_client_id: factId(ctx.groupId, step.key),
-            p_group_id: ctx.groupId,
-            p_occurred_on: new Date().toISOString().slice(0, 10),
-            p_title: spec.title,
-            p_merchant_name: null,
-            p_expense_type: "single_amount",
-            p_total_cents: spec.totalCents,
-            p_service_fee_bps: spec.serviceFeeBps ?? 0,
-            p_fixed_fee_cents: spec.fixedFeeCents ?? 0,
-            p_payload: payload,
-          },
-          step.key,
-        );
+        const id = factId(ctx.groupId, step.key);
+        const record: ExpenseRecord = {
+          expenseId: id, clientId: id, status: "active", versionNo: 1, title: spec.title,
+          occurredOn: new Date().toISOString().slice(0, 10), expenseType: "single_amount",
+          totalCents: spec.totalCents, serviceFeeBps: 0, fixedFeeCents: 0, payload,
+        };
+        const actor = await ctx.troupe.actorFor(ctx.members[step.actor].id);
+        await actor.createExpense({
+          groupId: ctx.groupId, expenseId: id, clientId: id, header: expenseHeader(record), payload,
+          assignmentRoomId: null, receiptAccessKey: null,
+        });
+        ctx.state.expenses.push(record);
         if (ctx.notesLeft > 0) {
           note(
             `${firstName(ctx.troupe.bots, ctx.members[step.actor].id)} paid ` +
@@ -563,45 +439,30 @@ export async function runPendingSteps(
       }
       case "edit": {
         const record = expenseFor(ctx, step.targetKey);
-        await callStep(
-          ctx,
-          step.actor,
-          "edit_expense",
-          {
-            p_expense_id: record.expenseId,
-            p_expected_version_no: record.versionNo,
-            p_occurred_on: record.occurredOn,
-            p_title: step.title ?? record.title,
-            p_merchant_name: "",
-            p_expense_type: record.expenseType,
-            p_total_cents: record.totalCents,
-            p_service_fee_bps: record.serviceFeeBps,
-            p_fixed_fee_cents: record.fixedFeeCents,
-            p_payload: step.mutate(record.payload),
-          },
-          step.key,
-        );
+        const actor = await ctx.troupe.actorFor(ctx.members[step.actor].id);
+        const title = step.title ?? record.title;
+        const payload = step.mutate(record.payload);
+        await actor.editExpense({
+          groupId: ctx.groupId, expenseId: record.expenseId, expectedVersionNo: record.versionNo,
+          header: { ...expenseHeader(record), title }, payload,
+        });
+        Object.assign(record, { title, payload, versionNo: record.versionNo + 1 });
         break;
       }
-      case "delete": {
-        await callStep(
-          ctx,
-          step.actor,
-          "delete_expense",
-          { p_expense_id: expenseFor(ctx, step.targetKey).expenseId },
-          step.key,
-        );
-        restorable.add(step.targetKey);
-        break;
-      }
+      case "delete":
       case "restore": {
-        await callStep(
-          ctx,
-          step.actor,
-          "restore_expense",
-          { p_expense_id: expenseFor(ctx, step.targetKey).expenseId },
-          step.key,
-        );
+        const actor = await ctx.troupe.actorFor(ctx.members[step.actor].id);
+        const record = expenseFor(ctx, step.targetKey);
+        const input = { groupId: ctx.groupId, expenseId: record.expenseId };
+        if (step.kind === "delete") {
+          await actor.deleteExpense(input);
+          record.status = "deleted";
+          restorable.add(step.targetKey);
+        } else {
+          await actor.restoreExpense(input);
+          record.status = "active";
+        }
+        record.versionNo++;
         break;
       }
       case "settle": {
@@ -635,13 +496,9 @@ export async function runPendingSteps(
           // settlement to take back.
           continue;
         }
-        await callStep(
-          ctx,
-          step.actor,
-          "void_settlement",
-          { p_settlement_id: target.settlementId },
-          step.key,
-        );
+        const actor = await ctx.troupe.actorFor(ctx.members[step.actor].id);
+        await actor.voidSettlement({ groupId: ctx.groupId, settlementId: target.settlementId });
+        target.status = "voided";
         break;
       }
       case "settleAll": {
@@ -654,7 +511,7 @@ export async function runPendingSteps(
           const key = `close-${closeSettlementCount(ctx)}`;
           await recordSettlement(ctx, from, key, from, to, transfer.amountCents, false);
           executed += 1;
-          ctx.state = await replayTrip(ctx.troupe, ctx.groupId);
+          rebuildFacts(ctx.state);
           await verifyAgainstProduction(ctx, key);
         }
         continue;
@@ -662,15 +519,19 @@ export async function runPendingSteps(
     }
 
     executed += 1;
-    ctx.state = await replayTrip(ctx.troupe, ctx.groupId);
+    rebuildFacts(ctx.state);
     await verifyAgainstProduction(ctx, step.key);
   }
 
-  if (executed > 0 && pendingSteps(ctx, trip).length === 0) {
-    note(
-      `Trip ${ctx.tripIndex + 1} settled: every balance back to zero after ` +
-        `${ctx.state.facts.length} events`,
-    );
+  if (pendingSteps(ctx, trip).length === 0) {
+    const actor = await ctx.troupe.actorFor(ctx.members[0].id);
+    await archiveBotGroup(actor, ctx.groupId);
+    if (executed > 0) {
+      note(
+        `Trip ${ctx.tripIndex + 1} settled: every balance back to zero after ` +
+          `${ctx.state.facts.length} events`,
+      );
+    }
   }
 
   return executed;
@@ -684,38 +545,32 @@ function tripIndexFromName(name: string): number {
   return Number(match[1]);
 }
 
-/**
- * Finds the trip in flight, or starts today's. A trip that has not finished
- * keeps going on later runs whatever the date; a finished trip is left alone
- * until the next UTC day brings a new one. The trip list is passed in so the
- * engine never depends on the scripts.
- */
+async function openTripName(troupe: Troupe, groupId: string): Promise<string> {
+  const creator = await troupe.actorFor(tripCreator(troupe.bots).id);
+  return (await openActorGroupMetadata(creator, groupId)).group.name;
+}
+
+async function newestTrip(troupe: Troupe): Promise<{ groupId: string; name: string } | null> {
+  const newest = (await listBotGroups(troupe)).find((group) => botGroupKind(group, troupe) === "trip");
+  return newest ? { groupId: newest.id, name: await openTripName(troupe, newest.id) } : null;
+}
+
 export async function findOrStartTrip(
   troupe: Troupe,
   trips: readonly Trip[],
   todayUtc: string,
 ): Promise<TripContext> {
-  const { data, error } = await troupe.admin
-    .from("groups")
-    .select("id,name")
-    .like("name", `${TRIP_GROUP_PREFIX} %`)
-    .order("created_at", { ascending: false })
-    .returns<TripGroupRow[]>();
-  if (error) {
-    throw new Error(`trip lookup failed: ${error.message}`);
-  }
-  const groups = data ?? [];
-  const newest = groups[0];
+  const newest = await newestTrip(troupe);
 
   if (newest) {
     const tripIndex = tripIndexFromName(newest.name);
     const trip = trips[tripIndex % trips.length];
     const ctx: TripContext = {
       troupe,
-      groupId: newest.id,
+      groupId: newest.groupId,
       tripIndex,
       members: troupe.bots.slice(0, trip.memberCount),
-      state: await replayTrip(troupe, newest.id),
+      state: await replayTrip(troupe, newest.groupId),
       notesLeft: DIARY_NOTES_PER_RUN,
     };
     if (pendingSteps(ctx, trip).length > 0 || newest.name.includes(todayUtc)) {
@@ -723,15 +578,14 @@ export async function findOrStartTrip(
     }
   }
 
-  const tripIndex = groups.length;
+  const tripIndex = newest ? tripIndexFromName(newest.name) + 1 : 0;
   const trip = trips[tripIndex % trips.length];
   const members = troupe.bots.slice(0, trip.memberCount);
   const name = `${TRIP_GROUP_PREFIX} ${todayUtc} #${tripIndex}`;
-  const group = await troupe.seed.createGroup(
-    members[0].id,
-    members.slice(1).map((member) => member.id),
-    name,
-  );
+  const groupId = await createBotGroup({
+    groupId: crypto.randomUUID(), name,
+    actors: await Promise.all(members.map((member) => troupe.actorFor(member.id))),
+  });
   note(
     `Trip ${tripIndex + 1} started: "${trip.name}" with ` +
       members.map((member) => firstName(troupe.bots, member.id)).join(", "),
@@ -739,64 +593,11 @@ export async function findOrStartTrip(
 
   return {
     troupe,
-    groupId: group.id,
+    groupId,
     tripIndex,
     members,
-    state: await replayTrip(troupe, group.id),
+    state: { facts: [], expenses: [], settlements: [] },
     notesLeft: DIARY_NOTES_PER_RUN,
   };
-}
-
-interface ExpenseTableRow {
-  id: string;
-  client_id: string;
-  status: "active" | "deleted";
-  current_version_no: number;
-}
-
-interface VersionRow {
-  expense_id: string;
-  version_no: number;
-  occurred_on: string;
-  title: string;
-  expense_type: ExpenseType;
-  total_cents: number;
-  service_fee_bps: number;
-  fixed_fee_cents: number;
-  payload: ExpensePayload;
-}
-
-interface SettlementRow {
-  id: string;
-  operation_id: string;
-  status: "confirmed" | "voided";
-  from_user_id: string;
-  to_user_id: string;
-  amount_cents: number;
-}
-
-const TOLERATED_REPEATS: Record<string, true> = {
-  expense_deleted: true,
-  expense_not_deleted: true,
-  settlement_voided: true,
-};
-
-async function callStep(
-  ctx: TripContext,
-  actor: number,
-  rpcName: string,
-  args: Record<string, unknown>,
-  key: string,
-): Promise<void> {
-  const client = await ctx.troupe.seed.authenticateAs(ctx.members[actor].id);
-  const { error } = await client.rpc(rpcName, args);
-  if (error && !TOLERATED_REPEATS[error.message]) {
-    throw new Error(`trip step ${key} (${rpcName}) failed: ${error.message}`);
-  }
-}
-
-interface TripGroupRow {
-  id: string;
-  name: string;
 }
 
