@@ -2731,6 +2731,13 @@ export type Database = {
         }
         Returns: Json
       }
+      get_expense_content_versions: {
+        Args: {
+          p_group_id: string
+          p_versions: Json
+        }
+        Returns: Json
+      }
       get_expense_contents: {
         Args: {
           p_group_id: string
@@ -2788,6 +2795,18 @@ export type Database = {
       get_group_overview_v2: {
         Args: {
           p_group_id: string
+        }
+        Returns: Json
+      }
+      get_ledger_expense_context: {
+        Args: {
+          p_expense_id: string
+        }
+        Returns: Json
+      }
+      get_ledger_settlement_group: {
+        Args: {
+          p_settlement_id: string
         }
         Returns: Json
       }

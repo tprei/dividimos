@@ -975,6 +975,21 @@
       "anon": false,
       "authenticated": true,
       "note": "Accepted members retire the guest capability and clear sealed material."
+    },
+    "public.get_expense_content_versions(p_group_id uuid, p_versions jsonb)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Accepted-membership check before a bounded batch of exact expense-version ciphertexts."
+    },
+    "public.get_ledger_expense_context(p_expense_id uuid)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Expense locator scoped to accepted members; returns identifiers only."
+    },
+    "public.get_ledger_settlement_group(p_settlement_id uuid)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Settlement locator scoped to accepted members; returns the group id only."
     }
   }
 }
