@@ -49,6 +49,7 @@ import {
   mergeConversation,
   mergeExpenseHealth,
   type OpenedGroupMetadata,
+  type OpenedLedgerBootstrap,
   renameDetail,
   renameInLists,
   summaryFromDetail,
@@ -194,6 +195,7 @@ interface AppStateData {
 
 export interface AppState extends AppStateData {
   setHydrated(): void;
+  applyLedgerBootstrap(b: OpenedLedgerBootstrap, knownGroupIds?: readonly string[]): void;
   applyBootstrap(b: Bootstrap, knownGroupIds?: readonly string[]): void;
   setBootstrapLoading(): void;
   setBootstrapError(code: LedgerErrorCode): void;
@@ -622,6 +624,63 @@ export const useAppStore = create<AppState>()(
     (set) => ({
       ...initialData,
       setHydrated: () => set({ hydrated: true }),
+
+      // Groups the caller knew when the request left decide what absence
+      // means: one created since is newer than the response and stays, one
+      // removed since is not resurrected, and any other is dropped.
+      applyLedgerBootstrap: (b, knownGroupIds) =>
+        set((state) => {
+          const atRequestStart = knownGroupIds === undefined ? null : new Set(knownGroupIds);
+          const groups: Record<string, GroupSnapshot> = {};
+          const conversations: Record<string, ConversationState> = {};
+          for (const meta of b.groups) {
+            const id = meta.group.id;
+            const current = state.groups[id];
+            if (atRequestStart !== null && atRequestStart.has(id) && current === undefined) continue;
+            if (current !== undefined && meta.group.ledgerVersion < current.group.ledgerVersion) {
+              groups[id] = current;
+              continue;
+            }
+            const money = current === undefined
+              ? EMPTY_GROUP_MONEY
+              : { ...current, spending: current.overview?.spending ?? null };
+            groups[id] = groupSnapshotOf({
+              meta: { ...meta, lastMessage: mergeChatPreview(current?.lastMessage, meta.lastMessage) },
+              money,
+              viewerId: b.me.id,
+              moneyConfirmed: state.ledgerRead[id]?.kind === "ready",
+            });
+            conversations[id] = state.conversations[id] ?? conversationState();
+          }
+          for (const [id, snapshot] of Object.entries(state.groups)) {
+            if (atRequestStart !== null && !atRequestStart.has(id)) groups[id] ??= snapshot;
+          }
+          const kept = <T>(slice: Record<string, T>): Record<string, T> =>
+            Object.fromEntries(Object.entries(slice).filter(([id]) => groups[id] !== undefined));
+          const dropped = (groupId: string): boolean => state.groups[groupId] !== undefined && groups[groupId] === undefined;
+          const expenseDetails = Object.fromEntries(
+            Object.entries(state.expenseDetails).filter(([, detail]) => !dropped(detail.expense.groupId)),
+          );
+          return {
+            me: b.me,
+            groups,
+            groupOrder: computeGroupOrder(groups),
+            expenseLists: kept(state.expenseLists),
+            conversations: { ...kept(state.conversations), ...conversations },
+            openAssignmentRoomsByGroupId: kept(state.openAssignmentRoomsByGroupId),
+            ledgerRead: kept(state.ledgerRead),
+            expenseDetails,
+            assignmentRoomsByExpenseId: Object.fromEntries(Object.entries(state.assignmentRoomsByExpenseId)
+              .filter(([id]) => !(id in state.expenseDetails) || id in expenseDetails)),
+            settlementDetails: Object.fromEntries(
+              Object.entries(state.settlementDetails).filter(([, settlement]) => !dropped(settlement.groupId)),
+            ),
+            lastBootstrapAt: new Date().toISOString(),
+            bootstrapStatus: "ready" as const,
+            bootstrapErrorCode: null,
+            lastBootstrappedAccountId: b.me.id,
+          };
+        }),
 
       applyBootstrap: (b, knownGroupIds) =>
         set((state) => {

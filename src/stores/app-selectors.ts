@@ -1,17 +1,51 @@
 import { transfersFromBalances, transfersInvolving } from "@/lib/ledger/transfers";
 import { conversationRow, type ConversationRowData } from "@/lib/conversations";
-import type { BalanceRow, ExpenseSummary, GroupEvent, GroupSnapshot, Me, Transfer, UserProfile } from "@/types/ledger";
+import type { BalanceRow, ExpenseDetail, ExpenseSummary, GroupEvent, GroupSnapshot, LedgerReadStatus, Me, Transfer, UserProfile } from "@/types/ledger";
 import type { ExpenseListState } from "./app-store";
 import type { LedgerErrorCode } from "@/lib/sync/errors";
 import type { ResourceReadState } from "./app-store";
 import type { AppState, MyDebts } from "./app-store";
 import { isGroupArchived } from "@/lib/group-lifecycle";
 
+const LEDGER_LOADING: LedgerReadStatus = { kind: "loading" };
+
 export function selectGroup(state: AppState, id: string): GroupSnapshot | null {
   return state.groups[id] ?? null;
 }
 
+/** A group without a finished encrypted read is loading, never settled. */
+export function selectLedgerRead(state: AppState, groupId: string): LedgerReadStatus {
+  return state.ledgerRead[groupId] ?? LEDGER_LOADING;
+}
+
 export type MoneyRead = "ready" | "loading" | "locked" | "error";
+
+export function selectMoneyRead(state: AppState, groupId: string): MoneyRead {
+  const { kind } = selectLedgerRead(state, groupId);
+  return kind === "stale" ? "loading" : kind;
+}
+
+export function selectMoneyPending(state: AppState, groupId: string): boolean {
+  const read = selectLedgerRead(state, groupId);
+  return read.kind === "ready" && read.pending === true;
+}
+
+/**
+ * List reads move health without the detail, so a detail is trusted only when health names the same
+ * recorded version.
+ */
+export function selectRecordedExpenseDetail(
+  state: Pick<AppState, "expenseDetails" | "expenseHealth">,
+  expenseId: string,
+): ExpenseDetail | null {
+  const detail = state.expenseDetails[expenseId];
+  const health = state.expenseHealth[expenseId];
+  return detail && health && health.lastRecordedVersionNo === detail.expense.lastRecordedVersionNo
+    ? detail
+    : null;
+}
+
+const MONEY_READ_RANK: Record<MoneyRead, number> = { ready: 0, locked: 1, error: 2, loading: 3 };
 
 /** A group whose balances can hold money between the viewer and this person: both in it, or the person left it. */
 function carriesMoneyWith(snapshot: GroupSnapshot, meId: string | undefined, userId: string): boolean {
@@ -28,6 +62,20 @@ export function personMoneyGroupIds(state: AppState, userId: string): string[] {
     const snapshot = state.groups[groupId];
     return snapshot !== undefined && carriesMoneyWith(snapshot, meId, userId);
   });
+}
+
+/** Ready only when every group that can carry money with this person is, archived ones included; same precedence as the aggregate. */
+export function selectPersonMoneyRead(state: AppState, userId: string): MoneyRead {
+  const meId = state.me?.id;
+  if (meId === undefined) return "loading";
+  let aggregate: MoneyRead = "ready";
+  for (const groupId of state.groupOrder) {
+    const snapshot = state.groups[groupId];
+    if (snapshot === undefined || !carriesMoneyWith(snapshot, meId, userId)) continue;
+    const read = selectMoneyRead(state, groupId);
+    if (MONEY_READ_RANK[read] > MONEY_READ_RANK[aggregate]) aggregate = read;
+  }
+  return aggregate;
 }
 
 export function selectKnownUser(state: AppState, userId: string): UserProfile | null {

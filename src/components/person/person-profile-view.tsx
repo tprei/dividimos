@@ -20,6 +20,7 @@ import { haptics } from "@/hooks/use-haptics";
 import { springs } from "@/lib/animations";
 import type { DebtRow } from "@/lib/ledger/debt-rows";
 import { firstNameOf, initialsOf } from "@/lib/people";
+import type { MoneyRead } from "@/stores/app-selectors";
 import type { GroupSnapshot, SharedSpending, UserProfile } from "@/types/ledger";
 
 export type SharedSpendingView =
@@ -31,7 +32,10 @@ export interface PersonProfileViewProps {
   person: UserProfile;
   meId: string;
   blocked: boolean;
+  /** Covers only the groups already read; shown once `balanceRead` is ready. */
   balance: { netCents: number; rows: DebtRow[] };
+  balanceRead: MoneyRead;
+  onRetryBalance: () => void;
   sharedGroups: GroupSnapshot[];
   spending: SharedSpendingView;
   onRetrySpending: () => void;
