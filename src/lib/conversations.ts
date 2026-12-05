@@ -99,11 +99,12 @@ export function conversationRow(
   };
 }
 
-export function matchesFilter(filter: BalanceFilter, netCents: number): boolean {
+export function matchesFilter(filter: BalanceFilter, netCents: number | null): boolean {
+  if (filter === "all") return true;
+  if (netCents === null) return false;
   if (filter === "owes") return netCents < 0;
   if (filter === "owed") return netCents > 0;
-  if (filter === "none") return netCents === 0;
-  return true;
+  return netCents === 0;
 }
 
 export function matchesQuery(query: string, row: ConversationRowData): boolean {

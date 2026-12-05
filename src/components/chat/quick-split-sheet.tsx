@@ -33,6 +33,15 @@ export interface QuickSplitResult {
   payerId: string;
 }
 
+export interface QuickSplitForm {
+  title: string;
+  totalCents: number;
+  splitMethod: SplitType;
+  myPercentage: string;
+  myFixedCents: number;
+  payerId: string;
+}
+
 interface QuickSplitSheetProps {
   open: boolean;
   onClose: () => void;

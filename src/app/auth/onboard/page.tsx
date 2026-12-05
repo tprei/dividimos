@@ -4,9 +4,9 @@ import { Scenery } from "@/components/scenery/scenery";
 import { resolveAuthProfile } from "@/lib/auth";
 import { safeRedirect } from "@/lib/safe-redirect";
 import { createClient } from "@/lib/supabase/server";
+import { buttonVariants } from "@/components/ui/button-variants";
 import OnboardForm from "./onboard-form";
 import { completeOnboarding } from "./actions";
-import { buttonVariants } from "@/components/ui/button-variants";
 
 type OnboardSearchParams = Promise<{ next?: string | string[] }>;
 

@@ -1,15 +1,36 @@
-import type {
-  ChatMessage,
-  Conversation,
-  ExpenseDetail,
-  ExpenseSummary,
-  ExpensePage,
-  PageCursor,
-  GroupEvent,
-  GroupSnapshot,
-} from "@/types/ledger";
+import type { ChatLastMessage, ChatMessage, Conversation, ExpenseDetail, ExpenseReadHealth, ExpenseSummary, ExpensePage, PageCursor, GroupEvent, GroupSnapshot } from "@/types/ledger";
 import type { ConversationState, ExpenseListState } from "./app-store";
 const emptyList: ExpenseListState = { ids: [], cursor: null, complete: false, total: null };
+
+export const UNOPENED_GROUP_NAME = "Grupo";
+
+/** Durable rows never hold the opened name or photo; bootstrap reopens the sealed profile. */
+export function withoutOpenedIdentity(snapshot: GroupSnapshot): GroupSnapshot {
+  return {
+    ...snapshot,
+    group: { ...snapshot.group, name: UNOPENED_GROUP_NAME },
+    overview: snapshot.overview === undefined
+      ? undefined
+      : { ...snapshot.overview, avatar: { kind: "initials" } },
+  };
+}
+
+/** A chain verdict from an opened history holds until another version is recorded. */
+export function mergeExpenseHealth(
+  current: Record<string, ExpenseReadHealth>,
+  incoming: Record<string, ExpenseReadHealth>,
+): Record<string, ExpenseReadHealth> {
+  const next = { ...current };
+  for (const [expenseId, health] of Object.entries(incoming)) {
+    const previous = current[expenseId];
+    if (previous !== undefined && health.lastRecordedVersionNo < previous.lastRecordedVersionNo) continue;
+    next[expenseId] =
+      health.chainValid === null && previous?.lastRecordedVersionNo === health.lastRecordedVersionNo
+        ? { ...health, chainValid: previous.chainValid }
+        : health;
+  }
+  return next;
+}
 
 export function upsertSummaries(
   expenses: Record<string, ExpenseSummary>,
@@ -93,6 +114,18 @@ function byCreatedAtAsc<T extends { createdAt: string }>(a: T, b: T): number {
   return 0;
 }
 
+export function mergeChatPreview(
+  held: ChatLastMessage | null | undefined,
+  incoming: ChatLastMessage | null,
+): ChatLastMessage | null {
+  if (
+    held === null || held === undefined || incoming === null
+    || held.senderId !== incoming.senderId || held.createdAt !== incoming.createdAt
+  ) return incoming;
+  if (held.erased) return held;
+  return !incoming.erased && incoming.content === null && held.content !== null ? held : incoming;
+}
+
 /**
  * The one identity reducer for chat rows, shared by sends, head snapshots,
  * broadcasts and older pages. An optimistic row carries its clientId as its
@@ -135,20 +168,6 @@ function dedupeEvents(rows: GroupEvent[]): GroupEvent[] {
 /** Rows the caller did not send, ordered oldest first. */
 function incomingMessages(messages: readonly ChatMessage[], meId: string | null): ChatMessage[] {
   return meId === null ? [] : messages.filter((row) => row.senderId !== meId);
-}
-
-/**
- * The newest incoming message whose entire prefix is known. Without a proven
- * contiguous history the boundary stays null, so acknowledgement cannot claim
- * messages that were never loaded.
- */
-function readableThrough(
-  state: Pick<ConversationState, "messages" | "messagesComplete">,
-  meId: string | null,
-): string | null {
-  if (!state.messagesComplete) return null;
-  const incoming = incomingMessages(state.messages, meId);
-  return incoming.length === 0 ? null : incoming[incoming.length - 1]!.id;
 }
 
 export type ConversationMerge =
@@ -285,4 +304,18 @@ export function renameDetail(detail: ExpenseDetail, newId: string): ExpenseDetai
     current: { ...detail.current, expenseId: newId },
     versions: detail.versions.map((version) => ({ ...version, expenseId: newId })),
   };
+}
+
+/**
+ * The newest incoming message whose entire prefix is known. Without a proven
+ * contiguous history the boundary stays null, so acknowledgement cannot claim
+ * messages that were never loaded.
+ */
+function readableThrough(
+  state: Pick<ConversationState, "messages" | "messagesComplete">,
+  meId: string | null,
+): string | null {
+  if (!state.messagesComplete) return null;
+  const incoming = incomingMessages(state.messages, meId);
+  return incoming.length === 0 ? null : incoming[incoming.length - 1]!.id;
 }

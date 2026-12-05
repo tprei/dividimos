@@ -1,18 +1,24 @@
+
+import type { KeyStoreStatus } from "@/stores/key-store";
+
 const KEY_PREFIX = "dividimos:claim-token:";
+
+/** The group and epoch a keyed claim link was sealed at; a rotation past that epoch deletes the link. */
+export type ClaimLinkSeal = { groupId: string; epoch: number };
 
 export interface CachedClaimToken {
   token: string;
   expiresAt: string;
 }
 
-function isCachedClaimToken(value: unknown): value is CachedClaimToken {
-  if (typeof value !== "object" || value === null) return false;
-  return (
-    "token" in value &&
-    typeof value.token === "string" &&
-    "expiresAt" in value &&
-    typeof value.expiresAt === "string"
-  );
+/** The account that may read or write claim tokens: only while its keys are unlocked. */
+export function readyOwnerId(state: { status: KeyStoreStatus; userId: string | null }): string | null {
+  return state.status === "ready" ? state.userId : null;
+}
+
+/** A keyed link is current only while its seal names the group's latest epoch; an unknown group fails closed. */
+export function isCurrentSeal(sealedAt: ClaimLinkSeal | null, epochs: Readonly<Record<string, number>>): boolean {
+  return sealedAt === null || epochs[sealedAt.groupId] === sealedAt.epoch;
 }
 
 export function readClaimTokenEntry(guestId: string): CachedClaimToken | null {
@@ -40,10 +46,6 @@ export function readClaimTokenEntry(guestId: string): CachedClaimToken | null {
   return parsed;
 }
 
-export function readClaimToken(guestId: string): string | null {
-  return readClaimTokenEntry(guestId)?.token ?? null;
-}
-
 export function writeClaimToken(guestId: string, token: string, expiresAt: string): void {
   try {
     window.localStorage.setItem(KEY_PREFIX + guestId, JSON.stringify({ token, expiresAt }));
@@ -67,4 +69,18 @@ export function clearAllClaimTokens(): void {
     if (key?.startsWith(KEY_PREFIX)) keys.push(key);
   }
   for (const key of keys) window.localStorage.removeItem(key);
+}
+
+function isCachedClaimToken(value: unknown): value is CachedClaimToken {
+  if (typeof value !== "object" || value === null) return false;
+  return (
+    "token" in value &&
+    typeof value.token === "string" &&
+    "expiresAt" in value &&
+    typeof value.expiresAt === "string"
+  );
+}
+
+export function readClaimToken(guestId: string): string | null {
+  return readClaimTokenEntry(guestId)?.token ?? null;
 }
