@@ -144,19 +144,22 @@ import {
   getAssignmentRoomMemberToken,
   joinAssignmentRoom,
   resetAssignmentRoomRuntime,
-  claimAssignmentRoomGuest,
-  createAssignmentRoom,
-  finalizeAssignmentRoom,
-  refreshAssignmentRoomCompletion,
   rotateAssignmentRoomJoin,
   setAssignmentRoomClaim,
   setAssignmentRoomItemClaims,
   type CreateAssignmentRoomInput,
 } from "./assignment-rooms";
+import {
+  claimAssignmentRoomGuest,
+  createAssignmentRoom,
+  finalizeAssignmentRoom,
+  refreshAssignmentRoomCompletion,
+} from "./encrypted-assignment-rooms";
 
 import { useAssignmentRoomStore } from "@/stores/assignment-room-store";
 import { useAppStore } from "@/stores/app-store";
 import { emptyGroupLedgerState } from "@/lib/ledger/facts/fold";
+import { DELETED_TOMBSTONE_NAME } from "@/lib/people";
 import type * as AeadModule from "@/lib/e2ee/aead";
 import type * as RoomDraftModule from "@/lib/e2ee/room-draft";
 import type * as RoomKeyModule from "@/lib/e2ee/room-key";
@@ -172,7 +175,9 @@ const PARTICIPANT_ID = "00000000-0000-4000-8000-000000000003";
 const JOIN_TOKEN = `armj1_${"A".repeat(43)}`;
 const OTHER_ROOM_ID = "00000000-0000-4000-8000-000000000009";
 const HOST_ID = "00000000-0000-4000-8000-0000000000a1";
+const MEMBER_ID = "00000000-0000-4000-8000-0000000000a2";
 const JOINER_ID = "00000000-0000-4000-8000-0000000000a3";
+const GUEST_ID = "00000000-0000-4000-8000-0000000000b1";
 const KEY = new Uint8Array(32);
 const { importAeadKey: importRealAeadKey } = await vi.importActual<typeof AeadModule>("@/lib/e2ee/aead");
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -208,7 +213,6 @@ function view(
       participants: [],
       claims: [],
       topic: `assignment:${roomId}:${"B".repeat(43)}`,
-      currentBill: null,
     },
   };
 }
@@ -244,6 +248,16 @@ function sealedWire(revision: number, status: "open" | "cancelled" = "open", roo
   return { role: "participant", room: sealedSnapshot(revision, status, roomId) };
 }
 
+function sealedHostWire(
+  revision: number,
+  groupTarget: { kind: "existing"; groupId: string } | { kind: "new" } = {
+    kind: "existing",
+    groupId: "group-1",
+  },
+) {
+  return { role: "host", room: sealedSnapshot(revision), groupTarget, participantRefs: [] };
+}
+
 function decodeWire(decode: (raw: unknown) => unknown, raw: unknown): unknown {
   const decoded = decode(raw) as { ok: boolean; value?: unknown };
   if (!decoded.ok) throw new Error("fixture failed decoding");
@@ -253,6 +267,17 @@ function decodeWire(decode: (raw: unknown) => unknown, raw: unknown): unknown {
 function decodeThrough(raw: unknown) {
   return async (_name: string, _args: unknown, decode: (raw: unknown) => unknown) =>
     decodeWire(decode, raw);
+}
+
+function replyBy(replies: Record<string, unknown>) {
+  return async (
+    name: string,
+    args: unknown,
+    decode: (raw: unknown) => unknown,
+  ) => {
+    if (!(name in replies)) throw new Error(`unexpected rpc ${name}`);
+    return decodeThrough(replies[name])(name, args, decode);
+  };
 }
 
 function finalizePlan(participants: unknown[]) {
@@ -633,17 +658,22 @@ describe("assignment room sync", () => {
   });
 
   it("installs finalization and refreshes the signed-in group exactly once", async () => {
-    const finalized = {
-      room: view(6),
-      ack: {
-        groupId: "group-1",
-        expenseId: "expense-1",
-        versionNo: 1,
-        ledgerVersion: 4,
-        eventId: 8,
-      },
-    };
-    mocks.rpc.mockImplementation(decodeThrough(finalized));
+    mocks.rpc.mockImplementation(
+      replyBy({
+        get_assignment_room: sealedHostWire(5),
+        get_room_finalization_participants: [],
+        finalize_assignment_room: {
+          room: sealedHostWire(6),
+          ack: {
+            groupId: "group-1",
+            expenseId: ROOM_ID,
+            versionNo: 1,
+            ledgerVersion: 4,
+            eventId: 8,
+          },
+        },
+      }),
+    );
     const memberToken = `armm1_${"E".repeat(43)}`;
     localStorage.setItem(
       `dividimos.assignment-room.${ROOM_ID}`,
@@ -663,13 +693,93 @@ describe("assignment room sync", () => {
       },
     });
 
-    expect(mocks.refreshGroup).toHaveBeenCalledOnce();
-    expect(mocks.refreshGroup).toHaveBeenCalledWith("group-1");
+    expect(mocks.refreshLedgerProjection).toHaveBeenCalledOnce();
+    expect(mocks.refreshLedgerProjection).toHaveBeenCalledWith("group-1");
     expect(useAssignmentRoomStore.getState().rooms[ROOM_ID].view?.room.revision).toBe(6);
     expect(getAssignmentRoomMemberToken(ROOM_ID)).toBe(memberToken);
     expect(
       localStorage.getItem(`dividimos.assignment-room.${ROOM_ID}`)
     ).not.toContain(JOIN_TOKEN);
+  });
+
+  it("wraps the keyring only for account participants the target group lacks", async () => {
+    const joinerTrusted = { userId: JOINER_ID };
+    const ledger = emptyGroupLedgerState("group-1");
+    ledger.members.set(HOST_ID, "accepted");
+    ledger.members.set(MEMBER_ID, "accepted");
+    mocks.syncGroupLedger.mockResolvedValueOnce({
+      state: ledger,
+      blockedAtSeq: null,
+    });
+    mocks.planRoomFinalize.mockReturnValueOnce(
+      finalizePlan([
+        { kind: "user", userId: HOST_ID },
+        { kind: "user", userId: MEMBER_ID },
+        { kind: "user", userId: JOINER_ID },
+        { kind: "guest", guestId: GUEST_ID },
+      ]),
+    );
+    mocks.identitiesFor.mockResolvedValueOnce(
+      new Map([[JOINER_ID, { trusted: joinerTrusted }]]),
+    );
+    const joinerWrap = {
+      epoch: 1,
+      recipientId: JOINER_ID,
+      recipientGeneration: 1,
+      sealed: "\\x02",
+    };
+    mocks.wrapEpochsFor.mockResolvedValueOnce([joinerWrap]);
+    mocks.rpc.mockImplementation(
+      replyBy({
+        get_assignment_room: sealedHostWire(5),
+        get_room_finalization_participants: [],
+        finalize_assignment_room: {
+          room: sealedHostWire(6),
+          ack: {
+            groupId: "group-1",
+            expenseId: ROOM_ID,
+            versionNo: 1,
+            ledgerVersion: 4,
+            eventId: 8,
+          },
+        },
+      }),
+    );
+
+    await finalizeAssignmentRoom({
+      roomId: ROOM_ID,
+      expectedRevision: 5,
+      payload: {
+        items: [],
+        participants: [
+          { kind: "user", userId: HOST_ID },
+          { kind: "user", userId: MEMBER_ID },
+          { kind: "user", userId: JOINER_ID },
+          { kind: "guest", guestId: null, displayName: "Convidada" },
+        ],
+        shares: [],
+        payers: [],
+        itemAssignments: null,
+        splitMethod: "fixed",
+      },
+    });
+
+    expect(mocks.identitiesFor).toHaveBeenCalledOnce();
+    expect(mocks.identitiesFor).toHaveBeenCalledWith([JOINER_ID]);
+    expect(mocks.wrapEpochsFor).toHaveBeenCalledOnce();
+    expect(mocks.wrapEpochsFor).toHaveBeenCalledWith({
+      groupId: "group-1",
+      recipient: joinerTrusted,
+      epochs: [1],
+    });
+    expect(mocks.rpc).toHaveBeenCalledWith(
+      "finalize_assignment_room",
+      expect.objectContaining({
+        p_invitee_wraps: [joinerWrap],
+        p_guest_keyring: expect.anything(),
+      }),
+      expect.any(Function),
+    );
   });
 
   it("persists the replacement host invitation before rotating it", async () => {
@@ -719,20 +829,111 @@ describe("assignment room sync", () => {
       ledgerVersion: 4,
       eventId: 8,
     };
-    mocks.rpc
-      .mockImplementationOnce(async (name, args, decode) => {
-        expect(name).toBe("claim_assignment_room_guest");
-        expect(args).toEqual({ p_room_id: ROOM_ID, p_member_token: memberToken });
-        return decodeThrough(ack)(name, args, decode);
-      })
-      .mockImplementationOnce(decodeThrough(sealedWire(3)));
+    mocks.rpc.mockImplementation(
+      replyBy({
+        get_assignment_room_ledger_completion: {
+          roomId: ROOM_ID,
+          versionNo: 1,
+          lifecycle: "active",
+          billCt: "\\x01",
+          action: { kind: "claim_guest" },
+        },
+        get_assignment_room: sealedWire(3),
+        redeem_assignment_room_ledger_guest: { ack, keyring: null },
+      }),
+    );
 
     await expect(claimAssignmentRoomGuest(ROOM_ID)).resolves.toEqual(ack);
-    expect(mocks.refreshGroup).toHaveBeenCalledWith(ack.groupId);
+    expect(mocks.rpc).toHaveBeenCalledWith(
+      "redeem_assignment_room_ledger_guest",
+      { p_room_id: ROOM_ID, p_member_token: memberToken },
+      expect.any(Function),
+    );
+    expect(mocks.refreshLedgerProjection).toHaveBeenCalledWith(ack.groupId);
+    expect(mocks.syncKeyrings).toHaveBeenCalled();
+    expect(mocks.notify).toHaveBeenCalledWith(8, { groupId: ack.groupId, kind: "guest_claimed" });
+    expect(mocks.ensureSessionAccountKeys.mock.invocationCallOrder[0]).toBeLessThan(
+      mocks.rpc.mock.invocationCallOrder[0],
+    );
     expect(mocks.rpc.mock.calls.map(([name]) => name)).toEqual([
-      "claim_assignment_room_guest",
+      "get_assignment_room_ledger_completion",
+      "get_assignment_room",
+      "redeem_assignment_room_ledger_guest",
       "get_assignment_room",
     ]);
+  });
+
+  it("tombstones an erased participant in the completion bill and keeps every amount", async () => {
+    mocks.rpc.mockImplementation(
+      replyBy({
+        get_assignment_room_ledger_completion: {
+          roomId: ROOM_ID,
+          versionNo: 1,
+          lifecycle: "active",
+          billCt: "\\x01",
+          action: { kind: "claim_guest" },
+        },
+        get_assignment_room: sealedWire(3),
+      }),
+    );
+    const baseView = view(3);
+    mocks.openSealedRoomView.mockResolvedValueOnce({
+      ...baseView,
+      room: {
+        ...baseView.room,
+        participants: [
+          {
+            id: MEMBER_ID,
+            ordinal: 0,
+            displayName: "Ana",
+            avatarUrl: null,
+            isGuest: false,
+            removed: false,
+            erased: false,
+          },
+          {
+            id: PARTICIPANT_ID,
+            ordinal: 1,
+            displayName: DELETED_TOMBSTONE_NAME,
+            avatarUrl: null,
+            isGuest: true,
+            removed: true,
+            erased: true,
+          },
+        ],
+      },
+    });
+    mocks.openRoomBill.mockReturnValueOnce({
+      bill: {
+        totalCents: 10_000,
+        participants: [
+          { participantIndex: 0, displayName: "Ana", avatarUrl: null, isGuest: false, erased: false },
+          { participantIndex: 1, displayName: "Bia", avatarUrl: null, isGuest: true, erased: false },
+        ],
+        shares: [7_000, 3_000],
+      },
+      participantIndexes: [
+        { roomParticipantId: MEMBER_ID, index: 0 },
+        { roomParticipantId: PARTICIPANT_ID, index: 1 },
+      ],
+    });
+
+    const completion = await refreshAssignmentRoomCompletion(ROOM_ID);
+
+    expect(completion.bill).toEqual({
+      totalCents: 10_000,
+      participants: [
+        { participantIndex: 0, displayName: "Ana", avatarUrl: null, isGuest: false, erased: false },
+        {
+          participantIndex: 1,
+          displayName: DELETED_TOMBSTONE_NAME,
+          avatarUrl: null,
+          isGuest: true,
+          erased: true,
+        },
+      ],
+      shares: [7_000, 3_000],
+    });
   });
 
   it("reuses a stored member token by refreshing instead of re-entering", async () => {
@@ -920,17 +1121,18 @@ describe("assignment room sync", () => {
   });
 
   it("announces a created existing-group room without gating the create", async () => {
+    vi.spyOn(globalThis.crypto, "randomUUID").mockReturnValueOnce(ROOM_ID);
     mocks.rpc
-      .mockImplementationOnce(decodeThrough(view(2)))
+      .mockImplementationOnce(decodeThrough(sealedHostWire(2)))
       .mockImplementationOnce(decodeThrough({ eventId: 9 }));
 
     const created = await createAssignmentRoom(
       createInput({ kind: "existing", groupId: "group-1" }),
     );
 
-    expect(created).toEqual(view(2));
+    expect(created).toEqual(hostView(2));
     expect(mocks.rpc.mock.calls.map(([name]) => name)).toEqual([
-      "create_assignment_room",
+      "create_keyed_assignment_room",
       "announce_assignment_room",
     ]);
     expect(mocks.rpc.mock.calls[1]?.[1]).toEqual({ p_room_id: ROOM_ID });
@@ -938,13 +1140,14 @@ describe("assignment room sync", () => {
   });
 
   it("keeps a create successful when the announcement fails", async () => {
+    vi.spyOn(globalThis.crypto, "randomUUID").mockReturnValueOnce(ROOM_ID);
     mocks.rpc
-      .mockImplementationOnce(decodeThrough(view(2)))
+      .mockImplementationOnce(decodeThrough(sealedHostWire(2)))
       .mockRejectedValueOnce(new LedgerError("room_closed"));
 
     await expect(
       createAssignmentRoom(createInput({ kind: "existing", groupId: "group-1" }))
-    ).resolves.toEqual(view(2));
+    ).resolves.toEqual(hostView(2));
 
     await vi.waitFor(() =>
       expect(mocks.rpc).toHaveBeenCalledWith(
@@ -956,47 +1159,12 @@ describe("assignment room sync", () => {
   });
 
   it("does not announce a room created outside an existing group", async () => {
-    mocks.rpc.mockImplementationOnce(decodeThrough(view(2)));
+    vi.spyOn(globalThis.crypto, "randomUUID").mockReturnValueOnce(ROOM_ID);
+    mocks.rpc.mockImplementationOnce(decodeThrough(sealedHostWire(2, { kind: "new" })));
 
     await createAssignmentRoom(createInput({ kind: "new", name: "Conta" }));
 
     expect(mocks.rpc).toHaveBeenCalledTimes(1);
     expect(mocks.notify).not.toHaveBeenCalled();
-  });
-
-  it("reads finalized completion with the stored member capability", async () => {
-    localStorage.setItem(
-      `dividimos.assignment-room.${ROOM_ID}`,
-      JSON.stringify({ memberToken: `armm1_${"F".repeat(43)}` }),
-    );
-    const completion = {
-      roomId: ROOM_ID,
-      bill: {
-        status: "active",
-        versionNo: 1,
-        title: "Almoço",
-        occurredOn: "2026-09-19",
-        items: [],
-        itemAssignments: null,
-        participants: [],
-        shares: [],
-        payers: [],
-        totalCents: 0,
-        serviceFeeBasisPoints: 0,
-        fixedFeeCents: 0,
-      },
-      selfParticipantIndex: null,
-      action: { kind: "sign_in" },
-    } as const;
-    mocks.rpc.mockImplementation(async (name, args, decode) => {
-      expect(name).toBe("get_assignment_room_completion");
-      expect(args).toEqual({
-        p_room_id: ROOM_ID,
-        p_member_token: `armm1_${"F".repeat(43)}`,
-      });
-      return decodeThrough(completion)(name, args, decode);
-    });
-
-    await expect(refreshAssignmentRoomCompletion(ROOM_ID)).resolves.toEqual(completion);
   });
 });

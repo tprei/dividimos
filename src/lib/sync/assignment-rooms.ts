@@ -3,7 +3,6 @@ import { fromBase64Url, toBase64Url, toPgBytea } from "@/lib/e2ee/bytes";
 import { sealRoomPerson, type RoomPersonV1 } from "@/lib/e2ee/room-draft";
 import type {
   AssignmentGroupTarget,
-  AssignmentRoomCompletion,
   AssignmentRoomView,
   SetAssignmentClaimInput,
   SetAssignmentItemClaimsInput,
@@ -13,13 +12,7 @@ import type {
   ExpensePayload,
   MutationAck,
 } from "@/types/ledger";
-import {
-  decodeAnnounceAssignmentRoomResult,
-  decodeAssignmentRoomCompletion,
-  decodeAssignmentRoomGuestClaimResult,
-  decodeAssignmentRoomView,
-  decodeFinalizeAssignmentRoomResult,
-} from "@/lib/ledger/decode-assignment-room";
+import { decodeAnnounceAssignmentRoomResult } from "@/lib/ledger/decode-assignment-room";
 import { decodeSealedRoomView, type SealedRoomView } from "@/lib/ledger/decode-sealed-room";
 import { codePoints, MAX_GUEST_DISPLAY_NAME_CODE_POINTS } from "@/lib/ledger/facts/codec";
 import {
@@ -750,92 +743,4 @@ export async function cancelAssignmentRoom(
   );
   forgetAssignmentRoomCredentials(input.roomId);
   return view;
-}
-
-export async function createAssignmentRoom(
-  input: CreateAssignmentRoomInput
-): Promise<AssignmentRoomView> {
-  const roomId = randomUuid();
-  const joinToken = randomToken("armj1");
-  writeCredentials(roomId, { joinToken });
-  const attempt = useAssignmentRoomStore.getState().beginRead(roomId);
-  const authGeneration = getAuthGeneration();
-  try {
-    const view = await rpc(
-      "create_assignment_room",
-      {
-        p_room_id: roomId,
-        p_group_target: input.groupTarget,
-        p_header: input.header,
-        p_items: input.items,
-        p_participants: input.participants,
-        p_join_token: joinToken,
-      },
-      decodeAssignmentRoomView
-    );
-    publish(view, attempt, authGeneration);
-    announceRoomToGroup(input, view);
-    return view;
-  } catch (error) {
-    if (mayBeLostResponse(error)) {
-      const recovered = await refreshAssignmentRoom(roomId).catch(() => null);
-      if (recovered) {
-        announceRoomToGroup(input, recovered);
-        return recovered;
-      }
-      throw error;
-    }
-    clearAssignmentRoomAccess(roomId);
-    throw error;
-  }
-}
-
-export async function finalizeAssignmentRoom(
-  input: FinalizeAssignmentRoomInput
-): Promise<FinalizeAssignmentRoomOutput> {
-  const attempt = useAssignmentRoomStore.getState().capture(input.roomId);
-  const authGeneration = getAuthGeneration();
-  const result = await rpc(
-    "finalize_assignment_room",
-    {
-      p_room_id: input.roomId,
-      p_expected_revision: input.expectedRevision,
-      p_payload: input.payload,
-    },
-    decodeFinalizeAssignmentRoomResult
-  );
-  publish(result.room, attempt, authGeneration);
-  try {
-    forgetAssignmentRoomJoinToken(input.roomId);
-  } catch {
-    // The recorded room remains valid when browser storage is unavailable.
-  }
-  if (getAuthGeneration() === authGeneration) await refreshGroup(result.ack.groupId);
-  return result;
-}
-
-export async function refreshAssignmentRoomCompletion(
-  roomId: string,
-): Promise<AssignmentRoomCompletion> {
-  const completion = await rpc(
-    "get_assignment_room_completion",
-    { p_room_id: roomId, p_member_token: readCredentials(roomId).memberToken },
-    decodeAssignmentRoomCompletion,
-  );
-  return completion;
-}
-
-export async function claimAssignmentRoomGuest(roomId: string): Promise<MutationAck> {
-  const memberToken = readCredentials(roomId).memberToken;
-  if (!memberToken) throw new LedgerError("invalid_token");
-  const authGeneration = getAuthGeneration();
-  const ack = await rpc(
-    "claim_assignment_room_guest",
-    { p_room_id: roomId, p_member_token: memberToken },
-    decodeAssignmentRoomGuestClaimResult,
-  );
-  if (getAuthGeneration() === authGeneration) {
-    await Promise.all([refreshGroup(ack.groupId), refreshAssignmentRoom(roomId)]);
-  }
-  return ack;
 }

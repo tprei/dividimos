@@ -13,14 +13,14 @@ import {
 import { Button } from "@/components/ui/button";
 import { haptics } from "@/hooks/use-haptics";
 import { buildAssignmentExpense } from "@/lib/assignment-room-money";
-import { buildAssignmentRoomUrl, readAssignmentRoomFragment } from "@/lib/assignment-room-qr";
+import { buildAssignmentRoomUrl } from "@/lib/assignment-room-qr";
 import { allocateEvenly } from "@/lib/expense-money";
+import type { RoomFinalizationParticipant } from "@/lib/ledger/decode-assignment-room";
 import { startAssignmentRoomRealtime } from "@/lib/sync/assignment-room-realtime";
-import {
-  acceptInvitation,
-} from "@/lib/sync/mutations-group";
+import { acceptInvitation } from "@/lib/sync/mutations-group";
 import {
   cancelAssignmentRoom,
+  captureAssignmentRoomLink,
   claimAssignmentRoomGuest,
   closeAssignmentRoom,
   finalizeAssignmentRoom,
@@ -28,13 +28,14 @@ import {
   getAssignmentRoomJoinToken,
   getAssignmentRoomMemberToken,
   joinAssignmentRoom,
+  readRoomFinalizationRoutes,
   refreshAssignmentRoom,
   refreshAssignmentRoomCompletion,
   removeAssignmentRoomParticipant,
   rotateAssignmentRoomJoin,
   setAssignmentRoomClaim,
   setAssignmentRoomItemClaims,
-} from "@/lib/sync/assignment-rooms";
+} from "@/lib/sync/encrypted-assignment-rooms";
 import { attachAuthListener } from "@/lib/sync/auth";
 import { getAuthGeneration } from "@/lib/sync/client";
 import { ledgerErrorMessage } from "@/lib/sync/errors";
@@ -84,11 +85,7 @@ function roomPayerPayload(
   });
 }
 
-function completionActionLabel(
-  completion: AssignmentRoomCompletion | null,
-  failed: boolean,
-): string | undefined {
-  if (completion === null) return failed ? "Tentar de novo" : undefined;
+function completionActionLabel(completion: AssignmentRoomCompletion): string | undefined {
   switch (completion.action.kind) {
     case "view_expense":
       return "Ver conta";
@@ -103,7 +100,7 @@ function completionActionLabel(
   }
 }
 
-export function RoomPageClient({ roomId }: RoomPageClientProps) {
+function RoomPageContent({ roomId }: RoomPageClientProps) {
   const router = useRouter();
   const accountId = useAppStore((state) => state.me?.id ?? null);
   const accountName = useAppStore((state) => state.me?.name ?? null);
@@ -113,6 +110,7 @@ export function RoomPageClient({ roomId }: RoomPageClientProps) {
   const inviteFragmentRef = useRef<string | null | undefined>(undefined);
   const [joinPending, setJoinPending] = useState(false);
   const [pageError, setPageError] = useState<string | null>(null);
+  const [finalizationRoutes, setFinalizationRoutes] = useState<{ revision: number; routes: RoomFinalizationParticipant[] } | null>(null);
   const [claimError, setClaimError] = useState<{
     itemId: string;
     participantId: string;
@@ -149,7 +147,7 @@ export function RoomPageClient({ roomId }: RoomPageClientProps) {
   useEffect(() => {
     const fragmentToken =
       inviteFragmentRef.current === undefined
-        ? readAssignmentRoomFragment(roomId, window.location.hash)
+        ? captureAssignmentRoomLink(roomId)
         : inviteFragmentRef.current;
     inviteFragmentRef.current = fragmentToken;
     try {
@@ -236,6 +234,24 @@ export function RoomPageClient({ roomId }: RoomPageClientProps) {
       return next.length === current.length ? current : next;
     });
   }, [view]);
+
+  const closedHostRevision =
+    view?.role === "host" && view.room.status === "closed" ? view.room.revision : null;
+  useEffect(() => {
+    if (closedHostRevision === null) return;
+    let active = true;
+    void readRoomFinalizationRoutes(roomId, closedHostRevision)
+      .then((routes) => {
+        if (active) setFinalizationRoutes({ revision: closedHostRevision, routes });
+      })
+      .catch((error) => {
+        if (active) setPageError(ledgerErrorMessage(error));
+      });
+    return () => {
+      active = false;
+    };
+  }, [closedHostRevision, roomId]);
+
   // "Edit claims" is only meaningful for the current closing; a new status
   // must land back on the review screen in the same render it appears.
   const roomStatus = view?.room.status ?? null;
@@ -593,16 +609,25 @@ export function RoomPageClient({ roomId }: RoomPageClientProps) {
     );
   }
 
-  if (view.room.status === "finalized" && (completion?.bill ?? view.room.currentBill)) {
-    const bill = completion?.bill ?? view.room.currentBill;
-    if (!bill) return <RoomLoading />;
-    const completionFailed = completionError !== null;
-    const actionLabel = completionActionLabel(completion, completionFailed);
-    let onAction: (() => void) | undefined;
-    if (completion) {
-      if (completion.action.kind !== "unavailable") onAction = handleCompletionAction;
-    } else if (completionFailed) {
-      onAction = () => setCompletionAttempt((attempt) => attempt + 1);
+  if (view.room.status === "finalized") {
+    if (completion === null) {
+      if (completionError === null) return <RoomLoading />;
+      return (
+        <main className="flex min-h-full items-center justify-center px-4 py-8">
+          <section className="w-full max-w-md space-y-4 rounded-2xl border bg-card p-5 text-center">
+            {pageError && <p role="alert" className="rounded-xl border p-3 text-sm text-destructive-text">{pageError}</p>}
+            <p role="alert" className="rounded-xl border p-3 text-sm text-destructive-text">{completionError}</p>
+            <Button
+              type="button"
+              className="min-h-11 w-full"
+              disabled={completionPending}
+              onClick={() => setCompletionAttempt((attempt) => attempt + 1)}
+            >
+              Tentar de novo
+            </Button>
+          </section>
+        </main>
+      );
     }
     const hostFirstName = view.room.participants.find((participant) => participant.ordinal === 0)?.displayName.trim().split(/\s+/)[0];
     return (
@@ -611,12 +636,12 @@ export function RoomPageClient({ roomId }: RoomPageClientProps) {
         {completionError && <p role="alert" className="rounded-xl border p-3 text-sm text-destructive-text">{completionError}</p>}
         {completionPending && <p role="status" className="text-sm text-muted-foreground">Atualizando sua parte...</p>}
         <RoomBreakdown
-          bill={bill}
-          selfParticipantIndex={completion?.selfParticipantIndex ?? null}
+          bill={completion.bill}
+          selfParticipantIndex={completion.selfParticipantIndex}
           heading={view.role === "host" ? "Conta registrada" : hostFirstName ? `${hostFirstName} encerrou a sala` : "Sala encerrada"}
-          actionLabel={actionLabel}
+          actionLabel={completionActionLabel(completion)}
           actionDisabled={completionActionPending || completionPending}
-          onAction={onAction}
+          onAction={completion.action.kind === "unavailable" ? undefined : handleCompletionAction}
         />
       </main>
     );
@@ -628,6 +653,7 @@ export function RoomPageClient({ roomId }: RoomPageClientProps) {
         {pageError && <p role="alert" className="rounded-xl border p-3 text-sm text-destructive-text">{pageError}</p>}
         <RoomReview
           view={view}
+          routes={finalizationRoutes?.revision === view.room.revision ? finalizationRoutes.routes : null}
           pending={finalizePending}
           blockerMessage={
             !entry?.connected
@@ -688,4 +714,8 @@ function RoomLoading() {
       <p role="status" className="text-sm text-muted-foreground">Carregando sala...</p>
     </main>
   );
+}
+
+export function RoomPageClient({ roomId }: RoomPageClientProps) {
+  return <RoomPageContent key={roomId} roomId={roomId} />;
 }
