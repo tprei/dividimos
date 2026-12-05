@@ -4,12 +4,8 @@ import type { AppState } from "./app-store";
 export function selectAssignmentRoomSummary(
   state: AppState,
   roomId: string,
-  embedded: AssignmentRoomSummary | null | undefined,
 ): AssignmentRoomSummary | null {
-  const cached = state.assignmentRoomSummaries[roomId];
-  if (cached === undefined) return embedded ?? null;
-  if (embedded === undefined || embedded === null) return cached;
-  return cached.revision >= embedded.revision ? cached : embedded;
+  return state.assignmentRoomSummaries[roomId] ?? null;
 }
 
 export function selectAssignmentRoomAccess(
@@ -28,7 +24,7 @@ export function selectAssignmentRoomAccess(
   if (listed) return "joined";
   if (
     meId !== null &&
-    !summary.locked &&
+    summary.locked === false &&
     summary.claimers.some((claimer) => claimer.userId === meId)
   ) {
     return "joined";

@@ -11,8 +11,6 @@ const me: Me = {
   avatarUrl: null,
   isBot: false,
   email: "eu@example.com",
-  pixKeyType: null,
-  pixKeyHint: null,
   onboarded: true,
   notificationPreferences: {},
 };
@@ -30,10 +28,12 @@ function group(id: string): GroupSnapshot {
       createdAt: "2026-09-01T00:00:00.000Z",
     },
     dmCounterparty: null,
+    dmState: "normal",
     members: [],
     balances: [],
     archivedAt: null,
     financialHistorySharedAt: null,
+    formerGuests: [],
     formerMembers: [],
     guests: [],
     settlements: [],
@@ -62,13 +62,12 @@ function summary(overrides: Partial<OpenedAssignmentRoomSummary> = {}): OpenedAs
     ownedItemCount: 0,
     claimers: [],
     expenseId: null,
+    locked: false,
     ...overrides,
   };
 }
 
-function listed(
-  overrides: Partial<OpenedAssignmentRoomSummary> & { joined?: boolean } = {},
-): OpenAssignmentRoom {
+function listed(overrides: Partial<OpenedAssignmentRoomSummary & { joined: boolean }> = {}): OpenAssignmentRoom {
   return { ...summary(), joined: false, ...overrides };
 }
 
@@ -169,13 +168,12 @@ describe("applyOpenAssignmentRooms with live summaries", () => {
 });
 
 describe("assignment room selectors", () => {
-  it("prefers the newer of the cached and embedded summaries", () => {
+  it("returns the cached summary or null", () => {
     useAppStore.getState().applyAssignmentRoomSummaries([summary({ revision: 4 })]);
     const state = useAppStore.getState();
 
-    expect(selectAssignmentRoomSummary(state, "room-1", summary({ revision: 3 }))?.revision).toBe(4);
-    expect(selectAssignmentRoomSummary(state, "room-1", summary({ revision: 6 }))?.revision).toBe(6);
-    expect(selectAssignmentRoomSummary(state, "room-9", null)).toBeNull();
+    expect(selectAssignmentRoomSummary(state, "room-1")?.revision).toBe(4);
+    expect(selectAssignmentRoomSummary(state, "room-9")).toBeNull();
   });
 
   it("resolves access from live state, the list, own claims, then the read", () => {

@@ -6,10 +6,9 @@ import type { UserProfile } from "@/types/ledger";
 import { ReportDialog, type ReportDialogState } from "@/components/reports/report-dialog";
 import { ReportActionMenu } from "@/components/reports/report-action-menu";
 import { Button } from "@/components/ui/button";
-import type { ReportReason } from "@/lib/reports";
+import type { BoundReportInput, ReportMessageEvidence, ReportReason } from "@/lib/reports";
 import { reportContent } from "@/lib/sync/reports";
-import { LedgerError, ledgerErrorMessage, type LedgerErrorCode } from "@/lib/sync/errors";
-import type { ReportInput } from "@/lib/reports";
+import { isUnknownOutcome, LedgerError, ledgerErrorMessage, type LedgerErrorCode } from "@/lib/sync/errors";
 
 const RETRYABLE_CODES: Partial<Record<LedgerErrorCode, true>> = {
   report_delivery_failed: true,
@@ -17,80 +16,90 @@ const RETRYABLE_CODES: Partial<Record<LedgerErrorCode, true>> = {
   report_rate_limit_unavailable: true,
 };
 
-export interface ReportContentActionProps {
+export type ReportContentActionProps = {
   subject: Pick<UserProfile, "id" | "name" | "handle" | "avatarUrl">;
-  messageId: string | null;
-  messagePreview: string | null;
-  presentation: "message-menu" | "profile";
-  messageErased?: boolean;
-}
+} & (
+  | { presentation: "profile"; messageId: null; evidence: null }
+  | { presentation: "message-menu"; messageId: string; evidence: ReportMessageEvidence | null }
+);
 
-export function ReportContentAction({ subject, messageId, messagePreview, presentation, messageErased = false }: ReportContentActionProps): React.JSX.Element {
+type ReportSession =
+  | { status: "closed" }
+  | { status: "draft"; evidence: ReportMessageEvidence | null; reason: ReportReason | ""; details: string }
+  | { status: "submitting"; input: BoundReportInput }
+  | { status: "retry"; input: BoundReportInput; message: string; open: boolean }
+  | { status: "refused"; message: string; reason: ReportReason; details: string | null }
+  | { status: "success"; reportId: string };
+
+export function ReportContentAction({ subject, messageId, evidence, presentation }: ReportContentActionProps): React.JSX.Element {
   const [menuOpen, setMenuOpen] = useState(false);
-  const [open, setOpen] = useState(false);
-  const [reason, setReason] = useState<ReportReason | "">("");
-  const [details, setDetails] = useState("");
-  const [state, setState] = useState<ReportDialogState>({ status: "idle" });
-  const [lockedInput, setLockedInput] = useState<ReportInput | null>(null);
-  const [retryable, setRetryable] = useState(true);
+  const [session, setSession] = useState<ReportSession>({ status: "closed" });
   const inFlight = useRef(false);
+  const reportable = messageId === null || evidence !== null;
+  const attempt = session.status === "submitting" || session.status === "retry" ? session.input : null;
+  const showMenuTrigger = reportable || attempt !== null;
+
+  if (!showMenuTrigger && menuOpen) setMenuOpen(false);
+  if (session.status === "draft" && messageId !== null && (
+    evidence === null || session.evidence?.salt !== evidence.salt || session.evidence.text !== evidence.text
+  )) {
+    setSession({ status: "closed" });
+  }
+
+  const dialogOpen = session.status !== "closed" && (session.status !== "retry" || session.open);
+  const draft = session.status === "draft" || session.status === "refused" ? session : null;
+  const reason = attempt?.reason ?? draft?.reason ?? "";
+  const details = attempt?.details ?? draft?.details ?? "";
+  const dialogState: ReportDialogState = session.status === "retry" || session.status === "refused"
+    ? { status: "error", message: session.message }
+    : session.status === "submitting" || session.status === "success" ? session : { status: "idle" };
 
   function openDialog(): void {
-    const lock = lockedInput !== null &&
-      lockedInput.targetUserId === subject.id &&
-      lockedInput.messageId === messageId
-      ? lockedInput
-      : null;
-    if (lock === null) setLockedInput(null);
-    setReason(lock?.reason ?? "");
-    setDetails(lock?.details ?? "");
-    setState({ status: "idle" });
-    setOpen(true);
+    if (session.status === "retry") {
+      setSession({ ...session, open: true });
+    } else if (reportable && !inFlight.current) {
+      setSession({ status: "draft", evidence, reason: "", details: "" });
+    }
   }
 
   function closeDialog(): void {
-    if (state.status === "submitting") return;
-    setOpen(false);
+    if (inFlight.current) return;
+    setSession(session.status === "retry" ? { ...session, open: false } : { status: "closed" });
   }
 
   async function submit(): Promise<void> {
-    if (inFlight.current || reason === "") return;
-    const input: ReportInput = lockedInput ?? {
-      targetUserId: subject.id,
-      messageId,
-      reason,
-      details: details.trim() || null,
-    };
+    if (inFlight.current) return;
+    let input: BoundReportInput;
+    if (session.status === "retry" && session.open) {
+      input = session.input;
+    } else if (session.status === "draft" && session.reason !== "" && reportable) {
+      const common = { targetUserId: subject.id, reason: session.reason, details: session.details.trim() || null };
+      if (messageId === null) input = { ...common, messageId: null, evidence: null };
+      else if (session.evidence !== null) input = { ...common, messageId, evidence: session.evidence };
+      else return;
+    } else {
+      return;
+    }
     inFlight.current = true;
-    setLockedInput(input);
-    setRetryable(true);
-    setState({ status: "submitting" });
+    setSession({ status: "submitting", input });
     try {
       const result = await reportContent(input);
-      setLockedInput(null);
-      setState({ status: "success", reportId: result.reportId });
+      setSession({ status: "success", reportId: result.reportId });
     } catch (error) {
-      const retryableError = error instanceof LedgerError && RETRYABLE_CODES[error.code] === true;
-      if (!retryableError) setLockedInput(null);
-      setRetryable(retryableError);
-      setState({ status: "error", message: ledgerErrorMessage(error) });
+      const message = ledgerErrorMessage(error);
+      const retryable = isUnknownOutcome(error) || (error instanceof LedgerError && RETRYABLE_CODES[error.code] === true);
+      setSession(retryable
+        ? { status: "retry", input, message, open: true }
+        : { status: "refused", message, reason: input.reason, details: input.details });
     } finally {
       inFlight.current = false;
     }
   }
 
-  const showMenuTrigger = presentation === "profile" || !messageErased;
-
   return (
     <>
       {presentation === "message-menu" ? (
-        showMenuTrigger ? (
-          <ReportActionMenu
-            open={menuOpen}
-            onOpenChange={setMenuOpen}
-            onReport={openDialog}
-          />
-        ) : null
+        showMenuTrigger && <ReportActionMenu open={menuOpen} onOpenChange={setMenuOpen} onReport={openDialog} />
       ) : (
         <Button variant="outline" size="lg" className="min-h-11 w-full" onClick={openDialog}>
           <Flag aria-hidden="true" />
@@ -98,17 +107,17 @@ export function ReportContentAction({ subject, messageId, messagePreview, presen
         </Button>
       )}
       <ReportDialog
-        open={open}
+        open={dialogOpen}
         subject={subject}
         kind={messageId === null ? "user" : "message"}
-        messagePreview={messagePreview}
+        messagePreview={attempt?.evidence?.text ?? (session.status === "draft" ? session.evidence?.text ?? null : null)}
         reason={reason}
         details={details}
-        frozen={lockedInput !== null && retryable}
-        state={state}
-        errorKind={retryable ? "retryable" : "terminal"}
-        onReasonChange={setReason}
-        onDetailsChange={setDetails}
+        frozen={attempt !== null || session.status === "refused"}
+        state={dialogState}
+        errorKind={session.status === "retry" ? "retryable" : "terminal"}
+        onReasonChange={(next) => { if (session.status === "draft") setSession({ ...session, reason: next }); }}
+        onDetailsChange={(next) => { if (session.status === "draft") setSession({ ...session, details: next }); }}
         onSubmit={() => void submit()}
         onClose={closeDialog}
       />

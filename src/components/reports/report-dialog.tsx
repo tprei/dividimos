@@ -44,6 +44,7 @@ export function ReportDialog({ open, subject, kind, messagePreview, reason, deta
   const busy = state.status === "submitting";
   const success = state.status === "success";
   const retryableError = state.status === "error" && errorKind === "retryable";
+  const terminalError = state.status === "error" && errorKind === "terminal";
   const count = Array.from(details).length;
   return (
     <Dialog open={open} dismissable={!busy} onOpenChange={(next) => { if (!next && !busy) onClose(); }}>
@@ -71,11 +72,23 @@ export function ReportDialog({ open, subject, kind, messagePreview, reason, deta
           <p className="text-sm text-muted-foreground">A pessoa denunciada não recebe este aviso.</p>
           {state.status === "error" && <div className="space-y-2"><p role="alert" className="text-sm text-destructive-text">{state.message}</p>{retryableError && frozen && <p className="text-sm text-muted-foreground">Ao tentar de novo, vamos reenviar a mesma denúncia.</p>}</div>}
           {busy && <p role="status" className="sr-only">Enviando…</p>}
+          {kind === "message" && (
+            <p id={`${id}-disclosure`} className="text-sm text-foreground">
+              O texto desta mensagem e os detalhes serão enviados à moderação, que poderá lê-los.
+            </p>
+          )}
         </>}
         <DialogFooter>
-          {success ? <Button size="lg" onClick={onClose}>Fechar</Button> : <>
+          {success || terminalError ? <Button size="lg" onClick={onClose}>Fechar</Button> : <>
             <Button variant="outline" size="lg" disabled={busy} onClick={onClose}>Cancelar</Button>
-            <Button size="lg" disabled={busy || reason === "" || count > 1000} onClick={onSubmit}>{busy ? "Enviando…" : retryableError ? "Tentar enviar de novo" : "Enviar denúncia"}</Button>
+            <Button
+              size="lg"
+              disabled={busy || reason === "" || count > 1000}
+              aria-describedby={kind === "message" ? `${id}-disclosure` : undefined}
+              onClick={onSubmit}
+            >
+              {busy ? "Enviando…" : retryableError ? "Tentar enviar de novo" : "Enviar denúncia"}
+            </Button>
           </>}
         </DialogFooter>
       </DialogContent>

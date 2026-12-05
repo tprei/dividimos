@@ -126,38 +126,3 @@ export function formatReportNotification(report: BoundReportNotification): strin
     "Revisar no Supabase em até 24 horas.",
   ].join("\n");
 }
-
-export interface ReportInput {
-  targetUserId: string;
-  messageId: string | null;
-  reason: ReportReason;
-  details: string | null;
-}
-
-export function parseReportInput(value: unknown): ReportInput {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    throw new LedgerError("invalid_argument");
-  }
-  const input = value as Record<string, unknown>;
-  if (!isReportUuid(input.targetUserId) || !isReportReason(input.reason)) {
-    throw new LedgerError("invalid_argument");
-  }
-  if (input.messageId != null && !isReportUuid(input.messageId)) {
-    throw new LedgerError("invalid_argument");
-  }
-  if (input.details != null && typeof input.details !== "string") {
-    throw new LedgerError("invalid_argument");
-  }
-  if (typeof input.details === "string" &&
-      /[\p{Cc}]/u.test(input.details.replace(/[\n\t]/gu, ""))) {
-    throw new LedgerError("invalid_argument");
-  }
-  const details = typeof input.details === "string" ? input.details.trim() : "";
-  if (Array.from(details).length > 1000) throw new LedgerError("invalid_argument");
-  return {
-    targetUserId: input.targetUserId,
-    messageId: typeof input.messageId === "string" ? input.messageId : null,
-    reason: input.reason,
-    details: details || null,
-  };
-}

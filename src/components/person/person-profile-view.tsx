@@ -446,7 +446,7 @@ export function PersonProfileView({
               key={`${meId}:${person.id}`}
               subject={person}
               messageId={null}
-              messagePreview={null}
+              evidence={null}
               presentation="profile"
             />
             <UserBlockAction key={`${meId}:${person.id}:block`} target={person} />
