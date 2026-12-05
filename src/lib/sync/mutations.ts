@@ -479,7 +479,7 @@ export async function recordSettlement(input: {
     const patchedGroup: GroupSnapshot = {
       ...priorGroup,
       settlements: [...priorGroup.settlements, optimistic],
-      balances: applySettlementDelta(priorGroup.balances, optimistic, 1),
+      balances: applySettlementDelta(priorGroup.balances, { fromUserId, toUserId, amountCents }, 1),
     };
     store.patch((s) => ({
       groups: s.groups[groupId] ? { ...s.groups, [groupId]: patchedGroup } : s.groups,
@@ -538,7 +538,7 @@ export async function voidSettlement(
   if (priorGroup) {
     const applied = priorGroup.settlements.find((s) => s.id === settlementId);
     const balances = applied
-      ? applySettlementDelta(priorGroup.balances, applied, -1)
+      ? applySettlementDelta(priorGroup.balances, { ...applied, fromUserId: applied.fromUserId ?? applied.fromId ?? "" }, -1)
       : priorGroup.balances;
     const patchedGroup: GroupSnapshot = {
       ...priorGroup,

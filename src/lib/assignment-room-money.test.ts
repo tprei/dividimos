@@ -50,6 +50,7 @@ function participant(
     avatarUrl: null,
     isGuest: false,
     removed: false,
+    erased: false,
     ...overrides,
   };
 }

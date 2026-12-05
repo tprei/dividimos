@@ -44,6 +44,7 @@ function makeParticipant(
     avatarUrl: null,
     isGuest: ordinal % 2 === 1,
     removed,
+    erased: false,
   };
 }
 

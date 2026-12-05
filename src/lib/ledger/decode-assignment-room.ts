@@ -320,6 +320,7 @@ function decodeRoomParticipant(
     avatarUrl: avatarUrl.value,
     isGuest: isGuest.value,
     removed: removed.value,
+    erased: false,
   });
 }
 

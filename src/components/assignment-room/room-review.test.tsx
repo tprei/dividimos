@@ -39,8 +39,8 @@ function hostView(): Extract<AssignmentRoomView, { role: "host" }> {
         },
       ],
       participants: [
-        { id: "host", ordinal: 0, displayName: "Ana", avatarUrl: null, isGuest: false, removed: false },
-        { id: "guest", ordinal: 1, displayName: "Bia", avatarUrl: null, isGuest: true, removed: false },
+        { id: "host", ordinal: 0, displayName: "Ana", avatarUrl: null, isGuest: false, removed: false, erased: false },
+        { id: "guest", ordinal: 1, displayName: "Bia", avatarUrl: null, isGuest: true, removed: false, erased: false },
       ],
       claims: [{ itemId: "meal", participantId: "host", ticks: 120_000 }],
       topic: null,

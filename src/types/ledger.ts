@@ -3,8 +3,10 @@ import type {
   NotificationCategory,
   NotificationPreferences,
 } from "@/types";
+import type { GroupProfileWire } from "@/lib/e2ee/group-profile";
 import type { LedgerErrorCode } from "@/lib/sync/errors";
 import type { AssignmentRoomAccess } from "@/types/assignment-room";
+import type { SealedRoomSummary } from "@/lib/ledger/decode-sealed-room";
 import type { AssignmentRoomSummary } from "@/types/assignment-room";
 
 export type { PixKeyType, NotificationCategory, NotificationPreferences };
@@ -55,8 +57,8 @@ export interface UserProfileWithKey extends UserProfile {
 
 export interface Me extends UserProfile {
   email: string;
-  pixKeyType: PixKeyType | null;
-  pixKeyHint: string | null;
+  pixKeyType?: PixKeyType | null;
+  pixKeyHint?: string | null;
   onboarded: boolean;
   notificationPreferences: NotificationPreferences;
 }
@@ -206,6 +208,7 @@ export interface ExpenseRecord {
   creatorId: string;
   status: ExpenseStatus;
   currentVersionNo: number;
+  lastRecordedVersionNo?: number;
   occurredOn: string;
   createdAt: string;
   deletedAt: string | null;
@@ -230,7 +233,9 @@ export interface Settlement {
   id: string;
   operationId: string;
   groupId: string;
-  fromUserId: string;
+  fromUserId?: string;
+  fromKind?: ParticipantKind;
+  fromId?: string;
   toUserId: string;
   amountCents: number;
   status: SettlementStatus;
@@ -253,7 +258,7 @@ export interface GroupEvent {
   createdAt: string;
   actor: UserProfile | null;
   expenseTitle: string | null;
-  assignmentRoom?: AssignmentRoomSummary | null;
+  assignmentRoom?: AssignmentRoomSummary | SealedRoomSummary | null;
   assignmentRoomAccess?: AssignmentRoomAccess;
 }
 
@@ -341,6 +346,7 @@ export type DmState = "normal" | "declined";
 export interface GroupSnapshot {
   group: Group;
   dmCounterparty: UserProfile | null;
+  dmState?: DmState;
   members: GroupMember[];
   balances: BalanceRow[];
   guests: GroupGuest[];
@@ -355,6 +361,7 @@ export interface GroupSnapshot {
   archivedAt: string | null;
   financialHistorySharedAt: string | null;
   formerMembers: UserProfile[];
+  formerGuests?: GroupGuest[];
   overview?: GroupOverviewData;
 }
 
@@ -450,10 +457,14 @@ export interface InviteLink {
 }
 
 export interface InvitePreview {
-  groupName: string | null;
+  groupName?: string | null;
   memberCount: number | null;
   creatorName: string | null;
   valid: boolean;
+  groupId?: string | null;
+  currentEpoch?: number | null;
+  sealedKeyring?: string | null;
+  profilePreview?: GroupProfileWire | null;
 }
 
 export type LedgerClaimCapability =

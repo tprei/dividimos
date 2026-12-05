@@ -63,6 +63,7 @@ export interface AssignmentRoomParticipant {
   avatarUrl: string | null;
   isGuest: boolean;
   removed: boolean;
+  erased: boolean;
 }
 
 /** One participant's consumption of one item, in raw room ticks. */
@@ -89,6 +90,7 @@ export interface AssignmentBillBreakdown {
     displayName: string;
     avatarUrl: string | null;
     isGuest: boolean;
+    erased?: boolean;
   }>;
   shares: number[];
   payers: ExpensePayerPayload[];
@@ -149,7 +151,7 @@ export interface AssignmentRoomSnapshot {
   participants: AssignmentRoomParticipant[];
   claims: AssignmentRoomClaim[];
   topic: string | null;
-  currentBill: AssignmentBillBreakdown | null;
+  currentBill?: AssignmentBillBreakdown | null;
 }
 
 /**

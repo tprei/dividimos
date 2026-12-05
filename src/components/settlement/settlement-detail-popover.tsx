@@ -75,7 +75,8 @@ export function SettlementDetailPopover({
     void refreshSettlement(settlementId).catch(() => undefined);
   }, [settlementId]);
 
-  const payer = settlement ? resolvePerson(settlement.fromUserId) : null;
+  const payerId = settlement?.fromUserId ?? settlement?.fromId ?? "";
+  const payer = settlement ? resolvePerson(payerId) : null;
   const recipient = settlement ? resolvePerson(settlement.toUserId) : null;
   const cfg = settlement ? STATUS_CONFIG[settlement.status] : null;
 
@@ -94,7 +95,7 @@ export function SettlementDetailPopover({
           <div className="space-y-3">
             <div className="rounded-xl border bg-card p-3">
               <div className="flex items-center gap-2">
-                <UserAvatar id={settlement.fromUserId} name={payer.name} avatarUrl={payer.avatarUrl} size="sm" isBot={payer.isBot} />
+                <UserAvatar id={payerId} name={payer.name} avatarUrl={payer.avatarUrl} size="sm" isBot={payer.isBot} />
                 <div className="min-w-0 flex-1">
                   <p title={payer.name} className="truncate text-sm font-semibold" data-testid="settlement-detail-payer">
                     {payer.name}

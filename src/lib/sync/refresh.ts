@@ -407,6 +407,7 @@ export async function loadConversation(
       const access: AssignmentRoomAccessEntry[] = [];
       for (const event of data.events) {
         if (event.assignmentRoom === undefined || event.assignmentRoom === null) continue;
+        if (!("title" in event.assignmentRoom)) continue;
         summaries.push(event.assignmentRoom);
         if (event.assignmentRoomAccess !== undefined) {
           access.push({ roomId: event.assignmentRoom.id, access: event.assignmentRoomAccess });
