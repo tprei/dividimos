@@ -2,14 +2,25 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ExpenseSummary, GroupSnapshot, Me } from "@/types/ledger";
+import type * as LedgerWriteIntent from "@/lib/sync/ledger-write-intent";
 import { useAppStore } from "@/stores/app-store";
 import { LedgerError } from "@/lib/sync/errors";
 import { BillsListContent } from "./bills-list-content";
 
 const mutations = vi.hoisted(() => ({
   deleteExpense: vi.fn(),
+  expenseGroupId: vi.fn(async () => "dm1"),
 }));
 vi.mock("@/lib/sync/mutations", () => mutations);
+
+vi.mock("@/lib/sync/ledger-write-intent", async (importOriginal) => ({
+  ...(await importOriginal<typeof LedgerWriteIntent>()),
+  newDeleteIntent: ({ groupId, expenseId }: { groupId: string; expenseId: string }) => ({
+    kind: "delete_expense",
+    groupId,
+    targetId: expenseId,
+  }),
+}));
 
 vi.mock("@/lib/sync/refresh", () => ({
   loadMyExpenses: vi.fn().mockResolvedValue(undefined),
@@ -309,7 +320,11 @@ describe("BillsListContent", () => {
     expect(screen.getByText("Excluir conta?")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Excluir" }));
-    expect(mutations.deleteExpense).toHaveBeenCalledWith("e-dm");
+    expect(mutations.deleteExpense).toHaveBeenCalledWith({
+      kind: "delete_expense",
+      groupId: "dm1",
+      targetId: "e-dm",
+    });
 
     await waitFor(() => {
       expect(screen.queryByText("Excluir conta?")).not.toBeInTheDocument();

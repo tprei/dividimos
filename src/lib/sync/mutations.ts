@@ -9,7 +9,7 @@ import { applyExpenseDelta, applySettlementDelta, hasUnresolvedParticipants } fr
 import { decodeChatMessage, decodeMutationAck } from "@/lib/ledger/decode";
 import { rpc } from "@/lib/sync/client";
 import { refreshExpense } from "@/lib/sync/refresh";
-import type { ExpenseDetail, ExpenseHeader, ExpensePayload, ExpenseSummary, GroupSnapshot, MutationAck, Settlement } from "@/types/ledger";
+import type { ExpenseHeader, ExpensePayload, ExpenseSummary, GroupSnapshot, MutationAck, Settlement } from "@/types/ledger";
 
 export type RollbackStep = () => void;
 
@@ -356,93 +356,7 @@ export async function editExpense(input: {
   }
 }
 
-export async function deleteExpense(expenseId: string): Promise<MutationAck> {
-  const store = useAppStore.getState();
-  const me = store.me;
-  if (!me) throw new LedgerError("unauthenticated");
-
-  const summary = store.expenses[expenseId];
-  const detail = store.expenseDetails[expenseId];
-  const groupId = summary?.groupId ?? detail?.expense.groupId;
-  const group = groupId ? store.groups[groupId] : undefined;
-
-  let balances = group?.balances;
-  if (group && detail?.current.payload) {
-    balances = applyExpenseDelta(group.balances, detail.current.payload, -1);
-  }
-
-  const deletedAt = new Date().toISOString();
-  const patchedSummary: ExpenseSummary | null = summary ? { ...summary, status: "deleted" } : null;
-  const patchedDetail: ExpenseDetail | null = detail
-    ? {
-        ...detail,
-        expense: { ...detail.expense, status: "deleted", deletedAt, deletedBy: me.id },
-      }
-    : null;
-  const patchedGroup = groupId && group && balances ? { ...group, balances } : null;
-
-  const rollback: RollbackStep[] = [];
-  store.patch((s) => ({
-    ...(patchedSummary ? { expenses: { ...s.expenses, [expenseId]: patchedSummary } } : {}),
-    ...(patchedDetail ? { expenseDetails: { ...s.expenseDetails, [expenseId]: patchedDetail } } : {}),
-    ...(patchedGroup && groupId ? { groups: { ...s.groups, [groupId]: patchedGroup } } : {}),
-  }));
-  if (patchedSummary && summary) rollback.push(revertExpenseSummary(expenseId, patchedSummary, summary));
-  if (patchedDetail && detail) rollback.push(revertExpenseDetail(expenseId, patchedDetail, detail));
-  if (patchedGroup && group && groupId) rollback.push(revertGroup(groupId, patchedGroup, group));
-
-  try {
-    const ack = await rpc("delete_expense", { p_expense_id: expenseId }, decodeMutationAck);
-    void refreshExpense(expenseId);
-    void refreshGroup(ack.groupId);
-    notify(ack.eventId);
-    return ack;
-  } catch (error) {
-    rollbackAndReconcile(rollback, groupId, error, refreshGroup);
-  }
-}
-
-export async function restoreExpense(expenseId: string): Promise<MutationAck> {
-  const store = useAppStore.getState();
-  const summary = store.expenses[expenseId];
-  const detail = store.expenseDetails[expenseId];
-  const groupId = summary?.groupId ?? detail?.expense.groupId;
-  const group = groupId ? store.groups[groupId] : undefined;
-
-  let balances = group?.balances;
-  if (group && detail?.current.payload) {
-    balances = applyExpenseDelta(group.balances, detail.current.payload, 1);
-  }
-
-  const patchedSummary: ExpenseSummary | null = summary ? { ...summary, status: "active" } : null;
-  const patchedDetail: ExpenseDetail | null = detail
-    ? {
-        ...detail,
-        expense: { ...detail.expense, status: "active", deletedAt: null, deletedBy: null },
-      }
-    : null;
-  const patchedGroup = groupId && group && balances ? { ...group, balances } : null;
-
-  const rollback: RollbackStep[] = [];
-  store.patch((s) => ({
-    ...(patchedSummary ? { expenses: { ...s.expenses, [expenseId]: patchedSummary } } : {}),
-    ...(patchedDetail ? { expenseDetails: { ...s.expenseDetails, [expenseId]: patchedDetail } } : {}),
-    ...(patchedGroup && groupId ? { groups: { ...s.groups, [groupId]: patchedGroup } } : {}),
-  }));
-  if (patchedSummary && summary) rollback.push(revertExpenseSummary(expenseId, patchedSummary, summary));
-  if (patchedDetail && detail) rollback.push(revertExpenseDetail(expenseId, patchedDetail, detail));
-  if (patchedGroup && group && groupId) rollback.push(revertGroup(groupId, patchedGroup, group));
-
-  try {
-    const ack = await rpc("restore_expense", { p_expense_id: expenseId }, decodeMutationAck);
-    void refreshExpense(expenseId);
-    void refreshGroup(ack.groupId);
-    notify(ack.eventId);
-    return ack;
-  } catch (error) {
-    rollbackAndReconcile(rollback, groupId, error, refreshGroup);
-  }
-}
+export { deleteExpense, restoreExpense, expenseGroupId } from "./encrypted-expense-mutations";
 
 export async function recordSettlement(input: {
   groupId: string;
@@ -594,13 +508,6 @@ function revertExpenseSummary(expenseId: string, patched: ExpenseSummary, prior:
   return () => {
     if (useAppStore.getState().expenses[expenseId] !== patched) return;
     useAppStore.getState().patch((s) => ({ expenses: { ...s.expenses, [expenseId]: prior } }));
-  };
-}
-
-function revertExpenseDetail(expenseId: string, patched: ExpenseDetail, prior: ExpenseDetail): RollbackStep {
-  return () => {
-    if (useAppStore.getState().expenseDetails[expenseId] !== patched) return;
-    useAppStore.getState().patch((s) => ({ expenseDetails: { ...s.expenseDetails, [expenseId]: prior } }));
   };
 }
 

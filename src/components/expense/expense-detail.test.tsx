@@ -8,6 +8,7 @@ import { createGuestClaimToken } from "@/lib/sync/mutations-group";
 import { refreshExpense } from "@/lib/sync/refresh";
 import { expenseReadKey, useAppStore } from "@/stores/app-store";
 import type { ExpenseDetail as ExpenseDetailType, GroupSnapshot, Me } from "@/types/ledger";
+import type * as LedgerWriteIntent from "@/lib/sync/ledger-write-intent";
 
 const routerMock = vi.hoisted(() => ({
   push: vi.fn(),
@@ -40,6 +41,21 @@ vi.mock("@/lib/sync/mutations", () => ({
     groupId: "g1",
     ledgerVersion: 2,
     eventId: 1,
+  }),
+  expenseGroupId: vi.fn(async () => "g1"),
+}));
+
+vi.mock("@/lib/sync/ledger-write-intent", async (importOriginal) => ({
+  ...(await importOriginal<typeof LedgerWriteIntent>()),
+  newDeleteIntent: ({ groupId, expenseId }: { groupId: string; expenseId: string }) => ({
+    kind: "delete_expense",
+    groupId,
+    targetId: expenseId,
+  }),
+  newRestoreIntent: ({ groupId, expenseId }: { groupId: string; expenseId: string }) => ({
+    kind: "restore_expense",
+    groupId,
+    targetId: expenseId,
   }),
 }));
 
@@ -523,7 +539,11 @@ describe("ExpenseDetail", () => {
     await user.click(confirmButton);
 
     await waitFor(() => {
-      expect(deleteExpense).toHaveBeenCalledWith("e1");
+      expect(deleteExpense).toHaveBeenCalledWith({
+        kind: "delete_expense",
+        groupId: "g1",
+        targetId: "e1",
+      });
     });
   });
 

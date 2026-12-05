@@ -30,7 +30,8 @@ import { staggerContainer, staggerItem } from "@/lib/animations";
 import { LedgerError, ledgerErrorMessage } from "@/lib/sync/errors";
 import { loadMyExpenses } from "@/lib/sync/refresh";
 import { SyncErrorState } from "@/components/shared/sync-error-state";
-import { deleteExpense } from "@/lib/sync/mutations";
+import { deleteExpense, expenseGroupId } from "@/lib/sync/mutations";
+import { createWriteSlot, newDeleteIntent, type DeleteIntent } from "@/lib/sync/ledger-write-intent";
 import { useMe } from "@/hooks/use-me";
 import { IDLE_READ, MY_EXPENSES_READ_KEY, useAppStore } from "@/stores/app-store";
 import { formatOccurredOn, selectMyExpenseRows } from "@/stores/app-selectors";
@@ -72,6 +73,7 @@ export function BillsListContent() {
   const [search, setSearch] = useState("");
   const [tab, setTab] = useState<"contas" | "cobrancas">("contas");
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
+  const [deleteSlot] = useState(() => createWriteSlot<DeleteIntent>());
   const [deleting, setDeleting] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
 
@@ -131,7 +133,11 @@ export function BillsListContent() {
     if (!deleteTarget) return;
     setDeleting(true);
     try {
-      await deleteExpense(deleteTarget);
+      await deleteSlot.run(
+        `delete:${deleteTarget}`,
+        async () => newDeleteIntent({ groupId: await expenseGroupId(deleteTarget), expenseId: deleteTarget }),
+        deleteExpense,
+      );
       setDeleteTarget(null);
       haptics.error();
     } catch (error) {
