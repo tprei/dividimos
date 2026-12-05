@@ -1,16 +1,19 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { isIntegrationTestReady } from "@/test/integration-setup";
+import { decodeMutationAck } from "@/lib/ledger/decode";
 import {
   authenticateAs,
-  createExpense,
-  createGroupWithMembers,
+  createE2eeActor,
   createTestUsers,
-  equalSplitPayload,
+  dmArgs,
   expectRpcError,
+  rpcDecoded,
   withPg,
   type TestUser,
 } from "@/test/integration-helpers";
+import { createKeyedGroup, lunchExpense, splitExpense } from "@/test/e2ee-actor-fixtures";
+import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
 
 interface NudgeAck {
   groupId: string;
@@ -63,23 +66,13 @@ describe.skipIf(!isIntegrationTestReady)(
       clientBob = authenticateAs(bob);
       clientOutsider = authenticateAs(outsider);
 
-      groupId = await createGroupWithMembers(alice, [bob, carol], "Grupo Nudge");
-      await createExpense(alice, {
-        groupId,
-        title: "Almoço de Domingo",
-        totalCents: 6000,
-        payload: equalSplitPayload([alice.id, bob.id], 6000),
-      });
+      groupId = await createKeyedGroup({ owner: alice, accepted: [bob, carol], name: "Grupo Nudge" });
+      await (await createE2eeActor(alice)).createExpense(splitExpense(groupId, [alice.id, bob.id], [3000, 3000]));
 
       // Second group with the same debtor/creditor pair so the cooldown
       // can be proven scoped per group rather than per pair.
-      otherGroupId = await createGroupWithMembers(alice, [bob], "Grupo Nudge 2");
-      await createExpense(alice, {
-        groupId: otherGroupId,
-        title: "Churrasco",
-        totalCents: 4000,
-        payload: equalSplitPayload([alice.id, bob.id], 4000),
-      });
+      otherGroupId = await createKeyedGroup({ owner: alice, accepted: [bob], name: "Grupo Nudge 2" });
+      await (await createE2eeActor(alice)).createExpense(splitExpense(otherGroupId, [alice.id, bob.id], [2000, 2000]));
     });
 
     it("rejects a nudge attempt by an outsider with not_a_member", async () => {
@@ -109,22 +102,44 @@ describe.skipIf(!isIntegrationTestReady)(
       ).resolves.toBe("invalid_argument");
     });
 
-    it("rejects a nudge when there is no debt (debtor nudging creditor) with no_debt", async () => {
-      await expect(
-        rpcErrorCode(clientBob, "send_nudge", {
-          p_group_id: groupId,
-          p_user_id: alice.id,
-        }),
-      ).resolves.toBe("no_debt");
+    it("delivers a nudge from the debtor to the creditor without a balance check", async () => {
+      await rpcOk<NudgeAck>(clientBob, "send_nudge", {
+        p_group_id: groupId,
+        p_user_id: alice.id,
+      });
     });
 
-    it("rejects a nudge when there is no debt between the parties with no_debt", async () => {
-      await expect(
-        rpcErrorCode(clientAlice, "send_nudge", {
-          p_group_id: groupId,
-          p_user_id: carol.id,
-        }),
-      ).resolves.toBe("no_debt");
+    it("delivers a nudge between members with no balance between them", async () => {
+      await rpcOk<NudgeAck>(clientAlice, "send_nudge", {
+        p_group_id: groupId,
+        p_user_id: carol.id,
+      });
+    });
+
+    it("delivers a debtor nudge with an empty payload between members with an open edge", async () => {
+      const [creditor, debtor] = await createTestUsers(2);
+      const edgeGroupId = await createKeyedGroup({ owner: creditor, accepted: [debtor], name: "Nudge cripto" });
+      const [creditorActor, debtorActor] = await Promise.all([
+        createE2eeActor(creditor),
+        createE2eeActor(debtor),
+      ]);
+
+      await creditorActor.createExpense(lunchExpense(edgeGroupId, [creditor.id, debtor.id]));
+      await expectActorsAgree([creditorActor, debtorActor], edgeGroupId);
+
+      const ack = await rpcOk<{ groupId: string; eventId: number }>(debtorActor.client, "send_nudge", {
+        p_group_id: edgeGroupId,
+        p_user_id: creditor.id,
+      });
+      expect(ack.groupId).toBe(edgeGroupId);
+
+      const { rows } = await withPg(async (pg) =>
+        pg.query<{ payload: Record<string, never> }>(
+          "select payload from public.group_events where id = $1",
+          [ack.eventId],
+        ),
+      );
+      expect(rows[0]?.payload).toEqual({});
     });
 
     it("sends a nudge and returns mutation ack with eventId", async () => {
@@ -143,13 +158,13 @@ describe.skipIf(!isIntegrationTestReady)(
       expect(typeof nudgeAck.eventId).toBe("number");
     });
 
-    it("emits a nudge event with amount in group_events", async () => {
+    it("emits a nudge event without an amount payload", async () => {
       const { rows } = await withPg((client) =>
         client.query<{
           kind: string;
           actor_id: string;
           subject_user_id: string;
-          payload: { amountCents: number };
+          payload: Record<string, never>;
           notified_at: string | null;
         }>(
           "SELECT kind, actor_id, subject_user_id, payload, notified_at FROM public.group_events WHERE id = $1",
@@ -162,7 +177,7 @@ describe.skipIf(!isIntegrationTestReady)(
       expect(event.kind).toBe("nudge");
       expect(event.actor_id).toBe(alice.id);
       expect(event.subject_user_id).toBe(bob.id);
-      expect(event.payload).toEqual({ amountCents: 3000 });
+      expect(event.payload).toEqual({});
       expect(event.notified_at).toBeNull();
     });
 
@@ -239,6 +254,108 @@ describe.skipIf(!isIntegrationTestReady)(
           p_user_id: bob.id,
         }),
       ).resolves.toBe("nudge_cooldown");
+    });
+
+    it("pins the nudge call path: definer, search_path, and grants", async () => {
+      const { rows } = await withPg((pg) =>
+        pg.query<{
+          name: string;
+          prosecdef: boolean;
+          proconfig: string[] | null;
+          anon: boolean;
+          authenticated: boolean;
+        }>(
+          `SELECT p.proname::text AS name, p.prosecdef, p.proconfig,
+                  has_function_privilege('anon', p.oid, 'EXECUTE') AS anon,
+                  has_function_privilege('authenticated', p.oid, 'EXECUTE') AS authenticated
+             FROM pg_proc p
+            WHERE p.oid IN (
+              'public.send_nudge(uuid, uuid)'::regprocedure,
+              'public.lock_group(uuid)'::regprocedure,
+              'public.assert_member(uuid, uuid)'::regprocedure,
+              'public.is_member(uuid, uuid)'::regprocedure
+            )
+            ORDER BY p.proname`,
+        ),
+      );
+
+      expect(rows).toEqual([
+        {
+          name: "assert_member",
+          prosecdef: true,
+          proconfig: ["search_path=public, pg_temp"],
+          anon: false,
+          authenticated: false,
+        },
+        {
+          name: "is_member",
+          prosecdef: true,
+          proconfig: ["search_path=public, pg_temp"],
+          anon: false,
+          authenticated: false,
+        },
+        {
+          name: "lock_group",
+          prosecdef: true,
+          proconfig: ["search_path=public, pg_temp"],
+          anon: false,
+          authenticated: false,
+        },
+        {
+          name: "send_nudge",
+          prosecdef: true,
+          proconfig: ["search_path=public, pg_temp"],
+          anon: false,
+          authenticated: true,
+        },
+      ]);
+    });
+
+    it("sends a nudge to an accepted member who archived the group", async () => {
+      const [host, guest] = await createTestUsers(2);
+      const archivedGroupId = await createKeyedGroup({ owner: host, accepted: [guest] });
+      await rpcOk(authenticateAs(guest), "archive_group", { p_group_id: archivedGroupId });
+
+      const ack = await rpcOk<NudgeAck>(authenticateAs(host), "send_nudge", {
+        p_group_id: archivedGroupId,
+        p_user_id: guest.id,
+      });
+
+      expect(ack).toMatchObject({ groupId: archivedGroupId, eventId: expect.any(Number) });
+    });
+
+    it("refuses a nudge to an invited member who has not accepted with counterparty_not_member", async () => {
+      const [host, invitee] = await createTestUsers(2);
+      const invitedGroupId = await createKeyedGroup({ owner: host, accepted: [], invited: [invitee] });
+
+      await expect(
+        rpcErrorCode(authenticateAs(host), "send_nudge", { p_group_id: invitedGroupId, p_user_id: invitee.id }),
+      ).resolves.toBe("counterparty_not_member");
+    });
+
+    it("refuses a nudge across a block in either direction with member_excluded", async () => {
+      const [host, guest] = await createTestUsers(2);
+      const pairGroupId = await createKeyedGroup({ owner: host, accepted: [guest] });
+      await rpcOk(authenticateAs(guest), "block_user", { p_user_id: host.id });
+
+      await expect(
+        rpcErrorCode(authenticateAs(host), "send_nudge", { p_group_id: pairGroupId, p_user_id: guest.id }),
+      ).resolves.toBe("member_excluded");
+      await expect(
+        rpcErrorCode(authenticateAs(guest), "send_nudge", { p_group_id: pairGroupId, p_user_id: host.id }),
+      ).resolves.toBe("member_excluded");
+    });
+
+    it("refuses a nudge in a DM the invitee declined with dm_closed", async () => {
+      const [host, guest] = await createTestUsers(2);
+      const hostActor = await createE2eeActor(host);
+      const dm = await rpcDecoded(hostActor.client, "get_or_create_dm", await dmArgs(host, guest.id), decodeMutationAck);
+      await hostActor.createExpense(splitExpense(dm.groupId, [host.id, guest.id], [800, 800]));
+      await rpcOk(authenticateAs(guest), "decline_invitation", { p_group_id: dm.groupId });
+
+      await expect(
+        rpcErrorCode(authenticateAs(host), "send_nudge", { p_group_id: dm.groupId, p_user_id: guest.id }),
+      ).resolves.toBe("dm_closed");
     });
   },
 );
