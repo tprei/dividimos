@@ -47,7 +47,7 @@ jobs:
 
       - name: Migration history checker tests
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        run: node --test scripts/check-migration-history.test.mjs scripts/verify-migrations.test.mjs scripts/check-migration-safety.test.mjs scripts/ambient/report.test.mjs scripts/ambient/sinks/telegram.test.mjs scripts/build-push-preview-worker.test.mjs
+        run: node --test scripts/check-migration-history.test.mjs scripts/verify-migrations.test.mjs scripts/check-migration-safety.test.mjs scripts/ambient/report.test.mjs scripts/ambient/sinks/telegram.test.mjs scripts/build-push-preview-worker.test.mjs scripts/generate-c7-baseline.test.mjs
 
       - name: Push preview worker bundle
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
