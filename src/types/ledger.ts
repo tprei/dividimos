@@ -233,9 +233,8 @@ export interface Settlement {
   id: string;
   operationId: string;
   groupId: string;
-  fromUserId?: string;
-  fromKind?: ParticipantKind;
-  fromId?: string;
+  fromKind: ParticipantKind;
+  fromId: string;
   toUserId: string;
   amountCents: number;
   status: SettlementStatus;
@@ -329,7 +328,7 @@ export type DmState = "normal" | "declined";
 export interface GroupSnapshot {
   group: Group;
   dmCounterparty: UserProfile | null;
-  dmState?: DmState;
+  dmState: DmState;
   members: GroupMember[];
   balances: BalanceRow[];
   guests: GroupGuest[];
@@ -344,7 +343,7 @@ export interface GroupSnapshot {
   archivedAt: string | null;
   financialHistorySharedAt: string | null;
   formerMembers: UserProfile[];
-  formerGuests?: GroupGuest[];
+  formerGuests: GroupGuest[];
   overview?: GroupOverviewData;
 }
 

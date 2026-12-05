@@ -15,6 +15,7 @@ function group(id: string, lastActivityAt: string): GroupSnapshot {
       createdAt: "2026-01-01T00:00:00.000Z",
     },
     dmCounterparty: null,
+    dmState: "normal",
     members: [],
     balances: [],
     guests: [],
@@ -28,6 +29,7 @@ function group(id: string, lastActivityAt: string): GroupSnapshot {
     pairwiseEdges: [],
     archivedAt: null,
     financialHistorySharedAt: null,
+    formerGuests: [],
     formerMembers: [],
   };
 }

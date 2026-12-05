@@ -83,6 +83,7 @@ function snapshot(id = "g1"): GroupSnapshot {
       ledgerVersion: 1,
       createdAt: "2026-01-01T00:00:00Z",
     },
+    dmState: "normal",
     dmCounterparty: null,
     members: [],
     balances: [],
@@ -97,6 +98,7 @@ function snapshot(id = "g1"): GroupSnapshot {
     pairwiseEdges: [],
     archivedAt: null,
     financialHistorySharedAt: null,
+    formerGuests: [],
     formerMembers: [],
   };
 }
@@ -113,6 +115,7 @@ function dmInvitation(): GroupSnapshot {
       ledgerVersion: 1,
       createdAt: "2026-01-01T00:00:00Z",
     },
+    dmState: "normal",
     dmCounterparty: carol,
     members: [memberOf("dm-1", me, "invited", "user-2"), memberOf("dm-1", carol, "accepted", null)],
     balances: [],
@@ -127,6 +130,7 @@ function dmInvitation(): GroupSnapshot {
     pairwiseEdges: [],
     archivedAt: null,
     financialHistorySharedAt: null,
+    formerGuests: [],
     formerMembers: [],
   };
 }

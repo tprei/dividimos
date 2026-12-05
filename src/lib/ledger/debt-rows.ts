@@ -61,6 +61,11 @@ function resolveCounterparty(
       };
     }
   }
+  for (const former of snapshot.formerGuests) {
+    if (former.id === participantId) {
+      return { kind: "guest", name: former.displayName, handle: null, avatarUrl: null, status: null, departed: false, formerGuest: true };
+    }
+  }
   return null;
 }
 

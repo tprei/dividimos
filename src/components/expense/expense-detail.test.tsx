@@ -88,6 +88,7 @@ function snapshot(): GroupSnapshot {
       ledgerVersion: 1,
       createdAt: "2026-01-01T00:00:00Z",
     },
+    dmState: "normal",
     dmCounterparty: null,
     members: [
       {
@@ -118,6 +119,7 @@ function snapshot(): GroupSnapshot {
     lastActivityAt: "2026-01-02T00:00:00Z",
     pairwiseEdges: [],
     archivedAt: null,
+    formerGuests: [],
     formerMembers: [],
     financialHistorySharedAt: null,
   };
@@ -388,6 +390,7 @@ describe("ExpenseDetail", () => {
         groups: {
           g1: {
             ...snapshot(),
+            formerGuests: [],
             formerMembers: [
               { id: "user-9", handle: "duda", name: "Duda Lima", avatarUrl: null, isBot: false },
             ],

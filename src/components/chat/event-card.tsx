@@ -7,7 +7,7 @@ import toast from "react-hot-toast";
 import { formatChatTime } from "@/components/chat/chat-rail-row";
 import { Button } from "@/components/ui/button";
 import { Money } from "@/components/shared/money";
-import { describeEvent } from "@/lib/ledger/event-copy";
+import { describeEvent, settlementPayerOf } from "@/lib/ledger/event-copy";
 import { voidSettlement } from "@/lib/sync/mutations";
 import { createWriteSlot, newVoidIntent, type VoidIntent } from "@/lib/sync/ledger-write-intent";
 import { ledgerErrorMessage } from "@/lib/sync/errors";
@@ -182,12 +182,13 @@ export function EventCard({ event, groupId, meId, settlement, latestStatus, name
     payloadString(event.payload, "toUserId") ??
     event.subjectUserId ??
     null;
-  const fromUserId =
-    settlement?.fromUserId ?? payloadString(event.payload, "fromUserId") ?? event.actorId ?? null;
+  const payer = settlement
+    ? { kind: settlement.fromKind, id: settlement.fromId }
+    : settlementPayerOf(event);
   const amountCents =
     settlement?.amountCents ?? payloadNumber(event.payload, "amountCents") ?? 0;
 
-  const isParty = toUserId === meId || fromUserId === meId;
+  const isParty = toUserId === meId || (payer?.kind === "user" && payer.id === meId);
   const canUndo = settlementId !== null && status === "confirmed" && isParty;
 
 
@@ -219,9 +220,9 @@ export function EventCard({ event, groupId, meId, settlement, latestStatus, name
       >
         <div className="flex items-center gap-2">
           <p className="flex min-w-0 flex-1 items-center gap-1 text-sm font-semibold">
-            {fromUserId && toUserId ? (
+            {payer && toUserId ? (
               <>
-                <span className="truncate">{nameOf(fromUserId)}</span>
+                <span className="truncate">{nameOf(payer.id)}</span>
                 <ArrowRight aria-label="para" className="size-3.5 shrink-0 text-muted-foreground" />
                 <span className="truncate">{nameOf(toUserId)}</span>
               </>
@@ -277,7 +278,7 @@ export function EventCard({ event, groupId, meId, settlement, latestStatus, name
           open={confirmOpen && canUndo}
           anchor={settlementAnchor}
           amountCents={amountCents}
-          payerName={fromUserId ? nameOf(fromUserId) : "Alguém"}
+          payerName={payer ? nameOf(payer.id) : "Alguém"}
           recipientName={toUserId ? nameOf(toUserId) : "Alguém"}
           busy={busy}
           onCancel={() => setConfirmOpen(false)}

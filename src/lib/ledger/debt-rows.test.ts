@@ -11,8 +11,6 @@ const me: Me = {
   avatarUrl: "https://example.com/alice.png",
   isBot: false,
   email: "alice@example.com",
-  pixKeyType: null,
-  pixKeyHint: null,
   onboarded: true,
   notificationPreferences: {},
 };
@@ -222,6 +220,33 @@ describe("debtRowsForGroup", () => {
         counterpartyHandle: carol.handle,
         counterpartyAvatarUrl: carol.avatarUrl,
         counterpartyDeparted: true,
+        amountCents: 4143,
+        direction: "owes",
+      },
+    ]);
+  });
+
+  it("keeps a former guest's nonzero balance and marks it as frozen", () => {
+    const group = snapshot("g6", {
+      members: [
+        { groupId: "g6", userId: me.id, status: "accepted", invitedBy: null, acceptedAt: null, user: me },
+      ],
+      balances: [balance("user", me.id, -4143), balance("guest", "guest-ana", 4143)],
+      formerGuests: [{ id: "guest-ana", displayName: "Ana Antiga", expenseId: "exp-1" }],
+    });
+
+    expect(debtRowsForGroup(group, me.id)).toEqual([
+      {
+        groupId: "g6",
+        groupName: "Group g6",
+        isDm: false,
+        counterpartyKind: "guest",
+        counterpartyId: "guest-ana",
+        counterpartyName: "Ana Antiga",
+        counterpartyHandle: null,
+        counterpartyAvatarUrl: null,
+        counterpartyDeparted: false,
+        counterpartyFormerGuest: true,
         amountCents: 4143,
         direction: "owes",
       },

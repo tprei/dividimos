@@ -48,6 +48,7 @@ function snapshot(groupId: string, kind: "group" | "dm", members: GroupMember[])
       ledgerVersion: 1,
       createdAt: "2026-01-01T00:00:00Z",
     },
+    dmState: "normal",
     dmCounterparty: null,
     members,
     balances: [],
@@ -61,6 +62,7 @@ function snapshot(groupId: string, kind: "group" | "dm", members: GroupMember[])
     lastActivityAt: "2026-01-02T00:00:00Z",
     pairwiseEdges: [],
     archivedAt: null,
+    formerGuests: [],
     formerMembers: [],
     financialHistorySharedAt: null,
   };

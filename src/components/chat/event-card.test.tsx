@@ -48,7 +48,8 @@ function makeSettlement(overrides: Partial<Settlement> = {}): Settlement {
     id: "set-1",
     operationId: "op-1",
     groupId: "g1",
-    fromUserId: otherId,
+    fromKind: "user",
+    fromId: otherId,
     toUserId: meId,
     amountCents: 5000,
     status: "confirmed",
@@ -70,7 +71,7 @@ function makeEvent(overrides: Partial<GroupEvent> = {}): GroupEvent {
     expenseId: null,
     settlementId: "set-1",
     subjectUserId: null,
-    payload: { amountCents: 5000, toUserId: meId, fromUserId: otherId },
+    payload: { amountCents: 5000, toUserId: meId, fromKind: "user", fromId: otherId },
     createdAt: "2026-01-01T10:00:00Z",
     actor: { id: otherId, handle: "bob", name: "Bob Silva", avatarUrl: null, isBot: false },
     expenseTitle: null,
@@ -88,7 +89,7 @@ describe("EventCard", () => {
 
 
   it("shows Confirmado with Desfazer for a settlement still present", async () => {
-    const settlement = makeSettlement({ toUserId: meId, fromUserId: otherId });
+    const settlement = makeSettlement({ toUserId: meId, fromKind: "user", fromId: otherId });
     const event = makeEvent({ kind: "settlement_recorded", settlementId: settlement.id });
 
     render(
@@ -121,7 +122,7 @@ describe("EventCard", () => {
 
   it("voids without the dialog once the viewer opted out of confirmations", async () => {
     updateConfirmationPreferences(meId, { confirmVoidSettlement: false });
-    const settlement = makeSettlement({ toUserId: meId, fromUserId: otherId });
+    const settlement = makeSettlement({ toUserId: meId, fromKind: "user", fromId: otherId });
     const event = makeEvent({ kind: "settlement_recorded", settlementId: settlement.id });
 
     render(
@@ -148,7 +149,7 @@ describe("EventCard", () => {
   });
 
   it("remembers the do-not-ask choice made inside the dialog", async () => {
-    const settlement = makeSettlement({ toUserId: meId, fromUserId: otherId });
+    const settlement = makeSettlement({ toUserId: meId, fromKind: "user", fromId: otherId });
     const event = makeEvent({ kind: "settlement_recorded", settlementId: settlement.id });
 
     render(
@@ -177,7 +178,7 @@ describe("EventCard", () => {
   });
 
   it("opens confirmation dialog when Desfazer is clicked without invoking voidSettlement", async () => {
-    const settlement = makeSettlement({ toUserId: meId, fromUserId: otherId });
+    const settlement = makeSettlement({ toUserId: meId, fromKind: "user", fromId: otherId });
     const event = makeEvent({ kind: "settlement_recorded", settlementId: settlement.id });
 
     render(
@@ -201,7 +202,7 @@ describe("EventCard", () => {
   });
 
   it("dismisses confirmation with Escape without voiding the payment", async () => {
-    const settlement = makeSettlement({ toUserId: meId, fromUserId: otherId });
+    const settlement = makeSettlement({ toUserId: meId, fromKind: "user", fromId: otherId });
     const event = makeEvent({ kind: "settlement_recorded", settlementId: settlement.id });
 
     render(
@@ -227,7 +228,7 @@ describe("EventCard", () => {
 
   it("keeps confirmation available after a failed undo", async () => {
     mutations.voidSettlement.mockRejectedValueOnce(new Error("Falha na rede"));
-    const settlement = makeSettlement({ toUserId: meId, fromUserId: otherId });
+    const settlement = makeSettlement({ toUserId: meId, fromKind: "user", fromId: otherId });
     const event = makeEvent({ kind: "settlement_recorded", settlementId: settlement.id });
 
     render(
@@ -258,7 +259,7 @@ describe("EventCard", () => {
   });
 
   it("offers Desfazer to the payer as well", () => {
-    const settlement = makeSettlement({ toUserId: otherId, fromUserId: meId });
+    const settlement = makeSettlement({ toUserId: otherId, fromKind: "user", fromId: meId });
     const event = makeEvent({ kind: "settlement_recorded", settlementId: settlement.id });
 
     render(
@@ -323,13 +324,14 @@ describe("EventCard", () => {
   it("offers Ver pagamento to a third member who cannot undo", () => {
     const thirdId = "user-third";
     const settlementBetweenOthers = makeSettlement({
-      fromUserId: otherId,
+      fromKind: "user",
+      fromId: otherId,
       toUserId: thirdId,
     });
     const event = makeEvent({
       kind: "settlement_recorded",
       settlementId: settlementBetweenOthers.id,
-      payload: { amountCents: 5000, fromUserId: otherId, toUserId: thirdId },
+      payload: { amountCents: 5000, fromKind: "user", fromId: otherId, toUserId: thirdId },
     });
 
     render(
@@ -343,7 +345,8 @@ describe("EventCard", () => {
   it("opens the shared popover and keeps the event summary while the detail loads", async () => {
     const { refreshSettlement } = await import("@/lib/sync/refresh");
     const settlementBetweenOthers = makeSettlement({
-      fromUserId: otherId,
+      fromKind: "user",
+      fromId: otherId,
       toUserId: "user-third",
     });
     const event = makeEvent({
@@ -358,7 +361,7 @@ describe("EventCard", () => {
     fireEvent.click(screen.getByTestId("event-view-settlement"));
 
     await waitFor(() => {
-      expect(refreshSettlement).toHaveBeenCalledWith("set-1");
+      expect(refreshSettlement).toHaveBeenCalledWith("set-1", "g1");
     });
     expect(screen.getByTestId("settlement-detail-popover")).toBeInTheDocument();
     expect(screen.getByTestId("event-settlement-card")).toHaveTextContent("R$ 50,00");
@@ -391,5 +394,84 @@ describe("EventCard", () => {
     expect(screen.getByText("Bob Silva entrou no grupo")).toBeDefined();
     expect(screen.queryByTestId("event-settlement-card")).toBeNull();
     expect(screen.queryByTestId("event-expense-card")).toBeNull();
+  });
+
+  it("renders a guest payer's name through the name lookup", () => {
+    const settlement = makeSettlement({ fromKind: "guest", fromId: "guest-ana", toUserId: meId });
+    const event = makeEvent({
+      kind: "settlement_recorded",
+      settlementId: settlement.id,
+      subjectUserId: null,
+      payload: { amountCents: 5000, fromKind: "guest", fromId: "guest-ana", toUserId: meId },
+    });
+    const lookup = vi.fn((id: string) => (id === "guest-ana" ? "Ana Convidada" : nameOf(id)));
+
+    render(
+      <EventCard
+        event={event}
+        groupId="g1"
+        meId={meId}
+        settlement={settlement}
+        latestStatus={null}
+        nameOf={lookup}
+      />,
+    );
+
+    expect(lookup).toHaveBeenCalledWith("guest-ana");
+    expect(
+      within(screen.getByTestId("event-settlement-card")).getByText("Ana Convidada"),
+    ).toBeDefined();
+  });
+
+  it("offers Desfazer to a guest-origin settlement's creditor only", () => {
+    const creditorSettlement = makeSettlement({
+      fromKind: "guest",
+      fromId: "guest-ana",
+      toUserId: meId,
+    });
+    const creditorEvent = makeEvent({
+      kind: "settlement_recorded",
+      settlementId: creditorSettlement.id,
+      subjectUserId: null,
+      payload: { amountCents: 5000, fromKind: "guest", fromId: "guest-ana", toUserId: meId },
+    });
+    const { unmount } = render(
+      <EventCard
+        event={creditorEvent}
+        groupId="g1"
+        meId={meId}
+        settlement={creditorSettlement}
+        latestStatus={null}
+        nameOf={nameOf}
+      />,
+    );
+
+    expect(screen.getByTestId("event-undo-settlement")).toBeDefined();
+    unmount();
+
+    const thirdSettlement = makeSettlement({
+      fromKind: "guest",
+      fromId: "guest-ana",
+      toUserId: "user-third",
+    });
+    const thirdEvent = makeEvent({
+      kind: "settlement_recorded",
+      settlementId: thirdSettlement.id,
+      subjectUserId: null,
+      payload: { amountCents: 5000, fromKind: "guest", fromId: "guest-ana", toUserId: "user-third" },
+    });
+    render(
+      <EventCard
+        event={thirdEvent}
+        groupId="g1"
+        meId={meId}
+        settlement={thirdSettlement}
+        latestStatus={null}
+        nameOf={nameOf}
+      />,
+    );
+
+    expect(screen.queryByTestId("event-undo-settlement")).toBeNull();
+    expect(screen.getByTestId("event-view-settlement")).toBeDefined();
   });
 });

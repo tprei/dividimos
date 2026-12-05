@@ -148,6 +148,7 @@ function snapshot(overrides: SnapshotOverrides = {}): GroupSnapshot {
       ledgerVersion: 1,
       createdAt: "2026-01-01T00:00:00Z",
     },
+    dmState: "normal",
     dmCounterparty: null,
     members: [
       { groupId: "g1", userId: me.id, status: "accepted", invitedBy: null, acceptedAt: null, user: me },
@@ -166,6 +167,7 @@ function snapshot(overrides: SnapshotOverrides = {}): GroupSnapshot {
     pairwiseEdges: [],
     archivedAt: null,
     formerMembers: [],
+    formerGuests: [],
     financialHistorySharedAt: null,
   };
   return { ...base, ...overrides, group: { ...base.group, ...overrides.group } };
@@ -181,6 +183,7 @@ function invitedDmSnapshot(): GroupSnapshot {
       dmUserA: me.id,
       dmUserB: carol.id,
     },
+    dmState: "normal",
     dmCounterparty: carol,
     members: [
       { groupId: "g-dm", userId: me.id, status: "invited", invitedBy: carol.id, acceptedAt: null, user: me },
@@ -760,6 +763,7 @@ describe("DashboardContent", () => {
           { kind: "user", participantId: carol.id, netCents: 5000 },
         ],
         formerMembers: [carol],
+        formerGuests: [],
       }),
     ]);
     render(<DashboardContent />);

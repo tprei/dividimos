@@ -88,6 +88,7 @@ function makeSnapshot(overrides: Partial<GroupSnapshot> = {}): GroupSnapshot {
       ledgerVersion: 1,
       createdAt: "2026-01-01T00:00:00Z",
     },
+    dmState: "normal",
     dmCounterparty: null,
     members: [
       {
@@ -118,6 +119,7 @@ function makeSnapshot(overrides: Partial<GroupSnapshot> = {}): GroupSnapshot {
     expenseCount: 0,
     pairwiseEdges: [],
     archivedAt: null,
+    formerGuests: [],
     formerMembers: [],
     financialHistorySharedAt: null,
     ...overrides,

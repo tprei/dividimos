@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { GroupSettlementView } from "./group-settlement-view";
+import { LedgerError } from "@/lib/sync/errors";
 import { recordSettlement } from "@/lib/sync/mutations";
 import { useAppStore } from "@/stores/app-store";
 import type { GroupSnapshot, Me } from "@/types/ledger";
@@ -44,8 +45,6 @@ const me: Me = {
   avatarUrl: null,
   isBot: false,
   email: "tiago@example.com",
-  pixKeyType: null,
-  pixKeyHint: null,
   onboarded: true,
   notificationPreferences: {},
 };
@@ -81,6 +80,7 @@ function snapshot(overrides: Partial<GroupSnapshot> = {}): GroupSnapshot {
       ledgerVersion: 7,
       createdAt: "2026-01-01T00:00:00Z",
     },
+    dmState: "normal",
     dmCounterparty: null,
     members: [
       member("user-1", "tiago", "Tiago Silva"),
@@ -110,9 +110,26 @@ function snapshot(overrides: Partial<GroupSnapshot> = {}): GroupSnapshot {
     ],
     archivedAt: null,
     formerMembers: [],
+    formerGuests: [],
     financialHistorySharedAt: null,
     ...overrides,
   };
+}
+
+const guest = { id: "guest-1", displayName: "Bruno", expenseId: "e1" };
+
+function guestDebt(overrides: Partial<GroupSnapshot> = {}) {
+  return snapshot({
+    balances: [
+      { kind: "guest", participantId: guest.id, netCents: -4000 },
+      { kind: "user", participantId: "user-3", netCents: 4000 },
+    ],
+    guests: [guest],
+    pairwiseEdges: [
+      { fromKind: "guest", fromId: guest.id, toId: "user-3", amountCents: 4000 },
+    ],
+    ...overrides,
+  });
 }
 
 function seed(snapshotValue: GroupSnapshot, meId: string = me.id) {
@@ -120,6 +137,7 @@ function seed(snapshotValue: GroupSnapshot, meId: string = me.id) {
     hydrated: true,
     me: { ...me, id: meId },
     groups: { [groupId]: snapshotValue },
+    ledgerRead: { [groupId]: { kind: "ready", lastSeq: 1 } },
     groupOrder: [groupId],
   });
 }
@@ -250,32 +268,111 @@ describe("GroupSettlementView", () => {
     expect(within(row).queryByRole("button")).not.toBeInTheDocument();
   });
 
-  it("keeps guest debtor rows read-only", () => {
-    const guestSnapshot = snapshot({
-      members: [
-        member("user-3", "carlos", "Carlos Souza"),
-        member("user-4", "dan", "Dan Silva"),
-      ],
+  it("lets the accepted creditor record a partial receipt from the pinned guest", async () => {
+    const user = userEvent.setup();
+    const value = guestDebt();
+    seed(value, "user-3");
+    render(<GroupSettlementView groupId={groupId} snapshot={value} meId="user-3" />);
+
+    await user.click(screen.getByRole("button", { name: /^Recebi do convidado: Bruno/ }));
+    const sheet = screen.getByRole("dialog", { name: "Registrar recebimento" });
+    expect(within(sheet).getByText("Bruno")).toBeVisible();
+    expect(within(sheet).queryByRole("radiogroup")).not.toBeInTheDocument();
+
+    const amount = within(sheet).getByRole("textbox", { name: "Valor recebido" });
+    fireEvent.change(amount, { target: { value: "40,01" } });
+    expect(within(sheet).getByRole("button", { name: /^Registrar/ })).toBeDisabled();
+    fireEvent.change(amount, { target: { value: "12,34" } });
+    await user.click(within(sheet).getByRole("button", { name: /^Registrar/ }));
+
+    expect(recordSettlement).toHaveBeenCalledExactlyOnceWith({
+      groupId,
+      operationId: expect.any(String),
+      from: { kind: "guest", id: guest.id },
+      toUserId: "user-3",
+      amountCents: 1234,
+      allowOverpay: false,
+    });
+  });
+
+  it("withdraws the guest receipt action when the money read goes stale", () => {
+    const value = guestDebt();
+    seed(value, "user-3");
+    render(<GroupSettlementView groupId={groupId} snapshot={value} meId="user-3" />);
+    expect(screen.getByRole("button", { name: /^Recebi do convidado: Bruno/ })).toBeInTheDocument();
+
+    act(() => {
+      useAppStore.setState({ ledgerRead: { [groupId]: { kind: "stale", lastSeq: 1 } } });
+    });
+    expect(screen.queryByRole("button", { name: /^Recebi do convidado/ })).not.toBeInTheDocument();
+  });
+
+  it.each(["user-4", guest.id])("hides guest receipt actions from %s", (viewerId) => {
+    const value = guestDebt();
+    seed(value, viewerId);
+    render(<GroupSettlementView groupId={groupId} snapshot={value} meId={viewerId} />);
+
+    expect(screen.queryByRole("button", { name: /^Recebi do convidado/ })).not.toBeInTheDocument();
+  });
+
+  it("hides guest receipt actions from a creditor with a pending invitation", () => {
+    const value = guestDebt({
+      members: [member("user-3", "carlos", "Carlos Souza", "invited")],
+    });
+    seed(value, "user-3");
+    render(<GroupSettlementView groupId={groupId} snapshot={value} meId="user-3" />);
+
+    expect(screen.queryByRole("button", { name: /^Recebi do convidado/ })).not.toBeInTheDocument();
+  });
+
+  it("shows a former guest's frozen transfer and balance without an action", () => {
+    const value = guestDebt({ guests: [], formerGuests: [guest] });
+    seed(value, "user-3");
+    render(<GroupSettlementView groupId={groupId} snapshot={value} meId="user-3" />);
+
+    const row = document.getElementById("transfer-guest-1-user-3")!;
+    expect(within(row).getByText("Bruno")).toBeVisible();
+    expect(within(row).getByText("Saldo congelado")).toBeVisible();
+    expect(within(row).queryByRole("button")).not.toBeInTheDocument();
+    expect(screen.getByRole("img", { name: `Dívida de Bruno, saldo congelado: −R$${NBSP}40,00` })).toBeInTheDocument();
+  });
+
+  it("surfaces the claim refusal without falling back to the claimant's user account", async () => {
+    const user = userEvent.setup();
+    const value = guestDebt();
+    seed(value, "user-3");
+    vi.mocked(recordSettlement).mockRejectedValueOnce(new LedgerError("guest_claimed"));
+    const { rerender } = render(<GroupSettlementView groupId={groupId} snapshot={value} meId="user-3" />);
+    await user.click(screen.getByRole("button", { name: /^Recebi do convidado/ }));
+    await user.click(screen.getByRole("button", { name: "Quitar tudo" }));
+
+    await user.click(screen.getByRole("button", { name: /^Registrar/ }));
+
+    const refusal = "Esse convidado já foi vinculado a alguém do grupo.";
+    expect(await screen.findByRole("alert")).toHaveTextContent(refusal);
+
+    const claimed = guestDebt({
+      guests: [],
+      formerGuests: [guest],
       balances: [
-        { kind: "guest", participantId: "guest-1", netCents: -4000 },
+        { kind: "user", participantId: "user-4", netCents: -4000 },
         { kind: "user", participantId: "user-3", netCents: 4000 },
       ],
-      guests: [{ id: "guest-1", displayName: "Bruno", expenseId: "e1" }],
-      pairwiseEdges: [
-        { fromKind: "guest", fromId: "guest-1", toId: "user-3", amountCents: 4000 },
-      ],
+      pairwiseEdges: [{ fromKind: "user", fromId: "user-4", toId: "user-3", amountCents: 4000 }],
     });
-    seed(guestSnapshot, "user-3");
+    act(() => seed(claimed, "user-3"));
+    rerender(<GroupSettlementView groupId={groupId} snapshot={claimed} meId="user-3" />);
 
-    render(
-      <GroupSettlementView groupId={groupId} snapshot={guestSnapshot} meId="user-3" />,
-    );
-
-    const guestRow = document.getElementById("transfer-guest-1-user-3")!;
-    expect(within(guestRow).getByText("Bruno")).toBeInTheDocument();
-    expect(within(guestRow).queryByText("@bruno")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /^Cobrar/ })).not.toBeInTheDocument();
-    expect(screen.getByText("Combinar fora do app")).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent(refusal);
+    expect(screen.getByRole("button", { name: /^Registrar/ })).toBeDisabled();
+    expect(recordSettlement).toHaveBeenCalledExactlyOnceWith({
+      groupId,
+      operationId: expect.any(String),
+      from: { kind: "guest", id: guest.id },
+      toUserId: "user-3",
+      amountCents: 4000,
+      allowOverpay: false,
+    });
   });
 
   it("renders guest creditor rows as non-clickable 'Combinar fora do app'", () => {
@@ -301,6 +398,7 @@ describe("GroupSettlementView", () => {
     const guestRow = document.getElementById("transfer-user-3-guest-1")!;
     expect(within(guestRow).getByText("Bruno")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Pagar/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Recebi do convidado/ })).not.toBeInTheDocument();
     expect(screen.getByText("Combinar fora do app")).toBeInTheDocument();
   });
 
