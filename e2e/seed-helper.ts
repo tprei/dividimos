@@ -2,24 +2,9 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { SignJWT } from "jose";
 import type { ValidationResult } from "../src/lib/expense-money";
 import { allocateEvenly } from "../src/lib/expense-money";
-import {
-  decodeChatMessage,
-  decodeExpenseDetail,
-  decodeMutationAck,
-} from "../src/lib/ledger/decode";
 import { transfersFromBalances } from "../src/lib/ledger/transfers";
-import type {
-  BalanceRow,
-  ExpenseDetail,
-  ExpenseItemAssignmentPayload,
-  ExpenseItemPayload,
-  ExpensePayerPayload,
-  ExpensePayload,
-  ExpenseStatus,
-  ExpenseType,
-  ParticipantRef,
-  SettlementStatus,
-} from "../src/types/ledger";
+import type { BalanceRow, ExpenseDetail, ExpenseItemAssignmentPayload, ExpenseItemPayload, ExpensePayerPayload, ExpensePayload, ExpenseStatus, ExpenseType, ParticipantRef, SettlementStatus } from "../src/types/ledger";
+import { decodeChatMessage, decodeExpenseDetail, decodeMutationAck } from "../src/lib/ledger/decode";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -68,6 +53,7 @@ export interface CreateUserOptions {
   handle?: string;
   name?: string;
   pixKeyType?: "cpf" | "email" | "random";
+  pixKey?: string;
   onboarded?: boolean;
 }
 

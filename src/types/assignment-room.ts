@@ -19,8 +19,7 @@ import type {
  * Privacy invariants: participant views never carry internal user IDs, guest
  * redemption tokens, group IDs, or the receipt access key. Verified account
  * identity travels only in the host view's `participantRefs`; a plain
- * participant view is the snapshot alone. `currentBill` stays null until the
- * room finalizes.
+ * participant view is the snapshot alone.
  */
 
 export type AssignmentRoomStatus = "open" | "closed" | "finalized" | "cancelled";
@@ -197,6 +196,31 @@ export interface AssignmentRoomClaimer {
   avatarUrl: string | null;
 }
 
+interface AssignmentRoomSummaryHeader {
+  id: string;
+  groupId: string | null;
+  status: AssignmentRoomStatus;
+  revision: number;
+  host: UserProfile;
+  createdAt: string;
+  itemCount: number;
+  ownedItemCount: number;
+  expenseId: string | null;
+}
+
+export interface OpenedAssignmentRoomSummary extends AssignmentRoomSummaryHeader {
+  locked: false;
+  title: string;
+  occurredOn: string;
+  totalCents: number;
+  claimers: AssignmentRoomClaimer[];
+}
+
+/** Listed room whose key is absent on this device: its row stays, its contents stay sealed. */
+export interface LockedAssignmentRoomSummary extends AssignmentRoomSummaryHeader {
+  locked: true;
+}
+
 export interface AssignmentRoomSummary {
   id: string;
   groupId: string;
@@ -217,14 +241,14 @@ export interface OpenAssignmentRoom extends AssignmentRoomSummary {
   joined: boolean;
 }
 
-export interface HostedAssignmentRoom extends Omit<AssignmentRoomSummary, "groupId"> {
-  groupId: string | null;
-  groupName: string | null;
-}
-
 export type AssignmentRoomAccess = "none" | "joined" | "removed";
 
 export interface AssignmentRoomAccessEntry {
   roomId: string;
   access: AssignmentRoomAccess;
+}
+
+export interface HostedAssignmentRoom extends Omit<AssignmentRoomSummary, "groupId"> {
+  groupId: string | null;
+  groupName: string | null;
 }

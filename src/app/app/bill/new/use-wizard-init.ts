@@ -83,6 +83,11 @@ export function selectDraftForType(
   billStore.createExpense("", "itemized", undefined, pendingGroupId ?? undefined);
 }
 
+export interface EditBaseVersion {
+  expenseId: string;
+  versionNo: number;
+}
+
 export interface WizardInitInput {
   modes: WizardModes;
   me: Me | null;

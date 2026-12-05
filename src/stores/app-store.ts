@@ -3,7 +3,7 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { createIdbStorage } from "@/lib/idb-storage";
-import { getSupabaseStorageNamespace } from "@/lib/supabase/client";
+import { getSupabaseStorageNamespace } from "@/lib/supabase/storage-namespace";
 import { type LedgerErrorCode } from "@/lib/sync/errors";
 import type {
   AssignmentRoomExpenseMetadata,
@@ -13,40 +13,12 @@ import type {
   AssignmentRoomAccess,
   AssignmentRoomAccessEntry,
   AssignmentRoomSummary,
-  HostedAssignmentRoom,
   OpenAssignmentRoom,
 } from "@/types/assignment-room";
-import type {
-  Bootstrap,
-  ChargePage,
-  ExpensePage,
-  PageCursor,
-  ChatMessage,
-  ConversationReadWatermark,
-  ExpenseDetail,
-  ExpenseSummary,
-  GroupEvent,
-  GroupSnapshot,
-  Me,
-  Settlement,
-  SharedSpending,
-  Transfer,
-  UserProfile,
-  VendorCharge,
-} from "@/types/ledger";
-import {
-  appendPage,
-  computeGroupOrder,
-  type ConversationMerge,
-  conversationState,
-  listFromSeed,
-  mergeActivity,
-  mergeConversation,
-  renameDetail,
-  renameInLists,
-  summaryFromDetail,
-  upsertSummaries,
-} from "./app-store-merge";
+import type { ChargePage, ExpensePage, PageCursor, ChatMessage, ConversationReadWatermark, ExpenseDetail, ExpenseSummary, GroupEvent, GroupSnapshot, Me, Settlement, SharedSpending, Transfer, UserProfile, VendorCharge } from "@/types/ledger";
+import { appendPage, computeGroupOrder, type ConversationMerge, conversationState, listFromSeed, mergeActivity, mergeConversation, renameDetail, renameInLists, summaryFromDetail, upsertSummaries } from "./app-store-merge";
+import type { HostedAssignmentRoom } from "@/types/assignment-room";
+import type { Bootstrap } from "@/types/ledger";
 
 const STORAGE_NAMESPACE = getSupabaseStorageNamespace();
 
@@ -254,28 +226,6 @@ function isHostedStatus(status: AssignmentRoomSummary["status"]): boolean {
   return status === "open" || status === "closed";
 }
 
-function hostedFromSummary(
-  summary: AssignmentRoomSummary,
-  groupName: string | null,
-): HostedAssignmentRoom {
-  return {
-    id: summary.id,
-    groupId: summary.groupId,
-    groupName,
-    status: summary.status,
-    revision: summary.revision,
-    title: summary.title,
-    occurredOn: summary.occurredOn,
-    totalCents: summary.totalCents,
-    host: summary.host,
-    createdAt: summary.createdAt,
-    itemCount: summary.itemCount,
-    ownedItemCount: summary.ownedItemCount,
-    claimers: summary.claimers,
-    expenseId: summary.expenseId,
-  };
-}
-
 function patchHostedRoom(
   rooms: HostedAssignmentRoom[],
   summary: AssignmentRoomSummary,
@@ -361,21 +311,6 @@ function normalizeExpenseList(value: unknown): ExpenseListState {
     cursor: normalizeCursor(record.cursor ?? record.oldestCursor),
     complete,
     total,
-  };
-}
-
-
-function normalizeConversationReconcile(value: unknown): ConversationReconcileState {
-  const record =
-    value !== null && typeof value === "object" && !Array.isArray(value)
-      ? (value as Record<string, unknown>)
-      : null;
-  return {
-    status: "idle",
-    readableThroughMessageId:
-      record !== null && typeof record.readableThroughMessageId === "string"
-        ? record.readableThroughMessageId
-        : null,
   };
 }
 
@@ -1203,4 +1138,41 @@ export const useAppStore = create<AppState>()(
     },
   ),
 );
+
+function hostedFromSummary(
+  summary: AssignmentRoomSummary,
+  groupName: string | null,
+): HostedAssignmentRoom {
+  return {
+    id: summary.id,
+    groupId: summary.groupId,
+    groupName,
+    status: summary.status,
+    revision: summary.revision,
+    title: summary.title,
+    occurredOn: summary.occurredOn,
+    totalCents: summary.totalCents,
+    host: summary.host,
+    createdAt: summary.createdAt,
+    itemCount: summary.itemCount,
+    ownedItemCount: summary.ownedItemCount,
+    claimers: summary.claimers,
+    expenseId: summary.expenseId,
+  };
+}
+
+
+function normalizeConversationReconcile(value: unknown): ConversationReconcileState {
+  const record =
+    value !== null && typeof value === "object" && !Array.isArray(value)
+      ? (value as Record<string, unknown>)
+      : null;
+  return {
+    status: "idle",
+    readableThroughMessageId:
+      record !== null && typeof record.readableThroughMessageId === "string"
+        ? record.readableThroughMessageId
+        : null,
+  };
+}
 

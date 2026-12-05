@@ -1,60 +1,11 @@
 import type { ValidationResult } from "@/lib/expense-money";
-import type {
-  BalanceRow,
-  ChatMessage,
-  ChatLastMessage,
-  PageCursor,
-  Conversation,
-  ConversationReadWatermark,
-  EventKind,
-  ChargePage,
-  ExpensePage,
-  Group,
-  GroupGuest,
-  GroupEvent,
-  GroupKind,
-  GroupMember,
-  GuestClaimResolution,
-  GuestClaimStatus,
-  InviteLink,
-  InvitePreview,
-  Me,
-  MemberStatus,
-  MutationAck,
-  NotificationCategory,
-  ParticipantKind,
-  PixKeyType,
-  Settlement,
-  SettlementStatus,
-  Transfer,
-  UserProfile,
-  VendorCharge,
-  VendorChargeStatus,
-  WireBootstrap,
-  WireGroupSnapshot,
-  WireIssue,
-} from "@/types/ledger";
-import {
-  arrayOf,
-  bool,
-  decodeExpenseSummaries,
-  decodeExpenseSummary,
-  decodeUserProfile,
-  exactKeys,
-  fail,
-  id,
-  int,
-  isRecord,
-  nullableId,
-  nullableInt,
-  nullableStr,
-  ok,
-  oneOf,
-  str,
-} from "./decode-expense";
+import type { PageCursor, ConversationReadWatermark, EventKind, GroupEvent, GroupKind, GroupMember, InviteLink, InvitePreview, Me, MemberStatus, MutationAck, NotificationCategory, WireIssue } from "@/types/ledger";
+import { arrayOf, bool, decodeUserProfile, exactKeys, fail, id, int, isRecord, nullableId, nullableInt, nullableStr, ok, oneOf, str } from "./decode-expense";
 import type { Path } from "./decode-expense";
-import { decodeAssignmentRoomSummary } from "./decode-assignment-room";
 import type { AssignmentRoomAccess } from "@/types/assignment-room";
+import type { BalanceRow, ChatMessage, ChatLastMessage, Conversation, ChargePage, ExpensePage, Group, GroupGuest, GuestClaimResolution, GuestClaimStatus, ParticipantKind, PixKeyType, Settlement, SettlementStatus, Transfer, UserProfile, VendorCharge, VendorChargeStatus, WireBootstrap, WireGroupSnapshot } from "@/types/ledger";
+import { decodeExpenseSummaries, decodeExpenseSummary } from "./decode-expense";
+import { decodeAssignmentRoomSummary } from "./decode-assignment-room";
 
 export type { Path };
 export type { WireIssue };
@@ -67,7 +18,6 @@ export {
   decodeUserProfileOrNull,
 } from "./decode-expense";
 
-const PIX_KEY_TYPES: readonly PixKeyType[] = ["cpf", "email", "phone", "random"];
 const NOTIFICATION_CATEGORIES: readonly NotificationCategory[] = [
   "expenses",
   "settlements",
@@ -77,11 +27,6 @@ const NOTIFICATION_CATEGORIES: readonly NotificationCategory[] = [
 ];
 const GROUP_KINDS: readonly GroupKind[] = ["group", "dm"];
 const MEMBER_STATUSES: readonly MemberStatus[] = ["invited", "accepted"];
-const PARTICIPANT_KINDS: readonly ParticipantKind[] = ["user", "guest"];
-const SETTLEMENT_STATUSES: readonly SettlementStatus[] = [
-  "confirmed",
-  "voided",
-];
 const EVENT_KINDS: readonly EventKind[] = [
   "expense_created",
   "expense_edited",
@@ -96,15 +41,6 @@ const EVENT_KINDS: readonly EventKind[] = [
   "guest_claimed",
   "assignment_room_opened",
   "nudge",
-];
-const GUEST_CLAIM_STATUSES: readonly GuestClaimStatus[] = [
-  "ready",
-  "already_claimed",
-  "not_found",
-];
-const VENDOR_CHARGE_STATUSES: readonly VendorChargeStatus[] = [
-  "pending",
-  "received",
 ];
 
 const ME_KEYS = [
@@ -278,6 +214,225 @@ function decodeGroupMember(
   });
 }
 
+const GROUP_EVENT_OPTIONAL_KEYS = ["assignmentRoom", "assignmentRoomAccess"] as const;
+const ROOM_ACCESS: readonly AssignmentRoomAccess[] = ["none", "joined", "removed"];
+
+const MUTATION_ACK_REQUIRED_KEYS = ["groupId", "ledgerVersion", "eventId"] as const;
+const MUTATION_ACK_ALL_KEYS = [
+  "groupId",
+  "ledgerVersion",
+  "eventId",
+  "expenseId",
+  "versionNo",
+  "settlementId",
+  "created",
+] as const;
+
+export function decodeMutationAck(
+  raw: unknown,
+  path: Path = [],
+): ValidationResult<MutationAck, WireIssue> {
+  if (!isRecord(raw)) return fail(path);
+  for (let i = 0; i < MUTATION_ACK_REQUIRED_KEYS.length; i++) {
+    if (!(MUTATION_ACK_REQUIRED_KEYS[i] in raw)) {
+      return fail([...path, MUTATION_ACK_REQUIRED_KEYS[i]]);
+    }
+  }
+  const keys = Object.keys(raw);
+  for (let i = 0; i < keys.length; i++) {
+    if (!MUTATION_ACK_ALL_KEYS.includes(keys[i] as (typeof MUTATION_ACK_ALL_KEYS)[number])) {
+      return fail([...path, keys[i]]);
+    }
+  }
+
+  const gid = id(raw.groupId, [...path, "groupId"]);
+  if (!gid.ok) return gid;
+  const lv = int(raw.ledgerVersion, [...path, "ledgerVersion"]);
+  if (!lv.ok) return lv;
+  const eid = nullableInt(raw.eventId, [...path, "eventId"]);
+  if (!eid.ok) return eid;
+
+  const result: MutationAck = {
+    groupId: gid.value,
+    ledgerVersion: lv.value,
+    eventId: eid.value,
+  };
+
+  if ("expenseId" in raw && raw.expenseId !== undefined) {
+    const expId = id(raw.expenseId, [...path, "expenseId"]);
+    if (!expId.ok) return expId;
+    result.expenseId = expId.value;
+  }
+  if ("versionNo" in raw && raw.versionNo !== undefined) {
+    const vn = int(raw.versionNo, [...path, "versionNo"]);
+    if (!vn.ok) return vn;
+    result.versionNo = vn.value;
+  }
+  if ("settlementId" in raw && raw.settlementId !== undefined) {
+    const sid = id(raw.settlementId, [...path, "settlementId"]);
+    if (!sid.ok) return sid;
+    result.settlementId = sid.value;
+  }
+  if ("created" in raw && raw.created !== undefined) {
+    const cr = bool(raw.created, [...path, "created"]);
+    if (!cr.ok) return cr;
+    result.created = cr.value;
+  }
+
+  return ok(result);
+}
+
+const INVITE_LINK_KEYS = ["groupId", "token", "expiresAt", "maxUses"] as const;
+
+export function decodeInviteLink(
+  raw: unknown,
+  path: Path = [],
+): ValidationResult<InviteLink, WireIssue> {
+  if (!isRecord(raw)) return fail(path);
+  const k = exactKeys(raw, INVITE_LINK_KEYS, path);
+  if (!k.ok) return k;
+
+  const gid = id(raw.groupId, [...path, "groupId"]);
+  if (!gid.ok) return gid;
+  const token = id(raw.token, [...path, "token"]);
+  if (!token.ok) return token;
+  const exp = nullableStr(raw.expiresAt, [...path, "expiresAt"]);
+  if (!exp.ok) return exp;
+  const mu = nullableInt(raw.maxUses, [...path, "maxUses"]);
+  if (!mu.ok) return mu;
+
+  return ok({
+    groupId: gid.value,
+    token: token.value,
+    expiresAt: exp.value,
+    maxUses: mu.value,
+  });
+}
+
+const INVITE_PREVIEW_KEYS = [
+  "groupName",
+  "memberCount",
+  "creatorName",
+  "valid",
+] as const;
+
+export function decodeInvitePreview(
+  raw: unknown,
+  path: Path = [],
+): ValidationResult<InvitePreview, WireIssue> {
+  if (!isRecord(raw)) return fail(path);
+  const k = exactKeys(raw, INVITE_PREVIEW_KEYS, path);
+  if (!k.ok) return k;
+
+  const gn = nullableStr(raw.groupName, [...path, "groupName"]);
+  if (!gn.ok) return gn;
+  const mc = nullableInt(raw.memberCount, [...path, "memberCount"]);
+  if (!mc.ok) return mc;
+  const cn = nullableStr(raw.creatorName, [...path, "creatorName"]);
+  if (!cn.ok) return cn;
+  const v = bool(raw.valid, [...path, "valid"]);
+  if (!v.ok) return v;
+
+  return ok({
+    groupName: gn.value,
+    memberCount: mc.value,
+    creatorName: cn.value,
+    valid: v.value,
+  });
+}
+
+const CONVERSATION_KEYS = [
+  "messages",
+  "messageCursor",
+  "messagesComplete",
+  "events",
+  "eventCursor",
+  "eventsComplete",
+  "readWatermark",
+] as const;
+const CURSOR_KEYS = ["createdAt", "id"] as const;
+
+const READ_WATERMARK_KEYS = ["lastReadAt", "lastReadMessageId"] as const;
+
+/**
+ * Cursors are compared against PostgreSQL `(created_at, id)` tuples, so the
+ * timestamp must survive the round trip at full microsecond precision.
+ * Date-based parsing truncates to milliseconds and would skip or repeat rows
+ * sharing a millisecond, so this normalizes the text instead.
+ */
+export function canonicalizeTimestamp(
+  raw: unknown,
+  path: Path,
+): ValidationResult<string, WireIssue> {
+  if (typeof raw !== "string") return fail(path);
+  const match =
+    /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}:\d{2})(?:\.(\d+))?(Z|[+-]\d{2}(?::?\d{2})?)$/.exec(raw);
+  if (!match) return fail(path);
+
+  const [, date, time, fraction = "", zone] = match;
+  if (fraction.length > 6) return fail(path);
+  if (zone !== "Z" && !/^[+-]00(?::?00)?$/.test(zone)) return fail(path);
+
+  return ok(`${date}T${time}.${fraction.padEnd(6, "0")}Z`);
+}
+
+function decodePageCursor(
+  raw: unknown,
+  path: Path,
+  decodeId: (value: unknown, idPath: Path) => ValidationResult<string, WireIssue>,
+): ValidationResult<PageCursor | null, WireIssue> {
+  if (raw === null) return ok(null);
+  if (!isRecord(raw)) return fail(path);
+  const k = exactKeys(raw, CURSOR_KEYS, path);
+  if (!k.ok) return k;
+
+  const createdAt = canonicalizeTimestamp(raw.createdAt, [...path, "createdAt"]);
+  if (!createdAt.ok) return createdAt;
+  const cursorId = decodeId(raw.id, [...path, "id"]);
+  if (!cursorId.ok) return cursorId;
+
+  return ok({ createdAt: createdAt.value, id: cursorId.value });
+}
+
+/** Event ids are PostgreSQL bigints; JSON delivers them as numbers. */
+function eventCursorId(raw: unknown, path: Path): ValidationResult<string, WireIssue> {
+  if (typeof raw !== "number" || !Number.isSafeInteger(raw) || raw < 1) return fail(path);
+  return ok(String(raw));
+}
+
+function decodeReadWatermark(
+  raw: unknown,
+  path: Path,
+): ValidationResult<ConversationReadWatermark | null, WireIssue> {
+  if (raw === null) return ok(null);
+  if (!isRecord(raw)) return fail(path);
+  const k = exactKeys(raw, READ_WATERMARK_KEYS, path);
+  if (!k.ok) return k;
+
+  const lastReadAt = canonicalizeTimestamp(raw.lastReadAt, [...path, "lastReadAt"]);
+  if (!lastReadAt.ok) return lastReadAt;
+  const lastReadMessageId = id(raw.lastReadMessageId, [...path, "lastReadMessageId"]);
+  if (!lastReadMessageId.ok) return lastReadMessageId;
+
+  return ok({ lastReadAt: lastReadAt.value, lastReadMessageId: lastReadMessageId.value });
+}
+
+const PIX_KEY_TYPES: readonly PixKeyType[] = ["cpf", "email", "phone", "random"];
+const PARTICIPANT_KINDS: readonly ParticipantKind[] = ["user", "guest"];
+const SETTLEMENT_STATUSES: readonly SettlementStatus[] = [
+  "confirmed",
+  "voided",
+];
+const GUEST_CLAIM_STATUSES: readonly GuestClaimStatus[] = [
+  "ready",
+  "already_claimed",
+  "not_found",
+];
+const VENDOR_CHARGE_STATUSES: readonly VendorChargeStatus[] = [
+  "pending",
+  "received",
+];
+
 const BALANCE_ROW_KEYS = ["kind", "participantId", "netCents"] as const;
 
 function decodeBalanceRow(
@@ -402,9 +557,6 @@ const GROUP_EVENT_KEYS = [
   "actor",
   "expenseTitle",
 ] as const;
-
-const GROUP_EVENT_OPTIONAL_KEYS = ["assignmentRoom", "assignmentRoomAccess"] as const;
-const ROOM_ACCESS: readonly AssignmentRoomAccess[] = ["none", "joined", "removed"];
 
 export function decodeGroupEvent(
   raw: unknown,
@@ -733,130 +885,6 @@ export function decodeBootstrap(
   });
 }
 
-const MUTATION_ACK_REQUIRED_KEYS = ["groupId", "ledgerVersion", "eventId"] as const;
-const MUTATION_ACK_ALL_KEYS = [
-  "groupId",
-  "ledgerVersion",
-  "eventId",
-  "expenseId",
-  "versionNo",
-  "settlementId",
-  "created",
-] as const;
-
-export function decodeMutationAck(
-  raw: unknown,
-  path: Path = [],
-): ValidationResult<MutationAck, WireIssue> {
-  if (!isRecord(raw)) return fail(path);
-  for (let i = 0; i < MUTATION_ACK_REQUIRED_KEYS.length; i++) {
-    if (!(MUTATION_ACK_REQUIRED_KEYS[i] in raw)) {
-      return fail([...path, MUTATION_ACK_REQUIRED_KEYS[i]]);
-    }
-  }
-  const keys = Object.keys(raw);
-  for (let i = 0; i < keys.length; i++) {
-    if (!MUTATION_ACK_ALL_KEYS.includes(keys[i] as (typeof MUTATION_ACK_ALL_KEYS)[number])) {
-      return fail([...path, keys[i]]);
-    }
-  }
-
-  const gid = id(raw.groupId, [...path, "groupId"]);
-  if (!gid.ok) return gid;
-  const lv = int(raw.ledgerVersion, [...path, "ledgerVersion"]);
-  if (!lv.ok) return lv;
-  const eid = nullableInt(raw.eventId, [...path, "eventId"]);
-  if (!eid.ok) return eid;
-
-  const result: MutationAck = {
-    groupId: gid.value,
-    ledgerVersion: lv.value,
-    eventId: eid.value,
-  };
-
-  if ("expenseId" in raw && raw.expenseId !== undefined) {
-    const expId = id(raw.expenseId, [...path, "expenseId"]);
-    if (!expId.ok) return expId;
-    result.expenseId = expId.value;
-  }
-  if ("versionNo" in raw && raw.versionNo !== undefined) {
-    const vn = int(raw.versionNo, [...path, "versionNo"]);
-    if (!vn.ok) return vn;
-    result.versionNo = vn.value;
-  }
-  if ("settlementId" in raw && raw.settlementId !== undefined) {
-    const sid = id(raw.settlementId, [...path, "settlementId"]);
-    if (!sid.ok) return sid;
-    result.settlementId = sid.value;
-  }
-  if ("created" in raw && raw.created !== undefined) {
-    const cr = bool(raw.created, [...path, "created"]);
-    if (!cr.ok) return cr;
-    result.created = cr.value;
-  }
-
-  return ok(result);
-}
-
-const INVITE_LINK_KEYS = ["groupId", "token", "expiresAt", "maxUses"] as const;
-
-export function decodeInviteLink(
-  raw: unknown,
-  path: Path = [],
-): ValidationResult<InviteLink, WireIssue> {
-  if (!isRecord(raw)) return fail(path);
-  const k = exactKeys(raw, INVITE_LINK_KEYS, path);
-  if (!k.ok) return k;
-
-  const gid = id(raw.groupId, [...path, "groupId"]);
-  if (!gid.ok) return gid;
-  const token = id(raw.token, [...path, "token"]);
-  if (!token.ok) return token;
-  const exp = nullableStr(raw.expiresAt, [...path, "expiresAt"]);
-  if (!exp.ok) return exp;
-  const mu = nullableInt(raw.maxUses, [...path, "maxUses"]);
-  if (!mu.ok) return mu;
-
-  return ok({
-    groupId: gid.value,
-    token: token.value,
-    expiresAt: exp.value,
-    maxUses: mu.value,
-  });
-}
-
-const INVITE_PREVIEW_KEYS = [
-  "groupName",
-  "memberCount",
-  "creatorName",
-  "valid",
-] as const;
-
-export function decodeInvitePreview(
-  raw: unknown,
-  path: Path = [],
-): ValidationResult<InvitePreview, WireIssue> {
-  if (!isRecord(raw)) return fail(path);
-  const k = exactKeys(raw, INVITE_PREVIEW_KEYS, path);
-  if (!k.ok) return k;
-
-  const gn = nullableStr(raw.groupName, [...path, "groupName"]);
-  if (!gn.ok) return gn;
-  const mc = nullableInt(raw.memberCount, [...path, "memberCount"]);
-  if (!mc.ok) return mc;
-  const cn = nullableStr(raw.creatorName, [...path, "creatorName"]);
-  if (!cn.ok) return cn;
-  const v = bool(raw.valid, [...path, "valid"]);
-  if (!v.ok) return v;
-
-  return ok({
-    groupName: gn.value,
-    memberCount: mc.value,
-    creatorName: cn.value,
-    valid: v.value,
-  });
-}
-
 const GUEST_CLAIM_RESOLUTION_KEYS = [
   "guestId",
   "displayName",
@@ -947,17 +975,6 @@ export function decodeVendorCharges(
 ): ValidationResult<VendorCharge[], WireIssue> {
   return arrayOf(raw, path, decodeVendorCharge);
 }
-
-const CONVERSATION_KEYS = [
-  "messages",
-  "messageCursor",
-  "messagesComplete",
-  "events",
-  "eventCursor",
-  "eventsComplete",
-  "readWatermark",
-] as const;
-const CURSOR_KEYS = ["createdAt", "id"] as const;
 const EXPENSE_PAGE_KEYS = ["expenses", "nextCursor", "complete", "total"] as const;
 const CHARGE_PAGE_KEYS = [
   "charges",
@@ -1024,70 +1041,6 @@ export function decodeExpensePage(
     complete: complete.value,
     total: total.value,
   });
-}
-const READ_WATERMARK_KEYS = ["lastReadAt", "lastReadMessageId"] as const;
-
-/**
- * Cursors are compared against PostgreSQL `(created_at, id)` tuples, so the
- * timestamp must survive the round trip at full microsecond precision.
- * Date-based parsing truncates to milliseconds and would skip or repeat rows
- * sharing a millisecond, so this normalizes the text instead.
- */
-function canonicalizeTimestamp(
-  raw: unknown,
-  path: Path,
-): ValidationResult<string, WireIssue> {
-  if (typeof raw !== "string") return fail(path);
-  const match =
-    /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}:\d{2})(?:\.(\d+))?(Z|[+-]\d{2}(?::?\d{2})?)$/.exec(raw);
-  if (!match) return fail(path);
-
-  const [, date, time, fraction = "", zone] = match;
-  if (fraction.length > 6) return fail(path);
-  if (zone !== "Z" && !/^[+-]00(?::?00)?$/.test(zone)) return fail(path);
-
-  return ok(`${date}T${time}.${fraction.padEnd(6, "0")}Z`);
-}
-
-function decodePageCursor(
-  raw: unknown,
-  path: Path,
-  decodeId: (value: unknown, idPath: Path) => ValidationResult<string, WireIssue>,
-): ValidationResult<PageCursor | null, WireIssue> {
-  if (raw === null) return ok(null);
-  if (!isRecord(raw)) return fail(path);
-  const k = exactKeys(raw, CURSOR_KEYS, path);
-  if (!k.ok) return k;
-
-  const createdAt = canonicalizeTimestamp(raw.createdAt, [...path, "createdAt"]);
-  if (!createdAt.ok) return createdAt;
-  const cursorId = decodeId(raw.id, [...path, "id"]);
-  if (!cursorId.ok) return cursorId;
-
-  return ok({ createdAt: createdAt.value, id: cursorId.value });
-}
-
-/** Event ids are PostgreSQL bigints; JSON delivers them as numbers. */
-function eventCursorId(raw: unknown, path: Path): ValidationResult<string, WireIssue> {
-  if (typeof raw !== "number" || !Number.isSafeInteger(raw) || raw < 1) return fail(path);
-  return ok(String(raw));
-}
-
-function decodeReadWatermark(
-  raw: unknown,
-  path: Path,
-): ValidationResult<ConversationReadWatermark | null, WireIssue> {
-  if (raw === null) return ok(null);
-  if (!isRecord(raw)) return fail(path);
-  const k = exactKeys(raw, READ_WATERMARK_KEYS, path);
-  if (!k.ok) return k;
-
-  const lastReadAt = canonicalizeTimestamp(raw.lastReadAt, [...path, "lastReadAt"]);
-  if (!lastReadAt.ok) return lastReadAt;
-  const lastReadMessageId = id(raw.lastReadMessageId, [...path, "lastReadMessageId"]);
-  if (!lastReadMessageId.ok) return lastReadMessageId;
-
-  return ok({ lastReadAt: lastReadAt.value, lastReadMessageId: lastReadMessageId.value });
 }
 
 export function decodeConversation(

@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { encryptPixKey as encrypt, hashEndpoint } from "@/lib/crypto";
+import { hashEndpoint } from "@/lib/crypto";
 import { enforceRateLimit } from "@/lib/rate-limit";
 import { AppError } from "@/lib/errors";
 import { validateWebSubscription } from "@/lib/push/validate-endpoint";
+import { encryptPixKey as encrypt } from "@/lib/crypto";
 
 type SubscribeBody = Record<string, unknown>;
 

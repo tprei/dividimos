@@ -2,7 +2,7 @@
 
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
-import { getSupabaseStorageNamespace } from "@/lib/supabase/client";
+import { getSupabaseStorageNamespace } from "@/lib/supabase/storage-namespace";
 import { allocateByBasisPoints, allocateByWeights, allocateEvenly, computeServiceFeeCents } from "@/lib/expense-money";
 import type { ExpenseAllocationIssue } from "@/lib/expense-money";
 import { recomputeDivisionShares } from "@/lib/item-division";
@@ -17,7 +17,7 @@ import type {
   SplitType,
   User,
 } from "@/types";
-import type { ExpenseDetail, GroupMember, UserProfile } from "@/types/ledger";
+import type { ExpenseDetail, ExpenseHeader, ExpensePayload, GroupMember, UserProfile } from "@/types/ledger";
 
 const STORAGE_NAMESPACE = getSupabaseStorageNamespace();
 
@@ -49,6 +49,14 @@ export interface Guest {
   phone?: string;
   /** Persisted guest UUID when loaded from server; null for locally-created guests. */
   remoteId: string | null;
+}
+
+export interface WizardCreate {
+  header: ExpenseHeader;
+  payload: ExpensePayload;
+  target:
+    | { kind: "existing"; groupId: string }
+    | { kind: "create"; groupId: string; ownerId: string; groupName: string; memberIds: string[] };
 }
 
 export interface ExpenseState {

@@ -1,16 +1,8 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { decryptPixKey as decrypt } from "@/lib/crypto";
 import { sendPushNotification, type PushPayload } from "./web-push";
 import { sendFcmNotification, isFcmConfigured } from "./fcm";
-
-/**
- * Decrypt a push subscription stored in the DB.
- * Push subscriptions are encrypted with the same AES-256-GCM scheme as Pix keys.
- */
-function decryptSubscription(encrypted: string): string {
-  return decrypt(encrypted);
-}
+import { decryptPixKey as decrypt } from "@/lib/crypto";
 
 type SubscriptionChannel = "web" | "fcm";
 
@@ -95,4 +87,12 @@ export async function notifyUser(
   }
 
   return { sent, cleaned, failed };
+}
+
+/**
+ * Decrypt a push subscription stored in the DB.
+ * Push subscriptions are encrypted with the same AES-256-GCM scheme as Pix keys.
+ */
+function decryptSubscription(encrypted: string): string {
+  return decrypt(encrypted);
 }

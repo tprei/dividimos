@@ -11,11 +11,19 @@ interface LoginAsOptions {
   navigate?: boolean;
 }
 
+interface SessionOptions {
+  installAccountKeys?: boolean;
+  connection?: { baseUrl: string; supabaseUrl: string };
+}
+
 export interface SyntheticFixtures {
   adminClient: SupabaseClient;
   seed: SeedHelper;
   loginAs: (user: SeededUser, options?: LoginAsOptions) => Promise<void>;
-  newSession: (user: SeededUser) => Promise<{ context: BrowserContext; page: Page }>;
+  newSession: (
+    user: SeededUser,
+    options?: SessionOptions,
+  ) => Promise<{ context: BrowserContext; page: Page }>;
 }
 
 // ---------------------------------------------------------------------------

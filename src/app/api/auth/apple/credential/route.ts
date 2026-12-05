@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { encryptPixKey as encryptToken } from "@/lib/crypto";
 import { enforceRateLimit } from "@/lib/rate-limit";
 import { AppError } from "@/lib/errors";
 import {
@@ -11,6 +10,7 @@ import {
   revokeAppleAuthorization,
 } from "@/lib/apple-sign-in";
 import type { AppleCredentialResponse } from "@/lib/apple-credential";
+import { encryptPixKey as encryptToken } from "@/lib/crypto";
 
 // Apple authorization codes are short URL-safe strings; the ceiling only
 // exists so abuse never reaches Apple or the database.
