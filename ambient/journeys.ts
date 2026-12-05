@@ -1,7 +1,7 @@
 import type { SeededUser } from "../e2e/seed-helper";
 import { formatBRL } from "../src/lib/currency";
 import { type EpisodePlan, factsAfter, planEpisode, type WalkAction } from "../src/lib/ledger/walk";
-import { type Troupe } from "./bots";
+import { JOURNEY_GROUP_PREFIX, type Troupe } from "./bots";
 import { firstName, note } from "./diary";
 import { createHash } from "node:crypto";
 import { decodeGroupSnapshot } from "../src/lib/ledger/decode";
@@ -50,10 +50,6 @@ export function journeyUuid(groupId: string, seed: number, key: string): string 
   ].join("-");
 }
 
-/**
- * The seed is the run id when GitHub provides one, so the journey a run took
- * is recoverable from the run page alone, and a random one locally.
- */
 export function seedForRun(
   env: Readonly<Record<string, string | undefined>> = process.env,
 ): number {
@@ -175,23 +171,6 @@ export async function startJourney(troupe: Troupe, seed: number): Promise<Journe
   }
   return journey;
 }
-
-/**
- * Journeys: one self-contained episode per ambient run.
- *
- * A run picks a journey group, plans a seeded journey with the in-memory
- * walker, executes it through the same RPCs a phone would call, and checks
- * production against the model after every single write. The episode ends by
- * settling every balance back to zero, so the group is clean for the next
- * one and "reset" means something even though production can never forget:
- * delete_group refuses any group that carries financial history.
- *
- * Groups cycle through a small pool instead of accumulating. A new one is
- * created only while the pool is short, which still exercises create_group
- * and accept_invitation from time to time.
- */
-
-const JOURNEY_GROUP_PREFIX = "Jornada dos bots";
 const JOURNEY_POOL_SIZE = 4;
 // Episodes never remove what they wrote, so a reused group is trimmed back
 // to this many active expenses before each one. Settlements still

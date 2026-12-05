@@ -8,19 +8,13 @@ import {
 } from "../src/lib/ledger/model";
 import type { ExpensePayload, ExpenseType, ParticipantRef } from "../src/types/ledger";
 import type { ExpenseHeader } from "../src/types/ledger";
-import { type Troupe } from "./bots";
+import { TRIP_GROUP_PREFIX, type Troupe } from "./bots";
 import { firstName, note } from "./diary";
 import { createHash } from "node:crypto";
 import { decodeGroupSnapshot } from "../src/lib/ledger/decode";
 import { projectPairwiseEdges } from "../src/lib/ledger/model";
 
-// Trip start and trip settled always get a line; this caps the per-step
-// facts so the board's diary keeps room for the rest of the run.
 const DIARY_NOTES_PER_RUN = 2;
-
-// PostgREST cuts a response off at max_rows without an error, so every
-// full-table read pages with an exact count and stops only once it has
-// seen that many rows.
 const PAGE_SIZE = 1000;
 export interface PagedRead<T> {
   data: T[] | null;
@@ -359,12 +353,6 @@ function closeSettlementCount(ctx: TripModelContext): number {
   return count;
 }
 
-/**
- * Index of the last step that left durable evidence behind. A delete and a
- * restore leave none once they cancel out (restore_expense clears
- * deleted_at), so progress past them is read from the steps that do: a
- * created expense, an edit's version bump, a settlement, a void.
- */
 function durableIndex(ctx: TripModelContext, trip: Trip): number {
   let last = -1;
   trip.steps.forEach((step, index) => {
@@ -374,10 +362,14 @@ function durableIndex(ctx: TripModelContext, trip: Trip): number {
           last = index;
         }
         break;
-      case "edit": {
-        const clientId = factId(ctx.groupId, step.targetKey);
-        const target = ctx.state.expenses.find((e) => e.clientId === clientId);
-        if (target && target.versionNo > 1) last = index;
+      case "edit":
+      case "delete":
+      case "restore": {
+        const target = ctx.state.expenses.find((e) => e.clientId === factId(ctx.groupId, step.targetKey));
+        const version = trip.steps.slice(0, index+1).filter((prior) =>
+          (prior.kind === "edit" || prior.kind === "delete" || prior.kind === "restore") &&
+          prior.targetKey === step.targetKey).length + 1;
+        if (target && target.versionNo >= version) last = index;
         break;
       }
       case "settle":
@@ -754,23 +746,6 @@ export async function findOrStartTrip(
     notesLeft: DIARY_NOTES_PER_RUN,
   };
 }
-
-/**
- * Bot trips: a group per trip, a scripted arc of expenses and settlements
- * that ends with every balance back at zero, and the pure ledger model as
- * the oracle. Every run replays the trip's facts from the database, checks
- * production against the model, then advances the script a few steps.
- *
- * A trip group is never deleted: delete_group refuses any group that carries
- * financial history. A finished trip stays at zero, a new trip starts the
- * next UTC day, and the bots leave settled trips from earlier days. Every
- * group a bot keeps is one more private channel its phone joins on load, and
- * the realtime server holds a socket's broadcasts until all of its joins are
- * authorized: in 75 groups, 69 of them old trips, Bruno saw the house group
- * ~8s late.
- */
-
-const TRIP_GROUP_PREFIX = "Viagem dos bots";
 
 interface ExpenseTableRow {
   id: string;

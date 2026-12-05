@@ -26,10 +26,6 @@ export const MAX_ACTIVE_BOT_EXPENSES = 60;
 export const MAX_BOT_CHAT_MESSAGES = 200;
 const CHAT_SWEEP_BATCH = 100;
 
-// The human who watches the troupe. He joins a bot group while it still owes
-// something and is removed once it is square, so a finished group stops
-// showing up in his app. Override with AMBIENT_OWNER_HANDLE, or set it empty
-// to keep every bot group private.
 export const OWNER_HANDLE = process.env.AMBIENT_OWNER_HANDLE ?? "tprei";
 export const JOURNEY_GROUP_PREFIX = "Jornada dos bots";
 export const TRIP_GROUP_PREFIX = "Viagem dos bots";
