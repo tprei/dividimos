@@ -1,10 +1,10 @@
 import "server-only";
 import { AppError } from "@/lib/errors";
-import { decodeUserProfileOrNull } from "@/lib/ledger/decode";
 import { enforceRateLimit } from "@/lib/rate-limit";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import type { UserProfile } from "@/types/ledger";
+import { decodeUserProfileOrNull } from "@/lib/ledger/decode";
 
 /**
  * The single server-side boundary for profile lookups: it authenticates the

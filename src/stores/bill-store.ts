@@ -361,8 +361,6 @@ function profileToUser(profile: UserProfile | null, userId: string): User {
     email: "",
     handle: profile?.handle ?? "",
     name: profile?.name ?? "Alguém",
-    pixKeyType: "email",
-    pixKeyHint: "",
     avatarUrl: profile?.avatarUrl ?? undefined,
     onboarded: true,
     createdAt: "",

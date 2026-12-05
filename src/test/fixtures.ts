@@ -12,8 +12,6 @@ export const userAlice: User = {
   email: "alice@example.com",
   handle: "alice",
   name: "Alice Silva",
-  pixKeyType: "email",
-  pixKeyHint: "a***e@example.com",
   onboarded: true,
   createdAt: "2024-01-01T00:00:00Z",
 };
@@ -23,8 +21,6 @@ export const userBob: User = {
   email: "bob@example.com",
   handle: "bob",
   name: "Bob Santos",
-  pixKeyType: "email",
-  pixKeyHint: "b***b@example.com",
   onboarded: true,
   createdAt: "2024-01-01T00:00:00Z",
 };
@@ -34,8 +30,6 @@ export const userCarlos: User = {
   email: "carlos@example.com",
   handle: "carlos",
   name: "Carlos Souza",
-  pixKeyType: "cpf",
-  pixKeyHint: "***.***.*89*-01",
   onboarded: true,
   createdAt: "2024-01-01T00:00:00Z",
 };
