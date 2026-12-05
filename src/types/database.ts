@@ -1295,6 +1295,13 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "groups_current_epoch_fkey"
+            columns: ["id", "current_epoch"]
+            isOneToOne: false
+            referencedRelation: "group_epochs"
+            referencedColumns: ["group_id", "epoch"]
+          },
+          {
             foreignKeyName: "groups_dm_user_a_fkey"
             columns: ["dm_user_a"]
             isOneToOne: false
@@ -2346,14 +2353,6 @@ export type Database = {
         }
         Returns: undefined
       }
-      assignment_room_expense_payload: {
-        Args: {
-          p_room_id: string
-          p_group_id: string
-          p_payers: Json
-        }
-        Returns: Json
-      }
       assignment_room_summary_json: {
         Args: {
           p_room_id: string
@@ -2380,22 +2379,10 @@ export type Database = {
         }
         Returns: Json
       }
-      bootstrap: {
-        Args: Record<PropertyKey, never>
-        Returns: Json
-      }
       bootstrap_ledger: {
         Args: {
           p_chat_version: number
         }
-        Returns: Json
-      }
-      bootstrap_overview: {
-        Args: Record<PropertyKey, never>
-        Returns: Json
-      }
-      bootstrap_overview_v2: {
-        Args: Record<PropertyKey, never>
         Returns: Json
       }
       broadcast_assignment_room: {
@@ -2456,18 +2443,6 @@ export type Database = {
             }
             Returns: undefined
           }
-      claim_guest: {
-        Args: {
-          p_token: string
-        }
-        Returns: Json
-      }
-      claim_guest_participant: {
-        Args: {
-          p_guest_id: string
-        }
-        Returns: Json
-      }
       claim_ledger_guest_participant: {
         Args: {
           p_guest_id: string
@@ -2535,86 +2510,30 @@ export type Database = {
         }
         Returns: Json
       }
-      create_expense: {
+      create_group: {
         Args: {
-          p_client_id: string
           p_group_id: string
-          p_occurred_on: string
-          p_title: string
-          p_merchant_name: string
-          p_expense_type: Database["public"]["Enums"]["expense_type"]
-          p_total_cents: number
-          p_service_fee_bps: number
-          p_fixed_fee_cents: number
-          p_payload: Json
-          p_chave_acesso?: string
-        }
-        Returns: Json
-      }
-      create_expense_with_group: {
-        Args: {
-          p_client_id: string
-          p_group_name: string
+          p_profile_ct: string
           p_member_ids: string[]
-          p_occurred_on: string
-          p_title: string
-          p_merchant_name: string
-          p_expense_type: Database["public"]["Enums"]["expense_type"]
-          p_total_cents: number
-          p_service_fee_bps: number
-          p_fixed_fee_cents: number
-          p_payload: Json
-          p_chave_acesso?: string
+          p_wraps: Json
+          p_commitment: string
+          p_signature: string
+          p_creator_generation: number
         }
         Returns: Json
       }
-      create_group:
-        | {
-            Args: {
-              p_group_id: string
-              p_profile_ct: string
-              p_member_ids: string[]
-              p_wraps: Json
-              p_commitment: string
-              p_signature: string
-              p_creator_generation: number
-            }
-            Returns: Json
-          }
-        | {
-            Args: {
-              p_name: string
-              p_member_ids: string[]
-            }
-            Returns: Json
-          }
-      create_guest_claim_token: {
+      create_invite_link: {
         Args: {
-          p_guest_id: string
+          p_group_id: string
+          p_sealed_keyring: string
+          p_profile_preview_ct: string
+          p_profile_epoch: number
+          p_profile_revision: number
+          p_expires_at?: string
+          p_max_uses?: number
         }
         Returns: Json
       }
-      create_invite_link:
-        | {
-            Args: {
-              p_group_id: string
-              p_expires_at?: string
-              p_max_uses?: number
-            }
-            Returns: Json
-          }
-        | {
-            Args: {
-              p_group_id: string
-              p_sealed_keyring: string
-              p_profile_preview_ct: string
-              p_profile_epoch: number
-              p_profile_revision: number
-              p_expires_at?: string
-              p_max_uses?: number
-            }
-            Returns: Json
-          }
       create_keyed_assignment_room: {
         Args: {
           p_room_id: string
@@ -2679,12 +2598,6 @@ export type Database = {
         }
         Returns: undefined
       }
-      delete_expense: {
-        Args: {
-          p_expense_id: string
-        }
-        Returns: Json
-      }
       delete_group: {
         Args: {
           p_group_id: string
@@ -2696,40 +2609,6 @@ export type Database = {
           p_group_id: string
         }
         Returns: undefined
-      }
-      edit_expense: {
-        Args: {
-          p_expense_id: string
-          p_expected_version_no: number
-          p_occurred_on: string
-          p_title: string
-          p_merchant_name: string
-          p_expense_type: Database["public"]["Enums"]["expense_type"]
-          p_total_cents: number
-          p_service_fee_bps: number
-          p_fixed_fee_cents: number
-          p_payload: Json
-        }
-        Returns: Json
-      }
-      effective_expense_payload: {
-        Args: {
-          p_expense_id: string
-          p_version_no: number
-        }
-        Returns: Json
-      }
-      emit_event: {
-        Args: {
-          p_group_id: string
-          p_kind: Database["public"]["Enums"]["event_kind"]
-          p_actor: string
-          p_expense_id?: string
-          p_settlement_id?: string
-          p_subject_user_id?: string
-          p_payload?: Json
-        }
-        Returns: number
       }
       emit_ledger_event: {
         Args: {
@@ -2767,14 +2646,6 @@ export type Database = {
           p_user_id: string
         }
         Returns: undefined
-      }
-      expense_change_summary: {
-        Args: {
-          p_expense_id: string
-          p_from: number
-          p_to: number
-        }
-        Returns: Json
       }
       finalize_assignment_room: {
         Args: {
@@ -2819,13 +2690,6 @@ export type Database = {
         }
         Returns: Json
       }
-      get_activity: {
-        Args: {
-          p_before_id: number
-          p_limit?: number
-        }
-        Returns: Json
-      }
       get_assignment_room: {
         Args: {
           p_room_id: string
@@ -2852,37 +2716,9 @@ export type Database = {
         }
         Returns: Json
       }
-      get_conversation: {
-        Args: {
-          p_group_id: string
-          p_message_before_created_at?: string
-          p_message_before_id?: string
-          p_event_before_created_at?: string
-          p_event_before_id?: number
-          p_limit?: number
-        }
-        Returns: Json
-      }
-      get_conversation_v2: {
-        Args: {
-          p_group_id: string
-          p_message_before_created_at?: string
-          p_message_before_id?: string
-          p_event_before_created_at?: string
-          p_event_before_id?: number
-          p_limit?: number
-        }
-        Returns: Json
-      }
       get_device_approval: {
         Args: {
           p_request_id: string
-        }
-        Returns: Json
-      }
-      get_expense: {
-        Args: {
-          p_expense_id: string
         }
         Returns: Json
       }
@@ -2902,36 +2738,15 @@ export type Database = {
         }
         Returns: Json
       }
-      get_expense_context: {
-        Args: {
-          p_expense_id: string
-        }
-        Returns: Json
-      }
       get_expense_history: {
         Args: {
           p_expense_id: string
         }
         Returns: Json
       }
-      get_group: {
-        Args: {
-          p_group_id: string
-        }
-        Returns: Json
-      }
       get_group_avatar: {
         Args: {
           p_group_id: string
-        }
-        Returns: Json
-      }
-      get_group_expenses: {
-        Args: {
-          p_group_id: string
-          p_before_created_at?: string
-          p_before_id?: string
-          p_limit?: number
         }
         Returns: Json
       }
@@ -2945,18 +2760,6 @@ export type Database = {
         Args: {
           p_group_id: string
           p_chat_version: number
-        }
-        Returns: Json
-      }
-      get_group_overview: {
-        Args: {
-          p_group_id: string
-        }
-        Returns: Json
-      }
-      get_group_overview_v2: {
-        Args: {
-          p_group_id: string
         }
         Returns: Json
       }
@@ -3021,14 +2824,6 @@ export type Database = {
         }
         Returns: Json
       }
-      get_my_expenses: {
-        Args: {
-          p_before_created_at?: string
-          p_before_id?: string
-          p_limit?: number
-        }
-        Returns: Json
-      }
       get_my_keyring_state: {
         Args: Record<PropertyKey, never>
         Returns: Json
@@ -3041,24 +2836,17 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: Json
       }
-      get_or_create_dm:
-        | {
-            Args: {
-              p_user_id: string
-            }
-            Returns: Json
-          }
-        | {
-            Args: {
-              p_user_id: string
-              p_wraps: Json
-              p_group_id?: string
-              p_commitment?: string
-              p_signature?: string
-              p_creator_generation?: number
-            }
-            Returns: Json
-          }
+      get_or_create_dm: {
+        Args: {
+          p_user_id: string
+          p_wraps: Json
+          p_group_id?: string
+          p_commitment?: string
+          p_signature?: string
+          p_creator_generation?: number
+        }
+        Returns: Json
+      }
       get_push_blockers: {
         Args: {
           p_actor_id: string
@@ -3069,18 +2857,6 @@ export type Database = {
         Args: {
           p_room_id: string
           p_expected_revision: number
-        }
-        Returns: Json
-      }
-      get_settlement: {
-        Args: {
-          p_settlement_id: string
-        }
-        Returns: Json
-      }
-      get_shared_spending: {
-        Args: {
-          p_user_id: string
         }
         Returns: Json
       }
@@ -3116,28 +2892,6 @@ export type Database = {
         }
         Returns: Json
       }
-      group_pairwise_edges: {
-        Args: {
-          p_group_id: string
-        }
-        Returns: {
-          from_kind: Database["public"]["Enums"]["participant_kind"]
-          from_id: string
-          to_id: string
-          amount_cents: number
-        }[]
-      }
-      group_transfers: {
-        Args: {
-          p_group_id: string
-        }
-        Returns: {
-          from_kind: Database["public"]["Enums"]["participant_kind"]
-          from_id: string
-          to_id: string
-          amount_cents: number
-        }[]
-      }
       increment_rate_limit: {
         Args: {
           p_bucket: string
@@ -3157,28 +2911,13 @@ export type Database = {
         }
         Returns: undefined
       }
-      invite_member:
-        | {
-            Args: {
-              p_group_id: string
-              p_user_id: string
-            }
-            Returns: Json
-          }
-        | {
-            Args: {
-              p_group_id: string
-              p_user_id: string
-              p_wraps: Json
-            }
-            Returns: Json
-          }
-      is_former_member: {
+      invite_member: {
         Args: {
           p_group_id: string
           p_user_id: string
+          p_wraps: Json
         }
-        Returns: boolean
+        Returns: Json
       }
       is_member: {
         Args: {
@@ -3245,27 +2984,6 @@ export type Database = {
         }
         Returns: Json
       }
-      ledger_expense_summary_json: {
-        Args: {
-          p_expense_id: string
-          p_viewer: string
-        }
-        Returns: Json
-      }
-      ledger_expense_version_json: {
-        Args: {
-          p_expense_id: string
-          p_version_no: number
-        }
-        Returns: Json
-      }
-      ledger_group_lifecycle_json: {
-        Args: {
-          p_group_id: string
-          p_viewer: string
-        }
-        Returns: Json
-      }
       ledger_group_metadata_json: {
         Args: {
           p_group_id: string
@@ -3274,29 +2992,9 @@ export type Database = {
         }
         Returns: Json
       }
-      ledger_group_overview_json: {
-        Args: {
-          p_group_id: string
-          p_viewer: string
-        }
-        Returns: Json
-      }
-      ledger_group_snapshot_json: {
-        Args: {
-          p_group_id: string
-          p_viewer: string
-        }
-        Returns: Json
-      }
       ledger_me_json: {
         Args: {
           p_user_id: string
-        }
-        Returns: Json
-      }
-      ledger_settlement_json: {
-        Args: {
-          p_settlement_id: string
         }
         Returns: Json
       }
@@ -3338,13 +3036,6 @@ export type Database = {
         }
         Returns: undefined
       }
-      lock_receipt_key: {
-        Args: {
-          p_creator_id: string
-          p_chave_acesso: string
-        }
-        Returns: undefined
-      }
       lookup_user_by_handle: {
         Args: {
           p_handle: string
@@ -3369,19 +3060,6 @@ export type Database = {
           p_group_id: string
         }
         Returns: number
-      }
-      pairwise_from_nets: {
-        Args: {
-          p_kinds: Database["public"]["Enums"]["participant_kind"][]
-          p_ids: string[]
-          p_nets: number[]
-        }
-        Returns: {
-          from_kind: Database["public"]["Enums"]["participant_kind"]
-          from_id: string
-          to_id: string
-          amount_cents: number
-        }[]
       }
       preview_invite_link:
         | {
@@ -3430,23 +3108,6 @@ export type Database = {
           p_reporter_id: string
           p_target_user_id: string
           p_message_id: string
-        }
-        Returns: Json
-      }
-      recompute_group_balances: {
-        Args: {
-          p_group_id: string
-        }
-        Returns: number
-      }
-      record_settlement: {
-        Args: {
-          p_operation_id: string
-          p_group_id: string
-          p_from_user_id: string
-          p_to_user_id: string
-          p_amount_cents: number
-          p_allow_overpay?: boolean
         }
         Returns: Json
       }
@@ -3565,19 +3226,6 @@ export type Database = {
         }
         Returns: undefined
       }
-      resolve_expense_participants: {
-        Args: {
-          p_expense_id: string
-          p_payload: Json
-        }
-        Returns: Json
-      }
-      resolve_guest_claim_token: {
-        Args: {
-          p_token: string
-        }
-        Returns: Json
-      }
       resolve_ledger_guest_claim: {
         Args: {
           p_token: string
@@ -3599,12 +3247,6 @@ export type Database = {
           p_approver_nonce: string
         }
         Returns: undefined
-      }
-      restore_expense: {
-        Args: {
-          p_expense_id: string
-        }
-        Returns: Json
       }
       retire_closed_bot_group: {
         Args: {
@@ -3630,12 +3272,6 @@ export type Database = {
           p_expected_generation: number
         }
         Returns: undefined
-      }
-      revoke_guest_claim_token: {
-        Args: {
-          p_guest_id: string
-        }
-        Returns: Json
       }
       revoke_ledger_guest_claim: {
         Args: {
@@ -3858,22 +3494,6 @@ export type Database = {
           p_wraps: Json
         }
         Returns: undefined
-      }
-      validate_expense_payload: {
-        Args: {
-          p: Json
-          p_expense_type: Database["public"]["Enums"]["expense_type"]
-          p_total: number
-          p_fee_bps: number
-          p_fixed_fee: number
-        }
-        Returns: Json
-      }
-      void_settlement: {
-        Args: {
-          p_settlement_id: string
-        }
-        Returns: Json
       }
     }
     Enums: {

@@ -51,11 +51,6 @@
       "authenticated": true,
       "note": "Authenticated RPC; membership and authorization are checked inside the function."
     },
-    "public.assignment_room_expense_payload(p_room_id uuid, p_group_id uuid, p_payers jsonb)": {
-      "anon": false,
-      "authenticated": false,
-      "note": "Internal exact allocator used only by room finalization."
-    },
     "public.assignment_room_summary_json(p_room_id uuid)": {
       "anon": false,
       "authenticated": false,
@@ -106,21 +101,6 @@
       "authenticated": true,
       "note": "Authenticated caller-owned explicit block lifecycle."
     },
-    "public.bootstrap()": {
-      "anon": false,
-      "authenticated": true,
-      "note": "Authenticated RPC; membership and authorization are checked inside the function."
-    },
-    "public.bootstrap_overview()": {
-      "anon": false,
-      "authenticated": true,
-      "note": "Authenticated RPC; bootstrap includes membership-checked group overviews."
-    },
-    "public.bootstrap_overview_v2()": {
-      "anon": false,
-      "authenticated": true,
-      "note": "Authenticated RPC; v1 bootstrap overview plus per-group archive lifecycle fields."
-    },
     "public.broadcast_assignment_room(p_room_id uuid, p_event text, p_topic text)": {
       "anon": false,
       "authenticated": false,
@@ -151,16 +131,6 @@
       "authenticated": false,
       "note": "Internal daily paid-AI budget gate; server-side callers only, via the admin client after route auth."
     },
-    "public.claim_guest(p_token text)": {
-      "anon": false,
-      "authenticated": true,
-      "note": "Authenticated RPC; membership and authorization are checked inside the function."
-    },
-    "public.claim_guest_participant(p_guest_id uuid)": {
-      "anon": false,
-      "authenticated": false,
-      "note": "Internal-only guest claim transition; reachable only from credential-checked RPCs."
-    },
     "public.claim_push_subscription(p_user_id uuid, p_channel text, p_endpoint_digest bytea, p_subscription_encrypted text)": {
       "anon": false,
       "authenticated": false,
@@ -177,31 +147,6 @@
       "note": "Authenticated host-only RPC; closes a fully claimed room at the expected room revision."
     },
     "public.confirm_vendor_charge(p_charge_id uuid)": {
-      "anon": false,
-      "authenticated": true,
-      "note": "Authenticated RPC; membership and authorization are checked inside the function."
-    },
-    "public.create_expense(p_client_id uuid, p_group_id uuid, p_occurred_on date, p_title text, p_merchant_name text, p_expense_type expense_type, p_total_cents integer, p_service_fee_bps integer, p_fixed_fee_cents integer, p_payload jsonb, p_chave_acesso text)": {
-      "anon": false,
-      "authenticated": true,
-      "note": "Authenticated RPC; membership and authorization are checked inside the function."
-    },
-    "public.create_expense_with_group(p_client_id uuid, p_group_name text, p_member_ids uuid[], p_occurred_on date, p_title text, p_merchant_name text, p_expense_type expense_type, p_total_cents integer, p_service_fee_bps integer, p_fixed_fee_cents integer, p_payload jsonb, p_chave_acesso text)": {
-      "anon": false,
-      "authenticated": true,
-      "note": "Authenticated RPC; membership and authorization are checked inside the function."
-    },
-    "public.create_group(p_name text, p_member_ids uuid[])": {
-      "anon": false,
-      "authenticated": true,
-      "note": "Authenticated RPC; membership and authorization are checked inside the function."
-    },
-    "public.create_guest_claim_token(p_guest_id uuid)": {
-      "anon": false,
-      "authenticated": true,
-      "note": "Authenticated RPC; membership and authorization are checked inside the function."
-    },
-    "public.create_invite_link(p_group_id uuid, p_expires_at timestamp with time zone, p_max_uses integer)": {
       "anon": false,
       "authenticated": true,
       "note": "Authenticated RPC; membership and authorization are checked inside the function."
@@ -231,11 +176,6 @@
       "authenticated": true,
       "note": "Authenticated RPC; membership and authorization are checked inside the function."
     },
-    "public.delete_expense(p_expense_id uuid)": {
-      "anon": false,
-      "authenticated": true,
-      "note": "Authenticated RPC; membership and authorization are checked inside the function."
-    },
     "public.delete_group(p_group_id uuid)": {
       "anon": false,
       "authenticated": true,
@@ -245,16 +185,6 @@
       "anon": false,
       "authenticated": false,
       "note": "Service-role account anonymization after the all-groups balance guard."
-    },
-    "public.edit_expense(p_expense_id uuid, p_expected_version_no integer, p_occurred_on date, p_title text, p_merchant_name text, p_expense_type expense_type, p_total_cents integer, p_service_fee_bps integer, p_fixed_fee_cents integer, p_payload jsonb)": {
-      "anon": false,
-      "authenticated": true,
-      "note": "Authenticated RPC; membership and authorization are checked inside the function."
-    },
-    "public.effective_expense_payload(p_expense_id uuid, p_version_no integer)": {
-      "anon": false,
-      "authenticated": false,
-      "note": "Internal ledger helper; called only inside ledger RPCs."
     },
     "public.erase_chat_message(p_message_id uuid)": {
       "anon": false,
@@ -271,20 +201,10 @@
       "authenticated": false,
       "note": "Service-role account-erasure helper; clears sealed participant identity on deletion."
     },
-    "public.emit_event(p_group_id uuid, p_kind event_kind, p_actor uuid, p_expense_id uuid, p_settlement_id uuid, p_subject_user_id uuid, p_payload jsonb)": {
-      "anon": false,
-      "authenticated": false,
-      "note": "Internal helper; called only inside SECURITY DEFINER RPCs."
-    },
     "public.enforce_assignment_room_immutability()": {
       "anon": false,
       "authenticated": false,
       "note": "Table trigger that rejects changes to reviewed room inputs, immutable ordinals, and host removal."
-    },
-    "public.expense_change_summary(p_expense_id uuid, p_from integer, p_to integer)": {
-      "anon": false,
-      "authenticated": false,
-      "note": "Internal ledger helper; called only inside ledger RPCs."
     },
     "public.get_assignment_room(p_room_id uuid, p_member_token text)": {
       "anon": true,
@@ -301,67 +221,12 @@
       "authenticated": true,
       "note": "Returns the first bill capsule only to the room host while accepted in the expense group; the host needs its slot mapping when signing later versions."
     },
-    "public.get_activity(p_before_id bigint, p_limit integer)": {
-      "anon": false,
-      "authenticated": true,
-      "note": "Authenticated RPC; membership and authorization are checked inside the function."
-    },
-    "public.get_conversation(p_group_id uuid, p_message_before_created_at timestamp with time zone, p_message_before_id uuid, p_event_before_created_at timestamp with time zone, p_event_before_id bigint, p_limit integer)": {
-      "anon": false,
-      "authenticated": true,
-      "note": "Authenticated RPC; membership and authorization are checked inside the function."
-    },
-    "public.get_conversation_v2(p_group_id uuid, p_message_before_created_at timestamp with time zone, p_message_before_id uuid, p_event_before_created_at timestamp with time zone, p_event_before_id bigint, p_limit integer)": {
-      "anon": false,
-      "authenticated": true,
-      "note": "Authenticated RPC; serves the assignment_room_opened event with its live room summary to builds that know the kind."
-    },
-    "public.get_expense(p_expense_id uuid)": {
-      "anon": false,
-      "authenticated": true,
-      "note": "Authenticated RPC; membership and authorization are checked inside the function."
-    },
-    "public.get_expense_context(p_expense_id uuid)": {
-      "anon": false,
-      "authenticated": true,
-      "note": "Authenticated single-round-trip expense detail plus linked assignment-room metadata."
-    },
-    "public.get_group(p_group_id uuid)": {
-      "anon": false,
-      "authenticated": true,
-      "note": "Authenticated RPC; membership and authorization are checked inside the function."
-    },
-    "public.get_group_overview(p_group_id uuid)": {
-      "anon": false,
-      "authenticated": true,
-      "note": "Authenticated membership-checked group overview read."
-    },
-    "public.get_group_overview_v2(p_group_id uuid)": {
-      "anon": false,
-      "authenticated": true,
-      "note": "Authenticated membership-checked group overview read plus archive lifecycle fields."
-    },
     "public.get_group_avatar(p_group_id uuid)": {
       "anon": false,
       "authenticated": true,
       "note": "Authenticated membership-checked group avatar read."
     },
-    "public.get_group_expenses(p_group_id uuid, p_before_created_at timestamp with time zone, p_before_id uuid, p_limit integer)": {
-      "anon": false,
-      "authenticated": true,
-      "note": "Authenticated RPC; membership and authorization are checked inside the function."
-    },
-    "public.get_my_expenses(p_before_created_at timestamp with time zone, p_before_id uuid, p_limit integer)": {
-      "anon": false,
-      "authenticated": true,
-      "note": "Authenticated RPC; membership and authorization are checked inside the function."
-    },
     "public.get_my_profile()": {
-      "anon": false,
-      "authenticated": true,
-      "note": "Authenticated RPC; membership and authorization are checked inside the function."
-    },
-    "public.get_or_create_dm(p_user_id uuid)": {
       "anon": false,
       "authenticated": true,
       "note": "Authenticated RPC; membership and authorization are checked inside the function."
@@ -370,16 +235,6 @@
       "anon": false,
       "authenticated": false,
       "note": "Service-role-only push eligibility read."
-    },
-    "public.get_settlement(p_settlement_id uuid)": {
-      "anon": false,
-      "authenticated": true,
-      "note": "Authenticated membership-checked settlement detail read."
-    },
-    "public.get_shared_spending(p_user_id uuid)": {
-      "anon": false,
-      "authenticated": true,
-      "note": "Authenticated aggregate read over active expenses in the caller's accepted groups that both the caller and the target take part in; unknown targets return zeros."
     },
     "public.get_user_blocks()": {
       "anon": false,
@@ -401,16 +256,6 @@
       "authenticated": true,
       "note": "Authenticated RPC; membership and authorization are checked inside the function."
     },
-    "public.group_pairwise_edges(p_group_id uuid)": {
-      "anon": false,
-      "authenticated": false,
-      "note": "Internal transfer math; reachable only through membership-checked read RPCs."
-    },
-    "public.group_transfers(p_group_id uuid)": {
-      "anon": false,
-      "authenticated": false,
-      "note": "Internal transfer math; reachable only through membership-checked read RPCs."
-    },
     "public.handle_new_user()": {
       "anon": false,
       "authenticated": false,
@@ -420,21 +265,6 @@
       "anon": false,
       "authenticated": false,
       "note": "Internal rate-limit machinery; server-side callers only."
-    },
-    "public.invalidate_assignment_room_expense()": {
-      "anon": false,
-      "authenticated": false,
-      "note": "Internal expense trigger; advances finalized room revisions without exposing a client execution path."
-    },
-    "public.is_former_member(p_group_id uuid, p_user_id uuid)": {
-      "anon": false,
-      "authenticated": false,
-      "note": "Internal ledger helper; called only inside recompute_group_balances and decline_invitation."
-    },
-    "public.invite_member(p_group_id uuid, p_user_id uuid)": {
-      "anon": false,
-      "authenticated": true,
-      "note": "Authenticated RPC; membership and authorization are checked inside the function."
     },
     "public.is_member(p_group_id uuid, p_user_id uuid)": {
       "anon": false,
@@ -516,37 +346,7 @@
       "authenticated": false,
       "note": "Internal serializer; reachable only through membership-checked read RPCs."
     },
-    "public.ledger_expense_summary_json(p_expense_id uuid, p_viewer uuid)": {
-      "anon": false,
-      "authenticated": false,
-      "note": "Internal serializer; reachable only through membership-checked read RPCs."
-    },
-    "public.ledger_expense_version_json(p_expense_id uuid, p_version_no integer)": {
-      "anon": false,
-      "authenticated": false,
-      "note": "Internal serializer; reachable only through membership-checked read RPCs."
-    },
-    "public.ledger_group_lifecycle_json(p_group_id uuid, p_viewer uuid)": {
-      "anon": false,
-      "authenticated": false,
-      "note": "Internal archive lifecycle serializer; reachable only through membership-checked v2 reads."
-    },
-    "public.ledger_group_overview_json(p_group_id uuid, p_viewer uuid)": {
-      "anon": false,
-      "authenticated": false,
-      "note": "Internal overview serializer; reachable only through membership-checked reads."
-    },
-    "public.ledger_group_snapshot_json(p_group_id uuid, p_viewer uuid)": {
-      "anon": false,
-      "authenticated": false,
-      "note": "Internal serializer; reachable only through membership-checked read RPCs."
-    },
     "public.ledger_me_json(p_user_id uuid)": {
-      "anon": false,
-      "authenticated": false,
-      "note": "Internal serializer; reachable only through membership-checked read RPCs."
-    },
-    "public.ledger_settlement_json(p_settlement_id uuid)": {
       "anon": false,
       "authenticated": false,
       "note": "Internal serializer; reachable only through membership-checked read RPCs."
@@ -560,11 +360,6 @@
       "anon": false,
       "authenticated": false,
       "note": "Internal helper; called only inside SECURITY DEFINER RPCs."
-    },
-    "public.lock_receipt_key(p_creator_id uuid, p_chave_acesso text)": {
-      "anon": false,
-      "authenticated": false,
-      "note": "Internal lock helper called only inside receipt ledger RPCs; browser execution revoked by 20260913010000_receipt_helper_privileges."
     },
     "public.lookup_user_by_handle(p_handle text)": {
       "anon": false,
@@ -581,11 +376,6 @@
       "authenticated": false,
       "note": "Service-role Telegram delivery receipt; browsers cannot acknowledge reports."
     },
-    "public.pairwise_from_nets(p_kinds participant_kind[], p_ids uuid[], p_nets bigint[])": {
-      "anon": false,
-      "authenticated": false,
-      "note": "Internal transfer math; reachable only through membership-checked read RPCs."
-    },
     "public.preview_invite_link(p_token text)": {
       "anon": true,
       "authenticated": true,
@@ -597,16 +387,6 @@
       "note": "Internal erasure helper; removes replayable fanout rows erased by erase_chat_message."
     },
     "public.record_vendor_charge(p_charge_id uuid, p_account_generation integer, p_ct bytea)": {
-      "anon": false,
-      "authenticated": true,
-      "note": "Authenticated RPC; membership and authorization are checked inside the function."
-    },
-    "public.recompute_group_balances(p_group_id uuid)": {
-      "anon": false,
-      "authenticated": false,
-      "note": "Internal ledger helper; called only inside ledger RPCs."
-    },
-    "public.record_settlement(p_operation_id uuid, p_group_id uuid, p_from_user_id uuid, p_to_user_id uuid, p_amount_cents integer, p_allow_overpay boolean)": {
       "anon": false,
       "authenticated": true,
       "note": "Authenticated RPC; membership and authorization are checked inside the function."
@@ -651,35 +431,15 @@
       "authenticated": false,
       "note": "Service-role report creation after session authentication and rate limiting in the API route."
     },
-    "public.resolve_expense_participants(p_expense_id uuid, p_payload jsonb)": {
-      "anon": false,
-      "authenticated": false,
-      "note": "Internal ledger helper; called only inside ledger RPCs."
-    },
-    "public.resolve_guest_claim_token(p_token text)": {
-      "anon": true,
-      "authenticated": true,
-      "note": "Anonymous token endpoint (invite/claim preview); the unguessable token is the authorization."
-    },
     "public.resolve_report(p_report_id uuid, p_status text, p_note text)": {
       "anon": false,
       "authenticated": false,
       "note": "Service-role operator resolution from the Supabase dashboard."
     },
-    "public.restore_expense(p_expense_id uuid)": {
-      "anon": false,
-      "authenticated": true,
-      "note": "Authenticated RPC; membership and authorization are checked inside the function."
-    },
     "public.rotate_assignment_room_join(p_room_id uuid, p_join_token text)": {
       "anon": false,
       "authenticated": true,
       "note": "Authenticated host-only RPC; rotates the room join credential while the room is open."
-    },
-    "public.revoke_guest_claim_token(p_guest_id uuid)": {
-      "anon": false,
-      "authenticated": true,
-      "note": "Authenticated RPC; membership and authorization are checked inside the function."
     },
     "public.send_message(p_client_id uuid, p_group_id uuid, p_content text)": {
       "anon": false,
@@ -722,16 +482,6 @@
       "note": "Authenticated caller-owned explicit block lifecycle."
     },
     "public.update_profile(p_name text, p_handle text, p_notification_preferences jsonb)": {
-      "anon": false,
-      "authenticated": true,
-      "note": "Authenticated RPC; membership and authorization are checked inside the function."
-    },
-    "public.validate_expense_payload(p jsonb, p_expense_type expense_type, p_total integer, p_fee_bps integer, p_fixed_fee integer)": {
-      "anon": false,
-      "authenticated": false,
-      "note": "Internal ledger helper; called only inside ledger RPCs."
-    },
-    "public.void_settlement(p_settlement_id uuid)": {
       "anon": false,
       "authenticated": true,
       "note": "Authenticated RPC; membership and authorization are checked inside the function."

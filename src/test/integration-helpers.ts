@@ -268,7 +268,7 @@ export async function testWraps(
   return wraps;
 }
 
-export type KeyedCreateArgs = Extract<PublicFunctions["create_group"]["Args"], { p_group_id: string }>;
+export type KeyedCreateArgs = PublicFunctions["create_group"]["Args"];
 export type KeyedDmCreateArgs = Required<PublicFunctions["get_or_create_dm"]["Args"]>;
 export type KeyedInviteArgs = PublicFunctions["invite_member"]["Args"];
 
