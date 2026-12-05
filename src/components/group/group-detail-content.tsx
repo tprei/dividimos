@@ -2,14 +2,6 @@
 
 import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from "framer-motion";
 import { Bot, MessageSquare, Share2, UserPlus, Users, UsersRound } from "lucide-react";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { useAppViewport } from "@/hooks/use-app-viewport";
 import { useInfoView } from "@/hooks/use-info-view";
 import { useInvitationActions } from "@/hooks/use-invitation-actions";
@@ -48,6 +40,7 @@ import { SyncErrorState } from "@/components/shared/sync-error-state";
 import { ArchivedGroupBanner } from "@/components/shared/archived-group-banner";
 import { groupReadKey, IDLE_READ, useAppStore } from "@/stores/app-store";
 import type { OpenAssignmentRoom } from "@/types/assignment-room";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 const UNAVAILABLE_CODES: Record<string, true> = {
   not_a_member: true,

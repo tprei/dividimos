@@ -9,8 +9,6 @@ function makeUser(id: string, name: string): User {
     email: `${id}@test.com`,
     handle: id,
     name,
-    pixKeyType: "email",
-    pixKeyHint: `${id}@test.com`,
     onboarded: true,
     createdAt: new Date().toISOString(),
   };

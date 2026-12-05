@@ -115,6 +115,8 @@ interface ChatThreadProps {
   onOpenRoom?: (room: OpenableGroupRoom) => void;
   /** Makes other people's rail avatars open their profile. */
   onOpenPerson?: (userId: string) => void;
+  /** The group's keyring is locked here, so the thread offers no money actions. */
+  moneyHidden?: boolean;
 }
 
 export function ChatThread({

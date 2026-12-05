@@ -3,7 +3,6 @@
 import { motion, useMotionValue, useReducedMotion, useTransform } from "framer-motion";
 import { ArrowLeft, Camera, ImagePlus } from "lucide-react";
 import Image from "next/image";
-import { useState } from "react";
 import { usePullProgress } from "@/components/shared/pull-reveal";
 import { GroupAvatar } from "@/components/shared/group-avatar";
 import { Button } from "@/components/ui/button";
@@ -11,6 +10,7 @@ import { springs } from "@/lib/animations";
 import { initialsOf } from "@/lib/people";
 import { cn } from "@/lib/utils";
 import type { GroupAvatar as GroupAvatarData } from "@/types/ledger";
+import { useState } from "react";
 
 export interface GroupHeroProps {
   groupId: string;
@@ -26,7 +26,7 @@ export interface GroupHeroProps {
 /** Shared-layout id tying the 32px header avatar to this hero. */
 export const groupHeroLayoutId = (groupId: string) => `group-hero-${groupId}`;
 
-const PHOTO_CHROME = "bg-black/35 text-white hover:bg-black/50 hover:text-white";
+const PHOTO_CHROME = "bg-black/65 text-white hover:bg-black/80 hover:text-white dark:hover:bg-black/80";
 const BAND_CHROME = "border border-border bg-card/80 text-foreground hover:bg-card";
 
 const chromeVariants = {

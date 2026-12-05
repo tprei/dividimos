@@ -68,6 +68,43 @@ function PhotoAvatar({
   );
 }
 
+export function GroupAvatarImage({ name, src, size = "md", eager = false }: {
+  name: string;
+  src: string | null;
+  size?: GroupAvatarSize;
+  eager?: boolean;
+}) {
+  const { photoState, photoClassName, attachPhoto, handleLoad, handleError } = useAvatarPhoto(src);
+  const hasImage = src !== null && photoState !== "error";
+
+  return (
+    <div className={cn("relative shrink-0 overflow-hidden rounded-full", sizeClasses[size])}>
+      <div
+        role={hasImage ? undefined : "img"}
+        aria-label={hasImage ? undefined : name}
+        aria-hidden={hasImage || undefined}
+        className="absolute inset-0 flex items-center justify-center rounded-full border border-primary/25 bg-primary/15 font-bold text-primary-text"
+      >
+        {initialsOf(name)}
+      </div>
+      {hasImage && (
+        <Image
+          src={src}
+          alt={name}
+          fill
+          unoptimized
+          loading={eager ? "eager" : undefined}
+          sizes={`${sizePixels[size]}px`}
+          className={photoClassName}
+          ref={attachPhoto}
+          onLoad={handleLoad}
+          onError={handleError}
+        />
+      )}
+    </div>
+  );
+}
+
 export function GroupAvatar({
   name,
   avatar,
