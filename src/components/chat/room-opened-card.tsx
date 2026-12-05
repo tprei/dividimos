@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { ListChecks, Loader2 } from "lucide-react";
 import { ClaimerAvatars, itemsWithOwnerText } from "@/components/assignment-room/claimer-avatars";
-import { ProtectedRoomSummary } from "@/components/assignment-room/protected-room-summary";
+import { ProtectedRoomSummary, ROOM_SUMMARY_STATUS_LABELS } from "@/components/assignment-room/protected-room-summary";
 import { formatChatTime } from "@/components/chat/chat-rail-row";
 import { Money } from "@/components/shared/money";
 import { Button } from "@/components/ui/button";
@@ -24,6 +24,13 @@ interface RoomOpenedCardProps {
   onOpenRoom: () => void;
 }
 
+const ROOM_CARD_CLASS = "max-w-80 rounded-[0.75rem] border border-dashed border-border bg-card px-3 py-2";
+const STATUS_CLASSES: Record<Exclude<AssignmentRoomStatus, "open">, string> = {
+  closed: "text-primary-text",
+  finalized: "text-success-text",
+  cancelled: "text-muted-foreground",
+};
+
 function openCtaLabel(marking: boolean, pending: boolean): string {
   if (pending) return "Abrindo…";
   return marking ? "Marcar meus itens" : "Ver conta";
@@ -41,7 +48,7 @@ export function RoomOpenedCard({
   onOpenRoom,
 }: RoomOpenedCardProps) {
   const cancelled = summary.status === "cancelled";
-  const status = STATUS_LABELS[summary.status] ?? null;
+  const status = summary.status === "open" ? null : summary.status;
   const viewerParticipates = joined || summary.host.id === viewerId;
   const marking = summary.status === "open" && !viewerParticipates;
   const closedCanView = summary.status === "closed" && viewerParticipates;
@@ -58,7 +65,7 @@ export function RoomOpenedCard({
 
   if (summary.locked) {
     return (
-      <div className={OPENED_ROOM_CARD_CLASS} data-testid="room-opened-card">
+      <div className={ROOM_CARD_CLASS} data-testid="room-opened-card">
         <ProtectedRoomSummary
           room={summary}
           hostLabel={actorName}
@@ -86,7 +93,7 @@ export function RoomOpenedCard({
 
   return (
     <div
-      className={OPENED_ROOM_CARD_CLASS}
+      className={ROOM_CARD_CLASS}
       data-testid="room-opened-card"
     >
       <div className="flex items-center gap-2">
@@ -100,7 +107,11 @@ export function RoomOpenedCard({
         >
           {summary.title}
         </p>
-        <Money cents={summary.totalCents} size="sm" className={cn(cancelled && "text-muted-foreground")} />
+        <Money
+          cents={summary.totalCents}
+          size="sm"
+          className={cn(cancelled && "text-muted-foreground")}
+        />
       </div>
       <div className="mt-0.5 flex items-baseline gap-2 pl-6">
         <p title={`${actorName} abriu`} className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
@@ -138,8 +149,8 @@ export function RoomOpenedCard({
       ) : (
         <div className="mt-1.5 flex items-center justify-between gap-2 pl-6">
           {status && (
-            <span className={cn("min-w-0 truncate text-xs font-semibold", status.className)}>
-              {status.label}
+            <span className={cn("min-w-0 truncate text-xs font-semibold", STATUS_CLASSES[status])}>
+              {ROOM_SUMMARY_STATUS_LABELS[status]}
             </span>
           )}
           {billHref !== null && (
@@ -169,11 +180,3 @@ export function RoomOpenedCard({
     </div>
   );
 }
-
-const STATUS_LABELS: Partial<Record<AssignmentRoomStatus, { label: string; className: string }>> = {
-  closed: { label: "Em revisão", className: "text-primary-text" },
-  finalized: { label: "Conta registrada", className: "text-success-text" },
-  cancelled: { label: "Cancelada", className: "text-muted-foreground" },
-};
-
-const OPENED_ROOM_CARD_CLASS = "max-w-80 rounded-[0.75rem] border border-dashed border-border bg-card px-3 py-2";
