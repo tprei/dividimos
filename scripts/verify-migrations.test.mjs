@@ -1,6 +1,6 @@
 // Tests for scripts/verify-migrations.mjs: the pure logic and the CLI compare
 // and replacement-guard modes. Nothing here starts containers or touches the
-// network; the fresh, upgrade, and replacement database builds run only in CI
+// network; the fresh and replacement database builds run only in CI
 // against real Supabase projects.
 
 import { strict as assert } from "node:assert";
@@ -13,12 +13,10 @@ import { fileURLToPath } from "node:url";
 
 import {
   compareApplicationCatalogs,
-  compareFixtureObservations,
   compareReplacementEvidence,
   postgresMajor,
   readMigrationFiles,
   replacementScope,
-  validateMigrationHistory,
   verifyMigrations,
 } from "./verify-migrations.mjs";
 
@@ -109,59 +107,6 @@ test("readMigrationFiles lists blob migrations with versions, paths, and modes",
   } finally {
     repo.dispose();
   }
-});
-
-test("validateMigrationHistory accepts unchanged history plus later migrations", () => {
-  const head = [...BASE_FILES, migrationFile("20260913000000", M_C, OID_C)];
-  assert.deepEqual(validateMigrationHistory(BASE_FILES, head), []);
-});
-
-test("validateMigrationHistory rejects an edited base blob", () => {
-  const head = [migrationFile("20260912000000", M_A, "d".repeat(40)), BASE_FILES[1]];
-  const failures = validateMigrationHistory(BASE_FILES, head);
-  assert.equal(failures.length, 1);
-  assert.match(failures[0], /20260912000000_first_change\.sql/);
-});
-
-test("validateMigrationHistory rejects a removed base migration", () => {
-  const failures = validateMigrationHistory(BASE_FILES, [BASE_FILES[1]]);
-  assert.equal(failures.length, 1);
-  assert.match(failures[0], /20260912000000_first_change\.sql/);
-});
-
-test("validateMigrationHistory rejects a mode change on a base migration", () => {
-  const head = [migrationFile("20260912000000", M_A, OID_A, "100755"), BASE_FILES[1]];
-  const failures = validateMigrationHistory(BASE_FILES, head);
-  assert.equal(failures.length, 1);
-  assert.match(failures[0], /20260912000000_first_change\.sql/);
-  assert.match(failures[0], /100755/);
-});
-
-test("validateMigrationHistory rejects duplicate head versions", () => {
-  const head = [
-    ...BASE_FILES,
-    migrationFile("20260913100000", "supabase/migrations/20260913100000_alpha.sql", OID_C),
-    migrationFile("20260913100000", "supabase/migrations/20260913100000_beta.sql", "d".repeat(40)),
-  ];
-  const failures = validateMigrationHistory(BASE_FILES, head);
-  assert.equal(failures.length, 1);
-  assert.match(failures[0], /20260913100000/);
-  assert.match(failures[0], /20260913100000_alpha\.sql/);
-  assert.match(failures[0], /20260913100000_beta\.sql/);
-});
-
-test("validateMigrationHistory rejects a backdated head migration", () => {
-  const head = [...BASE_FILES, migrationFile("20260911000000", "supabase/migrations/20260911000000_old.sql", OID_C)];
-  const failures = validateMigrationHistory(BASE_FILES, head);
-  assert.equal(failures.length, 1);
-  assert.match(failures[0], /20260911000000_old\.sql/);
-});
-
-test("validateMigrationHistory rejects a head filename outside the migration pattern", () => {
-  const head = [...BASE_FILES, migrationFile("extra.sql", "supabase/migrations/extra.sql", OID_C)];
-  const failures = validateMigrationHistory(BASE_FILES, head);
-  assert.equal(failures.length, 1);
-  assert.match(failures[0], /extra\.sql/);
 });
 
 test("replacementScope keeps an append-only pair out of the replay", () => {
@@ -423,171 +368,6 @@ test("compareReplacementEvidence reports a postgres major drift on both compares
   }
 });
 
-test("compareFixtureObservations accepts equal observations", () => {
-  const observations = [
-    { label: "db:count:expenses", value: 2 },
-    { label: "expense:main:version", value: 2 },
-    { label: "group:main:members", value: ["user:alice|accepted", "user:bob|accepted"] },
-  ];
-  const actual = observations.map((observation) => ({ ...observation }));
-  assert.deepEqual(compareFixtureObservations(observations, actual), []);
-});
-
-test("compareFixtureObservations reports a changed value with label and both JSON forms", () => {
-  const failures = compareFixtureObservations(
-    [{ label: "expense:main:version", value: 2 }],
-    [{ label: "expense:main:version", value: 3 }],
-  );
-  assert.equal(failures.length, 1);
-  assert.match(failures[0], /expense:main:version/);
-  assert.match(failures[0], /before=2/);
-  assert.match(failures[0], /after=3/);
-});
-
-test("compareFixtureObservations treats list order as part of the fact", () => {
-  const failures = compareFixtureObservations(
-    [{ label: "conversation:alice:messages", value: ["1|user:alice|a", "2|user:bob|b"] }],
-    [{ label: "conversation:alice:messages", value: ["1|user:bob|b", "2|user:alice|a"] }],
-  );
-  assert.equal(failures.length, 1);
-  assert.match(failures[0], /conversation:alice:messages/);
-});
-
-test("compareFixtureObservations reports a missing label", () => {
-  const failures = compareFixtureObservations(
-    [{ label: "vendor:visible", value: [] }],
-    [],
-  );
-  assert.equal(failures.length, 1);
-  assert.match(failures[0], /vendor:visible/);
-});
-
-test("compareFixtureObservations reports an unexpected label", () => {
-  const failures = compareFixtureObservations(
-    [{ label: "vendor:visible", value: [] }],
-    [{ label: "vendor:visible", value: [] }, { label: "surprise", value: 1 }],
-  );
-  assert.equal(failures.length, 1);
-  assert.match(failures[0], /surprise/);
-});
-
-test("compareFixtureObservations accepts the named lookup success-to-denial upgrade", () => {
-  const failures = compareFixtureObservations(
-    [
-      { label: "lookup:direct:authenticated", value: "success" },
-      { label: "db:count:expenses", value: 2 },
-    ],
-    [
-      { label: "lookup:direct:authenticated", value: "denied" },
-      { label: "db:count:expenses", value: 2 },
-    ],
-  );
-  assert.deepEqual(failures, []);
-});
-
-test("compareFixtureObservations rejects when the lookup denial never lands", () => {
-  const failures = compareFixtureObservations(
-    [{ label: "lookup:direct:authenticated", value: "success" }],
-    [{ label: "lookup:direct:authenticated", value: "success" }],
-  );
-  assert.equal(failures.length, 1);
-  assert.match(failures[0], /lookup:direct:authenticated/);
-  assert.match(failures[0], /upgrade should be "denied"/);
-});
-
-test("compareFixtureObservations accepts a base that already carries the lookup denial", () => {
-  const failures = compareFixtureObservations(
-    [{ label: "lookup:direct:authenticated", value: "denied" }],
-    [{ label: "lookup:direct:authenticated", value: "denied" }],
-  );
-  assert.deepEqual(failures, []);
-});
-
-test("compareFixtureObservations accepts a reviewed migration introducing an empty table", () => {
-  const failures = compareFixtureObservations(
-    [{ label: "db:count:public.groups", value: 3 }],
-    [
-      { label: "db:count:public.groups", value: 3 },
-      { label: "db:count:public.group_member_exclusions", value: 0 },
-    ],
-  );
-  assert.deepEqual(failures, []);
-});
-
-test("compareFixtureObservations accepts a reviewed migration retiring the participant copy", () => {
-  const failures = compareFixtureObservations(
-    [
-      { label: "db:count:public.groups", value: 3 },
-      { label: "db:count:public.expense_participants", value: 4 },
-    ],
-    [{ label: "db:count:public.groups", value: 3 }],
-  );
-  assert.deepEqual(failures, []);
-});
-
-test("compareFixtureObservations accepts the DM repair deleting exactly one membership row", () => {
-  const failures = compareFixtureObservations(
-    [
-      { label: "db:count:public.group_members", value: 8 },
-      { label: "dm:noncanonical-members", value: 1 },
-    ],
-    [
-      { label: "db:count:public.group_members", value: 7 },
-      { label: "dm:noncanonical-members", value: 0 },
-    ],
-  );
-  assert.deepEqual(failures, []);
-});
-
-test("compareFixtureObservations accepts a stable count when the base already enforces the pair", () => {
-  const failures = compareFixtureObservations(
-    [{ label: "db:count:public.group_members", value: 7 }],
-    [{ label: "db:count:public.group_members", value: 7 }],
-  );
-  assert.deepEqual(failures, []);
-});
-
-test("compareFixtureObservations rejects a membership count that drops by more than the repair deletes", () => {
-  const failures = compareFixtureObservations(
-    [{ label: "db:count:public.group_members", value: 8 }],
-    [{ label: "db:count:public.group_members", value: 5 }],
-  );
-  assert.equal(failures.length, 1);
-  assert.match(failures[0], /repair should delete exactly 1 row/);
-});
-
-test("compareFixtureObservations accepts the noncanonical DM repair upgrade", () => {
-  const failures = compareFixtureObservations(
-    [
-      { label: "dm:noncanonical-members", value: 1 },
-      { label: "db:count:expenses", value: 2 },
-    ],
-    [
-      { label: "dm:noncanonical-members", value: 0 },
-      { label: "db:count:expenses", value: 2 },
-    ],
-  );
-  assert.deepEqual(failures, []);
-});
-
-test("compareFixtureObservations rejects when noncanonical DM members remain after upgrade", () => {
-  const failures = compareFixtureObservations(
-    [{ label: "dm:noncanonical-members", value: 1 }],
-    [{ label: "dm:noncanonical-members", value: 1 }],
-  );
-  assert.equal(failures.length, 1);
-  assert.match(failures[0], /dm:noncanonical-members/);
-  assert.match(failures[0], /upgrade should be 0/);
-});
-
-test("compareFixtureObservations accepts a base that already has 0 noncanonical DM members", () => {
-  const failures = compareFixtureObservations(
-    [{ label: "dm:noncanonical-members", value: 0 }],
-    [{ label: "dm:noncanonical-members", value: 0 }],
-  );
-  assert.deepEqual(failures, []);
-});
-
 test("the CLI compare mode exits 0 for identical catalogs", () => {
   const dir = mkdtempSync(join(tmpdir(), "verify-migrations-cli-"));
   try {
@@ -786,34 +566,6 @@ test("verifyMigrations replacement resolves the append-only skip without contain
       assert.equal(existsSync(artifacts), false);
     } finally {
       rmSync(parent, { recursive: true, force: true });
-    }
-  } finally {
-    repo.dispose();
-  }
-});
-
-test("verifyMigrations rejects a broken migration history without starting containers", async () => {
-  const repo = initRepo();
-  try {
-    const base = repo.commit({
-      [M_A]: "select 1;\n",
-      "supabase/config.toml": 'project_id = "fixture"\n[db]\nmajor_version = 15\n',
-    }, "base");
-    const head = repo.commit({ [M_A]: "select 99;\n" }, "edits an applied migration");
-    const artifacts = mkdtempSync(join(tmpdir(), "verify-migrations-artifacts-"));
-    try {
-      await assert.rejects(
-        verifyMigrations({
-          baseRef: base,
-          headRef: head,
-          mode: "upgrade",
-          artifactDirectory: artifacts,
-          cwd: repo.dir,
-        }),
-        /20260912000000_first_change\.sql/,
-      );
-    } finally {
-      rmSync(artifacts, { recursive: true, force: true });
     }
   } finally {
     repo.dispose();
