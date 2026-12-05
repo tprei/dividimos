@@ -15,6 +15,7 @@ import {
 import { getSupabase, rpc } from "./client";
 import { openChatRows, type ChatViewRow } from "./open-sealed-chat";
 import {
+  handleSealedUserChatBroadcast,
   mergeChatBroadcast,
   parseMembershipPayload,
   shouldRefreshGroup,
@@ -1205,6 +1206,14 @@ describe("startRealtime", () => {
       return Promise.resolve(listener({ payload }));
     }
 
+    function receiveSealed(message: unknown, groupId = CHAT_GROUP): Promise<void> {
+      const generation = authState.generation;
+      return handleSealedUserChatBroadcast(chatPayload({ groupId, message }), {
+        viewerId: meUser.id,
+        isCurrent: () => authState.generation === generation,
+      });
+    }
+
     function chatPayload(overrides: { groupId?: string; message?: unknown } = {}): Record<string, unknown> {
       return {
         group_id: overrides.groupId ?? incomingMessage.groupId,
@@ -1252,6 +1261,26 @@ describe("startRealtime", () => {
 
     function joinUserTopic(): void {
       userChannel(meUser.id).emitStatus("SUBSCRIBED");
+    }
+
+    function seedConversation(
+      status: "loading" | "error",
+      readableThroughMessageId: string | null,
+    ): void {
+      useAppStore.setState({
+        conversations: {
+          [CHAT_GROUP]: {
+            messages: [],
+            events: [],
+            messageCursor: null,
+            messagesComplete: true,
+            eventCursor: null,
+            eventsComplete: true,
+            readWatermark: null,
+            reconcile: { status, readableThroughMessageId },
+          },
+        },
+      });
     }
 
     function seedGroup(): void {
@@ -1345,6 +1374,300 @@ describe("startRealtime", () => {
       expect(openMock).not.toHaveBeenCalled();
     });
 
+    it("patches a below-floor live row, keeps the newer preview and reconciles the gap", async () => {
+      seedGroup();
+      openChat(CHAT_GROUP);
+      joinUserTopic();
+      useAppStore.setState({
+        groups: {
+          [CHAT_GROUP]: {
+            ...snapshotWith(CHAT_GROUP, [member(CHAT_GROUP, meUser, "accepted")]),
+            lastMessage: {
+              content: "última mensagem",
+              erased: false,
+              senderId: CHAT_SENDER,
+              createdAt: "2026-09-06T12:00:00.000Z",
+              sender: incomingMessage.sender,
+            },
+          },
+        },
+        conversations: {
+          [CHAT_GROUP]: {
+            messages: [
+              { ...incomingMessage, id: "m-2", clientId: "c-2", createdAt: "2026-09-05T12:00:00.000000Z" },
+            ],
+            events: [],
+            messageCursor: { createdAt: "2026-09-05T12:00:00.000000Z", id: "m-2" },
+            messagesComplete: false,
+            eventCursor: null,
+            eventsComplete: true,
+            readWatermark: null,
+            reconcile: { status: "ready", readableThroughMessageId: null },
+          },
+        },
+      });
+      vi.mocked(reconcileChat).mockClear();
+      const belowFloor: ChatViewRow = {
+        ...chatIdentity,
+        id: uuid(104),
+        clientId: uuid(204),
+        createdAt: "2026-09-05T11:00:00.000000Z",
+        erased: false,
+        content: "Mensagem antiga",
+        evidence: verifiedRow.evidence,
+      };
+      openMock.mockResolvedValueOnce([belowFloor]);
+
+      await emitChat(
+        userChannel(meUser.id),
+        chatPayload({
+          message: {
+            ...sealedRow,
+            id: uuid(104),
+            clientId: uuid(204),
+            createdAt: "2026-09-05T11:00:00.000000Z",
+          },
+        }),
+      );
+
+      const state = useAppStore.getState();
+      expect(state.conversations[CHAT_GROUP]?.messages).toHaveLength(2);
+      expect(state.conversations[CHAT_GROUP]?.messages[0]).toMatchObject({
+        id: uuid(104),
+        content: "Mensagem antiga",
+      });
+      expect(state.conversations[CHAT_GROUP]?.messageCursor).toEqual({
+        createdAt: "2026-09-05T12:00:00.000000Z",
+        id: "m-2",
+      });
+      expect(state.groups[CHAT_GROUP]?.lastMessage?.content).toBe("última mensagem");
+      expect(state.groups[CHAT_GROUP]?.unreadCount).toBe(1);
+      expect(reconcileChat).toHaveBeenCalledExactlyOnceWith(CHAT_GROUP);
+    });
+
+    it("does not merge a user-topic message for a chat without an active subscription", async () => {
+      seedGroup();
+      joinUserTopic();
+      vi.mocked(refreshMyOpenAssignmentRooms).mockClear();
+      const channel = userChannel(meUser.id);
+
+      await emitChat(channel, chatPayload());
+
+      const state = useAppStore.getState();
+      expect(state.conversations).toEqual({});
+      expect(state.groups[CHAT_GROUP]?.unreadCount).toBe(0);
+      expect(state.groups[CHAT_GROUP]?.lastMessage).toBeNull();
+      expect(refreshGroup).not.toHaveBeenCalled();
+      expect(refreshMyOpenAssignmentRooms).not.toHaveBeenCalled();
+      expect(reconcileChat).not.toHaveBeenCalled();
+    });
+
+    it("holds a live row while a head catch-up is in flight and marks the run dirty", async () => {
+      seedGroup();
+      openChat(CHAT_GROUP);
+      joinUserTopic();
+      seedConversation("loading", "msg-99");
+      vi.mocked(reconcileChat).mockClear();
+
+      await emitChat(userChannel(meUser.id), chatPayload());
+
+      const conversation = useAppStore.getState().conversations[CHAT_GROUP];
+      expect(conversation?.messages).toEqual([]);
+      expect(conversation?.reconcile.status).toBe("loading");
+      expect(conversation?.reconcile.readableThroughMessageId).toBe("msg-99");
+      expect(conversation?.messagesComplete).toBe(true);
+      expect(reconcileChat).toHaveBeenCalledExactlyOnceWith(CHAT_GROUP);
+    });
+
+    it("holds a live row while a failed catch-up left an error status", async () => {
+      seedGroup();
+      openChat(CHAT_GROUP);
+      joinUserTopic();
+      seedConversation("error", null);
+      vi.mocked(reconcileChat).mockClear();
+
+      await emitChat(userChannel(meUser.id), chatPayload());
+
+      const conversation = useAppStore.getState().conversations[CHAT_GROUP];
+      expect(conversation?.messages).toEqual([]);
+      expect(conversation?.reconcile.status).toBe("error");
+      expect(reconcileChat).toHaveBeenCalledExactlyOnceWith(CHAT_GROUP);
+    });
+
+    it("admits a live row again once a dirty catch-up has settled", async () => {
+      seedGroup();
+      openChat(CHAT_GROUP);
+      joinUserTopic();
+      seedConversation("loading", null);
+      vi.mocked(reconcileChat).mockClear();
+
+      await emitChat(userChannel(meUser.id), chatPayload());
+      expect(useAppStore.getState().conversations[CHAT_GROUP]?.messages).toEqual([]);
+      expect(reconcileChat).toHaveBeenCalledExactlyOnceWith(CHAT_GROUP);
+
+      useAppStore.getState().setConversationReconcile(CHAT_GROUP, "ready");
+      await emitChat(userChannel(meUser.id), chatPayload());
+
+      const state = useAppStore.getState();
+      expect(state.conversations[CHAT_GROUP]?.messages).toEqual([expect.objectContaining(incomingMessage)]);
+      expect(state.groups[CHAT_GROUP]?.unreadCount).toBe(1);
+      expect(state.groups[CHAT_GROUP]?.lastMessage).toEqual({
+        content: "E aí pessoal!",
+        erased: false,
+        senderId: CHAT_SENDER,
+        createdAt: "2026-09-05T12:00:00.000000Z",
+        sender: incomingMessage.sender,
+      });
+      expect(reconcileChat).toHaveBeenCalledTimes(2);
+    });
+
+    it("drops malformed payloads and messages for groups not in state", async () => {
+      seedGroup();
+      openChat(CHAT_GROUP);
+      joinUserTopic();
+      const channel = userChannel(meUser.id);
+
+      await emitChat(channel, null);
+      await emitChat(channel, { group_id: CHAT_GROUP });
+      await emitChat(channel, { ...chatPayload(), extra: true });
+      await emitChat(channel, chatPayload({ message: incomingMessage }));
+      await emitChat(channel, chatPayload({ message: { ...sealedRow, ct: 42 } }));
+      await emitChat(channel, chatPayload({ groupId: "group-unknown" }));
+
+      const state = useAppStore.getState();
+      expect(state.conversations).toEqual({});
+      expect(state.groups[CHAT_GROUP]?.unreadCount).toBe(0);
+      expect(refreshGroup).not.toHaveBeenCalled();
+    });
+
+    it("filters a sealed broadcast before opening any row outside the live viewer scope", async () => {
+      seedGroup();
+      await receiveSealed(sealedRow); // No open thread.
+      openChat(CHAT_GROUP);
+      openChat(uuid(9));
+      await receiveSealed({ ...sealedRow, groupId: uuid(9) }); // Wrong inner group.
+      await receiveSealed({ ...sealedRow, groupId: uuid(9) }, uuid(9)); // Unknown group.
+      await receiveSealed(incomingMessage); // Even a well-formed clear row is not a sealed row.
+      await receiveSealed({ ...sealedRow, sender: { ...incomingMessage.sender, id: uuid(9) } });
+      await handleSealedUserChatBroadcast(chatPayload({ message: sealedRow }), { viewerId: meUser.id, isCurrent: () => false });
+      await handleSealedUserChatBroadcast(chatPayload({ message: sealedRow }), { viewerId: uuid(9), isCurrent: () => true });
+      const allowed = useAppStore.getState().groups;
+      useAppStore.setState({ groups: { [CHAT_GROUP]: snapshotWith(CHAT_GROUP, [member(CHAT_GROUP, meUser, "invited")]) } });
+      await receiveSealed(sealedRow);
+      if (sender === null) throw new Error("expected sender fixture");
+      useAppStore.setState({ groups: allowed, blockedUsers: [sender] });
+      await receiveSealed(sealedRow);
+
+      expect(openMock).not.toHaveBeenCalled();
+      expect(useAppStore.getState().conversations).toEqual({});
+      expect(refreshGroup).not.toHaveBeenCalled();
+    });
+
+    it.each(["locked", "invalid"] as const)("keeps a %s row and counts it once even when later opened", async (status) => {
+      seedGroup();
+      openChat(CHAT_GROUP);
+      const unavailable: ChatViewRow = { ...chatIdentity, erased: false, content: null, evidence: null, status };
+      openMock.mockResolvedValueOnce([unavailable]);
+      await receiveSealed(sealedRow);
+      const locked = useAppStore.getState();
+      expect(locked.conversations[CHAT_GROUP]?.messages).toEqual([unavailable]);
+      expect(locked.groups[CHAT_GROUP]?.lastMessage).toEqual({ senderId, createdAt, sender, erased: false, content: null, status });
+      expect(locked.groups[CHAT_GROUP]?.unreadCount).toBe(1);
+      expect(openMock).toHaveBeenCalledExactlyOnceWith([sealedRow]);
+
+      await receiveSealed(sealedRow);
+      openMock.mockResolvedValueOnce([unavailable]);
+      await receiveSealed(sealedRow);
+      const opened = useAppStore.getState();
+      expect(opened.conversations[CHAT_GROUP]?.messages).toEqual([verifiedRow]);
+      expect(opened.groups[CHAT_GROUP]?.lastMessage).toEqual({ senderId, createdAt, sender, erased: false, content: incomingMessage.content });
+      expect(opened.groups[CHAT_GROUP]?.unreadCount).toBe(1);
+      expect(openMock).toHaveBeenCalledTimes(3);
+      expect(refreshGroup).not.toHaveBeenCalled();
+      expect(reconcileChat).toHaveBeenCalledTimes(4);
+    });
+
+    it.each(["auth", "group", "membership", "block", "thread"] as const)(
+      "discards an opening result when %s scope was lost, even if the group returns",
+      async (kind) => {
+        seedGroup();
+        const close = subscribeChat(CHAT_GROUP);
+        chatSubscriptions.push(close);
+        const opening = Promise.withResolvers<ChatViewRow[]>();
+        openMock.mockReturnValueOnce(opening.promise);
+        const pending = receiveSealed(sealedRow);
+        expect(openMock).toHaveBeenCalledExactlyOnceWith([sealedRow]);
+        const old = useAppStore.getState();
+        switch (kind) {
+          case "auth": advanceAuth(); break;
+          case "group":
+            old.removeGroup(CHAT_GROUP);
+            useAppStore.setState({ groups: old.groups, groupOrder: old.groupOrder });
+            break;
+          case "membership":
+            useAppStore.setState({ groups: { [CHAT_GROUP]: snapshotWith(CHAT_GROUP, [member(CHAT_GROUP, meUser, "invited")]) } });
+            useAppStore.setState({ groups: old.groups });
+            break;
+          case "block":
+            if (sender === null) throw new Error("expected sender fixture");
+            old.applyUserBlocks([sender]);
+            old.applyUserBlocks([]);
+            break;
+          case "thread":
+            chatSubscriptions.pop()?.();
+            openChat(CHAT_GROUP);
+            break;
+        }
+        opening.resolve([verifiedRow]);
+        await pending;
+        const state = useAppStore.getState();
+        expect(state.conversations).toEqual({});
+        expect(state.groups[CHAT_GROUP]?.lastMessage).toBeNull();
+        expect(state.groups[CHAT_GROUP]?.unreadCount).toBe(0);
+      },
+    );
+
+    it("holds a sealed result if reconciliation started while the row was opening", async () => {
+      seedGroup();
+      openChat(CHAT_GROUP);
+      const opening = Promise.withResolvers<ChatViewRow[]>();
+      openMock.mockReturnValueOnce(opening.promise);
+      const pending = receiveSealed(sealedRow);
+      seedConversation("loading", null);
+      vi.mocked(reconcileChat).mockClear();
+      opening.resolve([verifiedRow]);
+      await pending;
+
+      expect(useAppStore.getState().conversations[CHAT_GROUP]?.messages).toEqual([]);
+      expect(reconcileChat).toHaveBeenCalledExactlyOnceWith(CHAT_GROUP);
+      expect(refreshGroup).not.toHaveBeenCalled();
+    });
+
+    it("merges a tombstone during catch-up and discards an older in-flight live copy", async () => {
+      seedGroup();
+      openChat(CHAT_GROUP);
+      const opening = Promise.withResolvers<ChatViewRow[]>();
+      openMock.mockReturnValueOnce(opening.promise);
+      const pending = receiveSealed(sealedRow);
+      seedConversation("loading", null);
+      vi.mocked(reconcileChat).mockClear();
+
+      await receiveSealed(sealedErasure);
+      const erased = { ...chatIdentity, erased: true, content: null };
+      expect(openMock).toHaveBeenCalledOnce();
+      expect(useAppStore.getState().conversations[CHAT_GROUP]?.messages).toEqual([erased]);
+      expect(reconcileChat).toHaveBeenCalledExactlyOnceWith(CHAT_GROUP);
+      useAppStore.getState().setConversationReconcile(CHAT_GROUP, "ready");
+      opening.resolve([verifiedRow]);
+      await pending;
+      await receiveSealed(sealedRow);
+      const state = useAppStore.getState();
+      expect(state.conversations[CHAT_GROUP]?.messages).toEqual([erased]);
+      expect(state.groups[CHAT_GROUP]?.lastMessage?.erased).toBe(true);
+      expect(state.groups[CHAT_GROUP]?.unreadCount).toBe(0);
+      expect(openMock).toHaveBeenCalledOnce();
+    });
+
     it("patches the store from a user-topic room summary, tolerating the transport id", async () => {
       seedGroup();
 
@@ -1370,6 +1693,20 @@ describe("startRealtime", () => {
       await channel.emit("assignment_room", { room: { ...roomSummary, groupId: uuid(2) } });
       await channel.emit("assignment_room", null);
 
+      expect(useAppStore.getState().assignmentRoomSummaries).toEqual({});
+    });
+
+    it("ignores user-topic content once the signed-in account changed", async () => {
+      seedGroup();
+      openChat(CHAT_GROUP);
+      joinUserTopic();
+      const channel = userChannel(meUser.id);
+
+      authState.generation = 1;
+      await emitChat(channel, chatPayload());
+      await channel.emit("assignment_room", { room: roomSummary });
+
+      expect(useAppStore.getState().conversations).toEqual({});
       expect(useAppStore.getState().assignmentRoomSummaries).toEqual({});
     });
 
