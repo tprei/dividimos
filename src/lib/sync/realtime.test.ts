@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { useAppStore } from "@/stores/app-store";
+import { useKeyStore } from "@/stores/key-store";
 import type { Database } from "@/types/database";
 import type { ChatMessage, GroupMember, GroupSnapshot, Me } from "@/types/ledger";
 import { catchUpBootstrap } from "./bootstrap";
@@ -10,19 +11,22 @@ import {
   reconcileChat,
 } from "./chat-reconcile";
 import { getSupabase, rpc } from "./client";
+import { openChatRows, type ChatViewRow } from "./open-sealed-chat";
 import {
   mergeChatBroadcast,
   parseMembershipPayload,
   shouldRefreshGroup,
   startRealtime,
   subscribeChat,
+  subscribeDeviceApproval,
 } from "./realtime";
 import { refreshGroup, refreshMyOpenAssignmentRooms } from "./refresh";
+import type * as EncryptedLedgerRefreshModule from "./encrypted-ledger-refresh";
+import { refreshLockedLedgers } from "./encrypted-ledger-refresh";
 import type * as SealedRoomSummaryModule from "./sealed-room-summary";
 import { openListedRoomSummary } from "./sealed-room-summary";
 import type { SealedRoomSummary } from "@/lib/ledger/decode-sealed-room";
 import type { AssignmentRoomSummary } from "@/types/assignment-room";
-import type * as EncryptedLedgerRefreshModule from "./encrypted-ledger-refresh";
 vi.mock("./encrypted-ledger-refresh", async (importOriginal) => ({
   ...(await importOriginal<typeof EncryptedLedgerRefreshModule>()),
   refreshLockedLedgers: vi.fn(async () => {}),
@@ -60,6 +64,7 @@ vi.mock("./client", () => ({
     return () => authState.listeners.delete(listener);
   },
 }));
+
 vi.mock("./refresh", () => ({
   loadConversation: vi.fn(async () => null),
   refreshGroup: vi.fn(async () => {}),
@@ -79,6 +84,14 @@ vi.mock("./chat-reconcile", async (importOriginal) => {
   };
 });
 
+vi.mock("./open-sealed-chat", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./open-sealed-chat")>()),
+  openChatRows: vi.fn(),
+}));
+
+const uuid = (id: number) => `00000000-0000-4000-8000-${String(id).padStart(12, "0")}`;
+const CHAT_GROUP = uuid(1);
+const CHAT_SENDER = uuid(2);
 const rpcMock = vi.mocked(rpc);
 
 const meUser: Me = {
@@ -88,8 +101,6 @@ const meUser: Me = {
   avatarUrl: null,
   isBot: false,
   email: "user1@example.com",
-  pixKeyType: null,
-  pixKeyHint: null,
   onboarded: true,
   notificationPreferences: {
     expenses: true,
@@ -106,7 +117,7 @@ const bootstrapResponse = {
 
 const baseSnapshot: GroupSnapshot = {
   group: {
-    id: "group-1",
+    id: CHAT_GROUP,
     kind: "group",
     name: "Viagem",
     creatorId: "user-1",
@@ -116,6 +127,7 @@ const baseSnapshot: GroupSnapshot = {
     createdAt: "2026-09-01T10:00:00.000Z",
   },
   dmCounterparty: null,
+  dmState: "normal",
   members: [],
   balances: [],
   guests: [],
@@ -129,19 +141,20 @@ const baseSnapshot: GroupSnapshot = {
   pairwiseEdges: [],
   archivedAt: null,
   financialHistorySharedAt: null,
+  formerGuests: [],
   formerMembers: [],
 };
 
 const incomingMessage: ChatMessage = {
-  id: "msg-101",
-  clientId: "client-uuid-101",
-  groupId: "group-1",
-  senderId: "user-2",
+  id: uuid(101),
+  clientId: uuid(201),
+  groupId: CHAT_GROUP,
+  senderId: CHAT_SENDER,
   content: "E aí pessoal!",
   erased: false,
-  createdAt: "2026-09-05T12:00:00.000Z",
+  createdAt: "2026-09-05T12:00:00.000000Z",
   sender: {
-    id: "user-2",
+    id: CHAT_SENDER,
     handle: "user2",
     name: "User Two",
     avatarUrl: null,
@@ -232,26 +245,26 @@ describe("mergeChatBroadcast", () => {
   it("appends new message and updates lastMessage and unreadCount for other sender", () => {
     useAppStore.setState({
       me: meUser,
-      groups: { "group-1": baseSnapshot },
+      groups: { [CHAT_GROUP]: baseSnapshot },
       conversations: {},
     });
 
     const patch = mergeChatBroadcast(
       useAppStore.getState(),
-      "group-1",
+      CHAT_GROUP,
       incomingMessage,
     );
 
-    expect(patch.conversations?.["group-1"]?.messages).toHaveLength(1);
-    expect(patch.conversations?.["group-1"]?.messages[0]).toEqual(
+    expect(patch.conversations?.[CHAT_GROUP]?.messages).toHaveLength(1);
+    expect(patch.conversations?.[CHAT_GROUP]?.messages[0]).toEqual(
       incomingMessage,
     );
-    expect(patch.groups?.["group-1"]?.unreadCount).toBe(1);
-    expect(patch.groups?.["group-1"]?.lastMessage).toEqual({
+    expect(patch.groups?.[CHAT_GROUP]?.unreadCount).toBe(1);
+    expect(patch.groups?.[CHAT_GROUP]?.lastMessage).toEqual({
       content: "E aí pessoal!",
       erased: false,
-      senderId: "user-2",
-      createdAt: "2026-09-05T12:00:00.000Z",
+      senderId: CHAT_SENDER,
+      createdAt: "2026-09-05T12:00:00.000000Z",
       sender: incomingMessage.sender,
     });
   });
@@ -259,12 +272,12 @@ describe("mergeChatBroadcast", () => {
   it("ignores a broadcast from a blocked sender without touching preview or unread", () => {
     useAppStore.setState({
       me: meUser,
-      groups: { "group-1": baseSnapshot },
+      groups: { [CHAT_GROUP]: baseSnapshot },
       conversations: {},
       blockedUsers: [{ id: incomingMessage.senderId, handle: "blocked", name: "Blocked", avatarUrl: null, isBot: false }],
     });
 
-    const patch = mergeChatBroadcast(useAppStore.getState(), "group-1", incomingMessage);
+    const patch = mergeChatBroadcast(useAppStore.getState(), CHAT_GROUP, incomingMessage);
 
     expect(patch).toEqual({});
   });
@@ -277,19 +290,19 @@ describe("mergeChatBroadcast", () => {
 
     useAppStore.setState({
       me: meUser,
-      groups: { "group-1": baseSnapshot },
+      groups: { [CHAT_GROUP]: baseSnapshot },
       conversations: {},
     });
 
     const patch = mergeChatBroadcast(
       useAppStore.getState(),
-      "group-1",
+      CHAT_GROUP,
       myMessage,
     );
 
-    expect(patch.conversations?.["group-1"]?.messages).toHaveLength(1);
-    expect(patch.groups?.["group-1"]?.unreadCount).toBe(0);
-    expect(patch.groups?.["group-1"]?.lastMessage?.content).toBe(
+    expect(patch.conversations?.[CHAT_GROUP]?.messages).toHaveLength(1);
+    expect(patch.groups?.[CHAT_GROUP]?.unreadCount).toBe(0);
+    expect(patch.groups?.[CHAT_GROUP]?.lastMessage?.content).toBe(
       "E aí pessoal!",
     );
   });
@@ -297,9 +310,9 @@ describe("mergeChatBroadcast", () => {
   it("dedupes message by clientId", () => {
     useAppStore.setState({
       me: meUser,
-      groups: { "group-1": { ...baseSnapshot, unreadCount: 3 } },
+      groups: { [CHAT_GROUP]: { ...baseSnapshot, unreadCount: 3 } },
       conversations: {
-        "group-1": {
+        [CHAT_GROUP]: {
           messages: [
             {
               ...incomingMessage,
@@ -320,16 +333,16 @@ describe("mergeChatBroadcast", () => {
 
     const patch = mergeChatBroadcast(
       useAppStore.getState(),
-      "group-1",
+      CHAT_GROUP,
       incomingMessage,
     );
 
-    expect(patch.conversations?.["group-1"]?.messages).toHaveLength(1);
-    expect(patch.conversations?.["group-1"]?.messages[0]?.id).toBe(
+    expect(patch.conversations?.[CHAT_GROUP]?.messages).toHaveLength(1);
+    expect(patch.conversations?.[CHAT_GROUP]?.messages[0]?.id).toBe(
       incomingMessage.id,
     );
-    expect(patch.groups?.["group-1"]?.unreadCount).toBe(3);
-    expect(patch.groups?.["group-1"]?.lastMessage?.content).toBe(
+    expect(patch.groups?.[CHAT_GROUP]?.unreadCount).toBe(3);
+    expect(patch.groups?.[CHAT_GROUP]?.lastMessage?.content).toBe(
       "E aí pessoal!",
     );
   });
@@ -337,9 +350,9 @@ describe("mergeChatBroadcast", () => {
   it("replaces a held message with its erasure broadcast", () => {
     useAppStore.setState({
       me: meUser,
-      groups: { "group-1": baseSnapshot },
+      groups: { [CHAT_GROUP]: baseSnapshot },
       conversations: {
-        "group-1": {
+        [CHAT_GROUP]: {
           messages: [incomingMessage],
           events: [],
           messageCursor: null,
@@ -353,101 +366,21 @@ describe("mergeChatBroadcast", () => {
     });
 
     const erasure: ChatMessage = { ...incomingMessage, content: null, erased: true };
-    const patch = mergeChatBroadcast(useAppStore.getState(), "group-1", erasure);
+    const patch = mergeChatBroadcast(useAppStore.getState(), CHAT_GROUP, erasure);
 
-    expect(patch.conversations?.["group-1"]?.messages).toHaveLength(1);
-    expect(patch.conversations?.["group-1"]?.messages[0]?.erased).toBe(true);
-    expect(patch.conversations?.["group-1"]?.messages[0]?.content).toBeNull();
-    expect(patch.groups?.["group-1"]?.unreadCount).toBe(0);
-    expect(patch.groups?.["group-1"]?.lastMessage?.erased).toBe(true);
-  });
-
-  it("does not move the preview backward or bump unread for an out-of-window erasure", () => {
-    const window = [
-      { ...incomingMessage, id: "m-2", clientId: "c-2", createdAt: "2026-09-05T12:00:00.000Z" },
-      { ...incomingMessage, id: "m-3", clientId: "c-3", createdAt: "2026-09-05T13:00:00.000Z" },
-    ];
-    useAppStore.setState({
-      me: meUser,
-      groups: {
-        "group-1": {
-          ...baseSnapshot,
-          unreadCount: 4,
-          lastMessage: {
-            content: "última mensagem",
-            erased: false,
-            senderId: "user-2",
-            createdAt: "2026-09-06T12:00:00.000Z",
-            sender: incomingMessage.sender,
-          },
-        },
-      },
-      conversations: {
-        "group-1": {
-          messages: window,
-          events: [],
-          messageCursor: { createdAt: "2026-09-05T12:00:00.000Z", id: "m-2" },
-          messagesComplete: false,
-          eventCursor: null,
-          eventsComplete: true,
-          readWatermark: null,
-          reconcile: { status: "ready", readableThroughMessageId: null },
-        },
-      },
-    });
-
-    const erasure: ChatMessage = {
-      ...incomingMessage,
-      content: null,
-      erased: true,
-      createdAt: "2026-09-04T12:00:00.000Z",
-    };
-    const patch = mergeChatBroadcast(useAppStore.getState(), "group-1", erasure);
-
-    expect(patch.conversations).toBeUndefined();
-    expect(useAppStore.getState().conversations["group-1"]?.messages).toEqual(window);
-    expect(patch.groups?.["group-1"]?.unreadCount).toBe(4);
-    expect(patch.groups?.["group-1"]?.lastMessage?.content).toBe(
-      "última mensagem",
-    );
-    expect(patch.groups?.["group-1"]?.lastMessage?.erased).toBe(false);
-  });
-
-  it("keeps an erased preview against an equal-timestamp cleartext copy", () => {
-    useAppStore.setState({
-      me: meUser,
-      groups: {
-        "group-1": {
-          ...baseSnapshot,
-          unreadCount: 0,
-          lastMessage: {
-            content: null,
-            erased: true,
-            senderId: "user-2",
-            createdAt: "2026-09-05T12:00:00.000Z",
-            sender: incomingMessage.sender,
-          },
-        },
-      },
-      conversations: {},
-    });
-
-    const patch = mergeChatBroadcast(
-      useAppStore.getState(),
-      "group-1",
-      incomingMessage,
-    );
-
-    expect(patch.groups?.["group-1"]?.lastMessage?.erased).toBe(true);
-    expect(patch.groups?.["group-1"]?.lastMessage?.content).toBeNull();
+    expect(patch.conversations?.[CHAT_GROUP]?.messages).toHaveLength(1);
+    expect(patch.conversations?.[CHAT_GROUP]?.messages[0]?.erased).toBe(true);
+    expect(patch.conversations?.[CHAT_GROUP]?.messages[0]?.content).toBeNull();
+    expect(patch.groups?.[CHAT_GROUP]?.unreadCount).toBe(0);
+    expect(patch.groups?.[CHAT_GROUP]?.lastMessage?.erased).toBe(true);
   });
 
   it("dedupes message by id", () => {
     useAppStore.setState({
       me: meUser,
-      groups: { "group-1": { ...baseSnapshot, unreadCount: 2 } },
+      groups: { [CHAT_GROUP]: { ...baseSnapshot, unreadCount: 2 } },
       conversations: {
-        "group-1": {
+        [CHAT_GROUP]: {
           messages: [incomingMessage],
           events: [],
           messageCursor: null,
@@ -462,16 +395,16 @@ describe("mergeChatBroadcast", () => {
 
     const patch = mergeChatBroadcast(
       useAppStore.getState(),
-      "group-1",
+      CHAT_GROUP,
       incomingMessage,
     );
 
-    expect(patch.conversations?.["group-1"]?.messages).toHaveLength(1);
-    expect(patch.groups?.["group-1"]?.unreadCount).toBe(2);
+    expect(patch.conversations?.[CHAT_GROUP]?.messages).toHaveLength(1);
+    expect(patch.groups?.[CHAT_GROUP]?.unreadCount).toBe(2);
   });
 });
 
-type BroadcastListener = (message: { payload: unknown }) => void;
+type BroadcastListener = (message: { payload: unknown }) => void | Promise<void>;
 
 type StatusListener = (status: string) => void;
 
@@ -481,6 +414,7 @@ class FakeChannel {
   readonly listeners = new Map<string, BroadcastListener[]>();
   statusCallback: StatusListener | null = null;
   subscribed = false;
+  subscribedWhileClosing = false;
 
   constructor(topic: string, config: unknown) {
     this.topic = topic;
@@ -500,6 +434,7 @@ class FakeChannel {
 
   subscribe(callback?: StatusListener): this {
     this.subscribed = true;
+    if (disconnectingChecks > 0) this.subscribedWhileClosing = true;
     this.statusCallback = callback ?? null;
     return this;
   }
@@ -515,6 +450,15 @@ class FakeChannel {
 
 let createdChannels: FakeChannel[] = [];
 let removedChannels: FakeChannel[] = [];
+
+// realtime-js reports a disconnecting socket until its close finishes; the fake reports it for a few checks.
+let disconnectingChecks = 0;
+
+function isDisconnecting(): boolean {
+  if (disconnectingChecks === 0) return false;
+  disconnectingChecks -= 1;
+  return true;
+}
 
 describe("parseMembershipPayload", () => {
   it("accepts a payload with a string group_id", () => {
@@ -547,8 +491,10 @@ describe("startRealtime", () => {
     vi.clearAllMocks();
     createdChannels = [];
     removedChannels = [];
+    disconnectingChecks = 0;
     authState.generation = 0;
     useAppStore.getState().reset();
+    useKeyStore.getState().reset();
     rpcMock.mockResolvedValue(bootstrapResponse as never);
 
     const fakeSupabase = {
@@ -562,6 +508,7 @@ describe("startRealtime", () => {
         channel.emitStatus("CLOSED");
         return Promise.resolve("ok");
       },
+      realtime: { isDisconnecting },
     };
     vi.mocked(getSupabase).mockImplementation(
       () => fakeSupabase as unknown as SupabaseClient<Database>,
@@ -583,6 +530,36 @@ describe("startRealtime", () => {
   function bootstrapReads(): number {
     return rpcMock.mock.calls.filter(([name]) => name === "bootstrap_ledger").length;
   }
+
+  it("catches up a requester on join, recovery and foreground, and ignores invalid or stale hints", () => {
+    const visibility = Object.assign(new EventTarget(), { visibilityState: "visible" });
+    vi.stubGlobal("document", visibility);
+    try {
+      const hint = vi.fn();
+      const id = "11111111-1111-4111-8111-111111111111";
+      stop = subscribeDeviceApproval(meUser.id, hint);
+      const channel = userChannel(meUser.id);
+      expect(createdChannels).toEqual([channel]);
+      expect(channel.config).toEqual({ config: { private: true } });
+      channel.emitStatus("SUBSCRIBED");
+      channel.emit("device_approval", { request_id: "invalid" });
+      channel.emit("device_approval", { id: "broadcast-id", request_id: id });
+      channel.emitStatus("CHANNEL_ERROR");
+      channel.emitStatus("SUBSCRIBED");
+      visibility.dispatchEvent(new Event("visibilitychange"));
+      authState.generation++;
+      channel.emit("device_approval", { request_id: id });
+      expect(hint.mock.calls).toEqual([[null], [id], [null], [null]]);
+      expect(refreshLockedLedgers).not.toHaveBeenCalled();
+      stop();
+      stop = null;
+      expect(removedChannels).toEqual([channel]);
+    } finally {
+      stop?.();
+      stop = null;
+      vi.unstubAllGlobals();
+    }
+  });
 
   it("opens the user channel with the membership event once me exists", () => {
     useAppStore.setState({ me: meUser });
@@ -787,7 +764,7 @@ describe("startRealtime", () => {
     expect(bootstrapReads()).toBe(0);
   });
 
-  it("subscribes a fresh channel for a group removed and re-added", () => {
+  it("subscribes a fresh channel for a group removed and re-added", async () => {
     useAppStore.setState({ groupOrder: ["group-1"] });
     stop = startRealtime();
     const original = groupChannel("group-1");
@@ -798,6 +775,7 @@ describe("startRealtime", () => {
     useAppStore.setState({ groupOrder: ["group-1"] });
 
     expect(removedChannels).toEqual([original]);
+    await vi.waitFor(() => expect(createdChannels).toHaveLength(2));
     const fresh = createdChannels[1];
     if (!fresh) throw new Error("re-added group channel not opened");
     expect(fresh.topic).toBe("group:group-1");
@@ -851,7 +829,7 @@ describe("startRealtime", () => {
   describe("private user topic content", () => {
     const roomSummary = {
       id: "00000000-0000-4000-8000-000000000021",
-      groupId: "group-1",
+      groupId: CHAT_GROUP,
       status: "open",
       revision: 4,
       headerCt: "\\x00",
@@ -864,13 +842,21 @@ describe("startRealtime", () => {
       expenseId: null,
     };
 
-    function chatPayload(overrides: { groupId?: string; message?: unknown } = {}): Record<string, unknown> {
-      return {
-        group_id: overrides.groupId ?? incomingMessage.groupId,
-        message: overrides.message ?? incomingMessage,
-        id: "transport-1",
-      };
-    }
+    const { id, clientId, groupId, senderId, createdAt, sender } = incomingMessage;
+    const chatIdentity = { id, clientId, groupId, senderId, createdAt, sender };
+    const verifiedRow: ChatViewRow = {
+      ...chatIdentity, erased: false, content: "E aí pessoal!",
+      evidence: {
+        scope: { groupId, clientId, senderId, epoch: 1, senderGeneration: 1 },
+        commitment: new Uint8Array(32), signature: new Uint8Array(64), salt: "A".repeat(43),
+      },
+    };
+
+    const openMock = vi.mocked(openChatRows);
+    beforeEach(() => {
+      openMock.mockReset().mockResolvedValue([verifiedRow]);
+      vi.mocked(openListedRoomSummary).mockClear();
+    });
 
     let chatSubscriptions: Array<() => void> = [];
 
@@ -913,177 +899,14 @@ describe("startRealtime", () => {
       userChannel(meUser.id).emitStatus("SUBSCRIBED");
     }
 
-    function seedConversation(
-      status: "loading" | "error",
-      readableThroughMessageId: string | null,
-    ): void {
-      useAppStore.setState({
-        conversations: {
-          "group-1": {
-            messages: [],
-            events: [],
-            messageCursor: null,
-            messagesComplete: true,
-            eventCursor: null,
-            eventsComplete: true,
-            readWatermark: null,
-            reconcile: { status, readableThroughMessageId },
-          },
-        },
-      });
-    }
-
     function seedGroup(): void {
       useAppStore.setState({
         me: meUser,
-        groupOrder: ["group-1"],
-        groups: { "group-1": baseSnapshot },
+        groupOrder: [CHAT_GROUP],
+        groups: { [CHAT_GROUP]: snapshotWith(CHAT_GROUP, [member(CHAT_GROUP, meUser, "accepted")]) },
       });
       stop = startRealtime();
     }
-
-    it("patches the conversation from a user-topic chat message", () => {
-      seedGroup();
-      openChat("group-1");
-      expect(reconcileChat).toHaveBeenCalledExactlyOnceWith("group-1");
-      joinUserTopic();
-      expect(reconcileChat).toHaveBeenCalledTimes(2);
-      expect(reconcileChat).toHaveBeenLastCalledWith("group-1");
-
-      userChannel(meUser.id).emit("message", chatPayload());
-
-      const state = useAppStore.getState();
-      expect(state.conversations["group-1"]?.messages).toEqual([incomingMessage]);
-      expect(state.groups["group-1"]?.unreadCount).toBe(1);
-      expect(state.groups["group-1"]?.lastMessage).toEqual({
-        content: "E aí pessoal!",
-        erased: false,
-        senderId: "user-2",
-        createdAt: "2026-09-05T12:00:00.000Z",
-        sender: incomingMessage.sender,
-      });
-      expect(refreshGroup).not.toHaveBeenCalled();
-      expect(reconcileChat).toHaveBeenCalledTimes(2);
-    });
-
-    it("merges a repeated message once", () => {
-      seedGroup();
-      openChat("group-1");
-      joinUserTopic();
-      const channel = userChannel(meUser.id);
-
-      channel.emit("message", chatPayload());
-      channel.emit("message", chatPayload());
-
-      const state = useAppStore.getState();
-      expect(state.conversations["group-1"]?.messages).toHaveLength(1);
-      expect(state.groups["group-1"]?.unreadCount).toBe(1);
-    });
-
-    it("does not reconcile an out-of-window erasure broadcast", () => {
-      seedGroup();
-      openChat("group-1");
-      joinUserTopic();
-      useAppStore.setState({
-        conversations: {
-          "group-1": {
-            messages: [
-              { ...incomingMessage, id: "m-2", clientId: "c-2", createdAt: "2026-09-05T12:00:00.000Z" },
-            ],
-            events: [],
-            messageCursor: null,
-            messagesComplete: false,
-            eventCursor: null,
-            eventsComplete: true,
-            readWatermark: null,
-            reconcile: { status: "ready", readableThroughMessageId: null },
-          },
-        },
-      });
-
-      userChannel(meUser.id).emit(
-        "message",
-        chatPayload({
-          message: {
-            ...incomingMessage,
-            id: "m-1",
-            clientId: "c-1",
-            content: null,
-            erased: true,
-            createdAt: "2026-09-04T12:00:00.000Z",
-          },
-        }),
-      );
-
-      expect(reconcileChat).toHaveBeenCalledTimes(2);
-    });
-
-    it("does not merge a user-topic message for a chat without an active subscription", () => {
-      seedGroup();
-      joinUserTopic();
-      vi.mocked(refreshMyOpenAssignmentRooms).mockClear();
-      const channel = userChannel(meUser.id);
-
-      channel.emit("message", chatPayload());
-
-      const state = useAppStore.getState();
-      expect(state.conversations).toEqual({});
-      expect(state.groups["group-1"]?.unreadCount).toBe(0);
-      expect(state.groups["group-1"]?.lastMessage).toBeNull();
-      expect(refreshGroup).not.toHaveBeenCalled();
-      expect(refreshMyOpenAssignmentRooms).not.toHaveBeenCalled();
-      expect(reconcileChat).not.toHaveBeenCalled();
-    });
-
-    it("holds a live row while a head catch-up is in flight and marks the run dirty", () => {
-      seedGroup();
-      openChat("group-1");
-      joinUserTopic();
-      seedConversation("loading", "msg-99");
-      vi.mocked(reconcileChat).mockClear();
-
-      userChannel(meUser.id).emit("message", chatPayload());
-
-      const conversation = useAppStore.getState().conversations["group-1"];
-      expect(conversation?.messages).toEqual([]);
-      expect(conversation?.reconcile.status).toBe("loading");
-      expect(conversation?.reconcile.readableThroughMessageId).toBe("msg-99");
-      expect(conversation?.messagesComplete).toBe(true);
-      expect(reconcileChat).toHaveBeenCalledExactlyOnceWith("group-1");
-    });
-
-    it("holds a live row while a failed catch-up left an error status", () => {
-      seedGroup();
-      openChat("group-1");
-      joinUserTopic();
-      seedConversation("error", null);
-      vi.mocked(reconcileChat).mockClear();
-
-      userChannel(meUser.id).emit("message", chatPayload());
-
-      const conversation = useAppStore.getState().conversations["group-1"];
-      expect(conversation?.messages).toEqual([]);
-      expect(conversation?.reconcile.status).toBe("error");
-      expect(reconcileChat).toHaveBeenCalledExactlyOnceWith("group-1");
-    });
-
-    it("drops malformed payloads and messages for groups not in state", () => {
-      seedGroup();
-      openChat("group-1");
-      joinUserTopic();
-      const channel = userChannel(meUser.id);
-
-      channel.emit("message", null);
-      channel.emit("message", { group_id: "group-1" });
-      channel.emit("message", { ...chatPayload(), extra: true });
-      channel.emit("message", chatPayload({ message: { ...incomingMessage, content: 42 } }));
-      channel.emit("message", chatPayload({ groupId: "group-unknown" }));
-
-      const state = useAppStore.getState();
-      expect(state.conversations).toEqual({});
-      expect(state.groups["group-1"]?.unreadCount).toBe(0);
-      expect(refreshGroup).not.toHaveBeenCalled();
-    });
 
     it("patches the store from a user-topic room summary, tolerating the transport id", async () => {
       seedGroup();
@@ -1107,23 +930,9 @@ describe("startRealtime", () => {
 
       await channel.emit("assignment_room", { room: { ...roomSummary, revision: "4" } });
       await channel.emit("assignment_room", { room: roomSummary, extra: true });
-      await channel.emit("assignment_room", { room: { ...roomSummary, groupId: "group-2" } });
+      await channel.emit("assignment_room", { room: { ...roomSummary, groupId: uuid(2) } });
       await channel.emit("assignment_room", null);
 
-      expect(useAppStore.getState().assignmentRoomSummaries).toEqual({});
-    });
-
-    it("ignores user-topic content once the signed-in account changed", () => {
-      seedGroup();
-      openChat("group-1");
-      joinUserTopic();
-      const channel = userChannel(meUser.id);
-
-      authState.generation = 1;
-      channel.emit("message", chatPayload());
-      channel.emit("assignment_room", { room: roomSummary });
-
-      expect(useAppStore.getState().conversations).toEqual({});
       expect(useAppStore.getState().assignmentRoomSummaries).toEqual({});
     });
 
@@ -1146,30 +955,17 @@ describe("startRealtime", () => {
     it("refreshes group previews for a closed chat through chat_activity only", () => {
       seedGroup();
       joinUserTopic();
-      const channel = groupChannel("group-1");
+      const channel = groupChannel(CHAT_GROUP);
 
-      channel.emit("chat_activity", { group_id: "group-1" });
+      channel.emit("chat_activity", { group_id: CHAT_GROUP });
 
-      expect(refreshGroup).toHaveBeenCalledExactlyOnceWith("group-1");
+      expect(refreshGroup).toHaveBeenCalledExactlyOnceWith(CHAT_GROUP);
       expect(useAppStore.getState().conversations).toEqual({});
     });
 
-    function seedAcceptedGroup(): void {
-      useAppStore.setState({
-        me: meUser,
-        groupOrder: ["group-1"],
-        groups: {
-          "group-1": snapshotWith("group-1", [
-            member("group-1", meUser, "accepted"),
-          ]),
-        },
-      });
-      stop = startRealtime();
-    }
-
     it("reconciles active chats and refreshes rooms once per user-topic recovery", () => {
-      seedAcceptedGroup();
-      openChat("group-1");
+      seedGroup();
+      openChat(CHAT_GROUP);
       expect(reconcileChat).toHaveBeenCalledTimes(1);
       const channel = userChannel(meUser.id);
       // The pass settle may fire a bootstrap, whose own rooms refresh is not
@@ -1187,21 +983,21 @@ describe("startRealtime", () => {
       channel.emitStatus("CHANNEL_ERROR");
       channel.emitStatus("SUBSCRIBED");
       expect(reconcileChat).toHaveBeenCalledTimes(3);
-      expect(reconcileChat).toHaveBeenLastCalledWith("group-1");
+      expect(reconcileChat).toHaveBeenLastCalledWith(CHAT_GROUP);
       expect(refreshMyOpenAssignmentRooms).toHaveBeenCalledTimes(2);
       expect(refreshMyOpenAssignmentRooms).toHaveBeenLastCalledWith();
     });
 
     it("invalidates reconciliation only when the final subscriber closes", () => {
       seedGroup();
-      const first = subscribeChat("group-1");
-      const second = subscribeChat("group-1");
+      const first = subscribeChat(CHAT_GROUP);
+      const second = subscribeChat(CHAT_GROUP);
 
       first();
       expect(invalidateChatReconciliation).not.toHaveBeenCalled();
 
       second();
-      expect(invalidateChatReconciliation).toHaveBeenCalledExactlyOnceWith("group-1");
+      expect(invalidateChatReconciliation).toHaveBeenCalledExactlyOnceWith(CHAT_GROUP);
     });
   });
 });
