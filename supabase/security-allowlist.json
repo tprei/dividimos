@@ -651,6 +651,16 @@
       "authenticated": true,
       "note": "Authenticated RPC; membership and authorization are checked inside the function."
     },
+    "public.read_report_chat_binding(p_reporter_id uuid, p_target_user_id uuid, p_message_id uuid)": {
+      "anon": false,
+      "authenticated": false,
+      "note": "Service-role read of a visible message's signed binding or the reporter's existing receipt."
+    },
+    "public.report_content(p_reporter_id uuid, p_target_user_id uuid, p_reason text, p_message_id uuid, p_details text, p_message_snapshot text, p_commitment bytea, p_ct_digest bytea)": {
+      "anon": false,
+      "authenticated": false,
+      "note": "Service-role report creation after the API verifies the voluntarily disclosed message against its signed binding."
+    },
     "public.reserve_group_id(p_group_id uuid)": {
       "anon": false,
       "authenticated": false,

@@ -47,7 +47,7 @@ test.describe("Account deletion", () => {
     await survivorCtx.close();
   });
 
-  test("shows open-balance group links instead of deleting", async ({
+  test("warns about a group it cannot verify and deletes only after a second confirmation", async ({
     page,
     seed,
     loginAs,
@@ -55,30 +55,31 @@ test.describe("Account deletion", () => {
   }) => {
     const debtor = await seed.createUser({ name: "Devedor Conta" });
     const creditor = await seed.createUser({ name: "Credor Conta" });
-    const group = await seed.createGroup(debtor.id, [creditor.id], "Grupo devendo");
-
-    await seed.createExpense(group.id, creditor.id, [debtor.id, creditor.id], {
-      title: "Jantar não pago",
-      totalCents: 5000,
-      expenseType: "single_amount",
-    });
+    const group = await seed.createGroup(debtor.id, [creditor.id], "Grupo trancado");
+    const { error: unwrapError } = await adminClient
+      .from("keyring_wraps")
+      .delete()
+      .eq("group_id", group.id)
+      .eq("recipient_id", debtor.id);
+    expect(unwrapError).toBeNull();
 
     await loginAs(debtor);
     await page.goto("/app/settings?excluir=1");
 
     await page.getByLabel("Entendi e quero excluir minha conta do Dividimos.").check();
     await page.getByRole("button", { name: "Excluir minha conta do Dividimos" }).click();
-    await expect(
-      page.getByText("Antes de excluir sua conta do Dividimos, acerte os saldos destes grupos."),
-    ).toBeVisible();
-    await expect(page.getByRole("link", { name: "Abrir grupo Grupo devendo" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Abrir grupo Grupo", exact: true })).toBeVisible();
+    await expect(page.getByText("Não deu para conferir o saldo")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Excluir mesmo assim" })).toBeDisabled();
 
-    const { data: profile } = await adminClient
-      .from("users")
-      .select("deleted_at")
-      .eq("id", debtor.id)
-      .single();
-    expect(profile?.deleted_at).toBeNull();
+    const { data: kept } = await adminClient.from("users").select("deleted_at").eq("id", debtor.id).single();
+    expect(kept?.deleted_at).toBeNull();
+
+    await page.getByLabel("Entendi que esses saldos ficam sem acerto pelo app.").check();
+    await page.getByRole("button", { name: "Excluir mesmo assim" }).click();
+    await expect(page).toHaveURL(/\/excluir-conta\?excluida=1/);
+    const { data: deleted } = await adminClient.from("users").select("deleted_at").eq("id", debtor.id).single();
+    expect(deleted?.deleted_at).not.toBeNull();
   });
 
   test("opens the public deletion page without auth and preserves the settings return link", async ({

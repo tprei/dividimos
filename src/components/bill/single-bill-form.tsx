@@ -17,6 +17,7 @@ import { SplitSummary } from "@/components/bill/split/split-summary";
 import { usePayerSplit } from "@/components/bill/split/use-payer-split";
 import { useSplitDraft } from "@/components/bill/split/use-split-draft";
 import { DetailsStep, initialStartProgress } from "@/components/bill/wizard/details-step";
+import { SavePendingNotice } from "@/components/bill/wizard/save-pending-notice";
 import { WizardFooter } from "@/components/bill/wizard/wizard-footer";
 import { WizardSteps } from "@/components/bill/wizard/wizard-steps";
 import { ScreenHeader } from "@/components/shared/screen-header";
@@ -43,6 +44,9 @@ export interface SingleBillFormProps {
   onBack: () => void;
   submit: (planGroup: () => Promise<GroupPlan>) => Promise<boolean>;
   submitting: boolean;
+  /** A create was sent and awaits confirmation: the form stays on its last step and only retries. */
+  pendingSave?: boolean;
+  onDiscardRequest?: () => void;
   conflictPanel?: ReactNode;
   submitBlockedReason?: string | null;
 }
@@ -58,6 +62,8 @@ export function SingleBillForm({
   onBack,
   submit,
   submitting,
+  pendingSave = false,
+  onDiscardRequest,
   conflictPanel,
   submitBlockedReason,
 }: SingleBillFormProps) {
@@ -85,6 +91,7 @@ export function SingleBillForm({
     })),
   );
   const [step, setStep] = useState(0);
+  const visibleStep = pendingSave ? STEPS.length - 1 : step;
   const [startProgress, setStartProgress] = useState(() =>
     initialStartProgress(useBillStore.getState().expense?.title ?? ""),
   );
@@ -204,10 +211,10 @@ export function SingleBillForm({
           : null),
   ];
   const firstBlockedStep = stepBlocker.findIndex((reason) => reason !== null);
-  const blocker = stepBlocker.slice(0, step + 1).find((reason) => reason !== null) ?? null;
+  const blocker = stepBlocker.slice(0, visibleStep + 1).find((reason) => reason !== null) ?? null;
 
   const goBack = () => {
-    if (step > 0) setStep(step - 1);
+    if (step > 0 && !pendingSave) setStep(step - 1);
     else onBack();
   };
   useBackHandler(true, goBack);
@@ -218,7 +225,7 @@ export function SingleBillForm({
   }, [defaultGroupLabel, firstBlockedStep, planGroup, submit]);
 
   const footerRef = useRef<HTMLDivElement | null>(null);
-  const lastStep = step === STEPS.length - 1;
+  const lastStep = visibleStep === STEPS.length - 1;
 
   return (
     <div className="mx-auto flex min-h-full max-w-lg flex-col pb-[env(safe-area-inset-bottom)] md:max-w-2xl">
@@ -231,10 +238,10 @@ export function SingleBillForm({
           </Button>
         }
       />
-      <WizardSteps steps={STEPS} current={step} />
+      <WizardSteps steps={STEPS} current={visibleStep} />
       {conflictPanel && <div className="px-4 pt-2">{conflictPanel}</div>}
 
-      {step === 0 && (
+      {visibleStep === 0 && (
         <DetailsStep
           title={title}
           onTitleChange={(nextTitle) => store.updateExpense({ title: nextTitle })}
@@ -283,7 +290,7 @@ export function SingleBillForm({
         />
       )}
 
-      {step === 1 && (
+      {visibleStep === 1 && (
         <div className="space-y-4 px-4 py-3">
           <div className="space-y-2 split-typing:hidden">
             <AmountField
@@ -322,8 +329,8 @@ export function SingleBillForm({
         </div>
       )}
 
-      {step === 2 && (
-        <div className="space-y-4 px-4 py-3">
+      {visibleStep === 2 && (
+        <div inert={pendingSave} className="space-y-4 px-4 py-3">
           <PayerSplit
             payers={splitPeople.filter((person) => !person.isGuest)}
             totalCents={totalCents}
@@ -352,10 +359,11 @@ export function SingleBillForm({
       )}
 
       <div ref={footerRef} className="mt-auto">
+        {pendingSave ? <SavePendingNotice onDiscardRequest={onDiscardRequest} /> : null}
         {/* The start questions answer themselves; the footer waits for the people. */}
-        {(step > 0 || startProgress.phase === "people") && (
+        {(visibleStep > 0 || startProgress.phase === "people") && (
           <WizardFooter
-            onBack={step > 0 ? goBack : null}
+            onBack={visibleStep > 0 && !pendingSave ? goBack : null}
             onContinue={() => {
               if (lastStep) void handleSubmit();
               else setStep(step + 1);

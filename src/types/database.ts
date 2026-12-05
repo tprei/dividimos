@@ -3457,6 +3457,14 @@ export type Database = {
         }
         Returns: Json
       }
+      read_report_chat_binding: {
+        Args: {
+          p_reporter_id: string
+          p_target_user_id: string
+          p_message_id: string
+        }
+        Returns: Json
+      }
       recompute_group_balances: {
         Args: {
           p_group_id: string
@@ -3532,25 +3540,48 @@ export type Database = {
         }
         Returns: Json
       }
-      report_content: {
-        Args: {
-          p_reporter_id: string
-          p_target_user_id: string
-          p_reason: string
-          p_message_id?: string
-          p_details?: string
-        }
-        Returns: {
-          report_id: string
-          reason: Database["public"]["Enums"]["report_reason"]
-          details: string
-          message_snapshot: string
-          notified_at: string
-          reporter_handle: string
-          target_handle: string
-          group_name: string
-        }[]
-      }
+      report_content:
+        | {
+            Args: {
+              p_reporter_id: string
+              p_target_user_id: string
+              p_reason: string
+              p_message_id: string
+              p_details: string
+              p_message_snapshot: string
+              p_commitment: string
+              p_ct_digest: string
+            }
+            Returns: {
+              report_id: string
+              reason: Database["public"]["Enums"]["report_reason"]
+              details: string
+              message_snapshot: string
+              notified_at: string
+              reporter_handle: string
+              target_handle: string
+              group_id: string
+            }[]
+          }
+        | {
+            Args: {
+              p_reporter_id: string
+              p_target_user_id: string
+              p_reason: string
+              p_message_id?: string
+              p_details?: string
+            }
+            Returns: {
+              report_id: string
+              reason: Database["public"]["Enums"]["report_reason"]
+              details: string
+              message_snapshot: string
+              notified_at: string
+              reporter_handle: string
+              target_handle: string
+              group_name: string
+            }[]
+          }
       reserve_group_id: {
         Args: {
           p_group_id: string
