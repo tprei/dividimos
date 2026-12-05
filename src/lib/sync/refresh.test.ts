@@ -31,6 +31,8 @@ import {
 import { LedgerError } from "./errors";
 
 const clientState = vi.hoisted(() => ({ authGeneration: 0 }));
+vi.mock("./sealed-room-summary", () => ({ openListedRoomSummary: (room: unknown) => Promise.resolve(room) }));
+
 vi.mock("./client", () => ({
   rpc: vi.fn(),
   getAuthGeneration: () => clientState.authGeneration,

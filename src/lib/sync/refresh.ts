@@ -13,6 +13,7 @@ import {
 import type { PageCursor, UserProfile } from "@/types/ledger";
 import { getAuthGeneration, rpc } from "./client";
 import { LedgerError } from "./errors";
+import { openListedRooms } from "./read-publish";
 import { decodeConversation, decodeExpensePage, decodeGroupEvents, decodeChargePage } from "@/lib/ledger/decode";
 import { decodeExpenseContext } from "@/lib/ledger/decode-assignment-room";
 import { decodeSettlementDetail } from "@/lib/ledger/decode-settlement-detail";
@@ -67,7 +68,7 @@ function startOpenAssignmentRoomsRead(groupId: string): Promise<void> | null {
         "list_open_assignment_rooms",
         { p_group_id: groupId },
         decodeOpenAssignmentRooms,
-      ),
+      ).then(openListedRooms),
     (rooms) => useAppStore.getState().applyOpenAssignmentRooms(groupId, rooms),
   ).then(
     (): undefined => undefined,
@@ -134,7 +135,7 @@ function runMyOpenRoomsRead(): Promise<void> {
   const task: Promise<void> = trackedRead(
     MY_OPEN_ASSIGNMENT_ROOMS_READ_KEY,
     attempt,
-    () => rpc("list_my_open_assignment_rooms", {}, decodeOpenAssignmentRooms),
+    () => rpc("list_my_open_assignment_rooms", {}, decodeOpenAssignmentRooms).then(openListedRooms),
     (rooms) =>
       useAppStore.getState().applyAllOpenAssignmentRooms(rooms, appliesToGroup),
   )

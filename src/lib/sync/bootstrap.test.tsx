@@ -16,6 +16,7 @@ vi.mock("./client", () => ({
     authState.generation += 1;
     return authState.generation;
   },
+  onAuthGenerationChange: () => () => {},
 }));
 vi.mock("./refresh", async () => ({
   ...(await vi.importActual<typeof RefreshModule>("./refresh")),
@@ -23,6 +24,8 @@ vi.mock("./refresh", async () => ({
   readUserBlocks: vi.fn(async () => []),
   refreshMyOpenAssignmentRooms: vi.fn(),
 }));
+
+vi.mock("./sealed-room-summary", () => ({ openListedRoomSummary: (room: unknown) => Promise.resolve(room) }));
 
 const actualRefresh = await vi.importActual<typeof RefreshModule>("./refresh");
 

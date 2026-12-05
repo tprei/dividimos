@@ -20,8 +20,8 @@ import {
   pgBytea,
   type Path,
 } from "./decode-expense";
-import { type SealedRoomSummary } from "./decode-sealed-room";
-import type { AssignmentBillBreakdown, AssignmentGroupTarget, AssignmentRoomClaim, AssignmentRoomCompletion, AssignmentRoomItem, AssignmentRoomParticipant, AssignmentRoomSnapshot, AssignmentRoomSummary, AssignmentRoomClaimer, AssignmentRoomView, HostedAssignmentRoom, OpenAssignmentRoom, OpenedAssignmentRoomSummary } from "@/types/assignment-room";
+import { decodeSealedRoomSummary, type SealedRoomSummary } from "./decode-sealed-room";
+import type { AssignmentBillBreakdown, AssignmentGroupTarget, AssignmentRoomClaim, AssignmentRoomCompletion, AssignmentRoomItem, AssignmentRoomParticipant, AssignmentRoomSnapshot, AssignmentRoomSummary, AssignmentRoomClaimer, AssignmentRoomView, HostedAssignmentRoom, OpenedAssignmentRoomSummary } from "@/types/assignment-room";
 import type { MutationAck, ParticipantRef } from "@/types/ledger";
 import { decodeExpenseItemAssignmentPayload, decodeExpenseItemPayload, decodeExpensePayerPayload, decodeParticipantRef, decodeUserProfile, decodeExpenseDetail, nullableStr, str } from "./decode-expense";
 
@@ -133,22 +133,20 @@ export type SealedOpenAssignmentRoom = SealedRoomSummary & { joined: boolean };
 
 function decodeOpenAssignmentRoom(
   raw: unknown,
-  path: Path
-): ValidationResult<OpenAssignmentRoom, WireIssue> {
+  path: Path,
+): ValidationResult<SealedOpenAssignmentRoom, WireIssue> {
   if (!isRecord(raw)) return fail(path);
-  const keys = exactKeys(raw, OPEN_ROOM_KEYS, path);
-  if (!keys.ok) return keys;
-  const summary = decodeSummaryFields(raw, path);
-  if (!summary.ok) return summary;
-  const joined = bool(raw.joined, [...path, "joined"]);
+  const { joined: joinedRaw, ...summaryRaw } = raw;
+  const joined = bool(joinedRaw, [...path, "joined"]);
   if (!joined.ok) return joined;
-  return ok({ ...summary.value, joined: joined.value });
+  const summary = decodeSealedRoomSummary(summaryRaw, path);
+  return summary.ok ? ok({ ...summary.value, joined: joined.value }) : summary;
 }
 
 export function decodeOpenAssignmentRooms(
   raw: unknown,
   path: Path = []
-): ValidationResult<OpenAssignmentRoom[], WireIssue> {
+): ValidationResult<SealedOpenAssignmentRoom[], WireIssue> {
   if (!isRecord(raw)) return fail(path);
   const keys = exactKeys(raw, ["rooms"], path);
   if (!keys.ok) return keys;
@@ -257,7 +255,7 @@ const ROOM_SUMMARY_KEYS = [
   "claimers",
   "expenseId",
 ] as const;
-const OPEN_ROOM_KEYS = [...ROOM_SUMMARY_KEYS, "joined"] as const;
+
 const HOSTED_ROOM_KEYS = [...ROOM_SUMMARY_KEYS, "groupName"] as const;
 const CLAIMER_KEYS = ["participantId", "userId", "name", "avatarUrl"] as const;
 const ROOM_STATUSES = ["open", "closed", "finalized", "cancelled"] as const;

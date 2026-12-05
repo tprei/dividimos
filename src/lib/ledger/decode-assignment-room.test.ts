@@ -268,45 +268,79 @@ describe("decodeAssignmentRoomSummary", () => {
   });
 });
 
-describe("decodeOpenAssignmentRooms", () => {
-  it("decodes every entry as a summary plus joined", () => {
-    const decoded = decodeOpenAssignmentRooms({ rooms: [openRoom()] });
-    expect(decoded).toMatchObject({ ok: true, value: [openRoom()] });
-  });
+const OTHER_ID = "00000000-0000-4000-8000-000000000002";
 
-  it("rejects an entry with an unknown key", () => {
-    const decoded = decodeOpenAssignmentRooms({ rooms: [{ ...openRoom(), hostId: ID }] });
+function sealedRoomSummary(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    id: ID,
+    groupId: ID,
+    status: "open",
+    revision: 4,
+    headerCt: "\\x0a0b",
+    summaryCt: "\\x0c0d",
+    itemCount: 3,
+    ownedItemCount: 1,
+    claimers: [
+      { participantId: PARTICIPANT_ID, userId: ID, personCt: "\\x1011" },
+      { participantId: OTHER_ID, userId: null, personCt: null },
+    ],
+    host: { id: ID, handle: "ana", name: "Ana", avatarUrl: null, isBot: false },
+    createdAt: "2026-12-02T12:00:00.000000+00:00",
+    expenseId: null,
+    ...overrides,
+  };
+}
+
+function sealedOpenRoom(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return { ...sealedRoomSummary(), joined: false, ...overrides };
+}
+
+describe("decodeOpenAssignmentRooms", () => {
+  it("decodes each row as a sealed summary plus joined", () => {
+    const decoded = decodeOpenAssignmentRooms({
+      rooms: [sealedOpenRoom({ joined: true }), sealedOpenRoom({ id: OTHER_ID, groupId: null })],
+    });
     expect(decoded).toMatchObject({
-      ok: false,
-      issue: { code: "invalid_wire", path: ["rooms", 0, "hostId"] },
+      ok: true,
+      value: [
+        { id: ID, groupId: ID, status: "open", joined: true },
+        { id: OTHER_ID, groupId: null, joined: false },
+      ],
     });
   });
 
-  it("rejects an entry with a missing key", () => {
-    const entry = openRoom();
-    delete entry.joined;
-    const decoded = decodeOpenAssignmentRooms({ rooms: [entry] });
-    expect(decoded).toMatchObject({
+  it("requires a boolean joined on every row", () => {
+    expect(decodeOpenAssignmentRooms({ rooms: [sealedOpenRoom({ joined: "yes" })] })).toMatchObject({
+      ok: false,
+      issue: { code: "invalid_wire", path: ["rooms", 0, "joined"] },
+    });
+    expect(decodeOpenAssignmentRooms({ rooms: [sealedRoomSummary()] })).toMatchObject({
       ok: false,
       issue: { code: "invalid_wire", path: ["rooms", 0, "joined"] },
     });
   });
 
-  it("rejects a negative, fractional or unsafe total", () => {
-    for (const totalCents of [-1, 1.5, Number.MAX_SAFE_INTEGER + 1]) {
-      const decoded = decodeOpenAssignmentRooms({
-        rooms: [{ ...openRoom(), totalCents }],
-      });
-      expect(decoded).toMatchObject({
-        ok: false,
-        issue: { code: "invalid_wire", path: ["rooms", 0, "totalCents"] },
-      });
-    }
+  it("rejects clear fields on a sealed row", () => {
+    expect(decodeOpenAssignmentRooms({ rooms: [sealedOpenRoom({ title: "Viagem" })] })).toMatchObject({
+      ok: false,
+      issue: { code: "invalid_wire", path: ["rooms", 0, "title"] },
+    });
+    expect(
+      decodeOpenAssignmentRooms({
+        rooms: [
+          sealedOpenRoom({
+            claimers: [{ participantId: PARTICIPANT_ID, userId: null, personCt: null, name: "Bia" }],
+          }),
+        ],
+      }),
+    ).toMatchObject({
+      ok: false,
+      issue: { code: "invalid_wire", path: ["rooms", 0, "claimers", 0, "name"] },
+    });
   });
 
-  it("rejects unknown root keys", () => {
-    const decoded = decodeOpenAssignmentRooms({ rooms: [], nextCursor: null });
-    expect(decoded).toMatchObject({
+  it("rejects a root key other than rooms", () => {
+    expect(decodeOpenAssignmentRooms({ rooms: [], nextCursor: null })).toMatchObject({
       ok: false,
       issue: { code: "invalid_wire", path: ["nextCursor"] },
     });
