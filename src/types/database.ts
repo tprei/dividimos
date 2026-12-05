@@ -2346,12 +2346,6 @@ export type Database = {
         }
         Returns: undefined
       }
-      assignment_room_bill_breakdown: {
-        Args: {
-          p_expense_id: string
-        }
-        Returns: Json
-      }
       assignment_room_expense_payload: {
         Args: {
           p_room_id: string
@@ -2462,13 +2456,6 @@ export type Database = {
             }
             Returns: undefined
           }
-      claim_assignment_room_guest: {
-        Args: {
-          p_room_id: string
-          p_member_token: string
-        }
-        Returns: Json
-      }
       claim_guest: {
         Args: {
           p_token: string
@@ -2515,16 +2502,6 @@ export type Database = {
         }
         Returns: Json
       }
-      complete_onboarding: {
-        Args: {
-          p_handle: string
-          p_name: string
-          p_pix_key_encrypted: string
-          p_pix_key_hint: string
-          p_pix_key_type: Database["public"]["Enums"]["pix_key_type"]
-        }
-        Returns: Json
-      }
       confirm_vendor_charge:
         | {
             Args: {
@@ -2548,17 +2525,6 @@ export type Database = {
       consume_device_approval: {
         Args: {
           p_request_id: string
-        }
-        Returns: Json
-      }
-      create_assignment_room: {
-        Args: {
-          p_room_id: string
-          p_group_target: Json
-          p_header: Json
-          p_items: Json
-          p_participants: Json
-          p_join_token: string
         }
         Returns: Json
       }
@@ -2775,23 +2741,15 @@ export type Database = {
         }
         Returns: number
       }
-      enter_group_assignment_room:
-        | {
-            Args: {
-              p_room_id: string
-              p_member_token: string
-            }
-            Returns: Json
-          }
-        | {
-            Args: {
-              p_room_id: string
-              p_member_token: string
-              p_participant_id: string
-              p_person_ct: string
-            }
-            Returns: Json
-          }
+      enter_group_assignment_room: {
+        Args: {
+          p_room_id: string
+          p_member_token: string
+          p_participant_id: string
+          p_person_ct: string
+        }
+        Returns: Json
+      }
       erase_chat_message: {
         Args: {
           p_message_id: string
@@ -2818,29 +2776,20 @@ export type Database = {
         }
         Returns: Json
       }
-      finalize_assignment_room:
-        | {
-            Args: {
-              p_room_id: string
-              p_expected_revision: number
-              p_ledger: Json
-              p_group_keyring: Json
-              p_invitee_wraps: Json
-              p_guest_keyring: Json
-              p_bindings: Json
-              p_new_group_profile_ct?: string
-              p_new_group_room_key?: Json
-            }
-            Returns: Json
-          }
-        | {
-            Args: {
-              p_room_id: string
-              p_expected_revision: number
-              p_payload: Json
-            }
-            Returns: Json
-          }
+      finalize_assignment_room: {
+        Args: {
+          p_room_id: string
+          p_expected_revision: number
+          p_ledger: Json
+          p_group_keyring: Json
+          p_invitee_wraps: Json
+          p_guest_keyring: Json
+          p_bindings: Json
+          p_new_group_profile_ct?: string
+          p_new_group_room_key?: Json
+        }
+        Returns: Json
+      }
       flag_group_keyring_rotation: {
         Args: {
           p_group_id: string
@@ -2881,13 +2830,6 @@ export type Database = {
         Args: {
           p_room_id: string
           p_member_token: string
-        }
-        Returns: Json
-      }
-      get_assignment_room_completion: {
-        Args: {
-          p_room_id: string
-          p_member_token?: string
         }
         Returns: Json
       }
@@ -3269,26 +3211,16 @@ export type Database = {
         }
         Returns: Json
       }
-      join_assignment_room:
-        | {
-            Args: {
-              p_room_id: string
-              p_join_token: string
-              p_member_token: string
-              p_display_name: string
-            }
-            Returns: Json
-          }
-        | {
-            Args: {
-              p_room_id: string
-              p_join_token: string
-              p_member_token: string
-              p_participant_id: string
-              p_person_ct: string
-            }
-            Returns: Json
-          }
+      join_assignment_room: {
+        Args: {
+          p_room_id: string
+          p_join_token: string
+          p_member_token: string
+          p_participant_id: string
+          p_person_ct: string
+        }
+        Returns: Json
+      }
       join_via_link: {
         Args: {
           p_token: string
@@ -3674,6 +3606,13 @@ export type Database = {
         }
         Returns: Json
       }
+      retire_closed_bot_group: {
+        Args: {
+          p_group_id: string
+          p_expected_ledger_version: number
+        }
+        Returns: boolean
+      }
       reveal_device_approval: {
         Args: {
           p_request_id: string
@@ -3919,13 +3858,6 @@ export type Database = {
           p_wraps: Json
         }
         Returns: undefined
-      }
-      validate_assignment_room_receipt: {
-        Args: {
-          p_header: Json
-          p_items: Json
-        }
-        Returns: Json
       }
       validate_expense_payload: {
         Args: {

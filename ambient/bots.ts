@@ -34,6 +34,7 @@ const CHAT_SWEEP_BATCH = 100;
 export const OWNER_HANDLE = process.env.AMBIENT_OWNER_HANDLE ?? "tprei";
 export const JOURNEY_GROUP_PREFIX = "Jornada dos bots";
 export const TRIP_GROUP_PREFIX = "Viagem dos bots";
+const RETAIN_CLOSED_GROUPS = 4;
 
 export interface Troupe {
   env: AmbientEnv;
@@ -41,7 +42,6 @@ export interface Troupe {
   bots: SeededUser[];
   groupId: string;
   actorFor(userId: string): Promise<E2eeActor>;
-  seed: SeedHelper;
 }
 
 export async function pruneOldExpenses(troupe: Troupe): Promise<number> {
@@ -114,135 +114,31 @@ export async function listBotGroups(troupe: Troupe) {
   return data;
 }
 
-export async function sweepBotGroups(troupe: Troupe): Promise<SweptHistory> {
+export async function sweepBotGroups(troupe: Troupe): Promise<number> {
   const botIds = troupe.bots.map((bot) => bot.id);
-  const { data, error } = await troupe.admin
-    .from("groups")
-    .select("id,group_members!inner(user_id)")
-    .in("creator_id", botIds)
-    .is("current_epoch", null)
-    .returns<{ id: string }[]>();
-  if (error) {
-    throw new Error(`ambient: list bot groups failed: ${error.message}`);
-  }
+  const groups = await listBotGroups(troupe);
+  let retired = 0;
+  for (const kind of ["journey", "trip"] as const) {
+    const closed = groups.filter((group) => botGroupKind(group, troupe) === kind)
+      .filter((group) => group.group_members.some((member) =>
+        member.user_id === group.creator_id && member.archived_at !== null));
+    for (const group of closed.slice(RETAIN_CLOSED_GROUPS)) {
+      if (group.group_members.some((member) => !botIds.includes(member.user_id) || member.status !== "accepted")) continue;
+      const actors = await Promise.all(group.group_members.map((member) => troupe.actorFor(member.user_id)));
+      const states = await Promise.all(actors.map((actor) => actor.sync(group.id)));
+      if (states.some((state, index) => !isVerified(state) || state.guestOwners.size !== 0 ||
+          troupe.bots.some((bot) => state.departedUserIds.has(bot.id)) ||
+          [...state.members.keys()].some((id) => !botIds.includes(id)) ||
+          actors[index].projection(group.id).balances.length !== 0)) continue;
 
-  const total: SweptHistory = { expenses: 0, events: 0, messages: 0 };
-  for (const group of data ?? []) {
-    const swept = await sweepGroupHistory(troupe, group.id);
-    total.expenses += swept.expenses;
-    total.events += swept.events;
-    total.messages += swept.messages;
-  }
-  return total;
-}
-
-const HISTORY_RETENTION_DAYS = 7;
-const MAX_CHAT_MESSAGES = 200;
-// One run's worth of deletes, so a long-neglected group shrinks over several
-// runs instead of issuing one enormous statement.
-const SWEEP_BATCH = 500;
-
-interface SweptHistory {
-  expenses: number;
-  events: number;
-  messages: number;
-}
-
-/**
- * Hard-deletes what the soft-delete path leaves behind. `delete_expense` only
- * flips status, so every pruned expense keeps its versions and participants
- * forever, and nothing at all prunes events or chat.
- *
- * Balances cannot move here: `current_expense_participants` ends
- * `WHERE e.status = 'active'`, so an expense this removes already counted for
- * nothing. Settlements are left alone, because deleting a confirmed one would
- * change a balance.
- */
-async function sweepGroupHistory(
-  troupe: Troupe,
-  groupId: string,
-): Promise<SweptHistory> {
-  const cutoff = new Date(
-    Date.now() - HISTORY_RETENTION_DAYS * 24 * 60 * 60 * 1000,
-  ).toISOString();
-
-  const stale = await troupe.admin
-    .from("expenses")
-    .select("id")
-    .eq("group_id", groupId)
-    .eq("status", "deleted")
-    .lt("deleted_at", cutoff)
-    .limit(SWEEP_BATCH)
-    .returns<{ id: string }[]>();
-  if (stale.error) {
-    throw new Error(`ambient: list deleted expenses failed: ${stale.error.message}`);
-  }
-
-  const expenseIds = (stale.data ?? []).map((row) => row.id);
-  if (expenseIds.length > 0) {
-    // expense_versions and the participant rows cascade. group_events keeps
-    // its row with a null expense_id, which the event sweep below collects.
-    const { error } = await troupe.admin.from("expenses").delete().in("id", expenseIds);
-    if (error) {
-      throw new Error(`ambient: delete old expenses failed: ${error.message}`);
+      const result = await troupe.admin.rpc("retire_closed_bot_group", {
+        p_group_id: group.id, p_expected_ledger_version: group.ledger_version,
+      });
+      if (result.error) throw new Error(`ambient: retire group failed: ${result.error.message}`);
+      if (result.data) retired++;
     }
   }
-
-  const events = await troupe.admin
-    .from("group_events")
-    .delete()
-    .eq("group_id", groupId)
-    .lt("created_at", cutoff)
-    .select("id")
-    .returns<{ id: number }[]>();
-  if (events.error) {
-    throw new Error(`ambient: delete old events failed: ${events.error.message}`);
-  }
-
-  const messages = await sweepChat(troupe, groupId);
-
-  return {
-    expenses: expenseIds.length,
-    events: (events.data ?? []).length,
-    messages,
-  };
-}
-
-/** Keeps the newest MAX_CHAT_MESSAGES lines and drops the rest. */
-async function sweepChat(troupe: Troupe, groupId: string): Promise<number> {
-  const listed = await troupe.admin
-    .from("chat_messages")
-    .select("id")
-    .eq("group_id", groupId)
-    .order("created_at", { ascending: false })
-    .order("id", { ascending: false })
-    .range(MAX_CHAT_MESSAGES, MAX_CHAT_MESSAGES + SWEEP_BATCH - 1)
-    .returns<{ id: string }[]>();
-  if (listed.error) {
-    throw new Error(`ambient: list chat messages failed: ${listed.error.message}`);
-  }
-
-  const ids = (listed.data ?? []).map((row) => row.id);
-  if (ids.length === 0) return 0;
-
-  // conversation_reads.last_read_message_id has no cascade, so a read pointer
-  // into one of these lines would block the delete. The unread count reads
-  // last_read_at, so dropping the pointer costs nothing.
-  const cleared = await troupe.admin
-    .from("conversation_reads")
-    .update({ last_read_message_id: null })
-    .eq("group_id", groupId)
-    .in("last_read_message_id", ids);
-  if (cleared.error) {
-    throw new Error(`ambient: clear read pointers failed: ${cleared.error.message}`);
-  }
-
-  const { error } = await troupe.admin.from("chat_messages").delete().in("id", ids);
-  if (error) {
-    throw new Error(`ambient: delete chat messages failed: ${error.message}`);
-  }
-
-  return ids.length;
+  return retired;
 }
 
 export async function settleBotTransfer(troupe: Troupe, groupId: string, transfer: Transfer, operationId: string) {
@@ -359,9 +255,7 @@ export async function ensureTroupe(): Promise<Troupe> {
 
   const bots: SeededUser[] = [];
   for (const spec of BOT_SPECS) {
-    const bot = await ensureBot(admin, seed, spec);
-    seed.registerSession(bot);
-    bots.push(bot);
+    bots.push(await ensureBot(admin, seed, spec));
   }
 
   const byId = new Map(bots.map((bot) => [bot.id, bot]));
@@ -400,7 +294,7 @@ export async function ensureTroupe(): Promise<Troupe> {
       if (member?.status !== "accepted") await acceptBotInvite(peer, groupId);
     }
   }
-  const troupe: Troupe = { env, admin, bots, groupId, actorFor, seed };
+  const troupe: Troupe = { env, admin, bots, groupId, actorFor };
   await inviteOwner(troupe, creator, troupeActors);
   return troupe;
 }

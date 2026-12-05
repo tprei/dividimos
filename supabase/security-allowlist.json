@@ -51,11 +51,6 @@
       "authenticated": true,
       "note": "Authenticated RPC; membership and authorization are checked inside the function."
     },
-    "public.assignment_room_bill_breakdown(p_expense_id uuid)": {
-      "anon": false,
-      "authenticated": false,
-      "note": "Internal restricted projection of the current linked expense version for room members."
-    },
     "public.assignment_room_expense_payload(p_room_id uuid, p_group_id uuid, p_payers jsonb)": {
       "anon": false,
       "authenticated": false,
@@ -156,11 +151,6 @@
       "authenticated": false,
       "note": "Internal daily paid-AI budget gate; server-side callers only, via the admin client after route auth."
     },
-    "public.claim_assignment_room_guest(p_room_id uuid, p_member_token text)": {
-      "anon": false,
-      "authenticated": true,
-      "note": "Authenticated room-member bearer bridge; the RPC rechecks the finalized guest identity and performs the existing claim transition."
-    },
     "public.claim_guest(p_token text)": {
       "anon": false,
       "authenticated": true,
@@ -186,20 +176,10 @@
       "authenticated": true,
       "note": "Authenticated host-only RPC; closes a fully claimed room at the expected room revision."
     },
-    "public.complete_onboarding(p_handle text, p_name text, p_pix_key_encrypted text, p_pix_key_hint text, p_pix_key_type pix_key_type)": {
-      "anon": false,
-      "authenticated": true,
-      "note": "Authenticated RPC; membership and authorization are checked inside the function."
-    },
     "public.confirm_vendor_charge(p_charge_id uuid)": {
       "anon": false,
       "authenticated": true,
       "note": "Authenticated RPC; membership and authorization are checked inside the function."
-    },
-    "public.create_assignment_room(p_room_id uuid, p_group_target jsonb, p_header jsonb, p_items jsonb, p_participants jsonb, p_join_token text)": {
-      "anon": false,
-      "authenticated": true,
-      "note": "Authenticated RPC; validates the reviewed receipt and binds the host to auth.uid()."
     },
     "public.create_expense(p_client_id uuid, p_group_id uuid, p_occurred_on date, p_title text, p_merchant_name text, p_expense_type expense_type, p_total_cents integer, p_service_fee_bps integer, p_fixed_fee_cents integer, p_payload jsonb, p_chave_acesso text)": {
       "anon": false,
@@ -296,11 +276,6 @@
       "authenticated": false,
       "note": "Internal helper; called only inside SECURITY DEFINER RPCs."
     },
-    "public.enter_group_assignment_room(p_room_id uuid, p_member_token text)": {
-      "anon": false,
-      "authenticated": true,
-      "note": "Authenticated membership RPC; admits an accepted group member by membership and stores only the member token digest."
-    },
     "public.enforce_assignment_room_immutability()": {
       "anon": false,
       "authenticated": false,
@@ -310,16 +285,6 @@
       "anon": false,
       "authenticated": false,
       "note": "Internal ledger helper; called only inside ledger RPCs."
-    },
-    "public.finalize_assignment_room(p_room_id uuid, p_expected_revision bigint, p_payload jsonb)": {
-      "anon": false,
-      "authenticated": true,
-      "note": "Authenticated host-only RPC; materializes one exact ledger expense from a closed room."
-    },
-    "public.get_assignment_room_completion(p_room_id uuid, p_member_token text)": {
-      "anon": true,
-      "authenticated": true,
-      "note": "Capability-authorized finalized-room completion read; identity-sensitive actions expose expense and group ids only to the matching account."
     },
     "public.get_assignment_room(p_room_id uuid, p_member_token text)": {
       "anon": true,
@@ -490,11 +455,6 @@
       "anon": true,
       "authenticated": true,
       "note": "Capability-authenticated room join with a sealed person capsule; stores only token digests and never grants group membership."
-    },
-    "public.join_assignment_room(p_room_id uuid, p_join_token text, p_member_token text, p_display_name text)": {
-      "anon": true,
-      "authenticated": true,
-      "note": "Capability-authenticated room join; stores only token digests and never grants group membership."
     },
     "public.join_via_link(p_token text)": {
       "anon": false,
@@ -765,11 +725,6 @@
       "anon": false,
       "authenticated": true,
       "note": "Authenticated RPC; membership and authorization are checked inside the function."
-    },
-    "public.validate_assignment_room_receipt(p_header jsonb, p_items jsonb)": {
-      "anon": false,
-      "authenticated": false,
-      "note": "Internal immutable receipt validator; called only inside assignment-room RPCs."
     },
     "public.validate_expense_payload(p jsonb, p_expense_type expense_type, p_total integer, p_fee_bps integer, p_fixed_fee integer)": {
       "anon": false,
@@ -1175,6 +1130,11 @@
       "anon": false,
       "authenticated": true,
       "note": "Authenticated onboarding with the handle, name and race guards; stores the own ciphertext atomically and never clears a saved key on skip."
+    },
+    "public.retire_closed_bot_group(p_group_id uuid, p_expected_ledger_version bigint)": {
+      "anon": false,
+      "authenticated": false,
+      "note": "Only the ambient service may retire closed bot-only groups at the revision independently checked by its actors."
     },
     "public.try_charge_group_departure(p_group_id uuid, p_actor uuid, p_bucket text)": {
       "anon": false,
