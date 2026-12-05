@@ -37,14 +37,10 @@ export function settlementPayerOf(event: GroupEvent): { kind: "user" | "guest"; 
 function resolveExpenseTitle(
   ctxTitle: string | null | undefined,
   eventTitle: string | null | undefined,
-  payloadTitle: unknown,
   fallback = "a conta",
 ): string {
   if (ctxTitle && ctxTitle.trim().length > 0) return ctxTitle;
   if (eventTitle && eventTitle.trim().length > 0) return eventTitle;
-  if (typeof payloadTitle === "string" && payloadTitle.trim().length > 0) {
-    return payloadTitle;
-  }
   return fallback;
 }
 
@@ -56,7 +52,6 @@ function describeExpenseEdited(
   const title = resolveExpenseTitle(
     ctx.expenseTitle,
     event.expenseTitle,
-    event.payload?.title,
     "a conta",
   );
 
@@ -110,7 +105,6 @@ export function describeEvent(event: GroupEvent, ctx: EventCopyContext): string 
       const title = resolveExpenseTitle(
         ctx.expenseTitle,
         event.expenseTitle,
-        event.payload?.title,
         "uma conta",
       );
       const totalCents =
@@ -129,7 +123,6 @@ export function describeEvent(event: GroupEvent, ctx: EventCopyContext): string 
       const title = resolveExpenseTitle(
         ctx.expenseTitle,
         event.expenseTitle,
-        event.payload?.title,
         "a conta",
       );
       return `${actor} excluiu ${title}`;
@@ -139,41 +132,33 @@ export function describeEvent(event: GroupEvent, ctx: EventCopyContext): string 
       const title = resolveExpenseTitle(
         ctx.expenseTitle,
         event.expenseTitle,
-        event.payload?.title,
         "a conta",
       );
       return `${actor} restaurou ${title}`;
     }
 
     case "settlement_recorded": {
-      const amountCents =
-        typeof event.payload?.amountCents === "number"
-          ? event.payload.amountCents
-          : 0;
+      const { amountCents } = event.payload ?? {};
+      if (typeof amountCents !== "number") return `${actor} registrou um pagamento`;
       const amount = formatBRL(amountCents);
-      const fromUserId =
-        typeof event.payload?.fromUserId === "string"
-          ? event.payload.fromUserId
-          : null;
+      const payer = settlementPayerOf(event);
       const toUserId =
         typeof event.payload?.toUserId === "string"
           ? event.payload.toUserId
           : null;
 
-      if (fromUserId === ctx.viewerId) {
+      if (payer?.kind === "user" && payer.id === ctx.viewerId) {
         return `Você pagou ${amount} para ${resolveName(ctx.nameOf, toUserId)}`;
       }
       if (toUserId === ctx.viewerId) {
-        return `${resolveName(ctx.nameOf, fromUserId)} pagou ${amount} pra você`;
+        return `${resolveName(ctx.nameOf, payer?.id)} pagou ${amount} pra você`;
       }
-      return `${resolveName(ctx.nameOf, fromUserId)} pagou ${amount} para ${resolveName(ctx.nameOf, toUserId)}`;
+      return `${resolveName(ctx.nameOf, payer?.id)} pagou ${amount} para ${resolveName(ctx.nameOf, toUserId)}`;
     }
 
     case "settlement_voided": {
-      const amountCents =
-        typeof event.payload?.amountCents === "number"
-          ? event.payload.amountCents
-          : 0;
+      const { amountCents } = event.payload ?? {};
+      if (typeof amountCents !== "number") return `${actor} desfez um pagamento`;
       const amount = formatBRL(amountCents);
       return `${actor} desfez um pagamento de ${amount}`;
     }
@@ -220,7 +205,6 @@ export function describeEvent(event: GroupEvent, ctx: EventCopyContext): string 
       const title = resolveExpenseTitle(
         ctx.expenseTitle,
         event.expenseTitle,
-        event.payload?.title,
         "a conta",
       );
       return `${actor} abriu a conta ${title}. Marca o que é seu!`;

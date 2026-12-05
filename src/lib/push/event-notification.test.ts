@@ -1,18 +1,22 @@
 import { describe, expect, it } from "vitest";
 import {
+  STRUCTURAL_NOTIFICATION_BODIES,
   categoryFor,
-  eventNotification,
+  hasStructuralRef,
+  isMoneyEvent,
   recipientsFor,
-  type EventNotificationContext,
+  settlementCounterparty,
+  structuralEventNotification,
   type EventNotificationMember,
+  type EventNotificationPayload,
   type GroupEventRow,
 } from "./event-notification";
 
-const NAMES: Record<string, string> = {
-  ana: "Ana",
-  bruno: "Bruno",
-  carol: "Carol",
-};
+const ALL_EVENT_KINDS: readonly GroupEventRow["kind"][] = [
+  "expense_created", "expense_edited", "expense_deleted", "expense_restored",
+  "settlement_recorded", "settlement_voided", "member_invited", "member_joined",
+  "member_left", "member_removed", "guest_claimed", "nudge", "assignment_room_opened",
+];
 
 function event(overrides: Partial<GroupEventRow> = {}): GroupEventRow {
   const row: GroupEventRow = {
@@ -41,27 +45,18 @@ function member(
 ): EventNotificationMember {
   return {
     userId,
-    name: NAMES[userId] ?? userId,
     status,
     archived,
     notificationPreferences: prefs,
   };
 }
 
-function ctx(
-  viewerId: string,
-  overrides: Partial<EventNotificationContext> = {},
-): EventNotificationContext {
-  return {
-    groupName: "Viagem",
-    isDm: false,
-    actorName: "Ana",
-    viewerId,
-    nameOf: (id) => NAMES[id] ?? "",
-    expenseTitle: "Jantar",
-    recipientShareCents: null,
-    ...overrides,
-  };
+function payloadOf(
+  body: string,
+  url: string,
+  category: EventNotificationPayload["category"],
+): EventNotificationPayload {
+  return { title: "Dividimos", body, url, tag: "event-101", category };
 }
 
 describe("recipientsFor", () => {
@@ -76,21 +71,49 @@ describe("recipientsFor", () => {
       member("bruno"),
       member("carol", "accepted", {}, true),
     ];
-    expect(recipientsFor(event(), members)).toEqual(["bruno"]);
+    expect(recipientsFor(event(), members)).toEqual(["bruno", "carol"]);
+  });
 
-    const nudge = event({
-      kind: "nudge",
-      expense_id: null,
+  it("skips archived members for non-money events", () => {
+    const members = [
+      member("ana"),
+      member("bruno"),
+      member("carol", "accepted", {}, true),
+    ];
+    const joined = event({ kind: "member_joined", subject_user_id: null });
+    expect(recipientsFor(joined, members)).toEqual(["bruno"]);
+  });
+
+  it("routes nudges and settlements to an archived accepted subject", () => {
+    const members = [member("ana"), member("carol", "accepted", {}, true)];
+    const nudge = event({ kind: "nudge", subject_user_id: "carol" });
+    expect(recipientsFor(nudge, members)).toEqual(["carol"]);
+    const settled = event({
+      kind: "settlement_recorded",
       subject_user_id: "carol",
     });
-    expect(recipientsFor(nudge, members)).toEqual([]);
+    expect(recipientsFor(settled, members)).toEqual(["carol"]);
+  });
 
+  it("keeps archived members out of invitations", () => {
+    const members = [member("ana"), member("carol", "accepted", {}, true)];
     const invited = event({
       kind: "member_invited",
       expense_id: null,
       payload: { userIds: ["carol"] },
     });
     expect(recipientsFor(invited, members)).toEqual([]);
+  });
+
+  it("sends no nudge or settlement to a subject that is not accepted", () => {
+    const members = [member("ana"), member("carol", "invited")];
+    const nudge = event({ kind: "nudge", subject_user_id: "carol" });
+    expect(recipientsFor(nudge, members)).toEqual([]);
+    const settled = event({
+      kind: "settlement_recorded",
+      subject_user_id: "carol",
+    });
+    expect(recipientsFor(settled, members)).toEqual([]);
   });
 
   it("keeps every accepted member when the event has no actor", () => {
@@ -190,145 +213,134 @@ describe("categoryFor", () => {
   });
 });
 
-describe("eventNotification", () => {
-  it("builds expense_created copy with the recipient share", () => {
-    const payload = eventNotification(
-      event({ payload: { totalCents: 5000 } }),
-      ctx("bruno", { recipientShareCents: 2500 }),
-    );
-    expect(payload).toEqual({
-      title: "Viagem",
-      body: "Ana adicionou Jantar (R$\u00A050,00) · sua parte: R$\u00A025,00",
-      url: "/app/bill/expense-1",
-      tag: "event-101",
-      category: "expenses",
+describe("structuralEventNotification", () => {
+  it("uses allowlisted invite copy and preserves group and DM deep links", () => {
+    const invited = event({
+      kind: "member_invited",
+      subject_user_id: "carol",
+      payload: { userIds: ["carol"] },
     });
+    expect(structuralEventNotification(invited, false))
+      .toEqual(payloadOf("Você recebeu um convite", "/app/groups/group-1", "groups"));
+    expect(structuralEventNotification(invited, true))
+      .toEqual(payloadOf("Você recebeu um convite", "/app/conversations/ana", "groups"));
+    expect(structuralEventNotification({ ...invited, actor_id: null }, true))
+      .toEqual(payloadOf("Você recebeu um convite", "/app/groups/group-1", "groups"));
   });
 
-  it("omits the share suffix when the recipient has no participant row", () => {
-    const payload = eventNotification(
-      event({ payload: { totalCents: 5000 } }),
-      ctx("carol"),
-    );
-    expect(payload.body).toBe("Ana adicionou Jantar (R$\u00A050,00)");
-  });
-
-  it("uses the change summary for edits", () => {
-    const payload = eventNotification(
-      event({
-        kind: "expense_edited",
-        payload: {
-          title: null,
-          totalCents: [5000, 7500],
-          participantsAdded: [],
-          participantsRemoved: [],
-          payersChanged: false,
-        },
-      }),
-      ctx("bruno"),
-    );
-    expect(payload.body).toBe(
-      "Ana mudou o total de R$\u00A050,00 para R$\u00A075,00",
-    );
-  });
-
-  it("addresses the settlement counterparty directly", () => {
-    const payload = eventNotification(
-      event({
-        kind: "settlement_recorded",
-        expense_id: null,
-        settlement_id: "st-1",
-        subject_user_id: "bruno",
-        payload: { amountCents: 3000, fromUserId: "ana", toUserId: "bruno" },
-      }),
-      ctx("bruno"),
-    );
-    expect(payload.body).toBe("Ana pagou R$\u00A030,00 pra você");
-    expect(payload.url).toBe("/app");
-    expect(payload.category).toBe("settlements");
-  });
-
-  it("states the real payer and payee when the creditor records", () => {
-    const row = event({
-      kind: "settlement_recorded",
-      actor_id: "bruno",
-      expense_id: null,
-      settlement_id: "st-1",
-      subject_user_id: "ana",
-      payload: { amountCents: 3000, fromUserId: "ana", toUserId: "bruno" },
+  it("uses allowlisted room copy and ignores payload titles and totals", () => {
+    const room = event({
+      kind: "assignment_room_opened",
+      payload: { roomId: "room-1", title: "Jantar Secreto", totalCents: 99999 },
     });
-    expect(eventNotification(row, ctx("ana")).body).toBe(
-      "Você pagou R$\u00A030,00 para Bruno",
-    );
-    expect(eventNotification(row, ctx("bruno")).body).toBe(
-      "Ana pagou R$\u00A030,00 pra você",
-    );
+    expect(structuralEventNotification(room, false))
+      .toEqual(payloadOf("Divisão de itens disponível", "/app/groups/group-1", "expenses"));
+    expect(structuralEventNotification(room, true))
+      .toEqual(payloadOf("Divisão de itens disponível", "/app/conversations/ana", "expenses"));
   });
 
-  it("describes nudges for the subject", () => {
-    const payload = eventNotification(
-      event({
-        kind: "nudge",
-        expense_id: null,
-        subject_user_id: "bruno",
-        payload: { amountCents: 500 },
-      }),
-      ctx("bruno"),
-    );
-    expect(payload.body).toBe("Ana lembrou Bruno de acertar as contas");
-    expect(payload.url).toBe("/app");
-    expect(payload.category).toBe("nudges");
+  it("uses generic activity copy for nudges and keeps the home link", () => {
+    const nudge = event({ kind: "nudge", subject_user_id: "bruno", payload: { amountCents: 500 } });
+    expect(structuralEventNotification(nudge, false))
+      .toEqual(payloadOf("Nova atividade em um grupo", "/app", "nudges"));
+    expect(structuralEventNotification(nudge, true))
+      .toEqual(payloadOf("Nova atividade em uma conversa", "/app", "nudges"));
   });
 
-  it("uses the actor name as DM title and links membership kinds to the conversation", () => {
-    const payload = eventNotification(
-      event({
-        kind: "member_invited",
-        expense_id: null,
-        subject_user_id: "carol",
-        payload: { userIds: ["carol"] },
-      }),
-      ctx("carol", { isDm: true }),
-    );
-    expect(payload.title).toBe("Ana");
-    expect(payload.body).toBe("quer conversar com você");
-    expect(payload.url).toBe("/app/conversations/ana");
-    expect(payload.category).toBe("groups");
+  it("uses generic activity copy and preserves deep links for membership events", () => {
+    for (const kind of ["member_joined", "member_left", "member_removed"] as const) {
+      const row = event({ kind, actor_id: "ana", subject_user_id: "bruno" });
+      expect(structuralEventNotification(row, false))
+        .toEqual(payloadOf("Nova atividade em um grupo", "/app/groups/group-1", "groups"));
+      expect(structuralEventNotification(row, true))
+        .toEqual(payloadOf("Nova atividade em uma conversa", "/app/conversations/ana", "groups"));
+    }
   });
 
-  it("keeps the describeEvent copy for member_invited outside DMs", () => {
-    const payload = eventNotification(
-      event({
-        kind: "member_invited",
-        expense_id: null,
-        subject_user_id: "carol",
-        payload: { userIds: ["carol"] },
-      }),
-      ctx("carol"),
-    );
-    expect(payload.title).toBe("Viagem");
-    expect(payload.body).toBe("Ana convidou Carol");
-    expect(payload.url).toBe("/app/groups/group-1");
-    expect(payload.category).toBe("groups");
+  it("uses generic copy and bill or home links for expenses, guest claims and settlements", () => {
+    const edited = event({
+      kind: "expense_edited", ledger_expense_id: "expense-1", ledger_seq: 7,
+      payload: { totalCents: 5000, title: "Jantar" },
+    });
+    expect(structuralEventNotification(edited, false))
+      .toEqual(payloadOf("Nova atividade em um grupo", "/app/bill/expense-1", "expenses"));
+    expect(structuralEventNotification(edited, true))
+      .toEqual(payloadOf("Nova atividade em uma conversa", "/app/bill/expense-1", "expenses"));
+
+    const claimed = event({
+      kind: "guest_claimed", ledger_expense_id: "expense-1", ledger_seq: 8,
+      payload: { displayName: "Convidada Secreta" },
+    });
+    expect(structuralEventNotification(claimed, false))
+      .toEqual(payloadOf("Nova atividade em um grupo", "/app/bill/expense-1", "groups"));
+
+    const voided = event({
+      kind: "settlement_voided", ledger_settlement_id: "settlement-1", ledger_seq: 9,
+      payload: { amountCents: 3000 },
+    });
+    expect(structuralEventNotification(voided, false))
+      .toEqual(payloadOf("Nova atividade em um grupo", "/app", "settlements"));
+    expect(structuralEventNotification(voided, true))
+      .toEqual(payloadOf("Nova atividade em uma conversa", "/app", "settlements"));
   });
 
-  it("keeps the group link for membership kinds outside DMs", () => {
-    const payload = eventNotification(
-      event({
-        kind: "member_removed",
-        expense_id: null,
-        actor_id: "ana",
-        subject_user_id: "bruno",
-      }),
-      ctx("carol"),
-    );
-    expect(payload.body).toBe("Ana removeu Bruno");
-    expect(payload.url).toBe("/app/groups/group-1");
-    expect(payload.category).toBe("groups");
+  it("emits only brand title and allowlisted copy with no names, titles or money", () => {
+    const allowlist = new Set<string>(Object.values(STRUCTURAL_NOTIFICATION_BODIES));
+    for (const kind of ALL_EVENT_KINDS) {
+      for (const isDm of [false, true]) {
+        const payload = structuralEventNotification(
+          event({
+            kind,
+            ledger_expense_id: kind.startsWith("expense") || kind === "guest_claimed" ? "expense-1" : null,
+            ledger_settlement_id: kind.startsWith("settlement") ? "settlement-1" : null,
+            payload: { title: "Jantar VIP", displayName: "Pessoa Secreta", amountCents: 12345, totalCents: 67890 },
+          }),
+          isDm,
+        );
+        expect(payload.title).toBe("Dividimos");
+        expect(allowlist.has(payload.body)).toBe(true);
+        expect(payload.tag).toBe("event-101");
+        const wire = JSON.stringify(payload);
+        for (const forbidden of ["Jantar", "VIP", "Pessoa", "Secreta", "12345", "67890", "R$"]) {
+          expect(wire).not.toContain(forbidden);
+        }
+      }
+    }
+  });
+});
+
+describe("settlementCounterparty", () => {
+  it("routes a payment to the actor's counterparty, never to a guest debtor", () => {
+    const parties = { from_kind: "user" as const, from_id: "ana", to_user_id: "bruno" };
+    expect(settlementCounterparty("ana", parties)).toBe("bruno");
+    expect(settlementCounterparty("bruno", parties)).toBe("ana");
+    expect(settlementCounterparty("bruno", { ...parties, from_kind: "guest", from_id: "guest-1" })).toBeNull();
+    expect(settlementCounterparty(null, parties)).toBeNull();
+  });
+});
+
+describe("isMoneyEvent", () => {
+  it("classifies expense, settlement and guest claim kinds as money", () => {
+    expect(isMoneyEvent(event({ kind: "expense_created" }))).toBe(true);
+    expect(isMoneyEvent(event({ kind: "expense_edited" }))).toBe(true);
+    expect(isMoneyEvent(event({ kind: "settlement_recorded" }))).toBe(true);
+    expect(isMoneyEvent(event({ kind: "settlement_voided" }))).toBe(true);
+    expect(isMoneyEvent(event({ kind: "guest_claimed" }))).toBe(true);
   });
 
-  it("falls back to the group link when an expense event has no expense", () => {
-    const payload = eventNotification(event({ expense_id: null }), ctx("bruno"));
-    expect(payload.url).toBe("/app/groups/group-1");
+  it("leaves membership, nudges and room announcements out", () => {
+    expect(isMoneyEvent(event({ kind: "member_joined" }))).toBe(false);
+    expect(isMoneyEvent(event({ kind: "member_invited" }))).toBe(false);
+    expect(isMoneyEvent(event({ kind: "nudge" }))).toBe(false);
+    expect(isMoneyEvent(event({ kind: "assignment_room_opened" }))).toBe(false);
+  });
+});
+
+describe("hasStructuralRef", () => {
+  it("requires a ledger expense or settlement id, never a bare ledger position", () => {
+    expect(hasStructuralRef(event({ ledger_expense_id: "expense-1" }))).toBe(true);
+    expect(hasStructuralRef(event({ kind: "settlement_recorded", ledger_settlement_id: "settlement-1" }))).toBe(true);
+    expect(hasStructuralRef(event({ ledger_seq: 7 }))).toBe(false);
+    expect(hasStructuralRef(event())).toBe(false);
   });
 });

@@ -1,8 +1,6 @@
 import { BRAND } from "@/lib/brand";
 import type { NotificationCategory, NotificationPreferences } from "@/types";
 import type { Database } from "@/types/database";
-import { formatBRL } from "@/lib/currency";
-import { describeEvent } from "@/lib/ledger/event-copy";
 
 export type GroupEventRow = Database["public"]["Tables"]["group_events"]["Row"];
 
@@ -13,7 +11,6 @@ export type SettlementPartiesRow = Pick<
 
 export interface EventNotificationMember {
   userId: string;
-  name: string;
   status: "invited" | "accepted";
   archived: boolean;
   notificationPreferences: NotificationPreferences;
@@ -84,7 +81,7 @@ export function recipientsFor(
   if (kind.startsWith("settlement") || kind === "nudge") {
     const subject = event.subject_user_id;
     const subjectMember = subject ? byId.get(subject) : undefined;
-    return subjectMember && !subjectMember.archived ? [subjectMember.userId] : [];
+    return subjectMember?.status === "accepted" ? [subjectMember.userId] : [];
   }
 
   if (kind === "member_invited") {
@@ -114,18 +111,20 @@ export function recipientsFor(
     .filter(
       (member) =>
         member.status === "accepted" &&
-        !member.archived &&
+        (!member.archived || isMoneyEvent(event)) &&
         !excluded.has(member.userId),
     )
     .map((member) => member.userId);
 }
 
 function eventUrl(event: GroupEventRow, isDm: boolean): string {
-  const kind = event.kind;
-  if (kind.startsWith("expense") && event.expense_id) {
-    return `/app/bill/${event.expense_id}`;
+  if (event.kind.startsWith("settlement") || event.kind === "nudge") {
+    return "/app";
   }
-  if (kind.startsWith("settlement") || kind === "nudge") {
+  if (typeof event.ledger_expense_id === "string" && event.ledger_expense_id.length > 0) {
+    return `/app/bill/${event.ledger_expense_id}`;
+  }
+  if (isMoneyEvent(event)) {
     return "/app";
   }
   if (isDm && event.actor_id) {
@@ -168,59 +167,6 @@ export function structuralEventNotification(
     title: BRAND.name,
     body: structuralEventBody(event.kind, isDm),
     url: eventUrl(event, isDm),
-    tag: `event-${event.id}`,
-    category: categoryFor(event.kind),
-  };
-}
-
-export interface EventNotificationContext {
-  groupName: string;
-  isDm: boolean;
-  actorName: string;
-  viewerId: string;
-  nameOf: (userId: string) => string;
-  expenseTitle: string | null;
-  recipientShareCents: number | null;
-}
-
-export function eventNotification(
-  event: GroupEventRow,
-  ctx: EventNotificationContext,
-): EventNotificationPayload {
-  const body =
-    ctx.isDm && event.kind === "member_invited"
-      ? "quer conversar com você"
-      : describeEvent(
-          {
-            id: event.id,
-            groupId: event.group_id,
-            actorId: event.actor_id,
-            kind: event.kind,
-            expenseId: event.expense_id,
-            settlementId: event.settlement_id,
-            subjectUserId: event.subject_user_id,
-            payload: payloadRecord(event),
-            createdAt: event.created_at,
-            actor: null,
-            expenseTitle: null,
-          },
-          {
-            actorName: ctx.actorName,
-            nameOf: ctx.nameOf,
-            expenseTitle: ctx.expenseTitle,
-            viewerId: ctx.viewerId,
-          },
-        );
-
-  const shareSuffix =
-    event.kind === "expense_created" && ctx.recipientShareCents !== null
-      ? ` · sua parte: ${formatBRL(ctx.recipientShareCents)}`
-      : "";
-
-  return {
-    title: ctx.isDm ? ctx.actorName : ctx.groupName,
-    body: `${body}${shareSuffix}`,
-    url: eventUrl(event, ctx.isDm),
     tag: `event-${event.id}`,
     category: categoryFor(event.kind),
   };

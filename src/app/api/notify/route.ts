@@ -1,13 +1,22 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { getSupabaseStorageNamespace } from "@/lib/supabase/storage-namespace";
+import { parseSealedPushPreview } from "@/lib/e2ee/web-push-preview";
 import { notifyUser } from "@/lib/push/notify-user";
 import { enforceRateLimit } from "@/lib/rate-limit";
 import { AppError } from "@/lib/errors";
-import { categoryFor, recipientsFor, type EventNotificationMember } from "@/lib/push/event-notification";
+import {
+  categoryFor,
+  hasStructuralRef,
+  isMoneyEvent,
+  recipientsFor,
+  settlementCounterparty,
+  structuralEventNotification,
+  type EventNotificationMember,
+} from "@/lib/push/event-notification";
 import type { NotificationCategory, NotificationPreferences } from "@/types";
 import type { Json } from "@/types/database";
-import { eventNotification } from "@/lib/push/event-notification";
 
 const NOTIFICATION_CATEGORIES: NotificationCategory[] = [
   "expenses",
@@ -97,34 +106,42 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   try {
-    const [groupResult, membersResult, blockersResult] = await Promise.all([
+    if (isMoneyEvent(event) && !hasStructuralRef(event)) {
+      return NextResponse.json({ sent: 0, cleaned: 0, failed: 0, recipients: 0, skipped: 0 });
+    }
+    const partiesRead =
+      typeof event.ledger_settlement_id === "string" && event.subject_user_id === null
+        ? admin
+            .from("ledger_settlements")
+            .select("from_kind, from_id, to_user_id")
+            .eq("id", event.ledger_settlement_id)
+            .maybeSingle()
+        : null;
+    const [groupResult, membersResult, blockersResult, partiesResult] = await Promise.all([
       admin
         .from("groups")
-        .select("id, kind, name")
+        .select("id, kind, current_epoch")
         .eq("id", event.group_id)
         .single(),
       admin
         .from("group_members")
-        .select("user_id, status, archived_at, users!group_members_user_id_fkey ( name, notification_preferences )")
+        .select("user_id, status, archived_at, users!group_members_user_id_fkey ( notification_preferences )")
         .eq("group_id", event.group_id),
       admin.rpc("get_push_blockers", { p_actor_id: callerId }),
+      partiesRead,
     ]);
     if (groupResult.error) throw groupResult.error;
     if (blockersResult.error) throw blockersResult.error;
+    if (partiesResult?.error) throw partiesResult.error;
     const group = groupResult.data;
     if (!group) {
       throw new Error(`group ${event.group_id} missing`);
-    }
-    const groupName = group.name;
-    if (groupName === null) {
-      throw new Error(`group ${event.group_id} name missing`);
     }
     const memberRows = membersResult.data;
     const pushBlockers = new Set(blockersResult.data);
 
     const members: EventNotificationMember[] = (memberRows ?? []).map((row) => ({
       userId: row.user_id,
-      name: row.users?.name ?? "",
       status: row.status,
       archived: row.archived_at !== null,
       notificationPreferences: readPreferences(
@@ -132,31 +149,11 @@ export async function POST(request: Request): Promise<Response> {
       ),
     }));
 
-    const nameById = new Map(members.map((member) => [member.userId, member.name]));
-    const nameOf = (id: string | null): string =>
-      id ? (nameById.get(id) ?? "") : "";
-
-    let expenseTitle: string | null = null;
-    if (event.expense_id) {
-      const { data: expense } = await admin
-        .from("expenses")
-        .select("current_version_no")
-        .eq("id", event.expense_id)
-        .maybeSingle();
-      if (expense) {
-        const { data: version } = await admin
-          .from("expense_versions")
-          .select("title")
-          .eq("expense_id", event.expense_id)
-          .eq("version_no", expense.current_version_no)
-          .maybeSingle();
-        expenseTitle = version?.title ?? null;
-      }
-    }
-
     const category = categoryFor(event.kind);
     const memberById = new Map(members.map((member) => [member.userId, member]));
-    const targets = [...new Set(recipientsFor(event, members))].flatMap(
+    const parties = partiesResult?.data ?? null;
+    const routed = parties === null ? event : { ...event, subject_user_id: settlementCounterparty(event.actor_id, parties) };
+    const targets = [...new Set(recipientsFor(routed, members))].flatMap(
       (userId) => {
         const member = memberById.get(userId);
         if (
@@ -170,24 +167,25 @@ export async function POST(request: Request): Promise<Response> {
       },
     );
 
-    const shares = new Map<string, number>();
-    if (event.kind === "expense_created" && event.expense_id && targets.length > 0) {
-      const { data: participantRows } = await admin
-        .from("current_expense_participants")
-        .select("user_id, share_cents")
-        .eq("expense_id", event.expense_id)
-        .in(
-          "user_id",
-          targets.map((member) => member.userId),
-        );
-      for (const row of participantRows ?? []) {
-        if (row.user_id !== null && row.share_cents !== null) {
-          shares.set(row.user_id, row.share_cents);
-        }
-      }
-    }
-
     let skipped = 0;
+    const payload = structuralEventNotification(event, group.kind === "dm");
+    const sealed = parseSealedPushPreview(
+      typeof body === "object" && body !== null && "sealed" in body
+        ? body.sealed
+        : undefined,
+    );
+    const previewBinds =
+      sealed !== null &&
+      group.kind !== "dm" &&
+      event.kind !== "member_invited" &&
+      sealed.eventId === event.id &&
+      sealed.groupId === event.group_id &&
+      sealed.kind === event.kind &&
+      sealed.epoch === group.current_epoch &&
+      payload.tag === `event-${event.id}`;
+    const preview = previewBinds
+      ? { namespace: getSupabaseStorageNamespace(), sealed }
+      : undefined;
 
     const results = await Promise.all(
       targets.map(async (member) => {
@@ -200,21 +198,16 @@ export async function POST(request: Request): Promise<Response> {
           return { sent: 0, cleaned: 0, failed: 0 };
         }
 
-        const payload = eventNotification(event, {
-          groupName,
-          isDm: group.kind === "dm",
-          actorName: nameOf(event.actor_id),
-          viewerId: member.userId,
-          nameOf,
-          expenseTitle,
-          recipientShareCents: shares.get(member.userId) ?? null,
-        });
-        return notifyUser(member.userId, {
-          title: payload.title,
-          body: payload.body,
-          url: payload.url,
-          tag: payload.tag,
-        });
+        return notifyUser(
+          member.userId,
+          {
+            title: payload.title,
+            body: payload.body,
+            url: payload.url,
+            tag: payload.tag,
+          },
+          preview,
+        );
       }),
     );
 
