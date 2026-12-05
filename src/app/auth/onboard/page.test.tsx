@@ -3,6 +3,7 @@ import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import OnboardForm from "./onboard-form";
+import { advanceAuthGeneration } from "@/lib/sync/client";
 import type { Me } from "@/types/ledger";
 import type { OnboardingSubmit } from "./types";
 import { lookupUserByHandle } from "@/lib/sync/mutations-group";
@@ -113,6 +114,11 @@ describe("OnboardForm Pix skip", () => {
 
     expect(
       screen.getByText("Pode cadastrar agora ou depois, no seu perfil."),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Sua chave Pix é criptografada no seu aparelho antes de ir para o servidor. As pessoas dos seus grupos conseguem abri-la para gerar o código de pagamento.",
+      ),
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Pular por agora" })).toBeInTheDocument();
   });
@@ -257,6 +263,40 @@ describe("switching accounts", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Não deu pra sair agora");
     expect(nav.replace).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "Usar outra conta" })).toBeEnabled();
+  });
+
+  it("keeps a newer session's navigation when the discard settles late", async () => {
+    const flight = Promise.withResolvers<{ ok: true; userId: string }>();
+    deletionMocks.deleteAccount.mockReturnValueOnce(flight.promise);
+    const user = userEvent.setup();
+    render(<OnboardForm me={me} submit={submit} next="/app" />);
+
+    await user.click(screen.getByRole("button", { name: "Usar outra conta" }));
+    expect(deletionMocks.deleteAccount).toHaveBeenCalledWith("user-a", expect.any(Function));
+
+    advanceAuthGeneration();
+    flight.resolve({ ok: true, userId: "user-a" });
+    await act(async () => {});
+
+    expect(nav.replace).not.toHaveBeenCalled();
+  });
+
+  it("logs a partial wipe it no longer owns instead of leaving", async () => {
+    const flight = Promise.withResolvers<never>();
+    deletionMocks.deleteAccount.mockReturnValueOnce(flight.promise);
+    const user = userEvent.setup();
+    render(<OnboardForm me={me} submit={submit} next="/app" />);
+
+    await user.click(screen.getByRole("button", { name: "Usar outra conta" }));
+
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    advanceAuthGeneration();
+    flight.reject(new deletionMocks.AccountLocalWipeError([]));
+    await act(async () => {});
+
+    expect(nav.replace).not.toHaveBeenCalled();
+    expect(consoleError).toHaveBeenCalled();
+    consoleError.mockRestore();
   });
 
   it("resets local state when the session ends while onboarding", async () => {

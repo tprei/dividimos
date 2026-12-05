@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
 import { SearchContent } from "./search-content";
 import { useAppStore } from "@/stores/app-store";
+import { metadataOfSnapshot } from "@/stores/app-store-merge";
 import type { GroupSnapshot, ExpenseSummary, Me } from "@/types/ledger";
 
 vi.mock("@/lib/sync/mutations-group", () => ({
@@ -17,11 +18,17 @@ const me: Me = {
   avatarUrl: null,
   isBot: false,
   email: "me@example.com",
-  pixKeyType: null,
-  pixKeyHint: null,
   onboarded: true,
   notificationPreferences: {},
 };
+
+function seedGroups(groups: GroupSnapshot[]): void {
+  useAppStore.getState().applyLedgerBootstrap({
+    me,
+    serverTime: "2026-01-01T00:00:00Z",
+    groups: groups.map((group) => metadataOfSnapshot(group)),
+  });
+}
 
 function makeGroup(id: string, name: string, members: Array<{ id: string; name: string; handle: string }>): GroupSnapshot {
   return {
@@ -94,7 +101,7 @@ describe("SearchContent", () => {
   });
 
   it("keeps recent groups reachable before typing and after clearing", () => {
-    useAppStore.getState().applyGroup(makeGroup("g1", "Casa", []));
+    seedGroups([makeGroup("g1", "Casa", [])]);
     render(<SearchContent />);
     expect(screen.getByRole("link", { name: /Casa/ })).toHaveAttribute("href", "/app/groups/g1");
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "sem resultado" } });
@@ -106,8 +113,7 @@ describe("SearchContent", () => {
   it("filters groups by name and links to /app/groups/<id>", () => {
     const group1 = makeGroup("g1", "Viagem Praia", []);
     const group2 = makeGroup("g2", "Churrasco Fim de Ano", []);
-    useAppStore.getState().applyGroup(group1);
-    useAppStore.getState().applyGroup(group2);
+    seedGroups([group1, group2]);
 
     render(<SearchContent />);
     const input = screen.getByPlaceholderText("Buscar grupos, contas, pessoas...");
@@ -123,7 +129,7 @@ describe("SearchContent", () => {
 
   it("filters expenses by title and merchant name and links to /app/bill/<id>", () => {
     const group = makeGroup("g1", "Apartamento", []);
-    useAppStore.getState().applyGroup(group);
+    seedGroups([group]);
 
     const exp1 = makeExpense("e1", "g1", "Supermercado", "Carrefour", 15000);
     const exp2 = makeExpense("e2", "g1", "Internet", "Vivo Fibra", 12000);
@@ -148,7 +154,7 @@ describe("SearchContent", () => {
       { id: "user-bob", name: "Bob Silva", handle: "bobsilva" },
       { id: "user-carol", name: "Carol Lima", handle: "carollima" },
     ]);
-    useAppStore.getState().applyGroup(group);
+    seedGroups([group]);
 
     render(<SearchContent />);
     const input = screen.getByPlaceholderText("Buscar grupos, contas, pessoas...");

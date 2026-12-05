@@ -198,13 +198,12 @@ export function GroupInviteModal({
         toast.error("Não foi possível abrir o WhatsApp. Tente novamente.");
         return false;
       }
-      setContacts((prev) =>
-        prev.map((c) => (c.phone === phone ? { ...c, sent: true } : c)),
-      );
+      markOpened(phone);
       return true;
     },
-    [inviteMessage, joinUrl],
+    [inviteMessage, joinUrl, markOpened],
   );
+
   const handleSendToContact = useCallback(
     (phone: string) => {
       if (!joinUrl) return;

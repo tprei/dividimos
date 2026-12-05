@@ -1,14 +1,13 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
+import { RoomParticipantAvatar } from "@/components/assignment-room/room-participant-avatar";
 import { Money } from "@/components/shared/money";
 import { ItemIcon } from "@/components/shared/item-icon";
 import { haptics } from "@/hooks/use-haptics";
 import { isItemIcon } from "@/lib/item-icons";
 import { cn } from "@/lib/utils";
 import type { AssignmentBillBreakdown } from "@/types/assignment-room";
-import { UserAvatar } from "@/components/shared/user-avatar";
-import { GuestAvatar } from "@/components/shared/guest-avatar";
 
 export interface RoomFinalBoardProps {
   bill: AssignmentBillBreakdown;
@@ -40,6 +39,7 @@ export function RoomFinalBoard({ bill, selfParticipantIndex = null }: RoomFinalB
           const assignments = assignmentsByParticipant.get(index) ?? [];
           const showItemIcons = assignments.some((assignment) => isItemIcon(bill.items[assignment.itemIndex]?.icon));
           const expanded = expandedIndex === index;
+          const name = participant.displayName;
           const isSelf = index === selfParticipantIndex;
           const detailsId = `${id}-person-${index}`;
           return (
@@ -51,11 +51,9 @@ export function RoomFinalBoard({ bill, selfParticipantIndex = null }: RoomFinalB
                 onClick={() => { haptics.selectionChanged(); setExpandedIndex(expanded ? null : index); }}
                 className="flex min-h-18 w-full items-center gap-3 px-4 py-3 text-left outline-none hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
               >
-                {participant.isGuest
-                  ? <GuestAvatar id={String(index)} name={participant.displayName} size="sm" />
-                  : <UserAvatar id={String(index)} name={participant.displayName} avatarUrl={participant.avatarUrl} size="sm" />}
+                <RoomParticipantAvatar id={String(index)} person={participant} size="sm" />
                 <span className="min-w-0 flex-1">
-                  <span title={participant.displayName} className="block truncate text-base font-semibold">{isSelf ? "Você" : participant.displayName}</span>
+                  <span title={name} className="block wrap-anywhere text-base font-semibold">{isSelf ? "Você" : name}</span>
                   <span className="block text-xs text-muted-foreground">{assignments.length} {assignments.length === 1 ? "item" : "itens"}</span>
                 </span>
                 {isSelf && <span className="sr-only">Sua parte</span>}

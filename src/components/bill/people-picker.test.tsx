@@ -20,8 +20,6 @@ const me: Me = {
   name: "Alice",
   avatarUrl: null,
   isBot: false,
-  pixKeyType: null,
-  pixKeyHint: null,
   onboarded: true,
   notificationPreferences: {},
 };

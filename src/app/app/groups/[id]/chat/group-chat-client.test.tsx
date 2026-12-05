@@ -1,20 +1,32 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { GroupChatClient } from "./group-chat-client";
+import { LOCKED_GROUP_TITLE } from "@/components/keys/locked-group-notice";
+import { MONEY_READ_LABEL } from "@/components/shared/money-read-state";
+import { LedgerError } from "@/lib/sync/errors";
 import { unarchiveGroup } from "@/lib/sync/mutations-group";
 import { useAppStore } from "@/stores/app-store";
-import type { ChatMessage, GroupSnapshot, Me } from "@/types/ledger";
+import { useKeyStore } from "@/stores/key-store";
+import type { ChatMessage, GroupEvent, GroupSnapshot, LedgerReadStatus, Me } from "@/types/ledger";
 
 const mutations = vi.hoisted(() => ({
   sendMessage: vi.fn().mockResolvedValue({ id: "message-ack" }),
+  markRead: vi.fn().mockResolvedValue(undefined),
+  recordSettlement: vi.fn(),
   abandonChatDraft: vi.fn(),
   isChatDraftRevoked: vi.fn(() => false),
-  markRead: vi.fn().mockResolvedValue(undefined),
 }));
 vi.mock("@/lib/sync/mutations", () => mutations);
 
+vi.mock("@/lib/sync/keyring", () => ({
+  approvedIdentityOf: vi.fn(() => new Uint8Array(32)),
+  refreshKeyringIdentities: vi.fn(() => Promise.resolve(new Map())),
+  releaseReshare: vi.fn(() => Promise.resolve()),
+}));
+
 const refresh = vi.hoisted(() => ({
   loadConversation: vi.fn().mockResolvedValue(undefined),
+  refreshGroup: vi.fn().mockResolvedValue(undefined),
 }));
 vi.mock("@/lib/sync/refresh", () => refresh);
 
@@ -62,8 +74,6 @@ const me: Me = {
   avatarUrl: null,
   isBot: false,
   email: "alice@example.com",
-  pixKeyType: null,
-  pixKeyHint: null,
   onboarded: true,
   notificationPreferences: {},
 };
@@ -75,6 +85,10 @@ const carol = {
   avatarUrl: null,
   isBot: false,
 };
+
+const READY: LedgerReadStatus = { kind: "ready", lastSeq: 1 };
+const FAILED: LedgerReadStatus = { kind: "error", code: "network" };
+const LOCKED: LedgerReadStatus = { kind: "locked", blockedAtSeq: 3 };
 
 function makeSnapshot(overrides: Partial<GroupSnapshot> = {}): GroupSnapshot {
   return {
@@ -130,16 +144,18 @@ function seed(
   snapshot: GroupSnapshot,
   messages: ChatMessage[] = [],
   readableThroughMessageId: string | null = null,
+  events: GroupEvent[] = [],
 ): void {
   useAppStore.setState({
     hydrated: true,
     me,
     groups: { [snapshot.group.id]: snapshot },
     groupOrder: [snapshot.group.id],
+    ledgerRead: { [snapshot.group.id]: READY },
     conversations: {
       [snapshot.group.id]: {
         messages,
-        events: [],
+        events,
         messageCursor: null,
         messagesComplete: true,
         eventCursor: null,
@@ -154,6 +170,7 @@ function seed(
 describe("GroupChatClient", () => {
   beforeEach(() => {
     useAppStore.getState().reset();
+    useKeyStore.getState().reset();
     vi.clearAllMocks();
     Object.defineProperty(document, "visibilityState", {
       value: "visible",
@@ -199,6 +216,133 @@ describe("GroupChatClient", () => {
     const payment = screen.getByRole("button", { name: "Registrar pagamento" });
     fireEvent.change(screen.getByPlaceholderText("Mensagem..."), { target: { value: "oi" } });
     expect(payment).not.toBeInTheDocument();
+  });
+
+  it.each([["fact_rejected", true], ["network", false]] as const)(
+    "retries a payment with the right operation id after %s",
+    async (code, newOperation) => {
+      seed(makeSnapshot({
+        balances: [
+          { kind: "user", participantId: me.id, netCents: -2500 },
+          { kind: "user", participantId: carol.id, netCents: 2500 },
+        ],
+      }));
+      mutations.recordSettlement.mockRejectedValueOnce(new LedgerError(code)).mockResolvedValueOnce({});
+      render(<GroupChatClient groupId="group-1" />);
+
+      fireEvent.click(screen.getByRole("button", { name: "Registrar pagamento" }));
+      fireEvent.change(screen.getByRole("textbox", { name: "Valor do pagamento" }), { target: { value: "12,00" } });
+      const confirm = screen.getByTestId("group-payment-confirm");
+      fireEvent.click(confirm);
+      await waitFor(() => expect(confirm).toBeEnabled());
+      fireEvent.click(confirm);
+      await waitFor(() => expect(mutations.recordSettlement).toHaveBeenCalledTimes(2));
+
+      const [[first], [retry]] = mutations.recordSettlement.mock.calls;
+      expect(retry.operationId !== first.operationId).toBe(newOperation);
+    },
+  );
+
+  it("hides balances, payment and financial events while the group is locked", () => {
+    const dinner: GroupEvent = {
+      id: 1,
+      groupId: "group-1",
+      actorId: me.id,
+      kind: "expense_created",
+      expenseId: "e-1",
+      settlementId: null,
+      subjectUserId: null,
+      payload: { totalCents: 5000, title: "Jantar" },
+      createdAt: "2026-01-01T11:00:00Z",
+      actor: me,
+      expenseTitle: "Jantar",
+    };
+    seed(
+      makeSnapshot({
+        balances: [
+          { kind: "user", participantId: me.id, netCents: -2500 },
+          { kind: "user", participantId: carol.id, netCents: 2500 },
+        ],
+      }),
+      [],
+      null,
+      [dinner],
+    );
+    act(() => useKeyStore.setState({ lockedGroupIds: ["group-1"] }));
+
+    render(<GroupChatClient groupId="group-1" />);
+
+    expect(screen.getByRole("heading", { name: LOCKED_GROUP_TITLE })).toBeInTheDocument();
+    expect(screen.queryByText("Você deve")).toBeNull();
+    expect(screen.queryByText("Jantar")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Registrar pagamento" })).toBeNull();
+
+    act(() => useKeyStore.setState({ lockedGroupIds: [] }));
+
+    expect(screen.getByText("Você deve")).toBeInTheDocument();
+    expect(screen.getByText("Jantar")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Registrar pagamento" })).toBeInTheDocument();
+  });
+
+  it("holds the balance strip and payment until the group's money is ready", () => {
+    seed(
+      makeSnapshot({
+        balances: [
+          { kind: "user", participantId: me.id, netCents: -2500 },
+          { kind: "user", participantId: carol.id, netCents: 2500 },
+        ],
+      }),
+    );
+    useAppStore.setState({ ledgerRead: {} });
+
+    render(<GroupChatClient groupId="group-1" />);
+
+    expect(screen.getByText(MONEY_READ_LABEL.loading)).toBeInTheDocument();
+    expect(screen.queryByText("Você deve")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Registrar pagamento" })).toBeNull();
+
+    act(() => {
+      useAppStore.setState({ ledgerRead: { "group-1": READY } });
+    });
+
+    expect(screen.getByText("Você deve").parentElement?.textContent).toMatch(/R\$\s25,00/);
+    expect(screen.getByRole("button", { name: "Registrar pagamento" })).toBeInTheDocument();
+  });
+
+  it("retries the group read from the strip when its money failed to open", () => {
+    seed(
+      makeSnapshot({
+        balances: [
+          { kind: "user", participantId: me.id, netCents: -2500 },
+          { kind: "user", participantId: carol.id, netCents: 2500 },
+        ],
+      }),
+    );
+    useAppStore.setState({ ledgerRead: { "group-1": FAILED } });
+
+    render(<GroupChatClient groupId="group-1" />);
+
+    expect(screen.queryByRole("button", { name: "Registrar pagamento" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
+    expect(refresh.refreshGroup).toHaveBeenCalledExactlyOnceWith("group-1");
+  });
+
+  it("shows a locked group read in the strip without a balance or payment", () => {
+    seed(
+      makeSnapshot({
+        balances: [
+          { kind: "user", participantId: me.id, netCents: -2500 },
+          { kind: "user", participantId: carol.id, netCents: 2500 },
+        ],
+      }),
+    );
+    useAppStore.setState({ ledgerRead: { "group-1": LOCKED } });
+
+    render(<GroupChatClient groupId="group-1" />);
+
+    expect(screen.getByText(LOCKED_GROUP_TITLE)).toBeInTheDocument();
+    expect(screen.queryByText("Você deve")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Registrar pagamento" })).toBeNull();
   });
 
   it("shows the archived banner and unarchives through the mutation", async () => {
@@ -267,6 +411,38 @@ describe("GroupChatClient", () => {
       expect(screen.getByRole("link", { name: "Ver grupo" })).toBeInTheDocument();
     });
     expect(mutations.markRead).not.toHaveBeenCalled();
+  });
+
+  it("acknowledges a boundary once across a refresh that leaves it unchanged", async () => {
+    const older: ChatMessage = {
+      id: "message-1",
+      clientId: "client-1",
+      groupId: "group-1",
+      senderId: carol.id,
+      content: "Primeira",
+      erased: false,
+      createdAt: "2026-01-01T10:00:00Z",
+      sender: carol,
+    };
+    const newest: ChatMessage = {
+      ...older,
+      id: "message-2",
+      clientId: "client-2",
+      content: "Segunda",
+      createdAt: "2026-01-01T11:00:00Z",
+    };
+    seed(makeSnapshot({ unreadCount: 4 }), [older, newest], "message-2");
+
+    render(<GroupChatClient groupId="group-1" />);
+
+    await waitFor(() => {
+      expect(mutations.markRead).toHaveBeenCalledWith("group-1", "message-2");
+    });
+    act(() => {
+      seed(makeSnapshot({ unreadCount: 4 }), [older, newest], "message-2");
+    });
+
+    expect(mutations.markRead).toHaveBeenCalledTimes(1);
   });
   it("renders pending membership gate and action buttons when user is not accepted", () => {
     const snapshot = makeSnapshot({

@@ -9,31 +9,37 @@ import { useOpenGroupRoom } from "@/hooks/use-open-group-room";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { ChatInput } from "@/components/chat/chat-input";
-import { ChatThread } from "@/components/chat/chat-thread";
+import { ChatThread, isFinancialEvent } from "@/components/chat/chat-thread";
 import {
   GroupRegisterPaymentSheet,
   type GroupPaymentResult,
   type GroupPaymentStatus,
 } from "@/components/chat/group-register-payment-sheet";
-import { ChatBalanceStrip } from "@/components/chat/chat-balance-strip";
+import { ChatBalanceStrip, ChatStrip } from "@/components/chat/chat-balance-strip";
+import { GroupKeyringActions } from "@/components/keys/group-keyring-actions";
+import { LockedGroupNotice } from "@/components/keys/locked-group-notice";
+import { MoneyReadState } from "@/components/shared/money-read-state";
 import { ScreenHeader } from "@/components/shared/screen-header";
 import { IconButton } from "@/components/ui/icon-button";
 import { haptics } from "@/hooks/use-haptics";
 import { debtRowsForGroup, departedCounterpartyLabel } from "@/lib/ledger/debt-rows";
+import { guestOf } from "@/lib/ledger/group-names";
 import { isGroupArchived } from "@/lib/group-lifecycle";
-import { ledgerErrorMessage } from "@/lib/sync/errors";
+import { LedgerError, ledgerErrorMessage } from "@/lib/sync/errors";
 import { markRead, recordSettlement, sendMessage } from "@/lib/sync/mutations";
 import { subscribeChat } from "@/lib/sync/realtime";
-import { loadConversation } from "@/lib/sync/refresh";
+import { loadConversation, refreshGroup } from "@/lib/sync/refresh";
 import { ArchivedGroupBanner } from "@/components/shared/archived-group-banner";
-import { selectGroup } from "@/stores/app-selectors";
+import { selectGroup, selectMoneyRead } from "@/stores/app-selectors";
 import { useAppStore } from "@/stores/app-store";
+import { useKeyStore } from "@/stores/key-store";
 import type { UserProfile } from "@/types/ledger";
 
 export interface GroupChatClientProps {
   groupId: string;
 }
 
+const NO_MONEY_ROWS: never[] = [];
 
 export function GroupChatClient({ groupId }: GroupChatClientProps) {
   const router = useRouter();
@@ -43,6 +49,13 @@ export function GroupChatClient({ groupId }: GroupChatClientProps) {
   const snapshot = useAppStore((state) => selectGroup(state, groupId));
   const conversation = useAppStore((state) => state.conversations[groupId]);
   const myStatus = snapshot?.members.find((member) => member.userId === me?.id)?.status;
+  const locked = useKeyStore((state) => state.lockedGroupIds.includes(groupId));
+  const moneyRead = useAppStore((state) => selectMoneyRead(state, groupId));
+  const moneyReady = moneyRead === "ready";
+  const events = useMemo(() => {
+    const all = conversation?.events ?? [];
+    return locked ? all.filter((event) => !isFinancialEvent(event)) : all;
+  }, [conversation?.events, locked]);
 
   const accepted = useMemo(
     () => snapshot?.members.filter((member) => member.status === "accepted") ?? [],
@@ -65,8 +78,11 @@ export function GroupChatClient({ groupId }: GroupChatClientProps) {
     return profiles;
   }, [snapshot]);
   const nameOf = useCallback(
-    (userId: string) => profileById.get(userId)?.name ?? "Alguém",
-    [profileById],
+    (userId: string) =>
+      profileById.get(userId)?.name ??
+      (snapshot ? guestOf(snapshot, userId)?.displayName : undefined) ??
+      "Alguém",
+    [profileById, snapshot],
   );
   const profileOf = useCallback((userId: string) => profileById.get(userId), [profileById]);
   const paymentCounterparties = useMemo(() => {
@@ -94,7 +110,8 @@ export function GroupChatClient({ groupId }: GroupChatClientProps) {
 
   const readableThroughId = conversation?.reconcile.readableThroughMessageId ?? null;
   const historyStatus = conversation?.reconcile.status;
-  const historyLoading = historyStatus === "idle" || historyStatus === "loading";
+  // Background reconciles keep the rows on screen; only the first load counts as history loading.
+  const historyLoading = historyStatus === "idle" || (historyStatus === "loading" && conversation?.messages.length === 0);
   const renderedBoundaryKey = `${me?.id ?? ""}:${groupId}`;
   const [renderedBoundary, setRenderedBoundary] = useState<{
     key: string;
@@ -102,6 +119,7 @@ export function GroupChatClient({ groupId }: GroupChatClientProps) {
   }>({ key: renderedBoundaryKey, id: null });
   const renderedThroughId =
     renderedBoundary.key === renderedBoundaryKey ? renderedBoundary.id : null;
+  const lastAcknowledgedRef = useRef<string | null>(null);
   const handleRenderedThrough = useCallback(
     (messageId: string | null) => {
       setRenderedBoundary({ key: renderedBoundaryKey, id: messageId });
@@ -128,6 +146,7 @@ export function GroupChatClient({ groupId }: GroupChatClientProps) {
         haptics.success();
         toast.success("Pagamento registrado");
       } catch (error) {
+        if (error instanceof LedgerError && error.code === "fact_rejected") paymentKey.current = crypto.randomUUID();
         setPaymentStatus("error");
         setPaymentError(ledgerErrorMessage(error));
       }
@@ -142,11 +161,16 @@ export function GroupChatClient({ groupId }: GroupChatClientProps) {
 
   useEffect(() => {
     if (!snapshot || !me || myStatus !== "accepted" || snapshot.unreadCount === 0) return;
-    if (!readableThroughId || renderedThroughId !== readableThroughId) return;
+    if (historyStatus !== "ready" || !readableThroughId || renderedThroughId !== readableThroughId) return;
     if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
-    markRead(groupId, readableThroughId).catch(() => undefined);
+    if (lastAcknowledgedRef.current === readableThroughId) return;
+    lastAcknowledgedRef.current = readableThroughId;
+    markRead(groupId, readableThroughId).catch(() => {
+      lastAcknowledgedRef.current = null;
+    });
   }, [
     groupId,
+    historyStatus,
     me,
     myStatus,
     readableThroughId,
@@ -174,6 +198,9 @@ export function GroupChatClient({ groupId }: GroupChatClientProps) {
   const handleSendError = useCallback((error: unknown) => {
     toast.error(ledgerErrorMessage(error));
   }, []);
+  const handleRetryMoney = useCallback(() => {
+    refreshGroup(groupId).catch((error: unknown) => toast.error(ledgerErrorMessage(error)));
+  }, [groupId]);
   if (!me || !snapshot) {
     return (
       <div className="flex h-full flex-col">
@@ -238,19 +265,28 @@ export function GroupChatClient({ groupId }: GroupChatClientProps) {
         }
       />
       {isGroupArchived(snapshot) && <ArchivedGroupBanner groupId={groupId} kind="group" />}
-      <ChatBalanceStrip
-        netCents={netCents}
-        owedLabel="A receber"
-        departedLabel={departedCounterpartyLabel(debtRows)}
-      />
+      {locked ? (
+        <LockedGroupNotice variant="full" />
+      ) : moneyRead !== "ready" ? (
+        <ChatStrip>
+          <MoneyReadState status={moneyRead} variant="inline" onRetry={handleRetryMoney} />
+        </ChatStrip>
+      ) : (
+        <ChatBalanceStrip
+          netCents={netCents}
+          owedLabel="A receber"
+          departedLabel={departedCounterpartyLabel(debtRows)}
+        />
+      )}
       <div className="flex min-h-0 flex-1 flex-col justify-center">
+        <GroupKeyringActions groupId={groupId} variant="chat" />
         <ChatThread
           groupId={groupId}
           meId={me.id}
           messages={conversation?.messages ?? []}
-          events={conversation?.events ?? []}
-          settlements={snapshot.settlements}
-          expenses={snapshot.recentExpenses}
+          events={events}
+          settlements={locked ? NO_MONEY_ROWS : snapshot.settlements}
+          expenses={locked ? NO_MONEY_ROWS : snapshot.recentExpenses}
           nameOf={nameOf}
           profileOf={profileOf}
           loading={historyLoading}
@@ -260,10 +296,11 @@ export function GroupChatClient({ groupId }: GroupChatClientProps) {
           onLoadMore={handleLoadMore}
           pendingRoomId={pendingRoomId}
           onOpenRoom={openRoom}
+          moneyHidden={locked}
           onOpenPerson={(id) => router.push(`/app/people/${id}`)}
         />
       </div>
-      {paymentOpen && paymentCounterparties.length > 0 && (
+      {!locked && moneyReady && paymentOpen && paymentCounterparties.length > 0 && (
         <GroupRegisterPaymentSheet
           currentUser={me}
           counterparties={paymentCounterparties}
@@ -282,7 +319,7 @@ export function GroupChatClient({ groupId }: GroupChatClientProps) {
         onSend={handleSend}
         onError={handleSendError}
         actions={
-          paymentCounterparties.length > 0 ? (
+          paymentCounterparties.length > 0 && !locked && moneyReady ? (
             <IconButton
               aria-label="Registrar pagamento"
               title="Registrar pagamento"

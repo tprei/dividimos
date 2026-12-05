@@ -10,6 +10,7 @@ import toast from "react-hot-toast";
 import { CounterpartyDialog } from "@/components/dashboard/counterparty-dialog";
 import { InvitationsCard } from "@/components/dashboard/invitations-card";
 import { HomeOpenRoomsCard } from "@/components/dashboard/open-rooms-card";
+import { useBackupOffer } from "@/components/keys/use-backup-offer";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { DebtRowButton } from "@/components/dashboard/debt-row";
 import {
@@ -45,6 +46,7 @@ import { selectDebtRows, type DebtRow } from "@/lib/ledger/debt-rows";
 import { ledgerErrorMessage, LedgerError } from "@/lib/sync/errors";
 import { recordSettlement } from "@/lib/sync/mutations";
 import { retryNudgeDispatch, sendNudge } from "@/lib/sync/mutations-group";
+import { selectOwnPix } from "@/lib/sync/pix";
 import { useMe } from "@/hooks/use-me";
 import { useInvitationActions } from "@/hooks/use-invitation-actions";
 import { useOpenGroupRoom } from "@/hooks/use-open-group-room";
@@ -80,9 +82,11 @@ export function DashboardContent() {
   const invitations = useAppStore(selectHomeInvitations);
   const showFirstUseCard = useAppStore(selectShowFirstUseCard);
   const moneyRead = useAppStore(selectAggregateMoneyRead);
-  const { accept, decline, pendingGroupId } = useInvitationActions();
+  const ownPix = useAppStore(selectOwnPix);
+  const { accept, decline, pendingGroupId, declineDialog } = useInvitationActions();
   const router = useRouter();
   const { pendingRoomId, openRoom } = useOpenGroupRoom(me?.id ?? null);
+  const offer = useBackupOffer(me ? { id: me.id, handle: me.handle } : null);
   const [selectedDebt, setSelectedDebt] = useState<DebtRow | null>(null);
   const [debtAnchor, setDebtAnchor] = useState<HTMLElement | null>(null);
   /**
@@ -255,7 +259,7 @@ export function DashboardContent() {
     haptics.tap();
     setQuickChargeAnchor(event.currentTarget);
     setSelectedDebt(null);
-    if (!me.pixKeyHint) {
+    if (ownPix.kind === "missing" || ownPix.kind === "invalid") {
       setMissingKeyOpen(true);
       return;
     }
@@ -356,6 +360,7 @@ export function DashboardContent() {
           </Button>
         </div>
       </section>
+      {offer?.card}
       <InvitationsCard
         invitations={invitations}
         pendingGroupId={pendingGroupId}
@@ -367,6 +372,7 @@ export function DashboardContent() {
         }}
         onOpen={openInvitation}
       />
+      {declineDialog}
       <HomeOpenRoomsCard rooms={rooms} pendingRoomId={pendingRoomId} onOpen={openRoom} />
       <NotificationPrompt />
 
@@ -518,6 +524,7 @@ export function DashboardContent() {
         <QuickChargeModal
           open
           onClose={() => setQuickChargeOpen(false)}
+          onChargeConfirmed={offer?.showAfterOrphanWrite}
           anchor={quickChargeAnchor}
         />
       )}

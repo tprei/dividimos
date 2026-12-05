@@ -90,7 +90,8 @@ export interface AssignmentBillBreakdown {
     displayName: string;
     avatarUrl: string | null;
     isGuest: boolean;
-    erased?: boolean;
+    /** Live-room erasure, overlaid by withErasedParticipants; the sealed bill never carries it. */
+    erased: boolean;
   }>;
   shares: number[];
   payers: ExpensePayerPayload[];
@@ -210,7 +211,7 @@ interface AssignmentRoomSummaryHeader {
 }
 
 export interface OpenedAssignmentRoomSummary extends AssignmentRoomSummaryHeader {
-  locked?: false;
+  locked: false;
   title: string;
   occurredOn: string;
   totalCents: number;
