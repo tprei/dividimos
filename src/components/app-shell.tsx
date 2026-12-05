@@ -265,7 +265,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     runBootstrap()
       .catch((err) => {
         if (err instanceof LedgerError && err.code === "account_deleted") return;
-        if (err instanceof LedgerError && err.code === "unauthenticated") {
+        if (err instanceof LedgerError && (err.code === "unauthenticated" || err.code === "session_revoked")) {
           router.replace(routeOnUnauthenticated());
           return;
         }
@@ -277,7 +277,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const reportBootstrapError = useCallback(
     (err: unknown) => {
       if (err instanceof LedgerError && err.code === "account_deleted") return;
-      if (err instanceof LedgerError && err.code === "unauthenticated") {
+      if (err instanceof LedgerError && (err.code === "unauthenticated" || err.code === "session_revoked")) {
         router.replace(routeOnUnauthenticated());
         return;
       }
@@ -502,7 +502,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       return true;
     } catch (err) {
       if (err instanceof LedgerError && err.code === "account_deleted") return false;
-      if (err instanceof LedgerError && err.code === "unauthenticated") {
+      if (err instanceof LedgerError && (err.code === "unauthenticated" || err.code === "session_revoked")) {
         router.replace(routeOnUnauthenticated());
         return false;
       }
@@ -557,6 +557,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // while the pull's refresh runs, the gap fits the whole pill.
   let contentOffset = 0;
   if (!reducedMotion) contentOffset = firing ? 52 : pullDistance * 0.55;
+
   const retryKeyDetection = useCallback(() => {
     const userId = useAppStore.getState().me?.id ?? null;
     if (userId === null) return;

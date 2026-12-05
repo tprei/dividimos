@@ -1,4 +1,4 @@
-import type { AccountDeletionResponse } from "@/lib/account-deletion";
+import type { AccountDeletionPreview, AccountDeletionResponse, AccountDeletionWarning } from "@/lib/account-deletion";
 import { decodeAccountDeletionResponse } from "@/lib/account-deletion";
 import { removeAccountDraft } from "@/lib/bill-draft-isolation";
 import { removeConfirmationPreferences } from "@/lib/confirmation-preferences";
@@ -7,10 +7,21 @@ import { revokeAiConsent } from "@/lib/ai-consent";
 import { removeOnboardingTour } from "@/hooks/use-onboarding-tour";
 import { isAppleSignInAvailable, reauthorizeApple } from "@/lib/capacitor/auth";
 import { wipeKeystore } from "@/lib/e2ee/keystore";
+import { balancesOf, userNetCents } from "@/lib/ledger/facts/fold";
+import type { OpenedGroupMetadata } from "@/stores/app-store-merge";
 import { registerAppleCredential } from "./apple-credential";
 import { completeAccountDeletionSignOut, currentSessionUserId } from "./auth";
 import { getAuthGeneration } from "./client";
-import { withdrawWebPushPreview } from "./keyring";
+import { LedgerError } from "./errors";
+import { ensureAccountKeys } from "./keys";
+import { requestKeyringSync, withdrawWebPushPreview } from "./keyring";
+import { openLedgerBootstrap } from "./ledger-group-metadata";
+import { requireReadyLedger } from "./ledger-read-context";
+import { readSealedBootstrap } from "./sealed-chat-read";
+
+const PREVIEW_CONCURRENCY = 4;
+
+type WarningGroup = Pick<OpenedGroupMetadata, "group" | "dmCounterparty">;
 
 export class AccountLocalWipeError extends Error {
   readonly causes: unknown[];
@@ -86,6 +97,53 @@ async function postDeletionWithAppleAuthorization(
   }
   await registerAppleCredential(authorization.authorizationCode);
   return postDeletion(expectedUserId);
+}
+
+function warningName(meta: WarningGroup): string {
+  if (meta.group.kind === "dm" && meta.dmCounterparty !== null) return `Conversa com ${meta.dmCounterparty.name}`;
+  return meta.group.name;
+}
+
+/** Without a complete verified fold the verdict is unknown, never settled. */
+async function warningFor(meta: WarningGroup, viewerId: string): Promise<AccountDeletionWarning | null> {
+  const warning = { id: meta.group.id, name: warningName(meta) };
+  const state = await requireReadyLedger(meta.group.id).catch(() => null);
+  if (state === null) return { ...warning, state: "unavailable" };
+  const owes = userNetCents(balancesOf(state), viewerId) !== 0;
+  return owes ? { ...warning, state: "outstanding" } : null;
+}
+
+/**
+ * Every group this account is accepted or invited in whose own verified fold
+ * shows a nonzero net, or whose fold this device cannot complete.
+ */
+export async function previewAccountDeletion(expectedUserId: string): Promise<AccountDeletionPreview> {
+  const auth = getAuthGeneration();
+  if (await currentSessionUserId() !== expectedUserId || getAuthGeneration() !== auth) {
+    throw new LedgerError("unauthenticated");
+  }
+  await ensureAccountKeys(expectedUserId);
+  if (getAuthGeneration() !== auth) throw new LedgerError("unauthenticated");
+  const [wire] = await Promise.all([
+    readSealedBootstrap(),
+    requestKeyringSync(),
+  ]);
+  const { me, groups } = await openLedgerBootstrap(wire);
+  const warnings = new Map<string, AccountDeletionWarning | null>();
+  const queue = [...groups];
+  const drain = async (): Promise<void> => {
+    for (let meta = queue.shift(); meta !== undefined; meta = queue.shift()) {
+      warnings.set(meta.group.id, await warningFor(meta, me.id));
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(PREVIEW_CONCURRENCY, groups.length) }, drain));
+  if (getAuthGeneration() !== auth) throw new LedgerError("unauthenticated");
+  return {
+    affectedGroups: groups.flatMap(({ group }) => {
+      const warning = warnings.get(group.id);
+      return warning ? [warning] : [];
+    }),
+  };
 }
 
 export async function deleteAccount(

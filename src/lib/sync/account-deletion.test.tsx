@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AccountLocalWipeError, deleteAccount } from "./account-deletion";
+import { AccountLocalWipeError, deleteAccount, previewAccountDeletion } from "./account-deletion";
+import { decodeSealedLedgerBootstrap } from "@/lib/ledger/decode-group-overview";
 
 const ACCOUNT_A = "0a000000-0000-4000-8000-00000000000a";
 const ACCOUNT_B = "0b000000-0000-4000-8000-00000000000b";
@@ -7,14 +8,23 @@ const fetchMock = vi.fn();
 const sessionUserId = vi.fn<() => Promise<string | null>>();
 let authGeneration: number;
 
+const rpcMock = vi.fn<(name: string, args: unknown, decode: unknown) => unknown>();
+
 vi.mock("./client", () => ({
   getAuthGeneration: () => authGeneration,
   onAuthGenerationChange: () => () => undefined,
+  rpc: async (name: string, args: unknown, decode: unknown): Promise<unknown> => rpcMock(name, args, decode),
 }));
 
+const requestKeyringSyncMock = vi.fn<() => Promise<void>>();
+const ensureAccountKeysMock = vi.fn<(userId: string) => Promise<void>>();
 const withdrawWebPushPreviewMock = vi.fn<(userId: string) => Promise<void>>();
 
+vi.mock("./keys", () => ({
+  ensureAccountKeys: (userId: string) => ensureAccountKeysMock(userId),
+}));
 vi.mock("./keyring", () => ({
+  requestKeyringSync: () => requestKeyringSyncMock(),
   withdrawWebPushPreview: (userId: string) => withdrawWebPushPreviewMock(userId),
 }));
 
@@ -84,12 +94,30 @@ function successBody(userId: string) {
   } as Response;
 }
 
+function bootstrapWire(userId: string) {
+  return {
+    me: {
+      id: userId,
+      handle: `user_${userId.slice(0, 8)}`,
+      name: "Alguém",
+      avatarUrl: null,
+      isBot: false,
+      email: `${userId.slice(0, 8)}@example.com`,
+      onboarded: true,
+      notificationPreferences: { expenses: true, settlements: true, nudges: true },
+    },
+    groups: [],
+    serverTime: "2026-01-01T00:00:00.000Z",
+  };
+}
+
 beforeEach(() => {
   vi.resetAllMocks();
   vi.stubGlobal("fetch", fetchMock);
   authGeneration = 0;
   fetchMock.mockResolvedValue(successBody(ACCOUNT_A));
   sessionUserId.mockResolvedValue(ACCOUNT_A);
+  requestKeyringSyncMock.mockResolvedValue();
   withdrawWebPushPreviewMock.mockResolvedValue();
   completeMock.mockImplementation(async () => []);
   wipeKeystore.mockResolvedValue();
@@ -280,5 +308,70 @@ describe("deleteAccount", () => {
     await expect(deleteAccount(ACCOUNT_A, confirmed)).resolves.toEqual({ ok: true, userId: ACCOUNT_A });
 
     expect(completeMock).toHaveBeenCalledWith(ACCOUNT_A, 0, confirmed);
+  });
+});
+
+describe("previewAccountDeletion", () => {
+  it("reads the ledger only after the live session confirms the account", async () => {
+    rpcMock.mockReturnValueOnce(bootstrapWire(ACCOUNT_A));
+    sessionUserId.mockResolvedValue(ACCOUNT_A);
+
+    await expect(previewAccountDeletion(ACCOUNT_A)).resolves.toEqual({ affectedGroups: [] });
+
+    expect(rpcMock).toHaveBeenCalledOnce();
+    expect(rpcMock).toHaveBeenCalledWith("bootstrap_ledger", { p_chat_version: 1 }, decodeSealedLedgerBootstrap);
+    expect(ensureAccountKeysMock).toHaveBeenCalledWith(ACCOUNT_A);
+    expect(requestKeyringSyncMock).toHaveBeenCalledOnce();
+  });
+
+  it("loads the account's keys before it reads the ledger", async () => {
+    const keys = Promise.withResolvers<void>();
+    ensureAccountKeysMock.mockReturnValueOnce(keys.promise);
+    rpcMock.mockReturnValueOnce(bootstrapWire(ACCOUNT_A));
+    sessionUserId.mockResolvedValue(ACCOUNT_A);
+
+    const pending = previewAccountDeletion(ACCOUNT_A);
+    await vi.waitFor(() => expect(ensureAccountKeysMock).toHaveBeenCalledWith(ACCOUNT_A));
+    expect(rpcMock).not.toHaveBeenCalled();
+
+    keys.resolve();
+    await expect(pending).resolves.toEqual({ affectedGroups: [] });
+    expect(requestKeyringSyncMock).toHaveBeenCalledOnce();
+  });
+
+  it("refuses to read the ledger when its epoch ends while keys load", async () => {
+    const keys = Promise.withResolvers<void>();
+    ensureAccountKeysMock.mockReturnValueOnce(keys.promise);
+    sessionUserId.mockResolvedValue(ACCOUNT_A);
+
+    const pending = previewAccountDeletion(ACCOUNT_A);
+    await vi.waitFor(() => expect(ensureAccountKeysMock).toHaveBeenCalledWith(ACCOUNT_A));
+    authGeneration += 1;
+    keys.resolve();
+
+    await expect(pending).rejects.toMatchObject({ code: "unauthenticated" });
+    expect(rpcMock).not.toHaveBeenCalled();
+    expect(requestKeyringSyncMock).not.toHaveBeenCalled();
+  });
+
+  it("refuses to read another account's groups", async () => {
+    sessionUserId.mockResolvedValue(ACCOUNT_B);
+
+    await expect(previewAccountDeletion(ACCOUNT_A)).rejects.toMatchObject({ code: "unauthenticated" });
+
+    expect(rpcMock).not.toHaveBeenCalled();
+    expect(requestKeyringSyncMock).not.toHaveBeenCalled();
+  });
+
+  it("refuses to report a preview that outlived its epoch", async () => {
+    const response = Promise.withResolvers<unknown>();
+    rpcMock.mockReturnValueOnce(response.promise);
+    const pending = previewAccountDeletion(ACCOUNT_A);
+    await vi.waitFor(() => expect(rpcMock).toHaveBeenCalled());
+
+    authGeneration += 1;
+    response.resolve(bootstrapWire(ACCOUNT_A));
+
+    await expect(pending).rejects.toMatchObject({ code: "unauthenticated" });
   });
 });

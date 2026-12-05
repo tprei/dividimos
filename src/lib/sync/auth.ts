@@ -1,7 +1,7 @@
 import { useAppStore } from "@/stores/app-store";
 import { useBillStore } from "@/stores/bill-store";
 import { useKeyStore } from "@/stores/key-store";
-import { closeKeystore } from "@/lib/e2ee/keystore";
+import { closeKeystore, wipeKeystore } from "@/lib/e2ee/keystore";
 import { wipeLedgerCache } from "@/lib/sync/ledger-cache";
 import { archiveCurrentDraft, restoreAccountDraft } from "@/lib/bill-draft-isolation";
 import { forgetAppleAccount, forgetGoogleAccount } from "@/lib/capacitor/auth";
@@ -31,6 +31,8 @@ import { clearSessionCaches } from "@/lib/platform/session-caches";
 import { clearAllClaimTokens } from "@/lib/claim-token-cache";
 import { clearLinkAuthHandoff } from "@/lib/link-auth-handoff";
 import { clearDraftIntent } from "@/lib/draft-intent";
+import { ensureAccountKeys } from "./keys";
+import { LedgerError } from "./errors";
 
 function waitForAppStoreHydration(): Promise<void> {
   if (useAppStore.getState().hydrated) {
@@ -182,7 +184,9 @@ export function attachAuthListener(
 
     const previousUserId = priorUserId();
     observedUserId = nextUserId;
-    advanceAuthGeneration();
+    const auth = advanceAuthGeneration();
+    invalidateSyncReads();
+    const localProjection = discardLocalProjection(previousUserId);
     stopAllAssignmentRoomRealtime();
     resetAssignmentRoomRuntime();
     if (previousUserId !== null) {
@@ -198,17 +202,36 @@ export function attachAuthListener(
     void detachLocalPushForSignOut(previousUserId);
     // A tap held during A's session belongs to A's notification.
     clearHeldNotificationDestination();
-    invalidateSyncReads();
     clearPendingVendorChargeCancellations();
     archiveCurrentDraft(previousUserId);
     useBillStore.getState().reset();
+    useKeyStore.getState().reset();
     restoreAccountDraft(nextUserId);
     // The archived payload was written to the persist key by hand; pull it into
     // the in-memory store so the first mutation does not overwrite it with the
     // just-reset state.
     void useBillStore.persist.rehydrate();
     useAppStore.getState().reset();
-    runBootstrap().catch(onError);
+    const userId = nextUserId;
+    void (async () => {
+      try {
+        await localProjection;
+      } catch (error) {
+        console.error("[auth] local teardown failed during an account switch:", error);
+      }
+      if (getAuthGeneration() !== auth) return;
+      try {
+        await ensureAccountKeys(userId);
+      } catch (error) {
+        console.error("[auth] account key setup failed during an account switch:", error);
+        // Bootstrap runs regardless of key status; plaintext metadata keeps
+        // the app usable while the keys settle.
+      }
+      if (getAuthGeneration() !== auth) return;
+      await runBootstrap();
+    })().catch((error: unknown) => {
+      if (getAuthGeneration() === auth) onError(error);
+    });
   };
 
   const { data } = getSupabase().auth.onAuthStateChange((event, session) => {
@@ -297,12 +320,22 @@ export async function completeAccountDeletionSignOut(
   return errors;
 }
 
+export async function removeLocalAccountKeys(expectedUserId: string): Promise<void> {
+  const auth = getAuthGeneration();
+  if (await currentSessionUserId() !== expectedUserId || getAuthGeneration() !== auth) {
+    throw new LedgerError("unauthenticated");
+  }
+  const { error } = await getSupabase().auth.signOut({ scope: "local" });
+  if (error) throw error;
+  await wipeKeystore(expectedUserId);
+}
+
 export async function signOut(): Promise<SignOutResult> {
   try {
     await detachPushForSignOut();
     await forgetGoogleAccount();
     await forgetAppleAccount();
-    const { error } = await getSupabase().auth.signOut();
+    const { error } = await getSupabase().auth.signOut({ scope: "local" });
     return error ? { ok: false, error } : { ok: true };
   } catch (error) {
     return { ok: false, error };

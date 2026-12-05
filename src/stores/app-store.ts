@@ -16,7 +16,6 @@ import type {
   OpenAssignmentRoom,
 } from "@/types/assignment-room";
 import type {
-  Bootstrap,
   ChargePage,
   ExpensePage,
   PageCursor,
@@ -57,7 +56,6 @@ import {
   upsertSummaries,
   withoutOpenedIdentity,
 } from "./app-store-merge";
-
 
 const STORAGE_NAMESPACE = getSupabaseStorageNamespace();
 
@@ -198,10 +196,8 @@ interface AppStateData {
 export interface AppState extends AppStateData {
   setHydrated(): void;
   applyLedgerBootstrap(b: OpenedLedgerBootstrap, knownGroupIds?: readonly string[]): void;
-  applyBootstrap(b: Bootstrap, knownGroupIds?: readonly string[]): void;
   setBootstrapLoading(): void;
   setBootstrapError(code: LedgerErrorCode): void;
-  applyGroup(s: GroupSnapshot): void;
   applyLedgerMetadata(meta: OpenedGroupMetadata[]): void;
   applyLedgerProjection(input: {
     snapshot: GroupSnapshot;
@@ -376,25 +372,13 @@ function normalizeExpenseList(value: unknown): ExpenseListState {
   };
 }
 
+
+// Rows written before v11 can still carry the two removed Me fields.
 function withoutPixKeyHints(me: Me): Me {
   const copy = { ...me, isBot: me.isBot ?? false } as Me & Record<string, unknown>;
   delete copy.pixKeyType;
   delete copy.pixKeyHint;
   return copy;
-}
-
-function chargeSummaryAfterUpsert(
-  summary: AppState["chargeSummary"],
-  previous: VendorCharge | undefined,
-  next: VendorCharge,
-): AppState["chargeSummary"] {
-  const recorded = previous === undefined && next.status === "pending";
-  const receivedDelta = (next.status === "received" ? 1 : 0) - (previous?.status === "received" ? 1 : 0);
-  return {
-    ...summary,
-    total: recorded && summary.total !== null ? summary.total + 1 : summary.total,
-    receivedCount: summary.receivedCount === null ? null : summary.receivedCount + receivedDelta,
-  };
 }
 
 export function migrateAppState(persisted: unknown, version: number): AppStateData {
@@ -589,6 +573,23 @@ export function migrateAppState(persisted: unknown, version: number): AppStateDa
   };
 }
 
+// Moves the server's counts by what this device changed, until the next page lands. Only a charge
+// recorded here (new and pending) adds to the total: one first seen as received was counted when it
+// was recorded. A count the server has not reported stays null, and the header falls back to the rows.
+function chargeSummaryAfterUpsert(
+  summary: AppState["chargeSummary"],
+  previous: VendorCharge | undefined,
+  next: VendorCharge,
+): AppState["chargeSummary"] {
+  const recorded = previous === undefined && next.status === "pending";
+  const receivedDelta = (next.status === "received" ? 1 : 0) - (previous?.status === "received" ? 1 : 0);
+  return {
+    ...summary,
+    total: recorded && summary.total !== null ? summary.total + 1 : summary.total,
+    receivedCount: summary.receivedCount === null ? null : summary.receivedCount + receivedDelta,
+  };
+}
+
 export const useAppStore = create<AppState>()(
   persist(
     (set) => ({
@@ -652,92 +653,6 @@ export const useAppStore = create<AppState>()(
           };
         }),
 
-      applyBootstrap: (b, knownGroupIds) =>
-        set((state) => {
-          const groups: Record<string, GroupSnapshot> = {};
-          const expenseLists: Record<string, ExpenseListState> = {};
-          const conversations: Record<string, ConversationState> = {};
-          // Only groups the response actually won are allowed to contribute
-          // expense summaries, so a stale snapshot cannot seed the map with
-          // rows this store already superseded.
-          let expenses = state.expenses;
-
-          // Groups the caller had before the request started. Anything created
-          // locally afterwards is newer than the response and is preserved;
-          // anything removed afterwards must not be resurrected.
-          const atRequestStart = knownGroupIds === undefined ? null : new Set(knownGroupIds);
-
-          for (const snapshot of b.groups) {
-            const id = snapshot.group.id;
-            const current = state.groups[id];
-
-            if (atRequestStart !== null && atRequestStart.has(id) && current === undefined) {
-              // It existed when the request left and is gone now, so it was
-              // removed locally afterwards: this response predates that.
-              continue;
-            }
-
-            if (current !== undefined && snapshot.group.ledgerVersion < current.group.ledgerVersion) {
-              // The response is older than what this store already holds, so
-              // every slice derived from it stays as-is.
-              groups[id] = current;
-              const currentList = state.expenseLists[id];
-              if (currentList !== undefined) expenseLists[id] = currentList;
-              const currentConversation = state.conversations[id];
-              if (currentConversation !== undefined) conversations[id] = currentConversation;
-              continue;
-            }
-
-            expenses = upsertSummaries(expenses, snapshot.recentExpenses);
-            groups[id] = snapshot;
-            expenseLists[id] = listFromSeed(state.expenseLists[id], snapshot.recentExpenses);
-            conversations[id] = state.conversations[id] ?? conversationState();
-          }
-
-          // Groups created locally after the request started are not in the
-          // response yet, but they are newer than it.
-          if (atRequestStart !== null) {
-            for (const [id, snapshot] of Object.entries(state.groups)) {
-              if (groups[id] !== undefined || atRequestStart.has(id)) continue;
-              groups[id] = snapshot;
-              const currentList = state.expenseLists[id];
-              if (currentList !== undefined) expenseLists[id] = currentList;
-              const currentConversation = state.conversations[id];
-              if (currentConversation !== undefined) conversations[id] = currentConversation;
-            }
-          }
-
-          const openAssignmentRoomsByGroupId: Record<string, OpenAssignmentRoom[]> =
-            {};
-          for (const [id, rooms] of Object.entries(state.openAssignmentRoomsByGroupId)) {
-            if (groups[id] === undefined) continue;
-            openAssignmentRoomsByGroupId[id] = rooms;
-          }
-
-          return {
-            me: b.me,
-            groups,
-            groupOrder: computeGroupOrder(groups),
-            expenseLists,
-            conversations,
-            expenses,
-            openAssignmentRoomsByGroupId,
-            ledgerRead: Object.fromEntries(
-              Object.entries(state.ledgerRead).filter(([id]) => groups[id] !== undefined),
-            ),
-            expenseHealth: Object.fromEntries(
-              Object.entries(state.expenseHealth).filter(([id]) => {
-                const groupId = state.expenseDetails[id]?.expense.groupId ?? state.expenses[id]?.groupId;
-                return groupId !== undefined && groups[groupId] !== undefined;
-              }),
-            ),
-            lastBootstrapAt: new Date().toISOString(),
-            bootstrapStatus: "ready" as const,
-            bootstrapErrorCode: null,
-            lastBootstrappedAccountId: b.me.id,
-          };
-        }),
-
       setBootstrapLoading: () =>
         set((state) => ({
           bootstrapStatus: "loading" as const,
@@ -748,24 +663,6 @@ export const useAppStore = create<AppState>()(
       // stays on screen behind a retryable warning.
       setBootstrapError: (code) =>
         set({ bootstrapStatus: "error" as const, bootstrapErrorCode: code }),
-
-      applyGroup: (s) =>
-        set((state) => {
-          const id = s.group.id;
-          const current = state.groups[id];
-          if (current && s.group.ledgerVersion < current.group.ledgerVersion) return {};
-          const groups = { ...state.groups, [id]: s };
-          const expenses = upsertSummaries(state.expenses, s.recentExpenses);
-          return {
-            groups,
-            groupOrder: computeGroupOrder(groups),
-            expenses,
-            expenseLists: {
-              ...state.expenseLists,
-              [id]: listFromSeed(state.expenseLists[id], s.recentExpenses),
-            },
-          };
-        }),
 
       // Metadata never carries money: a group the store already projected
       // keeps its balances and lists, and a new one starts without any.
@@ -987,7 +884,7 @@ export const useAppStore = create<AppState>()(
             }
             const selfClaimed =
               meId !== null &&
-              !summary.locked &&
+              summary.locked === false &&
               summary.claimers.some((claimer) => claimer.userId === meId);
             openAssignmentRoomsByGroupId = {
               ...openAssignmentRoomsByGroupId,
@@ -1100,7 +997,8 @@ export const useAppStore = create<AppState>()(
         })),
 
       // Rows are published only from a successful read, so a failure can never
-      // shrink the list or mark it complete.
+      // shrink the list or mark it complete. The cursor follows the wire page,
+      // so rows a reader leaves out can never stall paging.
       applyActivity: ({ items, complete, oldestWireId }) =>
         set((state) => {
           const merged = mergeActivity(state.activity.items, items);
@@ -1178,7 +1076,13 @@ export const useAppStore = create<AppState>()(
           const conversations: Record<string, ConversationState> = {};
           for (const [id, conversation] of Object.entries(state.conversations)) {
             conversations[id] = unblocked
-              ? { ...conversation, messages: [], messageCursor: null, messagesComplete: false }
+              ? {
+                  ...conversation,
+                  messages: [],
+                  messageCursor: null,
+                  messagesComplete: false,
+                  reconcile: { ...conversation.reconcile, readableThroughMessageId: null },
+                }
               : {
                   ...conversation,
                   messages: conversation.messages.filter((message) => !blockedIds.has(message.senderId)),
@@ -1325,9 +1229,4 @@ export const useAppStore = create<AppState>()(
     },
   ),
 );
-
-
-
-
-
 
