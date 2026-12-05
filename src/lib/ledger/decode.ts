@@ -45,6 +45,7 @@ import {
 } from "./decode-expense";
 import type { Path } from "./decode-expense";
 import { decodeSealedRoomSummary } from "./decode-sealed-room";
+import { decodeInviteProfileWire } from "./decode-group-profile";
 import type { AssignmentRoomAccess } from "@/types/assignment-room";
 import type { BalanceRow, ChatMessage, ChatLastMessage, Conversation, ChargePage, ExpensePage, Group, GroupGuest, GuestClaimResolution, GuestClaimStatus, ParticipantKind, PixKeyType, Settlement, SettlementStatus, Transfer, UserProfile, VendorCharge, VendorChargeStatus, WireBootstrap, WireGroupSnapshot } from "@/types/ledger";
 import { decodeExpenseSummaries, decodeExpenseSummary } from "./decode-expense";
@@ -446,10 +447,13 @@ export function decodeInviteLink(
 }
 
 const INVITE_PREVIEW_KEYS = [
-  "groupName",
   "memberCount",
   "creatorName",
   "valid",
+  "groupId",
+  "currentEpoch",
+  "sealedKeyring",
+  "profilePreview",
 ] as const;
 
 export function decodeInvitePreview(
@@ -460,20 +464,30 @@ export function decodeInvitePreview(
   const k = exactKeys(raw, INVITE_PREVIEW_KEYS, path);
   if (!k.ok) return k;
 
-  const gn = nullableStr(raw.groupName, [...path, "groupName"]);
-  if (!gn.ok) return gn;
   const mc = nullableInt(raw.memberCount, [...path, "memberCount"]);
   if (!mc.ok) return mc;
   const cn = nullableStr(raw.creatorName, [...path, "creatorName"]);
   if (!cn.ok) return cn;
   const v = bool(raw.valid, [...path, "valid"]);
   if (!v.ok) return v;
+  const gid = nullableId(raw.groupId, [...path, "groupId"]);
+  if (!gid.ok) return gid;
+  const epoch = nullableInt(raw.currentEpoch, [...path, "currentEpoch"]);
+  if (!epoch.ok) return epoch;
+  if (epoch.value !== null && epoch.value < 1) return fail([...path, "currentEpoch"]);
+  const sealed = nullablePgBytea(raw.sealedKeyring, [...path, "sealedKeyring"]);
+  if (!sealed.ok) return sealed;
+  const profilePreview = decodeInviteProfileWire(raw.profilePreview, [...path, "profilePreview"]);
+  if (!profilePreview.ok) return profilePreview;
 
   return ok({
-    groupName: gn.value,
     memberCount: mc.value,
     creatorName: cn.value,
     valid: v.value,
+    groupId: gid.value,
+    currentEpoch: epoch.value,
+    sealedKeyring: sealed.value,
+    profilePreview: profilePreview.value,
   });
 }
 

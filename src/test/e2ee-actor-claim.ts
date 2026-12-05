@@ -1,8 +1,48 @@
-import { fromBase64Url, fromPgBytea } from "@/lib/e2ee/bytes";
-import { openGuestClaimPreview, type GuestClaimPreview } from "@/lib/e2ee/claim-preview";
+import { fromBase64Url, fromPgBytea, toPgBytea } from "@/lib/e2ee/bytes";
+import { openGuestClaimPreview, sealGuestClaimPreview, type GuestClaimPreview } from "@/lib/e2ee/claim-preview";
+import { decodeIssuedLedgerClaim } from "@/lib/ledger/decode";
+import type { Database } from "@/types/database";
 import type { LedgerClaimCapability } from "@/types/ledger";
+import type { E2eeActor } from "./e2ee-actor";
+import { actorRpcValue, openActorGroupMetadata } from "./e2ee-actor-rpc";
 
 export type ReadyActorClaim = Extract<LedgerClaimCapability, { status: "ready" }>;
+
+export type ClaimPreviewInput = Omit<GuestClaimPreview, "v" | "groupName">;
+
+type IssueInput = {
+  groupId: string;
+  guestId: string;
+  versionNo: number;
+  epoch: number;
+  preview: ClaimPreviewInput;
+};
+
+type IssueArgs = Database["public"]["Functions"]["issue_ledger_guest_claim"]["Args"];
+
+export async function prepareActorClaim(actor: E2eeActor, input: IssueInput) {
+  const { sealed, linkKey } = await actor.sealLinkKeyring(input.groupId);
+  const { group } = await openActorGroupMetadata(actor, input.groupId);
+  const sealedPreview = await sealGuestClaimPreview({
+    linkKey: fromBase64Url(linkKey),
+    scope: { groupId: input.groupId, guestId: input.guestId, versionNo: input.versionNo },
+    preview: { v: 2, ...input.preview, groupName: group.name },
+  });
+  const args: IssueArgs = {
+    p_guest_id: input.guestId,
+    p_sealed_keyring: toPgBytea(sealed),
+    p_sealed_preview: toPgBytea(sealedPreview),
+    p_expected_version_no: input.versionNo,
+    p_current_epoch: input.epoch,
+    p_preview_schema: 2,
+  };
+  return {
+    args,
+    async send() {
+      return { ...actorRpcValue(await actor.client.rpc("issue_ledger_guest_claim", args), decodeIssuedLedgerClaim), linkKey };
+    },
+  };
+}
 
 export function openActorClaimPreview(claim: ReadyActorClaim, linkKey: string): Promise<GuestClaimPreview> {
   return openGuestClaimPreview({

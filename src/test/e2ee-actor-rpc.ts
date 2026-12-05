@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { importAeadKey } from "@/lib/e2ee/aead";
 import { equalBytes, fromPgBytea, toBase64Url, toPgBytea, utf8 } from "@/lib/e2ee/bytes";
+import type { GroupProfileV1 } from "@/lib/e2ee/group-profile";
 import { sha256 } from "@/lib/e2ee/hash";
 import { importDecryptionKey } from "@/lib/e2ee/hpke";
 import { importSigningKey } from "@/lib/e2ee/identity";
@@ -11,10 +12,13 @@ import {
   deriveVendorDataKeyBytes,
 } from "@/lib/e2ee/labels";
 import type { ValidationResult } from "@/lib/expense-money";
+import { decodeSealedGroupLedgerMetadata, type SealedGroupLedgerMetadata } from "@/lib/ledger/decode-group-overview";
 import { LedgerError, codeFromMessage } from "@/lib/sync/errors";
 import { decodeDirectoryKeyRows, decodeRegisteredKeys } from "@/lib/sync/key-directory-wire";
+import type { OpenedGroupMetadata } from "@/stores/app-store-merge";
 import type { Database } from "@/types/database";
 import type { WireIssue } from "@/types/ledger";
+import type { E2eeActor } from "./e2ee-actor";
 import { deriveTestActorGenerationKeys } from "./e2ee-actor-keys";
 
 export type ActorSession = { userId: string; client: SupabaseClient<Database>; seed: Uint8Array; generation?: number };
@@ -105,5 +109,42 @@ async function readOrRegisterActorAccount(session: ActorSession): Promise<ActorA
     bundle: toBase64Url(
       accountBundleBytes(userId, generation, identity.privatePkcs8, encryption.privatePkcs8, vendorDataSeed),
     ),
+  };
+}
+
+export async function readGroupLedgerMetadata(
+  client: SupabaseClient<Database>,
+  groupId: string,
+): Promise<SealedGroupLedgerMetadata> {
+  return actorRpcValue(
+    await client.rpc("get_group_ledger_metadata", { p_group_id: groupId, p_chat_version: 1 }),
+    decodeSealedGroupLedgerMetadata,
+  );
+}
+
+/**
+ * The group's ledger metadata with its profile opened by the actor's own keys, shaped the way the
+ * store shapes it: a direct message takes its counterparty's name.
+ */
+export async function openActorGroupMetadata(
+  actor: E2eeActor,
+  groupId: string,
+): Promise<Omit<OpenedGroupMetadata, "lastMessage">> {
+  const sealed = await readGroupLedgerMetadata(actor.client, groupId);
+  const identity: Pick<GroupProfileV1, "name" | "avatar"> = sealed.profile === null
+    ? { name: sealed.dmCounterparty?.name ?? "Conversa", avatar: { kind: "initials" } }
+    : await actor.openGroupProfileWire(groupId, sealed.profile);
+  return {
+    dmCounterparty: sealed.dmCounterparty,
+    dmState: sealed.dmState,
+    members: sealed.members,
+    lastEventId: sealed.lastEventId,
+    unreadCount: sealed.unreadCount,
+    lastActivityAt: sealed.lastActivityAt,
+    archivedAt: sealed.archivedAt,
+    financialHistorySharedAt: sealed.financialHistorySharedAt,
+    formerMembers: sealed.formerMembers,
+    group: { ...sealed.group, name: identity.name },
+    overview: { avatar: identity.avatar },
   };
 }

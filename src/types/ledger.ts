@@ -451,14 +451,13 @@ export interface InviteLink {
 }
 
 export interface InvitePreview {
-  groupName?: string | null;
   memberCount: number | null;
   creatorName: string | null;
   valid: boolean;
-  groupId?: string | null;
-  currentEpoch?: number | null;
-  sealedKeyring?: string | null;
-  profilePreview?: GroupProfileWire | null;
+  groupId: string | null;
+  currentEpoch: number | null;
+  sealedKeyring: string | null;
+  profilePreview: GroupProfileWire | null;
 }
 
 export type LedgerClaimCapability =

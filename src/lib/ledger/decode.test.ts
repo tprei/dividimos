@@ -801,12 +801,22 @@ describe("additional wire decoders", () => {
     expect(decodeInviteLink(link).ok).toBe(true);
 
     const preview = {
-      groupName: "Test Group",
       memberCount: 5,
       creatorName: "Alice",
       valid: true,
+      groupId: "11111111-1111-4111-8111-111111111111",
+      currentEpoch: 2,
+      sealedKeyring: "\\x0a0b",
+      profilePreview: { epoch: 2, revision: 1, ct: "\\x0102" },
     };
     expect(decodeInvitePreview(preview).ok).toBe(true);
+    expect(decodeInvitePreview({ ...preview, currentEpoch: 0 }).ok).toBe(false);
+    expect(decodeInvitePreview({ ...preview, sealedKeyring: "0a0b" }).ok).toBe(false);
+    expect(decodeInvitePreview({ ...preview, profilePreview: { epoch: 0, revision: 1, ct: "\\x0102" } }).ok).toBe(false);
+    const photoSized = `\\x${"ab".repeat(16 * 1024)}`;
+    expect(decodeInvitePreview({ ...preview, profilePreview: { epoch: 2, revision: 1, ct: photoSized } }).ok).toBe(true);
+    const oversized = `\\x${"ab".repeat(180 * 1024 + 1)}`;
+    expect(decodeInvitePreview({ ...preview, profilePreview: { epoch: 2, revision: 1, ct: oversized } }).ok).toBe(false);
   });
 
   it("decodes guest claim resolution", () => {
