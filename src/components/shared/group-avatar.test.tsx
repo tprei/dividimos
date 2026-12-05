@@ -178,6 +178,7 @@ describe("GroupAvatar", () => {
           avatar={{ kind: "photo", photoId: "photo-1" }}
         />,
       );
+      expect(mockReadGroupPhoto).toHaveBeenCalledTimes(1);
       expect(srcSpy).not.toHaveBeenCalled();
     } finally {
       srcSpy.mockRestore();
