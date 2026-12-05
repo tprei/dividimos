@@ -55,7 +55,7 @@ function getVapidKey(): ArrayBuffer | null {
   return bytes;
 }
 
-function isPushSupported(): boolean {
+export function isPushSupported(): boolean {
   return (
     typeof window !== "undefined" &&
     "serviceWorker" in navigator &&

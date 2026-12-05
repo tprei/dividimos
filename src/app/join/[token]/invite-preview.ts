@@ -5,8 +5,6 @@ export interface InvitePreview {
   valid: boolean;
 }
 
-// `preview_invite_link` returns the same shape for every invalid case (unknown, inactive,
-// expired, exhausted) with no reason code, so the page can only render one generic message.
 export const INVALID_INVITE_MESSAGE = "Este convite não é mais válido.";
 
 export function parseInvitePreview(raw: unknown): InvitePreview | null {

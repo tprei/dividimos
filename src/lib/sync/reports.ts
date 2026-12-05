@@ -1,5 +1,6 @@
-import { isReportUuid, parseReportInput, type ReportInput, type ReportResult } from "@/lib/reports";
+import { isReportUuid, type ReportResult } from "@/lib/reports";
 import { codeFromMessage, LedgerError } from "@/lib/sync/errors";
+import { parseReportInput, type ReportInput } from "@/lib/reports";
 
 export async function reportContent(input: ReportInput): Promise<ReportResult> {
   const payload = parseReportInput(input);

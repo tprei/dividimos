@@ -3,13 +3,13 @@
 import { Ban, Lock, MoreHorizontal } from "lucide-react";
 import { useState } from "react";
 import { Money } from "@/components/shared/money";
-import { UserAvatar } from "@/components/shared/user-avatar";
-import { GuestAvatar } from "@/components/shared/guest-avatar";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Popover, PopoverContent, PopoverDescription, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
 import type { RoomParticipantMoney } from "@/lib/assignment-room-projection";
 import type { AssignmentRoomParticipant } from "@/types/assignment-room";
+import { UserAvatar } from "@/components/shared/user-avatar";
+import { GuestAvatar } from "@/components/shared/guest-avatar";
 
 interface RoomHostControlsProps {
   unownedLineCount: number;

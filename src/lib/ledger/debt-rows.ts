@@ -1,8 +1,7 @@
-
+import { userNetCents } from "@/lib/ledger/facts/fold";
 import { transfersFromBalances } from "@/lib/ledger/transfers";
 import type { AppState } from "@/stores/app-store";
 import type { GroupSnapshot, MemberStatus, ParticipantKind } from "@/types/ledger";
-import type { BalanceRow } from "@/types/ledger";
 
 export interface DebtRow {
   groupId: string;
@@ -26,6 +25,7 @@ interface Counterparty {
   avatarUrl: string | null;
   status: MemberStatus | null;
   departed: boolean;
+  formerGuest?: true;
 }
 
 function resolveCounterparty(
@@ -86,6 +86,7 @@ export function debtRowsForGroup(snapshot: GroupSnapshot, meId: string): DebtRow
       counterpartyHandle: counterparty.handle,
       counterpartyAvatarUrl: counterparty.avatarUrl,
       counterpartyDeparted: counterparty.departed,
+      ...(counterparty.formerGuest && { counterpartyFormerGuest: true }),
       amountCents: transfer.amountCents,
       direction,
     });
@@ -141,11 +142,10 @@ export function departedCounterpartyLabel(rows: DebtRow[]): string | undefined {
 }
 
 /**
- * Amount `fromId` may still pay `toId` in `groupId`: the cap the
- * `record_settlement` RPC derives from the two raw nets, not the minimized
- * pair edge. A reroute can dissolve the greedy edge while both nets still
- * face each other, and only the nets decide whether the debt settled. Like
- * the RPC, only user balances count, so guest counterparties cap at 0.
+ * Amount `fromId` may still pay `toId` in `groupId`. The cap is the two nets,
+ * as `settlement_overpay` in `src/lib/ledger/facts/validate.ts` derives it, not
+ * the minimized pair edge: a reroute can dissolve the greedy edge while both
+ * nets still face each other. Only user balances count, so a guest caps at 0.
  */
 export function selectOutstandingCents(
   state: AppState,
@@ -159,11 +159,4 @@ export function selectOutstandingCents(
   const toNet = userNetCents(snapshot.balances, toId);
   if (fromNet >= 0 || toNet <= 0) return 0;
   return Math.min(-fromNet, toNet);
-}
-
-function userNetCents(balances: readonly BalanceRow[], participantId: string): number {
-  for (const row of balances) {
-    if (row.kind === "user" && row.participantId === participantId) return row.netCents;
-  }
-  return 0;
 }

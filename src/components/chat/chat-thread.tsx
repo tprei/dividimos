@@ -85,6 +85,14 @@ function eventMarker(
   return peopleMarker(eventPeopleIds(event));
 }
 
+export function isFinancialEvent(event: GroupEvent): boolean {
+  return (
+    event.kind.startsWith("expense_") ||
+    event.kind.startsWith("settlement_") ||
+    event.kind === "assignment_room_opened"
+  );
+}
+
 interface ChatThreadProps {
   groupId: string;
   meId: string;
