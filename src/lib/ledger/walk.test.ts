@@ -1,8 +1,10 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { projectBalances } from "@/lib/ledger/model";
+import { type LedgerFact, projectBalances } from "@/lib/ledger/model";
 import { factsAfter, planEpisode } from "@/lib/ledger/walk";
 import { propertyConfig } from "@/test/property";
+import { compareToModel } from "@/test/walk-driver";
+import type { BalanceRow, Transfer } from "@/types/ledger";
 
 const MEMBER_IDS = ["m0", "m1", "m2", "m3", "m4"];
 
@@ -54,7 +56,6 @@ describe("planEpisode", () => {
                 const { participants, shares, payers, totalCents, serviceFeeBps } = action.plan;
                 expect(new Set(participants).size).toBe(participants.length);
                 expect(participants.length).toBeGreaterThanOrEqual(2);
-                // create_expense rejects a creator who is not a participant.
                 expect(participants[0]).toBe(action.actor);
                 expect(totalCents).toBeGreaterThanOrEqual(1);
                 expect(totalCents).toBeLessThanOrEqual(99_999_999);
@@ -66,6 +67,8 @@ describe("planEpisode", () => {
                 );
                 expect(serviceFeeBps).toBeGreaterThanOrEqual(0);
                 expect(serviceFeeBps).toBeLessThanOrEqual(10_000);
+                expect(payers.every(({ participantIndex }) =>
+                  participants[participantIndex] !== undefined)).toBe(true);
                 seenExpenses.set(action.key, { active: true, participants });
                 break;
               }
@@ -73,6 +76,10 @@ describe("planEpisode", () => {
                 const target = seenExpenses.get(action.targetKey);
                 expect(target?.active).toBe(true);
                 expect(action.shares.length).toBe(target?.participants.length);
+                const original = before.find((fact) => fact.kind === "expense" && fact.expenseId === action.targetKey);
+                expect(action.shares.reduce((sum, share) => sum + share, 0)).toBe(
+                  original?.kind === "expense" ? original.rows.reduce((sum, row) => sum + row.paidCents, 0) : undefined,
+                );
                 break;
               }
               case "delete": {
@@ -97,7 +104,6 @@ describe("planEpisode", () => {
                 expect(action.amountCents).toBeGreaterThanOrEqual(1);
                 expect(action.amountCents).toBeLessThanOrEqual(99_999_999);
                 if (!action.allowOverpay) {
-                  // record_settlement raises amount_exceeds_debt otherwise.
                   expect(netOf(action.from)).toBeLessThan(0);
                   expect(netOf(action.to)).toBeGreaterThan(0);
                   expect(action.amountCents).toBeLessThanOrEqual(-netOf(action.from));
@@ -114,7 +120,7 @@ describe("planEpisode", () => {
                 const target = seenSettlements.get(action.targetKey);
                 expect(target?.confirmed).toBe(true);
                 expect(action.actor === target?.from || action.actor === target?.to).toBe(true);
-                seenSettlements.set(action.targetKey, { ...target!, confirmed: false });
+                if (target) seenSettlements.set(action.targetKey, { ...target, confirmed: false });
                 break;
               }
             }
@@ -138,4 +144,22 @@ describe("planEpisode", () => {
       propertyConfig(100),
     );
   });
+});
+
+it("diagnoses balance and pairwise differences independently", () => {
+  const facts: LedgerFact[] = [{
+    kind: "expense", clientId: "a0", expenseId: "a0", status: "active", versionNo: 1,
+    rows: [
+      { participantId: "m0", shareCents: 30, paidCents: 80 },
+      { participantId: "m1", shareCents: 50, paidCents: 0 },
+    ],
+  }];
+  const balances: BalanceRow[] = [
+    { kind: "user", participantId: "m0", netCents: 50 },
+    { kind: "user", participantId: "m1", netCents: -50 },
+  ];
+  const pairwiseEdges: Transfer[] = [{ fromKind: "user", fromId: "m1", toId: "m0", amountCents: 50 }];
+  expect(compareToModel({ balances, pairwiseEdges }, facts)).toBeNull();
+  expect(compareToModel({ balances: [], pairwiseEdges }, facts)).toMatch(/^balances expected/);
+  expect(compareToModel({ balances, pairwiseEdges: [] }, facts)).toMatch(/^pairwise edges expected/);
 });
