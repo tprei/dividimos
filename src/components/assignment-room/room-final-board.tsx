@@ -3,12 +3,12 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Money } from "@/components/shared/money";
 import { ItemIcon } from "@/components/shared/item-icon";
-import { UserAvatar } from "@/components/shared/user-avatar";
-import { GuestAvatar } from "@/components/shared/guest-avatar";
 import { haptics } from "@/hooks/use-haptics";
 import { isItemIcon } from "@/lib/item-icons";
 import { cn } from "@/lib/utils";
 import type { AssignmentBillBreakdown } from "@/types/assignment-room";
+import { UserAvatar } from "@/components/shared/user-avatar";
+import { GuestAvatar } from "@/components/shared/guest-avatar";
 
 export interface RoomFinalBoardProps {
   bill: AssignmentBillBreakdown;

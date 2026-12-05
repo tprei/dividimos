@@ -1,4 +1,6 @@
 import { Capacitor } from "@capacitor/core";
+import { buildNativeWhatsAppLink, buildWhatsAppOpenUrl } from "@/lib/contacts";
+import { copyText } from "@/lib/platform/clipboard";
 
 /**
  * The one share boundary. Web and Capacitor call sites go through here so a
@@ -70,4 +72,51 @@ function isMobileBrowser(): boolean {
 
 export function keyedWhatsAppUsesShareSheet(): boolean {
   return !Capacitor.isNativePlatform() && isMobileBrowser();
+}
+
+function openWhatsAppWithoutText(target: Document, phone?: string): void {
+  const link = target.createElement("a");
+  link.href = buildWhatsAppOpenUrl(phone);
+  link.rel = "noreferrer";
+  link.click();
+}
+
+export async function shareKeyedLinkToWhatsApp(input: KeyedLinkShare): Promise<KeyedWhatsAppOutcome> {
+  const native = Capacitor.isNativePlatform();
+  if (!native && isMobileBrowser()) {
+    return shareLink({ title: "Dividimos", text: input.message, url: input.url });
+  }
+
+  const text = `${input.message}\n${input.url}`;
+  if (native) {
+    const platform = Capacitor.getPlatform();
+    if (platform === "ios") {
+      try {
+        window.location.assign(buildNativeWhatsAppLink(text, input.phone));
+        return "dispatched";
+      } catch {
+        return "unsupported";
+      }
+    }
+    if (platform !== "android") return "unsupported";
+    if (!(await copyText(text))) return "clipboard_failed";
+    openWhatsAppWithoutText(document, input.phone);
+    return "copied";
+  }
+
+  // Opening a new tab spends the gesture that Chromium's clipboard write needs.
+  const copying = copyText(text);
+  const composer = window.open("", "_blank");
+  if (!composer) {
+    await copying;
+    return "popup_blocked";
+  }
+  composer.opener = null;
+  if (!(await copying)) {
+    composer.close();
+    return "clipboard_failed";
+  }
+  if (composer.closed) return "popup_blocked";
+  openWhatsAppWithoutText(composer.document, input.phone);
+  return "copied";
 }

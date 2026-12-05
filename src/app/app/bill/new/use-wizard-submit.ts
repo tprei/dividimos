@@ -4,7 +4,7 @@ import { useCallback, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { haptics } from "@/hooks/use-haptics";
 import { buildExpensePayload } from "@/lib/ledger/payload";
-import { createExpense, createExpenseWithGroup, editExpense } from "@/lib/sync/mutations";
+import { createExpense, editExpense } from "@/lib/sync/mutations";
 import { dmErrorMessage, getOrCreateDm, inviteMember } from "@/lib/sync/mutations-group";
 import { LedgerError, ledgerErrorMessage } from "@/lib/sync/errors";
 import { useAppStore } from "@/stores/app-store";
@@ -12,6 +12,7 @@ import type { GroupPlan } from "@/components/bill/single-bill/use-group-resoluti
 import { useBillStore } from "@/stores/bill-store";
 import type { User } from "@/types";
 import { clearDraftIntent, readDraftIntent } from "@/lib/draft-intent";
+import { createExpenseWithGroup } from "@/lib/sync/mutations";
 
 async function inviteMissingMembers(groupId: string, participants: User[]): Promise<void> {
   const snapshot = useAppStore.getState().groups[groupId];

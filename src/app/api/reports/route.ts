@@ -5,26 +5,8 @@ import { AppError } from "@/lib/errors";
 import { enforceRateLimit } from "@/lib/rate-limit";
 import { parseReportInput } from "@/lib/reports";
 import { sendReportToTelegram } from "@/lib/report-telegram";
-import {
-  codeFromMessage,
-  LedgerError,
-  ledgerErrorMessage,
-  type LedgerErrorCode,
-} from "@/lib/sync/errors";
+import { codeFromMessage, LedgerError, ledgerErrorMessage, type LedgerErrorCode } from "@/lib/sync/errors";
 
-function failure(code: LedgerErrorCode): Response {
-  const status = code === "unauthenticated" ? 401
-    : code === "not_a_member" || code === "account_deleted" ? 403
-    : code === "message_not_found" || code === "user_not_found" || code === "report_not_found" ? 404
-    : code === "invalid_argument" ? 400
-    : code === "report_rate_limited" ? 429
-    : code === "report_delivery_failed" || code === "report_rate_limit_unavailable" ? 503
-    : 500;
-  return NextResponse.json(
-    { error: { code, message: ledgerErrorMessage(new LedgerError(code)) } },
-    { status },
-  );
-}
 
 export async function POST(request: Request): Promise<Response> {
   try {
@@ -87,4 +69,18 @@ export async function POST(request: Request): Promise<Response> {
     }
     return failure(error instanceof LedgerError ? error.code : "unknown");
   }
+}
+
+function failure(code: LedgerErrorCode): Response {
+  const status = code === "unauthenticated" ? 401
+    : code === "not_a_member" || code === "account_deleted" ? 403
+    : code === "message_not_found" || code === "user_not_found" || code === "report_not_found" ? 404
+    : code === "invalid_argument" ? 400
+    : code === "report_rate_limited" ? 429
+    : code === "report_delivery_failed" || code === "report_rate_limit_unavailable" ? 503
+    : 500;
+  return NextResponse.json(
+    { error: { code, message: ledgerErrorMessage(new LedgerError(code)) } },
+    { status },
+  );
 }

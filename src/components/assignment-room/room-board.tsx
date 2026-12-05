@@ -11,8 +11,6 @@ import { RoomItemSplit } from "@/components/assignment-room/room-item-split";
 import { RoomShare } from "@/components/assignment-room/room-share";
 import { Money } from "@/components/shared/money";
 import { ScreenHeader } from "@/components/shared/screen-header";
-import { UserAvatar } from "@/components/shared/user-avatar";
-import { GuestAvatar } from "@/components/shared/guest-avatar";
 import { displayNames } from "@/lib/people";
 import { Button } from "@/components/ui/button";
 import { haptics } from "@/hooks/use-haptics";
@@ -27,6 +25,8 @@ import type {
   AssignmentRoomParticipant,
   AssignmentRoomView,
 } from "@/types/assignment-room";
+import { UserAvatar } from "@/components/shared/user-avatar";
+import { GuestAvatar } from "@/components/shared/guest-avatar";
 
 interface RoomBoardProps {
   view: AssignmentRoomView;

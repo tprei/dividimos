@@ -1,6 +1,7 @@
 import "server-only";
-import { formatReportNotification, type ReportNotification } from "@/lib/reports";
+import { formatReportNotification } from "@/lib/reports";
 import { LedgerError } from "@/lib/sync/errors";
+import { type ReportNotification } from "@/lib/reports";
 
 export async function sendReportToTelegram(report: ReportNotification): Promise<void> {
   const token = process.env.ALERT_TELEGRAM_BOT_TOKEN;

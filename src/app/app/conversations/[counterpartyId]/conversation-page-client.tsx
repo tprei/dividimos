@@ -9,15 +9,8 @@ import { ChatAiInput, type SendOutcome } from "@/components/chat/chat-ai-input";
 import { ChatThread } from "@/components/chat/chat-thread";
 import { ConversationPayButton } from "@/components/chat/conversation-pay-button";
 import { ConversationQuickActions } from "@/components/chat/conversation-quick-actions";
-import {
-  QuickChargeSheet,
-  type QuickChargeStatus,
-} from "@/components/chat/quick-charge-sheet";
-import {
-  QuickSplitSheet,
-  type QuickSplitResult,
-  type QuickSplitStatus,
-} from "@/components/chat/quick-split-sheet";
+import { QuickChargeSheet } from "@/components/chat/quick-charge-sheet";
+import { QuickSplitSheet, type QuickSplitResult } from "@/components/chat/quick-split-sheet";
 import type { ChatExpenseResult } from "@/lib/chat-expense-parser";
 import { PersonProfile } from "@/components/person/person-profile";
 import { personHeroLayoutId } from "@/components/person/person-profile-view";
@@ -40,7 +33,6 @@ import { getAuthGeneration } from "@/lib/sync/client";
 import { createExpense, markRead, sendMessage } from "@/lib/sync/mutations";
 import {
   acceptInvitation,
-  declineInvitation,
   dmErrorMessage,
   getOrCreateDm,
 } from "@/lib/sync/mutations-group";
@@ -48,19 +40,9 @@ import { reconcileChat } from "@/lib/sync/chat-reconcile";
 import { subscribeChat } from "@/lib/sync/realtime";
 import { SyncErrorState } from "@/components/shared/sync-error-state";
 import { loadConversation, refreshGroup } from "@/lib/sync/refresh";
-import {
-  findDmGroup,
-  selectDmMembership,
-  type DmMembershipView,
-} from "@/stores/app-selectors";
+import { findDmGroup, selectDmMembership, type DmMembershipView } from "@/stores/app-selectors";
 import { conversationReadKey, groupReadKey, IDLE_READ, useAppStore } from "@/stores/app-store";
-import type {
-  ExpenseHeader,
-  ExpensePayload,
-  Me,
-  MutationAck,
-  UserProfile,
-} from "@/types/ledger";
+import type { Me, UserProfile } from "@/types/ledger";
 import {
   dmExpenseHeader,
   dmExpensePayload,
@@ -69,6 +51,10 @@ import {
   wizardUrl,
 } from "./conversation-expense-builder";
 import { ConversationInviteScreen } from "./conversation-invite-screen";
+import { type QuickChargeStatus } from "@/components/chat/quick-charge-sheet";
+import { type QuickSplitStatus } from "@/components/chat/quick-split-sheet";
+import { declineInvitation } from "@/lib/sync/mutations-group";
+import type { ExpenseHeader, ExpensePayload, MutationAck } from "@/types/ledger";
 interface ConversationPageClientProps {
   counterpartyId: string;
 }

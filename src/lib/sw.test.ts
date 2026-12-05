@@ -290,7 +290,7 @@ describe("Service Worker", () => {
     });
 
     it("ignores /api/ routes", () => {
-      const event = makeFetchEvent("https://dividimos.app/api/pix/generate");
+      const event = makeFetchEvent("https://dividimos.app/api/account/delete");
       env.listeners["fetch"]![0]!(event);
       expect(event._response).toBeUndefined();
     });
