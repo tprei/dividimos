@@ -24,6 +24,12 @@ type InputMode = "normal" | "ai";
 /** Explicit result so the input knows whether the text may be cleared. */
 export type SendOutcome = { ok: true } | { ok: false; message: string };
 
+/** unresolved: the send is unknown or superseded; the draft stays until retried. */
+export type DraftConfirmOutcome =
+  | { expenseId: string }
+  | { error: string }
+  | { unresolved: true };
+
 interface ChatAiInputProps {
   groupId: string;
   members?: MemberContext[];

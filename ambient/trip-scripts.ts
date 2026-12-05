@@ -1,12 +1,5 @@
 import { allocateByWeights, allocateEvenly } from "../src/lib/expense-money";
-import {
-  debt,
-  expenseFor,
-  factId,
-  owed,
-  type Trip,
-  type TripContext,
-} from "./trips";
+import { debt, expenseFor, factId, owed, type Trip, type TripContext } from "./trips";
 
 /**
  * The trips themselves. Each one is a fixed arc: a few expenses with uneven
@@ -19,7 +12,7 @@ function weighted(totalCents: number, weights: number[]): number[] {
   if (!allocated.ok) {
     throw new Error(`trip share allocation failed: ${allocated.issue.code}`);
   }
-  return allocated.value.map((cents) => cents as number);
+  return [...allocated.value];
 }
 
 function evenly(totalCents: number, count: number): number[] {
@@ -27,7 +20,7 @@ function evenly(totalCents: number, count: number): number[] {
   if (!allocated.ok) {
     throw new Error(`trip even split failed: ${allocated.issue.code}`);
   }
-  return allocated.value.map((cents) => cents as number);
+  return [...allocated.value];
 }
 
 async function expectSlip(
