@@ -2132,6 +2132,23 @@ export type Database = {
         }
         Returns: undefined
       }
+      assert_epoch_proof_creator: {
+        Args: {
+          p_actor: string
+          p_commitment: string
+          p_signature: string
+          p_creator_generation: number
+        }
+        Returns: undefined
+      }
+      assert_keyring_wraps_complete: {
+        Args: {
+          p_group_id: string
+          p_epoch: number
+          p_wraps: Json
+        }
+        Returns: number
+      }
       assert_live_device_session: {
         Args: {
           p_user_id: string
@@ -2588,6 +2605,12 @@ export type Database = {
         }
         Returns: Json
       }
+      get_group_keyring_state: {
+        Args: {
+          p_group_id: string
+        }
+        Returns: Json
+      }
       get_group_overview: {
         Args: {
           p_group_id: string
@@ -2606,6 +2629,10 @@ export type Database = {
           p_before_id?: string
           p_limit?: number
         }
+        Returns: Json
+      }
+      get_my_keyring_state: {
+        Args: Record<PropertyKey, never>
         Returns: Json
       }
       get_my_profile: {
@@ -2678,6 +2705,16 @@ export type Database = {
           p_window_seconds: number
         }
         Returns: boolean
+      }
+      initialize_group_keyring: {
+        Args: {
+          p_group_id: string
+          p_wraps: Json
+          p_commitment: string
+          p_signature: string
+          p_creator_generation: number
+        }
+        Returns: undefined
       }
       invite_member: {
         Args: {
@@ -3011,6 +3048,17 @@ export type Database = {
         }
         Returns: Json
       }
+      rotate_group_epoch: {
+        Args: {
+          p_group_id: string
+          p_expected_epoch: number
+          p_wraps: Json
+          p_commitment: string
+          p_signature: string
+          p_creator_generation: number
+        }
+        Returns: Json
+      }
       send_message: {
         Args: {
           p_client_id: string
@@ -3063,6 +3111,14 @@ export type Database = {
         }
         Returns: undefined
       }
+      store_keyring_wraps: {
+        Args: {
+          p_group_id: string
+          p_actor: string
+          p_wraps: Json
+        }
+        Returns: number
+      }
       touch_device: {
         Args: {
           p_device_id: string
@@ -3088,6 +3144,13 @@ export type Database = {
           p_notification_preferences?: Json
         }
         Returns: Json
+      }
+      upload_self_wraps: {
+        Args: {
+          p_group_id: string
+          p_wraps: Json
+        }
+        Returns: undefined
       }
       validate_assignment_room_receipt: {
         Args: {

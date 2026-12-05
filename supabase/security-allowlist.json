@@ -770,6 +770,46 @@
       "anon": false,
       "authenticated": true,
       "note": "Authenticated public-key directory; includes historical authors of sealed chat visible in an accepted group."
+    },
+    "public.assert_epoch_proof_creator(p_actor uuid, p_commitment bytea, p_signature bytea, p_creator_generation integer)": {
+      "anon": false,
+      "authenticated": false,
+      "note": "Internal helper; checks the creator's active key generation before a committed epoch is stored."
+    },
+    "public.assert_keyring_wraps_complete(p_group_id uuid, p_epoch integer, p_wraps jsonb)": {
+      "anon": false,
+      "authenticated": false,
+      "note": "Internal helper; called only inside SECURITY DEFINER membership RPCs."
+    },
+    "public.initialize_group_keyring(p_group_id uuid, p_wraps jsonb, p_commitment bytea, p_signature bytea, p_creator_generation integer)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC creating the group's epoch-1 keyring with its committed epoch proof; wrap completeness and the creator's key generation are checked inside the function."
+    },
+    "public.store_keyring_wraps(p_group_id uuid, p_actor uuid, p_wraps jsonb)": {
+      "anon": false,
+      "authenticated": false,
+      "note": "Service-role-only wrap writer; caller-facing RPCs enforce who may deliver which wraps."
+    },
+    "public.upload_self_wraps(p_group_id uuid, p_wraps jsonb)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC; membership and authorization are checked inside the function."
+    },
+    "public.rotate_group_epoch(p_group_id uuid, p_expected_epoch integer, p_wraps jsonb, p_commitment bytea, p_signature bytea, p_creator_generation integer)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC rotating the group keyring with its committed epoch proof; epoch, the pending rotation flag, wrap completeness, and the creator's key generation are checked inside the function."
+    },
+    "public.get_group_keyring_state(p_group_id uuid)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC; membership and authorization are checked inside the function."
+    },
+    "public.get_my_keyring_state()": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC; membership and authorization are checked inside the function."
     }
   }
 }
