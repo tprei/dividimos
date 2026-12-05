@@ -13,18 +13,21 @@ import { decodeMutationAck } from "@/lib/ledger/decode";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import {
   authenticateAs,
+  createE2eeActor,
   createGroupWithMembers,
   createTestUsers,
   expectRpcError,
-  getBalances,
   rpcDecoded,
   withPg,
   type TestUser,
 } from "@/test/integration-helpers";
 import { forceLockContentionRace } from "@/test/db-race-barrier";
 import { assertLedgerInvariantsAfterEach } from "@/test/ledger-invariants";
-
-assertLedgerInvariantsAfterEach();
+import type { AssignmentGroupTarget } from "@/types/assignment-room";
+import type { ActorProjection, E2eeActor } from "@/test/e2ee-actor";
+import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
+import { createKeyedGroup, lunchExpense } from "@/test/e2ee-actor-fixtures";
+import { anonymousVisitor, openActorRoom } from "@/test/e2ee-actor-room";
 
 type Client = SupabaseClient<Database>;
 type CreateArgs =
@@ -144,6 +147,68 @@ async function finalize(
   );
 }
 
+const NEW_TARGET: AssignmentGroupTarget = { kind: "new", name: "Conta compartilhada" };
+const HOST_PAYS = [{ participantIndex: 0, amountCents: 111 }];
+
+function nets({ balances }: ActorProjection): Map<string, number> {
+  return new Map(balances.map(({ participantId, netCents }) => [participantId, netCents]));
+}
+
+function guestIds(bindings: ReadonlyArray<{ kind: string; participantId: string }>): string[] {
+  return bindings.flatMap(({ kind, participantId }) => (kind === "guest" ? [participantId] : []));
+}
+
+async function ledgerTrace(roomId: string) {
+  const { rows } = await withPg((db) => db.query<{ expenses: number; versions: number; guests: number; created: number }>(
+    `select (select count(*)::int from public.ledger_expenses where client_id = $1) as expenses,
+            (select count(*)::int from public.ledger_expense_versions where expense_id = $1) as versions,
+            (select count(*)::int from public.ledger_guests where created_in_expense_id = $1) as guests,
+            (select count(*)::int from public.group_events where ledger_expense_id = $1 and kind = 'expense_created') as created`,
+    [roomId]));
+  return rows[0];
+}
+
+async function invitationTrace(groupId: string, userId: string, roomId: string) {
+  const { rows } = await withPg((db) => db.query<{ members: number; invitations: number; expenses: number }>(
+    `select (select count(*)::int from public.group_members where group_id = $1 and user_id = $2) as members,
+            (select count(*)::int from public.group_events
+              where group_id = $1 and kind = 'member_invited' and subject_user_id = $2) as invitations,
+            (select count(*)::int from public.ledger_expenses where client_id = $3) as expenses`,
+    [groupId, userId, roomId]));
+  return rows[0];
+}
+
+async function memberStatuses(groupId: string): Promise<Map<string, string>> {
+  const { rows } = await withPg((db) => db.query<{ user_id: string; status: string }>(
+    "select user_id, status::text from public.group_members where group_id = $1", [groupId]));
+  return new Map(rows.map(({ user_id, status }) => [user_id, status]));
+}
+
+async function groupRows(groupId: string): Promise<number> {
+  const { rows } = await withPg((db) => db.query<{ count: number }>(
+    "select count(*)::int as count from public.groups where id = $1", [groupId]));
+  return rows[0].count;
+}
+
+async function threeWayRoom(host: E2eeActor, hostName: string, groupTarget: AssignmentGroupTarget) {
+  const room = await openActorRoom(host, { hostName, groupTarget, header: HEADER, items: ITEMS });
+  const anon = anonymousVisitor();
+  const guests = [await room.join(anon, "Bia"), await room.join(anon, "Caio")];
+  await room.claim(0, [room.hostParticipantId, ...guests.map(({ participantId }) => participantId)]
+    .map((participantId) => ({ participantId, ticks: 40_000 })));
+  return { room, closed: await room.close() };
+}
+
+async function accountRoom(host: E2eeActor, hostName: string, joiner: E2eeActor, groupTarget: AssignmentGroupTarget) {
+  const room = await openActorRoom(host, { hostName, groupTarget, header: HEADER, items: ITEMS });
+  const joined = await room.join(joiner.client);
+  await room.claim(0, [
+    { participantId: room.hostParticipantId, ticks: 60_000 },
+    { participantId: joined.participantId, ticks: 60_000 },
+  ]);
+  return { room, joined, closed: await room.close() };
+}
+
 describe.skipIf(!isIntegrationTestReady)(
   "assignment room finalization",
   () => {
@@ -154,6 +219,8 @@ describe.skipIf(!isIntegrationTestReady)(
     let selectedClient: Client;
     let groupOwnerClient: Client;
     let anonClient: Client;
+    assertLedgerInvariantsAfterEach();
+
 
     beforeAll(async () => {
       [host, selected, groupOwner] = await createTestUsers(3);
@@ -632,43 +699,6 @@ describe.skipIf(!isIntegrationTestReady)(
       expect(traces).toEqual({ members: 0, events: 0, expenses: 0 });
     });
 
-    it("adds no second invitation when a finalized room is retried", async () => {
-      const groupId = await createGroupWithMembers(host, [], "Grupo repetido");
-      const { args, closed } = await closedAccountRoom(selectedClient, {
-        kind: "existing",
-        groupId,
-      });
-      const payload = expensePayload(closed);
-      const first = await finalize(
-        hostClient,
-        args.p_room_id,
-        closed.room.revision,
-        payload
-      );
-      const retry = await finalize(
-        hostClient,
-        args.p_room_id,
-        closed.room.revision,
-        payload
-      );
-      expect(retry.ack.expenseId).toBe(first.ack.expenseId);
-
-      const counts = await withPg(async (db) => {
-        const result = await db.query<{
-          members: number;
-          invitations: number;
-          expenses: number;
-        }>(
-          "select (select count(*)::int from public.group_members where group_id = $1 and user_id = $2) as members, " +
-            "(select count(*)::int from public.group_events where group_id = $1 and kind = 'member_invited' and subject_user_id = $2) as invitations, " +
-            "(select count(*)::int from public.expenses where client_id = $3) as expenses",
-          [groupId, selected.id, args.p_room_id]
-        );
-        return result.rows[0];
-      });
-      expect(counts).toEqual({ members: 1, invitations: 1, expenses: 1 });
-    });
-
     it("recovers a closed room when a participant loses group access", async () => {
       const groupId = await createGroupWithMembers(
         groupOwner,
@@ -739,425 +769,165 @@ describe.skipIf(!isIntegrationTestReady)(
       });
       expect(aftermath).toEqual({ members: 0, expenses: 1 });
     });
-
-    it("rejects removed host membership and a colliding expense client id", async () => {
-      const groupId = await createGroupWithMembers(host, [], "Grupo existente");
-      const groupTarget = { kind: "existing", groupId };
-      const first = await closedThreeWayRoom(groupTarget);
-      await withPg(async (db) => {
-        await db.query(
-          "delete from public.group_members where group_id = $1 and user_id = $2",
-          [groupId, host.id]
-        );
-      });
-      expect(
-        await expectRpcError(
-          hostClient.rpc("finalize_assignment_room", {
-            p_room_id: first.args.p_room_id,
-            p_expected_revision: first.closed.room.revision,
-            p_payload: expensePayload(first.closed),
-          })
-        )
-      ).toContain("not_a_member");
-
-      const otherGroupId = await createGroupWithMembers(host, [], "Outro grupo");
-      const second = await closedThreeWayRoom({
-        kind: "existing",
-        groupId: otherGroupId,
-      });
-      await rpcDecoded(
-        hostClient,
-        "create_expense",
-        {
-          p_client_id: second.args.p_room_id,
-          p_group_id: otherGroupId,
-          p_occurred_on: "2026-09-19",
-          p_title: "Outra despesa",
-          p_merchant_name: "",
-          p_expense_type: "single_amount",
-          p_total_cents: 1,
-          p_service_fee_bps: 0,
-          p_fixed_fee_cents: 0,
-          p_payload: {
-            items: [],
-            participants: [{ kind: "user", userId: host.id }],
-            shares: [1],
-            payers: [{ participantIndex: 0, amountCents: 1 }],
-            itemAssignments: null,
-            splitMethod: "fixed",
-          },
-        },
-        decodeMutationAck
-      );
-      expect(
-        await expectRpcError(
-          hostClient.rpc("finalize_assignment_room", {
-            p_room_id: second.args.p_room_id,
-            p_expected_revision: second.closed.room.revision,
-            p_payload: expensePayload(second.closed),
-          })
-        )
-      ).toContain("invalid_operation");
-    });
-
-    it("serializes finalization against a host correction", async () => {
-      const { args, closed } = await closedThreeWayRoom();
-      const payload = expensePayload(closed);
-      const hostParticipant = closed.room.participants.find(
-        (participant) => participant.ordinal === 0
-      )!;
-      const item = closed.room.items[0];
-      const race = await forceLockContentionRace(
-        process.env.SUPABASE_DB_URL!,
-        {
-          lockSql: "select id from public.assignment_rooms where id = $1 for update",
-          lockParams: [args.p_room_id],
-          queryContains: [
-            "finalize_assignment_room",
-            "set_assignment_room_claim",
-          ],
-          expectedRacers: 2,
-        },
-        async () =>
-          Promise.all([
-            hostClient.rpc("finalize_assignment_room", {
-              p_room_id: args.p_room_id,
-              p_expected_revision: closed.room.revision,
-              p_payload: payload,
-            }),
-            hostClient.rpc("set_assignment_room_claim", {
-              p_room_id: args.p_room_id,
-              p_member_token: null as never,
-              p_item_id: item.id,
-              p_participant_id: hostParticipant.id,
-              p_expected_item_revision: item.revision,
-              p_ticks: 39_999,
-            }),
-          ])
-      );
-      expect(race.contention.observed).toBe(true);
-      expect(race.result.filter((result) => result.error === null)).toHaveLength(1);
-      const current = await rpcRoom(hostClient, "get_assignment_room", {
-        p_room_id: args.p_room_id,
-        p_member_token: null,
-      });
-      expect(["closed", "finalized"]).toContain(current.room.status);
-      const expenseCount = await withPg(async (db) => {
-        const result = await db.query(
-          "select count(*)::int as count from public.expenses where client_id = $1",
-          [args.p_room_id]
-        );
-        return result.rows[0].count as number;
-      });
-      expect(expenseCount).toBe(current.room.status === "finalized" ? 1 : 0);
-    });
-
-    function singleExpenseArgs(clientId: string, groupId: string, payer: TestUser) {
-      return {
-        p_client_id: clientId,
-        p_group_id: groupId,
-        p_occurred_on: "2026-09-19",
-        p_title: "Despesa fora da sala",
-        p_merchant_name: "",
-        p_expense_type: "single_amount" as const,
-        p_total_cents: 1000,
-        p_service_fee_bps: 0,
-        p_fixed_fee_cents: 0,
-        p_payload: {
-          items: [],
-          participants: [{ kind: "user", userId: payer.id }],
-          shares: [1000],
-          payers: [{ participantIndex: 0, amountCents: 1000 }],
-          itemAssignments: null,
-        },
-      };
-    }
-
-    it("keeps room ids out of strangers' expense client ids", async () => {
-      const strangerGroup = await createGroupWithMembers(
-        selected,
-        [],
-        "Grupo do estranho"
-      );
-      const args = roomArgs(host);
-      const created = await createRoom(hostClient, args);
-      const strangerExpense = singleExpenseArgs(
-        args.p_room_id,
-        strangerGroup,
-        selected
-      );
-      expect(
-        await expectRpcError(
-          selectedClient.rpc("create_expense", strangerExpense)
-        )
-      ).toContain("invalid_argument");
-
-      const openControl = await selectedClient.rpc("create_expense", {
-        ...strangerExpense,
-        p_client_id: crypto.randomUUID(),
-      });
-      expect(openControl.error).toBeNull();
-
-      const token = memberToken();
-      const joined = await rpcRoom(selectedClient, "join_assignment_room", {
-        p_room_id: args.p_room_id,
-        p_join_token: args.p_join_token,
-        p_member_token: token,
-        p_display_name: "",
-      });
-      let current = await claim(
-        hostClient,
-        args.p_room_id,
-        null,
-        created.room.items[0].id,
-        created.room.selfParticipantId,
-        created.room.items[0].revision,
-        60_000
-      );
-      current = await claim(
-        selectedClient,
-        args.p_room_id,
-        token,
-        current.room.items[0].id,
-        joined.room.selfParticipantId,
-        current.room.items[0].revision,
-        60_000
-      );
-      const closed = await closeRoom(
-        hostClient,
-        args.p_room_id,
-        current.room.revision
-      );
-
-      expect(
-        await expectRpcError(
-          selectedClient.rpc("create_expense", strangerExpense)
-        )
-      ).toContain("invalid_argument");
-
-      const closedControl = await selectedClient.rpc("create_expense", {
-        ...strangerExpense,
-        p_client_id: crypto.randomUUID(),
-      });
-      expect(closedControl.error).toBeNull();
-
-      const result = await finalize(
-        hostClient,
-        args.p_room_id,
-        closed.room.revision,
-        expensePayload(closed)
-      );
-      expect(result.room.room.status).toBe("finalized");
-      const expenses = await withPg(async (db) => {
-        const rows = await db.query(
-          "select count(*)::int as count from public.expenses where client_id = $1",
-          [args.p_room_id]
-        );
-        return rows.rows[0].count as number;
-      });
-      expect(expenses).toBe(1);
-    });
-
-    it("rolls back create_expense_with_group for a room id client", async () => {
-      const args = roomArgs(host);
-      await createRoom(hostClient, args);
-      const ghostArgs = {
-        p_client_id: args.p_room_id,
-        p_group_name: "Grupo fantasma",
-        p_member_ids: [],
-        p_occurred_on: "2026-09-19",
-        p_title: "Despesa fora da sala",
-        p_merchant_name: "",
-        p_expense_type: "single_amount" as const,
-        p_total_cents: 1000,
-        p_service_fee_bps: 0,
-        p_fixed_fee_cents: 0,
-        p_payload: {
-          items: [],
-          participants: [{ kind: "user", userId: selected.id }],
-          shares: [1000],
-          payers: [{ participantIndex: 0, amountCents: 1000 }],
-          itemAssignments: null,
-        },
-      };
-      const groupsBefore = await withPg(async (db) => {
-        const rows = await db.query(
-          "select count(*)::int as count from public.groups where creator_id = $1",
-          [selected.id]
-        );
-        return rows.rows[0].count as number;
-      });
-      expect(
-        await expectRpcError(
-          selectedClient.rpc("create_expense_with_group", ghostArgs)
-        )
-      ).toContain("invalid_argument");
-      const groupsAfter = await withPg(async (db) => {
-        const rows = await db.query(
-          "select count(*)::int as count from public.groups where creator_id = $1",
-          [selected.id]
-        );
-        return rows.rows[0].count as number;
-      });
-      expect(groupsAfter).toBe(groupsBefore);
-      const control = await selectedClient.rpc("create_expense_with_group", {
-        ...ghostArgs,
-        p_client_id: crypto.randomUUID(),
-      });
-      expect(control.error).toBeNull();
-      const groupsWithControl = await withPg(async (db) => {
-        const rows = await db.query(
-          "select count(*)::int as count from public.groups where creator_id = $1",
-          [selected.id]
-        );
-        return rows.rows[0].count as number;
-      });
-      expect(groupsWithControl).toBe(groupsBefore + 1);
-    });
-
-    it("refuses the host reusing an open room id as an expense client id", async () => {
-      const ownGroup = await createGroupWithMembers(host, [], "Grupo do anfitrião");
-      const args = roomArgs(host);
-      await createRoom(hostClient, args);
-      expect(
-        await expectRpcError(
-          hostClient.rpc(
-            "create_expense",
-            singleExpenseArgs(args.p_room_id, ownGroup, host)
-          )
-        )
-      ).toContain("invalid_argument");
-      const expenses = await withPg(async (db) => {
-        const rows = await db.query(
-          "select count(*)::int as count from public.expenses where client_id = $1",
-          [args.p_room_id]
-        );
-        return rows.rows[0].count as number;
-      });
-      expect(expenses).toBe(0);
-      const control = await hostClient.rpc(
-        "create_expense",
-        singleExpenseArgs(crypto.randomUUID(), ownGroup, host)
-      );
-      expect(control.error).toBeNull();
-    });
-
-    it("keeps the room bill active when the invited joiner declines", async () => {
-      const groupId = await createGroupWithMembers(host, [selected], "Grupo da sala");
-      const [stranger] = await createTestUsers(1);
-      const strangerClient = authenticateAs(stranger);
-      const { args, closed } = await closedAccountRoom(strangerClient, {
-        kind: "existing",
-        groupId,
-      });
-      const result = await finalize(
-        hostClient,
-        args.p_room_id,
-        closed.room.revision,
-        expensePayload(closed)
-      );
-      expect(result.ack.groupId).toBe(groupId);
-
-      const decline = await strangerClient.rpc("decline_invitation", { p_group_id: groupId });
-      expect(decline.error).toBeNull();
-
-      const after = await withPg(async (db) => {
-        const expense = (
-          await db.query<{
-            status: string; current_version_no: number; declined_user_ids: string[];
-          }>(
-            "select status, current_version_no, declined_user_ids from public.expenses where client_id = $1",
-            [args.p_room_id]
-          )
-        ).rows[0];
-        const memberships = (
-          await db.query<{ count: number }>(
-            "select count(*)::int as count from public.group_members where group_id = $1 and user_id = $2",
-            [groupId, stranger.id]
-          )
-        ).rows[0].count;
-        const participants = (
-          await db.query<{ kind: string; share_cents: number; paid_cents: number }>(
-            "select kind, share_cents::int, paid_cents::int from public.current_expense_participants where expense_id = $1 order by participant_index",
-            [result.ack.expenseId]
-          )
-        ).rows;
-        const payload = (
-          await db.query<{
-            payload: { participants: Array<{ kind: string; userId?: string; displayName?: string }> };
-          }>(
-            "select payload from public.expense_versions where expense_id = $1 order by version_no desc limit 1",
-            [result.ack.expenseId]
-          )
-        ).rows[0]?.payload;
-        return { expense, payload, memberships, ledgerRows: participants };
-      });
-      expect(after.expense.status).toBe("active");
-      expect(after.expense.current_version_no).toBe(2);
-      expect(after.expense.declined_user_ids).toEqual([]);
-      expect(after.memberships).toBe(0);
-      expect(
-        after.payload.participants.some((p) => p.kind === "user" && p.userId === host.id)
-      ).toBe(true);
-      const converted = after.payload.participants.find((p) => p.kind === "guest");
-      expect(converted?.displayName).toBe(stranger.name);
-
-      const guestLedgerRow = after.ledgerRows.find((row) => row.kind === "guest");
-      expect(guestLedgerRow).toBeDefined();
-      const balances = await getBalances(groupId);
-      expect(balances.reduce((sum, row) => sum + row.net_cents, 0)).toBe(0);
-      const guestBalance = balances.find((row) => row.kind === "guest");
-      expect(guestBalance?.net_cents).toBe(-guestLedgerRow!.share_cents);
-      const hostLedgerRow = after.ledgerRows.find((row) => row.kind === "user");
-      const hostBalance = balances.find(
-        (row) => row.kind === "user" && row.participant_id === host.id
-      );
-      expect(hostBalance?.net_cents).toBe(hostLedgerRow!.paid_cents - hostLedgerRow!.share_cents);
-
-      const roomExpenseId = result.ack.expenseId!;
-      const stored = (
-        await withPg(async (db) =>
-          db.query<{
-            p_expense_type: "itemized" | "single_amount";
-            p_total_cents: number;
-            p_service_fee_bps: number;
-            p_fixed_fee_cents: number;
-            p_payload: Json;
-          }>(
-            "select ev.expense_type as \"p_expense_type\", ev.total_cents as \"p_total_cents\", " +
-              "ev.service_fee_bps as \"p_service_fee_bps\", ev.fixed_fee_cents as \"p_fixed_fee_cents\", ev.payload as \"p_payload\" " +
-              "from public.expenses e join public.expense_versions ev " +
-              "on ev.expense_id = e.id and ev.version_no = e.current_version_no where e.id = $1",
-            [roomExpenseId]
-          )
-        )
-      ).rows[0]!;
-      const editAck = await rpcDecoded(
-        hostClient,
-        "edit_expense",
-        {
-          p_expense_id: roomExpenseId,
-          p_expected_version_no: 2,
-          p_occurred_on: "2026-09-19",
-          p_title: "Conta da sala revisada",
-          p_merchant_name: "",
-          ...stored,
-        },
-        decodeMutationAck
-      );
-      expect(editAck.expenseId).toBe(roomExpenseId);
-      const afterEdit = (
-        await withPg(async (db) =>
-          db.query<{ title: string; version_no: number }>(
-            "select ev.title, e.current_version_no as version_no from public.expenses e " +
-              "join public.expense_versions ev on ev.expense_id = e.id and ev.version_no = e.current_version_no " +
-              "where e.id = $1",
-            [roomExpenseId]
-          )
-        )
-      ).rows[0]!;
-      expect(afterEdit.title).toBe("Conta da sala revisada");
-      expect(afterEdit.version_no).toBe(3);
-    });
   }
 );
+
+describe.skipIf(!isIntegrationTestReady)("encrypted assignment room finalization", () => {
+  it("adds no second invitation when a finalized room is retried", async () => {
+    const [ana, carla] = await createTestUsers(2);
+    const groupId = await createKeyedGroup({ owner: ana, accepted: [] });
+    const [host, joiner] = await Promise.all([ana, carla].map(createE2eeActor));
+    const { room, closed } = await accountRoom(host, ana.name, joiner, { kind: "existing", groupId });
+    const prepared = await host.prepareRoomFinalize({ view: closed, roomKey: room.roomKey, payers: HOST_PAYS });
+    const { ack } = await prepared.send();
+
+    expect(await prepared.send()).toMatchObject({ ack: { ...ack, eventId: null } });
+    expect(await invitationTrace(groupId, carla.id, room.roomId)).toEqual({ members: 1, invitations: 1, expenses: 1 });
+    expect(await ledgerTrace(room.roomId)).toEqual({ expenses: 1, versions: 1, guests: 0, created: 1 });
+  });
+
+  it("refuses a host removed from the group and keeps the room id out of ordinary expenses", async () => {
+    const [ana] = await createTestUsers(1);
+    const host = await createE2eeActor(ana);
+    const groupId = await createKeyedGroup({ owner: ana, accepted: [] });
+    const first = await threeWayRoom(host, ana.name, { kind: "existing", groupId });
+    const prepared = await host.prepareRoomFinalize({ view: first.closed, roomKey: first.room.roomKey, payers: HOST_PAYS });
+    await withPg((db) => db.query("delete from public.group_members where group_id = $1 and user_id = $2", [groupId, ana.id]));
+    await expect(prepared.send()).rejects.toMatchObject({ code: "not_a_member" });
+
+    const otherGroupId = await createKeyedGroup({ owner: ana, accepted: [] });
+    const second = await threeWayRoom(host, ana.name, { kind: "existing", groupId: otherGroupId });
+    const colliding = await host.prepareExpense({
+      ...lunchExpense(otherGroupId, [ana.id]), expenseId: second.room.roomId, clientId: second.room.roomId,
+    });
+    await expect(colliding.send()).rejects.toMatchObject({ code: "invalid_argument" });
+    const { ack } = await (await host.prepareRoomFinalize({
+      view: second.closed, roomKey: second.room.roomKey, payers: HOST_PAYS,
+    })).send();
+    expect(ack).toMatchObject({ groupId: otherGroupId, expenseId: second.room.roomId });
+    expect(await ledgerTrace(second.room.roomId)).toEqual({ expenses: 1, versions: 1, guests: 2, created: 1 });
+  });
+
+  it("serializes finalization against a host correction", async () => {
+    const [ana] = await createTestUsers(1);
+    const host = await createE2eeActor(ana);
+    const { room, closed } = await threeWayRoom(host, ana.name, NEW_TARGET);
+    const prepared = await host.prepareRoomFinalize({ view: closed, roomKey: room.roomKey, payers: HOST_PAYS });
+    const [item] = closed.room.items;
+
+    const race = await forceLockContentionRace(process.env.SUPABASE_DB_URL ?? "", {
+      lockSql: "select id from public.assignment_rooms where id = $1 for update",
+      lockParams: [room.roomId],
+      queryContains: ["finalize_assignment_room", "set_assignment_room_item_claims"],
+      expectedRacers: 2,
+    }, () => Promise.allSettled([
+      prepared.send(),
+      host.client.rpc("set_assignment_room_item_claims", {
+        p_room_id: room.roomId, p_item_id: item.id, p_expected_item_revision: item.revision,
+        p_claims: [{ participantId: room.hostParticipantId, ticks: 39_999 }],
+      }),
+    ]));
+
+    expect(race.contention.observed).toBe(true);
+    const [finalize, correction] = race.result;
+    if (correction.status === "rejected") throw correction.reason;
+    const finalizeWon = finalize.status === "fulfilled";
+    expect(correction.value.error === null).toBe(!finalizeWon);
+    if (finalizeWon) {
+      expect(correction.value.error?.message).toBe("room_closed");
+      expect(await ledgerTrace(room.roomId)).toEqual({ expenses: 1, versions: 1, guests: 2, created: 1 });
+      expect(nets(await expectActorsAgree([host], prepared.groupId))).toEqual(new Map([
+        [ana.id, 72], ...guestIds(prepared.bindings).map((guestId): [string, number] => [guestId, -36]),
+      ]));
+      return;
+    }
+    expect(finalize).toMatchObject({ status: "rejected", reason: { code: "room_incomplete" } });
+    expect(await ledgerTrace(room.roomId)).toEqual({ expenses: 0, versions: 0, guests: 0, created: 0 });
+    expect(await groupRows(prepared.groupId)).toBe(0);
+  });
+
+  it("keeps room ids out of strangers' expense ids while the room is open and closed", async () => {
+    const [ana, carla] = await createTestUsers(2);
+    const [host, stranger] = await Promise.all([ana, carla].map(createE2eeActor));
+    const strangerGroup = await createKeyedGroup({ owner: carla, accepted: [] });
+    const room = await openActorRoom(host, { hostName: ana.name, groupTarget: NEW_TARGET, header: HEADER, items: ITEMS });
+    async function expectReserved() {
+      for (const ids of [
+        { expenseId: room.roomId, clientId: crypto.randomUUID() },
+        { expenseId: crypto.randomUUID(), clientId: room.roomId },
+      ]) {
+        const reuse = await stranger.prepareExpense({ ...lunchExpense(strangerGroup, [carla.id]), ...ids });
+        await expect(reuse.send()).rejects.toMatchObject({ code: "invalid_argument" });
+      }
+      expect(await stranger.createExpense(lunchExpense(strangerGroup, [carla.id]))).toMatchObject({ versionNo: 1 });
+    }
+
+    await expectReserved();
+    const joined = await room.join(stranger.client);
+    await room.claim(0, [
+      { participantId: room.hostParticipantId, ticks: 60_000 },
+      { participantId: joined.participantId, ticks: 60_000 },
+    ]);
+    const closed = await room.close();
+    await expectReserved();
+    const { room: finalized } = await (await host.prepareRoomFinalize({ view: closed, roomKey: room.roomKey, payers: HOST_PAYS })).send();
+    expect(finalized.room.status).toBe("finalized");
+    expect(await ledgerTrace(room.roomId)).toMatchObject({ expenses: 1, versions: 1 });
+  });
+
+  it("refuses the host reusing an open room id as an expense id", async () => {
+    const [ana] = await createTestUsers(1);
+    const host = await createE2eeActor(ana);
+    const groupId = await createKeyedGroup({ owner: ana, accepted: [] });
+    const room = await openActorRoom(host, { hostName: ana.name, groupTarget: NEW_TARGET, header: HEADER, items: ITEMS });
+
+    const reuse = await host.prepareExpense({ ...lunchExpense(groupId, [ana.id]), clientId: room.roomId });
+    await expect(reuse.send()).rejects.toMatchObject({ code: "invalid_argument" });
+    expect(await ledgerTrace(room.roomId)).toMatchObject({ expenses: 0 });
+    expect(await host.createExpense(lunchExpense(groupId, [ana.id]))).toMatchObject({ versionNo: 1 });
+  });
+
+  it("leaves a new keyed group without an expense when its first expense reuses a room id", async () => {
+    const [ana, carla] = await createTestUsers(2);
+    const [host, owner] = await Promise.all([ana, carla].map(createE2eeActor));
+    const room = await openActorRoom(host, { hostName: ana.name, groupTarget: NEW_TARGET, header: HEADER, items: ITEMS });
+    const groupId = await createKeyedGroup({ owner: carla, accepted: [] });
+    const first = { ...lunchExpense(groupId, [carla.id]), clientId: room.roomId };
+
+    await expect((await owner.prepareExpense(first)).send()).rejects.toMatchObject({ code: "invalid_argument" });
+    expect(await groupRows(groupId)).toBe(1);
+    expect((await expectActorsAgree([owner], groupId)).expenses).toEqual([]);
+    expect(await ledgerTrace(room.roomId)).toMatchObject({ expenses: 0 });
+    expect(await owner.createExpense({ ...first, clientId: crypto.randomUUID() })).toMatchObject({ versionNo: 1 });
+  });
+
+  it("keeps the signed room bill when the invited joiner declines", async () => {
+    const [ana, bruno, dave] = await createTestUsers(3);
+    const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno] });
+    const [host, member, stranger] = await Promise.all([ana, bruno, dave].map(createE2eeActor));
+    const { room, closed } = await accountRoom(host, ana.name, stranger, { kind: "existing", groupId });
+    const prepared = await host.prepareRoomFinalize({ view: closed, roomKey: room.roomKey, payers: HOST_PAYS });
+    await prepared.send();
+
+    expect((await stranger.client.rpc("decline_invitation", { p_group_id: groupId })).error).toBeNull();
+    expect(await memberStatuses(groupId)).toEqual(new Map([[ana.id, "accepted"], [bruno.id, "accepted"]]));
+    const projection = await expectActorsAgree([host, member], groupId);
+    expect(projection.expenses).toEqual([expect.objectContaining({ expenseId: room.roomId, versionNo: 1, lifecycle: "active" })]);
+    expect(nets(projection)).toEqual(new Map([[ana.id, 55], [dave.id, -55]]));
+
+    expect(await host.rotate(groupId)).toBe(2);
+    const title = "Conta da sala revisada";
+    const retitle = await host.prepareRoomVersion({
+      roomId: room.roomId, roomKey: room.roomKey, participantIndexes: prepared.participantIndexes,
+      bill: { ...prepared.bill, title },
+      write: { kind: "edit", input: {
+        groupId, expenseId: room.roomId, expectedVersionNo: 1, header: { ...prepared.header, title }, payload: prepared.payload,
+      } },
+    });
+    expect(await retitle.send()).toMatchObject({ expenseId: room.roomId, versionNo: 2 });
+    const edited = await expectActorsAgree([host, member], groupId);
+    expect(edited.expenses).toEqual([expect.objectContaining({ expenseId: room.roomId, versionNo: 2, lifecycle: "active" })]);
+    expect(nets(edited)).toEqual(new Map([[ana.id, 55], [dave.id, -55]]));
+    expect((await host.history(room.roomId)).contents.get(2)?.title).toBe(title);
+  });
+});
