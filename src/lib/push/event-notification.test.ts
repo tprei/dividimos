@@ -24,15 +24,13 @@ function event(overrides: Partial<GroupEventRow> = {}): GroupEventRow {
     group_id: "group-1",
     actor_id: "ana",
     kind: "expense_created",
-    expense_id: "expense-1",
-    settlement_id: null,
+    ledger_expense_id: null,
+    ledger_settlement_id: null,
+    ledger_seq: null,
     subject_user_id: null,
     payload: {},
     created_at: "2026-09-06T12:00:00Z",
     notified_at: null,
-    ledger_expense_id: null,
-    ledger_seq: null,
-    ledger_settlement_id: null,
   };
   return { ...row, ...overrides };
 }
@@ -65,7 +63,7 @@ describe("recipientsFor", () => {
     expect(recipientsFor(event(), members)).toEqual(["bruno"]);
   });
 
-  it("never sends to an archived member, in any branch", () => {
+  it("sends money events to archived accepted members", () => {
     const members = [
       member("ana", "accepted", {}, true),
       member("bruno"),
@@ -99,7 +97,6 @@ describe("recipientsFor", () => {
     const members = [member("ana"), member("carol", "accepted", {}, true)];
     const invited = event({
       kind: "member_invited",
-      expense_id: null,
       payload: { userIds: ["carol"] },
     });
     expect(recipientsFor(invited, members)).toEqual([]);
@@ -128,10 +125,9 @@ describe("recipientsFor", () => {
     const members = [member("ana"), member("bruno"), member("carol")];
     const row = event({
       kind: "settlement_recorded",
-      expense_id: null,
-      settlement_id: "st-1",
+      ledger_settlement_id: "st-1",
       subject_user_id: "bruno",
-      payload: { amountCents: 3000, fromUserId: "ana", toUserId: "bruno" },
+      payload: { amountCents: 3000, fromKind: "user", fromId: "ana", toUserId: "bruno" },
     });
     expect(recipientsFor(row, members)).toEqual(["bruno"]);
   });
@@ -140,7 +136,6 @@ describe("recipientsFor", () => {
     const members = [member("ana"), member("bruno")];
     const row = event({
       kind: "nudge",
-      expense_id: null,
       subject_user_id: "bruno",
       payload: { amountCents: 500 },
     });
@@ -150,7 +145,6 @@ describe("recipientsFor", () => {
   it("skips settlement subjects that are not group members", () => {
     const row = event({
       kind: "settlement_voided",
-      expense_id: null,
       subject_user_id: "zeca",
     });
     expect(recipientsFor(row, [member("ana")])).toEqual([]);
@@ -160,7 +154,6 @@ describe("recipientsFor", () => {
     const members = [member("ana"), member("carol", "invited")];
     const row = event({
       kind: "member_invited",
-      expense_id: null,
       subject_user_id: "carol",
       payload: { userIds: ["carol", "zeca"] },
     });
@@ -171,28 +164,24 @@ describe("recipientsFor", () => {
     const members = [member("ana"), member("bruno"), member("carol")];
     const joined = event({
       kind: "member_joined",
-      expense_id: null,
       actor_id: "bruno",
       subject_user_id: "bruno",
     });
     expect(recipientsFor(joined, members)).toEqual(["ana", "carol"]);
     const left = event({
       kind: "member_left",
-      expense_id: null,
       actor_id: "bruno",
       subject_user_id: "bruno",
     });
     expect(recipientsFor(left, members)).toEqual(["ana", "carol"]);
     const removed = event({
       kind: "member_removed",
-      expense_id: null,
       actor_id: "ana",
       subject_user_id: "bruno",
     });
     expect(recipientsFor(removed, members)).toEqual(["carol"]);
     const claimed = event({
       kind: "guest_claimed",
-      expense_id: null,
       actor_id: "bruno",
       subject_user_id: "bruno",
     });
@@ -203,11 +192,16 @@ describe("recipientsFor", () => {
 describe("categoryFor", () => {
   it("maps kinds to notification categories", () => {
     expect(categoryFor("expense_created")).toBe("expenses");
+    expect(categoryFor("expense_edited")).toBe("expenses");
     expect(categoryFor("expense_deleted")).toBe("expenses");
+    expect(categoryFor("expense_restored")).toBe("expenses");
     expect(categoryFor("settlement_recorded")).toBe("settlements");
     expect(categoryFor("settlement_voided")).toBe("settlements");
     expect(categoryFor("nudge")).toBe("nudges");
     expect(categoryFor("member_invited")).toBe("groups");
+    expect(categoryFor("member_joined")).toBe("groups");
+    expect(categoryFor("member_left")).toBe("groups");
+    expect(categoryFor("member_removed")).toBe("groups");
     expect(categoryFor("guest_claimed")).toBe("groups");
     expect(categoryFor("assignment_room_opened")).toBe("expenses");
   });

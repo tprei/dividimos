@@ -121,11 +121,6 @@
       "authenticated": false,
       "note": "Internal broadcast helper; called only inside ledger RPCs."
     },
-    "public.cancel_vendor_charge(p_charge_id uuid)": {
-      "anon": false,
-      "authenticated": true,
-      "note": "Authenticated RPC; membership and authorization are checked inside the function."
-    },
     "public.broadcast_user_event(p_user_id uuid, p_event text, p_payload jsonb)": {
       "anon": false,
       "authenticated": false,
@@ -142,11 +137,6 @@
       "note": "Requester abandons own open device approval request; closes it and drops the sealed copy."
     },
     "public.cancel_vendor_charge(p_charge_id uuid, p_wire_version smallint)": {
-      "anon": false,
-      "authenticated": true,
-      "note": "Authenticated RPC; membership and authorization are checked inside the function."
-    },
-    "public.confirm_vendor_charge(p_charge_id uuid)": {
       "anon": false,
       "authenticated": true,
       "note": "Authenticated RPC; membership and authorization are checked inside the function."
@@ -221,11 +211,6 @@
       "authenticated": true,
       "note": "Authenticated RPC; membership and authorization are checked inside the function."
     },
-    "public.get_group_avatar(p_group_id uuid)": {
-      "anon": false,
-      "authenticated": true,
-      "note": "Authenticated membership-checked group avatar read."
-    },
     "public.discard_my_wraps(p_group_id uuid)": {
       "anon": false,
       "authenticated": true,
@@ -250,11 +235,6 @@
       "anon": false,
       "authenticated": false,
       "note": "Service-role moderation and account-deletion erasure; preserves chat identity and ordering."
-    },
-    "public.get_vendor_charges(p_before_created_at timestamp with time zone, p_before_id uuid, p_limit integer)": {
-      "anon": false,
-      "authenticated": true,
-      "note": "Authenticated RPC; membership and authorization are checked inside the function."
     },
     "public.erase_chat_message_content(p_message_id uuid)": {
       "anon": false,
@@ -371,11 +351,6 @@
       "authenticated": false,
       "note": "Internal helper; called only inside SECURITY DEFINER RPCs."
     },
-    "public.preview_invite_link(p_token text)": {
-      "anon": true,
-      "authenticated": true,
-      "note": "Anonymous token endpoint (invite/claim preview); the unguessable token is the authorization."
-    },
     "public.is_member_or_invited(p_group_id uuid, p_user_id uuid)": {
       "anon": false,
       "authenticated": false,
@@ -385,11 +360,6 @@
       "anon": false,
       "authenticated": false,
       "note": "Internal immutable check; called only inside profile RPCs and the auth trigger."
-    },
-    "public.record_vendor_charge(p_amount_cents integer, p_description text)": {
-      "anon": false,
-      "authenticated": true,
-      "note": "Authenticated RPC; membership and authorization are checked inside the function."
     },
     "public.join_assignment_room(p_room_id uuid, p_join_token text, p_member_token text, p_participant_id uuid, p_person_ct bytea)": {
       "anon": true,
@@ -450,11 +420,6 @@
       "anon": false,
       "authenticated": false,
       "note": "Internal sealed message and tombstone serializer for authorized chat RPCs."
-    },
-    "public.set_group_avatar(p_group_id uuid, p_actor_id uuid, p_emoji text, p_photo_id uuid)": {
-      "anon": false,
-      "authenticated": false,
-      "note": "Service-role-only mutation; the route checks membership before calling it."
     },
     "public.sealed_vendor_charge_json(p_charge vendor_charges)": {
       "anon": false,

@@ -222,40 +222,28 @@ export type Database = {
       }
       assignment_room_items: {
         Row: {
-          description: string
           draft_ct: string | null
-          icon: string | null
           id: string
           ordinal: number
           quantity_milliunits: number
           revision: number
           room_id: string
-          total_price_cents: number
-          unit_price_cents: number
         }
         Insert: {
-          description: string
           draft_ct?: string | null
-          icon?: string | null
           id: string
           ordinal: number
           quantity_milliunits: number
           revision?: number
           room_id: string
-          total_price_cents: number
-          unit_price_cents: number
         }
         Update: {
-          description?: string
           draft_ct?: string | null
-          icon?: string | null
           id?: string
           ordinal?: number
           quantity_milliunits?: number
           revision?: number
           room_id?: string
-          total_price_cents?: number
-          unit_price_cents?: number
         }
         Relationships: [
           {
@@ -269,8 +257,6 @@ export type Database = {
       }
       assignment_room_participants: {
         Row: {
-          display_name: string
-          expense_participant_index: number | null
           id: string
           identity_erased_at: string | null
           ledger_guest_id: string | null
@@ -281,8 +267,6 @@ export type Database = {
           user_id: string | null
         }
         Insert: {
-          display_name: string
-          expense_participant_index?: number | null
           id: string
           identity_erased_at?: string | null
           ledger_guest_id?: string | null
@@ -293,8 +277,6 @@ export type Database = {
           user_id?: string | null
         }
         Update: {
-          display_name?: string
-          expense_participant_index?: number | null
           id?: string
           identity_erased_at?: string | null
           ledger_guest_id?: string | null
@@ -332,11 +314,9 @@ export type Database = {
         Row: {
           closed_at: string | null
           created_at: string
-          expense_id: string | null
           group_target: Json
           guest_keyring_ct: string | null
           guest_keyring_epoch: number | null
-          header: Json
           header_ct: string | null
           host_user_id: string
           id: string
@@ -351,11 +331,9 @@ export type Database = {
         Insert: {
           closed_at?: string | null
           created_at?: string
-          expense_id?: string | null
           group_target: Json
           guest_keyring_ct?: string | null
           guest_keyring_epoch?: number | null
-          header: Json
           header_ct?: string | null
           host_user_id: string
           id: string
@@ -370,11 +348,9 @@ export type Database = {
         Update: {
           closed_at?: string | null
           created_at?: string
-          expense_id?: string | null
           group_target?: Json
           guest_keyring_ct?: string | null
           guest_keyring_epoch?: number | null
-          header?: Json
           header_ct?: string | null
           host_user_id?: string
           id?: string
@@ -387,27 +363,6 @@ export type Database = {
           summary_ct?: string | null
         }
         Relationships: [
-          {
-            foreignKeyName: "assignment_rooms_expense_id_fkey"
-            columns: ["expense_id"]
-            isOneToOne: true
-            referencedRelation: "current_expense_participants"
-            referencedColumns: ["expense_id"]
-          },
-          {
-            foreignKeyName: "assignment_rooms_expense_id_fkey"
-            columns: ["expense_id"]
-            isOneToOne: true
-            referencedRelation: "expense_participants_any_status"
-            referencedColumns: ["expense_id"]
-          },
-          {
-            foreignKeyName: "assignment_rooms_expense_id_fkey"
-            columns: ["expense_id"]
-            isOneToOne: true
-            referencedRelation: "expenses"
-            referencedColumns: ["id"]
-          },
           {
             foreignKeyName: "assignment_rooms_host_user_id_fkey"
             columns: ["host_user_id"]
@@ -630,183 +585,6 @@ export type Database = {
           },
         ]
       }
-      expense_versions: {
-        Row: {
-          author_id: string
-          change_summary: Json | null
-          created_at: string
-          expense_id: string
-          expense_type: Database["public"]["Enums"]["expense_type"]
-          fixed_fee_cents: number
-          merchant_name: string | null
-          occurred_on: string
-          payload: Json
-          service_fee_bps: number
-          title: string
-          total_cents: number
-          version_no: number
-        }
-        Insert: {
-          author_id: string
-          change_summary?: Json | null
-          created_at?: string
-          expense_id: string
-          expense_type: Database["public"]["Enums"]["expense_type"]
-          fixed_fee_cents?: number
-          merchant_name?: string | null
-          occurred_on: string
-          payload: Json
-          service_fee_bps?: number
-          title: string
-          total_cents: number
-          version_no: number
-        }
-        Update: {
-          author_id?: string
-          change_summary?: Json | null
-          created_at?: string
-          expense_id?: string
-          expense_type?: Database["public"]["Enums"]["expense_type"]
-          fixed_fee_cents?: number
-          merchant_name?: string | null
-          occurred_on?: string
-          payload?: Json
-          service_fee_bps?: number
-          title?: string
-          total_cents?: number
-          version_no?: number
-        }
-        Relationships: [
-          {
-            foreignKeyName: "expense_versions_author_id_fkey"
-            columns: ["author_id"]
-            isOneToOne: false
-            referencedRelation: "users"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "expense_versions_expense_id_fkey"
-            columns: ["expense_id"]
-            isOneToOne: false
-            referencedRelation: "current_expense_participants"
-            referencedColumns: ["expense_id"]
-          },
-          {
-            foreignKeyName: "expense_versions_expense_id_fkey"
-            columns: ["expense_id"]
-            isOneToOne: false
-            referencedRelation: "expense_participants_any_status"
-            referencedColumns: ["expense_id"]
-          },
-          {
-            foreignKeyName: "expense_versions_expense_id_fkey"
-            columns: ["expense_id"]
-            isOneToOne: false
-            referencedRelation: "expenses"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      expenses: {
-        Row: {
-          chave_acesso: string | null
-          client_id: string
-          created_at: string
-          creator_id: string
-          current_version_no: number
-          declined_user_ids: string[]
-          deleted_at: string | null
-          deleted_by: string | null
-          group_id: string
-          id: string
-          status: Database["public"]["Enums"]["expense_status"]
-        }
-        Insert: {
-          chave_acesso?: string | null
-          client_id: string
-          created_at?: string
-          creator_id: string
-          current_version_no?: number
-          declined_user_ids?: string[]
-          deleted_at?: string | null
-          deleted_by?: string | null
-          group_id: string
-          id?: string
-          status?: Database["public"]["Enums"]["expense_status"]
-        }
-        Update: {
-          chave_acesso?: string | null
-          client_id?: string
-          created_at?: string
-          creator_id?: string
-          current_version_no?: number
-          declined_user_ids?: string[]
-          deleted_at?: string | null
-          deleted_by?: string | null
-          group_id?: string
-          id?: string
-          status?: Database["public"]["Enums"]["expense_status"]
-        }
-        Relationships: [
-          {
-            foreignKeyName: "expenses_creator_id_fkey"
-            columns: ["creator_id"]
-            isOneToOne: false
-            referencedRelation: "users"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "expenses_current_version_fk"
-            columns: ["id", "current_version_no"]
-            isOneToOne: false
-            referencedRelation: "expense_versions"
-            referencedColumns: ["expense_id", "version_no"]
-          },
-          {
-            foreignKeyName: "expenses_deleted_by_fkey"
-            columns: ["deleted_by"]
-            isOneToOne: false
-            referencedRelation: "users"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "expenses_group_id_fkey"
-            columns: ["group_id"]
-            isOneToOne: false
-            referencedRelation: "groups"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      group_balances: {
-        Row: {
-          group_id: string
-          kind: Database["public"]["Enums"]["participant_kind"]
-          net_cents: number
-          participant_id: string
-        }
-        Insert: {
-          group_id: string
-          kind: Database["public"]["Enums"]["participant_kind"]
-          net_cents: number
-          participant_id: string
-        }
-        Update: {
-          group_id?: string
-          kind?: Database["public"]["Enums"]["participant_kind"]
-          net_cents?: number
-          participant_id?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "group_balances_group_id_fkey"
-            columns: ["group_id"]
-            isOneToOne: false
-            referencedRelation: "groups"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
       group_epochs: {
         Row: {
           commitment: string
@@ -863,7 +641,6 @@ export type Database = {
         Row: {
           actor_id: string | null
           created_at: string
-          expense_id: string | null
           group_id: string
           id: number
           kind: Database["public"]["Enums"]["event_kind"]
@@ -872,13 +649,11 @@ export type Database = {
           ledger_settlement_id: string | null
           notified_at: string | null
           payload: Json
-          settlement_id: string | null
           subject_user_id: string | null
         }
         Insert: {
           actor_id?: string | null
           created_at?: string
-          expense_id?: string | null
           group_id: string
           id?: never
           kind: Database["public"]["Enums"]["event_kind"]
@@ -887,13 +662,11 @@ export type Database = {
           ledger_settlement_id?: string | null
           notified_at?: string | null
           payload?: Json
-          settlement_id?: string | null
           subject_user_id?: string | null
         }
         Update: {
           actor_id?: string | null
           created_at?: string
-          expense_id?: string | null
           group_id?: string
           id?: never
           kind?: Database["public"]["Enums"]["event_kind"]
@@ -902,7 +675,6 @@ export type Database = {
           ledger_settlement_id?: string | null
           notified_at?: string | null
           payload?: Json
-          settlement_id?: string | null
           subject_user_id?: string | null
         }
         Relationships: [
@@ -911,27 +683,6 @@ export type Database = {
             columns: ["actor_id"]
             isOneToOne: false
             referencedRelation: "users"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "group_events_expense_id_fkey"
-            columns: ["expense_id"]
-            isOneToOne: false
-            referencedRelation: "current_expense_participants"
-            referencedColumns: ["expense_id"]
-          },
-          {
-            foreignKeyName: "group_events_expense_id_fkey"
-            columns: ["expense_id"]
-            isOneToOne: false
-            referencedRelation: "expense_participants_any_status"
-            referencedColumns: ["expense_id"]
-          },
-          {
-            foreignKeyName: "group_events_expense_id_fkey"
-            columns: ["expense_id"]
-            isOneToOne: false
-            referencedRelation: "expenses"
             referencedColumns: ["id"]
           },
           {
@@ -953,13 +704,6 @@ export type Database = {
             columns: ["ledger_settlement_id"]
             isOneToOne: false
             referencedRelation: "ledger_settlements"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "group_events_settlement_id_fkey"
-            columns: ["settlement_id"]
-            isOneToOne: false
-            referencedRelation: "settlements"
             referencedColumns: ["id"]
           },
           {
@@ -1218,11 +962,9 @@ export type Database = {
       }
       groups: {
         Row: {
-          avatar_emoji: string | null
-          avatar_photo_id: string | null
           created_at: string
           creator_id: string
-          current_epoch: number | null
+          current_epoch: number
           dm_closed_at: string | null
           dm_user_a: string | null
           dm_user_b: string | null
@@ -1230,7 +972,6 @@ export type Database = {
           id: string
           kind: Database["public"]["Enums"]["group_kind"]
           ledger_version: number
-          name: string
           profile_create_digest: string | null
           profile_ct: string | null
           profile_epoch: number | null
@@ -1240,11 +981,9 @@ export type Database = {
           rotation_required_at: string | null
         }
         Insert: {
-          avatar_emoji?: string | null
-          avatar_photo_id?: string | null
           created_at?: string
           creator_id: string
-          current_epoch?: number | null
+          current_epoch: number
           dm_closed_at?: string | null
           dm_user_a?: string | null
           dm_user_b?: string | null
@@ -1252,7 +991,6 @@ export type Database = {
           id?: string
           kind?: Database["public"]["Enums"]["group_kind"]
           ledger_version?: number
-          name: string
           profile_create_digest?: string | null
           profile_ct?: string | null
           profile_epoch?: number | null
@@ -1262,11 +1000,9 @@ export type Database = {
           rotation_required_at?: string | null
         }
         Update: {
-          avatar_emoji?: string | null
-          avatar_photo_id?: string | null
           created_at?: string
           creator_id?: string
-          current_epoch?: number | null
+          current_epoch?: number
           dm_closed_at?: string | null
           dm_user_a?: string | null
           dm_user_b?: string | null
@@ -1274,7 +1010,6 @@ export type Database = {
           id?: string
           kind?: Database["public"]["Enums"]["group_kind"]
           ledger_version?: number
-          name?: string
           profile_create_digest?: string | null
           profile_ct?: string | null
           profile_epoch?: number | null
@@ -1318,72 +1053,6 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "group_epochs"
             referencedColumns: ["group_id", "epoch"]
-          },
-        ]
-      }
-      guests: {
-        Row: {
-          claimed_at: string | null
-          claimed_by: string | null
-          claimed_version_no: number | null
-          created_at: string
-          display_name: string
-          expense_id: string
-          id: string
-        }
-        Insert: {
-          claimed_at?: string | null
-          claimed_by?: string | null
-          claimed_version_no?: number | null
-          created_at?: string
-          display_name: string
-          expense_id: string
-          id?: string
-        }
-        Update: {
-          claimed_at?: string | null
-          claimed_by?: string | null
-          claimed_version_no?: number | null
-          created_at?: string
-          display_name?: string
-          expense_id?: string
-          id?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "guests_claimed_by_fkey"
-            columns: ["claimed_by"]
-            isOneToOne: false
-            referencedRelation: "users"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "guests_claimed_version_fk"
-            columns: ["expense_id", "claimed_version_no"]
-            isOneToOne: false
-            referencedRelation: "expense_versions"
-            referencedColumns: ["expense_id", "version_no"]
-          },
-          {
-            foreignKeyName: "guests_expense_id_fkey"
-            columns: ["expense_id"]
-            isOneToOne: false
-            referencedRelation: "current_expense_participants"
-            referencedColumns: ["expense_id"]
-          },
-          {
-            foreignKeyName: "guests_expense_id_fkey"
-            columns: ["expense_id"]
-            isOneToOne: false
-            referencedRelation: "expense_participants_any_status"
-            referencedColumns: ["expense_id"]
-          },
-          {
-            foreignKeyName: "guests_expense_id_fkey"
-            columns: ["expense_id"]
-            isOneToOne: false
-            referencedRelation: "expenses"
-            referencedColumns: ["id"]
           },
         ]
       }
@@ -1949,87 +1618,6 @@ export type Database = {
           },
         ]
       }
-      settlements: {
-        Row: {
-          amount_cents: number
-          confirmed_at: string | null
-          created_at: string
-          created_by: string
-          from_user_id: string
-          group_id: string
-          id: string
-          operation_id: string
-          status: Database["public"]["Enums"]["settlement_status"]
-          to_user_id: string
-          voided_at: string | null
-          voided_by: string | null
-        }
-        Insert: {
-          amount_cents: number
-          confirmed_at?: string | null
-          created_at?: string
-          created_by: string
-          from_user_id: string
-          group_id: string
-          id?: string
-          operation_id: string
-          status?: Database["public"]["Enums"]["settlement_status"]
-          to_user_id: string
-          voided_at?: string | null
-          voided_by?: string | null
-        }
-        Update: {
-          amount_cents?: number
-          confirmed_at?: string | null
-          created_at?: string
-          created_by?: string
-          from_user_id?: string
-          group_id?: string
-          id?: string
-          operation_id?: string
-          status?: Database["public"]["Enums"]["settlement_status"]
-          to_user_id?: string
-          voided_at?: string | null
-          voided_by?: string | null
-        }
-        Relationships: [
-          {
-            foreignKeyName: "settlements_created_by_fkey"
-            columns: ["created_by"]
-            isOneToOne: false
-            referencedRelation: "users"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "settlements_from_user_id_fkey"
-            columns: ["from_user_id"]
-            isOneToOne: false
-            referencedRelation: "users"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "settlements_group_id_fkey"
-            columns: ["group_id"]
-            isOneToOne: false
-            referencedRelation: "groups"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "settlements_to_user_id_fkey"
-            columns: ["to_user_id"]
-            isOneToOne: false
-            referencedRelation: "users"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "settlements_voided_by_fkey"
-            columns: ["voided_by"]
-            isOneToOne: false
-            referencedRelation: "users"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
       user_blocks: {
         Row: {
           blocked_id: string
@@ -2076,9 +1664,6 @@ export type Database = {
           notification_preferences: Json
           onboarded: boolean
           pix_ct: string | null
-          pix_key_encrypted: string | null
-          pix_key_hint: string | null
-          pix_key_type: Database["public"]["Enums"]["pix_key_type"] | null
           updated_at: string
         }
         Insert: {
@@ -2093,9 +1678,6 @@ export type Database = {
           notification_preferences?: Json
           onboarded?: boolean
           pix_ct?: string | null
-          pix_key_encrypted?: string | null
-          pix_key_hint?: string | null
-          pix_key_type?: Database["public"]["Enums"]["pix_key_type"] | null
           updated_at?: string
         }
         Update: {
@@ -2110,9 +1692,6 @@ export type Database = {
           notification_preferences?: Json
           onboarded?: boolean
           pix_ct?: string | null
-          pix_key_encrypted?: string | null
-          pix_key_hint?: string | null
-          pix_key_type?: Database["public"]["Enums"]["pix_key_type"] | null
           updated_at?: string
         }
         Relationships: []
@@ -2120,33 +1699,27 @@ export type Database = {
       vendor_charges: {
         Row: {
           account_generation: number | null
-          amount_cents: number
           confirmed_at: string | null
           created_at: string
           ct: string | null
-          description: string | null
           id: string
           status: string
           user_id: string
         }
         Insert: {
           account_generation?: number | null
-          amount_cents: number
           confirmed_at?: string | null
           created_at?: string
           ct?: string | null
-          description?: string | null
           id?: string
           status?: string
           user_id: string
         }
         Update: {
           account_generation?: number | null
-          amount_cents?: number
           confirmed_at?: string | null
           created_at?: string
           ct?: string | null
-          description?: string | null
           id?: string
           status?: string
           user_id?: string
@@ -2170,30 +1743,7 @@ export type Database = {
       }
     }
     Views: {
-      current_expense_participants: {
-        Row: {
-          expense_id: string | null
-          guest_id: string | null
-          kind: Database["public"]["Enums"]["participant_kind"] | null
-          paid_cents: number | null
-          participant_index: number | null
-          share_cents: number | null
-          user_id: string | null
-        }
-        Relationships: []
-      }
-      expense_participants_any_status: {
-        Row: {
-          expense_id: string | null
-          guest_id: string | null
-          kind: Database["public"]["Enums"]["participant_kind"] | null
-          paid_cents: number | null
-          participant_index: number | null
-          share_cents: number | null
-          user_id: string | null
-        }
-        Relationships: []
-      }
+      [_ in never]: never
     }
     Functions: {
       accept_invitation: {
@@ -2426,20 +1976,13 @@ export type Database = {
         }
         Returns: undefined
       }
-      cancel_vendor_charge:
-        | {
-            Args: {
-              p_charge_id: string
-            }
-            Returns: undefined
-          }
-        | {
-            Args: {
-              p_charge_id: string
-              p_wire_version: number
-            }
-            Returns: undefined
-          }
+      cancel_vendor_charge: {
+        Args: {
+          p_charge_id: string
+          p_wire_version: number
+        }
+        Returns: undefined
+      }
       claim_ledger_guest_participant: {
         Args: {
           p_guest_id: string
@@ -2474,20 +2017,13 @@ export type Database = {
         }
         Returns: Json
       }
-      confirm_vendor_charge:
-        | {
-            Args: {
-              p_charge_id: string
-            }
-            Returns: Json
-          }
-        | {
-            Args: {
-              p_charge_id: string
-              p_wire_version: number
-            }
-            Returns: Json
-          }
+      confirm_vendor_charge: {
+        Args: {
+          p_charge_id: string
+          p_wire_version: number
+        }
+        Returns: Json
+      }
       consume_ai_request: {
         Args: {
           p_user_id: string
@@ -2741,12 +2277,6 @@ export type Database = {
         }
         Returns: Json
       }
-      get_group_avatar: {
-        Args: {
-          p_group_id: string
-        }
-        Returns: Json
-      }
       get_group_keyring_state: {
         Args: {
           p_group_id: string
@@ -2861,24 +2391,15 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: Json
       }
-      get_vendor_charges:
-        | {
-            Args: {
-              p_before_created_at: string
-              p_before_id: string
-              p_limit: number
-              p_wire_version: number
-            }
-            Returns: Json
-          }
-        | {
-            Args: {
-              p_before_created_at?: string
-              p_before_id?: string
-              p_limit?: number
-            }
-            Returns: Json
-          }
+      get_vendor_charges: {
+        Args: {
+          p_before_created_at: string
+          p_before_id: string
+          p_limit: number
+          p_wire_version: number
+        }
+        Returns: Json
+      }
       get_vendor_charges_today: {
         Args: {
           p_confirmed_from: string
@@ -3052,20 +2573,13 @@ export type Database = {
         }
         Returns: number
       }
-      preview_invite_link:
-        | {
-            Args: {
-              p_token: string
-            }
-            Returns: Json
-          }
-        | {
-            Args: {
-              p_token: string
-              p_preview_version: number
-            }
-            Returns: Json
-          }
+      preview_invite_link: {
+        Args: {
+          p_token: string
+          p_preview_version: number
+        }
+        Returns: Json
+      }
       purge_realtime_message: {
         Args: {
           p_message_id: string
@@ -3102,22 +2616,14 @@ export type Database = {
         }
         Returns: Json
       }
-      record_vendor_charge:
-        | {
-            Args: {
-              p_amount_cents: number
-              p_description?: string
-            }
-            Returns: Json
-          }
-        | {
-            Args: {
-              p_charge_id: string
-              p_account_generation: number
-              p_ct: string
-            }
-            Returns: Json
-          }
+      record_vendor_charge: {
+        Args: {
+          p_charge_id: string
+          p_account_generation: number
+          p_ct: string
+        }
+        Returns: Json
+      }
       redeem_assignment_room_ledger_guest: {
         Args: {
           p_room_id: string
@@ -3371,27 +2877,17 @@ export type Database = {
         }
         Returns: Json
       }
-      set_group_avatar:
-        | {
-            Args: {
-              p_group_id: string
-              p_actor_id: string
-              p_emoji: string
-              p_photo_id: string
-            }
-            Returns: Json
-          }
-        | {
-            Args: {
-              p_group_id: string
-              p_expected_profile_revision: number
-              p_profile_epoch: number
-              p_profile_ct: string
-              p_photo_id?: string
-              p_photo_ct?: string
-            }
-            Returns: Json
-          }
+      set_group_avatar: {
+        Args: {
+          p_group_id: string
+          p_expected_profile_revision: number
+          p_profile_epoch: number
+          p_profile_ct: string
+          p_photo_id?: string
+          p_photo_ct?: string
+        }
+        Returns: Json
+      }
       store_account_key_backup: {
         Args: {
           p_generation: number
