@@ -959,6 +959,21 @@ export type Database = {
           },
         ]
       }
+      group_id_reservations: {
+        Row: {
+          group_id: string
+          reserved_at: string
+        }
+        Insert: {
+          group_id: string
+          reserved_at?: string
+        }
+        Update: {
+          group_id?: string
+          reserved_at?: string
+        }
+        Relationships: []
+      }
       group_invite_links: {
         Row: {
           created_at: string
@@ -2542,13 +2557,26 @@ export type Database = {
         }
         Returns: Json
       }
-      create_group: {
-        Args: {
-          p_name: string
-          p_member_ids: string[]
-        }
-        Returns: Json
-      }
+      create_group:
+        | {
+            Args: {
+              p_group_id: string
+              p_profile_ct: string
+              p_member_ids: string[]
+              p_wraps: Json
+              p_commitment: string
+              p_signature: string
+              p_creator_generation: number
+            }
+            Returns: Json
+          }
+        | {
+            Args: {
+              p_name: string
+              p_member_ids: string[]
+            }
+            Returns: Json
+          }
       create_guest_claim_token: {
         Args: {
           p_guest_id: string
@@ -2929,12 +2957,24 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: Json
       }
-      get_or_create_dm: {
-        Args: {
-          p_user_id: string
-        }
-        Returns: Json
-      }
+      get_or_create_dm:
+        | {
+            Args: {
+              p_user_id: string
+            }
+            Returns: Json
+          }
+        | {
+            Args: {
+              p_user_id: string
+              p_wraps: Json
+              p_group_id?: string
+              p_commitment?: string
+              p_signature?: string
+              p_creator_generation?: number
+            }
+            Returns: Json
+          }
       get_push_blockers: {
         Args: {
           p_actor_id: string
@@ -3351,6 +3391,12 @@ export type Database = {
           target_handle: string
           group_name: string
         }[]
+      }
+      reserve_group_id: {
+        Args: {
+          p_group_id: string
+        }
+        Returns: undefined
       }
       resolve_expense_participants: {
         Args: {

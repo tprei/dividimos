@@ -611,6 +611,11 @@
       "authenticated": true,
       "note": "Authenticated RPC; membership and authorization are checked inside the function."
     },
+    "public.reserve_group_id(p_group_id uuid)": {
+      "anon": false,
+      "authenticated": false,
+      "note": "Internal helper; called only from the SECURITY DEFINER creators create_group and get_or_create_dm."
+    },
     "public.report_content(p_reporter_id uuid, p_target_user_id uuid, p_reason text, p_message_id uuid, p_details text)": {
       "anon": false,
       "authenticated": false,
@@ -780,6 +785,16 @@
       "anon": false,
       "authenticated": false,
       "note": "Internal helper; called only inside SECURITY DEFINER membership RPCs."
+    },
+    "public.create_group(p_group_id uuid, p_profile_ct bytea, p_member_ids uuid[], p_wraps jsonb, p_commitment bytea, p_signature bytea, p_creator_generation integer)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC creating a group with its sealed profile, its epoch-1 keyring, and a committed epoch proof; wrap completeness and the creator's key generation are checked inside the function."
+    },
+    "public.get_or_create_dm(p_user_id uuid, p_wraps jsonb, p_group_id uuid, p_commitment bytea, p_signature bytea, p_creator_generation integer)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC creating a direct message with its epoch-1 keyring and committed epoch proof; an existing direct message ignores the wraps and proof."
     },
     "public.initialize_group_keyring(p_group_id uuid, p_wraps jsonb, p_commitment bytea, p_signature bytea, p_creator_generation integer)": {
       "anon": false,
