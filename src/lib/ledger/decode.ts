@@ -1,5 +1,30 @@
 import type { ValidationResult } from "@/lib/expense-money";
-import type { PageCursor, ConversationReadWatermark, EventKind, GroupEvent, GroupKind, GroupMember, InviteLink, InvitePreview, IssuedLedgerClaim, KeyedOnboardingAck, LedgerClaimCapability, LedgerConversation, LedgerEvent, LedgerPosition, LedgerRoomKey, GroupPixCiphertext, Me, MemberStatus, MutationAck, NotificationCategory, MyPixCiphertext, RevokedLedgerClaim, WireIssue } from "@/types/ledger";
+import type {
+  PageCursor,
+  ConversationReadWatermark,
+  EventKind,
+  GroupEvent,
+  GroupKind,
+  GroupMember,
+  GroupWire,
+  InviteLink,
+  InvitePreview,
+  IssuedLedgerClaim,
+  KeyedOnboardingAck,
+  LedgerClaimCapability,
+  LedgerConversation,
+  LedgerEvent,
+  LedgerPosition,
+  LedgerRoomKey,
+  GroupPixCiphertext,
+  Me,
+  MemberStatus,
+  MutationAck,
+  NotificationCategory,
+  MyPixCiphertext,
+  RevokedLedgerClaim,
+  WireIssue,
+} from "@/types/ledger";
 import {
   arrayOf,
   bool,
@@ -145,7 +170,6 @@ export function decodeMe(
 const GROUP_KEYS = [
   "id",
   "kind",
-  "name",
   "creatorId",
   "dmUserA",
   "dmUserB",
@@ -153,10 +177,10 @@ const GROUP_KEYS = [
   "createdAt",
 ] as const;
 
-function decodeGroup(
+export function decodeGroup(
   raw: unknown,
   path: Path = [],
-): ValidationResult<Group, WireIssue> {
+): ValidationResult<GroupWire, WireIssue> {
   if (!isRecord(raw)) return fail(path);
   const k = exactKeys(raw, GROUP_KEYS, path);
   if (!k.ok) return k;
@@ -165,8 +189,6 @@ function decodeGroup(
   if (!gid.ok) return gid;
   const kind = oneOf(raw.kind, GROUP_KINDS, [...path, "kind"]);
   if (!kind.ok) return kind;
-  const name = str(raw.name, [...path, "name"]);
-  if (!name.ok) return name;
   const cid = id(raw.creatorId, [...path, "creatorId"]);
   if (!cid.ok) return cid;
   const dmA = nullableId(raw.dmUserA, [...path, "dmUserA"]);
@@ -181,7 +203,6 @@ function decodeGroup(
   return ok({
     id: gid.value,
     kind: kind.value,
-    name: name.value,
     creatorId: cid.value,
     dmUserA: dmA.value,
     dmUserB: dmB.value,
@@ -730,6 +751,54 @@ const VENDOR_CHARGE_STATUSES: readonly VendorChargeStatus[] = [
   "received",
 ];
 
+const NAMED_GROUP_KEYS = [
+  "id",
+  "kind",
+  "name",
+  "creatorId",
+  "dmUserA",
+  "dmUserB",
+  "ledgerVersion",
+  "createdAt",
+] as const;
+
+function decodeNamedGroup(
+  raw: unknown,
+  path: Path = [],
+): ValidationResult<Group, WireIssue> {
+  if (!isRecord(raw)) return fail(path);
+  const k = exactKeys(raw, NAMED_GROUP_KEYS, path);
+  if (!k.ok) return k;
+
+  const gid = id(raw.id, [...path, "id"]);
+  if (!gid.ok) return gid;
+  const kind = oneOf(raw.kind, GROUP_KINDS, [...path, "kind"]);
+  if (!kind.ok) return kind;
+  const name = str(raw.name, [...path, "name"]);
+  if (!name.ok) return name;
+  const cid = id(raw.creatorId, [...path, "creatorId"]);
+  if (!cid.ok) return cid;
+  const dmA = nullableId(raw.dmUserA, [...path, "dmUserA"]);
+  if (!dmA.ok) return dmA;
+  const dmB = nullableId(raw.dmUserB, [...path, "dmUserB"]);
+  if (!dmB.ok) return dmB;
+  const lv = int(raw.ledgerVersion, [...path, "ledgerVersion"]);
+  if (!lv.ok) return lv;
+  const ca = str(raw.createdAt, [...path, "createdAt"]);
+  if (!ca.ok) return ca;
+
+  return ok({
+    id: gid.value,
+    kind: kind.value,
+    name: name.value,
+    creatorId: cid.value,
+    dmUserA: dmA.value,
+    dmUserB: dmB.value,
+    ledgerVersion: lv.value,
+    createdAt: ca.value,
+  });
+}
+
 const BALANCE_ROW_KEYS = ["kind", "participantId", "netCents"] as const;
 
 function decodeBalanceRow(
@@ -1089,7 +1158,7 @@ export function decodeGroupSnapshot(
   if (!isRecord(raw)) return fail(path);
   const k = exactKeys(raw, GROUP_SNAPSHOT_KEYS, path, GROUP_SNAPSHOT_OPTIONAL_KEYS);
   if (!k.ok) return k;
-  const group = decodeGroup(raw.group, [...path, "group"]);
+  const group = decodeNamedGroup(raw.group, [...path, "group"]);
   if (!group.ok) return group;
   let dmCounterparty: UserProfile | null = null;
   if ("dmCounterparty" in raw && raw.dmCounterparty !== null) {

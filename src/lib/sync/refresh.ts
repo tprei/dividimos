@@ -362,7 +362,11 @@ export async function loadActivity(before?: number): Promise<void> {
         },
         decodeGroupEvents,
       ),
-    (items) => useAppStore.getState().applyActivity(items, items.length < ACTIVITY_PAGE_SIZE),
+    (items) => useAppStore.getState().applyActivity({
+      items,
+      complete: items.length < ACTIVITY_PAGE_SIZE,
+      oldestWireId: null,
+    }),
   );
 }
 

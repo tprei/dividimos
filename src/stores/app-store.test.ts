@@ -1321,7 +1321,11 @@ describe("applyActivity", () => {
 
     useAppStore
       .getState()
-      .applyActivity([event(8, "2026-09-18T12:00:00.000Z"), event(9, "2026-09-19T12:00:00.000Z")], true);
+      .applyActivity({
+        items: [event(8, "2026-09-18T12:00:00.000Z"), event(9, "2026-09-19T12:00:00.000Z")],
+        complete: true,
+        oldestWireId: null,
+      });
 
     expect(useAppStore.getState().activity.dismissedIds).toEqual([]);
     expect(useAppStore.getState().activity.readIds).toEqual([8]);

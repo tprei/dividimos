@@ -1,3 +1,4 @@
+import { fromBase64Url } from "@/lib/e2ee/bytes";
 import type {
   AssignmentGroupTarget,
   AssignmentRoomCompletion,
@@ -30,6 +31,7 @@ import { refreshGroup } from "./refresh";
 interface StoredRoomCredentials {
   joinToken?: string;
   memberToken?: string;
+  roomKey?: string;
 }
 
 export interface CreateAssignmentRoomInput {
@@ -124,6 +126,8 @@ function readCredentials(roomId: string): StoredRoomCredentials {
         typeof record.memberToken === "string" && MEMBER_TOKEN.test(record.memberToken)
           ? record.memberToken
           : undefined,
+      roomKey: typeof record.roomKey === "string" && /^[A-Za-z0-9_-]{43}$/.test(record.roomKey)
+        ? record.roomKey : undefined,
     };
   } catch {
     return {};
@@ -132,7 +136,7 @@ function readCredentials(roomId: string): StoredRoomCredentials {
 
 function writeCredentials(roomId: string, value: StoredRoomCredentials): void {
   try {
-    if (value.joinToken === undefined && value.memberToken === undefined) {
+    if (value.joinToken === undefined && value.memberToken === undefined && value.roomKey === undefined) {
       storage().removeItem(credentialKey(roomId));
       return;
     }
@@ -140,6 +144,11 @@ function writeCredentials(roomId: string, value: StoredRoomCredentials): void {
   } catch (cause) {
     throw new LedgerError("invalid_token", { cause });
   }
+}
+
+export function getAssignmentRoomKeyBytes(roomId: string): Uint8Array | null {
+  const { roomKey } = readCredentials(roomId);
+  return roomKey === undefined ? null : fromBase64Url(roomKey);
 }
 
 export function clearAllAssignmentRoomCredentials(): void {

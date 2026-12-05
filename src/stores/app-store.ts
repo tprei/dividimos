@@ -15,10 +15,46 @@ import type {
   AssignmentRoomSummary,
   OpenAssignmentRoom,
 } from "@/types/assignment-room";
-import type { ChargePage, ExpensePage, PageCursor, ChatMessage, ConversationReadWatermark, ExpenseDetail, ExpenseSummary, GroupEvent, GroupSnapshot, Me, Settlement, SharedSpending, Transfer, UserProfile, VendorCharge } from "@/types/ledger";
-import { appendPage, computeGroupOrder, type ConversationMerge, conversationState, listFromSeed, mergeActivity, mergeConversation, renameDetail, renameInLists, summaryFromDetail, upsertSummaries } from "./app-store-merge";
+import type {
+  Bootstrap,
+  ChargePage,
+  ExpensePage,
+  PageCursor,
+  ChatMessage,
+  ConversationReadWatermark,
+  ExpenseDetail,
+  ExpenseReadHealth,
+  ExpenseSummary,
+  GroupEvent,
+  GroupSnapshot,
+  LedgerReadStatus,
+  Me,
+  OwnPixStatus,
+  Settlement,
+  SharedSpending,
+  Transfer,
+  UserProfile,
+  VendorCharge,
+} from "@/types/ledger";
+import {
+  appendPage,
+  computeGroupOrder,
+  type ConversationMerge,
+  conversationState,
+  EMPTY_GROUP_MONEY,
+  groupSnapshotOf,
+  listFromSeed,
+  mergeActivity,
+  mergeChatPreview,
+  mergeConversation,
+  mergeExpenseHealth,
+  type OpenedGroupMetadata,
+  renameDetail,
+  renameInLists,
+  summaryFromDetail,
+  upsertSummaries,
+} from "./app-store-merge";
 import type { HostedAssignmentRoom } from "@/types/assignment-room";
-import type { Bootstrap } from "@/types/ledger";
 
 const STORAGE_NAMESPACE = getSupabaseStorageNamespace();
 
@@ -145,6 +181,15 @@ interface AppStateData {
    */
   lastBootstrappedAccountId: string | null;
   blockedUsers: UserProfile[];
+  /**
+   * Encrypted ledger readiness per group id. Runtime only, cleared by reset():
+   * a fold is rebuilt from the fact cache, never trusted from this store.
+   */
+  ledgerRead: Record<string, LedgerReadStatus>;
+  /** Display health of projected expenses, keyed by expense id. Runtime only. */
+  expenseHealth: Record<string, ExpenseReadHealth>;
+  /** Own Pix key status as this device knows it. Runtime only, set by the sync layer. */
+  ownPix: OwnPixStatus;
 }
 
 export interface AppState extends AppStateData {
@@ -153,6 +198,13 @@ export interface AppState extends AppStateData {
   setBootstrapLoading(): void;
   setBootstrapError(code: LedgerErrorCode): void;
   applyGroup(s: GroupSnapshot): void;
+  applyLedgerMetadata(meta: OpenedGroupMetadata[]): void;
+  applyLedgerProjection(input: {
+    snapshot: GroupSnapshot;
+    status: LedgerReadStatus;
+    health: Record<string, ExpenseReadHealth>;
+  }): GroupSnapshot | undefined;
+  applyExpenseHealth(health: Record<string, ExpenseReadHealth>): void;
   applyOpenAssignmentRooms(groupId: string, rooms: OpenAssignmentRoom[]): void;
   applyAllOpenAssignmentRooms(
     rooms: OpenAssignmentRoom[],
@@ -170,7 +222,7 @@ export interface AppState extends AppStateData {
   applySharedSpending(userId: string, spending: SharedSpending): void;
   applyExpensePage(groupId: string, page: ExpensePage): void;
   applyMyExpensePage(page: ExpensePage, reset: boolean): void;
-  applyActivity(items: GroupEvent[], complete: boolean): void;
+  applyActivity(page: { items: GroupEvent[]; complete: boolean; oldestWireId: number | null }): void;
   setActivityRead(read: ResourceReadState): void;
   setResourceRead(key: string, read: ResourceReadState): void;
   markActivityViewed(accountId: string, newestAt: string): void;
@@ -184,12 +236,14 @@ export interface AppState extends AppStateData {
   patch(fn: (state: AppState) => Partial<AppState>): void;
   applyChargePage(page: ChargePage, reset: boolean): void;
   upsertVendorCharge(c: VendorCharge): void;
+  setOwnPix(status: OwnPixStatus): void;
   reset(): void;
 }
 
 const initialData: AppStateData = {
   hydrated: false,
   me: null,
+  ownPix: { kind: "loading" },
   groups: {},
   groupOrder: [],
   expenseLists: {},
@@ -220,6 +274,8 @@ const initialData: AppStateData = {
   bootstrapErrorCode: null,
   lastBootstrappedAccountId: null,
   blockedUsers: [],
+  ledgerRead: {},
+  expenseHealth: {},
 };
 
 function isHostedStatus(status: AssignmentRoomSummary["status"]): boolean {
@@ -637,6 +693,15 @@ export const useAppStore = create<AppState>()(
             conversations,
             expenses,
             openAssignmentRoomsByGroupId,
+            ledgerRead: Object.fromEntries(
+              Object.entries(state.ledgerRead).filter(([id]) => groups[id] !== undefined),
+            ),
+            expenseHealth: Object.fromEntries(
+              Object.entries(state.expenseHealth).filter(([id]) => {
+                const groupId = state.expenseDetails[id]?.expense.groupId ?? state.expenses[id]?.groupId;
+                return groupId !== undefined && groups[groupId] !== undefined;
+              }),
+            ),
             lastBootstrapAt: new Date().toISOString(),
             bootstrapStatus: "ready" as const,
             bootstrapErrorCode: null,
@@ -672,6 +737,64 @@ export const useAppStore = create<AppState>()(
             },
           };
         }),
+
+      // Metadata never carries money: a group the store already projected
+      // keeps its balances and lists, and a new one starts without any.
+      applyLedgerMetadata: (metas) =>
+        set((state) => {
+          const viewerId = state.me?.id ?? null;
+          const groups = { ...state.groups };
+          for (const meta of metas) {
+            const current = groups[meta.group.id];
+            if (current !== undefined && meta.group.ledgerVersion < current.group.ledgerVersion) continue;
+            const money = current === undefined
+              ? EMPTY_GROUP_MONEY
+              : { ...current, spending: current.overview?.spending ?? null };
+            groups[meta.group.id] = groupSnapshotOf({
+              meta: { ...meta, lastMessage: mergeChatPreview(current?.lastMessage, meta.lastMessage) },
+              money,
+              viewerId,
+              moneyConfirmed: state.ledgerRead[meta.group.id]?.kind === "ready",
+            });
+          }
+          return { groups, groupOrder: computeGroupOrder(groups) };
+        }),
+
+      // A ready read publishes money, and so does a stale paint of a group no read has
+      // reached yet; never behind what this store already shows. A locked or failed read
+      // keeps the last money.
+      applyLedgerProjection: ({ snapshot, status, health }) => {
+        let committed: GroupSnapshot | undefined;
+        set((state) => {
+          const id = snapshot.group.id;
+          if (status.kind === "stale" && state.ledgerRead[id] !== undefined) return {};
+          if (status.kind !== "ready" && status.kind !== "stale") {
+            return { ledgerRead: { ...state.ledgerRead, [id]: status } };
+          }
+          const current = state.groups[id];
+          const previous = state.ledgerRead[id];
+          if (current !== undefined && snapshot.group.ledgerVersion < current.group.ledgerVersion) return {};
+          if (previous?.kind === "ready" && previous.lastSeq > status.lastSeq) return {};
+          const lastMessage = mergeChatPreview(current?.lastMessage, snapshot.lastMessage);
+          committed = lastMessage === snapshot.lastMessage ? snapshot : { ...snapshot, lastMessage };
+          const groups = { ...state.groups, [id]: committed };
+          return {
+            groups,
+            groupOrder: computeGroupOrder(groups),
+            expenses: upsertSummaries(state.expenses, snapshot.recentExpenses),
+            expenseLists: {
+              ...state.expenseLists,
+              [id]: listFromSeed(state.expenseLists[id], snapshot.recentExpenses),
+            },
+            ledgerRead: { ...state.ledgerRead, [id]: status },
+            expenseHealth: mergeExpenseHealth(state.expenseHealth, health),
+          };
+        });
+        return committed;
+      },
+
+      applyExpenseHealth: (health) =>
+        set((state) => ({ expenseHealth: mergeExpenseHealth(state.expenseHealth, health) })),
 
       setGroupArchivedAt: (groupId, archivedAt) =>
         set((state) => {
@@ -720,6 +843,11 @@ export const useAppStore = create<AppState>()(
           for (const [id, settlement] of Object.entries(state.settlementDetails)) {
             if (settlement.groupId !== groupId) settlementDetails[id] = settlement;
           }
+          const ledgerRead = { ...state.ledgerRead };
+          delete ledgerRead[groupId];
+          const expenseHealth = Object.fromEntries(
+            Object.entries(state.expenseHealth).filter(([expenseId]) => expenses[expenseId] !== undefined),
+          );
           return {
             groups,
             groupOrder: computeGroupOrder(groups),
@@ -732,6 +860,8 @@ export const useAppStore = create<AppState>()(
             assignmentRoomSummaries,
             assignmentRoomAccess,
             settlementDetails,
+            ledgerRead,
+            expenseHealth,
           };
         }),
 
@@ -931,13 +1061,16 @@ export const useAppStore = create<AppState>()(
 
       // Rows are published only from a successful read, so a failure can never
       // shrink the list or mark it complete.
-      applyActivity: (items, complete) =>
+      applyActivity: ({ items, complete, oldestWireId }) =>
         set((state) => {
           const merged = mergeActivity(state.activity.items, items);
           const cached = new Set(merged.items.map((event) => event.id));
+          const cursors = [state.activity.oldestId, merged.oldestId, oldestWireId]
+            .filter((id): id is number => id !== null);
           return {
             activity: {
-              ...merged,
+              items: merged.items,
+              oldestId: cursors.length === 0 ? null : Math.min(...cursors),
               complete,
               read: { status: "ready" as const },
               // Local read/dismiss state only outlives rows still cached.
@@ -949,6 +1082,8 @@ export const useAppStore = create<AppState>()(
 
       setActivityRead: (read) =>
         set((state) => ({ activity: { ...state.activity, read } })),
+
+      setOwnPix: (ownPix) => set({ ownPix }),
 
       setResourceRead: (key, read) =>
         set((state) => ({ reads: { ...state.reads, [key]: read } })),
