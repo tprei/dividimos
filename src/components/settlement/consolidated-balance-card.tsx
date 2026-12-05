@@ -14,7 +14,7 @@ export interface SettlementPerson {
   handle: string | null;
   avatarUrl: string | null;
   isGuest: boolean;
-  /** Invited but has not accepted: `record_settlement` rejects them either way. */
+  /** Invited but has not accepted: `append_settlement` rejects them either way. */
   isPending: boolean;
   isDeparted: boolean;
 }
@@ -189,7 +189,7 @@ function ConsolidatedSide({
           <div
             key={entry.balance.participantId}
             role="img"
-            aria-label={`${balanceKind} de ${labels.get(entry.person.id)}${entry.person.isDeparted ? ", saiu do grupo" : ""}: ${signedAmountLabel(entry.balance.netCents)}`}
+            aria-label={`${balanceKind} de ${labels.get(entry.person.id)}${entry.person.isDeparted ? entry.person.isGuest ? ", saldo congelado" : ", saiu do grupo" : ""}: ${signedAmountLabel(entry.balance.netCents)}`}
             className={accentClass}
           />
         ))}
@@ -202,7 +202,11 @@ function ConsolidatedSide({
             className={cn("min-w-0 truncate text-xs font-medium tabular-nums", toneClass)}
           >
             {labels.get(entry.person.id)} <Money cents={Math.abs(entry.balance.netCents)} size="sm" className="text-xs" />
-            {entry.person.isDeparted && <span className="block font-normal text-muted-foreground">saiu do grupo</span>}
+            {entry.person.isDeparted && (
+              <span className="block font-normal text-muted-foreground">
+                {entry.person.isGuest ? "Saldo congelado" : "saiu do grupo"}
+              </span>
+            )}
           </span>
         ))}
       </div>

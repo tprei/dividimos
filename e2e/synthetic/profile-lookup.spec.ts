@@ -16,21 +16,19 @@ test.describe("Profile lookup", () => {
 
     const response = await page.request.get(`/api/users/lookup?handle=${alice.handle}`);
     expect(response.status()).toBe(200);
-    const body = (await response.json()) as {
-      profile: {
-        id: string;
-        handle: string;
-        name: string;
-        avatarUrl: string | null;
-        isBot: boolean;
-      };
-    };
+    const body = (await response.json()) as { profile: Record<string, unknown> };
     expect(body.profile).toEqual({
       id: alice.id,
       handle: alice.handle,
       name: "Alice Lookup",
       avatarUrl: null,
       isBot: false,
+      key: {
+        generation: 1,
+        identityPublicKey: expect.stringMatching(/^\\x[0-9a-f]{64}$/),
+        encryptionPublicKey: expect.stringMatching(/^\\x[0-9a-f]{64}$/),
+        endorsement: null,
+      },
     });
   });
 

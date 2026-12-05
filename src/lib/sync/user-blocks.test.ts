@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useAppStore } from "@/stores/app-store";
 import type { ChatMessage, UserProfile } from "@/types/ledger";
 import { blockUser, handleBlocksChanged, loadUserBlocks, unblockUser } from "./user-blocks";
+import type * as BootstrapModule from "./bootstrap";
 
 const rpcMock = vi.hoisted(() => vi.fn());
 const authGeneration = vi.hoisted(() => ({ value: 0 }));
@@ -14,8 +15,10 @@ const loadConversationMock = vi.hoisted(() => vi.fn<(groupId: string) => Promise
 vi.mock("./client", () => ({
   rpc: (...args: unknown[]) => rpcMock(...args),
   getAuthGeneration: () => authGeneration.value,
+  onAuthGenerationChange: () => () => {},
 }));
-vi.mock("./bootstrap", () => ({
+vi.mock("./bootstrap", async (importOriginal) => ({
+  ...(await importOriginal<typeof BootstrapModule>()),
   catchUpBootstrap: () => catchUpBootstrapMock(),
   advanceBlockListEpoch: () => {
     blockListEpoch.value += 1;
