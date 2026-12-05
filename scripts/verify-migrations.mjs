@@ -4,6 +4,7 @@
 //   node scripts/verify-migrations.mjs fresh   --base <ref> --head <ref> --artifacts <dir> [--keep]
 //   node scripts/verify-migrations.mjs upgrade --base <ref> --head <ref> --artifacts <dir> [--keep]
 //   node scripts/verify-migrations.mjs epoch   --base <ref> --head <ref> --artifacts <dir> [--keep]
+//   node scripts/verify-migrations.mjs replacement --base <ref> --head <ref> --artifacts <dir> [--keep]
 //   node scripts/verify-migrations.mjs compare --expected <catalog.json> --actual <catalog.json>
 //
 // `fresh` replays HEAD's migration files into a temporary local Supabase
@@ -26,6 +27,14 @@
 // The base tree must equal the manifest's `old` section and the head tree its
 // `new` section.
 //
+// `replacement` is evidence, never authorization: when head keeps every base
+// migration file it prints "not a replacement" and exits 0; otherwise it
+// replays the BASE and HEAD migration chains INDEPENDENTLY in throwaway
+// projects and requires complete application-catalog and managed-overlay
+// equality. The reviewed reset pin is
+// owned by scripts/check-migration-history.mjs, which reads it only from
+// immutable trusted main, so a replacement PR cannot authorize itself.
+//
 // Every subprocess runs through execFile with argument arrays; refs, paths,
 // URLs, and credentials never pass through a shell.
 
@@ -46,7 +55,7 @@ import {
 const execFileP = promisify(execFile);
 
 /** @typedef {{version: string, path: string, blobOid: string, mode: string}} MigrationFile */
-/** @typedef {"schema"|"type"|"relation"|"column"|"constraint"|"index"|"function"|"trigger"|"policy"|"grant"|"defaultAcl"} CatalogKind */
+/** @typedef {"schema"|"type"|"relation"|"column"|"constraint"|"index"|"function"|"trigger"|"policy"|"grant"|"defaultAcl"|"extension"|"publication"|"bucket"|"schemaAcl"} CatalogKind */
 /** @typedef {{kind: CatalogKind, identity: string, definition: string}} CatalogEntry */
 /** @typedef {{postgresMajor: number, entries: CatalogEntry[]}} ApplicationCatalog */
 /** @typedef {"alice"|"bob"|"carol"|"outsider"} FixtureActor */
@@ -56,7 +65,7 @@ const execFileP = promisify(execFile);
 /** @typedef {"token"|"ciphertext"|"timestamp"} EpochEvidenceKind */
 /** @typedef {{label: string, kind: EpochEvidenceKind, format: string, value: unknown}} EpochEvidence */
 /** @typedef {{catalog: ApplicationCatalog, identities: FixtureIdentityMap, observations: FixtureObservation[], evidence: EpochEvidence[]}} EpochSideResult */
-/** @typedef {"fresh"|"upgrade"|"epoch"} VerificationMode */
+/** @typedef {"fresh"|"upgrade"|"epoch"|"replacement"} VerificationMode */
 /** @typedef {{baseRef: string, headRef: string, mode: VerificationMode, artifactDirectory: string, keep?: boolean, cwd?: string, trustedMainRef?: string}} VerificationOptions */
 
 const MIGRATIONS_DIR = "supabase/migrations";
@@ -295,6 +304,26 @@ export function validateMigrationHistory(baseFiles, headFiles) {
     }
   }
   return failures;
+}
+
+/**
+ * Decides whether a base/head pair is a replacement at all: the deployed
+ * database replays files by filename, so a head that keeps every base
+ * migration file (same blob and mode) is an append-only extension that the
+ * history gate already covers, whatever new files it adds.
+ *
+ * @param {MigrationFile[]} baseFiles
+ * @param {MigrationFile[]} headFiles
+ * @returns {"append-only"|"replacement"} "append-only" when every base file survives
+ */
+export function replacementScope(baseFiles, headFiles) {
+  const headByPath = new Map(headFiles.map((file) => [file.path, file]));
+  const kept = baseFiles.every(
+    (file) =>
+      headByPath.get(file.path)?.blobOid === file.blobOid &&
+      headByPath.get(file.path)?.mode === file.mode,
+  );
+  return kept ? "append-only" : "replacement";
 }
 
 /**
@@ -574,9 +603,6 @@ export async function captureApplicationCatalog(client) {
     );
   }
 
-  // A default ACL row is identified by role and namespace, but several rows
-  // can share that identity (one per object type), so the definition folds
-  // every row's exploded privileges behind one identity.
   const defaultAclsResult = await client.query(
     `select pg_get_userbyid(d.defaclrole) as role_name,
             n.nspname as schema_name, d.defaclobjtype as defacltype,
@@ -588,20 +614,140 @@ export async function captureApplicationCatalog(client) {
       where n.nspname is null or n.nspname = any($1)`,
     [schemas],
   );
-  const defaultAclRows = new Map();
-  for (const row of defaultAclsResult.rows) {
+  entries.push(...defaultAclEntries(defaultAclsResult.rows));
+
+  return { postgresMajor: await serverMajor(client), entries: sortCatalogEntries(entries) };
+}
+
+// A default ACL row is identified by role and namespace, but several rows
+// can share that identity (one per object type), so the definition folds
+// every row's exploded privileges behind one identity. The application
+// catalog and the managed overlay fold through this one helper.
+function defaultAclEntries(rows) {
+  const folded = new Map();
+  for (const row of rows) {
     const identity = `${row.role_name}|${row.schema_name ?? "NULL"}`;
-    const folded = defaultAclRows.get(identity) ?? [];
-    folded.push(`${row.defacltype}:${row.grantee},${row.privilege_type}`);
-    defaultAclRows.set(identity, folded);
+    const parts = folded.get(identity) ?? [];
+    parts.push(`${row.defacltype}:${row.grantee},${row.privilege_type}`);
+    folded.set(identity, parts);
   }
-  for (const identity of [...defaultAclRows.keys()].sort(compareStrings)) {
+  return [...folded.keys()]
+    .sort(compareStrings)
+    .map((identity) =>
+      catalogEntry("defaultAcl", identity, folded.get(identity).sort(compareStrings).join(";")),
+    );
+}
+
+/**
+ * Captures the platform-managed overlay a migration replay cannot be trusted
+ * to own alone: the auth hook trigger, the realtime authorization policies,
+ * the realtime publication membership, installed extensions, storage buckets,
+ * and the schema and default ACLs of the application schemas. Replacement
+ * evidence compares this overlay between two independent replays, so a
+ * platform difference the migration files cannot carry still fails.
+ *
+ * @param {pg.Client} client connected pg client
+ * @returns {Promise<CatalogEntry[]>}
+ */
+export async function captureManagedOverlay(client) {
+  const entries = [];
+
+  const triggersResult = await client.query(
+    `select t.tgname, pg_get_triggerdef(t.oid) as triggerdef
+       from pg_trigger t
+       join pg_class c on c.oid = t.tgrelid
+       join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname = 'auth' and c.relname = 'users' and not t.tgisinternal
+      order by t.tgname`,
+  );
+  for (const row of triggersResult.rows) {
+    entries.push(catalogEntry("trigger", `auth.users.${row.tgname}`, row.triggerdef));
+  }
+
+  const policiesResult = await client.query(
+    `select p.polname, p.polpermissive, p.polcmd,
+            coalesce((select string_agg(case when r.oid = 0 then 'PUBLIC' else r.rolname end, ',' order by r.rolname)
+                       from pg_roles r where r.oid = any(p.polroles)), 'PUBLIC') as roles,
+            pg_get_expr(p.polqual, p.polrelid) as qual,
+            pg_get_expr(p.polwithcheck, p.polrelid) as with_check
+       from pg_policy p
+       join pg_class c on c.oid = p.polrelid
+       join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname = 'realtime' and c.relname = 'messages'
+      order by p.polname`,
+  );
+  for (const row of policiesResult.rows) {
     entries.push(
-      catalogEntry("defaultAcl", identity, defaultAclRows.get(identity).sort(compareStrings).join(";")),
+      catalogEntry(
+        "policy",
+        `realtime.messages.${row.polname}`,
+        `${row.polpermissive}|${row.polcmd}|${row.roles}|${row.qual ?? "NULL"}|${row.with_check ?? "NULL"}`,
+      ),
     );
   }
 
-  return { postgresMajor: await serverMajor(client), entries: sortCatalogEntries(entries) };
+  const publicationResult = await client.query(
+    `select n.nspname as schema_name, c.relname as table_name
+       from pg_publication_rel pr
+       join pg_publication pub on pub.oid = pr.prpubid
+       join pg_class c on c.oid = pr.prrelid
+       join pg_namespace n on n.oid = c.relnamespace
+      where pub.pubname = 'supabase_realtime'
+      order by n.nspname, c.relname`,
+  );
+  for (const row of publicationResult.rows) {
+    entries.push(
+      catalogEntry("publication", `supabase_realtime:${row.schema_name}.${row.table_name}`, "member"),
+    );
+  }
+
+  const extensionsResult = await client.query(
+    `select e.extname, n.nspname as schema_name
+       from pg_extension e
+       join pg_namespace n on n.oid = e.extnamespace
+      order by e.extname`,
+  );
+  for (const row of extensionsResult.rows) {
+    entries.push(catalogEntry("extension", row.extname, row.schema_name));
+  }
+
+  const bucketsResult = await client.query(
+    `select b.id, b.public, b.file_size_limit::text as file_size_limit,
+            coalesce(array_to_string(b.allowed_mime_types, ','), '') as mimes
+       from storage.buckets b
+      order by b.id`,
+  );
+  for (const row of bucketsResult.rows) {
+    entries.push(
+      catalogEntry("bucket", row.id, `${row.public}|${row.file_size_limit ?? "NULL"}|${row.mimes}`),
+    );
+  }
+
+  const schemaAclsResult = await client.query(
+    `select nspname, coalesce(array_to_string(nspacl, ','), 'NULL') as acl
+       from pg_namespace
+      where nspname = any($1)
+      order by nspname`,
+    [APPLICATION_SCHEMAS],
+  );
+  for (const row of schemaAclsResult.rows) {
+    entries.push(catalogEntry("schemaAcl", row.nspname, row.acl));
+  }
+
+  const defaultAclsResult = await client.query(
+    `select pg_get_userbyid(d.defaclrole) as role_name,
+            n.nspname as schema_name, d.defaclobjtype as defacltype,
+            case when a.grantee = 0 then 'PUBLIC' else pg_get_userbyid(a.grantee) end as grantee,
+            a.privilege_type
+       from pg_default_acl d
+       join pg_namespace n on n.oid = d.defaclnamespace
+      cross join lateral aclexplode(d.defaclacl) as a
+      where n.nspname = any($1)`,
+    [APPLICATION_SCHEMAS],
+  );
+  entries.push(...defaultAclEntries(defaultAclsResult.rows));
+
+  return sortCatalogEntries(entries);
 }
 
 async function classifyDirectLookup(client, handle) {
@@ -637,6 +783,26 @@ export function compareApplicationCatalogs(expected, actual) {
     if (!expectedByKey.has(key)) failures.push(`${entry.kind}: extra ${entry.identity}`);
   }
   return failures.sort(compareStrings);
+}
+
+/**
+ * Full replacement parity verdict for one independently replayed base side
+ * against one independently replayed head side: the application catalogs
+ * must be completely equal, and so must the platform-managed overlays: a
+ * replacement head redefines the whole history, so any difference is drift.
+ *
+ * @param {{catalog: ApplicationCatalog, overlay: CatalogEntry[]}} base
+ * @param {{catalog: ApplicationCatalog, overlay: CatalogEntry[]}} head
+ * @returns {string[]} one message per failure, empty on parity
+ */
+export function compareReplacementEvidence(base, head) {
+  return [
+    ...compareApplicationCatalogs(base.catalog, head.catalog),
+    ...compareApplicationCatalogs(
+      { postgresMajor: base.catalog.postgresMajor, entries: base.overlay },
+      { postgresMajor: head.catalog.postgresMajor, entries: head.overlay },
+    ),
+  ].sort(compareStrings);
 }
 
 /** @param {FixtureActor} actor */
@@ -1522,6 +1688,82 @@ function isolateProjectConfig(config, projectId) {
 }
 
 /**
+ * Builds one replacement side on its own: full replay of that ref's chain in
+ * a throwaway project, then the application catalog and the managed overlay.
+ * A side built without --keep is stopped and deleted before the next side
+ * starts, so the two replays never share a server, a port, or a database,
+ * and neither ever touches a project the caller did not create here.
+ */
+async function buildReplacementSide(bin, { ref, files, role, expectedMajor, keep, artifactDirectory, cwd }) {
+  const config = await gitOut(["cat-file", "blob", `${ref}:${CONFIG_PATH}`], cwd);
+  const projectDir = await mkdtemp(join(tmpdir(), `verify-migrations-replacement-${role}-`));
+  try {
+    const migrationsDir = join(projectDir, "supabase", "migrations");
+    await mkdir(migrationsDir, { recursive: true });
+    await writeFile(
+      join(projectDir, "supabase", "config.toml"),
+      isolateProjectConfig(config, `verify-replacement-${role}-${basename(projectDir).slice(-6)}`),
+    );
+    await writeMigrationBlobs(ref, files, migrationsDir, cwd);
+    await startProject(bin, projectDir);
+    const env = await readProjectEnv(bin, projectDir);
+    const database = new pg.Client({ connectionString: env.db_url });
+    await database.connect();
+    try {
+      if (expectedMajor !== null) {
+        const actualServerMajor = await serverMajor(database);
+        if (actualServerMajor !== expectedMajor) {
+          throw new Error(
+            `the replacement ${role} server runs PostgreSQL ${actualServerMajor} but the ref declares ${expectedMajor}; a major version change needs its own tested toolchain PR`,
+          );
+        }
+      }
+      return {
+        catalog: await captureApplicationCatalog(database),
+        overlay: await captureManagedOverlay(database),
+      };
+    } finally {
+      await database.end();
+    }
+  } finally {
+    if (keep) {
+      await writeFile(join(artifactDirectory, `project-dir-replacement-${role}.txt`), `${projectDir}\n`);
+    } else {
+      await run(bin, ["stop", "--no-backup"], { cwd: projectDir }).catch((error) => {
+        console.error(`verify-migrations: supabase stop failed: ${error.message}`);
+      });
+      await rm(projectDir, { recursive: true, force: true });
+    }
+  }
+}
+
+/**
+ * Runs the replacement evidence end to end and writes per-side catalog and
+ * overlay artifacts.
+ */
+async function runReplacementVerification({ bin, baseRef, headRef, baseFiles, headFiles, baseMajor, headMajor, artifactDirectory, keep, cwd }) {
+  const base = await buildReplacementSide(bin, {
+    ref: baseRef, files: baseFiles, role: "base", expectedMajor: baseMajor, keep: false, artifactDirectory, cwd,
+  });
+  const head = await buildReplacementSide(bin, {
+    ref: headRef, files: headFiles, role: "head", expectedMajor: headMajor, keep, artifactDirectory, cwd,
+  });
+  for (const [role, side] of [["base", base], ["head", head]]) {
+    await writeFile(
+      join(artifactDirectory, `catalog-replacement-${role}.json`),
+      `${JSON.stringify({ postgresMajor: side.catalog.postgresMajor, entries: side.catalog.entries }, null, 2)}\n`,
+    );
+    await writeFile(
+      join(artifactDirectory, `overlay-replacement-${role}.json`),
+      `${JSON.stringify({ postgresMajor: side.catalog.postgresMajor, entries: side.overlay }, null, 2)}\n`,
+    );
+  }
+  const failures = compareReplacementEvidence(base, head);
+  if (failures.length > 0) throw new Error(failures.join("\n"));
+  return { ...head.catalog, overlay: head.overlay };
+}
+
+/**
  * Builds one epoch side on its own: full replay of that ref's chain in a
  * throwaway project, the shared fixture scenario, normalized observations,
  * evidence, and the application catalog.
@@ -1680,13 +1922,14 @@ function buildFixtureContext(env, database) {
  *
  * @param {VerificationOptions} options
  *   cwd scopes git operations and defaults to the process working directory
- * @returns {Promise<ApplicationCatalog & {observations?: Array<{label: string, value: unknown}>}>}
+ * @returns {Promise<ApplicationCatalog & {observations?: Array<{label: string, value: unknown}>, overlay?: CatalogEntry[], replacementSkipped?: boolean}>}
+ *   replacementSkipped marks the append-only pair that never replays
  * @throws {Error} with every accumulated failure message
  */
 export async function verifyMigrations(options) {
   const { baseRef, headRef, mode, artifactDirectory, keep = false, trustedMainRef } = options;
   const cwd = options.cwd ?? process.cwd();
-  if (mode !== "fresh" && mode !== "upgrade" && mode !== "epoch") {
+  if (mode !== "fresh" && mode !== "upgrade" && mode !== "epoch" && mode !== "replacement") {
     throw new Error(`unknown mode: ${String(mode)}`);
   }
   if (!baseRef) throw new Error("a --base revision is required");
@@ -1700,6 +1943,12 @@ export async function verifyMigrations(options) {
 
   const baseFiles = await readMigrationFiles(baseRef, { cwd });
   const headFiles = await readMigrationFiles(headRef, { cwd });
+  if (mode === "replacement" && replacementScope(baseFiles, headFiles) === "append-only") {
+    return { replacementSkipped: true };
+  }
+  // `fresh` and `replacement` are evidence only: the append-only rules and
+  // the reset pin belong to scripts/check-migration-history.mjs, which reads
+  // them only from trusted main.
   // A reset disconnects base from head on purpose, so append-only rules
   // cannot judge that one pair; it authorizes against the reviewed manifest
   // in immutable trusted main instead, never against a manifest the reset PR
@@ -1707,16 +1956,19 @@ export async function verifyMigrations(options) {
   // already carries the new epoch is an ordinary extension, so the
   // append-only rules still apply to it.
   const manifest =
-    mode === "epoch" || trustedMainRef !== undefined
+    mode === "epoch" || (mode === "upgrade" && trustedMainRef !== undefined)
       ? readTrustedResetManifest(trustedMainRef, { cwd })
       : null;
   const baseMap = new Map(
     baseFiles.map((file) => [file.path, { blob: file.blobOid, mode: file.mode }]),
   );
   const resetTransition = manifest !== null && !carriesEpoch(baseMap, manifest.new);
-  const failures = resetTransition
-    ? epochAuthorizationFailures(manifest, baseFiles, headFiles)
-    : validateMigrationHistory(baseFiles, headFiles);
+  const failures =
+    mode === "fresh" || mode === "replacement"
+      ? []
+      : resetTransition
+        ? epochAuthorizationFailures(manifest, baseFiles, headFiles)
+        : validateMigrationHistory(baseFiles, headFiles);
   const baseMajor = await postgresMajor(baseRef, { cwd });
   const headMajor = await postgresMajor(headRef, { cwd });
   if (baseMajor !== null && headMajor !== null && baseMajor !== headMajor) {
@@ -1726,6 +1978,14 @@ export async function verifyMigrations(options) {
   }
   if (failures.length > 0) throw new Error(failures.join("\n"));
   bin = await pinnedSupabaseCli();
+
+  if (mode === "replacement") {
+    await mkdir(artifactDirectory, { recursive: true });
+    return runReplacementVerification({
+      bin, baseRef, headRef, baseFiles, headFiles, baseMajor, headMajor,
+      artifactDirectory, keep, cwd,
+    });
+  }
 
   if (mode === "epoch") {
     bin = await pinnedSupabaseCli();
@@ -1770,6 +2030,11 @@ export async function verifyMigrations(options) {
       let catalog;
       if (mode === "fresh") {
         catalog = await captureApplicationCatalog(database);
+        const overlay = await captureManagedOverlay(database);
+        await writeFile(
+          join(artifactDirectory, "overlay.json"),
+          `${JSON.stringify({ postgresMajor: catalog.postgresMajor, entries: overlay }, null, 2)}\n`,
+        );
       } else {
         const context = buildFixtureContext(env, database);
         const seed = await seedVerificationFixture(context);
@@ -1813,6 +2078,7 @@ const USAGE = `usage:
   node scripts/verify-migrations.mjs fresh   --base <ref> --head <ref> --artifacts <dir> [--keep]
   node scripts/verify-migrations.mjs upgrade --base <ref> --head <ref> --artifacts <dir> [--keep]
   node scripts/verify-migrations.mjs epoch   --base <ref> --head <ref> --trusted-main <ref> --artifacts <dir> [--keep]
+  node scripts/verify-migrations.mjs replacement --base <ref> --head <ref> --artifacts <dir> [--keep]
   node scripts/verify-migrations.mjs compare --expected <catalog.json> --actual <catalog.json>`;
 
 function parseArgs(argv, valueFlags, booleanFlags) {
@@ -1861,7 +2127,7 @@ async function readCatalogFile(path) {
  */
 async function main(argv) {
   const [mode, ...rest] = argv;
-  if (mode !== "fresh" && mode !== "upgrade" && mode !== "epoch" && mode !== "compare") {
+  if (mode !== "fresh" && mode !== "upgrade" && mode !== "epoch" && mode !== "replacement" && mode !== "compare") {
     console.error(USAGE);
     for (const line of [mode ? `unknown mode: ${mode}` : "missing mode"]) {
       console.error(`::error::${line}`);
@@ -1894,7 +2160,7 @@ async function main(argv) {
     const trustedMainRef = flags.get("trusted-main");
     const artifactDirectory = flags.get("artifacts");
     if (!baseRef || !headRef || !artifactDirectory) {
-      throw new Error("fresh, upgrade, and epoch require --base, --head, and --artifacts");
+      throw new Error("fresh, upgrade, epoch, and replacement require --base, --head, and --artifacts");
     }
     if (mode === "epoch") {
       const extension = await epochExtensionFailures({
@@ -1912,7 +2178,7 @@ async function main(argv) {
       }
     }
     const artifacts = resolve(artifactDirectory);
-    await verifyMigrations({
+    const result = await verifyMigrations({
       baseRef,
       headRef,
       trustedMainRef,
@@ -1920,6 +2186,10 @@ async function main(argv) {
       artifactDirectory: artifacts,
       keep: flags.has("keep"),
     });
+    if (result?.replacementSkipped === true) {
+      console.log("OK: not a replacement; head keeps every base migration file");
+      return 0;
+    }
     console.log(`OK: ${mode} verification passed; artifacts in ${artifacts}`);
     return 0;
   } catch (error) {
