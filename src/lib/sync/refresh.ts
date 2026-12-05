@@ -36,11 +36,8 @@ let pendingHostedRooms: Promise<void> | null = null;
 let inFlightMyOpenRooms: Promise<void> | null = null;
 let pendingMyOpenRooms: Promise<void> | null = null;
 
-
 export function invalidateSyncReads(): void {
   invalidateReadAttempts();
-
-
   inFlightOpenRooms.clear();
   inFlightHostedRooms = null;
   pendingHostedRooms = null;

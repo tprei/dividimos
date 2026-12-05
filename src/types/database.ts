@@ -428,7 +428,6 @@ export type Database = {
         Row: {
           client_id: string
           commitment: string | null
-          content: string | null
           created_at: string
           ct: string | null
           epoch: number | null
@@ -442,7 +441,6 @@ export type Database = {
         Insert: {
           client_id: string
           commitment?: string | null
-          content?: string | null
           created_at?: string
           ct?: string | null
           epoch?: number | null
@@ -456,7 +454,6 @@ export type Database = {
         Update: {
           client_id?: string
           commitment?: string | null
-          content?: string | null
           created_at?: string
           ct?: string | null
           epoch?: number | null
@@ -2972,12 +2969,6 @@ export type Database = {
         }
         Returns: Json
       }
-      ledger_chat_message_json: {
-        Args: {
-          p_message_id: string
-        }
-        Returns: Json
-      }
       ledger_event_json: {
         Args: {
           p_event_id: number
@@ -3178,48 +3169,28 @@ export type Database = {
         }
         Returns: Json
       }
-      report_content:
-        | {
-            Args: {
-              p_reporter_id: string
-              p_target_user_id: string
-              p_reason: string
-              p_message_id: string
-              p_details: string
-              p_message_snapshot: string
-              p_commitment: string
-              p_ct_digest: string
-            }
-            Returns: {
-              report_id: string
-              reason: Database["public"]["Enums"]["report_reason"]
-              details: string
-              message_snapshot: string
-              notified_at: string
-              reporter_handle: string
-              target_handle: string
-              group_id: string
-            }[]
-          }
-        | {
-            Args: {
-              p_reporter_id: string
-              p_target_user_id: string
-              p_reason: string
-              p_message_id?: string
-              p_details?: string
-            }
-            Returns: {
-              report_id: string
-              reason: Database["public"]["Enums"]["report_reason"]
-              details: string
-              message_snapshot: string
-              notified_at: string
-              reporter_handle: string
-              target_handle: string
-              group_name: string
-            }[]
-          }
+      report_content: {
+        Args: {
+          p_reporter_id: string
+          p_target_user_id: string
+          p_reason: string
+          p_message_id: string
+          p_details: string
+          p_message_snapshot: string
+          p_commitment: string
+          p_ct_digest: string
+        }
+        Returns: {
+          report_id: string
+          reason: Database["public"]["Enums"]["report_reason"]
+          details: string
+          message_snapshot: string
+          notified_at: string
+          reporter_handle: string
+          target_handle: string
+          group_id: string
+        }[]
+      }
       reserve_group_id: {
         Args: {
           p_group_id: string
@@ -3361,27 +3332,18 @@ export type Database = {
         }
         Returns: Json
       }
-      send_message:
-        | {
-            Args: {
-              p_client_id: string
-              p_group_id: string
-              p_content: string
-            }
-            Returns: Json
-          }
-        | {
-            Args: {
-              p_client_id: string
-              p_group_id: string
-              p_epoch: number
-              p_sender_generation: number
-              p_ct: string
-              p_commitment: string
-              p_signature: string
-            }
-            Returns: Json
-          }
+      send_message: {
+        Args: {
+          p_client_id: string
+          p_group_id: string
+          p_epoch: number
+          p_sender_generation: number
+          p_ct: string
+          p_commitment: string
+          p_signature: string
+        }
+        Returns: Json
+      }
       send_nudge: {
         Args: {
           p_group_id: string

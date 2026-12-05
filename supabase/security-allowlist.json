@@ -86,6 +86,11 @@
       "authenticated": false,
       "note": "Internal helper; called only inside SECURITY DEFINER RPCs."
     },
+    "public.assert_live_device_session(p_user_id uuid)": {
+      "anon": false,
+      "authenticated": false,
+      "note": "Internal helper; called only inside SECURITY DEFINER RPCs."
+    },
     "public.assert_member_or_invited(p_group_id uuid, p_user_id uuid)": {
       "anon": false,
       "authenticated": false,
@@ -116,12 +121,32 @@
       "authenticated": false,
       "note": "Internal broadcast helper; called only inside ledger RPCs."
     },
+    "public.cancel_vendor_charge(p_charge_id uuid)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC; membership and authorization are checked inside the function."
+    },
+    "public.broadcast_user_event(p_user_id uuid, p_event text, p_payload jsonb)": {
+      "anon": false,
+      "authenticated": false,
+      "note": "Internal key-directory helper; called only inside SECURITY DEFINER RPCs."
+    },
     "public.cancel_assignment_room(p_room_id uuid, p_expected_revision bigint)": {
       "anon": false,
       "authenticated": true,
       "note": "Authenticated host-only RPC; cancels an open room and revokes its capabilities."
     },
-    "public.cancel_vendor_charge(p_charge_id uuid)": {
+    "public.cancel_device_approval(p_request_id uuid)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Requester abandons own open device approval request; closes it and drops the sealed copy."
+    },
+    "public.cancel_vendor_charge(p_charge_id uuid, p_wire_version smallint)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC; membership and authorization are checked inside the function."
+    },
+    "public.confirm_vendor_charge(p_charge_id uuid)": {
       "anon": false,
       "authenticated": true,
       "note": "Authenticated RPC; membership and authorization are checked inside the function."
@@ -146,7 +171,22 @@
       "authenticated": true,
       "note": "Authenticated host-only RPC; closes a fully claimed room at the expected room revision."
     },
-    "public.confirm_vendor_charge(p_charge_id uuid)": {
+    "public.consume_device_approval(p_request_id uuid)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC; membership and authorization are checked inside the function."
+    },
+    "public.confirm_vendor_charge(p_charge_id uuid, p_wire_version smallint)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC; membership and authorization are checked inside the function."
+    },
+    "public.create_keyed_assignment_room(p_room_id uuid, p_group_target jsonb, p_header_ct bytea, p_summary_ct bytea, p_items jsonb, p_participants jsonb, p_join_token text, p_room_owner_key_ct bytea, p_group_room_key jsonb)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated host RPC; sealed draft, participant capsules, and opaque key wraps are stored in one transaction."
+    },
+    "public.create_device_approval_request(p_device_label text, p_commitment bytea)": {
       "anon": false,
       "authenticated": true,
       "note": "Authenticated RPC; membership and authorization are checked inside the function."
@@ -171,7 +211,22 @@
       "authenticated": true,
       "note": "Authenticated RPC; membership and authorization are checked inside the function."
     },
+    "public.decline_device_approval(p_request_id uuid)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Approver declines own open device approval request; closes it and drops the sealed copy."
+    },
     "public.decline_invitation(p_group_id uuid)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC; membership and authorization are checked inside the function."
+    },
+    "public.get_group_avatar(p_group_id uuid)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated membership-checked group avatar read."
+    },
+    "public.discard_my_wraps(p_group_id uuid)": {
       "anon": false,
       "authenticated": true,
       "note": "Authenticated RPC; membership and authorization are checked inside the function."
@@ -186,10 +241,20 @@
       "authenticated": false,
       "note": "Service-role account anonymization after the all-groups balance guard."
     },
+    "public.delete_account_key_backup(p_id uuid)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC; membership and authorization are checked inside the function."
+    },
     "public.erase_chat_message(p_message_id uuid)": {
       "anon": false,
       "authenticated": false,
       "note": "Service-role moderation and account-deletion erasure; preserves chat identity and ordering."
+    },
+    "public.get_vendor_charges(p_before_created_at timestamp with time zone, p_before_id uuid, p_limit integer)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC; membership and authorization are checked inside the function."
     },
     "public.erase_chat_message_content(p_message_id uuid)": {
       "anon": false,
@@ -201,10 +266,35 @@
       "authenticated": false,
       "note": "Service-role account-erasure helper; clears sealed participant identity on deletion."
     },
+    "public.emit_ledger_event(p_group_id uuid, p_kind event_kind, p_actor uuid, p_subject_user_id uuid, p_payload jsonb)": {
+      "anon": false,
+      "authenticated": false,
+      "note": "Internal helper; called only inside SECURITY DEFINER RPCs."
+    },
+    "public.enter_group_assignment_room(p_room_id uuid, p_member_token text, p_participant_id uuid, p_person_ct bytea)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated membership RPC; admits an accepted group member by membership with a sealed person capsule and stores only the member token digest."
+    },
     "public.enforce_assignment_room_immutability()": {
       "anon": false,
       "authenticated": false,
       "note": "Table trigger that rejects changes to reviewed room inputs, immutable ordinals, and host removal."
+    },
+    "public.fulfill_device_approval(p_request_id uuid, p_sealed_bundle bytea, p_account_generation integer)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC; membership and authorization are checked inside the function."
+    },
+    "public.fulfill_reshare(p_group_id uuid, p_user_id uuid, p_generation integer, p_wraps jsonb)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC; membership and authorization are checked inside the function."
+    },
+    "public.get_account_keys(p_user_ids uuid[])": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated public-key directory; includes historical authors of sealed chat visible in an accepted group."
     },
     "public.get_assignment_room(p_room_id uuid, p_member_token text)": {
       "anon": true,
@@ -221,10 +311,25 @@
       "authenticated": true,
       "note": "Returns the first bill capsule only to the room host while accepted in the expense group; the host needs its slot mapping when signing later versions."
     },
-    "public.get_group_avatar(p_group_id uuid)": {
+    "public.get_device_approval(p_request_id uuid)": {
       "anon": false,
       "authenticated": true,
-      "note": "Authenticated membership-checked group avatar read."
+      "note": "Authenticated RPC; membership and authorization are checked inside the function."
+    },
+    "public.get_group_profile_photo(p_group_id uuid, p_photo_id uuid)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated membership-checked read of one sealed group photo; the server returns ciphertext only."
+    },
+    "public.get_group_keyring_state(p_group_id uuid)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC; membership and authorization are checked inside the function."
+    },
+    "public.get_my_keyring_state()": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC; membership and authorization are checked inside the function."
     },
     "public.get_my_profile()": {
       "anon": false,
@@ -251,11 +356,6 @@
       "authenticated": true,
       "note": "Authenticated RPC; membership and authorization are checked inside the function."
     },
-    "public.get_vendor_charges(p_before_created_at timestamp with time zone, p_before_id uuid, p_limit integer)": {
-      "anon": false,
-      "authenticated": true,
-      "note": "Authenticated RPC; membership and authorization are checked inside the function."
-    },
     "public.handle_new_user()": {
       "anon": false,
       "authenticated": false,
@@ -271,6 +371,11 @@
       "authenticated": false,
       "note": "Internal helper; called only inside SECURITY DEFINER RPCs."
     },
+    "public.preview_invite_link(p_token text)": {
+      "anon": true,
+      "authenticated": true,
+      "note": "Anonymous token endpoint (invite/claim preview); the unguessable token is the authorization."
+    },
     "public.is_member_or_invited(p_group_id uuid, p_user_id uuid)": {
       "anon": false,
       "authenticated": false,
@@ -280,6 +385,11 @@
       "anon": false,
       "authenticated": false,
       "note": "Internal immutable check; called only inside profile RPCs and the auth trigger."
+    },
+    "public.record_vendor_charge(p_amount_cents integer, p_description text)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC; membership and authorization are checked inside the function."
     },
     "public.join_assignment_room(p_room_id uuid, p_join_token text, p_member_token text, p_participant_id uuid, p_person_ct bytea)": {
       "anon": true,
@@ -300,6 +410,21 @@
       "anon": false,
       "authenticated": true,
       "note": "Authenticated membership RPC; lists the group's open existing-target rooms with host profiles only."
+    },
+    "public.list_account_key_backups()": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC; membership and authorization are checked inside the function."
+    },
+    "public.list_device_approval_requests()": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC; membership and authorization are checked inside the function."
+    },
+    "public.list_my_devices()": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated caller-owned device list read."
     },
     "public.list_hosted_assignment_rooms()": {
       "anon": false,
@@ -326,6 +451,11 @@
       "authenticated": false,
       "note": "Internal sealed message and tombstone serializer for authorized chat RPCs."
     },
+    "public.set_group_avatar(p_group_id uuid, p_actor_id uuid, p_emoji text, p_photo_id uuid)": {
+      "anon": false,
+      "authenticated": false,
+      "note": "Service-role-only mutation; the route checks membership before calling it."
+    },
     "public.sealed_vendor_charge_json(p_charge vendor_charges)": {
       "anon": false,
       "authenticated": false,
@@ -335,11 +465,6 @@
       "anon": false,
       "authenticated": false,
       "note": "Private event-payload serializer for announce_assignment_room; emits only roomId."
-    },
-    "public.ledger_chat_message_json(p_message_id uuid)": {
-      "anon": false,
-      "authenticated": false,
-      "note": "Internal serializer; reachable only through membership-checked read RPCs."
     },
     "public.ledger_event_json(p_event_id bigint)": {
       "anon": false,
@@ -376,7 +501,7 @@
       "authenticated": false,
       "note": "Service-role Telegram delivery receipt; browsers cannot acknowledge reports."
     },
-    "public.preview_invite_link(p_token text)": {
+    "public.preview_invite_link(p_token text, p_preview_version smallint)": {
       "anon": true,
       "authenticated": true,
       "note": "Anonymous token endpoint (invite/claim preview); the unguessable token is the authorization."
@@ -387,11 +512,6 @@
       "note": "Internal erasure helper; removes replayable fanout rows erased by erase_chat_message."
     },
     "public.record_vendor_charge(p_charge_id uuid, p_account_generation integer, p_ct bytea)": {
-      "anon": false,
-      "authenticated": true,
-      "note": "Authenticated RPC; membership and authorization are checked inside the function."
-    },
-    "public.record_vendor_charge(p_amount_cents integer, p_description text)": {
       "anon": false,
       "authenticated": true,
       "note": "Authenticated RPC; membership and authorization are checked inside the function."
@@ -426,25 +546,35 @@
       "authenticated": false,
       "note": "Internal helper; called only from the SECURITY DEFINER creators create_group and get_or_create_dm."
     },
-    "public.report_content(p_reporter_id uuid, p_target_user_id uuid, p_reason text, p_message_id uuid, p_details text)": {
-      "anon": false,
-      "authenticated": false,
-      "note": "Service-role report creation after session authentication and rate limiting in the API route."
-    },
     "public.resolve_report(p_report_id uuid, p_status text, p_note text)": {
       "anon": false,
       "authenticated": false,
       "note": "Service-role operator resolution from the Supabase dashboard."
+    },
+    "public.respond_device_approval(p_request_id uuid, p_approver_nonce bytea)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC; membership and authorization are checked inside the function."
     },
     "public.rotate_assignment_room_join(p_room_id uuid, p_join_token text)": {
       "anon": false,
       "authenticated": true,
       "note": "Authenticated host-only RPC; rotates the room join credential while the room is open."
     },
-    "public.send_message(p_client_id uuid, p_group_id uuid, p_content text)": {
+    "public.reveal_device_approval(p_request_id uuid, p_ephemeral_public_key bytea, p_requester_nonce bytea)": {
       "anon": false,
       "authenticated": true,
       "note": "Authenticated RPC; membership and authorization are checked inside the function."
+    },
+    "public.revoke_device(p_device_id uuid, p_identity_public_key bytea, p_encryption_public_key bytea, p_endorsement bytea, p_expected_generation integer)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC; device ownership and the expected active key generation are checked inside the function."
+    },
+    "public.send_message(p_client_id uuid, p_group_id uuid, p_epoch integer, p_sender_generation integer, p_ct bytea, p_commitment bytea, p_signature bytea)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated sealed chat writer; membership, epoch and account generation are checked under the group lock."
     },
     "public.send_nudge(p_group_id uuid, p_user_id uuid)": {
       "anon": false,
@@ -466,15 +596,15 @@
       "authenticated": true,
       "note": "Authenticated RPC storing the sealed group profile photo; membership, the expected profile revision, and the current epoch are checked inside the function."
     },
-    "public.set_group_avatar(p_group_id uuid, p_actor_id uuid, p_emoji text, p_photo_id uuid)": {
-      "anon": false,
-      "authenticated": false,
-      "note": "Service-role-only mutation; the route checks membership before calling it."
-    },
     "public.set_updated_at()": {
       "anon": false,
       "authenticated": false,
       "note": "Table trigger; no client execution path."
+    },
+    "public.touch_device(p_device_id uuid)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC; membership and authorization are checked inside the function."
     },
     "public.unblock_user(p_user_id uuid)": {
       "anon": false,
@@ -486,240 +616,50 @@
       "authenticated": true,
       "note": "Authenticated RPC; membership and authorization are checked inside the function."
     },
-    "public.unarchive_group(p_group_id uuid)": {
-      "anon": false,
-      "authenticated": true,
-      "note": "Authenticated RPC; member clears own archived flag."
-    },
-    "public.store_apple_credential(p_user_id uuid, p_apple_subject text, p_refresh_token_encrypted text)": {
-      "anon": false,
-      "authenticated": false,
-      "note": "Service-role only; the API route derives the caller id from verified claims and the subject from Apple's signed id_token."
-    },
-    "public.read_apple_credential_for_revocation(p_user_id uuid)": {
-      "anon": false,
-      "authenticated": false,
-      "note": "Service-role only; feeds the deletion route's Apple token revocation and deliberately reads tombstoned profiles."
-    },
-    "public.delete_apple_credential(p_user_id uuid)": {
-      "anon": false,
-      "authenticated": false,
-      "note": "Service-role only; the deletion route drops the row only after Apple confirmed the revocation."
-    },
-    "public.broadcast_user_event(p_user_id uuid, p_event text, p_payload jsonb)": {
-      "anon": false,
-      "authenticated": false,
-      "note": "Internal key-directory helper; called only inside SECURITY DEFINER RPCs."
-    },
-    "public.assert_live_device_session(p_user_id uuid)": {
-      "anon": false,
-      "authenticated": false,
-      "note": "Internal helper; called only inside SECURITY DEFINER RPCs."
-    },
-    "public.register_account_keys(p_identity_public_key bytea, p_encryption_public_key bytea, p_endorsement bytea, p_device_label text)": {
-      "anon": false,
-      "authenticated": true,
-      "note": "Authenticated RPC; membership and authorization are checked inside the function."
-    },
-    "public.assert_dm_open(p_group_id uuid)": {
-      "anon": false,
-      "authenticated": false,
-      "note": "Internal guard raising dm_closed for new writes into a declined DM; only the write definers call it."
-    },
-    "public.flag_group_keyring_rotation(p_group_id uuid)": {
-      "anon": false,
-      "authenticated": false,
-      "note": "Internal helper; departures call it to require a new epoch."
-    },
-    "public.list_my_devices()": {
-      "anon": false,
-      "authenticated": true,
-      "note": "Authenticated caller-owned device list read."
-    },
-    "public.register_device(p_label text)": {
-      "anon": false,
-      "authenticated": true,
-      "note": "Authenticated RPC; membership and authorization are checked inside the function."
-    },
-    "public.revoke_device(p_device_id uuid, p_identity_public_key bytea, p_encryption_public_key bytea, p_endorsement bytea, p_expected_generation integer)": {
-      "anon": false,
-      "authenticated": true,
-      "note": "Authenticated RPC; device ownership and the expected active key generation are checked inside the function."
-    },
-    "public.send_message(p_client_id uuid, p_group_id uuid, p_epoch integer, p_sender_generation integer, p_ct bytea, p_commitment bytea, p_signature bytea)": {
-      "anon": false,
-      "authenticated": true,
-      "note": "Authenticated sealed chat writer; membership, epoch and account generation are checked under the group lock."
-    },
-    "public.touch_device(p_device_id uuid)": {
-      "anon": false,
-      "authenticated": true,
-      "note": "Authenticated RPC; membership and authorization are checked inside the function."
-    },
-    "public.get_account_keys(p_user_ids uuid[])": {
-      "anon": false,
-      "authenticated": true,
-      "note": "Authenticated public-key directory; includes historical authors of sealed chat visible in an accepted group."
-    },
-    "public.assert_epoch_proof_creator(p_actor uuid, p_commitment bytea, p_signature bytea, p_creator_generation integer)": {
-      "anon": false,
-      "authenticated": false,
-      "note": "Internal helper; checks the creator's active key generation before a committed epoch is stored."
-    },
-    "public.assert_keyring_wraps_complete(p_group_id uuid, p_epoch integer, p_wraps jsonb)": {
-      "anon": false,
-      "authenticated": false,
-      "note": "Internal helper; called only inside SECURITY DEFINER membership RPCs."
-    },
-    "public.create_group(p_group_id uuid, p_profile_ct bytea, p_member_ids uuid[], p_wraps jsonb, p_commitment bytea, p_signature bytea, p_creator_generation integer)": {
-      "anon": false,
-      "authenticated": true,
-      "note": "Authenticated RPC creating a group with its sealed profile, its epoch-1 keyring, and a committed epoch proof; wrap completeness and the creator's key generation are checked inside the function."
-    },
-    "public.get_or_create_dm(p_user_id uuid, p_wraps jsonb, p_group_id uuid, p_commitment bytea, p_signature bytea, p_creator_generation integer)": {
-      "anon": false,
-      "authenticated": true,
-      "note": "Authenticated RPC creating a direct message with its epoch-1 keyring and committed epoch proof; an existing direct message ignores the wraps and proof."
-    },
-    "public.initialize_group_keyring(p_group_id uuid, p_wraps jsonb, p_commitment bytea, p_signature bytea, p_creator_generation integer)": {
-      "anon": false,
-      "authenticated": true,
-      "note": "Authenticated RPC creating the group's epoch-1 keyring with its committed epoch proof; wrap completeness and the creator's key generation are checked inside the function."
-    },
-    "public.store_keyring_wraps(p_group_id uuid, p_actor uuid, p_wraps jsonb)": {
-      "anon": false,
-      "authenticated": false,
-      "note": "Service-role-only wrap writer; caller-facing RPCs enforce who may deliver which wraps."
-    },
     "public.upload_self_wraps(p_group_id uuid, p_wraps jsonb)": {
       "anon": false,
       "authenticated": true,
       "note": "Authenticated RPC; membership and authorization are checked inside the function."
     },
-    "public.rotate_group_epoch(p_group_id uuid, p_expected_epoch integer, p_wraps jsonb, p_commitment bytea, p_signature bytea, p_creator_generation integer)": {
+    "public.unarchive_group(p_group_id uuid)": {
       "anon": false,
       "authenticated": true,
-      "note": "Authenticated RPC rotating the group keyring with its committed epoch proof; epoch, the pending rotation flag, wrap completeness, and the creator's key generation are checked inside the function."
-    },
-    "public.get_group_keyring_state(p_group_id uuid)": {
-      "anon": false,
-      "authenticated": true,
-      "note": "Authenticated RPC; membership and authorization are checked inside the function."
-    },
-    "public.get_my_keyring_state()": {
-      "anon": false,
-      "authenticated": true,
-      "note": "Authenticated RPC; membership and authorization are checked inside the function."
-    },
-    "public.discard_my_wraps(p_group_id uuid)": {
-      "anon": false,
-      "authenticated": true,
-      "note": "Authenticated RPC; membership and authorization are checked inside the function."
-    },
-    "public.fulfill_reshare(p_group_id uuid, p_user_id uuid, p_generation integer, p_wraps jsonb)": {
-      "anon": false,
-      "authenticated": true,
-      "note": "Authenticated RPC; membership and authorization are checked inside the function."
-    },
-    "public.cancel_device_approval(p_request_id uuid)": {
-      "anon": false,
-      "authenticated": true,
-      "note": "Requester abandons own open device approval request; closes it and drops the sealed copy."
-    },
-    "public.cancel_vendor_charge(p_charge_id uuid, p_wire_version smallint)": {
-      "anon": false,
-      "authenticated": true,
-      "note": "Authenticated RPC; membership and authorization are checked inside the function."
-    },
-    "public.create_device_approval_request(p_device_label text, p_commitment bytea)": {
-      "anon": false,
-      "authenticated": true,
-      "note": "Authenticated RPC; membership and authorization are checked inside the function."
-    },
-    "public.decline_device_approval(p_request_id uuid)": {
-      "anon": false,
-      "authenticated": true,
-      "note": "Approver declines own open device approval request; closes it and drops the sealed copy."
-    },
-    "public.list_device_approval_requests()": {
-      "anon": false,
-      "authenticated": true,
-      "note": "Authenticated RPC; membership and authorization are checked inside the function."
-    },
-    "public.respond_device_approval(p_request_id uuid, p_approver_nonce bytea)": {
-      "anon": false,
-      "authenticated": true,
-      "note": "Authenticated RPC; membership and authorization are checked inside the function."
-    },
-    "public.consume_device_approval(p_request_id uuid)": {
-      "anon": false,
-      "authenticated": true,
-      "note": "Authenticated RPC; membership and authorization are checked inside the function."
-    },
-    "public.confirm_vendor_charge(p_charge_id uuid, p_wire_version smallint)": {
-      "anon": false,
-      "authenticated": true,
-      "note": "Authenticated RPC; membership and authorization are checked inside the function."
-    },
-    "public.create_keyed_assignment_room(p_room_id uuid, p_group_target jsonb, p_header_ct bytea, p_summary_ct bytea, p_items jsonb, p_participants jsonb, p_join_token text, p_room_owner_key_ct bytea, p_group_room_key jsonb)": {
-      "anon": false,
-      "authenticated": true,
-      "note": "Authenticated host RPC; sealed draft, participant capsules, and opaque key wraps are stored in one transaction."
-    },
-    "public.fulfill_device_approval(p_request_id uuid, p_sealed_bundle bytea, p_account_generation integer)": {
-      "anon": false,
-      "authenticated": true,
-      "note": "Authenticated RPC; membership and authorization are checked inside the function."
-    },
-    "public.get_device_approval(p_request_id uuid)": {
-      "anon": false,
-      "authenticated": true,
-      "note": "Authenticated RPC; membership and authorization are checked inside the function."
-    },
-    "public.get_group_profile_photo(p_group_id uuid, p_photo_id uuid)": {
-      "anon": false,
-      "authenticated": true,
-      "note": "Authenticated membership-checked read of one sealed group photo; the server returns ciphertext only."
-    },
-    "public.reveal_device_approval(p_request_id uuid, p_ephemeral_public_key bytea, p_requester_nonce bytea)": {
-      "anon": false,
-      "authenticated": true,
-      "note": "Authenticated RPC; membership and authorization are checked inside the function."
-    },
-    "public.delete_account_key_backup(p_id uuid)": {
-      "anon": false,
-      "authenticated": true,
-      "note": "Authenticated RPC; membership and authorization are checked inside the function."
-    },
-    "public.list_account_key_backups()": {
-      "anon": false,
-      "authenticated": true,
-      "note": "Authenticated RPC; membership and authorization are checked inside the function."
+      "note": "Authenticated RPC; member clears own archived flag."
     },
     "public.store_account_key_backup(p_generation integer, p_credential_id_digest bytea, p_sealed_bundle bytea)": {
       "anon": false,
       "authenticated": true,
       "note": "Authenticated RPC; membership and authorization are checked inside the function."
     },
-    "public.append_group_membership_fact()": {
+    "public.store_apple_credential(p_user_id uuid, p_apple_subject text, p_refresh_token_encrypted text)": {
       "anon": false,
       "authenticated": false,
-      "note": "Internal trigger helper on group_members; mirrors membership rows into the ordered fact log and is never called directly."
+      "note": "Service-role only; the API route derives the caller id from verified claims and the subject from Apple's signed id_token."
     },
-    "public.next_ledger_seq(p_group_id uuid)": {
+    "public.store_keyring_wraps(p_group_id uuid, p_actor uuid, p_wraps jsonb)": {
       "anon": false,
       "authenticated": false,
-      "note": "Internal sequencing helper; called only inside ledger RPCs and the membership-fact trigger, which run as the definer owner."
+      "note": "Service-role-only wrap writer; caller-facing RPCs enforce who may deliver which wraps."
     },
-    "public.emit_ledger_event(p_group_id uuid, p_kind event_kind, p_actor uuid, p_subject_user_id uuid, p_payload jsonb)": {
+    "public.read_apple_credential_for_revocation(p_user_id uuid)": {
       "anon": false,
       "authenticated": false,
-      "note": "Internal helper; called only inside SECURITY DEFINER RPCs."
+      "note": "Service-role only; feeds the deletion route's Apple token revocation and deliberately reads tombstoned profiles."
     },
-    "public.enter_group_assignment_room(p_room_id uuid, p_member_token text, p_participant_id uuid, p_person_ct bytea)": {
+    "public.register_account_keys(p_identity_public_key bytea, p_encryption_public_key bytea, p_endorsement bytea, p_device_label text)": {
       "anon": false,
       "authenticated": true,
-      "note": "Authenticated membership RPC; admits an accepted group member by membership with a sealed person capsule and stores only the member token digest."
+      "note": "Authenticated RPC; membership and authorization are checked inside the function."
+    },
+    "public.register_device(p_label text)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC; membership and authorization are checked inside the function."
+    },
+    "public.delete_apple_credential(p_user_id uuid)": {
+      "anon": false,
+      "authenticated": false,
+      "note": "Service-role only; the deletion route drops the row only after Apple confirmed the revocation."
     },
     "public.append_expense_version(p_group_id uuid, p_expense_id uuid, p_version_no integer, p_epoch integer, p_author_generation integer, p_schema_version smallint, p_lifecycle expense_status, p_participant_user_ids uuid[], p_money_ct bytea, p_content_ct bytea, p_prev_hash bytea, p_signature bytea, p_version_hash bytea, p_guest_ids uuid[], p_client_id uuid, p_expected_version_no integer, p_receipt_digest bytea)": {
       "anon": false,
@@ -741,10 +681,25 @@
       "authenticated": true,
       "note": "Authenticated RPC for settlement voids; under the group lock it checks membership before authorizing a party."
     },
+    "public.assert_dm_open(p_group_id uuid)": {
+      "anon": false,
+      "authenticated": false,
+      "note": "Internal guard raising dm_closed for new writes into a declined DM; only the write definers call it."
+    },
+    "public.get_ledger_since(p_group_id uuid, p_after_seq bigint, p_limit integer)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC streaming the folded fact log; accepted or invited membership is checked inside the function."
+    },
     "public.get_expense_contents(p_group_id uuid, p_before_created_at timestamp with time zone, p_before_id uuid, p_limit integer)": {
       "anon": false,
       "authenticated": true,
       "note": "Authenticated RPC paging current-version content ciphertexts; accepted or invited membership is checked inside the function."
+    },
+    "public.get_my_expense_contents(p_before_created_at timestamp with time zone, p_before_id uuid, p_limit integer)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC paging the caller's own expense contents across groups; only creator or current-version participant rows are returned."
     },
     "public.get_expense_history(p_expense_id uuid)": {
       "anon": false,
@@ -766,20 +721,95 @@
       "authenticated": true,
       "note": "Caller-only portfolio metadata with sealed chat previews."
     },
-    "public.get_ledger_since(p_group_id uuid, p_after_seq bigint, p_limit integer)": {
+    "public.get_ledger_expense_context(p_expense_id uuid)": {
       "anon": false,
       "authenticated": true,
-      "note": "Authenticated RPC streaming the folded fact log; accepted or invited membership is checked inside the function."
+      "note": "Expense locator scoped to accepted members; returns identifiers only."
     },
-    "public.get_my_expense_contents(p_before_created_at timestamp with time zone, p_before_id uuid, p_limit integer)": {
+    "public.get_ledger_settlement_group(p_settlement_id uuid)": {
       "anon": false,
       "authenticated": true,
-      "note": "Authenticated RPC paging the caller's own expense contents across groups; only creator or current-version participant rows are returned."
+      "note": "Settlement locator scoped to accepted members; returns the group id only."
+    },
+    "public.get_expense_content_versions(p_group_id uuid, p_versions jsonb)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Accepted-membership check before a bounded batch of exact expense-version ciphertexts."
+    },
+    "public.get_ledger_activity(p_before_id bigint, p_limit integer)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Caller's accepted-group activity with encrypted fact ids only; newest-first ids below p_before_id, limit clamped to 1-200."
+    },
+    "public.get_ledger_conversation(p_group_id uuid, p_message_before_created_at timestamp with time zone, p_message_before_id uuid, p_event_before_created_at timestamp with time zone, p_event_before_id bigint, p_limit integer, p_chat_version smallint)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Accepted members read visible sealed messages, tombstones, and structural events on independent cursors."
+    },
+    "public.next_ledger_seq(p_group_id uuid)": {
+      "anon": false,
+      "authenticated": false,
+      "note": "Internal sequencing helper; called only inside ledger RPCs and the membership-fact trigger, which run as the definer owner."
+    },
+    "public.append_group_membership_fact()": {
+      "anon": false,
+      "authenticated": false,
+      "note": "Internal trigger helper on group_members; mirrors membership rows into the ordered fact log and is never called directly."
+    },
+    "public.invite_member(p_group_id uuid, p_user_id uuid, p_wraps jsonb)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC; a keyringed group requires wraps for every epoch for the invitee."
+    },
+    "public.assert_keyring_wraps_complete(p_group_id uuid, p_epoch integer, p_wraps jsonb)": {
+      "anon": false,
+      "authenticated": false,
+      "note": "Internal helper; called only inside SECURITY DEFINER membership RPCs."
+    },
+    "public.create_group(p_group_id uuid, p_profile_ct bytea, p_member_ids uuid[], p_wraps jsonb, p_commitment bytea, p_signature bytea, p_creator_generation integer)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC creating a group with its sealed profile, its epoch-1 keyring, and a committed epoch proof; wrap completeness and the creator's key generation are checked inside the function."
+    },
+    "public.get_or_create_dm(p_user_id uuid, p_wraps jsonb, p_group_id uuid, p_commitment bytea, p_signature bytea, p_creator_generation integer)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC creating a direct message with its epoch-1 keyring and committed epoch proof; an existing direct message ignores the wraps and proof."
+    },
+    "public.assert_epoch_proof_creator(p_actor uuid, p_commitment bytea, p_signature bytea, p_creator_generation integer)": {
+      "anon": false,
+      "authenticated": false,
+      "note": "Internal helper; checks the creator's active key generation before a committed epoch is stored."
+    },
+    "public.initialize_group_keyring(p_group_id uuid, p_wraps jsonb, p_commitment bytea, p_signature bytea, p_creator_generation integer)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC creating the group's epoch-1 keyring with its committed epoch proof; wrap completeness and the creator's key generation are checked inside the function."
+    },
+    "public.rotate_group_epoch(p_group_id uuid, p_expected_epoch integer, p_wraps jsonb, p_commitment bytea, p_signature bytea, p_creator_generation integer)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC rotating the group keyring with its committed epoch proof; epoch, the pending rotation flag, wrap completeness, and the creator's key generation are checked inside the function."
+    },
+    "public.create_invite_link(p_group_id uuid, p_sealed_keyring bytea, p_profile_preview_ct bytea, p_profile_epoch integer, p_profile_revision integer, p_expires_at timestamp with time zone, p_max_uses integer)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC storing the link-sealed keyring and the sealed profile preview taken at issue; membership, the current epoch, and the profile revision are checked inside the function."
+    },
+    "public.flag_group_keyring_rotation(p_group_id uuid)": {
+      "anon": false,
+      "authenticated": false,
+      "note": "Internal helper; departures call it to require a new epoch."
     },
     "guest_credentials.ledger_guest_routing(p_guest_id uuid)": {
       "anon": false,
       "authenticated": false,
       "note": "Internal structural route for a guest in the current active version of its owning expense."
+    },
+    "public.clear_invite_profile_preview()": {
+      "anon": false,
+      "authenticated": false,
+      "note": "Internal trigger clears the sealed invite profile preview when a link loses its keyring or stops being active."
     },
     "guest_credentials.lock_ledger_claim_token(p_token text)": {
       "anon": false,
@@ -790,6 +820,26 @@
       "anon": false,
       "authenticated": false,
       "note": "Internal trigger clears link material when the group epoch changes or requires rotation."
+    },
+    "public.issue_ledger_guest_claim(p_guest_id uuid, p_sealed_keyring bytea, p_sealed_preview bytea, p_expected_version_no integer, p_current_epoch integer, p_preview_schema smallint)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Accepted members issue a capability for a current unclaimed guest; only sealed previews and keyrings are stored."
+    },
+    "public.resolve_ledger_guest_claim(p_token text, p_preview_version smallint)": {
+      "anon": true,
+      "authenticated": true,
+      "note": "Bearer access to the scoped encrypted preview and keyring; no group membership is granted."
+    },
+    "public.revoke_ledger_guest_claim(p_guest_id uuid)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Accepted members retire the guest capability and clear sealed material."
+    },
+    "public.redeem_ledger_guest_claim(p_token text)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated bearer redemption; unclaimed capabilities are rechecked under the group lock, and the claimant replays the stored acknowledgement without a lock."
     },
     "public.claim_ledger_guest_participant(p_guest_id uuid)": {
       "anon": false,
@@ -831,50 +881,25 @@
       "authenticated": true,
       "note": "Authenticated member-token redemption of an anonymous slot's guest through the shared claim under the group lock."
     },
-    "public.issue_ledger_guest_claim(p_guest_id uuid, p_sealed_keyring bytea, p_sealed_preview bytea, p_expected_version_no integer, p_current_epoch integer, p_preview_schema smallint)": {
+    "public.put_my_pix(p_ct bytea, p_account_generation integer)": {
       "anon": false,
       "authenticated": true,
-      "note": "Accepted members issue a capability for a current unclaimed guest; only sealed previews and keyrings are stored."
+      "note": "Authenticated actor stores only their own ciphertext under their active account generation; a changed key clears their sharing rows in the same transaction."
     },
-    "public.redeem_ledger_guest_claim(p_token text)": {
+    "public.get_my_pix()": {
       "anon": false,
       "authenticated": true,
-      "note": "Authenticated bearer redemption; unclaimed capabilities are rechecked under the group lock, and the claimant replays the stored acknowledgement without a lock."
+      "note": "Authenticated actor reads only their own ciphertext; rate limited per caller."
     },
-    "public.resolve_ledger_guest_claim(p_token text, p_preview_version smallint)": {
-      "anon": true,
-      "authenticated": true,
-      "note": "Bearer access to the scoped encrypted preview and keyring; no group membership is granted."
-    },
-    "public.revoke_ledger_guest_claim(p_guest_id uuid)": {
+    "public.put_group_pix(p_group_id uuid, p_epoch integer, p_ct bytea, p_own_ct bytea)": {
       "anon": false,
       "authenticated": true,
-      "note": "Accepted members retire the guest capability and clear sealed material."
+      "note": "Accepted member publishes their own ciphertext for the group's current epoch under the group lock, only while it matches the ciphertext the member saved; no plaintext key is accepted."
     },
-    "public.get_expense_content_versions(p_group_id uuid, p_versions jsonb)": {
+    "public.get_group_pix(p_group_id uuid, p_user_id uuid)": {
       "anon": false,
       "authenticated": true,
-      "note": "Accepted-membership check before a bounded batch of exact expense-version ciphertexts."
-    },
-    "public.get_ledger_activity(p_before_id bigint, p_limit integer)": {
-      "anon": false,
-      "authenticated": true,
-      "note": "Caller's accepted-group activity with encrypted fact ids only; newest-first ids below p_before_id, limit clamped to 1-200."
-    },
-    "public.get_ledger_conversation(p_group_id uuid, p_message_before_created_at timestamp with time zone, p_message_before_id uuid, p_event_before_created_at timestamp with time zone, p_event_before_id bigint, p_limit integer, p_chat_version smallint)": {
-      "anon": false,
-      "authenticated": true,
-      "note": "Accepted members read visible sealed messages, tombstones, and structural events on independent cursors."
-    },
-    "public.get_ledger_expense_context(p_expense_id uuid)": {
-      "anon": false,
-      "authenticated": true,
-      "note": "Expense locator scoped to accepted members; returns identifiers only."
-    },
-    "public.get_ledger_settlement_group(p_settlement_id uuid)": {
-      "anon": false,
-      "authenticated": true,
-      "note": "Settlement locator scoped to accepted members; returns the group id only."
+      "note": "Accepted member with contact allowed reads an accepted payee's current-epoch ciphertext; a rotated row reads as absent."
     },
     "public.complete_keyed_onboarding(p_handle text, p_name text, p_pix_ct bytea)": {
       "anon": false,
@@ -890,46 +915,6 @@
       "anon": false,
       "authenticated": false,
       "note": "Internal helper under the group lock. Leave and remove spend the actor's keyring.departure budget; a group decline or a block's invitation drop spends keyring.decline only when it newly flags the group."
-    },
-    "public.get_group_pix(p_group_id uuid, p_user_id uuid)": {
-      "anon": false,
-      "authenticated": true,
-      "note": "Accepted member with contact allowed reads an accepted payee's current-epoch ciphertext; a rotated row reads as absent."
-    },
-    "public.get_my_pix()": {
-      "anon": false,
-      "authenticated": true,
-      "note": "Authenticated actor reads only their own ciphertext; rate limited per caller."
-    },
-    "public.put_group_pix(p_group_id uuid, p_epoch integer, p_ct bytea, p_own_ct bytea)": {
-      "anon": false,
-      "authenticated": true,
-      "note": "Accepted member publishes their own ciphertext for the group's current epoch under the group lock, only while it matches the ciphertext the member saved; no plaintext key is accepted."
-    },
-    "public.put_my_pix(p_ct bytea, p_account_generation integer)": {
-      "anon": false,
-      "authenticated": true,
-      "note": "Authenticated actor stores only their own ciphertext under their active account generation; a changed key clears their sharing rows in the same transaction."
-    },
-    "public.clear_invite_profile_preview()": {
-      "anon": false,
-      "authenticated": false,
-      "note": "Internal trigger clears the sealed invite profile preview when a link loses its keyring or stops being active."
-    },
-    "public.invite_member(p_group_id uuid, p_user_id uuid, p_wraps jsonb)": {
-      "anon": false,
-      "authenticated": true,
-      "note": "Authenticated RPC; a keyringed group requires wraps for every epoch for the invitee."
-    },
-    "public.create_invite_link(p_group_id uuid, p_sealed_keyring bytea, p_profile_preview_ct bytea, p_profile_epoch integer, p_profile_revision integer, p_expires_at timestamp with time zone, p_max_uses integer)": {
-      "anon": false,
-      "authenticated": true,
-      "note": "Authenticated RPC storing the link-sealed keyring and the sealed profile preview taken at issue; membership, the current epoch, and the profile revision are checked inside the function."
-    },
-    "public.preview_invite_link(p_token text, p_preview_version smallint)": {
-      "anon": true,
-      "authenticated": true,
-      "note": "Anonymous token endpoint (invite/claim preview); the unguessable token is the authorization."
     }
   }
 }
