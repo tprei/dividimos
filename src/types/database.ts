@@ -2869,9 +2869,22 @@ export type Database = {
         }
         Returns: Json
       }
+      get_assignment_room_initial_bill: {
+        Args: {
+          p_room_id: string
+        }
+        Returns: string
+      }
       get_assignment_room_key: {
         Args: {
           p_room_id: string
+        }
+        Returns: Json
+      }
+      get_assignment_room_ledger_completion: {
+        Args: {
+          p_room_id: string
+          p_member_token?: string
         }
         Returns: Json
       }
@@ -3418,6 +3431,13 @@ export type Database = {
         Args: {
           p_amount_cents: number
           p_description?: string
+        }
+        Returns: Json
+      }
+      redeem_assignment_room_ledger_guest: {
+        Args: {
+          p_room_id: string
+          p_member_token: string
         }
         Returns: Json
       }

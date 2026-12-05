@@ -331,6 +331,11 @@
       "authenticated": true,
       "note": "Wrapped room key delivery to the host or an accepted member of the room's existing-group target; entry rules deny removed and blocked callers."
     },
+    "public.get_assignment_room_initial_bill(p_room_id uuid)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Returns the first bill capsule only to the room host while accepted in the expense group; the host needs its slot mapping when signing later versions."
+    },
     "public.get_activity(p_before_id bigint, p_limit integer)": {
       "anon": false,
       "authenticated": true,
@@ -1035,6 +1040,16 @@
       "anon": false,
       "authenticated": true,
       "note": "Host-only later version of a room-bound expense; takes the room finalize lock before the shared writer and bumps the room revision on new facts."
+    },
+    "public.get_assignment_room_ledger_completion(p_room_id uuid, p_member_token text)": {
+      "anon": true,
+      "authenticated": true,
+      "note": "Capability-authorized finalized-room read of the current encrypted bill capsule; group and expense ids only reach the matching account."
+    },
+    "public.redeem_assignment_room_ledger_guest(p_room_id uuid, p_member_token text)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated member-token redemption of an anonymous slot's guest through the shared claim under the group lock."
     },
     "public.issue_ledger_guest_claim(p_guest_id uuid, p_sealed_keyring bytea, p_sealed_preview bytea, p_expected_version_no integer, p_current_epoch integer, p_preview_schema smallint)": {
       "anon": false,
