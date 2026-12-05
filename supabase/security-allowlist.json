@@ -461,6 +461,11 @@
       "authenticated": false,
       "note": "Internal immutable check; called only inside profile RPCs and the auth trigger."
     },
+    "public.join_assignment_room(p_room_id uuid, p_join_token text, p_member_token text, p_participant_id uuid, p_person_ct bytea)": {
+      "anon": true,
+      "authenticated": true,
+      "note": "Capability-authenticated room join with a sealed person capsule; stores only token digests and never grants group membership."
+    },
     "public.join_assignment_room(p_room_id uuid, p_join_token text, p_member_token text, p_display_name text)": {
       "anon": true,
       "authenticated": true,
@@ -490,6 +495,11 @@
       "anon": false,
       "authenticated": true,
       "note": "Authenticated RPC; lists only rooms in groups the caller belongs to, with the same exclusions as list_open_assignment_rooms."
+    },
+    "public.sealed_assignment_room_snapshot(p_room_id uuid, p_self_participant_id uuid, p_host boolean)": {
+      "anon": false,
+      "authenticated": false,
+      "note": "Private sealed room-snapshot serializer; called only inside authorized assignment-room RPCs."
     },
     "public.ledger_chat_message_json(p_message_id uuid)": {
       "anon": false,
@@ -866,6 +876,11 @@
       "authenticated": true,
       "note": "Authenticated RPC; membership and authorization are checked inside the function."
     },
+    "public.create_keyed_assignment_room(p_room_id uuid, p_group_target jsonb, p_header_ct bytea, p_summary_ct bytea, p_items jsonb, p_participants jsonb, p_join_token text, p_room_owner_key_ct bytea, p_group_room_key jsonb)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated host RPC; sealed draft, participant capsules, and opaque key wraps are stored in one transaction."
+    },
     "public.fulfill_device_approval(p_request_id uuid, p_sealed_bundle bytea, p_account_generation integer)": {
       "anon": false,
       "authenticated": true,
@@ -910,6 +925,11 @@
       "anon": false,
       "authenticated": false,
       "note": "Internal helper; called only inside SECURITY DEFINER RPCs."
+    },
+    "public.enter_group_assignment_room(p_room_id uuid, p_member_token text, p_participant_id uuid, p_person_ct bytea)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated membership RPC; admits an accepted group member by membership with a sealed person capsule and stores only the member token digest."
     },
     "public.append_expense_version(p_group_id uuid, p_expense_id uuid, p_version_no integer, p_epoch integer, p_author_generation integer, p_schema_version smallint, p_lifecycle expense_status, p_participant_user_ids uuid[], p_money_ct bytea, p_content_ct bytea, p_prev_hash bytea, p_signature bytea, p_version_hash bytea, p_guest_ids uuid[], p_client_id uuid, p_expected_version_no integer, p_receipt_digest bytea)": {
       "anon": false,

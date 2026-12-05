@@ -2619,6 +2619,20 @@ export type Database = {
             }
             Returns: Json
           }
+      create_keyed_assignment_room: {
+        Args: {
+          p_room_id: string
+          p_group_target: Json
+          p_header_ct: string
+          p_summary_ct: string
+          p_items: Json
+          p_participants: Json
+          p_join_token: string
+          p_room_owner_key_ct: string
+          p_group_room_key: Json
+        }
+        Returns: Json
+      }
       current_user_id: {
         Args: Record<PropertyKey, never>
         Returns: string
@@ -2731,13 +2745,23 @@ export type Database = {
         }
         Returns: number
       }
-      enter_group_assignment_room: {
-        Args: {
-          p_room_id: string
-          p_member_token: string
-        }
-        Returns: Json
-      }
+      enter_group_assignment_room:
+        | {
+            Args: {
+              p_room_id: string
+              p_member_token: string
+            }
+            Returns: Json
+          }
+        | {
+            Args: {
+              p_room_id: string
+              p_member_token: string
+              p_participant_id: string
+              p_person_ct: string
+            }
+            Returns: Json
+          }
       erase_chat_message: {
         Args: {
           p_message_id: string
@@ -3115,15 +3139,26 @@ export type Database = {
         }
         Returns: Json
       }
-      join_assignment_room: {
-        Args: {
-          p_room_id: string
-          p_join_token: string
-          p_member_token: string
-          p_display_name: string
-        }
-        Returns: Json
-      }
+      join_assignment_room:
+        | {
+            Args: {
+              p_room_id: string
+              p_join_token: string
+              p_member_token: string
+              p_display_name: string
+            }
+            Returns: Json
+          }
+        | {
+            Args: {
+              p_room_id: string
+              p_join_token: string
+              p_member_token: string
+              p_participant_id: string
+              p_person_ct: string
+            }
+            Returns: Json
+          }
       join_via_link: {
         Args: {
           p_token: string
@@ -3499,6 +3534,14 @@ export type Database = {
           p_commitment: string
           p_signature: string
           p_creator_generation: number
+        }
+        Returns: Json
+      }
+      sealed_assignment_room_snapshot: {
+        Args: {
+          p_room_id: string
+          p_self_participant_id: string
+          p_host: boolean
         }
         Returns: Json
       }
