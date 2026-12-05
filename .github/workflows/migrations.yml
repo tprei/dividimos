@@ -74,10 +74,13 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: node scripts/check-migration-safety.mjs "$BASE_SHA" HEAD
 
-# Epoch verification is reserved for the manifest-authorized reset.
-# Its caller passes the immutable base ref as --trusted-main after the
-# authorization is on main; ordinary PRs continue to run the append-only
-# fresh and upgrade jobs below.
+# Replacement verification is head-controlled evidence: it replays the PR
+# base and head migration chains on independent disposable projects and
+# compares the application catalog plus the platform-managed overlay. It
+# authorizes nothing; the exact per-file reset pin is read only from
+# immutable trusted main by the separate migration-history workflow's
+# checker. Append-only heads exit with "not a replacement" before any
+# container starts, so ordinary stacked PRs stay cheap and green.
   verify-fresh:
     name: Verify fresh catalog (HEAD migrations)
     needs: [changes, migration-safety]
@@ -107,12 +110,9 @@ jobs:
       - run: npm ci --ignore-scripts
 
       - name: Replay HEAD migrations and capture the catalog
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           node scripts/verify-migrations.mjs fresh \
             --base "refs/remotes/pr/base" --head HEAD \
-            --trusted-main "$BASE_SHA" \
             --artifacts verify-artifacts/fresh --keep
 
       - name: Generated database types match HEAD's database
@@ -151,12 +151,14 @@ jobs:
         with:
           name: verification-fresh
           # env.json carries local service credentials; artifacts carry
-          # only the reviewable catalog.
-          path: verify-artifacts/fresh/catalog.json
+          # only the reviewable catalog and managed overlay.
+          path: |
+            verify-artifacts/fresh/catalog.json
+            verify-artifacts/fresh/overlay.json
           retention-days: 7
 
-  verify-epoch:
-    name: Verify reviewed migration epoch
+  verify-replacement:
+    name: Verify migration replacement
     needs: [changes, migration-safety]
     if: needs.changes.outputs.sql == 'true'
     runs-on: ubuntu-latest
@@ -183,25 +185,22 @@ jobs:
 
       - run: npm ci --ignore-scripts
 
-      - name: Verify the reviewed reset on independent databases
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      - name: Verify the migration replacement on independent databases
         run: |
-          node scripts/verify-migrations.mjs epoch \
+          node scripts/verify-migrations.mjs replacement \
             --base "refs/remotes/pr/base" --head HEAD \
-            --trusted-main "$BASE_SHA" \
-            --artifacts verify-artifacts/epoch --keep
+            --artifacts verify-artifacts/replacement --keep
 
-      - name: Export the new epoch endpoints
+      - name: Export the replacement head endpoints
         id: endpoints
         run: |
-          if [ ! -f verify-artifacts/epoch/project-dir-epoch-head.txt ]; then
+          if [ ! -f verify-artifacts/replacement/project-dir-replacement-head.txt ]; then
             echo "verified=false" >> "$GITHUB_OUTPUT"
-            echo "the base already carries the reviewed epoch; no epoch database to exercise"
+            echo "the head keeps every base migration file; no replacement database to exercise"
             exit 0
           fi
           echo "verified=true" >> "$GITHUB_OUTPUT"
-          HEAD_DIR=$(cat verify-artifacts/epoch/project-dir-epoch-head.txt)
+          HEAD_DIR=$(cat verify-artifacts/replacement/project-dir-replacement-head.txt)
           pushd "$HEAD_DIR" >/dev/null
           status_json=$(supabase status --output json)
           popd >/dev/null
@@ -212,7 +211,7 @@ jobs:
             echo "SUPABASE_DB_URL=$(jq -r .DB_URL <<<"$status_json")"
           } >> "$GITHUB_ENV"
 
-      - name: Run the integration contract suite on the new epoch
+      - name: Run the integration contract suite on the replacement head
         if: steps.endpoints.outputs.verified == 'true'
         run: npm run test:integration
         env:
@@ -220,32 +219,28 @@ jobs:
           RATE_LIMIT_DISABLED: "0"
           INTEGRATION_STRICT: "1"
 
-      - name: Assert database security invariants on the new epoch
+      - name: Assert database security invariants on the replacement head
         if: steps.endpoints.outputs.verified == 'true'
         run: node scripts/check-database-invariants.mjs "$SUPABASE_DB_URL"
 
-      - name: Stop the epoch projects
+      - name: Stop the replacement head project
         if: always()
         run: |
-          for role in base head; do
-            if [ -f "verify-artifacts/epoch/project-dir-epoch-$role.txt" ]; then
-              supabase stop --no-backup \
-                --workdir "$(cat "verify-artifacts/epoch/project-dir-epoch-$role.txt")"
-            fi
-          done
+          if [ -f verify-artifacts/replacement/project-dir-replacement-head.txt ]; then
+            supabase stop --no-backup \
+              --workdir "$(cat verify-artifacts/replacement/project-dir-replacement-head.txt)"
+          fi
 
-      - name: Upload epoch verification artifacts
+      - name: Upload replacement verification artifacts
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: verification-epoch
+          name: verification-replacement
           path: |
-            verify-artifacts/epoch/catalog-epoch-base.json
-            verify-artifacts/epoch/catalog-epoch-head.json
-            verify-artifacts/epoch/observations-epoch-base.json
-            verify-artifacts/epoch/observations-epoch-head.json
-            verify-artifacts/epoch/evidence-epoch-base.json
-            verify-artifacts/epoch/evidence-epoch-head.json
+            verify-artifacts/replacement/catalog-replacement-base.json
+            verify-artifacts/replacement/catalog-replacement-head.json
+            verify-artifacts/replacement/overlay-replacement-base.json
+            verify-artifacts/replacement/overlay-replacement-head.json
           retention-days: 7
 
   replay:
