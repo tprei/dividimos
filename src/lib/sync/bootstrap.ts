@@ -3,8 +3,9 @@ import { useAppStore } from "@/stores/app-store";
 import type { UserProfile } from "@/types/ledger";
 import { getAuthGeneration } from "./client";
 import { loadConversation, readUserBlocks, refreshHostedAssignmentRooms, refreshMyOpenAssignmentRooms } from "./refresh";
-import { decodeBootstrapOverviewV2 } from "@/lib/ledger/decode-group-overview";
-import { rpc } from "./client";
+import { fenceDroppedGroupReads, syncVisibleLedgers } from "./encrypted-ledger-refresh";
+import { openLedgerBootstrap } from "./ledger-group-metadata";
+import { readSealedBootstrap } from "./sealed-chat-read";
 
 let blockListEpoch = 0;
 
@@ -42,24 +43,25 @@ async function executeBootstrap(generation: number): Promise<void> {
   store.setBootstrapLoading();
   void refreshHostedAssignmentRooms();
   // Tracked and coalesced with the realtime handler's refresh; the store
-  // action makes apply order against applyBootstrap irrelevant.
+  // action makes apply order against applyLedgerBootstrap irrelevant.
   void refreshMyOpenAssignmentRooms();
 
   let data;
   let blockedUsers: UserProfile[] | null;
   try {
-    [data, blockedUsers] = await Promise.all([
-      rpc("bootstrap_overview_v2", {}, decodeBootstrapOverviewV2),
+    const [wire, blocks] = await Promise.all([
+      readSealedBootstrap(),
       readUserBlocks().catch(() => null),
     ]);
+    blockedUsers = blocks;
+    data = await openLedgerBootstrap(wire);
   } catch (error) {
     // A failed read must not clear projections; it records why and rethrows so
     // the caller can retry.
-    if (getAuthGeneration() === generation) {
-      useAppStore
-        .getState()
-        .setBootstrapError(error instanceof LedgerError ? error.code : "unknown");
-    }
+    if (getAuthGeneration() !== generation) return;
+    useAppStore
+      .getState()
+      .setBootstrapError(error instanceof LedgerError ? error.code : "unknown");
     throw error;
   }
 
@@ -68,8 +70,13 @@ async function executeBootstrap(generation: number): Promise<void> {
   // belonging to a previous session.
   if (getAuthGeneration() !== generation) return;
   const state = useAppStore.getState();
+  const loadedIds = loadedConversationIds();
   if (blockedUsers !== null && blockListEpoch === epoch) state.applyUserBlocks(blockedUsers);
-  state.applyBootstrap(data, knownGroupIds);
+  state.applyLedgerBootstrap(data, knownGroupIds);
+  reloadClearedConversations(loadedIds, generation);
+  const kept = useAppStore.getState().groups;
+  fenceDroppedGroupReads(Object.keys(state.groups).filter((id) => kept[id] === undefined), state);
+  void syncVisibleLedgers().catch(() => undefined);
 }
 
 export function runBootstrap(): Promise<void> {

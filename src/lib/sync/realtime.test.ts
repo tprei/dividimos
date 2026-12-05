@@ -18,11 +18,21 @@ import {
   subscribeChat,
 } from "./realtime";
 import { refreshGroup, refreshMyOpenAssignmentRooms } from "./refresh";
-const authState = vi.hoisted(() => ({ generation: 0 }));
+import type * as EncryptedLedgerRefreshModule from "./encrypted-ledger-refresh";
+vi.mock("./encrypted-ledger-refresh", async (importOriginal) => ({
+  ...(await importOriginal<typeof EncryptedLedgerRefreshModule>()),
+  refreshLockedLedgers: vi.fn(async () => {}),
+  syncVisibleLedgers: vi.fn(async () => {}),
+}));
+const authState = vi.hoisted(() => ({ generation: 0, listeners: new Set<(generation: number) => void>() }));
 vi.mock("./client", () => ({
   getSupabase: vi.fn(),
   rpc: vi.fn(),
   getAuthGeneration: () => authState.generation,
+  onAuthGenerationChange: (listener: (generation: number) => void) => {
+    authState.listeners.add(listener);
+    return () => authState.listeners.delete(listener);
+  },
 }));
 vi.mock("./refresh", () => ({
   loadConversation: vi.fn(async () => null),
@@ -547,7 +557,7 @@ describe("startRealtime", () => {
   }
 
   function bootstrapReads(): number {
-    return rpcMock.mock.calls.filter(([name]) => name === "bootstrap_overview_v2").length;
+    return rpcMock.mock.calls.filter(([name]) => name === "bootstrap_ledger").length;
   }
 
   it("opens the user channel with the membership event once me exists", () => {
