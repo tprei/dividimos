@@ -15,10 +15,7 @@ import { getAuthGeneration, rpc } from "./client";
 import { beginRead, currentReadAttempt, invalidateReadAttempts, readAttemptsNow, trackedRead } from "./read-attempt";
 import { openListedRooms, openListedSummaries } from "./read-publish";
 import { refreshLedgerProjection } from "./encrypted-ledger-refresh";
-import { decodeConversation, decodeChargePage } from "@/lib/ledger/decode";
-import { conversationReadKey } from "@/stores/app-store";
-import type { Conversation } from "@/types/ledger";
-import type { AssignmentRoomAccessEntry, AssignmentRoomSummary } from "@/types/assignment-room";
+import { decodeChargePage } from "@/lib/ledger/decode";
 
 export function readUserBlocks(): Promise<UserProfile[]> {
   return rpc("get_user_blocks", {}, (raw) => arrayOf(raw, [], decodeUserProfile));
@@ -191,65 +188,4 @@ export {
 export { refreshLedgerSettlement as refreshSettlement } from "./ledger-settlement-read";
 export { refreshLedgerSharedSpending as refreshSharedSpending } from "./ledger-shared-spending";
 export { loadLedgerActivity as loadActivity } from "./ledger-events";
-
-/**
- * Loads the newest page when no cursors are given, or the page strictly older
- * than each stream's cursor. Each stream is paged independently: exhausting
- * one says nothing about the other.
- */
-export async function loadConversation(
-  groupId: string,
-  cursors?: ConversationPageCursors,
-): Promise<Conversation | null> {
-  const key = conversationReadKey(groupId);
-  const attempt = beginRead(key);
-  return await trackedRead(
-    key,
-    attempt,
-    () =>
-      rpc(
-        "get_conversation_v2",
-        {
-          p_group_id: groupId,
-          p_message_before_created_at: cursors?.messageBefore?.createdAt ?? undefined,
-          p_message_before_id: cursors?.messageBefore?.id ?? undefined,
-          p_event_before_created_at: cursors?.eventBefore?.createdAt ?? undefined,
-          p_event_before_id:
-            cursors?.eventBefore === undefined || cursors.eventBefore === null
-              ? undefined
-              : Number(cursors.eventBefore.id),
-          p_limit: 50,
-        },
-        decodeConversation,
-      ),
-    (data) => {
-      useAppStore
-        .getState()
-        .applyConversation(groupId, {
-          kind: cursors === undefined ? "head" : "older",
-          envelope: data,
-        });
-      const summaries: AssignmentRoomSummary[] = [];
-      const access: AssignmentRoomAccessEntry[] = [];
-      for (const event of data.events) {
-        if (event.assignmentRoom === undefined || event.assignmentRoom === null) continue;
-        if ("summaryCt" in event.assignmentRoom) continue;
-        summaries.push(event.assignmentRoom);
-        if (event.assignmentRoomAccess !== undefined) {
-          access.push({ roomId: event.assignmentRoom.id, access: event.assignmentRoomAccess });
-        }
-      }
-      if (summaries.length > 0) {
-        useAppStore.getState().applyAssignmentRoomSummaries(summaries);
-      }
-      if (access.length > 0) {
-        useAppStore.getState().setAssignmentRoomAccess(access);
-      }
-    },
-  );
-}
-
-export interface ConversationPageCursors {
-  messageBefore: PageCursor | null;
-  eventBefore: PageCursor | null;
-}
+export { loadLedgerConversation as loadConversation } from "./ledger-conversation-read";
