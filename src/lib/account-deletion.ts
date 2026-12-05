@@ -8,7 +8,6 @@ export type AccountDeletionPreview = { affectedGroups: AccountDeletionWarning[] 
 
 export type AccountDeletionResponse =
   | { ok: true; userId: string }
-  | { ok: false; code: "outstanding_balance"; groups: AccountDeletionGroup[] }
   | { ok: false; code: "unauthenticated" }
   | { ok: false; code: "invalid_argument" }
   | { ok: false; code: "deletion_failed"; retryable: true }
@@ -48,9 +47,4 @@ export function decodeAccountDeletionResponse(raw: unknown): AccountDeletionResp
     return { ok: false, code: "auth_delete_failed", retryable: true, userId: record.userId };
   }
   return null;
-}
-
-export interface AccountDeletionGroup {
-  id: string;
-  name: string;
 }

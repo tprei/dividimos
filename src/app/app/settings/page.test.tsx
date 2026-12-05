@@ -1,9 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
 import type { NotificationPreferences } from "@/types";
 import type { Me } from "@/types/ledger";
+import type { WebPushPreviewControl } from "@/hooks/use-web-push-preview";
+import { PushFailure } from "@/lib/push/failures";
 import { useAppStore } from "@/stores/app-store";
-import { AccountLocalWipeError, deleteAccount } from "@/lib/sync/account-deletion";
+import { AccountLocalWipeError, deleteAccount, previewAccountDeletion } from "@/lib/sync/account-deletion";
+import type { AccountDeletionResponse } from "@/lib/account-deletion";
 
 beforeEach(() => { window.confirm = vi.fn(() => true); });
 it("does not sign out when the confirmation is cancelled", () => {
@@ -33,6 +36,14 @@ const mockPushState = {
   retry: vi.fn(),
 };
 
+const mockUseWebPushPreview = vi.fn<() => WebPushPreviewControl>(() => ({
+  available: false,
+  enabled: false,
+  error: null,
+  isLoading: false,
+  setEnabled: vi.fn(),
+}));
+
 const authGenerationState = vi.hoisted(() => ({ generation: 0 }));
 
 const mockRouterReplace = vi.fn();
@@ -47,6 +58,7 @@ const mockSignOut = vi.fn().mockResolvedValue({ error: null });
 
 vi.mock("@/lib/sync/account-deletion", () => ({
   deleteAccount: vi.fn(),
+  previewAccountDeletion: vi.fn(async () => ({ affectedGroups: [] })),
   AccountLocalWipeError: class AccountLocalWipeError extends Error {},
 }));
 vi.mock("@/lib/sync/client", () => ({
@@ -78,6 +90,10 @@ vi.mock("@/hooks/use-push-notifications", () => ({
   usePushNotifications: () => mockPushState,
 }));
 
+vi.mock("@/hooks/use-web-push-preview", () => ({
+  useWebPushPreview: () => mockUseWebPushPreview(),
+}));
+
 vi.mock("@/components/ui/select-field", () => ({
   SelectField: ({
     label,
@@ -100,26 +116,6 @@ vi.mock("@/components/ui/select-field", () => ({
   ),
 }));
 
-vi.mock("@/components/ui/switch", () => ({
-  Switch: ({
-    checked,
-    onCheckedChange,
-    "aria-label": ariaLabel,
-  }: {
-    checked?: boolean;
-    onCheckedChange?: (value: boolean) => void;
-    "aria-label"?: string;
-  }) => (
-    <button
-      type="button"
-      role="switch"
-      aria-label={ariaLabel}
-      aria-checked={checked ?? false}
-      onClick={() => onCheckedChange?.(!(checked ?? false))}
-    />
-  ),
-}));
-
 import SettingsPage from "./page";
 import { readConfirmationPreferences } from "@/lib/confirmation-preferences";
 
@@ -131,8 +127,6 @@ function makeMe(id: string, prefs?: NotificationPreferences): Me {
     name: id,
     avatarUrl: null,
     isBot: false,
-    pixKeyType: "email",
-    pixKeyHint: "",
     onboarded: true,
     notificationPreferences: prefs ?? {},
   };
@@ -154,6 +148,10 @@ function makeServerMerge() {
 }
 
 describe("SettingsPage", () => {
+  beforeEach(() => {
+    authGenerationState.generation = 0;
+  });
+
   it("opens the account deletion dialog from the settings trigger", async () => {
     const { useAppStore } = await import("@/stores/app-store");
     useAppStore.setState({ hydrated: true, me: makeMe("user-a") });
@@ -177,7 +175,6 @@ describe("SettingsPage", () => {
     fireEvent.click(await screen.findByRole("checkbox"));
     fireEvent.click(screen.getByRole("button", { name: "Excluir minha conta do Dividimos" }));
 
-    expect(deleteAccount).toHaveBeenCalledWith("user-a", expect.any(Function));
     await waitFor(() => {
       expect(mockRouterReplace).toHaveBeenCalledWith("/excluir-conta?excluida=1&limpeza=parcial");
     });
@@ -205,9 +202,184 @@ describe("SettingsPage", () => {
     expect(screen.getByRole("button", { name: "Tentar novamente" })).toBeDefined();
   });
 
+  it("shows the preview's warnings and deletes only after the second confirmation", async () => {
+    vi.mocked(previewAccountDeletion).mockResolvedValueOnce({
+      affectedGroups: [
+        { id: "g-1", name: "Grupo devendo", state: "outstanding" },
+        { id: "g-2", name: "Conversa com Ana", state: "unavailable" },
+      ],
+    });
+    vi.mocked(deleteAccount).mockResolvedValueOnce({ ok: true, userId: "user-a" });
+    useAppStore.setState({ hydrated: true, me: makeMe("user-a") });
+    render(<SettingsPage />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Excluir sua conta do Dividimos" }));
+    fireEvent.click(await screen.findByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button", { name: "Excluir minha conta do Dividimos" }));
+
+    expect(await screen.findByRole("link", { name: "Abrir grupo Grupo devendo" })).toBeDefined();
+    expect(screen.getByRole("link", { name: "Abrir grupo Conversa com Ana" })).toBeDefined();
+    expect(deleteAccount).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Excluir mesmo assim" })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole("checkbox", { name: "Entendi que esses saldos ficam sem acerto pelo app." }));
+    fireEvent.click(screen.getByRole("button", { name: "Excluir mesmo assim" }));
+
+    await waitFor(() => expect(mockRouterReplace).toHaveBeenCalledWith("/excluir-conta?excluida=1"));
+    expect(deleteAccount).toHaveBeenCalledTimes(1);
+    expect(previewAccountDeletion).toHaveBeenCalledWith("user-a");
+    expect(deleteAccount).toHaveBeenCalledWith("user-a", expect.any(Function));
+  });
+
+  it("deletes without a second step when no group is affected", async () => {
+    vi.mocked(deleteAccount).mockResolvedValueOnce({ ok: true, userId: "user-a" });
+    useAppStore.setState({ hydrated: true, me: makeMe("user-a") });
+    render(<SettingsPage />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Excluir sua conta do Dividimos" }));
+    fireEvent.click(await screen.findByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button", { name: "Excluir minha conta do Dividimos" }));
+
+    await waitFor(() => expect(mockRouterReplace).toHaveBeenCalledWith("/excluir-conta?excluida=1"));
+    expect(previewAccountDeletion).toHaveBeenCalledWith("user-a");
+    expect(deleteAccount).toHaveBeenCalledWith("user-a", expect.any(Function));
+  });
+
+  it("never deletes when the preview fails and checks again on retry", async () => {
+    vi.mocked(previewAccountDeletion).mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    useAppStore.setState({ hydrated: true, me: makeMe("user-a") });
+    render(<SettingsPage />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Excluir sua conta do Dividimos" }));
+    fireEvent.click(await screen.findByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button", { name: "Excluir minha conta do Dividimos" }));
+
+    expect(await screen.findByText("Não deu para conferir seus grupos agora. Tente novamente.")).toBeDefined();
+    expect(deleteAccount).not.toHaveBeenCalled();
+
+    vi.mocked(deleteAccount).mockResolvedValueOnce({ ok: true, userId: "user-a" });
+    fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
+    await waitFor(() => expect(mockRouterReplace).toHaveBeenCalledWith("/excluir-conta?excluida=1"));
+    expect(previewAccountDeletion).toHaveBeenCalledTimes(2);
+  });
+
+  it("retries a committed deletion without checking the groups again", async () => {
+    vi.mocked(deleteAccount)
+      .mockResolvedValueOnce({ ok: false, code: "auth_delete_failed", retryable: true, userId: "user-a" })
+      .mockResolvedValueOnce({ ok: true, userId: "user-a" });
+    useAppStore.setState({ hydrated: true, me: makeMe("user-a") });
+    render(<SettingsPage />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Excluir sua conta do Dividimos" }));
+    fireEvent.click(await screen.findByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button", { name: "Excluir minha conta do Dividimos" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Tentar novamente" }));
+
+    await waitFor(() => expect(mockRouterReplace).toHaveBeenCalledWith("/excluir-conta?excluida=1"));
+    expect(previewAccountDeletion).toHaveBeenCalledTimes(1);
+    expect(deleteAccount).toHaveBeenCalledTimes(2);
+  });
+
   beforeEach(() => {
     vi.clearAllMocks();
     useAppStore.getState().reset();
+  });
+
+  it("starts the confirmation over when the owner switches mid-dialog", async () => {
+    vi.mocked(previewAccountDeletion).mockResolvedValueOnce({
+      affectedGroups: [{ id: "g-1", name: "Grupo devendo", state: "outstanding" }],
+    });
+    useAppStore.setState({ hydrated: true, me: makeMe("user-a") });
+    render(<SettingsPage />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Excluir sua conta do Dividimos" }));
+    fireEvent.click(await screen.findByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button", { name: "Excluir minha conta do Dividimos" }));
+
+    expect(await screen.findByRole("link", { name: "Abrir grupo Grupo devendo" })).toBeDefined();
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: "Entendi que esses saldos ficam sem acerto pelo app." }),
+    );
+    expect(screen.getByRole("button", { name: "Excluir mesmo assim" })).toBeEnabled();
+
+    authGenerationState.generation += 1;
+    useAppStore.setState({ me: makeMe("user-b") });
+    await waitFor(() =>
+      expect(screen.queryByRole("link", { name: "Abrir grupo Grupo devendo" })).toBeNull(),
+    );
+
+    // The confirmations given for A are gone; B confirms from scratch.
+    expect(screen.getByRole("button", { name: "Excluir minha conta do Dividimos" })).toBeDisabled();
+
+    vi.mocked(previewAccountDeletion).mockResolvedValueOnce({ affectedGroups: [] });
+    vi.mocked(deleteAccount).mockResolvedValueOnce({ ok: true, userId: "user-b" });
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button", { name: "Excluir minha conta do Dividimos" }));
+
+    await waitFor(() => expect(previewAccountDeletion).toHaveBeenCalledWith("user-b"));
+    await waitFor(() => expect(mockRouterReplace).toHaveBeenCalledWith("/excluir-conta?excluida=1"));
+  });
+
+  it("erases only the confirmed owner and never routes B's screen", async () => {
+    const flight = deferred<AccountDeletionResponse>();
+    vi.mocked(deleteAccount).mockReturnValueOnce(flight.promise);
+    useAppStore.setState({ hydrated: true, me: makeMe("user-a") });
+    render(<SettingsPage />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Excluir sua conta do Dividimos" }));
+    fireEvent.click(await screen.findByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button", { name: "Excluir minha conta do Dividimos" }));
+    await waitFor(() => expect(deleteAccount).toHaveBeenCalledWith("user-a", expect.any(Function)));
+
+    // B takes over while A's deletion is still in flight.
+    authGenerationState.generation += 1;
+    useAppStore.setState({ me: makeMe("user-b") });
+    flight.resolve({ ok: true, userId: "user-a" });
+    await act(async () => {});
+
+    expect(mockRouterReplace).not.toHaveBeenCalledWith("/excluir-conta?excluida=1");
+  });
+
+  it("logs a partial wipe it no longer owns instead of routing B", async () => {
+    const flight = deferred<never>();
+    vi.mocked(deleteAccount).mockReturnValueOnce(flight.promise);
+    useAppStore.setState({ hydrated: true, me: makeMe("user-a") });
+    render(<SettingsPage />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Excluir sua conta do Dividimos" }));
+    fireEvent.click(await screen.findByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button", { name: "Excluir minha conta do Dividimos" }));
+    await waitFor(() => expect(deleteAccount).toHaveBeenCalled());
+
+    authGenerationState.generation += 1;
+    useAppStore.setState({ me: makeMe("user-b") });
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    flight.reject(new AccountLocalWipeError([]));
+    await act(async () => {});
+
+    expect(mockRouterReplace).not.toHaveBeenCalledWith("/excluir-conta?excluida=1&limpeza=parcial");
+    expect(consoleError).toHaveBeenCalledOnce();
+    consoleError.mockRestore();
+  });
+
+  it("drops the group check when the owner switches while it runs", async () => {
+    const preview = deferred<{ affectedGroups: [] }>();
+    vi.mocked(previewAccountDeletion).mockReturnValueOnce(preview.promise);
+    useAppStore.setState({ hydrated: true, me: makeMe("user-a") });
+    render(<SettingsPage />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Excluir sua conta do Dividimos" }));
+    fireEvent.click(await screen.findByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button", { name: "Excluir minha conta do Dividimos" }));
+    await waitFor(() => expect(previewAccountDeletion).toHaveBeenCalledWith("user-a"));
+
+    authGenerationState.generation += 1;
+    useAppStore.setState({ me: makeMe("user-b") });
+    preview.resolve({ affectedGroups: [] });
+    await act(async () => {});
+
+    expect(deleteAccount).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Excluir minha conta do Dividimos" })).toBeDisabled();
   });
 
   it("renders skeleton when me is null", () => {
@@ -426,6 +598,86 @@ describe("SettingsPage notification deltas", () => {
     expect(updateProfileMock).toHaveBeenCalledTimes(2);
     expect(useAppStore.getState().me?.notificationPreferences?.expenses).toBe(true);
     expect(screen.getByRole("switch", { name: "Contas" })).toHaveAttribute("aria-checked", "true");
+  });
+});
+
+describe("SettingsPage browser notification previews", () => {
+  const label = "Mostrar nome do grupo nas notificações deste navegador";
+  const disclosure = "O nome do grupo pode aparecer na tela bloqueada.";
+  const setEnabled = vi.fn<WebPushPreviewControl["setEnabled"]>().mockResolvedValue(undefined);
+  const preview: WebPushPreviewControl = {
+    available: true,
+    enabled: false,
+    error: null,
+    isLoading: false,
+    setEnabled,
+  };
+
+  beforeEach(() => {
+    setEnabled.mockClear();
+    useAppStore.setState({ hydrated: true, me: makeMe("user-a") });
+  });
+
+  it.each([
+    { available: false, isSubscribed: true },
+    { available: true, isSubscribed: false },
+  ])("hides the preview switch when available=$available and subscribed=$isSubscribed", ({
+    available,
+    isSubscribed,
+  }) => {
+    mockUseWebPushPreview.mockReturnValueOnce({ ...preview, available });
+    const previousSubscription = mockPushState.isSubscribed;
+    mockPushState.isSubscribed = isSubscribed;
+    try {
+      render(<SettingsPage />);
+
+      expect(screen.queryByRole("switch", { name: label })).not.toBeInTheDocument();
+      expect(screen.queryByText(disclosure)).not.toBeInTheDocument();
+    } finally {
+      mockPushState.isSubscribed = previousSubscription;
+    }
+  });
+
+  it("starts off with a lock-screen disclosure and asks the hook to change the choice", () => {
+    mockUseWebPushPreview.mockReturnValueOnce(preview);
+    const { rerender } = render(<SettingsPage />);
+
+    const toggle = screen.getByRole("switch", { name: label });
+    expect(toggle).not.toBeChecked();
+    expect(toggle).toHaveAccessibleDescription(disclosure);
+    fireEvent.click(toggle);
+
+    mockUseWebPushPreview.mockReturnValueOnce({ ...preview, enabled: true });
+    rerender(<SettingsPage />);
+    expect(toggle).toBeChecked();
+    fireEvent.click(toggle);
+    expect(setEnabled.mock.calls).toEqual([[true], [false]]);
+  });
+
+  it.each([
+    ["denied", "As notificações estão bloqueadas nas configurações do navegador."],
+    ["config", "Permita notificações no navegador para mostrar o nome do grupo."],
+    ["worker", "Não deu para salvar essa opção. Tente de novo."],
+  ] as const)("shows the %s error beside the switch", (code, message) => {
+    mockUseWebPushPreview.mockReturnValueOnce({ ...preview, error: new PushFailure(code) });
+    render(<SettingsPage />);
+
+    expect(screen.getByRole("alert")).toHaveTextContent(message);
+    expect(screen.getByRole("switch", { name: label })).toHaveAccessibleDescription(
+      `${disclosure} ${message}`,
+    );
+  });
+
+  it("keeps the disclosure visible but prevents further changes while saving", () => {
+    mockUseWebPushPreview.mockReturnValueOnce({ ...preview, isLoading: true });
+    render(<SettingsPage />);
+
+    const toggle = screen.getByRole("switch", { name: label });
+    expect(toggle).toHaveAttribute("aria-disabled", "true");
+    expect(toggle).toHaveAccessibleDescription(disclosure);
+    expect(screen.getByText("Salvando...")).toBeInTheDocument();
+    fireEvent.click(toggle);
+    expect(setEnabled).not.toHaveBeenCalled();
   });
 });
 

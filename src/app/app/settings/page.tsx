@@ -14,11 +14,12 @@ import {
   Users,
   BellRing,
 } from "lucide-react";
-import { Suspense, useCallback, useRef, useState } from "react";
+import { Suspense, useCallback, useId, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import toast from "react-hot-toast";
 import { usePushNotifications } from "@/hooks/use-push-notifications";
-import { pushFailureMessage } from "@/lib/push/failures";
+import { useWebPushPreview } from "@/hooks/use-web-push-preview";
+import { pushFailureMessage, type PushFailure } from "@/lib/push/failures";
 import { useMe } from "@/hooks/use-me";
 import { useSignOut } from "@/hooks/use-sign-out";
 import { useConfirmationPreferences } from "@/hooks/use-confirmation-preferences";
@@ -31,15 +32,17 @@ import { updateProfile } from "@/lib/sync/mutations-group";
 import { ledgerErrorMessage } from "@/lib/sync/errors";
 import { getAuthGeneration } from "@/lib/sync/client";
 import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { SelectField } from "@/components/ui/select-field";
+import { AccountSecuritySection } from "@/components/settings/account-security-section";
 import { BlockedUsersSettings } from "@/components/settings/blocked-users-settings";
 import { LinkedAccountsSettings } from "@/components/settings/linked-accounts-settings";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/shared/skeleton";
 import { ScreenHeader } from "@/components/shared/screen-header";
 import { DeleteAccountDialog, type DeleteAccountDialogState } from "@/components/settings/delete-account-dialog";
-import { AccountLocalWipeError, deleteAccount } from "@/lib/sync/account-deletion";
+import { AccountLocalWipeError, deleteAccount, previewAccountDeletion } from "@/lib/sync/account-deletion";
 import type { NotificationCategory } from "@/types";
 import type { LucideIcon } from "lucide-react";
 
@@ -101,17 +104,20 @@ function SettingsPageContent() {
     error: pushError,
     retry: pushRetry,
   } = usePushNotifications();
+  const preview = useWebPushPreview();
   const { pending: signOutPending, error: signOutError, signOut } = useSignOut();
   const [confirmations, updateConfirmations] = useConfirmationPreferences(me?.id ?? "");
   const searchParams = useSearchParams();
   const [deletionOpen, setDeletionOpen] = useState(searchParams.get("excluir") === "1");
   const [deletionConfirmed, setDeletionConfirmed] = useState(false);
+  const [warningConfirmed, setWarningConfirmed] = useState(false);
   const [deletionState, setDeletionState] = useState<DeleteAccountDialogState>({ status: "idle" });
   const [deletionOwnerId, setDeletionOwnerId] = useState(me?.id);
 
   const closeDeletionDialog = useCallback(() => {
     setDeletionOpen(false);
     setDeletionConfirmed(false);
+    setWarningConfirmed(false);
     setDeletionState({ status: "idle" });
   }, []);
 
@@ -120,11 +126,12 @@ function SettingsPageContent() {
   if (deletionOwnerId !== me?.id) {
     setDeletionOwnerId(me?.id);
     setDeletionConfirmed(false);
+    setWarningConfirmed(false);
     setDeletionState({ status: "idle" });
   }
 
-  const confirmAccountDeletion = useCallback(async () => {
-    if (deletionState.status === "loading" || me === null) return;
+  const runAccountDeletion = useCallback(async () => {
+    if (me === null) return;
     const ownerId = me.id;
     // The epoch this flow starts under. Once its own sign-out runs, the
     // deletion confirms the epoch it left behind instead, so an account that
@@ -148,10 +155,6 @@ function SettingsPageContent() {
       if (result.ok) {
         setDeletionState({ status: "success" });
         router.replace("/excluir-conta?excluida=1");
-        return;
-      }
-      if (result.code === "outstanding_balance") {
-        setDeletionState({ status: "blocked", groups: result.groups });
         return;
       }
       if (result.code === "auth_delete_failed") {
@@ -210,7 +213,34 @@ function SettingsPageContent() {
         console.error("[settings] account deletion failed after the screen changed owner:", error);
       }
     }
-  }, [deletionState.status, me, router]);
+  }, [me, router]);
+
+  const confirmAccountDeletion = useCallback(async () => {
+    if (deletionState.status === "loading" || deletionState.status === "checking") return;
+    if (deletionState.status === "warning" || (deletionState.status === "error" && deletionState.committed)) {
+      await runAccountDeletion();
+      return;
+    }
+    if (me === null) return;
+    setDeletionState({ status: "checking" });
+    const auth = getAuthGeneration();
+    const preview = await previewAccountDeletion(me.id).catch(() => null);
+    if (getAuthGeneration() !== auth) return;
+    if (preview === null) {
+      setDeletionState({
+        status: "error",
+        committed: false,
+        message: "Não deu para conferir seus grupos agora. Tente novamente.",
+      });
+      return;
+    }
+    if (preview.affectedGroups.length > 0) {
+      setWarningConfirmed(false);
+      setDeletionState({ status: "warning", groups: preview.affectedGroups });
+      return;
+    }
+    await runAccountDeletion();
+  }, [deletionState, me, runAccountDeletion]);
 
   const { granted: aiConsentGranted, revoke: revokeAiConsent } = useAiConsent();
   const [revokeAnchor, setRevokeAnchor] = useState<HTMLElement | null>(null);
@@ -268,22 +298,30 @@ function SettingsPageContent() {
                     : pushLoading ? "Atualizando..." : "Alertas de contas e pagamentos"}
                 </p>
               </div>
-              <Switch aria-label="Notificações push" checked={isSubscribed} disabled={pushLoading || permission === "denied"} onCheckedChange={(enabled) => {
+              <Switch aria-label="Notificações push" checked={isSubscribed} disabled={pushLoading || preview.isLoading || permission === "denied"} onCheckedChange={(enabled) => {
                 haptics.selectionChanged();
                 if (enabled) void subscribe(); else void unsubscribe();
               }} />
             </div>
 
-            <div className="mt-4">
-              {pushError !== null && (
-                <p role="alert" className="mt-2 text-sm text-destructive-text">
-                  {pushFailureMessage(pushError)}
-                  {pushError.retryable && (
-                    <Button variant="ghost" onClick={() => void pushRetry()}>Tentar novamente</Button>
-                  )}
-                </p>
-              )}
-            </div>
+            {pushError !== null && (
+              <p role="alert" className="mt-4 text-sm text-destructive-text">
+                {pushFailureMessage(pushError)}
+                {pushError.retryable && (
+                  <Button variant="ghost" className="min-h-11" onClick={() => void pushRetry()}>Tentar novamente</Button>
+                )}
+              </p>
+            )}
+
+            {isSubscribed && preview.available && (
+              <WebPushPreviewSetting
+                enabled={preview.enabled}
+                disabled={pushLoading}
+                isLoading={preview.isLoading}
+                error={preview.error}
+                onCheckedChange={(enabled) => void preview.setEnabled(enabled)}
+              />
+            )}
           </div>
         </motion.div>
       )}
@@ -356,6 +394,8 @@ function SettingsPageContent() {
 
       <LinkedAccountsSettings key={`linked-${me.id}`} />
 
+      <AccountSecuritySection key={`security-${me.id}`} user={me} />
+
       <BlockedUsersSettings key={me.id} />
 
       <motion.div
@@ -408,6 +448,8 @@ function SettingsPageContent() {
         state={deletionState}
         confirmed={deletionConfirmed}
         onConfirmedChange={setDeletionConfirmed}
+        warningConfirmed={warningConfirmed}
+        onWarningConfirmedChange={setWarningConfirmed}
         onClose={closeDeletionDialog}
         onConfirm={() => void confirmAccountDeletion()}
       />
@@ -429,6 +471,60 @@ function SettingsSkeleton() {
       <Skeleton className="h-8 w-48" />
       <Skeleton className="h-32 rounded-2xl" />
       <Skeleton className="h-48 rounded-2xl" />
+    </div>
+  );
+}
+
+interface WebPushPreviewSettingProps {
+  enabled: boolean;
+  disabled: boolean;
+  isLoading: boolean;
+  error: PushFailure | null;
+  onCheckedChange: (enabled: boolean) => void;
+}
+
+function WebPushPreviewSetting({
+  enabled,
+  disabled,
+  isLoading,
+  error,
+  onCheckedChange,
+}: WebPushPreviewSettingProps) {
+  const id = useId();
+  const errorMessage =
+    error?.code === "config"
+      ? "Permita notificações no navegador para mostrar o nome do grupo."
+      : error?.code === "worker"
+        ? "Não deu para salvar essa opção. Tente de novo."
+        : error && pushFailureMessage(error);
+
+  return (
+    <div className="mt-4 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 border-t pt-4">
+      <div>
+        <Label id={`${id}-label`} htmlFor={id} className="leading-snug font-semibold">
+          Mostrar nome do grupo nas notificações deste navegador
+        </Label>
+        <p id={`${id}-description`} className="mt-1 text-sm text-muted-foreground">
+          O nome do grupo pode aparecer na tela bloqueada.
+        </p>
+      </div>
+      <Switch
+        id={id}
+        aria-labelledby={`${id}-label`}
+        aria-describedby={errorMessage ? `${id}-description ${id}-error` : `${id}-description`}
+        checked={enabled}
+        disabled={disabled || isLoading}
+        onCheckedChange={onCheckedChange}
+        className="focus-visible:ring-foreground"
+      />
+      {isLoading && (
+        <p role="status" className="col-span-2 text-sm text-muted-foreground">Salvando...</p>
+      )}
+      {errorMessage && (
+        <p id={`${id}-error`} role="alert" className="col-span-2 text-sm text-destructive-text">
+          {errorMessage}
+        </p>
+      )}
     </div>
   );
 }
