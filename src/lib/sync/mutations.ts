@@ -1,99 +1,17 @@
+
+import { getAuthGeneration, rpcVoid } from "@/lib/sync/client";
+import { LedgerError } from "@/lib/sync/errors";
+import { loadConversation, refreshGroup } from "@/lib/sync/refresh";
+import { useAppStore } from "@/stores/app-store";
+import type { ChatMessage } from "@/types/ledger";
+import { prepareSealedChatSend } from "./sealed-chat-send";
 import { applyExpenseDelta, applySettlementDelta, hasUnresolvedParticipants } from "@/lib/ledger/apply";
 import { decodeChatMessage, decodeMutationAck } from "@/lib/ledger/decode";
-import { getAuthGeneration, rpc, rpcVoid } from "@/lib/sync/client";
-import { LedgerError } from "@/lib/sync/errors";
-import { loadConversation, refreshExpense, refreshGroup } from "@/lib/sync/refresh";
-import { useAppStore } from "@/stores/app-store";
-import type {
-  ChatMessage,
-  ExpenseDetail,
-  ExpenseHeader,
-  ExpensePayload,
-  ExpenseSummary,
-  GroupSnapshot,
-  MutationAck,
-  Settlement,
-} from "@/types/ledger";
-
-const RECONCILE_MAX_ATTEMPTS = 4;
-const RECONCILE_BACKOFF_MS = 500;
-
-/** The refresh that should converge the store usually lands in the same network flap that failed the mutation, so without retries a wrong balance can stay on screen until the next broadcast or reload. */
-async function reconcileWithRetry(
-  reconcile: (groupId: string) => Promise<void>,
-  groupId: string,
-): Promise<void> {
-  for (let attempt = 1; attempt <= RECONCILE_MAX_ATTEMPTS; attempt += 1) {
-    try {
-      await reconcile(groupId);
-      return;
-    } catch {
-      if (attempt === RECONCILE_MAX_ATTEMPTS) return;
-      const { promise, resolve } = Promise.withResolvers<void>();
-      setTimeout(resolve, RECONCILE_BACKOFF_MS * 2 ** (attempt - 1));
-      await promise;
-    }
-  }
-}
+import { rpc } from "@/lib/sync/client";
+import { refreshExpense } from "@/lib/sync/refresh";
+import type { ExpenseDetail, ExpenseHeader, ExpensePayload, ExpenseSummary, GroupSnapshot, MutationAck, Settlement } from "@/types/ledger";
 
 export type RollbackStep = () => void;
-
-/** Restores `prior` only while the store still holds the entry this mutation wrote — a concurrent server refresh replaces it and wins. */
-function revertGroup(groupId: string, patched: GroupSnapshot, prior: GroupSnapshot): RollbackStep {
-  return () => {
-    if (useAppStore.getState().groups[groupId] !== patched) return;
-    useAppStore.getState().patch((s) => ({ groups: { ...s.groups, [groupId]: prior } }));
-  };
-}
-
-function revertExpenseSummary(expenseId: string, patched: ExpenseSummary, prior: ExpenseSummary): RollbackStep {
-  return () => {
-    if (useAppStore.getState().expenses[expenseId] !== patched) return;
-    useAppStore.getState().patch((s) => ({ expenses: { ...s.expenses, [expenseId]: prior } }));
-  };
-}
-
-function revertExpenseDetail(expenseId: string, patched: ExpenseDetail, prior: ExpenseDetail): RollbackStep {
-  return () => {
-    if (useAppStore.getState().expenseDetails[expenseId] !== patched) return;
-    useAppStore.getState().patch((s) => ({ expenseDetails: { ...s.expenseDetails, [expenseId]: prior } }));
-  };
-}
-
-function removeOptimisticExpense(
-  clientId: string,
-  groupId: string,
-  patched: ExpenseSummary,
-): RollbackStep {
-  return () => {
-    useAppStore.getState().patch((s) => {
-      if (s.expenses[clientId] !== patched || patched.groupId !== groupId) return {};
-      const expenses = { ...s.expenses };
-      delete expenses[clientId];
-      const list = s.expenseLists[groupId];
-      return {
-        expenses,
-        expenseLists: list
-          ? { ...s.expenseLists, [groupId]: { ...list, ids: list.ids.filter((id) => id !== clientId) } }
-          : s.expenseLists,
-      };
-    });
-  };
-}
-
-function removeOptimisticMessage(groupId: string, clientId: string): RollbackStep {
-  return () => {
-    useAppStore.getState().patch((s) => {
-      const conversation = s.conversations[groupId];
-      if (!conversation) return {};
-      const messages = conversation.messages.filter((m) => m.clientId !== clientId);
-      if (messages.length === conversation.messages.length) return {};
-      return {
-        conversations: { ...s.conversations, [groupId]: { ...conversation, messages } },
-      };
-    });
-  };
-}
 
 export function rollbackAndReconcile(
   rollback: RollbackStep[],
@@ -104,20 +22,6 @@ export function rollbackAndReconcile(
   for (const step of rollback) step();
   if (groupId) void reconcileWithRetry(reconcile, groupId);
   throw error;
-}
-
-function computeMyShareAndPaid(
-  payload: ExpensePayload,
-  meId: string | undefined,
-): { myShareCents: number; myPaidCents: number } {
-  if (!meId) return { myShareCents: 0, myPaidCents: 0 };
-  const idx = payload.participants.findIndex((p) => p.kind === "user" && p.userId === meId);
-  if (idx === -1) return { myShareCents: 0, myPaidCents: 0 };
-  let myPaidCents = 0;
-  for (const payer of payload.payers) {
-    if (payer.participantIndex === idx) myPaidCents += payer.amountCents;
-  }
-  return { myShareCents: payload.shares[idx] ?? 0, myPaidCents };
 }
 
 /** What a dispatch achieved, as reported by /api/notify. */
@@ -170,6 +74,136 @@ export function notify(eventId: number | null): void {
   })
     .then((response) => response.arrayBuffer())
     .catch(() => undefined);
+}
+
+type DraftRevocation = "unauthenticated" | "not_a_member" | "stale_account_key";
+
+type ChatDraft = {
+  auth: number;
+  groupId: string;
+  senderId: string;
+  /** Undefined until the group is first seen; set once and then never silently changed. */
+  acceptedAt: string | null | undefined;
+  text: string;
+  prepared: ReturnType<typeof prepareSealedChatSend>;
+  flight?: Promise<ChatMessage>;
+  provisional?: ChatMessage;
+  abandoned?: true;
+  revoked?: DraftRevocation;
+};
+
+// Composer drafts; never persisted. The prepared handle owns the sealed tuple
+// and all decisions about resealing.
+const drafts = new Map<string, ChatDraft>();
+
+function draftKey(groupId: string, clientId: string): string {
+  // Neither UUID can contain a colon.
+  return `${groupId}:${clientId}`;
+}
+
+function removeProvisional(draft: ChatDraft): void {
+  const row = draft.provisional;
+  if (row === undefined) return;
+  draft.provisional = undefined;
+  const state = useAppStore.getState();
+  const conversation = state.conversations[draft.groupId];
+  if (conversation === undefined) return;
+  // The reducer may already have replaced this object with a server row or
+  // tombstone for the same clientId. Only remove the object we inserted.
+  const index = conversation.messages.indexOf(row);
+  if (index === -1) return;
+  const messages = conversation.messages.slice();
+  messages.splice(index, 1);
+  state.patch((s) => ({
+    conversations: { ...s.conversations, [draft.groupId]: { ...conversation, messages } },
+  }));
+}
+
+function releaseDraft(key: string, draft: ChatDraft): void {
+  if (drafts.get(key) === draft) drafts.delete(key);
+}
+
+/** Retire an edited, discarded or unmounted draft. A dispatched send is not cancellable. */
+export function abandonChatDraft(groupId: string, clientId: string): void {
+  const key = draftKey(groupId, clientId);
+  const draft = drafts.get(key);
+  if (draft === undefined) return;
+  draft.abandoned = true;
+  if (draft.flight === undefined) releaseDraft(key, draft);
+  removeProvisional(draft);
+}
+
+export function isChatDraftRevoked(groupId: string, clientId: string): boolean {
+  return drafts.get(draftKey(groupId, clientId))?.revoked !== undefined;
+}
+/**
+ * Provisional timestamp for an optimistic row. Server rows carry microsecond
+ * precision, so a millisecond `Date` string would sort ambiguously against
+ * them; the counter keeps successive local sends strictly ordered.
+ */
+let optimisticCounter = 0;
+
+function optimisticCreatedAt(): string {
+  optimisticCounter = (optimisticCounter + 1) % 1000;
+  const now = new Date();
+  const micros = String(optimisticCounter).padStart(3, "0");
+  return `${now.toISOString().slice(0, 23)}${micros}Z`;
+}
+
+export async function sendMessage(groupId: string, content: string): Promise<ChatMessage> {
+  const generation = getAuthGeneration();
+  const store = useAppStore.getState();
+  const me = store.me;
+  if (!me) throw new LedgerError("unauthenticated");
+
+  const clientId = crypto.randomUUID();
+
+  store.applyConversation(groupId, {
+    kind: "broadcast",
+    messages: [
+      {
+        id: clientId,
+        clientId,
+        groupId,
+        senderId: me.id,
+        content,
+        erased: false,
+        createdAt: optimisticCreatedAt(),
+        sender: { id: me.id, handle: me.handle, name: me.name, avatarUrl: me.avatarUrl, isBot: me.isBot },
+      },
+    ],
+    events: [],
+  });
+
+  try {
+    const ack = await rpc(
+      "send_message",
+      { p_client_id: clientId, p_group_id: groupId, p_content: content },
+      decodeChatMessage,
+    );
+    if (getAuthGeneration() !== generation) throw new LedgerError("unauthenticated");
+    // The shared reducer keys by clientId, so this replaces the provisional
+    // row rather than adding a duplicate.
+    useAppStore
+      .getState()
+      .applyConversation(groupId, { kind: "broadcast", messages: [ack], events: [] });
+    return ack;
+  } catch (error) {
+    if (getAuthGeneration() !== generation) throw error;
+    rollbackAndReconcile([removeOptimisticMessage(groupId, clientId)], groupId, error, reloadConversation);
+  }
+}
+
+export async function markRead(groupId: string, lastReadMessageId: string): Promise<void> {
+  try {
+    await rpcVoid("mark_read", {
+      p_group_id: groupId,
+      p_last_read_message_id: lastReadMessageId,
+    });
+    await refreshGroup(groupId);
+  } catch (error) {
+    rollbackAndReconcile([], groupId, error, refreshGroup);
+  }
 }
 
 export async function createExpense(input: {
@@ -244,46 +278,6 @@ export async function createExpense(input: {
   } catch (error) {
     rollbackAndReconcile(rollback, groupId, error, refreshGroup);
   }
-}
-
-/**
- * Creates a group and its first expense in one server transaction.
- *
- * There is no optimistic patch here: the group does not exist yet, so there
- * is nothing in the store to patch and nothing to roll back. The caller
- * refreshes from the ack.
- */
-export async function createExpenseWithGroup(input: {
-  groupName: string;
-  memberIds: string[];
-  clientId: string;
-  header: ExpenseHeader;
-  payload: ExpensePayload;
-}): Promise<MutationAck> {
-  const { groupName, memberIds, clientId, header, payload } = input;
-  if (!useAppStore.getState().me) throw new LedgerError("unauthenticated");
-
-  const ack = await rpc(
-    "create_expense_with_group",
-    {
-      p_client_id: clientId,
-      p_group_name: groupName,
-      p_member_ids: memberIds,
-      p_occurred_on: header.occurredOn,
-      p_title: header.title,
-      p_merchant_name: header.merchantName ?? "",
-      p_expense_type: header.expenseType,
-      p_total_cents: header.totalCents,
-      p_service_fee_bps: header.serviceFeeBasisPoints,
-      p_fixed_fee_cents: header.fixedFeeCents,
-      p_payload: payload,
-      p_chave_acesso: header.receiptAccessKey ?? undefined,
-    },
-    decodeMutationAck,
-  );
-  void refreshGroup(ack.groupId);
-  notify(ack.eventId);
-  return ack;
 }
 
 export async function editExpense(input: {
@@ -570,77 +564,140 @@ export async function voidSettlement(
   }
 }
 
+const RECONCILE_MAX_ATTEMPTS = 4;
+const RECONCILE_BACKOFF_MS = 500;
+
+/** The refresh that should converge the store usually lands in the same network flap that failed the mutation, so without retries a wrong balance can stay on screen until the next broadcast or reload. */
+async function reconcileWithRetry(
+  reconcile: (groupId: string) => Promise<void>,
+  groupId: string,
+): Promise<void> {
+  for (let attempt = 1; attempt <= RECONCILE_MAX_ATTEMPTS; attempt += 1) {
+    try {
+      await reconcile(groupId);
+      return;
+    } catch {
+      if (attempt === RECONCILE_MAX_ATTEMPTS) return;
+      const { promise, resolve } = Promise.withResolvers<void>();
+      setTimeout(resolve, RECONCILE_BACKOFF_MS * 2 ** (attempt - 1));
+      await promise;
+    }
+  }
+}
+
+/** Restores `prior` only while the store still holds the entry this mutation wrote — a concurrent server refresh replaces it and wins. */
+function revertGroup(groupId: string, patched: GroupSnapshot, prior: GroupSnapshot): RollbackStep {
+  return () => {
+    if (useAppStore.getState().groups[groupId] !== patched) return;
+    useAppStore.getState().patch((s) => ({ groups: { ...s.groups, [groupId]: prior } }));
+  };
+}
+
+function revertExpenseSummary(expenseId: string, patched: ExpenseSummary, prior: ExpenseSummary): RollbackStep {
+  return () => {
+    if (useAppStore.getState().expenses[expenseId] !== patched) return;
+    useAppStore.getState().patch((s) => ({ expenses: { ...s.expenses, [expenseId]: prior } }));
+  };
+}
+
+function revertExpenseDetail(expenseId: string, patched: ExpenseDetail, prior: ExpenseDetail): RollbackStep {
+  return () => {
+    if (useAppStore.getState().expenseDetails[expenseId] !== patched) return;
+    useAppStore.getState().patch((s) => ({ expenseDetails: { ...s.expenseDetails, [expenseId]: prior } }));
+  };
+}
+
+function removeOptimisticExpense(
+  clientId: string,
+  groupId: string,
+  patched: ExpenseSummary,
+): RollbackStep {
+  return () => {
+    useAppStore.getState().patch((s) => {
+      if (s.expenses[clientId] !== patched || patched.groupId !== groupId) return {};
+      const expenses = { ...s.expenses };
+      delete expenses[clientId];
+      const list = s.expenseLists[groupId];
+      return {
+        expenses,
+        expenseLists: list
+          ? { ...s.expenseLists, [groupId]: { ...list, ids: list.ids.filter((id) => id !== clientId) } }
+          : s.expenseLists,
+      };
+    });
+  };
+}
+
+function removeOptimisticMessage(groupId: string, clientId: string): RollbackStep {
+  return () => {
+    useAppStore.getState().patch((s) => {
+      const conversation = s.conversations[groupId];
+      if (!conversation) return {};
+      const messages = conversation.messages.filter((m) => m.clientId !== clientId);
+      if (messages.length === conversation.messages.length) return {};
+      return {
+        conversations: { ...s.conversations, [groupId]: { ...conversation, messages } },
+      };
+    });
+  };
+}
+
+function computeMyShareAndPaid(
+  payload: ExpensePayload,
+  meId: string | undefined,
+): { myShareCents: number; myPaidCents: number } {
+  if (!meId) return { myShareCents: 0, myPaidCents: 0 };
+  const idx = payload.participants.findIndex((p) => p.kind === "user" && p.userId === meId);
+  if (idx === -1) return { myShareCents: 0, myPaidCents: 0 };
+  let myPaidCents = 0;
+  for (const payer of payload.payers) {
+    if (payer.participantIndex === idx) myPaidCents += payer.amountCents;
+  }
+  return { myShareCents: payload.shares[idx] ?? 0, myPaidCents };
+}
+
+/**
+ * Creates a group and its first expense in one server transaction.
+ *
+ * There is no optimistic patch here: the group does not exist yet, so there
+ * is nothing in the store to patch and nothing to roll back. The caller
+ * refreshes from the ack.
+ */
+export async function createExpenseWithGroup(input: {
+  groupName: string;
+  memberIds: string[];
+  clientId: string;
+  header: ExpenseHeader;
+  payload: ExpensePayload;
+}): Promise<MutationAck> {
+  const { groupName, memberIds, clientId, header, payload } = input;
+  if (!useAppStore.getState().me) throw new LedgerError("unauthenticated");
+
+  const ack = await rpc(
+    "create_expense_with_group",
+    {
+      p_client_id: clientId,
+      p_group_name: groupName,
+      p_member_ids: memberIds,
+      p_occurred_on: header.occurredOn,
+      p_title: header.title,
+      p_merchant_name: header.merchantName ?? "",
+      p_expense_type: header.expenseType,
+      p_total_cents: header.totalCents,
+      p_service_fee_bps: header.serviceFeeBasisPoints,
+      p_fixed_fee_cents: header.fixedFeeCents,
+      p_payload: payload,
+      p_chave_acesso: header.receiptAccessKey ?? undefined,
+    },
+    decodeMutationAck,
+  );
+  void refreshGroup(ack.groupId);
+  notify(ack.eventId);
+  return ack;
+}
+
 
 /** Reconciler shape for rollbackAndReconcile: reloads the newest page. */
 async function reloadConversation(groupId: string): Promise<void> {
   await loadConversation(groupId);
-}
-/**
- * Provisional timestamp for an optimistic row. Server rows carry microsecond
- * precision, so a millisecond `Date` string would sort ambiguously against
- * them; the counter keeps successive local sends strictly ordered.
- */
-let optimisticCounter = 0;
-
-function optimisticCreatedAt(): string {
-  optimisticCounter = (optimisticCounter + 1) % 1000;
-  const now = new Date();
-  const micros = String(optimisticCounter).padStart(3, "0");
-  return `${now.toISOString().slice(0, 23)}${micros}Z`;
-}
-
-export async function sendMessage(groupId: string, content: string): Promise<ChatMessage> {
-  const generation = getAuthGeneration();
-  const store = useAppStore.getState();
-  const me = store.me;
-  if (!me) throw new LedgerError("unauthenticated");
-
-  const clientId = crypto.randomUUID();
-
-  store.applyConversation(groupId, {
-    kind: "broadcast",
-    messages: [
-      {
-        id: clientId,
-        clientId,
-        groupId,
-        senderId: me.id,
-        content,
-        erased: false,
-        createdAt: optimisticCreatedAt(),
-        sender: { id: me.id, handle: me.handle, name: me.name, avatarUrl: me.avatarUrl, isBot: me.isBot },
-      },
-    ],
-    events: [],
-  });
-
-  try {
-    const ack = await rpc(
-      "send_message",
-      { p_client_id: clientId, p_group_id: groupId, p_content: content },
-      decodeChatMessage,
-    );
-    if (getAuthGeneration() !== generation) throw new LedgerError("unauthenticated");
-    // The shared reducer keys by clientId, so this replaces the provisional
-    // row rather than adding a duplicate.
-    useAppStore
-      .getState()
-      .applyConversation(groupId, { kind: "broadcast", messages: [ack], events: [] });
-    return ack;
-  } catch (error) {
-    if (getAuthGeneration() !== generation) throw error;
-    rollbackAndReconcile([removeOptimisticMessage(groupId, clientId)], groupId, error, reloadConversation);
-  }
-}
-
-export async function markRead(groupId: string, lastReadMessageId: string): Promise<void> {
-  try {
-    await rpcVoid("mark_read", {
-      p_group_id: groupId,
-      p_last_read_message_id: lastReadMessageId,
-    });
-    await refreshGroup(groupId);
-  } catch (error) {
-    rollbackAndReconcile([], groupId, error, refreshGroup);
-  }
 }
