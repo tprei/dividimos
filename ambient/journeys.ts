@@ -1,9 +1,9 @@
 import type { SeededUser } from "../e2e/seed-helper";
 import { formatBRL } from "../src/lib/currency";
 import { type EpisodePlan, factsAfter, planEpisode, type WalkAction } from "../src/lib/ledger/walk";
+import { ledgerActionId } from "../src/test/walk-driver";
 import { JOURNEY_GROUP_PREFIX, type Troupe } from "./bots";
 import { firstName, note } from "./diary";
-import { createHash } from "node:crypto";
 import { decodeGroupSnapshot } from "../src/lib/ledger/decode";
 import { transfersFromBalances } from "../src/lib/ledger/transfers";
 import type { LedgerFact } from "../src/lib/ledger/model";
@@ -26,28 +26,8 @@ export interface Journey {
   history: LedgerFact[];
 }
 
-/**
- * Stable uuid per group, episode and plan key, so a retried write inside one
- * episode is recognised as the same write.
- *
- * The seed has to be in here. create_expense and record_settlement are
- * idempotent on the client id, the journey pool reuses four groups, and the
- * action keys repeat every episode, so a key built from the group alone makes
- * every later episode a no-op that returns the settled expense of an earlier
- * one and leaves the group with no balances at all.
- */
 export function journeyUuid(groupId: string, seed: number, key: string): string {
-  const hex = createHash("sha256")
-    .update(`journey:${groupId}:${seed}:${key}`)
-    .digest("hex");
-  const variant = ((parseInt(hex.slice(16, 17), 16) & 0x3) | 0x8).toString(16);
-  return [
-    hex.slice(0, 8),
-    hex.slice(8, 12),
-    `4${hex.slice(13, 16)}`,
-    `${variant}${hex.slice(17, 20)}`,
-    hex.slice(20, 32),
-  ].join("-");
+  return ledgerActionId(groupId, `journey:${seed}:${key}`);
 }
 
 export function seedForRun(
