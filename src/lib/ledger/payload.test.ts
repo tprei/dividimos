@@ -14,8 +14,6 @@ const userAlice: User = {
   email: "alice@example.com",
   handle: "alice",
   name: "Alice Silva",
-  pixKeyType: "email",
-  pixKeyHint: "alice@example.com",
   onboarded: true,
   createdAt: "2026-01-01T00:00:00Z",
 };
@@ -25,8 +23,6 @@ const userBob: User = {
   email: "bob@example.com",
   handle: "bob",
   name: "Bob Santos",
-  pixKeyType: "email",
-  pixKeyHint: "bob@example.com",
   onboarded: true,
   createdAt: "2026-01-01T00:00:00Z",
 };
@@ -36,8 +32,6 @@ const userCarol: User = {
   email: "carol@example.com",
   handle: "carol",
   name: "Carol Lima",
-  pixKeyType: "email",
-  pixKeyHint: "carol@example.com",
   onboarded: true,
   createdAt: "2026-01-01T00:00:00Z",
 };

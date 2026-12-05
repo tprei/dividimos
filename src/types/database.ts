@@ -223,6 +223,7 @@ export type Database = {
       assignment_room_items: {
         Row: {
           description: string
+          draft_ct: string | null
           icon: string | null
           id: string
           ordinal: number
@@ -234,6 +235,7 @@ export type Database = {
         }
         Insert: {
           description: string
+          draft_ct?: string | null
           icon?: string | null
           id: string
           ordinal: number
@@ -245,6 +247,7 @@ export type Database = {
         }
         Update: {
           description?: string
+          draft_ct?: string | null
           icon?: string | null
           id?: string
           ordinal?: number
@@ -269,8 +272,10 @@ export type Database = {
           display_name: string
           expense_participant_index: number | null
           id: string
+          identity_erased_at: string | null
           ledger_guest_id: string | null
           ordinal: number
+          person_ct: string | null
           removed_at: string | null
           room_id: string
           user_id: string | null
@@ -279,8 +284,10 @@ export type Database = {
           display_name: string
           expense_participant_index?: number | null
           id: string
+          identity_erased_at?: string | null
           ledger_guest_id?: string | null
           ordinal: number
+          person_ct?: string | null
           removed_at?: string | null
           room_id: string
           user_id?: string | null
@@ -289,8 +296,10 @@ export type Database = {
           display_name?: string
           expense_participant_index?: number | null
           id?: string
+          identity_erased_at?: string | null
           ledger_guest_id?: string | null
           ordinal?: number
+          person_ct?: string | null
           removed_at?: string | null
           room_id?: string
           user_id?: string | null
@@ -328,6 +337,7 @@ export type Database = {
           guest_keyring_ct: string | null
           guest_keyring_epoch: number | null
           header: Json
+          header_ct: string | null
           host_user_id: string
           id: string
           ledger_expense_id: string | null
@@ -336,6 +346,7 @@ export type Database = {
           room_key_epoch: number | null
           room_owner_key_ct: string | null
           status: string
+          summary_ct: string | null
         }
         Insert: {
           closed_at?: string | null
@@ -345,6 +356,7 @@ export type Database = {
           guest_keyring_ct?: string | null
           guest_keyring_epoch?: number | null
           header: Json
+          header_ct?: string | null
           host_user_id: string
           id: string
           ledger_expense_id?: string | null
@@ -353,6 +365,7 @@ export type Database = {
           room_key_epoch?: number | null
           room_owner_key_ct?: string | null
           status?: string
+          summary_ct?: string | null
         }
         Update: {
           closed_at?: string | null
@@ -362,6 +375,7 @@ export type Database = {
           guest_keyring_ct?: string | null
           guest_keyring_epoch?: number | null
           header?: Json
+          header_ct?: string | null
           host_user_id?: string
           id?: string
           ledger_expense_id?: string | null
@@ -370,6 +384,7 @@ export type Database = {
           room_key_epoch?: number | null
           room_owner_key_ct?: string | null
           status?: string
+          summary_ct?: string | null
         }
         Relationships: [
           {
