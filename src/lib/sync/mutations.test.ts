@@ -12,10 +12,14 @@ import { LedgerError, ledgerErrorMessage } from "./errors";
 import { loadVendorCharges, refreshGroup } from "./refresh";
 import { ensureSessionAccountKeys } from "./keys";
 import { adoptInviteKeyring, inviteeWraps, inviteLinkKeyring } from "./keyring-invite";
-import { newGroupKeyring } from "./keyring-rotation";
+import { newGroupKeyring, rotateGroupIfRequired } from "./keyring-rotation";
 import { rememberContactKey } from "./key-directory";
 import { syncKeyrings } from "./keyring";
 import { fromBase64Url, toBase64Url, toPgBytea } from "@/lib/e2ee/bytes";
+import { generateSymmetricKeyBytes, importAeadKey } from "@/lib/e2ee/aead";
+import type { ChargeWire } from "@/lib/ledger/decode-vendor-charge";
+import type { UnlockedAccount } from "@/lib/e2ee/keystore";
+import { sealVendorCharge } from "@/lib/e2ee/vendor-charge";
 import { foldKey } from "@/lib/ledger/facts/nets";
 import { emptyGroupLedgerState, type GroupLedgerState } from "@/lib/ledger/facts/fold";
 import type * as LedgerReadContext from "./ledger-read-context";
@@ -31,6 +35,7 @@ import {
   archiveGroup,
   cancelVendorCharge,
   clearPendingVendorChargeCancellations,
+  confirmVendorCharge,
   createGroup,
   createInviteLink,
   deactivateInviteLink,
@@ -43,6 +48,7 @@ import {
   leaveGroup,
   lookupUserByHandle,
   retryPendingVendorChargeCancellations,
+  recordVendorCharge,
   readGroupNetForConsent,
   removeMember,
   sendNudge,
@@ -144,6 +150,45 @@ const USER_2: UserProfile = {
 };
 
 const VENDOR_USER_ID = "5d8c2f7e-1a3b-4c6d-8e9f-0a1b2c3d4e5f";
+const CHARGE_ID = "3f9a6c2e-5b7d-4e1f-8a2c-9d0e1f2a3b4c";
+const REUSED_CHARGE_ID = "b4e2d1c0-7a6f-4e3d-9c8b-1a2b3c4d5e6f";
+const LIMITED_CHARGE_ID = "c5f3e2d1-8b7a-4f4e-8d9c-2b3c4d5e6f70";
+const LOCKED_CHARGE_ID = "d6a4f3e2-9c8b-4a5f-9e0d-3c4d5e6f7081";
+
+async function unlockVendorAccount(): Promise<UnlockedAccount> {
+  const key = await importAeadKey(generateSymmetricKeyBytes());
+  const account: UnlockedAccount = {
+    userId: VENDOR_USER_ID,
+    generation: 1,
+    identityPublicRaw: new Uint8Array(32),
+    encryptionPublicRaw: new Uint8Array(32),
+    signingKey: key,
+    decryptionKey: key,
+    selfDataKey: key,
+    vendorDataKey: key,
+    receiptDigestKey: new Uint8Array(32),
+  };
+  useKeyStore.setState({ account });
+  return account;
+}
+
+async function sealedVendorWire(
+  account: UnlockedAccount,
+  amountCents: number,
+  description: string | null,
+  id = CHARGE_ID,
+): Promise<ChargeWire> {
+  const ct = await sealVendorCharge({ account, id, value: { v: 1, amountCents, description } });
+  return {
+    id,
+    userId: account.userId,
+    generation: account.generation,
+    ct: toPgBytea(ct),
+    status: "pending",
+    createdAt: "2026-01-01T00:00:00.000Z",
+    confirmedAt: null,
+  };
+}
 
 function makeGroupSnapshot(groupId = "group-1"): GroupSnapshot {
   return {
@@ -1070,6 +1115,49 @@ describe("mutations", () => {
       expect(useAppStore.getState().me?.name).toBe("Novo Nome");
     });
 
+    it("looks up user through the route boundary and manages vendor charges", async () => {
+      const fetchMock = vi.fn<typeof fetch>(async () => new Response("{}", { status: 200 }));
+      const found = { ...USER_2, key: null };
+      fetchMock.mockResolvedValueOnce(
+        new Response(JSON.stringify({ profile: found }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+      );
+      globalThis.fetch = fetchMock;
+      const user = await lookupUserByHandle("amigo");
+      expect(user).toEqual(found);
+      expect(fetchMock).toHaveBeenCalledWith("/api/users/lookup?handle=amigo");
+
+      const account = await unlockVendorAccount();
+      const wire = await sealedVendorWire(account, 500, "Taxa");
+      vi.mocked(rpc).mockResolvedValueOnce(wire);
+      const rec = await recordVendorCharge({ id: CHARGE_ID, amountCents: 500, description: "Taxa" });
+      expect(rec).toEqual({
+        id: CHARGE_ID,
+        userId: VENDOR_USER_ID,
+        amountCents: 500,
+        locked: false,
+        description: "Taxa",
+        status: "pending",
+        createdAt: wire.createdAt,
+        confirmedAt: null,
+      });
+
+      vi.mocked(rpc).mockResolvedValueOnce({
+        ...wire,
+        status: "received" as const,
+        confirmedAt: "2026-01-01T00:01:00.000Z",
+      });
+      const conf = await confirmVendorCharge(CHARGE_ID);
+      expect(conf.status).toBe("received");
+      expect(loadVendorCharges).toHaveBeenCalledTimes(1);
+
+      useAppStore.setState({ me: ME, groups: { g1: makeGroupSnapshot("g1") }, groupOrder: ["g1"] });
+      vi.mocked(rpc).mockResolvedValueOnce({ groupId: "g1", ledgerVersion: 1, eventId: 106 });
+      await removeMember("g1", USER_2.id);
+      expect(rotateGroupIfRequired).toHaveBeenCalledWith("g1");
+    });
     it("cancels a vendor charge through the void RPC and reloads the list", async () => {
       vi.mocked(rpcVoid).mockResolvedValueOnce(undefined);
       await cancelVendorCharge("vc-cancel");
@@ -1078,6 +1166,63 @@ describe("mutations", () => {
         { p_charge_id: "vc-cancel", p_wire_version: 1 },
       );
       expect(loadVendorCharges).toHaveBeenCalledTimes(1);
+    });
+
+    it("retries a charge with the frozen ciphertext and generation", async () => {
+      const account = await unlockVendorAccount();
+      const input = { id: REUSED_CHARGE_ID, amountCents: 700, description: "Jantar" };
+      vi.mocked(rpc).mockRejectedValueOnce(new LedgerError("network"));
+      await expect(recordVendorCharge(input)).rejects.toMatchObject({ code: "network" });
+
+      vi.mocked(rpc).mockResolvedValueOnce(await sealedVendorWire(account, 700, "Jantar", REUSED_CHARGE_ID));
+      await recordVendorCharge(input);
+
+      expect(rpc).toHaveBeenCalledTimes(2);
+      expect(vi.mocked(rpc).mock.calls[1]).toEqual(vi.mocked(rpc).mock.calls[0]);
+    });
+
+    it("refuses a reused charge id with different terms before contacting the server", async () => {
+      await unlockVendorAccount();
+      vi.mocked(rpc).mockRejectedValueOnce(new LedgerError("network"));
+      await expect(
+        recordVendorCharge({ id: REUSED_CHARGE_ID, amountCents: 800, description: "Jantar" }),
+      ).rejects.toMatchObject({ code: "network" });
+
+      await expect(
+        recordVendorCharge({ id: REUSED_CHARGE_ID, amountCents: 900, description: "Jantar" }),
+      ).rejects.toMatchObject({ code: "invalid_argument" });
+      expect(rpc).toHaveBeenCalledTimes(1);
+    });
+
+    it("forgets a charge refused as rate limited so the next attempt is sealed afresh", async () => {
+      const account = await unlockVendorAccount();
+      const input = { id: LIMITED_CHARGE_ID, amountCents: 900, description: null };
+      vi.mocked(rpc).mockRejectedValueOnce(new LedgerError("charge_rate_limited"));
+      await expect(recordVendorCharge(input)).rejects.toMatchObject({ code: "charge_rate_limited" });
+
+      vi.mocked(rpc).mockResolvedValueOnce(await sealedVendorWire(account, 900, null, LIMITED_CHARGE_ID));
+      await recordVendorCharge(input);
+
+      expect(rpc).toHaveBeenCalledTimes(2);
+      expect(vi.mocked(rpc).mock.calls[1]).not.toEqual(vi.mocked(rpc).mock.calls[0]);
+    });
+
+    it("keeps the frozen charge when the account is locked before a retry", async () => {
+      const account = await unlockVendorAccount();
+      const input = { id: LOCKED_CHARGE_ID, amountCents: 1200, description: "Almoco" };
+      vi.mocked(rpc).mockRejectedValueOnce(new LedgerError("network"));
+      await expect(recordVendorCharge(input)).rejects.toMatchObject({ code: "network" });
+
+      useKeyStore.setState({ account: null });
+      await expect(recordVendorCharge(input)).rejects.toMatchObject({ code: "account_locked" });
+      expect(rpc).toHaveBeenCalledTimes(1);
+
+      useKeyStore.setState({ account });
+      vi.mocked(rpc).mockResolvedValueOnce(await sealedVendorWire(account, 1200, "Almoco", LOCKED_CHARGE_ID));
+      await recordVendorCharge(input);
+
+      expect(rpc).toHaveBeenCalledTimes(2);
+      expect(vi.mocked(rpc).mock.calls[1]).toEqual(vi.mocked(rpc).mock.calls[0]);
     });
 
     it("retains failed cancellation work for an explicit retry", async () => {

@@ -5,16 +5,16 @@ import {
   decodeMe,
   decodeMutationAck,
   decodeUserProfileWithKey,
-  decodeVendorCharge,
 } from "@/lib/ledger/decode";
 import { CLAIM_TOKEN_RE } from "@/lib/claim-qr";
 import { decodeSealedVendorCharge } from "@/lib/ledger/decode-vendor-charge";
 import type { CachedClaimToken } from "@/lib/claim-token-cache";
 import { fromBase64Url, fromPgBytea, toBase64Url, toPgBytea } from "@/lib/e2ee/bytes";
+import { sealVendorCharge } from "@/lib/e2ee/vendor-charge";
 import { openInviteKeyring } from "@/lib/e2ee/invite-keyring";
 import { balancesOf, transfersOf, userNetCents } from "@/lib/ledger/facts/fold";
 import { getAuthGeneration, rpc, rpcVoid } from "@/lib/sync/client";
-import { LedgerError, ledgerErrorMessage, type LedgerErrorCode } from "@/lib/sync/errors";
+import { LedgerError, isUnknownOutcome, ledgerErrorMessage, type LedgerErrorCode } from "@/lib/sync/errors";
 import { retryOnIncompleteWraps } from "@/lib/sync/incomplete-wraps";
 import { adoptInviteKeyring, inviteeWraps, inviteLinkKeyring } from "@/lib/sync/keyring-invite";
 import { ensureSessionAccountKeys } from "@/lib/sync/keys";
@@ -636,15 +636,49 @@ type FrozenVendorCharge = {
 
 const frozenVendorCharges = new Map<string, FrozenVendorCharge>();
 
-export async function recordVendorCharge(
-  amountCents: number,
-  description: string | null,
-): Promise<VendorCharge> {
-  return await rpc(
-    "record_vendor_charge",
-    { p_amount_cents: amountCents, p_description: description ?? undefined },
-    decodeVendorCharge,
-  );
+export async function recordVendorCharge(input: {
+  id: string;
+  amountCents: number;
+  description: string | null;
+}): Promise<VendorCharge> {
+  const existing = frozenVendorCharges.get(input.id);
+  if (
+    existing !== undefined &&
+    (existing.amountCents !== input.amountCents || existing.description !== input.description)
+  ) {
+    throw new LedgerError("invalid_argument");
+  }
+  const account = await vendorAccount();
+  const frozen = existing ?? {
+    generation: account.generation,
+    amountCents: input.amountCents,
+    description: input.description,
+    ct: await sealVendorCharge({
+      account,
+      id: input.id,
+      value: { v: 1, amountCents: input.amountCents, description: input.description },
+    }),
+  };
+  frozenVendorCharges.set(input.id, frozen);
+  try {
+    const wire = await rpc(
+      "record_vendor_charge",
+      {
+        p_charge_id: input.id,
+        p_account_generation: frozen.generation,
+        p_ct: toPgBytea(frozen.ct),
+      },
+      decodeSealedVendorCharge,
+    );
+    const charge = await openChargeWire(account, wire);
+    frozenVendorCharges.delete(input.id);
+    return charge;
+  } catch (error) {
+    if (!isUnknownOutcome(error)) {
+      frozenVendorCharges.delete(input.id);
+    }
+    throw error;
+  }
 }
 
 export async function confirmVendorCharge(chargeId: string): Promise<VendorCharge> {
