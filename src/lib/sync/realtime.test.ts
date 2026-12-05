@@ -18,11 +18,37 @@ import {
   subscribeChat,
 } from "./realtime";
 import { refreshGroup, refreshMyOpenAssignmentRooms } from "./refresh";
+import type * as SealedRoomSummaryModule from "./sealed-room-summary";
+import { openListedRoomSummary } from "./sealed-room-summary";
+import type { SealedRoomSummary } from "@/lib/ledger/decode-sealed-room";
+import type { AssignmentRoomSummary } from "@/types/assignment-room";
 import type * as EncryptedLedgerRefreshModule from "./encrypted-ledger-refresh";
 vi.mock("./encrypted-ledger-refresh", async (importOriginal) => ({
   ...(await importOriginal<typeof EncryptedLedgerRefreshModule>()),
   refreshLockedLedgers: vi.fn(async () => {}),
   syncVisibleLedgers: vi.fn(async () => {}),
+}));
+const sealedRoomSummaries = vi.hoisted(() => ({
+  open: async (wire: SealedRoomSummary): Promise<AssignmentRoomSummary> => ({
+    locked: false,
+    id: wire.id,
+    groupId: wire.groupId,
+    status: wire.status,
+    revision: wire.revision,
+    host: wire.host,
+    createdAt: wire.createdAt,
+    itemCount: wire.itemCount,
+    ownedItemCount: wire.ownedItemCount,
+    expenseId: wire.expenseId,
+    title: "Bar do Zé",
+    occurredOn: "2026-09-25",
+    totalCents: 18260,
+    claimers: [],
+  }),
+}));
+vi.mock("./sealed-room-summary", async (importOriginal) => ({
+  ...(await importOriginal<typeof SealedRoomSummaryModule>()),
+  openListedRoomSummary: vi.fn(sealedRoomSummaries.open),
 }));
 const authState = vi.hoisted(() => ({ generation: 0, listeners: new Set<(generation: number) => void>() }));
 vi.mock("./client", () => ({
@@ -482,10 +508,8 @@ class FakeChannel {
     this.statusCallback?.(status);
   }
 
-  emit(event: string, payload: unknown): void {
-    for (const listener of this.listeners.get(event) ?? []) {
-      listener({ payload });
-    }
+  emit(event: string, payload: unknown): Promise<void[]> {
+    return Promise.all((this.listeners.get(event) ?? []).map((listener) => listener({ payload })));
   }
 }
 
@@ -830,16 +854,13 @@ describe("startRealtime", () => {
       groupId: "group-1",
       status: "open",
       revision: 4,
-      title: "Bar do Zé",
-      occurredOn: "2026-09-25",
-      totalCents: 18260,
-      host: { id: "00000000-0000-4000-8000-000000000022", handle: "bruno", name: "Bruno", avatarUrl: null, isBot: false },
-      createdAt: "2026-09-25T20:00:00.000Z",
+      headerCt: "\\x00",
+      summaryCt: "\\x00",
       itemCount: 3,
       ownedItemCount: 1,
-      claimers: [
-        { participantId: "00000000-0000-4000-8000-000000000023", userId: null, name: "Ana", avatarUrl: null },
-      ],
+      claimers: [{ participantId: "00000000-0000-4000-8000-000000000023", userId: null, personCt: null }],
+      host: { id: "00000000-0000-4000-8000-000000000022", handle: "bruno", name: "Bruno", avatarUrl: null, isBot: false },
+      createdAt: "2026-09-25T20:00:00.000Z",
       expenseId: null,
     };
 
@@ -1064,24 +1085,30 @@ describe("startRealtime", () => {
       expect(refreshGroup).not.toHaveBeenCalled();
     });
 
-    it("patches the store from a user-topic room summary, tolerating the transport id", () => {
+    it("patches the store from a user-topic room summary, tolerating the transport id", async () => {
       seedGroup();
 
-      userChannel(meUser.id).emit("assignment_room", { room: roomSummary, id: "transport-1" });
+      await userChannel(meUser.id).emit("assignment_room", { room: roomSummary, id: "transport-1" });
 
-      expect(useAppStore.getState().assignmentRoomSummaries[roomSummary.id]).toEqual(roomSummary);
+      expect(openListedRoomSummary).toHaveBeenCalledOnce();
+      expect(useAppStore.getState().assignmentRoomSummaries[roomSummary.id]).toMatchObject({
+        locked: false,
+        id: roomSummary.id,
+        revision: roomSummary.revision,
+        title: "Bar do Zé",
+      });
       expect(refreshGroup).not.toHaveBeenCalled();
       expect(refreshMyOpenAssignmentRooms).not.toHaveBeenCalled();
     });
 
-    it("drops malformed room payloads and summaries for groups not in state", () => {
+    it("drops malformed room payloads and summaries for groups not in state", async () => {
       seedGroup();
       const channel = userChannel(meUser.id);
 
-      channel.emit("assignment_room", { room: { ...roomSummary, revision: "4" } });
-      channel.emit("assignment_room", { room: roomSummary, extra: true });
-      channel.emit("assignment_room", { room: { ...roomSummary, groupId: "group-2" } });
-      channel.emit("assignment_room", null);
+      await channel.emit("assignment_room", { room: { ...roomSummary, revision: "4" } });
+      await channel.emit("assignment_room", { room: roomSummary, extra: true });
+      await channel.emit("assignment_room", { room: { ...roomSummary, groupId: "group-2" } });
+      await channel.emit("assignment_room", null);
 
       expect(useAppStore.getState().assignmentRoomSummaries).toEqual({});
     });
@@ -1097,6 +1124,22 @@ describe("startRealtime", () => {
       channel.emit("assignment_room", { room: roomSummary });
 
       expect(useAppStore.getState().conversations).toEqual({});
+      expect(useAppStore.getState().assignmentRoomSummaries).toEqual({});
+    });
+
+    it("drops a room summary that finishes opening after the account changed", async () => {
+      seedGroup();
+      const opening = Promise.withResolvers<void>();
+      vi.mocked(openListedRoomSummary).mockImplementationOnce(async (wire) => {
+        await opening.promise;
+        return sealedRoomSummaries.open(wire);
+      });
+
+      const pending = userChannel(meUser.id).emit("assignment_room", { room: roomSummary });
+      authState.generation += 1;
+      opening.resolve();
+      await pending;
+
       expect(useAppStore.getState().assignmentRoomSummaries).toEqual({});
     });
 

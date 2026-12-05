@@ -1,4 +1,5 @@
 import type { RealtimeChannel } from "@supabase/supabase-js";
+import { decodeSealedRoomSummary } from "@/lib/ledger/decode-sealed-room";
 import { exactKeys, isRecord } from "@/lib/ledger/decode-expense";
 import type { AssignmentRoomSummary } from "@/types/assignment-room";
 import { useAppStore } from "@/stores/app-store";
@@ -14,8 +15,8 @@ import { catchUpBootstrap } from "./bootstrap";
 import { handleBlocksChanged } from "./user-blocks";
 import { getAuthGeneration, getSupabase } from "./client";
 import { refreshGroup, refreshMyOpenAssignmentRooms } from "./refresh";
+import { openListedRoomSummary } from "./sealed-room-summary";
 import { decodeChatMessage } from "@/lib/ledger/decode";
-import { decodeAssignmentRoomSummary } from "@/lib/ledger/decode-assignment-room";
 
 interface LedgerBroadcastPayload {
   group_id: string;
@@ -136,21 +137,23 @@ function handleLedgerBroadcast(groupId: string, payload: unknown): void {
   }
 }
 
-export function parseAssignmentRoomBroadcast(raw: unknown): AssignmentRoomSummary | null {
+export async function parseAssignmentRoomBroadcast(raw: unknown): Promise<AssignmentRoomSummary | null> {
   if (!isRecord(raw)) return null;
   if (!exactKeys(raw, ["room"], [], ["id"]).ok) return null;
-  const decoded = decodeAssignmentRoomSummary(raw.room);
-  return decoded.ok ? decoded.value : null;
+  const decoded = decodeSealedRoomSummary(raw.room);
+  return decoded.ok ? openListedRoomSummary(decoded.value) : null;
 }
 
 interface ChatSubscription {
   count: number;
 }
 
-function handleUserRoomBroadcast(payload: unknown, authGeneration: number): void {
+async function handleUserRoomBroadcast(payload: unknown, authGeneration: number): Promise<void> {
   if (getAuthGeneration() !== authGeneration) return;
-  const room = parseAssignmentRoomBroadcast(payload);
-  if (room === null || room.groupId === null || !useAppStore.getState().groups[room.groupId]) return;
+  const room = await parseAssignmentRoomBroadcast(payload);
+  if (room === null || getAuthGeneration() !== authGeneration) return;
+  // New-target rooms carry no group id, so there is no group to check.
+  if (room.groupId !== null && !useAppStore.getState().groups[room.groupId]) return;
   useAppStore.getState().applyAssignmentRoomSummaries([room]);
 }
 
@@ -390,9 +393,11 @@ export function startRealtime(): () => void {
           .on("broadcast", { event: "message" }, ({ payload }) => {
             handleUserChatBroadcast(payload, authGeneration);
           })
-          .on("broadcast", { event: "assignment_room" }, ({ payload }) => {
-            handleUserRoomBroadcast(payload, authGeneration);
-          })
+          .on("broadcast", { event: "assignment_room" }, ({ payload }) =>
+            handleUserRoomBroadcast(payload, authGeneration).catch((error: unknown) =>
+              console.error("[assignment-room] a broadcast could not be applied:", error),
+            ),
+          )
           .on("broadcast", { event: "blocks_changed" }, () => {
             handleBlocksChanged();
           })
