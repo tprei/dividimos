@@ -396,8 +396,8 @@ export type OwnPixStatus =
 
 export type WireGroupSnapshot = Omit<
   GroupSnapshot,
-  "archivedAt" | "financialHistorySharedAt" | "formerMembers"
->;
+  "group" | "archivedAt" | "financialHistorySharedAt" | "formerMembers"
+> & { group: GroupWire };
 
 export interface GroupArchiveAck {
   groupId: string;
