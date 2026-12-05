@@ -2,14 +2,13 @@
 
 import { Ban, Lock, MoreHorizontal } from "lucide-react";
 import { useState } from "react";
+import { RoomParticipantAvatar } from "@/components/assignment-room/room-participant-avatar";
 import { Money } from "@/components/shared/money";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Popover, PopoverContent, PopoverDescription, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
 import type { RoomParticipantMoney } from "@/lib/assignment-room-projection";
 import type { AssignmentRoomParticipant } from "@/types/assignment-room";
-import { UserAvatar } from "@/components/shared/user-avatar";
-import { GuestAvatar } from "@/components/shared/guest-avatar";
 
 interface RoomHostControlsProps {
   unownedLineCount: number;
@@ -68,17 +67,24 @@ export function RoomHostPerson({ participant, label, money, disabled, removable,
   onRemove: (participantId: string) => void;
 }) {
   const [open, setOpen] = useState(false);
+  const name = participant.displayName;
+  const identity = (
+    <>
+      <RoomParticipantAvatar id={participant.id} person={participant} size="xs" />
+      <span title={name} className="max-w-40 truncate">{label}</span>
+    </>
+  );
+  const pillClass = "flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border bg-card py-1 pr-3 pl-1.5 text-xs font-medium";
+  if (participant.removed) return <span className={pillClass}>{identity}</span>;
+
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger aria-label={participant.displayName} className="flex h-9 shrink-0 items-center gap-1.5 rounded-full border bg-card py-1 pr-3 pl-1.5 text-xs font-medium hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-primary">
-        {participant.isGuest
-          ? <GuestAvatar id={participant.id} name={participant.displayName} size="xs" />
-          : <UserAvatar id={participant.id} name={participant.displayName} avatarUrl={participant.avatarUrl} size="xs" />}
-        <span title={participant.displayName} className="max-w-24 truncate">{label}</span>
-        <span className="text-muted-foreground tabular-nums">{money ? <Money cents={money.itemsCents} /> : "—"}</span>
+      <PopoverTrigger aria-label={name} className={`${pillClass} hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-primary`}>
+        {identity}
+        {money && <span className="text-muted-foreground tabular-nums"><Money cents={money.itemsCents} /></span>}
       </PopoverTrigger>
       <PopoverContent>
-        <PopoverTitle>{participant.displayName}</PopoverTitle>
+        <PopoverTitle>{name}</PopoverTitle>
         {money && <PopoverDescription>{money.lineCount} {money.lineCount === 1 ? "item" : "itens"} · <Money cents={money.itemsCents} /></PopoverDescription>}
         {participant.ordinal !== 0 && removable && (
           <Button variant="ghost" size="sm" className="mt-2 h-9 w-full rounded-lg bg-destructive/10 text-xs font-semibold text-destructive-text hover:bg-destructive/15" disabled={disabled} onClick={() => { onRemove(participant.id); setOpen(false); }}>

@@ -73,8 +73,6 @@ function optInOnThisDevice(): void {
       avatarUrl: null,
       isBot: false,
       onboarded: true,
-      pixKeyHint: null,
-      pixKeyType: null,
       notificationPreferences: {},
     },
   });

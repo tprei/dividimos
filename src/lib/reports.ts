@@ -134,16 +134,6 @@ export interface ReportInput {
   details: string | null;
 }
 
-export interface ReportNotification {
-  report_id: string;
-  reason: ReportReason;
-  details: string | null;
-  message_snapshot: string | null;
-  reporter_handle: string;
-  target_handle: string;
-  group_name: string | null;
-}
-
 export function parseReportInput(value: unknown): ReportInput {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
     throw new LedgerError("invalid_argument");
