@@ -54,8 +54,6 @@ function makeMe(id: string): Me {
     name: id,
     avatarUrl: null,
     isBot: false,
-    pixKeyType: "email",
-    pixKeyHint: "",
     onboarded: true,
     notificationPreferences: {},
   };

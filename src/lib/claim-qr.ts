@@ -18,8 +18,7 @@ export interface ClaimCredential {
   linkKey: string | null;
 }
 
-export interface ClaimQrResult {
-  token: string;
+export interface ClaimQrResult extends ClaimCredential {
   url: string;
 }
 
@@ -69,9 +68,9 @@ export function buildClaimUrl(token: string): string {
 /**
  * Parse a scanned/read claim URL. Accepts only the production origin (plus
  * loopback in non-production) with pathname exactly `/claim`, empty search,
- * and a fragment that is exactly a `gst1_...` credential. Relative inputs
- * starting with `/` resolve against the production origin. Returns the
- * credential and the local `/claim#<token>` path, or `null` for anything else.
+ * and a fragment that is exactly a claim credential. Relative inputs starting
+ * with `/` resolve against the production origin. Returns the credential and
+ * the local `/claim#<fragment>` path, or `null` for anything else.
  */
 export function parseClaimQrCode(data: string): ClaimQrResult | null {
   // Reject before any URL parsing if the raw input carries whitespace.
@@ -88,9 +87,9 @@ export function parseClaimQrCode(data: string): ClaimQrResult | null {
   if (parsed.search !== "") return null;
   if (!parsed.hash.startsWith("#")) return null;
 
-  const token = parsed.hash.slice(1);
-  if (!CLAIM_TOKEN_RE.test(token)) return null;
+  const credential = parseClaimFragment(parsed.hash.slice(1));
+  if (!credential) return null;
   if (!isAcceptedAppOrigin(parsed.origin)) return null;
 
-  return { token, url: `/claim#${token}` };
+  return { ...credential, url: `/claim#${claimFragment(credential)}` };
 }

@@ -7,6 +7,7 @@ import {
 } from "./claim-qr";
 
 const TOKEN = "gst1_" + "a".repeat(43);
+const LINK_KEY = "K".repeat(43);
 
 describe("CLAIM_TOKEN_RE", () => {
   it("accepts a well-formed credential", () => {
@@ -28,12 +29,17 @@ describe("parseClaimQrCode", () => {
   describe("accepts", () => {
     it("parses a production-origin fragment URL", () => {
       const result = parseClaimQrCode(`${PRODUCTION_CLAIM_ORIGIN}/claim#${TOKEN}`);
-      expect(result).toEqual({ token: TOKEN, url: `/claim#${TOKEN}` });
+      expect(result).toEqual({ token: TOKEN, linkKey: null, url: `/claim#${TOKEN}` });
     });
 
     it("parses a relative /claim#<token> input", () => {
       const result = parseClaimQrCode(`/claim#${TOKEN}`);
-      expect(result).toEqual({ token: TOKEN, url: `/claim#${TOKEN}` });
+      expect(result).toEqual({ token: TOKEN, linkKey: null, url: `/claim#${TOKEN}` });
+    });
+
+    it("keeps the link key a keyringed group's claim link carries", () => {
+      const result = parseClaimQrCode(`${PRODUCTION_CLAIM_ORIGIN}/claim#${TOKEN}~${LINK_KEY}`);
+      expect(result).toEqual({ token: TOKEN, linkKey: LINK_KEY, url: `/claim#${TOKEN}~${LINK_KEY}` });
     });
 
     it("parses a localhost dev URL in non-production", () => {

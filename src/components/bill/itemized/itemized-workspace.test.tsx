@@ -65,8 +65,6 @@ function renderPaymentGate(payers: ExpensePayer[], grandTotal: number) {
           avatarUrl: null,
           isBot: false,
           email: "a@test.com",
-          pixKeyType: null,
-          pixKeyHint: null,
           onboarded: true,
           notificationPreferences: {},
         },
