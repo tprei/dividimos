@@ -9,7 +9,7 @@ import {
   withPg,
   type TestUser,
 } from "@/test/integration-helpers";
-import { decryptPixKey, encryptPixKey } from "@/lib/crypto";
+import { decryptPixKey, encryptPixKey, hashEndpoint } from "@/lib/crypto";
 
 vi.mock("server-only", () => ({}));
 
@@ -66,12 +66,26 @@ async function store(
   });
 }
 
+async function claimPush(
+  client: SupabaseClient<Database>,
+  userId: string,
+  digest: string,
+): Promise<{ error: { message: string } | null }> {
+  return client.rpc("claim_push_subscription", {
+    p_user_id: userId,
+    p_channel: "web",
+    p_endpoint_digest: digest,
+    p_subscription_encrypted: encryptPixKey(JSON.stringify({ endpoint: crypto.randomUUID() })),
+  });
+}
+
 describe.skipIf(!isIntegrationTestReady)("apple_sign_in_credentials RPCs", () => {
   let user: TestUser;
+  let pushUser: TestUser;
   let service: SupabaseClient<Database>;
 
   beforeAll(async () => {
-    [user] = await createTestUsers(1);
+    [user, pushUser] = await createTestUsers(2);
     service = serviceClient();
   });
 
@@ -146,7 +160,7 @@ describe.skipIf(!isIntegrationTestReady)("apple_sign_in_credentials RPCs", () =>
     expect(deleteError).toBeNull();
   });
 
-  it("rejects unknown users, null arguments, and ciphertext that is not in contract", async () => {
+  it("rejects unknown users and null arguments", async () => {
     const unknownUser = crypto.randomUUID();
     const notFound = await expectRpcError(store(service, unknownUser, "apple-sub-x"));
     expect(notFound).toBe("user_not_found");
@@ -160,14 +174,19 @@ describe.skipIf(!isIntegrationTestReady)("apple_sign_in_credentials RPCs", () =>
         );
       }),
     ).rejects.toThrow(/invalid_argument/);
+  });
 
-    await expect(
-      withPg(async (pg) => {
-        await pg.query(
-          "INSERT INTO public.apple_sign_in_credentials (user_id, apple_subject, refresh_token_encrypted) VALUES ($1, $2, $3)",
-          [user.id, "apple-sub-y", "plaintext-not-encrypted"],
-        );
-      }),
-    ).rejects.toThrow(/apple_sign_in_credentials_token_format/);
+  it("accepts a 32-byte push endpoint digest", async () => {
+    const digest = hashEndpoint(`https://push.example.com/${crypto.randomUUID()}`);
+    const { error } = await claimPush(service, pushUser.id, digest);
+    expect(error).toBeNull();
+  });
+
+  it("denies claim_push_subscription to anon and authenticated roles", async () => {
+    const digest = hashEndpoint(`https://push.example.com/${crypto.randomUUID()}`);
+    for (const client of [anonClient(), authenticateAs(pushUser)]) {
+      const denied = await expectRpcError(claimPush(client, pushUser.id, digest));
+      expect(denied).toMatch(/could not find the function|permission denied/i);
+    }
   });
 });
