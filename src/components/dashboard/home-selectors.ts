@@ -1,11 +1,10 @@
 import { selectDebtRows } from "@/lib/ledger/debt-rows";
 import { formatOccurredOn, groupNameOf, selectHomeRecentBills as selectHistoryBills, selectPendingInvitations, type RecentBillItem } from "@/stores/app-selectors";
 import type { AppState } from "@/stores/app-store";
-import type { OpenAssignmentRoom } from "@/types/assignment-room";
+import type { AssignmentRoomSummary, OpenAssignmentRoom } from "@/types/assignment-room";
 import { displayNames } from "@/lib/people";
 import type { GroupSnapshot } from "@/types/ledger";
 import { isGroupArchived } from "@/lib/group-lifecycle";
-import type { HostedAssignmentRoom } from "@/types/assignment-room";
 
 type HomeMode = "first-use" | "outstanding" | "settled";
 let recentCache: {
@@ -163,7 +162,7 @@ export type HomeRoomCardItem = {
   hostLabel: string;
   placeLabel: string;
 } & (
-  | { kind: "hosted"; room: HostedAssignmentRoom }
+  | { kind: "hosted"; room: AssignmentRoomSummary }
   | { kind: "open"; room: OpenAssignmentRoom }
 );
 

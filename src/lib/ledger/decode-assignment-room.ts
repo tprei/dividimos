@@ -21,7 +21,7 @@ import {
   type Path,
 } from "./decode-expense";
 import { decodeSealedRoomSummary, type SealedRoomSummary } from "./decode-sealed-room";
-import type { AssignmentBillBreakdown, AssignmentGroupTarget, AssignmentRoomClaim, AssignmentRoomCompletion, AssignmentRoomItem, AssignmentRoomParticipant, AssignmentRoomSnapshot, AssignmentRoomSummary, AssignmentRoomClaimer, AssignmentRoomView, HostedAssignmentRoom, OpenedAssignmentRoomSummary } from "@/types/assignment-room";
+import type { AssignmentBillBreakdown, AssignmentGroupTarget, AssignmentRoomClaim, AssignmentRoomCompletion, AssignmentRoomItem, AssignmentRoomParticipant, AssignmentRoomSnapshot, AssignmentRoomSummary, AssignmentRoomClaimer, AssignmentRoomView, OpenedAssignmentRoomSummary } from "@/types/assignment-room";
 import type { MutationAck, ParticipantRef } from "@/types/ledger";
 import { decodeExpenseItemAssignmentPayload, decodeExpenseItemPayload, decodeExpensePayerPayload, decodeParticipantRef, decodeUserProfile, decodeExpenseDetail, nullableStr, str } from "./decode-expense";
 
@@ -156,11 +156,11 @@ export function decodeOpenAssignmentRooms(
 export function decodeHostedAssignmentRooms(
   raw: unknown,
   path: Path = []
-): ValidationResult<HostedAssignmentRoom[], WireIssue> {
+): ValidationResult<SealedRoomSummary[], WireIssue> {
   if (!isRecord(raw)) return fail(path);
   const keys = exactKeys(raw, ["rooms"], path);
   if (!keys.ok) return keys;
-  return arrayOf(raw.rooms, [...path, "rooms"], decodeHostedAssignmentRoom);
+  return arrayOf(raw.rooms, [...path, "rooms"], decodeSealedRoomSummary);
 }
 
 export interface AnnounceAssignmentRoomResult {
@@ -256,7 +256,7 @@ const ROOM_SUMMARY_KEYS = [
   "expenseId",
 ] as const;
 
-const HOSTED_ROOM_KEYS = [...ROOM_SUMMARY_KEYS, "groupName"] as const;
+
 const CLAIMER_KEYS = ["participantId", "userId", "name", "avatarUrl"] as const;
 const ROOM_STATUSES = ["open", "closed", "finalized", "cancelled"] as const;
 
@@ -717,20 +717,4 @@ export function decodeAssignmentRoomSummary(
   const keys = exactKeys(raw, ROOM_SUMMARY_KEYS, path);
   if (!keys.ok) return keys;
   return decodeSummaryFields(raw, path);
-}
-
-function decodeHostedAssignmentRoom(
-  raw: unknown,
-  path: Path
-): ValidationResult<HostedAssignmentRoom, WireIssue> {
-  if (!isRecord(raw)) return fail(path);
-  const keys = exactKeys(raw, HOSTED_ROOM_KEYS, path);
-  if (!keys.ok) return keys;
-  const body = decodeSummaryBody(raw, path);
-  if (!body.ok) return body;
-  const groupId = nullableId(raw.groupId, [...path, "groupId"]);
-  if (!groupId.ok) return groupId;
-  const groupName = nullableStr(raw.groupName, [...path, "groupName"]);
-  if (!groupName.ok) return groupName;
-  return ok({ ...body.value, groupId: groupId.value, groupName: groupName.value });
 }

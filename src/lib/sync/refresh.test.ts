@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Conversation, ExpenseDetail, GroupSnapshot, Me, Settlement } from "@/types/ledger";
 import type {
   AssignmentRoomSummary,
-  HostedAssignmentRoom,
   OpenAssignmentRoom,
   OpenedAssignmentRoomSummary,
 } from "@/types/assignment-room";
@@ -470,13 +469,13 @@ describe("refreshOpenAssignmentRooms", () => {
 });
 
 describe("refreshHostedAssignmentRooms", () => {
-  function hosted(ownedItemCount: number): HostedAssignmentRoom {
+  function hosted(ownedItemCount: number): OpenedAssignmentRoomSummary {
     return {
       id: "00000000-0000-4000-8000-000000000009",
       groupId: null,
-      groupName: null,
       status: "open",
       revision: ownedItemCount + 1,
+      locked: false,
       title: "Bar do Zé",
       occurredOn: "2026-09-27",
       totalCents: 111,
@@ -497,8 +496,8 @@ describe("refreshHostedAssignmentRooms", () => {
   });
 
   it("coalesces refreshes during a read into one follow-up that publishes the newer list", async () => {
-    const first = Promise.withResolvers<HostedAssignmentRoom[]>();
-    const second = Promise.withResolvers<HostedAssignmentRoom[]>();
+    const first = Promise.withResolvers<AssignmentRoomSummary[]>();
+    const second = Promise.withResolvers<AssignmentRoomSummary[]>();
     vi.mocked(rpc)
       .mockReturnValueOnce(first.promise as never)
       .mockReturnValueOnce(second.promise as never);
@@ -518,7 +517,7 @@ describe("refreshHostedAssignmentRooms", () => {
   });
 
   it("drops a queued follow-up after sign-out", async () => {
-    const first = Promise.withResolvers<HostedAssignmentRoom[]>();
+    const first = Promise.withResolvers<AssignmentRoomSummary[]>();
     vi.mocked(rpc).mockReturnValueOnce(first.promise as never);
 
     refreshHostedAssignmentRooms();

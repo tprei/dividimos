@@ -13,7 +13,7 @@ import {
 import type { PageCursor, UserProfile } from "@/types/ledger";
 import { getAuthGeneration, rpc } from "./client";
 import { LedgerError } from "./errors";
-import { openListedRooms } from "./read-publish";
+import { openListedRooms, openListedSummaries } from "./read-publish";
 import { decodeConversation, decodeExpensePage, decodeGroupEvents, decodeChargePage } from "@/lib/ledger/decode";
 import { decodeExpenseContext } from "@/lib/ledger/decode-assignment-room";
 import { decodeSettlementDetail } from "@/lib/ledger/decode-settlement-detail";
@@ -94,7 +94,7 @@ function runHostedRoomsRead(): Promise<void> {
   const task: Promise<void> = trackedRead(
     HOSTED_ASSIGNMENT_ROOMS_READ_KEY,
     attempt,
-    () => rpc("list_hosted_assignment_rooms", {}, decodeHostedAssignmentRooms),
+    () => rpc("list_hosted_assignment_rooms", {}, decodeHostedAssignmentRooms).then(openListedSummaries),
     (rooms) => useAppStore.getState().applyHostedAssignmentRooms(rooms),
   )
     .then(

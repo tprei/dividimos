@@ -13,7 +13,7 @@ import type {
 } from "@/types/ledger";
 import type {
   OpenedAssignmentRoomSummary,
-  HostedAssignmentRoom,
+
   OpenAssignmentRoom,
 } from "@/types/assignment-room";
 import { migrateAppState, settlementReadKey, useAppStore } from "./app-store";
@@ -634,6 +634,7 @@ describe("hostedAssignmentRooms", () => {
       groupId: "g1",
       status: "open",
       revision: 1,
+      locked: false,
       title: "Almoço",
       occurredOn: "2026-09-19",
       totalCents: 100,
@@ -647,16 +648,14 @@ describe("hostedAssignmentRooms", () => {
     };
   }
 
-  function hostedRoom(
-    overrides: Partial<OpenedAssignmentRoomSummary> & { groupName?: string | null } = {},
-  ): HostedAssignmentRoom {
-    return { ...summary(), groupName: "Viagem", ...overrides };
+  function hostedRoom(overrides: Partial<OpenedAssignmentRoomSummary> = {}): OpenedAssignmentRoomSummary {
+    return { ...summary(), ...overrides };
   }
 
   it("follows live summaries: progress and review stay, finalized and stale ones don't", () => {
     useAppStore.getState().applyHostedAssignmentRooms([
       hostedRoom(),
-      hostedRoom({ id: "room-2", groupId: null, groupName: null }),
+      hostedRoom({ id: "room-2", groupId: null }),
     ]);
 
     useAppStore.getState().applyAssignmentRoomSummaries([
@@ -665,7 +664,6 @@ describe("hostedAssignmentRooms", () => {
     expect(useAppStore.getState().hostedAssignmentRooms[0]).toMatchObject({
       status: "closed",
       ownedItemCount: 2,
-      groupName: "Viagem",
     });
 
     useAppStore.getState().applyAssignmentRoomSummaries([summary({ revision: 2 })]);

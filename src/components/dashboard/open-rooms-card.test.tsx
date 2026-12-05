@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type * as FramerMotion from "framer-motion";
-import type { HostedAssignmentRoom, OpenAssignmentRoom } from "@/types/assignment-room";
+import type { OpenedAssignmentRoomSummary, OpenAssignmentRoom } from "@/types/assignment-room";
 import type { HomeRoomCardItem } from "./home-selectors";
 import { HomeOpenRoomsCard } from "./open-rooms-card";
 
@@ -47,11 +47,10 @@ function openItem(id: string, overrides: Partial<OpenAssignmentRoom> = {}): Home
   return { kind: "open", room: openRoom(id, overrides), hostLabel: "Carol", placeLabel: "Jantar" };
 }
 
-function hostedRoom(id: string, overrides: Partial<HostedAssignmentRoom> = {}): HostedAssignmentRoom {
+function hostedRoom(id: string, overrides: Partial<OpenedAssignmentRoomSummary> = {}): OpenedAssignmentRoomSummary {
   return {
     id,
     groupId: "g1",
-    groupName: "Casa da Ana",
     status: "open",
     revision: 1,
     title: `Conta ${id}`,
@@ -67,7 +66,7 @@ function hostedRoom(id: string, overrides: Partial<HostedAssignmentRoom> = {}): 
   };
 }
 
-function hostedItem(id: string, overrides: Partial<HostedAssignmentRoom> = {}, placeLabel = "Casa da Ana"): HomeRoomCardItem {
+function hostedItem(id: string, overrides: Partial<OpenedAssignmentRoomSummary> = {}, placeLabel = "Casa da Ana"): HomeRoomCardItem {
   return { kind: "hosted", room: hostedRoom(id, overrides), hostLabel: "Você", placeLabel };
 }
 
@@ -82,7 +81,7 @@ describe("HomeOpenRoomsCard", () => {
   });
 
   it("links hosted rows to their room", () => {
-    renderCard([hostedItem("grouped"), hostedItem("standalone", { groupId: null, groupName: null })]);
+    renderCard([hostedItem("grouped"), hostedItem("standalone", { groupId: null })]);
 
     expect(screen.getByRole("link", { name: /Conta grouped/ })).toHaveAttribute("href", "/room/grouped");
     expect(screen.getByRole("link", { name: /Conta standalone/ })).toHaveAttribute("href", "/room/standalone");

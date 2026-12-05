@@ -348,18 +348,30 @@ describe("decodeOpenAssignmentRooms", () => {
 });
 
 describe("decodeHostedAssignmentRooms", () => {
-  it("decodes rooms with and without a group", () => {
-    const grouped = { ...roomSummary(), groupName: "Viagem" };
-    const standalone = { ...roomSummary(), groupId: null, groupName: null };
-    const decoded = decodeHostedAssignmentRooms({ rooms: [grouped, standalone] });
-    expect(decoded).toMatchObject({ ok: true, value: [grouped, standalone] });
+  it("decodes grouped and standalone rooms without joined", () => {
+    const decoded = decodeHostedAssignmentRooms({
+      rooms: [sealedRoomSummary(), sealedRoomSummary({ id: OTHER_ID, groupId: null })],
+    });
+    expect(decoded).toMatchObject({
+      ok: true,
+      value: [
+        { id: ID, groupId: ID, status: "open" },
+        { id: OTHER_ID, groupId: null },
+      ],
+    });
   });
 
-  it("rejects an entry without the group name", () => {
-    const decoded = decodeHostedAssignmentRooms({ rooms: [roomSummary()] });
-    expect(decoded).toMatchObject({
+  it("rejects joined on a hosted row", () => {
+    expect(decodeHostedAssignmentRooms({ rooms: [sealedRoomSummary({ joined: false })] })).toMatchObject({
       ok: false,
-      issue: { code: "invalid_wire", path: ["rooms", 0, "groupName"] },
+      issue: { code: "invalid_wire", path: ["rooms", 0, "joined"] },
+    });
+  });
+
+  it("rejects a clear title on a hosted row", () => {
+    expect(decodeHostedAssignmentRooms({ rooms: [sealedRoomSummary({ title: "Viagem" })] })).toMatchObject({
+      ok: false,
+      issue: { code: "invalid_wire", path: ["rooms", 0, "title"] },
     });
   });
 });

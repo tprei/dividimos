@@ -232,5 +232,3 @@ export interface AssignmentRoomAccessEntry {
   roomId: string;
   access: AssignmentRoomAccess;
 }
-
-export type HostedAssignmentRoom = AssignmentRoomSummary & { groupName: string | null };

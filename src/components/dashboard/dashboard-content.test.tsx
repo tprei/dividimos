@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import type { HostedAssignmentRoom, OpenAssignmentRoom } from "@/types/assignment-room";
+import type { OpenedAssignmentRoomSummary, OpenAssignmentRoom } from "@/types/assignment-room";
 import type { GroupSnapshot, Me } from "@/types/ledger";
 import { useAppStore } from "@/stores/app-store";
 import { LedgerError } from "@/lib/sync/errors";
@@ -219,11 +219,10 @@ function openRoom(overrides: Partial<OpenAssignmentRoom> = {}): OpenAssignmentRo
   };
 }
 
-function hostedRoom(overrides: Partial<HostedAssignmentRoom> = {}): HostedAssignmentRoom {
+function hostedRoom(overrides: Partial<OpenedAssignmentRoomSummary> = {}): OpenedAssignmentRoomSummary {
   return {
     id: "hosted-1",
     groupId: "g1",
-    groupName: "Jantar",
     status: "open",
     revision: 1,
     title: "Conta hospedada",
@@ -405,7 +404,7 @@ describe("DashboardContent", () => {
     seedStore([snapshot()]);
     useAppStore.setState({
       hostedAssignmentRooms: [
-        hostedRoom({ id: "room-mine", groupId: "g1", groupName: "Jantar", title: "Minha churrasqueira" }),
+        hostedRoom({ id: "room-mine", groupId: "g1", title: "Minha churrasqueira" }),
       ],
       openAssignmentRoomsByGroupId: {
         g1: [openRoom({ id: "room-1", groupId: "g1", host: carol, title: "Conta da pizzaria" })],

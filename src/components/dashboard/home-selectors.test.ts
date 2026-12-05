@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import type { HostedAssignmentRoom, OpenAssignmentRoom } from "@/types/assignment-room";
+import type { OpenedAssignmentRoomSummary, OpenAssignmentRoom } from "@/types/assignment-room";
 import type { GroupSnapshot, Me } from "@/types/ledger";
 import { useAppStore } from "@/stores/app-store";
 import {
@@ -226,11 +226,10 @@ function dmSnapshot(): GroupSnapshot {
   });
 }
 
-function hostedRoomFixture(overrides: Partial<HostedAssignmentRoom> = {}): HostedAssignmentRoom {
+function hostedRoomFixture(overrides: Partial<OpenedAssignmentRoomSummary> = {}): OpenedAssignmentRoomSummary {
   return {
     id: "hosted-1",
     groupId: "g1",
-    groupName: "Grupo 1",
     status: "open",
     revision: 1,
     title: "Conta hospedada",
@@ -436,7 +435,7 @@ describe("selectHomeRooms", () => {
   function seedHome(overrides: {
     groups?: Record<string, GroupSnapshot>;
     openRooms?: Record<string, OpenAssignmentRoom[]>;
-    hostedRooms?: HostedAssignmentRoom[];
+    hostedRooms?: OpenedAssignmentRoomSummary[];
     me?: Me | null;
   }) {
     useAppStore.setState({
@@ -485,7 +484,7 @@ describe("selectHomeRooms", () => {
     seedHome({
       hostedRooms: [
         hostedRoomFixture({ id: "hosted-group" }),
-        hostedRoomFixture({ id: "hosted-solo", groupId: null, groupName: "Casa da Ana" }),
+        hostedRoomFixture({ id: "hosted-solo", groupId: null }),
       ],
       openRooms: { g1: [openRoomFixture({ id: "room-open" })] },
     });
@@ -500,7 +499,7 @@ describe("selectHomeRooms", () => {
 
   it("falls back to Grupo for grouped rooms whose snapshot is missing and name is unknown", () => {
     seedHome({
-      hostedRooms: [hostedRoomFixture({ id: "hosted-orphan", groupId: "g-missing", groupName: null })],
+      hostedRooms: [hostedRoomFixture({ id: "hosted-orphan", groupId: "g-missing" })],
     });
 
     const byId = new Map(
@@ -514,7 +513,7 @@ describe("selectHomeRooms", () => {
       groups: { g1: snapshot(), "dm-1": dmSnapshot() },
       hostedRooms: [
         hostedRoomFixture({ id: "hosted-group", groupId: "g1" }),
-        hostedRoomFixture({ id: "hosted-dm", groupId: "dm-1", groupName: null }),
+        hostedRoomFixture({ id: "hosted-dm", groupId: "dm-1" }),
       ],
       openRooms: {
         g1: [openRoomFixture({ id: "room-group" })],

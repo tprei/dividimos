@@ -55,7 +55,7 @@ import {
   summaryFromDetail,
   upsertSummaries,
 } from "./app-store-merge";
-import type { HostedAssignmentRoom } from "@/types/assignment-room";
+
 
 const STORAGE_NAMESPACE = getSupabaseStorageNamespace();
 
@@ -131,7 +131,7 @@ interface AppStateData {
   assignmentRoomsByExpenseId: Record<string, AssignmentRoomExpenseMetadata>;
   openAssignmentRoomsByGroupId: Record<string, OpenAssignmentRoom[]>;
   /** Open and in-review rooms the signed-in account hosts, newest first. */
-  hostedAssignmentRooms: HostedAssignmentRoom[];
+  hostedAssignmentRooms: AssignmentRoomSummary[];
   assignmentRoomSummaries: Record<string, AssignmentRoomSummary>;
   assignmentRoomAccess: Record<string, AssignmentRoomAccess>;
   activity: {
@@ -212,7 +212,7 @@ export interface AppState extends AppStateData {
     rooms: OpenAssignmentRoom[],
     appliesToGroup?: (groupId: string) => boolean,
   ): void;
-  applyHostedAssignmentRooms(rooms: HostedAssignmentRoom[]): void;
+  applyHostedAssignmentRooms(rooms: AssignmentRoomSummary[]): void;
   applyAssignmentRoomSummaries(summaries: AssignmentRoomSummary[]): void;
   setAssignmentRoomAccess(entries: AssignmentRoomAccessEntry[]): void;
   markOpenAssignmentRoomJoined(groupId: string, roomId: string): void;
@@ -285,19 +285,19 @@ function isHostedStatus(status: AssignmentRoomSummary["status"]): boolean {
 }
 
 function patchHostedRoom(
-  rooms: HostedAssignmentRoom[],
+  rooms: AssignmentRoomSummary[],
   summary: AssignmentRoomSummary,
-): HostedAssignmentRoom[] {
+): AssignmentRoomSummary[] {
   const listed = rooms.find((room) => room.id === summary.id);
   if (listed === undefined || summary.revision < listed.revision) return rooms;
   if (!isHostedStatus(summary.status)) return rooms.filter((room) => room.id !== summary.id);
   return rooms.map((room) =>
-    room.id === summary.id ? hostedFromSummary(summary, room.groupName) : room,
+    room.id === summary.id ? summary : room,
   );
 }
 
 interface OpenRoomsWorking {
-  hostedAssignmentRooms: HostedAssignmentRoom[];
+  hostedAssignmentRooms: AssignmentRoomSummary[];
   assignmentRoomSummaries: Record<string, AssignmentRoomSummary>;
   assignmentRoomAccess: Record<string, AssignmentRoomAccess>;
   openAssignmentRoomsByGroupId: Record<string, OpenAssignmentRoom[]>;
@@ -559,7 +559,7 @@ export function migrateAppState(persisted: unknown, version: number): AppStateDa
   }
   const hostedAssignmentRooms = Array.isArray(root.hostedAssignmentRooms)
     ? root.hostedAssignmentRooms.filter(
-        (room): room is HostedAssignmentRoom =>
+        (room): room is AssignmentRoomSummary =>
           typeof room === "object" &&
           room !== null &&
           !Array.isArray(room) &&
@@ -986,7 +986,7 @@ export const useAppStore = create<AppState>()(
               const cached =
                 room.groupId === null ? undefined : state.assignmentRoomSummaries[room.id];
               return cached !== undefined && cached.revision > room.revision
-                ? hostedFromSummary(cached, room.groupName)
+                ? cached
                 : room;
             })
             .filter((room) => isHostedStatus(room.status)),
@@ -1336,31 +1336,7 @@ export const useAppStore = create<AppState>()(
   ),
 );
 
-function hostedFromSummary(
-  summary: AssignmentRoomSummary,
-  groupName: string | null,
-): HostedAssignmentRoom {
-  const header = {
-    id: summary.id,
-    groupId: summary.groupId,
-    groupName,
-    status: summary.status,
-    revision: summary.revision,
-    host: summary.host,
-    createdAt: summary.createdAt,
-    itemCount: summary.itemCount,
-    ownedItemCount: summary.ownedItemCount,
-    expenseId: summary.expenseId,
-  };
-  if (summary.locked) return { ...header, locked: true };
-  return {
-    ...header,
-    title: summary.title,
-    occurredOn: summary.occurredOn,
-    totalCents: summary.totalCents,
-    claimers: summary.claimers,
-  };
-}
+
 
 
 function normalizeConversationReconcile(value: unknown): ConversationReconcileState {
