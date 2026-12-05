@@ -13,15 +13,24 @@ import {
 import type { PageCursor, UserProfile } from "@/types/ledger";
 import { getAuthGeneration, rpc } from "./client";
 import { LedgerError } from "./errors";
+import {
+  beginRead,
+  currentReadAttempt,
+  invalidateReadAttempts,
+  isCurrentRead,
+  readAttemptsNow,
+  trackedRead,
+} from "./read-attempt";
 import { openListedRooms, openListedSummaries } from "./read-publish";
 import { decodeConversation, decodeExpensePage, decodeGroupEvents, decodeChargePage } from "@/lib/ledger/decode";
 import { decodeExpenseContext } from "@/lib/ledger/decode-assignment-room";
 import { decodeSettlementDetail } from "@/lib/ledger/decode-settlement-detail";
 import { decodeGroupOverviewV2 } from "@/lib/ledger/decode-group-overview";
 import { decodeSharedSpending } from "@/lib/ledger/decode-expense";
-import { conversationReadKey, expensePageReadKey, expenseReadKey, MY_EXPENSES_READ_KEY, groupReadKey, settlementReadKey, sharedSpendingReadKey, type ResourceReadState } from "@/stores/app-store";
+import { conversationReadKey, expensePageReadKey, expenseReadKey, MY_EXPENSES_READ_KEY, groupReadKey, settlementReadKey, sharedSpendingReadKey } from "@/stores/app-store";
 import type { Conversation, ExpenseSummary, GroupSnapshot } from "@/types/ledger";
 import type { AssignmentRoomAccessEntry, AssignmentRoomSummary } from "@/types/assignment-room";
+import { ACTIVITY_READ_KEY } from "./read-attempt";
 
 export function readUserBlocks(): Promise<UserProfile[]> {
   return rpc("get_user_blocks", {}, (raw) => arrayOf(raw, [], decodeUserProfile));
@@ -33,8 +42,9 @@ let pendingHostedRooms: Promise<void> | null = null;
 let inFlightMyOpenRooms: Promise<void> | null = null;
 let pendingMyOpenRooms: Promise<void> | null = null;
 
+
 export function invalidateSyncReads(): void {
-  readGenerations.clear();
+  invalidateReadAttempts();
   inFlightGroups.clear();
   pendingGroups.clear();
   inFlightExpensePages.clear();
@@ -128,9 +138,9 @@ function runMyOpenRoomsRead(): Promise<void> {
   // A per-group read that starts after the aggregate supersedes it for that
   // group: only groups whose per-group generation is untouched since this
   // read started may be patched by its response.
-  const perGroupAtStart = new Map(readGenerations);
+  const perGroupAtStart = readAttemptsNow();
   const appliesToGroup = (groupId: string): boolean =>
-    readGenerations.get(openAssignmentRoomsReadKey(groupId)) ===
+    currentReadAttempt(openAssignmentRoomsReadKey(groupId)) ===
     perGroupAtStart.get(openAssignmentRoomsReadKey(groupId));
   const task: Promise<void> = trackedRead(
     MY_OPEN_ASSIGNMENT_ROOMS_READ_KEY,
@@ -435,66 +445,6 @@ const inFlightExpensePageOwners = new Map<string, symbol>();
 const inFlightSettlements = new Map<string, Promise<void>>();
 const inFlightSharedSpending = new Map<string, Promise<void>>();
 
-interface ReadAttempt {
-  generation: number;
-  authGeneration: number;
-}
-
-const readGenerations = new Map<string, ReadAttempt>();
-const ACTIVITY_READ_KEY = "activity";
-
-function setReadState(key: string, read: ResourceReadState): void {
-  if (key === ACTIVITY_READ_KEY) {
-    useAppStore.getState().setActivityRead(read);
-    return;
-  }
-  useAppStore.getState().setResourceRead(key, read);
-
-}
-
-function beginRead(key: string): ReadAttempt {
-  const previous = readGenerations.get(key);
-  const attempt: ReadAttempt = {
-    generation: (previous?.generation ?? 0) + 1,
-    authGeneration: getAuthGeneration(),
-  };
-  readGenerations.set(key, attempt);
-  setReadState(key, { status: "loading" });
-  return attempt;
-}
-
-function isCurrentRead(key: string, attempt: ReadAttempt): boolean {
-  const current = readGenerations.get(key);
-  return (
-    current?.generation === attempt.generation &&
-    current.authGeneration === attempt.authGeneration &&
-    getAuthGeneration() === attempt.authGeneration
-  );
-}
-
-async function trackedRead<T>(
-  key: string,
-  attempt: ReadAttempt,
-  read: () => Promise<T>,
-  publish: (value: T) => void,
-): Promise<T | null> {
-  let value: T;
-  try {
-    value = await read();
-  } catch (error) {
-    if (!isCurrentRead(key, attempt)) return null;
-    setReadState(key, {
-      status: "error",
-      code: error instanceof LedgerError ? error.code : "unknown",
-    });
-    throw error;
-  }
-
-  if (!isCurrentRead(key, attempt)) return null;
-  publish(value);
-  setReadState(key, { status: "ready" });
-  return value;
-}
 
 function refreshStaleDetails(
   groupId: string,
