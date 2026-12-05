@@ -1,7 +1,9 @@
+
 import { compressImage, ImagePolicyError } from "@/lib/image-utils";
 import { getAuthGeneration } from "./client";
-import { codeFromMessage, LedgerError } from "./errors";
+import { LedgerError } from "./errors";
 import { refreshGroup } from "./refresh";
+import { codeFromMessage } from "./errors";
 
 /**
  * Group avatar mutations ride a dedicated HTTP route instead of the shared
@@ -15,6 +17,45 @@ export type GroupAvatarUpdate =
   | { kind: "initials" }
   | { kind: "emoji"; emoji: string }
   | { kind: "photo"; file: File };
+
+export async function updateGroupAvatar(
+  groupId: string,
+  avatar: GroupAvatarUpdate,
+): Promise<void> {
+  const generation = getAuthGeneration();
+
+  if (avatar.kind === "photo") {
+    let compressed: File;
+    try {
+      compressed = await compressImage(avatar.file, {
+        maxSize: 512,
+        quality: 0.8,
+        type: "image/jpeg",
+      });
+    } catch (error) {
+      throw error instanceof ImagePolicyError
+        ? new LedgerError("invalid_argument", {
+            message: "A foto é grande demais. Escolha uma menor.",
+            cause: error,
+          })
+        : new LedgerError("invalid_argument", {
+            message: "Não deu para preparar essa foto. Tente outra.",
+            cause: error,
+          });
+    }
+    if (getAuthGeneration() !== generation) throw new LedgerError("unauthenticated");
+    await sendAvatarMutation(groupId, "PUT", compressed, false, generation);
+  } else {
+    const payload =
+      avatar.kind === "emoji"
+        ? { kind: "emoji", emoji: avatar.emoji }
+        : { kind: "initials" };
+    await sendAvatarMutation(groupId, "PATCH", JSON.stringify(payload), true, generation);
+  }
+
+  if (getAuthGeneration() !== generation) throw new LedgerError("unauthenticated");
+  await refreshGroup(groupId);
+}
 
 /**
  * Stable `{error: code}` failures → typed errors carrying the app's PT-BR
@@ -93,43 +134,4 @@ async function sendAvatarMutation(
     if (getAuthGeneration() !== generation) throw new LedgerError("unauthenticated");
   }
   throw failureFrom(response.status, code);
-}
-
-export async function updateGroupAvatar(
-  groupId: string,
-  avatar: GroupAvatarUpdate,
-): Promise<void> {
-  const generation = getAuthGeneration();
-
-  if (avatar.kind === "photo") {
-    let compressed: File;
-    try {
-      compressed = await compressImage(avatar.file, {
-        maxSize: 512,
-        quality: 0.8,
-        type: "image/jpeg",
-      });
-    } catch (error) {
-      throw error instanceof ImagePolicyError
-        ? new LedgerError("invalid_argument", {
-            message: "A foto é grande demais. Escolha uma menor.",
-            cause: error,
-          })
-        : new LedgerError("invalid_argument", {
-            message: "Não deu para preparar essa foto. Tente outra.",
-            cause: error,
-          });
-    }
-    if (getAuthGeneration() !== generation) throw new LedgerError("unauthenticated");
-    await sendAvatarMutation(groupId, "PUT", compressed, false, generation);
-  } else {
-    const payload =
-      avatar.kind === "emoji"
-        ? { kind: "emoji", emoji: avatar.emoji }
-        : { kind: "initials" };
-    await sendAvatarMutation(groupId, "PATCH", JSON.stringify(payload), true, generation);
-  }
-
-  if (getAuthGeneration() !== generation) throw new LedgerError("unauthenticated");
-  await refreshGroup(groupId);
 }

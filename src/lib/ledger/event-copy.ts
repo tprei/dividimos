@@ -27,6 +27,13 @@ function resolveName(
   return name && name.trim().length > 0 ? name : "alguém";
 }
 
+export function settlementPayerOf(event: GroupEvent): { kind: "user" | "guest"; id: string } | null {
+  const kind = event.payload?.fromKind;
+  const id = event.payload?.fromId;
+  if (typeof id !== "string") return null;
+  return kind === "user" || kind === "guest" ? { kind, id } : null;
+}
+
 function resolveExpenseTitle(
   ctxTitle: string | null | undefined,
   eventTitle: string | null | undefined,

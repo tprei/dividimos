@@ -33,11 +33,6 @@ export function decodeAccountDeletionResponse(raw: unknown): AccountDeletionResp
     return { ok: true, userId: record.userId };
   }
 
-  if (record.code === "outstanding_balance") {
-    const groups = decodeAccountDeletionGroups(record.groups);
-    if (!groups) return null;
-    return { ok: false, code: "outstanding_balance", groups };
-  }
   if (record.code === "unauthenticated") return { ok: false, code: "unauthenticated" };
   if (record.code === "invalid_argument") return { ok: false, code: "invalid_argument" };
   if (record.code === "apple_reauthorization_required") {

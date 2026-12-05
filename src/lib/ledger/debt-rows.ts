@@ -1,6 +1,8 @@
+
 import { transfersFromBalances } from "@/lib/ledger/transfers";
 import type { AppState } from "@/stores/app-store";
-import type { BalanceRow, GroupSnapshot, MemberStatus, ParticipantKind } from "@/types/ledger";
+import type { GroupSnapshot, MemberStatus, ParticipantKind } from "@/types/ledger";
+import type { BalanceRow } from "@/types/ledger";
 
 export interface DebtRow {
   groupId: string;
@@ -12,6 +14,7 @@ export interface DebtRow {
   counterpartyHandle: string | null;
   counterpartyAvatarUrl: string | null;
   counterpartyDeparted: boolean;
+  counterpartyFormerGuest?: true;
   amountCents: number;
   direction: "owes" | "owed";
 }
@@ -137,13 +140,6 @@ export function departedCounterpartyLabel(rows: DebtRow[]): string | undefined {
   return parts.join("; ");
 }
 
-function userNetCents(balances: readonly BalanceRow[], participantId: string): number {
-  for (const row of balances) {
-    if (row.kind === "user" && row.participantId === participantId) return row.netCents;
-  }
-  return 0;
-}
-
 /**
  * Amount `fromId` may still pay `toId` in `groupId`: the cap the
  * `record_settlement` RPC derives from the two raw nets, not the minimized
@@ -163,4 +159,11 @@ export function selectOutstandingCents(
   const toNet = userNetCents(snapshot.balances, toId);
   if (fromNet >= 0 || toNet <= 0) return 0;
   return Math.min(-fromNet, toNet);
+}
+
+function userNetCents(balances: readonly BalanceRow[], participantId: string): number {
+  for (const row of balances) {
+    if (row.kind === "user" && row.participantId === participantId) return row.netCents;
+  }
+  return 0;
 }

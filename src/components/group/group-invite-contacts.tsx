@@ -1,10 +1,10 @@
 "use client";
 
 import { Check, Send, X } from "lucide-react";
-import toast from "react-hot-toast";
 import { Button } from "@/components/ui/button";
 import { UserAvatar } from "@/components/shared/user-avatar";
 import { haptics } from "@/hooks/use-haptics";
+import toast from "react-hot-toast";
 
 export interface InviteContact {
   name: string;

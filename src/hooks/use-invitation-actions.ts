@@ -3,10 +3,7 @@
 import { useCallback, useState } from "react";
 import toast from "react-hot-toast";
 import { ledgerErrorMessage } from "@/lib/sync/errors";
-import {
-  acceptInvitation,
-  declineInvitation,
-} from "@/lib/sync/mutations-group";
+import { acceptInvitation, declineInvitation } from "@/lib/sync/mutations-group";
 
 export interface InvitationActions {
   accept: (groupId: string) => Promise<boolean>;

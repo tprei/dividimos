@@ -23,7 +23,7 @@ import { FULL_PERCENT_BASIS_POINTS, percentText } from "@/lib/item-division";
 import type { SplitType } from "@/types";
 import type { UserProfile } from "@/types/ledger";
 
-export type QuickSplitStatus = "idle" | "confirming" | "confirmed" | "error";
+export type QuickSplitStatus = "idle" | "confirming" | "confirmed" | "error" | "unknown";
 
 export interface QuickSplitResult {
   title: string;

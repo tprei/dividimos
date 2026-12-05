@@ -1,9 +1,10 @@
-import { decodeBootstrapOverviewV2 } from "@/lib/ledger/decode-group-overview";
 import { LedgerError } from "@/lib/sync/errors";
 import { useAppStore } from "@/stores/app-store";
 import type { UserProfile } from "@/types/ledger";
-import { getAuthGeneration, rpc } from "./client";
-import { readUserBlocks, refreshHostedAssignmentRooms, refreshMyOpenAssignmentRooms } from "./refresh";
+import { getAuthGeneration } from "./client";
+import { loadConversation, readUserBlocks, refreshHostedAssignmentRooms, refreshMyOpenAssignmentRooms } from "./refresh";
+import { decodeBootstrapOverviewV2 } from "@/lib/ledger/decode-group-overview";
+import { rpc } from "./client";
 
 let blockListEpoch = 0;
 
@@ -17,6 +18,20 @@ export function currentBlockListEpoch(): number {
 
 let bootstrapInFlight: { generation: number; promise: Promise<void> } | null = null;
 let bootstrapPending: { generation: number; promise: Promise<void> } | null = null;
+
+export function loadedConversationIds(): string[] {
+  return Object.entries(useAppStore.getState().conversations)
+    .filter(([, conversation]) => conversation.messages.length > 0)
+    .map(([id]) => id);
+}
+
+export function reloadClearedConversations(ids: string[], generation: number): void {
+  if (getAuthGeneration() !== generation) return;
+  const { conversations } = useAppStore.getState();
+  for (const id of ids) {
+    if (conversations[id]?.messages.length === 0) void loadConversation(id).catch(() => undefined);
+  }
+}
 
 async function executeBootstrap(generation: number): Promise<void> {
   const store = useAppStore.getState();

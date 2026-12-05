@@ -1,16 +1,11 @@
 import { selectDebtRows } from "@/lib/ledger/debt-rows";
-import { isGroupArchived } from "@/lib/group-lifecycle";
-import {
-  formatOccurredOn,
-  groupNameOf,
-  selectHomeRecentBills as selectHistoryBills,
-  selectPendingInvitations,
-  type RecentBillItem,
-} from "@/stores/app-selectors";
+import { formatOccurredOn, groupNameOf, selectHomeRecentBills as selectHistoryBills, selectPendingInvitations, type RecentBillItem } from "@/stores/app-selectors";
 import type { AppState } from "@/stores/app-store";
-import type { HostedAssignmentRoom, OpenAssignmentRoom } from "@/types/assignment-room";
+import type { OpenAssignmentRoom } from "@/types/assignment-room";
 import { displayNames } from "@/lib/people";
 import type { GroupSnapshot } from "@/types/ledger";
+import { isGroupArchived } from "@/lib/group-lifecycle";
+import type { HostedAssignmentRoom } from "@/types/assignment-room";
 
 type HomeMode = "first-use" | "outstanding" | "settled";
 let recentCache: {

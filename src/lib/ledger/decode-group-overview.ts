@@ -12,7 +12,7 @@ import {
   str,
 } from "@/lib/ledger/decode-expense";
 import { decodeGroupSnapshot } from "@/lib/ledger/decode";
-import type { Bootstrap, GroupAvatar, GroupOverviewData, GroupSnapshot, GroupSpending, GroupSpendingRow, WireBootstrap, WireGroupSnapshot } from "@/types/ledger";
+import type { Bootstrap, GroupAvatar, GroupOverviewData, GroupSnapshot, GroupSpending, GroupSpendingRow } from "@/types/ledger";
 import { id } from "@/lib/ledger/decode-expense";
 
 const BOOTSTRAP_OVERVIEW_KEYS = ["me", "groups", "serverTime"] as const;
@@ -25,8 +25,6 @@ function nonnegativeSafeInteger(
     ? ok(value)
     : fail(path);
 }
-
-const GROUP_OVERVIEW_KEYS = ["snapshot", "overview"] as const;
 const GROUP_OVERVIEW_V2_KEYS = [
   "snapshot",
   "overview",
@@ -123,19 +121,6 @@ function decodeOverview(
   return spending.ok ? ok({ avatar: avatar.value, spending: spending.value }) : spending;
 }
 
-export function decodeGroupOverview(
-  raw: unknown,
-  path: Path = [],
-): ValidationResult<WireGroupSnapshot, WireIssue> {
-  if (!isRecord(raw)) return fail(path);
-  const keys = exactKeys(raw, GROUP_OVERVIEW_KEYS, path);
-  if (!keys.ok) return keys;
-  const snapshot = decodeGroupSnapshot(raw.snapshot, [...path, "snapshot"]);
-  if (!snapshot.ok) return snapshot;
-  const overview = decodeOverview(raw.overview, [...path, "overview"]);
-  return overview.ok ? ok({ ...snapshot.value, overview: overview.value }) : overview;
-}
-
 export function decodeGroupOverviewV2(
   raw: unknown,
   path: Path = [],
@@ -168,25 +153,6 @@ export function decodeGroupOverviewV2(
     financialHistorySharedAt: financialHistorySharedAt.value,
     formerMembers: formerMembers.value,
   });
-}
-
-
-
-export function decodeBootstrapOverview(
-  raw: unknown,
-  path: Path = [],
-): ValidationResult<WireBootstrap, WireIssue> {
-  if (!isRecord(raw)) return fail(path);
-  const keys = exactKeys(raw, BOOTSTRAP_OVERVIEW_KEYS, path);
-  if (!keys.ok) return keys;
-  const me = decodeMe(raw.me, [...path, "me"]);
-  if (!me.ok) return me;
-  const groups = arrayOf(raw.groups, [...path, "groups"], decodeGroupOverview);
-  if (!groups.ok) return groups;
-  const serverTime = str(raw.serverTime, [...path, "serverTime"]);
-  return serverTime.ok
-    ? ok({ me: me.value, groups: groups.value, serverTime: serverTime.value })
-    : serverTime;
 }
 
 export function decodeBootstrapOverviewV2(

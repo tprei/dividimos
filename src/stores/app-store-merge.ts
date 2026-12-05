@@ -170,6 +170,28 @@ function incomingMessages(messages: readonly ChatMessage[], meId: string | null)
   return meId === null ? [] : messages.filter((row) => row.senderId !== meId);
 }
 
+/** The newest incoming message after the read watermark, in merged order. Without a watermark in the list, every incoming message counts. */
+function newestIncomingAfter(
+  messages: readonly ChatMessage[],
+  watermarkId: string | null,
+  meId: string | null,
+): string | null {
+  const start = watermarkId === null ? -1 : messages.findIndex((row) => row.id === watermarkId);
+  const incoming = incomingMessages(messages.slice(start + 1), meId);
+  return incoming.length === 0 ? null : incoming[incoming.length - 1]!.id;
+}
+
+/** The later of two boundaries in merged order, so the boundary never moves backward. */
+function laterBoundary(
+  messages: readonly ChatMessage[],
+  current: string | null,
+  candidate: string | null,
+): string | null {
+  if (candidate === null) return current;
+  const position = (id: string | null) => messages.findIndex((row) => row.id === id);
+  return position(candidate) > position(current) ? candidate : current;
+}
+
 export type ConversationMerge =
   | { kind: "head"; envelope: Conversation }
   | { kind: "older"; envelope: Conversation }
@@ -214,41 +236,41 @@ export function mergeConversation(
   };
 
   if (merge.kind === "broadcast") {
-    // A live row never proves anything about history, so cursors and
-    // completeness are left exactly as they were.
+    // A live row never proves anything about history: cursors, completeness and
+    // the read boundary stay as they were. Reconciliation advances them.
     const messages = mergeMessages(base.messages, merge.messages);
     const events = dedupeEvents([...base.events, ...merge.events]);
-    const next = { ...base, messages, events };
-    return {
-      ...next,
-      reconcile: {
-        ...base.reconcile,
-        readableThroughMessageId: readableThrough(next, meId),
-      },
-    };
+    return { ...base, messages, events };
   }
 
   const { envelope } = merge;
   const messages = mergeMessages(base.messages, envelope.messages);
   const events = dedupeEvents([...base.events, ...envelope.events]);
+  const readWatermark = envelope.readWatermark ?? base.readWatermark;
+  const watermarkId = readWatermark?.lastReadMessageId ?? null;
 
-  // A head load re-seeds the boundary; an older page extends it. Either way
-  // each stream's cursor and completeness come from that stream's own
-  // response, never inferred from the other stream.
-  const next: ConversationState = {
+  // Each stream's cursor and completeness come from that stream's own response,
+  // never inferred from the other stream. The read boundary advances only when
+  // this response proves the unread range is loaded: it reaches the start of
+  // history, or it holds the watermark row. The candidate comes from this
+  // response's own rows, which the server returned contiguously. Merged rows
+  // from earlier responses or broadcasts can sit beyond a gap.
+  const watermarkInPage = envelope.messages.some((row) => row.id === watermarkId);
+  const readable = newestIncomingAfter(mergeMessages([], envelope.messages), watermarkId, meId);
+  const readableThroughMessageId =
+    envelope.messagesComplete || watermarkInPage
+      ? laterBoundary(messages, base.reconcile.readableThroughMessageId, readable)
+      : base.reconcile.readableThroughMessageId;
+
+  return {
     messages,
     events,
     messageCursor: envelope.messageCursor,
     messagesComplete: envelope.messagesComplete,
     eventCursor: envelope.eventCursor,
     eventsComplete: envelope.eventsComplete,
-    readWatermark: envelope.readWatermark ?? base.readWatermark,
-    reconcile: base.reconcile,
-  };
-
-  return {
-    ...next,
-    reconcile: { ...base.reconcile, readableThroughMessageId: readableThrough(next, meId) },
+    readWatermark,
+    reconcile: { ...base.reconcile, readableThroughMessageId },
   };
 }
 
@@ -304,18 +326,4 @@ export function renameDetail(detail: ExpenseDetail, newId: string): ExpenseDetai
     current: { ...detail.current, expenseId: newId },
     versions: detail.versions.map((version) => ({ ...version, expenseId: newId })),
   };
-}
-
-/**
- * The newest incoming message whose entire prefix is known. Without a proven
- * contiguous history the boundary stays null, so acknowledgement cannot claim
- * messages that were never loaded.
- */
-function readableThrough(
-  state: Pick<ConversationState, "messages" | "messagesComplete">,
-  meId: string | null,
-): string | null {
-  if (!state.messagesComplete) return null;
-  const incoming = incomingMessages(state.messages, meId);
-  return incoming.length === 0 ? null : incoming[incoming.length - 1]!.id;
 }
