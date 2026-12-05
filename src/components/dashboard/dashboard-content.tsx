@@ -201,7 +201,7 @@ export function DashboardContent() {
               className="shrink-0 underline"
               onClick={() => {
                 toast.dismiss(t.id);
-                void retryNudgeDispatch(eventId).then((result) => {
+                void retryNudgeDispatch(eventId, groupId).then((result) => {
                   if (result === "delivered") {
                     settle("sent");
                     toast.success("Lembrete enviado");

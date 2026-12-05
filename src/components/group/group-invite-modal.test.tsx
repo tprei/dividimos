@@ -8,11 +8,16 @@ import { GroupInviteModal } from "./group-invite-modal";
 import {
   createInviteLink,
   deactivateInviteLink,
+  type CreatedInviteLink,
 } from "@/lib/sync/mutations-group";
+import { useAppStore } from "@/stores/app-store";
+import { useKeyStore } from "@/stores/key-store";
+import type { Me } from "@/types/ledger";
 import {
   isContactPickerSupported,
   pickContacts,
 } from "@/lib/contacts";
+import { keyedWhatsAppUsesShareSheet, shareKeyedLinkToWhatsApp, type KeyedWhatsAppOutcome } from "@/lib/platform/share";
 
 vi.mock("@/lib/qr", () => ({
   qrToCanvas: vi.fn(() => Promise.resolve()),
@@ -33,11 +38,19 @@ vi.mock("@/lib/contacts", () => ({
   pickContacts: vi.fn(),
 }));
 
+vi.mock("@/lib/platform/share", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  keyedWhatsAppUsesShareSheet: vi.fn(),
+  shareKeyedLinkToWhatsApp: vi.fn(),
+}));
+
 const groupId = "g1";
 const groupName = "Viagem";
 
 beforeEach(() => {
   vi.clearAllMocks();
+  useAppStore.setState({ me: ME });
+  useKeyStore.setState({ groupEpochs: { [groupId]: 1 } });
   Object.defineProperty(navigator, "clipboard", {
     configurable: true,
     value: {
@@ -45,13 +58,26 @@ beforeEach(() => {
     },
   });
   vi.spyOn(window, "open").mockImplementation(() => null);
+  vi.mocked(keyedWhatsAppUsesShareSheet).mockReturnValue(false);
 });
 
-const readyLink = { groupId, token: "tok123", expiresAt: null, maxUses: null };
+const readyLink = { groupId, token: "tok123", expiresAt: null, maxUses: null, linkKey: null, sealedAt: null };
+const LINK_KEY = "A".repeat(43);
+const keyedLink = { ...readyLink, linkKey: LINK_KEY, sealedAt: { groupId, epoch: 1 } };
+const ME: Me = {
+  id: "user-me",
+  handle: "me_user",
+  name: "Eu Mesmo",
+  avatarUrl: null,
+  isBot: false,
+  email: "me@example.com",
+  onboarded: true,
+  notificationPreferences: { expenses: true, settlements: true, nudges: true },
+};
 
 /** Opens the modal and loads contacts through the picker, as a user would. */
-async function renderWithContacts(contacts: { name: string; phone: string }[]) {
-  vi.mocked(createInviteLink).mockResolvedValue(readyLink);
+async function renderWithContacts(contacts: { name: string; phone: string }[], link: CreatedInviteLink = readyLink) {
+  vi.mocked(createInviteLink).mockResolvedValue(link);
   vi.mocked(isContactPickerSupported).mockReturnValue(true);
   vi.mocked(pickContacts).mockResolvedValue({ status: "ok", contacts });
 
@@ -81,12 +107,7 @@ describe("GroupInviteModal", () => {
   });
 
   it("generates an invite link and draws the QR code on open", async () => {
-    const { promise, resolve } = Promise.withResolvers<{
-      groupId: string;
-      token: string;
-      expiresAt: string | null;
-      maxUses: number | null;
-    }>();
+    const { promise, resolve } = Promise.withResolvers<CreatedInviteLink>();
 
     vi.mocked(createInviteLink).mockReturnValue(promise);
 
@@ -101,12 +122,7 @@ describe("GroupInviteModal", () => {
 
     expect(screen.getByText("Gerando link...")).toBeInTheDocument();
 
-    resolve({
-      groupId,
-      token: "tok123",
-      expiresAt: null,
-      maxUses: null,
-    });
+    resolve(keyedLink);
 
     await waitFor(() => {
       expect(createInviteLink).toHaveBeenCalledWith(
@@ -120,16 +136,11 @@ describe("GroupInviteModal", () => {
     });
 
     const canvasArgs = vi.mocked(qrToCanvas).mock.calls[0];
-    expect(canvasArgs[1]).toBe(`${window.location.origin}/join/tok123`);
+    expect(canvasArgs[1]).toBe(`${window.location.origin}/join/tok123#${LINK_KEY}`);
   });
 
   it("copies the invite link to the clipboard", async () => {
-    vi.mocked(createInviteLink).mockResolvedValue({
-      groupId,
-      token: "tok123",
-      expiresAt: null,
-      maxUses: null,
-    });
+    vi.mocked(createInviteLink).mockResolvedValue(keyedLink);
 
     render(
       <GroupInviteModal
@@ -147,17 +158,12 @@ describe("GroupInviteModal", () => {
     await userEvent.click(screen.getByRole("button", { name: "Copiar link" }));
 
     expect(navigator.clipboard.writeText).toHaveBeenCalledWith(
-      `${window.location.origin}/join/tok123`,
+      `${window.location.origin}/join/tok123#${LINK_KEY}`,
     );
   });
 
   it("deactivates the link and allows generating a new one", async () => {
-    vi.mocked(createInviteLink).mockResolvedValue({
-      groupId,
-      token: "tok123",
-      expiresAt: null,
-      maxUses: null,
-    });
+    vi.mocked(createInviteLink).mockResolvedValue(readyLink);
     vi.mocked(deactivateInviteLink).mockResolvedValue(undefined);
 
     render(
@@ -182,12 +188,7 @@ describe("GroupInviteModal", () => {
     });
 
     // Clica em gerar novo link
-    vi.mocked(createInviteLink).mockResolvedValueOnce({
-      groupId,
-      token: "tok456",
-      expiresAt: null,
-      maxUses: null,
-    });
+    vi.mocked(createInviteLink).mockResolvedValueOnce(readyLink);
 
     await userEvent.click(screen.getByRole("button", { name: "Gerar novo link" }));
 
@@ -195,6 +196,28 @@ describe("GroupInviteModal", () => {
       expect(createInviteLink).toHaveBeenCalledTimes(2);
       expect(screen.getByText("Desativar link")).toBeInTheDocument();
     });
+  });
+
+  it("hides the QR and asks for a new link once the group's key rotated past the seal", async () => {
+    vi.mocked(createInviteLink).mockResolvedValue(keyedLink);
+    render(<GroupInviteModal open={true} onClose={vi.fn()} groupId={groupId} groupName={groupName} />);
+    await screen.findByText("Desativar link");
+
+    useKeyStore.setState({ groupEpochs: { [groupId]: 2 } });
+
+    expect(await screen.findByText("Este link não pode mais ser usado aqui. Gere um novo para compartilhar.")).toBeInTheDocument();
+    expect(screen.queryByText("Desativar link")).not.toBeInTheDocument();
+  });
+
+  it("clears the issued link when the signed-in account changes", async () => {
+    vi.mocked(createInviteLink).mockResolvedValue(keyedLink);
+    render(<GroupInviteModal open={true} onClose={vi.fn()} groupId={groupId} groupName={groupName} />);
+    await screen.findByText("Desativar link");
+
+    useAppStore.setState({ me: { ...ME, id: "user-b" } });
+
+    expect(await screen.findByText("Este link não pode mais ser usado aqui. Gere um novo para compartilhar.")).toBeInTheDocument();
+    expect(screen.queryByText("Desativar link")).not.toBeInTheDocument();
   });
 
   it("shows an error message when link creation fails", async () => {
@@ -216,12 +239,7 @@ describe("GroupInviteModal", () => {
   });
 
   it("opens WhatsApp with a formatted message", async () => {
-    vi.mocked(createInviteLink).mockResolvedValue({
-      groupId,
-      token: "tok123",
-      expiresAt: null,
-      maxUses: null,
-    });
+    vi.mocked(createInviteLink).mockResolvedValue(readyLink);
 
     render(
       <GroupInviteModal
@@ -323,5 +341,86 @@ describe("GroupInviteModal", () => {
 
     unmount();
     expect(runBackHandlers()).toBe(false);
+  });
+
+  it("sends a keyed link through the platform router, never in a WhatsApp text URL", async () => {
+    vi.mocked(createInviteLink).mockResolvedValue(keyedLink);
+    vi.mocked(shareKeyedLinkToWhatsApp).mockResolvedValue("copied");
+    render(<GroupInviteModal open={true} onClose={vi.fn()} groupId={groupId} groupName={groupName} />);
+    await screen.findByText("Desativar link");
+
+    await userEvent.click(screen.getByRole("button", { name: "Enviar pelo WhatsApp" }));
+
+    expect(shareKeyedLinkToWhatsApp).toHaveBeenCalledWith({
+      message: `Entre no grupo "${groupName}" no Dividimos!`,
+      url: `${window.location.origin}/join/tok123#${LINK_KEY}`,
+    });
+    expect(window.open).not.toHaveBeenCalled();
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Mensagem copiada, é só colar no WhatsApp"));
+  });
+
+  it("opens a keyed link one contact at a time and marks the contact once its chat opened", async () => {
+    vi.mocked(shareKeyedLinkToWhatsApp).mockResolvedValue("copied");
+    await renderWithContacts(
+      [{ name: "Ana", phone: "+5511999999999" }, { name: "Bruno", phone: "+5522888888888" }],
+      keyedLink,
+    );
+
+    expect(screen.queryByRole("button", { name: "Enviar para todos (2)" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getAllByRole("button", { name: "Enviar" })[0]);
+
+    expect(shareKeyedLinkToWhatsApp).toHaveBeenCalledWith({
+      message: `Entre no grupo "${groupName}" no Dividimos!`,
+      url: `${window.location.origin}/join/tok123#${LINK_KEY}`,
+      phone: "+5511999999999",
+    });
+    expect(await screen.findByText("Aberto")).toBeInTheDocument();
+    expect(window.open).not.toHaveBeenCalled();
+  });
+
+  it("labels a keyed contact Compartilhar on a phone browser and keeps it after the share sheet", async () => {
+    vi.mocked(keyedWhatsAppUsesShareSheet).mockReturnValue(true);
+    vi.mocked(shareKeyedLinkToWhatsApp).mockResolvedValue("shared");
+    await renderWithContacts([{ name: "Ana", phone: "+5511999999999" }], keyedLink);
+
+    await userEvent.click(screen.getByRole("button", { name: "Compartilhar" }));
+
+    expect(shareKeyedLinkToWhatsApp).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("Aberto")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Compartilhar" })).toBeInTheDocument();
+  });
+
+  it("keeps a keyed contact retryable when the share does not open WhatsApp", async () => {
+    vi.mocked(shareKeyedLinkToWhatsApp).mockResolvedValueOnce("popup_blocked").mockResolvedValueOnce("dispatched");
+    await renderWithContacts([{ name: "Ana", phone: "+5511999999999" }], keyedLink);
+
+    await userEvent.click(screen.getByRole("button", { name: "Enviar" }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Não foi possível abrir o WhatsApp. Tente novamente."));
+    expect(screen.queryByText("Aberto")).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Enviar" }));
+    expect(await screen.findByText("Aberto")).toBeInTheDocument();
+  });
+
+  it("clears a pending keyed share when the modal closes and reopens", async () => {
+    const hung = Promise.withResolvers<KeyedWhatsAppOutcome>();
+    vi.mocked(createInviteLink).mockResolvedValue(keyedLink);
+    vi.mocked(shareKeyedLinkToWhatsApp).mockReturnValueOnce(hung.promise).mockResolvedValueOnce("copied");
+    const { rerender } = render(
+      <GroupInviteModal open={true} onClose={vi.fn()} groupId={groupId} groupName={groupName} />,
+    );
+    await screen.findByText("Desativar link");
+
+    await userEvent.click(screen.getByRole("button", { name: "Enviar pelo WhatsApp" }));
+    rerender(<GroupInviteModal open={false} onClose={vi.fn()} groupId={groupId} groupName={groupName} />);
+    rerender(<GroupInviteModal open={true} onClose={vi.fn()} groupId={groupId} groupName={groupName} />);
+    await screen.findByText("Desativar link");
+
+    hung.resolve("clipboard_failed");
+    await userEvent.click(screen.getByRole("button", { name: "Enviar pelo WhatsApp" }));
+
+    expect(shareKeyedLinkToWhatsApp).toHaveBeenCalledTimes(2);
+    expect(toast.error).not.toHaveBeenCalled();
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Mensagem copiada, é só colar no WhatsApp"));
   });
 });

@@ -173,6 +173,7 @@ describe("SearchContent", () => {
       handle: "danielsantos",
       avatarUrl: null,
       isBot: false,
+      key: null,
     });
 
     render(<SearchContent />);

@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { GroupMembersSection } from "./group-members-section";
 import { InviteByHandlePanel } from "./group-invite-panel";
 import toast from "react-hot-toast";
-import type { GroupMember, GroupSnapshot, UserProfile } from "@/types/ledger";
+import type { GroupMember, GroupSnapshot, UserProfileWithKey } from "@/types/ledger";
 
 const routerMock = vi.hoisted(() => ({
   push: vi.fn(),
@@ -369,12 +369,13 @@ describe("InviteByHandlePanel", () => {
   const members = [member(meId, "Eu"), member("u2", "Carol")];
 
   it("looks up a user by handle and sends an invite", async () => {
-    const profile: UserProfile = {
+    const profile: UserProfileWithKey = {
       id: "u-found",
       handle: "dave",
       name: "Dave Lima",
       avatarUrl: null,
       isBot: false,
+      key: null,
     };
     vi.mocked(lookupUserByHandle).mockResolvedValue(profile);
     vi.mocked(inviteMember).mockResolvedValue({
@@ -435,12 +436,13 @@ describe("InviteByHandlePanel", () => {
   });
 
   it("warns when the user is already a member", async () => {
-    const profile: UserProfile = {
+    const profile: UserProfileWithKey = {
       id: "u2",
       handle: "carol",
       name: "Carol",
       avatarUrl: null,
       isBot: false,
+      key: null,
     };
     vi.mocked(lookupUserByHandle).mockResolvedValue(profile);
 
