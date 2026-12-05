@@ -438,6 +438,46 @@ describe("validateSettlement", () => {
   });
 });
 
+describe("validateSettlement for a guest who left the expense", () => {
+  const guestMoney: MoneyV1 = {
+    v: 1,
+    expenseType: "itemized",
+    totalCents: 100,
+    participants: [
+      { kind: "user", userId: ALICE },
+      { kind: "guest", guestId: GUEST, displayName: "Cunhado" },
+    ],
+    shares: [0, 100],
+    payers: [{ participantIndex: 0, amountCents: 100 }],
+    assignmentRoomId: null,
+  };
+  const members = memberFacts({ [ALICE]: "accepted", [BRUNO]: "accepted" });
+  const receipt = (money: { v: 1; amountCents: number; allowOverpay: boolean }) =>
+    settlementFact({ fromKind: "guest", fromId: GUEST, toUserId: ALICE, authorId: ALICE, money });
+
+  it.each<[string, DecryptedExpenseVersion]>([
+    ["removed from it", versionFact({ seq: 11, versionNo: 2 })],
+    ["deleted with it", versionFact({ seq: 11, versionNo: 2, lifecycle: "deleted", money: guestMoney })],
+  ])("refuses a receipt from a guest %s, even with overpay", (_, departure) => {
+    const state = stateWith(
+      ...members,
+      versionFact({ seq: 10, money: guestMoney, participantUserIds: [ALICE] }),
+      departure,
+    );
+    expect(validateSettlement(state, receipt({ v: 1, amountCents: 100, allowOverpay: false }))).toEqual(
+      expectReason("settlement_guest_former"),
+    );
+    expect(validateSettlement(state, receipt({ v: 1, amountCents: 101, allowOverpay: true }))).toEqual(
+      expectReason("settlement_guest_former"),
+    );
+  });
+
+  it("still accepts an overpay from a guest on the expense", () => {
+    const state = stateWith(...members, versionFact({ seq: 10, money: guestMoney, participantUserIds: [ALICE] }));
+    expect(validateSettlement(state, receipt({ v: 1, amountCents: 101, allowOverpay: true }))).toEqual({ ok: true });
+  });
+});
+
 describe("validateSettlementVoid", () => {
   function voidableState(): GroupLedgerState {
     return stateWith(

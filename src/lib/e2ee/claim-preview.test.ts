@@ -5,7 +5,7 @@ import { fromUtf8, utf8 } from "./bytes";
 import { E2eeError } from "./errors";
 
 const SCOPE = { groupId: "33333333-3333-4333-8333-333333333333", guestId: "55555555-5555-4555-8555-555555555555", versionNo: 2 };
-const PREVIEW: GuestClaimPreview = { v: 1, displayName: "Convidada", expenseTitle: "Almoço", shareCents: 800 };
+const PREVIEW: GuestClaimPreview = { v: 2, displayName: "Convidada", expenseTitle: "Almoço", shareCents: 800, groupName: "Praia" };
 
 describe("guest claim preview", () => {
   it("round-trips the exact preview under the link key and its scope", async () => {
@@ -18,7 +18,7 @@ describe("guest claim preview", () => {
 
   it("accepts the ledger's trimmed code-point bounds and keeps the exact strings", async () => {
     const linkKey = generateSymmetricKeyBytes();
-    const preview = { ...PREVIEW, displayName: ` ${"🍕".repeat(80)} `, expenseTitle: `Jantar ${"🍕".repeat(153)}` };
+    const preview = { ...PREVIEW, displayName: ` ${"🍕".repeat(80)} `, expenseTitle: `Jantar ${"🍕".repeat(153)}`, groupName: ` ${"🍕".repeat(80)} ` };
 
     const sealed = await sealGuestClaimPreview({ linkKey, scope: SCOPE, preview });
 
@@ -43,15 +43,15 @@ describe("guest claim preview", () => {
       sealed,
     })).rejects.toMatchObject({ code: "decrypt_failed" });
   });
-  it("accepts only the canonical four keys in order", async () => {
+  it("accepts only the canonical five keys in order", async () => {
     const raw = generateSymmetricKeyBytes();
     const key = await importAeadKey(raw);
     const variants = [
-      JSON.stringify({ displayName: "Convidada", v: 1, expenseTitle: "Almoço", shareCents: 800 }),
-      JSON.stringify({ v: 1, displayName: "Convidada", expenseTitle: "Almoço" }),
-      JSON.stringify({ v: 1, displayName: "Convidada", expenseTitle: "Almoço", shareCents: 800, extra: null }),
-      JSON.stringify(["Convidada", "Almoço", 800]),
+      JSON.stringify({ displayName: "Convidada", v: 2, expenseTitle: "Almoço", shareCents: 800, groupName: "Praia" }),
       JSON.stringify({ v: 2, displayName: "Convidada", expenseTitle: "Almoço", shareCents: 800 }),
+      JSON.stringify({ v: 2, displayName: "Convidada", expenseTitle: "Almoço", shareCents: 800, groupName: "Praia", extra: null }),
+      JSON.stringify(["Convidada", "Almoço", 800, "Praia"]),
+      JSON.stringify({ v: 1, displayName: "Convidada", expenseTitle: "Almoço", shareCents: 800, groupName: "Praia" }),
       "não sou json",
     ];
     for (const variant of variants) {
@@ -69,6 +69,8 @@ describe("guest claim preview", () => {
       { ...PREVIEW, shareCents: -1 },
       { ...PREVIEW, shareCents: 100_000_000 },
       { ...PREVIEW, shareCents: 800.5 },
+      { ...PREVIEW, groupName: "   " },
+      { ...PREVIEW, groupName: "🍕".repeat(81) },
     ];
     for (const preview of bad) {
       expect(() => encodeGuestClaimPreview(preview)).toThrow(E2eeError);
@@ -78,7 +80,7 @@ describe("guest claim preview", () => {
   it("re-encodes a decoded preview to the same bytes", () => {
     const bytes = encodeGuestClaimPreview(PREVIEW);
 
-    expect(fromUtf8(bytes)).toBe('{"v":1,"displayName":"Convidada","expenseTitle":"Almoço","shareCents":800}');
+    expect(fromUtf8(bytes)).toBe('{"v":2,"displayName":"Convidada","expenseTitle":"Almoço","shareCents":800,"groupName":"Praia"}');
     expect(encodeGuestClaimPreview(JSON.parse(fromUtf8(bytes)))).toEqual(bytes);
   });
 });

@@ -35,6 +35,7 @@ export type FactInvalidReason =
   | "guest_settlement_author"
   | "settlement_guest_unknown"
   | "settlement_guest_claimed"
+  | "settlement_guest_former"
   | "settlement_participant_not_member"
   | "overpay_mirror_mismatch"
   | "settlement_overpay"
@@ -192,6 +193,17 @@ function displayedUserNet(state: GroupLedgerState, userId: string): number {
   return net;
 }
 
+function activeGuestExpense(state: GroupLedgerState, guestId: string) {
+  const owner = state.guestOwners.get(guestId);
+  if (owner === undefined) return null;
+  const current = state.expenses.get(owner)?.current ?? null;
+  if (current?.lifecycle !== "active") return null;
+  const listed = current.money.participants.some(
+    (participant) => participant.kind === "guest" && participant.guestId === guestId,
+  );
+  return listed ? current : null;
+}
+
 export function validateSettlement(state: GroupLedgerState, fact: DecryptedSettlement): FactValidation {
   if (state.settlements.has(fact.settlementId)) return invalid("duplicate_settlement");
   if (!fact.signatureValid) return invalid("bad_signature");
@@ -210,6 +222,7 @@ export function validateSettlement(state: GroupLedgerState, fact: DecryptedSettl
     if (fact.authorId !== fact.toUserId) return invalid("guest_settlement_author");
     if (!state.guestOwners.has(fact.fromId)) return invalid("settlement_guest_unknown");
     if (state.guestClaims.has(fact.fromId)) return invalid("settlement_guest_claimed");
+    if (activeGuestExpense(state, fact.fromId) === null) return invalid("settlement_guest_former");
   }
   if (!isAccepted(state, fact.toUserId)) return invalid("settlement_participant_not_member");
 
@@ -258,10 +271,8 @@ export function validateGuestClaim(state: GroupLedgerState, fact: DecryptedGuest
   if (owner === undefined) return invalid("claim_guest_unknown");
   if (state.guestClaims.has(fact.guestId)) return invalid("claim_guest_claimed");
   if (!isAccepted(state, fact.userId)) return invalid("claim_user_not_accepted");
-  const current = state.expenses.get(owner)?.current ?? null;
-  if (current?.lifecycle !== "active" || !current.money.participants.some(
-    (participant) => participant.kind === "guest" && participant.guestId === fact.guestId,
-  )) return invalid("claim_guest_unknown");
+  const current = activeGuestExpense(state, fact.guestId);
+  if (current === null) return invalid("claim_guest_unknown");
   if (current.participantUserIds.includes(fact.userId)) {
     return invalid("claim_user_already_participant");
   }

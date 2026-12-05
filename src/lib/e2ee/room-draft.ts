@@ -25,6 +25,13 @@ export type RoomPersonV1 = { v: 1; displayName: string; avatarUrl: string | null
 
 export type RoomSummaryV1 = { v: 1; title: string; occurredOn: string; totalCents: number };
 
+export type SealedRoomDraft = {
+  headerCt: Uint8Array;
+  summaryCt: Uint8Array;
+  items: { id: string; ordinal: number; quantityMilliunits: number; ct: Uint8Array }[];
+  people: { id: string; ct: Uint8Array }[];
+};
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_DRAFT_CT = 2048;
@@ -216,7 +223,7 @@ async function openDraftCapsule(
   return capsuleRecord(await aeadOpen(key, withinCapsuleBound(ct, what), aad), keys, what);
 }
 
-function summaryTotal(lineTotals: readonly ExpenseCents[], header: RoomHeaderV1): ExpenseCents {
+export function summaryTotal(lineTotals: readonly ExpenseCents[], header: RoomHeaderV1): ExpenseCents {
   const subtotal = sumExpenseCents(lineTotals);
   if (!subtotal.ok) throw new E2eeError("malformed", "items subtotal is out of bounds");
   const fee = computeServiceFeeCents(subtotal.value, feeBasisPoints(header.serviceFeeBasisPoints));
@@ -231,12 +238,7 @@ export async function sealRoomDraft(input: {
   roomId: string; key: CryptoKey; header: RoomHeaderV1;
   items: readonly (RoomItemV1 & { id: string; ordinal: number })[];
   people: readonly (RoomPersonV1 & { id: string })[];
-}): Promise<{
-  headerCt: Uint8Array;
-  summaryCt: Uint8Array;
-  items: { id: string; ordinal: number; quantityMilliunits: number; ct: Uint8Array }[];
-  people: { id: string; ct: Uint8Array }[];
-}> {
+}): Promise<SealedRoomDraft> {
   const roomId = scopeUuid(input.roomId, "roomId");
   if (!Array.isArray(input.items) || input.items.length < 1 || input.items.length > MAX_ITEMS) {
     throw new E2eeError("malformed", "items are out of bounds");

@@ -2085,33 +2085,46 @@ export type Database = {
       }
       vendor_charges: {
         Row: {
+          account_generation: number | null
           amount_cents: number
           confirmed_at: string | null
           created_at: string
+          ct: string | null
           description: string | null
           id: string
           status: string
           user_id: string
         }
         Insert: {
+          account_generation?: number | null
           amount_cents: number
           confirmed_at?: string | null
           created_at?: string
+          ct?: string | null
           description?: string | null
           id?: string
           status?: string
           user_id: string
         }
         Update: {
+          account_generation?: number | null
           amount_cents?: number
           confirmed_at?: string | null
           created_at?: string
+          ct?: string | null
           description?: string | null
           id?: string
           status?: string
           user_id?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "vendor_charges_account_generation_fk"
+            columns: ["user_id", "account_generation"]
+            isOneToOne: false
+            referencedRelation: "account_keys"
+            referencedColumns: ["user_id", "generation"]
+          },
           {
             foreignKeyName: "vendor_charges_user_id_fkey"
             columns: ["user_id"]

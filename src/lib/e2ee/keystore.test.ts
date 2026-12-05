@@ -31,6 +31,7 @@ import {
   loadEpochKeyBytes,
   loadPendingDeviceApproval,
   loadPendingDeviceHandover,
+  markAccountSuperseded,
   saveAccountBundle,
   saveEpochKey,
   savePendingDeviceApproval,
@@ -153,6 +154,22 @@ describe("keystore", () => {
     expect(deviceKey).toBeInstanceOf(CryptoKey);
     expect(deviceKey?.extractable).toBe(false);
     expect((deviceKey?.algorithm as AesKeyAlgorithm).length).toBe(256);
+  });
+
+  it("withholds a generation marked superseded until a save replaces it", async () => {
+    const { bundle } = await makeBundle(USER_A, 1);
+    await saveAccountBundle({ userId: USER_A, generation: 1, bundle });
+
+    await markAccountSuperseded({ userId: USER_A, generation: 2 });
+    expect((await loadAccount(USER_A))?.generation).toBe(1);
+
+    await markAccountSuperseded({ userId: USER_A, generation: 1 });
+    expect(await loadAccount(USER_A)).toBeNull();
+    expect(await exportAccountBundle(USER_A)).toBeNull();
+
+    const successor = await makeBundle(USER_A, 2);
+    await saveAccountBundle({ userId: USER_A, generation: 2, bundle: successor.bundle });
+    expect((await loadAccount(USER_A))?.generation).toBe(2);
   });
 
   it("derives a non-extractable vendor data key from the bundle seed", async () => {

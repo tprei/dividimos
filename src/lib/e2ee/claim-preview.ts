@@ -3,13 +3,15 @@ import { codePoints, MAX_GUEST_DISPLAY_NAME_CODE_POINTS } from "@/lib/ledger/fac
 import { aeadOpen, aeadSeal, importAeadKey } from "./aead";
 import { encodeFields, fromUtf8, utf8 } from "./bytes";
 import { E2eeError } from "./errors";
+import { MAX_GROUP_NAME_SCALARS } from "./group-name";
 
 /** What a guest reads on `/claim` before deciding: sealed under the claim link's fragment key. */
 export type GuestClaimPreview = {
-  v: 1;
+  v: 2;
   displayName: string;
   expenseTitle: string;
   shareCents: number;
+  groupName: string;
 };
 
 const PREVIEW_LABEL = "guest-claim-preview";
@@ -41,29 +43,31 @@ function decodePreviewJson(bytes: Uint8Array): GuestClaimPreview {
     throw new E2eeError("malformed", "claim preview is not an object");
   }
   const keys = Object.keys(raw);
-  if (keys.length !== 4 || !keys.every((key, index) => key === ["v", "displayName", "expenseTitle", "shareCents"][index])) {
-    throw new E2eeError("malformed", "claim preview keys are not exactly the canonical four");
+  if (keys.length !== 5 || !keys.every((key, index) => key === ["v", "displayName", "expenseTitle", "shareCents", "groupName"][index])) {
+    throw new E2eeError("malformed", "claim preview keys are not exactly the canonical five");
   }
   const record = raw as Record<string, unknown>;
-  if (record.v !== 1) throw new E2eeError("unsupported", "claim preview schema is not v1");
+  if (record.v !== 2) throw new E2eeError("unsupported", "claim preview schema is not v2");
   const shareCents = record.shareCents;
   if (typeof shareCents !== "number" || !Number.isInteger(shareCents) || shareCents < 0 || shareCents > MAX_CENTS) {
     throw new E2eeError("malformed", "shareCents is out of bounds");
   }
   return {
-    v: 1,
+    v: 2,
     displayName: requireBoundedText(record.displayName, "displayName", MAX_GUEST_DISPLAY_NAME_CODE_POINTS),
     expenseTitle: requireBoundedText(record.expenseTitle, "expenseTitle", MAX_EXPENSE_SOURCE_TITLE_CODE_POINTS),
     shareCents,
+    groupName: requireBoundedText(record.groupName, "groupName", MAX_GROUP_NAME_SCALARS),
   };
 }
 
 export function encodeGuestClaimPreview(preview: GuestClaimPreview): Uint8Array {
   const canonical = utf8(JSON.stringify({
-    v: 1,
+    v: 2,
     displayName: preview.displayName,
     expenseTitle: preview.expenseTitle,
     shareCents: preview.shareCents,
+    groupName: preview.groupName,
   }));
   decodePreviewJson(canonical);
   return canonical;

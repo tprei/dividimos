@@ -34,7 +34,7 @@ const HANDOVER_STORE = "handover";
 const APPROVAL_STORE = "approval";
 const DEVICE_KEY_ID = "device";
 
-type StoredAccount = { userId: string; generation: number; sealedBundle: Uint8Array };
+type StoredAccount = { userId: string; generation: number; sealedBundle: Uint8Array; superseded: boolean };
 type StoredHandover = { userId: string; deviceId: string; expectedGeneration: number; sealedBundle: Uint8Array };
 type StoredApproval = {
   userId: string;
@@ -284,8 +284,7 @@ async function publicRawFromPkcs8(
 
 type VerifiedBundle = { bundle: Uint8Array; parsed: AccountBundle };
 
-async function openStoredBundle(userId: string): Promise<VerifiedBundle | null> {
-  const database = await connect(userId);
+async function readStoredAccount(database: IDBDatabase, userId: string): Promise<StoredAccount | null> {
   const stored = await readValue(database, ACCOUNT_STORE, userId);
   if (stored === undefined) return null;
   if (typeof stored !== "object" || stored === null) {
@@ -301,6 +300,13 @@ async function openStoredBundle(userId: string): Promise<VerifiedBundle | null> 
   if (!(row.sealedBundle instanceof Uint8Array)) {
     throw new E2eeError("malformed", "account record has no sealed bundle");
   }
+  return { userId, generation: row.generation, sealedBundle: row.sealedBundle, superseded: row.superseded === true };
+}
+
+async function openStoredBundle(userId: string): Promise<VerifiedBundle | null> {
+  const database = await connect(userId);
+  const row = await readStoredAccount(database, userId);
+  if (row === null || row.superseded) return null;
   const bundle = await aeadOpen(await deviceKey(userId), row.sealedBundle, accountAad(userId));
   const parsed = parseAccountBundle(bundle);
   if (parsed.userId !== userId || parsed.generation !== row.generation) {
@@ -371,6 +377,7 @@ export function saveAccountBundle(input: {
       userId: input.userId,
       generation: input.generation,
       sealedBundle,
+      superseded: false,
     });
   });
 }
@@ -388,6 +395,18 @@ export function exportAccountBundle(userId: string): Promise<Uint8Array | null> 
     requireOwnerId(userId);
     const stored = await openStoredBundle(userId);
     return stored ? stored.bundle : null;
+  });
+}
+
+/** Marks the stored copy of `generation` superseded; a different generation stays as stored. */
+export function markAccountSuperseded(input: { userId: string; generation: number }): Promise<void> {
+  return runExclusive(input.userId, async () => {
+    requireOwnerId(input.userId);
+    requirePositiveInteger(input.generation, "account generation");
+    const database = await connect(input.userId);
+    const row = await readStoredAccount(database, input.userId);
+    if (row === null || row.superseded || row.generation !== input.generation) return;
+    await writeRow(database, ACCOUNT_STORE, { ...row, superseded: true });
   });
 }
 
