@@ -820,6 +820,66 @@
       "anon": false,
       "authenticated": true,
       "note": "Authenticated RPC; membership and authorization are checked inside the function."
+    },
+    "public.cancel_device_approval(p_request_id uuid)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Requester abandons own open device approval request; closes it and drops the sealed copy."
+    },
+    "public.create_device_approval_request(p_device_label text, p_commitment bytea)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC; membership and authorization are checked inside the function."
+    },
+    "public.decline_device_approval(p_request_id uuid)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Approver declines own open device approval request; closes it and drops the sealed copy."
+    },
+    "public.list_device_approval_requests()": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC; membership and authorization are checked inside the function."
+    },
+    "public.respond_device_approval(p_request_id uuid, p_approver_nonce bytea)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC; membership and authorization are checked inside the function."
+    },
+    "public.consume_device_approval(p_request_id uuid)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC; membership and authorization are checked inside the function."
+    },
+    "public.fulfill_device_approval(p_request_id uuid, p_sealed_bundle bytea, p_account_generation integer)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC; membership and authorization are checked inside the function."
+    },
+    "public.get_device_approval(p_request_id uuid)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC; membership and authorization are checked inside the function."
+    },
+    "public.reveal_device_approval(p_request_id uuid, p_ephemeral_public_key bytea, p_requester_nonce bytea)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC; membership and authorization are checked inside the function."
+    },
+    "public.delete_account_key_backup(p_id uuid)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC; membership and authorization are checked inside the function."
+    },
+    "public.list_account_key_backups()": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC; membership and authorization are checked inside the function."
+    },
+    "public.store_account_key_backup(p_generation integer, p_credential_id_digest bytea, p_sealed_bundle bytea)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC; membership and authorization are checked inside the function."
     }
   }
 }
