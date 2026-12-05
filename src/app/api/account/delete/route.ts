@@ -2,10 +2,10 @@ import { NextResponse } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { openServerSecret, ServerSecretError } from "@/lib/crypto";
 import { readAppleServerConfig, revokeAppleAuthorization } from "@/lib/apple-sign-in";
 import type { AccountDeletionResponse } from "@/lib/account-deletion";
 import type { Database } from "@/types/database";
-import { decryptPixKey as decryptToken } from "@/lib/crypto";
 import { decodeAccountDeletionGroups } from "@/lib/account-deletion";
 
 function jsonError(
@@ -22,8 +22,10 @@ function jsonError(
  * Apple gives a definitive outcome (HTTP 200, or invalid_grant for a token
  * Apple no longer knows). The row deliberately outlives the delete_account
  * tombstone: it holds the only refresh token that can revoke, so a retried
- * deletion reaches this step again. Any failure here stops the deletion with
- * a retryable response instead of orphaning a live Apple authorization.
+ * deletion reaches this step again. Failures stop the deletion with a
+ * retryable response instead of orphaning a live Apple authorization. The one
+ * exception is a stored token that is itself invalid (tampered, or sealed for
+ * another scope): nothing can revoke it, so its row is dropped.
  */
 async function revokeAppleCredentialForDeletion(
   admin: SupabaseClient<Database>,
@@ -45,7 +47,13 @@ async function revokeAppleCredentialForDeletion(
   }
   const stored = data as Record<string, unknown>;
   const encrypted = stored.refreshTokenEncrypted;
-  if (typeof encrypted !== "string" || encrypted === "") {
+  const appleSubject = stored.appleSubject;
+  if (
+    typeof encrypted !== "string" ||
+    encrypted === "" ||
+    typeof appleSubject !== "string" ||
+    appleSubject === ""
+  ) {
     console.error("[account/delete] apple credential payload malformed");
     return false;
   }
@@ -59,18 +67,15 @@ async function revokeAppleCredentialForDeletion(
 
   let refreshToken: string;
   try {
-    refreshToken = decryptToken(encrypted);
+    refreshToken = openServerSecret({ kind: "apple-refresh", userId, appleSubject }, encrypted);
   } catch (thrown) {
     const message = thrown instanceof Error ? thrown.message : "unknown error";
-    // Only a ciphertext that fails GCM authentication is unrecoverable (the
-    // encryption key changed since it was stored); a missing or malformed key
-    // is configuration and must keep the token for a retry.
-    if (!/unable to authenticate data/i.test(message)) {
-      console.error("[account/delete] apple refresh token not decryptable now:", message);
-      return false;
+    if (thrown instanceof ServerSecretError && thrown.code === "server_secret_invalid") {
+      console.error("[account/delete] apple refresh token invalid, dropping row:", message);
+      return deleteAppleCredential(admin, userId);
     }
-    console.error("[account/delete] apple refresh token undecryptable, dropping row:", message);
-    return deleteAppleCredential(admin, userId);
+    console.error("[account/delete] server secret keyset unusable:", message);
+    return false;
   }
 
   const outcome = await revokeAppleAuthorization(refreshToken, config);

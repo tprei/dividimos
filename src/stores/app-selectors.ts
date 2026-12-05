@@ -1,14 +1,33 @@
 import { transfersFromBalances, transfersInvolving } from "@/lib/ledger/transfers";
 import { conversationRow, type ConversationRowData } from "@/lib/conversations";
-import { isGroupArchived } from "@/lib/group-lifecycle";
 import type { BalanceRow, ExpenseSummary, GroupEvent, GroupSnapshot, Me, Transfer, UserProfile } from "@/types/ledger";
 import type { ExpenseListState } from "./app-store";
 import type { LedgerErrorCode } from "@/lib/sync/errors";
 import type { ResourceReadState } from "./app-store";
 import type { AppState, MyDebts } from "./app-store";
+import { isGroupArchived } from "@/lib/group-lifecycle";
 
 export function selectGroup(state: AppState, id: string): GroupSnapshot | null {
   return state.groups[id] ?? null;
+}
+
+export type MoneyRead = "ready" | "loading" | "locked" | "error";
+
+/** A group whose balances can hold money between the viewer and this person: both in it, or the person left it. */
+function carriesMoneyWith(snapshot: GroupSnapshot, meId: string | undefined, userId: string): boolean {
+  if (!snapshot.members.some((member) => member.userId === meId && member.status === "accepted")) return false;
+  return (
+    snapshot.members.some((member) => member.userId === userId && member.status === "accepted")
+    || snapshot.formerMembers.some((former) => former.id === userId)
+  );
+}
+
+export function personMoneyGroupIds(state: AppState, userId: string): string[] {
+  const meId = state.me?.id;
+  return state.groupOrder.filter((groupId) => {
+    const snapshot = state.groups[groupId];
+    return snapshot !== undefined && carriesMoneyWith(snapshot, meId, userId);
+  });
 }
 
 export function selectKnownUser(state: AppState, userId: string): UserProfile | null {
@@ -642,14 +661,6 @@ interface ActivityEventsCache {
 
 let activityEventsCache: ActivityEventsCache | null = null;
 
-function archivedIdsKey(groups: AppState["groups"]): string {
-  const ids: string[] = [];
-  for (const groupId in groups) {
-    if (isGroupArchived(groups[groupId])) ids.push(groupId);
-  }
-  return ids.sort().join("\n");
-}
-
 export function selectVisibleActivityEvents(state: AppState): GroupEvent[] {
   const cache = activityEventsCache;
   const archivedKey = archivedIdsKey(state.groups);
@@ -666,4 +677,12 @@ export function selectVisibleActivityEvents(state: AppState): GroupEvent[] {
   });
   activityEventsCache = { items: state.activity.items, archivedIdsKey: archivedKey, visible };
   return visible;
+}
+
+function archivedIdsKey(groups: AppState["groups"]): string {
+  const ids: string[] = [];
+  for (const groupId in groups) {
+    if (isGroupArchived(groups[groupId])) ids.push(groupId);
+  }
+  return ids.sort().join("\n");
 }

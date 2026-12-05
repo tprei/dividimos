@@ -237,9 +237,7 @@ export interface AssignmentRoomSummary {
   expenseId: string | null;
 }
 
-export interface OpenAssignmentRoom extends AssignmentRoomSummary {
-  joined: boolean;
-}
+export type OpenAssignmentRoom = AssignmentRoomSummary & { joined: boolean };
 
 export type AssignmentRoomAccess = "none" | "joined" | "removed";
 

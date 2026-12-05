@@ -19,8 +19,6 @@ function profileToUser(profile: UserProfile): User {
     email: "",
     handle: profile.handle,
     name: profile.name,
-    pixKeyType: "email",
-    pixKeyHint: "",
     avatarUrl: profile.avatarUrl ?? undefined,
     onboarded: true,
     createdAt: "",

@@ -246,7 +246,7 @@ interface OpenRoomsWorking {
 }
 
 /**
- * The single merge rule for one group's open-rooms list: newer revisions win
+ * The single merge rule for one group's open-rooms list: a revision at least as new wins
  * the summary cache, a fresher summary patches the hosted card, a cached
  * higher revision keeps its body while adopting the response's `joined`,
  * only open rooms are listed, and `joined` feeds the access map. Mutates the
@@ -259,7 +259,7 @@ function mergeOpenRooms(
 ): void {
   for (const room of rooms) {
     const cached = working.assignmentRoomSummaries[room.id];
-    if (cached === undefined || room.revision > cached.revision) {
+    if (cached === undefined || room.revision >= cached.revision) {
       working.assignmentRoomSummaries[room.id] = room;
     }
   }

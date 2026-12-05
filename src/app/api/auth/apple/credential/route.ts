@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { sealServerSecret } from "@/lib/crypto";
 import { enforceRateLimit } from "@/lib/rate-limit";
 import { AppError } from "@/lib/errors";
 import {
@@ -10,7 +11,6 @@ import {
   revokeAppleAuthorization,
 } from "@/lib/apple-sign-in";
 import type { AppleCredentialResponse } from "@/lib/apple-credential";
-import { encryptPixKey as encryptToken } from "@/lib/crypto";
 
 // Apple authorization codes are short URL-safe strings; the ceiling only
 // exists so abuse never reaches Apple or the database.
@@ -140,7 +140,10 @@ export async function POST(request: Request): Promise<NextResponse<AppleCredenti
     const { error: storeError } = await admin.rpc("store_apple_credential", {
       p_user_id: subject,
       p_apple_subject: exchange.appleSubject,
-      p_refresh_token_encrypted: encryptToken(exchange.refreshToken),
+      p_refresh_token_encrypted: sealServerSecret(
+        { kind: "apple-refresh", userId: subject, appleSubject: exchange.appleSubject },
+        exchange.refreshToken,
+      ),
     });
     if (storeError) {
       if (storeError.message === "account_deleted") {

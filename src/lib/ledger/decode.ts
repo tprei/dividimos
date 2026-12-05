@@ -1,6 +1,23 @@
 import type { ValidationResult } from "@/lib/expense-money";
-import type { PageCursor, ConversationReadWatermark, EventKind, GroupEvent, GroupKind, GroupMember, InviteLink, InvitePreview, Me, MemberStatus, MutationAck, NotificationCategory, WireIssue } from "@/types/ledger";
-import { arrayOf, bool, decodeUserProfile, exactKeys, fail, id, int, isRecord, nullableId, nullableInt, nullableStr, ok, oneOf, str } from "./decode-expense";
+import type { PageCursor, ConversationReadWatermark, EventKind, GroupEvent, GroupKind, GroupMember, InviteLink, InvitePreview, IssuedLedgerClaim, KeyedOnboardingAck, LedgerClaimCapability, LedgerRoomKey, GroupPixCiphertext, Me, MemberStatus, MutationAck, NotificationCategory, MyPixCiphertext, WireIssue } from "@/types/ledger";
+import {
+  arrayOf,
+  bool,
+  decodeUserProfile,
+  exactKeys,
+  fail,
+  id,
+  int,
+  isRecord,
+  nullableId,
+  nullableInt,
+  nullablePgBytea,
+  nullableStr,
+  ok,
+  oneOf,
+  pgBytea,
+  str,
+} from "./decode-expense";
 import type { Path } from "./decode-expense";
 import type { AssignmentRoomAccess } from "@/types/assignment-room";
 import type { BalanceRow, ChatMessage, ChatLastMessage, Conversation, ChargePage, ExpensePage, Group, GroupGuest, GuestClaimResolution, GuestClaimStatus, ParticipantKind, PixKeyType, Settlement, SettlementStatus, Transfer, UserProfile, VendorCharge, VendorChargeStatus, WireBootstrap, WireGroupSnapshot } from "@/types/ledger";
@@ -55,8 +72,7 @@ const ME_KEYS = [
   "notificationPreferences",
 ] as const;
 
-// The client ships before the migration emits isBot, and older server
-// responses lack the key. We tolerate missing isBot during the deploy window.
+// Responses from servers that predate isBot omit it; it defaults to false.
 const ME_OPTIONAL_KEYS = ["isBot"] as const;
 
 export function decodeMe(
@@ -183,7 +199,7 @@ const GROUP_MEMBER_KEYS = [
 ] as const;
 
 
-function decodeGroupMember(
+export function decodeGroupMember(
   raw: unknown,
   path: Path = [],
 ): ValidationResult<GroupMember, WireIssue> {
@@ -341,6 +357,94 @@ export function decodeInvitePreview(
   });
 }
 
+const LEDGER_CLAIM_TERMINAL_KEYS = ["status"] as const;
+const LEDGER_CLAIM_READY_KEYS = [
+  "status", "guestId", "versionNo", "groupId", "currentEpoch", "sealedKeyring", "sealedPreview",
+] as const;
+
+export function decodeLedgerClaimCapability(
+  raw: unknown,
+  path: Path = [],
+): ValidationResult<LedgerClaimCapability, WireIssue> {
+  if (!isRecord(raw)) return fail(path);
+  if (raw.status === "not_found" || raw.status === "already_claimed") {
+    const keys = exactKeys(raw, LEDGER_CLAIM_TERMINAL_KEYS, path);
+    return keys.ok ? ok({ status: raw.status }) : keys;
+  }
+  if (raw.status !== "ready") return fail([...path, "status"]);
+  const keys = exactKeys(raw, LEDGER_CLAIM_READY_KEYS, path);
+  if (!keys.ok) return keys;
+
+  const guestId = id(raw.guestId, [...path, "guestId"]);
+  if (!guestId.ok) return guestId;
+  const versionNo = int(raw.versionNo, [...path, "versionNo"]);
+  if (!versionNo.ok) return versionNo;
+  if (versionNo.value < 1) return fail([...path, "versionNo"]);
+  const groupId = id(raw.groupId, [...path, "groupId"]);
+  if (!groupId.ok) return groupId;
+  const currentEpoch = int(raw.currentEpoch, [...path, "currentEpoch"]);
+  if (!currentEpoch.ok) return currentEpoch;
+  if (currentEpoch.value < 1) return fail([...path, "currentEpoch"]);
+  const sealedKeyring = pgBytea(raw.sealedKeyring, [...path, "sealedKeyring"]);
+  if (!sealedKeyring.ok) return sealedKeyring;
+  const sealedPreview = pgBytea(raw.sealedPreview, [...path, "sealedPreview"]);
+  if (!sealedPreview.ok) return sealedPreview;
+
+  return ok({
+    status: "ready",
+    guestId: guestId.value,
+    versionNo: versionNo.value,
+    groupId: groupId.value,
+    currentEpoch: currentEpoch.value,
+    sealedKeyring: sealedKeyring.value,
+    sealedPreview: sealedPreview.value,
+  });
+}
+
+const ISSUED_LEDGER_CLAIM_KEYS = ["token", "expiresAt"] as const;
+
+export function decodeIssuedLedgerClaim(
+  raw: unknown,
+  path: Path = [],
+): ValidationResult<IssuedLedgerClaim, WireIssue> {
+  if (!isRecord(raw)) return fail(path);
+  const keys = exactKeys(raw, ISSUED_LEDGER_CLAIM_KEYS, path);
+  if (!keys.ok) return keys;
+  const token = str(raw.token, [...path, "token"]);
+  if (!token.ok) return token;
+  if (!/^gst1_[A-Za-z0-9_-]{43}$/.test(token.value)) return fail([...path, "token"]);
+  const expiresAt = str(raw.expiresAt, [...path, "expiresAt"]);
+  if (!expiresAt.ok) return expiresAt;
+  if (!Number.isFinite(Date.parse(expiresAt.value))) return fail([...path, "expiresAt"]);
+  return ok({ token: token.value, expiresAt: expiresAt.value });
+}
+
+const LEDGER_ROOM_KEY_OWNER_KEYS = ["kind", "ct"] as const;
+const LEDGER_ROOM_KEY_GROUP_KEYS = ["kind", "groupId", "epoch", "ct"] as const;
+
+export function decodeLedgerRoomKey(
+  raw: unknown,
+  path: Path = [],
+): ValidationResult<LedgerRoomKey, WireIssue> {
+  if (!isRecord(raw)) return fail(path);
+  if (raw.kind === "owner") {
+    const keys = exactKeys(raw, LEDGER_ROOM_KEY_OWNER_KEYS, path);
+    if (!keys.ok) return keys;
+    const ct = pgBytea(raw.ct, [...path, "ct"]);
+    return ct.ok ? ok({ kind: "owner", ct: ct.value }) : ct;
+  }
+  if (raw.kind !== "group") return fail([...path, "kind"]);
+  const keys = exactKeys(raw, LEDGER_ROOM_KEY_GROUP_KEYS, path);
+  if (!keys.ok) return keys;
+  const groupId = id(raw.groupId, [...path, "groupId"]);
+  if (!groupId.ok) return groupId;
+  const epoch = int(raw.epoch, [...path, "epoch"]);
+  if (!epoch.ok) return epoch;
+  if (epoch.value < 1) return fail([...path, "epoch"]);
+  const ct = pgBytea(raw.ct, [...path, "ct"]);
+  return ct.ok ? ok({ kind: "group", groupId: groupId.value, epoch: epoch.value, ct: ct.value }) : ct;
+}
+
 const CONVERSATION_KEYS = [
   "messages",
   "messageCursor",
@@ -415,6 +519,52 @@ function decodeReadWatermark(
   if (!lastReadMessageId.ok) return lastReadMessageId;
 
   return ok({ lastReadAt: lastReadAt.value, lastReadMessageId: lastReadMessageId.value });
+}
+
+const MY_PIX_KEYS = ["ct"] as const;
+
+export function decodeMyPix(
+  raw: unknown,
+  path: Path = [],
+): ValidationResult<MyPixCiphertext, WireIssue> {
+  if (!isRecord(raw)) return fail(path);
+  const keys = exactKeys(raw, MY_PIX_KEYS, path);
+  if (!keys.ok) return keys;
+  const ct = nullablePgBytea(raw.ct, [...path, "ct"]);
+  return ct.ok ? ok({ ct: ct.value }) : ct;
+}
+
+const GROUP_PIX_KEYS = ["ct", "epoch"] as const;
+
+export function decodeGroupPix(
+  raw: unknown,
+  path: Path = [],
+): ValidationResult<GroupPixCiphertext | null, WireIssue> {
+  if (raw === null) return ok(null);
+  if (!isRecord(raw)) return fail(path);
+  const keys = exactKeys(raw, GROUP_PIX_KEYS, path);
+  if (!keys.ok) return keys;
+  const epoch = int(raw.epoch, [...path, "epoch"]);
+  if (!epoch.ok) return epoch;
+  if (epoch.value < 1) return fail([...path, "epoch"]);
+  const ct = pgBytea(raw.ct, [...path, "ct"]);
+  if (!ct.ok) return ct;
+  return ok({ epoch: epoch.value, ct: ct.value });
+}
+
+const KEYED_ONBOARDING_KEYS = ["kind"] as const;
+
+export function decodeKeyedOnboardingAck(
+  raw: unknown,
+  path: Path = [],
+): ValidationResult<KeyedOnboardingAck, WireIssue> {
+  if (!isRecord(raw)) return fail(path);
+  const keys = exactKeys(raw, KEYED_ONBOARDING_KEYS, path);
+  if (!keys.ok) return keys;
+  const kind = str(raw.kind, [...path, "kind"]);
+  if (!kind.ok) return kind;
+  if (kind.value !== "completed" && kind.value !== "already_completed") return fail([...path, "kind"]);
+  return ok({ kind: kind.value });
 }
 
 const PIX_KEY_TYPES: readonly PixKeyType[] = ["cpf", "email", "phone", "random"];
