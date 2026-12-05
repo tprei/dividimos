@@ -119,6 +119,10 @@ export async function POST(request: Request): Promise<Response> {
     if (!group) {
       throw new Error(`group ${event.group_id} missing`);
     }
+    const groupName = group.name;
+    if (groupName === null) {
+      throw new Error(`group ${event.group_id} name missing`);
+    }
     const memberRows = membersResult.data;
     const pushBlockers = new Set(blockersResult.data);
 
@@ -201,7 +205,7 @@ export async function POST(request: Request): Promise<Response> {
         }
 
         const payload = eventNotification(event, {
-          groupName: group.name,
+          groupName,
           isDm: group.kind === "dm",
           actorName: nameOf(event.actor_id),
           viewerId: member.userId,
