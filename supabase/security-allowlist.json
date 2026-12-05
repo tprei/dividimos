@@ -521,6 +521,11 @@
       "authenticated": false,
       "note": "Private sealed room-summary serializer; called only inside assignment_room_summary_json."
     },
+    "public.sealed_chat_message_json(p_message_id uuid)": {
+      "anon": false,
+      "authenticated": false,
+      "note": "Internal sealed message and tombstone serializer for authorized chat RPCs."
+    },
     "public.sealed_room_opened_payload(p_room_id uuid)": {
       "anon": false,
       "authenticated": false,
@@ -805,6 +810,11 @@
       "anon": false,
       "authenticated": true,
       "note": "Authenticated RPC; device ownership and the expected active key generation are checked inside the function."
+    },
+    "public.send_message(p_client_id uuid, p_group_id uuid, p_epoch integer, p_sender_generation integer, p_ct bytea, p_commitment bytea, p_signature bytea)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated sealed chat writer; membership, epoch and account generation are checked under the group lock."
     },
     "public.touch_device(p_device_id uuid)": {
       "anon": false,

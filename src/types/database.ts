@@ -3652,20 +3652,39 @@ export type Database = {
         }
         Returns: Json
       }
+      sealed_chat_message_json: {
+        Args: {
+          p_message_id: string
+        }
+        Returns: Json
+      }
       sealed_room_opened_payload: {
         Args: {
           p_room_id: string
         }
         Returns: Json
       }
-      send_message: {
-        Args: {
-          p_client_id: string
-          p_group_id: string
-          p_content: string
-        }
-        Returns: Json
-      }
+      send_message:
+        | {
+            Args: {
+              p_client_id: string
+              p_group_id: string
+              p_content: string
+            }
+            Returns: Json
+          }
+        | {
+            Args: {
+              p_client_id: string
+              p_group_id: string
+              p_epoch: number
+              p_sender_generation: number
+              p_ct: string
+              p_commitment: string
+              p_signature: string
+            }
+            Returns: Json
+          }
       send_nudge: {
         Args: {
           p_group_id: string
