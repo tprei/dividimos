@@ -13,22 +13,15 @@ import {
 import type { PageCursor, UserProfile } from "@/types/ledger";
 import { getAuthGeneration, rpc } from "./client";
 import { LedgerError } from "./errors";
-import {
-  beginRead,
-  currentReadAttempt,
-  invalidateReadAttempts,
-  isCurrentRead,
-  readAttemptsNow,
-  trackedRead,
-} from "./read-attempt";
+import { beginRead, currentReadAttempt, invalidateReadAttempts, readAttemptsNow, trackedRead } from "./read-attempt";
 import { openListedRooms, openListedSummaries } from "./read-publish";
+import { refreshLedgerProjection } from "./encrypted-ledger-refresh";
 import { decodeConversation, decodeExpensePage, decodeGroupEvents, decodeChargePage } from "@/lib/ledger/decode";
 import { decodeExpenseContext } from "@/lib/ledger/decode-assignment-room";
 import { decodeSettlementDetail } from "@/lib/ledger/decode-settlement-detail";
-import { decodeGroupOverviewV2 } from "@/lib/ledger/decode-group-overview";
 import { decodeSharedSpending } from "@/lib/ledger/decode-expense";
-import { conversationReadKey, expensePageReadKey, expenseReadKey, MY_EXPENSES_READ_KEY, groupReadKey, settlementReadKey, sharedSpendingReadKey } from "@/stores/app-store";
-import type { Conversation, ExpenseSummary, GroupSnapshot } from "@/types/ledger";
+import { conversationReadKey, expensePageReadKey, expenseReadKey, MY_EXPENSES_READ_KEY, settlementReadKey, sharedSpendingReadKey } from "@/stores/app-store";
+import type { Conversation } from "@/types/ledger";
 import type { AssignmentRoomAccessEntry, AssignmentRoomSummary } from "@/types/assignment-room";
 import { ACTIVITY_READ_KEY } from "./read-attempt";
 
@@ -45,8 +38,7 @@ let pendingMyOpenRooms: Promise<void> | null = null;
 
 export function invalidateSyncReads(): void {
   invalidateReadAttempts();
-  inFlightGroups.clear();
-  pendingGroups.clear();
+
   inFlightExpensePages.clear();
   inFlightExpensePageOwners.clear();
   inFlightSettlements.clear();
@@ -195,19 +187,8 @@ export async function loadVendorCharges(cursor?: PageCursor): Promise<void> {
 }
 
 export function refreshGroup(groupId: string): Promise<void> {
-  const current = inFlightGroups.get(groupId);
-  if (!current) return runGroupRefresh(groupId);
-
-  const scheduled = pendingGroups.get(groupId);
-  if (scheduled) return scheduled;
-
-  const authGeneration = getAuthGeneration();
-  const followUp = current.catch(() => undefined).then(() => {
-    if (getAuthGeneration() !== authGeneration) return;
-    return runGroupRefresh(groupId);
-  });
-  pendingGroups.set(groupId, followUp);
-  return followUp;
+  void refreshOpenAssignmentRooms(groupId);
+  return refreshLedgerProjection(groupId);
 }
 
 export async function refreshExpense(expenseId: string): Promise<void> {
@@ -438,113 +419,11 @@ export async function loadConversation(
   );
 }
 
-const inFlightGroups = new Map<string, Promise<void>>();
-const pendingGroups = new Map<string, Promise<void>>();
+
 const inFlightExpensePages = new Map<string, Promise<void>>();
 const inFlightExpensePageOwners = new Map<string, symbol>();
 const inFlightSettlements = new Map<string, Promise<void>>();
 const inFlightSharedSpending = new Map<string, Promise<void>>();
-
-
-function refreshStaleDetails(
-  groupId: string,
-  snapshot: GroupSnapshot,
-  prevLedgerVersion: number | null,
-): void {
-  const versionChanged =
-    prevLedgerVersion === null ||
-    prevLedgerVersion !== snapshot.group.ledgerVersion;
-
-  const summariesById = new Map<string, ExpenseSummary>();
-  for (const exp of snapshot.recentExpenses) {
-    summariesById.set(exp.id, exp);
-  }
-
-  const details = useAppStore.getState().expenseDetails;
-  for (const detail of Object.values(details)) {
-    if (detail.expense.groupId !== groupId) continue;
-
-    const summary = summariesById.get(detail.expense.id);
-    if (summary) {
-      if (
-        detail.expense.currentVersionNo !== summary.versionNo ||
-        detail.expense.status !== summary.status
-      ) {
-        void refreshExpense(detail.expense.id);
-      }
-    } else if (versionChanged) {
-      void refreshExpense(detail.expense.id);
-    }
-  }
-}
-
-function refreshStaleSettlementDetails(
-  groupId: string,
-  snapshot: GroupSnapshot,
-  prevLedgerVersion: number | null,
-): void {
-  if (prevLedgerVersion !== null && prevLedgerVersion === snapshot.group.ledgerVersion) {
-    return;
-  }
-
-  // The snapshot only carries its bounded recent-confirmed list, so a detail
-  // it omits may simply be older or voided: a matching status is the only
-  // cheap proof the cached copy is still fresh.
-  const snapshotStatuses = new Map(
-    snapshot.settlements.map((s) => [s.id, s.status] as const),
-  );
-  const details = useAppStore.getState().settlementDetails;
-  for (const [id, settlement] of Object.entries(details)) {
-    if (settlement.groupId !== groupId) continue;
-    if (snapshotStatuses.get(id) === settlement.status) continue;
-    void refreshSettlement(id);
-  }
-}
-
-
-async function executeRefreshGroup(groupId: string): Promise<void> {
-  const state = useAppStore.getState();
-  const prev = state.groups[groupId];
-  const prevVersion = prev?.group.ledgerVersion ?? null;
-  const prevEventId = prev?.lastEventId ?? null;
-
-  const key = groupReadKey(groupId);
-  const attempt = beginRead(key);
-
-  const overviewRead = trackedRead(
-    key,
-    attempt,
-    () => rpc("get_group_overview_v2", { p_group_id: groupId }, decodeGroupOverviewV2),
-    (value) => useAppStore.getState().applyGroup(value),
-  );
-  const roomsRead = startOpenAssignmentRoomsRead(groupId);
-
-  const snapshot = await overviewRead;
-  await roomsRead;
-
-  if (snapshot === null || !isCurrentRead(key, attempt)) return;
-  refreshStaleDetails(groupId, snapshot, prevVersion);
-  refreshStaleSettlementDetails(groupId, snapshot, prevVersion);
-  const conversation = useAppStore.getState().conversations[groupId];
-  const loaded = conversation !== undefined && conversation.messages.length > 0;
-  if (loaded && prevEventId !== null && snapshot.lastEventId > prevEventId) {
-    void loadConversation(groupId);
-  }
-}
-
-function runGroupRefresh(groupId: string): Promise<void> {
-  const task = executeRefreshGroup(groupId).finally(() => {
-    if (inFlightGroups.get(groupId) !== task) return;
-    inFlightGroups.delete(groupId);
-    const followUp = pendingGroups.get(groupId);
-    if (followUp) {
-      pendingGroups.delete(groupId);
-      inFlightGroups.set(groupId, followUp);
-    }
-  });
-  inFlightGroups.set(groupId, task);
-  return task;
-}
 
 const ACTIVITY_PAGE_SIZE = 50;
 
