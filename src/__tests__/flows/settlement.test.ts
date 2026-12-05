@@ -6,7 +6,7 @@ import { userAlice, userBob, userCarlos } from "@/test/fixtures";
  * Settlement flow tests for the new Expense model.
  *
  * In the Splitwise model, settlements happen server-side via the
- * record_settlement RPC. The store only provides client-side preview
+ * append_settlement RPC. The store only provides client-side preview
  * debts (DebtEdge[]) — there is no recordPayment/markPaid in the store.
  *
  * These tests verify that computeLedger correctly produces preview debts
