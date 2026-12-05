@@ -2,8 +2,6 @@
 
 import { useEffect, useState } from "react";
 import { haptics } from "@/hooks/use-haptics";
-import { updatePixKey } from "@/app/app/profile/actions";
-import type { UpdatePixKeySuccess } from "@/app/app/profile/actions";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -17,6 +15,8 @@ import { Label } from "@/components/ui/label";
 import { PIX_KEY_ERRORS, validatePixKey } from "@/lib/pix";
 import type { PixKeyType } from "@/types";
 import type { Me } from "@/types/ledger";
+import { updatePixKey } from "@/app/app/profile/actions";
+import type { UpdatePixKeySuccess } from "@/app/app/profile/actions";
 
 const PIX_TYPE_OPTIONS: { value: PixKeyType; label: string }[] = [
   { value: "email", label: "E-mail" },

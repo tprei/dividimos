@@ -6,7 +6,11 @@ test.describe("Cobrar via Pix dialog stays usable in little vertical space", () 
     seed,
     loginAs,
   }) => {
-    const alice = await seed.createUser({ name: "Alice Compacta", pixKeyType: "email" });
+    const alice = await seed.createUser({
+      name: "Alice Compacta",
+      pixKeyType: "email",
+      pixKey: "alice-compacta@test.dividimos.local",
+    });
     const bob = await seed.createUser({ name: "Bob Devedor" });
     const group = await seed.createGroup(alice.id, [bob.id], "Grupo Compacto");
     await seed.createExpense(group.id, alice.id, [alice.id, bob.id], {
@@ -33,7 +37,11 @@ test.describe("Cobrar via Pix dialog stays usable in little vertical space", () 
   });
 
   test("keeps the counterparty and editable amount visible on a short screen", async ({ page, seed, loginAs }) => {
-    const alice = await seed.createUser({ name: "Alice Teclado", pixKeyType: "email" });
+    const alice = await seed.createUser({
+      name: "Alice Teclado",
+      pixKeyType: "email",
+      pixKey: "alice-teclado@test.dividimos.local",
+    });
     const bob = await seed.createUser({ name: "Bob Teclado" });
     const group = await seed.createGroup(alice.id, [bob.id], "Grupo Teclado");
     await seed.createExpense(group.id, alice.id, [alice.id, bob.id], {
@@ -81,7 +89,7 @@ test.describe("Cobrar via Pix dialog stays usable in little vertical space", () 
     await expect(
       dialog.getByRole("button", { name: /Registrar pagamento|Já paguei/ }),
     ).toBeInViewport();
-    const missingKey = dialog.getByText("Bob Credor ainda não cadastrou uma chave Pix");
+    const missingKey = dialog.getByText("Bob Credor ainda não liberou a chave Pix neste grupo");
     await expect(missingKey).toBeVisible();
     await expect.poll(() => missingKey.evaluate((element) => {
       const slider = element.closest('[role="dialog"]')?.querySelector('input[type="range"]');

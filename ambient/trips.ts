@@ -1,34 +1,18 @@
-import { createHash } from "node:crypto";
 import type { SeededUser } from "../e2e/seed-helper";
 import { formatBRL } from "../src/lib/currency";
-import { decodeGroupSnapshot } from "../src/lib/ledger/decode";
 import {
   type ExpenseRow,
   type LedgerFact,
   projectBalances,
-  projectPairwiseEdges,
   projectTransfers,
 } from "../src/lib/ledger/model";
 import type { ExpensePayload, ExpenseType, ParticipantRef } from "../src/types/ledger";
-import type { Troupe } from "./bots";
+import type { ExpenseHeader } from "../src/types/ledger";
+import { type Troupe } from "./bots";
 import { firstName, note } from "./diary";
-
-/**
- * Bot trips: a group per trip, a scripted arc of expenses and settlements
- * that ends with every balance back at zero, and the pure ledger model as
- * the oracle. Every run replays the trip's facts from the database, checks
- * production against the model, then advances the script a few steps.
- *
- * A trip group is never deleted: delete_group refuses any group that carries
- * financial history. A finished trip stays at zero, a new trip starts the
- * next UTC day, and the bots leave settled trips from earlier days. Every
- * group a bot keeps is one more private channel its phone joins on load, and
- * the realtime server holds a socket's broadcasts until all of its joins are
- * authorized: in 75 groups, 69 of them old trips, Bruno saw the house group
- * ~8s late.
- */
-
-const TRIP_GROUP_PREFIX = "Viagem dos bots";
+import { createHash } from "node:crypto";
+import { decodeGroupSnapshot } from "../src/lib/ledger/decode";
+import { projectPairwiseEdges } from "../src/lib/ledger/model";
 
 // Trip start and trip settled always get a line; this caps the per-step
 // facts so the board's diary keeps room for the rest of the run.
@@ -38,7 +22,6 @@ const DIARY_NOTES_PER_RUN = 2;
 // full-table read pages with an exact count and stops only once it has
 // seen that many rows.
 const PAGE_SIZE = 1000;
-
 export interface PagedRead<T> {
   data: T[] | null;
   error: { message: string } | null;
@@ -190,7 +173,6 @@ export function owed(ctx: TripModelContext, member: number): number {
   return Math.max(0, netOf(ctx, member));
 }
 
-
 function rowsFromPayload(payload: ExpensePayload): ExpenseRow[] {
   return payload.participants.map((participant, index) => {
     if (participant.kind !== "user") {
@@ -204,34 +186,6 @@ function rowsFromPayload(payload: ExpensePayload): ExpenseRow[] {
         .reduce((sum, payer) => sum + payer.amountCents, 0),
     };
   });
-}
-
-interface ExpenseTableRow {
-  id: string;
-  client_id: string;
-  status: "active" | "deleted";
-  current_version_no: number;
-}
-
-interface VersionRow {
-  expense_id: string;
-  version_no: number;
-  occurred_on: string;
-  title: string;
-  expense_type: ExpenseType;
-  total_cents: number;
-  service_fee_bps: number;
-  fixed_fee_cents: number;
-  payload: ExpensePayload;
-}
-
-interface SettlementRow {
-  id: string;
-  operation_id: string;
-  status: "confirmed" | "voided";
-  from_user_id: string;
-  to_user_id: string;
-  amount_cents: number;
 }
 
 /**
@@ -496,24 +450,12 @@ export function pendingSteps(ctx: TripModelContext, trip: Trip): TripStep[] {
   return pending;
 }
 
-const TOLERATED_REPEATS: Record<string, true> = {
-  expense_deleted: true,
-  expense_not_deleted: true,
-  settlement_voided: true,
-};
-
-async function callStep(
-  ctx: TripContext,
-  actor: number,
-  rpcName: string,
-  args: Record<string, unknown>,
-  key: string,
-): Promise<void> {
-  const client = await ctx.troupe.seed.authenticateAs(ctx.members[actor].id);
-  const { error } = await client.rpc(rpcName, args);
-  if (error && !TOLERATED_REPEATS[error.message]) {
-    throw new Error(`trip step ${key} (${rpcName}) failed: ${error.message}`);
-  }
+export function expenseHeader(record: ExpenseRecord): ExpenseHeader {
+  return {
+    title: record.title, occurredOn: record.occurredOn, merchantName: null,
+    expenseType: record.expenseType, totalCents: record.totalCents,
+    serviceFeeBasisPoints: record.serviceFeeBps, fixedFeeCents: record.fixedFeeCents,
+  };
 }
 
 async function recordSettlement(
@@ -742,11 +684,6 @@ export async function runPendingSteps(
   return executed;
 }
 
-interface TripGroupRow {
-  id: string;
-  name: string;
-}
-
 function tripIndexFromName(name: string): number {
   const match = /#(\d+)$/.exec(name);
   if (!match) {
@@ -816,6 +753,76 @@ export async function findOrStartTrip(
     state: await replayTrip(troupe, group.id),
     notesLeft: DIARY_NOTES_PER_RUN,
   };
+}
+
+/**
+ * Bot trips: a group per trip, a scripted arc of expenses and settlements
+ * that ends with every balance back at zero, and the pure ledger model as
+ * the oracle. Every run replays the trip's facts from the database, checks
+ * production against the model, then advances the script a few steps.
+ *
+ * A trip group is never deleted: delete_group refuses any group that carries
+ * financial history. A finished trip stays at zero, a new trip starts the
+ * next UTC day, and the bots leave settled trips from earlier days. Every
+ * group a bot keeps is one more private channel its phone joins on load, and
+ * the realtime server holds a socket's broadcasts until all of its joins are
+ * authorized: in 75 groups, 69 of them old trips, Bruno saw the house group
+ * ~8s late.
+ */
+
+const TRIP_GROUP_PREFIX = "Viagem dos bots";
+
+interface ExpenseTableRow {
+  id: string;
+  client_id: string;
+  status: "active" | "deleted";
+  current_version_no: number;
+}
+
+interface VersionRow {
+  expense_id: string;
+  version_no: number;
+  occurred_on: string;
+  title: string;
+  expense_type: ExpenseType;
+  total_cents: number;
+  service_fee_bps: number;
+  fixed_fee_cents: number;
+  payload: ExpensePayload;
+}
+
+interface SettlementRow {
+  id: string;
+  operation_id: string;
+  status: "confirmed" | "voided";
+  from_user_id: string;
+  to_user_id: string;
+  amount_cents: number;
+}
+
+const TOLERATED_REPEATS: Record<string, true> = {
+  expense_deleted: true,
+  expense_not_deleted: true,
+  settlement_voided: true,
+};
+
+async function callStep(
+  ctx: TripContext,
+  actor: number,
+  rpcName: string,
+  args: Record<string, unknown>,
+  key: string,
+): Promise<void> {
+  const client = await ctx.troupe.seed.authenticateAs(ctx.members[actor].id);
+  const { error } = await client.rpc(rpcName, args);
+  if (error && !TOLERATED_REPEATS[error.message]) {
+    throw new Error(`trip step ${key} (${rpcName}) failed: ${error.message}`);
+  }
+}
+
+interface TripGroupRow {
+  id: string;
+  name: string;
 }
 
 interface TripMembershipRow {

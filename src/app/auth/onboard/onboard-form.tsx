@@ -14,13 +14,13 @@ import { useAppStore } from "@/stores/app-store";
 import { Input } from "@/components/ui/input";
 import type { PixKeyType } from "@/types";
 import type { Me } from "@/types/ledger";
-import type { OnboardingActionResult } from "./types";
 import { haptics } from "@/hooks/use-haptics";
 import { usePendingSignInName } from "@/hooks/use-pending-sign-in-name";
 import { springs } from "@/lib/animations";
 import { lookupUserByHandle } from "@/lib/sync/mutations-group";
 import { nameToHandle } from "@/lib/handle";
 import { onboardingNameFallback } from "@/lib/pending-sign-in-name";
+import type { OnboardingActionResult } from "./types";
 
 type OnboardingFormProps = {
   me: Me;

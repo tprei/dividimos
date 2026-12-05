@@ -3,10 +3,10 @@
 import { useRef } from "react";
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
-import type { AccountDeletionGroup } from "@/lib/account-deletion";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
+import type { AccountDeletionGroup } from "@/lib/account-deletion";
 
 export type DeleteAccountDialogState =
   | { status: "idle" }

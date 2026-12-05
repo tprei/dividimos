@@ -1,32 +1,30 @@
 import type { ValidationResult } from "@/lib/expense-money";
-import {
-  decodeGroupSnapshot,
-  decodeMe,
-  decodeUserProfile,
-  type Path,
-} from "@/lib/ledger/decode";
-import type {
-  Bootstrap,
-  GroupAvatar,
-  GroupOverviewData,
-  GroupSnapshot,
-  GroupSpending,
-  GroupSpendingRow,
-  WireBootstrap,
-  WireGroupSnapshot,
-  WireIssue,
-} from "@/types/ledger";
+import { decodeMe, decodeUserProfile, type Path } from "@/lib/ledger/decode";
+import type { WireIssue } from "@/types/ledger";
 import {
   arrayOf,
   exactKeys,
   fail,
-  id,
   isRecord,
   nullableStr,
   ok,
   oneOf,
   str,
 } from "@/lib/ledger/decode-expense";
+import { decodeGroupSnapshot } from "@/lib/ledger/decode";
+import type { Bootstrap, GroupAvatar, GroupOverviewData, GroupSnapshot, GroupSpending, GroupSpendingRow, WireBootstrap, WireGroupSnapshot } from "@/types/ledger";
+import { id } from "@/lib/ledger/decode-expense";
+
+const BOOTSTRAP_OVERVIEW_KEYS = ["me", "groups", "serverTime"] as const;
+
+function nonnegativeSafeInteger(
+  value: unknown,
+  path: Path,
+): ValidationResult<number, WireIssue> {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0
+    ? ok(value)
+    : fail(path);
+}
 
 const GROUP_OVERVIEW_KEYS = ["snapshot", "overview"] as const;
 const GROUP_OVERVIEW_V2_KEYS = [
@@ -48,17 +46,7 @@ const GROUP_SPENDING_GUEST_KEYS = [
   "displayName",
   "shareCents",
 ] as const;
-const BOOTSTRAP_OVERVIEW_KEYS = ["me", "groups", "serverTime"] as const;
 const GROUP_KINDS = ["initials", "emoji", "photo"] as const;
-
-function nonnegativeSafeInteger(
-  value: unknown,
-  path: Path,
-): ValidationResult<number, WireIssue> {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0
-    ? ok(value)
-    : fail(path);
-}
 
 function decodeAvatar(raw: unknown, path: Path): ValidationResult<GroupAvatar, WireIssue> {
   if (!isRecord(raw)) return fail(path);

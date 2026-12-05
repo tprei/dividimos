@@ -37,8 +37,8 @@ import { useAppStore } from "@/stores/app-store";
 import { readThemePreference, resolveTheme, setThemePreference } from "@/lib/theme";
 import { updateProfile } from "@/lib/sync/mutations-group";
 import { ledgerErrorMessage } from "@/lib/sync/errors";
-import type { UpdatePixKeySuccess } from "./actions";
 import type { Me } from "@/types/ledger";
+import type { UpdatePixKeySuccess } from "./actions";
 
 const pixKeyTypeLabels: Record<string, string> = {
   cpf: "CPF",

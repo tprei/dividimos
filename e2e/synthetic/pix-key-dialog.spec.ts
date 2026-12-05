@@ -5,8 +5,13 @@ test.describe("Pix key dialog", () => {
     page,
     seed,
     loginAs,
+    adminClient,
   }) => {
-    const alice = await seed.createUser({ name: "Alice Pix", pixKeyType: "email" });
+    const alice = await seed.createUser({
+      name: "Alice Pix",
+      pixKeyType: "email",
+      pixKey: "alice-pix@test.dividimos.local",
+    });
 
     await loginAs(alice, { navigate: false });
     await page.setViewportSize({ width: 390, height: 600 });
@@ -47,9 +52,25 @@ test.describe("Pix key dialog", () => {
     await expect(page.getByRole("combobox")).toHaveCount(0);
     await expect(page.getByRole("listbox")).toHaveCount(0);
 
+    const readVault = async () =>
+      adminClient.from("users").select("pix_ct").eq("id", alice.id).single();
+    const { data: seeded } = await readVault();
+    const sentBodies: string[] = [];
+    page.on("request", (request) => {
+      sentBodies.push(request.postData() ?? "");
+    });
+
     await page.getByLabel("Chave", { exact: true }).fill("11999998888");
     await page.getByRole("button", { name: "Salvar" }).click();
     await expect(dialog).not.toBeVisible();
+    await expect(
+      page.getByText("Telefone", { exact: true }).filter({ visible: true }),
+    ).toBeVisible();
+    await expect.poll(async () => (await readVault()).data?.pix_ct).not.toBe(seeded?.pix_ct);
+    const { data: saved } = await readVault();
+    expect(saved?.pix_ct).toBeTruthy();
+    expect(saved?.pix_ct).not.toBe(seeded?.pix_ct);
+    expect(sentBodies.join("\n")).not.toContain("11999998888");
   });
 
   test("another user's profile page never shows the key or its hint", async ({
@@ -60,6 +81,7 @@ test.describe("Pix key dialog", () => {
     const owner = await seed.createUser({
       name: "Carol Pix",
       pixKeyType: "email",
+      pixKey: "carol-pix@test.dividimos.local",
     });
     const visitor = await seed.createUser({ name: "Dave Peek" });
     await loginAs(visitor, { navigate: false });

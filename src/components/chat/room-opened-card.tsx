@@ -23,12 +23,6 @@ interface RoomOpenedCardProps {
   onOpenRoom: () => void;
 }
 
-const STATUS_LABELS: Partial<Record<AssignmentRoomStatus, { label: string; className: string }>> = {
-  closed: { label: "Em revisão", className: "text-primary-text" },
-  finalized: { label: "Conta registrada", className: "text-success-text" },
-  cancelled: { label: "Cancelada", className: "text-muted-foreground" },
-};
-
 function openCtaLabel(marking: boolean, pending: boolean): string {
   if (pending) return "Abrindo…";
   return marking ? "Marcar meus itens" : "Ver conta";
@@ -146,3 +140,9 @@ export function RoomOpenedCard({
     </div>
   );
 }
+
+const STATUS_LABELS: Partial<Record<AssignmentRoomStatus, { label: string; className: string }>> = {
+  closed: { label: "Em revisão", className: "text-primary-text" },
+  finalized: { label: "Conta registrada", className: "text-success-text" },
+  cancelled: { label: "Cancelada", className: "text-muted-foreground" },
+};

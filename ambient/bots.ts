@@ -1,10 +1,11 @@
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { SeedHelper, type SeededUser } from "../e2e/seed-helper";
-import { decodeGroupSnapshot } from "../src/lib/ledger/decode";
 import { transfersFromBalances } from "../src/lib/ledger/transfers";
 import { note } from "./diary";
 import { edgeRetryFetch } from "./edge-retry";
 import { type AmbientEnv, readAmbientEnv } from "./env";
+import { createClient } from "@supabase/supabase-js";
+import { decodeGroupSnapshot } from "../src/lib/ledger/decode";
 
 export interface BotSpec {
   handle: string;
@@ -22,12 +23,16 @@ export const BOT_SPECS: readonly BotSpec[] = [
 const BOT_EMAIL_DOMAIN = "bots.dividimos.ai";
 export const BOT_GROUP_NAME = "Bots da casa";
 export const MAX_ACTIVE_BOT_EXPENSES = 60;
+export const MAX_BOT_CHAT_MESSAGES = 200;
+const CHAT_SWEEP_BATCH = 100;
 
 // The human who watches the troupe. He joins a bot group while it still owes
 // something and is removed once it is square, so a finished group stops
 // showing up in his app. Override with AMBIENT_OWNER_HANDLE, or set it empty
 // to keep every bot group private.
 export const OWNER_HANDLE = process.env.AMBIENT_OWNER_HANDLE ?? "tprei";
+export const JOURNEY_GROUP_PREFIX = "Jornada dos bots";
+export const TRIP_GROUP_PREFIX = "Viagem dos bots";
 
 export interface Troupe {
   env: AmbientEnv;
@@ -35,12 +40,6 @@ export interface Troupe {
   seed: SeedHelper;
   bots: SeededUser[];
   groupId: string;
-}
-
-interface ActiveExpense {
-  id: string;
-  creator_id: string;
-  created_at: string;
 }
 
 export async function pruneOldExpenses(troupe: Troupe): Promise<number> {
@@ -74,81 +73,56 @@ export async function pruneOldExpenses(troupe: Troupe): Promise<number> {
   return deleted;
 }
 
-// How long a bot group keeps history. The canary runs every 30 minutes, so
-// without a sweep the group gains roughly 48 expenses, events and chat lines
-// a day and never gives any back. A week still covers reading a weekend
-// failure on Monday.
-const HISTORY_RETENTION_DAYS = 7;
-// Chat has no cap of its own, and the walk leaves one line per run.
-export const MAX_CHAT_MESSAGES = 200;
-// One run's worth of deletes, so a long-neglected group shrinks over several
-// runs instead of issuing one enormous statement.
-const SWEEP_BATCH = 500;
+export async function sweepBotChat(troupe: Troupe): Promise<number> {
+  const { admin, groupId } = troupe;
+  const botIds = troupe.bots.map((bot) => bot.id);
+  const reads = await admin.from("conversation_reads").select("last_read_message_id").eq("group_id", groupId);
+  if (reads.error) throw new Error(`ambient: list house chat read markers failed: ${reads.error.message}`);
+  const pinned = [...new Set(reads.data.flatMap(({ last_read_message_id }) =>
+    last_read_message_id === null ? [] : [last_read_message_id]))];
+  const keepUnpinned = Math.max(0, MAX_BOT_CHAT_MESSAGES - pinned.length);
+  let candidates = admin.from("chat_messages").select("id").eq("group_id", groupId).in("sender_id", botIds);
+  if (pinned.length > 0) candidates = candidates.not("id", "in", `(${pinned.join(",")})`);
+  const listed = await candidates.order("created_at", { ascending: false }).order("id", { ascending: false })
+    .range(keepUnpinned, keepUnpinned + CHAT_SWEEP_BATCH - 1);
+  if (listed.error) throw new Error(`ambient: list old house chat failed: ${listed.error.message}`);
+  if (listed.data.length === 0) return 0;
 
-export interface SweptHistory {
-  expenses: number;
-  events: number;
-  messages: number;
+  const removed = await admin.from("chat_messages").delete({ count: "exact" })
+    .eq("group_id", groupId).in("sender_id", botIds).in("id", listed.data.map(({ id }) => id));
+  if (removed.error) throw new Error(`ambient: delete old house chat failed: ${removed.error.message}`);
+  if (removed.count === null) throw new Error("ambient: missing house chat deletion count");
+  return removed.count;
 }
 
-/**
- * Hard-deletes what the soft-delete path leaves behind. `delete_expense` only
- * flips status, so every pruned expense keeps its versions and participants
- * forever, and nothing at all prunes events or chat.
- *
- * Balances cannot move here: `current_expense_participants` ends
- * `WHERE e.status = 'active'`, so an expense this removes already counted for
- * nothing. Settlements are left alone, because deleting a confirmed one would
- * change a balance.
- */
-async function sweepGroupHistory(
-  troupe: Troupe,
-  groupId: string,
-): Promise<SweptHistory> {
-  const cutoff = new Date(
-    Date.now() - HISTORY_RETENTION_DAYS * 24 * 60 * 60 * 1000,
-  ).toISOString();
+export function tripCreator<T extends { id: string }>(bots: readonly T[]): T {
+  return bots[0];
+}
 
-  const stale = await troupe.admin
-    .from("expenses")
-    .select("id")
-    .eq("group_id", groupId)
-    .eq("status", "deleted")
-    .lt("deleted_at", cutoff)
-    .limit(SWEEP_BATCH)
-    .returns<{ id: string }[]>();
-  if (stale.error) {
-    throw new Error(`ambient: list deleted expenses failed: ${stale.error.message}`);
-  }
+export function journeyCreator<T extends { id: string }>(bots: readonly T[]): T {
+  return bots[1];
+}
 
-  const expenseIds = (stale.data ?? []).map((row) => row.id);
-  if (expenseIds.length > 0) {
-    // expense_versions and the participant rows cascade. group_events keeps
-    // its row with a null expense_id, which the event sweep below collects.
-    const { error } = await troupe.admin.from("expenses").delete().in("id", expenseIds);
-    if (error) {
-      throw new Error(`ambient: delete old expenses failed: ${error.message}`);
-    }
-  }
+export type BotGroupKind = "trip" | "journey";
 
-  const events = await troupe.admin
-    .from("group_events")
-    .delete()
-    .eq("group_id", groupId)
-    .lt("created_at", cutoff)
-    .select("id")
-    .returns<{ id: number }[]>();
-  if (events.error) {
-    throw new Error(`ambient: delete old events failed: ${events.error.message}`);
-  }
+// Group names are sealed, so the kind comes from the creator and the id, never from the name.
+export function botGroupKind(
+  group: { id: string; creator_id: string; kind: string },
+  troupe: { groupId: string; bots: readonly { id: string }[] },
+): BotGroupKind | null {
+  if (group.kind !== "group" || group.id === troupe.groupId) return null;
+  if (group.creator_id === tripCreator(troupe.bots).id) return "trip";
+  if (group.creator_id === journeyCreator(troupe.bots).id) return "journey";
+  return null;
+}
 
-  const messages = await sweepChat(troupe, groupId);
-
-  return {
-    expenses: expenseIds.length,
-    events: (events.data ?? []).length,
-    messages,
-  };
+export async function listBotGroups(troupe: Troupe) {
+  const { data, error } = await troupe.admin.from("groups")
+    .select("id,creator_id,kind,ledger_version,group_members!inner(user_id,status,archived_at)")
+    .in("creator_id", troupe.bots.map((bot) => bot.id)).not("current_epoch", "is", null)
+    .order("created_at", { ascending: false }).order("id", { ascending: false });
+  if (error) throw new Error(`ambient: list bot groups failed: ${error.message}`);
+  return data;
 }
 
 /**
@@ -179,57 +153,11 @@ export async function sweepBotGroups(troupe: Troupe): Promise<SweptHistory> {
   return total;
 }
 
-/** Keeps the newest MAX_CHAT_MESSAGES lines and drops the rest. */
-async function sweepChat(troupe: Troupe, groupId: string): Promise<number> {
-  const listed = await troupe.admin
-    .from("chat_messages")
-    .select("id")
-    .eq("group_id", groupId)
-    .order("created_at", { ascending: false })
-    .order("id", { ascending: false })
-    .range(MAX_CHAT_MESSAGES, MAX_CHAT_MESSAGES + SWEEP_BATCH - 1)
-    .returns<{ id: string }[]>();
-  if (listed.error) {
-    throw new Error(`ambient: list chat messages failed: ${listed.error.message}`);
-  }
-
-  const ids = (listed.data ?? []).map((row) => row.id);
-  if (ids.length === 0) return 0;
-
-  // conversation_reads.last_read_message_id has no cascade, so a read pointer
-  // into one of these lines would block the delete. The unread count reads
-  // last_read_at, so dropping the pointer costs nothing.
-  const cleared = await troupe.admin
-    .from("conversation_reads")
-    .update({ last_read_message_id: null })
-    .eq("group_id", groupId)
-    .in("last_read_message_id", ids);
-  if (cleared.error) {
-    throw new Error(`ambient: clear read pointers failed: ${cleared.error.message}`);
-  }
-
-  const { error } = await troupe.admin.from("chat_messages").delete().in("id", ids);
-  if (error) {
-    throw new Error(`ambient: delete chat messages failed: ${error.message}`);
-  }
-
-  return ids.length;
-}
-
 interface UserRow {
   id: string;
   handle: string;
   name: string;
   is_bot: boolean;
-}
-
-interface GroupRow {
-  id: string;
-}
-
-interface GroupMemberRow {
-  user_id: string;
-  status: string;
 }
 
 async function ensureBot(
@@ -414,6 +342,135 @@ export async function ensureTroupe(): Promise<Troupe> {
   }
 
   return troupe;
+}
+
+interface ActiveExpense {
+  id: string;
+  creator_id: string;
+  created_at: string;
+}
+
+// How long a bot group keeps history. The canary runs every 30 minutes, so
+// without a sweep the group gains roughly 48 expenses, events and chat lines
+// a day and never gives any back. A week still covers reading a weekend
+// failure on Monday.
+const HISTORY_RETENTION_DAYS = 7;
+// Chat has no cap of its own, and the walk leaves one line per run.
+export const MAX_CHAT_MESSAGES = 200;
+// One run's worth of deletes, so a long-neglected group shrinks over several
+// runs instead of issuing one enormous statement.
+const SWEEP_BATCH = 500;
+
+export interface SweptHistory {
+  expenses: number;
+  events: number;
+  messages: number;
+}
+
+/**
+ * Hard-deletes what the soft-delete path leaves behind. `delete_expense` only
+ * flips status, so every pruned expense keeps its versions and participants
+ * forever, and nothing at all prunes events or chat.
+ *
+ * Balances cannot move here: `current_expense_participants` ends
+ * `WHERE e.status = 'active'`, so an expense this removes already counted for
+ * nothing. Settlements are left alone, because deleting a confirmed one would
+ * change a balance.
+ */
+async function sweepGroupHistory(
+  troupe: Troupe,
+  groupId: string,
+): Promise<SweptHistory> {
+  const cutoff = new Date(
+    Date.now() - HISTORY_RETENTION_DAYS * 24 * 60 * 60 * 1000,
+  ).toISOString();
+
+  const stale = await troupe.admin
+    .from("expenses")
+    .select("id")
+    .eq("group_id", groupId)
+    .eq("status", "deleted")
+    .lt("deleted_at", cutoff)
+    .limit(SWEEP_BATCH)
+    .returns<{ id: string }[]>();
+  if (stale.error) {
+    throw new Error(`ambient: list deleted expenses failed: ${stale.error.message}`);
+  }
+
+  const expenseIds = (stale.data ?? []).map((row) => row.id);
+  if (expenseIds.length > 0) {
+    // expense_versions and the participant rows cascade. group_events keeps
+    // its row with a null expense_id, which the event sweep below collects.
+    const { error } = await troupe.admin.from("expenses").delete().in("id", expenseIds);
+    if (error) {
+      throw new Error(`ambient: delete old expenses failed: ${error.message}`);
+    }
+  }
+
+  const events = await troupe.admin
+    .from("group_events")
+    .delete()
+    .eq("group_id", groupId)
+    .lt("created_at", cutoff)
+    .select("id")
+    .returns<{ id: number }[]>();
+  if (events.error) {
+    throw new Error(`ambient: delete old events failed: ${events.error.message}`);
+  }
+
+  const messages = await sweepChat(troupe, groupId);
+
+  return {
+    expenses: expenseIds.length,
+    events: (events.data ?? []).length,
+    messages,
+  };
+}
+
+/** Keeps the newest MAX_CHAT_MESSAGES lines and drops the rest. */
+async function sweepChat(troupe: Troupe, groupId: string): Promise<number> {
+  const listed = await troupe.admin
+    .from("chat_messages")
+    .select("id")
+    .eq("group_id", groupId)
+    .order("created_at", { ascending: false })
+    .order("id", { ascending: false })
+    .range(MAX_CHAT_MESSAGES, MAX_CHAT_MESSAGES + SWEEP_BATCH - 1)
+    .returns<{ id: string }[]>();
+  if (listed.error) {
+    throw new Error(`ambient: list chat messages failed: ${listed.error.message}`);
+  }
+
+  const ids = (listed.data ?? []).map((row) => row.id);
+  if (ids.length === 0) return 0;
+
+  // conversation_reads.last_read_message_id has no cascade, so a read pointer
+  // into one of these lines would block the delete. The unread count reads
+  // last_read_at, so dropping the pointer costs nothing.
+  const cleared = await troupe.admin
+    .from("conversation_reads")
+    .update({ last_read_message_id: null })
+    .eq("group_id", groupId)
+    .in("last_read_message_id", ids);
+  if (cleared.error) {
+    throw new Error(`ambient: clear read pointers failed: ${cleared.error.message}`);
+  }
+
+  const { error } = await troupe.admin.from("chat_messages").delete().in("id", ids);
+  if (error) {
+    throw new Error(`ambient: delete chat messages failed: ${error.message}`);
+  }
+
+  return ids.length;
+}
+
+interface GroupRow {
+  id: string;
+}
+
+interface GroupMemberRow {
+  user_id: string;
+  status: string;
 }
 
 interface OwnerRow {

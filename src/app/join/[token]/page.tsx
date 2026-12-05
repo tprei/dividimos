@@ -4,7 +4,8 @@ import { createClient } from "@/lib/supabase/server";
 import { JoinActions } from "./join-actions";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { cn } from "@/lib/utils";
-import { INVALID_INVITE_MESSAGE, parseInvitePreview } from "./invite-preview";
+import { parseInvitePreview } from "./invite-preview";
+import { INVALID_INVITE_MESSAGE } from "./invite-preview";
 import { initialsOf } from "@/lib/people";
 
 export default async function JoinPage({

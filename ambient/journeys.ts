@@ -1,39 +1,17 @@
-import { createHash } from "node:crypto";
 import type { SeededUser } from "../e2e/seed-helper";
 import { formatBRL } from "../src/lib/currency";
+import { type EpisodePlan, factsAfter, planEpisode, type WalkAction } from "../src/lib/ledger/walk";
+import { type Troupe } from "./bots";
+import { firstName, note } from "./diary";
+import { createHash } from "node:crypto";
 import { decodeGroupSnapshot } from "../src/lib/ledger/decode";
 import { transfersFromBalances } from "../src/lib/ledger/transfers";
 import type { LedgerFact } from "../src/lib/ledger/model";
-import { type EpisodePlan, factsAfter, planEpisode, type WalkAction } from "../src/lib/ledger/walk";
 import { compareToModel, WalkRun } from "../src/test/walk-driver";
-import type { Troupe } from "./bots";
 import { replayTrip } from "./trips";
-import { firstName, note } from "./diary";
 
-/**
- * Journeys: one self-contained episode per ambient run.
- *
- * A run picks a journey group, plans a seeded journey with the in-memory
- * walker, executes it through the same RPCs a phone would call, and checks
- * production against the model after every single write. The episode ends by
- * settling every balance back to zero, so the group is clean for the next
- * one and "reset" means something even though production can never forget:
- * delete_group refuses any group that carries financial history.
- *
- * Groups cycle through a small pool instead of accumulating. A new one is
- * created only while the pool is short, which still exercises create_group
- * and accept_invitation from time to time.
- */
-
-const JOURNEY_GROUP_PREFIX = "Jornada dos bots";
-const JOURNEY_POOL_SIZE = 4;
 export const JOURNEY_MEMBER_COUNT = 4;
 export const JOURNEY_STEPS = 8;
-// Episodes never remove what they wrote, so a reused group is trimmed back
-// to this many active expenses before each one. Settlements still
-// accumulate forever (deleting a confirmed one would move a balance), so
-// the replay pages through them past the PostgREST row cutoff.
-const JOURNEY_ACTIVE_EXPENSE_CAP = 24;
 
 export interface Journey {
   groupId: string;
@@ -86,6 +64,140 @@ export function seedForRun(
   }
   return 1 + Math.floor(Math.random() * 2_000_000_000);
 }
+
+function describeAction(
+  troupe: Troupe,
+  journey: Journey,
+  action: WalkAction,
+): string | null {
+  const who = (member: number) => firstName(troupe.bots, journey.members[member].id);
+  switch (action.kind) {
+    case "create":
+      return `${who(action.actor)} paid ${formatBRL(action.plan.totalCents)} for "${action.plan.title}", split ${action.plan.participants.length} ways`;
+    case "settle":
+      return `${who(action.from)} settled ${formatBRL(action.amountCents)} with ${who(action.to)}`;
+    case "void":
+      return `${who(action.actor)} took back a payment that was already recorded`;
+    case "delete":
+      return `${who(action.actor)} deleted an expense the group had agreed on`;
+    case "restore":
+      return `${who(action.actor)} brought a deleted expense back`;
+    case "edit":
+      return null;
+  }
+}
+
+/**
+ * Takes the whole journey in one pass, checking production against the model
+ * after every write. An episode is self-contained, so there is nothing to
+ * resume: a run that dies leaves a balance the next run clears before setting
+ * off.
+ */
+export async function runJourney(
+  troupe: Troupe,
+  journey: Journey,
+  diaryNotes = 2,
+): Promise<number> {
+  const memberIds = journey.members.map((member) => member.id);
+  const run = new WalkRun({
+    groupId: journey.groupId,
+    memberIds,
+    clientFor: (member) => troupe.seed.authenticateAs(memberIds[member]),
+    uuidFor: (key) => journeyUuid(journey.groupId, journey.plan.seed, key),
+    occurredOn: new Date().toISOString().slice(0, 10),
+  });
+
+  let notesLeft = diaryNotes;
+
+  for (const [index, action] of journey.plan.actions.entries()) {
+    await run.apply(action);
+
+    const snapshot = await snapshotOf(troupe, journey);
+    const mismatch = compareToModel(snapshot, [
+      ...journey.history,
+      ...factsAfter(journey.plan, index + 1, memberIds),
+    ]);
+    if (mismatch) {
+      note(`Journey seed ${journey.plan.seed} diverged after ${action.kind} ${action.key}`);
+      throw new Error(
+        `journey seed ${journey.plan.seed} diverged in ${journey.groupName} after ` +
+          `${action.kind} ${action.key}: ${mismatch}`,
+      );
+    }
+
+    const line = notesLeft > 0 ? describeAction(troupe, journey, action) : null;
+    if (line) {
+      note(line);
+      notesLeft -= 1;
+    }
+  }
+
+  const snapshot = await snapshotOf(troupe, journey);
+  if (snapshot.balances.length > 0) {
+    throw new Error(
+      `journey seed ${journey.plan.seed} ended owing ${JSON.stringify(snapshot.balances)}`,
+    );
+  }
+  note(
+    `Journey ${journey.plan.seed} done in "${journey.groupName}": ` +
+      `${journey.plan.actions.length} moves, everyone back to zero`,
+  );
+
+  return journey.plan.actions.length;
+}
+
+/** Plans this run's journey and points it at a group from the pool. */
+export async function startJourney(troupe: Troupe, seed: number): Promise<Journey> {
+  const members = troupe.bots.slice(0, JOURNEY_MEMBER_COUNT);
+  const { groupId, groupName } = await findOrCreateJourneyGroup(troupe, members);
+  const journey: Journey = {
+    groupId,
+    groupName,
+    members,
+    plan: planEpisode({ seed, memberCount: JOURNEY_MEMBER_COUNT, steps: JOURNEY_STEPS }),
+    history: [],
+  };
+
+  await pruneJourneyGroup(troupe, groupId);
+  await clearOutstanding(troupe, journey);
+
+  const snapshot = await snapshotOf(troupe, journey);
+  if (snapshot.balances.length > 0) {
+    throw new Error(`journey group ${groupName} still owes after recovery`);
+  }
+
+  // The plan assumes it starts from nothing owed, which now holds. Pair-level
+  // history does not have to be clean, so it travels with the journey.
+  journey.history = (await replayTrip(troupe, groupId)).facts;
+  const drift = compareToModel(snapshot, journey.history);
+  if (drift) {
+    throw new Error(`journey group ${groupName} disagrees with the model before setting off: ${drift}`);
+  }
+  return journey;
+}
+
+/**
+ * Journeys: one self-contained episode per ambient run.
+ *
+ * A run picks a journey group, plans a seeded journey with the in-memory
+ * walker, executes it through the same RPCs a phone would call, and checks
+ * production against the model after every single write. The episode ends by
+ * settling every balance back to zero, so the group is clean for the next
+ * one and "reset" means something even though production can never forget:
+ * delete_group refuses any group that carries financial history.
+ *
+ * Groups cycle through a small pool instead of accumulating. A new one is
+ * created only while the pool is short, which still exercises create_group
+ * and accept_invitation from time to time.
+ */
+
+const JOURNEY_GROUP_PREFIX = "Jornada dos bots";
+const JOURNEY_POOL_SIZE = 4;
+// Episodes never remove what they wrote, so a reused group is trimmed back
+// to this many active expenses before each one. Settlements still
+// accumulate forever (deleting a confirmed one would move a balance), so
+// the replay pages through them past the PostgREST row cutoff.
+const JOURNEY_ACTIVE_EXPENSE_CAP = 24;
 
 interface JourneyGroupRow {
   id: string;
@@ -265,87 +377,6 @@ async function clearOutstanding(troupe: Troupe, journey: Journey): Promise<numbe
   return cleared;
 }
 
-function describeAction(
-  troupe: Troupe,
-  journey: Journey,
-  action: WalkAction,
-): string | null {
-  const who = (member: number) => firstName(troupe.bots, journey.members[member].id);
-  switch (action.kind) {
-    case "create":
-      return `${who(action.actor)} paid ${formatBRL(action.plan.totalCents)} for "${action.plan.title}", split ${action.plan.participants.length} ways`;
-    case "settle":
-      return `${who(action.from)} settled ${formatBRL(action.amountCents)} with ${who(action.to)}`;
-    case "void":
-      return `${who(action.actor)} took back a payment that was already recorded`;
-    case "delete":
-      return `${who(action.actor)} deleted an expense the group had agreed on`;
-    case "restore":
-      return `${who(action.actor)} brought a deleted expense back`;
-    case "edit":
-      return null;
-  }
-}
-
-/**
- * Takes the whole journey in one pass, checking production against the model
- * after every write. An episode is self-contained, so there is nothing to
- * resume: a run that dies leaves a balance the next run clears before setting
- * off.
- */
-export async function runJourney(
-  troupe: Troupe,
-  journey: Journey,
-  diaryNotes = 2,
-): Promise<number> {
-  const memberIds = journey.members.map((member) => member.id);
-  const run = new WalkRun({
-    groupId: journey.groupId,
-    memberIds,
-    clientFor: (member) => troupe.seed.authenticateAs(memberIds[member]),
-    uuidFor: (key) => journeyUuid(journey.groupId, journey.plan.seed, key),
-    occurredOn: new Date().toISOString().slice(0, 10),
-  });
-
-  let notesLeft = diaryNotes;
-
-  for (const [index, action] of journey.plan.actions.entries()) {
-    await run.apply(action);
-
-    const snapshot = await snapshotOf(troupe, journey);
-    const mismatch = compareToModel(snapshot, [
-      ...journey.history,
-      ...factsAfter(journey.plan, index + 1, memberIds),
-    ]);
-    if (mismatch) {
-      note(`Journey seed ${journey.plan.seed} diverged after ${action.kind} ${action.key}`);
-      throw new Error(
-        `journey seed ${journey.plan.seed} diverged in ${journey.groupName} after ` +
-          `${action.kind} ${action.key}: ${mismatch}`,
-      );
-    }
-
-    const line = notesLeft > 0 ? describeAction(troupe, journey, action) : null;
-    if (line) {
-      note(line);
-      notesLeft -= 1;
-    }
-  }
-
-  const snapshot = await snapshotOf(troupe, journey);
-  if (snapshot.balances.length > 0) {
-    throw new Error(
-      `journey seed ${journey.plan.seed} ended owing ${JSON.stringify(snapshot.balances)}`,
-    );
-  }
-  note(
-    `Journey ${journey.plan.seed} done in "${journey.groupName}": ` +
-      `${journey.plan.actions.length} moves, everyone back to zero`,
-  );
-
-  return journey.plan.actions.length;
-}
-
 /**
  * Trims the group back to the active-expense cap, deleting the oldest through
  * the same RPC a person would use, as the bot who created them.
@@ -376,34 +407,4 @@ async function pruneJourneyGroup(troupe: Troupe, groupId: string): Promise<numbe
     deleted += 1;
   }
   return deleted;
-}
-
-/** Plans this run's journey and points it at a group from the pool. */
-export async function startJourney(troupe: Troupe, seed: number): Promise<Journey> {
-  const members = troupe.bots.slice(0, JOURNEY_MEMBER_COUNT);
-  const { groupId, groupName } = await findOrCreateJourneyGroup(troupe, members);
-  const journey: Journey = {
-    groupId,
-    groupName,
-    members,
-    plan: planEpisode({ seed, memberCount: JOURNEY_MEMBER_COUNT, steps: JOURNEY_STEPS }),
-    history: [],
-  };
-
-  await pruneJourneyGroup(troupe, groupId);
-  await clearOutstanding(troupe, journey);
-
-  const snapshot = await snapshotOf(troupe, journey);
-  if (snapshot.balances.length > 0) {
-    throw new Error(`journey group ${groupName} still owes after recovery`);
-  }
-
-  // The plan assumes it starts from nothing owed, which now holds. Pair-level
-  // history does not have to be clean, so it travels with the journey.
-  journey.history = (await replayTrip(troupe, groupId)).facts;
-  const drift = compareToModel(snapshot, journey.history);
-  if (drift) {
-    throw new Error(`journey group ${groupName} disagrees with the model before setting off: ${drift}`);
-  }
-  return journey;
 }

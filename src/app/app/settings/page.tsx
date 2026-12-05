@@ -38,8 +38,7 @@ import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/shared/skeleton";
 import { ScreenHeader } from "@/components/shared/screen-header";
 import { DeleteAccountDialog, type DeleteAccountDialogState } from "@/components/settings/delete-account-dialog";
-import { deleteAccount } from "@/lib/sync/account-deletion";
-import { AccountLocalWipeError } from "@/lib/sync/account-deletion";
+import { AccountLocalWipeError, deleteAccount } from "@/lib/sync/account-deletion";
 import type { NotificationCategory } from "@/types";
 import type { LucideIcon } from "lucide-react";
 

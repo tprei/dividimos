@@ -257,6 +257,15 @@ export interface GroupEvent {
   assignmentRoomAccess?: AssignmentRoomAccess;
 }
 
+type ChatMessageIdentity = {
+  id: string;
+  clientId: string;
+  groupId: string;
+  senderId: string;
+  createdAt: string;
+  sender: UserProfile | null;
+};
+
 export type ChatMessage = {
   id: string;
   clientId: string;
@@ -277,19 +286,11 @@ export type ChatMessage = {
   content: null;
 };
 
-export type ChatLastMessage = {
-  senderId: string;
-  createdAt: string;
-  sender: UserProfile | null;
-  erased: false;
-  content: string;
-} | {
-  senderId: string;
-  createdAt: string;
-  sender: UserProfile | null;
-  erased: true;
-  content: null;
-};
+export type ChatLastMessage = Pick<ChatMessageIdentity, "senderId" | "createdAt" | "sender"> & (
+  | { erased: false; content: string }
+  | { erased: false; content: null; status: "locked" | "invalid" }
+  | { erased: true; content: null }
+);
 
 export interface GroupGuest {
   id: string;
