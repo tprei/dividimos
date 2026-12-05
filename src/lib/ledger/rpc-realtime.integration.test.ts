@@ -2,10 +2,10 @@ import { describe, expect, it } from "vitest";
 import { createClient, type RealtimeChannel, type SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/types/database";
 import {
-  createGroupWithMembers,
   createTestUsers,
   type TestUser,
 } from "@/test/integration-helpers";
+import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 
 // Real private-channel authorization against the installed Realtime service.
@@ -81,7 +81,7 @@ describe.skipIf(!isIntegrationTestReady)("realtime topic authorization", () => {
 
   it("delivers group and chat topics to accepted members only", async () => {
     const [alice, bruno, outsider] = await createTestUsers(3);
-    const groupId = await createGroupWithMembers(alice, [bruno]);
+    const groupId = await createKeyedGroup({ owner: alice, accepted: [bruno], name: "Grupo teste" });
     const aliceClient = await realtimeClient(alice);
     const outsiderClient = await realtimeClient(outsider);
 
@@ -123,7 +123,7 @@ describe.skipIf(!isIntegrationTestReady)("realtime topic authorization", () => {
 
   it("denies a fresh join after membership ends", async () => {
     const [alice, bruno] = await createTestUsers(2);
-    const groupId = await createGroupWithMembers(alice, [bruno]);
+    const groupId = await createKeyedGroup({ owner: alice, accepted: [bruno], name: "Grupo teste" });
     const brunoClient = await realtimeClient(bruno);
 
     const before = await joinSubscribed(

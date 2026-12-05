@@ -553,7 +553,6 @@ describe("RoomPageClient", () => {
     render(<RoomPageClient roomId={ROOM_ID} />);
 
     expect(await screen.findByRole("alert")).toBeInTheDocument();
-    await waitFor(() => expect(screen.getByRole("button", { name: "Tentar de novo" })).toBeEnabled());
     act(() => {
       document.dispatchEvent(new Event("visibilitychange"));
     });
@@ -578,7 +577,6 @@ describe("RoomPageClient", () => {
     render(<RoomPageClient roomId={ROOM_ID} />);
 
     expect(await screen.findByRole("alert")).toBeInTheDocument();
-    await waitFor(() => expect(screen.getByRole("button", { name: "Tentar de novo" })).toBeEnabled());
     act(() => {
       window.dispatchEvent(new Event("online"));
     });

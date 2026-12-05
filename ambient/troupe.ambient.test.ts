@@ -254,9 +254,10 @@ describe("bot troupe", () => {
     note(`Trimmed ${trimmed} old bot chat messages; ${count} remain in the house`);
   });
 
-  it("leaves the sealed house ledger unchanged during legacy cleanup", async () => {
+  it("retires eligible closed bot groups without changing the house ledger", async () => {
     const before = await projection();
-    await sweepBotGroups(troupe);
+    const retired = await sweepBotGroups(troupe);
     expect(await projection()).toEqual(before);
+    note(`Retired ${retired} closed bot-only groups; the house ledger was untouched`);
   });
 });
