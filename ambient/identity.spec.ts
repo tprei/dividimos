@@ -101,7 +101,7 @@ test("[experimental] every member renders one label that fits", async ({ browser
   const page = await ctx.newPage();
 
   try {
-    await loginInContext(ctx, page, troupe.bots[2]);
+    await loginInContext(ctx, page, troupe.bots[2], { connection: troupe.env });
     await page.goto(`/app/groups/${troupe.groupId}`);
     await expect(page.getByRole("tab", { name: "Saldos" })).toBeVisible({ timeout: 30_000 });
 

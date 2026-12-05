@@ -43,7 +43,7 @@ test("bot_ana spends and settles through the app", async ({ browser }) => {
   mkdirSync("ambient-shots", { recursive: true });
 
   try {
-    await loginInContext(ctx, page, troupe.bots[0]);
+    await loginInContext(ctx, page, troupe.bots[0], { connection: troupe.env });
 
     await page.goto("/app/groups");
     const groupLink = page.getByRole("link", { name: new RegExp(BOT_GROUP_NAME) });

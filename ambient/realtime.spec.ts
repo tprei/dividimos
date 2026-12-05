@@ -34,7 +34,7 @@ test("bot_bruno sees ana's new expense without reloading", async ({ browser }) =
   mkdirSync("ambient-shots", { recursive: true });
 
   try {
-    await loginInContext(watcherCtx, watcher, bruno);
+    await loginInContext(watcherCtx, watcher, bruno, { connection: troupe.env });
     await watcher.goto(`/app/groups/${troupe.groupId}?tab=contas`);
     await expect(watcher.getByRole("radio", { name: "Contas" })).toBeVisible({
       timeout: 30_000,

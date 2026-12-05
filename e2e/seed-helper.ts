@@ -3,6 +3,7 @@ import { SignJWT } from "jose";
 import type { ValidationResult } from "../src/lib/expense-money";
 import { allocateEvenly } from "../src/lib/expense-money";
 import { transfersFromBalances } from "../src/lib/ledger/transfers";
+import type { Database } from "../src/types/database";
 import type { BalanceRow, ExpenseDetail, ExpenseItemAssignmentPayload, ExpenseItemPayload, ExpensePayerPayload, ExpensePayload, ExpenseStatus, ExpenseType, ParticipantRef, SettlementStatus } from "../src/types/ledger";
 import { decodeChatMessage, decodeExpenseDetail, decodeMutationAck } from "../src/lib/ledger/decode";
 
@@ -15,12 +16,11 @@ export interface SeededUser {
   email: string;
   handle: string;
   name: string;
-  pixKeyType: "cpf" | "email" | "random";
-  pixKeyHint: string;
   onboarded: boolean;
   isBot: boolean;
   accessToken: string;
   refreshToken: string;
+  accountKeys: { generation: number; bundle: string } | null;
 }
 
 export interface SeededGroup {
@@ -96,8 +96,21 @@ function unwrap<T, E>(result: ValidationResult<T, E>, context: string): T {
 // SeedHelper
 // ---------------------------------------------------------------------------
 
+interface SeedHelperConnection {
+  supabaseUrl: string;
+  anonKey: string;
+  serviceRoleKey: string;
+  jwtSecret: string;
+  fetch?: typeof fetch;
+}
+
+
+// ---------------------------------------------------------------------------
+// SeedHelper
+// ---------------------------------------------------------------------------
+
 export class SeedHelper {
-  private admin: SupabaseClient;
+  readonly admin: SupabaseClient;
   private supabaseUrl: string;
   private supabaseAnonKey: string;
   private jwtSecret: Uint8Array | null;
@@ -107,20 +120,28 @@ export class SeedHelper {
   private groupIds: string[] = [];
   private sessionCache = new Map<string, string>();
 
-  constructor(admin: SupabaseClient, clientFetch?: typeof fetch) {
-    this.admin = admin;
-    this.clientFetch = clientFetch;
-    this.supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
-    this.supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
-
-    const secret = process.env.SUPABASE_JWT_SECRET;
-    this.jwtSecret = secret ? new TextEncoder().encode(secret) : null;
-
-    if (!this.supabaseUrl || !this.supabaseAnonKey) {
-      throw new Error(
-        "SeedHelper requires NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY",
-      );
+  constructor(source: SupabaseClient | SeedHelperConnection) {
+    const explicit = "serviceRoleKey" in source;
+    const url = explicit ? source.supabaseUrl : process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const anonKey = explicit ? source.anonKey : process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    const secret = explicit ? source.jwtSecret : process.env.SUPABASE_JWT_SECRET;
+    if (!url || !anonKey) {
+      throw new Error(explicit
+        ? "SeedHelper requires a Supabase URL and anon key"
+        : "SeedHelper requires NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY");
     }
+    if (explicit && (!source.serviceRoleKey || !secret)) {
+      throw new Error("SeedHelper requires a service role key and JWT secret");
+    }
+
+    this.supabaseUrl = url;
+    this.supabaseAnonKey = anonKey;
+    this.jwtSecret = secret ? new TextEncoder().encode(secret) : null;
+    this.clientFetch = explicit ? source.fetch : undefined;
+    this.admin = explicit ? createClient<Database>(url, source.serviceRoleKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+      global: { fetch: this.clientFetch },
+    }) : source;
   }
 
   async mintAccessToken(
@@ -233,12 +254,11 @@ export class SeedHelper {
       email,
       handle,
       name,
-      pixKeyType,
-      pixKeyHint,
       onboarded,
       isBot: false,
       accessToken,
       refreshToken,
+      accountKeys: null,
     };
   }
 
