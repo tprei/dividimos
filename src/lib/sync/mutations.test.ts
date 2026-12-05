@@ -10,11 +10,12 @@ import { useKeyStore } from "@/stores/key-store";
 import { advanceAuthGeneration, rpc, rpcVoid } from "./client";
 import { LedgerError, ledgerErrorMessage } from "./errors";
 import { loadVendorCharges, refreshGroup } from "./refresh";
-import { inviteeWraps, inviteLinkKeyring } from "./keyring-invite";
+import { ensureSessionAccountKeys } from "./keys";
+import { adoptInviteKeyring, inviteeWraps, inviteLinkKeyring } from "./keyring-invite";
 import { newGroupKeyring } from "./keyring-rotation";
 import { rememberContactKey } from "./key-directory";
 import { syncKeyrings } from "./keyring";
-import { toBase64Url, toPgBytea } from "@/lib/e2ee/bytes";
+import { fromBase64Url, toBase64Url, toPgBytea } from "@/lib/e2ee/bytes";
 import { foldKey } from "@/lib/ledger/facts/nets";
 import { emptyGroupLedgerState, type GroupLedgerState } from "@/lib/ledger/facts/fold";
 import type * as LedgerReadContext from "./ledger-read-context";
@@ -32,11 +33,13 @@ import {
   clearPendingVendorChargeCancellations,
   createGroup,
   createInviteLink,
+  deactivateInviteLink,
   declineInvitation,
   deleteGroup,
   dmErrorMessage,
   getOrCreateDm,
   inviteMember,
+  joinViaLink,
   leaveGroup,
   lookupUserByHandle,
   retryPendingVendorChargeCancellations,
@@ -530,6 +533,94 @@ describe("mutations", () => {
       await expect(issued).rejects.toMatchObject({ code: "unauthenticated" });
     });
 
+    it("reads the preview before joining and opens the link's keyring after a fresh join", async () => {
+      useAppStore.setState({ hydrated: true });
+      const linkKey = toBase64Url(new Uint8Array(32).fill(9));
+      const order: string[] = [];
+      vi.mocked(rpc).mockImplementation(async (name: string) => {
+        order.push(name);
+        if (name === "preview_invite_link") {
+          return {
+            profilePreview: { epoch: 1, revision: 1, ct: "\\x00" },
+            memberCount: 2,
+            creatorName: "Ana",
+            valid: true,
+            groupId: "g1",
+            currentEpoch: 1,
+            sealedKeyring: "\\x0a0b",
+          };
+        }
+        return { groupId: "g1", ledgerVersion: 1, eventId: 5 };
+      });
+
+      await joinViaLink("tok123", { linkKey });
+
+      expect(order).toEqual(["preview_invite_link", "join_via_link"]);
+      const [ensuredAt] = vi.mocked(ensureSessionAccountKeys).mock.invocationCallOrder;
+      const [firstRpcAt] = vi.mocked(rpc).mock.invocationCallOrder;
+      expect(ensuredAt).toBeLessThan(firstRpcAt);
+      expect(adoptInviteKeyring).toHaveBeenCalledWith({
+        groupId: "g1",
+        currentEpoch: 1,
+        linkKey: fromBase64Url(linkKey),
+        sealed: Uint8Array.of(0x0a, 0x0b),
+      });
+      expect(syncKeyrings).toHaveBeenCalled();
+    });
+
+    it("keeps a join whose link keyring cannot be opened, and skips adoption for a current member", async () => {
+      useAppStore.setState({ hydrated: true });
+      const linkKey = toBase64Url(new Uint8Array(32).fill(4));
+      const preview = { groupId: "g1", currentEpoch: 1, sealedKeyring: "\\x0c", valid: false, profilePreview: null };
+      const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+      vi.mocked(adoptInviteKeyring).mockRejectedValueOnce(new Error("decrypt_failed"));
+      vi.mocked(rpc).mockResolvedValueOnce({ groupId: "g1", ledgerVersion: 1, eventId: 6 });
+
+      await expect(joinViaLink("tok123", { linkKey, preview })).resolves.toMatchObject({ groupId: "g1" });
+      expect(consoleError).toHaveBeenCalled();
+      consoleError.mockRestore();
+
+      vi.mocked(adoptInviteKeyring).mockClear();
+      vi.mocked(rpc).mockResolvedValueOnce({ groupId: "g1", ledgerVersion: 1, eventId: null });
+      await joinViaLink("tok123", { linkKey, preview });
+      expect(adoptInviteKeyring).not.toHaveBeenCalled();
+    });
+
+    it("keeps a join whose preview carries a malformed keyring", async () => {
+      useAppStore.setState({ hydrated: true });
+      const linkKey = toBase64Url(new Uint8Array(32).fill(5));
+      const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+      vi.mocked(rpc).mockResolvedValueOnce({ groupId: "g1", ledgerVersion: 1, eventId: 7 });
+
+      await expect(
+        joinViaLink("tok123", {
+          linkKey,
+          preview: { groupId: "g1", currentEpoch: 1, sealedKeyring: "not-bytea", valid: false, profilePreview: null },
+        }),
+      ).resolves.toMatchObject({ groupId: "g1" });
+      expect(adoptInviteKeyring).not.toHaveBeenCalled();
+      expect(consoleError).toHaveBeenCalled();
+      consoleError.mockRestore();
+    });
+
+    it("leaves the keys alone when the account switched during the join", async () => {
+      useAppStore.setState({ hydrated: true });
+      const linkKey = toBase64Url(new Uint8Array(32).fill(6));
+      vi.mocked(rpc).mockImplementationOnce(async () => {
+        advanceAuthGeneration();
+        return { groupId: "g1", ledgerVersion: 1, eventId: 8 };
+      });
+
+      await expect(joinViaLink("tok123", {
+        linkKey,
+        preview: { groupId: "g1", currentEpoch: 1, sealedKeyring: "\\x0d", valid: false, profilePreview: null },
+      })).rejects.toMatchObject({ code: "unauthenticated" });
+
+      expect(adoptInviteKeyring).not.toHaveBeenCalled();
+      expect(syncKeyrings).not.toHaveBeenCalled();
+      expect(refreshGroup).not.toHaveBeenCalled();
+    });
+
     it("invites, accepts, and declines membership", async () => {
       useAppStore.setState({
         hydrated: true,
@@ -865,6 +956,26 @@ describe("mutations", () => {
       expect(useAppStore.getState().me).toBeNull();
     });
 
+    it("loads the saved store before a join from outside the app writes into it", async () => {
+      useAppStore.setState({ hydrated: false, me: null });
+      const order: string[] = [];
+      const rehydrate = vi.spyOn(useAppStore.persist, "rehydrate").mockImplementation(async () => {
+        order.push("rehydrate");
+      });
+      vi.mocked(refreshGroup).mockImplementationOnce(async () => {
+        order.push("refresh");
+      });
+      vi.mocked(rpc).mockResolvedValueOnce({ groupId: "g1", ledgerVersion: 1, eventId: 7 });
+
+      await joinViaLink("tok123", {
+        linkKey: toBase64Url(new Uint8Array(32).fill(4)),
+        preview: { groupId: "g1", currentEpoch: 1, sealedKeyring: "\\x0c", valid: false, profilePreview: null },
+      });
+
+      expect(order).toEqual(["rehydrate", "refresh"]);
+      rehydrate.mockRestore();
+    });
+
     it("patches me optimistically for updateProfile and rolls back on failure", async () => {
       useAppStore.setState({ me: ME });
 
@@ -912,6 +1023,51 @@ describe("mutations", () => {
           keepalive: true,
         }),
       );
+    });
+
+    it("creates DM, links, and updates profile", async () => {
+      useAppStore.setState({ me: ME });
+
+      vi.mocked(rpc).mockResolvedValueOnce({ groupId: "dm-1", ledgerVersion: 1, eventId: 77, created: true });
+      const dm = await getOrCreateDm(USER_2.id);
+      expect(dm).toEqual({ groupId: "dm-1", created: true });
+      expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+      expect(globalThis.fetch).toHaveBeenCalledWith(
+        "/api/notify",
+        expect.objectContaining({
+          method: "POST",
+          body: JSON.stringify({ eventId: 77 }),
+          keepalive: true,
+        }),
+      );
+
+      vi.mocked(globalThis.fetch).mockClear();
+      vi.mocked(rpc).mockResolvedValueOnce({ groupId: "dm-1", ledgerVersion: 1, eventId: null, created: false });
+      const existingDm = await getOrCreateDm(USER_2.id);
+      expect(existingDm).toEqual({ groupId: "dm-1", created: false });
+      expect(globalThis.fetch).not.toHaveBeenCalled();
+
+      const link = { groupId: "g1", token: "tok123", expiresAt: null, maxUses: null };
+      const linkKey = new Uint8Array(32).fill(5);
+      vi.mocked(inviteLinkKeyring).mockResolvedValueOnce({ linkKey, sealed: Uint8Array.of(5), epoch: 2 });
+      vi.mocked(rpc).mockResolvedValueOnce(link);
+      const createdLink = await createInviteLink("g1", null, null);
+      expect(createdLink).toEqual({ ...link, linkKey: toBase64Url(linkKey), sealedAt: { groupId: "g1", epoch: 2 } });
+
+      vi.mocked(rpc).mockResolvedValueOnce({ groupId: "g1" });
+      await deactivateInviteLink("g1");
+
+      vi.mocked(rpc).mockResolvedValueOnce({ groupId: "g1", ledgerVersion: 1, eventId: 104 });
+      await joinViaLink("tok123", {
+        linkKey: toBase64Url(new Uint8Array(32).fill(4)),
+        preview: { groupId: "g1", currentEpoch: 1, sealedKeyring: "\\x0c", valid: false, profilePreview: null },
+      });
+
+      const updatedMe = { ...ME, name: "Novo Nome" };
+      vi.mocked(rpc).mockResolvedValueOnce(updatedMe);
+      const resMe = await updateProfile({ name: "Novo Nome" });
+      expect(resMe.name).toBe("Novo Nome");
+      expect(useAppStore.getState().me?.name).toBe("Novo Nome");
     });
 
     it("cancels a vendor charge through the void RPC and reloads the list", async () => {

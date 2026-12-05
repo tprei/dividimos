@@ -1,6 +1,7 @@
 import type { ValidationResult } from "@/lib/expense-money";
 import {
   decodeInviteLink,
+  decodeInvitePreview,
   decodeMe,
   decodeMutationAck,
   decodeUserProfileWithKey,
@@ -9,18 +10,20 @@ import {
 import { CLAIM_TOKEN_RE } from "@/lib/claim-qr";
 import { decodeSealedVendorCharge } from "@/lib/ledger/decode-vendor-charge";
 import type { CachedClaimToken } from "@/lib/claim-token-cache";
-import { toBase64Url, toPgBytea } from "@/lib/e2ee/bytes";
+import { fromBase64Url, fromPgBytea, toBase64Url, toPgBytea } from "@/lib/e2ee/bytes";
+import { openInviteKeyring } from "@/lib/e2ee/invite-keyring";
 import { balancesOf, transfersOf, userNetCents } from "@/lib/ledger/facts/fold";
 import { getAuthGeneration, rpc, rpcVoid } from "@/lib/sync/client";
 import { LedgerError, ledgerErrorMessage, type LedgerErrorCode } from "@/lib/sync/errors";
 import { retryOnIncompleteWraps } from "@/lib/sync/incomplete-wraps";
-import { inviteeWraps, inviteLinkKeyring } from "@/lib/sync/keyring-invite";
+import { adoptInviteKeyring, inviteeWraps, inviteLinkKeyring } from "@/lib/sync/keyring-invite";
+import { ensureSessionAccountKeys } from "@/lib/sync/keys";
 import { rememberContactKey } from "@/lib/sync/key-directory";
 import { newGroupKeyring, rotateGroupIfRequired, withCurrentEpoch } from "@/lib/sync/keyring-rotation";
 import { syncKeyrings } from "@/lib/sync/keyring";
 import { requireReadyLedger } from "@/lib/sync/ledger-read-context";
 import { loadVendorCharges, refreshGroup } from "@/lib/sync/refresh";
-import { sealCreationProfile, sealInviteCapsule } from "@/lib/sync/sealed-group-profile";
+import { openInviteCapsule, sealCreationProfile, sealInviteCapsule } from "@/lib/sync/sealed-group-profile";
 import { openChargeWire, vendorAccount } from "@/lib/sync/vendor-charges";
 import { useAppStore } from "@/stores/app-store";
 import type {
@@ -463,14 +466,76 @@ export async function deactivateInviteLink(groupId: string): Promise<void> {
   await rpc("deactivate_invite_link", { p_group_id: groupId }, decodeGroupId);
 }
 
-export async function joinViaLink(token: string): Promise<MutationAck> {
+/**
+ * Joins through a link and opens its sealed keyring so the group reads at
+ * once. `preview` is the page's own preview when it already fetched one;
+ * otherwise it is read before joining, because a join can use up the link.
+ */
+export async function joinViaLink(
+  token: string,
+  { linkKey, preview, isCurrent }: { linkKey: string; preview?: SealedLinkKeyring; isCurrent?: () => boolean },
+): Promise<MutationAck> {
+  const auth = getAuthGeneration();
+  assertLinkGeneration(auth, isCurrent);
+  await ensureSessionAccountKeys();
+  assertLinkGeneration(auth, isCurrent);
+  const keyring = preview ?? (await rpc("preview_invite_link", { p_token: token, p_preview_version: 1 }, decodeInvitePreview));
+  assertLinkGeneration(auth, isCurrent);
+  if (keyring.valid) await assertLinkOpens(linkKey, keyring);
   const ack = await rpc("join_via_link", { p_token: token }, decodeMutationAck);
+  assertLinkGeneration(auth, isCurrent);
   // /join renders outside the app shell, so the persisted store may not be
   // loaded yet; writing a refresh into it would overwrite the saved cache.
   if (!useAppStore.getState().hydrated) await useAppStore.persist.rehydrate();
+  assertLinkGeneration(auth, isCurrent);
+  if (ack.eventId !== null) {
+    await adoptLinkKeyring({ groupId: ack.groupId, linkKey, keyring, isCurrent });
+    assertLinkGeneration(auth, isCurrent);
+    await syncKeyrings().catch((error: unknown) => {
+      console.error("[join] the new group's keyring could not be synced:", error);
+    });
+  }
+  assertLinkGeneration(auth, isCurrent);
   await refreshGroup(ack.groupId);
-  notify(ack.eventId);
+  assertLinkGeneration(auth, isCurrent);
+  notify(ack.eventId, { groupId: ack.groupId, kind: "member_joined" });
   return ack;
+}
+
+async function assertLinkOpens(linkKey: string, keyring: SealedLinkKeyring): Promise<void> {
+  const { groupId, currentEpoch, sealedKeyring, profilePreview } = keyring;
+  if (groupId === null || currentEpoch === null || sealedKeyring === null || profilePreview === null) {
+    throw new LedgerError("invalid_payload");
+  }
+  try {
+    const key = fromBase64Url(linkKey);
+    const epochs = await openInviteKeyring(groupId, key, fromPgBytea(sealedKeyring));
+    if (epochs.length !== currentEpoch || epochs.some(({ epoch }, index) => epoch !== index + 1)) {
+      throw new LedgerError("stale_epoch");
+    }
+    await openInviteCapsule({ groupId, linkKey: key, wire: profilePreview });
+  } catch (error) {
+    if (error instanceof LedgerError) throw error;
+    throw new LedgerError("invalid_payload", { cause: error });
+  }
+}
+
+async function adoptLinkKeyring({ groupId, linkKey, keyring, isCurrent }: {
+  groupId: string; linkKey: string; keyring: SealedLinkKeyring; isCurrent?: () => boolean;
+}): Promise<void> {
+  if (keyring.groupId !== groupId || keyring.currentEpoch === null || keyring.sealedKeyring === null) return;
+  try {
+    await adoptInviteKeyring({
+      groupId,
+      currentEpoch: keyring.currentEpoch,
+      linkKey: fromBase64Url(linkKey),
+      sealed: fromPgBytea(keyring.sealedKeyring),
+      ...(isCurrent ? { isCurrent } : {}),
+    });
+  } catch (error) {
+    // The membership stands; the group stays locked until a member releases it.
+    console.error("[link] the link's keyring could not be opened:", error);
+  }
 }
 
 export async function updateProfile(input: {

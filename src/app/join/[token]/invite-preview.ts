@@ -1,8 +1,14 @@
+import type { GroupProfileWire } from "@/lib/e2ee/group-profile";
+import { decodeInviteProfileWire } from "@/lib/ledger/decode-group-profile";
+
 export interface InvitePreview {
-  groupName: string | null;
   memberCount: number | null;
   creatorName: string | null;
   valid: boolean;
+  groupId: string | null;
+  currentEpoch: number | null;
+  sealedKeyring: string | null;
+  profilePreview: GroupProfileWire | null;
 }
 
 export const INVALID_INVITE_MESSAGE = "Este convite não é mais válido.";
@@ -10,9 +16,13 @@ export const INVALID_INVITE_MESSAGE = "Este convite não é mais válido.";
 export function parseInvitePreview(raw: unknown): InvitePreview | null {
   if (typeof raw !== "object" || raw === null) return null;
   const record = raw as Record<string, unknown>;
-  const groupName = typeof record.groupName === "string" ? record.groupName : null;
   const memberCount = typeof record.memberCount === "number" ? record.memberCount : null;
   const creatorName = typeof record.creatorName === "string" ? record.creatorName : null;
-  const valid = record.valid === true;
-  return { groupName, memberCount, creatorName, valid };
+  const groupId = typeof record.groupId === "string" ? record.groupId : null;
+  const currentEpoch = typeof record.currentEpoch === "number" ? record.currentEpoch : null;
+  const sealedKeyring = typeof record.sealedKeyring === "string" ? record.sealedKeyring : null;
+  const profile = decodeInviteProfileWire(record.profilePreview);
+  const profilePreview = profile.ok ? profile.value : null;
+  const valid = record.valid === true && profilePreview !== null;
+  return { memberCount, creatorName, valid, groupId, currentEpoch, sealedKeyring, profilePreview };
 }

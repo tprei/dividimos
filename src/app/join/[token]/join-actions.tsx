@@ -1,79 +1,191 @@
 "use client";
 
-import { Loader2, LogIn, UserPlus } from "lucide-react";
+import { CircleAlert, Loader2, LogIn, UserPlus, UsersRound } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { GroupAvatar, GroupAvatarImage } from "@/components/shared/group-avatar";
 import { Button } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button-variants";
+import { cn } from "@/lib/utils";
+import { useLinkRecipient } from "@/hooks/use-link-recipient";
 import { joinViaLink } from "@/lib/sync/mutations-group";
+import { openInviteCapsule } from "@/lib/sync/sealed-group-profile";
 import { ledgerErrorMessage } from "@/lib/sync/errors";
 import { haptics } from "@/hooks/use-haptics";
+import { fromBase64Url } from "@/lib/e2ee/bytes";
+import type { InviteProfileV1 } from "@/lib/e2ee/group-profile";
+import type { InvitePreview } from "@/types/ledger";
+import { INVALID_INVITE_MESSAGE } from "./invite-preview";
 
 interface JoinActionsProps {
   token: string;
-  isAuthenticated: boolean;
+  userId: string | null;
+  preview: InvitePreview | null;
 }
 
-export function JoinActions({ token, isAuthenticated }: JoinActionsProps) {
-  const router = useRouter();
-  const [joining, setJoining] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [existingGroupId, setExistingGroupId] = useState<string | null>(null);
+function InviteHeader({
+  title,
+  identity,
+  unavailable = false,
+  children,
+}: {
+  title: string;
+  identity?: { profile: InviteProfileV1; groupId: string };
+  unavailable?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <header role={unavailable ? "alert" : undefined} className="flex w-full min-w-0 flex-col items-center text-center">
+      <div aria-hidden="true">
+        {identity ? (
+          identity.profile.avatar.kind === "photo" ? (
+            <GroupAvatarImage
+              name={identity.profile.name}
+              src={`data:image/jpeg;base64,${identity.profile.avatar.jpeg.replaceAll("-", "+").replaceAll("_", "/")}`}
+              size="lg"
+              eager
+            />
+          ) : (
+            <GroupAvatar name={identity.profile.name} groupId={identity.groupId} avatar={identity.profile.avatar} size="lg" />
+          )
+        ) : (
+          <div className="grid size-14 place-items-center rounded-[28%] bg-muted text-muted-foreground">
+            {unavailable ? <CircleAlert className="size-6" /> : <UsersRound className="size-6" />}
+          </div>
+        )}
+      </div>
+      <h1 dir="auto" className="mt-4 max-w-full text-2xl font-bold wrap-anywhere text-balance">{title}</h1>
+      {children && <p className="mt-2 max-w-full text-base text-muted-foreground wrap-anywhere">{children}</p>}
+    </header>
+  );
+}
 
-  if (!isAuthenticated) {
+function LoadingInvite() {
+  return (
+    <InviteHeader title="Convite para um grupo">
+      <span role="status">Abrindo convite…</span>
+    </InviteHeader>
+  );
+}
+
+function InvalidInvite({ userId, unopened = false }: { userId: string | null; unopened?: boolean }) {
+  return (
+    <div className="w-full">
+      <InviteHeader title={unopened ? "Não deu pra abrir o convite" : INVALID_INVITE_MESSAGE} unavailable>
+        Peça um novo link a quem te convidou.
+      </InviteHeader>
+      <Link href={userId ? "/app" : "/auth"} className={cn(buttonVariants({ size: "lg" }), "mt-6 w-full")}>
+        {userId ? "Ir para o início" : "Entrar no Dividimos"}
+      </Link>
+    </div>
+  );
+}
+
+export function JoinActions({ token, userId, preview }: JoinActionsProps) {
+  const router = useRouter();
+  const { view, matches, verify, signIn } = useLinkRecipient({ kind: "invite", token }, userId);
+  const [result, setResult] = useState<{
+    id: number;
+    joining?: boolean;
+    error?: string;
+    existingGroupId?: string;
+  } | null>(null);
+  const [opened, setOpened] = useState<{
+    id: number;
+    preview: InvitePreview;
+    profile: InviteProfileV1 | null;
+  } | null>(null);
+
+  const linkKey = view !== null && view !== "reopen" && view.link?.kind === "invite" ? view.link.linkKey : null;
+  useEffect(() => {
+    if (view === null || view === "reopen" || linkKey === null || !preview?.valid || preview.groupId === null || preview.profilePreview === null) return;
+    let active = true;
+    const accept = (profile: InviteProfileV1 | null) => {
+      if (active && matches(view)) setOpened({ id: view.id, preview, profile });
+    };
+    void openInviteCapsule({
+      groupId: preview.groupId,
+      linkKey: fromBase64Url(linkKey),
+      wire: preview.profilePreview,
+    }).then(accept, () => accept(null));
+    return () => { active = false; };
+  }, [view, linkKey, preview, matches]);
+
+  if (!preview?.valid || preview.groupId === null || preview.profilePreview === null) return <InvalidInvite userId={userId} />;
+  if (view === "reopen") {
     return (
-      <Button
-        className="w-full gap-2"
-        size="lg"
-        onClick={() => {
-          const redirect = encodeURIComponent(`/join/${token}`);
-          router.push(`/auth?next=${redirect}`);
-        }}
-      >
-        <LogIn className="h-4 w-4" />
-        Entrar no grupo
-      </Button>
+      <InviteHeader title="Convite para um grupo" unavailable>
+        Reabra o link do convite.
+      </InviteHeader>
     );
   }
+  if (view === null) return <LoadingInvite />;
+  if (linkKey === null) {
+    return (
+      <InviteHeader title="Convite para um grupo" unavailable>
+        Esse link está incompleto. Peça o link completo a quem te convidou.
+      </InviteHeader>
+    );
+  }
+  if (opened?.id !== view.id || opened.preview !== preview) return <LoadingInvite />;
+  if (opened.profile === null) return <InvalidInvite userId={view.userId} unopened />;
 
+  const { joining, error, existingGroupId } = result?.id === view.id ? result : {};
   const handleJoin = async () => {
-    setJoining(true);
-    setError(null);
-
+    if (view.userId === null) {
+      await signIn(view, (path) => router.push(path));
+      return;
+    }
+    if (!(await verify(view)) || !matches(view)) return;
+    if (existingGroupId) {
+      router.push(`/app/groups/${existingGroupId}`);
+      return;
+    }
+    setResult({ id: view.id, joining: true });
     try {
-      const ack = await joinViaLink(token);
+      const ack = await joinViaLink(token, {
+        linkKey,
+        preview,
+        isCurrent: () => matches(view),
+      });
+      if (!(await verify(view)) || !matches(view)) return;
       haptics.success();
-      if (ack.eventId === null) {
-        setExistingGroupId(ack.groupId);
-        setJoining(false);
-        return;
-      }
-      router.push(`/app/groups/${ack.groupId}`);
+      if (ack.eventId === null) setResult({ id: view.id, existingGroupId: ack.groupId });
+      else router.push(`/app/groups/${ack.groupId}`);
     } catch (error) {
+      if (!(await verify(view)) || !matches(view)) return;
       haptics.error();
-      setError(ledgerErrorMessage(error));
-      setJoining(false);
+      setResult({ id: view.id, error: ledgerErrorMessage(error) });
     }
   };
 
   return (
-    <div className="space-y-3">
-      {existingGroupId && <p role="status" className="text-sm text-muted-foreground">Você já faz parte deste grupo.</p>}
-      <Button
-        className="w-full gap-2"
-        size="lg"
-        onClick={existingGroupId ? () => router.push(`/app/groups/${existingGroupId}`) : handleJoin}
-        disabled={joining}
-      >
-        {joining ? (
-          <Loader2 className="h-4 w-4 animate-spin" />
-        ) : (
-          <UserPlus className="h-4 w-4" />
+    <>
+      <InviteHeader title={opened.profile.name} identity={{ profile: opened.profile, groupId: preview.groupId }}>
+        {preview.creatorName && <>Convite de <bdi>{preview.creatorName}</bdi></>}
+      </InviteHeader>
+      <div className="mt-6 w-full space-y-3">
+        {existingGroupId && <p role="status" className="text-sm text-muted-foreground">Você já faz parte deste grupo.</p>}
+        <Button
+          className="w-full gap-2"
+          size="lg"
+          onClick={handleJoin}
+          disabled={joining}
+        >
+          {joining ? (
+            <Loader2 className="size-4 motion-safe:animate-spin" aria-hidden="true" />
+          ) : view.userId === null ? (
+            <LogIn className="h-4 w-4" />
+          ) : (
+            <UserPlus className="h-4 w-4" />
+          )}
+          {existingGroupId ? "Abrir grupo" : joining ? "Entrando…" : "Entrar no grupo"}
+        </Button>
+        {error && (
+          <p role="alert" className="text-center text-sm text-destructive-text">{error}</p>
         )}
-        {existingGroupId ? "Abrir grupo" : joining ? "Entrando…" : "Entrar no grupo"}
-      </Button>
-      {error && (
-        <p role="alert" className="text-center text-sm text-destructive-text">{error}</p>
-      )}
-    </div>
+      </div>
+    </>
   );
 }
