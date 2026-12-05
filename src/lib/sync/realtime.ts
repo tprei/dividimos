@@ -1,22 +1,28 @@
 import type { RealtimeChannel } from "@supabase/supabase-js";
+import { canonicalizeTimestamp } from "@/lib/ledger/decode";
 import { decodeSealedRoomSummary } from "@/lib/ledger/decode-sealed-room";
+import { decodeSealedChatRow } from "@/lib/ledger/decode-chat";
 import { exactKeys, isRecord } from "@/lib/ledger/decode-expense";
+import type { ValidationResult } from "@/lib/expense-money";
 import type { AssignmentRoomSummary } from "@/types/assignment-room";
 import { useAppStore } from "@/stores/app-store";
 import type { AppState } from "@/stores/app-store";
-import { mergeConversation } from "@/stores/app-store-merge";
+import { mergeChatPreview, mergeConversation } from "@/stores/app-store-merge";
 import {
   invalidateChatReconciliation,
   isMalformedHint,
   reconcileChat,
 } from "./chat-reconcile";
-import type { ChatLastMessage, ChatMessage, GroupSnapshot } from "@/types/ledger";
+import type {
+  ChatLastMessage, ChatMessage, ConversationReadWatermark, GroupSnapshot, WireIssue,
+} from "@/types/ledger";
 import { catchUpBootstrap } from "./bootstrap";
 import { handleBlocksChanged } from "./user-blocks";
-import { getAuthGeneration, getSupabase } from "./client";
+import { getAuthGeneration, getSupabase, onAuthGenerationChange } from "./client";
 import { refreshGroup, refreshMyOpenAssignmentRooms } from "./refresh";
+import { refreshLockedLedgers } from "./encrypted-ledger-refresh";
+import { openChatRows } from "./open-sealed-chat";
 import { openListedRoomSummary } from "./sealed-room-summary";
-import { decodeChatMessage } from "@/lib/ledger/decode";
 
 interface LedgerBroadcastPayload {
   group_id: string;
@@ -69,6 +75,16 @@ export function shouldRefreshGroup(
   );
 }
 
+type ChatBroadcastRow = Pick<ChatMessage, "id" | "clientId" | "groupId" | "senderId" | "createdAt" | "erased">;
+
+function sameChatRow(held: ChatMessage, row: ChatBroadcastRow): boolean {
+  return held.id === row.id || held.clientId === row.clientId;
+}
+
+function matchesErasedPreview(prior: ChatLastMessage | null, row: ChatBroadcastRow): boolean {
+  return prior?.erased === true && prior.senderId === row.senderId && prior.createdAt === row.createdAt;
+}
+
 function chatPreview(message: ChatMessage): ChatLastMessage {
   const { senderId, createdAt, sender } = message;
   if (message.erased) return { senderId, createdAt, sender, erased: true, content: null };
@@ -78,56 +94,52 @@ function chatPreview(message: ChatMessage): ChatLastMessage {
   return { senderId, createdAt, sender, erased: false, content: message.content };
 }
 
+function isAfterWatermark(message: ChatMessage, watermark: ConversationReadWatermark | null): boolean {
+  if (watermark === null) return true;
+  if (message.id === watermark.lastReadMessageId) return false;
+  // Compare the database ordering tuple at full timestamp precision.
+  const at = canonicalizeTimestamp(message.createdAt, []);
+  return at.ok && (
+    at.value > watermark.lastReadAt ||
+    (at.value === watermark.lastReadAt && message.id > watermark.lastReadMessageId)
+  );
+}
+
+function senderBlocked(state: AppState, senderId: string): boolean {
+  return state.blockedUsers.some((user) => user.id === senderId);
+}
+
 export function mergeChatBroadcast(
   state: AppState,
   groupId: string,
   message: ChatMessage,
 ): Partial<AppState> {
-  if (state.blockedUsers.some((user) => user.id === message.senderId)) return {};
-  const existingConv = state.conversations[groupId];
-  const isDuplicate =
-    existingConv?.messages.some(
-      (m) => m.id === message.id || m.clientId === message.clientId,
-    ) ?? false;
+  if (message.groupId !== groupId || !Object.hasOwn(state.groups, groupId) || senderBlocked(state, message.senderId)) {
+    return {};
+  }
+  const group = state.groups[groupId];
+  const existing = state.conversations[groupId];
+  const held = existing?.messages.find((row) => sameChatRow(row, message));
+  const prior = group.lastMessage;
+  if (!message.erased && (held?.erased || matchesErasedPreview(prior, message))) return {};
 
-  const patch: Partial<AppState> = {};
-
-  if (isDuplicate || !message.erased) {
-    patch.conversations = {
+  const replacePreview = prior === null || message.createdAt > prior.createdAt || (
+    message.createdAt === prior.createdAt && (!prior.erased || message.erased)
+  );
+  const lastMessage = replacePreview ? mergeChatPreview(prior, chatPreview(message)) : prior;
+  const unread = held === undefined && !message.erased && message.senderId !== state.me?.id
+    && isAfterWatermark(message, existing?.readWatermark ?? null);
+  return {
+    conversations: {
       ...state.conversations,
-      [groupId]: mergeConversation(
-        existingConv,
-        { kind: "broadcast", messages: [message], events: [] },
-        state.me?.id ?? null,
-      ),
-    };
-  }
-
-  const existingGroup = state.groups[groupId];
-  if (existingGroup) {
-    const prior = existingGroup.lastMessage;
-    const replacesPreview =
-      prior === null ||
-      message.createdAt > prior.createdAt ||
-      (message.createdAt === prior.createdAt && (!prior.erased || message.erased));
-    const nextPreview = replacesPreview ? chatPreview(message) : prior;
-
-    const updatedGroup: GroupSnapshot = {
-      ...existingGroup,
-      lastMessage: nextPreview,
-      unreadCount:
-        !isDuplicate && !message.erased && message.senderId !== state.me?.id
-          ? existingGroup.unreadCount + 1
-          : existingGroup.unreadCount,
-    };
-
-    patch.groups = {
+      // Even an unseen tombstone must survive a late live copy or page.
+      [groupId]: mergeConversation(existing, { kind: "broadcast", messages: [message], events: [] }, state.me?.id ?? null),
+    },
+    groups: lastMessage === prior && !unread ? state.groups : {
       ...state.groups,
-      [groupId]: updatedGroup,
-    };
-  }
-
-  return patch;
+      [groupId]: { ...group, lastMessage, unreadCount: group.unreadCount + Number(unread) },
+    },
+  };
 }
 
 function handleLedgerBroadcast(groupId: string, payload: unknown): void {
@@ -144,8 +156,109 @@ export async function parseAssignmentRoomBroadcast(raw: unknown): Promise<Assign
   return decoded.ok ? openListedRoomSummary(decoded.value) : null;
 }
 
+interface UserChatTopic {
+  viewerId: string;
+  isCurrent: () => boolean;
+}
+
 interface ChatSubscription {
   count: number;
+}
+
+interface ChatBroadcastScope extends UserChatTopic {
+  groupId: string;
+  subscription: ChatSubscription;
+}
+
+function hasChatAccess(state: AppState, scope: ChatBroadcastScope): boolean {
+  return scope.isCurrent() && state.me?.id === scope.viewerId
+    && activeChatSubscriptions.get(scope.groupId) === scope.subscription
+    && Object.hasOwn(state.groups, scope.groupId)
+    && state.groups[scope.groupId].members.some((member) => member.userId === scope.viewerId && member.status === "accepted");
+}
+
+function preflightChatBroadcast<Row extends ChatBroadcastRow>(
+  raw: unknown,
+  topic: UserChatTopic,
+  decode: (raw: unknown) => ValidationResult<Row, WireIssue>,
+): { scope: ChatBroadcastScope; row: Row } | null {
+  if (!topic.isCurrent() || !isRecord(raw) || !exactKeys(raw, ["group_id", "message"], [], ["id"]).ok) return null;
+  if (typeof raw.group_id !== "string") return null;
+  const groupId = raw.group_id;
+  const subscription = activeChatSubscriptions.get(groupId);
+  if (subscription === undefined) return null;
+  const scope = { ...topic, groupId, subscription };
+  const state = useAppStore.getState();
+  if (!hasChatAccess(state, scope)) return null;
+
+  const decoded = decode(raw.message);
+  if (!decoded.ok || decoded.value.groupId !== groupId || senderBlocked(state, decoded.value.senderId)) return null;
+  const row = decoded.value;
+  if (!row.erased && (
+    matchesErasedPreview(state.groups[groupId].lastMessage, row) ||
+    state.conversations[groupId]?.messages.some((held) => held.erased && sameChatRow(held, row))
+  )) return null;
+  return { scope, row };
+}
+
+function chatBehind(state: AppState, groupId: string): boolean {
+  const status = state.conversations[groupId]?.reconcile.status;
+  return status === "loading" || status === "error";
+}
+
+function publishChatBroadcast(scope: ChatBroadcastScope, message: ChatMessage): void {
+  const state = useAppStore.getState();
+  if (!hasChatAccess(state, scope) || senderBlocked(state, message.senderId)) return;
+  const { groupId } = scope;
+  const behind = chatBehind(state, groupId);
+  if (behind && !message.erased) {
+    reconcileChat(groupId);
+    return;
+  }
+  const patch = mergeChatBroadcast(state, groupId, message);
+  if (patch.conversations === undefined) return;
+
+  // An out-of-window tombstone retained in the row list must not hide a
+  // gap in the fetched window. Repeats already in the list prove no gap.
+  const conv = state.conversations[groupId];
+  const floor = conv?.messagesComplete ? null : conv?.messageCursor;
+  const gapped = !message.erased && (
+    isMalformedHint(groupId, message.createdAt) || (
+      floor != null && message.createdAt < floor.createdAt && !conv?.messages.some((row) => sameChatRow(row, message))
+    )
+  );
+  state.patch(() => patch);
+  // Live rows never move the read boundary; only a reconcile proves the prefix is gap-free.
+  const incoming = !message.erased && message.senderId !== state.me?.id;
+  if ((behind || gapped || incoming) && hasChatAccess(useAppStore.getState(), scope)) reconcileChat(groupId);
+}
+
+export async function handleSealedUserChatBroadcast(payload: unknown, topic: UserChatTopic): Promise<void> {
+  const prepared = preflightChatBroadcast(payload, topic, decodeSealedChatRow);
+  if (prepared === null) return;
+  const { scope, row } = prepared;
+  if (row.erased) {
+    const { id, clientId, groupId, senderId, createdAt, sender } = row;
+    publishChatBroadcast(scope, { id, clientId, groupId, senderId, createdAt, sender, erased: true, content: null });
+    return;
+  }
+  if (chatBehind(useAppStore.getState(), scope.groupId)) {
+    reconcileChat(scope.groupId);
+    return;
+  }
+
+  // Remember access lost during opening even if membership or the block list
+  // is restored before the Promise returns. A reopened chat has a new token.
+  let accessLost = false;
+  const stop = useAppStore.subscribe((state) => {
+    if (!accessLost && (!hasChatAccess(state, scope) || senderBlocked(state, row.senderId))) accessLost = true;
+  });
+  try {
+    const [opened] = await openChatRows([row]);
+    if (!accessLost && opened !== undefined) publishChatBroadcast(scope, opened);
+  } finally {
+    stop();
+  }
 }
 
 async function handleUserRoomBroadcast(payload: unknown, authGeneration: number): Promise<void> {
@@ -170,6 +283,12 @@ function onUserTopicJoined(): void {
 
 function catchUpMemberships(): void {
   void catchUpBootstrap().catch(() => {});
+}
+
+function refreshLockedInBackground(origin: string): void {
+  void refreshLockedLedgers().catch((error: unknown) =>
+    console.error(`[${origin}] a locked ledger refresh failed:`, error),
+  );
 }
 
 function handleMembershipBroadcast(payload: unknown): void {
@@ -283,7 +402,7 @@ interface JoinPass {
   joinedUser: boolean;
 }
 
-export function startRealtime(): () => void {
+export function startRealtime(onApprovalHint?: ApprovalHint): () => void {
   const channels = new Map<string, RealtimeChannel>();
   let userChannel: RealtimeChannel | null = null;
   let userChannelUserId: string | null = null;
@@ -323,13 +442,21 @@ export function startRealtime(): () => void {
   }
 
   function syncChannels(): void {
+    // realtime-js returns a topic's channel while it is still leaving, and that channel never
+    // rejoins: open nothing until every pending leave has settled.
+    if (pendingLeaves.size > 0) {
+      void Promise.allSettled(pendingLeaves).then(() => {
+        if (!stopped) syncChannels();
+      });
+      return;
+    }
     passes = passes.filter((candidate) => candidate.generation === getAuthGeneration());
     const desiredIds = new Set(useAppStore.getState().groupOrder);
 
     for (const [id, ch] of channels) {
       if (!desiredIds.has(id)) {
         dropGroupFromPasses(id);
-        void getSupabase().removeChannel(ch);
+        void leaveChannel(ch);
         channels.delete(id);
       }
     }
@@ -364,6 +491,9 @@ export function startRealtime(): () => void {
           // coalesced group refresh; never a per-event query burst.
           void refreshGroup(id).catch(() => {});
         })
+        .on("broadcast", { event: "keyring" }, () => {
+          if (getAuthGeneration() === authGeneration) refreshLockedInBackground("keyring");
+        })
         .subscribe((status) => {
           if (getAuthGeneration() !== authGeneration) return;
           handleRecovery(status);
@@ -375,7 +505,7 @@ export function startRealtime(): () => void {
     const meId = useAppStore.getState().me?.id ?? null;
     if (meId !== userChannelUserId) {
       if (userChannel) {
-        void getSupabase().removeChannel(userChannel);
+        void leaveChannel(userChannel);
         userChannel = null;
       }
       userChannelUserId = meId;
@@ -385,14 +515,25 @@ export function startRealtime(): () => void {
         pass.pending.add(token);
         const authGeneration = pass.generation;
         const handleRecovery = onRecovery(catchUpMemberships);
-        userChannel = getSupabase()
-          .channel(`user:${meId}`, { config: { private: true } })
+        const hint: ApprovalHint = (id) => {
+          if (stopped || userChannelUserId !== meId || getAuthGeneration() !== authGeneration) return;
+          onApprovalHint?.(id);
+          if (id !== null) refreshLockedInBackground("device-approval");
+        };
+        const channel = userTopic(meId);
+        const chatTopic: UserChatTopic = {
+          viewerId: meId,
+          isCurrent: () => !stopped && userChannel === channel && getAuthGeneration() === authGeneration,
+        };
+        userChannel = bindDeviceApproval(channel, hint)
           .on("broadcast", { event: "membership" }, ({ payload }) => {
             handleMembershipBroadcast(payload);
           })
-          .on("broadcast", { event: "message" }, ({ payload }) => {
-            handleUserChatBroadcast(payload, authGeneration);
-          })
+          .on("broadcast", { event: "sealed_message" }, ({ payload }) =>
+            handleSealedUserChatBroadcast(payload, chatTopic).catch((error: unknown) =>
+              console.error("[chat] a sealed chat broadcast could not be applied:", error),
+            ),
+          )
           .on("broadcast", { event: "assignment_room" }, ({ payload }) =>
             handleUserRoomBroadcast(payload, authGeneration).catch((error: unknown) =>
               console.error("[assignment-room] a broadcast could not be applied:", error),
@@ -401,10 +542,16 @@ export function startRealtime(): () => void {
           .on("broadcast", { event: "blocks_changed" }, () => {
             handleBlocksChanged();
           })
+          .on("broadcast", { event: "keyring" }, () => {
+            if (getAuthGeneration() === authGeneration) refreshLockedInBackground("keyring");
+          })
           .subscribe((status) => {
             if (getAuthGeneration() !== authGeneration) return;
             if (status === "SUBSCRIBED") {
-              if (!userTopicSubscribed) onUserTopicJoined();
+              if (!userTopicSubscribed) {
+                onUserTopicJoined();
+                hint(null);
+              }
             } else {
               userTopicSubscribed = false;
             }
@@ -429,22 +576,44 @@ export function startRealtime(): () => void {
     }
   });
 
+  function closeChannels(): Promise<unknown> {
+    passes = [];
+    userTopicSubscribed = false;
+    const removals = [...(userChannel ? [userChannel] : []), ...channels.values()].map(
+      (channel) => leaveChannel(channel),
+    );
+    userChannel = null;
+    userChannelUserId = null;
+    channels.clear();
+    return Promise.allSettled(removals);
+  }
+
+  // Handlers capture the generation they were bound under, so a generation
+  // change rebinds every topic. The topic is opened again only after the old
+  // channel left: reopening it earlier would hand back the leaving channel.
+  const stopRebinding = onAuthGenerationChange(() => {
+    void closeChannels().then(() => {
+      if (!stopped) syncChannels();
+    });
+  });
+
+  const onChannelLeft = (left: RealtimeChannel): void => {
+    if (stopped || left !== userChannel) return;
+    userChannel = null;
+    userChannelUserId = null;
+    userTopicSubscribed = false;
+    syncChannels();
+  };
+  channelLeftListeners.add(onChannelLeft);
+
   syncChannels();
 
   return () => {
     stopped = true;
-    passes = [];
+    stopRebinding();
+    channelLeftListeners.delete(onChannelLeft);
     unsubscribe();
-    userTopicSubscribed = false;
-    if (userChannel) {
-      void getSupabase().removeChannel(userChannel);
-    }
-    userChannel = null;
-    userChannelUserId = null;
-    for (const ch of channels.values()) {
-      void getSupabase().removeChannel(ch);
-    }
-    channels.clear();
+    void closeChannels();
   };
 }
 
@@ -479,43 +648,4 @@ export function subscribeChat(groupId: string): () => void {
     activeChatSubscriptions.delete(groupId);
     invalidateChatReconciliation(groupId);
   };
-}
-
-interface UserChatBroadcastPayload {
-  group_id: string;
-  message: unknown;
-}
-
-function parseUserChatBroadcast(raw: unknown): UserChatBroadcastPayload | null {
-  if (!isRecord(raw)) return null;
-  if (!exactKeys(raw, ["group_id", "message"], [], ["id"]).ok) return null;
-  if (typeof raw.group_id !== "string") return null;
-  return { group_id: raw.group_id, message: raw.message };
-}
-
-function handleUserChatBroadcast(payload: unknown, authGeneration: number): void {
-  if (getAuthGeneration() !== authGeneration) return;
-  const parsed = parseUserChatBroadcast(payload);
-  if (parsed === null || !useAppStore.getState().groups[parsed.group_id]) return;
-  if (!activeChatSubscriptions.has(parsed.group_id)) return;
-  const decoded = decodeChatMessage(parsed.message);
-  if (!decoded.ok) return;
-  const message = decoded.value;
-
-  const reconcileStatus =
-    useAppStore.getState().conversations[parsed.group_id]?.reconcile.status;
-  if (reconcileStatus === "loading" || reconcileStatus === "error") {
-    reconcileChat(parsed.group_id);
-    return;
-  }
-
-  // A row older than everything we hold proves a gap the live stream cannot
-  // fill, so schedule one coalesced reconciliation instead of a query burst.
-  const gapped = !message.erased && isMalformedHint(parsed.group_id, message.createdAt);
-
-  useAppStore
-    .getState()
-    .patch((state) => mergeChatBroadcast(state, parsed.group_id, message));
-
-  if (gapped) reconcileChat(parsed.group_id);
 }

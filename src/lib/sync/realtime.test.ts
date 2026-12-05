@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { CHAT_CT_MIN_BYTES } from "@/lib/e2ee/chat-message";
+import type { SealedChatLive, SealedChatTombstone } from "@/lib/ledger/decode-chat";
 import { useAppStore } from "@/stores/app-store";
 import { useKeyStore } from "@/stores/key-store";
 import type { Database } from "@/types/database";
@@ -64,6 +66,11 @@ vi.mock("./client", () => ({
     return () => authState.listeners.delete(listener);
   },
 }));
+
+function advanceAuth(): void {
+  authState.generation += 1;
+  for (const listener of authState.listeners) listener(authState.generation);
+}
 
 vi.mock("./refresh", () => ({
   loadConversation: vi.fn(async () => null),
@@ -375,6 +382,109 @@ describe("mergeChatBroadcast", () => {
     expect(patch.groups?.[CHAT_GROUP]?.lastMessage?.erased).toBe(true);
   });
 
+  it("does not move the preview backward or bump unread for an out-of-window erasure", () => {
+    const window = [
+      { ...incomingMessage, id: "m-2", clientId: "c-2", createdAt: "2026-09-05T12:00:00.000000Z" },
+      { ...incomingMessage, id: "m-3", clientId: "c-3", createdAt: "2026-09-05T13:00:00.000Z" },
+    ];
+    useAppStore.setState({
+      me: meUser,
+      groups: {
+        [CHAT_GROUP]: {
+          ...baseSnapshot,
+          unreadCount: 4,
+          lastMessage: {
+            content: "última mensagem",
+            erased: false,
+            senderId: CHAT_SENDER,
+            createdAt: "2026-09-06T12:00:00.000Z",
+            sender: incomingMessage.sender,
+          },
+        },
+      },
+      conversations: {
+        [CHAT_GROUP]: {
+          messages: window,
+          events: [],
+          messageCursor: { createdAt: "2026-09-05T12:00:00.000000Z", id: "m-2" },
+          messagesComplete: false,
+          eventCursor: null,
+          eventsComplete: true,
+          readWatermark: null,
+          reconcile: { status: "ready", readableThroughMessageId: null },
+        },
+      },
+    });
+
+    const erasure: ChatMessage = {
+      ...incomingMessage,
+      content: null,
+      erased: true,
+      createdAt: "2026-09-04T12:00:00.000Z",
+    };
+    const patch = mergeChatBroadcast(useAppStore.getState(), CHAT_GROUP, erasure);
+
+    expect(patch.conversations?.[CHAT_GROUP]?.messages).toEqual([erasure, ...window]);
+    expect(patch.conversations?.[CHAT_GROUP]?.messageCursor).toEqual({ createdAt: window[0].createdAt, id: "m-2" });
+    expect(patch.conversations?.[CHAT_GROUP]?.messagesComplete).toBe(false);
+    expect(patch.groups?.[CHAT_GROUP]?.unreadCount).toBe(4);
+    expect(patch.groups?.[CHAT_GROUP]?.lastMessage?.content).toBe(
+      "última mensagem",
+    );
+    expect(patch.groups?.[CHAT_GROUP]?.lastMessage?.erased).toBe(false);
+  });
+
+  it("keeps an erased preview against an equal-timestamp cleartext copy", () => {
+    useAppStore.setState({
+      me: meUser,
+      groups: {
+        [CHAT_GROUP]: {
+          ...baseSnapshot,
+          unreadCount: 0,
+          lastMessage: {
+            content: null,
+            erased: true,
+            senderId: CHAT_SENDER,
+            createdAt: "2026-09-05T12:00:00.000000Z",
+            sender: incomingMessage.sender,
+          },
+        },
+      },
+      conversations: {},
+    });
+
+    const patch = mergeChatBroadcast(
+      useAppStore.getState(),
+      CHAT_GROUP,
+      incomingMessage,
+    );
+
+    expect(patch).toEqual({});
+    expect(useAppStore.getState().groups[CHAT_GROUP]?.lastMessage?.erased).toBe(true);
+  });
+
+  it("preserves the read watermark and does not count a replay behind it", () => {
+    const watermark = { lastReadMessageId: uuid(102), lastReadAt: incomingMessage.createdAt };
+    useAppStore.setState({
+      me: meUser,
+      groups: { [CHAT_GROUP]: { ...baseSnapshot, unreadCount: 2 } },
+      conversations: {
+        [CHAT_GROUP]: {
+          messages: [], events: [], messageCursor: null, messagesComplete: true,
+          eventCursor: null, eventsComplete: true, readWatermark: watermark,
+          reconcile: { status: "ready", readableThroughMessageId: null },
+        },
+      },
+    });
+
+    const state = useAppStore.getState();
+    const replay = mergeChatBroadcast(state, CHAT_GROUP, incomingMessage);
+    expect(replay.groups?.[CHAT_GROUP]?.unreadCount).toBe(2);
+    expect(replay.conversations?.[CHAT_GROUP]?.readWatermark).toBe(watermark);
+    const newer = mergeChatBroadcast(state, CHAT_GROUP, { ...incomingMessage, id: uuid(103) });
+    expect(newer.groups?.[CHAT_GROUP]?.unreadCount).toBe(3);
+  });
+
   it("dedupes message by id", () => {
     useAppStore.setState({
       me: meUser,
@@ -458,6 +568,45 @@ function isDisconnecting(): boolean {
   if (disconnectingChecks === 0) return false;
   disconnectingChecks -= 1;
   return true;
+}
+
+function holdLeaves(): () => void {
+  const openByTopic = new Map<string, FakeChannel>();
+  const heldLeaves: Array<() => void> = [];
+  let holding = true;
+  vi.mocked(getSupabase).mockImplementation(
+    () =>
+      ({
+        channel: (topic: string, config?: unknown) => {
+          const existing = openByTopic.get(topic);
+          if (existing) return existing;
+          const channel = new FakeChannel(topic, config);
+          createdChannels.push(channel);
+          openByTopic.set(topic, channel);
+          return channel;
+        },
+        removeChannel: (channel: FakeChannel) => {
+          removedChannels.push(channel);
+          const leave = () => {
+            openByTopic.delete(channel.topic);
+            channel.emitStatus("CLOSED");
+            return "ok";
+          };
+          if (!holding) return Promise.resolve(leave());
+          const { promise, resolve } = Promise.withResolvers<string>();
+          heldLeaves.push(() => resolve(leave()));
+          return promise;
+        },
+        realtime: { isDisconnecting },
+      }) as unknown as SupabaseClient<Database>,
+  );
+  return () => {
+    holding = false;
+    const released = heldLeaves.splice(0);
+    for (const release of released) release();
+    // Only leaves released here open the close window; teardown leaves must not leak one into the next test.
+    if (released.length > 0 && openByTopic.size === 0) disconnectingChecks = 3;
+  };
 }
 
 describe("parseMembershipPayload", () => {
@@ -571,6 +720,29 @@ describe("startRealtime", () => {
     expect(channel.listeners.has("membership")).toBe(true);
   });
 
+  it("sends a valid hint on the shell's channel to the inbox and the locked-ledger refresh, and malformed or disposed ones nowhere", () => {
+    useAppStore.setState({ me: meUser });
+    const hint = vi.fn();
+    const id = "11111111-1111-4111-8111-111111111111";
+    stop = startRealtime(hint);
+    const channel = userChannel(meUser.id);
+    expect(createdChannels).toEqual([channel]);
+    channel.emitStatus("SUBSCRIBED");
+    channel.emit("device_approval", { request_id: id });
+    channel.emit("device_approval", { request_id: "invalid" });
+    channel.emit("device_approval", { request_id: id, group_id: "group-1" });
+    channel.emitStatus("CHANNEL_ERROR");
+    channel.emitStatus("SUBSCRIBED");
+    expect(hint.mock.calls).toEqual([[null], [id], [null]]);
+    expect(refreshLockedLedgers).toHaveBeenCalledOnce();
+
+    stop();
+    stop = null;
+    channel.emit("device_approval", { request_id: id });
+    expect(hint).toHaveBeenCalledTimes(3);
+    expect(refreshLockedLedgers).toHaveBeenCalledOnce();
+  });
+
   it("opens no user channel before sign-in and opens it when me appears", () => {
     stop = startRealtime();
     expect(createdChannels).toStrictEqual([]);
@@ -623,6 +795,57 @@ describe("startRealtime", () => {
     channel.emit("membership", null);
 
     expect(bootstrapReads()).toBe(0);
+  });
+
+  it("refreshes locked ledgers once per keyring announcement from a group or the user topic", () => {
+    useAppStore.setState({ me: meUser, groupOrder: ["group-1"] });
+    stop = startRealtime();
+
+    groupChannel("group-1").emit("keyring", { group_id: "group-1" });
+    userChannel(meUser.id).emit("keyring", { group_id: "group-7" });
+
+    expect(refreshLockedLedgers).toHaveBeenCalledTimes(2);
+    expect(refreshGroup).not.toHaveBeenCalled();
+  });
+
+  it("rebinds both topics after an auth change, even for the same account and groups", async () => {
+    useAppStore.setState({ me: meUser, groupOrder: ["group-1"] });
+    const hint = vi.fn();
+    const id = "11111111-1111-4111-8111-111111111111";
+    stop = startRealtime(hint);
+    const [oldGroup, oldUser] = createdChannels;
+
+    advanceAuth();
+    expect(removedChannels).toEqual([oldUser, oldGroup]);
+    await vi.waitFor(() => expect(createdChannels).toHaveLength(4));
+    const [, , freshGroup, freshUser] = createdChannels;
+    expect([freshGroup.topic, freshUser.topic]).toEqual(["group:group-1", `user:${meUser.id}`]);
+
+    oldUser.emit("device_approval", { request_id: id });
+    oldUser.emit("keyring", { group_id: "group-1" });
+    oldGroup.emit("keyring", { group_id: "group-1" });
+    expect(hint).not.toHaveBeenCalled();
+    expect(refreshLockedLedgers).not.toHaveBeenCalled();
+
+    freshUser.emit("device_approval", { request_id: id });
+    freshGroup.emit("keyring", { group_id: "group-1" });
+    expect(hint).toHaveBeenCalledExactlyOnceWith(id);
+    expect(refreshLockedLedgers).toHaveBeenCalledTimes(2);
+  });
+
+  it("routes a mixed device and keyring burst to the locked-ledger refresh and the hint channel", () => {
+    const hint = vi.fn();
+    const id = "11111111-1111-4111-8111-111111111111";
+    useAppStore.setState({ me: meUser, groupOrder: ["group-1"] });
+    stop = startRealtime(hint);
+
+    groupChannel("group-1").emit("keyring", { group_id: "group-1" });
+    userChannel(meUser.id).emit("device_approval", { request_id: id });
+    userChannel(meUser.id).emit("keyring", { group_id: "group-1" });
+    userChannel(meUser.id).emit("device_approval", { request_id: id });
+
+    expect(hint.mock.calls).toEqual([[id], [id]]);
+    expect(refreshLockedLedgers).toHaveBeenCalledTimes(4);
   });
 
   it("catches up a first join through its pass and refreshes a group once per recovery", () => {
@@ -812,6 +1035,113 @@ describe("startRealtime", () => {
     expect(removedChannels).toStrictEqual([channel]);
   });
 
+  it("reopens the user topic only after the stopped channel has left", async () => {
+    useAppStore.setState({ me: meUser });
+    const releaseLeaves = holdLeaves();
+
+    try {
+      stop = startRealtime();
+      const leaving = userChannel(meUser.id);
+      stop();
+      stop = null;
+      expect(removedChannels).toStrictEqual([leaving]);
+
+      stop = startRealtime();
+      expect(createdChannels).toHaveLength(1);
+
+      releaseLeaves();
+      await vi.waitFor(() => expect(createdChannels).toHaveLength(2));
+      const reopened = createdChannels[1];
+      expect(reopened).not.toBe(leaving);
+      expect(reopened.topic).toBe(`user:${meUser.id}`);
+      expect(reopened.subscribed).toBe(true);
+    } finally {
+      releaseLeaves();
+    }
+  });
+
+  it("opens the device-approval topic only after the stopped user channel has left", async () => {
+    useAppStore.setState({ me: meUser });
+    const visibility = Object.assign(new EventTarget(), { visibilityState: "visible" });
+    vi.stubGlobal("document", visibility);
+    const releaseLeaves = holdLeaves();
+    try {
+      stop = startRealtime();
+      const leaving = userChannel(meUser.id);
+      stop();
+      stop = null;
+
+      const hint = vi.fn();
+      const id = "11111111-1111-4111-8111-111111111111";
+      const unsubscribe = subscribeDeviceApproval(meUser.id, hint);
+      expect(createdChannels).toHaveLength(1);
+
+      releaseLeaves();
+      await vi.waitFor(() => expect(createdChannels).toHaveLength(2));
+      const reopened = createdChannels[1];
+      expect(reopened).not.toBe(leaving);
+      reopened.emitStatus("SUBSCRIBED");
+      reopened.emit("device_approval", { request_id: id });
+      expect(hint).toHaveBeenLastCalledWith(id);
+
+      unsubscribe();
+    } finally {
+      releaseLeaves();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("reopens device approval after another owner removes the shared user channel it joined", async () => {
+    useAppStore.setState({ me: meUser });
+    const visibility = Object.assign(new EventTarget(), { visibilityState: "visible" });
+    vi.stubGlobal("document", visibility);
+    const releaseLeaves = holdLeaves();
+    try {
+      stop = startRealtime();
+      const hint = vi.fn();
+      const id = "11111111-1111-4111-8111-111111111111";
+      const unsubscribe = subscribeDeviceApproval(meUser.id, hint);
+      expect(createdChannels).toHaveLength(1);
+      stop();
+      stop = null;
+
+      releaseLeaves();
+      await vi.waitFor(() => expect(createdChannels).toHaveLength(2));
+      const reopened = createdChannels[1];
+      expect(reopened.topic).toBe(`user:${meUser.id}`);
+      expect(reopened.subscribedWhileClosing).toBe(false);
+      reopened.emitStatus("SUBSCRIBED");
+      reopened.emit("device_approval", { request_id: id });
+      expect(hint.mock.calls).toEqual([[null], [id]]);
+
+      unsubscribe();
+    } finally {
+      releaseLeaves();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("reopens the user topic after the device-approval owner removes the shared channel", async () => {
+    useAppStore.setState({ me: meUser });
+    const visibility = Object.assign(new EventTarget(), { visibilityState: "visible" });
+    vi.stubGlobal("document", visibility);
+    const releaseLeaves = holdLeaves();
+    try {
+      const unsubscribe = subscribeDeviceApproval(meUser.id, vi.fn());
+      stop = startRealtime();
+      expect(createdChannels).toHaveLength(1);
+
+      unsubscribe();
+      releaseLeaves();
+      await vi.waitFor(() => expect(createdChannels).toHaveLength(2));
+      expect(createdChannels[1].topic).toBe(`user:${meUser.id}`);
+      expect(createdChannels[1].subscribedWhileClosing).toBe(false);
+    } finally {
+      releaseLeaves();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("catches up when the user channel recovers after a drop", () => {
     useAppStore.setState({ me: meUser });
     stop = startRealtime();
@@ -842,8 +1172,19 @@ describe("startRealtime", () => {
       expenseId: null,
     };
 
+    const CHAT_EVENT = "sealed_message";
+    const INACTIVE_CHAT_EVENT = "message";
     const { id, clientId, groupId, senderId, createdAt, sender } = incomingMessage;
     const chatIdentity = { id, clientId, groupId, senderId, createdAt, sender };
+    const sealedRow: SealedChatLive = {
+      ...chatIdentity, erased: false, epoch: 1, senderGeneration: 1,
+      ct: "\\x" + "00".repeat(CHAT_CT_MIN_BYTES), commitment: "\\x" + "00".repeat(32),
+      signature: "\\x" + "00".repeat(64),
+    };
+    const sealedErasure: SealedChatTombstone = {
+      ...chatIdentity, erased: true, epoch: null, senderGeneration: null,
+      ct: null, commitment: null, signature: null,
+    };
     const verifiedRow: ChatViewRow = {
       ...chatIdentity, erased: false, content: "E aí pessoal!",
       evidence: {
@@ -857,6 +1198,20 @@ describe("startRealtime", () => {
       openMock.mockReset().mockResolvedValue([verifiedRow]);
       vi.mocked(openListedRoomSummary).mockClear();
     });
+
+    function emitChat(channel: FakeChannel, payload: unknown): Promise<void> {
+      const listener = channel.listeners.get(CHAT_EVENT)?.[0];
+      if (!listener) throw new Error(`missing ${CHAT_EVENT} listener`);
+      return Promise.resolve(listener({ payload }));
+    }
+
+    function chatPayload(overrides: { groupId?: string; message?: unknown } = {}): Record<string, unknown> {
+      return {
+        group_id: overrides.groupId ?? incomingMessage.groupId,
+        message: overrides.message ?? sealedRow,
+        id: "transport-1",
+      };
+    }
 
     let chatSubscriptions: Array<() => void> = [];
 
@@ -907,6 +1262,88 @@ describe("startRealtime", () => {
       });
       stop = startRealtime();
     }
+
+    it("patches the conversation from a user-topic chat message", async () => {
+      seedGroup();
+      openChat(CHAT_GROUP);
+      expect(reconcileChat).toHaveBeenCalledExactlyOnceWith(CHAT_GROUP);
+      joinUserTopic();
+      expect(reconcileChat).toHaveBeenCalledTimes(2);
+      expect(reconcileChat).toHaveBeenLastCalledWith(CHAT_GROUP);
+
+      const channel = userChannel(meUser.id);
+      expect(channel.listeners.has(CHAT_EVENT)).toBe(true);
+      expect(channel.listeners.has(INACTIVE_CHAT_EVENT)).toBe(false);
+      expect(groupChannel(CHAT_GROUP).listeners.has(CHAT_EVENT)).toBe(false);
+      channel.emit(INACTIVE_CHAT_EVENT, chatPayload({ message: incomingMessage }));
+      expect(useAppStore.getState().conversations).toEqual({});
+      await emitChat(channel, chatPayload());
+
+      const state = useAppStore.getState();
+      expect(state.conversations[CHAT_GROUP]?.messages).toEqual([expect.objectContaining(incomingMessage)]);
+      expect(state.groups[CHAT_GROUP]?.unreadCount).toBe(1);
+      expect(state.groups[CHAT_GROUP]?.lastMessage).toEqual({
+        content: "E aí pessoal!",
+        erased: false,
+        senderId: CHAT_SENDER,
+        createdAt: "2026-09-05T12:00:00.000000Z",
+        sender: incomingMessage.sender,
+      });
+      expect(refreshGroup).not.toHaveBeenCalled();
+      expect(reconcileChat).toHaveBeenCalledTimes(3);
+    });
+
+    it("merges a repeated message once", async () => {
+      seedGroup();
+      openChat(CHAT_GROUP);
+      joinUserTopic();
+      const channel = userChannel(meUser.id);
+
+      await emitChat(channel, chatPayload());
+      await emitChat(channel, chatPayload());
+
+      const state = useAppStore.getState();
+      expect(state.conversations[CHAT_GROUP]?.messages).toHaveLength(1);
+      expect(state.groups[CHAT_GROUP]?.unreadCount).toBe(1);
+    });
+
+    it("does not reconcile an out-of-window erasure broadcast", async () => {
+      seedGroup();
+      openChat(CHAT_GROUP);
+      joinUserTopic();
+      useAppStore.setState({
+        conversations: {
+          [CHAT_GROUP]: {
+            messages: [
+              { ...incomingMessage, id: "m-2", clientId: "c-2", createdAt: "2026-09-05T12:00:00.000000Z" },
+            ],
+            events: [],
+            messageCursor: null,
+            messagesComplete: false,
+            eventCursor: null,
+            eventsComplete: true,
+            readWatermark: null,
+            reconcile: { status: "ready", readableThroughMessageId: null },
+          },
+        },
+      });
+
+      await emitChat(
+        userChannel(meUser.id),
+        chatPayload({
+          message: {
+            ...sealedErasure,
+            id: uuid(100),
+            clientId: uuid(200),
+            createdAt: "2026-09-04T12:00:00.000000Z",
+          },
+        }),
+      );
+
+      expect(reconcileChat).toHaveBeenCalledTimes(2);
+      expect(useAppStore.getState().conversations[CHAT_GROUP]?.messages[0]?.erased).toBe(true);
+      expect(openMock).not.toHaveBeenCalled();
+    });
 
     it("patches the store from a user-topic room summary, tolerating the transport id", async () => {
       seedGroup();
