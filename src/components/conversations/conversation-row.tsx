@@ -1,9 +1,14 @@
 import Link from "next/link";
 import { Money } from "@/components/shared/money";
+import { MONEY_READ_LABEL, MoneyReadState, type PendingMoneyRead } from "@/components/shared/money-read-state";
 import { UserAvatar } from "@/components/shared/user-avatar";
 import { GroupAvatar } from "@/components/shared/group-avatar";
 import { formatBRL } from "@/lib/currency";
 import type { ConversationRowData } from "@/lib/conversations";
+import { LOCKED_GROUP_TITLE, LockedGroupNotice } from "@/components/keys/locked-group-notice";
+import { selectMoneyRead } from "@/stores/app-selectors";
+import { useAppStore } from "@/stores/app-store";
+import { useKeyStore } from "@/stores/key-store";
 
 function formatConversationTime(isoDate: string): string {
   const date = new Date(isoDate);
@@ -21,21 +26,37 @@ function formatConversationTime(isoDate: string): string {
   return date.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
 }
 
-function balanceLabel(row: ConversationRowData): string {
-  if (row.netCents < 0) return `você deve ${formatBRL(Math.abs(row.netCents))}`;
-  if (row.netCents > 0) return `${row.kind === "dm" ? "te deve" : "te devem"} ${formatBRL(row.netCents)}`;
+function balanceLabel(kind: ConversationRowData["kind"], netCents: number): string {
+  if (netCents < 0) return `você deve ${formatBRL(Math.abs(netCents))}`;
+  if (netCents > 0) return `${kind === "dm" ? "te deve" : "te devem"} ${formatBRL(netCents)}`;
   return "em dia";
 }
 
-export function ConversationRow({ row }: { row: ConversationRowData }) {
+export function ConversationRow({
+  row,
+  showArchiveWarning,
+}: {
+  row: ConversationRowData;
+  showArchiveWarning: boolean;
+}) {
+  const locked = useKeyStore((state) => state.lockedGroupIds.includes(row.groupId));
+  const moneyRead = useAppStore((state) => selectMoneyRead(state, row.groupId));
+  const pendingMoneyRead: PendingMoneyRead = moneyRead === "ready" ? "loading" : moneyRead;
+  const moneyLabel = locked
+    ? LOCKED_GROUP_TITLE
+    : row.netCents === null
+      ? MONEY_READ_LABEL[pendingMoneyRead]
+      : balanceLabel(row.kind, row.netCents);
+  const archiveWarning = showArchiveWarning && !locked ? "Arquivada com saldo" : null;
   const preview = row.statusLine ?? row.preview ?? "Sem mensagens";
-  const showEmptyPreview = row.statusLine === null && (row.preview === null || row.preview === "Sem mensagens");
+  const showEmptyPreview =
+    archiveWarning === null && row.statusLine === null && (row.preview === null || row.preview === "Sem mensagens");
   const unreadLabel = `${row.unreadCount} mensagens não lidas`;
 
   return (
     <Link
       href={row.href}
-      aria-label={`${row.title}, ${balanceLabel(row)}, ${row.unreadCount} não lidas`}
+      aria-label={`${row.title}, ${moneyLabel}${archiveWarning === null ? "" : `, ${archiveWarning}`}, ${row.unreadCount} não lidas`}
       data-testid={`conversation-row-${row.kind}`}
       className="flex min-h-16 min-w-0 items-center gap-3 rounded-2xl px-3 py-2.5 outline-none transition-colors hover:bg-muted/40 focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-ring motion-safe:active:scale-[0.98]"
     >
@@ -55,16 +76,25 @@ export function ConversationRow({ row }: { row: ConversationRowData }) {
         </span>
         <span className="mt-0.5 flex min-w-0 items-center gap-1.5">
           <span
+            title={archiveWarning ?? undefined}
             className={`min-w-0 flex-1 truncate text-sm text-muted-foreground ${showEmptyPreview ? "italic" : ""}`}
           >
-            {row.kind === "dm" && row.previewIsMine && row.statusLine === null && "Você: "}
-            {row.kind === "group" && row.speaker && `${row.previewIsMine ? "Você" : row.speaker.name.split(" ")[0]}: `}
-            {preview}
+            {archiveWarning ?? (
+              <>
+                {row.kind === "dm" && row.previewIsMine && row.statusLine === null && "Você: "}
+                {row.kind === "group" && row.speaker && `${row.previewIsMine ? "Você" : row.speaker.name.split(" ")[0]}: `}
+                {preview}
+              </>
+            )}
           </span>
         </span>
       </span>
       <span className="flex shrink-0 flex-col items-end gap-1">
-        {row.netCents !== 0 && <Money cents={row.netCents} signed size="sm" tone={row.netCents > 0 ? "positive" : "negative"} />}
+        {locked && <LockedGroupNotice variant="row" />}
+        {!locked && row.netCents === null && <MoneyReadState status={pendingMoneyRead} variant="inline" />}
+        {!locked && row.netCents !== null && row.netCents !== 0 && (
+          <Money cents={row.netCents} signed size="sm" tone={row.netCents > 0 ? "positive" : "negative"} />
+        )}
         {row.unreadCount > 0 && (
           <span
             aria-label={unreadLabel}

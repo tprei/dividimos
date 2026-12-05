@@ -6,7 +6,6 @@ import type { ExpenseListState } from "./app-store";
 import type { LedgerErrorCode } from "@/lib/sync/errors";
 import type { ResourceReadState } from "./app-store";
 import type { AppState, MyDebts } from "./app-store";
-import { isGroupArchived } from "@/lib/group-lifecycle";
 
 const LEDGER_LOADING: LedgerReadStatus = { kind: "loading" };
 
@@ -601,6 +600,7 @@ export function selectMyExpenseRows(state: AppState): MyExpenseRow[] {
 
 interface ConversationRowEntry {
   snapshot: GroupSnapshot;
+  moneyReady: boolean;
   row: ConversationRowData | null;
 }
 
@@ -619,6 +619,7 @@ const EMPTY_CONVERSATION_SECTIONS: ConversationListSections = {
 interface ConversationSectionsCache {
   meId: string | null;
   groupOrder: string[];
+  ledgerRead: Record<string, LedgerReadStatus>;
   entries: Map<string, ConversationRowEntry>;
   sections: ConversationListSections;
 }
@@ -627,9 +628,9 @@ let conversationSectionsCache: ConversationSectionsCache | null = null;
 
 /**
  * Conversation rows split by the group's archive state, in group order. Rows
- * are cached per group snapshot, so a refresh of one conversation rebuilds
- * only that row and a write that touches no snapshot at all keeps the whole
- * section identities.
+ * are cached per group snapshot and money readiness, so a refresh of one
+ * conversation rebuilds only that row and a write that touches neither keeps
+ * the whole section identities.
  */
 export function selectConversationListSections(
   state: AppState,
@@ -640,6 +641,7 @@ export function selectConversationListSections(
   if (
     cache !== null &&
     cache.meId === meId &&
+    cache.ledgerRead === state.ledgerRead &&
     cache.groupOrder.length === state.groupOrder.length &&
     cache.groupOrder.every((groupId, index) => {
       if (groupId !== state.groupOrder[index]) return false;
@@ -658,13 +660,14 @@ export function selectConversationListSections(
     if (snapshot === undefined) continue;
     const reusable =
       cache !== null && cache.meId === meId ? cache.entries.get(groupId) : undefined;
+    const moneyReady = selectMoneyRead(state, groupId) === "ready";
     const entry =
-      reusable && reusable.snapshot === snapshot
+      reusable && reusable.snapshot === snapshot && reusable.moneyReady === moneyReady
         ? reusable
-        : { snapshot, row: conversationRow(snapshot, meId) };
+        : { snapshot, moneyReady, row: conversationRow(snapshot, meId, moneyReady) };
     entries.set(groupId, entry);
     if (entry.row === null) continue;
-    if (isGroupArchived(snapshot)) {
+    if (selectGroupDisplayedArchived(state, snapshot)) {
       archived.push(entry.row);
       if (entry.row.unreadCount > 0) archivedUnreadCount += 1;
     } else {
@@ -687,6 +690,7 @@ export function selectConversationListSections(
   conversationSectionsCache = {
     meId,
     groupOrder: state.groupOrder,
+    ledgerRead: state.ledgerRead,
     entries,
     sections,
   };
