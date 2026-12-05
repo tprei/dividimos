@@ -3,7 +3,7 @@ import type {
   NotificationCategory,
   NotificationPreferences,
 } from "@/types";
-import type { GroupProfileWire } from "@/lib/e2ee/group-profile";
+import type { GroupProfileV1, GroupProfileWire } from "@/lib/e2ee/group-profile";
 import type { LedgerErrorCode } from "@/lib/sync/errors";
 import type { AssignmentRoomAccess } from "@/types/assignment-room";
 import type { SealedRoomSummary } from "@/lib/ledger/decode-sealed-room";
@@ -289,10 +289,7 @@ export interface GroupGuest {
   expenseId: string;
 }
 
-export type GroupAvatar =
-  | { kind: "initials" }
-  | { kind: "emoji"; emoji: string }
-  | { kind: "photo"; photoId: string };
+export type GroupAvatar = GroupProfileV1["avatar"];
 
 export type GroupSpendingRow =
   | {

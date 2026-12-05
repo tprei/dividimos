@@ -25,7 +25,7 @@ const AVATAR_EMOJI = [
 ] satisfies ReadonlyArray<{ emoji: GroupAvatarEmoji; label: string }>;
 type Selection =
   | { kind: "initials" }
-  | { kind: "emoji"; emoji: string }
+  | { kind: "emoji"; emoji: GroupAvatarEmoji }
   | { kind: "photo"; file: File | null; previewUrl: string; photoId: string | null };
 function selectionFromAvatar(avatar: GroupAvatarData | undefined): Selection {
   if (avatar?.kind === "emoji") return avatar;
