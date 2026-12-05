@@ -1,14 +1,10 @@
 import type { SeededUser } from "../e2e/seed-helper";
 import { formatBRL } from "../src/lib/currency";
 import { type EpisodePlan, factsAfter, planEpisode, type WalkAction } from "../src/lib/ledger/walk";
-import { ledgerActionId } from "../src/test/walk-driver";
-import { JOURNEY_GROUP_PREFIX, type Troupe } from "./bots";
+import { EncryptedWalkRun, ledgerActionId } from "../src/test/walk-driver";
+import { archiveBotGroup, createBotGroup, verifyActors } from "./actors";
+import { JOURNEY_GROUP_PREFIX, journeyCreator, type Troupe } from "./bots";
 import { firstName, note } from "./diary";
-import { decodeGroupSnapshot } from "../src/lib/ledger/decode";
-import { transfersFromBalances } from "../src/lib/ledger/transfers";
-import type { LedgerFact } from "../src/lib/ledger/model";
-import { compareToModel, WalkRun } from "../src/test/walk-driver";
-import { replayTrip } from "./trips";
 
 export const JOURNEY_MEMBER_COUNT = 4;
 export const JOURNEY_STEPS = 8;
@@ -18,12 +14,6 @@ export interface Journey {
   groupName: string;
   members: SeededUser[];
   plan: EpisodePlan;
-  /**
-   * The group's facts before this episode. Balances net to zero by then, but
-   * pair-level debts from earlier episodes need not, so the model has to hold
-   * the history to stay comparable.
-   */
-  history: LedgerFact[];
 }
 
 export function journeyUuid(groupId: string, seed: number, key: string): string {
@@ -63,22 +53,17 @@ function describeAction(
   }
 }
 
-/**
- * Takes the whole journey in one pass, checking production against the model
- * after every write. An episode is self-contained, so there is nothing to
- * resume: a run that dies leaves a balance the next run clears before setting
- * off.
- */
 export async function runJourney(
   troupe: Troupe,
   journey: Journey,
   diaryNotes = 2,
 ): Promise<number> {
   const memberIds = journey.members.map((member) => member.id);
-  const run = new WalkRun({
+  const actors = await Promise.all(memberIds.map(troupe.actorFor));
+  const run = new EncryptedWalkRun({
     groupId: journey.groupId,
     memberIds,
-    clientFor: (member) => troupe.seed.authenticateAs(memberIds[member]),
+    actorFor: (member) => actors[member],
     uuidFor: (key) => journeyUuid(journey.groupId, journey.plan.seed, key),
     occurredOn: new Date().toISOString().slice(0, 10),
   });
@@ -88,17 +73,11 @@ export async function runJourney(
   for (const [index, action] of journey.plan.actions.entries()) {
     await run.apply(action);
 
-    const snapshot = await snapshotOf(troupe, journey);
-    const mismatch = compareToModel(snapshot, [
-      ...journey.history,
-      ...factsAfter(journey.plan, index + 1, memberIds),
-    ]);
-    if (mismatch) {
-      note(`Journey seed ${journey.plan.seed} diverged after ${action.kind} ${action.key}`);
-      throw new Error(
-        `journey seed ${journey.plan.seed} diverged in ${journey.groupName} after ` +
-          `${action.kind} ${action.key}: ${mismatch}`,
-      );
+    const projection = await verifyActors({
+      groupId: journey.groupId, actors, facts: factsAfter(journey.plan, index + 1, memberIds),
+    });
+    if (index === journey.plan.actions.length - 1 && projection.balances.length !== 0) {
+      throw new Error(`journey seed ${journey.plan.seed} ended with open balances`);
     }
 
     const line = notesLeft > 0 ? describeAction(troupe, journey, action) : null;
@@ -108,12 +87,7 @@ export async function runJourney(
     }
   }
 
-  const snapshot = await snapshotOf(troupe, journey);
-  if (snapshot.balances.length > 0) {
-    throw new Error(
-      `journey seed ${journey.plan.seed} ended owing ${JSON.stringify(snapshot.balances)}`,
-    );
-  }
+  await archiveBotGroup(actors[0], journey.groupId);
   note(
     `Journey ${journey.plan.seed} done in "${journey.groupName}": ` +
       `${journey.plan.actions.length} moves, everyone back to zero`,
@@ -122,248 +96,14 @@ export async function runJourney(
   return journey.plan.actions.length;
 }
 
-/** Plans this run's journey and points it at a group from the pool. */
 export async function startJourney(troupe: Troupe, seed: number): Promise<Journey> {
-  const members = troupe.bots.slice(0, JOURNEY_MEMBER_COUNT);
-  const { groupId, groupName } = await findOrCreateJourneyGroup(troupe, members);
-  const journey: Journey = {
-    groupId,
-    groupName,
-    members,
-    plan: planEpisode({ seed, memberCount: JOURNEY_MEMBER_COUNT, steps: JOURNEY_STEPS }),
-    history: [],
-  };
-
-  await pruneJourneyGroup(troupe, groupId);
-  await clearOutstanding(troupe, journey);
-
-  const snapshot = await snapshotOf(troupe, journey);
-  if (snapshot.balances.length > 0) {
-    throw new Error(`journey group ${groupName} still owes after recovery`);
-  }
-
-  // The plan assumes it starts from nothing owed, which now holds. Pair-level
-  // history does not have to be clean, so it travels with the journey.
-  journey.history = (await replayTrip(troupe, groupId)).facts;
-  const drift = compareToModel(snapshot, journey.history);
-  if (drift) {
-    throw new Error(`journey group ${groupName} disagrees with the model before setting off: ${drift}`);
-  }
-  return journey;
-}
-const JOURNEY_POOL_SIZE = 4;
-// Episodes never remove what they wrote, so a reused group is trimmed back
-// to this many active expenses before each one. Settlements still
-// accumulate forever (deleting a confirmed one would move a balance), so
-// the replay pages through them past the PostgREST row cutoff.
-const JOURNEY_ACTIVE_EXPENSE_CAP = 24;
-
-interface JourneyGroupRow {
-  id: string;
-  name: string;
-  created_at: string;
-}
-
-interface BalanceCountRow {
-  group_id: string;
-}
-
-interface JourneyMemberRow {
-  user_id: string;
-  status: string;
-}
-
-interface GroupCreatorRow {
-  creator_id: string;
-}
-
-/**
- * Makes every bot of this episode an accepted member of the group.
- *
- * create_group accepts only the creator and leaves the rest invited, and the
- * pool outlives a run, so a later episode with a different first member reads
- * the group as an invited viewer. ledger_group_snapshot_json answers that
- * viewer with empty balances by design, which the model then reads as
- * divergence. Accepting is driven by the stored status, so this is safe to
- * repeat and repairs a group left half-joined by an earlier run.
- */
-async function acceptJourneyMembers(
-  troupe: Troupe,
-  groupId: string,
-  members: SeededUser[],
-): Promise<void> {
-  const { data: group, error: groupError } = await troupe.admin
-    .from("groups")
-    .select("creator_id")
-    .eq("id", groupId)
-    .maybeSingle<GroupCreatorRow>();
-  if (groupError || !group) {
-    throw new Error(`journey group creator lookup failed: ${groupError?.message ?? "missing"}`);
-  }
-
-  const { data: rows, error: rowsError } = await troupe.admin
-    .from("group_members")
-    .select("user_id,status")
-    .eq("group_id", groupId)
-    .returns<JourneyMemberRow[]>();
-  if (rowsError) {
-    throw new Error(`journey membership lookup failed: ${rowsError.message}`);
-  }
-  const status = new Map((rows ?? []).map((row) => [row.user_id, row.status]));
-
-  for (const member of members) {
-    if (!status.has(member.id)) {
-      await troupe.seed.inviteMember(group.creator_id, groupId, member.id);
-      status.set(member.id, "invited");
-    }
-    if (status.get(member.id) === "accepted") continue;
-    const client = await troupe.seed.authenticateAs(member.id);
-    const { error } = await client.rpc("accept_invitation", { p_group_id: groupId });
-    if (error) {
-      throw new Error(
-        `journey accept_invitation failed for ${member.handle}: ${error.message}`,
-      );
-    }
-    status.set(member.id, "accepted");
-  }
-}
-
-/**
- * Picks the journey group to use: the emptiest of the pool, preferring one
- * with no outstanding balance, and creating a new one while the pool is
- * still short.
- */
-async function findOrCreateJourneyGroup(
-  troupe: Troupe,
-  members: SeededUser[],
-): Promise<{ groupId: string; groupName: string }> {
-  const { data, error } = await troupe.admin
-    .from("groups")
-    .select("id,name,created_at")
-    .like("name", `${JOURNEY_GROUP_PREFIX} %`)
-    .order("created_at", { ascending: true })
-    .returns<JourneyGroupRow[]>();
-  if (error) {
-    throw new Error(`journey group lookup failed: ${error.message}`);
-  }
-  const groups = data ?? [];
-
-  if (groups.length < JOURNEY_POOL_SIZE) {
-    const name = `${JOURNEY_GROUP_PREFIX} ${groups.length + 1}`;
-    const group = await troupe.seed.createGroup(
-      members[0].id,
-      members.slice(1).map((member) => member.id),
-      name,
-    );
-    note(
-      `New journey group "${name}" opened by ` +
-        members.map((member) => firstName(troupe.bots, member.id)).join(", "),
-    );
-    await acceptJourneyMembers(troupe, group.id, members);
-    return { groupId: group.id, groupName: name };
-  }
-
-  // group_balances only holds non-zero rows, so a group missing from this
-  // read is fully settled and ready for a fresh episode.
-  const { data: owing, error: owingError } = await troupe.admin
-    .from("group_balances")
-    .select("group_id")
-    .in(
-      "group_id",
-      groups.map((group) => group.id),
-    )
-    .returns<BalanceCountRow[]>();
-  if (owingError) {
-    throw new Error(`journey balance lookup failed: ${owingError.message}`);
-  }
-  const unsettled = new Set((owing ?? []).map((row) => row.group_id));
-  const settled = groups.find((group) => !unsettled.has(group.id));
-  const chosen = settled ?? groups[0];
-  await acceptJourneyMembers(troupe, chosen.id, members);
-  return { groupId: chosen.id, groupName: chosen.name };
-}
-
-async function snapshotOf(troupe: Troupe, journey: Journey) {
-  const client = await troupe.seed.authenticateAs(journey.members[0].id);
-  const { data, error } = await client.rpc("get_group", { p_group_id: journey.groupId });
-  if (error) {
-    throw new Error(`journey get_group failed: ${error.message}`);
-  }
-  const decoded = decodeGroupSnapshot(data);
-  if (!decoded.ok) {
-    throw new Error(`journey snapshot rejected at ${decoded.issue.path.join(".") || "<root>"}`);
-  }
-  return decoded.value;
-}
-
-/**
- * Leaves the group owing nothing. A previous run that died mid-episode is the
- * only reason there is anything to clear, and it has to be cleared before a
- * planned journey can be trusted: the plan assumes it starts from zero.
- */
-async function clearOutstanding(troupe: Troupe, journey: Journey): Promise<number> {
-  let cleared = 0;
-  for (let round = 0; round < JOURNEY_MEMBER_COUNT * 4; round++) {
-    const snapshot = await snapshotOf(troupe, journey);
-    const transfers = transfersFromBalances(snapshot.balances);
-    if (transfers.length === 0) break;
-    const transfer = transfers[0];
-    const payer = journey.members.find((member) => member.id === transfer.fromId);
-    if (!payer) {
-      throw new Error(`journey balance names ${transfer.fromId}, who is not on this journey`);
-    }
-    const client = await troupe.seed.authenticateAs(payer.id);
-    const { error } = await client.rpc("record_settlement", {
-      p_operation_id: journeyUuid(
-        journey.groupId,
-        journey.plan.seed,
-        `recover-${round}-${transfer.amountCents}`,
-      ),
-      p_group_id: journey.groupId,
-      p_from_user_id: transfer.fromId,
-      p_to_user_id: transfer.toId,
-      p_amount_cents: transfer.amountCents,
-      p_allow_overpay: false,
-    });
-    if (error) {
-      throw new Error(`journey recovery settlement failed: ${error.message}`);
-    }
-    cleared += 1;
-  }
-  if (cleared > 0) {
-    note(`Cleared ${cleared} leftover balance${cleared === 1 ? "" : "s"} before setting off`);
-  }
-  return cleared;
-}
-
-/**
- * Trims the group back to the active-expense cap, deleting the oldest through
- * the same RPC a person would use, as the bot who created them.
- */
-async function pruneJourneyGroup(troupe: Troupe, groupId: string): Promise<number> {
-  const { data, error } = await troupe.admin
-    .from("expenses")
-    .select("id,creator_id,created_at")
-    .eq("group_id", groupId)
-    .eq("status", "active")
-    .order("created_at", { ascending: true })
-    .returns<{ id: string; creator_id: string; created_at: string }[]>();
-  if (error) {
-    throw new Error(`journey prune: list expenses failed: ${error.message}`);
-  }
-
-  const rows = data ?? [];
-  let deleted = 0;
-  while (rows.length - deleted > JOURNEY_ACTIVE_EXPENSE_CAP) {
-    const oldest = rows[deleted];
-    const client = await troupe.seed.authenticateAs(oldest.creator_id);
-    const { error: deleteError } = await client.rpc("delete_expense", {
-      p_expense_id: oldest.id,
-    });
-    if (deleteError) {
-      throw new Error(`journey prune: delete_expense failed: ${deleteError.message}`);
-    }
-    deleted += 1;
-  }
-  return deleted;
+  const creator = journeyCreator(troupe.bots);
+  const members = [creator, ...troupe.bots.filter((bot) => bot !== creator)].slice(0, JOURNEY_MEMBER_COUNT);
+  const actors = await Promise.all(members.map((member) => troupe.actorFor(member.id)));
+  const groupName = `${JOURNEY_GROUP_PREFIX} ${seed}`;
+  const groupId = await createBotGroup({
+    groupId: journeyUuid(creator.id, seed, "group"), name: groupName, actors,
+  });
+  await verifyActors({ groupId, actors, facts: [] });
+  return { groupId, groupName, members, plan: planEpisode({ seed, memberCount: JOURNEY_MEMBER_COUNT, steps: JOURNEY_STEPS }) };
 }
