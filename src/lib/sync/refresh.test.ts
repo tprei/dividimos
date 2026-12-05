@@ -4,6 +4,7 @@ import type {
   AssignmentRoomSummary,
   HostedAssignmentRoom,
   OpenAssignmentRoom,
+  OpenedAssignmentRoomSummary,
 } from "@/types/assignment-room";
 import {
   expensePageReadKey,
@@ -120,7 +121,7 @@ function expenseDetail(): ExpenseDetail {
   };
 }
 
-function openRoom(): OpenAssignmentRoom {
+function openRoom(): OpenedAssignmentRoomSummary & { joined: boolean } {
   return {
     id: "00000000-0000-4000-8000-000000000009",
     groupId: "g1",

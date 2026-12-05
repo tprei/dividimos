@@ -3,7 +3,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { OpenRoomsCard } from "./open-rooms-card";
 import type * as FramerMotion from "framer-motion";
-import type { OpenAssignmentRoom } from "@/types/assignment-room";
+import type { AssignmentRoomStatus, OpenAssignmentRoom, OpenedAssignmentRoomSummary } from "@/types/assignment-room";
 
 vi.mock("@/hooks/use-haptics", () => ({
   haptics: {
@@ -26,12 +26,13 @@ function hostFixture(id: string) {
   return { id, handle: `h${id}`, name: `Ana Souza ${id}`, avatarUrl: null, isBot: false };
 }
 
-function room(id: string, overrides: Partial<OpenAssignmentRoom> = {}): OpenAssignmentRoom {
+function room(id: string, overrides: Partial<OpenedAssignmentRoomSummary & { joined: boolean }> = {}): OpenAssignmentRoom {
   return {
     id,
     groupId: "g1",
     status: "open",
     revision: 1,
+    locked: false,
     title: `Conta ${id}`,
     occurredOn: "2026-09-20",
     totalCents: 12345,
@@ -43,6 +44,22 @@ function room(id: string, overrides: Partial<OpenAssignmentRoom> = {}): OpenAssi
     expenseId: null,
     joined: false,
     ...overrides,
+  };
+}
+
+function lockedRoom(id: string, status: AssignmentRoomStatus = "open"): OpenAssignmentRoom {
+  return {
+    id,
+    groupId: "g1",
+    status,
+    revision: 1,
+    locked: true,
+    host: hostFixture("u2"),
+    createdAt: "2026-09-21T12:00:00Z",
+    itemCount: 2,
+    ownedItemCount: 0,
+    expenseId: null,
+    joined: false,
   };
 }
 
@@ -141,5 +158,30 @@ describe("OpenRoomsCard", () => {
     await userEvent.click(screen.getByRole("button", { name: "Ver menos" }));
     expect(screen.queryByText("Conta r4")).not.toBeInTheDocument();
     expect(screen.getByText("Conta r2")).toBeInTheDocument();
+  });
+
+  it("keeps a protected room visible without a room-opening action", async () => {
+    const user = userEvent.setup();
+    const onOpenRoom = vi.fn();
+    renderCard([lockedRoom("sealed"), room("r2")], null, onOpenRoom);
+
+    await user.click(screen.getByText("Divisão protegida neste aparelho"));
+    expect(onOpenRoom).not.toHaveBeenCalled();
+    expect(screen.getByText("Criada por Ana")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Divisão protegida/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Divisão protegida/ })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["open", "0 de 2 itens com dono"],
+    ["closed", "Em revisão"],
+    ["cancelled", "Cancelada"],
+  ] as const)("shows public %s status without amounts or claimers", (status, label) => {
+    renderCard([lockedRoom("sealed", status)]);
+
+    expect(screen.getByText(label)).toBeInTheDocument();
+    expect(screen.queryByText(/R\$/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("img", { name: /Marcaram itens/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });

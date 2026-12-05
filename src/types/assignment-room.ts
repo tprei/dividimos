@@ -211,7 +211,7 @@ interface AssignmentRoomSummaryHeader {
 }
 
 export interface OpenedAssignmentRoomSummary extends AssignmentRoomSummaryHeader {
-  locked: false;
+  locked?: false;
   title: string;
   occurredOn: string;
   totalCents: number;
@@ -223,21 +223,7 @@ export interface LockedAssignmentRoomSummary extends AssignmentRoomSummaryHeader
   locked: true;
 }
 
-export interface AssignmentRoomSummary {
-  id: string;
-  groupId: string;
-  status: AssignmentRoomStatus;
-  revision: number;
-  title: string;
-  occurredOn: string;
-  totalCents: number;
-  host: UserProfile;
-  createdAt: string;
-  itemCount: number;
-  ownedItemCount: number;
-  claimers: AssignmentRoomClaimer[];
-  expenseId: string | null;
-}
+export type AssignmentRoomSummary = OpenedAssignmentRoomSummary | LockedAssignmentRoomSummary;
 
 export type OpenAssignmentRoom = AssignmentRoomSummary & { joined: boolean };
 
@@ -248,7 +234,4 @@ export interface AssignmentRoomAccessEntry {
   access: AssignmentRoomAccess;
 }
 
-export interface HostedAssignmentRoom extends Omit<AssignmentRoomSummary, "groupId"> {
-  groupId: string | null;
-  groupName: string | null;
-}
+export type HostedAssignmentRoom = AssignmentRoomSummary & { groupName: string | null };

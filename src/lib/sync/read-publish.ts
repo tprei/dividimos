@@ -68,7 +68,7 @@ export function openConversationRooms(events: Conversation["events"]): Promise<L
   const wires: SealedRoomSummary[] = [];
   for (const event of events) {
     if (event.assignmentRoom === undefined || event.assignmentRoom === null) continue;
-    if ("title" in event.assignmentRoom) continue;
+    if (!("summaryCt" in event.assignmentRoom)) continue;
     wires.push(event.assignmentRoom);
   }
   return openListedSummaries(wires);

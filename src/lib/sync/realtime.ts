@@ -150,7 +150,7 @@ interface ChatSubscription {
 function handleUserRoomBroadcast(payload: unknown, authGeneration: number): void {
   if (getAuthGeneration() !== authGeneration) return;
   const room = parseAssignmentRoomBroadcast(payload);
-  if (room === null || !useAppStore.getState().groups[room.groupId]) return;
+  if (room === null || room.groupId === null || !useAppStore.getState().groups[room.groupId]) return;
   useAppStore.getState().applyAssignmentRoomSummaries([room]);
 }
 

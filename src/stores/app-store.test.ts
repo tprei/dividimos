@@ -12,7 +12,7 @@ import type {
   VendorCharge,
 } from "@/types/ledger";
 import type {
-  AssignmentRoomSummary,
+  OpenedAssignmentRoomSummary,
   HostedAssignmentRoom,
   OpenAssignmentRoom,
 } from "@/types/assignment-room";
@@ -628,7 +628,7 @@ describe("applyAllOpenAssignmentRooms", () => {
 });
 
 describe("hostedAssignmentRooms", () => {
-  function summary(overrides: Partial<AssignmentRoomSummary> = {}): AssignmentRoomSummary {
+  function summary(overrides: Partial<OpenedAssignmentRoomSummary> = {}): OpenedAssignmentRoomSummary {
     return {
       id: "room-1",
       groupId: "g1",
@@ -647,7 +647,9 @@ describe("hostedAssignmentRooms", () => {
     };
   }
 
-  function hostedRoom(overrides: Partial<HostedAssignmentRoom> = {}): HostedAssignmentRoom {
+  function hostedRoom(
+    overrides: Partial<OpenedAssignmentRoomSummary> & { groupName?: string | null } = {},
+  ): HostedAssignmentRoom {
     return { ...summary(), groupName: "Viagem", ...overrides };
   }
 

@@ -289,7 +289,7 @@ function patchHostedRoom(
   summary: AssignmentRoomSummary,
 ): HostedAssignmentRoom[] {
   const listed = rooms.find((room) => room.id === summary.id);
-  if (listed === undefined || summary.revision <= listed.revision) return rooms;
+  if (listed === undefined || summary.revision < listed.revision) return rooms;
   if (!isHostedStatus(summary.status)) return rooms.filter((room) => room.id !== summary.id);
   return rooms.map((room) =>
     room.id === summary.id ? hostedFromSummary(summary, room.groupName) : room,
@@ -943,6 +943,7 @@ export const useAppStore = create<AppState>()(
             appliesToGroup === undefined || appliesToGroup(groupId);
           const roomsByGroupId: Record<string, OpenAssignmentRoom[]> = {};
           for (const room of rooms) {
+            if (room.groupId === null) continue;
             const known = roomsByGroupId[room.groupId];
             if (known === undefined) roomsByGroupId[room.groupId] = [room];
             else known.push(room);
@@ -1000,8 +1001,9 @@ export const useAppStore = create<AppState>()(
           for (const summary of summaries) {
             hostedAssignmentRooms = patchHostedRoom(hostedAssignmentRooms, summary);
             const cached = assignmentRoomSummaries[summary.id];
-            if (cached !== undefined && summary.revision <= cached.revision) continue;
+            if (cached !== undefined && summary.revision < cached.revision) continue;
             assignmentRoomSummaries[summary.id] = summary;
+            if (summary.groupId === null) continue;
             const rooms = openAssignmentRoomsByGroupId[summary.groupId];
             if (rooms === undefined) continue;
             const listed = rooms.find((room) => room.id === summary.id);
@@ -1015,6 +1017,7 @@ export const useAppStore = create<AppState>()(
             }
             const selfClaimed =
               meId !== null &&
+              !summary.locked &&
               summary.claimers.some((claimer) => claimer.userId === meId);
             openAssignmentRoomsByGroupId = {
               ...openAssignmentRoomsByGroupId,
@@ -1337,21 +1340,25 @@ function hostedFromSummary(
   summary: AssignmentRoomSummary,
   groupName: string | null,
 ): HostedAssignmentRoom {
-  return {
+  const header = {
     id: summary.id,
     groupId: summary.groupId,
     groupName,
     status: summary.status,
     revision: summary.revision,
-    title: summary.title,
-    occurredOn: summary.occurredOn,
-    totalCents: summary.totalCents,
     host: summary.host,
     createdAt: summary.createdAt,
     itemCount: summary.itemCount,
     ownedItemCount: summary.ownedItemCount,
-    claimers: summary.claimers,
     expenseId: summary.expenseId,
+  };
+  if (summary.locked) return { ...header, locked: true };
+  return {
+    ...header,
+    title: summary.title,
+    occurredOn: summary.occurredOn,
+    totalCents: summary.totalCents,
+    claimers: summary.claimers,
   };
 }
 

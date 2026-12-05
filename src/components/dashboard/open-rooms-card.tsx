@@ -4,6 +4,7 @@ import { motion, useReducedMotion } from "framer-motion";
 import { ChevronRight, ListChecks, Loader2 } from "lucide-react";
 import { useId, useState } from "react";
 import { ClaimerAvatars } from "@/components/assignment-room/claimer-avatars";
+import { ProtectedRoomSummary } from "@/components/assignment-room/protected-room-summary";
 import { Money } from "@/components/shared/money";
 import { SectionHeading } from "@/components/shared/section-heading";
 import { Button } from "@/components/ui/button";
@@ -34,6 +35,17 @@ function HomeRoomRow({ item, pending, disabled, onOpen }: {
   onOpen: (room: OpenAssignmentRoom) => void;
 }) {
   const { room, hostLabel, placeLabel } = item;
+  if (room.locked) {
+    return (
+      <ProtectedRoomSummary
+        room={room}
+        hostLabel={hostLabel}
+        hostIsViewer={item.kind === "hosted"}
+        context={<span className="min-w-0 wrap-anywhere">{placeLabel}</span>}
+      />
+    );
+  }
+
   const inReview = item.kind === "hosted" && room.status === "closed";
   const navigation: ListRowProps = item.kind === "hosted"
     ? { title: room.title, href: `/room/${room.id}` }

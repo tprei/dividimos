@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { ListChecks, Loader2 } from "lucide-react";
 import { ClaimerAvatars, itemsWithOwnerText } from "@/components/assignment-room/claimer-avatars";
+import { ProtectedRoomSummary } from "@/components/assignment-room/protected-room-summary";
 import { formatChatTime } from "@/components/chat/chat-rail-row";
 import { Money } from "@/components/shared/money";
 import { Button } from "@/components/ui/button";
@@ -55,9 +56,37 @@ export function RoomOpenedCard({
     onOpenRoom();
   };
 
+  if (summary.locked) {
+    return (
+      <div className={OPENED_ROOM_CARD_CLASS} data-testid="room-opened-card">
+        <ProtectedRoomSummary
+          room={summary}
+          hostLabel={actorName}
+          hostIsViewer={summary.host.id === viewerId}
+          context={<time dateTime={at} className="tabular-nums">{formatChatTime(at)}</time>}
+          compact
+        />
+        {removedFromRoom && (
+          <p className="mt-1.5 pl-6 text-xs font-semibold text-muted-foreground">
+            Você foi removido dessa conta
+          </p>
+        )}
+        {billHref !== null && (
+          <Link
+            href={billHref}
+            className={buttonVariants({ variant: "outline", className: "mt-2 h-11 w-full" })}
+            data-testid="room-opened-card-link"
+          >
+            Ver conta
+          </Link>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div
-      className="max-w-80 rounded-[0.75rem] border border-dashed border-border bg-card px-3 py-2"
+      className={OPENED_ROOM_CARD_CLASS}
       data-testid="room-opened-card"
     >
       <div className="flex items-center gap-2">
@@ -146,3 +175,5 @@ const STATUS_LABELS: Partial<Record<AssignmentRoomStatus, { label: string; class
   finalized: { label: "Conta registrada", className: "text-success-text" },
   cancelled: { label: "Cancelada", className: "text-muted-foreground" },
 };
+
+const OPENED_ROOM_CARD_CLASS = "max-w-80 rounded-[0.75rem] border border-dashed border-border bg-card px-3 py-2";

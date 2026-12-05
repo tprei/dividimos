@@ -29,7 +29,7 @@ export function RoomOpenedEvent({
 }: RoomOpenedEventProps) {
   const payloadRoomId = event.payload.roomId;
   const roomId = typeof payloadRoomId === "string" ? payloadRoomId : "";
-  const embedded = event.assignmentRoom && !("title" in event.assignmentRoom) ? null : event.assignmentRoom;
+  const embedded = event.assignmentRoom && "summaryCt" in event.assignmentRoom ? null : event.assignmentRoom;
   const summary = useAppStore((state) =>
     selectAssignmentRoomSummary(state, roomId, embedded),
   );

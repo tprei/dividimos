@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import type { AssignmentRoomSummary, OpenAssignmentRoom } from "@/types/assignment-room";
+import type { OpenAssignmentRoom, OpenedAssignmentRoomSummary } from "@/types/assignment-room";
 import type { GroupSnapshot, Me } from "@/types/ledger";
 import { useAppStore } from "./app-store";
 import { selectAssignmentRoomAccess, selectAssignmentRoomSummary } from "./assignment-room-selectors";
@@ -47,7 +47,7 @@ function group(id: string): GroupSnapshot {
   };
 }
 
-function summary(overrides: Partial<AssignmentRoomSummary> = {}): AssignmentRoomSummary {
+function summary(overrides: Partial<OpenedAssignmentRoomSummary> = {}): OpenedAssignmentRoomSummary {
   return {
     id: "room-1",
     groupId: "g1",
@@ -66,7 +66,9 @@ function summary(overrides: Partial<AssignmentRoomSummary> = {}): AssignmentRoom
   };
 }
 
-function listed(overrides: Partial<OpenAssignmentRoom> = {}): OpenAssignmentRoom {
+function listed(
+  overrides: Partial<OpenedAssignmentRoomSummary> & { joined?: boolean } = {},
+): OpenAssignmentRoom {
   return { ...summary(), joined: false, ...overrides };
 }
 
@@ -79,13 +81,14 @@ beforeEach(() => {
 });
 
 describe("applyAssignmentRoomSummaries", () => {
-  it("ignores a summary that is not newer than the cached one", () => {
+  it("ignores an older summary and lets an equal revision replace the cached one", () => {
     const store = useAppStore.getState();
     store.applyAssignmentRoomSummaries([summary({ revision: 5, ownedItemCount: 2 })]);
     store.applyAssignmentRoomSummaries([summary({ revision: 4, ownedItemCount: 1 })]);
-    store.applyAssignmentRoomSummaries([summary({ revision: 5, ownedItemCount: 0 })]);
-
     expect(useAppStore.getState().assignmentRoomSummaries["room-1"]?.ownedItemCount).toBe(2);
+
+    store.applyAssignmentRoomSummaries([summary({ revision: 5, ownedItemCount: 0 })]);
+    expect(useAppStore.getState().assignmentRoomSummaries["room-1"]?.ownedItemCount).toBe(0);
   });
 
   it("patches a listed open room and keeps joined", () => {

@@ -21,7 +21,7 @@ import {
   type Path,
 } from "./decode-expense";
 import { type SealedRoomSummary } from "./decode-sealed-room";
-import type { AssignmentBillBreakdown, AssignmentGroupTarget, AssignmentRoomClaim, AssignmentRoomCompletion, AssignmentRoomItem, AssignmentRoomParticipant, AssignmentRoomSnapshot, AssignmentRoomSummary, AssignmentRoomClaimer, AssignmentRoomView, HostedAssignmentRoom, OpenAssignmentRoom } from "@/types/assignment-room";
+import type { AssignmentBillBreakdown, AssignmentGroupTarget, AssignmentRoomClaim, AssignmentRoomCompletion, AssignmentRoomItem, AssignmentRoomParticipant, AssignmentRoomSnapshot, AssignmentRoomSummary, AssignmentRoomClaimer, AssignmentRoomView, HostedAssignmentRoom, OpenAssignmentRoom, OpenedAssignmentRoomSummary } from "@/types/assignment-room";
 import type { MutationAck, ParticipantRef } from "@/types/ledger";
 import { decodeExpenseItemAssignmentPayload, decodeExpenseItemPayload, decodeExpensePayerPayload, decodeParticipantRef, decodeUserProfile, decodeExpenseDetail, nullableStr, str } from "./decode-expense";
 
@@ -667,7 +667,7 @@ function decodeClaimer(
 function decodeSummaryBody(
   raw: Record<string, unknown>,
   path: Path
-): ValidationResult<Omit<AssignmentRoomSummary, "groupId">, WireIssue> {
+): ValidationResult<Omit<OpenedAssignmentRoomSummary, "groupId">, WireIssue> {
   const roomId = id(raw.id, [...path, "id"]);
   if (!roomId.ok) return roomId;
   const status = oneOf(raw.status, ROOM_STATUSES, [...path, "status"]);

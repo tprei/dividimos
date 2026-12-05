@@ -21,11 +21,16 @@ export function selectAssignmentRoomAccess(
   const live = state.assignmentRoomAccess[summary.id];
   if (live !== undefined) return live;
   const listed =
-    state.openAssignmentRoomsByGroupId[summary.groupId]?.some(
+    summary.groupId !== null &&
+    (state.openAssignmentRoomsByGroupId[summary.groupId]?.some(
       (room) => room.id === summary.id && room.joined,
-    ) ?? false;
+    ) ?? false);
   if (listed) return "joined";
-  if (meId !== null && summary.claimers.some((claimer) => claimer.userId === meId)) {
+  if (
+    meId !== null &&
+    !summary.locked &&
+    summary.claimers.some((claimer) => claimer.userId === meId)
+  ) {
     return "joined";
   }
   return embedded ?? "none";
