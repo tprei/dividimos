@@ -47,19 +47,18 @@ import type { Path } from "./decode-expense";
 import { decodeSealedRoomSummary } from "./decode-sealed-room";
 import { decodeInviteProfileWire } from "./decode-group-profile";
 import type { AssignmentRoomAccess } from "@/types/assignment-room";
-import type { BalanceRow, ChatMessage, ChatLastMessage, Conversation, ChargePage, ExpensePage, Group, GroupGuest, GuestClaimResolution, GuestClaimStatus, ParticipantKind, Settlement, SettlementStatus, Transfer, UserProfile, VendorCharge, VendorChargeStatus, WireBootstrap, WireGroupSnapshot } from "@/types/ledger";
+import type { BalanceRow, ChatMessage, ChatLastMessage, ChargePage, ExpensePage, Group, GroupGuest, ParticipantKind, Settlement, SettlementStatus, Transfer, UserProfile, VendorCharge, VendorChargeStatus, WireBootstrap, WireGroupSnapshot } from "@/types/ledger";
 import { decodeExpenseSummaries, decodeExpenseSummary } from "./decode-expense";
-import { decodeAssignmentRoomSummary } from "./decode-assignment-room";
 
 export type { Path };
 export type { WireIssue };
 
 export {
-  decodeExpenseDetail,
   decodeExpensePayload,
-  decodeGuestParticipant,
+  decodeActiveAccountKey,
   decodeUserProfile,
-  decodeUserProfileOrNull,
+  decodeUserProfileWithKey,
+  pgBytea,
 } from "./decode-expense";
 
 const NOTIFICATION_CATEGORIES: readonly NotificationCategory[] = [
@@ -740,11 +739,6 @@ const SETTLEMENT_STATUSES: readonly SettlementStatus[] = [
   "confirmed",
   "voided",
 ];
-const GUEST_CLAIM_STATUSES: readonly GuestClaimStatus[] = [
-  "ready",
-  "already_claimed",
-  "not_found",
-];
 const VENDOR_CHARGE_STATUSES: readonly VendorChargeStatus[] = [
   "pending",
   "received",
@@ -907,95 +901,6 @@ export function decodeSettlement(
     voidedAt: va.value,
     voidedBy: vb.value,
   });
-}
-
-const GROUP_EVENT_KEYS = [
-  "id",
-  "groupId",
-  "actorId",
-  "kind",
-  "expenseId",
-  "settlementId",
-  "subjectUserId",
-  "payload",
-  "createdAt",
-  "actor",
-  "expenseTitle",
-] as const;
-
-export function decodeGroupEvent(
-  raw: unknown,
-  path: Path = [],
-): ValidationResult<GroupEvent, WireIssue> {
-  if (!isRecord(raw)) return fail(path);
-  const k = exactKeys(raw, GROUP_EVENT_KEYS, path, GROUP_EVENT_OPTIONAL_KEYS);
-  if (!k.ok) return k;
-
-  const eid = int(raw.id, [...path, "id"]);
-  if (!eid.ok) return eid;
-  const gid = id(raw.groupId, [...path, "groupId"]);
-  if (!gid.ok) return gid;
-  const aid = nullableId(raw.actorId, [...path, "actorId"]);
-  if (!aid.ok) return aid;
-  const kind = oneOf(raw.kind, EVENT_KINDS, [...path, "kind"]);
-  if (!kind.ok) return kind;
-  const expId = nullableId(raw.expenseId, [...path, "expenseId"]);
-  if (!expId.ok) return expId;
-  const setId = nullableId(raw.settlementId, [...path, "settlementId"]);
-  if (!setId.ok) return setId;
-  const subId = nullableId(raw.subjectUserId, [...path, "subjectUserId"]);
-  if (!subId.ok) return subId;
-
-  if (!isRecord(raw.payload)) return fail([...path, "payload"]);
-  const payload = raw.payload;
-
-  const ca = str(raw.createdAt, [...path, "createdAt"]);
-  if (!ca.ok) return ca;
-
-  let actor: GroupEvent["actor"] = null;
-  if (raw.actor !== null) {
-    const actorRes = decodeUserProfile(raw.actor, [...path, "actor"]);
-    if (!actorRes.ok) return actorRes;
-    actor = actorRes.value;
-  }
-
-  const expTitle = nullableStr(raw.expenseTitle, [...path, "expenseTitle"]);
-  if (!expTitle.ok) return expTitle;
-
-  const event: GroupEvent = {
-    id: eid.value,
-    groupId: gid.value,
-    actorId: aid.value,
-    kind: kind.value,
-    expenseId: expId.value,
-    settlementId: setId.value,
-    subjectUserId: subId.value,
-    payload,
-    createdAt: ca.value,
-    actor,
-    expenseTitle: expTitle.value,
-  };
-  let decoded = event;
-  if (raw.assignmentRoom === null) {
-    decoded = { ...decoded, assignmentRoom: null };
-  } else if (raw.assignmentRoom !== undefined) {
-    const room = decodeAssignmentRoomSummary(raw.assignmentRoom, [...path, "assignmentRoom"]);
-    if (!room.ok) return room;
-    decoded = { ...decoded, assignmentRoom: room.value };
-  }
-  if (raw.assignmentRoomAccess !== undefined) {
-    const access = oneOf(raw.assignmentRoomAccess, ROOM_ACCESS, [...path, "assignmentRoomAccess"]);
-    if (!access.ok) return access;
-    decoded = { ...decoded, assignmentRoomAccess: access.value };
-  }
-  return ok(decoded);
-}
-
-export function decodeGroupEvents(
-  raw: unknown,
-  path: Path = [],
-): ValidationResult<GroupEvent[], WireIssue> {
-  return arrayOf(raw, path, decodeGroupEvent);
 }
 
 const CHAT_MESSAGE_KEYS = [
@@ -1250,46 +1155,6 @@ export function decodeBootstrap(
   });
 }
 
-const GUEST_CLAIM_RESOLUTION_KEYS = [
-  "guestId",
-  "displayName",
-  "expenseTitle",
-  "groupName",
-  "shareCents",
-  "status",
-] as const;
-
-export function decodeGuestClaimResolution(
-  raw: unknown,
-  path: Path = [],
-): ValidationResult<GuestClaimResolution, WireIssue> {
-  if (!isRecord(raw)) return fail(path);
-  const k = exactKeys(raw, GUEST_CLAIM_RESOLUTION_KEYS, path);
-  if (!k.ok) return k;
-
-  const gid = nullableId(raw.guestId, [...path, "guestId"]);
-  if (!gid.ok) return gid;
-  const dn = nullableStr(raw.displayName, [...path, "displayName"]);
-  if (!dn.ok) return dn;
-  const et = nullableStr(raw.expenseTitle, [...path, "expenseTitle"]);
-  if (!et.ok) return et;
-  const gn = nullableStr(raw.groupName, [...path, "groupName"]);
-  if (!gn.ok) return gn;
-  const sc = nullableInt(raw.shareCents, [...path, "shareCents"]);
-  if (!sc.ok) return sc;
-  const status = oneOf(raw.status, GUEST_CLAIM_STATUSES, [...path, "status"]);
-  if (!status.ok) return status;
-
-  return ok({
-    guestId: gid.value,
-    displayName: dn.value,
-    expenseTitle: et.value,
-    groupName: gn.value,
-    shareCents: sc.value,
-    status: status.value,
-  });
-}
-
 const VENDOR_CHARGE_KEYS = [
   "id",
   "userId",
@@ -1405,41 +1270,5 @@ export function decodeExpensePage(
     nextCursor: nextCursor.value,
     complete: complete.value,
     total: total.value,
-  });
-}
-
-export function decodeConversation(
-  raw: unknown,
-  path: Path = [],
-): ValidationResult<Conversation, WireIssue> {
-  if (!isRecord(raw)) return fail(path);
-  const k = exactKeys(raw, CONVERSATION_KEYS, path);
-  if (!k.ok) return k;
-
-  const messages = arrayOf(raw.messages, [...path, "messages"], decodeChatMessage);
-  if (!messages.ok) return messages;
-  const messageCursor = decodePageCursor(raw.messageCursor, [...path, "messageCursor"], id);
-  if (!messageCursor.ok) return messageCursor;
-  const messagesComplete = bool(raw.messagesComplete, [...path, "messagesComplete"]);
-  if (!messagesComplete.ok) return messagesComplete;
-
-  const events = arrayOf(raw.events, [...path, "events"], decodeGroupEvent);
-  if (!events.ok) return events;
-  const eventCursor = decodePageCursor(raw.eventCursor, [...path, "eventCursor"], eventCursorId);
-  if (!eventCursor.ok) return eventCursor;
-  const eventsComplete = bool(raw.eventsComplete, [...path, "eventsComplete"]);
-  if (!eventsComplete.ok) return eventsComplete;
-
-  const readWatermark = decodeReadWatermark(raw.readWatermark, [...path, "readWatermark"]);
-  if (!readWatermark.ok) return readWatermark;
-
-  return ok({
-    messages: messages.value,
-    messageCursor: messageCursor.value,
-    messagesComplete: messagesComplete.value,
-    events: events.value,
-    eventCursor: eventCursor.value,
-    eventsComplete: eventsComplete.value,
-    readWatermark: readWatermark.value,
   });
 }
