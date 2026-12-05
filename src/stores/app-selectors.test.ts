@@ -5,6 +5,7 @@ import type {
   GroupEvent,
   GroupMember,
   GroupSnapshot,
+  LedgerReadStatus,
   Me,
   MemberStatus,
   UserProfile,
@@ -46,6 +47,12 @@ const me: Me = {
 
 function balance(participantId: string, netCents: number): BalanceRow {
   return { kind: "user", participantId, netCents };
+}
+
+const READY: LedgerReadStatus = { kind: "ready", lastSeq: 1 };
+
+function readyReads(...groupIds: string[]): Record<string, LedgerReadStatus> {
+  return Object.fromEntries(groupIds.map((groupId) => [groupId, READY]));
 }
 
 function snapshot(groupId: string, overrides: Partial<GroupSnapshot> = {}): GroupSnapshot {
@@ -221,6 +228,7 @@ describe("selectMyDebts", () => {
         g3: snapshot("g3", { balances: [balance("user-1", 300), balance("user-4", -300)] }),
       },
       groupOrder: ["g1", "g2", "g3"],
+      ledgerRead: readyReads("g1", "g2", "g3"),
     });
 
     const debts = selectMyDebts(useAppStore.getState());

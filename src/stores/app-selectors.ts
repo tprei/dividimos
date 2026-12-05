@@ -217,6 +217,7 @@ export function selectPairEdgeCents(
 
 interface DebtsCache {
   groups: Record<string, GroupSnapshot>;
+  ledgerRead: Record<string, LedgerReadStatus>;
   meId: string | null;
   debts: MyDebts[];
 }
@@ -225,20 +226,25 @@ let debtsCache: DebtsCache | null = null;
 
 export function selectMyDebts(state: AppState): MyDebts[] {
   const meId = state.me?.id ?? null;
-  if (debtsCache && debtsCache.groups === state.groups && debtsCache.meId === meId) {
+  if (
+    debtsCache &&
+    debtsCache.groups === state.groups &&
+    debtsCache.ledgerRead === state.ledgerRead &&
+    debtsCache.meId === meId
+  ) {
     return debtsCache.debts;
   }
   const debts: MyDebts[] = [];
   if (meId !== null) {
     for (const groupId of state.groupOrder) {
       const snapshot = state.groups[groupId];
-      if (!snapshot) continue;
+      if (!snapshot || selectMoneyRead(state, groupId) !== "ready") continue;
       const { owes, owed } = transfersInvolving(selectTransfers(state, groupId), meId);
       if (owes.length === 0 && owed.length === 0) continue;
       debts.push({ groupId, owes, owed });
     }
   }
-  debtsCache = { groups: state.groups, meId, debts };
+  debtsCache = { groups: state.groups, ledgerRead: state.ledgerRead, meId, debts };
   return debts;
 }
 

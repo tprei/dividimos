@@ -26,6 +26,7 @@ vi.mock("@/lib/sync/client", () => ({
   getSupabase: () => ({
     auth: { signOut: mockSignOut },
   }),
+  onAuthGenerationChange: () => () => {},
 }));
 
 const { updateProfileMock } = vi.hoisted(() => ({

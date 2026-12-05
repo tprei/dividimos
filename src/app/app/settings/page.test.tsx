@@ -53,6 +53,7 @@ vi.mock("@/lib/sync/client", () => ({
       signOut: mockSignOut,
     },
   }),
+  onAuthGenerationChange: () => () => {},
 }));
 
 const { updateProfileMock } = vi.hoisted(() => ({

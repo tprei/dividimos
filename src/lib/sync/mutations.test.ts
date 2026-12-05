@@ -56,6 +56,7 @@ vi.mock("@/lib/sync/client", () => ({
   rpcVoid: vi.fn(),
   getSupabase: vi.fn(),
   getAuthGeneration: () => authState.generation,
+  onAuthGenerationChange: () => () => {},
   advanceAuthGeneration: () => {
     authState.generation += 1;
     return authState.generation;

@@ -68,6 +68,15 @@ export function shouldRefreshGroup(
   );
 }
 
+function chatPreview(message: ChatMessage): ChatLastMessage {
+  const { senderId, createdAt, sender } = message;
+  if (message.erased) return { senderId, createdAt, sender, erased: true, content: null };
+  if (message.content === null) {
+    return { senderId, createdAt, sender, erased: false, content: null, status: message.status };
+  }
+  return { senderId, createdAt, sender, erased: false, content: message.content };
+}
+
 export function mergeChatBroadcast(
   state: AppState,
   groupId: string,
@@ -100,23 +109,7 @@ export function mergeChatBroadcast(
       prior === null ||
       message.createdAt > prior.createdAt ||
       (message.createdAt === prior.createdAt && (!prior.erased || message.erased));
-    const nextPreview: ChatLastMessage | null = replacesPreview
-      ? message.erased
-        ? {
-            content: null,
-            erased: true,
-            senderId: message.senderId,
-            createdAt: message.createdAt,
-            sender: message.sender,
-          }
-        : {
-            content: message.content,
-            erased: false,
-            senderId: message.senderId,
-            createdAt: message.createdAt,
-            sender: message.sender,
-          }
-      : prior;
+    const nextPreview = replacesPreview ? chatPreview(message) : prior;
 
     const updatedGroup: GroupSnapshot = {
       ...existingGroup,
