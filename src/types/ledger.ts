@@ -57,8 +57,6 @@ export interface UserProfileWithKey extends UserProfile {
 
 export interface Me extends UserProfile {
   email: string;
-  pixKeyType?: PixKeyType | null;
-  pixKeyHint?: string | null;
   onboarded: boolean;
   notificationPreferences: NotificationPreferences;
 }
@@ -324,7 +322,6 @@ export interface SharedSpending {
 
 export type DmState = "normal" | "declined";
 
-
 export interface GroupSnapshot {
   group: Group;
   dmCounterparty: UserProfile | null;
@@ -418,7 +415,7 @@ interface VendorChargeBase {
 }
 
 export interface OpenVendorCharge extends VendorChargeBase {
-  locked?: false;
+  locked: false;
   amountCents: number;
   description: string | null;
 }
@@ -488,8 +485,6 @@ export interface ChargePage {
   complete: boolean;
   total: number;
   receivedCount: number;
-  /** Sum of today's received charges in Sao Paulo local time. */
-  receivedTodayCents?: number;
 }
 
 /** Envelope returned by every cursored expense history read. */
@@ -520,26 +515,4 @@ export type LedgerConversation = Omit<Conversation, "events"> & { events: Ledger
 export interface WireIssue {
   code: "invalid_wire";
   path: readonly (string | number)[];
-}
-export type GuestClaimStatus = "ready" | "already_claimed" | "not_found";
-
-export interface WireBootstrap {
-  me: Me;
-  groups: WireGroupSnapshot[];
-  serverTime: string;
-}
-
-export interface Bootstrap {
-  me: Me;
-  groups: GroupSnapshot[];
-  serverTime: string;
-}
-
-export interface GuestClaimResolution {
-  guestId: string | null;
-  displayName: string | null;
-  expenseTitle: string | null;
-  groupName: string | null;
-  shareCents: number | null;
-  status: GuestClaimStatus;
 }

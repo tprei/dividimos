@@ -47,7 +47,6 @@ import type { Path } from "./decode-expense";
 import { decodeSealedRoomSummary } from "./decode-sealed-room";
 import { decodeInviteProfileWire } from "./decode-group-profile";
 import type { AssignmentRoomAccess } from "@/types/assignment-room";
-import type { VendorCharge, VendorChargeStatus } from "@/types/ledger";
 
 export type { Path };
 export type { WireIssue };
@@ -732,52 +731,4 @@ export function decodeKeyedOnboardingAck(
   if (!kind.ok) return kind;
   if (kind.value !== "completed" && kind.value !== "already_completed") return fail([...path, "kind"]);
   return ok({ kind: kind.value });
-}
-const VENDOR_CHARGE_STATUSES: readonly VendorChargeStatus[] = [
-  "pending",
-  "received",
-];
-
-const VENDOR_CHARGE_KEYS = [
-  "id",
-  "userId",
-  "amountCents",
-  "description",
-  "status",
-  "createdAt",
-  "confirmedAt",
-] as const;
-
-export function decodeVendorCharge(
-  raw: unknown,
-  path: Path = [],
-): ValidationResult<VendorCharge, WireIssue> {
-  if (!isRecord(raw)) return fail(path);
-  const k = exactKeys(raw, VENDOR_CHARGE_KEYS, path);
-  if (!k.ok) return k;
-
-  const vid = id(raw.id, [...path, "id"]);
-  if (!vid.ok) return vid;
-  const uid = id(raw.userId, [...path, "userId"]);
-  if (!uid.ok) return uid;
-  const amt = int(raw.amountCents, [...path, "amountCents"]);
-  if (!amt.ok) return amt;
-  const desc = nullableStr(raw.description, [...path, "description"]);
-  if (!desc.ok) return desc;
-  const status = oneOf(raw.status, VENDOR_CHARGE_STATUSES, [...path, "status"]);
-  if (!status.ok) return status;
-  const ca = str(raw.createdAt, [...path, "createdAt"]);
-  if (!ca.ok) return ca;
-  const cfa = nullableStr(raw.confirmedAt, [...path, "confirmedAt"]);
-  if (!cfa.ok) return cfa;
-
-  return ok({
-    id: vid.value,
-    userId: uid.value,
-    amountCents: amt.value,
-    description: desc.value,
-    status: status.value,
-    createdAt: ca.value,
-    confirmedAt: cfa.value,
-  });
 }
