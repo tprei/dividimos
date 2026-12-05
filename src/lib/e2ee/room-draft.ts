@@ -1,0 +1,330 @@
+import { claimTicksForQuantity } from "@/lib/assignment-room-money";
+import {
+  computeServiceFeeCents, MAX_EXPENSE_SOURCE_ITEM_DESCRIPTION_CODE_POINTS,
+  MAX_EXPENSE_SOURCE_TITLE_CODE_POINTS, parseExpenseCents, parseServiceFeeBasisPoints, sumExpenseCents,
+  type ExpenseCents,
+} from "@/lib/expense-money";
+import { isItemIconKey, type ItemIcon } from "@/lib/item-icons";
+import { codePoints, MAX_GUEST_DISPLAY_NAME_CODE_POINTS } from "@/lib/ledger/facts/codec";
+import { computeExpenseLineTotalCents, type ExpenseQuantity } from "@/lib/expense-quantity";
+import { aeadOpen, aeadSeal } from "./aead";
+import { encodeFields, equalBytes, fromUtf8, utf8 } from "./bytes";
+import { E2eeError } from "./errors";
+
+export type RoomHeaderV1 = {
+  v: 1; title: string; occurredOn: string;
+  serviceFeeBasisPoints: number; fixedFeeCents: number; newGroupName: string | null;
+};
+
+export type RoomItemV1 = {
+  v: 1; description: string; quantityMilliunits: number; unitPriceCents: number;
+  totalPriceCents: number; icon: ItemIcon | null;
+};
+
+export type RoomPersonV1 = { v: 1; displayName: string; avatarUrl: string | null };
+
+export type RoomSummaryV1 = { v: 1; title: string; occurredOn: string; totalCents: number };
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const MAX_DRAFT_CT = 2048;
+const MAX_ITEMS = 100;
+const MAX_PEOPLE = 50;
+const MAX_GROUP_NAME_CODE_POINTS = 80;
+const MAX_AVATAR_URL_CODE_POINTS = 2048;
+
+const HEADER_KEYS = ["v", "title", "occurredOn", "serviceFeeBasisPoints", "fixedFeeCents", "newGroupName"] as const;
+const ITEM_KEYS = ["v", "description", "quantityMilliunits", "unitPriceCents", "totalPriceCents", "icon"] as const;
+const PERSON_KEYS = ["v", "displayName", "avatarUrl"] as const;
+const SUMMARY_KEYS = ["v", "title", "occurredOn", "totalCents"] as const;
+
+function scopeUuid(value: unknown, field: string): string {
+  if (typeof value !== "string" || !UUID.test(value)) throw new E2eeError("malformed", `${field} is not a canonical uuid`);
+  return value;
+}
+
+function requireQuantity(value: unknown): number {
+  const result = claimTicksForQuantity(typeof value === "number" ? value : Number.NaN);
+  if (!result.ok) throw new E2eeError("malformed", "quantityMilliunits is out of bounds");
+  return value as number;
+}
+
+function scalarText(value: unknown, field: string): string {
+  if (typeof value !== "string") throw new E2eeError("malformed", `${field} is not a string`);
+  for (let i = 0; i < value.length; i++) {
+    const unit = value.charCodeAt(i);
+    if (unit === 0) throw new E2eeError("malformed", `${field} contains NUL`);
+    const paired = unit >= 0xd800 && unit <= 0xdbff && i + 1 < value.length &&
+      value.charCodeAt(i + 1) >= 0xdc00 && value.charCodeAt(i + 1) <= 0xdfff;
+    if (unit >= 0xd800 && unit <= 0xdfff && !paired) throw new E2eeError("malformed", `${field} has a lone surrogate`);
+    if (paired) i++;
+  }
+  return value;
+}
+
+function boundedText(value: unknown, field: string, maxCodePoints: number): string {
+  const text = scalarText(value, field);
+  const length = codePoints(text.trim());
+  if (length < 1 || length > maxCodePoints) throw new E2eeError("malformed", `${field} is out of bounds`);
+  return text;
+}
+
+function nullableAvatarUrl(value: unknown): string | null {
+  if (value === null) return null;
+  const raw = scalarText(value, "avatarUrl");
+  if (raw.length > MAX_AVATAR_URL_CODE_POINTS) throw new E2eeError("malformed", "avatarUrl is out of bounds");
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    throw new E2eeError("malformed", "avatarUrl is not a public profile photo");
+  }
+  if (url.href !== raw || url.protocol !== "https:" || url.username || url.password || url.port ||
+      !/^[^.]+\.googleusercontent\.com$/.test(url.hostname)) {
+    throw new E2eeError("malformed", "avatarUrl is not a public profile photo");
+  }
+  return raw;
+}
+
+function occurredOn(value: unknown): string {
+  if (typeof value !== "string" || !DATE.test(value)) throw new E2eeError("malformed", "occurredOn is not a calendar date");
+  const parsed = new Date(`${value}T00:00:00Z`);
+  if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== value) {
+    throw new E2eeError("malformed", "occurredOn is not a calendar date");
+  }
+  return value;
+}
+
+function allowedCents(value: unknown, field: string): ExpenseCents {
+  const result = parseExpenseCents(value, "allow");
+  if (!result.ok) throw new E2eeError("malformed", `${field} is out of bounds`);
+  return result.value;
+}
+
+function feeBasisPoints(value: unknown): number {
+  const result = parseServiceFeeBasisPoints(value);
+  if (!result.ok) throw new E2eeError("malformed", "serviceFeeBasisPoints is out of bounds");
+  return result.value;
+}
+
+function capsuleRecord(bytes: Uint8Array, keys: readonly string[], what: string): Record<string, unknown> {
+  let raw: unknown;
+  try { raw = JSON.parse(fromUtf8(bytes)); } catch { throw new E2eeError("malformed", `${what} is not JSON`); }
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+    throw new E2eeError("malformed", `${what} is not an object`);
+  }
+  const record = raw as Record<string, unknown>;
+  const present = Object.keys(record);
+  if (present.length !== keys.length || !keys.every((key, index) => present[index] === key)) {
+    throw new E2eeError("malformed", `${what} keys are not canonical`);
+  }
+  if (record.v !== 1) throw new E2eeError("unsupported", `${what} schema is not v1`);
+  if (!equalBytes(utf8(JSON.stringify(record)), bytes)) throw new E2eeError("malformed", `${what} is not canonical`);
+  return record;
+}
+
+function decodeHeaderRecord(record: Record<string, unknown>): RoomHeaderV1 {
+  return {
+    v: 1,
+    title: boundedText(record.title, "title", MAX_EXPENSE_SOURCE_TITLE_CODE_POINTS),
+    occurredOn: occurredOn(record.occurredOn),
+    serviceFeeBasisPoints: feeBasisPoints(record.serviceFeeBasisPoints),
+    fixedFeeCents: allowedCents(record.fixedFeeCents, "fixedFeeCents"),
+    newGroupName: record.newGroupName === null ? null
+      : boundedText(record.newGroupName, "newGroupName", MAX_GROUP_NAME_CODE_POINTS),
+  };
+}
+
+function decodeItemRecord(record: Record<string, unknown>): RoomItemV1 {
+  const description = boundedText(record.description, "description", MAX_EXPENSE_SOURCE_ITEM_DESCRIPTION_CODE_POINTS);
+  const quantityMilliunits = requireQuantity(record.quantityMilliunits);
+  const unitPriceCents = allowedCents(record.unitPriceCents, "unitPriceCents");
+  const totalPriceCents = allowedCents(record.totalPriceCents, "totalPriceCents");
+  const icon = record.icon;
+  if (icon !== null && !isItemIconKey(icon)) throw new E2eeError("malformed", "icon is not a known key");
+  const lineTotal = computeExpenseLineTotalCents(quantityMilliunits as ExpenseQuantity, unitPriceCents);
+  if (!lineTotal.ok || lineTotal.value !== totalPriceCents) {
+    throw new E2eeError("malformed", "totalPriceCents is not the exact line total");
+  }
+  return { v: 1, description, quantityMilliunits, unitPriceCents, totalPriceCents, icon: icon === null ? null : icon as ItemIcon };
+}
+
+function decodePersonRecord(record: Record<string, unknown>): RoomPersonV1 {
+  return {
+    v: 1, displayName: boundedText(record.displayName, "displayName", MAX_GUEST_DISPLAY_NAME_CODE_POINTS),
+    avatarUrl: nullableAvatarUrl(record.avatarUrl),
+  };
+}
+
+function decodeSummaryRecord(record: Record<string, unknown>): RoomSummaryV1 {
+  const totalCents = parseExpenseCents(record.totalCents, "positive");
+  if (!totalCents.ok) throw new E2eeError("malformed", "totalCents is out of bounds");
+  return {
+    v: 1, title: boundedText(record.title, "title", MAX_EXPENSE_SOURCE_TITLE_CODE_POINTS),
+    occurredOn: occurredOn(record.occurredOn), totalCents: totalCents.value,
+  };
+}
+
+function encodeHeader(header: RoomHeaderV1): Uint8Array {
+  const bytes = utf8(JSON.stringify({
+    v: 1, title: header.title, occurredOn: header.occurredOn, serviceFeeBasisPoints: header.serviceFeeBasisPoints,
+    fixedFeeCents: header.fixedFeeCents, newGroupName: header.newGroupName,
+  }));
+  decodeHeaderRecord(capsuleRecord(bytes, HEADER_KEYS, "room draft header"));
+  return bytes;
+}
+
+function encodeItem(item: RoomItemV1): Uint8Array {
+  const bytes = utf8(JSON.stringify({
+    v: 1, description: item.description, quantityMilliunits: item.quantityMilliunits, unitPriceCents: item.unitPriceCents,
+    totalPriceCents: item.totalPriceCents, icon: item.icon ?? null,
+  }));
+  decodeItemRecord(capsuleRecord(bytes, ITEM_KEYS, "room draft item"));
+  return bytes;
+}
+
+function encodePerson(person: RoomPersonV1): Uint8Array {
+  const bytes = utf8(JSON.stringify({ v: 1, displayName: person.displayName, avatarUrl: person.avatarUrl ?? null }));
+  decodePersonRecord(capsuleRecord(bytes, PERSON_KEYS, "room draft person"));
+  return bytes;
+}
+
+function encodeSummary(summary: RoomSummaryV1): Uint8Array {
+  const bytes = utf8(JSON.stringify({
+    v: 1, title: summary.title, occurredOn: summary.occurredOn, totalCents: summary.totalCents,
+  }));
+  decodeSummaryRecord(capsuleRecord(bytes, SUMMARY_KEYS, "room draft summary"));
+  return bytes;
+}
+
+function headerAad(roomId: string): Uint8Array { return encodeFields("room-draft-header", [roomId]); }
+function itemAad(roomId: string, itemId: string, ordinal: number, quantityMilliunits: number): Uint8Array {
+  return encodeFields("room-draft-item", [roomId, itemId, ordinal, quantityMilliunits]);
+}
+function personAad(roomId: string, slotId: string): Uint8Array { return encodeFields("room-draft-person", [roomId, slotId]); }
+function summaryAad(roomId: string): Uint8Array { return encodeFields("room-draft-summary", [roomId]); }
+
+function withinCapsuleBound(ct: Uint8Array, what: string): Uint8Array {
+  if (!(ct instanceof Uint8Array)) throw new E2eeError("malformed", `${what} is not bytes`);
+  if (ct.length > MAX_DRAFT_CT) throw new E2eeError("malformed", `${what} is over the capsule bound`);
+  return ct;
+}
+
+async function openDraftCapsule(
+  key: CryptoKey, ct: Uint8Array, aad: Uint8Array, keys: readonly string[], what: string,
+): Promise<Record<string, unknown>> {
+  return capsuleRecord(await aeadOpen(key, withinCapsuleBound(ct, what), aad), keys, what);
+}
+
+function summaryTotal(lineTotals: readonly ExpenseCents[], header: RoomHeaderV1): ExpenseCents {
+  const subtotal = sumExpenseCents(lineTotals);
+  if (!subtotal.ok) throw new E2eeError("malformed", "items subtotal is out of bounds");
+  const fee = computeServiceFeeCents(subtotal.value, feeBasisPoints(header.serviceFeeBasisPoints));
+  if (!fee.ok) throw new E2eeError("malformed", "service fee is out of bounds");
+  const fixedFeeCents = allowedCents(header.fixedFeeCents, "fixedFeeCents");
+  const total = parseExpenseCents(subtotal.value + fee.value + fixedFeeCents, "positive");
+  if (!total.ok) throw new E2eeError("malformed", "summary total is out of bounds");
+  return total.value;
+}
+
+export async function sealRoomDraft(input: {
+  roomId: string; key: CryptoKey; header: RoomHeaderV1;
+  items: readonly (RoomItemV1 & { id: string; ordinal: number })[];
+  people: readonly (RoomPersonV1 & { id: string })[];
+}): Promise<{
+  headerCt: Uint8Array;
+  summaryCt: Uint8Array;
+  items: { id: string; ordinal: number; quantityMilliunits: number; ct: Uint8Array }[];
+  people: { id: string; ct: Uint8Array }[];
+}> {
+  const roomId = scopeUuid(input.roomId, "roomId");
+  if (!Array.isArray(input.items) || input.items.length < 1 || input.items.length > MAX_ITEMS) {
+    throw new E2eeError("malformed", "items are out of bounds");
+  }
+  if (!Array.isArray(input.people) || input.people.length < 1 || input.people.length > MAX_PEOPLE) {
+    throw new E2eeError("malformed", "people are out of bounds");
+  }
+  const itemIds = new Set<string>();
+  const lineTotals: ExpenseCents[] = [];
+  const sealedItems: { id: string; ordinal: number; quantityMilliunits: number; ct: Uint8Array }[] = [];
+  for (const [ordinal, item] of input.items.entries()) {
+    const id = scopeUuid(item.id, "item id");
+    if (itemIds.has(id)) throw new E2eeError("malformed", "items repeat an id");
+    itemIds.add(id);
+    if (item.ordinal !== ordinal) throw new E2eeError("malformed", "items are not canonically ordered");
+    lineTotals.push(allowedCents(item.totalPriceCents, "totalPriceCents"));
+    sealedItems.push({
+      id,
+      ordinal,
+      quantityMilliunits: item.quantityMilliunits,
+      ct: withinCapsuleBound(
+        await aeadSeal(input.key, encodeItem(item), itemAad(roomId, id, ordinal, item.quantityMilliunits)),
+        "item capsule",
+      ),
+    });
+  }
+  const peopleIds = new Set<string>();
+  const sealedPeople: { id: string; ct: Uint8Array }[] = [];
+  for (const person of input.people) {
+    const id = scopeUuid(person.id, "person id");
+    if (peopleIds.has(id)) throw new E2eeError("malformed", "people repeat an id");
+    peopleIds.add(id);
+    sealedPeople.push({
+      id,
+      ct: withinCapsuleBound(await aeadSeal(input.key, encodePerson(person), personAad(roomId, id)), "person capsule"),
+    });
+  }
+  return {
+    headerCt: withinCapsuleBound(await aeadSeal(input.key, encodeHeader(input.header), headerAad(roomId)), "header capsule"),
+    summaryCt: withinCapsuleBound(
+      await aeadSeal(input.key, encodeSummary({
+        v: 1, title: input.header.title, occurredOn: input.header.occurredOn, totalCents: summaryTotal(lineTotals, input.header),
+      }), summaryAad(roomId)),
+      "summary capsule",
+    ),
+    items: sealedItems,
+    people: sealedPeople,
+  };
+}
+
+export async function sealRoomPerson(input: {
+  roomId: string; slotId: string; key: CryptoKey; person: RoomPersonV1;
+}): Promise<Uint8Array> {
+  const aad = personAad(scopeUuid(input.roomId, "roomId"), scopeUuid(input.slotId, "slotId"));
+  return withinCapsuleBound(await aeadSeal(input.key, encodePerson(input.person), aad), "person capsule");
+}
+
+export async function openRoomHeader(input: { roomId: string; key: CryptoKey; ct: Uint8Array }): Promise<RoomHeaderV1> {
+  const aad = headerAad(scopeUuid(input.roomId, "roomId"));
+  return decodeHeaderRecord(await openDraftCapsule(input.key, input.ct, aad, HEADER_KEYS, "room draft header"));
+}
+
+export async function openRoomItem(input: {
+  roomId: string; itemId: string; ordinal: number; quantityMilliunits: number; key: CryptoKey; ct: Uint8Array;
+}): Promise<RoomItemV1> {
+  const roomId = scopeUuid(input.roomId, "roomId");
+  const itemId = scopeUuid(input.itemId, "itemId");
+  if (typeof input.ordinal !== "number" || !Number.isInteger(input.ordinal) || input.ordinal < 0 || input.ordinal >= MAX_ITEMS) {
+    throw new E2eeError("malformed", "ordinal is out of bounds");
+  }
+  const quantityMilliunits = requireQuantity(input.quantityMilliunits);
+  const item = decodeItemRecord(
+    await openDraftCapsule(input.key, input.ct, itemAad(roomId, itemId, input.ordinal, quantityMilliunits), ITEM_KEYS, "room draft item"),
+  );
+  if (item.quantityMilliunits !== quantityMilliunits) {
+    throw new E2eeError("malformed", "item quantity does not match its scope");
+  }
+  return item;
+}
+
+export async function openRoomPerson(input: {
+  roomId: string; slotId: string; key: CryptoKey; ct: Uint8Array;
+}): Promise<RoomPersonV1> {
+  const aad = personAad(scopeUuid(input.roomId, "roomId"), scopeUuid(input.slotId, "slotId"));
+  return decodePersonRecord(await openDraftCapsule(input.key, input.ct, aad, PERSON_KEYS, "room draft person"));
+}
+
+export async function openRoomSummary(input: { roomId: string; key: CryptoKey; ct: Uint8Array }): Promise<RoomSummaryV1> {
+  const aad = summaryAad(scopeUuid(input.roomId, "roomId"));
+  return decodeSummaryRecord(await openDraftCapsule(input.key, input.ct, aad, SUMMARY_KEYS, "room draft summary"));
+}
