@@ -114,13 +114,13 @@ function summaryLine(value: string, limit: number): string {
   return points.length > limit ? `${points.slice(0, limit).join("")}…` : points.join("");
 }
 
-export function formatReportNotification(report: ReportNotification): string {
+export function formatReportNotification(report: BoundReportNotification): string {
   return [
     `Denúncia Dividimos: ${report.report_id}`,
     `Motivo: ${REPORT_REASON_LABELS[report.reason]}`,
     `Quem denunciou: ${summaryLine(report.reporter_handle, 30)}`,
     `Pessoa denunciada: ${summaryLine(report.target_handle, 30)}`,
-    `Grupo: ${report.group_name === null ? "Sem grupo disponível" : summaryLine(report.group_name, 80)}`,
+    `Grupo: ${report.group_id === null ? "Sem grupo disponível" : summaryLine(report.group_id, 80)}`,
     `Mensagem: ${report.message_snapshot === null ? "Sem texto disponível" : summaryLine(report.message_snapshot, 500)}`,
     `Detalhes: ${report.details === null ? "Não informados" : summaryLine(report.details, 300)}`,
     "Revisar no Supabase em até 24 horas.",

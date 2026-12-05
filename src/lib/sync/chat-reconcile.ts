@@ -9,9 +9,9 @@ import { loadConversation, refreshGroup } from "./refresh";
  * A live subscription only delivers rows that arrive after it is established,
  * so anything inserted before the first query, during a dropped connection, or
  * while the tab was suspended is missing. Reconciliation pages the
- * authoritative history backwards until it provably meets what is already
- * known, then publishes the result. A head page alone is never treated as the
- * whole history: an empty cache walks each stream to its bottom.
+ * authoritative history backwards until it reaches what is already known, then
+ * publishes the result. On a cold cache, messages stop at the read watermark (or
+ * at the first page without one) and events stop at the first page.
  */
 
 interface Run {
@@ -90,12 +90,7 @@ function reachesKnownEvents(
   knownOldestEventId: number | null,
 ): boolean {
   if (events.length === 0) return knownOldestEventId !== null;
-  const oldest = events[events.length - 1];
-  return (
-    oldest !== undefined &&
-    knownOldestEventId !== null &&
-    oldest.id === knownOldestEventId
-  );
+  return knownOldestEventId !== null && events.some(({ id }) => id === knownOldestEventId);
 }
 
 async function runReconciliation(groupId: string, run: Run): Promise<void> {
