@@ -2442,6 +2442,14 @@ export type Database = {
         }
         Returns: Json
       }
+      complete_keyed_onboarding: {
+        Args: {
+          p_handle: string
+          p_name: string
+          p_pix_ct: string
+        }
+        Returns: Json
+      }
       complete_onboarding: {
         Args: {
           p_handle: string
@@ -2840,6 +2848,13 @@ export type Database = {
         }
         Returns: Json
       }
+      get_group_pix: {
+        Args: {
+          p_group_id: string
+          p_user_id: string
+        }
+        Returns: Json
+      }
       get_ledger_expense_context: {
         Args: {
           p_expense_id: string
@@ -2877,6 +2892,10 @@ export type Database = {
         Returns: Json
       }
       get_my_keyring_state: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      get_my_pix: {
         Args: Record<PropertyKey, never>
         Returns: Json
       }
@@ -3178,6 +3197,22 @@ export type Database = {
       purge_realtime_message: {
         Args: {
           p_message_id: string
+        }
+        Returns: undefined
+      }
+      put_group_pix: {
+        Args: {
+          p_group_id: string
+          p_epoch: number
+          p_ct: string
+          p_own_ct: string
+        }
+        Returns: undefined
+      }
+      put_my_pix: {
+        Args: {
+          p_ct: string
+          p_account_generation: number
         }
         Returns: undefined
       }

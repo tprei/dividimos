@@ -990,6 +990,31 @@
       "anon": false,
       "authenticated": true,
       "note": "Settlement locator scoped to accepted members; returns the group id only."
+    },
+    "public.complete_keyed_onboarding(p_handle text, p_name text, p_pix_ct bytea)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated onboarding with the handle, name and race guards; stores the own ciphertext atomically and never clears a saved key on skip."
+    },
+    "public.get_group_pix(p_group_id uuid, p_user_id uuid)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Accepted member with contact allowed reads an accepted payee's current-epoch ciphertext; a rotated row reads as absent."
+    },
+    "public.get_my_pix()": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated actor reads only their own ciphertext; rate limited per caller."
+    },
+    "public.put_group_pix(p_group_id uuid, p_epoch integer, p_ct bytea, p_own_ct bytea)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Accepted member publishes their own ciphertext for the group's current epoch under the group lock, only while it matches the ciphertext the member saved; no plaintext key is accepted."
+    },
+    "public.put_my_pix(p_ct bytea, p_account_generation integer)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated actor stores only their own ciphertext under their active account generation; a changed key clears their sharing rows in the same transaction."
     }
   }
 }
