@@ -154,6 +154,7 @@ describe("selectHomeMode", () => {
       me,
       groups: { [debtGroup.group.id]: debtGroup },
       groupOrder: [debtGroup.group.id],
+      ledgerRead: { [debtGroup.group.id]: { kind: "ready", lastSeq: 1 } },
     });
     expect(selectHomeMode(useAppStore.getState())).toBe("outstanding");
   });
@@ -188,11 +189,44 @@ describe("selectHomeRecentBills", () => {
       me,
       groups: { g1: archivedGroup, g2: activeGroup },
       groupOrder: ["g1", "g2"],
+      ledgerRead: { g1: { kind: "ready", lastSeq: 1 } },
     });
 
     expect(selectHomeRecentBills(useAppStore.getState()).map((bill) => bill.title)).toEqual([
       "Ativa",
     ]);
+  });
+
+  it("hides an archived group's bills only while its zero net is confirmed, and shows them otherwise", () => {
+    const expense: GroupSnapshot["recentExpenses"][number] = {
+      id: "expense-archived", groupId: "g1", creatorId: me.id, status: "active",
+      occurredOn: "2026-09-23", createdAt: "2026-09-23T12:00:00Z", versionNo: 1,
+      title: "Arquivada", merchantName: null, expenseType: "single_amount",
+      totalCents: 15000, myShareCents: 7500, myPaidCents: 15000, participantCount: 2,
+    };
+    useAppStore.setState({
+      hydrated: true,
+      me,
+      groups: { g1: snapshot({ archivedAt: "2026-01-03T00:00:00Z", recentExpenses: [expense] }) },
+      groupOrder: ["g1"],
+      ledgerRead: { g1: { kind: "ready", lastSeq: 1 } },
+    });
+    expect(selectHomeRecentBills(useAppStore.getState()).map((bill) => bill.title)).toEqual([]);
+
+    useAppStore.setState({ ledgerRead: { g1: { kind: "loading" } } });
+    expect(selectHomeRecentBills(useAppStore.getState()).map((bill) => bill.title)).toEqual(["Arquivada"]);
+
+    useAppStore.setState({
+      groups: {
+        g1: snapshot({
+          archivedAt: "2026-01-03T00:00:00Z",
+          balances: [{ kind: "user", participantId: me.id, netCents: 7500 }],
+          recentExpenses: [expense],
+        }),
+      },
+      ledgerRead: { g1: { kind: "ready", lastSeq: 2 } },
+    });
+    expect(selectHomeRecentBills(useAppStore.getState()).map((bill) => bill.title)).toEqual(["Arquivada"]);
   });
 });
 
@@ -374,6 +408,7 @@ describe("selectOpenRoomsFromOthers", () => {
       me,
       groups: { g1: archived, g2: active },
       groupOrder: ["g1", "g2"],
+      ledgerRead: { g1: { kind: "ready", lastSeq: 1 } },
       openAssignmentRoomsByGroupId: {
         g1: [openRoomFixture({ id: "room-archived", groupId: "g1", createdAt: "2026-09-25T12:00:00Z" })],
         g2: [openRoomFixture({ id: "room-active", groupId: "g2" })],
@@ -424,6 +459,36 @@ describe("selectOpenRoomsFromOthers", () => {
 
     expect(after).not.toBe(before);
     expect(after.map((item) => item.room.id)).toEqual(["room-1"]);
+  });
+
+  it("hides an archived group's open rooms only while its zero net is confirmed, and shows them otherwise", () => {
+    useAppStore.setState({
+      hydrated: true,
+      me,
+      groups: { g1: snapshot({ archivedAt: "2026-01-03T00:00:00Z" }) },
+      groupOrder: ["g1"],
+      openAssignmentRoomsByGroupId: { g1: [openRoomFixture({ id: "room-archived", groupId: "g1" })] },
+      ledgerRead: { g1: { kind: "ready", lastSeq: 1 } },
+    });
+    expect(selectOpenRoomsFromOthers(useAppStore.getState())).toEqual([]);
+
+    useAppStore.setState({ ledgerRead: { g1: { kind: "loading" } } });
+    expect(selectOpenRoomsFromOthers(useAppStore.getState()).map((item) => item.room.id)).toEqual([
+      "room-archived",
+    ]);
+
+    useAppStore.setState({
+      groups: {
+        g1: snapshot({
+          archivedAt: "2026-01-03T00:00:00Z",
+          balances: [{ kind: "user", participantId: me.id, netCents: 7500 }],
+        }),
+      },
+      ledgerRead: { g1: { kind: "ready", lastSeq: 2 } },
+    });
+    expect(selectOpenRoomsFromOthers(useAppStore.getState()).map((item) => item.room.id)).toEqual([
+      "room-archived",
+    ]);
   });
 });
 
@@ -548,7 +613,7 @@ describe("selectHomeRooms", () => {
       },
       hostedRooms: [hostedRoomFixture({ createdAt: "2026-09-23T12:00:00Z" })],
     });
-    useAppStore.setState({ blockedUsers: [carol] });
+    useAppStore.setState({ blockedUsers: [carol], ledgerRead: { g1: { kind: "ready", lastSeq: 1 } } });
 
     expect(selectHomeRooms(useAppStore.getState()).map((item) => item.room.id)).toEqual([
       "hosted-1",
@@ -791,6 +856,7 @@ describe("selectShowFirstUseCard", () => {
       me,
       groups: { [debtGroup.group.id]: debtGroup },
       groupOrder: [debtGroup.group.id],
+      ledgerRead: { [debtGroup.group.id]: { kind: "ready", lastSeq: 1 } },
     });
 
     expect(selectHomeMode(useAppStore.getState())).toBe("outstanding");

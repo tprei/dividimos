@@ -9,6 +9,7 @@ import { ReportContentAction } from "@/components/reports/report-content-action"
 import { AmountHeroCard } from "@/components/shared/amount-hero-card";
 import { GroupAvatar } from "@/components/shared/group-avatar";
 import { Money } from "@/components/shared/money";
+import { MoneyReadState } from "@/components/shared/money-read-state";
 import { SectionHeading } from "@/components/shared/section-heading";
 import { Skeleton } from "@/components/shared/skeleton";
 import { UserAvatar } from "@/components/shared/user-avatar";
@@ -161,33 +162,72 @@ function PersonHero({
   );
 }
 
-function BalanceSection({
+function BalanceSummary({
   firstName,
-  balance,
-  sharedGroups,
+  read,
+  netCents,
+  onRetry,
 }: {
   firstName: string;
+  read: MoneyRead;
+  netCents: number;
+  onRetry: () => void;
+}) {
+  if (read === "error") {
+    return (
+      <SectionCard className="flex min-h-14 items-center justify-center px-4 py-3">
+        <MoneyReadState status="error" variant="inline" onRetry={onRetry} />
+      </SectionCard>
+    );
+  }
+  if (read !== "ready") {
+    const title = `Saldo com ${firstName}`;
+    return (
+      <SectionCard className="flex min-h-14 items-center justify-between gap-3 px-4 py-3">
+        <p title={title} className="min-w-0 truncate text-base font-semibold">{title}</p>
+        <span className="shrink-0">
+          <MoneyReadState status={read} variant="inline" />
+        </span>
+      </SectionCard>
+    );
+  }
+  if (netCents === 0) {
+    return (
+      <SectionCard className="flex min-h-14 items-center gap-3 px-4 py-3">
+        <span aria-hidden="true" className="flex size-8 shrink-0 items-center justify-center rounded-full bg-success/10 text-success-text">
+          <Check className="size-4" strokeWidth={2.5} />
+        </span>
+        <p className="text-base font-semibold">Vocês estão quites</p>
+      </SectionCard>
+    );
+  }
+  return (
+    <AmountHeroCard
+      label={netCents > 0 ? `${firstName} te deve` : `Você deve pra ${firstName}`}
+      cents={Math.abs(netCents)}
+      tone={netCents > 0 ? "positive" : "negative"}
+    />
+  );
+}
+
+function BalanceSection({
+  firstName,
+  read,
+  balance,
+  sharedGroups,
+  onRetry,
+}: {
+  firstName: string;
+  read: MoneyRead;
   balance: PersonProfileViewProps["balance"];
   sharedGroups: GroupSnapshot[];
+  onRetry: () => void;
 }) {
   const { netCents, rows } = balance;
   return (
-    <section aria-label="Saldo" className="space-y-2">
-      {netCents === 0 ? (
-        <SectionCard className="flex min-h-14 items-center gap-3 px-4 py-3">
-          <span aria-hidden="true" className="flex size-8 shrink-0 items-center justify-center rounded-full bg-success/10 text-success-text">
-            <Check className="size-4" strokeWidth={2.5} />
-          </span>
-          <p className="text-base font-semibold">Vocês estão quites</p>
-        </SectionCard>
-      ) : (
-        <AmountHeroCard
-          label={netCents > 0 ? `${firstName} te deve` : `Você deve pra ${firstName}`}
-          cents={Math.abs(netCents)}
-          tone={netCents > 0 ? "positive" : "negative"}
-        />
-      )}
-      {rows.length > 0 && (
+    <section aria-label="Saldo" aria-busy={read === "loading" || undefined} className="space-y-2">
+      <BalanceSummary firstName={firstName} read={read} netCents={netCents} onRetry={onRetry} />
+      {read === "ready" && rows.length > 0 && (
         <SectionCard>
           {rows.map((row) => {
             const subtitle = row.direction === "owed" ? `${firstName} te deve` : "Você deve";
@@ -352,6 +392,8 @@ export function PersonProfileView({
   meId,
   blocked,
   balance,
+  balanceRead,
+  onRetryBalance,
   sharedGroups,
   spending,
   onRetrySpending,
@@ -390,7 +432,13 @@ export function PersonProfileView({
         )}
 
         <div className="mt-6 space-y-6">
-          <BalanceSection firstName={firstName} balance={balance} sharedGroups={sharedGroups} />
+          <BalanceSection
+            firstName={firstName}
+            read={balanceRead}
+            balance={balance}
+            sharedGroups={sharedGroups}
+            onRetry={onRetryBalance}
+          />
           <SpendingSection firstName={firstName} spending={spending} onRetry={onRetrySpending} />
           {sharedGroups.length > 0 && <CommonGroupsSection groups={sharedGroups} />}
           <div className="space-y-2">
