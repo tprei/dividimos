@@ -212,21 +212,3 @@ export function encryptPixKey(plaintext: string): string {
   const authTag = cipher.getAuthTag();
   return `${iv.toString("base64")}:${authTag.toString("base64")}:${encrypted.toString("base64")}`;
 }
-
-export function decryptPixKey(stored: string): string {
-  if (!stored) {
-    throw new Error("No encrypted key provided");
-  }
-  const parts = stored.split(":");
-  if (parts.length !== 3) {
-    throw new Error("Invalid encrypted key format");
-  }
-  const [ivB64, tagB64, cipherB64] = parts;
-  const key = getKey();
-  const iv = Buffer.from(ivB64, "base64");
-  const authTag = Buffer.from(tagB64, "base64");
-  const encrypted = Buffer.from(cipherB64, "base64");
-  const decipher = createDecipheriv(ALGORITHM, key, iv, { authTagLength: AUTH_TAG_LENGTH });
-  decipher.setAuthTag(authTag);
-  return decipher.update(encrypted).toString("utf8") + decipher.final("utf8");
-}

@@ -365,6 +365,13 @@ export interface GroupSnapshot {
   overview?: GroupOverviewData;
 }
 
+export type GroupLedgerMetadata = Pick<GroupSnapshot,
+  "dmCounterparty" | "dmState" | "members" | "lastEventId" | "unreadCount" |
+  "lastMessage" | "lastActivityAt" | "archivedAt" | "financialHistorySharedAt" | "formerMembers"
+> & { group: GroupWire; profile: GroupProfileWire | null };
+
+export type LedgerBootstrap = { me: Me; groups: GroupLedgerMetadata[]; serverTime: string };
+
 export type LedgerExpenseContext = {
   groupId: string;
   assignmentRoom: { id: string; hostUserId: string } | null;

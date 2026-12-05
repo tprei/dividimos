@@ -305,6 +305,10 @@ export function _testGetCacheState() {
   return { hasCachedResult: expense !== null && _consumptionCache.has(expense) };
 }
 
+export function selectCreatePending(state: Pick<ExpenseState, "pendingCreate">): boolean {
+  return state.pendingCreate?.sent != null;
+}
+
 /**
  * Pure selector: computes preview debts from store state without mutating anything.
  * Replaces the old computeLedger action.

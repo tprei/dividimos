@@ -327,6 +327,9 @@ export function findDmGroup(
   meId: string,
   counterpartyId: string,
 ): GroupSnapshot | null {
+  // An active pair outranks the declined copy; the closed one is reached
+  // through its ?groupId link.
+  let declined: GroupSnapshot | null = null;
   for (const groupId of state.groupOrder) {
     const snapshot = state.groups[groupId];
     if (!snapshot || snapshot.group.kind !== "dm") continue;
@@ -335,10 +338,11 @@ export function findDmGroup(
       (dmUserA === meId && dmUserB === counterpartyId) ||
       (dmUserA === counterpartyId && dmUserB === meId)
     ) {
-      return snapshot;
+      if (snapshot.dmState !== "declined") return snapshot;
+      if (declined === null) declined = snapshot;
     }
   }
-  return null;
+  return declined;
 }
 
 /**

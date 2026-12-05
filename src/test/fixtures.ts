@@ -122,6 +122,7 @@ export function makeExpenseDetail(
       creatorId: "user-alice",
       status: "active",
       currentVersionNo: 1,
+      lastRecordedVersionNo: 1,
       occurredOn: "2026-08-30",
       createdAt: "2026-08-30T10:00:00Z",
       deletedAt: null,

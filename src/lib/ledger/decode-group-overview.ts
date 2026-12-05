@@ -1,6 +1,7 @@
 import type { ValidationResult } from "@/lib/expense-money";
+import { type SealedChatRow } from "@/lib/ledger/decode-chat";
 import { decodeMe, decodeUserProfile, type Path } from "@/lib/ledger/decode";
-import type { WireIssue } from "@/types/ledger";
+import type { GroupLedgerMetadata, LedgerBootstrap, WireIssue } from "@/types/ledger";
 import {
   arrayOf,
   exactKeys,
@@ -14,6 +15,12 @@ import {
 import { decodeGroupSnapshot } from "@/lib/ledger/decode";
 import type { Bootstrap, GroupAvatar, GroupOverviewData, GroupSnapshot, GroupSpending, GroupSpendingRow } from "@/types/ledger";
 import { id } from "@/lib/ledger/decode-expense";
+
+type MetadataWithLastMessage<Message> = Omit<GroupLedgerMetadata, "lastMessage"> & { lastMessage: Message | null };
+type BootstrapWithGroups<Metadata> = Omit<LedgerBootstrap, "groups"> & { groups: Metadata[] };
+
+export type SealedGroupLedgerMetadata = MetadataWithLastMessage<SealedChatRow>;
+export type SealedLedgerBootstrap = BootstrapWithGroups<SealedGroupLedgerMetadata>;
 
 const BOOTSTRAP_OVERVIEW_KEYS = ["me", "groups", "serverTime"] as const;
 

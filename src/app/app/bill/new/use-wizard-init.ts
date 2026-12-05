@@ -6,7 +6,7 @@ import { meToLegacyUser } from "@/hooks/use-auth";
 import { refreshExpense } from "@/lib/sync/refresh";
 import { ledgerErrorMessage } from "@/lib/sync/errors";
 import { useAppStore } from "@/stores/app-store";
-import { useBillStore } from "@/stores/bill-store";
+import { selectCreatePending, useBillStore } from "@/stores/bill-store";
 import { getDraftOwner, setDraftOwner } from "@/lib/bill-draft-isolation";
 import type { ExpenseDetail, Me, UserProfile } from "@/types/ledger";
 import type { ExpenseType, User } from "@/types";
@@ -101,6 +101,8 @@ export interface WizardInitInput {
 export function ensureDraftOwnedBy(meId: string | null): void {
   if (meId === null) return;
   if (getDraftOwner() === meId) return;
+  // A frozen create keeps its owner until the server confirms or refuses it.
+  if (selectCreatePending(useBillStore.getState())) return;
   if (useBillStore.getState().expense !== null) {
     useBillStore.getState().reset();
   }

@@ -8,10 +8,12 @@ import {
   userBob,
   userCarlos,
 } from "@/test/fixtures";
-import { useBillStore, _testGetCacheState, selectPreviewDebts } from "./bill-store";
-import { getSupabaseStorageNamespace } from "@/lib/supabase/client";
+import { useBillStore, _testGetCacheState, selectPreviewDebts, type WizardCreate } from "./bill-store";
+import { getSupabaseStorageNamespace } from "@/lib/supabase/storage-namespace";
 import { divisionForItem } from "@/lib/item-division";
 import type { ExpenseDetail } from "@/types/ledger";
+import { buildExpensePayload } from "@/lib/ledger/payload";
+import type { CreateAttempt } from "@/lib/sync/create-attempt";
 
 const DRAFT_STORAGE_KEY = `dividimos-draft:${getSupabaseStorageNamespace()}`;
 function setup() {
@@ -1825,5 +1827,88 @@ describe("occurredOn and draft persistence", () => {
     const cleared = JSON.parse(localStorage.getItem(DRAFT_STORAGE_KEY) ?? "{}");
     expect(cleared.state.expense).toBeNull();
     expect(cleared.state.occurredOn).toBeNull();
+  });
+});
+
+describe("pending create", () => {
+  function freezeWizardCreate(): CreateAttempt<WizardCreate> {
+    const store = setup();
+    store.createExpense("Jantar", "single_amount");
+    store.updateExpense({ totalAmountInput: 10000 });
+    store.addParticipant(userBob);
+    store.splitBillEqually(["user-alice", "user-bob"]);
+    store.setPayerFull("user-alice");
+    store.setOccurredOn("2026-09-06");
+
+    const state = useBillStore.getState();
+    const built = buildExpensePayload(state, "2026-09-06");
+    if (!built.ok) throw new Error(built.issue.code);
+    const pending: CreateAttempt<WizardCreate> = {
+      clientId: state.draftKey,
+      sent: { ...built.value, target: { kind: "existing", groupId: "group-1" } },
+    };
+    useBillStore.getState().setPendingCreate(pending);
+    return pending;
+  }
+
+  it("persists the frozen create and restores the draft key from it on hydration", () => {
+    const pending = freezeWizardCreate();
+
+    const persisted = JSON.parse(localStorage.getItem(DRAFT_STORAGE_KEY) ?? "{}");
+    expect(persisted.state.pendingCreate.clientId).toBe(pending.clientId);
+
+    const hydrated = useBillStore.persist.getOptions().merge?.(
+      { pendingCreate: pending, draftKey: "stale-key" },
+      useBillStore.getState(),
+    );
+    expect(hydrated?.draftKey).toBe(pending.clientId);
+  });
+
+  it("ignores edits to the draft while a create is frozen", () => {
+    const pending = freezeWizardCreate();
+    const { expense, guests } = useBillStore.getState();
+
+    useBillStore.getState().updateExpense({ totalAmountInput: 99900 });
+    expect(useBillStore.getState().addGuest("Carla")).toBe("");
+    expect(useBillStore.getState().setPayerFull("user-bob")).toBeNull();
+
+    expect(useBillStore.getState().expense).toBe(expense);
+    expect(useBillStore.getState().guests).toBe(guests);
+    expect(useBillStore.getState().pendingCreate).toBe(pending);
+  });
+
+  it("reset discards the frozen create", () => {
+    freezeWizardCreate();
+
+    useBillStore.getState().reset();
+
+    expect(useBillStore.getState().pendingCreate).toBeNull();
+  });
+
+  it("discarding a frozen create clears it, so the next create gets a new client id", () => {
+    const pending = freezeWizardCreate();
+
+    useBillStore.getState().reset();
+
+    const { pendingCreate, draftKey } = useBillStore.getState();
+    expect(pendingCreate).toBeNull();
+    expect(draftKey).not.toBe(pending.clientId);
+  });
+
+  it("rotateDraftKey gives the draft a new key", () => {
+    const draftKey = useBillStore.getState().draftKey;
+
+    useBillStore.getState().rotateDraftKey();
+
+    expect(useBillStore.getState().draftKey).not.toBe(draftKey);
+  });
+
+  it("drops a frozen create found in an older persisted draft", async () => {
+    const pending = freezeWizardCreate();
+    localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify({ version: 2, state: { pendingCreate: pending } }));
+
+    await useBillStore.persist.rehydrate();
+
+    expect(useBillStore.getState().pendingCreate).toBeNull();
   });
 });

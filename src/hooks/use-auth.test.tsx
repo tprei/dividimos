@@ -12,8 +12,6 @@ function createMockMe(overrides: Partial<Me> = {}): Me {
     avatarUrl: "https://example.com/avatar.png",
     isBot: false,
     email: "alice@example.com",
-    pixKeyType: "cpf",
-    pixKeyHint: "***.456.789-**",
     onboarded: true,
     notificationPreferences: { expenses: true, settlements: false },
     ...overrides,
@@ -30,7 +28,7 @@ describe("use-auth adapter", () => {
 
   describe("meToLegacyUser", () => {
     it("converts Me to legacy User shape with defaults", () => {
-      const me = createMockMe({ pixKeyType: null, pixKeyHint: null, avatarUrl: null });
+      const me = createMockMe({ avatarUrl: null });
       const user = meToLegacyUser(me);
 
       expect(user).toEqual({
@@ -45,7 +43,7 @@ describe("use-auth adapter", () => {
       });
     });
 
-    it("preserves pixKeyType, pixKeyHint, and avatarUrl when present", () => {
+    it("preserves avatarUrl when present", () => {
       const me = createMockMe();
       const user = meToLegacyUser(me);
 

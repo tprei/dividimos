@@ -1,6 +1,103 @@
-import type { ChatLastMessage, ChatMessage, Conversation, ExpenseDetail, ExpenseReadHealth, ExpenseSummary, ExpensePage, PageCursor, GroupEvent, GroupSnapshot } from "@/types/ledger";
+import type {
+  ChatLastMessage,
+  ChatMessage,
+  Conversation,
+  ExpenseDetail,
+  ExpenseReadHealth,
+  ExpenseSummary,
+  ExpensePage,
+  PageCursor,
+  Group,
+  GroupAvatar,
+  GroupEvent,
+  GroupLedgerMetadata,
+  GroupSnapshot,
+  GroupSpending,
+  LedgerBootstrap,
+} from "@/types/ledger";
 import type { ConversationState, ExpenseListState } from "./app-store";
 const emptyList: ExpenseListState = { ids: [], cursor: null, complete: false, total: null };
+
+export type GroupMoney = Pick<
+  GroupSnapshot,
+  "balances" | "guests" | "formerGuests" | "settlements" | "recentExpenses" | "expenseCount" | "pairwiseEdges"
+> & { spending: GroupSpending | null };
+
+export const EMPTY_GROUP_MONEY: GroupMoney = {
+  balances: [],
+  guests: [],
+  formerGuests: [],
+  settlements: [],
+  recentExpenses: [],
+  expenseCount: 0,
+  pairwiseEdges: [],
+  spending: null,
+};
+
+/**
+ * Group metadata whose sealed profile is open: `group.name` and `overview.avatar`
+ * are the in-memory identity the store merges.
+ */
+export type OpenedGroupMetadata = Omit<GroupLedgerMetadata, "group" | "profile"> & {
+  group: Group;
+  overview: { avatar: GroupAvatar };
+};
+
+export type OpenedLedgerBootstrap = Omit<LedgerBootstrap, "groups"> & { groups: OpenedGroupMetadata[] };
+
+/**
+ * Joins structural metadata with a money projection. A former member stays
+ * listed only while they carry a net, and an archived group reads as active
+ * while the viewer carries one, as the server decided from its balances.
+ */
+export function groupSnapshotOf(input: {
+  meta: OpenedGroupMetadata;
+  money: GroupMoney;
+  viewerId: string | null;
+  moneyConfirmed: boolean;
+}): GroupSnapshot {
+  const { meta, money, viewerId, moneyConfirmed } = input;
+  const withNet = new Set(money.balances.flatMap((row) => (row.kind === "user" ? [row.participantId] : [])));
+  return {
+    group: meta.group,
+    dmCounterparty: meta.dmCounterparty,
+    dmState: meta.dmState,
+    members: meta.members,
+    balances: money.balances,
+    guests: money.guests,
+    formerGuests: money.formerGuests,
+    settlements: money.settlements,
+    recentExpenses: money.recentExpenses,
+    lastEventId: meta.lastEventId,
+    unreadCount: meta.unreadCount,
+    lastMessage: meta.lastMessage,
+    lastActivityAt: meta.lastActivityAt,
+    expenseCount: money.expenseCount,
+    pairwiseEdges: money.pairwiseEdges,
+    archivedAt: viewerId !== null && withNet.has(viewerId) ? null : meta.archivedAt,
+    financialHistorySharedAt: meta.financialHistorySharedAt,
+    formerMembers: moneyConfirmed
+      ? meta.formerMembers.filter((profile) => withNet.has(profile.id))
+      : meta.formerMembers,
+    overview: { avatar: meta.overview.avatar, spending: money.spending },
+  };
+}
+
+export function moneylessSnapshot(snapshot: GroupSnapshot): GroupSnapshot {
+  return {
+    ...snapshot,
+    balances: [],
+    guests: [],
+    formerGuests: [],
+    settlements: [],
+    recentExpenses: [],
+    expenseCount: 0,
+    pairwiseEdges: [],
+    overview: snapshot.overview === undefined
+      ? undefined
+      : { avatar: snapshot.overview.avatar, spending: null },
+  };
+}
 
 export const UNOPENED_GROUP_NAME = "Grupo";
 
@@ -12,6 +109,23 @@ export function withoutOpenedIdentity(snapshot: GroupSnapshot): GroupSnapshot {
     overview: snapshot.overview === undefined
       ? undefined
       : { ...snapshot.overview, avatar: { kind: "initials" } },
+  };
+}
+
+export function metadataOfSnapshot(snapshot: GroupSnapshot): OpenedGroupMetadata {
+  return {
+    group: snapshot.group,
+    dmCounterparty: snapshot.dmCounterparty,
+    dmState: snapshot.dmState,
+    members: snapshot.members,
+    lastEventId: snapshot.lastEventId,
+    unreadCount: snapshot.unreadCount,
+    lastMessage: snapshot.lastMessage,
+    lastActivityAt: snapshot.lastActivityAt,
+    archivedAt: snapshot.archivedAt,
+    financialHistorySharedAt: snapshot.financialHistorySharedAt,
+    formerMembers: snapshot.formerMembers,
+    overview: { avatar: snapshot.overview?.avatar ?? { kind: "initials" } },
   };
 }
 
