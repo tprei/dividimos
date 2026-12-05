@@ -1,5 +1,5 @@
 import type { ValidationResult } from "@/lib/expense-money";
-import type { PageCursor, ConversationReadWatermark, EventKind, GroupEvent, GroupKind, GroupMember, InviteLink, InvitePreview, IssuedLedgerClaim, KeyedOnboardingAck, LedgerClaimCapability, LedgerRoomKey, GroupPixCiphertext, Me, MemberStatus, MutationAck, NotificationCategory, MyPixCiphertext, WireIssue } from "@/types/ledger";
+import type { PageCursor, ConversationReadWatermark, EventKind, GroupEvent, GroupKind, GroupMember, InviteLink, InvitePreview, IssuedLedgerClaim, KeyedOnboardingAck, LedgerClaimCapability, LedgerRoomKey, GroupPixCiphertext, Me, MemberStatus, MutationAck, NotificationCategory, MyPixCiphertext, RevokedLedgerClaim, WireIssue } from "@/types/ledger";
 import {
   arrayOf,
   bool,
@@ -417,6 +417,17 @@ export function decodeIssuedLedgerClaim(
   if (!expiresAt.ok) return expiresAt;
   if (!Number.isFinite(Date.parse(expiresAt.value))) return fail([...path, "expiresAt"]);
   return ok({ token: token.value, expiresAt: expiresAt.value });
+}
+
+export function decodeRevokedLedgerClaim(
+  raw: unknown,
+  path: Path = [],
+): ValidationResult<RevokedLedgerClaim, WireIssue> {
+  if (!isRecord(raw)) return fail(path);
+  const keys = exactKeys(raw, ["guestId"], path);
+  if (!keys.ok) return keys;
+  const guestId = id(raw.guestId, [...path, "guestId"]);
+  return guestId.ok ? ok({ guestId: guestId.value }) : guestId;
 }
 
 const LEDGER_ROOM_KEY_OWNER_KEYS = ["kind", "ct"] as const;

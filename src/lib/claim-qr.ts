@@ -8,14 +8,7 @@
 // rule is duplicated only in scripts/verify-migrations.mjs, which can't import
 // this module; both copies must stay identical to CLAIM_TOKEN_RE below.
 
-import { INVITE_LINK_KEY_RE } from "@/lib/invite-link-key";// Guest-claim credential transport (issue #472).
-//
-// The claim credential never travels in a URL path, query, header, or OAuth
-// state — only in the URL fragment (`/claim#gst1_...`), which browsers do not
-// send to the server. This module is the single source of truth for building
-// and parsing those URLs. The token rule is duplicated only where the runtime
-// can't import this module (the native deep-link resolver); both copies must
-// stay identical to CLAIM_TOKEN_RE below.
+import { INVITE_LINK_KEY_RE } from "@/lib/invite-link-key";
 
 export const PRODUCTION_CLAIM_ORIGIN = "https://www.dividimos.ai";
 

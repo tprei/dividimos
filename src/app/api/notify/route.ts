@@ -4,14 +4,10 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { notifyUser } from "@/lib/push/notify-user";
 import { enforceRateLimit } from "@/lib/rate-limit";
 import { AppError } from "@/lib/errors";
-import {
-  categoryFor,
-  eventNotification,
-  recipientsFor,
-  type EventNotificationMember,
-} from "@/lib/push/event-notification";
+import { categoryFor, recipientsFor, type EventNotificationMember } from "@/lib/push/event-notification";
 import type { NotificationCategory, NotificationPreferences } from "@/types";
 import type { Json } from "@/types/database";
+import { eventNotification } from "@/lib/push/event-notification";
 
 const NOTIFICATION_CATEGORIES: NotificationCategory[] = [
   "expenses",
