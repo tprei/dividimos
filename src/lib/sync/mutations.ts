@@ -136,11 +136,8 @@ export function abandonChatDraft(groupId: string, clientId: string): void {
 export function isChatDraftRevoked(groupId: string, clientId: string): boolean {
   return drafts.get(draftKey(groupId, clientId))?.revoked !== undefined;
 }
-/**
- * Provisional timestamp for an optimistic row. Server rows carry microsecond
- * precision, so a millisecond `Date` string would sort ambiguously against
- * them; the counter keeps successive local sends strictly ordered.
- */
+
+/** Server timestamps use microseconds; keep local sends in the same order. */
 let optimisticCounter = 0;
 
 function optimisticCreatedAt(): string {
