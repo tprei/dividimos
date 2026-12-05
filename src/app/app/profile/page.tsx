@@ -37,8 +37,8 @@ import { useAppStore } from "@/stores/app-store";
 import { readThemePreference, resolveTheme, setThemePreference } from "@/lib/theme";
 import { updateProfile } from "@/lib/sync/mutations-group";
 import { ledgerErrorMessage } from "@/lib/sync/errors";
-import type { Me } from "@/types/ledger";
-import type { UpdatePixKeySuccess } from "./actions";
+import { selectOwnPix } from "@/lib/sync/pix";
+import type { Me, OwnPixStatus } from "@/types/ledger";
 
 const pixKeyTypeLabels: Record<string, string> = {
   cpf: "CPF",
@@ -46,6 +46,60 @@ const pixKeyTypeLabels: Record<string, string> = {
   phone: "Telefone",
   random: "Chave aleatória",
 };
+
+type PixCardCopy = {
+  text: string;
+  chip: string | null;
+  action: string;
+  enabled: boolean;
+};
+
+function pixCardCopy(status: OwnPixStatus): PixCardCopy {
+  switch (status.kind) {
+    case "ready":
+      return {
+        text: status.hint,
+        chip: pixKeyTypeLabels[status.type],
+        action: "Alterar chave",
+        enabled: true,
+      };
+    case "missing":
+      return {
+        text: "Nenhuma chave cadastrada",
+        chip: null,
+        action: "Cadastrar chave",
+        enabled: true,
+      };
+    case "loading":
+      return {
+        text: "Carregando sua chave Pix…",
+        chip: null,
+        action: "Alterar chave",
+        enabled: false,
+      };
+    case "locked":
+      return {
+        text: "Desbloqueie sua conta neste aparelho para ver sua chave Pix.",
+        chip: null,
+        action: "Alterar chave",
+        enabled: false,
+      };
+    case "invalid":
+      return {
+        text: "Não deu para abrir sua chave Pix. Cadastre de novo.",
+        chip: null,
+        action: "Cadastrar chave",
+        enabled: true,
+      };
+    case "error":
+      return {
+        text: "Não deu para carregar sua chave Pix agora.",
+        chip: null,
+        action: "Alterar chave",
+        enabled: true,
+      };
+  }
+}
 
 export default function ProfilePage() {
   const me = useMe();
@@ -88,7 +142,8 @@ function AuthenticatedProfilePage({
 }) {
   const router = useRouter();
   const { pending: signOutPending, error: signOutError, signOut } = useSignOut();
-  const userId = me.id;
+  const ownPix = useAppStore(selectOwnPix);
+  const pixCard = pixCardCopy(ownPix);
 
   const [editingProfile, setEditingProfile] = useState(false);
   const [nameInput, setNameInput] = useState("");
@@ -143,18 +198,8 @@ function AuthenticatedProfilePage({
     }
   };
 
-  const handlePixSaved = (result: UpdatePixKeySuccess) => {
-    const current = useAppStore.getState();
-    if (current.me?.id !== userId) return;
-    current.patch((s) => ({
-      me: s.me
-        ? {
-            ...s.me,
-            pixKeyType: result.pixKeyType,
-            pixKeyHint: result.pixKeyHint,
-          }
-        : null,
-    }));
+  const handlePixSaved = () => {
+    if (!aliveRef.current) return;
     toast.success("Chave Pix atualizada");
   };
 
@@ -304,19 +349,18 @@ function AuthenticatedProfilePage({
               <QrCode className="size-5" />
             </div>
             <p className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground">
-              {me.pixKeyHint || "Nenhuma chave cadastrada"}
+              {pixCard.text}
             </p>
-            {me.pixKeyType && (
-              <Chip tone="primary">{pixKeyTypeLabels[me.pixKeyType]}</Chip>
-            )}
+            {pixCard.chip && <Chip tone="primary">{pixCard.chip}</Chip>}
           </div>
           <div className="px-4 pb-3">
             <Button
               variant="outline"
               className="min-h-11 w-full"
+              disabled={!pixCard.enabled}
               onClick={() => setPixOpen(true)}
             >
-              {me.pixKeyHint ? "Alterar chave" : "Cadastrar chave"}
+              {pixCard.action}
             </Button>
           </div>
         </div>

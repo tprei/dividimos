@@ -2,9 +2,10 @@ import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { Me } from "@/types/ledger";
-import { useAppStore } from "@/stores/app-store";
+import type { Me, OwnPixStatus } from "@/types/ledger";
+import { useAppStore, type AppState } from "@/stores/app-store";
 import { LedgerError } from "@/lib/sync/errors";
+import type * as PixModule from "@/lib/sync/pix";
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -71,13 +72,19 @@ vi.mock("react-hot-toast", () => ({
   },
 }));
 
-const { updatePixKeyMock } = vi.hoisted(() => ({
-  updatePixKeyMock: vi.fn(),
+const { saveProfilePixMock } = vi.hoisted(() => ({
+  saveProfilePixMock: vi.fn(),
 }));
-vi.mock("./actions", () => ({
-  updatePixKey: (expectedUserId: string, formData: FormData) =>
-    updatePixKeyMock(expectedUserId, formData),
-}));
+
+const ownPixOverride = vi.hoisted(() => ({ current: null as OwnPixStatus | null }));
+vi.mock("@/lib/sync/pix", async (importOriginal) => {
+  const actual = await importOriginal<typeof PixModule>();
+  return {
+    ...actual,
+    saveProfilePix: saveProfilePixMock,
+    selectOwnPix: (state: AppState) => ownPixOverride.current ?? actual.selectOwnPix(state),
+  };
+});
 
 import ProfilePage from "./page";
 
@@ -88,8 +95,6 @@ const userA: Me = {
   email: "ana@test.com",
   avatarUrl: null,
   isBot: false,
-  pixKeyType: "email",
-  pixKeyHint: "a**@test.com",
   onboarded: true,
   notificationPreferences: {},
 };
@@ -101,8 +106,6 @@ const userB: Me = {
   email: "bruno@test.com",
   avatarUrl: null,
   isBot: false,
-  pixKeyType: "phone",
-  pixKeyHint: "(**) 99999-9999",
   onboarded: true,
   notificationPreferences: {},
 };
@@ -114,8 +117,6 @@ const userWithoutPix: Me = {
   email: "carla@test.com",
   avatarUrl: null,
   isBot: false,
-  pixKeyType: null,
-  pixKeyHint: null,
   onboarded: true,
   notificationPreferences: {},
 };
@@ -124,11 +125,8 @@ beforeEach(() => {
   vi.resetAllMocks();
   mockSignOut.mockResolvedValue({ error: null });
   useAppStore.getState().reset();
+  ownPixOverride.current = { kind: "ready", type: "email", hint: "a**@test.com" };
   useAppStore.setState({ hydrated: true, me: userA });
-  updatePixKeyMock.mockResolvedValue({
-    pixKeyType: "email",
-    pixKeyHint: "a**@test.com",
-  });
   updateProfileMock.mockResolvedValue(userA);
 });
 
@@ -239,6 +237,7 @@ describe("ProfilePage Pix key card", () => {
 
   it("shows Nenhuma chave cadastrada and Cadastrar chave when no key exists", () => {
     useAppStore.setState({ hydrated: true, me: userWithoutPix });
+    ownPixOverride.current = { kind: "missing" };
     render(<ProfilePage />);
 
     expect(screen.getByText("Nenhuma chave cadastrada")).toBeInTheDocument();
@@ -258,6 +257,34 @@ describe("ProfilePage Pix key card", () => {
     expect(screen.getByLabelText("Chave")).toHaveValue("");
   });
 
+  it.each([
+    { status: { kind: "loading" }, text: "Carregando sua chave Pix…", action: "Alterar chave", disabled: true },
+    {
+      status: { kind: "locked" },
+      text: "Desbloqueie sua conta neste aparelho para ver sua chave Pix.",
+      action: "Alterar chave",
+      disabled: true,
+    },
+    {
+      status: { kind: "invalid" },
+      text: "Não deu para abrir sua chave Pix. Cadastre de novo.",
+      action: "Cadastrar chave",
+      disabled: false,
+    },
+    {
+      status: { kind: "error", code: "unknown" },
+      text: "Não deu para carregar sua chave Pix agora.",
+      action: "Alterar chave",
+      disabled: false,
+    },
+  ] as const)("shows the copy and button state for $status.kind", ({ status, text, action, disabled }) => {
+    ownPixOverride.current = status;
+    render(<ProfilePage />);
+
+    expect(screen.getByText(text)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: action }).hasAttribute("disabled")).toBe(disabled);
+  });
+
   it("formats digits as a Brazilian phone mask when phone is selected", async () => {
     const user = userEvent.setup();
     render(<ProfilePage />);
@@ -271,12 +298,8 @@ describe("ProfilePage Pix key card", () => {
     ).toBeInTheDocument();
   });
 
-  it("submits the phone key with a +55 prefix and patches the store from the response", async () => {
+  it("submits the phone key with a +55 prefix and shows the success toast", async () => {
     const user = userEvent.setup();
-    updatePixKeyMock.mockResolvedValueOnce({
-      pixKeyType: "phone",
-      pixKeyHint: "(11) 99999-8888",
-    });
     render(<ProfilePage />);
 
     await user.click(screen.getByRole("button", { name: "Alterar chave" }));
@@ -284,15 +307,9 @@ describe("ProfilePage Pix key card", () => {
     await user.type(screen.getByPlaceholderText("(11) 99999-9999"), "11999998888");
     await user.click(screen.getByRole("button", { name: "Salvar" }));
 
-    expect(updatePixKeyMock).toHaveBeenCalledTimes(1);
-    expect(updatePixKeyMock.mock.calls[0][0]).toBe("u1");
-    const formData = updatePixKeyMock.mock.calls[0][1];
-    expect(formData.get("pixKeyType")).toBe("phone");
-    expect(formData.get("pixKey")).toBe("+5511999998888");
+    expect(saveProfilePixMock).toHaveBeenCalledWith("u1", { v: 1, type: "phone", key: "+5511999998888" });
 
     await waitFor(() => {
-      expect(useAppStore.getState().me?.pixKeyType).toBe("phone");
-      expect(useAppStore.getState().me?.pixKeyHint).toBe("(11) 99999-8888");
       expect(toastSuccessMock).toHaveBeenCalledWith("Chave Pix atualizada");
     });
     expect(screen.queryByLabelText("Tipo")).not.toBeInTheDocument();
@@ -300,9 +317,7 @@ describe("ProfilePage Pix key card", () => {
 
   it("keeps the dialog open with the typed value when the save fails", async () => {
     const user = userEvent.setup();
-    updatePixKeyMock.mockResolvedValueOnce({
-      error: "Chave Pix invalida para o tipo selecionado",
-    });
+    saveProfilePixMock.mockRejectedValueOnce(new LedgerError("invalid_argument"));
     render(<ProfilePage />);
 
     await user.click(screen.getByRole("button", { name: "Alterar chave" }));
@@ -312,9 +327,8 @@ describe("ProfilePage Pix key card", () => {
 
     expect(
       await screen.findByRole("alert"),
-    ).toHaveTextContent("Chave Pix invalida para o tipo selecionado");
+    ).toHaveTextContent("Alguns dados estão inválidos.");
     expect(screen.getByLabelText("Chave")).toHaveValue("529.982.247-25");
-    expect(useAppStore.getState().me?.pixKeyType).toBe("email");
     expect(toastSuccessMock).not.toHaveBeenCalled();
   });
 });
@@ -343,8 +357,8 @@ describe("ProfilePage identity-keyed state", () => {
   });
 
   it("ignores a save result that resolves after the identity changed", async () => {
-    const saveDeferred = deferred<{ pixKeyType: string; pixKeyHint: string }>();
-    updatePixKeyMock.mockImplementation(() => saveDeferred.promise);
+    const saveDeferred = deferred<void>();
+    saveProfilePixMock.mockImplementation(() => saveDeferred.promise);
 
     const user = userEvent.setup();
     useAppStore.setState({ hydrated: true, me: userA });
@@ -358,12 +372,12 @@ describe("ProfilePage identity-keyed state", () => {
     );
     await user.click(screen.getByRole("button", { name: "Salvar" }));
 
-    expect(updatePixKeyMock).toHaveBeenCalledTimes(1);
+    expect(saveProfilePixMock).toHaveBeenCalledTimes(1);
 
     useAppStore.setState({ hydrated: true, me: userB });
     rerender(<ProfilePage />);
 
-    saveDeferred.resolve({ pixKeyType: "phone", pixKeyHint: "(11) 99999-8888" });
+    saveDeferred.resolve();
     const { promise: flushed, resolve: flush } = deferred<void>();
     setTimeout(flush, 0);
     await flushed;
