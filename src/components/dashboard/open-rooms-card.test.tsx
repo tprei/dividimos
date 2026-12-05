@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type * as FramerMotion from "framer-motion";
-import type { OpenedAssignmentRoomSummary, OpenAssignmentRoom } from "@/types/assignment-room";
+import type { AssignmentRoomStatus, AssignmentRoomSummary, LockedAssignmentRoomSummary, OpenAssignmentRoom, OpenedAssignmentRoomSummary } from "@/types/assignment-room";
 import type { HomeRoomCardItem } from "./home-selectors";
 import { HomeOpenRoomsCard } from "./open-rooms-card";
 
@@ -23,12 +23,13 @@ vi.mock("next/link", () => ({
 
 const carol = { id: "user-2", handle: "carol", name: "Carol Souza", avatarUrl: null, isBot: false };
 
-function openRoom(id: string, overrides: Partial<OpenAssignmentRoom> = {}): OpenAssignmentRoom {
+function openRoom(id: string, overrides: Partial<OpenedAssignmentRoomSummary & { joined: boolean }> = {}): OpenAssignmentRoom {
   return {
     id,
     groupId: "g1",
     status: "open",
     revision: 1,
+    locked: false,
     title: `Conta ${id}`,
     occurredOn: "2026-09-20",
     totalCents: 12000,
@@ -43,16 +44,17 @@ function openRoom(id: string, overrides: Partial<OpenAssignmentRoom> = {}): Open
   };
 }
 
-function openItem(id: string, overrides: Partial<OpenAssignmentRoom> = {}): HomeRoomCardItem {
+function openItem(id: string, overrides: Partial<OpenedAssignmentRoomSummary & { joined: boolean }> = {}): HomeRoomCardItem {
   return { kind: "open", room: openRoom(id, overrides), hostLabel: "Carol", placeLabel: "Jantar" };
 }
 
-function hostedRoom(id: string, overrides: Partial<OpenedAssignmentRoomSummary> = {}): OpenedAssignmentRoomSummary {
+function hostedRoom(id: string, overrides: Partial<OpenedAssignmentRoomSummary> = {}): AssignmentRoomSummary {
   return {
     id,
     groupId: "g1",
     status: "open",
     revision: 1,
+    locked: false,
     title: `Conta ${id}`,
     occurredOn: "2026-09-20",
     totalCents: 12345,
@@ -63,6 +65,21 @@ function hostedRoom(id: string, overrides: Partial<OpenedAssignmentRoomSummary> 
     claimers: [{ participantId: "p1", userId: "user-1", name: "Ana Souza", avatarUrl: null }],
     expenseId: null,
     ...overrides,
+  };
+}
+
+function lockedHostedRoom(id: string, status: AssignmentRoomStatus): LockedAssignmentRoomSummary {
+  return {
+    id,
+    groupId: "g1",
+    status,
+    revision: 1,
+    locked: true,
+    host: carol,
+    createdAt: "2026-09-21T12:00:00Z",
+    itemCount: 4,
+    ownedItemCount: 2,
+    expenseId: null,
   };
 }
 
@@ -163,5 +180,31 @@ describe("HomeOpenRoomsCard", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Ver menos" }));
     expect(screen.queryByRole("link", { name: /Conta room-4/ })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["open", "2 de 4 itens com dono"],
+    ["closed", "Em revisão"],
+    ["cancelled", "Cancelada"],
+  ] as const)("keeps a protected hosted %s room visible without a link", (status, label) => {
+    renderCard([{ kind: "hosted", room: lockedHostedRoom("sealed", status), hostLabel: "Você", placeLabel: "Casa da Ana" }], "sealed");
+
+    expect(screen.getByText("Divisão protegida neste aparelho")).toBeInTheDocument();
+    expect(screen.getByText("Criada por você")).toBeInTheDocument();
+    expect(screen.getByText("Casa da Ana")).toBeInTheDocument();
+    expect(screen.getByText(label)).toBeInTheDocument();
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Abrindo sala")).not.toBeInTheDocument();
+    expect(screen.queryByText("Falta registrar a conta")).not.toBeInTheDocument();
+    expect(screen.queryByText(/R\$/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("img", { name: /Marcaram itens/ })).not.toBeInTheDocument();
+  });
+
+  it("does not offer to join a protected room from someone else", () => {
+    renderCard([{ kind: "open", room: { ...lockedHostedRoom("sealed", "open"), joined: false }, hostLabel: "Carol", placeLabel: "Jantar" }]);
+
+    expect(screen.getByText("Criada por Carol")).toBeInTheDocument();
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    expect(screen.queryByText("Nova")).not.toBeInTheDocument();
   });
 });

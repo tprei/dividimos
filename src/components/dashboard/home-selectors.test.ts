@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import type { OpenedAssignmentRoomSummary, OpenAssignmentRoom } from "@/types/assignment-room";
+import type { AssignmentRoomSummary, OpenAssignmentRoom, OpenedAssignmentRoomSummary } from "@/types/assignment-room";
 import type { GroupSnapshot, Me } from "@/types/ledger";
 import { useAppStore } from "@/stores/app-store";
 import {
@@ -18,8 +18,6 @@ const me: Me = {
   avatarUrl: null,
   isBot: false,
   email: "alice@example.com",
-  pixKeyType: null,
-  pixKeyHint: null,
   onboarded: true,
   notificationPreferences: {},
 };
@@ -43,6 +41,7 @@ function snapshot(overrides: SnapshotOverrides = {}): GroupSnapshot {
       ledgerVersion: 1,
       createdAt: "2026-01-01T00:00:00Z",
     },
+    dmState: "normal",
     dmCounterparty: null,
     members: [
       { groupId: "g1", userId: me.id, status: "accepted", invitedBy: null, acceptedAt: null, user: me },
@@ -60,6 +59,7 @@ function snapshot(overrides: SnapshotOverrides = {}): GroupSnapshot {
     pairwiseEdges: [],
     archivedAt: null,
     financialHistorySharedAt: null,
+    formerGuests: [],
     formerMembers: [],
   };
   return { ...base, ...overrides, group: { ...base.group, ...overrides.group } };
@@ -230,12 +230,13 @@ describe("selectHomeRecentBills", () => {
   });
 });
 
-function openRoomFixture(overrides: Partial<OpenAssignmentRoom> = {}): OpenAssignmentRoom {
+function openRoomFixture(overrides: Partial<OpenedAssignmentRoomSummary & { joined: boolean }> = {}): OpenAssignmentRoom {
   return {
     id: "room-1",
     groupId: "g1",
     status: "open",
     revision: 1,
+    locked: false,
     title: "Conta do churrasco",
     occurredOn: "2026-09-20",
     totalCents: 12000,
@@ -260,12 +261,13 @@ function dmSnapshot(): GroupSnapshot {
   });
 }
 
-function hostedRoomFixture(overrides: Partial<OpenedAssignmentRoomSummary> = {}): OpenedAssignmentRoomSummary {
+function hostedRoomFixture(overrides: Partial<OpenedAssignmentRoomSummary> = {}): AssignmentRoomSummary {
   return {
     id: "hosted-1",
     groupId: "g1",
     status: "open",
     revision: 1,
+    locked: false,
     title: "Conta hospedada",
     occurredOn: "2026-09-20",
     totalCents: 8000,
@@ -302,6 +304,34 @@ describe("selectOpenRoomsFromOthers", () => {
     expect(selectOpenRoomsFromOthers(useAppStore.getState()).map((item) => item.room.id)).toEqual([
       "room-open",
     ]);
+  });
+
+  it("keeps a locked room in the list so its row stays visible", () => {
+    useAppStore.setState({
+      hydrated: true,
+      me,
+      groups: { g1: snapshot() },
+      groupOrder: ["g1"],
+      openAssignmentRoomsByGroupId: {
+        g1: [
+          {
+            id: "room-locked",
+            groupId: "g1",
+            status: "open",
+            revision: 1,
+            locked: true,
+            host: carol,
+            createdAt: "2026-09-20T12:00:00Z",
+            itemCount: 4,
+            ownedItemCount: 1,
+            expenseId: null,
+            joined: false,
+          },
+        ],
+      },
+    });
+
+    expect(selectOpenRoomsFromOthers(useAppStore.getState()).map((item) => item.room.id)).toEqual(["room-locked"]);
   });
 
   it("labels DM rows as a conversation and group rows with the group name", () => {
@@ -420,6 +450,36 @@ describe("selectOpenRoomsFromOthers", () => {
     ]);
   });
 
+  it("hides an archived group's open rooms only while its zero net is confirmed, and shows them otherwise", () => {
+    useAppStore.setState({
+      hydrated: true,
+      me,
+      groups: { g1: snapshot({ archivedAt: "2026-01-03T00:00:00Z" }) },
+      groupOrder: ["g1"],
+      openAssignmentRoomsByGroupId: { g1: [openRoomFixture({ id: "room-archived", groupId: "g1" })] },
+      ledgerRead: { g1: { kind: "ready", lastSeq: 1 } },
+    });
+    expect(selectOpenRoomsFromOthers(useAppStore.getState())).toEqual([]);
+
+    useAppStore.setState({ ledgerRead: { g1: { kind: "loading" } } });
+    expect(selectOpenRoomsFromOthers(useAppStore.getState()).map((item) => item.room.id)).toEqual([
+      "room-archived",
+    ]);
+
+    useAppStore.setState({
+      groups: {
+        g1: snapshot({
+          archivedAt: "2026-01-03T00:00:00Z",
+          balances: [{ kind: "user", participantId: me.id, netCents: 7500 }],
+        }),
+      },
+      ledgerRead: { g1: { kind: "ready", lastSeq: 2 } },
+    });
+    expect(selectOpenRoomsFromOthers(useAppStore.getState()).map((item) => item.room.id)).toEqual([
+      "room-archived",
+    ]);
+  });
+
   it("hides unjoined rooms from blocked hosts but keeps joined ones", () => {
     useAppStore.setState({
       hydrated: true,
@@ -460,36 +520,6 @@ describe("selectOpenRoomsFromOthers", () => {
     expect(after).not.toBe(before);
     expect(after.map((item) => item.room.id)).toEqual(["room-1"]);
   });
-
-  it("hides an archived group's open rooms only while its zero net is confirmed, and shows them otherwise", () => {
-    useAppStore.setState({
-      hydrated: true,
-      me,
-      groups: { g1: snapshot({ archivedAt: "2026-01-03T00:00:00Z" }) },
-      groupOrder: ["g1"],
-      openAssignmentRoomsByGroupId: { g1: [openRoomFixture({ id: "room-archived", groupId: "g1" })] },
-      ledgerRead: { g1: { kind: "ready", lastSeq: 1 } },
-    });
-    expect(selectOpenRoomsFromOthers(useAppStore.getState())).toEqual([]);
-
-    useAppStore.setState({ ledgerRead: { g1: { kind: "loading" } } });
-    expect(selectOpenRoomsFromOthers(useAppStore.getState()).map((item) => item.room.id)).toEqual([
-      "room-archived",
-    ]);
-
-    useAppStore.setState({
-      groups: {
-        g1: snapshot({
-          archivedAt: "2026-01-03T00:00:00Z",
-          balances: [{ kind: "user", participantId: me.id, netCents: 7500 }],
-        }),
-      },
-      ledgerRead: { g1: { kind: "ready", lastSeq: 2 } },
-    });
-    expect(selectOpenRoomsFromOthers(useAppStore.getState()).map((item) => item.room.id)).toEqual([
-      "room-archived",
-    ]);
-  });
 });
 
 describe("selectHomeRooms", () => {
@@ -500,7 +530,7 @@ describe("selectHomeRooms", () => {
   function seedHome(overrides: {
     groups?: Record<string, GroupSnapshot>;
     openRooms?: Record<string, OpenAssignmentRoom[]>;
-    hostedRooms?: OpenedAssignmentRoomSummary[];
+    hostedRooms?: AssignmentRoomSummary[];
     me?: Me | null;
   }) {
     useAppStore.setState({
@@ -562,7 +592,7 @@ describe("selectHomeRooms", () => {
     expect(byId.get("room-open")).toMatchObject({ kind: "open", hostLabel: "Carol", placeLabel: "Grupo 1" });
   });
 
-  it("falls back to Grupo for grouped rooms whose snapshot is missing and name is unknown", () => {
+  it("falls back to Grupo for grouped rooms whose snapshot is missing", () => {
     seedHome({
       hostedRooms: [hostedRoomFixture({ id: "hosted-orphan", groupId: "g-missing" })],
     });
@@ -692,6 +722,7 @@ describe("selectHomeInvitations", () => {
         dmUserA: me.id,
         dmUserB: carol.id,
       },
+      dmState: "normal",
       dmCounterparty: carol,
       members: [
         { groupId: "g-dm", userId: me.id, status: "invited", invitedBy: carol.id, acceptedAt: null, user: me },
