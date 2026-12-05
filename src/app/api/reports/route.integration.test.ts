@@ -1,22 +1,18 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Database } from "@/types/database";
-import { isIntegrationTestReady, adminClient } from "@/test/integration-setup";
-import {
-  authenticateAs,
-  createGroupWithMembers,
-  createTestUsers,
-  withPg,
-  type TestUser,
-} from "@/test/integration-helpers";
+import { decodeSealedChatRow } from "@/lib/ledger/decode-chat";
+import { decodeSealedLedgerConversation } from "@/lib/ledger/decode-sealed-conversation";
+import type { BoundReportInput, ReportMessageEvidence } from "@/lib/reports";
+import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
+import { actorRpcValue } from "@/test/e2ee-actor-rpc";
+import { createTestChatActor, createTestUsers, withPg, type TestUser } from "@/test/integration-helpers";
+import { adminClient, isIntegrationTestReady } from "@/test/integration-setup";
 import { POST as reportsPost } from "./route";
 
 vi.mock("server-only", () => ({}));
-
 vi.stubEnv("RATE_LIMIT_DISABLED", "0");
 
 let currentUserId = "";
-
 vi.mock("@/lib/supabase/server", () => ({
   createClient: vi.fn().mockResolvedValue({
     auth: {
@@ -28,112 +24,124 @@ vi.mock("@/lib/supabase/server", () => ({
 const ALERT_TOKEN = "reports-route-test-bot-token";
 const ALERT_CHAT = "424242";
 const TELEGRAM_URL = "https://api.telegram.org/bot";
+const GROUP_NAME = "Grupo rota denúncias";
+const MESSAGE_TEXT = "  mensagem denunciável da rota: e\u0301 😀\nsegunda linha  ";
+const acceptTelegram = () => Response.json({ ok: true, result: { message_id: 1 } });
 
-let telegramReply: (init?: RequestInit) => Response | Promise<Response> = () =>
-  new Response(JSON.stringify({ ok: true, result: { message_id: 1 } }), { status: 200 });
-let telegramFailure: Error | null = null;
+let telegramReply: (init?: RequestInit) => Response | Promise<Response> = acceptTelegram;
 let failReceiptRpc = false;
 let failRateLimitRpc = false;
 const telegramCalls: Array<{ url: string; body: Record<string, unknown> }> = [];
-const limitedSubjects: string[] = [];
-
+const attemptedSubjects = new Set<string>();
 const realFetch = globalThis.fetch;
 
-async function fetchInterceptor(
-  input: RequestInfo | URL,
-  init?: RequestInit,
-): Promise<Response> {
+async function fetchInterceptor(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const url = input instanceof Request ? input.url : String(input);
   if (url.includes("api.telegram.org")) {
-    if (telegramFailure) throw telegramFailure;
     telegramCalls.push({ url, body: init?.body ? JSON.parse(String(init.body)) : {} });
     return telegramReply(init);
   }
   if (url.includes("/rest/v1/rpc/mark_report_notified") && failReceiptRpc) {
-    return new Response(JSON.stringify({ message: "receipt rpc unavailable" }), { status: 500 });
+    return Response.json({ message: "receipt rpc unavailable" }, { status: 500 });
   }
   if (url.includes("/rest/v1/rpc/increment_rate_limit") && failRateLimitRpc) {
-    return new Response(JSON.stringify({ message: "rate limit rpc unavailable" }), { status: 500 });
+    return Response.json({ message: "rate limit rpc unavailable" }, { status: 500 });
   }
   return realFetch(input, init);
 }
 
-interface ChatMessage {
-  id: string;
-  clientId: string;
-}
-
-async function rpcOk<T>(
-  client: SupabaseClient<Database>,
-  fn: string,
-  args: Record<string, unknown>,
-): Promise<T> {
-  const { data, error } = (await client.rpc(fn as never, args as never)) as {
-    data: T | null;
-    error: { message: string } | null;
-  };
-  if (error) throw new Error(`${fn} failed: ${error.message}`);
-  return data as T;
-}
-
-async function send(host: TestUser, groupId: string, content: string): Promise<ChatMessage> {
-  return rpcOk<ChatMessage>(authenticateAs(host), "send_message", {
-    p_client_id: crypto.randomUUID(),
-    p_group_id: groupId,
-    p_content: content,
-  });
-}
-
-function reportRequest(body: unknown): Request {
-  return new Request("http://localhost/api/reports", {
+function postAs(reporter: TestUser | null, body: unknown): Promise<Response> {
+  currentUserId = reporter?.id ?? "";
+  if (reporter) attemptedSubjects.add(reporter.id);
+  return reportsPost(new Request("http://localhost/api/reports", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: typeof body === "string" ? body : JSON.stringify(body),
-  });
+  }));
 }
 
-async function reportCount(where: string, params: unknown[]): Promise<string> {
-  return withPg(async (pg) => {
-    const result = await pg.query<{ total: string }>(
-      `select count(*)::text as total from public.reports where ${where}`,
-      params,
-    );
-    return result.rows[0]?.total ?? "0";
-  });
+async function expectFailure(response: Response, status: number, code: string): Promise<void> {
+  expect(response.status).toBe(status);
+  expect(await response.json()).toMatchObject({ error: { code } });
 }
 
-async function receiptOf(reporterId: string): Promise<Date | null> {
-  return withPg(async (pg) => {
-    const result = await pg.query<{ notified_at: Date | null }>(
-      "select notified_at from public.reports where reporter_id = $1",
-      [reporterId],
-    );
-    return result.rows[0]?.notified_at ?? null;
-  });
+function profileInput(targetUserId: string): Extract<BoundReportInput, { messageId: null }> {
+  return { targetUserId, messageId: null, reason: "assedio", details: null, evidence: null };
 }
 
-interface Scene {
+interface MessageScene {
   host: TestUser;
   member: TestUser;
   outsider: TestUser;
   groupId: string;
-  messageId: string;
+  input: Extract<BoundReportInput, { messageId: string }>;
+  sendAndOpen: (text: string) => Promise<{ messageId: string; evidence: ReportMessageEvidence }>;
 }
 
-async function createScene(messageText = "mensagem denunciável da rota"): Promise<Scene> {
+async function createScene(): Promise<MessageScene> {
   const [host, member, outsider] = await createTestUsers(3);
-  const groupId = await createGroupWithMembers(host, [member], "Grupo rota denúncias");
-  const message = await send(host, groupId, messageText);
-  return { host, member, outsider, groupId, messageId: message.id };
+  const groupId = await createKeyedGroup({ owner: host, accepted: [member], name: GROUP_NAME });
+  const [author, viewer] = await Promise.all([createTestChatActor(host), createTestChatActor(member)]);
+  const viewerClient: SupabaseClient = viewer.client;
+
+  async function sendAndOpen(text: string) {
+    const sealed = await author.chat.seal({ groupId, text });
+    const sent = actorRpcValue(await author.client.rpc("send_message", sealed.args), decodeSealedChatRow);
+    const page = actorRpcValue(await viewerClient.rpc("get_ledger_conversation", {
+      p_group_id: groupId,
+      p_message_before_created_at: null,
+      p_message_before_id: null,
+      p_event_before_created_at: null,
+      p_event_before_id: null,
+      p_limit: 10,
+      p_chat_version: 1,
+    }), decodeSealedLedgerConversation);
+    const row = page.messages.find((message) => message.id === sent.id);
+    if (!row || row.erased) throw new Error("Viewer did not receive the live message");
+    const opened = await viewer.chat.open(row);
+    if (opened.erased) throw new Error("Viewer did not open the live message");
+    expect(opened.content).toBe(text);
+    return { messageId: opened.id, evidence: { text: opened.content, salt: opened.evidence.salt } };
+  }
+
+  const opened = await sendAndOpen(MESSAGE_TEXT);
+  return { host, member, outsider, groupId, input: { ...profileInput(host.id), ...opened }, sendAndOpen };
+}
+
+async function eraseMessage(messageId: string): Promise<void> {
+  if (!adminClient) throw new Error("Service role key missing");
+  const row = actorRpcValue(await adminClient.rpc("erase_chat_message", { p_message_id: messageId }), decodeSealedChatRow);
+  expect(row).toMatchObject({ id: messageId, erased: true });
+}
+
+type StoredReport = {
+  id: string;
+  target_user_id: string;
+  message_id: string | null;
+  group_id: string | null;
+  reason: string;
+  details: string | null;
+  message_snapshot: string | null;
+  notified_at: Date | null;
+};
+
+function reportsFor(reporterId: string): Promise<StoredReport[]> {
+  return withPg(async (pg) => {
+    const { rows } = await pg.query<StoredReport>(
+      `select id, target_user_id, message_id, group_id, reason, details, message_snapshot, notified_at
+       from public.reports where reporter_id = $1`, [reporterId],
+    );
+    return rows;
+  });
 }
 
 function counterCount(subject: string): Promise<string> {
   return withPg(async (pg) => {
-    const result = await pg.query<{ total: string }>(
+    const { rows } = await pg.query<{ total: string }>(
       "select count::text as total from public.rate_limit_counters where bucket = 'reports.create' and subject = $1",
       [subject],
     );
-    return result.rows[0]?.total ?? "0";
+    return rows[0]?.total ?? "0";
   });
 }
 
@@ -144,357 +152,244 @@ describe.skipIf(!isIntegrationTestReady)("reports route — real RPCs against lo
     globalThis.fetch = fetchInterceptor as typeof fetch;
   });
 
-  afterEach(async () => {
+  afterEach(() => {
+    currentUserId = "";
     telegramCalls.length = 0;
-    telegramReply = () =>
-      new Response(JSON.stringify({ ok: true, result: { message_id: 1 } }), { status: 200 });
-    telegramFailure = null;
+    telegramReply = acceptTelegram;
     failReceiptRpc = false;
     failRateLimitRpc = false;
     vi.stubEnv("ALERT_TELEGRAM_BOT_TOKEN", ALERT_TOKEN);
     vi.stubEnv("ALERT_TELEGRAM_CHAT_ID", ALERT_CHAT);
-    await withPg(async (pg) => {
-      await pg.query("delete from public.rate_limit_counters where bucket = 'reports.create'");
-    });
   });
 
   afterAll(async () => {
     globalThis.fetch = realFetch;
     vi.unstubAllEnvs();
-    if (!adminClient || limitedSubjects.length === 0) return;
-    await adminClient.from("rate_limit_counters").delete().in("subject", limitedSubjects);
+    if (attemptedSubjects.size === 0) return;
+    await withPg(async (pg) => {
+      await pg.query("delete from public.rate_limit_counters where bucket = 'reports.create' and subject = any($1)", [
+        Array.from(attemptedSubjects),
+      ]);
+    });
   });
 
-  it("stores and delivers a message report before returning success", async () => {
-    const scene = await createScene();
-    currentUserId = scene.member.id;
+  it("retains the exact signed snapshot and sends a plain-text Telegram excerpt without revealing the group name", async () => {
+    const { host, member, groupId, input } = await createScene();
+    const details = "detalhes com <b>marcação</b> literal e *asterisco*";
+    const response = await postAs(member, { ...input, reason: "ameaca_ou_violencia", details });
 
-    const res = await reportsPost(reportRequest({
-      targetUserId: scene.host.id,
-      messageId: scene.messageId,
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ reportId: expect.any(String), delivered: true });
+    const [report] = await reportsFor(member.id);
+    expect(report).toMatchObject({
+      target_user_id: host.id,
+      message_id: input.messageId,
+      group_id: groupId,
       reason: "ameaca_ou_violencia",
-      details: "detalhes com <b>marcação</b> literal e *asterisco*",
-    }));
-
-    expect(res.status).toBe(200);
-    const body = await res.json();
-    expect(Object.keys(body).sort()).toEqual(["delivered", "reportId"]);
-    expect(body.delivered).toBe(true);
-    expect(body.reportId).toMatch(
-      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
-    );
-
+      details,
+      message_snapshot: MESSAGE_TEXT,
+      notified_at: expect.any(Date),
+    });
     expect(telegramCalls).toHaveLength(1);
     expect(telegramCalls[0].url).toBe(`${TELEGRAM_URL}${ALERT_TOKEN}/sendMessage`);
     expect(telegramCalls[0].body.chat_id).toBe(ALERT_CHAT);
     expect(telegramCalls[0].body).not.toHaveProperty("parse_mode");
     const text = String(telegramCalls[0].body.text);
-    expect(text).toContain(`Quem denunciou: ${scene.member.handle}`);
-    expect(text).toContain(`Pessoa denunciada: ${scene.host.handle}`);
-    expect(text).not.toContain(`@${scene.member.handle}`);
-    expect(text).toContain("detalhes com <b>marcação</b> literal e *asterisco*");
-    expect(text).toContain("Grupo rota denúncias");
-    expect(text).toContain("mensagem denunciável da rota");
+    expect(text).toContain(`Denúncia Dividimos: ${report?.id}`);
+    expect(text).toContain(`Quem denunciou: ${member.handle}`);
+    expect(text).toContain(`Pessoa denunciada: ${host.handle}`);
+    expect(text).not.toContain(`@${member.handle}`);
+    expect(text).toContain(`Grupo: ${groupId}`);
+    expect(text).not.toContain(GROUP_NAME);
+    expect(text).toContain(`Mensagem: ${MESSAGE_TEXT.replace("\n", " ")}`);
+    expect(text).toContain(`Detalhes: ${details}`);
     expect(text).toContain("Ameaça ou violência");
     expect(text.length).toBeLessThan(4096);
-
-    expect(await receiptOf(scene.member.id)).not.toBeNull();
   }, 30_000);
 
-  it("passes an abort signal and times out a hanging Telegram fetch", async () => {
-    const scene = await createScene();
-    currentUserId = scene.member.id;
-    let observedSignal: unknown = null;
-    telegramReply = (init) => {
-      observedSignal = init?.signal;
-      const signal = init?.signal;
-      if (!(signal instanceof AbortSignal)) {
-        return Promise.reject(new Error("fetch called without an abort signal"));
-      }
-      const { promise, reject } = Promise.withResolvers<Response>();
-      signal.addEventListener("abort", () => {
-        reject(new DOMException("The operation was aborted.", "AbortError"));
-      });
-      return promise;
-    };
+  it("reports a person without a shared conversation or message evidence", async () => {
+    const [target, reporter] = await createTestUsers(2);
+    const details = "contexto do perfil";
+    const response = await postAs(reporter, { ...profileInput(target.id), reason: "outro", details });
 
-    vi.useFakeTimers();
-    try {
-      const pending = reportsPost(reportRequest({
-        targetUserId: scene.host.id,
-        messageId: scene.messageId,
-        reason: "assedio",
-      }));
-      await vi.advanceTimersByTimeAsync(10_001);
-      const res = await pending;
-      expect(res.status).toBe(503);
-      expect((await res.json()).error.code).toBe("report_delivery_failed");
-    } finally {
-      vi.useRealTimers();
-    }
-    expect(observedSignal instanceof AbortSignal).toBe(true);
-    expect(await receiptOf(scene.member.id)).toBeNull();
-  }, 30_000);
-
-  it("does not trust a body-provided reporter or snapshot", async () => {
-    const scene = await createScene();
-    currentUserId = scene.member.id;
-
-    const res = await reportsPost(reportRequest({
-      targetUserId: scene.host.id,
-      messageId: scene.messageId,
-      reason: "assedio",
-      reporterId: scene.outsider.id,
-      reporter_id: scene.outsider.id,
-      groupId: scene.groupId,
-      messageSnapshot: "texto forjado",
-      message_snapshot: "texto forjado",
-    }));
-
-    expect(res.status).toBe(200);
-    const stored = await withPg(async (pg) => {
-      const result = await pg.query<{
-        reporter_id: string;
-        message_snapshot: string | null;
-        group_id: string | null;
-      }>(
-        "select reporter_id, message_snapshot, group_id from public.reports where reporter_id = $1",
-        [scene.member.id],
-      );
-      return result.rows[0];
+    expect(response.status).toBe(200);
+    const [report] = await reportsFor(reporter.id);
+    expect(await response.json()).toEqual({ reportId: report?.id, delivered: true });
+    expect(report).toMatchObject({
+      target_user_id: target.id, group_id: null, message_id: null, message_snapshot: null,
+      reason: "outro", details, notified_at: expect.any(Date),
     });
-    expect(stored?.reporter_id).toBe(scene.member.id);
-    expect(stored?.message_snapshot).toBe("mensagem denunciável da rota");
-    expect(stored?.group_id).toBe(scene.groupId);
-  }, 30_000);
+    expect(telegramCalls).toHaveLength(1);
+    expect(String(telegramCalls[0].body.text)).toContain("Grupo: Sem grupo disponível");
+    expect(String(telegramCalls[0].body.text)).toContain("Mensagem: Sem texto disponível");
+  });
 
-  it("rejects missing session and invalid request bodies before storing or delivering", async () => {
-    const scene = await createScene();
-
-    currentUserId = "";
-    const unauthorized = await reportsPost(reportRequest({
-      targetUserId: scene.host.id,
-      reason: "assedio",
-    }));
-    expect(unauthorized.status).toBe(401);
-    expect((await unauthorized.json()).error.code).toBe("unauthenticated");
-
-    currentUserId = scene.member.id;
-    const cases: Array<{ label: string; body: unknown }> = [
-      { label: "malformed json", body: "{not-json" },
-      { label: "non-object", body: 42 },
-      { label: "invalid target uuid", body: { targetUserId: "nope", reason: "assedio" } },
-      { label: "unknown reason", body: { targetUserId: scene.host.id, reason: "spamzao" } },
-      { label: "invalid details type", body: { targetUserId: scene.host.id, reason: "assedio", details: 42 } },
-      { label: "excessive details", body: { targetUserId: scene.host.id, reason: "assedio", details: "x".repeat(1001) } },
-    ];
-    for (const testCase of cases) {
-      const res = await reportsPost(reportRequest(testCase.body));
-      expect(res.status, testCase.label).toBe(400);
-      expect((await res.json()).error.code, testCase.label).toBe("invalid_argument");
-    }
-
+  it("declines the genuine opening of a different message without storing or notifying", async () => {
+    const { member, input, sendAndOpen } = await createScene();
+    const other = await sendAndOpen("outra mensagem do mesmo autor");
+    expect(other.messageId).not.toBe(input.messageId);
+    await expectFailure(await postAs(member, { ...input, evidence: other.evidence }), 400, "invalid_argument");
+    await expect(reportsFor(member.id)).resolves.toEqual([]);
     expect(telegramCalls).toHaveLength(0);
-    await expect(reportCount("target_user_id = $1", [scene.host.id])).resolves.toBe("0");
   }, 30_000);
+
+  it("rejects missing session, malformed bodies, and extra client scope fields", async () => {
+    const [target, reporter] = await createTestUsers(2);
+    const input = profileInput(target.id);
+    await expectFailure(await postAs(null, input), 401, "unauthenticated");
+    for (const body of [
+      "{not-json",
+      42,
+      { ...input, targetUserId: "nope" },
+      { ...input, reason: "spamzao" },
+      { ...input, reporterId: target.id, groupId: target.id, messageSnapshot: "texto não selecionado" },
+    ]) {
+      await expectFailure(await postAs(reporter, body), 400, "invalid_argument");
+    }
+    await expect(reportsFor(reporter.id)).resolves.toEqual([]);
+    expect(telegramCalls).toHaveLength(0);
+  });
+
+  it("rejects non-string, oversized details and inconsistent profile evidence", async () => {
+    const [target, reporter] = await createTestUsers(2);
+    const input = profileInput(target.id);
+    for (const body of [
+      { ...input, details: 42 },
+      { ...input, details: "x".repeat(1001) },
+      { ...input, evidence: { text: "texto não selecionado", salt: "A".repeat(43) } },
+    ]) {
+      await expectFailure(await postAs(reporter, body), 400, "invalid_argument");
+    }
+    await expect(reportsFor(reporter.id)).resolves.toEqual([]);
+    expect(telegramCalls).toHaveLength(0);
+  });
 
   it("returns membership denial without contacting Telegram", async () => {
-    const scene = await createScene();
-    currentUserId = scene.outsider.id;
-
-    const res = await reportsPost(reportRequest({
-      targetUserId: scene.host.id,
-      messageId: scene.messageId,
-      reason: "assedio",
-    }));
-
-    expect(res.status).toBe(403);
-    expect((await res.json()).error.code).toBe("not_a_member");
+    const { outsider, input } = await createScene();
+    await expectFailure(await postAs(outsider, input), 403, "not_a_member");
+    await expect(reportsFor(outsider.id)).resolves.toEqual([]);
     expect(telegramCalls).toHaveLength(0);
-    await expect(reportCount("reporter_id = $1", [scene.outsider.id])).resolves.toBe("0");
   }, 30_000);
 
-  it("keeps undelivered reports retryable and uses the same row", async () => {
-    const scene = await createScene();
-    currentUserId = scene.member.id;
-    const request = () =>
-      reportRequest({
-        targetUserId: scene.host.id,
-        messageId: scene.messageId,
-        reason: "assedio",
-      });
+  it("refuses the first report after the authentic original has been erased", async () => {
+    const { member, input } = await createScene();
+    await eraseMessage(input.messageId);
+    await expectFailure(await postAs(member, input), 404, "message_not_found");
+    await expect(reportsFor(member.id)).resolves.toEqual([]);
+    expect(telegramCalls).toHaveLength(0);
+  }, 30_000);
 
-    telegramReply = () => new Response("gateway exploded", { status: 502 });
-    const failed = await reportsPost(request());
-    expect(failed.status).toBe(503);
-    expect((await failed.json()).error.code).toBe("report_delivery_failed");
-    expect(await receiptOf(scene.member.id)).toBeNull();
+  it.each([false, true])("retries the same stored report after Telegram declines, original erased: %s", async (erased) => {
+    const { member, input } = await createScene();
+    const request = { ...input, details: "contexto confirmado" };
+    telegramReply = () => Response.json({ ok: false });
+    await expectFailure(await postAs(member, request), 503, "report_delivery_failed");
+    const initial = await reportsFor(member.id);
+    expect(initial).toHaveLength(1);
+    expect(initial[0]).toMatchObject({ message_snapshot: MESSAGE_TEXT, notified_at: null });
+    if (erased) await eraseMessage(input.messageId);
 
-    telegramReply = () =>
-      new Response(JSON.stringify({ ok: true, result: { message_id: 1 } }), { status: 200 });
-    const retry = await reportsPost(request());
+    telegramReply = acceptTelegram;
+    const retry = await postAs(member, request);
     expect(retry.status).toBe(200);
-    const body = await retry.json();
-    const stored = await withPg(async (pg) => {
-      const result = await pg.query<{ id: string; notified_at: Date | null }>(
-        "select id, notified_at from public.reports where reporter_id = $1",
-        [scene.member.id],
-      );
-      return result.rows[0];
-    });
-    expect(body.reportId).toBe(stored?.id);
-    expect(stored?.notified_at).not.toBeNull();
-    await expect(reportCount("reporter_id = $1", [scene.member.id])).resolves.toBe("1");
+    expect(await retry.json()).toEqual({ reportId: initial[0].id, delivered: true });
+    expect(await reportsFor(member.id)).toEqual([{ ...initial[0], notified_at: expect.any(Date) }]);
+    expect(telegramCalls).toHaveLength(2);
+    expect(telegramCalls[1].body).toEqual(telegramCalls[0].body);
   }, 30_000);
 
   it("does not resend an already delivered duplicate", async () => {
-    const scene = await createScene();
-    currentUserId = scene.member.id;
-    const request = () =>
-      reportRequest({
-        targetUserId: scene.host.id,
-        messageId: scene.messageId,
-        reason: "assedio",
-      });
-
-    const first = await reportsPost(request());
+    const { member, input } = await createScene();
+    const first = await postAs(member, input);
     expect(first.status).toBe(200);
     const firstBody = await first.json();
-    expect(telegramCalls).toHaveLength(1);
-
-    const repeat = await reportsPost(request());
+    const repeat = await postAs(member, input);
     expect(repeat.status).toBe(200);
-    expect((await repeat.json()).reportId).toBe(firstBody.reportId);
+    expect(await repeat.json()).toEqual(firstBody);
     expect(telegramCalls).toHaveLength(1);
   }, 30_000);
 
-  it("requires explicit Telegram acceptance and fails closed when unconfigured", async () => {
-    const outcomes: Array<{ label: string; reply?: () => Response; failure?: Error; unconfigured?: boolean }> = [
-      { label: "non-2xx", reply: () => new Response(JSON.stringify({ ok: true }), { status: 502 }) },
-      { label: "ok false", reply: () => new Response(JSON.stringify({ ok: false }), { status: 200 }) },
-      { label: "missing ok", reply: () => new Response(JSON.stringify({ result: {} }), { status: 200 }) },
-      { label: "malformed json", reply: () => new Response("not-json", { status: 200 }) },
-      { label: "network failure", failure: new Error("connection reset") },
-      { label: "timeout rejection", failure: new DOMException("The operation was aborted.", "AbortError") },
-      { label: "missing configuration", unconfigured: true },
-    ];
-
-    for (const outcome of outcomes) {
-      const scene = await createScene();
-      currentUserId = scene.member.id;
-      if (outcome.reply) telegramReply = outcome.reply;
-      if (outcome.failure) telegramFailure = outcome.failure;
-      if (outcome.unconfigured) {
-        vi.stubEnv("ALERT_TELEGRAM_BOT_TOKEN", "");
-        vi.stubEnv("ALERT_TELEGRAM_CHAT_ID", "");
-      }
-
-      const res = await reportsPost(reportRequest({
-        targetUserId: scene.host.id,
-        messageId: scene.messageId,
-        reason: "assedio",
-      }));
-
-      expect(res.status, outcome.label).toBe(503);
-      expect((await res.json()).error.code, outcome.label).toBe("report_delivery_failed");
-      expect(await receiptOf(scene.member.id), outcome.label).toBeNull();
-
-      telegramReply = () =>
-        new Response(JSON.stringify({ ok: true, result: { message_id: 1 } }), { status: 200 });
-      telegramFailure = null;
+  it("passes a deadline signal and reports failure when Telegram never responds", async () => {
+    const [target, reporter] = await createTestUsers(2);
+    const originalTimeout = AbortSignal.timeout.bind(AbortSignal);
+    const timeout = vi.spyOn(AbortSignal, "timeout").mockImplementation((delay) => originalTimeout(delay === 10_000 ? 1 : delay));
+    telegramReply = (init) => {
+      const signal = init?.signal;
+      expect(signal).toBeInstanceOf(AbortSignal);
+      if (!signal) throw new Error("Telegram deadline signal missing");
+      return new Promise((_, reject) => {
+        const abort = () => reject(signal.reason);
+        if (signal.aborted) abort();
+        else signal.addEventListener("abort", abort, { once: true });
+      });
+    };
+    try {
+      await expectFailure(await postAs(reporter, profileInput(target.id)), 503, "report_delivery_failed");
+      expect(timeout).toHaveBeenCalledWith(10_000);
+    } finally {
+      timeout.mockRestore();
     }
-  }, 60_000);
+    expect(telegramCalls).toHaveLength(1);
+    expect(await reportsFor(reporter.id)).toEqual([expect.objectContaining({ notified_at: null })]);
+  });
+
+  it.each([
+    ["non-2xx", () => Response.json({ ok: true }, { status: 502 })],
+    ["ok false", () => Response.json({ ok: false })],
+    ["missing ok", () => Response.json({ result: {} })],
+    ["malformed json", () => new Response("not-json")],
+    ["network failure", () => Promise.reject(new Error("connection reset"))],
+    ["timeout rejection", () => Promise.reject(new DOMException("The operation was aborted.", "AbortError"))],
+  ] as const)("requires explicit Telegram acceptance: %s", async (_outcome, reply) => {
+    const [target, reporter] = await createTestUsers(2);
+    telegramReply = reply;
+    await expectFailure(await postAs(reporter, profileInput(target.id)), 503, "report_delivery_failed");
+    expect(await reportsFor(reporter.id)).toEqual([expect.objectContaining({ notified_at: null })]);
+  });
+
+  it("fails closed when Telegram is unconfigured", async () => {
+    const [target, reporter] = await createTestUsers(2);
+    vi.stubEnv("ALERT_TELEGRAM_BOT_TOKEN", "");
+    vi.stubEnv("ALERT_TELEGRAM_CHAT_ID", "");
+    await expectFailure(await postAs(reporter, profileInput(target.id)), 503, "report_delivery_failed");
+    expect(await reportsFor(reporter.id)).toEqual([expect.objectContaining({ notified_at: null })]);
+    expect(telegramCalls).toHaveLength(0);
+  });
 
   it("returns retryable failure if receipt persistence fails after acceptance", async () => {
-    const scene = await createScene();
-    currentUserId = scene.member.id;
-    const request = () =>
-      reportRequest({
-        targetUserId: scene.host.id,
-        messageId: scene.messageId,
-        reason: "assedio",
-      });
-
+    const { member, input } = await createScene();
     failReceiptRpc = true;
-    const failed = await reportsPost(request());
-    expect(failed.status).toBe(503);
-    expect((await failed.json()).error.code).toBe("report_delivery_failed");
-    expect(await receiptOf(scene.member.id)).toBeNull();
-    expect(await reportCount("reporter_id = $1", [scene.member.id])).toBe("1");
+    await expectFailure(await postAs(member, input), 503, "report_delivery_failed");
+    const initial = await reportsFor(member.id);
+    expect(initial).toHaveLength(1);
+    expect(initial[0]?.notified_at).toBeNull();
     expect(telegramCalls).toHaveLength(1);
 
     failReceiptRpc = false;
-    const retry = await reportsPost(request());
+    const retry = await postAs(member, input);
     expect(retry.status).toBe(200);
-    const body = await retry.json();
-    const stored = await withPg(async (pg) => {
-      const result = await pg.query<{ id: string; notified_at: Date | null }>(
-        "select id, notified_at from public.reports where reporter_id = $1",
-        [scene.member.id],
-      );
-      return result.rows[0];
-    });
-    expect(body.reportId).toBe(stored?.id);
-    expect(stored?.notified_at).not.toBeNull();
+    expect(await retry.json()).toEqual({ reportId: initial[0].id, delivered: true });
+    expect(await reportsFor(member.id)).toEqual([{ ...initial[0], notified_at: expect.any(Date) }]);
   }, 30_000);
 
   it("limits a reporter to five attempts per minute without affecting another reporter", async () => {
-    const scene = await createScene();
-    currentUserId = scene.member.id;
-    const request = () =>
-      reportRequest({
-        targetUserId: scene.host.id,
-        messageId: scene.messageId,
-        reason: "assedio",
-      });
-    limitedSubjects.push(scene.member.id, scene.outsider.id);
-
+    const { host, member, outsider, input } = await createScene();
     for (let attempt = 0; attempt < 5; attempt += 1) {
-      const res = await reportsPost(request());
-      expect(res.status, `attempt ${attempt + 1}`).toBe(200);
+      expect((await postAs(member, input)).status, `attempt ${attempt + 1}`).toBe(200);
     }
+    await expectFailure(await postAs(member, input), 429, "report_rate_limited");
     expect(telegramCalls).toHaveLength(1);
-
-    const sixth = await reportsPost(request());
-    expect(sixth.status).toBe(429);
-    expect((await sixth.json()).error.code).toBe("report_rate_limited");
-    expect(telegramCalls).toHaveLength(1);
-    expect(await reportCount("reporter_id = $1", [scene.member.id])).toBe("1");
-    expect(await counterCount(scene.member.id)).toBe("6");
-
-    const [otherMember] = await createTestUsers(1);
-    limitedSubjects.push(otherMember.id);
-    await rpcOk<unknown>(authenticateAs(scene.host), "invite_member", {
-      p_group_id: scene.groupId,
-      p_user_id: otherMember.id,
-    });
-    await rpcOk<unknown>(authenticateAs(otherMember), "accept_invitation", {
-      p_group_id: scene.groupId,
-    });
-    currentUserId = otherMember.id;
-    const other = await reportsPost(reportRequest({
-      targetUserId: scene.host.id,
-      messageId: scene.messageId,
-      reason: "assedio",
-    }));
-    expect(other.status).toBe(200);
-    expect(await counterCount(otherMember.id)).toBe("1");
-  }, 60_000);
+    expect(await reportsFor(member.id)).toHaveLength(1);
+    expect(await counterCount(member.id)).toBe("6");
+    expect((await postAs(outsider, profileInput(host.id))).status).toBe(200);
+    expect(await counterCount(outsider.id)).toBe("1");
+  }, 30_000);
 
   it("refuses to store or deliver when the rate limiter is unavailable", async () => {
-    const scene = await createScene();
-    currentUserId = scene.member.id;
+    const [target, reporter] = await createTestUsers(2);
     failRateLimitRpc = true;
-
-    const res = await reportsPost(reportRequest({
-      targetUserId: scene.host.id,
-      messageId: scene.messageId,
-      reason: "assedio",
-    }));
-
-    expect(res.status).toBe(503);
-    expect((await res.json()).error.code).toBe("report_rate_limit_unavailable");
+    await expectFailure(await postAs(reporter, profileInput(target.id)), 503, "report_rate_limit_unavailable");
     expect(telegramCalls).toHaveLength(0);
-    await expect(reportCount("reporter_id = $1", [scene.member.id])).resolves.toBe("0");
-  }, 30_000);
+    await expect(reportsFor(reporter.id)).resolves.toEqual([]);
+  });
 });
