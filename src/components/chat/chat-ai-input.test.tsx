@@ -32,6 +32,7 @@ const defaultProps = {
   groupId: "group-1",
   onConfirmDraft: vi.fn().mockResolvedValue({ expenseId: "expense-1" }),
   onEditDraft: vi.fn(),
+  pendingDraft: null,
 };
 
 function setup(props = {}) {
@@ -356,6 +357,14 @@ describe("ChatAiInput", () => {
 
     expect(onSend).not.toHaveBeenCalled();
   });
+
+  it("keeps a pending draft locked with confirm enabled while unknown", () => {
+    setup({ pendingDraft: { view: mockResult, status: "unknown" } });
+
+    expect(screen.getByTestId("draft-unknown")).toBeInTheDocument();
+    expect(screen.getByTestId("draft-edit-button")).toBeDisabled();
+    expect(screen.getByTestId("draft-confirm-button")).toBeEnabled();
+  });
 });
 
 function makeMe(id: string): Me {
@@ -366,8 +375,6 @@ function makeMe(id: string): Me {
     name: id,
     avatarUrl: null,
     isBot: false,
-    pixKeyType: "email",
-    pixKeyHint: "",
     onboarded: true,
     notificationPreferences: {},
   };

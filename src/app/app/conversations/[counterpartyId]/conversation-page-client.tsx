@@ -2,19 +2,23 @@
 
 import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from "framer-motion";
 import { Loader2 } from "lucide-react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import toast from "react-hot-toast";
-import { ChatAiInput, type SendOutcome } from "@/components/chat/chat-ai-input";
-import { ChatThread } from "@/components/chat/chat-thread";
+import { ChatAiInput, type DraftConfirmOutcome, type SendOutcome } from "@/components/chat/chat-ai-input";
+import { ChatInput } from "@/components/chat/chat-input";
+import { ChatThread, isFinancialEvent } from "@/components/chat/chat-thread";
 import { ConversationPayButton } from "@/components/chat/conversation-pay-button";
 import { ConversationQuickActions } from "@/components/chat/conversation-quick-actions";
 import { QuickChargeSheet } from "@/components/chat/quick-charge-sheet";
-import { QuickSplitSheet, type QuickSplitResult } from "@/components/chat/quick-split-sheet";
+import { QuickSplitSheet, type QuickSplitForm, type QuickSplitResult } from "@/components/chat/quick-split-sheet";
 import type { ChatExpenseResult } from "@/lib/chat-expense-parser";
 import { PersonProfile } from "@/components/person/person-profile";
 import { personHeroLayoutId } from "@/components/person/person-profile-view";
-import { ChatBalanceStrip } from "@/components/chat/chat-balance-strip";
+import { ChatBalanceStrip, ChatStrip } from "@/components/chat/chat-balance-strip";
+import { GroupKeyringActions } from "@/components/keys/group-keyring-actions";
+import { LockedGroupNotice } from "@/components/keys/locked-group-notice";
+import { MoneyReadState } from "@/components/shared/money-read-state";
 import { UserAvatar } from "@/components/shared/user-avatar";
 import { PullReveal, PullScale } from "@/components/shared/pull-reveal";
 import { ViewLayer, viewLayerVariants } from "@/components/shared/view-layer";
@@ -22,10 +26,12 @@ import { firstNameOf } from "@/lib/people";
 import { isGroupArchived } from "@/lib/group-lifecycle";
 import { ScreenHeader } from "@/components/shared/screen-header";
 import { ArchivedGroupBanner } from "@/components/shared/archived-group-banner";
+import { ClosedConversationNotice } from "@/components/conversations/closed-conversation-notice";
 import { haptics } from "@/hooks/use-haptics";
 import { useOpenGroupRoom } from "@/hooks/use-open-group-room";
 import { useAppViewport } from "@/hooks/use-app-viewport";
 import { useInfoView } from "@/hooks/use-info-view";
+import { useInvitationActions } from "@/hooks/use-invitation-actions";
 import { fade, springs } from "@/lib/animations";
 import { debtRowsForGroup } from "@/lib/ledger/debt-rows";
 import { LedgerError, ledgerErrorMessage } from "@/lib/sync/errors";
@@ -40,8 +46,14 @@ import { reconcileChat } from "@/lib/sync/chat-reconcile";
 import { subscribeChat } from "@/lib/sync/realtime";
 import { SyncErrorState } from "@/components/shared/sync-error-state";
 import { loadConversation, refreshGroup } from "@/lib/sync/refresh";
-import { findDmGroup, selectDmMembership, type DmMembershipView } from "@/stores/app-selectors";
+import {
+  findDmGroup,
+  selectDmMembership,
+  selectMoneyRead,
+  type DmMembershipView,
+} from "@/stores/app-selectors";
 import { conversationReadKey, groupReadKey, IDLE_READ, useAppStore } from "@/stores/app-store";
+import { useKeyStore } from "@/stores/key-store";
 import type { Me, UserProfile } from "@/types/ledger";
 import {
   dmExpenseHeader,
@@ -51,13 +63,23 @@ import {
   wizardUrl,
 } from "./conversation-expense-builder";
 import { ConversationInviteScreen } from "./conversation-invite-screen";
-import { type QuickChargeStatus } from "@/components/chat/quick-charge-sheet";
-import { type QuickSplitStatus } from "@/components/chat/quick-split-sheet";
-import { declineInvitation } from "@/lib/sync/mutations-group";
-import type { ExpenseHeader, ExpensePayload, MutationAck } from "@/types/ledger";
+import {
+  chargeAttempts,
+  clearSettledDmAttempt,
+  confirmDmAttempt,
+  dmAttemptScope,
+  dmCreateStatus,
+  dmPendingView,
+  draftAttempts,
+  splitAttempts,
+  useDmAttempt,
+  type DmBuild,
+} from "./dm-create-attempts";
 interface ConversationPageClientProps {
   counterpartyId: string;
 }
+
+const NO_MONEY_ROWS: never[] = [];
 
 const CHAT_HINT = { idle: "Puxe para ver o perfil", armed: "Solte para ver o perfil" };
 const PROFILE_HINT = { idle: "Puxe para voltar", armed: "Solte para voltar" };
@@ -106,12 +128,88 @@ function resolveQuickSplitActors(
   };
 }
 
+function buildChargeSend(
+  groupId: string,
+  result: ChatExpenseResult,
+  me: Me,
+  counterparty: UserProfile,
+): DmBuild {
+  const actorResult = resolveDraftActors({ ...result, splitType: "equal" }, me, counterparty);
+  if (actorResult.kind === "error") return { error: actorResult.message };
+  const payerIsSelf = actorResult.actors.payerId === me.id;
+  return {
+    sent: {
+      groupId,
+      header: dmExpenseHeader(result.title || "Cobrança", result.amountCents, null),
+      payload: dmExpensePayload(
+        me,
+        counterparty.id,
+        payerIsSelf ? [0, result.amountCents] : [result.amountCents, 0],
+        payerIsSelf ? 0 : 1,
+        result.amountCents,
+      ),
+    },
+  };
+}
+
+function buildSplitSend(
+  groupId: string,
+  result: QuickSplitResult,
+  me: Me,
+  counterparty: UserProfile,
+): DmBuild {
+  const actorResult = resolveQuickSplitActors(result, me, counterparty);
+  if (actorResult.kind === "error") return { error: actorResult.message };
+  return {
+    sent: {
+      groupId,
+      header: dmExpenseHeader(result.title, result.amountCents, null),
+      payload: dmExpensePayload(
+        me,
+        counterparty.id,
+        [actorResult.myShare, actorResult.otherShare],
+        actorResult.payerIndex,
+        result.amountCents,
+      ),
+    },
+  };
+}
+
+function buildDraftSend(
+  groupId: string,
+  result: ChatExpenseResult,
+  me: Me,
+  counterparty: UserProfile,
+): DmBuild {
+  const resolution = resolveDraftExpense(groupId, me, counterparty, result);
+  if (resolution.kind === "wizard") return { redirect: resolution.url };
+  if (resolution.kind === "error") return { error: resolution.message };
+  return { sent: { groupId, header: resolution.header, payload: resolution.payload } };
+}
 
 export function ConversationPageClient({ counterpartyId }: ConversationPageClientProps) {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const requestedGroupId = searchParams.get("groupId");
   const me = useAppStore((s) => s.me);
-  const dm = useAppStore((s) => (me ? findDmGroup(s, me.id, counterpartyId) : null));
+  // The list links the declined copy with ?groupId=; honor it only when it
+  // names this pair with the viewer accepted.
+  const dm = useAppStore((s) => {
+    if (!me) return null;
+    const candidate = requestedGroupId === null ? undefined : s.groups[requestedGroupId];
+    if (
+      candidate !== undefined &&
+      candidate.group.kind === "dm" &&
+      (candidate.group.dmUserA === me.id || candidate.group.dmUserB === me.id) &&
+      (candidate.group.dmUserA === counterpartyId || candidate.group.dmUserB === counterpartyId) &&
+      candidate.members.some((member) => member.userId === me.id && member.status === "accepted")
+    ) {
+      return candidate;
+    }
+    return findDmGroup(s, me.id, counterpartyId);
+  });
   const conversation = useAppStore((s) => (dm ? s.conversations[dm.group.id] : undefined));
+  const { decline, declineDialog } = useInvitationActions();
   const { pendingRoomId, openRoom } = useOpenGroupRoom(me?.id ?? null);
   const [resolveError, setResolveError] = useState<{
     accountKey: string;
@@ -120,11 +218,7 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
 
   const [chargeSheetOpen, setChargeSheetOpen] = useState(false);
   const [chargeAnchor, setChargeAnchor] = useState<HTMLElement | null>(null);
-  const [chargeStatus, setChargeStatus] = useState<QuickChargeStatus>("idle");
-  const [chargeError, setChargeError] = useState<string | undefined>();
   const [splitSheetOpen, setSplitSheetOpen] = useState(false);
-  const [splitStatus, setSplitStatus] = useState<QuickSplitStatus>("idle");
-  const [splitError, setSplitError] = useState<string | undefined>();
   const { keyboardOpen } = useAppViewport();
   const reduced = useReducedMotion() ?? false;
   const screenRef = useRef<HTMLDivElement | null>(null);
@@ -136,15 +230,10 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
     profileFocusSelector: '[data-slot="person-hero"] [aria-label="Voltar"]',
   });
   const gestureEnabled = !keyboardOpen && !chargeSheetOpen && !splitSheetOpen;
-  const showProfile = useCallback(() => {
-    if (chargeStatus === "confirming") return;
-    setChargeSheetOpen(false);
-    setSplitSheetOpen(false);
-    openProfile();
-  }, [chargeStatus, openProfile]);
   // The store's boundary is what the server can prove is contiguous; the
   // thread confirms it actually rendered that far before we acknowledge it.
   const readableThroughId = conversation?.reconcile.readableThroughMessageId ?? null;
+  const historyStatus = conversation?.reconcile.status;
   const renderedBoundaryKey = `${me?.id ?? ""}:${dm?.group.id ?? ""}`;
   const [renderedBoundary, setRenderedBoundary] = useState<{
     key: string;
@@ -158,17 +247,37 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
     },
     [renderedBoundaryKey],
   );
+  const lastAcknowledgedRef = useRef<string | null>(null);
   const conversationRead = useAppStore((s) =>
     dm ? (s.reads[conversationReadKey(dm.group.id)] ?? IDLE_READ) : IDLE_READ,
   );
 
-  const chargeResetTimer = useRef<number | undefined>(undefined);
-  const splitResetTimer = useRef<number | undefined>(undefined);
-  const chargeKey = useRef(crypto.randomUUID());
-  const splitKey = useRef(crypto.randomUUID());
-  const draftKey = useRef(crypto.randomUUID());
   const requestedKeyRef = useRef<string | null>(null);
   const groupId = dm?.group.id ?? null;
+  const dmScope = me && groupId ? dmAttemptScope(me.id, groupId) : null;
+  const chargeEntry = useDmAttempt(chargeAttempts, dmScope);
+  const splitEntry = useDmAttempt(splitAttempts, dmScope);
+  const draftEntry = useDmAttempt(draftAttempts, dmScope);
+  const chargeStatus = dmCreateStatus(chargeEntry);
+  const splitStatus = dmCreateStatus(splitEntry);
+  const chargeError = chargeEntry?.state === "refused" ? chargeEntry.message : undefined;
+  const splitError = splitEntry?.state === "refused" ? splitEntry.message : undefined;
+  const chargeSaved = chargeEntry?.state === "saved";
+  const splitSaved = splitEntry?.state === "saved";
+  const sending = chargeStatus === "confirming" || splitStatus === "confirming";
+  const showProfile = useCallback(() => {
+    if (sending) return;
+    setChargeSheetOpen(false);
+    setSplitSheetOpen(false);
+    openProfile();
+  }, [sending, openProfile]);
+  const lockedGroupIds = useKeyStore((state) => state.lockedGroupIds);
+  const locked = groupId !== null && lockedGroupIds.includes(groupId);
+  const moneyRead = useAppStore((s) => (groupId === null ? "loading" : selectMoneyRead(s, groupId)));
+  const events = useMemo(() => {
+    const all = conversation?.events ?? [];
+    return locked ? all.filter((event) => !isFinancialEvent(event)) : all;
+  }, [conversation, locked]);
   const accountKey = me === null ? null : `${me.id}:${counterpartyId}`;
   const activeResolveError =
     !dm && resolveError?.accountKey === accountKey ? resolveError.message : null;
@@ -191,6 +300,7 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
     [dm, me, groupRead],
   );
   const isCounterpartyPending = counterpartyMember?.status === "invited";
+  const declined = dm?.dmState === "declined";
 
   const debtRows = useMemo(
     () => (dm && me ? debtRowsForGroup(dm, me.id) : []),
@@ -254,16 +364,33 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
   }, [accountKey, dm, requestDm, resolveError]);
 
   useEffect(() => {
-    return () => {
-      clearTimeout(chargeResetTimer.current);
-      clearTimeout(splitResetTimer.current);
-    };
-  }, []);
+    if (!chargeSaved) return;
+    const timer = window.setTimeout(() => {
+      clearSettledDmAttempt(chargeAttempts, dmScope);
+      setChargeSheetOpen(false);
+    }, 1200);
+    return () => window.clearTimeout(timer);
+  }, [chargeSaved, dmScope]);
+
+  useEffect(() => {
+    if (!splitSaved) return;
+    const timer = window.setTimeout(() => {
+      clearSettledDmAttempt(splitAttempts, dmScope);
+      setSplitSheetOpen(false);
+    }, 1200);
+    return () => window.clearTimeout(timer);
+  }, [splitSaved, dmScope]);
 
   useEffect(() => {
     if (!groupId) return;
     return subscribeChat(groupId);
   }, [groupId, me?.id]);
+
+  useEffect(() => {
+    if (!groupId || !declined || membership.status !== "accepted") return;
+    void refreshGroup(groupId).catch(() => {});
+    void loadConversation(groupId).catch(() => {});
+  }, [declined, groupId, membership.status]);
 
   const handleRetryHistory = useCallback(() => {
     if (groupId === null) return;
@@ -276,10 +403,14 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
     // Acknowledge no farther than the contiguous prefix the thread has
     // actually rendered: a boundary beyond it would mark unseen messages read.
     const boundary = renderedThroughId;
-    if (boundary === null || boundary !== readableThroughId) return;
+    if (historyStatus !== "ready" || boundary === null || boundary !== readableThroughId) return;
     if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
-    markRead(groupId, boundary).catch(() => {});
-  }, [dm, groupId, readableThroughId, renderedThroughId]);
+    if (lastAcknowledgedRef.current === boundary) return;
+    lastAcknowledgedRef.current = boundary;
+    markRead(groupId, boundary).catch(() => {
+      lastAcknowledgedRef.current = null;
+    });
+  }, [dm, groupId, historyStatus, readableThroughId, renderedThroughId]);
 
   const handleRetryResolve = useCallback(() => {
     if (accountKey === null) return;
@@ -289,6 +420,10 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
   const handleRetryMembership = useCallback(() => {
     if (!groupId) return;
     void refreshGroup(groupId).catch(() => {});
+  }, [groupId]);
+  const handleRetryMoney = useCallback(() => {
+    if (!groupId) return;
+    refreshGroup(groupId).catch((error: unknown) => toast.error(ledgerErrorMessage(error)));
   }, [groupId]);
 
   const handleLoadMore = useCallback(() => {
@@ -319,6 +454,17 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
     [groupId],
   );
 
+  const handleSendPlain = useCallback(
+    async (content: string, clientId: string) => {
+      if (!groupId) throw new LedgerError("unknown");
+      await sendMessage(groupId, content, clientId);
+    },
+    [groupId],
+  );
+  const handleSendPlainError = useCallback((error: unknown) => {
+    toast.error(ledgerErrorMessage(error));
+  }, []);
+
   const handleAccept = useCallback(async () => {
     if (!groupId) throw new LedgerError("unknown");
     await acceptInvitation(groupId);
@@ -326,118 +472,37 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
 
   const handleDecline = useCallback(async () => {
     if (!groupId) throw new LedgerError("unknown");
-    await declineInvitation(groupId);
-    router.replace("/app/conversations");
-  }, [groupId, router]);
+    await decline(groupId, { onDeclined: () => router.replace("/app/conversations") });
+  }, [decline, groupId, router]);
 
-  const createDmExpense = useCallback(
-    async (
-      clientId: string,
-      header: ExpenseHeader,
-      payload: ExpensePayload,
-    ): Promise<MutationAck> => {
-      if (!groupId) throw new Error("no_group");
-      return await createExpense({ groupId, clientId, header, payload });
-    },
-    [groupId],
-  );
   const handleQuickChargeConfirm = useCallback(
-    async (result: ChatExpenseResult) => {
-      if (!me || !counterparty) return;
-      const actorResult = resolveDraftActors(
-        {
-          ...result,
-          splitType: "equal",
-        },
-        me,
-        counterparty,
-      );
-      if (actorResult.kind === "error") {
-        setChargeStatus("error");
-        setChargeError(actorResult.message);
-        return;
-      }
-      setChargeStatus("confirming");
-      setChargeError(undefined);
-      const payerIsSelf = actorResult.actors.payerId === me.id;
-      const header = dmExpenseHeader(result.title || "Cobrança", result.amountCents, null);
-      const payload = dmExpensePayload(
-        me,
-        counterparty.id,
-        payerIsSelf ? [0, result.amountCents] : [result.amountCents, 0],
-        payerIsSelf ? 0 : 1,
-        result.amountCents,
-      );
-      try {
-        const latestActors = resolveDraftActors(
-          {
-            ...result,
-            splitType: "equal",
-          },
-          me,
-          counterparty,
-        );
-        if (latestActors.kind === "error") {
-          setChargeStatus("error");
-          setChargeError(latestActors.message);
-          return;
-        }
-        await createDmExpense(chargeKey.current, header, payload);
-        setChargeStatus("confirmed");
-        haptics.success();
-        chargeKey.current = crypto.randomUUID();
-        chargeResetTimer.current = window.setTimeout(() => {
-          setChargeSheetOpen(false);
-          setChargeStatus("idle");
-        }, 1200);
-      } catch (error) {
-        setChargeStatus("error");
-        setChargeError(ledgerErrorMessage(error));
-      }
+    async (result: ChatExpenseResult): Promise<void> => {
+      if (!groupId || !me || !counterparty) return;
+      const outcome = await confirmDmAttempt({
+        store: chargeAttempts,
+        scope: dmAttemptScope(me.id, groupId),
+        view: result,
+        build: () => buildChargeSend(groupId, result, me, counterparty),
+        send: createExpense,
+      });
+      if (outcome.kind === "saved") haptics.success();
     },
-    [me, counterparty, createDmExpense],
+    [groupId, me, counterparty],
   );
 
   const handleQuickSplitConfirm = useCallback(
-    async (result: QuickSplitResult) => {
-      if (!me || !counterparty) return;
-      const actorResult = resolveQuickSplitActors(result, me, counterparty);
-      if (actorResult.kind === "error") {
-        setSplitStatus("error");
-        setSplitError(actorResult.message);
-        return;
-      }
-      setSplitStatus("confirming");
-      setSplitError(undefined);
-      const header = dmExpenseHeader(result.title, result.amountCents, null);
-      const payload = dmExpensePayload(
-        me,
-        counterparty.id,
-        [actorResult.myShare, actorResult.otherShare],
-        actorResult.payerIndex,
-        result.amountCents,
-      );
-      try {
-        const latestActors = resolveQuickSplitActors(result, me, counterparty);
-        if (latestActors.kind === "error") {
-          setSplitStatus("error");
-          setSplitError(latestActors.message);
-          return;
-        }
-        await createDmExpense(splitKey.current, header, payload);
-        setSplitStatus("confirmed");
-        haptics.success();
-        splitKey.current = crypto.randomUUID();
-        splitResetTimer.current = window.setTimeout(() => {
-          setSplitSheetOpen(false);
-          setSplitStatus("idle");
-        }, 1200);
-      } catch (error) {
-        setSplitStatus("error");
-        setSplitError(ledgerErrorMessage(error));
-      }
+    async (result: QuickSplitResult, form: QuickSplitForm): Promise<void> => {
+      if (!groupId || !me || !counterparty) return;
+      const outcome = await confirmDmAttempt({
+        store: splitAttempts,
+        scope: dmAttemptScope(me.id, groupId),
+        view: form,
+        build: () => buildSplitSend(groupId, result, me, counterparty),
+        send: createExpense,
+      });
+      if (outcome.kind === "saved") haptics.success();
     },
-    [me, counterparty, createDmExpense],
+    [groupId, me, counterparty],
   );
 
   const handleEditDraft = useCallback(
@@ -454,34 +519,28 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
   );
 
   const handleConfirmDraft = useCallback(
-    async (
-      result: ChatExpenseResult,
-    ): Promise<{ expenseId: string } | { error: string }> => {
+    async (result: ChatExpenseResult): Promise<DraftConfirmOutcome> => {
       if (!groupId || !me || !counterparty) return { error: "Conversa não disponível." };
-      const actorResult = resolveDraftActors(result, me, counterparty);
-      if (actorResult.kind === "error") return { error: actorResult.message };
-
-      const resolution = resolveDraftExpense(groupId, me, counterparty, result);
-      if (resolution.kind === "wizard") {
-        const latestActors = resolveDraftActors(result, me, counterparty);
-        if (latestActors.kind === "error") return { error: latestActors.message };
-        router.push(wizardUrl(groupId, result, latestActors.actors));
-        return { expenseId: "" };
-      }
-      if (resolution.kind === "error") {
-        return { error: resolution.message };
-      }
-      try {
-        const latestActors = resolveDraftActors(result, me, counterparty);
-        if (latestActors.kind === "error") return { error: latestActors.message };
-        const ack = await createDmExpense(draftKey.current, resolution.header, resolution.payload);
-        draftKey.current = crypto.randomUUID();
-        return { expenseId: ack.expenseId ?? "" };
-      } catch (error) {
-        return { error: ledgerErrorMessage(error) };
+      const outcome = await confirmDmAttempt({
+        store: draftAttempts,
+        scope: dmAttemptScope(me.id, groupId),
+        view: result,
+        build: () => buildDraftSend(groupId, result, me, counterparty),
+        send: createExpense,
+      });
+      switch (outcome.kind) {
+        case "saved":
+          return { expenseId: outcome.expenseId };
+        case "refused":
+          return { error: outcome.message };
+        case "redirect":
+          router.push(outcome.url);
+          return { expenseId: "" };
+        case "unresolved":
+          return { unresolved: true };
       }
     },
-    [groupId, me, counterparty, createDmExpense, router],
+    [groupId, me, counterparty, router],
   );
 
   if (!me || (resolving && !dm)) {
@@ -551,11 +610,14 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
 
   if (membership.status === "invited") {
     return (
-      <ConversationInviteScreen
-        counterparty={counterparty}
-        onAccept={handleAccept}
-        onDecline={handleDecline}
-      />
+      <>
+        <ConversationInviteScreen
+          counterparty={counterparty}
+          onAccept={handleAccept}
+          onDecline={handleDecline}
+        />
+        {declineDialog}
+      </>
     );
   }
 
@@ -601,12 +663,19 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
             titleClickLabel={`Ver perfil de ${counterparty.name}`}
           />
           {isGroupArchived(dm) && <ArchivedGroupBanner groupId={dm.group.id} kind="conversation" />}
+          {declined && <ClosedConversationNotice />}
           {isCounterpartyPending ? (
             <div className="flex min-h-8 items-center justify-center border-y border-border bg-muted/40 px-4 py-0.5">
               <p className="text-center text-xs text-muted-foreground">
                 Aguardando @{counterparty.handle} aceitar o convite
               </p>
             </div>
+          ) : locked ? (
+            <LockedGroupNotice variant="full" />
+          ) : declined ? null : moneyRead !== "ready" ? (
+            <ChatStrip className="min-h-13.5">
+              <MoneyReadState status={moneyRead} variant="inline" onRetry={handleRetryMoney} />
+            </ChatStrip>
           ) : (
             <ChatBalanceStrip
               netCents={netCents}
@@ -623,7 +692,7 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
               }
             />
           )}
-          {counterpartyDeparted && netCents === 0 && (
+          {!locked && moneyRead === "ready" && counterpartyDeparted && netCents === 0 && (
             <div className="flex min-h-8 items-center justify-center border-y border-border bg-muted/40 px-4 py-0.5">
               <p className="text-center text-xs text-muted-foreground">
                 Essa pessoa não participa mais desta conversa. O histórico foi mantido.
@@ -641,13 +710,14 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
             </div>
           ) : (
             <div className="flex min-h-0 flex-1 flex-col justify-center">
+              <GroupKeyringActions groupId={dm.group.id} variant="chat" />
               <ChatThread
                 groupId={dm.group.id}
                 meId={me.id}
                 messages={conversation?.messages ?? []}
-                events={conversation?.events ?? []}
-                settlements={dm.settlements}
-                expenses={dm.recentExpenses}
+                events={events}
+                settlements={locked ? NO_MONEY_ROWS : dm.settlements}
+                expenses={locked ? NO_MONEY_ROWS : dm.recentExpenses}
                 nameOf={nameOf}
                 profileOf={profileOf}
                 showSenderNames={false}
@@ -657,15 +727,25 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
                 onLoadMore={handleLoadMore}
                 pendingRoomId={pendingRoomId}
                 onOpenRoom={openRoom}
+                moneyHidden={locked}
                 onOpenPerson={(id) => { if (id === counterpartyId) showProfile(); }}
               />
             </div>
           )}
-          {!isCounterpartyPending && !counterpartyDeparted && groupId && (
+          {!isCounterpartyPending && !counterpartyDeparted && groupId && !declined && locked && (
+            <ChatInput
+              key={dmScope}
+              groupId={groupId}
+              onSend={handleSendPlain}
+              onError={handleSendPlainError}
+            />
+          )}
+          {!isCounterpartyPending && !counterpartyDeparted && groupId && !declined && !locked && (
             <>
               <AnimatePresence>
                 {chargeSheetOpen && (
                   <QuickChargeSheet
+                    key={dmScope}
                     counterpartyName={counterparty.name}
                     counterpartyHandle={counterparty.handle}
                     currentUserHandle={me.handle}
@@ -677,21 +757,26 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
                     onLeavePending={() => setChargeSheetOpen(false)}
                     status={chargeStatus}
                     errorMessage={chargeError}
+                    frozen={dmPendingView(chargeEntry)?.view}
                     anchor={chargeAnchor}
                   />
                 )}
               </AnimatePresence>
-              <QuickSplitSheet
-                open={splitSheetOpen}
-                onClose={() => setSplitSheetOpen(false)}
-                currentUserId={me.id}
-                currentUserHandle={me.handle}
-                counterparty={counterparty}
-                onConfirm={handleQuickSplitConfirm}
-                status={splitStatus}
-                errorMessage={splitError}
-              />
+              {splitSheetOpen && (
+                <QuickSplitSheet
+                  key={dmScope}
+                  onClose={() => setSplitSheetOpen(false)}
+                  currentUserId={me.id}
+                  currentUserHandle={me.handle}
+                  counterparty={counterparty}
+                  onConfirm={handleQuickSplitConfirm}
+                  status={splitStatus}
+                  errorMessage={splitError}
+                  frozen={dmPendingView(splitEntry)?.view}
+                />
+              )}
               <ChatAiInput
+                key={dmScope}
                 groupId={dm.group.id}
                 members={[
                   { handle: me.handle, name: me.name },
@@ -700,21 +785,20 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
                 onSend={handleSend}
                 onConfirmDraft={handleConfirmDraft}
                 onEditDraft={handleEditDraft}
+                pendingDraft={dmPendingView(draftEntry)}
                 actions={
                   <ConversationQuickActions
                     onCharge={(trigger) => {
-                      if (chargeStatus === "confirming") return;
+                      if (sending) return;
+                      clearSettledDmAttempt(chargeAttempts, dmScope);
                       setSplitSheetOpen(false);
-                      setChargeStatus("idle");
-                      setChargeError(undefined);
                       setChargeAnchor(trigger);
                       setChargeSheetOpen((prev) => !prev);
                     }}
                     onSplit={() => {
-                      if (chargeStatus === "confirming") return;
+                      if (sending) return;
+                      clearSettledDmAttempt(splitAttempts, dmScope);
                       setChargeSheetOpen(false);
-                      setSplitStatus("idle");
-                      setSplitError(undefined);
                       setSplitSheetOpen((prev) => !prev);
                     }}
                   />
