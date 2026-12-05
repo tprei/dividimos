@@ -1,7 +1,11 @@
+import { planRoomFinalize } from "@/lib/assignment-room-bill";
+import { ROOM_TICKS_PER_UNIT } from "@/lib/assignment-room-money";
+import { openExpenseMoney, sealExpenseVersion } from "@/lib/ledger/facts/envelope";
 import { describe, expect, it } from "vitest";
 import { aeadSeal, generateSymmetricKeyBytes, importAeadKey } from "./aead";
 import { fromUtf8, utf8 } from "./bytes";
 import { E2eeError } from "./errors";
+import { generateIdentityKeyPair, importSigningKey } from "./identity";
 import {
   encodeRoomBill, openRoomBill, roomBillAad, sealRoomBill, type RoomBillIndex,
 } from "./room-bill";
@@ -25,8 +29,8 @@ const BILL: AssignmentBillBreakdown = {
     { itemIndex: 1, participantIndex: 1, amountCents: 800 },
   ],
   participants: [
-    { participantIndex: 0, displayName: "Ana", avatarUrl: null, isGuest: false },
-    { participantIndex: 1, displayName: "Bruno", avatarUrl: null, isGuest: true },
+    { participantIndex: 0, displayName: "Ana", avatarUrl: null, isGuest: false, erased: false },
+    { participantIndex: 1, displayName: "Bruno", avatarUrl: null, isGuest: true, erased: false },
   ],
   shares: [5_000, 800],
   payers: [{ participantIndex: 0, amountCents: 5_800 }],
@@ -63,6 +67,41 @@ describe("room bill capsule", () => {
     const opened = await openRoomBill({ roomId: ROOM_ID, key, versionNo: 1, lifecycle: "active", ct });
     expect(opened.bill).toEqual(BILL);
     expect(opened.participantIndexes).toEqual(INDEXES);
+  });
+
+  it("assigns the two fixed fee cents in canonical order and matches the signed expense", async () => {
+    const [host, account, accountSlot, itemId, groupId] = Array.from({ length: 5 }, () => crypto.randomUUID());
+    const slots = [HOST_PARTICIPANT_ID, GUEST_PARTICIPANT_ID, accountSlot];
+    const guestName = "😀".repeat(41);
+    const plan = planRoomFinalize({ role: "host", groupTarget: { kind: "new", name: "Viagem" }, participantRefs: [],
+      room: { id: ROOM_ID, status: "closed", revision: 4, selfParticipantId: slots[0], topic: null,
+        title: "😀".repeat(81), occurredOn: BILL.occurredOn, fixedFeeCents: 2, serviceFeeBasisPoints: 0, totalCents: 6_002,
+        items: [{ id: itemId, ordinal: 0, revision: 1, description: "Pizza", quantityMilliunits: 1_000,
+          unitPriceCents: 6_000, totalPriceCents: 6_000 }],
+        participants: slots.map((id, ordinal) => ({ id, ordinal, displayName: ["Ana", guestName, "Bruno"][ordinal],
+          avatarUrl: null, isGuest: ordinal === 1, removed: false, erased: false })),
+        claims: slots.map((participantId) => ({ participantId, itemId, ticks: ROOM_TICKS_PER_UNIT / 3 })),
+      },
+    }, slots.map((roomParticipantId, index) => ({ roomParticipantId, userId: [host, null, account][index] })),
+    [{ participantIndex: 2, amountCents: 6_002 }]);
+    const roomKey = await importAeadKey(generateSymmetricKeyBytes());
+    const epochKey = await importAeadKey(generateSymmetricKeyBytes());
+    const { privatePkcs8, publicRaw } = await generateIdentityKeyPair();
+    const sealed = await sealExpenseVersion({ money: plan.money, content: plan.content, epochKey,
+      signingKey: await importSigningKey(privatePkcs8), prevHash: new Uint8Array(32),
+      metadata: { kind: "expense_version", seq: 1, groupId, expenseId: ROOM_ID, versionNo: 1, authorId: host,
+        authorGeneration: 1, epoch: 1, schemaVersion: 1, lifecycle: "active", participantUserIds: [host, account].sort(),
+        guestIds: plan.bindings.filter(({ kind }) => kind === "guest").map(({ participantId }) => participantId),
+        createdAt: `${BILL.occurredOn}T12:00:00Z` },
+    });
+    const ct = await sealRoomBill({ ...plan, roomId: ROOM_ID, key: roomKey });
+    const { bill, participantIndexes } = await openRoomBill({ roomId: ROOM_ID, key: roomKey, versionNo: 1, lifecycle: "active", ct });
+    expect(participantIndexes.map(({ roomParticipantId, index }) => [roomParticipantId, bill.shares[index]]))
+      .toEqual([[slots[0], 2_001], [slots[2], 2_001], [slots[1], 2_000]]);
+    const { money, signatureValid } = await openExpenseMoney(sealed, epochKey, publicRaw);
+    expect(signatureValid).toBe(true);
+    expect(money).toMatchObject({ shares: bill.shares, totalCents: bill.totalCents, payers: [{ participantIndex: 1, amountCents: 6_002 }] });
+    expect(bill.payers).toEqual(money?.payers);
   });
 
   it("seals the deleted projection with explicit status and version only", async () => {
@@ -119,7 +158,7 @@ describe("room bill capsule", () => {
       [{ ...BILL, serviceFeeBasisPoints: 10_001 }, INDEXES],
       [{ ...BILL, shares: [5_800] }, INDEXES],
       [{ ...BILL, payers: [{ participantIndex: 0, amountCents: 1 }, { participantIndex: 0, amountCents: 2 }] }, INDEXES],
-      [{ ...BILL, participants: [...BILL.participants, { participantIndex: 2, displayName: "Carla", avatarUrl: null, isGuest: false }] }, INDEXES],
+      [{ ...BILL, participants: [...BILL.participants, { participantIndex: 2, displayName: "Carla", avatarUrl: null, isGuest: false, erased: false }] }, INDEXES],
       [{ ...BILL, items: [] }, INDEXES],
     ];
     for (const [bill, indexes] of bad) {

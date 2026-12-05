@@ -38,8 +38,6 @@ describe("use-auth adapter", () => {
         email: "alice@example.com",
         handle: "alice",
         name: "Alice Test",
-        pixKeyType: "email",
-        pixKeyHint: "",
         avatarUrl: undefined,
         onboarded: true,
         createdAt: "",
@@ -51,8 +49,6 @@ describe("use-auth adapter", () => {
       const me = createMockMe();
       const user = meToLegacyUser(me);
 
-      expect(user.pixKeyType).toBe("cpf");
-      expect(user.pixKeyHint).toBe("***.456.789-**");
       expect(user.avatarUrl).toBe("https://example.com/avatar.png");
     });
   });

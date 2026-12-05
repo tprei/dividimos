@@ -33,8 +33,6 @@ export function meToLegacyUser(me: Me): User {
     email: me.email,
     handle: me.handle,
     name: me.name,
-    pixKeyType: me.pixKeyType ?? "email",
-    pixKeyHint: me.pixKeyHint ?? "",
     avatarUrl: me.avatarUrl ?? undefined,
     onboarded: me.onboarded,
     createdAt: "",

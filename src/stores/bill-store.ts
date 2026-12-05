@@ -18,6 +18,7 @@ import type {
   User,
 } from "@/types";
 import type { ExpenseDetail, ExpenseHeader, ExpensePayload, GroupMember, UserProfile } from "@/types/ledger";
+import type { CreateAttempt } from "@/lib/sync/create-attempt";
 
 const STORAGE_NAMESPACE = getSupabaseStorageNamespace();
 
@@ -78,10 +79,14 @@ export interface ExpenseState {
   draftKey: string;
   /** Receipt access key attached to this draft, or null for nonreceipt expenses. */
   receiptAccessKey: string | null;
+  pendingCreate: CreateAttempt<WizardCreate> | null;
 
   setCurrentUser: (user: User) => void;
   setOccurredOn: (date: string) => void;
   setReceiptAccessKey: (receiptAccessKey: string | null) => void;
+  setPendingCreate: (pending: CreateAttempt<WizardCreate>) => void;
+  clearPendingCreate: () => void;
+  rotateDraftKey: () => void;
   createExpense: (title: string, expenseType: ExpenseType, merchantName?: string, groupId?: string) => void;
   updateExpense: (updates: Partial<Expense> & { totalAmountInput?: number }) => void;
   setExpenseType: (expenseType: ExpenseType) => void;
@@ -557,11 +562,19 @@ export const useBillStore = create<ExpenseState>()(
       occurredOn: null,
       draftKey: crypto.randomUUID(),
       receiptAccessKey: null,
+      pendingCreate: null,
 
       setCurrentUser: (user) => set({ currentUser: user }),
-      setOccurredOn: (date) => set({ occurredOn: date }),
-      setReceiptAccessKey: (receiptAccessKey) => set({ receiptAccessKey }),
+      setOccurredOn: (date) => {
+        if (get().pendingCreate?.sent) return;
+        set({ occurredOn: date });
+      },
+      setReceiptAccessKey: (receiptAccessKey) => {
+        if (get().pendingCreate?.sent) return;
+        set({ receiptAccessKey });
+      },
   createExpense: (title, expenseType, merchantName, groupId) => {
+    if (get().pendingCreate?.sent) return;
     const now = new Date().toISOString();
     const expense: Expense = {
       id: generateId(),
@@ -594,6 +607,7 @@ export const useBillStore = create<ExpenseState>()(
   },
 
   updateExpense: (updates) => {
+    if (get().pendingCreate?.sent) return;
     set((state) => {
       const expense = state.expense;
       if (!expense) return {};
@@ -629,6 +643,7 @@ export const useBillStore = create<ExpenseState>()(
   },
 
   setExpenseType: (expenseType) => {
+    if (get().pendingCreate?.sent) return;
     set((state) => {
       const expense = state.expense;
       if (!expense || expense.expenseType === expenseType) return {};
@@ -666,6 +681,7 @@ export const useBillStore = create<ExpenseState>()(
   },
 
   addParticipant: (user) => {
+    if (get().pendingCreate?.sent) return;
     set((state) => {
       if (state.participants.some((participant) => participant.id === user.id)) {
         return {};
@@ -675,6 +691,7 @@ export const useBillStore = create<ExpenseState>()(
   },
 
   removeParticipant: (userId) => {
+    if (get().pendingCreate?.sent) return;
     set((state) => {
       if (!state.participants.some((participant) => participant.id === userId)) {
         return {};
@@ -690,6 +707,7 @@ export const useBillStore = create<ExpenseState>()(
   },
 
   addGuest: (name, phone) => {
+    if (get().pendingCreate?.sent) return "";
     const id = `guest_${generateId()}`;
     const guest: Guest = { id, name, phone, remoteId: null };
     set((state) => ({ guests: [...state.guests, guest] }));
@@ -697,6 +715,7 @@ export const useBillStore = create<ExpenseState>()(
   },
 
   removeGuest: (guestId) => {
+    if (get().pendingCreate?.sent) return;
     set((state) => ({
       guests: state.guests.filter((guest) => guest.id !== guestId),
       splits: state.splits.filter((split) => split.userId !== guestId),
@@ -706,12 +725,14 @@ export const useBillStore = create<ExpenseState>()(
   },
 
   updateGuest: (guestId, name) => {
+    if (get().pendingCreate?.sent) return;
     set({
       guests: get().guests.map((g) => (g.id === guestId ? { ...g, name } : g)),
     });
   },
 
   addItem: (item) => {
+    if (get().pendingCreate?.sent) return;
     set((state) => {
       const now = new Date().toISOString();
       const expenseItem: ExpenseItem = {
@@ -735,6 +756,7 @@ export const useBillStore = create<ExpenseState>()(
   },
 
   updateItem: (itemId, updates) => {
+    if (get().pendingCreate?.sent) return;
     set((state) => {
       const existingItem = state.items.find((item) => item.id === itemId);
       if (!existingItem) return {};
@@ -795,6 +817,7 @@ export const useBillStore = create<ExpenseState>()(
   },
 
   removeItem: (itemId) => {
+    if (get().pendingCreate?.sent) return;
     set((state) => {
       if (!state.items.some((item) => item.id === itemId)) return {};
 
@@ -818,6 +841,7 @@ export const useBillStore = create<ExpenseState>()(
   },
 
   assignItem: (itemId, userId, splitType, value) => {
+    if (get().pendingCreate?.sent) return;
     const existing = get().splits.find(
       (s) => s.itemId === itemId && s.userId === userId,
     );
@@ -853,6 +877,7 @@ export const useBillStore = create<ExpenseState>()(
   },
 
   unassignItem: (itemId, userId) => {
+    if (get().pendingCreate?.sent) return;
     set({
       splits: get().splits.filter(
         (s) => !(s.itemId === itemId && s.userId === userId),
@@ -861,6 +886,7 @@ export const useBillStore = create<ExpenseState>()(
   },
 
   splitItemEqually: (itemId, userIds) => {
+    if (get().pendingCreate?.sent) return;
     const item = get().items.find((i) => i.id === itemId);
     if (!item || userIds.length === 0) return;
 
@@ -880,6 +906,7 @@ export const useBillStore = create<ExpenseState>()(
     set({ splits: [...existingOther, ...newSplits] });
   },
   assignItemsEqually: (itemIds, userIds) => {
+    if (get().pendingCreate?.sent) return;
     if (itemIds.length === 0 || userIds.length === 0) return;
     const targeted = new Set(itemIds);
     const known = get().items.filter((item) => targeted.has(item.id));
@@ -907,6 +934,7 @@ export const useBillStore = create<ExpenseState>()(
     set({ splits: [...keptSplits, ...created] });
   },
   setItemDivision: (itemId, value) => {
+    if (get().pendingCreate?.sent) return;
     set((state) => {
       if (!state.items.some((item) => item.id === itemId) || value.shares.length === 0) {
         return {};
@@ -944,6 +972,7 @@ export const useBillStore = create<ExpenseState>()(
   },
 
   setPayerFull: (userId) => {
+    if (get().pendingCreate?.sent) return null;
     const state = get();
     const expense = state.expense;
     if (!expense) return null;
@@ -962,6 +991,7 @@ export const useBillStore = create<ExpenseState>()(
   },
 
   splitPaymentEqually: (userIds) => {
+    if (get().pendingCreate?.sent) return null;
     const state = get();
     const expense = state.expense;
     if (!expense || userIds.length === 0) return null;
@@ -982,6 +1012,7 @@ export const useBillStore = create<ExpenseState>()(
   },
 
   setPayerAmount: (userId, amountCents) => {
+    if (get().pendingCreate?.sent) return null;
     const state = get();
     const expense = state.expense;
     if (!expense) return null;
@@ -1005,12 +1036,14 @@ export const useBillStore = create<ExpenseState>()(
   },
 
   removePayerEntry: (userId) => {
+    if (get().pendingCreate?.sent) return;
     set((state) => ({
       payers: state.payers.filter((payer) => payer.userId !== userId),
     }));
   },
 
   splitBillEqually: (userIds) => {
+    if (get().pendingCreate?.sent) return;
     const expense = get().expense;
     if (!expense || userIds.length === 0) return;
     const total = get().totalAmountInput;
@@ -1026,6 +1059,7 @@ export const useBillStore = create<ExpenseState>()(
   },
 
   splitBillByBasisPoints: (assignments) => {
+    if (get().pendingCreate?.sent) return;
     if (!get().expense) return;
     const basisPoints = assignments.map((assignment) => assignment.basisPoints);
     if (basisPoints.reduce((sum, value) => sum + value, 0) !== 10_000) return;
@@ -1041,6 +1075,7 @@ export const useBillStore = create<ExpenseState>()(
   },
 
   splitBillByFixed: (assignments) => {
+    if (get().pendingCreate?.sent) return;
     const billSplits: AmountSplit[] = assignments.map((a) => ({
       userId: a.userId,
       splitType: "fixed" as SplitType,
@@ -1106,6 +1141,7 @@ export const useBillStore = create<ExpenseState>()(
   },
 
   hydrateFromVoice: (result, groupId) => {
+    if (get().pendingCreate?.sent) return;
     get().reset();
     const currentUser = get().currentUser;
     if (!currentUser) return;
@@ -1155,6 +1191,7 @@ export const useBillStore = create<ExpenseState>()(
   },
 
   createExpenseFromDm: (groupId, counterparty) => {
+    if (get().pendingCreate?.sent) return;
     const currentUser = get().currentUser;
     if (!currentUser) return;
 
@@ -1188,6 +1225,7 @@ export const useBillStore = create<ExpenseState>()(
   },
 
   hydrateFromChatDraft: (result, groupId, counterparty) => {
+    if (get().pendingCreate?.sent) return;
     const currentUser = get().currentUser;
     if (!currentUser) return;
 
@@ -1251,6 +1289,7 @@ export const useBillStore = create<ExpenseState>()(
   },
 
   hydrateFromDetail: (detail, members) => {
+    if (get().pendingCreate?.sent) return;
     set({
       ...detailToWizardState(detail, members),
       receiptAccessKey: null,
@@ -1270,19 +1309,29 @@ export const useBillStore = create<ExpenseState>()(
       occurredOn: null,
       draftKey: crypto.randomUUID(),
       receiptAccessKey: null,
+      pendingCreate: null,
     });
   },
+
+  setPendingCreate: (pending) => set({ pendingCreate: pending }),
+  clearPendingCreate: () => set({ pendingCreate: null }),
+  rotateDraftKey: () => set({ draftKey: crypto.randomUUID() }),
     }),
     {
       name: `dividimos-draft:${STORAGE_NAMESPACE}`,
       storage: createJSONStorage(() => localStorage),
-      version: 2,
+      version: 4,
       migrate: (persistedState) => {
         const state = persistedState as Partial<ExpenseState>;
         return {
           ...state,
           receiptAccessKey: state.receiptAccessKey ?? null,
+          pendingCreate: null,
         };
+      },
+      merge: (persistedState, currentState) => {
+        const merged = { ...currentState, ...(persistedState as Partial<ExpenseState>) };
+        return { ...merged, draftKey: merged.pendingCreate?.clientId ?? merged.draftKey };
       },
       partialize: (state) => ({
         expense: state.expense,
@@ -1295,6 +1344,7 @@ export const useBillStore = create<ExpenseState>()(
         billSplits: state.billSplits,
         occurredOn: state.occurredOn,
         receiptAccessKey: state.receiptAccessKey,
+        pendingCreate: state.pendingCreate,
       }),
     },
   ),
