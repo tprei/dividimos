@@ -18,6 +18,7 @@ vi.mock("./client", async () => {
     advanceAuthGeneration: actual.advanceAuthGeneration,
     rpc: vi.fn(),
     getSupabase: vi.fn(),
+    onAuthGenerationChange: vi.fn(),
   };
 });
 vi.mock("./refresh", async () => ({
