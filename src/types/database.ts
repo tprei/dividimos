@@ -2448,12 +2448,20 @@ export type Database = {
         }
         Returns: undefined
       }
-      cancel_vendor_charge: {
-        Args: {
-          p_charge_id: string
-        }
-        Returns: undefined
-      }
+      cancel_vendor_charge:
+        | {
+            Args: {
+              p_charge_id: string
+            }
+            Returns: undefined
+          }
+        | {
+            Args: {
+              p_charge_id: string
+              p_wire_version: number
+            }
+            Returns: undefined
+          }
       claim_assignment_room_guest: {
         Args: {
           p_room_id: string
@@ -2517,12 +2525,20 @@ export type Database = {
         }
         Returns: Json
       }
-      confirm_vendor_charge: {
-        Args: {
-          p_charge_id: string
-        }
-        Returns: Json
-      }
+      confirm_vendor_charge:
+        | {
+            Args: {
+              p_charge_id: string
+            }
+            Returns: Json
+          }
+        | {
+            Args: {
+              p_charge_id: string
+              p_wire_version: number
+            }
+            Returns: Json
+          }
       consume_ai_request: {
         Args: {
           p_user_id: string
@@ -3130,11 +3146,31 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: Json
       }
-      get_vendor_charges: {
+      get_vendor_charges:
+        | {
+            Args: {
+              p_before_created_at: string
+              p_before_id: string
+              p_limit: number
+              p_wire_version: number
+            }
+            Returns: Json
+          }
+        | {
+            Args: {
+              p_before_created_at?: string
+              p_before_id?: string
+              p_limit?: number
+            }
+            Returns: Json
+          }
+      get_vendor_charges_today: {
         Args: {
-          p_before_created_at?: string
-          p_before_id?: string
-          p_limit?: number
+          p_confirmed_from: string
+          p_confirmed_until: string
+          p_before_confirmed_at: string
+          p_before_id: string
+          p_limit: number
         }
         Returns: Json
       }
@@ -3482,13 +3518,22 @@ export type Database = {
         }
         Returns: Json
       }
-      record_vendor_charge: {
-        Args: {
-          p_amount_cents: number
-          p_description?: string
-        }
-        Returns: Json
-      }
+      record_vendor_charge:
+        | {
+            Args: {
+              p_amount_cents: number
+              p_description?: string
+            }
+            Returns: Json
+          }
+        | {
+            Args: {
+              p_charge_id: string
+              p_account_generation: number
+              p_ct: string
+            }
+            Returns: Json
+          }
       redeem_assignment_room_ledger_guest: {
         Args: {
           p_room_id: string
@@ -3732,6 +3777,12 @@ export type Database = {
       sealed_room_opened_payload: {
         Args: {
           p_room_id: string
+        }
+        Returns: Json
+      }
+      sealed_vendor_charge_json: {
+        Args: {
+          p_charge: Database["public"]["Tables"]["vendor_charges"]["Row"]
         }
         Returns: Json
       }

@@ -421,6 +421,16 @@
       "authenticated": true,
       "note": "Authenticated own-block-list read; never returns incoming blocks."
     },
+    "public.get_vendor_charges(p_before_created_at timestamp with time zone, p_before_id uuid, p_limit integer, p_wire_version smallint)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC; membership and authorization are checked inside the function."
+    },
+    "public.get_vendor_charges_today(p_confirmed_from timestamp with time zone, p_confirmed_until timestamp with time zone, p_before_confirmed_at timestamp with time zone, p_before_id uuid, p_limit integer)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC; membership and authorization are checked inside the function."
+    },
     "public.get_vendor_charges(p_before_created_at timestamp with time zone, p_before_id uuid, p_limit integer)": {
       "anon": false,
       "authenticated": true,
@@ -526,6 +536,11 @@
       "authenticated": false,
       "note": "Internal sealed message and tombstone serializer for authorized chat RPCs."
     },
+    "public.sealed_vendor_charge_json(p_charge vendor_charges)": {
+      "anon": false,
+      "authenticated": false,
+      "note": "Internal sealed vendor charge serializer for authorized vendor charge RPCs."
+    },
     "public.sealed_room_opened_payload(p_room_id uuid)": {
       "anon": false,
       "authenticated": false,
@@ -620,6 +635,11 @@
       "anon": false,
       "authenticated": false,
       "note": "Internal erasure helper; removes replayable fanout rows erased by erase_chat_message."
+    },
+    "public.record_vendor_charge(p_charge_id uuid, p_account_generation integer, p_ct bytea)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC; membership and authorization are checked inside the function."
     },
     "public.recompute_group_balances(p_group_id uuid)": {
       "anon": false,
@@ -901,6 +921,11 @@
       "authenticated": true,
       "note": "Requester abandons own open device approval request; closes it and drops the sealed copy."
     },
+    "public.cancel_vendor_charge(p_charge_id uuid, p_wire_version smallint)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC; membership and authorization are checked inside the function."
+    },
     "public.create_device_approval_request(p_device_label text, p_commitment bytea)": {
       "anon": false,
       "authenticated": true,
@@ -922,6 +947,11 @@
       "note": "Authenticated RPC; membership and authorization are checked inside the function."
     },
     "public.consume_device_approval(p_request_id uuid)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC; membership and authorization are checked inside the function."
+    },
+    "public.confirm_vendor_charge(p_charge_id uuid, p_wire_version smallint)": {
       "anon": false,
       "authenticated": true,
       "note": "Authenticated RPC; membership and authorization are checked inside the function."
