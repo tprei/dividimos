@@ -197,8 +197,10 @@ export function GroupSettlementView({
         recordSettlement({
           groupId,
           operationId,
-          fromUserId:
-            pixTarget.mode === "pay" ? meId : pixTarget.counterpartyId,
+          from: {
+            kind: "user",
+            id: pixTarget.mode === "pay" ? meId : pixTarget.counterpartyId,
+          },
           toUserId:
             pixTarget.mode === "pay" ? pixTarget.counterpartyId : meId,
           amountCents,

@@ -597,11 +597,12 @@ describe("DashboardContent", () => {
     expect(pixProps.current?.recipientName).toBe(carol.name);
     expect(pixProps.current?.mode).toBe("pay");
 
-    const onMarkPaid = pixProps.current?.onMarkPaid as (cents: number) => Promise<void>;
-    await onMarkPaid(3000);
+    const onMarkPaid = pixProps.current?.onMarkPaid as (cents: number, operationId: string) => Promise<void>;
+    await onMarkPaid(3000, "pix-operation");
     expect(mutations.recordSettlement).toHaveBeenCalledWith({
       groupId: "g1",
-      fromUserId: me.id,
+      operationId: "pix-operation",
+      from: { kind: "user", id: me.id },
       toUserId: carol.id,
       amountCents: 3000,
     });

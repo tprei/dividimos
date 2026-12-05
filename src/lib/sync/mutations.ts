@@ -5,10 +5,8 @@ import { loadConversation, refreshGroup } from "@/lib/sync/refresh";
 import { useAppStore } from "@/stores/app-store";
 import type { ChatMessage } from "@/types/ledger";
 import { prepareSealedChatSend } from "./sealed-chat-send";
-import { applySettlementDelta } from "@/lib/ledger/apply";
-import { decodeChatMessage, decodeMutationAck } from "@/lib/ledger/decode";
+import { decodeChatMessage } from "@/lib/ledger/decode";
 import { rpc } from "@/lib/sync/client";
-import type { GroupSnapshot, MutationAck, Settlement } from "@/types/ledger";
 
 export type RollbackStep = () => void;
 
@@ -209,123 +207,7 @@ export {
   restoreExpense,
   expenseGroupId,
 } from "./encrypted-expense-mutations";
-
-export async function recordSettlement(input: {
-  groupId: string;
-  operationId: string;
-  fromUserId: string;
-  toUserId: string;
-  amountCents: number;
-  allowOverpay?: boolean;
-}): Promise<MutationAck> {
-  const { groupId, operationId, fromUserId, toUserId, amountCents, allowOverpay } = input;
-  const store = useAppStore.getState();
-  const me = store.me;
-  if (!me) throw new LedgerError("unauthenticated");
-
-  const now = new Date().toISOString();
-  const optimistic: Settlement = {
-    id: operationId,
-    operationId,
-    groupId,
-    fromUserId,
-    toUserId,
-    amountCents,
-    status: "confirmed",
-    createdBy: me.id,
-    createdAt: now,
-    confirmedAt: now,
-    voidedAt: null,
-    voidedBy: null,
-  };
-
-  const rollback: RollbackStep[] = [];
-  const priorGroup = store.groups[groupId];
-  if (priorGroup) {
-    const patchedGroup: GroupSnapshot = {
-      ...priorGroup,
-      settlements: [...priorGroup.settlements, optimistic],
-      balances: applySettlementDelta(priorGroup.balances, { fromUserId, toUserId, amountCents }, 1),
-    };
-    store.patch((s) => ({
-      groups: s.groups[groupId] ? { ...s.groups, [groupId]: patchedGroup } : s.groups,
-    }));
-    rollback.push(revertGroup(groupId, patchedGroup, priorGroup));
-  }
-
-  try {
-    const ack = await rpc(
-      "record_settlement",
-      {
-        p_operation_id: operationId,
-        p_group_id: groupId,
-        p_from_user_id: fromUserId,
-        p_to_user_id: toUserId,
-        p_amount_cents: amountCents,
-        p_allow_overpay: allowOverpay ?? false,
-      },
-      decodeMutationAck,
-    );
-    const settlementId = ack.settlementId;
-    if (settlementId) {
-      useAppStore.getState().patch((s) => {
-        const group = s.groups[groupId];
-        if (!group) return {};
-        return {
-          groups: {
-            ...s.groups,
-            [groupId]: {
-              ...group,
-              settlements: group.settlements.map((item) =>
-                item.id === operationId ? { ...item, id: settlementId } : item,
-              ),
-            },
-          },
-        };
-      });
-    }
-    void refreshGroup(groupId);
-    notify(ack.eventId);
-    return ack;
-  } catch (error) {
-    rollbackAndReconcile(rollback, groupId, error, refreshGroup);
-  }
-}
-
-
-export async function voidSettlement(
-  groupId: string,
-  settlementId: string,
-): Promise<MutationAck> {
-  const store = useAppStore.getState();
-  const priorGroup = store.groups[groupId];
-
-  const rollback: RollbackStep[] = [];
-  if (priorGroup) {
-    const applied = priorGroup.settlements.find((s) => s.id === settlementId);
-    const balances = applied
-      ? applySettlementDelta(priorGroup.balances, { ...applied, fromUserId: applied.fromUserId ?? applied.fromId ?? "" }, -1)
-      : priorGroup.balances;
-    const patchedGroup: GroupSnapshot = {
-      ...priorGroup,
-      settlements: priorGroup.settlements.filter((s) => s.id !== settlementId),
-      balances,
-    };
-    store.patch((s) => ({
-      groups: s.groups[groupId] ? { ...s.groups, [groupId]: patchedGroup } : s.groups,
-    }));
-    rollback.push(revertGroup(groupId, patchedGroup, priorGroup));
-  }
-
-  try {
-    const ack = await rpc("void_settlement", { p_settlement_id: settlementId }, decodeMutationAck);
-    void refreshGroup(groupId);
-    notify(ack.eventId);
-    return ack;
-  } catch (error) {
-    rollbackAndReconcile(rollback, groupId, error, refreshGroup);
-  }
-}
+export { recordSettlement, voidSettlement } from "./encrypted-settlement-mutations";
 
 const RECONCILE_MAX_ATTEMPTS = 4;
 const RECONCILE_BACKOFF_MS = 500;
@@ -346,14 +228,6 @@ async function reconcileWithRetry(
       await promise;
     }
   }
-}
-
-/** Restores `prior` only while the store still holds the entry this mutation wrote — a concurrent server refresh replaces it and wins. */
-function revertGroup(groupId: string, patched: GroupSnapshot, prior: GroupSnapshot): RollbackStep {
-  return () => {
-    if (useAppStore.getState().groups[groupId] !== patched) return;
-    useAppStore.getState().patch((s) => ({ groups: { ...s.groups, [groupId]: prior } }));
-  };
 }
 
 function removeOptimisticMessage(groupId: string, clientId: string): RollbackStep {

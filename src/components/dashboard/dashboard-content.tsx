@@ -148,7 +148,7 @@ export function DashboardContent() {
     await recordSettlement({
       groupId: debt.groupId,
       operationId,
-      fromUserId: mode === "pay" ? me.id : debt.counterpartyId,
+      from: { kind: "user", id: mode === "pay" ? me.id : debt.counterpartyId },
       toUserId: mode === "pay" ? debt.counterpartyId : me.id,
       amountCents,
     });

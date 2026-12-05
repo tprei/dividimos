@@ -117,7 +117,7 @@ export function GroupChatClient({ groupId }: GroupChatClientProps) {
         await recordSettlement({
           operationId: paymentKey.current,
           groupId,
-          fromUserId: result.payerIsSelf ? me.id : result.counterpartyId,
+          from: { kind: "user", id: result.payerIsSelf ? me.id : result.counterpartyId },
           toUserId: result.payerIsSelf ? result.counterpartyId : me.id,
           amountCents: result.amountCents,
           allowOverpay: result.allowOverpay,

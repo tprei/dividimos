@@ -6,11 +6,21 @@ import {
   updateConfirmationPreferences,
 } from "@/lib/confirmation-preferences";
 import type { GroupEvent, Settlement } from "@/types/ledger";
+import type * as LedgerWriteIntent from "@/lib/sync/ledger-write-intent";
 
 const mutations = vi.hoisted(() => ({
   voidSettlement: vi.fn().mockResolvedValue({ eventId: 2 }),
 }));
 vi.mock("@/lib/sync/mutations", () => mutations);
+
+vi.mock("@/lib/sync/ledger-write-intent", async (importOriginal) => ({
+  ...(await importOriginal<typeof LedgerWriteIntent>()),
+  newVoidIntent: ({ groupId, settlementId }: { groupId: string; settlementId: string }) => ({
+    kind: "void_settlement",
+    groupId,
+    targetId: settlementId,
+  }),
+}));
 
 const toastMocks = vi.hoisted(() => ({
   success: vi.fn(),
@@ -100,7 +110,11 @@ describe("EventCard", () => {
 
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Desfazer" }));
     await waitFor(() => {
-      expect(mutations.voidSettlement).toHaveBeenCalledWith("g1", "set-1");
+      expect(mutations.voidSettlement).toHaveBeenCalledWith({
+        kind: "void_settlement",
+        groupId: "g1",
+        targetId: "set-1",
+      });
     });
     expect(toastMocks.success).toHaveBeenCalledWith("Pagamento desfeito");
   });
@@ -125,7 +139,11 @@ describe("EventCard", () => {
 
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     await waitFor(() => {
-      expect(mutations.voidSettlement).toHaveBeenCalledWith("g1", "set-1");
+      expect(mutations.voidSettlement).toHaveBeenCalledWith({
+        kind: "void_settlement",
+        groupId: "g1",
+        targetId: "set-1",
+      });
     });
   });
 
@@ -149,7 +167,11 @@ describe("EventCard", () => {
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Desfazer" }));
 
     await waitFor(() => {
-      expect(mutations.voidSettlement).toHaveBeenCalledWith("g1", "set-1");
+      expect(mutations.voidSettlement).toHaveBeenCalledWith({
+        kind: "void_settlement",
+        groupId: "g1",
+        targetId: "set-1",
+      });
     });
     expect(readConfirmationPreferences(meId).confirmVoidSettlement).toBe(false);
   });
@@ -223,7 +245,11 @@ describe("EventCard", () => {
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Desfazer" }));
 
     await waitFor(() => {
-      expect(mutations.voidSettlement).toHaveBeenCalledWith("g1", "set-1");
+      expect(mutations.voidSettlement).toHaveBeenCalledWith({
+        kind: "void_settlement",
+        groupId: "g1",
+        targetId: "set-1",
+      });
     });
     await waitFor(() => {
       expect(toastMocks.error).toHaveBeenCalled();

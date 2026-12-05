@@ -15,12 +15,12 @@ const pixModalProps: Array<Record<string, unknown>> = [];
 vi.mock("@/components/settlement/pix-qr-modal", () => ({
   PixQrModal: (props: Record<string, unknown>) => {
     pixModalProps.push(props);
-    const onMarkPaid = props.onMarkPaid as (cents: number) => Promise<void>;
+    const onMarkPaid = props.onMarkPaid as (cents: number, operationId: string) => Promise<void>;
     return (
       <button
         type="button"
         data-testid="mock-mark-paid"
-        onClick={() => void onMarkPaid(1234)}
+        onClick={() => void onMarkPaid(1234, "pix-operation")}
       >
         mock-pay
       </button>
@@ -132,6 +132,7 @@ beforeEach(() => {
     groupId,
     ledgerVersion: 8,
     eventId: 4,
+    settlementId: "settlement-1",
   });
 });
 
@@ -196,7 +197,8 @@ describe("GroupSettlementView", () => {
     await waitFor(() => {
       expect(recordSettlement).toHaveBeenCalledWith({
         groupId,
-        fromUserId: "user-1",
+        operationId: "pix-operation",
+        from: { kind: "user", id: "user-1" },
         toUserId: "user-3",
         amountCents: 1234,
       });
@@ -227,7 +229,8 @@ describe("GroupSettlementView", () => {
     await waitFor(() => {
       expect(recordSettlement).toHaveBeenCalledWith({
         groupId,
-        fromUserId: "user-1",
+        operationId: "pix-operation",
+        from: { kind: "user", id: "user-1" },
         toUserId: "user-2",
         amountCents: 1234,
       });

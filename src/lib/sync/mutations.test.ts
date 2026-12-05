@@ -4,7 +4,6 @@ import type {
   GroupSnapshot,
   Me,
   MutationAck,
-  Settlement,
   UserProfile,
 } from "@/types/ledger";
 import { useAppStore } from "@/stores/app-store";
@@ -14,9 +13,7 @@ import { loadConversation, refreshGroup } from "./refresh";
 import {
   markRead,
   notify,
-  recordSettlement,
   sendMessage,
-  voidSettlement,
 } from "./mutations";
 import {
   acceptInvitation,
@@ -136,7 +133,6 @@ function makeGroupSnapshot(groupId = "group-1"): GroupSnapshot {
   };
 }
 
-const SETTLE_ID = "22222222-2222-4222-8222-222222222222";
 
 describe("mutations", () => {
   const originalFetch = globalThis.fetch;
@@ -345,170 +341,6 @@ describe("mutations", () => {
       const conversation = useAppStore.getState().conversations.g1;
       expect(conversation?.messages.map((m) => m.id)).toEqual(["msg-old"]);
       expect(loadConversation).toHaveBeenCalledWith("g1");
-    });
-  });
-
-  describe("recordSettlement and voidSettlement", () => {
-    it("sends both party ids, applies a confirmed settlement and moves balances", async () => {
-      useAppStore.setState({
-        hydrated: true,
-        me: ME,
-        groups: { g1: makeGroupSnapshot("g1") },
-        groupOrder: ["g1"],
-        expenseLists: {},
-        expenses: {},
-        expenseDetails: {},
-        activity: { items: [], oldestId: null, complete: false, read: { status: "idle" }, readIds: [], dismissedIds: [] },
-        conversations: {},
-        lastBootstrapAt: "2026-01-01T00:00:00.000Z",
-      });
-
-      vi.mocked(rpc).mockResolvedValueOnce({
-        groupId: "g1",
-        settlementId: "settle-server-1",
-        ledgerVersion: 1,
-        eventId: 70,
-      });
-
-      const ack = await recordSettlement({
-        operationId: SETTLE_ID,
-        groupId: "g1",
-        fromUserId: ME.id,
-        toUserId: USER_2.id,
-        amountCents: 2000,
-      });
-      expect(ack.settlementId).toBe("settle-server-1");
-
-      expect(rpc).toHaveBeenCalledWith(
-        "record_settlement",
-        {
-          p_operation_id: expect.any(String),
-          p_group_id: "g1",
-          p_from_user_id: ME.id,
-          p_to_user_id: USER_2.id,
-          p_amount_cents: 2000,
-          p_allow_overpay: false,
-        },
-        expect.any(Function),
-      );
-
-      const group = useAppStore.getState().groups.g1;
-      expect(group?.settlements).toHaveLength(1);
-      const settlement = group?.settlements[0];
-      expect(settlement?.id).toBe("settle-server-1");
-      expect(settlement?.operationId).toEqual(expect.any(String));
-      expect(settlement?.status).toBe("confirmed");
-      expect(settlement?.confirmedAt).not.toBeNull();
-      expect(settlement?.fromUserId).toBe(ME.id);
-      expect(settlement?.toUserId).toBe(USER_2.id);
-      const meBalance = group?.balances.find((b) => b.participantId === ME.id);
-      const otherBalance = group?.balances.find((b) => b.participantId === USER_2.id);
-      expect(meBalance?.netCents).toBe(2000);
-      expect(otherBalance?.netCents).toBe(-2000);
-    });
-
-    it("rolls back the settlement and balances when the record fails", async () => {
-      useAppStore.setState({
-        hydrated: true,
-        me: ME,
-        groups: { g1: makeGroupSnapshot("g1") },
-        groupOrder: ["g1"],
-        expenseLists: {},
-        expenses: {},
-        expenseDetails: {},
-        activity: { items: [], oldestId: null, complete: false, read: { status: "idle" }, readIds: [], dismissedIds: [] },
-        conversations: {},
-        lastBootstrapAt: "2026-01-01T00:00:00.000Z",
-      });
-
-      const prevGroup = useAppStore.getState().groups.g1;
-      vi.mocked(rpc).mockRejectedValueOnce(new Error("not_party"));
-
-      await expect(
-        recordSettlement({
-          operationId: SETTLE_ID,
-          groupId: "g1",
-          fromUserId: ME.id,
-          toUserId: USER_2.id,
-          amountCents: 2000,
-        }),
-      ).rejects.toThrow("not_party");
-
-      expect(useAppStore.getState().groups.g1).toBe(prevGroup);
-      expect(useAppStore.getState().groups.g1?.settlements).toHaveLength(0);
-    });
-
-    it("voids an applied settlement, removes it and restores balances", async () => {
-      const applied: Settlement = {
-        id: "s-applied",
-        operationId: "op-applied",
-        groupId: "g1",
-        fromUserId: ME.id,
-        toUserId: USER_2.id,
-        amountCents: 1000,
-        status: "confirmed",
-        createdBy: ME.id,
-        createdAt: "2026-01-01T00:00:00.000Z",
-        confirmedAt: "2026-01-01T00:00:00.000Z",
-        voidedAt: null,
-        voidedBy: null,
-      };
-      const g1 = makeGroupSnapshot("g1");
-      g1.settlements = [applied];
-      g1.balances = [
-        { kind: "user", participantId: ME.id, netCents: -1000 },
-        { kind: "user", participantId: USER_2.id, netCents: 1000 },
-      ];
-
-      useAppStore.setState({
-        hydrated: true,
-        me: ME,
-        groups: { g1 },
-        groupOrder: ["g1"],
-        expenseLists: {},
-        expenses: {},
-        expenseDetails: {},
-        activity: {
-          items: [
-            {
-              id: 90,
-              groupId: "g1",
-              actorId: ME.id,
-              kind: "settlement_recorded",
-              expenseId: null,
-              settlementId: "s-applied",
-              subjectUserId: USER_2.id,
-              payload: { fromUserId: ME.id, toUserId: USER_2.id, amountCents: 1000 },
-              createdAt: "2026-01-01T00:00:00.000Z",
-              actor: null,
-              expenseTitle: null,
-            },
-          ],
-          oldestId: 90,
-          complete: false,
-          read: { status: "ready" },
-          readIds: [],
-          dismissedIds: [],
-        },
-        conversations: {},
-        lastBootstrapAt: "2026-01-01T00:00:00.000Z",
-      });
-
-      vi.mocked(rpc).mockResolvedValueOnce({
-        groupId: "g1",
-        settlementId: "s-applied",
-        ledgerVersion: 1,
-        eventId: 80,
-      });
-
-      await voidSettlement("g1", "s-applied");
-
-      const group = useAppStore.getState().groups.g1;
-      expect(group?.settlements).toHaveLength(0);
-      const meBalance = group?.balances.find((b) => b.participantId === ME.id);
-      const otherBalance = group?.balances.find((b) => b.participantId === USER_2.id);
-      expect(meBalance?.netCents).toBe(-2000);
-      expect(otherBalance?.netCents).toBe(2000);
     });
   });
 

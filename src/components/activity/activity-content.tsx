@@ -19,10 +19,11 @@ import { newestActivityAt } from "@/lib/activity-badge";
 import { formatRelativeDate } from "@/lib/datetime";
 import { popIn, staggerContainer, tapScale } from "@/lib/animations";
 import { displayNames } from "@/lib/people";
-import { describeEvent } from "@/lib/ledger/event-copy";
+import { describeEvent, settlementPayerOf } from "@/lib/ledger/event-copy";
 import { getGroupName, makeNameOf } from "@/lib/ledger/group-names";
 import { LedgerError, ledgerErrorMessage } from "@/lib/sync/errors";
 import { voidSettlement } from "@/lib/sync/mutations";
+import { createWriteSlot, newVoidIntent, type VoidIntent } from "@/lib/sync/ledger-write-intent";
 import { loadActivity } from "@/lib/sync/refresh";
 import { selectVisibleActivityEvents } from "@/stores/app-selectors";
 import { useAppStore } from "@/stores/app-store";
@@ -40,6 +41,7 @@ function ActivityRow({ event, groups, meId, actorLabel }: ActivityRowProps) {
   const [isUndoing, setIsUndoing] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [detailOpen, setDetailOpen] = useState(false);
+  const [voidSlot] = useState(() => createWriteSlot<VoidIntent>());
   const [settlementAnchor, setSettlementAnchor] = useState<HTMLElement | null>(null);
   const [preferences, updatePreferences] = useConfirmationPreferences(meId ?? "");
 
@@ -58,8 +60,8 @@ function ActivityRow({ event, groups, meId, actorLabel }: ActivityRowProps) {
   const groupLabel = getGroupName(event.groupId, groups, meId);
   const relativeTime = formatRelativeDate(event.createdAt);
 
-  const fromUserId =
-    typeof event.payload?.fromUserId === "string" ? event.payload.fromUserId : null;
+  const payer = settlementPayerOf(event);
+  const payerUserId = payer?.kind === "user" ? payer.id : null;
   const toUserId =
     typeof event.payload?.toUserId === "string" ? event.payload.toUserId : null;
   const amountCents =
@@ -67,20 +69,25 @@ function ActivityRow({ event, groups, meId, actorLabel }: ActivityRowProps) {
 
   const canUndo = useMemo(() => {
     if (!event.settlementId || event.kind !== "settlement_recorded") return false;
-    if (meId !== fromUserId && meId !== toUserId) return false;
+    if (meId !== payerUserId && meId !== toUserId) return false;
 
     return (
       groups[event.groupId]?.settlements.some(
         (s) => s.id === event.settlementId,
       ) ?? false
     );
-  }, [event.groupId, event.kind, event.settlementId, fromUserId, groups, meId, toUserId]);
+  }, [event.groupId, event.kind, event.settlementId, payerUserId, groups, meId, toUserId]);
 
   const handleConfirmUndo = async () => {
-    if (isUndoing || !event.settlementId) return;
+    const settlementId = event.settlementId;
+    if (isUndoing || !settlementId) return;
     setIsUndoing(true);
     try {
-      await voidSettlement(event.groupId, event.settlementId);
+      await voidSlot.run(
+        `settlement:${settlementId}`,
+        () => newVoidIntent({ groupId: event.groupId, settlementId }),
+        voidSettlement,
+      );
       toast.success("Pagamento desfeito");
       haptics.success();
       setConfirmOpen(false);
@@ -178,7 +185,7 @@ function ActivityRow({ event, groups, meId, actorLabel }: ActivityRowProps) {
       open={confirmOpen && canUndo}
       anchor={settlementAnchor}
       amountCents={amountCents}
-      payerName={fromUserId ? nameOf(fromUserId) : "Alguém"}
+      payerName={payer ? nameOf(payer.id) : "Alguém"}
       recipientName={toUserId ? nameOf(toUserId) : "Alguém"}
       busy={isUndoing}
       onCancel={() => setConfirmOpen(false)}

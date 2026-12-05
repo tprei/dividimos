@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Money } from "@/components/shared/money";
 import { describeEvent } from "@/lib/ledger/event-copy";
 import { voidSettlement } from "@/lib/sync/mutations";
+import { createWriteSlot, newVoidIntent, type VoidIntent } from "@/lib/sync/ledger-write-intent";
 import { ledgerErrorMessage } from "@/lib/sync/errors";
 import { cn } from "@/lib/utils";
 import { SettlementDetailPopover } from "@/components/settlement/settlement-detail-popover";
@@ -95,6 +96,7 @@ export function EventCard({ event, groupId, meId, settlement, latestStatus, name
   const [busy, setBusy] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [detailOpen, setDetailOpen] = useState(false);
+  const [voidSlot] = useState(() => createWriteSlot<VoidIntent>());
   const [settlementAnchor, setSettlementAnchor] = useState<HTMLElement | null>(null);
   const [preferences, updatePreferences] = useConfirmationPreferences(meId);
   const actorName = event.actor?.name ?? (event.actorId ? nameOf(event.actorId) : "");
@@ -193,7 +195,11 @@ export function EventCard({ event, groupId, meId, settlement, latestStatus, name
     if (!settlementId || busy) return;
     setBusy(true);
     try {
-      await voidSettlement(groupId, settlementId);
+      await voidSlot.run(
+        `settlement:${settlementId}`,
+        () => newVoidIntent({ groupId, settlementId }),
+        voidSettlement,
+      );
       toast.success("Pagamento desfeito");
       haptics.success();
       setConfirmOpen(false);
