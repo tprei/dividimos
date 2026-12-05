@@ -39,6 +39,7 @@ import {
   ModalLoadingSkeleton,
 } from "@/components/shared/skeleton";
 import { UserAvatar } from "@/components/shared/user-avatar";
+import { GuestSettlementSheet } from "@/components/settlement/guest-settlement-sheet";
 import { Button } from "@/components/ui/button";
 import { selectDebtRows, type DebtRow } from "@/lib/ledger/debt-rows";
 import { ledgerErrorMessage, LedgerError } from "@/lib/sync/errors";
@@ -100,6 +101,12 @@ export function DashboardContent() {
   const [pixTarget, setPixTarget] = useState<{
     debt: DebtRow;
     mode: "pay" | "collect";
+  } | null>(null);
+  const [guestReceipt, setGuestReceipt] = useState<{
+    groupId: string;
+    creditorId: string;
+    id: string;
+    name: string;
   } | null>(null);
   const [quickChargeOpen, setQuickChargeOpen] = useState(false);
   const [quickChargeAnchor, setQuickChargeAnchor] =
@@ -490,6 +497,12 @@ export function DashboardContent() {
           anchor={debtAnchor}
           onPay={openPay}
           onCollect={openCollect}
+          onReceiveGuest={() => setGuestReceipt({
+            groupId: selectedDebt.groupId,
+            creditorId: me.id,
+            id: selectedDebt.counterpartyId,
+            name: names.get(selectedDebt.counterpartyId) ?? selectedDebt.counterpartyName,
+          })}
           nudgeState={
             nudgeStates[
               `${selectedDebt.groupId}:${selectedDebt.counterpartyId}`
@@ -546,6 +559,14 @@ export function DashboardContent() {
           groupId={pixTarget.debt.groupId}
           mode={pixTarget.mode}
           onMarkPaid={handleMarkPaid}
+        />
+      )}
+      {guestReceipt && (
+        <GuestSettlementSheet
+          groupId={guestReceipt.groupId}
+          creditorId={guestReceipt.creditorId}
+          guest={guestReceipt}
+          onClose={() => setGuestReceipt((current) => current === guestReceipt ? null : current)}
         />
       )}
     </div>

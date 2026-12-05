@@ -4,7 +4,10 @@ import userEvent from "@testing-library/user-event";
 import { GroupMembersSection } from "./group-members-section";
 import { InviteByHandlePanel } from "./group-invite-panel";
 import toast from "react-hot-toast";
-import type { GroupMember, GroupSnapshot, UserProfileWithKey } from "@/types/ledger";
+import type { GroupMember, GroupSnapshot, UserProfileWithKey, Me } from "@/types/ledger";
+import { useAppStore } from "@/stores/app-store";
+import { LedgerError } from "@/lib/sync/errors";
+import { type IssuedGuestClaim } from "@/lib/sync/mutations-group";
 
 const routerMock = vi.hoisted(() => ({
   push: vi.fn(),
@@ -103,8 +106,20 @@ function snapshot(overrides: Partial<GroupSnapshot> = {}): GroupSnapshot {
   };
 }
 
+const ME: Me = {
+  id: meId,
+  handle: "me_user",
+  name: "Eu Mesmo",
+  avatarUrl: null,
+  isBot: false,
+  email: "me@example.com",
+  onboarded: true,
+  notificationPreferences: { expenses: true, settlements: true, nudges: true },
+};
+
 beforeEach(() => {
   vi.clearAllMocks();
+  useAppStore.setState({ me: ME });
 });
 
 describe("GroupMembersSection", () => {
@@ -214,6 +229,43 @@ describe("GroupMembersSection", () => {
       expect(onDepart).toHaveBeenCalled();
       expect(routerMock.replace).toHaveBeenCalledWith("/app/groups");
     });
+  });
+
+  it("toasts the departure budget refusal and stays in the group", async () => {
+    vi.mocked(leaveGroup).mockRejectedValueOnce(new LedgerError("departure_rate_limited"));
+    const onDepart = vi.fn();
+
+    render(<GroupMembersSection settingsOnly snapshot={snapshot()} meId={meId} onDepart={onDepart} />);
+
+    await userEvent.click(screen.getByRole("button", { name: /Sair do grupo/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Sair" }));
+
+    await waitFor(() => {
+      expect(toast.error).toHaveBeenCalledExactlyOnceWith(
+        "Você saiu ou removeu pessoas de muitos grupos hoje. Tente mais tarde.",
+      );
+    });
+    expect(onDepart).not.toHaveBeenCalled();
+    expect(routerMock.replace).not.toHaveBeenCalled();
+  });
+
+  it("warns before leaving or removing someone whose balance is still open", async () => {
+    const unsettled = snapshot({
+      balances: [
+        { kind: "user", participantId: creatorId, netCents: 500 },
+        { kind: "user", participantId: meId, netCents: -500 },
+      ],
+    });
+    const { unmount } = render(
+      <GroupMembersSection settingsOnly snapshot={unsettled} meId={meId} onDepart={vi.fn()} />,
+    );
+    await userEvent.click(screen.getByRole("button", { name: /Sair do grupo/ }));
+    expect(screen.getByText("Você ainda tem saldo nesse grupo. Acertem as contas antes de sair.")).toBeInTheDocument();
+    unmount();
+
+    render(<GroupMembersSection snapshot={unsettled} meId={creatorId} onDepart={vi.fn()} />);
+    await userEvent.click(screen.getByRole("button", { name: "Remover Eu Mesmo" }));
+    expect(screen.getByText("Eu Mesmo ainda tem saldo nesse grupo. Acertem as contas antes.")).toBeInTheDocument();
   });
 
   it("lets the creator delete the group", async () => {
@@ -343,7 +395,9 @@ describe("GroupMembersSection", () => {
   it("allows sharing an invite with a guest", async () => {
     vi.mocked(createGuestClaimToken).mockResolvedValue({
       token: "gst1_claimtokenxyz",
+      linkKey: null,
       expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+      sealedAt: null,
     });
 
     render(
@@ -360,8 +414,29 @@ describe("GroupMembersSection", () => {
     await userEvent.click(shareButton);
 
     await waitFor(() => {
-      expect(createGuestClaimToken).toHaveBeenCalledWith("guest-1");
+      expect(createGuestClaimToken).toHaveBeenCalledWith({ guestId: "guest-1", groupId });
     });
+  });
+
+  it("does not open the guest share for a late result after the account switches", async () => {
+    const pending = Promise.withResolvers<IssuedGuestClaim>();
+    vi.mocked(createGuestClaimToken).mockReturnValue(pending.promise);
+    render(
+      <GroupMembersSection
+        snapshot={snapshot()}
+        meId={meId}
+        onDepart={vi.fn()}
+      />,
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: /Compartilhar convite/i }));
+    useAppStore.setState({ me: { ...ME, id: "user-b" } });
+    pending.resolve({ token: "gst1_late", linkKey: null, expiresAt: new Date().toISOString(), sealedAt: null });
+
+    await waitFor(() => {
+      expect(createGuestClaimToken).toHaveBeenCalledTimes(1);
+    });
+    expect(screen.queryByText("Copiar link")).not.toBeInTheDocument();
   });
 });
 

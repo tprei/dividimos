@@ -53,7 +53,8 @@ function parseEntry(raw: string): StoredClaimToken | null {
   }
 }
 
-export function readClaimTokenEntry(guestId: string): CachedClaimToken | null {
+/** Reads only a link its own account wrote; another account's row stays in place and reads as absent. */
+export function readClaimTokenEntry(guestId: string, ownerId: string): CachedClaimToken | null {
   let raw: string | null;
   try {
     raw = window.localStorage.getItem(KEY_PREFIX + guestId);
@@ -62,25 +63,25 @@ export function readClaimTokenEntry(guestId: string): CachedClaimToken | null {
   }
   if (!raw) return null;
 
-  // A value from before the expiry was tracked is a bare token string.
-  const parsed: unknown = ((): unknown => {
-    try {
-      return JSON.parse(raw);
-    } catch {
-      return null;
-    }
-  })();
-
-  if (!isCachedClaimToken(parsed) || Date.parse(parsed.expiresAt) <= Date.now()) {
+  const entry = parseEntry(raw);
+  if (!entry || Date.parse(entry.expiresAt) <= Date.now()) {
     clearClaimToken(guestId);
     return null;
   }
-  return parsed;
+  if (entry.ownerId !== ownerId) return null;
+  return { token: entry.token, linkKey: entry.linkKey, expiresAt: entry.expiresAt, sealedAt: entry.sealedAt };
 }
 
-export function writeClaimToken(guestId: string, token: string, expiresAt: string): void {
+export function writeClaimToken(guestId: string, ownerId: string, entry: CachedClaimToken): void {
   try {
-    window.localStorage.setItem(KEY_PREFIX + guestId, JSON.stringify({ token, expiresAt }));
+    const stored: StoredClaimToken = {
+      ownerId,
+      token: entry.token,
+      linkKey: entry.linkKey,
+      expiresAt: entry.expiresAt,
+      sealedAt: entry.sealedAt,
+    };
+    window.localStorage.setItem(KEY_PREFIX + guestId, JSON.stringify(stored));
   } catch {
     return;
   }
@@ -122,18 +123,4 @@ export function clearAllClaimTokens(): void {
     if (key?.startsWith(KEY_PREFIX)) keys.push(key);
   }
   for (const key of keys) window.localStorage.removeItem(key);
-}
-
-function isCachedClaimToken(value: unknown): value is CachedClaimToken {
-  if (typeof value !== "object" || value === null) return false;
-  return (
-    "token" in value &&
-    typeof value.token === "string" &&
-    "expiresAt" in value &&
-    typeof value.expiresAt === "string"
-  );
-}
-
-export function readClaimToken(guestId: string): string | null {
-  return readClaimTokenEntry(guestId)?.token ?? null;
 }

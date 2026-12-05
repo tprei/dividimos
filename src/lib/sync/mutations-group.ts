@@ -6,7 +6,6 @@ import {
   decodeMutationAck,
   decodeUserProfileWithKey,
 } from "@/lib/ledger/decode";
-import { CLAIM_TOKEN_RE } from "@/lib/claim-qr";
 import { decodeSealedVendorCharge } from "@/lib/ledger/decode-vendor-charge";
 import type { CachedClaimToken } from "@/lib/claim-token-cache";
 import { fromBase64Url, fromPgBytea, toBase64Url, toPgBytea } from "@/lib/e2ee/bytes";
@@ -728,37 +727,8 @@ export function clearPendingVendorChargeCancellations(): void {
   frozenVendorCharges.clear();
 }
 
-export async function createGuestClaimToken(guestId: string): Promise<GuestClaimToken> {
-  return await rpc("create_guest_claim_token", { p_guest_id: guestId }, decodeGuestClaimToken);
-}
-
-export async function revokeGuestClaimToken(guestId: string): Promise<void> {
-  await rpc("revoke_guest_claim_token", { p_guest_id: guestId }, decodeGuestId);
-}
-
-export { claimGuest } from "./encrypted-guest-claims";
-
-export interface GuestClaimToken {
-  token: string;
-  expiresAt: string;
-}
-
-function decodeGuestClaimToken(raw: unknown): ValidationResult<GuestClaimToken, WireIssue> {
-  if (
-    isObject(raw) &&
-    typeof raw.token === "string" &&
-    CLAIM_TOKEN_RE.test(raw.token) &&
-    typeof raw.expiresAt === "string" &&
-    raw.expiresAt.length > 0
-  ) {
-    return { ok: true, value: { token: raw.token, expiresAt: raw.expiresAt } };
-  }
-  return { ok: false, issue: { code: "invalid_wire", path: ["token"] } };
-}
-
-function decodeGuestId(raw: unknown): ValidationResult<{ guestId: string }, WireIssue> {
-  if (isObject(raw) && typeof raw.guestId === "string") {
-    return { ok: true, value: { guestId: raw.guestId } };
-  }
-  return { ok: false, issue: { code: "invalid_wire", path: ["guestId"] } };
-}
+export {
+  claimGuest,
+  issueGuestClaimFor as createGuestClaimToken,
+  revokeGuestClaim as revokeGuestClaimToken,
+} from "./encrypted-guest-claims";

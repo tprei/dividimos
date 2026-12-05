@@ -143,6 +143,12 @@ describe("parseClaimQrCode", () => {
         parseClaimQrCode(`${PRODUCTION_CLAIM_ORIGIN}/claim#${"inv_" + "a".repeat(43)}`),
       ).toBeNull();
     });
+
+    it("rejects a malformed or repeated link key", () => {
+      expect(parseClaimQrCode(`${PRODUCTION_CLAIM_ORIGIN}/claim#${TOKEN}~`)).toBeNull();
+      expect(parseClaimQrCode(`${PRODUCTION_CLAIM_ORIGIN}/claim#${TOKEN}~${LINK_KEY}x`)).toBeNull();
+      expect(parseClaimQrCode(`${PRODUCTION_CLAIM_ORIGIN}/claim#${TOKEN}~${LINK_KEY}~${LINK_KEY}`)).toBeNull();
+    });
   });
 
   describe("rejects garbage", () => {
@@ -159,13 +165,15 @@ describe("buildClaimUrl", () => {
   it("builds a production-origin fragment URL in production", () => {
     vi.stubEnv("NODE_ENV", "production");
     try {
-      expect(buildClaimUrl(TOKEN)).toBe(`${PRODUCTION_CLAIM_ORIGIN}/claim#${TOKEN}`);
+      expect(buildClaimUrl({ token: TOKEN, linkKey: null })).toBe(`${PRODUCTION_CLAIM_ORIGIN}/claim#${TOKEN}`);
     } finally {
       vi.unstubAllEnvs();
     }
   });
 
-  it("uses the window origin otherwise", () => {
-    expect(buildClaimUrl(TOKEN)).toBe(`${window.location.origin}/claim#${TOKEN}`);
+  it("uses the window origin otherwise and appends the link key", () => {
+    expect(buildClaimUrl({ token: TOKEN, linkKey: LINK_KEY })).toBe(
+      `${window.location.origin}/claim#${TOKEN}~${LINK_KEY}`,
+    );
   });
 });

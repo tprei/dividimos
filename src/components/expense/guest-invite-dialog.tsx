@@ -12,8 +12,19 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useClientOnly } from "@/hooks/use-client-only";
+import { useKeyedWhatsAppShare } from "@/hooks/use-keyed-whatsapp-share";
 import { buildClaimUrl } from "@/lib/claim-qr";
-import { clearClaimToken, readClaimTokenEntry, writeClaimToken } from "@/lib/claim-token-cache";
+import {
+  clearClaimToken,
+  isCurrentSeal,
+  readClaimTokenEntry,
+  readyOwnerId,
+  writeClaimToken,
+  type CachedClaimToken,
+} from "@/lib/claim-token-cache";
+import { useAppStore } from "@/stores/app-store";
+import { useKeyStore } from "@/stores/key-store";
+import { getAuthGeneration } from "@/lib/sync/client";
 import { formatBRL } from "@/lib/currency";
 import { ledgerErrorMessage } from "@/lib/sync/errors";
 import { createGuestClaimToken, revokeGuestClaimToken } from "@/lib/sync/mutations-group";
@@ -26,6 +37,11 @@ import { haptics } from "@/hooks/use-haptics";
 
 const CLAIM_QR_OPTIONS = { width: 200, margin: 1, color: { dark: "#1a1d2e", light: "#ffffff" } };
 
+/** The account entitled to this device's claim cache right now, or null after a switch or lock. */
+function sessionClaimOwner(): string | null {
+  return readyOwnerId({ status: useKeyStore.getState().status, userId: useAppStore.getState().me?.id ?? null });
+}
+
 interface GuestInviteDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -33,6 +49,7 @@ interface GuestInviteDialogProps {
   shareCents: number;
   expenseTitle: string;
   expenseId: string;
+  groupId: string;
 }
 
 export function GuestInviteDialog({
@@ -42,10 +59,15 @@ export function GuestInviteDialog({
   shareCents,
   expenseTitle,
   expenseId,
+  groupId,
 }: GuestInviteDialogProps) {
   const canShare = useClientOnly(isShareSupported);
-  const [token, setToken] = useState<string | null>(null);
-  const [expiresAt, setExpiresAt] = useState<string | null>(null);
+  const shareKeyed = useKeyedWhatsAppShare(open);
+  const [entry, setEntry] = useState<CachedClaimToken | null>(null);
+  const keyStatus = useKeyStore((s) => s.status);
+  const meId = useAppStore((s) => s.me?.id ?? null);
+  const ownerId = readyOwnerId({ status: keyStatus, userId: meId });
+  const epochs = useKeyStore((s) => s.groupEpochs);
   const [working, setWorking] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [qrOpen, setQrOpen] = useState(false);
@@ -53,71 +75,79 @@ export function GuestInviteDialog({
 
 
   const issue = useCallback(async () => {
-    if (inFlightRef.current) return;
+    const owner = ownerId;
+    const auth = getAuthGeneration();
+    if (inFlightRef.current || owner === null) return;
     inFlightRef.current = true;
     setWorking(true);
     try {
-      const next = await createGuestClaimToken(guest.id);
-      writeClaimToken(guest.id, next.token, next.expiresAt);
-      setToken(next.token);
-      setExpiresAt(next.expiresAt);
+      const next = await createGuestClaimToken({ guestId: guest.id, groupId });
+      if (sessionClaimOwner() !== owner || getAuthGeneration() !== auth) return;
+      writeClaimToken(guest.id, owner, next);
+      setEntry(next);
       setConfirming(false);
       await refreshExpense(expenseId);
     } catch (error) {
-      toast.error(ledgerErrorMessage(error));
+      if (sessionClaimOwner() === owner && getAuthGeneration() === auth) toast.error(ledgerErrorMessage(error));
     } finally {
       inFlightRef.current = false;
       setWorking(false);
     }
-  }, [guest.id, expenseId]);
+  }, [guest.id, groupId, expenseId, ownerId]);
 
   const revoke = useCallback(async () => {
-    if (inFlightRef.current) return;
+    const owner = ownerId;
+    const auth = getAuthGeneration();
+    if (inFlightRef.current || owner === null) return;
     inFlightRef.current = true;
     setWorking(true);
     try {
       await revokeGuestClaimToken(guest.id);
+      if (sessionClaimOwner() !== owner || getAuthGeneration() !== auth) return;
       clearClaimToken(guest.id);
-      setToken(null);
-      setExpiresAt(null);
+      setEntry(null);
       setConfirming(false);
       await refreshExpense(expenseId);
     } catch (error) {
-      toast.error(ledgerErrorMessage(error));
+      if (sessionClaimOwner() === owner && getAuthGeneration() === auth) toast.error(ledgerErrorMessage(error));
     } finally {
       inFlightRef.current = false;
       setWorking(false);
     }
-  }, [guest.id, expenseId]);
+  }, [guest.id, expenseId, ownerId]);
 
   useEffect(() => {
     if (!open) return;
     setConfirming(false);
     if (guest.claimedBy) {
-      clearClaimToken(guest.id);
-      setToken(null);
-      setExpiresAt(null);
+      if (ownerId !== null) clearClaimToken(guest.id);
+      setEntry(null);
+      return;
+    }
+    if (ownerId === null) {
+      setEntry(null);
       return;
     }
     // Opening only reads the local cache: a popover boundary must never
     // generate or revoke a link on its own. Issuing is an explicit action.
-    const cached = readClaimTokenEntry(guest.id);
-    if (cached) {
-      setToken(cached.token);
-      setExpiresAt(cached.expiresAt);
-    } else {
-      setToken(null);
-      setExpiresAt(null);
-    }
-  }, [open, guest.id, guest.claimedBy]);
+    setEntry(readClaimTokenEntry(guest.id, ownerId));
+  }, [open, guest.id, guest.claimedBy, ownerId]);
 
-  const claimUrl = token ? buildClaimUrl(token) : null;
+  const usable = entry !== null && isCurrentSeal(entry.sealedAt, epochs);
+  const credential = usable && entry !== null ? { token: entry.token, linkKey: entry.linkKey } : null;
+  const expiresAt = credential !== null && entry !== null ? entry.expiresAt : null;
+  const claimUrl = credential ? buildClaimUrl(credential) : null;
+  const keyed = credential !== null && credential.linkKey !== null;
   const canReplace = guest.claimedBy === null;
 
   const shareText = `Participe da conta "${expenseTitle}" no Dividimos! Sua parte: ${formatBRL(shareCents)}`;
-  const whatsappUrl = claimUrl
+  const whatsappUrl = claimUrl && !keyed
     ? `https://wa.me/?text=${encodeURIComponent(`${shareText}\n${claimUrl}`)}`
     : null;
+
+  function handleKeyedWhatsApp() {
+    if (claimUrl) void shareKeyed({ message: shareText, url: claimUrl });
+  }
 
   async function handleShare() {
     if (!claimUrl) return;
@@ -164,16 +194,28 @@ export function GuestInviteDialog({
                   </p>
                 </div>
               )}
-              <Button
-                type="button"
-                variant="default"
-                nativeButton={false}
-                className="h-10 w-full gap-2 font-medium"
-                render={<a href={whatsappUrl ?? undefined} target="_blank" rel="noopener noreferrer" aria-label="Enviar pelo WhatsApp" />}
-              >
-                <MessageCircle className="size-4" />
-                Enviar no WhatsApp
-              </Button>
+              {keyed ? (
+                <Button
+                  type="button"
+                  variant="default"
+                  className="h-10 w-full gap-2 font-medium"
+                  onClick={handleKeyedWhatsApp}
+                >
+                  <MessageCircle className="size-4" />
+                  Enviar no WhatsApp
+                </Button>
+              ) : (
+                <Button
+                  type="button"
+                  variant="default"
+                  nativeButton={false}
+                  className="h-10 w-full gap-2 font-medium"
+                  render={<a href={whatsappUrl ?? undefined} target="_blank" rel="noopener noreferrer" aria-label="Enviar pelo WhatsApp" />}
+                >
+                  <MessageCircle className="size-4" />
+                  Enviar no WhatsApp
+                </Button>
+              )}
               {canShare && (
                 <Button
                   type="button"

@@ -57,12 +57,12 @@ export function parseClaimFragment(fragment: string): ClaimCredential | null {
  * public origin; in dev it is the current window origin so a local server is
  * reachable. The credential lives only in the fragment.
  */
-export function buildClaimUrl(token: string): string {
+export function buildClaimUrl(credential: ClaimCredential): string {
   const origin =
     process.env.NODE_ENV === "production"
       ? PRODUCTION_CLAIM_ORIGIN
       : window.location.origin;
-  return `${origin}/claim#${token}`;
+  return `${origin}/claim#${claimFragment(credential)}`;
 }
 
 /**

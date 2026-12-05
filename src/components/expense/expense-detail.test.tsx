@@ -7,6 +7,7 @@ import { deleteExpense } from "@/lib/sync/mutations";
 import { createGuestClaimToken } from "@/lib/sync/mutations-group";
 import { refreshExpense } from "@/lib/sync/refresh";
 import { expenseReadKey, useAppStore } from "@/stores/app-store";
+import { useKeyStore } from "@/stores/key-store";
 import type { ExpenseDetail as ExpenseDetailType, GroupSnapshot, Me } from "@/types/ledger";
 import type * as LedgerWriteIntent from "@/lib/sync/ledger-write-intent";
 
@@ -60,7 +61,7 @@ vi.mock("@/lib/sync/ledger-write-intent", async (importOriginal) => ({
 }));
 
 vi.mock("@/lib/sync/mutations-group", () => ({
-  createGuestClaimToken: vi.fn().mockResolvedValue("guest_token_123"),
+  createGuestClaimToken: vi.fn().mockResolvedValue({ token: "gst1_token", linkKey: null, expiresAt: "2099-01-01T00:00:00.000Z" }),
 }));
 
 const me: Me = {
@@ -70,8 +71,6 @@ const me: Me = {
   avatarUrl: null,
   isBot: false,
   email: "alice@example.com",
-  pixKeyType: null,
-  pixKeyHint: null,
   onboarded: true,
   notificationPreferences: {},
 };
@@ -275,6 +274,7 @@ function seedStore(
 
 beforeEach(() => {
   useAppStore.getState().reset();
+  useKeyStore.setState({ status: "ready" });
   vi.clearAllMocks();
   vi.mocked(refreshExpense).mockResolvedValue(undefined);
   window.localStorage.clear();
@@ -334,7 +334,7 @@ describe("ExpenseDetail", () => {
     await user.click(within(dialog).getByRole("button", { name: "Gerar link" }));
 
     await waitFor(() => {
-      expect(createGuestClaimToken).toHaveBeenCalledWith("guest-1");
+      expect(createGuestClaimToken).toHaveBeenCalledWith({ guestId: "guest-1", groupId: "g1" });
     });
     await waitFor(() => {
       expect(refreshExpense).toHaveBeenCalledWith("e1");

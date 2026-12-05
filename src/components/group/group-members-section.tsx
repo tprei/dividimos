@@ -12,6 +12,7 @@ import { Chip } from "@/components/ui/chip";
 import { displayNames } from "@/lib/people";
 import { cn } from "@/lib/utils";
 import { GuestClaimShareModal } from "@/components/bill/guest-claim-share-modal";
+import type { ClaimCredential } from "@/lib/claim-qr";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverDescription, PopoverTitle } from "@/components/ui/popover";
 import { haptics } from "@/hooks/use-haptics";
@@ -24,7 +25,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { ledgerErrorMessage } from "@/lib/sync/errors";
-import { canDeleteGroup, groupArchiveAction } from "@/lib/group-lifecycle";
+import { canDeleteGroup, groupArchiveAction, myGroupNetCents } from "@/lib/group-lifecycle";
 import {
   archiveGroup,
   unarchiveGroup,
@@ -33,6 +34,10 @@ import {
   leaveGroup,
   removeMember,
 } from "@/lib/sync/mutations-group";
+import { isCurrentSeal, type ClaimLinkSeal } from "@/lib/claim-token-cache";
+import { useAppStore } from "@/stores/app-store";
+import { useKeyStore } from "@/stores/key-store";
+import { getAuthGeneration } from "@/lib/sync/client";
 import type { GroupSnapshot } from "@/types/ledger";
 
 
@@ -46,6 +51,8 @@ interface GroupMembersSectionProps {
 
 export function GroupMembersSection({ snapshot, meId, onDepart, settingsOnly = false }: GroupMembersSectionProps) {
   const router = useRouter();
+  const meIdNow = useAppStore((s) => s.me?.id ?? null);
+  const epochs = useKeyStore((s) => s.groupEpochs);
   const [confirmRemove, setConfirmRemove] = useState<{
     userId: string;
     name: string;
@@ -61,7 +68,9 @@ export function GroupMembersSection({ snapshot, meId, onDepart, settingsOnly = f
   const [shareGuest, setShareGuest] = useState<{
     guestId: string;
     guestName: string;
-    token: string;
+    credential: ClaimCredential;
+    sealedAt: ClaimLinkSeal | null;
+    ownerId: string;
     expenseTitle: string;
   } | null>(null);
   const [shareGeneration, setShareGeneration] = useState(0);
@@ -70,6 +79,8 @@ export function GroupMembersSection({ snapshot, meId, onDepart, settingsOnly = f
   const creatorId = snapshot.group.creatorId;
   const isCreator = meId === creatorId;
   const archiveAction = groupArchiveAction(snapshot, meId);
+  const leaverHasBalance = myGroupNetCents(snapshot, meId) !== 0;
+  const removedHasBalance = confirmRemove !== null && myGroupNetCents(snapshot, confirmRemove.userId) !== 0;
   const isAcceptedMember = snapshot.members.some(
     (m) => m.userId === meId && m.status === "accepted",
   );
@@ -116,22 +127,29 @@ export function GroupMembersSection({ snapshot, meId, onDepart, settingsOnly = f
     displayName: string;
     expenseId: string;
   }) => {
+    const owner = useAppStore.getState().me?.id ?? null;
+    const auth = getAuthGeneration();
+    if (owner === null) return;
     setIssuingGuestId(guest.id);
     haptics.tap();
     try {
-      const { token } = await createGuestClaimToken(guest.id);
+      const issued = await createGuestClaimToken({ guestId: guest.id, groupId: snapshot.group.id });
+      if (useAppStore.getState().me?.id !== owner || getAuthGeneration() !== auth) return;
       const expense = snapshot.recentExpenses.find((e) => e.id === guest.expenseId);
-      const expenseTitle = expense?.title ?? snapshot.group.name;
       setShareGuest({
         guestId: guest.id,
         guestName: guest.displayName,
-        token,
-        expenseTitle,
+        credential: { token: issued.token, linkKey: issued.linkKey },
+        sealedAt: issued.sealedAt,
+        ownerId: owner,
+        expenseTitle: expense?.title ?? snapshot.group.name,
       });
       setShareGeneration((g) => g + 1);
     } catch (error) {
-      haptics.error();
-      toast.error(ledgerErrorMessage(error));
+      if (useAppStore.getState().me?.id === owner && getAuthGeneration() === auth) {
+        haptics.error();
+        toast.error(ledgerErrorMessage(error));
+      }
     } finally {
       setIssuingGuestId(null);
     }
@@ -329,7 +347,9 @@ export function GroupMembersSection({ snapshot, meId, onDepart, settingsOnly = f
         <PopoverContent anchor={confirmRemove?.anchor} align="end">
           <PopoverTitle>{confirmRemove?.pending ? "Cancelar convite?" : "Remover membro?"}</PopoverTitle>
           <PopoverDescription>
-            {confirmRemove?.pending ? `Cancelar o convite de ${confirmRemove.name}?` : `${confirmRemove?.name} perderá o acesso ao grupo.`}
+            {removedHasBalance
+              ? `${confirmRemove?.name} ainda tem saldo nesse grupo. Acertem as contas antes.`
+              : confirmRemove?.pending ? `Cancelar o convite de ${confirmRemove.name}?` : `${confirmRemove?.name} perderá o acesso ao grupo.`}
           </PopoverDescription>
           <Button variant="destructive" onClick={handleRemoveMember} disabled={removing}>
             {removing ? "Removendo…" : confirmRemove?.pending ? "Cancelar convite" : "Remover"}
@@ -347,7 +367,9 @@ export function GroupMembersSection({ snapshot, meId, onDepart, settingsOnly = f
           <DialogHeader>
             <DialogTitle>Sair do grupo</DialogTitle>
             <DialogDescription>
-              Tem certeza que deseja sair de <strong>{snapshot.group.name}</strong>? Você precisará de um novo convite para voltar.
+              {leaverHasBalance
+                ? "Você ainda tem saldo nesse grupo. Acertem as contas antes de sair."
+                : <>Tem certeza que deseja sair de <strong>{snapshot.group.name}</strong>? Você precisará de um novo convite para voltar.</>}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
@@ -406,7 +428,11 @@ export function GroupMembersSection({ snapshot, meId, onDepart, settingsOnly = f
         open={shareGuest !== null}
         onClose={() => setShareGuest(null)}
         guestName={shareGuest?.guestName ?? ""}
-        token={shareGuest?.token ?? null}
+        credential={
+          shareGuest !== null && shareGuest.ownerId === meIdNow && isCurrentSeal(shareGuest.sealedAt, epochs)
+            ? shareGuest.credential
+            : null
+        }
         expenseTitle={shareGuest?.expenseTitle ?? ""}
         footer={
           shareGuest !== null ? (
