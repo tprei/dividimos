@@ -14,8 +14,6 @@ const me: Me = {
   avatarUrl: null,
   isBot: false,
   email: "alice@example.com",
-  pixKeyType: null,
-  pixKeyHint: null,
   onboarded: true,
   notificationPreferences: {},
 };

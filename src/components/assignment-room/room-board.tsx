@@ -8,6 +8,7 @@ import { RoomHostControls, RoomHostMenu, RoomHostPerson } from "@/components/ass
 import { RoomItemClaim } from "@/components/assignment-room/room-item-claim";
 import { RoomItemRow } from "@/components/assignment-room/room-item-row";
 import { RoomItemSplit } from "@/components/assignment-room/room-item-split";
+import { RoomParticipantAvatar } from "@/components/assignment-room/room-participant-avatar";
 import { RoomShare } from "@/components/assignment-room/room-share";
 import { Money } from "@/components/shared/money";
 import { ScreenHeader } from "@/components/shared/screen-header";
@@ -25,8 +26,6 @@ import type {
   AssignmentRoomParticipant,
   AssignmentRoomView,
 } from "@/types/assignment-room";
-import { UserAvatar } from "@/components/shared/user-avatar";
-import { GuestAvatar } from "@/components/shared/guest-avatar";
 
 interface RoomBoardProps {
   view: AssignmentRoomView;
@@ -106,12 +105,16 @@ export function RoomBoard({
             )?.amountCents ?? 0,
         }
       : undefined;
-  const activeParticipants = useMemo(
-    () => view.room.participants.filter((participant) => !participant.removed).sort((left, right) => left.ordinal - right.ordinal),
+  const roster = useMemo(
+    () => view.room.participants.filter((participant) => !participant.removed || participant.erased).sort((left, right) => left.ordinal - right.ordinal),
     [view.room.participants],
   );
+  const activeParticipants = useMemo(() => roster.filter((participant) => !participant.removed), [roster]);
   const selfParticipantId = view.room.selfParticipantId;
-  const labels = displayNames(activeParticipants.map((person) => ({ ...person, name: person.displayName })), { style: "short", viewerId: selfParticipantId });
+  const labels = displayNames(
+    activeParticipants.map((person) => ({ ...person, name: person.displayName })),
+    { style: "short", viewerId: selfParticipantId },
+  );
   const participantById = useMemo(
     () => new Map(view.room.participants.map((participant) => [participant.id, participant])),
     [view.room.participants],
@@ -343,18 +346,17 @@ export function RoomBoard({
                 {view.role !== "host" && <p className="text-xs text-muted-foreground">{activeParticipants.length === 1 ? "1 pessoa na sala" : `${activeParticipants.length} pessoas na sala`}</p>}
               </div>
               <ul className="flex gap-2 overflow-x-auto pb-1">
-                {activeParticipants.map((participant) => {
-                  const selectable = view.role === "host";
+                {roster.map((participant) => {
+                  const name = participant.displayName;
+                  const label = labels.get(participant.id) ?? name;
                   return (
-                    <li key={participant.id} aria-label={selectable ? undefined : participant.displayName} className="shrink-0">
-                      {selectable ? (
-                        <RoomHostPerson participant={participant} label={labels.get(participant.id) ?? participant.displayName} money={roomMoney?.byParticipant[participant.id]} disabled={hostControlsDisabled} removable={view.room.status === "open"} onRemove={onRemoveParticipant} />
+                    <li key={participant.id} aria-label={view.role === "participant" ? name : undefined} className="shrink-0">
+                      {view.role === "host" ? (
+                        <RoomHostPerson participant={participant} label={label} money={roomMoney?.byParticipant[participant.id]} disabled={hostControlsDisabled} removable={view.room.status === "open"} onRemove={onRemoveParticipant} />
                       ) : (
                         <span className="flex h-9 items-center gap-1.5 rounded-full border bg-card py-1 pr-3 pl-1.5">
-                          {participant.isGuest
-                            ? <GuestAvatar id={participant.id} name={participant.displayName} size="xs" />
-                            : <UserAvatar id={participant.id} name={participant.displayName} avatarUrl={participant.avatarUrl} size="xs" />}
-                          <span title={participant.displayName} className="max-w-24 truncate text-xs font-medium">{labels.get(participant.id)}</span>
+                          <RoomParticipantAvatar id={participant.id} person={participant} size="xs" />
+                          <span title={name} className="max-w-40 truncate text-xs font-medium">{label}</span>
                         </span>
                       )}
                     </li>

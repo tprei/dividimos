@@ -1,6 +1,4 @@
 import type { RealtimeChannel } from "@supabase/supabase-js";
-import { decodeChatMessage } from "@/lib/ledger/decode";
-import { decodeAssignmentRoomSummary } from "@/lib/ledger/decode-assignment-room";
 import { exactKeys, isRecord } from "@/lib/ledger/decode-expense";
 import type { AssignmentRoomSummary } from "@/types/assignment-room";
 import { useAppStore } from "@/stores/app-store";
@@ -16,6 +14,8 @@ import { catchUpBootstrap } from "./bootstrap";
 import { handleBlocksChanged } from "./user-blocks";
 import { getAuthGeneration, getSupabase } from "./client";
 import { refreshGroup, refreshMyOpenAssignmentRooms } from "./refresh";
+import { decodeChatMessage } from "@/lib/ledger/decode";
+import { decodeAssignmentRoomSummary } from "@/lib/ledger/decode-assignment-room";
 
 interface LedgerBroadcastPayload {
   group_id: string;
@@ -150,43 +150,8 @@ export function parseAssignmentRoomBroadcast(raw: unknown): AssignmentRoomSummar
   return decoded.ok ? decoded.value : null;
 }
 
-interface UserChatBroadcastPayload {
-  group_id: string;
-  message: unknown;
-}
-
-function parseUserChatBroadcast(raw: unknown): UserChatBroadcastPayload | null {
-  if (!isRecord(raw)) return null;
-  if (!exactKeys(raw, ["group_id", "message"], [], ["id"]).ok) return null;
-  if (typeof raw.group_id !== "string") return null;
-  return { group_id: raw.group_id, message: raw.message };
-}
-
-function handleUserChatBroadcast(payload: unknown, authGeneration: number): void {
-  if (getAuthGeneration() !== authGeneration) return;
-  const parsed = parseUserChatBroadcast(payload);
-  if (parsed === null || !useAppStore.getState().groups[parsed.group_id]) return;
-  if (!activeChatSubscriptions.has(parsed.group_id)) return;
-  const decoded = decodeChatMessage(parsed.message);
-  if (!decoded.ok) return;
-  const message = decoded.value;
-
-  const reconcileStatus =
-    useAppStore.getState().conversations[parsed.group_id]?.reconcile.status;
-  if (reconcileStatus === "loading" || reconcileStatus === "error") {
-    reconcileChat(parsed.group_id);
-    return;
-  }
-
-  // A row older than everything we hold proves a gap the live stream cannot
-  // fill, so schedule one coalesced reconciliation instead of a query burst.
-  const gapped = !message.erased && isMalformedHint(parsed.group_id, message.createdAt);
-
-  useAppStore
-    .getState()
-    .patch((state) => mergeChatBroadcast(state, parsed.group_id, message));
-
-  if (gapped) reconcileChat(parsed.group_id);
+interface ChatSubscription {
+  count: number;
 }
 
 function handleUserRoomBroadcast(payload: unknown, authGeneration: number): void {
@@ -196,7 +161,7 @@ function handleUserRoomBroadcast(payload: unknown, authGeneration: number): void
   useAppStore.getState().applyAssignmentRoomSummaries([room]);
 }
 
-const activeChatSubscriptions = new Map<string, number>();
+const activeChatSubscriptions = new Map<string, ChatSubscription>();
 let userTopicSubscribed = false;
 
 function onUserTopicJoined(): void {
@@ -226,6 +191,91 @@ function onRecovery(onRecovered: () => void): (status: string) => void {
     if (!lost) return;
     lost = false;
     onRecovered();
+  };
+}
+
+type ApprovalHint = (requestId: string | null) => void;
+
+function userTopic(userId: string): RealtimeChannel {
+  return getSupabase().channel(`user:${userId}`, { config: { private: true } });
+}
+
+function bindDeviceApproval(channel: RealtimeChannel, onHint: ApprovalHint): RealtimeChannel {
+  return channel.on("broadcast", { event: "device_approval" }, ({ payload }) => {
+    if (!isRecord(payload) || !exactKeys(payload, ["request_id"], [], ["id"]).ok) return;
+    const id = payload.request_id;
+    if (typeof id === "string" && /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i.test(id)) onHint(id);
+  });
+}
+
+const pendingLeaves = new Set<Promise<unknown>>();
+// realtime-js hands every caller the same channel object for a topic, so a removal by one
+// owner strands the others' bindings: each owner listens here and binds again.
+const channelLeftListeners = new Set<(channel: RealtimeChannel) => void>();
+
+// realtime-js ignores connect() while the socket closes, and removing the last channel closes it.
+// A join issued in that window is never sent, so a leave completes only once the close has finished.
+async function waitForSocketClose(): Promise<void> {
+  while (getSupabase().realtime.isDisconnecting()) {
+    const { promise, resolve } = Promise.withResolvers<void>();
+    setTimeout(resolve, 10);
+    await promise;
+  }
+}
+
+export function leaveChannel(channel: RealtimeChannel): Promise<unknown> {
+  const left: Promise<unknown> = getSupabase()
+    .removeChannel(channel)
+    .then(waitForSocketClose)
+    .finally(() => {
+      pendingLeaves.delete(left);
+      for (const listener of channelLeftListeners) listener(channel);
+    });
+  pendingLeaves.add(left);
+  return left;
+}
+
+export function pendingLeavesSettled(): Promise<unknown> | null {
+  return pendingLeaves.size > 0 ? Promise.allSettled(pendingLeaves) : null;
+}
+
+export function subscribeDeviceApproval(userId: string, onHint: ApprovalHint): () => void {
+  const auth = getAuthGeneration();
+  let stopped = false;
+  let joined = false;
+  let channel: RealtimeChannel | null = null;
+  const hint: ApprovalHint = (id) => {
+    if (!stopped && getAuthGeneration() === auth) onHint(id);
+  };
+  const open = (): void => {
+    if (stopped || channel !== null || getAuthGeneration() !== auth) return;
+    if (pendingLeaves.size > 0) {
+      void Promise.allSettled(pendingLeaves).then(open);
+      return;
+    }
+    channel = bindDeviceApproval(userTopic(userId), hint).subscribe((status) => {
+      const subscribed = status === "SUBSCRIBED";
+      if (subscribed && !joined) hint(null);
+      joined = subscribed;
+    });
+  };
+  const onChannelLeft = (left: RealtimeChannel): void => {
+    if (left !== channel) return;
+    channel = null;
+    joined = false;
+    open();
+  };
+  channelLeftListeners.add(onChannelLeft);
+  open();
+  const onVisible = () => {
+    if (document.visibilityState === "visible") hint(null);
+  };
+  document.addEventListener("visibilitychange", onVisible);
+  return () => {
+    stopped = true;
+    channelLeftListeners.delete(onChannelLeft);
+    document.removeEventListener("visibilitychange", onVisible);
+    if (channel) void leaveChannel(channel);
   };
 }
 
@@ -401,10 +451,9 @@ export function startRealtime(): () => void {
 }
 
 export function subscribeChat(groupId: string): () => void {
-  activeChatSubscriptions.set(
-    groupId,
-    (activeChatSubscriptions.get(groupId) ?? 0) + 1,
-  );
+  const subscription = activeChatSubscriptions.get(groupId) ?? { count: 0 };
+  subscription.count += 1;
+  activeChatSubscriptions.set(groupId, subscription);
   reconcileChat(groupId);
 
   const authGeneration = getAuthGeneration();
@@ -420,16 +469,55 @@ export function subscribeChat(groupId: string): () => void {
     document.addEventListener("visibilitychange", handleVisibility);
   }
 
+  let subscribed = true;
   return () => {
+    if (!subscribed) return;
+    subscribed = false;
     if (typeof document !== "undefined") {
       document.removeEventListener("visibilitychange", handleVisibility);
     }
-    const remaining = (activeChatSubscriptions.get(groupId) ?? 0) - 1;
-    if (remaining > 0) {
-      activeChatSubscriptions.set(groupId, remaining);
-      return;
-    }
+    subscription.count -= 1;
+    if (subscription.count > 0) return;
     activeChatSubscriptions.delete(groupId);
     invalidateChatReconciliation(groupId);
   };
+}
+
+interface UserChatBroadcastPayload {
+  group_id: string;
+  message: unknown;
+}
+
+function parseUserChatBroadcast(raw: unknown): UserChatBroadcastPayload | null {
+  if (!isRecord(raw)) return null;
+  if (!exactKeys(raw, ["group_id", "message"], [], ["id"]).ok) return null;
+  if (typeof raw.group_id !== "string") return null;
+  return { group_id: raw.group_id, message: raw.message };
+}
+
+function handleUserChatBroadcast(payload: unknown, authGeneration: number): void {
+  if (getAuthGeneration() !== authGeneration) return;
+  const parsed = parseUserChatBroadcast(payload);
+  if (parsed === null || !useAppStore.getState().groups[parsed.group_id]) return;
+  if (!activeChatSubscriptions.has(parsed.group_id)) return;
+  const decoded = decodeChatMessage(parsed.message);
+  if (!decoded.ok) return;
+  const message = decoded.value;
+
+  const reconcileStatus =
+    useAppStore.getState().conversations[parsed.group_id]?.reconcile.status;
+  if (reconcileStatus === "loading" || reconcileStatus === "error") {
+    reconcileChat(parsed.group_id);
+    return;
+  }
+
+  // A row older than everything we hold proves a gap the live stream cannot
+  // fill, so schedule one coalesced reconciliation instead of a query burst.
+  const gapped = !message.erased && isMalformedHint(parsed.group_id, message.createdAt);
+
+  useAppStore
+    .getState()
+    .patch((state) => mergeChatBroadcast(state, parsed.group_id, message));
+
+  if (gapped) reconcileChat(parsed.group_id);
 }
