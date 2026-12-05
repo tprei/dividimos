@@ -1,6 +1,6 @@
 import { importAeadKey } from "@/lib/e2ee/aead";
 import type { SealedRoomSummary } from "@/lib/ledger/decode-sealed-room";
-import type { LockedAssignmentRoomSummary, OpenedAssignmentRoomSummary } from "@/types/assignment-room";
+import type { AssignmentRoomSummary, LockedAssignmentRoomSummary } from "@/types/assignment-room";
 import { LedgerError } from "./errors";
 import { sessionUserId } from "./keys";
 import { readRoomKey } from "./room-ledger-version";
@@ -29,7 +29,7 @@ export function lockedRoomSummary(wire: SealedRoomSummary): LockedAssignmentRoom
   };
 }
 
-export async function openListedRoomSummary(wire: SealedRoomSummary): Promise<OpenedAssignmentRoomSummary | LockedAssignmentRoomSummary> {
+export async function openListedRoomSummary(wire: SealedRoomSummary): Promise<AssignmentRoomSummary> {
   const role = wire.host.id === (await sessionUserId()) ? "host" : "participant";
   let roomKey: Uint8Array;
   try {

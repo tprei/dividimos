@@ -1,9 +1,13 @@
 import type { ValidationResult } from "@/lib/expense-money";
 import { decodeInviteLink, decodeMe, decodeMutationAck } from "@/lib/ledger/decode";
 import type { CachedClaimToken } from "@/lib/claim-token-cache";
+import { toPgBytea } from "@/lib/e2ee/bytes";
 import { balancesOf, userNetCents } from "@/lib/ledger/facts/fold";
 import { getAuthGeneration, rpc, rpcVoid } from "@/lib/sync/client";
 import { LedgerError, ledgerErrorMessage, type LedgerErrorCode } from "@/lib/sync/errors";
+import { retryOnIncompleteWraps } from "@/lib/sync/incomplete-wraps";
+import { newGroupKeyring } from "@/lib/sync/keyring-rotation";
+import { syncKeyrings } from "@/lib/sync/keyring";
 import { requireReadyLedger } from "@/lib/sync/ledger-read-context";
 import { refreshGroup } from "@/lib/sync/refresh";
 import { useAppStore } from "@/stores/app-store";
@@ -295,8 +299,38 @@ export async function unarchiveGroup(groupId: string): Promise<void> {
   await commitGroupArchive(groupId, null, "unarchive_group");
 }
 
+/**
+ * Opens the DM without wraps first: an existing DM needs none, and only a new
+ * one makes the server answer keyring_required, so the peer's key is fetched
+ * and an epoch key minted only when the DM is actually created.
+ */
 export async function getOrCreateDm(userId: string): Promise<{ groupId: string; created: boolean }> {
-  const ack = await rpc("get_or_create_dm", { p_user_id: userId }, decodeMutationAck);
+  let ack: MutationAck;
+  try {
+    ack = await rpc("get_or_create_dm", { p_user_id: userId, p_wraps: null }, decodeMutationAck);
+  } catch (error) {
+    if (!(error instanceof LedgerError && error.code === "keyring_required")) throw error;
+    const groupId = crypto.randomUUID();
+    const minted = await retryOnIncompleteWraps(async () => {
+      const keyring = await newGroupKeyring({ groupId, memberIds: [userId] });
+      const result = await rpc(
+        "get_or_create_dm",
+        {
+          p_user_id: userId,
+          p_wraps: keyring.wraps,
+          p_group_id: keyring.groupId,
+          p_commitment: toPgBytea(keyring.proof.commitment),
+          p_signature: toPgBytea(keyring.proof.signature),
+          p_creator_generation: keyring.proof.creatorGeneration,
+        },
+        decodeMutationAck,
+      );
+      return { keyring, result };
+    });
+    ack = minted.result;
+    if (ack.created) await minted.keyring.commit();
+    else await syncKeyrings();
+  }
   notify(ack.eventId);
   await refreshGroup(ack.groupId);
   return { groupId: ack.groupId, created: ack.created ?? false };
@@ -421,6 +455,15 @@ export async function lookupUserByHandle(handle: string, signal?: AbortSignal): 
   return decoded.value;
 }
 
+type FrozenVendorCharge = {
+  generation: number;
+  amountCents: number;
+  description: string | null;
+  ct: Uint8Array;
+};
+
+const frozenVendorCharges = new Map<string, FrozenVendorCharge>();
+
 export async function recordVendorCharge(
   amountCents: number,
   description: string | null,
@@ -467,6 +510,7 @@ export function clearPendingVendorChargeCancellations(): void {
   pendingVendorChargeCancellations.clear();
   inFlightVendorChargeCancellations.clear();
   pendingVendorChargeCancellationDrain = null;
+  frozenVendorCharges.clear();
 }
 
 export async function createGuestClaimToken(guestId: string): Promise<GuestClaimToken> {
