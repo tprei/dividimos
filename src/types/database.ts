@@ -412,38 +412,67 @@ export type Database = {
       chat_messages: {
         Row: {
           client_id: string
+          commitment: string | null
           content: string | null
           created_at: string
+          ct: string | null
+          epoch: number | null
           erased_at: string | null
           group_id: string
           id: string
+          sender_generation: number | null
           sender_id: string
+          signature: string | null
         }
         Insert: {
           client_id: string
+          commitment?: string | null
           content?: string | null
           created_at?: string
+          ct?: string | null
+          epoch?: number | null
           erased_at?: string | null
           group_id: string
           id?: string
+          sender_generation?: number | null
           sender_id: string
+          signature?: string | null
         }
         Update: {
           client_id?: string
+          commitment?: string | null
           content?: string | null
           created_at?: string
+          ct?: string | null
+          epoch?: number | null
           erased_at?: string | null
           group_id?: string
           id?: string
+          sender_generation?: number | null
           sender_id?: string
+          signature?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "chat_messages_group_epoch_fk"
+            columns: ["group_id", "epoch"]
+            isOneToOne: false
+            referencedRelation: "group_epochs"
+            referencedColumns: ["group_id", "epoch"]
+          },
           {
             foreignKeyName: "chat_messages_group_id_fkey"
             columns: ["group_id"]
             isOneToOne: false
             referencedRelation: "groups"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "chat_messages_sender_generation_fk"
+            columns: ["sender_id", "sender_generation"]
+            isOneToOne: false
+            referencedRelation: "account_keys"
+            referencedColumns: ["user_id", "generation"]
           },
           {
             foreignKeyName: "chat_messages_sender_id_fkey"
