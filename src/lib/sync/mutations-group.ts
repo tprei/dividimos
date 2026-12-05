@@ -1,26 +1,13 @@
 import type { ValidationResult } from "@/lib/expense-money";
-import {
-  decodeInviteLink,
-  decodeMe,
-  decodeMutationAck,
-  decodeUserProfile,
-  decodeVendorCharge,
-} from "@/lib/ledger/decode";
-import { CLAIM_TOKEN_RE } from "@/lib/claim-qr";
+import { decodeInviteLink, decodeMe, decodeMutationAck } from "@/lib/ledger/decode";
+import type { CachedClaimToken } from "@/lib/claim-token-cache";
+import { balancesOf, userNetCents } from "@/lib/ledger/facts/fold";
 import { getAuthGeneration, rpc, rpcVoid } from "@/lib/sync/client";
 import { LedgerError, ledgerErrorMessage, type LedgerErrorCode } from "@/lib/sync/errors";
+import { requireReadyLedger } from "@/lib/sync/ledger-read-context";
 import { refreshGroup } from "@/lib/sync/refresh";
 import { useAppStore } from "@/stores/app-store";
-import type {
-  GroupArchiveAck,
-  InviteLink,
-  Me,
-  MutationAck,
-  NotificationPreferences,
-  UserProfile,
-  VendorCharge,
-  WireIssue,
-} from "@/types/ledger";
+import type { GroupArchiveAck, InviteLink, InvitePreview, Me, MutationAck, NotificationPreferences, VendorCharge, WireIssue } from "@/types/ledger";
 import {
   dispatchNotification,
   notify,
@@ -28,11 +15,14 @@ import {
   type NotifyOutcome,
   type RollbackStep,
 } from "./mutations";
+import { decodeUserProfile, decodeVendorCharge } from "@/lib/ledger/decode";
+import { CLAIM_TOKEN_RE } from "@/lib/claim-qr";
+import type { UserProfile } from "@/types/ledger";
 
-export interface GuestClaimToken {
-  token: string;
-  expiresAt: string;
-}
+export type IssuedGuestClaim = CachedClaimToken;
+
+/** What a link preview says about the keyring sealed into the link. */
+export type SealedLinkKeyring = Pick<InvitePreview, "groupId" | "currentEpoch" | "sealedKeyring" | "profilePreview" | "valid">;
 
 function isObject(val: unknown): val is Record<string, unknown> {
   return typeof val === "object" && val !== null && !Array.isArray(val);
@@ -119,26 +109,6 @@ function decodeGroupArchiveAck(raw: unknown): ValidationResult<GroupArchiveAck, 
   return { ok: false, issue: { code: "invalid_wire", path: ["archivedAt"] } };
 }
 
-function decodeGuestClaimToken(raw: unknown): ValidationResult<GuestClaimToken, WireIssue> {
-  if (
-    isObject(raw) &&
-    typeof raw.token === "string" &&
-    CLAIM_TOKEN_RE.test(raw.token) &&
-    typeof raw.expiresAt === "string" &&
-    raw.expiresAt.length > 0
-  ) {
-    return { ok: true, value: { token: raw.token, expiresAt: raw.expiresAt } };
-  }
-  return { ok: false, issue: { code: "invalid_wire", path: ["token"] } };
-}
-
-function decodeGuestId(raw: unknown): ValidationResult<{ guestId: string }, WireIssue> {
-  if (isObject(raw) && typeof raw.guestId === "string") {
-    return { ok: true, value: { guestId: raw.guestId } };
-  }
-  return { ok: false, issue: { code: "invalid_wire", path: ["guestId"] } };
-}
-
 export async function createGroup(name: string, memberIds: string[]): Promise<MutationAck> {
   const ack = await rpc("create_group", { p_name: name, p_member_ids: memberIds }, decodeMutationAck);
   await refreshGroup(ack.groupId);
@@ -180,6 +150,31 @@ export async function declineInvitation(groupId: string): Promise<MutationAck> {
   useAppStore.getState().removeGroup(groupId);
   notify(ack.eventId);
   return ack;
+}
+
+export async function readInvitationNetForConsent(groupId: string): Promise<number | null> {
+  const viewer = useAppStore.getState().me;
+  if (viewer === null) return null;
+  const auth = getAuthGeneration();
+  const state = await requireReadyLedger(groupId).catch(() => null);
+  if (state === null || getAuthGeneration() !== auth) return null;
+  return userNetCents(balancesOf(state), viewer.id);
+}
+
+async function freshConfirmedLedger(groupId: string) {
+  const auth = getAuthGeneration();
+  const state = await requireReadyLedger(groupId);
+  if (getAuthGeneration() !== auth) throw new LedgerError("unauthenticated");
+  return state;
+}
+
+/** Null when the group could not be read just now; never a guessed zero. */
+export async function readGroupNetForConsent(
+  groupId: string,
+  targetUserId: string,
+): Promise<{ netCents: number | null }> {
+  const state = await freshConfirmedLedger(groupId).catch(() => null);
+  return { netCents: state === null ? null : userNetCents(balancesOf(state), targetUserId) };
 }
 
 export async function leaveGroup(groupId: string): Promise<MutationAck> {
@@ -314,6 +309,8 @@ export function dmErrorMessage(error: unknown): string {
   return ledgerErrorMessage(error);
 }
 
+export type CreatedInviteLink = InviteLink & Pick<CachedClaimToken, "linkKey" | "sealedAt">;
+
 export async function createInviteLink(
   groupId: string,
   expiresAt: string | null,
@@ -424,21 +421,6 @@ export async function lookupUserByHandle(handle: string, signal?: AbortSignal): 
   return decoded.value;
 }
 
-export async function createGuestClaimToken(guestId: string): Promise<GuestClaimToken> {
-  return await rpc("create_guest_claim_token", { p_guest_id: guestId }, decodeGuestClaimToken);
-}
-
-export async function revokeGuestClaimToken(guestId: string): Promise<void> {
-  await rpc("revoke_guest_claim_token", { p_guest_id: guestId }, decodeGuestId);
-}
-
-export async function claimGuest(token: string): Promise<MutationAck> {
-  const ack = await rpc("claim_guest", { p_token: token }, decodeMutationAck);
-  void refreshGroup(ack.groupId);
-  notify(ack.eventId);
-  return ack;
-}
-
 export async function recordVendorCharge(
   amountCents: number,
   description: string | null,
@@ -485,4 +467,44 @@ export function clearPendingVendorChargeCancellations(): void {
   pendingVendorChargeCancellations.clear();
   inFlightVendorChargeCancellations.clear();
   pendingVendorChargeCancellationDrain = null;
+}
+
+export async function createGuestClaimToken(guestId: string): Promise<GuestClaimToken> {
+  return await rpc("create_guest_claim_token", { p_guest_id: guestId }, decodeGuestClaimToken);
+}
+
+export async function revokeGuestClaimToken(guestId: string): Promise<void> {
+  await rpc("revoke_guest_claim_token", { p_guest_id: guestId }, decodeGuestId);
+}
+
+export async function claimGuest(token: string): Promise<MutationAck> {
+  const ack = await rpc("claim_guest", { p_token: token }, decodeMutationAck);
+  void refreshGroup(ack.groupId);
+  notify(ack.eventId);
+  return ack;
+}
+
+export interface GuestClaimToken {
+  token: string;
+  expiresAt: string;
+}
+
+function decodeGuestClaimToken(raw: unknown): ValidationResult<GuestClaimToken, WireIssue> {
+  if (
+    isObject(raw) &&
+    typeof raw.token === "string" &&
+    CLAIM_TOKEN_RE.test(raw.token) &&
+    typeof raw.expiresAt === "string" &&
+    raw.expiresAt.length > 0
+  ) {
+    return { ok: true, value: { token: raw.token, expiresAt: raw.expiresAt } };
+  }
+  return { ok: false, issue: { code: "invalid_wire", path: ["token"] } };
+}
+
+function decodeGuestId(raw: unknown): ValidationResult<{ guestId: string }, WireIssue> {
+  if (isObject(raw) && typeof raw.guestId === "string") {
+    return { ok: true, value: { guestId: raw.guestId } };
+  }
+  return { ok: false, issue: { code: "invalid_wire", path: ["guestId"] } };
 }

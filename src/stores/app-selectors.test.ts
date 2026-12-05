@@ -267,9 +267,14 @@ describe("selectUnreadTotal", () => {
       me,
       groups: {
         g1: snapshot("g1", { unreadCount: 2 }),
-        g2: snapshot("g2", { unreadCount: 5, archivedAt: "2026-01-03T00:00:00Z" }),
+        g2: snapshot("g2", {
+          members: [member(me.id, "accepted")],
+          unreadCount: 5,
+          archivedAt: "2026-01-03T00:00:00Z",
+        }),
       },
       groupOrder: ["g1", "g2"],
+      ledgerRead: readyReads("g2"),
     });
 
     expect(selectUnreadTotal(useAppStore.getState())).toBe(2);
@@ -317,13 +322,19 @@ describe("selectGroupListSections", () => {
           members: [member(me.id, "accepted")],
           archivedAt: "2026-01-03T00:00:00Z",
         }),
+        g4: snapshot("g4", {
+          members: [member(me.id, "accepted")],
+          archivedAt: "2026-01-04T00:00:00Z",
+          balances: [{ kind: "user", participantId: me.id, netCents: -400 }],
+        }),
       },
-      groupOrder: ["g2", "g1", "g3"],
+      ledgerRead: readyReads("g2", "g3", "g4"),
+      groupOrder: ["g2", "g1", "g4", "g3"],
     });
 
     const sections = selectGroupListSections(useAppStore.getState());
 
-    expect(sections.active.map((s) => s.group.id)).toEqual(["g1"]);
+    expect(sections.active.map((s) => s.group.id)).toEqual(["g1", "g4"]);
     expect(sections.archived.map((s) => s.group.id)).toEqual(["g2", "g3"]);
     expect(sections.archivedUnreadCount).toBe(1);
   });
@@ -844,10 +855,14 @@ describe("selectHomeRecentBills", () => {
       me,
       groups: {
         g1: snapshot("g1"),
-        g2: snapshot("g2", { archivedAt: "2026-01-03T00:00:00Z" }),
+        g2: snapshot("g2", {
+          members: [member(me.id, "accepted")],
+          archivedAt: "2026-01-03T00:00:00Z",
+        }),
       },
       expenses: { e1: summary("e1", "g2"), e2: summary("e2", "g1") },
       myExpenses: { ids: ["e1", "e2"], cursor: null, complete: true, total: 2 },
+      ledgerRead: readyReads("g2"),
     });
 
     expect(selectHomeRecentBills(useAppStore.getState()).map((bill) => bill.id)).toEqual(["e2"]);
@@ -953,8 +968,12 @@ describe("selectVisibleActivityEvents", () => {
       me,
       groups: {
         g1: snapshot("g1"),
-        g2: snapshot("g2", { archivedAt: "2026-01-03T00:00:00Z" }),
+        g2: snapshot("g2", {
+          members: [member(me.id, "accepted")],
+          archivedAt: "2026-01-03T00:00:00Z",
+        }),
       },
+      ledgerRead: readyReads("g2"),
       activity: {
         items: [event(1, "g2"), event(2, "g1"), event(3, "g2"), event(4, "g1")],
         oldestId: 1,

@@ -228,6 +228,17 @@ function byCreatedAtAsc<T extends { createdAt: string }>(a: T, b: T): number {
   return 0;
 }
 
+function mergeMessage(held: ChatMessage, row: ChatMessage): ChatMessage {
+  if (held.erased && !row.erased) return held;
+  // A provisional row uses its clientId as id; anything else is server truth.
+  const heldIsProvisional = held.id === held.clientId;
+  if (!heldIsProvisional && row.id === row.clientId) return held;
+  if (!row.erased && row.content === null && held.content !== null) {
+    return heldIsProvisional ? { ...held, id: row.id, createdAt: row.createdAt } : held;
+  }
+  return row;
+}
+
 export function mergeChatPreview(
   held: ChatLastMessage | null | undefined,
   incoming: ChatLastMessage | null,
@@ -254,13 +265,7 @@ function mergeMessages(
   for (const row of existing) byClientId.set(row.clientId, row);
   for (const row of incoming) {
     const held = byClientId.get(row.clientId);
-    if (held?.erased && !row.erased) continue;
-    // A provisional row uses its clientId as id; anything else is server truth.
-    const heldIsProvisional = held !== undefined && held.id === held.clientId;
-    const incomingIsProvisional = row.id === row.clientId;
-    if (held === undefined || heldIsProvisional || !incomingIsProvisional) {
-      byClientId.set(row.clientId, row);
-    }
+    byClientId.set(row.clientId, held === undefined ? row : mergeMessage(held, row));
   }
 
   const seenIds = new Set<string>();
