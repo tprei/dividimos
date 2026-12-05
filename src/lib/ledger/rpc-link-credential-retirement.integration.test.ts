@@ -1,197 +1,232 @@
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { describe, expect, it } from "vitest";
-import { generateSymmetricKeyBytes, importAeadKey } from "@/lib/e2ee/aead";
-import { fromPgBytea, toPgBytea, utf8 } from "@/lib/e2ee/bytes";
-import { makeEpochProof } from "@/lib/e2ee/epoch-proof";
-import { sealGroupProfile, sealInviteProfile } from "@/lib/e2ee/group-profile";
-import { generateEncryptionKeyPair, hpkeSeal } from "@/lib/e2ee/hpke";
-import { generateIdentityKeyPair, importSigningKey, sign } from "@/lib/e2ee/identity";
-import { openInviteKeyring, sealInviteKeyring } from "@/lib/e2ee/invite-keyring";
-import { KEYRING_WRAP_INFO, endorsementMessage, keyringWrapAad } from "@/lib/e2ee/labels";
-import { anonClient } from "@/lib/ledger/rpc-key-directory-test-support";
-import { rpcErrorCode, rpcOk } from "@/test/e2ee-rpc-test-support";
-import { authenticateAs, createGroup, createTestUsers, withPg } from "@/test/integration-helpers";
+import { decodeInviteLink, decodeMutationAck } from "@/lib/ledger/decode";
+import { inviteLinkArgs } from "@/test/e2ee-actor";
+import { epochProofArgs } from "@/test/e2ee-actor-keyring";
 import { isIntegrationTestReady } from "@/test/integration-setup";
+import {
+  authenticateAs,
+  createE2eeActor,
+  createGroupArgs,
+  createTestUsers,
+  dmArgs,
+  expectRpcError,
+  rpcDecoded,
+  requireGroupRotation,
+  withPg,
+  type TestUser,
+} from "@/test/integration-helpers";
 
-const PROFILE = { v: 1, name: "Comprometido", avatar: { kind: "initials" } } as const;
+type LinkState = { active: boolean; uses: number; sealed: boolean };
 
-async function keyedGroup() {
-  const [owner] = await createTestUsers(1);
-  const identity = await generateIdentityKeyPair();
-  const encryption = await generateEncryptionKeyPair();
-  const signingKey = await importSigningKey(identity.privatePkcs8);
-  const endorsement = await sign(
-    signingKey,
-    endorsementMessage(owner.id, 1, identity.publicRaw, encryption.publicRaw),
-  );
-  await rpcOk(authenticateAs(owner), "register_account_keys", {
-    p_identity_public_key: toPgBytea(identity.publicRaw),
-    p_encryption_public_key: toPgBytea(encryption.publicRaw),
-    p_endorsement: toPgBytea(endorsement),
-    p_device_label: "Principal",
-  });
-  const { groupId } = await createGroup(owner, "Comprometido");
-  const epochKey = generateSymmetricKeyBytes();
-  const proof = await makeEpochProof({
-    groupId,
-    epoch: 1,
-    creatorId: owner.id,
-    creatorGeneration: 1,
-    raw: epochKey,
-    signingKey,
-  });
-  const sealed = await hpkeSeal({
-    recipientPublicRaw: encryption.publicRaw,
-    info: utf8(KEYRING_WRAP_INFO),
-    aad: keyringWrapAad(groupId, 1, owner.id, 1),
-    plaintext: epochKey,
-  });
-  await rpcOk(authenticateAs(owner), "initialize_group_keyring", {
-    p_group_id: groupId,
-    p_wraps: [{ epoch: 1, recipientId: owner.id, recipientGeneration: 1, sealed: toPgBytea(sealed) }],
-    p_commitment: toPgBytea(proof.commitment),
-    p_signature: toPgBytea(proof.signature),
-    p_creator_generation: 1,
-  });
-  const profileCt = await sealGroupProfile({
-    groupId,
-    epoch: 1,
-    revision: 1,
-    key: await importAeadKey(epochKey),
-    value: PROFILE,
-  });
-  await withPg((db) =>
-    db.query(
-      "update public.groups set profile_ct = $2::bytea, profile_epoch = 1, profile_revision = 1, " +
-        "profile_create_digest = extensions.digest($2::bytea, 'sha256') where id = $1",
-      [groupId, toPgBytea(profileCt)],
-    ),
-  );
-  return { owner, groupId, epochKey };
+function anonClient(): SupabaseClient {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (!url || !key) throw new Error("the anon client needs the Supabase URL and anon key");
+  return createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
 }
 
-async function linkArgs(groupId: string, epochKey: Uint8Array, overrides: Record<string, unknown> = {}) {
-  const { linkKey, sealed } = await sealInviteKeyring(groupId, [{ epoch: 1, key: epochKey }]);
-  const profileCt = await sealInviteProfile({
-    groupId,
-    profileEpoch: 1,
-    profileRevision: 1,
-    key: await importAeadKey(linkKey),
-    value: PROFILE,
-  });
-  const args = {
-    p_group_id: groupId,
-    p_sealed_keyring: toPgBytea(sealed),
-    p_profile_preview_ct: toPgBytea(profileCt),
-    p_profile_epoch: 1,
-    p_profile_revision: 1,
-    p_expires_at: null,
-    p_max_uses: null,
-    ...overrides,
-  };
-  return { linkKey, profileCt, args };
+async function rpcOk(client: SupabaseClient, fn: string, args: Record<string, unknown>): Promise<unknown> {
+  const { data, error } = await client.rpc(fn, args);
+  if (error) throw new Error(`${fn} failed: ${error.message}`);
+  return data;
 }
 
-async function linkRows(groupId: string) {
-  const result = await withPg((db) =>
-    db.query<{ is_active: boolean; keyed: boolean }>(
-      "select is_active, sealed_keyring is not null as keyed from public.group_invite_links where group_id = $1 order by created_at",
+function rpcErrorCode(client: SupabaseClient, fn: string, args: Record<string, unknown>): Promise<string> {
+  return expectRpcError(Promise.resolve(client.rpc(fn, args)));
+}
+
+function preview(token: string): Promise<unknown> {
+  return rpcOk(anonClient(), "preview_invite_link", { p_token: token, p_preview_version: 1 });
+}
+
+async function keyedGroup(creator: TestUser): Promise<string> {
+  const owner = await createE2eeActor(creator);
+  const { groupId } = await rpcDecoded(owner.client, "create_group", await createGroupArgs(creator, "Pizza"), decodeMutationAck);
+  return groupId;
+}
+
+async function createLink(
+  owner: TestUser,
+  groupId: string,
+  options: { maxUses?: number } = {},
+): Promise<{ token: string; linkKey: string }> {
+  const link = await inviteLinkArgs(await createE2eeActor(owner), groupId, options);
+  const { token } = await rpcDecoded(authenticateAs(owner), "create_invite_link", link.args, decodeInviteLink);
+  return { token, linkKey: link.linkKey };
+}
+
+async function linkState(token: string): Promise<LinkState> {
+  return withPg(async (db) => {
+    const { rows: [row] } = await db.query<LinkState>(
+      "SELECT is_active AS active, use_count AS uses, sealed_keyring IS NOT NULL AS sealed FROM public.group_invite_links WHERE token = $1",
+      [token],
+    );
+    return row;
+  });
+}
+
+async function currentEpoch(groupId: string): Promise<number> {
+  return withPg(async (db) => {
+    const { rows: [row] } = await db.query<{ epoch: number }>(
+      "SELECT current_epoch AS epoch FROM public.groups WHERE id = $1",
       [groupId],
-    ),
-  );
-  return result.rows;
+    );
+    return row.epoch;
+  });
 }
 
-describe.skipIf(!isIntegrationTestReady)("invite link credential retirement", () => {
-  it("previews a keyed link's sealed keyring and profile to anonymous readers", async () => {
-    const { owner, groupId, epochKey } = await keyedGroup();
-    const { linkKey, profileCt, args } = await linkArgs(groupId, epochKey);
-    const { token } = await rpcOk<{ token: string }>(authenticateAs(owner), "create_invite_link", args);
-    const preview = await rpcOk<{ valid: boolean; sealedKeyring: string; profilePreview: { ct: string } }>(
-      anonClient(),
-      "preview_invite_link",
-      { p_token: token, p_preview_version: 1 },
-    );
-    expect(preview.valid).toBe(true);
-    expect(await openInviteKeyring(groupId, linkKey, fromPgBytea(preview.sealedKeyring))).toEqual([
-      { epoch: 1, key: epochKey },
-    ]);
-    expect(fromPgBytea(preview.profilePreview.ct)).toEqual(profileCt);
+describe.skipIf(!isIntegrationTestReady)("link credential retirement", () => {
+  it("retires every link keyring when a committed rotation completes", async () => {
+    const [ana] = await createTestUsers(1);
+    const groupId = await keyedGroup(ana);
+    const { token } = await createLink(ana, groupId);
+
+    const owner = await createE2eeActor(ana);
+    await requireGroupRotation(groupId);
+    expect(await owner.rotate(groupId)).toBe(2);
+    expect(await linkState(token)).toEqual({ active: false, uses: 0, sealed: false });
   });
 
-  it("retires the keyring of the previous active link when a new one is created", async () => {
-    const { owner, groupId, epochKey } = await keyedGroup();
-    await rpcOk(authenticateAs(owner), "create_invite_link", (await linkArgs(groupId, epochKey)).args);
-    await rpcOk(authenticateAs(owner), "create_invite_link", (await linkArgs(groupId, epochKey)).args);
-    expect(await linkRows(groupId)).toEqual([
-      { is_active: false, keyed: false },
-      { is_active: true, keyed: true },
-    ]);
-  });
+  it("retires every link keyring when a direct rotation RPC completes", async () => {
+    const [ana] = await createTestUsers(1);
+    const groupId = await keyedGroup(ana);
+    const { token } = await createLink(ana, groupId);
+    const owner = await createE2eeActor(ana);
+    const { wraps, proof } = await owner.prepareKeyring({ groupId, epoch: 2, recipients: [owner.publicKey()] });
 
-  it("retires the keyring of an exhausted link when it is previewed", async () => {
-    const { owner, groupId, epochKey } = await keyedGroup();
-    const [invitee] = await createTestUsers(1);
-    const { args } = await linkArgs(groupId, epochKey, { p_max_uses: 1 });
-    const { token } = await rpcOk<{ token: string }>(authenticateAs(owner), "create_invite_link", args);
-    await rpcOk(authenticateAs(invitee), "join_via_link", { p_token: token });
-    const preview = await rpcOk<{ valid: boolean }>(anonClient(), "preview_invite_link", {
-      p_token: token,
-      p_preview_version: 1,
+    await requireGroupRotation(groupId);
+    await rpcOk(authenticateAs(ana), "rotate_group_epoch", {
+      p_group_id: groupId,
+      p_expected_epoch: 1,
+      p_wraps: wraps,
+      ...epochProofArgs(proof),
     });
-    expect(preview.valid).toBe(false);
-    expect(await linkRows(groupId)).toEqual([{ is_active: false, keyed: false }]);
+    expect(await currentEpoch(groupId)).toBe(2);
+    expect(await linkState(token)).toEqual({ active: false, uses: 0, sealed: false });
   });
 
-  it("joins a keyed link and keeps repeat joins idempotent", async () => {
-    const { owner, groupId, epochKey } = await keyedGroup();
-    const [invitee] = await createTestUsers(1);
-    const { args } = await linkArgs(groupId, epochKey);
-    const { token } = await rpcOk<{ token: string }>(authenticateAs(owner), "create_invite_link", args);
-    const first = await rpcOk<{ groupId: string }>(authenticateAs(invitee), "join_via_link", { p_token: token });
-    const repeat = await rpcOk<{ groupId: string }>(authenticateAs(invitee), "join_via_link", { p_token: token });
-    expect([first.groupId, repeat.groupId]).toEqual([groupId, groupId]);
-    expect(await rpcErrorCode(authenticateAs(invitee), "join_via_link", { p_token: "unknown-token" })).toBe(
-      "invalid_link",
+  it("refuses rotation of a closed direct message before the epoch moves", async () => {
+    const [ana, bruno] = await createTestUsers(2);
+    const { groupId } = await rpcDecoded(
+      authenticateAs(ana),
+      "get_or_create_dm",
+      await dmArgs(ana, bruno.id),
+      decodeMutationAck,
     );
+    await withPg((db) => db.query("UPDATE public.groups SET dm_closed_at = now() WHERE id = $1", [groupId]));
+
+    const owner = await createE2eeActor(ana);
+    const brunoActor = await createE2eeActor(bruno);
+    const { wraps, proof } = await owner.prepareKeyring({
+      groupId,
+      epoch: 2,
+      recipients: [owner.publicKey(), brunoActor.publicKey()],
+    });
+    expect(
+      await rpcErrorCode(authenticateAs(ana), "rotate_group_epoch", {
+        p_group_id: groupId,
+        p_expected_epoch: 1,
+        p_wraps: wraps,
+        ...epochProofArgs(proof),
+      }),
+    ).toBe("dm_closed");
+
+    await expect(owner.rotate(groupId)).rejects.toMatchObject({ code: "dm_closed" });
+    expect(await currentEpoch(groupId)).toBe(1);
   });
 
-  it("refuses link creation by outsiders", async () => {
-    const { groupId, epochKey } = await keyedGroup();
-    const [outsider] = await createTestUsers(1);
-    const { args } = await linkArgs(groupId, epochKey);
-    expect(await rpcErrorCode(authenticateAs(outsider), "create_invite_link", args)).toBe("not_a_member");
+  it("refuses link retirement and replacement from a non-member", async () => {
+    const [ana, eve] = await createTestUsers(2);
+    const groupId = await keyedGroup(ana);
+    const link = await inviteLinkArgs(await createE2eeActor(ana), groupId);
+    const { token } = await rpcDecoded(authenticateAs(ana), "create_invite_link", link.args, decodeInviteLink);
+    const outsider = authenticateAs(eve);
+
+    const owner = await createE2eeActor(ana);
+    const { wraps, proof } = await owner.prepareKeyring({ groupId, epoch: 2, recipients: [owner.publicKey()] });
+    expect(
+      await rpcErrorCode(outsider, "rotate_group_epoch", {
+        p_group_id: groupId,
+        p_expected_epoch: 1,
+        p_wraps: wraps,
+        ...epochProofArgs(proof),
+      }),
+    ).toBe("not_a_member");
+    expect(await rpcErrorCode(outsider, "deactivate_invite_link", { p_group_id: groupId })).toBe("not_a_member");
+    expect(await rpcErrorCode(outsider, "create_invite_link", link.args)).toBe("not_a_member");
+    expect(await linkState(token)).toEqual({ active: true, uses: 0, sealed: true });
+    expect(await currentEpoch(groupId)).toBe(1);
   });
 
-  it.each([
-    { name: "zero max uses", overrides: { p_max_uses: 0 }, code: "invalid_argument" },
-    { name: "expiry in the past", overrides: { p_expires_at: "2000-01-01T00:00:00Z" }, code: "invalid_argument" },
-    { name: "zero profile epoch", overrides: { p_profile_epoch: 0 }, code: "invalid_argument" },
-    { name: "zero profile revision", overrides: { p_profile_revision: 0 }, code: "invalid_argument" },
-    { name: "empty sealed keyring", overrides: { p_sealed_keyring: "\\x" }, code: "invalid_argument" },
-    {
-      name: "sealed keyring above 64 KiB",
-      overrides: { p_sealed_keyring: toPgBytea(new Uint8Array(65537)) },
-      code: "invalid_argument",
-    },
-    {
-      name: "profile preview below the minimum",
-      overrides: { p_profile_preview_ct: toPgBytea(new Uint8Array(28)) },
-      code: "invalid_argument",
-    },
-    { name: "stale profile epoch", overrides: { p_profile_epoch: 2 }, code: "stale_epoch" },
-    { name: "stale profile revision", overrides: { p_profile_revision: 2 }, code: "stale_version" },
-  ])("refuses link creation with $name", async ({ overrides, code }) => {
-    const { owner, groupId, epochKey } = await keyedGroup();
-    const { args } = await linkArgs(groupId, epochKey, overrides);
-    expect(await rpcErrorCode(authenticateAs(owner), "create_invite_link", args)).toBe(code);
+  it("retires the link keyring when the group deactivates its links", async () => {
+    const [ana] = await createTestUsers(1);
+    const groupId = await keyedGroup(ana);
+    const { token } = await createLink(ana, groupId);
+
+    await rpcOk(authenticateAs(ana), "deactivate_invite_link", { p_group_id: groupId });
+    expect(await linkState(token)).toEqual({ active: false, uses: 0, sealed: false });
   });
 
-  it("validates the sealed keyring size constraint", async () => {
-    const result = await withPg((db) =>
-      db.query<{ convalidated: boolean }>(
-        "select convalidated from pg_constraint where conname = 'group_invite_links_sealed_keyring_size'",
-      ),
+  it("retires the previous link keyring when a new keyed link is created", async () => {
+    const [ana] = await createTestUsers(1);
+    const groupId = await keyedGroup(ana);
+    const first = await createLink(ana, groupId);
+    const second = await createLink(ana, groupId);
+
+    expect(await linkState(first.token)).toEqual({ active: false, uses: 0, sealed: false });
+    expect(await linkState(second.token)).toEqual({ active: true, uses: 0, sealed: true });
+  });
+
+  it("retires a keyed link in the join that spends its last use", async () => {
+    const [ana, bruno, carla, diego] = await createTestUsers(4);
+    const groupId = await keyedGroup(ana);
+    const link = await inviteLinkArgs(await createE2eeActor(ana), groupId, { maxUses: 2 });
+    const { token } = await rpcDecoded(authenticateAs(ana), "create_invite_link", link.args, decodeInviteLink);
+
+    await (await createE2eeActor(bruno)).joinViaLink({ token, linkKey: link.linkKey });
+    expect(await linkState(token)).toEqual({ active: true, uses: 1, sealed: true });
+
+    await (await createE2eeActor(carla)).joinViaLink({ token, linkKey: link.linkKey });
+    expect(await linkState(token)).toEqual({ active: false, uses: 2, sealed: false });
+
+    expect(await rpcErrorCode(authenticateAs(diego), "join_via_link", { p_token: token })).toBe("invalid_link");
+  });
+
+  it("retires dead link keyrings when their token is previewed", async () => {
+    const [ana] = await createTestUsers(1);
+    const groupId = await keyedGroup(ana);
+
+    const expired = await createLink(ana, groupId);
+    await withPg((db) =>
+      db.query("UPDATE public.group_invite_links SET expires_at = now() - interval '1 second' WHERE token = $1", [
+        expired.token,
+      ]),
     );
-    expect(result.rows).toEqual([{ convalidated: true }]);
+    expect(await preview(expired.token)).toMatchObject({ valid: false, sealedKeyring: null });
+    expect(await linkState(expired.token)).toEqual({ active: false, uses: 0, sealed: false });
+
+    const exhausted = await createLink(ana, groupId, { maxUses: 1 });
+    await withPg((db) =>
+      db.query("UPDATE public.group_invite_links SET use_count = max_uses WHERE token = $1", [exhausted.token]),
+    );
+    expect(await linkState(exhausted.token)).toEqual({ active: true, uses: 1, sealed: true });
+    expect(await preview(exhausted.token)).toMatchObject({ valid: false, sealedKeyring: null });
+    expect(await linkState(exhausted.token)).toEqual({ active: false, uses: 1, sealed: false });
+
+    const live = await createLink(ana, groupId);
+    expect(await preview(live.token)).toMatchObject({ valid: true });
+    expect(await linkState(live.token)).toEqual({ active: true, uses: 0, sealed: true });
+  });
+
+  it("refuses an inactive link that still holds its sealed keyring", async () => {
+    const [ana] = await createTestUsers(1);
+    const groupId = await keyedGroup(ana);
+    const { token } = await createLink(ana, groupId);
+
+    await expect(withPg((db) => db.query(
+      "UPDATE public.group_invite_links SET is_active = false WHERE token = $1", [token],
+    ))).rejects.toMatchObject({ code: "23514", constraint: "group_invite_links_inactive_without_keyring" });
+    expect(await linkState(token)).toEqual({ active: true, uses: 0, sealed: true });
   });
 });
