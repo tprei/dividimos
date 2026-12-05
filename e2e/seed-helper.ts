@@ -1,11 +1,32 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { SignJWT } from "jose";
+import { importAeadKey } from "../src/lib/e2ee/aead";
+import { fromPgBytea } from "../src/lib/e2ee/bytes";
+import type { PixVaultV1 } from "../src/lib/e2ee/pix-vault";
+import { openRoomBill } from "../src/lib/e2ee/room-bill";
 import type { ValidationResult } from "../src/lib/expense-money";
 import { allocateEvenly } from "../src/lib/expense-money";
+import { pgBytea } from "../src/lib/ledger/decode-expense";
 import { transfersFromBalances } from "../src/lib/ledger/transfers";
+import type { ExpenseAppendAck, SettlementAppendAck } from "../src/lib/sync/ledger-append-args";
+import type { AppendExpenseEditInput, AppendSettlementInput, AppendSettlementVoidInput } from "../src/lib/sync/ledger-write-inputs";
+import type { ActorProjection, RoomVersionInput } from "../src/test/e2ee-actor";
+import { actorRpcValue } from "../src/test/e2ee-actor-rpc";
 import type { Database } from "../src/types/database";
-import type { BalanceRow, ExpenseDetail, ExpenseItemAssignmentPayload, ExpenseItemPayload, ExpensePayerPayload, ExpensePayload, ExpenseStatus, ExpenseType, ParticipantRef, SettlementStatus } from "../src/types/ledger";
-import { decodeChatMessage, decodeExpenseDetail, decodeMutationAck } from "../src/lib/ledger/decode";
+import type {
+  BalanceRow,
+  ExpenseDetail,
+  ExpenseHeader,
+  ExpenseItemAssignmentPayload,
+  ExpenseItemPayload,
+  ExpensePayerPayload,
+  ExpensePayload,
+  ExpenseStatus,
+  ExpenseType,
+  ParticipantRef,
+  SettlementStatus,
+} from "../src/types/ledger";
+import { EncryptedSeedLedger } from "./encrypted-seed-ledger";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -20,6 +41,7 @@ export interface SeededUser {
   isBot: boolean;
   accessToken: string;
   refreshToken: string;
+  /** The registered account keys as the app stores them; null until the user onboards. */
   accountKeys: { generation: number; bundle: string } | null;
 }
 
@@ -104,11 +126,6 @@ interface SeedHelperConnection {
   fetch?: typeof fetch;
 }
 
-
-// ---------------------------------------------------------------------------
-// SeedHelper
-// ---------------------------------------------------------------------------
-
 export class SeedHelper {
   readonly admin: SupabaseClient;
   private supabaseUrl: string;
@@ -120,6 +137,7 @@ export class SeedHelper {
   private groupIds: string[] = [];
   private sessionCache = new Map<string, string>();
   private devicePasswords = new Map<string, string>();
+  private readonly encrypted: EncryptedSeedLedger;
 
   constructor(source: SupabaseClient | SeedHelperConnection) {
     const explicit = "serviceRoleKey" in source;
@@ -143,6 +161,7 @@ export class SeedHelper {
       auth: { persistSession: false, autoRefreshToken: false },
       global: { fetch: this.clientFetch },
     }) : source;
+    this.encrypted = new EncryptedSeedLedger((userId) => this.authenticatedClient(userId));
   }
 
   async mintAccessToken(
@@ -197,21 +216,12 @@ export class SeedHelper {
 
     const userId = authData.user.id;
     this.userIds.push(userId);
-
-    const pixKeyHint =
-      pixKeyType === "email"
-        ? `synth_${testId.slice(0, 4)}***@test.dividimos.local`
-        : `***@hint`;
+    const pix: PixVaultV1 | undefined = options.pixKey === undefined
+      ? undefined : { v: 1, type: pixKeyType, key: options.pixKey };
 
     const { error: profileError } = await this.admin
       .from("users")
-      .update({
-        handle,
-        name,
-        pix_key_type: pixKeyType,
-        pix_key_hint: pixKeyHint,
-        onboarded,
-      })
+      .update({ handle, name, onboarded })
       .eq("id", userId);
 
     if (profileError) {
@@ -249,6 +259,7 @@ export class SeedHelper {
     }
 
     this.sessionCache.set(userId, accessToken);
+    const accountKeys = onboarded ? await this.encrypted.register(userId, pix) : null;
 
     return {
       id: userId,
@@ -259,7 +270,7 @@ export class SeedHelper {
       isBot: false,
       accessToken,
       refreshToken,
-      accountKeys: null,
+      accountKeys,
     };
   }
 
@@ -290,21 +301,7 @@ export class SeedHelper {
     const testId = generateTestId();
     const name = groupName ?? `Synth Group ${testId.slice(0, 8)}`;
 
-    const creatorClient = await this.authenticateAs(creatorId);
-    const { data, error } = await creatorClient.rpc("create_group", {
-      p_name: name,
-      p_member_ids: memberIds,
-    });
-
-    if (error) {
-      throw new Error(`SeedHelper.createGroup: create_group failed: ${error.message}`);
-    }
-
-    const ack = unwrap(
-      decodeMutationAck(data),
-      "SeedHelper.createGroup: malformed create_group acknowledgment",
-    );
-
+    const ack = await this.encrypted.createGroup(creatorId, name, memberIds);
     this.groupIds.push(ack.groupId);
 
     for (const memberId of memberIds) {
@@ -318,6 +315,7 @@ export class SeedHelper {
         );
       }
     }
+    await this.encrypted.publishPix(ack.groupId, [creatorId, ...memberIds]);
 
     return {
       id: ack.groupId,
@@ -332,20 +330,28 @@ export class SeedHelper {
     groupId: string,
     userId: string,
   ): Promise<void> {
-    const client = await this.authenticateAs(creatorId);
-    const { data, error } = await client.rpc("invite_member", {
-      p_group_id: groupId,
-      p_user_id: userId,
-    });
+    return this.encrypted.inviteMember(creatorId, groupId, userId);
+  }
 
-    if (error) {
-      throw new Error(`SeedHelper.inviteMember: invite_member failed: ${error.message}`);
-    }
+  /**
+   * Mints an invite link the way the invite modal does: a keyringed group's
+   * link seals every epoch key under a fresh link key that only the returned
+   * fragment carries.
+   */
+  async createInviteLink(
+    creatorId: string,
+    groupId: string,
+  ): Promise<{ token: string; linkKey: string }> {
+    return this.encrypted.createInviteLink(creatorId, groupId);
+  }
 
-    unwrap(
-      decodeMutationAck(data),
-      "SeedHelper.inviteMember: malformed invite_member acknowledgment",
-    );
+  /** Mints a guest claim link the way the guest invite dialog does. */
+  async createGuestClaimToken(
+    creatorId: string,
+    groupId: string,
+    guestId: string,
+  ): Promise<{ token: string; linkKey: string | null }> {
+    return this.encrypted.createGuestClaimToken(creatorId, groupId, guestId);
   }
 
   // -----------------------------------------------------------------------
@@ -357,20 +363,7 @@ export class SeedHelper {
     userB: SeededUser,
     options: CreateDmGroupOptions = {},
   ): Promise<SeededGroup> {
-    const client = await this.authenticateAs(userA.id);
-
-    const { data, error } = await client.rpc("get_or_create_dm", {
-      p_user_id: userB.id,
-    });
-
-    if (error) {
-      throw new Error(`SeedHelper.createDmGroup: get_or_create_dm failed: ${error.message}`);
-    }
-
-    const ack = unwrap(
-      decodeMutationAck(data),
-      "SeedHelper.createDmGroup: malformed get_or_create_dm acknowledgment",
-    );
+    const ack = await this.encrypted.createDmGroup(userA.id, userB.id);
 
     if (!this.groupIds.includes(ack.groupId)) {
       this.groupIds.push(ack.groupId);
@@ -402,7 +395,9 @@ export class SeedHelper {
           );
         }
       }
+      await this.encrypted.publishPix(ack.groupId, [userB.id]);
     }
+    await this.encrypted.publishPix(ack.groupId, [userA.id]);
 
     return {
       id: ack.groupId,
@@ -421,24 +416,7 @@ export class SeedHelper {
     senderId: string,
     content: string,
   ): Promise<string> {
-    const client = await this.authenticateAs(senderId);
-
-    const { data, error } = await client.rpc("send_message", {
-      p_client_id: crypto.randomUUID(),
-      p_group_id: groupId,
-      p_content: content,
-    });
-
-    if (error) {
-      throw new Error(`SeedHelper.sendChatMessage: send_message failed: ${error.message}`);
-    }
-
-    const message = unwrap(
-      decodeChatMessage(data),
-      "SeedHelper.sendChatMessage: malformed send_message response",
-    );
-
-    return message.id;
+    return (await this.encrypted.sendChat(senderId, groupId, content)).id;
   }
 
   // -----------------------------------------------------------------------
@@ -519,34 +497,16 @@ export class SeedHelper {
       itemAssignments: options.itemAssignments ?? null,
     };
 
-    const creatorClient = await this.authenticateAs(creatorId);
-    const { data, error } = await creatorClient.rpc("create_expense", {
-      p_client_id: crypto.randomUUID(),
-      p_group_id: groupId,
-      p_occurred_on: options.occurredOn ?? new Date().toISOString().slice(0, 10),
-      p_title: title,
-      p_merchant_name: options.merchantName ?? null,
-      p_expense_type: expenseType,
-      p_total_cents: totalCents,
-      p_service_fee_bps: serviceFeeBps,
-      p_fixed_fee_cents: fixedFeeCents,
-      p_payload: payload,
+    const header: ExpenseHeader = {
+      title, totalCents, expenseType, fixedFeeCents,
+      occurredOn: options.occurredOn ?? new Date().toISOString().slice(0, 10),
+      merchantName: options.merchantName ?? null,
+      serviceFeeBasisPoints: serviceFeeBps,
+    };
+    const clientId = crypto.randomUUID();
+    const ack = await this.encrypted.createExpense(creatorId, {
+      groupId, clientId, expenseId: clientId, header, payload, assignmentRoomId: null, receiptAccessKey: null,
     });
-
-    if (error) {
-      throw new Error(`SeedHelper.createExpense: create_expense failed: ${error.message}`);
-    }
-
-    const ack = unwrap(
-      decodeMutationAck(data),
-      "SeedHelper.createExpense: malformed create_expense acknowledgment",
-    );
-
-    if (!ack.expenseId || ack.versionNo === undefined) {
-      throw new Error(
-        "SeedHelper.createExpense: create_expense returned no expenseId or versionNo",
-      );
-    }
 
     return {
       id: ack.expenseId,
@@ -557,6 +517,10 @@ export class SeedHelper {
       versionNo: ack.versionNo,
       status: "active",
     };
+  }
+
+  async rotateGroup(actorId: string, groupId: string): Promise<void> {
+    await this.encrypted.rotateGroup(actorId, groupId);
   }
 
   async createExpenseWithSettlements(
@@ -572,23 +536,7 @@ export class SeedHelper {
       options,
     );
 
-    const { data: balanceRows, error: balanceError } = await this.admin
-      .from("group_balances")
-      .select("kind, participant_id, net_cents")
-      .eq("group_id", groupId);
-
-    if (balanceError) {
-      throw new Error(
-        `SeedHelper.createExpenseWithSettlements: balance query failed: ${balanceError.message}`,
-      );
-    }
-
-    const balances: BalanceRow[] = (balanceRows ?? []).map((row) => ({
-      kind: row.kind as BalanceRow["kind"],
-      participantId: row.participant_id as string,
-      netCents: Number(row.net_cents),
-    }));
-
+    const balances = await this.getBalances(creatorId, groupId);
     const settlements: SeededSettlement[] = [];
 
     for (const transfer of transfersFromBalances(balances)) {
@@ -599,34 +547,11 @@ export class SeedHelper {
         );
       }
 
-      const debtorClient = await this.authenticateAs(transfer.fromId);
-      const { data: recordData, error: recordError } = await debtorClient.rpc(
-        "record_settlement",
-        {
-          p_operation_id: crypto.randomUUID(),
-          p_group_id: groupId,
-          p_from_user_id: transfer.fromId,
-          p_to_user_id: transfer.toId,
-          p_amount_cents: transfer.amountCents,
-        },
-      );
-
-      if (recordError) {
-        throw new Error(
-          `SeedHelper.createExpenseWithSettlements: record_settlement failed: ${recordError.message}`,
-        );
-      }
-
-      const recordAck = unwrap(
-        decodeMutationAck(recordData),
-        "SeedHelper.createExpenseWithSettlements: malformed record_settlement acknowledgment",
-      );
-
-      if (!recordAck.settlementId) {
-        throw new Error(
-          "SeedHelper.createExpenseWithSettlements: record_settlement returned no settlementId",
-        );
-      }
+      const id = crypto.randomUUID();
+      const recordAck = await this.recordPayment(transfer.fromId, {
+        groupId, settlementId: id, operationId: id, fromKind: transfer.fromKind, fromId: transfer.fromId,
+        toUserId: transfer.toId, amountCents: transfer.amountCents, allowOverpay: false,
+      });
 
       settlements.push({
         id: recordAck.settlementId,
@@ -637,24 +562,37 @@ export class SeedHelper {
         status: "confirmed",
       });
     }
+    await this.encrypted.assertSettlementAgreement(creatorId, groupId);
 
     return { expense, settlements };
   }
 
-  async getExpense(actorId: string, expenseId: string): Promise<ExpenseDetail> {
+  async editRoomExpense(actorId: string, input: RoomVersionInput): Promise<ExpenseAppendAck> {
+    return this.encrypted.editRoomExpense(actorId, input);
+  }
+
+  async roomInitialBill(
+    actorId: string,
+    roomId: string,
+  ): Promise<Pick<RoomVersionInput, "roomKey" | "bill" | "participantIndexes">> {
+    const roomKey = await (await this.encrypted.actor(actorId)).openRoomKey(roomId);
     const client = await this.authenticateAs(actorId);
-    const { data, error } = await client.rpc("get_expense", {
-      p_expense_id: expenseId,
-    });
-
-    if (error) {
-      throw new Error(`SeedHelper.getExpense: get_expense failed: ${error.message}`);
-    }
-
-    return unwrap(
-      decodeExpenseDetail(data),
-      "SeedHelper.getExpense: malformed get_expense response",
+    const ct = actorRpcValue(
+      await client.rpc("get_assignment_room_initial_bill", { p_room_id: roomId }),
+      (value) => pgBytea(value, []),
     );
+    const { bill, participantIndexes } = await openRoomBill({
+      roomId,
+      key: await importAeadKey(roomKey),
+      versionNo: 1,
+      lifecycle: "active",
+      ct: fromPgBytea(ct),
+    });
+    return { roomKey, bill, participantIndexes };
+  }
+
+  async getExpense(actorId: string, expenseId: string): Promise<ExpenseDetail> {
+    return this.encrypted.getExpense(actorId, expenseId);
   }
 
   // Structural columns only: money stays sealed.
@@ -708,6 +646,33 @@ export class SeedHelper {
       expenseId: row.ledger_expense_id,
       settlementId: row.ledger_settlement_id,
     }));
+  }
+
+  async ledgerProjection(actorId: string, groupId: string): Promise<ActorProjection> {
+    return this.encrypted.ledgerProjection(actorId, groupId);
+  }
+
+  async getBalances(actorId: string, groupId: string): Promise<BalanceRow[]> {
+    return (await this.ledgerProjection(actorId, groupId)).balances;
+  }
+
+  async getSettlement(actorId: string, groupId: string, settlementId: string): Promise<ActorProjection["settlements"][number]> {
+    const { settlements } = await this.ledgerProjection(actorId, groupId);
+    const settlement = settlements.find(({ id }) => id === settlementId);
+    if (!settlement) throw new Error(`No verified settlement ${settlementId}`);
+    return settlement;
+  }
+
+  async recordPayment(actorId: string, input: AppendSettlementInput): Promise<SettlementAppendAck> {
+    return this.encrypted.recordPayment(actorId, input);
+  }
+
+  async voidPayment(actorId: string, input: AppendSettlementVoidInput): Promise<void> {
+    await (await this.encrypted.actor(actorId)).voidSettlement(input);
+  }
+
+  async editExpense(actorId: string, input: AppendExpenseEditInput): Promise<void> {
+    await (await this.encrypted.actor(actorId)).editExpense(input);
   }
 
   // -----------------------------------------------------------------------
@@ -863,6 +828,7 @@ export class SeedHelper {
     this.groupIds = [];
     this.userIds = [];
     this.sessionCache.clear();
+    this.encrypted.clear();
     this.devicePasswords.clear();
   }
 }

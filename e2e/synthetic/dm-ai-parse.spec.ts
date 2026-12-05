@@ -114,7 +114,6 @@ test.describe("DM AI parse", () => {
     page,
     seed,
     loginAs,
-    adminClient,
   }) => {
     const alice = await seed.createUser({ name: "Alice Confirm AI" });
     const bob = await seed.createUser({ name: "Bob Confirm AI" });
@@ -143,32 +142,23 @@ test.describe("DM AI parse", () => {
       timeout: 8000,
     });
 
-    // Verify the expense was created; the header lives on the current version
-    const { data: expenses } = await adminClient
-      .from("expenses")
-      .select("id, current_version_no")
-      .eq("group_id", dm.id)
-      .eq("status", "active");
+    const expenseIds = await seed.expenseIds(dm.id);
 
-    expect(expenses).toHaveLength(1);
-    const expenseId = expenses![0].id as string;
+    expect(expenseIds).toHaveLength(1);
+    const expenseId = expenseIds[0];
+    if (typeof expenseId !== "string") throw new Error("No saved expense");
 
-    const { data: versions } = await adminClient
-      .from("expense_versions")
-      .select("title, total_cents")
-      .eq("expense_id", expenseId)
-      .eq("version_no", expenses![0].current_version_no as number);
+    const versionNos = await seed.expenseVersionNos(expenseId);
 
-    expect(versions).toHaveLength(1);
-    expect(versions![0].title).toBe("Uber");
-    expect(versions![0].total_cents).toBe(2500);
+    expect(versionNos).toHaveLength(1);
+    const detail = await seed.getExpense(alice.id, expenseId);
+    expect(detail.expense.status).toBe("active");
+    expect(detail.current.title).toBe("Uber");
+    expect(detail.current.totalCents).toBe(2500);
 
-    const { data: events } = await adminClient
-      .from("group_events")
-      .select("id")
-      .eq("group_id", dm.id)
-      .eq("kind", "expense_created")
-      .eq("expense_id", expenseId);
+    const events = (await seed.groupEvents(dm.id, ["expense_created"])).filter(
+      (event) => event.expenseId === expenseId,
+    );
 
     expect(events).toHaveLength(1);
   });

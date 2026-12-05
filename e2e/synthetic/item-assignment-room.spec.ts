@@ -400,14 +400,9 @@ test.describe("Assignment room multi-client acceptance", () => {
 
       // Caio lines up the last unit while Bia takes it first. Only one claim
       // may land, and Caio must be told rather than silently overwriting it.
-      const lastBeerId = (
-        await adminClient
-          .from("assignment_room_items")
-          .select("id")
-          .eq("room_id", roomId as string)
-          .eq("description", "Última cerveja")
-          .single()
-      ).data?.id as string;
+      const lastBeerCard = itemCard(page, "Itens", "Última cerveja");
+      const lastBeerId = await lastBeerCard.getAttribute("data-item-id");
+      if (!lastBeerId) throw new Error("Última cerveja has no item id on the host board");
 
       const finalDialogB = guestBPage.getByRole("dialog", { name: "Última cerveja" });
       await rowButton(guestBPage, "Ainda sem dono", "Última cerveja").click();
@@ -546,42 +541,26 @@ test.describe("Assignment room multi-client acceptance", () => {
 
       const roomRow = await adminClient
         .from("assignment_rooms")
-        .select("expense_id,status")
+        .select("ledger_expense_id,status")
         .eq("id", roomId as string)
         .single();
       expect(roomRow.data?.status).toBe("finalized");
-      const expenseId = roomRow.data?.expense_id as string;
-      const expenseRow = await adminClient
-        .from("expenses")
-        .select("group_id,current_version_no,status")
-        .eq("id", expenseId)
-        .single();
-      expect(expenseRow.data?.status).toBe("active");
-      const versionRow = await adminClient
-        .from("expense_versions")
-        .select("occurred_on,title,merchant_name,expense_type,total_cents,service_fee_bps,fixed_fee_cents,payload")
-        .eq("expense_id", expenseId)
-        .eq("version_no", expenseRow.data?.current_version_no as number)
-        .single();
-      expect(versionRow.data).toMatchObject({
-        total_cents: 11_001,
-        service_fee_bps: 1_000,
-        fixed_fee_cents: 1,
+      const expenseId = roomRow.data?.ledger_expense_id;
+      if (typeof expenseId !== "string") throw new Error("Finalized room has no expense");
+      const { expense, current } = await seed.getExpense(host.id, expenseId);
+      expect(expense.status).toBe("active");
+      expect(current).toMatchObject({
+        totalCents: 11_001,
+        serviceFeeBasisPoints: 1_000,
+        fixedFeeCents: 1,
       });
-      const payload = versionRow.data?.payload as {
-        items: Array<{ description: string; totalPriceCents: number }>;
-        shares: number[];
-        payers: Array<{ amountCents: number }>;
-      };
+      const { payload } = current;
       expect(payload.items.reduce((sum, item) => sum + item.totalPriceCents, 0)).toBe(10_000);
       expect(payload.shares.reduce((sum, cents) => sum + cents, 0)).toBe(11_001);
       expect(payload.payers.reduce((sum, payer) => sum + payer.amountCents, 0)).toBe(11_001);
 
-      const balances = await adminClient
-        .from("group_balances")
-        .select("net_cents")
-        .eq("group_id", expenseRow.data?.group_id as string);
-      expect((balances.data ?? []).reduce((sum, row) => sum + Number(row.net_cents), 0)).toBe(0);
+      const balances = await seed.getBalances(host.id, expense.groupId);
+      expect(balances.reduce((sum, row) => sum + row.netCents, 0)).toBe(0);
 
       const editedPayload = {
         ...payload,
@@ -589,24 +568,42 @@ test.describe("Assignment room multi-client acceptance", () => {
           index === 0 ? { ...item, description: "Cervejas geladas" } : item,
         ),
       };
-      const hostClient = await seed.authenticateAs(host.id);
+      const { roomKey, bill, participantIndexes } = await seed.roomInitialBill(host.id, roomId as string);
+      const editedBill = {
+        ...bill,
+        items: bill.items.map((item, index) =>
+          index === 0 ? { ...item, description: "Cervejas geladas" } : item,
+        ),
+      };
       await observeRemote(
         testInfo,
         "edit",
         async () => {
-          const { error } = await hostClient.rpc("edit_expense", {
-            p_expense_id: expenseId,
-            p_expected_version_no: expenseRow.data?.current_version_no as number,
-            p_occurred_on: versionRow.data?.occurred_on as string,
-            p_title: versionRow.data?.title as string,
-            p_merchant_name: versionRow.data?.merchant_name,
-            p_expense_type: versionRow.data?.expense_type,
-            p_total_cents: versionRow.data?.total_cents as number,
-            p_service_fee_bps: versionRow.data?.service_fee_bps as number,
-            p_fixed_fee_cents: versionRow.data?.fixed_fee_cents as number,
-            p_payload: editedPayload,
+          await seed.editRoomExpense(host.id, {
+            roomId: roomId as string,
+            roomKey,
+            bill: editedBill,
+            participantIndexes,
+            write: {
+              kind: "edit",
+              input: {
+                groupId: expense.groupId,
+                expenseId,
+                expectedVersionNo: current.versionNo,
+                header: {
+                  occurredOn: current.occurredOn,
+                  title: current.title,
+                  merchantName: current.merchantName,
+                  expenseType: current.expenseType,
+                  totalCents: current.totalCents,
+                  serviceFeeBasisPoints: current.serviceFeeBasisPoints,
+                  fixedFeeCents: current.fixedFeeCents,
+                  receiptAccessKey: current.receiptAccessKey,
+                },
+                payload: editedPayload,
+              },
+            },
           });
-          expect(error).toBeNull();
         },
         async () => {
           for (const surface of [page, guestBPage]) {

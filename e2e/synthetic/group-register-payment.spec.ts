@@ -1,11 +1,18 @@
 import { test, expect } from "../fixtures";
+import type { SyntheticFixtures } from "../fixtures";
+
+async function paymentId(seed: SyntheticFixtures["seed"], groupId: string): Promise<string> {
+  await expect.poll(async () => seed.settlementIds(groupId)).toHaveLength(1);
+  const ids = await seed.settlementIds(groupId);
+  if (ids.length !== 1) throw new Error("No recorded payment");
+  return ids[0];
+}
 
 test.describe("Group register payment", () => {
   test("records a payment from group chat without a bill and moves the balance", async ({
     page,
     seed,
     loginAs,
-    adminClient,
   }) => {
     const alice = await seed.createUser({ name: "Alice Paga" });
     const bob = await seed.createUser({ name: "Bob Recebe" });
@@ -28,22 +35,10 @@ test.describe("Group register payment", () => {
 
     await expect(page.getByText(/Você pagou/)).toBeVisible({ timeout: 15000 });
 
-    await expect
-      .poll(async () => {
-        const { data } = await adminClient
-          .from("settlements")
-          .select("from_user_id, to_user_id, amount_cents, status")
-          .eq("group_id", group.id);
-        return data ?? [];
-      })
-      .toEqual([
-        {
-          from_user_id: alice.id,
-          to_user_id: bob.id,
-          amount_cents: 3000,
-          status: "confirmed",
-        },
-      ]);
+    const id = await paymentId(seed, group.id);
+    expect(await seed.getSettlement(alice.id, group.id, id)).toEqual({
+      id, fromKind: "user", fromId: alice.id, toUserId: bob.id, amountCents: 3000, voided: false,
+    });
 
     await page.goto(`/app/groups/${group.id}`);
     await page.waitForLoadState("networkidle");
@@ -55,7 +50,6 @@ test.describe("Group register payment", () => {
     page,
     seed,
     loginAs,
-    adminClient,
   }) => {
     const alice = await seed.createUser({ name: "Alice Escolhe" });
     const bob = await seed.createUser({ name: "Bob Primeiro" });
@@ -93,21 +87,9 @@ test.describe("Group register payment", () => {
     await page.getByTestId("group-payment-settle-all").click();
     await page.getByTestId("group-payment-confirm").click();
 
-    await expect
-      .poll(async () => {
-        const { data } = await adminClient
-          .from("settlements")
-          .select("from_user_id, to_user_id, amount_cents, status")
-          .eq("group_id", group.id);
-        return data ?? [];
-      })
-      .toEqual([
-        {
-          from_user_id: alice.id,
-          to_user_id: carol.id,
-          amount_cents: 3000,
-          status: "confirmed",
-        },
-      ]);
+    const id = await paymentId(seed, group.id);
+    expect(await seed.getSettlement(alice.id, group.id, id)).toEqual({
+      id, fromKind: "user", fromId: alice.id, toUserId: carol.id, amountCents: 3000, voided: false,
+    });
   });
 });
