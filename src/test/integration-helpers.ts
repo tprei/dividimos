@@ -35,6 +35,11 @@ let actorSessions = new WeakMap<TestUser, { accessToken: string | undefined; act
 let chatSessions = new WeakMap<TestUser, { accessToken: string | undefined; chat: Promise<TestChatActor> }>();
 const actorSeed = new Uint8Array(32).fill(42);
 
+afterEach(() => {
+  actorSessions = new WeakMap();
+  chatSessions = new WeakMap();
+});
+
 export interface CreateTestUserOptions {
   handle?: string;
   name?: string;
@@ -434,94 +439,4 @@ export async function expectMembershipDenied(
   if (typeof message === "string") expect(result.error?.message).toBe(message);
   else expect(result.error?.message).toMatch(message);
   expect(await facts()).toEqual(before);
-}
-
-afterEach(() => {
-  actorSessions = new WeakMap();
-  chatSessions = new WeakMap();
-});
-
-export async function createGroup(
-  creator: TestUser,
-  name: string,
-  memberIds: string[] = [],
-): Promise<{ groupId: string }> {
-  const client = authenticateAs(creator);
-  const data = await callRpc<{ groupId: string }>(client, "create_group", {
-    p_name: name,
-    p_member_ids: memberIds,
-  });
-  return { groupId: data.groupId };
-}
-
-export async function createGroupWithMembers(
-  creator: TestUser,
-  members: TestUser[],
-  name = "Grupo teste",
-): Promise<string> {
-  const { groupId } = await createGroup(
-    creator,
-    name,
-    members.map((member) => member.id),
-  );
-  for (const member of members) {
-    await acceptInvitation(member, groupId);
-  }
-  return groupId;
-}
-
-export interface CreateExpenseInput {
-  groupId: string;
-  title?: string;
-  occurredOn?: string;
-  expenseType?: "itemized" | "single_amount";
-  totalCents: number;
-  serviceFeeBps?: number;
-  fixedFeeCents?: number;
-  payload: unknown;
-  clientId?: string;
-  receiptAccessKey?: string | null;
-}
-
-export async function createExpense(
-  actor: TestUser,
-  input: CreateExpenseInput,
-): Promise<{
-  expenseId: string;
-  versionNo: number;
-  ledgerVersion: number;
-  eventId: number;
-}> {
-  const client = authenticateAs(actor);
-  return callRpc(client, "create_expense", {
-    p_client_id: input.clientId ?? crypto.randomUUID(),
-    p_group_id: input.groupId,
-    p_occurred_on: input.occurredOn ?? new Date().toISOString().slice(0, 10),
-    p_title: input.title ?? "Despesa",
-    p_merchant_name: null,
-    p_expense_type: input.expenseType ?? "single_amount",
-    p_total_cents: input.totalCents,
-    p_service_fee_bps: input.serviceFeeBps ?? 0,
-    p_fixed_fee_cents: input.fixedFeeCents ?? 0,
-    p_chave_acesso: input.receiptAccessKey ?? null,
-    p_payload: input.payload,
-  });
-}
-
-export async function getBalances(
-  groupId: string,
-): Promise<Array<{ kind: string; participant_id: string; net_cents: number }>> {
-  return withPg(async (client) => {
-    const result = await client.query<{
-      kind: string;
-      participant_id: string;
-      net_cents: number;
-    }>(
-      "select kind, participant_id, net_cents::int " +
-        "from public.group_balances where group_id = $1 " +
-        "order by kind, participant_id",
-      [groupId],
-    );
-    return result.rows;
-  });
 }

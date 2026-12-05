@@ -1,13 +1,17 @@
 import { describe, it, expect, beforeAll } from "vitest";
-import { type SupabaseClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { isIntegrationTestReady } from "@/test/integration-setup";
-import { decodeInviteLink, decodeMutationAck } from "@/lib/ledger/decode";
+import { decodeLedgerEvents, decodeInviteLink, decodeInvitePreview, decodeMutationAck } from "@/lib/ledger/decode";
 import { deniedFixtureProbe, invokeFixtureMessage, openFixtureMessage, readFixtureBootstrap, readFixtureMetadata, sendFixtureMessage } from "@/test/chat-fixture";
 import type { Database } from "@/types/database";
-import { createKeyedGroup, expenseFact, lunchExpense, lunchExpenseWithGuest, payment, splitExpense } from "@/test/e2ee-actor-fixtures";
+import type { InvitePreview } from "@/types/ledger";
+import { createKeyedGroup, expenseFact, lunchExpense, lunchExpenseWithGuest, payment, paymentFact, splitExpense } from "@/test/e2ee-actor-fixtures";
 import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
-import { inviteLinkArgs } from "@/test/e2ee-actor";
+import { inviteLinkArgs, type E2eeActor } from "@/test/e2ee-actor";
+import type { AppendNewExpenseInput, AppendSettlementInput } from "@/lib/sync/ledger-write-inputs";
+import { openInviteCapsule } from "@/lib/sync/sealed-group-profile";
 import { prepareActorClaim } from "@/test/e2ee-actor-claim";
+import { fromBase64Url } from "@/lib/e2ee/bytes";
 import {
   createTestUsers,
   authenticateAs,
@@ -22,6 +26,20 @@ import {
   expectRpcError,
   type TestUser,
 } from "@/test/integration-helpers";
+
+interface UserProfile {
+  id: string;
+  handle: string;
+  name: string;
+  avatarUrl: string | null;
+  isBot: boolean;
+}
+
+interface MeProfile extends UserProfile {
+  email: string;
+  onboarded: boolean;
+  notificationPreferences: Record<string, unknown> | null;
+}
 
 interface MutationAck {
   groupId: string;
@@ -73,6 +91,16 @@ async function keyedLink(owner: TestUser, groupId: string, maxUses?: number) {
   return { ...link, linkKey };
 }
 
+async function linkGroupName(groupId: string, linkKey: string, preview: InvitePreview): Promise<string> {
+  if (preview.profilePreview === null) throw new Error("invite preview without profile");
+  const profile = await openInviteCapsule({
+    groupId,
+    linkKey: fromBase64Url(linkKey),
+    wire: preview.profilePreview,
+  });
+  return profile.name;
+}
+
 describe.skipIf(!isIntegrationTestReady)(
   "Phase 1 ledger group RPCs integration tests",
   () => {
@@ -81,22 +109,31 @@ describe.skipIf(!isIntegrationTestReady)(
     let u3: TestUser;
     let u4: TestUser;
     let u5: TestUser;
+    let u6: TestUser;
     let u7: TestUser;
 
     let c1: Client;
     let c2: Client;
     let c3: Client;
+    let c5: Client;
     let c7: Client;
+    let anonClient: Client;
 
     beforeAll(async () => {
       const users = await createTestUsers(7);
-      [u1, u2, u3, u4, u5, , u7] = users;
+      [u1, u2, u3, u4, u5, u6, u7] = users;
 
       c1 = authenticateAs(u1);
       c2 = authenticateAs(u2);
       c3 = authenticateAs(u3);
+      c5 = authenticateAs(u5);
       c7 = authenticateAs(u7);
 
+      anonClient = createClient<Database>(
+        process.env.NEXT_PUBLIC_SUPABASE_URL!,
+        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+        { auth: { persistSession: false, autoRefreshToken: false } },
+      );
     });
 
     describe("group creation, invitation, and membership lifecycle", () => {
@@ -925,5 +962,643 @@ describe.skipIf(!isIntegrationTestReady)(
       });
     });
 
+    describe("invite links lifecycle", () => {
+      it("handles creation, anon preview, outsider join with event, max_uses exhaustion, deactivation by second create, and deactivate_invite_link", async () => {
+        const groupId = await createKeyedGroup({ owner: u1, name: "Link Group", accepted: [u2] });
+        const { token: token1, linkKey } = await keyedLink(u1, groupId, 2);
+        expect(typeof token1).toBe("string");
+        expect(token1.length).toBeGreaterThan(0);
+
+        const preview1 = await rpcDecoded(
+          anonClient,
+          "preview_invite_link",
+          { p_token: token1, p_preview_version: 1 },
+          decodeInvitePreview,
+        );
+        expect(preview1.valid).toBe(true);
+        expect(await linkGroupName(groupId, linkKey, preview1)).toBe("Link Group");
+        expect(preview1.memberCount).toBe(2);
+
+        const join5 = await (await createE2eeActor(u5)).joinViaLink({ token: token1, linkKey });
+        expect(join5.groupId).toBe(groupId);
+        expect(join5.eventId).not.toBeNull();
+
+        const boot5 = await portfolio(c5);
+        const g5 = boot5.groups.find((g) => g.group.id === groupId);
+        expect(g5).toBeDefined();
+        const m5 = g5?.members.find((m) => m.userId === u5.id);
+        expect(m5?.status).toBe("accepted");
+
+        const act5 = await rpcDecoded(c5, "get_ledger_activity", {
+          p_before_id: Number.MAX_SAFE_INTEGER,
+          p_limit: 50,
+        }, decodeLedgerEvents);
+        const joinEvent = act5.find(
+          (e) =>
+            e.groupId === groupId &&
+            e.kind === "member_joined" &&
+            e.subjectUserId === u5.id,
+        );
+        expect(joinEvent).toBeDefined();
+
+        await (await createE2eeActor(u6)).joinViaLink({ token: token1, linkKey });
+
+        const exhaustedPreview = await rpcDecoded(
+          anonClient,
+          "preview_invite_link",
+          { p_token: token1, p_preview_version: 1 },
+          decodeInvitePreview,
+        );
+        expect(exhaustedPreview.valid).toBe(false);
+
+        await expectDenied(() => c7.rpc("join_via_link", { p_token: token1 }), "invalid_link", groupId);
+
+        const group2Id = await createKeyedGroup({ owner: u1, name: "Deactivation Group", accepted: [u2] });
+        const { token: tokenA } = await keyedLink(u1, group2Id);
+
+        const previewAActive = await rpcDecoded(
+          anonClient,
+          "preview_invite_link",
+          { p_token: tokenA, p_preview_version: 1 },
+          decodeInvitePreview,
+        );
+        expect(previewAActive.valid).toBe(true);
+
+        const { token: tokenB } = await keyedLink(u1, group2Id);
+
+        const previewADeactivated = await rpcDecoded(
+          anonClient,
+          "preview_invite_link",
+          { p_token: tokenA, p_preview_version: 1 },
+          decodeInvitePreview,
+        );
+        expect(previewADeactivated.valid).toBe(false);
+
+        await expectDenied(() => c7.rpc("join_via_link", { p_token: tokenA }), "invalid_link", group2Id);
+
+        const previewBActive = await rpcDecoded(
+          anonClient,
+          "preview_invite_link",
+          { p_token: tokenB, p_preview_version: 1 },
+          decodeInvitePreview,
+        );
+        expect(previewBActive.valid).toBe(true);
+
+        const deactAck = await rpc<{ groupId: string }>(
+          c1,
+          "deactivate_invite_link",
+          { p_group_id: group2Id },
+        );
+        expect(deactAck.groupId).toBe(group2Id);
+
+        const previewBDeactivated = await rpcDecoded(
+          anonClient,
+          "preview_invite_link",
+          { p_token: tokenB, p_preview_version: 1 },
+          decodeInvitePreview,
+        );
+        expect(previewBDeactivated.valid).toBe(false);
+      });
+    });
+
+    describe("non-creator invitation authorization", () => {
+      it("lets an accepted non-creator invite an exact @handle whose user accepts and joins visibly", async () => {
+        const [creator, inviter, invitee] = await createTestUsers(3);
+        const cInviter = authenticateAs(inviter);
+        const cInvitee = authenticateAs(invitee);
+
+        const groupId = await createKeyedGroup({ owner: creator, name: "Convite por handle", accepted: [inviter] });
+
+        // Resolve the handle exactly as the app does: lowercased, trimmed,
+        // onboarded profiles only.
+        const resolvedId = await withPg(async (pg) => {
+          const res = await pg.query<{ id: string }>(
+            "SELECT id FROM public.users WHERE handle = lower(trim($1)) AND onboarded",
+            [invitee.handle],
+          );
+          return res.rows[0]?.id;
+        });
+        expect(resolvedId).toBe(invitee.id);
+
+        if (resolvedId === undefined) throw new Error("Invitee handle did not resolve");
+        const inviteAck = await rpcDecoded(cInviter, "invite_member",
+          await inviteArgs(inviter, groupId, resolvedId), decodeMutationAck);
+        expect(inviteAck.groupId).toBe(groupId);
+        expect(inviteAck.eventId).not.toBeNull();
+
+        const bootInvitee = await portfolio(cInvitee);
+        const invitedMember = bootInvitee.groups
+          .find((g) => g.group.id === groupId)
+          ?.members.find((m) => m.userId === invitee.id);
+        expect(invitedMember?.status).toBe("invited");
+        expect(invitedMember?.invitedBy).toBe(inviter.id);
+
+        const acceptAck = await rpcDecoded(cInvitee, "accept_invitation", { p_group_id: groupId }, decodeMutationAck);
+        expect(acceptAck.groupId).toBe(groupId);
+
+        const inviterSnap = await metadata(cInviter, groupId);
+        const joined = inviterSnap.members.find((m) => m.userId === invitee.id);
+        expect(joined?.status).toBe("accepted");
+        expect(typeof joined?.acceptedAt).toBe("string");
+        expect(joined?.invitedBy).toBe(inviter.id);
+      });
+
+      it("lets an accepted non-creator create and deactivate the active invite link", async () => {
+        const [creator, member, joiner] = await createTestUsers(3);
+        const cMember = authenticateAs(member);
+
+        const groupId = await createKeyedGroup({ owner: creator, name: "Link de membro", accepted: [member] });
+        const link = await keyedLink(member, groupId);
+        expect(link.groupId).toBe(groupId);
+        expect(link.token.length).toBeGreaterThan(0);
+
+        const preview = await rpcDecoded(
+          anonClient,
+          "preview_invite_link",
+          { p_token: link.token, p_preview_version: 1 },
+          decodeInvitePreview,
+        );
+        expect(preview.valid).toBe(true);
+        expect(await linkGroupName(groupId, link.linkKey, preview)).toBe("Link de membro");
+
+        const joinAck = await (await createE2eeActor(joiner)).joinViaLink(link);
+        expect(joinAck.groupId).toBe(groupId);
+
+        const deactAck = await rpc<{ groupId: string }>(
+          cMember,
+          "deactivate_invite_link",
+          { p_group_id: groupId },
+        );
+        expect(deactAck.groupId).toBe(groupId);
+
+        const previewAfter = await rpcDecoded(
+          anonClient,
+          "preview_invite_link",
+          { p_token: link.token, p_preview_version: 1 },
+          decodeInvitePreview,
+        );
+        expect(previewAfter.valid).toBe(false);
+      });
+
+      it("denies pending, removed, and outside callers the invitation RPCs", async () => {
+        const [creator, member, pendingUser, removed, outsider] =
+          await createTestUsers(5);
+        const cCreator = authenticateAs(creator);
+        const cPending = authenticateAs(pendingUser);
+        const cRemoved = authenticateAs(removed);
+        const cOutsider = authenticateAs(outsider);
+
+        const { groupId } = await rpcDecoded(cCreator, "create_group",
+          await createGroupArgs(creator, "Autorização de convites", [member.id, pendingUser.id, removed.id]),
+          decodeMutationAck);
+        const link = (await inviteLinkArgs(await createE2eeActor(creator), groupId)).args;
+        const invite = await inviteArgs(creator, groupId, outsider.id);
+        await acceptInvitation(member, groupId);
+        await acceptInvitation(removed, groupId);
+        await rpcDecoded(cCreator, "remove_member", { p_group_id: groupId, p_user_id: removed.id }, decodeMutationAck);
+
+        const snap = await metadata(cCreator, groupId);
+        expect(
+          snap.members.find((m) => m.userId === pendingUser.id)?.status,
+        ).toBe("invited");
+        expect(snap.members.some((m) => m.userId === removed.id)).toBe(false);
+
+        for (const client of [cPending, cRemoved, cOutsider]) {
+          await expectDenied(() => client.rpc("invite_member", invite), "not_a_member", groupId);
+          await expectDenied(() => client.rpc("create_invite_link", link), "not_a_member", groupId);
+          await expectDenied(() => client.rpc("deactivate_invite_link", { p_group_id: groupId }), "not_a_member", groupId);
+        }
+      });
+    });
+
+    describe("user profile update and handle lookup", () => {
+      it("enforces handle uniqueness, length validation, and updates profile correctly", async () => {
+        const client: SupabaseClient = c3;
+        const takenErr = await expectError(
+          client.rpc("update_profile", {
+            p_name: null,
+            p_handle: u1.handle,
+            p_notification_preferences: null,
+          }),
+        );
+        expect(takenErr).toBe("handle_taken");
+
+        const invalidErr = await expectError(
+          client.rpc("update_profile", {
+            p_name: null,
+            p_handle: "ab",
+            p_notification_preferences: null,
+          }),
+        );
+        expect(invalidErr).toBe("invalid_handle");
+
+        const newHandle = `user_${crypto.randomUUID().replace(/-/g, "").slice(0, 10)}`;
+        const newName = "Novo Nome Legal";
+
+        const updatedMe = await rpc<MeProfile>(c3, "update_profile", {
+          p_name: newName,
+          p_handle: newHandle,
+          p_notification_preferences: null,
+        });
+        expect(updatedMe.name).toBe(newName);
+        expect(updatedMe.handle).toBe(newHandle);
+        expect(updatedMe.onboarded).toBe(true);
+
+        const myProfile = await rpc<MeProfile>(c3, "get_my_profile");
+        expect(myProfile.name).toBe(newName);
+        expect(myProfile.handle).toBe(newHandle);
+        expect(myProfile.onboarded).toBe(true);
+
+        const invalidPrefKeyErr = await expectError(
+          client.rpc("update_profile", {
+            p_name: null,
+            p_handle: null,
+            p_notification_preferences: { promotions: false },
+          }),
+        );
+        expect(invalidPrefKeyErr).toBe("invalid_notification_preferences");
+
+        const invalidPrefValueErr = await expectError(
+          client.rpc("update_profile", {
+            p_name: null,
+            p_handle: null,
+            p_notification_preferences: { nudges: "yes" },
+          }),
+        );
+        expect(invalidPrefValueErr).toBe("invalid_notification_preferences");
+
+        const nonObjectErr = await expectError(
+          client.rpc("update_profile", {
+            p_name: null,
+            p_handle: null,
+            p_notification_preferences: [false],
+          }),
+        );
+        expect(nonObjectErr).toBe("invalid_notification_preferences");
+
+        await rpc<MeProfile>(c3, "update_profile", {
+          p_name: null,
+          p_handle: null,
+          p_notification_preferences: { messages: false },
+        });
+        const afterNudges = await rpc<MeProfile>(c3, "update_profile", {
+          p_name: null,
+          p_handle: null,
+          p_notification_preferences: { nudges: false },
+        });
+        expect(afterNudges.notificationPreferences).toMatchObject({
+          messages: false,
+          nudges: false,
+        });
+
+        const afterReEnable = await rpc<MeProfile>(c3, "update_profile", {
+          p_name: null,
+          p_handle: null,
+          p_notification_preferences: { messages: true },
+        });
+        expect(afterReEnable.notificationPreferences).toMatchObject({
+          messages: true,
+          nudges: false,
+        });
+      });
+      // Since 20260913010070 the lookup boundary is route-only: direct RPC
+      // execution is denied for every browser role. The profile semantics
+      // that used to be asserted here (found user, missing handle, the
+      // un-onboarded privacy filter) live at the route level now
+      // (src/app/api/users/lookup/route.integration.test.ts).
+      it("denies direct authenticated RPC lookups after the service-role cutover", async () => {
+        const err = await expectRpcError(
+          c1.rpc("lookup_user_by_handle", { p_handle: "any_handle_at_all" }),
+        );
+        expect(err).toMatch(/permission denied/i);
+      });
+
+      it("denies anonymous REST lookups", async () => {
+        const err = await expectRpcError(
+          anonClient.rpc("lookup_user_by_handle", { p_handle: "any_handle_at_all" }),
+        );
+        expect(err).toMatch(/permission denied/i);
+      });
+    });
+
+    describe("group_member_exclusions and member_excluded enforcement", () => {
+      it("remove_member writes/updates exclusion row, invite by other member fails, creator re-invite clears it", async () => {
+        const [creator, member, other] = await createTestUsers(3);
+        const cCreator = authenticateAs(creator);
+        const cMember = authenticateAs(member);
+        const cOther = authenticateAs(other);
+
+        const groupId = await createKeyedGroup({ owner: creator, name: "Exclusion Test Group", accepted: [member, other] });
+
+        // Creator removes member
+        const removeAck = await rpc<MutationAck>(cCreator, "remove_member", {
+          p_group_id: groupId,
+          p_user_id: member.id,
+        });
+        expect(removeAck.groupId).toBe(groupId);
+
+        // Assert exclusion row in DB
+        const exclusion = await withPg(async (pg) => {
+          const res = await pg.query<{ excluded_by: string; excluded_at: string }>(
+            "SELECT excluded_by, excluded_at FROM public.group_member_exclusions WHERE group_id = $1 AND user_id = $2",
+            [groupId, member.id],
+          );
+          return res.rows[0];
+        });
+        expect(exclusion).toBeDefined();
+        expect(exclusion?.excluded_by).toBe(creator.id);
+
+        const otherInvite = await inviteArgs(other, groupId, member.id);
+        await expectDenied(() => cOther.rpc("invite_member", otherInvite), "member_excluded", groupId);
+        await expectDenied(() => cMember.rpc("accept_invitation", { p_group_id: groupId }), "member_excluded", groupId);
+
+        await (await createE2eeActor(creator)).rotate(groupId);
+        const link = await keyedLink(creator, groupId);
+        await expectDenied(() => cMember.rpc("join_via_link", { p_token: link.token }), "member_excluded", groupId);
+
+        const creatorInviteAck = await rpcDecoded(cCreator, "invite_member",
+          await inviteArgs(creator, groupId, member.id), decodeMutationAck);
+        expect(creatorInviteAck.groupId).toBe(groupId);
+
+        const exclusionAfter = await withPg(async (pg) => {
+          const res = await pg.query(
+            "SELECT 1 FROM public.group_member_exclusions WHERE group_id = $1 AND user_id = $2",
+            [groupId, member.id],
+          );
+          return res.rowCount;
+        });
+        expect(exclusionAfter).toBe(0);
+
+        // Member can now accept
+        const acceptAck = await rpc<MutationAck>(cMember, "accept_invitation", {
+          p_group_id: groupId,
+        });
+        expect(acceptAck.groupId).toBe(groupId);
+      });
+
+      it("leave_group and decline_invitation never write exclusion", async () => {
+        const [creator, member, invitee] = await createTestUsers(3);
+        const cCreator = authenticateAs(creator);
+        const cMember = authenticateAs(member);
+        const cInvitee = authenticateAs(invitee);
+
+        const groupId = await createKeyedGroup({ owner: creator, name: "Leave Group Exclusion", accepted: [member] });
+
+        // Member leaves voluntarily
+        await rpc(cMember, "leave_group", { p_group_id: groupId });
+        const leaverExclusion = await withPg(async (pg) => {
+          const res = await pg.query(
+            "SELECT 1 FROM public.group_member_exclusions WHERE group_id = $1 AND user_id = $2",
+            [groupId, member.id],
+          );
+          return res.rowCount;
+        });
+        expect(leaverExclusion).toBe(0);
+
+        // Invitee declines
+        await rpcDecoded(cCreator, "invite_member", await inviteArgs(creator, groupId, invitee.id), decodeMutationAck);
+        await rpc(cInvitee, "decline_invitation", { p_group_id: groupId });
+        const declinerExclusion = await withPg(async (pg) => {
+          const res = await pg.query(
+            "SELECT 1 FROM public.group_member_exclusions WHERE group_id = $1 AND user_id = $2",
+            [groupId, invitee.id],
+          );
+          return res.rowCount;
+        });
+        expect(declinerExclusion).toBe(0);
+      });
+
+      it("get_or_create_dm rejects if exclusion exists on the DM group", async () => {
+        const [alice, bob] = await createTestUsers(2);
+        const cAlice = authenticateAs(alice);
+
+        const args = await dmArgs(alice, bob.id);
+        const dm = await rpcDecoded(cAlice, "get_or_create_dm", args, decodeMutationAck);
+        expect(dm.groupId).toBeDefined();
+
+        // Seed an exclusion on this DM
+        await withPg(async (pg) => {
+          await pg.query(
+            "INSERT INTO public.group_member_exclusions (group_id, user_id, excluded_by) VALUES ($1, $2, $3)",
+            [dm.groupId, bob.id, alice.id],
+          );
+        });
+
+        // Reusing or calling get_or_create_dm now fails with member_excluded
+        await expectDenied(() => cAlice.rpc("get_or_create_dm", args), "member_excluded", dm.groupId);
+      });
+    });
+
+    describe("expenses with a pending invitee", () => {
+      it("splits with an invited member but refuses to settle with them", async () => {
+        const [creator, invitee] = await createTestUsers(2);
+        const groupId = await createKeyedGroup({
+          owner: creator,
+          accepted: [],
+          invited: [invitee],
+          name: "Pendente",
+        });
+        const creatorActor = await createE2eeActor(creator);
+
+        const expense = splitExpense(groupId, [creator.id, invitee.id], [2500, 2500]);
+        await creatorActor.createExpense(expense);
+
+        const projection = await expectActorsAgree([creatorActor], groupId, [expenseFact(expense)]);
+        expect(Object.fromEntries(projection.balances.map((row) => [row.participantId, row.netCents]))).toEqual({
+          [creator.id]: 2500,
+          [invitee.id]: -2500,
+        });
+
+        await expect(
+          creatorActor.recordSettlement(
+            payment({ groupId, fromId: invitee.id, toUserId: creator.id, amountCents: 2500 }),
+          ),
+        ).rejects.toMatchObject({ code: "counterparty_not_member" });
+      });
+
+      it("keeps the decliner's bill active with their share and the others untouched", async () => {
+        const [creator, invitee, other] = await createTestUsers(3);
+        const groupId = await createKeyedGroup({
+          owner: creator,
+          accepted: [other],
+          invited: [invitee],
+          name: "Recusa",
+        });
+        const creatorActor = await createE2eeActor(creator);
+        const otherActor = await createE2eeActor(other);
+
+        const withInvitee = splitExpense(groupId, [creator.id, invitee.id], [2000, 2000]);
+        const withoutInvitee = splitExpense(groupId, [creator.id, other.id], [3000, 3000]);
+        await creatorActor.createExpense(withInvitee);
+        await creatorActor.createExpense(withoutInvitee);
+
+        await rpc(authenticateAs(invitee), "decline_invitation", { p_group_id: groupId });
+
+        const projection = await expectActorsAgree([creatorActor, otherActor], groupId);
+        expect(projection.expenses.find((row) => row.expenseId === withInvitee.expenseId)).toMatchObject({
+          lifecycle: "active",
+          versionNo: 1,
+        });
+        expect(projection.expenses.find((row) => row.expenseId === withoutInvitee.expenseId)).toMatchObject({
+          lifecycle: "active",
+          versionNo: 1,
+        });
+        expect(Object.fromEntries(projection.balances.map((row) => [row.participantId, row.netCents]))).toEqual({
+          [creator.id]: 5000,
+          [other.id]: -3000,
+          [invitee.id]: -2000,
+        });
+        expect(projection.balances.some((row) => row.kind === "guest")).toBe(false);
+        expect(
+          projection.expenses
+            .find((row) => row.expenseId === withInvitee.expenseId)
+            ?.shares.find((share) => share.kind === "user" && share.id === creator.id)?.shareCents,
+        ).toBe(2000);
+      });
+    });
+
+    describe("former-member balance guard", () => {
+      let creator: TestUser;
+      let member: TestUser;
+      let third: TestUser;
+      let clientCreator: SupabaseClient;
+      let clientMember: SupabaseClient;
+      let groupId: string;
+      let creatorActor: E2eeActor;
+      let memberActor: E2eeActor;
+      let sharedExpense: AppendNewExpenseInput;
+      let soloExpense: AppendNewExpenseInput;
+      let settlement: AppendSettlementInput;
+
+      beforeAll(async () => {
+        [creator, member, third] = await createTestUsers(3);
+        clientCreator = authenticateAs(creator);
+        clientMember = authenticateAs(member);
+        creatorActor = await createE2eeActor(creator);
+        memberActor = await createE2eeActor(member);
+      });
+
+      it("refuses to delete a bill that would move a removed member from zero to owed", async () => {
+        groupId = await createKeyedGroup({ owner: creator, accepted: [member, third], name: "Guarda" });
+        sharedExpense = splitExpense(groupId, [creator.id, member.id], [5000, 5000]);
+        await creatorActor.createExpense(sharedExpense);
+
+        settlement = payment({ groupId, fromId: member.id, toUserId: creator.id, amountCents: 5000 });
+        await memberActor.recordSettlement(settlement);
+        await expectActorsAgree([creatorActor, memberActor], groupId, [expenseFact(sharedExpense), paymentFact(settlement)]);
+
+        await rpc<MutationAck>(clientCreator, "remove_member", {
+          p_group_id: groupId,
+          p_user_id: member.id,
+        });
+        await creatorActor.rotate(groupId);
+
+        await expect(creatorActor.deleteExpense({ expenseId: sharedExpense.expenseId, groupId })).rejects.toMatchObject({
+          code: "former_member_balance",
+        });
+
+        await expectActorsAgree([creatorActor], groupId, [expenseFact(sharedExpense), paymentFact(settlement)]);
+      });
+
+      it("still accepts edits that leave the removed member's balance unchanged", async () => {
+        const occurredOn = new Date().toISOString().slice(0, 10);
+        await creatorActor.editExpense({
+          expenseId: sharedExpense.expenseId,
+          groupId,
+          expectedVersionNo: 1,
+          header: { ...sharedExpense.header, title: "Churrasco renomeado", occurredOn },
+          payload: sharedExpense.payload,
+        });
+
+        soloExpense = splitExpense(groupId, [creator.id, third.id], [1000, 1000]);
+        await creatorActor.createExpense(soloExpense);
+        await creatorActor.editExpense({
+          expenseId: soloExpense.expenseId,
+          groupId,
+          expectedVersionNo: 1,
+          header: { ...soloExpense.header, title: "Com o terceiro renomeado", occurredOn },
+          payload: soloExpense.payload,
+        });
+
+        const projection = await expectActorsAgree([creatorActor], groupId, [
+          expenseFact(sharedExpense, { versionNo: 2, status: "active" }),
+          paymentFact(settlement),
+          expenseFact(soloExpense, { versionNo: 2, status: "active" }),
+        ]);
+        expect(Object.fromEntries(projection.balances.map((row) => [row.participantId, row.netCents]))).toEqual({
+          [creator.id]: 1000,
+          [third.id]: -1000,
+        });
+      });
+
+      it("unblocks the group by reinviting, deleting, voiding, and archiving", async () => {
+        await rpc<MutationAck>(clientCreator, "invite_member", await inviteArgs(creator, groupId, member.id));
+        await acceptInvitation(member, groupId);
+
+        await creatorActor.deleteExpense({ expenseId: sharedExpense.expenseId, groupId });
+        await creatorActor.deleteExpense({ expenseId: soloExpense.expenseId, groupId });
+        await creatorActor.voidSettlement({ groupId, settlementId: settlement.settlementId });
+        await expectActorsAgree([creatorActor], groupId, []);
+
+        await rpc<MutationAck>(clientMember, "leave_group", { p_group_id: groupId });
+        const ack = await rpc<{ groupId: string; archivedAt: string | null }>(
+          clientCreator,
+          "archive_group",
+          { p_group_id: groupId },
+        );
+        expect(ack.groupId).toBe(groupId);
+        expect(ack.archivedAt).toBeTruthy();
+      });
+
+      it("refuses restoring a bill that names a former member and keeps the frozen balance", async () => {
+        const stuckGroupId = await createKeyedGroup({ owner: creator, accepted: [member], name: "Conta antiga" });
+        const owed = splitExpense(stuckGroupId, [creator.id, member.id], [1143, 1143]);
+        await creatorActor.createExpense(owed);
+        const split = splitExpense(stuckGroupId, [creator.id, member.id], [1143, 1143]);
+        const paidByMember = { ...split, payload: { ...split.payload, payers: [{ participantIndex: 1, amountCents: 2286 }] } };
+        await creatorActor.createExpense(paidByMember);
+        await creatorActor.deleteExpense({ expenseId: paidByMember.expenseId, groupId: stuckGroupId });
+
+        await rpc<MutationAck>(clientCreator, "remove_member", { p_group_id: stuckGroupId, p_user_id: member.id });
+        await creatorActor.rotate(stuckGroupId);
+        await expectActorsAgree([creatorActor], stuckGroupId, [expenseFact(owed)]);
+
+        await expect(creatorActor.restoreExpense({ expenseId: paidByMember.expenseId, groupId: stuckGroupId }))
+          .rejects.toMatchObject({ code: "participant_not_member" });
+        await expectActorsAgree([creatorActor], stuckGroupId, [expenseFact(owed)]);
+      });
+
+      it("keeps a reinvited former member's decline a pure membership fact", async () => {
+        const declineGroupId = await createKeyedGroup({ owner: creator, accepted: [member], name: "Recusa" });
+        const bill = splitExpense(declineGroupId, [creator.id, member.id], [3000, 3000]);
+        await creatorActor.createExpense(bill);
+        const declineSettlement = payment({ groupId: declineGroupId, fromId: member.id, toUserId: creator.id, amountCents: 3000 });
+        await memberActor.recordSettlement(declineSettlement);
+        await rpc<MutationAck>(clientMember, "leave_group", { p_group_id: declineGroupId });
+        await rpc<MutationAck>(clientCreator, "invite_member", await inviteArgs(creator, declineGroupId, member.id));
+
+        const outsiderErr = await expectError(
+          authenticateAs(third).rpc("decline_invitation", { p_group_id: declineGroupId }),
+        );
+        expect(outsiderErr).toBe("not_invited");
+        const acceptedErr = await expectError(
+          clientCreator.rpc("decline_invitation", { p_group_id: declineGroupId }),
+        );
+        expect(acceptedErr).toBe("not_invited");
+
+        const ack = await rpc<MutationAck>(clientMember, "decline_invitation", { p_group_id: declineGroupId });
+        expect(ack.groupId).toBe(declineGroupId);
+
+        const { rows } = await withPg((pg) =>
+          pg.query<{ member_status: string | null; departures: number }>(
+            "select (select status::text from public.group_members where group_id = $1 and user_id = $2) as member_status, " +
+              "(select count(*)::int from public.group_member_departures where group_id = $1 and user_id = $2) as departures",
+            [declineGroupId, member.id],
+          ),
+        );
+        expect(rows[0]).toEqual({ member_status: null, departures: 1 });
+        await expectActorsAgree([creatorActor], declineGroupId, [expenseFact(bill), paymentFact(declineSettlement)]);
+      });
+    });
   },
 );
