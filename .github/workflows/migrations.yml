@@ -215,7 +215,7 @@ jobs:
         if: steps.endpoints.outputs.verified == 'true'
         run: npm run test:integration
         env:
-          PIX_ENCRYPTION_KEY: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+          SERVER_SECRET_KEYS: '{"active":"k1","keys":{"k1":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}}'
           RATE_LIMIT_DISABLED: "0"
           INTEGRATION_STRICT: "1"
 

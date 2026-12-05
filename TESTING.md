@@ -17,18 +17,18 @@ npm run test:watch      # watch mode
 
 ## Integration Tests
 
-Test the ledger RPC layer against a real local Supabase instance. Verify membership checks, optimistic concurrency, balance recomputation, and constraint enforcement. The suites live next to the code they exercise, in `src/lib/ledger/`: `rpc-read`, `rpc-expense`, `rpc-settlement`, `rpc-group`, `rpc-guest`, `rpc-nudge`, and `transfers` (SQL↔TypeScript parity for `group_transfers`/`transfersFromBalances` over 200 random ledgers) — 131 tests in total. SQL behavior is covered entirely by these TypeScript suites.
+Test the signed ledger RPC layer against a real local Supabase instance. Verify membership and epoch authorization, optimistic concurrency, signature and sequence enforcement, and the verified per-viewer fold. The suites live next to the code they exercise, in `src/lib/ledger/` (80+ suites): `rpc-read`, `rpc-expense`, `rpc-settlement`, `rpc-group`, `rpc-guest`, `rpc-nudge`, `transfers` (the device transfer kernel over signed ledgers), `model`, and `ledger-simulation`. SQL behavior is covered entirely by these TypeScript suites.
 
 ```bash
 supabase db reset --local
 npm run test:integration
 ```
 
-**What to test here:** RPC behavior (`create_expense`, `edit_expense` and its `stale_version` guard, `delete_expense`/`restore_expense`, `record_settlement`, `group_transfers`, `send_nudge`, `claim_guest`), `recompute_group_balances` correctness after each mutation, zero-policy RLS (tables reject direct access from `anon`/`authenticated`), realtime authorization, and constraint enforcement.
+**What to test here:** RPC behavior (`append_expense_version` and its `stale_version` guard, `append_settlement`/`append_settlement_void`, `send_nudge`, the ledger guest routes), keyring/epoch authorization, the verified fold after each append (cent-exact, per viewer), zero-policy RLS (tables reject direct access from `anon`/`authenticated`), realtime authorization, and constraint enforcement.
 
 **What NOT to test here:** UI rendering, browser navigation, multi-step user journeys.
 
-Suites use `src/test/integration-helpers.ts` — `createTestUser`, `createTestUsers`, `authenticateAs`, `createGroup`, `createGroupWithMembers`, `createExpense`, plus `withPg` for direct `pg` setup (seeding balances, asserting rows) and `expectRpcError` for error-code assertions. Wrap suites in `describe.skipIf(!isIntegrationTestReady)` so they skip when env vars are absent.
+Suites use `src/test/integration-helpers.ts` — `createTestUser`, `createTestUsers`, `authenticateAs`, the keyed actor helpers (`createE2eeActor` plus the args builders), `withPg` for direct `pg` setup (asserting row presence, never amounts) and `expectRpcError` for error-code assertions. Signed fixtures — keyed groups, expense versions, payments — come from `src/test/e2ee-actor-fixtures.ts`. Wrap suites in `describe.skipIf(!isIntegrationTestReady)` so they skip when env vars are absent.
 
 ### Migration verification
 
@@ -88,7 +88,8 @@ Native iOS parity stays a future macOS/Xcode task. Browser CI is not evidence fo
 ```
 e2e/
 ├── fixtures.ts              # Custom Playwright fixtures (adminClient, seed, loginAs)
-├── seed-helper.ts           # SeedHelper class — creates users, groups, expenses via admin API
+├── seed-helper.ts           # SeedHelper class — creates users and groups via admin API; money is appended as signed facts by each user's actor
+├── encrypted-seed-ledger.ts # SeedHelper's ledger: one test actor per seeded user writes signed facts
 ├── auth.setup.ts            # Session setup for legacy flow tests (not used by synthetic)
 ├── flows/                   # Legacy flow tests (shared alice/bob/carol sessions)
 └── synthetic/               # Synthetic tests (self-contained, isolated data)
@@ -124,18 +125,24 @@ test("user can see their group", async ({ page, seed, loginAs }) => {
 | Fixture | Description |
 |---------|-------------|
 | `adminClient` | Supabase client with service role key. Bypasses RLS for test setup. |
-| `seed` | `SeedHelper` instance. Create users, groups, expenses. Auto-cleans up after test. |
-| `loginAs(user)` | Authenticate the browser by setting Supabase session cookies directly from the seeded user's tokens. |
+| `seed` | `SeedHelper` instance. Create users, groups, expenses. Money is written as signed facts by each user's test actor, and Pix is sealed via `put_my_pix`/`put_group_pix`. Auto-cleans up after test. |
+| `loginAs(user)` | Authenticate the browser by setting Supabase session cookies directly from the seeded user's tokens, then install the user's account keys in the browser keystore. |
+
+Playwright traces record every call's arguments and every network response, and CI uploads them as artifacts. Key material must never reach the browser as a call argument (`page.evaluate`, `addInitScript`) or a mocked response (`route.fulfill`); the fixtures hand the account bundle over as a page binding's return value, which traces do not record.
 
 ### SeedHelper methods
 
 | Method | Description |
 |--------|-------------|
-| `createUser(options)` | Create an auth user + profile. Returns `SeededUser` with tokens. |
+| `createUser(options)` | Create an auth user + profile. Returns `SeededUser` with tokens and the account-key bundle the browser keystore installs. `pixKey` seals a Pix key in the user's vault. |
 | `createUsers(count, baseOptions)` | Create multiple users in parallel. |
 | `createGroup(creatorId, memberIds, name)` | Create group with all members accepted. |
-| `createExpense(groupId, creatorId, participantIds, options)` | Create an active expense (updates balances). |
-| `createExpenseWithSettlements(...)` | Create an expense and record one settlement per payable edge (balances clear). |
+| `createExpense(groupId, creatorId, participantIds, options)` | Create an active expense (the actor appends signed version 1). |
+| `createExpenseWithSettlements(...)` | Create an expense and record one settlement per payable edge (nets clear in the fold). |
+| `getExpense(actorId, expenseId)` | Read one expense as that user. |
+| `getBalances(actorId, groupId)` / `getSettlement(actorId, groupId, settlementId)` | Read money as that user. Assert money here; read service-role tables only for ids and row counts. |
+| `recordPayment`, `voidPayment`, `editExpense` | Write a payment, undo it, or edit an expense as that user. |
+| `ledgerProjection(actorId, groupId)` | The user's verified fold. |
 | `authenticateAs(userId)` | Generate a fresh session for RPC calls. |
 | `cleanup()` | Delete all tracked entities in dependency order. Called automatically. |
 
@@ -174,10 +181,9 @@ test("bob sees alice's expense", async ({ page, seed, loginAs, browser }) => {
 
 The `seed` fixture calls `cleanup()` after every test, even if the test fails. Cleanup deletes entities in reverse dependency order:
 
-1. Settlements
-2. Expense child rows (payers, shares, items) → balances → expenses
-3. Group members → groups
-4. Public users → auth users
+1. Groups (one delete cascades ledger facts, members, rooms, credentials and the keyring)
+2. Public users
+3. Auth users
 
 This prevents data accumulation across test runs. If a test is interrupted (e.g., process killed), orphaned data may remain — run `supabase db reset` to restore a clean state.
 
@@ -394,7 +400,7 @@ Tests that Gemini receipt OCR output is treated strictly as an untrusted draft r
   - Validation & Deadline: `src/lib/process-receipt-scan.ts` (`assertReconciledReceipt`)
   - Review Screen: `src/components/bill/scanned-items-review.tsx` (`ScannedItemsReview`)
   - Item Row Editor: `src/components/bill/receipt/receipt-item-row.tsx` (`ReceiptItemRow`)
-  - Persistence Boundary: `src/app/app/bill/new/use-wizard-submit.ts`, `src/lib/ledger/rpc-expense.ts` (`createExpense`)
+  - Persistence Boundary: `src/app/app/bill/new/use-wizard-submit.ts`, `src/lib/sync/new-expense-group.ts` (`createFirstGroupExpense`), `src/lib/sync/ledger-write.ts` (`appendNewExpense`)
 - **Prerequisites**:
   - Printed or digital receipt image containing multiple line items, subtotal, and optional service fee.
   - Valid `GEMINI_API_KEY`.
@@ -415,12 +421,12 @@ Tests that Gemini receipt OCR output is treated strictly as an untrusted draft r
      - Tap **"Adicionar item"** to append a new item with name and price.
      - Modify service fee percentage (e.g., from 10% to 0% or 15%); verify fee recalculation.
   5. **Inspect Persistence Boundary**:
-     - Check network traffic and database state: confirm that **zero** rows have been inserted into `expenses`, `expense_versions`, or `expense_splits`. The OCR output exists purely in client memory.
+     - Check network traffic and database state: confirm that **zero** rows have been inserted into `ledger_expenses` or `ledger_expense_versions`. The OCR output exists purely in client memory.
   6. Tap **"Avançar"**:
      - Verify transition to participant split assignment (`ItemizedBillForm`).
      - Assign items to group members.
   7. Tap **"Criar despesa"** (or "Salvar"):
-     - Verify `createExpense` RPC executes, committing the validated, human-reviewed expense to the database.
+     - Verify the signed append executes (`append_expense_version`), committing the validated, human-reviewed expense to the database.
 - **Expected Observable Outcomes**:
   - OCR candidate data is completely editable before commitment.
   - Generative non-determinism does not break processing; arithmetic reconciliation is enforced.
@@ -483,7 +489,7 @@ All test layers need these (set by `./scripts/dev-setup.sh` or `supabase start`)
 | `NEXT_PUBLIC_SUPABASE_URL` | Integration, Synthetic |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Integration, Synthetic |
 | `SUPABASE_SERVICE_ROLE_KEY` | Integration, Synthetic |
-| `PIX_ENCRYPTION_KEY` | Integration |
+| `SERVER_SECRET_KEYS` | Integration |
 | `SUPABASE_DB_URL` | Integration (test-runner Postgres credential for the direct `pg` connections used by `withPg` and by test-data cleanup; not an application environment setting) |
 | `RATE_LIMIT_DISABLED` | Integration (set to `0` in CI; the limiter wrapper's non-production Vitest-only bypass reads this, but a suite-wide `1` would make rate-limit enforcement tests false-green) |
 | `E2E_BASE_URL` | Synthetic (defaults to `http://localhost:3000`) |

@@ -1,7 +1,7 @@
-// Tests for scripts/verify-migrations.mjs: the pure logic and the CLI compare
-// and replacement-guard modes. Nothing here starts containers or touches the
-// network; the fresh and replacement database builds run only in CI
-// against real Supabase projects.
+// Tests for scripts/verify-migrations.mjs: the pure logic and the CLI
+// compare and replacement-guard modes. Nothing here starts containers or
+// touches the network; the fresh and replacement database builds run only
+// in CI against real Supabase projects.
 
 import { strict as assert } from "node:assert";
 import { execFileSync, spawnSync } from "node:child_process";
@@ -417,27 +417,6 @@ test("the CLI compare mode exits 1 and names the differing identity", () => {
   }
 });
 
-test("the CLI compare mode exits 1 when the recorded server majors differ", () => {
-  const dir = mkdtempSync(join(tmpdir(), "verify-migrations-cli-"));
-  try {
-    const entries = [{ kind: "schema", identity: "public", definition: "public" }];
-    const expectedPath = join(dir, "expected.json");
-    const actualPath = join(dir, "actual.json");
-    writeFileSync(expectedPath, `${JSON.stringify({ postgresMajor: 15, entries }, null, 2)}\n`);
-    writeFileSync(actualPath, `${JSON.stringify({ postgresMajor: 16, entries }, null, 2)}\n`);
-    const result = spawnSync(
-      process.execPath,
-      [SCRIPT, "compare", "--expected", expectedPath, "--actual", actualPath],
-      { encoding: "utf8" },
-    );
-    assert.equal(result.status, 1);
-    const output = `${result.stdout}${result.stderr}`;
-    assert.match(output, /::error::postgresMajor: expected 15 actual 16/);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
 test("the CLI replacement mode exits 0 for an append-only head", () => {
   const repo = initRepo();
   try {
@@ -544,6 +523,27 @@ test("the CLI fresh mode needs no reset manifest to reach the replay stage", () 
     }
   } finally {
     repo.dispose();
+  }
+});
+
+test("the CLI compare mode exits 1 when the recorded server majors differ", () => {
+  const dir = mkdtempSync(join(tmpdir(), "verify-migrations-cli-"));
+  try {
+    const entries = [{ kind: "schema", identity: "public", definition: "public" }];
+    const expectedPath = join(dir, "expected.json");
+    const actualPath = join(dir, "actual.json");
+    writeFileSync(expectedPath, `${JSON.stringify({ postgresMajor: 15, entries }, null, 2)}\n`);
+    writeFileSync(actualPath, `${JSON.stringify({ postgresMajor: 16, entries }, null, 2)}\n`);
+    const result = spawnSync(
+      process.execPath,
+      [SCRIPT, "compare", "--expected", expectedPath, "--actual", actualPath],
+      { encoding: "utf8" },
+    );
+    assert.equal(result.status, 1);
+    const output = `${result.stdout}${result.stderr}`;
+    assert.match(output, /::error::postgresMajor: expected 15 actual 16/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });
 
