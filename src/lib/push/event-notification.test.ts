@@ -26,6 +26,9 @@ function event(overrides: Partial<GroupEventRow> = {}): GroupEventRow {
     payload: {},
     created_at: "2026-09-06T12:00:00Z",
     notified_at: null,
+    ledger_expense_id: null,
+    ledger_seq: null,
+    ledger_settlement_id: null,
   };
   return { ...row, ...overrides };
 }
