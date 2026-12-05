@@ -423,7 +423,7 @@ interface VendorChargeBase {
 }
 
 export interface OpenVendorCharge extends VendorChargeBase {
-  locked: false;
+  locked?: false;
   amountCents: number;
   description: string | null;
 }
@@ -433,15 +433,7 @@ export interface LockedVendorCharge extends VendorChargeBase {
   locked: true;
 }
 
-export interface VendorCharge {
-  id: string;
-  userId: string;
-  amountCents: number;
-  description: string | null;
-  status: VendorChargeStatus;
-  createdAt: string;
-  confirmedAt: string | null;
-}
+export type VendorCharge = OpenVendorCharge | LockedVendorCharge;
 
 export interface InviteLink {
   groupId: string;
@@ -502,7 +494,7 @@ export interface ChargePage {
   total: number;
   receivedCount: number;
   /** Sum of today's received charges in Sao Paulo local time. */
-  receivedTodayCents: number;
+  receivedTodayCents?: number;
 }
 
 /** Envelope returned by every cursored expense history read. */

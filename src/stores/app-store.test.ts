@@ -1045,6 +1045,7 @@ describe("vendor charges", () => {
   const charge1: VendorCharge = {
     id: "vc-1",
     userId: "user-1",
+    locked: false,
     amountCents: 1500,
     description: "Taxa de entrega",
     status: "pending",
@@ -1055,6 +1056,7 @@ describe("vendor charges", () => {
   const charge2: VendorCharge = {
     id: "vc-2",
     userId: "user-1",
+    locked: false,
     amountCents: 3200,
     description: "Lanche",
     status: "received",
@@ -1068,7 +1070,6 @@ describe("vendor charges", () => {
     complete: true,
     total: charges.length,
     receivedCount: charges.filter((c) => c.status === "received").length,
-    receivedTodayCents: 0,
     ...overrides,
   });
 
@@ -1087,7 +1088,8 @@ describe("vendor charges", () => {
   it("takes totals and today's sum from the server envelope", () => {
     useAppStore
       .getState()
-      .applyChargePage(chargePage([charge1], { total: 87, receivedCount: 40, receivedTodayCents: 5_000_000_000 }), true);
+      .applyChargePage(chargePage([charge1], { total: 87, receivedCount: 40 }), true);
+    useAppStore.getState().setReceivedTodayCents(5_000_000_000);
 
     const summary = useAppStore.getState().chargeSummary;
     expect(summary.total).toBe(87);
@@ -1210,6 +1212,7 @@ describe("app-store persistence", () => {
   const vendorRow = {
     id: "vc-1",
     userId: me.id,
+    locked: false,
     amountCents: 1500,
     description: "Entrega",
     status: "pending",

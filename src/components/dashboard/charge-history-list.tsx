@@ -1,7 +1,7 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { ArrowLeft, CheckCircle2, Clock, Zap } from "lucide-react";
+import { ArrowLeft, CheckCircle2, Clock, LockKeyhole, Zap } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { Money } from "@/components/shared/money";
@@ -15,6 +15,7 @@ import { LedgerError, ledgerErrorMessage } from "@/lib/sync/errors";
 import { SyncErrorState } from "@/components/shared/sync-error-state";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/shared/skeleton";
+import { SectionCard } from "@/components/ui/section-card";
 import { CHARGES_READ_KEY, IDLE_READ, useAppStore } from "@/stores/app-store";
 
 function formatRelativeTime(dateStr: string): string {
@@ -90,13 +91,15 @@ export function ChargeHistoryList({ embedded = false }: ChargeHistoryListProps =
     }
   }, [loadingMore]);
 
-  // Totals come from the server: summing the loaded page would undercount and
-  // a local midnight would use the device's timezone instead of Sao Paulo's.
-  const total = summary.receivedTodayCents ?? 0;
-  const receivedCount = summary.receivedCount ?? 0;
+  // The total sums the whole Sao Paulo day on this device: summing the loaded page would
+  // undercount, and a local midnight would use the device's timezone instead of Sao Paulo's.
+  const receivedToday = summary.receivedTodayCents;
+  const receivedCount =
+    summary.receivedCount ?? charges.filter((charge) => charge.status === "received").length;
   const chargeCount = summary.total ?? charges.length;
+  const isReading = read.status === "idle" || read.status === "loading";
   const isInitialLoad =
-    charges.length === 0 && summary.total === null && !summary.complete && (read.status === "idle" || read.status === "loading");
+    charges.length === 0 && summary.total === null && !summary.complete && isReading;
   return (
     <div className={embedded ? "mt-5" : "mx-auto max-w-lg px-4 py-6"}>
       {!embedded && (
@@ -111,11 +114,18 @@ export function ChargeHistoryList({ embedded = false }: ChargeHistoryListProps =
         </div>
       )}
 
-      {!isInitialLoad && total > 0 && (
-        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="mt-4">
-          <AmountHeroCard label="Recebido hoje" cents={total} tone="positive" />
-        </motion.div>
-      )}
+      <div role="status">
+        {receivedToday === null && !isReading ? (
+          <SectionCard className="mt-4 p-5">
+            <p className="text-sm font-semibold text-muted-foreground">Recebido hoje</p>
+            <p className="mt-2 text-lg font-bold leading-tight">Total indisponível</p>
+          </SectionCard>
+        ) : !isInitialLoad && (receivedToday === null || receivedToday > 0) ? (
+          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="mt-4">
+            <AmountHeroCard label="Recebido hoje" cents={receivedToday} tone="positive" />
+          </motion.div>
+        ) : null}
+      </div>
 
       {isInitialLoad ? (
         <ChargeHistorySkeleton />
@@ -145,24 +155,36 @@ export function ChargeHistoryList({ embedded = false }: ChargeHistoryListProps =
                 className="flex items-center gap-3 rounded-xl border bg-card p-3"
               >
                 <div
-                  className={`flex h-9 w-9 items-center justify-center rounded-full ${
-                    charge.status === "received"
+                  aria-hidden="true"
+                  className={`flex size-9 shrink-0 items-center justify-center rounded-full ${
+                    !charge.locked && charge.status === "received"
                       ? "bg-success/10 text-success"
                       : "bg-muted text-muted-foreground"
                   }`}
                 >
-                  {charge.status === "received" ? (
-                    <CheckCircle2 className="h-4.5 w-4.5" />
+                  {charge.locked ? (
+                    <LockKeyhole className="size-4.5" />
+                  ) : charge.status === "received" ? (
+                    <CheckCircle2 className="size-4.5" />
                   ) : (
-                    <Clock className="h-4.5 w-4.5" />
+                    <Clock className="size-4.5" />
                   )}
                 </div>
                 <div className="flex-1 min-w-0">
-                  <Money cents={charge.amountCents} size="sm" />
-                  {charge.description && (
-                    <p className="text-xs text-muted-foreground truncate">
-                      {charge.description}
-                    </p>
+                  {charge.locked ? (
+                    <>
+                      <p className="text-sm font-semibold">Valor protegido</p>
+                      <p className="text-sm text-muted-foreground">Este aparelho não tem acesso ao valor.</p>
+                    </>
+                  ) : (
+                    <>
+                      <Money cents={charge.amountCents} size="sm" />
+                      {charge.description && (
+                        <p className="text-xs text-muted-foreground truncate">
+                          {charge.description}
+                        </p>
+                      )}
+                    </>
                   )}
                 </div>
                 <div className="text-right">
@@ -175,9 +197,9 @@ export function ChargeHistoryList({ embedded = false }: ChargeHistoryListProps =
                   >
                     {charge.status === "received" ? "Recebido" : "Pendente"}
                   </span>
-                  <p className="text-xs text-muted-foreground">
+                  <time dateTime={charge.createdAt} className="block text-xs text-muted-foreground">
                     {formatRelativeTime(charge.createdAt)}
-                  </p>
+                  </time>
                 </div>
               </motion.div>
             ))}

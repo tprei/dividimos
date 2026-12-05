@@ -1253,11 +1253,11 @@ export const useAppStore = create<AppState>()(
           return {
             vendorCharges: [...rows, ...page.charges.filter((c) => !known.has(c.id))],
             chargeSummary: {
+              ...state.chargeSummary,
               cursor: page.nextCursor,
               complete: page.complete,
               total: page.total,
               receivedCount: page.receivedCount,
-              receivedTodayCents: page.receivedTodayCents,
             },
           };
         }),
