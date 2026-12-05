@@ -303,14 +303,14 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
   }, [groupId]);
 
   const handleSend = useCallback(
-    async (content: string): Promise<SendOutcome> => {
+    async (content: string, clientId: string): Promise<SendOutcome> => {
       // A missing group is a real failure, not a silent no-op that would let
       // the input discard what the user typed.
       if (!groupId) {
         return { ok: false, message: "Conversa indisponível." };
       }
       try {
-        await sendMessage(groupId, content);
+        await sendMessage(groupId, content, clientId);
         return { ok: true };
       } catch (error) {
         return { ok: false, message: ledgerErrorMessage(error) };

@@ -8,19 +8,25 @@ import {
   isImeComposing,
 } from "@/components/chat/composer";
 import { haptics } from "@/hooks/use-haptics";
+import { useDraftMessageId } from "@/hooks/use-draft-message-id";
 
 interface ChatInputProps {
-  onSend: (content: string) => Promise<void>;
+  groupId: string;
+  onSend: (content: string, clientId: string) => Promise<void>;
   onError?: (error: unknown) => void;
   disabled?: boolean;
   actions?: ReactNode;
 }
 
-export function ChatInput({ onSend, onError, disabled, actions }: ChatInputProps) {
+export function ChatInput({ groupId, onSend, onError, disabled, actions }: ChatInputProps) {
 
   const [value, setValue] = useState("");
   const [sending, setSending] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const { messageIdFor, draftEdited, draftSent } = useDraftMessageId(groupId);
+  // Synchronous so a double submit cannot start two sends before React
+  // re-renders with the pending state.
+  const sendingRef = useRef(false);
 
   const canSend = value.trim().length > 0 && !sending && !disabled;
 
@@ -36,12 +42,15 @@ export function ChatInput({ onSend, onError, disabled, actions }: ChatInputProps
     // The field, not state, is the truth: an IME can still hold the last
     // characters in marked text that has not reached onChange yet.
     const trimmed = (textareaRef.current?.value ?? value).trim();
-    if (!trimmed || sending || disabled) return;
+    if (!trimmed || sendingRef.current || disabled) return;
 
+    const clientId = messageIdFor(trimmed);
+    sendingRef.current = true;
     setSending(true);
     haptics.tap();
     try {
-      await onSend(trimmed);
+      await onSend(trimmed, clientId);
+      draftSent();
       setValue("");
       if (textareaRef.current) {
         textareaRef.current.value = "";
@@ -50,10 +59,11 @@ export function ChatInput({ onSend, onError, disabled, actions }: ChatInputProps
     } catch (error) {
       onError?.(error);
     } finally {
+      sendingRef.current = false;
       setSending(false);
       textareaRef.current?.focus();
     }
-  }, [value, sending, disabled, onSend, onError]);
+  }, [value, disabled, onSend, onError, messageIdFor, draftSent]);
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -72,6 +82,7 @@ export function ChatInput({ onSend, onError, disabled, actions }: ChatInputProps
           ref={textareaRef}
           value={value}
           onChange={(e) => {
+            draftEdited(e.target.value.trim());
             setValue(e.target.value);
             resetHeight();
           }}

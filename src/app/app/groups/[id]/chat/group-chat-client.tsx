@@ -166,8 +166,8 @@ export function GroupChatClient({ groupId }: GroupChatClientProps) {
   }, [groupId]);
 
   const handleSend = useCallback(
-    async (content: string) => {
-      await sendMessage(groupId, content);
+    async (content: string, clientId: string) => {
+      await sendMessage(groupId, content, clientId);
     },
     [groupId],
   );
@@ -277,6 +277,8 @@ export function GroupChatClient({ groupId }: GroupChatClientProps) {
         />
       )}
       <ChatInput
+        key={groupId}
+        groupId={groupId}
         onSend={handleSend}
         onError={handleSendError}
         actions={

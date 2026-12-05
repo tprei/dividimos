@@ -12,6 +12,9 @@ import { useAppStore } from "@/stores/app-store";
 import type { Me } from "@/types/ledger";
 import type { ChatExpenseResult } from "@/lib/chat-expense-parser";
 
+const mutations = vi.hoisted(() => ({ abandonChatDraft: vi.fn(), isChatDraftRevoked: vi.fn(() => false) }));
+vi.mock("@/lib/sync/mutations", () => mutations);
+
 const mockResult: ChatExpenseResult = {
   title: "Uber",
   amountCents: 2500,
@@ -38,6 +41,7 @@ function setup(props = {}) {
 }
 
 beforeEach(() => {
+  vi.clearAllMocks();
   useAppStore.setState({ me: makeMe("user-a") });
   grantAiConsent("user-a");
   vi.stubGlobal("fetch", vi.fn());
@@ -87,7 +91,7 @@ describe("ChatAiInput", () => {
     await user.type(screen.getByTestId("chat-input"), "Olá");
     await user.click(screen.getByTestId("send-button"));
 
-    expect(onSend).toHaveBeenCalledWith("Olá");
+    expect(onSend).toHaveBeenCalledWith("Olá", expect.any(String));
   });
 
   it("keeps the authored text when onSend rejects", async () => {
@@ -98,7 +102,7 @@ describe("ChatAiInput", () => {
     await user.click(screen.getByTestId("send-button"));
 
     await waitFor(() => {
-      expect(onSend).toHaveBeenCalledWith("Olá");
+      expect(onSend).toHaveBeenCalledWith("Olá", expect.any(String));
     });
     expect(screen.getByTestId("chat-input")).toHaveValue("Olá");
   });
@@ -323,7 +327,7 @@ describe("ChatAiInput", () => {
     const { user } = setup({ onSend });
 
     await user.type(screen.getByTestId("chat-input"), "Oi{Enter}");
-    expect(onSend).toHaveBeenCalledWith("Oi");
+    expect(onSend).toHaveBeenCalledWith("Oi", expect.any(String));
   });
 
   it("sends the characters an IME still holds in marked text", async () => {
@@ -337,7 +341,7 @@ describe("ChatAiInput", () => {
     fireEvent.click(screen.getByTestId("send-button"));
 
     await waitFor(() => {
-      expect(onSend).toHaveBeenCalledWith("Ola");
+      expect(onSend).toHaveBeenCalledWith("Ola", expect.any(String));
     });
   });
 
@@ -401,7 +405,7 @@ describe("send acknowledgement", () => {
     });
     // Whitespace the user typed is untouched, so retrying sends the same thing.
     expect(input.value).toBe("  Oi  tudo bem");
-    expect(onSend).toHaveBeenCalledWith("Oi  tudo bem");
+    expect(onSend).toHaveBeenCalledWith("Oi  tudo bem", expect.any(String));
   });
 
   it("locks out a second submit while the first is in flight", async () => {
@@ -454,7 +458,7 @@ describe("send acknowledgement", () => {
 
     gate.resolve({ ok: true });
     await waitFor(() => expect(input.value).toBe(""));
-    expect(onSend).toHaveBeenCalledWith("Ola");
+    expect(onSend).toHaveBeenCalledWith("Ola", expect.any(String));
   });
 
   it("treats a thrown send as failure and keeps the text", async () => {
@@ -522,7 +526,7 @@ describe("ChatAiInput AI consent gate", () => {
 
     await user.click(screen.getByTestId("send-button"));
 
-    expect(onSend).toHaveBeenCalledWith("pizza 80 com João");
+    expect(onSend).toHaveBeenCalledWith("pizza 80 com João", expect.any(String));
     expect(vi.mocked(globalThis.fetch)).not.toHaveBeenCalled();
   });
 
@@ -548,5 +552,70 @@ describe("ChatAiInput AI consent gate", () => {
         expect.anything(),
       );
     });
+  });
+});
+
+describe("ChatAiInput draft identity", () => {
+  it("retries a refused send under the same draft id and retires it on delivery", async () => {
+    const onSend = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: false, message: "Sem conexão." })
+      .mockResolvedValueOnce({ ok: false, message: "Sem conexão." })
+      .mockResolvedValueOnce({ ok: true });
+    const { user } = setup({ onSend });
+
+    const input = screen.getByTestId("chat-input") as HTMLInputElement;
+    await user.type(input, "Oi");
+    await user.click(screen.getByTestId("send-button"));
+    await user.click(screen.getByTestId("send-button"));
+    await user.click(screen.getByTestId("send-button"));
+
+    const id = onSend.mock.calls[0]![1];
+    expect(onSend).toHaveBeenCalledTimes(3);
+    expect(onSend.mock.calls[1]![1]).toBe(id);
+    expect(onSend.mock.calls[2]![1]).toBe(id);
+    expect(mutations.abandonChatDraft).not.toHaveBeenCalled();
+    await waitFor(() => expect(input.value).toBe(""));
+
+    // The delivered send retired the draft: identical text is a new message.
+    await user.type(input, "Oi");
+    await user.click(screen.getByTestId("send-button"));
+    await waitFor(() => expect(onSend).toHaveBeenCalledTimes(4));
+    expect(onSend.mock.calls[3]![1]).not.toBe(id);
+  });
+
+  it("abandons the refused draft when the authored text changes", async () => {
+    const onSend = vi.fn().mockResolvedValue({ ok: false, message: "Sem conexão." });
+    const { user } = setup({ onSend });
+
+    const input = screen.getByTestId("chat-input") as HTMLInputElement;
+    await user.type(input, "Oi");
+    await user.click(screen.getByTestId("send-button"));
+    await waitFor(() => {
+      expect(onSend).toHaveBeenCalledTimes(1);
+      expect(screen.getByTestId("send-error")).toBeInTheDocument();
+    });
+    const id = onSend.mock.calls[0]![1];
+
+    await user.type(input, "!");
+    expect(mutations.abandonChatDraft).toHaveBeenCalledWith("group-1", id);
+
+    await user.click(screen.getByTestId("send-button"));
+    await waitFor(() => expect(onSend).toHaveBeenCalledTimes(2));
+    expect(onSend.mock.calls[1]![1]).not.toBe(id);
+  });
+
+  it("abandons a retained refused draft when the composer unmounts", async () => {
+    const onSend = vi.fn().mockResolvedValue({ ok: false, message: "Sem conexão." });
+    const { user, unmount } = setup({ onSend });
+
+    const input = screen.getByTestId("chat-input") as HTMLInputElement;
+    await user.type(input, "Oi");
+    await user.click(screen.getByTestId("send-button"));
+    await waitFor(() => expect(onSend).toHaveBeenCalledTimes(1));
+    const id = onSend.mock.calls[0]![1];
+
+    unmount();
+    expect(mutations.abandonChatDraft).toHaveBeenCalledWith("group-1", id);
   });
 });

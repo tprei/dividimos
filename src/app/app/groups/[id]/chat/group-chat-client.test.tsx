@@ -7,6 +7,8 @@ import type { ChatMessage, GroupSnapshot, Me } from "@/types/ledger";
 
 const mutations = vi.hoisted(() => ({
   sendMessage: vi.fn().mockResolvedValue({ id: "message-ack" }),
+  abandonChatDraft: vi.fn(),
+  isChatDraftRevoked: vi.fn(() => false),
   markRead: vi.fn().mockResolvedValue(undefined),
 }));
 vi.mock("@/lib/sync/mutations", () => mutations);
@@ -221,7 +223,7 @@ describe("GroupChatClient", () => {
     fireEvent.click(screen.getByRole("button", { name: "Enviar mensagem" }));
 
     await waitFor(() => {
-      expect(mutations.sendMessage).toHaveBeenCalledWith("group-1", "Olá grupo!");
+      expect(mutations.sendMessage).toHaveBeenCalledWith("group-1", "Olá grupo!", expect.any(String));
     });
   });
 

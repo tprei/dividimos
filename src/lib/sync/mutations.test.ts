@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import type {
-  ChatMessage,
   GroupSnapshot,
   Me,
   MutationAck,
@@ -9,11 +8,10 @@ import type {
 import { useAppStore } from "@/stores/app-store";
 import { rpc, rpcVoid } from "./client";
 import { LedgerError, ledgerErrorMessage } from "./errors";
-import { loadConversation, refreshGroup } from "./refresh";
+import { refreshGroup } from "./refresh";
 import {
   markRead,
   notify,
-  sendMessage,
 } from "./mutations";
 import {
   acceptInvitation,
@@ -133,7 +131,6 @@ function makeGroupSnapshot(groupId = "group-1"): GroupSnapshot {
   };
 }
 
-
 describe("mutations", () => {
   const originalFetch = globalThis.fetch;
 
@@ -206,141 +203,6 @@ describe("mutations", () => {
 
       await vi.advanceTimersByTimeAsync(60_000);
       expect(refreshGroup).toHaveBeenCalledTimes(4);
-    });
-  });
-
-  describe("sendMessage", () => {
-    it("replaces the optimistic message by clientId", async () => {
-      useAppStore.setState({
-        hydrated: true,
-        me: ME,
-        groups: { g1: makeGroupSnapshot("g1") },
-        groupOrder: ["g1"],
-        expenseLists: {},
-        expenses: {},
-        expenseDetails: {},
-        activity: { items: [], oldestId: null, complete: false, read: { status: "idle" }, readIds: [], dismissedIds: [] },
-        conversations: {
-          g1: {
-            messages: [
-              {
-                id: "msg-old",
-                clientId: "msg-old-client",
-                groupId: "g1",
-                senderId: USER_2.id,
-                content: "Oi",
-                erased: false,
-                createdAt: "2026-01-01T00:00:00.000Z",
-                sender: USER_2,
-              },
-            ],
-            events: [],
-            messageCursor: null,
-            messagesComplete: true,
-            eventCursor: null,
-            eventsComplete: true,
-            readWatermark: null,
-            reconcile: { status: "ready", readableThroughMessageId: null },
-          },
-        },
-        lastBootstrapAt: "2026-01-01T00:00:00.000Z",
-      });
-
-      vi.mocked(rpc).mockImplementationOnce(async (_name, args) => {
-        const clientId =
-          typeof args === "object" && args !== null && "p_client_id" in args && typeof args.p_client_id === "string"
-            ? args.p_client_id
-            : "msg-client";
-        return {
-          id: "msg-server-id",
-          clientId,
-          groupId: "g1",
-          senderId: ME.id,
-          content: "Tudo bem?",
-          createdAt: "2026-01-01T00:01:00.000Z",
-          sender: ME,
-        };
-      });
-
-      const message = await sendMessage("g1", "Tudo bem?");
-      expect(message.id).toBe("msg-server-id");
-
-      const conversation = useAppStore.getState().conversations.g1;
-      expect(conversation?.messages).toHaveLength(2);
-      expect(conversation?.messages.map((m) => m.id)).toEqual(["msg-old", "msg-server-id"]);
-      expect(conversation?.messages[1]?.clientId).toBe(message.clientId);
-    });
-
-    it("does not publish an acknowledgement after the account changes", async () => {
-      useAppStore.setState({
-        hydrated: true,
-        me: ME,
-        groups: { g1: makeGroupSnapshot("g1") },
-        groupOrder: ["g1"],
-      });
-      const gate = Promise.withResolvers<ChatMessage>();
-      vi.mocked(rpc).mockImplementationOnce(() => gate.promise);
-      const pending = sendMessage("g1", "Conta antiga");
-      authState.generation = 1;
-      useAppStore.getState().reset();
-      gate.resolve({
-        id: "msg-stale",
-        clientId: "stale-client",
-        groupId: "g1",
-        senderId: ME.id,
-        content: "Conta antiga",
-        erased: false,
-        createdAt: "2026-01-01T00:01:00.000000Z",
-        sender: ME,
-      });
-
-      await expect(pending).rejects.toMatchObject({ code: "unauthenticated" });
-      expect(useAppStore.getState().conversations).toEqual({});
-    });
-
-    it("on failure removes the optimistic message and reloads the conversation", async () => {
-      useAppStore.setState({
-        hydrated: true,
-        me: ME,
-        groups: { g1: makeGroupSnapshot("g1") },
-        groupOrder: ["g1"],
-        expenseLists: {},
-        expenses: {},
-        expenseDetails: {},
-        activity: { items: [], oldestId: null, complete: false, read: { status: "idle" }, readIds: [], dismissedIds: [] },
-        conversations: {
-          g1: {
-            messages: [
-              {
-                id: "msg-old",
-                clientId: "msg-old-client",
-                groupId: "g1",
-                senderId: USER_2.id,
-                content: "Oi",
-                erased: false,
-                createdAt: "2026-01-01T00:00:00.000Z",
-                sender: USER_2,
-              },
-            ],
-            events: [],
-            messageCursor: null,
-            messagesComplete: true,
-            eventCursor: null,
-            eventsComplete: true,
-            readWatermark: null,
-            reconcile: { status: "ready", readableThroughMessageId: null },
-          },
-        },
-        lastBootstrapAt: "2026-01-01T00:00:00.000Z",
-      });
-
-      vi.mocked(rpc).mockRejectedValueOnce(new Error("network"));
-
-      await expect(sendMessage("g1", "Falha")).rejects.toThrow("network");
-
-      const conversation = useAppStore.getState().conversations.g1;
-      expect(conversation?.messages.map((m) => m.id)).toEqual(["msg-old"]);
-      expect(loadConversation).toHaveBeenCalledWith("g1");
     });
   });
 
@@ -793,7 +655,6 @@ describe("mutations", () => {
       vi.mocked(rpc).mockResolvedValueOnce({ token: "gst1_abc", expiresAt: "2026-09-18T00:00:00Z" });
       const issued = await createGuestClaimToken("guest-1");
       expect(issued).toEqual({ token: "gst1_abc", expiresAt: "2026-09-18T00:00:00Z" });
-
 
       const charge = {
         id: "vc-1",

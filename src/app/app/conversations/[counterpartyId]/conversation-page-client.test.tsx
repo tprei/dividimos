@@ -7,6 +7,8 @@ import type { ChatExpenseResult } from "@/lib/chat-expense-parser";
 import type { ChatMessage, GroupEvent, GroupSnapshot, Me } from "@/types/ledger";
 const mutations = vi.hoisted(() => ({
   sendMessage: vi.fn().mockResolvedValue({ id: "msg-ack" }),
+  abandonChatDraft: vi.fn(),
+  isChatDraftRevoked: vi.fn(() => false),
   markRead: vi.fn().mockResolvedValue(undefined),
   createExpense: vi.fn().mockResolvedValue({ expenseId: "exp-ack" }),
 }));
@@ -337,7 +339,7 @@ describe("ConversationPageClient", () => {
     fireEvent.click(sendBtn);
 
     await waitFor(() => {
-      expect(mutations.sendMessage).toHaveBeenCalledWith("dm-1", "Olá Bob!");
+      expect(mutations.sendMessage).toHaveBeenCalledWith("dm-1", "Olá Bob!", expect.any(String));
     });
   });
   it("opening with unread calls markRead at the latest incoming message", async () => {

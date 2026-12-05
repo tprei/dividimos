@@ -18,6 +18,7 @@ import { haptics } from "@/hooks/use-haptics";
 import { AiConsentDialog } from "@/components/ai/ai-consent-dialog";
 import { useAiConsentGate } from "@/hooks/use-ai-consent-gate";
 import { popIn } from "@/lib/animations";
+import { useDraftMessageId } from "@/hooks/use-draft-message-id";
 
 type InputMode = "normal" | "ai";
 
@@ -33,7 +34,7 @@ export type DraftConfirmOutcome =
 interface ChatAiInputProps {
   groupId: string;
   members?: MemberContext[];
-  onSend?: (text: string) => Promise<SendOutcome>;
+  onSend?: (text: string, clientId: string) => Promise<SendOutcome>;
   onConfirmDraft: (
     result: ChatExpenseResult,
   ) => Promise<{ expenseId: string } | { error: string }>;
@@ -49,6 +50,7 @@ export function ChatAiInput(props: ChatAiInputProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const { parse, isParsing, result, error, reset } = useAiExpenseParse();
   const { requestConsent, dialogProps } = useAiConsentGate();
+  const { messageIdFor, draftEdited, draftSent } = useDraftMessageId(groupId);
 
   const isAiMode = mode === "ai";
   const declineToNormal = useCallback(() => {
@@ -113,6 +115,7 @@ export function ChatAiInput(props: ChatAiInputProps) {
     }
 
     if (sendingRef.current || onSend === undefined) return;
+    const clientId = messageIdFor(trimmed);
     sendingRef.current = true;
     haptics.tap();
     const submittedGeneration = editGenerationRef.current;
@@ -121,12 +124,13 @@ export function ChatAiInput(props: ChatAiInputProps) {
     setSendError(null);
 
     try {
-      const outcome = await onSend(trimmed);
+      const outcome = await onSend(trimmed, clientId);
       if (!outcome.ok) {
         // The authored text stays exactly as typed so the send is retryable.
         setSendError(outcome.message);
         return;
       }
+      draftSent();
       const fieldHoldsSent = (inputRef.current?.value ?? "").trim() === trimmed;
       if (
         (editGenerationRef.current === submittedGeneration || fieldHoldsSent) &&
@@ -141,7 +145,7 @@ export function ChatAiInput(props: ChatAiInputProps) {
       sendingRef.current = false;
       setSending(false);
     }
-  }, [text, isAiMode, parse, members, onSend, groupId, requestConsent, declineToNormal]);
+  }, [text, isAiMode, parse, members, onSend, groupId, requestConsent, declineToNormal, messageIdFor, draftSent]);
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -278,6 +282,7 @@ export function ChatAiInput(props: ChatAiInputProps) {
           type="text"
           value={text}
           onChange={(e) => {
+            draftEdited(e.target.value.trim());
             editGenerationRef.current += 1;
             setSendError(null);
             setText(e.target.value);

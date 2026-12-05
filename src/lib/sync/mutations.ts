@@ -1,77 +1,14 @@
-
-import { getAuthGeneration, rpcVoid } from "@/lib/sync/client";
+import { equalBytes } from "@/lib/e2ee/bytes";
+import { getAuthGeneration, onAuthGenerationChange, rpcVoid } from "@/lib/sync/client";
 import { LedgerError } from "@/lib/sync/errors";
 import { loadConversation, refreshGroup } from "@/lib/sync/refresh";
 import { useAppStore } from "@/stores/app-store";
-import type { ChatMessage } from "@/types/ledger";
+import { useKeyStore } from "@/stores/key-store";
+import type { ChatMessage, Me } from "@/types/ledger";
+import { rollbackAndReconcile } from "./mutation-outcome";
 import { prepareSealedChatSend } from "./sealed-chat-send";
-import { decodeChatMessage } from "@/lib/ledger/decode";
-import { rpc } from "@/lib/sync/client";
 
-export type RollbackStep = () => void;
-
-export function rollbackAndReconcile(
-  rollback: RollbackStep[],
-  groupId: string | undefined,
-  error: unknown,
-  reconcile: (groupId: string) => Promise<void>,
-): never {
-  for (const step of rollback) step();
-  if (groupId) void reconcileWithRetry(reconcile, groupId);
-  throw error;
-}
-
-/** What a dispatch achieved, as reported by /api/notify. */
-export interface NotifyOutcome {
-  sent: number;
-  cleaned: number;
-  failed: number;
-  recipients: number;
-  skipped: number;
-}
-
-/**
- * Dispatches notifications for an event and reports what happened. `null`
- * means the request itself never produced an answer, which is not evidence of
- * delivery either way.
- */
-export async function dispatchNotification(
-  eventId: number,
-): Promise<NotifyOutcome | null> {
-  try {
-    const response = await fetch("/api/notify", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ eventId }),
-    });
-    if (!response.ok) return null;
-    if (response.status === 204) {
-      return { sent: 0, cleaned: 0, failed: 0, recipients: 0, skipped: 0 };
-    }
-    const body = (await response.json()) as Partial<NotifyOutcome>;
-    return {
-      sent: body.sent ?? 0,
-      cleaned: body.cleaned ?? 0,
-      failed: body.failed ?? 0,
-      recipients: body.recipients ?? 0,
-      skipped: body.skipped ?? 0,
-    };
-  } catch {
-    return null;
-  }
-}
-
-export function notify(eventId: number | null): void {
-  if (eventId === null) return;
-  fetch("/api/notify", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ eventId }),
-    keepalive: true,
-  })
-    .then((response) => response.arrayBuffer())
-    .catch(() => undefined);
-}
+export { dispatchNotification, notify, rollbackAndReconcile, type NotifyOutcome, type RollbackStep } from "./mutation-outcome";
 
 type DraftRevocation = "unauthenticated" | "not_a_member" | "stale_account_key";
 
@@ -98,6 +35,29 @@ function draftKey(groupId: string, clientId: string): string {
   return `${groupId}:${clientId}`;
 }
 
+function acceptedMembership(state: ReturnType<typeof useAppStore.getState>, groupId: string, senderId: string) {
+  return state.groups[groupId]?.members.find(({ userId, status }) => userId === senderId && status === "accepted");
+}
+
+function authorityError(draft: ChatDraft, state = useAppStore.getState()): DraftRevocation | undefined {
+  if (draft.auth !== getAuthGeneration() || state.me?.id !== draft.senderId) return "unauthenticated";
+  if (draft.revoked !== undefined) return draft.revoked;
+  if (state.groups[draft.groupId] === undefined) {
+    // A group that has not reached the store stays sendable: the server is
+    // definitive. Losing a group the draft already knew is a revocation.
+    return draft.acceptedAt === undefined ? undefined : "not_a_member";
+  }
+  const membership = acceptedMembership(state, draft.groupId, draft.senderId);
+  if (membership === undefined) return "not_a_member";
+  if (draft.acceptedAt === undefined) draft.acceptedAt = membership.acceptedAt;
+  return membership.acceptedAt !== draft.acceptedAt ? "not_a_member" : undefined;
+}
+
+function assertDraftAuthority(draft: ChatDraft): void {
+  const code = authorityError(draft);
+  if (code !== undefined) throw new LedgerError(code);
+}
+
 function removeProvisional(draft: ChatDraft): void {
   const row = draft.provisional;
   if (row === undefined) return;
@@ -119,6 +79,39 @@ function removeProvisional(draft: ChatDraft): void {
 function releaseDraft(key: string, draft: ChatDraft): void {
   if (drafts.get(key) === draft) drafts.delete(key);
 }
+
+function revokeDraft(draft: ChatDraft, code: DraftRevocation): void {
+  // Stays registered: the server binds client_id to the first envelope it
+  // accepted, so a retry under a new generation must be refused, not resealed.
+  draft.revoked ??= code;
+  removeProvisional(draft);
+}
+
+onAuthGenerationChange(() => {
+  for (const draft of drafts.values()) revokeDraft(draft, "unauthenticated");
+});
+
+useAppStore.subscribe((state, previous) => {
+  const sameViewer = state.me?.id === previous.me?.id;
+  if (sameViewer && state.groups === previous.groups) return;
+  for (const draft of drafts.values()) {
+    if (sameViewer && state.groups[draft.groupId] === previous.groups[draft.groupId]) continue;
+    const code = authorityError(draft, state);
+    if (code !== undefined) revokeDraft(draft, code);
+  }
+});
+
+useKeyStore.subscribe((state, previous) => {
+  const before = previous.account;
+  const after = state.account;
+  const switchedViewer = previous.userId !== null && previous.userId !== state.userId;
+  const changedAccount = before !== null && before !== after && (after === null || before.userId !== after.userId ||
+    before.generation !== after.generation || !equalBytes(before.identityPublicRaw, after.identityPublicRaw));
+  if (!switchedViewer && !changedAccount) return;
+  for (const draft of drafts.values()) {
+    revokeDraft(draft, switchedViewer ? "unauthenticated" : "stale_account_key");
+  }
+});
 
 /** Retire an edited, discarded or unmounted draft. A dispatched send is not cancellable. */
 export function abandonChatDraft(groupId: string, clientId: string): void {
@@ -144,48 +137,82 @@ function optimisticCreatedAt(): string {
   return `${now.toISOString().slice(0, 23)}${micros}Z`;
 }
 
-export async function sendMessage(groupId: string, content: string): Promise<ChatMessage> {
-  const generation = getAuthGeneration();
-  const store = useAppStore.getState();
-  const me = store.me;
-  if (!me) throw new LedgerError("unauthenticated");
-
-  const clientId = crypto.randomUUID();
-
-  store.applyConversation(groupId, {
-    kind: "broadcast",
-    messages: [
-      {
+async function runChatDraft(key: string, draft: ChatDraft, me: Me): Promise<ChatMessage> {
+  const { groupId, prepared } = draft;
+  try {
+    try {
+      assertDraftAuthority(draft);
+      if (draft.abandoned) throw new LedgerError("invalid_argument");
+      const clientId = prepared.clientId;
+      const provisional: ChatMessage = {
         id: clientId,
         clientId,
         groupId,
         senderId: me.id,
-        content,
+        content: draft.text,
         erased: false,
         createdAt: optimisticCreatedAt(),
         sender: { id: me.id, handle: me.handle, name: me.name, avatarUrl: me.avatarUrl, isBot: me.isBot },
-      },
-    ],
-    events: [],
-  });
-
-  try {
-    const ack = await rpc(
-      "send_message",
-      { p_client_id: clientId, p_group_id: groupId, p_content: content },
-      decodeChatMessage,
-    );
-    if (getAuthGeneration() !== generation) throw new LedgerError("unauthenticated");
-    // The shared reducer keys by clientId, so this replaces the provisional
-    // row rather than adding a duplicate.
-    useAppStore
-      .getState()
-      .applyConversation(groupId, { kind: "broadcast", messages: [ack], events: [] });
-    return ack;
+      };
+      draft.provisional = provisional;
+      useAppStore.getState().applyConversation(groupId, { kind: "broadcast", messages: [provisional], events: [] });
+      assertDraftAuthority(draft);
+      const ack = await prepared.send();
+      assertDraftAuthority(draft);
+      // The shared reducer replaces the optimistic row and gives a held
+      // tombstone priority over a late live acknowledgement.
+      useAppStore.getState().applyConversation(groupId, { kind: "broadcast", messages: [ack], events: [] });
+      releaseDraft(key, draft);
+      return ack;
+    } finally {
+      removeProvisional(draft);
+    }
   } catch (error) {
-    if (getAuthGeneration() !== generation) throw error;
-    rollbackAndReconcile([removeOptimisticMessage(groupId, clientId)], groupId, error, reloadConversation);
+    assertDraftAuthority(draft);
+    return rollbackAndReconcile([], groupId, error, async (id) => {
+      if (drafts.get(key) === draft && !draft.abandoned && authorityError(draft) === undefined) {
+        await loadConversation(id);
+      }
+    }, draft.auth);
+  } finally {
+    draft.flight = undefined;
+    if (draft.abandoned) releaseDraft(key, draft);
   }
+}
+
+/**
+ * One sealed send per draft. The composer owns the client id: an unchanged
+ * retry after an unknown outcome replays the same prepared envelope, and an
+ * edited, delivered or scope-lost draft is retired before a new id is minted.
+ * A revoked draft refuses its id until the composer retires it.
+ * A pending invite already in the store is refused locally; a group that has
+ * not reached the store yet (a freshly opened or accepted DM) stays sendable
+ * and the server decides.
+ */
+export async function sendMessage(groupId: string, content: string, clientId: string): Promise<ChatMessage> {
+  const state = useAppStore.getState();
+  const me = state.me;
+  if (me === null) throw new LedgerError("unauthenticated");
+  const membership = acceptedMembership(state, groupId, me.id);
+  if (membership === undefined && state.groups[groupId] !== undefined) throw new LedgerError("not_a_member");
+
+  const key = draftKey(groupId, clientId);
+  let draft = drafts.get(key);
+  if (draft === undefined) {
+    draft = {
+      auth: getAuthGeneration(), groupId, senderId: me.id, acceptedAt: membership?.acceptedAt, text: content,
+      prepared: prepareSealedChatSend({ groupId, clientId, text: content }),
+    };
+    drafts.set(key, draft);
+  } else {
+    assertDraftAuthority(draft);
+    if (draft.abandoned || content !== draft.text) throw new LedgerError("invalid_argument");
+  }
+
+  // Install the flight before publishing an optimistic row (store subscribers
+  // run synchronously). Duplicate submits join the same operation.
+  const active = draft;
+  return active.flight ??= Promise.resolve().then(() => runChatDraft(key, active, me));
 }
 
 export async function markRead(groupId: string, lastReadMessageId: string): Promise<void> {
@@ -208,49 +235,3 @@ export {
   expenseGroupId,
 } from "./encrypted-expense-mutations";
 export { recordSettlement, voidSettlement } from "./encrypted-settlement-mutations";
-
-const RECONCILE_MAX_ATTEMPTS = 4;
-const RECONCILE_BACKOFF_MS = 500;
-
-/** The refresh that should converge the store usually lands in the same network flap that failed the mutation, so without retries a wrong balance can stay on screen until the next broadcast or reload. */
-async function reconcileWithRetry(
-  reconcile: (groupId: string) => Promise<void>,
-  groupId: string,
-): Promise<void> {
-  for (let attempt = 1; attempt <= RECONCILE_MAX_ATTEMPTS; attempt += 1) {
-    try {
-      await reconcile(groupId);
-      return;
-    } catch {
-      if (attempt === RECONCILE_MAX_ATTEMPTS) return;
-      const { promise, resolve } = Promise.withResolvers<void>();
-      setTimeout(resolve, RECONCILE_BACKOFF_MS * 2 ** (attempt - 1));
-      await promise;
-    }
-  }
-}
-
-function removeOptimisticMessage(groupId: string, clientId: string): RollbackStep {
-  return () => {
-    useAppStore.getState().patch((s) => {
-      const conversation = s.conversations[groupId];
-      if (!conversation) return {};
-      const messages = conversation.messages.filter((m) => m.clientId !== clientId);
-      if (messages.length === conversation.messages.length) return {};
-      return {
-        conversations: { ...s.conversations, [groupId]: { ...conversation, messages } },
-      };
-    });
-  };
-}
-
-/**
- * Creates a group and its first expense in one server transaction.
- *
- * There is no optimistic patch here: the group does not exist yet, so there
- * is nothing in the store to patch and nothing to roll back. The caller
- * refreshes from the ack.
- */
-async function reloadConversation(groupId: string): Promise<void> {
-  await loadConversation(groupId);
-}
