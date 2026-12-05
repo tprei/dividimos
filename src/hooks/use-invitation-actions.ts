@@ -1,20 +1,43 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { createElement, useCallback, useRef, useState } from "react";
 import toast from "react-hot-toast";
+import { DeclineInvitationDialog, type DeclineInvitationWarning } from "@/components/groups/decline-invitation-dialog";
+import { getAuthGeneration } from "@/lib/sync/client";
 import { ledgerErrorMessage } from "@/lib/sync/errors";
-import { acceptInvitation, declineInvitation } from "@/lib/sync/mutations-group";
+import {
+  acceptInvitation,
+  declineInvitation,
+  readInvitationNetForConsent,
+} from "@/lib/sync/mutations-group";
+
+interface DeclineOptions {
+  alwaysConfirm?: boolean;
+  onDeclined?: () => void;
+}
+
+interface DeclineConsent {
+  groupId: string;
+  auth: number;
+  warning: DeclineInvitationWarning;
+  onDeclined?: () => void;
+}
 
 export interface InvitationActions {
   accept: (groupId: string) => Promise<boolean>;
-  decline: (groupId: string) => Promise<boolean>;
+  decline: (groupId: string, options?: DeclineOptions) => Promise<boolean>;
   pendingGroupId: string | null;
+  declineDialog: React.ReactNode;
 }
 
 export function useInvitationActions(): InvitationActions {
   const [pendingGroupId, setPendingGroupId] = useState<string | null>(null);
+  const [consent, setConsent] = useState<DeclineConsent | null>(null);
+  const busy = useRef(false);
 
   const accept = useCallback(async (groupId: string) => {
+    if (busy.current || consent !== null) return false;
+    busy.current = true;
     setPendingGroupId(groupId);
     try {
       await acceptInvitation(groupId);
@@ -24,23 +47,68 @@ export function useInvitationActions(): InvitationActions {
       toast.error(ledgerErrorMessage(err));
       return false;
     } finally {
+      busy.current = false;
       setPendingGroupId(null);
     }
-  }, []);
+  }, [consent]);
 
-  const decline = useCallback(async (groupId: string) => {
-    setPendingGroupId(groupId);
+  const commitDecline = useCallback(async (groupId: string, onDeclined?: () => void) => {
+    const auth = getAuthGeneration();
     try {
       await declineInvitation(groupId);
+      if (getAuthGeneration() !== auth) return false;
       toast.success("Convite recusado");
+      onDeclined?.();
       return true;
     } catch (err) {
-      toast.error(ledgerErrorMessage(err));
+      if (getAuthGeneration() === auth) toast.error(ledgerErrorMessage(err));
       return false;
-    } finally {
-      setPendingGroupId(null);
     }
   }, []);
 
-  return { accept, decline, pendingGroupId };
+  const decline = useCallback(async (groupId: string, options?: DeclineOptions) => {
+    if (busy.current || consent !== null) return false;
+    busy.current = true;
+    setPendingGroupId(groupId);
+    const auth = getAuthGeneration();
+    try {
+      const net = await readInvitationNetForConsent(groupId);
+      if (getAuthGeneration() !== auth) return false;
+      if (net !== 0 || options?.alwaysConfirm) {
+        setConsent({
+          groupId, auth, onDeclined: options?.onDeclined,
+          warning: net === null ? "unavailable" : net === 0 ? "settled" : "outstanding",
+        });
+        return false;
+      }
+      return await commitDecline(groupId, options?.onDeclined);
+    } finally {
+      busy.current = false;
+      setPendingGroupId(null);
+    }
+  }, [commitDecline, consent]);
+
+  const confirmDecline = async () => {
+    if (busy.current || consent === null) return;
+    if (consent.auth !== getAuthGeneration()) {
+      setConsent(null);
+      return;
+    }
+    busy.current = true;
+    setPendingGroupId(consent.groupId);
+    try {
+      if (await commitDecline(consent.groupId, consent.onDeclined)) setConsent(null);
+    } finally {
+      busy.current = false;
+      setPendingGroupId(null);
+    }
+  };
+
+  const declineDialog = createElement(DeclineInvitationDialog, {
+    warning: consent?.warning ?? null,
+    busy: pendingGroupId !== null,
+    onCancel: () => { if (!busy.current) setConsent(null); },
+    onConfirm: () => void confirmDecline(),
+  });
+  return { accept, decline, pendingGroupId, declineDialog };
 }
