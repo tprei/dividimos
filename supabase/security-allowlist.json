@@ -720,6 +720,56 @@
       "anon": false,
       "authenticated": false,
       "note": "Service-role only; the deletion route drops the row only after Apple confirmed the revocation."
+    },
+    "public.broadcast_user_event(p_user_id uuid, p_event text, p_payload jsonb)": {
+      "anon": false,
+      "authenticated": false,
+      "note": "Internal key-directory helper; called only inside SECURITY DEFINER RPCs."
+    },
+    "public.assert_live_device_session(p_user_id uuid)": {
+      "anon": false,
+      "authenticated": false,
+      "note": "Internal helper; called only inside SECURITY DEFINER RPCs."
+    },
+    "public.register_account_keys(p_identity_public_key bytea, p_encryption_public_key bytea, p_endorsement bytea, p_device_label text)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC; membership and authorization are checked inside the function."
+    },
+    "public.assert_dm_open(p_group_id uuid)": {
+      "anon": false,
+      "authenticated": false,
+      "note": "Internal guard raising dm_closed for new writes into a declined DM; only the write definers call it."
+    },
+    "public.flag_group_keyring_rotation(p_group_id uuid)": {
+      "anon": false,
+      "authenticated": false,
+      "note": "Internal helper; departures call it to require a new epoch."
+    },
+    "public.list_my_devices()": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated caller-owned device list read."
+    },
+    "public.register_device(p_label text)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC; membership and authorization are checked inside the function."
+    },
+    "public.revoke_device(p_device_id uuid, p_identity_public_key bytea, p_encryption_public_key bytea, p_endorsement bytea, p_expected_generation integer)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC; device ownership and the expected active key generation are checked inside the function."
+    },
+    "public.touch_device(p_device_id uuid)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated RPC; membership and authorization are checked inside the function."
+    },
+    "public.get_account_keys(p_user_ids uuid[])": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated public-key directory; includes historical authors of sealed chat visible in an accepted group."
     }
   }
 }

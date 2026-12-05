@@ -18,6 +18,7 @@ export interface TestUser {
   pixKeyType: "cpf" | "email" | "random";
   pixKeyHint: string;
   onboarded: boolean;
+  password?: string;
   accessToken?: string;
   refreshToken?: string;
 }
@@ -34,6 +35,28 @@ function generateTestId(): string {
   const ts = Date.now().toString(36).slice(-4);
   const rand = Math.random().toString(36).slice(2, 6);
   return `${ts}_${rand}`;
+}
+
+/**
+ * Signs the user in from a second device (fresh auth session) and returns a
+ * client bound to it. Rebinds user.accessToken, so create any client for the
+ * original session before calling this.
+ */
+export async function signInSecondSession(user: TestUser): Promise<SupabaseClient<Database>> {
+  const anon = createClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    { auth: { persistSession: false } },
+  );
+  const { data, error } = await anon.auth.signInWithPassword({
+    email: user.email,
+    password: user.password ?? "",
+  });
+  if (error || !data.session) {
+    throw new Error(`second sign-in failed: ${error?.message ?? "no session"}`);
+  }
+  user.accessToken = data.session.access_token;
+  return authenticateAs(user);
 }
 
 export async function createTestUser(
@@ -107,6 +130,7 @@ export async function createTestUser(
     pixKeyType,
     pixKeyHint: `${pixKeyType === "email" ? "test" : "***"}@hint.local`,
     onboarded,
+    password,
     accessToken: signInData.session.access_token,
     refreshToken: signInData.session.refresh_token,
   };

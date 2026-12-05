@@ -2119,9 +2119,21 @@ export type Database = {
         }
         Returns: Json
       }
+      assert_dm_open: {
+        Args: {
+          p_group_id: string
+        }
+        Returns: undefined
+      }
       assert_dm_pair_allowed: {
         Args: {
           p_group_id: string
+          p_user_id: string
+        }
+        Returns: undefined
+      }
+      assert_live_device_session: {
+        Args: {
           p_user_id: string
         }
         Returns: undefined
@@ -2219,6 +2231,14 @@ export type Database = {
         Args: {
           p_user_id: string
           p_group_id: string
+        }
+        Returns: undefined
+      }
+      broadcast_user_event: {
+        Args: {
+          p_user_id: string
+          p_event: string
+          p_payload: Json
         }
         Returns: undefined
       }
@@ -2477,6 +2497,18 @@ export type Database = {
           p_room_id: string
           p_expected_revision: number
           p_payload: Json
+        }
+        Returns: Json
+      }
+      flag_group_keyring_rotation: {
+        Args: {
+          p_group_id: string
+        }
+        Returns: undefined
+      }
+      get_account_keys: {
+        Args: {
+          p_user_ids: string[]
         }
         Returns: Json
       }
@@ -2771,6 +2803,10 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: Json
       }
+      list_my_devices: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
       list_my_open_assignment_rooms: {
         Args: Record<PropertyKey, never>
         Returns: Json
@@ -2875,6 +2911,21 @@ export type Database = {
         }
         Returns: Json
       }
+      register_account_keys: {
+        Args: {
+          p_identity_public_key: string
+          p_encryption_public_key: string
+          p_endorsement?: string
+          p_device_label?: string
+        }
+        Returns: Json
+      }
+      register_device: {
+        Args: {
+          p_label: string
+        }
+        Returns: Json
+      }
       remove_assignment_room_participant: {
         Args: {
           p_room_id: string
@@ -2936,6 +2987,16 @@ export type Database = {
           p_expense_id: string
         }
         Returns: Json
+      }
+      revoke_device: {
+        Args: {
+          p_device_id: string
+          p_identity_public_key: string
+          p_encryption_public_key: string
+          p_endorsement: string
+          p_expected_generation: number
+        }
+        Returns: undefined
       }
       revoke_guest_claim_token: {
         Args: {
@@ -2999,6 +3060,12 @@ export type Database = {
           p_user_id: string
           p_apple_subject: string
           p_refresh_token_encrypted: string
+        }
+        Returns: undefined
+      }
+      touch_device: {
+        Args: {
+          p_device_id: string
         }
         Returns: undefined
       }
