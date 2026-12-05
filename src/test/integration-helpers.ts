@@ -23,8 +23,6 @@ export interface TestUser {
   email: string;
   handle: string;
   name: string;
-  pixKeyType: "cpf" | "email" | "random";
-  pixKeyHint: string;
   onboarded: boolean;
   password?: string;
   accessToken?: string;
@@ -37,16 +35,10 @@ let actorSessions = new WeakMap<TestUser, { accessToken: string | undefined; act
 let chatSessions = new WeakMap<TestUser, { accessToken: string | undefined; chat: Promise<TestChatActor> }>();
 const actorSeed = new Uint8Array(32).fill(42);
 
-afterEach(() => {
-  actorSessions = new WeakMap();
-  chatSessions = new WeakMap();
-});
-
 export interface CreateTestUserOptions {
   handle?: string;
   name?: string;
   email?: string;
-  pixKeyType?: "cpf" | "email" | "random";
   onboarded?: boolean;
 }
 
@@ -92,7 +84,6 @@ export async function createTestUser(
   const handle = options.handle ?? `test_${testId}`;
   const name = options.name ?? `Test User ${testId.slice(0, 8)}`;
   const email = options.email ?? `test_${testId}@test.dividimos.local`;
-  const pixKeyType = options.pixKeyType ?? "email";
   const onboarded = options.onboarded ?? true;
 
   const { data: authData, error: authError } =
@@ -114,8 +105,6 @@ export async function createTestUser(
     .update({
       handle,
       name,
-      pix_key_type: pixKeyType,
-      pix_key_hint: `${pixKeyType === "email" ? "test" : "***"}@hint.local`,
       onboarded,
     })
     .eq("id", userId);
@@ -146,8 +135,6 @@ export async function createTestUser(
     email,
     handle,
     name,
-    pixKeyType,
-    pixKeyHint: `${pixKeyType === "email" ? "test" : "***"}@hint.local`,
     onboarded,
     password,
     accessToken: signInData.session.access_token,
@@ -282,8 +269,8 @@ export async function testWraps(
 }
 
 export type KeyedCreateArgs = Extract<PublicFunctions["create_group"]["Args"], { p_group_id: string }>;
-export type KeyedDmCreateArgs = Required<Extract<PublicFunctions["get_or_create_dm"]["Args"], { p_wraps: unknown }>>;
-export type KeyedInviteArgs = Extract<PublicFunctions["invite_member"]["Args"], { p_wraps: unknown }>;
+export type KeyedDmCreateArgs = Required<PublicFunctions["get_or_create_dm"]["Args"]>;
+export type KeyedInviteArgs = PublicFunctions["invite_member"]["Args"];
 
 export function createE2eeActor(user: TestUser): Promise<E2eeActor> {
   const held = actorSessions.get(user);
@@ -357,6 +344,103 @@ export function wrapsForActive(actor: E2eeActor, groupId: string, recipientIds: 
   return actor.wrapsForActive(groupId, recipientIds);
 }
 
+export async function acceptInvitation(
+  user: TestUser,
+  groupId: string,
+): Promise<void> {
+  const client = authenticateAs(user);
+  await callRpc<unknown>(client, "accept_invitation", { p_group_id: groupId });
+}
+
+export function equalSplitPayload(
+  userIds: string[],
+  totalCents: number,
+  payerIndex = 0,
+): ExpensePayload {
+  const base = Math.floor(totalCents / userIds.length);
+  const remainder = totalCents % userIds.length;
+  const shares = userIds.map((_, index) => (index < remainder ? base + 1 : base));
+  return {
+    items: [],
+    participants: userIds.map((userId) => ({ kind: "user", userId })),
+    shares,
+    payers: [{ participantIndex: payerIndex, amountCents: totalCents }],
+    itemAssignments: null,
+  };
+}
+
+export async function withPg<T>(
+  fn: (client: Client) => Promise<T>,
+): Promise<T> {
+  const dbUrl = process.env.SUPABASE_DB_URL;
+  if (!dbUrl) {
+    throw new Error(
+      "SUPABASE_DB_URL is not set; direct database access is required.",
+    );
+  }
+  const client = new Client(dbUrl);
+  await client.connect();
+  try {
+    return await fn(client);
+  } finally {
+    await client.end();
+  }
+}
+
+export async function requireGroupRotation(groupId: string): Promise<void> {
+  const { rowCount } = await withPg((db) => db.query(
+    "UPDATE public.groups SET rotation_required_at = now() WHERE id = $1 AND dm_closed_at IS NULL", [groupId],
+  ));
+  if (rowCount !== 1) throw new Error(`requireGroupRotation: ${groupId} is not an open group`);
+}
+
+/**
+ * Clears one rate-limit bucket for one subject. Only suites that reuse a
+ * fixed fixture user across more calls than a real person would make in
+ * the window may call it, and only for the bucket they would otherwise
+ * saturate; limiter behavior itself is covered in
+ * rpc-abuse-rate-limits.integration.test.ts, which never calls this.
+ */
+export async function resetRateLimit(bucket: string, subject: string): Promise<void> {
+  await withPg((client) =>
+    client.query("DELETE FROM public.rate_limit_counters WHERE bucket = $1 AND subject = $2", [
+      bucket,
+      subject,
+    ]),
+  );
+}
+
+export async function expectRpcError(
+  call: PromiseLike<{ error: { message: string } | null }>,
+): Promise<string> {
+  const { error } = await call;
+  if (!error) {
+    throw new Error("Expected RPC to fail, but it succeeded");
+  }
+  return error.message;
+}
+
+export async function expectMembershipDenied(
+  call: () => PromiseLike<{ data: unknown; error: { message: string } | null }>,
+  message: string | RegExp,
+  groupId: string,
+): Promise<void> {
+  const facts = async () => (await withPg((pg) => pg.query(
+    "SELECT seq, change, user_id FROM public.ledger_membership_facts WHERE group_id = $1 ORDER BY seq", [groupId],
+  ))).rows;
+  const before = await facts();
+  const result = await call();
+  expect(result.data).toBeNull();
+  if (typeof message === "string") expect(result.error?.message).toBe(message);
+  else expect(result.error?.message).toMatch(message);
+  expect(await facts()).toEqual(before);
+}
+
+afterEach(() => {
+  actorSessions = new WeakMap();
+  chatSessions = new WeakMap();
+});
+
 export async function createGroup(
   creator: TestUser,
   name: string,
@@ -368,14 +452,6 @@ export async function createGroup(
     p_member_ids: memberIds,
   });
   return { groupId: data.groupId };
-}
-
-export async function acceptInvitation(
-  user: TestUser,
-  groupId: string,
-): Promise<void> {
-  const client = authenticateAs(user);
-  await callRpc<unknown>(client, "accept_invitation", { p_group_id: groupId });
 }
 
 export async function createGroupWithMembers(
@@ -463,71 +539,6 @@ export async function createExpense(
   });
 }
 
-export function equalSplitPayload(
-  userIds: string[],
-  totalCents: number,
-  payerIndex = 0,
-): ExpensePayload {
-  const base = Math.floor(totalCents / userIds.length);
-  const remainder = totalCents % userIds.length;
-  const shares = userIds.map((_, index) => (index < remainder ? base + 1 : base));
-  return {
-    items: [],
-    participants: userIds.map((userId) => ({ kind: "user", userId })),
-    shares,
-    payers: [{ participantIndex: payerIndex, amountCents: totalCents }],
-    itemAssignments: null,
-  };
-}
-
-export async function withPg<T>(
-  fn: (client: Client) => Promise<T>,
-): Promise<T> {
-  const dbUrl = process.env.SUPABASE_DB_URL;
-  if (!dbUrl) {
-    throw new Error(
-      "SUPABASE_DB_URL is not set; direct database access is required.",
-    );
-  }
-  const client = new Client(dbUrl);
-  await client.connect();
-  try {
-    return await fn(client);
-  } finally {
-    await client.end();
-  }
-}
-
-/**
- * Clears one rate-limit bucket for one subject. Only suites that reuse a
- * fixed fixture user across more calls than a real person would make in
- * the window may call it, and only for the bucket they would otherwise
- * saturate; limiter behavior itself is covered in
- * rpc-abuse-rate-limits.integration.test.ts, which never calls this.
- */
-export async function requireGroupRotation(groupId: string): Promise<void> {
-  const { rowCount } = await withPg((db) => db.query(
-    "UPDATE public.groups SET rotation_required_at = now() WHERE id = $1 AND dm_closed_at IS NULL", [groupId],
-  ));
-  if (rowCount !== 1) throw new Error(`requireGroupRotation: ${groupId} is not an open group`);
-}
-
-/**
- * Clears one rate-limit bucket for one subject. Only suites that reuse a
- * fixed fixture user across more calls than a real person would make in
- * the window may call it, and only for the bucket they would otherwise
- * saturate; limiter behavior itself is covered in
- * rpc-abuse-rate-limits.integration.test.ts, which never calls this.
- */
-export async function resetRateLimit(bucket: string, subject: string): Promise<void> {
-  await withPg((client) =>
-    client.query("DELETE FROM public.rate_limit_counters WHERE bucket = $1 AND subject = $2", [
-      bucket,
-      subject,
-    ]),
-  );
-}
-
 export async function getBalances(
   groupId: string,
 ): Promise<Array<{ kind: string; participant_id: string; net_cents: number }>> {
@@ -544,30 +555,4 @@ export async function getBalances(
     );
     return result.rows;
   });
-}
-
-export async function expectRpcError(
-  call: PromiseLike<{ error: { message: string } | null }>,
-): Promise<string> {
-  const { error } = await call;
-  if (!error) {
-    throw new Error("Expected RPC to fail, but it succeeded");
-  }
-  return error.message;
-}
-
-export async function expectMembershipDenied(
-  call: () => PromiseLike<{ data: unknown; error: { message: string } | null }>,
-  message: string | RegExp,
-  groupId: string,
-): Promise<void> {
-  const facts = async () => (await withPg((pg) => pg.query(
-    "SELECT seq, change, user_id FROM public.ledger_membership_facts WHERE group_id = $1 ORDER BY seq", [groupId],
-  ))).rows;
-  const before = await facts();
-  const result = await call();
-  expect(result.data).toBeNull();
-  if (typeof message === "string") expect(result.error?.message).toBe(message);
-  else expect(result.error?.message).toMatch(message);
-  expect(await facts()).toEqual(before);
 }

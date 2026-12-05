@@ -151,7 +151,6 @@ export interface AssignmentRoomSnapshot {
   participants: AssignmentRoomParticipant[];
   claims: AssignmentRoomClaim[];
   topic: string | null;
-  currentBill?: AssignmentBillBreakdown | null;
 }
 
 /**

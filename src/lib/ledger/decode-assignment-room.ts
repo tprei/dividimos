@@ -591,13 +591,6 @@ export function decodeAssignmentRoomCompletion(
   });
 }
 
-export function decodeAssignmentRoomGuestClaimResult(
-  raw: unknown,
-  path: Path = [],
-): ValidationResult<MutationAck, WireIssue> {
-  return decodeMutationAck(raw, path);
-}
-
 export function decodeExpenseContext(
   raw: unknown,
   path: Path = []
