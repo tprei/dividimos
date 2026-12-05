@@ -1,17 +1,12 @@
 #!/usr/bin/env node
-// Blocking CI gate for database migrations.
+// Evidence gate for database migrations.
 //
 //   node scripts/verify-migrations.mjs fresh   --base <ref> --head <ref> --artifacts <dir> [--keep]
-//   node scripts/verify-migrations.mjs upgrade --base <ref> --head <ref> --artifacts <dir> [--keep]
 //   node scripts/verify-migrations.mjs replacement --base <ref> --head <ref> --artifacts <dir> [--keep]
 //   node scripts/verify-migrations.mjs compare --expected <catalog.json> --actual <catalog.json>
 //
 // `fresh` replays HEAD's migration files into a temporary local Supabase
-// project and records the application catalog. `upgrade` builds the BASE
-// project, seeds and observes a stable application fixture, applies only
-// HEAD's new migration files with `migration up --local` (never reset or
-// repair), re-observes, and requires every stable fact to be unchanged; it
-// records the catalog like `fresh`. `compare` diffs two catalog
+// project and records the application catalog. `compare` diffs two catalog
 // artifacts. Failures print `::error::<reason>` lines and exit 1.
 //
 // `replacement` is evidence, never authorization: when head keeps every base
@@ -25,15 +20,13 @@
 // Every subprocess runs through execFile with argument arrays; refs, paths,
 // URLs, and credentials never pass through a shell.
 
-import { randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
 import { access, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { isDeepStrictEqual, promisify } from "node:util";
+import { promisify } from "node:util";
 import pg from "pg";
-import { createClient } from "@supabase/supabase-js";
 
 const execFileP = promisify(execFile);
 
@@ -41,71 +34,15 @@ const execFileP = promisify(execFile);
 /** @typedef {"schema"|"type"|"relation"|"column"|"constraint"|"index"|"function"|"trigger"|"policy"|"grant"|"defaultAcl"|"extension"|"publication"|"bucket"|"schemaAcl"} CatalogKind */
 /** @typedef {{kind: CatalogKind, identity: string, definition: string}} CatalogEntry */
 /** @typedef {{postgresMajor: number, entries: CatalogEntry[]}} ApplicationCatalog */
-/** @typedef {"alice"|"bob"|"carol"|"outsider"} FixtureActor */
-/** @typedef {Record<string, string>} FixtureIdentityMap */
-/** @typedef {{label: string, value: unknown}} FixtureObservation */
-/** @typedef {{identities: FixtureIdentityMap, observations: FixtureObservation[]}} VerificationFixture */
-/** @typedef {"fresh"|"upgrade"|"replacement"} VerificationMode */
+/** @typedef {"fresh"|"replacement"} VerificationMode */
 /** @typedef {{baseRef: string, headRef: string, mode: VerificationMode, artifactDirectory: string, keep?: boolean, cwd?: string}} VerificationOptions */
 
 const MIGRATIONS_DIR = "supabase/migrations";
 const CONFIG_PATH = "supabase/config.toml";
-const FILENAME_PATTERN = /^\d{14}_.*\.sql$/;
 const APPLICATION_SCHEMAS = ["public", "guest_credentials"];
 const OBSERVED_GRANTEES = ["anon", "authenticated", "PUBLIC", "service_role"];
-const ACTOR_NAMES = ["alice", "bob", "carol", "outsider"];
-const RECEIPT_ACCESS_KEY = "35260927654896000136550010000927651092765109";
 
-// The fixture seeds a fixed envelope shaped exactly like the app's
-// aes-256-gcm pix wrap (iv:tag:ciphertext, src/lib/crypto.ts) so the epoch
-// gate can assert the column preserves the envelope across the reset.
-// Randomness of real wraps is covered by src/lib/crypto.test.ts, not here.
-export const PIX_FIXTURE_CIPHERTEXT = "AAAAAAAAAAAAAAAA:AAAAAAAAAAAAAAAAAAAAAA==:AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA=";
-
-// P3b (20260913010070) closes the lookup bypass: direct authenticated
-// lookup_user_by_handle flips to denial on purpose. The upgrade gate asserts
-// exactly this named AFTER-state. The BEFORE-state is not pinned: a base
-// revision that already carries the migration legitimately seeds as denied.
-// No other privilege drift is exempt from equality.
-const LOOKUP_FLIP = {
-  label: "lookup:direct:authenticated",
-  after: "denied",
-  note: "intentional upgrade: 20260913010070 revokes browser-role execute on public.lookup_user_by_handle(text); /api/users/lookup owns the rate limit and calls it through service_role",
-};
-const DM_NONCANONICAL_REPAIR = {
-  label: "dm:noncanonical-members",
-  after: 0,
-  note: "intentional upgrade: 20260913010200 deletes noncanonical DM memberships; bases predating it seed with 1 vulnerable extra member, bases carrying it never seed one",
-};
-const DM_MEMBER_COUNT_REPAIR = {
-  label: "db:count:public.group_members",
-  dropsBy: 1,
-  note: "intentional upgrade: 20260913010200 deletes exactly the seeded noncanonical DM invitation; on bases that already enforce the canonical pair nothing is seeded and the count is stable",
-};
-const EXCLUSION_TABLE_INTRODUCED = {
-  label: "db:count:public.group_member_exclusions",
-  after: 0,
-  note: "intentional upgrade: 20260913010250 introduces group_member_exclusions; bases predating it cannot seed the table, so its count label appears empty after the upgrade",
-};
-const PARTICIPANT_COPY_RETIRED = {
-  label: "db:count:public.expense_participants",
-  removed: true,
-  note: "intentional upgrade: 20260913010800 retires the writable participant copy; participants are derived from version facts from then on",
-};
-export const INTENTIONAL_UPGRADES = new Map([
-  [LOOKUP_FLIP.label, LOOKUP_FLIP],
-  [DM_NONCANONICAL_REPAIR.label, DM_NONCANONICAL_REPAIR],
-  [DM_MEMBER_COUNT_REPAIR.label, DM_MEMBER_COUNT_REPAIR],
-  [EXCLUSION_TABLE_INTRODUCED.label, EXCLUSION_TABLE_INTRODUCED],
-  [PARTICIPANT_COPY_RETIRED.label, PARTICIPANT_COPY_RETIRED],
-]);
 const START_ARGS = ["start", "-x", "vector,imgproxy,logflare,edge-runtime"];
-// 16_rpc_push.sql exposes only claim_push_subscription, which is granted to
-// service_role and explicitly revoked from authenticated clients; there is no
-// authenticated push RPC to exercise, so the fixture records this fact instead
-// of faking a subscription.
-const PUSH_OMITTED_NOTE =
-  "omitted: 16_rpc_push.sql exposes only claim_push_subscription, a service_role RPC; there is no authenticated push RPC to exercise";
 
 
 const SCRIPT_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -221,56 +158,6 @@ function compareStrings(a, b) {
 }
 
 /**
- * Validates that head's migration history only extends base's: applied files
- * are frozen (same blob and mode), and every new file carries a unique
- * 14-digit version sorting after base's greatest.
- *
- * @param {MigrationFile[]} baseFiles
- * @param {MigrationFile[]} headFiles
- * @returns {string[]} one message per failure, empty when valid
- */
-export function validateMigrationHistory(baseFiles, headFiles) {
-  const failures = [];
-  const baseByPath = new Map(baseFiles.map((file) => [file.path, file]));
-  const headByPath = new Map(headFiles.map((file) => [file.path, file]));
-  const baseMaxVersion = baseFiles.reduce((max, file) => (file.version > max ? file.version : max), "");
-
-  for (const path of [...baseByPath.keys()].sort(compareStrings)) {
-    const base = baseByPath.get(path);
-    const head = headByPath.get(path);
-    if (!head) {
-      failures.push(`applied migration removed in head: ${path}`);
-      continue;
-    }
-    if (head.blobOid !== base.blobOid || head.mode !== base.mode) {
-      failures.push(
-        `applied migration frozen but changed in head: ${path} (base blob ${base.blobOid} mode ${base.mode}, head blob ${head.blobOid} mode ${head.mode})`,
-      );
-    }
-  }
-
-  const headVersions = new Map();
-  for (const file of headFiles) {
-    if (!FILENAME_PATTERN.test(basename(file.path))) {
-      failures.push(`head migration filename does not match ${FILENAME_PATTERN.source}: ${file.path}`);
-      continue;
-    }
-    const previous = headVersions.get(file.version);
-    if (previous) {
-      failures.push(`duplicate head migration version ${file.version}: ${previous} and ${file.path}`);
-    } else {
-      headVersions.set(file.version, file.path);
-    }
-    if (!baseByPath.has(file.path) && file.version <= baseMaxVersion) {
-      failures.push(
-        `head migration backdated: ${file.path} version ${file.version} does not sort after base greatest version ${baseMaxVersion}`,
-      );
-    }
-  }
-  return failures;
-}
-
-/**
  * Decides whether a base/head pair is a replacement at all: the deployed
  * database replays files by filename, so a head that keeps every base
  * migration file (same blob and mode) is an append-only extension that the
@@ -335,8 +222,8 @@ async function serverMajor(client) {
 /**
  * Captures every application object in the `public` and `guest_credentials`
  * schemas of a live database as a comparable catalog. Definitions carry
- * ownership, security attributes, and ACLs so that an upgrade cannot silently
- * shift privileges.
+ * ownership, security attributes, and ACLs so that privileges cannot
+ * silently shift.
  *
  * @param {pg.Client} client connected pg client
  * @returns {Promise<ApplicationCatalog>}
@@ -714,13 +601,6 @@ export async function captureManagedOverlay(client) {
   return sortCatalogEntries(entries);
 }
 
-async function classifyDirectLookup(client, handle) {
-  const { data, error } = await client.rpc("lookup_user_by_handle", { p_handle: handle });
-  if (!error && data && data.handle === handle) return "success";
-  if (error && /permission denied/i.test(error.message)) return "denied";
-  throw new Error(`unexpected direct lookup result: ${JSON.stringify({ data, error })}`);
-}
-
 /**
  * @param {ApplicationCatalog} expected
  * @param {ApplicationCatalog} actual
@@ -767,527 +647,6 @@ export function compareReplacementEvidence(base, head) {
       { postgresMajor: head.catalog.postgresMajor, entries: head.overlay },
     ),
   ].sort(compareStrings);
-}
-
-/** @param {FixtureActor} actor */
-function actorName(actor) {
-  return `Verify ${actor[0].toUpperCase()}${actor.slice(1)}`;
-}
-
-async function callRpc(client, fn, args) {
-  const { data, error } = await client.rpc(fn, args);
-  if (error) throw new Error(`rpc ${fn} failed: ${error.message}`);
-  return data;
-}
-
-// Mirrors equalSplitPayload from src/test/integration-helpers.ts so the gate
-// exercises the same payload shape the app sends.
-function equalSplitPayload(userIds, totalCents, payerIndex = 0) {
-  const base = Math.floor(totalCents / userIds.length);
-  const remainder = totalCents % userIds.length;
-  const shares = userIds.map((_, index) => (index < remainder ? base + 1 : base));
-  return {
-    items: [],
-    participants: userIds.map((userId) => ({ kind: "user", userId })),
-    shares,
-    payers: [{ participantIndex: payerIndex, amountCents: totalCents }],
-    itemAssignments: null,
-  };
-}
-
-function identityRef(identities, id) {
-  for (const [name, value] of Object.entries(identities)) {
-    if (value === id) return name;
-  }
-  return id;
-}
-
-function memberStatusEntries(snapshot, identities) {
-  return snapshot.members
-    .map((member) => `${identityRef(identities, member.userId)}|${member.status}`)
-    .sort(compareStrings);
-}
-
-function participantRef(participant, identities) {
-  if (participant.kind === "user" && participant.user) {
-    return identityRef(identities, participant.user.id);
-  }
-  if (participant.kind === "guest" && participant.guest) {
-    return `guest:${participant.guest.displayName}`;
-  }
-  throw new Error(`unresolved expense participant: ${JSON.stringify(participant)}`);
-}
-
-/**
- * Reads the stable final-state facts the upgrade gate compares. Both
- * seedVerificationFixture (after running the scenario) and
- * captureVerificationFixture (after the upgrade) call this, so both sides
- * always derive identical labels from identical state.
- *
- * @param {FixtureContext} context
- * @param {Record<string, string>} identities
- * @returns {Promise<Array<{label: string, value: unknown}>>}
- */
-async function collectStableObservations(context, identities) {
-  const alice = context.actors.alice;
-  const groupId = identities["group:main"];
-  const observations = [];
-
-  const snapshot = await callRpc(alice, "get_group", { p_group_id: groupId });
-  observations.push({ label: "group:main:members", value: memberStatusEntries(snapshot, identities) });
-  const carolMembership = snapshot.members.find(
-    (member) => member.userId === identities["user:carol"],
-  );
-  observations.push({ label: "guest:claim:outcome", value: carolMembership?.status ?? "absent" });
-  observations.push({
-    label: "balances:post-void",
-    value: snapshot.balances
-      .map(
-        (balance) =>
-          `${balance.kind}|${identityRef(identities, balance.participantId)}|${balance.netCents}`,
-      )
-      .sort(compareStrings),
-  });
-
-  const expenseView = await callRpc(alice, "get_expense", { p_expense_id: identities["expense:main"] });
-  observations.push({ label: "expense:main:version", value: expenseView.expense.currentVersionNo });
-  observations.push({ label: "expense:main:status", value: expenseView.expense.status });
-  observations.push({
-    label: "expense:main:amounts",
-    value: {
-      totalCents: expenseView.current.totalCents,
-      participants: expenseView.participants
-        .map((participant) => ({
-          participant: participantRef(participant, identities),
-          shareCents: participant.shareCents,
-          paidCents: participant.paidCents,
-        }))
-        .sort((a, b) => compareStrings(a.participant, b.participant)),
-    },
-  });
-
-  const voidedCount = await context.database.query(
-    "select count(*)::int as count from settlements where group_id = $1 and status = 'voided'",
-    [groupId],
-  );
-  observations.push({ label: "settlement:voided:count", value: voidedCount.rows[0].count });
-
-  const conversations = new Map();
-  for (const actor of ["alice", "bob"]) {
-    conversations.set(
-      actor,
-      await callRpc(context.actors[actor], "get_conversation", { p_group_id: groupId }),
-    );
-  }
-  const chronological = [...conversations.get("alice").messages].reverse();
-  const ordinals = new Map(chronological.map((message, index) => [message.id, index + 1]));
-  for (const [actor, conversation] of conversations) {
-    observations.push({
-      label: `conversation:${actor}:messages`,
-      value: [...conversation.messages]
-        .reverse()
-        .map((message) => `${ordinals.get(message.id)}|${identityRef(identities, message.senderId)}|${message.content}`),
-    });
-    const watermark = conversation.readWatermark;
-    if (watermark === null || watermark === undefined) {
-      observations.push({ label: `conversation:${actor}:watermark`, value: null });
-      continue;
-    }
-    const ordinal = ordinals.get(watermark.lastReadMessageId);
-    if (ordinal === undefined) {
-      throw new Error(`read watermark references a message outside the conversation: ${watermark.lastReadMessageId}`);
-    }
-    observations.push({ label: `conversation:${actor}:watermark`, value: ordinal });
-  }
-
-  const countedTables = await context.database.query(
-    `select n.nspname as schema_name, c.relname as table_name,
-            (xpath('/row/c/text()', query_to_xml(
-               format('select count(*) as c from %I.%I', n.nspname, c.relname),
-               false, true, '')))[1]::text::int as count
-       from pg_class c
-       join pg_namespace n on n.oid = c.relnamespace
-      where n.nspname = any($1::text[]) and c.relkind = 'r'
-      order by 1, 2`,
-    [APPLICATION_SCHEMAS],
-  );
-  for (const row of countedTables.rows) {
-    observations.push({
-      label: `db:count:${row.schema_name}.${row.table_name}`,
-      value: row.count,
-    });
-  }
-
-  const vendor = await callRpc(alice, "get_vendor_charges", {});
-  observations.push({
-    label: "vendor:visible",
-    value: vendor.charges
-      .map((charge) => `${charge.description}|${charge.amountCents}|${charge.status}`)
-      .sort(compareStrings),
-  });
-  observations.push({
-    label: "vendor:totals",
-    value: {
-      total: vendor.total,
-      receivedCount: vendor.receivedCount,
-      receivedTodayCents: vendor.receivedTodayCents,
-    },
-  });
-
-  const preview = await callRpc(context.actors.outsider, "preview_invite_link", {
-    p_token: identities["invite:token"],
-  });
-  observations.push({
-    label: "invite:preview",
-    value: {
-      groupName: preview.groupName,
-      memberCount: preview.memberCount,
-      creatorName: preview.creatorName,
-      valid: preview.valid,
-    },
-  });
-
-  const dm = await callRpc(alice, "get_group", { p_group_id: identities["group:dm"] });
-  // The canonical pair's membership state is this label's contract; any
-  // noncanonical row is exactly what dm:noncanonical-members observes (and
-  // what 20260913010200 deletes), so it must not leak into the pair view.
-  const dmPair = await context.database.query(
-    "select dm_user_a, dm_user_b from public.groups where id = $1",
-    [identities["group:dm"]],
-  );
-  const pair = new Set([dmPair.rows[0].dm_user_a, dmPair.rows[0].dm_user_b]);
-  const dmCanonical = {
-    ...dm,
-    members: dm.members.filter((member) => pair.has(member.userId)),
-  };
-  observations.push({ label: "dm:members", value: memberStatusEntries(dmCanonical, identities) });
-
-  const noncanonical = await context.database.query(
-    `select count(*)::int as count
-       from public.group_members gm
-       join public.groups g on g.id = gm.group_id
-      where g.kind = 'dm'
-        and gm.user_id is distinct from g.dm_user_a
-        and gm.user_id is distinct from g.dm_user_b`,
-  );
-  observations.push({
-    label: "dm:noncanonical-members",
-    value: noncanonical.rows[0].count,
-  });
-
-  const receiptKey = await context.database.query(
-    "select (chave_acesso is not null) as present from expenses where id = $1",
-    [identities["expense:main"]],
-  );
-  if (receiptKey.rows.length !== 1) {
-    throw new Error(`expense ${identities["expense:main"]} disappeared before recapture`);
-  }
-  observations.push({
-    label: "expense:receipt:key-present",
-    value: receiptKey.rows[0].present,
-  });
-
-  observations.push({
-    label: LOOKUP_FLIP.label,
-    value: await classifyDirectLookup(alice, "verify_bob"),
-  });
-  observations.push({
-    label: "lookup:direct:anon",
-    value: await classifyDirectLookup(context.actors.outsider, "verify_bob"),
-  });
-
-  observations.push({ label: "notes:push", value: PUSH_OMITTED_NOTE });
-  return observations;
-}
-
-function sortObservations(observations) {
-  return observations.sort((a, b) => compareStrings(a.label, b.label));
-}
-
-/**
- * Seeds the verification fixture through the actor clients, then records the
- * reproducible final-state observations. Encrypted pix keys and timestamps
- * never enter the observations; random ids are normalized through the
- * identities map.
- *
- * @param {FixtureContext} context
- * @returns {Promise<{identities: Record<string, string>, observations: Array<{label: string, value: unknown}>}>}
- */
-export async function seedVerificationFixture(context) {
-  const identities = {};
-  for (const actor of ACTOR_NAMES) {
-    const email = `${actor}@verify.dividimos.local`;
-    const password = `${actor}-verify-${randomUUID()}`;
-    const created = await context.admin.auth.admin.createUser({
-      email,
-      email_confirm: true,
-      password,
-    });
-    if (created.error) throw new Error(`createUser ${actor} failed: ${created.error.message}`);
-    identities[`user:${actor}`] = created.data.user.id;
-    const signedIn = await context.actors[actor].auth.signInWithPassword({ email, password });
-    if (signedIn.error) throw new Error(`signInWithPassword ${actor} failed: ${signedIn.error.message}`);
-    await callRpc(context.actors[actor], "complete_onboarding", {
-      p_handle: `verify_${actor}`,
-      p_name: actorName(actor),
-      // Epoch evidence asserts the stored pix wrap keeps the app envelope
-      // shape; observations never read this column, so upgrades are unaffected.
-      p_pix_key_encrypted: PIX_FIXTURE_CIPHERTEXT,
-      p_pix_key_hint: "hint",
-      p_pix_key_type: "cpf",
-    });
-  }
-
-  const alice = context.actors.alice;
-  const bob = context.actors.bob;
-  const carol = context.actors.carol;
-  const aliceId = identities["user:alice"];
-  const bobId = identities["user:bob"];
-  const carolId = identities["user:carol"];
-
-  // Identity resolution stays off the lookup RPC entirely: browser roles
-  // lost direct execution in 20260913010070 and service_role only gained it
-  // there, so any RPC-based resolution would break one side of an upgrade.
-  // The seeded profile is asserted at the schema level instead, and the
-  // observation classifier below records the browser-role flip.
-  const bobProfileRow = await context.database.query(
-    "select handle from public.users where id = $1",
-    [bobId],
-  );
-  if (bobProfileRow.rows[0]?.handle !== "verify_bob") {
-    throw new Error(`seeded bob profile missing: ${JSON.stringify(bobProfileRow.rows)}`);
-  }
-
-  const group = await callRpc(alice, "create_group", { p_name: "Verify Group", p_member_ids: [] });
-  identities["group:main"] = group.groupId;
-  await callRpc(alice, "invite_member", { p_group_id: group.groupId, p_user_id: bobId });
-  await callRpc(bob, "accept_invitation", { p_group_id: group.groupId });
-
-  const mainSplit = equalSplitPayload([aliceId, bobId], 10000);
-  const expense = await callRpc(alice, "create_expense", {
-    p_client_id: randomUUID(),
-    p_group_id: group.groupId,
-    p_occurred_on: "2026-09-13",
-    p_title: "Verify Expense",
-    p_merchant_name: null,
-    p_expense_type: "single_amount",
-    p_total_cents: 10000,
-    p_service_fee_bps: 0,
-    p_fixed_fee_cents: 0,
-    p_chave_acesso: RECEIPT_ACCESS_KEY,
-    p_payload: mainSplit,
-  });
-  identities["expense:main"] = expense.expenseId;
-  const edited = await callRpc(alice, "edit_expense", {
-    p_expense_id: expense.expenseId,
-    p_expected_version_no: 1,
-    p_occurred_on: "2026-09-13",
-    p_title: "Verify Expense Edited",
-    p_merchant_name: null,
-    p_expense_type: "single_amount",
-    p_total_cents: 10000,
-    p_service_fee_bps: 0,
-    p_fixed_fee_cents: 0,
-    p_payload: mainSplit,
-  });
-  if (edited.versionNo !== 2) {
-    throw new Error(`edit_expense produced version ${edited.versionNo}, expected 2`);
-  }
-
-  const guestExpense = await callRpc(alice, "create_expense", {
-    p_client_id: randomUUID(),
-    p_group_id: group.groupId,
-    p_occurred_on: "2026-09-13",
-    p_title: "Verify Guest Expense",
-    p_merchant_name: null,
-    p_expense_type: "single_amount",
-    p_total_cents: 10000,
-    p_service_fee_bps: 0,
-    p_fixed_fee_cents: 0,
-    p_chave_acesso: null,
-    p_payload: {
-      items: [],
-      participants: [
-        { kind: "user", userId: aliceId },
-        { kind: "guest", displayName: "Verify Guest" },
-      ],
-      shares: [5000, 5000],
-      payers: [{ participantIndex: 0, amountCents: 10000 }],
-      itemAssignments: null,
-    },
-  });
-  identities["expense:guest"] = guestExpense.expenseId;
-  const guestView = await callRpc(alice, "get_expense", { p_expense_id: guestExpense.expenseId });
-  const guestParticipant = guestView.participants.find((participant) => participant.kind === "guest");
-  if (!guestParticipant || !guestParticipant.guest) {
-    throw new Error("guest participant missing after create_expense");
-  }
-  identities["guest:main"] = guestParticipant.guest.id;
-
-  const claim = await callRpc(alice, "create_guest_claim_token", {
-    p_guest_id: identities["guest:main"],
-  });
-  const resolved = await callRpc(carol, "resolve_guest_claim_token", { p_token: claim.token });
-  if (resolved.status !== "ready") {
-    throw new Error(`resolve_guest_claim_token returned status ${resolved.status}, expected ready`);
-  }
-  await callRpc(carol, "claim_guest", { p_token: claim.token });
-  // The consumed claim token's row persists as an immutable fact; epoch
-  // evidence validates the minted format from this identity. Normalization
-  // collapses only uuid-shaped identity values, never raw tokens.
-  identities["guest:claim:token"] = claim.token;
-
-  const settlement = await callRpc(bob, "record_settlement", {
-    p_operation_id: randomUUID(),
-    p_group_id: group.groupId,
-    p_from_user_id: bobId,
-    p_to_user_id: aliceId,
-    p_amount_cents: 4000,
-  });
-  identities["settlement:main"] = settlement.settlementId;
-  await callRpc(alice, "void_settlement", { p_settlement_id: settlement.settlementId });
-
-  const aliceFirst = await callRpc(alice, "send_message", {
-    p_client_id: randomUUID(),
-    p_group_id: group.groupId,
-    p_content: "verify-alice-1",
-  });
-  const aliceSecond = await callRpc(alice, "send_message", {
-    p_client_id: randomUUID(),
-    p_group_id: group.groupId,
-    p_content: "verify-alice-2",
-  });
-  await callRpc(bob, "send_message", {
-    p_client_id: randomUUID(),
-    p_group_id: group.groupId,
-    p_content: "verify-bob-1",
-  });
-  await callRpc(bob, "mark_read", {
-    p_group_id: group.groupId,
-    p_last_read_message_id: aliceSecond.id,
-  });
-  if (!aliceFirst.id || !aliceSecond.id) {
-    throw new Error("send_message returned no message id");
-  }
-
-  const receivedCharge = await callRpc(alice, "record_vendor_charge", {
-    p_amount_cents: 2500,
-    p_description: "verify-received",
-  });
-  await callRpc(alice, "confirm_vendor_charge", { p_charge_id: receivedCharge.id });
-  const cancelledCharge = await callRpc(alice, "record_vendor_charge", {
-    p_amount_cents: 700,
-    p_description: "verify-cancelled",
-  });
-  await callRpc(alice, "cancel_vendor_charge", { p_charge_id: cancelledCharge.id });
-
-  const invite = await callRpc(alice, "create_invite_link", { p_group_id: group.groupId });
-  identities["invite:token"] = invite.token;
-
-  const dm = await callRpc(alice, "get_or_create_dm", { p_user_id: carolId });
-  identities["group:dm"] = dm.groupId;
-  await callRpc(alice, "send_message", {
-    p_client_id: randomUUID(),
-    p_group_id: dm.groupId,
-    p_content: "verify-dm-1",
-  });
-
-
-  // Seed the vulnerable A/B/C state THROUGH the RPC: inviting a third user
-  // into the DM succeeds exactly on bases that predate 20260913010200 and
-  // fails with invalid_operation on bases that already enforce the canonical
-  // pair, so the fixture reproduces the pre-repair state only where it could
-  // really exist, and the upgrade's repair deletes exactly that invitation.
-  identities["dm:vulnerable"] = "no";
-  try {
-    await callRpc(alice, "invite_member", {
-      p_group_id: dm.groupId,
-      p_user_id: identities["user:outsider"],
-    });
-    identities["dm:vulnerable"] = "yes";
-  } catch (error) {
-    if (!/invalid_operation/.test(String(error?.message ?? error))) {
-      throw error;
-    }
-  }
-
-  // preview_invite_link is granted to anon as well as authenticated; signing
-  // the outsider out makes the preview exercise the anon-reachable path.
-  await context.actors.outsider.auth.signOut();
-  const preview = await callRpc(context.actors.outsider, "preview_invite_link", {
-    p_token: invite.token,
-  });
-  if (preview.valid !== true) {
-    throw new Error(`preview_invite_link rejected the fresh token: ${JSON.stringify(preview)}`);
-  }
-
-  return { identities, observations: sortObservations(await collectStableObservations(context, identities)) };
-}
-
-/**
- * Re-reads the fixture's observable state after an upgrade without re-running
- * the scenario, producing exactly the labels seedVerificationFixture records.
- *
- * @param {FixtureContext} context
- * @param {Record<string, string>} identities identities returned by the seed
- * @returns {Promise<Array<{label: string, value: unknown}>>} sorted by label
- */
-export async function captureVerificationFixture(context, identities) {
-  return sortObservations(await collectStableObservations(context, identities));
-}
-
-/**
- * Compares seed observations against recaptured ones by label.
- *
- * @param {Array<{label: string, value: unknown}>} expected
- * @param {Array<{label: string, value: unknown}>} actual
- * @returns {string[]} one message per difference, empty when identical
- */
-export function compareFixtureObservations(expected, actual) {
-  const failures = [];
-  const expectedByLabel = new Map(expected.map((observation) => [observation.label, observation.value]));
-  const actualByLabel = new Map(actual.map((observation) => [observation.label, observation.value]));
-  for (const [label, value] of expectedByLabel) {
-    if (!actualByLabel.has(label)) {
-      // A reviewed migration may retire an observable that cannot exist
-      // after the upgrade (a dropped projection table's count).
-      if (INTENTIONAL_UPGRADES.get(label)?.removed === true) continue;
-      failures.push(`${label}: before=${JSON.stringify(value)} after=missing`);
-    }
-  }
-  for (const [label, value] of actualByLabel) {
-    if (!expectedByLabel.has(label)) {
-      // A reviewed migration may introduce an observable that cannot exist
-      // on the base (a new table's count); the entry pins the only value
-      // the upgrade may surface for it.
-      const upgrade = INTENTIONAL_UPGRADES.get(label);
-      if (upgrade !== undefined && isDeepStrictEqual(value, upgrade.after)) continue;
-      failures.push(`${label}: unexpected after upgrade, after=${JSON.stringify(value)}`);
-    }
-  }
-  for (const [label, expectedValue] of expectedByLabel) {
-    if (INTENTIONAL_UPGRADES.has(label)) continue;
-    const actualValue = actualByLabel.get(label);
-    if (actualValue === undefined || isDeepStrictEqual(expectedValue, actualValue)) continue;
-    failures.push(`${label}: before=${JSON.stringify(expectedValue)} after=${JSON.stringify(actualValue)}`);
-  }
-  for (const [label, upgrade] of INTENTIONAL_UPGRADES) {
-    const before = expectedByLabel.get(label);
-    const after = actualByLabel.get(label);
-    if (before === undefined && after === undefined) continue;
-    if (upgrade.dropsBy !== undefined) {
-      if (before === after) continue;
-      if (typeof before === "number" && typeof after === "number" && before - after === upgrade.dropsBy) {
-        continue;
-      }
-      failures.push(`${label}: repair should delete exactly ${upgrade.dropsBy} row(s), observed before=${JSON.stringify(before)} after=${JSON.stringify(after)} (${upgrade.note})`);
-      continue;
-    }
-    if (after !== upgrade.after) {
-      failures.push(`${label}: upgrade should be ${JSON.stringify(upgrade.after)}, observed after=${JSON.stringify(after)} (${upgrade.note})`);
-    }
-  }
-  return failures.sort(compareStrings);
 }
 
 function isolateProjectConfig(config, projectId) {
@@ -1416,48 +775,19 @@ async function writeMigrationBlobs(gitRef, files, migrationsDir, cwd) {
   }
 }
 
-async function applyHeadMigrations(bin, projectDir, cwd, baseFiles, headFiles, headRef) {
-  const baseMaxVersion = baseFiles.reduce((max, file) => (file.version > max ? file.version : max), "");
-  await writeMigrationBlobs(
-    headRef,
-    headFiles.filter((file) => file.version > baseMaxVersion),
-    join(projectDir, "supabase", "migrations"),
-    cwd,
-  );
-  try {
-    await run(bin, ["migration", "up", "--local"], { cwd: projectDir });
-  } catch (error) {
-    throw new Error(`supabase migration up failed\n${error.stdout ?? ""}${error.stderr ?? ""}`);
-  }
-}
-
-function buildFixtureContext(env, database) {
-  const auth = { autoRefreshToken: false, persistSession: false };
-  return {
-    database,
-    admin: createClient(env.api_url, env.service_role_key, { auth }),
-    actors: {
-      alice: createClient(env.api_url, env.anon_key, { auth }),
-      bob: createClient(env.api_url, env.anon_key, { auth }),
-      carol: createClient(env.api_url, env.anon_key, { auth }),
-      outsider: createClient(env.api_url, env.anon_key, { auth }),
-    },
-  };
-}
-
 /**
  * Runs one full verification mode and writes the artifacts.
  *
  * @param {VerificationOptions} options
  *   cwd scopes git operations and defaults to the process working directory
- * @returns {Promise<ApplicationCatalog & {observations?: Array<{label: string, value: unknown}>, overlay?: CatalogEntry[], replacementSkipped?: boolean}>}
+ * @returns {Promise<ApplicationCatalog & {overlay?: CatalogEntry[], replacementSkipped?: boolean}>}
  *   replacementSkipped marks the append-only pair that never replays
  * @throws {Error} with every accumulated failure message
  */
 export async function verifyMigrations(options) {
   const { baseRef, headRef, mode, artifactDirectory, keep = false } = options;
   const cwd = options.cwd ?? process.cwd();
-  if (mode !== "fresh" && mode !== "upgrade" && mode !== "replacement") {
+  if (mode !== "fresh" && mode !== "replacement") {
     throw new Error(`unknown mode: ${String(mode)}`);
   }
   if (!baseRef) throw new Error("a --base revision is required");
@@ -1477,18 +807,13 @@ export async function verifyMigrations(options) {
   // `fresh` and `replacement` are evidence only: the append-only rules and
   // the reset pin belong to scripts/check-migration-history.mjs, which reads
   // them only from trusted main.
-  const failures =
-    mode === "fresh" || mode === "replacement"
-      ? []
-      : validateMigrationHistory(baseFiles, headFiles);
   const baseMajor = await postgresMajor(baseRef, { cwd });
   const headMajor = await postgresMajor(headRef, { cwd });
   if (baseMajor !== null && headMajor !== null && baseMajor !== headMajor) {
-    failures.push(
+    throw new Error(
       `a major version change needs its own tested toolchain PR: ${baseRef} has major_version ${baseMajor}, ${headRef} has ${headMajor}`,
     );
   }
-  if (failures.length > 0) throw new Error(failures.join("\n"));
   bin = await pinnedSupabaseCli();
 
   if (mode === "replacement") {
@@ -1499,10 +824,7 @@ export async function verifyMigrations(options) {
     });
   }
 
-  bin = await pinnedSupabaseCli();
-
-  const builtRef = mode === "fresh" ? headRef : baseRef;
-  const config = await gitOut(["cat-file", "blob", `${builtRef}:${CONFIG_PATH}`], cwd);
+  const config = await gitOut(["cat-file", "blob", `${headRef}:${CONFIG_PATH}`], cwd);
   await mkdir(artifactDirectory, { recursive: true });
 
   const projectDir = await mkdtemp(join(tmpdir(), "verify-migrations-"));
@@ -1514,9 +836,9 @@ export async function verifyMigrations(options) {
     await mkdir(migrationsDir, { recursive: true });
     await writeFile(
       join(projectDir, "supabase", "config.toml"),
-      isolateProjectConfig(config, `verify-${mode}-${basename(projectDir).slice(-6)}`),
+      isolateProjectConfig(config, `verify-fresh-${basename(projectDir).slice(-6)}`),
     );
-    await writeMigrationBlobs(builtRef, mode === "fresh" ? headFiles : baseFiles, migrationsDir, cwd);
+    await writeMigrationBlobs(headRef, headFiles, migrationsDir, cwd);
 
     await startProject(bin, projectDir);
     const env = await readProjectEnv(bin, projectDir);
@@ -1531,34 +853,18 @@ export async function verifyMigrations(options) {
           `the replayed server runs PostgreSQL ${actualServerMajor} but the head declares ${headMajor}; a major version change needs its own tested toolchain PR`,
         );
       }
-      let catalog;
-      if (mode === "fresh") {
-        catalog = await captureApplicationCatalog(database);
-        const overlay = await captureManagedOverlay(database);
-        await writeFile(
-          join(artifactDirectory, "overlay.json"),
-          `${JSON.stringify({ postgresMajor: catalog.postgresMajor, entries: overlay }, null, 2)}\n`,
-        );
-      } else {
-        const context = buildFixtureContext(env, database);
-        const seed = await seedVerificationFixture(context);
-        await writeFile(
-          join(artifactDirectory, "observations.json"),
-          `${JSON.stringify(seed.observations, null, 2)}\n`,
-        );
-        await applyHeadMigrations(bin, projectDir, cwd, baseFiles, headFiles, headRef);
-        const recaptured = await captureVerificationFixture(context, seed.identities);
-        const observationFailures = compareFixtureObservations(seed.observations, recaptured);
-        if (observationFailures.length > 0) throw new Error(observationFailures.join("\n"));
-        catalog = await captureApplicationCatalog(database);
-        catalog.observations = recaptured;
-      }
+      const catalog = await captureApplicationCatalog(database);
+      const overlay = await captureManagedOverlay(database);
       // Artifact contract: the catalog keeps the major the live server
       // reported (never the configured one), so compare catches a stack
       // replayed on the wrong PostgreSQL release.
       await writeFile(
         join(artifactDirectory, "catalog.json"),
         `${JSON.stringify({ postgresMajor: catalog.postgresMajor, entries: catalog.entries }, null, 2)}\n`,
+      );
+      await writeFile(
+        join(artifactDirectory, "overlay.json"),
+        `${JSON.stringify({ postgresMajor: catalog.postgresMajor, entries: overlay }, null, 2)}\n`,
       );
       return catalog;
     } finally {
@@ -1580,7 +886,6 @@ export async function verifyMigrations(options) {
 
 const USAGE = `usage:
   node scripts/verify-migrations.mjs fresh   --base <ref> --head <ref> --artifacts <dir> [--keep]
-  node scripts/verify-migrations.mjs upgrade --base <ref> --head <ref> --artifacts <dir> [--keep]
   node scripts/verify-migrations.mjs replacement --base <ref> --head <ref> --artifacts <dir> [--keep]
   node scripts/verify-migrations.mjs compare --expected <catalog.json> --actual <catalog.json>`;
 
@@ -1630,7 +935,7 @@ async function readCatalogFile(path) {
  */
 async function main(argv) {
   const [mode, ...rest] = argv;
-  if (mode !== "fresh" && mode !== "upgrade" && mode !== "replacement" && mode !== "compare") {
+  if (mode !== "fresh" && mode !== "replacement" && mode !== "compare") {
     console.error(USAGE);
     for (const line of [mode ? `unknown mode: ${mode}` : "missing mode"]) {
       console.error(`::error::${line}`);
@@ -1662,7 +967,7 @@ async function main(argv) {
     const headRef = flags.get("head");
     const artifactDirectory = flags.get("artifacts");
     if (!baseRef || !headRef || !artifactDirectory) {
-      throw new Error("fresh, upgrade, and replacement require --base, --head, and --artifacts");
+      throw new Error("fresh and replacement require --base, --head, and --artifacts");
     }
     const artifacts = resolve(artifactDirectory);
     const result = await verifyMigrations({

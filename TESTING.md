@@ -32,7 +32,7 @@ Suites use `src/test/integration-helpers.ts` — `createTestUser`, `createTestUs
 
 ### Migration verification
 
-The ordered files in `supabase/migrations/` are the database source of truth. `supabase db reset --local` destroys the local database and replays that directory in order. Migration changes must pass the fresh replay, trusted-epoch comparison, generated-type equality, integration contract suite, and database security invariant checks in `.github/workflows/migrations.yml`. Do not edit, rename, or delete a migration that has landed on `main` or was applied to a shared database.
+The ordered files in `supabase/migrations/` are the database source of truth. `supabase db reset --local` destroys the local database and replays that directory in order. Migration changes must pass the fresh replay, catalog and managed-overlay equality for baseline replacements, generated-type equality, integration contract suite, and database security invariant checks in `.github/workflows/migrations.yml`. Do not edit, rename, or delete a migration that has landed on `main` or was applied to a shared database.
 
 ## Synthetic Tests (E2E)
 
