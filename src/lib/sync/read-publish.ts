@@ -1,6 +1,6 @@
 import type { SealedRoomSummary } from "@/lib/ledger/decode-sealed-room";
 import { useAppStore } from "@/stores/app-store";
-import type { AssignmentRoomAccessEntry, AssignmentRoomSummary, LockedAssignmentRoomSummary, OpenedAssignmentRoomSummary } from "@/types/assignment-room";
+import type { AssignmentRoomAccessEntry, AssignmentRoomSummary, OpenAssignmentRoom } from "@/types/assignment-room";
 import type { Conversation, PageCursor } from "@/types/ledger";
 import { LedgerError } from "./errors";
 import { openListedRoomSummary } from "./sealed-room-summary";
@@ -38,11 +38,9 @@ export interface ConversationPageCursors {
   eventBefore: PageCursor | null;
 }
 
-type ListedRoomSummary = OpenedAssignmentRoomSummary | LockedAssignmentRoomSummary;
-
 /** One opener per response: a room id repeated in the rows is opened once. */
-function responseRoomOpener(): (wire: SealedRoomSummary) => Promise<ListedRoomSummary> {
-  const opened = new Map<string, Promise<ListedRoomSummary>>();
+function responseRoomOpener(): (wire: SealedRoomSummary) => Promise<AssignmentRoomSummary> {
+  const opened = new Map<string, Promise<AssignmentRoomSummary>>();
   return (wire) => {
     const cached = opened.get(wire.id);
     if (cached !== undefined) return cached;
@@ -52,23 +50,22 @@ function responseRoomOpener(): (wire: SealedRoomSummary) => Promise<ListedRoomSu
   };
 }
 
-export function openListedSummaries(rows: readonly SealedRoomSummary[]): Promise<ListedRoomSummary[]> {
+export function openListedSummaries(rows: readonly SealedRoomSummary[]): Promise<AssignmentRoomSummary[]> {
   const openRoom = responseRoomOpener();
   return Promise.all(rows.map((row) => openRoom(row)));
 }
 
 export function openListedRooms(
   rows: readonly (SealedRoomSummary & { joined: boolean })[],
-): Promise<(ListedRoomSummary & { joined: boolean })[]> {
+): Promise<OpenAssignmentRoom[]> {
   const openRoom = responseRoomOpener();
   return Promise.all(rows.map(async (row) => ({ ...(await openRoom(row)), joined: row.joined })));
 }
 
-export function openConversationRooms(events: Conversation["events"]): Promise<ListedRoomSummary[]> {
+export function openConversationRooms(events: Conversation["events"]): Promise<AssignmentRoomSummary[]> {
   const wires: SealedRoomSummary[] = [];
   for (const event of events) {
     if (event.assignmentRoom === undefined || event.assignmentRoom === null) continue;
-    if (!("summaryCt" in event.assignmentRoom)) continue;
     wires.push(event.assignmentRoom);
   }
   return openListedSummaries(wires);

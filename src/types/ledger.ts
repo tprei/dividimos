@@ -8,7 +8,6 @@ import type { LedgerErrorCode } from "@/lib/sync/errors";
 import type { AssignmentRoomAccess } from "@/types/assignment-room";
 import type { SealedRoomSummary } from "@/lib/ledger/decode-sealed-room";
 import type { ChatEvidence } from "@/lib/ledger/decode-chat";
-import type { AssignmentRoomSummary } from "@/types/assignment-room";
 
 export type { PixKeyType, NotificationCategory, NotificationPreferences };
 
@@ -259,7 +258,7 @@ export interface GroupEvent {
   createdAt: string;
   actor: UserProfile | null;
   expenseTitle: string | null;
-  assignmentRoom?: AssignmentRoomSummary | SealedRoomSummary | null;
+  assignmentRoom?: SealedRoomSummary | null;
   assignmentRoomAccess?: AssignmentRoomAccess;
 }
 
