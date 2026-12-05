@@ -333,7 +333,7 @@ function format(offender: IllegibleText): string {
 test("[experimental] dark-mode text stays legible", async ({ browser }) => {
   test.setTimeout(150_000);
 
-  const ctx = await browser.newContext({ colorScheme: "dark" });
+  const ctx = await browser.newContext({ baseURL: troupe.env.baseUrl, colorScheme: "dark" });
   const page = await ctx.newPage();
 
   try {

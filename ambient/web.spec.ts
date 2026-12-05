@@ -37,6 +37,7 @@ test.beforeAll(async () => {
  */
 test("bot_ana spends and settles through the app", async ({ browser }) => {
   const ctx = await browser.newContext({
+    baseURL: troupe.env.baseUrl,
     recordVideo: { dir: "test-results/ambient-video", size: phone },
   });
   const page = await ctx.newPage();
