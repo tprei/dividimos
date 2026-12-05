@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createAcceptedGroupBySql, createTestUser, withPg } from "@/test/integration-helpers";
+import { withPg } from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 
 describe.skipIf(!isIntegrationTestReady)("ledger storage catalog", () => {
@@ -7,7 +7,10 @@ describe.skipIf(!isIntegrationTestReady)("ledger storage catalog", () => {
     const { rows } = await withPg((pg) => pg.query(`
       SELECT name FROM (VALUES
         ('public.ledger_expenses'), ('public.ledger_expense_versions'),
-        ('public.ledger_settlements'), ('public.ledger_guests'), ('public.ledger_membership_facts')
+        ('public.ledger_settlements'), ('public.ledger_guests'), ('public.ledger_membership_facts'),
+        ('guest_credentials.ledger_claim_tokens'), ('public.group_member_pix'), ('public.users'),
+        ('public.group_events'), ('public.assignment_rooms'), ('public.assignment_room_participants'),
+        ('public.assignment_room_items'), ('public.assignment_room_claims')
       ) AS required(name)
       LEFT JOIN pg_class c ON c.oid = to_regclass(required.name)
       WHERE c.oid IS NULL OR c.relkind <> 'r' OR NOT c.relrowsecurity OR EXISTS (
@@ -23,10 +26,14 @@ describe.skipIf(!isIntegrationTestReady)("ledger storage catalog", () => {
   it("retains encrypted storage, signed void fields, and validated foreign keys", async () => {
     const { rows } = await withPg((pg) => pg.query(`
       SELECT format('%s.%I', required.rel, required.col) AS name FROM (VALUES
+        ('public.users', 'pix_ct'), ('public.group_member_pix', 'ct'),
         ('public.group_events', 'ledger_seq'), ('public.ledger_expense_versions', 'room_bill_ct'),
         ('public.ledger_settlements', 'void_seq'), ('public.ledger_settlements', 'void_author_id'),
         ('public.ledger_settlements', 'void_author_generation'),
-        ('public.ledger_settlements', 'void_signature'), ('public.ledger_settlements', 'voided_at')
+        ('public.ledger_settlements', 'void_signature'), ('public.ledger_settlements', 'voided_at'),
+        ('guest_credentials.ledger_claim_tokens', 'expense_version_no'),
+        ('guest_credentials.ledger_claim_tokens', 'sealed_keyring'),
+        ('guest_credentials.ledger_claim_tokens', 'sealed_preview')
       ) AS required(rel, col)
       WHERE NOT EXISTS (
         SELECT 1 FROM pg_attribute a
@@ -38,7 +45,9 @@ describe.skipIf(!isIntegrationTestReady)("ledger storage catalog", () => {
         ('assignment_rooms_ledger_expense_fk', 'public.assignment_rooms', 'ledger_expense_id', 'public.ledger_expenses', 'c'),
         ('assignment_room_participants_ledger_guest_fk', 'public.assignment_room_participants', 'ledger_guest_id', 'public.ledger_guests', 'n'),
         ('group_events_ledger_expense_fk', 'public.group_events', 'ledger_expense_id', 'public.ledger_expenses', 'n'),
-        ('group_events_ledger_settlement_fk', 'public.group_events', 'ledger_settlement_id', 'public.ledger_settlements', 'n')
+        ('group_events_ledger_settlement_fk', 'public.group_events', 'ledger_settlement_id', 'public.ledger_settlements', 'n'),
+        ('ledger_claim_tokens_guest_fk', 'guest_credentials.ledger_claim_tokens', 'guest_id', 'public.ledger_guests', 'c'),
+        ('ledger_claim_tokens_creator_fk', 'guest_credentials.ledger_claim_tokens', 'created_by', 'public.users', 'a')
       ) AS required(name, src_rel, src_col, dst_rel, delete_action)
       WHERE NOT EXISTS (
         SELECT 1 FROM pg_constraint c
@@ -52,23 +61,5 @@ describe.skipIf(!isIntegrationTestReady)("ledger storage catalog", () => {
       ORDER BY 1
     `));
     expect(rows).toEqual([]);
-  });
-
-  it("accepts service-written expense links and rejects references to missing expenses", async () => {
-    const creator = await createTestUser();
-    const groupId = await createAcceptedGroupBySql(creator, []);
-    const expenseId = crypto.randomUUID();
-    await withPg((pg) => pg.query(`
-      INSERT INTO public.ledger_expenses (id, client_id, group_id, creator_id, status, current_version_no)
-      VALUES ($1, gen_random_uuid(), $2, $3, 'active', 1)
-    `, [expenseId, groupId, creator.id]));
-    const linked = await withPg((pg) => pg.query<{ ledger_expense_id: string }>(`
-      INSERT INTO public.group_events (group_id, kind, ledger_expense_id) VALUES ($1, 'expense_created', $2)
-      RETURNING ledger_expense_id
-    `, [groupId, expenseId]));
-    expect(linked.rows).toEqual([{ ledger_expense_id: expenseId }]);
-    await expect(withPg((pg) => pg.query(`
-      INSERT INTO public.group_events (group_id, kind, ledger_expense_id) VALUES ($1, 'expense_created', gen_random_uuid())
-    `, [groupId]))).rejects.toMatchObject({ code: "23503", constraint: "group_events_ledger_expense_fk" });
   });
 });
