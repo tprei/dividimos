@@ -521,12 +521,7 @@ export async function revokeGuestClaimToken(guestId: string): Promise<void> {
   await rpc("revoke_guest_claim_token", { p_guest_id: guestId }, decodeGuestId);
 }
 
-export async function claimGuest(token: string): Promise<MutationAck> {
-  const ack = await rpc("claim_guest", { p_token: token }, decodeMutationAck);
-  void refreshGroup(ack.groupId);
-  notify(ack.eventId);
-  return ack;
-}
+export { claimGuest } from "./encrypted-guest-claims";
 
 export interface GuestClaimToken {
   token: string;

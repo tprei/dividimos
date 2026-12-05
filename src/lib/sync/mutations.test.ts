@@ -27,7 +27,7 @@ import {
 import {
   acceptInvitation,
   archiveGroup,
-  claimGuest,
+
   cancelVendorCharge,
   clearPendingVendorChargeCancellations,
   confirmVendorCharge,
@@ -1601,7 +1601,7 @@ describe("mutations", () => {
       expect(useAppStore.getState().me?.name).toBe("Novo Nome");
     });
 
-    it("looks up user through the route boundary, issues and claims guest token, and manages vendor charges", async () => {
+    it("looks up user through the route boundary, issues a guest token, and manages vendor charges", async () => {
       const fetchMock = vi.fn<typeof fetch>(async () => new Response("{}", { status: 200 }));
       fetchMock.mockResolvedValueOnce(
         new Response(JSON.stringify({ profile: USER_2 }), {
@@ -1618,8 +1618,6 @@ describe("mutations", () => {
       const issued = await createGuestClaimToken("guest-1");
       expect(issued).toEqual({ token: "gst1_abc", expiresAt: "2026-09-18T00:00:00Z" });
 
-      vi.mocked(rpc).mockResolvedValueOnce({ groupId: "g1", ledgerVersion: 1, eventId: 105 });
-      await claimGuest("token-abc");
 
       const charge = {
         id: "vc-1",
