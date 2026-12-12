@@ -128,7 +128,7 @@ function expenseVersionAad(metadata: ExpenseVersionMetadata): Uint8Array {
   ]);
 }
 
-async function expenseVersionSignedMessage(input: {
+export async function expenseVersionSignedMessage(input: {
   metadata: ExpenseVersionMetadata;
   moneyHash: Uint8Array;
   contentHash: Uint8Array;
@@ -313,7 +313,7 @@ function settlementAad(metadata: SettlementMetadata): Uint8Array {
   ]);
 }
 
-async function settlementSignedMessage(
+export async function settlementSignedMessage(
   metadata: SettlementMetadata,
   moneyHash: Uint8Array,
 ): Promise<Uint8Array> {
@@ -386,7 +386,7 @@ export async function openSettlement(
   }
 }
 
-function settlementVoidMessage(metadata: SettlementVoidMetadata): Uint8Array {
+export function settlementVoidMessage(metadata: SettlementVoidMetadata): Uint8Array {
   return encodeFields("settlement-void", [
     metadata.groupId,
     metadata.settlementId,
