@@ -10,7 +10,7 @@ import {
   type AppState,
   useAppStore,
 } from "@/stores/app-store";
-import { metadataOfSnapshot, type OpenedGroupMetadata } from "@/stores/app-store-merge";
+import { metadataOfSnapshot, sameGroupMetadata, type OpenedGroupMetadata } from "@/stores/app-store-merge";
 import type {
   ChatLastMessage,
   ChatMessage,
@@ -252,7 +252,7 @@ async function readLedgerProjection(groupId: string, prefetched: PrefetchedGroup
   let committed: GroupSnapshot | undefined;
   try {
     read = await trackedRead(key, attempt, () => readGroupLedger(groupId, prefetched), (value) => {
-      if (prefetched !== null && useAppStore.getState().groups[groupId] !== prefetched.snapshot) return;
+      if (prefetched !== null && !sameGroupMetadata(useAppStore.getState().groups[groupId], prefetched.snapshot)) return;
       // Group summaries can advance recorded health without refreshing an open expense's history.
       if (value.kind === "ready") previousHealth = useAppStore.getState().expenseHealth;
       committed = publishGroupLedger(value, prefetched?.digest ?? null);
@@ -307,7 +307,8 @@ export function readyMetadataDigest(groupId: string): string | null {
   const { groups, ledgerRead } = useAppStore.getState();
   const group = groups[groupId];
   const read = ledgerRead[groupId];
-  if (group !== entry.digest.snapshot || read?.kind !== "ready" || read.pending === true || lockedChat(group.lastMessage)) {
+  if (read?.kind !== "ready" || read.pending === true || lockedChat(group?.lastMessage)
+    || !sameGroupMetadata(group, entry.digest.snapshot)) {
     return null;
   }
   return entry.digest.value;

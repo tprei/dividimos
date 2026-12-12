@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fromBase64Url } from "@/lib/e2ee/bytes";
 import { loadAccount, saveAccountBundle, wipeKeystore } from "@/lib/e2ee/keystore";
 import type { ValidationResult } from "@/lib/expense-money";
+import { attachVisibilityRefresh } from "@/lib/sync/bootstrap";
 import { wipeLedgerCache } from "@/lib/sync/ledger-cache";
 import { openLedgerBootstrap } from "@/lib/sync/ledger-group-metadata";
 import type { AppendNewExpenseInput } from "@/lib/sync/ledger-write-inputs";
@@ -23,9 +24,12 @@ import type { ExpensePayload, WireIssue } from "@/types/ledger";
 
 type FunctionName = keyof Database["public"]["Functions"];
 
-const browser = vi.hoisted((): { client: SupabaseClient<Database> | null; auth: number; calls: string[] } => ({
-  client: null, auth: 0, calls: [],
-}));
+const browser = vi.hoisted((): {
+  client: SupabaseClient<Database> | null;
+  auth: number;
+  calls: string[];
+  portfolioResponses: unknown[];
+} => ({ client: null, auth: 0, calls: [], portfolioResponses: [] }));
 
 vi.mock("@/lib/sync/client", async () => {
   // Vitest runs the mock factory before this file's static imports are bound.
@@ -38,8 +42,11 @@ vi.mock("@/lib/sync/client", async () => {
     getAuthGeneration: () => browser.auth,
     onAuthGenerationChange: () => () => undefined,
     getSupabase: signedIn,
-    rpc: async <T,>(name: FunctionName, args: unknown, decode: (raw: unknown) => ValidationResult<T, WireIssue>) =>
-      rpcValue(await signedIn().rpc(name, args as never), decode),
+    rpc: async <T,>(name: FunctionName, args: unknown, decode: (raw: unknown) => ValidationResult<T, WireIssue>) => {
+      const response = await signedIn().rpc(name, args as never);
+      if (name === "get_ledger_portfolio_since") browser.portfolioResponses.push(response.data);
+      return rpcValue(response, decode);
+    },
     rpcVoid: async (name: FunctionName, args: unknown) => actorRpcVoid(await signedIn().rpc(name, args as never)),
   };
 });
@@ -97,6 +104,7 @@ async function resetSession(): Promise<void> {
   browser.auth += 1;
   browser.client = null;
   browser.calls = [];
+  browser.portfolioResponses = [];
   invalidateReadAttempts();
   useAppStore.getState().reset();
   useKeyStore.getState().reset();
@@ -177,6 +185,37 @@ describe.skipIf(!isIntegrationTestReady)("conversations RPC counts", () => {
     try {
       await settle();
       const warmOpen = tally(browser.calls);
+
+      browser.calls = [];
+      browser.portfolioResponses = [];
+      useAppStore.getState().applyLedgerBootstrap(await openLedgerBootstrap(await readSealedBootstrap()));
+      doc.dispatchEvent(new Event("visibilitychange"));
+      await settle();
+      const focusAfterBootstrap = tally(browser.calls);
+      const unchangedGroups = expect.arrayContaining(groupIds.map((groupId) => expect.objectContaining({
+        groupId, metadata: null, ledger: null, contents: null,
+      })));
+      expect(browser.portfolioResponses).toEqual([{ groups: unchangedGroups }]);
+
+      browser.calls = [];
+      browser.portfolioResponses = [];
+      useAppStore.setState({ lastBootstrapAt: new Date(Date.now() - 61_000).toISOString() });
+      const onBootstrapError = vi.fn();
+      const stopBootstrap = attachVisibilityRefresh(onBootstrapError);
+      let staleFocus: Record<string, number>;
+      try {
+        doc.dispatchEvent(new Event("visibilitychange"));
+        await vi.waitFor(() => expect(useAppStore.getState().bootstrapStatus).toBe("ready"));
+        await settle();
+        staleFocus = tally(browser.calls);
+      } finally {
+        stopBootstrap();
+      }
+      expect(onBootstrapError).not.toHaveBeenCalled();
+      expect(staleFocus.bootstrap_ledger).toBe(1);
+      expect(browser.portfolioResponses.length).toBeGreaterThan(0);
+      for (const response of browser.portfolioResponses) expect(response).toEqual({ groups: unchangedGroups });
+
       const [chatGroup, expenseGroup] = groupIds;
       const brunoActor = await createE2eeActor(bruno);
       const expense = bill({ groupId: expenseGroup, title: "Café", payload: equalSplitPayload(people, 1200) });
@@ -189,17 +228,21 @@ describe.skipIf(!isIntegrationTestReady)("conversations RPC counts", () => {
       doc.dispatchEvent(new Event("visibilitychange"));
       await settle();
       const changedFocus = tally(browser.calls);
-      console.info("Conversations RPC counts", { coldOpen, unchangedFocus, warmOpen, changedFocus });
+      console.info("Conversations RPC counts", {
+        coldOpen, unchangedFocus, warmOpen, focusAfterBootstrap, staleFocus, changedFocus,
+      });
 
       expect(coldOpen.get_ledger_portfolio_since).toBe(1);
       expect(coldOpen.total).toBeLessThanOrEqual(5);
       expect(unchangedFocus).toEqual({ total: 1, get_ledger_portfolio_since: 1 });
       expect(warmOpen).toEqual({ total: 1, get_ledger_portfolio_since: 1 });
+      expect(focusAfterBootstrap).toEqual({ total: 2, bootstrap_ledger: 1, get_ledger_portfolio_since: 1 });
       expect(changedFocus.get_ledger_portfolio_since).toBe(1);
       expect(changedFocus.total).toBeLessThanOrEqual(2);
       for (const name of PER_GROUP) {
         expect(coldOpen[name] ?? 0, name).toBe(0);
         expect(changedFocus[name] ?? 0, name).toBe(0);
+        expect(staleFocus[name] ?? 0, name).toBe(0);
       }
       const { groups } = useAppStore.getState();
       expect(groups[chatGroup].lastMessage?.content).toBe("Cheguei!");

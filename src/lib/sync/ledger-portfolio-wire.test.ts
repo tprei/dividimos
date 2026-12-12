@@ -71,23 +71,33 @@ describe("decodeLedgerPortfolio", () => {
     { contents: null },
     { metadata: null, ledger: null },
   ])("omits a payload that is only partly null: %j", (override) => {
-    expect(decode({ ...changed, ...override })).toEqual({ ok: true, value: { groups: [] } });
+    expect(decode({ ...changed, ...override })).toEqual({
+      ok: true, value: { groups: [], firstIssue: { code: "invalid_wire", path: ["groups", 0, "metadata"] } },
+    });
   });
 
   it("omits metadata that belongs to another group", () => {
-    expect(decode({ ...changed, metadata: metadataFor(OTHER_GROUP_ID) })).toEqual({ ok: true, value: { groups: [] } });
+    expect(decode({ ...changed, metadata: metadataFor(OTHER_GROUP_ID) })).toEqual({
+      ok: true, value: { groups: [], firstIssue: { code: "invalid_wire", path: ["groups", 0, "metadata", "group", "id"] } },
+    });
   });
 
   it.each([DIGEST.slice(1), DIGEST.toUpperCase(), `${DIGEST}0`])("omits an entry with digest %s", (digest) => {
-    expect(decode({ ...unchanged, digest })).toEqual({ ok: true, value: { groups: [] } });
+    expect(decode({ ...unchanged, digest })).toEqual({
+      ok: true, value: { groups: [], firstIssue: { code: "invalid_wire", path: ["groups", 0, "digest"] } },
+    });
   });
 
   it("omits an entry with an unknown key", () => {
-    expect(decode({ ...unchanged, extra: true })).toEqual({ ok: true, value: { groups: [] } });
+    expect(decode({ ...unchanged, extra: true })).toEqual({
+      ok: true, value: { groups: [], firstIssue: { code: "invalid_wire", path: ["groups", 0, "extra"] } },
+    });
   });
 
   it("omits an entry with a currentEpoch below 1", () => {
-    expect(decode({ ...unchanged, currentEpoch: 0 })).toEqual({ ok: true, value: { groups: [] } });
+    expect(decode({ ...unchanged, currentEpoch: 0 })).toEqual({
+      ok: true, value: { groups: [], firstIssue: { code: "invalid_wire", path: ["groups", 0, "currentEpoch"] } },
+    });
   });
 
   it.each([{ groups: {} }, { groups: [], extra: true }, {}])("rejects malformed envelopes: %j", (envelope) => {

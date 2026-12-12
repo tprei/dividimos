@@ -1,12 +1,12 @@
 import {
   AT, content, EXPENSE, expenseVersion, groupId, ledgerOf, ledgerRpc, me, metadata, PEER,
-  resetLedgerRefreshTest, sealedMetadata,
+  resetLedgerRefreshTest, sealedMetadata, setBrowserSessionUser,
 } from "./encrypted-ledger-refresh-test-support";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SealedGroupLedgerMetadata } from "@/lib/ledger/decode-group-overview";
 import { useAppStore } from "@/stores/app-store";
 import { getAuthGeneration, rpc } from "./client";
-import { refreshLedgerProjection } from "./encrypted-ledger-refresh";
+import { paintCachedLedgers, refreshLedgerProjection } from "./encrypted-ledger-refresh";
 import { LedgerError } from "./errors";
 import { knownCurrentEpoch, requestKeyringSync } from "./keyring";
 import { deleteGroupLedger, loadContents, loadGroupLedger, type CachedGroupLedger } from "./ledger-cache";
@@ -88,6 +88,28 @@ describe("syncLedgerPortfolio", () => {
     expect(after.groups).toBe(before.groups);
     expect(after.ledgerRead).toBe(before.ledgerRead);
     expect(vi.mocked(syncGroupLedgerFrom).mock.calls.map(([id]) => id)).toEqual(GROUPS.toReversed());
+  });
+
+  it("reuses committed digests after bootstrap rebuilds identical metadata", async () => {
+    await syncLedgerPortfolio();
+    useAppStore.getState().applyLedgerBootstrap({
+      me,
+      groups: GROUPS.map((id, index) => ({
+        ...metadata(id, { lastActivityAt: ACTIVITIES[index] }),
+        unreadCount: 3,
+      })),
+      serverTime: AT,
+    });
+    const before = useAppStore.getState();
+    vi.mocked(loadGroupLedger).mockImplementation(async (id) => ledgerOf(id));
+    rpcMock.mockResolvedValueOnce({ groups: BATCH.groups.map((group) => ({ ...group, change: null })) });
+
+    await syncLedgerPortfolio();
+
+    expect(rpcMock).toHaveBeenLastCalledWith(RPC, expect.objectContaining({
+      p_known: BATCH.groups.toReversed().map(({ groupId, digest }) => ({ groupId, afterSeq: 3, digest })),
+    }), expect.any(Function));
+    expect(useAppStore.getState().groups).toBe(before.groups);
   });
 
   it("re-reads a ready group whose metadata a late bootstrap replaced", async () => {
@@ -201,6 +223,25 @@ describe("syncLedgerPortfolio", () => {
     expect(vi.mocked(syncGroupLedgerFrom).mock.calls.some(([groupId]) => groupId === id)).toBe(false);
   });
 
+  it("confirms groups painted from cache while the batch is in flight", async () => {
+    setBrowserSessionUser(me.id);
+    useAppStore.setState({ lastBootstrappedAccountId: me.id });
+    vi.mocked(loadGroupLedger).mockImplementation(async (id) => ledgerOf(id));
+    const batch = holdBatch();
+    const sync = syncLedgerPortfolio();
+    await batch.started;
+    try {
+      await paintCachedLedgers();
+      for (const id of GROUPS) expect(useAppStore.getState().ledgerRead[id]?.kind).toBe("stale");
+    } finally {
+      batch.resolve(BATCH);
+      setBrowserSessionUser(null);
+      await sync;
+    }
+
+    for (const id of GROUPS) expect(useAppStore.getState().ledgerRead[id]?.kind).toBe("ready");
+  });
+
   it("does not undo an archive patch made while the batch is in flight", async () => {
     const [id] = GROUPS;
     const batch = holdBatch();
@@ -295,7 +336,7 @@ describe("syncLedgerPortfolio", () => {
     });
     rpcMock.mockImplementation(async (name, args, decode) => {
       if (name === RPC) {
-        const decoded = decode({ groups });
+        const decoded = decode({ groups: [...groups, groups[1]] });
         if (decoded.ok) return decoded.value;
       }
       if (name !== RPC) {
@@ -305,7 +346,17 @@ describe("syncLedgerPortfolio", () => {
       throw new LedgerError("invalid_wire");
     });
 
-    await syncLedgerPortfolio();
+    const report = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      await syncLedgerPortfolio();
+
+      expect(report).toHaveBeenCalledExactlyOnceWith(
+        "[ledger-portfolio] ignored malformed group entries",
+        { code: "invalid_wire", path: ["groups", 1, "metadata", "group", "id"] },
+      );
+    } finally {
+      report.mockRestore();
+    }
 
     expect(rpcMock.mock.calls.map(([name]) => name)).toEqual([RPC, "get_group_ledger_metadata"]);
     expect(syncGroupLedger).toHaveBeenCalledExactlyOnceWith(bad);

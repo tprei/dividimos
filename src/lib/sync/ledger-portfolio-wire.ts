@@ -21,7 +21,7 @@ export type PortfolioGroup = {
   change: PortfolioChange | null;
 };
 
-export type LedgerPortfolio = { groups: PortfolioGroup[] };
+export type LedgerPortfolio = { groups: PortfolioGroup[]; firstIssue?: WireIssue };
 
 const PORTFOLIO_KEYS = ["groups"];
 const GROUP_KEYS = ["groupId", "digest", "currentEpoch", "metadata", "ledger", "contents"];
@@ -72,11 +72,12 @@ export function decodeLedgerPortfolio(raw: unknown, path: Path = []): Validation
   const keys = exactKeys(raw, PORTFOLIO_KEYS, path);
   if (!keys.ok) return keys;
   if (!Array.isArray(raw.groups)) return fail([...path, "groups"]);
-  const groups: PortfolioGroup[] = [];
+  const portfolio: LedgerPortfolio = { groups: [] };
   for (const [index, rawGroup] of raw.groups.entries()) {
     const group = decodeGroup(rawGroup, [...path, "groups", index]);
     // The sync confirms omitted groups separately, including rows that cannot be decoded.
-    if (group.ok) groups.push(group.value);
+    if (group.ok) portfolio.groups.push(group.value);
+    else portfolio.firstIssue ??= group.issue;
   }
-  return ok({ groups });
+  return ok(portfolio);
 }

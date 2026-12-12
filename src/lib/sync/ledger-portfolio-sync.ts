@@ -1,4 +1,5 @@
 import { groupReadKey, useAppStore } from "@/stores/app-store";
+import { sameGroupMetadata } from "@/stores/app-store-merge";
 import { getAuthGeneration, rpc } from "./client";
 import {
   drainGroups, readyMetadataDigest, refreshLedgerProjection, refreshLedgerProjectionFrom, type PrefetchedGroupRead,
@@ -56,6 +57,9 @@ async function readPortfolio(): Promise<void> {
     p_chat_version: 1,
   }, decodeLedgerPortfolio);
   if (getAuthGeneration() !== auth) return;
+  if (answer.firstIssue !== undefined) {
+    console.warn("[ledger-portfolio] ignored malformed group entries", answer.firstIssue);
+  }
 
   const answered = new Map<string, PortfolioGroup>();
   for (const group of answer.groups) answered.set(group.groupId, group);
@@ -65,7 +69,7 @@ async function readPortfolio(): Promise<void> {
   const { groups } = useAppStore.getState();
   for (const { groupId, afterSeq } of known) {
     const snapshot = groups[groupId];
-    if (snapshot !== groupsAtStart[groupId] || !acceptedIn(snapshot?.members, viewerId)) continue;
+    if (!acceptedIn(snapshot?.members, viewerId) || !sameGroupMetadata(snapshot, groupsAtStart[groupId])) continue;
     const entry = answered.get(groupId);
     if (entry === undefined) {
       needsGroupRead.push(groupId);
@@ -93,7 +97,9 @@ async function readPortfolio(): Promise<void> {
     if (getAuthGeneration() !== auth) return;
   }
   await drainGroups([...prefetched.keys(), ...needsGroupRead], async (groupId) => {
-    if (getAuthGeneration() !== auth || useAppStore.getState().groups[groupId] !== groupsAtStart[groupId]) return;
+    if (getAuthGeneration() !== auth || !sameGroupMetadata(useAppStore.getState().groups[groupId], groupsAtStart[groupId])) {
+      return;
+    }
     const group = prefetched.get(groupId);
     if (group === undefined) {
       await refreshLedgerProjection(groupId).catch(() => undefined);
