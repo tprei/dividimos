@@ -1,8 +1,20 @@
-import { test as base, type BrowserContext, type Page } from "@playwright/test";
+import {
+  test as base,
+  type BrowserContext,
+  type BrowserContextOptions,
+  type Page,
+} from "@playwright/test";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { SeedHelper, type SeededUser } from "./seed-helper";
 import { browserBundle, KEYSTORE_BUNDLE } from "./browser-bundle";
+import {
+  createInvariantMonitor,
+  type InvariantMonitor,
+  type InvariantOptOuts,
+} from "./invariants";
 import { AI_CONSENT_KEY, AI_CONSENT_VERSION } from "../src/lib/ai-consent";
+
+const APP_BASE_URL = process.env.E2E_BASE_URL || "http://localhost:3000";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -25,6 +37,9 @@ export interface SyntheticFixtures {
     user: SeededUser,
     options?: SessionOptions,
   ) => Promise<{ context: BrowserContext; page: Page }>;
+  openContext: (options?: BrowserContextOptions) => Promise<BrowserContext>;
+  invariants: InvariantMonitor;
+  invariantOptOuts: InvariantOptOuts;
 }
 
 // ---------------------------------------------------------------------------
@@ -57,7 +72,7 @@ export async function loginInContext(
   options: SessionOptions = {},
 ): Promise<void> {
   const { baseUrl, supabaseUrl } = options.connection ?? {
-    baseUrl: process.env.E2E_BASE_URL || "http://localhost:3000",
+    baseUrl: APP_BASE_URL,
     supabaseUrl: requireEnv("NEXT_PUBLIC_SUPABASE_URL"),
   };
   const cookieName = getSupabaseCookieName(supabaseUrl);
@@ -174,6 +189,49 @@ export const test = base.extend<SyntheticFixtures>({
     await provide(login);
   },
 
+  invariantOptOuts: [{}, { option: true }],
+
+  invariants: [
+    async ({ context, invariantOptOuts }, provide) => {
+      const monitor = createInvariantMonitor({
+        appOrigin: new URL(APP_BASE_URL).origin,
+        supabaseOrigin: new URL(requireEnv("NEXT_PUBLIC_SUPABASE_URL")).origin,
+      });
+      monitor.watch(context);
+
+      await provide(monitor);
+
+      const failures = monitor
+        .violations()
+        .filter(({ invariant }) => invariantOptOuts[invariant] === undefined);
+      if (failures.length > 0) {
+        throw new Error(
+          [
+            `${failures.length} invariant violation(s):`,
+            ...failures.map(({ message }) => `- ${message}`),
+            `Opt out one invariant per test with test.use({ invariantOptOuts: { "<invariant>": "<reason>" } }).`,
+          ].join("\n"),
+        );
+      }
+    },
+    { auto: true },
+  ],
+
+  openContext: async ({ browser, invariants }, provide) => {
+    const opened: BrowserContext[] = [];
+
+    await provide(async (options) => {
+      const context = await browser.newContext(options);
+      opened.push(context);
+      invariants.watch(context);
+      return context;
+    });
+
+    for (const context of opened) {
+      await context.close();
+    }
+  },
+
   // A second actor needs its own context, but `browser.newContext()` drops the
   // project's device profile, so an iPhone project would silently test a
   // desktop viewport for everyone except the primary actor. Starting from the
@@ -181,7 +239,7 @@ export const test = base.extend<SyntheticFixtures>({
   // viewport, touch, locale, and motion configuration as the test under test.
   newSession: async (
     {
-      browser,
+      openContext,
       contextOptions,
       viewport,
       userAgent,
@@ -194,10 +252,8 @@ export const test = base.extend<SyntheticFixtures>({
     },
     provide,
   ) => {
-    const opened: BrowserContext[] = [];
-
     const openSession = async (user: SeededUser, options?: SessionOptions) => {
-      const context = await browser.newContext({
+      const context = await openContext({
         ...contextOptions,
         viewport,
         userAgent,
@@ -208,7 +264,6 @@ export const test = base.extend<SyntheticFixtures>({
         colorScheme,
         baseURL,
       });
-      opened.push(context);
 
       const page = await context.newPage();
       await loginInContext(context, page, user, options);
@@ -217,10 +272,6 @@ export const test = base.extend<SyntheticFixtures>({
     };
 
     await provide(openSession);
-
-    for (const context of opened) {
-      await context.close();
-    }
   },
 });
 

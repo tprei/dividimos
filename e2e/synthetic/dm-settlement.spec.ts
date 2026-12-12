@@ -75,70 +75,79 @@ test.describe("DM settlements", () => {
     ]);
   });
 
-  test("reconciles a committed payment after the first response is lost", async ({
-    page,
-    seed,
-    loginAs,
-  }) => {
-    const alice = await seed.createUser({ name: "Alice Response Loss" });
-    const bob = await seed.createUser({ name: "Bob Response Loss" });
-    const dm = await seed.createDmGroup(alice, bob);
-
-    await seed.createExpense(dm.id, bob.id, [alice.id, bob.id], {
-      title: "Lost response",
-      totalCents: 5000,
-      expenseType: "single_amount",
+  test.describe("when the payment response is lost", () => {
+    test.use({
+      invariantOptOuts: {
+        "server-error":
+          "append_settlement is answered with 503 after the write commits, simulating a lost response",
+      },
     });
 
-    let lostResponse = false;
-    await page.route("**/rest/v1/rpc/append_settlement", async (route) => {
-      if (lostResponse) {
-        await route.continue();
-        return;
-      }
+    test("reconciles a committed payment after the first response is lost", async ({
+      page,
+      seed,
+      loginAs,
+    }) => {
+      const alice = await seed.createUser({ name: "Alice Response Loss" });
+      const bob = await seed.createUser({ name: "Bob Response Loss" });
+      const dm = await seed.createDmGroup(alice, bob);
 
-      lostResponse = true;
-      const response = await route.fetch();
-      expect(response.status()).toBe(200);
-      await route.fulfill({
-        body: JSON.stringify({ message: "simulated response loss" }),
-        contentType: "application/json",
-        status: 503,
+      await seed.createExpense(dm.id, bob.id, [alice.id, bob.id], {
+        title: "Lost response",
+        totalCents: 5000,
+        expenseType: "single_amount",
       });
+
+      let lostResponse = false;
+      await page.route("**/rest/v1/rpc/append_settlement", async (route) => {
+        if (lostResponse) {
+          await route.continue();
+          return;
+        }
+
+        lostResponse = true;
+        const response = await route.fetch();
+        expect(response.status()).toBe(200);
+        await route.fulfill({
+          body: JSON.stringify({ message: "simulated response loss" }),
+          contentType: "application/json",
+          status: 503,
+        });
+      });
+
+      await loginAs(alice);
+      await page.goto(`/app/conversations/${bob.id}`);
+      await page.waitForLoadState("networkidle");
+
+      await page.getByRole("button", { name: /^Pagar R\$\s*25,00$/i }).click();
+      await page.getByRole("button", { name: "Registrar pagamento" }).click();
+
+      // The response is lost after the write commits, so the optimistic entry
+      // rolls back and the client reconciles from the server. The committed
+      // settlement must survive exactly once.
+      await expect
+        .poll(
+          async () => (await seed.settlementIds(dm.id)).length,
+          { timeout: 10000 },
+        )
+        .toBe(1);
+
+      const settlementIds = await seed.settlementIds(dm.id);
+      expect(settlementIds).toHaveLength(1);
+      const settlementId = settlementIds[0];
+      if (typeof settlementId !== "string") throw new Error("No recorded payment");
+      expect(await seed.getSettlement(alice.id, dm.id, settlementId)).toMatchObject({
+        fromId: alice.id, toUserId: bob.id, amountCents: 2500, voided: false,
+      });
+
+      const events = await seed.groupEvents(dm.id, ["settlement_recorded"]);
+      expect(events).toHaveLength(1);
+
+      const netFor = async (userId: string) => (await seed.getBalances(userId, dm.id))
+        .find((row) => row.kind === "user" && row.participantId === userId)?.netCents ?? 0;
+      expect(await netFor(alice.id)).toBe(0);
+      expect(await netFor(bob.id)).toBe(0);
     });
-
-    await loginAs(alice);
-    await page.goto(`/app/conversations/${bob.id}`);
-    await page.waitForLoadState("networkidle");
-
-    await page.getByRole("button", { name: /^Pagar R\$\s*25,00$/i }).click();
-    await page.getByRole("button", { name: "Registrar pagamento" }).click();
-
-    // The response is lost after the write commits, so the optimistic entry
-    // rolls back and the client reconciles from the server. The committed
-    // settlement must survive exactly once.
-    await expect
-      .poll(
-        async () => (await seed.settlementIds(dm.id)).length,
-        { timeout: 10000 },
-      )
-      .toBe(1);
-
-    const settlementIds = await seed.settlementIds(dm.id);
-    expect(settlementIds).toHaveLength(1);
-    const settlementId = settlementIds[0];
-    if (typeof settlementId !== "string") throw new Error("No recorded payment");
-    expect(await seed.getSettlement(alice.id, dm.id, settlementId)).toMatchObject({
-      fromId: alice.id, toUserId: bob.id, amountCents: 2500, voided: false,
-    });
-
-    const events = await seed.groupEvents(dm.id, ["settlement_recorded"]);
-    expect(events).toHaveLength(1);
-
-    const netFor = async (userId: string) => (await seed.getBalances(userId, dm.id))
-      .find((row) => row.kind === "user" && row.participantId === userId)?.netCents ?? 0;
-    expect(await netFor(alice.id)).toBe(0);
-    expect(await netFor(bob.id)).toBe(0);
   });
 
   test("shows the Charge button when the counterparty owes money", async ({
