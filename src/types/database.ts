@@ -2329,6 +2329,14 @@ export type Database = {
         }
         Returns: Json
       }
+      get_ledger_portfolio_since: {
+        Args: {
+          p_known: Json
+          p_fact_limit: number
+          p_chat_version: number
+        }
+        Returns: Json
+      }
       get_ledger_settlement_group: {
         Args: {
           p_settlement_id: string
