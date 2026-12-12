@@ -764,7 +764,7 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
               </AnimatePresence>
               {splitSheetOpen && (
                 <QuickSplitSheet
-                  key={dmScope}
+                  key={`split:${dmScope}`}
                   onClose={() => setSplitSheetOpen(false)}
                   currentUserId={me.id}
                   currentUserHandle={me.handle}
