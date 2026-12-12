@@ -499,7 +499,7 @@ test.describe("Assignment room on a phone", () => {
       // Cancelling keeps the room untouched.
       await page.keyboard.press("Escape");
       await page
-        .getByRole("alertdialog", { name: "Descartar esta escolha não salva?" })
+        .getByRole("alertdialog", { name: "Descartar as divisões não salvas?" })
         .getByRole("button", { name: "Descartar", exact: true })
         .click();
       await expect(toast).toBeHidden();
