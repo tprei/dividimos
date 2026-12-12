@@ -693,6 +693,160 @@ test("the reviewed epoch migrations report nothing", () => {
   }
 });
 
+const MULTI_TARGET_DDL = [
+  "SET lock_timeout = '5s';",
+  "DROP FUNCTION public.first_fn(uuid, integer),",
+  "  public.second_fn(text);",
+  "DROP FUNCTION IF EXISTS public.third_fn(jsonb) CASCADE;",
+  "DROP TABLE public.first_table, public.second_table RESTRICT;",
+];
+const MULTI_TARGET_DIRECTIVES = [
+  ["public.first_fn(uuid,integer)", "20260912000000", "contract/drop-function-without-supersede"],
+  ["public.second_fn(text)", "20260912100000", "contract/drop-function-without-supersede"],
+  ["public.third_fn(jsonb)", "20260912000000", "contract/drop-function-without-supersede"],
+  ["public.first_table", "20260912100000", "ddl/destructive-column"],
+  ["public.second_table", "20260912000000", "ddl/destructive-column"],
+];
+
+function multiTargetSql(directives) {
+  const comments = directives.map(
+    ([object, version]) => `-- supersedes: ${object} introduced ${version}`,
+  );
+  return [...comments, ...MULTI_TARGET_DDL, ""].join("\n");
+}
+
+test("a multi-target drop with a directive for every target reports nothing", () => {
+  const sql = multiTargetSql(MULTI_TARGET_DIRECTIVES);
+  assert.deepEqual(checkMigration(NEW_FILE, sql, BASE_VERSIONS), []);
+});
+
+test("every target of a multi-target drop needs its own directive", () => {
+  for (const [omitted, , rule] of MULTI_TARGET_DIRECTIVES) {
+    const kept = MULTI_TARGET_DIRECTIVES.filter(([object]) => object !== omitted);
+    const findings = checkMigration(NEW_FILE, multiTargetSql(kept), BASE_VERSIONS);
+    assert.equal(findings.length, 1, `dropping ${omitted} without its directive`);
+    assert.equal(findings[0].rule, rule);
+    assert.ok(findings[0].message.includes(omitted), findings[0].message);
+  }
+});
+
+test("commas inside a function's argument list do not split a drop into targets", () => {
+  const drop = "DROP FUNCTION public.first_fn(uuid, integer);\n";
+  const directive = "-- supersedes: public.first_fn(uuid,integer) introduced 20260912000000\n";
+  assert.deepEqual(checkMigration(NEW_FILE, directive + drop, BASE_VERSIONS), []);
+  const findings = checkMigration(NEW_FILE, drop, BASE_VERSIONS);
+  assert.equal(findings.length, 1);
+  assert.equal(findings[0].rule, "contract/drop-function-without-supersede");
+});
+
+test("one directive does not cover the same table name in another schema", () => {
+  const directive = "-- supersedes: public.foo introduced 20260912000000\n";
+  const drop = "DROP TABLE public.foo, guest_credentials.foo RESTRICT;\n";
+  const findings = ruleFindings(
+    checkMigration(NEW_FILE, directive + drop, BASE_VERSIONS),
+    "ddl/destructive-column",
+  );
+  assert.equal(findings.length, 1);
+  assert.ok(findings[0].message.includes("guest_credentials.foo"), findings[0].message);
+});
+
+test("one directive does not cover another overload", () => {
+  const directive = "-- supersedes: public.fn(uuid) introduced 20260912000000\n";
+  const drop = "DROP FUNCTION public.fn(uuid), public.fn(text);\n";
+  const findings = ruleFindings(
+    checkMigration(NEW_FILE, directive + drop, BASE_VERSIONS),
+    "contract/drop-function-without-supersede",
+  );
+  assert.equal(findings.length, 1);
+  assert.ok(findings[0].message.includes("public.fn(text)"), findings[0].message);
+});
+
+test("an unqualified directive does not cover a schema-qualified drop", () => {
+  const directive = "-- supersedes: foo introduced 20260912000000\n";
+  const drop = "DROP TABLE guest_credentials.foo RESTRICT;\n";
+  const findings = ruleFindings(
+    checkMigration(NEW_FILE, directive + drop, BASE_VERSIONS),
+    "ddl/destructive-column",
+  );
+  assert.equal(findings.length, 1);
+  assert.ok(findings[0].message.includes("guest_credentials.foo"), findings[0].message);
+});
+
+test("a directive without argument types does not cover a drop that names them", () => {
+  const directive = "-- supersedes: public.fn introduced 20260912000000\n";
+  const drop = "DROP FUNCTION public.fn(uuid);\n";
+  const findings = ruleFindings(
+    checkMigration(NEW_FILE, directive + drop, BASE_VERSIONS),
+    "contract/drop-function-without-supersede",
+  );
+  assert.equal(findings.length, 1);
+  assert.ok(findings[0].message.includes("public.fn(uuid)"), findings[0].message);
+});
+
+test("a quoted mixed-case table is not covered by its lowercase spelling", () => {
+  const drop = 'DROP TABLE public."Foo" RESTRICT;\n';
+  const lower = "-- supersedes: public.foo introduced 20260912000000\n";
+  const quoted = '-- supersedes: public."Foo" introduced 20260912000000\n';
+  const rule = "ddl/destructive-column";
+  const findings = ruleFindings(checkMigration(NEW_FILE, lower + drop, BASE_VERSIONS), rule);
+  assert.equal(findings.length, 1);
+  assert.ok(findings[0].message.includes('public."Foo"'), findings[0].message);
+  const matched = ruleFindings(checkMigration(NEW_FILE, quoted + drop, BASE_VERSIONS), rule);
+  assert.deepEqual(matched, []);
+});
+
+test("redundant quotes do not change an object's identity", () => {
+  const cases = [
+    [
+      "-- supersedes: public.foo introduced 20260912000000\n",
+      'DROP TABLE "public"."foo" RESTRICT;\n',
+      "ddl/destructive-column",
+    ],
+    [
+      "-- supersedes: public.fn(uuid) introduced 20260912000000\n",
+      'DROP FUNCTION "public"."fn"("uuid");\n',
+      "contract/drop-function-without-supersede",
+    ],
+    [
+      '-- supersedes: "public"."foo" introduced 20260912000000\n',
+      "DROP TABLE public.foo RESTRICT;\n",
+      "ddl/destructive-column",
+    ],
+  ];
+  for (const [directive, drop, rule] of cases) {
+    const findings = ruleFindings(checkMigration(NEW_FILE, directive + drop, BASE_VERSIONS), rule);
+    assert.deepEqual(findings, [], drop);
+  }
+});
+
+test("a quoted mixed-case argument type is not covered by its lowercase spelling", () => {
+  const drop = 'DROP FUNCTION public.fn(public."Kind");\n';
+  const lower = "-- supersedes: public.fn(public.kind) introduced 20260912000000\n";
+  const quoted = '-- supersedes: public.fn(public."Kind") introduced 20260912000000\n';
+  const rule = "contract/drop-function-without-supersede";
+  const findings = ruleFindings(checkMigration(NEW_FILE, lower + drop, BASE_VERSIONS), rule);
+  assert.equal(findings.length, 1);
+  assert.ok(findings[0].message.includes('public.fn(public."Kind")'), findings[0].message);
+  const matched = ruleFindings(checkMigration(NEW_FILE, quoted + drop, BASE_VERSIONS), rule);
+  assert.deepEqual(matched, []);
+});
+
+test("a dropped column on a quoted mixed-case table is not covered by the lowercase table", () => {
+  const body = [
+    "SET lock_timeout = '5s';",
+    'ALTER TABLE public."Report_Lines" DROP COLUMN IF EXISTS note;',
+    "",
+  ].join("\n");
+  const rule = "ddl/destructive-column";
+  const lower = "-- supersedes: public.report_lines.note introduced 20260912000000\n";
+  const quoted = '-- supersedes: public."Report_Lines".note introduced 20260912000000\n';
+  const findings = ruleFindings(checkMigration(NEW_FILE, lower + body, BASE_VERSIONS), rule);
+  assert.equal(findings.length, 1);
+  assert.ok(findings[0].message.includes('public."Report_Lines".note'), findings[0].message);
+  const matched = ruleFindings(checkMigration(NEW_FILE, quoted + body, BASE_VERSIONS), rule);
+  assert.deepEqual(matched, []);
+});
+
 test("--paths refuses to run alongside base and head revisions", () => {
   const repo = initRepo();
   try {

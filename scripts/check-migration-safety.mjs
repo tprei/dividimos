@@ -303,8 +303,79 @@ function normalize(name) {
   return name.replace(/["'\s]/g, "").toLowerCase();
 }
 
+const PLAIN_IDENTIFIER = /^[a-z_][a-z0-9_$]*$/;
+
+/**
+ * @param {string} name possibly schema-qualified, possibly quoted
+ * @returns {string} the name as PostgreSQL identifies it: unquoted parts fold
+ *   to lowercase, and quotes stay unless they are redundant
+ */
+function identity(name) {
+  return name.replace(/"([^"]*)"|[^".]+/g, (part, quoted) => {
+    if (quoted === undefined) return part.toLowerCase();
+    return PLAIN_IDENTIFIER.test(quoted) ? quoted : part;
+  });
+}
+
+/**
+ * @param {string} list argument list including its parentheses
+ * @returns {string} the list as PostgreSQL identifies its types: unquoted
+ *   stretches fold to lowercase with spacing normalized, and quoted names keep
+ *   their quotes and case unless they are plain lowercase identifiers
+ */
+function normalizeArguments(list) {
+  return list.replace(/"([^"]*)"|[^"]+/g, (part, quoted) => {
+    if (quoted === undefined) {
+      return part
+        .toLowerCase()
+        .replace(/\s+/g, " ")
+        .replace(/\s*([(),])\s*/g, "$1");
+    }
+    return PLAIN_IDENTIFIER.test(quoted) ? quoted : part;
+  });
+}
+
 function shortName(name) {
   return name.includes(".") ? name.split(".").pop() : name;
+}
+
+/**
+ * Every object one DROP statement names, so `DROP TABLE a, b` needs a
+ * directive for each. Commas inside a function's argument list are not
+ * separators.
+ *
+ * @param {string} text statement code
+ * @param {"FUNCTION"|"TABLE"} kind
+ * @returns {{ object: string, signature: string | null }[]} normalized names,
+ *   "" when unreadable; the argument list is null when the target names none
+ */
+function dropTargets(text, kind) {
+  const start = text.match(new RegExp(`\\bDROP\\s+${kind}\\s+(?:IF\\s+EXISTS\\s+)?`, "i"));
+  if (start === null) return [{ object: "", signature: null }];
+  const list = text.slice(start.index + start[0].length).replace(/\s+(?:CASCADE|RESTRICT)\s*$/i, "");
+  const targets = [];
+  let depth = 0;
+  let current = "";
+  for (const char of list) {
+    if (char === "(") depth += 1;
+    if (char === ")") depth -= 1;
+    if (char === "," && depth === 0) {
+      targets.push(current);
+      current = "";
+    } else {
+      current += char;
+    }
+  }
+  targets.push(current);
+  return targets.map((target) => {
+    const trimmed = target.trim();
+    const name = trimmed.match(/^[a-z0-9_."]+/i)?.[0] ?? "";
+    const rest = trimmed.slice(name.length).trim();
+    return {
+      object: identity(name),
+      signature: rest.startsWith("(") ? normalizeArguments(rest) : null,
+    };
+  });
 }
 
 /**
@@ -312,18 +383,19 @@ function shortName(name) {
  * function body, a string literal or a block comment authorizes nothing.
  *
  * @param {Comment[]} comments
- * @returns {{ object: string, introduced: string, line: number }[]}
+ * @returns {{ object: string, signature: string | null, introduced: string, line: number }[]}
  */
 function supersedeDirectives(comments) {
   const directives = [];
   for (const comment of comments) {
     if (!comment.text.startsWith("--")) continue;
     const match = comment.text.match(
-      /^--\s*supersedes:\s*([A-Za-z_][A-Za-z0-9_."]*)\s*(\([^)]*\))?\s+introduced\s+(\d{14})\s*$/,
+      /^--\s*supersedes:\s*(["A-Za-z_][A-Za-z0-9_."]*)\s*(\([^)]*\))?\s+introduced\s+(\d{14})\s*$/,
     );
     if (match === null) continue;
     directives.push({
-      object: normalize(match[1]),
+      object: identity(match[1]),
+      signature: match[2] === undefined ? null : normalizeArguments(match[2]),
       introduced: match[3],
       line: comment.line,
     });
@@ -411,21 +483,21 @@ export function checkMigration(file, sql, baseVersions) {
     (createdTables.has(table) || createdTables.has(shortName(table)));
 
   /**
-   * A destructive operation needs a directive that names the same object and
-   * points at a migration already applied on base, so the replacement is live
-   * before the old contract disappears. Installed Capacitor clients cannot be
-   * force-updated.
+   * A destructive operation needs a directive that names the same object (and,
+   * for a function, its argument list), and points at a migration already
+   * applied on base, so the replacement is live before the old contract
+   * disappears. Installed Capacitor clients cannot be force-updated.
    */
-  function requireSupersede(line, rule, object, label) {
+  function requireSupersede(line, rule, target, label) {
     const named = directives.filter(
-      (d) => d.object === object || shortName(d.object) === shortName(object),
+      (d) => d.object === target.object && d.signature === target.signature,
     );
     if (named.length === 0) {
       findings.push({
         rule,
         file,
         line,
-        message: `${label} needs a '-- supersedes: ${object} introduced <version>' comment naming the migration that landed the replacement`,
+        message: `${label} needs a '-- supersedes: ${target.object}${target.signature ?? ""} introduced <version>' comment naming the migration that landed the replacement`,
       });
       return;
     }
@@ -498,25 +570,21 @@ export function checkMigration(file, sql, baseVersions) {
     }
 
     if (/\bDROP\s+FUNCTION\b/i.test(text)) {
-      const target = text.match(
-        /\bDROP\s+FUNCTION\s+(?:IF\s+EXISTS\s+)?([a-z0-9_."]+)/i,
-      );
-      requireSupersede(
-        statement.line,
-        "contract/drop-function-without-supersede",
-        target === null ? "" : normalize(target[1]),
-        "DROP FUNCTION",
-      );
+      for (const target of dropTargets(text, "FUNCTION")) {
+        requireSupersede(
+          statement.line,
+          "contract/drop-function-without-supersede",
+          target,
+          "DROP FUNCTION",
+        );
+      }
     }
 
-    const dropTable = text.match(/^DROP\s+TABLE\s+(?:IF\s+EXISTS\s+)?([a-z0-9_."]+)/i);
-    if (dropTable !== null) {
-      requireSupersede(
-        statement.line,
-        "ddl/destructive-column",
-        normalize(dropTable[1]),
-        "DROP TABLE",
-      );
+    const dropTable = /^DROP\s+TABLE\b/i.test(text);
+    if (dropTable) {
+      for (const target of dropTargets(text, "TABLE")) {
+        requireSupersede(statement.line, "ddl/destructive-column", target, "DROP TABLE");
+      }
     }
 
     if (table !== null) {
@@ -536,14 +604,17 @@ export function checkMigration(file, sql, baseVersions) {
         requireSupersede(
           statement.line,
           "ddl/destructive-column",
-          `${table}.${normalize(destructive[1])}`,
+          {
+            object: `${identity(alterTable[1])}.${identity(destructive[1])}`,
+            signature: null,
+          },
           "destructive column change",
         );
       } else if (renameTable) {
         requireSupersede(
           statement.line,
           "ddl/destructive-column",
-          table,
+          { object: identity(alterTable[1]), signature: null },
           "table rename",
         );
       }
@@ -603,7 +674,7 @@ export function checkMigration(file, sql, baseVersions) {
     if (!lockTimeoutSet) {
       const indexMatch = text.match(CREATE_INDEX);
       const touchesExistingTable =
-        (dropTable !== null && true) ||
+        dropTable ||
         (indexMatch !== null && !createdInFile(normalize(indexMatch[1]))) ||
         (table !== null &&
           !createdInFile(table) &&
