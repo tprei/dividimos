@@ -12,7 +12,9 @@ export interface UnsupportedDeviceScreenProps {
   onRetry: () => void;
 }
 
-const COPY: Record<UnsupportedPlatform, { title: string; body: string; how: string }> = {
+type UnsupportedCopy = { title: string; body: string; how: string };
+
+const COPY: Record<UnsupportedPlatform, UnsupportedCopy> = {
   ios: {
     title: "Atualize o iOS",
     body: "Para proteger suas contas com criptografia, o Dividimos precisa do iOS 18.4 ou mais novo.",
@@ -30,13 +32,24 @@ const COPY: Record<UnsupportedPlatform, { title: string; body: string; how: stri
   },
 };
 
+const ANDROID_7_OR_OLDER_COPY: UnsupportedCopy = {
+  title: "Seu Android é antigo demais",
+  body: "Esta versão do Android não roda o Dividimos com segurança. Para proteger suas contas com criptografia, o Dividimos precisa do Android 8 ou mais novo.",
+  how: "Use outro aparelho ou acesse dividimos.ai pelo navegador de um computador.",
+};
+
+function isAndroid7OrOlder(userAgent: string): boolean {
+  const major = /Android (\d+)/.exec(userAgent)?.[1];
+  return major !== undefined && Number(major) < 8;
+}
+
 /** Blocking gate for devices whose WebCrypto lacks Ed25519/X25519. Same card as `NativeUpdateScreen`. */
 export function UnsupportedDeviceScreen({
   platform,
   failures,
   onRetry,
 }: UnsupportedDeviceScreenProps): React.JSX.Element {
-  const copy = COPY[platform];
+  const copy = isAndroid7OrOlder(navigator.userAgent) ? ANDROID_7_OR_OLDER_COPY : COPY[platform];
   const supportCode = failures.map((failure) => `${failure.reason} (${failure.detail})`).join("; ");
   return (
     <main className="flex min-h-full flex-1 items-center justify-center overflow-y-auto px-4 py-6">
