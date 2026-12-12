@@ -18,6 +18,7 @@ import { Input } from "@/components/ui/input";
 import { CurrencyInput } from "@/components/ui/currency-input";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { UNKNOWN_OUTCOME_MESSAGE } from "@/components/chat/pending-operation";
+import { discardChoice, useConfirmation } from "@/hooks/use-confirmation";
 import { popIn } from "@/lib/animations";
 import { allocateByWeights, allocateEvenly, parseAllocationPercentText } from "@/lib/expense-money";
 import { FULL_PERCENT_BASIS_POINTS, percentText } from "@/lib/item-division";
@@ -90,6 +91,7 @@ export function QuickSplitSheet({
   const isDisabled = isConfirming || isConfirmed;
   const isUnknown = status === "unknown";
   const isLocked = isDisabled || isUnknown;
+  const { confirm, confirmation } = useConfirmation();
   const dirty = !isConfirmed && (title.trim().length > 0 || totalCents > 0);
   useEffect(() => {
     if (!dirty) return;
@@ -183,13 +185,15 @@ export function QuickSplitSheet({
     );
   };
 
-  const handleClose = () => {
-    if (isDisabled || (dirty && !isUnknown && !window.confirm("Descartar esta conta?"))) return;
+  const handleClose = async () => {
+    if (isDisabled) return;
+    if (dirty && !isUnknown && !(await confirm(discardChoice("Descartar esta conta?")))) return;
     onClose();
   };
 
   return (
-    <Dialog open dismissable={!isDisabled} onOpenChange={(next) => { if (!next) handleClose(); }}>
+    <Dialog open dismissable={!isDisabled} onOpenChange={(next) => { if (!next) void handleClose(); }}>
+      {confirmation}
       <DialogContent showCloseButton={false} data-testid="quick-split-sheet">
         <DialogTitle>Dividir conta</DialogTitle>
         <div className="min-h-0 overflow-y-auto">
@@ -436,7 +440,7 @@ export function QuickSplitSheet({
               <Button
                 variant="ghost"
                 className="min-h-11 flex-1"
-                onClick={handleClose}
+                onClick={() => void handleClose()}
                 disabled={isDisabled}
               >
                 Cancelar

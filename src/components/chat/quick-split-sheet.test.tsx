@@ -45,20 +45,15 @@ function fillForm(title: string, amount: string) {
 
 describe("QuickSplitSheet", () => {
   it("preserves a dirty split unless discard is confirmed", async () => {
-    const confirmation = vi.fn().mockReturnValue(false);
-    vi.stubGlobal("confirm", confirmation);
-    try {
-      const { user, onClose } = renderSheet();
-      fillForm("Pizza", "80,00");
-      await user.click(screen.getByRole("button", { name: "Cancelar" }));
-      expect(onClose).not.toHaveBeenCalled();
-      expect(screen.getByRole("textbox", { name: "Nome da conta" })).toHaveValue("Pizza");
-      confirmation.mockReturnValue(true);
-      await user.click(screen.getByRole("button", { name: "Cancelar" }));
-      expect(onClose).toHaveBeenCalledOnce();
-    } finally {
-      vi.unstubAllGlobals();
-    }
+    const { user, onClose } = renderSheet();
+    fillForm("Pizza", "80,00");
+    await user.click(screen.getByRole("button", { name: "Cancelar" }));
+    await user.click(await screen.findByRole("button", { name: "Continuar editando" }));
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole("textbox", { name: "Nome da conta" })).toHaveValue("Pizza");
+    await user.click(screen.getByRole("button", { name: "Cancelar" }));
+    await user.click(await screen.findByRole("button", { name: "Descartar" }));
+    expect(onClose).toHaveBeenCalledOnce();
   });
 
   it("renders the sheet", () => {

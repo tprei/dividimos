@@ -8,12 +8,12 @@ import { useAppStore } from "@/stores/app-store";
 import { AccountLocalWipeError, deleteAccount, previewAccountDeletion } from "@/lib/sync/account-deletion";
 import type { AccountDeletionResponse } from "@/lib/account-deletion";
 
-beforeEach(() => { window.confirm = vi.fn(() => true); });
-it("does not sign out when the confirmation is cancelled", () => {
-  window.confirm = vi.fn(() => false);
+it("does not sign out when the confirmation is cancelled", async () => {
   useAppStore.setState({ hydrated: true, me: makeMe("user-a") });
   render(<SettingsPage />);
   fireEvent.click(screen.getByRole("button", { name: "Sair da conta" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Cancelar" }));
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
   expect(mockSignOut).not.toHaveBeenCalled();
 });
 function deferred<T>() {
@@ -742,8 +742,8 @@ describe("SettingsPage account", () => {
     useAppStore.setState({ hydrated: true, me: makeMe("user-a") });
     render(<SettingsPage />);
 
-    const signOutButton = screen.getByRole("button", { name: /sair/i });
-    fireEvent.click(signOutButton);
+    fireEvent.click(screen.getByRole("button", { name: "Sair da conta" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Sair" }));
 
     await waitFor(() => {
       expect(mockSignOut).toHaveBeenCalledTimes(1);
@@ -758,7 +758,8 @@ describe("SettingsPage account", () => {
       .mockResolvedValueOnce({ error: null });
     render(<SettingsPage />);
 
-    fireEvent.click(screen.getByRole("button", { name: /sair/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Sair da conta" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Sair" }));
     const retryButton = await screen.findByRole("button", { name: /tentar novamente/i });
     await waitFor(() => expect(retryButton).not.toBeDisabled());
     fireEvent.click(retryButton);
