@@ -144,6 +144,8 @@ supabase db push --linked              # applies
 
 `supabase db push` applies the migrations that are not yet in the target project's history. It does not swap an existing database for a new baseline. When the whole history is replaced, use a new, isolated Supabase project, replay the entire migrations directory there, check the catalog and the integration suite, and only then point the deployment at that project. Never run the old sequence and the new one against the same database.
 
+A replacement that only regroups the same statements into different files is the exception: once the replacement job proves the catalog identical, the existing database needs no SQL, only its history. `supabase migration repair --status applied <new versions> --linked` records the new versions without running them. Read the version list back before running it, never reach for `db push --include-all` instead, and confirm with `supabase migration list --linked` that local and remote match.
+
 Agents never run these commands.
 
 ## Operations
