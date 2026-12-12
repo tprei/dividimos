@@ -51,10 +51,12 @@ function hasSupabaseSessionCookie(request: NextRequest, supabaseUrl: string): bo
 
 function isExplicitNoSession(error: unknown): boolean {
   if (typeof error !== "object" || error === null) return false;
-  const candidate = error as { name?: unknown; status?: unknown };
+  const candidate = error as { name?: unknown; status?: unknown; code?: unknown };
   return (
     candidate.name === "AuthSessionMissingError" ||
-    candidate.status === 401
+    candidate.status === 401 ||
+    // The token's user row is gone: no retry can succeed, so this is not an outage.
+    candidate.code === "user_not_found"
   );
 }
 function applyPendingCookies(

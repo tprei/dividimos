@@ -81,6 +81,20 @@ describe("updateSession", () => {
     expect(await response.text()).toContain("Tente novamente");
   });
 
+  it("sends a session whose user no longer exists to sign-in, not a retryable 503", async () => {
+    getClaimsMock.mockResolvedValue({
+      data: null,
+      error: { name: "AuthApiError", status: 403, code: "user_not_found" },
+    });
+
+    const response = await updateSession(
+      makeRequest("/app/profile", { "sb-local-auth-token.0": "session" }),
+    );
+
+    expect(response.status).toBe(307);
+    expect(response.headers.get("location")).toContain("/auth?next=%2Fapp%2Fprofile");
+  });
+
   it("does not treat an unrelated cookie as a session on public routes", async () => {
     getClaimsMock.mockRejectedValue(new Error("auth unavailable"));
 
