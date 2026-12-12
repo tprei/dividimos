@@ -701,9 +701,9 @@ const MULTI_TARGET_DDL = [
   "DROP TABLE public.first_table, public.second_table RESTRICT;",
 ];
 const MULTI_TARGET_DIRECTIVES = [
-  ["public.first_fn", "20260912000000", "contract/drop-function-without-supersede"],
-  ["public.second_fn", "20260912100000", "contract/drop-function-without-supersede"],
-  ["public.third_fn", "20260912000000", "contract/drop-function-without-supersede"],
+  ["public.first_fn(uuid,integer)", "20260912000000", "contract/drop-function-without-supersede"],
+  ["public.second_fn(text)", "20260912100000", "contract/drop-function-without-supersede"],
+  ["public.third_fn(jsonb)", "20260912000000", "contract/drop-function-without-supersede"],
   ["public.first_table", "20260912100000", "ddl/destructive-column"],
   ["public.second_table", "20260912000000", "ddl/destructive-column"],
 ];
@@ -732,11 +732,55 @@ test("every target of a multi-target drop needs its own directive", () => {
 
 test("commas inside a function's argument list do not split a drop into targets", () => {
   const drop = "DROP FUNCTION public.first_fn(uuid, integer);\n";
-  const directive = "-- supersedes: public.first_fn introduced 20260912000000\n";
+  const directive = "-- supersedes: public.first_fn(uuid,integer) introduced 20260912000000\n";
   assert.deepEqual(checkMigration(NEW_FILE, directive + drop, BASE_VERSIONS), []);
   const findings = checkMigration(NEW_FILE, drop, BASE_VERSIONS);
   assert.equal(findings.length, 1);
   assert.equal(findings[0].rule, "contract/drop-function-without-supersede");
+});
+
+test("one directive does not cover the same table name in another schema", () => {
+  const directive = "-- supersedes: public.foo introduced 20260912000000\n";
+  const drop = "DROP TABLE public.foo, guest_credentials.foo RESTRICT;\n";
+  const findings = ruleFindings(
+    checkMigration(NEW_FILE, directive + drop, BASE_VERSIONS),
+    "ddl/destructive-column",
+  );
+  assert.equal(findings.length, 1);
+  assert.ok(findings[0].message.includes("guest_credentials.foo"), findings[0].message);
+});
+
+test("one directive does not cover another overload", () => {
+  const directive = "-- supersedes: public.fn(uuid) introduced 20260912000000\n";
+  const drop = "DROP FUNCTION public.fn(uuid), public.fn(text);\n";
+  const findings = ruleFindings(
+    checkMigration(NEW_FILE, directive + drop, BASE_VERSIONS),
+    "contract/drop-function-without-supersede",
+  );
+  assert.equal(findings.length, 1);
+  assert.ok(findings[0].message.includes("public.fn(text)"), findings[0].message);
+});
+
+test("an unqualified directive does not cover a schema-qualified drop", () => {
+  const directive = "-- supersedes: foo introduced 20260912000000\n";
+  const drop = "DROP TABLE guest_credentials.foo RESTRICT;\n";
+  const findings = ruleFindings(
+    checkMigration(NEW_FILE, directive + drop, BASE_VERSIONS),
+    "ddl/destructive-column",
+  );
+  assert.equal(findings.length, 1);
+  assert.ok(findings[0].message.includes("guest_credentials.foo"), findings[0].message);
+});
+
+test("a directive without argument types does not cover a drop that names them", () => {
+  const directive = "-- supersedes: public.fn introduced 20260912000000\n";
+  const drop = "DROP FUNCTION public.fn(uuid);\n";
+  const findings = ruleFindings(
+    checkMigration(NEW_FILE, directive + drop, BASE_VERSIONS),
+    "contract/drop-function-without-supersede",
+  );
+  assert.equal(findings.length, 1);
+  assert.ok(findings[0].message.includes("public.fn(uuid)"), findings[0].message);
 });
 
 test("--paths refuses to run alongside base and head revisions", () => {

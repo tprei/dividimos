@@ -303,6 +303,18 @@ function normalize(name) {
   return name.replace(/["'\s]/g, "").toLowerCase();
 }
 
+/**
+ * @param {string} list argument list including its parentheses
+ * @returns {string} the list with case, quotes and spacing normalized
+ */
+function normalizeArguments(list) {
+  return list
+    .toLowerCase()
+    .replace(/"/g, "")
+    .replace(/\s+/g, " ")
+    .replace(/\s*([(),])\s*/g, "$1");
+}
+
 function shortName(name) {
   return name.includes(".") ? name.split(".").pop() : name;
 }
@@ -314,11 +326,12 @@ function shortName(name) {
  *
  * @param {string} text statement code
  * @param {"FUNCTION"|"TABLE"} kind
- * @returns {string[]} normalized names, "" for an unreadable target
+ * @returns {{ object: string, signature: string | null }[]} normalized names,
+ *   "" when unreadable; the argument list is null when the target names none
  */
 function dropTargets(text, kind) {
   const start = text.match(new RegExp(`\\bDROP\\s+${kind}\\s+(?:IF\\s+EXISTS\\s+)?`, "i"));
-  if (start === null) return [""];
+  if (start === null) return [{ object: "", signature: null }];
   const list = text.slice(start.index + start[0].length).replace(/\s+(?:CASCADE|RESTRICT)\s*$/i, "");
   const targets = [];
   let depth = 0;
@@ -334,7 +347,15 @@ function dropTargets(text, kind) {
     }
   }
   targets.push(current);
-  return targets.map((target) => normalize(target.trim().match(/^[a-z0-9_."]+/i)?.[0] ?? ""));
+  return targets.map((target) => {
+    const trimmed = target.trim();
+    const name = trimmed.match(/^[a-z0-9_."]+/i)?.[0] ?? "";
+    const rest = trimmed.slice(name.length).trim();
+    return {
+      object: normalize(name),
+      signature: rest.startsWith("(") ? normalizeArguments(rest) : null,
+    };
+  });
 }
 
 /**
@@ -342,7 +363,7 @@ function dropTargets(text, kind) {
  * function body, a string literal or a block comment authorizes nothing.
  *
  * @param {Comment[]} comments
- * @returns {{ object: string, introduced: string, line: number }[]}
+ * @returns {{ object: string, signature: string | null, introduced: string, line: number }[]}
  */
 function supersedeDirectives(comments) {
   const directives = [];
@@ -354,6 +375,7 @@ function supersedeDirectives(comments) {
     if (match === null) continue;
     directives.push({
       object: normalize(match[1]),
+      signature: match[2] === undefined ? null : normalizeArguments(match[2]),
       introduced: match[3],
       line: comment.line,
     });
@@ -441,21 +463,21 @@ export function checkMigration(file, sql, baseVersions) {
     (createdTables.has(table) || createdTables.has(shortName(table)));
 
   /**
-   * A destructive operation needs a directive that names the same object and
-   * points at a migration already applied on base, so the replacement is live
-   * before the old contract disappears. Installed Capacitor clients cannot be
-   * force-updated.
+   * A destructive operation needs a directive that names the same object (and,
+   * for a function, its argument list), and points at a migration already
+   * applied on base, so the replacement is live before the old contract
+   * disappears. Installed Capacitor clients cannot be force-updated.
    */
-  function requireSupersede(line, rule, object, label) {
+  function requireSupersede(line, rule, target, label) {
     const named = directives.filter(
-      (d) => d.object === object || shortName(d.object) === shortName(object),
+      (d) => d.object === target.object && d.signature === target.signature,
     );
     if (named.length === 0) {
       findings.push({
         rule,
         file,
         line,
-        message: `${label} needs a '-- supersedes: ${object} introduced <version>' comment naming the migration that landed the replacement`,
+        message: `${label} needs a '-- supersedes: ${target.object}${target.signature ?? ""} introduced <version>' comment naming the migration that landed the replacement`,
       });
       return;
     }
@@ -562,14 +584,17 @@ export function checkMigration(file, sql, baseVersions) {
         requireSupersede(
           statement.line,
           "ddl/destructive-column",
-          `${table}.${normalize(destructive[1])}`,
+          {
+            object: `${table}.${normalize(destructive[1])}`,
+            signature: null,
+          },
           "destructive column change",
         );
       } else if (renameTable) {
         requireSupersede(
           statement.line,
           "ddl/destructive-column",
-          table,
+          { object: table, signature: null },
           "table rename",
         );
       }
