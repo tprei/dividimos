@@ -3,7 +3,7 @@
 //
 // Usage: node scripts/check-database-invariants.mjs <database-url>
 //
-// The contract (AGENTS.md, "Backend / Data Rules"): application tables keep RLS
+// The contract (README.md, "Security model"): application tables keep RLS
 // enabled with zero policies and no privileges for anon or authenticated.
 // Every read and write goes through a SECURITY DEFINER RPC that checks
 // membership itself, so those functions must have a pinned search_path and a
