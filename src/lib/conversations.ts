@@ -22,6 +22,7 @@ export interface ConversationRowData {
   netCents: number | null;
   statusLine: string | null;
   archiveAction: GroupArchiveAction | null;
+  viewerAccepted: boolean;
 }
 
 function dmInviteStatusLine(
@@ -51,6 +52,9 @@ export function conversationRow(
 ): ConversationRowData | null {
   const netCents = moneyReady ? netCentsForGroup(snapshot, meId) : null;
   const isDm = snapshot.group.kind === "dm";
+  const viewerAccepted = snapshot.members.some(
+    (member) => member.userId === meId && member.status === "accepted",
+  );
 
   if (isDm) {
     const counterpartyMember = snapshot.members.find((member) => member.userId !== meId);
@@ -82,6 +86,7 @@ export function conversationRow(
       netCents,
       statusLine,
       archiveAction: groupArchiveAction(snapshot, meId),
+      viewerAccepted,
     };
   }
 
@@ -105,6 +110,7 @@ export function conversationRow(
     netCents,
     statusLine: null,
     archiveAction: groupArchiveAction(snapshot, meId),
+    viewerAccepted,
   };
 }
 
