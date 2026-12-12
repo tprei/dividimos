@@ -1,13 +1,28 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { Mock } from "vitest";
 
-const { processReceiptScanMock } = vi.hoisted(() => ({
+const { processReceiptScanMock, voiceInputMock } = vi.hoisted(() => ({
   processReceiptScanMock: vi.fn(),
+  voiceInputMock: {
+    isListening: false,
+    transcript: "",
+    interimTranscript: "",
+    error: null,
+    startListening: vi.fn(),
+    stopListening: vi.fn(),
+    isSupported: true,
+    engine: "web-speech",
+    phase: "idle",
+    level: 0,
+  },
 }));
 vi.mock("@/lib/process-receipt-scan", () => ({
   processReceiptScan: processReceiptScanMock,
+}));
+vi.mock("@/hooks/use-voice-input", () => ({
+  useVoiceInput: () => voiceInputMock,
 }));
 
 let searchParams = new URLSearchParams();
@@ -15,10 +30,12 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => searchParams,
 }));
 
-import { TypeStep } from "./type-step";
+import { TypeStep, type TypeStepProps } from "./type-step";
 import { __resetAiConsentForTests, grantAiConsent, hasAiConsent } from "@/lib/ai-consent";
 import { useAppStore } from "@/stores/app-store";
 import type { Me } from "@/types/ledger";
+import type { VoiceExpenseResult } from "@/lib/voice-expense-parser";
+import type { UserProfile } from "@/types";
 
 vi.mock("@/hooks/use-haptics", () => ({
   haptics: {
@@ -59,10 +76,11 @@ function makeMe(id: string): Me {
   };
 }
 
-function stepElement(accountId: string | null) {
+function stepElement(accountId: string | null, overrides: Partial<TypeStepProps> = {}) {
   return (
     <TypeStep
-      groupMembers={[]}
+      people={[]}
+      me={null}
       participants={[]}
       occurredOn="2026-09-27"
       accountId={accountId}
@@ -72,6 +90,7 @@ function stepElement(accountId: string | null) {
       onVoiceConfirm={vi.fn()}
       onReviewingChange={vi.fn()}
       onManageParticipants={vi.fn()}
+      {...overrides}
     />
   );
 }
@@ -89,6 +108,7 @@ beforeEach(() => {
 
 afterEach(() => {
   __resetAiConsentForTests();
+  vi.restoreAllMocks();
   useAppStore.setState({ me: null });
 });
 
@@ -156,5 +176,62 @@ describe("TypeStep scan consent gate", () => {
     view.rerender(stepElement("user-a"));
 
     expect(await screen.findByText("Usar IA no Dividimos?")).toBeInTheDocument();
+  });
+});
+
+describe("TypeStep voice expense", () => {
+  const bruno: UserProfile = { id: "user-bruno", handle: "bruno", name: "Bruno Lopes", avatarUrl: null };
+  const parsedExpense: VoiceExpenseResult = {
+    title: "Jantar",
+    amountCents: 4000,
+    expenseType: "single_amount",
+    items: [],
+    participants: [],
+    merchantName: null,
+  };
+
+  beforeEach(() => {
+    voiceInputMock.isListening = false;
+    voiceInputMock.transcript = "";
+    grantAiConsent("user-a");
+  });
+
+  function parsedResponse() {
+    return new Response(JSON.stringify(parsedExpense), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  }
+
+  async function speakExpense(overrides: Partial<TypeStepProps>) {
+    const user = userEvent.setup();
+    const { rerender } = render(stepElement("user-a", overrides));
+    await user.click(screen.getByText("Falar conta").closest("button")!);
+    await user.click(screen.getByRole("button", { name: "Gravar conta" }));
+    voiceInputMock.isListening = true;
+    rerender(stepElement("user-a", overrides));
+    voiceInputMock.isListening = false;
+    voiceInputMock.transcript = "jantar 40 reais com Bruno";
+    rerender(stepElement("user-a", overrides));
+  }
+
+  it("sends no known people to the voice parser when no group is selected", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(parsedResponse());
+
+    await speakExpense({ people: [bruno], voiceInGroup: false });
+
+    await waitFor(() => expect(fetchSpy).toHaveBeenCalled());
+    expect(JSON.parse(fetchSpy.mock.calls[0][1]!.body as string).members).toEqual([]);
+  });
+
+  it("sends the group members to the voice parser when a group is selected", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(parsedResponse());
+
+    await speakExpense({ people: [bruno], voiceInGroup: true });
+
+    await waitFor(() => expect(fetchSpy).toHaveBeenCalled());
+    expect(JSON.parse(fetchSpy.mock.calls[0][1]!.body as string).members).toEqual([
+      { handle: "bruno", name: "Bruno Lopes" },
+    ]);
   });
 });

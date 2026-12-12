@@ -51,6 +51,7 @@ import { parseWizardModes, type Step } from "./wizard-modes";
 import { planGroup, todayIsoDate, useWizardSubmit } from "./use-wizard-submit";
 import { buildScanDraftCandidate, type ScanDraftCandidate } from "./scan-replacement";
 import { commitScanReplacement } from "./scan-commit";
+import { voicePeople } from "./voice-people";
 import {
   profileToUser,
   useScanDraftContext,
@@ -124,6 +125,7 @@ function NewBillPageContent() {
 
   const groups = useAppStore((s) => s.groups);
   const groupOrder = useAppStore(useShallow((s) => s.groupOrder));
+  const blockedUsers = useAppStore((s) => s.blockedUsers);
   const editDetail = useAppStore((s) =>
     modes.editExpenseId ? s.expenseDetails[modes.editExpenseId] ?? null : null,
   );
@@ -257,6 +259,10 @@ function NewBillPageContent() {
     [groupOrder, groups],
   );
   const selectedGroup = selectedGroupId ? groups[selectedGroupId] ?? null : null;
+  const voicePeopleList = useMemo(
+    () => voicePeople(selectedGroup, groups, groupOrder, me?.id ?? null, blockedUsers),
+    [selectedGroup, groups, groupOrder, me, blockedUsers],
+  );
   const scanGroup = selectedGroup ?? (
     modes.entryGroupId ? groups[modes.entryGroupId] ?? null : null
   );
@@ -837,12 +843,9 @@ function NewBillPageContent() {
       <div className={reviewingScan ? "px-4" : "px-4 pt-3"}>
         <TypeStep
           accountId={me?.id ?? null}
-          groupMembers={(selectedGroup?.members ?? []).map((m) => ({
-            id: m.user.id,
-            handle: m.user.handle,
-            name: m.user.name,
-            avatarUrl: m.user.avatarUrl ?? undefined,
-          }))}
+          people={voicePeopleList}
+          me={me}
+          voiceInGroup={selectedGroup !== null}
           participants={scanParticipants}
           occurredOn={store.occurredOn ?? todayIsoDate()}
           reviewClearSignal={reviewClearSignal}

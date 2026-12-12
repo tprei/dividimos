@@ -18,6 +18,8 @@ import { formatBRL } from "@/lib/currency";
 import { formatExpenseQuantity, type ExpenseQuantity } from "@/lib/expense-quantity";
 import { cn } from "@/lib/utils";
 import type { VoiceExpenseResult } from "@/lib/voice-expense-parser";
+import { isFirstPersonMention, matchSpokenName } from "@/lib/voice-name-match";
+import { VOICE_SELF_HANDLE } from "@/lib/voice-self";
 import type { UserProfile } from "@/types";
 
 export type ResolvedParticipant =
@@ -26,27 +28,51 @@ export type ResolvedParticipant =
 
 export interface VoiceBillReviewProps {
   result: VoiceExpenseResult;
-  groupMembers?: UserProfile[];
+  me: UserProfile;
+  people?: UserProfile[];
+  inGroup?: boolean;
   onConfirm: (result: VoiceExpenseResult, resolvedParticipants: ResolvedParticipant[]) => void;
   onCancel: () => void;
 }
 
 const editableValue = "min-h-11 min-w-0 max-w-full rounded-lg px-2 text-right underline decoration-muted-foreground/50 decoration-dotted underline-offset-4 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
-export function VoiceBillReview({ result, groupMembers = [], onConfirm, onCancel }: VoiceBillReviewProps) {
+function memberOf(profile: UserProfile): ResolvedParticipant {
+  return { type: "member", userId: profile.id, handle: profile.handle, name: profile.name, avatarUrl: profile.avatarUrl };
+}
+
+function onePerPerson(participants: ResolvedParticipant[]): ResolvedParticipant[] {
+  const seen = new Set<string>();
+  return participants.filter((participant) => {
+    if (participant.type === "guest") return true;
+    if (seen.has(participant.userId)) return false;
+    seen.add(participant.userId);
+    return true;
+  });
+}
+
+export function VoiceBillReview({ result, me, people = [], inGroup = false, onConfirm, onCancel }: VoiceBillReviewProps) {
   const reduceMotion = useReducedMotion();
   const [title, setTitle] = useState(result.title);
   const [editingTitle, setEditingTitle] = useState(false);
   const [amountCents, setAmountCents] = useState(result.amountCents);
   const [editingAmount, setEditingAmount] = useState(false);
   const [merchant, setMerchant] = useState(result.merchantName ?? "");
+  const candidates = people.filter((candidate) => candidate.id !== me.id);
   const [resolved, setResolved] = useState<(ResolvedParticipant | null)[]>(() =>
     result.participants.map((participant) => {
+      if (participant.matchedHandle === VOICE_SELF_HANDLE || isFirstPersonMention(participant.spokenName)) {
+        return memberOf(me);
+      }
       if (participant.matchedHandle && participant.confidence === "high") {
-        const member = groupMembers.find((candidate) => candidate.handle === participant.matchedHandle);
+        const member = people.find((candidate) => candidate.handle === participant.matchedHandle);
         if (member) {
-          return { type: "member", userId: member.id, handle: member.handle, name: member.name, avatarUrl: member.avatarUrl };
+          return memberOf(member);
         }
+      }
+      const matched = matchSpokenName(participant.spokenName, candidates).match;
+      if (matched) {
+        return memberOf(matched);
       }
       return null;
     }),
@@ -72,7 +98,7 @@ export function VoiceBillReview({ result, groupMembers = [], onConfirm, onCancel
         amountCents: amountCents > 0 ? amountCents : result.amountCents,
         merchantName: merchant || result.merchantName,
       },
-      resolved.filter((participant): participant is ResolvedParticipant => participant !== null),
+      onePerPerson(resolved.filter((participant): participant is ResolvedParticipant => participant !== null)),
     );
   }, [result, title, amountCents, merchant, resolved, onConfirm]);
 
@@ -83,7 +109,7 @@ export function VoiceBillReview({ result, groupMembers = [], onConfirm, onCancel
     setDirty(true);
     setResolved((previous) => {
       const next = [...previous];
-      next[idx] = { type: "member", userId: member.id, handle: member.handle, name: member.name, avatarUrl: member.avatarUrl };
+      next[idx] = memberOf(member);
       return next;
     });
     setExpandedIdx(null);
@@ -195,16 +221,17 @@ export function VoiceBillReview({ result, groupMembers = [], onConfirm, onCancel
               {result.participants.map((participant, index) => {
                 const person = resolved[index];
                 const member = person?.type === "member" ? person : null;
+                const suggestedHandle = participant.matchedHandle === VOICE_SELF_HANDLE ? null : participant.matchedHandle;
                 let status = "Não identificado";
                 if (person?.type === "guest") status = "Convidado";
                 else if (member) status = `@${member.handle}`;
-                else if (participant.matchedHandle) status = `@${participant.matchedHandle} ?`;
+                else if (suggestedHandle) status = `@${suggestedHandle} ?`;
                 return (
                   <li key={index} className="flex flex-wrap items-center gap-2 py-2">
                     <UserAvatar id={member?.userId ?? participant.spokenName} name={person?.name ?? participant.spokenName} avatarUrl={member?.avatarUrl} size="sm" />
                     <div className="min-w-0 flex-1 basis-16">
                       <p className="break-words text-sm font-medium">{participant.spokenName}</p>
-                      <p className={cn("break-all text-xs text-muted-foreground", !person && !participant.matchedHandle && "text-warning-text")}>{status}</p>
+                      <p className={cn("break-all text-xs text-muted-foreground", !person && !suggestedHandle && "text-warning-text")}>{status}</p>
                     </div>
                     {person ? (
                       <Button type="button" variant="ghost" size="sm" className="ml-auto min-h-11" aria-label={`Alterar ${participant.spokenName}`} onClick={() => clearMatch(index)}>Alterar</Button>
@@ -215,10 +242,10 @@ export function VoiceBillReview({ result, groupMembers = [], onConfirm, onCancel
                         </PopoverTrigger>
                         <PopoverContent align="end">
                           <PopoverTitle>Atribuir {participant.spokenName}</PopoverTitle>
-                          {groupMembers.length > 0 && (
+                          {candidates.length > 0 && (
                             <div className="space-y-1">
-                              <p className="px-2 text-xs font-medium text-muted-foreground">Membros do grupo</p>
-                              {groupMembers.map((candidate) => (
+                              <p className="px-2 text-xs font-medium text-muted-foreground">{inGroup ? "Membros do grupo" : "Pessoas"}</p>
+                              {matchSpokenName(participant.spokenName, candidates).ranked.map((candidate) => (
                                 <Button key={candidate.id} type="button" variant="ghost" className="h-auto min-h-11 w-full justify-start px-2 py-2 text-left" onClick={() => matchToMember(index, candidate)}>
                                   <UserAvatar id={candidate.id} name={candidate.name} avatarUrl={candidate.avatarUrl} size="sm" />
                                   <span className="min-w-0">
