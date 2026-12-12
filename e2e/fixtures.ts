@@ -1,7 +1,7 @@
 import { test as base, type BrowserContext, type Page } from "@playwright/test";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { SeedHelper, type SeededUser } from "./seed-helper";
-import { keystoreBundle } from "./keystore-bundle";
+import { browserBundle, KEYSTORE_BUNDLE } from "./browser-bundle";
 import { AI_CONSENT_KEY, AI_CONSENT_VERSION } from "../src/lib/ai-consent";
 
 // ---------------------------------------------------------------------------
@@ -107,7 +107,7 @@ async function seedBrowserKeystore(
     // so the private bundle reaches the page only as one.
     await page.exposeBinding("dividimosAccountBundle", () => keys.bundle);
     await page.goto("/offline.html");
-    await page.addScriptTag({ content: await keystoreBundle(supabaseUrl) });
+    await page.addScriptTag({ content: await browserBundle(KEYSTORE_BUNDLE, supabaseUrl) });
     await page.evaluate(async (input) => {
       const keystore = window.dividimosSeedKeystore;
       const accountBundle = window.dividimosAccountBundle;

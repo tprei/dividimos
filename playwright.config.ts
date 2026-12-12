@@ -70,6 +70,13 @@ export default defineConfig({
       testDir: "./e2e/synthetic",
       fullyParallel: true,
     },
+    // No retries: a probabilistic crypto failure must stay red, not pass on a second attempt.
+    {
+      name: "webkit-crypto",
+      use: { ...devices["Desktop Safari"] },
+      testDir: "./e2e/webkit-crypto",
+      retries: 0,
+    },
   ],
   // Run local dev server before tests
   webServer: process.env.CI
