@@ -693,6 +693,52 @@ test("the reviewed epoch migrations report nothing", () => {
   }
 });
 
+const MULTI_TARGET_DDL = [
+  "SET lock_timeout = '5s';",
+  "DROP FUNCTION public.first_fn(uuid, integer),",
+  "  public.second_fn(text);",
+  "DROP FUNCTION IF EXISTS public.third_fn(jsonb) CASCADE;",
+  "DROP TABLE public.first_table, public.second_table RESTRICT;",
+];
+const MULTI_TARGET_DIRECTIVES = [
+  ["public.first_fn", "20260912000000", "contract/drop-function-without-supersede"],
+  ["public.second_fn", "20260912100000", "contract/drop-function-without-supersede"],
+  ["public.third_fn", "20260912000000", "contract/drop-function-without-supersede"],
+  ["public.first_table", "20260912100000", "ddl/destructive-column"],
+  ["public.second_table", "20260912000000", "ddl/destructive-column"],
+];
+
+function multiTargetSql(directives) {
+  const comments = directives.map(
+    ([object, version]) => `-- supersedes: ${object} introduced ${version}`,
+  );
+  return [...comments, ...MULTI_TARGET_DDL, ""].join("\n");
+}
+
+test("a multi-target drop with a directive for every target reports nothing", () => {
+  const sql = multiTargetSql(MULTI_TARGET_DIRECTIVES);
+  assert.deepEqual(checkMigration(NEW_FILE, sql, BASE_VERSIONS), []);
+});
+
+test("every target of a multi-target drop needs its own directive", () => {
+  for (const [omitted, , rule] of MULTI_TARGET_DIRECTIVES) {
+    const kept = MULTI_TARGET_DIRECTIVES.filter(([object]) => object !== omitted);
+    const findings = checkMigration(NEW_FILE, multiTargetSql(kept), BASE_VERSIONS);
+    assert.equal(findings.length, 1, `dropping ${omitted} without its directive`);
+    assert.equal(findings[0].rule, rule);
+    assert.ok(findings[0].message.includes(omitted), findings[0].message);
+  }
+});
+
+test("commas inside a function's argument list do not split a drop into targets", () => {
+  const drop = "DROP FUNCTION public.first_fn(uuid, integer);\n";
+  const directive = "-- supersedes: public.first_fn introduced 20260912000000\n";
+  assert.deepEqual(checkMigration(NEW_FILE, directive + drop, BASE_VERSIONS), []);
+  const findings = checkMigration(NEW_FILE, drop, BASE_VERSIONS);
+  assert.equal(findings.length, 1);
+  assert.equal(findings[0].rule, "contract/drop-function-without-supersede");
+});
+
 test("--paths refuses to run alongside base and head revisions", () => {
   const repo = initRepo();
   try {

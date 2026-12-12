@@ -308,6 +308,36 @@ function shortName(name) {
 }
 
 /**
+ * Every object one DROP statement names, so `DROP TABLE a, b` needs a
+ * directive for each. Commas inside a function's argument list are not
+ * separators.
+ *
+ * @param {string} text statement code
+ * @param {"FUNCTION"|"TABLE"} kind
+ * @returns {string[]} normalized names, "" for an unreadable target
+ */
+function dropTargets(text, kind) {
+  const start = text.match(new RegExp(`\\bDROP\\s+${kind}\\s+(?:IF\\s+EXISTS\\s+)?`, "i"));
+  if (start === null) return [""];
+  const list = text.slice(start.index + start[0].length).replace(/\s+(?:CASCADE|RESTRICT)\s*$/i, "");
+  const targets = [];
+  let depth = 0;
+  let current = "";
+  for (const char of list) {
+    if (char === "(") depth += 1;
+    if (char === ")") depth -= 1;
+    if (char === "," && depth === 0) {
+      targets.push(current);
+      current = "";
+    } else {
+      current += char;
+    }
+  }
+  targets.push(current);
+  return targets.map((target) => normalize(target.trim().match(/^[a-z0-9_."]+/i)?.[0] ?? ""));
+}
+
+/**
  * Reads supersede directives from comments only, so a directive inside a
  * function body, a string literal or a block comment authorizes nothing.
  *
@@ -498,25 +528,21 @@ export function checkMigration(file, sql, baseVersions) {
     }
 
     if (/\bDROP\s+FUNCTION\b/i.test(text)) {
-      const target = text.match(
-        /\bDROP\s+FUNCTION\s+(?:IF\s+EXISTS\s+)?([a-z0-9_."]+)/i,
-      );
-      requireSupersede(
-        statement.line,
-        "contract/drop-function-without-supersede",
-        target === null ? "" : normalize(target[1]),
-        "DROP FUNCTION",
-      );
+      for (const target of dropTargets(text, "FUNCTION")) {
+        requireSupersede(
+          statement.line,
+          "contract/drop-function-without-supersede",
+          target,
+          "DROP FUNCTION",
+        );
+      }
     }
 
-    const dropTable = text.match(/^DROP\s+TABLE\s+(?:IF\s+EXISTS\s+)?([a-z0-9_."]+)/i);
-    if (dropTable !== null) {
-      requireSupersede(
-        statement.line,
-        "ddl/destructive-column",
-        normalize(dropTable[1]),
-        "DROP TABLE",
-      );
+    const dropTable = /^DROP\s+TABLE\b/i.test(text);
+    if (dropTable) {
+      for (const target of dropTargets(text, "TABLE")) {
+        requireSupersede(statement.line, "ddl/destructive-column", target, "DROP TABLE");
+      }
     }
 
     if (table !== null) {
@@ -603,7 +629,7 @@ export function checkMigration(file, sql, baseVersions) {
     if (!lockTimeoutSet) {
       const indexMatch = text.match(CREATE_INDEX);
       const touchesExistingTable =
-        (dropTable !== null && true) ||
+        dropTable ||
         (indexMatch !== null && !createdInFile(normalize(indexMatch[1]))) ||
         (table !== null &&
           !createdInFile(table) &&
