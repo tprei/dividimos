@@ -208,6 +208,19 @@ describe("POST /api/notify", () => {
     expect(res.status).toBe(204);
   });
 
+  it("answers 500 and releases nothing when the claim read fails", async () => {
+    serverMock.setUser({ id: "user-1" });
+    adminMock.onTable("group_events", {
+      error: { message: "claim read failed" },
+    });
+
+    const res = await POST(makeRequest({ eventId: 1 }));
+    expect(res.status).toBe(500);
+    expect(mockNotifyUser).not.toHaveBeenCalled();
+    const updates = adminMock.findCalls("group_events", "update");
+    expect(updates.map((call) => call.args[0])).not.toContainEqual({ notified_at: null });
+  });
+
   it("returns 200 { sent } for expense_created event", async () => {
     serverMock.setUser({ id: "ana" });
 
@@ -572,7 +585,7 @@ describe("POST /api/notify", () => {
     };
 
     adminMock.onTable("group_events", { data: eventRow });
-    // No response queued for "groups": the group read fails after the claim.
+    adminMock.onTable("groups", { error: { message: "group read failed" } });
 
     const res = await POST(makeRequest({ eventId: 105 }));
     // A dispatch that reached nobody is not a success.
@@ -761,6 +774,18 @@ describe("POST /api/notify", () => {
     const updates = adminMock.findCalls("group_events", "update");
     expect(updates).toHaveLength(2);
     expect(updates.at(-1)?.args[0]).toEqual({ notified_at: null });
+  });
+
+  it("answers 404 and sends nothing when the group was deleted after the claim", async () => {
+    serverMock.setUser({ id: "ana" });
+
+    adminMock.onTable("group_events", { data: eventRowFor(144) });
+    adminMock.onTable("groups", { data: null, error: null });
+
+    const res = await POST(makeRequest({ eventId: 144 }));
+
+    expect(res.status).toBe(404);
+    expect(mockNotifyUser).not.toHaveBeenCalled();
   });
 
   it("keeps expense pushes generic and never reads participant shares", async () => {
