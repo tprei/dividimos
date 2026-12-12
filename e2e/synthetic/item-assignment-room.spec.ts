@@ -138,6 +138,7 @@ test.describe("Assignment room multi-client acceptance", () => {
     context,
     isMobile,
     loginAs,
+    openContext,
     page,
     seed,
   }, testInfo) => {
@@ -226,11 +227,11 @@ test.describe("Assignment room multi-client acceptance", () => {
 
       // The people who scan the QR are on phones, so the joiners run on the
       // real iPhone and Pixel descriptors instead of an invented viewport.
-      guestAContext = await browser.newContext({
+      guestAContext = await openContext({
         ...phoneContext(browser, "iPhone 13"),
         colorScheme: "light",
       });
-      guestBContext = await browser.newContext({
+      guestBContext = await openContext({
         ...phoneContext(browser, "Pixel 5"),
         colorScheme: "dark",
       });
