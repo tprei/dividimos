@@ -46,7 +46,7 @@ vi.mock("@/lib/rate-limit", () => ({
 
 import { POST } from "./route";
 import { AppError } from "@/lib/errors";
-import { hashEndpoint } from "@/lib/crypto";
+import { ServerSecretError, hashEndpoint } from "@/lib/crypto";
 
 const validSubscription = {
   endpoint: "https://fcm.googleapis.com/fcm/send/abc",
@@ -260,4 +260,41 @@ describe("POST /api/push/subscribe", () => {
     expect(res.status).toBe(500);
     expect((await res.json()).error).toContain("salvar");
   });
+
+  const subscribeRequests = [
+    { channel: "web", body: { subscription: validSubscription } },
+    { channel: "fcm", body: { channel: "fcm", token: "device-token" } },
+  ];
+
+  it.each(subscribeRequests)(
+    "answers 503 without claiming when the server keyset is unavailable on $channel",
+    async ({ body }) => {
+      serverMock.setUser({ id: "u1" });
+      mockSeal.mockImplementationOnce(() => {
+        throw new ServerSecretError(
+          "server_secret_key_unavailable",
+          "SERVER_SECRET_KEYS is not set",
+        );
+      });
+
+      const res = await POST(makeRequest(body));
+
+      expect(res.status).toBe(503);
+      expect(await res.json()).toEqual({ error: "Serviço temporariamente indisponível" });
+      expect(adminMock.findCalls("rpc:claim_push_subscription", "rpc")).toHaveLength(0);
+    },
+  );
+
+  it.each(subscribeRequests)(
+    "rethrows other sealing failures on $channel instead of answering 503",
+    async ({ body }) => {
+      serverMock.setUser({ id: "u1" });
+      mockSeal.mockImplementationOnce(() => {
+        throw new Error("boom");
+      });
+
+      await expect(POST(makeRequest(body))).rejects.toThrow("boom");
+      expect(adminMock.findCalls("rpc:claim_push_subscription", "rpc")).toHaveLength(0);
+    },
+  );
 });

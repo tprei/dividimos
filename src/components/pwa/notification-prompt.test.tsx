@@ -204,6 +204,25 @@ describe("NotificationPrompt", () => {
       expect(screen.queryByLabelText("Fechar")).not.toBeInTheDocument();
     });
 
+    it("lets the user close the prompt on native after an activation failure", () => {
+      mockUsePush.mockReturnValue({
+        permission: "default",
+        isSubscribed: false,
+        isLoading: false,
+        isInitializing: false,
+        isNative: true,
+        subscribe: mockSubscribe,
+        unsubscribe: mockUnsubscribe,
+        error: new PushFailure("server"),
+        retry: vi.fn(),
+      });
+
+      render(<NotificationPrompt />);
+      fireEvent.click(screen.getByLabelText("Fechar"));
+
+      expect(screen.queryByText("Ativar notificações")).not.toBeInTheDocument();
+    });
+
     it("shows Ativar button on native", () => {
       render(<NotificationPrompt />);
       expect(screen.getByRole("button", { name: "Ativar" })).toBeInTheDocument();

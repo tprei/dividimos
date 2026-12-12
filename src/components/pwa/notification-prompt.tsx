@@ -108,7 +108,7 @@ export function NotificationPrompt() {
               ? "Tentar de novo"
               : "Ativar"}
           </Button>
-          {!isNative && (
+          {(!isNative || error !== null) && (
             <IconButton
               onClick={handleDismiss}
               className="absolute top-2 right-2"
