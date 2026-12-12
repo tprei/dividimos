@@ -4,6 +4,7 @@ import type { UserProfile } from "@/types";
 export interface VoiceNameMatch {
   match: UserProfile | null;
   ranked: UserProfile[];
+  suggested: number;
 }
 
 const EXACT = 0;
@@ -31,12 +32,13 @@ export function isFirstPersonMention(spokenName: string): boolean {
 
 export function matchSpokenName(spokenName: string, people: readonly UserProfile[]): VoiceNameMatch {
   const query = fold(spokenName).replace(/^@/, "").trim();
-  if (query === "") return { match: null, ranked: [...people] };
+  if (query === "") return { match: null, ranked: [...people], suggested: 0 };
   const scored = people.map((person, index) => ({ person, index, tier: tierOf(query, person) }));
   scored.sort((a, b) => a.tier - b.tier || a.index - b.index);
   const exact = scored.filter((entry) => entry.tier === EXACT);
   return {
     match: exact.length === 1 ? exact[0].person : null,
     ranked: scored.map((entry) => entry.person),
+    suggested: scored.filter((entry) => entry.tier !== REST).length,
   };
 }

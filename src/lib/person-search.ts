@@ -8,15 +8,15 @@ export function foldForSearch(text: string): string {
     .trim();
 }
 
-export function matchPeople(people: readonly UserProfile[], query: string): UserProfile[] {
+export function matchPeople<T extends Pick<UserProfile, "handle" | "name">>(people: readonly T[], query: string): T[] {
   const trimmed = query.trim();
   const handleOnly = trimmed.startsWith("@");
   const folded = foldForSearch(trimmed).replace(/^@/, "");
   const tokens = folded.split(/\s+/).filter((token) => token.length > 0);
   if (tokens.length === 0) return [];
 
-  const exact: UserProfile[] = [];
-  const prefixed: UserProfile[] = [];
+  const exact: T[] = [];
+  const prefixed: T[] = [];
   for (const person of people) {
     const handle = foldForSearch(person.handle);
     const nameWords = handleOnly ? [] : foldForSearch(person.name).split(/\s+/);
