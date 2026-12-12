@@ -651,6 +651,11 @@
       "authenticated": true,
       "note": "Authenticated RPC streaming the folded fact log; accepted or invited membership is checked inside the function."
     },
+    "public.get_ledger_portfolio_since(p_known jsonb, p_fact_limit integer, p_chat_version smallint)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Caller-only batch of get_group_ledger_metadata, get_ledger_since and content heads for groups the caller has accepted; invitations, declined and departed groups never appear."
+    },
     "public.get_expense_contents(p_group_id uuid, p_before_created_at timestamp with time zone, p_before_id uuid, p_limit integer)": {
       "anon": false,
       "authenticated": true,
