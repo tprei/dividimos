@@ -28,7 +28,7 @@ test.describe("Account deletion", () => {
 
     await page.getByLabel("Entendi e quero excluir minha conta do Dividimos.").check();
     await page.getByRole("button", { name: "Excluir minha conta do Dividimos" }).click();
-    await expect(page.getByText("Sua conta do Dividimos foi excluída.")).toBeVisible();
+    await expect(page.getByText("Sua conta do Dividimos foi excluída.", { exact: true })).toBeVisible();
     await expect(page).toHaveURL(/\/excluir-conta\?excluida=1/);
 
     const { data: deletedProfile } = await adminClient
@@ -110,7 +110,7 @@ test.describe("Account deletion", () => {
     await loginAs(leaver);
     await page.goto("/app");
 
-    await expect(page.getByText("Falta encerrar o acesso")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Falta encerrar o acesso" })).toBeVisible();
     await page.getByRole("button", { name: "Concluir exclusão" }).click();
     await expect(page).toHaveURL(/\/excluir-conta\?excluida=1/);
   });
