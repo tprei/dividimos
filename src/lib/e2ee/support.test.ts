@@ -57,6 +57,24 @@ function subtleRejectingExportKey(): SubtleCrypto {
   });
 }
 
+function subtleRejectingEmptyMessageSignatures(): SubtleCrypto {
+  const real = globalThis.crypto.subtle;
+  return new Proxy(real, {
+    get(target, property, receiver) {
+      if (property !== "verify") {
+        const value = Reflect.get(target, property, receiver);
+        return typeof value === "function" ? value.bind(target) : value;
+      }
+      return (
+        algorithm: AlgorithmIdentifier,
+        key: CryptoKey,
+        signature: BufferSource,
+        data: BufferSource,
+      ) => (data.byteLength === 0 ? Promise.resolve(false) : real.verify(algorithm, key, signature, data));
+    },
+  });
+}
+
 afterEach(() => {
   vi.unstubAllGlobals();
 });
@@ -67,6 +85,15 @@ describe("detectE2eeSupport", () => {
   });
 
   it("reports ok with a working indexeddb", async () => {
+    vi.stubGlobal("indexedDB", fakeIndexedDbFactory());
+    expect(await detectE2eeSupport()).toEqual({ ok: true });
+  });
+
+  it("accepts an engine that rejects Ed25519 signatures over an empty message", async () => {
+    vi.stubGlobal("crypto", {
+      getRandomValues: globalThis.crypto.getRandomValues,
+      subtle: subtleRejectingEmptyMessageSignatures(),
+    });
     vi.stubGlobal("indexedDB", fakeIndexedDbFactory());
     expect(await detectE2eeSupport()).toEqual({ ok: true });
   });
