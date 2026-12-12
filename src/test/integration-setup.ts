@@ -9,18 +9,23 @@ import { Client } from "pg";
 
 vi.mock("server-only", () => ({}));
 
+// Existing partitions are skipped before CREATE: on Postgres 17 the test role has
+// no CREATE on schema realtime, and IF NOT EXISTS checks that privilege first.
 const REALTIME_MESSAGE_PARTITIONS = `
 DO $$
 DECLARE
   d date;
+  partition_name text;
 BEGIN
   FOR d IN
     SELECT generate_series((now() AT TIME ZONE 'utc')::date - 1, (now() AT TIME ZONE 'utc')::date + 3, interval '1 day')::date
   LOOP
+    partition_name := 'messages_' || to_char(d, 'YYYY_MM_DD');
+    CONTINUE WHEN to_regclass('realtime.' || partition_name) IS NOT NULL;
     BEGIN
       EXECUTE format(
         'CREATE TABLE IF NOT EXISTS realtime.%I PARTITION OF realtime.messages FOR VALUES FROM (%L) TO (%L)',
-        'messages_' || to_char(d, 'YYYY_MM_DD'), d, d + 1
+        partition_name, d, d + 1
       );
     EXCEPTION WHEN duplicate_table THEN
       NULL;

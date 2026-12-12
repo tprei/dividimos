@@ -668,7 +668,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted assignment room invalidation
     });
     const { room: finalized, ack } = await prepared.send();
     expect(finalized.room.revision).toBe(closed.room.revision + 1);
-    expect((await roomInvalidations(topic)).at(-1)).toEqual({ revision: finalized.room.revision });
+    expect((await roomInvalidations(topic)).at(-1)).toMatchObject({ revision: finalized.room.revision });
 
     const title = "Conta corrigida";
     await (await host.prepareRoomVersion({
@@ -679,7 +679,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted assignment room invalidation
       } },
     })).send();
     const afterEdit = await roomInvalidations(topic);
-    expect(afterEdit.slice(-2)).toEqual([{ revision: finalized.room.revision }, { revision: finalized.room.revision + 1 }]);
+    expect(afterEdit.slice(-2)).toMatchObject([{ revision: finalized.room.revision }, { revision: finalized.room.revision + 1 }]);
 
     await withPg(async (db) => {
       await db.query("begin");

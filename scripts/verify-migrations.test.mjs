@@ -25,6 +25,10 @@ const SCRIPT = join(
   "verify-migrations.mjs",
 );
 
+function pinnedCliVersion() {
+  return JSON.parse(readFileSync(join(dirname(SCRIPT), "..", "package.json"), "utf8")).devDependencies.supabase;
+}
+
 let repoCounter = 0;
 
 function initRepo() {
@@ -572,7 +576,7 @@ test("verifyMigrations replacement resolves the append-only skip without contain
   }
 });
 
-test("verifyMigrations rejects a postgres major version change", async () => {
+test("verifyMigrations rejects a postgres major version change that ships migration changes", async () => {
   const repo = initRepo();
   try {
     const base = repo.commit({
@@ -580,8 +584,9 @@ test("verifyMigrations rejects a postgres major version change", async () => {
       "supabase/config.toml": 'project_id = "fixture"\n[db]\nmajor_version = 15\n',
     }, "base");
     const head = repo.commit({
+      [M_A]: "select 2;\n",
       "supabase/config.toml": 'project_id = "fixture"\n[db]\nmajor_version = 16\n',
-    }, "bumps major");
+    }, "bumps major and edits a migration");
     const artifacts = mkdtempSync(join(tmpdir(), "verify-migrations-artifacts-"));
     try {
       await assert.rejects(
@@ -602,11 +607,41 @@ test("verifyMigrations rejects a postgres major version change", async () => {
   }
 });
 
+test("verifyMigrations starts the replay for a major change without migration changes", () => {
+  const repo = initRepo();
+  const binDir = mkdtempSync(join(tmpdir(), "verify-migrations-fake-cli-"));
+  try {
+    const base = repo.commit({
+      [M_A]: "select 1;\n",
+      "supabase/config.toml": 'project_id = "fixture"\n[db]\nmajor_version = 15\n',
+    }, "base");
+    const head = repo.commit({
+      "supabase/config.toml": 'project_id = "fixture"\n[db]\nmajor_version = 17\n',
+    }, "bumps major only");
+    // The fake CLI fails `start` with a marker: reaching it proves the major
+    // change passed the guard, while the refusal would never reach the CLI.
+    const cli = join(binDir, "supabase");
+    writeFileSync(cli, `#!/bin/sh\ncase "$1" in\n  --version) echo '${pinnedCliVersion()}' ;;\n  stop) exit 0 ;;\n  *) echo 'fake start reached' >&2; exit 1 ;;\nesac\n`);
+    chmodSync(cli, 0o755);
+
+    const result = spawnSync(
+      process.execPath,
+      [SCRIPT, "fresh", "--base", base, "--head", head, "--artifacts", join(binDir, "artifacts")],
+      { cwd: repo.dir, env: { ...process.env, PATH: `${binDir}${delimiter}${process.env.PATH}` }, encoding: "utf8" },
+    );
+    const output = `${result.stdout}${result.stderr}`;
+    assert.equal(result.status, 1);
+    assert.match(output, /fake start reached/);
+    assert.doesNotMatch(output, /major version change/);
+  } finally {
+    repo.dispose();
+    rmSync(binDir, { recursive: true, force: true });
+  }
+});
+
 test("verifyMigrations refuses to start without the pinned supabase CLI anywhere", () => {
   const dir = mkdtempSync(join(tmpdir(), "verify-migrations-cli-"));
-  const pinned = JSON.parse(
-    readFileSync(join(dirname(SCRIPT), "..", "package.json"), "utf8"),
-  ).devDependencies.supabase;
+  const pinned = pinnedCliVersion();
   try {
     // Neither PATH nor <cwd>/node_modules/.bin carries the pinned CLI, so
     // the gate must fail closed before touching git or containers. The
