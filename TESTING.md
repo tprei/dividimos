@@ -191,7 +191,7 @@ This prevents data accumulation across test runs. If a test is interrupted (e.g.
 The shared `test` in `e2e/fixtures.ts` checks four invariants in the test's browser contexts. A test that breaks one fails at teardown. The error names the invariant, the URL or request, and the count.
 
 - `server-error`: a 5xx response from the app or from the Supabase API.
-- `page-error`: an uncaught exception in any page of the context, popups included.
+- `page-error`: an uncaught exception in any page of the context, popups included, except WebKit's `Fetch API cannot load … due to access control checks.` report that falls within two seconds of a navigation on the same page, since WebKit cancels in-flight fetches on navigation.
 - `request-storm`: more than 250 Supabase REST/RPC requests within any 5-second window in one browser context. OPTIONS preflights are not counted. The limit is about 2.4× the busiest context measured under `next dev` (103 requests). Dev StrictMode doubles effects, so production stays lower.
 - `react-dev-warning`: React console errors for duplicate keys, hook-order changes, invalid hook calls, and hydration failures. React logs these only in development builds, so this invariant is inactive in CI, which runs the production build.
 

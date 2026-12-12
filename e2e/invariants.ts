@@ -21,6 +21,9 @@ export interface InvariantMonitor {
 const STORM_WINDOW_MS = 5_000;
 const STORM_LIMIT = 250;
 
+// WebKit reports each fetch it cancels when a page navigates as a page error, delivered around that navigation.
+const NAVIGATION_CANCEL_WINDOW_MS = 2_000;
+
 const REACT_DEV_WARNINGS = [
   /Encountered two children with the same key/,
   /change in the order of Hooks/,
@@ -46,14 +49,12 @@ interface PageError {
   error: Error;
   at: string;
   page: Page | null;
-  seq: number;
+  time: number;
 }
 
-interface NetEvent {
+interface PageNavigation {
   page: Page;
-  kind: string;
-  url: string;
-  detail: string;
+  time: number;
 }
 
 interface MonitorOrigins {
@@ -68,7 +69,7 @@ export function createInvariantMonitor({
   const tallies = new Map<string, Tally>();
   const stormSamples: StormSample[][] = [];
   const pageErrors: PageError[] = [];
-  const netEvents: NetEvent[] = [];
+  const navigations: PageNavigation[] = [];
 
   const tally = (invariant: InvariantName, description: string) => {
     const key = `${invariant}\n${description}`;
@@ -86,31 +87,9 @@ export function createInvariantMonitor({
       stormSamples.push(samples);
 
       context.on("page", (page) => {
-        page.on("request", (request) => {
-          netEvents.push({ page, kind: "request", url: request.url(), detail: "" });
-        });
-        page.on("response", (response) => {
-          netEvents.push({
-            page,
-            kind: "response",
-            url: response.url(),
-            detail: String(response.status()),
-          });
-        });
-        page.on("requestfinished", (request) => {
-          netEvents.push({ page, kind: "finished", url: request.url(), detail: "" });
-        });
-        page.on("requestfailed", (request) => {
-          netEvents.push({
-            page,
-            kind: "failed",
-            url: request.url(),
-            detail: request.failure()?.errorText ?? "",
-          });
-        });
         page.on("framenavigated", (frame) => {
           if (frame === page.mainFrame()) {
-            netEvents.push({ page, kind: "navigated", url: frame.url(), detail: "" });
+            navigations.push({ page, time: performance.now() });
           }
         });
       });
@@ -141,11 +120,12 @@ export function createInvariantMonitor({
       });
 
       context.on("weberror", (webError) => {
+        const page = webError.page();
         pageErrors.push({
           error: webError.error(),
-          at: webError.page()?.url() ?? "unknown page",
-          page: webError.page(),
-          seq: netEvents.length,
+          at: page?.url() ?? "unknown page",
+          page,
+          time: performance.now(),
         });
       });
 
@@ -166,7 +146,7 @@ export function createInvariantMonitor({
           message: `${invariant}: ${description} (x${count})`,
         });
       }
-      found.push(...pageErrorViolations(pageErrors, netEvents));
+      found.push(...pageErrorViolations(pageErrors, navigations));
       for (const samples of stormSamples) {
         const storm = busiestWindow(samples);
         if (storm && storm.count > STORM_LIMIT) {
@@ -183,25 +163,29 @@ export function createInvariantMonitor({
 
 function pageErrorViolations(
   pageErrors: readonly PageError[],
-  netEvents: readonly NetEvent[],
+  navigations: readonly PageNavigation[],
 ): Violation[] {
-  return pageErrors.map(({ error, at, page, seq }): Violation => {
-    // DIAG: url is WebKit's text with Playwright's split undone.
-    const url = `${error.name.replace("Fetch API cannot load ", "")}:/${error.message.replace(" due to access control checks.", "")}`;
-    const events = netEvents.flatMap((event, index) => {
-      if (event.url !== url || index < seq - 80 || index > seq + 20) return [];
-      const detail = event.detail ? `(${event.detail})` : "";
-      const other = event.page === page ? "" : "[other page]";
-      return [`${index - seq}:${event.kind}${detail}${other}`];
-    });
-    const navigations = netEvents.flatMap((event, index) => {
-      if (event.kind !== "navigated" || event.page !== page) return [];
-      if (index < seq - 80 || index > seq + 20) return [];
-      return [`${index - seq}:${event.url}`];
-    });
-    const description = `${error.message} at ${at} [DIAG page=${page ? "yes" : "null"}; url=${url}; events=${events.join(" ") || "none"}; navigations=${navigations.slice(-4).join(" ") || "none"}]`;
-    return { invariant: "page-error", message: `page-error: ${description}` };
-  });
+  const counts = new Map<string, number>();
+  for (const { error, at, page, time } of pageErrors) {
+    // Playwright splits WebKit's "Fetch API cannot load <url> due to access control checks." at the first colon, so the URL sits in the error name.
+    const cancelledByNavigation =
+      error.name.startsWith("Fetch API cannot load ") &&
+      error.message.endsWith(" due to access control checks.") &&
+      navigations.some(
+        (navigation) =>
+          navigation.page === page &&
+          Math.abs(navigation.time - time) <= NAVIGATION_CANCEL_WINDOW_MS,
+      );
+    if (cancelledByNavigation) continue;
+    const description = `${error.message} at ${at}`;
+    counts.set(description, (counts.get(description) ?? 0) + 1);
+  }
+  return [...counts].map(
+    ([description, count]): Violation => ({
+      invariant: "page-error",
+      message: `page-error: ${description} (x${count})`,
+    }),
+  );
 }
 
 function busiestWindow(
