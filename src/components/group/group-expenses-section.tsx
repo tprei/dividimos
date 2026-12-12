@@ -232,10 +232,12 @@ export function GroupExpensesSection({ groupId, members }: GroupExpensesSectionP
               onResult={handleVoiceResult}
               onError={handleVoiceError}
               onRecordStart={handleVoiceRecordStart}
-              review={voiceResult ? (
+              review={voiceResult && user ? (
                 <VoiceBillReview
                   result={voiceResult}
-                  groupMembers={modalMembers}
+                  me={user}
+                  people={modalMembers}
+                  inGroup
                   onConfirm={handleVoiceConfirm}
                   onCancel={handleVoiceCancel}
                 />

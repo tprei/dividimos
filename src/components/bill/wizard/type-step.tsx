@@ -19,7 +19,9 @@ import type { VoiceExpenseResult } from "@/lib/voice-expense-parser";
 import type { ExpenseType, UserProfile } from "@/types";
 
 export interface TypeStepProps {
-  groupMembers: UserProfile[];
+  people: UserProfile[];
+  me: UserProfile | null;
+  voiceInGroup?: boolean;
   participants: ItemDivisionParticipant[];
   occurredOn: string;
   /** Id of the signed-in account; a change invalidates any pending scan attempt. */
@@ -45,7 +47,9 @@ interface ScanAttempt {
 
 
 export function TypeStep({
-  groupMembers,
+  people,
+  me,
+  voiceInGroup = false,
   occurredOn,
   participants,
   accountId,
@@ -282,14 +286,16 @@ export function TypeStep({
       <div className="space-y-4">
         <VoiceExpenseButton
           preview
-          members={groupMembers.map((m) => ({ handle: m.handle, name: m.name }))}
+          members={voiceInGroup ? people.map((m) => ({ handle: m.handle, name: m.name })) : []}
           onResult={handleVoiceResult}
           onError={handleVoiceError}
           onRecordStart={handleVoiceRecordStart}
-          review={voiceResult ? (
+          review={voiceResult && me ? (
             <VoiceBillReview
               result={voiceResult}
-              groupMembers={groupMembers}
+              me={me}
+              people={people}
+              inGroup={voiceInGroup}
               onConfirm={onVoiceConfirm}
               onCancel={handleVoiceCancel}
             />
