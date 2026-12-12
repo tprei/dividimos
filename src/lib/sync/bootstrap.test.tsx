@@ -9,8 +9,8 @@ import { rpc } from "./client";
 import { advanceBlockListEpoch, attachVisibilityRefresh, catchUpBootstrap, runBootstrap } from "./bootstrap";
 import type * as RefreshModule from "./refresh";
 import { loadConversation, readUserBlocks, refreshMyOpenAssignmentRooms } from "./refresh";
-import type * as EncryptedLedgerRefreshModule from "./encrypted-ledger-refresh";
-import { syncVisibleLedgers } from "./encrypted-ledger-refresh";
+import type * as PortfolioSyncModule from "./ledger-portfolio-sync";
+import { syncVisibleLedgers } from "./ledger-portfolio-sync";
 import { beginRead, trackedRead } from "./read-attempt";
 import { openGroupProfileWire } from "./sealed-group-profile";
 import type * as SealedGroupProfileModule from "./sealed-group-profile";
@@ -32,8 +32,8 @@ vi.mock("./refresh", async () => ({
   readUserBlocks: vi.fn(async () => []),
   refreshMyOpenAssignmentRooms: vi.fn(),
 }));
-vi.mock("./encrypted-ledger-refresh", async (importOriginal) => ({
-  ...(await importOriginal<typeof EncryptedLedgerRefreshModule>()),
+vi.mock("./ledger-portfolio-sync", async (importOriginal) => ({
+  ...(await importOriginal<typeof PortfolioSyncModule>()),
   syncVisibleLedgers: vi.fn(async () => {}),
 }));
 vi.mock("./keyring", () => ({

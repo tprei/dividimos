@@ -3,8 +3,9 @@ import { useAppStore } from "@/stores/app-store";
 import type { UserProfile } from "@/types/ledger";
 import { getAuthGeneration } from "./client";
 import { loadConversation, readUserBlocks, refreshHostedAssignmentRooms, refreshMyOpenAssignmentRooms } from "./refresh";
-import { fenceDroppedGroupReads, syncVisibleLedgers } from "./encrypted-ledger-refresh";
+import { fenceDroppedGroupReads } from "./encrypted-ledger-refresh";
 import { openLedgerBootstrap } from "./ledger-group-metadata";
+import { syncVisibleLedgers } from "./ledger-portfolio-sync";
 import { readSealedBootstrap } from "./sealed-chat-read";
 
 let blockListEpoch = 0;

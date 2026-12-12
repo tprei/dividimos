@@ -126,7 +126,7 @@ The remote Supabase instance has meaningful network latency (~1-5s per round tri
 
 **Debounce API calls triggered by user input.** Any `useEffect` that fires an API call based on a value the user types must debounce it (500ms). Use a `useRef` timer + an `AbortController` to cancel in-flight requests when a new one starts. See `PixQrModal` for the established pattern.
 
-**Read shared data from the store, once.** The only code that issues reads is `src/lib/sync/` (bootstrap on sign-in, `refreshGroup` after a mutation or ledger broadcast, and the API routes' own service-role access). Components never fetch the same table independently — if data is missing from the store, extend the sync layer, not the component.
+**Read shared data from the store, once.** The only code that issues reads is `src/lib/sync/` (bootstrap on sign-in, `syncLedgerPortfolio` on conversation-list open and focus, `refreshGroup` after a mutation or ledger broadcast, and the API routes' own service-role access). Components never fetch the same table independently — if data is missing from the store, extend the sync layer, not the component.
 
 **Consolidate refreshes at the sync boundary.** When several parts of a screen need fresh data, trigger one `refreshGroup` and let the store notify subscribers — do not scatter `useEffect` fetches across components.
 

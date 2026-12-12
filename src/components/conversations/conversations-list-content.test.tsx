@@ -36,7 +36,7 @@ vi.mock("@/components/conversations/conversation-share-modal", () => ({
   ConversationShareModal: () => null,
 }));
 const realtime = vi.hoisted(() => ({
-  subscribeChat: vi.fn(() => vi.fn()),
+  watchConversationList: vi.fn(() => vi.fn()),
 }));
 vi.mock("@/lib/sync/realtime", () => realtime);
 
@@ -248,33 +248,32 @@ describe("ConversationsListContent", () => {
     vi.clearAllMocks();
   });
 
-  it("subscribes to accepted chats and skips a DM still awaiting the viewer's answer", () => {
+  it("watches accepted chats and skips a DM still awaiting the viewer's answer", () => {
     seedGroups([makeGroupSnapshot(), invitedDm()]);
 
     render(<ConversationsListContent />);
 
-    expect(realtime.subscribeChat).toHaveBeenCalledTimes(1);
-    expect(realtime.subscribeChat).toHaveBeenCalledWith("group-1");
+    expect(realtime.watchConversationList).toHaveBeenCalledExactlyOnceWith(["group-1"]);
   });
 
-  it("subscribes to a DM once the viewer accepts it", () => {
+  it("watches a DM once the viewer accepts it", () => {
     seedGroups([invitedDm()]);
 
     render(<ConversationsListContent />);
-    expect(realtime.subscribeChat).not.toHaveBeenCalled();
+    expect(realtime.watchConversationList).not.toHaveBeenCalled();
 
     act(() => {
       useAppStore.setState({ groups: { "dm-1": makeDmSnapshot(carol) } });
     });
 
-    expect(realtime.subscribeChat).toHaveBeenCalledWith("dm-1");
+    expect(realtime.watchConversationList).toHaveBeenCalledExactlyOnceWith(["dm-1"]);
   });
 
-  it("keeps the chat subscriptions when the list gets fresh copies of the same groups", () => {
+  it("keeps one watcher for sorted accepted chats when the list gets fresh copies", () => {
     seedGroups([makeGroupSnapshot(), makeDmSnapshot(carol)]);
 
     render(<ConversationsListContent />);
-    expect(realtime.subscribeChat).toHaveBeenCalledTimes(2);
+    expect(realtime.watchConversationList).toHaveBeenCalledExactlyOnceWith(["dm-1", "group-1"]);
 
     act(() => {
       useAppStore.setState({
@@ -282,7 +281,7 @@ describe("ConversationsListContent", () => {
       });
     });
 
-    expect(realtime.subscribeChat).toHaveBeenCalledTimes(2);
+    expect(realtime.watchConversationList).toHaveBeenCalledTimes(1);
   });
 
   it("renders DM rows with counterparty info, unread badge, and balance", () => {

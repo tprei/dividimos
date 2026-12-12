@@ -21,6 +21,7 @@ import { handleBlocksChanged } from "./user-blocks";
 import { getAuthGeneration, getSupabase, onAuthGenerationChange } from "./client";
 import { refreshGroup, refreshMyOpenAssignmentRooms } from "./refresh";
 import { refreshLockedLedgers } from "./encrypted-ledger-refresh";
+import { syncLedgerPortfolio } from "./ledger-portfolio-sync";
 import { openChatRows } from "./open-sealed-chat";
 import { openListedRoomSummary } from "./sealed-room-summary";
 
@@ -163,6 +164,7 @@ interface UserChatTopic {
 
 interface ChatSubscription {
   count: number;
+  history: number;
 }
 
 interface ChatBroadcastScope extends UserChatTopic {
@@ -272,12 +274,14 @@ async function handleUserRoomBroadcast(payload: unknown, authGeneration: number)
 
 const activeChatSubscriptions = new Map<string, ChatSubscription>();
 let userTopicSubscribed = false;
+let conversationListWatchers = 0;
 
 function onUserTopicJoined(): void {
   userTopicSubscribed = true;
-  for (const groupId of activeChatSubscriptions.keys()) {
-    reconcileChat(groupId);
+  for (const [groupId, subscription] of activeChatSubscriptions) {
+    if (subscription.history > 0) reconcileChat(groupId);
   }
+  if (conversationListWatchers > 0) void syncLedgerPortfolio().catch(() => undefined);
   void refreshMyOpenAssignmentRooms();
 }
 
@@ -617,10 +621,26 @@ export function startRealtime(onApprovalHint?: ApprovalHint): () => void {
   };
 }
 
-export function subscribeChat(groupId: string): () => void {
-  const subscription = activeChatSubscriptions.get(groupId) ?? { count: 0 };
+function holdChat(groupId: string, history: boolean): () => void {
+  const subscription = activeChatSubscriptions.get(groupId) ?? { count: 0, history: 0 };
   subscription.count += 1;
+  if (history) subscription.history += 1;
   activeChatSubscriptions.set(groupId, subscription);
+
+  let held = true;
+  return () => {
+    if (!held) return;
+    held = false;
+    subscription.count -= 1;
+    if (history) subscription.history -= 1;
+    if (subscription.count > 0) return;
+    activeChatSubscriptions.delete(groupId);
+    invalidateChatReconciliation(groupId);
+  };
+}
+
+export function subscribeChat(groupId: string): () => void {
+  const release = holdChat(groupId, true);
   reconcileChat(groupId);
 
   const authGeneration = getAuthGeneration();
@@ -643,9 +663,33 @@ export function subscribeChat(groupId: string): () => void {
     if (typeof document !== "undefined") {
       document.removeEventListener("visibilitychange", handleVisibility);
     }
-    subscription.count -= 1;
-    if (subscription.count > 0) return;
-    activeChatSubscriptions.delete(groupId);
-    invalidateChatReconciliation(groupId);
+    release();
+  };
+}
+
+export function watchConversationList(groupIds: readonly string[]): () => void {
+  const releases = groupIds.map((groupId) => holdChat(groupId, false));
+  conversationListWatchers += 1;
+  void syncLedgerPortfolio().catch(() => undefined);
+
+  const authGeneration = getAuthGeneration();
+  const handleVisibility = () => {
+    if (document.visibilityState === "visible" && getAuthGeneration() === authGeneration) {
+      void syncLedgerPortfolio().catch(() => undefined);
+    }
+  };
+  if (typeof document !== "undefined") {
+    document.addEventListener("visibilitychange", handleVisibility);
+  }
+
+  let watching = true;
+  return () => {
+    if (!watching) return;
+    watching = false;
+    conversationListWatchers -= 1;
+    if (typeof document !== "undefined") {
+      document.removeEventListener("visibilitychange", handleVisibility);
+    }
+    for (const release of releases) release();
   };
 }

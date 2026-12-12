@@ -27,9 +27,12 @@ import {
   loadExpenseContents,
   loadExpenseHistory,
   loadMyExpenseContents,
+  savePrefetchedContents,
   syncGroupLedger,
+  syncGroupLedgerFrom,
   syncGroupLedgerThrough,
 } from "./ledger-read";
+import { decodeLedgerSince } from "./ledger-wire";
 
 const authState = vi.hoisted(() => ({ generation: 1 }));
 
@@ -395,6 +398,55 @@ describe("ledger read", () => {
       vendorDataKey: await importAeadKey(generateSymmetricKeyBytes()),
     };
     useKeyStore.setState({ account: ownerAccount });
+  });
+
+  it("folds a prefetched page at the cache cursor without reading the stream", async () => {
+    await unlockEpoch();
+    const facts = [...(await buildMembershipFacts()), await buildExpenseAFact()];
+    const page = decodeLedgerSince({ facts, ledgerVersion: 5, hasMore: false });
+    if (!page.ok) throw new Error("invalid ledger fixture");
+
+    const result = await syncGroupLedgerFrom(GROUP, { afterSeq: 0, page: page.value });
+
+    expect(ledgerAfterSeqs).toEqual([]);
+    expect(result.lastSeq).toBe(5);
+    expect(result.state.expenses.get(EXPENSE_A)?.current?.versionNo).toBe(1);
+  });
+
+  it("ignores a stale prefetched cursor and reads from the latest cached cursor", async () => {
+    await unlockEpoch();
+    wireFacts = await buildMembershipFacts();
+    await syncGroupLedger(GROUP);
+    ledgerAfterSeqs.length = 0;
+    wireFacts.push(await buildExpenseAFact());
+
+    const result = await syncGroupLedgerFrom(GROUP, {
+      afterSeq: 0,
+      page: { facts: [], ledgerVersion: 4, hasMore: false },
+    });
+
+    expect(ledgerAfterSeqs).toEqual([4]);
+    expect(result.lastSeq).toBe(5);
+  });
+
+  it("caches prefetched content only when the matching envelope can open it", async () => {
+    await unlockEpoch();
+    wireFacts = [...(await buildMembershipFacts()), await buildExpenseAFact()];
+    await syncGroupLedger(GROUP);
+    const row = {
+      expenseId: EXPENSE_A,
+      versionNo: 1,
+      epoch: 1,
+      contentCt: sealedExpenseA.contentCt,
+      createdAt: CREATED_AT,
+    };
+
+    await savePrefetchedContents(GROUP, [row, { ...row, expenseId: EXPENSE_B }]);
+
+    const cached = await loadContents([EXPENSE_A, EXPENSE_B]);
+    expect(cached.get(EXPENSE_A)?.get(1)).toEqual(contentFor("Almoço de equipe"));
+    expect(cached.has(EXPENSE_B)).toBe(false);
+    expect(contentArgs).toEqual([]);
   });
 
   it("folds a multi-page sync to the expected balances", async () => {

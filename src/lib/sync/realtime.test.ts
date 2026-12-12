@@ -13,6 +13,7 @@ import {
   reconcileChat,
 } from "./chat-reconcile";
 import { getSupabase, rpc } from "./client";
+import { syncLedgerPortfolio } from "./ledger-portfolio-sync";
 import { openChatRows, type ChatViewRow } from "./open-sealed-chat";
 import {
   handleUserChatBroadcast,
@@ -22,6 +23,7 @@ import {
   startRealtime,
   subscribeChat,
   subscribeDeviceApproval,
+  watchConversationList,
 } from "./realtime";
 import { refreshGroup, refreshMyOpenAssignmentRooms } from "./refresh";
 import type * as EncryptedLedgerRefreshModule from "./encrypted-ledger-refresh";
@@ -33,6 +35,9 @@ import type { AssignmentRoomSummary } from "@/types/assignment-room";
 vi.mock("./encrypted-ledger-refresh", async (importOriginal) => ({
   ...(await importOriginal<typeof EncryptedLedgerRefreshModule>()),
   refreshLockedLedgers: vi.fn(async () => {}),
+}));
+vi.mock("./ledger-portfolio-sync", () => ({
+  syncLedgerPortfolio: vi.fn(async () => {}),
   syncVisibleLedgers: vi.fn(async () => {}),
 }));
 const sealedRoomSummaries = vi.hoisted(() => ({
@@ -1291,6 +1296,84 @@ describe("startRealtime", () => {
       });
       stop = startRealtime();
     }
+
+    it("syncs the list once on open and once on focus without reconciling its chats", () => {
+      const doc = Object.assign(new EventTarget(), { visibilityState: "visible" });
+      vi.stubGlobal("document", doc);
+      const release = watchConversationList([CHAT_GROUP, uuid(3), uuid(4)]);
+      try {
+        expect(syncLedgerPortfolio).toHaveBeenCalledOnce();
+        doc.dispatchEvent(new Event("visibilitychange"));
+        expect(syncLedgerPortfolio).toHaveBeenCalledTimes(2);
+        expect(reconcileChat).not.toHaveBeenCalled();
+        authState.generation += 1;
+        doc.dispatchEvent(new Event("visibilitychange"));
+        expect(syncLedgerPortfolio).toHaveBeenCalledTimes(2);
+      } finally {
+        release();
+        vi.unstubAllGlobals();
+      }
+    });
+
+    it("patches the preview and unread count with only the list watching", async () => {
+      seedGroup();
+      chatSubscriptions.push(watchConversationList([CHAT_GROUP]));
+      joinUserTopic();
+
+      await emitChat(userChannel(meUser.id), chatPayload());
+
+      const group = useAppStore.getState().groups[CHAT_GROUP];
+      expect(group.lastMessage?.content).toBe("E aí pessoal!");
+      expect(group.unreadCount).toBe(1);
+    });
+
+    it("keeps live previews after the chat screen closes while the list is open", async () => {
+      seedGroup();
+      chatSubscriptions.push(watchConversationList([CHAT_GROUP]));
+      const closeChat = subscribeChat(CHAT_GROUP);
+      joinUserTopic();
+      closeChat();
+
+      await emitChat(userChannel(meUser.id), chatPayload());
+
+      expect(useAppStore.getState().groups[CHAT_GROUP].lastMessage?.content).toBe("E aí pessoal!");
+      expect(useAppStore.getState().groups[CHAT_GROUP].unreadCount).toBe(1);
+    });
+
+    it("reconciles history holders and syncs the list once on user-topic join", () => {
+      seedGroup();
+      chatSubscriptions.push(watchConversationList([CHAT_GROUP, uuid(3)]));
+      openChat(CHAT_GROUP);
+      vi.mocked(syncLedgerPortfolio).mockClear();
+      vi.mocked(reconcileChat).mockClear();
+
+      joinUserTopic();
+
+      expect(syncLedgerPortfolio).toHaveBeenCalledOnce();
+      expect(reconcileChat).toHaveBeenCalledExactlyOnceWith(CHAT_GROUP);
+    });
+
+    it("stops syncing on focus and releases preview access when the list closes", async () => {
+      seedGroup();
+      joinUserTopic();
+      const doc = Object.assign(new EventTarget(), { visibilityState: "visible" });
+      vi.stubGlobal("document", doc);
+      const release = watchConversationList([CHAT_GROUP]);
+      try {
+        release();
+        release();
+        doc.dispatchEvent(new Event("visibilitychange"));
+        await emitChat(userChannel(meUser.id), chatPayload());
+
+        expect(syncLedgerPortfolio).toHaveBeenCalledOnce();
+        expect(invalidateChatReconciliation).toHaveBeenCalledExactlyOnceWith(CHAT_GROUP);
+        expect(useAppStore.getState().groups[CHAT_GROUP].lastMessage).toBeNull();
+        expect(useAppStore.getState().groups[CHAT_GROUP].unreadCount).toBe(0);
+      } finally {
+        release();
+        vi.unstubAllGlobals();
+      }
+    });
 
     it("patches the conversation from a user-topic chat message", async () => {
       seedGroup();

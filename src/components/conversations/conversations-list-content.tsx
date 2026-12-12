@@ -23,7 +23,7 @@ import {
   type BalanceFilter,
 } from "@/lib/conversations";
 import { cn } from "@/lib/utils";
-import { subscribeChat } from "@/lib/sync/realtime";
+import { watchConversationList } from "@/lib/sync/realtime";
 import { archiveGroup, unarchiveGroup } from "@/lib/sync/mutations-group";
 import { ledgerErrorMessage } from "@/lib/sync/errors";
 import { useMe } from "@/hooks/use-me";
@@ -120,10 +120,7 @@ export function ConversationsListContent() {
 
   useEffect(() => {
     if (!meId || chatGroupKey === "") return undefined;
-    const unsubscribes = chatGroupKey.split(",").map((groupId) => subscribeChat(groupId));
-    return () => {
-      for (const unsubscribe of unsubscribes) unsubscribe();
-    };
+    return watchConversationList(chatGroupKey.split(","));
   }, [meId, chatGroupKey]);
 
   return (
