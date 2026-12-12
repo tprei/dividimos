@@ -59,7 +59,7 @@ async function probeEd25519(subtle: SubtleCrypto): Promise<boolean> {
     const verifyingKey = await subtle.importKey("raw", publicRaw, { name: "Ed25519" }, true, [
       "verify",
     ]);
-    const message = new Uint8Array(0);
+    const message = new Uint8Array(32);
     const signature = await subtle.sign({ name: "Ed25519" }, signingKey, message);
     return await subtle.verify({ name: "Ed25519" }, verifyingKey, signature, message);
   } catch {
