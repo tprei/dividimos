@@ -303,16 +303,36 @@ function normalize(name) {
   return name.replace(/["'\s]/g, "").toLowerCase();
 }
 
+const PLAIN_IDENTIFIER = /^[a-z_][a-z0-9_$]*$/;
+
+/**
+ * @param {string} name possibly schema-qualified, possibly quoted
+ * @returns {string} the name as PostgreSQL identifies it: unquoted parts fold
+ *   to lowercase, and quotes stay unless they are redundant
+ */
+function identity(name) {
+  return name.replace(/"([^"]*)"|[^".]+/g, (part, quoted) => {
+    if (quoted === undefined) return part.toLowerCase();
+    return PLAIN_IDENTIFIER.test(quoted) ? quoted : part;
+  });
+}
+
 /**
  * @param {string} list argument list including its parentheses
- * @returns {string} the list with case, quotes and spacing normalized
+ * @returns {string} the list as PostgreSQL identifies its types: unquoted
+ *   stretches fold to lowercase with spacing normalized, and quoted names keep
+ *   their quotes and case unless they are plain lowercase identifiers
  */
 function normalizeArguments(list) {
-  return list
-    .toLowerCase()
-    .replace(/"/g, "")
-    .replace(/\s+/g, " ")
-    .replace(/\s*([(),])\s*/g, "$1");
+  return list.replace(/"([^"]*)"|[^"]+/g, (part, quoted) => {
+    if (quoted === undefined) {
+      return part
+        .toLowerCase()
+        .replace(/\s+/g, " ")
+        .replace(/\s*([(),])\s*/g, "$1");
+    }
+    return PLAIN_IDENTIFIER.test(quoted) ? quoted : part;
+  });
 }
 
 function shortName(name) {
@@ -352,7 +372,7 @@ function dropTargets(text, kind) {
     const name = trimmed.match(/^[a-z0-9_."]+/i)?.[0] ?? "";
     const rest = trimmed.slice(name.length).trim();
     return {
-      object: normalize(name),
+      object: identity(name),
       signature: rest.startsWith("(") ? normalizeArguments(rest) : null,
     };
   });
@@ -370,11 +390,11 @@ function supersedeDirectives(comments) {
   for (const comment of comments) {
     if (!comment.text.startsWith("--")) continue;
     const match = comment.text.match(
-      /^--\s*supersedes:\s*([A-Za-z_][A-Za-z0-9_."]*)\s*(\([^)]*\))?\s+introduced\s+(\d{14})\s*$/,
+      /^--\s*supersedes:\s*(["A-Za-z_][A-Za-z0-9_."]*)\s*(\([^)]*\))?\s+introduced\s+(\d{14})\s*$/,
     );
     if (match === null) continue;
     directives.push({
-      object: normalize(match[1]),
+      object: identity(match[1]),
       signature: match[2] === undefined ? null : normalizeArguments(match[2]),
       introduced: match[3],
       line: comment.line,
@@ -585,7 +605,7 @@ export function checkMigration(file, sql, baseVersions) {
           statement.line,
           "ddl/destructive-column",
           {
-            object: `${table}.${normalize(destructive[1])}`,
+            object: `${identity(alterTable[1])}.${identity(destructive[1])}`,
             signature: null,
           },
           "destructive column change",
@@ -594,7 +614,7 @@ export function checkMigration(file, sql, baseVersions) {
         requireSupersede(
           statement.line,
           "ddl/destructive-column",
-          { object: table, signature: null },
+          { object: identity(alterTable[1]), signature: null },
           "table rename",
         );
       }
