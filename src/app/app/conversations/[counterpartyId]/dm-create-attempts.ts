@@ -3,7 +3,7 @@ import type { QuickSplitForm } from "@/components/chat/quick-split-sheet";
 import type { ChatExpenseResult } from "@/lib/chat-expense-parser";
 import { onAuthGenerationChange } from "@/lib/sync/client";
 import { attemptToSend, freshCreateAttempt, type CreateAttempt } from "@/lib/sync/create-attempt";
-import { isUnknownOutcome, ledgerErrorMessage } from "@/lib/sync/errors";
+import { isUnknownOutcome, LedgerError, ledgerErrorMessage } from "@/lib/sync/errors";
 import type { ExpenseHeader, ExpensePayload, MutationAck } from "@/types/ledger";
 
 export type DmExpenseSend = { groupId: string; header: ExpenseHeader; payload: ExpensePayload };
@@ -85,6 +85,8 @@ export function clearSettledDmAttempt<V>(store: DmAttemptStore<V>, scope: string
   if (state === "saved" || state === "refused") writeEntry(store, scope, undefined);
 }
 
+const DM_WRITE_DEADLINE_MS = 25_000;
+
 export async function confirmDmAttempt<V>({
   store,
   scope,
@@ -121,8 +123,16 @@ export async function confirmDmAttempt<V>({
   writeEntry(store, scope, pending);
   // Compare identity: every later write replaces the entry object.
   const isCurrent = () => store.getState().entries[scope] === pending;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  // Unknown, not refused: a refusal would mint a new client id and duplicate a late landing.
+  const deadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new LedgerError("write_unconfirmed")), DM_WRITE_DEADLINE_MS);
+  });
   try {
-    const ack = await send({ ...attempt.sent, clientId: attempt.clientId });
+    const ack = await Promise.race([
+      send({ ...attempt.sent, clientId: attempt.clientId }),
+      deadline,
+    ]);
     if (!isCurrent()) return { kind: "unresolved" };
     writeEntry(store, scope, { state: "saved" });
     return { kind: "saved", expenseId: ack.expenseId ?? "" };
@@ -135,5 +145,7 @@ export async function confirmDmAttempt<V>({
     const message = ledgerErrorMessage(error);
     writeEntry(store, scope, { state: "refused", message });
     return { kind: "refused", message };
+  } finally {
+    clearTimeout(timer);
   }
 }

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi, type Mock } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import type { QuickSplitForm } from "@/components/chat/quick-split-sheet";
 import { advanceAuthGeneration } from "@/lib/sync/client";
 import { LedgerError, ledgerErrorMessage } from "@/lib/sync/errors";
@@ -153,5 +153,62 @@ describe("confirmDmAttempt", () => {
     });
     expect(statusOf()).toBe("error");
     expect(send).not.toHaveBeenCalled();
+  });
+
+  describe("write deadline", () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("yields an unknown outcome at 25 seconds and not before", async () => {
+      const send = vi.fn<Send>(() => Promise.withResolvers<MutationAck>().promise);
+      let outcome: DmAttemptOutcome | undefined;
+      void confirmSplit(send).then((result) => {
+        outcome = result;
+      });
+
+      await vi.advanceTimersByTimeAsync(24_999);
+      expect(outcome).toBeUndefined();
+      expect(statusOf()).toBe("confirming");
+
+      await vi.advanceTimersByTimeAsync(1);
+      expect(outcome).toEqual({ kind: "unresolved" });
+      expect(statusOf()).toBe("unknown");
+    });
+
+    it("keeps a write that settles at 24 seconds", async () => {
+      const response = Promise.withResolvers<MutationAck>();
+      const send = vi.fn<Send>().mockReturnValueOnce(response.promise);
+      const first = confirmSplit(send);
+
+      await vi.advanceTimersByTimeAsync(24_000);
+      response.resolve(ack);
+
+      expect(await first).toEqual(saved);
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(statusOf()).toBe("confirmed");
+    });
+
+    it("does not start a new attempt when an expired write lands late", async () => {
+      const response = Promise.withResolvers<MutationAck>();
+      const send = vi.fn<Send>().mockReturnValueOnce(response.promise).mockResolvedValueOnce(ack);
+      const first = confirmSplit(send);
+
+      await vi.advanceTimersByTimeAsync(25_000);
+      expect(await first).toEqual({ kind: "unresolved" });
+
+      response.resolve(ack);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(send).toHaveBeenCalledTimes(1);
+      expect(statusOf()).toBe("unknown");
+
+      expect(await confirmSplit(send)).toEqual(saved);
+      expect(send).toHaveBeenCalledTimes(2);
+      expect(send.mock.calls[1][0].clientId).toBe(send.mock.calls[0][0].clientId);
+    });
   });
 });
