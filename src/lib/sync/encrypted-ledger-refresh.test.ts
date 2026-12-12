@@ -14,7 +14,7 @@ import { reconcileChat } from "./chat-reconcile";
 import { getAuthGeneration, rpc } from "./client";
 import {
 fenceDroppedGroupReads, publishLedgerOverlay, refreshLedgerProjection,
-refreshLockedLedgers, syncVisibleLedgers,
+refreshLockedLedgers,
 } from "./encrypted-ledger-refresh";
 import { LedgerError } from "./errors";
 import { currentEpochKey, requestKeyringSync } from "./keyring";
@@ -351,39 +351,6 @@ describe("requireReadyLedger", () => {
     expect(state.lastSeq).toBe(3);
     vi.mocked(syncGroupLedger).mockResolvedValue(ledgerOf(GROUP, 3));
     await expect(requireReadyLedger(GROUP)).rejects.toMatchObject({ code: "group_locked" });
-  });
-});
-
-describe("syncVisibleLedgers", () => {
-  it("waits for keys, then refreshes accepted groups newest first, four at a time", async () => {
-    const ids = [1, 2, 3, 4, 5, 6].map(groupId);
-    useAppStore.getState().applyLedgerMetadata([
-      ...ids.map((id, index) => metadata(id, { lastActivityAt: `2026-11-02T1${index}:00:00.000Z` })),
-      metadata(groupId(7), { status: "invited", lastActivityAt: "2026-11-02T19:00:00.000Z" }),
-    ]);
-    const keys = Promise.withResolvers<void>();
-    vi.mocked(requestKeyringSync).mockReturnValue(keys.promise);
-    const syncs = new Map<string, PromiseWithResolvers<CachedGroupLedger>>();
-    vi.mocked(syncGroupLedger).mockImplementation((id: string) => {
-      const sync = Promise.withResolvers<CachedGroupLedger>();
-      syncs.set(id, sync);
-      return sync.promise;
-    });
-
-    const visible = syncVisibleLedgers();
-    await Promise.resolve();
-    expect(syncGroupLedger).not.toHaveBeenCalled();
-    keys.resolve();
-    await vi.waitFor(() => expect(syncs.size).toBe(4));
-    expect([...syncs.keys()]).toEqual([...ids].reverse().slice(0, 4));
-
-    for (const [id, sync] of syncs) sync.resolve(ledgerOf(id));
-    await vi.waitFor(() => expect(syncs.size).toBe(6));
-    for (const [id, sync] of syncs) sync.resolve(ledgerOf(id));
-    await visible;
-
-    expect([...syncs.keys()]).toEqual([...ids].reverse());
-    expect(Object.keys(useAppStore.getState().ledgerRead).sort()).toEqual([...ids].sort());
   });
 });
 

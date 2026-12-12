@@ -1,5 +1,5 @@
 import type { ValidationResult } from "@/lib/expense-money";
-import { arrayOf, exactKeys, fail, id, int, isRecord, ok, type Path } from "@/lib/ledger/decode-expense";
+import { exactKeys, fail, id, int, isRecord, ok, type Path } from "@/lib/ledger/decode-expense";
 import { decodeSealedGroupLedgerMetadata, type SealedGroupLedgerMetadata } from "@/lib/ledger/decode-group-overview";
 import type { WireIssue } from "@/types/ledger";
 import {
@@ -21,7 +21,7 @@ export type PortfolioGroup = {
   change: PortfolioChange | null;
 };
 
-export type LedgerPortfolio = { groups: PortfolioGroup[] };
+export type LedgerPortfolio = { groups: PortfolioGroup[]; firstIssue?: WireIssue };
 
 const PORTFOLIO_KEYS = ["groups"];
 const GROUP_KEYS = ["groupId", "digest", "currentEpoch", "metadata", "ledger", "contents"];
@@ -71,7 +71,13 @@ export function decodeLedgerPortfolio(raw: unknown, path: Path = []): Validation
   if (!isRecord(raw)) return fail(path);
   const keys = exactKeys(raw, PORTFOLIO_KEYS, path);
   if (!keys.ok) return keys;
-  const groups = arrayOf(raw.groups, [...path, "groups"], decodeGroup);
-  if (!groups.ok) return groups;
-  return ok({ groups: groups.value });
+  if (!Array.isArray(raw.groups)) return fail([...path, "groups"]);
+  const portfolio: LedgerPortfolio = { groups: [] };
+  for (const [index, rawGroup] of raw.groups.entries()) {
+    const group = decodeGroup(rawGroup, [...path, "groups", index]);
+    // The sync confirms omitted groups separately, including rows that cannot be decoded.
+    if (group.ok) portfolio.groups.push(group.value);
+    else portfolio.firstIssue ??= group.issue;
+  }
+  return ok(portfolio);
 }

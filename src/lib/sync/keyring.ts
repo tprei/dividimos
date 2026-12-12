@@ -229,6 +229,10 @@ export async function currentEpochKey(groupId: string): Promise<{ epoch: number;
   return { epoch, key };
 }
 
+export function knownCurrentEpoch(groupId: string): number | undefined {
+  return keySession.currentEpochs.get(groupId);
+}
+
 type VerifiedEpochBytes =
   | { status: "missing" }
   | { status: "rejected" }

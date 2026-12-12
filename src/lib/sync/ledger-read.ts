@@ -19,6 +19,7 @@ import { epochKey } from "./keyring";
 import {
   FOLD_VERSION,
   deleteGroupLedger,
+  ledgerCursor,
   loadExpenseEnvelopes,
   loadGroupLedger,
   saveContents,
@@ -36,6 +37,7 @@ import {
   toCachedFacts,
   toExpenseEnvelope,
   type GroupExpenseContentRow,
+  type LedgerSincePage,
 } from "./ledger-wire";
 import { useKeyStore } from "@/stores/key-store";
 
@@ -115,7 +117,13 @@ export async function resolveAuthorKeys(authors: readonly AuthorKeyRef[]): Promi
   return resolved;
 }
 
-async function runGroupSync(groupId: string, minSeq: number | null): Promise<CachedGroupLedger> {
+export type PrefetchedLedgerPage = { afterSeq: number; page: LedgerSincePage };
+
+async function runGroupSync(
+  groupId: string,
+  minSeq: number | null,
+  prefetched: PrefetchedLedgerPage | null,
+): Promise<CachedGroupLedger> {
   const auth = getAuthGeneration();
   const cached = await loadGroupLedger(groupId);
   if (getAuthGeneration() !== auth) {
@@ -124,8 +132,10 @@ async function runGroupSync(groupId: string, minSeq: number | null): Promise<Cac
   let entry = cached ?? emptyEntry(groupId);
   const readPage = (afterSeq: number) =>
     rpc("get_ledger_since", { p_group_id: groupId, p_after_seq: afterSeq, p_limit: LEDGER_PAGE_LIMIT }, decodeLedgerSince);
-  let afterSeq = entry.blockedAtSeq !== null ? entry.blockedAtSeq - 1 : entry.lastSeq;
-  let page = await readPage(afterSeq);
+  let afterSeq = ledgerCursor(cached);
+  let page = prefetched !== null && prefetched.afterSeq === afterSeq
+    ? prefetched.page
+    : await readPage(afterSeq);
   if (getAuthGeneration() !== auth) return entry;
   // Watermarks only grow, so a lower page means the group was rolled back. A single read can lag another tab's
   // cache write, so the cache is dropped only when a second read at the same cursor agrees.
@@ -195,7 +205,11 @@ function emptyEntry(groupId: string): CachedGroupLedger {
   return { foldVersion: FOLD_VERSION, groupId, lastSeq: 0, state: emptyGroupLedgerState(groupId), blockedAtSeq: null };
 }
 
-function enqueueGroupSync(groupId: string, minSeq: number | null): Promise<CachedGroupLedger> {
+function enqueueGroupSync(
+  groupId: string,
+  minSeq: number | null,
+  prefetched: PrefetchedLedgerPage | null,
+): Promise<CachedGroupLedger> {
   const auth = getAuthGeneration();
   const key = `${auth}:${groupId}`;
   const previous = groupSyncsInFlight.get(key);
@@ -203,9 +217,9 @@ function enqueueGroupSync(groupId: string, minSeq: number | null): Promise<Cache
     if (previous !== undefined) {
       const prior = await previous.catch(() => null);
       if (getAuthGeneration() !== auth) throw new LedgerError("unauthenticated");
-      if (prior !== null && (minSeq === null || prior.lastSeq >= minSeq)) return prior;
+      if (prefetched === null && prior !== null && (minSeq === null || prior.lastSeq >= minSeq)) return prior;
     }
-    return await runGroupSync(groupId, minSeq);
+    return await runGroupSync(groupId, minSeq, prefetched);
   })();
   groupSyncsInFlight.set(key, sync);
   sync
@@ -217,12 +231,16 @@ function enqueueGroupSync(groupId: string, minSeq: number | null): Promise<Cache
 }
 
 export function syncGroupLedger(groupId: string): Promise<CachedGroupLedger> {
-  return enqueueGroupSync(groupId, null);
+  return enqueueGroupSync(groupId, null, null);
+}
+
+export function syncGroupLedgerFrom(groupId: string, prefetched: PrefetchedLedgerPage): Promise<CachedGroupLedger> {
+  return enqueueGroupSync(groupId, null, prefetched);
 }
 
 export async function syncGroupLedgerThrough(groupId: string, minSeq: number): Promise<CachedGroupLedger> {
   const auth = getAuthGeneration();
-  const entry = await enqueueGroupSync(groupId, minSeq);
+  const entry = await enqueueGroupSync(groupId, minSeq, null);
   if (getAuthGeneration() !== auth) throw new LedgerError("unauthenticated");
   if (entry.lastSeq >= minSeq) return entry;
   if (entry.blockedAtSeq !== null) throw new LedgerError("group_locked");
@@ -251,6 +269,13 @@ async function openContentRows<Row extends GroupExpenseContentRow>(
     }
   }
   return { saved, contents };
+}
+
+export async function savePrefetchedContents(groupId: string, rows: readonly GroupExpenseContentRow[]): Promise<void> {
+  if (rows.length === 0) return;
+  const auth = getAuthGeneration();
+  const { saved } = await openContentRows(rows, () => groupId);
+  if (saved.length > 0 && getAuthGeneration() === auth) await saveContents(saved);
 }
 
 function nextCursorOf(rows: readonly GroupExpenseContentRow[], limit: number): ExpenseContentsCursor | null {

@@ -70,33 +70,37 @@ describe("decodeLedgerPortfolio", () => {
     { ledger: null },
     { contents: null },
     { metadata: null, ledger: null },
-  ])("rejects a payload that is only partly null: %j", (override) => {
+  ])("omits a payload that is only partly null: %j", (override) => {
     expect(decode({ ...changed, ...override })).toEqual({
-      ok: false, issue: { code: "invalid_wire", path: ["groups", 0, "metadata"] },
+      ok: true, value: { groups: [], firstIssue: { code: "invalid_wire", path: ["groups", 0, "metadata"] } },
     });
   });
 
-  it("rejects metadata that belongs to another group", () => {
+  it("omits metadata that belongs to another group", () => {
     expect(decode({ ...changed, metadata: metadataFor(OTHER_GROUP_ID) })).toEqual({
-      ok: false, issue: { code: "invalid_wire", path: ["groups", 0, "metadata", "group", "id"] },
+      ok: true, value: { groups: [], firstIssue: { code: "invalid_wire", path: ["groups", 0, "metadata", "group", "id"] } },
     });
   });
 
-  it.each([DIGEST.slice(1), DIGEST.toUpperCase(), `${DIGEST}0`])("rejects the digest %s", (digest) => {
+  it.each([DIGEST.slice(1), DIGEST.toUpperCase(), `${DIGEST}0`])("omits an entry with digest %s", (digest) => {
     expect(decode({ ...unchanged, digest })).toEqual({
-      ok: false, issue: { code: "invalid_wire", path: ["groups", 0, "digest"] },
+      ok: true, value: { groups: [], firstIssue: { code: "invalid_wire", path: ["groups", 0, "digest"] } },
     });
   });
 
-  it("rejects an entry with an unknown key", () => {
+  it("omits an entry with an unknown key", () => {
     expect(decode({ ...unchanged, extra: true })).toEqual({
-      ok: false, issue: { code: "invalid_wire", path: ["groups", 0, "extra"] },
+      ok: true, value: { groups: [], firstIssue: { code: "invalid_wire", path: ["groups", 0, "extra"] } },
     });
   });
 
-  it("rejects a currentEpoch below 1", () => {
+  it("omits an entry with a currentEpoch below 1", () => {
     expect(decode({ ...unchanged, currentEpoch: 0 })).toEqual({
-      ok: false, issue: { code: "invalid_wire", path: ["groups", 0, "currentEpoch"] },
+      ok: true, value: { groups: [], firstIssue: { code: "invalid_wire", path: ["groups", 0, "currentEpoch"] } },
     });
+  });
+
+  it.each([{ groups: {} }, { groups: [], extra: true }, {}])("rejects malformed envelopes: %j", (envelope) => {
+    expect(decodeLedgerPortfolio(envelope)).toMatchObject({ ok: false, issue: { code: "invalid_wire" } });
   });
 });

@@ -18,6 +18,12 @@ export type CachedGroupLedger = {
   blockedAtSeq: number | null;
 };
 
+export function ledgerCursor(ledger: CachedGroupLedger | null): number {
+  if (ledger === null) return 0;
+  if (ledger.blockedAtSeq !== null) return ledger.blockedAtSeq - 1;
+  return ledger.lastSeq;
+}
+
 export type CachedFact =
   | { kind: "expense_version"; envelope: ExpenseEnvelope }
   | { kind: "settlement"; envelope: StoredSettlementEnvelope }

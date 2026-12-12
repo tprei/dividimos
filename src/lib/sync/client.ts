@@ -101,7 +101,8 @@ export async function rpc<
   decode: (raw: unknown) => ValidationResult<T, WireIssue>,
 ): Promise<T> {
   const isLedgerRead = name === "get_ledger_since" || name === "get_account_keys"
-    || name === "get_group_keyring_state" || name === "get_my_keyring_state";
+    || name === "get_group_keyring_state" || name === "get_my_keyring_state"
+    || name === "get_ledger_portfolio_since";
   const controller = isLedgerRead ? new AbortController() : null;
   const timeout = controller === null ? undefined : setTimeout(() => controller.abort(), LEDGER_SYNC_TIMEOUT_MS);
   let result: { data: unknown; error: unknown; status: number };

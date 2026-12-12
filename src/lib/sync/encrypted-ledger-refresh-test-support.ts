@@ -13,10 +13,10 @@ import type {
 } from "@/types/ledger";
 import { getAuthGeneration, rpc } from "./client";
 import { LedgerError } from "./errors";
-import { currentEpochKey, requestKeyringSync } from "./keyring";
+import { currentEpochKey, epochKey, knownCurrentEpoch, requestKeyringSync } from "./keyring";
 import { FOLD_VERSION, loadContents, type CachedGroupLedger } from "./ledger-cache";
 import type * as LedgerCache from "./ledger-cache";
-import { loadContentVersions, syncGroupLedger } from "./ledger-read";
+import { loadContentVersions, resolveAuthorKeys, savePrefetchedContents, syncGroupLedger, syncGroupLedgerFrom } from "./ledger-read";
 import { invalidateReadAttempts } from "./read-attempt";
 import { openGroupProfileWire } from "./sealed-group-profile";
 import type * as SealedGroupProfile from "./sealed-group-profile";
@@ -34,9 +34,21 @@ vi.mock("./client", () => ({
   }),
 }));
 vi.mock("./chat-reconcile", () => ({ reconcileChat: vi.fn() }));
-vi.mock("./keyring", () => ({ currentEpochKey: vi.fn(), requestKeyringSync: vi.fn() }));
+vi.mock("./keyring", () => ({
+  currentEpochKey: vi.fn(),
+  epochKey: vi.fn(),
+  knownCurrentEpoch: vi.fn(),
+  requestKeyringSync: vi.fn(),
+}));
 vi.mock("./keys", () => ({ sessionUserId: vi.fn() }));
-vi.mock("./ledger-read", () => ({ syncGroupLedger: vi.fn(), loadContentVersions: vi.fn(), loadExpenseHistory: vi.fn() }));
+vi.mock("./ledger-read", () => ({
+  loadContentVersions: vi.fn(),
+  loadExpenseHistory: vi.fn(),
+  resolveAuthorKeys: vi.fn(),
+  savePrefetchedContents: vi.fn(),
+  syncGroupLedger: vi.fn(),
+  syncGroupLedgerFrom: vi.fn(),
+}));
 vi.mock("./ledger-cache", async (importOriginal) => ({
   ...(await importOriginal<typeof LedgerCache>()),
   loadContents: vi.fn(),
@@ -193,6 +205,8 @@ export async function resetLedgerRefreshTest(): Promise<void> {
   useAppStore.setState({ me });
   const key = await importAeadKey(new Uint8Array(32));
   vi.mocked(currentEpochKey).mockResolvedValue({ epoch: 1, key });
+  vi.mocked(epochKey).mockResolvedValue(null);
+  vi.mocked(knownCurrentEpoch).mockReturnValue(1);
   vi.mocked(requestKeyringSync).mockResolvedValue();
   vi.mocked(openGroupProfileWire).mockResolvedValue({ v: 1, name: "Viagem", avatar: { kind: "initials" } });
   vi.mocked(loadContents).mockResolvedValue(new Map());
@@ -200,5 +214,8 @@ export async function resetLedgerRefreshTest(): Promise<void> {
     { groupId: GROUP, expenseId: EXPENSE, versionNo: 1, content: content("Almoço") },
   ]);
   vi.mocked(syncGroupLedger).mockImplementation(async (id: string) => ledgerOf(id));
+  vi.mocked(syncGroupLedgerFrom).mockImplementation(async (id: string) => ledgerOf(id));
+  vi.mocked(resolveAuthorKeys).mockResolvedValue(new Map());
+  vi.mocked(savePrefetchedContents).mockResolvedValue();
   vi.mocked(rpc).mockImplementation(ledgerRpc);
 }

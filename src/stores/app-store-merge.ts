@@ -1,3 +1,5 @@
+import { equalBytes } from "@/lib/e2ee/bytes";
+import { isRecord } from "@/lib/ledger/decode-expense";
 import type {
   ChatLastMessage,
   ChatMessage,
@@ -127,6 +129,33 @@ export function metadataOfSnapshot(snapshot: GroupSnapshot): OpenedGroupMetadata
     formerMembers: snapshot.formerMembers,
     overview: { avatar: snapshot.overview?.avatar ?? { kind: "initials" } },
   };
+}
+
+function sameMetadataValue(left: unknown, right: unknown): boolean {
+  if (left === right) return true;
+  if (left instanceof Uint8Array || right instanceof Uint8Array) {
+    return left instanceof Uint8Array && right instanceof Uint8Array && equalBytes(left, right);
+  }
+  if (Array.isArray(left) || Array.isArray(right)) {
+    return Array.isArray(left) && Array.isArray(right) && left.length === right.length
+      && left.every((value, index) => sameMetadataValue(value, right[index]));
+  }
+  if (!isRecord(left) || !isRecord(right)) return false;
+  for (const key in left) {
+    if (Object.hasOwn(left, key) && (!Object.hasOwn(right, key) || !sameMetadataValue(left[key], right[key]))) {
+      return false;
+    }
+  }
+  for (const key in right) {
+    if (Object.hasOwn(right, key) && !Object.hasOwn(left, key)) return false;
+  }
+  return true;
+}
+
+export function sameGroupMetadata(left: GroupSnapshot | undefined, right: GroupSnapshot | undefined): boolean {
+  if (left === right) return true;
+  return left !== undefined && right !== undefined
+    && sameMetadataValue(metadataOfSnapshot(left), metadataOfSnapshot(right));
 }
 
 /** A chain verdict from an opened history holds until another version is recorded. */
