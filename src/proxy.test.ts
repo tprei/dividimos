@@ -16,6 +16,8 @@ describe("proxy matcher", () => {
     "/favicon.ico",
     "/images/hero.webp",
     "/screenshots/narrow.png",
+    "/sw.js",
+    "/sw-preview.js",
   ])("serves the static file %s without the auth session check", (url) => {
     expect(runsProxy(url)).toBe(false);
   });

@@ -6,7 +6,7 @@ try {
   console.warn("[sw] sw-preview.js did not load; notifications stay generic:", error);
 }
 
-const CACHE_VERSION = "v9";
+const CACHE_VERSION = "v10";
 const STATIC_CACHE = `dividimos-static-${CACHE_VERSION}`;
 const RUNTIME_CACHE = `dividimos-runtime-${CACHE_VERSION}`;
 const SHELL_CACHE = `dividimos-shell-${CACHE_VERSION}`;
