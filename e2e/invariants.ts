@@ -1,4 +1,4 @@
-import type { BrowserContext } from "@playwright/test";
+import type { BrowserContext, Page } from "@playwright/test";
 
 type InvariantName =
   | "server-error"
@@ -42,6 +42,21 @@ interface StormSample {
   endpoint: string;
 }
 
+interface PageError {
+  error: Error;
+  at: string;
+  page: Page | null;
+}
+
+interface Failure {
+  url: string;
+  errorText: string;
+}
+
+interface PageFailure extends Failure {
+  page: Page;
+}
+
 interface MonitorOrigins {
   appOrigin: string;
   supabaseOrigin: string;
@@ -53,6 +68,9 @@ export function createInvariantMonitor({
 }: MonitorOrigins): InvariantMonitor {
   const tallies = new Map<string, Tally>();
   const stormSamples: StormSample[][] = [];
+  const pageErrors: PageError[] = [];
+  const pageFailures: PageFailure[] = [];
+  const failures: Failure[] = [];
 
   const tally = (invariant: InvariantName, description: string) => {
     const key = `${invariant}\n${description}`;
@@ -68,6 +86,22 @@ export function createInvariantMonitor({
     watch(context) {
       const samples: StormSample[] = [];
       stormSamples.push(samples);
+
+      context.on("page", (page) => {
+        page.on("requestfailed", (request) => {
+          pageFailures.push({
+            page,
+            url: request.url(),
+            errorText: request.failure()?.errorText ?? "",
+          });
+        });
+      });
+      context.on("requestfailed", (request) => {
+        failures.push({
+          url: request.url(),
+          errorText: request.failure()?.errorText ?? "",
+        });
+      });
 
       context.on("request", (request) => {
         const url = new URL(request.url());
@@ -95,8 +129,11 @@ export function createInvariantMonitor({
       });
 
       context.on("weberror", (webError) => {
-        const page = webError.page()?.url() ?? "unknown page";
-        tally("page-error", `${webError.error().message} at ${page}`);
+        pageErrors.push({
+          error: webError.error(),
+          at: webError.page()?.url() ?? "unknown page",
+          page: webError.page(),
+        });
       });
 
       context.on("console", (message) => {
@@ -116,6 +153,7 @@ export function createInvariantMonitor({
           message: `${invariant}: ${description} (x${count})`,
         });
       }
+      found.push(...pageErrorViolations(pageErrors, pageFailures, failures));
       for (const samples of stormSamples) {
         const storm = busiestWindow(samples);
         if (storm && storm.count > STORM_LIMIT) {
@@ -128,6 +166,36 @@ export function createInvariantMonitor({
       return found;
     },
   };
+}
+
+function pageErrorViolations(
+  pageErrors: readonly PageError[],
+  pageFailures: readonly PageFailure[],
+  failures: readonly Failure[],
+): Violation[] {
+  const counts = new Map<string, number>();
+  for (const { error, at, page } of pageErrors) {
+    // DIAG: WebKit's text is `${name}:/${message}` once Playwright splits it at the first colon.
+    const text = `${error.name}:/${error.message}`;
+    const samePage = pageFailures.filter(
+      (failure) => failure.page === page && text.includes(failure.url),
+    );
+    const anyPage = failures.filter((failure) => text.includes(failure.url));
+    const pageUrls = pageFailures
+      .filter((failure) => failure.page === page)
+      .slice(0, 5)
+      .map((failure) => `${failure.url} => ${failure.errorText}`);
+    const sameText = samePage.map((failure) => failure.errorText).join(" | ");
+    const anyText = anyPage.map((failure) => failure.errorText).join(" | ");
+    const description = `${error.message} at ${at} [DIAG name=${JSON.stringify(error.name)}; requestfailed(same page)=${sameText || "none"}; requestfailed(any page)=${anyText || "none"}; same-page failures=${pageUrls.join(", ") || "none"}]`;
+    counts.set(description, (counts.get(description) ?? 0) + 1);
+  }
+  return [...counts].map(
+    ([description, count]): Violation => ({
+      invariant: "page-error",
+      message: `page-error: ${description} (x${count})`,
+    }),
+  );
 }
 
 function busiestWindow(
