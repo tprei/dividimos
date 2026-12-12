@@ -1,6 +1,7 @@
+import { userNetCents } from "@/lib/ledger/facts/fold";
 import { transfersFromBalances } from "@/lib/ledger/transfers";
 import type { AppState } from "@/stores/app-store";
-import type { BalanceRow, GroupSnapshot, MemberStatus, ParticipantKind } from "@/types/ledger";
+import type { GroupSnapshot, LedgerReadStatus, MemberStatus, ParticipantKind } from "@/types/ledger";
 
 export interface DebtRow {
   groupId: string;
@@ -12,6 +13,7 @@ export interface DebtRow {
   counterpartyHandle: string | null;
   counterpartyAvatarUrl: string | null;
   counterpartyDeparted: boolean;
+  counterpartyFormerGuest?: true;
   amountCents: number;
   direction: "owes" | "owed";
 }
@@ -23,6 +25,7 @@ interface Counterparty {
   avatarUrl: string | null;
   status: MemberStatus | null;
   departed: boolean;
+  formerGuest?: true;
 }
 
 function resolveCounterparty(
@@ -58,6 +61,11 @@ function resolveCounterparty(
       };
     }
   }
+  for (const former of snapshot.formerGuests) {
+    if (former.id === participantId) {
+      return { kind: "guest", name: former.displayName, handle: null, avatarUrl: null, status: null, departed: false, formerGuest: true };
+    }
+  }
   return null;
 }
 
@@ -83,6 +91,7 @@ export function debtRowsForGroup(snapshot: GroupSnapshot, meId: string): DebtRow
       counterpartyHandle: counterparty.handle,
       counterpartyAvatarUrl: counterparty.avatarUrl,
       counterpartyDeparted: counterparty.departed,
+      ...(counterparty.formerGuest && { counterpartyFormerGuest: true }),
       amountCents: transfer.amountCents,
       direction,
     });
@@ -92,6 +101,7 @@ export function debtRowsForGroup(snapshot: GroupSnapshot, meId: string): DebtRow
 
 interface DebtRowsCache {
   groups: Record<string, GroupSnapshot>;
+  ledgerRead: Record<string, LedgerReadStatus>;
   meId: string | null;
   rows: DebtRow[];
 }
@@ -100,18 +110,24 @@ let debtRowsCache: DebtRowsCache | null = null;
 
 export function selectDebtRows(state: AppState): DebtRow[] {
   const meId = state.me?.id ?? null;
-  if (debtRowsCache && debtRowsCache.groups === state.groups && debtRowsCache.meId === meId) {
+  if (
+    debtRowsCache &&
+    debtRowsCache.groups === state.groups &&
+    debtRowsCache.ledgerRead === state.ledgerRead &&
+    debtRowsCache.meId === meId
+  ) {
     return debtRowsCache.rows;
   }
   const rows: DebtRow[] = [];
   if (meId !== null) {
     for (const groupId of state.groupOrder) {
       const snapshot = state.groups[groupId];
-      if (!snapshot) continue;
+      // selectMoneyRead's predicate, which this module can't import: app-selectors reaches it through lib/conversations.
+      if (!snapshot || state.ledgerRead[groupId]?.kind !== "ready") continue;
       rows.push(...debtRowsForGroup(snapshot, meId));
     }
   }
-  debtRowsCache = { groups: state.groups, meId, rows };
+  debtRowsCache = { groups: state.groups, ledgerRead: state.ledgerRead, meId, rows };
   return rows;
 }
 
@@ -137,19 +153,11 @@ export function departedCounterpartyLabel(rows: DebtRow[]): string | undefined {
   return parts.join("; ");
 }
 
-function userNetCents(balances: readonly BalanceRow[], participantId: string): number {
-  for (const row of balances) {
-    if (row.kind === "user" && row.participantId === participantId) return row.netCents;
-  }
-  return 0;
-}
-
 /**
- * Amount `fromId` may still pay `toId` in `groupId`: the cap the
- * `record_settlement` RPC derives from the two raw nets, not the minimized
- * pair edge. A reroute can dissolve the greedy edge while both nets still
- * face each other, and only the nets decide whether the debt settled. Like
- * the RPC, only user balances count, so guest counterparties cap at 0.
+ * Amount `fromId` may still pay `toId` in `groupId`. The cap is the two nets,
+ * as `settlement_overpay` in `src/lib/ledger/facts/validate.ts` derives it, not
+ * the minimized pair edge: a reroute can dissolve the greedy edge while both
+ * nets still face each other. Only user balances count, so a guest caps at 0.
  */
 export function selectOutstandingCents(
   state: AppState,

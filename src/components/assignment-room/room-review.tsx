@@ -5,9 +5,13 @@ import { PayerStep, type PayerStepParticipant } from "@/components/bill/payer-st
 import { RoomFinalBoard } from "@/components/assignment-room/room-final-board";
 import { Money } from "@/components/shared/money";
 import { ScreenHeader } from "@/components/shared/screen-header";
+import { Skeleton } from "@/components/shared/skeleton";
 import { Button } from "@/components/ui/button";
+import { previewRoomDivision } from "@/lib/assignment-room-bill";
 import { buildAssignmentDivision } from "@/lib/assignment-room-money";
-import type { AssignmentRoomView } from "@/types/assignment-room";
+import type { RoomFinalizationParticipant } from "@/lib/ledger/decode-assignment-room";
+import type { AssignmentBillBreakdown, AssignmentRoomView } from "@/types/assignment-room";
+import type { ExpensePayload } from "@/types/ledger";
 
 export interface RoomPayerDraft {
   userId: string;
@@ -16,6 +20,7 @@ export interface RoomPayerDraft {
 
 interface RoomReviewProps {
   view: Extract<AssignmentRoomView, { role: "host" }>;
+  routes: readonly RoomFinalizationParticipant[] | null;
   pending: boolean;
   blockerMessage?: string | null;
   payers: RoomPayerDraft[];
@@ -35,8 +40,48 @@ export function buildAssignmentRoomFailureMessage(code: string): string {
   return "A divisão mudou ou está incompleta. Atualize a sala antes de registrar.";
 }
 
+// Routed kinds decide participant order and isGuest, matching what finalize signs.
+function canonicalPreviewBill(
+  view: Extract<AssignmentRoomView, { role: "host" }>,
+  preview: { payload: ExpensePayload; roomParticipantIds: string[] },
+  payers: readonly RoomPayerDraft[],
+): AssignmentBillBreakdown {
+  const { payload, roomParticipantIds } = preview;
+  const roomParticipants = new Map(view.room.participants.map((participant) => [participant.id, participant]));
+  return {
+    status: "active",
+    versionNo: 0,
+    title: view.room.title,
+    occurredOn: view.room.occurredOn,
+    items: payload.items,
+    itemAssignments: payload.itemAssignments,
+    participants: payload.participants.map((ref, participantIndex) => {
+      const participant = roomParticipants.get(roomParticipantIds[participantIndex]);
+      if (!participant) throw new Error("preview participant missing from the room");
+      return {
+        participantIndex,
+        displayName: participant.displayName,
+        avatarUrl: participant.avatarUrl,
+        isGuest: ref.kind === "guest",
+        erased: participant.erased,
+      };
+    }),
+    shares: payload.shares,
+    payers: payers.flatMap(({ userId, amountCents }) => {
+      const participantIndex = payload.participants.findIndex(
+        (ref) => ref.kind === "user" && ref.userId === userId,
+      );
+      return participantIndex === -1 ? [] : [{ participantIndex, amountCents }];
+    }),
+    totalCents: view.room.totalCents,
+    serviceFeeBasisPoints: view.room.serviceFeeBasisPoints,
+    fixedFeeCents: view.room.fixedFeeCents,
+  };
+}
+
 export function RoomReview({
   view,
+  routes,
   pending,
   blockerMessage,
   payers,
@@ -92,44 +137,9 @@ export function RoomReview({
     initializedPayer.current = true;
     if (payers.length === 0 && hostUserId) onSetPayerFull(hostUserId);
   }, [hostUserId, onSetPayerFull, payers.length]);
-  const payerIndexes = new Map(
-    eligiblePayers.flatMap(({ participant, participantIndex }) => {
-      const ref = refByParticipantId.get(participant.id);
-      return ref?.kind === "user" && ref.userId.length > 0
-        ? [[ref.userId, participantIndex] as const]
-        : [];
-    }),
-  );
-  const payerPayloads = payers
-    .map((payer) => {
-      const participantIndex = payerIndexes.get(payer.userId);
-      return participantIndex === undefined
-        ? null
-        : { participantIndex, amountCents: payer.amountCents };
-    })
-    .filter((payer): payer is { participantIndex: number; amountCents: number } => payer !== null);
   const divisionResult = buildAssignmentDivision(view);
-  const previewBill = divisionResult.ok
-    ? {
-        status: "active" as const,
-        versionNo: 0,
-        title: view.room.title,
-        occurredOn: view.room.occurredOn,
-        items: divisionResult.value.items,
-        itemAssignments: divisionResult.value.itemAssignments,
-        participants: activeParticipants.map(({ participant }, participantIndex) => ({
-          participantIndex,
-          displayName: participant.displayName,
-          avatarUrl: participant.avatarUrl,
-          isGuest: participant.isGuest,
-        })),
-        shares: divisionResult.value.shares,
-        payers: payerPayloads,
-        totalCents: view.room.totalCents,
-        serviceFeeBasisPoints: view.room.serviceFeeBasisPoints,
-        fixedFeeCents: view.room.fixedFeeCents,
-      }
-    : null;
+  const preview = routes !== null && divisionResult.ok ? previewRoomDivision(view, routes) : null;
+  const previewBill = preview ? canonicalPreviewBill(view, preview, payers) : null;
   const paidCents = payers.reduce((sum, payer) => sum + payer.amountCents, 0);
 
   let blocker = blockerMessage ?? null;
@@ -139,6 +149,8 @@ export function RoomReview({
     blocker = "Nenhuma pessoa com conta no Dividimos pode ser pagadora.";
   } else if (!blocker && !divisionResult.ok) {
     blocker = buildAssignmentRoomFailureMessage(divisionResult.issue.code);
+  } else if (!blocker && routes === null) {
+    blocker = "Carregando a divisão final. Aguarde antes de registrar a conta.";
   } else if (!blocker && payers.length === 0) {
     blocker = "Falta dizer quem pagou a conta.";
   } else if (!blocker && paidCents !== view.room.totalCents) {
@@ -161,16 +173,20 @@ export function RoomReview({
           onRemovePayerEntry={(userId) => { setPayerEdited(true); onRemovePayerEntry(userId); }}
         />
       </section>
-      {previewBill && (
+      {(routes === null || previewBill) && (
         <section className="space-y-3" aria-labelledby="room-review-board-heading">
           <div className="flex items-baseline justify-between gap-3">
             <h2 id="room-review-board-heading" className="text-base font-medium">Quadro final</h2>
-            <Money cents={previewBill.totalCents} className="text-base font-semibold" />
+            <Money cents={view.room.totalCents} className="text-base font-semibold" />
           </div>
-          <RoomFinalBoard
-            bill={previewBill}
-            selfParticipantIndex={activeParticipants.findIndex(({ participant }) => participant.id === view.room.selfParticipantId)}
-          />
+          {previewBill ? (
+            <RoomFinalBoard
+              bill={previewBill}
+              selfParticipantIndex={preview?.roomParticipantIds.indexOf(view.room.selfParticipantId) ?? null}
+            />
+          ) : (
+            <Skeleton className="h-40 w-full rounded-2xl" />
+          )}
         </section>
       )}
 

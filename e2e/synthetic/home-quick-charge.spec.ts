@@ -25,7 +25,11 @@ test.describe("Home quick charge and Pix amount editing", () => {
     seed,
     loginAs,
   }) => {
-    const alice = await seed.createUser({ name: "Alice Home", pixKeyType: "email" });
+    const alice = await seed.createUser({
+      name: "Alice Home",
+      pixKeyType: "email",
+      pixKey: "alice-home@test.dividimos.local",
+    });
 
     await loginAs(alice);
     const quickCharge = page.getByRole("button", { name: "Cobrar rápido" });
@@ -39,11 +43,11 @@ test.describe("Home quick charge and Pix amount editing", () => {
     seed,
     loginAs,
   }) => {
-    const alice = await seed.createUser({ name: "Alice QR", pixKeyType: "email" });
-    // Seeded users carry only a key hint, so the server has nothing to encode.
-    await page.route("**/api/pix/generate-self", (route) =>
-      route.fulfill({ json: { copiaECola: "00020126580014br.gov.bcb.pix0136alice-qr@test.dividimos.local" } }),
-    );
+    const alice = await seed.createUser({
+      name: "Alice QR",
+      pixKeyType: "email",
+      pixKey: "alice-qr@test.dividimos.local",
+    });
 
     await page.setViewportSize({ width: 390, height: 844 });
     await loginAs(alice);
@@ -95,7 +99,11 @@ test.describe("Home quick charge and Pix amount editing", () => {
     seed,
     loginAs,
   }) => {
-    const alice = await seed.createUser({ name: "Alice Cobra", pixKeyType: "email" });
+    const alice = await seed.createUser({
+      name: "Alice Cobra",
+      pixKeyType: "email",
+      pixKey: "alice-cobra@test.dividimos.local",
+    });
     const bob = await seed.createUser({ name: "Bob Deve" });
     const group = await seed.createGroup(alice.id, [bob.id], "Grupo Pix");
     await seed.createExpense(group.id, alice.id, [alice.id, bob.id], {

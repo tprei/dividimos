@@ -1,0 +1,280 @@
+import type {
+  DecryptedExpenseVersion,
+  DecryptedGuestClaim,
+  DecryptedSettlement,
+  DecryptedSettlementVoid,
+  MoneyV1,
+} from "./types";
+import type { GroupLedgerState, SettlementFoldEntry } from "./fold";
+import { contributingRowsOf, expenseRows, foldKey } from "./nets";
+
+export type FactInvalidReason =
+  | "bad_signature"
+  | "unsupported_schema"
+  | "money_invalid"
+  | "participant_ids_mismatch"
+  | "guest_ids_mismatch"
+  | "participant_not_member"
+  | "author_not_accepted"
+  | "author_not_participant"
+  | "editor_not_allowed"
+  | "assignment_room_editor"
+  | "assignment_room_changed"
+  | "duplicate_version"
+  | "expense_not_created"
+  | "created_deleted"
+  | "expense_deleted"
+  | "lifecycle_money_mismatch"
+  | "restore_participant_not_accepted"
+  | "departed_member_net_change"
+  | "guest_id_collision"
+  | "guest_owned_elsewhere"
+  | "duplicate_settlement"
+  | "self_settlement"
+  | "settlement_author_not_party"
+  | "guest_settlement_author"
+  | "settlement_guest_unknown"
+  | "settlement_guest_claimed"
+  | "settlement_guest_former"
+  | "settlement_participant_not_member"
+  | "overpay_mirror_mismatch"
+  | "settlement_overpay"
+  | "settlement_unknown"
+  | "void_author_not_party"
+  | "void_author_not_accepted"
+  | "settlement_already_voided"
+  | "claim_guest_unknown"
+  | "claim_guest_claimed"
+  | "claim_user_not_accepted"
+  | "claim_user_already_participant";
+
+export type FactValidation = { ok: true } | { ok: false; reason: FactInvalidReason };
+
+const ok: FactValidation = { ok: true };
+const invalid = (reason: FactInvalidReason): FactValidation => ({ ok: false, reason });
+
+function userParticipantIdsOf(money: MoneyV1): string[] {
+  const ids: string[] = [];
+  for (const participant of money.participants) {
+    if (participant.kind === "user") ids.push(participant.userId);
+  }
+  return ids;
+}
+
+function guestIdsOf(money: MoneyV1): string[] {
+  const ids: string[] = [];
+  for (const participant of money.participants) {
+    if (participant.kind === "guest") ids.push(participant.guestId);
+  }
+  return ids;
+}
+
+function sameIds(a: readonly string[], b: readonly string[]): boolean {
+  if (a.length !== b.length) return false;
+  const left = [...a].sort();
+  const right = [...b].sort();
+  return left.every((id, index) => id === right[index]);
+}
+
+function isAccepted(state: GroupLedgerState, userId: string): boolean {
+  return state.members.get(userId) === "accepted";
+}
+
+export function isFormerMember(state: GroupLedgerState, userId: string): boolean {
+  const status = state.members.get(userId);
+  if (status === "accepted") return false;
+  return status === undefined || state.departedUserIds.has(userId);
+}
+
+function ownerUserOf(state: GroupLedgerState, key: string): string | null {
+  const separator = key.indexOf(":");
+  const kind = key.slice(0, separator);
+  const id = key.slice(separator + 1);
+  if (kind === "user") return id;
+  return state.guestClaims.get(id) ?? null;
+}
+
+/**
+ * Former members keep their net: a change is allowed only when it lands the
+ * net exactly on zero (the handoff's "can't move a departed member's balance
+ * to non-zero").
+ */
+function movesFormerMemberNet(
+  state: GroupLedgerState,
+  before: ReadonlyMap<string, number>,
+  after: ReadonlyMap<string, number>,
+): boolean {
+  const deltas = new Map<string, number>();
+  for (const key of new Set([...before.keys(), ...after.keys()])) {
+    const delta = (after.get(key) ?? 0) - (before.get(key) ?? 0);
+    if (delta === 0) continue;
+    const owner = ownerUserOf(state, key);
+    if (owner === null) continue;
+    deltas.set(owner, (deltas.get(owner) ?? 0) + delta);
+  }
+  for (const [userId, delta] of deltas) {
+    if (delta === 0 || !isFormerMember(state, userId)) continue;
+    if (displayedUserNet(state, userId) + delta !== 0) return true;
+  }
+  return false;
+}
+
+export function validateExpenseVersion(
+  state: GroupLedgerState,
+  fact: DecryptedExpenseVersion,
+): FactValidation {
+  if (!fact.signatureValid) return invalid("bad_signature");
+  if (fact.schemaVersion !== 1) return invalid("unsupported_schema");
+  const money = fact.money;
+  if (money === null || fact.moneyJson === null) return invalid("money_invalid");
+  const userIds = userParticipantIdsOf(money);
+  if (!sameIds(fact.participantUserIds, userIds)) return invalid("participant_ids_mismatch");
+  const guestIds = guestIdsOf(money).sort();
+  if (fact.guestIds.length !== guestIds.length || guestIds.some((id, i) => id !== fact.guestIds[i])) {
+    return invalid("guest_ids_mismatch");
+  }
+
+  const entry = state.expenses.get(fact.expenseId);
+  if (fact.versionNo !== (entry?.lastVersionNo ?? 0) + 1) return invalid("duplicate_version");
+
+  if (!isAccepted(state, fact.authorId)) return invalid("author_not_accepted");
+  if (fact.versionNo === 1) {
+    if (fact.lifecycle !== "active") return invalid("created_deleted");
+    if (!userIds.includes(fact.authorId)) return invalid("author_not_participant");
+  } else if (entry === undefined || entry.creatorId === null || entry.current === null) {
+    return invalid("expense_not_created");
+  }
+
+  const carriedOver = entry?.current?.participantUserIds ?? [];
+  for (const userId of userIds) {
+    if (carriedOver.includes(userId)) continue;
+    const status = state.members.get(userId);
+    if (status !== "accepted" && status !== "invited") return invalid("participant_not_member");
+  }
+
+  for (const guestId of guestIds) {
+    if (state.members.has(guestId)) return invalid("guest_id_collision");
+    const owner = state.guestOwners.get(guestId);
+    if (owner !== undefined && owner !== fact.expenseId) return invalid("guest_owned_elsewhere");
+  }
+
+  const current = entry?.current ?? null;
+  if (entry !== undefined && current !== null) {
+    const isCreator = entry.creatorId === fact.authorId;
+    if (!isCreator && !current.participantUserIds.includes(fact.authorId)) {
+      return invalid("editor_not_allowed");
+    }
+    if (money.assignmentRoomId !== entry.v1AssignmentRoomId) return invalid("assignment_room_changed");
+    if (entry.v1AssignmentRoomId !== null && !isCreator) return invalid("assignment_room_editor");
+
+    if (current.lifecycle === "deleted") {
+      if (fact.lifecycle === "deleted") return invalid("expense_deleted");
+      if (fact.moneyJson !== current.moneyJson) return invalid("lifecycle_money_mismatch");
+      for (const userId of userIds) {
+        if (!isAccepted(state, userId)) return invalid("restore_participant_not_accepted");
+      }
+    } else if (fact.lifecycle === "deleted" && fact.moneyJson !== current.moneyJson) {
+      return invalid("lifecycle_money_mismatch");
+    }
+  }
+
+  const before = entry === undefined ? new Map<string, number>() : contributingRowsOf(entry);
+  const after = fact.lifecycle === "active" ? expenseRows(money) : new Map<string, number>();
+  if (movesFormerMemberNet(state, before, after)) return invalid("departed_member_net_change");
+
+  return ok;
+}
+
+function displayedUserNet(state: GroupLedgerState, userId: string): number {
+  let net = state.rawNets.get(foldKey("user", userId)) ?? 0;
+  for (const [guestId, claimerId] of state.guestClaims) {
+    if (claimerId === userId) net += state.rawNets.get(foldKey("guest", guestId)) ?? 0;
+  }
+  return net;
+}
+
+function activeGuestExpense(state: GroupLedgerState, guestId: string) {
+  const owner = state.guestOwners.get(guestId);
+  if (owner === undefined) return null;
+  const current = state.expenses.get(owner)?.current ?? null;
+  if (current?.lifecycle !== "active") return null;
+  const listed = current.money.participants.some(
+    (participant) => participant.kind === "guest" && participant.guestId === guestId,
+  );
+  return listed ? current : null;
+}
+
+export function validateSettlement(state: GroupLedgerState, fact: DecryptedSettlement): FactValidation {
+  if (state.settlements.has(fact.settlementId)) return invalid("duplicate_settlement");
+  if (!fact.signatureValid) return invalid("bad_signature");
+  if (fact.schemaVersion !== 1) return invalid("unsupported_schema");
+  const money = fact.money;
+  if (money === null) return invalid("money_invalid");
+  if (fact.allowOverpay !== money.allowOverpay) return invalid("overpay_mirror_mismatch");
+  if (fact.fromKind === "user" && fact.fromId === fact.toUserId) return invalid("self_settlement");
+
+  if (fact.fromKind === "user") {
+    if (fact.authorId !== fact.fromId && fact.authorId !== fact.toUserId) {
+      return invalid("settlement_author_not_party");
+    }
+    if (!isAccepted(state, fact.fromId)) return invalid("settlement_participant_not_member");
+  } else {
+    if (fact.authorId !== fact.toUserId) return invalid("guest_settlement_author");
+    if (!state.guestOwners.has(fact.fromId)) return invalid("settlement_guest_unknown");
+    if (state.guestClaims.has(fact.fromId)) return invalid("settlement_guest_claimed");
+    if (activeGuestExpense(state, fact.fromId) === null) return invalid("settlement_guest_former");
+  }
+  if (!isAccepted(state, fact.toUserId)) return invalid("settlement_participant_not_member");
+
+  if (!money.allowOverpay) {
+    const debtorNet =
+      fact.fromKind === "user"
+        ? displayedUserNet(state, fact.fromId)
+        : (state.rawNets.get(foldKey("guest", fact.fromId)) ?? 0);
+    const creditorNet = displayedUserNet(state, fact.toUserId);
+    if (debtorNet >= 0 || creditorNet <= 0) return invalid("settlement_overpay");
+    if (money.amountCents > Math.min(-debtorNet, creditorNet)) return invalid("settlement_overpay");
+  }
+
+  return ok;
+}
+
+function settlementRows(settlement: SettlementFoldEntry): Map<string, number> {
+  return new Map([
+    [foldKey(settlement.fromKind, settlement.fromId), settlement.amountCents],
+    [foldKey("user", settlement.toUserId), -settlement.amountCents],
+  ]);
+}
+
+export function validateSettlementVoid(
+  state: GroupLedgerState,
+  fact: DecryptedSettlementVoid,
+): FactValidation {
+  if (!fact.signatureValid) return invalid("bad_signature");
+  const settlement = state.settlements.get(fact.settlementId);
+  if (settlement === undefined || !settlement.valid) return invalid("settlement_unknown");
+  if (settlement.voided) return invalid("settlement_already_voided");
+  const debtorUser =
+    settlement.fromKind === "user" ? settlement.fromId : (state.guestClaims.get(settlement.fromId) ?? null);
+  if (fact.authorId !== debtorUser && fact.authorId !== settlement.toUserId) {
+    return invalid("void_author_not_party");
+  }
+  if (!isAccepted(state, fact.authorId)) return invalid("void_author_not_accepted");
+  if (movesFormerMemberNet(state, settlementRows(settlement), new Map())) {
+    return invalid("departed_member_net_change");
+  }
+  return ok;
+}
+
+export function validateGuestClaim(state: GroupLedgerState, fact: DecryptedGuestClaim): FactValidation {
+  const owner = state.guestOwners.get(fact.guestId);
+  if (owner === undefined) return invalid("claim_guest_unknown");
+  if (state.guestClaims.has(fact.guestId)) return invalid("claim_guest_claimed");
+  if (!isAccepted(state, fact.userId)) return invalid("claim_user_not_accepted");
+  const current = activeGuestExpense(state, fact.guestId);
+  if (current === null) return invalid("claim_guest_unknown");
+  if (current.participantUserIds.includes(fact.userId)) {
+    return invalid("claim_user_already_participant");
+  }
+  return ok;
+}

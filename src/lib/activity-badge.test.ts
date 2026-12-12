@@ -15,6 +15,7 @@ function group(id: string, lastActivityAt: string): GroupSnapshot {
       createdAt: "2026-01-01T00:00:00.000Z",
     },
     dmCounterparty: null,
+    dmState: "normal",
     members: [],
     balances: [],
     guests: [],
@@ -28,6 +29,7 @@ function group(id: string, lastActivityAt: string): GroupSnapshot {
     pairwiseEdges: [],
     archivedAt: null,
     financialHistorySharedAt: null,
+    formerGuests: [],
     formerMembers: [],
   };
 }
@@ -50,27 +52,40 @@ function event(id: number, createdAt: string): GroupEvent {
 
 describe("newestActivityAt", () => {
   it("is null without groups and otherwise the latest across them", () => {
-    expect(newestActivityAt({})).toBeNull();
+    expect(newestActivityAt({}, new Set())).toBeNull();
     expect(
-      newestActivityAt({
-        a: group("a", "2026-01-02T10:00:00.000Z"),
-        b: group("b", "2026-01-05T10:00:00.000Z"),
-        c: group("c", "2026-01-03T10:00:00.000Z"),
-      }),
+      newestActivityAt(
+        {
+          a: group("a", "2026-01-02T10:00:00.000Z"),
+          b: group("b", "2026-01-05T10:00:00.000Z"),
+          c: group("c", "2026-01-03T10:00:00.000Z"),
+        },
+        new Set(),
+      ),
     ).toBe("2026-01-05T10:00:00.000Z");
   });
 
-  it("ignores archived groups when the bell looks for new activity", () => {
+  it("ignores the archived groups the badge hides", () => {
     const archived = group("arch", "2026-01-09T10:00:00.000Z");
     archived.archivedAt = "2026-01-09T12:00:00.000Z";
 
     expect(
-      newestActivityAt({
-        a: group("a", "2026-01-02T10:00:00.000Z"),
-        arch: archived,
-      }),
+      newestActivityAt(
+        {
+          a: group("a", "2026-01-02T10:00:00.000Z"),
+          arch: archived,
+        },
+        new Set(["arch"]),
+      ),
     ).toBe("2026-01-02T10:00:00.000Z");
-    expect(newestActivityAt({ arch: archived })).toBeNull();
+    expect(newestActivityAt({ arch: archived }, new Set(["arch"]))).toBeNull();
+  });
+
+  it("counts an archived group the badge does not hide", () => {
+    const archived = group("arch", "2026-01-09T10:00:00.000Z");
+    archived.archivedAt = "2026-01-09T12:00:00.000Z";
+
+    expect(newestActivityAt({ arch: archived }, new Set())).toBe("2026-01-09T10:00:00.000Z");
   });
 });
 

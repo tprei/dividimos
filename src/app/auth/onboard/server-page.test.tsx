@@ -1,12 +1,12 @@
 import { Children, isValidElement, type ReactElement } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Me } from "@/types/ledger";
+import { OnboardVaultForm } from "./onboard-form-vault";
 
 const mocks = vi.hoisted(() => ({
   getUser: vi.fn(),
   createClient: vi.fn(),
   resolveAuthProfile: vi.fn(),
-  completeOnboarding: vi.fn().mockResolvedValue(undefined),
   redirect: vi.fn((destination: string): never => {
     throw new Error(`REDIRECT:${destination}`);
   }),
@@ -15,7 +15,6 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/lib/supabase/server", () => ({ createClient: mocks.createClient }));
 vi.mock("@/lib/auth", () => ({ resolveAuthProfile: mocks.resolveAuthProfile }));
 vi.mock("next/navigation", () => ({ redirect: mocks.redirect }));
-vi.mock("./actions", () => ({ completeOnboarding: mocks.completeOnboarding }));
 
 import OnboardPage from "./page";
 
@@ -26,8 +25,6 @@ const profile = (overrides: Partial<Me> = {}): Me => ({
   avatarUrl: null,
   isBot: false,
   email: "ana@example.com",
-  pixKeyType: null,
-  pixKeyHint: null,
   onboarded: false,
   notificationPreferences: {},
   ...overrides,
@@ -44,26 +41,26 @@ beforeEach(() => {
 
 
 describe("server onboarding boundary", () => {
-  it("passes verified identity and destination through the server action closure", async () => {
-    const result = await OnboardPage({ searchParams: Promise.resolve({ next: "/groups" }) });
+  async function renderedForm(next: string) {
+    const result = await OnboardPage({ searchParams: Promise.resolve({ next }) });
     const form = Children.toArray(result.props.children).find(
-      (
-        child,
-      ): child is ReactElement<{
-        action: (formData: FormData) => Promise<unknown>;
-        next?: string;
-      }> =>
-        isValidElement<{ action?: unknown; next?: unknown }>(child) &&
-        typeof child.props.action === "function",
+      (child): child is ReactElement<{ me: Me; next: string }> =>
+        isValidElement(child) && child.type === OnboardVaultForm,
     );
     if (!form) throw new Error("onboarding form missing from the page");
-    expect(form.props).toMatchObject({ next: "/groups" });
-    const formData = new FormData();
+    return form;
+  }
 
-    await form.props.action(formData);
-
-    expect(mocks.completeOnboarding).toHaveBeenCalledWith("user-a", "/groups", formData);
+  it("passes the verified identity and safe destination to the vault form", async () => {
+    const form = await renderedForm("/groups");
+    expect(form.props).toEqual({ me: profile(), next: "/groups" });
   });
+
+  it("sanitizes an external destination before it reaches the vault form", async () => {
+    const form = await renderedForm("https://evil.example/steal");
+    expect(form.props.next).toBe("/app");
+  });
+
   it("does not render the form when the profile is already onboarded", async () => {
     mocks.resolveAuthProfile.mockResolvedValue({ kind: "ok", me: profile({ onboarded: true }) });
 

@@ -32,7 +32,10 @@ import {
 import { useMe } from "@/hooks/use-me";
 import { attributePayers } from "@/lib/expense-attribution";
 import { LedgerError, ledgerErrorMessage } from "@/lib/sync/errors";
-import { deleteExpense, restoreExpense } from "@/lib/sync/mutations";
+import { deleteExpense, expenseGroupId, restoreExpense } from "@/lib/sync/mutations";
+import {
+  createWriteSlot, newDeleteIntent, newRestoreIntent, type DeleteIntent, type RestoreIntent,
+} from "@/lib/sync/ledger-write-intent";
 import { refreshExpense } from "@/lib/sync/refresh";
 import { SyncErrorState } from "@/components/shared/sync-error-state";
 import { expenseReadKey, IDLE_READ, useAppStore } from "@/stores/app-store";
@@ -53,6 +56,8 @@ export function ExpenseDetail({ expenseId }: { expenseId: string }) {
   const [working, setWorking] = useState(false);
   const [restoring, setRestoring] = useState(false);
   const [deleteAnchor, setDeleteAnchor] = useState<HTMLButtonElement | null>(null);
+  const [deleteSlot] = useState(() => createWriteSlot<DeleteIntent>());
+  const [restoreSlot] = useState(() => createWriteSlot<RestoreIntent>());
   const [menuOpen, setMenuOpen] = useState(false);
   const menuAnchor = useRef<HTMLButtonElement>(null);
   const [inviteIndex, setInviteIndex] = useState<number | null>(null);
@@ -259,7 +264,11 @@ export function ExpenseDetail({ expenseId }: { expenseId: string }) {
   async function handleDelete() {
     setWorking(true);
     try {
-      await deleteExpense(expenseId);
+      await deleteSlot.run(
+        `delete:${expenseId}`,
+        async () => newDeleteIntent({ groupId: await expenseGroupId(expenseId), expenseId }),
+        deleteExpense,
+      );
       haptics.error();
       toast.success("Conta excluída");
       setConfirmOpen(false);
@@ -274,7 +283,11 @@ export function ExpenseDetail({ expenseId }: { expenseId: string }) {
   async function handleRestore() {
     setRestoring(true);
     try {
-      await restoreExpense(expenseId);
+      await restoreSlot.run(
+        `restore:${expenseId}`,
+        async () => newRestoreIntent({ groupId: await expenseGroupId(expenseId), expenseId }),
+        restoreExpense,
+      );
       haptics.success();
       toast.success("Conta restaurada");
     } catch (error) {
@@ -460,6 +473,7 @@ export function ExpenseDetail({ expenseId }: { expenseId: string }) {
           shareCents={inviteParticipant.shareCents}
           expenseTitle={current.title}
           expenseId={expenseId}
+          groupId={detail.group.id}
         />
       )}
     </div>

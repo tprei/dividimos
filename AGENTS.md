@@ -6,7 +6,7 @@ This file is for AI coding agents working in this repository. Follow it unless a
 
 ## Mission
 
-Build Dividimos as a sovereign, Brazil-first expense-splitting app. Every expense belongs to a group; the ledger keeps a signed net balance per participant as a projection that every financial RPC recomputes in-transaction (Splitwise-inspired). Settlements happen via Pix. Optimize for reviewability, product learning, and operational simplicity. Do not optimize for scale before the product asks for it.
+Build Dividimos as a sovereign, Brazil-first expense-splitting app. Every expense belongs to a group; the server stores signed, encrypted ledger facts (expense versions, settlements and their voids, membership facts) and never computes balances — each device verifies signatures and folds the facts into its own per-viewer projection (Splitwise-inspired). Settlements happen via Pix, with keys kept in device vaults; the server only stores vault ciphertext. Optimize for reviewability, product learning, and operational simplicity. Do not optimize for scale before the product asks for it.
 
 ## Current Stack Decision
 
@@ -28,9 +28,9 @@ Do not introduce a separate backend service, an ORM (Prisma, Drizzle), Redis, a 
 
 - The app is PT-BR first. Keep user-facing copy informal, Brazilian, and useful.
 - Authentication is Google on every platform plus Sign in with Apple in the iOS app (App Store guideline 4.8). Do not remove Apple from iOS, and do not add phone, password, or 2FA flows. Linking Apple and Google on one account goes through `linkIdentity` from the signed-in session; never merge accounts by name or email.
-- Money is integer centavos everywhere — store, types, and database. Never floating point for arithmetic.
+- Money is integer centavos in the store and types. In the database it exists only inside `*_ct` ciphertext columns, which the server never reads. Never floating point for arithmetic.
 - Users are discovered by exact `@handle` only. No search, no listing, no enumeration.
-- Pix keys are encrypted at rest (AES-256-GCM) and decrypted server-side only. Raw keys never reach the client.
+- Pix keys never reach the server in the clear. The owner's device seals the key into the vault (`users.pix_ct`) and shares epoch-bound group copies (`group_member_pix`) under the group keyring; the EMV QR Code is built on the device. The server stores ciphertext only.
 
 ## Reviewability Rules
 
@@ -88,7 +88,7 @@ Do not create generic `manager`, `processor`, `util`, or `service` packages when
 - Range inputs use global CSS styling in `globals.css`, not inline classes.
 - Use the circular `UserAvatar` component for all user display. Never render square initial badges.
 - Keep the Supabase proxy in `src/proxy.ts` as `export async function proxy()`.
-- Pix keys are encrypted at rest and decrypted server-side only. Never import `src/lib/crypto.ts` (server-only) from a client component; display the masked hint instead.
+- The Pix vault owns display derivation: `Me` and UI `User` carry no key or hint; mask and validate on the device (`src/lib/pix.ts`). Never import `src/lib/crypto.ts` (server-only Apple/push secrets) from a client component.
 - Keep user-facing copy in PT-BR.
 - Do not add animation, state, or UI libraries without a clear reason. Framer Motion is already present.
 
@@ -106,14 +106,14 @@ Do not create generic `manager`, `processor`, `util`, or `service` packages when
 ## Backend / Data Rules
 
 - Every table has RLS enabled with zero policies and no `anon`/`authenticated` grants. Every read and write is a `SECURITY DEFINER` RPC that checks membership first in the ordered migration files under `supabase/migrations/`.
-- `expense_versions` (one row per edit, with `payload` and `change_summary`) and `settlements` are the only financial facts. `group_balances` is a projection: one row per `(group, kind, participant)` with a signed `net_cents` (positive = the participant is owed). Guests are participants with `kind = 'guest'` and can carry a balance until claimed.
-- `group_balances` is never written directly. Every mutating ledger RPC calls `recompute_group_balances(group)` inside the same transaction, recomputing the projection from the facts.
-- Transfers are minimized at read time: `group_transfers(group)` in SQL and `transfersFromBalances` in TypeScript implement the same greedy two-pointer over the balances (parity-tested over 200 random ledgers). Never store transfer rows or a minimized graph.
-- Expense lifecycle is `active` ⇄ `deleted` (soft delete + version history). There is no draft state. Assignment rooms are drafts that live before the ledger in their own tables (`assignment_rooms` and children), never touch `group_balances`, and become an expense only through `finalize_assignment_room`. Optimistic concurrency: mutations send `expected_version_no` and the RPC rejects a mismatch with `stale_version`.
+- `ledger_expense_versions` (one row per edit: `money_ct`, `content_ct`, and `room_bill_ct` ciphertexts, author signature, hash chain) and `ledger_settlements` (appends plus signed voids) are the only financial facts, next to `ledger_membership_facts` and `ledger_guests`. Money exists only inside the ciphertext; the server validates ownership, epoch, sequence and sizes, never amounts.
+- There is no server balance table. Each device verifies signatures and folds the fact stream (`src/lib/ledger/facts/fold.ts`) into its own per-viewer projection; guests carry a balance until claimed through the ledger guest-claim RPCs, and departed members stay frozen in the fold.
+- Transfers are minimized at read time on the device: `transfersFromBalances` (`src/lib/ledger/transfers.ts`) runs the greedy two-pointer over the folded balances. Never store transfer rows or a minimized graph.
+- Expense lifecycle is `active` ⇄ `deleted` (soft delete + append-only versions). There is no draft state. Assignment rooms are drafts outside the money envelope in their own tables (`assignment_rooms` and children); `finalize_assignment_room` appends the version 1 the host sealed on its device. Optimistic concurrency: appends send `expected_version_no` and the RPC rejects a mismatch with `stale_version`.
 - The client is local-first: screens read the Zustand store (`src/stores/app-store.ts`, persisted to IndexedDB via `src/lib/idb-storage.ts`) and never query Supabase. All network lives in `src/lib/sync/`. Mutations patch the store optimistically, roll back per entry on failure, and reconcile with `refreshGroup`.
 - Realtime is broadcast-only: RPCs `realtime.send` to private `group:<id>` / `chat:<id>` topics authorized by a policy on `realtime.messages`. No tables in the publication.
 - Migrations are the database source of truth. Add a new timestamped file under `supabase/migrations/`, write complete definitions, and replay the committed history with `supabase db reset --local`. Never edit, rename, or delete a migration that has landed on `main` or was applied to a shared database. The reset manifest and epoch verifier authorize the reviewed initial sequence replacement; CI checks fresh replay, trusted-epoch equality, generated types, integration behavior, and database security invariants.
-- The per-expense cap is `MAX_EXPENSE_CENTS = 99_999_999` cents (`src/lib/expense-money.ts` is the sole owner of this cap and the fee formula). Service fee is integer basis points, computed as nonnegative half-up rounding of `subtotal * basisPoints / 10_000`, identically in TypeScript and SQL. Persisted item/share/payer/fee equality is exact — never a tolerance, a client-side re-derivation the RPC then overwrites, or a second rounding convention.
+- The per-expense cap is `MAX_EXPENSE_CENTS = 99_999_999` cents (`src/lib/expense-money.ts` is the sole owner of this cap and the fee formula). Service fee is integer basis points, computed as nonnegative half-up rounding of `subtotal * basisPoints / 10_000`, enforced on the device before the version is sealed — the server never re-derives money. Item/share/payer/fee equality is exact — never a tolerance or a second rounding convention.
 - Migration changes with semantic logic must be covered by integration tests (see Tests).
 
 The remote Supabase instance has meaningful network latency (~1-5s per round trip from Brazil). Every unnecessary query is felt by the user. These rules are non-negotiable.

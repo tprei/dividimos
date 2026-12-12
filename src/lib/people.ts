@@ -121,7 +121,7 @@ export function sentenceStart(label: string): string {
   return firstGrapheme.toLocaleUpperCase("pt-BR") + label.slice(firstGrapheme.length);
 }
 
-const DELETED_TOMBSTONE_NAME = "Conta excluída";
+export const DELETED_TOMBSTONE_NAME = "Conta excluída";
 
 function disambiguateCollidingFullNames(colliding: readonly PersonRef[]): Map<string, string> {
   const assigned = new Map<string, string>();

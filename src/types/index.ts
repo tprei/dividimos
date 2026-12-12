@@ -19,8 +19,6 @@ export interface User {
   handle: string;
   name: string;
   avatarUrl?: string | null;
-  pixKeyType?: PixKeyType | null;
-  pixKeyHint?: string | null;
   notificationPreferences?: NotificationPreferences | null;
   onboarded: boolean;
   createdAt: string;

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import toast from "react-hot-toast";
 import { CounterpartyDialog } from "./counterparty-dialog";
@@ -38,8 +38,6 @@ const me: Me = {
   avatarUrl: null,
   isBot: false,
   email: "alice@example.com",
-  pixKeyType: null,
-  pixKeyHint: null,
   onboarded: true,
   notificationPreferences: {},
 };
@@ -58,6 +56,7 @@ function snapshot(): GroupSnapshot {
       ledgerVersion: 1,
       createdAt: "2026-01-01T00:00:00Z",
     },
+    dmState: "normal",
     dmCounterparty: null,
     members: [
       { groupId: "g1", userId: me.id, status: "accepted", invitedBy: null, acceptedAt: null, user: me },
@@ -74,6 +73,7 @@ function snapshot(): GroupSnapshot {
     lastActivityAt: "2026-09-01T00:00:00Z",
     pairwiseEdges: [],
     archivedAt: null,
+    formerGuests: [],
     formerMembers: [],
     financialHistorySharedAt: null,
   };
@@ -87,6 +87,7 @@ function expenseDetail(): ExpenseDetail {
       creatorId: me.id,
       status: "active",
       currentVersionNo: 1,
+      lastRecordedVersionNo: 1,
       occurredOn: "2026-09-01",
       createdAt: "2026-09-01T12:00:00Z",
       deletedAt: null,
@@ -156,25 +157,27 @@ function renderDialog(row: DebtRow, nudgeState: "idle" | "sending" | "sent" = "i
     onClose: vi.fn(),
     onPay: vi.fn(),
     onCollect: vi.fn(),
+    onReceiveGuest: vi.fn(),
     onNudge: vi.fn(),
   };
-  // A real mounted trigger: the popover positions against the row button
-  // exactly as the dashboard list does.
-  const anchor = document.createElement("button");
-  anchor.textContent = "trigger";
-  document.body.appendChild(anchor);
-  render(
-    <CounterpartyDialog
-      row={row}
-      meId={me.id}
-      open
-      anchor={anchor}
-      onClose={handlers.onClose}
-      onPay={handlers.onPay}
-      onCollect={handlers.onCollect}
-      onNudge={handlers.onNudge}
-      nudgeState={nudgeState}
-    />,
+  const { getByRole, rerender } = render(<><button type="button">trigger</button></>);
+  const anchor = getByRole("button", { name: "trigger" });
+  rerender(
+    <>
+      <button type="button">trigger</button>
+      <CounterpartyDialog
+        row={row}
+        meId={me.id}
+        open
+        anchor={anchor}
+        onClose={handlers.onClose}
+        onPay={handlers.onPay}
+        onCollect={handlers.onCollect}
+        onReceiveGuest={handlers.onReceiveGuest}
+        onNudge={handlers.onNudge}
+        nudgeState={nudgeState}
+      />
+    </>,
   );
   return { user, anchor, ...handlers };
 }
@@ -187,6 +190,7 @@ describe("CounterpartyDialog", () => {
     useAppStore.setState({
       me,
       groups: { g1: snapshot() },
+      ledgerRead: { g1: { kind: "ready", lastSeq: 1 } },
       expenseDetails: { "exp-1": expenseDetail() },
     });
     vi.mocked(refreshExpense).mockResolvedValue(undefined);
@@ -210,19 +214,60 @@ describe("CounterpartyDialog", () => {
     expect(inviteProps.current?.expenseId).toBe("exp-1");
   });
 
-  it("does not expose an invite action for a registered counterparty", () => {
+  it("only offers a receipt while the guest has a live positive edge to me", async () => {
+    const { user, onClose, onReceiveGuest } = renderDialog(guestRow);
+    expect(screen.queryByRole("button", { name: "Recebi do convidado" })).not.toBeInTheDocument();
+
+    act(() => {
+      useAppStore.setState({
+        groups: { g1: {
+          ...snapshot(),
+          balances: [
+            { kind: "guest", participantId: guestRow.counterpartyId, netCents: -302 },
+            { kind: "user", participantId: me.id, netCents: 302 },
+          ],
+        } },
+      });
+    });
+    await user.click(await screen.findByRole("button", { name: "Recebi do convidado" }));
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(onReceiveGuest).toHaveBeenCalledExactlyOnceWith();
+  });
+
+  it("withdraws the receipt offer when the money read goes stale", async () => {
+    renderDialog(guestRow);
+    act(() => {
+      useAppStore.setState({
+        groups: { g1: {
+          ...snapshot(),
+          balances: [
+            { kind: "guest", participantId: guestRow.counterpartyId, netCents: -302 },
+            { kind: "user", participantId: me.id, netCents: 302 },
+          ],
+        } },
+      });
+    });
+    expect(await screen.findByRole("button", { name: "Recebi do convidado" })).toBeInTheDocument();
+
+    act(() => {
+      useAppStore.setState({ ledgerRead: { g1: { kind: "stale", lastSeq: 1 } } });
+    });
+    expect(screen.queryByRole("button", { name: "Recebi do convidado" })).not.toBeInTheDocument();
+  });
+
+  it("does not expose an invite action for a registered counterparty", async () => {
     renderDialog(userRow);
 
     expect(screen.queryByRole("button", { name: "Convidar" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Cobrar via Pix" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Cobrar via Pix" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Lembrar" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Abrir conversa" })).toBeInTheDocument();
   });
 
-  it("reports a reminder that already went out instead of inviting a retry", () => {
+  it("reports a reminder that already went out instead of inviting a retry", async () => {
     renderDialog(userRow, "sent");
 
-    const remind = screen.getByRole("button", { name: "Lembrete enviado" });
+    const remind = await screen.findByRole("button", { name: "Lembrete enviado" });
     expect(remind).toBeDisabled();
     expect(screen.queryByRole("button", { name: "Lembrar" })).not.toBeInTheDocument();
   });
@@ -231,7 +276,7 @@ describe("CounterpartyDialog", () => {
     const row = { ...userRow, direction: "owes" as const };
     const { user, onClose, onPay } = renderDialog(row);
 
-    await user.click(screen.getByRole("button", { name: "Pagar via Pix" }));
+    await user.click(await screen.findByRole("button", { name: "Pagar via Pix" }));
 
     expect(onPay).toHaveBeenCalledWith(row);
     expect(onClose).toHaveBeenCalled();
@@ -243,6 +288,7 @@ describe("CounterpartyDialog", () => {
   it("an outside dismiss tap closes the surface without firing row actions", async () => {
     const { user, onClose, onPay, onCollect, onNudge } = renderDialog(userRow);
 
+    await screen.findByRole("button", { name: "Cobrar via Pix" });
     const backdrop = document.querySelector('[data-slot="popover-backdrop"]');
     expect(backdrop).not.toBeNull();
     await user.click(backdrop as HTMLElement);
@@ -257,7 +303,7 @@ describe("CounterpartyDialog", () => {
     vi.mocked(refreshExpense).mockRejectedValueOnce(new LedgerError("network"));
     const { user } = renderDialog(guestRow);
 
-    await user.click(screen.getByRole("button", { name: "Convidar" }));
+    await user.click(await screen.findByRole("button", { name: "Convidar" }));
 
     await waitFor(() => expect(toast.error).toHaveBeenCalled());
     expect(inviteProps.current).toBeNull();

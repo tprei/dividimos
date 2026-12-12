@@ -1,8 +1,8 @@
 "use client";
 
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { Check, Copy, Loader2, QrCode, Share2, Zap } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Check, CircleAlert, Copy, Loader2, QrCode, RefreshCw, Share2, Zap } from "lucide-react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import toast from "react-hot-toast";
 import { Button } from "@/components/ui/button";
 import { CurrencyInput } from "@/components/ui/currency-input";
@@ -59,6 +59,7 @@ function chargeErrorMessage(err: unknown): string {
 }
 
 interface ChargeOperation {
+  id: string;
   generation: number;
   authGeneration: number;
   controller: AbortController;
@@ -73,6 +74,12 @@ interface ChargeOperation {
   abandoned: boolean;
 }
 
+interface FailedRecord {
+  id: string;
+  amountCents: number;
+  description: string | null;
+}
+
 interface QuickChargeModalProps {
   open: boolean;
   onClose: () => void;
@@ -81,18 +88,22 @@ interface QuickChargeModalProps {
   anchor: HTMLElement | null;
 }
 
-export function QuickChargeModal({
-  open,
+export function QuickChargeModal({ open, ...props }: QuickChargeModalProps) {
+  const failedRecordRef = useRef<FailedRecord | null>(null);
+  return open ? <OpenQuickChargeModal {...props} failedRecordRef={failedRecordRef} /> : null;
+}
+
+function OpenQuickChargeModal({
   onClose,
   onChargeConfirmed,
   anchor,
-}: QuickChargeModalProps) {
+  failedRecordRef,
+}: Omit<QuickChargeModalProps, "open"> & { failedRecordRef: RefObject<FailedRecord | null> }) {
   const abortRef = useRef<AbortController | null>(null);
   const autoCloseRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const generationRef = useRef(0);
   const operationRef = useRef<ChargeOperation | null>(null);
-  const activeRef = useRef(open);
-  activeRef.current = open;
+  const activeRef = useRef(true);
 
   const [amountCents, setAmountCents] = useState(0);
   const [description, setDescription] = useState("");
@@ -100,7 +111,7 @@ export function QuickChargeModal({
   const [copiaECola, setCopiaECola] = useState("");
   const [copied, setCopied] = useState(false);
   const [copyFailed, setCopyFailed] = useState(false);
-  const [loading, setLoading] = useState(false);
+  const [qrStage, setQrStage] = useState<"generating" | "recording" | "recordFailed" | null>(null);
   const [error, setError] = useState("");
   const [isConfirming, setIsConfirming] = useState(false);
   const [confirmedAmount, setConfirmedAmount] = useState(0);
@@ -171,40 +182,24 @@ export function QuickChargeModal({
     );
   }, []);
 
-  useEffect(() => {
-    if (open) {
-      abandonGeneration();
-      setAmountCents(0);
-      setDescription("");
-      setPhase("input");
-      setCopiaECola("");
-      setCopied(false);
-      setCopyFailed(false);
-      setError("");
-      setIsConfirming(false);
-      setConfirmedAmount(0);
-      return;
-    }
-
-    abandonGeneration();
-    if (autoCloseRef.current) {
-      clearTimeout(autoCloseRef.current);
-      autoCloseRef.current = null;
-    }
-  }, [open, abandonGeneration]);
-
-  useEffect(() => {
+  useLayoutEffect(() => {
+    activeRef.current = true;
     return () => {
+      activeRef.current = false;
       abandonGeneration();
+      if (autoCloseRef.current) {
+        clearTimeout(autoCloseRef.current);
+        autoCloseRef.current = null;
+      }
     };
   }, [abandonGeneration]);
 
   useEffect(() => {
-    if (!open || phase === "success" || (amountCents === 0 && !description)) return;
+    if (phase === "success" || (amountCents === 0 && !description)) return;
     const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); };
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, [open, phase, amountCents, description]);
+  }, [phase, amountCents, description]);
 
   const generateQr = useCallback(async () => {
     if (!activeRef.current || amountCents <= 0) return;
@@ -212,17 +207,26 @@ export function QuickChargeModal({
 
     abandonGeneration();
     setPhase("qr");
-    setLoading(true);
+    setQrStage("generating");
+    setCopiaECola("");
+    setCopied(false);
     setError("");
     setCopyFailed(false);
 
     const controller = new AbortController();
+    const operationDescription = description || null;
+    const failed = failedRecordRef.current;
+    const retry =
+      failed && failed.amountCents === amountCents && failed.description === operationDescription
+        ? failed
+        : null;
     const operation: ChargeOperation = {
+      id: retry?.id ?? crypto.randomUUID(),
       generation: ++generationRef.current,
       authGeneration: getAuthGeneration(),
       controller,
       amountCents,
-      description: description || null,
+      description: operationDescription,
       insertPromise: null,
       chargeId: null,
       cancellationPromise: null,
@@ -234,51 +238,60 @@ export function QuickChargeModal({
     operationRef.current = operation;
     abortRef.current = controller;
 
-    let copia: string | null = null;
+    let code: string;
     try {
-      const code = await generateSelfPixCode({
+      code = await generateSelfPixCode({
         amountCents,
         signal: controller.signal,
       });
-      if (!isCurrentOperation(operation)) return;
-
-      copia = code;
-      setCopiaECola(code);
     } catch (err) {
       if (err instanceof Error && err.name === "AbortError") return;
       if (!isCurrentOperation(operation)) return;
+      setQrStage(null);
       setError(chargeErrorMessage(err));
       haptics.error();
       return;
-    } finally {
-      if (isCurrentOperation(operation)) setLoading(false);
     }
 
-    if (!copia || !isCurrentOperation(operation)) return;
+    if (!isCurrentOperation(operation)) return;
+    setQrStage("recording");
+    // One in-flight attempt per id: an abandoned attempt cancels its id once it succeeds.
+    if (retry && failedRecordRef.current === retry) failedRecordRef.current = null;
 
-    const insertPromise = recordVendorCharge(
-      operation.amountCents,
-      operation.description,
-    );
+    const insertPromise = recordVendorCharge({
+      id: operation.id,
+      amountCents: operation.amountCents,
+      description: operation.description,
+    });
     operation.insertPromise = insertPromise;
     attachCancellation(operation);
 
+    let charge: VendorCharge;
     try {
-      const charge = await insertPromise;
-      operation.chargeId = charge.id;
-      if (!isCurrentOperation(operation)) {
-        if (operation.abandoned) requestCancellation(operation, charge.id);
-        return;
-      }
-      useAppStore.getState().upsertVendorCharge(charge);
+      charge = await insertPromise;
     } catch {
+      failedRecordRef.current = {
+        id: operation.id,
+        amountCents: operation.amountCents,
+        description: operation.description,
+      };
       if (!isCurrentOperation(operation)) return;
-      setError("Não foi possível registrar a cobrança. Tente novamente.");
+      setQrStage("recordFailed");
       haptics.error();
+      return;
     }
+    operation.chargeId = charge.id;
+    if (!isCurrentOperation(operation)) {
+      if (operation.abandoned) requestCancellation(operation, charge.id);
+      return;
+    }
+    useAppStore.getState().upsertVendorCharge(charge);
+    setCopiaECola(code);
+    setQrStage(null);
   }, [
     amountCents,
     description,
+    failedRecordRef,
     abandonGeneration,
     isCurrentOperation,
     attachCancellation,
@@ -327,32 +340,21 @@ export function QuickChargeModal({
   const handleConfirm = useCallback(async () => {
     if (isConfirming) return;
     const operation = operationRef.current;
-    if (!operation || !isCurrentOperation(operation) || !copiaECola) return;
+    if (!operation?.chargeId || !isCurrentOperation(operation) || !copiaECola) return;
 
     setIsConfirming(true);
     setConfirmedAmount(operation.amountCents);
     try {
-      let id = operation.chargeId;
-      if (!id && operation.insertPromise) {
-        const charge = await operation.insertPromise;
-        operation.chargeId = charge.id;
-        id = charge.id;
-      }
-
-      if (!id || !isCurrentOperation(operation)) return;
-
       operation.confirmationStarted = true;
-      const confirmed = await confirmVendorCharge(id);
+      const confirmed = await confirmVendorCharge(operation.chargeId);
       if (!isCurrentOperation(operation)) return;
       operation.confirmed = true;
       useAppStore.getState().upsertVendorCharge(confirmed);
+      onChargeConfirmed?.();
 
       haptics.success();
       setPhase("success");
-      autoCloseRef.current = setTimeout(() => {
-        closeModal();
-        onChargeConfirmed?.();
-      }, 2500);
+      autoCloseRef.current = setTimeout(closeModal, 2500);
     } catch {
       operation.confirmationStarted = false;
       if (operation.abandoned && operation.chargeId) {
@@ -377,14 +379,14 @@ export function QuickChargeModal({
     const operation = operationRef.current;
     if (operation) operation.confirmed = true;
     closeModal();
-    onChargeConfirmed?.();
-  }, [closeModal, onChargeConfirmed]);
+  }, [closeModal]);
 
   const handleBackToInput = useCallback(() => {
     if (isConfirming) return;
     abandonGeneration();
     setPhase("input");
     setCopiaECola("");
+    setQrStage(null);
     setError("");
   }, [abandonGeneration, isConfirming]);
 
@@ -398,13 +400,13 @@ export function QuickChargeModal({
     closeModal();
   }, [closeModal, handleSuccessClose, isConfirming, phase, amountCents, description]);
 
-  if (!open) return null;
-
-  const qrReady = !loading && !error && Boolean(copiaECola);
+  const isPreparingQr = qrStage === "generating" || qrStage === "recording";
+  const recordFailed = qrStage === "recordFailed";
+  const qrReady = qrStage === null && !error && Boolean(copiaECola);
 
   return (
     <Popover
-      open={open}
+      open
       dismissable={!isConfirming}
       onOpenChange={(next) => {
         if (next) return;
@@ -446,32 +448,40 @@ export function QuickChargeModal({
               variants={phaseVariants} initial="hidden" animate="visible" exit="exit"
               className="flex flex-col gap-3"
             >
-              <div className="flex gap-3">
+              <div className="flex flex-wrap gap-3">
                 <div
                   className={cn(
-                    "flex size-[156px] shrink-0 items-center justify-center overflow-hidden rounded-xl border border-border",
+                    "flex aspect-square w-[156px] max-w-full shrink-0 items-center justify-center self-start overflow-hidden rounded-xl border border-border",
                     qrReady ? "bg-paper p-1" : "bg-muted/40 p-3",
                   )}
                 >
-                  {loading && (
-                    <div role="status" aria-label="Gerando código Pix">
-                      <Loader2 className="size-6 animate-spin text-muted-foreground" aria-hidden="true" />
-                    </div>
-                  )}
-                  {!loading && error && (
-                    <p role="alert" className="text-center text-sm text-destructive-text">{error}</p>
-                  )}
-                  {qrReady && (
+                  {qrReady ? (
                     <QrCanvas
                       value={copiaECola}
                       label={`QR Pix de ${formatBRL(amountCents)}`}
                       options={CHARGE_QR_OPTIONS}
-                      className="size-full animate-in duration-200 fade-in-0 motion-safe:zoom-in-95"
+                      className="size-full motion-safe:animate-in motion-safe:duration-200 motion-safe:fade-in-0 motion-safe:zoom-in-95"
                     />
-                  )}
+                  ) : isPreparingQr ? (
+                    <div role="status" className="flex flex-col items-center gap-2 text-center text-sm text-muted-foreground">
+                      <Loader2 className="size-6 motion-safe:animate-spin" aria-hidden="true" />
+                      {qrStage === "recording" ? (
+                        <span className="text-balance">Registrando cobrança…</span>
+                      ) : (
+                        <span className="sr-only">Gerando código Pix</span>
+                      )}
+                    </div>
+                  ) : recordFailed ? (
+                    <div role="alert" className="flex flex-col items-center gap-2 text-center">
+                      <CircleAlert className="size-5 text-destructive-text" aria-hidden="true" />
+                      <p className="text-base/5 font-semibold text-balance">Não deu para registrar a cobrança.</p>
+                    </div>
+                  ) : error ? (
+                    <p role="alert" className="text-center text-sm text-destructive-text">{error}</p>
+                  ) : null}
                 </div>
 
-                <div className="flex min-w-0 flex-1 flex-col">
+                <div className="flex min-w-[min(100%,8.5rem)] flex-1 flex-col">
                   <PopoverTitle className="flex items-center gap-1 text-xs font-semibold text-muted-foreground">
                     <QrCode className="size-3.5 text-primary-text" aria-hidden="true" />
                     Cobrar via Pix
@@ -479,7 +489,7 @@ export function QuickChargeModal({
                   <Money
                     cents={amountCents}
                     size="lg"
-                    tone="positive"
+                    tone={recordFailed ? "neutral" : "positive"}
                     className="mt-0.5 block leading-tight whitespace-normal"
                   />
                   {description && (
@@ -530,7 +540,7 @@ export function QuickChargeModal({
                 />
               )}
 
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 <Button
                   variant="ghost"
                   size="lg"
@@ -542,13 +552,19 @@ export function QuickChargeModal({
                 </Button>
                 <Button
                   size="lg"
-                  onClick={handleConfirm}
-                  disabled={!copiaECola || isConfirming}
-                  className="flex-1"
+                  onClick={recordFailed ? generateQr : handleConfirm}
+                  disabled={!recordFailed && (!copiaECola || isConfirming)}
+                  focusableWhenDisabled={isPreparingQr}
+                  className="flex-1 aria-disabled:bg-muted aria-disabled:text-muted-foreground"
                 >
-                  {isConfirming ? (
+                  {recordFailed ? (
                     <>
-                      <Loader2 className="animate-spin" aria-hidden="true" />
+                      <RefreshCw aria-hidden="true" />
+                      Tentar de novo
+                    </>
+                  ) : isConfirming ? (
+                    <>
+                      <Loader2 className="motion-safe:animate-spin" aria-hidden="true" />
                       Registrando...
                     </>
                   ) : (

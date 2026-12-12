@@ -48,7 +48,7 @@ export function RoomBreakdown({
   if (payerIndexes.length > 1) shareDetails.push({ label: "Quem pagou", value: `${payerIndexes.length} pessoas` });
   else if (payerIndexes.length === 1) {
     const payer = bill.participants.find((person) => person.participantIndex === payerIndexes[0]);
-    shareDetails.push({ label: "Quem pagou", value: payerIndexes[0] === selfIndex ? "Você" : (payer?.displayName ?? "—") });
+    shareDetails.push({ label: "Quem pagou", value: payerIndexes[0] === selfIndex ? "Você" : (payer ? payer.displayName : "—") });
   }
 
   return (

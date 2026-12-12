@@ -12,6 +12,7 @@ function makeDetail(overrides: Partial<ExpenseDetail["current"]> = {}): ExpenseD
       creatorId: "u1",
       status: "active",
       currentVersionNo: 2,
+      lastRecordedVersionNo: 2,
       occurredOn: "2026-09-17",
       createdAt: "2026-09-17T12:00:00Z",
       deletedAt: null,

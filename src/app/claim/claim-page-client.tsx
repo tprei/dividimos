@@ -9,181 +9,65 @@ import {
   UserCheck,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { AmountHeroCard } from "@/components/shared/amount-hero-card";
-import { CLAIM_TOKEN_RE } from "@/lib/claim-qr";
-import { createClient } from "@/lib/supabase/client";
+import { useLinkRecipient } from "@/hooks/use-link-recipient";
 import { claimGuest } from "@/lib/sync/mutations-group";
-import { refreshGroup } from "@/lib/sync/refresh";
 import { ledgerErrorMessage } from "@/lib/sync/errors";
-import { previewGuestClaim, type ClaimPreview } from "./claim-preview-actions";
+import { claimFragment } from "@/lib/claim-qr";
+import { previewGuestClaim, type GuestClaimPreviewOutcome } from "@/lib/sync/encrypted-guest-claims";
 import { GuestAvatar } from "@/components/shared/guest-avatar";
 import { haptics } from "@/hooks/use-haptics";
 
-const HANDOFF_KEY = "dividimos.claim.handoff";
-const HANDOFF_MAX_AGE_MS = 30 * 60 * 1000;
-
-
-interface ClaimState {
-  token: string | null;
-  preview: ClaimPreview | null;
-}
-
-/** Read the fragment credential, then strip it from the URL unconditionally. */
-function consumeHash(): { token: string | null; hadHash: boolean } {
-  const rawHash = window.location.hash;
-  const fragment = rawHash.startsWith("#") ? rawHash.slice(1) : rawHash;
-  history.replaceState(null, "", "/claim");
-  return {
-    token: CLAIM_TOKEN_RE.test(fragment) ? fragment : null,
-    hadHash: rawHash !== "",
-  };
-}
-
-/**
- * One-shot auth handoff. Reads and deletes the credential stashed before the
- * redirect to /auth. Fail closed on any storage error, wrong version, bad
- * JSON, non-credential token, or expiry.
- */
-function consumeHandoff(): string | null {
-  let raw: string | null;
-  try {
-    raw = sessionStorage.getItem(HANDOFF_KEY);
-    sessionStorage.removeItem(HANDOFF_KEY);
-  } catch {
-    return null;
-  }
-  if (!raw) return null;
-  let parsed: { version?: unknown; token?: unknown; storedAt?: unknown };
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    return null;
-  }
-  if (parsed.version !== 1) return null;
-  if (typeof parsed.token !== "string" || !CLAIM_TOKEN_RE.test(parsed.token)) {
-    return null;
-  }
-  if (typeof parsed.storedAt !== "number") return null;
-  if (Date.now() - parsed.storedAt > HANDOFF_MAX_AGE_MS) return null;
-  return parsed.token;
-}
-
 export function ClaimPageClient() {
   const router = useRouter();
-  const epochRef = useRef(0);
-  const [state, setState] = useState<ClaimState>({ token: null, preview: null });
-  const [claiming, setClaiming] = useState(false);
-  const [claimError, setClaimError] = useState<string | null>(null);
-  const [handoffFailed, setHandoffFailed] = useState(false);
+  const { view, matches, verify, signIn } = useLinkRecipient({ kind: "claim" });
+  const [attempt, setAttempt] = useState(0);
+  const [result, setResult] = useState<{ id: number; attempt: number; preview: GuestClaimPreviewOutcome } | null>(null);
+  const [action, setAction] = useState<{ id: number; claiming?: boolean; error?: string } | null>(null);
 
-  const capture = useCallback((nextToken: string | null) => {
-    epochRef.current += 1;
-    const capturedEpoch = epochRef.current;
-    if (!nextToken) {
-      setState({ token: null, preview: { kind: "not_found" } });
-      return;
-    }
-    setState({ token: nextToken, preview: null });
-    void (async () => {
-      const preview = await previewGuestClaim(nextToken);
-      // Commit only if no newer capture superseded this one.
-      if (capturedEpoch !== epochRef.current) return;
-      setState((prev) =>
-        prev.token === nextToken ? { token: nextToken, preview } : prev,
-      );
-    })();
-  }, []);
+  const recipient = view === "reopen" ? null : view;
+  const credential = recipient?.link?.kind === "claim" ? recipient.link.credential : null;
+  const preview: GuestClaimPreviewOutcome | null = recipient === null ? null : credential === null ? { kind: "not_found" }
+    : result?.id === recipient.id && result.attempt === attempt ? result.preview : null;
+  const { claiming, error: claimError } = action && action.id === recipient?.id ? action : {};
 
   useEffect(() => {
-    const handleLocation = () => {
-      const { token, hadHash } = consumeHash();
-      if (token) {
-        capture(token);
-        return;
-      }
-      // No valid credential in the fragment. A fragment-less load may be a
-      // return from /auth via the one-shot handoff.
-      if (!hadHash) {
-        capture(consumeHandoff());
-        return;
-      }
-      capture(null);
-    };
+    if (!recipient || !credential) return;
+    let active = true;
+    void previewGuestClaim(claimFragment(credential)).catch((): GuestClaimPreviewOutcome => ({ kind: "unavailable" })).then((preview) => {
+      if (active && matches(recipient)) setResult({ id: recipient.id, attempt, preview });
+    });
+    return () => { active = false; };
+  }, [recipient, credential, matches, attempt]);
 
-    handleLocation();
-    window.addEventListener("hashchange", handleLocation);
-    window.addEventListener("popstate", handleLocation);
-    return () => {
-      window.removeEventListener("hashchange", handleLocation);
-      window.removeEventListener("popstate", handleLocation);
-    };
-  }, [capture]);
+  const handleSignIn = async () => {
+    if (!recipient || !credential) return;
+    await signIn(recipient, (path) => router.replace(path));
+  };
 
-  // Reset transient UI whenever the captured credential changes.
-  const [prevToken, setPrevToken] = useState(state.token);
-  if (state.token !== prevToken) {
-    setPrevToken(state.token);
-    setHandoffFailed(false);
-    setClaimError(null);
-  }
-
-  const handleSignIn = useCallback(() => {
-    if (!state.token) return;
-    let ok = false;
+  const handleClaim = async () => {
+    if (!recipient || !credential || preview?.kind !== "ready" || recipient.userId === null
+        || !(await verify(recipient)) || !matches(recipient)) return;
+    setAction({ id: recipient.id, claiming: true });
     try {
-      const payload = JSON.stringify({
-        version: 1,
-        token: state.token,
-        storedAt: Date.now(),
-      });
-      sessionStorage.setItem(HANDOFF_KEY, payload);
-      ok = sessionStorage.getItem(HANDOFF_KEY) === payload;
-    } catch {
-      ok = false;
-    }
-    if (!ok) {
-      setHandoffFailed(true);
-      return;
-    }
-    router.replace("/auth?next=/claim");
-  }, [router, state.token]);
-
-  const handleClaim = useCallback(async () => {
-    if (state.preview?.kind !== "ready" || !state.token) return;
-    const token = state.token;
-
-    const supabase = createClient();
-    const { data: claimsData } = await supabase.auth.getClaims();
-    if (!claimsData?.claims?.sub) {
-      handleSignIn();
-      return;
-    }
-
-    setClaiming(true);
-    setClaimError(null);
-
-    try {
-      const ack = await claimGuest(token);
+      const ack = await claimGuest(credential);
+      if (!(await verify(recipient)) || !matches(recipient)) return;
       haptics.success();
-      await refreshGroup(ack.groupId);
-      setState((prev) => ({ token: null, preview: prev.preview }));
       router.replace(`/app/bill/${ack.expenseId}`);
     } catch (err) {
+      if (!(await verify(recipient)) || !matches(recipient)) return;
       haptics.error();
-      setClaimError(ledgerErrorMessage(err));
-      setClaiming(false);
+      setAction({ id: recipient.id, error: ledgerErrorMessage(err) });
     }
-  }, [handleSignIn, router, state.preview, state.token]);
-
-  const retryPreview = useCallback(() => capture(state.token), [capture, state.token]);
-
-  const { preview } = state;
+  };
 
   return (
-    <div className="mx-auto flex min-h-[80vh] max-w-lg flex-col justify-center px-4 py-6">
-      {preview === null ? (
+    <div className="mx-auto flex min-h-[80svh] max-w-lg flex-col justify-center px-4 py-6">
+      {view === "reopen" ? (
+        <p role="alert" className="text-center text-sm text-destructive-text">Reabra o link do convite.</p>
+      ) : preview === null ? (
         <div className="flex flex-col items-center text-center">
           <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
           <p className="mt-3 text-sm text-muted-foreground">
@@ -209,31 +93,19 @@ export function ClaimPageClient() {
           <p className="mt-2 text-sm text-muted-foreground">
             Tente de novo em alguns instantes.
           </p>
-          <Button className="mt-5 w-full" size="lg" onClick={retryPreview}>
+          <Button className="mt-5 w-full" size="lg" onClick={() => setAttempt((count) => count + 1)}>
             Tentar de novo
           </Button>
         </div>
-      ) : preview.kind === "sign_in_required" ? (
+      ) : preview.kind === "invalid_link" ? (
         <div className="flex flex-col items-center rounded-2xl border bg-card p-8 text-center">
-          <div className="flex h-12 w-12 items-center justify-center rounded-full bg-primary/10">
-            <LogIn className="h-6 w-6 text-primary-text" />
+          <div className="flex h-12 w-12 items-center justify-center rounded-full bg-muted">
+            <AlertCircle className="h-6 w-6 text-muted-foreground" />
           </div>
-          <h1 className="mt-4 text-lg font-bold">Entre para confirmar</h1>
+          <h1 className="mt-4 text-lg font-bold">Convite inválido</h1>
           <p className="mt-2 text-sm text-muted-foreground">
-            {handoffFailed
-              ? "Não foi possível continuar. Reabra o link do convite."
-              : "Você precisa entrar na sua conta para participar desta conta."}
+            Esse link está incompleto. Peça o link completo a quem te convidou.
           </p>
-          {!handoffFailed && (
-            <Button
-              className="mt-5 w-full gap-2"
-              size="lg"
-              onClick={handleSignIn}
-            >
-              <LogIn className="h-4 w-4" />
-              Entrar
-            </Button>
-          )}
         </div>
       ) : preview.kind === "already_claimed" ? (
         <div className="flex flex-col items-center rounded-2xl border bg-card p-8 text-center">
@@ -257,8 +129,10 @@ export function ClaimPageClient() {
             <div className="flex min-w-0 items-center gap-3">
               <GuestAvatar id={preview.guestId} name={preview.displayName} />
               <div className="min-w-0">
-                <h1 className="break-words text-xl font-bold">{preview.displayName}</h1>
-                <p className="truncate text-sm text-muted-foreground" title={preview.groupName}>{preview.groupName}</p>
+                <h1 dir="auto" className="text-xl font-bold wrap-anywhere">{preview.displayName}</h1>
+                {preview.groupName && (
+                  <p dir="auto" className="text-sm text-muted-foreground wrap-anywhere">{preview.groupName}</p>
+                )}
               </div>
             </div>
             <p className="mt-4 text-base text-muted-foreground">Essa parte da conta vai ficar no seu perfil.</p>
@@ -268,15 +142,17 @@ export function ClaimPageClient() {
             <Button
               className="w-full gap-2"
               size="lg"
-              onClick={handleClaim}
+              onClick={recipient?.userId === null ? handleSignIn : handleClaim}
               disabled={claiming}
             >
               {claiming ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
+              ) : recipient?.userId === null ? (
+                <LogIn className="h-4 w-4" />
               ) : (
                 <UserCheck className="h-4 w-4" />
               )}
-              {claiming ? "Confirmando…" : "Confirmar participação"}
+              {recipient?.userId === null ? "Entrar" : claiming ? "Confirmando…" : "Confirmar participação"}
             </Button>
             {claimError && (
               <p role="alert" className="text-center text-sm text-destructive-text">{claimError}</p>

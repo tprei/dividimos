@@ -4,8 +4,7 @@ import { Scenery } from "@/components/scenery/scenery";
 import { resolveAuthProfile } from "@/lib/auth";
 import { safeRedirect } from "@/lib/safe-redirect";
 import { createClient } from "@/lib/supabase/server";
-import OnboardForm from "./onboard-form";
-import { completeOnboarding } from "./actions";
+import { OnboardVaultForm } from "./onboard-form-vault";
 import { buttonVariants } from "@/components/ui/button-variants";
 
 type OnboardSearchParams = Promise<{ next?: string | string[] }>;
@@ -67,15 +66,10 @@ export default async function OnboardPage({
   if (me.id !== userResult.data.user.id) return retryPage(destination);
   if (me.onboarded) redirect(destination);
 
-  async function submitOnboarding(formData: FormData) {
-    "use server";
-    return completeOnboarding(me.id, destination, formData);
-  }
-
   return (
     <>
       <Scenery variant="onboard" className="-z-10" />
-      <OnboardForm me={me} action={submitOnboarding} next={destination} />
+      <OnboardVaultForm me={me} next={destination} />
     </>
   );
 }

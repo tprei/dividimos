@@ -1,7 +1,6 @@
 "use client";
 
 import { Check, Send, X } from "lucide-react";
-import toast from "react-hot-toast";
 import { Button } from "@/components/ui/button";
 import { UserAvatar } from "@/components/shared/user-avatar";
 import { haptics } from "@/hooks/use-haptics";
@@ -14,11 +13,13 @@ export interface InviteContact {
 
 interface InviteContactsListProps {
   contacts: InviteContact[];
-  onSend: (phone: string) => boolean;
+  sendLabel: "Enviar" | "Compartilhar";
+  onSend: (phone: string) => void;
+  onSendAll?: () => void;
   onRemove: (phone: string) => void;
 }
 
-export function InviteContactsList({ contacts, onSend, onRemove }: InviteContactsListProps) {
+export function InviteContactsList({ contacts, sendLabel, onSend, onSendAll, onRemove }: InviteContactsListProps) {
   if (contacts.length === 0) return null;
 
   const unsent = contacts.filter((c) => !c.sent);
@@ -64,7 +65,7 @@ export function InviteContactsList({ contacts, onSend, onRemove }: InviteContact
                   onClick={() => { haptics.tap(); onSend(contact.phone); }}
                 >
                   <Send className="h-3 w-3" />
-                  Enviar
+                  {sendLabel}
                 </Button>
               </div>
             )}
@@ -72,19 +73,10 @@ export function InviteContactsList({ contacts, onSend, onRemove }: InviteContact
         ))}
       </div>
 
-      {unsent.length > 1 && (
+      {onSendAll && unsent.length > 1 && (
         <Button
           className="mt-2 w-full gap-2 bg-[#25D366] text-[#082b15] hover:bg-[#1da851]"
-          onClick={() => {
-            let opened = 0;
-            for (const c of unsent) {
-              if (onSend(c.phone)) opened += 1;
-            }
-            // Blocked contacts already get a toast from onSend.
-            if (opened === unsent.length) {
-              toast.success(`Abrindo WhatsApp para ${opened} contatos`);
-            }
-          }}
+          onClick={onSendAll}
         >
           <Send className="h-4 w-4" />
           Enviar para todos ({unsent.length})

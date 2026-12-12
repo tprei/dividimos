@@ -262,6 +262,31 @@ describe("QuickChargeSheet", () => {
 
       expect(screen.queryByTestId("quick-charge-error")).not.toBeInTheDocument();
     });
+
+    it("locks the charge and keeps confirm enabled while the outcome is unknown", () => {
+      renderSheet({
+        status: "unknown",
+        frozen: {
+          title: "Uber",
+          amountCents: 2500,
+          expenseType: "single_amount",
+          splitType: "equal",
+          allocations: [],
+          items: [],
+          participants: [],
+          payerHandle: "SELF",
+          merchantName: null,
+          confidence: "high",
+        },
+      });
+
+      expect(screen.getByTestId("quick-charge-unknown")).toHaveTextContent(
+        "Não sabemos se foi salvo",
+      );
+      expect(screen.getByTestId("quick-charge-amount")).toBeDisabled();
+      expect(screen.getByTestId("quick-charge-edit")).toBeDisabled();
+      expect(screen.getByTestId("quick-charge-confirm")).toBeEnabled();
+    });
   });
 
   it("accumulates quick add amounts", async () => {

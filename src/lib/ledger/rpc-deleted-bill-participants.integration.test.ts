@@ -1,165 +1,148 @@
-import { describe, it, expect } from "vitest";
-import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Database } from "@/types/database";
-import type { ExpenseDetail } from "@/types/ledger";
+import { describe, expect, it } from "vitest";
+import { decodeLedgerExpenseContext } from "@/lib/sync/ledger-wire";
+import type { AppendNewExpenseInput } from "@/lib/sync/ledger-write-inputs";
+import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
+import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
+import type { ActorProjection } from "@/test/e2ee-actor-projection";
 import {
+  createE2eeActor,
   createTestUsers,
-  createGroupWithMembers,
-  createExpense,
   equalSplitPayload,
-  authenticateAs,
-  getBalances,
   expectRpcError,
+  rpcDecoded,
 } from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
-import { assertLedgerInvariantsAfterEach } from "@/test/ledger-invariants";
+import type { ExpenseHeader, ExpensePayload } from "@/types/ledger";
 
-assertLedgerInvariantsAfterEach();
-
-interface ExpenseContext {
-  detail: ExpenseDetail;
-  assignmentRoom: unknown;
+function expenseHeader(title: string, totalCents: number): ExpenseHeader {
+  return {
+    occurredOn: "2026-11-26",
+    title,
+    merchantName: null,
+    expenseType: "single_amount",
+    totalCents,
+    serviceFeeBasisPoints: 0,
+    fixedFeeCents: 0,
+  };
 }
 
-type ParticipantProjection = Array<{
-  participantIndex: number;
-  kind: string;
-  shareCents: number;
-  paidCents: number;
-  userId: string | null;
-}>;
-
-function projectParticipants(detail: ExpenseDetail): ParticipantProjection {
-  return detail.participants.map((participant) => ({
-    participantIndex: participant.participantIndex,
-    kind: participant.kind,
-    shareCents: participant.shareCents,
-    paidCents: participant.paidCents,
-    userId: participant.user?.id ?? null,
-  }));
+function newExpense(
+  groupId: string,
+  expenseId: string,
+  header: ExpenseHeader,
+  payload: ExpensePayload,
+): AppendNewExpenseInput {
+  return { groupId, expenseId, clientId: crypto.randomUUID(), assignmentRoomId: null, receiptAccessKey: null, header, payload };
 }
 
-async function rpc<T>(
-  client: SupabaseClient<Database>,
-  name: keyof Database["public"]["Functions"],
-  args: Record<string, unknown>,
-): Promise<T> {
-  const { data, error } = await client.rpc(name, args as never);
-  if (error) {
-    throw new Error(error.message);
-  }
-  return data as T;
+function expenseRow(projection: ActorProjection, expenseId: string) {
+  const row = projection.expenses.find((expense) => expense.expenseId === expenseId);
+  if (row === undefined) throw new Error(`expense ${expenseId} is missing from the projection`);
+  return row;
 }
 
 describe.skipIf(!isIntegrationTestReady)("participants of deleted bills", () => {
   it("keeps every participant with pre-delete shares visible after delete and restores unchanged", async () => {
     const [alice, bob] = await createTestUsers(2);
-    const groupId = await createGroupWithMembers(alice, [bob], "Conta apagada");
-    const created = await createExpense(alice, {
-      groupId,
-      title: "Churrasco",
-      totalCents: 9000,
-      payload: {
-        items: [],
-        participants: [
-          { kind: "user", userId: alice.id },
-          { kind: "user", userId: bob.id },
-          { kind: "guest", guestId: null, displayName: "Convidado 1" },
-        ],
-        shares: [3000, 3000, 3000],
-        payers: [{ participantIndex: 0, amountCents: 9000 }],
-        itemAssignments: null,
-      },
-    });
+    const [aliceActor, bobActor] = await Promise.all([createE2eeActor(alice), createE2eeActor(bob)]);
+    const groupId = await createKeyedGroup({ owner: alice, accepted: [bob] });
+    const expenseId = crypto.randomUUID();
+    const guestId = crypto.randomUUID();
+    await aliceActor.createExpense(newExpense(groupId, expenseId, expenseHeader("Churrasco", 9000), {
+      items: [],
+      participants: [
+        { kind: "user", userId: alice.id },
+        { kind: "user", userId: bob.id },
+        { kind: "guest", guestId, displayName: "Convidado 1" },
+      ],
+      shares: [3000, 3000, 3000],
+      payers: [{ participantIndex: 0, amountCents: 9000 }],
+      itemAssignments: null,
+    }));
+    const signedMoney = {
+      participants: [
+        { kind: "user", userId: alice.id },
+        { kind: "user", userId: bob.id },
+        { kind: "guest", guestId, displayName: "Convidado 1" },
+      ],
+      shares: [3000, 3000, 3000],
+      payers: [{ participantIndex: 0, amountCents: 9000 }],
+    };
 
-    const before = await rpc<ExpenseContext>(
-      authenticateAs(alice),
-      "get_expense_context",
-      { p_expense_id: created.expenseId },
-    );
-    expect(before.detail.expense.status).toBe("active");
-    const projected = projectParticipants(before.detail);
-    expect(projected).toEqual([
-      { participantIndex: 0, kind: "user", shareCents: 3000, paidCents: 9000, userId: alice.id },
-      { participantIndex: 1, kind: "user", shareCents: 3000, paidCents: 0, userId: bob.id },
-      { participantIndex: 2, kind: "guest", shareCents: 3000, paidCents: 0, userId: null },
+    const before = await expectActorsAgree([aliceActor, bobActor], groupId);
+    const { shares } = expenseRow(before, expenseId);
+    expect(shares).toHaveLength(3);
+    expect(shares).toEqual(expect.arrayContaining([
+      { kind: "user", id: alice.id, shareCents: 3000, paidCents: 9000 },
+      { kind: "user", id: bob.id, shareCents: 3000, paidCents: 0 },
+      { kind: "guest", id: guestId, shareCents: 3000, paidCents: 0 },
+    ]));
+    expect(expenseRow(before, expenseId).lifecycle).toBe("active");
+    expect((await aliceActor.history(expenseId)).versions[0].money).toMatchObject(signedMoney);
+
+    await aliceActor.deleteExpense({ expenseId, groupId });
+    const deleted = await expectActorsAgree([aliceActor, bobActor], groupId);
+    expect(expenseRow(deleted, expenseId)).toMatchObject({ lifecycle: "deleted", shares });
+    const bobHistory = await bobActor.history(expenseId);
+    expect(bobHistory.versions.map(({ lifecycle }) => lifecycle)).toEqual(["active", "deleted"]);
+    expect(bobHistory.versions.map(({ money }) => money)).toEqual([
+      expect.objectContaining(signedMoney),
+      expect.objectContaining(signedMoney),
     ]);
-    const guestBefore = before.detail.participants[2]?.guest;
-    if (!guestBefore) {
-      throw new Error("Guest participant missing before delete");
-    }
+    expect(bobHistory.versions[1].moneyJson).toBe(bobHistory.versions[0].moneyJson);
+    expect((await bobActor.sync(groupId)).guestClaims.get(guestId)).toBeUndefined();
+    const context = await rpcDecoded(bobActor.client, "get_ledger_expense_context", {
+      p_expense_id: expenseId,
+    }, decodeLedgerExpenseContext);
+    expect(context).toEqual({ groupId, assignmentRoom: null, claimLinks: [] });
 
-    await rpc(authenticateAs(alice), "delete_expense", { p_expense_id: created.expenseId });
-
-    const afterDeleteForMember = await rpc<ExpenseContext>(
-      authenticateAs(bob),
-      "get_expense_context",
-      { p_expense_id: created.expenseId },
-    );
-    expect(afterDeleteForMember.detail.expense.status).toBe("deleted");
-    expect(projectParticipants(afterDeleteForMember.detail)).toEqual(projected);
-    expect(afterDeleteForMember.detail.participants[2]?.guest).toEqual({
-      id: guestBefore.id,
-      displayName: "Convidado 1",
-      claimedBy: null,
-      claimLinkGeneration: 0,
-    });
-    const afterDeleteForDeleter = await rpc<ExpenseContext>(
-      authenticateAs(alice),
-      "get_expense_context",
-      { p_expense_id: created.expenseId },
-    );
-    expect(projectParticipants(afterDeleteForDeleter.detail)).toEqual(projected);
-
-    await rpc(authenticateAs(alice), "restore_expense", { p_expense_id: created.expenseId });
-
-    const afterRestore = await rpc<ExpenseContext>(
-      authenticateAs(bob),
-      "get_expense_context",
-      { p_expense_id: created.expenseId },
-    );
-    expect(afterRestore.detail.expense.status).toBe("active");
-    expect(projectParticipants(afterRestore.detail)).toEqual(projected);
+    await aliceActor.restoreExpense({ expenseId, groupId });
+    const restored = await expectActorsAgree([aliceActor, bobActor], groupId);
+    expect(expenseRow(restored, expenseId)).toMatchObject({ lifecycle: "active", shares });
+    const restoredHistory = await bobActor.history(expenseId);
+    expect(restoredHistory.versions.map(({ lifecycle }) => lifecycle)).toEqual(["active", "deleted", "active"]);
+    expect(restoredHistory.versions[2].moneyJson).toBe(bobHistory.versions[0].moneyJson);
   });
 
   it("returns participant balances to zero while the bill stays deleted", async () => {
     const [alice, bob] = await createTestUsers(2);
-    const groupId = await createGroupWithMembers(alice, [bob], "Saldo zerado");
-    const created = await createExpense(alice, {
+    const [aliceActor, bobActor] = await Promise.all([createE2eeActor(alice), createE2eeActor(bob)]);
+    const groupId = await createKeyedGroup({ owner: alice, accepted: [bob] });
+    const expenseId = crypto.randomUUID();
+    await aliceActor.createExpense(newExpense(
       groupId,
-      title: "Mercado",
-      totalCents: 8000,
-      payload: equalSplitPayload([alice.id, bob.id], 8000),
-    });
+      expenseId,
+      expenseHeader("Mercado", 8000),
+      equalSplitPayload([alice.id, bob.id], 8000),
+    ));
+    const before = await expectActorsAgree([aliceActor, bobActor], groupId);
+    expect(before.balances).toHaveLength(2);
+    expect(before.balances).toContainEqual({ kind: "user", participantId: alice.id, netCents: 4000 });
+    expect(before.balances).toContainEqual({ kind: "user", participantId: bob.id, netCents: -4000 });
 
-    const netByParticipant: Record<string, number> = Object.fromEntries(
-      (await getBalances(groupId)).map((row) => [row.participant_id, row.net_cents]),
-    );
-    expect(netByParticipant[alice.id]).toBe(4000);
-    expect(netByParticipant[bob.id]).toBe(-4000);
-    expect(Object.keys(netByParticipant)).toHaveLength(2);
+    await aliceActor.deleteExpense({ expenseId, groupId });
+    const deleted = await expectActorsAgree([aliceActor, bobActor], groupId);
+    expect(deleted.balances).toEqual([]);
+    expect(expenseRow(deleted, expenseId).lifecycle).toBe("deleted");
 
-    await rpc(authenticateAs(alice), "delete_expense", { p_expense_id: created.expenseId });
-    expect(await getBalances(groupId)).toEqual([]);
-
-    await rpc(authenticateAs(alice), "restore_expense", { p_expense_id: created.expenseId });
+    await aliceActor.restoreExpense({ expenseId, groupId });
   });
 
   it("denies a non-member read of a deleted bill with not_a_member", async () => {
     const [alice, bob, outsider] = await createTestUsers(3);
-    const groupId = await createGroupWithMembers(alice, [bob], "Leitura negada");
-    const created = await createExpense(alice, {
+    const [aliceActor, outsiderActor] = await Promise.all([createE2eeActor(alice), createE2eeActor(outsider)]);
+    const groupId = await createKeyedGroup({ owner: alice, accepted: [bob] });
+    const expenseId = crypto.randomUUID();
+    await aliceActor.createExpense(newExpense(
       groupId,
-      title: "Padaria",
-      totalCents: 3000,
-      payload: equalSplitPayload([alice.id, bob.id], 3000),
-    });
+      expenseId,
+      expenseHeader("Padaria", 3000),
+      equalSplitPayload([alice.id, bob.id], 3000),
+    ));
+    await aliceActor.deleteExpense({ expenseId, groupId });
 
-    await rpc(authenticateAs(alice), "delete_expense", { p_expense_id: created.expenseId });
-
-    const code = await expectRpcError(
-      authenticateAs(outsider).rpc("get_expense_context", { p_expense_id: created.expenseId }),
-    );
-    expect(code).toBe("not_a_member");
+    await expect(outsiderActor.history(expenseId)).rejects.toMatchObject({ code: "not_a_member" });
+    expect(await expectRpcError(outsiderActor.client.rpc("get_ledger_expense_context", { p_expense_id: expenseId })))
+      .toBe("not_a_member");
   });
 });

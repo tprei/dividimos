@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { encryptPixKey as encrypt, hashEndpoint } from "@/lib/crypto";
+import { hashEndpoint, sealServerSecret } from "@/lib/crypto";
+import { fromPgBytea } from "@/lib/e2ee/bytes";
 import { enforceRateLimit } from "@/lib/rate-limit";
 import { AppError } from "@/lib/errors";
 import { validateWebSubscription } from "@/lib/push/validate-endpoint";
@@ -66,11 +67,20 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Token FCM inválido" }, { status: 400 });
     }
 
+    const tokenDigest = hashEndpoint(body.token);
     const { error } = await admin.rpc("claim_push_subscription", {
       p_user_id: userId,
       p_channel: "fcm",
-      p_endpoint_digest: hashEndpoint(body.token),
-      p_subscription_encrypted: encrypt(body.token),
+      p_endpoint_digest: tokenDigest,
+      p_subscription_encrypted: sealServerSecret(
+        {
+          kind: "push-subscription",
+          userId,
+          channel: "fcm",
+          endpointDigest: fromPgBytea(tokenDigest),
+        },
+        body.token,
+      ),
     });
 
     if (error) {
@@ -101,11 +111,20 @@ export async function POST(request: Request) {
   }
   const subscription = validation.value;
 
+  const endpointDigest = hashEndpoint(subscription.endpoint);
   const { error } = await admin.rpc("claim_push_subscription", {
     p_user_id: userId,
     p_channel: "web",
-    p_endpoint_digest: hashEndpoint(subscription.endpoint),
-    p_subscription_encrypted: encrypt(JSON.stringify(subscription)),
+    p_endpoint_digest: endpointDigest,
+    p_subscription_encrypted: sealServerSecret(
+      {
+        kind: "push-subscription",
+        userId,
+        channel: "web",
+        endpointDigest: fromPgBytea(endpointDigest),
+      },
+      JSON.stringify(subscription),
+    ),
   });
 
   if (error) {

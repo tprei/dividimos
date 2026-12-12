@@ -2,14 +2,6 @@
 
 import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from "framer-motion";
 import { Bot, MessageSquare, Share2, UserPlus, Users, UsersRound } from "lucide-react";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { useAppViewport } from "@/hooks/use-app-viewport";
 import { useInfoView } from "@/hooks/use-info-view";
 import { useInvitationActions } from "@/hooks/use-invitation-actions";
@@ -18,6 +10,10 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { GroupAvatar } from "@/components/shared/group-avatar";
+import { GroupKeyringActions } from "@/components/keys/group-keyring-actions";
+import { KeyringRotationNotice } from "@/components/keys/keyring-rotation-notice";
+import { LockedGroupNotice } from "@/components/keys/locked-group-notice";
+import { useBackupOffer } from "@/components/keys/use-backup-offer";
 import { GroupExpensesSection } from "@/components/group/group-expenses-section";
 import { groupHeroLayoutId } from "@/components/group/group-hero";
 import { GroupInviteModal } from "@/components/group/group-invite-modal";
@@ -29,6 +25,7 @@ import { GroupSettlementView } from "@/components/group/group-settlement-view";
 import { OpenRoomsCard } from "@/components/group/open-rooms-card";
 import { NotificationPrompt } from "@/components/pwa/notification-prompt";
 import { EmptyState } from "@/components/shared/empty-state";
+import { MoneyReadState } from "@/components/shared/money-read-state";
 import { ScreenHeader } from "@/components/shared/screen-header";
 import { GroupRowSkeleton } from "@/components/shared/skeleton";
 import { Button } from "@/components/ui/button";
@@ -42,11 +39,15 @@ import { usePrefetchRoutes } from "@/hooks/use-prefetch-routes";
 import { isBotGroup } from "@/lib/bot-group";
 import { fade, springs } from "@/lib/animations";
 import { LedgerError, ledgerErrorMessage } from "@/lib/sync/errors";
+import { rotateGroupIfRequired, rotationBlockerOf } from "@/lib/sync/keyring-rotation";
 import { refreshGroup, refreshOpenAssignmentRooms } from "@/lib/sync/refresh";
 import { isGroupArchived } from "@/lib/group-lifecycle";
+import { displayNames } from "@/lib/people";
 import { SyncErrorState } from "@/components/shared/sync-error-state";
 import { ArchivedGroupBanner } from "@/components/shared/archived-group-banner";
+import { selectMoneyRead } from "@/stores/app-selectors";
 import { groupReadKey, IDLE_READ, useAppStore } from "@/stores/app-store";
+import { useKeyStore } from "@/stores/key-store";
 import type { OpenAssignmentRoom } from "@/types/assignment-room";
 
 const UNAVAILABLE_CODES: Record<string, true> = {
@@ -72,11 +73,10 @@ export function GroupDetailContent({ groupId }: { groupId: string }) {
   const requestedTab = searchParams.get("tab");
   const reduced = useReducedMotion() ?? false;
   const { keyboardOpen } = useAppViewport();
-  const { accept, decline, pendingGroupId } = useInvitationActions();
-  const [confirmDecline, setConfirmDecline] = useState(false);
-  const [isDeclining, setIsDeclining] = useState(false);
+  const { accept, decline, pendingGroupId, declineDialog } = useInvitationActions();
   const hydrated = useAppStore((s) => s.hydrated);
   const meId = useAppStore((s) => s.me?.id ?? null);
+  const handle = useAppStore((s) => s.me?.handle ?? null);
   const snapshot = useAppStore((s) => s.groups[groupId]);
   const [loadError, setLoadError] = useState(false);
   const [tab, setTab] = useState(requestedTab !== null && TABS[requestedTab] ? requestedTab : "saldos");
@@ -99,6 +99,16 @@ export function GroupDetailContent({ groupId }: { groupId: string }) {
   const openRooms = useAppStore(
     (s) => s.openAssignmentRoomsByGroupId[groupId] ?? EMPTY_OPEN_ROOMS,
   );
+  const rotationRequired = useKeyStore((s) => s.rotationRequiredGroupIds.includes(groupId));
+  const locked = useKeyStore((s) => s.lockedGroupIds.includes(groupId));
+  const moneyRead = useAppStore((s) => selectMoneyRead(s, groupId));
+  const paintedExpenseCount = useAppStore((s) => s.expenseLists[groupId]?.ids.length ?? 0);
+  const rotationBlocker = useKeyStore((s) => s.rotationBlockers[groupId]);
+  const offer = useBackupOffer(meId !== null && handle !== null ? { id: meId, handle } : null);
+  const showOffer = offer?.showAfterOrphanWrite;
+  const offerPending = useKeyStore((s) => s.backupOfferGroupId === groupId);
+  const soleMember = snapshot?.members.length === 1
+    && snapshot.members[0].userId === meId && snapshot.members[0].status === "accepted";
 
   const load = useCallback(() => {
     refreshGroup(groupId).catch((e: unknown) => {
@@ -129,6 +139,22 @@ export function GroupDetailContent({ groupId }: { groupId: string }) {
     openRoomsRefreshRef.current = groupId;
     void refreshOpenAssignmentRooms(groupId);
   }, [hydrated, snapshot, groupId]);
+
+  const rotate = useCallback(() => {
+    rotateGroupIfRequired(groupId).catch((error: unknown) => {
+      if (rotationBlockerOf(error) === null) toast.error(ledgerErrorMessage(error));
+    });
+  }, [groupId]);
+
+  useEffect(() => {
+    if (rotationRequired) rotate();
+  }, [rotationRequired, rotate]);
+
+  useEffect(() => {
+    if (!offerPending || !soleMember || !showOffer) return;
+    useKeyStore.getState().setBackupOfferGroupId(null);
+    showOffer();
+  }, [offerPending, soleMember, showOffer]);
 
   const readPending = read.status === "idle" || read.status === "loading";
   if (!hydrated || (!snapshot && !loadError && readPending)) {
@@ -213,7 +239,11 @@ export function GroupDetailContent({ groupId }: { groupId: string }) {
           <Button
             variant="outline"
             className="min-h-11 flex-1 rounded-lg"
-            onClick={() => setConfirmDecline(true)}
+            disabled={pendingGroupId === groupId}
+            onClick={() => void decline(groupId, {
+              alwaysConfirm: true,
+              onDeclined: () => router.replace("/app/groups"),
+            })}
           >
             Recusar
           </Button>
@@ -229,47 +259,7 @@ export function GroupDetailContent({ groupId }: { groupId: string }) {
         </div>
         </div>
 
-        <Dialog
-          open={confirmDecline}
-          onOpenChange={(open) => {
-            if (!open) setConfirmDecline(false);
-          }}
-        >
-          <DialogContent showCloseButton={false}>
-            <DialogHeader>
-              <DialogTitle>Recusar convite?</DialogTitle>
-              <DialogDescription>
-                Você precisará de um novo convite para voltar.
-              </DialogDescription>
-            </DialogHeader>
-            <DialogFooter>
-              <Button
-                variant="outline"
-                className="min-h-11"
-                onClick={() => setConfirmDecline(false)}
-                disabled={isDeclining}
-              >
-                Cancelar
-              </Button>
-              <Button
-                variant="destructive"
-                className="min-h-11"
-                onClick={async () => {
-                  setIsDeclining(true);
-                  try {
-                    const declined = await decline(groupId);
-                    if (declined) router.replace("/app/groups");
-                  } finally {
-                    setIsDeclining(false);
-                  }
-                }}
-                disabled={isDeclining}
-              >
-                {isDeclining ? "Recusando…" : "Recusar"}
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
+        {declineDialog}
       </div>
     );
   }
@@ -280,6 +270,10 @@ export function GroupDetailContent({ groupId }: { groupId: string }) {
   const canInvite = meId !== null && (isCreator || isAcceptedMember);
   const invitePanelOpen = showInvitePanel && canInvite && tab === "membros" && view === "main";
   const gestureEnabled = !keyboardOpen && !showInviteModal && !invitePanelOpen;
+  const blockedMemberId = rotationBlocker?.memberId ?? null;
+  const blockedMemberName = blockedMemberId === null
+    ? null
+    : displayNames(members.map((member) => member.user), { style: "short" }).get(blockedMemberId) ?? null;
   return (
     <PullReveal
       ref={screenRef}
@@ -358,30 +352,44 @@ export function GroupDetailContent({ groupId }: { groupId: string }) {
                   )
                 }
               />
+              {rotationBlocker && (
+                <KeyringRotationNotice blocker={rotationBlocker} memberName={blockedMemberName} onRetry={rotate} />
+              )}
               {isGroupArchived(snapshot) && <ArchivedGroupBanner groupId={groupId} kind="group" />}
+              <GroupKeyringActions key={groupId} groupId={groupId} variant="group" />
+              {offer?.card && <div className="mt-5">{offer.card}</div>}
 
-              {isAcceptedMember && meId !== null && (
+              {isAcceptedMember && meId !== null && !locked && moneyRead === "ready" && (
                 <OpenRoomsCard
                   rooms={openRooms}
                   viewerId={meId}
                   pendingRoomId={pendingRoomId}
-                  onOpenRoom={openRoom}
+                  onOpenRoom={(room) => openRoom({ id: room.id, groupId, host: room.host })}
                 />
               )}
 
               <motion.div variants={reduced ? fade : mainContentVariants} className="mt-5">
-                <SegmentedControl aria-label="Seções do grupo" value={tab} onChange={setTab} options={[{ value: "saldos", label: "Saldos" }, { value: "contas", label: "Contas" }, { value: "membros", label: "Membros" }]} />
-                {tab === "saldos" && <div className="mt-4">
-                  <GroupSettlementView
-                    groupId={groupId}
-                    snapshot={snapshot}
-                    meId={meId ?? ""}
-                  />
+                {locked && <LockedGroupNotice variant="full" />}
+                {!locked && <SegmentedControl aria-label="Seções do grupo" value={tab} onChange={setTab} options={[{ value: "saldos", label: "Saldos" }, { value: "contas", label: "Contas" }, { value: "membros", label: "Membros" }]} />}
+                {!locked && tab === "saldos" && <div className="mt-4">
+                  {moneyRead === "ready" ? (
+                    <GroupSettlementView
+                      groupId={groupId}
+                      snapshot={snapshot}
+                      meId={meId ?? ""}
+                    />
+                  ) : (
+                    <MoneyReadState status={moneyRead} variant="card" onRetry={load} />
+                  )}
                 </div>}
-                {tab === "contas" && <div className="mt-4 space-y-4">
-                  <GroupExpensesSection groupId={groupId} members={members} />
+                {!locked && tab === "contas" && <div className="mt-4 space-y-4">
+                  {moneyRead === "ready" || (moneyRead === "loading" && paintedExpenseCount > 0) ? (
+                    <GroupExpensesSection groupId={groupId} members={members} />
+                  ) : (
+                    <MoneyReadState status={moneyRead} variant="card" onRetry={load} />
+                  )}
                 </div>}
-                {tab === "membros" && <div className="mt-4 space-y-4">
+                {(locked || tab === "membros") && <div className="mt-4 space-y-4">
                   {canInvite && (
                     <div className="flex items-center gap-2">
                       <Button

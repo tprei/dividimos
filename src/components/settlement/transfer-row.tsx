@@ -20,8 +20,10 @@ interface TransferRowProps {
   toLabel: string;
   meId: string;
   highlighted: boolean;
+  canReceiveGuest: boolean;
   onPay: () => void;
   onCollect: () => void;
+  onReceiveGuest: () => void;
 }
 
 export function TransferRow({
@@ -32,8 +34,10 @@ export function TransferRow({
   toLabel,
   meId,
   highlighted,
+  canReceiveGuest,
   onPay,
   onCollect,
+  onReceiveGuest,
 }: TransferRowProps) {
   const pendingCounterparty =
     (transfer.fromId === meId && to.isPending) ||
@@ -43,17 +47,16 @@ export function TransferRow({
   const iPay = transfer.fromId === meId && !to.isPending && !guestInvolved && !departedInvolved;
   const iReceive =
     transfer.toId === meId && transfer.fromKind === "user" && !from.isPending && !departedInvolved;
-  const actionable = iPay || iReceive;
+  const actionable = iPay || iReceive || canReceiveGuest;
+  const fromStatus = from.isDeparted ? (from.isGuest ? "Saldo congelado" : "saiu do grupo") : undefined;
+  const toStatus = to.isDeparted ? (to.isGuest ? "Saldo congelado" : "saiu do grupo") : undefined;
   let statusLabel = "Outro pagamento";
   if (iPay) statusLabel = "Pagar";
   else if (iReceive) statusLabel = "Cobrar";
-  else if (
-    guestInvolved &&
-    (transfer.fromId === meId || transfer.toId === meId)
-  )
-    statusLabel = "Combinar fora do app";
+  else if (fromStatus || toStatus) statusLabel = fromStatus ?? toStatus ?? statusLabel;
   else if (pendingCounterparty) statusLabel = "Aguardando o convite";
-  else if (departedInvolved) statusLabel = "saiu do grupo";
+  else if (guestInvolved && (transfer.fromId === meId || transfer.toId === meId))
+    statusLabel = "Combinar fora do app";
   const rowLabel = `${statusLabel}: ${from.name} paga ${formatBRL(
     transfer.amountCents
   )} para ${to.name}`;
@@ -62,13 +65,14 @@ export function TransferRow({
     : `Cobrar ${formatBRL(transfer.amountCents)} de ${from.name}`;
   let amountTone: "negative" | "positive" | "neutral" = "neutral";
   if (iPay) amountTone = "negative";
-  else if (iReceive) amountTone = "positive";
+  else if (iReceive || canReceiveGuest) amountTone = "positive";
   return (
     <div
       id={`transfer-${transfer.fromId}-${transfer.toId}`}
       aria-label={actionable ? undefined : rowLabel}
       className={cn(
         "flex min-h-11 items-center gap-2 px-3 py-2",
+        canReceiveGuest && "flex-wrap",
         !actionable && "text-muted-foreground",
         highlighted && "bg-primary/5"
       )}
@@ -86,20 +90,39 @@ export function TransferRow({
         )}
         <div className="min-w-0">
           <PersonLabel name={from.name} overrideName={fromLabel} nameClassName="text-sm" />
-          {from.isDeparted && <span className="block text-xs text-muted-foreground">saiu do grupo</span>}
+          {fromStatus && <span className="block text-xs text-muted-foreground">{fromStatus}</span>}
         </div>
         <ArrowRight
           className="size-3.5 shrink-0 text-muted-foreground"
           aria-hidden="true"
         />
-        {to.isDeparted && <UserAvatar id={to.id} name={to.name} avatarUrl={to.avatarUrl} size="xs" />}
+        {to.isGuest ? (
+          <GuestAvatar id={to.id} name={to.name} size="xs" />
+        ) : to.isDeparted && (
+          <UserAvatar id={to.id} name={to.name} avatarUrl={to.avatarUrl} size="xs" />
+        )}
         <div className="min-w-0">
           <PersonLabel name={to.name} overrideName={toLabel} nameClassName="text-sm" />
-          {to.isDeparted && <span className="block text-xs text-muted-foreground">saiu do grupo</span>}
+          {toStatus && <span className="block text-xs text-muted-foreground">{toStatus}</span>}
         </div>
       </div>
       <Money cents={transfer.amountCents} size="sm" tone={amountTone} />
-      {actionable && (
+      {canReceiveGuest ? (
+        <div className="flex w-full justify-end">
+          <Button
+            variant="ghost"
+            size="sm"
+            className="-mr-1 min-h-11 px-2 text-primary-text"
+            aria-label={`Recebi do convidado: ${from.name}, ${formatBRL(transfer.amountCents)}`}
+            onClick={() => {
+              haptics.tap();
+              onReceiveGuest();
+            }}
+          >
+            Recebi do convidado
+          </Button>
+        </div>
+      ) : actionable && (
         <Button
           variant="ghost"
           size="sm"
@@ -114,7 +137,7 @@ export function TransferRow({
           {iPay ? "Pagar" : "Cobrar"}
         </Button>
       )}
-      {!actionable && (guestInvolved || pendingCounterparty) && (
+      {!actionable && !departedInvolved && statusLabel !== "Outro pagamento" && (
         <span className="max-w-24 shrink-0 text-right text-xs leading-tight">
           {statusLabel}
         </span>

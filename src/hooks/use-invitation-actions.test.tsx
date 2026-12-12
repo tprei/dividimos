@@ -6,15 +6,17 @@ import { useAppStore } from "@/stores/app-store";
 import type { GroupSnapshot, Me } from "@/types/ledger";
 import { useInvitationActions } from "./use-invitation-actions";
 
-const { mockAccept, mockDecline, mockToast } = vi.hoisted(() => ({
+const { mockAccept, mockDecline, mockPreviewNet, mockToast } = vi.hoisted(() => ({
   mockAccept: vi.fn(),
   mockDecline: vi.fn(),
+  mockPreviewNet: vi.fn().mockResolvedValue(0),
   mockToast: { error: vi.fn(), success: vi.fn() },
 }));
 
 vi.mock("@/lib/sync/mutations-group", () => ({
   acceptInvitation: mockAccept,
   declineInvitation: mockDecline,
+  readInvitationNetForConsent: mockPreviewNet,
 }));
 
 vi.mock("react-hot-toast", () => ({
@@ -28,8 +30,6 @@ const me: Me = {
   avatarUrl: null,
   isBot: false,
   email: "alice@example.com",
-  pixKeyType: null,
-  pixKeyHint: null,
   onboarded: true,
   notificationPreferences: {},
 };
@@ -48,6 +48,7 @@ function invitedSnapshot(groupId: string): GroupSnapshot {
       createdAt: "2026-01-01T00:00:00Z",
     },
     dmCounterparty: null,
+    dmState: "normal",
     members: [
       inviter,
       {
@@ -68,6 +69,7 @@ function invitedSnapshot(groupId: string): GroupSnapshot {
     lastActivityAt: "2026-01-02T00:00:00Z",
     pairwiseEdges: [],
     archivedAt: null,
+    formerGuests: [],
     formerMembers: [],
     financialHistorySharedAt: null,
   };
@@ -161,6 +163,23 @@ describe("useInvitationActions", () => {
 
     expect(declined).toBe(false);
     expect(mockToast.error).toHaveBeenCalledWith(expect.any(String));
+    expect(mockToast.success).not.toHaveBeenCalled();
+    expect(useAppStore.getState().groups).toBe(groupsBefore);
+    expect(result.current.pendingGroupId).toBeNull();
+  });
+
+  it("toasts the decline budget refusal and keeps the invitation", async () => {
+    mockDecline.mockRejectedValueOnce(new LedgerError("decline_rate_limited"));
+    const groupsBefore = useAppStore.getState().groups;
+    const { result } = renderHook(() => useInvitationActions());
+
+    await act(async () => {
+      expect(await result.current.decline("g1")).toBe(false);
+    });
+
+    expect(mockToast.error).toHaveBeenCalledExactlyOnceWith(
+      "Você recusou muitos convites hoje. Tente de novo amanhã.",
+    );
     expect(mockToast.success).not.toHaveBeenCalled();
     expect(useAppStore.getState().groups).toBe(groupsBefore);
     expect(result.current.pendingGroupId).toBeNull();

@@ -20,7 +20,6 @@ function renderSheet(overrides: Partial<Parameters<typeof QuickSplitSheet>[0]> =
   const onConfirm = vi.fn();
   const result = render(
     <QuickSplitSheet
-      open
       onClose={onClose}
       currentUserId={CURRENT_USER}
       counterparty={COUNTERPARTY}
@@ -62,20 +61,7 @@ describe("QuickSplitSheet", () => {
     }
   });
 
-  it("renders nothing when closed", () => {
-    render(
-      <QuickSplitSheet
-        open={false}
-        onClose={vi.fn()}
-        currentUserId={CURRENT_USER}
-        counterparty={COUNTERPARTY}
-        onConfirm={vi.fn()}
-      />,
-    );
-    expect(screen.queryByTestId("quick-split-sheet")).not.toBeInTheDocument();
-  });
-
-  it("renders the sheet when open", () => {
+  it("renders the sheet", () => {
     renderSheet();
     expect(screen.getByTestId("quick-split-sheet")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Dividir conta" })).toBeInTheDocument();
@@ -363,7 +349,6 @@ describe("QuickSplitSheet", () => {
 
     rerender(
       <QuickSplitSheet
-        open
         onClose={vi.fn()}
         currentUserId={CURRENT_USER}
         counterparty={COUNTERPARTY}
@@ -378,30 +363,34 @@ describe("QuickSplitSheet", () => {
     expect(screen.getByTestId("quick-split-confirm")).toBeEnabled();
   });
 
+  it("locks the split and keeps confirm enabled while the outcome is unknown", () => {
+    renderSheet({
+      status: "unknown",
+      frozen: {
+        title: "Pizza",
+        totalCents: 10000,
+        splitMethod: "equal",
+        myPercentage: "50",
+        myFixedCents: 0,
+        payerId: CURRENT_USER,
+      },
+    });
+
+    expect(screen.getByTestId("quick-split-unknown")).toHaveTextContent(
+      "Não sabemos se foi salvo",
+    );
+    expect(screen.getByTestId("quick-split-title")).toBeDisabled();
+    expect(screen.getByTestId("quick-split-confirm")).toBeEnabled();
+  });
+
   it("resets the payer to the viewer when the sheet reopens", async () => {
-    const { user, rerender } = renderSheet();
+    const { user, unmount } = renderSheet();
     fillForm("Pizza", "100,00");
     await user.click(screen.getByTestId("quick-split-payer-other"));
     expect(screen.getByTestId("quick-split-payer-other")).toBeChecked();
 
-    rerender(
-      <QuickSplitSheet
-        open={false}
-        onClose={vi.fn()}
-        currentUserId={CURRENT_USER}
-        counterparty={COUNTERPARTY}
-        onConfirm={vi.fn()}
-      />,
-    );
-    rerender(
-      <QuickSplitSheet
-        open
-        onClose={vi.fn()}
-        currentUserId={CURRENT_USER}
-        counterparty={COUNTERPARTY}
-        onConfirm={vi.fn()}
-      />,
-    );
+    unmount();
+    renderSheet();
 
     expect(screen.getByTestId("quick-split-payer-self")).toBeChecked();
     expect(screen.getByTestId("quick-split-payer-other")).not.toBeChecked();

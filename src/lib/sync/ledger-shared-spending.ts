@@ -1,0 +1,35 @@
+import { sharedSpendingBetween } from "@/lib/ledger/facts/projection";
+import { sharedSpendingReadKey, useAppStore } from "@/stores/app-store";
+import type { SharedSpending } from "@/types/ledger";
+import { LedgerError } from "./errors";
+import { acceptedGroupIds, completeLedger, currentViewerId } from "./ledger-read-context";
+import { beginRead, coalescedRead, trackedRead } from "./read-attempt";
+
+async function readSharedSpending(userId: string): Promise<SharedSpending> {
+  const viewerId = await currentViewerId();
+  if (userId === viewerId) throw new LedgerError("invalid_argument");
+  const states = await Promise.all(acceptedGroupIds(viewerId).map(completeLedger));
+  const total: SharedSpending = { expenseCount: 0, totalCents: 0, myShareCents: 0, theirShareCents: 0 };
+  for (const state of states) {
+    const shared = sharedSpendingBetween(state, viewerId, userId);
+    total.expenseCount += shared.expenseCount;
+    total.totalCents += shared.totalCents;
+    total.myShareCents += shared.myShareCents;
+    total.theirShareCents += shared.theirShareCents;
+  }
+  return total;
+}
+
+/** Sums every accepted group's fold, so no total is published while any of them is unreadable. */
+export function refreshLedgerSharedSpending(userId: string): Promise<void> {
+  const key = sharedSpendingReadKey(userId);
+  return coalescedRead(key, async () => {
+    const attempt = beginRead(key);
+    await trackedRead(
+      key,
+      attempt,
+      () => readSharedSpending(userId),
+      (spending) => useAppStore.getState().applySharedSpending(userId, spending),
+    );
+  });
+}

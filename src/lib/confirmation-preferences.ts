@@ -1,4 +1,4 @@
-import { getSupabaseStorageNamespace } from "@/lib/supabase/client";
+import { getSupabaseStorageNamespace } from "@/lib/supabase/storage-namespace";
 
 export type ScanDraftChoice = "ask" | "replace" | "keep";
 

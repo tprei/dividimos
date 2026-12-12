@@ -1,6 +1,6 @@
 import { renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
-import { useAuth, useUser, meToLegacyUser } from "./use-auth";
+import { useAuth, useUser, meToUser } from "./use-auth";
 import { useAppStore } from "@/stores/app-store";
 import type { Me } from "@/types/ledger";
 
@@ -12,8 +12,6 @@ function createMockMe(overrides: Partial<Me> = {}): Me {
     avatarUrl: "https://example.com/avatar.png",
     isBot: false,
     email: "alice@example.com",
-    pixKeyType: "cpf",
-    pixKeyHint: "***.456.789-**",
     onboarded: true,
     notificationPreferences: { expenses: true, settlements: false },
     ...overrides,
@@ -28,18 +26,16 @@ describe("use-auth adapter", () => {
     });
   });
 
-  describe("meToLegacyUser", () => {
-    it("converts Me to legacy User shape with defaults", () => {
-      const me = createMockMe({ pixKeyType: null, pixKeyHint: null, avatarUrl: null });
-      const user = meToLegacyUser(me);
+  describe("meToUser", () => {
+    it("converts Me to User shape with defaults", () => {
+      const me = createMockMe({ avatarUrl: null });
+      const user = meToUser(me);
 
       expect(user).toEqual({
         id: "user-1",
         email: "alice@example.com",
         handle: "alice",
         name: "Alice Test",
-        pixKeyType: "email",
-        pixKeyHint: "",
         avatarUrl: undefined,
         onboarded: true,
         createdAt: "",
@@ -47,12 +43,10 @@ describe("use-auth adapter", () => {
       });
     });
 
-    it("preserves pixKeyType, pixKeyHint, and avatarUrl when present", () => {
+    it("preserves avatarUrl when present", () => {
       const me = createMockMe();
-      const user = meToLegacyUser(me);
+      const user = meToUser(me);
 
-      expect(user.pixKeyType).toBe("cpf");
-      expect(user.pixKeyHint).toBe("***.456.789-**");
       expect(user.avatarUrl).toBe("https://example.com/avatar.png");
     });
   });
@@ -99,8 +93,8 @@ describe("use-auth adapter", () => {
       expect(authResult.current.status).toBe("authenticated");
       expect(authResult.current.userId).toBe("user-1");
       expect(authResult.current.generation).toBe(0);
-      expect(authResult.current.user).toEqual(meToLegacyUser(me));
-      expect(userResult.current).toEqual(meToLegacyUser(me));
+      expect(authResult.current.user).toEqual(meToUser(me));
+      expect(userResult.current).toEqual(meToUser(me));
     });
 
     it("returns unauthenticated state when hydrated and me is null", () => {

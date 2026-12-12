@@ -10,7 +10,6 @@ test.describe("Mobile interactions", () => {
     page,
     seed,
     loginAs,
-    adminClient,
   }) => {
     const alice = await seed.createUser({ name: "Alice Viewport" });
     const bob = await seed.createUser({ name: "Bob Viewport" });
@@ -59,11 +58,7 @@ test.describe("Mobile interactions", () => {
     await discard;
     await expect(form).toBeHidden();
 
-    const { data } = await adminClient
-      .from("settlements")
-      .select("id")
-      .eq("group_id", group.id);
-    expect(data ?? []).toEqual([]);
+    expect(await seed.settlementIds(group.id)).toEqual([]);
   });
 
   test("split percentages preview amounts before they close 100%", async ({

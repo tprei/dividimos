@@ -4,6 +4,7 @@ import { motion, useReducedMotion } from "framer-motion";
 import { Loader2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { ClaimerAvatars, itemsWithOwnerText } from "@/components/assignment-room/claimer-avatars";
+import { ProtectedRoomSummary } from "@/components/assignment-room/protected-room-summary";
 import { Money } from "@/components/shared/money";
 import { SectionHeading } from "@/components/shared/section-heading";
 import { UserAvatar } from "@/components/shared/user-avatar";
@@ -56,6 +57,10 @@ function OpenRoomRow({
   hostName: string;
   onOpenRoom: (room: OpenAssignmentRoom) => void;
 }) {
+  if (room.locked) {
+    return <ProtectedRoomSummary room={room} hostLabel={hostName} hostIsViewer={room.host.id === viewerId} />;
+  }
+
   const cta = ctaFor(room, viewerId, pending);
   return (
     <ListRow

@@ -110,6 +110,12 @@ test("collectVideo reports the encoded recording only when it exists", async () 
   }
 });
 
+test("collectFailures identifies failing readiness before the probe steps", async () => {
+  assert.deepEqual(await collectFailures({ CONFIG_OUTCOME: "failure", VITEST_OUTCOME: "skipped" }), [
+    { name: "ambient configuration", message: "missing or invalid configuration; see Check configuration" },
+  ]);
+});
+
 test("collectFailures reports a skipped run without claiming an outage", async () => {
   const temp = inTempDir();
   try {

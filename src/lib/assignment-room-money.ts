@@ -333,7 +333,7 @@ function buildAssignmentDivisionState(
   ) {
     return fail({ code: "invalid_item_collection", reason: "count" });
   }
-  if (room.status !== "closed" || room.currentBill !== null) {
+  if (room.status !== "closed") {
     return fail({ code: "incomplete_expense" });
   }
 

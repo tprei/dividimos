@@ -47,12 +47,11 @@ function participantView(
         },
       ],
       participants: [
-        { id: "person-a", ordinal: 0, displayName: "Bia", avatarUrl: null, isGuest: true, removed: false },
-        { id: "person-b", ordinal: 1, displayName: "Caio", avatarUrl: null, isGuest: true, removed: false },
+        { id: "person-a", ordinal: 0, displayName: "Bia", avatarUrl: null, isGuest: true, removed: false, erased: false },
+        { id: "person-b", ordinal: 1, displayName: "Caio", avatarUrl: null, isGuest: true, removed: false, erased: false },
       ],
       claims,
       topic: null,
-      currentBill: null,
     },
   };
 }
@@ -116,6 +115,35 @@ describe("RoomBoard", () => {
     ])} {...boardProps} />);
     expect(screen.queryByText(/R\$/)).not.toBeInTheDocument();
   });
+
+  it("gives the fixed-fee cent to the routed user before the guest", () => {
+    const base = participantView(
+      [
+        { itemId: "beer", participantId: "person-a", ticks: 60_000 },
+        { itemId: "beer", participantId: "person-b", ticks: 60_000 },
+      ],
+      "open",
+      "person-b",
+    );
+    const view: AssignmentRoomView = {
+      ...base,
+      room: {
+        ...base.room,
+        serviceFeeBasisPoints: 0,
+        totalCents: 2_001,
+        items: [
+          { id: "beer", ordinal: 0, revision: 2, description: "Cerveja", quantityMilliunits: 1_000, unitPriceCents: 2_000, totalPriceCents: 2_000 },
+        ],
+        participants: [
+          { id: "person-a", ordinal: 0, displayName: "Bia", avatarUrl: null, isGuest: true, removed: false, erased: false },
+          { id: "person-b", ordinal: 1, displayName: "Caio", avatarUrl: null, isGuest: false, removed: false, erased: false },
+        ],
+      },
+    };
+    render(<RoomBoard view={view} {...boardProps} />);
+    expect(screen.getByText("Sua parte").parentElement).toHaveTextContent(/R\$\s*10,01/);
+  });
+
   it("keeps a partially owned line in both personal and available sections", () => {
     render(
       <RoomBoard
@@ -379,7 +407,7 @@ describe("RoomBoard", () => {
     expect(onDismissSplitError).toHaveBeenCalledOnce();
   });
 
-  it("projects money by ownership and excludes removed participants from the host roster", async () => {
+  it("projects money by ownership and excludes regularly removed participants from the host roster", async () => {
     const user = userEvent.setup();
     const onRemoveParticipant = vi.fn();
     const view = hostView([{ itemId: "beer", participantId: "person-b", ticks: 60_000 }]);
@@ -391,7 +419,26 @@ describe("RoomBoard", () => {
     await user.click(screen.getByRole("button", { name: /Remover · libera/ }));
     expect(onRemoveParticipant).toHaveBeenCalledWith("person-b");
     rerender(<RoomBoard view={{ ...view, room: { ...view.room, participants: view.room.participants.map((person) => person.id === "person-b" ? { ...person, removed: true } : person) } }} {...boardProps} />);
-    expect(within(screen.getByRole("region", { name: "Na sala" })).queryByRole("listitem", { name: "Caio" })).not.toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: "Na sala" })).queryByText("Caio")).not.toBeInTheDocument();
     expect(progress).toHaveAttribute("aria-valuenow", "0");
+  });
+
+  it("shows a deleted account as a static identity with no claim or removal action", async () => {
+    const user = userEvent.setup();
+    const view = hostView([{ itemId: "beer", participantId: "person-b", ticks: 60_000 }]);
+    Object.assign(view.room.participants[1], { displayName: "Conta excluída", erased: true, removed: true });
+
+    render(<RoomBoard view={view} {...boardProps} />);
+
+    const roster = screen.getByRole("region", { name: "Na sala" });
+    const label = within(roster).getByText("Conta excluída");
+    const row = label.closest("li")!;
+    expect(within(row).getByText("CE")).toBeInTheDocument();
+    expect(within(row).queryByRole("button")).not.toBeInTheDocument();
+    expect(within(row).queryByText(/R\$/)).not.toBeInTheDocument();
+    expect(screen.getByRole("progressbar", { name: "Valor com dono" })).toHaveAttribute("aria-valuenow", "0");
+
+    await user.click(screen.getByRole("button", { name: "Cerveja" }));
+    expect(within(screen.getByRole("form", { name: "Dividir Cerveja" })).queryByRole("button", { name: "Conta excluída" })).not.toBeInTheDocument();
   });
 });

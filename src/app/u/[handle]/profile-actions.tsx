@@ -6,18 +6,23 @@ import { useState } from "react";
 import toast from "react-hot-toast";
 import { Button } from "@/components/ui/button";
 import { dmErrorMessage, getOrCreateDm } from "@/lib/sync/mutations-group";
+import { getAuthGeneration } from "@/lib/sync/client";
+import { rememberContactKey } from "@/lib/sync/key-directory";
 import { useStartBillWithUser } from "@/components/profile/use-start-bill-with-user";
 import { useAppStore } from "@/stores/app-store";
+import type { ActiveAccountKey } from "@/types/ledger";
 
 interface ProfileActionProps {
   targetUserId: string;
+  /** The key the profile lookup returned; the directory hides it from someone who shares no group yet. */
+  targetKey: ActiveAccountKey | null;
 }
 
 function useBlockedByMe(targetUserId: string): boolean {
   return useAppStore((s) => s.blockedUsers.some((user) => user.id === targetUserId));
 }
 
-export function SendMessageButton({ targetUserId }: ProfileActionProps) {
+export function SendMessageButton({ targetUserId, targetKey }: ProfileActionProps) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const blocked = useBlockedByMe(targetUserId);
@@ -25,6 +30,7 @@ export function SendMessageButton({ targetUserId }: ProfileActionProps) {
   const handleSendMessage = async () => {
     setLoading(true);
     try {
+      rememberContactKey(targetUserId, targetKey, getAuthGeneration());
       await getOrCreateDm(targetUserId);
       router.push(`/app/conversations/${targetUserId}`);
     } catch (error) {
@@ -49,7 +55,7 @@ export function SendMessageButton({ targetUserId }: ProfileActionProps) {
   );
 }
 
-export function SplitBillButton({ targetUserId }: ProfileActionProps) {
+export function SplitBillButton({ targetUserId, targetKey }: ProfileActionProps) {
   const { startBill, starting } = useStartBillWithUser();
   const blocked = useBlockedByMe(targetUserId);
 
@@ -57,7 +63,10 @@ export function SplitBillButton({ targetUserId }: ProfileActionProps) {
 
   return (
     <Button
-      onClick={() => void startBill(targetUserId)}
+      onClick={() => {
+        rememberContactKey(targetUserId, targetKey, getAuthGeneration());
+        void startBill(targetUserId);
+      }}
       disabled={starting}
       className="w-full gap-2"
       size="lg"

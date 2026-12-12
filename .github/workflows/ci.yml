@@ -47,7 +47,11 @@ jobs:
 
       - name: Migration history checker tests
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        run: node --test scripts/check-migration-history.test.mjs scripts/verify-migrations.test.mjs scripts/check-migration-safety.test.mjs scripts/ambient/report.test.mjs scripts/ambient/sinks/telegram.test.mjs
+        run: node --test scripts/check-migration-history.test.mjs scripts/verify-migrations.test.mjs scripts/check-migration-safety.test.mjs scripts/ambient/report.test.mjs scripts/ambient/sinks/telegram.test.mjs scripts/build-push-preview-worker.test.mjs
+
+      - name: Push preview worker bundle
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: node scripts/build-push-preview-worker.mjs --check
 
       # tsc accepts code that `next build` rejects: route exports, client/server
       # boundaries and static analysis only run here. Without this step a PR
@@ -61,4 +65,4 @@ jobs:
           NEXT_PUBLIC_SUPABASE_URL: http://localhost:54321
           NEXT_PUBLIC_SUPABASE_ANON_KEY: build-anon-key
           SUPABASE_SERVICE_ROLE_KEY: build-service-role-key
-          PIX_ENCRYPTION_KEY: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+          SERVER_SECRET_KEYS: '{"active":"k1","keys":{"k1":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}}'

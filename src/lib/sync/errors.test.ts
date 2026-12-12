@@ -3,6 +3,7 @@ import {
   LEDGER_ERROR_CODES,
   LedgerError,
   codeFromMessage,
+  isUnknownOutcome,
   ledgerErrorMessage,
 } from "./errors";
 
@@ -38,11 +39,12 @@ describe("errors", () => {
     expect(codeFromMessage("nudge_cooldown")).toBe("nudge_cooldown");
     expect(codeFromMessage("guest_already_claimed")).toBe("guest_already_claimed");
     expect(codeFromMessage("group_has_history")).toBe("group_has_history");
-    expect(codeFromMessage("invitation_not_accepted")).toBe("invitation_not_accepted");
     expect(codeFromMessage("member_excluded")).toBe("member_excluded");
     expect(codeFromMessage("former_member_balance")).toBe("former_member_balance");
     expect(codeFromMessage("invalid_operation")).toBe("invalid_operation");
     expect(codeFromMessage("dm_room_pair_only")).toBe("dm_room_pair_only");
+    expect(codeFromMessage("departure_rate_limited")).toBe("departure_rate_limited");
+    expect(codeFromMessage("decline_rate_limited")).toBe("decline_rate_limited");
   });
 
   it("codeFromMessage falls back to unknown for arbitrary text", () => {
@@ -59,5 +61,22 @@ describe("errors", () => {
     expect(ledgerErrorMessage("some string")).toBe(defaultCopy);
     expect(ledgerErrorMessage(null)).toBe(defaultCopy);
     expect(ledgerErrorMessage(undefined)).toBe(defaultCopy);
+  });
+
+  it("isUnknownOutcome is true only where the write may have committed", () => {
+    expect(isUnknownOutcome(new Error("boom"))).toBe(true);
+    expect(isUnknownOutcome(new LedgerError("network"))).toBe(true);
+    expect(isUnknownOutcome(new LedgerError("unknown"))).toBe(true);
+    expect(isUnknownOutcome(new LedgerError("invalid_wire"))).toBe(true);
+    expect(isUnknownOutcome(new LedgerError("write_unconfirmed"))).toBe(true);
+    expect(isUnknownOutcome(new LedgerError("invalid_payload"))).toBe(false);
+    expect(isUnknownOutcome(new LedgerError("stale_version"))).toBe(false);
+  });
+
+  it("isUnknownOutcome follows the cause of group_created_expense_failed", () => {
+    const maybeCommitted = new LedgerError("group_created_expense_failed", { cause: new LedgerError("network") });
+    const refused = new LedgerError("group_created_expense_failed", { cause: new LedgerError("invalid_payload") });
+    expect(isUnknownOutcome(maybeCommitted)).toBe(true);
+    expect(isUnknownOutcome(refused)).toBe(false);
   });
 });

@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useMemo, useState, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { ArrowRight, Check, Loader2 } from "lucide-react";
 import { AmountQuickAdd } from "@/components/bill/amount-quick-add";
+import { GuestAvatar } from "@/components/shared/guest-avatar";
 import { UserAvatar } from "@/components/shared/user-avatar";
 import { Button } from "@/components/ui/button";
 import { CurrencyInput } from "@/components/ui/currency-input";
@@ -37,16 +38,26 @@ export interface GroupPaymentResult {
   allowOverpay: boolean;
 }
 
-interface GroupRegisterPaymentSheetProps {
-  currentUser: GroupPaymentPerson;
-  counterparties: GroupPaymentCounterparty[];
-  initialPayerIsSelf?: boolean;
+type GroupRegisterPaymentSheetProps = (
+  | {
+      guestReceipt?: never;
+      currentUser: GroupPaymentPerson;
+      counterparties: GroupPaymentCounterparty[];
+      initialPayerIsSelf?: boolean;
+    }
+  | {
+      guestReceipt: { id: string; name: string; amountCents: number; refused: boolean };
+      currentUser?: never;
+      counterparties?: never;
+      initialPayerIsSelf?: never;
+    }
+) & {
   onConfirm: (result: GroupPaymentResult) => void;
   onDismiss: () => void;
   onLeavePending: () => void;
   status?: GroupPaymentStatus;
   errorMessage?: string;
-}
+};
 
 /** The member you have the most open money with, in either direction. */
 function largestBalanceId(counterparties: GroupPaymentCounterparty[]): string | null {
@@ -107,9 +118,12 @@ function handleRadioNav(
   onPick(nextIndex);
 }
 
+const NO_COUNTERPARTIES: GroupPaymentCounterparty[] = [];
+
 export function GroupRegisterPaymentSheet({
+  guestReceipt,
   currentUser,
-  counterparties,
+  counterparties = NO_COUNTERPARTIES,
   initialPayerIsSelf = true,
   onConfirm,
   onDismiss,
@@ -117,13 +131,22 @@ export function GroupRegisterPaymentSheet({
   status = "idle",
   errorMessage,
 }: GroupRegisterPaymentSheetProps) {
-  const people = [currentUser, ...counterparties];
-  const labels = displayNames(people, { style: "full", viewerId: currentUser.id });
-  const shortLabels = displayNames(people, { style: "short", viewerId: currentUser.id });
+  const people = currentUser ? [currentUser, ...counterparties] : counterparties;
+  const labels = displayNames(people, { style: "full", viewerId: currentUser?.id });
+  const shortLabels = displayNames(people, { style: "short", viewerId: currentUser?.id });
   const [amountCents, setAmountCents] = useState(0);
+  const [amountValid, setAmountValid] = useState(true);
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const guestDraft = Boolean(guestReceipt && !guestReceipt.refused && (amountCents > 0 || !amountValid));
+  useEffect(() => {
+    if (!guestDraft) return;
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [guestDraft]);
   const [selectedId, setSelectedId] = useState(() => largestBalanceId(counterparties));
   const [payerIsSelf, setPayerIsSelf] = useState(() =>
-    directionWithDebt(
+    guestReceipt ? false : directionWithDebt(
       counterparties.find((member) => member.id === selectedId) ?? null,
       initialPayerIsSelf,
     ),
@@ -142,16 +165,19 @@ export function GroupRegisterPaymentSheet({
   const [allowOverpay, setAllowOverpay] = useState(false);
 
   const { showPending, guardedDismiss } = usePendingOperation(status, () => {
-    if (amountCents > 0 && !window.confirm("Descartar este pagamento?")) return;
+    if (guestReceipt?.refused) {
+      onDismiss();
+      return;
+    }
+    if ((amountCents > 0 || guestDraft) && !window.confirm("Descartar este pagamento?")) return;
     onDismiss();
   });
 
-  const capCents = counterparty
-    ? payerIsSelf
-      ? counterparty.owedByMeCents
-      : counterparty.owedToMeCents
-    : 0;
-  const capped = !allowOverpay;
+  const guestRefused = guestReceipt?.refused === true;
+  const capCents = guestReceipt?.amountCents ?? (
+    counterparty ? (payerIsSelf ? counterparty.owedByMeCents : counterparty.owedToMeCents) : 0
+  );
+  const capped = guestRefused || !allowOverpay;
 
   // Snap the amount down when the cap itself changes (direction flip,
   // counterparty change, or locking the override back to the debt).
@@ -163,12 +189,14 @@ export function GroupRegisterPaymentSheet({
   }
 
   const isConfirming = status === "confirming";
-  const isDisabled = isConfirming || amountCents <= 0 || !counterparty;
+  const formDisabled = isConfirming || guestRefused;
+  const counterpartyId = guestReceipt?.id ?? counterparty?.id;
+  const isDisabled = formDisabled || amountCents <= 0 || !amountValid || !counterpartyId;
 
-  const handleConfirm = useCallback(() => {
-    if (!counterparty || amountCents <= 0 || isConfirming) return;
-    onConfirm({ counterpartyId: counterparty.id, payerIsSelf, amountCents, allowOverpay });
-  }, [amountCents, counterparty, isConfirming, onConfirm, payerIsSelf, allowOverpay]);
+  const handleConfirm = () => {
+    if (!counterpartyId || isDisabled) return;
+    onConfirm({ counterpartyId, payerIsSelf, amountCents, allowOverpay });
+  };
 
   const pickCounterparty = (member: GroupPaymentCounterparty) => {
     if (member.id === counterparty?.id) return;
@@ -211,10 +239,14 @@ export function GroupRegisterPaymentSheet({
         aria-busy={isConfirming}
         aria-describedby={undefined}
         data-testid="group-payment-sheet"
+        initialFocus={guestReceipt ? titleRef : undefined}
+        showCloseButton={!guestReceipt || !isConfirming}
         className="gap-0 overflow-hidden p-0"
       >
         <DialogHeader className="shrink-0 px-4 pt-4 pb-1">
-          <DialogTitle className="text-base">Registrar pagamento</DialogTitle>
+          <DialogTitle ref={titleRef} tabIndex={guestReceipt ? -1 : undefined} className="text-base">
+            {guestReceipt ? "Registrar recebimento" : "Registrar pagamento"}
+          </DialogTitle>
         </DialogHeader>
 
         <div
@@ -223,6 +255,14 @@ export function GroupRegisterPaymentSheet({
             isConfirming && "pointer-events-none opacity-60",
           )}
         >
+          {guestReceipt ? (
+            <div className="flex items-center gap-2.5">
+              <GuestAvatar id={guestReceipt.id} name={guestReceipt.name} size="sm" />
+              <p className="min-w-0 wrap-anywhere text-sm text-muted-foreground">
+                De <span className="font-semibold text-foreground">{guestReceipt.name}</span>
+              </p>
+            </div>
+          ) : (
           <section aria-labelledby="group-payment-who">
             <h3 id="group-payment-who" className="mb-2 text-xs font-medium text-muted-foreground">
               Com quem?
@@ -281,8 +321,9 @@ export function GroupRegisterPaymentSheet({
               })}
             </div>
           </section>
+          )}
 
-          {counterparty && (
+          {counterparty && currentUser && !guestReceipt && (
             <div
               role="radiogroup"
               aria-label="Quem pagou?"
@@ -312,44 +353,56 @@ export function GroupRegisterPaymentSheet({
           )}
 
           <div className="flex flex-col items-center gap-1.5 text-center">
-            <p className="max-w-full truncate text-xs text-muted-foreground">
-              {payerIsSelf
-                ? `Você pagou para ${counterpartyShort}`
-                : `${counterpartyShort} pagou para você`}
-            </p>
+            {guestReceipt ? (
+              <label htmlFor="guest-payment-amount" className="text-sm text-muted-foreground">
+                Valor recebido
+              </label>
+            ) : (
+              <p className="max-w-full truncate text-xs text-muted-foreground">
+                {payerIsSelf
+                  ? `Você pagou para ${counterpartyShort}`
+                  : `${counterpartyShort} pagou para você`}
+              </p>
+            )}
             <div className="flex items-baseline justify-center gap-1.5">
-              <span className="text-xl font-bold text-muted-foreground">R$</span>
+              <span className={cn("font-bold text-muted-foreground", guestReceipt ? "text-base md:text-sm" : "text-xl")}>R$</span>
               <CurrencyInput
+                id={guestReceipt ? "guest-payment-amount" : undefined}
                 valueCents={amountCents}
                 onChangeCents={setAmountCents}
+                onValidityChange={setAmountValid}
                 maxCents={capped ? capCents : undefined}
-                disabled={isConfirming}
+                disabled={formDisabled}
                 className={cn(
-                  "h-12 w-40 rounded-none border-0 border-b-2 border-border bg-transparent px-1 text-4xl font-bold focus-visible:border-primary focus-visible:ring-0 md:text-4xl",
+                  "h-12 w-40 rounded-none border-0 border-b-2 border-border bg-transparent px-1 font-bold focus-visible:border-primary focus-visible:ring-0",
+                  !guestReceipt && "text-4xl md:text-4xl",
                   amountCents === 0 && "text-muted-foreground/70",
                 )}
-                autoFocus
-                aria-label="Valor do pagamento"
+                autoFocus={!guestReceipt}
+                aria-label={guestReceipt ? undefined : "Valor do pagamento"}
                 data-testid="group-payment-amount"
               />
             </div>
-            <StatusLine
-              capped={capped}
-              capCents={capCents}
-              disabled={isConfirming}
-              onSettleAll={() => setAmountCents(capCents)}
-              onAllowOverpay={() => setAllowOverpay(true)}
-              onLimitToDebt={() => setAllowOverpay(false)}
-            />
+            {!guestRefused && (
+              <StatusLine
+                capped={capped}
+                capCents={capCents}
+                disabled={formDisabled}
+                guestReceipt={Boolean(guestReceipt)}
+                onSettleAll={() => setAmountCents(capCents)}
+                onAllowOverpay={() => setAllowOverpay(true)}
+                onLimitToDebt={() => setAllowOverpay(false)}
+              />
+            )}
           </div>
 
           {!(capped && capCents === 0) && (
-            <div className="flex justify-center keyboard:hidden">
+            <div className={cn("flex justify-center keyboard:hidden", guestReceipt && "[&_button]:min-h-11")}>
               <AmountQuickAdd
                 valueCents={amountCents}
                 onChangeCents={setAmountCents}
                 maxCents={capped ? capCents : undefined}
-                disabled={isConfirming}
+                disabled={formDisabled}
               />
             </div>
           )}
@@ -368,7 +421,9 @@ export function GroupRegisterPaymentSheet({
         <div className="shrink-0 px-4 pt-2 pb-4">
           <PendingOperationNotice
             show={showPending && isConfirming}
-            body="A conexão está demorando. Se o pagamento tiver sido registrado, ele aparece aqui na conversa. Sair agora não duplica nada."
+            body={guestReceipt
+              ? "A conexão está demorando. Se o pagamento tiver sido registrado, ele aparece no grupo. Sair agora não duplica nada."
+              : "A conexão está demorando. Se o pagamento tiver sido registrado, ele aparece aqui na conversa. Sair agora não duplica nada."}
             onLeave={onLeavePending}
             testId="group-payment-pending"
           />
@@ -383,7 +438,7 @@ export function GroupRegisterPaymentSheet({
           >
             {isConfirming ? (
               <>
-                <Loader2 className="mr-1.5 size-4 animate-spin" />
+                <Loader2 className="mr-1.5 size-4 motion-safe:animate-spin" aria-hidden="true" />
                 Registrando…
               </>
             ) : (
@@ -454,6 +509,7 @@ function StatusLine({
   capped,
   capCents,
   disabled,
+  guestReceipt,
   onSettleAll,
   onAllowOverpay,
   onLimitToDebt,
@@ -461,6 +517,7 @@ function StatusLine({
   capped: boolean;
   capCents: number;
   disabled: boolean;
+  guestReceipt: boolean;
   onSettleAll: () => void;
   onAllowOverpay: () => void;
   onLimitToDebt: () => void;
@@ -473,7 +530,9 @@ function StatusLine({
   if (!capped) {
     return (
       <p className="text-xs text-muted-foreground" data-testid="group-payment-overpay-note">
-        Sem limite: o que passar da dívida vira crédito.{" "}
+        {guestReceipt
+          ? "Se passar do que o convidado deve no grupo, a diferença vira crédito pra ele."
+          : "Sem limite: o que passar da dívida vira crédito."}{" "}
         <button
           type="button"
           onClick={onLimitToDebt}
@@ -525,7 +584,7 @@ function StatusLine({
         className={link}
         data-testid="group-payment-allow-overpay"
       >
-        Outro valor
+        {guestReceipt ? "Recebi a mais" : "Outro valor"}
       </button>
     </div>
   );

@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { loginInContext } from "../e2e/fixtures";
+import { botExpense } from "./actors";
 import { ensureTroupe, type Troupe } from "./bots";
 import { note } from "./diary";
 
@@ -97,11 +98,11 @@ function scanIdentity(): IdentityScan {
  * person reads to know who pays whom cannot be ambiguous or clipped.
  */
 test("[experimental] every member renders one label that fits", async ({ browser }) => {
-  const ctx = await browser.newContext();
+  const ctx = await browser.newContext({ baseURL: troupe.env.baseUrl });
   const page = await ctx.newPage();
 
   try {
-    await loginInContext(ctx, page, troupe.bots[2]);
+    await loginInContext(ctx, page, troupe.bots[2], { connection: troupe.env });
     await page.goto(`/app/groups/${troupe.groupId}`);
     await expect(page.getByRole("tab", { name: "Saldos" })).toBeVisible({ timeout: 30_000 });
 
@@ -114,10 +115,10 @@ test("[experimental] every member renders one label that fits", async ({ browser
     if ((await rows.count()) === 0) {
       const ana = troupe.bots[0];
       const bruno = troupe.bots[1];
-      await troupe.seed.createExpense(troupe.groupId, ana.id, [ana.id, bruno.id], {
-        title: "Sonda de identidade",
-        totalCents: 4321,
-      });
+      const actor = await troupe.actorFor(ana.id);
+      await actor.createExpense(botExpense({
+        groupId: troupe.groupId, participants: [ana.id, bruno.id], title: "Sonda de identidade", totalCents: 4321,
+      }));
       await expect(rows.first()).toBeVisible({ timeout: 20_000 });
     }
 

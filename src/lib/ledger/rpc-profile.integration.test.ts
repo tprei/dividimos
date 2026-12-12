@@ -4,14 +4,16 @@ import { Client } from "pg";
 import type { Database } from "@/types/database";
 import type { ValidationResult } from "@/lib/expense-money";
 import type { WireIssue } from "@/types/ledger";
-import { encryptPixKey } from "@/lib/crypto";
 import {
-  decodeBootstrap,
-  decodeConversation,
   decodeMe,
   decodeUserProfile,
 } from "@/lib/ledger/decode";
-import { maskPixKey } from "@/lib/pix";
+import {
+  openFixtureMessage,
+  readFixtureBootstrap,
+  readFixtureConversation,
+  sendFixtureMessage,
+} from "@/test/chat-fixture";
 import { nameToHandle } from "@/lib/handle";
 import {
   adminClient,
@@ -20,12 +22,12 @@ import {
 } from "@/test/integration-setup";
 import {
   authenticateAs,
-  createGroupWithMembers,
   createTestUser,
   expectRpcError,
   withPg,
   type TestUser,
 } from "@/test/integration-helpers";
+import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
 
 vi.mock("server-only", () => ({}));
 
@@ -51,20 +53,18 @@ async function anonymousRpc(
   };
 }
 
+const pixCt = (hexByte: string, bytes = 120) => `\\x${hexByte.repeat(bytes)}`;
+
 async function completeOnboarding(
   client: SupabaseClient<Database>,
   handle: string,
   name: string,
-  encryptedPixKey: string,
-  pixKeyHint: string,
-  pixKeyType: Database["public"]["Enums"]["pix_key_type"],
+  ciphertext: string,
 ): Promise<OnboardingResult> {
   const { data, error } = await client.rpc("complete_onboarding", {
     p_handle: handle,
     p_name: name,
-    p_pix_key_encrypted: encryptedPixKey,
-    p_pix_key_hint: pixKeyHint,
-    p_pix_key_type: pixKeyType,
+    p_pix_ct: ciphertext,
   });
   if (error) throw new Error(error.message);
   return data as OnboardingResult;
@@ -106,9 +106,7 @@ describe.skipIf(!isIntegrationTestReady)("complete_onboarding RPC", () => {
         pendingClient,
         `  ${pending.handle}  `,
         "  Primeiro Nome  ",
-        encryptPixKey("first@example.com"),
-        "first@example.com",
-        "email",
+        pixCt("ab"),
       ),
     ).resolves.toEqual({ kind: "completed" });
 
@@ -117,9 +115,7 @@ describe.skipIf(!isIntegrationTestReady)("complete_onboarding RPC", () => {
         pendingClient,
         "different_handle",
         "Outro Nome",
-        encryptPixKey("second@example.com"),
-        "second@example.com",
-        "cpf",
+        pixCt("cd"),
       ),
     ).resolves.toEqual({ kind: "already_completed" });
 
@@ -129,30 +125,27 @@ describe.skipIf(!isIntegrationTestReady)("complete_onboarding RPC", () => {
       id: pending.id,
       handle: pending.handle,
       name: "Primeiro Nome",
-      pixKeyType: "email",
-      pixKeyHint: "first@example.com",
       onboarded: true,
     });
+
+    const stored = await withPg((client) =>
+      client.query<{ pix_ct: string | null }>(
+        "SELECT encode(pix_ct, 'hex') AS pix_ct FROM public.users WHERE id = $1",
+        [pending.id],
+      ),
+    );
+    expect(stored.rows[0]?.pix_ct).toBe("ab".repeat(120));
   });
 
   it("maps only the handle unique constraint to handle_taken", async () => {
-    await completeOnboarding(
-      ownerClient,
-      owner.handle,
-      "Owner",
-      encryptPixKey("owner@example.com"),
-      "owner@example.com",
-      "email",
-    );
+    await completeOnboarding(ownerClient, owner.handle, "Owner", pixCt("ab"));
 
     await expect(
       expectRpcError(
         contenderClient.rpc("complete_onboarding", {
           p_handle: owner.handle,
           p_name: "Contender",
-          p_pix_key_encrypted: encryptPixKey("contender@example.com"),
-          p_pix_key_hint: "contender@example.com",
-          p_pix_key_type: "email",
+          p_pix_ct: pixCt("cd"),
         }),
       ),
     ).resolves.toBe("handle_taken");
@@ -164,9 +157,7 @@ describe.skipIf(!isIntegrationTestReady)("complete_onboarding RPC", () => {
         invalidClient.rpc("complete_onboarding", {
           p_handle: "a.b",
           p_name: "Invalid",
-          p_pix_key_encrypted: "encrypted",
-          p_pix_key_hint: "hint",
-          p_pix_key_type: "email",
+          p_pix_ct: pixCt("ab"),
         }),
       ),
     ).resolves.toBe("invalid_handle");
@@ -176,9 +167,7 @@ describe.skipIf(!isIntegrationTestReady)("complete_onboarding RPC", () => {
         invalidClient.rpc("complete_onboarding", {
           p_handle: invalid.handle,
           p_name: " ",
-          p_pix_key_encrypted: "encrypted",
-          p_pix_key_hint: "hint",
-          p_pix_key_type: "email",
+          p_pix_ct: pixCt("ab"),
         }),
       ),
     ).resolves.toBe("invalid_name");
@@ -188,9 +177,7 @@ describe.skipIf(!isIntegrationTestReady)("complete_onboarding RPC", () => {
         invalidClient.rpc("complete_onboarding", {
           p_handle: invalid.handle,
           p_name: "Valid Name",
-          p_pix_key_encrypted: "",
-          p_pix_key_hint: "hint",
-          p_pix_key_type: "email",
+          p_pix_ct: "",
         }),
       ),
     ).resolves.toBe("invalid_argument");
@@ -200,113 +187,45 @@ describe.skipIf(!isIntegrationTestReady)("complete_onboarding RPC", () => {
         anonymousRpc({
           p_handle: "anonymous_user",
           p_name: "Anonymous",
-          p_pix_key_encrypted: "encrypted",
-          p_pix_key_hint: "hint",
-          p_pix_key_type: "email",
+          p_pix_ct: pixCt("ab"),
         }),
       ),
     ).resolves.toMatch(/permission denied/);
   });
 
-  it("rejects pix ciphertext outside the iv:tag:ciphertext format and hints over 80", async () => {
-    await expect(
-      expectRpcError(
-        invalidClient.rpc("complete_onboarding", {
-          p_handle: invalid.handle,
-          p_name: "Invalid",
-          p_pix_key_encrypted: "chave-sem-formato",
-          p_pix_key_hint: "invalid@example.com",
-          p_pix_key_type: "email",
-        }),
-      ),
-    ).resolves.toBe("invalid_argument");
-
-    await expect(
-      expectRpcError(
-        invalidClient.rpc("complete_onboarding", {
-          p_handle: invalid.handle,
-          p_name: "Invalid",
-          p_pix_key_encrypted: "a:b:c",
-          p_pix_key_hint: "invalid@example.com",
-          p_pix_key_type: "email",
-        }),
-      ),
-    ).resolves.toBe("invalid_argument");
-
-    await expect(
-      expectRpcError(
-        invalidClient.rpc("complete_onboarding", {
-          p_handle: invalid.handle,
-          p_name: "Invalid",
-          p_pix_key_encrypted: encryptPixKey("valid@example.com"),
-          p_pix_key_hint: "h".repeat(81),
-          p_pix_key_type: "email",
-        }),
-      ),
-    ).resolves.toBe("invalid_argument");
-  });
-
-  it("accepts hints of exactly 80 characters and ciphertexts of exactly 256 characters, refusing 81 and 257", async () => {
-    const hintBoundary = await createTestUser({ onboarded: false });
+  it("accepts pix ciphertexts of 1 and 1024 bytes and refuses 1025", async () => {
+    const [shortest, longest, oversized] = await Promise.all([
+      createTestUser({ onboarded: false }),
+      createTestUser({ onboarded: false }),
+      createTestUser({ onboarded: false }),
+    ]);
     await expect(
       completeOnboarding(
-        authenticateAs(hintBoundary),
-        hintBoundary.handle,
-        "Nome",
-        encryptPixKey("boundary@example.com"),
-        "h".repeat(80),
-        "email",
+        authenticateAs(shortest),
+        shortest.handle,
+        "Curto",
+        pixCt("ab", 1),
       ),
     ).resolves.toEqual({ kind: "completed" });
 
-    const exactly256 = `${"A".repeat(16)}:${"A".repeat(22)}==:${"B".repeat(212)}==`;
-    expect(exactly256.length).toBe(256);
-    const ciphertextBoundary = await createTestUser({ onboarded: false });
     await expect(
       completeOnboarding(
-        authenticateAs(ciphertextBoundary),
-        ciphertextBoundary.handle,
-        "Nome",
-        exactly256,
-        "dica",
-        "email",
+        authenticateAs(longest),
+        longest.handle,
+        "Longo",
+        pixCt("ab", 1024),
       ),
     ).resolves.toEqual({ kind: "completed" });
 
-    const exactly257 = `${exactly256}B`;
-    expect(exactly257.length).toBe(257);
-    const rejected = await createTestUser({ onboarded: false });
     await expect(
       expectRpcError(
-        authenticateAs(rejected).rpc("complete_onboarding", {
-          p_handle: rejected.handle,
-          p_name: "Nome",
-          p_pix_key_encrypted: exactly257,
-          p_pix_key_hint: "dica",
-          p_pix_key_type: "email",
+        authenticateAs(oversized).rpc("complete_onboarding", {
+          p_handle: oversized.handle,
+          p_name: "Grande",
+          p_pix_ct: pixCt("ab", 1025),
         }),
       ),
     ).resolves.toBe("invalid_argument");
-  });
-
-  it("accepts a real ciphertext for the longest valid pix key", async () => {
-    const longestEmail = `${"a".repeat(73)}@b.c`;
-    const encrypted = encryptPixKey(longestEmail);
-    const hint = maskPixKey(longestEmail);
-    expect(encrypted.length).toBeLessThanOrEqual(256);
-    expect(hint.length).toBeLessThanOrEqual(80);
-
-    const fresh = await createTestUser({ onboarded: false });
-    await expect(
-      completeOnboarding(
-        authenticateAs(fresh),
-        fresh.handle,
-        "Nome Longo",
-        encrypted,
-        hint,
-        "email",
-      ),
-    ).resolves.toEqual({ kind: "completed" });
   });
 });
 
@@ -356,9 +275,7 @@ describe.skipIf(!isIntegrationTestReady)("reserved handles", () => {
           challengerClient.rpc("complete_onboarding", {
             p_handle: handle,
             p_name: "Desafiante",
-            p_pix_key_encrypted: encryptPixKey("challenger@example.com"),
-            p_pix_key_hint: "challenger@example.com",
-            p_pix_key_type: "email",
+            p_pix_ct: pixCt("ab"),
           }),
         ),
       ).resolves.toBe("handle_taken");
@@ -387,9 +304,7 @@ describe.skipIf(!isIntegrationTestReady)("reserved handles", () => {
         claimedClient,
         official,
         "Ana Oficial",
-        encryptPixKey("ana@example.com"),
-        "ana@example.com",
-        "email",
+        pixCt("ab"),
       ),
     ).resolves.toEqual({ kind: "completed" });
 
@@ -462,9 +377,7 @@ describe.skipIf(!isIntegrationTestReady)("reserved handles", () => {
         authenticateAs(legacy),
         held,
         "Admin de Verdade",
-        encryptPixKey("legacy@example.com"),
-        "legacy@example.com",
-        "email",
+        pixCt("ab"),
       ),
     ).resolves.toEqual({ kind: "completed" });
 
@@ -842,15 +755,13 @@ describe.skipIf(!isIntegrationTestReady)("users.is_bot", () => {
       .update({ is_bot: true })
       .eq("id", bot.id);
     expect(error).toBeNull();
-    groupId = await createGroupWithMembers(bot, [viewer], "Grupo bot");
+    groupId = await createKeyedGroup({ owner: bot, accepted: [viewer], name: "Grupo bot" });
     botClient = authenticateAs(bot);
     viewerClient = authenticateAs(viewer);
   });
 
   it("surfaces the flag on group members and on me through bootstrap", async () => {
-    const { data, error } = await viewerClient.rpc("bootstrap");
-    expect(error).toBeNull();
-    const bootstrap = must(decodeBootstrap(data));
+    const bootstrap = await readFixtureBootstrap(viewerClient);
     const snapshot = bootstrap.groups.find(
       (group) => group.group.id === groupId,
     );
@@ -864,9 +775,8 @@ describe.skipIf(!isIntegrationTestReady)("users.is_bot", () => {
     ).toBe(false);
     expect(bootstrap.me.isBot).toBe(false);
 
-    const { data: botData, error: botError } = await botClient.rpc("bootstrap");
-    expect(botError).toBeNull();
-    expect(must(decodeBootstrap(botData)).me.isBot).toBe(true);
+    const botBootstrap = await readFixtureBootstrap(botClient);
+    expect(botBootstrap.me.isBot).toBe(true);
   });
 
   it("keeps the flag when the bot updates its own profile", async () => {
@@ -888,20 +798,12 @@ describe.skipIf(!isIntegrationTestReady)("users.is_bot", () => {
   });
 
   it("carries the flag on chat message senders", async () => {
-    const { error: sendError } = await botClient.rpc("send_message", {
-      p_client_id: crypto.randomUUID(),
-      p_group_id: groupId,
-      p_content: "oi",
-    });
-    expect(sendError).toBeNull();
+    const sent = await sendFixtureMessage(bot, { groupId, text: "oi" });
 
-    const { data, error } = await viewerClient.rpc("get_conversation", {
-      p_group_id: groupId,
-    });
-    expect(error).toBeNull();
-    const conversation = must(decodeConversation(data));
-    const message = conversation.messages.find((m) => m.content === "oi");
+    const conversation = await readFixtureConversation(viewerClient, groupId);
+    const message = conversation.messages.find((m) => m.id === sent.id);
     expect(message).toBeDefined();
+    expect((await openFixtureMessage(viewer, message!)).content).toBe("oi");
     expect(message!.sender?.isBot).toBe(true);
     expect(message!.senderId).toBe(bot.id);
   });

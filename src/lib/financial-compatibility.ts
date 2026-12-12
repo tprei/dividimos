@@ -1,14 +1,10 @@
 /**
- * Server-side financial compatibility gate for the #477 two-migration
- * cutover. Owns the schema version this application build was compiled
- * against (sent as a header on every Supabase request so a future signed
- * manifest/control plane can identify stale clients) and the pure
- * evaluation the proxy uses to decide whether a request may reach a
- * protected financial page during maintenance or a schema bump.
+ * Server-side financial maintenance gate. Reads the `FINANCIAL_MAINTENANCE`
+ * switch and says whether a protected financial page may be served. The proxy
+ * (`src/lib/supabase/middleware.ts`, for signed-in requests outside public
+ * paths) and the room page redirect to `/manutencao` when it may not.
  *
- * It knows no Supabase/PostgREST/table shape and performs no I/O,
- * matching #477's rule that only `expense-money.ts` owns money/table
- * semantics.
+ * It has no imports and performs no I/O beyond reading the environment.
  */
 
 export type FinancialCompatibilityManifest = Readonly<{

@@ -21,17 +21,8 @@ export function DebtRowButton({
 }: DebtRowButtonProps) {
   const group = row.isDm ? "Conversa" : row.groupName;
   const direction = row.direction === "owes" ? "você deve" : "te deve";
-
-  return (
-    <button
-      type="button"
-      className="block w-full min-w-0 rounded-xl text-left outline-none transition-colors hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-ring motion-safe:transition-transform motion-safe:active:scale-[0.97]"
-      aria-label={`${
-        displayName ?? row.counterpartyName
-      }, ${direction} ${formatBRL(row.amountCents)}, ${group}${row.counterpartyDeparted ? ", saiu do grupo" : ""}`}
-      onClick={(event) => onSelect(row, event.currentTarget)}
-    >
-      <ListRow
+  const content = (
+    <ListRow
         title={displayName ?? row.counterpartyName}
         subtitle={group}
         leading={
@@ -60,10 +51,25 @@ export function DebtRowButton({
             {row.counterpartyKind === "guest" && (
               <Chip tone="guest">Convidado</Chip>
             )}
+            {row.counterpartyFormerGuest && <span className="text-xs text-muted-foreground">Saldo congelado</span>}
             {row.counterpartyDeparted && <span className="text-xs text-muted-foreground">saiu do grupo</span>}
           </span>
         }
       />
+  );
+
+  if (row.counterpartyFormerGuest) return content;
+
+  return (
+    <button
+      type="button"
+      className="block w-full min-w-0 rounded-xl text-left outline-none transition-colors hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-ring motion-safe:transition-transform motion-safe:active:scale-[0.97]"
+      aria-label={`${
+        displayName ?? row.counterpartyName
+      }, ${direction} ${formatBRL(row.amountCents)}, ${group}${row.counterpartyDeparted ? ", saiu do grupo" : ""}`}
+      onClick={(event) => onSelect(row, event.currentTarget)}
+    >
+      {content}
     </button>
   );
 }

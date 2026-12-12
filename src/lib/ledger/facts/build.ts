@@ -1,0 +1,152 @@
+import {
+  allocateByWeights,
+  allocateEvenly,
+  computeServiceFeeCents,
+  type ValidationResult,
+} from "@/lib/expense-money";
+import type { ExpenseHeader, ExpensePayload } from "@/types/ledger";
+import { decodeContentV1, decodeMoneyV1, encodeContentV1, encodeMoneyV1 } from "./codec";
+import type { ContentV1, FactIssue, MoneyV1, ParticipantV1 } from "./types";
+
+export type FactBuildInput = {
+  header: ExpenseHeader;
+  payload: ExpensePayload;
+  mintGuestId: () => string;
+  assignmentRoomId: string | null;
+};
+
+export function buildFactPayloads(
+  input: FactBuildInput,
+): ValidationResult<{ money: MoneyV1; content: ContentV1 }, FactIssue> {
+  const participants: ParticipantV1[] = input.payload.participants.map((participant) =>
+    participant.kind === "user"
+      ? { kind: "user", userId: participant.userId }
+      : {
+          kind: "guest",
+          guestId: participant.guestId ?? input.mintGuestId(),
+          displayName: participant.displayName.trim(),
+        },
+  );
+
+  const money: MoneyV1 = {
+    v: 1,
+    expenseType: input.header.expenseType,
+    totalCents: input.header.totalCents,
+    participants,
+    shares: [...input.payload.shares],
+    payers: input.payload.payers.map((payer) => ({
+      participantIndex: payer.participantIndex,
+      amountCents: payer.amountCents,
+    })),
+    assignmentRoomId: input.assignmentRoomId,
+  };
+
+  const content: ContentV1 = {
+    v: 1,
+    title: input.header.title,
+    merchantName: input.header.merchantName,
+    occurredOn: input.header.occurredOn,
+    serviceFeeBasisPoints: input.header.serviceFeeBasisPoints,
+    fixedFeeCents: input.header.fixedFeeCents,
+    items: input.payload.items.map((item) => ({
+      description: item.description,
+      quantityMilliunits: item.quantityMilliunits,
+      unitPriceCents: item.unitPriceCents,
+      totalPriceCents: item.totalPriceCents,
+      icon: item.icon ?? null,
+    })),
+    itemAssignments: input.payload.itemAssignments
+      ? input.payload.itemAssignments.map((row) => ({ ...row }))
+      : null,
+    splitMethod: input.payload.splitMethod ?? null,
+  };
+
+  const moneyCheck = decodeMoneyV1(encodeMoneyV1(money));
+  if (!moneyCheck.ok) return moneyCheck;
+  const contentCheck = decodeContentV1(encodeContentV1(content));
+  if (!contentCheck.ok) return contentCheck;
+  return { ok: true, value: { money: moneyCheck.value, content: contentCheck.value } };
+}
+
+function lineTotalCents(quantityMilliunits: number, unitPriceCents: number): number {
+  return Number((BigInt(quantityMilliunits) * BigInt(unitPriceCents) + BigInt(500)) / BigInt(1000));
+}
+
+/**
+ * Display consistency between the decoded content and the authoritative
+ * money part: itemized lines plus fees must rebuild the money total, and the
+ * per-participant reconciliation (fee by consumption weights, fixed fee
+ * evenly) must land exactly on the money shares. A `false` here only flags
+ * "detalhes inconsistentes"; validity and balances never depend on content.
+ */
+export function checkContentAgainstMoney(content: ContentV1, money: MoneyV1): boolean {
+  if (money.expenseType === "single_amount") {
+    return (
+      content.items.length === 0 &&
+      content.serviceFeeBasisPoints === 0 &&
+      content.fixedFeeCents === 0 &&
+      content.itemAssignments === null
+    );
+  }
+  if (content.items.length === 0) return false;
+
+  let subtotalCents = 0;
+  for (const item of content.items) {
+    if (lineTotalCents(item.quantityMilliunits, item.unitPriceCents) !== item.totalPriceCents) {
+      return false;
+    }
+    subtotalCents += item.totalPriceCents;
+  }
+  const serviceFee = computeServiceFeeCents(subtotalCents, content.serviceFeeBasisPoints);
+  if (!serviceFee.ok) return false;
+  if (subtotalCents + serviceFee.value + content.fixedFeeCents !== money.totalCents) {
+    return false;
+  }
+  if (content.itemAssignments === null) return true;
+
+  const participantCount = money.participants.length;
+  const perParticipant = new Array<number>(participantCount).fill(0);
+  const perItem = new Array<number>(content.items.length).fill(0);
+  const seenPairs = new Set<string>();
+  for (const row of content.itemAssignments) {
+    if (
+      !Number.isSafeInteger(row.itemIndex) ||
+      row.itemIndex < 0 ||
+      row.itemIndex >= content.items.length
+    ) {
+      return false;
+    }
+    if (
+      !Number.isSafeInteger(row.participantIndex) ||
+      row.participantIndex < 0 ||
+      row.participantIndex >= participantCount
+    ) {
+      return false;
+    }
+    if (!Number.isSafeInteger(row.amountCents) || row.amountCents < 0) return false;
+    const pairKey = `${row.itemIndex}:${row.participantIndex}`;
+    if (seenPairs.has(pairKey)) return false;
+    seenPairs.add(pairKey);
+    perItem[row.itemIndex] += row.amountCents;
+    perParticipant[row.participantIndex] += row.amountCents;
+  }
+  for (let i = 0; i < content.items.length; i++) {
+    if (perItem[i] !== content.items[i].totalPriceCents) return false;
+  }
+
+  let feeShares: readonly number[];
+  if (serviceFee.value === 0) {
+    feeShares = new Array<number>(participantCount).fill(0);
+  } else {
+    const allocatedFee = allocateByWeights(serviceFee.value, perParticipant);
+    if (!allocatedFee.ok) return false;
+    feeShares = allocatedFee.value;
+  }
+  const allocatedFixed = allocateEvenly(content.fixedFeeCents, participantCount);
+  if (!allocatedFixed.ok) return false;
+  const fixedShares = allocatedFixed.value;
+  for (let p = 0; p < participantCount; p++) {
+    if (perParticipant[p] + feeShares[p] + fixedShares[p] !== money.shares[p]) return false;
+  }
+  return true;
+}

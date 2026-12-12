@@ -1,16 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { LedgerError } from "@/lib/sync/errors";
 import {
+  type BoundReportNotification,
   formatReportNotification,
   isReportReason,
   isReportUuid,
-  parseReportInput,
-  type ReportNotification,
+  parseBoundReportInput,
 } from "@/lib/reports";
 
 const UUID = "6f1a2b3c-4d5e-4f60-8a71-9b0c1d2e3f40";
 
-function notification(overrides: Partial<ReportNotification> = {}): ReportNotification {
+function notification(overrides: Partial<BoundReportNotification> = {}): BoundReportNotification {
   return {
     report_id: UUID,
     reason: "assedio",
@@ -18,79 +18,117 @@ function notification(overrides: Partial<ReportNotification> = {}): ReportNotifi
     message_snapshot: null,
     reporter_handle: "ana",
     target_handle: "bruno",
-    group_name: null,
+    group_id: null,
     ...overrides,
   };
 }
 
-describe("parseReportInput", () => {
-  it("rejects non-objects, arrays, and null payloads", () => {
-    for (const value of [null, 42, "denúncia", [], true]) {
-      expect(() => parseReportInput(value)).toThrow(LedgerError);
-      try {
-        parseReportInput(value);
-      } catch (error) {
-        expect((error as LedgerError).code).toBe("invalid_argument");
-      }
-    }
-  });
-
-  it("rejects invalid uuids, categories, and detail types", () => {
-    const valid = { targetUserId: UUID, reason: "assedio" };
-    for (const bad of [
-      { ...valid, targetUserId: "nao-e-um-uuid" },
-      { ...valid, reason: "spamzao" },
-      { ...valid, reason: 42 },
-      { ...valid, messageId: "curto" },
-      { ...valid, details: 42 },
-      { ...valid, details: true },
-      { ...valid, details: "\u0000esconde um nulo" },
-      { ...valid, details: "quebra\r\nwindows" },
-    ]) {
-      expect(() => parseReportInput(bad)).toThrow(LedgerError);
-    }
-    expect(
-      parseReportInput({ ...valid, details: "linha\nnova e\ttabulada" }).details,
-    ).toBe("linha\nnova e\ttabulada");
-  });
-
-  it("normalizes optional values and trims details", () => {
-    expect(parseReportInput({ targetUserId: UUID, reason: "outro" })).toEqual({
-      targetUserId: UUID,
-      messageId: null,
-      reason: "outro",
-      details: null,
-    });
-    expect(
-      parseReportInput({
-        targetUserId: UUID,
-        messageId: UUID,
-        reason: "golpe_ou_spam",
-        details: "  com espaços  ",
-      }),
-    ).toEqual({
-      targetUserId: UUID,
-      messageId: UUID,
-      reason: "golpe_ou_spam",
-      details: "com espaços",
-    });
-    expect(
-      parseReportInput({ targetUserId: UUID, reason: "outro", details: "   " }).details,
-    ).toBeNull();
+describe("report guards", () => {
+  it("accepts known reasons and uuid-shaped ids only", () => {
     expect(isReportReason("assedio")).toBe(true);
     expect(isReportReason("nao-existe")).toBe(false);
     expect(isReportUuid(UUID)).toBe(true);
     expect(isReportUuid("nao")).toBe(false);
   });
+});
 
-  it("counts the code-point limit, not UTF-16 units", () => {
-    const emoji = "😀".repeat(1000);
-    expect(() =>
-      parseReportInput({ targetUserId: UUID, reason: "outro", details: emoji }),
-    ).not.toThrow();
-    expect(() =>
-      parseReportInput({ targetUserId: UUID, reason: "outro", details: `${emoji}😀` }),
-    ).toThrow(LedgerError);
+describe("parseBoundReportInput", () => {
+  const PERSON = { targetUserId: UUID, messageId: null, reason: "outro", details: null, evidence: null };
+  const MESSAGE_ID = "a0cb00c9-4134-423c-bc91-82ae4d7f297b";
+  const SALT = "A".repeat(43);
+  const MESSAGE = { ...PERSON, messageId: MESSAGE_ID, evidence: { text: "oi", salt: SALT } };
+
+  it("rejects non-objects, arrays, and null payloads", () => {
+    for (const value of [null, 42, "denúncia", [], true]) {
+      expect(() => parseBoundReportInput(value))
+        .toThrow(expect.objectContaining({ code: "invalid_argument" }));
+    }
+  });
+
+  it("rejects invalid uuids, categories, and detail types", () => {
+    for (const bad of [
+      { ...PERSON, targetUserId: "nao-e-um-uuid" },
+      { ...PERSON, reason: "spamzao" },
+      { ...PERSON, reason: 42 },
+      { ...PERSON, messageId: "curto" },
+      { ...PERSON, details: 42 },
+      { ...PERSON, details: true },
+      { ...PERSON, details: "\u0000esconde um nulo" },
+      { ...PERSON, details: "quebra\r\nwindows" },
+    ]) {
+      expect(() => parseBoundReportInput(bad)).toThrow(LedgerError);
+    }
+    expect(parseBoundReportInput({ ...PERSON, details: "linha\nnova e\ttabulada" }).details)
+      .toBe("linha\nnova e\ttabulada");
+  });
+
+  it("requires explicit null message fields for a person report", () => {
+    expect(parseBoundReportInput(PERSON)).toEqual(PERSON);
+    expect(() => parseBoundReportInput({ ...PERSON, evidence: MESSAGE.evidence })).toThrow(LedgerError);
+    expect(() => parseBoundReportInput({ ...PERSON, messageId: MESSAGE_ID })).toThrow(LedgerError);
+    expect(() => parseBoundReportInput({ ...PERSON, messageId: undefined })).toThrow(LedgerError);
+    expect(() => parseBoundReportInput({ ...MESSAGE, evidence: undefined })).toThrow(LedgerError);
+  });
+
+  it("requires every own key and rejects extras at both levels", () => {
+    for (const key of Object.keys(MESSAGE)) {
+      const missing: Record<string, unknown> = { ...MESSAGE };
+      delete missing[key];
+      expect(() => parseBoundReportInput(missing)).toThrow(LedgerError);
+    }
+    const { messageId, ...withoutMessageId } = MESSAGE;
+    const inheritedMessageId: unknown = Object.assign(Object.create({ messageId }), withoutMessageId);
+    for (const bad of [
+      null,
+      [MESSAGE],
+      inheritedMessageId,
+      { ...MESSAGE, messageSnapshot: "forged" },
+      { ...MESSAGE, details: undefined },
+      { ...MESSAGE, targetUserId: UUID.toUpperCase() },
+      { ...MESSAGE, messageId: MESSAGE_ID.toUpperCase() },
+      { ...MESSAGE, reason: "constructor" },
+      { ...MESSAGE, evidence: ["oi", SALT] },
+      { ...MESSAGE, evidence: { text: "oi" } },
+      { ...MESSAGE, evidence: { salt: SALT } },
+      { ...MESSAGE, evidence: { ...MESSAGE.evidence, v: 1 } },
+    ]) {
+      expect(() => parseBoundReportInput(bad)).toThrow(LedgerError);
+    }
+  });
+
+  it.each([" ", "\uFEFF\t e\u0301\r\n ", "😀".repeat(2000)])("preserves and freezes exact evidence (%j)", (text) => {
+    const raw = { ...MESSAGE, details: "  nota  ", evidence: { text, salt: SALT } };
+    const parsed = parseBoundReportInput(raw);
+    raw.details = "changed";
+    raw.evidence.text = "changed";
+    expect(parsed).toEqual({ ...MESSAGE, details: "nota", evidence: { text, salt: SALT } });
+    expect(Object.isFrozen(parsed)).toBe(true);
+    expect(Object.isFrozen(parsed.evidence)).toBe(true);
+  });
+
+  it("rejects text outside chat's scalar bounds and invalid Unicode", () => {
+    for (const text of ["", "😀".repeat(2001), "a\0b", "\ud800x", "x\udfff", false]) {
+      expect(() => parseBoundReportInput({ ...MESSAGE, evidence: { text, salt: SALT } }))
+        .toThrow(expect.objectContaining({ code: "invalid_argument" }));
+    }
+  });
+
+  it("requires canonical unpadded base64url for exactly 32 salt bytes", () => {
+    for (const salt of [
+      "A".repeat(42), "A".repeat(44), `${SALT}=`, `${SALT.slice(1)}B`, `+${SALT.slice(1)}`, null,
+    ]) {
+      expect(() => parseBoundReportInput({ ...MESSAGE, evidence: { text: "oi", salt } }))
+        .toThrow(expect.objectContaining({ code: "invalid_argument" }));
+    }
+  });
+
+  it("keeps current normalized details bounds and rejects lone surrogates", () => {
+    const details = "😀".repeat(1000);
+    expect(parseBoundReportInput({ ...PERSON, details: `\t${details}\n` }).details).toBe(details);
+    expect(parseBoundReportInput({ ...PERSON, details: "  \t\n" }).details).toBeNull();
+    for (const bad of [`${details}😀`, "no\0ta", "no\rta", "no\ud800ta", 1000]) {
+      expect(() => parseBoundReportInput({ ...PERSON, details: bad })).toThrow(LedgerError);
+    }
   });
 });
 
@@ -145,7 +183,7 @@ describe("formatReportNotification", () => {
       notification({
         reporter_handle: "r".repeat(400),
         target_handle: "t".repeat(400),
-        group_name: "g".repeat(5000),
+        group_id: "g".repeat(5000),
         message_snapshot: "m".repeat(5000),
         details: "d".repeat(5000),
       }),
@@ -159,5 +197,11 @@ describe("formatReportNotification", () => {
     expect(text).toContain("Mensagem: Sem texto disponível");
     expect(text).toContain("Detalhes: Não informados");
     expect(text).toContain(`Denúncia Dividimos: ${UUID}`);
+  });
+
+  it("shows the group id in place of a group name", () => {
+    const text = formatReportNotification(notification({ group_id: UUID }));
+    expect(text).toContain(`Grupo: ${UUID}`);
+    expect(text).not.toContain("Sem grupo disponível");
   });
 });

@@ -153,11 +153,22 @@ describe("describeEvent", () => {
     });
   });
 
+  describe("assignment_room_opened", () => {
+    it("takes the room title only from the event or context, never the payload", () => {
+      const event = makeEvent({
+        kind: "assignment_room_opened",
+        expenseTitle: null,
+        payload: { title: "Bar do Zé" },
+      });
+      expect(describeEvent(event, baseCtx)).not.toContain("Bar do Zé");
+    });
+  });
+
   describe("settlement_recorded", () => {
     it("describes settlement recorded when viewer is neither party", () => {
       const event = makeEvent({
         kind: "settlement_recorded",
-        payload: { amountCents: 3000, fromUserId: "u1", toUserId: "u2" },
+        payload: { amountCents: 3000, fromKind: "user", fromId: "u1", toUserId: "u2" },
       });
       expect(describeEvent(event, baseCtx)).toBe(
         "Alice pagou R$\u00A030,00 para Bruno",
@@ -167,7 +178,7 @@ describe("describeEvent", () => {
     it("describes settlement recorded when viewer is payee", () => {
       const event = makeEvent({
         kind: "settlement_recorded",
-        payload: { amountCents: 3000, fromUserId: "u1", toUserId: "viewer-id" },
+        payload: { amountCents: 3000, fromKind: "user", fromId: "u1", toUserId: "viewer-id" },
       });
       expect(describeEvent(event, baseCtx)).toBe(
         "Alice pagou R$\u00A030,00 pra você",
@@ -178,7 +189,7 @@ describe("describeEvent", () => {
       const event = makeEvent({
         actorId: "u2",
         kind: "settlement_recorded",
-        payload: { amountCents: 3000, fromUserId: "u1", toUserId: "u2" },
+        payload: { amountCents: 3000, fromKind: "user", fromId: "u1", toUserId: "u2" },
       });
       const debtorCtx: EventCopyContext = {
         ...baseCtx,
@@ -194,7 +205,7 @@ describe("describeEvent", () => {
       const event = makeEvent({
         actorId: "u2",
         kind: "settlement_recorded",
-        payload: { amountCents: 3000, fromUserId: "u1", toUserId: "u2" },
+        payload: { amountCents: 3000, fromKind: "user", fromId: "u1", toUserId: "u2" },
       });
       const creditorCtx: EventCopyContext = {
         ...baseCtx,
@@ -204,6 +215,40 @@ describe("describeEvent", () => {
       expect(describeEvent(event, creditorCtx)).toBe(
         "Alice pagou R$\u00A030,00 pra você",
       );
+    });
+
+    it("names a guest payer through the lookup for the guest id", () => {
+      const event = makeEvent({
+        kind: "settlement_recorded",
+        payload: { amountCents: 3000, fromKind: "guest", fromId: "guest-1", toUserId: "u2" },
+      });
+      const guestCtx: EventCopyContext = {
+        ...baseCtx,
+        nameOf: (id: string) => (id === "guest-1" ? "Ana" : baseCtx.nameOf(id)),
+      };
+      expect(describeEvent(event, guestCtx)).toBe(
+        "Ana pagou R$\u00A030,00 para Bruno",
+      );
+    });
+
+    it("does not address a guest payer as 'você' even when its id matches the viewer", () => {
+      const event = makeEvent({
+        kind: "settlement_recorded",
+        payload: { amountCents: 3000, fromKind: "guest", fromId: "guest-1", toUserId: "u2" },
+      });
+      const guestViewerCtx: EventCopyContext = {
+        ...baseCtx,
+        viewerId: "guest-1",
+        nameOf: (id: string) => (id === "guest-1" ? "Ana" : baseCtx.nameOf(id)),
+      };
+      expect(describeEvent(event, guestViewerCtx)).toBe(
+        "Ana pagou R$\u00A030,00 para Bruno",
+      );
+    });
+
+    it("does not show an amount until a payment is readable", () => {
+      const event = makeEvent({ kind: "settlement_recorded", payload: {} });
+      expect(describeEvent(event, baseCtx)).toBe("Alice registrou um pagamento");
     });
   });
 
@@ -216,6 +261,11 @@ describe("describeEvent", () => {
       expect(describeEvent(event, baseCtx)).toBe(
         "Alice desfez um pagamento de R$\u00A025,00",
       );
+    });
+
+    it("does not show an amount until the voided payment is readable", () => {
+      const event = makeEvent({ kind: "settlement_voided", payload: {} });
+      expect(describeEvent(event, baseCtx)).toBe("Alice desfez um pagamento");
     });
   });
 
@@ -358,7 +408,7 @@ describe("describeEvent", () => {
         describeEvent(
           makeEvent({
             kind: "settlement_recorded",
-            payload: { amountCents: 3000, fromUserId: "u1", toUserId: "viewer-id" },
+            payload: { amountCents: 3000, fromKind: "user", fromId: "u1", toUserId: "viewer-id" },
           }),
           baseCtx,
         ),

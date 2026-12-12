@@ -5,8 +5,11 @@ vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: vi.fn(),
 }));
 
-vi.mock("@/lib/crypto", () => ({
-  decryptPixKey: vi.fn(),
+vi.mock("server-only", () => ({}));
+
+vi.mock("@/lib/crypto", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/crypto")>()),
+  openServerSecret: vi.fn(),
 }));
 
 vi.mock("./web-push", () => ({
@@ -19,10 +22,22 @@ vi.mock("./fcm", () => ({
 }));
 
 import { createAdminClient } from "@/lib/supabase/admin";
-import { decryptPixKey } from "@/lib/crypto";
+import { openServerSecret, ServerSecretError } from "@/lib/crypto";
 import { sendPushNotification } from "./web-push";
 import { sendFcmNotification, isFcmConfigured } from "./fcm";
 import { notifyUser } from "./notify-user";
+
+const DIGEST = "\\x" + "ab".repeat(32);
+
+const sealedPreview = {
+  v: 1 as const,
+  groupId: "group-1",
+  epoch: 2,
+  eventId: 7,
+  kind: "expense_created" as const,
+  ct: "Y3Q",
+};
+const webPreview = { namespace: "https://example.supabase.co", sealed: sealedPreview };
 
 describe("notifyUser", () => {
   const mockFrom = vi.fn();
@@ -63,13 +78,13 @@ describe("notifyUser", () => {
     const subJson = JSON.stringify({ endpoint: "https://fcm.example.com/abc" });
     mockLimit.mockResolvedValue({
       data: [
-        { id: "sub-1", subscription_encrypted: "encrypted-1", channel: "web" },
-        { id: "sub-2", subscription_encrypted: "encrypted-2", channel: "web" },
+        { id: "sub-1", subscription_encrypted: "encrypted-1", channel: "web", endpoint_digest: DIGEST },
+        { id: "sub-2", subscription_encrypted: "encrypted-2", channel: "web", endpoint_digest: DIGEST },
       ],
       error: null,
     });
 
-    vi.mocked(decryptPixKey).mockReturnValue(subJson);
+    vi.mocked(openServerSecret).mockReturnValue(subJson);
     vi.mocked(sendPushNotification).mockResolvedValue({ status: "accepted" });
 
     const result = await notifyUser("user-1", { title: "Hi", body: "Test" });
@@ -82,16 +97,55 @@ describe("notifyUser", () => {
   it("sends to FCM subscriptions via sendFcmNotification", async () => {
     mockLimit.mockResolvedValue({
       data: [
-        { id: "sub-1", subscription_encrypted: "encrypted-fcm-token", channel: "fcm" },
+        { id: "sub-1", subscription_encrypted: "encrypted-fcm-token", channel: "fcm", endpoint_digest: DIGEST },
       ],
       error: null,
     });
 
-    vi.mocked(decryptPixKey).mockReturnValue("device-token-123");
+    vi.mocked(openServerSecret).mockReturnValue("device-token-123");
     vi.mocked(sendFcmNotification).mockResolvedValue(true);
 
     const payload = { title: "Hi", body: "Test" };
     const result = await notifyUser("user-1", payload);
+
+    expect(result).toEqual({ sent: 1, cleaned: 0, failed: 0 });
+    expect(sendFcmNotification).toHaveBeenCalledWith("device-token-123", payload);
+    expect(sendPushNotification).not.toHaveBeenCalled();
+  });
+
+  it("gives the web preview only to the web subscription of its recipient", async () => {
+    const webSubJson = JSON.stringify({ endpoint: "https://push.example.com/abc" });
+    mockLimit.mockResolvedValue({
+      data: [
+        { id: "sub-1", subscription_encrypted: "encrypted-web", channel: "web", endpoint_digest: DIGEST },
+      ],
+      error: null,
+    });
+    vi.mocked(openServerSecret).mockReturnValue(webSubJson);
+    vi.mocked(sendPushNotification).mockResolvedValue({ status: "accepted" });
+
+    const payload = { title: "Dividimos", body: "Nova atividade em um grupo", tag: "event-7" };
+    const result = await notifyUser("user-1", payload, webPreview);
+
+    expect(result).toEqual({ sent: 1, cleaned: 0, failed: 0 });
+    expect(sendPushNotification).toHaveBeenCalledWith(webSubJson, payload, {
+      ...webPreview,
+      recipientUserId: "user-1",
+    });
+  });
+
+  it("never hands the web preview to FCM subscriptions", async () => {
+    mockLimit.mockResolvedValue({
+      data: [
+        { id: "sub-1", subscription_encrypted: "encrypted-fcm-token", channel: "fcm", endpoint_digest: DIGEST },
+      ],
+      error: null,
+    });
+    vi.mocked(openServerSecret).mockReturnValue("device-token-123");
+    vi.mocked(sendFcmNotification).mockResolvedValue(true);
+
+    const payload = { title: "Dividimos", body: "Nova atividade em um grupo", tag: "event-7" };
+    const result = await notifyUser("user-1", payload, webPreview);
 
     expect(result).toEqual({ sent: 1, cleaned: 0, failed: 0 });
     expect(sendFcmNotification).toHaveBeenCalledWith("device-token-123", payload);
@@ -103,13 +157,13 @@ describe("notifyUser", () => {
 
     mockLimit.mockResolvedValue({
       data: [
-        { id: "web-1", subscription_encrypted: "encrypted-web", channel: "web" },
-        { id: "fcm-1", subscription_encrypted: "encrypted-fcm", channel: "fcm" },
+        { id: "web-1", subscription_encrypted: "encrypted-web", channel: "web", endpoint_digest: DIGEST },
+        { id: "fcm-1", subscription_encrypted: "encrypted-fcm", channel: "fcm", endpoint_digest: DIGEST },
       ],
       error: null,
     });
 
-    vi.mocked(decryptPixKey).mockImplementation((encrypted: string) => {
+    vi.mocked(openServerSecret).mockImplementation((_scope, encrypted: string) => {
       if (encrypted === "encrypted-web") return webSubJson;
       if (encrypted === "encrypted-fcm") return "device-token-456";
       throw new Error("unknown");
@@ -122,7 +176,7 @@ describe("notifyUser", () => {
     const result = await notifyUser("user-1", payload);
 
     expect(result).toEqual({ sent: 2, cleaned: 0, failed: 0 });
-    expect(sendPushNotification).toHaveBeenCalledWith(webSubJson, payload);
+    expect(sendPushNotification).toHaveBeenCalledWith(webSubJson, payload, undefined);
     expect(sendFcmNotification).toHaveBeenCalledWith("device-token-456", payload);
   });
 
@@ -131,12 +185,12 @@ describe("notifyUser", () => {
 
     mockLimit.mockResolvedValue({
       data: [
-        { id: "fcm-1", subscription_encrypted: "encrypted-fcm", channel: "fcm" },
+        { id: "fcm-1", subscription_encrypted: "encrypted-fcm", channel: "fcm", endpoint_digest: DIGEST },
       ],
       error: null,
     });
 
-    vi.mocked(decryptPixKey).mockReturnValue("device-token");
+    vi.mocked(openServerSecret).mockReturnValue("device-token");
 
     const result = await notifyUser("user-1", { title: "Hi", body: "Test" });
 
@@ -148,13 +202,13 @@ describe("notifyUser", () => {
     const subJson = JSON.stringify({ endpoint: "https://fcm.example.com/abc" });
     mockLimit.mockResolvedValue({
       data: [
-        { id: "sub-1", subscription_encrypted: "encrypted-1", channel: "web" },
-        { id: "sub-2", subscription_encrypted: "encrypted-2", channel: "web" },
+        { id: "sub-1", subscription_encrypted: "encrypted-1", channel: "web", endpoint_digest: DIGEST },
+        { id: "sub-2", subscription_encrypted: "encrypted-2", channel: "web", endpoint_digest: DIGEST },
       ],
       error: null,
     });
 
-    vi.mocked(decryptPixKey).mockReturnValue(subJson);
+    vi.mocked(openServerSecret).mockReturnValue(subJson);
     vi.mocked(sendPushNotification)
       .mockResolvedValueOnce({ status: "accepted" })
       .mockResolvedValueOnce({ status: "stale" });
@@ -167,10 +221,10 @@ describe("notifyUser", () => {
   });
   it("retains web subscriptions after transient failures", async () => {
     mockLimit.mockResolvedValue({
-      data: [{ id: "sub-1", subscription_encrypted: "encrypted-1", channel: "web" }],
+      data: [{ id: "sub-1", subscription_encrypted: "encrypted-1", channel: "web", endpoint_digest: DIGEST }],
       error: null,
     });
-    vi.mocked(decryptPixKey).mockReturnValue(JSON.stringify({ endpoint: "https://fcm.example.com/abc" }));
+    vi.mocked(openServerSecret).mockReturnValue(JSON.stringify({ endpoint: "https://fcm.example.com/abc" }));
     vi.mocked(sendPushNotification).mockResolvedValue({ status: "failed" });
 
     const result = await notifyUser("user-1", { title: "Hi", body: "Test" });
@@ -182,12 +236,12 @@ describe("notifyUser", () => {
   it("cleans up stale FCM subscriptions", async () => {
     mockLimit.mockResolvedValue({
       data: [
-        { id: "fcm-1", subscription_encrypted: "encrypted-fcm", channel: "fcm" },
+        { id: "fcm-1", subscription_encrypted: "encrypted-fcm", channel: "fcm", endpoint_digest: DIGEST },
       ],
       error: null,
     });
 
-    vi.mocked(decryptPixKey).mockReturnValue("stale-device-token");
+    vi.mocked(openServerSecret).mockReturnValue("stale-device-token");
     vi.mocked(sendFcmNotification).mockResolvedValue(false);
 
     const result = await notifyUser("user-1", { title: "Hi", body: "Test" });
@@ -198,17 +252,37 @@ describe("notifyUser", () => {
 
   it("cleans up subscriptions that fail to decrypt", async () => {
     mockLimit.mockResolvedValue({
-      data: [{ id: "sub-1", subscription_encrypted: "corrupted", channel: "web" }],
+      data: [{ id: "sub-1", subscription_encrypted: "corrupted", channel: "web", endpoint_digest: DIGEST }],
       error: null,
     });
 
-    vi.mocked(decryptPixKey).mockImplementation(() => {
-      throw new Error("decrypt failed");
+    vi.mocked(openServerSecret).mockImplementation(() => {
+      throw new ServerSecretError(
+        "server_secret_invalid",
+        "sealed wire does not match this scope or key",
+      );
     });
 
     const result = await notifyUser("user-1", { title: "Hi", body: "Test" });
 
     expect(result).toEqual({ sent: 0, cleaned: 1, failed: 0 });
+    expect(sendPushNotification).not.toHaveBeenCalled();
+  });
+
+  it("keeps subscriptions when the server secret keyset is unavailable", async () => {
+    mockLimit.mockResolvedValue({
+      data: [{ id: "sub-1", subscription_encrypted: "sealed", channel: "web", endpoint_digest: DIGEST }],
+      error: null,
+    });
+
+    vi.mocked(openServerSecret).mockImplementation(() => {
+      throw new ServerSecretError("server_secret_key_unavailable", "keyset is not configured");
+    });
+
+    const result = await notifyUser("user-1", { title: "Hi", body: "Test" });
+
+    expect(result).toEqual({ sent: 0, cleaned: 0, failed: 1 });
+    expect(mockDelete).not.toHaveBeenCalled();
     expect(sendPushNotification).not.toHaveBeenCalled();
   });
 
@@ -224,31 +298,31 @@ describe("notifyUser", () => {
     const subJson = JSON.stringify({ endpoint: "https://push.example.com/abc" });
     mockLimit.mockResolvedValue({
       data: [
-        { id: "sub-1", subscription_encrypted: "encrypted-1", channel: null },
+        { id: "sub-1", subscription_encrypted: "encrypted-1", channel: null, endpoint_digest: DIGEST },
       ],
       error: null,
     });
 
-    vi.mocked(decryptPixKey).mockReturnValue(subJson);
+    vi.mocked(openServerSecret).mockReturnValue(subJson);
     vi.mocked(sendPushNotification).mockResolvedValue({ status: "accepted" });
 
     const result = await notifyUser("user-1", { title: "Hi", body: "Test" });
 
     expect(result).toEqual({ sent: 1, cleaned: 0, failed: 0 });
-    expect(sendPushNotification).toHaveBeenCalledWith(subJson, { title: "Hi", body: "Test" });
+    expect(sendPushNotification).toHaveBeenCalledWith(subJson, { title: "Hi", body: "Test" }, undefined);
     expect(sendFcmNotification).not.toHaveBeenCalled();
   });
 
   it("settles every device: valid ones send, stale ones are cleaned, failures are reported", async () => {
     mockLimit.mockResolvedValue({
       data: [
-        { id: "ok", subscription_encrypted: "e1", channel: "web" },
-        { id: "gone", subscription_encrypted: "e2", channel: "web" },
-        { id: "flaky", subscription_encrypted: "e3", channel: "web" },
+        { id: "ok", subscription_encrypted: "e1", channel: "web", endpoint_digest: DIGEST },
+        { id: "gone", subscription_encrypted: "e2", channel: "web", endpoint_digest: DIGEST },
+        { id: "flaky", subscription_encrypted: "e3", channel: "web", endpoint_digest: DIGEST },
       ],
       error: null,
     });
-    vi.mocked(decryptPixKey).mockImplementation((v: string) => v);
+    vi.mocked(openServerSecret).mockImplementation((_scope, v: string) => v);
     vi.mocked(sendPushNotification).mockImplementation(async (sub: string) => {
       if (sub === "e1") return { status: "accepted" as const };
       if (sub === "e2") return { status: "stale" as const };

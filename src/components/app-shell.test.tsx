@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, act } from "@testing-library/react";
+import { render, screen, fireEvent, act, waitFor } from "@testing-library/react";
 import type { LinkProps } from "next/link";
 import type { ReactNode } from "react";
 import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from "vitest";
@@ -74,9 +74,53 @@ const mockAttachAuthListener = vi.fn<
   (onSignedOut: () => void, onError: (error: unknown) => void) => () => void
 >(() => vi.fn());
 
+const mockIsDeletionEpoch = vi.fn<(auth: number) => boolean>(() => false);
+
+const mockCurrentSessionUserId = vi.fn<() => Promise<string | null>>();
+// The startup session read defaults to the seeded account; tests that need
+// another subject, or none yet, override it per case.
+mockCurrentSessionUserId.mockResolvedValue("user-1");
+
 vi.mock("@/lib/sync/auth", () => ({
   attachAuthListener: (cb: () => void, onError: (error: unknown) => void) =>
     mockAttachAuthListener(cb, onError),
+  currentSessionUserId: () => mockCurrentSessionUserId(),
+  isDeletionEpoch: (auth: number) => mockIsDeletionEpoch(auth),
+}));
+
+const deletionMocks = vi.hoisted(() => {
+  class AccountLocalWipeError extends Error {
+    readonly causes: unknown[];
+
+    constructor(causes: unknown[]) {
+      super("local wipe failed");
+      this.name = "AccountLocalWipeError";
+      this.causes = causes;
+    }
+  }
+  return { deleteAccount: vi.fn(), AccountLocalWipeError };
+});
+
+vi.mock("@/lib/sync/account-deletion", () => deletionMocks);
+
+vi.mock("@/lib/sync/keys", () => ({
+  ensureAccountKeys: vi.fn(async () => {}),
+}));
+vi.mock("@/lib/sync/keyring", () => ({
+  syncKeyrings: vi.fn(async () => {}),
+}));
+const mockRefreshLockedLedgers = vi.fn(async () => {});
+const mockPaintCachedLedgers = vi.fn(async () => {});
+const mockDetachPixVaultSync = vi.fn();
+const mockAttachPixVaultSync = vi.fn(() => mockDetachPixVaultSync);
+vi.mock("@/lib/sync/encrypted-ledger-refresh", async (importOriginal) => ({
+  ...(await importOriginal<typeof EncryptedLedgerRefreshModule>()),
+  paintCachedLedgers: () => mockPaintCachedLedgers(),
+  refreshLockedLedgers: () => mockRefreshLockedLedgers(),
+}));
+vi.mock("@/lib/sync/pix-vault-sync", async (importOriginal) => ({
+  ...(await importOriginal<typeof PixVaultSyncModule>()),
+  attachPixVaultSync: () => mockAttachPixVaultSync(),
 }));
 
 let mockNativePlatform = false;
@@ -105,12 +149,18 @@ vi.mock("@capacitor/push-notifications", () => ({
 }));
 
 import { haptics } from "@/hooks/use-haptics";
+import { advanceAuthGeneration } from "@/lib/sync/client";
 import { useAppStore } from "@/stores/app-store";
 import { clearHeldNotificationDestination } from "@/lib/push/notification-destination";
 import { LedgerError } from "@/lib/sync/errors";
+import { ensureAccountKeys } from "@/lib/sync/keys";
 import type { GroupSnapshot, Me } from "@/types/ledger";
 import { AppShell } from "./app-shell";
 import { ScreenHeader } from "@/components/shared/screen-header";
+import { syncKeyrings } from "@/lib/sync/keyring";
+import { useKeyStore } from "@/stores/key-store";
+import type * as EncryptedLedgerRefreshModule from "@/lib/sync/encrypted-ledger-refresh";
+import type * as PixVaultSyncModule from "@/lib/sync/pix-vault-sync";
 
 const mockMe: Me = {
   id: "user-1",
@@ -119,8 +169,6 @@ const mockMe: Me = {
   avatarUrl: null,
   isBot: false,
   email: "alice@example.com",
-  pixKeyType: "cpf",
-  pixKeyHint: "***.456.789-**",
   onboarded: true,
   notificationPreferences: { expenses: true, settlements: false },
 };
@@ -138,6 +186,10 @@ describe("AppShell hydration & auth lifecycle", () => {
       bootstrapErrorCode: null,
       lastBootstrappedAccountId: null,
     });
+  });
+
+  afterEach(() => {
+    useKeyStore.getState().reset();
   });
 
   it("renders skeleton before hydration and omits children", () => {
@@ -191,7 +243,7 @@ describe("AppShell hydration & auth lifecycle", () => {
     expect(screen.getByRole("button", { name: /Tentar novamente/ })).toBeDefined();
   });
 
-  it("keeps known-good data on screen with a retry when a later read fails", () => {
+  it("keeps known-good data on screen with a retry when a later read fails", async () => {
     useAppStore.setState({
       hydrated: true,
       me: mockMe,
@@ -201,6 +253,8 @@ describe("AppShell hydration & auth lifecycle", () => {
     });
 
     render(<AppShell><div>content</div></AppShell>);
+    // The cached account stays on screen once the live session confirms it.
+    await act(async () => {});
 
     expect(screen.getByText("content")).toBeDefined();
     expect(screen.getByRole("button", { name: /Tentar novamente/ })).toBeDefined();
@@ -238,7 +292,7 @@ describe("AppShell hydration & auth lifecycle", () => {
     );
   });
 
-  it("starts the bootstrap and visibility refresh only once the store has hydrated", () => {
+  it("starts the cache paint, bootstrap and visibility refresh only once the store has hydrated", async () => {
     const rehydrate = vi
       .spyOn(useAppStore.persist, "rehydrate")
       .mockReturnValue(new Promise<void>(() => {}));
@@ -246,16 +300,39 @@ describe("AppShell hydration & auth lifecycle", () => {
     render(<AppShell><div>content</div></AppShell>);
     expect(mockRunBootstrap).not.toHaveBeenCalled();
     expect(mockAttachVisibilityRefresh).not.toHaveBeenCalled();
+    expect(mockPaintCachedLedgers).not.toHaveBeenCalled();
 
-    act(() => {
+    // The paint waits for the live session read, so the flush covers it.
+    await act(async () => {
       useAppStore.setState({ hydrated: true });
     });
     expect(mockRunBootstrap).toHaveBeenCalledTimes(1);
     expect(mockAttachVisibilityRefresh).toHaveBeenCalledTimes(1);
+    expect(mockPaintCachedLedgers).toHaveBeenCalledTimes(1);
+    const [paintedAt] = mockPaintCachedLedgers.mock.invocationCallOrder;
+    const [bootstrappedAt] = mockRunBootstrap.mock.invocationCallOrder;
+    expect(paintedAt).toBeLessThan(bootstrappedAt);
     rehydrate.mockRestore();
   });
 
-  it("cleans up sync subscriptions on unmount", () => {
+  it("starts account keys when cold bootstrap commits the first profile", async () => {
+    useAppStore.setState({ hydrated: true });
+    render(<AppShell><div>content</div></AppShell>);
+    // The mount bootstrap runs without a profile; the session read decides it.
+    await act(async () => {});
+    expect(ensureAccountKeys).not.toHaveBeenCalled();
+    expect(mockRunBootstrap).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      useAppStore.setState({ me: mockMe, bootstrapStatus: "ready", lastBootstrappedAccountId: mockMe.id });
+    });
+
+    expect(ensureAccountKeys).toHaveBeenCalledExactlyOnceWith(mockMe.id);
+    expect(mockRunBootstrap).toHaveBeenCalledTimes(1);
+    expect(mockAttachVisibilityRefresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("cleans up sync subscriptions on unmount", async () => {
     useAppStore.setState({ hydrated: true });
     const unsubRealtime = vi.fn();
     const unsubVisibility = vi.fn();
@@ -266,11 +343,42 @@ describe("AppShell hydration & auth lifecycle", () => {
     mockAttachAuthListener.mockReturnValue(unsubAuth);
 
     const { unmount } = render(<AppShell><div>content</div></AppShell>);
+    await act(async () => {});
     unmount();
 
     expect(unsubRealtime).toHaveBeenCalled();
     expect(unsubVisibility).toHaveBeenCalled();
     expect(unsubAuth).toHaveBeenCalled();
+  });
+
+  it("refreshes locked ledgers when the key store becomes ready", () => {
+    render(<AppShell><div>content</div></AppShell>);
+
+    act(() => {
+      useKeyStore.getState().setStatus("ready");
+    });
+
+    expect(mockRefreshLockedLedgers).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not sync keyrings after bootstrap", async () => {
+    useAppStore.setState({ hydrated: true });
+    render(<AppShell><div>content</div></AppShell>);
+    await act(async () => {});
+
+    expect(mockRunBootstrap).toHaveBeenCalledTimes(1);
+    expect(syncKeyrings).not.toHaveBeenCalled();
+  });
+
+  it("attaches the pix vault sync once on mount and detaches it on unmount", () => {
+    const { unmount } = render(<AppShell><div>content</div></AppShell>);
+
+    expect(mockAttachPixVaultSync).toHaveBeenCalledTimes(1);
+    expect(mockDetachPixVaultSync).not.toHaveBeenCalled();
+
+    unmount();
+
+    expect(mockDetachPixVaultSync).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -511,6 +619,9 @@ describe("AppShell haptics", () => {
   it("withholds success feedback when the refresh failed", async () => {
     mockPathname.mockReturnValue("/app");
     render(<AppShell><div>content</div></AppShell>);
+    // Flush the mount's ensure-then-bootstrap chain so only the pull consumes
+    // the queued failure.
+    await act(async () => {});
     // Queue the failure after mount so the mount bootstrap does not consume it.
     mockRunBootstrap.mockRejectedValueOnce(new Error("offline"));
 
@@ -535,6 +646,8 @@ describe("AppShell haptics", () => {
   it("never refreshes from a pull on an ineligible route", async () => {
     mockPathname.mockReturnValue("/app/settings");
     render(<AppShell><div>content</div></AppShell>);
+    // Flush the mount's ensure-then-bootstrap chain so pulls count cleanly.
+    await act(async () => {});
     mockRunBootstrap.mockClear();
 
     const main = document.querySelector("main")!;
@@ -556,6 +669,8 @@ describe("AppShell haptics", () => {
   it("does not refresh from a pull while a tab navigation is pending", async () => {
     mockPathname.mockReturnValue("/app");
     render(<AppShell><div>content</div></AppShell>);
+    // Flush the mount's ensure-then-bootstrap chain so pulls count cleanly.
+    await act(async () => {});
     mockRunBootstrap.mockClear();
 
     fireEvent.click(screen.getByRole("link", { name: "Grupos" }));
@@ -579,6 +694,8 @@ describe("AppShell haptics", () => {
   it("abandons a pull that turns horizontal", async () => {
     mockPathname.mockReturnValue("/app");
     render(<AppShell><div>content</div></AppShell>);
+    // Flush the mount's ensure-then-bootstrap chain so pulls count cleanly.
+    await act(async () => {});
     mockRunBootstrap.mockClear();
 
     const main = document.querySelector("main")!;
@@ -600,6 +717,8 @@ describe("AppShell haptics", () => {
   it("does not refresh from a pull that stops short of the threshold", async () => {
     mockPathname.mockReturnValue("/app");
     render(<AppShell><div>content</div></AppShell>);
+    // Flush the mount's ensure-then-bootstrap chain so pulls count cleanly.
+    await act(async () => {});
     mockRunBootstrap.mockClear();
 
     const main = document.querySelector("main")!;
@@ -623,6 +742,8 @@ describe("AppShell haptics", () => {
   it("cancels a pull that is eased back under the threshold before release", async () => {
     mockPathname.mockReturnValue("/app");
     render(<AppShell><div>content</div></AppShell>);
+    // Flush the mount's ensure-then-bootstrap chain so pulls count cleanly.
+    await act(async () => {});
     mockRunBootstrap.mockClear();
 
     const main = document.querySelector("main")!;
@@ -674,6 +795,8 @@ describe("AppShell haptics", () => {
     it("ignores a pull that begins right after a fling reached the top", async () => {
       mockPathname.mockReturnValue("/app");
       render(<AppShell><div>content</div></AppShell>);
+      // Flush the mount's ensure-then-bootstrap chain so pulls count cleanly.
+      await act(async () => {});
       mockRunBootstrap.mockClear();
       const main = document.querySelector("main")!;
 
@@ -692,6 +815,8 @@ describe("AppShell haptics", () => {
     it("refreshes once when the list had settled at the top before the pull", async () => {
       mockPathname.mockReturnValue("/app");
       render(<AppShell><div>content</div></AppShell>);
+      // Flush the mount's ensure-then-bootstrap chain so pulls count cleanly.
+      await act(async () => {});
       mockRunBootstrap.mockClear();
       const main = document.querySelector("main")!;
 
@@ -709,6 +834,8 @@ describe("AppShell haptics", () => {
     it("refreshes after a scroll back to the top even while the edge is still bouncing", async () => {
       mockPathname.mockReturnValue("/app");
       render(<AppShell><div>content</div></AppShell>);
+      // Flush the mount's ensure-then-bootstrap chain so pulls count cleanly.
+      await act(async () => {});
       mockRunBootstrap.mockClear();
       const main = document.querySelector("main")!;
 
@@ -738,6 +865,7 @@ describe("AppShell activity bell", () => {
       ledgerVersion: 1,
       createdAt: "2026-01-01T00:00:00.000Z",
     },
+    dmState: "normal",
     dmCounterparty: null,
     members: [],
     balances: [],
@@ -751,6 +879,7 @@ describe("AppShell activity bell", () => {
     expenseCount: 0,
     pairwiseEdges: [],
     archivedAt: null,
+    formerGuests: [],
     formerMembers: [],
     financialHistorySharedAt: null,
   });
@@ -799,6 +928,25 @@ describe("AppShell activity bell", () => {
     });
     render(<AppShell><ScreenHeader title="Configurações" /></AppShell>);
     expect(screen.getByRole("button", { name: /atividade nova/ })).toBeInTheDocument();
+  });
+
+  it("leaves a displayed-archived group's activity out of the badge", () => {
+    const archived = groupAt("2026-02-02T10:00:00.000Z");
+    useAppStore.setState({
+      groups: {
+        g1: groupAt("2026-02-01T10:00:00.000Z"),
+        g2: {
+          ...archived,
+          group: { ...archived.group, id: "g2" },
+          archivedAt: "2026-02-01T12:00:00.000Z",
+          members: [{ groupId: "g2", userId: mockMe.id, status: "accepted", invitedBy: null, acceptedAt: "2026-01-01T00:00:00.000Z", user: mockMe }],
+        },
+      },
+      ledgerRead: { g2: { kind: "ready", lastSeq: 1 } },
+      activityViewedAt: { [mockMe.id]: "2026-02-01T10:00:00.000Z" },
+    });
+    render(<AppShell><ScreenHeader title="Configurações" /></AppShell>);
+    expect(screen.queryByRole("button", { name: /atividade nova/ })).not.toBeInTheDocument();
   });
 
   it("does not mark activity viewed merely by visiting the route", () => {
@@ -1066,5 +1214,257 @@ describe("AppShell notification taps", () => {
     expect(mockRouter.replace).toHaveBeenCalledWith(
       `/auth?next=${encodeURIComponent(`/app/bill/${BILL_ID}`)}`,
     );
+  });
+});
+
+describe("AppShell account deletion finish", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockPathname.mockReturnValue("/app");
+    useAppStore.setState({
+      hydrated: false,
+      me: null,
+      groups: {},
+      groupOrder: [],
+      bootstrapStatus: "idle",
+      bootstrapErrorCode: null,
+      lastBootstrappedAccountId: null,
+    });
+    deletionMocks.deleteAccount.mockReset().mockResolvedValue({ ok: true, userId: "user-1" });
+  });
+
+  afterEach(() => {
+    useKeyStore.getState().reset();
+    mockIsDeletionEpoch.mockReturnValue(false);
+  });
+
+  function seedDeletedBootstrap(): void {
+    useAppStore.setState({
+      hydrated: true,
+      bootstrapStatus: "error",
+      bootstrapErrorCode: "account_deleted",
+      lastBootstrappedAccountId: null,
+    });
+  }
+
+  it("finishes the deletion for the account the live session names", async () => {
+    seedDeletedBootstrap();
+    render(<AppShell><div>content</div></AppShell>);
+
+    expect(await screen.findByText("Falta encerrar o acesso")).toBeDefined();
+    expect(screen.queryByText("content")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Concluir exclusão" }));
+
+    await waitFor(() =>
+      expect(deletionMocks.deleteAccount).toHaveBeenCalledWith("user-1", expect.any(Function)),
+    );
+    expect(mockRouter.replace).toHaveBeenCalledWith("/excluir-conta?excluida=1");
+  });
+
+  it("leaves a session-less epoch an account deletion ended to the deletion flow", async () => {
+    mockIsDeletionEpoch.mockReturnValue(true);
+    mockCurrentSessionUserId.mockResolvedValueOnce(null);
+    seedDeletedBootstrap();
+    render(<AppShell><div>content</div></AppShell>);
+
+    await waitFor(() => expect(mockIsDeletionEpoch).toHaveBeenCalled());
+
+    expect(mockRunBootstrap).not.toHaveBeenCalled();
+    expect(mockRouter.replace).not.toHaveBeenCalled();
+  });
+
+  it("keeps the generic error screen until a subject is associated", async () => {
+    const pending = Promise.withResolvers<string | null>();
+    mockCurrentSessionUserId.mockReturnValueOnce(pending.promise);
+    seedDeletedBootstrap();
+    render(<AppShell><div>content</div></AppShell>);
+
+    expect(screen.getByText("Não conseguimos carregar sua conta")).toBeDefined();
+    expect(screen.queryByText("Falta encerrar o acesso")).toBeNull();
+
+    pending.resolve("user-1");
+    expect(await screen.findByText("Falta encerrar o acesso")).toBeDefined();
+  });
+
+  it("never finishes a deletion for a subject from an older epoch", async () => {
+    seedDeletedBootstrap();
+    render(<AppShell><div>content</div></AppShell>);
+    await screen.findByText("Falta encerrar o acesso");
+
+    const stale = Promise.withResolvers<string | null>();
+    mockCurrentSessionUserId.mockReturnValueOnce(stale.promise);
+    act(() => {
+      advanceAuthGeneration();
+    });
+
+    await waitFor(() =>
+      expect(screen.getByText("Não conseguimos carregar sua conta")).toBeDefined(),
+    );
+    expect(screen.queryByText("Falta encerrar o acesso")).toBeNull();
+
+    stale.resolve("user-2");
+    await screen.findByText("Falta encerrar o acesso");
+
+    fireEvent.click(screen.getByRole("button", { name: "Concluir exclusão" }));
+    await waitFor(() =>
+      expect(deletionMocks.deleteAccount).toHaveBeenCalledWith("user-2", expect.any(Function)),
+    );
+  });
+
+  it("explains a refused finish without routing anywhere", async () => {
+    deletionMocks.deleteAccount.mockResolvedValue({ ok: false, code: "deletion_failed", retryable: true });
+    seedDeletedBootstrap();
+    render(<AppShell><div>content</div></AppShell>);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Concluir exclusão" }));
+
+    expect(
+      await screen.findByText("Não deu para excluir sua conta do Dividimos. Tente novamente."),
+    ).toBeDefined();
+    expect(screen.getByRole("button", { name: "Tentar novamente" })).toBeDefined();
+    expect(mockRouter.replace).not.toHaveBeenCalled();
+  });
+
+  it("explains a session that ended before the finish", async () => {
+    deletionMocks.deleteAccount.mockResolvedValue({ ok: false, code: "unauthenticated" });
+    seedDeletedBootstrap();
+    render(<AppShell><div>content</div></AppShell>);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Concluir exclusão" }));
+
+    expect(
+      await screen.findByText(
+        "Sua sessão foi encerrada. Entre de novo para verificar se a exclusão foi concluída.",
+      ),
+    ).toBeDefined();
+  });
+
+  it("keeps a newer epoch's screen when the finish settles late", async () => {
+    const flight = Promise.withResolvers<{ ok: boolean; userId: string }>();
+    deletionMocks.deleteAccount.mockReturnValueOnce(flight.promise);
+    seedDeletedBootstrap();
+    render(<AppShell><div>content</div></AppShell>);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Concluir exclusão" }));
+    expect(deletionMocks.deleteAccount).toHaveBeenCalledWith("user-1", expect.any(Function));
+
+    act(() => {
+      advanceAuthGeneration();
+    });
+    flight.resolve({ ok: true, userId: "user-1" });
+    await act(async () => {});
+
+    expect(mockRouter.replace).not.toHaveBeenCalledWith("/excluir-conta?excluida=1");
+  });
+
+  it("routes a partial wipe it still owns and logs one it does not", async () => {
+    const owned = Promise.withResolvers<never>();
+    deletionMocks.deleteAccount.mockReturnValueOnce(owned.promise);
+    seedDeletedBootstrap();
+    render(<AppShell><div>content</div></AppShell>);
+    fireEvent.click(await screen.findByRole("button", { name: "Concluir exclusão" }));
+
+    owned.reject(new deletionMocks.AccountLocalWipeError([new Error("indexeddb busy")]));
+    await act(async () => {});
+    await waitFor(() =>
+      expect(mockRouter.replace).toHaveBeenCalledWith("/excluir-conta?excluida=1&limpeza=parcial"),
+    );
+
+    const stale = Promise.withResolvers<never>();
+    deletionMocks.deleteAccount.mockReturnValueOnce(stale.promise);
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    fireEvent.click(screen.getByRole("button", { name: "Concluir exclusão" }));
+    act(() => {
+      advanceAuthGeneration();
+    });
+    stale.reject(new deletionMocks.AccountLocalWipeError([new Error("quota exceeded")]));
+    await act(async () => {});
+
+    expect(mockRouter.replace).toHaveBeenCalledTimes(1);
+    expect(consoleError).toHaveBeenCalled();
+    consoleError.mockRestore();
+  });
+});
+
+describe("AppShell persisted cache against the live session", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockPathname.mockReturnValue("/app");
+    useAppStore.setState({
+      hydrated: false,
+      me: null,
+      groups: {},
+      groupOrder: [],
+      bootstrapStatus: "idle",
+      bootstrapErrorCode: null,
+      lastBootstrappedAccountId: null,
+    });
+  });
+
+  afterEach(() => {
+    useKeyStore.getState().reset();
+  });
+
+  it("never renders another account's persisted profile while its session is live", async () => {
+    mockCurrentSessionUserId.mockResolvedValue("user-2");
+    useAppStore.setState({
+      hydrated: true,
+      me: mockMe,
+      bootstrapStatus: "idle",
+      lastBootstrappedAccountId: mockMe.id,
+    });
+
+    render(<AppShell><div>content</div></AppShell>);
+    await act(async () => {});
+
+    // The persisted profile names another account: nothing of it renders and
+    // no key ensure spends the live session on it.
+    expect(screen.getByTestId("dashboard-skeleton")).toBeDefined();
+    expect(screen.queryByText("content")).toBeNull();
+    expect(ensureAccountKeys).not.toHaveBeenCalled();
+    // The paint and the bootstrap answer to the live session, whose own read
+    // is the only one this cold start makes.
+    expect(mockPaintCachedLedgers).toHaveBeenCalledTimes(1);
+    expect(mockRunBootstrap).toHaveBeenCalledTimes(1);
+    expect(mockAttachVisibilityRefresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the cached account offline when the SDK session is its own", async () => {
+    mockCurrentSessionUserId.mockResolvedValue(mockMe.id);
+    useAppStore.setState({
+      hydrated: true,
+      me: mockMe,
+      bootstrapStatus: "error",
+      bootstrapErrorCode: "network",
+      lastBootstrappedAccountId: mockMe.id,
+    });
+
+    render(<AppShell><div>content</div></AppShell>);
+    await act(async () => {});
+
+    expect(screen.getByText("content")).toBeDefined();
+    expect(screen.getByText("Mostrando dados salvos.")).toBeDefined();
+    expect(ensureAccountKeys).toHaveBeenCalledExactlyOnceWith(mockMe.id);
+    expect(mockPaintCachedLedgers).toHaveBeenCalledTimes(1);
+    expect(mockRunBootstrap).toHaveBeenCalledTimes(1);
+    expect(mockRouter.replace).not.toHaveBeenCalled();
+  });
+
+  it("ensures account keys again when a failed ensure left only the user id behind", async () => {
+    mockCurrentSessionUserId.mockResolvedValue(mockMe.id);
+    useKeyStore.setState({ userId: mockMe.id, account: null });
+    useAppStore.setState({
+      hydrated: true,
+      me: mockMe,
+      bootstrapStatus: "error",
+      bootstrapErrorCode: "network",
+      lastBootstrappedAccountId: mockMe.id,
+    });
+
+    render(<AppShell><div>content</div></AppShell>);
+    await act(async () => {});
+
+    expect(ensureAccountKeys).toHaveBeenCalledExactlyOnceWith(mockMe.id);
   });
 });

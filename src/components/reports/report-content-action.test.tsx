@@ -1,48 +1,36 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { UserEvent } from "@testing-library/user-event";
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { LedgerError } from "@/lib/sync/errors";
-import type { ReportInput, ReportResult } from "@/lib/reports";
+import type { BoundReportInput, ReportMessageEvidence, ReportResult } from "@/lib/reports";
 import { ReportContentAction } from "./report-content-action";
 
 const reportContent = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/sync/reports", () => ({ reportContent: reportContent }));
+vi.mock("@/lib/sync/reports", () => ({ reportContent }));
 
 const subject = { id: "target-1", name: "Bruno", handle: "bruno", avatarUrl: null };
 const success: ReportResult = {
   reportId: "6f1a2b3c-4d5e-4f60-8a71-9b0c1d2e3f40",
   delivered: true,
 };
+const messageEvidence: ReportMessageEvidence = {
+  text: "  texto da mensagem: e\u0301 😀\nsegunda linha  ",
+  salt: "A".repeat(43),
+};
 
-function deferred(): {
-  promise: Promise<ReportResult>;
-  resolve: (result: ReportResult) => void;
-  reject: (error: unknown) => void;
-} {
-  let resolve!: (result: ReportResult) => void;
-  let reject!: (error: unknown) => void;
-  const promise = new Promise<ReportResult>((res, rej) => {
-    resolve = res;
-    reject = rej;
-  });
-  return { promise, resolve, reject };
-}
-
-async function openProfileDialog(user: ReturnType<typeof userEvent.setup>): Promise<void> {
+async function openProfileDialog(user: UserEvent): Promise<void> {
   await user.click(screen.getByRole("button", { name: "Denunciar pessoa" }));
   expect(await screen.findByRole("radio", { name: "Assédio ou perseguição" })).toBeInTheDocument();
 }
 
-async function openMessageDialog(user: ReturnType<typeof userEvent.setup>): Promise<void> {
+async function openMessageDialog(user: UserEvent): Promise<void> {
   await user.click(screen.getByRole("button", { name: "Opções da mensagem" }));
   await user.click(await screen.findByRole("button", { name: "Denunciar mensagem" }));
   expect(await screen.findByRole("radio", { name: "Assédio ou perseguição" })).toBeInTheDocument();
 }
 
-async function fillAndSubmit(
-  user: ReturnType<typeof userEvent.setup>,
-  details: string,
-): Promise<void> {
+async function fillAndSubmit(user: UserEvent, details: string): Promise<void> {
   if (details.length > 0) {
     await user.type(screen.getByLabelText("Detalhes (opcional)"), details);
   }
@@ -62,7 +50,7 @@ describe("ReportContentAction", () => {
       <ReportContentAction
         subject={subject}
         messageId={null}
-        messagePreview={null}
+        evidence={null}
         presentation="profile"
       />,
     );
@@ -84,6 +72,7 @@ describe("ReportContentAction", () => {
     expect(reportContent).toHaveBeenCalledWith({
       targetUserId: "target-1",
       messageId: null,
+      evidence: null,
       reason: "assedio",
       details: "explico aqui",
     });
@@ -91,17 +80,17 @@ describe("ReportContentAction", () => {
 
   it("does not show success while delivery is pending or failed", async () => {
     const user = userEvent.setup();
-    const pending = deferred();
+    const pending = Promise.withResolvers<ReportResult>();
     reportContent.mockReturnValue(pending.promise);
     render(
       <ReportContentAction
         subject={subject}
         messageId="m-1"
-        messagePreview="texto da mensagem"
-        presentation="profile"
+        evidence={messageEvidence}
+        presentation="message-menu"
       />,
     );
-    await openProfileDialog(user);
+    await openMessageDialog(user);
     await fillAndSubmit(user, "");
 
     expect(screen.getByRole("button", { name: "Enviando…" })).toBeInTheDocument();
@@ -117,27 +106,28 @@ describe("ReportContentAction", () => {
     expect(screen.queryByText(/Protocolo:/)).not.toBeInTheDocument();
   });
 
-  it("retries the frozen report and shows success only after acceptance", async () => {
+  it.each(["report_delivery_failed", "unknown"] as const)("retries the frozen report after %s and shows success only after acceptance", async (code) => {
     const user = userEvent.setup();
-    const first = deferred();
+    const first = Promise.withResolvers<ReportResult>();
     reportContent.mockReturnValueOnce(first.promise);
     render(
       <ReportContentAction
         subject={subject}
         messageId="m-1"
-        messagePreview={null}
-        presentation="profile"
+        evidence={messageEvidence}
+        presentation="message-menu"
       />,
     );
-    await openProfileDialog(user);
+    await openMessageDialog(user);
     await fillAndSubmit(user, "primeira tentativa");
 
-    first.reject(new LedgerError("report_delivery_failed"));
+    first.reject(new LedgerError(code));
     await screen.findByRole("alert");
 
-    const expected: ReportInput = {
+    const expected: BoundReportInput = {
       targetUserId: "target-1",
       messageId: "m-1",
+      evidence: messageEvidence,
       reason: "outro",
       details: "primeira tentativa",
     };
@@ -158,13 +148,13 @@ describe("ReportContentAction", () => {
 
   it("prevents duplicate submissions and dismissal during an in-flight request", async () => {
     const user = userEvent.setup();
-    const pending = deferred();
+    const pending = Promise.withResolvers<ReportResult>();
     reportContent.mockReturnValue(pending.promise);
     render(
       <ReportContentAction
         subject={subject}
         messageId={null}
-        messagePreview={null}
+        evidence={null}
         presentation="profile"
       />,
     );
@@ -190,14 +180,18 @@ describe("ReportContentAction", () => {
       <ReportContentAction
         subject={subject}
         messageId="m-1"
-        messagePreview="texto da mensagem"
+        evidence={messageEvidence}
         presentation="message-menu"
       />,
     );
 
     await openMessageDialog(user);
     expect(screen.getByText("Mensagem selecionada")).toBeInTheDocument();
-    expect(screen.getByText("texto da mensagem")).toBeInTheDocument();
+    expect(screen.getByText(/texto da mensagem:/).textContent).toBe(messageEvidence.text);
+    expect(screen.getByRole("button", { name: "Enviar denúncia" })).toHaveAccessibleDescription(
+      "O texto desta mensagem e os detalhes serão enviados à moderação, que poderá lê-los.",
+    );
+    await user.click(screen.getByRole("radio", { name: "Outro motivo" }));
 
     await user.click(screen.getByRole("button", { name: "Cancelar" }));
     await waitFor(() => {
@@ -206,115 +200,124 @@ describe("ReportContentAction", () => {
     expect(document.activeElement).toBe(
       screen.getByRole("button", { name: "Opções da mensagem" }),
     );
+    expect(reportContent).not.toHaveBeenCalled();
   });
 
   it("keeps an open dialog mounted when the message is erased mid-flow", async () => {
     const user = userEvent.setup();
-    const pending = deferred();
+    const pending = Promise.withResolvers<ReportResult>();
     reportContent.mockReturnValue(pending.promise);
     const { rerender } = render(
       <ReportContentAction
         subject={subject}
         messageId="m-1"
-        messagePreview="texto da mensagem"
+        evidence={messageEvidence}
         presentation="message-menu"
-        messageErased={false}
       />,
     );
     await openMessageDialog(user);
     await user.click(screen.getByRole("radio", { name: "Golpe ou spam" }));
+    await user.click(screen.getByRole("button", { name: "Enviar denúncia" }));
 
     rerender(
       <ReportContentAction
         subject={subject}
         messageId="m-1"
-        messagePreview={null}
+        evidence={null}
         presentation="message-menu"
-        messageErased
       />,
     );
-    expect(screen.queryByRole("button", { name: "Opções da mensagem" })).not.toBeInTheDocument();
-    expect(screen.getByRole("radio", { name: "Golpe ou spam" })).toBeInTheDocument();
+    expect(screen.getByText(/texto da mensagem:/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Enviando…" })).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Enviar denúncia" }));
     pending.resolve(success);
     await screen.findByText("Denúncia enviada");
   });
 
-  it("treats terminal errors as editable without the frozen retry copy", async () => {
-    const user = userEvent.setup();
-    const pending = deferred();
-    reportContent.mockReturnValueOnce(pending.promise);
+  it("hides the message menu when the message is not reportable", () => {
     render(
       <ReportContentAction
         subject={subject}
         messageId="m-1"
-        messagePreview="texto"
-        presentation="profile"
+        evidence={null}
+        presentation="message-menu"
       />,
     );
-    await openProfileDialog(user);
-    await fillAndSubmit(user, "detalhes inválidos");
-
-    pending.reject(new LedgerError("message_not_found"));
-    await screen.findByRole("alert");
-    expect(screen.getByRole("alert")).toHaveTextContent("Essa mensagem não está mais disponível.");
-    expect(
-      screen.queryByText("Ao tentar de novo, vamos reenviar a mesma denúncia."),
-    ).not.toBeInTheDocument();
-    expect(screen.getByRole("radio", { name: "Outro motivo" })).toBeEnabled();
-    expect(screen.getByLabelText("Detalhes (opcional)")).toBeEnabled();
-
-    await user.clear(screen.getByLabelText("Detalhes (opcional)"));
-    await user.type(screen.getByLabelText("Detalhes (opcional)"), "detalhes corrigidos");
-    await user.click(screen.getByRole("button", { name: "Enviar denúncia" }));
-    await screen.findByText("Denúncia enviada");
-    expect(reportContent).toHaveBeenLastCalledWith({
-      targetUserId: "target-1",
-      messageId: "m-1",
-      reason: "outro",
-      details: "detalhes corrigidos",
-    });
+    expect(screen.queryByRole("button", { name: "Opções da mensagem" })).not.toBeInTheDocument();
   });
 
-  it("keeps the frozen input across cancel and reopen until it resolves", async () => {
+  it("discards unsubmitted consent when a message locks and does not reopen it when the message opens", async () => {
     const user = userEvent.setup();
-    const pending = deferred();
-    reportContent.mockReturnValueOnce(pending.promise);
-    render(
-      <ReportContentAction
-        subject={subject}
-        messageId="m-1"
-        messagePreview={null}
-        presentation="profile"
-      />,
+    const message = (evidence: ReportMessageEvidence | null) => (
+      <ReportContentAction subject={subject} messageId="m-1" evidence={evidence} presentation="message-menu" />
     );
-    await openProfileDialog(user);
+    const { rerender } = render(message(messageEvidence));
+    await openMessageDialog(user);
+    await user.type(screen.getByLabelText("Detalhes (opcional)"), "rascunho");
+    await user.click(screen.getByRole("radio", { name: "Outro motivo" }));
+
+    rerender(message(null));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(screen.queryByRole("button", { name: "Opções da mensagem" })).not.toBeInTheDocument();
+
+    rerender(message(messageEvidence));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Denunciar mensagem" })).not.toBeInTheDocument();
+    expect(reportContent).not.toHaveBeenCalled();
+    await openMessageDialog(user);
+    expect(screen.getByLabelText("Detalhes (opcional)")).toHaveValue("");
+    expect(screen.getByRole("button", { name: "Enviar denúncia" })).toBeDisabled();
+  });
+
+  it("keeps the terminal erasure refusal visible even after losing the original message", async () => {
+    const user = userEvent.setup();
+    const pending = Promise.withResolvers<ReportResult>();
+    reportContent.mockReturnValueOnce(pending.promise);
+    const message = (evidence: ReportMessageEvidence | null) => (
+      <ReportContentAction subject={subject} messageId="m-1" evidence={evidence} presentation="message-menu" />
+    );
+    const { rerender } = render(message(messageEvidence));
+    await openMessageDialog(user);
+    await fillAndSubmit(user, "detalhes da denúncia");
+    rerender(message(null));
+
+    pending.reject(new LedgerError("message_not_found"));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Essa mensagem não está mais disponível.");
+    expect(screen.queryByRole("button", { name: "Tentar enviar de novo" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Enviar denúncia" })).not.toBeInTheDocument();
+    expect(screen.queryByText(/texto da mensagem:/)).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Fechar" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(screen.queryByRole("button", { name: "Opções da mensagem" })).not.toBeInTheDocument();
+    expect(reportContent).toHaveBeenCalledOnce();
+  });
+
+  it.each(["retained", "erased"])("keeps the frozen input across cancel and reopen with the original %s", async (original) => {
+    const user = userEvent.setup();
+    reportContent.mockRejectedValueOnce(new LedgerError("report_delivery_failed"));
+    const message = (evidence: ReportMessageEvidence | null) => (
+      <ReportContentAction subject={subject} messageId="m-1" evidence={evidence} presentation="message-menu" />
+    );
+    const { rerender } = render(message(messageEvidence));
+    await openMessageDialog(user);
     await fillAndSubmit(user, "primeira tentativa salva");
-    pending.reject(new LedgerError("report_delivery_failed"));
     await screen.findByRole("alert");
 
     await user.click(screen.getByRole("button", { name: "Cancelar" }));
-    await waitFor(() => {
-      expect(screen.queryByRole("radio", { name: "Outro motivo" })).not.toBeInTheDocument();
-    });
-    await openProfileDialog(user);
-    expect(screen.getByRole("button", { name: "Enviar denúncia" })).toBeInTheDocument();
-    const restored = screen.getByLabelText("Detalhes (opcional)");
-    expect(restored).toBeDisabled();
-    expect(restored).toHaveValue("primeira tentativa salva");
-    expect(screen.getByRole("radio", { name: "Outro motivo" })).toBeChecked();
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    if (original === "erased") rerender(message(null));
 
-    await user.click(screen.getByRole("button", { name: "Enviar denúncia" }));
-    await waitFor(() => {
-      expect(reportContent).toHaveBeenCalledTimes(2);
-    });
-    expect(reportContent).toHaveBeenLastCalledWith({
-      targetUserId: "target-1",
-      messageId: "m-1",
-      reason: "outro",
-      details: "primeira tentativa salva",
-    });
+    await openMessageDialog(user);
+    expect(screen.getByLabelText("Detalhes (opcional)")).toBeDisabled();
+    expect(screen.getByLabelText("Detalhes (opcional)")).toHaveValue("primeira tentativa salva");
+    expect(screen.getByRole("radio", { name: "Outro motivo" })).toBeChecked();
+    expect(screen.getByText(/texto da mensagem:/).textContent).toBe(messageEvidence.text);
+    expect(reportContent).toHaveBeenCalledOnce();
+
+    await user.click(screen.getByRole("button", { name: "Tentar enviar de novo" }));
     await screen.findByText("Denúncia enviada");
+    expect(reportContent).toHaveBeenCalledTimes(2);
+    expect(reportContent).toHaveBeenLastCalledWith(reportContent.mock.calls[0]?.[0]);
   });
 });

@@ -1,15 +1,150 @@
 import type {
+  ChatLastMessage,
   ChatMessage,
   Conversation,
   ExpenseDetail,
+  ExpenseReadHealth,
   ExpenseSummary,
   ExpensePage,
   PageCursor,
+  Group,
+  GroupAvatar,
   GroupEvent,
+  GroupLedgerMetadata,
   GroupSnapshot,
+  GroupSpending,
+  LedgerBootstrap,
 } from "@/types/ledger";
 import type { ConversationState, ExpenseListState } from "./app-store";
 const emptyList: ExpenseListState = { ids: [], cursor: null, complete: false, total: null };
+
+export type GroupMoney = Pick<
+  GroupSnapshot,
+  "balances" | "guests" | "formerGuests" | "settlements" | "recentExpenses" | "expenseCount" | "pairwiseEdges"
+> & { spending: GroupSpending | null };
+
+export const EMPTY_GROUP_MONEY: GroupMoney = {
+  balances: [],
+  guests: [],
+  formerGuests: [],
+  settlements: [],
+  recentExpenses: [],
+  expenseCount: 0,
+  pairwiseEdges: [],
+  spending: null,
+};
+
+/**
+ * Group metadata whose sealed profile is open: `group.name` and `overview.avatar`
+ * are the in-memory identity the store merges.
+ */
+export type OpenedGroupMetadata = Omit<GroupLedgerMetadata, "group" | "profile"> & {
+  group: Group;
+  overview: { avatar: GroupAvatar };
+};
+
+export type OpenedLedgerBootstrap = Omit<LedgerBootstrap, "groups"> & { groups: OpenedGroupMetadata[] };
+
+/**
+ * Joins structural metadata with a money projection. A former member stays
+ * listed only while they carry a net, and an archived group reads as active
+ * while the viewer carries one, as the server decided from its balances.
+ */
+export function groupSnapshotOf(input: {
+  meta: OpenedGroupMetadata;
+  money: GroupMoney;
+  viewerId: string | null;
+  moneyConfirmed: boolean;
+}): GroupSnapshot {
+  const { meta, money, viewerId, moneyConfirmed } = input;
+  const withNet = new Set(money.balances.flatMap((row) => (row.kind === "user" ? [row.participantId] : [])));
+  return {
+    group: meta.group,
+    dmCounterparty: meta.dmCounterparty,
+    dmState: meta.dmState,
+    members: meta.members,
+    balances: money.balances,
+    guests: money.guests,
+    formerGuests: money.formerGuests,
+    settlements: money.settlements,
+    recentExpenses: money.recentExpenses,
+    lastEventId: meta.lastEventId,
+    unreadCount: meta.unreadCount,
+    lastMessage: meta.lastMessage,
+    lastActivityAt: meta.lastActivityAt,
+    expenseCount: money.expenseCount,
+    pairwiseEdges: money.pairwiseEdges,
+    archivedAt: viewerId !== null && withNet.has(viewerId) ? null : meta.archivedAt,
+    financialHistorySharedAt: meta.financialHistorySharedAt,
+    formerMembers: moneyConfirmed
+      ? meta.formerMembers.filter((profile) => withNet.has(profile.id))
+      : meta.formerMembers,
+    overview: { avatar: meta.overview.avatar, spending: money.spending },
+  };
+}
+
+export function moneylessSnapshot(snapshot: GroupSnapshot): GroupSnapshot {
+  return {
+    ...snapshot,
+    balances: [],
+    guests: [],
+    formerGuests: [],
+    settlements: [],
+    recentExpenses: [],
+    expenseCount: 0,
+    pairwiseEdges: [],
+    overview: snapshot.overview === undefined
+      ? undefined
+      : { avatar: snapshot.overview.avatar, spending: null },
+  };
+}
+
+export const UNOPENED_GROUP_NAME = "Grupo";
+
+/** Durable rows never hold the opened name or photo; bootstrap reopens the sealed profile. */
+export function withoutOpenedIdentity(snapshot: GroupSnapshot): GroupSnapshot {
+  return {
+    ...snapshot,
+    group: { ...snapshot.group, name: UNOPENED_GROUP_NAME },
+    overview: snapshot.overview === undefined
+      ? undefined
+      : { ...snapshot.overview, avatar: { kind: "initials" } },
+  };
+}
+
+export function metadataOfSnapshot(snapshot: GroupSnapshot): OpenedGroupMetadata {
+  return {
+    group: snapshot.group,
+    dmCounterparty: snapshot.dmCounterparty,
+    dmState: snapshot.dmState,
+    members: snapshot.members,
+    lastEventId: snapshot.lastEventId,
+    unreadCount: snapshot.unreadCount,
+    lastMessage: snapshot.lastMessage,
+    lastActivityAt: snapshot.lastActivityAt,
+    archivedAt: snapshot.archivedAt,
+    financialHistorySharedAt: snapshot.financialHistorySharedAt,
+    formerMembers: snapshot.formerMembers,
+    overview: { avatar: snapshot.overview?.avatar ?? { kind: "initials" } },
+  };
+}
+
+/** A chain verdict from an opened history holds until another version is recorded. */
+export function mergeExpenseHealth(
+  current: Record<string, ExpenseReadHealth>,
+  incoming: Record<string, ExpenseReadHealth>,
+): Record<string, ExpenseReadHealth> {
+  const next = { ...current };
+  for (const [expenseId, health] of Object.entries(incoming)) {
+    const previous = current[expenseId];
+    if (previous !== undefined && health.lastRecordedVersionNo < previous.lastRecordedVersionNo) continue;
+    next[expenseId] =
+      health.chainValid === null && previous?.lastRecordedVersionNo === health.lastRecordedVersionNo
+        ? { ...health, chainValid: previous.chainValid }
+        : health;
+  }
+  return next;
+}
 
 export function upsertSummaries(
   expenses: Record<string, ExpenseSummary>,
@@ -93,6 +228,29 @@ function byCreatedAtAsc<T extends { createdAt: string }>(a: T, b: T): number {
   return 0;
 }
 
+function mergeMessage(held: ChatMessage, row: ChatMessage): ChatMessage {
+  if (held.erased && !row.erased) return held;
+  // A provisional row uses its clientId as id; anything else is server truth.
+  const heldIsProvisional = held.id === held.clientId;
+  if (!heldIsProvisional && row.id === row.clientId) return held;
+  if (!row.erased && row.content === null && held.content !== null) {
+    return heldIsProvisional ? { ...held, id: row.id, createdAt: row.createdAt } : held;
+  }
+  return row;
+}
+
+export function mergeChatPreview(
+  held: ChatLastMessage | null | undefined,
+  incoming: ChatLastMessage | null,
+): ChatLastMessage | null {
+  if (
+    held === null || held === undefined || incoming === null
+    || held.senderId !== incoming.senderId || held.createdAt !== incoming.createdAt
+  ) return incoming;
+  if (held.erased) return held;
+  return !incoming.erased && incoming.content === null && held.content !== null ? held : incoming;
+}
+
 /**
  * The one identity reducer for chat rows, shared by sends, head snapshots,
  * broadcasts and older pages. An optimistic row carries its clientId as its
@@ -107,13 +265,7 @@ function mergeMessages(
   for (const row of existing) byClientId.set(row.clientId, row);
   for (const row of incoming) {
     const held = byClientId.get(row.clientId);
-    if (held?.erased && !row.erased) continue;
-    // A provisional row uses its clientId as id; anything else is server truth.
-    const heldIsProvisional = held !== undefined && held.id === held.clientId;
-    const incomingIsProvisional = row.id === row.clientId;
-    if (held === undefined || heldIsProvisional || !incomingIsProvisional) {
-      byClientId.set(row.clientId, row);
-    }
+    byClientId.set(row.clientId, held === undefined ? row : mergeMessage(held, row));
   }
 
   const seenIds = new Set<string>();
@@ -137,18 +289,26 @@ function incomingMessages(messages: readonly ChatMessage[], meId: string | null)
   return meId === null ? [] : messages.filter((row) => row.senderId !== meId);
 }
 
-/**
- * The newest incoming message whose entire prefix is known. Without a proven
- * contiguous history the boundary stays null, so acknowledgement cannot claim
- * messages that were never loaded.
- */
-function readableThrough(
-  state: Pick<ConversationState, "messages" | "messagesComplete">,
+/** The newest incoming message after the read watermark, in merged order. Without a watermark in the list, every incoming message counts. */
+function newestIncomingAfter(
+  messages: readonly ChatMessage[],
+  watermarkId: string | null,
   meId: string | null,
 ): string | null {
-  if (!state.messagesComplete) return null;
-  const incoming = incomingMessages(state.messages, meId);
+  const start = watermarkId === null ? -1 : messages.findIndex((row) => row.id === watermarkId);
+  const incoming = incomingMessages(messages.slice(start + 1), meId);
   return incoming.length === 0 ? null : incoming[incoming.length - 1]!.id;
+}
+
+/** The later of two boundaries in merged order, so the boundary never moves backward. */
+function laterBoundary(
+  messages: readonly ChatMessage[],
+  current: string | null,
+  candidate: string | null,
+): string | null {
+  if (candidate === null) return current;
+  const position = (id: string | null) => messages.findIndex((row) => row.id === id);
+  return position(candidate) > position(current) ? candidate : current;
 }
 
 export type ConversationMerge =
@@ -195,41 +355,41 @@ export function mergeConversation(
   };
 
   if (merge.kind === "broadcast") {
-    // A live row never proves anything about history, so cursors and
-    // completeness are left exactly as they were.
+    // A live row never proves anything about history: cursors, completeness and
+    // the read boundary stay as they were. Reconciliation advances them.
     const messages = mergeMessages(base.messages, merge.messages);
     const events = dedupeEvents([...base.events, ...merge.events]);
-    const next = { ...base, messages, events };
-    return {
-      ...next,
-      reconcile: {
-        ...base.reconcile,
-        readableThroughMessageId: readableThrough(next, meId),
-      },
-    };
+    return { ...base, messages, events };
   }
 
   const { envelope } = merge;
   const messages = mergeMessages(base.messages, envelope.messages);
   const events = dedupeEvents([...base.events, ...envelope.events]);
+  const readWatermark = envelope.readWatermark ?? base.readWatermark;
+  const watermarkId = readWatermark?.lastReadMessageId ?? null;
 
-  // A head load re-seeds the boundary; an older page extends it. Either way
-  // each stream's cursor and completeness come from that stream's own
-  // response, never inferred from the other stream.
-  const next: ConversationState = {
+  // Each stream's cursor and completeness come from that stream's own response,
+  // never inferred from the other stream. The read boundary advances only when
+  // this response proves the unread range is loaded: it reaches the start of
+  // history, or it holds the watermark row. The candidate comes from this
+  // response's own rows, which the server returned contiguously. Merged rows
+  // from earlier responses or broadcasts can sit beyond a gap.
+  const watermarkInPage = envelope.messages.some((row) => row.id === watermarkId);
+  const readable = newestIncomingAfter(mergeMessages([], envelope.messages), watermarkId, meId);
+  const readableThroughMessageId =
+    envelope.messagesComplete || watermarkInPage
+      ? laterBoundary(messages, base.reconcile.readableThroughMessageId, readable)
+      : base.reconcile.readableThroughMessageId;
+
+  return {
     messages,
     events,
     messageCursor: envelope.messageCursor,
     messagesComplete: envelope.messagesComplete,
     eventCursor: envelope.eventCursor,
     eventsComplete: envelope.eventsComplete,
-    readWatermark: envelope.readWatermark ?? base.readWatermark,
-    reconcile: base.reconcile,
-  };
-
-  return {
-    ...next,
-    reconcile: { ...base.reconcile, readableThroughMessageId: readableThrough(next, meId) },
+    readWatermark,
+    reconcile: { ...base.reconcile, readableThroughMessageId },
   };
 }
 

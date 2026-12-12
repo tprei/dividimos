@@ -7,6 +7,7 @@ describe("parseJoinQrCode", () => {
   it("reads the payload the invite modal advertises", () => {
     expect(parseJoinQrCode(`https://www.dividimos.ai/join/${TOKEN}`)).toEqual({
       token: TOKEN,
+      linkKey: null,
       url: `/join/${TOKEN}`,
     });
   });
@@ -31,5 +32,14 @@ describe("parseJoinQrCode", () => {
     expect(parseJoinQrCode(`https://www.dividimos.ai/join/${TOKEN}?ref=x`)).toBeNull();
     expect(parseJoinQrCode(`https://www.dividimos.ai/join/${TOKEN}#frag`)).toBeNull();
     expect(parseJoinQrCode(` https://www.dividimos.ai/join/${TOKEN}`)).toBeNull();
+  });
+
+  it("keeps the link key of a keyringed group's invite in the join path", () => {
+    const linkKey = "Z".repeat(43);
+    expect(parseJoinQrCode(`https://www.dividimos.ai/join/${TOKEN}#${linkKey}`)).toEqual({
+      token: TOKEN,
+      linkKey,
+      url: `/join/${TOKEN}#${linkKey}`,
+    });
   });
 });

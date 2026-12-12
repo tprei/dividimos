@@ -14,6 +14,8 @@ const base = {
   open: true,
   confirmed: false,
   onConfirmedChange: vi.fn(),
+  warningConfirmed: false,
+  onWarningConfirmedChange: vi.fn(),
   onClose: vi.fn(),
   onConfirm: vi.fn(),
 };
@@ -54,20 +56,35 @@ describe("DeleteAccountDialog", () => {
     expect(base.onClose).not.toHaveBeenCalled();
   });
 
-  it("renders refusal groups as links using the returned ids", () => {
-    render(
-      <DeleteAccountDialog
-        {...base}
-        state={{
-          status: "blocked",
-          groups: [{ id: "g-1", name: "Grupo devendo" }],
-        }}
-      />,
-    );
+  it("says it is checking the groups while the preview runs", () => {
+    render(<DeleteAccountDialog {...base} confirmed state={{ status: "checking" }} />);
 
-    const link = screen.getByRole("link", { name: "Abrir grupo Grupo devendo" });
-    expect(link.getAttribute("href")).toBe("/app/groups/g-1");
-    expect(screen.getByText("Já acertei os saldos, tentar de novo")).toBeDefined();
+    expect(screen.getByRole("button", { name: "Conferindo seus grupos…" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Cancelar" })).toBeDisabled();
+  });
+
+  it("lists each warned group with its state and needs a second confirmation", () => {
+    const state: DeleteAccountDialogState = {
+      status: "warning",
+      groups: [
+        { id: "g-1", name: "Grupo devendo", state: "outstanding" },
+        { id: "g-2", name: "Grupo trancado", state: "unavailable" },
+      ],
+    };
+    const { rerender } = render(<DeleteAccountDialog {...base} confirmed state={state} />);
+
+    expect(screen.getByRole("link", { name: "Abrir grupo Grupo devendo" }).getAttribute("href")).toBe("/app/groups/g-1");
+    expect(screen.getByText("Saldo em aberto")).toBeDefined();
+    expect(screen.getByRole("link", { name: "Abrir grupo Grupo trancado" }).getAttribute("href")).toBe("/app/groups/g-2");
+    expect(screen.getByText("Não deu para conferir o saldo")).toBeDefined();
+    expect(screen.getByRole("button", { name: "Excluir mesmo assim" })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole("checkbox", { name: "Entendi que esses saldos ficam sem acerto pelo app." }));
+    expect(base.onWarningConfirmedChange).toHaveBeenCalledWith(true);
+
+    rerender(<DeleteAccountDialog {...base} confirmed warningConfirmed state={state} />);
+    fireEvent.click(screen.getByRole("button", { name: "Excluir mesmo assim" }));
+    expect(base.onConfirm).toHaveBeenCalledTimes(1);
   });
 
   it("offers no undo after the deletion committed", () => {

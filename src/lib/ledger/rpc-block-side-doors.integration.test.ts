@@ -1,46 +1,24 @@
 import { describe, expect, it } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { decodeInviteLink, decodeMutationAck } from "@/lib/ledger/decode";
+import { balancesOf } from "@/lib/ledger/facts/fold";
+import { inviteLinkArgs } from "@/test/e2ee-actor";
+import { prepareActorClaim } from "@/test/e2ee-actor-claim";
+import { createKeyedGroup, lunchExpense, lunchExpenseWithGuest, payment } from "@/test/e2ee-actor-fixtures";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import {
   acceptInvitation,
   authenticateAs,
-  createExpense,
-  createGroupWithMembers,
+  createE2eeActor,
   createTestUsers,
-  equalSplitPayload,
+  expectMembershipDenied,
   expectRpcError,
+  inviteArgs,
+  rpcDecoded,
   withPg,
 } from "@/test/integration-helpers";
 
-const OCCURRED_ON = "2026-09-26";
-
-interface MutationAck {
-  groupId: string;
-  ledgerVersion: number;
-  eventId: number | null;
-}
-
-interface InviteLinkAck {
-  groupId: string;
-  token: string;
-  expiresAt: string | null;
-  maxUses: number | null;
-}
-
-interface WithGroupAck {
-  expenseId: string;
-  groupId: string;
-  versionNo: number;
-  ledgerVersion: number;
-  eventId: number | null;
-}
-
-interface SettlementAck {
-  settlementId: string;
-  groupId: string;
-  ledgerVersion: number;
-  eventId: number | null;
-}
+const claimPreview = { displayName: "Convidada", expenseTitle: "Almoço", shareCents: 800 };
 
 type RpcResult<T> = { data: T | null; error: { message: string } | null };
 
@@ -77,10 +55,13 @@ async function membershipRows(
   });
 }
 
-async function countRows(query: string, params: unknown[]): Promise<number> {
+async function storedOverpayBits(operationId: string): Promise<boolean[]> {
   return withPg(async (client) => {
-    const result = await client.query<{ count: string }>(query, params);
-    return Number(result.rows[0].count);
+    const { rows } = await client.query<{ allow_overpay: boolean }>(
+      "select allow_overpay from public.ledger_settlements where operation_id = $1",
+      [operationId],
+    );
+    return rows.map((row) => row.allow_overpay);
   });
 }
 
@@ -89,17 +70,15 @@ describe.skipIf(!isIntegrationTestReady)("blocked side doors — join paths, set
     const [creator, member, joiner] = await createTestUsers(3);
     const creatorClient = authenticateAs(creator);
     const memberClient = authenticateAs(member);
-    const joinerClient = authenticateAs(joiner);
+    const { client: joinerClient } = await createE2eeActor(joiner);
 
-    const groupId = await createGroupWithMembers(creator, [member], "Grupo link");
+    const groupId = await createKeyedGroup({ owner: creator, accepted: [member], name: "Grupo link" });
     await rpcOk(creatorClient, "block_user", { p_user_id: joiner.id });
 
-    const link = await rpcOk<InviteLinkAck>(memberClient, "create_invite_link", {
-      p_group_id: groupId,
-    });
-    expect(
-      await rpcErrorCode(joinerClient, "join_via_link", { p_token: link.token }),
-    ).toBe("member_excluded");
+    const { args } = await inviteLinkArgs(await createE2eeActor(member), groupId);
+    const link = await rpcDecoded(memberClient, "create_invite_link", args, decodeInviteLink);
+    await expectMembershipDenied(() => joinerClient.rpc("join_via_link", { p_token: link.token }),
+      "member_excluded", groupId);
     expect(await membershipRows(groupId, joiner.id)).toEqual([]);
   });
 
@@ -109,16 +88,12 @@ describe.skipIf(!isIntegrationTestReady)("blocked side doors — join paths, set
     const memberClient = authenticateAs(member);
     const inviteeClient = authenticateAs(invitee);
 
-    const groupId = await createGroupWithMembers(creator, [member], "Grupo convite");
+    const groupId = await createKeyedGroup({ owner: creator, accepted: [member], name: "Grupo convite" });
     await rpcOk(creatorClient, "block_user", { p_user_id: invitee.id });
 
-    await rpcOk(memberClient, "invite_member", {
-      p_group_id: groupId,
-      p_user_id: invitee.id,
-    });
-    expect(
-      await rpcErrorCode(inviteeClient, "accept_invitation", { p_group_id: groupId }),
-    ).toBe("member_excluded");
+    await rpcDecoded(memberClient, "invite_member", await inviteArgs(member, groupId, invitee.id), decodeMutationAck);
+    await expectMembershipDenied(() => inviteeClient.rpc("accept_invitation", { p_group_id: groupId }),
+      "member_excluded", groupId);
     expect(await membershipRows(groupId, invitee.id)).toEqual([
       { status: "invited" },
     ]);
@@ -127,86 +102,76 @@ describe.skipIf(!isIntegrationTestReady)("blocked side doors — join paths, set
   it("denies a guest claim when the creator blocks the claimer and the expense belongs to another member", async () => {
     const [creator, member, claimer] = await createTestUsers(3);
     const creatorClient = authenticateAs(creator);
-    const memberClient = authenticateAs(member);
-    const claimerClient = authenticateAs(claimer);
+    const memberActor = await createE2eeActor(member);
+    const claimerActor = await createE2eeActor(claimer);
 
-    const groupId = await createGroupWithMembers(creator, [member], "Grupo guest");
-    const expense = await createExpense(member, {
-      groupId,
-      totalCents: 10000,
-      payload: {
-        items: [],
-        participants: [
-          { kind: "user", userId: member.id },
-          { kind: "guest", displayName: "Cobrador" },
-        ],
-        shares: [5000, 5000],
-        payers: [{ participantIndex: 0, amountCents: 10000 }],
-        itemAssignments: null,
-      },
-    });
-
-    const guestId = await withPg(async (client) => {
-      const result = await client.query<{ id: string }>(
-        "select id from public.guests where expense_id = $1 order by id limit 1",
-        [expense.expenseId],
-      );
-      return result.rows[0]?.id ?? "";
-    });
-    expect(guestId).not.toBe("");
-    const token = await rpcOk<{ token: string }>(
-      memberClient,
-      "create_guest_claim_token",
-      { p_guest_id: guestId },
-    );
+    const groupId = await createKeyedGroup({ owner: creator, accepted: [member], name: "Grupo guest" });
+    const guestId = crypto.randomUUID();
+    await memberActor.createExpense(lunchExpenseWithGuest({ groupId, payerId: member.id, guestId }));
+    const claim = await (await prepareActorClaim(memberActor, {
+      groupId, guestId, versionNo: 1, epoch: 1, preview: claimPreview,
+    })).send();
 
     await rpcOk(creatorClient, "block_user", { p_user_id: claimer.id });
 
     expect(
-      await rpcErrorCode(claimerClient, "claim_guest", { p_token: token.token }),
+      await rpcErrorCode(claimerActor.client, "redeem_ledger_guest_claim", { p_token: claim.token }),
     ).toBe("member_excluded");
     expect(await membershipRows(groupId, claimer.id)).toEqual([]);
   });
 
-  it("refuses an uncapped overpay settlement between a blocked pair in both directions without writing a row", async () => {
-    const [creditor, debtor] = await createTestUsers(2);
-    const creditorClient = authenticateAs(creditor);
-    const debtorClient = authenticateAs(debtor);
+  it("refuses uncapped payment across a block without storing it and converges after unblock", async () => {
+    const [creditor, debtor, peer, joiner] = await createTestUsers(4);
+    const [owner, payer, viewer, newcomer] = await Promise.all([creditor, debtor, peer, joiner].map(createE2eeActor));
+    const groupId = await createKeyedGroup({ owner: creditor, accepted: [debtor, peer] });
+    await owner.createExpense(lunchExpense(groupId, [creditor.id, debtor.id]));
+    await rpcOk(owner.client, "block_user", { p_user_id: debtor.id });
 
-    const groupId = await createGroupWithMembers(creditor, [debtor], "Grupo dívida");
-    await createExpense(creditor, {
-      groupId,
-      totalCents: 10000,
-      payload: equalSplitPayload([creditor.id, debtor.id], 10000),
-    });
+    for (const [from, to] of [[payer, owner], [owner, payer]] as const) {
+      const input = payment({ groupId, fromId: from.userId, toUserId: to.userId, amountCents: 800 });
+      await expect(from.recordSettlement({ ...input, allowOverpay: true }))
+        .rejects.toMatchObject({ code: "member_excluded" });
+      expect(await storedOverpayBits(input.operationId)).toEqual([]);
+    }
+    const viewers = [owner, payer, viewer];
+    for (const fold of await Promise.all(viewers.map((actor) => actor.sync(groupId)))) {
+      expect(fold.settlements.size).toBe(0);
+      expect(balancesOf(fold)).toHaveLength(2);
+    }
 
-    await rpcOk(creditorClient, "block_user", { p_user_id: debtor.id });
+    const forged = payment({ groupId, fromId: debtor.id, toUserId: creditor.id, amountCents: 800 });
+    const forgedAck = await (await payer.prepareSettlement(forged)).send();
+    await withPg((client) => client.query(
+      "update public.ledger_settlements set allow_overpay = true where id = $1",
+      [forgedAck.settlementId],
+    ));
+    for (const fold of await Promise.all(viewers.map((actor) => actor.sync(groupId, forgedAck.ledgerVersion)))) {
+      expect(fold.settlements.get(forgedAck.settlementId))
+        .toMatchObject({ valid: false, reason: "overpay_mirror_mismatch" });
+      expect(balancesOf(fold)).toEqual(expect.arrayContaining([
+        { kind: "user", participantId: creditor.id, netCents: 800 },
+        { kind: "user", participantId: debtor.id, netCents: -800 },
+      ]));
+    }
 
-    const operationId = crypto.randomUUID();
-    const settlementArgs = {
-      p_operation_id: operationId,
-      p_group_id: groupId,
-      p_from_user_id: debtor.id,
-      p_to_user_id: creditor.id,
-      p_amount_cents: 5000,
-      p_allow_overpay: true,
-    };
-    expect(
-      await rpcErrorCode(debtorClient, "record_settlement", settlementArgs),
-    ).toBe("member_excluded");
-    expect(
-      await rpcErrorCode(creditorClient, "record_settlement", {
-        ...settlementArgs,
-        p_from_user_id: creditor.id,
-        p_to_user_id: debtor.id,
-      }),
-    ).toBe("member_excluded");
-    expect(
-      await countRows(
-        "select count(*)::text as count from public.settlements where operation_id = $1",
-        [operationId],
-      ),
-    ).toBe(0);
+    await rpcOk(owner.client, "unblock_user", { p_user_id: debtor.id });
+    const uncapped = payment({ groupId, fromId: debtor.id, toUserId: creditor.id, amountCents: 900 });
+    await payer.recordSettlement({ ...uncapped, allowOverpay: true });
+    expect(await storedOverpayBits(uncapped.operationId)).toEqual([true]);
+    await rpcDecoded(owner.client, "invite_member", await inviteArgs(creditor, groupId, joiner.id), decodeMutationAck);
+    await acceptInvitation(joiner, groupId);
+
+    const freshFold = await newcomer.sync(groupId);
+    expect(balancesOf(freshFold)).toEqual(expect.arrayContaining([
+      { kind: "user", participantId: creditor.id, netCents: -100 },
+      { kind: "user", participantId: debtor.id, netCents: 100 },
+    ]));
+    expect(freshFold.settlements.get(uncapped.settlementId)).toMatchObject({ valid: true });
+    expect(freshFold.settlements.get(forgedAck.settlementId))
+      .toMatchObject({ valid: false, reason: "overpay_mirror_mismatch" });
+    for (const fold of await Promise.all(viewers.map((actor) => actor.sync(groupId)))) {
+      expect(fold).toEqual(freshFold);
+    }
   });
 
   it.each([
@@ -214,182 +179,60 @@ describe.skipIf(!isIntegrationTestReady)("blocked side doors — join paths, set
     ["the debtor blocks the creditor", false],
   ] as const)("lets the debtor pay down a real debt and leave after %s", async (_label, creditorBlocks) => {
     const [creditor, debtor] = await createTestUsers(2);
-    const creditorClient = authenticateAs(creditor);
-    const debtorClient = authenticateAs(debtor);
+    const [owner, payer] = await Promise.all([creditor, debtor].map(createE2eeActor));
+    const groupId = await createKeyedGroup({ owner: creditor, accepted: [debtor] });
+    await owner.createExpense(lunchExpense(groupId, [creditor.id, debtor.id]));
 
-    const groupId = await createGroupWithMembers(creditor, [debtor], "Grupo acerto");
-    await createExpense(creditor, {
-      groupId,
-      totalCents: 10000,
-      payload: equalSplitPayload([creditor.id, debtor.id], 10000),
-    });
+    const [blocker, blocked] = creditorBlocks ? [owner, payer] : [payer, owner];
+    await rpcOk(blocker.client, "block_user", { p_user_id: blocked.userId });
 
-    if (creditorBlocks) {
-      await rpcOk(creditorClient, "block_user", { p_user_id: debtor.id });
-    } else {
-      await rpcOk(debtorClient, "block_user", { p_user_id: creditor.id });
+    const capped = payment({ groupId, fromId: debtor.id, toUserId: creditor.id, amountCents: 800 });
+    await expect(payer.recordSettlement({ ...capped, amountCents: 801 }))
+      .rejects.toMatchObject({ code: "amount_exceeds_debt" });
+    const ack = await payer.recordSettlement(capped);
+    expect(await storedOverpayBits(capped.operationId)).toEqual([false]);
+    for (const fold of await Promise.all([owner.sync(groupId, ack.ledgerVersion), payer.sync(groupId)])) {
+      expect(balancesOf(fold)).toEqual([]);
+      expect(fold.settlements.get(ack.settlementId)).toMatchObject({ valid: true, amountCents: 800 });
     }
 
-    const settlementArgs = {
-      p_operation_id: crypto.randomUUID(),
-      p_group_id: groupId,
-      p_from_user_id: debtor.id,
-      p_to_user_id: creditor.id,
-      p_amount_cents: 5000,
-      p_allow_overpay: false,
-    };
-    expect(
-      await rpcErrorCode(debtorClient, "record_settlement", { ...settlementArgs, p_amount_cents: 5001 }),
-    ).toBe("amount_exceeds_debt");
-    await rpcOk<SettlementAck>(debtorClient, "record_settlement", settlementArgs);
-
-    await rpcOk(debtorClient, "leave_group", { p_group_id: groupId });
+    await rpcOk(payer.client, "leave_group", { p_group_id: groupId });
     expect(await membershipRows(groupId, debtor.id)).toEqual([]);
+    const after = await owner.sync(groupId);
+    expect(after.members.get(debtor.id)).toBe("departed");
+    expect(balancesOf(after)).toEqual([]);
   });
 
   it("keeps the idempotent replay of an existing settlement working across a later block", async () => {
     const [creditor, debtor] = await createTestUsers(2);
-    const creditorClient = authenticateAs(creditor);
-    const debtorClient = authenticateAs(debtor);
+    const [owner, payer] = await Promise.all([creditor, debtor].map(createE2eeActor));
+    const groupId = await createKeyedGroup({ owner: creditor, accepted: [debtor] });
+    await owner.createExpense(lunchExpense(groupId, [creditor.id, debtor.id]));
+    const input = payment({ groupId, fromId: debtor.id, toUserId: creditor.id, amountCents: 900 });
+    const uncapped = { ...input, allowOverpay: true };
+    const first = await payer.recordSettlement(uncapped);
 
-    const groupId = await createGroupWithMembers(creditor, [debtor], "Grupo replay");
-    await createExpense(creditor, {
-      groupId,
-      totalCents: 8000,
-      payload: equalSplitPayload([creditor.id, debtor.id], 8000),
-    });
-
-    const operationId = crypto.randomUUID();
-    const settlementArgs = {
-      p_operation_id: operationId,
-      p_group_id: groupId,
-      p_from_user_id: debtor.id,
-      p_to_user_id: creditor.id,
-      p_amount_cents: 4000,
-      p_allow_overpay: false,
-    };
-    const first = await rpcOk<SettlementAck>(debtorClient, "record_settlement", settlementArgs);
-    const second = await rpcOk<SettlementAck>(debtorClient, "record_settlement", settlementArgs);
-    expect(second.settlementId).toBe(first.settlementId);
-    expect(
-      await countRows(
-        "select count(*)::text as count from public.settlements where operation_id = $1",
-        [operationId],
-      ),
-    ).toBe(1);
-
-    await rpcOk(creditorClient, "block_user", { p_user_id: debtor.id });
-    const replay = await rpcOk<SettlementAck>(debtorClient, "record_settlement", settlementArgs);
-    expect(replay.settlementId).toBe(first.settlementId);
-    expect(
-      await countRows(
-        "select count(*)::text as count from public.settlements where operation_id = $1",
-        [operationId],
-      ),
-    ).toBe(1);
-  });
-
-  it("answers invalid_payload, not member_excluded, when create_expense_with_group probes a blocker with an invalid payload", async () => {
-    const [blocker, prober] = await createTestUsers(2);
-    const blockerClient = authenticateAs(blocker);
-    const proberClient = authenticateAs(prober);
-
-    await rpcOk(blockerClient, "block_user", { p_user_id: prober.id });
-
-    const clientId = crypto.randomUUID();
-    expect(
-      await rpcErrorCode(proberClient, "create_expense_with_group", {
-        p_client_id: clientId,
-        p_group_name: "Grupo sondagem",
-        p_member_ids: [blocker.id],
-        p_occurred_on: OCCURRED_ON,
-        p_title: "Primeira conta",
-        p_merchant_name: null,
-        p_expense_type: "single_amount",
-        p_total_cents: 6000,
-        p_service_fee_bps: 0,
-        p_fixed_fee_cents: 0,
-        p_payload: {},
-      }),
-    ).toBe("invalid_payload");
-
-    const residue = await withPg(async (client) => {
-      const groups = await client.query<{ count: string }>(
-        "select count(*)::text as count from public.groups where creator_id = $1 and name = 'Grupo sondagem'",
-        [prober.id],
-      );
-      const expenses = await client.query<{ count: string }>(
-        "select count(*)::text as count from public.expenses where client_id = $1",
-        [clientId],
-      );
-      return {
-        groups: Number(groups.rows[0].count),
-        expenses: Number(expenses.rows[0].count),
-      };
-    });
-    expect(residue).toEqual({ groups: 0, expenses: 0 });
-  });
-
-  it("still creates the group and expense for a valid payload naming an unblocked member", async () => {
-    const [creator, member] = await createTestUsers(2);
-    const creatorClient = authenticateAs(creator);
-
-    const clientId = crypto.randomUUID();
-    const ack = await rpcOk<WithGroupAck>(creatorClient, "create_expense_with_group", {
-      p_client_id: clientId,
-      p_group_name: "Grupo controle",
-      p_member_ids: [member.id],
-      p_occurred_on: OCCURRED_ON,
-      p_title: "Primeira conta",
-      p_merchant_name: null,
-      p_expense_type: "single_amount",
-      p_total_cents: 6000,
-      p_service_fee_bps: 0,
-      p_fixed_fee_cents: 0,
-      p_payload: equalSplitPayload([creator.id, member.id], 6000),
-    });
-    expect(ack.groupId).toBeTruthy();
-    expect(ack.expenseId).toBeTruthy();
-
-    const fact = await withPg(async (client) => {
-      const groups = await client.query<{ member_status: string | null }>(
-        "select gm.status as member_status from public.groups g " +
-          "left join public.group_members gm on gm.group_id = g.id and gm.user_id = $2 " +
-          "where g.id = $1",
-        [ack.groupId, member.id],
-      );
-      const expenses = await client.query<{ count: string }>(
-        "select count(*)::text as count from public.expenses where id = $1 and group_id = $2",
-        [ack.expenseId, ack.groupId],
-      );
-      return {
-        memberStatus: groups.rows[0]?.member_status ?? null,
-        expenseCount: Number(expenses.rows[0].count),
-      };
-    });
-    expect(fact.memberStatus).toBe("invited");
-    expect(fact.expenseCount).toBe(1);
+    await rpcOk(owner.client, "block_user", { p_user_id: debtor.id });
+    const replay = await payer.recordSettlement(uncapped);
+    expect(replay).toEqual({ ...first, eventId: null });
+    await expect(payer.recordSettlement(input)).rejects.toMatchObject({ code: "invalid_argument" });
+    expect(await storedOverpayBits(input.operationId)).toEqual([true]);
+    const fold = await owner.sync(groupId, first.ledgerVersion);
+    expect(fold.settlements.get(first.settlementId)).toMatchObject({ valid: true, amountCents: 900 });
   });
 
   it("keeps ordinary third-party invite and link joins working when nobody is blocked", async () => {
     const [creator, inviter, invitee, linkJoiner] = await createTestUsers(4);
     const inviterClient = authenticateAs(inviter);
-    const linkJoinerClient = authenticateAs(linkJoiner);
 
-    const groupId = await createGroupWithMembers(creator, [inviter], "Grupo aberto");
+    const groupId = await createKeyedGroup({ owner: creator, accepted: [inviter], name: "Grupo aberto" });
 
-    await rpcOk(inviterClient, "invite_member", {
-      p_group_id: groupId,
-      p_user_id: invitee.id,
-    });
+    await rpcDecoded(inviterClient, "invite_member", await inviteArgs(inviter, groupId, invitee.id), decodeMutationAck);
     await acceptInvitation(invitee, groupId);
 
-    const link = await rpcOk<InviteLinkAck>(inviterClient, "create_invite_link", {
-      p_group_id: groupId,
-    });
-    const joined = await rpcOk<MutationAck>(linkJoinerClient, "join_via_link", {
-      p_token: link.token,
-    });
+    const { args, linkKey } = await inviteLinkArgs(await createE2eeActor(inviter), groupId);
+    const { token } = await rpcDecoded(inviterClient, "create_invite_link", args, decodeInviteLink);
+    const joined = await (await createE2eeActor(linkJoiner)).joinViaLink({ token, linkKey });
     expect(joined.groupId).toBe(groupId);
     expect(
       (await membershipRows(groupId, invitee.id)).map((row) => row.status),

@@ -6,7 +6,6 @@ test.describe("Expense Lifecycle", () => {
     seed,
     loginAs,
     newSession,
-    adminClient,
   }) => {
     const alice = await seed.createUser({ name: "Alice Lifecycle" });
     const bob = await seed.createUser({ name: "Bob Lifecycle" });
@@ -51,22 +50,13 @@ test.describe("Expense Lifecycle", () => {
     await expect(payRow).toHaveAccessibleName(/R\$\s*50,00/);
 
     // Bob records the payment
-    const bobClient = await seed.authenticateAs(bob.id);
-    const { error: recordError } = await bobClient.rpc("record_settlement", {
-      p_operation_id: crypto.randomUUID(),
-      p_group_id: group.id,
-      p_from_user_id: bob.id,
-      p_to_user_id: alice.id,
-      p_amount_cents: 5000,
+    const operationId = crypto.randomUUID();
+    const { settlementId } = await seed.recordPayment(bob.id, {
+      operationId, settlementId: operationId, groupId: group.id, fromKind: "user",
+      fromId: bob.id, toUserId: alice.id, amountCents: 5000, allowOverpay: false,
     });
-    expect(recordError).toBeNull();
-
-    const { data: settlements } = await adminClient
-      .from("settlements")
-      .select("status")
-      .eq("group_id", group.id);
-    expect(settlements).toHaveLength(1);
-    expect(settlements![0].status).toBe("confirmed");
+    expect(await seed.settlementIds(group.id)).toEqual([settlementId]);
+    expect(await seed.getSettlement(alice.id, group.id, settlementId)).toMatchObject({ voided: false });
 
     // The group page reflects zero balances
     await page.goto(`/app/groups/${group.id}`);
@@ -82,7 +72,6 @@ test.describe("Expense Lifecycle", () => {
     page,
     seed,
     loginAs,
-    adminClient,
   }) => {
     const alice = await seed.createUser({ name: "Alice Draft" });
     const bob = await seed.createUser({ name: "Bob Draft" });
@@ -97,11 +86,7 @@ test.describe("Expense Lifecycle", () => {
     await page.getByRole("button", { name: "Continuar", exact: true }).click();
     await page.getByRole("button", { name: "Continuar", exact: true }).click();
 
-    const { data: beforeSubmit } = await adminClient
-      .from("expenses")
-      .select("id")
-      .eq("group_id", group.id);
-    expect(beforeSubmit ?? []).toHaveLength(0);
+    expect(await seed.expenseIds(group.id)).toHaveLength(0);
 
     await page.getByRole("button", { name: "Salvar conta" }).click();
 
@@ -109,23 +94,16 @@ test.describe("Expense Lifecycle", () => {
 
     await expect
       .poll(
-        async () => {
-          const { data } = await adminClient
-            .from("expenses")
-            .select("id")
-            .eq("group_id", group.id);
-          return data?.length ?? 0;
-        },
+        async () => (await seed.expenseIds(group.id)).length,
         { timeout: 10000 },
       )
       .toBe(1);
 
-    const { data: afterSubmit } = await adminClient
-      .from("expenses")
-      .select("id, status, current_version_no")
-      .eq("group_id", group.id);
-    expect(afterSubmit).toHaveLength(1);
-    expect(afterSubmit![0].status).toBe("active");
-    expect(afterSubmit![0].current_version_no).toBe(1);
+    const expenseIds = await seed.expenseIds(group.id);
+    expect(expenseIds).toHaveLength(1);
+    const expenseId = expenseIds[0];
+    if (typeof expenseId !== "string") throw new Error("No saved expense");
+    const { expense } = await seed.getExpense(alice.id, expenseId);
+    expect(expense).toMatchObject({ status: "active", currentVersionNo: 1 });
   });
 });

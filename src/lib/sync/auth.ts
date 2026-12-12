@@ -1,11 +1,15 @@
 import { useAppStore } from "@/stores/app-store";
 import { useBillStore } from "@/stores/bill-store";
+import { useKeyStore } from "@/stores/key-store";
+import { closeKeystore, wipeKeystore } from "@/lib/e2ee/keystore";
+import { wipeLedgerCache } from "@/lib/sync/ledger-cache";
 import { archiveCurrentDraft, restoreAccountDraft } from "@/lib/bill-draft-isolation";
 import { forgetAppleAccount, forgetGoogleAccount } from "@/lib/capacitor/auth";
 import { clearPendingSignInName } from "@/lib/pending-sign-in-name";
 import { runBootstrap } from "./bootstrap";
 import {
   advanceAuthGeneration,
+  getAuthGeneration,
   getSupabase,
 } from "./client";
 import { invalidateSyncReads } from "./refresh";
@@ -15,6 +19,8 @@ import {
 } from "@/lib/push/detach";
 import { clearPendingVendorChargeCancellations } from "./mutations-group";
 import { invalidateNativeRegistration } from "@/lib/push/native-registration";
+import { closeWebPushPreviewSession } from "@/lib/push/web-push-preview-store";
+import { getSupabaseStorageNamespace } from "@/lib/supabase/storage-namespace";
 import { clearHeldNotificationDestination } from "@/lib/push/notification-destination";
 import {
   clearAllAssignmentRoomCredentials,
@@ -22,6 +28,11 @@ import {
 } from "./assignment-rooms";
 import { stopAllAssignmentRoomRealtime } from "./assignment-room-realtime";
 import { clearSessionCaches } from "@/lib/platform/session-caches";
+import { clearAllClaimTokens } from "@/lib/claim-token-cache";
+import { clearLinkAuthHandoff } from "@/lib/link-auth-handoff";
+import { clearDraftIntent } from "@/lib/draft-intent";
+import { ensureAccountKeys } from "./keys";
+import { LedgerError } from "./errors";
 
 function waitForAppStoreHydration(): Promise<void> {
   if (useAppStore.getState().hydrated) {
@@ -52,31 +63,86 @@ function waitForAppStoreHydration(): Promise<void> {
 
 type IdentityEvent = "SIGNED_IN" | "SIGNED_OUT";
 
-let deletionMarkerUserId: string | null = null;
+type DeletionSignOut = {
+  userId: string;
+  auth: number;
+  cleanup: Promise<unknown[]> | null;
+};
 
-function sharedSignOutTeardown(signedOutUserId: string | null): void {
+let deletionSignOut: DeletionSignOut | null = null;
+
+let deletedEpoch: number | null = null;
+
+export function isDeletionEpoch(auth: number): boolean {
+  return deletedEpoch === auth;
+}
+
+async function discardLocalProjection(userId: string | null): Promise<void> {
+  const [closed, cleared, previews] = await Promise.allSettled([
+    userId === null ? undefined : closeKeystore(userId),
+    wipeLedgerCache(),
+    userId === null ? undefined : closeWebPushPreviewSession({ namespace: getSupabaseStorageNamespace(), userId }),
+  ]);
+  if (closed.status === "rejected") throw closed.reason;
+  if (cleared.status === "rejected") throw cleared.reason;
+  if (previews.status === "rejected") throw previews.reason;
+}
+
+export async function currentSessionUserId(): Promise<string | null> {
+  const { data, error } = await getSupabase().auth.getSession();
+  if (error) throw error;
+  return data.session?.user.id ?? null;
+}
+
+async function resetSignedOutSession(signedOutUserId: string | null): Promise<void> {
   advanceAuthGeneration();
-  stopAllAssignmentRoomRealtime();
-  resetAssignmentRoomRuntime();
-  clearAllAssignmentRoomCredentials();
-  invalidateNativeRegistration();
   invalidateSyncReads();
-  clearPendingVendorChargeCancellations();
-  clearSessionCaches();
-  clearPendingSignInName();
-  void detachLocalPushForSignOut(signedOutUserId);
+  try {
+    useKeyStore.getState().reset();
+    useAppStore.getState().reset();
+    useBillStore.getState().reset();
+    stopAllAssignmentRoomRealtime();
+    resetAssignmentRoomRuntime();
+    clearAllAssignmentRoomCredentials();
+    clearAllClaimTokens();
+    clearLinkAuthHandoff();
+    invalidateNativeRegistration();
+    clearPendingVendorChargeCancellations();
+    clearSessionCaches();
+    clearPendingSignInName();
+    void detachLocalPushForSignOut(signedOutUserId);
+  } finally {
+    await discardLocalProjection(signedOutUserId);
+  }
+}
+
+async function resetDeletedSession(userId: string): Promise<unknown[]> {
+  try {
+    clearDraftIntent();
+    await resetSignedOutSession(userId);
+    return [];
+  } catch (error) {
+    return [error];
+  }
+}
+
+function claimDeletionSignOut(completion: DeletionSignOut): void {
+  completion.cleanup ??= resetDeletedSession(completion.userId);
+  completion.auth = getAuthGeneration();
+  deletedEpoch = completion.auth;
 }
 
 export function attachAuthListener(
   onSignedOut: () => void,
   onError: (error: unknown) => void,
+  initial?: { userId: string | null; preserveRuntimeOnDetach?: boolean },
 ): () => void {
   /**
    * `undefined` means no identity event has been observed yet, so the prior
    * identity must come from the store. An explicit `null` records a real
    * sign-out and must not fall back to stale stored data.
    */
-  let observedUserId: string | null | undefined;
+  let observedUserId: string | null | undefined = initial?.userId;
   let disposed = false;
   /**
    * Events that arrived before the app store hydrated. Supabase runs this
@@ -92,15 +158,17 @@ export function attachAuthListener(
   const handle = (event: IdentityEvent, nextUserId: string | null) => {
     if (event === "SIGNED_OUT") {
       const signedOutUserId = priorUserId();
-      const completingDeletion =
-        deletionMarkerUserId !== null && deletionMarkerUserId === signedOutUserId;
-      if (!completingDeletion) {
-        archiveCurrentDraft(signedOutUserId);
-      }
-      useBillStore.getState().reset();
       observedUserId = null;
-      sharedSignOutTeardown(signedOutUserId);
-      useAppStore.getState().reset();
+      const completion = deletionSignOut;
+      if (completion?.auth === getAuthGeneration() &&
+          (signedOutUserId === null || signedOutUserId === completion.userId)) {
+        claimDeletionSignOut(completion);
+        return;
+      }
+      archiveCurrentDraft(signedOutUserId);
+      void resetSignedOutSession(signedOutUserId).catch((error: unknown) => {
+        console.error("[auth] local teardown failed during sign-out:", error);
+      });
       onSignedOut();
       return;
     }
@@ -116,10 +184,16 @@ export function attachAuthListener(
 
     const previousUserId = priorUserId();
     observedUserId = nextUserId;
-    advanceAuthGeneration();
+    const auth = advanceAuthGeneration();
+    invalidateSyncReads();
+    const localProjection = discardLocalProjection(previousUserId);
     stopAllAssignmentRoomRealtime();
     resetAssignmentRoomRuntime();
-    if (previousUserId !== null) clearAllAssignmentRoomCredentials();
+    if (previousUserId !== null) {
+      clearAllAssignmentRoomCredentials();
+      clearAllClaimTokens();
+      clearLinkAuthHandoff();
+    }
     invalidateNativeRegistration();
     // Same local detach as sign-out: it kills the pending registration and
     // deletes the FCM token, so A's server row goes stale instead of
@@ -128,17 +202,36 @@ export function attachAuthListener(
     void detachLocalPushForSignOut(previousUserId);
     // A tap held during A's session belongs to A's notification.
     clearHeldNotificationDestination();
-    invalidateSyncReads();
     clearPendingVendorChargeCancellations();
     archiveCurrentDraft(previousUserId);
     useBillStore.getState().reset();
+    useKeyStore.getState().reset();
     restoreAccountDraft(nextUserId);
     // The archived payload was written to the persist key by hand; pull it into
     // the in-memory store so the first mutation does not overwrite it with the
     // just-reset state.
     void useBillStore.persist.rehydrate();
     useAppStore.getState().reset();
-    runBootstrap().catch(onError);
+    const userId = nextUserId;
+    void (async () => {
+      try {
+        await localProjection;
+      } catch (error) {
+        console.error("[auth] local teardown failed during an account switch:", error);
+      }
+      if (getAuthGeneration() !== auth) return;
+      try {
+        await ensureAccountKeys(userId);
+      } catch (error) {
+        console.error("[auth] account key setup failed during an account switch:", error);
+        // Bootstrap runs regardless of key status; plaintext metadata keeps
+        // the app usable while the keys settle.
+      }
+      if (getAuthGeneration() !== auth) return;
+      await runBootstrap();
+    })().catch((error: unknown) => {
+      if (getAuthGeneration() === auth) onError(error);
+    });
   };
 
   const { data } = getSupabase().auth.onAuthStateChange((event, session) => {
@@ -174,6 +267,7 @@ export function attachAuthListener(
     // cannot publish into a remounted root.
     disposed = true;
     data.subscription.unsubscribe();
+    if (initial?.preserveRuntimeOnDetach) return;
     advanceAuthGeneration();
     stopAllAssignmentRoomRealtime();
     resetAssignmentRoomRuntime();
@@ -187,29 +281,53 @@ export type SignOutResult =
 
 export async function completeAccountDeletionSignOut(
   userId: string,
-): Promise<SignOutResult> {
-  deletionMarkerUserId = userId;
+  auth: number,
+  onConfirmed?: (auth: number) => void,
+): Promise<unknown[]> {
+  const errors: unknown[] = [];
+  let completion: DeletionSignOut | null = null;
   try {
-    sharedSignOutTeardown(userId);
-    useBillStore.getState().reset();
-    useAppStore.getState().reset();
-  } catch (error) {
-    return { ok: false, error };
-  }
-  try {
-    // The plugin keeps the last identity token (with email and subject) in
-    // UserDefaults; a deleted account must not leave it on the device.
+    if (await currentSessionUserId() !== userId || getAuthGeneration() !== auth) return errors;
     await forgetGoogleAccount();
+    if (getAuthGeneration() !== auth) return errors;
     await forgetAppleAccount();
-    const { error } = await getSupabase().auth.signOut({ scope: "local" });
-    return error ? { ok: false, error } : { ok: true };
+    if (await currentSessionUserId() !== userId || getAuthGeneration() !== auth) return errors;
+
+    completion = { userId, auth, cleanup: null };
+    deletionSignOut = completion;
+    try {
+      const { error } = await getSupabase().auth.signOut({ scope: "local" });
+      if (error) errors.push(error);
+    } catch (error) {
+      errors.push(error);
+    }
+
+    // The SIGNED_OUT listener associates the teardown with this completion.
+    // No identity read confirms it: the SDK answer plus the epoch decide, so a
+    // listener that never ran (none attached, or a root torn down) still owes
+    // the deleted session its local reset while this flow's epoch owns the
+    // device.
+    if (completion.cleanup === null && getAuthGeneration() === auth) {
+      claimDeletionSignOut(completion);
+    }
   } catch (error) {
-    return { ok: false, error };
+    errors.push(error);
+  } finally {
+    if (completion?.cleanup) errors.push(...await completion.cleanup);
+    if (deletionSignOut === completion) deletionSignOut = null;
   }
+  if (completion !== null && completion.cleanup !== null) onConfirmed?.(completion.auth);
+  return errors;
 }
 
-export function clearAccountDeletionMarker(): void {
-  deletionMarkerUserId = null;
+export async function removeLocalAccountKeys(expectedUserId: string): Promise<void> {
+  const auth = getAuthGeneration();
+  if (await currentSessionUserId() !== expectedUserId || getAuthGeneration() !== auth) {
+    throw new LedgerError("unauthenticated");
+  }
+  const { error } = await getSupabase().auth.signOut({ scope: "local" });
+  if (error) throw error;
+  await wipeKeystore(expectedUserId);
 }
 
 export async function signOut(): Promise<SignOutResult> {
@@ -217,7 +335,7 @@ export async function signOut(): Promise<SignOutResult> {
     await detachPushForSignOut();
     await forgetGoogleAccount();
     await forgetAppleAccount();
-    const { error } = await getSupabase().auth.signOut();
+    const { error } = await getSupabase().auth.signOut({ scope: "local" });
     return error ? { ok: false, error } : { ok: true };
   } catch (error) {
     return { ok: false, error };

@@ -1,182 +1,48 @@
 import {
-  decodeConversation,
-  decodeExpensePage,
-  decodeGroupEvents,
-  decodeChargePage,
-} from "@/lib/ledger/decode";
-import {
-  decodeExpenseContext,
   decodeHostedAssignmentRooms,
   decodeOpenAssignmentRooms,
 } from "@/lib/ledger/decode-assignment-room";
-import { decodeSettlementDetail } from "@/lib/ledger/decode-settlement-detail";
-import { decodeGroupOverviewV2 } from "@/lib/ledger/decode-group-overview";
-import { arrayOf, decodeSharedSpending, decodeUserProfile } from "@/lib/ledger/decode-expense";
+import { arrayOf, decodeUserProfile } from "@/lib/ledger/decode-expense";
+import { decodeVendorChargesPage } from "@/lib/ledger/decode-vendor-charge";
 import {
   CHARGES_READ_KEY,
-  conversationReadKey,
-  expensePageReadKey,
-  expenseReadKey,
   HOSTED_ASSIGNMENT_ROOMS_READ_KEY,
   MY_OPEN_ASSIGNMENT_ROOMS_READ_KEY,
-  MY_EXPENSES_READ_KEY,
-  groupReadKey,
   openAssignmentRoomsReadKey,
-  settlementReadKey,
-  sharedSpendingReadKey,
   useAppStore,
-  type ResourceReadState,
 } from "@/stores/app-store";
-import type { Conversation, ExpenseSummary, GroupSnapshot, PageCursor, UserProfile } from "@/types/ledger";
-import type { AssignmentRoomAccessEntry, AssignmentRoomSummary } from "@/types/assignment-room";
+import type { PageCursor, UserProfile } from "@/types/ledger";
 import { getAuthGeneration, rpc } from "./client";
 import { LedgerError } from "./errors";
+import {
+  beginRead,
+  currentReadAttempt,
+  invalidateReadAttempts,
+  isCurrentRead,
+  readAttemptsNow,
+  trackedRead,
+} from "./read-attempt";
+import { openListedRooms, openListedSummaries } from "./read-publish";
+import { refreshLedgerProjection } from "./encrypted-ledger-refresh";
+import { loadReceivedTodayCents, openChargePage, vendorAccount } from "./vendor-charges";
 
 export function readUserBlocks(): Promise<UserProfile[]> {
   return rpc("get_user_blocks", {}, (raw) => arrayOf(raw, [], decodeUserProfile));
 }
 
-const inFlightGroups = new Map<string, Promise<void>>();
-const pendingGroups = new Map<string, Promise<void>>();
-const inFlightExpensePages = new Map<string, Promise<void>>();
-const inFlightExpensePageOwners = new Map<string, symbol>();
-const inFlightSettlements = new Map<string, Promise<void>>();
-const inFlightSharedSpending = new Map<string, Promise<void>>();
 const inFlightOpenRooms = new Map<string, Promise<void>>();
 let inFlightHostedRooms: Promise<void> | null = null;
 let pendingHostedRooms: Promise<void> | null = null;
 let inFlightMyOpenRooms: Promise<void> | null = null;
 let pendingMyOpenRooms: Promise<void> | null = null;
 
-interface ReadAttempt {
-  generation: number;
-  authGeneration: number;
-}
-
-const readGenerations = new Map<string, ReadAttempt>();
-const ACTIVITY_READ_KEY = "activity";
-
-function setReadState(key: string, read: ResourceReadState): void {
-  if (key === ACTIVITY_READ_KEY) {
-    useAppStore.getState().setActivityRead(read);
-    return;
-  }
-  useAppStore.getState().setResourceRead(key, read);
-
-}
-
-function beginRead(key: string): ReadAttempt {
-  const previous = readGenerations.get(key);
-  const attempt: ReadAttempt = {
-    generation: (previous?.generation ?? 0) + 1,
-    authGeneration: getAuthGeneration(),
-  };
-  readGenerations.set(key, attempt);
-  setReadState(key, { status: "loading" });
-  return attempt;
-}
-
-function isCurrentRead(key: string, attempt: ReadAttempt): boolean {
-  const current = readGenerations.get(key);
-  return (
-    current?.generation === attempt.generation &&
-    current.authGeneration === attempt.authGeneration &&
-    getAuthGeneration() === attempt.authGeneration
-  );
-}
-
 export function invalidateSyncReads(): void {
-  readGenerations.clear();
-  inFlightGroups.clear();
-  pendingGroups.clear();
-  inFlightExpensePages.clear();
-  inFlightExpensePageOwners.clear();
-  inFlightSettlements.clear();
-  inFlightSharedSpending.clear();
+  invalidateReadAttempts();
   inFlightOpenRooms.clear();
   inFlightHostedRooms = null;
   pendingHostedRooms = null;
   inFlightMyOpenRooms = null;
   pendingMyOpenRooms = null;
-}
-
-async function trackedRead<T>(
-  key: string,
-  attempt: ReadAttempt,
-  read: () => Promise<T>,
-  publish: (value: T) => void,
-): Promise<T | null> {
-  let value: T;
-  try {
-    value = await read();
-  } catch (error) {
-    if (!isCurrentRead(key, attempt)) return null;
-    setReadState(key, {
-      status: "error",
-      code: error instanceof LedgerError ? error.code : "unknown",
-    });
-    throw error;
-  }
-
-  if (!isCurrentRead(key, attempt)) return null;
-  publish(value);
-  setReadState(key, { status: "ready" });
-  return value;
-}
-
-function refreshStaleDetails(
-  groupId: string,
-  snapshot: GroupSnapshot,
-  prevLedgerVersion: number | null,
-): void {
-  const versionChanged =
-    prevLedgerVersion === null ||
-    prevLedgerVersion !== snapshot.group.ledgerVersion;
-
-  const summariesById = new Map<string, ExpenseSummary>();
-  for (const exp of snapshot.recentExpenses) {
-    summariesById.set(exp.id, exp);
-  }
-
-  const details = useAppStore.getState().expenseDetails;
-  for (const detail of Object.values(details)) {
-    if (detail.expense.groupId !== groupId) continue;
-
-    const summary = summariesById.get(detail.expense.id);
-    if (summary) {
-      if (
-        detail.expense.currentVersionNo !== summary.versionNo ||
-        detail.expense.status !== summary.status
-      ) {
-        void refreshExpense(detail.expense.id);
-      }
-    } else if (versionChanged) {
-      void refreshExpense(detail.expense.id);
-    }
-  }
-}
-
-function refreshStaleSettlementDetails(
-  groupId: string,
-  snapshot: GroupSnapshot,
-  prevLedgerVersion: number | null,
-): void {
-  if (prevLedgerVersion !== null && prevLedgerVersion === snapshot.group.ledgerVersion) {
-    return;
-  }
-
-  // The snapshot only carries its bounded recent-confirmed list, so a detail
-  // it omits may simply be older or voided: a matching status is the only
-  // cheap proof the cached copy is still fresh.
-  const snapshotStatuses = new Map(
-    snapshot.settlements.map((s) => [s.id, s.status] as const),
-  );
-  const details = useAppStore.getState().settlementDetails;
-  for (const [id, settlement] of Object.entries(details)) {
-    if (settlement.groupId !== groupId) continue;
-    if (snapshotStatuses.get(id) === settlement.status) continue;
-    void refreshSettlement(id);
-  }
 }
 
 function startOpenAssignmentRoomsRead(groupId: string): Promise<void> | null {
@@ -199,73 +65,12 @@ function startOpenAssignmentRoomsRead(groupId: string): Promise<void> | null {
         "list_open_assignment_rooms",
         { p_group_id: groupId },
         decodeOpenAssignmentRooms,
-      ),
+      ).then(openListedRooms),
     (rooms) => useAppStore.getState().applyOpenAssignmentRooms(groupId, rooms),
   ).then(
     (): undefined => undefined,
     (): undefined => undefined,
   );
-}
-
-
-async function executeRefreshGroup(groupId: string): Promise<void> {
-  const state = useAppStore.getState();
-  const prev = state.groups[groupId];
-  const prevVersion = prev?.group.ledgerVersion ?? null;
-  const prevEventId = prev?.lastEventId ?? null;
-
-  const key = groupReadKey(groupId);
-  const attempt = beginRead(key);
-
-  const overviewRead = trackedRead(
-    key,
-    attempt,
-    () => rpc("get_group_overview_v2", { p_group_id: groupId }, decodeGroupOverviewV2),
-    (value) => useAppStore.getState().applyGroup(value),
-  );
-  const roomsRead = startOpenAssignmentRoomsRead(groupId);
-
-  const snapshot = await overviewRead;
-  await roomsRead;
-
-  if (snapshot === null || !isCurrentRead(key, attempt)) return;
-  refreshStaleDetails(groupId, snapshot, prevVersion);
-  refreshStaleSettlementDetails(groupId, snapshot, prevVersion);
-  const conversation = useAppStore.getState().conversations[groupId];
-  const loaded = conversation !== undefined && conversation.messages.length > 0;
-  if (loaded && prevEventId !== null && snapshot.lastEventId > prevEventId) {
-    void loadConversation(groupId);
-  }
-}
-
-function runGroupRefresh(groupId: string): Promise<void> {
-  const task = executeRefreshGroup(groupId).finally(() => {
-    if (inFlightGroups.get(groupId) !== task) return;
-    inFlightGroups.delete(groupId);
-    const followUp = pendingGroups.get(groupId);
-    if (followUp) {
-      pendingGroups.delete(groupId);
-      inFlightGroups.set(groupId, followUp);
-    }
-  });
-  inFlightGroups.set(groupId, task);
-  return task;
-}
-
-export function refreshGroup(groupId: string): Promise<void> {
-  const current = inFlightGroups.get(groupId);
-  if (!current) return runGroupRefresh(groupId);
-
-  const scheduled = pendingGroups.get(groupId);
-  if (scheduled) return scheduled;
-
-  const authGeneration = getAuthGeneration();
-  const followUp = current.catch(() => undefined).then(() => {
-    if (getAuthGeneration() !== authGeneration) return;
-    return runGroupRefresh(groupId);
-  });
-  pendingGroups.set(groupId, followUp);
-  return followUp;
 }
 
 export function refreshOpenAssignmentRooms(groupId: string): Promise<void> {
@@ -286,7 +91,7 @@ function runHostedRoomsRead(): Promise<void> {
   const task: Promise<void> = trackedRead(
     HOSTED_ASSIGNMENT_ROOMS_READ_KEY,
     attempt,
-    () => rpc("list_hosted_assignment_rooms", {}, decodeHostedAssignmentRooms),
+    () => rpc("list_hosted_assignment_rooms", {}, decodeHostedAssignmentRooms).then(openListedSummaries),
     (rooms) => useAppStore.getState().applyHostedAssignmentRooms(rooms),
   )
     .then(
@@ -320,14 +125,14 @@ function runMyOpenRoomsRead(): Promise<void> {
   // A per-group read that starts after the aggregate supersedes it for that
   // group: only groups whose per-group generation is untouched since this
   // read started may be patched by its response.
-  const perGroupAtStart = new Map(readGenerations);
+  const perGroupAtStart = readAttemptsNow();
   const appliesToGroup = (groupId: string): boolean =>
-    readGenerations.get(openAssignmentRoomsReadKey(groupId)) ===
+    currentReadAttempt(openAssignmentRoomsReadKey(groupId)) ===
     perGroupAtStart.get(openAssignmentRoomsReadKey(groupId));
   const task: Promise<void> = trackedRead(
     MY_OPEN_ASSIGNMENT_ROOMS_READ_KEY,
     attempt,
-    () => rpc("list_my_open_assignment_rooms", {}, decodeOpenAssignmentRooms),
+    () => rpc("list_my_open_assignment_rooms", {}, decodeOpenAssignmentRooms).then(openListedRooms),
     (rooms) =>
       useAppStore.getState().applyAllOpenAssignmentRooms(rooms, appliesToGroup),
   )
@@ -357,251 +162,55 @@ export function refreshMyOpenAssignmentRooms(): Promise<void> {
   return followUp;
 }
 
-export async function refreshExpense(expenseId: string): Promise<void> {
-  const key = expenseReadKey(expenseId);
-  const attempt = beginRead(key);
-  await trackedRead(
-    key,
-    attempt,
-    () =>
-      rpc(
-        "get_expense_context",
-        { p_expense_id: expenseId },
-        decodeExpenseContext,
-      ),
-    (context) => useAppStore.getState().applyExpenseContext(context),
-  );
-}
-
-export function refreshSettlement(settlementId: string): Promise<void> {
-  const inFlight = inFlightSettlements.get(settlementId);
-  if (inFlight) return inFlight;
-
-  const key = settlementReadKey(settlementId);
-  const attempt = beginRead(key);
-  let task = Promise.resolve();
-  task = (async () => {
-    try {
-      await trackedRead(
-        key,
-        attempt,
-        () => rpc("get_settlement", { p_settlement_id: settlementId }, decodeSettlementDetail),
-        (settlement) => useAppStore.getState().applySettlementDetail(settlement),
-      );
-    } catch (error) {
-      // A denial is a verdict about the record itself, so the cached copy
-      // must not outlive it; other failures keep the cache behind a retry.
-      if (
-        error instanceof LedgerError &&
-        (error.code === "not_a_member" || error.code === "settlement_not_found")
-      ) {
-        useAppStore.getState().patch((state) => {
-          if (!(settlementId in state.settlementDetails)) return {};
-          const settlementDetails = { ...state.settlementDetails };
-          delete settlementDetails[settlementId];
-          return { settlementDetails };
-        });
-      }
-      throw error;
-    } finally {
-      if (inFlightSettlements.get(settlementId) === task) {
-        inFlightSettlements.delete(settlementId);
-      }
-    }
-  })();
-  inFlightSettlements.set(settlementId, task);
-  return task;
-}
-
-export function refreshSharedSpending(userId: string): Promise<void> {
-  const inFlight = inFlightSharedSpending.get(userId);
-  if (inFlight) return inFlight;
-
-  const key = sharedSpendingReadKey(userId);
-  const attempt = beginRead(key);
-  let task = Promise.resolve();
-  task = (async () => {
-    try {
-      await trackedRead(
-        key,
-        attempt,
-        () => rpc("get_shared_spending", { p_user_id: userId }, decodeSharedSpending),
-        (spending) => useAppStore.getState().applySharedSpending(userId, spending),
-      );
-    } finally {
-      if (inFlightSharedSpending.get(userId) === task) {
-        inFlightSharedSpending.delete(userId);
-      }
-    }
-  })();
-  inFlightSharedSpending.set(userId, task);
-  return task;
-}
-
-export async function loadMoreExpenses(groupId: string): Promise<void> {
-  const list = useAppStore.getState().expenseLists[groupId];
-  if (!list || list.complete || inFlightExpensePages.has(groupId)) {
-    return;
-  }
-  const before = list.cursor;
-  if (before === null) {
-    return;
-  }
-
-  const key = expensePageReadKey(groupId);
-  const attempt = beginRead(key);
-  const owner = Symbol("expense_page");
-
-  const task = (async () => {
-    try {
-      await trackedRead(
-        key,
-        attempt,
-        () =>
-          rpc(
-            "get_group_expenses",
-            {
-              p_group_id: groupId,
-              p_before_created_at: before.createdAt,
-              p_before_id: before.id,
-              p_limit: 30,
-            },
-            decodeExpensePage,
-          ),
-        (page) => useAppStore.getState().applyExpensePage(groupId, page),
-      );
-    } finally {
-      if (inFlightExpensePageOwners.get(groupId) === owner) {
-        inFlightExpensePages.delete(groupId);
-        inFlightExpensePageOwners.delete(groupId);
-      }
-    }
-  })();
-
-  inFlightExpensePages.set(groupId, task);
-  inFlightExpensePageOwners.set(groupId, owner);
-  await task;
-}
-
-/**
- * Cross-group history for the bills screen. Without a cursor this reseeds the
- * list from the newest page; with one it appends the next older page.
- */
-export async function loadMyExpenses(cursor?: PageCursor): Promise<void> {
-  const attempt = beginRead(MY_EXPENSES_READ_KEY);
-  await trackedRead(
-    MY_EXPENSES_READ_KEY,
-    attempt,
-    () =>
-      rpc(
-        "get_my_expenses",
-        {
-          p_before_created_at: cursor?.createdAt ?? undefined,
-          p_before_id: cursor?.id ?? undefined,
-          p_limit: 50,
-        },
-        decodeExpensePage,
-      ),
-    (page) => useAppStore.getState().applyMyExpensePage(page, cursor === undefined),
-  );
-}
-
-const ACTIVITY_PAGE_SIZE = 50;
-
-export async function loadActivity(before?: number): Promise<void> {
-  const attempt = beginRead(ACTIVITY_READ_KEY);
-  await trackedRead(
-    ACTIVITY_READ_KEY,
-    attempt,
-    () =>
-      rpc(
-        "get_activity",
-        {
-          p_before_id: before ?? Number.MAX_SAFE_INTEGER,
-          p_limit: ACTIVITY_PAGE_SIZE,
-        },
-        decodeGroupEvents,
-      ),
-    (items) => useAppStore.getState().applyActivity(items, items.length < ACTIVITY_PAGE_SIZE),
-  );
-}
-
-export interface ConversationPageCursors {
-  messageBefore: PageCursor | null;
-  eventBefore: PageCursor | null;
-}
-
-/**
- * Loads the newest page when no cursors are given, or the page strictly older
- * than each stream's cursor. Each stream is paged independently: exhausting
- * one says nothing about the other.
- */
-export async function loadConversation(
-  groupId: string,
-  cursors?: ConversationPageCursors,
-): Promise<Conversation | null> {
-  const key = conversationReadKey(groupId);
-  const attempt = beginRead(key);
-  return await trackedRead(
-    key,
-    attempt,
-    () =>
-      rpc(
-        "get_conversation_v2",
-        {
-          p_group_id: groupId,
-          p_message_before_created_at: cursors?.messageBefore?.createdAt ?? undefined,
-          p_message_before_id: cursors?.messageBefore?.id ?? undefined,
-          p_event_before_created_at: cursors?.eventBefore?.createdAt ?? undefined,
-          p_event_before_id:
-            cursors?.eventBefore === undefined || cursors.eventBefore === null
-              ? undefined
-              : Number(cursors.eventBefore.id),
-          p_limit: 50,
-        },
-        decodeConversation,
-      ),
-    (data) => {
-      useAppStore
-        .getState()
-        .applyConversation(groupId, {
-          kind: cursors === undefined ? "head" : "older",
-          envelope: data,
-        });
-      const summaries: AssignmentRoomSummary[] = [];
-      const access: AssignmentRoomAccessEntry[] = [];
-      for (const event of data.events) {
-        if (event.assignmentRoom === undefined || event.assignmentRoom === null) continue;
-        summaries.push(event.assignmentRoom);
-        if (event.assignmentRoomAccess !== undefined) {
-          access.push({ roomId: event.assignmentRoom.id, access: event.assignmentRoomAccess });
-        }
-      }
-      if (summaries.length > 0) {
-        useAppStore.getState().applyAssignmentRoomSummaries(summaries);
-      }
-      if (access.length > 0) {
-        useAppStore.getState().setAssignmentRoomAccess(access);
-      }
-    },
-  );
-}
-
 export async function loadVendorCharges(cursor?: PageCursor): Promise<void> {
   const attempt = beginRead(CHARGES_READ_KEY);
-  await trackedRead(
-    CHARGES_READ_KEY,
-    attempt,
-    () =>
-      rpc(
-        "get_vendor_charges",
-        {
-          p_before_created_at: cursor?.createdAt ?? undefined,
-          p_before_id: cursor?.id ?? undefined,
-          p_limit: 50,
-        },
-        decodeChargePage,
-      ),
-    (page) => useAppStore.getState().applyChargePage(page, cursor === undefined),
-  );
+  try {
+    await trackedRead(
+      CHARGES_READ_KEY,
+      attempt,
+      async () => {
+        const account = await vendorAccount();
+        const page = await rpc(
+          "get_vendor_charges",
+          {
+            p_before_created_at: cursor?.createdAt ?? null,
+            p_before_id: cursor?.id ?? null,
+            p_limit: 50,
+            p_wire_version: 1,
+          },
+          decodeVendorChargesPage,
+        );
+        const opened = await openChargePage(account, page);
+        const total = cursor === undefined ? await loadReceivedTodayCents(account) : undefined;
+        return { opened, total };
+      },
+      ({ opened, total }) => {
+        useAppStore.getState().applyChargePage(opened, cursor === undefined);
+        if (total !== undefined) useAppStore.getState().setReceivedTodayCents(total);
+      },
+    );
+  } catch (error) {
+    if (
+      isCurrentRead(CHARGES_READ_KEY, attempt) &&
+      !(error instanceof LedgerError && error.code === "network")
+    ) {
+      useAppStore.getState().clearVendorHistory();
+    }
+    throw error;
+  }
 }
+
+export function refreshGroup(groupId: string): Promise<void> {
+  void refreshOpenAssignmentRooms(groupId);
+  return refreshLedgerProjection(groupId);
+}
+
+export {
+  refreshLedgerExpense as refreshExpense,
+  loadMoreLedgerExpenses as loadMoreExpenses,
+  loadMyLedgerExpenses as loadMyExpenses,
+} from "./ledger-expense-read";
+export { refreshLedgerSettlement as refreshSettlement } from "./ledger-settlement-read";
+export { refreshLedgerSharedSpending as refreshSharedSpending } from "./ledger-shared-spending";
+export { loadLedgerActivity as loadActivity } from "./ledger-events";
+export { loadLedgerConversation as loadConversation } from "./ledger-conversation-read";

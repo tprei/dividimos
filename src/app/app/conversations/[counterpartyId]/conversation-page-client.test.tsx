@@ -1,16 +1,29 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useSyncExternalStore } from "react";
 import { ConversationPageClient } from "./conversation-page-client";
+import { chargeAttempts, draftAttempts, splitAttempts } from "./dm-create-attempts";
 import { useAppStore } from "@/stores/app-store";
+import { LOCKED_GROUP_TITLE } from "@/components/keys/locked-group-notice";
+import { MONEY_READ_LABEL } from "@/components/shared/money-read-state";
+import { useKeyStore } from "@/stores/key-store";
+import { LedgerError } from "@/lib/sync/errors";
 import type { ChatExpenseResult } from "@/lib/chat-expense-parser";
-import type { ChatMessage, GroupEvent, GroupSnapshot, Me } from "@/types/ledger";
+import type { ChatMessage, GroupEvent, GroupSnapshot, LedgerReadStatus, Me } from "@/types/ledger";
 const mutations = vi.hoisted(() => ({
   sendMessage: vi.fn().mockResolvedValue({ id: "msg-ack" }),
   markRead: vi.fn().mockResolvedValue(undefined),
   createExpense: vi.fn().mockResolvedValue({ expenseId: "exp-ack" }),
+  abandonChatDraft: vi.fn(),
+  isChatDraftRevoked: vi.fn(() => false),
 }));
 vi.mock("@/lib/sync/mutations", () => mutations);
+
+vi.mock("@/lib/sync/keyring", () => ({
+  approvedIdentityOf: vi.fn(() => new Uint8Array(32)),
+  refreshKeyringIdentities: vi.fn(() => Promise.resolve(new Map())),
+  releaseReshare: vi.fn(() => Promise.resolve()),
+}));
 
 const mutationsGroup = vi.hoisted(() => ({
   getOrCreateDm: vi.fn().mockResolvedValue({ groupId: "dm-1", created: false }),
@@ -71,6 +84,7 @@ vi.mock("next/navigation", () => ({
 /** Next syncs history.pushState/replaceState into useSearchParams; so does this. */
 function syncHistoryWithSearchParams() {
   for (const method of ["pushState", "replaceState"] as const) {
+    if (vi.isMockFunction(window.history[method])) continue;
     const original = window.history[method].bind(window.history);
     vi.spyOn(window.history, method).mockImplementation((data, unused, url) => {
       original(data, unused, url);
@@ -92,8 +106,6 @@ const me: Me = {
   avatarUrl: null,
   isBot: false,
   email: "alice@example.com",
-  pixKeyType: null,
-  pixKeyHint: null,
   onboarded: true,
   notificationPreferences: {},
 };
@@ -116,6 +128,10 @@ const incomingMessage: ChatMessage = {
   sender: counterparty,
 };
 
+const READY: LedgerReadStatus = { kind: "ready", lastSeq: 1 };
+const FAILED: LedgerReadStatus = { kind: "error", code: "network" };
+const LOCKED: LedgerReadStatus = { kind: "locked", blockedAtSeq: 3 };
+
 
 function makeDmSnapshot(overrides: Partial<GroupSnapshot> = {}): GroupSnapshot {
   return {
@@ -130,6 +146,7 @@ function makeDmSnapshot(overrides: Partial<GroupSnapshot> = {}): GroupSnapshot {
       createdAt: "2026-01-01T00:00:00Z",
     },
     dmCounterparty: counterparty,
+    dmState: "normal",
     members: [
       { groupId: "dm-1", userId: me.id, status: "accepted", invitedBy: null, acceptedAt: null, user: me },
       {
@@ -152,6 +169,7 @@ function makeDmSnapshot(overrides: Partial<GroupSnapshot> = {}): GroupSnapshot {
     lastActivityAt: "2026-01-01T00:00:00Z",
     pairwiseEdges: [],
     archivedAt: null,
+    formerGuests: [],
     formerMembers: [],
     financialHistorySharedAt: null,
     ...overrides,
@@ -167,6 +185,7 @@ function seedDm(
     me,
     groups: { [snapshot.group.id]: snapshot },
     groupOrder: [snapshot.group.id],
+    ledgerRead: { [snapshot.group.id]: READY },
     conversations: {
       [snapshot.group.id]: {
         messages: conversation.messages,
@@ -207,7 +226,11 @@ function aiDraft(overrides: Partial<ChatExpenseResult> = {}): ChatExpenseResult 
 describe("ConversationPageClient", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    useKeyStore.getState().reset();
     aiParse.result = null;
+    chargeAttempts.setState({ entries: {} });
+    splitAttempts.setState({ entries: {} });
+    draftAttempts.setState({ entries: {} });
     Object.defineProperty(document, "visibilityState", {
       value: "visible",
       configurable: true,
@@ -263,6 +286,109 @@ describe("ConversationPageClient", () => {
     const text1 = screen.getByText("Primeira mensagem");
     const text2 = screen.getByText("Segunda mensagem");
     expect(text1.compareDocumentPosition(text2) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("shows the locked notice instead of balances and events until the keys open", () => {
+    const dinner: GroupEvent = {
+      id: 2,
+      groupId: "dm-1",
+      actorId: me.id,
+      kind: "expense_created",
+      expenseId: "e-2",
+      settlementId: null,
+      subjectUserId: null,
+      payload: { totalCents: 5000, title: "Jantar" },
+      createdAt: "2026-01-01T11:00:00Z",
+      actor: me,
+      expenseTitle: "Jantar",
+    };
+    act(() => useKeyStore.setState({ lockedGroupIds: ["dm-1"] }));
+    seedDm(
+      makeDmSnapshot({
+        balances: [
+          { kind: "user", participantId: me.id, netCents: -1200 },
+          { kind: "user", participantId: counterparty.id, netCents: 1200 },
+        ],
+      }),
+      { messages: [incomingMessage], events: [dinner] },
+    );
+
+    render(<ConversationPageClient counterpartyId={counterparty.id} />);
+
+    expect(screen.getByRole("heading", { name: LOCKED_GROUP_TITLE })).toBeInTheDocument();
+    expect(screen.getByText("Oi, Alice!")).toBeInTheDocument();
+    expect(screen.queryByText("Jantar")).toBeNull();
+    expect(screen.queryByText("Você deve")).toBeNull();
+    expect(screen.getByPlaceholderText("Mensagem...")).toBeInTheDocument();
+
+    act(() => useKeyStore.setState({ lockedGroupIds: [] }));
+
+    expect(screen.getByText("Você deve")).toBeInTheDocument();
+    expect(screen.getByText("Jantar")).toBeInTheDocument();
+  });
+
+  it("holds the balance strip and pay button until the DM's money is ready", () => {
+    seedDm(
+      makeDmSnapshot({
+        balances: [
+          { kind: "user", participantId: me.id, netCents: -1200 },
+          { kind: "user", participantId: counterparty.id, netCents: 1200 },
+        ],
+      }),
+      { messages: [], events: [] },
+    );
+    useAppStore.setState({ ledgerRead: {} });
+
+    render(<ConversationPageClient counterpartyId={counterparty.id} />);
+
+    expect(screen.getByText(MONEY_READ_LABEL.loading)).toBeInTheDocument();
+    expect(screen.queryByText("Você deve")).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Pagar/ })).toBeNull();
+
+    act(() => {
+      useAppStore.setState({ ledgerRead: { "dm-1": READY } });
+    });
+
+    expect(screen.getByText("Você deve").parentElement?.textContent).toMatch(/R\$\s12,00/);
+    expect(screen.getByRole("button", { name: /^Pagar/ })).toBeInTheDocument();
+  });
+
+  it("retries the DM read from the strip when its money failed to open", () => {
+    seedDm(
+      makeDmSnapshot({
+        balances: [
+          { kind: "user", participantId: me.id, netCents: -1200 },
+          { kind: "user", participantId: counterparty.id, netCents: 1200 },
+        ],
+      }),
+      { messages: [], events: [] },
+    );
+    useAppStore.setState({ ledgerRead: { "dm-1": FAILED } });
+
+    render(<ConversationPageClient counterpartyId={counterparty.id} />);
+
+    expect(screen.queryByText("Você deve")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
+    expect(refresh.refreshGroup).toHaveBeenCalledExactlyOnceWith("dm-1");
+  });
+
+  it("shows a locked DM read in the strip without a balance or pay button", () => {
+    seedDm(
+      makeDmSnapshot({
+        balances: [
+          { kind: "user", participantId: me.id, netCents: -1200 },
+          { kind: "user", participantId: counterparty.id, netCents: 1200 },
+        ],
+      }),
+      { messages: [], events: [] },
+    );
+    useAppStore.setState({ ledgerRead: { "dm-1": LOCKED } });
+
+    render(<ConversationPageClient counterpartyId={counterparty.id} />);
+
+    expect(screen.getByText(LOCKED_GROUP_TITLE)).toBeInTheDocument();
+    expect(screen.queryByText("Você deve")).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Pagar/ })).toBeNull();
   });
 
   it("shows the archived banner and unarchives through the mutation", async () => {
@@ -337,7 +463,7 @@ describe("ConversationPageClient", () => {
     fireEvent.click(sendBtn);
 
     await waitFor(() => {
-      expect(mutations.sendMessage).toHaveBeenCalledWith("dm-1", "Olá Bob!");
+      expect(mutations.sendMessage).toHaveBeenCalledWith("dm-1", "Olá Bob!", expect.any(String));
     });
   });
   it("opening with unread calls markRead at the latest incoming message", async () => {
@@ -348,6 +474,21 @@ describe("ConversationPageClient", () => {
     await waitFor(() => {
       expect(mutations.markRead).toHaveBeenCalledWith("dm-1", "msg-incoming");
     });
+  });
+
+  it("acknowledges a DM boundary once across a refresh that leaves it unchanged", async () => {
+    seedDm(makeDmSnapshot({ unreadCount: 3 }), { messages: [incomingMessage], events: [] });
+
+    render(<ConversationPageClient counterpartyId={counterparty.id} />);
+
+    await waitFor(() => {
+      expect(mutations.markRead).toHaveBeenCalledWith("dm-1", "msg-incoming");
+    });
+    act(() => {
+      seedDm(makeDmSnapshot({ unreadCount: 3 }), { messages: [incomingMessage], events: [] });
+    });
+
+    expect(mutations.markRead).toHaveBeenCalledTimes(1);
   });
   it("rejects an unresolved chat actor before the confirmation write", async () => {
     aiParse.result = aiDraft({
@@ -415,6 +556,43 @@ describe("ConversationPageClient", () => {
     });
     expect(mutations.createExpense).not.toHaveBeenCalled();
   });
+
+  it("keeps a charge unknown after a lost response and retries the same request", async () => {
+    vi.mocked(mutations.createExpense).mockRejectedValueOnce(new LedgerError("network"));
+    seedDm(makeDmSnapshot(), { messages: [], events: [] });
+
+    render(<ConversationPageClient counterpartyId={counterparty.id} />);
+    fireEvent.click(screen.getByRole("button", { name: "Nova cobrança" }));
+    fireEvent.change(screen.getByTestId("quick-charge-amount"), { target: { value: "100,00" } });
+    fireEvent.click(screen.getByTestId("quick-charge-confirm"));
+
+    await waitFor(() => expect(screen.getByTestId("quick-charge-unknown")).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId("quick-charge-confirm"));
+
+    await waitFor(() => expect(mutations.createExpense).toHaveBeenCalledTimes(2));
+    const calls = vi.mocked(mutations.createExpense).mock.calls;
+    expect(calls[1]).toEqual(calls[0]);
+  });
+
+  it("starts a refused charge over with a new request once the amount changes", async () => {
+    vi.mocked(mutations.createExpense).mockRejectedValueOnce(new LedgerError("invalid_payload"));
+    seedDm(makeDmSnapshot(), { messages: [], events: [] });
+
+    render(<ConversationPageClient counterpartyId={counterparty.id} />);
+    fireEvent.click(screen.getByRole("button", { name: "Nova cobrança" }));
+    fireEvent.change(screen.getByTestId("quick-charge-amount"), { target: { value: "100,00" } });
+    fireEvent.click(screen.getByTestId("quick-charge-confirm"));
+
+    await waitFor(() => expect(screen.getByTestId("quick-charge-error")).toBeInTheDocument());
+    fireEvent.change(screen.getByTestId("quick-charge-amount"), { target: { value: "120,00" } });
+    fireEvent.click(screen.getByTestId("quick-charge-confirm"));
+
+    await waitFor(() => expect(mutations.createExpense).toHaveBeenCalledTimes(2));
+    const calls = vi.mocked(mutations.createExpense).mock.calls;
+    expect(calls[1][0].clientId).not.toBe(calls[0][0].clientId);
+    expect(calls[1][0].header).toEqual(expect.objectContaining({ totalCents: 12000 }));
+  });
+
   it("keeps the composer draft across a profile round trip", async () => {
     syncHistoryWithSearchParams();
     seedDm(makeDmSnapshot(), { messages: [], events: [] });
@@ -437,5 +615,53 @@ describe("ConversationPageClient", () => {
       expect(document.querySelector('[data-slot="person-hero"]')).toBeNull();
     });
     expect(screen.getByTestId("chat-input")).toHaveValue("lembrete pro Bob");
+  });
+
+  it("shows the declined pair as read-only history with a backup link", () => {
+    seedDm(makeDmSnapshot({ dmState: "declined" }), { messages: [incomingMessage], events: [] });
+
+    render(<ConversationPageClient counterpartyId={counterparty.id} />);
+
+    expect(screen.getByText("Convite recusado")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Fazer backup" })).toHaveAttribute("href", "/app/settings");
+    expect(screen.getByText("Oi, Alice!")).toBeInTheDocument();
+    expect(screen.queryByTestId("chat-input")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Nova cobrança" })).toBeNull();
+    expect(screen.queryByText("Você deve")).toBeNull();
+    expect(refresh.refreshGroup).toHaveBeenCalledWith("dm-1");
+    expect(refresh.loadConversation).toHaveBeenCalledWith("dm-1");
+  });
+
+  it("honors a linked ?groupId for the declined copy and falls back to the active pair", () => {
+    syncHistoryWithSearchParams();
+    const closedCopy = makeDmSnapshot({
+      dmState: "declined",
+      group: { ...makeDmSnapshot().group, id: "dm-closed" },
+    });
+    const active = makeDmSnapshot({ group: { ...makeDmSnapshot().group, id: "dm-live" } });
+    useAppStore.setState({
+      hydrated: true,
+      me,
+      groups: { "dm-closed": closedCopy, "dm-live": active },
+      groupOrder: ["dm-closed", "dm-live"],
+      conversations: {},
+    });
+
+    act(() => {
+      window.history.replaceState(null, "", "/app/conversations/user-other?groupId=dm-closed");
+    });
+    render(<ConversationPageClient counterpartyId={counterparty.id} />);
+    expect(screen.getByText("Convite recusado")).toBeInTheDocument();
+    expect(screen.queryByTestId("chat-input")).toBeNull();
+
+    act(() => {
+      window.history.replaceState(null, "", "/app/conversations/user-other");
+    });
+    expect(screen.getByTestId("chat-input")).toBeInTheDocument();
+
+    act(() => {
+      window.history.replaceState(null, "", "/app/conversations/user-other?groupId=not-a-group");
+    });
+    expect(screen.getByTestId("chat-input")).toBeInTheDocument();
   });
 });

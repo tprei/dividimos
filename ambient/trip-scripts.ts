@@ -1,7 +1,11 @@
 import { allocateByWeights, allocateEvenly } from "../src/lib/expense-money";
+import { LedgerError } from "../src/lib/sync/errors";
+import type { AppendSettlementInput } from "../src/lib/sync/ledger-write-inputs";
+import { actorRpcVoid } from "../src/test/e2ee-actor-rpc";
 import {
   debt,
   expenseFor,
+  expenseHeader,
   factId,
   owed,
   type Trip,
@@ -19,7 +23,7 @@ function weighted(totalCents: number, weights: number[]): number[] {
   if (!allocated.ok) {
     throw new Error(`trip share allocation failed: ${allocated.issue.code}`);
   }
-  return allocated.value.map((cents) => cents as number);
+  return [...allocated.value];
 }
 
 function evenly(totalCents: number, count: number): number[] {
@@ -27,21 +31,33 @@ function evenly(totalCents: number, count: number): number[] {
   if (!allocated.ok) {
     throw new Error(`trip even split failed: ${allocated.issue.code}`);
   }
-  return allocated.value.map((cents) => cents as number);
+  return [...allocated.value];
 }
 
-async function expectSlip(
-  ctx: TripContext,
-  actor: number,
-  rpcName: string,
-  args: Record<string, unknown>,
-  slip: string,
-): Promise<void> {
-  const client = await ctx.troupe.seed.authenticateAs(ctx.members[actor].id);
-  const { error } = await client.rpc(rpcName, args);
-  if (error?.message !== slip) {
-    throw new Error(`trip probe expected ${slip} from ${rpcName}, got ${error?.message ?? "success"}`);
+async function expectSlip(run: () => Promise<unknown>, slip: string): Promise<void> {
+  try {
+    await run();
+  } catch (error) {
+    if (error instanceof LedgerError && error.code === slip) return;
+    throw new Error(`trip probe expected ${slip}`, { cause: error });
   }
+  throw new Error(`trip probe expected ${slip}, got success`);
+}
+
+async function probeSettlement(ctx: TripContext, input: {
+  actor: number; from: number; to: number; amountCents: number; slip: "amount_exceeds_debt" | "not_party";
+}): Promise<void> {
+  const actor = await ctx.troupe.actorFor(ctx.members[input.actor].id);
+  const id = factId(ctx.groupId, "p1");
+  const payment: AppendSettlementInput = {
+    groupId: ctx.groupId, settlementId: id, operationId: id, fromKind: "user",
+    fromId: ctx.members[input.from].id, toUserId: ctx.members[input.to].id,
+    amountCents: input.amountCents, allowOverpay: false,
+  };
+  await expectSlip(async () => {
+    if (input.slip === "not_party") return (await actor.prepareSettlement(payment)).send();
+    return actor.recordSettlement(payment);
+  }, input.slip);
 }
 
 export const TRIPS: Trip[] = [
@@ -67,7 +83,6 @@ export const TRIPS: Trip[] = [
               { participantIndex: 0, amountCents: anaPaid },
               { participantIndex: 1, amountCents: totalCents - anaPaid },
             ],
-            serviceFeeBps: 1_000,
           };
         },
       },
@@ -99,21 +114,9 @@ export const TRIPS: Trip[] = [
       {
         key: "p1",
         kind: "probe",
-        run: (ctx) =>
-          expectSlip(
-            ctx,
-            1,
-            "record_settlement",
-            {
-              p_operation_id: factId(ctx.groupId, "p1"),
-              p_group_id: ctx.groupId,
-              p_from_user_id: ctx.members[1].id,
-              p_to_user_id: ctx.members[0].id,
-              p_amount_cents: debt(ctx, 1) + 1,
-              p_allow_overpay: false,
-            },
-            "amount_exceeds_debt",
-          ),
+        run: (ctx) => probeSettlement(ctx, {
+          actor: 1, from: 1, to: 0, amountCents: debt(ctx, 1) + 1, slip: "amount_exceeds_debt",
+        }),
       },
       {
         key: "s1",
@@ -184,21 +187,9 @@ export const TRIPS: Trip[] = [
       {
         key: "p1",
         kind: "probe",
-        run: (ctx) =>
-          expectSlip(
-            ctx,
-            0,
-            "record_settlement",
-            {
-              p_operation_id: factId(ctx.groupId, "p1"),
-              p_group_id: ctx.groupId,
-              p_from_user_id: ctx.members[2].id,
-              p_to_user_id: ctx.members[1].id,
-              p_amount_cents: 100,
-              p_allow_overpay: false,
-            },
-            "not_party",
-          ),
+        run: (ctx) => probeSettlement(ctx, {
+          actor: 0, from: 2, to: 1, amountCents: 100, slip: "not_party",
+        }),
       },
       {
         key: "s1",
@@ -262,25 +253,19 @@ export const TRIPS: Trip[] = [
       {
         key: "p1",
         kind: "probe",
-        run: (ctx) =>
-          expectSlip(
-            ctx,
-            0,
-            "edit_expense",
-            {
-              p_expense_id: expenseFor(ctx, "c1").expenseId,
-              p_expected_version_no: 0,
-              p_occurred_on: expenseFor(ctx, "c1").occurredOn,
-              p_title: expenseFor(ctx, "c1").title,
-              p_merchant_name: "",
-              p_expense_type: expenseFor(ctx, "c1").expenseType,
-              p_total_cents: expenseFor(ctx, "c1").totalCents,
-              p_service_fee_bps: expenseFor(ctx, "c1").serviceFeeBps,
-              p_fixed_fee_cents: expenseFor(ctx, "c1").fixedFeeCents,
-              p_payload: expenseFor(ctx, "c1").payload,
-            },
-            "stale_version",
-          ),
+        run: async (ctx) => {
+          const record = expenseFor(ctx, "c1");
+          const actor = await ctx.troupe.actorFor(ctx.members[0].id);
+          const { args } = await actor.prepareEdit({
+            groupId: ctx.groupId, expenseId: record.expenseId, expectedVersionNo: record.versionNo,
+            header: expenseHeader(record), payload: record.payload,
+          });
+          await expectSlip(async () => {
+            actorRpcVoid(await actor.client.rpc("append_expense_version", {
+              ...args, p_expected_version_no: record.versionNo - 1,
+            }));
+          }, "stale_version");
+        },
       },
       {
         key: "s1",

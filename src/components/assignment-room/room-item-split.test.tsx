@@ -5,7 +5,7 @@ import { RoomItemSplit, type RoomItemSplitProps } from "./room-item-split";
 import type { AssignmentRoomClaim } from "@/types/assignment-room";
 
 const participants = ["Ana", "Bia", "Caio", "Duda", "Eva", "Fábio", "Gui"].map((displayName, ordinal) => ({
-  id: `person-${ordinal}`, ordinal, displayName, avatarUrl: null, isGuest: true, removed: false,
+  id: `person-${ordinal}`, ordinal, displayName, avatarUrl: null, isGuest: true, removed: false, erased: false,
 }));
 const item = {
   id: "item", ordinal: 0, revision: 4, description: "Petisco", quantityMilliunits: 1_000,

@@ -4,9 +4,9 @@ import { transfersFromBalances } from "./transfers";
 /**
  * Deterministic in-memory mirror of the ledger projection, with no I/O.
  *
- * `recompute_group_balances` sums `paid_cents - share_cents` over the
+ * The balance rule sums `paid_cents - share_cents` over the
  * participants of every active expense plus every confirmed settlement, and
- * omits participants whose net lands on zero. `group_pairwise_edges` pairs
+ * omits participants whose net lands on zero. The pairwise rule pairs
  * debtors with creditors inside each expense and then nets each unordered
  * pair, settlements included. Both rules are reproduced here so tests can
  * assert what production must answer without asking production first.

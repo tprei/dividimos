@@ -3,12 +3,17 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import userEvent from "@testing-library/user-event";
 import { useSyncExternalStore } from "react";
 import { GroupDetailContent } from "./group-detail-content";
-import { LedgerError } from "@/lib/sync/errors";
+import { LOCKED_GROUP_TITLE } from "@/components/keys/locked-group-notice";
+import { MONEY_READ_LABEL } from "@/components/shared/money-read-state";
+import { LedgerError, ledgerErrorMessage } from "@/lib/sync/errors";
+import { rotateGroupIfRequired } from "@/lib/sync/keyring-rotation";
+import type * as KeyringRotationModule from "@/lib/sync/keyring-rotation";
 import { refreshGroup, refreshOpenAssignmentRooms } from "@/lib/sync/refresh";
 import toast from "react-hot-toast";
 import { groupReadKey, useAppStore } from "@/stores/app-store";
-import type { OpenAssignmentRoom } from "@/types/assignment-room";
-import type { GroupSnapshot, Me } from "@/types/ledger";
+import { useKeyStore } from "@/stores/key-store";
+import type { OpenAssignmentRoom, OpenedAssignmentRoomSummary } from "@/types/assignment-room";
+import type { GroupSnapshot, LedgerReadStatus, Me } from "@/types/ledger";
 
 const routerMock = vi.hoisted(() => ({
   push: vi.fn(),
@@ -60,16 +65,10 @@ function pullDown(target: HTMLElement, travel: number) {
   });
 }
 
-const mockAccept = vi.fn();
-const mockDecline = vi.fn();
-vi.mock("@/hooks/use-invitation-actions", () => ({
-  useInvitationActions: () => ({
-    accept: mockAccept,
-    decline: mockDecline,
-    pendingGroupId: null,
-  }),
+const { mockAccept, mockDecline } = vi.hoisted(() => ({
+  mockAccept: vi.fn(),
+  mockDecline: vi.fn(),
 }));
-
 
 vi.mock("react-hot-toast", () => ({
   default: { success: vi.fn(), error: vi.fn() },
@@ -81,7 +80,18 @@ vi.mock("@/lib/sync/refresh", () => ({
   loadMoreExpenses: vi.fn(),
 }));
 
+vi.mock("@/lib/sync/keyring-rotation", async (importOriginal) => ({
+  ...(await importOriginal<typeof KeyringRotationModule>()),
+  rotateGroupIfRequired: vi.fn(async () => true),
+}));
+
+vi.mock("@/lib/e2ee/passkey-prf", () => ({ supportsPasskeyBackup: () => true }));
+vi.mock("@/lib/sync/account-backups", () => ({ listPasskeyBackups: vi.fn(async () => []), createPasskeyBackup: vi.fn() }));
+
 vi.mock("@/lib/sync/mutations-group", () => ({
+  acceptInvitation: mockAccept,
+  declineInvitation: mockDecline,
+  readInvitationNetForConsent: vi.fn().mockResolvedValue(0),
   createInviteLink: vi.fn(),
   deactivateInviteLink: vi.fn(),
   inviteMember: vi.fn(),
@@ -128,13 +138,15 @@ const me: Me = {
   avatarUrl: null,
   isBot: false,
   email: "alice@example.com",
-  pixKeyType: null,
-  pixKeyHint: null,
   onboarded: true,
   notificationPreferences: {},
 };
 
 const groupId = "g1";
+
+const READY: LedgerReadStatus = { kind: "ready", lastSeq: 1 };
+const FAILED: LedgerReadStatus = { kind: "error", code: "network" };
+const LOCKED: LedgerReadStatus = { kind: "locked", blockedAtSeq: 3 };
 
 function snapshot(): GroupSnapshot {
   return {
@@ -148,6 +160,7 @@ function snapshot(): GroupSnapshot {
       ledgerVersion: 1,
       createdAt: "2026-01-01T00:00:00Z",
     },
+    dmState: "normal",
     dmCounterparty: null,
     members: [
       {
@@ -206,6 +219,7 @@ function snapshot(): GroupSnapshot {
     lastActivityAt: "2026-01-02T00:00:00Z",
     pairwiseEdges: [],
     archivedAt: null,
+    formerGuests: [],
     formerMembers: [],
     financialHistorySharedAt: null,
   };
@@ -218,6 +232,7 @@ function seedLoaded() {
     me,
     groups: { [groupId]: snap },
     groupOrder: [groupId],
+    ledgerRead: { [groupId]: READY },
     expenseLists: {
       [groupId]: { ids: ["e1"], cursor: null, complete: true, total: null },
     },
@@ -229,13 +244,14 @@ function seedLoaded() {
 
 function openRoom(
   id: string,
-  overrides: Partial<OpenAssignmentRoom> = {},
+  overrides: Partial<OpenedAssignmentRoomSummary & { joined: boolean }> = {},
 ): OpenAssignmentRoom {
   return {
     id,
     groupId: "g1",
     status: "open",
     revision: 1,
+    locked: false,
     title: `Conta ${id}`,
     occurredOn: "2026-09-20",
     totalCents: 12345,
@@ -253,6 +269,7 @@ function openRoom(
 beforeEach(() => {
   vi.restoreAllMocks();
   useAppStore.getState().reset();
+  useKeyStore.getState().reset();
   inviteModalProps.length = 0;
   vi.clearAllMocks();
   window.history.replaceState(null, "", `/app/groups/${groupId}`);
@@ -261,6 +278,156 @@ beforeEach(() => {
 });
 
 describe("GroupDetailContent", () => {
+  it("keeps the members and hides balances and expenses while the group is locked", () => {
+    seedLoaded();
+    useKeyStore.setState({ lockedGroupIds: [groupId] });
+
+    render(<GroupDetailContent groupId={groupId} />);
+
+    expect(screen.getByRole("heading", { name: "Acesso pendente" })).toBeInTheDocument();
+    expect(screen.getByText("Neste aparelho, as contas e mensagens só aparecem depois que alguém do grupo liberar seu acesso.")).toBeInTheDocument();
+    expect(screen.queryByRole("radiogroup", { name: "Seções do grupo" })).not.toBeInTheDocument();
+    expect(screen.queryByTestId("settlement-stub")).not.toBeInTheDocument();
+    expect(screen.getAllByText("Carol Souza").length).toBeGreaterThan(0);
+  });
+
+  it("reveals the balances once the group key arrives", () => {
+    seedLoaded();
+    useKeyStore.setState({ lockedGroupIds: [groupId] });
+    render(<GroupDetailContent groupId={groupId} />);
+
+    act(() => {
+      useKeyStore.setState({ lockedGroupIds: [] });
+    });
+
+    expect(screen.getByTestId("settlement-stub")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Acesso pendente" })).not.toBeInTheDocument();
+  });
+
+  it("holds Saldos and the open rooms until the group's money is ready, and shows cached expenses in Contas while it loads", async () => {
+    seedLoaded();
+    useAppStore.setState({
+      ledgerRead: { [groupId]: { kind: "stale", lastSeq: 1 } },
+      openAssignmentRoomsByGroupId: { [groupId]: [openRoom("room-1")] },
+    });
+    const user = userEvent.setup();
+    render(<GroupDetailContent groupId={groupId} />);
+
+    expect(screen.getByText(MONEY_READ_LABEL.loading)).toBeInTheDocument();
+    expect(screen.queryByTestId("settlement-stub")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Conta room-1/ })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("radio", { name: "Contas" }));
+    expect(screen.getByText("Jantar")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Conta room-1/ })).not.toBeInTheDocument();
+
+    act(() => {
+      useAppStore.setState({ ledgerRead: { [groupId]: READY } });
+    });
+
+    expect(screen.getByRole("button", { name: /Conta room-1/ })).toBeInTheDocument();
+  });
+
+  it("holds the Contas list for a group with no painted expenses while it loads", async () => {
+    seedLoaded();
+    useAppStore.setState({
+      ledgerRead: { [groupId]: { kind: "stale", lastSeq: 1 } },
+      expenseLists: {},
+      expenses: {},
+    });
+    const user = userEvent.setup();
+    render(<GroupDetailContent groupId={groupId} />);
+
+    await user.click(screen.getByRole("radio", { name: "Contas" }));
+    expect(screen.getByText(MONEY_READ_LABEL.loading)).toBeInTheDocument();
+    expect(screen.queryByText("Jantar")).not.toBeInTheDocument();
+  });
+
+  it("reopens the money from the Saldos tab once the retried group read succeeds", async () => {
+    seedLoaded();
+    useAppStore.setState({ ledgerRead: { [groupId]: FAILED } });
+    vi.mocked(refreshGroup).mockImplementationOnce(async () => {
+      useAppStore.setState({ ledgerRead: { [groupId]: READY } });
+    });
+    const user = userEvent.setup();
+    render(<GroupDetailContent groupId={groupId} />);
+
+    expect(screen.queryByTestId("settlement-stub")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Tentar de novo" }));
+    expect(refreshGroup).toHaveBeenCalledExactlyOnceWith(groupId);
+    expect(screen.getByTestId("settlement-stub")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Tentar de novo" })).not.toBeInTheDocument();
+  });
+
+  it("keeps the tabs and shows the locked notice in Saldos while the group's ledger read is locked", () => {
+    seedLoaded();
+    useAppStore.setState({ ledgerRead: { [groupId]: LOCKED } });
+    render(<GroupDetailContent groupId={groupId} />);
+
+    expect(screen.getByRole("radiogroup", { name: "Seções do grupo" })).toBeInTheDocument();
+    expect(screen.getByText(LOCKED_GROUP_TITLE)).toBeInTheDocument();
+    expect(screen.queryByTestId("settlement-stub")).not.toBeInTheDocument();
+  });
+
+  it("offers a backup passkey only in the solo group the user just created", async () => {
+    seedLoaded();
+    useKeyStore.getState().setBackupOfferGroupId(groupId);
+    const shared = render(<GroupDetailContent groupId={groupId} />);
+    await act(async () => {});
+    expect(screen.queryByRole("heading", { name: "Proteja suas contas" })).not.toBeInTheDocument();
+    expect(useKeyStore.getState().backupOfferGroupId).toBe(groupId);
+    shared.unmount();
+
+    const solo = snapshot();
+    useAppStore.setState({ groups: { [groupId]: { ...solo, members: solo.members.slice(0, 1) } } });
+    render(<GroupDetailContent groupId={groupId} />);
+    expect(await screen.findByRole("heading", { name: "Proteja suas contas" })).toBeInTheDocument();
+    expect(useKeyStore.getState().backupOfferGroupId).toBeNull();
+  });
+
+  it("names the member a flagged group waits on beneath the header, even while locked, and clears in place", async () => {
+    seedLoaded();
+    useKeyStore.setState({
+      lockedGroupIds: [groupId],
+      rotationRequiredGroupIds: [groupId],
+      rotationBlockers: { [groupId]: { code: "recipient_has_no_keys", memberId: "user-2" } },
+    });
+    render(<GroupDetailContent groupId={groupId} />);
+
+    const notice = screen.getByText("Não deu pra atualizar as chaves do grupo: Carol ainda precisa abrir o Dividimos.");
+    const locked = screen.getByRole("heading", { name: "Acesso pendente" });
+    expect(notice.compareDocumentPosition(locked) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(rotateGroupIfRequired).toHaveBeenCalledExactlyOnceWith(groupId);
+
+    await userEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
+    expect(rotateGroupIfRequired).toHaveBeenCalledTimes(2);
+
+    act(() => {
+      useKeyStore.getState().setRotationBlocker(groupId, null);
+    });
+    expect(screen.queryByRole("button", { name: "Tentar de novo" })).not.toBeInTheDocument();
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it("reports an unexplained rotation failure with the sync error toast and a blocker only through the notice", async () => {
+    seedLoaded();
+    vi.mocked(rotateGroupIfRequired)
+      .mockRejectedValueOnce(new LedgerError("network"))
+      .mockRejectedValueOnce(new LedgerError("recipient_has_no_keys"));
+    useKeyStore.setState({ rotationRequiredGroupIds: [groupId] });
+    render(<GroupDetailContent groupId={groupId} />);
+    await waitFor(() => expect(toast.error).toHaveBeenCalledExactlyOnceWith(ledgerErrorMessage(new LedgerError("network"))));
+
+    act(() => {
+      useKeyStore.getState().setRotationBlocker(groupId, { code: "recipient_has_no_keys", memberId: null });
+    });
+    await userEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
+    await vi.mocked(rotateGroupIfRequired).mock.results[1]?.value.catch(() => {});
+
+    expect(screen.getByText("Não deu pra atualizar as chaves do grupo: alguém do grupo ainda precisa abrir o Dividimos.")).toBeInTheDocument();
+    expect(toast.error).toHaveBeenCalledOnce();
+  });
+
   it("shows a skeleton before hydration and does not fetch", () => {
     useAppStore.setState({ hydrated: false, me: null, groups: {}, groupOrder: [] });
 
@@ -696,8 +863,6 @@ describe("GroupDetailContent", () => {
         avatarUrl: null,
         isBot: false,
         email: "dave@example.com",
-        pixKeyType: null,
-        pixKeyHint: null,
         onboarded: true,
         notificationPreferences: {},
       },
@@ -724,8 +889,6 @@ describe("GroupDetailContent", () => {
       avatarUrl: null,
       isBot: false,
       email: "dave@example.com",
-      pixKeyType: null,
-      pixKeyHint: null,
       onboarded: true,
       notificationPreferences: {},
     };
@@ -782,8 +945,6 @@ describe("GroupDetailContent", () => {
         avatarUrl: null,
         isBot: false,
         email: "dave@example.com",
-        pixKeyType: null,
-        pixKeyHint: null,
         onboarded: true,
         notificationPreferences: {},
       },
@@ -804,7 +965,7 @@ describe("GroupDetailContent", () => {
     ).toBeInTheDocument();
 
     const dialog = screen.getByRole("dialog");
-    const confirmDeclineBtn = within(dialog).getByRole("button", { name: "Recusar" });
+    const confirmDeclineBtn = within(dialog).getByRole("button", { name: "Recusar convite" });
     mockDecline.mockResolvedValue(true);
     await user.click(confirmDeclineBtn);
 

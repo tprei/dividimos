@@ -2,6 +2,7 @@ import { useState } from "react";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import type { RoomFinalizationParticipant } from "@/lib/ledger/decode-assignment-room";
 import type { AssignmentBillBreakdown, AssignmentRoomView } from "@/types/assignment-room";
 import { RoomBreakdown } from "./room-breakdown";
 import { RoomReview, type RoomPayerDraft } from "./room-review";
@@ -9,6 +10,11 @@ import { RoomReview, type RoomPayerDraft } from "./room-review";
 vi.mock("next/navigation", () => ({ useRouter: () => ({ back: vi.fn() }) }));
 
 const ROOM_ID = "00000000-0000-4000-8000-000000000001";
+
+const DEFAULT_ROUTES: readonly RoomFinalizationParticipant[] = [
+  { roomParticipantId: "host", userId: "user-host" },
+  { roomParticipantId: "guest", userId: null },
+];
 
 function hostView(): Extract<AssignmentRoomView, { role: "host" }> {
   return {
@@ -39,12 +45,11 @@ function hostView(): Extract<AssignmentRoomView, { role: "host" }> {
         },
       ],
       participants: [
-        { id: "host", ordinal: 0, displayName: "Ana", avatarUrl: null, isGuest: false, removed: false },
-        { id: "guest", ordinal: 1, displayName: "Bia", avatarUrl: null, isGuest: true, removed: false },
+        { id: "host", ordinal: 0, displayName: "Ana", avatarUrl: null, isGuest: false, removed: false, erased: false },
+        { id: "guest", ordinal: 1, displayName: "Bia", avatarUrl: null, isGuest: true, removed: false, erased: false },
       ],
       claims: [{ itemId: "meal", participantId: "host", ticks: 120_000 }],
       topic: null,
-      currentBill: null,
     },
   };
 }
@@ -68,8 +73,8 @@ function currentBill(overrides: Partial<AssignmentBillBreakdown> = {}): Assignme
       { itemIndex: 0, participantIndex: 1, amountCents: 3_000 },
     ],
     participants: [
-      { participantIndex: 0, displayName: "Ana", avatarUrl: null, isGuest: false },
-      { participantIndex: 1, displayName: "Bia", avatarUrl: null, isGuest: true },
+      { participantIndex: 0, displayName: "Ana", avatarUrl: null, isGuest: false, erased: false },
+      { participantIndex: 1, displayName: "Bia", avatarUrl: null, isGuest: true, erased: false },
     ],
     shares: [7_701, 3_301],
     payers: [{ participantIndex: 0, amountCents: 11_002 }],
@@ -83,19 +88,24 @@ function currentBill(overrides: Partial<AssignmentBillBreakdown> = {}): Assignme
 function ControlledRoomReview({
   onFinalize,
   blockerMessage,
+  view = hostView(),
+  routes = DEFAULT_ROUTES,
 }: {
   onFinalize: () => void;
   blockerMessage?: string;
+  view?: Extract<AssignmentRoomView, { role: "host" }>;
+  routes?: readonly RoomFinalizationParticipant[] | null;
 }) {
   const [payers, setPayers] = useState<RoomPayerDraft[]>([]);
   return (
     <RoomReview
-      view={hostView()}
+      view={view}
+      routes={routes}
       pending={false}
       blockerMessage={blockerMessage}
       payers={payers}
       onSetPayerFull={(userId) =>
-        setPayers([{ userId, amountCents: hostView().room.totalCents }])
+        setPayers([{ userId, amountCents: view.room.totalCents }])
       }
       onSplitPaymentEqually={() => undefined}
       onSetPayerAmount={(userId, amountCents) =>
@@ -133,6 +143,18 @@ describe("RoomReview", () => {
     expect(onFinalize).toHaveBeenCalledOnce();
   });
 
+  it("shows the full tombstone label in the allocation preview", () => {
+    const view = hostView();
+    view.room.participants[1].displayName = "Conta excluída";
+    view.room.participants[1].erased = true;
+    render(<ControlledRoomReview view={view} onFinalize={vi.fn()} />);
+
+    const preview = screen.getByRole("region", { name: "Quadro final" });
+    const person = within(preview).getByRole("button", { name: /Conta excluída/ });
+    expect(within(person).getByText("CE")).toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: "Quem pagou?" })).queryByText("Conta excluída")).not.toBeInTheDocument();
+  });
+
   it("names stale blockers and never submits while blocked", async () => {
     const user = userEvent.setup();
     const onFinalize = vi.fn();
@@ -161,10 +183,66 @@ describe("RoomReview", () => {
     expect(onFinalize).not.toHaveBeenCalled();
   });
 
+  it("orders the final board users before a guest when the fixed-fee cent is tied", () => {
+    const base = hostView();
+    render(
+      <ControlledRoomReview
+        onFinalize={vi.fn()}
+        view={{
+          ...base,
+          room: {
+            ...base.room,
+            fixedFeeCents: 1,
+            totalCents: 11_001,
+            participants: [
+              { id: "guest", ordinal: 0, displayName: "Bia", avatarUrl: null, isGuest: true, removed: false, erased: false },
+              { id: "host", ordinal: 1, displayName: "Ana", avatarUrl: null, isGuest: false, removed: false, erased: false },
+            ],
+            claims: [
+              { itemId: "meal", participantId: "guest", ticks: 60_000 },
+              { itemId: "meal", participantId: "host", ticks: 60_000 },
+            ],
+          },
+        }}
+      />,
+    );
+    const board = screen.getByRole("region", { name: "Por pessoa" });
+    expect(within(board).getByRole("button", { name: /Você/ })).toHaveTextContent(/R\$\s*55,01/);
+    expect(within(board).getByRole("button", { name: /Bia/ })).toHaveTextContent(/R\$\s*55,00/);
+  });
+
+  it("shows the board as pending and blocks finalize until the routes load", async () => {
+    const user = userEvent.setup();
+    const onFinalize = vi.fn();
+    render(<ControlledRoomReview onFinalize={onFinalize} routes={null} />);
+    expect(screen.getByRole("heading", { name: "Quadro final" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Por pessoa" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /^Registrar conta/ }));
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Carregando a divisão final. Aguarde antes de registrar a conta.",
+    );
+    expect(onFinalize).not.toHaveBeenCalled();
+  });
 
 });
 
 describe("RoomBreakdown", () => {
+  it.each([
+    ["Conta excluída", "Conta excluída"],
+  ])("keeps saved amounts and items readable when the person is shown as %s", async (displayName, label) => {
+    const user = userEvent.setup();
+    const bill = currentBill();
+    bill.participants[0].displayName = displayName;
+    render(<RoomBreakdown bill={bill} selfParticipantIndex={1} />);
+
+    expect(screen.getByRole("region", { name: "Sua parte" })).toHaveTextContent(label);
+    const person = within(screen.getByRole("region", { name: "Por pessoa" })).getByRole("button", { name: new RegExp(label) });
+    expect(person).toHaveTextContent(/R\$\s*77,01/);
+    await user.click(person);
+    expect(person).toHaveAttribute("aria-expanded", "true");
+    expect(within(person.closest("li")!).getByText("Prato feito")).toBeVisible();
+  });
+
   it("keeps an expanded person on current-bill updates and restores focus when removed", async () => {
     const user = userEvent.setup();
     const { rerender } = render(
@@ -202,7 +280,7 @@ describe("RoomBreakdown", () => {
         selfParticipantIndex={null}
         bill={currentBill({
           versionNo: 3,
-          participants: [{ participantIndex: 0, displayName: "Ana", avatarUrl: null, isGuest: false }],
+          participants: [{ participantIndex: 0, displayName: "Ana", avatarUrl: null, isGuest: false, erased: false }],
           itemAssignments: [{ itemIndex: 0, participantIndex: 0, amountCents: 10_000 }],
           shares: [11_002],
         })}

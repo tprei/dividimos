@@ -10,7 +10,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { formatBRL } from "@/lib/currency";
 
-export type DiscardDraftMode = "type-switch" | "voice" | "banner-discard";
+export type DiscardDraftMode = "type-switch" | "voice" | "banner-discard" | "pending-discard";
 
 export interface DiscardDraftDialogProps {
   open: boolean;
@@ -46,13 +46,17 @@ export function DiscardDraftDialog({
       ? `Descartar a conta «${draftTitle}» em rascunho?`
       : mode === "voice"
         ? "Substituir a conta em rascunho?"
-        : "Descartar o rascunho?";
+        : mode === "pending-discard"
+          ? "Descartar a conta pendente?"
+          : "Descartar o rascunho?";
 
   let body: string;
   if (mode === "voice") {
     body = `Gravar por voz vai substituir «${draftTitle}»${detail ? ` (${detail})` : ""}. O rascunho atual será descartado.`;
   } else if (mode === "banner-discard") {
     body = `Se descartar, você perde o que já preencheu${detail ? ` (${detail})` : ""}. Não dá pra desfazer.`;
+  } else if (mode === "pending-discard") {
+    body = "Essa conta pode já ter sido salva. Confira em Contas antes de criar de novo.";
   } else if (itemized) {
     body = `Trocar o tipo de conta apaga ${itemsLabel} (${formatBRL(totalCents)}) do rascunho. O rascunho atual será descartado.`;
   } else {
@@ -80,14 +84,14 @@ export function DiscardDraftDialog({
             className="w-full rounded-lg min-h-11"
             onClick={onKeep}
           >
-            Manter rascunho
+            {mode === "pending-discard" ? "Continuar tentando" : "Manter rascunho"}
           </Button>
           <Button
             variant="destructive"
             className="w-full rounded-lg min-h-11"
             onClick={onDiscard}
           >
-            Descartar rascunho
+            {mode === "pending-discard" ? "Descartar mesmo assim" : "Descartar rascunho"}
           </Button>
         </div>
       </DialogContent>

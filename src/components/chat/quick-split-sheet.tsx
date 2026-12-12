@@ -17,13 +17,14 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { CurrencyInput } from "@/components/ui/currency-input";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { UNKNOWN_OUTCOME_MESSAGE } from "@/components/chat/pending-operation";
 import { popIn } from "@/lib/animations";
 import { allocateByWeights, allocateEvenly, parseAllocationPercentText } from "@/lib/expense-money";
 import { FULL_PERCENT_BASIS_POINTS, percentText } from "@/lib/item-division";
 import type { SplitType } from "@/types";
 import type { UserProfile } from "@/types/ledger";
 
-export type QuickSplitStatus = "idle" | "confirming" | "confirmed" | "error";
+export type QuickSplitStatus = "idle" | "confirming" | "confirmed" | "error" | "unknown";
 
 export interface QuickSplitResult {
   title: string;
@@ -33,15 +34,25 @@ export interface QuickSplitResult {
   payerId: string;
 }
 
+export interface QuickSplitForm {
+  title: string;
+  totalCents: number;
+  splitMethod: SplitType;
+  myPercentage: string;
+  myFixedCents: number;
+  payerId: string;
+}
+
 interface QuickSplitSheetProps {
-  open: boolean;
   onClose: () => void;
   currentUserId: string;
   currentUserHandle?: string;
   counterparty: UserProfile;
-  onConfirm: (result: QuickSplitResult) => void;
+  onConfirm: (result: QuickSplitResult, form: QuickSplitForm) => void;
   status?: QuickSplitStatus;
   errorMessage?: string;
+  /** Form the sheet was opened from while a send is pending or unknown; the form locks to it. */
+  frozen?: QuickSplitForm;
 }
 
 const SPLIT_METHODS: { key: SplitType; icon: React.ElementType; label: string }[] = [
@@ -51,7 +62,6 @@ const SPLIT_METHODS: { key: SplitType; icon: React.ElementType; label: string }[
 ];
 
 export function QuickSplitSheet({
-  open,
   onClose,
   currentUserId,
   currentUserHandle,
@@ -59,21 +69,15 @@ export function QuickSplitSheet({
   onConfirm,
   status = "idle",
   errorMessage,
+  frozen,
 }: QuickSplitSheetProps) {
-  const [title, setTitle] = useState("");
-  const [totalCents, setTotalCents] = useState(0);
+  const [title, setTitle] = useState(frozen?.title ?? "");
+  const [totalCents, setTotalCents] = useState(frozen?.totalCents ?? 0);
   const [isAmountValid, setIsAmountValid] = useState(true);
-  const [splitMethod, setSplitMethod] = useState<SplitType>("equal");
-  const [myPercentage, setMyPercentage] = useState("50");
-  const [myFixedCents, setMyFixedCents] = useState(0);
-  const [payerId, setPayerId] = useState<string>(currentUserId);
-
-  // The sheet stays mounted, so every open resets to the documented default payer.
-  const [wasOpen, setWasOpen] = useState(open);
-  if (open !== wasOpen) {
-    setWasOpen(open);
-    if (open) setPayerId(currentUserId);
-  }
+  const [splitMethod, setSplitMethod] = useState<SplitType>(frozen?.splitMethod ?? "equal");
+  const [myPercentage, setMyPercentage] = useState(frozen?.myPercentage ?? "50");
+  const [myFixedCents, setMyFixedCents] = useState(frozen?.myFixedCents ?? 0);
+  const [payerId, setPayerId] = useState<string>(frozen?.payerId ?? currentUserId);
 
   const participants = useMemo(() => {
     const people = [{ id: currentUserId, name: "Você", handle: currentUserHandle }, counterparty];
@@ -84,7 +88,9 @@ export function QuickSplitSheet({
   const isConfirming = status === "confirming";
   const isConfirmed = status === "confirmed";
   const isDisabled = isConfirming || isConfirmed;
-  const dirty = open && !isConfirmed && (title.trim().length > 0 || totalCents > 0);
+  const isUnknown = status === "unknown";
+  const isLocked = isDisabled || isUnknown;
+  const dirty = !isConfirmed && (title.trim().length > 0 || totalCents > 0);
   useEffect(() => {
     if (!dirty) return;
     const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); };
@@ -164,26 +170,26 @@ export function QuickSplitSheet({
 
   const handleConfirm = () => {
     if (!isValid || !shares) return;
-    onConfirm({
-      title: title.trim(),
-      amountCents: totalCents,
-      splitType: splitMethod,
-      shares,
-      payerId,
-    });
+    const form: QuickSplitForm = { title, totalCents, splitMethod, myPercentage, myFixedCents, payerId };
+    onConfirm(
+      {
+        title: title.trim(),
+        amountCents: totalCents,
+        splitType: splitMethod,
+        shares,
+        payerId,
+      },
+      form,
+    );
   };
 
   const handleClose = () => {
-    if (isDisabled) return;
-    if ((title.trim() || totalCents > 0) && !window.confirm("Descartar esta conta?")) return;
+    if (isDisabled || (dirty && !isUnknown && !window.confirm("Descartar esta conta?"))) return;
     onClose();
   };
 
-
-  if (!open) return null;
-
   return (
-    <Dialog open={open} dismissable={!isDisabled} onOpenChange={(next) => { if (!next) handleClose(); }}>
+    <Dialog open dismissable={!isDisabled} onOpenChange={(next) => { if (!next) handleClose(); }}>
       <DialogContent showCloseButton={false} data-testid="quick-split-sheet">
         <DialogTitle>Dividir conta</DialogTitle>
         <div className="min-h-0 overflow-y-auto">
@@ -196,7 +202,7 @@ export function QuickSplitSheet({
                 aria-label="Nome da conta"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                disabled={isDisabled}
+                disabled={isLocked}
                 className="text-base md:text-sm"
                 data-testid="quick-split-title"
               />
@@ -213,7 +219,7 @@ export function QuickSplitSheet({
                   onChangeCents={setTotalCents}
                   onValidityChange={setIsAmountValid}
                   aria-label="Valor total"
-                  disabled={isDisabled}
+                  disabled={isLocked}
                   className="h-full min-w-0 flex-1 border-0 bg-transparent pl-1.5 text-left text-lg font-bold focus-visible:ring-0 md:text-lg"
                   data-testid="quick-split-amount"
                 />
@@ -233,7 +239,7 @@ export function QuickSplitSheet({
                   role="radio"
                   aria-checked={payerId === currentUserId}
                   onClick={() => setPayerId(currentUserId)}
-                  disabled={isDisabled}
+                  disabled={isLocked}
                   className={`min-h-11 min-w-0 flex-1 rounded-lg border px-3 py-2 text-left transition-colors disabled:pointer-events-none disabled:opacity-50 ${
                     payerId === currentUserId
                       ? "border-primary bg-primary/10 text-primary-text"
@@ -248,7 +254,7 @@ export function QuickSplitSheet({
                   role="radio"
                   aria-checked={payerId === counterparty.id}
                   onClick={() => setPayerId(counterparty.id)}
-                  disabled={isDisabled}
+                  disabled={isLocked}
                   className={`min-h-11 min-w-0 flex-1 rounded-lg border px-3 py-2 text-left transition-colors disabled:pointer-events-none disabled:opacity-50 ${
                     payerId === counterparty.id
                       ? "border-primary bg-primary/10 text-primary-text"
@@ -271,7 +277,7 @@ export function QuickSplitSheet({
                     key={m.key}
                     type="button"
                     onClick={() => setSplitMethod(m.key)}
-                    disabled={isDisabled}
+                    disabled={isLocked}
                     className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-medium transition-all ${
                       splitMethod === m.key
                         ? "bg-card text-foreground shadow-sm"
@@ -321,7 +327,7 @@ export function QuickSplitSheet({
                           aria-label="Sua porcentagem"
                           value={myPercentage}
                           onChange={(e) => setMyPercentage(e.target.value)}
-                          disabled={isDisabled}
+                          disabled={isLocked}
                           className="h-11 text-right text-base"
                           aria-invalid={percentageWarning ? true : undefined}
                           aria-describedby="quick-split-percent-error"
@@ -369,7 +375,7 @@ export function QuickSplitSheet({
                         <CurrencyInput
                           valueCents={myFixedCents}
                           onChangeCents={setMyFixedCents}
-                          disabled={isDisabled}
+                          disabled={isLocked}
                           aria-label="Seu valor fixo"
                           className="h-11 w-full text-right text-base rounded-lg border border-input bg-transparent px-2.5 py-1 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
                           data-testid="quick-split-my-fixed"
@@ -400,6 +406,15 @@ export function QuickSplitSheet({
                 </motion.p>
               )}
             </AnimatePresence>
+            {isUnknown && (
+              <p
+                role="status"
+                className="rounded-xl border border-border bg-muted/50 p-3 text-xs text-muted-foreground"
+                data-testid="quick-split-unknown"
+              >
+                {UNKNOWN_OUTCOME_MESSAGE}
+              </p>
+            )}
             {shares && (
               <div
                 className="rounded-xl border border-primary/20 bg-primary/5 p-3 text-xs font-medium text-foreground"

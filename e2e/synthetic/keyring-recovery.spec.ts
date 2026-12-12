@@ -1,0 +1,101 @@
+import { test, expect } from "../fixtures";
+
+const LOCKED_TITLE = "Acesso pendente";
+const RELEASE_ANA = "Liberar contas para Ana";
+
+test.describe("Group keys after starting without a backup", () => {
+  test("a member releases the group keys to the user who started without a backup", async ({
+    seed,
+    newSession,
+  }) => {
+    test.setTimeout(120_000);
+    const ana = await seed.createUser({ name: "Ana Recupera" });
+    const bruno = await seed.createUser({ name: "Bruno Libera" });
+    const group = await seed.createGroup(ana.id, [bruno.id], "Grupo travado");
+
+    const anaDevice = await seed.createDeviceSession(ana);
+    const { context: anaContext, page: anaPage } = await newSession(anaDevice, {
+      installAccountKeys: false,
+    });
+    await anaPage.goto(`/app/groups/${group.id}`);
+    const startWithoutBackup = anaPage.getByRole("button", { name: "Continuar sem backup" });
+    await expect(startWithoutBackup).toBeVisible({ timeout: 15000 });
+    await startWithoutBackup.click();
+    await expect(anaPage.getByRole("heading", { name: LOCKED_TITLE })).toBeVisible({
+      timeout: 15000,
+    });
+
+    const { context: brunoContext, page: brunoPage } = await newSession(bruno);
+    await brunoPage.goto(`/app/groups/${group.id}`);
+    await expect(brunoPage.getByRole("button", { name: RELEASE_ANA })).toBeVisible({
+      timeout: 15000,
+    });
+    await brunoPage.goto(`/app/groups/${group.id}/chat`);
+    await expect(brunoPage.getByRole("button", { name: RELEASE_ANA })).toBeVisible({
+      timeout: 15000,
+    });
+
+    await brunoPage.goto("/app");
+    await brunoPage.getByRole("button", { name: /^Notificações, 1 pendente/ }).click();
+    const sheet = brunoPage.getByLabel("Notificações", { exact: true });
+    await sheet.getByRole("button", { name: RELEASE_ANA }).click();
+    await expect(sheet.getByRole("button", { name: /contas para Ana/ })).toHaveCount(0, {
+      timeout: 15000,
+    });
+
+    const anaClient = await seed.authenticateAs(ana.id);
+    await expect
+      .poll(
+        async () => {
+          const { data } = await anaClient.rpc("get_my_keyring_state");
+          return data;
+        },
+        { timeout: 15000 },
+      )
+      .toEqual(
+        expect.objectContaining({
+          wraps: expect.arrayContaining([expect.objectContaining({ groupId: group.id })]),
+        }),
+      );
+
+    await anaPage.reload();
+    await expect(anaPage.getByRole("radiogroup", { name: "Seções do grupo" })).toBeVisible({
+      timeout: 15000,
+    });
+    await expect(anaPage.getByRole("heading", { name: LOCKED_TITLE })).toHaveCount(0);
+
+    await brunoContext.close();
+    await anaContext.close();
+  });
+
+  test("the other member's bell asks and releases live while the user who started without a backup waits on the group", async ({
+    seed,
+    newSession,
+  }) => {
+    test.setTimeout(120_000);
+    const ana = await seed.createUser({ name: "Ana Espera" });
+    const bruno = await seed.createUser({ name: "Bruno Atento" });
+    const group = await seed.createGroup(ana.id, [bruno.id], "Grupo ao vivo");
+
+    const { page: brunoPage } = await newSession(bruno);
+    await brunoPage.goto("/app");
+    const bell = brunoPage.getByRole("button", { name: /^Notificações/ });
+    await expect(bell).toBeVisible({ timeout: 30000 });
+    await expect(bell).not.toHaveAccessibleName(/pendente/);
+
+    const anaDevice = await seed.createDeviceSession(ana);
+    const { page: anaPage } = await newSession(anaDevice, { installAccountKeys: false });
+    await anaPage.goto(`/app/groups/${group.id}`);
+    await anaPage.getByRole("button", { name: "Continuar sem backup" }).click({ timeout: 15000 });
+    await expect(anaPage.getByRole("heading", { name: LOCKED_TITLE })).toBeVisible({ timeout: 15000 });
+
+    await expect(bell).toHaveAccessibleName(/^Notificações, 1 pendente/, { timeout: 15000 });
+    await bell.click();
+    const sheet = brunoPage.getByLabel("Notificações", { exact: true });
+    await sheet.getByRole("button", { name: RELEASE_ANA }).click();
+
+    await expect(anaPage.getByRole("radiogroup", { name: "Seções do grupo" })).toBeVisible({ timeout: 15000 });
+    await expect(anaPage.getByRole("heading", { name: LOCKED_TITLE })).toHaveCount(0);
+    await expect(sheet.getByRole("button", { name: /contas para Ana/ })).toHaveCount(0, { timeout: 15000 });
+  });
+});

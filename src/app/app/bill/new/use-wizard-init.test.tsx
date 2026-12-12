@@ -1,11 +1,13 @@
-import { renderHook } from "@testing-library/react";
+import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useAppStore } from "@/stores/app-store";
 import { useBillStore } from "@/stores/bill-store";
-import type { ExpenseDetail, ExpenseVersion, GroupSnapshot, Me } from "@/types/ledger";
+import type { ExpenseDetail, ExpenseReadHealth, ExpenseVersion, GroupSnapshot, Me } from "@/types/ledger";
 import { ensureDraftOwnedBy, selectDraftForType, useWizardInit } from "./use-wizard-init";
+import type { WizardModes } from "./wizard-modes";
 import { readDraftIntent } from "@/lib/draft-intent";
 import { setDraftOwner } from "@/lib/bill-draft-isolation";
+import { refreshExpense } from "@/lib/sync/refresh";
 
 vi.mock("react-hot-toast", () => ({ default: { error: vi.fn() } }));
 vi.mock("@/lib/sync/refresh", () => ({ refreshExpense: vi.fn() }));
@@ -17,8 +19,6 @@ const me: Me = {
   avatarUrl: null,
   isBot: false,
   email: "alice@example.com",
-  pixKeyType: null,
-  pixKeyHint: null,
   onboarded: true,
   notificationPreferences: {},
 };
@@ -43,6 +43,7 @@ function groupSnapshot(): GroupSnapshot {
       ledgerVersion: 1,
       createdAt: "2026-01-01T00:00:00Z",
     },
+    dmState: "normal",
     dmCounterparty: null,
     members: [
       {
@@ -73,8 +74,70 @@ function groupSnapshot(): GroupSnapshot {
     expenseCount: 0,
     pairwiseEdges: [],
     archivedAt: null,
+    formerGuests: [],
     formerMembers: [],
     financialHistorySharedAt: null,
+  };
+}
+
+function readHealth(lastRecordedVersionNo: number): ExpenseReadHealth {
+  return {
+    invalidLatest: false,
+    unsupported: false,
+    contentInconsistent: false,
+    chainValid: true,
+    lastRecordedVersionNo,
+  };
+}
+
+function editExpenseDetail(editId: string, lastRecordedVersionNo = 3): ExpenseDetail {
+  const currentVersion: ExpenseVersion = {
+    expenseId: editId,
+    versionNo: 3,
+    authorId: me.id,
+    createdAt: "2026-09-01T00:00:00Z",
+    changeSummary: null,
+    occurredOn: "2026-09-01",
+    title: "Almoço de Trabalho",
+    merchantName: null,
+    expenseType: "single_amount",
+    totalCents: 6000,
+    serviceFeeBasisPoints: 0,
+    fixedFeeCents: 0,
+    payload: {
+      items: [],
+      itemAssignments: [],
+      participants: [{ kind: "user", userId: me.id }],
+      shares: [6000],
+      payers: [{ participantIndex: 0, amountCents: 6000 }],
+    },
+  };
+  return {
+    expense: {
+      id: editId,
+      groupId: "group-1",
+      creatorId: me.id,
+      status: "active",
+      currentVersionNo: 3,
+      lastRecordedVersionNo,
+      occurredOn: "2026-09-01",
+      createdAt: "2026-09-01T00:00:00Z",
+      deletedAt: null,
+      deletedBy: null,
+    },
+    current: currentVersion,
+    versions: [currentVersion],
+    participants: [
+      {
+        participantIndex: 0,
+        kind: "user",
+        user: me,
+        guest: null,
+        shareCents: 6000,
+        paidCents: 6000,
+      },
+    ],
+    group: { id: "group-1", name: "Amigos", kind: "group" },
   };
 }
 
@@ -102,6 +165,7 @@ function renderInit(overrides: Partial<Parameters<typeof useWizardInit>[0]> = {}
       onSetStep: vi.fn(),
       onSetIsEditing: vi.fn(),
       onSetIsDmMode: vi.fn(),
+      onSetEditBase: vi.fn(),
       ...overrides,
     }),
   );
@@ -109,6 +173,7 @@ function renderInit(overrides: Partial<Parameters<typeof useWizardInit>[0]> = {}
 
 describe("useWizardInit chat actors", () => {
   beforeEach(() => {
+    localStorage.clear();
     useBillStore.getState().reset();
     useAppStore.setState({
       me,
@@ -172,62 +237,48 @@ describe("useWizardInit chat actors", () => {
     expect(useBillStore.getState().expense).not.toBeNull();
   });
 
-  it("records edit draft intent when hydrating an existing expense for editing", () => {
+  it("pins the last recorded version when hydrating an existing expense for editing", async () => {
     const editId = "exp-edit-1";
-    const currentVersion: ExpenseVersion = {
-      expenseId: editId,
-      versionNo: 3,
-      authorId: me.id,
-      createdAt: "2026-09-01T00:00:00Z",
-      changeSummary: null,
-      occurredOn: "2026-09-01",
-      title: "Almoço de Trabalho",
-      merchantName: null,
-      expenseType: "single_amount",
-      totalCents: 6000,
-      serviceFeeBasisPoints: 0,
-      fixedFeeCents: 0,
-      payload: {
-        items: [],
-        itemAssignments: [],
-        participants: [{ kind: "user", userId: me.id }],
-        shares: [6000],
-        payers: [{ participantIndex: 0, amountCents: 6000 }],
-      },
-    };
+    // The newest recorded version (4) is invalid, so the shown version stays 3.
+    vi.mocked(refreshExpense).mockImplementationOnce(async () => {
+      useAppStore.setState({
+        expenseDetails: { [editId]: editExpenseDetail(editId, 4) },
+        expenseHealth: { [editId]: { ...readHealth(4), invalidLatest: true } },
+      });
+    });
+    const onSetEditBase = vi.fn();
 
-    useAppStore.setState({
-      me,
-      groups: { "group-1": groupSnapshot() },
-      groupOrder: ["group-1"],
-      expenseDetails: {
-        [editId]: {
-          expense: {
-            id: editId,
-            groupId: "group-1",
-            creatorId: me.id,
-            status: "active",
-            currentVersionNo: 3,
-            occurredOn: "2026-09-01",
-            createdAt: "2026-09-01T00:00:00Z",
-            deletedAt: null,
-            deletedBy: null,
-          },
-          current: currentVersion,
-          versions: [currentVersion],
-          participants: [
-            {
-              participantIndex: 0,
-              kind: "user",
-              user: me,
-              guest: null,
-              shareCents: 6000,
-              paidCents: 6000,
-            },
-          ],
-          group: { id: "group-1", name: "Amigos", kind: "group" },
-        } satisfies ExpenseDetail,
+    renderInit({
+      onSetEditBase,
+      modes: {
+        dm: null,
+        chatDraft: null,
+        editExpenseId: editId,
+        entryGroupId: "group-1",
+        entryStep: null,
       },
+    });
+    await act(async () => {});
+
+    expect(readDraftIntent()).toMatchObject({
+      kind: "edit",
+      expenseId: editId,
+      expectedVersionNo: 4,
+    });
+    expect(onSetEditBase).toHaveBeenCalledWith({ expenseId: editId, versionNo: 4 });
+  });
+
+  it("refreshes instead of hydrating a cached detail behind the recorded version", async () => {
+    const editId = "exp-edit-4";
+    useAppStore.setState({
+      expenseDetails: { [editId]: editExpenseDetail(editId) },
+      expenseHealth: { [editId]: readHealth(5) },
+    });
+    vi.mocked(refreshExpense).mockImplementationOnce(async () => {
+      useAppStore.setState({
+        expenseDetails: { [editId]: editExpenseDetail(editId) },
+        expenseHealth: { [editId]: readHealth(3) },
+      });
     });
 
     renderInit({
@@ -239,13 +290,147 @@ describe("useWizardInit chat actors", () => {
         entryStep: null,
       },
     });
+    await act(async () => {});
 
-    const intent = readDraftIntent();
-    expect(intent).toMatchObject({
+    expect(refreshExpense).toHaveBeenCalledWith(editId);
+    expect(readDraftIntent()).toMatchObject({
       kind: "edit",
       expenseId: editId,
       expectedVersionNo: 3,
     });
+  });
+
+  it("pins the last recorded version once a refresh has loaded the expense", async () => {
+    const editId = "exp-edit-2";
+    vi.mocked(refreshExpense).mockImplementationOnce(async () => {
+      useAppStore.setState({
+        expenseDetails: { [editId]: editExpenseDetail(editId, 5) },
+        expenseHealth: { [editId]: readHealth(5) },
+      });
+    });
+    const onSetEditBase = vi.fn();
+
+    renderInit({
+      onSetEditBase,
+      modes: {
+        dm: null,
+        chatDraft: null,
+        editExpenseId: editId,
+        entryGroupId: "group-1",
+        entryStep: null,
+      },
+    });
+    await act(async () => {});
+
+    expect(refreshExpense).toHaveBeenCalledWith(editId);
+    expect(readDraftIntent()).toMatchObject({
+      kind: "edit",
+      expenseId: editId,
+      expectedVersionNo: 5,
+    });
+    expect(onSetEditBase).toHaveBeenCalledWith({ expenseId: editId, versionNo: 5 });
+  });
+
+  it("re-arms edit hydration when the edit scope changes and returns", async () => {
+    const firstId = "exp-scope-1";
+    const secondId = "exp-scope-2";
+    vi.mocked(refreshExpense).mockImplementation(async (id: string) => {
+      useAppStore.setState((s) => ({
+        expenseDetails: { ...s.expenseDetails, [id]: editExpenseDetail(id) },
+        expenseHealth: { ...s.expenseHealth, [id]: readHealth(3) },
+      }));
+    });
+    const onSetEditBase = vi.fn();
+    let modes: WizardModes = {
+      dm: null,
+      chatDraft: null,
+      editExpenseId: firstId,
+      entryGroupId: null,
+      entryStep: null,
+    };
+    const { rerender } = renderHook(() =>
+      useWizardInit({
+        modes,
+        me,
+        step: "info",
+        onSetPendingGroupId: vi.fn(),
+        onSetBillType: vi.fn(),
+        onSetStep: vi.fn(),
+        onSetIsEditing: vi.fn(),
+        onSetIsDmMode: vi.fn(),
+        onSetEditBase,
+      }),
+    );
+    await act(async () => {});
+    expect(onSetEditBase).toHaveBeenCalledWith({ expenseId: firstId, versionNo: 3 });
+
+    modes = { ...modes, editExpenseId: secondId };
+    rerender();
+    await act(async () => {});
+    expect(refreshExpense).toHaveBeenCalledWith(secondId);
+    expect(onSetEditBase).toHaveBeenLastCalledWith({ expenseId: secondId, versionNo: 3 });
+
+    modes = { ...modes, editExpenseId: null };
+    rerender();
+    modes = { ...modes, editExpenseId: firstId };
+    rerender();
+    await act(async () => {});
+    expect(onSetEditBase).toHaveBeenLastCalledWith({ expenseId: firstId, versionNo: 3 });
+  });
+
+  it("keeps the second edit intact when the first expense loads after navigation", async () => {
+    const firstId = "exp-pending";
+    const secondId = "exp-cached";
+    const { promise, resolve } = Promise.withResolvers<void>();
+    vi.mocked(refreshExpense).mockImplementationOnce(async () => {
+      await promise;
+      useAppStore.setState((s) => ({
+        expenseDetails: { ...s.expenseDetails, [firstId]: editExpenseDetail(firstId) },
+        expenseHealth: { ...s.expenseHealth, [firstId]: readHealth(3) },
+      }));
+    });
+    useAppStore.setState({
+      expenseDetails: { [secondId]: editExpenseDetail(secondId) },
+      expenseHealth: { [secondId]: readHealth(3) },
+    });
+    const modes: WizardModes = {
+      dm: null, chatDraft: null, editExpenseId: firstId, entryGroupId: null, entryStep: null,
+    };
+    const { rerender } = renderHook(
+      (editExpenseId: string) => useWizardInit({
+        modes: { ...modes, editExpenseId }, me, step: "info",
+        onSetPendingGroupId: vi.fn(), onSetBillType: vi.fn(), onSetStep: vi.fn(),
+        onSetIsEditing: vi.fn(), onSetIsDmMode: vi.fn(), onSetEditBase: vi.fn(),
+      }),
+      { initialProps: firstId },
+    );
+
+    rerender(secondId);
+    await act(async () => { resolve(); });
+    expect(readDraftIntent()).toMatchObject({ kind: "edit", expenseId: secondId, expectedVersionNo: 3 });
+  });
+
+  it("writes no edit intent while the expense has no recorded health", async () => {
+    const editId = "exp-edit-3";
+    vi.mocked(refreshExpense).mockResolvedValueOnce(undefined);
+    useAppStore.setState({
+      expenseDetails: { [editId]: editExpenseDetail(editId) },
+      expenseHealth: {},
+    });
+
+    renderInit({
+      modes: {
+        dm: null,
+        chatDraft: null,
+        editExpenseId: editId,
+        entryGroupId: "group-1",
+        entryStep: null,
+      },
+    });
+    await act(async () => {});
+
+    expect(refreshExpense).toHaveBeenCalledWith(editId);
+    expect(readDraftIntent()).toBeNull();
   });
 });
 
@@ -258,8 +443,6 @@ describe("draft ownership", () => {
       email: "a@example.com",
       handle: "alice",
       name: "Alice",
-      pixKeyType: "email",
-      pixKeyHint: "",
       onboarded: true,
       createdAt: "",
     });
@@ -279,8 +462,6 @@ describe("selectDraftForType", () => {
       email: "alice@example.com",
       handle: "alice",
       name: "Alice",
-      pixKeyType: "email",
-      pixKeyHint: "",
       onboarded: true,
       createdAt: "",
     });

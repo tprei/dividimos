@@ -46,9 +46,9 @@ Every mutating ledger RPC follows one order:
 1. Identify the caller from Auth (`auth.uid()`); never trust caller identity from arguments.
 2. Acquire locks in the established consistent order (receipt-key locks before group locks; group before guest before credential rows) so concurrent RPCs serialize the same way.
 3. Under those locks, recheck authorization, membership, lifecycle, and state.
-4. Validate the payload exactly (money, limits, array shapes) before writing facts.
-5. Write facts (`expenses`, `expense_versions`, `settlements`).
-6. Recompute `group_balances` in the same transaction via `recompute_group_balances(group)`.
+4. Validate the payload exactly (limits, array shapes, byte sizes) before writing facts. Amounts are ciphertext the server never reads.
+5. Write facts (`ledger_expense_versions`, `ledger_settlements`, `ledger_membership_facts`). Expense appends check `p_expected_version_no` under the lock and fail with `stale_version` on a mismatch.
+6. Advance the group's ledger sequence in the same transaction via `next_ledger_seq(group)`. No balance is written; devices fold the facts.
 7. Emit the event/broadcast.
 8. Return the response shape the client already decodes.
 
@@ -66,7 +66,7 @@ Operations that cannot run inside a single transaction (external calls, push dis
 
 ## Migration workflow
 
-The ordered files in `supabase/migrations/` are the database source of truth. Create a new timestamped migration with `supabase migration new <name>`, write complete definitions, and run `supabase db reset --local` to replay the full history. The CI migration workflow verifies fresh replay, the trusted reset manifest, generated types, integration behavior, and database security invariants. The retired `supabase/schemas/` declarations and `supabase/schema.sql` snapshot are not inputs.
+The ordered files in `supabase/migrations/` are the database source of truth. Create a new timestamped migration with `supabase migration new <name>`, write complete definitions, and run `supabase db reset --local` to replay the full history. The CI migration workflow verifies fresh replay, the trusted reset manifest, generated types, integration behavior, and database security invariants.
 
 `supabase db push --linked` is a human-only step. CI verifies migrations but never applies them to production. See "Destructive Operations" in `AGENTS.md` for the full list of commands agents do not run.
 

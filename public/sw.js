@@ -1,5 +1,11 @@
 // Service worker — offline cache + fallback for PWA installability.
 
+try {
+  importScripts("/sw-preview.js");
+} catch (error) {
+  console.warn("[sw] sw-preview.js did not load; notifications stay generic:", error);
+}
+
 const CACHE_VERSION = "v9";
 const STATIC_CACHE = `dividimos-static-${CACHE_VERSION}`;
 const RUNTIME_CACHE = `dividimos-runtime-${CACHE_VERSION}`;
@@ -264,6 +270,16 @@ self.addEventListener("fetch", (event) => {
 });
 
 // ── Push ──────────────────────────────────────────────────────────────
+const NOTIFICATION_TITLE = "Dividimos";
+const GENERIC_ACTIVITY_BODY = "Nova atividade em um grupo";
+const STRUCTURAL_BODIES = new Set([
+  "Você recebeu um convite",
+  "Divisão de itens disponível",
+  "Nova atividade em uma conversa",
+  GENERIC_ACTIVITY_BODY,
+]);
+const DEFAULT_NOTIFICATION_URL = "/app";
+
 self.addEventListener("push", (event) => {
   if (!event.data) return;
 
@@ -271,21 +287,71 @@ self.addEventListener("push", (event) => {
   try {
     payload = event.data.json();
   } catch {
-    payload = { title: "Dividimos", body: event.data.text() };
+    return;
   }
+  if (typeof payload !== "object" || payload === null || Array.isArray(payload)) return;
 
-  const { title = "Dividimos", body = "", url, icon = "/icon-192.png", tag } = payload;
+  const body =
+    typeof payload.body === "string" && STRUCTURAL_BODIES.has(payload.body)
+      ? payload.body
+      : GENERIC_ACTIVITY_BODY;
+  const url =
+    typeof payload.url === "string" && isSafeUrl(payload.url)
+      ? payload.url
+      : DEFAULT_NOTIFICATION_URL;
+  const tagMatch = typeof payload.tag === "string" ? /^event-([0-9]+)$/.exec(payload.tag) : null;
 
   event.waitUntil(
-    self.registration.showNotification(title, {
-      body,
-      icon,
-      badge: "/badge-72.png",
-      tag: tag || undefined,
-      data: { url: url || "/" },
-    })
+    (async () => {
+      const title = await previewNotificationTitle(payload, tagMatch);
+      await self.registration.showNotification(title, {
+        body,
+        icon: "/icon-192.png",
+        badge: "/badge-72.png",
+        tag: tagMatch !== null ? payload.tag : undefined,
+        data: { url },
+      });
+    })()
   );
 });
+
+// The optional group-name preview replaces only the title. Body, url, tag,
+// icon and badge stay exactly what the generic payload already allowed, and
+// every absent, locked, off, corrupt or stale capsule falls back to the
+// brand title rather than to raw payload text.
+async function previewNotificationTitle(payload, tagMatch) {
+  if (tagMatch === null) return NOTIFICATION_TITLE;
+  const api = self.DividimosPushPreview;
+  if (typeof api !== "object" || api === null) return NOTIFICATION_TITLE;
+  const preview = payload.preview;
+  if (typeof preview !== "object" || preview === null || Array.isArray(preview)) {
+    return NOTIFICATION_TITLE;
+  }
+  const { namespace, recipientUserId, sealed } = preview;
+  if (typeof namespace !== "string" || typeof recipientUserId !== "string" || sealed === undefined) {
+    return NOTIFICATION_TITLE;
+  }
+  let outcome = null;
+  try {
+    outcome = await api.openWebPushPreview({
+      namespace,
+      recipientUserId,
+      eventId: Number(tagMatch[1]),
+      sealed,
+    });
+  } catch {
+    outcome = null;
+  }
+  if (
+    typeof outcome === "object" &&
+    outcome !== null &&
+    outcome.kind === "group_name" &&
+    typeof outcome.groupName === "string"
+  ) {
+    return outcome.groupName;
+  }
+  return NOTIFICATION_TITLE;
+}
 
 // ── Notification Click ────────────────────────────────────────────────
 function isSafeUrl(url) {

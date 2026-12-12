@@ -6,6 +6,7 @@ import toast from "react-hot-toast";
 import { useMemo, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { GroupAvatar } from "@/components/shared/group-avatar";
+import { LockedGroupNotice } from "@/components/keys/locked-group-notice";
 import { IconButton } from "@/components/ui/icon-button";
 import { ListRow } from "@/components/ui/list-row";
 import { SectionCard } from "@/components/ui/section-card";
@@ -13,6 +14,7 @@ import { haptics } from "@/hooks/use-haptics";
 import { EmptyState } from "@/components/shared/empty-state";
 import { InvitationCard } from "@/components/groups/invitation-card";
 import { Money } from "@/components/shared/money";
+import { MoneyReadState } from "@/components/shared/money-read-state";
 import { ScreenHeader } from "@/components/shared/screen-header";
 import { GroupsSkeleton } from "@/components/groups/groups-skeleton";
 import { SwipeableArchiveRow } from "@/components/shared/swipeable-archive-row";
@@ -25,16 +27,19 @@ import { groupArchiveAction, myGroupNetCents } from "@/lib/group-lifecycle";
 import { ledgerErrorMessage } from "@/lib/sync/errors";
 import { archiveGroup, createGroup, unarchiveGroup } from "@/lib/sync/mutations-group";
 import { useInvitationActions } from "@/hooks/use-invitation-actions";
-import { selectGroupListSections, selectPendingInvitations } from "@/stores/app-selectors";
+import { selectGroupListSections, selectMoneyRead, selectPendingInvitations } from "@/stores/app-selectors";
 import { useAppStore } from "@/stores/app-store";
+import { useKeyStore } from "@/stores/key-store";
 import type { GroupSnapshot } from "@/types/ledger";
 
 function GroupRow({
   snapshot,
   meId,
+  showArchiveWarning,
 }: {
   snapshot: GroupSnapshot;
   meId: string;
+  showArchiveWarning: boolean;
 }) {
   const accepted = snapshot.members.filter(
     (member) => member.status === "accepted"
@@ -43,20 +48,29 @@ function GroupRow({
   const balanceLabel =
     netCents < 0 ? "a pagar" : netCents > 0 ? "a receber" : "em dia";
   const botGroup = isBotGroup(snapshot.members, meId);
+  const locked = useKeyStore((state) => state.lockedGroupIds.includes(snapshot.group.id));
+  const moneyRead = useAppStore((state) => selectMoneyRead(state, snapshot.group.id));
+  const people = `${accepted.length + snapshot.guests.length} pessoas`;
 
   return (
     <ListRow
       href={`/app/groups/${snapshot.group.id}`}
       title={snapshot.group.name}
-      subtitle={`${accepted.length + snapshot.guests.length} pessoas · ${
-        snapshot.expenseCount
-      } conta${snapshot.expenseCount !== 1 ? "s" : ""}`}
+      subtitle={
+        locked || moneyRead !== "ready"
+          ? people
+          : showArchiveWarning
+            ? "Arquivado com saldo"
+            : `${people} · ${snapshot.expenseCount} conta${snapshot.expenseCount !== 1 ? "s" : ""}`
+      }
       leading={
-        <GroupAvatar
-          name={snapshot.group.name}
-          avatar={snapshot.overview?.avatar}
-          groupId={snapshot.group.id}
-        />
+        <span aria-hidden="true">
+          <GroupAvatar
+            name={snapshot.group.name}
+            avatar={snapshot.overview?.avatar}
+            groupId={snapshot.group.id}
+          />
+        </span>
       }
       meta={
         botGroup ? (
@@ -64,15 +78,21 @@ function GroupRow({
         ) : undefined
       }
       trailing={
-        <span className="flex flex-col items-end gap-1">
-          <Money
-            cents={netCents}
-            size="sm"
-            tone="auto"
-            label={`${balanceLabel} ${formatBRL(Math.abs(netCents))}`}
-          />
-          <span className="text-xs text-muted-foreground">{balanceLabel}</span>
-        </span>
+        locked ? (
+          <LockedGroupNotice variant="row" />
+        ) : moneyRead !== "ready" ? (
+          <MoneyReadState status={moneyRead} variant="inline" />
+        ) : (
+          <span className="flex flex-col items-end gap-1">
+            <Money
+              cents={netCents}
+              size="sm"
+              tone="auto"
+              label={`${balanceLabel} ${formatBRL(Math.abs(netCents))}`}
+            />
+            <span className="text-xs text-muted-foreground">{balanceLabel}</span>
+          </span>
+        )
       }
     />
   );
@@ -81,18 +101,24 @@ function GroupRow({
 function GroupListRow({
   snapshot,
   meId,
+  archivedView,
   onArchive,
   onUnarchive,
 }: {
   snapshot: GroupSnapshot;
   meId: string;
+  archivedView: boolean;
   onArchive: () => void;
   onUnarchive: () => void;
 }) {
   const action = groupArchiveAction(snapshot, meId);
   return (
     <SwipeableArchiveRow action={action} onArchive={onArchive} onUnarchive={onUnarchive}>
-      <GroupRow snapshot={snapshot} meId={meId} />
+      <GroupRow
+        snapshot={snapshot}
+        meId={meId}
+        showArchiveWarning={!archivedView && action === "unarchive"}
+      />
     </SwipeableArchiveRow>
   );
 }
@@ -112,7 +138,7 @@ export function GroupsListContent() {
     () => pendingInvitations.filter((snapshot) => snapshot.group.kind === "group"),
     [pendingInvitations],
   );
-  const { accept, decline, pendingGroupId } = useInvitationActions();
+  const { accept, decline, pendingGroupId, declineDialog } = useInvitationActions();
   const [showCreate, setShowCreate] = useState(false);
   const [newGroupName, setNewGroupName] = useState("");
   const [creating, setCreating] = useState(false);
@@ -150,6 +176,7 @@ export function GroupsListContent() {
     try {
       const ack = await createGroup(name, []);
       haptics.success();
+      useKeyStore.getState().setBackupOfferGroupId(ack.groupId);
       router.push(`/app/groups/${ack.groupId}`);
     } catch (error) {
       haptics.error();
@@ -165,6 +192,7 @@ export function GroupsListContent() {
 
   return (
     <>
+      {declineDialog}
       <ScreenHeader
         title={archivedView ? "Arquivadas" : "Grupos"}
         subtitle={archivedView ? "Grupos arquivados" : undefined}
@@ -264,6 +292,7 @@ export function GroupsListContent() {
                 key={snapshot.group.id}
                 snapshot={snapshot}
                 meId={meId}
+                archivedView={archivedView}
                 onArchive={() => void changeArchive(snapshot.group.id, true)}
                 onUnarchive={() => void changeArchive(snapshot.group.id, false)}
               />

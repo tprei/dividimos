@@ -1,9 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { GroupsListContent } from "./groups-list-content";
 import { useAppStore } from "@/stores/app-store";
-import type { GroupSnapshot, Me } from "@/types/ledger";
+import { useKeyStore } from "@/stores/key-store";
+import { MONEY_READ_LABEL, type PendingMoneyRead } from "@/components/shared/money-read-state";
+import type { GroupSnapshot, LedgerReadStatus, Me } from "@/types/ledger";
 import { LedgerError } from "@/lib/sync/errors";
 
 const routerMock = vi.hoisted(() => ({
@@ -24,6 +26,7 @@ vi.mock("@/lib/sync/mutations-group", () => ({
   createGroup: vi.fn(),
   acceptInvitation: vi.fn(),
   declineInvitation: vi.fn(),
+  readInvitationNetForConsent: vi.fn(),
 }));
 
 vi.mock("@/lib/sync/refresh", () => ({
@@ -39,6 +42,7 @@ import {
   acceptInvitation,
   createGroup,
   declineInvitation,
+  readInvitationNetForConsent,
 } from "@/lib/sync/mutations-group";
 
 const me: Me = {
@@ -48,11 +52,13 @@ const me: Me = {
   avatarUrl: null,
   isBot: false,
   email: "alice@example.com",
-  pixKeyType: null,
-  pixKeyHint: null,
   onboarded: true,
   notificationPreferences: {},
 };
+
+const READY: LedgerReadStatus = { kind: "ready", lastSeq: 1 };
+const FAILED: LedgerReadStatus = { kind: "error", code: "network" };
+const LOCKED: LedgerReadStatus = { kind: "locked", blockedAtSeq: 3 };
 
 function member(
   userId: string,
@@ -94,6 +100,7 @@ function snapshot(
       ledgerVersion: 1,
       createdAt: "2026-01-01T00:00:00Z",
     },
+    dmState: "normal",
     dmCounterparty: null,
     members: [],
     balances: [],
@@ -107,6 +114,7 @@ function snapshot(
     lastActivityAt: "2026-01-02T00:00:00Z",
     pairwiseEdges: [],
     archivedAt: null,
+    formerGuests: [],
     formerMembers: [],
     financialHistorySharedAt: null,
   };
@@ -129,11 +137,22 @@ function seed(snapshots: GroupSnapshot[], hydrated = true) {
     me,
     groups,
     groupOrder: snapshots.map((item) => item.group.id),
+    ledgerRead: Object.fromEntries(snapshots.map((item) => [item.group.id, READY])),
+  });
+}
+
+function owedTrip(): GroupSnapshot {
+  return snapshot("g1", {
+    group: { name: "Viagem" },
+    members: [member("user-1", "Alice", "accepted"), member("user-2", "Carol", "accepted")],
+    balances: [{ kind: "user", participantId: "user-1", netCents: 5000 }],
+    expenseCount: 7,
   });
 }
 
 beforeEach(() => {
   useAppStore.getState().reset();
+  useKeyStore.getState().reset();
   vi.clearAllMocks();
 });
 
@@ -180,6 +199,56 @@ describe("GroupsListContent", () => {
     );
   });
 
+  it("shows a locked group without its balance or expense count", () => {
+    seed([
+      snapshot("g1", {
+        group: { name: "Grupo" },
+        members: [member("user-1", "Alice", "accepted"), member("user-2", "Carol", "accepted")],
+        expenseCount: 7,
+      }),
+    ]);
+    useKeyStore.setState({ lockedGroupIds: ["g1"] });
+
+    render(<GroupsListContent />);
+
+    expect(screen.getByRole("link", { name: "Grupo 2 pessoas Acesso pendente" })).toBeInTheDocument();
+    expect(screen.getByText("GR")).toBeVisible();
+    expect(screen.getByText("Acesso pendente")).toBeVisible();
+    expect(screen.getByText("2 pessoas")).toBeInTheDocument();
+    expect(screen.queryByText(/\d+ contas?/)).not.toBeInTheDocument();
+  });
+
+  it.each<[PendingMoneyRead, Record<string, LedgerReadStatus>]>([
+    ["loading", {}],
+    ["error", { g1: FAILED }],
+    ["locked", { g1: LOCKED }],
+  ])("keeps the balance and bill count out of a row whose money is %s", (kind, ledgerRead) => {
+    seed([owedTrip()]);
+    useAppStore.setState({ ledgerRead });
+
+    render(<GroupsListContent />);
+
+    const row = screen.getByRole("link", { name: /Viagem/ });
+    expect(within(row).getByText(MONEY_READ_LABEL[kind])).toBeInTheDocument();
+    expect(row).toHaveTextContent("2 pessoas");
+    expect(row).not.toHaveTextContent(/\d+ contas?|R\$|em dia/);
+    expect(within(row).queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("shows a row's balance in place once its money is ready", () => {
+    seed([owedTrip()]);
+    useAppStore.setState({ ledgerRead: {} });
+    render(<GroupsListContent />);
+    expect(screen.queryByLabelText(/a receber R\$\s*50,00/)).not.toBeInTheDocument();
+
+    act(() => {
+      useAppStore.setState({ ledgerRead: { g1: READY } });
+    });
+
+    expect(screen.getByLabelText(/a receber R\$\s*50,00/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Viagem/ })).toHaveTextContent("2 pessoas · 7 contas");
+  });
+
   it("renders the authoritative group avatar in the list", () => {
     seed([
       snapshot("g1", {
@@ -191,7 +260,7 @@ describe("GroupsListContent", () => {
 
     render(<GroupsListContent />);
 
-    expect(screen.getByRole("img", { name: "Viagem" })).toHaveTextContent("🍕");
+    expect(screen.getByText("🍕")).toBeVisible();
   });
 
   it("distinguishes receivable and settled balances without relying on color", () => {
@@ -320,7 +389,11 @@ describe("GroupsListContent", () => {
     let resolveAccept!: () => void;
     const acceptPromise = new Promise<{ groupId: string; ledgerVersion: number; eventId: number }>((resolve) => {
       resolveAccept = () => {
-        useAppStore.getState().applyGroup(acceptedSnapshot);
+        useAppStore.getState().applyLedgerProjection({
+          snapshot: acceptedSnapshot,
+          status: READY,
+          health: {},
+        });
         resolve({ groupId: "g2", ledgerVersion: 2, eventId: 1 });
       };
     });
@@ -373,7 +446,7 @@ describe("GroupsListContent", () => {
     expect(refreshGroup).not.toHaveBeenCalled();
   });
 
-  it("declines an invitation through the shared action", async () => {
+  it("declines a settled invitation through the shared action without asking", async () => {
     seed([
       snapshot("g2", {
         group: { name: "Casa nova" },
@@ -383,6 +456,7 @@ describe("GroupsListContent", () => {
         ],
       }),
     ]);
+    vi.mocked(readInvitationNetForConsent).mockResolvedValueOnce(0);
     vi.mocked(declineInvitation).mockResolvedValue({
       groupId: "g2",
       ledgerVersion: 1,
@@ -397,7 +471,68 @@ describe("GroupsListContent", () => {
     await waitFor(() => {
       expect(declineInvitation).toHaveBeenCalledWith("g2");
     });
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(toast.success).toHaveBeenCalledWith("Convite recusado");
+  });
+
+  it.each([
+    [300, "Há um saldo em aberto."],
+    [null, "Não deu para conferir se há saldo em aberto."],
+  ])("warns before declining with preview %s and commits only after confirmation", async (net, warning) => {
+    seed([
+      snapshot("g2", {
+        group: { name: "Casa nova" },
+        members: [
+          member("user-1", "Alice", "invited", "user-2"),
+          member("user-2", "Carol", "accepted"),
+        ],
+      }),
+    ]);
+    vi.mocked(readInvitationNetForConsent).mockResolvedValueOnce(net);
+    vi.mocked(declineInvitation).mockResolvedValue({
+      groupId: "g2",
+      ledgerVersion: 1,
+      eventId: 1,
+    });
+
+    render(<GroupsListContent />);
+    expect(screen.queryByText(warning, { exact: false })).toBeNull();
+    await userEvent.click(
+      screen.getByRole("button", { name: "Recusar convite para Casa nova" }),
+    );
+    expect(await screen.findByText(warning, { exact: false })).toBeInTheDocument();
+    expect(declineInvitation).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "Recusar convite" }));
+
+    await waitFor(() => {
+      expect(declineInvitation).toHaveBeenCalledWith("g2");
+    });
+    expect(toast.success).toHaveBeenCalledWith("Convite recusado");
+  });
+
+  it("keeps the invitation when the decline warning is cancelled", async () => {
+    seed([
+      snapshot("g2", {
+        group: { name: "Casa nova" },
+        members: [
+          member("user-1", "Alice", "invited", "user-2"),
+          member("user-2", "Carol", "accepted"),
+        ],
+      }),
+    ]);
+    vi.mocked(readInvitationNetForConsent).mockResolvedValueOnce(-250);
+
+    render(<GroupsListContent />);
+    await userEvent.click(
+      screen.getByRole("button", { name: "Recusar convite para Casa nova" }),
+    );
+    await userEvent.click(await screen.findByRole("button", { name: "Cancelar" }));
+
+    await waitFor(() => {
+      expect(screen.queryByText("Há um saldo em aberto.", { exact: false })).toBeNull();
+    });
+    expect(declineInvitation).not.toHaveBeenCalled();
+    expect(screen.getByText("Convite · Casa nova")).toBeInTheDocument();
   });
 
   it("creates a group and navigates to its detail", async () => {
@@ -424,6 +559,7 @@ describe("GroupsListContent", () => {
     await waitFor(() => {
       expect(createGroup).toHaveBeenCalledWith("Viagem pra praia", []);
       expect(routerMock.push).toHaveBeenCalledWith("/app/groups/g-new");
+      expect(useKeyStore.getState().backupOfferGroupId).toBe("g-new");
     });
   });
 
@@ -448,6 +584,7 @@ describe("GroupsListContent", () => {
       expect(toast.error).toHaveBeenCalledWith(
         "O nome precisa ter de 1 a 80 caracteres.",
       );
+      expect(useKeyStore.getState().backupOfferGroupId).toBeNull();
     });
   });
 

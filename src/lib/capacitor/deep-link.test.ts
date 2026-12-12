@@ -48,6 +48,13 @@ describe("resolveDeepLinkTarget", () => {
       ).toBe(`/claim#${TOKEN}`);
     });
 
+    it("keeps the link key of a keyringed group's claim link", () => {
+      const linkKey = "Q".repeat(43);
+      expect(resolveDeepLinkTarget(`https://www.dividimos.ai/claim#${TOKEN}~${linkKey}`)).toBe(
+        `/claim#${TOKEN}~${linkKey}`,
+      );
+    });
+
     it("rejects a path-style /claim/<uuid> link", () => {
       expect(
         resolveDeepLinkTarget("https://www.dividimos.ai/claim/550e8400-e29b-41d4-a716-446655440000"),
@@ -95,6 +102,13 @@ describe("resolveDeepLinkTarget", () => {
     it("resolves a verified invite link", () => {
       expect(resolveDeepLinkTarget(`https://www.dividimos.ai/join/${INVITE}`)).toBe(
         `/join/${INVITE}`,
+      );
+    });
+
+    it("keeps the link key fragment of a keyringed group's invite", () => {
+      const linkKey = "Q".repeat(43);
+      expect(resolveDeepLinkTarget(`https://www.dividimos.ai/join/${INVITE}#${linkKey}`)).toBe(
+        `/join/${INVITE}#${linkKey}`,
       );
     });
 

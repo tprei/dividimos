@@ -1,8 +1,11 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ConversationsListContent, swipeTarget } from "./conversations-list-content";
 import { useAppStore } from "@/stores/app-store";
-import type { GroupSnapshot, Me, UserProfile } from "@/types/ledger";
+import { LOCKED_GROUP_TITLE } from "@/components/keys/locked-group-notice";
+import { MONEY_READ_LABEL, type PendingMoneyRead } from "@/components/shared/money-read-state";
+import { useKeyStore } from "@/stores/key-store";
+import type { GroupSnapshot, LedgerReadStatus, Me, UserProfile } from "@/types/ledger";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }),
@@ -37,6 +40,12 @@ const realtime = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/sync/realtime", () => realtime);
 
+const mutationsGroup = vi.hoisted(() => ({
+  archiveGroup: vi.fn().mockResolvedValue(undefined),
+  unarchiveGroup: vi.fn().mockResolvedValue(undefined),
+}));
+vi.mock("@/lib/sync/mutations-group", () => mutationsGroup);
+
 const me: Me = {
   id: "user-me",
   handle: "alice",
@@ -44,8 +53,6 @@ const me: Me = {
   avatarUrl: null,
   isBot: false,
   email: "alice@example.com",
-  pixKeyType: null,
-  pixKeyHint: null,
   onboarded: true,
   notificationPreferences: {},
 };
@@ -66,6 +73,10 @@ const bob: UserProfile = {
   isBot: false,
 };
 
+const READY: LedgerReadStatus = { kind: "ready", lastSeq: 1 };
+const FAILED: LedgerReadStatus = { kind: "error", code: "network" };
+const LOCKED: LedgerReadStatus = { kind: "locked", blockedAtSeq: 3 };
+
 function makeDmSnapshot(
   counterparty: UserProfile = carol,
   overrides: Partial<GroupSnapshot> = {},
@@ -81,6 +92,7 @@ function makeDmSnapshot(
       ledgerVersion: 1,
       createdAt: "2026-01-01T00:00:00Z",
     },
+    dmState: "normal",
     dmCounterparty: counterparty,
     members: [
       {
@@ -117,6 +129,7 @@ function makeDmSnapshot(
     lastActivityAt: "2026-01-01T10:00:00Z",
     pairwiseEdges: [],
     archivedAt: null,
+    formerGuests: [],
     formerMembers: [],
     financialHistorySharedAt: null,
     ...overrides,
@@ -135,6 +148,7 @@ function makeGroupSnapshot(overrides: Partial<GroupSnapshot> = {}): GroupSnapsho
       ledgerVersion: 1,
       createdAt: "2026-01-01T00:00:00Z",
     },
+    dmState: "normal",
     dmCounterparty: null,
     members: [
       {
@@ -163,6 +177,7 @@ function makeGroupSnapshot(overrides: Partial<GroupSnapshot> = {}): GroupSnapsho
     lastActivityAt: "2026-01-01T09:00:00Z",
     pairwiseEdges: [],
     archivedAt: null,
+    formerGuests: [],
     formerMembers: [],
     financialHistorySharedAt: null,
     ...overrides,
@@ -175,6 +190,7 @@ function seedGroups(snapshots: GroupSnapshot[]) {
     me,
     groups: Object.fromEntries(snapshots.map((snapshot) => [snapshot.group.id, snapshot])),
     groupOrder: snapshots.map((snapshot) => snapshot.group.id),
+    ledgerRead: Object.fromEntries(snapshots.map((snapshot) => [snapshot.group.id, READY])),
   });
 }
 
@@ -205,6 +221,7 @@ function panHandlersOf(root: HTMLElement) {
 describe("ConversationsListContent", () => {
   beforeEach(() => {
     useAppStore.getState().reset();
+    useKeyStore.getState().reset();
     vi.clearAllMocks();
   });
 
@@ -227,6 +244,135 @@ describe("ConversationsListContent", () => {
     const rowLink = screen.getByTestId("conversation-row-dm");
     expect(rowLink.textContent).toContain("−R$ 12,00");
     expect(rowLink.getAttribute("href")).toBe(`/app/conversations/${carol.id}`);
+  });
+
+  it("links a closed copy and the active pair of one counterpart without writes", () => {
+    const closedCopy = makeDmSnapshot(carol, {
+      group: {
+        id: "dm-closed",
+        kind: "dm",
+        name: carol.name,
+        creatorId: me.id,
+        dmUserA: me.id,
+        dmUserB: carol.id,
+        ledgerVersion: 1,
+        createdAt: "2026-01-01T00:00:00Z",
+      },
+      dmState: "declined",
+      unreadCount: 0,
+      lastMessage: {
+        content: "Encerrei essa conversa",
+        erased: false,
+        senderId: carol.id,
+        createdAt: "2026-01-01T10:00:00Z",
+        sender: carol,
+      },
+    });
+    const activeCopy = makeDmSnapshot(carol, {
+      group: {
+        id: "dm-live",
+        kind: "dm",
+        name: carol.name,
+        creatorId: me.id,
+        dmUserA: me.id,
+        dmUserB: carol.id,
+        ledgerVersion: 1,
+        createdAt: "2026-01-02T00:00:00Z",
+      },
+    });
+    seedGroups([closedCopy, activeCopy]);
+
+    render(<ConversationsListContent />);
+
+    const rows = screen.getAllByTestId("conversation-row-dm");
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toHaveAttribute("href", `/app/conversations/${carol.id}?groupId=dm-closed`);
+    expect(rows[1]).toHaveAttribute("href", `/app/conversations/${carol.id}`);
+
+    fireEvent.click(rows[0]);
+    expect(screen.getAllByTestId("conversation-row-dm")).toHaveLength(2);
+    fireEvent.click(rows[1]);
+    expect(screen.getAllByTestId("conversation-row-dm")).toHaveLength(2);
+
+    expect(mutationsGroup.archiveGroup).not.toHaveBeenCalled();
+    expect(mutationsGroup.unarchiveGroup).not.toHaveBeenCalled();
+  });
+
+  it("hides a locked conversation's balance and keeps it out of the settled filter", () => {
+    act(() => useKeyStore.setState({ lockedGroupIds: ["dm-1"] }));
+    seedGroups([makeDmSnapshot(carol)]);
+
+    render(<ConversationsListContent />);
+
+    const row = screen.getByRole("link", { name: new RegExp(LOCKED_GROUP_TITLE) });
+    expect(row.textContent).not.toContain("R$");
+
+    fireEvent.click(screen.getByRole("tab", { name: "Em dia" }));
+    expect(screen.queryByTestId("conversation-row-dm")).toBeNull();
+
+    fireEvent.click(screen.getByRole("tab", { name: "Todas" }));
+    act(() => {
+      useKeyStore.setState({ lockedGroupIds: [] });
+      seedGroups([
+        makeDmSnapshot(carol, {
+          balances: [
+            { kind: "user", participantId: me.id, netCents: -1200 },
+            { kind: "user", participantId: carol.id, netCents: 1200 },
+          ],
+        }),
+      ]);
+    });
+
+    expect(screen.getByTestId("conversation-row-dm").textContent).toMatch(/−R\$\s12,00/);
+  });
+
+  it.each<[PendingMoneyRead, Record<string, LedgerReadStatus>]>([
+    ["loading", {}],
+    ["error", { "dm-1": FAILED }],
+    ["locked", { "dm-1": LOCKED }],
+  ])("keeps a %s balance out of the row and out of every balance filter", (kind, ledgerRead) => {
+    seedGroups([
+      makeDmSnapshot(carol, {
+        balances: [
+          { kind: "user", participantId: me.id, netCents: -1200 },
+          { kind: "user", participantId: carol.id, netCents: 1200 },
+        ],
+      }),
+    ]);
+    useAppStore.setState({ ledgerRead });
+
+    render(<ConversationsListContent />);
+
+    const row = screen.getByRole("link", { name: new RegExp(`^Carol Souza, ${MONEY_READ_LABEL[kind]}`) });
+    expect(row.textContent).not.toContain("R$");
+    expect(within(row).queryByRole("button")).toBeNull();
+
+    for (const tab of ["A pagar", "A receber", "Em dia"]) {
+      fireEvent.click(screen.getByRole("tab", { name: tab }));
+      expect(screen.queryByTestId("conversation-row-dm")).toBeNull();
+    }
+    fireEvent.click(screen.getByRole("tab", { name: "Todas" }));
+    expect(screen.getByTestId("conversation-row-dm")).toBeInTheDocument();
+  });
+
+  it("shows the balance in place once the conversation's money is ready", () => {
+    seedGroups([
+      makeDmSnapshot(carol, {
+        balances: [
+          { kind: "user", participantId: me.id, netCents: -1200 },
+          { kind: "user", participantId: carol.id, netCents: 1200 },
+        ],
+      }),
+    ]);
+    useAppStore.setState({ ledgerRead: {} });
+    render(<ConversationsListContent />);
+    expect(screen.getByTestId("conversation-row-dm").textContent).not.toContain("R$");
+
+    act(() => {
+      useAppStore.setState({ ledgerRead: { "dm-1": READY } });
+    });
+
+    expect(screen.getByTestId("conversation-row-dm").textContent).toMatch(/−R\$\s12,00/);
   });
 
   it("prefixes only an own DM preview with Você", () => {

@@ -14,10 +14,11 @@ import { useAppViewport } from "@/hooks/use-app-viewport";
 import {
   PendingOperationNotice,
   usePendingOperation,
+  UNKNOWN_OUTCOME_MESSAGE,
 } from "@/components/chat/pending-operation";
 import type { ChatExpenseResult } from "@/lib/chat-expense-parser";
 
-export type QuickChargeStatus = "idle" | "confirming" | "confirmed" | "error";
+export type QuickChargeStatus = "idle" | "confirming" | "confirmed" | "error" | "unknown";
 
 export interface QuickChargeSheetProps {
   counterpartyName: string;
@@ -29,6 +30,8 @@ export interface QuickChargeSheetProps {
   onLeavePending: () => void;
   status?: QuickChargeStatus;
   errorMessage?: string;
+  /** Result a pending or unknown send was built from; the form locks to it. */
+  frozen?: ChatExpenseResult;
   /** Control the form is positioned against. */
   anchor: HTMLElement | null;
 }
@@ -80,19 +83,21 @@ export function QuickChargeSheet({
   onLeavePending,
   status = "idle",
   errorMessage,
+  frozen,
   anchor,
 }: QuickChargeSheetProps) {
   const labels = displayNames([
     { id: currentUserHandle, name: currentUserHandle },
     { id: counterpartyHandle, name: counterpartyName, handle: counterpartyHandle },
   ], { style: "short", viewerId: currentUserHandle });
-  const [amountCents, setAmountCents] = useState(0);
-  const [description, setDescription] = useState("");
-  const [descriptionEdited, setDescriptionEdited] = useState(false);
-  const [payerIsSelf, setPayerIsSelf] = useState(true);
+  const [amountCents, setAmountCents] = useState(frozen?.amountCents ?? 0);
+  const [description, setDescription] = useState(frozen?.title ?? "");
+  const [descriptionEdited, setDescriptionEdited] = useState(frozen !== undefined);
+  const [payerIsSelf, setPayerIsSelf] = useState(frozen ? frozen.payerHandle === "SELF" : true);
 
   const { showPending, guardedDismiss } = usePendingOperation(status, () => {
-    if ((amountCents > 0 || descriptionEdited) && !window.confirm("Descartar esta cobrança?")) return;
+    const discard = status !== "unknown" && (amountCents > 0 || descriptionEdited);
+    if (discard && !window.confirm("Descartar esta cobrança?")) return;
     onDismiss();
   });
   const { keyboardOpen } = useAppViewport();
@@ -106,6 +111,8 @@ export function QuickChargeSheet({
 
   const isConfirming = status === "confirming";
   const isConfirmed = status === "confirmed";
+  const isUnknown = status === "unknown";
+  const isLocked = isConfirming || isConfirmed || isUnknown;
   const isDisabled = isConfirming || isConfirmed || amountCents <= 0;
 
   const handleDescriptionChange = useCallback(
@@ -170,6 +177,7 @@ export function QuickChargeSheet({
           <CurrencyInput
             valueCents={amountCents}
             onChangeCents={setAmountCents}
+            disabled={isLocked}
             aria-label="Valor total"
             className="w-32 text-3xl font-bold"
             autoFocus
@@ -185,7 +193,11 @@ export function QuickChargeSheet({
 
       {!keyboardOpen && (
         <div className="mb-3 flex justify-center">
-          <AmountQuickAdd valueCents={amountCents} onChangeCents={setAmountCents} />
+          <AmountQuickAdd
+            valueCents={amountCents}
+            onChangeCents={setAmountCents}
+            disabled={isLocked}
+          />
         </div>
       )}
 
@@ -195,7 +207,8 @@ export function QuickChargeSheet({
           value={displayDescription}
           onChange={handleDescriptionChange}
           placeholder="Descrição (opcional)"
-          className="w-full rounded-lg border bg-background px-3 py-2 text-base outline-none transition-colors focus:border-primary/50 md:text-sm"
+          className="w-full rounded-lg border bg-background px-3 py-2 text-base outline-none transition-colors focus:border-primary/50 disabled:cursor-not-allowed disabled:opacity-50 md:text-sm"
+          disabled={isLocked}
           data-testid="quick-charge-description"
         />
       </div>
@@ -206,7 +219,8 @@ export function QuickChargeSheet({
           <button
             type="button"
             onClick={() => setPayerIsSelf(true)}
-            className={`min-h-11 flex-1 rounded-xl border px-3 py-2 text-sm font-semibold transition-colors ${
+            disabled={isLocked}
+            className={`min-h-11 flex-1 rounded-xl border px-3 py-2 text-sm font-semibold transition-colors disabled:pointer-events-none disabled:opacity-50 ${
               payerIsSelf
                 ? "border-primary bg-primary/10 text-primary-text"
                 : "border-border bg-background text-muted-foreground hover:border-primary/30"
@@ -218,7 +232,8 @@ export function QuickChargeSheet({
           <button
             type="button"
             onClick={() => setPayerIsSelf(false)}
-            className={`min-h-11 flex-1 rounded-xl border px-3 py-2 text-sm font-semibold transition-colors ${
+            disabled={isLocked}
+            className={`min-h-11 flex-1 rounded-xl border px-3 py-2 text-sm font-semibold transition-colors disabled:pointer-events-none disabled:opacity-50 ${
               !payerIsSelf
                 ? "border-primary bg-primary/10 text-primary-text"
                 : "border-border bg-background text-muted-foreground hover:border-primary/30"
@@ -238,6 +253,15 @@ export function QuickChargeSheet({
           {errorMessage}
         </div>
       )}
+      {isUnknown && (
+        <div
+          role="status"
+          className="mb-3 rounded-xl border border-border bg-muted/50 p-3 text-xs text-muted-foreground"
+          data-testid="quick-charge-unknown"
+        >
+          {UNKNOWN_OUTCOME_MESSAGE}
+        </div>
+      )}
 
       <PendingOperationNotice
         show={showPending && status === "confirming"}
@@ -252,7 +276,7 @@ export function QuickChargeSheet({
           size="sm"
           className="flex-1"
           onClick={handleEdit}
-          disabled={isConfirming || isConfirmed}
+          disabled={isLocked}
           data-testid="quick-charge-edit"
         >
           <Pencil className="mr-1.5 h-3.5 w-3.5" />

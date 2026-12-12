@@ -9,7 +9,7 @@ import {
   withPg,
   type TestUser,
 } from "@/test/integration-helpers";
-import { decryptPixKey, encryptPixKey } from "@/lib/crypto";
+import { openServerSecret, sealServerSecret } from "@/lib/crypto";
 
 vi.mock("server-only", () => ({}));
 
@@ -62,7 +62,10 @@ async function store(
   return client.rpc("store_apple_credential", {
     p_user_id: userId,
     p_apple_subject: subject,
-    p_refresh_token_encrypted: encryptPixKey(`refresh-token-${crypto.randomUUID()}`),
+    p_refresh_token_encrypted: sealServerSecret(
+      { kind: "apple-refresh", userId, appleSubject: subject },
+      `refresh-token-${crypto.randomUUID()}`,
+    ),
   });
 }
 
@@ -82,7 +85,12 @@ describe.skipIf(!isIntegrationTestReady)("apple_sign_in_credentials RPCs", () =>
     const stored = await readCredential(service, user.id);
     expect(stored).not.toBeNull();
     expect(stored?.appleSubject).toBe("apple-sub-1");
-    expect(decryptPixKey(stored?.refreshTokenEncrypted ?? "")).toMatch(/^refresh-token-/);
+    expect(
+      openServerSecret(
+        { kind: "apple-refresh", userId: user.id, appleSubject: "apple-sub-1" },
+        stored?.refreshTokenEncrypted ?? "",
+      ),
+    ).toMatch(/^refresh-token-/);
 
     // A re-link overwrites the row instead of failing on the primary key.
     const { error: updateError } = await store(service, user.id, "apple-sub-2");
@@ -168,6 +176,6 @@ describe.skipIf(!isIntegrationTestReady)("apple_sign_in_credentials RPCs", () =>
           [user.id, "apple-sub-y", "plaintext-not-encrypted"],
         );
       }),
-    ).rejects.toThrow(/apple_sign_in_credentials_token_format/);
+    ).rejects.toThrow(/apple_sign_in_credentials_token_v1/);
   });
 });

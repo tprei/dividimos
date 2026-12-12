@@ -56,6 +56,7 @@ function createSWEnv(origin = "https://dividimos.app") {
     },
     location: new URL(origin),
     skipWaiting: vi.fn(),
+    importScripts: vi.fn(),
     fetch: vi.fn(),
     addEventListener: (type: string, handler: EventHandler) => {
       (listeners[type] ??= []).push(handler);
@@ -113,10 +114,10 @@ describe("Service Worker — push events", () => {
   describe("push event", () => {
     it("shows notification with JSON payload", async () => {
       const payload = {
-        title: "Nova despesa",
-        body: "Alice adicionou uma despesa de R$ 50,00",
-        url: "/app/groups/123",
-        tag: "expense-456",
+        title: "Dividimos",
+        body: "Nova atividade em um grupo",
+        url: "/app/bill/456",
+        tag: "event-456",
       };
 
       const event = {
@@ -130,21 +131,50 @@ describe("Service Worker — push events", () => {
       sw.listeners["push"]![0]!(event);
       await Promise.all(event._promises);
 
-      expect(sw.registration.showNotification).toHaveBeenCalledWith("Nova despesa", {
-        body: "Alice adicionou uma despesa de R$ 50,00",
+      expect(sw.registration.showNotification).toHaveBeenCalledWith("Dividimos", {
+        body: "Nova atividade em um grupo",
         icon: "/icon-192.png",
         badge: "/badge-72.png",
-        tag: "expense-456",
-        data: { url: "/app/groups/123" },
+        tag: "event-456",
+        data: { url: "/app/bill/456" },
       });
     });
 
-    it("falls back to text when JSON parsing fails", async () => {
+    it("shows nothing when the payload is undecodable or not an object", async () => {
+      const jsonParsers = [
+        () => { throw new Error("not json"); },
+        () => "Plain text message",
+        () => 42,
+        () => null,
+        () => ["Dividimos"],
+      ];
+
+      for (const json of jsonParsers) {
+        const event = {
+          ...makeExtendableEvent(),
+          data: { json, text: () => "Plain text message" },
+        };
+
+        sw.listeners["push"]![0]!(event);
+        await Promise.all(event._promises);
+
+        expect(event._promises).toHaveLength(0);
+        expect(sw.registration.showNotification).not.toHaveBeenCalled();
+      }
+    });
+
+    it("degrades unsupported copy to the generic body without echoing it", async () => {
       const event = {
         ...makeExtendableEvent(),
         data: {
-          json: () => { throw new Error("not json"); },
-          text: () => "Plain text message",
+          json: () => ({
+            title: "Nova despesa",
+            body: "Alice adicionou uma despesa de R$ 50,00",
+            url: "/app/groups/123",
+            icon: "https://evil.example.com/icon.png",
+            tag: "expense-456",
+          }),
+          text: () => "",
         },
       };
 
@@ -152,12 +182,40 @@ describe("Service Worker — push events", () => {
       await Promise.all(event._promises);
 
       expect(sw.registration.showNotification).toHaveBeenCalledWith("Dividimos", {
-        body: "Plain text message",
+        body: "Nova atividade em um grupo",
         icon: "/icon-192.png",
         badge: "/badge-72.png",
         tag: undefined,
-        data: { url: "/" },
+        data: { url: "/app/groups/123" },
       });
+    });
+
+    it("falls back to /app for unsafe or non-string urls", async () => {
+      for (const url of ["https://evil.example.com/steal", "javascript:alert(1)", 7]) {
+        const event = {
+          ...makeExtendableEvent(),
+          data: {
+            json: () => ({
+              title: "Dividimos",
+              body: "Nova atividade em uma conversa",
+              url,
+              tag: "event-1",
+            }),
+            text: () => "",
+          },
+        };
+
+        sw.listeners["push"]![0]!(event);
+        await Promise.all(event._promises);
+
+        expect(sw.registration.showNotification).toHaveBeenCalledWith("Dividimos", {
+          body: "Nova atividade em uma conversa",
+          icon: "/icon-192.png",
+          badge: "/badge-72.png",
+          tag: "event-1",
+          data: { url: "/app" },
+        });
+      }
     });
 
     it("does nothing when push has no data", () => {
@@ -169,6 +227,183 @@ describe("Service Worker — push events", () => {
       sw.listeners["push"]![0]!(event);
       expect(event._promises).toHaveLength(0);
       expect(sw.registration.showNotification).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("push preview title", () => {
+    const NAMESPACE = "https://db.example.com";
+    const RECIPIENT = "0d9c5a3f-2f6f-4d0e-8f7a-9b1c2d3e4f5a";
+    const SEALED = {
+      v: 1,
+      groupId: "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+      epoch: 7,
+      eventId: 456,
+      kind: "expense_created",
+      ct: "AAECAwQFBgcICQ",
+    };
+
+    function previewPayload(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+      return {
+        title: "Dividimos",
+        body: "Nova atividade em um grupo",
+        url: "/app/groups/456",
+        tag: "event-456",
+        preview: { namespace: NAMESPACE, recipientUserId: RECIPIENT, sealed: SEALED },
+        ...overrides,
+      };
+    }
+
+    function installPreviewApi(impl: (input: unknown) => Promise<unknown>) {
+      const openWebPushPreview = vi.fn(impl);
+      sw.env.DividimosPushPreview = { openWebPushPreview };
+      return openWebPushPreview;
+    }
+
+    async function dispatchPreview(payload: Record<string, unknown>): Promise<void> {
+      const event = {
+        ...makeExtendableEvent(),
+        data: {
+          json: () => payload,
+          text: () => JSON.stringify(payload),
+        },
+      };
+      sw.listeners["push"]![0]!(event);
+      await Promise.all(event._promises);
+    }
+
+    it("shows the opened group name as the title", async () => {
+      const openWebPushPreview = installPreviewApi(async () => ({
+        kind: "group_name",
+        groupName: "Republica 9",
+      }));
+
+      await dispatchPreview(previewPayload());
+
+      expect(openWebPushPreview).toHaveBeenCalledTimes(1);
+      expect(openWebPushPreview).toHaveBeenCalledWith({
+        namespace: NAMESPACE,
+        recipientUserId: RECIPIENT,
+        eventId: 456,
+        sealed: SEALED,
+      });
+      expect(sw.registration.showNotification).toHaveBeenCalledWith("Republica 9", {
+        body: "Nova atividade em um grupo",
+        icon: "/icon-192.png",
+        badge: "/badge-72.png",
+        tag: "event-456",
+        data: { url: "/app/groups/456" },
+      });
+    });
+
+    it("keeps the brand title when the outcome is generic", async () => {
+      installPreviewApi(async () => ({ kind: "generic" }));
+
+      await dispatchPreview(previewPayload());
+
+      expect(sw.registration.showNotification).toHaveBeenCalledWith("Dividimos", {
+        body: "Nova atividade em um grupo",
+        icon: "/icon-192.png",
+        badge: "/badge-72.png",
+        tag: "event-456",
+        data: { url: "/app/groups/456" },
+      });
+    });
+
+    it("never calls the preview worker for malformed bindings", async () => {
+      const openWebPushPreview = installPreviewApi(async () => ({
+        kind: "group_name",
+        groupName: "Republica 9",
+      }));
+
+      const malformed = [
+        previewPayload({ preview: { namespace: 7, recipientUserId: RECIPIENT, sealed: SEALED } }),
+        previewPayload({ preview: { namespace: NAMESPACE, sealed: SEALED } }),
+        previewPayload({ preview: { namespace: NAMESPACE, recipientUserId: RECIPIENT } }),
+        previewPayload({ preview: null }),
+        previewPayload({ preview: "sealed" }),
+      ];
+
+      for (const payload of malformed) {
+        await dispatchPreview(payload);
+        expect(sw.registration.showNotification).toHaveBeenCalledWith("Dividimos", {
+          body: "Nova atividade em um grupo",
+          icon: "/icon-192.png",
+          badge: "/badge-72.png",
+          tag: "event-456",
+          data: { url: "/app/groups/456" },
+        });
+      }
+
+      expect(openWebPushPreview).not.toHaveBeenCalled();
+    });
+
+    it("skips the preview when the tag does not name an event", async () => {
+      const openWebPushPreview = installPreviewApi(async () => ({
+        kind: "group_name",
+        groupName: "Republica 9",
+      }));
+
+      await dispatchPreview(previewPayload({ tag: "expense-456" }));
+
+      expect(openWebPushPreview).not.toHaveBeenCalled();
+      expect(sw.registration.showNotification).toHaveBeenCalledWith("Dividimos", {
+        body: "Nova atividade em um grupo",
+        icon: "/icon-192.png",
+        badge: "/badge-72.png",
+        tag: undefined,
+        data: { url: "/app/groups/456" },
+      });
+    });
+
+    it("keeps the brand title when the preview worker is missing", async () => {
+      await dispatchPreview(previewPayload());
+
+      expect(sw.registration.showNotification).toHaveBeenCalledWith("Dividimos", {
+        body: "Nova atividade em um grupo",
+        icon: "/icon-192.png",
+        badge: "/badge-72.png",
+        tag: "event-456",
+        data: { url: "/app/groups/456" },
+      });
+    });
+
+    it("keeps the brand title when the preview worker throws or answers garbage", async () => {
+      installPreviewApi(async () => {
+        throw new Error("worker failure");
+      });
+      await dispatchPreview(previewPayload());
+
+      installPreviewApi(async () => ({ kind: "group_name", groupName: 7 }));
+      await dispatchPreview(previewPayload());
+
+      installPreviewApi(async () => ({ kind: "unknown", groupName: "Republica 9" }));
+      await dispatchPreview(previewPayload());
+
+      expect(sw.registration.showNotification).toHaveBeenCalledWith("Dividimos", {
+        body: "Nova atividade em um grupo",
+        icon: "/icon-192.png",
+        badge: "/badge-72.png",
+        tag: "event-456",
+        data: { url: "/app/groups/456" },
+      });
+    });
+
+    it("still routes a tap on a previewed notification through the url payload", async () => {
+      installPreviewApi(async () => ({ kind: "group_name", groupName: "Republica 9" }));
+      await dispatchPreview(previewPayload());
+
+      sw.clients.matchAll.mockResolvedValue([]);
+      const event = {
+        ...makeExtendableEvent(),
+        notification: {
+          close: vi.fn(),
+          data: { url: "/app/groups/456" },
+        },
+      };
+      sw.listeners["notificationclick"]![0]!(event);
+      await Promise.all(event._promises);
+
+      expect(sw.clients.openWindow).toHaveBeenCalledWith("https://dividimos.app/app/groups/456");
     });
   });
 

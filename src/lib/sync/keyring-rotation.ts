@@ -1,0 +1,236 @@
+import { type EpochProof, makeEpochProof } from "@/lib/e2ee/epoch-proof";
+import { aeadSeal, generateSymmetricKeyBytes, importAeadKey } from "@/lib/e2ee/aead";
+import { toPgBytea, utf8 } from "@/lib/e2ee/bytes";
+import { hpkeSeal } from "@/lib/e2ee/hpke";
+import { KEYRING_WRAP_INFO, keyringPayloadBytes, keyringWrapAad } from "@/lib/e2ee/labels";
+import type { UnlockedAccount } from "@/lib/e2ee/keystore";
+import { forgetClaimTokensSealedBefore } from "@/lib/claim-token-cache";
+import { useKeyStore } from "@/stores/key-store";
+import { getAuthGeneration, rpc, rpcVoid } from "./client";
+import { LedgerError } from "./errors";
+import { retryOnIncompleteWraps } from "./incomplete-wraps";
+import { decodeGroupKeyringState } from "./keyring-wire";
+import { identitiesFor, type TrustedKey } from "./key-directory";
+import { keySession } from "./key-session";
+import { unlockedAccount } from "./keys";
+import { commitEpoch, syncKeyrings, type WrapInput } from "./keyring";
+
+export type RotationBlocker = { code: "identity_changed" | "recipient_has_no_keys"; memberId: string | null };
+
+class MemberKeyError extends LedgerError {
+  readonly memberId: string;
+
+  constructor(code: "identity_changed" | "recipient_has_no_keys", memberId: string) {
+    super(code);
+    this.memberId = memberId;
+  }
+}
+
+export async function keyringWrapsForMembers(input: {
+  account: UnlockedAccount;
+  groupId: string;
+  epoch: number;
+  raw: Uint8Array;
+  memberIds: string[];
+}): Promise<WrapInput[]> {
+  const { account, groupId, epoch, raw } = input;
+  const others = [...new Set(input.memberIds)].filter((memberId) => memberId !== account.userId);
+  const identities = await identitiesFor(others);
+  const wraps: WrapInput[] = [];
+  for (const memberId of input.memberIds) {
+    let recipient: Pick<TrustedKey, "generation" | "encryptionPublicRaw">;
+    if (memberId === account.userId) {
+      recipient = account;
+    } else {
+      const view = identities.get(memberId);
+      if (!view) throw new MemberKeyError("recipient_has_no_keys", memberId);
+      if (view.trusted === null) throw new MemberKeyError("identity_changed", memberId);
+      const newer = view.newerUntrusted;
+      if (newer?.unendorsed) continue;
+      if (newer) throw new MemberKeyError("identity_changed", memberId);
+      recipient = view.trusted;
+    }
+    const sealed = await hpkeSeal({
+      recipientPublicRaw: recipient.encryptionPublicRaw,
+      info: utf8(KEYRING_WRAP_INFO),
+      aad: keyringWrapAad(groupId, epoch, memberId, recipient.generation),
+      plaintext: raw,
+    });
+    wraps.push({
+      epoch,
+      recipientId: memberId,
+      recipientGeneration: recipient.generation,
+      sealed: toPgBytea(sealed),
+    });
+  }
+  return wraps;
+}
+
+export type PendingGroupKeyring = {
+  groupId: string;
+  wraps: WrapInput[];
+  proof: EpochProof;
+  encryptionKey: () => Promise<CryptoKey>;
+  sealKeyring: (input: { key: CryptoKey; aad: Uint8Array }) => Promise<Uint8Array>;
+  commit: () => Promise<void>;
+};
+
+/**
+ * Mints the epoch-1 key for a group this device is about to create and wraps
+ * it for every member (the creator included). `commit` stores the key locally
+ * and must run only after the server accepted the group with these wraps.
+ */
+export async function newGroupKeyring(input: {
+  groupId: string;
+  memberIds: string[];
+}): Promise<PendingGroupKeyring> {
+  const auth = getAuthGeneration();
+  const account = await unlockedAccount();
+  if (getAuthGeneration() !== auth) throw new LedgerError("unauthenticated");
+  const ownerId = account.userId;
+  const raw = generateSymmetricKeyBytes();
+  const memberIds = [...new Set([account.userId, ...input.memberIds])];
+  const wraps = await keyringWrapsForMembers({ account, groupId: input.groupId, epoch: 1, raw, memberIds });
+  const proof = await makeEpochProof({
+    groupId: input.groupId,
+    epoch: 1,
+    creatorId: account.userId,
+    creatorGeneration: account.generation,
+    raw,
+    signingKey: account.signingKey,
+  });
+  if (getAuthGeneration() !== auth) throw new LedgerError("unauthenticated");
+  return {
+    groupId: input.groupId,
+    wraps,
+    proof,
+    encryptionKey: () => importAeadKey(raw),
+    sealKeyring: ({ key, aad }) => aeadSeal(key, keyringPayloadBytes(input.groupId, [{ epoch: 1, key: raw }]), aad),
+    commit: () => commitEpoch({ groupId: input.groupId, epoch: 1, raw, auth, ownerId }),
+  };
+}
+
+function clearRotationFlag(groupId: string): void {
+  const store = useKeyStore.getState();
+  store.setRotationBlocker(groupId, null);
+  store.setRotationRequiredGroupIds(store.rotationRequiredGroupIds.filter((flagged) => flagged !== groupId));
+}
+
+export function rotationBlockerOf(error: unknown): RotationBlocker | null {
+  if (!(error instanceof LedgerError)) return null;
+  if (error.code !== "identity_changed" && error.code !== "recipient_has_no_keys") return null;
+  return { code: error.code, memberId: error instanceof MemberKeyError ? error.memberId : null };
+}
+
+/**
+ * Mints the next epoch for a group a departure flagged and wraps it for every
+ * member still in it. Resolves true when this device rotated. Otherwise the
+ * local keyring is brought up to the server's epoch where this account can
+ * read it; an invited account cannot rotate and waits for a member. A refusal
+ * the group screen can explain is kept as the group's blocker while the group
+ * stays flagged, and still rejects so a waiting write fails with it.
+ */
+export function rotateGroupIfRequired(groupId: string): Promise<boolean> {
+  const auth = getAuthGeneration();
+  const key = `${auth}:${groupId}`;
+  const running = keySession.rotations.get(key);
+  if (running) return running;
+  const rotation = rotateGroupOnce(groupId, auth)
+    .catch((error: unknown) => {
+      const blocker = rotationBlockerOf(error);
+      const store = useKeyStore.getState();
+      if (blocker && getAuthGeneration() === auth && store.rotationRequiredGroupIds.includes(groupId)) {
+        store.setRotationBlocker(groupId, blocker);
+      }
+      throw error;
+    })
+    .finally(() => keySession.rotations.delete(key));
+  keySession.rotations.set(key, rotation);
+  return rotation;
+}
+
+async function rotateGroupOnce(groupId: string, auth: number): Promise<boolean> {
+  const account = await unlockedAccount();
+  if (getAuthGeneration() !== auth) return false;
+  try {
+    // Someone joined or was invited between the state read and the rotation.
+    return await retryOnIncompleteWraps(() =>
+      rotateFromGroupState({ groupId, account, auth, ownerId: account.userId }),
+    );
+  } catch (error) {
+    // A session change ends an incomplete_wraps rotation quietly, as rotateFromGroupState does.
+    if (getAuthGeneration() !== auth && error instanceof LedgerError && error.code === "incomplete_wraps") return false;
+    throw error;
+  }
+}
+
+async function rotateFromGroupState(input: {
+  groupId: string;
+  account: UnlockedAccount;
+  auth: number;
+  ownerId: string;
+}): Promise<boolean> {
+  const { groupId, account, auth, ownerId } = input;
+  const state = await rpc("get_group_keyring_state", { p_group_id: groupId }, decodeGroupKeyringState);
+  if (getAuthGeneration() !== auth || state.currentEpoch === null) return false;
+  if (state.rotationRequiredAt === null) {
+    clearRotationFlag(groupId);
+    if (keySession.currentEpochs.get(groupId) !== state.currentEpoch) await syncKeyrings();
+    return false;
+  }
+  const isAccepted = state.members.some((member) => member.userId === account.userId && member.status === "accepted");
+  if (!isAccepted) return false;
+  const epoch = state.currentEpoch + 1;
+  const raw = generateSymmetricKeyBytes();
+  const memberIds = state.members.map((member) => member.userId);
+  const wraps = await keyringWrapsForMembers({ account, groupId, epoch, raw, memberIds });
+  const proof = await makeEpochProof({
+    groupId,
+    epoch,
+    creatorId: account.userId,
+    creatorGeneration: account.generation,
+    raw,
+    signingKey: account.signingKey,
+  });
+  if (getAuthGeneration() !== auth) return false;
+  try {
+    await rpcVoid("rotate_group_epoch", {
+      p_group_id: groupId,
+      p_expected_epoch: state.currentEpoch,
+      p_wraps: wraps,
+      p_commitment: toPgBytea(proof.commitment),
+      p_signature: toPgBytea(proof.signature),
+      p_creator_generation: proof.creatorGeneration,
+    });
+  } catch (error) {
+    if (!(error instanceof LedgerError) || error.code !== "stale_epoch") throw error;
+    if (getAuthGeneration() !== auth) return false;
+    useKeyStore.getState().setRotationBlocker(groupId, null);
+    await syncKeyrings();
+    return false;
+  }
+  await commitEpoch({ groupId, epoch, raw, auth, ownerId });
+  if (getAuthGeneration() !== auth) return true;
+  forgetClaimTokensSealedBefore(new Map([[groupId, epoch]]));
+  clearRotationFlag(groupId);
+  return true;
+}
+
+/**
+ * Runs a keyed write once more after the server refused the epoch it was
+ * sealed under: a flagged group moves to a new epoch first, a stale one
+ * syncs the epoch another member minted.
+ */
+export async function withCurrentEpoch<T>(groupId: string, write: () => Promise<T>): Promise<T> {
+  const auth = getAuthGeneration();
+  try {
+    return await write();
+  } catch (error) {
+    if (getAuthGeneration() !== auth || !(error instanceof LedgerError)) throw error;
+    if (error.code === "epoch_rotation_required") await rotateGroupIfRequired(groupId);
+    else if (error.code === "stale_epoch") await syncKeyrings();
+    else throw error;
+    if (getAuthGeneration() !== auth) throw error;
+    return write();
+  }
+}

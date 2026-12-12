@@ -56,5 +56,5 @@ INSERT INTO auth.identities (
   now(), now(), now()
 );
 
--- Mark seed users as onboarded with test Pix keys
-UPDATE public.users SET onboarded = true, pix_key_type = 'email', pix_key_hint = '***@teste' WHERE email LIKE '%@test.dividimos.local';
+-- Mark seed users as onboarded
+UPDATE public.users SET onboarded = true WHERE email LIKE '%@test.dividimos.local';

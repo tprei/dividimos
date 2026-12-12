@@ -3,7 +3,11 @@ import type {
   NotificationCategory,
   NotificationPreferences,
 } from "@/types";
-import type { AssignmentRoomAccess, AssignmentRoomSummary } from "@/types/assignment-room";
+import type { GroupProfileV1, GroupProfileWire } from "@/lib/e2ee/group-profile";
+import type { LedgerErrorCode } from "@/lib/sync/errors";
+import type { AssignmentRoomAccess } from "@/types/assignment-room";
+import type { SealedRoomSummary } from "@/lib/ledger/decode-sealed-room";
+import type { ChatEvidence } from "@/lib/ledger/decode-chat";
 
 export type { PixKeyType, NotificationCategory, NotificationPreferences };
 
@@ -29,7 +33,6 @@ export type EventKind =
   | "nudge";
 
 export type VendorChargeStatus = "pending" | "received";
-export type GuestClaimStatus = "ready" | "already_claimed" | "not_found";
 
 export interface UserProfile {
   id: string;
@@ -39,10 +42,21 @@ export interface UserProfile {
   isBot: boolean;
 }
 
+/** The account's active key material, bytea fields as `\\x…` hex. */
+export interface ActiveAccountKey {
+  generation: number;
+  identityPublicKey: string;
+  encryptionPublicKey: string;
+  endorsement: string | null;
+}
+
+/** Lookup result: profile plus the active key so an inviter can wrap before sharing a group. */
+export interface UserProfileWithKey extends UserProfile {
+  key: ActiveAccountKey | null;
+}
+
 export interface Me extends UserProfile {
   email: string;
-  pixKeyType: PixKeyType | null;
-  pixKeyHint: string | null;
   onboarded: boolean;
   notificationPreferences: NotificationPreferences;
 }
@@ -57,6 +71,8 @@ export interface Group {
   ledgerVersion: number;
   createdAt: string;
 }
+
+export type GroupWire = Omit<Group, "name">;
 
 export interface GroupMember {
   groupId: string;
@@ -190,6 +206,7 @@ export interface ExpenseRecord {
   creatorId: string;
   status: ExpenseStatus;
   currentVersionNo: number;
+  lastRecordedVersionNo: number;
   occurredOn: string;
   createdAt: string;
   deletedAt: string | null;
@@ -214,7 +231,8 @@ export interface Settlement {
   id: string;
   operationId: string;
   groupId: string;
-  fromUserId: string;
+  fromKind: ParticipantKind;
+  fromId: string;
   toUserId: string;
   amountCents: number;
   status: SettlementStatus;
@@ -237,43 +255,30 @@ export interface GroupEvent {
   createdAt: string;
   actor: UserProfile | null;
   expenseTitle: string | null;
-  assignmentRoom?: AssignmentRoomSummary | null;
+  assignmentRoom?: SealedRoomSummary | null;
   assignmentRoomAccess?: AssignmentRoomAccess;
 }
 
-export type ChatMessage = {
+type ChatMessageIdentity = {
   id: string;
   clientId: string;
   groupId: string;
   senderId: string;
   createdAt: string;
   sender: UserProfile | null;
-  erased: false;
-  content: string;
-} | {
-  id: string;
-  clientId: string;
-  groupId: string;
-  senderId: string;
-  createdAt: string;
-  sender: UserProfile | null;
-  erased: true;
-  content: null;
 };
 
-export type ChatLastMessage = {
-  senderId: string;
-  createdAt: string;
-  sender: UserProfile | null;
-  erased: false;
-  content: string;
-} | {
-  senderId: string;
-  createdAt: string;
-  sender: UserProfile | null;
-  erased: true;
-  content: null;
-};
+export type ChatMessage = ChatMessageIdentity & (
+  | { erased: false; content: string; evidence?: ChatEvidence }
+  | { erased: false; content: null; status: "locked" | "invalid" }
+  | { erased: true; content: null }
+);
+
+export type ChatLastMessage = Pick<ChatMessageIdentity, "senderId" | "createdAt" | "sender"> & (
+  | { erased: false; content: string }
+  | { erased: false; content: null; status: "locked" | "invalid" }
+  | { erased: true; content: null }
+);
 
 export interface GroupGuest {
   id: string;
@@ -281,10 +286,7 @@ export interface GroupGuest {
   expenseId: string;
 }
 
-export type GroupAvatar =
-  | { kind: "initials" }
-  | { kind: "emoji"; emoji: string }
-  | { kind: "photo"; photoId: string };
+export type GroupAvatar = GroupProfileV1["avatar"];
 
 export type GroupSpendingRow =
   | {
@@ -318,9 +320,12 @@ export interface SharedSpending {
 }
 
 
+export type DmState = "normal" | "declined";
+
 export interface GroupSnapshot {
   group: Group;
   dmCounterparty: UserProfile | null;
+  dmState: DmState;
   members: GroupMember[];
   balances: BalanceRow[];
   guests: GroupGuest[];
@@ -335,29 +340,60 @@ export interface GroupSnapshot {
   archivedAt: string | null;
   financialHistorySharedAt: string | null;
   formerMembers: UserProfile[];
+  formerGuests: GroupGuest[];
   overview?: GroupOverviewData;
 }
 
+export type GroupLedgerMetadata = Pick<GroupSnapshot,
+  "dmCounterparty" | "dmState" | "members" | "lastEventId" | "unreadCount" |
+  "lastMessage" | "lastActivityAt" | "archivedAt" | "financialHistorySharedAt" | "formerMembers"
+> & { group: GroupWire; profile: GroupProfileWire | null };
+
+export type LedgerBootstrap = { me: Me; groups: GroupLedgerMetadata[]; serverTime: string };
+
+export type LedgerExpenseContext = {
+  groupId: string;
+  assignmentRoom: { id: string; hostUserId: string } | null;
+  claimLinks: { guestId: string; generation: number }[];
+};
+
+/** Wrapped delivery of a room key: the host's owner wrap, or the target group's epoch wrap. */
+export type LedgerRoomKey =
+  | { kind: "owner"; ct: string }
+  | { kind: "group"; groupId: string; epoch: number; ct: string };
+
+export type ExpenseReadHealth = {
+  invalidLatest: boolean;
+  unsupported: boolean;
+  contentInconsistent: boolean;
+  chainValid: boolean | null;
+  lastRecordedVersionNo: number;
+};
+
+export type LedgerReadStatus =
+  | { kind: "loading" }
+  | { kind: "locked"; blockedAtSeq: number | null }
+  | { kind: "ready"; lastSeq: number; pending?: true }
+  | { kind: "stale"; lastSeq: number }
+  | { kind: "error"; code: LedgerErrorCode };
+
+/** This account's own Pix key as this device knows it: only type and masked hint, never the key. */
+export type OwnPixStatus =
+  | { kind: "loading" }
+  | { kind: "missing" }
+  | { kind: "locked" }
+  | { kind: "invalid" }
+  | { kind: "error"; code: LedgerErrorCode }
+  | { kind: "ready"; type: PixKeyType; hint: string };
+
 export type WireGroupSnapshot = Omit<
   GroupSnapshot,
-  "archivedAt" | "financialHistorySharedAt" | "formerMembers"
->;
-
-export interface WireBootstrap {
-  me: Me;
-  groups: WireGroupSnapshot[];
-  serverTime: string;
-}
+  "group" | "archivedAt" | "financialHistorySharedAt" | "formerMembers"
+> & { group: GroupWire };
 
 export interface GroupArchiveAck {
   groupId: string;
   archivedAt: string | null;
-}
-
-export interface Bootstrap {
-  me: Me;
-  groups: GroupSnapshot[];
-  serverTime: string;
 }
 
 export type MutationAck = {
@@ -370,15 +406,26 @@ export type MutationAck = {
   created?: boolean;
 };
 
-export interface VendorCharge {
+interface VendorChargeBase {
   id: string;
   userId: string;
-  amountCents: number;
-  description: string | null;
   status: VendorChargeStatus;
   createdAt: string;
   confirmedAt: string | null;
 }
+
+export interface OpenVendorCharge extends VendorChargeBase {
+  locked: false;
+  amountCents: number;
+  description: string | null;
+}
+
+/** Listed, but its value is sealed under a key this device does not hold. */
+export interface LockedVendorCharge extends VendorChargeBase {
+  locked: true;
+}
+
+export type VendorCharge = OpenVendorCharge | LockedVendorCharge;
 
 export interface InviteLink {
   groupId: string;
@@ -388,20 +435,37 @@ export interface InviteLink {
 }
 
 export interface InvitePreview {
-  groupName: string | null;
   memberCount: number | null;
   creatorName: string | null;
   valid: boolean;
+  groupId: string | null;
+  currentEpoch: number | null;
+  sealedKeyring: string | null;
+  profilePreview: GroupProfileWire | null;
 }
 
-export interface GuestClaimResolution {
-  guestId: string | null;
-  displayName: string | null;
-  expenseTitle: string | null;
-  groupName: string | null;
-  shareCents: number | null;
-  status: GuestClaimStatus;
-}
+export type LedgerClaimCapability =
+  | { status: "not_found" }
+  | { status: "already_claimed" }
+  | {
+      status: "ready";
+      guestId: string;
+      versionNo: number;
+      groupId: string;
+      currentEpoch: number;
+      sealedKeyring: string;
+      sealedPreview: string;
+    };
+
+export type IssuedLedgerClaim = { token: string; expiresAt: string };
+
+export type RevokedLedgerClaim = { guestId: string };
+
+export type MyPixCiphertext = { ct: string | null };
+
+export type GroupPixCiphertext = { epoch: number; ct: string };
+
+export type OnboardingAck = { kind: "completed" } | { kind: "already_completed" };
 
 /** Strict `(created_at, id)` paging boundary shared by every cursored read. */
 export interface PageCursor {
@@ -421,8 +485,6 @@ export interface ChargePage {
   complete: boolean;
   total: number;
   receivedCount: number;
-  /** Sum of today's received charges in Sao Paulo local time. */
-  receivedTodayCents: number;
 }
 
 /** Envelope returned by every cursored expense history read. */
@@ -443,6 +505,12 @@ export interface Conversation {
   eventsComplete: boolean;
   readWatermark: ConversationReadWatermark | null;
 }
+
+export type LedgerPosition = { seq: number; versionNo: number | null };
+
+export type LedgerEvent = Omit<GroupEvent, "expenseTitle"> & { ledgerPosition: LedgerPosition | null };
+
+export type LedgerConversation = Omit<Conversation, "events"> & { events: LedgerEvent[] };
 
 export interface WireIssue {
   code: "invalid_wire";

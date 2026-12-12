@@ -21,8 +21,6 @@ const me: Me = {
   name: "Alice",
   avatarUrl: null,
   isBot: false,
-  pixKeyType: "email",
-  pixKeyHint: "",
   onboarded: true,
   notificationPreferences: {},
 };
@@ -32,8 +30,6 @@ const meUser: User = {
   email: "alice@test.com",
   handle: "alice",
   name: "Alice",
-  pixKeyType: "email",
-  pixKeyHint: "",
   onboarded: true,
   createdAt: "",
 };
@@ -43,8 +39,6 @@ const otherUser: User = {
   email: "",
   handle: "bob",
   name: "Bob",
-  pixKeyType: "email",
-  pixKeyHint: "",
   onboarded: true,
   createdAt: "",
 };
@@ -65,6 +59,7 @@ function makeSnapshot(
       ledgerVersion: 1,
       createdAt: "",
     },
+    dmState: "normal",
     dmCounterparty: null,
     members: members.map((m) => ({
       groupId: id,
@@ -85,6 +80,7 @@ function makeSnapshot(
     lastActivityAt: "",
     pairwiseEdges: [],
     archivedAt: null,
+    formerGuests: [],
     formerMembers: [],
     financialHistorySharedAt: null,
   };

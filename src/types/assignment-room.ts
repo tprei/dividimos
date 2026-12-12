@@ -3,6 +3,7 @@ import type {
   ExpenseItemPayload,
   ExpensePayerPayload,
   ExpenseStatus,
+  MutationAck,
   ParticipantRef,
   UserProfile,
 } from "@/types/ledger";
@@ -18,8 +19,7 @@ import type {
  * Privacy invariants: participant views never carry internal user IDs, guest
  * redemption tokens, group IDs, or the receipt access key. Verified account
  * identity travels only in the host view's `participantRefs`; a plain
- * participant view is the snapshot alone. `currentBill` stays null until the
- * room finalizes.
+ * participant view is the snapshot alone.
  */
 
 export type AssignmentRoomStatus = "open" | "closed" | "finalized" | "cancelled";
@@ -63,6 +63,7 @@ export interface AssignmentRoomParticipant {
   avatarUrl: string | null;
   isGuest: boolean;
   removed: boolean;
+  erased: boolean;
 }
 
 /** One participant's consumption of one item, in raw room ticks. */
@@ -89,6 +90,8 @@ export interface AssignmentBillBreakdown {
     displayName: string;
     avatarUrl: string | null;
     isGuest: boolean;
+    /** Live-room erasure, overlaid by withErasedParticipants; the sealed bill never carries it. */
+    erased: boolean;
   }>;
   shares: number[];
   payers: ExpensePayerPayload[];
@@ -112,6 +115,25 @@ export interface AssignmentRoomCompletion {
 }
 
 /**
+ * A finalized room's encrypted completion: the current version's bill
+ * capsule, opened client-side with the room key, and the viewer's next step.
+ * Group and expense ids appear only in actions for the viewer's own account.
+ */
+export type AssignmentRoomLedgerCompletion = {
+  roomId: string;
+  versionNo: number;
+  lifecycle: ExpenseStatus;
+  billCt: string;
+  action: AssignmentRoomCompletionAction;
+};
+
+/** The room guest keyring travels only while sealed at the group's current epoch. */
+export type AssignmentRoomLedgerGuestRedeem = {
+  ack: MutationAck;
+  keyring: { groupId: string; currentEpoch: number; sealedKeyring: string } | null;
+};
+
+/**
  * Full room state as seen by any member. The header fields mirror the existing
  * expense header fixed to the itemized type. Internal identifiers stay out:
  * participants expose display data only.
@@ -130,7 +152,6 @@ export interface AssignmentRoomSnapshot {
   participants: AssignmentRoomParticipant[];
   claims: AssignmentRoomClaim[];
   topic: string | null;
-  currentBill: AssignmentBillBreakdown | null;
 }
 
 /**
@@ -177,30 +198,34 @@ export interface AssignmentRoomClaimer {
   avatarUrl: string | null;
 }
 
-export interface AssignmentRoomSummary {
+interface AssignmentRoomSummaryHeader {
   id: string;
-  groupId: string;
+  groupId: string | null;
   status: AssignmentRoomStatus;
   revision: number;
-  title: string;
-  occurredOn: string;
-  totalCents: number;
   host: UserProfile;
   createdAt: string;
   itemCount: number;
   ownedItemCount: number;
-  claimers: AssignmentRoomClaimer[];
   expenseId: string | null;
 }
 
-export interface OpenAssignmentRoom extends AssignmentRoomSummary {
-  joined: boolean;
+export interface OpenedAssignmentRoomSummary extends AssignmentRoomSummaryHeader {
+  locked: false;
+  title: string;
+  occurredOn: string;
+  totalCents: number;
+  claimers: AssignmentRoomClaimer[];
 }
 
-export interface HostedAssignmentRoom extends Omit<AssignmentRoomSummary, "groupId"> {
-  groupId: string | null;
-  groupName: string | null;
+/** Listed room whose key is absent on this device: its row stays, its contents stay sealed. */
+export interface LockedAssignmentRoomSummary extends AssignmentRoomSummaryHeader {
+  locked: true;
 }
+
+export type AssignmentRoomSummary = OpenedAssignmentRoomSummary | LockedAssignmentRoomSummary;
+
+export type OpenAssignmentRoom = AssignmentRoomSummary & { joined: boolean };
 
 export type AssignmentRoomAccess = "none" | "joined" | "removed";
 

@@ -36,7 +36,7 @@ test.describe("DM text messages", () => {
             .from("chat_messages")
             .select("id")
             .eq("group_id", dm.id)
-            .eq("content", "Hi Bob, all good?");
+            .eq("sender_id", alice.id);
           return data?.length ?? 0;
         },
         { timeout: 10000 },
@@ -45,9 +45,8 @@ test.describe("DM text messages", () => {
 
     const { data: messages } = await adminClient
       .from("chat_messages")
-      .select("content, sender_id")
-      .eq("group_id", dm.id)
-      .eq("content", "Hi Bob, all good?");
+      .select("sender_id")
+      .eq("group_id", dm.id);
 
     expect(messages).toHaveLength(1);
     expect(messages![0].sender_id).toBe(alice.id);

@@ -55,6 +55,7 @@ describe("RoomShare native sharing", () => {
             displayName: "Bia",
             avatarUrl: null,
             isGuest: true,
+            erased: false,
             removed: false,
           },
         ]}

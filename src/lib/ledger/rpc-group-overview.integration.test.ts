@@ -1,191 +1,141 @@
-import { beforeAll, describe, expect, it } from "vitest";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import { describe, expect, it } from "vitest";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import {
   authenticateAs,
-  createExpense,
-  createGroupWithMembers,
+  createE2eeActor,
   createTestUsers,
-  equalSplitPayload,
   expectRpcError,
   type TestUser,
 } from "@/test/integration-helpers";
+import { importAeadKey } from "@/lib/e2ee/aead";
+import { fromBase64Url, toPgBytea } from "@/lib/e2ee/bytes";
+import { openGroupProfile, sealGroupProfile, type GroupProfileV1 } from "@/lib/e2ee/group-profile";
+import { openInviteKeyring } from "@/lib/e2ee/invite-keyring";
+import { readFixtureBootstrap, readFixtureMetadata } from "@/test/chat-fixture";
+import { groupSpendingOf } from "@/lib/ledger/facts/fold";
+import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
+import { prepareActorClaim } from "@/test/e2ee-actor-claim";
+import { createKeyedGroup, expenseFact, lunchExpense, splitExpense } from "@/test/e2ee-actor-fixtures";
 
-interface RpcError {
-  message: string;
+async function epochOneKey(user: TestUser, groupId: string): Promise<CryptoKey> {
+  const { sealed, linkKey } = await (await createE2eeActor(user)).sealLinkKeyring(groupId);
+  const epochs = await openInviteKeyring(groupId, fromBase64Url(linkKey), sealed);
+  const epochOne = epochs.find(({ epoch }) => epoch === 1);
+  if (epochOne === undefined) throw new Error(`user ${user.id} cannot open epoch 1 of ${groupId}`);
+  return importAeadKey(epochOne.key);
 }
 
-async function rpc<T>(
-  client: SupabaseClient,
-  functionName: string,
-  args: Record<string, unknown>,
-): Promise<T> {
-  const { data, error } = (await client.rpc(functionName as never, args as never)) as {
-    data: T | null;
-    error: RpcError | null;
-  };
-  if (error) throw new Error(`${functionName} failed: ${error.message}`);
-  return data as T;
-}
-
-interface GroupOverview {
-  avatar: { kind: string };
-  spending: {
-    totalCents: number;
-    participants: Array<{
-      kind: "user" | "guest";
-      participantId: string;
-      shareCents: number;
-      user?: { id: string; name: string };
-      displayName?: string;
-    }>;
-  } | null;
-}
-
-interface GroupOverviewResponse {
-  snapshot: { group: { id: string; kind: string } };
-  overview: GroupOverview;
-}
-
-describe.skipIf(!isIntegrationTestReady)("group overview reads", () => {
-  let alice: TestUser;
-  let bob: TestUser;
-  let carol: TestUser;
-  let outsider: TestUser;
-  let aliceClient: SupabaseClient;
-  let carolClient: SupabaseClient;
-  let outsiderClient: SupabaseClient;
-
-  beforeAll(async () => {
-    [alice, bob, carol, outsider] = await createTestUsers(4);
-    aliceClient = authenticateAs(alice);
-    carolClient = authenticateAs(carol);
-    outsiderClient = authenticateAs(outsider);
-  });
-
-  it("returns current totals and accepted members with zero shares", async () => {
-    const groupId = await createGroupWithMembers(alice, [bob, carol], "Overview totals");
-    await createExpense(alice, {
-      groupId,
-      totalCents: 6000,
-      payload: equalSplitPayload([alice.id, bob.id], 6000),
-    });
-
-    const result = await rpc<GroupOverviewResponse>(aliceClient, "get_group_overview", {
-      p_group_id: groupId,
-    });
-
-    expect(result.overview.spending).toMatchObject({ totalCents: 6000 });
-    expect(result.overview.spending?.participants).toEqual(
+describe.skipIf(!isIntegrationTestReady)("encrypted group overview reads", () => {
+  it("sums each accepted member's share and leaves invited members out", async () => {
+    const [alice, bob, carol, dani] = await createTestUsers(4);
+    const groupId = await createKeyedGroup({ owner: alice, accepted: [bob, carol], invited: [dani] });
+    const [aliceActor, bobActor, carolActor] = await Promise.all([
+      createE2eeActor(alice),
+      createE2eeActor(bob),
+      createE2eeActor(carol),
+    ]);
+    const expense = lunchExpense(groupId, [alice.id, bob.id]);
+    await aliceActor.createExpense(expense);
+    const state = await aliceActor.sync(groupId);
+    const overview = groupSpendingOf(state);
+    expect(overview.totalCents).toBe(1600);
+    expect(overview.participants).toHaveLength(3);
+    expect(overview.participants).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ kind: "user", participantId: alice.id, shareCents: 3000 }),
-        expect.objectContaining({ kind: "user", participantId: bob.id, shareCents: 3000 }),
-        expect.objectContaining({ kind: "user", participantId: carol.id, shareCents: 0 }),
+        { kind: "user", participantId: alice.id, shareCents: 800 },
+        { kind: "user", participantId: bob.id, shareCents: 800 },
+        { kind: "user", participantId: carol.id, shareCents: 0 },
       ]),
     );
+    expect(state.members.get(dani.id)).toBe("invited");
+    await expectActorsAgree([aliceActor, bobActor, carolActor], groupId, [expenseFact(expense)]);
   });
 
-  it("uses the current expense version and reattributes claimed guests", async () => {
-    const groupId = await createGroupWithMembers(alice, [bob], "Overview claims");
-    const created = await createExpense(alice, {
+  it("reattributes a guest claimed after an edit to the claimer's share", async () => {
+    const [alice, bob, carol] = await createTestUsers(3);
+    const groupId = await createKeyedGroup({ owner: alice, accepted: [bob, carol] });
+    const [aliceActor, bobActor, carolActor] = await Promise.all([
+      createE2eeActor(alice),
+      createE2eeActor(bob),
+      createE2eeActor(carol),
+    ]);
+    const guestId = crypto.randomUUID();
+    const expense = splitExpense(
+      groupId, [alice.id, bob.id, { guestId, displayName: "Convidada" }], [3000, 3000, 3000],
+    );
+    const created = await aliceActor.createExpense(expense);
+    const edited = await aliceActor.editExpense({
       groupId,
-      totalCents: 9000,
+      expenseId: expense.expenseId,
+      expectedVersionNo: created.versionNo,
+      header: { ...expense.header, totalCents: 6000 },
       payload: {
-        items: [],
-        participants: [
-          { kind: "user", userId: alice.id },
-          { kind: "user", userId: bob.id },
-          { kind: "guest", guestId: null, displayName: "Convidado" },
-        ],
-        shares: [3000, 3000, 3000],
-        payers: [{ participantIndex: 0, amountCents: 9000 }],
-        itemAssignments: null,
+        ...expense.payload,
+        shares: [2000, 2000, 2000],
+        payers: [{ participantIndex: 0, amountCents: 6000 }],
       },
     });
-    const expense = await rpc<{
-      current: { payload: { participants: Array<{ kind: string; guestId?: string | null }> } };
-    }>(aliceClient, "get_expense", { p_expense_id: created.expenseId });
-    const guest = expense.current.payload.participants.find((participant) => participant.kind === "guest");
-    if (!guest?.guestId) throw new Error("fixture did not materialize a guest");
-
-    const token = await rpc<{ token: string }>(aliceClient, "create_guest_claim_token", {
-      p_guest_id: guest.guestId,
-    });
-    await rpc(carolClient, "claim_guest", { p_token: token.token });
-
-    const result = await rpc<GroupOverviewResponse>(aliceClient, "get_group_overview", {
-      p_group_id: groupId,
-    });
-    expect(result.overview.spending?.totalCents).toBe(9000);
-    expect(result.overview.spending?.participants).toEqual(
+    const preview = { displayName: "Convidada", expenseTitle: "Almoço", shareCents: 2000 };
+    const credential = await (
+      await prepareActorClaim(aliceActor, { groupId, guestId, versionNo: edited.versionNo, epoch: 1, preview })
+    ).send();
+    await carolActor.claimGuest(credential);
+    const overview = groupSpendingOf(await carolActor.sync(groupId));
+    expect(overview.totalCents).toBe(6000);
+    expect(overview.participants).toHaveLength(3);
+    expect(overview.participants).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ kind: "user", participantId: carol.id, shareCents: 3000 }),
+        { kind: "user", participantId: alice.id, shareCents: 2000 },
+        { kind: "user", participantId: bob.id, shareCents: 2000 },
+        { kind: "user", participantId: carol.id, shareCents: 2000 },
       ]),
     );
-    expect(result.overview.spending?.participants).not.toEqual(
-      expect.arrayContaining([expect.objectContaining({ kind: "guest", participantId: guest.guestId })]),
-    );
+    await expectActorsAgree([aliceActor, bobActor, carolActor], groupId);
   });
 
-  it("redacts spending for invited members and rejects outsiders", async () => {
-    const groupId = await createGroupWithMembers(alice, [bob], "Overview access");
-    const inviteResponse = await aliceClient.rpc("invite_member" as never, {
-      p_group_id: groupId,
-      p_user_id: carol.id,
-    } as never);
-    expect(inviteResponse.error).toBeNull();
+  it("rejects a non-member's encrypted ledger read", async () => {
+    const [alice, bob, outsider] = await createTestUsers(3);
+    const groupId = await createKeyedGroup({ owner: alice, accepted: [bob] });
+    expect(
+      await expectRpcError(authenticateAs(outsider).rpc("get_ledger_since", { p_group_id: groupId, p_after_seq: 0 })),
+    ).toBe("not_a_member");
+  });
 
-    const invited = await rpc<GroupOverviewResponse>(carolClient, "get_group_overview", {
-      p_group_id: groupId,
+  it("returns the same sealed profile to accepted and invited viewers and opens its emoji avatar for accepted members", async () => {
+    const [alice, bob, dani] = await createTestUsers(3);
+    const groupId = await createKeyedGroup({ owner: alice, accepted: [bob], invited: [dani], name: "Avatar" });
+    const key = await epochOneKey(alice, groupId);
+    const profile: GroupProfileV1 = { v: 1, name: "Avatar", avatar: { kind: "emoji", emoji: "🍕" } };
+    const ct = await sealGroupProfile({ groupId, epoch: 1, revision: 2, key, value: profile });
+    const { error } = await authenticateAs(alice).rpc("set_group_avatar", {
+      p_group_id: groupId, p_expected_profile_revision: 1, p_profile_epoch: 1, p_profile_ct: toPgBytea(ct),
     });
-    expect(invited.overview.spending).toBeNull();
-    expect(invited.overview.avatar).toEqual({ kind: "initials" });
+    expect(error).toBeNull();
 
-    await expectRpcError(
-      Promise.resolve(outsiderClient.rpc("get_group_overview" as never, { p_group_id: groupId } as never)),
-    ).then((code) => expect(code).toBe("not_a_member"));
-  });
+    const accepted = await readFixtureMetadata(authenticateAs(bob), groupId);
+    expect(accepted.profile).toEqual({ epoch: 1, revision: 2, ct: toPgBytea(ct) });
+    const bobKey = await epochOneKey(bob, groupId);
+    await expect(openGroupProfile({ groupId, epoch: 1, revision: 2, key: bobKey, ct })).resolves.toEqual(profile);
 
-  it("keeps legacy group reads on their snapshot wire shape", async () => {
-    const groupId = await createGroupWithMembers(alice, [bob], "Overview compatibility");
-    const legacy = await rpc<Record<string, unknown>>(aliceClient, "get_group", {
-      p_group_id: groupId,
+    const invited = await readFixtureMetadata(authenticateAs(dani), groupId);
+    expect(invited).toMatchObject({
+      profile: { epoch: 1, revision: 2, ct: toPgBytea(ct) },
+      lastEventId: 0,
+      lastMessage: null,
+      unreadCount: 0,
+      lastActivityAt: null,
+      formerMembers: [],
     });
-
-    expect(Object.keys(legacy).sort()).toEqual(
-      [
-        "balances",
-        "dmCounterparty",
-        "expenseCount",
-        "group",
-        "guests",
-        "lastActivityAt",
-        "lastEventId",
-        "lastMessage",
-        "members",
-        "pairwiseEdges",
-        "recentExpenses",
-        "settlements",
-        "unreadCount",
-      ].sort(),
-    );
-    expect((legacy.group as Record<string, unknown>).id).toBe(groupId);
+    expect(invited.members.map(({ userId }) => userId).sort()).toEqual([alice.id, dani.id].sort());
   });
 
-  it("includes the same overview wrapper in bootstrap reads", async () => {
-    const groupId = await createGroupWithMembers(alice, [bob], "Overview bootstrap");
-    const bootstrap = await rpc<{ groups: Array<{ snapshot: { group: { id: string } }; overview: GroupOverview }> }>(
-      aliceClient,
-      "bootstrap_overview",
-      {},
-    );
-    const group = bootstrap.groups.find((entry) => entry.snapshot.group.id === groupId);
-    expect(group?.overview.spending?.totalCents).toBe(0);
-    expect(group?.overview.spending?.participants).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ kind: "user", participantId: alice.id, shareCents: 0 }),
-        expect.objectContaining({ kind: "user", participantId: bob.id, shareCents: 0 }),
-      ]),
-    );
+  it("bootstraps each keyed group only for its owner, accepted and invited members", async () => {
+    const [alice, bob, dani, outsider] = await createTestUsers(4);
+    const groupId = await createKeyedGroup({ owner: alice, accepted: [bob], invited: [dani], name: "Escopo" });
+    const scoped = await Promise.all([alice, bob, dani, outsider].map(async (user) => {
+      const boot = await readFixtureBootstrap(authenticateAs(user));
+      return boot.groups.map(({ group }) => group.id);
+    }));
+    expect(scoped).toEqual([[groupId], [groupId], [groupId], []]);
   });
 });

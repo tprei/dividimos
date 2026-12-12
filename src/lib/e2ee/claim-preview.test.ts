@@ -1,0 +1,86 @@
+import { describe, expect, it } from "vitest";
+import { aeadSeal, generateSymmetricKeyBytes, importAeadKey } from "./aead";
+import { claimPreviewAad, encodeGuestClaimPreview, openGuestClaimPreview, sealGuestClaimPreview, type GuestClaimPreview } from "./claim-preview";
+import { fromUtf8, utf8 } from "./bytes";
+import { E2eeError } from "./errors";
+
+const SCOPE = { groupId: "33333333-3333-4333-8333-333333333333", guestId: "55555555-5555-4555-8555-555555555555", versionNo: 2 };
+const PREVIEW: GuestClaimPreview = { v: 2, displayName: "Convidada", expenseTitle: "Almoço", shareCents: 800, groupName: "Praia" };
+
+describe("guest claim preview", () => {
+  it("round-trips the exact preview under the link key and its scope", async () => {
+    const linkKey = generateSymmetricKeyBytes();
+
+    const opened = await openGuestClaimPreview({ linkKey, scope: SCOPE, sealed: await sealGuestClaimPreview({ linkKey, scope: SCOPE, preview: PREVIEW }) });
+
+    expect(opened).toEqual(PREVIEW);
+  });
+
+  it("accepts the ledger's trimmed code-point bounds and keeps the exact strings", async () => {
+    const linkKey = generateSymmetricKeyBytes();
+    const preview = { ...PREVIEW, displayName: ` ${"🍕".repeat(80)} `, expenseTitle: `Jantar ${"🍕".repeat(153)}`, groupName: ` ${"🍕".repeat(80)} ` };
+
+    const sealed = await sealGuestClaimPreview({ linkKey, scope: SCOPE, preview });
+
+    await expect(openGuestClaimPreview({ linkKey, scope: SCOPE, sealed })).resolves.toEqual(preview);
+  });
+
+  it("refuses another key, a flipped byte, or another scope", async () => {
+    const linkKey = generateSymmetricKeyBytes();
+    const sealed = await sealGuestClaimPreview({ linkKey, scope: SCOPE, preview: PREVIEW });
+    const flipped = sealed.slice();
+    flipped[flipped.length - 1] ^= 0x01;
+
+    await expect(openGuestClaimPreview({ linkKey: generateSymmetricKeyBytes(), scope: SCOPE, sealed }))
+      .rejects.toMatchObject({ code: "decrypt_failed" });
+    await expect(openGuestClaimPreview({ linkKey, scope: SCOPE, sealed: flipped }))
+      .rejects.toMatchObject({ code: "decrypt_failed" });
+    await expect(openGuestClaimPreview({ linkKey, scope: { ...SCOPE, versionNo: 3 }, sealed }))
+      .rejects.toMatchObject({ code: "decrypt_failed" });
+    await expect(openGuestClaimPreview({
+      linkKey,
+      scope: { ...SCOPE, guestId: "66666666-6666-4666-8666-666666666666" },
+      sealed,
+    })).rejects.toMatchObject({ code: "decrypt_failed" });
+  });
+  it("accepts only the canonical five keys in order", async () => {
+    const raw = generateSymmetricKeyBytes();
+    const key = await importAeadKey(raw);
+    const variants = [
+      JSON.stringify({ displayName: "Convidada", v: 2, expenseTitle: "Almoço", shareCents: 800, groupName: "Praia" }),
+      JSON.stringify({ v: 2, displayName: "Convidada", expenseTitle: "Almoço", shareCents: 800 }),
+      JSON.stringify({ v: 2, displayName: "Convidada", expenseTitle: "Almoço", shareCents: 800, groupName: "Praia", extra: null }),
+      JSON.stringify(["Convidada", "Almoço", 800, "Praia"]),
+      JSON.stringify({ v: 1, displayName: "Convidada", expenseTitle: "Almoço", shareCents: 800, groupName: "Praia" }),
+      "não sou json",
+    ];
+    for (const variant of variants) {
+      const sealed = await aeadSeal(key, utf8(variant), claimPreviewAad(SCOPE));
+      await expect(openGuestClaimPreview({ linkKey: raw, scope: SCOPE, sealed })).rejects.toBeInstanceOf(E2eeError);
+    }
+  });
+
+  it("refuses unknown schema versions and out-of-bounds values", () => {
+    const bad: GuestClaimPreview[] = [
+      { ...PREVIEW, displayName: "   " },
+      { ...PREVIEW, displayName: "🍕".repeat(81) },
+      { ...PREVIEW, expenseTitle: "" },
+      { ...PREVIEW, expenseTitle: "🍕".repeat(161) },
+      { ...PREVIEW, shareCents: -1 },
+      { ...PREVIEW, shareCents: 100_000_000 },
+      { ...PREVIEW, shareCents: 800.5 },
+      { ...PREVIEW, groupName: "   " },
+      { ...PREVIEW, groupName: "🍕".repeat(81) },
+    ];
+    for (const preview of bad) {
+      expect(() => encodeGuestClaimPreview(preview)).toThrow(E2eeError);
+    }
+  });
+
+  it("re-encodes a decoded preview to the same bytes", () => {
+    const bytes = encodeGuestClaimPreview(PREVIEW);
+
+    expect(fromUtf8(bytes)).toBe('{"v":2,"displayName":"Convidada","expenseTitle":"Almoço","shareCents":800,"groupName":"Praia"}');
+    expect(encodeGuestClaimPreview(JSON.parse(fromUtf8(bytes)))).toEqual(bytes);
+  });
+});

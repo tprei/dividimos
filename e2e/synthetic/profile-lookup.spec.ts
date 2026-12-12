@@ -1,10 +1,9 @@
 import { test, expect } from "../fixtures";
 
-// The profile lookup surface is the rate-limited /api/users/lookup route.
-// Direct RPC access is denied for browser roles since
-// 20260913010070_profile_lookup_service_role, so the browser path must keep
-// working end to end: search by exact handle finds the onboarded profile and
-// an unknown handle reports not found without leaking anything.
+// Profile lookup is route-only: browser roles cannot call the lookup RPC directly,
+// so the browser path must keep working end to end. Search by exact handle must find
+// the onboarded profile through the rate-limited /api/users/lookup route, and an
+// unknown handle must report not found without leaking anything.
 test.describe("Profile lookup", () => {
   test("searching by exact handle finds the profile through the route", async ({
     page,
@@ -16,21 +15,19 @@ test.describe("Profile lookup", () => {
 
     const response = await page.request.get(`/api/users/lookup?handle=${alice.handle}`);
     expect(response.status()).toBe(200);
-    const body = (await response.json()) as {
-      profile: {
-        id: string;
-        handle: string;
-        name: string;
-        avatarUrl: string | null;
-        isBot: boolean;
-      };
-    };
+    const body = (await response.json()) as { profile: Record<string, unknown> };
     expect(body.profile).toEqual({
       id: alice.id,
       handle: alice.handle,
       name: "Alice Lookup",
       avatarUrl: null,
       isBot: false,
+      key: {
+        generation: 1,
+        identityPublicKey: expect.stringMatching(/^\\x[0-9a-f]{64}$/),
+        encryptionPublicKey: expect.stringMatching(/^\\x[0-9a-f]{64}$/),
+        endorsement: null,
+      },
     });
   });
 

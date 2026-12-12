@@ -5,6 +5,7 @@ import { voidSettlement } from "@/lib/sync/mutations";
 import { loadActivity } from "@/lib/sync/refresh";
 import { useAppStore } from "@/stores/app-store";
 import type { GroupEvent, GroupSnapshot, Me, Settlement, UserProfile } from "@/types/ledger";
+import type * as LedgerWriteIntent from "@/lib/sync/ledger-write-intent";
 
 vi.mock("@/lib/sync/refresh", () => ({
   loadActivity: vi.fn().mockResolvedValue(undefined),
@@ -16,6 +17,15 @@ vi.mock("@/lib/sync/mutations", () => ({
     groupId: "group-dm",
     ledgerVersion: 2,
     eventId: 99,
+  }),
+}));
+
+vi.mock("@/lib/sync/ledger-write-intent", async (importOriginal) => ({
+  ...(await importOriginal<typeof LedgerWriteIntent>()),
+  newVoidIntent: ({ groupId, settlementId }: { groupId: string; settlementId: string }) => ({
+    kind: "void_settlement",
+    groupId,
+    targetId: settlementId,
   }),
 }));
 
@@ -37,8 +47,6 @@ const me: Me = {
   avatarUrl: null,
   isBot: false,
   email: "me@example.com",
-  pixKeyType: "email",
-  pixKeyHint: "me@example.com",
   onboarded: true,
   notificationPreferences: {
     expenses: true,
@@ -74,6 +82,7 @@ const groupNormal: GroupSnapshot = {
     dmUserB: null,
     createdAt: "2026-09-01T00:00:00Z",
   },
+  dmState: "normal",
   dmCounterparty: null,
   members: [
     {
@@ -105,6 +114,7 @@ const groupNormal: GroupSnapshot = {
   pairwiseEdges: [],
   archivedAt: null,
   formerMembers: [],
+  formerGuests: [],
   financialHistorySharedAt: null,
 };
 
@@ -119,6 +129,7 @@ const groupDm: GroupSnapshot = {
     dmUserB: bob.id,
     createdAt: "2026-09-01T00:00:00Z",
   },
+  dmState: "normal",
   dmCounterparty: bob,
   members: [
     {
@@ -150,6 +161,7 @@ const groupDm: GroupSnapshot = {
   pairwiseEdges: [],
   archivedAt: null,
   formerMembers: [],
+  formerGuests: [],
   financialHistorySharedAt: null,
 };
 
@@ -191,7 +203,8 @@ const recordedSettlementEvent: GroupEvent = {
   subjectUserId: "user-bob",
   payload: {
     amountCents: 3500,
-    fromUserId: "user-bob",
+    fromKind: "user",
+    fromId: "user-bob",
     toUserId: "me-id",
   },
   createdAt: "2026-09-06T13:00:00Z",
@@ -203,7 +216,8 @@ const activeSettlement: Settlement = {
   id: "sett-789",
   operationId: "op-789",
   groupId: "group-dm",
-  fromUserId: bob.id,
+  fromKind: "user",
+  fromId: bob.id,
   toUserId: me.id,
   amountCents: 3500,
   status: "confirmed",
@@ -340,6 +354,25 @@ describe("ActivityContent", () => {
     expect(useAppStore.getState().activityViewedAt[me.id]).toBeDefined();
   });
 
+  it("records the view at the newest activity the feed shows, not a displayed-archived group's", () => {
+    const archived: GroupSnapshot = {
+      ...groupNormal,
+      group: { ...groupNormal.group, id: "group-archived", name: "Arquivado" },
+      members: [{ ...groupNormal.members[0], groupId: "group-archived" }],
+      archivedAt: "2026-09-05T00:00:00Z",
+      lastActivityAt: "2026-09-08T12:00:00Z",
+    };
+    useAppStore.setState({
+      activityViewedAt: {},
+      groups: { "group-1": groupNormal, "group-dm": groupDm, "group-archived": archived },
+      ledgerRead: { "group-archived": { kind: "ready", lastSeq: 1 } },
+    });
+
+    render(<ActivityContent />);
+
+    expect(useAppStore.getState().activityViewedAt[me.id]).toBe("2026-09-06T12:00:00Z");
+  });
+
   it("calls loadActivity(oldestId) when 'Carregar mais' is clicked", async () => {
     render(<ActivityContent />);
     const loadMoreButton = screen.getByRole("button", { name: "Carregar mais" });
@@ -401,7 +434,11 @@ describe("ActivityContent", () => {
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Desfazer" }));
 
     await waitFor(() => {
-      expect(voidSettlement).toHaveBeenCalledWith("group-dm", "sett-789");
+      expect(voidSettlement).toHaveBeenCalledWith({
+        kind: "void_settlement",
+        groupId: "group-dm",
+        targetId: "sett-789",
+      });
     });
     expect(toastMocks.success).toHaveBeenCalledWith("Pagamento desfeito");
   });
@@ -420,7 +457,11 @@ describe("ActivityContent", () => {
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Desfazer" }));
 
     await waitFor(() => {
-      expect(voidSettlement).toHaveBeenCalledWith("group-dm", "sett-789");
+      expect(voidSettlement).toHaveBeenCalledWith({
+        kind: "void_settlement",
+        groupId: "group-dm",
+        targetId: "sett-789",
+      });
     });
     await waitFor(() => {
       expect(toastMocks.error).toHaveBeenCalled();
@@ -465,7 +506,7 @@ describe("ActivityContent", () => {
       id: 105,
       settlementId: "sett-999",
       actor: bob,
-      payload: { amountCents: 4200, fromUserId: bob.id, toUserId: alice.id },
+      payload: { amountCents: 4200, fromKind: "user", fromId: bob.id, toUserId: alice.id },
     };
     useAppStore.setState({
       activity: {
@@ -491,7 +532,7 @@ describe("ActivityContent", () => {
     fireEvent.click(screen.getByTestId("activity-view-settlement"));
 
     await waitFor(() => {
-      expect(refreshSettlement).toHaveBeenCalledWith("sett-789");
+      expect(refreshSettlement).toHaveBeenCalledWith("sett-789", "group-dm");
     });
     expect(screen.getByTestId("settlement-detail-popover")).toBeInTheDocument();
   });
@@ -525,5 +566,52 @@ describe("ActivityContent", () => {
 
     expect(container.querySelectorAll(".animate-pulse, [class*='shimmer']").length).toBeGreaterThan(0);
     expect(screen.queryByText("Nenhuma atividade ainda")).not.toBeInTheDocument();
+  });
+
+  function seedGuestPayment(toUserId: string) {
+    const settlement: Settlement = {
+      ...activeSettlement,
+      fromKind: "guest",
+      fromId: "guest-ana",
+      toUserId,
+    };
+    const event: GroupEvent = {
+      ...recordedSettlementEvent,
+      subjectUserId: null,
+      payload: { amountCents: 3500, fromKind: "guest", fromId: "guest-ana", toUserId },
+    };
+    useAppStore.setState({
+      groups: {
+        "group-1": groupNormal,
+        "group-dm": {
+          ...groupDm,
+          formerGuests: [{ id: "guest-ana", displayName: "Ana Convidada", expenseId: "exp-guest" }],
+          settlements: [settlement],
+        },
+      },
+      activity: { ...useAppStore.getState().activity, items: [event] },
+    });
+  }
+
+  it("renders a guest payer's name in the activity sentence", () => {
+    seedGuestPayment(me.id);
+
+    render(<ActivityContent />);
+
+    expect(screen.getByText(/Ana Convidada pagou.*35,00 pra você/)).toBeInTheDocument();
+  });
+
+  it("offers Desfazer on a guest-origin settlement only to its creditor", () => {
+    seedGuestPayment(me.id);
+    const { unmount } = render(<ActivityContent />);
+
+    expect(screen.getByTestId("activity-undo-settlement")).toBeInTheDocument();
+    unmount();
+
+    seedGuestPayment(alice.id);
+    render(<ActivityContent />);
+
+    expect(screen.queryByTestId("activity-undo-settlement")).not.toBeInTheDocument();
+    expect(screen.getByTestId("activity-view-settlement")).toBeInTheDocument();
   });
 });

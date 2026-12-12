@@ -90,7 +90,7 @@ stateDiagram-v2
 
 ### Liquidação
 
-- **QR Code Pix.** BR Code EMV com Copia e Cola, gerado no servidor com a chave de quem recebe. Dá pra pagar só uma parte.
+- **QR Code Pix.** BR Code EMV com Copia e Cola, montado no aparelho de quem paga com a chave que o cofre abriu. Dá pra pagar só uma parte.
 - **Poucas transferências.** **Quem paga quem** cruza o maior devedor com o maior credor até zerar o grupo, com no máximo uma transferência a menos que o número de pessoas com saldo.
 - **Registrar pagamento.** Quem pagou ou quem recebeu registra, e o saldo atualiza na hora. Errou? **Desfazer** no feed, no chat ou no detalhe do pagamento.
 - **Lembrar.** Um toque manda um push pra quem te deve. Um lembrete por pessoa a cada 24h no grupo, e só se a dívida com você existir.
@@ -101,8 +101,11 @@ stateDiagram-v2
 - **Confirmação mútua.** Convide por `@handle`. A pessoa já pode entrar nas contas, mas só vê saldos e conversa do grupo depois de aceitar. Um grupo novo sai com no máximo 50 convites de uma vez.
 - **Só quem tem perfil.** Só dá pra convidar, chamar ou colocar numa sala quem já completou o perfil. Quem entra numa sala antes disso entra como convidado.
 - **Recusar não apaga conta.** Recusar um convite não apaga as contas dos outros: a sua parte vira um convidado com o seu nome e quem pagou pode editar ou mandar o link de claim. Se você aparece como quem pagou, a conta é anulada.
-- **Link e QR de convite.** Um link ativo por grupo, com validade e limite de usos opcionais. No Android, o link abre direto no app. Dá pra disparar o convite no WhatsApp pra vários contatos de uma vez.
+- **Link e QR de convite.** Um link ativo por grupo, com validade e limite de usos opcionais. No Android, o link abre direto no app. Um link sem chave ainda dá pra disparar no WhatsApp pra vários contatos de uma vez.
 - **Convidados sem conta.** Coloque alguém na conta só pelo nome. Um link ou QR de claim guarda a parte até a pessoa criar conta, e aí o saldo passa pra ela.
+- **Pagamento de convidado.** Se um convidado ainda não vinculado te pagou fora do app, registre em **Recebi do convidado**, nos saldos do grupo ou no início. O registro não movimenta dinheiro. Saldos congelados de ex-convidados continuam visíveis, sem ação de pagamento.
+- **Entrar por um link com chave.** A chave sai da barra de endereço assim que o link abre. Se for preciso entrar, ela espera na mesma aba por até 30 minutos, só para voltar ao mesmo convite uma vez. Se trocar de conta ou o retorno falhar, reabra o link original.
+- **Link com chave no WhatsApp.** Quando o link de convite ou de claim leva uma chave depois do `#`, a mensagem não passa pelo `wa.me` e não dá pra disparar em lote. No app do iPhone, o Dividimos tenta abrir o WhatsApp com a mensagem pronta. No navegador do celular, abre o compartilhamento do sistema. No app Android e no computador, copia a mensagem e pede pra abrir o WhatsApp sem texto, pra você colar.
 - **Leitor de convite.** **Entrar em sala** abre um leitor que reconhece QR de sala, de grupo, de perfil e de convidado.
 - **Página do grupo.** Avatar com emoji ou foto, **Gastos do grupo** com o total e a parte de cada um, e as abas **Saldos**, **Contas** e **Membros**.
 - **Sair e remover.** Só sai do grupo quem está com saldo zerado. O criador remove membros, e quem foi removido não volta sozinho por link.
@@ -143,39 +146,43 @@ stateDiagram-v2
 
 ### Segurança
 
-- **Chave Pix cifrada.** AES-256-GCM em repouso, decifrada só no servidor. O cliente só vê a chave mascarada. É o `complete_onboarding` que garante o formato `iv:tag:ciphertext` em base64 (até 256 caracteres) e a dica mascarada em até 80. As inscrições de push e o token de revogação do Entrar com Apple também ficam cifrados; o token Apple só serve pra revogar a autorização na exclusão da conta.
-- **Pix só pra quem tem a receber.** `/api/pix/generate` só usa a chave de outra pessoa se ela for credora de quem pede numa transferência do grupo, e até o valor devido. As recusas de autorização voltam todas com o mesmo 403, pra ninguém descobrir quem tem chave ou quem deve a quem.
+- **Servidor passivo.** O servidor guarda, ordena e entrega bytes cifrados; ele não abre dinheiro, nomes de grupo, fotos, conversas, salas, cobranças rápidas nem chaves Pix. Ele ainda vê quem está em qual grupo, quando cada coisa acontece, o tipo de evento e o tamanho de cada cifra (que dá uma ideia do tamanho do texto ou do número de dígitos de um valor). O modelo supõe um servidor que segue o protocolo; um aparelho com as chaves da conta é confiável.
+- **Chave Pix no cofre do aparelho.** A chave vive no aparelho e só sai dele como cifra: o cofre sela pra sua conta (`users.pix_ct`, aberta só pela sua chave de conta) e pra cada grupo na época vigente (`group_member_pix`). O servidor guarda os bytes, nunca a chave, e a versão mascarada que aparece na tela é derivada no aparelho. No servidor, AES-256-GCM fica pros segredos dele mesmo: inscrições de push e o token de revogação do Entrar com Apple (que só serve pra revogar a autorização na exclusão da conta).
+- **Chave de grupo só na época certa.** A cópia da chave Pix de cada membro fica selada na época atual do keyring do grupo; o servidor só entrega o cifrado a quem é membro aceito, e a rotação de época invalida as cópias antigas. Compartilhar a chave com o grupo é decisão do próprio aparelho (`put_group_pix`), e o QR de pagamento sai no aparelho de quem paga, com o valor exato da transferência.
 - **Acesso só via RPC.** RLS habilitado em todas as tabelas, sem políticas e sem grants para `anon`/`authenticated`. O navegador só chama funções `SECURITY DEFINER`, que checam membership (ou o token da sala, pra quem entrou sem conta). Só as rotas do servidor usam a service role.
 - **Sem enumeração.** Usuários são encontrados só por `@handle` exato, por uma rota do servidor com rate limit. Alguns @ oficiais (suporte, admin, dividimos...), parecidos com eles (pix1, the_admin...) e nomes com esses termos no meio não estão disponíveis: tentar usar um deles no perfil devolve "Esse @ já está em uso.", e quem já tem um desses continua com ele. O @ automático de quem entra vem do nome, não do e-mail; se o nome já estiver em uso, entra um sufixo aleatório.
 - **Bloqueio sem exposição.** Uma ação que o bloqueio recusa falha com o mesmo erro genérico das outras recusas, sem revelar a direção do bloqueio; erros de estado (já é membro, sem dívida) continuam aparecendo como sempre. A lista de bloqueados só é legível pelo próprio autor do bloqueio; os mensageiros internos de contato e de elegibilidade de push não podem ser chamados pelo navegador.
 - **Tokens guardados como hash.** Os tokens de claim, de entrada na sala e de membro da sala ficam no banco só como SHA-256. Claim e entrada valem 7 dias; o de membro vale 30 dias e renova com o uso.
-- **Rate limit que falha fechado.** Contadores no Postgres limitam IA, Pix, push e busca por usuário. Se o limitador cai, a rota responde 503 em vez de liberar.
+- **Rate limit que falha fechado.** Contadores no Postgres limitam IA, push, denúncias, credencial Apple e busca por usuário. Se o limitador cai, a rota responde 503 em vez de liberar.
+- **Limite por pessoa nas trocas de chave.** Quando a ação exige uma nova chave de grupo, cada pessoa pode sair de grupos ou remover participantes até 12 vezes em 24 horas. Recusar convites ou descartá-los ao bloquear alguém tem um limite separado de 12. Bloquear continua funcionando depois do limite; o convite que ficou pendente não pode ser aceito enquanto houver bloqueio.
 - **Conta excluída não volta.** Depois que a exclusão da conta grava o marcador, qualquer RPC comum dessa identidade falha com `account_deleted`, o registro de push não recria inscrição para o perfil apagado — nem disputando com a própria exclusão em transação — e uma conta apagada não registra credencial Apple nova.
 - **Textos legais junto com o código.** A Política de Privacidade fica em `src/app/privacy/page.tsx` (`/privacy`), os Termos de Uso em `src/app/terms/page.tsx` (`/terms`) e as instruções públicas de exclusão em `/excluir-conta`. Mudou o que sai do aparelho, um provedor, uma permissão, o consentimento, a retenção ou a exclusão de dados? Atualize esses textos e a declaração Data safety do Google Play no mesmo PR. O aviso de aceite no login fica em `src/app/auth/auth-panel.tsx`.
 
 ## Como o saldo fecha
 
-O banco guarda os fatos financeiros e um saldo por participante. Nunca transferências prontas.
+O banco guarda os fatos financeiros cifrados e assinados — nunca saldos. Cada aparelho confere as assinaturas e dobra os fatos na própria projeção.
 
 ```mermaid
 flowchart LR
-    subgraph fatos[Fatos]
-        ev["expense_versions<br/>uma linha por edição"]
-        st["settlements<br/>pagamentos registrados"]
+    subgraph fatos[Fatos cifrados no banco]
+        ev["ledger_expense_versions<br/>money_ct e content_ct assinados"]
+        st["ledger_settlements<br/>pagamentos e voids assinados"]
+        mf["ledger_membership_facts<br/>entrou, aceitou, saiu"]
     end
-    rc{{"recompute_group_balances<br/>mesma transação do RPC"}}
-    gb[("group_balances<br/>saldo por participante")]
-    gt{{"group_transfers<br/>na leitura, nunca guardado"}}
-    pix["Transferências Pix"]
-    ev --> rc
-    st --> rc
-    rc --> gb --> gt --> pix
+    dev{{"Aparelho de quem lê<br/>confere assinatura e cadeia,<br/>dobra em src/lib/ledger/facts"}}
+    proj[("Projeção por espectador<br/>saldos e transferências")]
+    pix["QR Pix montado no aparelho"]
+    ev --> dev
+    st --> dev
+    mf --> dev
+    dev --> proj --> pix
 ```
 
-- **Fatos.** `expense_versions` (uma linha por edição, com o `payload` completo e um `change_summary`) e `settlements` (pagamentos registrados). Nada mais é fato financeiro.
-- **Projeção.** `group_balances` tem uma linha por `(grupo, tipo, participante)` com o `net_cents` assinado: positivo recebe, negativo deve. Saldo zero não vira linha. Convidados sem conta entram com `kind = 'guest'` e carregam saldo até alguém reivindicar.
-- **A projeção nunca é escrita à mão.** Todo RPC que mexe no dinheiro (criar, editar, excluir ou restaurar conta, registrar ou desfazer pagamento, claim de convidado, recusar convite com contas no meio) chama `recompute_group_balances(group)` na mesma transação e refaz os saldos a partir dos fatos. Ou o fato e a projeção entram juntos, ou nada entra.
-- **Transferências saem na leitura.** `group_transfers(group)` em SQL e `transfersFromBalances` em TypeScript rodam o mesmo pareamento guloso de dois ponteiros sobre os saldos, com teste de paridade em 200 ledgers aleatórios.
+- **Fatos.** `ledger_expense_versions` (uma linha por edição: `money_ct` com o dinheiro, `content_ct` com itens e partes, `room_bill_ct` com a conta da sala quando houver, assinatura do autor e cadeia de hashes) e `ledger_settlements` (pagamento e anulação, cada um assinado). `ledger_membership_facts` e `ledger_guests` completam o quadro: entrada, aceite e saída viram fato, e convidado carrega saldo até o claim. Nada mais é fato financeiro — e nada disso abre no servidor: ele confere dono, época, sequência e tamanho dos bytes, nunca valores.
+- **Projeção no aparelho.** Não existe tabela de saldo. Cada aparelho busca a página de fatos (`get_ledger_since`), confere assinatura e cadeia, e dobra tudo em `src/lib/ledger/facts/fold.ts` numa projeção por espectador: saldos em centavos exatos, rede de dívidas, histórico. Quem saiu continua no dobramento, com a dívida congelada de quando saiu.
+- **Transferências saem na leitura, no aparelho.** `transfersFromBalances` em TypeScript (`src/lib/ledger/transfers.ts`) roda o pareamento guloso de dois ponteiros sobre os saldos dobrados, com propriedades e suites de integração próprias.
+- **Conteúdo sob demanda.** Os detalhes de conta vêm de páginas de conteúdo (`get_expense_contents`) que o aparelho guarda em cache por versão e decifra só quando você abre. Quem ainda não tem a chave da época — entrou agora, sessão restaurada num aparelho novo — vê a conta travada (metadata e bytes em cache) até as wraps do grupo ou o backup da conta chegarem.
+- **Chaves e recuperação.** A chave da conta mora no aparelho; as wraps pra outros aparelhos e as cópias do grupo ficam no keyring (`keyring_wraps`), com provas de época verificáveis (`get_group_keyring_state`). Aparelho novo recupera a chave por aprovação de outro aparelho (`device_approval_requests`) ou pelo backup cifrado da conta (`account_key_backups`); uma rotação de época invalida wraps e cópias Pix antigas.
 
 #### Exemplo
 
@@ -206,7 +213,7 @@ graph LR
     E[Eva] -->|R$ 60| B
 ```
 
-**8 dívidas cruzadas viram 4 Pix.** Cada transferência abre um QR Code com o valor certo, e todas saem dos saldos na hora da leitura.
+**8 dívidas cruzadas viram 4 Pix.** Cada transferência abre um QR Code com o valor certo, montado no aparelho de quem paga a partir dos saldos dobrados.
 
 ## Arquitetura
 
@@ -215,18 +222,18 @@ flowchart TB
     telas["Telas<br/>React"] -->|ações| sync["src/lib/sync<br/>bootstrap, refresh, mutations"]
     telas -.->|lê| store[("Store local<br/>Zustand + IndexedDB")]
     sync -->|grava| store
-    sync -->|fetch| api["Vercel: rotas de API<br/>Pix, IA, push, avatar, busca por handle"]
+    sync -->|fetch| api["Vercel: rotas de API<br/>IA, push, avatar, busca por handle"]
     sync -->|"rpc()"| rpc["Supabase: RPCs SECURITY DEFINER<br/>checam membership"]
     sync -.->|assina tópicos privados| rt["Supabase Realtime<br/>group: user: assignment:"]
-    api -->|service role| pg[("Postgres<br/>fatos, group_balances, group_events")]
+    api -->|service role| pg[("Postgres<br/>fatos cifrados, keyrings, group_events")]
     rpc --> pg
     pg -->|realtime.send| rt
     api --> ext["Gemini, Web Push e FCM"]
 ```
 
-- **Local-first.** Telas leem o store (`src/stores/app-store.ts`) e nunca chamam o Supabase. Toda a rede mora em `src/lib/sync/`: um snapshot no login (`bootstrap_overview`), mutations otimistas que desfazem por entrada se o RPC falhar, e `refreshGroup` pra reconciliar.
-- **O banco decide.** Validação, membership, dinheiro e concorrência (`expected_version_no`, `stale_version`) ficam nos RPCs. As rotas de API do Next.js existem só pro que precisa de segredo: chave Pix, Gemini, push, avatar e busca por `@handle`.
-- **O banco avisa.** Os RPCs (e um trigger em `expenses`, pras salas) chamam `realtime.send` em tópicos privados. Nenhuma tabela está na publicação do Realtime. A autorização do tópico é checada na entrada do socket, não a cada evento: depois de remover um membro, o socket antigo pode continuar conectado. Por isso os tópicos do grupo não levam mensagens nem resumos de salas; os RPCs enviam esses dados só aos tópicos individuais dos membros aceitos no momento da escrita.
+- **Local-first.** Telas leem o store (`src/stores/app-store.ts`) e nunca chamam o Supabase. Toda a rede mora em `src/lib/sync/`: um snapshot no login (`bootstrap_ledger`), mutations otimistas que desfazem por entrada se o RPC falhar, e `refreshGroup` pra reconciliar.
+- **O banco decide.** Membership, posse, época, sequência e concorrência (`expected_version_no`, `stale_version`) ficam nos RPCs, que guardam os bytes cifrados como vieram: valores e conteúdo só abrem no aparelho. As rotas de API do Next.js existem só pro que precisa de segredo: Gemini, push, avatar e busca por `@handle`.
+- **O banco avisa.** Os RPCs chamam `realtime.send` em tópicos privados. Nenhuma tabela está na publicação do Realtime. A autorização do tópico é checada na entrada do socket, não a cada evento: depois de remover um membro, o socket antigo pode continuar conectado. Por isso os tópicos do grupo não levam mensagens nem resumos de salas; os RPCs enviam esses dados só aos tópicos individuais dos membros aceitos no momento da escrita.
 
 | Tópico | Eventos | Quem escuta e o que faz |
 |--------|---------|-------------------------|
@@ -236,11 +243,11 @@ flowchart TB
 
 - **Notificações.** Todo RPC financeiro ou de membros grava uma linha em `group_events`. Ela alimenta o feed, os cards do chat e o push: o cliente que agiu manda o id pra `/api/notify`, que reivindica a linha uma vez (`notified_at`) e dispara Web Push (VAPID) e FCM respeitando as categorias de cada pessoa. Convite de conversa entra no mesmo caminho: `getOrCreateDm` manda o `member_invited` da DM nova pra `/api/notify`, e o convidado recebe `quer conversar com você` (categoria Grupos).
 - **IA.** `/api/receipt/ocr`, `/api/voice/parse` e `/api/chat/parse` chamam Gemini 2.5 Flash-Lite com saída em JSON Schema. O texto do usuário entra delimitado como dado, e o resultado passa pelos mesmos decoders de dinheiro do resto do app antes de virar rascunho.
-- **Ícones dos itens.** Na mesma chamada do cupom, o Gemini escolhe pra cada item uma das chaves conhecidas de `ITEM_ICON_HINTS` em `src/lib/item-icons.ts` (cerveja, pizza, coxinha...). O banco não fecha a lista: aceita qualquer chave no formato `^[a-z][a-z0-9_]{0,31}$` e a guarda sem alterar, e o cliente só mostra imagem pras chaves que conhece, deixando as outras em branco. Por isso adicionar um ícone é incluir a chave e a dica em `ITEM_ICON_HINTS` e o arquivo `public/item-icons/<chave>.svg`, sem migration. O `icon` é opcional no item do `payload` e em `assignment_room_items`; item sem chave também fica sem ícone.
+- **Ícones dos itens.** Na mesma chamada do cupom, o Gemini escolhe pra cada item uma das chaves conhecidas de `ITEM_ICON_HINTS` em `src/lib/item-icons.ts` (cerveja, pizza, coxinha...). O ícone fica dentro do conteúdo selado, então o banco não vê a chave. O cliente valida o formato `^[a-z][a-z0-9_]{0,31}$` ao ler e só mostra imagem pras chaves que conhece, deixando as outras em branco. Por isso adicionar um ícone é incluir a chave e a dica em `ITEM_ICON_HINTS` e o arquivo `public/item-icons/<chave>.svg`, sem migration. O `icon` é opcional em cada item; item sem chave também fica sem ícone.
 
 ## Modelo de dados
 
-São 20 tabelas no schema `public`, todas com RLS e sem acesso direto. Os diagramas mostram as colunas que importam pra entender o domínio. O schema completo está em `supabase/migrations/` e os tipos gerados em `src/types/database.ts`.
+São 33 tabelas no schema `public`, todas com RLS e sem acesso direto. Os diagramas mostram as colunas que importam pra entender o domínio. O schema completo está em `supabase/migrations/` e os tipos gerados em `src/types/database.ts`.
 
 #### Pessoas, grupos e convites
 
@@ -256,9 +263,7 @@ erDiagram
     users {
         uuid id PK "auth.users"
         text handle UK "exato, sem busca"
-        pix_key_type pix_key_type
-        text pix_key_encrypted "AES-256-GCM"
-        text pix_key_hint "mascarada"
+        bytea pix_ct "cofre Pix selado"
         bool is_bot
     }
     groups {
@@ -267,7 +272,8 @@ erDiagram
         uuid creator_id FK
         uuid dm_user_a FK "só em DM"
         uuid dm_user_b FK "só em DM"
-        text avatar_emoji "ou avatar_photo_id"
+        bytea profile_ct "nome e avatar, selados"
+        bytea profile_photo_ct "foto, selada"
     }
     group_members {
         uuid group_id PK, FK
@@ -289,58 +295,127 @@ erDiagram
     }
 ```
 
-#### Núcleo financeiro
+#### Chaves, épocas e cofre Pix
 
 ```mermaid
 erDiagram
-    groups ||--o{ expenses : "contém"
-    expenses ||--|{ expense_versions : "versões"
-    expenses ||--o{ guests : "convidados"
-    groups ||--o{ settlements : "pagamentos"
-    groups ||--o{ group_balances : "projeção"
+    users ||--o{ account_keys : "gerações de chave"
+    users ||--o{ account_devices : "aparelhos"
+    users ||--o{ account_key_backups : "backups cifrados"
+    users ||--o{ device_approval_requests : "aprovação de aparelho novo"
+    groups ||--o{ group_epochs : "épocas"
+    group_epochs ||--o{ keyring_wraps : "chave da época selada por membro"
+    group_epochs ||--o{ group_member_pix : "cópia Pix da época"
+
+    account_keys {
+        uuid user_id PK, FK
+        int generation PK
+        bytea identity_public_key "32 bytes"
+        bytea encryption_public_key "32 bytes"
+        bytea endorsement "64 bytes"
+        timestamptz superseded_at "nulo na geração ativa"
+    }
+    group_epochs {
+        uuid group_id PK, FK
+        int epoch PK
+        int creator_generation "geração de quem criou"
+        bytea commitment "prova da época"
+        bytea signature "prova da época"
+    }
+    keyring_wraps {
+        uuid group_id PK, FK
+        int epoch PK
+        uuid recipient_id PK, FK
+        int recipient_generation PK
+        bytea sealed "chave da época pra chave do membro"
+    }
+    group_member_pix {
+        uuid group_id PK, FK
+        uuid user_id PK, FK
+        int epoch PK "época da cópia"
+        bytea ct "chave Pix cifrada"
+    }
+    device_approval_requests {
+        uuid id PK
+        uuid user_id FK
+        text device_label
+        bytea sealed_bundle "chave selada na aprovação"
+    }
+    account_key_backups {
+        uuid id PK
+        uuid user_id FK
+        int generation FK
+        bytea sealed_bundle "backup da chave de conta"
+    }
+```
+
+#### Dinheiro: fatos cifrados
+
+```mermaid
+erDiagram
+    groups ||--o{ ledger_expenses : "contém"
+    ledger_expenses ||--|{ ledger_expense_versions : "versões"
+    ledger_expenses ||--o{ ledger_guests : "convidados"
+    groups ||--o{ ledger_settlements : "pagamentos"
+    groups ||--o{ ledger_membership_facts : "entrada e saída"
 
     groups {
         uuid id PK
         group_kind kind "group ou dm"
-        bigint ledger_version "sobe a cada recompute"
+        integer current_epoch "época do keyring"
+        bigint ledger_version "sobe a cada fato"
     }
-    expenses {
+    ledger_expenses {
         uuid id PK
+        uuid client_id UK "idempotência; o id da sala"
         uuid group_id FK
-        uuid client_id UK "idempotência"
+        uuid creator_id FK
         expense_status status "active ou deleted"
-        int current_version_no FK
+        int current_version_no
+        bytea receipt_digest "hash do cupom, sem o texto"
     }
-    expense_versions {
+    ledger_expense_versions {
         uuid expense_id PK, FK
         int version_no PK
-        expense_type expense_type "itemized ou single_amount"
-        int total_cents "1 a 99_999_999"
-        int service_fee_bps "0 a 10_000"
-        jsonb payload "itens, partes, pagadores"
-        jsonb change_summary "nulo na v1"
+        bigint seq UK "ordem do fato no grupo"
+        uuid author_id FK
+        int epoch "época que cifrou"
+        expense_status lifecycle
+        uuid[] participant_user_ids "1 a 50"
+        bytea money_ct "valores cifrados"
+        bytea content_ct "itens e partes cifrados"
+        bytea room_bill_ct "conta da sala cifrada (se houver)"
+        bytea signature "64 bytes, do aparelho do autor"
+        bytea prev_hash "cadeia de versões"
     }
-    guests {
-        uuid id PK
-        uuid expense_id FK
-        text display_name
-        uuid claimed_by FK "nulo até o claim"
-    }
-    settlements {
+    ledger_guests {
         uuid id PK
         uuid group_id FK
-        uuid from_user_id FK
-        uuid to_user_id FK
-        int amount_cents
-        settlement_status status "confirmed ou voided"
+        uuid created_in_expense_id FK
+        uuid claimed_by FK "nulo até o claim"
+        bigint claimed_seq
     }
-    group_balances {
+    ledger_settlements {
+        uuid id PK
+        uuid operation_id UK "idempotência"
+        uuid group_id FK
+        bigint seq
+        participant_kind from_kind "user ou guest"
+        uuid from_id
+        uuid to_user_id FK
+        bytea money_ct "valor cifrado"
+        bytea signature
+        bigint void_seq "anulação assinada"
+    }
+    ledger_membership_facts {
         uuid group_id PK, FK
-        participant_kind kind PK "user ou guest"
-        uuid participant_id PK "user ou guest"
-        bigint net_cents "nunca zero"
+        bigint seq PK
+        uuid user_id FK
+        text change "invited, accepted, departed"
     }
 ```
+
+Nada de saldo no banco: a projeção — saldos, dívidas, transferências — nasce no aparelho, dobrando esses fatos. O servidor confere dono, época, sequência, participantes e tamanhos; valores só existem dentro de `money_ct`, `content_ct` e `room_bill_ct`.
 
 #### Conversas, eventos e push
 
@@ -366,7 +441,7 @@ erDiagram
         uuid group_id FK
         uuid sender_id FK
         uuid client_id UK "idempotência"
-        text content "até 2000"
+        bytea ct "texto selado, até 2000"
     }
     conversation_reads {
         uuid user_id PK, FK
@@ -383,7 +458,8 @@ erDiagram
     vendor_charges {
         uuid id PK
         uuid user_id FK
-        int amount_cents
+        bytea ct "cobrança cifrada no aparelho"
+        int account_generation FK
         text status "pending, received, cancelled"
     }
 ```
@@ -397,7 +473,7 @@ erDiagram
     assignment_rooms ||--|{ assignment_room_participants : "pessoas"
     assignment_room_items ||--o{ assignment_room_claims : "marcado por"
     assignment_room_participants ||--o{ assignment_room_claims : "marca"
-    assignment_rooms |o--o| expenses : "vira"
+    assignment_rooms |o--o| ledger_expenses : "vira"
 
     assignment_rooms {
         uuid id PK "vira o client_id da conta"
@@ -405,24 +481,22 @@ erDiagram
         text status "open, closed, finalized, cancelled"
         bigint revision "concorrência otimista"
         jsonb group_target "grupo existente ou novo"
-        jsonb header "título, data, taxas"
-        uuid expense_id FK "preenchido ao registrar"
+        bytea header_ct "título, data e taxas, selados"
+        uuid ledger_expense_id FK "preenchido ao registrar"
     }
     assignment_room_items {
         uuid room_id PK, FK
         uuid id PK
         int ordinal UK
-        text description
         int quantity_milliunits
-        int total_price_cents
-        text icon "chave livre validada pelo formato; nulo se não classificado"
+        bytea draft_ct "descrição, preços e ícone, selados"
     }
     assignment_room_participants {
         uuid room_id PK, FK
         uuid id PK
         int ordinal "0 é o host"
         uuid user_id FK "nulo para quem entrou sem conta"
-        text display_name
+        bytea person_ct "nome e avatar, selados"
         timestamptz removed_at
     }
     assignment_room_claims {
@@ -435,67 +509,76 @@ erDiagram
 
 | Contexto | Tabela | Papel |
 |----------|--------|-------|
-| Pessoas | `users` | Perfil, `@handle`, chave Pix cifrada e mascarada, preferências de notificação, `is_bot` |
+| Pessoas | `users` | Perfil, `@handle`, cofre Pix cifrado (`pix_ct`), preferências de notificação, `is_bot` |
+| | `account_keys` | Chave pública da conta por geração, com endosso do aparelho |
+| | `account_devices` | Aparelhos registrados, com revogação |
+| | `account_key_backups` | Backup cifrado da chave de conta, um por credencial |
+| | `device_approval_requests` | Aparelho novo pede a chave a outro aparelho |
 | | `push_subscriptions` | Um dispositivo por linha (`web` ou `fcm`), inscrição cifrada |
-| Grupos | `groups` | Grupos e DMs, avatar (emoji ou foto), `ledger_version` |
+| Grupos | `groups` | Grupos e DMs; nome e avatar selados em `profile_ct`, foto selada em `profile_photo_ct`, `current_epoch`, `ledger_version` |
 | | `group_members` | Convite e aceite (`invited`, `accepted`) |
 | | `group_member_exclusions` | Quem foi removido e não volta sozinho |
-| | `group_invite_links` | Link de convite: um ativo por grupo, validade e limite de usos |
-| Dinheiro | `expenses` | Identidade da conta, status, versão atual, chave de acesso do cupom contra duplicata |
-| | `expense_versions` | **Fato.** Uma linha por edição, com total, taxas e `payload` |
-| | `settlements` | **Fato.** Pagamentos registrados, `confirmed` ou `voided` |
-| | `group_balances` | **Projeção.** Saldo líquido por participante, refeito a cada RPC financeiro |
-| | `guests` | Convidados sem conta de uma conta, até o claim |
-| Sala de itens | `assignment_rooms` | Sala, status, alvo do grupo e revisão |
+| | `group_invite_links` | Link de convite com o keyring da época selado: um ativo por grupo, validade e limite de usos |
+| | `group_epochs` | Épocas do keyring, cada uma com prova assinada |
+| | `keyring_wraps` | Chave da época selada pra chave de cada membro |
+| | `keyring_discards` | Wraps descartadas de propósito numa rotação |
+| | `group_member_pix` | Cópia da chave Pix selada na época do grupo |
+| Dinheiro | `ledger_expenses` | Identidade da conta, status, versão atual, `receipt_digest` contra duplicata |
+| | `ledger_expense_versions` | **Fato.** Uma linha por edição, assinada: `money_ct`, `content_ct` e, em sala, `room_bill_ct` |
+| | `ledger_settlements` | **Fato.** Pagamentos e anulações, cada um assinado |
+| | `ledger_guests` | Convidados sem conta, até o claim |
+| | `ledger_membership_facts` | **Fato.** Entrou, aceitou ou saiu — congela a dívida de quem saiu no dobramento |
+| Sala de itens | `assignment_rooms` | Sala, status, alvo do grupo e revisão — rascunho fora do envelope financeiro |
 | | `assignment_room_items` | Linhas do cupom, imutáveis depois de criadas |
 | | `assignment_room_participants` | Quem está na sala, com ou sem conta |
 | | `assignment_room_claims` | Quanto de cada item cada pessoa marcou |
-| Conversas e eventos | `chat_messages` | Mensagens de grupo e DM |
+| Conversas e eventos | `chat_messages` | Mensagens de grupo e DM — fora do envelope financeiro |
 | | `conversation_reads` | Até onde cada pessoa leu |
 | | `group_events` | Feed, cards do chat e fila de push |
 | Avulsos | `vendor_charges` | Cobrar rápido, fora do ledger de grupo |
 | | `rate_limit_counters` | Janelas fixas por bucket e usuário |
 | Denúncias | `reports` | Evidência de abuso só para service role, com dedupe por autor e resolução do operador |
 
-Além das tabelas, a view `current_expense_participants` explode a versão atual de cada conta ativa em uma linha por participante; é dela que o recompute tira os saldos. O schema `guest_credentials` guarda os hashes dos tokens de claim e de sala, e o tópico de Realtime de cada sala. O bucket privado `group-avatars` guarda as fotos de grupo, com até 1 MB.
+Além das tabelas, o schema `guest_credentials` guarda os hashes dos tokens de claim de convidado (`ledger_claim_tokens`) e os tokens de sala (`assignment_room_access` e `assignment_room_members`), que também escolhem o tópico de Realtime de cada sala.
 
 ## RPCs
 
-Toda leitura e escrita do app passa por uma função Postgres chamada via `supabase.rpc()`. A migration inicial revoga `EXECUTE` de `public`, `anon` e `authenticated` em todas as funções, e cada RPC ganha seu `GRANT` explícito. São 59 funções pra `authenticated`, 8 abertas também pra `anon` (salas de itens e prévias de convite e de claim), 15 só pra `service_role` (chamadas pelas rotas de API e pela moderação) e o resto são helpers internos e triggers, sem grant nenhum.
+Toda leitura e escrita do app passa por uma função Postgres chamada via `supabase.rpc()`. A migration inicial revoga `EXECUTE` de `public`, `anon` e `authenticated` em todas as funções, e cada RPC ganha seu `GRANT` explícito. O navegador chama só funções `SECURITY DEFINER` que checam membership (ou a credencial da sala, pra quem entrou sem conta); um conjunto menor fica só pra `service_role`, chamado pelas rotas de API e pela moderação; o resto são helpers internos e triggers, sem grant nenhum.
 
-Todo RPC que mexe no ledger (contas e liquidações) segue a mesma ordem, na mesma transação:
+Todo append financeiro (conta e liquidação) segue a mesma ordem, na mesma transação:
 
 ```mermaid
 flowchart LR
     a["current_user_id()<br/>sessão do Supabase Auth"] --> c["lock_group<br/>FOR UPDATE no grupo"]
-    c --> b["assert_member<br/>checa membership"]
-    b --> d["valida e grava o fato<br/>expense_versions, settlements"]
-    d --> e["recompute_group_balances<br/>sobe ledger_version"]
-    e --> f["emit_event<br/>linha em group_events"]
+    c --> b["assert_member<br/>checa membership e época"]
+    b --> d["grava o fato assinado<br/>ledger_expense_versions, ledger_settlements"]
+    d --> e["sequencia o fato no grupo<br/>sobe ledger_version"]
+    e --> f["emit_ledger_event<br/>linha em group_events"]
     f --> g["realtime.send<br/>tópico do grupo"]
 ```
 
 - **`SECURITY DEFINER` com `search_path = public`.** A função roda como dona das tabelas, então a checagem de membership dentro dela é a única porta. RLS está ligado sem nenhuma policy.
-- **Idempotência.** `create_expense`, `create_expense_with_group` e `send_message` recebem um `p_client_id`, e `record_settlement` um `p_operation_id`. Repetir a chamada devolve o que já foi gravado em vez de duplicar, o que torna seguro o retry do cliente offline.
-- **Concorrência otimista.** `edit_expense` recebe `p_expected_version_no`; as mutations da sala recebem `p_expected_revision`. Se alguém gravou antes, o RPC falha com `stale_version` e o cliente refaz a leitura.
+- **Idempotência.** O primeiro append de uma conta carrega um `p_client_id` (o id da sala, quando vem de sala) e cada pagamento um `p_operation_id`. Repetir a chamada devolve o que já foi gravado em vez de duplicar, o que torna seguro o retry do cliente offline.
+- **Concorrência otimista.** Todo append de versão recebe `p_expected_version_no`; as mutations da sala recebem `p_expected_revision`. Se alguém gravou antes, o RPC falha com `stale_version` e o cliente refaz a leitura.
 - **Erros com código.** Toda falha é `RAISE EXCEPTION` com `ERRCODE = 'P0001'` e uma mensagem estável (`not_a_member`, `stale_version`, `outstanding_balance`, `duplicate_receipt`, `room_closed`...). `codeFromMessage` em `src/lib/sync/errors.ts` converte a mensagem num `LedgerErrorCode` tipado.
 - **Respostas decodificadas.** No cliente, `rpc(name, args, decode)` em `src/lib/sync/client.ts` tipa nome e argumentos pelos tipos gerados (`src/types/database.ts`) e passa o JSON de volta por um decoder antes de chegar no store. Resposta fora do formato vira `invalid_wire`.
 
 | Contexto | RPCs | Quem chama |
 |----------|------|------------|
-| Leitura | `bootstrap_overview`, `get_group_overview`, `get_group_expenses`, `get_expense_context`, `get_settlement`, `get_my_expenses`, `get_activity`, `get_conversation`, `get_conversation_v2`, `get_vendor_charges`, `get_shared_spending` | `src/lib/sync/bootstrap.ts` e `refresh.ts` |
+| Leitura | `bootstrap_ledger`, `get_ledger_since`, `get_group_ledger_metadata`, `get_ledger_activity`, `get_ledger_conversation`, `get_ledger_expense_context`, `get_ledger_settlement_group`, `get_expense_contents`, `get_expense_content_versions`, `get_my_expense_contents`, `get_vendor_charges` | `src/lib/sync/bootstrap.ts`, `ledger-read.ts`, `encrypted-ledger-refresh.ts` e os leitores `ledger-group-metadata.ts`, `ledger-events.ts`, `ledger-expense-read.ts`, `ledger-settlement-read.ts`, `sealed-chat-read.ts` |
 | | `get_my_profile` | `src/lib/auth.ts` |
-| Contas | `create_expense`, `create_expense_with_group`, `edit_expense`, `delete_expense`, `restore_expense` | `src/lib/sync/mutations.ts` |
-| Liquidação | `record_settlement`, `void_settlement`, `send_nudge` | `mutations-group.ts` |
-| Grupos e convites | `create_group`, `invite_member`, `accept_invitation`, `decline_invitation`, `remove_member`, `leave_group`, `delete_group`, `create_invite_link`, `deactivate_invite_link`, `preview_invite_link`, `join_via_link`, `get_or_create_dm` | `mutations-group.ts`, `/join/[token]` |
-| Convidados | `create_guest_claim_token`, `revoke_guest_claim_token`, `resolve_guest_claim_token`, `claim_guest` | `mutations-group.ts`, `/claim` |
-| Perfil | `complete_onboarding`, `update_profile` | `src/app/auth/onboard/actions.ts`, `mutations-group.ts` |
-| Conversas | `send_message`, `mark_read` | `mutations.ts` |
+| Contas | `append_expense_version` (versão nova, edição, exclusão e restauração) e `append_room_expense_version` (versão ligada a sala) | `src/lib/sync/ledger-write.ts` |
+| Liquidação | `append_settlement`, `append_settlement_void`, `send_nudge` | `ledger-settlement-write.ts`, `mutations-group.ts` |
+| Grupos e convites | `create_group`, `get_or_create_dm`, `invite_member`, `accept_invitation`, `decline_invitation`, `remove_member`, `leave_group`, `delete_group`, `archive_group`, `unarchive_group`, `create_invite_link`, `deactivate_invite_link`, `preview_invite_link`, `join_via_link` | `mutations-group.ts`, `/join/[token]` |
+| Convidados | `issue_ledger_guest_claim`, `revoke_ledger_guest_claim`, `resolve_ledger_guest_claim`, `redeem_ledger_guest_claim` | `mutations-group.ts`, `/claim` |
+| Chaves e cofre | `complete_onboarding`, `register_account_keys`, `store_keyring_wraps`, `upload_self_wraps`, `discard_my_wraps`, `rotate_group_epoch`, `get_my_keyring_state`, `get_group_keyring_state`, `put_my_pix`, `get_my_pix`, `put_group_pix`, `get_group_pix`, `store_account_key_backup`, `list_account_key_backups`, `delete_account_key_backup`, `register_device`, `list_my_devices`, `revoke_device` e as aprovações de aparelho | o onboarding, `src/lib/sync/account-backups.ts`, `pix-vault-sync.ts`, `device-approval.ts` e as chaves em `keys.ts`, `key-session.ts`, `key-directory.ts`, `keyring.ts`, `keyring-rotation.ts`, `keyring-invite.ts` |
+| Perfil | `update_profile`, `set_group_avatar` (perfil selado do grupo) | `mutations-group.ts`, `sealed-group-profile.ts` |
+| Conversas | `send_message`, `mark_read` | `sealed-chat-send.ts`, `mutations.ts` |
 | Cobrar rápido | `record_vendor_charge`, `confirm_vendor_charge`, `cancel_vendor_charge` | `mutations-group.ts` |
-| Sala de itens | `create_assignment_room`, `list_open_assignment_rooms`, `list_my_open_assignment_rooms`, `enter_group_assignment_room`, `announce_assignment_room`, `get_assignment_room`, `join_assignment_room`, `refresh_assignment_room_member`, `set_assignment_room_claim`, `remove_assignment_room_participant`, `rotate_assignment_room_join`, `claim_assignment_room_guest`, `close_assignment_room`, `cancel_assignment_room`, `finalize_assignment_room`, `get_assignment_room_completion` | `src/lib/sync/assignment-rooms.ts`; `list_my_open_assignment_rooms` em `refresh.ts` e `bootstrap.ts` |
-| Só servidor | `lookup_user_by_handle`, `set_group_avatar`, `claim_push_subscription`, `increment_rate_limit`, `cleanup_expired_rate_limit_counters`, `report_content`, `mark_report_notified`, `resolve_report`, `erase_chat_message` | Rotas de API com service role; `erase_chat_message` também é a operação compartilhada de moderação que apaga o texto de uma mensagem denunciada |
+| Sala de itens | `create_assignment_room`, `join_assignment_room`, `enter_group_assignment_room`, `list_open_assignment_rooms`, `list_my_open_assignment_rooms`, `list_hosted_assignment_rooms`, `announce_assignment_room`, `get_assignment_room`, `get_assignment_room_key`, `get_assignment_room_initial_bill`, `set_assignment_room_claim`, `refresh_assignment_room_member`, `remove_assignment_room_participant`, `rotate_assignment_room_join`, `close_assignment_room`, `cancel_assignment_room`, `finalize_assignment_room`, `get_assignment_room_ledger_completion`, `redeem_assignment_room_ledger_guest` | `src/lib/sync/assignment-rooms.ts` e `encrypted-assignment-rooms.ts`; listagens também em `refresh.ts` e `bootstrap.ts` |
+| Só servidor | `lookup_user_by_handle`, `claim_push_subscription`, `increment_rate_limit`, `cleanup_expired_rate_limit_counters`, `read_report_chat_binding`, `report_content`, `mark_report_notified`, `resolve_report`, `erase_chat_message`, `read_apple_credential_for_revocation` | Rotas de API com service role; `erase_chat_message` também é a operação compartilhada de moderação que apaga a mensagem denunciada |
 
-Os helpers internos também moram nas migrations: `recompute_group_balances` e `group_transfers` (a projeção e a minimização), `validate_expense_payload` (a mesma regra de dinheiro de `src/lib/expense-money.ts`), `effective_expense_payload`, os `ledger_*_json` que montam as respostas, e `broadcast_group`/`broadcast_user`/`broadcast_assignment_room` que chamam `realtime.send`. As rotas de API com service role leem algumas tabelas direto (`/api/pix/generate`, `/api/notify`), porque o service role ignora RLS; nenhum código de cliente faz isso.
+Os helpers internos também moram nas migrations: `next_ledger_seq` (ordem dos fatos), `assert_member`/`lock_group`, os `ledger_*_json` que montam as respostas e `broadcast_group`/`broadcast_user`/`broadcast_assignment_room` que chamam `realtime.send`. As rotas de API com service role leem algumas tabelas direto (`/api/notify`), porque o service role ignora RLS; nenhum código de cliente faz isso.
 
 ## Stack
 
@@ -520,7 +603,7 @@ src/
 ├── proxy.ts                    # Sessão Supabase, rotas públicas, /manutencao
 ├── app/                        # Rotas (Next.js App Router)
 │   ├── page.tsx                # Landing
-│   ├── auth/                   # Login Google, retorno do popup, onboarding (handle + chave Pix)
+│   ├── auth/                   # Login Google, retorno do popup, onboarding (handle + cofre Pix)
 │   ├── app/                    # Shell autenticado (pré-renderizado, servido cache-first pelo service worker)
 │   │   ├── page.tsx            # Início: saldo, ações rápidas, quem deve o quê
 │   │   ├── bill/new/           # Wizard de conta
@@ -532,7 +615,7 @@ src/
 │   │   ├── activity/           # Feed de atividade
 │   │   ├── search/             # Busca: grupos e contas no aparelho, pessoas por @handle
 │   │   ├── scan-invite/        # Leitor de QR: sala, grupo, perfil, convidado
-│   │   ├── profile/            # Perfil e chave Pix
+│   │   ├── profile/            # Perfil e cofre Pix
 │   │   └── settings/           # Tema, push, categorias, confirmações
 │   ├── room/[roomId]/          # Sala de itens (pública, entra por link)
 │   ├── claim/                  # Claim de convidado
@@ -541,14 +624,14 @@ src/
 │   ├── manutencao/             # Aviso quando app e banco estão em versões incompatíveis
 │   ├── privacy/  terms/        # Páginas legais
 │   └── api/
-│       ├── pix/generate/       # Copia e Cola com a chave de outra pessoa (só em dívida real)
-│       ├── pix/generate-self/  # Copia e Cola com a própria chave (Cobrar rápido)
+│       ├── account/delete/     # Exclusão de conta (service role)
+│       ├── auth/apple/         # Credencial Apple pra revogação na exclusão
 │       ├── receipt/ocr/        # Foto do cupom → itens (Gemini)
 │       ├── voice/parse/        # Fala transcrita → rascunho (Gemini)
 │       ├── chat/parse/         # Texto do chat → rascunho (Gemini)
 │       ├── notify/             # Claim de group_events + fan-out de push
 │       ├── push/               # subscribe, unsubscribe, status
-│       ├── groups/[groupId]/avatar/  # Emoji ou foto do grupo
+│       ├── reports/            # Denúncia com a mensagem aberta pelo aparelho
 │       ├── users/lookup/       # Busca exata por @handle
 │       └── dev/login/          # Login programático (só dev e test)
 ├── components/                 # UI por domínio (bill, assignment-room, settlement, chat, group, …) + ui/ (shadcn)
@@ -559,7 +642,7 @@ src/
 │   └── assignment-room-store.ts  # Salas abertas e conexão (não persiste)
 ├── lib/
 │   ├── sync/                   # Toda a rede: bootstrap, refresh, realtime, mutations, salas
-│   ├── ledger/                 # Decoders, saldos, transferências mínimas, suites de integração
+│   ├── ledger/                 # Decoders, fatos e fold, saldos e transferências, suites de integração
 │   ├── push/                   # Web Push, FCM, fan-out por dispositivo
 │   ├── capacitor/              # Pontes nativas: login, câmera, fala, contatos, deep link
 │   ├── supabase/               # Clientes browser/server/admin e sessão do proxy
@@ -568,8 +651,8 @@ src/
 │   ├── receipt-ocr.ts          # Parser de cupom (voice- e chat-expense-parser.ts seguem o mesmo molde)
 │   ├── llm-prompt-safety.ts    # Texto do usuário tratado como dado
 │   ├── rate-limit.ts           # Buckets por usuário, falha fechado
-│   ├── crypto.ts               # AES-256-GCM (só servidor)
-│   ├── pix.ts                  # EMV BR Code + CRC16-CCITT
+│   ├── crypto.ts               # AES-256-GCM só servidor (Apple/push)
+│   ├── pix.ts                  # EMV BR Code + CRC16-CCITT (no aparelho)
 │   └── currency.ts             # BRL em centavos inteiros
 ├── hooks/                      # React hooks
 ├── types/                      # Tipos do domínio e do banco
@@ -593,22 +676,22 @@ agent-guidance/                 # Guias para agentes: migrations, TypeScript, st
 - `src/app/` é o App Router do Next.js 16. Fluxos principais: landing (`page.tsx`), auth (`auth/`), o shell autenticado (`app/`, pré-renderizado e servido cache-first pelo `public/sw.js`) e os destinos de link públicos `room/`, `claim/`, `join/`, `u/` e `excluir-conta/`.
 - **Landing em celulares.** A landing usa a rolagem do documento; só ela libera o viewport fixo do shell. Em telas menores que 760 px ou aparelhos sem hover ou com ponteiro grosso, o cenário fica estático, a mesa fica sem perspectiva 3D, o cabeçalho fica opaco e a troca de tema é direta. O cenário é o mesmo do `/auth` e do onboarding, então lá ele também fica parado nesses aparelhos. As animações decorativas contínuas e a digitação automática ficam só no desktop com hover, ponteiro fino e sem movimento reduzido. Os demos continuam respondendo ao toque; a simulação de voz atualiza o texto quando as palavras ou os segundos mudam, não a cada frame. Cenários fora da tela ou em uma aba oculta pausam as animações.
 - `src/proxy.ts` é o proxy do Next 16. Renova a sessão do Supabase via `src/lib/supabase/middleware.ts`, libera as rotas públicas, responde 503 quando a verificação de auth está fora do ar e manda quem está logado pra `/manutencao` quando o banco e o app estão em versões financeiramente incompatíveis.
-- `src/app/auth/` faz login com um ID token: redirect de página inteira pro Google na web (`popup/` é a página pra onde o Google volta), `@capgo/capacitor-social-login` com o Google no Android, e com a Apple e o Google no iOS. No iOS, a Apple e o Google recebem o SHA-256 de um nonce novo e o Supabase recebe o nonce cru; só um painel nativo abre por vez, e cancelar o painel não mostra erro. A Apple só manda o nome na primeira autorização: ele fica no `sessionStorage` (`src/lib/pending-sign-in-name.ts`) até o onboarding, que também começa com o nome vazio quando o nome automático é a parte aleatória de um e-mail "Ocultar meu e-mail". Em Ajustes, o app iOS conecta a Apple ou o Google à conta atual com `linkIdentity`, sempre a partir da sessão e do painel do provedor; o app nunca junta contas por nome ou e-mail. `page.tsx` lê o cookie `dividimos_intro_seen` pra decidir se abre na apresentação (`src/components/auth-intro/`) ou no login, e `auth-panel.tsx` é o cartão de login. `continue/` decide se precisa de onboarding, e `onboard/` coleta o handle e a chave Pix. Sem telefone, sem 2FA.
+- `src/app/auth/` faz login com um ID token: redirect de página inteira pro Google na web (`popup/` é a página pra onde o Google volta), `@capgo/capacitor-social-login` com o Google no Android, e com a Apple e o Google no iOS. No iOS, a Apple e o Google recebem o SHA-256 de um nonce novo e o Supabase recebe o nonce cru; só um painel nativo abre por vez, e cancelar o painel não mostra erro. A Apple só manda o nome na primeira autorização: ele fica no `sessionStorage` (`src/lib/pending-sign-in-name.ts`) até o onboarding, que também começa com o nome vazio quando o nome automático é a parte aleatória de um e-mail "Ocultar meu e-mail". Em Ajustes, o app iOS conecta a Apple ou o Google à conta atual com `linkIdentity`, sempre a partir da sessão e do painel do provedor; o app nunca junta contas por nome ou e-mail. `page.tsx` lê o cookie `dividimos_intro_seen` pra decidir se abre na apresentação (`src/components/auth-intro/`) ou no login, e `auth-panel.tsx` é o cartão de login. `continue/` decide se precisa de onboarding, e `onboard/` coleta o handle e sela o cofre Pix no aparelho. Sem telefone, sem 2FA.
 - **Botões de entrada.** `src/components/auth/` desenha Apple e Google com a mesma altura (48 px), raio, largura e borda inferior. A Apple exige o título a 43% da altura, então "Continuar com a Apple" fica em system-ui Medium a 20,64 px. O Google exige Google Sans Medium e o G oficial sem distorção; "Continuar com o Google" usa o modelo de 40 px do Google escalado por igual (16,8 px e G de 24 px). O `layout.tsx` registra a Google Sans sem preload, então o arquivo só baixa onde o botão aparece. As cores seguem as regras da [Apple](https://developer.apple.com/design/human-interface-guidelines/sign-in-with-apple) e do [Google](https://developers.google.com/identity/branding-guidelines).
-- `src/app/api/` guarda só o que precisa de segredo: chaves Pix (`pix/generate`, `pix/generate-self`), Gemini (`receipt/ocr`, `voice/parse`, `chat/parse`), push (`notify`, `push/*`), fotos de grupo (`groups/[groupId]/avatar`) e busca por handle (`users/lookup`), além do `dev/login`, que só existe em dev. As outras rotas checam a sessão, e a maioria aplica rate limit por usuário via `src/lib/rate-limit.ts`.
-- `src/stores/app-store.ts` é Zustand + `persist` sobre `src/lib/idb-storage.ts`. Guarda o snapshot do bootstrap, grupos, listas e detalhes de contas, pagamentos, atividade, cobranças e conversas. `app-selectors.ts` deriva transferências, dívidas e convites. As telas leem o store; nunca consultam o Supabase.
-- `src/lib/sync/` é todo o acesso à rede: `client` (chamada de RPC tipada e `LedgerError`), `bootstrap` (snapshot `bootstrap_overview`), `refresh` (`refreshGroup` e as outras leituras agrupadas), `realtime` (tópicos privados `group:` e `user:`), `auth` (listener de sessão), `mutations` (escritas otimistas de conta, pagamento e chat, com rollback por entrada e reconciliação via `refreshGroup`), `mutations-group` (grupos, convites, perfil, lembretes, claims de convidado, cobranças), `assignment-rooms` e `assignment-room-realtime` (salas e o tópico `assignment:`), mais transportes finos pra Pix, push, parsing com IA e avatar de grupo.
-- `src/lib/ledger/` tem a decodificação do que vem da rede (`decode*.ts`), os textos de atividade e chat (`describeEvent` em `event-copy.ts`), as linhas de dívida da UI (`debt-rows.ts`), a aplicação de deltas de saldo (`apply.ts`), as transferências (`transfers.ts`: `transfersFromBalances`) e a maior parte das suites `*.integration.test.ts` dos RPCs.
+- `src/app/api/` guarda só o que precisa de segredo: Gemini (`receipt/ocr`, `voice/parse`, `chat/parse`), push (`notify`, `push/*`), denúncias (`reports`), a credencial Apple da exclusão (`auth/apple/credential`) e busca por handle (`users/lookup`), além do `dev/login`, que só existe em dev. A foto do grupo não passa por rota: o aparelho sela e envia direto pelo RPC. As outras rotas checam a sessão, e a maioria aplica rate limit por usuário via `src/lib/rate-limit.ts`.
+- `src/stores/app-store.ts` é Zustand + `persist` sobre `src/lib/idb-storage.ts`. Guarda o snapshot do bootstrap, grupos, listas e detalhes de contas, pagamentos, atividade, cobranças e conversas; o que vai pro IndexedDB não leva dinheiro, texto de conversa, cobranças nem nome ou foto aberta de grupo. `app-selectors.ts` deriva transferências, dívidas e convites. As telas leem o store; nunca consultam o Supabase.
+- `src/lib/sync/` é todo o acesso à rede: `client` (chamada de RPC tipada e `LedgerError`), `bootstrap` (snapshot `bootstrap_ledger`), `ledger-read` (páginas de fatos e de conteúdo), `encrypted-ledger-refresh` (`refreshGroup` e a projeção do grupo) com os leitores `ledger-group-metadata`, `ledger-events`, `ledger-expense-read`, `ledger-settlement-read` e `ledger-conversation-read`, `realtime` (tópicos privados `group:` e `user:`), `auth` (listener de sessão), `ledger-write`, `ledger-settlement-write` e `mutations` (appends assinados e escritas otimistas de conta, pagamento e chat, com rollback por entrada e reconciliação via `refreshGroup`), as chaves (`keys`, `key-session`, `key-directory`, `keyring`, `keyring-rotation`, `keyring-invite`, `device-approval`), `mutations-group` (grupos, convites, perfil, lembretes, claims de convidado, cobranças), `sealed-group-profile` (nome e foto selados do grupo), `assignment-rooms`, `encrypted-assignment-rooms` e `assignment-room-realtime` (salas seladas e o tópico `assignment:`), mais transportes finos pro cofre Pix, backups de chave, push e parsing com IA.
+- `src/lib/ledger/` tem a decodificação do que vem da rede (`decode*.ts`), os fatos e o dobramento que vira projeção (`facts/`: envelope, validação, `foldGroupLedger`), os textos de atividade e chat (`describeEvent` em `event-copy.ts`), as linhas de dívida da UI (`debt-rows.ts`), as transferências (`transfers.ts`: `transfersFromBalances`) e a maior parte das suites `*.integration.test.ts` dos RPCs. O modelo de deltas de saldo usado nos testes fica em `src/test/oracle/`.
 - `src/lib/assignment-room-*.ts` é a matemática pura da sala: distribuição do dinheiro (`assignment-room-money.ts`), quantidades marcadas em ticks (`assignment-room-quantity.ts`), o QR de entrada (`assignment-room-qr.ts`) e a projeção da sala no cliente (`assignment-room-projection.ts`). `src/components/assignment-room/` desenha a tela de entrada, o quadro, os controles do anfitrião e a revisão.
 - `src/lib/receipt-ocr.ts`, `voice-expense-parser.ts` e `chat-expense-parser.ts` chamam o Gemini com JSON Schema. `llm-prompt-safety.ts` trata o texto do usuário como dado e remove caracteres invisíveis; `llm-errors.ts` troca as falhas do provedor por mensagens genéricas em PT-BR. `process-receipt-scan.ts` comprime a foto e confere o dinheiro antes da tela de revisão abrir.
 - `src/lib/push/` envia as notificações: `notify-user.ts` distribui por aparelho e limpa inscrições mortas, `web-push.ts` e `fcm.ts` são os dois canais, e `event-notification.ts` escolhe a categoria e o texto.
-- `src/lib/crypto.ts` é o AES-256-GCM só de servidor, pra chaves Pix e inscrições de push. Nunca importe em componente de cliente.
-- `src/lib/pix.ts` gera o BR Code EMV com CRC16-CCITT, além de validar e mascarar chaves.
+- `src/lib/crypto.ts` é o AES-256-GCM só de servidor, pra inscrições de push e credenciais Apple. Nunca importe em componente de cliente. A criptografia do dinheiro é outra: AES-GCM no aparelho, em `src/lib/e2ee/`.
+- `src/lib/pix.ts`, no aparelho, gera o BR Code EMV com CRC16-CCITT a partir da chave que o cofre abriu, além de validar e mascarar chaves.
 - `src/lib/currency.ts` mantém todo o dinheiro em centavos inteiros: `formatBRL` pra exibir, `parseSafeMinorUnitCents` pra entrada. `src/lib/expense-money.ts` é o único dono de `MAX_EXPENSE_CENTS` e da fórmula da taxa de serviço.
 - `src/components/bill/` é o wizard de conta (seletor de tipo, participantes, itens, editores de divisão, pagadores, revisão da nota). `src/components/settlement/` tem o modal de QR Pix e o grafo de dívidas. `src/components/shared/user-avatar.tsx` é o avatar redondo com a foto do Google ou as iniciais.
 - **Carregamento dos avatares.** `UserAvatar` e `GroupAvatar` mantêm as iniciais até o callback de imagem decodificada do `next/image`, com entrada de 150 ms e sem transição ou pulso quando o movimento reduzido está ativo. Uma imagem já completa no navegador aparece sem transição. Fotos do Google passam pelo otimizador (TTL mínimo de 31 dias) e pelo cache de avatares do service worker (até 300 variantes). Fotos privadas de grupo não passam pelo otimizador nem pelo cache do worker: a API usa `private, no-store` e verifica a participação em cada leitura. O estado visual do componente não é um cache de fotos.
 - `src/components/shared/item-icon.tsx` exibe a imagem decorativa das chaves conhecidas em `public/item-icons/` a 24 px (20 px no resumo por pessoa), sem repetir o nome para leitores de tela. Chaves desconhecidas ficam sem imagem; listas sem nenhuma chave conhecida mantêm o layout original e, nas listas mistas, um espaço vazio do mesmo tamanho mantém os nomes alinhados. Para adicionar um ícone, inclua uma chave e sua dica em `ITEM_ICON_HINTS` e o SVG correspondente em `public/item-icons/`, sem migration. As cinco ilustrações brasileiras são originais; a origem e a licença dos demais ícones ficam em `public/item-icons/LICENSE`.
-- `src/types/ledger.ts` tem os tipos que vêm dos RPCs (`Me`, `GroupSnapshot`, `GroupMember`, `BalanceRow`, `Transfer`, `ExpensePayload`, `ExpenseVersion`). `src/types/assignment-room.ts` tem os tipos da sala. `src/types/index.ts` tem os tipos de UI (`User`, `Expense`, `DebtEdge`); `User` carrega `pixKeyHint`, nunca a chave crua.
+- `src/types/ledger.ts` tem os tipos que vêm dos RPCs (`Me`, `GroupSnapshot`, `GroupMember`, `BalanceRow`, `Transfer`, `ExpensePayload`, `ExpenseVersion`): `Me` é o contrato de perfil e notificação — nada de Pix — e `GroupSnapshot` é a projeção que o aparelho monta ao dobrar os fatos. `src/types/assignment-room.ts` tem os tipos da sala. `src/types/index.ts` tem os tipos de UI (`User`, `Expense`, `DebtEdge`); `User` não carrega chave nem dica de Pix — a máscara exibida é derivada pelo cofre (`src/lib/e2ee/pix-vault.ts`).
 - `supabase/migrations/` guarda as migrations SQL em ordem: tabelas, grants, RPCs, realtime, triggers e mudanças posteriores. `supabase/config.toml` tem a configuração do projeto local e `supabase/seed.sql`, os dados de desenvolvimento.
 
 ## Desenvolvimento local
@@ -622,13 +705,13 @@ npm run dev                  # sobe o servidor de dev
 
 **Sem Docker** (Supabase remoto): defina `SUPABASE_URL`, `SUPABASE_ANON_KEY` e `SUPABASE_SERVICE_ROLE_KEY` antes de rodar o script; sem elas, ele escreve valores de exemplo e só as páginas públicas funcionam.
 
-**Chave de criptografia**: o `PIX_ENCRYPTION_KEY` é reaproveitado entre execuções. O que já está cifrado no banco (chaves Pix e inscrições de push) só abre com a chave que cifrou, então o script nunca gera uma nova por cima de um `.env.local` existente. Se a chave de lá estiver faltando ou malformada, o script para; `--reset-encryption-key` gera outra e abandona o que estava cifrado.
+**Keyset de criptografia**: o `SERVER_SECRET_KEYS` é um keyset JSON (`{"active":"k1","keys":{"k1":"<64 hex>"}}`) que cifra no banco as credenciais Apple e as inscrições de push. O que já está cifrado só abre com a chave que cifrou, então o script reaproveita o keyset de `.env.local` e nunca gera outro por cima dele. Se o keyset de lá estiver faltando ou malformado, o script para; `--reset-server-secret-keys` gera outro e abandona o que estava cifrado. Pra trocar de chave em produção, adicione a nova em `keys`, aponte `active` pra ela e só tire a antiga quando nenhuma linha usar mais aquele id: enquanto ela faltar, a exclusão de conta com credencial Apple cifrada por ela responde 503 e o push dessas inscrições falha.
 
 **Parsing com IA**: cupom, voz e chat precisam de `GEMINI_API_KEY`. Sem ela, essas rotas respondem 503 e o resto do app funciona.
 
 **Supabase CLI**: fixada em `devDependencies` e executada de `node_modules/.bin`, na mesma versão que a CI instala. O script se recusa a rodar se a versão não bater, e cada job da CI também confere, então local e CI nunca divergem.
 
-**Migrations**: o SQL em `supabase/migrations/` é a fonte da verdade do banco. Nunca edite, renomeie ou apague uma migration que já entrou na `main` ou foi aplicada num banco compartilhado. Crie uma migration nova com timestamp pra cada mudança e rode `supabase db reset --local` pra repetir o histórico inteiro localmente. As declarações antigas em `supabase/schemas/` e o snapshot `supabase/schema.sql` foram aposentados e não entram no desenvolvimento nem na CI.
+**Migrations**: o SQL em `supabase/migrations/` é a fonte da verdade do banco. Nunca edite, renomeie ou apague uma migration que já entrou na `main` ou foi aplicada num banco compartilhado. Crie uma migration nova com timestamp pra cada mudança e rode `supabase db reset --local` pra repetir o histórico inteiro localmente.
 
 **Sem nenhuma variável de ambiente**: o proxy degrada sem quebrar. As páginas públicas abrem, e as protegidas redirecionam pra `/`.
 
@@ -703,7 +786,7 @@ O que é preciso configurar pra remontar a produção, sem valores. Os valores f
 - **Google OAuth**: um client id web no projeto do GCP, usado no login web e no Android, e um client iOS com bundle `ai.dividimos.app`, cujo id vai em `NEXT_PUBLIC_GOOGLE_IOS_CLIENT_ID` (Vercel) e cujo esquema invertido (`com.googleusercontent.apps.<id>`) vai na variável `IOS_GOOGLE_URL_SCHEME` do GitHub para o build iOS.
 - **Apple**: o App ID `ai.dividimos.app` com Sign in with Apple, Push Notifications e Associated Domains ligados, e uma key de Sign in with Apple. Dela saem `APPLE_TEAM_ID` (Team ID), `APPLE_SIGN_IN_KEY_ID` (Key ID) e `APPLE_SIGN_IN_PRIVATE_KEY` (o conteúdo da `.p8`). A key não expira: o client secret que fala com a Apple é um JWT ES256 gerado a cada requisição com validade de no máximo 5 minutos, então não existe tarefa de rotação semestral. É essa chave que permite revogar a autorização da Apple quando a conta é excluída; sem ela, a exclusão de quem entrou com a Apple para no meio e pode ser tentada de novo.
 - **Firebase**: um app Android e um app iOS (`ai.dividimos.app`) no mesmo projeto, pro FCM. O app iOS do Firebase guarda a key APNs da Apple (Authentication key `.p8`), que serve tanto o ambiente de desenvolvimento quanto o de produção.
-- **Variáveis de ambiente na Vercel**: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `PIX_ENCRYPTION_KEY`, `APPLE_TEAM_ID`, `APPLE_SIGN_IN_KEY_ID`, `APPLE_SIGN_IN_PRIVATE_KEY`, `APPLE_APP_ID_PREFIX`, `FCM_PROJECT_ID`, `FCM_SERVICE_ACCOUNT_EMAIL`, `FCM_PRIVATE_KEY`, `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`, `GEMINI_API_KEY`, `ALERT_TELEGRAM_BOT_TOKEN`, `ALERT_TELEGRAM_CHAT_ID`, `NEXT_PUBLIC_GOOGLE_IOS_CLIENT_ID`. As três variáveis da key de Sign in with Apple são só de servidor (nunca `NEXT_PUBLIC_`). `DEV_LOGIN_SECRET` nunca é definido em produção.
+- **Variáveis de ambiente na Vercel**: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `SERVER_SECRET_KEYS`, `APPLE_TEAM_ID`, `APPLE_SIGN_IN_KEY_ID`, `APPLE_SIGN_IN_PRIVATE_KEY`, `APPLE_APP_ID_PREFIX`, `FCM_PROJECT_ID`, `FCM_SERVICE_ACCOUNT_EMAIL`, `FCM_PRIVATE_KEY`, `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`, `GEMINI_API_KEY`, `ALERT_TELEGRAM_BOT_TOKEN`, `ALERT_TELEGRAM_CHAT_ID`, `NEXT_PUBLIC_GOOGLE_IOS_CLIENT_ID`. As três variáveis da key de Sign in with Apple são só de servidor (nunca `NEXT_PUBLIC_`). `DEV_LOGIN_SECRET` nunca é definido em produção.
 - **Secrets do GitHub Actions**: `GOOGLE_SERVICES_JSON`, `ANDROID_KEYSTORE_BASE64`, `KEYSTORE_STORE_PASSWORD`, `KEYSTORE_KEY_ALIAS`, `KEYSTORE_KEY_PASSWORD`, `DEV_LOGIN_SECRET` (só pro sintético da CI). Os do iOS ficam no environment `ios-release`; veja [Release do iOS](#release-do-ios-githubworkflowsiosyml).
 
 ### Aplicando mudanças no banco
@@ -716,7 +799,7 @@ supabase db push --linked --dry-run    # leia o plano
 supabase db push --linked              # aplica
 ```
 
-`supabase db push` aplica as migrations que ainda não estão no histórico do projeto de destino. Ele não troca um banco existente pela sequência do reset. Pra uma troca intencional de época de migrations, use um projeto Supabase novo ou restaurado e isolado, repita o diretório inteiro de migrations nele, confira o catálogo e a suite de integração, e só então aponte o deploy pra esse projeto. Nunca rode a sequência inicial aposentada e a nova no mesmo banco. Agentes nunca rodam esses comandos.
+`supabase db push` aplica as migrations que ainda não estão no histórico do projeto de destino. Ele não troca um banco existente por uma linha de base nova: quando o histórico inteiro é substituído, use um projeto Supabase novo e isolado, repita o diretório inteiro de migrations nele, confira o catálogo e a suite de integração, e só então aponte o deploy pra esse projeto. Nunca rode a sequência antiga e a nova no mesmo banco. Agentes nunca rodam esses comandos.
 
 ### Denúncias e moderação
 
@@ -748,7 +831,8 @@ As funções de denúncia, confirmação de entrega e resolução não podem ser
 
 Validação sintética agendada contra o deploy de produção, a cada 30 minutos (`.github/workflows/ambient.yml`).
 
-- Secrets do repositório no GitHub Actions: `AMBIENT_SUPABASE_URL`, `AMBIENT_SUPABASE_ANON_KEY`, `AMBIENT_SUPABASE_SERVICE_ROLE_KEY`, `AMBIENT_SUPABASE_JWT_SECRET`.
+- Secrets do repositório no GitHub Actions: `AMBIENT_SUPABASE_URL`, `AMBIENT_SUPABASE_ANON_KEY`, `AMBIENT_SUPABASE_SERVICE_ROLE_KEY`, `AMBIENT_SUPABASE_JWT_SECRET`, `AMBIENT_BOT_KEY_SEED`.
+  Guarde `AMBIENT_BOT_KEY_SEED` como 32 bytes aleatórios em base64url sem preenchimento. Mantenha o mesmo segredo entre execuções: as contas dos bots recusam identidades diferentes das que já registraram.
 - Variáveis do repositório no GitHub Actions: `AMBIENT_BASE_URL`, `AMBIENT_GOOGLE_CLIENT_ID`.
 - A chave JWT HS256 legada continua ativa porque as sessões geradas dependem dela.
 - Secrets opcionais: `ALERT_TELEGRAM_BOT_TOKEN` (token do bot que avisa quando o ambient falha; sem ele o aviso no Telegram fica desligado e o repórter só mantém a issue `synthetic-prod`) e `ALERT_TELEGRAM_CHAT_ID` (chat que recebe o aviso quando uma execução fica vermelha ou se recupera).
@@ -780,8 +864,8 @@ Os workflows ficam em `.github/workflows/`. O `CONTRIBUTING.md` detalha cada che
 | `ci.yml` | PR, push na `main` | Testes unitários, `tsc --noEmit`, lint, build de produção, testes dos scripts |
 | `integration.yml` | PR, push na `main` | `npm run test:integration` contra um Supabase local novo |
 | `synthetic.yml` | PR, push na `main` | Sintéticos Playwright contra Supabase local e um build de produção, no Desktop Chrome, iPhone 13 (WebKit) e Pixel 5; dois shards, cada um com os três projetos |
-| `migrations.yml` | PR | Segurança das migrations novas, replay num banco independente, verificação da época confiável, suite de contrato de integração, invariantes de segurança do banco e `src/types/database.ts` regerado |
-| `migration-history.yml` | PR, push na `main` | Migrations aplicadas ficam congeladas; as novas precisam de timestamp único e posterior |
+| `migrations.yml` | PR | Segurança das migrations novas, replay num banco independente, comparação do catálogo e do overlay gerenciado nas substituições de linha de base, suite de contrato de integração, invariantes de segurança do banco e `src/types/database.ts` regerado |
+| `migration-history.yml` | PR, push na `main` | Migrations aplicadas ficam congeladas; as novas precisam de timestamp único e posterior; uma substituição só passa com autorização exata do manifesto na `main` |
 | `android.yml` | PR que mexe em `android/`, `native-shell/`, `capacitor.config.ts`, `package*.json` ou no próprio workflow; push na `main` | Compilação debug nos PRs, sem secrets; AAB release assinado no push na `main` |
 | `ios.yml` | PR que mexe em `ios/`, `native-shell/`, `capacitor.config.ts`, `package*.json`, `scripts/ios-verify-*.sh` ou no próprio workflow; disparo manual na `main` | `swift-format lint --strict` nos fontes Swift, build Release pro simulador com Xcode 26.6 fixo, sem secrets, e checagem do `.app` gerado nos PRs; archive assinado, IPA verificado e upload pro TestFlight no disparo manual, depois da aprovação do environment `ios-release` |
 | `soak.yml` | Toda noite | Testes de propriedade do ledger com muitas execuções e seed nova; uma falha abre a issue `soak-failure` com a seed |
@@ -903,11 +987,11 @@ Os testes unitários usam Vitest com React Testing Library e ficam ao lado do c�
 - **Setup**: `src/test/setup.ts` mocka `server-only` e o `localStorage` para os dois projetos; `src/test/setup-dom.ts` traz os matchers do jest-dom, o cleanup do Testing Library e um mock do Framer Motion.
 - **Propriedades**: invariantes do ledger e do dinheiro rodam como propriedades do fast-check; `PROPERTY_RUNS` define o número de execuções.
 
-Os testes de integração rodam contra um Supabase local de verdade. As suites de RPC ficam em `src/lib/ledger/*.integration.test.ts`; rotas de API (`src/app/api/**`), o rate limiter (`src/lib/rate-limit*.integration.test.ts`) e invariantes gerais do ledger (`src/test/ledger-invariants.integration.test.ts`) têm as suas.
+Os testes de integração rodam contra um Supabase local de verdade. As suites de RPC ficam em `src/lib/ledger/*.integration.test.ts`; rotas de API (`src/app/api/**`), o rate limiter (`src/lib/rate-limit*.integration.test.ts`) e os invariantes do ledger cifrado (`src/test/ledger-invariants.integration.test.ts`) têm as suas.
 
 - **Configuração**: `vitest.integration.config.mts` com ambiente node, timeout de 30s e execução sequencial.
 - **Setup**: `src/test/integration-setup.ts` conecta com a service role e apaga os usuários de teste depois de cada execução.
-- **Helpers**: `src/test/integration-helpers.ts` tem `createTestUser`, `createTestUsers`, `authenticateAs`, `createGroup`, `createGroupWithMembers`, `createExpense`, `withPg` (acesso direto via `pg`) e `expectRpcError`. `src/test/fixtures.ts` monta payloads e objetos.
+- **Helpers**: `src/test/integration-helpers.ts` tem `createTestUser`, `createTestUsers`, `authenticateAs`, os auxiliares de ator com chave (`createE2eeActor` e os construtores de argumentos), `withPg` (acesso direto via `pg`) e `expectRpcError`. `src/test/e2ee-actor-fixtures.ts` monta grupos com chave, contas e pagamentos assinados.
 - **Rodando localmente**:
 
 ```bash
@@ -923,13 +1007,13 @@ Os testes sintéticos (`e2e/synthetic/*.spec.ts`) percorrem jornadas reais pela 
 
 ## Conceitos-chave
 
-**Autenticação**: Supabase Auth com ID token do Google em todas as plataformas e Sign in with Apple no app iOS. Sem telefone, sem 2FA. A identidade é o id do usuário no Supabase, nunca o e-mail: um endereço "Ocultar meu e-mail" da Apple não é comparado com contas existentes, e juntar Apple e Google numa conta só acontece pelo `linkIdentity` da sessão aberta. No primeiro login, o trigger `on_auth_user_created` cria o perfil com um handle derivado do nome. O onboarding termina quando a pessoa confirma o handle e cadastra a chave Pix.
+**Autenticação**: Supabase Auth com ID token do Google em todas as plataformas e Sign in with Apple no app iOS. Sem telefone, sem 2FA. A identidade é o id do usuário no Supabase, nunca o e-mail: um endereço "Ocultar meu e-mail" da Apple não é comparado com contas existentes, e juntar Apple e Google numa conta só acontece pelo `linkIdentity` da sessão aberta. No primeiro login, o trigger `on_auth_user_created` cria o perfil com um handle derivado do nome. O onboarding termina quando a pessoa confirma o handle e o aparelho registra as chaves da conta e sela o cofre Pix (`complete_onboarding`).
 
-**Segurança da chave Pix**: as chaves são cifradas com AES-256-GCM (`src/lib/crypto.ts`) antes de gravar, e a chave crua nunca chega no cliente. O Copia e Cola é gerado no servidor por `POST /api/pix/generate` (chave de outra pessoa, só numa transferência real de `transfersFromBalances` e até o valor devido) e `POST /api/pix/generate-self` (a sua própria chave). A coluna `pix_key_hint` guarda a versão mascarada pra exibir. Tipos de chave: `cpf`, `email`, `phone`, `random`.
+**Segurança da chave Pix**: a chave mora no cofre do aparelho e só sai dele como cifra — selada pra conta (`users.pix_ct`) e pra cada grupo na época vigente (`group_member_pix`); o servidor nunca vê a chave nem deriva nada dela. O Copia e Cola é montado no aparelho (`src/lib/pix.ts`) com o valor exato da transferência escolhida, e a máscara exibida é derivada pelo cofre (`src/lib/e2ee/pix-vault.ts`). `src/lib/crypto.ts` (AES-256-GCM) protege só os segredos de servidor: inscrições de push e credencial Apple. Tipos de chave: `cpf`, `email`, `phone`, `random`.
 
 **Descoberta de usuários**: sem listagem. A pessoa é adicionada pelo `@handle` exato, pra evitar enumeração. `GET /api/users/lookup` chama o RPC `lookup_user_by_handle`, que só a service role executa, casa o handle completo de quem já fez onboarding e expõe só id, handle, nome, avatar e a marca de bot.
 
-**Exclusão de conta**: `POST /api/account/delete` recebe exatamente `{ "confirmation": "EXCLUIR" }` de uma sessão válida (o id vem do token, nunca do corpo). Antes de qualquer escrita, uma conta ligada à Apple sem token de revogação guardado recebe 409 `apple_reauthorization_required`; no app iOS, o cliente abre o painel da Apple, envia o código novo pra `/api/auth/apple/credential` e repete a exclusão, e fora do iPhone a tela explica que a exclusão precisa ser confirmada no app. Depois o servidor chama `delete_account` como service role: com saldo em qualquer grupo devolve 409 com a lista de grupos; committed a anonimização, revoga a autorização da Apple (se houver token), encerra a identidade no Auth com soft delete e responde 200. Se a Apple não responder ou a key estiver mal configurada, responde 503 `apple_revoke_failed` e guarda o token pro retry; só um token que não decifra mais com a chave atual é descartado. Se o Auth falhar depois do commit, responde 503 `auth_delete_failed` — a conta já está anonimizada e o retry completa só o encerramento. Toda resposta sai com `Cache-Control: private, no-store`. No onboarding, "Usar outra conta" usa a mesma exclusão: uma conta ainda não concluída é descartada em vez de ficar presa à identidade Apple ou Google que a criou.
+**Exclusão de conta.** `POST /api/account/delete` recebe exatamente `{ "confirmation": "EXCLUIR", "expectedUserId": "<id>" }`. O servidor usa o id do token e recusa se for diferente do id confirmado no aparelho. Uma conta ligada à Apple sem token de revogação recebe 409 `apple_reauthorization_required` antes de qualquer escrita. No iOS, o app pede uma nova autorização da Apple, envia o código pra `/api/auth/apple/credential` e repete a exclusão da mesma conta. Fora do iPhone, a tela orienta a concluir no app. O RPC `delete_account` anonimiza a conta sem reescrever saldos que outras pessoas ainda precisam consultar. O servidor revoga a autorização da Apple, encerra a identidade no Auth e responde 200. Se a revogação ou o Auth falhar, responde 503 e permite tentar de novo. Toda resposta usa `Cache-Control: private, no-store`. No onboarding, "Usar outra conta" usa a mesma exclusão.
 
 **Grupos e DMs**: convite por `@handle`, e o membro precisa aceitar (confirmação mútua). Membros aceitos e convidados podem estar numa conta, mas só os aceitos leem saldos, contas e chat do grupo; quem está convidado recebe um snapshot reduzido. Todo RPC garante isso checando membership. Uma conversa 1-a-1 é uma linha de `groups` com `kind = 'dm'`, então chat, eventos e saldos funcionam igual nos dois.
 
@@ -940,30 +1024,30 @@ Os testes sintéticos (`e2e/synthetic/*.spec.ts`) percorrem jornadas reais pela 
 **Modelo de conta (inspirado no Splitwise)**: toda conta pertence a um grupo. Dois tipos: `single_amount` (um total dividido entre os participantes) e `itemized` (itens atribuídos por pessoa). Os passos do wizard saem do tipo da conta.
 
 **Ciclo de vida da conta: ativa ⇄ excluída**:
-1. **Ativa**: `create_expense` grava a versão 1; `edit_expense` acrescenta uma linha em `expense_versions` (`payload` completo + `change_summary`) e sobe o `current_version_no`. As mutations mandam `expected_version_no`; se não bater, o RPC recusa com `stale_version` em vez de sobrescrever uma edição concorrente, e o cliente mostra um erro de "recarregue e tente de novo".
-2. **Excluída**: `delete_expense` faz soft delete (`status = 'deleted'`); `restore_expense` traz de volta. Todas as versões continuam no histórico; nada é apagado.
+1. **Ativa**: o primeiro append grava a versão 1 assinada; cada edição acrescenta uma linha em `ledger_expense_versions` (`money_ct` e `content_ct` novos, `room_bill_ct` quando houver sala, mesma cadeia de hashes) e sobe o `current_version_no`. Os appends mandam `expected_version_no`; se não bater, o RPC recusa com `stale_version` em vez de sobrescrever uma edição concorrente, e o cliente mostra um erro de "recarregue e tente de novo".
+2. **Excluída**: o append de exclusão marca `status = 'deleted'`; o de restauração traz de volta. Todas as versões continuam no histórico; nada é apagado.
 
-**Fatos e projeção do ledger**: `expense_versions` e `settlements` são os únicos fatos financeiros. `group_balances` é uma projeção com uma linha por `(grupo, tipo, participante)` e `net_cents` assinado (positivo = a pessoa tem a receber; saldo zero não vira linha). Todo RPC que mexe no ledger chama `recompute_group_balances(group)` na mesma transação. Veja [Como o saldo fecha](#como-o-saldo-fecha).
+**Fatos e projeção do ledger**: `ledger_expense_versions` e `ledger_settlements` são os únicos fatos financeiros (com `ledger_membership_facts` e `ledger_guests` completando o quadro). Não existe saldo no banco: cada aparelho confere as assinaturas e dobra os fatos na própria projeção, com centavos exatos. Veja [Como o saldo fecha](#como-o-saldo-fecha).
 
-**Pagamentos**: quem pagou ou quem recebeu registra o pagamento (`record_settlement`), que leva os dois saldos em direção a zero na hora e é idempotente por `operation_id`. Qualquer um dos dois pode desfazer (`void_settlement`), e os saldos voltam.
+**Pagamentos**: quem pagou ou quem recebeu registra o pagamento (`append_settlement`), que puxa os dois saldos em direção a zero no dobramento e é idempotente por `operation_id`. Qualquer um dos dois pode anular (`append_settlement_void`), e os saldos voltam.
 
-**Transferências na leitura**: `group_transfers(group)` em SQL e `transfersFromBalances` em TypeScript tiram as transferências dos saldos com o mesmo algoritmo guloso de dois ponteiros (maior devedor paga maior credor), com teste de paridade em 200 ledgers aleatórios. Usa no máximo uma transferência a menos que o número de saldos diferentes de zero; é uma heurística, não um mínimo garantido.
+**Transferências na leitura**: `transfersFromBalances` em TypeScript tira as transferências dos saldos dobrados com o algoritmo guloso de dois ponteiros (maior devedor paga maior credor), coberto por propriedades e suites de integração — o servidor não participa. Usa no máximo uma transferência a menos que o número de saldos diferentes de zero; é uma heurística, não um mínimo garantido.
 
-**Salas de itens**: uma sala prepara um cupom escaneado. O anfitrião cria a sala com os itens e um token de entrada; quem tem o link entra (`join_assignment_room`, logado ou como convidado com nome) e recebe um token de membro. As marcações ficam em ticks (120 por milésimo de unidade), então metade, um terço e quantidades exatas dividem sem arredondar. Cada marcação manda a `revision` esperada do item, e as ações do anfitrião mandam a da sala, então uma corrida falha com `stale_version`. `close_assignment_room` exige todos os itens com dono. `finalize_assignment_room` refaz o payload canônico a partir das marcações, exige que o payload do cliente seja idêntico, convida pro grupo de destino quem entrou com conta e cria a conta usando o id da sala como `client_id`. Quem entrou sem conta reivindica a parte depois com `claim_assignment_room_guest`.
+**Salas de itens**: uma sala prepara um cupom escaneado. O anfitrião cria a sala com os itens e um token de entrada; quem tem o link entra (`join_assignment_room`, logado ou como convidado com nome) e recebe um token de membro. As marcações ficam em ticks (120 por milésimo de unidade), então metade, um terço e quantidades exatas dividem sem arredondar. Cada marcação manda a `revision` esperada do item, e as ações do anfitrião mandam a da sala, então uma corrida falha com `stale_version`. `close_assignment_room` exige todos os itens com dono. `finalize_assignment_room` confere o fechamento da sala, convida pro grupo de destino quem entrou com conta e grava a versão 1 assinada que o anfitrião selou no próprio aparelho a partir das marcações — o id da sala vira o `client_id` da conta. Quem entrou sem conta reivindica a parte depois com `redeem_assignment_room_ledger_guest`.
 
 Quando a sala aponta pra um grupo existente, quem já é membro aceito do grupo não precisa do link: `list_open_assignment_rooms` lista as salas abertas do grupo, e `enter_group_assignment_room` confere se a pessoa é membro e emite o mesmo token de membro que o link emite. O link com QR continua valendo pra quem está de fora.
 
 Uma sala também pode apontar pra uma DM. Ela nasce só com o anfitrião (`create_assignment_room` recusa outro participante com `invalid_argument`), e o link (`join_assignment_room`) aceita apenas as duas pessoas da conversa entrando com a própria conta; visitante anônimo, terceira conta ou par bloqueado recebem `dm_room_pair_only`. `enter_group_assignment_room` e `list_open_assignment_rooms` funcionam igual aos grupos, `list_hosted_assignment_rooms` usa o nome da outra pessoa como `groupName`, e `finalize_assignment_room` registra a conta na própria DM.
 
-Cada sala de grupo existente tem um resumo único (`assignment_room_summary_json`, com progresso de itens e avatares de quem já marcou): as entradas de `list_open_assignment_rooms` e o evento `assignment_room_opened` servido pelo novo `get_conversation_v2` carregam esse resumo, e toda mutação da sala o publica como evento `assignment_room` no tópico `group:<id>`, então o card do chat e a lista de contas abertas mostram o progresso ao vivo.
+Cada sala de grupo existente tem um resumo único (`assignment_room_summary_json`, com progresso de itens e avatares de quem já marcou): as entradas de `list_open_assignment_rooms` e o evento `assignment_room_opened` servido por `get_ledger_conversation` carregam esse resumo, e toda mutação da sala o publica como evento `assignment_room` no tópico `group:<id>`, então o card do chat e a lista de contas abertas mostram o progresso ao vivo.
 
 O anfitrião anuncia a sala com `announce_assignment_room`, que grava o evento `assignment_room_opened` (um por sala, idempotente) e dispara o push "abriu a conta" pros membros aceitos, menos quem abriu.
 
-**Notificações (por eventos)**: toda ação financeira ou de membros grava uma linha em `group_events`, que alimenta o feed de atividade, os cards de sistema do chat e o push. O cliente manda o id do evento pra `/api/notify`, que reivindica a linha uma vez (`notified_at`) e distribui por tipo, com o texto de `describeEvent` e as categorias de cada pessoa. Lembretes passam por `send_nudge`, que confere se o alvo deve pra quem lembra em `group_transfers` e aplica um intervalo de 24h por quem lembra e alvo no grupo (`nudge_cooldown`), contando só os lembretes entregues. O evento `assignment_room_opened` de salas de itens é invisível pro feed: builds instalados decodificam eventos contra uma lista fechada, então `get_activity` e `get_conversation` o excluem e ele não acende o sino de atividade (o `lastEventId` continua contando pra disparar o refresh); quem tem o build novo fica sabendo pela tela do grupo.
+**Notificações (por eventos)**: toda ação financeira ou de membros grava uma linha em `group_events`, que alimenta o feed de atividade, os cards de sistema do chat e o push. O cliente manda o id do evento pra `/api/notify`, que reivindica a linha uma vez (`notified_at`) e distribui por tipo e pela preferência de cada pessoa. O push padrão usa texto genérico, sem nomes nem valores. Membros aceitos que arquivaram o grupo ainda recebem eventos de dinheiro e lembretes; os demais eventos respeitam o arquivamento. `send_nudge` não lê valores. Bloqueio entre as contas, convite ainda não aceito e DM encerrada impedem o envio. Um lembrete entregue conta por 24h pro limite de cada par no grupo; um que não chegou conta por cinco minutos (`nudge_cooldown`). O evento `assignment_room_opened` de salas de itens é invisível pro feed: builds instalados decodificam eventos contra uma lista fechada, então `get_ledger_activity` e `get_ledger_conversation` o excluem e ele não acende o sino de atividade (o `lastEventId` continua contando pra disparar o refresh); quem tem o build novo fica sabendo pela tela do grupo.
 
-**Dinheiro**: sempre centavos inteiros no store, nos tipos e no banco, com teto de `MAX_EXPENSE_CENTS = 99_999_999` por conta. Nunca ponto flutuante em conta; `src/lib/expense-money.ts` é o único dono do teto e da fórmula da taxa. A descrição de cada item tem o mesmo teto dos dois lados (240 caracteres, `MAX_EXPENSE_SOURCE_ITEM_DESCRIPTION_CODE_POINTS`). `formatBRL` converte pra exibição. Toda igualdade de item, parte, pagador e taxa é exata (sem tolerância de centavo).
+**Dinheiro**: sempre centavos inteiros no store e nos tipos, com teto de `MAX_EXPENSE_CENTS = 99_999_999` por conta. No banco o valor só existe cifrado (colunas `*_ct`), e o servidor nunca o lê. Nunca ponto flutuante em conta; `src/lib/expense-money.ts` é o único dono do teto e da fórmula da taxa. A descrição de cada item tem teto de 240 caracteres (`MAX_EXPENSE_SOURCE_ITEM_DESCRIPTION_CODE_POINTS`), conferido no aparelho; o servidor só vê o tamanho do bloco cifrado. `formatBRL` converte pra exibição. Toda igualdade de item, parte, pagador e taxa é exata (sem tolerância de centavo).
 
-**Distribuição da taxa**: a taxa de serviço é guardada em pontos-base inteiros (`service_fee_bps` na versão da conta, de 0 a 10.000), calculada com arredondamento half-up não negativo de `subtotal * basisPoints / 10_000` e distribuída na proporção do consumo de itens. Taxas fixas são em centavos, divididas igualmente entre todos os participantes.
+**Distribuição da taxa**: a taxa de serviço é guardada em pontos-base inteiros (`serviceFeeBasisPoints` no conteúdo cifrado da versão, de 0 a 10.000), calculada com arredondamento half-up não negativo de `subtotal * basisPoints / 10_000` e distribuída na proporção do consumo de itens. Taxas fixas são em centavos, divididas igualmente entre todos os participantes.
 
 Fluxo de contribuição e regras de revisão estão no `CONTRIBUTING.md`. Regras pra agentes, no `AGENTS.md`.
 

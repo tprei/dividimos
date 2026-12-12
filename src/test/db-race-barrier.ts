@@ -47,6 +47,13 @@ export type ForceLockContentionRaceOptions = Readonly<{
   queryContains: readonly string[];
   /** Number of distinct racing backends expected to be observed simultaneously (usually 2). */
   expectedRacers: number;
+  /**
+   * Number of racers that must be waiting on a lock before release. Default 1.
+   * A test that asserts which racer wins sets it to `expectedRacers`: waiters are
+   * served in arrival order, but a racer that has not queued yet can take the
+   * lock ahead of one that has.
+   */
+  expectedLockWaiters?: number;
   /** Total time budget to observe contention before giving up and releasing anyway. Default 4000ms. */
   timeoutMs?: number;
   /** Delay between polls. Default 2ms. */
@@ -54,7 +61,7 @@ export type ForceLockContentionRaceOptions = Readonly<{
 }>;
 
 export type LockContentionProof = Readonly<{
-  /** `true` iff `expectedRacers` distinct racing backends were observed simultaneously, with at least one genuinely lock-waiting. */
+  /** `true` iff `expectedRacers` distinct racing backends were observed simultaneously, with at least `expectedLockWaiters` of them genuinely lock-waiting. */
   observed: boolean;
   /** Distinct racing backend PIDs observed at proof time. */
   racerPids: readonly number[];
@@ -66,8 +73,9 @@ export type LockContentionProof = Readonly<{
  * Hold `lockSql` on an independent connection, fire `startRace` (which must
  * dispatch — but not await completion of — every racing statement) while
  * still holding the lock, poll until `expectedRacers` distinct matching
- * backends are observed simultaneously present with at least one genuinely
- * blocked, then release the lock and await the race's own result.
+ * backends are observed simultaneously present with at least
+ * `expectedLockWaiters` of them genuinely blocked, then release the lock and
+ * await the race's own result.
  */
 export async function forceLockContentionRace<T>(
   databaseUrl: string,
@@ -94,7 +102,8 @@ export async function forceLockContentionRace<T>(
     const deadline = Date.now() + timeoutMs;
     let samples = 0;
     let racerPids: number[] = [];
-    let sawLockWait = false;
+    const expectedLockWaiters = options.expectedLockWaiters ?? 1;
+    let lockWaiters = 0;
     while (Date.now() < deadline) {
       samples += 1;
       const { rows } = await monitor.query<{
@@ -109,12 +118,12 @@ export async function forceLockContentionRace<T>(
         [patterns],
       );
       racerPids = [...new Set(rows.map((row) => row.pid))];
-      sawLockWait = rows.some((row) => row.wait_event_type === "Lock");
-      if (racerPids.length >= options.expectedRacers && sawLockWait) break;
+      lockWaiters = new Set(rows.filter((row) => row.wait_event_type === "Lock").map((row) => row.pid)).size;
+      if (racerPids.length >= options.expectedRacers && lockWaiters >= expectedLockWaiters) break;
       await sleep(intervalMs);
     }
 
-    const observed = racerPids.length >= options.expectedRacers && sawLockWait;
+    const observed = racerPids.length >= options.expectedRacers && lockWaiters >= expectedLockWaiters;
 
     // Release the lock regardless of outcome so the race (and this
     // function) never hangs on a timeout; the `observed` flag alone
@@ -130,4 +139,38 @@ export async function forceLockContentionRace<T>(
     await holder.end();
     await monitor.end();
   }
+}
+
+async function waitForLockWaiter(databaseUrl: string, queryContains: string): Promise<void> {
+  const monitor = new Client(databaseUrl);
+  await monitor.connect();
+  try {
+    const deadline = Date.now() + 4000;
+    while (Date.now() < deadline) {
+      const { rows } = await monitor.query(
+        `SELECT pid FROM pg_stat_activity
+          WHERE pid <> pg_backend_pid() AND state = 'active' AND wait_event_type = 'Lock' AND query ILIKE $1`,
+        [`%${queryContains}%`],
+      );
+      if (rows.length > 0) return;
+      await sleep(2);
+    }
+    throw new Error(`no backend running ${queryContains} waited on a lock`);
+  } finally {
+    await monitor.end();
+  }
+}
+
+/**
+ * Dispatches `first`, waits until a backend running `queryContains` is blocked
+ * on a lock, then dispatches `second`. Lock waiters are granted in arrival
+ * order, so `first` takes the contended lock before `second` once it is free.
+ */
+export async function dispatchInOrder<A, B>(input: {
+  databaseUrl: string; queryContains: string; first: () => Promise<A>; second: () => Promise<B>;
+}): Promise<[PromiseSettledResult<Awaited<A>>, PromiseSettledResult<Awaited<B>>]> {
+  const queued = Promise.allSettled([input.first()]);
+  await waitForLockWaiter(input.databaseUrl, input.queryContains);
+  const [[first], [second]] = await Promise.all([queued, Promise.allSettled([input.second()])]);
+  return [first, second];
 }

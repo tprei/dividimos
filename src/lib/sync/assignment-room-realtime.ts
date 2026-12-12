@@ -9,6 +9,7 @@ import {
 } from "./assignment-rooms";
 import { getSupabase } from "./client";
 import { LedgerError } from "./errors";
+import { leaveChannel, pendingLeavesSettled } from "./realtime";
 
 interface AssignmentInvalidation {
   revision: number;
@@ -46,7 +47,7 @@ export function startAssignmentRoomRealtime(roomId: string): () => void {
     const current = channel;
     channel = null;
     channelTopic = null;
-    if (current) void getSupabase().removeChannel(current);
+    if (current) void leaveChannel(current);
   };
 
   const scheduleReconnect = () => {
@@ -65,6 +66,12 @@ export function startAssignmentRoomRealtime(roomId: string): () => void {
     if (!topic) return;
     if (channel && channelTopic === topic) return;
     removeChannel();
+    // realtime-js drops a join issued while a socket closes; wait for pending leaves.
+    const leaving = pendingLeavesSettled();
+    if (leaving !== null) {
+      void leaving.then(subscribe);
+      return;
+    }
     channelTopic = topic;
     channel = getSupabase()
       .channel(topic, { config: { private: true } })

@@ -1,46 +1,21 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import { type SupabaseClient } from "@supabase/supabase-js";
+import { decodeMutationAck } from "@/lib/ledger/decode";
+import { readFixtureBootstrap, readFixtureMetadata, sendFixtureMessage } from "@/test/chat-fixture";
+import type { Database } from "@/types/database";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import {
   createTestUsers,
   authenticateAs,
-  createGroup,
-  createGroupWithMembers,
-  acceptInvitation,
-  createExpense,
-  equalSplitPayload,
+  createE2eeActor,
+  dmArgs,
   expectRpcError,
+  rpcDecoded,
   withPg,
   type TestUser,
 } from "@/test/integration-helpers";
-import { assertLedgerInvariantsAfterEach } from "@/test/ledger-invariants";
-
-assertLedgerInvariantsAfterEach();
-
-interface UserProfile {
-  id: string;
-  handle: string;
-  name: string;
-  avatarUrl: string | null;
-  isBot: boolean;
-}
-
-interface GroupSnapshot {
-  group: { id: string; kind: "group" | "dm"; creatorId: string; ledgerVersion: number };
-  balances: Array<{ kind: string; participantId: string; netCents: number }>;
-}
-
-interface OverviewV2Entry {
-  snapshot: GroupSnapshot;
-  overview: unknown;
-  archivedAt: string | null;
-  financialHistorySharedAt: string | null;
-  formerMembers: UserProfile[];
-}
-
-interface BootstrapV2Payload {
-  groups: OverviewV2Entry[];
-}
+import { createKeyedGroup, lunchExpense, payment, splitExpense } from "@/test/e2ee-actor-fixtures";
+import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
 
 interface ArchiveAck {
   groupId: string;
@@ -51,18 +26,6 @@ interface MutationAck {
   groupId: string;
   ledgerVersion: number;
   eventId: number | null;
-}
-
-interface SettlementAck {
-  settlementId: string;
-  groupId: string;
-  ledgerVersion: number;
-  eventId: number | null;
-}
-
-interface DmAck {
-  groupId: string;
-  created: boolean;
 }
 
 async function rpc<T>(
@@ -86,20 +49,12 @@ async function expectError(
   return expectRpcError(Promise.resolve(call));
 }
 
-function v2Entry(
-  payload: BootstrapV2Payload,
-  groupId: string,
-): OverviewV2Entry {
-  const entry = payload.groups.find((g) => g.snapshot.group.id === groupId);
-  if (!entry) throw new Error(`group ${groupId} missing from bootstrap_overview_v2`);
-  return entry;
+function metadata(client: SupabaseClient<Database>, groupId: string) {
+  return readFixtureMetadata(client, groupId);
 }
 
-async function readV2(
-  client: SupabaseClient,
-  groupId: string,
-): Promise<OverviewV2Entry> {
-  return rpc<OverviewV2Entry>(client, "get_group_overview_v2", { p_group_id: groupId });
+function netsOf(balances: ReadonlyArray<{ participantId: string; netCents: number }>): Record<string, number> {
+  return Object.fromEntries(balances.map((row) => [row.participantId, row.netCents]));
 }
 
 describe.skipIf(!isIntegrationTestReady)(
@@ -110,10 +65,10 @@ describe.skipIf(!isIntegrationTestReady)(
     let u3: TestUser;
     let u4: TestUser;
 
-    let c1: SupabaseClient;
-    let c2: SupabaseClient;
-    let c3: SupabaseClient;
-    let c4: SupabaseClient;
+    let c1: SupabaseClient<Database>;
+    let c2: SupabaseClient<Database>;
+    let c3: SupabaseClient<Database>;
+    let c4: SupabaseClient<Database>;
 
     beforeAll(async () => {
       const users = await createTestUsers(4);
@@ -125,27 +80,27 @@ describe.skipIf(!isIntegrationTestReady)(
       c4 = authenticateAs(u4);
     });
 
-    it("archives a zero-balance member per viewer while bootstrap_overview_v2 keeps the group", async () => {
-      const groupId = await createGroupWithMembers(u1, [u2]);
+    it("archives a zero-balance member per viewer while bootstrap_ledger keeps the group", async () => {
+      const groupId = await createKeyedGroup({ owner: u1, accepted: [u2] });
 
       const ack = await rpc<ArchiveAck>(c2, "archive_group", { p_group_id: groupId });
       expect(ack.groupId).toBe(groupId);
       expect(typeof ack.archivedAt).toBe("string");
 
-      const ownEntry = await readV2(c2, groupId);
+      const ownEntry = await metadata(c2, groupId);
       expect(ownEntry.archivedAt).toBe(ack.archivedAt);
       expect(ownEntry.financialHistorySharedAt).toBeNull();
       expect(ownEntry.formerMembers).toEqual([]);
 
-      const otherEntry = await readV2(c1, groupId);
+      const otherEntry = await metadata(c1, groupId);
       expect(otherEntry.archivedAt).toBeNull();
 
-      const boot = await rpc<BootstrapV2Payload>(c2, "bootstrap_overview_v2", {});
-      expect(v2Entry(boot, groupId).archivedAt).toBe(ack.archivedAt);
+      const boot = await readFixtureBootstrap(c2);
+      expect(boot.groups.find((entry) => entry.group.id === groupId)?.archivedAt).toBe(ack.archivedAt);
     });
 
     it("keeps the original archivedAt on repeated archive and clears it on unarchive", async () => {
-      const groupId = await createGroupWithMembers(u1, [u2]);
+      const groupId = await createKeyedGroup({ owner: u1, accepted: [u2] });
 
       const first = await rpc<ArchiveAck>(c2, "archive_group", { p_group_id: groupId });
       const second = await rpc<ArchiveAck>(c2, "archive_group", { p_group_id: groupId });
@@ -155,7 +110,7 @@ describe.skipIf(!isIntegrationTestReady)(
       expect(unarchived.groupId).toBe(groupId);
       expect(unarchived.archivedAt).toBeNull();
 
-      const entry = await readV2(c2, groupId);
+      const entry = await metadata(c2, groupId);
       expect(entry.archivedAt).toBeNull();
 
       const reArchived = await rpc<ArchiveAck>(c2, "archive_group", { p_group_id: groupId });
@@ -163,22 +118,21 @@ describe.skipIf(!isIntegrationTestReady)(
     });
 
     it("archives DMs like groups", async () => {
-      const dm = await rpc<DmAck>(c1, "get_or_create_dm", { p_user_id: u2.id });
+      const dm = await rpcDecoded(c1, "get_or_create_dm", await dmArgs(u1, u2.id), decodeMutationAck);
 
       const ack = await rpc<ArchiveAck>(c1, "archive_group", { p_group_id: dm.groupId });
       expect(typeof ack.archivedAt).toBe("string");
 
-      const entry = await readV2(c1, dm.groupId);
+      const entry = await metadata(c1, dm.groupId);
       expect(entry.archivedAt).toBe(ack.archivedAt);
-      expect(entry.snapshot.group.kind).toBe("dm");
+      expect(entry.group.kind).toBe("dm");
 
       const unarchived = await rpc<ArchiveAck>(c1, "unarchive_group", { p_group_id: dm.groupId });
       expect(unarchived.archivedAt).toBeNull();
     });
 
-    it("denies archive and unarchive to outsiders, pending invitees, and members with balances, and rejects null group ids", async () => {
-      const { groupId } = await createGroup(u1, "Grupo denegado", [u2.id, u3.id]);
-      await acceptInvitation(u2, groupId);
+    it("denies archive and unarchive to outsiders and pending invitees, and rejects null group ids", async () => {
+      const groupId = await createKeyedGroup({ owner: u1, accepted: [u2], invited: [u3], name: "Grupo denegado" });
 
       const outsiderErr = await expectError(c4.rpc("archive_group", { p_group_id: groupId }));
       expect(outsiderErr).toBe("not_a_member");
@@ -188,10 +142,10 @@ describe.skipIf(!isIntegrationTestReady)(
       );
       expect(unarchiveOutsiderErr).toBe("not_a_member");
 
-      const v2OutsiderErr = await expectError(
-        c4.rpc("get_group_overview_v2", { p_group_id: groupId }),
+      const metadataOutsiderErr = await expectError(
+        c4.rpc("get_group_ledger_metadata", { p_group_id: groupId, p_chat_version: 1 }),
       );
-      expect(v2OutsiderErr).toBe("not_a_member");
+      expect(metadataOutsiderErr).toBe("not_a_member");
 
       const inviteeErr = await expectError(c3.rpc("archive_group", { p_group_id: groupId }));
       expect(inviteeErr).toBe("not_a_member");
@@ -200,18 +154,6 @@ describe.skipIf(!isIntegrationTestReady)(
         c3.rpc("unarchive_group", { p_group_id: groupId }),
       );
       expect(unarchiveInviteeErr).toBe("not_a_member");
-
-      await createExpense(u1, {
-        groupId,
-        totalCents: 1000,
-        payload: equalSplitPayload([u1.id, u2.id], 1000),
-      });
-
-      const debtorErr = await expectError(c2.rpc("archive_group", { p_group_id: groupId }));
-      expect(debtorErr).toBe("outstanding_balance");
-
-      const creditorErr = await expectError(c1.rpc("archive_group", { p_group_id: groupId }));
-      expect(creditorErr).toBe("outstanding_balance");
 
       const nullArchiveErr = await expectError(
         c1.rpc("archive_group" as never, { p_group_id: null } as never),
@@ -224,139 +166,148 @@ describe.skipIf(!isIntegrationTestReady)(
       expect(nullUnarchiveErr).toBe("invalid_argument");
     });
 
-    it("auto-unarchives a member whose net becomes nonzero and keeps archived one at zero net", async () => {
-      const chargedGroupId = await createGroupWithMembers(u1, [u2, u3]);
+    it("keeps members archived when an expense moves their net until they explicitly reopen", async () => {
+      const owner = await createE2eeActor(u1);
+
+      const chargedGroupId = await createKeyedGroup({ owner: u1, accepted: [u2, u3] });
       await rpc<ArchiveAck>(c2, "archive_group", { p_group_id: chargedGroupId });
+      await owner.createExpense(splitExpense(chargedGroupId, [u1.id, u2.id], [500, 500]));
 
-      await createExpense(u1, {
-        groupId: chargedGroupId,
-        totalCents: 1000,
-        payload: equalSplitPayload([u1.id, u2.id], 1000),
-      });
+      const chargedEntry = await metadata(c2, chargedGroupId);
+      expect(chargedEntry.archivedAt).not.toBeNull();
 
-      const chargedEntry = await readV2(c2, chargedGroupId);
-      expect(chargedEntry.archivedAt).toBeNull();
-
-      const untouchedGroupId = await createGroupWithMembers(u1, [u2, u3]);
+      const untouchedGroupId = await createKeyedGroup({ owner: u1, accepted: [u2, u3] });
       await rpc<ArchiveAck>(c2, "archive_group", { p_group_id: untouchedGroupId });
+      await owner.createExpense(splitExpense(untouchedGroupId, [u1.id, u3.id], [500, 500]));
 
-      await createExpense(u1, {
-        groupId: untouchedGroupId,
-        totalCents: 1000,
-        payload: equalSplitPayload([u1.id, u3.id], 1000),
-      });
-
-      const untouchedEntry = await readV2(c2, untouchedGroupId);
+      const untouchedEntry = await metadata(c2, untouchedGroupId);
       expect(untouchedEntry.archivedAt).not.toBeNull();
+
+      const reopened = await rpc<ArchiveAck>(c2, "unarchive_group", { p_group_id: chargedGroupId });
+      expect(reopened.archivedAt).toBeNull();
+      const reopenedEntry = await metadata(c2, chargedGroupId);
+      expect(reopenedEntry.archivedAt).toBeNull();
+    });
+
+    it("archives a member with open balances and keeps the flag across another member's expense", async () => {
+      const [alice, bob] = await createTestUsers(2);
+      const groupId = await createKeyedGroup({ owner: alice, accepted: [bob], name: "Arquivo com saldo" });
+      const [aliceActor, bobActor] = await Promise.all([
+        createE2eeActor(alice),
+        createE2eeActor(bob),
+      ]);
+
+      await aliceActor.createExpense(lunchExpense(groupId, [alice.id, bob.id]));
+      await expectActorsAgree([aliceActor, bobActor], groupId);
+
+      const archiveAck = await rpc<ArchiveAck>(aliceActor.client, "archive_group", {
+        p_group_id: groupId,
+      });
+      expect(typeof archiveAck.archivedAt).toBe("string");
+
+      await bobActor.createExpense(lunchExpense(groupId, [bob.id, alice.id]));
+      await expectActorsAgree([aliceActor, bobActor], groupId);
+
+      const { rows } = await withPg(async (pg) =>
+        pg.query<{ archived_at: string | null }>(
+          "select archived_at::text as archived_at from public.group_members where group_id = $1 and user_id = $2",
+          [groupId, alice.id],
+        ),
+      );
+      expect(rows[0]?.archived_at).not.toBeNull();
+
+      const unarchiveAck = await rpc<ArchiveAck>(aliceActor.client, "unarchive_group", {
+        p_group_id: groupId,
+      });
+      expect(unarchiveAck.archivedAt).toBeNull();
+
+      const { rows: reopened } = await withPg(async (pg) =>
+        pg.query<{ archived_at: string | null }>(
+          "select archived_at::text as archived_at from public.group_members where group_id = $1 and user_id = $2",
+          [groupId, alice.id],
+        ),
+      );
+      expect(reopened[0]?.archived_at).toBeNull();
     });
 
     it("keeps a group archived when a message arrives after the archive", async () => {
-      const groupId = await createGroupWithMembers(u1, [u2]);
+      const groupId = await createKeyedGroup({ owner: u1, accepted: [u2] });
       await rpc<ArchiveAck>(c2, "archive_group", { p_group_id: groupId });
 
-      await rpc<MutationAck>(c1, "send_message", {
-        p_client_id: crypto.randomUUID(),
-        p_group_id: groupId,
-        p_content: "E aí",
-      });
+      await sendFixtureMessage(u1, { groupId, text: "E aí" });
 
-      const entry = await readV2(c2, groupId);
+      const entry = await metadata(c2, groupId);
       expect(entry.archivedAt).not.toBeNull();
     });
 
     it("serves an invited viewer a null lifecycle entry", async () => {
-      const { groupId } = await createGroup(u1, "Grupo convite", [u2.id]);
-      await createExpense(u1, {
-        groupId,
-        totalCents: 1000,
-        payload: equalSplitPayload([u1.id], 1000),
-      });
+      const groupId = await createKeyedGroup({ owner: u1, accepted: [], invited: [u2], name: "Grupo convite" });
+      const owner = await createE2eeActor(u1);
+      await owner.createExpense(splitExpense(groupId, [u1.id], [1000]));
 
-      const entry = await readV2(c2, groupId);
+      const entry = await metadata(c2, groupId);
       expect(entry.archivedAt).toBeNull();
       expect(entry.financialHistorySharedAt).toBeNull();
       expect(entry.formerMembers).toEqual([]);
+      expect(entry.group.ledgerVersion).toBe(0);
     });
 
-    it("reproduces the production sequence: former-member balances surface, block delete and archive, and clear when the settlement is voided", async () => {
-      const groupId = await createGroupWithMembers(u1, [u2]);
-
-      const expense = await createExpense(u1, {
-        groupId,
-        totalCents: 1000,
-        payload: equalSplitPayload([u1.id, u2.id], 1000),
-      });
-
-      const settlement = await rpc<SettlementAck>(c2, "record_settlement", {
-        p_operation_id: crypto.randomUUID(),
-        p_group_id: groupId,
-        p_from_user_id: u2.id,
-        p_to_user_id: u1.id,
-        p_amount_cents: 500,
-      });
-      const settledEntry = await readV2(c1, groupId);
-      expect(settledEntry.snapshot.balances).toEqual([]);
+    it("reproduces the production sequence: former-member balances surface, the latch blocks delete, and archive persists across the void", async () => {
+      const groupId = await createKeyedGroup({ owner: u1, accepted: [u2, u3] });
+      const owner = await createE2eeActor(u1);
+      const payer = await createE2eeActor(u3);
+      const expense = splitExpense(groupId, [u1.id, u2.id, u3.id], [500, 500, 500]);
+      await owner.createExpense(expense);
+      const funded = await expectActorsAgree([owner, payer], groupId);
+      expect(netsOf(funded.balances)).toEqual({ [u1.id]: 1000, [u2.id]: -500, [u3.id]: -500 });
 
       await rpc<MutationAck>(c1, "remove_member", { p_group_id: groupId, p_user_id: u2.id });
+      await owner.rotate(groupId);
 
-      expect(
-        await expectError(c1.rpc("delete_expense", { p_expense_id: expense.expenseId })),
-      ).toBe("former_member_balance");
+      const moved = splitExpense(groupId, [u1.id, u2.id, u3.id], [500, 300, 500]);
+      const edit = {
+        groupId,
+        expenseId: expense.expenseId,
+        expectedVersionNo: 1,
+        header: moved.header,
+        payload: moved.payload,
+      };
+      await expect(owner.editExpense(edit)).rejects.toMatchObject({ code: "former_member_balance" });
 
-      await withPg(async (pg) => {
-        await pg.query(
-          "update public.expenses set status = 'deleted', deleted_at = now(), deleted_by = $2 where id = $1",
-          [expense.expenseId, u1.id],
-        );
-        await pg.query(
-          "insert into public.group_balances (group_id, kind, participant_id, net_cents) " +
-            "values ($1, 'user', $2, 500), ($1, 'user', $3, -500)",
-          [groupId, u2.id, u1.id],
-        );
-      });
-
-      const entry = await readV2(c1, groupId);
-      const expectedBalances = [
-        { kind: "user", participantId: u1.id, netCents: -500 },
-        { kind: "user", participantId: u2.id, netCents: 500 },
-      ];
-      expectedBalances.sort((a, b) => (a.participantId < b.participantId ? -1 : 1));
-      expect(entry.snapshot.balances).toEqual(expectedBalances);
-      expect(entry.formerMembers).toHaveLength(1);
-      expect(entry.formerMembers[0].id).toBe(u2.id);
-      expect(entry.formerMembers[0].handle).toBe(u2.handle);
-      expect(entry.formerMembers[0].name).toBe(u2.name);
-      expect(entry.financialHistorySharedAt).not.toBeNull();
-
-      expect(await expectError(c1.rpc("delete_group", { p_group_id: groupId }))).toBe(
-        "outstanding_balance",
-      );
-      expect(await expectError(c1.rpc("archive_group", { p_group_id: groupId }))).toBe(
-        "outstanding_balance",
-      );
-
-      await rpc<MutationAck>(c1, "void_settlement", { p_settlement_id: settlement.settlementId });
-
-      const entryAfterVoid = await readV2(c1, groupId);
-      expect(entryAfterVoid.snapshot.balances).toEqual([]);
-      expect(entryAfterVoid.formerMembers).toEqual([]);
+      const settlement = payment({ groupId, fromId: u3.id, toUserId: u1.id, amountCents: 500 });
+      await payer.recordSettlement(settlement);
+      const settled = await expectActorsAgree([owner, payer], groupId);
+      expect(netsOf(settled.balances)).toEqual({ [u1.id]: 500, [u2.id]: -500 });
+      expect(await expectError(c1.rpc("delete_group", { p_group_id: groupId }))).toBe("group_has_history");
 
       const archiveAck = await rpc<ArchiveAck>(c1, "archive_group", { p_group_id: groupId });
       expect(typeof archiveAck.archivedAt).toBe("string");
 
-      expect(await expectError(c1.rpc("delete_group", { p_group_id: groupId }))).toBe(
-        "group_has_history",
-      );
+      await payer.voidSettlement({ groupId, settlementId: settlement.settlementId });
+      const voided = await expectActorsAgree([owner, payer], groupId);
+      expect(netsOf(voided.balances)).toEqual({ [u1.id]: 1000, [u2.id]: -500, [u3.id]: -500 });
+      expect(voided.settlements.find((record) => record.id === settlement.settlementId)?.voided).toBe(true);
 
-      const finalEntry = await readV2(c1, groupId);
+      const entry = await metadata(c1, groupId);
+      expect(entry.archivedAt).toBe(archiveAck.archivedAt);
+      expect(entry.formerMembers.map((member) => member.id)).toEqual([u2.id]);
+      expect(entry.formerMembers[0].handle).toBe(u2.handle);
+      expect(entry.formerMembers[0].name).toBe(u2.name);
+      expect(entry.financialHistorySharedAt).not.toBeNull();
+
+      const reArchiveAck = await rpc<ArchiveAck>(c1, "archive_group", { p_group_id: groupId });
+      expect(reArchiveAck.archivedAt).toBe(archiveAck.archivedAt);
+      expect(await expectError(c1.rpc("delete_group", { p_group_id: groupId }))).toBe("group_has_history");
+
+      const finalEntry = await metadata(c1, groupId);
       expect(finalEntry.financialHistorySharedAt).not.toBeNull();
       expect(finalEntry.archivedAt).toBe(archiveAck.archivedAt);
     });
 
     it("leaves a fresh money-free group deletable with a null financialHistorySharedAt", async () => {
-      const groupId = await createGroupWithMembers(u1, [u2]);
+      const groupId = await createKeyedGroup({ owner: u1, accepted: [u2] });
 
-      const entry = await readV2(c1, groupId);
+      const entry = await metadata(c1, groupId);
       expect(entry.financialHistorySharedAt).toBeNull();
 
       const ack = await rpc<{ groupId: string }>(c1, "delete_group", { p_group_id: groupId });

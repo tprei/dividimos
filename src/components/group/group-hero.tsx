@@ -3,9 +3,9 @@
 import { motion, useMotionValue, useReducedMotion, useTransform } from "framer-motion";
 import { ArrowLeft, Camera, ImagePlus } from "lucide-react";
 import Image from "next/image";
-import { useState } from "react";
 import { usePullProgress } from "@/components/shared/pull-reveal";
 import { GroupAvatar } from "@/components/shared/group-avatar";
+import { useAvatarPhoto, useGroupPhotoUrl } from "@/components/shared/use-avatar-photo";
 import { Button } from "@/components/ui/button";
 import { springs } from "@/lib/animations";
 import { initialsOf } from "@/lib/people";
@@ -26,7 +26,7 @@ export interface GroupHeroProps {
 /** Shared-layout id tying the 32px header avatar to this hero. */
 export const groupHeroLayoutId = (groupId: string) => `group-hero-${groupId}`;
 
-const PHOTO_CHROME = "bg-black/35 text-white hover:bg-black/50 hover:text-white";
+const PHOTO_CHROME = "bg-black/65 text-white hover:bg-black/80 hover:text-white dark:hover:bg-black/80";
 const BAND_CHROME = "border border-border bg-card/80 text-foreground hover:bg-card";
 
 const chromeVariants = {
@@ -53,10 +53,13 @@ const bandReducedVariants = {
  * pull goes back, and the pull itself stretches and dims the hero.
  */
 export function GroupHero({ groupId, name, avatar, meta, onBack, onEditPhoto }: GroupHeroProps) {
-  const [failedPhotoId, setFailedPhotoId] = useState<string | null>(null);
   const reduced = useReducedMotion() ?? false;
-  const photoId = avatar?.kind === "photo" && avatar.photoId !== failedPhotoId ? avatar.photoId : null;
-  const onPhoto = photoId !== null;
+  const hasPhoto = avatar?.kind === "photo";
+  const groupPhoto = useGroupPhotoUrl(groupId, hasPhoto ? avatar.photoId : null);
+  const photoUrl = groupPhoto.status === "ready" ? groupPhoto.url : null;
+  const { photoState, photoClassName, attachPhoto, handleLoad, handleError } = useAvatarPhoto(photoUrl);
+  const onPhoto = photoState === "loaded" || photoState === "cached";
+  const identityClass = onPhoto ? "text-white" : "text-foreground";
   const glyph = avatar?.kind === "emoji" ? avatar.emoji : initialsOf(name);
   const chrome = cn("absolute top-3 z-10 size-11 rounded-full backdrop-blur-sm", onPhoto ? PHOTO_CHROME : BAND_CHROME);
   const morphId = reduced ? undefined : groupHeroLayoutId(groupId);
@@ -97,69 +100,67 @@ export function GroupHero({ groupId, name, avatar, meta, onBack, onEditPhoto }: 
     <motion.div aria-hidden="true" style={{ opacity: dim }} className={cn("absolute inset-0", onPhoto ? "bg-black" : "bg-foreground")} />
   ) : null;
 
-  if (onPhoto) {
-    return (
-      <motion.section
-        data-slot="group-hero"
-        layoutId={morphId}
-        transition={springs.reveal}
-        className="relative aspect-square max-h-[62svh] w-full overflow-hidden bg-muted md:rounded-3xl"
-      >
-        <motion.div
-          aria-hidden="true"
-          style={pullActive ? { scaleY: stretch, transformOrigin: "50% 0%" } : undefined}
-          className="absolute inset-0"
-        >
-          <Image
-            src={`/api/groups/${encodeURIComponent(groupId)}/avatar?photoId=${encodeURIComponent(photoId)}`}
-            alt={name}
-            fill
-            unoptimized
-            priority
-            sizes="(min-width: 768px) 672px, 100vw"
-            className="object-cover"
-            onError={() => setFailedPhotoId(photoId)}
-          />
-        </motion.div>
-        {dimOverlay}
-        <motion.div aria-hidden="true" variants={chromeVariants} className="absolute inset-x-0 top-0 h-24 bg-gradient-to-b from-black/50 to-transparent" />
-        {grabber}
-        {controls}
-        <motion.div variants={chromeVariants} className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 via-black/35 to-transparent px-4 pt-16 pb-4">
-          <h1 className="line-clamp-2 text-2xl font-bold tracking-tight break-words text-white">{name}</h1>
-          <p className="mt-0.5 truncate text-sm text-white/85">{meta}</p>
-        </motion.div>
-      </motion.section>
-    );
-  }
-
   return (
     <motion.section
       data-slot="group-hero"
-      variants={reduced ? bandReducedVariants : bandVariants}
+      layoutId={hasPhoto ? morphId : undefined}
+      transition={hasPhoto ? springs.reveal : undefined}
+      variants={hasPhoto ? undefined : reduced ? bandReducedVariants : bandVariants}
       style={{ transformOrigin: "50% 0%" }}
-      className="relative isolate h-52 w-full overflow-hidden rounded-b-3xl bg-primary/10 md:rounded-3xl"
+      className={cn(
+        "relative isolate w-full overflow-hidden bg-primary/10 md:rounded-3xl",
+        hasPhoto ? "aspect-square min-h-52 max-h-[62svh]" : "h-52 rounded-b-3xl",
+      )}
     >
       <motion.div
         aria-hidden="true"
         style={pullActive ? { scaleY: stretch, transformOrigin: "50% 0%" } : undefined}
         className="absolute inset-0 -z-10"
       >
-        <div className="gradient-mesh absolute inset-0" />
-        <span className="pointer-events-none absolute -top-6 right-10 rotate-[-8deg] text-[9rem] leading-none font-black tracking-tighter text-primary-text opacity-10 select-none">
-          {glyph}
-        </span>
+        {hasPhoto ? (
+          <>
+            <div className="absolute inset-x-0 top-14 bottom-24 grid place-items-center">
+              <GroupAvatar name={name} groupId={groupId} size="lg" />
+            </div>
+            {photoUrl !== null && photoState !== "error" && (
+              <Image
+                src={photoUrl}
+                alt=""
+                fill
+                unoptimized
+                loading="eager"
+                sizes="(min-width: 768px) 672px, 100vw"
+                className={photoClassName}
+                ref={attachPhoto}
+                onLoad={handleLoad}
+                onError={handleError}
+              />
+            )}
+          </>
+        ) : (
+          <>
+            <div className="gradient-mesh absolute inset-0" />
+            <span className="pointer-events-none absolute -top-6 right-10 rotate-[-8deg] text-[9rem] leading-none font-black tracking-tighter text-primary-text opacity-10 select-none">
+              {glyph}
+            </span>
+          </>
+        )}
       </motion.div>
       {dimOverlay}
       {grabber}
       {controls}
-      <div className="absolute inset-x-0 bottom-0 flex items-end gap-3 px-4 pb-4">
-        <motion.div layoutId={morphId} transition={springs.reveal}>
-          <GroupAvatar name={name} avatar={avatar} groupId={groupId} size="lg" />
-        </motion.div>
+      <div className={cn(
+        "absolute inset-x-0 bottom-0 flex items-end gap-3 px-4 pb-4",
+        onPhoto && "bg-linear-to-t from-black/85 via-black/75 via-70% to-transparent pt-12",
+      )}>
+        {!hasPhoto && (
+          <motion.div aria-hidden="true" layoutId={morphId} transition={springs.reveal}>
+            <GroupAvatar name={name} avatar={avatar} groupId={groupId} size="lg" />
+          </motion.div>
+        )}
         <motion.div variants={chromeVariants} className="min-w-0 flex-1">
-          <h1 className="line-clamp-2 text-2xl leading-tight font-bold tracking-tight break-words">{name}</h1>
-          <p className="mt-0.5 truncate text-sm text-foreground/75">{meta}</p>
+          <h1 dir="auto" className={cn("line-clamp-2 text-2xl leading-tight font-bold tracking-tight wrap-anywhere", identityClass)}>{name}</h1>
+          <p className={cn("mt-0.5 truncate text-sm", onPhoto ? "text-white/90" : "text-foreground/75")}>{meta}</p>
         </motion.div>
       </div>
     </motion.section>

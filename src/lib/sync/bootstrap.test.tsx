@@ -1,12 +1,19 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { OpenAssignmentRoom } from "@/types/assignment-room";
-import type { Bootstrap } from "@/types/ledger";
-import { MY_OPEN_ASSIGNMENT_ROOMS_READ_KEY, useAppStore } from "@/stores/app-store";
+import type { ChatMessage, GroupLedgerMetadata, GroupSnapshot, LedgerBootstrap } from "@/types/ledger";
+import { groupReadKey, MY_OPEN_ASSIGNMENT_ROOMS_READ_KEY, useAppStore } from "@/stores/app-store";
+import { selectMoneyRead } from "@/stores/app-selectors";
+import { conversationState, type OpenedGroupMetadata } from "@/stores/app-store-merge";
 import { LedgerError } from "./errors";
 import { rpc } from "./client";
 import { advanceBlockListEpoch, attachVisibilityRefresh, catchUpBootstrap, runBootstrap } from "./bootstrap";
 import type * as RefreshModule from "./refresh";
-import { readUserBlocks, refreshMyOpenAssignmentRooms } from "./refresh";
+import { loadConversation, readUserBlocks, refreshMyOpenAssignmentRooms } from "./refresh";
+import type * as EncryptedLedgerRefreshModule from "./encrypted-ledger-refresh";
+import { syncVisibleLedgers } from "./encrypted-ledger-refresh";
+import { beginRead, trackedRead } from "./read-attempt";
+import { openGroupProfileWire } from "./sealed-group-profile";
+import type * as SealedGroupProfileModule from "./sealed-group-profile";
 
 const authState = vi.hoisted(() => ({ generation: 0 }));
 vi.mock("./client", () => ({
@@ -16,18 +23,44 @@ vi.mock("./client", () => ({
     authState.generation += 1;
     return authState.generation;
   },
+  onAuthGenerationChange: () => () => {},
 }));
 vi.mock("./refresh", async () => ({
   ...(await vi.importActual<typeof RefreshModule>("./refresh")),
+  loadConversation: vi.fn(async () => {}),
   refreshHostedAssignmentRooms: vi.fn(async () => {}),
   readUserBlocks: vi.fn(async () => []),
   refreshMyOpenAssignmentRooms: vi.fn(),
 }));
+vi.mock("./encrypted-ledger-refresh", async (importOriginal) => ({
+  ...(await importOriginal<typeof EncryptedLedgerRefreshModule>()),
+  syncVisibleLedgers: vi.fn(async () => {}),
+}));
+vi.mock("./keyring", () => ({
+  currentEpochKey: vi.fn(),
+  epochKey: vi.fn(async () => null),
+  requestKeyringSync: vi.fn(),
+}));
+vi.mock("./ledger-read", () => ({
+  syncGroupLedger: vi.fn(),
+  loadContentVersions: vi.fn(),
+  loadExpenseHistory: vi.fn(),
+  resolveAuthorKeys: vi.fn(async () => new Map()),
+}));
+vi.mock("./sealed-group-profile", async (importOriginal) => ({
+  ...(await importOriginal<typeof SealedGroupProfileModule>()),
+  openGroupProfileWire: vi.fn(),
+}));
+vi.mock("./sealed-room-summary", () => ({ openListedRoomSummary: (room: unknown) => Promise.resolve(room) }));
 
 const actualRefresh = await vi.importActual<typeof RefreshModule>("./refresh");
 
+beforeEach(() => {
+  vi.mocked(openGroupProfileWire).mockResolvedValue({ v: 1, name: "Viagem", avatar: { kind: "initials" } });
+});
+
 const rpcMock = vi.mocked(rpc);
-const bootstrapResponse: Bootstrap = {
+const bootstrapResponse: LedgerBootstrap = {
   me: {
     id: "user-1",
     handle: "user1",
@@ -35,8 +68,6 @@ const bootstrapResponse: Bootstrap = {
     avatarUrl: null,
     isBot: false,
     email: "user1@example.com",
-    pixKeyType: null,
-    pixKeyHint: null,
     onboarded: true,
     notificationPreferences: {
       expenses: true,
@@ -47,6 +78,87 @@ const bootstrapResponse: Bootstrap = {
   groups: [],
   serverTime: "2026-09-26T12:00:00.000Z",
 };
+
+function groupMetadata(id: string): GroupLedgerMetadata {
+  return {
+    group: {
+      id,
+      kind: "group",
+      creatorId: bootstrapResponse.me.id,
+      dmUserA: null,
+      dmUserB: null,
+      ledgerVersion: 1,
+      createdAt: "2026-01-01T00:00:00.000Z",
+    },
+    dmCounterparty: null,
+    dmState: "normal",
+    members: [
+      {
+        groupId: id,
+        userId: bootstrapResponse.me.id,
+        status: "accepted",
+        invitedBy: null,
+        acceptedAt: "2026-01-01T00:00:00.000Z",
+        user: bootstrapResponse.me,
+      },
+    ],
+    lastEventId: 1,
+    unreadCount: 0,
+    lastMessage: null,
+    lastActivityAt: "2026-01-02T00:00:00.000Z",
+    archivedAt: null,
+    financialHistorySharedAt: null,
+    formerMembers: [],
+    profile: { epoch: 1, revision: 1, ct: "\\x0102" },
+  };
+}
+
+function openedGroupMetadata(id: string): OpenedGroupMetadata {
+  return {
+    group: {
+      id,
+      kind: "group",
+      name: "Viagem",
+      creatorId: bootstrapResponse.me.id,
+      dmUserA: null,
+      dmUserB: null,
+      ledgerVersion: 1,
+      createdAt: "2026-01-01T00:00:00.000Z",
+    },
+    dmCounterparty: null,
+    dmState: "normal",
+    members: [
+      {
+        groupId: id,
+        userId: bootstrapResponse.me.id,
+        status: "accepted",
+        invitedBy: null,
+        acceptedAt: "2026-01-01T00:00:00.000Z",
+        user: bootstrapResponse.me,
+      },
+    ],
+    lastEventId: 1,
+    unreadCount: 0,
+    lastMessage: null,
+    lastActivityAt: "2026-01-02T00:00:00.000Z",
+    archivedAt: null,
+    financialHistorySharedAt: null,
+    formerMembers: [],
+    overview: { avatar: { kind: "initials" } },
+  };
+}
+
+function acceptedGroupLedger(): LedgerBootstrap {
+  return { ...bootstrapResponse, groups: [groupMetadata("g1")] };
+}
+
+function publishReady(snapshot: GroupSnapshot): void {
+  useAppStore.getState().applyLedgerProjection({
+    snapshot,
+    status: { kind: "ready", lastSeq: 0 },
+    health: {},
+  });
+}
 
 function becomeVisible(): void {
   Object.defineProperty(document, "visibilityState", {
@@ -98,15 +210,15 @@ describe("catchUpBootstrap", () => {
     await catchUpBootstrap();
 
     expect(rpcMock).toHaveBeenCalledExactlyOnceWith(
-      "bootstrap_overview_v2",
-      {},
+      "bootstrap_ledger",
+      { p_chat_version: 1 },
       expect.any(Function),
     );
   });
 
   it("queues one fresh read for a membership broadcast during a bootstrap", async () => {
-    const first = Promise.withResolvers<Bootstrap>();
-    const followUp = Promise.withResolvers<Bootstrap>();
+    const first = Promise.withResolvers<LedgerBootstrap>();
+    const followUp = Promise.withResolvers<LedgerBootstrap>();
     rpcMock
       .mockReturnValueOnce(first.promise as never)
       .mockReturnValueOnce(followUp.promise as never);
@@ -127,8 +239,8 @@ describe("catchUpBootstrap", () => {
   });
 
   it("starts another read when called while the follow-up read is running", async () => {
-    const initialRead = Promise.withResolvers<Bootstrap>();
-    const followUpRead = Promise.withResolvers<Bootstrap>();
+    const initialRead = Promise.withResolvers<LedgerBootstrap>();
+    const followUpRead = Promise.withResolvers<LedgerBootstrap>();
     rpcMock
       .mockReturnValueOnce(initialRead.promise as never)
       .mockReturnValueOnce(followUpRead.promise as never)
@@ -149,7 +261,7 @@ describe("catchUpBootstrap", () => {
   });
 
   it("does not start a queued read after the auth generation changes", async () => {
-    const first = Promise.withResolvers<Bootstrap>();
+    const first = Promise.withResolvers<LedgerBootstrap>();
     rpcMock.mockReturnValueOnce(first.promise as never);
 
     const initialRead = runBootstrap();
@@ -182,8 +294,6 @@ describe("runBootstrap and the block list", () => {
         avatarUrl: null,
         isBot: false,
         email: "me@example.com",
-        pixKeyType: null,
-        pixKeyHint: null,
         onboarded: true,
         notificationPreferences: { expenses: true, settlements: true, nudges: true },
       },
@@ -209,6 +319,209 @@ describe("runBootstrap and the block list", () => {
     expect(useAppStore.getState().bootstrapStatus).toBe("ready");
     expect(useAppStore.getState().blockedUsers).toEqual([blocked]);
   });
+
+  it("reloads a loaded conversation that an unblock found during bootstrap cleared", async () => {
+    useAppStore.getState().reset();
+    const blocked = { id: "u-x", handle: "x", name: "X", avatarUrl: null, isBot: false };
+    const message: ChatMessage = {
+      id: "m-1",
+      clientId: "c-1",
+      groupId: "dm-x",
+      senderId: blocked.id,
+      content: "Oi",
+      erased: false,
+      createdAt: "2026-09-27T09:00:00.000Z",
+      sender: blocked,
+    };
+    useAppStore.setState({
+      blockedUsers: [blocked],
+      conversations: {
+        "dm-x": conversationState({
+          messages: [message],
+          reconcile: { status: "ready", readableThroughMessageId: "m-1" },
+        }),
+      },
+    });
+    rpcMock.mockResolvedValueOnce({ ...bootstrapResponse, groups: [groupMetadata("dm-x")] } as never);
+    vi.mocked(readUserBlocks).mockResolvedValueOnce([] as never);
+
+    await runBootstrap();
+
+    expect(useAppStore.getState().conversations["dm-x"]?.messages).toEqual([]);
+    expect(loadConversation).toHaveBeenCalledWith("dm-x");
+  });
+});
+
+describe("runBootstrap and the ledger", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    rpcMock.mockReset();
+    authState.generation = 0;
+    actualRefresh.invalidateSyncReads();
+    useAppStore.getState().reset();
+  });
+
+  it("applies the bootstrap_ledger response and schedules the visible-ledger sync", async () => {
+    rpcMock.mockResolvedValueOnce(acceptedGroupLedger() as never);
+
+    await runBootstrap();
+
+    expect(rpcMock).toHaveBeenCalledExactlyOnceWith(
+      "bootstrap_ledger",
+      { p_chat_version: 1 },
+      expect.any(Function),
+    );
+    expect(useAppStore.getState().bootstrapStatus).toBe("ready");
+    expect(useAppStore.getState().groups.g1?.group.id).toBe("g1");
+    expect(syncVisibleLedgers).toHaveBeenCalledTimes(1);
+  });
+
+  it("stores a live last message the viewer cannot open as locked", async () => {
+    rpcMock.mockResolvedValueOnce({
+      ...bootstrapResponse,
+      groups: [{
+        ...groupMetadata("g1"),
+        lastMessage: {
+          id: "m1",
+          clientId: "c1",
+          groupId: "g1",
+          senderId: "user-1",
+          createdAt: "2026-01-02T00:00:00.000000Z",
+          sender: null,
+          erased: false,
+          epoch: 1,
+          senderGeneration: 1,
+          ct: "\\x00",
+          commitment: "\\x00",
+          signature: "\\x00",
+        },
+      }],
+    } as never);
+
+    await runBootstrap();
+
+    expect(useAppStore.getState().groups.g1?.lastMessage).toMatchObject({
+      id: "m1", erased: false, status: "locked", content: null,
+    });
+  });
+
+  it("stores a tombstone last message as erased with no content", async () => {
+    rpcMock.mockResolvedValueOnce({
+      ...bootstrapResponse,
+      groups: [{
+        ...groupMetadata("g1"),
+        lastMessage: {
+          id: "m1",
+          clientId: "c1",
+          groupId: "g1",
+          senderId: "user-1",
+          createdAt: "2026-01-02T00:00:00.000000Z",
+          sender: null,
+          erased: true,
+          epoch: null,
+          senderGeneration: null,
+          ct: null,
+          commitment: null,
+          signature: null,
+        },
+      }],
+    } as never);
+
+    await runBootstrap();
+
+    expect(useAppStore.getState().groups.g1?.lastMessage).toMatchObject({
+      id: "m1", erased: true, content: null, evidence: null,
+    });
+  });
+
+  it("fences a group the bootstrap drops so its held read never publishes", async () => {
+    useAppStore.getState().applyLedgerMetadata([openedGroupMetadata("g1")]);
+    const seeded = useAppStore.getState().groups.g1!;
+    const key = groupReadKey("g1");
+    const held = Promise.withResolvers<GroupSnapshot>();
+    const publish = vi.fn(publishReady);
+    const read = trackedRead(key, beginRead(key), () => held.promise, publish);
+    rpcMock.mockResolvedValueOnce(bootstrapResponse as never);
+
+    await runBootstrap();
+    held.resolve(seeded);
+
+    await expect(read).resolves.toBeNull();
+    expect(publish).not.toHaveBeenCalled();
+    expect(useAppStore.getState().groups.g1).toBeUndefined();
+    expect(useAppStore.getState().groupOrder).not.toContain("g1");
+  });
+
+  it("keeps a group added during the request and lets its held read publish", async () => {
+    const bootstrap = Promise.withResolvers<LedgerBootstrap>();
+    rpcMock.mockReturnValueOnce(bootstrap.promise as never);
+    const done = runBootstrap();
+    useAppStore.getState().applyLedgerMetadata([openedGroupMetadata("h1")]);
+    const seeded = useAppStore.getState().groups.h1!;
+    const key = groupReadKey("h1");
+    const held = Promise.withResolvers<GroupSnapshot>();
+    const publish = vi.fn(publishReady);
+    const read = trackedRead(key, beginRead(key), () => held.promise, publish);
+
+    bootstrap.resolve(bootstrapResponse);
+    await done;
+    held.resolve(seeded);
+
+    await expect(read).resolves.toBe(seeded);
+    expect(publish).toHaveBeenCalledWith(seeded);
+    expect(useAppStore.getState().groups.h1?.group.id).toBe("h1");
+    expect(useAppStore.getState().groupOrder).toContain("h1");
+  });
+
+  it("keeps ready money through a failed bootstrap and syncs the visible ledgers once the retry succeeds", async () => {
+    useAppStore.getState().applyLedgerMetadata([openedGroupMetadata("g1")]);
+    publishReady(useAppStore.getState().groups.g1!);
+    rpcMock.mockRejectedValueOnce(new LedgerError("network"));
+
+    await expect(runBootstrap()).rejects.toBeInstanceOf(LedgerError);
+    expect(useAppStore.getState().bootstrapStatus).toBe("error");
+    expect(selectMoneyRead(useAppStore.getState(), "g1")).toBe("ready");
+    expect(syncVisibleLedgers).not.toHaveBeenCalled();
+
+    rpcMock.mockResolvedValueOnce(acceptedGroupLedger() as never);
+    await runBootstrap();
+
+    expect(useAppStore.getState().bootstrapStatus).toBe("ready");
+    expect(selectMoneyRead(useAppStore.getState(), "g1")).toBe("ready");
+    expect(syncVisibleLedgers).toHaveBeenCalledTimes(1);
+  });
+
+  it("resolves a failed read its session outlived without recording the error", async () => {
+    rpcMock.mockRejectedValueOnce(new LedgerError("unauthenticated"));
+
+    const read = runBootstrap();
+    authState.generation += 1;
+
+    await expect(read).resolves.toBeUndefined();
+    expect(useAppStore.getState().bootstrapStatus).not.toBe("error");
+  });
+
+  it("names the group from its opened profile", async () => {
+    vi.mocked(openGroupProfileWire).mockResolvedValueOnce({ v: 1, name: "Férias", avatar: { kind: "initials" } });
+    rpcMock.mockResolvedValueOnce(acceptedGroupLedger() as never);
+
+    await runBootstrap();
+
+    expect(useAppStore.getState().groups.g1?.group.name).toBe("Férias");
+  });
+
+  it.each(["group_locked", "invalid_payload"] as const)(
+    "falls back to a neutral name when the profile does not open (%s)",
+    async (code) => {
+      vi.mocked(openGroupProfileWire).mockRejectedValueOnce(new LedgerError(code));
+      rpcMock.mockResolvedValueOnce(acceptedGroupLedger() as never);
+
+      await runBootstrap();
+
+      expect(useAppStore.getState().bootstrapStatus).toBe("ready");
+      expect(useAppStore.getState().groups.g1?.group.name).toBe("Grupo");
+    },
+  );
 });
 
 describe("runBootstrap and the open rooms list", () => {
@@ -222,57 +535,13 @@ describe("runBootstrap and the open rooms list", () => {
     useAppStore.getState().reset();
   });
 
-  function wireOverviewWithAcceptedGroup(): unknown {
-    return {
-      me: { ...bootstrapResponse.me },
-      groups: [
-        {
-          group: {
-            id: "g1",
-            kind: "group",
-            name: "Viagem",
-            creatorId: bootstrapResponse.me.id,
-            dmUserA: null,
-            dmUserB: null,
-            ledgerVersion: 1,
-            createdAt: "2026-01-01T00:00:00.000Z",
-          },
-          members: [
-            {
-              groupId: "g1",
-              userId: bootstrapResponse.me.id,
-              status: "accepted",
-              invitedBy: null,
-              acceptedAt: "2026-01-01T00:00:00.000Z",
-              user: bootstrapResponse.me,
-            },
-          ],
-          balances: [],
-          guests: [],
-          settlements: [],
-          recentExpenses: [],
-          lastEventId: 1,
-          unreadCount: 0,
-          lastMessage: null,
-          lastActivityAt: "2026-01-02T00:00:00.000Z",
-          expenseCount: 0,
-          pairwiseEdges: [],
-          overview: { avatar: { kind: "initials" }, spending: null },
-          archivedAt: null,
-          financialHistorySharedAt: null,
-          formerMembers: [],
-        },
-      ],
-      serverTime: bootstrapResponse.serverTime,
-    };
-  }
-
   function openRoom(): OpenAssignmentRoom {
     return {
       id: "room-1",
       groupId: "g1",
       status: "open",
       revision: 1,
+      locked: false,
       title: "Almoço",
       occurredOn: "2026-09-26",
       totalCents: 100,
@@ -290,11 +559,11 @@ describe("runBootstrap and the open rooms list", () => {
     const overview = Promise.withResolvers<unknown>();
     const rooms = Promise.withResolvers<OpenAssignmentRoom[]>();
     vi.mocked(rpc).mockImplementation(async (name: unknown) =>
-      name === "bootstrap_overview_v2" ? overview.promise : rooms.promise,
+      name === "bootstrap_ledger" ? overview.promise : rooms.promise,
     );
 
     const done = runBootstrap();
-    overview.resolve(wireOverviewWithAcceptedGroup());
+    overview.resolve(acceptedGroupLedger());
     await done;
 
     expect(useAppStore.getState().bootstrapStatus).toBe("ready");
@@ -310,7 +579,7 @@ describe("runBootstrap and the open rooms list", () => {
   it("keeps rooms that landed before the groups they belong to", async () => {
     const overview = Promise.withResolvers<unknown>();
     vi.mocked(rpc).mockImplementation(async (name: unknown) =>
-      name === "bootstrap_overview_v2" ? overview.promise : [openRoom()],
+      name === "bootstrap_ledger" ? overview.promise : [openRoom()],
     );
 
     const done = runBootstrap();
@@ -319,7 +588,7 @@ describe("runBootstrap and the open rooms list", () => {
     );
     expect(useAppStore.getState().groups.g1).toBeUndefined();
 
-    overview.resolve(wireOverviewWithAcceptedGroup());
+    overview.resolve(acceptedGroupLedger());
     await done;
 
     expect(useAppStore.getState().groups.g1?.group.id).toBe("g1");
@@ -328,7 +597,7 @@ describe("runBootstrap and the open rooms list", () => {
 
   it("records a rooms failure without failing bootstrap", async () => {
     vi.mocked(rpc).mockImplementation(async (name: unknown) => {
-      if (name === "bootstrap_overview_v2") return wireOverviewWithAcceptedGroup();
+      if (name === "bootstrap_ledger") return acceptedGroupLedger();
       throw new LedgerError("network");
     });
 

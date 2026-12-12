@@ -6,6 +6,7 @@ import { Popover, PopoverContent, PopoverTitle } from "@/components/ui/popover";
 import { Money } from "@/components/shared/money";
 import { UserAvatar } from "@/components/shared/user-avatar";
 import { Button } from "@/components/ui/button";
+import { guestOf } from "@/lib/ledger/group-names";
 import { refreshSettlement } from "@/lib/sync/refresh";
 import { cn } from "@/lib/utils";
 import { settlementReadKey, useAppStore } from "@/stores/app-store";
@@ -55,28 +56,30 @@ export function SettlementDetailPopover({
 
   useEffect(() => {
     if (!open || (read !== undefined && read.status !== "idle")) return;
-    void refreshSettlement(settlementId).catch(() => undefined);
-  }, [open, read, settlementId]);
+    void refreshSettlement(settlementId, groupId).catch(() => undefined);
+  }, [open, read, settlementId, groupId]);
 
   const resolvePerson = useCallback(
-    (userId: string): Person => {
-      const member = group?.members.find((m) => m.user.id === userId);
+    (kind: "user" | "guest", id: string): Person => {
+      if (kind === "guest") {
+        const guest = group ? guestOf(group, id) : undefined;
+        return guest ? { name: guest.displayName, avatarUrl: null, isBot: false } : UNKNOWN_PERSON;
+      }
+      const member = group?.members.find((m) => m.user.id === id);
       if (member) {
         return { name: member.user.name, avatarUrl: member.user.avatarUrl, isBot: member.user.isBot };
       }
-      const guest = group?.guests.find((g) => g.id === userId);
-      if (guest) return { name: guest.displayName, avatarUrl: null, isBot: false };
       return UNKNOWN_PERSON;
     },
     [group],
   );
 
   const retry = useCallback(() => {
-    void refreshSettlement(settlementId).catch(() => undefined);
-  }, [settlementId]);
+    void refreshSettlement(settlementId, groupId).catch(() => undefined);
+  }, [settlementId, groupId]);
 
-  const payer = settlement ? resolvePerson(settlement.fromUserId) : null;
-  const recipient = settlement ? resolvePerson(settlement.toUserId) : null;
+  const payer = settlement ? resolvePerson(settlement.fromKind, settlement.fromId) : null;
+  const recipient = settlement ? resolvePerson("user", settlement.toUserId) : null;
   const cfg = settlement ? STATUS_CONFIG[settlement.status] : null;
 
   const readError = read?.status === "error" ? read : null;
@@ -94,7 +97,7 @@ export function SettlementDetailPopover({
           <div className="space-y-3">
             <div className="rounded-xl border bg-card p-3">
               <div className="flex items-center gap-2">
-                <UserAvatar id={settlement.fromUserId} name={payer.name} avatarUrl={payer.avatarUrl} size="sm" isBot={payer.isBot} />
+                <UserAvatar id={settlement.fromKind === "user" ? settlement.fromId : undefined} name={payer.name} avatarUrl={payer.avatarUrl} size="sm" isBot={payer.isBot} />
                 <div className="min-w-0 flex-1">
                   <p title={payer.name} className="truncate text-sm font-semibold" data-testid="settlement-detail-payer">
                     {payer.name}

@@ -1,15 +1,15 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { exportPKCS8, generateKeyPair, jwtVerify } from "jose";
 import { isIntegrationTestReady } from "@/test/integration-setup";
+import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
+import { createKeyedGroup, lunchExpense, payment } from "@/test/e2ee-actor-fixtures";
 import {
-  authenticateAs,
-  createExpense,
-  createGroupWithMembers,
+  createE2eeActor,
   createTestUsers,
   withPg,
   type TestUser,
 } from "@/test/integration-helpers";
-import { encryptPixKey } from "@/lib/crypto";
+import { sealServerSecret } from "@/lib/crypto";
 import { decodeAccountDeletionResponse } from "@/lib/account-deletion";
 
 vi.mock("server-only", () => ({}));
@@ -27,20 +27,6 @@ vi.mock("next/headers", () => ({
 // Auth transport: the real SQL runs, and deleteUser is made to fail exactly
 // once before succeeding on the retry.
 const authDeleteState = vi.hoisted(() => ({ failNext: false }));
-
-const decodeState = vi.hoisted(() => ({ forceNullGroups: false }));
-
-vi.mock("@/lib/account-deletion", async (importOriginal) => {
-  const actual = await importOriginal<{
-    decodeAccountDeletionGroups: (raw: unknown) => import("@/lib/account-deletion").AccountDeletionGroup[] | null;
-    decodeAccountDeletionResponse: typeof import("@/lib/account-deletion").decodeAccountDeletionResponse;
-  }>();
-  return {
-    ...actual,
-    decodeAccountDeletionGroups: (raw: unknown) =>
-      decodeState.forceNullGroups ? null : actual.decodeAccountDeletionGroups(raw),
-  };
-});
 
 vi.mock("@/lib/supabase/admin", async (importOriginal) => {
   const actual = await importOriginal<{
@@ -92,10 +78,12 @@ const appleAwareFetch = async (input: RequestInfo | URL, init?: RequestInit) => 
 };
 
 async function insertAppleCredential(userId: string, refreshToken: string): Promise<void> {
+  const appleSubject = `apple-sub-${userId.slice(0, 8)}`;
+  const sealed = sealServerSecret({ kind: "apple-refresh", userId, appleSubject }, refreshToken);
   await withPg(async (pg) => {
     await pg.query(
       "insert into public.apple_sign_in_credentials (user_id, apple_subject, refresh_token_encrypted) values ($1, $2, $3)",
-      [userId, `apple-sub-${userId.slice(0, 8)}`, encryptPixKey(refreshToken)],
+      [userId, appleSubject, sealed],
     );
   });
 }
@@ -160,33 +148,16 @@ function deleteRequest(body: unknown): Request {
   });
 }
 
+function confirmedDeleteRequest(userId: string): Request {
+  return deleteRequest({ confirmation: "EXCLUIR", expectedUserId: userId });
+}
+
 async function settledAccount(): Promise<{ leaver: TestUser; groupId: string }> {
   const [leaver, other] = await createTestUsers(2);
-  const groupId = await createGroupWithMembers(leaver, [other], "Grupo da exclusão");
-  await createExpense(leaver, {
-    groupId,
-    title: "Conta quitada",
-    occurredOn: "2026-09-27",
-    totalCents: 2000,
-    payload: {
-      items: [],
-      participants: [
-        { kind: "user", userId: leaver.id },
-        { kind: "user", userId: other.id },
-      ],
-      shares: [1000, 1000],
-      payers: [{ participantIndex: 0, amountCents: 2000 }],
-      itemAssignments: null,
-    },
-  });
-  const settle = await authenticateAs(leaver).rpc("record_settlement", {
-    p_operation_id: crypto.randomUUID(),
-    p_group_id: groupId,
-    p_from_user_id: other.id,
-    p_to_user_id: leaver.id,
-    p_amount_cents: 1000,
-  });
-  if (settle.error) throw new Error(`record_settlement failed: ${settle.error.message}`);
+  const groupId = await createKeyedGroup({ owner: leaver, accepted: [other], name: "Grupo da exclusão" });
+  const [owner, debtor] = await Promise.all([createE2eeActor(leaver), createE2eeActor(other)]);
+  await owner.createExpense(lunchExpense(groupId, [leaver.id, other.id]));
+  await debtor.recordSettlement(payment({ groupId, fromId: other.id, toUserId: leaver.id, amountCents: 800 }));
   return { leaver, groupId };
 }
 
@@ -204,9 +175,9 @@ describe.skipIf(!isIntegrationTestReady)("POST /api/account/delete", () => {
     vi.unstubAllEnvs();
   });
 
-  it("requires a session and explicit confirmation and ignores no caller identity override", async () => {
+  it("requires a session and a confirmation bound to the signed-in account", async () => {
     clearSession();
-    const unauthenticated = await POST(deleteRequest({ confirmation: "EXCLUIR" }));
+    const unauthenticated = await POST(confirmedDeleteRequest("11111111-1111-1111-1111-111111111111"));
     expect(unauthenticated.status).toBe(401);
     expect(await unauthenticated.json()).toEqual({ ok: false, code: "unauthenticated" });
 
@@ -217,11 +188,11 @@ describe.skipIf(!isIntegrationTestReady)("POST /api/account/delete", () => {
     expect(missing.status).toBe(400);
     expect(await missing.json()).toEqual({ ok: false, code: "invalid_argument" });
 
-    const wrongWord = await POST(deleteRequest({ confirmation: "APAGAR" }));
+    const wrongWord = await POST(deleteRequest({ confirmation: "APAGAR", expectedUserId: leaver.id }));
     expect(wrongWord.status).toBe(400);
 
     const override = await POST(
-      deleteRequest({ confirmation: "EXCLUIR", userId: "11111111-1111-1111-1111-111111111111" }),
+      deleteRequest({ confirmation: "EXCLUIR", expectedUserId: leaver.id, userId: leaver.id }),
     );
     expect(override.status).toBe(400);
 
@@ -229,57 +200,44 @@ describe.skipIf(!isIntegrationTestReady)("POST /api/account/delete", () => {
     expect(notJson.status).toBe(400);
   });
 
-  it("returns structured 409 without calling auth deletion", async () => {
+  it("leaves both accounts in place when the session changed after confirmation", async () => {
+    const [confirmed, signedIn] = await createTestUsers(2);
+    actAs(signedIn);
+    const response = await POST(confirmedDeleteRequest(confirmed.id));
+    expect(response.status).toBe(401);
+    expect(await response.json()).toEqual({ ok: false, code: "unauthenticated" });
+
+    const profiles = await withPg((pg) => pg.query<{ id: string; deleted_at: string | null }>(
+      "select id, deleted_at from public.users where id = any($1::uuid[]) order by id",
+      [[confirmed.id, signedIn.id]],
+    ));
+    expect(profiles.rows).toEqual([confirmed.id, signedIn.id].sort().map((id) => ({ id, deleted_at: null })));
+  });
+
+  it("erases an account that still owes and leaves the creditor's fold as it was", async () => {
     const [debtor, creditor] = await createTestUsers(2);
-    const groupId = await createGroupWithMembers(debtor, [creditor], "Grupo devendo");
-    await createExpense(debtor, {
-      groupId,
-      title: "Jantar",
-      occurredOn: "2026-09-27",
-      totalCents: 5000,
-      payload: {
-        items: [],
-        participants: [
-          { kind: "user", userId: debtor.id },
-          { kind: "user", userId: creditor.id },
-        ],
-        shares: [4000, 1000],
-        payers: [{ participantIndex: 1, amountCents: 5000 }],
-        itemAssignments: null,
-      },
-    });
+    const groupId = await createKeyedGroup({ owner: creditor, accepted: [debtor], name: "Grupo devendo" });
+    const owner = await createE2eeActor(creditor);
+    await owner.createExpense(lunchExpense(groupId, [creditor.id, debtor.id]));
+    const before = await expectActorsAgree([owner], groupId);
+    expect(before.balances).toContainEqual({ kind: "user", participantId: debtor.id, netCents: -800 });
 
     actAs(debtor);
-    const response = await POST(deleteRequest({ confirmation: "EXCLUIR" }));
-    expect(response.status).toBe(409);
+    const response = await POST(confirmedDeleteRequest(debtor.id));
+    expect(response.status).toBe(200);
     expect(response.headers.get("Cache-Control")).toBe("private, no-store");
-    const body = await response.json();
-    expect(body.ok).toBe(false);
-    expect(body.code).toBe("outstanding_balance");
-    expect(body.groups).toEqual([{ id: groupId, name: "Grupo devendo" }]);
+    expect(await response.json()).toEqual({ ok: true, userId: debtor.id });
 
     const profile = await withPg(async (pg) => {
-      const result = await pg.query<{ deleted_at: string | null }>(
-        "select deleted_at from users where id = $1",
+      const result = await pg.query<{ deleted_at: string | null; name: string }>(
+        "select deleted_at, name from users where id = $1",
         [debtor.id],
       );
-      return result.rows[0]?.deleted_at;
+      return result.rows[0];
     });
-    expect(profile).toBeNull();
-
-    // Refusal details that fail validation are a 500, never a success.
-    decodeState.forceNullGroups = true;
-    try {
-      const malformed = await POST(deleteRequest({ confirmation: "EXCLUIR" }));
-      expect(malformed.status).toBe(500);
-      expect(await malformed.json()).toEqual({
-        ok: false,
-        code: "deletion_failed",
-        retryable: true,
-      });
-    } finally {
-      decodeState.forceNullGroups = false;
-    }
+    expect(profile?.deleted_at).not.toBeNull();
+    expect(profile?.name).toBe("Conta excluída");
+    expect(await expectActorsAgree([owner], groupId)).toEqual(before);
   });
 
   it("scrubs first, reports auth failure, and completes a retried request", async () => {
@@ -287,7 +245,7 @@ describe.skipIf(!isIntegrationTestReady)("POST /api/account/delete", () => {
     actAs(leaver);
 
     authDeleteState.failNext = true;
-    const failed = await POST(deleteRequest({ confirmation: "EXCLUIR" }));
+    const failed = await POST(confirmedDeleteRequest(leaver.id));
     expect(failed.status).toBe(503);
     const failedBody = await failed.json();
     expect(failedBody).toEqual({
@@ -313,12 +271,12 @@ describe.skipIf(!isIntegrationTestReady)("POST /api/account/delete", () => {
     expect(scrubbed.name).toBe("Conta excluída");
     expect(scrubbed.authRow).toBe(1);
 
-    const retried = await POST(deleteRequest({ confirmation: "EXCLUIR" }));
+    const retried = await POST(confirmedDeleteRequest(leaver.id));
     expect(retried.status).toBe(200);
     expect(await retried.json()).toEqual({ ok: true, userId: leaver.id });
   });
 
-  it("never returns success when the RPC fails or refusal details are malformed", async () => {
+  it("never returns success when the RPC fails", async () => {
     const [leaver] = await createTestUsers(1);
     actAs(leaver);
 
@@ -328,7 +286,7 @@ describe.skipIf(!isIntegrationTestReady)("POST /api/account/delete", () => {
       await pg.query("delete from users where id = $1", [leaver.id]);
     });
 
-    const response = await POST(deleteRequest({ confirmation: "EXCLUIR" }));
+    const response = await POST(confirmedDeleteRequest(leaver.id));
     expect(response.status).toBe(503);
     expect(await response.json()).toEqual({
       ok: false,
@@ -349,7 +307,7 @@ describe.skipIf(!isIntegrationTestReady)("POST /api/account/delete", () => {
     revokeRequests.length = 0;
     vi.stubGlobal("fetch", appleAwareFetch);
     try {
-      const response = await POST(deleteRequest({ confirmation: "EXCLUIR" }));
+      const response = await POST(confirmedDeleteRequest(leaver.id));
       expect(response.status).toBe(200);
       expect(await appleCredentialRowCount(leaver.id)).toBe(0);
 
@@ -375,7 +333,7 @@ describe.skipIf(!isIntegrationTestReady)("POST /api/account/delete", () => {
     appleRevokePlan = { status: 400, body: JSON.stringify({ error: "invalid_grant" }) };
     vi.stubGlobal("fetch", appleAwareFetch);
     try {
-      const response = await POST(deleteRequest({ confirmation: "EXCLUIR" }));
+      const response = await POST(confirmedDeleteRequest(leaver.id));
       expect(response.status).toBe(200);
       expect(await appleCredentialRowCount(leaver.id)).toBe(0);
     } finally {
@@ -391,7 +349,7 @@ describe.skipIf(!isIntegrationTestReady)("POST /api/account/delete", () => {
     appleRevokePlan = { throw: true };
     vi.stubGlobal("fetch", appleAwareFetch);
     try {
-      const failed = await POST(deleteRequest({ confirmation: "EXCLUIR" }));
+      const failed = await POST(confirmedDeleteRequest(leaver.id));
       expect(failed.status).toBe(503);
       const failedBody = await failed.json();
       expect(decodeAccountDeletionResponse(failedBody)).toEqual({
@@ -414,7 +372,7 @@ describe.skipIf(!isIntegrationTestReady)("POST /api/account/delete", () => {
       expect(authRows).toBe(1);
 
       appleRevokePlan = null;
-      const retried = await POST(deleteRequest({ confirmation: "EXCLUIR" }));
+      const retried = await POST(confirmedDeleteRequest(leaver.id));
       expect(retried.status).toBe(200);
       expect(await appleCredentialRowCount(leaver.id)).toBe(0);
     } finally {
@@ -430,7 +388,7 @@ describe.skipIf(!isIntegrationTestReady)("POST /api/account/delete", () => {
     vi.stubEnv("APPLE_TEAM_ID", "");
     vi.stubGlobal("fetch", appleAwareFetch);
     try {
-      const response = await POST(deleteRequest({ confirmation: "EXCLUIR" }));
+      const response = await POST(confirmedDeleteRequest(leaver.id));
       expect(response.status).toBe(503);
       expect(await response.json()).toEqual({
         ok: false,
@@ -450,7 +408,7 @@ describe.skipIf(!isIntegrationTestReady)("POST /api/account/delete", () => {
     await linkAppleIdentity(leaver.id);
     actAs(leaver);
 
-    const response = await POST(deleteRequest({ confirmation: "EXCLUIR" }));
+    const response = await POST(confirmedDeleteRequest(leaver.id));
 
     expect(response.status).toBe(409);
     expect(await response.json()).toEqual({ ok: false, code: "apple_reauthorization_required" });
@@ -476,7 +434,7 @@ describe.skipIf(!isIntegrationTestReady)("POST /api/account/delete", () => {
     vi.stubEnv("APPLE_SIGN_IN_PRIVATE_KEY", "-----BEGIN PRIVATE KEY-----\nnot-a-key\n-----END PRIVATE KEY-----");
     vi.stubGlobal("fetch", appleAwareFetch);
     try {
-      const response = await POST(deleteRequest({ confirmation: "EXCLUIR" }));
+      const response = await POST(confirmedDeleteRequest(leaver.id));
 
       expect(response.status).toBe(503);
       expect(await response.json()).toEqual({
@@ -489,6 +447,59 @@ describe.skipIf(!isIntegrationTestReady)("POST /api/account/delete", () => {
       expect(revokeRequests).toHaveLength(0);
     } finally {
       vi.stubEnv("APPLE_SIGN_IN_PRIVATE_KEY", applePrivateKeyPem);
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("keeps the token and stops retryably when the server secret keyset is unavailable", async () => {
+    const { leaver } = await settledAccount();
+    await insertAppleCredential(leaver.id, "rt-no-keyset");
+    actAs(leaver);
+    revokeRequests.length = 0;
+    const keyset = process.env.SERVER_SECRET_KEYS!;
+    vi.stubEnv("SERVER_SECRET_KEYS", "");
+    vi.stubGlobal("fetch", appleAwareFetch);
+    try {
+      const failed = await POST(confirmedDeleteRequest(leaver.id));
+      expect(failed.status).toBe(503);
+      expect(decodeAccountDeletionResponse(await failed.json())).toEqual({
+        ok: false,
+        code: "apple_revoke_failed",
+        retryable: true,
+        userId: leaver.id,
+      });
+      expect(await appleCredentialRowCount(leaver.id)).toBe(1);
+      expect(revokeRequests).toHaveLength(0);
+
+      vi.stubEnv("SERVER_SECRET_KEYS", keyset);
+      const retried = await POST(confirmedDeleteRequest(leaver.id));
+      expect(retried.status).toBe(200);
+      expect(await appleCredentialRowCount(leaver.id)).toBe(0);
+      expect(revokeRequests).toHaveLength(1);
+    } finally {
+      vi.stubEnv("SERVER_SECRET_KEYS", keyset);
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("drops a stored token that is invalid for its scope and completes the deletion", async () => {
+    const { leaver } = await settledAccount();
+    await insertAppleCredential(leaver.id, "rt-invalid");
+    await withPg((pg) =>
+      pg.query("update public.apple_sign_in_credentials set refresh_token_encrypted = $2 where user_id = $1", [
+        leaver.id,
+        sealServerSecret({ kind: "apple-refresh", userId: leaver.id, appleSubject: "apple-sub-other" }, "rt-invalid"),
+      ]),
+    );
+    actAs(leaver);
+    revokeRequests.length = 0;
+    vi.stubGlobal("fetch", appleAwareFetch);
+    try {
+      const response = await POST(confirmedDeleteRequest(leaver.id));
+      expect(response.status).toBe(200);
+      expect(await appleCredentialRowCount(leaver.id)).toBe(0);
+      expect(revokeRequests).toHaveLength(0);
+    } finally {
       vi.unstubAllGlobals();
     }
   });

@@ -333,14 +333,14 @@ function format(offender: IllegibleText): string {
 test("[experimental] dark-mode text stays legible", async ({ browser }) => {
   test.setTimeout(150_000);
 
-  const ctx = await browser.newContext({ colorScheme: "dark" });
+  const ctx = await browser.newContext({ baseURL: troupe.env.baseUrl, colorScheme: "dark" });
   const page = await ctx.newPage();
 
   try {
     // The stored choice is what the theme bootstrap reads; the emulated
     // scheme matches the phone a dark-mode user actually holds.
     await ctx.addInitScript(() => localStorage.setItem("theme", "dark"));
-    await loginInContext(ctx, page, troupe.bots[0]);
+    await loginInContext(ctx, page, troupe.bots[0], { connection: troupe.env });
 
     const routes = ["/app", "/app/groups", `/app/groups/${troupe.groupId}`, "/app/activity"];
     let checked = 0;

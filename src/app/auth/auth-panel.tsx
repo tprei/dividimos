@@ -104,7 +104,7 @@ export function AuthPanel({ className }: AuthPanelProps) {
         // Stop scanning on a recognized payload: a second decode of the same
         // frame would push the same route twice.
         setScanPaused(true);
-        router.push(`/claim#${claim.token}`);
+        router.push(claim.url);
         return;
       }
 

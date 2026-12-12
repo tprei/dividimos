@@ -7,9 +7,37 @@ import { LedgerError, codeFromMessage } from "./errors";
 
 type Functions = Database["public"]["Functions"];
 
+const LEDGER_SYNC_TIMEOUT_MS = 15_000;
+
+type VersionedConversation = Extract<Functions["get_ledger_conversation"], { Args: { p_chat_version: number } }>["Args"];
+type ConversationFloor = "p_message_before_created_at" | "p_message_before_id" |
+  "p_event_before_created_at" | "p_event_before_id";
+export type SealedConversationArgs = Omit<VersionedConversation, ConversationFloor> & {
+  [Field in ConversationFloor]: VersionedConversation[Field] | null;
+};
+
+type OnboardingArgs = Omit<Functions["complete_onboarding"]["Args"], "p_pix_ct"> & {
+  p_pix_ct: string | null;
+};
+
+type VendorChargesArgs = Functions["get_vendor_charges"]["Args"];
+type VendorChargesFloor = "p_before_created_at" | "p_before_id";
+type SealedVendorChargesArgs = Omit<VendorChargesArgs, VendorChargesFloor> & {
+  [Field in VendorChargesFloor]: VendorChargesArgs[Field] | null;
+};
+type VendorChargesDayArgs = Functions["get_vendor_charges_today"]["Args"];
+type VendorChargesDayFloor = "p_before_confirmed_at" | "p_before_id";
+type SealedVendorChargesDayArgs = Omit<VendorChargesDayArgs, VendorChargesDayFloor> & {
+  [Field in VendorChargesDayFloor]: VendorChargesDayArgs[Field] | null;
+};
+
 type FunctionArgs<Fn extends keyof Functions> = [Functions[Fn]["Args"]] extends [never]
   ? Record<string, never> | undefined
-  : Functions[Fn]["Args"];
+  : Functions[Fn]["Args"]
+    | (Fn extends "get_ledger_conversation" ? SealedConversationArgs : never)
+    | (Fn extends "complete_onboarding" ? OnboardingArgs : never)
+    | (Fn extends "get_vendor_charges" ? SealedVendorChargesArgs : never)
+    | (Fn extends "get_vendor_charges_today" ? SealedVendorChargesDayArgs : never);
 
 let clientInstance: SupabaseClient<Database> | null = null;
 /**
@@ -20,16 +48,24 @@ let clientInstance: SupabaseClient<Database> | null = null;
  * never persisted.
  */
 let authGeneration = 0;
+const authGenerationListeners = new Set<(generation: number) => void>();
 
 export function getAuthGeneration(): number {
   return authGeneration;
 }
 
-export function advanceAuthGeneration(): number {
-  authGeneration += 1;
-  return authGeneration;
+export function onAuthGenerationChange(listener: (generation: number) => void): () => void {
+  authGenerationListeners.add(listener);
+  return () => {
+    authGenerationListeners.delete(listener);
+  };
 }
 
+export function advanceAuthGeneration(): number {
+  authGeneration += 1;
+  for (const listener of authGenerationListeners) listener(authGeneration);
+  return authGeneration;
+}
 
 export function getSupabase(): SupabaseClient<Database> {
   if (!clientInstance) {
@@ -64,12 +100,19 @@ export async function rpc<
   args: FunctionArgs<Fn>,
   decode: (raw: unknown) => ValidationResult<T, WireIssue>,
 ): Promise<T> {
+  const isLedgerRead = name === "get_ledger_since" || name === "get_account_keys"
+    || name === "get_group_keyring_state" || name === "get_my_keyring_state";
+  const controller = isLedgerRead ? new AbortController() : null;
+  const timeout = controller === null ? undefined : setTimeout(() => controller.abort(), LEDGER_SYNC_TIMEOUT_MS);
   let result: { data: unknown; error: unknown; status: number };
   try {
-    const res = await getSupabase().rpc(name, args as never);
+    const request = getSupabase().rpc(name, args as never);
+    const res = await (controller === null ? request : request.abortSignal(controller.signal));
     result = { data: res.data, error: res.error, status: res.status };
   } catch (caught) {
     throw normalizeError(caught);
+  } finally {
+    clearTimeout(timeout);
   }
 
   if (result.error) {
