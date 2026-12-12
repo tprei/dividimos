@@ -91,6 +91,7 @@ Do not create generic `manager`, `processor`, `util`, or `service` packages when
 - The Pix vault owns display derivation: `Me` and UI `User` carry no key or hint; mask and validate on the device (`src/lib/pix.ts`). Never import `src/lib/crypto.ts` (server-only Apple/push secrets) from a client component.
 - Keep user-facing copy in PT-BR.
 - Do not add animation, state, or UI libraries without a clear reason. Framer Motion is already present.
+- Every visual change follows `agent-guidance/VISUAL_CHANGES.md`: motion communicates a state or relationship from its state matrix, reuses the shared presets in `src/lib/animations.ts` and `MotionProvider` instead of new spring constants, keeps mobile, keyboard, and reduced-motion parity, and never presents financial feedback (Pix success, ledger updates) the system has not actually confirmed.
 
 ### Mobile surfaces
 
