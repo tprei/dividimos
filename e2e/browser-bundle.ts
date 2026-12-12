@@ -8,6 +8,11 @@ export const KEYSTORE_BUNDLE: BrowserBundle = {
   globalName: "dividimosSeedKeystore",
 };
 
+export const APP_CRYPTO_BUNDLE: BrowserBundle = {
+  entry: "e2e/webkit-crypto/browser-crypto.ts",
+  globalName: "dividimosAppCrypto",
+};
+
 const bundles = new Map<string, Promise<string>>();
 
 export function browserBundle(bundle: BrowserBundle, supabaseUrl: string): Promise<string> {
