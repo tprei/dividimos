@@ -95,6 +95,7 @@ async function ensureAccountKeysOnce(userId: string): Promise<void> {
   const support = await detectE2eeSupport();
   if (getAuthGeneration() !== auth) return;
   if (!support.ok) {
+    useKeyStore.getState().setSupportFailures(support.failures);
     useKeyStore.getState().setStatus("unsupported");
     return;
   }

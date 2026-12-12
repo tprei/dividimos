@@ -2,11 +2,13 @@
 
 import { CircleArrowUp } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import type { E2eeSupportFailure } from "@/lib/e2ee/support";
 
 export type UnsupportedPlatform = "ios" | "android" | "web";
 
 export interface UnsupportedDeviceScreenProps {
   platform: UnsupportedPlatform;
+  failures: readonly E2eeSupportFailure[];
   onRetry: () => void;
 }
 
@@ -29,8 +31,13 @@ const COPY: Record<UnsupportedPlatform, { title: string; body: string; how: stri
 };
 
 /** Blocking gate for devices whose WebCrypto lacks Ed25519/X25519. Same card as `NativeUpdateScreen`. */
-export function UnsupportedDeviceScreen({ platform, onRetry }: UnsupportedDeviceScreenProps): React.JSX.Element {
+export function UnsupportedDeviceScreen({
+  platform,
+  failures,
+  onRetry,
+}: UnsupportedDeviceScreenProps): React.JSX.Element {
   const copy = COPY[platform];
+  const supportCode = failures.map((failure) => `${failure.reason} (${failure.detail})`).join("; ");
   return (
     <main className="flex min-h-full flex-1 items-center justify-center overflow-y-auto px-4 py-6">
       <div className="w-full max-w-sm space-y-6 rounded-2xl border bg-card p-6">
@@ -41,6 +48,11 @@ export function UnsupportedDeviceScreen({ platform, onRetry }: UnsupportedDevice
           <h1 className="text-2xl leading-tight font-bold">{copy.title}</h1>
           <p className="text-base leading-relaxed text-muted-foreground">{copy.body}</p>
           <p className="text-sm leading-relaxed text-muted-foreground">{copy.how}</p>
+          {failures.length > 0 && (
+            <p className="text-xs leading-relaxed break-words text-muted-foreground">
+              Código para o suporte: {supportCode}
+            </p>
+          )}
         </div>
         <Button type="button" size="lg" className="w-full" onClick={onRetry}>
           Tentar novamente

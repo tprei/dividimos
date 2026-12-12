@@ -2,6 +2,7 @@
 
 import { create } from "zustand";
 import type { UnlockedAccount } from "@/lib/e2ee/keystore";
+import type { E2eeSupportFailure } from "@/lib/e2ee/support";
 import type { DeviceApprovalRow } from "@/lib/sync/device-approval";
 import type { RotationBlocker } from "@/lib/sync/keyring-rotation";
 import type { GroupMember, GroupSnapshot } from "@/types/ledger";
@@ -18,6 +19,7 @@ export type ReshareTarget = { groupId: string; userId: string; generation: numbe
 
 type KeyStateData = {
   status: KeyStoreStatus;
+  supportFailures: readonly E2eeSupportFailure[];
   userId: string | null;
   account: UnlockedAccount | null;
   lockedGroupIds: string[];
@@ -34,6 +36,7 @@ type KeyStateData = {
 
 type KeyState = KeyStateData & {
   setStatus: (status: KeyStoreStatus) => void;
+  setSupportFailures: (failures: readonly E2eeSupportFailure[]) => void;
   setUserId: (userId: string | null) => void;
   setAccount: (account: UnlockedAccount | null) => void;
   setLockedGroupIds: (groupIds: string[]) => void;
@@ -52,6 +55,7 @@ type KeyState = KeyStateData & {
 
 const INITIAL: KeyStateData = {
   status: "unknown",
+  supportFailures: [],
   userId: null,
   account: null,
   lockedGroupIds: [],
@@ -137,6 +141,7 @@ export function bellReshareCards(
 export const useKeyStore = create<KeyState>()((set) => ({
   ...INITIAL,
   setStatus: (status) => set({ status }),
+  setSupportFailures: (supportFailures) => set({ supportFailures }),
   setUserId: (userId) => set({ userId }),
   setAccount: (account) => set({ account }),
   setLockedGroupIds: (lockedGroupIds) =>
