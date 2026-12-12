@@ -7,6 +7,26 @@ import { supportsPasskeyBackup } from "@/lib/e2ee/passkey-prf";
 import { createPasskeyBackup, listPasskeyBackups } from "@/lib/sync/account-backups";
 import { useKeyStore } from "@/stores/key-store";
 
+const DECLINE_SNOOZE_MS = 30 * 24 * 60 * 60 * 1000;
+const DECLINE_KEY_PREFIX = "dividimos:backup-offer-declined:";
+
+function declinedRecently(userId: string): boolean {
+  try {
+    const declinedAt = Number(localStorage.getItem(`${DECLINE_KEY_PREFIX}${userId}`));
+    return Number.isFinite(declinedAt) && Date.now() - declinedAt < DECLINE_SNOOZE_MS;
+  } catch {
+    return false;
+  }
+}
+
+function recordDecline(userId: string): void {
+  try {
+    localStorage.setItem(`${DECLINE_KEY_PREFIX}${userId}`, String(Date.now()));
+  } catch {
+    return;
+  }
+}
+
 export function useBackupOffer(user: { id: string; handle: string } | null): null | {
   showAfterOrphanWrite: () => void; card: React.ReactNode;
 } {
@@ -17,7 +37,7 @@ export function useBackupOffer(user: { id: string; handle: string } | null): nul
   const handle = user?.handle ?? null;
 
   const showAfterOrphanWrite = useCallback(() => {
-    if (!supported || userId === null) return;
+    if (!supported || userId === null || declinedRecently(userId)) return;
     listPasskeyBackups().then((backups) => {
       if (backups.length === 0) setOffer((current) => (current?.userId === userId ? current : { userId, state: "idle" }));
     }, () => undefined);
@@ -43,7 +63,10 @@ export function useBackupOffer(user: { id: string; handle: string } | null): nul
     ? createElement(BackupOfferCard, {
         state: offer.state,
         onCreate: create,
-        onDismiss: () => setOffer({ userId: user.id, state: "idle" }),
+        onDismiss: () => {
+          recordDecline(user.id);
+          setOffer({ userId: user.id, state: "idle" });
+        },
       })
     : null;
   return { showAfterOrphanWrite, card };
