@@ -71,7 +71,7 @@ async function gitOut(args, cwd) {
  * the single pin source shared with supabase/setup-cli in CI and
  * scripts/dev-setup.sh.
  *
- * @returns {Promise<string>} the pinned exact semver, e.g. "2.20.3"
+ * @returns {Promise<string>} the pinned exact semver, e.g. "2.122.1"
  */
 async function pinnedSupabaseCliVersion() {
   let pkg;
@@ -801,18 +801,21 @@ export async function verifyMigrations(options) {
 
   const baseFiles = await readMigrationFiles(baseRef, { cwd });
   const headFiles = await readMigrationFiles(headRef, { cwd });
-  if (mode === "replacement" && replacementScope(baseFiles, headFiles) === "append-only") {
-    return { replacementSkipped: true };
+  const baseMajor = await postgresMajor(baseRef, { cwd });
+  const headMajor = await postgresMajor(headRef, { cwd });
+  if (baseMajor !== null && headMajor !== null && baseMajor !== headMajor) {
+    const migrationChanges = await gitOut(["diff", "--name-only", baseRef, headRef, "--", MIGRATIONS_DIR], cwd);
+    if (migrationChanges !== "") {
+      throw new Error(
+        `a major version change needs its own tested toolchain PR with no migration changes: ${baseRef} has major_version ${baseMajor}, ${headRef} has ${headMajor}`,
+      );
+    }
   }
   // `fresh` and `replacement` are evidence only: the append-only rules and
   // the reset pin belong to scripts/check-migration-history.mjs, which reads
   // them only from trusted main.
-  const baseMajor = await postgresMajor(baseRef, { cwd });
-  const headMajor = await postgresMajor(headRef, { cwd });
-  if (baseMajor !== null && headMajor !== null && baseMajor !== headMajor) {
-    throw new Error(
-      `a major version change needs its own tested toolchain PR: ${baseRef} has major_version ${baseMajor}, ${headRef} has ${headMajor}`,
-    );
+  if (mode === "replacement" && replacementScope(baseFiles, headFiles) === "append-only") {
+    return { replacementSkipped: true };
   }
   bin = await pinnedSupabaseCli();
 
