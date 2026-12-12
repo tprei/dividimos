@@ -108,9 +108,11 @@ describe("VoiceBillReview", () => {
 
     await user.click(screen.getByRole("button", { name: "Atribuir Pedro" }));
 
+    expect(screen.getByRole("dialog", { name: "Quem é Pedro?" })).toBeInTheDocument();
     expect(screen.getByText("Membros do grupo")).toBeInTheDocument();
     expect(screen.getByText("João Silva")).toBeInTheDocument();
-    expect(screen.getByText("Adicionar como convidado")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Sou eu/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Adicionar Pedro como convidado" })).toBeInTheDocument();
   });
 
   it("passes the exact member when an unresolved participant is matched", async () => {
@@ -173,7 +175,7 @@ describe("VoiceBillReview", () => {
     );
 
     await user.click(screen.getByRole("button", { name: "Atribuir Pedro" }));
-    await user.click(screen.getByText("Adicionar como convidado"));
+    await user.click(screen.getByRole("button", { name: "Adicionar Pedro como convidado" }));
 
     expect(screen.getByText("Convidado")).toBeInTheDocument();
     expect(
@@ -184,6 +186,36 @@ describe("VoiceBillReview", () => {
     expect(onConfirm).toHaveBeenCalledOnce();
     expect(onConfirm.mock.calls[0][1]).toEqual([
       { type: "guest", name: "Pedro" },
+    ]);
+  });
+
+  it("assigns a participant to the signed-in user from Sou eu and keeps one entry per person", async () => {
+    const unmatched: VoiceExpenseResult = {
+      ...singleResult,
+      participants: [
+        { spokenName: "Eu", matchedHandle: VOICE_SELF_HANDLE, confidence: "high" },
+        { spokenName: "Mariana", matchedHandle: null, confidence: "low" },
+      ],
+    };
+    const onConfirm = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <VoiceBillReview
+        me={signedInUser}
+        result={unmatched}
+        people={people}
+        onConfirm={onConfirm}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Atribuir Mariana" }));
+    await user.click(screen.getByRole("button", { name: /^Sou eu/ }));
+
+    expect(screen.getAllByText("@marina")).toHaveLength(2);
+    await user.click(screen.getByText("Confirmar"));
+    expect(onConfirm.mock.calls[0][1]).toEqual([
+      { type: "member", userId: "user-me", handle: "marina", name: "Marina Neves", avatarUrl: undefined },
     ]);
   });
 
@@ -234,7 +266,7 @@ describe("VoiceBillReview", () => {
     expect(screen.getByText("Confirmar").closest("button")).toBeDisabled();
 
     await user.click(screen.getByRole("button", { name: "Atribuir Bruno" }));
-    await user.click(screen.getByText("Adicionar como convidado"));
+    await user.click(screen.getByRole("button", { name: "Adicionar Bruno como convidado" }));
 
     expect(screen.getByText("Confirmar").closest("button")).not.toBeDisabled();
 
@@ -652,17 +684,17 @@ describe("VoiceBillReview", () => {
       <VoiceBillReview
         me={signedInUser}
         result={bergResult}
-        people={[berg]}
+        people={[...people, berg]}
         onConfirm={onConfirm}
         onCancel={vi.fn()}
       />,
     );
 
     await user.click(screen.getByRole("button", { name: "Atribuir Lopes" }));
-    expect(screen.getByText("Pessoas")).toBeInTheDocument();
-    expect(screen.queryByText("Membros do grupo")).not.toBeInTheDocument();
-    await user.click(screen.getByText("Berg Lopes"));
-
+    expect(screen.getByText("Parece ser")).toBeInTheDocument();
+    expect(screen.getByText("Outras pessoas")).toBeInTheDocument();
+    expect(screen.queryByText(/membros/i)).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /^Berg Lopes/ }));
     await user.click(screen.getByText("Confirmar"));
     expect(onConfirm.mock.calls[0][1]).toEqual([
       {
@@ -744,7 +776,7 @@ describe("VoiceBillReview", () => {
     await user.click(screen.getByRole("button", { name: "Atribuir Maria" }));
 
     expect(
-      screen.getAllByText(/^(João Silva|Maria Clara|Maria Santos)$/).map((node) => node.textContent),
+      screen.getAllByRole("button", { name: /^(João Silva|Maria Clara|Maria Santos)/ }).map((node) => node.querySelector("[title]")?.getAttribute("title")),
     ).toEqual(["Maria Clara", "Maria Santos", "João Silva"]);
   });
 

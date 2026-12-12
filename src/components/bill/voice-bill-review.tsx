@@ -1,16 +1,16 @@
 "use client";
 
 import { motion, useReducedMotion } from "framer-motion";
-import { AlertTriangle, UserPlus } from "lucide-react";
+import { AlertTriangle } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { Row, VoiceBillTicket } from "@/components/bill/voice-bill-preview";
+import { VoiceAssignPicker } from "@/components/bill/voice-assign-picker";
 import { DiscardDraftDialog } from "@/components/bill/wizard/discard-draft-dialog";
 import { Money } from "@/components/shared/money";
 import { UserAvatar } from "@/components/shared/user-avatar";
 import { Button } from "@/components/ui/button";
 import { CurrencyInput } from "@/components/ui/currency-input";
 import { Input } from "@/components/ui/input";
-import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
 import { useBackHandler } from "@/hooks/use-back-handler";
 import { haptics } from "@/hooks/use-haptics";
 import { fade, popIn } from "@/lib/animations";
@@ -226,6 +226,7 @@ export function VoiceBillReview({ result, me, people = [], inGroup = false, onCo
                 if (person?.type === "guest") status = "Convidado";
                 else if (member) status = `@${member.handle}`;
                 else if (suggestedHandle) status = `@${suggestedHandle} ?`;
+                const ranking = person ? null : matchSpokenName(participant.spokenName, candidates);
                 return (
                   <li key={index} className="flex flex-wrap items-center gap-2 py-2">
                     <UserAvatar id={member?.userId ?? participant.spokenName} name={person?.name ?? participant.spokenName} avatarUrl={member?.avatarUrl} size="sm" />
@@ -233,35 +234,21 @@ export function VoiceBillReview({ result, me, people = [], inGroup = false, onCo
                       <p className="break-words text-sm font-medium">{participant.spokenName}</p>
                       <p className={cn("break-all text-xs text-muted-foreground", !person && !suggestedHandle && "text-warning-text")}>{status}</p>
                     </div>
-                    {person ? (
-                      <Button type="button" variant="ghost" size="sm" className="ml-auto min-h-11" aria-label={`Alterar ${participant.spokenName}`} onClick={() => clearMatch(index)}>Alterar</Button>
+                    {ranking ? (
+                      <VoiceAssignPicker
+                        spokenName={participant.spokenName}
+                        people={ranking.ranked}
+                        suggestedCount={ranking.suggested}
+                        inGroup={inGroup}
+                        me={me}
+                        open={expandedIdx === index}
+                        onOpenChange={(open) => setExpandedIdx(open ? index : null)}
+                        onPickPerson={(candidate) => matchToMember(index, candidate)}
+                        onPickMe={() => matchToMember(index, me)}
+                        onAddGuest={() => matchAsGuest(index)}
+                      />
                     ) : (
-                      <Popover open={expandedIdx === index} onOpenChange={(open) => setExpandedIdx(open ? index : null)}>
-                        <PopoverTrigger render={<Button type="button" size="sm" variant="outline" className="ml-auto min-h-11" aria-label={`Atribuir ${participant.spokenName}`} />}>
-                          Atribuir
-                        </PopoverTrigger>
-                        <PopoverContent align="end">
-                          <PopoverTitle>Atribuir {participant.spokenName}</PopoverTitle>
-                          {candidates.length > 0 && (
-                            <div className="space-y-1">
-                              <p className="px-2 text-xs font-medium text-muted-foreground">{inGroup ? "Membros do grupo" : "Pessoas"}</p>
-                              {matchSpokenName(participant.spokenName, candidates).ranked.map((candidate) => (
-                                <Button key={candidate.id} type="button" variant="ghost" className="h-auto min-h-11 w-full justify-start px-2 py-2 text-left" onClick={() => matchToMember(index, candidate)}>
-                                  <UserAvatar id={candidate.id} name={candidate.name} avatarUrl={candidate.avatarUrl} size="sm" />
-                                  <span className="min-w-0">
-                                    <span className="block truncate text-sm font-medium">{candidate.name}</span>
-                                    <span className="block truncate text-xs text-muted-foreground">@{candidate.handle}</span>
-                                  </span>
-                                </Button>
-                              ))}
-                            </div>
-                          )}
-                          <Button type="button" variant="outline" className="h-auto min-h-11 justify-start whitespace-normal py-2 text-left" onClick={() => matchAsGuest(index)}>
-                            <UserPlus className="size-4 shrink-0" aria-hidden="true" />
-                            Adicionar como convidado
-                          </Button>
-                        </PopoverContent>
-                      </Popover>
+                      <Button type="button" variant="ghost" size="sm" className="ml-auto min-h-11" aria-label={`Alterar ${participant.spokenName}`} onClick={() => clearMatch(index)}>Alterar</Button>
                     )}
                   </li>
                 );

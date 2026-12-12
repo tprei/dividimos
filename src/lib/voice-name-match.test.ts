@@ -31,6 +31,7 @@ describe("matchSpokenName", () => {
     const result = matchSpokenName("Ana", [carla, anaSouza, bruno, anaLima]);
     expect(result.match).toBeNull();
     expect(result.ranked).toEqual([anaSouza, anaLima, carla, bruno]);
+    expect(result.suggested).toBe(2);
   });
 
   it("ranks people whose name starts with the spoken text before those containing it", () => {
@@ -40,15 +41,16 @@ describe("matchSpokenName", () => {
     const result = matchSpokenName("Lu", [gustavo, carlos, lucas]);
     expect(result.match).toBeNull();
     expect(result.ranked).toEqual([lucas, carlos, gustavo]);
+    expect(result.suggested).toBe(2);
   });
 
   it("matches nobody for a blank spoken name and keeps the input order", () => {
     const people = [joao, bruno];
-    expect(matchSpokenName("  @ ", people)).toEqual({ match: null, ranked: people });
+    expect(matchSpokenName("  @ ", people)).toEqual({ match: null, ranked: people, suggested: 0 });
   });
 
   it("does not match anyone when no name or handle fits", () => {
-    expect(matchSpokenName("Pedro", [joao, bruno]).match).toBeNull();
+    expect(matchSpokenName("Pedro", [joao, bruno])).toMatchObject({ match: null, suggested: 0 });
   });
 });
 
