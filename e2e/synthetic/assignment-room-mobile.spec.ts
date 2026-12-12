@@ -232,6 +232,7 @@ test.describe("Assignment room on a phone", () => {
     context,
     loginAs,
     newSession,
+    openContext,
     page,
     seed,
   }) => {
@@ -280,7 +281,7 @@ test.describe("Assignment room on a phone", () => {
     await memberSession.page.getByRole("button", { name: "Entrar na sala" }).click();
     await waitForRoom(memberSession.page);
 
-    guestContext = await browser.newContext(phoneContext(browser, "Pixel 5"));
+    guestContext = await openContext(phoneContext(browser, "Pixel 5"));
     const guestPage = await guestContext.newPage();
     try {
       await joinAsGuest(guestPage, invitation, "Bia Convidada");
@@ -474,6 +475,7 @@ test.describe("Assignment room on a phone", () => {
     browser,
     context,
     loginAs,
+    openContext,
     page,
     seed,
   }) => {
@@ -482,7 +484,7 @@ test.describe("Assignment room on a phone", () => {
     await loginAs(host, { navigate: false });
     const invitation = await openRoom(page, TWO_LINES);
 
-    const guestContext = await browser.newContext(phoneContext(browser, "iPhone 13"));
+    const guestContext = await openContext(phoneContext(browser, "iPhone 13"));
     const guestPage = await guestContext.newPage();
     try {
       await joinAsGuest(guestPage, invitation, "Bia Metade");
@@ -573,6 +575,7 @@ test.describe("Assignment room on a phone", () => {
     browser,
     context,
     loginAs,
+    openContext,
     page,
     seed,
   }) => {
@@ -581,7 +584,7 @@ test.describe("Assignment room on a phone", () => {
     await loginAs(host, { navigate: false });
     const invitation = await openRoom(page, TWO_LINES);
 
-    const guestContext = await browser.newContext(phoneContext(browser, "iPhone 13"));
+    const guestContext = await openContext(phoneContext(browser, "iPhone 13"));
     const guestPage = await guestContext.newPage();
     try {
       await joinAsGuest(guestPage, invitation, "Bia Terço");

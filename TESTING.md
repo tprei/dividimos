@@ -71,7 +71,7 @@ npm run test:synthetic:android
 
 The mobile projects need WebKit installed once: `npx playwright install --with-deps chromium webkit`. CI runs all three projects as a matrix axis.
 
-A second actor inside a synthetic test must come from the `newSession` fixture, not `browser.newContext()`. The raw call drops the project's device profile, so on the iPhone project every actor except the first would silently run at a desktop viewport.
+A second actor inside a synthetic test must come from the `newSession` fixture, or from `openContext` when it needs a raw context, not `browser.newContext()`. The raw call drops the project's device profile, so on the iPhone project every actor except the first would silently run at a desktop viewport.
 
 ### What browser projects cannot prove
 
@@ -87,7 +87,8 @@ Native iOS parity stays a future macOS/Xcode task. Browser CI is not evidence fo
 
 ```
 e2e/
-├── fixtures.ts              # Custom Playwright fixtures (adminClient, seed, loginAs)
+├── fixtures.ts              # Custom Playwright fixtures (adminClient, seed, loginAs, newSession, openContext)
+├── invariants.ts            # Invariant monitor watching every synthetic browser context
 ├── seed-helper.ts           # SeedHelper class — creates users and groups via admin API; money is appended as signed facts by each user's actor
 ├── encrypted-seed-ledger.ts # SeedHelper's ledger: one test actor per seeded user writes signed facts
 ├── auth.setup.ts            # Session setup for flow tests (not used by synthetic)
@@ -127,6 +128,8 @@ test("user can see their group", async ({ page, seed, loginAs }) => {
 | `adminClient` | Supabase client with service role key. Bypasses RLS for test setup. |
 | `seed` | `SeedHelper` instance. Create users, groups, expenses. Money is written as signed facts by each user's test actor, and Pix is sealed via `put_my_pix`/`put_group_pix`. Auto-cleans up after test. |
 | `loginAs(user)` | Authenticate the browser by setting Supabase session cookies directly from the seeded user's tokens, then install the user's account keys in the browser keystore. |
+| `newSession(user, options?)` | Logs a second actor into a fresh context that inherits the project's device profile. Returns `{ context, page }`. |
+| `openContext(options?)` | Opens an extra browser context with the given options. It is watched by the invariants and closed after the test. Use `newSession` for a second actor; `openContext` is for a raw context. |
 
 Playwright traces record every call's arguments and every network response, and CI uploads them as artifacts. Key material must never reach the browser as a call argument (`page.evaluate`, `addInitScript`) or a mocked response (`route.fulfill`); the fixtures hand the account bundle over as a page binding's return value, which traces do not record.
 
@@ -148,12 +151,12 @@ Playwright traces record every call's arguments and every network response, and 
 
 ### Multi-user testing
 
-To test interactions between two users (e.g., Alice creates, Bob views), use separate browser contexts with the `loginInContext` helper:
+To test interactions between two users (e.g., Alice creates, Bob views), give Bob his own session with `newSession`:
 
 ```typescript
-import { test, expect, loginInContext } from "../fixtures";
+import { test, expect } from "../fixtures";
 
-test("bob sees alice's expense", async ({ page, seed, loginAs, browser }) => {
+test("bob sees alice's expense", async ({ page, seed, loginAs, newSession }) => {
   const alice = await seed.createUser({ handle: "alice" });
   const bob = await seed.createUser({ handle: "bob" });
   const group = await seed.createGroup(alice.id, [bob.id]);
@@ -165,15 +168,11 @@ test("bob sees alice's expense", async ({ page, seed, loginAs, browser }) => {
   await page.goto(`/app/groups/${group.id}`);
   await expect(page.getByText("Ativo")).toBeVisible();
 
-  // Bob's view — separate browser context
-  const bobContext = await browser.newContext();
-  const bobPage = await bobContext.newPage();
-  await loginInContext(bobContext, bobPage, bob);
+  // Bob's view — separate browser context, closed after the test
+  const { page: bobPage } = await newSession(bob);
 
   await bobPage.goto(`/app/groups/${group.id}`);
   await expect(bobPage.getByText("Ativo")).toBeVisible();
-
-  await bobContext.close();
 });
 ```
 
@@ -186,6 +185,31 @@ The `seed` fixture calls `cleanup()` after every test, even if the test fails. C
 3. Auth users
 
 This prevents data accumulation across test runs. If a test is interrupted (e.g., process killed), orphaned data may remain — run `supabase db reset` to restore a clean state.
+
+### Invariants
+
+The shared `test` in `e2e/fixtures.ts` checks four invariants in the test's browser contexts. A test that breaks one fails at teardown. The error names the invariant, the URL or request, and the count.
+
+- `server-error`: a 5xx response from the app or from the Supabase API.
+- `page-error`: an uncaught exception in any page of the context, popups included, except WebKit's `Fetch API cannot load … due to access control checks.` report that falls within two seconds of a navigation on the same page, since WebKit cancels in-flight fetches on navigation.
+- `request-storm`: more than 250 Supabase REST/RPC requests within any 5-second window in one browser context. OPTIONS preflights are not counted. The limit is about 2.4× the busiest context measured under `next dev` (103 requests). Dev StrictMode doubles effects, so production stays lower.
+- `react-dev-warning`: React console errors for duplicate keys, hook-order changes, invalid hook calls, and hydration failures. React logs these only in development builds, so this invariant is inactive in CI, which runs the production build.
+
+Contexts from `newSession` and `openContext` are watched, along with the default page context. A raw `browser.newContext` is not.
+
+To opt out of one invariant for one test, pass the reason:
+
+```ts
+test.describe("when the payment response is lost", () => {
+  test.use({
+    invariantOptOuts: { "server-error": "append_settlement answers 503 on purpose" },
+  });
+
+  test("reconciles the committed payment", async ({ page }) => {
+    // ...
+  });
+});
+```
 
 ### What to test synthetically
 

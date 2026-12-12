@@ -19,6 +19,11 @@ async function openBell(page: Page, groupId: string) {
   await page.getByRole("button", { name: /^Notificações/ }).click();
 }
 
+// The group page renders the same expense, so rows are read from the sheet only.
+function notificationsSheet(page: Page) {
+  return page.getByRole("dialog", { name: "Notificações", exact: true });
+}
+
 test.describe("Notification rows can be discarded", () => {
   // Without a pointer, the row exposes the same action inline, so this is
   // the engine-independent way to drive it.
@@ -60,11 +65,15 @@ test.describe("Notification rows can be discarded", () => {
       const { owner, group, title } = await seedNotifiedGroup(seed, "Abrir");
       await loginAs(owner);
       await openBell(page, group.id);
-      const row = page.getByRole("listitem").filter({ hasText: title }).first();
+      const sheet = notificationsSheet(page);
+      await expect(sheet).toBeVisible();
+      const row = sheet.getByRole("listitem").filter({ hasText: title }).first();
       await row.getByRole("link").click();
       await expect(page).toHaveURL(/\/app\/bill\/[a-f0-9-]+$/);
       await openBell(page, group.id);
-      await expect(page.getByRole("listitem").filter({ hasText: title }).first().locator("[data-testid^='unread-dot-']")).toHaveCount(0);
+      const reopened = notificationsSheet(page).getByRole("listitem").filter({ hasText: title }).first();
+      await expect(reopened).toBeVisible();
+      await expect(reopened.locator("[data-testid^='unread-dot-']")).toHaveCount(0);
     });
   });
 

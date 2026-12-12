@@ -1,7 +1,7 @@
-import type { BrowserContext } from "@playwright/test";
+import type { BrowserContext, Page } from "@playwright/test";
 import { test, expect } from "../fixtures";
 
-async function recordWhatsApp(context: BrowserContext) {
+async function recordWhatsApp(context: BrowserContext, page: Page) {
   const requests: { url: string; referrer: string | null }[] = [];
   await context.route(
     (url) => url.hostname === "wa.me" || url.hostname.endsWith("whatsapp.com"),
@@ -13,7 +13,8 @@ async function recordWhatsApp(context: BrowserContext) {
   );
   // The real clipboard write stays, so a write the browser refuses fails the
   // test; headless browsers have no share sheet, so that one only records.
-  await context.addInitScript(() => {
+  // Page-scoped: popups open at about:blank, where navigator.clipboard is undefined.
+  await page.addInitScript(() => {
     const write = navigator.clipboard.writeText.bind(navigator.clipboard);
     navigator.clipboard.writeText = (text: string) =>
       write(text).then(() => {
@@ -56,7 +57,7 @@ test.describe("Keyed links reach WhatsApp without their key on the wire", () => 
       // The Chromium headless shell denies clipboard writes even in a focused tap.
       await context.grantPermissions(["clipboard-write"], { origin: baseURL });
     }
-    const requests = await recordWhatsApp(context);
+    const requests = await recordWhatsApp(context, page);
     const handedOver = () =>
       page.evaluate((mobile) => (mobile ? window.__sharedUrl : window.__copiedText), isMobile);
 
