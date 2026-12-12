@@ -122,7 +122,7 @@ export async function POST(request: Request): Promise<Response> {
         .from("groups")
         .select("id, kind, current_epoch")
         .eq("id", event.group_id)
-        .single(),
+        .maybeSingle(),
       admin
         .from("group_members")
         .select("user_id, status, archived_at, users!group_members_user_id_fkey ( notification_preferences )")
@@ -135,7 +135,9 @@ export async function POST(request: Request): Promise<Response> {
     if (partiesResult?.error) throw partiesResult.error;
     const group = groupResult.data;
     if (!group) {
-      throw new Error(`group ${event.group_id} missing`);
+      // Deleted after this event was claimed. Its events cascade with it, so
+      // there is nobody left to notify and nothing to retry.
+      return NextResponse.json({ error: "Grupo não encontrado" }, { status: 404 });
     }
     const memberRows = membersResult.data;
     const pushBlockers = new Set(blockersResult.data);
