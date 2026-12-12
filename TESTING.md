@@ -206,7 +206,11 @@ This prevents data accumulation across test runs. If a test is interrupted (e.g.
 
 `ambient/**` runs against the deployed production app, never a local stack. The vitest probes (`npm run test:ambient`, `vitest.ambient.config.mts`) call production Supabase RPCs as the seeded bot troupe; the Playwright specs (`npm run test:ambient:web`, `playwright.ambient.config.ts`) drive the deployed web app as those bots on a Pixel 7 profile. They run on a 30-minute schedule in `.github/workflows/ambient.yml`; failures open/comment on the `synthetic-prod` issue and post to Telegram. Everything the bots write stays inside the bot accounts and bot groups (`ambient/bots.ts`), and the suite prunes its own history.
 
-Environment (workflow secrets/vars, or local exports): `AMBIENT_SUPABASE_URL`, `AMBIENT_SUPABASE_ANON_KEY`, `AMBIENT_SUPABASE_SERVICE_ROLE_KEY`, `AMBIENT_SUPABASE_JWT_SECRET`, `AMBIENT_BASE_URL`, `AMBIENT_GOOGLE_CLIENT_ID`.
+Environment (workflow secrets/vars, or local exports): `AMBIENT_SUPABASE_URL`, `AMBIENT_SUPABASE_ANON_KEY`, `AMBIENT_SUPABASE_SERVICE_ROLE_KEY`, `AMBIENT_SUPABASE_JWT_SECRET`, `AMBIENT_BOT_KEY_SEED`, `AMBIENT_BASE_URL`, `AMBIENT_GOOGLE_CLIENT_ID`.
+
+`AMBIENT_BOT_KEY_SEED` must be 32 random bytes encoded as base64url without padding. Keep the same value across runs: the bot accounts reject identities that differ from the ones already registered. The legacy HS256 JWT key stays active because the generated sessions depend on it.
+
+Optional Telegram secrets: `ALERT_TELEGRAM_BOT_TOKEN` is the token of the bot that warns when the ambient run fails. Without it, the Telegram alert stays off and the ambient reporter only maintains the `synthetic-prod` issue. `ALERT_TELEGRAM_CHAT_ID` is the chat that receives the alert when a run turns red or recovers.
 
 Probes:
 
@@ -449,7 +453,7 @@ Tests end-to-end push notification delivery via Firebase Cloud Messaging (FCM) o
 - **Prerequisites**:
   - Physical Android device running Android 13+ with Google Play Services (emulators often fail FCM token generation or drop background notifications).
   - Built debug or signed release APK containing valid `android/app/google-services.json`.
-  - Server configured with `FCM_PROJECT_ID`, `FCM_CLIENT_EMAIL`, and `FCM_PRIVATE_KEY` (and `NEXT_PUBLIC_VAPID_PUBLIC_KEY` for web push).
+  - Server configured with `FCM_PROJECT_ID`, `FCM_SERVICE_ACCOUNT_EMAIL`, and `FCM_PRIVATE_KEY` (and `NEXT_PUBLIC_VAPID_PUBLIC_KEY` for web push).
   - Two distinct user accounts: User A (recipient on physical Android) and User B (sender).
 - **Exact Manual Steps**:
   1. On the physical Android device, sign in as User A.
@@ -493,11 +497,11 @@ All test layers need these (set by `./scripts/dev-setup.sh` or `supabase start`)
 | `SUPABASE_DB_URL` | Integration (test-runner Postgres credential for the direct `pg` connections used by `withPg` and by test-data cleanup; not an application environment setting) |
 | `RATE_LIMIT_DISABLED` | Integration (set to `0` in CI; the limiter wrapper's non-production Vitest-only bypass reads this, but a suite-wide `1` would make rate-limit enforcement tests false-green) |
 | `E2E_BASE_URL` | Synthetic (defaults to `http://localhost:3000`) |
-| `AMBIENT_SUPABASE_URL`, `AMBIENT_SUPABASE_ANON_KEY`, `AMBIENT_SUPABASE_SERVICE_ROLE_KEY`, `AMBIENT_SUPABASE_JWT_SECRET`, `AMBIENT_BASE_URL`, `AMBIENT_GOOGLE_CLIENT_ID` | Ambient (production canaries; workflow secrets/vars, never `.env.local`) |
+| `AMBIENT_SUPABASE_URL`, `AMBIENT_SUPABASE_ANON_KEY`, `AMBIENT_SUPABASE_SERVICE_ROLE_KEY`, `AMBIENT_SUPABASE_JWT_SECRET`, `AMBIENT_BOT_KEY_SEED`, `AMBIENT_BASE_URL`, `AMBIENT_GOOGLE_CLIENT_ID` | Ambient (production canaries; workflow secrets/vars, never `.env.local`) |
 | `AMBIENT_EXPERIMENTAL` | Ambient web probes (`1` runs the experimental specs; unset on the schedule) |
 | `GEMINI_API_KEY` | Credentialed Acceptance (live Gemini OCR and voice expense parsing) |
 | `FCM_PROJECT_ID` | Credentialed Acceptance (Android native push via Firebase Cloud Messaging) |
-| `FCM_CLIENT_EMAIL` | Credentialed Acceptance (FCM v1 service account email) |
+| `FCM_SERVICE_ACCOUNT_EMAIL` | Credentialed Acceptance (FCM v1 service account email) |
 | `FCM_PRIVATE_KEY` | Credentialed Acceptance (FCM v1 service account private key) |
 | `NEXT_PUBLIC_VAPID_PUBLIC_KEY` | Credentialed Acceptance (Web Push VAPID public key) |
 | `VAPID_PRIVATE_KEY` | Credentialed Acceptance (Web Push VAPID private key) |

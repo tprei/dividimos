@@ -41,7 +41,7 @@ Use `observe()` for structure, `evaluate()` for DOM facts, `screenshot()` for vi
 
 ## Authenticate
 
-Never drive the Google OAuth UI. Use the dev login route (README: "Programmatic login (dev only)"):
+Never drive the Google OAuth UI. Use the dev login route (see "Dev login" in `CONTRIBUTING.md`):
 
 ```js
 await tab.run(async ({ page }) => {
