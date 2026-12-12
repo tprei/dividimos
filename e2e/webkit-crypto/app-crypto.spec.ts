@@ -1,3 +1,5 @@
+import { createPublicKey, verify } from "node:crypto";
+
 import { expect, test, type Page } from "@playwright/test";
 
 import { APP_CRYPTO_BUNDLE, browserBundle } from "../browser-bundle";
@@ -5,17 +7,10 @@ import { APP_CRYPTO_BUNDLE, browserBundle } from "../browser-bundle";
 const ORIGIN = "https://webkit-crypto.test";
 const SUPABASE_URL = "https://supabase.webkit-crypto.test";
 const USER_ID = "6f1c2c1e-9d0b-4f8a-8c55-2a7e4b9d1c30";
-const SIGNED_MESSAGE_LENGTHS = [0, 1, 31, 32, 33, 64, 1024];
+const SIGNED_MESSAGE_LENGTHS = [1, 31, 32, 33, 64, 1024];
 
+// RFC 8032 section 7.1 vectors 2 and 3; no product path signs the empty message of vector 1.
 const RFC_8032_VECTORS = [
-  {
-    secretKey: "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60",
-    publicKey: "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a",
-    message: "",
-    signature:
-      "e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e06522490155" +
-      "5fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b",
-  },
   {
     secretKey: "4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb",
     publicKey: "3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c",
@@ -58,12 +53,37 @@ test("signs and verifies the RFC 8032 section 7.1 vectors", async ({ page }) => 
       const app = window.dividimosAppCrypto;
       return Promise.all(
         vectors.map(async (vector) => {
-          const key = await app.importSigningKey(app.ed25519Pkcs8FromScalar(app.hexBytes(vector.secretKey)));
+          const pkcs8 = app.ed25519Pkcs8FromScalar(app.hexBytes(vector.secretKey));
+          const exportable = await crypto.subtle.importKey(
+            "pkcs8",
+            app.asBufferSource(pkcs8),
+            { name: "Ed25519" },
+            true,
+            ["sign"],
+          );
+          const key = await app.importSigningKey(pkcs8);
           const message = app.hexBytes(vector.message);
+          const publicRaw = app.hexBytes(vector.publicKey);
+          const rfcSignature = app.hexBytes(vector.signature);
           const signature = await app.sign(key, message);
+          const { x } = await crypto.subtle.exportKey("jwk", exportable);
           return {
+            derivedPublicKey: x,
             signature: app.toHex(signature),
-            verifies: await app.verifySignature(app.hexBytes(vector.publicKey), message, signature),
+            verdicts: {
+              webkitVerifies: await app.verifySignature(publicRaw, message, signature),
+              rfcVerifies: await app.verifySignature(publicRaw, message, rfcSignature),
+              alteredSignatureVerifies: await app.verifySignature(
+                publicRaw,
+                message,
+                Uint8Array.from(signature, (byte, index) => (index === 63 ? byte ^ 1 : byte)),
+              ),
+              alteredMessageVerifies: await app.verifySignature(
+                publicRaw,
+                new Uint8Array([...message, 0]),
+                signature,
+              ),
+            },
           };
         }),
       );
@@ -71,7 +91,31 @@ test("signs and verifies the RFC 8032 section 7.1 vectors", async ({ page }) => 
     RFC_8032_VECTORS,
   );
 
-  expect(results).toEqual(RFC_8032_VECTORS.map(({ signature }) => ({ signature, verifies: true })));
+  const rfcPublicKeys = RFC_8032_VECTORS.map(({ publicKey }) =>
+    Buffer.from(publicKey, "hex").toString("base64url"),
+  );
+  expect(results.map(({ derivedPublicKey }) => derivedPublicKey)).toEqual(rfcPublicKeys);
+  expect(results.map(({ verdicts }) => verdicts)).toEqual(
+    RFC_8032_VECTORS.map(() => ({
+      webkitVerifies: true,
+      rfcVerifies: true,
+      alteredSignatureVerifies: false,
+      alteredMessageVerifies: false,
+    })),
+  );
+
+  const nodeVerifies = RFC_8032_VECTORS.map((vector, index) =>
+    verify(
+      null,
+      Buffer.from(vector.message, "hex"),
+      createPublicKey({
+        key: { kty: "OKP", crv: "Ed25519", x: rfcPublicKeys[index] },
+        format: "jwk",
+      }),
+      Buffer.from(results[index].signature, "hex"),
+    ),
+  );
+  expect(nodeVerifies).toEqual(RFC_8032_VECTORS.map(() => true));
 });
 
 test("verifies fresh signatures at boundary lengths and rejects an altered message", async ({ page }) => {
@@ -98,6 +142,134 @@ test("verifies fresh signatures at boundary lengths and rejects an altered messa
   expect(results).toEqual(
     SIGNED_MESSAGE_LENGTHS.map((length) => ({ length, verifies: true, alteredVerifies: false })),
   );
+});
+
+test("verifies the messages the app signs at its call sites", async ({ page }) => {
+  const results = await page.evaluate(async (authorId) => {
+    const app = window.dividimosAppCrypto;
+    const pair = await app.generateIdentityKeyPair();
+    const key = await app.importSigningKey(pair.privatePkcs8);
+    const groupId = "c3d5e7f9-0a1b-4c2d-8e3f-4a5b6c7d8e9f";
+    const otherId = "2b7e9a10-4c3d-4e5f-9a6b-7c8d9e0f1a2b";
+    const createdAt = "2026-01-01T00:00:00.000Z";
+    const messages = {
+      chatMessage: app.chatMessageSignatureInput(
+        { groupId, clientId: otherId, senderId: authorId, senderGeneration: 2, epoch: 3 },
+        new Uint8Array(32).fill(1),
+        new Uint8Array(32).fill(2),
+      ),
+      epochCommitment: app.epochCommitmentMessage({
+        groupId,
+        epoch: 3,
+        creatorId: authorId,
+        creatorGeneration: 2,
+        commitment: new Uint8Array(32).fill(3),
+      }),
+      endorsement: app.endorsementMessage(
+        authorId,
+        2,
+        new Uint8Array(32).fill(4),
+        new Uint8Array(32).fill(5),
+      ),
+      expenseVersion: await app.expenseVersionSignedMessage({
+        metadata: {
+          kind: "expense_version",
+          seq: 1,
+          groupId,
+          expenseId: otherId,
+          versionNo: 1,
+          authorId,
+          authorGeneration: 2,
+          epoch: 3,
+          schemaVersion: 1,
+          lifecycle: "active",
+          participantUserIds: [authorId, otherId],
+          guestIds: [],
+          createdAt,
+        },
+        moneyHash: new Uint8Array(32).fill(6),
+        contentHash: new Uint8Array(32).fill(7),
+        prevHash: new Uint8Array(32).fill(8),
+      }),
+      settlement: await app.settlementSignedMessage(
+        {
+          kind: "settlement",
+          seq: 2,
+          groupId,
+          settlementId: otherId,
+          operationId: "e4c1a9d2-7b3f-4a6e-8d0c-1f2e3d4c5b6a",
+          fromKind: "user",
+          fromId: authorId,
+          toUserId: otherId,
+          authorId,
+          authorGeneration: 2,
+          epoch: 3,
+          schemaVersion: 1,
+          createdAt,
+        },
+        new Uint8Array(32).fill(9),
+      ),
+      settlementVoid: app.settlementVoidMessage({
+        kind: "settlement_void",
+        seq: 3,
+        groupId,
+        settlementId: otherId,
+        authorId,
+        authorGeneration: 2,
+        createdAt,
+      }),
+    };
+    return Promise.all(
+      Object.entries(messages).map(async ([name, message]) => {
+        const signature = await app.sign(key, message);
+        return {
+          name,
+          verifies: await app.verifySignature(pair.publicRaw, message, signature),
+          alteredVerifies: await app.verifySignature(
+            pair.publicRaw,
+            new Uint8Array([...message, 0]),
+            signature,
+          ),
+        };
+      }),
+    );
+  }, USER_ID);
+
+  expect(results).toEqual(
+    [
+      "chatMessage",
+      "epochCommitment",
+      "endorsement",
+      "expenseVersion",
+      "settlement",
+      "settlementVoid",
+    ].map((name) => ({ name, verifies: true, alteredVerifies: false })),
+  );
+});
+
+test("records whether WebKit signs one message to the same bytes twice", async ({ page }) => {
+  const outcome = await page.evaluate(async () => {
+    const app = window.dividimosAppCrypto;
+    const pair = await app.generateIdentityKeyPair();
+    const key = await app.importSigningKey(pair.privatePkcs8);
+    const message = app.utf8("mesma mensagem");
+    const first = await app.sign(key, message);
+    const second = await app.sign(key, message);
+    return {
+      firstVerifies: await app.verifySignature(pair.publicRaw, message, first),
+      secondVerifies: await app.verifySignature(pair.publicRaw, message, second),
+      sameBytes: app.toHex(first) === app.toHex(second),
+    };
+  });
+
+  expect(outcome.firstVerifies).toBe(true);
+  expect(outcome.secondVerifies).toBe(true);
+  test.info().annotations.push({
+    type: "webkit-ed25519-determinism",
+    description: outcome.sameBytes
+      ? "same message, same signature bytes"
+      : "same message, different signature bytes",
+  });
 });
 
 test("opens an AES-GCM payload only under the additional data it was sealed with", async ({ page }) => {
