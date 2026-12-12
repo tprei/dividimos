@@ -1,7 +1,12 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { hashEndpoint, sealServerSecret } from "@/lib/crypto";
+import {
+  ServerSecretError,
+  hashEndpoint,
+  sealServerSecret,
+  type ServerSecretScope,
+} from "@/lib/crypto";
 import { fromPgBytea } from "@/lib/e2ee/bytes";
 import { enforceRateLimit } from "@/lib/rate-limit";
 import { AppError } from "@/lib/errors";
@@ -14,6 +19,24 @@ const FCM_TOKEN_MAX_LENGTH = 4096;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function sealSubscription(
+  scope: ServerSecretScope,
+  plaintext: string,
+): string | NextResponse {
+  try {
+    return sealServerSecret(scope, plaintext);
+  } catch (error) {
+    if (error instanceof ServerSecretError) {
+      console.error("[push/subscribe] seal failed:", error.message);
+      return NextResponse.json(
+        { error: "Serviço temporariamente indisponível" },
+        { status: 503 },
+      );
+    }
+    throw error;
+  }
 }
 
 export async function POST(request: Request) {
@@ -68,19 +91,21 @@ export async function POST(request: Request) {
     }
 
     const tokenDigest = hashEndpoint(body.token);
+    const sealed = sealSubscription(
+      {
+        kind: "push-subscription",
+        userId,
+        channel: "fcm",
+        endpointDigest: fromPgBytea(tokenDigest),
+      },
+      body.token,
+    );
+    if (typeof sealed !== "string") return sealed;
     const { error } = await admin.rpc("claim_push_subscription", {
       p_user_id: userId,
       p_channel: "fcm",
       p_endpoint_digest: tokenDigest,
-      p_subscription_encrypted: sealServerSecret(
-        {
-          kind: "push-subscription",
-          userId,
-          channel: "fcm",
-          endpointDigest: fromPgBytea(tokenDigest),
-        },
-        body.token,
-      ),
+      p_subscription_encrypted: sealed,
     });
 
     if (error) {
@@ -112,19 +137,21 @@ export async function POST(request: Request) {
   const subscription = validation.value;
 
   const endpointDigest = hashEndpoint(subscription.endpoint);
+  const sealed = sealSubscription(
+    {
+      kind: "push-subscription",
+      userId,
+      channel: "web",
+      endpointDigest: fromPgBytea(endpointDigest),
+    },
+    JSON.stringify(subscription),
+  );
+  if (typeof sealed !== "string") return sealed;
   const { error } = await admin.rpc("claim_push_subscription", {
     p_user_id: userId,
     p_channel: "web",
     p_endpoint_digest: endpointDigest,
-    p_subscription_encrypted: sealServerSecret(
-      {
-        kind: "push-subscription",
-        userId,
-        channel: "web",
-        endpointDigest: fromPgBytea(endpointDigest),
-      },
-      JSON.stringify(subscription),
-    ),
+    p_subscription_encrypted: sealed,
   });
 
   if (error) {
