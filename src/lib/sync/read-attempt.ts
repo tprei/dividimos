@@ -56,6 +56,10 @@ export function readAttemptsNow(): ReadonlyMap<string, ReadAttempt> {
   return new Map(readGenerations);
 }
 
+export function readInFlight(key: string): boolean {
+  return inFlightReads.has(key);
+}
+
 export async function trackedRead<T>(
   key: string,
   attempt: ReadAttempt,

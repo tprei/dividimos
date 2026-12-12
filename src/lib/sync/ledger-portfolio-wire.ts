@@ -1,5 +1,5 @@
 import type { ValidationResult } from "@/lib/expense-money";
-import { arrayOf, exactKeys, fail, id, int, isRecord, ok, type Path } from "@/lib/ledger/decode-expense";
+import { exactKeys, fail, id, int, isRecord, ok, type Path } from "@/lib/ledger/decode-expense";
 import { decodeSealedGroupLedgerMetadata, type SealedGroupLedgerMetadata } from "@/lib/ledger/decode-group-overview";
 import type { WireIssue } from "@/types/ledger";
 import {
@@ -71,7 +71,12 @@ export function decodeLedgerPortfolio(raw: unknown, path: Path = []): Validation
   if (!isRecord(raw)) return fail(path);
   const keys = exactKeys(raw, PORTFOLIO_KEYS, path);
   if (!keys.ok) return keys;
-  const groups = arrayOf(raw.groups, [...path, "groups"], decodeGroup);
-  if (!groups.ok) return groups;
-  return ok({ groups: groups.value });
+  if (!Array.isArray(raw.groups)) return fail([...path, "groups"]);
+  const groups: PortfolioGroup[] = [];
+  for (const [index, rawGroup] of raw.groups.entries()) {
+    const group = decodeGroup(rawGroup, [...path, "groups", index]);
+    // The sync confirms omitted groups separately, including rows that cannot be decoded.
+    if (group.ok) groups.push(group.value);
+  }
+  return ok({ groups });
 }

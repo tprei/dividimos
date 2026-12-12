@@ -35,7 +35,7 @@ import { refreshLedgerSettlement } from "./ledger-settlement-read";
 import type { GroupExpenseContentRow } from "./ledger-wire";
 import { openChatMetadata } from "./open-sealed-chat";
 import {
-  beginRead, coalescedRead, currentReadAttempt, fenceRead, isCurrentRead, trackedRead,
+  beginRead, coalescedRead, currentReadAttempt, fenceRead, isCurrentRead, readInFlight, trackedRead,
 } from "./read-attempt";
 import { readSealedGroupMetadata } from "./sealed-chat-read";
 
@@ -57,13 +57,20 @@ type GroupLedgerRead =
   | { kind: "ready"; meta: OpenedGroupMetadata; status: ReadyStatus; view: ReadyView };
 
 export type PrefetchedGroupRead = {
+  snapshot: GroupSnapshot;
   digest: string;
   metadata: SealedGroupLedgerMetadata;
   ledger: PrefetchedLedgerPage;
   contents: GroupExpenseContentRow[];
 };
 
-const readyMetadata = new Map<string, { auth: number; meta: OpenedGroupMetadata; digest: string | null }>();
+type ReadyMetadata = {
+  auth: number;
+  meta: OpenedGroupMetadata;
+  digest: { value: string; snapshot: GroupSnapshot } | null;
+};
+
+const readyMetadata = new Map<string, ReadyMetadata>();
 const overlayPublishes = new Map<string, number>();
 
 /**
@@ -197,11 +204,10 @@ function publishStatus(groupId: string, status: LedgerReadStatus): void {
 
 function publishGroupLedger(read: GroupLedgerRead, digest: string | null): GroupSnapshot | undefined {
   if (read.kind === "ready") {
-    const auth = getAuthGeneration();
-    const groupId = read.meta.group.id;
-    readyMetadata.set(groupId, { auth, meta: read.meta, digest });
+    const entry: ReadyMetadata = { auth: getAuthGeneration(), meta: read.meta, digest: null };
+    readyMetadata.set(read.meta.group.id, entry);
     const committed = publishReady(read.view, read.status);
-    if (committed === undefined && digest !== null) readyMetadata.set(groupId, { auth, meta: read.meta, digest: null });
+    if (digest !== null && committed !== undefined) entry.digest = { value: digest, snapshot: committed };
     return committed;
   }
   useAppStore.getState().applyLedgerMetadata([read.meta]);
@@ -246,6 +252,7 @@ async function readLedgerProjection(groupId: string, prefetched: PrefetchedGroup
   let committed: GroupSnapshot | undefined;
   try {
     read = await trackedRead(key, attempt, () => readGroupLedger(groupId, prefetched), (value) => {
+      if (prefetched !== null && useAppStore.getState().groups[groupId] !== prefetched.snapshot) return;
       // Group summaries can advance recorded health without refreshing an open expense's history.
       if (value.kind === "ready") previousHealth = useAppStore.getState().expenseHealth;
       committed = publishGroupLedger(value, prefetched?.digest ?? null);
@@ -287,15 +294,23 @@ export function refreshLedgerProjection(requested: string): Promise<void> {
   return coalescedRead(groupReadKey(groupId), () => readLedgerProjection(groupId, null));
 }
 
-export function refreshLedgerProjectionFrom(requested: string, prefetched: PrefetchedGroupRead): Promise<void> {
+export async function refreshLedgerProjectionFrom(requested: string, prefetched: PrefetchedGroupRead): Promise<void> {
   const groupId = requested.toLowerCase();
-  return coalescedRead(groupReadKey(groupId), () => readLedgerProjection(groupId, prefetched));
+  const key = groupReadKey(groupId);
+  if (readInFlight(key)) return;
+  await coalescedRead(key, () => readLedgerProjection(groupId, prefetched));
 }
 
 export function readyMetadataDigest(groupId: string): string | null {
   const entry = readyMetadata.get(groupId);
-  if (entry?.auth !== getAuthGeneration() || useAppStore.getState().ledgerRead[groupId]?.kind !== "ready") return null;
-  return entry.digest;
+  if (entry?.auth !== getAuthGeneration() || entry.digest === null) return null;
+  const { groups, ledgerRead } = useAppStore.getState();
+  const group = groups[groupId];
+  const read = ledgerRead[groupId];
+  if (group !== entry.digest.snapshot || read?.kind !== "ready" || read.pending === true || lockedChat(group.lastMessage)) {
+    return null;
+  }
+  return entry.digest.value;
 }
 
 /** What the group shows now, with the archive flag, dm state, and former members its last ready read reported. */

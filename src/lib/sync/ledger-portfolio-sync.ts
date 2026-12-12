@@ -37,7 +37,8 @@ export function portfolioAuthors(groups: readonly PortfolioGroup[]): AuthorKeyRe
 
 async function readPortfolio(): Promise<void> {
   const auth = getAuthGeneration();
-  const viewerId = useAppStore.getState().me?.id;
+  const { me, groups: groupsAtStart } = useAppStore.getState();
+  const viewerId = me?.id;
   if (viewerId === undefined) return;
   const groupIds = acceptedGroupIds(viewerId);
   if (groupIds.length === 0) return;
@@ -59,14 +60,15 @@ async function readPortfolio(): Promise<void> {
   const answered = new Map<string, PortfolioGroup>();
   for (const group of answer.groups) answered.set(group.groupId, group);
   const changed: PortfolioGroup[] = [];
-  const departed: string[] = [];
+  const needsGroupRead: string[] = [];
   const prefetched = new Map<string, PrefetchedGroupRead>();
   const { groups } = useAppStore.getState();
   for (const { groupId, afterSeq } of known) {
-    if (!acceptedIn(groups[groupId]?.members, viewerId)) continue;
+    const snapshot = groups[groupId];
+    if (snapshot !== groupsAtStart[groupId] || !acceptedIn(snapshot?.members, viewerId)) continue;
     const entry = answered.get(groupId);
     if (entry === undefined) {
-      departed.push(groupId);
+      needsGroupRead.push(groupId);
       continue;
     }
     const { change, digest } = entry;
@@ -74,6 +76,7 @@ async function readPortfolio(): Promise<void> {
     if (change === null || currentReadAttempt(key) !== perGroupAtStart.get(key)) continue;
     changed.push(entry);
     prefetched.set(groupId, {
+      snapshot,
       digest,
       metadata: change.metadata,
       ledger: { afterSeq, page: change.ledger },
@@ -89,8 +92,8 @@ async function readPortfolio(): Promise<void> {
     await resolveAuthorKeys(portfolioAuthors(changed));
     if (getAuthGeneration() !== auth) return;
   }
-  await drainGroups([...prefetched.keys(), ...departed], async (groupId) => {
-    if (getAuthGeneration() !== auth || !acceptedIn(useAppStore.getState().groups[groupId]?.members, viewerId)) return;
+  await drainGroups([...prefetched.keys(), ...needsGroupRead], async (groupId) => {
+    if (getAuthGeneration() !== auth || useAppStore.getState().groups[groupId] !== groupsAtStart[groupId]) return;
     const group = prefetched.get(groupId);
     if (group === undefined) {
       await refreshLedgerProjection(groupId).catch(() => undefined);

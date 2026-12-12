@@ -70,33 +70,27 @@ describe("decodeLedgerPortfolio", () => {
     { ledger: null },
     { contents: null },
     { metadata: null, ledger: null },
-  ])("rejects a payload that is only partly null: %j", (override) => {
-    expect(decode({ ...changed, ...override })).toEqual({
-      ok: false, issue: { code: "invalid_wire", path: ["groups", 0, "metadata"] },
-    });
+  ])("omits a payload that is only partly null: %j", (override) => {
+    expect(decode({ ...changed, ...override })).toEqual({ ok: true, value: { groups: [] } });
   });
 
-  it("rejects metadata that belongs to another group", () => {
-    expect(decode({ ...changed, metadata: metadataFor(OTHER_GROUP_ID) })).toEqual({
-      ok: false, issue: { code: "invalid_wire", path: ["groups", 0, "metadata", "group", "id"] },
-    });
+  it("omits metadata that belongs to another group", () => {
+    expect(decode({ ...changed, metadata: metadataFor(OTHER_GROUP_ID) })).toEqual({ ok: true, value: { groups: [] } });
   });
 
-  it.each([DIGEST.slice(1), DIGEST.toUpperCase(), `${DIGEST}0`])("rejects the digest %s", (digest) => {
-    expect(decode({ ...unchanged, digest })).toEqual({
-      ok: false, issue: { code: "invalid_wire", path: ["groups", 0, "digest"] },
-    });
+  it.each([DIGEST.slice(1), DIGEST.toUpperCase(), `${DIGEST}0`])("omits an entry with digest %s", (digest) => {
+    expect(decode({ ...unchanged, digest })).toEqual({ ok: true, value: { groups: [] } });
   });
 
-  it("rejects an entry with an unknown key", () => {
-    expect(decode({ ...unchanged, extra: true })).toEqual({
-      ok: false, issue: { code: "invalid_wire", path: ["groups", 0, "extra"] },
-    });
+  it("omits an entry with an unknown key", () => {
+    expect(decode({ ...unchanged, extra: true })).toEqual({ ok: true, value: { groups: [] } });
   });
 
-  it("rejects a currentEpoch below 1", () => {
-    expect(decode({ ...unchanged, currentEpoch: 0 })).toEqual({
-      ok: false, issue: { code: "invalid_wire", path: ["groups", 0, "currentEpoch"] },
-    });
+  it("omits an entry with a currentEpoch below 1", () => {
+    expect(decode({ ...unchanged, currentEpoch: 0 })).toEqual({ ok: true, value: { groups: [] } });
+  });
+
+  it.each([{ groups: {} }, { groups: [], extra: true }, {}])("rejects malformed envelopes: %j", (envelope) => {
+    expect(decodeLedgerPortfolio(envelope)).toMatchObject({ ok: false, issue: { code: "invalid_wire" } });
   });
 });

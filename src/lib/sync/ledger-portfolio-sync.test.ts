@@ -1,13 +1,16 @@
 import {
-  content, EXPENSE, groupId, ledgerOf, ledgerRpc, metadata, resetLedgerRefreshTest, sealedMetadata,
+  AT, content, EXPENSE, expenseVersion, groupId, ledgerOf, ledgerRpc, me, metadata, PEER,
+  resetLedgerRefreshTest, sealedMetadata,
 } from "./encrypted-ledger-refresh-test-support";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { SealedGroupLedgerMetadata } from "@/lib/ledger/decode-group-overview";
 import { useAppStore } from "@/stores/app-store";
 import { getAuthGeneration, rpc } from "./client";
 import { refreshLedgerProjection } from "./encrypted-ledger-refresh";
 import { LedgerError } from "./errors";
 import { knownCurrentEpoch, requestKeyringSync } from "./keyring";
-import { deleteGroupLedger, loadContents, loadGroupLedger } from "./ledger-cache";
+import { deleteGroupLedger, loadContents, loadGroupLedger, type CachedGroupLedger } from "./ledger-cache";
+import { stageLedgerFact } from "./ledger-optimistic";
 import { syncLedgerPortfolio, syncVisibleLedgers } from "./ledger-portfolio-sync";
 import type { LedgerPortfolio, PortfolioGroup } from "./ledger-portfolio-wire";
 import { loadContentVersions, syncGroupLedger, syncGroupLedgerFrom } from "./ledger-read";
@@ -22,7 +25,7 @@ const BATCH: LedgerPortfolio = {
     digest: id.replaceAll("-", ""),
     currentEpoch: 1,
     change: {
-      metadata: sealedMetadata(id, { lastActivityAt: ACTIVITIES[index] }),
+      metadata: { ...sealedMetadata(id, { lastActivityAt: ACTIVITIES[index] }), unreadCount: 3 },
       ledger: { facts: [], ledgerVersion: 5, hasMore: false },
       contents: [],
     },
@@ -87,6 +90,71 @@ describe("syncLedgerPortfolio", () => {
     expect(vi.mocked(syncGroupLedgerFrom).mock.calls.map(([id]) => id)).toEqual(GROUPS.toReversed());
   });
 
+  it("re-reads a ready group whose metadata a late bootstrap replaced", async () => {
+    const [group] = BATCH.groups;
+    await syncLedgerPortfolio();
+    expect(useAppStore.getState().groups[group.groupId].unreadCount).toBe(3);
+
+    useAppStore.getState().applyLedgerBootstrap({
+      me,
+      groups: [{ ...metadata(group.groupId), unreadCount: 2 }],
+      serverTime: AT,
+    });
+    expect(useAppStore.getState().groups[group.groupId].unreadCount).toBe(2);
+    rpcMock.mockResolvedValueOnce({ groups: [group] });
+
+    await syncLedgerPortfolio();
+
+    expect(rpcMock).toHaveBeenLastCalledWith(RPC, expect.objectContaining({
+      p_known: [{ groupId: group.groupId, afterSeq: 0, digest: null }],
+    }), expect.any(Function));
+    expect(useAppStore.getState().groups[group.groupId].unreadCount).toBe(3);
+  });
+
+  it("does not reuse the digest of a ready group with a locked chat preview", async () => {
+    const [group, ...rest] = BATCH.groups;
+    if (group.change === null) throw new Error("expected changed fixture");
+    const change = {
+      ...group.change,
+      metadata: {
+        ...group.change.metadata,
+        lastMessage: {
+          id: groupId(5), clientId: groupId(6), groupId: group.groupId, senderId: PEER, sender: null,
+          createdAt: AT, erased: false, epoch: 1, senderGeneration: 1, ct: "\\x0102",
+          commitment: "\\x" + "00".repeat(32), signature: "\\x" + "00".repeat(64),
+        },
+      },
+    } satisfies NonNullable<PortfolioGroup["change"]>;
+    rpcMock.mockResolvedValueOnce({ groups: [{ ...group, change }, ...rest] });
+    await syncLedgerPortfolio();
+    expect(useAppStore.getState().groups[group.groupId].lastMessage).toMatchObject({ status: "locked" });
+    expect(useAppStore.getState().ledgerRead[group.groupId]?.kind).toBe("ready");
+
+    await syncLedgerPortfolio();
+
+    expect(rpcMock).toHaveBeenLastCalledWith(RPC, expect.objectContaining({
+      p_known: expect.arrayContaining([{ groupId: group.groupId, afterSeq: 0, digest: null }]),
+    }), expect.any(Function));
+  });
+
+  it("re-reads a ready group that was projected with a pending edit", async () => {
+    const [id] = GROUPS;
+    const edit = expenseVersion({ groupId: id, expenseId: EXPENSE, seq: 0, versionNo: 2, totalCents: 3000 });
+    const unstage = stageLedgerFact(id, edit, content("Almoço e café"));
+    try {
+      await syncLedgerPortfolio();
+      expect(useAppStore.getState().ledgerRead[id]).toMatchObject({ kind: "ready", pending: true });
+
+      await syncLedgerPortfolio();
+
+      expect(rpcMock).toHaveBeenLastCalledWith(RPC, expect.objectContaining({
+        p_known: expect.arrayContaining([{ groupId: id, afterSeq: 0, digest: null }]),
+      }), expect.any(Function));
+    } finally {
+      unstage();
+    }
+  });
+
   it("keeps existing groups and read statuses when the batch fails", async () => {
     await syncLedgerPortfolio();
     const before = useAppStore.getState();
@@ -109,6 +177,61 @@ describe("syncLedgerPortfolio", () => {
     await sync;
 
     expect(vi.mocked(syncGroupLedgerFrom).mock.calls.map(([id]) => id)).toEqual([GROUPS[2], GROUPS[0]]);
+  });
+
+  it("leaves the follow-up slot for a fresh refresh when a group read predates the batch", async () => {
+    const [other, , id] = GROUPS;
+    const requested = Promise.withResolvers<void>();
+    const metadataAnswer = Promise.withResolvers<SealedGroupLedgerMetadata>();
+    rpcMock.mockImplementationOnce(async (name) => {
+      expect(name).toBe("get_group_ledger_metadata");
+      requested.resolve();
+      return metadataAnswer.promise;
+    });
+    const running = refreshLedgerProjection(id);
+    await requested.promise;
+    const batch = syncLedgerPortfolio();
+    await vi.waitFor(() => expect(useAppStore.getState().ledgerRead[other]?.kind).toBe("ready"));
+
+    const followUp = refreshLedgerProjection(id);
+    metadataAnswer.resolve(sealedMetadata(id));
+    await Promise.all([running, batch, followUp]);
+
+    expect(vi.mocked(syncGroupLedger).mock.calls.filter(([groupId]) => groupId === id)).toHaveLength(2);
+    expect(vi.mocked(syncGroupLedgerFrom).mock.calls.some(([groupId]) => groupId === id)).toBe(false);
+  });
+
+  it("does not undo an archive patch made while the batch is in flight", async () => {
+    const [id] = GROUPS;
+    const batch = holdBatch();
+    const sync = syncLedgerPortfolio();
+    await batch.started;
+    useAppStore.getState().setGroupArchivedAt(id, AT);
+    batch.resolve(BATCH);
+
+    await sync;
+
+    expect(useAppStore.getState().groups[id].archivedAt).toBe(AT);
+    expect(vi.mocked(syncGroupLedgerFrom).mock.calls.some(([groupId]) => groupId === id)).toBe(false);
+  });
+
+  it("does not undo an archive patch made while a prefetched group is opening", async () => {
+    const [id] = GROUPS;
+    const started = Promise.withResolvers<void>();
+    const ledger = Promise.withResolvers<CachedGroupLedger>();
+    vi.mocked(syncGroupLedgerFrom).mockImplementation(async (groupId) => {
+      if (groupId !== id) return ledgerOf(groupId);
+      started.resolve();
+      return ledger.promise;
+    });
+    const sync = syncLedgerPortfolio();
+    await started.promise;
+    useAppStore.getState().setGroupArchivedAt(id, AT);
+    ledger.resolve(ledgerOf(id));
+
+    await sync;
+
+    expect(useAppStore.getState().groups[id].archivedAt).toBe(AT);
   });
 
   it("drops an answer that arrives after the account changes", async () => {
@@ -159,6 +282,37 @@ describe("syncLedgerPortfolio", () => {
     }, expect.any(Function));
     expect(useAppStore.getState().groups[departed]).toBeUndefined();
     expect(deleteGroupLedger).toHaveBeenCalledExactlyOnceWith(departed);
+  });
+
+  it("publishes valid groups and re-reads only the group with malformed metadata", async () => {
+    const [valid, bad, other] = GROUPS;
+    const groups = BATCH.groups.map(({ groupId, digest, currentEpoch, change }) => {
+      if (change === null) throw new Error("expected changed fixture");
+      const metadata = groupId === bad
+        ? { ...change.metadata, group: { ...change.metadata.group, id: other } }
+        : change.metadata;
+      return { groupId, digest, currentEpoch, metadata, ledger: change.ledger, contents: change.contents };
+    });
+    rpcMock.mockImplementation(async (name, args, decode) => {
+      if (name === RPC) {
+        const decoded = decode({ groups });
+        if (decoded.ok) return decoded.value;
+      }
+      if (name !== RPC) {
+        expect(name).toBe("get_group_ledger_metadata");
+        expect(args).toMatchObject({ p_group_id: bad });
+      }
+      throw new LedgerError("invalid_wire");
+    });
+
+    await syncLedgerPortfolio();
+
+    expect(rpcMock.mock.calls.map(([name]) => name)).toEqual([RPC, "get_group_ledger_metadata"]);
+    expect(syncGroupLedger).toHaveBeenCalledExactlyOnceWith(bad);
+    const { ledgerRead } = useAppStore.getState();
+    expect(ledgerRead[valid]?.kind).toBe("ready");
+    expect(ledgerRead[other]?.kind).toBe("ready");
+    expect(ledgerRead[bad]).toEqual({ kind: "error", code: "invalid_wire" });
   });
 
   it("coalesces overlapping syncs into one request and one follow-up", async () => {
