@@ -384,7 +384,7 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
   useEffect(() => {
     if (!groupId) return;
     return subscribeChat(groupId);
-  }, [groupId, me?.id]);
+  }, [groupId, me?.id, membership.status]);
 
   useEffect(() => {
     if (!groupId || !declined || membership.status !== "accepted") return;

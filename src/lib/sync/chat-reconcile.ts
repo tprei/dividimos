@@ -144,12 +144,22 @@ async function runReconciliation(groupId: string, run: Run): Promise<void> {
   void refreshGroup(groupId).catch(() => {});
 }
 
+function viewerIsAcceptedMember(groupId: string): boolean {
+  const state = useAppStore.getState();
+  const viewerId = state.me?.id;
+  if (viewerId === undefined || !Object.hasOwn(state.groups, groupId)) return false;
+  return state.groups[groupId].members.some(
+    (member) => member.userId === viewerId && member.status === "accepted",
+  );
+}
+
 /**
  * Starts reconciliation for a group, coalescing repeated hints into one run
  * plus a single follow-up. A failure leaves the previously known rows, cursors
  * and read eligibility untouched.
  */
 export function reconcileChat(groupId: string): void {
+  if (!viewerIsAcceptedMember(groupId)) return;
   const entry = entryFor(groupId);
   if (entry.active !== null) {
     entry.dirty = true;

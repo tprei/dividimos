@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { ChatMessage, Conversation, Me } from "@/types/ledger";
+import type { ChatMessage, Conversation, GroupSnapshot, Me } from "@/types/ledger";
 import { useAppStore } from "@/stores/app-store";
 import { conversationState } from "@/stores/app-store-merge";
 import { advanceAuthGeneration } from "./client";
@@ -86,11 +86,52 @@ function respondWith(pages: Conversation[]): void {
   });
 }
 
+function viewerGroup(status: "accepted" | "invited"): GroupSnapshot {
+  return {
+    group: {
+      id: "g1",
+      kind: "group",
+      name: "Churrasco",
+      creatorId: ME.id,
+      dmUserA: null,
+      dmUserB: null,
+      ledgerVersion: 1,
+      createdAt: "2026-01-01T00:00:00Z",
+    },
+    dmState: "normal",
+    dmCounterparty: null,
+    members: [
+      {
+        groupId: "g1",
+        userId: ME.id,
+        status,
+        invitedBy: null,
+        acceptedAt: null,
+        user: ME,
+      },
+    ],
+    balances: [],
+    guests: [],
+    settlements: [],
+    recentExpenses: [],
+    expenseCount: 0,
+    lastEventId: 0,
+    unreadCount: 0,
+    lastMessage: null,
+    lastActivityAt: "2026-01-01T00:00:00Z",
+    pairwiseEdges: [],
+    archivedAt: null,
+    formerGuests: [],
+    formerMembers: [],
+    financialHistorySharedAt: null,
+  };
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   resetChatReconciliation();
   useAppStore.getState().reset();
-  useAppStore.setState({ me: ME });
+  useAppStore.setState({ me: ME, groups: { g1: viewerGroup("accepted") } });
 });
 
 describe("reconcileChat", () => {
@@ -339,6 +380,23 @@ describe("reconcileChat", () => {
     const restored = useAppStore.getState().conversations.g1?.messages.find(({ id }) => id === "m1");
     expect(restored).toMatchObject({ content: "oi" });
     expect(restored).not.toHaveProperty("status");
+  });
+
+  it("holds back the history of a chat the viewer has only been invited to", async () => {
+    useAppStore.setState({ groups: { g1: viewerGroup("invited") } });
+    respondWith([page({ messages: [message("m1", "2026-01-01T10:00:00.000000Z")] })]);
+
+    reconcileChat("g1");
+    expect(loadConversation).not.toHaveBeenCalled();
+
+    useAppStore.setState({ groups: { g1: viewerGroup("accepted") } });
+    reconcileChat("g1");
+    await vi.waitFor(() => {
+      expect(useAppStore.getState().conversations.g1?.reconcile.status).toBe("ready");
+    });
+    expect(useAppStore.getState().conversations.g1?.messages).toEqual([
+      message("m1", "2026-01-01T10:00:00.000000Z"),
+    ]);
   });
 });
 
