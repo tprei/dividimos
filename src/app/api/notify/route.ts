@@ -74,14 +74,21 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   const admin = createAdminClient();
-  const { data: event } = await admin
+  const { data: event, error: claimError } = await admin
     .from("group_events")
     .update({ notified_at: new Date().toISOString() })
     .eq("id", eventId)
     .is("notified_at", null)
     .eq("actor_id", callerId)
     .select()
-    .single();
+    .maybeSingle();
+  if (claimError) {
+    console.error("notify route failed", claimError);
+    return NextResponse.json(
+      { sent: 0, cleaned: 0, failed: 1, recipients: 0, skipped: 0 },
+      { status: 500 },
+    );
+  }
 
   if (!event) {
     return new NextResponse(null, { status: 204 });

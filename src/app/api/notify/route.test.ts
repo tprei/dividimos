@@ -208,6 +208,19 @@ describe("POST /api/notify", () => {
     expect(res.status).toBe(204);
   });
 
+  it("answers 500 and releases nothing when the claim read fails", async () => {
+    serverMock.setUser({ id: "user-1" });
+    adminMock.onTable("group_events", {
+      error: { message: "claim read failed" },
+    });
+
+    const res = await POST(makeRequest({ eventId: 1 }));
+    expect(res.status).toBe(500);
+    expect(mockNotifyUser).not.toHaveBeenCalled();
+    const updates = adminMock.findCalls("group_events", "update");
+    expect(updates.map((call) => call.args[0])).not.toContainEqual({ notified_at: null });
+  });
+
   it("returns 200 { sent } for expense_created event", async () => {
     serverMock.setUser({ id: "ana" });
 
