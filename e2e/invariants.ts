@@ -46,15 +46,14 @@ interface PageError {
   error: Error;
   at: string;
   page: Page | null;
+  seq: number;
 }
 
-interface Failure {
-  url: string;
-  errorText: string;
-}
-
-interface PageFailure extends Failure {
+interface NetEvent {
   page: Page;
+  kind: string;
+  url: string;
+  detail: string;
 }
 
 interface MonitorOrigins {
@@ -69,8 +68,7 @@ export function createInvariantMonitor({
   const tallies = new Map<string, Tally>();
   const stormSamples: StormSample[][] = [];
   const pageErrors: PageError[] = [];
-  const pageFailures: PageFailure[] = [];
-  const failures: Failure[] = [];
+  const netEvents: NetEvent[] = [];
 
   const tally = (invariant: InvariantName, description: string) => {
     const key = `${invariant}\n${description}`;
@@ -88,18 +86,32 @@ export function createInvariantMonitor({
       stormSamples.push(samples);
 
       context.on("page", (page) => {
-        page.on("requestfailed", (request) => {
-          pageFailures.push({
+        page.on("request", (request) => {
+          netEvents.push({ page, kind: "request", url: request.url(), detail: "" });
+        });
+        page.on("response", (response) => {
+          netEvents.push({
             page,
-            url: request.url(),
-            errorText: request.failure()?.errorText ?? "",
+            kind: "response",
+            url: response.url(),
+            detail: String(response.status()),
           });
         });
-      });
-      context.on("requestfailed", (request) => {
-        failures.push({
-          url: request.url(),
-          errorText: request.failure()?.errorText ?? "",
+        page.on("requestfinished", (request) => {
+          netEvents.push({ page, kind: "finished", url: request.url(), detail: "" });
+        });
+        page.on("requestfailed", (request) => {
+          netEvents.push({
+            page,
+            kind: "failed",
+            url: request.url(),
+            detail: request.failure()?.errorText ?? "",
+          });
+        });
+        page.on("framenavigated", (frame) => {
+          if (frame === page.mainFrame()) {
+            netEvents.push({ page, kind: "navigated", url: frame.url(), detail: "" });
+          }
         });
       });
 
@@ -133,6 +145,7 @@ export function createInvariantMonitor({
           error: webError.error(),
           at: webError.page()?.url() ?? "unknown page",
           page: webError.page(),
+          seq: netEvents.length,
         });
       });
 
@@ -153,7 +166,7 @@ export function createInvariantMonitor({
           message: `${invariant}: ${description} (x${count})`,
         });
       }
-      found.push(...pageErrorViolations(pageErrors, pageFailures, failures));
+      found.push(...pageErrorViolations(pageErrors, netEvents));
       for (const samples of stormSamples) {
         const storm = busiestWindow(samples);
         if (storm && storm.count > STORM_LIMIT) {
@@ -170,32 +183,25 @@ export function createInvariantMonitor({
 
 function pageErrorViolations(
   pageErrors: readonly PageError[],
-  pageFailures: readonly PageFailure[],
-  failures: readonly Failure[],
+  netEvents: readonly NetEvent[],
 ): Violation[] {
-  const counts = new Map<string, number>();
-  for (const { error, at, page } of pageErrors) {
-    // DIAG: WebKit's text is `${name}:/${message}` once Playwright splits it at the first colon.
-    const text = `${error.name}:/${error.message}`;
-    const samePage = pageFailures.filter(
-      (failure) => failure.page === page && text.includes(failure.url),
-    );
-    const anyPage = failures.filter((failure) => text.includes(failure.url));
-    const pageUrls = pageFailures
-      .filter((failure) => failure.page === page)
-      .slice(0, 5)
-      .map((failure) => `${failure.url} => ${failure.errorText}`);
-    const sameText = samePage.map((failure) => failure.errorText).join(" | ");
-    const anyText = anyPage.map((failure) => failure.errorText).join(" | ");
-    const description = `${error.message} at ${at} [DIAG name=${JSON.stringify(error.name)}; requestfailed(same page)=${sameText || "none"}; requestfailed(any page)=${anyText || "none"}; same-page failures=${pageUrls.join(", ") || "none"}]`;
-    counts.set(description, (counts.get(description) ?? 0) + 1);
-  }
-  return [...counts].map(
-    ([description, count]): Violation => ({
-      invariant: "page-error",
-      message: `page-error: ${description} (x${count})`,
-    }),
-  );
+  return pageErrors.map(({ error, at, page, seq }): Violation => {
+    // DIAG: url is WebKit's text with Playwright's split undone.
+    const url = `${error.name.replace("Fetch API cannot load ", "")}:/${error.message.replace(" due to access control checks.", "")}`;
+    const events = netEvents.flatMap((event, index) => {
+      if (event.url !== url || index < seq - 80 || index > seq + 20) return [];
+      const detail = event.detail ? `(${event.detail})` : "";
+      const other = event.page === page ? "" : "[other page]";
+      return [`${index - seq}:${event.kind}${detail}${other}`];
+    });
+    const navigations = netEvents.flatMap((event, index) => {
+      if (event.kind !== "navigated" || event.page !== page) return [];
+      if (index < seq - 80 || index > seq + 20) return [];
+      return [`${index - seq}:${event.url}`];
+    });
+    const description = `${error.message} at ${at} [DIAG page=${page ? "yes" : "null"}; url=${url}; events=${events.join(" ") || "none"}; navigations=${navigations.slice(-4).join(" ") || "none"}]`;
+    return { invariant: "page-error", message: `page-error: ${description}` };
+  });
 }
 
 function busiestWindow(
