@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Money } from "@/components/shared/money";
 import { Button } from "@/components/ui/button";
 import { haptics } from "@/hooks/use-haptics";
+import { discardChoice, useConfirmation } from "@/hooks/use-confirmation";
 import {
   Dialog,
   DialogContent,
@@ -62,6 +63,7 @@ export function RoomItemClaim({
   previewCents,
   onSubmit,
 }: RoomItemClaimProps) {
+  const { confirm: confirmDiscard, confirmation } = useConfirmation();
   const capacityTicks = item.quantityMilliunits * ROOM_TICKS_PER_MILLIUNIT;
   const multiUnit = item.quantityMilliunits >= 2_000;
   const target =
@@ -237,16 +239,19 @@ export function RoomItemClaim({
     ? null
     : claimQuantityLabel(item.quantityMilliunits, draftTicks);
 
+  const changeOpen = async (next: boolean) => {
+    if (saving) return;
+    if (!next && unsaved && !(await confirmDiscard(discardChoice("Descartar esta escolha não salva?")))) return;
+    onOpenChange(next);
+  };
+
   return (
     <Dialog
       open={open}
       dismissable={!saving}
-      onOpenChange={(next) => {
-        if (saving) return;
-        if (!next && unsaved && !window.confirm("Descartar esta escolha não salva?")) return;
-        onOpenChange(next);
-      }}
+      onOpenChange={(next) => void changeOpen(next)}
     >
+      {confirmation}
       <DialogContent
         finalFocus={getReturnFocus}
         className="gap-3 sm:px-5 sm:py-4"

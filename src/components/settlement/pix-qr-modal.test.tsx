@@ -923,10 +923,8 @@ describe("PixQrModal", () => {
       screen.getByRole("button", { name: /Já paguei|Registrar pagamento/i }),
     ).toBeEnabled();
 
-    const confirm = vi.fn(() => false);
-    vi.stubGlobal("confirm", confirm);
     fireEvent.keyDown(document.body, { key: "Escape", code: "Escape" });
-    expect(confirm).not.toHaveBeenCalled();
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 

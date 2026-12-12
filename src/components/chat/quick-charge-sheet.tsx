@@ -10,6 +10,7 @@ import { CurrencyInput } from "@/components/ui/currency-input";
 import { formatBRL } from "@/lib/currency";
 import { cn } from "@/lib/utils";
 import { displayNames } from "@/lib/people";
+import { discardChoice, useConfirmation } from "@/hooks/use-confirmation";
 import { useAppViewport } from "@/hooks/use-app-viewport";
 import {
   PendingOperationNotice,
@@ -95,9 +96,11 @@ export function QuickChargeSheet({
   const [descriptionEdited, setDescriptionEdited] = useState(frozen !== undefined);
   const [payerIsSelf, setPayerIsSelf] = useState(frozen ? frozen.payerHandle === "SELF" : true);
 
-  const { showPending, guardedDismiss } = usePendingOperation(status, () => {
+  const { confirm, confirmation } = useConfirmation();
+
+  const { showPending, guardedDismiss } = usePendingOperation(status, async () => {
     const discard = status !== "unknown" && (amountCents > 0 || descriptionEdited);
-    if (discard && !window.confirm("Descartar esta cobrança?")) return;
+    if (discard && !(await confirm(discardChoice("Descartar esta cobrança?")))) return;
     onDismiss();
   });
   const { keyboardOpen } = useAppViewport();
@@ -307,6 +310,7 @@ export function QuickChargeSheet({
           )}
         </Button>
       </div>
+      {confirmation}
       </PopoverContent>
     </Popover>
   );

@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { CurrencyInput } from "@/components/ui/currency-input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { haptics } from "@/hooks/use-haptics";
+import { discardChoice, useConfirmation } from "@/hooks/use-confirmation";
 import { formatBRL } from "@/lib/currency";
 import { displayNames } from "@/lib/people";
 import { cn } from "@/lib/utils";
@@ -164,12 +165,14 @@ export function GroupRegisterPaymentSheet({
 
   const [allowOverpay, setAllowOverpay] = useState(false);
 
-  const { showPending, guardedDismiss } = usePendingOperation(status, () => {
+  const { confirm, confirmation } = useConfirmation();
+
+  const { showPending, guardedDismiss } = usePendingOperation(status, async () => {
     if (guestReceipt?.refused) {
       onDismiss();
       return;
     }
-    if ((amountCents > 0 || guestDraft) && !window.confirm("Descartar este pagamento?")) return;
+    if ((amountCents > 0 || guestDraft) && !(await confirm(discardChoice("Descartar este pagamento?")))) return;
     onDismiss();
   });
 
@@ -235,6 +238,7 @@ export function GroupRegisterPaymentSheet({
         if (!next) guardedDismiss();
       }}
     >
+      {confirmation}
       <DialogContent
         aria-busy={isConfirming}
         aria-describedby={undefined}

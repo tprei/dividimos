@@ -16,6 +16,7 @@ import {
 import { AmountQuickAdd } from "@/components/bill/amount-quick-add";
 import { formatBRL } from "@/lib/currency";
 import { haptics } from "@/hooks/use-haptics";
+import { discardChoice, useConfirmation } from "@/hooks/use-confirmation";
 import { AnimatedCheckmark } from "@/components/shared/animated-checkmark";
 import { ConfettiBurst } from "@/components/shared/confetti-burst";
 import {
@@ -99,6 +100,7 @@ function OpenQuickChargeModal({
   anchor,
   failedRecordRef,
 }: Omit<QuickChargeModalProps, "open"> & { failedRecordRef: RefObject<FailedRecord | null> }) {
+  const { confirm, confirmation } = useConfirmation();
   const abortRef = useRef<AbortController | null>(null);
   const autoCloseRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const generationRef = useRef(0);
@@ -390,15 +392,15 @@ function OpenQuickChargeModal({
     setError("");
   }, [abandonGeneration, isConfirming]);
 
-  const handleBackdropDismiss = useCallback(() => {
+  const handleBackdropDismiss = useCallback(async () => {
     if (isConfirming && phase !== "success") return;
     if (phase === "success") {
       handleSuccessClose();
       return;
     }
-    if ((amountCents > 0 || description) && !window.confirm("Descartar esta cobrança?")) return;
+    if ((amountCents > 0 || description) && !(await confirm(discardChoice("Descartar esta cobrança?")))) return;
     closeModal();
-  }, [closeModal, handleSuccessClose, isConfirming, phase, amountCents, description]);
+  }, [closeModal, handleSuccessClose, isConfirming, phase, amountCents, description, confirm]);
 
   const isPreparingQr = qrStage === "generating" || qrStage === "recording";
   const recordFailed = qrStage === "recordFailed";
@@ -410,7 +412,7 @@ function OpenQuickChargeModal({
       dismissable={!isConfirming}
       onOpenChange={(next) => {
         if (next) return;
-        handleBackdropDismiss();
+        void handleBackdropDismiss();
       }}
     >
       <PopoverContent
@@ -628,6 +630,7 @@ function OpenQuickChargeModal({
             </motion.div>
           )}
         </AnimatePresence>
+        {confirmation}
       </PopoverContent>
     </Popover>
   );

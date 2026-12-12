@@ -497,8 +497,11 @@ test.describe("Assignment room on a phone", () => {
       ).toBeVisible();
 
       // Cancelling keeps the room untouched.
-      page.once("dialog", (dialog) => dialog.accept());
       await page.keyboard.press("Escape");
+      await page
+        .getByRole("alertdialog", { name: "Descartar esta escolha não salva?" })
+        .getByRole("button", { name: "Descartar", exact: true })
+        .click();
       await expect(toast).toBeHidden();
       await expect(
         row(guestPage, "Ainda sem dono", "Toast Bacon Egg").getByText(
