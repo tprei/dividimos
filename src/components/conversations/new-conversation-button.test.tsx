@@ -23,8 +23,6 @@ const me: Me = {
   avatarUrl: null,
   isBot: false,
   email: "alice@example.com",
-  pixKeyType: null,
-  pixKeyHint: null,
   onboarded: true,
   notificationPreferences: {},
 };
@@ -44,6 +42,7 @@ function seedStoreWithContacts() {
       ledgerVersion: 1,
       createdAt: "2026-01-01T00:00:00Z",
     },
+    dmState: "normal",
     dmCounterparty: null,
     members: [
       { groupId: "g-1", userId: me.id, status: "accepted", invitedBy: null, acceptedAt: null, user: me },
@@ -61,6 +60,7 @@ function seedStoreWithContacts() {
     lastActivityAt: "2026-01-01T00:00:00Z",
     pairwiseEdges: [],
     archivedAt: null,
+    formerGuests: [],
     formerMembers: [],
     financialHistorySharedAt: null,
   };
@@ -148,6 +148,7 @@ describe("NewConversationButton", () => {
             ledgerVersion: 1,
             createdAt: "2026-01-01T00:00:00Z",
           },
+          dmState: "normal",
           dmCounterparty: { ...bob, name: "Conta excluída" },
           members: [
             { groupId: "dm-gone", userId: me.id, status: "accepted", invitedBy: null, acceptedAt: null, user: me },
@@ -155,6 +156,7 @@ describe("NewConversationButton", () => {
           balances: [],
           archivedAt: null,
           financialHistorySharedAt: null,
+          formerGuests: [],
           formerMembers: [],
           guests: [],
           settlements: [],

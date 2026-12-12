@@ -1,23 +1,18 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import type { RealtimeChannel, SupabaseClient } from "@supabase/supabase-js";
+import { decodeSealedChatRow, type SealedChatRow } from "@/lib/ledger/decode-chat";
+import { sendFixtureMessage } from "@/test/chat-fixture";
+import { prepareActorClaim } from "@/test/e2ee-actor-claim";
+import { createKeyedGroup, lunchExpenseWithGuest } from "@/test/e2ee-actor-fixtures";
+import { actorRpcValue } from "@/test/e2ee-actor-rpc";
 import { adminClient, isIntegrationTestReady } from "@/test/integration-setup";
 import {
   authenticateAs,
-  createExpense,
-  createGroupWithMembers,
+  createE2eeActor,
   createTestUsers,
   withPg,
   type TestUser,
 } from "@/test/integration-helpers";
-
-interface ChatMessage {
-  id: string;
-  clientId: string;
-  groupId: string;
-  senderId: string;
-  content: string | null;
-  erased: boolean;
-}
 
 interface EraseResult {
   userId: string;
@@ -38,17 +33,15 @@ async function rpcOk<T>(
   return data as T;
 }
 
-async function send(
-  user: TestUser,
-  groupId: string,
-  content: string,
-): Promise<ChatMessage> {
-  return rpcOk<ChatMessage>(authenticateAs(user), "send_message", {
-    p_client_id: crypto.randomUUID(),
-    p_group_id: groupId,
-    p_content: content,
-  });
+function send(user: TestUser, groupId: string, text: string): Promise<SealedChatRow> {
+  return sendFixtureMessage(user, { groupId, text });
 }
+
+function sealedRow(message: unknown): SealedChatRow {
+  return actorRpcValue({ data: message, error: null }, decodeSealedChatRow);
+}
+
+const TOMBSTONE = { erased: true, epoch: null, senderGeneration: null, ct: null, commitment: null, signature: null };
 
 interface FanoutRow {
   topic: string;
@@ -59,7 +52,7 @@ async function fanoutRows(messageId: string): Promise<FanoutRow[]> {
   return withPg(async (pg) => {
     const result = await pg.query<FanoutRow>(
       `select topic, payload from realtime.messages
-       where event = 'message' and payload->'message'->>'id' = $1
+       where event = 'sealed_message' and payload->'message'->>'id' = $1
        order by topic`,
       [messageId],
     );
@@ -135,9 +128,9 @@ describe.skipIf(!isIntegrationTestReady)("realtime erasure purge", () => {
     service = adminClient;
   });
 
-  it("removes every content-bearing fanout row of an erased message and keeps the erasure broadcast", async () => {
+  it("removes every envelope-bearing fanout row of an erased message and keeps the erasure broadcast", async () => {
     const [alice, bob] = await createTestUsers(2);
-    const groupId = await createGroupWithMembers(alice, [bob], "Grupo purge");
+    const groupId = await createKeyedGroup({ owner: alice, accepted: [bob], name: "Grupo purge" });
     const sent = await send(alice, groupId, "primeira do purge");
 
     const before = await fanoutRows(sent.id);
@@ -145,52 +138,42 @@ describe.skipIf(!isIntegrationTestReady)("realtime erasure purge", () => {
       [`user:${alice.id}`, `user:${bob.id}`].sort(),
     );
     for (const row of before) {
-      expect(row.payload).toMatchObject({
-        group_id: groupId,
-        message: { id: sent.id, content: "primeira do purge" },
-      });
+      expect(row.payload.group_id).toBe(groupId);
+      expect(sealedRow(row.payload.message)).toEqual(sent);
     }
 
-    const erased = await rpcOk<ChatMessage>(service, "erase_chat_message", {
-      p_message_id: sent.id,
-    });
-    expect(erased).toMatchObject({ id: sent.id, erased: true, content: null });
+    const erased = actorRpcValue(
+      await service.rpc("erase_chat_message", { p_message_id: sent.id }), decodeSealedChatRow,
+    );
+    expect(erased).toMatchObject({ ...TOMBSTONE, id: sent.id });
 
     const after = await fanoutRows(sent.id);
     expect(after.length).toBeGreaterThanOrEqual(1);
     for (const row of after) {
-      const message = row.payload.message as Record<string, unknown>;
-      expect(message.id).toBe(sent.id);
-      expect(message.content).toBeNull();
-      expect(message.erased).toBe(true);
+      expect(sealedRow(row.payload.message)).toMatchObject({ ...TOMBSTONE, id: sent.id });
     }
   });
 
   it("still delivers the erasure live to a subscribed member's user topic", async () => {
     const [alice, bob] = await createTestUsers(2);
-    const groupId = await createGroupWithMembers(alice, [bob], "Grupo live");
+    const groupId = await createKeyedGroup({ owner: alice, accepted: [bob], name: "Grupo live" });
     const clientBob = authenticateAs(bob);
     await clientBob.realtime.setAuth(bob.accessToken!);
     const channel = await joinPrivate(clientBob, `user:${bob.id}`);
-    const messages = channelObserver(channel, "message");
+    const messages = channelObserver(channel, "sealed_message");
 
     try {
       const sent = await send(alice, groupId, "antes do erase ao vivo");
       const original = await messages.next(30_000);
-      expect(original).toMatchObject({
-        group_id: groupId,
-        message: { id: sent.id, content: "antes do erase ao vivo" },
-      });
+      expect(original.group_id).toBe(groupId);
+      expect(sealedRow(original.message)).toEqual(sent);
 
-      await rpcOk<ChatMessage>(service, "erase_chat_message", {
-        p_message_id: sent.id,
-      });
+      const { error } = await service.rpc("erase_chat_message", { p_message_id: sent.id });
+      expect(error).toBeNull();
 
       const tombstone = await messages.next(30_000);
-      expect(tombstone).toMatchObject({
-        group_id: groupId,
-        message: { id: sent.id, erased: true, content: null },
-      });
+      expect(tombstone.group_id).toBe(groupId);
+      expect(sealedRow(tombstone.message)).toMatchObject({ ...TOMBSTONE, id: sent.id });
     } finally {
       await channel.unsubscribe();
     }
@@ -198,25 +181,26 @@ describe.skipIf(!isIntegrationTestReady)("realtime erasure purge", () => {
 
   it("delete_account purges every pre-deletion realtime row naming the user", async () => {
     const [victim, member] = await createTestUsers(2);
-    const groupId = await createGroupWithMembers(victim, [member], "Grupo conta");
+    const groupId = await createKeyedGroup({ owner: victim, accepted: [member], name: "Grupo conta" });
     const victimMessage = await send(victim, groupId, "segredo da vitima 42");
     await send(member, groupId, "mensagem do membro 7");
 
     const topics = [`user:${victim.id}`, `user:${member.id}`, `group:${groupId}`, `chat:${groupId}`];
-    const { fence, matching } = await withPg(async (pg) => {
-      const snapshot = await pg.query<{ fence: string; matching: number }>(
+    const { fence, matching, plaintext } = await withPg(async (pg) => {
+      const snapshot = await pg.query<{ fence: string; matching: number; plaintext: number }>(
         `select coalesce(max(inserted_at)::text, to_char(now(), 'YYYY-MM-DD HH24:MI:SS.US')) as fence,
-                (count(*) filter (where payload::text like '%' || $1::text || '%'
-                  or payload::text like '%segredo da vitima 42%'))::int as matching
+                (count(*) filter (where payload::text like '%' || $1::text || '%'))::int as matching,
+                (count(*) filter (where payload::text like '%segredo da vitima 42%'))::int as plaintext
            from realtime.messages
          where topic = any($2::text[])`,
         [victim.id, topics],
       );
-      return { fence: snapshot.rows[0]!.fence, matching: snapshot.rows[0]!.matching };
+      return snapshot.rows[0]!;
     });
     expect(matching).toBeGreaterThan(0);
-    const contentBefore = await fanoutRows(victimMessage.id);
-    expect(contentBefore.length).toBeGreaterThanOrEqual(1);
+    expect(plaintext).toBe(0);
+    const envelopesBefore = await fanoutRows(victimMessage.id);
+    expect(envelopesBefore.length).toBeGreaterThanOrEqual(1);
 
     const deleted = await rpcOk<EraseResult>(service, "delete_account", {
       p_user_id: victim.id,
@@ -227,8 +211,7 @@ describe.skipIf(!isIntegrationTestReady)("realtime erasure purge", () => {
       const result = await pg.query<{ count: number }>(
         `select count(*)::int as count from realtime.messages
          where inserted_at <= $1::timestamp and topic = any($3::text[])
-           and (payload::text like '%' || $2::text || '%'
-             or payload::text like '%segredo da vitima 42%')`,
+           and payload::text like '%' || $2::text || '%'`,
         [fence, victim.id, topics],
       );
       return result.rows[0]!.count;
@@ -238,7 +221,7 @@ describe.skipIf(!isIntegrationTestReady)("realtime erasure purge", () => {
 
   it("keeps other members' fanout rows in the same group", async () => {
     const [alice, bob] = await createTestUsers(2);
-    const groupId = await createGroupWithMembers(alice, [bob], "Grupo vizinhos");
+    const groupId = await createKeyedGroup({ owner: alice, accepted: [bob], name: "Grupo vizinhos" });
     await send(alice, groupId, "mensagem do vizinho 9");
     const bobMessage = await send(bob, groupId, "resposta do outro 11");
 
@@ -249,45 +232,24 @@ describe.skipIf(!isIntegrationTestReady)("realtime erasure purge", () => {
       [`user:${alice.id}`, `user:${bob.id}`].sort(),
     );
     for (const row of kept) {
-      expect(row.payload).toMatchObject({
-        group_id: groupId,
-        message: { id: bobMessage.id, content: "resposta do outro 11" },
-      });
+      expect(row.payload.group_id).toBe(groupId);
+      expect(sealedRow(row.payload.message)).toEqual(bobMessage);
     }
   }, 180_000);
 
   it("delete_account revokes the guest claim tokens the account minted", async () => {
     const [minter, payer, sockpuppet] = await createTestUsers(3);
-    const groupId = await createGroupWithMembers(payer, [minter], "Grupo convidado");
-    await createExpense(payer, {
-      groupId,
-      totalCents: 1000,
-      payload: {
-        items: [],
-        participants: [
-          { kind: "user", userId: payer.id },
-          { kind: "guest", displayName: "Convidada" },
-        ],
-        shares: [500, 500],
-        payers: [{ participantIndex: 0, amountCents: 1000 }],
-        itemAssignments: null,
-      },
-    });
-    const guestId = await withPg(async (pg) => {
-      const { rows } = await pg.query<{ id: string }>(
-        "select g.id from public.guests g join public.expenses e on e.id = g.expense_id where e.group_id = $1",
-        [groupId],
-      );
-      return rows[0].id;
-    });
-    const token = await rpcOk<{ token: string }>(authenticateAs(minter), "create_guest_claim_token", {
-      p_guest_id: guestId,
-    });
+    const groupId = await createKeyedGroup({ owner: payer, accepted: [minter], name: "Grupo convidado" });
+    const [payerActor, minterActor] = await Promise.all([createE2eeActor(payer), createE2eeActor(minter)]);
+    const guestId = crypto.randomUUID();
+    const preview = { displayName: "Convidada", expenseTitle: "Almoço", shareCents: 800 };
+    await payerActor.createExpense(lunchExpenseWithGuest({ groupId, guestId, payerId: payer.id }));
+    const issued = await (await prepareActorClaim(minterActor, { groupId, guestId, versionNo: 1, epoch: 1, preview })).send();
 
     const { error } = await service.rpc("delete_account", { p_user_id: minter.id });
     expect(error).toBeNull();
 
-    const claim = await authenticateAs(sockpuppet).rpc("claim_guest", { p_token: token.token });
-    expect(claim.error?.message).toBe("invalid_token");
+    const redeemed = await authenticateAs(sockpuppet).rpc("redeem_ledger_guest_claim", { p_token: issued.token });
+    expect(redeemed.error?.message).toBe("invalid_token");
   });
 });

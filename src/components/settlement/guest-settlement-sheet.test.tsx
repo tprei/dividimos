@@ -1,0 +1,197 @@
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { SettlementMutationAck } from "@/lib/sync/encrypted-settlement-mutations";
+import { LedgerError } from "@/lib/sync/errors";
+import { recordSettlement } from "@/lib/sync/mutations";
+import { useAppStore } from "@/stores/app-store";
+import type { GroupSnapshot } from "@/types/ledger";
+import { GuestSettlementSheet } from "./guest-settlement-sheet";
+
+vi.mock("@/lib/sync/mutations", () => ({ recordSettlement: vi.fn() }));
+
+const ACK: SettlementMutationAck = {
+  groupId: "group-1",
+  ledgerVersion: 1,
+  eventId: 1,
+  settlementId: "settlement-1",
+};
+
+function groupWithGuest(guestId: string, edgeCents: number, former = false): GroupSnapshot {
+  const guest = { id: guestId, displayName: "Ana Guest", expenseId: "e1" };
+  return {
+    group: {
+      id: "group-1",
+      kind: "group",
+      name: "Churrasco",
+      creatorId: "user-alice",
+      dmUserA: null,
+      dmUserB: null,
+      ledgerVersion: 1,
+      createdAt: "2026-01-01T00:00:00Z",
+    },
+    dmState: "normal",
+    dmCounterparty: null,
+    members: [],
+    balances: edgeCents === 0 ? [] : [
+      { kind: "guest", participantId: guestId, netCents: -edgeCents },
+      { kind: "user", participantId: "user-alice", netCents: edgeCents },
+    ],
+    guests: former ? [] : [guest],
+    settlements: [],
+    recentExpenses: [],
+    expenseCount: 1,
+    lastEventId: 0,
+    unreadCount: 0,
+    lastMessage: null,
+    lastActivityAt: "2026-01-02T00:00:00Z",
+    pairwiseEdges: [],
+    archivedAt: null,
+    financialHistorySharedAt: null,
+    formerGuests: former ? [guest] : [],
+    formerMembers: [],
+  };
+}
+
+// Held receipts live at module scope, so each test uses its own guest.
+function openSheet(guestId: string, { edgeCents = 10000, former = false } = {}) {
+  useAppStore.setState({
+    ledgerRead: { "group-1": { kind: "ready", lastSeq: 1 } },
+    groups: { "group-1": groupWithGuest(guestId, edgeCents, former) },
+  });
+  const onClose = vi.fn();
+  const view = render(
+    <GuestSettlementSheet
+      groupId="group-1"
+      creditorId="user-alice"
+      guest={{ id: guestId, name: "Ana Guest" }}
+      onClose={onClose}
+    />,
+  );
+  return { ...view, onClose };
+}
+
+function submit(value: string) {
+  fireEvent.change(screen.getByLabelText("Valor recebido"), { target: { value } });
+  fireEvent.click(screen.getByTestId("group-payment-confirm"));
+}
+
+describe("GuestSettlementSheet", () => {
+  beforeEach(() => {
+    vi.mocked(recordSettlement).mockReset();
+  });
+
+  it("reopening after an unknown outcome resends the same operation", async () => {
+    vi.mocked(recordSettlement).mockRejectedValueOnce(new LedgerError("network"));
+    const first = openSheet("guest-unknown");
+    submit("20,00");
+    expect(await screen.findByTestId("group-payment-error")).toBeInTheDocument();
+    first.unmount();
+
+    vi.mocked(recordSettlement).mockResolvedValueOnce(ACK);
+    openSheet("guest-unknown");
+    submit("20,00");
+    await waitFor(() => expect(recordSettlement).toHaveBeenCalledTimes(2));
+    const [firstId, secondId] = vi.mocked(recordSettlement).mock.calls.map(([input]) => input.operationId);
+    expect(secondId).toBe(firstId);
+  });
+
+  it("a reopened sheet joins the receipt still in flight instead of sending it again", async () => {
+    const held = Promise.withResolvers<SettlementMutationAck>();
+    vi.mocked(recordSettlement).mockReturnValueOnce(held.promise);
+    const first = openSheet("guest-in-flight");
+    submit("20,00");
+    first.unmount();
+
+    const second = openSheet("guest-in-flight");
+    submit("20,00");
+    expect(recordSettlement).toHaveBeenCalledTimes(1);
+
+    held.resolve(ACK);
+    await waitFor(() => expect(second.onClose).toHaveBeenCalledTimes(1));
+  });
+
+  it("refuses a different amount while an earlier receipt is unresolved", async () => {
+    vi.mocked(recordSettlement).mockRejectedValueOnce(new LedgerError("network"));
+    const first = openSheet("guest-other-amount");
+    submit("20,00");
+    await screen.findByTestId("group-payment-error");
+    first.unmount();
+
+    openSheet("guest-other-amount");
+    submit("50,00");
+    expect(recordSettlement).toHaveBeenCalledTimes(1);
+    expect(await screen.findByTestId("group-payment-error")).toHaveTextContent("Registre o mesmo valor");
+  });
+
+  it("releases a refused receipt so a corrected amount is a new operation", async () => {
+    vi.mocked(recordSettlement).mockRejectedValueOnce(new LedgerError("fact_rejected"));
+    vi.mocked(recordSettlement).mockResolvedValueOnce(ACK);
+    openSheet("guest-corrected");
+    submit("20,00");
+    await screen.findByTestId("group-payment-error");
+    submit("10,00");
+    await waitFor(() => expect(recordSettlement).toHaveBeenCalledTimes(2));
+    const [firstId, secondId] = vi.mocked(recordSettlement).mock.calls.map(([input]) => input.operationId);
+    expect(secondId).not.toBe(firstId);
+  });
+
+  it("confirms against the live edge when it drops after the sheet opens", async () => {
+    vi.mocked(recordSettlement).mockResolvedValueOnce(ACK);
+    openSheet("guest-recapped");
+    fireEvent.change(screen.getByLabelText("Valor recebido"), { target: { value: "50,00" } });
+    act(() => {
+      useAppStore.setState({ groups: { "group-1": groupWithGuest("guest-recapped", 2000) } });
+    });
+    fireEvent.click(screen.getByTestId("group-payment-confirm"));
+    await waitFor(() =>
+      expect(recordSettlement).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ amountCents: 2000 })),
+    );
+  });
+
+  it("refuses to record a guest whose edge is gone", async () => {
+    openSheet("guest-no-edge", { edgeCents: 0 });
+    submit("20,00");
+    expect(await screen.findByTestId("group-payment-error")).toHaveTextContent(
+      "Este convidado não tem valor a receber agora.",
+    );
+    expect(screen.getByTestId("group-payment-confirm")).toBeDisabled();
+    expect(recordSettlement).not.toHaveBeenCalled();
+  });
+
+  it("refuses to record a former guest even while an edge is listed", async () => {
+    openSheet("guest-former", { former: true });
+    submit("20,00");
+    expect(await screen.findByTestId("group-payment-error")).toHaveTextContent(
+      "Este convidado não tem valor a receber agora.",
+    );
+    expect(screen.getByTestId("group-payment-confirm")).toBeDisabled();
+    expect(recordSettlement).not.toHaveBeenCalled();
+  });
+
+  it("refuses to record while the money read is not confirmed", async () => {
+    openSheet("guest-unconfirmed");
+    act(() => {
+      useAppStore.setState({ ledgerRead: { "group-1": { kind: "stale", lastSeq: 1 } } });
+    });
+    expect(await screen.findByTestId("group-payment-error")).toHaveTextContent(
+      "Não conseguimos confirmar o saldo deste convidado agora. Tente de novo em instantes.",
+    );
+    submit("20,00");
+    expect(screen.getByTestId("group-payment-confirm")).toBeDisabled();
+    expect(recordSettlement).not.toHaveBeenCalled();
+  });
+
+  it.each<[string, LedgerError]>([
+    ["code", new LedgerError("guest_not_receivable")],
+    ["fact", new LedgerError("fact_rejected", { cause: "settlement_guest_former" })],
+  ])("stops a receipt the server refuses as not receivable (%s)", async (label, error) => {
+    vi.mocked(recordSettlement).mockRejectedValueOnce(error);
+    openSheet(`guest-refused-${label}`);
+    submit("20,00");
+    expect(await screen.findByTestId("group-payment-error")).toHaveTextContent(
+      "Este convidado não tem valor a receber agora.",
+    );
+    expect(screen.getByTestId("group-payment-confirm")).toBeDisabled();
+    expect(recordSettlement).toHaveBeenCalledTimes(1);
+  });
+});

@@ -1,23 +1,26 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { toPgBytea } from "@/lib/e2ee/bytes";
+import { sha256 } from "@/lib/e2ee/hash";
+import { decodeSealedChatRow, type OpenedChatMessage } from "@/lib/ledger/decode-chat";
 import type { Database } from "@/types/database";
 import { adminClient, isIntegrationTestReady } from "@/test/integration-setup";
 import {
   authenticateAs,
-  createGroup,
+  createE2eeActor,
   createTestUsers,
   expectRpcError,
-  getBalances,
   withPg,
   type TestUser,
 } from "@/test/integration-helpers";
-
-interface ConversationMessage {
-  id: string;
-  content: string | null;
-  erased: boolean;
-  senderId: string;
-}
+import { actorRpcValue } from "@/test/e2ee-actor-rpc";
+import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
+import {
+  openFixtureMessage,
+  readFixtureConversation,
+  sealFixtureMessage,
+  sendSealedFixture,
+} from "@/test/chat-fixture";
 
 interface ReportRow {
   report_id: string;
@@ -27,7 +30,7 @@ interface ReportRow {
   notified_at: string | null;
   reporter_handle: string;
   target_handle: string;
-  group_name: string | null;
+  group_id: string | null;
 }
 
 interface StoredReport {
@@ -43,6 +46,13 @@ interface StoredReport {
 
 type RpcResult<T> = { data: T | null; error: { message: string } | null };
 
+interface SentMessage {
+  id: string;
+  text: string;
+  commitment: string;
+  ctDigest: string;
+}
+
 interface Scene {
   host: TestUser;
   member: TestUser;
@@ -50,9 +60,27 @@ interface Scene {
   former: TestUser;
   outsider: TestUser;
   groupId: string;
-  messageId: string;
-  messageText: string;
+  message: SentMessage;
 }
+
+interface ReportInput {
+  reporterId?: string | null;
+  targetUserId?: string | null;
+  reason?: string | null;
+  details?: string | null;
+  message?: SentMessage | null;
+}
+
+type ReportArgs = {
+  p_reporter_id: string | null;
+  p_target_user_id: string | null;
+  p_reason: string | null;
+  p_details: string | null;
+  p_message_id: string | null;
+  p_message_snapshot: string | null;
+  p_commitment: string | null;
+  p_ct_digest: string | null;
+};
 
 async function rpcOk<T>(
   client: SupabaseClient,
@@ -66,50 +94,47 @@ async function rpcOk<T>(
   return data as T;
 }
 
-async function send(
-  user: TestUser,
-  groupId: string,
-  content: string,
-): Promise<ConversationMessage> {
-  return rpcOk<ConversationMessage>(authenticateAs(user), "send_message", {
-    p_client_id: crypto.randomUUID(),
-    p_group_id: groupId,
-    p_content: content,
-  });
+function serviceClient(): SupabaseClient {
+  if (!adminClient) throw new Error("service role key missing");
+  return adminClient;
 }
 
-async function serviceReport(args: {
-  reporterId: string;
-  targetUserId: string;
-  reason?: string | null;
-  messageId?: string | null;
-  details?: string | null;
-}): Promise<ReportRow[]> {
-  return rpcOk<ReportRow[]>(adminClient as SupabaseClient, "report_content", {
-    p_reporter_id: args.reporterId,
-    p_target_user_id: args.targetUserId,
-    p_reason: args.reason === undefined ? "assedio" : args.reason,
-    ...(args.messageId == null ? {} : { p_message_id: args.messageId }),
-    ...(args.details == null ? {} : { p_details: args.details }),
-  });
+async function send(user: TestUser, groupId: string, text: string): Promise<SentMessage> {
+  const sealed = await sealFixtureMessage(user, { groupId, text });
+  const row = await sendSealedFixture(user, sealed);
+  return {
+    id: row.id,
+    text,
+    commitment: toPgBytea(sealed.envelope.commitment),
+    ctDigest: toPgBytea(await sha256(sealed.envelope.ct)),
+  };
 }
 
-async function serviceReportError(args: {
-  reporterId?: string | null;
-  targetUserId?: string | null;
-  reason?: string | null;
-  messageId?: string | null;
-  details?: string | null;
-}): Promise<string> {
-  return expectRpcError(
-    (adminClient as SupabaseClient).rpc("report_content", {
-      p_reporter_id: args.reporterId ?? null,
-      p_target_user_id: args.targetUserId ?? null,
-      p_reason: args.reason ?? null,
-      ...(args.messageId == null ? {} : { p_message_id: args.messageId }),
-      ...(args.details == null ? {} : { p_details: args.details }),
-    }),
-  );
+function reportArgs({
+  reporterId = null,
+  targetUserId = null,
+  reason = "assedio",
+  details = null,
+  message = null,
+}: ReportInput): ReportArgs {
+  return {
+    p_reporter_id: reporterId,
+    p_target_user_id: targetUserId,
+    p_reason: reason,
+    p_details: details,
+    p_message_id: message?.id ?? null,
+    p_message_snapshot: message?.text ?? null,
+    p_commitment: message?.commitment ?? null,
+    p_ct_digest: message?.ctDigest ?? null,
+  };
+}
+
+async function serviceReport(input: ReportInput): Promise<ReportRow[]> {
+  return rpcOk<ReportRow[]>(serviceClient(), "report_content", reportArgs(input));
+}
+
+async function serviceReportError(input: ReportInput): Promise<string> {
+  return expectRpcError(serviceClient().rpc("report_content", reportArgs(input)));
 }
 
 async function fetchReport(reportId: string): Promise<StoredReport> {
@@ -134,39 +159,33 @@ async function reportCount(where: string, params: unknown[]): Promise<string> {
   });
 }
 
-async function conversationOf(user: TestUser, groupId: string): Promise<ConversationMessage[]> {
-  const envelope = await rpcOk<{ messages: ConversationMessage[] }>(
-    authenticateAs(user),
-    "get_conversation",
-    { p_group_id: groupId, p_limit: 50 },
-  );
-  return envelope.messages;
+async function conversationOf(user: TestUser, groupId: string): Promise<OpenedChatMessage[]> {
+  const conversation = await readFixtureConversation(authenticateAs(user), groupId);
+  return Promise.all(conversation.messages.map((row) => openFixtureMessage(user, row)));
+}
+
+async function balancesOf(user: TestUser, groupId: string) {
+  const actor = await createE2eeActor(user);
+  await actor.sync(groupId);
+  return actor.projection(groupId).balances;
 }
 
 async function createScene(): Promise<Scene> {
   const [host, member, invited, former, outsider] = await createTestUsers(5);
-  const { groupId } = await createGroup(
-    host,
-    "Grupo denúncias",
-    [member.id, invited.id, former.id],
-  );
-  await rpcOk<unknown>(authenticateAs(member), "accept_invitation", { p_group_id: groupId });
-  await rpcOk<unknown>(authenticateAs(former), "accept_invitation", { p_group_id: groupId });
+  const groupId = await createKeyedGroup({ owner: host, accepted: [member, former], invited: [invited], name: "Grupo denúncias" });
   const message = await send(host, groupId, "texto original da mensagem");
   await rpcOk<unknown>(authenticateAs(host), "remove_member", {
     p_group_id: groupId,
     p_user_id: former.id,
   });
-  return { host, member, invited, former, outsider, groupId, messageId: message.id, messageText: "texto original da mensagem" };
+  await (await createE2eeActor(host)).rotate(groupId);
+  return { host, member, invited, former, outsider, groupId, message };
 }
 
 describe.skipIf(!isIntegrationTestReady)("content reports", () => {
   let anonClient: SupabaseClient<Database>;
-  let service: SupabaseClient;
 
-  beforeAll(async () => {
-    if (!adminClient) throw new Error("service role key missing");
-    service = adminClient;
+  beforeAll(() => {
     anonClient = createClient<Database>(
       process.env.NEXT_PUBLIC_SUPABASE_URL!,
       process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
@@ -178,13 +197,13 @@ describe.skipIf(!isIntegrationTestReady)("content reports", () => {
     it("snapshots another member's message and derives its group and sender", async () => {
       const scene = await createScene();
       const messagesBefore = await conversationOf(scene.member, scene.groupId);
-      const balancesBefore = await getBalances(scene.groupId);
+      const balancesBefore = await balancesOf(scene.member, scene.groupId);
 
       const rows = await serviceReport({
         reporterId: scene.member.id,
         targetUserId: scene.host.id,
         reason: "ameaca_ou_violencia",
-        messageId: scene.messageId,
+        message: scene.message,
         details: "  texto da denúncia  ",
       });
 
@@ -193,11 +212,11 @@ describe.skipIf(!isIntegrationTestReady)("content reports", () => {
       expect(row.report_id).toEqual(expect.any(String));
       expect(row.reason).toBe("ameaca_ou_violencia");
       expect(row.details).toBe("texto da denúncia");
-      expect(row.message_snapshot).toBe(scene.messageText);
+      expect(row.message_snapshot).toBe(scene.message.text);
       expect(row.notified_at).toBeNull();
       expect(row.reporter_handle).toBe(scene.member.handle);
       expect(row.target_handle).toBe(scene.host.handle);
-      expect(row.group_name).toBe("Grupo denúncias");
+      expect(row.group_id).toBe(scene.groupId);
 
       const stored = await fetchReport(row.report_id);
       expect(stored.status).toBe("open");
@@ -206,7 +225,7 @@ describe.skipIf(!isIntegrationTestReady)("content reports", () => {
       expect(stored.group_id).toBe(scene.groupId);
 
       expect(await conversationOf(scene.member, scene.groupId)).toEqual(messagesBefore);
-      expect(await getBalances(scene.groupId)).toEqual(balancesBefore);
+      expect(await balancesOf(scene.member, scene.groupId)).toEqual(balancesBefore);
     });
 
     it("reports a user without requiring a shared group", async () => {
@@ -218,7 +237,7 @@ describe.skipIf(!isIntegrationTestReady)("content reports", () => {
       });
       expect(rows).toHaveLength(1);
       expect(rows[0].message_snapshot).toBeNull();
-      expect(rows[0].group_name).toBeNull();
+      expect(rows[0].group_id).toBeNull();
       expect(rows[0].details).toBeNull();
 
       const stored = await fetchReport(rows[0].report_id);
@@ -233,7 +252,11 @@ describe.skipIf(!isIntegrationTestReady)("content reports", () => {
         p_reporter_id: scene.member.id,
         p_target_user_id: scene.host.id,
         p_reason: "assedio",
-        p_message_id: scene.messageId,
+        p_details: "detalhe da denúncia",
+        p_message_id: scene.message.id,
+        p_message_snapshot: scene.message.text,
+        p_commitment: scene.message.commitment,
+        p_ct_digest: scene.message.ctDigest,
       };
       const expectDenied = async (
         call: PromiseLike<{ error: { code?: string; message: string } | null }>,
@@ -314,7 +337,7 @@ describe.skipIf(!isIntegrationTestReady)("content reports", () => {
           await serviceReportError({
             reporterId: reporter.id,
             targetUserId: scene.host.id,
-            messageId: scene.messageId,
+            message: scene.message,
           }),
         ).toBe("not_a_member");
       }
@@ -327,7 +350,7 @@ describe.skipIf(!isIntegrationTestReady)("content reports", () => {
         await serviceReportError({
           reporterId: scene.member.id,
           targetUserId: scene.host.id,
-          messageId: crypto.randomUUID(),
+          message: { ...scene.message, id: crypto.randomUUID() },
         }),
       ).toBe("message_not_found");
       expect(
@@ -346,18 +369,18 @@ describe.skipIf(!isIntegrationTestReady)("content reports", () => {
         await serviceReportError({
           reporterId: scene.member.id,
           targetUserId: scene.member.id,
-          messageId: scene.messageId,
+          message: scene.message,
         }),
       ).toBe("invalid_argument");
       expect(
         await serviceReportError({
           reporterId: scene.member.id,
           targetUserId: scene.outsider.id,
-          messageId: scene.messageId,
+          message: scene.message,
         }),
       ).toBe("invalid_argument");
       await expect(
-        reportCount("reporter_id = $1 and message_id = $2", [scene.member.id, scene.messageId]),
+        reportCount("reporter_id = $1 and message_id = $2", [scene.member.id, scene.message.id]),
       ).resolves.toBe("0");
     });
 
@@ -377,7 +400,7 @@ describe.skipIf(!isIntegrationTestReady)("content reports", () => {
           reporterId: scene.member.id,
           targetUserId: scene.host.id,
           reason,
-          messageId: message.id,
+          message,
         });
         expect(rows[0]?.reason).toBe(reason);
       }
@@ -413,7 +436,7 @@ describe.skipIf(!isIntegrationTestReady)("content reports", () => {
       const base = {
         reporterId: scene.member.id,
         targetUserId: scene.host.id,
-        messageId: scene.messageId,
+        message: scene.message,
       };
 
       const [first, second] = await Promise.all([
@@ -428,14 +451,16 @@ describe.skipIf(!isIntegrationTestReady)("content reports", () => {
       );
       expect(second[0].details).toBe(first[0].details);
       await expect(
-        reportCount("reporter_id = $1 and message_id = $2", [scene.member.id, scene.messageId]),
+        reportCount("reporter_id = $1 and message_id = $2", [scene.member.id, scene.message.id]),
       ).resolves.toBe("1");
 
-      await rpcOk<unknown>(service, "erase_chat_message", { p_message_id: scene.messageId });
-      const retry = await serviceReport({ ...base, details: "detalhe da terceira tentativa" });
-      expect(retry[0].report_id).toBe(first[0].report_id);
-      expect(retry[0].details).toBe(first[0].details);
-      expect(retry[0].message_snapshot).toBe(scene.messageText);
+      await rpcOk<unknown>(serviceClient(), "erase_chat_message", { p_message_id: scene.message.id });
+      expect(
+        await serviceReportError({ ...base, details: "detalhe da terceira tentativa" }),
+      ).toBe("message_not_found");
+      const stored = await fetchReport(first[0].report_id);
+      expect(stored.details).toBe(first[0].details);
+      expect(stored.message_snapshot).toBe(scene.message.text);
     });
 
     it("creates a new report after the previous one is dismissed", async () => {
@@ -444,28 +469,28 @@ describe.skipIf(!isIntegrationTestReady)("content reports", () => {
         reporterId: scene.member.id,
         targetUserId: scene.host.id,
       };
-      const first = await serviceReport({ ...base, reason: "assedio", messageId: scene.messageId });
-      await rpcOk<null>(service, "resolve_report", {
+      const first = await serviceReport({ ...base, reason: "assedio", message: scene.message });
+      await rpcOk<null>(serviceClient(), "resolve_report", {
         p_report_id: first[0].report_id,
         p_status: "dismissed",
         p_note: "Sem ação na primeira análise.",
       });
 
-      const second = await serviceReport({ ...base, reason: "golpe_ou_spam", messageId: scene.messageId });
+      const second = await serviceReport({ ...base, reason: "golpe_ou_spam", message: scene.message });
       expect(second[0].report_id).not.toBe(first[0].report_id);
       expect(second[0].reason).toBe("golpe_ou_spam");
       expect(second[0].details).toBeNull();
       await expect(
-        reportCount("reporter_id = $1 and message_id = $2", [scene.member.id, scene.messageId]),
+        reportCount("reporter_id = $1 and message_id = $2", [scene.member.id, scene.message.id]),
       ).resolves.toBe("2");
       await expect(
         reportCount("reporter_id = $1 and message_id = $2 and status = 'open'", [
           scene.member.id,
-          scene.messageId,
+          scene.message.id,
         ]),
       ).resolves.toBe("1");
 
-      const repeat = await serviceReport({ ...base, reason: "outro", messageId: scene.messageId });
+      const repeat = await serviceReport({ ...base, reason: "outro", message: scene.message });
       expect(repeat[0].report_id).toBe(second[0].report_id);
       expect(repeat[0].reason).toBe("golpe_ou_spam");
     });
@@ -475,7 +500,7 @@ describe.skipIf(!isIntegrationTestReady)("content reports", () => {
       const messageReport = await serviceReport({
         reporterId: scene.member.id,
         targetUserId: scene.host.id,
-        messageId: scene.messageId,
+        message: scene.message,
       });
       const userReport = await serviceReport({
         reporterId: scene.member.id,
@@ -501,18 +526,20 @@ describe.skipIf(!isIntegrationTestReady)("content reports", () => {
       await expect(reportCount("target_user_id = $1", [scene.host.id])).resolves.toBe("3");
     });
 
-    it("accepts an already erased message without reconstructing text", async () => {
+    it("rejects a new report for an already erased message", async () => {
       const scene = await createScene();
-      await rpcOk<unknown>(service, "erase_chat_message", { p_message_id: scene.messageId });
+      await rpcOk<unknown>(serviceClient(), "erase_chat_message", { p_message_id: scene.message.id });
 
-      const rows = await serviceReport({
-        reporterId: scene.member.id,
-        targetUserId: scene.host.id,
-        messageId: scene.messageId,
-      });
-      expect(rows).toHaveLength(1);
-      expect(rows[0].message_snapshot).toBeNull();
-      expect(rows[0].group_name).toBe("Grupo denúncias");
+      expect(
+        await serviceReportError({
+          reporterId: scene.member.id,
+          targetUserId: scene.host.id,
+          message: scene.message,
+        }),
+      ).toBe("message_not_found");
+      await expect(
+        reportCount("reporter_id = $1 and message_id = $2", [scene.member.id, scene.message.id]),
+      ).resolves.toBe("0");
     });
 
     it("retains report identity when the source message is physically removed", async () => {
@@ -520,22 +547,22 @@ describe.skipIf(!isIntegrationTestReady)("content reports", () => {
       const rows = await serviceReport({
         reporterId: scene.member.id,
         targetUserId: scene.host.id,
-        messageId: scene.messageId,
+        message: scene.message,
       });
       const reportId = rows[0].report_id;
 
       await withPg(async (pg) => {
-        await pg.query("delete from public.chat_messages where id = $1", [scene.messageId]);
+        await pg.query("delete from public.chat_messages where id = $1", [scene.message.id]);
       });
       const afterMessageDelete = await fetchReport(reportId);
-      expect(afterMessageDelete.message_id).toBe(scene.messageId);
+      expect(afterMessageDelete.message_id).toBe(scene.message.id);
       expect(afterMessageDelete.group_id).toBe(scene.groupId);
-      expect(afterMessageDelete.message_snapshot).toBe(scene.messageText);
+      expect(afterMessageDelete.message_snapshot).toBe(scene.message.text);
       expect(
         await serviceReportError({
           reporterId: scene.member.id,
           targetUserId: scene.host.id,
-          messageId: scene.messageId,
+          message: scene.message,
         }),
       ).toBe("message_not_found");
 
@@ -543,9 +570,9 @@ describe.skipIf(!isIntegrationTestReady)("content reports", () => {
         await pg.query("delete from public.groups where id = $1", [scene.groupId]);
       });
       const afterGroupDelete = await fetchReport(reportId);
-      expect(afterGroupDelete.message_id).toBe(scene.messageId);
+      expect(afterGroupDelete.message_id).toBe(scene.message.id);
       expect(afterGroupDelete.group_id).toBeNull();
-      expect(afterGroupDelete.message_snapshot).toBe(scene.messageText);
+      expect(afterGroupDelete.message_snapshot).toBe(scene.message.text);
     });
   });
 
@@ -556,31 +583,31 @@ describe.skipIf(!isIntegrationTestReady)("content reports", () => {
         await serviceReport({
           reporterId: scene.member.id,
           targetUserId: scene.host.id,
-          messageId: scene.messageId,
+          message: scene.message,
         })
       )[0].report_id;
 
-      await rpcOk<null>(service, "mark_report_notified", { p_report_id: reportId });
+      await rpcOk<null>(serviceClient(), "mark_report_notified", { p_report_id: reportId });
       const firstAt = (await fetchReport(reportId)).notified_at;
       expect(firstAt).not.toBeNull();
-      await rpcOk<null>(service, "mark_report_notified", { p_report_id: reportId });
+      await rpcOk<null>(serviceClient(), "mark_report_notified", { p_report_id: reportId });
       expect((await fetchReport(reportId)).notified_at?.getTime()).toBe(firstAt?.getTime());
     });
 
     it("rejects null and missing report ids for receipt and resolution", async () => {
       expect(
         await expectRpcError(
-          service.rpc("mark_report_notified", { p_report_id: null }),
+          serviceClient().rpc("mark_report_notified", { p_report_id: null }),
         ),
       ).toBe("invalid_argument");
       expect(
         await expectRpcError(
-          service.rpc("mark_report_notified", { p_report_id: crypto.randomUUID() }),
+          serviceClient().rpc("mark_report_notified", { p_report_id: crypto.randomUUID() }),
         ),
       ).toBe("report_not_found");
       expect(
         await expectRpcError(
-          service.rpc("resolve_report", {
+          serviceClient().rpc("resolve_report", {
             p_report_id: null,
             p_status: "resolved",
             p_note: "nota",
@@ -589,7 +616,7 @@ describe.skipIf(!isIntegrationTestReady)("content reports", () => {
       ).toBe("invalid_argument");
       expect(
         await expectRpcError(
-          service.rpc("resolve_report", {
+          serviceClient().rpc("resolve_report", {
             p_report_id: crypto.randomUUID(),
             p_status: "resolved",
             p_note: "nota",
@@ -604,13 +631,13 @@ describe.skipIf(!isIntegrationTestReady)("content reports", () => {
         await serviceReport({
           reporterId: scene.member.id,
           targetUserId: scene.host.id,
-          messageId: scene.messageId,
+          message: scene.message,
         })
       )[0].report_id;
-      await rpcOk<null>(service, "mark_report_notified", { p_report_id: reportId });
+      await rpcOk<null>(serviceClient(), "mark_report_notified", { p_report_id: reportId });
       const notifiedAt = (await fetchReport(reportId)).notified_at;
 
-      await rpcOk<null>(service, "resolve_report", {
+      await rpcOk<null>(serviceClient(), "resolve_report", {
         p_report_id: reportId,
         p_status: "resolved",
         p_note: "Mensagem removida após revisão.",
@@ -621,7 +648,7 @@ describe.skipIf(!isIntegrationTestReady)("content reports", () => {
       expect(resolved.resolved_at).not.toBeNull();
       expect((await fetchReport(reportId)).notified_at?.getTime()).toBe(notifiedAt?.getTime());
 
-      await rpcOk<null>(service, "resolve_report", {
+      await rpcOk<null>(serviceClient(), "resolve_report", {
         p_report_id: reportId,
         p_status: "dismissed",
         p_note: "Revisão concluída sem ação.",
@@ -634,7 +661,7 @@ describe.skipIf(!isIntegrationTestReady)("content reports", () => {
       );
 
       const messages = await conversationOf(scene.member, scene.groupId);
-      expect(messages.find((m) => m.id === scene.messageId)?.content).toBe(scene.messageText);
+      expect(messages.find((m) => m.id === scene.message.id)?.content).toBe(scene.message.text);
     });
 
     it("rejects open or unknown resolution status and invalid note bounds", async () => {
@@ -643,12 +670,12 @@ describe.skipIf(!isIntegrationTestReady)("content reports", () => {
         await serviceReport({
           reporterId: scene.member.id,
           targetUserId: scene.host.id,
-          messageId: scene.messageId,
+          message: scene.message,
         })
       )[0].report_id;
       const resolve = (p_status: unknown, p_note: unknown) =>
         expectRpcError(
-          service.rpc("resolve_report", { p_report_id: reportId, p_status, p_note }),
+          serviceClient().rpc("resolve_report", { p_report_id: reportId, p_status, p_note }),
         );
 
       expect(await resolve("open", "nota")).toBe("invalid_argument");
@@ -658,7 +685,7 @@ describe.skipIf(!isIntegrationTestReady)("content reports", () => {
       expect(await resolve("resolved", "   ")).toBe("invalid_argument");
       expect(await resolve("resolved", "a".repeat(2001))).toBe("invalid_argument");
 
-      await rpcOk<null>(service, "resolve_report", {
+      await rpcOk<null>(serviceClient(), "resolve_report", {
         p_report_id: reportId,
         p_status: "resolved",
         p_note: "a".repeat(2000),
@@ -672,30 +699,29 @@ describe.skipIf(!isIntegrationTestReady)("content reports", () => {
         await serviceReport({
           reporterId: scene.member.id,
           targetUserId: scene.host.id,
-          messageId: scene.messageId,
+          message: scene.message,
         })
       )[0].report_id;
-      const balancesBefore = await getBalances(scene.groupId);
+      const balancesBefore = await balancesOf(scene.member, scene.groupId);
 
-      const erased = await rpcOk<{ id: string; content: string | null; erased: boolean }>(
-        service,
-        "erase_chat_message",
-        { p_message_id: scene.messageId },
+      const erased = actorRpcValue(
+        await serviceClient().rpc("erase_chat_message", { p_message_id: scene.message.id }),
+        decodeSealedChatRow,
       );
-      expect(erased.id).toBe(scene.messageId);
+      expect(erased.id).toBe(scene.message.id);
       expect(erased.erased).toBe(true);
-      expect(erased.content).toBeNull();
+      expect(erased.ct).toBeNull();
 
       const rendered = (await conversationOf(scene.member, scene.groupId)).find(
-        (m) => m.id === scene.messageId,
+        (m) => m.id === scene.message.id,
       );
       expect(rendered?.erased).toBe(true);
       expect(rendered?.content).toBeNull();
 
       const evidence = await fetchReport(reportId);
       expect(evidence.status).toBe("open");
-      expect(evidence.message_snapshot).toBe(scene.messageText);
-      expect(await getBalances(scene.groupId)).toEqual(balancesBefore);
+      expect(evidence.message_snapshot).toBe(scene.message.text);
+      expect(await balancesOf(scene.member, scene.groupId)).toEqual(balancesBefore);
     });
 
     it("keeps report constraints active for service-role writes", async () => {
@@ -730,7 +756,7 @@ describe.skipIf(!isIntegrationTestReady)("content reports", () => {
         await serviceReport({
           reporterId: scene.member.id,
           targetUserId: scene.host.id,
-          messageId: scene.messageId,
+          message: scene.message,
         })
       )[0].report_id;
       await expect(

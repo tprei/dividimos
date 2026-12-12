@@ -3,6 +3,7 @@ import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { qrToCanvas } from "@/lib/qr";
 import { QuickChargeModal } from "./quick-charge-modal";
 import { useAppStore } from "@/stores/app-store";
+import type { VendorCharge } from "@/types/ledger";
 
 vi.mock("@/lib/qr", () => ({
   qrToCanvas: vi.fn(() => Promise.resolve()),
@@ -27,11 +28,12 @@ vi.mock("react-hot-toast", () => ({
 }));
 
 vi.mock("@/lib/sync/mutations-group", () => ({
-  recordVendorCharge: vi.fn(async (amountCents: number, description: string | null) => ({
+  recordVendorCharge: vi.fn(async (input: { id: string; amountCents: number; description: string | null }) => ({
     id: "charge-123",
     userId: "user-me",
-    amountCents,
-    description,
+    locked: false,
+    amountCents: input.amountCents,
+    description: input.description,
     status: "pending" as const,
     createdAt: "2026-09-06T12:00:00Z",
     confirmedAt: null,
@@ -40,6 +42,7 @@ vi.mock("@/lib/sync/mutations-group", () => ({
   confirmVendorCharge: vi.fn(async (chargeId: string) => ({
     id: chargeId,
     userId: "user-me",
+    locked: false,
     amountCents: 2000,
     description: "Taxa",
     status: "received" as const,
@@ -88,7 +91,11 @@ describe("QuickChargeModal", () => {
     fireEvent.click(generateButton);
 
     await waitFor(() => {
-      expect(recordVendorCharge).toHaveBeenCalledWith(2000, "Ingresso");
+      expect(recordVendorCharge).toHaveBeenCalledWith({
+        id: expect.any(String),
+        amountCents: 2000,
+        description: "Ingresso",
+      });
     });
 
     await waitFor(() => {
@@ -99,6 +106,60 @@ describe("QuickChargeModal", () => {
     expect(storeCharges).toHaveLength(1);
     expect(storeCharges[0].id).toBe("charge-123");
     expect(storeCharges[0].status).toBe("pending");
+  });
+
+  it("keeps the QR hidden until it records, and retries a failed record under the same charge id", async () => {
+    const insert = Promise.withResolvers<VendorCharge>();
+    vi.mocked(recordVendorCharge).mockImplementationOnce(() => insert.promise);
+    render(<QuickChargeModal anchor={null} open={true} onClose={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Adicionar R$20" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Gerar QR" }));
+    expect(await screen.findByText("Registrando cobrança…")).toBeInTheDocument();
+    expect(screen.queryByRole("img", { name: /QR Pix/ })).not.toBeInTheDocument();
+    expect(qrToCanvas).not.toHaveBeenCalled();
+
+    insert.reject(new Error("offline"));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Não deu para registrar a cobrança.");
+    expect(screen.queryByRole("img", { name: /QR Pix/ })).not.toBeInTheDocument();
+    expect(qrToCanvas).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Copiar código" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Compartilhar" })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
+    expect(await screen.findByRole("img", { name: /QR Pix/ })).toBeInTheDocument();
+    expect(recordVendorCharge).toHaveBeenCalledTimes(2);
+    const [[firstAttempt], [retryAttempt]] = vi.mocked(recordVendorCharge).mock.calls;
+    expect(retryAttempt).toEqual(firstAttempt);
+    expect(useAppStore.getState().vendorCharges).toHaveLength(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "Alterar valor" }));
+    fireEvent.click(screen.getByRole("button", { name: "Gerar QR" }));
+    await waitFor(() => expect(recordVendorCharge).toHaveBeenCalledTimes(3));
+    expect(vi.mocked(recordVendorCharge).mock.calls[2][0].id).not.toBe(firstAttempt.id);
+  });
+
+  it("resets the form on reopening without forgetting the failed charge id", async () => {
+    vi.mocked(recordVendorCharge).mockRejectedValueOnce(new Error("offline"));
+    const onClose = vi.fn();
+    const view = render(<QuickChargeModal anchor={null} open onClose={onClose} />);
+    fireEvent.click(screen.getByRole("button", { name: "Adicionar R$20" }));
+    fireEvent.click(screen.getByRole("button", { name: "Gerar QR" }));
+    await screen.findByRole("alert");
+
+    view.rerender(<QuickChargeModal anchor={null} open={false} onClose={onClose} />);
+    view.rerender(<QuickChargeModal anchor={null} open onClose={onClose} />);
+
+    const generateButton = screen.getByRole("button", { name: "Gerar QR" });
+    expect(generateButton).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Adicionar R$20" }));
+    fireEvent.click(generateButton);
+
+    expect(await screen.findByRole("img", { name: /QR Pix/ })).toBeInTheDocument();
+    expect(recordVendorCharge).toHaveBeenCalledTimes(2);
+    const [[firstAttempt], [retryAttempt]] = vi.mocked(recordVendorCharge).mock.calls;
+    expect(retryAttempt).toEqual(firstAttempt);
   });
 
   it("paints the code onto the canvas the QR phase mounts", async () => {
@@ -117,7 +178,7 @@ describe("QuickChargeModal", () => {
     });
   });
 
-  it("confirms charge and upserts confirmed charge into store", async () => {
+  it("confirms charge, upserts it into the store and reports the confirmation once", async () => {
     const onConfirmed = vi.fn();
     render(
       <QuickChargeModal
@@ -134,7 +195,7 @@ describe("QuickChargeModal", () => {
     await waitFor(() => {
       expect(screen.getByText(/Já recebi/i)).toBeInTheDocument();
     });
-
+    expect(onConfirmed).not.toHaveBeenCalled();
     fireEvent.click(screen.getByText(/Já recebi/i));
 
     await waitFor(() => {
@@ -143,6 +204,9 @@ describe("QuickChargeModal", () => {
 
     const storeCharges = useAppStore.getState().vendorCharges;
     expect(storeCharges[0].status).toBe("received");
+    await waitFor(() => expect(onConfirmed).toHaveBeenCalledOnce());
+    fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
+    expect(onConfirmed).toHaveBeenCalledOnce();
   });
   it("does not insert when the modal closes before Pix generation resolves", async () => {
     const { promise: codePromise, resolve: resolveCode } = Promise.withResolvers<string>();
@@ -177,6 +241,7 @@ describe("QuickChargeModal", () => {
     const insert = Promise.withResolvers<{
       id: string;
       userId: string;
+      locked: false;
       amountCents: number;
       description: string | null;
       status: "pending";
@@ -194,6 +259,7 @@ describe("QuickChargeModal", () => {
     insert.resolve({
       id: "charge-late",
       userId: "user-me",
+      locked: false,
       amountCents: 2000,
       description: null,
       status: "pending",
@@ -210,6 +276,7 @@ describe("QuickChargeModal", () => {
     const insert = Promise.withResolvers<{
       id: string;
       userId: string;
+      locked: false;
       amountCents: number;
       description: string | null;
       status: "pending";
@@ -227,6 +294,7 @@ describe("QuickChargeModal", () => {
     insert.resolve({
       id: "charge-changed",
       userId: "user-me",
+      locked: false,
       amountCents: 2000,
       description: null,
       status: "pending",
@@ -243,6 +311,7 @@ describe("QuickChargeModal", () => {
     const insert = Promise.withResolvers<{
       id: string;
       userId: string;
+      locked: false;
       amountCents: number;
       description: string | null;
       status: "pending";
@@ -261,6 +330,7 @@ describe("QuickChargeModal", () => {
     insert.resolve({
       id: "charge-failed-cancel",
       userId: "user-me",
+      locked: false,
       amountCents: 2000,
       description: null,
       status: "pending",
@@ -273,10 +343,11 @@ describe("QuickChargeModal", () => {
     ).toBeInTheDocument();
   });
 
-  it("waits for the exact insert before confirming and does not duplicate it", async () => {
+  it("enables confirmation only after the exact insert and does not duplicate it", async () => {
     const insert = Promise.withResolvers<{
       id: string;
       userId: string;
+      locked: false;
       amountCents: number;
       description: string | null;
       status: "pending";
@@ -289,12 +360,15 @@ describe("QuickChargeModal", () => {
     fireEvent.click(screen.getByRole("button", { name: "Adicionar R$20" }));
     fireEvent.click(screen.getByRole("button", { name: "Gerar QR" }));
     await waitFor(() => expect(recordVendorCharge).toHaveBeenCalledTimes(1));
-    fireEvent.click(screen.getByText(/Já recebi/i));
+    const confirmButton = screen.getByRole("button", { name: "Já recebi" });
+    expect(confirmButton).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(confirmButton);
     expect(confirmVendorCharge).not.toHaveBeenCalled();
 
     insert.resolve({
       id: "charge-confirm",
       userId: "user-me",
+      locked: false,
       amountCents: 2000,
       description: null,
       status: "pending",
@@ -302,13 +376,20 @@ describe("QuickChargeModal", () => {
       confirmedAt: null,
     });
 
+    await waitFor(() => {
+      expect(confirmButton).toBeEnabled();
+      expect(confirmButton).not.toHaveAttribute("aria-disabled", "true");
+    });
+    fireEvent.click(confirmButton);
+
     await waitFor(() => expect(confirmVendorCharge).toHaveBeenCalledWith("charge-confirm"));
     expect(recordVendorCharge).toHaveBeenCalledTimes(1);
   });
   it("allows retrying confirmation after a failed request", async () => {
     vi.mocked(confirmVendorCharge).mockRejectedValueOnce(new Error("offline"));
 
-    render(<QuickChargeModal anchor={null} open={true} onClose={vi.fn()} />);
+    const onConfirmed = vi.fn();
+    render(<QuickChargeModal anchor={null} open={true} onClose={vi.fn()} onChargeConfirmed={onConfirmed} />);
     fireEvent.click(screen.getByRole("button", { name: "Adicionar R$20" }));
     fireEvent.click(screen.getByRole("button", { name: "Gerar QR" }));
     await waitFor(() => expect(screen.getByText(/Já recebi/i)).toBeInTheDocument());
@@ -318,12 +399,14 @@ describe("QuickChargeModal", () => {
       expect(confirmVendorCharge).toHaveBeenCalledTimes(1),
     );
     await waitFor(() => expect(screen.getByText(/Já recebi/i)).toBeInTheDocument());
+    expect(onConfirmed).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByText(/Já recebi/i));
     await waitFor(() =>
       expect(confirmVendorCharge).toHaveBeenCalledTimes(2),
     );
     expect(useAppStore.getState().vendorCharges[0].status).toBe("received");
+    expect(onConfirmed).toHaveBeenCalledOnce();
   });
 
   it("falls back to a selectable code and keeps copy enabled when the clipboard rejects", async () => {

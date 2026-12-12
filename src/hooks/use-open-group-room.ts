@@ -8,7 +8,7 @@ import { ledgerErrorMessage } from "@/lib/sync/errors";
 
 export interface OpenableGroupRoom {
   id: string;
-  groupId: string;
+  groupId: string | null;
   host: { id: string };
 }
 
@@ -32,7 +32,8 @@ export function useOpenGroupRoom(viewerId: string | null): OpenGroupRoom {
   const openRoom = useCallback(
     async (room: OpenableGroupRoom) => {
       if (pendingRoomId !== null) return;
-      if (room.host.id === viewerId) {
+      // group-less rooms have no group entry; the room page owns access.
+      if (room.host.id === viewerId || room.groupId === null) {
         router.push(`/room/${room.id}`);
         return;
       }

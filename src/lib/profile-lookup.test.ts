@@ -127,6 +127,15 @@ describe("lookupProfile", () => {
     admin.onRpc("lookup_user_by_handle", {
       data: { id: "user-bob", handle: "bob", name: "Bob Santos", avatarUrl: null, isBot: false },
     });
+    admin.onTable("account_keys", {
+      data: {
+        generation: 3,
+        identity_public_key: "\\aa11",
+        encryption_public_key: "\\bb22",
+        endorsement: null,
+      },
+      error: null,
+    });
 
     await expect(lookupProfile("bob")).resolves.toEqual({
       id: "user-bob",
@@ -134,6 +143,50 @@ describe("lookupProfile", () => {
       name: "Bob Santos",
       avatarUrl: null,
       isBot: false,
+      key: {
+        generation: 3,
+        identityPublicKey: "\\aa11",
+        encryptionPublicKey: "\\bb22",
+        endorsement: null,
+      },
+    });
+    const keyCalls = admin.findCalls("account_keys", "select");
+    expect(keyCalls).toHaveLength(1);
+    expect(keyCalls[0].args[0]).toBe(
+      "generation, identity_public_key, encryption_public_key, endorsement",
+    );
+    expect(admin.findCalls("account_keys", "eq")).toEqual([
+      { table: "account_keys", method: "eq", args: ["user_id", "user-bob"] },
+    ]);
+  });
+
+  it("returns a null key when the found account has no active generation", async () => {
+    server.setUser({ id: "user-alice" });
+    admin.onRpc("lookup_user_by_handle", {
+      data: { id: "user-bob", handle: "bob", name: "Bob Santos", avatarUrl: null, isBot: false },
+    });
+    admin.onTable("account_keys", { data: null, error: null });
+
+    await expect(lookupProfile("bob")).resolves.toEqual({
+      id: "user-bob",
+      handle: "bob",
+      name: "Bob Santos",
+      avatarUrl: null,
+      isBot: false,
+      key: null,
+    });
+  });
+
+  it("fails closed with 5xx when the active-key read errors", async () => {
+    server.setUser({ id: "user-alice" });
+    admin.onRpc("lookup_user_by_handle", {
+      data: { id: "user-bob", handle: "bob", name: "Bob Santos", avatarUrl: null, isBot: false },
+    });
+    admin.onTable("account_keys", { data: null, error: { message: "permission denied" } });
+
+    await expect(lookupProfile("bob")).rejects.toMatchObject({
+      code: "EXTERNAL_SERVICE_ERROR",
+      statusCode: 503,
     });
   });
 

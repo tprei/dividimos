@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LedgerError } from "@/lib/sync/errors";
 import { reportContent } from "@/lib/sync/reports";
+import type { BoundReportInput } from "@/lib/reports";
 
 const UUID = "6f1a2b3c-4d5e-4f60-8a71-9b0c1d2e3f40";
-const input = { targetUserId: UUID, messageId: null, reason: "assedio" as const, details: null };
+const SALT = "A".repeat(43);
+const input: BoundReportInput = { targetUserId: UUID, messageId: null, evidence: null, reason: "assedio", details: null };
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -69,5 +71,43 @@ describe("reportContent", () => {
     } catch (error) {
       expect((error as LedgerError).code).toBe("invalid_wire");
     }
+  });
+
+  it("posts the bound report body with message evidence", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(
+      JSON.stringify({ reportId: UUID, delivered: true }),
+      { status: 200 },
+    ));
+    vi.stubGlobal("fetch", fetchMock);
+    await reportContent({
+      targetUserId: UUID,
+      messageId: UUID,
+      evidence: { text: "oi", salt: SALT },
+      reason: "assedio",
+      details: "  detalhes  ",
+    });
+    expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toEqual({
+      targetUserId: UUID,
+      messageId: UUID,
+      evidence: { text: "oi", salt: SALT },
+      reason: "assedio",
+      details: "detalhes",
+    });
+  });
+
+  it("posts the profile report body with null message fields", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(
+      JSON.stringify({ reportId: UUID, delivered: true }),
+      { status: 200 },
+    ));
+    vi.stubGlobal("fetch", fetchMock);
+    await reportContent(input);
+    expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toEqual({
+      targetUserId: UUID,
+      messageId: null,
+      evidence: null,
+      reason: "assedio",
+      details: null,
+    });
   });
 });

@@ -1,0 +1,103 @@
+import { useRef, useState } from "react";
+import toast from "react-hot-toast";
+import {
+  GroupRegisterPaymentSheet,
+  type GroupPaymentResult,
+} from "@/components/chat/group-register-payment-sheet";
+import { haptics } from "@/hooks/use-haptics";
+import { LedgerError, ledgerErrorMessage } from "@/lib/sync/errors";
+import { recordGuestReceipt } from "@/lib/sync/guest-receipt";
+import { selectGuestReceiptCents, selectMoneyRead, type MoneyRead } from "@/stores/app-selectors";
+import { useAppStore } from "@/stores/app-store";
+
+interface GuestSettlementSheetProps {
+  groupId: string;
+  creditorId: string;
+  guest: { id: string; name: string };
+  onClose: () => void;
+}
+
+type GuestRefusal = "guest_claimed" | "guest_not_receivable";
+
+function refusalCode(error: unknown): GuestRefusal | null {
+  if (!(error instanceof LedgerError)) return null;
+  if (
+    error.code === "guest_claimed" ||
+    (error.code === "fact_rejected" && error.cause === "settlement_guest_claimed")
+  ) {
+    return "guest_claimed";
+  }
+  if (
+    error.code === "guest_not_receivable" ||
+    (error.code === "fact_rejected" && error.cause === "settlement_guest_former")
+  ) {
+    return "guest_not_receivable";
+  }
+  return null;
+}
+
+function liveRefusalOf(
+  read: MoneyRead,
+  receivableCents: number,
+): "guest_balance_unconfirmed" | "guest_not_receivable" | null {
+  if (read !== "ready") return "guest_balance_unconfirmed";
+  return receivableCents === 0 ? "guest_not_receivable" : null;
+}
+
+export function GuestSettlementSheet({ groupId, creditorId, guest, onClose }: GuestSettlementSheetProps) {
+  const inFlight = useRef(false);
+  const [submission, setSubmission] = useState<
+    | { status: "idle" | "confirming" }
+    | { status: "error"; message: string; refused: boolean }
+  >({ status: "idle" });
+  const moneyRead = useAppStore((s) => selectMoneyRead(s, groupId));
+  const liveCents = useAppStore((s) => selectGuestReceiptCents(s, groupId, guest.id, creditorId));
+  const liveRefusal = liveRefusalOf(moneyRead, liveCents);
+  // The server's refusal stays authoritative until the sheet closes; the live
+  // read may move under it as the snapshot refreshes.
+  const serverRefusal = submission.status === "error" && submission.refused ? submission.message : null;
+  const refused = liveRefusal !== null || serverRefusal !== null;
+  const submissionError = submission.status === "error" ? submission.message : undefined;
+  const liveMessage = liveRefusal ? ledgerErrorMessage(new LedgerError(liveRefusal)) : null;
+  const errorMessage = serverRefusal ?? liveMessage ?? submissionError;
+  const status = submission.status === "confirming" || errorMessage === undefined ? submission.status : "error";
+
+  async function handleConfirm({ amountCents, allowOverpay }: GroupPaymentResult) {
+    if (inFlight.current || refused) return;
+    inFlight.current = true;
+    setSubmission({ status: "confirming" });
+    try {
+      await recordGuestReceipt({
+        groupId,
+        guestId: guest.id,
+        creditorId,
+        amountCents,
+        allowOverpay,
+      });
+      haptics.success();
+      toast.success("Pagamento registrado");
+      onClose();
+    } catch (error) {
+      const refusal = refusalCode(error);
+      setSubmission({
+        status: "error",
+        message: ledgerErrorMessage(refusal ? new LedgerError(refusal) : error),
+        refused: refusal !== null,
+      });
+      haptics.error();
+    } finally {
+      inFlight.current = false;
+    }
+  }
+
+  return (
+    <GroupRegisterPaymentSheet
+      guestReceipt={{ ...guest, amountCents: liveCents, refused }}
+      status={status}
+      errorMessage={errorMessage}
+      onConfirm={handleConfirm}
+      onDismiss={onClose}
+      onLeavePending={onClose}
+    />
+  );
+}

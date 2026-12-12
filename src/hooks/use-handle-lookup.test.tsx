@@ -1,6 +1,6 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { UserProfile } from "@/types/ledger";
+import type { UserProfileWithKey } from "@/types/ledger";
 import { lookupUserByHandle } from "@/lib/sync/mutations-group";
 import { useHandleLookup } from "./use-handle-lookup";
 
@@ -10,13 +10,19 @@ vi.mock("@/lib/sync/mutations-group", () => ({
 
 const lookup = vi.mocked(lookupUserByHandle);
 
-function profile(handle: string): UserProfile {
+function profile(handle: string): UserProfileWithKey {
   return {
     id: `user-${handle}`,
     handle,
     name: handle[0].toUpperCase() + handle.slice(1),
     avatarUrl: null,
     isBot: false,
+    key: {
+      generation: 1,
+      identityPublicKey: `\\x${handle.length}a`,
+      encryptionPublicKey: `\\x${handle.length}b`,
+      endorsement: null,
+    },
   };
 }
 
@@ -56,7 +62,7 @@ describe("useHandleLookup", () => {
   });
 
   it("reports loading during the debounce and fires exactly one request after 500ms", async () => {
-    const pending = deferred<UserProfile | null>();
+    const pending = deferred<UserProfileWithKey | null>();
     lookup.mockReturnValue(pending.promise);
     const { result } = renderHook(() => useHandleLookup("alice"));
 
@@ -108,7 +114,7 @@ describe("useHandleLookup", () => {
   });
 
   it("never surfaces a late reply for a superseded handle", async () => {
-    const aliceLookup = deferred<UserProfile | null>();
+    const aliceLookup = deferred<UserProfileWithKey | null>();
     lookup.mockReturnValueOnce(aliceLookup.promise);
     lookup.mockResolvedValueOnce(profile("bob"));
     const { result, rerender } = renderHook(
@@ -198,7 +204,7 @@ describe("useHandleLookup", () => {
 
   it("holds loading across A→B→A until the fresh lookup settles", async () => {
     lookup.mockResolvedValueOnce(profile("alice"));
-    const second = deferred<UserProfile | null>();
+    const second = deferred<UserProfileWithKey | null>();
     lookup.mockReturnValueOnce(second.promise);
     const { result, rerender } = renderHook(
       ({ handle }) => useHandleLookup(handle),
@@ -239,7 +245,7 @@ describe("useHandleLookup", () => {
 
   it("holds loading across A→null→A until the fresh lookup settles", async () => {
     lookup.mockResolvedValueOnce(profile("alice"));
-    const second = deferred<UserProfile | null>();
+    const second = deferred<UserProfileWithKey | null>();
     lookup.mockReturnValueOnce(second.promise);
     const { result, rerender } = renderHook(
       ({ handle }) => useHandleLookup(handle),

@@ -18,8 +18,9 @@ import { Money } from "@/components/shared/money";
 import { popIn } from "@/lib/animations";
 import { formatExpenseQuantity, type ExpenseQuantity } from "@/lib/expense-quantity";
 import type { ChatExpenseResult } from "@/lib/chat-expense-parser";
+import { UNKNOWN_OUTCOME_MESSAGE } from "@/components/chat/pending-operation";
 
-export type ChatDraftStatus = "idle" | "confirming" | "confirmed" | "error";
+export type ChatDraftStatus = "idle" | "confirming" | "confirmed" | "error" | "unknown";
 
 interface ChatDraftCardProps {
   result: ChatExpenseResult;
@@ -54,6 +55,8 @@ export function ChatDraftCard({
   const isConfirmed = status === "confirmed";
   const isError = status === "error";
   const isDisabled = isConfirming || isConfirmed;
+  const isUnknown = status === "unknown";
+  const isLocked = isDisabled || isUnknown;
 
   return (
     <motion.div
@@ -191,16 +194,25 @@ export function ChatDraftCard({
           </motion.div>
         )}
       </AnimatePresence>
+      {isUnknown && (
+        <div
+          role="status"
+          className="mt-3 rounded-xl border border-border bg-muted/50 p-3 text-xs text-muted-foreground"
+          data-testid="draft-unknown"
+        >
+          {UNKNOWN_OUTCOME_MESSAGE}
+        </div>
+      )}
 
       {!isConfirmed && (
         <div className="mt-4 flex gap-2">
-          {onDiscard && <Button variant="ghost" size="sm" disabled={isDisabled} onClick={onDiscard}>Descartar</Button>}
+          {onDiscard && <Button variant="ghost" size="sm" disabled={isLocked} onClick={onDiscard}>Descartar</Button>}
           <Button
             variant="outline"
             size="sm"
             className="flex-1"
             onClick={() => onEdit(result)}
-            disabled={isDisabled}
+            disabled={isLocked}
             data-testid="draft-edit-button"
           >
             <Pencil className="mr-1.5 h-3.5 w-3.5" />

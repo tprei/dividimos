@@ -1,14 +1,141 @@
 import { transfersFromBalances, transfersInvolving } from "@/lib/ledger/transfers";
 import { conversationRow, type ConversationRowData } from "@/lib/conversations";
-import { isGroupArchived } from "@/lib/group-lifecycle";
-import type { BalanceRow, ExpenseSummary, GroupEvent, GroupSnapshot, Me, Transfer, UserProfile } from "@/types/ledger";
+import { isGroupDisplayedArchived } from "@/lib/group-lifecycle";
+import type { BalanceRow, ExpenseDetail, ExpenseSummary, GroupEvent, GroupSnapshot, LedgerReadStatus, Me, Transfer, UserProfile } from "@/types/ledger";
 import type { ExpenseListState } from "./app-store";
 import type { LedgerErrorCode } from "@/lib/sync/errors";
 import type { ResourceReadState } from "./app-store";
 import type { AppState, MyDebts } from "./app-store";
 
+const LEDGER_LOADING: LedgerReadStatus = { kind: "loading" };
+
 export function selectGroup(state: AppState, id: string): GroupSnapshot | null {
   return state.groups[id] ?? null;
+}
+
+/** A group without a finished encrypted read is loading, never settled. */
+export function selectLedgerRead(state: AppState, groupId: string): LedgerReadStatus {
+  return state.ledgerRead[groupId] ?? LEDGER_LOADING;
+}
+
+export type MoneyRead = "ready" | "loading" | "locked" | "error";
+
+export function selectMoneyRead(state: AppState, groupId: string): MoneyRead {
+  const { kind } = selectLedgerRead(state, groupId);
+  return kind === "stale" ? "loading" : kind;
+}
+
+export function selectMoneyPending(state: AppState, groupId: string): boolean {
+  const read = selectLedgerRead(state, groupId);
+  return read.kind === "ready" && read.pending === true;
+}
+
+/** Archived only on confirmed money: an optimistic zero is not a settled group. */
+export function selectGroupDisplayedArchived(state: AppState, snapshot: GroupSnapshot): boolean {
+  const meId = state.me?.id;
+  if (meId === undefined) return false;
+  const member = snapshot.members.find((item) => item.userId === meId);
+  return (
+    member?.status === "accepted" &&
+    isGroupDisplayedArchived(snapshot, meId) &&
+    selectMoneyRead(state, snapshot.group.id) === "ready" &&
+    !selectMoneyPending(state, snapshot.group.id)
+  );
+}
+
+/**
+ * List reads move health without the detail, so a detail is trusted only when health names the same
+ * recorded version.
+ */
+export function selectRecordedExpenseDetail(
+  state: Pick<AppState, "expenseDetails" | "expenseHealth">,
+  expenseId: string,
+): ExpenseDetail | null {
+  const detail = state.expenseDetails[expenseId];
+  const health = state.expenseHealth[expenseId];
+  return detail && health && health.lastRecordedVersionNo === detail.expense.lastRecordedVersionNo
+    ? detail
+    : null;
+}
+
+interface DisplayedArchivedGroupIdsCache {
+  groups: AppState["groups"];
+  ledgerRead: AppState["ledgerRead"];
+  meId: string | null;
+  ids: ReadonlySet<string>;
+}
+
+let displayedArchivedGroupIdsCache: DisplayedArchivedGroupIdsCache | null = null;
+
+export function selectDisplayedArchivedGroupIds(state: AppState): ReadonlySet<string> {
+  const meId = state.me?.id ?? null;
+  const cache = displayedArchivedGroupIdsCache;
+  if (
+    cache !== null &&
+    cache.groups === state.groups &&
+    cache.ledgerRead === state.ledgerRead &&
+    cache.meId === meId
+  ) {
+    return cache.ids;
+  }
+  const next = new Set<string>();
+  for (const snapshot of Object.values(state.groups)) {
+    if (selectGroupDisplayedArchived(state, snapshot)) next.add(snapshot.group.id);
+  }
+  const ids =
+    cache !== null && cache.ids.size === next.size && [...next].every((id) => cache.ids.has(id))
+      ? cache.ids
+      : next;
+  displayedArchivedGroupIdsCache = { groups: state.groups, ledgerRead: state.ledgerRead, meId, ids };
+  return ids;
+}
+
+const MONEY_READ_RANK: Record<MoneyRead, number> = { ready: 0, locked: 1, error: 2, loading: 3 };
+
+/** Ready only when every accepted group not displayed as archived is; otherwise loading, then error, then locked. */
+export function selectAggregateMoneyRead(state: AppState): MoneyRead {
+  const meId = state.me?.id;
+  if (meId === undefined) return "loading";
+  let aggregate: MoneyRead = "ready";
+  for (const groupId of state.groupOrder) {
+    const snapshot = state.groups[groupId];
+    if (snapshot === undefined || selectGroupDisplayedArchived(state, snapshot)) continue;
+    if (!snapshot.members.some((member) => member.userId === meId && member.status === "accepted")) continue;
+    const read = selectMoneyRead(state, groupId);
+    if (MONEY_READ_RANK[read] > MONEY_READ_RANK[aggregate]) aggregate = read;
+  }
+  return aggregate;
+}
+
+/** A group whose balances can hold money between the viewer and this person: both in it, or the person left it. */
+function carriesMoneyWith(snapshot: GroupSnapshot, meId: string | undefined, userId: string): boolean {
+  if (!snapshot.members.some((member) => member.userId === meId && member.status === "accepted")) return false;
+  return (
+    snapshot.members.some((member) => member.userId === userId && member.status === "accepted")
+    || snapshot.formerMembers.some((former) => former.id === userId)
+  );
+}
+
+export function personMoneyGroupIds(state: AppState, userId: string): string[] {
+  const meId = state.me?.id;
+  return state.groupOrder.filter((groupId) => {
+    const snapshot = state.groups[groupId];
+    return snapshot !== undefined && carriesMoneyWith(snapshot, meId, userId);
+  });
+}
+
+/** Ready only when every group that can carry money with this person is, archived ones included; same precedence as the aggregate. */
+export function selectPersonMoneyRead(state: AppState, userId: string): MoneyRead {
+  const meId = state.me?.id;
+  if (meId === undefined) return "loading";
+  let aggregate: MoneyRead = "ready";
+  for (const groupId of state.groupOrder) {
+    const snapshot = state.groups[groupId];
+    if (snapshot === undefined || !carriesMoneyWith(snapshot, meId, userId)) continue;
+    const read = selectMoneyRead(state, groupId);
+    if (MONEY_READ_RANK[read] > MONEY_READ_RANK[aggregate]) aggregate = read;
+  }
+  return aggregate;
 }
 
 export function selectKnownUser(state: AppState, userId: string): UserProfile | null {
@@ -148,8 +275,24 @@ export function selectPairEdgeCents(
   return 0;
 }
 
+/**
+ * No receipt unless the money read is ready and the guest is still on the
+ * expense: a stale or former guest must not be offered a settlement.
+ */
+export function selectGuestReceiptCents(
+  state: AppState,
+  groupId: string,
+  guestId: string,
+  creditorId: string,
+): number {
+  if (selectMoneyRead(state, groupId) !== "ready") return 0;
+  if (!selectGroup(state, groupId)?.guests.some((guest) => guest.id === guestId)) return 0;
+  return selectPairEdgeCents(state, groupId, guestId, creditorId);
+}
+
 interface DebtsCache {
   groups: Record<string, GroupSnapshot>;
+  ledgerRead: Record<string, LedgerReadStatus>;
   meId: string | null;
   debts: MyDebts[];
 }
@@ -158,20 +301,25 @@ let debtsCache: DebtsCache | null = null;
 
 export function selectMyDebts(state: AppState): MyDebts[] {
   const meId = state.me?.id ?? null;
-  if (debtsCache && debtsCache.groups === state.groups && debtsCache.meId === meId) {
+  if (
+    debtsCache &&
+    debtsCache.groups === state.groups &&
+    debtsCache.ledgerRead === state.ledgerRead &&
+    debtsCache.meId === meId
+  ) {
     return debtsCache.debts;
   }
   const debts: MyDebts[] = [];
   if (meId !== null) {
     for (const groupId of state.groupOrder) {
       const snapshot = state.groups[groupId];
-      if (!snapshot) continue;
+      if (!snapshot || selectMoneyRead(state, groupId) !== "ready") continue;
       const { owes, owed } = transfersInvolving(selectTransfers(state, groupId), meId);
       if (owes.length === 0 && owed.length === 0) continue;
       debts.push({ groupId, owes, owed });
     }
   }
-  debtsCache = { groups: state.groups, meId, debts };
+  debtsCache = { groups: state.groups, ledgerRead: state.ledgerRead, meId, debts };
   return debts;
 }
 
@@ -179,7 +327,7 @@ export function selectUnreadTotal(state: AppState): number {
   const meId = state.me?.id ?? null;
   let total = 0;
   for (const snapshot of Object.values(state.groups)) {
-    if (isGroupArchived(snapshot)) continue;
+    if (selectGroupDisplayedArchived(state, snapshot)) continue;
     if (meId !== null) {
       const member = snapshot.members.find((m) => m.userId === meId);
       if (member?.status === "invited") continue;
@@ -267,6 +415,7 @@ const EMPTY_GROUP_LIST_SECTIONS: GroupListSections = {
 
 interface GroupListSectionsCache {
   groups: Record<string, GroupSnapshot>;
+  ledgerRead: Record<string, LedgerReadStatus>;
   meId: string | null;
   sections: GroupListSections;
 }
@@ -279,6 +428,7 @@ export function selectGroupListSections(state: AppState): GroupListSections {
   if (
     groupListSectionsCache &&
     groupListSectionsCache.groups === state.groups &&
+    groupListSectionsCache.ledgerRead === state.ledgerRead &&
     groupListSectionsCache.meId === meId
   ) {
     return groupListSectionsCache.sections;
@@ -291,7 +441,7 @@ export function selectGroupListSections(state: AppState): GroupListSections {
     if (!snapshot || snapshot.group.kind !== "group") continue;
     const member = snapshot.members.find((item) => item.userId === meId);
     if (member?.status !== "accepted") continue;
-    if (isGroupArchived(snapshot)) {
+    if (selectGroupDisplayedArchived(state, snapshot)) {
       archived.push(snapshot);
       if (snapshot.unreadCount > 0) archivedUnreadCount += 1;
     } else {
@@ -299,7 +449,7 @@ export function selectGroupListSections(state: AppState): GroupListSections {
     }
   }
   const sections = { active, archived, archivedUnreadCount };
-  groupListSectionsCache = { groups: state.groups, meId, sections };
+  groupListSectionsCache = { groups: state.groups, ledgerRead: state.ledgerRead, meId, sections };
   return sections;
 }
 
@@ -308,6 +458,9 @@ export function findDmGroup(
   meId: string,
   counterpartyId: string,
 ): GroupSnapshot | null {
+  // An active pair outranks the declined copy; the closed one is reached
+  // through its ?groupId link.
+  let declined: GroupSnapshot | null = null;
   for (const groupId of state.groupOrder) {
     const snapshot = state.groups[groupId];
     if (!snapshot || snapshot.group.kind !== "dm") continue;
@@ -316,10 +469,11 @@ export function findDmGroup(
       (dmUserA === meId && dmUserB === counterpartyId) ||
       (dmUserA === counterpartyId && dmUserB === meId)
     ) {
-      return snapshot;
+      if (snapshot.dmState !== "declined") return snapshot;
+      if (declined === null) declined = snapshot;
     }
   }
-  return null;
+  return declined;
 }
 
 /**
@@ -446,6 +600,7 @@ export function selectMyExpenseRows(state: AppState): MyExpenseRow[] {
 
 interface ConversationRowEntry {
   snapshot: GroupSnapshot;
+  moneyReady: boolean;
   row: ConversationRowData | null;
 }
 
@@ -464,6 +619,7 @@ const EMPTY_CONVERSATION_SECTIONS: ConversationListSections = {
 interface ConversationSectionsCache {
   meId: string | null;
   groupOrder: string[];
+  ledgerRead: Record<string, LedgerReadStatus>;
   entries: Map<string, ConversationRowEntry>;
   sections: ConversationListSections;
 }
@@ -472,9 +628,9 @@ let conversationSectionsCache: ConversationSectionsCache | null = null;
 
 /**
  * Conversation rows split by the group's archive state, in group order. Rows
- * are cached per group snapshot, so a refresh of one conversation rebuilds
- * only that row and a write that touches no snapshot at all keeps the whole
- * section identities.
+ * are cached per group snapshot and money readiness, so a refresh of one
+ * conversation rebuilds only that row and a write that touches neither keeps
+ * the whole section identities.
  */
 export function selectConversationListSections(
   state: AppState,
@@ -485,6 +641,7 @@ export function selectConversationListSections(
   if (
     cache !== null &&
     cache.meId === meId &&
+    cache.ledgerRead === state.ledgerRead &&
     cache.groupOrder.length === state.groupOrder.length &&
     cache.groupOrder.every((groupId, index) => {
       if (groupId !== state.groupOrder[index]) return false;
@@ -503,13 +660,14 @@ export function selectConversationListSections(
     if (snapshot === undefined) continue;
     const reusable =
       cache !== null && cache.meId === meId ? cache.entries.get(groupId) : undefined;
+    const moneyReady = selectMoneyRead(state, groupId) === "ready";
     const entry =
-      reusable && reusable.snapshot === snapshot
+      reusable && reusable.snapshot === snapshot && reusable.moneyReady === moneyReady
         ? reusable
-        : { snapshot, row: conversationRow(snapshot, meId) };
+        : { snapshot, moneyReady, row: conversationRow(snapshot, meId, moneyReady) };
     entries.set(groupId, entry);
     if (entry.row === null) continue;
-    if (isGroupArchived(snapshot)) {
+    if (selectGroupDisplayedArchived(state, snapshot)) {
       archived.push(entry.row);
       if (entry.row.unreadCount > 0) archivedUnreadCount += 1;
     } else {
@@ -532,6 +690,7 @@ export function selectConversationListSections(
   conversationSectionsCache = {
     meId,
     groupOrder: state.groupOrder,
+    ledgerRead: state.ledgerRead,
     entries,
     sections,
   };
@@ -542,6 +701,7 @@ interface RecentBillsCache {
   list: ExpenseListState;
   expenses: Record<string, ExpenseSummary>;
   groups: Record<string, GroupSnapshot>;
+  ledgerRead: Record<string, LedgerReadStatus>;
   me: Me | null;
   bills: RecentBillItem[];
 }
@@ -582,7 +742,7 @@ export interface RecentBillItem {
 }
 
 export function selectRecentBills(
-  state: Pick<AppState, "expenses" | "groups" | "me" | "myExpenses">,
+  state: AppState,
   limit = 3,
 ): RecentBillItem[] {
   const me = state.me;
@@ -593,7 +753,7 @@ export function selectRecentBills(
     const exp = state.expenses[id];
     if (!exp || exp.status === "deleted") continue;
     const snapshot = state.groups[exp.groupId];
-    if (snapshot !== undefined && isGroupArchived(snapshot)) continue;
+    if (snapshot !== undefined && selectGroupDisplayedArchived(state, snapshot)) continue;
     result.push({
       id: exp.id,
       title: exp.title,
@@ -619,6 +779,7 @@ export function selectHomeRecentBills(state: AppState): RecentBillItem[] {
     cache.list === state.myExpenses &&
     cache.expenses === state.expenses &&
     cache.groups === state.groups &&
+    cache.ledgerRead === state.ledgerRead &&
     cache.me === state.me
   ) {
     return cache.bills;
@@ -628,6 +789,7 @@ export function selectHomeRecentBills(state: AppState): RecentBillItem[] {
     list: state.myExpenses,
     expenses: state.expenses,
     groups: state.groups,
+    ledgerRead: state.ledgerRead,
     me: state.me,
     bills,
   };
@@ -636,34 +798,23 @@ export function selectHomeRecentBills(state: AppState): RecentBillItem[] {
 
 interface ActivityEventsCache {
   items: GroupEvent[];
-  archivedIdsKey: string;
+  hidden: ReadonlySet<string>;
   visible: GroupEvent[];
 }
 
 let activityEventsCache: ActivityEventsCache | null = null;
 
-function archivedIdsKey(groups: AppState["groups"]): string {
-  const ids: string[] = [];
-  for (const groupId in groups) {
-    if (isGroupArchived(groups[groupId])) ids.push(groupId);
-  }
-  return ids.sort().join("\n");
-}
-
 export function selectVisibleActivityEvents(state: AppState): GroupEvent[] {
   const cache = activityEventsCache;
-  const archivedKey = archivedIdsKey(state.groups);
+  const hidden = selectDisplayedArchivedGroupIds(state);
   if (
     cache !== null &&
     cache.items === state.activity.items &&
-    cache.archivedIdsKey === archivedKey
+    cache.hidden === hidden
   ) {
     return cache.visible;
   }
-  const visible = state.activity.items.filter((event) => {
-    const snapshot = state.groups[event.groupId];
-    return snapshot === undefined || !isGroupArchived(snapshot);
-  });
-  activityEventsCache = { items: state.activity.items, archivedIdsKey: archivedKey, visible };
+  const visible = state.activity.items.filter((event) => !hidden.has(event.groupId));
+  activityEventsCache = { items: state.activity.items, hidden, visible };
   return visible;
 }

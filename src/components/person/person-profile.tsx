@@ -3,6 +3,7 @@
 import { UserX } from "lucide-react";
 import { useEffect, useMemo } from "react";
 import type { JSX } from "react";
+import toast from "react-hot-toast";
 import {
   PersonProfileView,
   type SharedSpendingView,
@@ -10,8 +11,14 @@ import {
 import { Button } from "@/components/ui/button";
 import { personDebtRows, selectDebtRows } from "@/lib/ledger/debt-rows";
 import { LedgerError, ledgerErrorMessage } from "@/lib/sync/errors";
-import { refreshSharedSpending } from "@/lib/sync/refresh";
-import { selectKnownUser, sharedGroupsWith } from "@/stores/app-selectors";
+import { refreshGroup, refreshSharedSpending } from "@/lib/sync/refresh";
+import {
+  personMoneyGroupIds,
+  selectKnownUser,
+  selectMoneyRead,
+  selectPersonMoneyRead,
+  sharedGroupsWith,
+} from "@/stores/app-selectors";
 import { IDLE_READ, sharedSpendingReadKey, useAppStore } from "@/stores/app-store";
 
 export interface PersonProfileProps {
@@ -33,6 +40,7 @@ export function PersonProfile({
   const person = useAppStore((s) => selectKnownUser(s, userId));
   const blocked = useAppStore((s) => s.blockedUsers.some((user) => user.id === userId));
   const debtRows = useAppStore(selectDebtRows);
+  const balanceRead = useAppStore((s) => selectPersonMoneyRead(s, userId));
   const groups = useAppStore((s) => s.groups);
   const groupOrder = useAppStore((s) => s.groupOrder);
   const spending = useAppStore((s) => s.sharedSpending[userId]);
@@ -70,6 +78,14 @@ export function PersonProfile({
     );
   }
 
+  const retryBalance = () => {
+    const state = useAppStore.getState();
+    for (const groupId of personMoneyGroupIds(state, userId)) {
+      if (selectMoneyRead(state, groupId) !== "error") continue;
+      refreshGroup(groupId).catch((error: unknown) => toast.error(ledgerErrorMessage(error)));
+    }
+  };
+
   let spendingView: SharedSpendingView;
   if (spending !== undefined) {
     spendingView = { status: "ready", spending };
@@ -85,6 +101,8 @@ export function PersonProfile({
       meId={me.id}
       blocked={blocked}
       balance={balance}
+      balanceRead={balanceRead}
+      onRetryBalance={retryBalance}
       sharedGroups={sharedGroups}
       spending={spendingView}
       onRetrySpending={() => {

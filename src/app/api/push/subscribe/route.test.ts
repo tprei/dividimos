@@ -33,12 +33,10 @@ vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: vi.fn(() => adminMock.client),
 }));
 
-const mockEncrypt = vi.fn<(value: string) => string>(() => "encrypted-blob");
-const mockDecrypt = vi.fn<(value: string) => string>(() => "decrypted");
-vi.mock("@/lib/crypto", () => ({
-  encryptPixKey: (val: string) => mockEncrypt(val),
-  decryptPixKey: (val: string) => mockDecrypt(val),
-  hashEndpoint: (val: string) => `\\x${val}`,
+const mockSeal = vi.fn<(scope: unknown, text: string) => string>(() => "encrypted-blob");
+vi.mock("@/lib/crypto", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/crypto")>()),
+  sealServerSecret: (scope: unknown, text: string) => mockSeal(scope, text),
 }));
 
 const mockEnforceRateLimit = vi.hoisted(() => vi.fn());
@@ -48,6 +46,7 @@ vi.mock("@/lib/rate-limit", () => ({
 
 import { POST } from "./route";
 import { AppError } from "@/lib/errors";
+import { hashEndpoint } from "@/lib/crypto";
 
 const validSubscription = {
   endpoint: "https://fcm.googleapis.com/fcm/send/abc",
@@ -77,9 +76,8 @@ describe("POST /api/push/subscribe", () => {
     serverMock.reset();
     adminMock.reset();
     mockValidateWebSubscription.mockClear();
-    mockEncrypt.mockClear();
-    mockDecrypt.mockReset();
-    mockEncrypt.mockReturnValue("encrypted-blob");
+    mockSeal.mockClear();
+    mockSeal.mockReturnValue("encrypted-blob");
     mockEnforceRateLimit.mockReset();
     mockEnforceRateLimit.mockResolvedValue(undefined);
   });
@@ -141,10 +139,13 @@ describe("POST /api/push/subscribe", () => {
     expect(claims[0]?.args[1]).toEqual({
       p_user_id: "u1",
       p_channel: "web",
-      p_endpoint_digest: `\\x${validSubscription.endpoint}`,
+      p_endpoint_digest: hashEndpoint(validSubscription.endpoint),
       p_subscription_encrypted: "encrypted-blob",
     });
-    expect(mockEncrypt).toHaveBeenCalledWith(JSON.stringify(validSubscription));
+    expect(mockSeal).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "push-subscription", channel: "web" }),
+      JSON.stringify(validSubscription),
+    );
     // Ownership is resolved in one statement: no client-side read or delete
     // can interleave with a competing registration.
     expect(adminMock.findCalls("push_subscriptions", "select")).toHaveLength(0);
@@ -162,7 +163,7 @@ describe("POST /api/push/subscribe", () => {
     expect(claims[0]?.args[1]).toMatchObject({
       p_user_id: "u1",
       p_channel: "fcm",
-      p_endpoint_digest: "\\xdevice-token",
+      p_endpoint_digest: hashEndpoint("device-token"),
     });
   });
 

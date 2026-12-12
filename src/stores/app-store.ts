@@ -3,7 +3,7 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { createIdbStorage } from "@/lib/idb-storage";
-import { getSupabaseStorageNamespace } from "@/lib/supabase/client";
+import { getSupabaseStorageNamespace } from "@/lib/supabase/storage-namespace";
 import { type LedgerErrorCode } from "@/lib/sync/errors";
 import type {
   AssignmentRoomExpenseMetadata,
@@ -13,21 +13,22 @@ import type {
   AssignmentRoomAccess,
   AssignmentRoomAccessEntry,
   AssignmentRoomSummary,
-  HostedAssignmentRoom,
   OpenAssignmentRoom,
 } from "@/types/assignment-room";
 import type {
-  Bootstrap,
   ChargePage,
   ExpensePage,
   PageCursor,
   ChatMessage,
   ConversationReadWatermark,
   ExpenseDetail,
+  ExpenseReadHealth,
   ExpenseSummary,
   GroupEvent,
   GroupSnapshot,
+  LedgerReadStatus,
   Me,
+  OwnPixStatus,
   Settlement,
   SharedSpending,
   Transfer,
@@ -39,13 +40,21 @@ import {
   computeGroupOrder,
   type ConversationMerge,
   conversationState,
+  EMPTY_GROUP_MONEY,
+  groupSnapshotOf,
   listFromSeed,
   mergeActivity,
+  mergeChatPreview,
   mergeConversation,
+  mergeExpenseHealth,
+  moneylessSnapshot,
+  type OpenedGroupMetadata,
+  type OpenedLedgerBootstrap,
   renameDetail,
   renameInLists,
   summaryFromDetail,
   upsertSummaries,
+  withoutOpenedIdentity,
 } from "./app-store-merge";
 
 const STORAGE_NAMESPACE = getSupabaseStorageNamespace();
@@ -122,7 +131,7 @@ interface AppStateData {
   assignmentRoomsByExpenseId: Record<string, AssignmentRoomExpenseMetadata>;
   openAssignmentRoomsByGroupId: Record<string, OpenAssignmentRoom[]>;
   /** Open and in-review rooms the signed-in account hosts, newest first. */
-  hostedAssignmentRooms: HostedAssignmentRoom[];
+  hostedAssignmentRooms: AssignmentRoomSummary[];
   assignmentRoomSummaries: Record<string, AssignmentRoomSummary>;
   assignmentRoomAccess: Record<string, AssignmentRoomAccess>;
   activity: {
@@ -173,20 +182,35 @@ interface AppStateData {
    */
   lastBootstrappedAccountId: string | null;
   blockedUsers: UserProfile[];
+  /**
+   * Encrypted ledger readiness per group id. Runtime only, cleared by reset():
+   * a fold is rebuilt from the fact cache, never trusted from this store.
+   */
+  ledgerRead: Record<string, LedgerReadStatus>;
+  /** Display health of projected expenses, keyed by expense id. Runtime only. */
+  expenseHealth: Record<string, ExpenseReadHealth>;
+  /** Own Pix key status as this device knows it. Runtime only, set by the sync layer. */
+  ownPix: OwnPixStatus;
 }
 
 export interface AppState extends AppStateData {
   setHydrated(): void;
-  applyBootstrap(b: Bootstrap, knownGroupIds?: readonly string[]): void;
+  applyLedgerBootstrap(b: OpenedLedgerBootstrap, knownGroupIds?: readonly string[]): void;
   setBootstrapLoading(): void;
   setBootstrapError(code: LedgerErrorCode): void;
-  applyGroup(s: GroupSnapshot): void;
+  applyLedgerMetadata(meta: OpenedGroupMetadata[]): void;
+  applyLedgerProjection(input: {
+    snapshot: GroupSnapshot;
+    status: LedgerReadStatus;
+    health: Record<string, ExpenseReadHealth>;
+  }): GroupSnapshot | undefined;
+  applyExpenseHealth(health: Record<string, ExpenseReadHealth>): void;
   applyOpenAssignmentRooms(groupId: string, rooms: OpenAssignmentRoom[]): void;
   applyAllOpenAssignmentRooms(
     rooms: OpenAssignmentRoom[],
     appliesToGroup?: (groupId: string) => boolean,
   ): void;
-  applyHostedAssignmentRooms(rooms: HostedAssignmentRoom[]): void;
+  applyHostedAssignmentRooms(rooms: AssignmentRoomSummary[]): void;
   applyAssignmentRoomSummaries(summaries: AssignmentRoomSummary[]): void;
   setAssignmentRoomAccess(entries: AssignmentRoomAccessEntry[]): void;
   markOpenAssignmentRoomJoined(groupId: string, roomId: string): void;
@@ -198,7 +222,7 @@ export interface AppState extends AppStateData {
   applySharedSpending(userId: string, spending: SharedSpending): void;
   applyExpensePage(groupId: string, page: ExpensePage): void;
   applyMyExpensePage(page: ExpensePage, reset: boolean): void;
-  applyActivity(items: GroupEvent[], complete: boolean): void;
+  applyActivity(page: { items: GroupEvent[]; complete: boolean; oldestWireId: number | null }): void;
   setActivityRead(read: ResourceReadState): void;
   setResourceRead(key: string, read: ResourceReadState): void;
   markActivityViewed(accountId: string, newestAt: string): void;
@@ -211,13 +235,17 @@ export interface AppState extends AppStateData {
   replaceExpenseId(oldId: string, newId: string): void;
   patch(fn: (state: AppState) => Partial<AppState>): void;
   applyChargePage(page: ChargePage, reset: boolean): void;
+  setReceivedTodayCents(cents: number | null): void;
+  clearVendorHistory(): void;
   upsertVendorCharge(c: VendorCharge): void;
+  setOwnPix(status: OwnPixStatus): void;
   reset(): void;
 }
 
 const initialData: AppStateData = {
   hydrated: false,
   me: null,
+  ownPix: { kind: "loading" },
   groups: {},
   groupOrder: [],
   expenseLists: {},
@@ -248,55 +276,35 @@ const initialData: AppStateData = {
   bootstrapErrorCode: null,
   lastBootstrappedAccountId: null,
   blockedUsers: [],
+  ledgerRead: {},
+  expenseHealth: {},
 };
 
 function isHostedStatus(status: AssignmentRoomSummary["status"]): boolean {
   return status === "open" || status === "closed";
 }
 
-function hostedFromSummary(
-  summary: AssignmentRoomSummary,
-  groupName: string | null,
-): HostedAssignmentRoom {
-  return {
-    id: summary.id,
-    groupId: summary.groupId,
-    groupName,
-    status: summary.status,
-    revision: summary.revision,
-    title: summary.title,
-    occurredOn: summary.occurredOn,
-    totalCents: summary.totalCents,
-    host: summary.host,
-    createdAt: summary.createdAt,
-    itemCount: summary.itemCount,
-    ownedItemCount: summary.ownedItemCount,
-    claimers: summary.claimers,
-    expenseId: summary.expenseId,
-  };
-}
-
 function patchHostedRoom(
-  rooms: HostedAssignmentRoom[],
+  rooms: AssignmentRoomSummary[],
   summary: AssignmentRoomSummary,
-): HostedAssignmentRoom[] {
+): AssignmentRoomSummary[] {
   const listed = rooms.find((room) => room.id === summary.id);
-  if (listed === undefined || summary.revision <= listed.revision) return rooms;
+  if (listed === undefined || summary.revision < listed.revision) return rooms;
   if (!isHostedStatus(summary.status)) return rooms.filter((room) => room.id !== summary.id);
   return rooms.map((room) =>
-    room.id === summary.id ? hostedFromSummary(summary, room.groupName) : room,
+    room.id === summary.id ? summary : room,
   );
 }
 
 interface OpenRoomsWorking {
-  hostedAssignmentRooms: HostedAssignmentRoom[];
+  hostedAssignmentRooms: AssignmentRoomSummary[];
   assignmentRoomSummaries: Record<string, AssignmentRoomSummary>;
   assignmentRoomAccess: Record<string, AssignmentRoomAccess>;
   openAssignmentRoomsByGroupId: Record<string, OpenAssignmentRoom[]>;
 }
 
 /**
- * The single merge rule for one group's open-rooms list: newer revisions win
+ * The single merge rule for one group's open-rooms list: a revision at least as new wins
  * the summary cache, a fresher summary patches the hosted card, a cached
  * higher revision keeps its body while adopting the response's `joined`,
  * only open rooms are listed, and `joined` feeds the access map. Mutates the
@@ -309,7 +317,7 @@ function mergeOpenRooms(
 ): void {
   for (const room of rooms) {
     const cached = working.assignmentRoomSummaries[room.id];
-    if (cached === undefined || room.revision > cached.revision) {
+    if (cached === undefined || room.revision >= cached.revision) {
       working.assignmentRoomSummaries[room.id] = room;
     }
   }
@@ -365,18 +373,12 @@ function normalizeExpenseList(value: unknown): ExpenseListState {
 }
 
 
-function normalizeConversationReconcile(value: unknown): ConversationReconcileState {
-  const record =
-    value !== null && typeof value === "object" && !Array.isArray(value)
-      ? (value as Record<string, unknown>)
-      : null;
-  return {
-    status: "idle",
-    readableThroughMessageId:
-      record !== null && typeof record.readableThroughMessageId === "string"
-        ? record.readableThroughMessageId
-        : null,
-  };
+// Rows written before v11 can still carry the two removed Me fields.
+function withoutPixKeyHints(me: Me): Me {
+  const copy = { ...me, isBot: me.isBot ?? false } as Me & Record<string, unknown>;
+  delete copy.pixKeyType;
+  delete copy.pixKeyHint;
+  return copy;
 }
 
 export function migrateAppState(persisted: unknown, version: number): AppStateData {
@@ -385,6 +387,7 @@ export function migrateAppState(persisted: unknown, version: number): AppStateDa
       ? (persisted as Record<string, unknown>)
       : {};
   const dropChatProjections = version < 9;
+  const dropMoneyProjections = version < 10;
   const legacy = root as Partial<AppStateData>;
   const groups: Record<string, GroupSnapshot> = {};
   const persistedGroups =
@@ -402,7 +405,7 @@ export function migrateAppState(persisted: unknown, version: number): AppStateDa
             : member?.user,
         }))
       : [];
-    groups[id] = {
+    const normalized = {
       ...snapshot,
       members,
       expenseCount: snapshot.expenseCount ?? 0,
@@ -410,11 +413,15 @@ export function migrateAppState(persisted: unknown, version: number): AppStateDa
       archivedAt: snapshot.archivedAt ?? null,
       financialHistorySharedAt: snapshot.financialHistorySharedAt ?? null,
       formerMembers: Array.isArray(snapshot.formerMembers) ? snapshot.formerMembers : [],
+      formerGuests: Array.isArray(snapshot.formerGuests) ? snapshot.formerGuests : [],
+      lastMessage: null,
     };
+    groups[id] = withoutOpenedIdentity(dropMoneyProjections ? moneylessSnapshot(normalized) : normalized);
   }
 
   const expenseLists: Record<string, ExpenseListState> = {};
   const persistedExpenseLists =
+    !dropMoneyProjections &&
     root.expenseLists !== null &&
     typeof root.expenseLists === "object" &&
     !Array.isArray(root.expenseLists)
@@ -429,7 +436,7 @@ export function migrateAppState(persisted: unknown, version: number): AppStateDa
       ? (root.activity as Record<string, unknown>)
       : {};
   const activity: AppStateData["activity"] = {
-    items: Array.isArray(persistedActivity.items)
+    items: !dropMoneyProjections && Array.isArray(persistedActivity.items)
       ? (persistedActivity.items as GroupEvent[]).map((event) => ({
           ...event,
           actor: event?.actor
@@ -437,8 +444,10 @@ export function migrateAppState(persisted: unknown, version: number): AppStateDa
             : event?.actor,
         }))
       : [],
-    oldestId: typeof persistedActivity.oldestId === "number" ? persistedActivity.oldestId : null,
-    complete: typeof persistedActivity.complete === "boolean" ? persistedActivity.complete : false,
+    oldestId: !dropMoneyProjections && typeof persistedActivity.oldestId === "number"
+      ? persistedActivity.oldestId
+      : null,
+    complete: !dropMoneyProjections && persistedActivity.complete === true,
     read: { status: "idle" },
     readIds: Array.isArray(persistedActivity.readIds)
       ? persistedActivity.readIds.filter((id): id is number => typeof id === "number")
@@ -448,62 +457,13 @@ export function migrateAppState(persisted: unknown, version: number): AppStateDa
       : [],
   };
 
-  const conversations: Record<string, ConversationState> = {};
-  const persistedConversations =
-    root.conversations !== null &&
-    typeof root.conversations === "object" &&
-    !Array.isArray(root.conversations)
-      ? (root.conversations as Record<string, unknown>)
-      : {};
-  for (const [groupId, value] of Object.entries(persistedConversations)) {
-    const cached =
-      value !== null && typeof value === "object" && !Array.isArray(value)
-        ? (value as Partial<ConversationState>)
-        : {};
-    const rawMessages = Array.isArray(cached.messages) ? (cached.messages as ChatMessage[]) : [];
-    const messages = rawMessages.map((msg) => ({
-      ...msg,
-      sender: msg?.sender
-        ? { ...msg.sender, isBot: msg.sender.isBot ?? false }
-        : msg?.sender,
-    }));
-    const rawEvents = Array.isArray(cached.events) ? (cached.events as GroupEvent[]) : [];
-    const events = rawEvents.map((event) => ({
-      ...event,
-      actor: event?.actor
-        ? { ...event.actor, isBot: event.actor.isBot ?? false }
-        : event?.actor,
-    }));
-    const paired =
-      cached.messagesComplete !== undefined && cached.eventsComplete !== undefined;
-    conversations[groupId] = paired
-      ? conversationState({
-          ...cached,
-          messages,
-          events,
-          messageCursor: normalizeCursor(cached.messageCursor),
-          eventCursor: normalizeCursor(cached.eventCursor),
-          messagesComplete: cached.messagesComplete === true,
-          eventsComplete: cached.eventsComplete === true,
-          reconcile: normalizeConversationReconcile(cached.reconcile),
-        })
-      : conversationState({
-          messages,
-          events,
-          messageCursor: null,
-          messagesComplete: false,
-          eventCursor: null,
-          eventsComplete: false,
-          readWatermark: null,
-          reconcile: { status: "idle", readableThroughMessageId: null },
-        });
-  }
-
   const persistedExpenses =
+    !dropMoneyProjections &&
     root.expenses !== null && typeof root.expenses === "object" && !Array.isArray(root.expenses)
       ? (root.expenses as Record<string, ExpenseSummary>)
       : {};
   const persistedExpenseDetails =
+    !dropMoneyProjections &&
     root.expenseDetails !== null &&
     typeof root.expenseDetails === "object" &&
     !Array.isArray(root.expenseDetails)
@@ -536,7 +496,6 @@ export function migrateAppState(persisted: unknown, version: number): AppStateDa
   > = {};
   for (const [expenseId, value] of Object.entries(persistedAssignmentRooms)) {
     if (
-      expenseDetails[expenseId] &&
       value !== null &&
       typeof value === "object" &&
       !Array.isArray(value) &&
@@ -561,16 +520,18 @@ export function migrateAppState(persisted: unknown, version: number): AppStateDa
         typeof room === "object" &&
         room !== null &&
         !Array.isArray(room) &&
-        typeof (room as Record<string, unknown>).id === "string",
+        typeof (room as Record<string, unknown>).id === "string" &&
+        typeof (room as Record<string, unknown>).locked === "boolean",
     );
   }
   const hostedAssignmentRooms = Array.isArray(root.hostedAssignmentRooms)
     ? root.hostedAssignmentRooms.filter(
-        (room): room is HostedAssignmentRoom =>
+        (room): room is AssignmentRoomSummary =>
           typeof room === "object" &&
           room !== null &&
           !Array.isArray(room) &&
-          typeof (room as Record<string, unknown>).id === "string",
+          typeof (room as Record<string, unknown>).id === "string" &&
+          typeof (room as Record<string, unknown>).locked === "boolean",
       )
     : [];
   const groupOrder = Array.isArray(root.groupOrder)
@@ -586,23 +547,13 @@ export function migrateAppState(persisted: unknown, version: number): AppStateDa
           ),
         )
       : {};
-  const chargeSummary =
-    root.chargeSummary !== null &&
-    typeof root.chargeSummary === "object" &&
-    !Array.isArray(root.chargeSummary)
-      ? {
-          ...initialData.chargeSummary,
-          ...(root.chargeSummary as Partial<AppStateData["chargeSummary"]>),
-        }
-      : initialData.chargeSummary;
-
   return {
     ...initialData,
-    me: legacy.me ? { ...legacy.me, isBot: legacy.me.isBot ?? false } : null,
+    me: legacy.me ? withoutPixKeyHints(legacy.me) : null,
     groups: dropChatProjections ? {} : groups,
     groupOrder: dropChatProjections ? [] : groupOrder,
     expenseLists,
-    myExpenses: normalizeExpenseList(root.myExpenses),
+    myExpenses: dropMoneyProjections ? initialData.myExpenses : normalizeExpenseList(root.myExpenses),
     expenses: persistedExpenses,
     expenseDetails,
     assignmentRoomsByExpenseId,
@@ -610,11 +561,6 @@ export function migrateAppState(persisted: unknown, version: number): AppStateDa
     hostedAssignmentRooms,
     activity,
     activityViewedAt,
-    conversations: dropChatProjections ? {} : conversations,
-    vendorCharges: Array.isArray(root.vendorCharges)
-      ? (root.vendorCharges as VendorCharge[])
-      : [],
-    chargeSummary,
     lastBootstrapAt:
       dropChatProjections || typeof legacy.lastBootstrapAt !== "string"
         ? null
@@ -623,6 +569,24 @@ export function migrateAppState(persisted: unknown, version: number): AppStateDa
       !dropChatProjections && typeof legacy.lastBootstrappedAccountId === "string"
         ? legacy.lastBootstrappedAccountId
         : null,
+    blockedUsers: !dropChatProjections && Array.isArray(legacy.blockedUsers) ? legacy.blockedUsers : [],
+  };
+}
+
+// Moves the server's counts by what this device changed, until the next page lands. Only a charge
+// recorded here (new and pending) adds to the total: one first seen as received was counted when it
+// was recorded. A count the server has not reported stays null, and the header falls back to the rows.
+function chargeSummaryAfterUpsert(
+  summary: AppState["chargeSummary"],
+  previous: VendorCharge | undefined,
+  next: VendorCharge,
+): AppState["chargeSummary"] {
+  const recorded = previous === undefined && next.status === "pending";
+  const receivedDelta = (next.status === "received" ? 1 : 0) - (previous?.status === "received" ? 1 : 0);
+  return {
+    ...summary,
+    total: recorded && summary.total !== null ? summary.total + 1 : summary.total,
+    receivedCount: summary.receivedCount === null ? null : summary.receivedCount + receivedDelta,
   };
 }
 
@@ -632,76 +596,56 @@ export const useAppStore = create<AppState>()(
       ...initialData,
       setHydrated: () => set({ hydrated: true }),
 
-      applyBootstrap: (b, knownGroupIds) =>
+      // Groups the caller knew when the request left decide what absence
+      // means: one created since is newer than the response and stays, one
+      // removed since is not resurrected, and any other is dropped.
+      applyLedgerBootstrap: (b, knownGroupIds) =>
         set((state) => {
-          const groups: Record<string, GroupSnapshot> = {};
-          const expenseLists: Record<string, ExpenseListState> = {};
-          const conversations: Record<string, ConversationState> = {};
-          // Only groups the response actually won are allowed to contribute
-          // expense summaries, so a stale snapshot cannot seed the map with
-          // rows this store already superseded.
-          let expenses = state.expenses;
-
-          // Groups the caller had before the request started. Anything created
-          // locally afterwards is newer than the response and is preserved;
-          // anything removed afterwards must not be resurrected.
           const atRequestStart = knownGroupIds === undefined ? null : new Set(knownGroupIds);
-
-          for (const snapshot of b.groups) {
-            const id = snapshot.group.id;
+          const groups: Record<string, GroupSnapshot> = {};
+          const conversations: Record<string, ConversationState> = {};
+          for (const meta of b.groups) {
+            const id = meta.group.id;
             const current = state.groups[id];
-
-            if (atRequestStart !== null && atRequestStart.has(id) && current === undefined) {
-              // It existed when the request left and is gone now, so it was
-              // removed locally afterwards: this response predates that.
-              continue;
-            }
-
-            if (current !== undefined && snapshot.group.ledgerVersion < current.group.ledgerVersion) {
-              // The response is older than what this store already holds, so
-              // every slice derived from it stays as-is.
+            if (atRequestStart !== null && atRequestStart.has(id) && current === undefined) continue;
+            if (current !== undefined && meta.group.ledgerVersion < current.group.ledgerVersion) {
               groups[id] = current;
-              const currentList = state.expenseLists[id];
-              if (currentList !== undefined) expenseLists[id] = currentList;
-              const currentConversation = state.conversations[id];
-              if (currentConversation !== undefined) conversations[id] = currentConversation;
               continue;
             }
-
-            expenses = upsertSummaries(expenses, snapshot.recentExpenses);
-            groups[id] = snapshot;
-            expenseLists[id] = listFromSeed(state.expenseLists[id], snapshot.recentExpenses);
+            const money = current === undefined
+              ? EMPTY_GROUP_MONEY
+              : { ...current, spending: current.overview?.spending ?? null };
+            groups[id] = groupSnapshotOf({
+              meta: { ...meta, lastMessage: mergeChatPreview(current?.lastMessage, meta.lastMessage) },
+              money,
+              viewerId: b.me.id,
+              moneyConfirmed: state.ledgerRead[id]?.kind === "ready",
+            });
             conversations[id] = state.conversations[id] ?? conversationState();
           }
-
-          // Groups created locally after the request started are not in the
-          // response yet, but they are newer than it.
-          if (atRequestStart !== null) {
-            for (const [id, snapshot] of Object.entries(state.groups)) {
-              if (groups[id] !== undefined || atRequestStart.has(id)) continue;
-              groups[id] = snapshot;
-              const currentList = state.expenseLists[id];
-              if (currentList !== undefined) expenseLists[id] = currentList;
-              const currentConversation = state.conversations[id];
-              if (currentConversation !== undefined) conversations[id] = currentConversation;
-            }
+          for (const [id, snapshot] of Object.entries(state.groups)) {
+            if (atRequestStart !== null && !atRequestStart.has(id)) groups[id] ??= snapshot;
           }
-
-          const openAssignmentRoomsByGroupId: Record<string, OpenAssignmentRoom[]> =
-            {};
-          for (const [id, rooms] of Object.entries(state.openAssignmentRoomsByGroupId)) {
-            if (groups[id] === undefined) continue;
-            openAssignmentRoomsByGroupId[id] = rooms;
-          }
-
+          const kept = <T>(slice: Record<string, T>): Record<string, T> =>
+            Object.fromEntries(Object.entries(slice).filter(([id]) => groups[id] !== undefined));
+          const dropped = (groupId: string): boolean => state.groups[groupId] !== undefined && groups[groupId] === undefined;
+          const expenseDetails = Object.fromEntries(
+            Object.entries(state.expenseDetails).filter(([, detail]) => !dropped(detail.expense.groupId)),
+          );
           return {
             me: b.me,
             groups,
             groupOrder: computeGroupOrder(groups),
-            expenseLists,
-            conversations,
-            expenses,
-            openAssignmentRoomsByGroupId,
+            expenseLists: kept(state.expenseLists),
+            conversations: { ...kept(state.conversations), ...conversations },
+            openAssignmentRoomsByGroupId: kept(state.openAssignmentRoomsByGroupId),
+            ledgerRead: kept(state.ledgerRead),
+            expenseDetails,
+            assignmentRoomsByExpenseId: Object.fromEntries(Object.entries(state.assignmentRoomsByExpenseId)
+              .filter(([id]) => !(id in state.expenseDetails) || id in expenseDetails)),
+            settlementDetails: Object.fromEntries(
+              Object.entries(state.settlementDetails).filter(([, settlement]) => !dropped(settlement.groupId)),
+            ),
             lastBootstrapAt: new Date().toISOString(),
             bootstrapStatus: "ready" as const,
             bootstrapErrorCode: null,
@@ -720,23 +664,63 @@ export const useAppStore = create<AppState>()(
       setBootstrapError: (code) =>
         set({ bootstrapStatus: "error" as const, bootstrapErrorCode: code }),
 
-      applyGroup: (s) =>
+      // Metadata never carries money: a group the store already projected
+      // keeps its balances and lists, and a new one starts without any.
+      applyLedgerMetadata: (metas) =>
         set((state) => {
-          const id = s.group.id;
+          const viewerId = state.me?.id ?? null;
+          const groups = { ...state.groups };
+          for (const meta of metas) {
+            const current = groups[meta.group.id];
+            if (current !== undefined && meta.group.ledgerVersion < current.group.ledgerVersion) continue;
+            const money = current === undefined
+              ? EMPTY_GROUP_MONEY
+              : { ...current, spending: current.overview?.spending ?? null };
+            groups[meta.group.id] = groupSnapshotOf({
+              meta: { ...meta, lastMessage: mergeChatPreview(current?.lastMessage, meta.lastMessage) },
+              money,
+              viewerId,
+              moneyConfirmed: state.ledgerRead[meta.group.id]?.kind === "ready",
+            });
+          }
+          return { groups, groupOrder: computeGroupOrder(groups) };
+        }),
+
+      // A ready read publishes money, and so does a stale paint of a group no read has
+      // reached yet; never behind what this store already shows. A locked or failed read
+      // keeps the last money.
+      applyLedgerProjection: ({ snapshot, status, health }) => {
+        let committed: GroupSnapshot | undefined;
+        set((state) => {
+          const id = snapshot.group.id;
+          if (status.kind === "stale" && state.ledgerRead[id] !== undefined) return {};
+          if (status.kind !== "ready" && status.kind !== "stale") {
+            return { ledgerRead: { ...state.ledgerRead, [id]: status } };
+          }
           const current = state.groups[id];
-          if (current && s.group.ledgerVersion < current.group.ledgerVersion) return {};
-          const groups = { ...state.groups, [id]: s };
-          const expenses = upsertSummaries(state.expenses, s.recentExpenses);
+          const previous = state.ledgerRead[id];
+          if (current !== undefined && snapshot.group.ledgerVersion < current.group.ledgerVersion) return {};
+          if (previous?.kind === "ready" && previous.lastSeq > status.lastSeq) return {};
+          const lastMessage = mergeChatPreview(current?.lastMessage, snapshot.lastMessage);
+          committed = lastMessage === snapshot.lastMessage ? snapshot : { ...snapshot, lastMessage };
+          const groups = { ...state.groups, [id]: committed };
           return {
             groups,
             groupOrder: computeGroupOrder(groups),
-            expenses,
+            expenses: upsertSummaries(state.expenses, snapshot.recentExpenses),
             expenseLists: {
               ...state.expenseLists,
-              [id]: listFromSeed(state.expenseLists[id], s.recentExpenses),
+              [id]: listFromSeed(state.expenseLists[id], snapshot.recentExpenses),
             },
+            ledgerRead: { ...state.ledgerRead, [id]: status },
+            expenseHealth: mergeExpenseHealth(state.expenseHealth, health),
           };
-        }),
+        });
+        return committed;
+      },
+
+      applyExpenseHealth: (health) =>
+        set((state) => ({ expenseHealth: mergeExpenseHealth(state.expenseHealth, health) })),
 
       setGroupArchivedAt: (groupId, archivedAt) =>
         set((state) => {
@@ -785,6 +769,11 @@ export const useAppStore = create<AppState>()(
           for (const [id, settlement] of Object.entries(state.settlementDetails)) {
             if (settlement.groupId !== groupId) settlementDetails[id] = settlement;
           }
+          const ledgerRead = { ...state.ledgerRead };
+          delete ledgerRead[groupId];
+          const expenseHealth = Object.fromEntries(
+            Object.entries(state.expenseHealth).filter(([expenseId]) => expenses[expenseId] !== undefined),
+          );
           return {
             groups,
             groupOrder: computeGroupOrder(groups),
@@ -797,6 +786,8 @@ export const useAppStore = create<AppState>()(
             assignmentRoomSummaries,
             assignmentRoomAccess,
             settlementDetails,
+            ledgerRead,
+            expenseHealth,
           };
         }),
 
@@ -819,6 +810,7 @@ export const useAppStore = create<AppState>()(
             appliesToGroup === undefined || appliesToGroup(groupId);
           const roomsByGroupId: Record<string, OpenAssignmentRoom[]> = {};
           for (const room of rooms) {
+            if (room.groupId === null) continue;
             const known = roomsByGroupId[room.groupId];
             if (known === undefined) roomsByGroupId[room.groupId] = [room];
             else known.push(room);
@@ -861,7 +853,7 @@ export const useAppStore = create<AppState>()(
               const cached =
                 room.groupId === null ? undefined : state.assignmentRoomSummaries[room.id];
               return cached !== undefined && cached.revision > room.revision
-                ? hostedFromSummary(cached, room.groupName)
+                ? cached
                 : room;
             })
             .filter((room) => isHostedStatus(room.status)),
@@ -876,8 +868,9 @@ export const useAppStore = create<AppState>()(
           for (const summary of summaries) {
             hostedAssignmentRooms = patchHostedRoom(hostedAssignmentRooms, summary);
             const cached = assignmentRoomSummaries[summary.id];
-            if (cached !== undefined && summary.revision <= cached.revision) continue;
+            if (cached !== undefined && summary.revision < cached.revision) continue;
             assignmentRoomSummaries[summary.id] = summary;
+            if (summary.groupId === null) continue;
             const rooms = openAssignmentRoomsByGroupId[summary.groupId];
             if (rooms === undefined) continue;
             const listed = rooms.find((room) => room.id === summary.id);
@@ -891,6 +884,7 @@ export const useAppStore = create<AppState>()(
             }
             const selfClaimed =
               meId !== null &&
+              summary.locked === false &&
               summary.claimers.some((claimer) => claimer.userId === meId);
             openAssignmentRoomsByGroupId = {
               ...openAssignmentRoomsByGroupId,
@@ -942,6 +936,11 @@ export const useAppStore = create<AppState>()(
 
       applyExpenseContext: ({ detail, assignmentRoom }) =>
         set((state) => {
+          const held = state.expenseDetails[detail.expense.id];
+          const recorded = state.expenseHealth[detail.expense.id]?.lastRecordedVersionNo;
+          const incoming = detail.expense.lastRecordedVersionNo;
+          if (held !== undefined && incoming < held.expense.lastRecordedVersionNo) return {};
+          if (recorded !== undefined && incoming < recorded) return {};
           const assignmentRoomsByExpenseId = {
             ...state.assignmentRoomsByExpenseId,
           };
@@ -950,14 +949,17 @@ export const useAppStore = create<AppState>()(
           } else {
             assignmentRoomsByExpenseId[detail.expense.id] = assignmentRoom;
           }
+          const summary = summaryFromDetail(detail, state.me?.id ?? null);
+          const listed = state.expenses[summary.id];
           return {
             expenseDetails: {
               ...state.expenseDetails,
               [detail.expense.id]: detail,
             },
-            expenses: upsertSummaries(state.expenses, [
-              summaryFromDetail(detail, state.me?.id ?? null),
-            ]),
+            // A detail read folded before a version the list already shows never moves the row back.
+            expenses: listed !== undefined && listed.versionNo > summary.versionNo
+              ? state.expenses
+              : upsertSummaries(state.expenses, [summary]),
             assignmentRoomsByExpenseId,
           };
         }),
@@ -995,14 +997,18 @@ export const useAppStore = create<AppState>()(
         })),
 
       // Rows are published only from a successful read, so a failure can never
-      // shrink the list or mark it complete.
-      applyActivity: (items, complete) =>
+      // shrink the list or mark it complete. The cursor follows the wire page,
+      // so rows a reader leaves out can never stall paging.
+      applyActivity: ({ items, complete, oldestWireId }) =>
         set((state) => {
           const merged = mergeActivity(state.activity.items, items);
           const cached = new Set(merged.items.map((event) => event.id));
+          const cursors = [state.activity.oldestId, merged.oldestId, oldestWireId]
+            .filter((id): id is number => id !== null);
           return {
             activity: {
-              ...merged,
+              items: merged.items,
+              oldestId: cursors.length === 0 ? null : Math.min(...cursors),
               complete,
               read: { status: "ready" as const },
               // Local read/dismiss state only outlives rows still cached.
@@ -1014,6 +1020,8 @@ export const useAppStore = create<AppState>()(
 
       setActivityRead: (read) =>
         set((state) => ({ activity: { ...state.activity, read } })),
+
+      setOwnPix: (ownPix) => set({ ownPix }),
 
       setResourceRead: (key, read) =>
         set((state) => ({ reads: { ...state.reads, [key]: read } })),
@@ -1068,7 +1076,13 @@ export const useAppStore = create<AppState>()(
           const conversations: Record<string, ConversationState> = {};
           for (const [id, conversation] of Object.entries(state.conversations)) {
             conversations[id] = unblocked
-              ? { ...conversation, messages: [], messageCursor: null, messagesComplete: false }
+              ? {
+                  ...conversation,
+                  messages: [],
+                  messageCursor: null,
+                  messagesComplete: false,
+                  reconcile: { ...conversation.reconcile, readableThroughMessageId: null },
+                }
               : {
                   ...conversation,
                   messages: conversation.messages.filter((message) => !blockedIds.has(message.senderId)),
@@ -1143,24 +1157,30 @@ export const useAppStore = create<AppState>()(
           return {
             vendorCharges: [...rows, ...page.charges.filter((c) => !known.has(c.id))],
             chargeSummary: {
+              ...state.chargeSummary,
               cursor: page.nextCursor,
               complete: page.complete,
               total: page.total,
               receivedCount: page.receivedCount,
-              receivedTodayCents: page.receivedTodayCents,
             },
           };
         }),
 
+      setReceivedTodayCents: (cents) =>
+        set((state) => ({ chargeSummary: { ...state.chargeSummary, receivedTodayCents: cents } })),
+      clearVendorHistory: () => set({ vendorCharges: [], chargeSummary: initialData.chargeSummary }),
+
       upsertVendorCharge: (c) =>
         set((state) => {
           const idx = state.vendorCharges.findIndex((x) => x.id === c.id);
+          const previous = idx === -1 ? undefined : state.vendorCharges[idx];
+          const chargeSummary = chargeSummaryAfterUpsert(state.chargeSummary, previous, c);
           if (idx === -1) {
-            return { vendorCharges: [c, ...state.vendorCharges] };
+            return { vendorCharges: [c, ...state.vendorCharges], chargeSummary };
           }
           const next = [...state.vendorCharges];
           next[idx] = c;
-          return { vendorCharges: next };
+          return { vendorCharges: next, chargeSummary };
         }),
 
 
@@ -1176,30 +1196,36 @@ export const useAppStore = create<AppState>()(
       storage: createJSONStorage(() => createIdbStorage(`dividimos:${STORAGE_NAMESPACE}`, "app")),
       partialize: (state) => ({
         me: state.me,
-        groups: state.groups,
+        groups: Object.fromEntries(
+          Object.entries(state.groups).map(([id, group]) => [
+            id,
+            withoutOpenedIdentity({ ...moneylessSnapshot(group), lastMessage: null }),
+          ]),
+        ),
         groupOrder: state.groupOrder,
-        expenseLists: state.expenseLists,
-        myExpenses: state.myExpenses,
-        expenses: state.expenses,
-        expenseDetails: state.expenseDetails,
         assignmentRoomsByExpenseId: state.assignmentRoomsByExpenseId,
         openAssignmentRoomsByGroupId: state.openAssignmentRoomsByGroupId,
         hostedAssignmentRooms: state.hostedAssignmentRooms,
-        activity: state.activity,
+        activity: { readIds: state.activity.readIds, dismissedIds: state.activity.dismissedIds },
         activityViewedAt: state.activityViewedAt,
-        conversations: state.conversations,
-        vendorCharges: state.vendorCharges,
-        chargeSummary: state.chargeSummary,
         lastBootstrapAt: state.lastBootstrapAt,
         lastBootstrappedAccountId: state.lastBootstrappedAccountId,
         blockedUsers: state.blockedUsers,
       }),
+      merge: (persisted, current) => {
+        const cached = persisted as Partial<AppStateData> | undefined;
+        return {
+          ...current,
+          ...cached,
+          activity: cached?.activity === undefined ? current.activity : { ...current.activity, ...cached.activity },
+        };
+      },
       onRehydrateStorage: () => () => {
         useAppStore.setState({ hydrated: true });
       },
       skipHydration: true,
       migrate: migrateAppState,
-      version: 9,
+      version: 13,
     },
   ),
 );

@@ -10,11 +10,12 @@ import { readClipboardText } from "@/lib/platform/clipboard";
 import { isApplePrivateRelayEmail } from "@/lib/apple-private-relay";
 import { AccountLocalWipeError, deleteAccount } from "@/lib/sync/account-deletion";
 import { attachAuthListener } from "@/lib/sync/auth";
+import { getAuthGeneration } from "@/lib/sync/client";
 import { useAppStore } from "@/stores/app-store";
 import { Input } from "@/components/ui/input";
 import type { PixKeyType } from "@/types";
 import type { Me } from "@/types/ledger";
-import type { OnboardingActionResult } from "./types";
+import type { OnboardingSubmit } from "./types";
 import { haptics } from "@/hooks/use-haptics";
 import { usePendingSignInName } from "@/hooks/use-pending-sign-in-name";
 import { springs } from "@/lib/animations";
@@ -24,7 +25,7 @@ import { onboardingNameFallback } from "@/lib/pending-sign-in-name";
 
 type OnboardingFormProps = {
   me: Me;
-  action: (formData: FormData) => Promise<OnboardingActionResult>;
+  submit: OnboardingSubmit;
   next: string;
 };
 
@@ -69,7 +70,7 @@ const PIX_KEY_OPTIONS: { type: PixKeyType; label: string; short?: string; icon: 
   { type: "random", label: "Chave aleatória", short: "Aleatória", icon: KeyRound },
 ];
 
-function OnboardPageContent({ me, action, next }: OnboardingFormProps) {
+function OnboardPageContent({ me, submit, next }: OnboardingFormProps) {
   const router = useRouter();
   const [leaving, setLeaving] = useState(false);
   const [leaveFailed, setLeaveFailed] = useState(false);
@@ -95,19 +96,28 @@ function OnboardPageContent({ me, action, next }: OnboardingFormProps) {
     if (leaving) return;
     setLeaving(true);
     setLeaveFailed(false);
+    // The discard belongs to the profile this screen displays. Once its own
+    // sign-out runs, the deletion confirms the epoch it left behind instead,
+    // so an account that took over mid-flight keeps its navigation.
+    let settledAuth = getAuthGeneration();
     try {
-      const result = await deleteAccount();
+      const result = await deleteAccount(me.id, (auth) => {
+        settledAuth = auth;
+      });
       if (result.ok) {
-        leaveToAuth();
+        if (getAuthGeneration() === settledAuth) leaveToAuth();
         return;
       }
-      setLeaveFailed(true);
+      if (getAuthGeneration() === settledAuth) setLeaveFailed(true);
+      else console.error("[onboard] unfinished account discard failed after the session changed:", result);
     } catch (error) {
       if (error instanceof AccountLocalWipeError) {
-        leaveToAuth();
+        if (getAuthGeneration() === settledAuth) leaveToAuth();
+        else console.error("[onboard] unfinished account discard left local data behind:", error.causes);
         return;
       }
-      setLeaveFailed(true);
+      if (getAuthGeneration() === settledAuth) setLeaveFailed(true);
+      else console.error("[onboard] unfinished account discard failed after the session changed:", error);
     } finally {
       setLeaving(false);
     }
@@ -122,7 +132,7 @@ function OnboardPageContent({ me, action, next }: OnboardingFormProps) {
   const [handleError, setHandleError] = useState("");
   const userEmail = me.email;
   const pixEmail = isApplePrivateRelayEmail(userEmail) ? "" : userEmail;
-  const [pixKeyType, setPixKeyType] = useState<PixKeyType>(me.pixKeyType ?? "email");
+  const [pixKeyType, setPixKeyType] = useState<PixKeyType>("email");
   const [customPixInput, setCustomPixInput] = useState("");
   const [pixError, setPixError] = useState("");
   const [isPending, startTransition] = useTransition();
@@ -233,40 +243,34 @@ function OnboardPageContent({ me, action, next }: OnboardingFormProps) {
 
   const handleSubmit = () => {
     const pixKeyValue = toPixKeyValue(pixKeyType, customPixInput);
-    const formData = new FormData();
-    formData.set("handle", handle);
-    formData.set("pixKey", pixKeyValue);
-    formData.set("pixKeyType", pixKeyType);
-    formData.set("name", name.trim());
 
     startTransition(async () => {
-      const result = await action(formData);
-      if (result?.error) {
-        if (result.error.includes("Handle")) {
-          setStep("profile");
-          setHandleError(result.error);
-        } else {
-          setPixError(result.error);
-        }
+      const result = await submit({
+        handle,
+        name: name.trim(),
+        pix: { v: 1, type: pixKeyType, key: pixKeyValue },
+      });
+      if (result === undefined) {
+        router.replace(next);
+      } else if (result.error.includes("Handle")) {
+        setStep("profile");
+        setHandleError(result.error);
+      } else {
+        setPixError(result.error);
       }
     });
   };
 
   const handleSkip = () => {
-    const formData = new FormData();
-    formData.set("intent", "skip");
-    formData.set("handle", handle);
-    formData.set("name", name.trim());
-
     startTransition(async () => {
-      const result = await action(formData);
-      if (result?.error) {
-        if (result.error.includes("Handle") || result.error.includes("Nome")) {
-          setStep("profile");
-          setHandleError(result.error);
-        } else {
-          setPixError(result.error);
-        }
+      const result = await submit({ handle, name: name.trim(), pix: null });
+      if (result === undefined) {
+        router.replace(next);
+      } else if (result.error.includes("Handle") || result.error.includes("Nome")) {
+        setStep("profile");
+        setHandleError(result.error);
+      } else {
+        setPixError(result.error);
       }
     });
   };
@@ -461,8 +465,8 @@ function OnboardPageContent({ me, action, next }: OnboardingFormProps) {
                   <div className="flex items-start gap-2 rounded-xl bg-muted/50 p-3">
                     <Shield className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
                     <p className="text-xs text-muted-foreground">
-                      Sua chave Pix é criptografada (AES-256-GCM). Ela só é usada para gerar o
-                      código de pagamento para quem te deve em um grupo.
+                      Sua chave Pix é criptografada no seu aparelho antes de ir para o servidor. As
+                      pessoas dos seus grupos conseguem abri-la para gerar o código de pagamento.
                     </p>
                   </div>
                   <p className="text-center text-[10px] text-muted-foreground">
@@ -551,6 +555,6 @@ function OnboardPageContent({ me, action, next }: OnboardingFormProps) {
   );
 }
 
-export default function OnboardForm({ me, action, next }: OnboardingFormProps) {
-  return <OnboardPageContent me={me} action={action} next={next} />;
+export default function OnboardForm({ me, submit, next }: OnboardingFormProps) {
+  return <OnboardPageContent me={me} submit={submit} next={next} />;
 }

@@ -7,7 +7,9 @@ import { deleteExpense } from "@/lib/sync/mutations";
 import { createGuestClaimToken } from "@/lib/sync/mutations-group";
 import { refreshExpense } from "@/lib/sync/refresh";
 import { expenseReadKey, useAppStore } from "@/stores/app-store";
+import { useKeyStore } from "@/stores/key-store";
 import type { ExpenseDetail as ExpenseDetailType, GroupSnapshot, Me } from "@/types/ledger";
+import type * as LedgerWriteIntent from "@/lib/sync/ledger-write-intent";
 
 const routerMock = vi.hoisted(() => ({
   push: vi.fn(),
@@ -41,10 +43,25 @@ vi.mock("@/lib/sync/mutations", () => ({
     ledgerVersion: 2,
     eventId: 1,
   }),
+  expenseGroupId: vi.fn(async () => "g1"),
+}));
+
+vi.mock("@/lib/sync/ledger-write-intent", async (importOriginal) => ({
+  ...(await importOriginal<typeof LedgerWriteIntent>()),
+  newDeleteIntent: ({ groupId, expenseId }: { groupId: string; expenseId: string }) => ({
+    kind: "delete_expense",
+    groupId,
+    targetId: expenseId,
+  }),
+  newRestoreIntent: ({ groupId, expenseId }: { groupId: string; expenseId: string }) => ({
+    kind: "restore_expense",
+    groupId,
+    targetId: expenseId,
+  }),
 }));
 
 vi.mock("@/lib/sync/mutations-group", () => ({
-  createGuestClaimToken: vi.fn().mockResolvedValue("guest_token_123"),
+  createGuestClaimToken: vi.fn().mockResolvedValue({ token: "gst1_token", linkKey: null, expiresAt: "2099-01-01T00:00:00.000Z" }),
 }));
 
 const me: Me = {
@@ -54,8 +71,6 @@ const me: Me = {
   avatarUrl: null,
   isBot: false,
   email: "alice@example.com",
-  pixKeyType: null,
-  pixKeyHint: null,
   onboarded: true,
   notificationPreferences: {},
 };
@@ -72,6 +87,7 @@ function snapshot(): GroupSnapshot {
       ledgerVersion: 1,
       createdAt: "2026-01-01T00:00:00Z",
     },
+    dmState: "normal",
     dmCounterparty: null,
     members: [
       {
@@ -102,6 +118,7 @@ function snapshot(): GroupSnapshot {
     lastActivityAt: "2026-01-02T00:00:00Z",
     pairwiseEdges: [],
     archivedAt: null,
+    formerGuests: [],
     formerMembers: [],
     financialHistorySharedAt: null,
   };
@@ -117,6 +134,7 @@ function makeDetail(
       creatorId: "user-1",
       status,
       currentVersionNo: 2,
+      lastRecordedVersionNo: 2,
       occurredOn: "2026-09-01",
       createdAt: "2026-09-01T12:00:00Z",
       deletedAt: status === "deleted" ? "2026-09-02T12:00:00Z" : null,
@@ -256,6 +274,7 @@ function seedStore(
 
 beforeEach(() => {
   useAppStore.getState().reset();
+  useKeyStore.setState({ status: "ready" });
   vi.clearAllMocks();
   vi.mocked(refreshExpense).mockResolvedValue(undefined);
   window.localStorage.clear();
@@ -315,7 +334,7 @@ describe("ExpenseDetail", () => {
     await user.click(within(dialog).getByRole("button", { name: "Gerar link" }));
 
     await waitFor(() => {
-      expect(createGuestClaimToken).toHaveBeenCalledWith("guest-1");
+      expect(createGuestClaimToken).toHaveBeenCalledWith({ guestId: "guest-1", groupId: "g1" });
     });
     await waitFor(() => {
       expect(refreshExpense).toHaveBeenCalledWith("e1");
@@ -371,6 +390,7 @@ describe("ExpenseDetail", () => {
         groups: {
           g1: {
             ...snapshot(),
+            formerGuests: [],
             formerMembers: [
               { id: "user-9", handle: "duda", name: "Duda Lima", avatarUrl: null, isBot: false },
             ],
@@ -522,7 +542,11 @@ describe("ExpenseDetail", () => {
     await user.click(confirmButton);
 
     await waitFor(() => {
-      expect(deleteExpense).toHaveBeenCalledWith("e1");
+      expect(deleteExpense).toHaveBeenCalledWith({
+        kind: "delete_expense",
+        groupId: "g1",
+        targetId: "e1",
+      });
     });
   });
 

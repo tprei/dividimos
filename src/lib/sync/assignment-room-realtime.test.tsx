@@ -32,7 +32,7 @@ const mocks = vi.hoisted(() => ({
   refreshMember: vi.fn(),
   clearAccess: vi.fn(),
   channels: [] as FakeChannel[],
-  removeChannel: vi.fn(),
+  removeChannel: vi.fn(async () => "ok"),
 }));
 
 vi.mock("./assignment-rooms", () => ({
@@ -50,7 +50,11 @@ vi.mock("./client", () => ({
       return channel;
     },
     removeChannel: mocks.removeChannel,
+    realtime: { isDisconnecting: () => false },
   }),
+  rpc: vi.fn(),
+  getAuthGeneration: () => 0,
+  onAuthGenerationChange: () => () => {},
 }));
 
 import {
@@ -78,7 +82,6 @@ function view(revision: number): AssignmentRoomView {
       participants: [],
       claims: [],
       topic: mocks.topic,
-      currentBill: null,
     },
   };
 }
@@ -254,5 +257,25 @@ describe("assignment room realtime sync", () => {
 
     expect(mocks.removeChannel).toHaveBeenCalledWith(mocks.channels[0]);
     expect(useAssignmentRoomStore.getState().rooms[ROOM_ID].connected).toBe(false);
+  });
+
+  it("waits for a pending leave before joining the room topic", async () => {
+    mocks.topic = `assignment:${ROOM_ID}:${"K".repeat(43)}`;
+    mocks.refresh.mockImplementation(successfulRefresh(1));
+    const stop = startAssignmentRoomRealtime(ROOM_ID);
+    await settle();
+    const leave = Promise.withResolvers<string>();
+    mocks.removeChannel.mockReturnValueOnce(leave.promise);
+
+    mocks.topic = `assignment:${ROOM_ID}:${"L".repeat(43)}`;
+    Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
+    document.dispatchEvent(new Event("visibilitychange"));
+    await vi.waitFor(() => expect(mocks.removeChannel).toHaveBeenCalledWith(mocks.channels[0]));
+    await settle();
+    expect(mocks.channels).toHaveLength(1);
+
+    leave.resolve("ok");
+    await vi.waitFor(() => expect(mocks.channels).toHaveLength(2));
+    stop();
   });
 });

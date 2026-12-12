@@ -40,18 +40,16 @@ test.describe("Expenses with a pending invitee", () => {
     expect(members?.[0]?.status).toBe("invited");
   });
 
-  test("declining the invitation turns the invitee's share into a guest", async ({
+  test("declining the invitation keeps the invitee's bill active", async ({
     page,
     seed,
     loginAs,
-    adminClient,
   }) => {
     const alice = await seed.createUser({ name: "Alice Recusa" });
     const bob = await seed.createUser({ name: "Bob Recusa" });
 
     const group = await seed.createGroup(alice.id, [], "Grupo Recusa");
-    const aliceClient = await seed.authenticateAs(alice.id);
-    await aliceClient.rpc("invite_member", { p_group_id: group.id, p_user_id: bob.id });
+    await seed.inviteMember(alice.id, group.id, bob.id);
 
     const expense = await seed.createExpense(group.id, alice.id, [alice.id, bob.id], {
       title: "Conta recusada",
@@ -63,11 +61,8 @@ test.describe("Expenses with a pending invitee", () => {
     const { error } = await bobClient.rpc("decline_invitation", { p_group_id: group.id });
     expect(error).toBeNull();
 
-    const { data: rows } = await adminClient
-      .from("expenses")
-      .select("id, status")
-      .eq("id", expense.id);
-    expect(rows?.[0]?.status).toBe("active");
+    const detail = await seed.getExpense(alice.id, expense.id);
+    expect(detail.expense.status).toBe("active");
 
     await loginAs(alice);
     await page.goto(`/app/groups/${group.id}`);

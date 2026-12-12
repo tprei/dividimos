@@ -1,5 +1,6 @@
 "use client";
 
+import { Capacitor } from "@capacitor/core";
 import { motion, useReducedMotion } from "framer-motion";
 import {
   Bell,
@@ -11,7 +12,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useShallow } from "zustand/react/shallow";
 import toast from "react-hot-toast";
 import { OnboardingTour } from "@/components/onboarding/onboarding-tour";
@@ -39,23 +40,31 @@ import {
   resolveNotificationDestination,
   takeHeldNotificationDestination,
 } from "@/lib/push/notification-destination";
-import { attachAuthListener } from "@/lib/sync/auth";
+import { attachAuthListener, currentSessionUserId, isDeletionEpoch } from "@/lib/sync/auth";
 import { attachVisibilityRefresh, runBootstrap } from "@/lib/sync/bootstrap";
+import { getAuthGeneration, onAuthGenerationChange } from "@/lib/sync/client";
+import { ensureAccountKeys } from "@/lib/sync/keys";
+import { paintCachedLedgers, refreshLockedLedgers } from "@/lib/sync/encrypted-ledger-refresh";
+import { attachPixVaultSync } from "@/lib/sync/pix-vault-sync";
+import { refreshDeviceApprovalInbox } from "@/lib/sync/device-approval";
+import { DeviceApprovalInbox } from "@/components/keys/device-approval-inbox";
+import { UnsupportedDeviceScreen } from "@/components/keys/unsupported-device-screen";
 import { LedgerError, ledgerErrorMessage } from "@/lib/sync/errors";
 import { cn } from "@/lib/utils";
 import { startRealtime } from "@/lib/sync/realtime";
 import { loadActivity } from "@/lib/sync/refresh";
 import {
+  selectDisplayedArchivedGroupIds,
   selectNotificationTapsOpen,
   selectPendingInvitations,
   selectUnreadTotal,
 } from "@/stores/app-selectors";
+import { bellReshareCards, useKeyStore } from "@/stores/key-store";
 import {
   ScreenHeaderActionsContext,
   ScreenRefreshContext,
 } from "@/components/shared/screen-header-actions";
 import { PullToRefreshIndicator } from "@/components/shared/pull-to-refresh-indicator";
-import { NotificationsSheet } from "@/components/dashboard/notifications-sheet";
 import { useAppStore } from "@/stores/app-store";
 
 const WIZARD_PREFIX = "/app/bill/new";
@@ -167,12 +176,30 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const bootstrapErrorCode = useAppStore((s) => s.bootstrapErrorCode);
   const lastBootstrappedAccountId = useAppStore((s) => s.lastBootstrappedAccountId);
   const groups = useAppStore(useShallow((s) => s.groups));
+  const displayedArchivedGroupIds = useAppStore(selectDisplayedArchivedGroupIds);
   const activityViewedAt = useAppStore(useShallow((s) => s.activityViewedAt));
+  const keyStatus = useKeyStore((s) => s.status);
+  const lockedGroupIds = useKeyStore((s) => s.lockedGroupIds);
+  const pendingReshares = useKeyStore((s) => s.pendingReshares);
+  const reshareActions = useKeyStore((s) => s.reshareActions);
+  const approvals = useKeyStore((s) => s.deviceApprovalRequests);
 
-  // Known-good means this account's own bootstrap committed. A persisted `me`
-  // alone proves nothing: it may belong to a previous account or a read that
-  // never succeeded.
-  const knownGood = me !== null && lastBootstrappedAccountId === me.id;
+  const [sessionCapture, setSessionCapture] = useState<{ auth: number; userId: string | null } | null>(null);
+  // Subscribing re-renders on every generation advance, so no screen keeps
+  // speaking for the previous epoch's subject while the next read is pending.
+  const authGeneration = useSyncExternalStore(onAuthGenerationChange, getAuthGeneration, getAuthGeneration);
+
+  // The live session for the running epoch, read once per epoch. A persisted
+  // `me` alone proves nothing: it may belong to a previous account, so every
+  // use of cached data waits for this read.
+  const sessionEpoch = sessionCapture !== null && sessionCapture.auth === authGeneration
+    ? sessionCapture
+    : null;
+  // Known-good means this account's own bootstrap committed this epoch, or
+  // the persisted cache belongs to the live session's account.
+  const knownGood = me !== null && lastBootstrappedAccountId === me.id
+    && (bootstrapStatus === "ready" || (sessionEpoch !== null && sessionEpoch.userId === me.id));
+  const readyAccountId = hydrated && bootstrapStatus === "ready" && knownGood ? lastBootstrappedAccountId : null;
   const notificationTapsOpen = useAppStore(selectNotificationTapsOpen);
 
   const [retrying, setRetrying] = useState(false);
@@ -180,10 +207,24 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [deletionError, setDeletionError] = useState<string | null>(null);
 
   const finishDeletion = useCallback(async () => {
+    const userId = sessionEpoch !== null ? sessionEpoch.userId : null;
+    if (userId === null) return;
+    // The epoch this finish starts under; the deletion replaces it with the
+    // one its own sign-out confirms, so an account that took over mid-flight
+    // keeps its screen and its navigation.
+    let settledAuth = getAuthGeneration();
     setDeletionBusy(true);
     setDeletionError(null);
     try {
-      const result = await deleteAccount();
+      const result = await deleteAccount(userId, (auth) => {
+        settledAuth = auth;
+      });
+      if (getAuthGeneration() !== settledAuth) {
+        if (!result.ok) {
+          console.error("[app-shell] account deletion failed after the session changed:", result);
+        }
+        return;
+      }
       if (result.ok) {
         router.replace("/excluir-conta?excluida=1");
         return;
@@ -195,14 +236,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       );
     } catch (err) {
       if (err instanceof AccountLocalWipeError) {
-        router.replace("/excluir-conta?excluida=1&limpeza=parcial");
+        if (getAuthGeneration() === settledAuth) {
+          router.replace("/excluir-conta?excluida=1&limpeza=parcial");
+        } else {
+          console.error("[app-shell] account deletion left local data behind after the session changed:", err.causes);
+        }
         return;
       }
-      setDeletionError("Não deu para excluir sua conta do Dividimos. Tente novamente.");
+      if (getAuthGeneration() === settledAuth) {
+        setDeletionError("Não deu para excluir sua conta do Dividimos. Tente novamente.");
+      } else {
+        console.error("[app-shell] account deletion failed after the session changed:", err);
+      }
     } finally {
       setDeletionBusy(false);
     }
-  }, [router]);
+  }, [sessionEpoch, router]);
 
   // Where a session-less exit goes. A notification tap held while the
   // session was in doubt rides along; /auth re-applies it after login.
@@ -216,7 +265,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     runBootstrap()
       .catch((err) => {
         if (err instanceof LedgerError && err.code === "account_deleted") return;
-        if (err instanceof LedgerError && err.code === "unauthenticated") {
+        if (err instanceof LedgerError && (err.code === "unauthenticated" || err.code === "session_revoked")) {
           router.replace(routeOnUnauthenticated());
           return;
         }
@@ -228,7 +277,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const reportBootstrapError = useCallback(
     (err: unknown) => {
       if (err instanceof LedgerError && err.code === "account_deleted") return;
-      if (err instanceof LedgerError && err.code === "unauthenticated") {
+      if (err instanceof LedgerError && (err.code === "unauthenticated" || err.code === "session_revoked")) {
         router.replace(routeOnUnauthenticated());
         return;
       }
@@ -240,22 +289,90 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     void useAppStore.persist.rehydrate();
 
-    const stopRealtime = startRealtime();
+    const refreshApprovals = () => { void refreshDeviceApprovalInbox().catch(() => {}); };
+    const stopRealtime = startRealtime(refreshApprovals);
+    const stopWatchingKeys = useKeyStore.subscribe((state, previous) => {
+      if (state.status === "ready" && (previous.status !== "ready" || previous.userId !== state.userId)) {
+        refreshApprovals();
+        void refreshLockedLedgers().catch(() => undefined);
+      }
+    });
+    const onVisible = () => {
+      if (document.visibilityState === "visible") refreshApprovals();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    refreshApprovals();
     const stopAuth = attachAuthListener(() => {
       router.replace(routeOnUnauthenticated());
     }, reportBootstrapError);
+    const stopPixVault = attachPixVaultSync();
 
     return () => {
       stopRealtime();
       stopAuth();
+      stopWatchingKeys();
+      stopPixVault();
+      document.removeEventListener("visibilitychange", onVisible);
     };
   }, [router, reportBootstrapError, routeOnUnauthenticated]);
 
+  // Startup session authority: the SDK session decides whose cached data
+  // this device may show. One read per epoch (initialization and every
+  // generation advance); a read that resolves late never overwrites a newer
+  // epoch's.
   useEffect(() => {
     if (!hydrated) return;
+    let current = true;
+    let epoch = 0;
+    const capture = () => {
+      const auth = getAuthGeneration();
+      const mine = ++epoch;
+      void currentSessionUserId().then(
+        (userId) => {
+          if (current && mine === epoch) setSessionCapture({ auth, userId });
+        },
+        () => {
+          if (current && mine === epoch) setSessionCapture({ auth, userId: null });
+        },
+      );
+    };
+    capture();
+    const stopGenerationWatch = onAuthGenerationChange(capture);
+    return () => {
+      current = false;
+      stopGenerationWatch();
+    };
+  }, [hydrated]);
+
+  useEffect(() => {
+    if (!hydrated || sessionEpoch === null) return;
+    if (sessionEpoch.userId === null && isDeletionEpoch(sessionEpoch.auth)) return;
+    // The persisted profile never chooses whose cached ledgers get painted or
+    // whose keys get ensured: the live session's account does.
+    if (sessionEpoch.userId !== null) void paintCachedLedgers();
+    const keys = useKeyStore.getState();
+    if (sessionEpoch.userId !== null && keys.account?.userId !== sessionEpoch.userId &&
+        useAppStore.getState().me?.id === sessionEpoch.userId) {
+      void ensureAccountKeys(sessionEpoch.userId)
+        .catch((error: unknown) => console.error("[app-shell] account keys failed:", error))
+        .then(() => runBootstrap())
+        .catch(reportBootstrapError);
+      return attachVisibilityRefresh(reportBootstrapError);
+    }
     runBootstrap().catch(reportBootstrapError);
     return attachVisibilityRefresh(reportBootstrapError);
-  }, [hydrated, reportBootstrapError]);
+  }, [hydrated, sessionEpoch, reportBootstrapError]);
+
+  useEffect(() => {
+    if (readyAccountId === null || useKeyStore.getState().account?.userId === readyAccountId) return;
+    void ensureAccountKeys(readyAccountId).catch((error: unknown) =>
+      console.error("[app-shell] account keys failed:", error));
+  }, [readyAccountId]);
+
+  useEffect(() => {
+    if (keyStatus !== "needs_unlock") return;
+    router.replace(`/auth/unlock?next=${encodeURIComponent(`${pathname}${window.location.search}`)}`);
+  }, [keyStatus, router, pathname]);
 
   useEffect(() => {
     // Only an explicitly decoded, committed profile may route to onboarding: a
@@ -291,13 +408,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // recorded view, so there is no second unread store to fall out of sync.
   const unread = useMemo(() => {
     if (!knownGood || me === null) return false;
-    return hasUnreadActivity(newestActivityAt(groups), activityViewedAt[me.id]);
-  }, [knownGood, me, groups, activityViewedAt]);
+    return hasUnreadActivity(newestActivityAt(groups, displayedArchivedGroupIds), activityViewedAt[me.id]);
+  }, [knownGood, me, groups, displayedArchivedGroupIds, activityViewedAt]);
+
+  const bellCount = useMemo(
+    () =>
+      approvals.length + invitations.length +
+      bellReshareCards(groups, me?.id, { lockedGroupIds, pendingReshares, reshareActions }).length,
+    [approvals.length, groups, invitations.length, lockedGroupIds, me?.id, pendingReshares, reshareActions],
+  );
 
   const unifiedBell = useMemo(
     () => (
       <IconButton
-        aria-label={`Notificações${invitations.length > 0 ? `, ${invitations.length} convite${invitations.length > 1 ? "s" : ""}` : ""}${unread ? ", atividade nova" : ""}`}
+        aria-label={`Notificações${bellCount > 0 ? `, ${bellCount} pendente${bellCount > 1 ? "s" : ""}` : ""}${unread ? ", atividade nova" : ""}`}
         onClick={(event) => {
           haptics.tap();
           setNotificationsAnchor(event.currentTarget);
@@ -306,18 +430,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         className="relative rounded-full"
       >
         <Bell className="size-5" aria-hidden="true" />
-        {invitations.length > 0 && (
+        {bellCount > 0 && (
           <span
             aria-hidden="true"
             className="absolute right-1.5 top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-2xs font-bold text-destructive-foreground"
           >
-            {invitations.length}
+            {bellCount}
           </span>
         )}
         {unread && <span aria-hidden="true" className="absolute right-2.5 top-2.5 h-2 w-2 rounded-full bg-primary" />}
       </IconButton>
     ),
-    [invitations.length, unread],
+    [bellCount, unread],
   );
 
   // A preview anchored to a header button must not survive the navigation
@@ -378,7 +502,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       return true;
     } catch (err) {
       if (err instanceof LedgerError && err.code === "account_deleted") return false;
-      if (err instanceof LedgerError && err.code === "unauthenticated") {
+      if (err instanceof LedgerError && (err.code === "unauthenticated" || err.code === "session_revoked")) {
         router.replace(routeOnUnauthenticated());
         return false;
       }
@@ -434,11 +558,32 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   let contentOffset = 0;
   if (!reducedMotion) contentOffset = firing ? 52 : pullDistance * 0.55;
 
+  const retryKeyDetection = useCallback(() => {
+    const userId = useAppStore.getState().me?.id ?? null;
+    if (userId === null) return;
+    void ensureAccountKeys(userId).catch(() => {});
+  }, []);
+
+  if (keyStatus === "unsupported") {
+    const platform = Capacitor.getPlatform();
+    return (
+      <UnsupportedDeviceScreen
+        platform={platform === "ios" || platform === "android" ? platform : "web"}
+        onRetry={retryKeyDetection}
+      />
+    );
+  }
+
   const PendingSkeleton = pendingNavigation.showSkeleton
     ? pendingSkeletonFor(pendingNavigation.href)
     : null;
 
-  const pendingDeletion = bootstrapErrorCode === "account_deleted";
+  // The retry speaks for the account the live session named when the
+  // bootstrap reported the deletion; a subject from an older epoch never
+  // finishes here.
+  const pendingDeletion = bootstrapErrorCode === "account_deleted"
+    && sessionEpoch !== null
+    && sessionEpoch.userId !== null;
 
   return (
     <>
@@ -524,9 +669,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
           <OnboardingTour userId={me?.id} />
 
-          <NotificationsSheet
+          <DeviceApprovalInbox
+            key={me.id}
             open={notificationsOpen}
             onOpenChange={setNotificationsOpen}
+            approvals={approvals}
             invitations={invitations}
             meId={me.id}
             anchor={notificationsAnchor}

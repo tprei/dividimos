@@ -6,6 +6,7 @@ import { ChatMessageBubble } from "@/components/chat/chat-message-bubble";
 import { ReportContentAction } from "@/components/reports/report-content-action";
 import { ChatRailRow, formatChatTime, type ChatRailMarker, type RailPerson } from "@/components/chat/chat-rail-row";
 import { displayNames } from "@/lib/people";
+import type { ReportMessageEvidence } from "@/lib/reports";
 import { ChatDateSeparator, shouldShowDateSeparator } from "@/components/chat/chat-date-separator";
 import { EventCard } from "@/components/chat/event-card";
 import { RoomOpenedEvent } from "@/components/chat/room-opened-event";
@@ -85,6 +86,19 @@ function eventMarker(
   return peopleMarker(eventPeopleIds(event));
 }
 
+export function isFinancialEvent(event: GroupEvent): boolean {
+  return (
+    event.kind.startsWith("expense_") ||
+    event.kind.startsWith("settlement_") ||
+    event.kind === "assignment_room_opened"
+  );
+}
+
+function reportEvidenceOf(message: ChatMessage): ReportMessageEvidence | null {
+  if (message.content === null || message.evidence == null) return null;
+  return { text: message.content, salt: message.evidence.salt };
+}
+
 interface ChatThreadProps {
   groupId: string;
   meId: string;
@@ -107,6 +121,8 @@ interface ChatThreadProps {
   onOpenRoom?: (room: OpenableGroupRoom) => void;
   /** Makes other people's rail avatars open their profile. */
   onOpenPerson?: (userId: string) => void;
+  /** The group's keyring is locked here, so the thread offers no money actions. */
+  moneyHidden?: boolean;
 }
 
 export function ChatThread({
@@ -127,6 +143,7 @@ export function ChatThread({
   pendingRoomId = null,
   onOpenRoom,
   onOpenPerson,
+  moneyHidden = false,
 }: ChatThreadProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -176,12 +193,13 @@ export function ChatThread({
   }, [isAtBottom, items.length]);
 
   useEffect(() => {
-    // Reporting after render is what makes acknowledgement honest: a boundary
-    // the user never had on screen must not count as read.
-    if (!acknowledgeThroughId || !onRenderedThrough) return;
+    // Reporting after render, and only at the bottom, is what makes
+    // acknowledgement honest: a boundary the user never had on screen must not
+    // count as read.
+    if (!isAtBottom || !acknowledgeThroughId || !onRenderedThrough) return;
     if (!messages.some((message) => message.id === acknowledgeThroughId)) return;
     onRenderedThrough(acknowledgeThroughId);
-  }, [acknowledgeThroughId, messages, onRenderedThrough]);
+  }, [acknowledgeThroughId, isAtBottom, messages, onRenderedThrough]);
 
   const handleScroll = useCallback(() => {
     const el = scrollRef.current;
@@ -194,7 +212,11 @@ export function ChatThread({
       <EmptyState
         icon={MessageCircle}
         title="Nenhuma mensagem"
-        description="Envie uma mensagem ou registre um pagamento para começar a conversa."
+        description={
+          moneyHidden
+            ? "Envie uma mensagem para começar a conversa."
+            : "Envie uma mensagem ou registre um pagamento para começar a conversa."
+        }
       />
     );
   }
@@ -300,9 +322,8 @@ export function ChatThread({
                       key={`${meId}:${item.message.id}`}
                       subject={item.message.sender}
                       messageId={item.message.id}
-                      messagePreview={item.message.content}
+                      evidence={reportEvidenceOf(item.message)}
                       presentation="message-menu"
-                      messageErased={item.message.erased}
                     />
                   )}
                 </div>

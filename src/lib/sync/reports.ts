@@ -1,8 +1,8 @@
-import { isReportUuid, parseReportInput, type ReportInput, type ReportResult } from "@/lib/reports";
+import { isReportUuid, parseBoundReportInput, type BoundReportInput, type ReportResult } from "@/lib/reports";
 import { codeFromMessage, LedgerError } from "@/lib/sync/errors";
 
-export async function reportContent(input: ReportInput): Promise<ReportResult> {
-  const payload = parseReportInput(input);
+export async function reportContent(input: BoundReportInput): Promise<ReportResult> {
+  const payload = parseBoundReportInput(input);
   let response: Response;
   try {
     response = await fetch("/api/reports", {

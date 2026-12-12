@@ -14,8 +14,6 @@ const me: Me = {
   name: "Alice",
   avatarUrl: null,
   isBot: false,
-  pixKeyType: "email",
-  pixKeyHint: "",
   onboarded: true,
   notificationPreferences: {},
 };
@@ -31,6 +29,7 @@ const churras: GroupSnapshot = {
     ledgerVersion: 1,
     createdAt: "",
   },
+  dmState: "normal",
   dmCounterparty: null,
   members: [],
   balances: [],
@@ -44,6 +43,7 @@ const churras: GroupSnapshot = {
   lastActivityAt: "",
   pairwiseEdges: [],
   archivedAt: null,
+  formerGuests: [],
   formerMembers: [],
   financialHistorySharedAt: null,
 };
@@ -91,7 +91,7 @@ function Host({
       }}
       participants={{
         me,
-        participants: [{ id: me.id, email: me.email, handle: me.handle, name: me.name, pixKeyType: "email", pixKeyHint: "", onboarded: true, createdAt: "" }],
+        participants: [{ id: me.id, email: me.email, handle: me.handle, name: me.name, onboarded: true, createdAt: "" }],
         guests: [],
         selectedGroupId: groupId,
         groups: [churras],

@@ -1,9 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import type { HostedAssignmentRoom, OpenAssignmentRoom } from "@/types/assignment-room";
-import type { GroupSnapshot, Me } from "@/types/ledger";
-import { useAppStore } from "@/stores/app-store";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { ScreenRefreshContext } from "@/components/shared/screen-header-actions";
+import type { AssignmentRoomSummary, OpenAssignmentRoom, OpenedAssignmentRoomSummary } from "@/types/assignment-room";
+import type { GroupSnapshot, LedgerReadStatus, Me, OwnPixStatus } from "@/types/ledger";
+import { useAppStore, type AppState } from "@/stores/app-store";
 import { LedgerError } from "@/lib/sync/errors";
+import type * as PixVaultSyncModule from "@/lib/sync/pix-vault-sync";
 
 
 const mutations = vi.hoisted(() => ({
@@ -44,14 +46,31 @@ vi.mock("@/components/settlement/pix-qr-modal", () => ({
 }));
 
 const quickProps = vi.hoisted(() => ({
-  current: null as { open: boolean } | null,
+  current: null as { open: boolean; onChargeConfirmed?: () => void } | null,
 }));
 vi.mock("@/components/dashboard/quick-charge-modal", () => ({
-  QuickChargeModal: (props: { open: boolean }) => {
+  QuickChargeModal: (props: { open: boolean; onChargeConfirmed?: () => void }) => {
     quickProps.current = props;
     return <div data-testid="quick-charge-modal" />;
   },
 }));
+
+const ownPixOverride = vi.hoisted(() => ({ current: null as OwnPixStatus | null }));
+vi.mock("@/lib/sync/pix-vault-sync", async (importOriginal) => {
+  const actual = await importOriginal<typeof PixVaultSyncModule>();
+  return {
+    ...actual,
+    selectVaultOwnPix: (state: AppState) => ownPixOverride.current ?? actual.selectVaultOwnPix(state),
+  };
+});
+
+const passkeySupport = vi.hoisted(() => vi.fn<() => boolean>());
+vi.mock("@/lib/e2ee/passkey-prf", () => ({ supportsPasskeyBackup: passkeySupport }));
+const accountBackups = vi.hoisted(() => ({
+  listPasskeyBackups: vi.fn<() => Promise<{ id: string; createdAt: string }[]>>(),
+  createPasskeyBackup: vi.fn(),
+}));
+vi.mock("@/lib/sync/account-backups", () => accountBackups);
 
 vi.mock("@/components/pwa/install-prompt", () => ({
   InstallPrompt: () => null,
@@ -78,6 +97,7 @@ vi.mock("@/lib/sync/client", () => ({
   }),
   getAuthGeneration: () => 1,
   advanceAuthGeneration: () => 1,
+  onAuthGenerationChange: () => () => {},
   rpc: vi.fn(),
 }));
 
@@ -118,15 +138,16 @@ const me: Me = {
   avatarUrl: null,
   isBot: false,
   email: "alice@example.com",
-  pixKeyType: null,
-  pixKeyHint: null,
   onboarded: true,
   notificationPreferences: {},
 };
 
 const carol = { id: "user-2", handle: "carol", name: "Carol Souza", avatarUrl: null, isBot: false };
 const dave = { id: "user-3", handle: "dave", name: "Dave Lima", avatarUrl: null, isBot: false };
-const meWithPixKey: Me = { ...me, pixKeyHint: "a****@banco.com" };
+const meWithPixKey: Me = { ...me };
+const READY: LedgerReadStatus = { kind: "ready", lastSeq: 1 };
+const FAILED: LedgerReadStatus = { kind: "error", code: "network" };
+const LOCKED: LedgerReadStatus = { kind: "locked", blockedAtSeq: 3 };
 type SnapshotOverrides = Omit<Partial<GroupSnapshot>, "group"> & {
   group?: Partial<GroupSnapshot["group"]>;
 };
@@ -143,6 +164,7 @@ function snapshot(overrides: SnapshotOverrides = {}): GroupSnapshot {
       ledgerVersion: 1,
       createdAt: "2026-01-01T00:00:00Z",
     },
+    dmState: "normal",
     dmCounterparty: null,
     members: [
       { groupId: "g1", userId: me.id, status: "accepted", invitedBy: null, acceptedAt: null, user: me },
@@ -161,6 +183,7 @@ function snapshot(overrides: SnapshotOverrides = {}): GroupSnapshot {
     pairwiseEdges: [],
     archivedAt: null,
     formerMembers: [],
+    formerGuests: [],
     financialHistorySharedAt: null,
   };
   return { ...base, ...overrides, group: { ...base.group, ...overrides.group } };
@@ -176,6 +199,7 @@ function invitedDmSnapshot(): GroupSnapshot {
       dmUserA: me.id,
       dmUserB: carol.id,
     },
+    dmState: "normal",
     dmCounterparty: carol,
     members: [
       { groupId: "g-dm", userId: me.id, status: "invited", invitedBy: carol.id, acceptedAt: null, user: me },
@@ -195,15 +219,22 @@ function invitedGroupSnapshot(): GroupSnapshot {
 
 function seedStore(snapshots: GroupSnapshot[], user: Me = me) {
   const groups = Object.fromEntries(snapshots.map((item) => [item.group.id, item]));
-  useAppStore.setState({ hydrated: true, me: user, groups, groupOrder: snapshots.map((item) => item.group.id) });
+  useAppStore.setState({
+    hydrated: true,
+    me: user,
+    groups,
+    groupOrder: snapshots.map((item) => item.group.id),
+    ledgerRead: Object.fromEntries(snapshots.map((item) => [item.group.id, READY])),
+  });
 }
 
-function openRoom(overrides: Partial<OpenAssignmentRoom> = {}): OpenAssignmentRoom {
+function openRoom(overrides: Partial<OpenedAssignmentRoomSummary & { joined: boolean }> = {}): OpenAssignmentRoom {
   return {
     id: "room-1",
     groupId: "g1",
     status: "open",
     revision: 1,
+    locked: false,
     title: "Conta do churrasco",
     occurredOn: "2026-09-20",
     totalCents: 12000,
@@ -218,13 +249,13 @@ function openRoom(overrides: Partial<OpenAssignmentRoom> = {}): OpenAssignmentRo
   };
 }
 
-function hostedRoom(overrides: Partial<HostedAssignmentRoom> = {}): HostedAssignmentRoom {
+function hostedRoom(overrides: Partial<OpenedAssignmentRoomSummary> = {}): AssignmentRoomSummary {
   return {
     id: "hosted-1",
     groupId: "g1",
-    groupName: "Jantar",
     status: "open",
     revision: 1,
+    locked: false,
     title: "Conta hospedada",
     occurredOn: "2026-09-20",
     totalCents: 8000,
@@ -243,6 +274,9 @@ describe("DashboardContent", () => {
     vi.clearAllMocks();
     pixProps.current = null;
     quickProps.current = null;
+    ownPixOverride.current = null;
+    passkeySupport.mockReturnValue(true);
+    accountBackups.listPasskeyBackups.mockResolvedValue([]);
     useAppStore.getState().reset();
   });
 
@@ -404,7 +438,7 @@ describe("DashboardContent", () => {
     seedStore([snapshot()]);
     useAppStore.setState({
       hostedAssignmentRooms: [
-        hostedRoom({ id: "room-mine", groupId: "g1", groupName: "Jantar", title: "Minha churrasqueira" }),
+        hostedRoom({ id: "room-mine", groupId: "g1", title: "Minha churrasqueira" }),
       ],
       openAssignmentRoomsByGroupId: {
         g1: [openRoom({ id: "room-1", groupId: "g1", host: carol, title: "Conta da pizzaria" })],
@@ -491,6 +525,81 @@ describe("DashboardContent", () => {
     expect(screen.getAllByText(/30,00/).length).toBeGreaterThan(0);
   });
 
+  it("holds the hero total while a group loads and lists debts only from ready groups", () => {
+    seedStore([
+      snapshot({
+        balances: [
+          { kind: "user", participantId: me.id, netCents: -5000 },
+          { kind: "user", participantId: carol.id, netCents: 5000 },
+        ],
+      }),
+      snapshot({
+        group: { id: "g2", name: "Almoço" },
+        members: [
+          { groupId: "g2", userId: me.id, status: "accepted", invitedBy: null, acceptedAt: null, user: me },
+          { groupId: "g2", userId: dave.id, status: "accepted", invitedBy: null, acceptedAt: null, user: dave },
+        ],
+        balances: [
+          { kind: "user", participantId: me.id, netCents: 3000 },
+          { kind: "user", participantId: dave.id, netCents: -3000 },
+        ],
+      }),
+    ]);
+    useAppStore.setState({ ledgerRead: { g1: READY } });
+    render(<DashboardContent />);
+
+    const hero = screen.getByRole("region", { name: "Seu saldo" });
+    expect(within(hero).getByText("Carregando saldos")).toBeInTheDocument();
+    expect(within(hero).queryByText(/R\$/)).not.toBeInTheDocument();
+    expect(screen.queryByText("Tudo acertado")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Carol Souza, você deve/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Dave Lima, te deve/ })).not.toBeInTheDocument();
+
+    act(() => {
+      useAppStore.setState({ ledgerRead: { g1: READY, g2: READY } });
+    });
+
+    expect(within(hero).getByText("Você deve no total")).toBeInTheDocument();
+    expect(within(hero).getByText(/20,00/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Dave Lima, te deve/ })).toBeInTheDocument();
+  });
+
+  it.each([
+    ["error", FAILED],
+    ["locked", LOCKED],
+  ] as const)("shows no total and no debt rows while a group's money is %s", (_kind, read) => {
+    seedStore([
+      snapshot({
+        balances: [
+          { kind: "user", participantId: me.id, netCents: -5000 },
+          { kind: "user", participantId: carol.id, netCents: 5000 },
+        ],
+      }),
+    ]);
+    useAppStore.setState({ ledgerRead: { g1: read } });
+    render(<DashboardContent />);
+
+    const hero = screen.getByRole("region", { name: "Seu saldo" });
+    expect(within(hero).getByText("Alguns grupos não abriram")).toBeInTheDocument();
+    expect(within(hero).queryByText(/R\$/)).not.toBeInTheDocument();
+    expect(screen.queryByText("Tudo acertado")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Carol Souza, você deve/ })).not.toBeInTheDocument();
+  });
+
+  it("keeps the screen refresh as the retry while a group's money failed to open", () => {
+    const refresh = vi.fn();
+    seedStore([snapshot()]);
+    useAppStore.setState({ ledgerRead: { g1: FAILED } });
+    render(
+      <ScreenRefreshContext.Provider value={{ refreshing: false, refresh }}>
+        <DashboardContent />
+      </ScreenRefreshContext.Provider>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Atualizar" }));
+    expect(refresh).toHaveBeenCalledOnce();
+  });
+
   it("opens the pay Pix flow from a payable row and records its direction", async () => {
     mutations.recordSettlement.mockResolvedValue({});
     seedStore([
@@ -512,11 +621,12 @@ describe("DashboardContent", () => {
     expect(pixProps.current?.recipientName).toBe(carol.name);
     expect(pixProps.current?.mode).toBe("pay");
 
-    const onMarkPaid = pixProps.current?.onMarkPaid as (cents: number) => Promise<void>;
-    await onMarkPaid(3000);
+    const onMarkPaid = pixProps.current?.onMarkPaid as (cents: number, operationId: string) => Promise<void>;
+    await onMarkPaid(3000, "pix-operation");
     expect(mutations.recordSettlement).toHaveBeenCalledWith({
       groupId: "g1",
-      fromUserId: me.id,
+      operationId: "pix-operation",
+      from: { kind: "user", id: me.id },
       toUserId: carol.id,
       amountCents: 3000,
     });
@@ -568,12 +678,21 @@ describe("DashboardContent", () => {
     expect(screen.getByRole("button", { name: "Lembrete enviado" })).toBeDisabled();
   });
 
-  it("opens quick charge from the home actions when a Pix key exists", async () => {
+  it.each([
+    { case: "without a backup", supported: true, backups: [], offered: true },
+    { case: "with a backup", supported: true, backups: [{ id: "b1", createdAt: "2026-11-26T12:00:00.000Z" }], offered: false },
+    { case: "in the native apps", supported: false, backups: [], offered: false },
+  ])("opens quick charge and offers a backup passkey only after a confirmed charge, $case", async ({ supported, backups, offered }) => {
+    passkeySupport.mockReturnValue(supported);
+    accountBackups.listPasskeyBackups.mockResolvedValue(backups);
     seedStore([snapshot()], meWithPixKey);
     render(<DashboardContent />);
 
     fireEvent.click(screen.getByRole("button", { name: "Cobrar rápido" }));
     await waitFor(() => expect(quickProps.current?.open).toBe(true));
+    expect(screen.queryByRole("heading", { name: "Proteja suas contas" })).not.toBeInTheDocument();
+    await act(async () => quickProps.current?.onChargeConfirmed?.());
+    expect(screen.queryAllByRole("heading", { name: "Proteja suas contas" })).toHaveLength(offered ? 1 : 0);
   });
 
   it("does not claim success when the nudge reached nobody", async () => {
@@ -622,26 +741,51 @@ describe("DashboardContent", () => {
     expect(screen.getByRole("button", { name: "Lembrete enviado" })).toBeDisabled();
   });
 
-  it("opens the missing-key dialog from Cobrar rápido without a Pix key", () => {
-    seedStore([
-      snapshot({
-        balances: [
-          { kind: "user", participantId: me.id, netCents: 5000 },
-          { kind: "user", participantId: carol.id, netCents: -5000 },
-        ],
-      }),
-    ]);
-    render(<DashboardContent />);
+  it.each([{ kind: "missing" }, { kind: "invalid" }] as const)(
+    "opens the missing-key dialog from Cobrar rápido when own Pix is $kind",
+    (status) => {
+      ownPixOverride.current = status;
+      seedStore([
+        snapshot({
+          balances: [
+            { kind: "user", participantId: me.id, netCents: 5000 },
+            { kind: "user", participantId: carol.id, netCents: -5000 },
+          ],
+        }),
+      ]);
+      render(<DashboardContent />);
 
-    const charge = screen.getByRole("button", { name: "Cobrar rápido" });
-    expect(charge).toBeEnabled();
-    fireEvent.click(charge);
+      const charge = screen.getByRole("button", { name: "Cobrar rápido" });
+      expect(charge).toBeEnabled();
+      fireEvent.click(charge);
 
-    expect(screen.getByText("Pra receber, você precisa de uma chave Pix.")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Cadastrar agora" })).toHaveAttribute("href", "/app/profile");
-    fireEvent.click(screen.getByRole("button", { name: "Fechar diálogo" }));
-    expect(screen.queryByText("Pra receber, você precisa de uma chave Pix.")).not.toBeInTheDocument();
-  });
+      expect(screen.getByText("Pra receber, você precisa de uma chave Pix.")).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "Cadastrar agora" })).toHaveAttribute("href", "/app/profile");
+      fireEvent.click(screen.getByRole("button", { name: "Fechar diálogo" }));
+      expect(screen.queryByText("Pra receber, você precisa de uma chave Pix.")).not.toBeInTheDocument();
+    },
+  );
+
+  it.each([{ kind: "loading" }, { kind: "ready", type: "email", hint: "a**@test.com" }] as const)(
+    "opens quick charge from Cobrar rápido when own Pix is $kind",
+    async (status) => {
+      ownPixOverride.current = status;
+      seedStore([
+        snapshot({
+          balances: [
+            { kind: "user", participantId: me.id, netCents: 5000 },
+            { kind: "user", participantId: carol.id, netCents: -5000 },
+          ],
+        }),
+      ]);
+      render(<DashboardContent />);
+
+      fireEvent.click(screen.getByRole("button", { name: "Cobrar rápido" }));
+
+      await waitFor(() => expect(quickProps.current?.open).toBe(true));
+      expect(screen.queryByText("Pra receber, você precisa de uma chave Pix.")).not.toBeInTheDocument();
+    },
+  );
 
   it("keeps guest rows free of Pix and nudge actions", () => {
     seedStore([
@@ -659,7 +803,59 @@ describe("DashboardContent", () => {
     expect(screen.getAllByText("Convidado").length).toBeGreaterThan(0);
     expect(screen.queryByRole("button", { name: "Pagar via Pix" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Cobrar via Pix" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Recebi do convidado" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Lembrar" })).not.toBeInTheDocument();
+  });
+
+  it("records an above-cap guest receipt only after choosing the override", async () => {
+    mutations.recordSettlement.mockResolvedValue({});
+    seedStore([
+      snapshot({
+        balances: [
+          { kind: "guest", participantId: "guest-1", netCents: -4000 },
+          { kind: "user", participantId: me.id, netCents: 4000 },
+        ],
+        guests: [{ id: "guest-1", displayName: "Bruno Convidado", expenseId: "e1" }],
+      }),
+    ]);
+    render(<DashboardContent />);
+    fireEvent.click(screen.getByRole("button", { name: /Bruno Convidado, te deve/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Recebi do convidado" }));
+
+    const sheet = screen.getByRole("dialog", { name: "Registrar recebimento" });
+    const amount = within(sheet).getByRole("textbox", { name: "Valor recebido" });
+    fireEvent.change(amount, { target: { value: "45,00" } });
+    expect(within(sheet).getByRole("button", { name: /^Registrar/ })).toBeDisabled();
+    fireEvent.click(within(sheet).getByRole("button", { name: "Recebi a mais" }));
+    expect(within(sheet).getByText("Se passar do que o convidado deve no grupo, a diferença vira crédito pra ele.")).toBeVisible();
+    fireEvent.change(amount, { target: { value: "45,01" } });
+    fireEvent.click(within(sheet).getByRole("button", { name: /^Registrar/ }));
+
+    await waitFor(() => expect(mutations.recordSettlement).toHaveBeenCalledExactlyOnceWith({
+      groupId: "g1",
+      operationId: expect.any(String),
+      from: { kind: "guest", id: "guest-1" },
+      toUserId: me.id,
+      amountCents: 4501,
+      allowOverpay: true,
+    }));
+  });
+
+  it("displays the frozen balance of a former guest as a static row", () => {
+    seedStore([
+      snapshot({
+        balances: [
+          { kind: "guest", participantId: "guest-1", netCents: -4000 },
+          { kind: "user", participantId: me.id, netCents: 4000 },
+        ],
+        formerGuests: [{ id: "guest-1", displayName: "Bruno Convidado", expenseId: "e1" }],
+      }),
+    ]);
+    render(<DashboardContent />);
+    expect(screen.getByText("Bruno Convidado")).toBeVisible();
+    expect(screen.getByText("Saldo congelado")).toBeVisible();
+    expect(screen.queryByRole("button", { name: /Bruno Convidado/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Recebi do convidado" })).not.toBeInTheDocument();
   });
 
   it("keeps a former member's debt row free of pay and collect actions", () => {
@@ -674,6 +870,7 @@ describe("DashboardContent", () => {
           { kind: "user", participantId: carol.id, netCents: 5000 },
         ],
         formerMembers: [carol],
+        formerGuests: [],
       }),
     ]);
     render(<DashboardContent />);

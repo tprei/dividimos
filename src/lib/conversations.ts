@@ -1,6 +1,7 @@
+import { chatMessageText } from "@/lib/chat-copy";
 import { debtRowsForGroup } from "@/lib/ledger/debt-rows";
 import { groupArchiveAction, type GroupArchiveAction } from "@/lib/group-lifecycle";
-import type { GroupSnapshot, MemberStatus, UserProfile } from "@/types/ledger";
+import type { ChatLastMessage, GroupSnapshot, MemberStatus, UserProfile } from "@/types/ledger";
 
 export type BalanceFilter = "all" | "owes" | "owed" | "none";
 
@@ -17,7 +18,8 @@ export interface ConversationRowData {
   speaker: UserProfile | null;
   lastMessageAt: string | null;
   unreadCount: number;
-  netCents: number;
+  /** Null while the group's money is not ready; never a guessed zero. */
+  netCents: number | null;
   statusLine: string | null;
   archiveAction: GroupArchiveAction | null;
 }
@@ -31,6 +33,10 @@ function dmInviteStatusLine(
   return null;
 }
 
+function conversationListPreview(lastMessage: ChatLastMessage | null, empty: string | null): string | null {
+  return lastMessage === null ? empty : chatMessageText(lastMessage);
+}
+
 function netCentsForGroup(snapshot: GroupSnapshot, meId: string): number {
   return debtRowsForGroup(snapshot, meId).reduce(
     (sum, row) => sum + (row.direction === "owed" ? row.amountCents : -row.amountCents),
@@ -41,8 +47,9 @@ function netCentsForGroup(snapshot: GroupSnapshot, meId: string): number {
 export function conversationRow(
   snapshot: GroupSnapshot,
   meId: string,
+  moneyReady: boolean,
 ): ConversationRowData | null {
-  const netCents = netCentsForGroup(snapshot, meId);
+  const netCents = moneyReady ? netCentsForGroup(snapshot, meId) : null;
   const isDm = snapshot.group.kind === "dm";
 
   if (isDm) {
@@ -63,8 +70,11 @@ export function conversationRow(
       avatarName: profile.name,
       avatarUrl: profile.avatarUrl,
       avatarIsBot: profile.isBot,
-      href: `/app/conversations/${profile.id}`,
-      preview: lastMessage?.erased ? "Mensagem apagada" : lastMessage?.content ?? null,
+      href:
+        snapshot.dmState === "declined"
+          ? `/app/conversations/${profile.id}?groupId=${snapshot.group.id}`
+          : `/app/conversations/${profile.id}`,
+      preview: conversationListPreview(lastMessage, null),
       previewIsMine: lastMessage?.senderId === meId,
       speaker: lastMessage?.sender ?? null,
       lastMessageAt: lastMessage?.createdAt ?? null,
@@ -87,7 +97,7 @@ export function conversationRow(
     avatarUrl: null,
     avatarIsBot: false,
     href: `/app/groups/${snapshot.group.id}/chat`,
-    preview: lastMessage?.erased ? "Mensagem apagada" : lastMessage?.content ?? "Sem mensagens",
+    preview: conversationListPreview(lastMessage, "Sem mensagens"),
     previewIsMine: lastMessage?.senderId === meId,
     speaker: lastMessage?.sender ?? null,
     lastMessageAt: lastMessage?.createdAt ?? null,
@@ -98,11 +108,12 @@ export function conversationRow(
   };
 }
 
-export function matchesFilter(filter: BalanceFilter, netCents: number): boolean {
+export function matchesFilter(filter: BalanceFilter, netCents: number | null): boolean {
+  if (filter === "all") return true;
+  if (netCents === null) return false;
   if (filter === "owes") return netCents < 0;
   if (filter === "owed") return netCents > 0;
-  if (filter === "none") return netCents === 0;
-  return true;
+  return netCents === 0;
 }
 
 export function matchesQuery(query: string, row: ConversationRowData): boolean {

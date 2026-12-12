@@ -15,8 +15,8 @@ const { toCanvas } = vi.hoisted(() => ({
 vi.mock("qrcode", () => ({ default: { toCanvas } }));
 
 const participants = [
-  { id: "person-1", ordinal: 0, displayName: "Bia", avatarUrl: null, isGuest: true, removed: false },
-  { id: "person-2", ordinal: 1, displayName: "Caio", avatarUrl: null, isGuest: true, removed: false },
+  { id: "person-1", ordinal: 0, displayName: "Bia", avatarUrl: null, isGuest: true, removed: false, erased: false },
+  { id: "person-2", ordinal: 1, displayName: "Caio", avatarUrl: null, isGuest: true, removed: false, erased: false },
 ];
 
 const shareProps = {

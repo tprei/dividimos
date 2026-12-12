@@ -6,7 +6,7 @@ import type { Me, UserProfile } from "@/types/ledger";
 import type { Guest } from "@/stores/bill-store";
 import { useBillStore } from "@/stores/bill-store";
 import { useAppStore } from "@/stores/app-store";
-import { meToLegacyUser } from "@/hooks/use-auth";
+import { meToUser } from "@/hooks/use-auth";
 
 export interface ScanDraftContext {
   groupId: string | null;
@@ -20,8 +20,6 @@ export function profileToUser(profile: UserProfile): User {
     email: "",
     handle: profile.handle,
     name: profile.name,
-    pixKeyType: "email",
-    pixKeyHint: "",
     avatarUrl: profile.avatarUrl ?? undefined,
     onboarded: true,
     createdAt: "",
@@ -53,7 +51,7 @@ export function useScanDraftContext({
           return {
             ...prev,
             groupId: null,
-            participants: me ? [meToLegacyUser(me)] : [],
+            participants: me ? [meToUser(me)] : [],
           };
         }
         const snapshot = useAppStore.getState().groups[groupId];
@@ -63,7 +61,7 @@ export function useScanDraftContext({
         return {
           ...prev,
           groupId,
-          participants: me ? [meToLegacyUser(me), ...members] : members,
+          participants: me ? [meToUser(me), ...members] : members,
         };
       });
     },

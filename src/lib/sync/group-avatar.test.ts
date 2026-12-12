@@ -1,86 +1,128 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { GROUP_PHOTO_MAX_BYTES } from "@/lib/e2ee/group-profile";
+import { LedgerError } from "./errors";
 import { updateGroupAvatar } from "./group-avatar";
-import { refreshGroup } from "./refresh";
 
-const state = vi.hoisted(() => ({ generation: 0 }));
-const mocks = vi.hoisted(() => ({
-  compressImage: vi.fn(),
-  fetch: vi.fn(),
-  refreshGroup: vi.fn(),
-}));
-const MockImagePolicyError = vi.hoisted(() => class extends Error {});
+const mocks = vi.hoisted(() => {
+  class MockImagePolicyError extends Error {}
+  return {
+    ImagePolicyError: MockImagePolicyError,
+    compressImage: vi.fn(),
+    generation: { value: 1 },
+    groupProfileAtCurrentEpoch: vi.fn(),
+    refreshGroup: vi.fn(),
+    setGroupProfile: vi.fn(),
+  };
+});
 
 vi.mock("@/lib/image-utils", () => ({
   compressImage: mocks.compressImage,
-  ImagePolicyError: MockImagePolicyError,
+  ImagePolicyError: mocks.ImagePolicyError,
 }));
-vi.mock("./client", () => ({ getAuthGeneration: () => state.generation }));
+vi.mock("./client", () => ({ getAuthGeneration: () => mocks.generation.value }));
+vi.mock("./keyring-rotation", () => ({
+  withCurrentEpoch: async <T>(_groupId: string, write: () => Promise<T>) => write(),
+}));
 vi.mock("./refresh", () => ({ refreshGroup: mocks.refreshGroup }));
+vi.mock("./sealed-group-profile", () => ({
+  groupProfileAtCurrentEpoch: mocks.groupProfileAtCurrentEpoch,
+  setGroupProfile: mocks.setGroupProfile,
+}));
 
-function response(status: number, body?: unknown): Response {
-  return new Response(body === undefined ? null : JSON.stringify(body), {
-    status,
-    headers: body === undefined ? undefined : { "content-type": "application/json" },
-  });
+const current = {
+  wire: { epoch: 1, revision: 3, ct: "\\x0102" },
+  value: { v: 1, name: "Viagem", avatar: { kind: "initials" } },
+};
+
+function photoFile(): File {
+  return new File([new Uint8Array([0xff, 0xd8, 0xff])], "foto.jpg", { type: "image/jpeg" });
 }
 
+function compressed(bytes: Uint8Array) {
+  return { arrayBuffer: async () => bytes.buffer };
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.generation.value = 1;
+  mocks.groupProfileAtCurrentEpoch.mockResolvedValue(current);
+  mocks.setGroupProfile.mockResolvedValue(undefined);
+  mocks.refreshGroup.mockResolvedValue(undefined);
+});
+
 describe("updateGroupAvatar", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    state.generation = 0;
-    mocks.compressImage.mockResolvedValue(new File(["jpeg"], "avatar.jpg", { type: "image/jpeg" }));
-    mocks.fetch.mockResolvedValue(response(204));
-    mocks.refreshGroup.mockResolvedValue(undefined);
-    vi.stubGlobal("fetch", mocks.fetch);
-  });
+  it("writes an emoji avatar at the next revision and refreshes the group", async () => {
+    await updateGroupAvatar("g-1", { kind: "emoji", emoji: "🏠" });
 
-  it("sends the selected emoji and refreshes once after acknowledgement", async () => {
-    await updateGroupAvatar("g1", { kind: "emoji", emoji: "🍕" });
-
-    expect(mocks.fetch).toHaveBeenCalledWith("/api/groups/g1/avatar", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ kind: "emoji", emoji: "🍕" }),
+    expect(mocks.setGroupProfile).toHaveBeenCalledWith({
+      groupId: "g-1",
+      expectedRevision: 3,
+      value: { v: 1, name: "Viagem", avatar: { kind: "emoji", emoji: "🏠" } },
+      photo: null,
     });
-    expect(refreshGroup).toHaveBeenCalledTimes(1);
-    expect(refreshGroup).toHaveBeenCalledWith("g1");
+    expect(mocks.refreshGroup).toHaveBeenCalledWith("g-1");
   });
 
-  it.each([
-    [401, "unauthenticated", "unauthenticated"],
-    [403, "not_a_member", "not_a_member"],
-    [400, "invalid_operation", "invalid_argument"],
-    [413, "image_too_large", "invalid_argument"],
-    [415, "invalid_image", "invalid_argument"],
-    [500, "backend_down", "network"],
-  ] as const)("maps %s/%s without refreshing", async (status, code, expected) => {
-    mocks.fetch.mockResolvedValue(response(status, { error: code }));
+  it("compresses a photo and writes it under a fresh photo id", async () => {
+    mocks.compressImage.mockResolvedValue(compressed(new Uint8Array([0xff, 0xd8, 0xff, 1])));
 
-    await expect(updateGroupAvatar("g1", { kind: "initials" })).rejects.toMatchObject({
-      code: expected,
+    await updateGroupAvatar("g-1", { kind: "photo", file: photoFile() });
+
+    const call = mocks.setGroupProfile.mock.calls[0][0];
+    expect(call.value.avatar).toEqual({ kind: "photo", photoId: call.photo.photoId });
+    expect(call.photo).toEqual({
+      photoId: expect.any(String),
+      jpeg: new Uint8Array([0xff, 0xd8, 0xff, 1]),
     });
-    expect(refreshGroup).not.toHaveBeenCalled();
   });
 
-  it("reconciles an unknown setter outcome before reporting a network error", async () => {
-    mocks.fetch.mockResolvedValue(response(503, { error: "avatar_update_unknown" }));
+  it("refuses a photo that stays above the group limit after compression", async () => {
+    mocks.compressImage.mockResolvedValue(compressed(new Uint8Array(GROUP_PHOTO_MAX_BYTES + 1)));
 
-    await expect(updateGroupAvatar("g1", { kind: "initials" })).rejects.toMatchObject({
-      code: "network",
-      message: "Não foi possível confirmar a alteração. Atualize o grupo antes de tentar de novo.",
+    await expect(updateGroupAvatar("g-1", { kind: "photo", file: photoFile() })).rejects.toMatchObject({
+      code: "invalid_argument",
+      message: "A foto ficou grande demais depois de comprimir. Escolha uma imagem menor.",
     });
-    expect(refreshGroup).toHaveBeenCalledTimes(1);
-    expect(refreshGroup).toHaveBeenCalledWith("g1");
+    expect(mocks.compressImage).toHaveBeenCalledTimes(3);
+    expect(mocks.setGroupProfile).not.toHaveBeenCalled();
   });
 
-  it("does not publish a response after the auth generation changes", async () => {
-    const pending = Promise.withResolvers<Response>();
-    mocks.fetch.mockReturnValue(pending.promise);
-    const update = updateGroupAvatar("g1", { kind: "initials" });
-    state.generation = 1;
-    pending.resolve(response(204));
+  it("maps an image policy failure to the photo copy", async () => {
+    mocks.compressImage.mockRejectedValue(new mocks.ImagePolicyError("too large"));
 
-    await expect(update).rejects.toMatchObject({ code: "unauthenticated" });
-    expect(refreshGroup).not.toHaveBeenCalled();
+    await expect(updateGroupAvatar("g-1", { kind: "photo", file: photoFile() })).rejects.toMatchObject({
+      code: "invalid_argument",
+      message: "A foto é grande demais. Escolha uma menor.",
+    });
+  });
+
+  it("maps any other preparation failure to the generic photo copy", async () => {
+    mocks.compressImage.mockRejectedValue(new Error("decode failed"));
+
+    await expect(updateGroupAvatar("g-1", { kind: "photo", file: photoFile() })).rejects.toMatchObject({
+      code: "invalid_argument",
+      message: "Não deu para preparar essa foto. Tente outra.",
+    });
+  });
+
+  it("refuses avatar changes for direct conversations", async () => {
+    mocks.groupProfileAtCurrentEpoch.mockRejectedValue(new LedgerError("invalid_operation"));
+
+    await expect(updateGroupAvatar("g-1", { kind: "initials" })).rejects.toMatchObject({
+      code: "invalid_argument",
+      message: "Não dá para definir avatar de uma conversa direta.",
+    });
+    expect(mocks.setGroupProfile).not.toHaveBeenCalled();
+  });
+
+  it("does not refresh when the session changed while the write was in flight", async () => {
+    mocks.setGroupProfile.mockImplementation(async () => {
+      mocks.generation.value = 2;
+    });
+
+    await expect(updateGroupAvatar("g-1", { kind: "initials" })).rejects.toMatchObject({
+      code: "unauthenticated",
+    });
+    expect(mocks.refreshGroup).not.toHaveBeenCalled();
   });
 });

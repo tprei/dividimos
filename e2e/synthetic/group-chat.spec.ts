@@ -38,7 +38,7 @@ test.describe("Group chat", () => {
           .from("chat_messages")
           .select("id")
           .eq("group_id", group.id)
-          .eq("content", testMessage);
+          .eq("sender_id", alice.id);
         return data?.length ?? 0;
       }, { timeout: 10000 })
       .toBe(1);

@@ -1,0 +1,311 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { importAeadKey } from "@/lib/e2ee/aead";
+import type { SealedGroupLedgerMetadata } from "@/lib/ledger/decode-group-overview";
+import { encodeMoneyV1 } from "@/lib/ledger/facts/codec";
+import { foldGroupLedger } from "@/lib/ledger/facts/fold";
+import type { ContentV1, DecryptedExpenseVersion, DecryptedFact, MoneyV1 } from "@/lib/ledger/facts/types";
+import { expenseReadKey, settlementReadKey, useAppStore } from "@/stores/app-store";
+import type { OpenedGroupMetadata } from "@/stores/app-store-merge";
+import type { Me, Settlement } from "@/types/ledger";
+import { rpc } from "./client";
+import { LedgerError } from "./errors";
+import { currentEpochKey } from "./keyring";
+import { FOLD_VERSION, loadContents, type CachedGroupLedger } from "./ledger-cache";
+import type * as LedgerCache from "./ledger-cache";
+import { loadMoreLedgerExpenses, loadMyLedgerExpenses, refreshLedgerExpense } from "./ledger-expense-read";
+import { loadContentVersions, loadExpenseHistory, syncGroupLedger } from "./ledger-read";
+import { refreshLedgerSettlement } from "./ledger-settlement-read";
+import { refreshLedgerSharedSpending } from "./ledger-shared-spending";
+import { invalidateReadAttempts } from "./read-attempt";
+import { openGroupProfileWire } from "./sealed-group-profile";
+import type * as SealedGroupProfile from "./sealed-group-profile";
+
+vi.mock("./client", () => ({ rpc: vi.fn(), getAuthGeneration: () => 1, onAuthGenerationChange: vi.fn() }));
+vi.mock("./keyring", () => ({ currentEpochKey: vi.fn(), requestKeyringSync: vi.fn() }));
+vi.mock("./ledger-read", () => ({ syncGroupLedger: vi.fn(), loadContentVersions: vi.fn(), loadExpenseHistory: vi.fn() }));
+vi.mock("./ledger-cache", async (importOriginal) => ({
+  ...(await importOriginal<typeof LedgerCache>()),
+  loadContents: vi.fn(),
+  deleteGroupLedger: vi.fn(),
+}));
+vi.mock("./sealed-group-profile", async (importOriginal) => ({
+  ...(await importOriginal<typeof SealedGroupProfile>()),
+  openGroupProfileWire: vi.fn(),
+}));
+
+const at = (minute: number): string => `2026-11-02T10:${String(minute).padStart(2, "0")}:00.000Z`;
+const uid = (prefix: string, n: number): string => `${prefix}-0000-4000-8000-${String(n).padStart(12, "0")}`;
+const [ME, PEER, OTHER] = [1, 2, 3].map((n) => uid("00000000", n));
+const [G1, G2] = [1, 2].map((n) => uid("20000000", n));
+const expenseId = (n: number): string => uid("30000000", n);
+const [S1, S2] = [1, 2].map((n) => uid("40000000", n));
+
+const me: Me = {
+  id: ME, handle: "ana", name: "Ana", avatarUrl: null, isBot: false, email: "ana@example.com",
+  onboarded: true, notificationPreferences: {},
+};
+
+let seq = 0;
+let wire: Record<string, unknown> = {};
+
+function metadata(groupId: string): OpenedGroupMetadata {
+  const profile = (id: string) => ({ id, handle: id.slice(-4), name: id.slice(-4), avatarUrl: null, isBot: false });
+  return {
+    group: { id: groupId, kind: "group", name: "Viagem", creatorId: ME, dmUserA: null, dmUserB: null, ledgerVersion: 9, createdAt: at(0) },
+    dmCounterparty: null,
+    dmState: "normal",
+    members: [ME, PEER, OTHER].map((userId) => ({
+      groupId, userId, status: "accepted" as const, invitedBy: null, acceptedAt: at(0), user: profile(userId),
+    })),
+    lastEventId: 3, unreadCount: 0, lastMessage: null, lastActivityAt: at(0), archivedAt: null,
+    financialHistorySharedAt: null, formerMembers: [], overview: { avatar: { kind: "initials" } },
+  };
+}
+
+function sealedMetadata(groupId: string): SealedGroupLedgerMetadata {
+  const profile = (id: string) => ({ id, handle: id.slice(-4), name: id.slice(-4), avatarUrl: null, isBot: false });
+  return {
+    group: { id: groupId, kind: "group", creatorId: ME, dmUserA: null, dmUserB: null, ledgerVersion: 9, createdAt: at(0) },
+    profile: { epoch: 1, revision: 1, ct: "\\x0102" },
+    dmCounterparty: null,
+    dmState: "normal",
+    members: [ME, PEER, OTHER].map((userId) => ({
+      groupId, userId, status: "accepted" as const, invitedBy: null, acceptedAt: at(0), user: profile(userId),
+    })),
+    lastEventId: 3, unreadCount: 0, lastMessage: null, lastActivityAt: at(0), archivedAt: null,
+    financialHistorySharedAt: null, formerMembers: [],
+  };
+}
+
+function money(payerId: string, shares: [string, number][]): MoneyV1 {
+  const totalCents = shares.reduce((sum, [, cents]) => sum + cents, 0);
+  return {
+    v: 1, expenseType: "single_amount", totalCents, participants: shares.map(([userId]) => ({ kind: "user", userId })),
+    shares: shares.map(([, cents]) => cents),
+    payers: [{ participantIndex: shares.findIndex(([userId]) => userId === payerId), amountCents: totalCents }],
+    assignmentRoomId: null,
+  };
+}
+
+function version(input: { groupId: string; expenseId: string; versionNo: number; money: MoneyV1; minute: number }): DecryptedExpenseVersion {
+  seq += 1;
+  return {
+    kind: "expense_version", seq, groupId: input.groupId, expenseId: input.expenseId, versionNo: input.versionNo,
+    authorId: ME, authorGeneration: 1, epoch: 1, schemaVersion: 1, lifecycle: "active",
+    participantUserIds: input.money.participants.flatMap((p) => (p.kind === "user" ? [p.userId] : [])).sort(),
+    guestIds: input.money.participants.flatMap((p) => (p.kind === "guest" ? [p.guestId] : [])).sort(),
+    money: input.money, moneyJson: encodeMoneyV1(input.money), signatureValid: true, createdAt: at(input.minute),
+  };
+}
+
+function members(groupId: string): DecryptedFact[] {
+  return [ME, PEER, OTHER].map((userId) => {
+    seq += 1;
+    return { kind: "membership", seq, groupId, userId, change: "accepted", createdAt: at(0) };
+  });
+}
+
+function ledgerOf(groupId: string, facts: DecryptedFact[], blockedAtSeq: number | null = null): CachedGroupLedger {
+  const state = foldGroupLedger(groupId, facts);
+  return { foldVersion: FOLD_VERSION, groupId, lastSeq: state.lastSeq, state, blockedAtSeq };
+}
+
+function content(title: string): ContentV1 {
+  return {
+    v: 1, title, merchantName: null, occurredOn: "2026-11-01", serviceFeeBasisPoints: 0, fixedFeeCents: 0,
+    items: [], itemAssignments: null, splitMethod: "equal",
+  };
+}
+
+const pair = money(ME, [[ME, 500], [PEER, 500]]);
+const doubled = money(ME, [[ME, 1000], [PEER, 1000]]);
+
+beforeEach(async () => {
+  vi.clearAllMocks();
+  seq = 0;
+  invalidateReadAttempts();
+  useAppStore.getState().reset();
+  useAppStore.setState({ me });
+  vi.mocked(openGroupProfileWire).mockResolvedValue({ v: 1, name: "Viagem", avatar: { kind: "initials" } });
+  vi.mocked(currentEpochKey).mockResolvedValue({ epoch: 1, key: await importAeadKey(new Uint8Array(32)) });
+  vi.mocked(loadContents).mockResolvedValue(new Map());
+  vi.mocked(loadContentVersions).mockImplementation(async (groupId, refs) =>
+    refs.map(({ expenseId: id, versionNo }) => ({ groupId, expenseId: id, versionNo, content: content(`Conta ${id.slice(-2)}`) })));
+  wire = {};
+  vi.mocked(rpc).mockImplementation(async (name: unknown, args: unknown, decode: (raw: unknown) => {
+    ok: boolean; value?: unknown;
+  }) => {
+    const raw = name === "get_group_ledger_metadata" && typeof args === "object" && args !== null && "p_group_id" in args
+      ? sealedMetadata(String(args.p_group_id))
+      : wire[String(name)];
+    const parsed = decode(raw);
+    if (!parsed.ok) throw new LedgerError("invalid_wire");
+    return parsed.value;
+  });
+});
+
+describe("refreshLedgerExpense", () => {
+  const E1 = expenseId(1);
+  function edited(blockedAtSeq: number | null = null): CachedGroupLedger {
+    return ledgerOf(G1, [
+      ...members(G1),
+      version({ groupId: G1, expenseId: E1, versionNo: 1, money: pair, minute: 1 }),
+      version({ groupId: G1, expenseId: E1, versionNo: 2, money: doubled, minute: 2 }),
+    ], blockedAtSeq);
+  }
+
+  it("projects the detail from the locator, the fold and only the history rows that verified", async () => {
+    const ledger = edited();
+    const [first, second] = [...ledger.state.expenses.get(E1)?.versions ?? []];
+    wire.get_ledger_expense_context = { groupId: G1, assignmentRoom: null, claimLinks: [] };
+    vi.mocked(syncGroupLedger).mockResolvedValue(ledger);
+    vi.mocked(loadExpenseHistory).mockResolvedValue({
+      versions: [
+        { ...version({ groupId: G1, expenseId: E1, versionNo: 1, money: pair, minute: 1 }), seq: first.seq, money: null, signatureValid: false },
+        { ...version({ groupId: G1, expenseId: E1, versionNo: 2, money: doubled, minute: 2 }), seq: second.seq },
+      ],
+      contents: new Map([[1, content("Almoço")], [2, content("Almoço e café")]]),
+      contentHashes: new Map(),
+      chainValid: false,
+    });
+    await refreshLedgerExpense(E1);
+
+    const detail = useAppStore.getState().expenseDetails[E1];
+    expect(detail?.versions.map(({ versionNo, title }) => ({ versionNo, title }))).toEqual([{ versionNo: 2, title: "Almoço e café" }]);
+    expect(detail?.expense).toMatchObject({ groupId: G1, creatorId: ME, createdAt: at(1), currentVersionNo: 2 });
+    expect(detail?.participants.map(({ user, shareCents }) => ({ id: user?.id, shareCents }))).toEqual([
+      { id: ME, shareCents: 1000 }, { id: PEER, shareCents: 1000 },
+    ]);
+    expect(useAppStore.getState().expenseHealth[E1]).toMatchObject({ chainValid: false, lastRecordedVersionNo: 2 });
+    expect(useAppStore.getState().expenses[E1]).toMatchObject({ title: "Almoço e café", versionNo: 2 });
+  });
+
+  it("refuses a malformed locator and a locked group without publishing", async () => {
+    wire.get_ledger_expense_context = { groupId: G1, assignmentRoom: null };
+    await expect(refreshLedgerExpense(E1)).rejects.toMatchObject({ code: "invalid_wire" });
+
+    wire.get_ledger_expense_context = { groupId: G1, assignmentRoom: null, claimLinks: [] };
+    vi.mocked(syncGroupLedger).mockResolvedValue(edited(4));
+    vi.mocked(loadExpenseHistory).mockResolvedValue({ versions: [], contents: new Map(), contentHashes: new Map(), chainValid: true });
+    await expect(refreshLedgerExpense(E1)).rejects.toMatchObject({ code: "group_locked" });
+    expect(useAppStore.getState().reads[expenseReadKey(E1)]).toEqual({ status: "error", code: "group_locked" });
+    expect(useAppStore.getState().expenseDetails[E1]).toBeUndefined();
+  });
+});
+
+describe("refreshLedgerSettlement", () => {
+  function settled(blockedAtSeq: number | null = null): CachedGroupLedger {
+    const facts: DecryptedFact[] = [...members(G1), version({ groupId: G1, expenseId: expenseId(1), versionNo: 1, money: pair, minute: 1 })];
+    for (const [settlementId, cents] of [[S1, 200], [S2, 100]] as const) {
+      seq += 1;
+      facts.push({
+        kind: "settlement", seq, groupId: G1, settlementId, operationId: settlementId, fromKind: "user", fromId: PEER,
+        toUserId: ME, authorId: PEER, authorGeneration: 1, epoch: 1, schemaVersion: 1,
+        allowOverpay: false,
+        money: { v: 1, amountCents: cents, allowOverpay: false }, signatureValid: true, createdAt: at(seq),
+      });
+    }
+    seq += 1;
+    facts.push({ kind: "settlement_void", seq, groupId: G1, settlementId: S2, authorId: ME, authorGeneration: 1, signatureValid: true, createdAt: at(20) });
+    return ledgerOf(G1, facts, blockedAtSeq);
+  }
+
+  it("reads a voided payment from the fold and locates the group only when it is unknown", async () => {
+    vi.mocked(syncGroupLedger).mockResolvedValue(settled());
+    await refreshLedgerSettlement(S2, G1);
+    expect(rpc).not.toHaveBeenCalled();
+    expect(useAppStore.getState().settlementDetails[S2]).toMatchObject({
+      status: "voided", amountCents: 100, voidedBy: ME, voidedAt: at(20), createdBy: PEER,
+    });
+
+    wire.get_ledger_settlement_group = { groupId: G1 };
+    await refreshLedgerSettlement(S1);
+    expect(rpc).toHaveBeenCalledWith("get_ledger_settlement_group", { p_settlement_id: S1 }, expect.any(Function));
+    expect(useAppStore.getState().settlementDetails[S1]).toMatchObject({ status: "confirmed", amountCents: 200 });
+  });
+
+  it("evicts a payment the fold does not hold and keeps it while the group is locked", async () => {
+    const cached: Settlement = {
+      id: S1, operationId: S1, groupId: G1, fromKind: "user", fromId: PEER, toUserId: ME, amountCents: 200, status: "confirmed",
+      createdBy: PEER, createdAt: at(1), confirmedAt: at(1), voidedAt: null, voidedBy: null,
+    };
+    useAppStore.getState().applySettlementDetail(cached);
+    vi.mocked(syncGroupLedger).mockResolvedValue(settled(5));
+    await expect(refreshLedgerSettlement(S1, G1)).rejects.toMatchObject({ code: "group_locked" });
+    expect(useAppStore.getState().settlementDetails[S1]).toEqual(cached);
+
+    vi.mocked(syncGroupLedger).mockResolvedValue(ledgerOf(G1, members(G1)));
+    await expect(refreshLedgerSettlement(S1, G1)).rejects.toMatchObject({ code: "settlement_not_found" });
+    expect(useAppStore.getState().settlementDetails[S1]).toBeUndefined();
+    expect(useAppStore.getState().reads[settlementReadKey(S1)]).toEqual({ status: "error", code: "settlement_not_found" });
+  });
+});
+
+describe("shared spending and bill pages", () => {
+  function accepted(groupIds: string[]): void {
+    useAppStore.getState().applyLedgerMetadata(groupIds.map(metadata));
+  }
+
+  it("sums shared spending over every accepted group and publishes nothing while one is locked", async () => {
+    accepted([G1, G2]);
+    const ledgers = {
+      [G1]: ledgerOf(G1, [...members(G1), version({ groupId: G1, expenseId: expenseId(1), versionNo: 1, money: pair, minute: 1 })]),
+      [G2]: ledgerOf(G2, [
+        ...members(G2),
+        version({ groupId: G2, expenseId: expenseId(2), versionNo: 1, money: doubled, minute: 2 }),
+        version({ groupId: G2, expenseId: expenseId(3), versionNo: 1, money: money(ME, [[ME, 300], [OTHER, 300]]), minute: 3 }),
+      ]),
+    };
+    vi.mocked(syncGroupLedger).mockImplementation(async (id: string) => ledgers[id]);
+    await refreshLedgerSharedSpending(PEER);
+    expect(useAppStore.getState().sharedSpending[PEER]).toEqual({
+      expenseCount: 2, totalCents: 3000, myShareCents: 1500, theirShareCents: 1500,
+    });
+    await expect(refreshLedgerSharedSpending(ME)).rejects.toMatchObject({ code: "invalid_argument" });
+
+    ledgers[G2] = { ...ledgers[G2], blockedAtSeq: 4 };
+    await expect(refreshLedgerSharedSpending(OTHER)).rejects.toMatchObject({ code: "group_locked" });
+    expect(useAppStore.getState().sharedSpending[OTHER]).toBeUndefined();
+  });
+
+  it("pages a group below its list cursor with one content request and a total over the fold", async () => {
+    accepted([G1]);
+    const facts: DecryptedFact[] = [...members(G1)];
+    for (let n = 1; n <= 22; n++) facts.push(version({ groupId: G1, expenseId: expenseId(n), versionNo: 1, money: pair, minute: n }));
+    vi.mocked(syncGroupLedger).mockResolvedValue(ledgerOf(G1, facts));
+    useAppStore.setState({
+      expenseLists: { [G1]: { ids: [], cursor: { createdAt: at(3), id: expenseId(3) }, complete: false, total: null } },
+    });
+    await loadMoreLedgerExpenses(G1);
+
+    expect(loadContentVersions).toHaveBeenCalledTimes(1);
+    expect(loadContentVersions).toHaveBeenCalledWith(G1, [{ expenseId: expenseId(2), versionNo: 1 }, { expenseId: expenseId(1), versionNo: 1 }]);
+    expect(useAppStore.getState().expenseLists[G1]).toMatchObject({
+      ids: [expenseId(2), expenseId(1)], cursor: null, complete: true, total: 22,
+    });
+    expect(useAppStore.getState().expenses[expenseId(2)]?.title).toBe("Conta 02");
+    expect(useAppStore.getState().expenseHealth[expenseId(1)]).toMatchObject({ contentInconsistent: false });
+  });
+
+  it("lists the viewer's own bills across groups newest first and refuses a locked group", async () => {
+    accepted([G1, G2]);
+    const strangers = money(PEER, [[PEER, 400], [OTHER, 400]]);
+    const ledgers = {
+      [G1]: ledgerOf(G1, [...members(G1), version({ groupId: G1, expenseId: expenseId(1), versionNo: 1, money: pair, minute: 1 })]),
+      [G2]: ledgerOf(G2, [
+        ...members(G2),
+        version({ groupId: G2, expenseId: expenseId(2), versionNo: 1, money: doubled, minute: 2 }),
+        { ...version({ groupId: G2, expenseId: expenseId(3), versionNo: 1, money: strangers, minute: 3 }), authorId: PEER },
+      ]),
+    };
+    vi.mocked(syncGroupLedger).mockImplementation(async (id: string) => ledgers[id]);
+    await loadMyLedgerExpenses();
+    expect(useAppStore.getState().myExpenses).toMatchObject({
+      ids: [expenseId(2), expenseId(1)], complete: true, total: 2, cursor: null,
+    });
+
+    ledgers[G1] = { ...ledgers[G1], blockedAtSeq: 4 };
+    await expect(loadMyLedgerExpenses()).rejects.toMatchObject({ code: "group_locked" });
+    expect(useAppStore.getState().myExpenses.ids).toEqual([expenseId(2), expenseId(1)]);
+  });
+});

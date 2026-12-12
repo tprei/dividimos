@@ -62,6 +62,7 @@ function makeSnapshot(
       createdAt: "2026-01-01T00:00:00Z",
     },
     dmCounterparty: kind === "dm" ? carol : null,
+    dmState: "normal",
     members: kind === "dm" ? [member(groupId, me), member(groupId, carol)] : [member(groupId, me), member(groupId, carol), member(groupId, dan)],
     balances: [],
     guests: [],
@@ -75,6 +76,7 @@ function makeSnapshot(
     pairwiseEdges: [],
     archivedAt: null,
     financialHistorySharedAt: null,
+    formerGuests: [],
     formerMembers: [],
     ...overrides,
   };
@@ -92,7 +94,7 @@ describe("conversationRow", () => {
       },
     });
 
-    const row = conversationRow(snapshot, me.id);
+    const row = conversationRow(snapshot, me.id, true);
 
     expect(row).toMatchObject({
       kind: "group",
@@ -124,12 +126,12 @@ describe("conversationRow", () => {
       },
     });
 
-    expect(conversationRow(ownSnapshot, me.id)).toMatchObject({
+    expect(conversationRow(ownSnapshot, me.id, true)).toMatchObject({
       preview: "Eu pago hoje",
       previewIsMine: true,
       speaker: me,
     });
-    expect(conversationRow(otherSnapshot, me.id)).toMatchObject({
+    expect(conversationRow(otherSnapshot, me.id, true)).toMatchObject({
       preview: "Pode deixar",
       previewIsMine: false,
       speaker: carol,
@@ -144,11 +146,22 @@ describe("conversationRow", () => {
       ],
     });
 
-    expect(conversationRow(snapshot, me.id)?.netCents).toBe(-1800);
+    expect(conversationRow(snapshot, me.id, true)?.netCents).toBe(-1800);
+  });
+
+  it("leaves the net balance unknown while the group's money is not ready", () => {
+    const snapshot = makeSnapshot("dm", {
+      balances: [
+        { kind: "user", participantId: me.id, netCents: -1800 },
+        { kind: "user", participantId: carol.id, netCents: 1800 },
+      ],
+    });
+
+    expect(conversationRow(snapshot, me.id, false)?.netCents).toBeNull();
   });
 
   it("includes a group without a last message", () => {
-    const row = conversationRow(makeSnapshot("group"), me.id);
+    const row = conversationRow(makeSnapshot("group"), me.id, true);
 
     expect(row).toMatchObject({ preview: "Sem mensagens", lastMessageAt: null });
   });
@@ -166,7 +179,7 @@ describe("conversationRow", () => {
       },
     });
 
-    expect(conversationRow(snapshot, me.id)).toBeNull();
+    expect(conversationRow(snapshot, me.id, true)).toBeNull();
   });
 
   it("sets avatarIsBot from the DM counterparty or false for groups", () => {
@@ -176,9 +189,9 @@ describe("conversationRow", () => {
       members: [member("dm-1", me), member("dm-1", botUser)],
     });
 
-    expect(conversationRow(groupSnapshot, me.id)?.avatarIsBot).toBe(false);
-    expect(conversationRow(dmSnapshot, me.id)?.avatarIsBot).toBe(false);
-    expect(conversationRow(botDmSnapshot, me.id)?.avatarIsBot).toBe(true);
+    expect(conversationRow(groupSnapshot, me.id, true)?.avatarIsBot).toBe(false);
+    expect(conversationRow(dmSnapshot, me.id, true)?.avatarIsBot).toBe(false);
+    expect(conversationRow(botDmSnapshot, me.id, true)?.avatarIsBot).toBe(true);
   });
 
   it("shows an erased last message as Mensagem apagada without leaking text", () => {
@@ -201,13 +214,51 @@ describe("conversationRow", () => {
       },
     });
 
-    expect(conversationRow(groupSnapshot, me.id)).toMatchObject({
+    expect(conversationRow(groupSnapshot, me.id, true)).toMatchObject({
       preview: "Mensagem apagada",
       speaker: carol,
     });
-    expect(conversationRow(dmSnapshot, me.id)).toMatchObject({
+    expect(conversationRow(dmSnapshot, me.id, true)).toMatchObject({
       preview: "Mensagem apagada",
       previewIsMine: true,
+    });
+  });
+
+  it("labels a locked or invalid last message without dropping its speaker, time or unread count", () => {
+    const locked = makeSnapshot("group", {
+      unreadCount: 2,
+      lastMessage: {
+        content: null,
+        erased: false,
+        status: "locked",
+        senderId: carol.id,
+        createdAt: "2026-01-01T10:00:00Z",
+        sender: carol,
+      },
+    });
+    const invalid = makeSnapshot("dm", {
+      unreadCount: 1,
+      lastMessage: {
+        content: null,
+        erased: false,
+        status: "invalid",
+        senderId: carol.id,
+        createdAt: "2026-01-01T11:00:00Z",
+        sender: carol,
+      },
+    });
+
+    expect(conversationRow(locked, me.id, true)).toMatchObject({
+      preview: "Mensagem protegida neste aparelho",
+      speaker: carol,
+      lastMessageAt: "2026-01-01T10:00:00Z",
+      unreadCount: 2,
+    });
+    expect(conversationRow(invalid, me.id, true)).toMatchObject({
+      preview: "Não foi possível verificar esta mensagem",
+      previewIsMine: false,
+      lastMessageAt: "2026-01-01T11:00:00Z",
+      unreadCount: 1,
     });
   });
 
@@ -225,12 +276,26 @@ describe("conversationRow", () => {
       },
     });
 
-    expect(conversationRow(snapshot, me.id)).toMatchObject({
+    expect(conversationRow(snapshot, me.id, true)).toMatchObject({
       kind: "dm",
       title: "Conta excluída",
       href: "/app/conversations/user-carol",
       statusLine: null,
       preview: "Mensagem apagada",
+    });
+  });
+
+  it("links a closed DM copy through its group id and keeps the active pair bare", () => {
+    const closed = makeSnapshot("dm", { dmState: "declined" });
+    const active = makeSnapshot("dm");
+
+    expect(conversationRow(closed, me.id, true)).toMatchObject({
+      kind: "dm",
+      href: `/app/conversations/${carol.id}?groupId=dm-1`,
+    });
+    expect(conversationRow(active, me.id, true)).toMatchObject({
+      kind: "dm",
+      href: `/app/conversations/${carol.id}`,
     });
   });
 });
@@ -244,6 +309,7 @@ describe("conversation filters", () => {
       ],
     }),
     me.id,
+    true,
   )!;
 
   it("matches all balance filters by net sign", () => {
@@ -252,6 +318,13 @@ describe("conversation filters", () => {
     expect(matchesFilter("owed", row.netCents)).toBe(false);
     expect(matchesFilter("none", row.netCents)).toBe(false);
     expect(matchesFilter("none", 0)).toBe(true);
+  });
+
+  it("keeps a row with unknown money only under the all filter", () => {
+    expect(matchesFilter("all", null)).toBe(true);
+    expect(matchesFilter("owes", null)).toBe(false);
+    expect(matchesFilter("owed", null)).toBe(false);
+    expect(matchesFilter("none", null)).toBe(false);
   });
 
   it("composes query and filter predicates", () => {

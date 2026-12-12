@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { RoomOpenedCard } from "./room-opened-card";
-import type { AssignmentRoomSummary } from "@/types/assignment-room";
+import type { AssignmentRoomStatus, LockedAssignmentRoomSummary, OpenedAssignmentRoomSummary } from "@/types/assignment-room";
 
 vi.mock("@/hooks/use-haptics", () => ({
   haptics: { tap: vi.fn(), impact: vi.fn(), success: vi.fn(), error: vi.fn(), selectionChanged: vi.fn() },
@@ -16,7 +16,7 @@ vi.mock("next/link", () => ({
 
 const viewerId = "me";
 
-function summary(overrides: Partial<AssignmentRoomSummary> = {}): AssignmentRoomSummary {
+function summary(overrides: Partial<OpenedAssignmentRoomSummary> = {}): OpenedAssignmentRoomSummary {
   return {
     id: "room-1",
     groupId: "g1",
@@ -31,6 +31,7 @@ function summary(overrides: Partial<AssignmentRoomSummary> = {}): AssignmentRoom
     ownedItemCount: 1,
     claimers: [{ participantId: "p1", userId: "host-1", name: "Ana Souza", avatarUrl: null }],
     expenseId: null,
+    locked: false,
     ...overrides,
   };
 }
@@ -145,5 +146,47 @@ describe("RoomOpenedCard", () => {
     expect(screen.queryByText(/com dono/)).not.toBeInTheDocument();
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
+  });
+
+  function lockedSummary(status: AssignmentRoomStatus): LockedAssignmentRoomSummary {
+    return {
+      id: "room-1",
+      groupId: "g1",
+      status,
+      revision: 3,
+      host: { id: "host-1", handle: "ana", name: "Ana Souza", avatarUrl: null, isBot: false },
+      createdAt: "2026-09-21T14:32:00Z",
+      itemCount: 3,
+      ownedItemCount: 1,
+      expenseId: null,
+      locked: true,
+    };
+  }
+
+  it.each([
+    ["open", "1 de 3 itens com dono"],
+    ["closed", "Em revisão"],
+    ["cancelled", "Cancelada"],
+  ] as const)("renders a protected %s room as a non-interactive update", (status, label) => {
+    renderCard({ summary: lockedSummary(status), joined: true, pending: true });
+
+    expect(screen.getByText("Divisão protegida neste aparelho")).toBeInTheDocument();
+    expect(screen.getByText("Criada por Ana Souza")).toBeInTheDocument();
+    expect(screen.getByText(label)).toBeInTheDocument();
+    expect(screen.queryByText("Bar do Zé")).not.toBeInTheDocument();
+    expect(screen.queryByRole("img")).not.toBeInTheDocument();
+    expect(screen.queryByText(/R\$/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("keeps the registered expense link independent of the protected room", () => {
+    renderCard({ summary: { ...lockedSummary("finalized"), expenseId: "exp-9" } });
+
+    expect(screen.getByText("Divisão protegida neste aparelho")).toBeInTheDocument();
+    expect(screen.getByText("Conta registrada")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Ver conta" })).toHaveAttribute("href", "/app/bill/exp-9");
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 });

@@ -88,13 +88,13 @@ describe("ConversationPayButton", () => {
 
     expect(mutations.recordSettlement).toHaveBeenCalledWith({
       groupId: "g-1",
-      fromUserId: "user-me",
+      from: { kind: "user", id: "user-me" },
       toUserId: "user-bob",
       amountCents: 1234,
     });
   });
 
-  it("records the collect settlement with the debtor as fromUserId and me as toUserId", async () => {
+  it("records the collect settlement with the debtor as from and me as toUserId", async () => {
     render(
       <ConversationPayButton
         groupId="g-1"
@@ -115,7 +115,7 @@ describe("ConversationPayButton", () => {
 
     expect(mutations.recordSettlement).toHaveBeenCalledWith({
       groupId: "g-1",
-      fromUserId: "user-bob",
+      from: { kind: "user", id: "user-bob" },
       toUserId: "user-me",
       amountCents: 1234,
     });

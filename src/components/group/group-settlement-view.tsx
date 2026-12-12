@@ -9,6 +9,7 @@ import {
   ConsolidatedBalanceCard,
   type SettlementPerson,
 } from "@/components/settlement/consolidated-balance-card";
+import { GuestSettlementSheet } from "@/components/settlement/guest-settlement-sheet";
 import { TransferRow } from "@/components/settlement/transfer-row";
 import { ModalLoadingSkeleton } from "@/components/shared/skeleton";
 import { SectionHeading } from "@/components/shared/section-heading";
@@ -27,7 +28,7 @@ import { formatBRL } from "@/lib/currency";
 import { displayNames } from "@/lib/people";
 import type { DebtEdge } from "@/types";
 import { recordSettlement } from "@/lib/sync/mutations";
-import { selectTransfers } from "@/stores/app-selectors";
+import { selectMoneyRead, selectTransfers } from "@/stores/app-selectors";
 import { useAppStore } from "@/stores/app-store";
 import type { GroupSnapshot, Transfer } from "@/types/ledger";
 
@@ -65,7 +66,9 @@ export function GroupSettlementView({
   meId,
 }: GroupSettlementViewProps) {
   const transfers = useAppStore((s) => selectTransfers(s, groupId));
+  const receiptReady = useAppStore((s) => selectMoneyRead(s, groupId) === "ready");
   const reducedMotion = useReducedMotion();
+  const [guestReceipt, setGuestReceipt] = useState<{ id: string; name: string; creditorId: string } | null>(null);
   const [pixTarget, setPixTarget] = useState<PixTarget | null>(null);
   const [selected, setSelected] = useState<{ from: string; to: string } | null>(
     null
@@ -104,13 +107,25 @@ export function GroupSettlementView({
         isPending: false,
         isDeparted: false,
       })),
+      ...snapshot.formerGuests.map((guest) => ({
+        id: guest.id,
+        name: guest.displayName,
+        handle: null,
+        avatarUrl: null,
+        isGuest: true,
+        isPending: false,
+        isDeparted: true,
+      })),
     ],
-    [snapshot.members, snapshot.formerMembers, snapshot.guests]
+    [snapshot.members, snapshot.formerMembers, snapshot.guests, snapshot.formerGuests]
   );
 
   const peopleById = useMemo(
     () => new Map(people.map((p) => [p.id, p])),
     [people]
+  );
+  const acceptedViewer = snapshot.members.some(
+    (member) => member.userId === meId && member.status === "accepted",
   );
   const labels = displayNames(people, { style: "short", viewerId: meId });
   const fullNames = displayNames(people, { style: "full" });
@@ -197,8 +212,10 @@ export function GroupSettlementView({
         recordSettlement({
           groupId,
           operationId,
-          fromUserId:
-            pixTarget.mode === "pay" ? meId : pixTarget.counterpartyId,
+          from: {
+            kind: "user",
+            id: pixTarget.mode === "pay" ? meId : pixTarget.counterpartyId,
+          },
           toUserId:
             pixTarget.mode === "pay" ? pixTarget.counterpartyId : meId,
           amountCents,
@@ -207,25 +224,26 @@ export function GroupSettlementView({
     />
   ) : null;
 
-  if (settled) {
-    return (
-      <div
-        role="status"
-        className="flex flex-col items-center py-12 text-center"
-      >
-        <div className="rounded-full bg-success/10 p-3">
-          <CheckCheck className="size-7 text-success-text" aria-hidden="true" />
-        </div>
-        <h2 className="mt-3 text-lg font-bold">Tudo acertado</h2>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Ninguém deve nada por aqui.
-        </p>
-        {pixModal}
-      </div>
-    );
-  }
+  const guestSheet = guestReceipt && (
+    <GuestSettlementSheet
+      groupId={groupId}
+      creditorId={guestReceipt.creditorId}
+      guest={guestReceipt}
+      onClose={() => setGuestReceipt((current) => current === guestReceipt ? null : current)}
+    />
+  );
 
-  return (
+  const balanceContent = settled ? (
+    <div role="status" className="flex flex-col items-center py-12 text-center">
+      <div className="rounded-full bg-success/10 p-3">
+        <CheckCheck className="size-7 text-success-text" aria-hidden="true" />
+      </div>
+      <h2 className="mt-3 text-lg font-bold">Tudo acertado</h2>
+      <p className="mt-1 text-sm text-muted-foreground">
+        Ninguém deve nada por aqui.
+      </p>
+    </div>
+  ) : (
     <div className="space-y-5">
       <section
         aria-label="Seu saldo"
@@ -304,6 +322,10 @@ export function GroupSettlementView({
                 selected !== null &&
                 selected.from === transfer.fromId &&
                 selected.to === transfer.toId;
+              const canReceiveGuest =
+                acceptedViewer && receiptReady && transfer.amountCents > 0 &&
+                transfer.fromKind === "guest" && from.isGuest && !from.isDeparted &&
+                !to.isGuest && transfer.toId === meId;
               return (
                 <TransferRow
                   key={`${transfer.fromId}-${transfer.toId}`}
@@ -314,6 +336,12 @@ export function GroupSettlementView({
                   toLabel={labels.get(to.id) ?? to.name}
                   meId={meId}
                   highlighted={highlighted}
+                  canReceiveGuest={canReceiveGuest}
+                  onReceiveGuest={() => setGuestReceipt({
+                    id: from.id,
+                    name: fullNames.get(from.id) ?? from.name,
+                    creditorId: meId,
+                  })}
                   onPay={() =>
                     setPixTarget({
                       counterpartyId: transfer.toId,
@@ -380,8 +408,13 @@ export function GroupSettlementView({
           </details>
         </div>
       </div>
-
-      {pixModal}
     </div>
+  );
+  return (
+    <>
+      {balanceContent}
+      {pixModal}
+      {guestSheet}
+    </>
   );
 }

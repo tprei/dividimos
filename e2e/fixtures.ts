@@ -1,6 +1,7 @@
 import { test as base, type BrowserContext, type Page } from "@playwright/test";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { SeedHelper, type SeededUser } from "./seed-helper";
+import { keystoreBundle } from "./keystore-bundle";
 import { AI_CONSENT_KEY, AI_CONSENT_VERSION } from "../src/lib/ai-consent";
 
 // ---------------------------------------------------------------------------
@@ -11,19 +12,26 @@ interface LoginAsOptions {
   navigate?: boolean;
 }
 
+interface SessionOptions {
+  installAccountKeys?: boolean;
+  connection?: { baseUrl: string; supabaseUrl: string };
+}
+
 export interface SyntheticFixtures {
   adminClient: SupabaseClient;
   seed: SeedHelper;
   loginAs: (user: SeededUser, options?: LoginAsOptions) => Promise<void>;
-  newSession: (user: SeededUser) => Promise<{ context: BrowserContext; page: Page }>;
+  newSession: (
+    user: SeededUser,
+    options?: SessionOptions,
+  ) => Promise<{ context: BrowserContext; page: Page }>;
 }
 
 // ---------------------------------------------------------------------------
 // Cookie-based auth helpers
 // ---------------------------------------------------------------------------
 
-function getSupabaseCookieName(): string {
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
+function getSupabaseCookieName(supabaseUrl: string): string {
   const hostname = new URL(supabaseUrl).hostname;
   const ref = hostname.split(".")[0];
   return `sb-${ref}-auth-token`;
@@ -46,11 +54,15 @@ export async function loginInContext(
   ctx: BrowserContext,
   _pg: Page,
   user: SeededUser,
+  options: SessionOptions = {},
 ): Promise<void> {
-  const baseURL = process.env.E2E_BASE_URL || "http://localhost:3000";
-  const cookieName = getSupabaseCookieName();
+  const { baseUrl, supabaseUrl } = options.connection ?? {
+    baseUrl: process.env.E2E_BASE_URL || "http://localhost:3000",
+    supabaseUrl: requireEnv("NEXT_PUBLIC_SUPABASE_URL"),
+  };
+  const cookieName = getSupabaseCookieName(supabaseUrl);
   const cookieValue = buildSessionCookie(user);
-  const url = new URL(baseURL);
+  const url = new URL(baseUrl);
 
   await ctx.addCookies([
     {
@@ -77,6 +89,34 @@ export async function loginInContext(
     },
     { userId: user.id, consentKey: AI_CONSENT_KEY, consentVersion: AI_CONSENT_VERSION },
   );
+
+  if (options.installAccountKeys !== false && user.accountKeys) {
+    await seedBrowserKeystore(ctx, supabaseUrl, user.id, user.accountKeys);
+  }
+}
+
+async function seedBrowserKeystore(
+  ctx: BrowserContext,
+  supabaseUrl: string,
+  userId: string,
+  keys: { generation: number; bundle: string },
+): Promise<void> {
+  const page = await ctx.newPage();
+  try {
+    // Traces record every call's arguments but never a binding's return value,
+    // so the private bundle reaches the page only as one.
+    await page.exposeBinding("dividimosAccountBundle", () => keys.bundle);
+    await page.goto("/offline.html");
+    await page.addScriptTag({ content: await keystoreBundle(supabaseUrl) });
+    await page.evaluate(async (input) => {
+      const keystore = window.dividimosSeedKeystore;
+      const accountBundle = window.dividimosAccountBundle;
+      if (!keystore || !accountBundle) throw new Error("the seeded keystore bundle did not load");
+      await keystore.seedAccount(input.userId, input.generation, await accountBundle());
+    }, { userId, generation: keys.generation });
+  } finally {
+    await page.close();
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -156,7 +196,7 @@ export const test = base.extend<SyntheticFixtures>({
   ) => {
     const opened: BrowserContext[] = [];
 
-    const openSession = async (user: SeededUser) => {
+    const openSession = async (user: SeededUser, options?: SessionOptions) => {
       const context = await browser.newContext({
         ...contextOptions,
         viewport,
@@ -171,7 +211,7 @@ export const test = base.extend<SyntheticFixtures>({
       opened.push(context);
 
       const page = await context.newPage();
-      await loginInContext(context, page, user);
+      await loginInContext(context, page, user, options);
 
       return { context, page };
     };

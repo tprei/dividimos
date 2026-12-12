@@ -1,20 +1,21 @@
 import { selectDebtRows } from "@/lib/ledger/debt-rows";
-import { isGroupArchived } from "@/lib/group-lifecycle";
 import {
   formatOccurredOn,
   groupNameOf,
+  selectGroupDisplayedArchived,
   selectHomeRecentBills as selectHistoryBills,
   selectPendingInvitations,
   type RecentBillItem,
 } from "@/stores/app-selectors";
 import type { AppState } from "@/stores/app-store";
-import type { HostedAssignmentRoom, OpenAssignmentRoom } from "@/types/assignment-room";
+import type { AssignmentRoomSummary, OpenAssignmentRoom } from "@/types/assignment-room";
 import { displayNames } from "@/lib/people";
 import type { GroupSnapshot } from "@/types/ledger";
 
 type HomeMode = "first-use" | "outstanding" | "settled";
 let recentCache: {
   groups: AppState["groups"];
+  ledgerRead: AppState["ledgerRead"];
   expenses: AppState["expenses"];
   history: AppState["myExpenses"];
   me: AppState["me"];
@@ -26,6 +27,7 @@ export function selectHomeRecentBills(state: AppState): RecentBillItem[] {
   if (
     previous &&
     previous.groups === state.groups &&
+    previous.ledgerRead === state.ledgerRead &&
     previous.expenses === state.expenses &&
     previous.history === state.myExpenses &&
     previous.me === state.me
@@ -37,7 +39,7 @@ export function selectHomeRecentBills(state: AppState): RecentBillItem[] {
   if (state.me) {
     const recent = Object.values(state.groups).flatMap(
       (group) =>
-        isGroupArchived(group)
+        selectGroupDisplayedArchived(state, group)
           ? []
           : group.recentExpenses.map((expense) => ({ expense, group }))
     );
@@ -65,6 +67,7 @@ export function selectHomeRecentBills(state: AppState): RecentBillItem[] {
   }
   recentCache = {
     groups: state.groups,
+    ledgerRead: state.ledgerRead,
     expenses: state.expenses,
     history: state.myExpenses,
     me: state.me,
@@ -114,6 +117,7 @@ export interface HomeInvitationItem {
 
 let openRoomsCache: {
   groups: AppState["groups"];
+  ledgerRead: AppState["ledgerRead"];
   roomsByGroupId: AppState["openAssignmentRoomsByGroupId"];
   me: AppState["me"];
   blockedUsers: AppState["blockedUsers"];
@@ -125,6 +129,7 @@ export function selectOpenRoomsFromOthers(state: AppState): OpenRoomCardItem[] {
   if (
     previous &&
     previous.groups === state.groups &&
+    previous.ledgerRead === state.ledgerRead &&
     previous.roomsByGroupId === state.openAssignmentRoomsByGroupId &&
     previous.me === state.me &&
     previous.blockedUsers === state.blockedUsers
@@ -136,7 +141,7 @@ export function selectOpenRoomsFromOthers(state: AppState): OpenRoomCardItem[] {
   if (meId !== undefined) {
     const blockedIds = new Set(state.blockedUsers.map((user) => user.id));
     for (const group of Object.values(state.groups)) {
-      if (isGroupArchived(group)) continue;
+      if (selectGroupDisplayedArchived(state, group)) continue;
       const rooms = state.openAssignmentRoomsByGroupId[group.group.id];
       if (rooms === undefined) continue;
       for (const room of rooms) {
@@ -156,6 +161,7 @@ export function selectOpenRoomsFromOthers(state: AppState): OpenRoomCardItem[] {
   }
   openRoomsCache = {
     groups: state.groups,
+    ledgerRead: state.ledgerRead,
     roomsByGroupId: state.openAssignmentRoomsByGroupId,
     me: state.me,
     blockedUsers: state.blockedUsers,
@@ -168,7 +174,7 @@ export type HomeRoomCardItem = {
   hostLabel: string;
   placeLabel: string;
 } & (
-  | { kind: "hosted"; room: HostedAssignmentRoom }
+  | { kind: "hosted"; room: AssignmentRoomSummary }
   | { kind: "open"; room: OpenAssignmentRoom }
 );
 
@@ -196,14 +202,11 @@ export function selectHomeRooms(state: AppState): HomeRoomCardItem[] {
   if (state.me) {
     const hostNames = displayNames(openRooms.map(({ room }) => room.host), { style: "short" });
     for (const room of state.hostedAssignmentRooms) {
-      const group = room.groupId === null ? undefined : state.groups[room.groupId];
       let placeLabel: string;
       if (room.groupId === null) {
         placeLabel = "Sem grupo";
-      } else if (group) {
-        placeLabel = groupNameOf(group, state.me.id);
       } else {
-        placeLabel = room.groupName ?? "Grupo";
+        placeLabel = groupNameOf(state.groups[room.groupId], state.me.id) || "Grupo";
       }
       items.push({ kind: "hosted", room, hostLabel: "Você", placeLabel });
     }

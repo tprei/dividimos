@@ -33,7 +33,7 @@ export default defineConfig({
   use: {
     ...devices["Pixel 7"],
     baseURL: process.env.AMBIENT_BASE_URL,
-    trace: "retain-on-failure",
+    trace: "off",
     screenshot: "only-on-failure",
     video: { mode: "on", size: { width: 412, height: 839 } },
   },

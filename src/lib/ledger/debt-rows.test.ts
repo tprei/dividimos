@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import type { BalanceRow, GroupSnapshot, Me, UserProfile } from "@/types/ledger";
+import type { BalanceRow, GroupSnapshot, LedgerReadStatus, Me, UserProfile } from "@/types/ledger";
 import { useAppStore } from "@/stores/app-store";
 import { debtRowsForGroup, departedCounterpartyLabel, personDebtRows, selectDebtRows, selectOutstandingCents } from "./debt-rows";
 import type { DebtRow } from "./debt-rows";
@@ -11,8 +11,6 @@ const me: Me = {
   avatarUrl: "https://example.com/alice.png",
   isBot: false,
   email: "alice@example.com",
-  pixKeyType: null,
-  pixKeyHint: null,
   onboarded: true,
   notificationPreferences: {},
 };
@@ -41,6 +39,7 @@ function snapshot(
       createdAt: "2026-01-01T00:00:00Z",
     },
     dmCounterparty: null,
+    dmState: "normal",
     members: [],
     balances: [],
     guests: [],
@@ -54,6 +53,7 @@ function snapshot(
     pairwiseEdges: [],
     archivedAt: null,
     financialHistorySharedAt: null,
+    formerGuests: [],
     formerMembers: [],
   };
   return { ...base, ...overrides, group: { ...base.group, ...overrides.group } };
@@ -61,6 +61,7 @@ function snapshot(
 
 const carol: UserProfile = profile("user-2", "Carol Souza", "https://example.com/carol.png");
 const dave: UserProfile = profile("user-3", "Dave Lima", null);
+const READY: LedgerReadStatus = { kind: "ready", lastSeq: 1 };
 
 beforeEach(() => {
   useAppStore.getState().reset();
@@ -224,6 +225,33 @@ describe("debtRowsForGroup", () => {
       },
     ]);
   });
+
+  it("keeps a former guest's nonzero balance and marks it as frozen", () => {
+    const group = snapshot("g6", {
+      members: [
+        { groupId: "g6", userId: me.id, status: "accepted", invitedBy: null, acceptedAt: null, user: me },
+      ],
+      balances: [balance("user", me.id, -4143), balance("guest", "guest-ana", 4143)],
+      formerGuests: [{ id: "guest-ana", displayName: "Ana Antiga", expenseId: "exp-1" }],
+    });
+
+    expect(debtRowsForGroup(group, me.id)).toEqual([
+      {
+        groupId: "g6",
+        groupName: "Group g6",
+        isDm: false,
+        counterpartyKind: "guest",
+        counterpartyId: "guest-ana",
+        counterpartyName: "Ana Antiga",
+        counterpartyHandle: null,
+        counterpartyAvatarUrl: null,
+        counterpartyDeparted: false,
+        counterpartyFormerGuest: true,
+        amountCents: 4143,
+        direction: "owes",
+      },
+    ]);
+  });
 });
 
 describe("selectDebtRows", () => {
@@ -242,7 +270,7 @@ describe("selectDebtRows", () => {
       ],
       balances: [balance("user", me.id, 300), balance("user", dave.id, -300)],
     });
-    useAppStore.setState({ me, groups: { g1, g2 }, groupOrder: ["g1", "g2"] });
+    useAppStore.setState({ me, groups: { g1, g2 }, groupOrder: ["g1", "g2"], ledgerRead: { g1: READY, g2: READY } });
 
     const rows = selectDebtRows(useAppStore.getState());
 
@@ -267,6 +295,28 @@ describe("selectDebtRows", () => {
     expect(selectDebtRows(useAppStore.getState())).toEqual([
       expect.objectContaining({ groupId: "g1", amountCents: 100, direction: "owes" }),
     ]);
+  });
+
+  it("keeps only groups whose money is ready and rebuilds when a read finishes", () => {
+    const owedByCarol = (groupId: string, cents: number) =>
+      snapshot(groupId, {
+        members: [
+          { groupId, userId: me.id, status: "accepted", invitedBy: null, acceptedAt: null, user: me },
+          { groupId, userId: carol.id, status: "accepted", invitedBy: null, acceptedAt: null, user: carol },
+        ],
+        balances: [balance("user", me.id, cents), balance("user", carol.id, -cents)],
+      });
+    useAppStore.setState({
+      me,
+      groups: { g1: owedByCarol("g1", 100), g2: owedByCarol("g2", 200), g3: owedByCarol("g3", 300), g4: owedByCarol("g4", 400) },
+      groupOrder: ["g1", "g2", "g3", "g4"],
+      ledgerRead: { g1: READY, g2: { kind: "locked", blockedAtSeq: 2 }, g3: { kind: "error", code: "network" } },
+    });
+
+    expect(selectDebtRows(useAppStore.getState()).map((row) => row.groupId)).toEqual(["g1"]);
+
+    useAppStore.setState({ ledgerRead: { g1: READY, g2: READY, g3: READY, g4: READY } });
+    expect(selectDebtRows(useAppStore.getState()).map((row) => row.groupId)).toEqual(["g1", "g2", "g3", "g4"]);
   });
 });
 

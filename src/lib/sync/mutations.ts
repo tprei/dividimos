@@ -1,585 +1,133 @@
-import { applyExpenseDelta, applySettlementDelta, hasUnresolvedParticipants } from "@/lib/ledger/apply";
-import { decodeChatMessage, decodeMutationAck } from "@/lib/ledger/decode";
-import { getAuthGeneration, rpc, rpcVoid } from "@/lib/sync/client";
+import { equalBytes } from "@/lib/e2ee/bytes";
+import { getAuthGeneration, onAuthGenerationChange, rpcVoid } from "@/lib/sync/client";
 import { LedgerError } from "@/lib/sync/errors";
-import { loadConversation, refreshExpense, refreshGroup } from "@/lib/sync/refresh";
+import { loadConversation, refreshGroup } from "@/lib/sync/refresh";
 import { useAppStore } from "@/stores/app-store";
-import type {
-  ChatMessage,
-  ExpenseDetail,
-  ExpenseHeader,
-  ExpensePayload,
-  ExpenseSummary,
-  GroupSnapshot,
-  MutationAck,
-  Settlement,
-} from "@/types/ledger";
+import { useKeyStore } from "@/stores/key-store";
+import type { ChatMessage, Me } from "@/types/ledger";
+import { rollbackAndReconcile } from "./mutation-outcome";
+import { prepareSealedChatSend } from "./sealed-chat-send";
 
-const RECONCILE_MAX_ATTEMPTS = 4;
-const RECONCILE_BACKOFF_MS = 500;
+export { dispatchNotification, notify, rollbackAndReconcile, type NotifyOutcome, type RollbackStep } from "./mutation-outcome";
 
-/** The refresh that should converge the store usually lands in the same network flap that failed the mutation, so without retries a wrong balance can stay on screen until the next broadcast or reload. */
-async function reconcileWithRetry(
-  reconcile: (groupId: string) => Promise<void>,
-  groupId: string,
-): Promise<void> {
-  for (let attempt = 1; attempt <= RECONCILE_MAX_ATTEMPTS; attempt += 1) {
-    try {
-      await reconcile(groupId);
-      return;
-    } catch {
-      if (attempt === RECONCILE_MAX_ATTEMPTS) return;
-      const { promise, resolve } = Promise.withResolvers<void>();
-      setTimeout(resolve, RECONCILE_BACKOFF_MS * 2 ** (attempt - 1));
-      await promise;
-    }
-  }
-}
+type DraftRevocation = "unauthenticated" | "not_a_member" | "stale_account_key";
 
-export type RollbackStep = () => void;
-
-/** Restores `prior` only while the store still holds the entry this mutation wrote — a concurrent server refresh replaces it and wins. */
-function revertGroup(groupId: string, patched: GroupSnapshot, prior: GroupSnapshot): RollbackStep {
-  return () => {
-    if (useAppStore.getState().groups[groupId] !== patched) return;
-    useAppStore.getState().patch((s) => ({ groups: { ...s.groups, [groupId]: prior } }));
-  };
-}
-
-function revertExpenseSummary(expenseId: string, patched: ExpenseSummary, prior: ExpenseSummary): RollbackStep {
-  return () => {
-    if (useAppStore.getState().expenses[expenseId] !== patched) return;
-    useAppStore.getState().patch((s) => ({ expenses: { ...s.expenses, [expenseId]: prior } }));
-  };
-}
-
-function revertExpenseDetail(expenseId: string, patched: ExpenseDetail, prior: ExpenseDetail): RollbackStep {
-  return () => {
-    if (useAppStore.getState().expenseDetails[expenseId] !== patched) return;
-    useAppStore.getState().patch((s) => ({ expenseDetails: { ...s.expenseDetails, [expenseId]: prior } }));
-  };
-}
-
-function removeOptimisticExpense(
-  clientId: string,
-  groupId: string,
-  patched: ExpenseSummary,
-): RollbackStep {
-  return () => {
-    useAppStore.getState().patch((s) => {
-      if (s.expenses[clientId] !== patched || patched.groupId !== groupId) return {};
-      const expenses = { ...s.expenses };
-      delete expenses[clientId];
-      const list = s.expenseLists[groupId];
-      return {
-        expenses,
-        expenseLists: list
-          ? { ...s.expenseLists, [groupId]: { ...list, ids: list.ids.filter((id) => id !== clientId) } }
-          : s.expenseLists,
-      };
-    });
-  };
-}
-
-function removeOptimisticMessage(groupId: string, clientId: string): RollbackStep {
-  return () => {
-    useAppStore.getState().patch((s) => {
-      const conversation = s.conversations[groupId];
-      if (!conversation) return {};
-      const messages = conversation.messages.filter((m) => m.clientId !== clientId);
-      if (messages.length === conversation.messages.length) return {};
-      return {
-        conversations: { ...s.conversations, [groupId]: { ...conversation, messages } },
-      };
-    });
-  };
-}
-
-export function rollbackAndReconcile(
-  rollback: RollbackStep[],
-  groupId: string | undefined,
-  error: unknown,
-  reconcile: (groupId: string) => Promise<void>,
-): never {
-  for (const step of rollback) step();
-  if (groupId) void reconcileWithRetry(reconcile, groupId);
-  throw error;
-}
-
-function computeMyShareAndPaid(
-  payload: ExpensePayload,
-  meId: string | undefined,
-): { myShareCents: number; myPaidCents: number } {
-  if (!meId) return { myShareCents: 0, myPaidCents: 0 };
-  const idx = payload.participants.findIndex((p) => p.kind === "user" && p.userId === meId);
-  if (idx === -1) return { myShareCents: 0, myPaidCents: 0 };
-  let myPaidCents = 0;
-  for (const payer of payload.payers) {
-    if (payer.participantIndex === idx) myPaidCents += payer.amountCents;
-  }
-  return { myShareCents: payload.shares[idx] ?? 0, myPaidCents };
-}
-
-/** What a dispatch achieved, as reported by /api/notify. */
-export interface NotifyOutcome {
-  sent: number;
-  cleaned: number;
-  failed: number;
-  recipients: number;
-  skipped: number;
-}
-
-/**
- * Dispatches notifications for an event and reports what happened. `null`
- * means the request itself never produced an answer, which is not evidence of
- * delivery either way.
- */
-export async function dispatchNotification(
-  eventId: number,
-): Promise<NotifyOutcome | null> {
-  try {
-    const response = await fetch("/api/notify", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ eventId }),
-    });
-    if (!response.ok) return null;
-    if (response.status === 204) {
-      return { sent: 0, cleaned: 0, failed: 0, recipients: 0, skipped: 0 };
-    }
-    const body = (await response.json()) as Partial<NotifyOutcome>;
-    return {
-      sent: body.sent ?? 0,
-      cleaned: body.cleaned ?? 0,
-      failed: body.failed ?? 0,
-      recipients: body.recipients ?? 0,
-      skipped: body.skipped ?? 0,
-    };
-  } catch {
-    return null;
-  }
-}
-
-export function notify(eventId: number | null): void {
-  if (eventId === null) return;
-  fetch("/api/notify", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ eventId }),
-    keepalive: true,
-  })
-    .then((response) => response.arrayBuffer())
-    .catch(() => undefined);
-}
-
-export async function createExpense(input: {
+type ChatDraft = {
+  auth: number;
   groupId: string;
-  clientId: string;
-  header: ExpenseHeader;
-  payload: ExpensePayload;
-}): Promise<MutationAck> {
-  const { groupId, clientId, header, payload } = input;
-  const store = useAppStore.getState();
-  const me = store.me;
-  if (!me) throw new LedgerError("unauthenticated");
+  senderId: string;
+  /** Undefined until the group is first seen; set once and then never silently changed. */
+  acceptedAt: string | null | undefined;
+  text: string;
+  prepared: ReturnType<typeof prepareSealedChatSend>;
+  flight?: Promise<ChatMessage>;
+  provisional?: ChatMessage;
+  abandoned?: true;
+  revoked?: DraftRevocation;
+};
 
-  const { myShareCents, myPaidCents } = computeMyShareAndPaid(payload, me.id);
-  const optimisticExpense: ExpenseSummary = {
-    id: clientId,
-    groupId,
-    creatorId: me.id,
-    status: "active",
-    occurredOn: header.occurredOn,
-    createdAt: new Date().toISOString(),
-    versionNo: 1,
-    title: header.title,
-    merchantName: header.merchantName,
-    expenseType: header.expenseType,
-    totalCents: header.totalCents,
-    myShareCents,
-    myPaidCents,
-    participantCount: payload.participants.length,
-  };
-  const rollback: RollbackStep[] = [
-    removeOptimisticExpense(clientId, groupId, optimisticExpense),
-  ];
+// Composer drafts; never persisted. The prepared handle owns the sealed tuple
+// and all decisions about resealing.
+const drafts = new Map<string, ChatDraft>();
 
-  store.upsertExpense(optimisticExpense);
-  const priorGroup = store.groups[groupId];
-  if (priorGroup) {
-    const patchedGroup: GroupSnapshot = {
-      ...priorGroup,
-      balances: applyExpenseDelta(priorGroup.balances, payload, 1),
-    };
-    store.patch((s) => ({
-      groups: s.groups[groupId] ? { ...s.groups, [groupId]: patchedGroup } : s.groups,
-    }));
-    rollback.push(revertGroup(groupId, patchedGroup, priorGroup));
-  }
-
-  try {
-    const ack = await rpc(
-      "create_expense",
-      {
-        p_client_id: clientId,
-        p_group_id: groupId,
-        p_occurred_on: header.occurredOn,
-        p_title: header.title,
-        p_merchant_name: header.merchantName ?? "",
-        p_expense_type: header.expenseType,
-        p_total_cents: header.totalCents,
-        p_service_fee_bps: header.serviceFeeBasisPoints,
-        p_fixed_fee_cents: header.fixedFeeCents,
-        p_payload: payload,
-        p_chave_acesso: header.receiptAccessKey ?? undefined,
-      },
-      decodeMutationAck,
-    );
-    if (ack.expenseId) {
-      useAppStore.getState().replaceExpenseId(clientId, ack.expenseId);
-    }
-    void refreshGroup(groupId);
-    notify(ack.eventId);
-    return ack;
-  } catch (error) {
-    rollbackAndReconcile(rollback, groupId, error, refreshGroup);
-  }
+function draftKey(groupId: string, clientId: string): string {
+  // Neither UUID can contain a colon.
+  return `${groupId}:${clientId}`;
 }
 
-/**
- * Creates a group and its first expense in one server transaction.
- *
- * There is no optimistic patch here: the group does not exist yet, so there
- * is nothing in the store to patch and nothing to roll back. The caller
- * refreshes from the ack.
- */
-export async function createExpenseWithGroup(input: {
-  groupName: string;
-  memberIds: string[];
-  clientId: string;
-  header: ExpenseHeader;
-  payload: ExpensePayload;
-}): Promise<MutationAck> {
-  const { groupName, memberIds, clientId, header, payload } = input;
-  if (!useAppStore.getState().me) throw new LedgerError("unauthenticated");
-
-  const ack = await rpc(
-    "create_expense_with_group",
-    {
-      p_client_id: clientId,
-      p_group_name: groupName,
-      p_member_ids: memberIds,
-      p_occurred_on: header.occurredOn,
-      p_title: header.title,
-      p_merchant_name: header.merchantName ?? "",
-      p_expense_type: header.expenseType,
-      p_total_cents: header.totalCents,
-      p_service_fee_bps: header.serviceFeeBasisPoints,
-      p_fixed_fee_cents: header.fixedFeeCents,
-      p_payload: payload,
-      p_chave_acesso: header.receiptAccessKey ?? undefined,
-    },
-    decodeMutationAck,
-  );
-  void refreshGroup(ack.groupId);
-  notify(ack.eventId);
-  return ack;
+function acceptedMembership(state: ReturnType<typeof useAppStore.getState>, groupId: string, senderId: string) {
+  return state.groups[groupId]?.members.find(({ userId, status }) => userId === senderId && status === "accepted");
 }
 
-export async function editExpense(input: {
-  expenseId: string;
-  expectedVersionNo: number;
-  header: ExpenseHeader;
-  payload: ExpensePayload;
-}): Promise<MutationAck> {
-  const { expenseId, expectedVersionNo, header, payload } = input;
-  const store = useAppStore.getState();
-  const me = store.me;
-  if (!me) throw new LedgerError("unauthenticated");
-
-  const detail = store.expenseDetails[expenseId];
-  const summary = store.expenses[expenseId];
-  const groupId = detail?.expense.groupId ?? summary?.groupId;
-  const group = groupId ? store.groups[groupId] : undefined;
-
-  let balances = group?.balances;
-  if (
-    group &&
-    detail?.current.payload &&
-    !hasUnresolvedParticipants(detail.current.payload) &&
-    !hasUnresolvedParticipants(payload)
-  ) {
-    balances = applyExpenseDelta(group.balances, detail.current.payload, -1);
-    balances = applyExpenseDelta(balances, payload, 1);
+function authorityError(draft: ChatDraft, state = useAppStore.getState()): DraftRevocation | undefined {
+  if (draft.auth !== getAuthGeneration() || state.me?.id !== draft.senderId) return "unauthenticated";
+  if (draft.revoked !== undefined) return draft.revoked;
+  if (state.groups[draft.groupId] === undefined) {
+    // A group that has not reached the store stays sendable: the server is
+    // definitive. Losing a group the draft already knew is a revocation.
+    return draft.acceptedAt === undefined ? undefined : "not_a_member";
   }
+  const membership = acceptedMembership(state, draft.groupId, draft.senderId);
+  if (membership === undefined) return "not_a_member";
+  if (draft.acceptedAt === undefined) draft.acceptedAt = membership.acceptedAt;
+  return membership.acceptedAt !== draft.acceptedAt ? "not_a_member" : undefined;
+}
 
-  const { myShareCents, myPaidCents } = computeMyShareAndPaid(payload, me.id);
+function assertDraftAuthority(draft: ChatDraft): void {
+  const code = authorityError(draft);
+  if (code !== undefined) throw new LedgerError(code);
+}
 
-  const patchedSummary: ExpenseSummary | null = summary
-    ? {
-        ...summary,
-        occurredOn: header.occurredOn,
-        versionNo: expectedVersionNo + 1,
-        title: header.title,
-        merchantName: header.merchantName,
-        expenseType: header.expenseType,
-        totalCents: header.totalCents,
-        myShareCents,
-        myPaidCents,
-        participantCount: payload.participants.length,
-      }
-    : null;
-  const patchedGroup = groupId && group && balances ? { ...group, balances } : null;
-
-  const rollback: RollbackStep[] = [];
-  store.patch((s) => ({
-    ...(patchedSummary ? { expenses: { ...s.expenses, [expenseId]: patchedSummary } } : {}),
-    ...(patchedGroup && groupId ? { groups: { ...s.groups, [groupId]: patchedGroup } } : {}),
+function removeProvisional(draft: ChatDraft): void {
+  const row = draft.provisional;
+  if (row === undefined) return;
+  draft.provisional = undefined;
+  const state = useAppStore.getState();
+  const conversation = state.conversations[draft.groupId];
+  if (conversation === undefined) return;
+  // The reducer may already have replaced this object with a server row or
+  // tombstone for the same clientId. Only remove the object we inserted.
+  const index = conversation.messages.indexOf(row);
+  if (index === -1) return;
+  const messages = conversation.messages.slice();
+  messages.splice(index, 1);
+  state.patch((s) => ({
+    conversations: { ...s.conversations, [draft.groupId]: { ...conversation, messages } },
   }));
-  if (patchedSummary && summary) rollback.push(revertExpenseSummary(expenseId, patchedSummary, summary));
-  if (patchedGroup && group && groupId) rollback.push(revertGroup(groupId, patchedGroup, group));
-
-  try {
-    const ack = await rpc(
-      "edit_expense",
-      {
-        p_expense_id: expenseId,
-        p_expected_version_no: expectedVersionNo,
-        p_occurred_on: header.occurredOn,
-        p_title: header.title,
-        p_merchant_name: header.merchantName ?? "",
-        p_expense_type: header.expenseType,
-        p_total_cents: header.totalCents,
-        p_service_fee_bps: header.serviceFeeBasisPoints,
-        p_fixed_fee_cents: header.fixedFeeCents,
-        p_payload: payload,
-      },
-      decodeMutationAck,
-    );
-    void refreshExpense(expenseId);
-    void refreshGroup(ack.groupId);
-    notify(ack.eventId);
-    return ack;
-  } catch (error) {
-    rollbackAndReconcile(rollback, groupId, error, refreshGroup);
-  }
 }
 
-export async function deleteExpense(expenseId: string): Promise<MutationAck> {
-  const store = useAppStore.getState();
-  const me = store.me;
-  if (!me) throw new LedgerError("unauthenticated");
-
-  const summary = store.expenses[expenseId];
-  const detail = store.expenseDetails[expenseId];
-  const groupId = summary?.groupId ?? detail?.expense.groupId;
-  const group = groupId ? store.groups[groupId] : undefined;
-
-  let balances = group?.balances;
-  if (group && detail?.current.payload) {
-    balances = applyExpenseDelta(group.balances, detail.current.payload, -1);
-  }
-
-  const deletedAt = new Date().toISOString();
-  const patchedSummary: ExpenseSummary | null = summary ? { ...summary, status: "deleted" } : null;
-  const patchedDetail: ExpenseDetail | null = detail
-    ? {
-        ...detail,
-        expense: { ...detail.expense, status: "deleted", deletedAt, deletedBy: me.id },
-      }
-    : null;
-  const patchedGroup = groupId && group && balances ? { ...group, balances } : null;
-
-  const rollback: RollbackStep[] = [];
-  store.patch((s) => ({
-    ...(patchedSummary ? { expenses: { ...s.expenses, [expenseId]: patchedSummary } } : {}),
-    ...(patchedDetail ? { expenseDetails: { ...s.expenseDetails, [expenseId]: patchedDetail } } : {}),
-    ...(patchedGroup && groupId ? { groups: { ...s.groups, [groupId]: patchedGroup } } : {}),
-  }));
-  if (patchedSummary && summary) rollback.push(revertExpenseSummary(expenseId, patchedSummary, summary));
-  if (patchedDetail && detail) rollback.push(revertExpenseDetail(expenseId, patchedDetail, detail));
-  if (patchedGroup && group && groupId) rollback.push(revertGroup(groupId, patchedGroup, group));
-
-  try {
-    const ack = await rpc("delete_expense", { p_expense_id: expenseId }, decodeMutationAck);
-    void refreshExpense(expenseId);
-    void refreshGroup(ack.groupId);
-    notify(ack.eventId);
-    return ack;
-  } catch (error) {
-    rollbackAndReconcile(rollback, groupId, error, refreshGroup);
-  }
+function releaseDraft(key: string, draft: ChatDraft): void {
+  if (drafts.get(key) === draft) drafts.delete(key);
 }
 
-export async function restoreExpense(expenseId: string): Promise<MutationAck> {
-  const store = useAppStore.getState();
-  const summary = store.expenses[expenseId];
-  const detail = store.expenseDetails[expenseId];
-  const groupId = summary?.groupId ?? detail?.expense.groupId;
-  const group = groupId ? store.groups[groupId] : undefined;
-
-  let balances = group?.balances;
-  if (group && detail?.current.payload) {
-    balances = applyExpenseDelta(group.balances, detail.current.payload, 1);
-  }
-
-  const patchedSummary: ExpenseSummary | null = summary ? { ...summary, status: "active" } : null;
-  const patchedDetail: ExpenseDetail | null = detail
-    ? {
-        ...detail,
-        expense: { ...detail.expense, status: "active", deletedAt: null, deletedBy: null },
-      }
-    : null;
-  const patchedGroup = groupId && group && balances ? { ...group, balances } : null;
-
-  const rollback: RollbackStep[] = [];
-  store.patch((s) => ({
-    ...(patchedSummary ? { expenses: { ...s.expenses, [expenseId]: patchedSummary } } : {}),
-    ...(patchedDetail ? { expenseDetails: { ...s.expenseDetails, [expenseId]: patchedDetail } } : {}),
-    ...(patchedGroup && groupId ? { groups: { ...s.groups, [groupId]: patchedGroup } } : {}),
-  }));
-  if (patchedSummary && summary) rollback.push(revertExpenseSummary(expenseId, patchedSummary, summary));
-  if (patchedDetail && detail) rollback.push(revertExpenseDetail(expenseId, patchedDetail, detail));
-  if (patchedGroup && group && groupId) rollback.push(revertGroup(groupId, patchedGroup, group));
-
-  try {
-    const ack = await rpc("restore_expense", { p_expense_id: expenseId }, decodeMutationAck);
-    void refreshExpense(expenseId);
-    void refreshGroup(ack.groupId);
-    notify(ack.eventId);
-    return ack;
-  } catch (error) {
-    rollbackAndReconcile(rollback, groupId, error, refreshGroup);
-  }
+function revokeDraft(draft: ChatDraft, code: DraftRevocation): void {
+  // Stays registered: the server binds client_id to the first envelope it
+  // accepted, so a retry under a new generation must be refused, not resealed.
+  draft.revoked ??= code;
+  removeProvisional(draft);
 }
 
-export async function recordSettlement(input: {
-  groupId: string;
-  operationId: string;
-  fromUserId: string;
-  toUserId: string;
-  amountCents: number;
-  allowOverpay?: boolean;
-}): Promise<MutationAck> {
-  const { groupId, operationId, fromUserId, toUserId, amountCents, allowOverpay } = input;
-  const store = useAppStore.getState();
-  const me = store.me;
-  if (!me) throw new LedgerError("unauthenticated");
+onAuthGenerationChange(() => {
+  for (const draft of drafts.values()) revokeDraft(draft, "unauthenticated");
+});
 
-  const now = new Date().toISOString();
-  const optimistic: Settlement = {
-    id: operationId,
-    operationId,
-    groupId,
-    fromUserId,
-    toUserId,
-    amountCents,
-    status: "confirmed",
-    createdBy: me.id,
-    createdAt: now,
-    confirmedAt: now,
-    voidedAt: null,
-    voidedBy: null,
-  };
-
-  const rollback: RollbackStep[] = [];
-  const priorGroup = store.groups[groupId];
-  if (priorGroup) {
-    const patchedGroup: GroupSnapshot = {
-      ...priorGroup,
-      settlements: [...priorGroup.settlements, optimistic],
-      balances: applySettlementDelta(priorGroup.balances, optimistic, 1),
-    };
-    store.patch((s) => ({
-      groups: s.groups[groupId] ? { ...s.groups, [groupId]: patchedGroup } : s.groups,
-    }));
-    rollback.push(revertGroup(groupId, patchedGroup, priorGroup));
+useAppStore.subscribe((state, previous) => {
+  const sameViewer = state.me?.id === previous.me?.id;
+  if (sameViewer && state.groups === previous.groups) return;
+  for (const draft of drafts.values()) {
+    if (sameViewer && state.groups[draft.groupId] === previous.groups[draft.groupId]) continue;
+    const code = authorityError(draft, state);
+    if (code !== undefined) revokeDraft(draft, code);
   }
+});
 
-  try {
-    const ack = await rpc(
-      "record_settlement",
-      {
-        p_operation_id: operationId,
-        p_group_id: groupId,
-        p_from_user_id: fromUserId,
-        p_to_user_id: toUserId,
-        p_amount_cents: amountCents,
-        p_allow_overpay: allowOverpay ?? false,
-      },
-      decodeMutationAck,
-    );
-    const settlementId = ack.settlementId;
-    if (settlementId) {
-      useAppStore.getState().patch((s) => {
-        const group = s.groups[groupId];
-        if (!group) return {};
-        return {
-          groups: {
-            ...s.groups,
-            [groupId]: {
-              ...group,
-              settlements: group.settlements.map((item) =>
-                item.id === operationId ? { ...item, id: settlementId } : item,
-              ),
-            },
-          },
-        };
-      });
-    }
-    void refreshGroup(groupId);
-    notify(ack.eventId);
-    return ack;
-  } catch (error) {
-    rollbackAndReconcile(rollback, groupId, error, refreshGroup);
+useKeyStore.subscribe((state, previous) => {
+  const before = previous.account;
+  const after = state.account;
+  const switchedViewer = previous.userId !== null && previous.userId !== state.userId;
+  const changedAccount = before !== null && before !== after && (after === null || before.userId !== after.userId ||
+    before.generation !== after.generation || !equalBytes(before.identityPublicRaw, after.identityPublicRaw));
+  if (!switchedViewer && !changedAccount) return;
+  for (const draft of drafts.values()) {
+    revokeDraft(draft, switchedViewer ? "unauthenticated" : "stale_account_key");
   }
+});
+
+/** Retire an edited, discarded or unmounted draft. A dispatched send is not cancellable. */
+export function abandonChatDraft(groupId: string, clientId: string): void {
+  const key = draftKey(groupId, clientId);
+  const draft = drafts.get(key);
+  if (draft === undefined) return;
+  draft.abandoned = true;
+  if (draft.flight === undefined) releaseDraft(key, draft);
+  removeProvisional(draft);
 }
 
-
-export async function voidSettlement(
-  groupId: string,
-  settlementId: string,
-): Promise<MutationAck> {
-  const store = useAppStore.getState();
-  const priorGroup = store.groups[groupId];
-
-  const rollback: RollbackStep[] = [];
-  if (priorGroup) {
-    const applied = priorGroup.settlements.find((s) => s.id === settlementId);
-    const balances = applied
-      ? applySettlementDelta(priorGroup.balances, applied, -1)
-      : priorGroup.balances;
-    const patchedGroup: GroupSnapshot = {
-      ...priorGroup,
-      settlements: priorGroup.settlements.filter((s) => s.id !== settlementId),
-      balances,
-    };
-    store.patch((s) => ({
-      groups: s.groups[groupId] ? { ...s.groups, [groupId]: patchedGroup } : s.groups,
-    }));
-    rollback.push(revertGroup(groupId, patchedGroup, priorGroup));
-  }
-
-  try {
-    const ack = await rpc("void_settlement", { p_settlement_id: settlementId }, decodeMutationAck);
-    void refreshGroup(groupId);
-    notify(ack.eventId);
-    return ack;
-  } catch (error) {
-    rollbackAndReconcile(rollback, groupId, error, refreshGroup);
-  }
+export function isChatDraftRevoked(groupId: string, clientId: string): boolean {
+  return drafts.get(draftKey(groupId, clientId))?.revoked !== undefined;
 }
 
-
-/** Reconciler shape for rollbackAndReconcile: reloads the newest page. */
-async function reloadConversation(groupId: string): Promise<void> {
-  await loadConversation(groupId);
-}
-/**
- * Provisional timestamp for an optimistic row. Server rows carry microsecond
- * precision, so a millisecond `Date` string would sort ambiguously against
- * them; the counter keeps successive local sends strictly ordered.
- */
+/** Server timestamps use microseconds; keep local sends in the same order. */
 let optimisticCounter = 0;
 
 function optimisticCreatedAt(): string {
@@ -589,48 +137,82 @@ function optimisticCreatedAt(): string {
   return `${now.toISOString().slice(0, 23)}${micros}Z`;
 }
 
-export async function sendMessage(groupId: string, content: string): Promise<ChatMessage> {
-  const generation = getAuthGeneration();
-  const store = useAppStore.getState();
-  const me = store.me;
-  if (!me) throw new LedgerError("unauthenticated");
-
-  const clientId = crypto.randomUUID();
-
-  store.applyConversation(groupId, {
-    kind: "broadcast",
-    messages: [
-      {
+async function runChatDraft(key: string, draft: ChatDraft, me: Me): Promise<ChatMessage> {
+  const { groupId, prepared } = draft;
+  try {
+    try {
+      assertDraftAuthority(draft);
+      if (draft.abandoned) throw new LedgerError("invalid_argument");
+      const clientId = prepared.clientId;
+      const provisional: ChatMessage = {
         id: clientId,
         clientId,
         groupId,
         senderId: me.id,
-        content,
+        content: draft.text,
         erased: false,
         createdAt: optimisticCreatedAt(),
         sender: { id: me.id, handle: me.handle, name: me.name, avatarUrl: me.avatarUrl, isBot: me.isBot },
-      },
-    ],
-    events: [],
-  });
-
-  try {
-    const ack = await rpc(
-      "send_message",
-      { p_client_id: clientId, p_group_id: groupId, p_content: content },
-      decodeChatMessage,
-    );
-    if (getAuthGeneration() !== generation) throw new LedgerError("unauthenticated");
-    // The shared reducer keys by clientId, so this replaces the provisional
-    // row rather than adding a duplicate.
-    useAppStore
-      .getState()
-      .applyConversation(groupId, { kind: "broadcast", messages: [ack], events: [] });
-    return ack;
+      };
+      draft.provisional = provisional;
+      useAppStore.getState().applyConversation(groupId, { kind: "broadcast", messages: [provisional], events: [] });
+      assertDraftAuthority(draft);
+      const ack = await prepared.send();
+      assertDraftAuthority(draft);
+      // The shared reducer replaces the optimistic row and gives a held
+      // tombstone priority over a late live acknowledgement.
+      useAppStore.getState().applyConversation(groupId, { kind: "broadcast", messages: [ack], events: [] });
+      releaseDraft(key, draft);
+      return ack;
+    } finally {
+      removeProvisional(draft);
+    }
   } catch (error) {
-    if (getAuthGeneration() !== generation) throw error;
-    rollbackAndReconcile([removeOptimisticMessage(groupId, clientId)], groupId, error, reloadConversation);
+    assertDraftAuthority(draft);
+    return rollbackAndReconcile([], groupId, error, async (id) => {
+      if (drafts.get(key) === draft && !draft.abandoned && authorityError(draft) === undefined) {
+        await loadConversation(id);
+      }
+    }, draft.auth);
+  } finally {
+    draft.flight = undefined;
+    if (draft.abandoned) releaseDraft(key, draft);
   }
+}
+
+/**
+ * One sealed send per draft. The composer owns the client id: an unchanged
+ * retry after an unknown outcome replays the same prepared envelope, and an
+ * edited, delivered or scope-lost draft is retired before a new id is minted.
+ * A revoked draft refuses its id until the composer retires it.
+ * A pending invite already in the store is refused locally; a group that has
+ * not reached the store yet (a freshly opened or accepted DM) stays sendable
+ * and the server decides.
+ */
+export async function sendMessage(groupId: string, content: string, clientId: string): Promise<ChatMessage> {
+  const state = useAppStore.getState();
+  const me = state.me;
+  if (me === null) throw new LedgerError("unauthenticated");
+  const membership = acceptedMembership(state, groupId, me.id);
+  if (membership === undefined && state.groups[groupId] !== undefined) throw new LedgerError("not_a_member");
+
+  const key = draftKey(groupId, clientId);
+  let draft = drafts.get(key);
+  if (draft === undefined) {
+    draft = {
+      auth: getAuthGeneration(), groupId, senderId: me.id, acceptedAt: membership?.acceptedAt, text: content,
+      prepared: prepareSealedChatSend({ groupId, clientId, text: content }),
+    };
+    drafts.set(key, draft);
+  } else {
+    assertDraftAuthority(draft);
+    if (draft.abandoned || content !== draft.text) throw new LedgerError("invalid_argument");
+  }
+
+  // Install the flight before publishing an optimistic row (store subscribers
+  // run synchronously). Duplicate submits join the same operation.
+  const active = draft;
+  return active.flight ??= Promise.resolve().then(() => runChatDraft(key, active, me));
 }
 
 export async function markRead(groupId: string, lastReadMessageId: string): Promise<void> {
@@ -644,3 +226,12 @@ export async function markRead(groupId: string, lastReadMessageId: string): Prom
     rollbackAndReconcile([], groupId, error, refreshGroup);
   }
 }
+
+export {
+  createExpense,
+  editExpense,
+  deleteExpense,
+  restoreExpense,
+  expenseGroupId,
+} from "./encrypted-expense-mutations";
+export { recordSettlement, voidSettlement } from "./encrypted-settlement-mutations";

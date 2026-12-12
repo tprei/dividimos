@@ -1,23 +1,41 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AccountLocalWipeError, deleteAccount } from "./account-deletion";
-import { DRAFT_INTENT_KEY } from "@/lib/draft-intent";
+import { AccountLocalWipeError, deleteAccount, previewAccountDeletion } from "./account-deletion";
+import { decodeSealedLedgerBootstrap } from "@/lib/ledger/decode-group-overview";
 
+const ACCOUNT_A = "0a000000-0000-4000-8000-00000000000a";
+const ACCOUNT_B = "0b000000-0000-4000-8000-00000000000b";
 const fetchMock = vi.fn();
-const getSessionMock = vi.fn();
+const sessionUserId = vi.fn<() => Promise<string | null>>();
+let authGeneration: number;
+
+const rpcMock = vi.fn<(name: string, args: unknown, decode: unknown) => unknown>();
 
 vi.mock("./client", () => ({
-  getSupabase: () => ({
-    auth: {
-      getSession: () => getSessionMock(),
-    },
-  }),
+  getAuthGeneration: () => authGeneration,
+  onAuthGenerationChange: () => () => undefined,
+  rpc: async (name: string, args: unknown, decode: unknown): Promise<unknown> => rpcMock(name, args, decode),
 }));
 
-const completeMock = vi.fn<(userId: string) => Promise<{ ok: true }>>();
+const requestKeyringSyncMock = vi.fn<() => Promise<void>>();
+const ensureAccountKeysMock = vi.fn<(userId: string) => Promise<void>>();
+const withdrawWebPushPreviewMock = vi.fn<(userId: string) => Promise<void>>();
+
+vi.mock("./keys", () => ({
+  ensureAccountKeys: (userId: string) => ensureAccountKeysMock(userId),
+}));
+vi.mock("./keyring", () => ({
+  requestKeyringSync: () => requestKeyringSyncMock(),
+  withdrawWebPushPreview: (userId: string) => withdrawWebPushPreviewMock(userId),
+}));
+
+const completeMock = vi.fn<
+  (userId: string, auth: number, onConfirmed?: (auth: number) => void) => Promise<unknown[]>
+>();
 
 vi.mock("./auth", () => ({
-  completeAccountDeletionSignOut: (userId: string) => completeMock(userId),
-  clearAccountDeletionMarker: vi.fn(),
+  currentSessionUserId: () => sessionUserId(),
+  completeAccountDeletionSignOut: (userId: string, auth: number, onConfirmed?: (auth: number) => void) =>
+    completeMock(userId, auth, onConfirmed),
 }));
 
 const removeAccountDraft = vi.fn();
@@ -25,7 +43,7 @@ const removeConfirmationPreferences = vi.fn();
 const removeOnboardingTour = vi.fn();
 const removeNativePushConsent = vi.fn();
 const revokeAiConsent = vi.fn();
-const clearStorage = vi.fn(async () => {});
+const wipeKeystore = vi.fn<(userId: string) => Promise<void>>();
 
 vi.mock("@/lib/bill-draft-isolation", () => ({
   removeAccountDraft: (...args: unknown[]) => removeAccountDraft(...(args as [string])),
@@ -44,12 +62,8 @@ vi.mock("@/lib/ai-consent", () => ({
   revokeAiConsent: (...args: unknown[]) => revokeAiConsent(...(args as [string])),
 }));
 
-vi.mock("@/stores/app-store", () => ({
-  useAppStore: {
-    persist: {
-      clearStorage: (...args: unknown[]) => clearStorage(...(args as [])),
-    },
-  },
+vi.mock("@/lib/e2ee/keystore", () => ({
+  wipeKeystore: (userId: string) => wipeKeystore(userId),
 }));
 
 const appleAvailable = vi.fn(() => false);
@@ -80,12 +94,33 @@ function successBody(userId: string) {
   } as Response;
 }
 
+function bootstrapWire(userId: string) {
+  return {
+    me: {
+      id: userId,
+      handle: `user_${userId.slice(0, 8)}`,
+      name: "Alguém",
+      avatarUrl: null,
+      isBot: false,
+      email: `${userId.slice(0, 8)}@example.com`,
+      onboarded: true,
+      notificationPreferences: { expenses: true, settlements: true, nudges: true },
+    },
+    groups: [],
+    serverTime: "2026-01-01T00:00:00.000Z",
+  };
+}
+
 beforeEach(() => {
   vi.resetAllMocks();
   vi.stubGlobal("fetch", fetchMock);
-  fetchMock.mockResolvedValue(successBody("0a000000-0000-4000-8000-00000000000a"));
-  getSessionMock.mockResolvedValue({ data: { session: { user: { id: "0a000000-0000-4000-8000-00000000000a" } } } });
-  completeMock.mockResolvedValue({ ok: true });
+  authGeneration = 0;
+  fetchMock.mockResolvedValue(successBody(ACCOUNT_A));
+  sessionUserId.mockResolvedValue(ACCOUNT_A);
+  requestKeyringSyncMock.mockResolvedValue();
+  withdrawWebPushPreviewMock.mockResolvedValue();
+  completeMock.mockImplementation(async () => []);
+  wipeKeystore.mockResolvedValue();
 });
 
 afterEach(() => {
@@ -98,15 +133,34 @@ describe("deleteAccount with a linked Apple ID", () => {
     appleAvailable.mockReturnValue(true);
     reauthorizeApple.mockResolvedValue({ status: "authorized", authorizationCode: "fresh-code" });
     registerAppleCredential.mockResolvedValue(undefined);
-    fetchMock
-      .mockResolvedValueOnce(appleRefusalBody())
-      .mockResolvedValueOnce(successBody("0a000000-0000-4000-8000-00000000000a"));
+    fetchMock.mockResolvedValueOnce(appleRefusalBody()).mockResolvedValueOnce(successBody(ACCOUNT_A));
 
-    const result = await deleteAccount();
+    const result = await deleteAccount(ACCOUNT_A);
 
-    expect(result).toEqual({ ok: true, userId: "0a000000-0000-4000-8000-00000000000a" });
+    expect(result).toEqual({ ok: true, userId: ACCOUNT_A });
     expect(registerAppleCredential).toHaveBeenCalledWith("fresh-code");
     expect(fetchMock).toHaveBeenCalledTimes(2);
+    for (const [, request] of fetchMock.mock.calls) {
+      expect(request.body).toBe(JSON.stringify({ confirmation: "EXCLUIR", expectedUserId: ACCOUNT_A }));
+    }
+  });
+
+  it("does not register or retry when another account signs in during the Apple sheet", async () => {
+    appleAvailable.mockReturnValue(true);
+    const sheet = Promise.withResolvers<{ status: "authorized"; authorizationCode: string }>();
+    reauthorizeApple.mockReturnValueOnce(sheet.promise);
+    fetchMock.mockResolvedValueOnce(appleRefusalBody());
+    const pending = deleteAccount(ACCOUNT_A);
+    await vi.waitFor(() => expect(reauthorizeApple).toHaveBeenCalled());
+
+    authGeneration += 1;
+    sessionUserId.mockResolvedValue(ACCOUNT_B);
+    sheet.resolve({ status: "authorized", authorizationCode: "fresh-code" });
+
+    await expect(pending).resolves.toEqual({ ok: false, code: "unauthenticated" });
+    expect(registerAppleCredential).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(wipeKeystore).not.toHaveBeenCalled();
   });
 
   it("returns the refusal without deleting when the Apple sheet is cancelled", async () => {
@@ -114,7 +168,7 @@ describe("deleteAccount with a linked Apple ID", () => {
     reauthorizeApple.mockResolvedValue({ status: "cancelled" });
     fetchMock.mockResolvedValueOnce(appleRefusalBody());
 
-    expect(await deleteAccount()).toEqual({ ok: false, code: "apple_reauthorization_required" });
+    expect(await deleteAccount(ACCOUNT_A)).toEqual({ ok: false, code: "apple_reauthorization_required" });
     expect(registerAppleCredential).not.toHaveBeenCalled();
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(completeMock).not.toHaveBeenCalled();
@@ -124,52 +178,112 @@ describe("deleteAccount with a linked Apple ID", () => {
     appleAvailable.mockReturnValue(false);
     fetchMock.mockResolvedValueOnce(appleRefusalBody());
 
-    expect(await deleteAccount()).toEqual({ ok: false, code: "apple_reauthorization_required" });
+    expect(await deleteAccount(ACCOUNT_A)).toEqual({ ok: false, code: "apple_reauthorization_required" });
     expect(reauthorizeApple).not.toHaveBeenCalled();
   });
 });
 
 describe("deleteAccount", () => {
-  it("wipes the matching account after a successful response", async () => {
-    await deleteAccount();
+  it("wipes only the matching account after a successful response", async () => {
+    await expect(deleteAccount(ACCOUNT_A)).resolves.toEqual({ ok: true, userId: ACCOUNT_A });
 
     expect(fetchMock).toHaveBeenCalledWith("/api/account/delete", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ confirmation: "EXCLUIR" }),
+      body: JSON.stringify({ confirmation: "EXCLUIR", expectedUserId: ACCOUNT_A }),
     });
-    expect(completeMock).toHaveBeenCalledWith("0a000000-0000-4000-8000-00000000000a");
-    expect(removeAccountDraft).toHaveBeenCalledWith("0a000000-0000-4000-8000-00000000000a");
-    expect(removeConfirmationPreferences).toHaveBeenCalledWith("0a000000-0000-4000-8000-00000000000a");
-    expect(removeOnboardingTour).toHaveBeenCalledWith("0a000000-0000-4000-8000-00000000000a");
-    expect(removeNativePushConsent).toHaveBeenCalledWith("0a000000-0000-4000-8000-00000000000a");
-    expect(revokeAiConsent).toHaveBeenCalledWith("0a000000-0000-4000-8000-00000000000a");
-    expect(clearStorage).toHaveBeenCalled();
+    expect(completeMock).toHaveBeenCalledWith(ACCOUNT_A, 0, undefined);
+    expect(removeAccountDraft).toHaveBeenCalledWith(ACCOUNT_A);
+    expect(removeConfirmationPreferences).toHaveBeenCalledWith(ACCOUNT_A);
+    expect(removeOnboardingTour).toHaveBeenCalledWith(ACCOUNT_A);
+    expect(removeNativePushConsent).toHaveBeenCalledWith(ACCOUNT_A);
+    expect(withdrawWebPushPreviewMock).toHaveBeenCalledWith(ACCOUNT_A);
+    expect(revokeAiConsent).toHaveBeenCalledWith(ACCOUNT_A);
+    expect(wipeKeystore).toHaveBeenCalledOnce();
+    expect(wipeKeystore).toHaveBeenCalledWith(ACCOUNT_A);
   });
 
-  it("never wipes account B when a late ack names account A", async () => {
-    getSessionMock.mockResolvedValue({ data: { session: { user: { id: "0b000000-0000-4000-8000-00000000000b" } } } });
+  it("still wipes A alone if B signs in before the deletion response arrives", async () => {
+    const response = Promise.withResolvers<Response>();
+    fetchMock.mockReturnValueOnce(response.promise);
+    const pending = deleteAccount(ACCOUNT_A);
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
 
-    const result = await deleteAccount();
+    authGeneration += 1;
+    sessionUserId.mockResolvedValue(ACCOUNT_B);
+    response.resolve(successBody(ACCOUNT_A));
 
-    expect(result).toEqual({ ok: false, code: "deletion_failed", retryable: true });
+    await expect(pending).resolves.toEqual({ ok: true, userId: ACCOUNT_A });
+    // The sign-out still receives the generation the deletion started under,
+    // not the one B's sign-in moved to.
+    expect(completeMock).toHaveBeenCalledWith(ACCOUNT_A, 0, undefined);
+    expect(removeAccountDraft).toHaveBeenCalledWith(ACCOUNT_A);
+    expect(wipeKeystore).toHaveBeenCalledOnce();
+    expect(wipeKeystore).toHaveBeenCalledWith(ACCOUNT_A);
+  });
+
+  it("does not erase keys if the response names a different account from the request", async () => {
+    fetchMock.mockResolvedValueOnce(successBody(ACCOUNT_B));
+
+    await expect(deleteAccount(ACCOUNT_A)).resolves.toEqual({ ok: false, code: "deletion_failed", retryable: true });
+
     expect(completeMock).not.toHaveBeenCalled();
     expect(removeAccountDraft).not.toHaveBeenCalled();
-    expect(clearStorage).not.toHaveBeenCalled();
+    expect(wipeKeystore).not.toHaveBeenCalled();
   });
 
-  it("runs every cleanup and local sign-out and still reports a partial wipe", async () => {
-    removeAccountDraft.mockImplementation(() => {
-      throw new Error("quota exceeded");
-    });
+  it("does not submit a request without a signed-in account", async () => {
+    sessionUserId.mockResolvedValueOnce(null);
 
-    await expect(deleteAccount()).rejects.toBeInstanceOf(AccountLocalWipeError);
+    await expect(deleteAccount(ACCOUNT_A)).resolves.toEqual({ ok: false, code: "unauthenticated" });
 
-    expect(completeMock).toHaveBeenCalledWith("0a000000-0000-4000-8000-00000000000a");
-    expect(removeConfirmationPreferences).toHaveBeenCalledWith("0a000000-0000-4000-8000-00000000000a");
-    expect(removeOnboardingTour).toHaveBeenCalledWith("0a000000-0000-4000-8000-00000000000a");
-    expect(removeNativePushConsent).toHaveBeenCalledWith("0a000000-0000-4000-8000-00000000000a");
-    expect(clearStorage).toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(wipeKeystore).not.toHaveBeenCalled();
+  });
+
+  it("does not submit a request if auth changes before the account is captured", async () => {
+    const session = Promise.withResolvers<string | null>();
+    sessionUserId.mockReturnValueOnce(session.promise);
+    const pending = deleteAccount(ACCOUNT_A);
+
+    authGeneration += 1;
+    session.resolve(ACCOUNT_A);
+
+    await expect(pending).resolves.toEqual({ ok: false, code: "unauthenticated" });
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(wipeKeystore).not.toHaveBeenCalled();
+  });
+
+  it("runs the remaining cleanup and reports the keystore wipe failure without retrying it", async () => {
+    const signOutError = new Error("sign-out failed");
+    const draftError = new Error("quota exceeded");
+    const wipeError = new Error("indexeddb busy");
+    completeMock.mockResolvedValueOnce([signOutError]);
+    removeAccountDraft.mockImplementationOnce(() => { throw draftError; });
+    wipeKeystore.mockRejectedValueOnce(wipeError);
+
+    const pending = deleteAccount(ACCOUNT_A);
+    await expect(pending).rejects.toBeInstanceOf(AccountLocalWipeError);
+    await expect(pending).rejects.toMatchObject({ causes: [signOutError, draftError, wipeError] });
+
+    expect(removeConfirmationPreferences).toHaveBeenCalledWith(ACCOUNT_A);
+    expect(removeOnboardingTour).toHaveBeenCalledWith(ACCOUNT_A);
+    expect(removeNativePushConsent).toHaveBeenCalledWith(ACCOUNT_A);
+    expect(revokeAiConsent).toHaveBeenCalledWith(ACCOUNT_A);
+    expect(wipeKeystore).toHaveBeenCalledOnce();
+    expect(wipeKeystore).toHaveBeenCalledWith(ACCOUNT_A);
+  });
+
+  it("reports a failed preview-key removal and still wipes the keystore", async () => {
+    const previewError = new Error("indexeddb busy");
+    withdrawWebPushPreviewMock.mockRejectedValueOnce(previewError);
+
+    const pending = deleteAccount(ACCOUNT_A);
+    await expect(pending).rejects.toBeInstanceOf(AccountLocalWipeError);
+    await expect(pending).rejects.toMatchObject({ causes: [previewError] });
+
+    expect(withdrawWebPushPreviewMock).toHaveBeenCalledWith(ACCOUNT_A);
+    expect(wipeKeystore).toHaveBeenCalledWith(ACCOUNT_A);
   });
 
   it("keeps the deletion_failed result when the response does not decode", async () => {
@@ -179,23 +293,85 @@ describe("deleteAccount", () => {
       json: async () => ({ hello: "world" }),
     } as Response);
 
-    await expect(deleteAccount()).resolves.toEqual({
+    await expect(deleteAccount(ACCOUNT_A)).resolves.toEqual({
       ok: false,
       code: "deletion_failed",
       retryable: true,
     });
     expect(completeMock).not.toHaveBeenCalled();
+    expect(wipeKeystore).not.toHaveBeenCalled();
   });
 
-  it("clears the bill draft intent and cached guest claim tokens from the device", async () => {
-    window.localStorage.setItem(DRAFT_INTENT_KEY, JSON.stringify({ kind: "new" }));
-    window.localStorage.setItem("dividimos:claim-token:guest-1", JSON.stringify({ token: "gst1_abc", expiresAt: "2099-01-01T00:00:00.000Z" }));
-    window.localStorage.setItem("dividimos-theme", "dark");
+  it("hands the caller's own-sign-out confirmation down to the local sign-out", async () => {
+    const confirmed = vi.fn<(auth: number) => void>();
 
-    await deleteAccount();
+    await expect(deleteAccount(ACCOUNT_A, confirmed)).resolves.toEqual({ ok: true, userId: ACCOUNT_A });
 
-    expect(window.localStorage.getItem(DRAFT_INTENT_KEY)).toBeNull();
-    expect(window.localStorage.getItem("dividimos:claim-token:guest-1")).toBeNull();
-    expect(window.localStorage.getItem("dividimos-theme")).toBe("dark");
+    expect(completeMock).toHaveBeenCalledWith(ACCOUNT_A, 0, confirmed);
+  });
+});
+
+describe("previewAccountDeletion", () => {
+  it("reads the ledger only after the live session confirms the account", async () => {
+    rpcMock.mockReturnValueOnce(bootstrapWire(ACCOUNT_A));
+    sessionUserId.mockResolvedValue(ACCOUNT_A);
+
+    await expect(previewAccountDeletion(ACCOUNT_A)).resolves.toEqual({ affectedGroups: [] });
+
+    expect(rpcMock).toHaveBeenCalledOnce();
+    expect(rpcMock).toHaveBeenCalledWith("bootstrap_ledger", { p_chat_version: 1 }, decodeSealedLedgerBootstrap);
+    expect(ensureAccountKeysMock).toHaveBeenCalledWith(ACCOUNT_A);
+    expect(requestKeyringSyncMock).toHaveBeenCalledOnce();
+  });
+
+  it("loads the account's keys before it reads the ledger", async () => {
+    const keys = Promise.withResolvers<void>();
+    ensureAccountKeysMock.mockReturnValueOnce(keys.promise);
+    rpcMock.mockReturnValueOnce(bootstrapWire(ACCOUNT_A));
+    sessionUserId.mockResolvedValue(ACCOUNT_A);
+
+    const pending = previewAccountDeletion(ACCOUNT_A);
+    await vi.waitFor(() => expect(ensureAccountKeysMock).toHaveBeenCalledWith(ACCOUNT_A));
+    expect(rpcMock).not.toHaveBeenCalled();
+
+    keys.resolve();
+    await expect(pending).resolves.toEqual({ affectedGroups: [] });
+    expect(requestKeyringSyncMock).toHaveBeenCalledOnce();
+  });
+
+  it("refuses to read the ledger when its epoch ends while keys load", async () => {
+    const keys = Promise.withResolvers<void>();
+    ensureAccountKeysMock.mockReturnValueOnce(keys.promise);
+    sessionUserId.mockResolvedValue(ACCOUNT_A);
+
+    const pending = previewAccountDeletion(ACCOUNT_A);
+    await vi.waitFor(() => expect(ensureAccountKeysMock).toHaveBeenCalledWith(ACCOUNT_A));
+    authGeneration += 1;
+    keys.resolve();
+
+    await expect(pending).rejects.toMatchObject({ code: "unauthenticated" });
+    expect(rpcMock).not.toHaveBeenCalled();
+    expect(requestKeyringSyncMock).not.toHaveBeenCalled();
+  });
+
+  it("refuses to read another account's groups", async () => {
+    sessionUserId.mockResolvedValue(ACCOUNT_B);
+
+    await expect(previewAccountDeletion(ACCOUNT_A)).rejects.toMatchObject({ code: "unauthenticated" });
+
+    expect(rpcMock).not.toHaveBeenCalled();
+    expect(requestKeyringSyncMock).not.toHaveBeenCalled();
+  });
+
+  it("refuses to report a preview that outlived its epoch", async () => {
+    const response = Promise.withResolvers<unknown>();
+    rpcMock.mockReturnValueOnce(response.promise);
+    const pending = previewAccountDeletion(ACCOUNT_A);
+    await vi.waitFor(() => expect(rpcMock).toHaveBeenCalled());
+
+    authGeneration += 1;
+    response.resolve(bootstrapWire(ACCOUNT_A));
+
+    await expect(pending).rejects.toMatchObject({ code: "unauthenticated" });
   });
 });

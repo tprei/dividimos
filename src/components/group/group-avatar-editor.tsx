@@ -6,6 +6,7 @@ import toast from "react-hot-toast";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTitle } from "@/components/ui/popover";
 import { haptics } from "@/hooks/use-haptics";
+import type { GroupAvatarEmoji } from "@/lib/e2ee/group-profile";
 import { cn } from "@/lib/utils";
 import { ledgerErrorMessage } from "@/lib/sync/errors";
 import { updateGroupAvatar, type GroupAvatarUpdate } from "@/lib/sync/group-avatar";
@@ -21,10 +22,10 @@ const AVATAR_EMOJI = [
   { emoji: "⚽", label: "Futebol" },
   { emoji: "🎉", label: "Festa" },
   { emoji: "🐱", label: "Gato" },
-];
+] satisfies ReadonlyArray<{ emoji: GroupAvatarEmoji; label: string }>;
 type Selection =
   | { kind: "initials" }
-  | { kind: "emoji"; emoji: string }
+  | { kind: "emoji"; emoji: GroupAvatarEmoji }
   | { kind: "photo"; file: File | null; previewUrl: string; photoId: string | null };
 function selectionFromAvatar(avatar: GroupAvatarData | undefined): Selection {
   if (avatar?.kind === "emoji") return avatar;

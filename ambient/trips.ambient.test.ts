@@ -5,12 +5,11 @@ import {
   projectTransfers,
 } from "../src/lib/ledger/model";
 import type { ExpensePayload } from "../src/types/ledger";
-import { ensureTroupe, type Troupe } from "./bots";
+import { botGroupKind, ensureTroupe, sweepBotGroups, type Troupe } from "./bots";
 import { TRIPS } from "./trip-scripts";
 import {
   factId,
   findOrStartTrip,
-  leaveSettledTrips,
   pendingSteps,
   runPendingSteps,
   type Trip,
@@ -126,11 +125,13 @@ function simulate(trip: Trip): TripModelContext {
       }
       case "delete": {
         expenseOf(step.targetKey).status = "deleted";
+        expenseOf(step.targetKey).versionNo += 1;
         rebuild();
         break;
       }
       case "restore": {
         expenseOf(step.targetKey).status = "active";
+        expenseOf(step.targetKey).versionNo += 1;
         rebuild();
         break;
       }
@@ -301,6 +302,19 @@ describe("trip replay paging", () => {
   });
 });
 
+describe("bot group classification", () => {
+  const troupe = { groupId: "house", bots: [{ id: "ana" }, { id: "bruno" }, { id: "carla" }] };
+  const group = (id: string, creatorId: string, kind = "group") => ({ id, creator_id: creatorId, kind });
+
+  it("tells trips, journeys, the house and other groups apart by creator and id", () => {
+    expect(botGroupKind(group("trip", "ana"), troupe)).toBe("trip");
+    expect(botGroupKind(group("journey", "bruno"), troupe)).toBe("journey");
+    expect(botGroupKind(group("house", "ana"), troupe)).toBeNull();
+    expect(botGroupKind(group("direct", "ana", "dm"), troupe)).toBeNull();
+    expect(botGroupKind(group("other", "carla"), troupe)).toBeNull();
+  });
+});
+
 describe("bot trips", () => {
   let troupe: Troupe;
   let ctx: TripContext;
@@ -333,6 +347,6 @@ describe("bot trips", () => {
   });
 
   it("leaves settled trips from earlier days behind", async () => {
-    await leaveSettledTrips(troupe, ctx.groupId);
+    await sweepBotGroups(troupe);
   });
 });

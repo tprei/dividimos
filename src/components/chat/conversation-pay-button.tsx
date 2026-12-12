@@ -80,7 +80,7 @@ export function ConversationPayButton({
             await recordSettlement({
               groupId,
               operationId,
-              fromUserId: mode === "pay" ? meId : counterpartyId,
+              from: { kind: "user", id: mode === "pay" ? meId : counterpartyId },
               toUserId: mode === "pay" ? counterpartyId : meId,
               amountCents,
             });

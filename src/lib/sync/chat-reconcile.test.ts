@@ -20,8 +20,6 @@ const ME: Me = {
   avatarUrl: null,
   isBot: false,
   email: "me@example.com",
-  pixKeyType: null,
-  pixKeyHint: null,
   onboarded: true,
   notificationPreferences: { expenses: true, settlements: true, nudges: true },
 };
@@ -36,6 +34,26 @@ function message(id: string, createdAt: string): ChatMessage {
     erased: false,
     createdAt,
     sender: { id: "user-other", handle: "outro", name: "Outro", avatarUrl: null, isBot: false },
+  };
+}
+
+function lockedMessage(id: string, createdAt: string): ChatMessage {
+  return { ...message(id, createdAt), erased: false, content: null, status: "locked" };
+}
+
+function eventAt(id: number): Conversation["events"][number] {
+  return {
+    id,
+    groupId: "g1",
+    actorId: "user-other",
+    kind: "expense_created",
+    expenseId: "e1",
+    settlementId: null,
+    subjectUserId: null,
+    payload: {},
+    createdAt: "2026-01-02T10:00:00.000000Z",
+    actor: null,
+    expenseTitle: null,
   };
 }
 
@@ -77,6 +95,11 @@ beforeEach(() => {
 
 describe("reconcileChat", () => {
   it("walks past a full head page instead of assuming it is all history", async () => {
+    useAppStore.setState({
+      conversations: {
+        g1: conversationState({ messages: [message("m1", "2026-01-01T10:00:00.000000Z")] }),
+      },
+    });
     respondWith([
       page({
         messages: [message("m50", "2026-01-02T10:00:00.000000Z")],
@@ -106,6 +129,11 @@ describe("reconcileChat", () => {
   });
 
   it("does not treat one exhausted stream as proof the other is complete", async () => {
+    useAppStore.setState({
+      conversations: {
+        g1: conversationState({ messages: [message("m1", "2026-01-01T10:00:00.000000Z")] }),
+      },
+    });
     respondWith([
       page({
         messages: [message("m9", "2026-01-02T10:00:00.000000Z")],
@@ -122,10 +150,18 @@ describe("reconcileChat", () => {
     });
 
     expect(loadConversation).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(loadConversation).mock.calls[1]?.[1]).toEqual({
+      messageBefore: { createdAt: "2026-01-02T10:00:00.000000Z", id: "m9" },
+      eventBefore: null,
+    });
   });
   it("continues paging events when messages are already exhausted", async () => {
+    useAppStore.setState({
+      conversations: { g1: conversationState({ events: [eventAt(41)] }) },
+    });
     respondWith([
       page({
+        events: [eventAt(50)],
         messageCursor: null,
         messagesComplete: true,
         eventCursor: { createdAt: "2026-01-02T10:00:00.000000Z", id: "40" },
@@ -222,6 +258,87 @@ describe("reconcileChat", () => {
     await vi.waitFor(() => {
       expect(loadConversation).toHaveBeenCalledTimes(2);
     });
+  });
+
+  it("settles a fresh open on its first page when there is no read watermark", async () => {
+    respondWith([
+      page({
+        messages: [message("m50", "2026-01-02T10:00:00.000000Z")],
+        messageCursor: { createdAt: "2026-01-02T10:00:00.000000Z", id: "m50" },
+        messagesComplete: false,
+      }),
+      page(),
+    ]);
+
+    reconcileChat("g1");
+    await vi.waitFor(() => {
+      expect(useAppStore.getState().conversations.g1?.reconcile.status).toBe("ready");
+    });
+
+    expect(loadConversation).toHaveBeenCalledTimes(1);
+    expect(useAppStore.getState().conversations.g1?.messages).toHaveLength(1);
+  });
+
+  it("stops a fresh open at its read watermark instead of walking to the start", async () => {
+    const readWatermark = { lastReadAt: "2026-01-03T10:00:00.000000Z", lastReadMessageId: "m20" };
+    respondWith([
+      page({
+        messages: [message("m50", "2026-01-02T10:00:00.000000Z")],
+        messageCursor: { createdAt: "2026-01-02T10:00:00.000000Z", id: "m50" },
+        messagesComplete: false,
+        readWatermark,
+      }),
+      page({
+        messages: [message("m20", "2026-01-01T10:00:00.000000Z")],
+        messageCursor: { createdAt: "2026-01-01T10:00:00.000000Z", id: "m20" },
+        messagesComplete: false,
+        readWatermark,
+      }),
+      page(),
+    ]);
+
+    reconcileChat("g1");
+    await vi.waitFor(() => {
+      expect(useAppStore.getState().conversations.g1?.reconcile.status).toBe("ready");
+    });
+
+    expect(loadConversation).toHaveBeenCalledTimes(2);
+  });
+
+  it("restores locked history by walking back only to the oldest row it holds", async () => {
+    useAppStore.setState({
+      conversations: {
+        g1: conversationState({
+          messages: [
+            lockedMessage("m1", "2026-01-01T10:00:00.000000Z"),
+            message("m100", "2026-01-03T10:00:00.000000Z"),
+          ],
+        }),
+      },
+    });
+    respondWith([
+      page({
+        messages: [message("m100", "2026-01-03T10:00:00.000000Z")],
+        messageCursor: { createdAt: "2026-01-03T10:00:00.000000Z", id: "m100" },
+        messagesComplete: false,
+      }),
+      page({
+        messages: [message("m1", "2026-01-01T10:00:00.000000Z")],
+        messageCursor: { createdAt: "2026-01-01T10:00:00.000000Z", id: "m1" },
+        messagesComplete: false,
+      }),
+      page(),
+    ]);
+
+    reconcileChat("g1");
+    await vi.waitFor(() => {
+      expect(useAppStore.getState().conversations.g1?.reconcile.status).toBe("ready");
+    });
+
+    expect(loadConversation).toHaveBeenCalledTimes(2);
+    const restored = useAppStore.getState().conversations.g1?.messages.find(({ id }) => id === "m1");
+    expect(restored).toMatchObject({ content: "oi" });
+    expect(restored).not.toHaveProperty("status");
   });
 });
 

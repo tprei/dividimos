@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ChatThread, mergeTimeline } from "./chat-thread";
 import { useAppStore } from "@/stores/app-store";
-import type { AssignmentRoomSummary } from "@/types/assignment-room";
+import type { AssignmentRoomSummary, OpenedAssignmentRoomSummary } from "@/types/assignment-room";
 import type { ChatMessage, GroupEvent, UserProfile } from "@/types/ledger";
 
 process.env.TZ = "UTC";
@@ -89,6 +89,12 @@ describe("ChatThread", () => {
     expect(screen.getByText("Nenhuma mensagem")).toBeDefined();
   });
 
+  it("does not suggest recording a payment when the group's money is hidden", () => {
+    renderThread({ moneyHidden: true });
+    expect(screen.getByText("Envie uma mensagem para começar a conversa.")).toBeDefined();
+    expect(screen.queryByText(/registre um pagamento/)).toBeNull();
+  });
+
   it("renders messages and events", () => {
     const msg = makeMessage({ content: "Oi tudo bem?" });
     const ev = makeEvent({ id: 2 });
@@ -159,7 +165,7 @@ describe("ChatThread", () => {
 });
 
 describe("ChatThread room-opened events", () => {
-  const summary: AssignmentRoomSummary = {
+  const summary: OpenedAssignmentRoomSummary = {
     id: "room-1",
     groupId: "g-1",
     status: "open",
@@ -173,17 +179,18 @@ describe("ChatThread room-opened events", () => {
     ownedItemCount: 0,
     claimers: [],
     expenseId: null,
+    locked: false,
   };
   const roomEvent = makeEvent({
     id: 9,
     kind: "assignment_room_opened",
     subjectUserId: null,
-    payload: { roomId: summary.id, title: summary.title, totalCents: summary.totalCents },
-    assignmentRoom: summary,
+    payload: { roomId: summary.id },
   });
 
   beforeEach(() => {
     useAppStore.getState().reset();
+    useAppStore.getState().applyAssignmentRoomSummaries([summary]);
   });
 
   it("opens the room from the card with its summary", () => {
@@ -195,7 +202,7 @@ describe("ChatThread room-opened events", () => {
     expect(onOpenRoom).toHaveBeenCalledWith(summary);
   });
 
-  it("shows the newer live summary over the one embedded in the event", () => {
+  it("follows the stored summary's latest status", () => {
     useAppStore.getState().applyAssignmentRoomSummaries([
       { ...summary, revision: 5, status: "cancelled" },
     ]);
@@ -205,9 +212,133 @@ describe("ChatThread room-opened events", () => {
     expect(screen.queryByRole("button", { name: /Marcar meus itens/ })).not.toBeInTheDocument();
   });
 
+  it("shows the locked copy when this device cannot open the stored summary", () => {
+    const locked: AssignmentRoomSummary = {
+      id: summary.id,
+      groupId: summary.groupId,
+      status: "open",
+      revision: 5,
+      host: bob,
+      createdAt: summary.createdAt,
+      itemCount: 3,
+      ownedItemCount: 0,
+      expenseId: null,
+      locked: true,
+    };
+    useAppStore.getState().applyAssignmentRoomSummaries([locked]);
+    renderThread({ events: [roomEvent], onOpenRoom: vi.fn() });
+
+    expect(screen.getByText("Divisão protegida neste aparelho")).toBeInTheDocument();
+    expect(screen.queryByText("Bar do Zé")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Marcar meus itens|Ver conta/ })).not.toBeInTheDocument();
+  });
+
   it("renders no room card where rooms cannot be opened", () => {
     renderThread({ events: [roomEvent] });
 
     expect(screen.queryByText("Bar do Zé")).not.toBeInTheDocument();
+  });
+});
+
+describe("ChatThread message reporting", () => {
+  const author = { groupId: "g-1", senderId: bob.id, sender: bob };
+
+  it("offers the message menu only for readable messages that carry evidence", () => {
+    renderThread({
+      messages: [
+        {
+          ...author,
+          id: "msg-1",
+          clientId: "c-1",
+          createdAt: "2026-01-01T12:00:00Z",
+          erased: false,
+          content: "Oi Alice",
+          evidence: {
+            scope: {
+              groupId: "g-1",
+              clientId: "c-1",
+              senderId: bob.id,
+              senderGeneration: 1,
+              epoch: 1,
+            },
+            commitment: new Uint8Array(32),
+            signature: new Uint8Array(64),
+            salt: "A".repeat(43),
+          },
+        },
+        {
+          ...author,
+          id: "msg-2",
+          clientId: "c-2",
+          createdAt: "2026-01-01T12:01:00Z",
+          erased: false,
+          content: null,
+          status: "locked",
+        },
+        {
+          ...author,
+          id: "msg-3",
+          clientId: "c-3",
+          createdAt: "2026-01-01T12:02:00Z",
+          erased: true,
+          content: null,
+        },
+        {
+          ...author,
+          id: "msg-4",
+          clientId: "c-4",
+          createdAt: "2026-01-01T12:03:00Z",
+          erased: false,
+          content: "Sem evidência",
+        },
+        {
+          ...author,
+          id: "msg-5",
+          clientId: "c-5",
+          createdAt: "2026-01-01T12:04:00Z",
+          erased: false,
+          content: null,
+          status: "invalid",
+        },
+      ],
+    });
+
+    expect(screen.getByText("Oi Alice")).toBeInTheDocument();
+    expect(screen.getByText("Mensagem protegida neste aparelho")).toBeInTheDocument();
+    expect(screen.getByText("Não foi possível verificar esta mensagem")).toBeInTheDocument();
+    expect(screen.getByText("Mensagem apagada")).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Opções da mensagem" })).toHaveLength(1);
+  });
+});
+
+describe("ChatThread read acknowledgement", () => {
+  it("does not acknowledge a boundary that arrives while the reader is scrolled away from the bottom", () => {
+    const onRenderedThrough = vi.fn();
+    const first = makeMessage({ id: "msg-1", clientId: "c-1", content: "Primeira" });
+    const second = makeMessage({ id: "msg-2", clientId: "c-2", content: "Segunda", createdAt: "2026-01-01T12:01:00Z" });
+    const view = renderThread({ messages: [first] });
+    const thread = screen.getByTestId("chat-thread");
+    Object.defineProperty(thread, "scrollHeight", { configurable: true, value: 1000 });
+    Object.defineProperty(thread, "clientHeight", { configurable: true, value: 100 });
+    Object.defineProperty(thread, "scrollTop", { configurable: true, writable: true, value: 0 });
+    fireEvent.scroll(thread);
+
+    view.rerender(
+      <ChatThread
+        groupId="g-1"
+        meId={meId}
+        messages={[first, second]}
+        events={[]}
+        settlements={[]}
+        nameOf={() => "Bob Silva"}
+        acknowledgeThroughId="msg-2"
+        onRenderedThrough={onRenderedThrough}
+      />,
+    );
+    expect(onRenderedThrough).not.toHaveBeenCalled();
+
+    thread.scrollTop = 900;
+    fireEvent.scroll(thread);
+    expect(onRenderedThrough).toHaveBeenCalledWith("msg-2");
   });
 });

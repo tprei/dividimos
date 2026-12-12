@@ -124,8 +124,6 @@ export function GroupExpensesSection({ groupId, members }: GroupExpensesSectionP
             email: "",
             handle: rp.handle,
             name: rp.name,
-            pixKeyType: "email",
-            pixKeyHint: "",
             avatarUrl: rp.avatarUrl,
             onboarded: true,
             createdAt: "",

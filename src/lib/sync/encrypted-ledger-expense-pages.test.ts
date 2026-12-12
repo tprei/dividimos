@@ -1,0 +1,39 @@
+import {
+  AT, EXPENSE, GROUP, ledgerOf, resetLedgerRefreshTest,
+} from "./encrypted-ledger-refresh-test-support";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { expensePageReadKey, useAppStore } from "@/stores/app-store";
+import { LedgerError } from "./errors";
+import type { CachedGroupLedger } from "./ledger-cache";
+import { loadMoreLedgerExpenses } from "./ledger-expense-read";
+import { syncGroupLedger } from "./ledger-read";
+beforeEach(resetLedgerRefreshTest);
+
+describe("expense pages", () => {
+  const cursor = { createdAt: AT, id: EXPENSE };
+  const list = { ids: [EXPENSE], cursor, complete: false, total: null };
+
+  it("keeps the cursor and rows when an older page fails", async () => {
+    useAppStore.setState({ expenseLists: { [GROUP]: list } });
+    vi.mocked(syncGroupLedger).mockRejectedValueOnce(new LedgerError("network"));
+
+    await expect(loadMoreLedgerExpenses(GROUP)).rejects.toBeInstanceOf(LedgerError);
+
+    expect(useAppStore.getState().expenseLists[GROUP]).toEqual(list);
+    expect(useAppStore.getState().reads[expensePageReadKey(GROUP)]).toEqual({ status: "error", code: "network" });
+  });
+
+  it("does not ask again for a page already loading", async () => {
+    useAppStore.setState({ expenseLists: { [GROUP]: list } });
+    const pending = Promise.withResolvers<CachedGroupLedger>();
+    vi.mocked(syncGroupLedger).mockReturnValueOnce(pending.promise);
+
+    const first = loadMoreLedgerExpenses(GROUP);
+    await vi.waitFor(() => expect(syncGroupLedger).toHaveBeenCalledTimes(1));
+    await loadMoreLedgerExpenses(GROUP);
+    expect(syncGroupLedger).toHaveBeenCalledTimes(1);
+
+    pending.resolve(ledgerOf(GROUP));
+    await first;
+  });
+});

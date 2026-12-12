@@ -4,7 +4,7 @@ import Image from "next/image";
 import { initialsOf } from "@/lib/people";
 import { cn } from "@/lib/utils";
 import type { GroupAvatar as GroupAvatarData } from "@/types/ledger";
-import { useAvatarPhoto } from "./use-avatar-photo";
+import { useAvatarPhoto, useGroupPhotoUrl } from "./use-avatar-photo";
 
 const sizeClasses = {
   sm: "size-8 text-base",
@@ -36,34 +36,43 @@ function PhotoAvatar({
   size: GroupAvatarSize;
   eager: boolean;
 }) {
-  const photoUrl = `/api/groups/${encodeURIComponent(groupId)}/avatar?photoId=${encodeURIComponent(photoId)}`;
-  const { photoState, photoClassName, attachPhoto, handleLoad, handleError } = useAvatarPhoto(photoUrl);
+  const groupPhoto = useGroupPhotoUrl(groupId, photoId);
+  return <GroupAvatarImage name={name} src={groupPhoto.status === "ready" ? groupPhoto.url : null} size={size} eager={eager} />;
+}
 
-  if (photoState === "error") return <GroupInitials name={name} size={size} />;
+export function GroupAvatarImage({ name, src, size = "md", eager = false }: {
+  name: string;
+  src: string | null;
+  size?: GroupAvatarSize;
+  eager?: boolean;
+}) {
+  const { photoState, photoClassName, attachPhoto, handleLoad, handleError } = useAvatarPhoto(src);
+  const hasImage = src !== null && photoState !== "error";
 
   return (
     <div className={cn("relative shrink-0 overflow-hidden rounded-full", sizeClasses[size])}>
       <div
-        aria-hidden="true"
-        className={cn(
-          "absolute inset-0 flex items-center justify-center bg-primary/15 font-bold text-primary-text",
-          photoState === "loading" && "animate-pulse motion-reduce:animate-none",
-        )}
+        role={hasImage ? undefined : "img"}
+        aria-label={hasImage ? undefined : name}
+        aria-hidden={hasImage || undefined}
+        className="absolute inset-0 flex items-center justify-center rounded-full border border-primary/25 bg-primary/15 font-bold text-primary-text"
       >
         {initialsOf(name)}
       </div>
-      <Image
-        src={photoUrl}
-        alt={name}
-        fill
-        unoptimized
-        loading={eager ? "eager" : undefined}
-        sizes={`${sizePixels[size]}px`}
-        className={photoClassName}
-        ref={attachPhoto}
-        onLoad={handleLoad}
-        onError={handleError}
-      />
+      {hasImage && (
+        <Image
+          src={src}
+          alt={name}
+          fill
+          unoptimized
+          loading={eager ? "eager" : undefined}
+          sizes={`${sizePixels[size]}px`}
+          className={photoClassName}
+          ref={attachPhoto}
+          onLoad={handleLoad}
+          onError={handleError}
+        />
+      )}
     </div>
   );
 }

@@ -28,20 +28,13 @@ test.describe("Expense edit conflict", () => {
     await expect(titleInput).toHaveValue("Jantar Conflituoso", { timeout: 15000 });
 
     const detail = await seed.getExpense(alice.id, expense.id);
-    const bobClient = await seed.authenticateAs(bob.id);
-    const { error } = await bobClient.rpc("edit_expense", {
-      p_expense_id: expense.id,
-      p_expected_version_no: detail.expense.currentVersionNo,
-      p_occurred_on: detail.current.occurredOn,
-      p_title: "Jantar Replanejado",
-      p_merchant_name: detail.current.merchantName ?? "",
-      p_expense_type: detail.current.expenseType,
-      p_total_cents: detail.current.totalCents,
-      p_service_fee_bps: detail.current.serviceFeeBasisPoints,
-      p_fixed_fee_cents: detail.current.fixedFeeCents,
-      p_payload: detail.current.payload,
+    await seed.editExpense(bob.id, {
+      expenseId: expense.id,
+      groupId: group.id,
+      expectedVersionNo: detail.expense.currentVersionNo,
+      header: { ...detail.current, title: "Jantar Replanejado" },
+      payload: detail.current.payload,
     });
-    expect(error).toBeNull();
 
     await page.getByRole("button", { name: "Continuar", exact: true }).click();
     await page.getByRole("button", { name: "Continuar", exact: true }).click();

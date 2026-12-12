@@ -1,4 +1,5 @@
 import { isAcceptedAppOrigin, PRODUCTION_CLAIM_ORIGIN } from "@/lib/claim-qr";
+import { parseRoomLinkFragment } from "@/lib/e2ee/room-key";
 
 export const ASSIGNMENT_ROOM_JOIN_TOKEN_RE = /^armj1_[A-Za-z0-9_-]{43}$/;
 
@@ -20,7 +21,8 @@ export function buildAssignmentRoomUrl(
 ): string {
   if (
     !ROOM_ID_RE.test(roomId) ||
-    !ASSIGNMENT_ROOM_JOIN_TOKEN_RE.test(joinToken)
+    !joinToken.startsWith("armj1_") ||
+    (!ASSIGNMENT_ROOM_JOIN_TOKEN_RE.test(joinToken) && !readAssignmentRoomFragment(roomId, joinToken))
   ) {
     throw new Error("Invalid assignment room URL input");
   }
@@ -36,12 +38,14 @@ export function buildAssignmentRoomUrl(
 // rule for scanned payloads does not apply: any host serving this app may hand a
 // guest an invite fragment.
 export function readAssignmentRoomFragment(
-  roomId: string,
-  hash: string
-): string | null {
+  roomId: string, hash: string,
+): { joinToken: string; roomKey: Uint8Array } | null {
   if (!ROOM_ID_RE.test(roomId)) return null;
-  const token = hash.startsWith("#") ? hash.slice(1) : hash;
-  return ASSIGNMENT_ROOM_JOIN_TOKEN_RE.test(token) ? token : null;
+  try {
+    return parseRoomLinkFragment(hash.startsWith("#") ? hash.slice(1) : hash);
+  } catch {
+    return null;
+  }
 }
 
 export function assignmentRoomPath(pathname: string): string | null {

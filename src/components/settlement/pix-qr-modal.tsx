@@ -350,6 +350,7 @@ export function PixQrModal({
         handleSuccessClose();
       }, 2500);
     } catch (error) {
+      if (error instanceof LedgerError && error.code === "fact_rejected") settleKey.current = crypto.randomUUID();
       setIsSettling(false);
       if (error instanceof LedgerError && error.code === "amount_exceeds_debt") {
         // The ledger moved under us; the mutation's rollback/refresh restores
@@ -614,7 +615,7 @@ export function PixQrModal({
                       <>
                         <KeyRound className="size-6 text-muted-foreground" aria-hidden="true" />
                         <p className="text-sm text-muted-foreground">
-                          {recipientName} ainda não cadastrou uma chave Pix
+                          {recipientName} ainda não liberou a chave Pix neste grupo
                         </p>
                       </>
                     ) : payload.status === "missing-key-owner" ? (

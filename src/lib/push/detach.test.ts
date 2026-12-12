@@ -18,8 +18,6 @@ function setAccount(id: string): void {
       avatarUrl: null,
       isBot: false,
       email: `${id}@example.com`,
-      pixKeyType: null,
-      pixKeyHint: null,
       onboarded: true,
       notificationPreferences: {
         expenses: true,

@@ -1,21 +1,25 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { formatBRL } from "../src/lib/currency";
 import type { ValidationResult } from "../src/lib/expense-money";
-import {
-  decodeBootstrap,
-  decodeConversation,
-  decodeGroupSnapshot,
-} from "../src/lib/ledger/decode";
+import { decodeSealedChatRow } from "../src/lib/ledger/decode-chat";
+import { decodeSealedLedgerBootstrap } from "../src/lib/ledger/decode-group-overview";
+import { decodeSealedLedgerConversation } from "../src/lib/ledger/decode-sealed-conversation";
 import { transfersFromBalances } from "../src/lib/ledger/transfers";
-import type { BalanceRow, WireGroupSnapshot, WireIssue } from "../src/types/ledger";
+import { conversationArgs, conversationRpc } from "../src/test/chat-fixture";
+import { openActorChat } from "../src/test/e2ee-actor-chat";
+import { actorRpcValue } from "../src/test/e2ee-actor-rpc";
+import type { BalanceRow, WireIssue } from "../src/types/ledger";
+import { botExpense, verifyActors } from "./actors";
 import {
   BOT_SPECS,
   ensureTroupe,
   MAX_ACTIVE_BOT_EXPENSES,
+  MAX_BOT_CHAT_MESSAGES,
   OWNER_HANDLE,
-  MAX_CHAT_MESSAGES,
   pruneOldExpenses,
+  sweepBotChat,
   sweepBotGroups,
+  settleBotTransfer,
   type Troupe,
 } from "./bots";
 import { firstName, note } from "./diary";
@@ -58,15 +62,17 @@ function must<T>(result: ValidationResult<T, WireIssue>): T {
   return result.value;
 }
 
-async function snapshotFor(actorId: string): Promise<WireGroupSnapshot> {
-  const client = await troupe.seed.authenticateAs(actorId);
-  const { data, error } = await client.rpc("get_group", {
-    p_group_id: troupe.groupId,
+async function projection() {
+  return verifyActors({
+    groupId: troupe.groupId, actors: await Promise.all(troupe.bots.map((member) => troupe.actorFor(member.id))),
   });
-  if (error) {
-    throw new Error(`get_group failed: ${error.message}`);
-  }
-  return must(decodeGroupSnapshot(data));
+}
+
+async function addExpense(creator: string, participants: string[], title: string, totalCents: number) {
+  const actor = await troupe.actorFor(creator);
+  const input = botExpense({ groupId: troupe.groupId, participants, title, totalCents });
+  const ack = await actor.createExpense(input);
+  return { actor, input, ack };
 }
 
 function netOf(rows: BalanceRow[], participantId: string): number {
@@ -76,12 +82,12 @@ function netOf(rows: BalanceRow[], participantId: string): number {
 
 describe("bot troupe", () => {
   it("shows the whole troupe in bootstrap", async () => {
-    const client = await troupe.seed.authenticateAs(troupe.bots[0].id);
-    const { data, error } = await client.rpc("bootstrap");
+    const { client } = await troupe.actorFor(troupe.bots[0].id);
+    const { data, error } = await client.rpc("bootstrap_ledger", { p_chat_version: 1 });
     if (error) {
-      throw new Error(`bootstrap failed: ${error.message}`);
+      throw new Error(`bootstrap_ledger failed: ${error.message}`);
     }
-    const { me, groups } = must(decodeBootstrap(data));
+    const { me, groups } = must(decodeSealedLedgerBootstrap(data));
     expect(me.handle).toBe("bot_ana");
     expect(me.isBot).toBe(true);
 
@@ -91,12 +97,9 @@ describe("bot troupe", () => {
       throw new Error(`Group ${troupe.groupId} not found in bootstrap`);
     }
 
-    // The owner joins a group that still owes something (syncOwnerMembership),
-    // so the roster is the five bots plus at most one human. Counting every
-    // member would break the moment he is invited.
     const botMembers = groupSnapshot.members.filter((member) => member.user.isBot);
     expect(botMembers).toHaveLength(BOT_SPECS.length);
-    for (const member of groupSnapshot.members) {
+    for (const member of botMembers) {
       expect(member.status).toBe("accepted");
     }
     const humans = groupSnapshot.members.length - botMembers.length;
@@ -117,12 +120,11 @@ describe("bot troupe", () => {
       const ids = [creator.id, ...chosenOthers.map((b) => b.id)];
       const totalCents = 1000 + rnd(49_001);
       const title = formatExpenseTitle();
-      const expense = await troupe.seed.createExpense(troupe.groupId, creator.id, ids, {
-        title,
-        totalCents,
-      });
-      expect(expense.versionNo).toBe(1);
-      expect(expense.status).toBe("active");
+      const { ack } = await addExpense(creator.id, ids, title, totalCents);
+      expect(ack.versionNo).toBe(1);
+      expect((await projection()).expenses).toContainEqual(
+        expect.objectContaining({ expenseId: ack.expenseId, lifecycle: "active" }),
+      );
       note(
         `${bot(creator.id)} paid ${formatBRL(totalCents)} for "${title}", split ${ids.length} ways`,
       );
@@ -130,81 +132,60 @@ describe("bot troupe", () => {
   });
 
   it("rejects a stale edit", async () => {
-    interface ActiveExpenseRow {
-      id: string;
-      creator_id: string;
-    }
-
-    const { data: expenses, error: listError } = await troupe.admin
-      .from("expenses")
-      .select("id,creator_id")
-      .eq("group_id", troupe.groupId)
-      .eq("status", "active")
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .returns<ActiveExpenseRow[]>();
-
-    if (listError) {
-      throw new Error(`Failed to fetch newest active expense: ${listError.message}`);
-    }
-
-    let target = expenses?.[0];
-    if (!target) {
-      const creator = troupe.bots[0];
-      const other = troupe.bots[1];
-      const fallbackExpense = await troupe.seed.createExpense(
-        troupe.groupId,
-        creator.id,
-        [creator.id, other.id],
-        { title: formatExpenseTitle(), totalCents: 2000 },
-      );
-      target = { id: fallbackExpense.id, creator_id: fallbackExpense.creatorId };
-    }
-
-    const detail = await troupe.seed.getExpense(target.creator_id, target.id);
-    const current = detail.current;
-    const creatorClient = await troupe.seed.authenticateAs(target.creator_id);
-    const { error } = await creatorClient.rpc("edit_expense", {
-      p_expense_id: target.id,
-      p_expected_version_no: 0,
-      p_occurred_on: current.occurredOn,
-      p_title: current.title,
-      p_merchant_name: current.merchantName,
-      p_expense_type: current.expenseType,
-      p_total_cents: current.totalCents,
-      p_service_fee_bps: current.serviceFeeBasisPoints,
-      p_fixed_fee_cents: current.fixedFeeCents,
-      p_payload: current.payload,
-    });
-    expect(error?.message).toBe("stale_version");
-    note(`${bot(target.creator_id)} tried to edit "${current.title}" with a stale version, rejected`);
+    const [creator, peer] = troupe.bots;
+    const { actor, input, ack } = await addExpense(creator.id, [creator.id, peer.id], formatExpenseTitle(), 2000);
+    const edit = {
+      groupId: troupe.groupId, expenseId: ack.expenseId, expectedVersionNo: ack.versionNo,
+      header: input.header, payload: input.payload,
+    };
+    const stale = await actor.prepareEdit(edit);
+    const applied = await actor.editExpense({ ...edit, header: { ...edit.header, title: `${edit.header.title} (ajustada)` } });
+    await expect(stale.send()).rejects.toMatchObject({ code: "stale_version" });
+    expect((await projection()).expenses.find((entry) => entry.expenseId === ack.expenseId)?.versionNo)
+      .toBe(applied.versionNo);
+    note(`${bot(creator.id)} tried to edit "${edit.header.title}" with a stale version, rejected`);
   });
 
   it("round-trips chat messages", async () => {
     const tag = `oi ${process.env.GITHUB_RUN_ID ?? Date.now()}`;
-    const id1 = await troupe.seed.sendChatMessage(troupe.groupId, troupe.bots[1].id, `${tag} a`);
-    const id2 = await troupe.seed.sendChatMessage(troupe.groupId, troupe.bots[2].id, `${tag} b`);
-    const client3 = await troupe.seed.authenticateAs(troupe.bots[3].id);
-    const { data, error } = await client3.rpc("get_conversation", {
-      p_group_id: troupe.groupId,
-    });
-    if (error) {
-      throw new Error(`get_conversation failed: ${error.message}`);
-    }
-    const conv = must(decodeConversation(data));
-    const msg1 = conv.messages.find((m) => m.id === id1);
-    const msg2 = conv.messages.find((m) => m.id === id2);
+    const chatAs = async (index: number) => {
+      const actor = await troupe.actorFor(troupe.bots[index].id);
+      const chat = await openActorChat(
+        { userId: actor.userId, client: actor.client, seed: troupe.env.botKeySeed },
+        new Map(),
+      );
+      return { actor, chat };
+    };
+    const send = async (index: number, suffix: string) => {
+      const { actor, chat } = await chatAs(index);
+      const { args } = await chat.seal({ groupId: troupe.groupId, text: `${tag} ${suffix}` });
+      return actorRpcValue(await actor.client.rpc("send_message", args), decodeSealedChatRow).id;
+    };
+    const id1 = await send(1, "a");
+    const id2 = await send(2, "b");
+    const reader = await chatAs(3);
+    const page = actorRpcValue(
+      await conversationRpc(reader.actor.client, conversationArgs(troupe.groupId)),
+      decodeSealedLedgerConversation,
+    );
+    const mine = page.messages.filter((row) => row.id === id1 || row.id === id2);
+    const opened = await Promise.all(mine.map((row) => reader.chat.open(row)));
+    const msg1 = opened.find((m) => m.id === id1);
+    const msg2 = opened.find((m) => m.id === id2);
     expect(msg1).toBeDefined();
     expect(msg2).toBeDefined();
+    expect(msg1?.content).toBe(`${tag} a`);
+    expect(msg2?.content).toBe(`${tag} b`);
     expect(msg1?.sender?.isBot).toBe(true);
     expect(msg2?.sender?.isBot).toBe(true);
+    expect(opened.map((m) => m.id)).toEqual([id2, id1]);
     note(
       `${bot(troupe.bots[1].id)} and ${bot(troupe.bots[2].id)} chatted, ${bot(troupe.bots[3].id)} read both`,
     );
   });
 
   it("conserves balances and derives consistent transfers", async () => {
-    const snap = await snapshotFor(troupe.bots[0].id);
+    const snap = await projection();
     const sum = snap.balances.reduce((acc, row) => acc + row.netCents, 0);
     expect(sum).toBe(0);
     note(`Balances sum to zero across ${snap.balances.length} participants`);
@@ -226,45 +207,22 @@ describe("bot troupe", () => {
   });
 
   it("records one settlement", async () => {
-    let snap = await snapshotFor(troupe.bots[0].id);
-    let transfers = transfersFromBalances(snap.balances).filter((t) => t.fromKind === "user");
-
-    if (transfers.length === 0) {
-      const creator = troupe.bots[0];
-      const debtor = troupe.bots[1];
-      await troupe.seed.createExpense(troupe.groupId, creator.id, [creator.id, debtor.id], {
-        title: formatExpenseTitle(),
-        totalCents: 2000,
-      });
-      snap = await snapshotFor(troupe.bots[0].id);
-      transfers = transfersFromBalances(snap.balances).filter((t) => t.fromKind === "user");
-    }
-
-    expect(transfers.length).toBeGreaterThan(0);
-    // The owner watches this group, so a transfer can name him as the payer,
-    // and only he can settle his own debt. The bots pay their own.
-    const botIds = new Set(troupe.bots.map((bot) => bot.id));
-    const transfer = transfers.find((t) => botIds.has(t.fromId));
+    const botIds = new Set(troupe.bots.map((member) => member.id));
+    let snap = await projection();
+    const botTransfer = () => transfersFromBalances(snap.balances).find((t) =>
+      t.fromKind === "user" && botIds.has(t.fromId) && botIds.has(t.toId));
+    let transfer = botTransfer();
     if (!transfer) {
-      note("Every open transfer belongs to a human, so the bots had nothing to settle");
-      return;
+      const [creator, debtor] = troupe.bots;
+      const totalCents = 2 * (2000 + snap.balances.reduce((sum, row) => sum + Math.abs(row.netCents), 0));
+      await addExpense(creator.id, [creator.id, debtor.id], formatExpenseTitle(), totalCents);
+      snap = await projection();
+      transfer = botTransfer();
     }
-    const payer = troupe.bots.find((bot) => bot.id === transfer.fromId);
-    if (!payer) {
-      throw new Error(`Bot ${transfer.fromId} not found in troupe`);
-    }
+    if (!transfer) throw new Error("ambient: no open transfer between bots");
+    await settleBotTransfer(troupe, troupe.groupId, transfer, crypto.randomUUID());
 
-    const payerClient = await troupe.seed.authenticateAs(payer.id);
-    const { error } = await payerClient.rpc("record_settlement", {
-      p_operation_id: crypto.randomUUID(),
-      p_group_id: troupe.groupId,
-      p_from_user_id: transfer.fromId,
-      p_to_user_id: transfer.toId,
-      p_amount_cents: transfer.amountCents,
-    });
-    expect(error).toBeNull();
-
-    const after = await snapshotFor(transfer.fromId);
+    const after = await projection();
     expect(netOf(after.balances, transfer.fromId)).toBe(
       netOf(snap.balances, transfer.fromId) + transfer.amountCents,
     );
@@ -276,39 +234,30 @@ describe("bot troupe", () => {
     );
   });
 
-  it("keeps the ledger bounded", async () => {
+  it("keeps active expenses bounded", async () => {
     const deleted = await pruneOldExpenses(troupe);
 
-    const { count, error: countError } = await troupe.admin
-      .from("expenses")
-      .select("id", { count: "exact", head: true })
-      .eq("group_id", troupe.groupId)
-      .eq("status", "active");
-    if (countError) {
-      throw new Error(`Failed to count active expenses: ${countError.message}`);
-    }
-
-    expect(count ?? 0).toBeLessThanOrEqual(MAX_ACTIVE_BOT_EXPENSES);
-    note(`Pruned ${deleted} old expense${deleted === 1 ? "" : "s"}, ${count ?? 0} active`);
+    const active = (await projection()).expenses.filter((entry) => entry.lifecycle === "active").length;
+    expect(active).toBeLessThanOrEqual(MAX_ACTIVE_BOT_EXPENSES);
+    note(`Pruned ${deleted} old expense${deleted === 1 ? "" : "s"}, ${active} active`);
   });
 
-  it("keeps history from growing forever", async () => {
-    const swept = await sweepBotGroups(troupe);
+  it("bounds bot-authored house chat without changing the ledger", async () => {
+    const before = await projection();
+    const trimmed = await sweepBotChat(troupe);
+    const { count, error } = await troupe.admin.from("chat_messages").select("id", { count: "exact", head: true })
+      .eq("group_id", troupe.groupId).in("sender_id", troupe.bots.map((member) => member.id));
+    if (error) throw new Error(`ambient: count bot-authored house chat failed: ${error.message}`);
+    if (count === null) throw new Error("ambient: missing bot-authored house chat count");
+    expect(count).toBeLessThanOrEqual(MAX_BOT_CHAT_MESSAGES);
+    expect(await projection()).toEqual(before);
+    note(`Trimmed ${trimmed} old bot chat messages; ${count} remain in the house`);
+  });
 
-    const { count, error } = await troupe.admin
-      .from("chat_messages")
-      .select("id", { count: "exact", head: true })
-      .eq("group_id", troupe.groupId);
-    if (error) {
-      throw new Error(`Failed to count chat messages: ${error.message}`);
-    }
-
-    // The sweep is what holds this line; the walk adds one message per run
-    // and nothing else ever removed one.
-    expect(count ?? 0).toBeLessThanOrEqual(MAX_CHAT_MESSAGES);
-    note(
-      `Swept ${swept.expenses} deleted expenses, ${swept.events} events and ` +
-        `${swept.messages} chat lines across the bot groups, ${count ?? 0} left here`,
-    );
+  it("retires eligible closed bot groups without changing the house ledger", async () => {
+    const before = await projection();
+    const retired = await sweepBotGroups(troupe);
+    expect(await projection()).toEqual(before);
+    note(`Retired ${retired} closed bot-only groups; the house ledger was untouched`);
   });
 });

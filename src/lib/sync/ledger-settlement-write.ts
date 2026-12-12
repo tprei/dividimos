@@ -1,0 +1,281 @@
+import { equalBytes } from "@/lib/e2ee/bytes";
+import { MAX_EXPENSE_CENTS } from "@/lib/expense-money";
+import {
+  sealSettlement,
+  sealSettlementVoid,
+  type SettlementVoidEnvelope,
+} from "@/lib/ledger/facts/envelope";
+import type { GroupLedgerState, SettlementFoldEntry } from "@/lib/ledger/facts/fold";
+import type {
+  DecryptedSettlement,
+  DecryptedSettlementVoid,
+  SettlementMoneyV1,
+} from "@/lib/ledger/facts/types";
+import { validateSettlement, validateSettlementVoid } from "@/lib/ledger/facts/validate";
+import { onAuthGenerationChange, rpc } from "@/lib/sync/client";
+import { LedgerError } from "@/lib/sync/errors";
+import { currentEpochKey } from "@/lib/sync/keyring";
+import { withCurrentEpoch } from "@/lib/sync/keyring-rotation";
+import {
+  decodeSettlementAppendAck,
+  decodeSettlementVoidAck,
+  settlementArgs,
+  settlementVoidArgs,
+  type SettlementAppendAck,
+  type SettlementVoidAck,
+  type SettlementVoidArgs,
+} from "@/lib/sync/ledger-append-args";
+import { loadCachedFactsAt } from "@/lib/sync/ledger-cache";
+import { syncGroupLedgerThrough } from "@/lib/sync/ledger-read";
+import {
+  accountOrThrow,
+  appendStaged,
+  assertConfirmed,
+  assertValid,
+  assertWriteSession,
+  confirmAcknowledgedWrite,
+  freshState,
+  joinFlight,
+  withLedgerWrite,
+} from "@/lib/sync/ledger-write-common";
+import type { AppendSettlementInput } from "@/lib/sync/ledger-write-inputs";
+import { assertIntentScope, keepsFrozenWrite, type VoidIntent } from "@/lib/sync/ledger-write-intent";
+
+function samePayment(record: SettlementFoldEntry, candidate: DecryptedSettlement): boolean {
+  return record.operationId === candidate.operationId && record.authorId === candidate.authorId &&
+    record.fromKind === candidate.fromKind && record.fromId === candidate.fromId && record.toUserId === candidate.toUserId;
+}
+
+function assertPaymentAmount(record: SettlementFoldEntry, amountCents: number): void {
+  if (record.valid && record.amountCents !== amountCents) throw new LedgerError("invalid_argument");
+}
+
+/**
+ * A payment this author already recorded under the same operation and
+ * parties is a retry the server acks with the original append, whatever the
+ * fold says about it now.
+ */
+function assertNewOrRepeatedPayment(
+  state: GroupLedgerState,
+  candidate: DecryptedSettlement & { money: SettlementMoneyV1 },
+): void {
+  for (const prior of state.settlements.values()) {
+    if (prior.operationId !== candidate.operationId) continue;
+    if (!samePayment(prior, candidate)) throw new LedgerError("invalid_argument");
+    assertPaymentAmount(prior, candidate.money.amountCents);
+    return;
+  }
+  assertValid(validateSettlement(state, candidate));
+}
+
+type FrozenVoid = {
+  candidate: DecryptedSettlementVoid;
+  sealed: SettlementVoidEnvelope;
+  args: SettlementVoidArgs;
+  preSendSeq: number;
+  ack: SettlementVoidAck | null;
+};
+
+const voidFrozen = new Map<string, FrozenVoid>();
+const voidFlights = new Map<string, Promise<SettlementVoidAck>>();
+
+onAuthGenerationChange(() => {
+  voidFrozen.clear();
+});
+
+export async function appendSettlement(input: AppendSettlementInput): Promise<SettlementAppendAck> {
+  if (!Number.isInteger(input.amountCents) || input.amountCents < 1 || input.amountCents > MAX_EXPENSE_CENTS) {
+    throw new LedgerError("invalid_argument");
+  }
+  return withLedgerWrite(input.groupId, (auth) => appendSettlementOnce(input, auth));
+}
+
+async function appendSettlementOnce(input: AppendSettlementInput, auth: number): Promise<SettlementAppendAck> {
+  const account = accountOrThrow();
+  const ledger = await freshState(input.groupId);
+  assertWriteSession(auth);
+  const { epoch, key } = await currentEpochKey(input.groupId);
+  const money: SettlementMoneyV1 = {
+    v: 1,
+    amountCents: input.amountCents,
+    allowOverpay: input.allowOverpay,
+  };
+  const candidate = {
+    kind: "settlement",
+    seq: ledger.state.lastSeq + 1,
+    groupId: input.groupId,
+    settlementId: input.settlementId,
+    operationId: input.operationId,
+    fromKind: input.fromKind,
+    fromId: input.fromId,
+    toUserId: input.toUserId,
+    authorId: account.userId,
+    authorGeneration: account.generation,
+    epoch,
+    schemaVersion: 1,
+    allowOverpay: money.allowOverpay,
+    money,
+    signatureValid: true,
+    createdAt: new Date().toISOString(),
+  } satisfies DecryptedSettlement;
+  assertNewOrRepeatedPayment(ledger.state, candidate);
+
+  const sealed = await sealSettlement({
+    metadata: {
+      kind: candidate.kind,
+      seq: candidate.seq,
+      groupId: candidate.groupId,
+      settlementId: candidate.settlementId,
+      operationId: candidate.operationId,
+      fromKind: candidate.fromKind,
+      fromId: candidate.fromId,
+      toUserId: candidate.toUserId,
+      authorId: candidate.authorId,
+      authorGeneration: candidate.authorGeneration,
+      epoch: candidate.epoch,
+      schemaVersion: candidate.schemaVersion,
+      createdAt: candidate.createdAt,
+    },
+    money,
+    epochKey: key,
+    signingKey: account.signingKey,
+  });
+
+  assertWriteSession(auth);
+  return appendStaged({
+    auth,
+    groupId: input.groupId,
+    fact: candidate,
+    append: async () => {
+      const ack = await rpc("append_settlement", settlementArgs(sealed, money.allowOverpay), decodeSettlementAppendAck);
+      assertWriteSession(auth);
+      return confirmAcknowledgedWrite(auth, async () => {
+        const { state } = await syncGroupLedgerThrough(input.groupId, ack.ledgerVersion);
+        const record = state.settlements.get(ack.settlementId);
+        if (record === undefined || record.seq !== ack.ledgerVersion || !samePayment(record, candidate)) {
+          throw new LedgerError("invalid_wire");
+        }
+        assertConfirmed(record.reason);
+        assertPaymentAmount(record, money.amountCents);
+        return ack;
+      });
+    },
+  });
+}
+
+export function appendSettlementVoid(intent: VoidIntent): Promise<SettlementVoidAck> {
+  return joinFlight(voidFlights, intent.intentId, () => sendVoidIntent(intent));
+}
+
+async function sendVoidIntent(intent: VoidIntent): Promise<SettlementVoidAck> {
+  try {
+    return await sendVoid(intent);
+  } catch (error) {
+    if (!keepsFrozenWrite(error)) voidFrozen.delete(intent.intentId);
+    throw error;
+  }
+}
+
+async function sendVoid(intent: VoidIntent): Promise<SettlementVoidAck> {
+  assertIntentScope(intent);
+  const frozen = voidFrozen.get(intent.intentId) ?? (await freezeVoid(intent));
+  voidFrozen.set(intent.intentId, frozen);
+  const ack = await appendStaged({
+    auth: intent.authGeneration,
+    groupId: intent.groupId,
+    fact: frozen.candidate,
+    append: async () => {
+      const sent = frozen.ack ?? (await deliverVoid(intent, frozen));
+      frozen.ack = sent;
+      assertIntentScope(intent);
+      return confirmAcknowledgedWrite(intent.authGeneration, async () => {
+        const { state } = await syncGroupLedgerThrough(intent.groupId, sent.ledgerVersion);
+        assertVoidConfirmed(state, intent.targetId, sent.ledgerVersion, intent.accountId);
+        return sent;
+      });
+    },
+  });
+  voidFrozen.delete(intent.intentId);
+  return ack;
+}
+
+async function freezeVoid(intent: VoidIntent): Promise<FrozenVoid> {
+  const { state } = await freshState(intent.groupId);
+  assertIntentScope(intent);
+  const account = accountOrThrow();
+  const candidate: DecryptedSettlementVoid = {
+    kind: "settlement_void",
+    seq: state.lastSeq + 1,
+    groupId: intent.groupId,
+    settlementId: intent.targetId,
+    authorId: account.userId,
+    authorGeneration: account.generation,
+    signatureValid: true,
+    createdAt: new Date().toISOString(),
+  };
+  assertValid(validateSettlementVoid(state, candidate));
+  const sealed = await sealSettlementVoid({
+    metadata: {
+      kind: candidate.kind,
+      seq: candidate.seq,
+      groupId: candidate.groupId,
+      settlementId: candidate.settlementId,
+      authorId: candidate.authorId,
+      authorGeneration: candidate.authorGeneration,
+      createdAt: candidate.createdAt,
+    },
+    signingKey: account.signingKey,
+  });
+  return { candidate, sealed, args: settlementVoidArgs(sealed), preSendSeq: state.lastSeq, ack: null };
+}
+
+async function deliverVoid(intent: VoidIntent, frozen: FrozenVoid): Promise<SettlementVoidAck> {
+  try {
+    return await withCurrentEpoch(intent.groupId, async () => {
+      assertIntentScope(intent);
+      return rpc("append_settlement_void", frozen.args, decodeSettlementVoidAck);
+    });
+  } catch (error) {
+    if (!(error instanceof LedgerError && error.code === "settlement_voided")) throw error;
+    const landed = await reconcileVoid(intent, frozen);
+    if (landed === null) {
+      throw new LedgerError("write_unconfirmed", { cause: "settlement void is not in the verified ledger" });
+    }
+    return landed;
+  }
+}
+
+async function reconcileVoid(intent: VoidIntent, frozen: FrozenVoid): Promise<SettlementVoidAck | null> {
+  const { state } = await freshState(intent.groupId);
+  assertIntentScope(intent);
+  const seqs = new Set<number>();
+  const voidSeq = state.settlements.get(intent.targetId)?.voidSeq;
+  if (typeof voidSeq === "number") seqs.add(voidSeq);
+  for (const [seq, verdict] of state.voidVerdicts) {
+    if (seq > frozen.preSendSeq && !verdict.ok) seqs.add(seq);
+  }
+  const voids = (await loadCachedFactsAt(intent.groupId, [...seqs])).flatMap((fact) =>
+    fact.kind === "settlement_void" && fact.envelope.settlementId === intent.targetId ? [fact.envelope] : [],
+  );
+  assertIntentScope(intent);
+  const own = voids.find((envelope) => isOwnVoid(envelope, frozen));
+  if (own !== undefined) return { ledgerVersion: own.seq, eventId: null };
+  if (voids.length > 0) throw new LedgerError("settlement_voided");
+  return null;
+}
+
+// createdAt is not compared: the server stamps the void time and the signature does not cover it.
+function isOwnVoid(envelope: SettlementVoidEnvelope, frozen: FrozenVoid): boolean {
+  return (
+    envelope.authorId === frozen.candidate.authorId &&
+    envelope.authorGeneration === frozen.candidate.authorGeneration &&
+    equalBytes(envelope.signature, frozen.sealed.signature)
+  );
+}
+
+function assertVoidConfirmed(state: GroupLedgerState, settlementId: string, seq: number, accountId: string): void {
+  const verdict = state.voidVerdicts.get(seq);
+  if (verdict?.ok === false) assertConfirmed(verdict.reason);
+  const record = state.settlements.get(settlementId);
+  assertConfirmed(verdict?.ok && record?.voidSeq === seq && record.voidedBy === accountId ? null : undefined);
+}

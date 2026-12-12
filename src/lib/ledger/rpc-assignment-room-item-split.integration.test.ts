@@ -4,34 +4,32 @@ import type { Database } from "@/types/database";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import {
   authenticateAs,
+  createE2eeActor,
   createTestUsers,
   expectRpcError,
   type TestUser,
   withPg,
 } from "@/test/integration-helpers";
-import { assertLedgerInvariantsAfterEach } from "@/test/ledger-invariants";
-
-assertLedgerInvariantsAfterEach();
+import {
+  anonymousVisitor,
+  openActorRoom,
+  prepareActorKeyedRoom,
+  readActorRoomBill,
+} from "@/test/e2ee-actor-room";
+import { importAeadKey } from "@/lib/e2ee/aead";
+import { toPgBytea } from "@/lib/e2ee/bytes";
+import { sealRoomPerson } from "@/lib/e2ee/room-draft";
+import type { SealedRoomView } from "@/lib/ledger/decode-sealed-room";
 
 type Client = SupabaseClient<Database>;
 type CreateArgs =
   Database["public"]["Functions"]["create_assignment_room"]["Args"];
 
-interface RoomView {
-  role: "host" | "participant";
-  room: {
-    id: string;
-    revision: number;
-    status: string;
-    selfParticipantId: string;
-    items: Array<{
-      id: string;
-      revision: number;
-      quantityMilliunits: number;
-    }>;
-    participants: Array<{ id: string; displayName: string; removed: boolean }>;
-    claims: Array<{ itemId: string; participantId: string; ticks: number }>;
-  };
+type RoomView = SealedRoomView;
+
+interface PreparedRoom {
+  args: CreateArgs;
+  roomKey: Uint8Array;
 }
 
 interface Claim {
@@ -60,25 +58,18 @@ const ITEMS = [
   },
 ];
 
-function joinToken(fill: string): string {
-  return `armj1_${fill.repeat(43)}`;
-}
-
 function memberToken(fill: string): string {
   return `armm1_${fill.repeat(43)}`;
 }
 
-function roomArgs(host: TestUser): CreateArgs {
-  return {
-    p_room_id: crypto.randomUUID(),
-    p_group_target: { kind: "new", name: "Conta compartilhada" },
-    p_header: HEADER,
-    p_items: ITEMS,
-    p_participants: [
-      { id: crypto.randomUUID(), displayName: host.name, userId: host.id },
-    ],
-    p_join_token: joinToken("A"),
-  };
+async function roomArgs(host: TestUser): Promise<PreparedRoom> {
+  const { args, roomKey } = await prepareActorKeyedRoom(await createE2eeActor(host), {
+    groupTarget: { kind: "new", name: "Conta compartilhada" },
+    header: HEADER,
+    items: ITEMS,
+    participants: [{ id: crypto.randomUUID(), displayName: host.name, userId: host.id }],
+  });
+  return { args, roomKey };
 }
 
 async function rpc<T>(
@@ -97,15 +88,24 @@ async function createRoom(client: Client, args: CreateArgs): Promise<RoomView> {
 
 async function joinRoom(
   client: Client,
-  roomId: string,
+  args: CreateArgs,
+  roomKey: Uint8Array,
   token: string,
   name: string
 ): Promise<RoomView> {
+  const participantId = crypto.randomUUID();
+  const person = await sealRoomPerson({
+    roomId: args.p_room_id,
+    slotId: participantId,
+    key: await importAeadKey(roomKey),
+    person: { v: 1, displayName: name, avatarUrl: null },
+  });
   return rpc<RoomView>(client, "join_assignment_room", {
-    p_room_id: roomId,
-    p_join_token: joinToken("A"),
+    p_room_id: args.p_room_id,
+    p_join_token: args.p_join_token,
     p_member_token: token,
-    p_display_name: name,
+    p_participant_id: participantId,
+    p_person_ct: toPgBytea(person),
   });
 }
 
@@ -162,10 +162,10 @@ describe.skipIf(!isIntegrationTestReady)(
     });
 
     it("splits an unclaimed item evenly and bumps each revision once", async () => {
-      const args = roomArgs(host);
+      const { args, roomKey } = await roomArgs(host);
       const created = await createRoom(hostClient, args);
-      const first = await joinRoom(anonClient, args.p_room_id, memberToken("B"), "Bia");
-      const second = await joinRoom(anonClient, args.p_room_id, memberToken("C"), "Caio");
+      const first = await joinRoom(anonClient, args, roomKey, memberToken("B"), "Bia");
+      const second = await joinRoom(anonClient, args, roomKey, memberToken("C"), "Caio");
       const before = await getRoom(hostClient, args.p_room_id);
       const item = before.room.items[0];
       const shares: Claim[] = [
@@ -191,9 +191,9 @@ describe.skipIf(!isIntegrationTestReady)(
     });
 
     it("rebalances a fully claimed item in one call without tripping capacity", async () => {
-      const args = roomArgs(host);
+      const { args, roomKey } = await roomArgs(host);
       const created = await createRoom(hostClient, args);
-      const guest = await joinRoom(anonClient, args.p_room_id, memberToken("D"), "Dani");
+      const guest = await joinRoom(anonClient, args, roomKey, memberToken("D"), "Dani");
       const item = created.room.items[0];
       const hostId = created.room.selfParticipantId;
       const guestId = guest.room.selfParticipantId;
@@ -237,10 +237,10 @@ describe.skipIf(!isIntegrationTestReady)(
     });
 
     it("deletes listed zero claims and leaves unlisted claims untouched", async () => {
-      const args = roomArgs(host);
+      const { args, roomKey } = await roomArgs(host);
       const created = await createRoom(hostClient, args);
-      const first = await joinRoom(anonClient, args.p_room_id, memberToken("E"), "Elô");
-      const second = await joinRoom(anonClient, args.p_room_id, memberToken("F"), "Fê");
+      const first = await joinRoom(anonClient, args, roomKey, memberToken("E"), "Elô");
+      const second = await joinRoom(anonClient, args, roomKey, memberToken("F"), "Fê");
       const item = created.room.items[0];
       await setClaims(hostClient, args.p_room_id, item.id, item.revision, [
         { participantId: created.room.selfParticipantId, ticks: 30_000 },
@@ -273,7 +273,7 @@ describe.skipIf(!isIntegrationTestReady)(
     });
 
     it("returns the view unchanged for a no-op even with a stale expected revision", async () => {
-      const args = roomArgs(host);
+      const { args } = await roomArgs(host);
       const created = await createRoom(hostClient, args);
       const item = created.room.items[0];
       const hostId = created.room.selfParticipantId;
@@ -299,7 +299,7 @@ describe.skipIf(!isIntegrationTestReady)(
     });
 
     it("rejects a changed claim set on a stale revision and writes nothing", async () => {
-      const args = roomArgs(host);
+      const { args } = await roomArgs(host);
       const created = await createRoom(hostClient, args);
       const item = created.room.items[0];
       const hostId = created.room.selfParticipantId;
@@ -328,10 +328,10 @@ describe.skipIf(!isIntegrationTestReady)(
     });
 
     it("rejects over capacity and writes nothing", async () => {
-      const args = roomArgs(host);
+      const { args, roomKey } = await roomArgs(host);
       const created = await createRoom(hostClient, args);
-      const first = await joinRoom(anonClient, args.p_room_id, memberToken("G"), "Gabi");
-      const second = await joinRoom(anonClient, args.p_room_id, memberToken("H"), "Helô");
+      const first = await joinRoom(anonClient, args, roomKey, memberToken("G"), "Gabi");
+      const second = await joinRoom(anonClient, args, roomKey, memberToken("H"), "Helô");
       const item = created.room.items[0];
       const hostId = created.room.selfParticipantId;
       const firstClaim = await rpc<RoomView>(hostClient, "set_assignment_room_claim", {
@@ -371,7 +371,7 @@ describe.skipIf(!isIntegrationTestReady)(
     });
 
     it("requires the room host", async () => {
-      const args = roomArgs(host);
+      const { args } = await roomArgs(host);
       const created = await createRoom(hostClient, args);
       expect(
         await expectRpcError(
@@ -388,7 +388,7 @@ describe.skipIf(!isIntegrationTestReady)(
     });
 
     it("rejects anonymous callers", async () => {
-      const args = roomArgs(host);
+      const { args } = await roomArgs(host);
       const created = await createRoom(hostClient, args);
       const item = created.room.items[0];
       expect(
@@ -410,9 +410,9 @@ describe.skipIf(!isIntegrationTestReady)(
     });
 
     it("rejects removed and cross-room participants and writes nothing", async () => {
-      const args = roomArgs(host);
+      const { args, roomKey } = await roomArgs(host);
       const created = await createRoom(hostClient, args);
-      const guest = await joinRoom(anonClient, args.p_room_id, memberToken("I"), "Ivo");
+      const guest = await joinRoom(anonClient, args, roomKey, memberToken("I"), "Ivo");
       const removedId = guest.room.selfParticipantId;
       await withPg(async (db) => {
         await db.query(
@@ -420,7 +420,7 @@ describe.skipIf(!isIntegrationTestReady)(
           [removedId]
         );
       });
-      const otherArgs = roomArgs(host);
+      const { args: otherArgs } = await roomArgs(host);
       const otherRoom = await createRoom(hostClient, otherArgs);
       const item = created.room.items[0];
 
@@ -456,7 +456,7 @@ describe.skipIf(!isIntegrationTestReady)(
     });
 
     it("rejects malformed payloads with invalid_argument", async () => {
-      const args = roomArgs(host);
+      const { args } = await roomArgs(host);
       const created = await createRoom(hostClient, args);
       const item = created.room.items[0];
       const hostId = created.room.selfParticipantId;
@@ -496,7 +496,7 @@ describe.skipIf(!isIntegrationTestReady)(
     });
 
     it("keeps accepting the host after the room closes", async () => {
-      const args = roomArgs(host);
+      const { args } = await roomArgs(host);
       const created = await createRoom(hostClient, args);
       const hostId = created.room.selfParticipantId;
       const firstItem = created.room.items[0];
@@ -535,7 +535,7 @@ describe.skipIf(!isIntegrationTestReady)(
     });
 
     it("rejects finalized rooms", async () => {
-      const args = roomArgs(host);
+      const { args } = await roomArgs(host);
       const created = await createRoom(hostClient, args);
       await withPg(async (db) => {
         await db.query(
@@ -558,7 +558,7 @@ describe.skipIf(!isIntegrationTestReady)(
     });
 
     it("rejects cancelled rooms", async () => {
-      const args = roomArgs(host);
+      const { args } = await roomArgs(host);
       const created = await createRoom(hostClient, args);
       await rpc<RoomView>(hostClient, "cancel_assignment_room", {
         p_room_id: args.p_room_id,
@@ -579,3 +579,37 @@ describe.skipIf(!isIntegrationTestReady)(
     });
   }
 );
+
+describe.skipIf(!isIntegrationTestReady)("encrypted assignment room item split", () => {
+  it("finalizes the host's split at its exact ticks and refuses splits once the room is finalized", async () => {
+    const [ana] = await createTestUsers(1);
+    const host = await createE2eeActor(ana);
+    const anon = anonymousVisitor();
+    const room = await openActorRoom(host, {
+      hostName: ana.name, groupTarget: { kind: "new", name: HEADER.title }, header: HEADER, items: ITEMS.slice(0, 1),
+    });
+    const bia = await room.join(anon, "Bia");
+    const caio = await room.join(anon, "Caio");
+    const slots = [room.hostParticipantId, bia.participantId, caio.participantId];
+    await room.claim(0, slots.map((participantId) => ({ participantId, ticks: 40_000 })));
+    const payers = [{ participantIndex: 0, amountCents: 4_000 }];
+    const even = await host.prepareRoomFinalize({ view: await room.close(), roomKey: room.roomKey, payers });
+    expect(even.money.shares).toEqual([1_334, 1_333, 1_333]);
+
+    const rebalanced = await room.claim(0, slots.map((participantId, index) => ({ participantId, ticks: index === 0 ? 60_000 : 30_000 })));
+    expect(rebalanced.room.status).toBe("closed");
+    await expect(even.send()).rejects.toMatchObject({ code: "stale_version" });
+    const exact = await host.prepareRoomFinalize({ view: rebalanced, roomKey: room.roomKey, payers });
+    expect(exact.money.shares).toEqual([2_000, 1_000, 1_000]);
+    await exact.send();
+
+    expect((await readActorRoomBill(anon, { roomId: room.roomId, roomKey: room.roomKey, memberToken: bia.memberToken }))
+      .shareOf(bia.participantId)).toBe(1_000);
+
+    const [item] = room.snapshot().items;
+    expect(await expectRpcError(host.client.rpc("set_assignment_room_item_claims", {
+      p_room_id: room.roomId, p_item_id: item.id, p_expected_item_revision: item.revision,
+      p_claims: [{ participantId: room.hostParticipantId, ticks: 120_000 }],
+    }))).toBe("room_closed");
+  });
+});

@@ -6,8 +6,8 @@
 #   ./scripts/dev-setup.sh                  # auto-detect mode
 #   ./scripts/dev-setup.sh --local          # force local Supabase (needs Docker)
 #   ./scripts/dev-setup.sh --remote         # force remote (reads SUPABASE_PROJECT_REF)
-#   ./scripts/dev-setup.sh --reset-encryption-key   # mint a new PIX_ENCRYPTION_KEY,
-#                                                   # abandoning existing ciphertext
+#   ./scripts/dev-setup.sh --reset-server-secret-keys
+#     mints a new SERVER_SECRET_KEYS; existing ciphertext becomes unreadable
 
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -18,62 +18,80 @@ YELLOW='\033[1;33m'
 NC='\033[0m'
 
 info()  { echo -e "${GREEN}[info]${NC}  $*"; }
-warn()  { echo -e "${YELLOW}[warn]${NC}  $*"; }
+warn()  { echo -e "${YELLOW}[warn]${NC}  $*" >&2; }
 error() { echo -e "${RED}[error]${NC} $*" >&2; }
 
 # -------------------------------------------------------------------
 # Parse flags
 # -------------------------------------------------------------------
 MODE="auto"
-RESET_ENCRYPTION_KEY=false
+RESET_SERVER_SECRET_KEYS=false
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --local)  MODE="local";  shift ;;
     --remote) MODE="remote"; shift ;;
-    --reset-encryption-key) RESET_ENCRYPTION_KEY=true; shift ;;
+    --reset-server-secret-keys) RESET_SERVER_SECRET_KEYS=true; shift ;;
     *)        error "Unknown flag: $1"; exit 1 ;;
   esac
 done
 
-# -------------------------------------------------------------------
-# Pix encryption key
-#
-# AES-GCM ciphertext already in the database (Pix keys, encrypted push
-# payloads) can only be read with the key that wrote it. Minting a new one on
-# every run silently destroyed that data, so an existing key is reused and a
-# missing one is a hard stop unless the operator asks for a reset.
-# -------------------------------------------------------------------
-read_existing_pix_key() {
-  [ -f .env.local ] || return 1
+# Ciphertext already in the database (Apple refresh tokens, push subscriptions)
+# only opens with the keyset that sealed it: an existing keyset is reused, and a
+# missing one is a hard stop unless --reset-server-secret-keys is passed.
+SERVER_SECRET_KEYS_CHECK='
+const kid = /^[a-z0-9_-]{1,16}$/;
+let config;
+try { config = JSON.parse(process.argv[1]); } catch { process.exit(1); }
+const keys = config?.keys;
+const ok =
+  config !== null && typeof config === "object" && !Array.isArray(config) &&
+  Object.keys(config).sort().join() === "active,keys" &&
+  typeof config.active === "string" && kid.test(config.active) &&
+  keys !== null && typeof keys === "object" && !Array.isArray(keys) &&
+  Object.prototype.hasOwnProperty.call(keys, config.active) &&
+  Object.entries(keys).every(([id, hex]) => kid.test(id) && typeof hex === "string" && /^[0-9a-f]{64}$/.test(hex));
+process.exit(ok ? 0 : 1);
+'
+
+new_server_secret_keys() {
   local key
-  key=$(grep -m1 '^PIX_ENCRYPTION_KEY=' .env.local | cut -d= -f2- | tr -d '\r\n "')
-  [[ "$key" =~ ^[0-9a-fA-F]{64}$ ]] || return 1
-  printf '%s' "$key"
+  key=$(openssl rand -hex 32) || return 1
+  printf '{"active":"k1","keys":{"k1":"%s"}}' "$key"
 }
 
-resolve_pix_key() {
-  if $RESET_ENCRYPTION_KEY; then
-    warn "--reset-encryption-key: minting a new key. Existing Pix keys and"
-    warn "encrypted push payloads in this database become unreadable."
-    openssl rand -hex 32
-    return 0
+read_existing_server_secret_keys() {
+  [ -f .env.local ] || return 1
+  local raw
+  raw=$(grep -m1 '^SERVER_SECRET_KEYS=' .env.local | cut -d= -f2- | tr -d '\r') || return 1
+  raw=${raw#\'}
+  raw=${raw%\'}
+  node -e "$SERVER_SECRET_KEYS_CHECK" "$raw" || return 1
+  printf '%s' "$raw"
+}
+
+resolve_server_secret_keys() {
+  if $RESET_SERVER_SECRET_KEYS; then
+    warn "--reset-server-secret-keys: minting a new keyset. Existing Apple refresh"
+    warn "tokens and push subscriptions in this database become unreadable."
+    new_server_secret_keys
+    return
   fi
 
   local existing
-  if existing=$(read_existing_pix_key); then
+  if existing=$(read_existing_server_secret_keys); then
     printf '%s' "$existing"
     return 0
   fi
 
   if [ -f .env.local ]; then
-    error "No usable PIX_ENCRYPTION_KEY in .env.local (a 64-hex value is required)."
-    error "Refusing to mint a new one: ciphertext written with the old key would"
-    error "become unreadable. Restore the key, or run with --reset-encryption-key"
+    error "No usable SERVER_SECRET_KEYS in .env.local (a valid keyset is required)."
+    error "Refusing to mint a new one: ciphertext sealed with the old keyset would"
+    error "become unreadable. Restore the keyset, or run with --reset-server-secret-keys"
     error "to start over and accept the loss."
-    exit 1
+    return 1
   fi
 
-  openssl rand -hex 32
+  new_server_secret_keys
 }
 
 # -------------------------------------------------------------------
@@ -146,13 +164,13 @@ if [ "$MODE" = "local" ]; then
     exit 1
   fi
 
-  PIX_KEY=$(resolve_pix_key)
+  SERVER_KEYS=$(resolve_server_secret_keys)
 
   cat > .env.local <<EOF
 NEXT_PUBLIC_SUPABASE_URL=${API_URL}
 NEXT_PUBLIC_SUPABASE_ANON_KEY=${ANON_KEY}
 SUPABASE_SERVICE_ROLE_KEY=${SERVICE_ROLE_KEY}
-PIX_ENCRYPTION_KEY=${PIX_KEY}
+SERVER_SECRET_KEYS='${SERVER_KEYS}'
 DEV_LOGIN_ENABLED=true
 EOF
 
@@ -169,6 +187,14 @@ elif [ "$MODE" = "remote" ]; then
   if [ -f .env.local ] && grep -q "NEXT_PUBLIC_SUPABASE_URL=" .env.local; then
     EXISTING_URL=$(grep "NEXT_PUBLIC_SUPABASE_URL=" .env.local | cut -d= -f2-)
     if [ "$EXISTING_URL" != "https://placeholder.supabase.co" ] && [ -n "$EXISTING_URL" ]; then
+      if $RESET_SERVER_SECRET_KEYS; then
+        error "--reset-server-secret-keys does not apply: .env.local already has Supabase credentials and is kept as it is. To mint a keyset, move .env.local aside and re-run."
+        exit 1
+      fi
+      if ! read_existing_server_secret_keys > /dev/null; then
+        error "No usable SERVER_SECRET_KEYS in .env.local (a valid keyset is required). Restore it and re-run."
+        exit 1
+      fi
       info ".env.local already has Supabase credentials. Skipping."
       info "Run 'npm run dev' to start the app."
       exit 0
@@ -190,10 +216,12 @@ elif [ "$MODE" = "remote" ]; then
     warn ""
     warn "Writing placeholder .env.local (public pages only)..."
 
+    SERVER_KEYS=$(resolve_server_secret_keys)
+
     cat > .env.local <<EOF
 NEXT_PUBLIC_SUPABASE_URL=https://placeholder.supabase.co
 NEXT_PUBLIC_SUPABASE_ANON_KEY=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBsYWNlaG9sZGVyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3MDAwMDAwMDAsImV4cCI6MjAwMDAwMDAwMH0.placeholder
-PIX_ENCRYPTION_KEY=0000000000000000000000000000000000000000000000000000000000000000
+SERVER_SECRET_KEYS='${SERVER_KEYS}'
 DEV_LOGIN_ENABLED=true
 EOF
 
@@ -201,13 +229,13 @@ EOF
     exit 0
   fi
 
-  PIX_KEY=$(resolve_pix_key)
+  SERVER_KEYS=$(resolve_server_secret_keys)
 
   cat > .env.local <<EOF
 NEXT_PUBLIC_SUPABASE_URL=${SB_URL}
 NEXT_PUBLIC_SUPABASE_ANON_KEY=${SB_ANON}
 SUPABASE_SERVICE_ROLE_KEY=${SB_SERVICE}
-PIX_ENCRYPTION_KEY=${PIX_KEY}
+SERVER_SECRET_KEYS='${SERVER_KEYS}'
 DEV_LOGIN_ENABLED=true
 EOF
 

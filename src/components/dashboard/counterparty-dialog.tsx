@@ -4,6 +4,7 @@ import { useState } from "react";
 import toast from "react-hot-toast";
 import { Bell, Check, Loader2, QrCode, UserPlus } from "lucide-react";
 import Link from "next/link";
+import { haptics } from "@/hooks/use-haptics";
 import { Chip } from "@/components/ui/chip";
 import { GuestInviteDialog } from "@/components/expense/guest-invite-dialog";
 import {
@@ -16,6 +17,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Money } from "@/components/shared/money";
 import { ledgerErrorMessage } from "@/lib/sync/errors";
 import { refreshExpense } from "@/lib/sync/refresh";
+import { selectGuestReceiptCents } from "@/stores/app-selectors";
 import { useAppStore } from "@/stores/app-store";
 import type { DebtRow } from "@/lib/ledger/debt-rows";
 import type { GuestParticipant } from "@/types/ledger";
@@ -37,6 +39,7 @@ export interface CounterpartyDialogProps {
   onClose: () => void;
   onPay: (row: DebtRow) => void;
   onCollect: (row: DebtRow) => void;
+  onReceiveGuest: () => void;
   onNudge: (row: DebtRow) => void;
   /** Reminder lifecycle for this counterparty, owned by the dashboard. */
   nudgeState: "idle" | "sending" | "sent";
@@ -51,6 +54,7 @@ export function CounterpartyDialog({
   onClose,
   onPay,
   onCollect,
+  onReceiveGuest,
   onNudge,
   nudgeState,
 }: CounterpartyDialogProps) {
@@ -60,6 +64,13 @@ export function CounterpartyDialog({
       ? snapshot?.guests.find((guest) => guest.id === row.counterpartyId) ??
         null
       : null;
+  const frozenGuest = row.counterpartyKind === "guest" &&
+    (row.counterpartyFormerGuest || snapshot?.formerGuests.some((guest) => guest.id === row.counterpartyId));
+  const canReceiveGuest = Boolean(guestExpense) && !frozenGuest &&
+    row.direction === "owed" &&
+    snapshot?.members.some((member) => member.userId === meId && member.status === "accepted");
+  const guestReceivable = useAppStore((s) => Boolean(canReceiveGuest)
+    && selectGuestReceiptCents(s, row.groupId, row.counterpartyId, meId) > 0);
   const [inviteTarget, setInviteTarget] = useState<GuestInviteTarget | null>(
     null
   );
@@ -127,6 +138,7 @@ export function CounterpartyDialog({
               {group}
             </PopoverDescription>
             {row.counterpartyDeparted && <p className="text-sm text-muted-foreground">saiu do grupo</p>}
+            {frozenGuest && <p className="text-sm text-muted-foreground">Saldo congelado</p>}
             <div className="mt-3 flex items-baseline justify-between gap-3">
               <span className="text-sm text-muted-foreground">{direction}</span>
               <Money
@@ -146,20 +158,32 @@ export function CounterpartyDialog({
                 Ver grupo
               </Link>
             )}
-            {row.counterpartyKind === "guest"
-              ? guestExpense && (
-                  <Button
-                    variant="outline"
-                    className="min-h-11 w-full"
-                    type="button"
-                    disabled={inviting}
-                    onClick={() => void handleInvite()}
-                  >
-                    <UserPlus className="size-4" aria-hidden="true" />
-                    Convidar
-                  </Button>
-                )
-              : isUserCounterparty && (
+            {guestReceivable && (
+              <Button
+                className="min-h-11 w-full"
+                type="button"
+                onClick={() => {
+                  haptics.tap();
+                  onClose();
+                  onReceiveGuest();
+                }}
+              >
+                Recebi do convidado
+              </Button>
+            )}
+            {guestExpense && !frozenGuest && (
+              <Button
+                variant="outline"
+                className="min-h-11 w-full"
+                type="button"
+                disabled={inviting}
+                onClick={() => void handleInvite()}
+              >
+                <UserPlus className="size-4" aria-hidden="true" />
+                Convidar
+              </Button>
+            )}
+            {isUserCounterparty && (
                   <>
                     {row.direction === "owes" ? (
                       <Button
@@ -226,7 +250,7 @@ export function CounterpartyDialog({
                       Abrir conversa
                     </Link>
                   </>
-                )}
+            )}
           </div>
         </PopoverContent>
       </Popover>
@@ -240,6 +264,7 @@ export function CounterpartyDialog({
           shareCents={inviteTarget.shareCents}
           expenseTitle={inviteTarget.expenseTitle}
           expenseId={inviteTarget.expenseId}
+          groupId={row.groupId}
         />
       )}
     </>

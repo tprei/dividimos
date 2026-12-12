@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createMockSupabase } from "@/test/mock-supabase";
 
@@ -8,6 +8,7 @@ const mockNotifyUser = vi.fn<
   (
     userId: string,
     payload: unknown,
+    preview?: unknown,
   ) => Promise<{ sent: number; cleaned: number; failed: number }>
 >(async () => ({ sent: 1, cleaned: 0, failed: 0 }));
 
@@ -28,7 +29,10 @@ vi.mock("@/lib/rate-limit", () => ({
 }));
 
 vi.mock("@/lib/push/notify-user", () => ({
-  notifyUser: (userId: string, payload: unknown) => mockNotifyUser(userId, payload),
+  notifyUser: (userId: string, payload: unknown, preview?: unknown) =>
+    preview === undefined
+      ? mockNotifyUser(userId, payload)
+      : mockNotifyUser(userId, payload, preview),
 }));
 
 import { POST } from "./route";
@@ -40,8 +44,9 @@ function eventRowFor(id: number) {
     group_id: "group-1",
     actor_id: "ana",
     kind: "nudge" as const,
-    expense_id: null,
-    settlement_id: null,
+    ledger_expense_id: null,
+    ledger_settlement_id: null,
+    ledger_seq: null,
     subject_user_id: "bob",
     payload: { amountCents: 1000 },
     created_at: "2026-09-06T12:00:00Z",
@@ -55,15 +60,6 @@ interface MockQueryResult {
   error: unknown;
 }
 
-const MEMBER_NAMES: Record<string, string> = {
-  ana: "Ana",
-  bruno: "Bruno",
-  carol: "Carol",
-  david: "David",
-  eva: "Eva",
-  mallory: "Mallory",
-};
-
 function memberRow(
   userId: string,
   status: "accepted" | "invited" = "accepted",
@@ -75,7 +71,7 @@ function memberRow(
     user_id: userId,
     status,
     archived_at: archivedAt,
-    users: { name: MEMBER_NAMES[userId], notification_preferences: preferences },
+    users: { notification_preferences: preferences },
   };
 }
 
@@ -220,8 +216,9 @@ describe("POST /api/notify", () => {
       group_id: "group-1",
       actor_id: "ana",
       kind: "expense_created" as const,
-      expense_id: "expense-1",
-      settlement_id: null,
+      ledger_expense_id: "ledger-expense-1",
+      ledger_settlement_id: null,
+      ledger_seq: 7,
       subject_user_id: null,
       payload: {},
       created_at: "2026-09-06T12:00:00Z",
@@ -231,23 +228,12 @@ describe("POST /api/notify", () => {
     const groupRow = {
       id: "group-1",
       kind: "regular",
-      name: "Viagem",
     };
 
     adminMock.onTable("group_events", { data: eventRow });
     adminMock.onTable("groups", { data: groupRow });
     adminMock.onTable("group_members", {
       data: [memberRow("ana"), memberRow("bruno"), memberRow("carol")],
-    });
-    adminMock.onTable("expenses", { data: { current_version_no: 1 } });
-    adminMock.onTable("expense_versions", {
-      data: { title: "Jantar" },
-    });
-    adminMock.onTable("current_expense_participants", {
-      data: [
-        { user_id: "bruno", share_cents: 5000 },
-        { user_id: "carol", share_cents: 5000 },
-      ],
     });
 
     const res = await POST(makeRequest({ eventId: 101 }));
@@ -257,16 +243,12 @@ describe("POST /api/notify", () => {
 
     // expense_created notifies accepted members except the actor
     expect(mockNotifyUser).toHaveBeenCalledTimes(2);
-    expect(mockNotifyUser).toHaveBeenNthCalledWith(
-      1,
-      "bruno",
-      expect.objectContaining({ title: "Viagem" }),
-    );
-    expect(mockNotifyUser).toHaveBeenNthCalledWith(
-      2,
-      "carol",
-      expect.objectContaining({ title: "Viagem" }),
-    );
+    const expected = { title: "Dividimos", body: "Nova atividade em um grupo", url: "/app/bill/ledger-expense-1", tag: "event-101" };
+    expect(mockNotifyUser).toHaveBeenNthCalledWith(1, "bruno", expected);
+    expect(mockNotifyUser).toHaveBeenNthCalledWith(2, "carol", expected);
+    for (const table of ["expenses", "expense_versions", "current_expense_participants", "ledger_settlements"]) {
+      expect(adminMock.findCalls(table)).toEqual([]);
+    }
   });
 
   it("notifies only the event group's members, once each", async () => {
@@ -277,8 +259,9 @@ describe("POST /api/notify", () => {
       group_id: "group-1",
       actor_id: "ana",
       kind: "expense_created" as const,
-      expense_id: null,
-      settlement_id: null,
+      ledger_expense_id: "ledger-expense-1",
+      ledger_settlement_id: null,
+      ledger_seq: 7,
       subject_user_id: null,
       payload: {},
       created_at: "2026-09-06T12:00:00Z",
@@ -287,7 +270,7 @@ describe("POST /api/notify", () => {
 
     adminMock.onTable("group_events", { data: eventRow });
     adminMock.onTable("groups", {
-      data: { id: "group-1", kind: "regular", name: "Viagem" },
+      data: { id: "group-1", kind: "regular" },
     });
     // Two disjoint groups: the event lives in group-1, carol also has a row
     // in group-2, and mallory is an accepted member of group-2 only.
@@ -322,8 +305,9 @@ describe("POST /api/notify", () => {
       group_id: "group-1",
       actor_id: "ana",
       kind: "expense_created" as const,
-      expense_id: null,
-      settlement_id: null,
+      ledger_expense_id: "ledger-expense-1",
+      ledger_settlement_id: null,
+      ledger_seq: 7,
       subject_user_id: null,
       payload: {},
       created_at: "2026-09-06T12:00:00Z",
@@ -332,7 +316,7 @@ describe("POST /api/notify", () => {
 
     adminMock.onTable("group_events", { data: eventRow });
     adminMock.onTable("groups", {
-      data: { id: "group-1", kind: "regular", name: "Viagem" },
+      data: { id: "group-1", kind: "regular" },
     });
     // Duplicated membership rows for carol: the fan-out collapses them.
     adminMock.onTable("group_members", {
@@ -346,7 +330,7 @@ describe("POST /api/notify", () => {
     expect(targets).toEqual(["bruno", "carol"]);
   });
 
-  it("skips members whose archived_at is set", async () => {
+  it("delivers money events to archived accepted members", async () => {
     serverMock.setUser({ id: "ana" });
 
     const eventRow = {
@@ -354,8 +338,9 @@ describe("POST /api/notify", () => {
       group_id: "group-1",
       actor_id: "ana",
       kind: "expense_created" as const,
-      expense_id: "expense-1",
-      settlement_id: null,
+      ledger_expense_id: "ledger-expense-1",
+      ledger_settlement_id: null,
+      ledger_seq: 7,
       subject_user_id: null,
       payload: {},
       created_at: "2026-09-06T12:00:00Z",
@@ -364,13 +349,45 @@ describe("POST /api/notify", () => {
 
     adminMock.onTable("group_events", { data: eventRow });
     adminMock.onTable("groups", {
-      data: { id: "group-1", kind: "regular", name: "Viagem" },
+      data: { id: "group-1", kind: "regular" },
     });
     adminMock.onTable("group_members", {
       data: [memberRow("bruno"), memberRow("carol", "accepted", {}, "2026-09-10T08:00:00Z")],
     });
 
     const res = await POST(makeRequest({ eventId: 109 }));
+    expect(res.status).toBe(200);
+
+    const targets = mockNotifyUser.mock.calls.map((call) => call[0]);
+    expect(targets).toEqual(["bruno", "carol"]);
+  });
+
+  it("skips archived members for non-money events", async () => {
+    serverMock.setUser({ id: "ana" });
+
+    const eventRow = {
+      id: 110,
+      group_id: "group-1",
+      actor_id: "ana",
+      kind: "member_joined" as const,
+      ledger_expense_id: null,
+      ledger_settlement_id: null,
+      ledger_seq: null,
+      subject_user_id: null,
+      payload: {},
+      created_at: "2026-09-06T12:00:00Z",
+      notified_at: null,
+    };
+
+    adminMock.onTable("group_events", { data: eventRow });
+    adminMock.onTable("groups", {
+      data: { id: "group-1", kind: "regular" },
+    });
+    adminMock.onTable("group_members", {
+      data: [memberRow("bruno"), memberRow("carol", "accepted", {}, "2026-09-10T08:00:00Z")],
+    });
+
+    const res = await POST(makeRequest({ eventId: 110 }));
     expect(res.status).toBe(200);
 
     const targets = mockNotifyUser.mock.calls.map((call) => call[0]);
@@ -385,8 +402,9 @@ describe("POST /api/notify", () => {
       group_id: "group-1",
       actor_id: "ana",
       kind: "expense_created" as const,
-      expense_id: "expense-1",
-      settlement_id: null,
+      ledger_expense_id: "ledger-expense-1",
+      ledger_settlement_id: null,
+      ledger_seq: 7,
       subject_user_id: null,
       payload: {},
       created_at: "2026-09-06T12:00:00Z",
@@ -396,7 +414,6 @@ describe("POST /api/notify", () => {
     const groupRow = {
       id: "group-1",
       kind: "regular",
-      name: "Viagem",
     };
 
     adminMock.onTable("group_events", { data: eventRow });
@@ -408,13 +425,6 @@ describe("POST /api/notify", () => {
         memberRow("carol"),
       ],
     });
-    adminMock.onTable("expenses", { data: { current_version_no: 1 } });
-    adminMock.onTable("expense_versions", {
-      data: { title: "Jantar" },
-    });
-    adminMock.onTable("current_expense_participants", {
-      data: [{ user_id: "carol", share_cents: 5000 }],
-    });
 
     const res = await POST(makeRequest({ eventId: 101 }));
     expect(res.status).toBe(200);
@@ -422,7 +432,7 @@ describe("POST /api/notify", () => {
     // Only carol notified; bruno filtered out by preference
     expect(json).toMatchObject({ sent: 1 });
     expect(mockNotifyUser).toHaveBeenCalledTimes(1);
-    expect(mockNotifyUser).toHaveBeenCalledWith("carol", expect.any(Object));
+    expect(mockNotifyUser).toHaveBeenCalledWith("carol", { title: "Dividimos", body: "Nova atividade em um grupo", url: "/app/bill/ledger-expense-1", tag: "event-101" });
   });
 
   it("sends settlement_recorded to only subject_user_id", async () => {
@@ -433,8 +443,9 @@ describe("POST /api/notify", () => {
       group_id: "group-1",
       actor_id: "ana",
       kind: "settlement_recorded" as const,
-      expense_id: null,
-      settlement_id: "settlement-1",
+      ledger_expense_id: null,
+      ledger_settlement_id: "ledger-settlement-1",
+      ledger_seq: 7,
       subject_user_id: "bruno",
       payload: {},
       created_at: "2026-09-06T12:00:00Z",
@@ -444,7 +455,6 @@ describe("POST /api/notify", () => {
     const groupRow = {
       id: "group-1",
       kind: "regular",
-      name: "Viagem",
     };
 
     adminMock.onTable("group_events", { data: eventRow });
@@ -460,7 +470,7 @@ describe("POST /api/notify", () => {
 
     // settlement_recorded sends only to subject_user_id
     expect(mockNotifyUser).toHaveBeenCalledTimes(1);
-    expect(mockNotifyUser).toHaveBeenCalledWith("bruno", expect.any(Object));
+    expect(mockNotifyUser).toHaveBeenCalledWith("bruno", { title: "Dividimos", body: "Nova atividade em um grupo", url: "/app", tag: "event-102" });
   });
 
   it("sends member_invited to payload.userIds", async () => {
@@ -471,8 +481,9 @@ describe("POST /api/notify", () => {
       group_id: "group-1",
       actor_id: "ana",
       kind: "member_invited" as const,
-      expense_id: null,
-      settlement_id: null,
+      ledger_expense_id: null,
+      ledger_settlement_id: null,
+      ledger_seq: null,
       subject_user_id: null,
       payload: { userIds: ["david", "eva"] },
       created_at: "2026-09-06T12:00:00Z",
@@ -482,7 +493,6 @@ describe("POST /api/notify", () => {
     const groupRow = {
       id: "group-1",
       kind: "regular",
-      name: "Viagem",
     };
 
     adminMock.onTable("group_events", { data: eventRow });
@@ -502,8 +512,9 @@ describe("POST /api/notify", () => {
 
     // member_invited sends to payload.userIds regardless of status
     expect(mockNotifyUser).toHaveBeenCalledTimes(2);
-    expect(mockNotifyUser).toHaveBeenNthCalledWith(1, "david", expect.any(Object));
-    expect(mockNotifyUser).toHaveBeenNthCalledWith(2, "eva", expect.any(Object));
+    const expected = { title: "Dividimos", body: "Você recebeu um convite", url: "/app/groups/group-1", tag: "event-103" };
+    expect(mockNotifyUser).toHaveBeenNthCalledWith(1, "david", expected);
+    expect(mockNotifyUser).toHaveBeenNthCalledWith(2, "eva", expected);
   });
 
   it("aggregates sent count from multiple notifyUser calls", async () => {
@@ -517,8 +528,9 @@ describe("POST /api/notify", () => {
       group_id: "group-1",
       actor_id: "ana",
       kind: "expense_created" as const,
-      expense_id: "expense-1",
-      settlement_id: null,
+      ledger_expense_id: "ledger-expense-1",
+      ledger_settlement_id: null,
+      ledger_seq: 7,
       subject_user_id: null,
       payload: {},
       created_at: "2026-09-06T12:00:00Z",
@@ -528,23 +540,12 @@ describe("POST /api/notify", () => {
     const groupRow = {
       id: "group-1",
       kind: "regular",
-      name: "Viagem",
     };
 
     adminMock.onTable("group_events", { data: eventRow });
     adminMock.onTable("groups", { data: groupRow });
     adminMock.onTable("group_members", {
       data: [memberRow("ana"), memberRow("bruno"), memberRow("carol")],
-    });
-    adminMock.onTable("expenses", { data: { current_version_no: 1 } });
-    adminMock.onTable("expense_versions", {
-      data: { title: "Jantar" },
-    });
-    adminMock.onTable("current_expense_participants", {
-      data: [
-        { user_id: "bruno", share_cents: 5000 },
-        { user_id: "carol", share_cents: 5000 },
-      ],
     });
 
     const res = await POST(makeRequest({ eventId: 104 }));
@@ -561,8 +562,9 @@ describe("POST /api/notify", () => {
       group_id: "group-1",
       actor_id: "ana",
       kind: "expense_created" as const,
-      expense_id: "expense-1",
-      settlement_id: null,
+      ledger_expense_id: "ledger-expense-1",
+      ledger_settlement_id: null,
+      ledger_seq: 7,
       subject_user_id: null,
       payload: {},
       created_at: "2026-09-06T12:00:00Z",
@@ -586,26 +588,10 @@ describe("POST /api/notify", () => {
     serverMock.setUser({ id: "ana" });
     mockNotifyUser.mockResolvedValue({ sent: 0, cleaned: 0, failed: 1 });
 
-    adminMock.onTable("group_events", {
-      data: {
-        id: 130,
-        group_id: "group-1",
-        actor_id: "ana",
-        kind: "nudge" as const,
-        expense_id: null,
-        settlement_id: null,
-        subject_user_id: "bob",
-        payload: { amountCents: 1000 },
-        created_at: "2026-09-06T12:00:00Z",
-        notified_at: null,
-      },
-    });
-    adminMock.onTable("groups", { data: { id: "group-1", kind: "group", name: "Viagem" } });
+    adminMock.onTable("group_events", { data: eventRowFor(130) });
+    adminMock.onTable("groups", { data: { id: "group-1", kind: "group" } });
     adminMock.onTable("group_members", {
-      data: [
-        { group_id: "group-1", user_id: "ana", status: "accepted", archived_at: null, users: { name: "Ana", notification_preferences: { nudges: true } } },
-        { group_id: "group-1", user_id: "bob", status: "accepted", archived_at: null, users: { name: "Bob", notification_preferences: { nudges: true } } },
-      ],
+      data: [memberRow("ana", "accepted", { nudges: true }), memberRow("bob", "accepted", { nudges: true })],
     });
     const res = await POST(makeRequest({ eventId: 130 }));
     expect(res.status).toBe(200);
@@ -615,10 +601,11 @@ describe("POST /api/notify", () => {
     expect(updates).toHaveLength(2);
     expect(updates.at(-1)?.args[0]).toEqual({ notified_at: null });
   });
+
   it("treats an opted-out nudge as a terminal suppression", async () => {
     serverMock.setUser({ id: "ana" });
     adminMock.onTable("group_events", { data: eventRowFor(131) });
-    adminMock.onTable("groups", { data: { id: "group-1", kind: "group", name: "Viagem" } });
+    adminMock.onTable("groups", { data: { id: "group-1", kind: "group" } });
     adminMock.onTable("group_members", {
       data: [memberRow("ana"), memberRow("bob", "accepted", { nudges: false })],
     });
@@ -646,15 +633,16 @@ describe("POST /api/notify", () => {
         group_id: "group-1",
         actor_id: "ana",
         kind: "expense_created" as const,
-        expense_id: "expense-1",
-        settlement_id: null,
+        ledger_expense_id: "ledger-expense-1",
+        ledger_settlement_id: null,
+        ledger_seq: 7,
         subject_user_id: null,
         payload: {},
         created_at: "2026-09-06T12:00:00Z",
         notified_at: null,
       },
     });
-    adminMock.onTable("groups", { data: { id: "group-1", kind: "group", name: "Viagem" } });
+    adminMock.onTable("groups", { data: { id: "group-1", kind: "group" } });
     adminMock.onTable("group_members", {
       data: [memberRow("ana"), memberRow("bruno"), memberRow("carol")],
     });
@@ -665,7 +653,7 @@ describe("POST /api/notify", () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ sent: 1, recipients: 1 });
     expect(mockNotifyUser).toHaveBeenCalledTimes(1);
-    expect(mockNotifyUser).toHaveBeenCalledWith("carol", expect.anything());
+    expect(mockNotifyUser).toHaveBeenCalledWith("carol", { title: "Dividimos", body: "Nova atividade em um grupo", url: "/app/bill/ledger-expense-1", tag: "event-141" });
   });
 
   it("keeps the claim consumed when every target is blocked", async () => {
@@ -677,15 +665,16 @@ describe("POST /api/notify", () => {
         group_id: "group-1",
         actor_id: "ana",
         kind: "expense_created" as const,
-        expense_id: "expense-1",
-        settlement_id: null,
+        ledger_expense_id: "ledger-expense-1",
+        ledger_settlement_id: null,
+        ledger_seq: 7,
         subject_user_id: null,
         payload: {},
         created_at: "2026-09-06T12:00:00Z",
         notified_at: null,
       },
     });
-    adminMock.onTable("groups", { data: { id: "group-1", kind: "group", name: "Viagem" } });
+    adminMock.onTable("groups", { data: { id: "group-1", kind: "group" } });
     adminMock.onTable("group_members", {
       data: [memberRow("ana"), memberRow("bruno"), memberRow("carol")],
     });
@@ -714,15 +703,16 @@ describe("POST /api/notify", () => {
         group_id: "group-1",
         actor_id: "ana",
         kind: "expense_created" as const,
-        expense_id: "expense-1",
-        settlement_id: null,
+        ledger_expense_id: "ledger-expense-1",
+        ledger_settlement_id: null,
+        ledger_seq: 7,
         subject_user_id: null,
         payload: {},
         created_at: "2026-09-06T12:00:00Z",
         notified_at: null,
       },
     });
-    adminMock.onTable("groups", { data: { id: "group-1", kind: "group", name: "Viagem" } });
+    adminMock.onTable("groups", { data: { id: "group-1", kind: "group" } });
     adminMock.onTable("group_members", {
       error: { message: "member read failed" },
     });
@@ -745,15 +735,16 @@ describe("POST /api/notify", () => {
         group_id: "group-1",
         actor_id: "ana",
         kind: "expense_created" as const,
-        expense_id: "expense-1",
-        settlement_id: null,
+        ledger_expense_id: "ledger-expense-1",
+        ledger_settlement_id: null,
+        ledger_seq: 7,
         subject_user_id: null,
         payload: {},
         created_at: "2026-09-06T12:00:00Z",
         notified_at: null,
       },
     });
-    adminMock.onTable("groups", { data: { id: "group-1", kind: "group", name: "Viagem" } });
+    adminMock.onTable("groups", { data: { id: "group-1", kind: "group" } });
     adminMock.onTable("group_members", {
       data: [memberRow("ana"), memberRow("bruno")],
     });
@@ -772,7 +763,7 @@ describe("POST /api/notify", () => {
     expect(updates.at(-1)?.args[0]).toEqual({ notified_at: null });
   });
 
-  it("uses share_cents in notification body for expense recipients", async () => {
+  it("keeps expense pushes generic and never reads participant shares", async () => {
     serverMock.setUser({ id: "ana" });
 
     const eventRow = {
@@ -780,8 +771,9 @@ describe("POST /api/notify", () => {
       group_id: "group-1",
       actor_id: "ana",
       kind: "expense_created" as const,
-      expense_id: "expense-1",
-      settlement_id: null,
+      ledger_expense_id: "ledger-expense-1",
+      ledger_settlement_id: null,
+      ledger_seq: 7,
       subject_user_id: null,
       payload: {},
       created_at: "2026-09-06T12:00:00Z",
@@ -791,17 +783,12 @@ describe("POST /api/notify", () => {
     const groupRow = {
       id: "group-1",
       kind: "regular",
-      name: "Viagem",
     };
 
     adminMock.onTable("group_events", { data: eventRow });
     adminMock.onTable("groups", { data: groupRow });
     adminMock.onTable("group_members", {
       data: [memberRow("ana"), memberRow("bruno")],
-    });
-    adminMock.onTable("expenses", { data: { current_version_no: 1 } });
-    adminMock.onTable("expense_versions", {
-      data: { title: "Jantar" },
     });
     adminMock.onTable("current_expense_participants", {
       data: [{ user_id: "bruno", share_cents: 12345 }],
@@ -812,8 +799,9 @@ describe("POST /api/notify", () => {
     expect(mockNotifyUser).toHaveBeenCalledTimes(1);
     expect(mockNotifyUser).toHaveBeenCalledWith(
       "bruno",
-      expect.objectContaining({ body: expect.stringContaining("sua parte:") }),
+      { title: "Dividimos", body: "Nova atividade em um grupo", url: "/app/bill/ledger-expense-1", tag: "event-106" },
     );
+    expect(adminMock.findCalls("current_expense_participants")).toEqual([]);
   });
 
   it("answers 429 and sends nothing when the actor's dispatch budget is spent", async () => {
@@ -863,7 +851,7 @@ describe("POST /api/notify", () => {
         payload: { userIds: ["david", "eva"] },
       },
     });
-    adminMock.onTable("groups", { data: { id: "group-1", kind: "regular", name: "Viagem" } });
+    adminMock.onTable("groups", { data: { id: "group-1", kind: "regular" } });
     adminMock.onTable("group_members", {
       data: [memberRow("ana"), memberRow("david", "invited"), memberRow("eva", "invited")],
     });
@@ -875,5 +863,375 @@ describe("POST /api/notify", () => {
     const notified = mockNotifyUser.mock.calls.map((call) => call[0]);
     expect(notified).toContain("eva");
     expect(notified).not.toContain("david");
+  });
+
+  describe("encrypted ledger events", () => {
+    const GENERIC = { title: "Dividimos", body: "Nova atividade em uma conversa" };
+
+    function ledgerEventRow(input: { id: number; actorId: string; kind: "expense_created" | "settlement_recorded" | "settlement_voided" }) {
+      const expense = input.kind === "expense_created";
+      return {
+        id: input.id, group_id: "group-1", actor_id: input.actorId, kind: input.kind,
+        ledger_expense_id: expense ? "ledger-expense-1" : null, ledger_settlement_id: expense ? null : "ledger-settlement-1",
+        ledger_seq: 12, subject_user_id: null, payload: {}, created_at: "2026-11-26T12:00:00Z", notified_at: null,
+      };
+    }
+
+    function seedGroup(eventRow: unknown, members: unknown[]): void {
+      adminMock.onTable("group_events", { data: eventRow });
+      adminMock.onTable("groups", { data: { id: "group-1", kind: "dm" } });
+      adminMock.onTable("group_members", { data: members });
+    }
+
+    it("pushes generic text for an expense and never reads its title or shares", async () => {
+      serverMock.setUser({ id: "ana" });
+      seedGroup(ledgerEventRow({ id: 201, actorId: "ana", kind: "expense_created" }), [
+        memberRow("ana"), memberRow("bruno"), memberRow("carol", "invited"), memberRow("david", "accepted", {}, "2026-11-01"),
+        memberRow("eva", "accepted", { expenses: false }),
+      ]);
+
+      const res = await POST(makeRequest({ eventId: 201 }));
+
+      expect(await res.json()).toMatchObject({ sent: 2, recipients: 2 });
+      expect(mockNotifyUser.mock.calls).toEqual([
+        ["bruno", { ...GENERIC, url: "/app/bill/ledger-expense-1", tag: "event-201" }],
+        ["david", { ...GENERIC, url: "/app/bill/ledger-expense-1", tag: "event-201" }],
+      ]);
+      for (const table of ["expenses", "expense_versions", "current_expense_participants", "ledger_settlements"]) {
+        expect(adminMock.findCalls(table)).toEqual([]);
+      }
+    });
+
+    it("reaches the actor's counterparty for a payment or its void, whoever records it", async () => {
+      const parties = { from_kind: "user", from_id: "ana", to_user_id: "bruno" };
+      serverMock.setUser({ id: "ana" });
+      seedGroup(ledgerEventRow({ id: 202, actorId: "ana", kind: "settlement_recorded" }), [memberRow("ana"), memberRow("bruno")]);
+      adminMock.onTable("ledger_settlements", { data: parties });
+      await POST(makeRequest({ eventId: 202 }));
+
+      serverMock.setUser({ id: "bruno" });
+      seedGroup({ ...ledgerEventRow({ id: 203, actorId: "bruno", kind: "settlement_voided" }), subject_user_id: "ana" }, [
+        memberRow("ana"), memberRow("bruno"),
+      ]);
+      await POST(makeRequest({ eventId: 203 }));
+
+      expect(mockNotifyUser.mock.calls).toEqual([
+        ["bruno", { ...GENERIC, url: "/app", tag: "event-202" }],
+        ["ana", { ...GENERIC, url: "/app", tag: "event-203" }],
+      ]);
+      expect(adminMock.findCalls("ledger_settlements", "eq").map(({ args }) => args)).toEqual([["id", "ledger-settlement-1"]]);
+    });
+
+    it("reaches nobody when a creditor records a guest's payment, and keeps the claim", async () => {
+      serverMock.setUser({ id: "bruno" });
+      seedGroup(ledgerEventRow({ id: 204, actorId: "bruno", kind: "settlement_recorded" }), [memberRow("ana"), memberRow("bruno")]);
+      adminMock.onTable("ledger_settlements", { data: { from_kind: "guest", from_id: "guest-1", to_user_id: "bruno" } });
+
+      const res = await POST(makeRequest({ eventId: 204 }));
+
+      expect(await res.json()).toEqual({ sent: 0, cleaned: 0, failed: 0, recipients: 0, skipped: 0 });
+      expect(mockNotifyUser).not.toHaveBeenCalled();
+      expect(adminMock.findCalls("group_events", "update")).toHaveLength(1);
+    });
+
+    it("keeps an older expense, captured before its ledger position, generic", async () => {
+      serverMock.setUser({ id: "ana" });
+      seedGroup({ ...ledgerEventRow({ id: 205, actorId: "ana", kind: "expense_created" }), ledger_seq: null }, [
+        memberRow("ana"), memberRow("bruno"),
+      ]);
+
+      const res = await POST(makeRequest({ eventId: 205 }));
+
+      expect(await res.json()).toMatchObject({ sent: 1, recipients: 1 });
+      expect(mockNotifyUser.mock.calls).toEqual([
+        ["bruno", { ...GENERIC, url: "/app/bill/ledger-expense-1", tag: "event-205" }],
+      ]);
+      for (const table of ["expenses", "expense_versions", "current_expense_participants", "ledger_settlements"]) {
+        expect(adminMock.findCalls(table)).toEqual([]);
+      }
+    });
+
+    it("routes an older payment, captured before its ledger position, to the counterparty", async () => {
+      serverMock.setUser({ id: "ana" });
+      seedGroup({ ...ledgerEventRow({ id: 206, actorId: "ana", kind: "settlement_recorded" }), ledger_seq: null }, [
+        memberRow("ana"), memberRow("bruno"),
+      ]);
+      adminMock.onTable("ledger_settlements", { data: { from_kind: "user", from_id: "ana", to_user_id: "bruno" } });
+
+      const res = await POST(makeRequest({ eventId: 206 }));
+
+      expect(await res.json()).toMatchObject({ sent: 1, recipients: 1 });
+      expect(mockNotifyUser.mock.calls).toEqual([
+        ["bruno", { ...GENERIC, url: "/app", tag: "event-206" }],
+      ]);
+      expect(adminMock.findCalls("ledger_settlements", "eq").map(({ args }) => args)).toEqual([["id", "ledger-settlement-1"]]);
+    });
+
+    it.each(["expense_created", "settlement_recorded", "guest_claimed"] as const)(
+      "keeps a historical %s without a ledger reference silent, with the claim consumed",
+      async (kind) => {
+        serverMock.setUser({ id: "ana" });
+        seedGroup(
+          {
+            id: 207, group_id: "group-1", actor_id: "ana", kind,
+            ledger_expense_id: null, ledger_settlement_id: null, ledger_seq: null,
+            subject_user_id: "bruno", payload: {}, created_at: "2026-11-26T12:00:00Z", notified_at: null,
+          },
+          [memberRow("ana"), memberRow("bruno")],
+        );
+
+        const res = await POST(makeRequest({ eventId: 207 }));
+
+        expect(await res.json()).toEqual({ sent: 0, cleaned: 0, failed: 0, recipients: 0, skipped: 0 });
+        expect(mockNotifyUser).not.toHaveBeenCalled();
+        expect(adminMock.findCalls("group_events", "update")).toHaveLength(1);
+        for (const table of ["expenses", "expense_versions", "current_expense_participants", "ledger_settlements"]) {
+          expect(adminMock.findCalls(table)).toEqual([]);
+        }
+      },
+    );
+
+    it("sends a ledger guest claim as generic text to members other than the claimant", async () => {
+      serverMock.setUser({ id: "bruno" });
+      seedGroup(
+        {
+          id: 208, group_id: "group-1", actor_id: "bruno", kind: "guest_claimed",
+          ledger_expense_id: "ledger-expense-1", ledger_settlement_id: null, ledger_seq: 12,
+          subject_user_id: "bruno", payload: {}, created_at: "2026-11-26T12:00:00Z", notified_at: null,
+        },
+        [memberRow("ana"), memberRow("bruno"), memberRow("carol")],
+      );
+
+      const res = await POST(makeRequest({ eventId: 208 }));
+
+      expect(await res.json()).toMatchObject({ sent: 2, recipients: 2 });
+      expect(mockNotifyUser.mock.calls).toEqual([
+        ["ana", { ...GENERIC, url: "/app/bill/ledger-expense-1", tag: "event-208" }],
+        ["carol", { ...GENERIC, url: "/app/bill/ledger-expense-1", tag: "event-208" }],
+      ]);
+    });
+  });
+
+  describe("structural generic notifications", () => {
+    it("reads only group kind, epoch, ids and notification preferences without fetching names or content", async () => {
+      serverMock.setUser({ id: "ana" });
+      adminMock.onTable("group_events", {
+        data: {
+          ...eventRowFor(300), kind: "assignment_room_opened" as const, subject_user_id: null,
+          payload: { roomId: "room-1", title: "Churrasco VIP", totalCents: 45000 },
+        },
+      });
+      adminMock.onTable("groups", { data: { id: "group-1", kind: "group" } });
+      adminMock.onTable("group_members", { data: [memberRow("ana"), memberRow("bruno")] });
+
+      const res = await POST(makeRequest({ eventId: 300 }));
+
+      expect(res.status).toBe(200);
+      expect(adminMock.findCalls("groups", "select")).toEqual([expect.objectContaining({ args: ["id, kind, current_epoch"] })]);
+      expect(adminMock.findCalls("group_members", "select")).toEqual([
+        expect.objectContaining({
+          args: ["user_id, status, archived_at, users!group_members_user_id_fkey ( notification_preferences )"],
+        }),
+      ]);
+      for (const table of ["expenses", "expense_versions", "current_expense_participants", "ledger_settlements", "assignment_rooms", "chat_messages"]) {
+        expect(adminMock.findCalls(table)).toEqual([]);
+      }
+      expect(mockNotifyUser.mock.calls).toEqual([
+        ["bruno", { title: "Dividimos", body: "Divisão de itens disponível", url: "/app/groups/group-1", tag: "event-300" }],
+      ]);
+    });
+
+    it("pushes generic invite copy for DM invitations and respects groups preferences", async () => {
+      serverMock.setUser({ id: "ana" });
+      adminMock.onTable("group_events", {
+        data: { ...eventRowFor(301), kind: "member_invited" as const, subject_user_id: "bruno", payload: { userIds: ["bruno", "carol"] } },
+      });
+      adminMock.onTable("groups", { data: { id: "group-1", kind: "dm" } });
+      adminMock.onTable("group_members", {
+        data: [memberRow("ana"), memberRow("bruno", "invited"), memberRow("carol", "invited", { groups: false })],
+      });
+
+      const res = await POST(makeRequest({ eventId: 301 }));
+
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({ sent: 1, recipients: 1 });
+      expect(mockNotifyUser.mock.calls).toEqual([
+        ["bruno", { title: "Dividimos", body: "Você recebeu um convite", url: "/app/conversations/ana", tag: "event-301" }],
+      ]);
+    });
+
+    it("suppresses room announcement pushes when expenses notifications are disabled", async () => {
+      serverMock.setUser({ id: "ana" });
+      adminMock.onTable("group_events", {
+        data: {
+          ...eventRowFor(302), kind: "assignment_room_opened" as const, subject_user_id: null,
+          payload: { roomId: "room-1", title: "Jantar Secreto", totalCents: 9900 },
+        },
+      });
+      adminMock.onTable("groups", { data: { id: "group-1", kind: "group" } });
+      adminMock.onTable("group_members", { data: [memberRow("ana"), memberRow("bruno", "accepted", { expenses: false })] });
+
+      const res = await POST(makeRequest({ eventId: 302 }));
+
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({ sent: 0, recipients: 0 });
+      expect(mockNotifyUser).not.toHaveBeenCalled();
+    });
+
+    it("pushes generic group or conversation copy for nudges without names or amounts", async () => {
+      serverMock.setUser({ id: "ana" });
+      adminMock.onTable("group_events", { data: eventRowFor(303) });
+      adminMock.onTable("groups", { data: { id: "group-1", kind: "group" } });
+      adminMock.onTable("group_members", { data: [memberRow("ana"), memberRow("bob")] });
+      await POST(makeRequest({ eventId: 303 }));
+
+      adminMock.onTable("group_events", { data: eventRowFor(304) });
+      adminMock.onTable("groups", { data: { id: "group-1", kind: "dm" } });
+      adminMock.onTable("group_members", { data: [memberRow("ana"), memberRow("bob")] });
+      await POST(makeRequest({ eventId: 304 }));
+
+      expect(mockNotifyUser.mock.calls).toEqual([
+        ["bob", { title: "Dividimos", body: "Nova atividade em um grupo", url: "/app", tag: "event-303" }],
+        ["bob", { title: "Dividimos", body: "Nova atividade em uma conversa", url: "/app", tag: "event-304" }],
+      ]);
+    });
+
+    it("pushes generic copy for membership changes without actor, subject or group names", async () => {
+      serverMock.setUser({ id: "ana" });
+      adminMock.onTable("group_events", {
+        data: { ...eventRowFor(305), kind: "member_removed" as const, subject_user_id: "bruno", payload: {} },
+      });
+      adminMock.onTable("groups", { data: { id: "group-1", kind: "group" } });
+      adminMock.onTable("group_members", { data: [memberRow("ana"), memberRow("bruno"), memberRow("carol")] });
+
+      const res = await POST(makeRequest({ eventId: 305 }));
+
+      expect(res.status).toBe(200);
+      expect(mockNotifyUser.mock.calls).toEqual([
+        ["carol", { title: "Dividimos", body: "Nova atividade em um grupo", url: "/app/groups/group-1", tag: "event-305" }],
+      ]);
+    });
+  });
+
+  describe("sealed web preview", () => {
+    const namespace = "https://project.example.supabase.co";
+    const sealed = {
+      v: 1,
+      groupId: "group-1",
+      epoch: 3,
+      eventId: 401,
+      kind: "nudge",
+      ct: "Y3Q",
+    };
+
+    function seed(group: { id: string; kind: string; current_epoch: number }) {
+      adminMock.onTable("group_events", { data: eventRowFor(401) });
+      adminMock.onTable("groups", { data: group });
+      adminMock.onTable("group_members", {
+        data: [memberRow("ana"), memberRow("bob")],
+      });
+    }
+
+    beforeEach(() => {
+      vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", namespace);
+      serverMock.setUser({ id: "ana" });
+    });
+
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
+    it("gives the web preview of a bound nudge to its recipient", async () => {
+      seed({ id: "group-1", kind: "group", current_epoch: 3 });
+
+      const res = await POST(makeRequest({ eventId: 401, sealed }));
+
+      expect(res.status).toBe(200);
+      expect(mockNotifyUser.mock.calls).toEqual([
+        [
+          "bob",
+          { title: "Dividimos", body: "Nova atividade em um grupo", url: "/app", tag: "event-401" },
+          { namespace, sealed },
+        ],
+      ]);
+    });
+
+    it("withholds the preview when the group has moved to another epoch", async () => {
+      seed({ id: "group-1", kind: "group", current_epoch: 4 });
+
+      await POST(makeRequest({ eventId: 401, sealed }));
+
+      expect(mockNotifyUser.mock.calls.map((call) => call.length)).toEqual([2]);
+    });
+
+    it("withholds the preview when the envelope names another event, group, kind or epoch", async () => {
+      const mismatches = [
+        { ...sealed, eventId: 402 },
+        { ...sealed, groupId: "group-2" },
+        { ...sealed, kind: "settlement_recorded" },
+        { ...sealed, epoch: 2 },
+      ];
+      for (const mismatch of mismatches) {
+        mockNotifyUser.mockClear();
+        seed({ id: "group-1", kind: "group", current_epoch: 3 });
+
+        const res = await POST(makeRequest({ eventId: 401, sealed: mismatch }));
+
+        expect(res.status).toBe(200);
+        expect(mockNotifyUser.mock.calls.map((call) => call.length)).toEqual([2]);
+      }
+    });
+
+    it("withholds the preview for a DM", async () => {
+      seed({ id: "group-1", kind: "dm", current_epoch: 3 });
+
+      await POST(makeRequest({ eventId: 401, sealed }));
+
+      expect(mockNotifyUser.mock.calls.map((call) => call.length)).toEqual([2]);
+    });
+
+    it("never previews a member_invited event, even when the envelope matches it", async () => {
+      adminMock.onTable("group_events", {
+        data: {
+          ...eventRowFor(401),
+          kind: "member_invited" as const,
+          subject_user_id: null,
+          payload: { userIds: ["bob"] },
+        },
+      });
+      adminMock.onTable("groups", { data: { id: "group-1", kind: "group", current_epoch: 3 } });
+      adminMock.onTable("group_members", {
+        data: [memberRow("ana"), memberRow("bob")],
+      });
+
+      const res = await POST(
+        makeRequest({ eventId: 401, sealed: { ...sealed, kind: "member_invited" } }),
+      );
+
+      expect(res.status).toBe(200);
+      expect(mockNotifyUser.mock.calls.length).toBeGreaterThan(0);
+      expect(mockNotifyUser.mock.calls.every((call) => call.length === 2)).toBe(true);
+    });
+
+    it("withholds the preview when the envelope is malformed, without refusing the event", async () => {
+      seed({ id: "group-1", kind: "group", current_epoch: 3 });
+
+      const res = await POST(makeRequest({ eventId: 401, sealed: { ...sealed, ct: "!!" } }));
+
+      expect(res.status).toBe(200);
+      expect(mockNotifyUser.mock.calls.map((call) => call.length)).toEqual([2]);
+    });
+
+    it("answers 500 and releases the claim when the storage namespace is not configured", async () => {
+      vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "");
+      seed({ id: "group-1", kind: "group", current_epoch: 3 });
+
+      const res = await POST(makeRequest({ eventId: 401, sealed }));
+
+      expect(res.status).toBe(500);
+      expect(mockNotifyUser).not.toHaveBeenCalled();
+      const updates = adminMock.findCalls("group_events", "update");
+      expect(updates.at(-1)?.args[0]).toEqual({ notified_at: null });
+    });
   });
 });

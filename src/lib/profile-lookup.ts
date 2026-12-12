@@ -1,27 +1,29 @@
 import "server-only";
 import { AppError } from "@/lib/errors";
-import { decodeUserProfileOrNull } from "@/lib/ledger/decode";
+import { decodeUserProfile } from "@/lib/ledger/decode";
 import { enforceRateLimit } from "@/lib/rate-limit";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
-import type { UserProfile } from "@/types/ledger";
+import type { UserProfile, UserProfileWithKey } from "@/types/ledger";
 
 /**
  * The single server-side boundary for profile lookups: it authenticates the
  * caller from cookie-bound claims (never from input), spends the
- * users.lookup rate-limit token, and only then reads the profile through
- * the service role. Since 20260913010070 no browser role may execute
- * lookup_user_by_handle directly, so every in-process consumer must go
- * through here; nothing in this module caches or accepts a caller id from
- * the request.
+ * users.lookup rate-limit token, and only then reads the profile plus the
+ * active account key through the service role. No
+ * browser role may execute lookup_user_by_handle directly, so every
+ * in-process consumer must go through here; nothing in this module caches or
+ * accepts a caller id from the request. The active key rides along so an
+ * inviter can wrap epochs for the found user before they share a group.
  *
  * Failures are typed AppErrors: AUTH_UNAUTHORIZED (401) for a missing or
  * invalid session, USER_INVALID_HANDLE (400) for an empty handle,
  * RATE_LIMIT_EXCEEDED (429) for a saturated bucket, and 5xx for a limiter
- * or backing-RPC failure — fail closed, never null. `null` means exactly
- * one thing: no onboarded profile owns the handle.
+ * or backing-store failure — fail closed, never null. `null` means exactly
+ * one thing: no onboarded profile owns the handle. A found profile always
+ * carries `key` (null when the account has no active key generation).
  */
-export async function lookupProfile(handle: string): Promise<UserProfile | null> {
+export async function lookupProfile(handle: string): Promise<UserProfileWithKey | null> {
   const supabase = await createClient();
   const { data: claimsData, error: claimsError } = await supabase.auth.getClaims();
   if (claimsError || !claimsData) {
@@ -59,14 +61,41 @@ export async function lookupProfile(handle: string): Promise<UserProfile | null>
     });
   }
 
-  const decoded = decodeUserProfileOrNull(raw);
+  if (raw === null) return null;
+
+  const decoded = decodeUserProfile(raw);
   if (!decoded.ok) {
     throw new AppError("INTERNAL_ERROR", "Resposta de perfil inválida", {
       statusCode: 500,
       context: { issue: decoded.issue },
     });
   }
-  return decoded.value;
+  const profile: UserProfile = decoded.value;
+
+  const { data: keyRow, error: keyError } = await createAdminClient()
+    .from("account_keys")
+    .select("generation, identity_public_key, encryption_public_key, endorsement")
+    .eq("user_id", profile.id)
+    .is("superseded_at", null)
+    .maybeSingle();
+  if (keyError) {
+    console.error("[profile-lookup] account_keys read error:", keyError.message);
+    throw new AppError("EXTERNAL_SERVICE_ERROR", "Serviço temporariamente indisponível", {
+      statusCode: 503,
+    });
+  }
+
+  return {
+    ...profile,
+    key: keyRow
+      ? {
+          generation: keyRow.generation,
+          identityPublicKey: keyRow.identity_public_key,
+          encryptionPublicKey: keyRow.encryption_public_key,
+          endorsement: keyRow.endorsement,
+        }
+      : null,
+  };
 }
 
 /**

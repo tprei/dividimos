@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { getSupabaseStorageNamespace } from "@/lib/supabase/client";
+import { getSupabaseStorageNamespace } from "@/lib/supabase/storage-namespace";
 import {
   readConfirmationPreferences,
   updateConfirmationPreferences,

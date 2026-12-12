@@ -298,13 +298,12 @@ test.describe("Assignment room on a phone", () => {
 
       const participants = await adminClient
         .from("assignment_room_participants")
-        .select("display_name,user_id")
+        .select("user_id,person_ct")
         .eq("room_id", roomId);
-      const byName = new Map(
-        (participants.data ?? []).map((entry) => [entry.display_name, entry.user_id]),
-      );
-      expect(byName.get(member.name)).toBe(member.id);
-      expect(byName.get("Bia Convidada")).toBeNull();
+      const rows = participants.data ?? [];
+      expect(rows.map((row) => row.user_id)).toContain(member.id);
+      expect(rows.filter((row) => row.user_id === null)).toHaveLength(1);
+      expect(rows.map((row) => row.person_ct)).not.toContain(null);
 
       // A reload must keep the stored invitation usable and must not rotate it.
       await page.reload();
@@ -349,30 +348,17 @@ test.describe("Assignment room on a phone", () => {
 
       const roomRow = await adminClient
         .from("assignment_rooms")
-        .select("expense_id")
+        .select("ledger_expense_id")
         .eq("id", roomId)
         .single();
-      const expenseRow = await adminClient
-        .from("expenses")
-        .select("group_id,current_version_no")
-        .eq("id", roomRow.data?.expense_id as string)
-        .single();
-      const version = await adminClient
-        .from("expense_versions")
-        .select("payload")
-        .eq("expense_id", roomRow.data?.expense_id as string)
-        .eq("version_no", expenseRow.data?.current_version_no as number)
-        .single();
-      const payload = version.data?.payload as {
-        participants: Array<{ kind: string; userId?: string }>;
-      };
-      expect(payload.participants).toEqual(
-        expect.arrayContaining([{ kind: "user", userId: member.id }]),
-      );
+      const expenseId = roomRow.data?.ledger_expense_id;
+      if (typeof expenseId !== "string") throw new Error("Finalized room has no expense");
+      const detail = await seed.getExpense(host.id, expenseId);
+      expect(detail.current.payload.participants).toContainEqual({ kind: "user", userId: member.id });
       const membership = await adminClient
         .from("group_members")
         .select("status")
-        .eq("group_id", expenseRow.data?.group_id as string)
+        .eq("group_id", detail.expense.groupId)
         .eq("user_id", member.id)
         .single();
       expect(membership.data?.status).toBe("invited");

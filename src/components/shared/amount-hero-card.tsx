@@ -1,5 +1,6 @@
 import type { ComponentProps, ReactNode } from "react";
 import { Money, type MoneyProps } from "@/components/shared/money";
+import { Skeleton } from "@/components/shared/skeleton";
 import { SectionCard } from "@/components/ui/section-card";
 import { cn } from "@/lib/utils";
 
@@ -11,7 +12,10 @@ export interface AmountHeroDetail {
 export interface AmountHeroCardProps extends Omit<ComponentProps<"div">, "children"> {
   /** Muted line above the amount ("Sua parte", "A receber no total"). */
   label: ReactNode;
-  cents: number;
+  /** Null while the amount isn't known: the amount and detail values hold their shape, never a zero. */
+  cents: number | null;
+  /** With `cents={null}`, animates the placeholders; otherwise they hold still. */
+  loading?: boolean;
   tone?: MoneyProps["tone"];
   /** Context above the label, e.g. the bill it belongs to. */
   eyebrow?: ReactNode;
@@ -31,11 +35,18 @@ const DETAIL_COLUMNS: Record<number, string> = {
  * tabular amount in its semantic tone, then an optional row of small facts.
  * Pass `role="region"` and an `aria-label` when the card is a landmark.
  */
-export function AmountHeroCard({ label, cents, tone = "neutral", eyebrow, details = [], headerAction, className, ...props }: AmountHeroCardProps) {
+export function AmountHeroCard({ label, cents, loading = false, tone = "neutral", eyebrow, details = [], headerAction, className, ...props }: AmountHeroCardProps) {
+  const placeholder = loading ? "pulse" : "static";
   const summary = (
     <>
       <p className="text-sm font-semibold text-muted-foreground">{label}</p>
-      <Money cents={cents} size="hero" tone={tone} className="mt-2 block leading-tight" />
+      {cents === null ? (
+        <span aria-hidden="true" className="mt-2 flex h-[1.25em] items-center text-4xl">
+          <Skeleton variant={placeholder} className="h-9 w-44 max-w-full" />
+        </span>
+      ) : (
+        <Money cents={cents} size="hero" tone={tone} className="mt-2 block leading-tight" />
+      )}
     </>
   );
 
@@ -55,7 +66,15 @@ export function AmountHeroCard({ label, cents, tone = "neutral", eyebrow, detail
           {details.map((detail) => (
             <div key={detail.label} className="min-w-0">
               <dt className="text-xs text-muted-foreground">{detail.label}</dt>
-              <dd className="truncate text-sm font-semibold tabular-nums">{detail.value}</dd>
+              <dd className="truncate text-sm font-semibold tabular-nums">
+                {cents === null ? (
+                  <span aria-hidden="true" className="flex h-5 items-center">
+                    <Skeleton variant={placeholder} className="h-4 w-20 max-w-full" />
+                  </span>
+                ) : (
+                  detail.value
+                )}
+              </dd>
             </div>
           ))}
         </dl>

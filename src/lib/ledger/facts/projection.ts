@@ -1,0 +1,363 @@
+import type {
+  ExpenseDetail,
+  ExpenseGroupSummary,
+  ExpensePayload,
+  ExpenseReadHealth,
+  ExpenseRecord,
+  ExpenseSummary,
+  ExpenseVersion,
+  GroupGuest,
+  GroupSpending,
+  Participant,
+  Settlement,
+  UserProfile,
+} from "@/types/ledger";
+import { checkContentAgainstMoney } from "./build";
+import {
+  expenseShareOf,
+  groupSpendingOf as groupSpendingFoldOf,
+  type ExpenseCurrentVersion,
+  type ExpenseFoldEntry,
+  type GroupLedgerState,
+} from "./fold";
+import { buildChangeSummary } from "./change-summary";
+import type { ContentV1, MoneyV1 } from "./types";
+
+export { sharedSpendingBetween } from "./fold";
+
+export type ContentVersions = ReadonlyMap<string, ReadonlyMap<number, ContentV1>>;
+
+/**
+ * Plaintext the fold does not carry: member and former member profiles,
+ * claim-link generations from the expense locator, and the verified history
+ * rows (author, timestamp, decrypted money) of an opened expense.
+ */
+export type LedgerVersionRow = {
+  expenseId: string;
+  versionNo: number;
+  authorId: string;
+  createdAt: string;
+  money: MoneyV1;
+};
+
+export type LedgerMeta = {
+  group: ExpenseGroupSummary;
+  profiles: ReadonlyMap<string, UserProfile>;
+  guestClaimLinkGenerations: ReadonlyMap<string, number>;
+  versions: ReadonlyMap<string, ReadonlyMap<number, LedgerVersionRow>>;
+};
+
+function contentAt(
+  contents: ContentVersions,
+  expenseId: string,
+  versionNo: number,
+): ContentV1 | null {
+  return contents.get(expenseId)?.get(versionNo) ?? null;
+}
+
+function versionRowOf(
+  meta: LedgerMeta,
+  current: ExpenseCurrentVersion,
+  expenseId: string,
+  versionNo: number,
+): LedgerVersionRow | null {
+  if (versionNo === current.versionNo) {
+    return { expenseId, versionNo, authorId: current.authorId, createdAt: current.createdAt, money: current.money };
+  }
+  return meta.versions.get(expenseId)?.get(versionNo) ?? null;
+}
+
+function previousValidVersionNo(entry: ExpenseFoldEntry, versionNo: number): number | null {
+  let previous: number | null = null;
+  for (const record of entry.versions) {
+    if (
+      record.valid &&
+      record.versionNo < versionNo &&
+      (previous === null || record.versionNo > previous)
+    ) {
+      previous = record.versionNo;
+    }
+  }
+  return previous;
+}
+
+function byCreatedAtDescIdDesc(
+  a: { id: string; createdAt: string },
+  b: { id: string; createdAt: string },
+): number {
+  if (a.createdAt !== b.createdAt) return a.createdAt < b.createdAt ? 1 : -1;
+  if (a.id !== b.id) return a.id < b.id ? 1 : -1;
+  return 0;
+}
+
+function payloadOf(money: MoneyV1, content: ContentV1): ExpensePayload {
+  return {
+    items: content.items.map((item) => ({
+      description: item.description,
+      quantityMilliunits: item.quantityMilliunits,
+      unitPriceCents: item.unitPriceCents,
+      totalPriceCents: item.totalPriceCents,
+      ...(item.icon === null ? {} : { icon: item.icon }),
+    })),
+    participants: money.participants.map((participant) =>
+      participant.kind === "user"
+        ? { kind: "user" as const, userId: participant.userId }
+        : {
+            kind: "guest" as const,
+            guestId: participant.guestId,
+            displayName: participant.displayName,
+          },
+    ),
+    shares: [...money.shares],
+    payers: money.payers.map((payer) => ({ ...payer })),
+    itemAssignments: content.itemAssignments?.map((row) => ({ ...row })) ?? null,
+    splitMethod: content.splitMethod,
+  };
+}
+
+function participantsOf(
+  state: GroupLedgerState,
+  money: MoneyV1,
+  meta: LedgerMeta,
+): Participant[] {
+  const paid = new Array<number>(money.participants.length).fill(0);
+  for (const payer of money.payers) {
+    if (payer.participantIndex >= 0 && payer.participantIndex < paid.length) {
+      paid[payer.participantIndex] += payer.amountCents;
+    }
+  }
+  return money.participants.map((participant, index): Participant => {
+    if (participant.kind === "user") {
+      return {
+        participantIndex: index,
+        kind: "user",
+        shareCents: money.shares[index] ?? 0,
+        paidCents: paid[index],
+        user: meta.profiles.get(participant.userId) ?? null,
+        guest: null,
+      };
+    }
+    return {
+      participantIndex: index,
+      kind: "guest",
+      shareCents: money.shares[index] ?? 0,
+      paidCents: paid[index],
+      user: null,
+      guest: {
+        id: participant.guestId,
+        displayName: participant.displayName,
+        claimedBy: state.guestClaims.get(participant.guestId) ?? null,
+        claimLinkGeneration: meta.guestClaimLinkGenerations.get(participant.guestId) ?? 0,
+      },
+    };
+  });
+}
+
+export function settlementsOf(state: GroupLedgerState): Settlement[] {
+  const rows: Settlement[] = [];
+  for (const settlement of state.settlements.values()) {
+    if (!settlement.valid) continue;
+    rows.push({
+      id: settlement.settlementId,
+      operationId: settlement.operationId,
+      groupId: state.groupId,
+      fromKind: settlement.fromKind,
+      fromId: settlement.fromId,
+      toUserId: settlement.toUserId,
+      amountCents: settlement.amountCents,
+      status: settlement.voided ? "voided" : "confirmed",
+      createdBy: settlement.authorId,
+      createdAt: settlement.createdAt,
+      confirmedAt: settlement.createdAt,
+      voidedAt: settlement.voidedAt,
+      voidedBy: settlement.voidedBy,
+    });
+  }
+  return rows.sort(byCreatedAtDescIdDesc);
+}
+
+/**
+ * Content is paged, so a summary may exist before its decrypted content
+ * does: title/merchant/occurredOn stay empty while `money` (always
+ * downloaded) still drives type and totals, and `expenseHealthOf` reports
+ * the summary as not display-ready.
+ */
+export function expenseSummariesOf(input: {
+  state: GroupLedgerState;
+  contents: ContentVersions;
+  viewerId: string;
+}): ExpenseSummary[] {
+  const { state, contents, viewerId } = input;
+  const rows: ExpenseSummary[] = [];
+  for (const [expenseId, entry] of state.expenses) {
+    const { current, creatorId, createdAt } = entry;
+    if (current === null || creatorId === null || createdAt === null) continue;
+    const content = contentAt(contents, expenseId, current.versionNo);
+    const shares = expenseShareOf(state, expenseId, viewerId);
+    rows.push({
+      id: expenseId,
+      groupId: state.groupId,
+      creatorId,
+      status: current.lifecycle,
+      occurredOn: content?.occurredOn ?? "",
+      createdAt,
+      versionNo: current.versionNo,
+      title: content?.title ?? "",
+      merchantName: content?.merchantName ?? null,
+      expenseType: current.money.expenseType,
+      totalCents: current.money.totalCents,
+      myShareCents: shares.myShareCents,
+      myPaidCents: shares.myPaidCents,
+      participantCount: current.money.participants.length,
+    });
+  }
+  return rows.sort(byCreatedAtDescIdDesc);
+}
+
+export function expenseDetailOf(input: {
+  state: GroupLedgerState;
+  contents: ContentVersions;
+  expenseId: string;
+  meta: LedgerMeta;
+}): ExpenseDetail | null {
+  const { state, contents, expenseId, meta } = input;
+  const entry = state.expenses.get(expenseId);
+  const current = entry?.current ?? null;
+  if (entry === undefined || current === null || entry.creatorId === null || entry.createdAt === null) {
+    return null;
+  }
+  const currentContent = contentAt(contents, expenseId, current.versionNo);
+  if (currentContent === null) return null;
+
+  const versions: ExpenseVersion[] = [];
+  const validRecords = [...entry.versions]
+    .filter((record) => record.valid)
+    .sort((a, b) => b.versionNo - a.versionNo);
+  for (const record of validRecords) {
+    const row = versionRowOf(meta, current, expenseId, record.versionNo);
+    const content = contentAt(contents, expenseId, record.versionNo);
+    if (row === null || content === null) continue;
+    const previousNo = previousValidVersionNo(entry, record.versionNo);
+    const previous = previousNo === null ? null : versionRowOf(meta, current, expenseId, previousNo);
+    const previousContent = previousNo === null ? null : contentAt(contents, expenseId, previousNo);
+    versions.push({
+      expenseId,
+      versionNo: record.versionNo,
+      authorId: row.authorId,
+      createdAt: row.createdAt,
+      occurredOn: content.occurredOn,
+      title: content.title,
+      merchantName: content.merchantName,
+      expenseType: row.money.expenseType,
+      totalCents: row.money.totalCents,
+      serviceFeeBasisPoints: content.serviceFeeBasisPoints,
+      fixedFeeCents: content.fixedFeeCents,
+      payload: payloadOf(row.money, content),
+      changeSummary:
+        previous !== null && previousContent !== null
+          ? buildChangeSummary(
+              { money: previous.money, title: previousContent.title },
+              { money: row.money, title: content.title },
+            )
+          : null,
+    });
+  }
+
+  const deleted = current.lifecycle === "deleted";
+  const expense: ExpenseRecord = {
+    id: expenseId,
+    groupId: state.groupId,
+    creatorId: entry.creatorId,
+    status: current.lifecycle,
+    currentVersionNo: current.versionNo,
+    lastRecordedVersionNo: entry.lastVersionNo,
+    occurredOn: currentContent.occurredOn,
+    createdAt: entry.createdAt,
+    deletedAt: deleted ? current.createdAt : null,
+    deletedBy: deleted ? current.authorId : null,
+  };
+
+  const currentVersion = versions.find((version) => version.versionNo === current.versionNo);
+  if (currentVersion === undefined) return null;
+  return {
+    expense,
+    current: currentVersion,
+    versions,
+    participants: participantsOf(state, current.money, meta),
+    group: meta.group,
+  };
+}
+
+export function groupSpendingOf(
+  state: GroupLedgerState,
+  profiles: ReadonlyMap<string, UserProfile>,
+): GroupSpending {
+  const fold = groupSpendingFoldOf(state);
+  return {
+    totalCents: fold.totalCents,
+    participants: fold.participants.map((row) => {
+      if (row.kind !== "user") return row;
+      // Rows keep their place even when no profile is known for an id; a
+      // blank profile renders empty instead of dropping the totals.
+      const user = profiles.get(row.participantId) ?? {
+        id: row.participantId,
+        handle: "",
+        name: "",
+        avatarUrl: null,
+        isBot: false,
+      };
+      return { ...row, user };
+    }),
+  };
+}
+
+export function guestsOf(state: GroupLedgerState): GroupGuest[] {
+  const guests: GroupGuest[] = [];
+  for (const [guestId, expenseId] of state.guestOwners) {
+    if (state.guestClaims.has(guestId)) continue;
+    const entry = state.expenses.get(expenseId);
+    const current = entry?.current ?? null;
+    if (current === null || current.lifecycle !== "active") continue;
+    const participant = current.money.participants.find(
+      (candidate) => candidate.kind === "guest" && candidate.guestId === guestId,
+    );
+    if (participant === undefined || participant.kind !== "guest") continue;
+    guests.push({ id: guestId, displayName: participant.displayName, expenseId });
+  }
+  return guests.sort((a, b) => (a.id < b.id ? -1 : 1));
+}
+
+export function formerGuestsOf(state: GroupLedgerState): GroupGuest[] {
+  const current = new Set(guestsOf(state).map((guest) => guest.id));
+  const formers: GroupGuest[] = [];
+  for (const [guestId, displayName] of state.guestLabels) {
+    const expenseId = state.guestOwners.get(guestId);
+    if (expenseId === undefined || current.has(guestId)) continue;
+    formers.push({ id: guestId, displayName, expenseId });
+  }
+  return formers.sort((a, b) => (a.id < b.id ? -1 : 1));
+}
+
+/**
+ * Display health of the version a summary or detail shows. Missing content
+ * counts as inconsistent: callers only project rows whose content they
+ * already tried to open, so absence means it failed its attestation.
+ */
+export function expenseHealthOf(input: {
+  state: GroupLedgerState;
+  contents: ContentVersions;
+  expenseId: string;
+  chainValid: boolean | null;
+}): ExpenseReadHealth | null {
+  const entry = input.state.expenses.get(input.expenseId);
+  const current = entry?.current ?? null;
+  if (entry === undefined || current === null) return null;
+  const content = contentAt(input.contents, input.expenseId, current.versionNo);
+  return {
+    invalidLatest: entry.invalidLatest,
+    unsupported: entry.unsupported,
+    contentInconsistent: content === null || !checkContentAgainstMoney(content, current.money),
+    chainValid: input.chainValid,
+    lastRecordedVersionNo: entry.lastVersionNo,
+  };
+}

@@ -1,21 +1,29 @@
 "use client";
 
 import { formatChatTime } from "@/components/chat/chat-rail-row";
+import { CHAT_MESSAGE_LABELS } from "@/lib/chat-copy";
 import { cn } from "@/lib/utils";
-import type { ChatMessage } from "@/types/ledger";
+
+type ChatBubbleMessage = { createdAt: string } & (
+  | { erased: false; content: string; status?: never }
+  | { erased: true; content: null; status?: never }
+  | { erased: false; content: null; status: "locked" | "invalid" }
+);
 
 interface ChatMessageBubbleProps {
-  message: ChatMessage;
+  message: ChatBubbleMessage;
   isOwn: boolean;
   senderLabel?: string;
 }
 
 export function ChatMessageBubble({ message, isOwn, senderLabel }: ChatMessageBubbleProps) {
+  const status = message.erased ? "erased" : message.status;
+
   return (
     <div className="flex min-w-0 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:zoom-in-95 motion-safe:duration-200">
       <div
         className={cn(
-          "relative max-w-[85%] rounded-[0.75rem] border px-2.5 pt-1.5 pb-1",
+          "relative min-w-0 max-w-[85%] rounded-[0.75rem] border px-2.5 pt-1.5 pb-1",
           isOwn
             ? "ml-auto rounded-br-[0.25rem] border-primary/25 bg-primary/15"
             : "rounded-tl-[0.25rem] border-border bg-card",
@@ -24,8 +32,11 @@ export function ChatMessageBubble({ message, isOwn, senderLabel }: ChatMessageBu
         {senderLabel && (
           <p className="truncate text-xs font-semibold text-muted-foreground">{senderLabel}</p>
         )}
-        <p className={cn("whitespace-pre-wrap break-words text-base leading-snug md:text-sm", message.erased && "italic text-muted-foreground")}>
-          {message.erased ? "Mensagem apagada" : message.content}
+        <p className={cn(
+          "whitespace-pre-wrap wrap-anywhere text-base leading-snug md:text-sm",
+          status !== undefined && "italic text-muted-foreground",
+        )}>
+          {status === undefined ? message.content : CHAT_MESSAGE_LABELS[status]}
           <span aria-hidden="true" className="inline-block w-11" />
         </p>
         <time

@@ -6,7 +6,7 @@ import { userAlice, userBob, userCarlos } from "@/test/fixtures";
  * Settlement flow tests for the new Expense model.
  *
  * In the Splitwise model, settlements happen server-side via the
- * record_settlement RPC. The store only provides client-side preview
+ * append_settlement RPC. The store only provides client-side preview
  * debts (DebtEdge[]) — there is no recordPayment/markPaid in the store.
  *
  * These tests verify that computeLedger correctly produces preview debts
@@ -39,16 +39,12 @@ describe("Settlement preview flows", () => {
   });
 
 
-  it("preview debts are DebtEdge[] without payment tracking", () => {
+  it("preview debts carry fromUserId, toUserId and amountCents", () => {
     const debts = selectPreviewDebts(useBillStore.getState());
     for (const debt of debts) {
       expect(debt).toHaveProperty("fromUserId");
       expect(debt).toHaveProperty("toUserId");
       expect(debt).toHaveProperty("amountCents");
-      // No legacy LedgerEntry fields
-      expect(debt).not.toHaveProperty("status");
-      expect(debt).not.toHaveProperty("paidAmountCents");
-      expect(debt).not.toHaveProperty("billId");
     }
   });
 

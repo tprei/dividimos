@@ -2,14 +2,25 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ExpenseSummary, GroupSnapshot, Me } from "@/types/ledger";
+import type * as LedgerWriteIntent from "@/lib/sync/ledger-write-intent";
 import { useAppStore } from "@/stores/app-store";
 import { LedgerError } from "@/lib/sync/errors";
 import { BillsListContent } from "./bills-list-content";
 
 const mutations = vi.hoisted(() => ({
   deleteExpense: vi.fn(),
+  expenseGroupId: vi.fn(async () => "dm1"),
 }));
 vi.mock("@/lib/sync/mutations", () => mutations);
+
+vi.mock("@/lib/sync/ledger-write-intent", async (importOriginal) => ({
+  ...(await importOriginal<typeof LedgerWriteIntent>()),
+  newDeleteIntent: ({ groupId, expenseId }: { groupId: string; expenseId: string }) => ({
+    kind: "delete_expense",
+    groupId,
+    targetId: expenseId,
+  }),
+}));
 
 vi.mock("@/lib/sync/refresh", () => ({
   loadMyExpenses: vi.fn().mockResolvedValue(undefined),
@@ -42,8 +53,6 @@ const me: Me = {
   avatarUrl: null,
   isBot: false,
   email: "alice@example.com",
-  pixKeyType: null,
-  pixKeyHint: null,
   onboarded: true,
   notificationPreferences: {},
 };
@@ -62,6 +71,7 @@ function snapshot(overrides: Partial<GroupSnapshot> = {}): GroupSnapshot {
       ledgerVersion: 1,
       createdAt: "2026-01-01T00:00:00Z",
     },
+    dmState: "normal",
     dmCounterparty: null,
     members: [
       { groupId: "g1", userId: me.id, status: "accepted", invitedBy: null, acceptedAt: null, user: me },
@@ -78,6 +88,7 @@ function snapshot(overrides: Partial<GroupSnapshot> = {}): GroupSnapshot {
     lastActivityAt: "2026-01-02T00:00:00Z",
     pairwiseEdges: [],
     archivedAt: null,
+    formerGuests: [],
     formerMembers: [],
     financialHistorySharedAt: null,
   };
@@ -123,7 +134,7 @@ function seedStore(
   options: { ids?: string[]; complete?: boolean; total?: number | null } = {},
 ) {
   // The server owns history order, so the list is seeded with its ids. The
-  // default mirrors what get_my_expenses returns: newest created first.
+  // default is newest created first.
   const ids =
     options.ids ??
     Object.values(expenses)
@@ -309,7 +320,11 @@ describe("BillsListContent", () => {
     expect(screen.getByText("Excluir conta?")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Excluir" }));
-    expect(mutations.deleteExpense).toHaveBeenCalledWith("e-dm");
+    expect(mutations.deleteExpense).toHaveBeenCalledWith({
+      kind: "delete_expense",
+      groupId: "dm1",
+      targetId: "e-dm",
+    });
 
     await waitFor(() => {
       expect(screen.queryByText("Excluir conta?")).not.toBeInTheDocument();

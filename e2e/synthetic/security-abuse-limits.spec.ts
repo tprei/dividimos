@@ -29,8 +29,8 @@ test.describe("Security: abuse limits surface in the UI", () => {
       .from("chat_messages")
       .select("id")
       .eq("group_id", group.id)
-      .eq("content", "Mensagem trigésima primeira");
-    expect(data).toEqual([]);
+      .eq("sender_id", alice.id);
+    expect(data).toHaveLength(30);
   });
 
   test("an inviter already holding ten pending invitations to someone is refused the eleventh", async ({

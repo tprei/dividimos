@@ -24,8 +24,6 @@ function signIn(id: string): void {
       email: `${id}@example.com`,
       avatarUrl: null,
       isBot: false,
-      pixKeyType: null,
-      pixKeyHint: null,
       onboarded: true,
       notificationPreferences: {},
     },

@@ -69,8 +69,7 @@ describe("BillSummary", () => {
       />,
     );
 
-    // Canonical: floor((5000 * 57 + 5000) / 10000) = 29; the legacy float
-    // formula would show 28 and per-person totals of 2514/2514.
+    // Canonical: floor((5000 * 57 + 5000) / 10000) = 29.
     expect(screen.getByText("Garçom (0,57%)")).toBeInTheDocument();
     expect(screen.getByText((_, el) =>
       el?.textContent === "R$\u00a00,29" && el.tagName === "SPAN",

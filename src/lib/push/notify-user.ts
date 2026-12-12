@@ -1,16 +1,9 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { decryptPixKey as decrypt } from "@/lib/crypto";
-import { sendPushNotification, type PushPayload } from "./web-push";
+import { openServerSecret, ServerSecretError } from "@/lib/crypto";
+import { fromPgBytea } from "@/lib/e2ee/bytes";
+import { sendPushNotification, type PushPayload, type WebPushPreview } from "./web-push";
 import { sendFcmNotification, isFcmConfigured } from "./fcm";
-
-/**
- * Decrypt a push subscription stored in the DB.
- * Push subscriptions are encrypted with the same AES-256-GCM scheme as Pix keys.
- */
-function decryptSubscription(encrypted: string): string {
-  return decrypt(encrypted);
-}
 
 type SubscriptionChannel = "web" | "fcm";
 
@@ -34,12 +27,13 @@ type DeviceOutcome = "sent" | "stale" | "failed";
 export async function notifyUser(
   userId: string,
   payload: PushPayload,
+  preview?: Omit<WebPushPreview, "recipientUserId">,
 ): Promise<DispatchOutcome> {
   const admin = createAdminClient();
 
   const { data: rows, error } = await admin
     .from("push_subscriptions")
-    .select("id, subscription_encrypted, channel")
+    .select("id, subscription_encrypted, channel, endpoint_digest")
     .eq("user_id", userId)
     .order("updated_at", { ascending: false })
     .limit(10);
@@ -53,10 +47,20 @@ export async function notifyUser(
 
       let decrypted: string;
       try {
-        decrypted = decryptSubscription(row.subscription_encrypted);
-      } catch {
-        // An undecryptable row can never be delivered to again.
-        return "stale";
+        decrypted = openServerSecret(
+          {
+            kind: "push-subscription",
+            userId,
+            channel,
+            endpointDigest: fromPgBytea(row.endpoint_digest),
+          },
+          row.subscription_encrypted,
+        );
+      } catch (thrown) {
+        if (thrown instanceof ServerSecretError && thrown.code === "server_secret_invalid") {
+          return "stale";
+        }
+        return "failed";
       }
 
       if (channel === "fcm") {
@@ -65,7 +69,11 @@ export async function notifyUser(
         return (await sendFcmNotification(decrypted, payload)) ? "sent" : "stale";
       }
 
-      const outcome = await sendPushNotification(decrypted, payload);
+      const outcome = await sendPushNotification(
+        decrypted,
+        payload,
+        preview === undefined ? undefined : { ...preview, recipientUserId: userId },
+      );
       if (outcome.status === "accepted") return "sent";
       return outcome.status === "stale" ? "stale" : "failed";
     }),

@@ -36,6 +36,7 @@ const me: AssignmentRoomParticipant = {
   avatarUrl: null,
   isGuest: false,
   removed: false,
+  erased: false,
 };
 const other: AssignmentRoomParticipant = {
   id: "person-b",
@@ -44,15 +45,16 @@ const other: AssignmentRoomParticipant = {
   avatarUrl: null,
   isGuest: true,
   removed: false,
+  erased: false,
 };
 
 /** Five active people, so the claim sheet unlocks the fifth chip. */
 const fiveActive: AssignmentRoomParticipant[] = [
   { ...me, isGuest: true },
   other,
-  { id: "person-c", ordinal: 2, displayName: "Caio", avatarUrl: null, isGuest: true, removed: false },
-  { id: "person-d", ordinal: 3, displayName: "Duda", avatarUrl: null, isGuest: true, removed: false },
-  { id: "person-e", ordinal: 4, displayName: "Eva", avatarUrl: null, isGuest: true, removed: false },
+  { id: "person-c", ordinal: 2, displayName: "Caio", avatarUrl: null, isGuest: true, removed: false, erased: false },
+  { id: "person-d", ordinal: 3, displayName: "Duda", avatarUrl: null, isGuest: true, removed: false, erased: false },
+  { id: "person-e", ordinal: 4, displayName: "Eva", avatarUrl: null, isGuest: true, removed: false, erased: false },
 ];
 
 interface HarnessOptions {

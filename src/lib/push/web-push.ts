@@ -1,5 +1,6 @@
 import "server-only";
 import webpush from "web-push";
+import { PUSH_PREVIEW_ENVELOPE_MAX_CHARS, type SealedPushPreview } from "@/lib/e2ee/web-push-preview";
 import {
   createRebindingSafeAgent,
   validateWebSubscription,
@@ -32,6 +33,12 @@ export interface PushPayload {
   tag?: string;
 }
 
+export interface WebPushPreview {
+  namespace: string;
+  recipientUserId: string;
+  sealed: SealedPushPreview;
+}
+
 export type PushSendOutcome =
   | { status: "accepted" }
   | { status: "stale" }
@@ -52,6 +59,15 @@ function withSendDeadline<T>(promise: Promise<T>): Promise<T> {
   return Promise.race([promise, deferred.promise]).finally(() => clearTimeout(timer));
 }
 
+function webPushBody(payload: PushPayload, preview: WebPushPreview | undefined): string {
+  if (preview === undefined) return JSON.stringify(payload);
+  // Same measure and cap as the service worker, which discards longer envelopes.
+  if (JSON.stringify(preview.sealed).length > PUSH_PREVIEW_ENVELOPE_MAX_CHARS) {
+    return JSON.stringify(payload);
+  }
+  return JSON.stringify({ ...payload, preview });
+}
+
 /**
  * Send a push notification to a single subscription.
  *
@@ -61,6 +77,7 @@ function withSendDeadline<T>(promise: Promise<T>): Promise<T> {
 export async function sendPushNotification(
   subscriptionJson: string,
   payload: PushPayload,
+  preview?: WebPushPreview,
 ): Promise<PushSendOutcome> {
   try {
     ensureConfigured();
@@ -72,7 +89,7 @@ export async function sendPushNotification(
     const endpoint = new URL(validation.value.endpoint);
     const sendPromise = webpush.sendNotification(
       validation.value,
-      JSON.stringify(payload),
+      webPushBody(payload, preview),
       {
         agent: createRebindingSafeAgent(endpoint.hostname),
         timeout: PUSH_SEND_TIMEOUT_MS,

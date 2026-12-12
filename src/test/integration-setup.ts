@@ -7,6 +7,8 @@ import { afterAll, beforeAll, vi } from "vitest";
 import { createClient } from "@supabase/supabase-js";
 import { Client } from "pg";
 
+vi.mock("server-only", () => ({}));
+
 const REALTIME_MESSAGE_PARTITIONS = `
 DO $$
 DECLARE
@@ -38,8 +40,8 @@ const missingEnvVars = REQUIRED_ENV_VARS.filter(
 
 // Integration CI sets INTEGRATION_STRICT=1 to fail closed instead of
 // silently skipping every suite: an unprovisioned workflow must be red,
-// not green. Stricter than hasRequiredEnv below, which keeps the legacy
-// skip behavior: an empty value counts as missing only in strict mode.
+// not green. Stricter than hasRequiredEnv below, which keeps the skip
+// behavior: an empty value counts as missing only in strict mode.
 if (process.env.INTEGRATION_STRICT === "1" && missingEnvVars.length > 0) {
   console.error(
     "::error::Integration execution requires NEXT_PUBLIC_SUPABASE_URL, " +
@@ -78,20 +80,6 @@ export function registerTestUser(userId: string): void {
 
 export function unregisterTestUser(userId: string): void {
   testUserIds.delete(userId);
-}
-
-const exemptGroupIds = new Set<string>();
-
-/**
- * Exempt a group from the ledger invariant sweep. Only for tests that
- * deliberately desynchronize the projection by writing around the RPCs.
- */
-export function untrackTestGroup(groupId: string): void {
-  exemptGroupIds.add(groupId);
-}
-
-export function isTestGroupExempt(groupId: string): boolean {
-  return exemptGroupIds.has(groupId);
 }
 
 beforeAll(async () => {

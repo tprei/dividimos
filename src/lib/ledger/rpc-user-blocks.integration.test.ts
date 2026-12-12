@@ -4,15 +4,13 @@ import { adminClient, isIntegrationTestReady } from "@/test/integration-setup";
 import { forceLockContentionRace } from "@/test/db-race-barrier";
 import {
   authenticateAs,
-  createExpense,
-  createGroupWithMembers,
+  createE2eeActor,
   createTestUser,
   createTestUsers,
-  equalSplitPayload,
   expectRpcError,
-  getBalances,
   withPg,
 } from "@/test/integration-helpers";
+import { createKeyedGroup, splitExpense } from "@/test/e2ee-actor-fixtures";
 
 interface BlockProfile {
   id: string;
@@ -243,16 +241,13 @@ describe.skipIf(!isIntegrationTestReady)("user blocks — lifecycle", () => {
 
   it("does not change financial facts membership or balances", async () => {
     const [ana, bruno] = await createTestUsers(2);
-    const groupId = await createGroupWithMembers(ana, [bruno], "Grupo bloqueável");
-    await createExpense(ana, {
-      groupId,
-      totalCents: 10000,
-      title: "Jantar",
-      payload: equalSplitPayload([ana.id, bruno.id], 10000),
-    });
+    const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno], name: "Grupo bloqueável" });
+    const anaActor = await createE2eeActor(ana);
+    await anaActor.createExpense(splitExpense(groupId, [ana.id, bruno.id], [5000, 5000]));
 
     const snapshot = async () => {
-      const balances = await getBalances(groupId);
+      await anaActor.sync(groupId);
+      const balances = anaActor.projection(groupId).balances;
       return withPg(async (client) => {
         const members = await client.query<{ user_id: string; status: string }>(
           "select user_id, status from public.group_members where group_id = $1 order by user_id",
@@ -263,7 +258,7 @@ describe.skipIf(!isIntegrationTestReady)("user blocks — lifecycle", () => {
           [groupId],
         );
         const versions = await client.query<{ count: string }>(
-          "select count(*)::text as count from public.expense_versions e join public.expenses x on x.id = e.expense_id where x.group_id = $1",
+          "select count(*)::text as count from public.ledger_expense_versions where group_id = $1",
           [groupId],
         );
         return {

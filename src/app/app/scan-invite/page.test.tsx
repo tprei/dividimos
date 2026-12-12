@@ -45,6 +45,7 @@ import { LedgerError } from "@/lib/sync/errors";
 
 const PROD = "https://www.dividimos.ai";
 const TOKEN = "a".repeat(32);
+const LINK_KEY = "B".repeat(43);
 const ROOM_ID = "00000000-0000-4000-8000-000000000001";
 const ROOM_TOKEN = `armj1_${"A".repeat(43)}`;
 
@@ -70,7 +71,7 @@ describe("ScanInvitePage router", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Esse código não é um convite do Dividimos.");
     expect(mocks.push).not.toHaveBeenCalled();
     await user.clear(field);
-    await user.type(field, TOKEN);
+    await user.type(field, `${PROD}/join/${TOKEN}#${LINK_KEY}`);
     await user.click(screen.getByRole("button", { name: "Abrir convite" }));
     await waitFor(() => expect(mocks.push).toHaveBeenCalledWith("/app/groups/g-manual"));
   });
@@ -103,10 +104,10 @@ describe("ScanInvitePage router", () => {
     mocks.joinViaLink.mockResolvedValueOnce({ groupId: "g-42", ledgerVersion: 3, eventId: 9 });
     render(<ScanInvitePage />);
 
-    await decode(`${PROD}/join/${TOKEN}`);
+    await decode(`${PROD}/join/${TOKEN}#${LINK_KEY}`);
 
     await waitFor(() => {
-      expect(mocks.joinViaLink).toHaveBeenCalledWith(TOKEN);
+      expect(mocks.joinViaLink).toHaveBeenCalledWith(TOKEN, { linkKey: LINK_KEY });
     });
     await waitFor(() => {
       expect(mocks.push).toHaveBeenCalledWith("/app/groups/g-42");
@@ -126,10 +127,20 @@ describe("ScanInvitePage router", () => {
     mocks.joinViaLink.mockRejectedValueOnce(new LedgerError("invalid_link"));
     render(<ScanInvitePage />);
 
-    await decode(`${PROD}/join/${TOKEN}`);
+    await decode(`${PROD}/join/${TOKEN}#${LINK_KEY}`);
 
     expect(await screen.findByText("Esse convite não é mais válido.")).toBeInTheDocument();
     expect(toast.error).toHaveBeenCalledWith("Esse convite não é mais válido.");
+    expect(mocks.push).not.toHaveBeenCalled();
+  });
+
+  it("asks for the complete link when the scanned invite has no fragment", async () => {
+    render(<ScanInvitePage />);
+
+    await decode(`${PROD}/join/${TOKEN}`);
+
+    expect(screen.getByRole("status")).toHaveTextContent("Esse link está incompleto. Peça o link completo a quem te convidou.");
+    expect(mocks.joinViaLink).not.toHaveBeenCalled();
     expect(mocks.push).not.toHaveBeenCalled();
   });
 

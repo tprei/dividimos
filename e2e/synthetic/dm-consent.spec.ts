@@ -8,6 +8,7 @@ test.describe("DM consent", () => {
   }) => {
     const alice = await seed.createUser({ name: "Alice Consent" });
     const bob = await seed.createUser({ name: "Bob Consent" });
+    await seed.createGroup(alice.id, [bob.id], "Grupo em comum");
 
     await loginAs(alice, { navigate: false });
     await page.goto(`/app/conversations/${bob.id}`);
@@ -119,5 +120,42 @@ test.describe("DM consent", () => {
     await expect(bobPage.getByTestId("conversation-row-dm")).toHaveCount(0);
 
     await bobContext.close();
+  });
+
+  test("opens the selected closed conversation even after the pair starts a new one", async ({
+    page,
+    seed,
+    loginAs,
+  }) => {
+    const alice = await seed.createUser({ name: "Alice Histórico" });
+    const bob = await seed.createUser({ name: "Bob Histórico" });
+    const closed = await seed.createDmGroup(alice, bob, { autoAcceptCounterparty: false });
+    await seed.createExpense(closed.id, alice.id, [alice.id, bob.id], {
+      title: "Conta da conversa anterior",
+      totalCents: 4000,
+      expenseType: "single_amount",
+    });
+    const bobClient = await seed.authenticateAs(bob.id);
+    const { error } = await bobClient.rpc("decline_invitation", { p_group_id: closed.id });
+    if (error) throw new Error(error.message);
+    await seed.createDmGroup(bob, alice);
+
+    await loginAs(alice, { navigate: false });
+    await page.goto("/app/conversations");
+
+    const activePath = `/app/conversations/${bob.id}`;
+    const closedPath = `${activePath}?groupId=${closed.id}`;
+    const closedRow = page.locator(`a[href="${closedPath}"]`);
+    const activeRow = page.locator(`a[href="${activePath}"]`);
+    await expect(closedRow).toBeVisible();
+    await expect(activeRow).toBeVisible();
+    await closedRow.click();
+    await expect(page.getByRole("heading", { name: "Convite recusado" })).toBeVisible();
+    await expect(page.getByTestId("chat-input")).toHaveCount(0);
+
+    await page.getByRole("link", { name: "Conversas", exact: true }).click();
+    await activeRow.click();
+    await expect(page.getByTestId("chat-input")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Convite recusado" })).toHaveCount(0);
   });
 });

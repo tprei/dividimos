@@ -230,19 +230,11 @@ describe("computeServiceFeeCents", () => {
     expect(computeServiceFeeCents(c(0), bp(1000))).toEqual({ ok: true, value: 0 });
   });
 
-  it("matches the persisted SQL formula where the legacy float formula under-reports", () => {
-    // The legacy UI formula Math.round((subtotal * (bps / 100)) / 100) loses
-    // one centavo whenever the exact half-up result rounds up and the float
-    // path rounds down.
-    const legacyFloatFee = (subtotal: number, bps: number): number =>
-      Math.round((subtotal * (bps / 100)) / 100);
-    expect(legacyFloatFee(5000, 57)).toBe(28);
+  it("matches the persisted SQL formula on exact half-centavo fees", () => {
+    // Each subtotal times rate lands exactly on .5 of a centavo; half-up rounds it up.
     expect(computeServiceFeeCents(c(5000), bp(57))).toEqual({ ok: true, value: 29 });
-    expect(legacyFloatFee(5000, 69)).toBe(34);
     expect(computeServiceFeeCents(c(5000), bp(69))).toEqual({ ok: true, value: 35 });
-    expect(legacyFloatFee(375, 920)).toBe(34);
     expect(computeServiceFeeCents(c(375), bp(920))).toEqual({ ok: true, value: 35 });
-    expect(legacyFloatFee(250, 6460)).toBe(161);
     expect(computeServiceFeeCents(c(250), bp(6460))).toEqual({ ok: true, value: 162 });
   });
 

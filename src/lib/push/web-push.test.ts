@@ -84,6 +84,73 @@ describe("web-push", () => {
     expect(mockCreateAgent).toHaveBeenCalledWith("fcm.googleapis.com");
   });
 
+  it("adds the web preview beside the structural payload", async () => {
+    // Loaded per test: web-push.ts reads VAPID env at load, after beforeEach sets it.
+    const webpush = await import("web-push");
+    vi.mocked(webpush.default.sendNotification).mockResolvedValue({} as never);
+
+    const { sendPushNotification } = await import("./web-push");
+    const sealed = {
+      v: 1 as const,
+      groupId: "group-1",
+      epoch: 2,
+      eventId: 7,
+      kind: "expense_created" as const,
+      ct: "Y3Q",
+    };
+    const result = await sendPushNotification(
+      subscription,
+      { title: "Test", body: "Hello", url: "/app/groups/group-1", tag: "event-7" },
+      { namespace: "https://example.supabase.co", recipientUserId: "bruno", sealed },
+    );
+
+    expect(result).toEqual({ status: "accepted" });
+    expect(webpush.default.sendNotification).toHaveBeenCalledWith(
+      JSON.parse(subscription),
+      JSON.stringify({
+        title: "Test",
+        body: "Hello",
+        url: "/app/groups/group-1",
+        tag: "event-7",
+        preview: {
+          namespace: "https://example.supabase.co",
+          recipientUserId: "bruno",
+          sealed,
+        },
+      }),
+      expect.objectContaining({ timeout: 10_000 }),
+    );
+  });
+
+  it("sends the structural payload alone when the web preview would overflow the envelope", async () => {
+    // Loaded per test: web-push.ts reads VAPID env at load, after beforeEach sets it.
+    const webpush = await import("web-push");
+    vi.mocked(webpush.default.sendNotification).mockResolvedValue({} as never);
+
+    const { sendPushNotification } = await import("./web-push");
+    const payload = { title: "Test", body: "Hello", url: "/app/groups/group-1", tag: "event-7" };
+    const sealed = {
+      v: 1 as const,
+      groupId: "group-1",
+      epoch: 2,
+      eventId: 7,
+      kind: "expense_created" as const,
+      ct: "A".repeat(2000),
+    };
+    const result = await sendPushNotification(subscription, payload, {
+      namespace: "https://example.supabase.co",
+      recipientUserId: "bruno",
+      sealed,
+    });
+
+    expect(result).toEqual({ status: "accepted" });
+    expect(webpush.default.sendNotification).toHaveBeenCalledWith(
+      JSON.parse(subscription),
+      JSON.stringify(payload),
+      expect.objectContaining({ timeout: 10_000 }),
+    );
+  });
+
   it.each([404, 410])("returns stale on definitive status %s", async (statusCode) => {
     const webpush = await import("web-push");
     vi.mocked(webpush.default.sendNotification).mockRejectedValue({ statusCode });

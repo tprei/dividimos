@@ -47,7 +47,11 @@ export function RegisterSW() {
     if (native) {
       const startNative = () =>
         import("@/lib/capacitor").then(({ initCapacitor }) => {
-          initCapacitor((href) => router.replace(href));
+          initCapacitor((href) => {
+            // A native tap on the current link route must deliver a hashchange.
+            if (!location.search && href.startsWith(`${location.pathname}#`)) location.replace(href);
+            else router.replace(href);
+          });
         });
 
       if (!("serviceWorker" in navigator)) {

@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { createClient } from "@supabase/supabase-js";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { forceLockContentionRace } from "@/test/db-race-barrier";
@@ -15,8 +15,12 @@ import {
 import type { ValidationResult } from "@/lib/expense-money";
 import { bool, exactKeys, fail, id, isRecord } from "@/lib/ledger/decode-expense";
 import type { WireIssue } from "@/types/ledger";
+import { hashEndpoint } from "@/lib/crypto";
+
+vi.mock("server-only", () => ({}));
 
 type ClaimResult = { subscriptionId: string; transferred: boolean };
+const SEALED = `v1.k1.${"A".repeat(16)}.${"A".repeat(22)}`;
 
 function decodeClaimResult(
   raw: unknown,
@@ -51,8 +55,8 @@ async function claim(
   const { data, error } = await client.rpc("claim_push_subscription", {
     p_user_id: userId,
     p_channel: channel,
-    p_endpoint_digest: `\\x${Buffer.from(endpoint, "utf8").toString("hex")}`,
-    p_subscription_encrypted: `encrypted:${endpoint}`,
+    p_endpoint_digest: hashEndpoint(endpoint),
+    p_subscription_encrypted: SEALED,
   });
   if (error) throw new Error(error.message);
   return decodeRpcData("claim_push_subscription", data, decodeClaimResult);
@@ -62,7 +66,7 @@ async function ownersOf(endpoint: string): Promise<string[]> {
   return withPg(async (pg) => {
     const result = await pg.query<{ user_id: string }>(
       "SELECT user_id FROM push_subscriptions WHERE endpoint_digest = decode($1, 'hex')",
-      [Buffer.from(endpoint, "utf8").toString("hex")],
+      [hashEndpoint(endpoint).slice(2)],
     );
     return result.rows.map((row) => row.user_id);
   });
@@ -114,7 +118,7 @@ describe.skipIf(!isIntegrationTestReady)("claim_push_subscription", () => {
     // that exact row forces B's transfer and A's refresh to queue inside
     // PostgreSQL. The `transferred` read is race-dependent, so only the
     // stored outcome is pinned.
-    const hexDigest = Buffer.from(endpoint, "utf8").toString("hex");
+    const hexDigest = hashEndpoint(endpoint).slice(2);
     const { result, contention } = await forceLockContentionRace(
       databaseUrl,
       {
@@ -179,18 +183,18 @@ describe.skipIf(!isIntegrationTestReady)("claim_push_subscription", () => {
     }
 
     const stored = await withPg(async (pg) => {
-      const rows = await pg.query<{ endpoint: string }>(
-        `select encode(endpoint_digest, 'escape') as endpoint
+      const rows = await pg.query<{ digest: string }>(
+        `select encode(endpoint_digest, 'hex') as digest
          from push_subscriptions
          where user_id = $1`,
         [userA.id],
       );
-      return rows.rows.map((row) => row.endpoint);
+      return rows.rows.map((row) => row.digest);
     });
 
     expect(stored).toHaveLength(10);
-    expect(stored).not.toContain(oldest);
-    expect(stored).toContain(newer[10]!);
+    expect(stored).not.toContain(hashEndpoint(oldest).slice(2));
+    expect(stored).toContain(hashEndpoint(newer[10]!).slice(2));
   });
 
   it("rejects a subscription ciphertext beyond the stored size bound", async () => {
@@ -201,11 +205,11 @@ describe.skipIf(!isIntegrationTestReady)("claim_push_subscription", () => {
         service.rpc("claim_push_subscription", {
           p_user_id: userA.id,
           p_channel: "web",
-          p_endpoint_digest: `\\x${Buffer.from(endpoint, "utf8").toString("hex")}`,
+          p_endpoint_digest: hashEndpoint(endpoint),
           p_subscription_encrypted: "x".repeat(16385),
         }),
       ),
-    ).toContain("push_subscriptions_encrypted_size");
+    ).toContain("push_subscriptions_secret_v1");
 
     expect(await ownersOf(endpoint)).toEqual([]);
   });
@@ -217,8 +221,8 @@ describe.skipIf(!isIntegrationTestReady)("claim_push_subscription", () => {
         service.rpc("claim_push_subscription", {
           p_user_id: crypto.randomUUID(),
           p_channel: "web",
-          p_endpoint_digest: `\\x${Buffer.from(endpoint, "utf8").toString("hex")}`,
-          p_subscription_encrypted: "encrypted",
+          p_endpoint_digest: hashEndpoint(endpoint),
+          p_subscription_encrypted: SEALED,
         }),
       ),
     ).toContain("user_not_found");
@@ -228,8 +232,8 @@ describe.skipIf(!isIntegrationTestReady)("claim_push_subscription", () => {
         service.rpc("claim_push_subscription", {
           p_user_id: userA.id,
           p_channel: "sms",
-          p_endpoint_digest: `\\x${Buffer.from(endpoint, "utf8").toString("hex")}`,
-          p_subscription_encrypted: "encrypted",
+          p_endpoint_digest: hashEndpoint(endpoint),
+          p_subscription_encrypted: SEALED,
         }),
       ),
     ).toContain("invalid_argument");
@@ -244,8 +248,8 @@ describe.skipIf(!isIntegrationTestReady)("claim_push_subscription", () => {
     const { error } = await client.rpc("claim_push_subscription", {
       p_user_id: userA.id,
       p_channel: "web",
-      p_endpoint_digest: `\\x${Buffer.from(endpoint, "utf8").toString("hex")}`,
-      p_subscription_encrypted: "encrypted",
+      p_endpoint_digest: hashEndpoint(endpoint),
+      p_subscription_encrypted: SEALED,
     });
 
     expect(error).not.toBeNull();

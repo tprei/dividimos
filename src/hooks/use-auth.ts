@@ -27,14 +27,12 @@ export type AuthIdentitySnapshot =
     }
   | { status: "error"; userId: string; generation: number; user: null };
 
-export function meToLegacyUser(me: Me): User {
+export function meToUser(me: Me): User {
   return {
     id: me.id,
     email: me.email,
     handle: me.handle,
     name: me.name,
-    pixKeyType: me.pixKeyType ?? "email",
-    pixKeyHint: me.pixKeyHint ?? "",
     avatarUrl: me.avatarUrl ?? undefined,
     onboarded: me.onboarded,
     createdAt: "",
@@ -61,7 +59,7 @@ export function useAuth(): AuthIdentitySnapshot {
         status: "authenticated",
         userId: me.id,
         generation: 0,
-        user: meToLegacyUser(me),
+        user: meToUser(me),
       };
     }
 

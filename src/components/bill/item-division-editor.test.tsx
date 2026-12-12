@@ -352,6 +352,7 @@ describe("ItemDivisionEditor pending invite", () => {
         ledgerVersion: 1,
         createdAt: "2026-09-01T00:00:00Z",
       },
+      dmState: "normal",
       dmCounterparty: null,
       members: [
         {
@@ -374,6 +375,7 @@ describe("ItemDivisionEditor pending invite", () => {
       lastActivityAt: "2026-09-01T00:00:00Z",
       pairwiseEdges: [],
       archivedAt: null,
+      formerGuests: [],
       formerMembers: [],
       financialHistorySharedAt: null,
     };

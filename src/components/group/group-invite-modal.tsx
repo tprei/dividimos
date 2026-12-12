@@ -16,18 +16,23 @@ import { useClientOnly } from "@/hooks/use-client-only";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { haptics } from "@/hooks/use-haptics";
+import { useKeyedWhatsAppShare } from "@/hooks/use-keyed-whatsapp-share";
 import { ledgerErrorMessage } from "@/lib/sync/errors";
 import {
   createInviteLink,
   deactivateInviteLink,
 } from "@/lib/sync/mutations-group";
+import { useAppStore } from "@/stores/app-store";
+import { useKeyStore } from "@/stores/key-store";
+import { isCurrentSeal, type ClaimLinkSeal } from "@/lib/claim-token-cache";
 import {
   buildWhatsAppLink,
   isContactPickerSupported,
   pickContacts,
 } from "@/lib/contacts";
+import { inviteLinkPath } from "@/lib/invite-link-key";
 import { copyText } from "@/lib/platform/clipboard";
-import { isShareSupported, shareLink } from "@/lib/platform/share";
+import { isShareSupported, keyedWhatsAppUsesShareSheet, shareLink } from "@/lib/platform/share";
 import { qrToCanvas } from "@/lib/qr";
 
 interface GroupInviteModalProps {
@@ -49,17 +54,26 @@ export function GroupInviteModal({
   const requestedRef = useRef(false);
   const canShare = useClientOnly(isShareSupported);
   const hasContactPicker = useClientOnly(isContactPickerSupported);
+  const usesShareSheet = useClientOnly(keyedWhatsAppUsesShareSheet);
+  const shareKeyed = useKeyedWhatsAppShare(open);
   const [contacts, setContacts] = useState<InviteContact[]>([]);
   const [picking, setPicking] = useState(false);
   const [linkState, setLinkState] = useState<LinkState>("idle");
-  const [token, setToken] = useState<string | null>(null);
+  const [link, setLink] = useState<{
+    token: string;
+    linkKey: string | null;
+    sealedAt: ClaimLinkSeal | null;
+    ownerId: string;
+  } | null>(null);
+  const ownerId = useAppStore((s) => s.me?.id ?? null);
+  const groupEpoch = useKeyStore((s) => s.groupEpochs[groupId]);
   const [deactivating, setDeactivating] = useState(false);
   const [prevOpen, setPrevOpen] = useState(open);
   if (open !== prevOpen) {
     setPrevOpen(open);
     if (!open) {
       setContacts([]);
-      setToken(null);
+      setLink(null);
       setLinkState("idle");
       requestedRef.current = false;
     }
@@ -72,9 +86,9 @@ export function GroupInviteModal({
     // A QR in a group photo or screenshot would otherwise be a permanent
     // backdoor; two hours covers everyone scanning in the moment.
     createInviteLink(groupId, new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString(), null)
-      .then((link) => {
-        if (!active) return;
-        setToken(link.token);
+      .then((created) => {
+        if (!active || ownerId === null || useAppStore.getState().me?.id !== ownerId) return;
+        setLink({ token: created.token, linkKey: created.linkKey, sealedAt: created.sealedAt, ownerId });
         setLinkState("ready");
       })
       .catch((e: unknown) => {
@@ -88,11 +102,14 @@ export function GroupInviteModal({
     return () => {
       active = false;
     };
-  }, [open, groupId, linkState]);
+  }, [open, groupId, linkState, ownerId]);
 
+  const keyed = link !== null && link.linkKey !== null;
+  const usable = link !== null && link.ownerId === ownerId
+    && isCurrentSeal(link.sealedAt, groupEpoch === undefined ? {} : { [groupId]: groupEpoch });
   const joinUrl =
-    token && typeof window !== "undefined"
-      ? `${window.location.origin}/join/${token}`
+    link !== null && usable && typeof window !== "undefined"
+      ? `${window.location.origin}${inviteLinkPath(link.token, link.linkKey)}`
       : "";
 
   useEffect(() => {
@@ -126,10 +143,14 @@ export function GroupInviteModal({
   }, [joinUrl]);
 
   const handleWhatsAppDirect = useCallback(() => {
-    const url = buildWhatsAppLink(`${inviteMessage}\n${joinUrl}`);
+    if (!joinUrl) return;
     haptics.tap();
-    window.open(url, "_blank");
-  }, [inviteMessage, joinUrl]);
+    if (keyed) {
+      void shareKeyed({ message: inviteMessage, url: joinUrl });
+      return;
+    }
+    window.open(buildWhatsAppLink(`${inviteMessage}\n${joinUrl}`), "_blank");
+  }, [keyed, shareKeyed, inviteMessage, joinUrl]);
 
   const handlePickContacts = useCallback(async () => {
     setPicking(true);
@@ -162,7 +183,13 @@ export function GroupInviteModal({
     });
   }, []);
 
-  const handleSendToContact = useCallback(
+  const markOpened = useCallback((phone: string) => {
+    setContacts((prev) =>
+      prev.map((c) => (c.phone === phone ? { ...c, sent: true } : c)),
+    );
+  }, []);
+
+  const openKeylessComposer = useCallback(
     (phone: string) => {
       const url = buildWhatsAppLink(`${inviteMessage}\n${joinUrl}`, phone);
       const composer = window.open(url, "_blank");
@@ -171,23 +198,50 @@ export function GroupInviteModal({
         toast.error("Não foi possível abrir o WhatsApp. Tente novamente.");
         return false;
       }
-      setContacts((prev) =>
-        prev.map((c) => (c.phone === phone ? { ...c, sent: true } : c)),
-      );
+      markOpened(phone);
       return true;
     },
-    [inviteMessage, joinUrl],
+    [inviteMessage, joinUrl, markOpened],
   );
+
+  const handleSendToContact = useCallback(
+    (phone: string) => {
+      if (!joinUrl) return;
+      if (!keyed) {
+        openKeylessComposer(phone);
+        return;
+      }
+      // The share sheet can't pick this contact, so only an opened chat marks it.
+      void shareKeyed({ message: inviteMessage, url: joinUrl, phone }).then((outcome) => {
+        if (outcome === "dispatched" || outcome === "copied") markOpened(phone);
+      });
+    },
+    [keyed, openKeylessComposer, shareKeyed, inviteMessage, joinUrl, markOpened],
+  );
+
+  const handleSendAll = useCallback(() => {
+    const unsent = contacts.filter((c) => !c.sent);
+    let opened = 0;
+    for (const c of unsent) {
+      if (openKeylessComposer(c.phone)) opened += 1;
+    }
+    // Blocked contacts already got a toast from openKeylessComposer.
+    if (opened === unsent.length) {
+      toast.success(`Abrindo WhatsApp para ${opened} contatos`);
+    }
+  }, [contacts, openKeylessComposer]);
 
   const handleRemoveContact = useCallback((phone: string) => {
     setContacts((prev) => prev.filter((c) => c.phone !== phone));
   }, []);
 
   const handleDeactivate = useCallback(async () => {
+    const owner = ownerId;
     setDeactivating(true);
     try {
       await deactivateInviteLink(groupId);
-      setToken(null);
+      if (owner === null || useAppStore.getState().me?.id !== owner) return;
+      setLink(null);
       setLinkState("revoked");
       haptics.success();
       toast.success("Link desativado");
@@ -196,7 +250,7 @@ export function GroupInviteModal({
     } finally {
       setDeactivating(false);
     }
-  }, [groupId]);
+  }, [groupId, ownerId]);
 
 
   const handleRegenerate = useCallback(() => {
@@ -215,7 +269,7 @@ export function GroupInviteModal({
           <DialogDescription className="truncate" title={groupName}>{groupName}</DialogDescription>
         </DialogHeader>
 
-          {linkState === "ready" ? (
+          {linkState === "ready" && link !== null && usable ? (
             <>
               <div className="mx-auto flex w-fit justify-center rounded-2xl bg-paper p-2">
                 <canvas ref={canvasRef} aria-label="QR code do convite" />
@@ -237,10 +291,10 @@ export function GroupInviteModal({
                 </Button>
               </div>
             </>
-          ) : linkState === "revoked" ? (
+          ) : linkState === "revoked" || linkState === "ready" ? (
             <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed py-12">
               <p className="text-sm text-muted-foreground">
-                Nenhum link de convite ativo.
+                {linkState === "ready" ? "Este link não pode mais ser usado aqui. Gere um novo para compartilhar." : "Nenhum link de convite ativo."}
               </p>
               <Button
                 size="sm"
@@ -261,7 +315,9 @@ export function GroupInviteModal({
 
           <InviteContactsList
             contacts={contacts}
+            sendLabel={keyed && usesShareSheet ? "Compartilhar" : "Enviar"}
             onSend={handleSendToContact}
+            onSendAll={keyed ? undefined : handleSendAll}
             onRemove={handleRemoveContact}
           />
 

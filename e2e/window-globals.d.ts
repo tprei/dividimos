@@ -6,6 +6,11 @@ export {};
 declare global {
   interface Window {
     __copiedText?: string;
+    __sharedUrl?: string;
     __pullMarker?: string;
+    dividimosSeedKeystore?: {
+      seedAccount(userId: string, generation: number, bundle: string): Promise<void>;
+    };
+    dividimosAccountBundle?: () => Promise<string>;
   }
 }

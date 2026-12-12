@@ -62,6 +62,10 @@ export function redactFailures(failures, env) {
  * @returns {Promise<AmbientFailure[]>}
  */
 export async function collectFailures(env) {
+  if (env.CONFIG_OUTCOME === "failure") {
+    return [{ name: "ambient configuration", message: "missing or invalid configuration; see Check configuration" }];
+  }
+
   const failures = [];
 
   // Setup can fail before the probes start (checkout, npm ci): that is a

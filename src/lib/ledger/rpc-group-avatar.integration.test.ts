@@ -1,67 +1,108 @@
-import { beforeAll, describe, expect, it } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { adminClient, isIntegrationTestReady } from "@/test/integration-setup";
+import { beforeAll, describe, expect, it } from "vitest";
+import { generateSymmetricKeyBytes, importAeadKey } from "@/lib/e2ee/aead";
+import { toPgBytea } from "@/lib/e2ee/bytes";
+import { sealGroupProfile, type GroupProfileV1 } from "@/lib/e2ee/group-profile";
+import { decodeMutationAck } from "@/lib/ledger/decode";
+import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
 import {
-  acceptInvitation,
-  authenticateAs,
-  createGroupWithMembers,
-  createTestUsers,
-  expectRpcError,
-  type TestUser,
+  authenticateAs, createTestUsers, dmArgs, expectRpcError, rpcDecoded, type TestUser,
 } from "@/test/integration-helpers";
+import { adminClient, isIntegrationTestReady } from "@/test/integration-setup";
+import type { Database } from "@/types/database";
 
-type Avatar = { kind: "initials" | "emoji" | "photo"; emoji?: string; photoId?: string };
-async function rpc<T>(client: SupabaseClient, name: string, args: Record<string, unknown>): Promise<T> {
-  const result = (await client.rpc(name as never, args as never)) as { data: T | null; error: { message: string } | null };
-  if (result.error) throw new Error(`${name} failed: ${result.error.message}`);
-  if (result.data === null) throw new Error(`${name} returned no data`);
-  return result.data;
+function rpcData({ data, error }: { data: unknown; error: { message: string } | null }): unknown {
+  if (error) throw new Error(error.message);
+  return data;
 }
 
-describe.skipIf(!isIntegrationTestReady)("group avatar RPCs", () => {
+// The setter stores profile_ct without opening it; decryption under the epoch key is covered by rpc-group-profile-sealed.integration.test.ts.
+async function sealedProfile(groupId: string, revision: number): Promise<string> {
+  const key = await importAeadKey(generateSymmetricKeyBytes());
+  const value: GroupProfileV1 = { v: 1, name: "Avatares", avatar: { kind: "initials" } };
+  return toPgBytea(await sealGroupProfile({ groupId, epoch: 1, revision, key, value }));
+}
+
+describe.skipIf(!isIntegrationTestReady)("group profile setter and metadata", () => {
   let owner: TestUser;
   let member: TestUser;
   let pending: TestUser;
   let outsider: TestUser;
-  let ownerClient: SupabaseClient;
-  let memberClient: SupabaseClient;
-  let pendingClient: SupabaseClient;
-  let outsiderClient: SupabaseClient;
-  let groupId: string;
+  let ownerClient: SupabaseClient<Database>;
+  let memberClient: SupabaseClient<Database>;
+  let pendingClient: SupabaseClient<Database>;
+  let outsiderClient: SupabaseClient<Database>;
+  let service: SupabaseClient<Database>;
 
   beforeAll(async () => {
+    if (!adminClient) throw new Error("service client unavailable");
+    service = adminClient;
     [owner, member, pending, outsider] = await createTestUsers(4);
     ownerClient = authenticateAs(owner);
     memberClient = authenticateAs(member);
     pendingClient = authenticateAs(pending);
     outsiderClient = authenticateAs(outsider);
-    groupId = await createGroupWithMembers(owner, [member], "Avatares");
-    const { error } = await ownerClient.rpc("invite_member" as never, { p_group_id: groupId, p_user_id: pending.id } as never);
-    if (error) throw new Error(`invite_member failed: ${error.message}`);
   });
 
-  it("keeps setter service-only and protects accepted-member reads", async () => {
-    if (!adminClient) throw new Error("service client unavailable");
-    const ack = await rpc<{ groupId: string; ledgerVersion: number; previousPhotoId: string | null }>(adminClient, "set_group_avatar", { p_group_id: groupId, p_actor_id: owner.id, p_emoji: "🍕", p_photo_id: null });
-    expect(ack).toMatchObject({ groupId, previousPhotoId: null });
-    await expect(rpc<Avatar>(memberClient, "get_group_avatar", { p_group_id: groupId })).resolves.toEqual({ kind: "emoji", emoji: "🍕" });
-    await expect(expectRpcError(pendingClient.rpc("get_group_avatar" as never, { p_group_id: groupId } as never))).resolves.toContain("not_a_member");
-    await expect(expectRpcError(outsiderClient.rpc("get_group_avatar" as never, { p_group_id: groupId } as never))).resolves.toContain("not_a_member");
-    const denied = await memberClient.rpc("set_group_avatar" as never, { p_group_id: groupId, p_actor_id: member.id, p_emoji: "🏠", p_photo_id: null } as never);
-    expect(denied.error?.message).toMatch(/permission denied|not exist/i);
+  it("stores the sealed profile at the next revision and returns it only to accepted members", async () => {
+    const groupId = await createKeyedGroup({ owner, accepted: [member], invited: [pending] });
+    const ct = await sealedProfile(groupId, 2);
+    const ack = rpcData(await ownerClient.rpc("set_group_avatar", {
+      p_group_id: groupId, p_expected_profile_revision: 1, p_profile_epoch: 1, p_profile_ct: ct,
+    }));
+    expect(ack).toEqual({ groupId, ledgerVersion: expect.any(Number), profileRevision: 2 });
+
+    const metadata = rpcData(await memberClient.rpc("get_group_ledger_metadata", { p_group_id: groupId, p_chat_version: 1 }));
+    expect(metadata).toMatchObject({ profile: { epoch: 1, revision: 2, ct } });
+    expect(metadata).toHaveProperty("group");
+    expect(metadata).not.toHaveProperty(["group", "name"]);
+    expect(metadata).not.toHaveProperty("avatar");
+
+    await expect(expectRpcError(outsiderClient.rpc("get_group_ledger_metadata", { p_group_id: groupId, p_chat_version: 1 })))
+      .resolves.toContain("not_a_member");
   });
 
-  it("rejects ambiguous values, DMs, and emojis outside the palette", async () => {
-    if (!adminClient) throw new Error("service client unavailable");
-    const both = await adminClient.rpc("set_group_avatar" as never, { p_group_id: groupId, p_actor_id: owner.id, p_emoji: "🏠", p_photo_id: crypto.randomUUID() } as never);
-    expect(both.error?.message).toContain("invalid_argument");
-    const invalid = await adminClient.rpc("set_group_avatar" as never, { p_group_id: groupId, p_actor_id: owner.id, p_emoji: "😀", p_photo_id: null } as never);
-    expect(invalid.error?.message).toContain("invalid_argument");
-    const dm = await rpc<{ groupId: string }>(ownerClient, "get_or_create_dm", { p_user_id: member.id });
-    const dmSet = await adminClient.rpc("set_group_avatar" as never, { p_group_id: dm.groupId, p_actor_id: owner.id, p_emoji: "🏠", p_photo_id: null } as never);
-    expect(dmSet.error?.message).toContain("invalid_operation");
-    await acceptInvitation(member, dm.groupId);
-    const dmRead = await memberClient.rpc("get_group_avatar" as never, { p_group_id: dm.groupId } as never);
-    expect(dmRead.error?.message).toContain("invalid_operation");
+  it("replays an identical write and rejects a stale revision or another epoch", async () => {
+    const groupId = await createKeyedGroup({ owner, accepted: [member] });
+    const args = {
+      p_group_id: groupId, p_expected_profile_revision: 1, p_profile_epoch: 1, p_profile_ct: await sealedProfile(groupId, 2),
+    };
+    const ack = rpcData(await ownerClient.rpc("set_group_avatar", args));
+    expect(rpcData(await ownerClient.rpc("set_group_avatar", args))).toEqual(ack);
+
+    await expect(expectRpcError(ownerClient.rpc("set_group_avatar", {
+      ...args, p_profile_ct: await sealedProfile(groupId, 2),
+    }))).resolves.toContain("stale_version");
+    await expect(expectRpcError(ownerClient.rpc("set_group_avatar", {
+      ...args, p_expected_profile_revision: 2, p_profile_epoch: 2, p_profile_ct: await sealedProfile(groupId, 3),
+    }))).resolves.toContain("stale_epoch");
+  });
+
+  it("limits the setter to accepted members", async () => {
+    const groupId = await createKeyedGroup({ owner, accepted: [member], invited: [pending] });
+    const args = {
+      p_group_id: groupId, p_expected_profile_revision: 1, p_profile_epoch: 1, p_profile_ct: await sealedProfile(groupId, 2),
+    };
+    await expect(expectRpcError(service.rpc("set_group_avatar", args))).resolves.toMatch(/permission denied/);
+    await expect(expectRpcError(pendingClient.rpc("set_group_avatar", args))).resolves.toContain("not_a_member");
+    await expect(expectRpcError(outsiderClient.rpc("set_group_avatar", args))).resolves.toContain("not_a_member");
+  });
+
+  it("rejects malformed envelopes, a photo id without bytes, and direct messages", async () => {
+    const groupId = await createKeyedGroup({ owner, accepted: [member] });
+    const base = { p_group_id: groupId, p_expected_profile_revision: 1, p_profile_epoch: 1 };
+    await expect(expectRpcError(ownerClient.rpc("set_group_avatar", {
+      ...base, p_profile_ct: toPgBytea(new Uint8Array(28)),
+    }))).resolves.toContain("invalid_argument");
+    await expect(expectRpcError(ownerClient.rpc("set_group_avatar", {
+      ...base, p_profile_ct: await sealedProfile(groupId, 2), p_photo_id: crypto.randomUUID(),
+    }))).resolves.toContain("invalid_argument");
+
+    const dm = await rpcDecoded(ownerClient, "get_or_create_dm", await dmArgs(owner, member.id), decodeMutationAck);
+    await expect(expectRpcError(ownerClient.rpc("set_group_avatar", {
+      ...base, p_group_id: dm.groupId, p_profile_ct: await sealedProfile(dm.groupId, 2),
+    }))).resolves.toContain("invalid_operation");
+    const dmMetadata = rpcData(await ownerClient.rpc("get_group_ledger_metadata", { p_group_id: dm.groupId, p_chat_version: 1 }));
+    expect(dmMetadata).toHaveProperty("profile", null);
   });
 });

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { exportJWK, exportPKCS8, generateKeyPair, SignJWT } from "jose";
 import { AppError } from "@/lib/errors";
-import { decryptPixKey } from "@/lib/crypto";
+import { openServerSecret } from "@/lib/crypto";
 import { POST } from "./route";
 
 const mocks = vi.hoisted(() => ({
@@ -30,7 +30,8 @@ const USER_ID = "11111111-1111-4111-8111-111111111111";
 const APPLE_SUB = "001234.abcdef1234567890.1234";
 const TEAM_ID = "TEAM123456";
 const KEY_ID = "KEYID99";
-const PIX_KEY_HEX = "0123456789abcdef".repeat(4);
+const SERVER_ROOT_HEX = "0123456789abcdef".repeat(4);
+const SERVER_KEYSET = JSON.stringify({ active: "k1", keys: { k1: SERVER_ROOT_HEX } });
 const APPLE_JWKS_URL = "https://appleid.apple.com/auth/keys";
 const APPLE_TOKEN_URL = "https://appleid.apple.com/auth/token";
 
@@ -80,7 +81,7 @@ beforeEach(() => {
   vi.stubEnv("APPLE_TEAM_ID", TEAM_ID);
   vi.stubEnv("APPLE_SIGN_IN_KEY_ID", KEY_ID);
   vi.stubEnv("APPLE_SIGN_IN_PRIVATE_KEY", privateKeyPem);
-  vi.stubEnv("PIX_ENCRYPTION_KEY", PIX_KEY_HEX);
+  vi.stubEnv("SERVER_SECRET_KEYS", SERVER_KEYSET);
   vi.stubGlobal("fetch", appleFetch);
   mocks.getClaims.mockResolvedValue({ data: { claims: { sub: USER_ID } }, error: null });
   mocks.enforceRateLimit.mockResolvedValue(undefined);
@@ -211,6 +212,11 @@ describe("POST /api/auth/apple/credential", () => {
     const [fn, args] = mocks.rpc.mock.calls[0];
     expect(fn).toBe("store_apple_credential");
     expect(args).toMatchObject({ p_user_id: USER_ID, p_apple_subject: APPLE_SUB });
-    expect(decryptPixKey(args.p_refresh_token_encrypted)).toBe("refresh-token-xyz");
+    expect(
+      openServerSecret(
+        { kind: "apple-refresh", userId: USER_ID, appleSubject: APPLE_SUB },
+        args.p_refresh_token_encrypted,
+      ),
+    ).toBe("refresh-token-xyz");
   });
 });

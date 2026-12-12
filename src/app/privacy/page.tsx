@@ -35,25 +35,35 @@ export default function PrivacyPage() {
               endereço alternativo que encaminha as mensagens para você.
             </li>
             <li>
-              <strong className="text-foreground">Chave Pix:</strong> se você cadastrar uma chave,
-              guardamos o tipo, um trecho mascarado e a chave criptografada. A chave completa só é
-              usada no servidor para gerar códigos Pix, e fica dentro do código gerado.
+              <strong className="text-foreground">Chave Pix:</strong> se você cadastrar uma chave, ela é
+              criptografada no seu aparelho antes de ir para o nosso banco, e o servidor não consegue abri-la.
+              Para os grupos gerarem códigos Pix, seu aparelho também guarda no banco uma cópia criptografada
+              da chave para cada grupo de que você participa. O tipo e o trecho mascarado são calculados no
+              aparelho.
             </li>
             <li>
-              <strong className="text-foreground">Despesas e grupos:</strong> nomes e fotos de
-              grupos, títulos, valores, itens, participantes, divisões, pagamentos registrados e o
-              histórico de alterações. Também guardamos os nomes e as escolhas de quem participa
-              das salas de divisão de itens, e os nomes de convidados, inclusive os que vêm de um
-              contato escolhido no aparelho.
+              <strong className="text-foreground">Despesas e grupos:</strong> ao registrar uma
+              despesa, seu aparelho criptografa o título, o estabelecimento, a data da despesa,
+              o total, as taxas e os itens, com quantidades e preços. Também criptografa quem
+              adiantou quanto, como a despesa foi dividida, a parte de cada pessoa, quem ficou com
+              cada item e por quanto, e os nomes dos convidados, inclusive os vindos de contatos.
+              Nos pagamentos registrados, o aparelho criptografa o valor. Para controlar o acesso,
+              validar operações e sincronizar os registros, o serviço vê nomes e fotos de grupos,
+              quem foi convidado, quem entrou ou saiu e os identificadores de grupos, despesas,
+              pagamentos, contas e convidados. Também vê quem criou ou alterou uma despesa, de quem
+              para quem foi registrado um pagamento e se houve autorização para registrar um valor
+              acima do saldo. O serviço vê ainda a ordem, as versões e quando os registros foram
+              gravados ou cancelados.
             </li>
             <li>
               <strong className="text-foreground">Cobranças rápidas:</strong> o valor, a descrição
               opcional e a situação de cada cobrança que você cria para receber por Pix.
             </li>
             <li>
-              <strong className="text-foreground">Conversas e segurança:</strong> as mensagens que
-              você envia, registros de leitura, bloqueios e denúncias. Uma denúncia pode incluir o
-              motivo, detalhes escritos por quem denuncia e uma cópia do texto denunciado.
+              <strong className="text-foreground">Conversas e segurança:</strong> o aparelho
+              criptografa o texto da mensagem antes de enviar. O serviço guarda quem enviou, a conversa,
+              a data, os registros de leitura e os bloqueios. Ao denunciar uma mensagem, você confirma
+              o envio de uma cópia legível do texto e dos detalhes que escrever à moderação.
             </li>
             <li>
               <strong className="text-foreground">Recursos de IA:</strong> a imagem do cupom ou da
@@ -80,7 +90,8 @@ export default function PrivacyPage() {
           <ul className="mt-2 list-inside list-disc space-y-1 text-muted-foreground">
             <li>Autenticar sua conta e manter sua sessão.</li>
             <li>
-              Registrar e dividir despesas, calcular saldos e mostrar o histórico a quem participa.
+              Sincronizar despesas e pagamentos para que os aparelhos com acesso calculem os saldos
+              e mostrem o histórico.
             </li>
             <li>Gerar códigos Pix Copia e Cola para pagamentos feitos fora do Dividimos.</li>
             <li>Manter conversas, convites, salas de divisão de itens e as notificações que você ativar.</li>
@@ -117,7 +128,8 @@ export default function PrivacyPage() {
           <ul className="mt-2 list-inside list-disc space-y-1 text-muted-foreground">
             <li>
               <strong className="text-foreground">Supabase:</strong> autenticação, banco de dados e
-              fotos de grupos. Recebe os dados de conta, perfil, despesas, grupos, conversas,
+              fotos de grupos. Recebe o conteúdo criptografado de despesas e pagamentos e os dados
+              que organizam esses registros, além de dados de conta, perfil, grupos, conversas,
               salas, preferências, notificações e segurança.
             </li>
             <li>
@@ -144,33 +156,36 @@ export default function PrivacyPage() {
             </li>
             <li>
               <strong className="text-foreground">Serviços de notificação:</strong> o FCM e os
-              serviços de Web Push recebem o necessário para entregar as notificações, que podem
-              trazer nomes de pessoas e grupos, títulos de despesas e valores, como a sua parte numa
-              despesa. No iPhone, as notificações também passam pelo serviço de notificação da Apple
-              (APNs). Tokens e inscrições ficam criptografados no nosso banco.
+              serviços de Web Push recebem o necessário para entregar as notificações. Os avisos
+              financeiros são genéricos: não incluem o título da despesa, o valor nem a sua parte.
+              Outros avisos podem identificar pessoas e grupos. No iPhone, as notificações também
+              passam pelo serviço de notificação da Apple (APNs). Tokens e inscrições ficam
+              criptografados no nosso banco.
             </li>
             <li>
               <strong className="text-foreground">Telegram:</strong> as denúncias vão para o canal
               de moderação da equipe, com o identificador da denúncia, o motivo e, quando houver, os
-              handles de quem denunciou e de quem foi denunciado, o nome do grupo, os detalhes e um
-              trecho do texto denunciado. A denúncia e a cópia do texto também ficam no banco, com
-              acesso só da moderação.
+              handles de quem denunciou e de quem foi denunciado, o identificador do grupo, os detalhes e
+              um trecho do texto denunciado. A denúncia e a cópia legível do texto ficam no painel da
+              moderação e no banco, com acesso restrito à equipe.
             </li>
             <li>
               <strong className="text-foreground">Outras pessoas no Dividimos:</strong> nome,
               handle e foto identificam seu perfil. Quem participa vê as despesas, divisões,
-              pagamentos e conversas a que tem acesso. No perfil, os outros veem só o tipo e o
-              trecho mascarado da sua chave Pix. O código com a chave completa é gerado para quem
-              tem saldo a te pagar e quando você mesmo gera um código para receber, como na cobrança
-              rápida; quem recebe ou lê esse código vê a chave completa.
+              pagamentos e conversas a que tem acesso. No perfil, os outros não veem sua chave Pix nem o
+              trecho mascarado. Em cada grupo, quem participa e não está bloqueado com você consegue abrir
+              sua chave Pix completa no próprio aparelho, mesmo sem saldo a te pagar; o app só mostra o
+              código Pix a quem tem saldo a te pagar nesse grupo e quando você mesmo gera um código, como na
+              cobrança rápida. Quem recebe ou lê o código vê a chave completa. Quando alguém sai de um grupo,
+              sua chave fica indisponível nele até o Dividimos abrir de novo em um aparelho seu.
             </li>
             <li>
               <strong className="text-foreground">Contatos e WhatsApp:</strong> ao escolher um
               contato para uma despesa, o nome dele, ou o número quando o contato não tem nome, vira
-              o nome de um convidado, guardado no Dividimos e visível para quem participa da
-              despesa. O telefone fica no dispositivo e serve para montar links de convite ou de
-              compartilhamento no WhatsApp; ao abrir o link, o número e o texto seguem para o
-              WhatsApp.
+              o nome de um convidado. Esse nome é guardado de forma criptografada na despesa e
+              pode ser aberto no aparelho de quem tem acesso. Fora desse uso, o telefone fica
+              no dispositivo para montar links de convite ou de compartilhamento no WhatsApp.
+              Ao abrir um desses links, o número e o texto seguem para o WhatsApp.
             </li>
           </ul>
           <p className="mt-2">
@@ -204,11 +219,11 @@ export default function PrivacyPage() {
             <li>
               <strong className="text-foreground">Contatos:</strong> você escolhe os contatos no
               aparelho, sem enviar sua agenda ao Dividimos. O nome do contato escolhido para uma
-              despesa, ou o número quando não há nome, vira o nome de um convidado; o telefone só é
-              usado para o link do WhatsApp. Não criamos nem alteramos contatos. No Android, a
-              permissão de escrita aparece junto porque o plugin de contatos exige as duas; o
-              Dividimos não escreve na sua agenda. No iPhone, importar contatos não está
-              disponível.
+              despesa, ou o número quando não há nome, vira o nome de um convidado. Fora desse uso,
+              o telefone serve para montar o link do WhatsApp. Não criamos nem alteramos contatos.
+              No Android, a permissão de escrita aparece junto porque o plugin de contatos exige
+              as duas; o Dividimos não escreve na sua agenda. No iPhone, importar contatos não
+              está disponível.
             </li>
             <li>
               <strong className="text-foreground">Notificações:</strong> são opcionais. Dá para
@@ -231,8 +246,9 @@ export default function PrivacyPage() {
         <section>
           <h2 className="text-base font-semibold">5. Segurança</h2>
           <p className="mt-2">
-            A comunicação com nossos servidores usa HTTPS. Chaves Pix, tokens do FCM e inscrições
-            de Web Push são criptografados com AES-256-GCM antes de irem para o banco.
+            A comunicação com nossos servidores usa HTTPS. Sua chave Pix é criptografada com AES-256-GCM no seu
+            aparelho, e só os seus aparelhos e os das pessoas dos seus grupos conseguem abri-la. Tokens do FCM e
+            inscrições de Web Push são criptografados com AES-256-GCM antes de irem para o banco.
           </p>
           <p className="mt-2">
             O acesso aos dados passa por verificação de conta e, quando necessário, de participação
@@ -240,9 +256,17 @@ export default function PrivacyPage() {
             lê e grava por funções e APIs que conferem essas permissões.
           </p>
           <p className="mt-2">
-            Criptografia no armazenamento e no transporte não é criptografia de ponta a ponta: o
-            servidor precisa processar as informações para os recursos funcionarem, e a moderação
-            pode ver as evidências de uma denúncia.
+            O conteúdo financeiro descrito acima e o texto das mensagens são criptografados no
+            aparelho. Quem aceita um convite de grupo pode abrir o conteúdo compartilhado num
+            aparelho com as chaves necessárias. Essa proteção cobre a leitura da cópia guardada
+            no servidor, mas depende do app distribuído pelo Dividimos e do serviço que controla o
+            acesso e mantém o cadastro de chaves. Ela não cobre perfis, fotos de perfil ou de grupo,
+            denúncias ou cobranças rápidas. A moderação pode ler as evidências de uma denúncia.
+            Para abrir a conta finalizada pelo link da sala, o aparelho usa uma credencial de
+            acesso e um segredo, ambos no trecho do link depois do #. O link completo permite
+            abrir só o conteúdo criptografado daquela conta, não o histórico do grupo. Antes de
+            finalizar, a sala usa um rascunho separado: o serviço pode ler os nomes, itens, preços
+            e escolhas de divisão desse rascunho.
           </p>
         </section>
 
@@ -250,10 +274,8 @@ export default function PrivacyPage() {
           <h2 className="text-base font-semibold">6. Retenção e exclusão da conta</h2>
           <p className="mt-2">
             Guardamos os dados de conta e de uso enquanto o Dividimos precisa deles para
-            funcionar. O histórico compartilhado de despesas, versões, pagamentos e eventos não
-            expira, porque sustenta os saldos e o histórico das outras pessoas. Denúncias e suas
-            evidências ficam guardadas para análise de segurança, mesmo depois da exclusão da
-            conta ou da mensagem original.
+            funcionar. Denúncias e suas evidências ficam guardadas para análise de segurança,
+            mesmo depois da exclusão da conta ou da mensagem original.
           </p>
           <p className="mt-2">
             Não salvamos imagens de cupons nem gravações de voz como arquivos no nosso banco ou
@@ -264,10 +286,10 @@ export default function PrivacyPage() {
           </p>
           <p className="mt-2">
             Para excluir sua conta do Dividimos, entre no app, abra Configurações e toque em
-            “Excluir sua conta do Dividimos”. Antes, seus saldos precisam estar zerados em todos os
-            grupos, tanto o que você deve quanto o que tem a receber, inclusive em conversas e em
-            grupos de que você já saiu. Se houver pendências, o app mostra quais grupos precisam de
-            acerto. Se não conseguir resolver uma pendência, fale com a gente.
+            “Excluir sua conta do Dividimos”. Antes, o app mostra os grupos em que você tem saldo em
+            aberto ou em que não deu para conferir o saldo, e pede uma segunda confirmação. Esses
+            saldos continuam no histórico das outras pessoas, que não vão conseguir acertar com você
+            pelo app. Se tiver dúvida sobre uma pendência, fale com a gente.
           </p>
           <p className="mt-2">
             Na exclusão, seu nome passa a aparecer como “Conta excluída”. Seu e-mail, o endereço da
@@ -279,12 +301,11 @@ export default function PrivacyPage() {
           <p className="mt-2">
             Você sai dos grupos e seus links de convite são desativados. Grupos que você criou
             passam para o integrante que entrou primeiro, se houver outro. Salas de divisão de
-            itens que você hospeda e que não foram finalizadas são canceladas e apagadas. Os
-            convidados que você assumiu, inclusive nas versões anteriores das despesas, sua
-            participação em salas ligada à conta e os avisos de que você entrou no lugar de um
-            convidado passam a mostrar “Conta excluída”. Ficam como foram escritos os nomes de
-            convidados que você não assumiu, mesmo que alguém tenha digitado o seu nome, e o nome
-            usado numa sala em que você entrou como convidado, sem vínculo com a conta.
+            itens que você hospeda e que não foram finalizadas são canceladas e apagadas. Quando
+            o app mostra sua conta nos registros de participação, inclusive em salas ligadas
+            à conta, ela aparece como “Conta excluída”. Nomes escritos para convidados que você
+            não assumiu ou usados numa sala sem vínculo com a sua conta não são apagados por
+            coincidirem com o seu.
           </p>
           <p className="mt-2">
             O texto das mensagens que você enviou é apagado e aparece como “Mensagem apagada”, de
@@ -293,24 +314,26 @@ export default function PrivacyPage() {
             textos escritos por elas.
           </p>
           <p className="mt-2">
-            Despesas, versões, pagamentos registrados e eventos do histórico financeiro continuam
-            ligados a um identificador interno do perfil excluído, para não mudar os saldos e o
-            histórico das outras pessoas. Ou seja: a exclusão apaga ou anonimiza o perfil e os dados
-            de uso, mas não elimina todos os registros ligados à conta.
+            Excluir sua conta não apaga nem reescreve o histórico financeiro assinado, incluindo
+            despesas, suas versões e pagamentos registrados. Esses registros mantêm o vínculo com
+            o identificador interno da conta excluída para preservar os saldos e o histórico das
+            outras pessoas. Mantemos as chaves públicas necessárias para verificar as assinaturas.
           </p>
           <p className="mt-2">
-            A conta de autenticação é desativada e mantém só o identificador interno necessário a
-            esses registros. A exclusão não pode ser desfeita: se você entrar de novo com o mesmo
-            Google ou a mesma conta Apple, será uma conta nova do Dividimos. Sua conta Google ou sua
-            conta Apple não é excluída. Se você entrou com a Apple, a exclusão também revoga a
-            autorização do login com a Apple, e o Dividimos deixa de aparecer entre os apps que usam
-            sua Apple ID para iniciar sessão.
+            A conta de autenticação é desativada. A exclusão não pode ser desfeita: se você entrar
+            de novo com o mesmo Google ou a mesma conta Apple, será uma conta nova do Dividimos.
+            Sua conta Google ou sua conta Apple não é excluída. Se você entrou com a Apple, a
+            exclusão também revoga a autorização do login com a Apple, e o Dividimos deixa de
+            aparecer entre os apps que usam sua Apple ID para iniciar sessão.
           </p>
           <p className="mt-2">
-            Ao concluir, o app encerra sua sessão e apaga os dados locais da conta no dispositivo
-            usado, inclusive a resposta à permissão de IA. Não conseguimos apagar na hora cópias que
-            já estejam em outros aparelhos, notificações já entregues ou dados que outra pessoa
-            tenha copiado; outros aparelhos recebem os registros atualizados quando sincronizam.
+            No servidor, removemos as cópias de segurança criptografadas das chaves da conta,
+            os registros dos seus aparelhos e as cópias criptografadas das chaves de grupo
+            destinadas à sua conta. Ao concluir a exclusão, o app encerra sua sessão e apaga as
+            chaves e os demais dados locais da conta no aparelho usado, inclusive a resposta à
+            permissão de IA. Não conseguimos apagar cópias que já estejam em outros aparelhos,
+            notificações já entregues ou dados que outras pessoas tenham copiado. Outros aparelhos
+            recebem os registros atualizados quando sincronizam.
           </p>
           <p className="mt-2">
             As instruções também estão na página pública{" "}
@@ -325,10 +348,10 @@ export default function PrivacyPage() {
         <section>
           <h2 className="text-base font-semibold">7. Denúncias e moderação</h2>
           <p className="mt-2">
-            Você pode denunciar uma mensagem ou uma pessoa pelo app, com o motivo e, se quiser,
-            detalhes. Guardamos quem denunciou, quem foi denunciado, o contexto disponível e uma
-            cópia do texto da mensagem, quando houver. Esses registros não aparecem no chat nem
-            para outros usuários; servem só para a análise da equipe.
+            Você pode denunciar uma mensagem ou uma pessoa pelo app. Ao denunciar uma mensagem, você
+            confirma que quer compartilhar o texto com a moderação. Guardamos essa cópia legível,
+            quem denunciou, quem foi denunciado, o motivo e os detalhes que você incluir. A equipe
+            vê a denúncia no painel e recebe um trecho pelo Telegram. Outros usuários não veem a denúncia.
           </p>
           <p className="mt-2">
             As denúncias chegam à equipe pelo Telegram. Podemos apagar mensagens e suspender contas

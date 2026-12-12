@@ -10,6 +10,7 @@ import toast from "react-hot-toast";
 import { CounterpartyDialog } from "@/components/dashboard/counterparty-dialog";
 import { InvitationsCard } from "@/components/dashboard/invitations-card";
 import { HomeOpenRoomsCard } from "@/components/dashboard/open-rooms-card";
+import { useBackupOffer } from "@/components/keys/use-backup-offer";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { DebtRowButton } from "@/components/dashboard/debt-row";
 import {
@@ -39,14 +40,17 @@ import {
   ModalLoadingSkeleton,
 } from "@/components/shared/skeleton";
 import { UserAvatar } from "@/components/shared/user-avatar";
+import { GuestSettlementSheet } from "@/components/settlement/guest-settlement-sheet";
 import { Button } from "@/components/ui/button";
 import { selectDebtRows, type DebtRow } from "@/lib/ledger/debt-rows";
 import { ledgerErrorMessage, LedgerError } from "@/lib/sync/errors";
 import { recordSettlement } from "@/lib/sync/mutations";
 import { retryNudgeDispatch, sendNudge } from "@/lib/sync/mutations-group";
+import { selectVaultOwnPix } from "@/lib/sync/pix-vault-sync";
 import { useMe } from "@/hooks/use-me";
 import { useInvitationActions } from "@/hooks/use-invitation-actions";
 import { useOpenGroupRoom } from "@/hooks/use-open-group-room";
+import { selectAggregateMoneyRead } from "@/stores/app-selectors";
 import { useAppStore } from "@/stores/app-store";
 
 const PixQrModal = dynamic(
@@ -77,9 +81,12 @@ export function DashboardContent() {
   const rooms = useAppStore(selectHomeRooms);
   const invitations = useAppStore(selectHomeInvitations);
   const showFirstUseCard = useAppStore(selectShowFirstUseCard);
-  const { accept, decline, pendingGroupId } = useInvitationActions();
+  const moneyRead = useAppStore(selectAggregateMoneyRead);
+  const ownPix = useAppStore(selectVaultOwnPix);
+  const { accept, decline, pendingGroupId, declineDialog } = useInvitationActions();
   const router = useRouter();
   const { pendingRoomId, openRoom } = useOpenGroupRoom(me?.id ?? null);
+  const offer = useBackupOffer(me ? { id: me.id, handle: me.handle } : null);
   const [selectedDebt, setSelectedDebt] = useState<DebtRow | null>(null);
   const [debtAnchor, setDebtAnchor] = useState<HTMLElement | null>(null);
   /**
@@ -98,6 +105,12 @@ export function DashboardContent() {
   const [pixTarget, setPixTarget] = useState<{
     debt: DebtRow;
     mode: "pay" | "collect";
+  } | null>(null);
+  const [guestReceipt, setGuestReceipt] = useState<{
+    groupId: string;
+    creditorId: string;
+    id: string;
+    name: string;
   } | null>(null);
   const [quickChargeOpen, setQuickChargeOpen] = useState(false);
   const [quickChargeAnchor, setQuickChargeAnchor] =
@@ -146,7 +159,7 @@ export function DashboardContent() {
     await recordSettlement({
       groupId: debt.groupId,
       operationId,
-      fromUserId: mode === "pay" ? me.id : debt.counterpartyId,
+      from: { kind: "user", id: mode === "pay" ? me.id : debt.counterpartyId },
       toUserId: mode === "pay" ? debt.counterpartyId : me.id,
       amountCents,
     });
@@ -199,7 +212,7 @@ export function DashboardContent() {
               className="shrink-0 underline"
               onClick={() => {
                 toast.dismiss(t.id);
-                void retryNudgeDispatch(eventId).then((result) => {
+                void retryNudgeDispatch(eventId, groupId).then((result) => {
                   if (result === "delivered") {
                     settle("sent");
                     toast.success("Lembrete enviado");
@@ -246,7 +259,7 @@ export function DashboardContent() {
     haptics.tap();
     setQuickChargeAnchor(event.currentTarget);
     setSelectedDebt(null);
-    if (!me.pixKeyHint) {
+    if (ownPix.kind === "missing" || ownPix.kind === "invalid") {
       setMissingKeyOpen(true);
       return;
     }
@@ -254,7 +267,9 @@ export function DashboardContent() {
   };
 
   let balanceLabel = "Tudo acertado";
-  if (net > 0) balanceLabel = "A receber no total";
+  if (moneyRead === "loading") balanceLabel = "Carregando saldos";
+  else if (moneyRead !== "ready") balanceLabel = "Alguns grupos não abriram";
+  else if (net > 0) balanceLabel = "A receber no total";
   else if (net < 0) balanceLabel = "Você deve no total";
 
   return (
@@ -285,7 +300,8 @@ export function DashboardContent() {
         <AmountHeroCard
           data-tour="balance-card"
           label={balanceLabel}
-          cents={net}
+          cents={moneyRead === "ready" ? net : null}
+          loading={moneyRead === "loading"}
           tone="auto"
           details={homeMode === "first-use" ? [] : [
             { label: "A pagar", value: <Money cents={owesTotal} size="sm" tone={owesTotal > 0 ? "negative" : "neutral"} /> },
@@ -344,6 +360,7 @@ export function DashboardContent() {
           </Button>
         </div>
       </section>
+      {offer?.card}
       <InvitationsCard
         invitations={invitations}
         pendingGroupId={pendingGroupId}
@@ -355,6 +372,7 @@ export function DashboardContent() {
         }}
         onOpen={openInvitation}
       />
+      {declineDialog}
       <HomeOpenRoomsCard rooms={rooms} pendingRoomId={pendingRoomId} onOpen={openRoom} />
       <NotificationPrompt />
 
@@ -485,6 +503,12 @@ export function DashboardContent() {
           anchor={debtAnchor}
           onPay={openPay}
           onCollect={openCollect}
+          onReceiveGuest={() => setGuestReceipt({
+            groupId: selectedDebt.groupId,
+            creditorId: me.id,
+            id: selectedDebt.counterpartyId,
+            name: names.get(selectedDebt.counterpartyId) ?? selectedDebt.counterpartyName,
+          })}
           nudgeState={
             nudgeStates[
               `${selectedDebt.groupId}:${selectedDebt.counterpartyId}`
@@ -500,6 +524,7 @@ export function DashboardContent() {
         <QuickChargeModal
           open
           onClose={() => setQuickChargeOpen(false)}
+          onChargeConfirmed={offer?.showAfterOrphanWrite}
           anchor={quickChargeAnchor}
         />
       )}
@@ -541,6 +566,14 @@ export function DashboardContent() {
           groupId={pixTarget.debt.groupId}
           mode={pixTarget.mode}
           onMarkPaid={handleMarkPaid}
+        />
+      )}
+      {guestReceipt && (
+        <GuestSettlementSheet
+          groupId={guestReceipt.groupId}
+          creditorId={guestReceipt.creditorId}
+          guest={guestReceipt}
+          onClose={() => setGuestReceipt((current) => current === guestReceipt ? null : current)}
         />
       )}
     </div>

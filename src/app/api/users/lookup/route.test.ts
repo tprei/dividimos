@@ -14,7 +14,19 @@ vi.mock("@/lib/profile-lookup", async (importOriginal) => {
 
 import { GET } from "./route";
 
-const PROFILE = { id: "user-bob", handle: "bob", name: "Bob Santos", avatarUrl: null, isBot: false };
+const PROFILE = {
+  id: "user-bob",
+  handle: "bob",
+  name: "Bob Santos",
+  avatarUrl: null,
+  isBot: false,
+  key: {
+    generation: 2,
+    identityPublicKey: "\\xaa01",
+    encryptionPublicKey: "\\xbb02",
+    endorsement: null,
+  },
+};
 
 beforeEach(() => {
   mockLookupProfile.mockReset();

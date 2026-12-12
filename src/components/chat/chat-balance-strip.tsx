@@ -1,6 +1,19 @@
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { Money } from "@/components/shared/money";
 import { cn } from "@/lib/utils";
+
+/** The band under a chat header that carries the balance or what stands in for it. */
+export function ChatStrip({ className, ...props }: ComponentProps<"div">) {
+  return (
+    <div
+      {...props}
+      className={cn(
+        "flex min-h-8 shrink-0 flex-wrap items-center justify-center gap-x-2 gap-y-1 border-y border-border bg-muted/40 px-4 py-1",
+        className,
+      )}
+    />
+  );
+}
 
 interface ChatBalanceStripProps {
   netCents: number;
@@ -13,7 +26,7 @@ export function ChatBalanceStrip({ netCents, owedLabel, action, departedLabel }:
   if (netCents === 0) return null;
   const owed = netCents > 0;
   return (
-    <div className="flex min-h-8 shrink-0 flex-wrap items-center justify-center gap-x-2 gap-y-1 border-y border-border bg-muted/40 px-4 py-1">
+    <ChatStrip>
       <p
         className={cn(
           "flex min-w-0 items-baseline gap-1 text-xs font-semibold",
@@ -25,6 +38,6 @@ export function ChatBalanceStrip({ netCents, owedLabel, action, departedLabel }:
       </p>
       {action}
       {departedLabel && <p className="w-full text-center text-xs text-muted-foreground">{departedLabel}</p>}
-    </div>
+    </ChatStrip>
   );
 }

@@ -43,6 +43,8 @@ export interface ItemizedBillFormProps {
   initialSection?: ItemizedSectionKey;
   conflictPanel?: ReactNode;
   conflictBlocked?: boolean;
+  pendingSave?: boolean;
+  onDiscardRequest?: () => void;
 }
 
 function serviceFeeText(basisPoints: number): string {
@@ -71,6 +73,8 @@ export function ItemizedBillForm({
   initialSection = "account",
   conflictPanel,
   conflictBlocked = false,
+  pendingSave = false,
+  onDiscardRequest,
 }: ItemizedBillFormProps) {
   const store = useBillStore(
     useShallow((state) => ({
@@ -326,6 +330,8 @@ export function ItemizedBillForm({
         onSubmit={() => void onSubmit()}
         isEditing={isEditing}
         submitting={submitting}
+        pendingSave={pendingSave}
+        onDiscardRequest={onDiscardRequest}
       />
     </div>
   );

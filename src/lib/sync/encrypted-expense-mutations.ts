@@ -1,0 +1,87 @@
+import { useAppStore } from "@/stores/app-store";
+import type { ExpenseHeader, ExpensePayload, MutationAck } from "@/types/ledger";
+import { getAuthGeneration, rpc } from "./client";
+import { refreshLedgerProjection } from "./encrypted-ledger-refresh";
+import { LedgerError } from "./errors";
+import type { ExpenseAppendAck } from "./ledger-append-args";
+import { refreshLedgerExpense } from "./ledger-expense-read";
+import { decodeLedgerExpenseContext } from "./ledger-wire";
+import { appendExpenseDeletion, appendExpenseEdit, appendExpenseRestore, appendNewExpense } from "./ledger-write";
+import type { DeleteIntent, EditIntent, RestoreIntent } from "./ledger-write-intent";
+import { notify, rollbackAndReconcile, type PushPreviewScope } from "./mutation-outcome";
+
+export type ExpenseMutationAck = MutationAck & { expenseId: string; versionNo: number };
+
+/** The group of an expense the store holds, else the locator's answer for this account. */
+export async function expenseGroupId(expenseId: string): Promise<string> {
+  const { expenseDetails, expenses } = useAppStore.getState();
+  const loaded = expenseDetails[expenseId]?.expense.groupId ?? expenses[expenseId]?.groupId;
+  if (loaded !== undefined) return loaded;
+  const auth = getAuthGeneration();
+  const { groupId } = await rpc("get_ledger_expense_context", { p_expense_id: expenseId }, decodeLedgerExpenseContext);
+  if (getAuthGeneration() !== auth) throw new LedgerError("unauthenticated");
+  return groupId;
+}
+
+/**
+ * Runs a signed append, which shows itself over the fold until the server
+ * keeps or refuses it and then checks its own verdict. A refusal reconciles
+ * the group; a confirmed write stays a success when the reads after it fail,
+ * since those failures are published as read status. The group projection
+ * carries only recent rows, so a later version also rereads its expense,
+ * whose detail replaces the summary wherever it is listed.
+ */
+async function confirmedExpenseWrite(input: {
+  groupId: string;
+  kind: PushPreviewScope["kind"];
+  write: () => Promise<ExpenseAppendAck>;
+}): Promise<ExpenseMutationAck> {
+  const { groupId, kind } = input;
+  const auth = getAuthGeneration();
+  let ack: ExpenseAppendAck;
+  try {
+    ack = await input.write();
+  } catch (error) {
+    rollbackAndReconcile([], groupId, error, refreshLedgerProjection, auth);
+  }
+  refreshLedgerProjection(groupId).catch(() => undefined);
+  if (ack.versionNo > 1) refreshLedgerExpense(ack.expenseId).catch(() => undefined);
+  if (ack.eventId !== null) notify(ack.eventId, { groupId, kind });
+  return { groupId, ledgerVersion: ack.ledgerVersion, eventId: ack.eventId, expenseId: ack.expenseId, versionNo: ack.versionNo };
+}
+
+/** The client id doubles as the expense id, so a retry of the same draft can only ever store one expense. */
+export function createExpense(input: {
+  groupId: string;
+  clientId: string;
+  header: ExpenseHeader;
+  payload: ExpensePayload;
+}): Promise<ExpenseMutationAck> {
+  const { groupId, clientId, header, payload } = input;
+  return confirmedExpenseWrite({
+    groupId,
+    kind: "expense_created",
+    write: () => appendNewExpense({
+      groupId,
+      expenseId: clientId,
+      clientId,
+      header,
+      payload,
+      assignmentRoomId: null,
+      receiptAccessKey: header.receiptAccessKey ?? null,
+    }),
+  });
+}
+
+/** Sends the version the editor started from; a newer stored version refuses the edit instead of rebasing it. */
+export function editExpense(intent: EditIntent): Promise<ExpenseMutationAck> {
+  return confirmedExpenseWrite({ groupId: intent.groupId, kind: "expense_edited", write: () => appendExpenseEdit(intent) });
+}
+
+export function deleteExpense(intent: DeleteIntent): Promise<ExpenseMutationAck> {
+  return confirmedExpenseWrite({ groupId: intent.groupId, kind: "expense_deleted", write: () => appendExpenseDeletion(intent) });
+}
+
+export function restoreExpense(intent: RestoreIntent): Promise<ExpenseMutationAck> {
+  return confirmedExpenseWrite({ groupId: intent.groupId, kind: "expense_restored", write: () => appendExpenseRestore(intent) });
+}

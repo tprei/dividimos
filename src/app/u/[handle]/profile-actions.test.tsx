@@ -28,7 +28,7 @@ describe("SendMessageButton", () => {
   it("creates a DM group and navigates on click", async () => {
     getOrCreateDmMock.mockResolvedValue({ groupId: "group-abc", created: true });
 
-    render(<SendMessageButton targetUserId="user-123" />);
+    render(<SendMessageButton targetUserId="user-123" targetKey={null} />);
 
     fireEvent.click(screen.getByRole("button"));
 
@@ -44,7 +44,7 @@ describe("SendMessageButton", () => {
   it("shows error toast on failure", async () => {
     getOrCreateDmMock.mockRejectedValue(new Error("unauthenticated"));
 
-    render(<SendMessageButton targetUserId="user-123" />);
+    render(<SendMessageButton targetUserId="user-123" targetKey={null} />);
 
     fireEvent.click(screen.getByRole("button"));
 
@@ -57,7 +57,7 @@ describe("SendMessageButton", () => {
     const { promise, resolve } = Promise.withResolvers<unknown>();
     getOrCreateDmMock.mockReturnValue(promise);
 
-    render(<SendMessageButton targetUserId="user-123" />);
+    render(<SendMessageButton targetUserId="user-123" targetKey={null} />);
 
     fireEvent.click(screen.getByRole("button"));
 
@@ -76,8 +76,8 @@ describe("SendMessageButton", () => {
 
     render(
       <>
-        <SendMessageButton targetUserId="user-123" />
-        <SplitBillButton targetUserId="user-123" />
+        <SendMessageButton targetUserId="user-123" targetKey={null} />
+        <SplitBillButton targetUserId="user-123" targetKey={null} />
       </>,
     );
 
