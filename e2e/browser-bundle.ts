@@ -1,5 +1,4 @@
 import path from "node:path";
-import { build } from "vite";
 
 type BrowserBundle = { entry: string; globalName: string };
 
@@ -25,6 +24,7 @@ export function browserBundle(bundle: BrowserBundle, supabaseUrl: string): Promi
 }
 
 async function buildBrowserBundle(bundle: BrowserBundle, supabaseUrl: string): Promise<string> {
+  const { build } = await import("vite");
   const root = path.resolve(__dirname, "..");
   const output = await build({
     configFile: false,
