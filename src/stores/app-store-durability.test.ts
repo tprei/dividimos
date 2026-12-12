@@ -217,47 +217,11 @@ it("paints only the confirmed fold after an offline reload, without pending fact
   expect(selectMoneyRead(reloaded.getState(), GROUP)).toBe("error");
 });
 
-it("drops persisted Me pix key hints on hydration without touching identity or the owner marker", async () => {
+// Re-imported after vi.resetModules() so hydration reads the IndexedDB row, as on a cold start.
+it("discards a v11 cache with its chat text and leaves none of it on disk", async () => {
   const namespace = getSupabaseStorageNamespace();
   const storage = createIdbStorage(`dividimos:${namespace}`, "app");
   const key = `dividimos-app:${namespace}`;
-  await storage.setItem(
-    key,
-    JSON.stringify({
-      version: 10,
-      state: {
-        me: {
-          id: ME, name: "Ana", handle: "ana", avatarUrl: null, email: "ana@example.com",
-          onboarded: true, notificationPreferences: {}, pixKeyType: "email", pixKeyHint: "an**@example.com",
-        },
-        lastBootstrappedAccountId: ME,
-      },
-    }),
-  );
-  vi.resetModules();
-  const { useAppStore: reloaded } = await import("./app-store");
-  await reloaded.persist.rehydrate();
-
-  const live = reloaded.getState();
-  expect(live.hydrated).toBe(true);
-  expect(live.me).toEqual(me);
-  expect(live.lastBootstrappedAccountId).toBe(ME);
-
-  const raw = await storage.getItem(key);
-  assert(raw !== null);
-  expect(raw).toContain('"version":13');
-  expect(raw).not.toContain("pixKeyType");
-  expect(raw).not.toContain("pixKeyHint");
-  const persisted = JSON.parse(raw) as { state: { me: unknown; lastBootstrappedAccountId: string | null } };
-  expect(persisted.state.me).toEqual(me);
-  expect(persisted.state.lastBootstrappedAccountId).toBe(ME);
-});
-
-it("keeps chat out of the durable snapshot and drops v11 chat text while keeping account preferences", async () => {
-  const namespace = getSupabaseStorageNamespace();
-  const storage = createIdbStorage(`dividimos:${namespace}`, "app");
-  const key = `dividimos-app:${namespace}`;
-  const account: Me = { ...me, notificationPreferences: { messages: false, nudges: true } };
   const cachedText = "Senha do wifi: churrasco";
   const preview = { senderId: PEER, createdAt: AT, sender: peer, erased: false, content: cachedText } as const;
   const cachedRow = { ...preview, id: CONFIRMED, clientId: CONFIRMED, groupId: GROUP };
@@ -266,7 +230,7 @@ it("keeps chat out of the durable snapshot and drops v11 chat text while keeping
     JSON.stringify({
       version: 11,
       state: {
-        me: account,
+        me,
         groups: {
           [GROUP]: groupSnapshotOf({
             meta: { ...meta, unreadCount: 4, lastMessage: preview }, money: EMPTY_GROUP_MONEY, viewerId: ME,
@@ -291,28 +255,28 @@ it("keeps chat out of the durable snapshot and drops v11 chat text while keeping
   const { useAppStore: reloaded } = await import("./app-store");
   await reloaded.persist.rehydrate();
 
-  const live = reloaded.getState();
-  expect(live.hydrated).toBe(true);
-  expect(live.me).toEqual(account);
-  expect(live.lastBootstrappedAccountId).toBe(ME);
-  expect(live.groupOrder).toEqual([GROUP]);
-  expect(live.groups[GROUP]).toMatchObject({
-    group: { ...meta.group, name: "Grupo" }, members: meta.members, unreadCount: 4, lastMessage: null,
-    overview: { avatar: { kind: "initials" } },
-  });
-  expect(live.activity.readIds).toEqual([3]);
-  expect(live.activityViewedAt).toEqual({ [ME]: AT });
-  expect(live.conversations).toEqual({});
-  const migrated = await storage.getItem(key);
-  assert(migrated !== null);
-  expect(migrated).toContain('"version":13');
-  expect(migrated).not.toContain(cachedText);
+  expect(reloaded.getState()).toEqual({ ...reloaded.getInitialState(), hydrated: true });
+  const raw = await storage.getItem(key);
+  assert(raw !== null);
+  expect(raw).toContain('"version":13');
+  expect(raw).not.toContain(cachedText);
+});
+
+it("keeps chat out of the durable snapshot", async () => {
+  const namespace = getSupabaseStorageNamespace();
+  const storage = createIdbStorage(`dividimos:${namespace}`, "app");
+  const key = `dividimos-app:${namespace}`;
+  vi.resetModules();
+  const { useAppStore: reloaded } = await import("./app-store");
+  await reloaded.persist.rehydrate();
+  reloaded.setState({ me, lastBootstrappedAccountId: ME });
 
   const openedText = "Chego às oito";
-  const opened: ChatMessage = { ...cachedRow, id: PENDING, clientId: PENDING, content: openedText };
-  const locked: ChatMessage = { ...cachedRow, id: PAYMENT, clientId: PAYMENT, content: null, status: "locked" };
-  live.applyLedgerMetadata([{ ...meta, unreadCount: 6, lastMessage: { ...preview, content: openedText } }]);
-  live.applyConversation(GROUP, { kind: "broadcast", messages: [opened, locked], events: [] });
+  const preview = { senderId: PEER, createdAt: AT, sender: peer, erased: false, content: openedText } as const;
+  const opened: ChatMessage = { ...preview, id: PENDING, clientId: PENDING, groupId: GROUP };
+  const locked: ChatMessage = { ...preview, id: PAYMENT, clientId: PAYMENT, groupId: GROUP, content: null, status: "locked" };
+  reloaded.getState().applyLedgerMetadata([{ ...meta, unreadCount: 6, lastMessage: preview }]);
+  reloaded.getState().applyConversation(GROUP, { kind: "broadcast", messages: [opened, locked], events: [] });
   expect(reloaded.getState().conversations[GROUP]?.messages).toHaveLength(2);
 
   const raw = await storage.getItem(key);
@@ -323,7 +287,7 @@ it("keeps chat out of the durable snapshot and drops v11 chat text while keeping
   expect(persisted.version).toBe(13);
   expect(persisted.state).not.toHaveProperty("conversations");
   expect(persisted.state).toMatchObject({
-    me: account,
+    me,
     lastBootstrappedAccountId: ME,
     groups: { [GROUP]: { group: { ...meta.group, name: "Grupo" }, unreadCount: 6, lastMessage: null } },
   });

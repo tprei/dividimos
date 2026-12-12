@@ -18,7 +18,7 @@ import type {
   OpenAssignmentRoom,
   OpenedAssignmentRoomSummary,
 } from "@/types/assignment-room";
-import { migrateAppState, settlementReadKey, useAppStore, type AppState } from "./app-store";
+import { settlementReadKey, useAppStore, type AppState } from "./app-store";
 
 const me: Me = {
   id: "user-1",
@@ -370,32 +370,6 @@ describe("summaryFromDetail", () => {
 });
 
 describe("openAssignmentRoomsByGroupId", () => {
-  it("drops persisted entries that are not room arrays and junk rows inside them", () => {
-    const migrated = migrateAppState({
-      openAssignmentRoomsByGroupId: {
-        g1: [openRoom(), null, "corrupted", { title: "no id" }],
-        g2: "corrupted",
-        g3: { rooms: [openRoom()] },
-        g4: null,
-      },
-    }, 9);
-
-    expect(migrated.openAssignmentRoomsByGroupId).toEqual({ g1: [openRoom()] });
-  });
-
-  it("migrates a v9 cache that never stored open rooms without touching it", () => {
-    const migrated = migrateAppState({
-      groups: { g1: snapshot("g1", []) },
-      groupOrder: ["g1"],
-      vendorCharges: [],
-    }, 9);
-
-    expect(migrated.groups.g1?.group.id).toBe("g1");
-    expect(migrated.groupOrder).toEqual(["g1"]);
-    expect(migrated.vendorCharges).toEqual([]);
-    expect(migrated.openAssignmentRoomsByGroupId).toEqual({});
-  });
-
   it("clears a group's open rooms together with the group cache", () => {
     useAppStore.setState({
       me,
@@ -603,14 +577,6 @@ describe("hostedAssignmentRooms", () => {
     useAppStore.getState().applyHostedAssignmentRooms([hostedRoom({ revision: 2 })]);
 
     expect(useAppStore.getState().hostedAssignmentRooms).toEqual([]);
-  });
-
-  it("keeps persisted rooms, drops junk, and starts empty for a v7 cache", () => {
-    expect(
-      migrateAppState({ hostedAssignmentRooms: [hostedRoom(), null, "x", { title: "no id" }] }, 9)
-        .hostedAssignmentRooms,
-    ).toEqual([hostedRoom()]);
-    expect(migrateAppState({ groupOrder: [] }, 9).hostedAssignmentRooms).toEqual([]);
   });
 });
 
@@ -1418,6 +1384,7 @@ describe("vendor charges", () => {
   });
 });
 
+// Re-imported after vi.resetModules() so hydration reads the IndexedDB row, as on a cold start.
 describe("app-store persistence", () => {
   const at = "2026-09-06T12:00:00.000Z";
   const peer = { id: "user-2", handle: "bob", name: "Bob", avatarUrl: null, isBot: false };
@@ -1499,12 +1466,12 @@ describe("app-store persistence", () => {
   });
   afterEach(() => vi.unstubAllGlobals());
 
-  it("drops v9 money, chat content and vendor projections and keeps group, room, and account metadata", async () => {
+  it.each([9, 12])("discards a v%i cache to the first-run state and keeps none of its text", async (version) => {
     const storage = createIdbStorage(`dividimos:${namespace}`, "app");
     await storage.setItem(
       key,
       JSON.stringify({
-        version: 9,
+        version,
         state: {
           ...ledgerState,
           ...nonLedgerState,
@@ -1516,41 +1483,13 @@ describe("app-store persistence", () => {
     const { useAppStore: store } = await import("./app-store");
     await store.persist.rehydrate();
 
-    const hydrated = store.getState();
-    expect(hydrated).toMatchObject({ ...metadata, ...nonLedgerState, hydrated: true });
-    expect(hydrated.groups).toEqual({ g1: storedGroup });
-    expect(hydrated.expenseLists).toEqual({});
-    expect(hydrated.myExpenses).toEqual({ ids: [], cursor: null, complete: false, total: null });
-    expect(hydrated.expenses).toEqual({});
-    expect(hydrated.expenseDetails).toEqual({});
-    expect(hydrated.activity).toEqual({ ...receipts, items: [], oldestId: null, complete: false, read: { status: "idle" } });
-    expect(hydrated.conversations).toEqual({});
-    expect(hydrated.vendorCharges).toEqual([]);
-    expect(hydrated.chargeSummary).toEqual(store.getInitialState().chargeSummary);
+    expect(store.getState()).toEqual({ ...store.getInitialState(), hydrated: true });
     const raw = await storage.getItem(key);
+    assert(raw !== null);
     expect(raw).toContain('"version":13');
-    expect(raw).not.toMatch(/"(netCents|shares|expenseLists|myExpenses|expenses|expenseDetails)":/);
-  });
-
-  it("drops vendor charges and today's sum from a persisted v12 row", async () => {
-    const storage = createIdbStorage(`dividimos:${namespace}`, "app");
-    await storage.setItem(
-      key,
-      JSON.stringify({
-        version: 12,
-        state: {
-          ...ledgerState,
-          ...nonLedgerState,
-          vendorCharges: [vendorRow],
-          chargeSummary: { cursor: null, complete: true, total: 1, receivedCount: 1, receivedTodayCents: 500 },
-        },
-      }),
-    );
-    const { useAppStore: store } = await import("./app-store");
-    await store.persist.rehydrate();
-
-    expect(store.getState().vendorCharges).toEqual([]);
-    expect(store.getState().chargeSummary).toEqual(store.getInitialState().chargeSummary);
+    expect(raw).not.toContain(chatMessage.content);
+    expect(raw).not.toContain(vendorRow.description);
+    expect(raw).not.toContain(expense.title);
   });
 
   it("writes no ledger money, chat content or vendor charges to the IndexedDB row while retaining room metadata", async () => {
@@ -1592,60 +1531,23 @@ describe("app-store persistence", () => {
     });
     expect(reloaded.getState().chargeSummary).toEqual(reloaded.getInitialState().chargeSummary);
   });
+
+  it("loads a current-version cache unchanged", async () => {
+    const storage = createIdbStorage(`dividimos:${namespace}`, "app");
+    const cached = { ...metadata, groups: { g1: storedGroup }, activity: receipts, ...nonLedgerState };
+    await storage.setItem(key, JSON.stringify({ version: 13, state: cached }));
+    const { useAppStore: store } = await import("./app-store");
+    await store.persist.rehydrate();
+
+    expect(store.getState()).toMatchObject({ ...cached, hydrated: true });
+    expect(store.getState().activity).toEqual({ ...store.getInitialState().activity, ...receipts });
+    const raw = await storage.getItem(key);
+    assert(raw !== null);
+    expect(JSON.parse(raw)).toEqual({ version: 13, state: cached });
+  });
 });
 
-describe("migrateAppState", () => {
-  it("drops group snapshots persisted before the erased-chat contract instead of backfilling them", () => {
-    const legacyGroup: Record<string, unknown> = { ...snapshot("g1", []) };
-    delete legacyGroup.expenseCount;
-    delete legacyGroup.pairwiseEdges;
-
-    const migrated = migrateAppState({
-      groups: { g1: legacyGroup },
-      groupOrder: ["g1"],
-    }, 8);
-
-    expect(migrated.groups).toEqual({});
-    expect(migrated.groupOrder).toEqual([]);
-  });
-
-  it("preserves the absence of an overview when dropping v9 projections", () => {
-    const restored = migrateAppState({ groups: { g1: snapshot("g1", []) } }, 9);
-    expect(restored.groups.g1?.overview).toBeUndefined();
-  });
-
-  it("fills missing persisted fields with initial data", () => {
-    const migrated = migrateAppState({}, 9);
-
-    expect(migrated.groups).toEqual({});
-    expect(migrated.me).toBeNull();
-    expect(migrated.vendorCharges).toEqual([]);
-  });
-  it("normalizes the old activity read shape and discards expense pagination", () => {
-    const migrated = migrateAppState({
-      activity: { items: [], complete: false },
-      expenseLists: {
-        g1: {
-          ids: ["e1", 4],
-          oldestCursor: { createdAt: "2026-01-02T00:00:00Z", id: "e1" },
-          complete: false,
-        },
-      },
-    }, 8);
-
-    expect(migrated.activity.read).toEqual({ status: "idle" });
-    expect(migrated.expenseLists).toEqual({});
-  });
-
-  it("gives an activity slice persisted before read receipts existed empty id lists", () => {
-    const migrated = migrateAppState({
-      activity: { items: [], oldestId: null, complete: false, read: { status: "ready" } },
-    }, 8);
-
-    expect(migrated.activity.readIds).toEqual([]);
-    expect(migrated.activity.dismissedIds).toEqual([]);
-  });
-
+describe("upsertExpense", () => {
   it("keeps a complete expense list shape when an expense arrives first", () => {
     useAppStore.getState().upsertExpense(summary("e1", "g1", "2026-01-01T00:00:00Z"));
 
@@ -1655,97 +1557,6 @@ describe("migrateAppState", () => {
       complete: false,
       total: null,
     });
-  });
-
-  it("drops cached chat projections persisted before the erased-chat contract", () => {
-    const migrated = migrateAppState({
-      me,
-      groups: { g1: snapshot("g1", []) },
-      groupOrder: ["g1"],
-      conversations: {
-        g1: conversationState({ messages: [message("m1", "m1", "2026-01-02T10:00:00Z")] }),
-      },
-      lastBootstrapAt: "2026-01-01T00:00:00Z",
-      lastBootstrappedAccountId: me.id,
-    }, 8);
-
-    expect(migrated.groups).toEqual({});
-    expect(migrated.groupOrder).toEqual([]);
-    expect(migrated.conversations).toEqual({});
-    expect(migrated.lastBootstrapAt).toBeNull();
-    expect(migrated.lastBootstrappedAccountId).toBeNull();
-  });
-
-  it("defaults isBot to false for users persisted before the field existed", () => {
-    const legacyMe = {
-      id: "u1",
-      handle: "alice",
-      name: "Alice",
-      avatarUrl: null,
-      customAvatarUrl: null,
-      primaryGroupId: null,
-      defaultCurrency: "EUR",
-      locale: "en",
-      timeZone: "UTC",
-    };
-    const legacyMember = {
-      user: {
-        id: "u2",
-        handle: "bob",
-        name: "Bob",
-        avatarUrl: null,
-      },
-      role: "member" as const,
-      joinedAt: "2026-01-01T00:00:00Z",
-    };
-
-    const migrated = migrateAppState({
-      me: legacyMe,
-      groups: {
-        g1: {
-          ...snapshot("g1", []),
-          members: [legacyMember],
-        },
-      },
-    }, 8);
-
-    expect(migrated.me?.isBot).toBe(false);
-  });
-
-  it("backfills the archive lifecycle fields on snapshots persisted before version 7", () => {
-    const legacyGroup: Record<string, unknown> = { ...snapshot("g1", []) };
-    delete legacyGroup.archivedAt;
-    delete legacyGroup.financialHistorySharedAt;
-    delete legacyGroup.formerMembers;
-
-    const migrated = migrateAppState({
-      groups: { g1: legacyGroup },
-      groupOrder: ["g1"],
-    }, 9);
-
-    expect(migrated.groups.g1?.archivedAt).toBeNull();
-    expect(migrated.groups.g1?.financialHistorySharedAt).toBeNull();
-    expect(migrated.groups.g1?.formerMembers).toEqual([]);
-  });
-
-  it("keeps persisted lifecycle values when present", () => {
-    const archivedSnapshot = snapshot("g1", [], {
-      archivedAt: "2026-09-10T08:00:00.000Z",
-      financialHistorySharedAt: "2026-09-09T08:00:00.000Z",
-      formerGuests: [],
-      formerMembers: [{ id: "u2", handle: "bob", name: "Bob", avatarUrl: null, isBot: false }],
-    });
-
-    const migrated = migrateAppState({
-      groups: { g1: archivedSnapshot },
-      groupOrder: ["g1"],
-    }, 9);
-
-    expect(migrated.groups.g1?.archivedAt).toBe("2026-09-10T08:00:00.000Z");
-    expect(migrated.groups.g1?.financialHistorySharedAt).toBe("2026-09-09T08:00:00.000Z");
-    expect(migrated.groups.g1?.formerMembers).toEqual([
-      { id: "u2", handle: "bob", name: "Bob", avatarUrl: null, isBot: false },
-    ]);
   });
 });
 
@@ -1806,19 +1617,6 @@ describe("settlement details", () => {
     useAppStore.getState().reset();
 
     expect(useAppStore.getState().settlementDetails).toEqual({});
-  });
-
-  it("keeps details out of persisted migrations", () => {
-    const migrated = migrateAppState({
-      me,
-      groups: {},
-      groupOrder: [],
-      expenseLists: {},
-      expenses: {},
-      expenseDetails: {},
-    }, 9);
-
-    expect(migrated.settlementDetails).toEqual({});
   });
 });
 
