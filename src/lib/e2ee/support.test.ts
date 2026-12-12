@@ -81,7 +81,7 @@ afterEach(() => {
 
 describe("detectE2eeSupport", () => {
   it("only misses indexeddb in the node test environment", async () => {
-    expect(await detectE2eeSupport()).toEqual({ ok: false, missing: ["indexeddb"] });
+    expect(await detectE2eeSupport()).toEqual({ ok: false, failures: [{ reason: "indexeddb", detail: "undefined" }] });
   });
 
   it("reports ok with a working indexeddb", async () => {
@@ -101,19 +101,28 @@ describe("detectE2eeSupport", () => {
   it("reports subtle when crypto.subtle is absent", async () => {
     vi.stubGlobal("crypto", { getRandomValues: globalThis.crypto.getRandomValues });
     vi.stubGlobal("indexedDB", fakeIndexedDbFactory());
-    expect(await detectE2eeSupport()).toEqual({ ok: false, missing: ["subtle"] });
+    expect(await detectE2eeSupport()).toEqual({ ok: false, failures: [{ reason: "subtle", detail: "undefined" }] });
   });
 
   it("reports ed25519 when Ed25519 key generation fails but X25519 works", async () => {
     vi.stubGlobal("crypto", { getRandomValues: globalThis.crypto.getRandomValues, subtle: subtleRejectingEd25519() });
     vi.stubGlobal("indexedDB", fakeIndexedDbFactory());
-    expect(await detectE2eeSupport()).toEqual({ ok: false, missing: ["ed25519"] });
+    expect(await detectE2eeSupport()).toEqual({
+      ok: false,
+      failures: [{ reason: "ed25519", detail: "generateKey: NotSupportedError: not allowed" }],
+    });
   });
 
   it("reports ed25519 and x25519 when exportKey fails", async () => {
     vi.stubGlobal("crypto", { getRandomValues: globalThis.crypto.getRandomValues, subtle: subtleRejectingExportKey() });
     vi.stubGlobal("indexedDB", fakeIndexedDbFactory());
-    expect(await detectE2eeSupport()).toEqual({ ok: false, missing: ["ed25519", "x25519"] });
+    expect(await detectE2eeSupport()).toEqual({
+      ok: false,
+      failures: [
+        { reason: "ed25519", detail: "exportKey: NotSupportedError: not allowed" },
+        { reason: "x25519", detail: "exportKey: NotSupportedError: not allowed" },
+      ],
+    });
   });
 
   it("reports indexeddb when the probe database cannot be opened", async () => {
@@ -125,12 +134,21 @@ describe("detectE2eeSupport", () => {
         throw new Error("blocked");
       },
     });
-    expect(await detectE2eeSupport()).toEqual({ ok: false, missing: ["indexeddb"] });
+    expect(await detectE2eeSupport()).toEqual({
+      ok: false,
+      failures: [{ reason: "indexeddb", detail: "open: Error: blocked" }],
+    });
   });
 
   it("never throws even without any platform support", async () => {
     vi.stubGlobal("crypto", undefined);
     vi.stubGlobal("indexedDB", undefined);
-    expect(await detectE2eeSupport()).toEqual({ ok: false, missing: ["subtle", "indexeddb"] });
+    expect(await detectE2eeSupport()).toEqual({
+      ok: false,
+      failures: [
+        { reason: "subtle", detail: "undefined" },
+        { reason: "indexeddb", detail: "undefined" },
+      ],
+    });
   });
 });

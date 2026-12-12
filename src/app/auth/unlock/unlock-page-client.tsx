@@ -31,6 +31,7 @@ type Request = {
 export default function UnlockPageClient({ userId, next }: { userId: string; next: string }) {
   const router = useRouter();
   const status = useKeyStore((state) => state.status);
+  const supportFailures = useKeyStore((state) => state.supportFailures);
   const [state, setState] = useState<UnlockScreenState>(LOADING);
   const [hasOtherDevice, setHasOtherDevice] = useState(false);
   const [hasPasskeyBackup, setHasPasskeyBackup] = useState(false);
@@ -215,7 +216,7 @@ export default function UnlockPageClient({ userId, next }: { userId: string; nex
 
   if (status === "unsupported") {
     const platform = Capacitor.getPlatform();
-    return <UnsupportedDeviceScreen platform={platform === "ios" || platform === "android" ? platform : "web"} onRetry={() => actions.current?.retry()} />;
+    return <UnsupportedDeviceScreen platform={platform === "ios" || platform === "android" ? platform : "web"} failures={supportFailures} onRetry={() => actions.current?.retry()} />;
   }
   return (
     <UnlockAccountsScreen

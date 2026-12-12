@@ -183,6 +183,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pendingReshares = useKeyStore((s) => s.pendingReshares);
   const reshareActions = useKeyStore((s) => s.reshareActions);
   const approvals = useKeyStore((s) => s.deviceApprovalRequests);
+  const supportFailures = useKeyStore((s) => s.supportFailures);
 
   const [sessionCapture, setSessionCapture] = useState<{ auth: number; userId: string | null } | null>(null);
   // Subscribing re-renders on every generation advance, so no screen keeps
@@ -569,6 +570,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return (
       <UnsupportedDeviceScreen
         platform={platform === "ios" || platform === "android" ? platform : "web"}
+        failures={supportFailures}
         onRetry={retryKeyDetection}
       />
     );

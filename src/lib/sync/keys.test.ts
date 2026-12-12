@@ -298,11 +298,15 @@ describe("keys", () => {
   });
 
   it("reports unsupported when the device cannot do E2EE", async () => {
-    vi.mocked(detectE2eeSupport).mockResolvedValueOnce({ ok: false, missing: ["indexeddb"] });
+    vi.mocked(detectE2eeSupport).mockResolvedValueOnce({
+      ok: false,
+      failures: [{ reason: "indexeddb", detail: "timeout 2000ms" }],
+    });
 
     await ensureAccountKeys(ME);
 
     expect(useKeyStore.getState().status).toBe("unsupported");
+    expect(useKeyStore.getState().supportFailures).toEqual([{ reason: "indexeddb", detail: "timeout 2000ms" }]);
     expect(rpc).not.toHaveBeenCalled();
   });
 
