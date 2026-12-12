@@ -249,8 +249,8 @@ async function reconcileVoid(intent: VoidIntent, frozen: FrozenVoid): Promise<Se
   const { state } = await freshState(intent.groupId);
   assertIntentScope(intent);
   const seqs = new Set<number>();
-  const voidSeq = state.settlements.get(intent.targetId)?.voidSeq;
-  if (typeof voidSeq === "number") seqs.add(voidSeq);
+  const voidSeq = state.settlements.get(intent.targetId)?.voidSeq ?? null;
+  if (voidSeq !== null) seqs.add(voidSeq);
   for (const [seq, verdict] of state.voidVerdicts) {
     if (seq > frozen.preSendSeq && !verdict.ok) seqs.add(seq);
   }
@@ -258,19 +258,21 @@ async function reconcileVoid(intent: VoidIntent, frozen: FrozenVoid): Promise<Se
     fact.kind === "settlement_void" && fact.envelope.settlementId === intent.targetId ? [fact.envelope] : [],
   );
   assertIntentScope(intent);
-  const own = voids.find((envelope) => isOwnVoid(envelope, frozen));
+  const own = voids.find((envelope) => isOwnVoid(envelope, frozen, voidSeq));
   if (own !== undefined) return { ledgerVersion: own.seq, eventId: null };
   if (voids.length > 0) throw new LedgerError("settlement_voided");
   return null;
 }
 
 // createdAt is not compared: the server stamps the void time and the signature does not cover it.
-function isOwnVoid(envelope: SettlementVoidEnvelope, frozen: FrozenVoid): boolean {
-  return (
-    envelope.authorId === frozen.candidate.authorId &&
-    envelope.authorGeneration === frozen.candidate.authorGeneration &&
-    equalBytes(envelope.signature, frozen.sealed.signature)
-  );
+// Apple's WebKit Ed25519 does not repeat a signature when the same fields are re-signed, so the
+// accepted void (verified by the fold) is matched by author and generation; any other void must
+// carry our exact signature bytes.
+function isOwnVoid(envelope: SettlementVoidEnvelope, frozen: FrozenVoid, acceptedSeq: number | null): boolean {
+  if (envelope.authorId !== frozen.candidate.authorId) return false;
+  if (envelope.authorGeneration !== frozen.candidate.authorGeneration) return false;
+  if (envelope.seq === acceptedSeq) return true;
+  return equalBytes(envelope.signature, frozen.sealed.signature);
 }
 
 function assertVoidConfirmed(state: GroupLedgerState, settlementId: string, seq: number, accountId: string): void {

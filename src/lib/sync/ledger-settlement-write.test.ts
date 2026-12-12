@@ -31,7 +31,7 @@ import {
 } from "@/lib/ledger/facts/envelope";
 import { rpc } from "@/lib/sync/client";
 import { LedgerError } from "@/lib/sync/errors";
-import { loadCachedFactsAt } from "@/lib/sync/ledger-cache";
+import { type CachedFact, loadCachedFactsAt } from "@/lib/sync/ledger-cache";
 import { optimisticLedgerState } from "@/lib/sync/ledger-optimistic";
 import { syncGroupLedger, syncGroupLedgerThrough } from "@/lib/sync/ledger-read";
 import { appendSettlement, appendSettlementVoid } from "./ledger-settlement-write";
@@ -55,6 +55,22 @@ function settlementEnvelopeFromArgs(args: Record<string, unknown>): StoredSettle
     moneyCt: fromPgBytea(args.p_money_ct as string),
     signature: fromPgBytea(args.p_signature as string),
     createdAt: new Date().toISOString(),
+  };
+}
+
+function cachedVoid(seq: number, authorId: string, authorGeneration: number, signature: Uint8Array): CachedFact {
+  return {
+    kind: "settlement_void",
+    envelope: {
+      kind: "settlement_void",
+      seq,
+      groupId: GROUP,
+      settlementId: SETTLEMENT,
+      authorId,
+      authorGeneration,
+      createdAt: CREATED_AT,
+      signature,
+    },
   };
 }
 
@@ -169,7 +185,7 @@ describe("ledger-write", () => {
     expect(vi.mocked(sealSettlementVoid)).toHaveBeenCalledTimes(1);
   });
 
-  it("recognizes its own void from the signature when the server stamped another time", async () => {
+  it("recognizes its own accepted void when the server stamped another time", async () => {
     state.settlements.set(SETTLEMENT, confirmedSettlement());
     vi.mocked(rpc)
       .mockRejectedValueOnce(new LedgerError("network"))
@@ -198,35 +214,78 @@ describe("ledger-write", () => {
     expect(vi.mocked(rpc).mock.calls).toHaveLength(2);
   });
 
-  it.each([
-    ["the same author with another signature", ME],
-    ["another author", OTHER],
-  ])("reports settlement_voided when %s voided the settlement first", async (_label, voidedBy) => {
+  it("recognizes its own accepted void when the signature bytes differ", async () => {
     state.settlements.set(SETTLEMENT, confirmedSettlement());
     vi.mocked(rpc).mockImplementationOnce(async () => {
-      state.settlements.set(SETTLEMENT, { ...confirmedSettlement(), voided: true, voidSeq: 9, voidedBy });
+      state.settlements.set(SETTLEMENT, { ...confirmedSettlement(), voided: true, voidSeq: 9, voidedBy: ME });
+      throw new LedgerError("settlement_voided");
+    });
+    vi.mocked(loadCachedFactsAt).mockResolvedValueOnce([cachedVoid(9, ME, account.generation, new Uint8Array(64))]);
+
+    await expect(appendSettlementVoid(newVoidIntent({ groupId: GROUP, settlementId: SETTLEMENT }))).resolves.toEqual({
+      ledgerVersion: 9,
+      eventId: null,
+    });
+    expect(vi.mocked(rpc).mock.calls).toHaveLength(1);
+  });
+
+  it.each([
+    ["another author", OTHER, 1],
+    ["another generation of the same author", ME, 2],
+  ])("reports settlement_voided when %s voided the settlement first", async (_label, authorId, authorGeneration) => {
+    state.settlements.set(SETTLEMENT, confirmedSettlement());
+    vi.mocked(rpc).mockImplementationOnce(async () => {
+      state.settlements.set(SETTLEMENT, { ...confirmedSettlement(), voided: true, voidSeq: 9, voidedBy: authorId });
       throw new LedgerError("settlement_voided");
     });
     vi.mocked(loadCachedFactsAt).mockResolvedValueOnce([
-      {
-        kind: "settlement_void",
-        envelope: {
-          kind: "settlement_void",
-          seq: 9,
-          groupId: GROUP,
-          settlementId: SETTLEMENT,
-          authorId: voidedBy,
-          authorGeneration: account.generation,
-          createdAt: CREATED_AT,
-          signature: new Uint8Array(64),
-        },
-      },
+      cachedVoid(9, authorId, authorGeneration, new Uint8Array(64)),
     ]);
 
     await expect(appendSettlementVoid(newVoidIntent({ groupId: GROUP, settlementId: SETTLEMENT }))).rejects.toMatchObject({
       code: "settlement_voided",
     });
     expect(vi.mocked(rpc).mock.calls).toHaveLength(1);
+  });
+
+  it("reports settlement_voided for its own failed void when the signature bytes differ", async () => {
+    state.settlements.set(SETTLEMENT, confirmedSettlement());
+    vi.mocked(rpc).mockImplementationOnce(async () => {
+      state.voidVerdicts.set(9, { ok: false, reason: "departed_member_net_change" });
+      throw new LedgerError("settlement_voided");
+    });
+    vi.mocked(loadCachedFactsAt).mockResolvedValueOnce([cachedVoid(9, ME, account.generation, new Uint8Array(64))]);
+
+    await expect(appendSettlementVoid(newVoidIntent({ groupId: GROUP, settlementId: SETTLEMENT }))).rejects.toMatchObject({
+      code: "settlement_voided",
+    });
+    expect(vi.mocked(rpc).mock.calls).toHaveLength(1);
+  });
+
+  it("reconciles its own failed void by its signature bytes and reports the verdict", async () => {
+    state.settlements.set(SETTLEMENT, confirmedSettlement());
+    vi.mocked(rpc)
+      .mockRejectedValueOnce(new LedgerError("network"))
+      .mockImplementationOnce(async () => {
+        state.voidVerdicts.set(9, { ok: false, reason: "departed_member_net_change" });
+        throw new LedgerError("settlement_voided");
+      });
+    const intent = newVoidIntent({ groupId: GROUP, settlementId: SETTLEMENT });
+    await expect(appendSettlementVoid(intent)).rejects.toMatchObject({ code: "network" });
+
+    vi.mocked(loadCachedFactsAt).mockResolvedValueOnce([
+      cachedVoid(9, ME, account.generation, fromPgBytea(callArgs(0).p_signature as string)),
+    ]);
+    const rejected = baseState();
+    rejected.lastSeq = 9;
+    rejected.voidVerdicts.set(9, { ok: false, reason: "departed_member_net_change" });
+    vi.mocked(syncGroupLedgerThrough).mockResolvedValueOnce(fakeLedger(rejected));
+
+    await expect(appendSettlementVoid(intent)).rejects.toMatchObject({
+      code: "fact_rejected",
+      cause: "departed_member_net_change",
+    });
+    expect(vi.mocked(rpc).mock.calls).toHaveLength(2);
   });
 
   it("reports write_unconfirmed when settlement_voided has no verified void and keeps the frozen void", async () => {
