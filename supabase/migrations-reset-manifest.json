@@ -1,140 +1,6 @@
 {
   "format": 1,
   "old": {
-    "supabase/migrations/20260906000000_ledger_baseline.sql": {
-      "blob": "516eeed74333971ce2cbf396689a56d805e91afd",
-      "mode": "100644"
-    },
-    "supabase/migrations/20260910180000_sync_drifted_functions.sql": {
-      "blob": "31c6e627d6eb9129060d3b14f3e79ce8f7947825",
-      "mode": "100644"
-    },
-    "supabase/migrations/20260911000100_748_716a.sql": {
-      "blob": "c3f982844c387660e8aff9b7fd1e79f698717b3e",
-      "mode": "100644"
-    },
-    "supabase/migrations/20260911000200_748_720a.sql": {
-      "blob": "550de79d30fa2c5e927ac3f086204665fd122018",
-      "mode": "100644"
-    },
-    "supabase/migrations/20260911000300_748_721.sql": {
-      "blob": "4da862e42913f4c74323753c302a795a6fba7f7c",
-      "mode": "100644"
-    },
-    "supabase/migrations/20260911000900_748_717a.sql": {
-      "blob": "89f78f8ee17a85028013d5e0df7b18a932701fdc",
-      "mode": "100644"
-    },
-    "supabase/migrations/20260911001000_748_717b.sql": {
-      "blob": "192201ae9d25224d01ba60f754814dfbed04cd09",
-      "mode": "100644"
-    },
-    "supabase/migrations/20260911001400_748_735b.sql": {
-      "blob": "a467c31e0de45b7e2d868815434c77dc23dea492",
-      "mode": "100644"
-    },
-    "supabase/migrations/20260911001500_748_735c.sql": {
-      "blob": "c918ce72684a0dfb822a26c24b16d8b4f4eb2693",
-      "mode": "100644"
-    },
-    "supabase/migrations/20260911002000_748_736a.sql": {
-      "blob": "98669898ff7c33bd0b34417cbf953c38f86240a6",
-      "mode": "100644"
-    },
-    "supabase/migrations/20260911003000_748_737a.sql": {
-      "blob": "8c93a6db3f4af7d4885f2f3452410f152bbade59",
-      "mode": "100644"
-    },
-    "supabase/migrations/20260911004000_748_727.sql": {
-      "blob": "0308e69a95312077029034e8c1430e83ca97b097",
-      "mode": "100644"
-    },
-    "supabase/migrations/20260911025020_744c_split_method.sql": {
-      "blob": "36aef38da983426a79ed4e79fa28dc2062ceea30",
-      "mode": "100644"
-    },
-    "supabase/migrations/20260911071419_746a_create_expense_with_group.sql": {
-      "blob": "3c74e448b36854f6a46651b3d94d24b1d65a7e96",
-      "mode": "100644"
-    },
-    "supabase/migrations/20260911120000_decline_clears_participants.sql": {
-      "blob": "127d2a572cf13a31b636d7fa1e60e281159e539e",
-      "mode": "100644"
-    },
-    "supabase/migrations/20260911130000_quantity_integrality.sql": {
-      "blob": "753ca9ff245bcbc52f84c329060b5124b22d60ba",
-      "mode": "100644"
-    },
-    "supabase/migrations/20260911200000_guest_claim_token_ttl.sql": {
-      "blob": "ed8e30e6412e0e04c95942f6cc6ead5f1e78abc6",
-      "mode": "100644"
-    },
-    "supabase/migrations/20260912100000_record_settlement_overpay.sql": {
-      "blob": "981bd6e919730653f482f81e422212682142f0d0",
-      "mode": "100644"
-    },
-    "supabase/migrations/20260912110000_repair_expense_validator.sql": {
-      "blob": "0a42baa8f00a9bf8bfc12849b0a7948421cadf74",
-      "mode": "100644"
-    },
-    "supabase/migrations/20260912110010_repair_delete_expense_lock.sql": {
-      "blob": "ee28fda521adc4732a67f9af4eacd5b3157edf00",
-      "mode": "100644"
-    },
-    "supabase/migrations/20260913010000_receipt_helper_privileges.sql": {
-      "blob": "46069c10a5f0dcbab6f2b5fafebd546769ebe454",
-      "mode": "100644"
-    },
-    "supabase/migrations/20260913010060_combined_create_replay_lock.sql": {
-      "blob": "d40037f60ecf11297ea2836d84f2595c9a151b7a",
-      "mode": "100644"
-    },
-    "supabase/migrations/20260913010070_profile_lookup_service_role.sql": {
-      "blob": "71c96883b409827cd7af67a35eef09a8768c4d12",
-      "mode": "100644"
-    },
-    "supabase/migrations/20260913010100_guest_credential_locking.sql": {
-      "blob": "76b2b410b977a00a6f7af83f6ff9ca3b80148efc",
-      "mode": "100644"
-    },
-    "supabase/migrations/20260913010200_dm_membership_boundaries.sql": {
-      "blob": "15bf3c3cbc701460a52f5acbea0aefb431391288",
-      "mode": "100644"
-    },
-    "supabase/migrations/20260913010250_member_exclusion_and_pending_view.sql": {
-      "blob": "fa100c0a37fb6a740912850182eb4e803c1d2408",
-      "mode": "100644"
-    },
-    "supabase/migrations/20260913010300_shared_financial_history.sql": {
-      "blob": "8d3d40ea1bd947c6aba779fd7167f82108ce6b00",
-      "mode": "100644"
-    },
-    "supabase/migrations/20260913010400_declined_expense_restoration.sql": {
-      "blob": "52ba9f204d68c5880b56545b950e3c23282cf715",
-      "mode": "100644"
-    },
-    "supabase/migrations/20260913010500_realtime_topic_authorization.sql": {
-      "blob": "f749dc65a48deb197047c9bda8da49fbe2aac27e",
-      "mode": "100644"
-    },
-    "supabase/migrations/20260913010600_immutable_guest_claim_facts.sql": {
-      "blob": "7b99fb513dc1fb3d30cf2d658a9a90a68592cce5",
-      "mode": "100644"
-    },
-    "supabase/migrations/20260913010700_derived_participant_reads.sql": {
-      "blob": "57c0abc6118e172f1f5ff86d3673eb94b11bd9c5",
-      "mode": "100644"
-    },
-    "supabase/migrations/20260913010800_remove_participant_projection.sql": {
-      "blob": "1ca5544d4cc747b013c34e7083e9c02f1c2a0112",
-      "mode": "100644"
-    },
-    "supabase/migrations/20260913010900_version_occurrence_dates.sql": {
-      "blob": "cdc53afbd16b5e69e3c568d5176addced1f81d39",
-      "mode": "100644"
-    }
-  },
-  "new": {
     "supabase/migrations/20260914000000_security_and_types.sql": {
       "blob": "917ab038bf9187d04e2045a51c3a45a7f4de3f3e",
       "mode": "100644"
@@ -205,6 +71,708 @@
     },
     "supabase/migrations/20260914001700_auth_triggers_and_realtime.sql": {
       "blob": "ae1046790483bc63ad54729e35c1750637f7fb23",
+      "mode": "100644"
+    },
+    "supabase/migrations/20260917165641_users_is_bot.sql": {
+      "blob": "b2c8d7c0e602df454d1ab0adebd9d96aa4b2f427",
+      "mode": "100644"
+    },
+    "supabase/migrations/20260919060000_settlement_detail_read.sql": {
+      "blob": "e0305f62d50915735d1974fcd050b85991da0ff5",
+      "mode": "100644"
+    },
+    "supabase/migrations/20260919070000_group_avatar_columns.sql": {
+      "blob": "c49d905e6a134d5b9b2b9b9c07de362c9eff6c45",
+      "mode": "100644"
+    },
+    "supabase/migrations/20260919071000_group_overview_reads.sql": {
+      "blob": "405ec62c937f707cac16e45ebac55b1e8123c318",
+      "mode": "100644"
+    },
+    "supabase/migrations/20260919080000_group_avatar_storage.sql": {
+      "blob": "a581f81bab69c65bf053ddc41da89c43dfaa8277",
+      "mode": "100644"
+    },
+    "supabase/migrations/20260919110001_assignment_room_storage.sql": {
+      "blob": "edc8ea41122975bf217001c896f8e41537337016",
+      "mode": "100644"
+    },
+    "supabase/migrations/20260919110002_assignment_room_creation.sql": {
+      "blob": "97006695308b70a960ffcfdb6f54e24c6c3ae9ed",
+      "mode": "100644"
+    },
+    "supabase/migrations/20260919110003_assignment_room_guests.sql": {
+      "blob": "b845804a03403d017bd029912921c61eba8fdf9e",
+      "mode": "100644"
+    },
+    "supabase/migrations/20260919110004_assignment_room_claims.sql": {
+      "blob": "3b76e57d0d8da4e7f8e104480a60d29392f08cce",
+      "mode": "100644"
+    },
+    "supabase/migrations/20260919110005_assignment_room_finalization.sql": {
+      "blob": "12a9ae08feaa5bddf7cc740ad2446c1e2291d0fe",
+      "mode": "100644"
+    },
+    "supabase/migrations/20260919110006_assignment_room_expense_access.sql": {
+      "blob": "4a77ffef93030e0e76dbb40f95c7fdb046073408",
+      "mode": "100644"
+    },
+    "supabase/migrations/20260919110007_assignment_room_realtime.sql": {
+      "blob": "e0b233bd1637dee7f3d46d52d75be1134b6b4e31",
+      "mode": "100644"
+    },
+    "supabase/migrations/20260919110008_assignment_room_topic_backfill.sql": {
+      "blob": "ed6e1fbc9ecb7babab7def8549a9ca7b61974257",
+      "mode": "100644"
+    },
+    "supabase/migrations/20260920200000_assignment_room_account_join.sql": {
+      "blob": "48bb5208a23dbdd6a5eadd31c86cc1c78292214b",
+      "mode": "100644"
+    },
+    "supabase/migrations/20260921120000_assignment_room_completion.sql": {
+      "blob": "bd1af5a7c95a8ce186218e9b886cb544332374ca",
+      "mode": "100644"
+    },
+    "supabase/migrations/20260921120100_assignment_room_guest_claim.sql": {
+      "blob": "adff657e2b38740eb53c54266d9e03f5082617c7",
+      "mode": "100644"
+    },
+    "supabase/migrations/20260921120200_assignment_room_expense_realtime.sql": {
+      "blob": "07702013a489e8ddce20fd9e40cd903060f05623",
+      "mode": "100644"
+    },
+    "supabase/migrations/20260921130000_broadcast_group_guest_claim_only.sql": {
+      "blob": "8e5894274b9f7f594ab1555b4c69a439f240ccea",
+      "mode": "100644"
+    },
+    "supabase/migrations/20260925120000_resolve_guest_claim_errors.sql": {
+      "blob": "34684436bdad3224a1ef14c9b6558685761ee116",
+      "mode": "100644"
+    },
+    "supabase/migrations/20260925120100_assignment_room_completion_optional_token.sql": {
+      "blob": "3d3ee60c2dc8fadb5a148820572e86fd8be6390f",
+      "mode": "100644"
+    },
+    "supabase/migrations/20260926120000_assignment_room_opened_event.sql": {
+      "blob": "5224e19b27f7c2f38faa868e2250d1d7615a3714",
+      "mode": "100644"
+    },
+    "supabase/migrations/20260926120100_hide_room_opened_events.sql": {
+      "blob": "c533c23572aeeb6912299c5b374bf81c9f13e51e",
+      "mode": "100644"
+    },
+    "supabase/migrations/20260926120200_group_assignment_rooms.sql": {
+      "blob": "a6738bac115f87d6c953f0b97343db1f3f014ecf",
+      "mode": "100644"
+    },
+    "supabase/migrations/20260926120300_announce_assignment_room.sql": {
+      "blob": "36f453e9f680ce098377dcbc7167a854054aa189",
+      "mode": "100644"
+    },
+    "supabase/migrations/20260926120400_assignment_room_summaries.sql": {
+      "blob": "2d333363425b514e928eaf67cda73f15206bae83",
+      "mode": "100644"
+    },
+    "supabase/migrations/20260926180000_group_member_archive_column.sql": {
+      "blob": "4dd365082f8cdd296f526adc7e85cfce38021722",
+      "mode": "100644"
+    },
+    "supabase/migrations/20260926180100_group_member_archive_validate.sql": {
+      "blob": "86914d3c21d4575f0b17267a23176b02c728dc67",
+      "mode": "100644"
+    },
+    "supabase/migrations/20260926180200_group_archive_rpcs.sql": {
+      "blob": "ce762e665916788bec9a22686bce0b3e7c29c4b5",
+      "mode": "100644"
+    },
+    "supabase/migrations/20260926180300_group_overview_v2_reads.sql": {
+      "blob": "594b7363ceb90486dc478e1b90d7492461bb10f1",
+      "mode": "100644"
+    },
+    "supabase/migrations/20260927090000_former_member_balance_guard.sql": {
+      "blob": "0a6e2059abb99220ea9ca55ba82eb00a602b6469",
+      "mode": "100644"
+    },
+    "supabase/migrations/20260927120000_assignment_room_item_split.sql": {
+      "blob": "0ee9ed6a8fdb7f6479ad62cdd3b99443b221786c",
+      "mode": "100644"
+    },
+    "supabase/migrations/20260927130000_hosted_assignment_rooms.sql": {
+      "blob": "8f4a0b5d568a44cde1c87593ded98bf1dea2f50a",
+      "mode": "100644"
+    },
+    "supabase/migrations/20260927140000_expense_item_icons.sql": {
+      "blob": "7761a28ed15e1d7e9f0865f3ef35fe147427afe7",
+      "mode": "100644"
+    },
+    "supabase/migrations/20260927140100_assignment_room_item_icon_column.sql": {
+      "blob": "f4106a5a47bac426ca81e405f8e1ad0423514c39",
+      "mode": "100644"
+    },
+    "supabase/migrations/20260927140200_assignment_room_item_icon_rpcs.sql": {
+      "blob": "85b46d617630950d23f858cca146baa8b5204761",
+      "mode": "100644"
+    },
+    "supabase/migrations/20260927210000_item_icon_key_column.sql": {
+      "blob": "efa1c99212a17f5b9eda6ff1ba6fc2d3b405dcf9",
+      "mode": "100644"
+    },
+    "supabase/migrations/20260927210100_item_icon_key_rpcs.sql": {
+      "blob": "5cea7364c49648349e8408e15078b139410060b9",
+      "mode": "100644"
+    },
+    "supabase/migrations/20260928100000_room_ids_reserved_as_client_ids.sql": {
+      "blob": "9f5f1ed80a5f36157a518893a85d9e5b0f4a8310",
+      "mode": "100644"
+    },
+    "supabase/migrations/20260928100100_decline_converts_share_to_guest.sql": {
+      "blob": "8b60f5e6b4749feced9a26e83774f628012d53cd",
+      "mode": "100644"
+    },
+    "supabase/migrations/20260928100200_dm_opt_outs_table.sql": {
+      "blob": "768af88d3eb7d577b2e0864f1936661a924f2268",
+      "mode": "100644"
+    },
+    "supabase/migrations/20260928100300_dm_decline_blocks_reinvite.sql": {
+      "blob": "4a42f2058137556e654a38d72b3da0dc4062a2ed",
+      "mode": "100644"
+    },
+    "supabase/migrations/20260928100500_expense_payload_hardening.sql": {
+      "blob": "3306df256b9990d042e3d94006dad5b98ca3fff8",
+      "mode": "100644"
+    },
+    "supabase/migrations/20260928100600_group_member_list_cap.sql": {
+      "blob": "f5a8518add37d9a43a0553c91fb137c35fbbc814",
+      "mode": "100644"
+    },
+    "supabase/migrations/20260928100700_onboarding_pix_field_caps.sql": {
+      "blob": "958669525fafb48c8c6b72d4283e97582944fbee",
+      "mode": "100644"
+    },
+    "supabase/migrations/20260928100800_onboarded_only_references.sql": {
+      "blob": "bb98a003f43e3f94b7f6c0f6d8a4b5364b65796a",
+      "mode": "100644"
+    },
+    "supabase/migrations/20260928100900_reserved_handles.sql": {
+      "blob": "ce93638953b6ae2ec90cf1cd57ff9519e11fcdb0",
+      "mode": "100644"
+    },
+    "supabase/migrations/20260928101000_reserved_handle_signup_retries.sql": {
+      "blob": "02682b34a64d149d1796acc40adf3892f0ac8b46",
+      "mode": "100644"
+    },
+    "supabase/migrations/20260928101100_private_member_broadcasts.sql": {
+      "blob": "b1c19033a7ad120308e1e00aae56e48a651030bd",
+      "mode": "100644"
+    },
+    "supabase/migrations/20260928110000_account_erasure_columns.sql": {
+      "blob": "628f705e43c4626400ddde91c9e77757b75f90f6",
+      "mode": "100644"
+    },
+    "supabase/migrations/20260928110010_validate_chat_erasure.sql": {
+      "blob": "f14165cce5242860bada1256a6b4c61810ba75fb",
+      "mode": "100644"
+    },
+    "supabase/migrations/20260928110020_chat_erasure_reads.sql": {
+      "blob": "3b554c18d17e4069a0cec63511c7199c1ba6b4fd",
+      "mode": "100644"
+    },
+    "supabase/migrations/20260928110030_erase_chat_message.sql": {
+      "blob": "ced1e2f3bc310acc3456df9bb2df435d392642cd",
+      "mode": "100644"
+    },
+    "supabase/migrations/20260928110100_deleted_account_guards.sql": {
+      "blob": "7179d59c6ae8ea66b752b96ee153d95d146f0e3e",
+      "mode": "100644"
+    },
+    "supabase/migrations/20260928110110_room_identity_erasure.sql": {
+      "blob": "19c978e74361e53789917a7bf6f78f2e4531177f",
+      "mode": "100644"
+    },
+    "supabase/migrations/20260928120000_content_reports_table.sql": {
+      "blob": "2e0adebb1a68d0226b17725e745253b7999aa6f3",
+      "mode": "100644"
+    },
+    "supabase/migrations/20260928120100_report_content_rpc.sql": {
+      "blob": "8e6cfe12521ed9f1343cfbb2055ef06f994dca7e",
+      "mode": "100644"
+    },
+    "supabase/migrations/20260928120200_report_delivery_and_resolution.sql": {
+      "blob": "66a59e315d476952b3cac7cd0356e74c559ae5c5",
+      "mode": "100644"
+    },
+    "supabase/migrations/20260928130000_user_blocks.sql": {
+      "blob": "911b170acf92e6cba13b9d1cec23a8c433fa8001",
+      "mode": "100644"
+    },
+    "supabase/migrations/20260928130100_blocked_contact_rpcs.sql": {
+      "blob": "272f6166a3e6003412c87470266ba4d11fd4b86f",
+      "mode": "100644"
+    },
+    "supabase/migrations/20260928130150_blocked_join_paths.sql": {
+      "blob": "f883fe551b02386c3c7db40954bc7e2dee2e3919",
+      "mode": "100644"
+    },
+    "supabase/migrations/20260928130200_blocked_expense_participants.sql": {
+      "blob": "10147c23fb259b4c941e4a95fb4b5d39a7565333",
+      "mode": "100644"
+    },
+    "supabase/migrations/20260928130300_blocked_assignment_rooms.sql": {
+      "blob": "eea3a869e6ea5d217c312322bf10711d32d9cacc",
+      "mode": "100644"
+    },
+    "supabase/migrations/20260928130350_blocked_room_lifecycle.sql": {
+      "blob": "3f6a8da0c232e9863e4ffd06996770bce3729cbf",
+      "mode": "100644"
+    },
+    "supabase/migrations/20260928130360_blocked_group_room_finalize.sql": {
+      "blob": "025cd96747978abb4801e15a292915251165b3e1",
+      "mode": "100644"
+    },
+    "supabase/migrations/20260928130400_blocked_chat_reads.sql": {
+      "blob": "16a478936367ae0d0541ecf000fe8bc8dc9af911",
+      "mode": "100644"
+    },
+    "supabase/migrations/20260928140000_delete_account_rpc.sql": {
+      "blob": "bc93e8e930a2ccd0b45f7ab5f30ec030d65c241b",
+      "mode": "100644"
+    },
+    "supabase/migrations/20260930120000_shared_spending_read.sql": {
+      "blob": "219c1145f38a2e5be366ba48c1245abfce837827",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261001100100_former_member_departures.sql": {
+      "blob": "7cb2a9793b0c325922e3125e4a75e5c00e1cc8b6",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261001100110_backfill_departures.sql": {
+      "blob": "910cd3b7de96833369c9fb951cee9b566f62e242",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261001100200_delete_race_guards.sql": {
+      "blob": "7edf9b71eee8a391f57f7599ab41f092bbc26295",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261001100300_block_side_doors.sql": {
+      "blob": "8493d5761144afa34b517200a2407e361b57bb54",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261001100400_revoke_removed_member_credentials.sql": {
+      "blob": "fb9144c4cec3e941f0f6af9cee02bf9068048bbe",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261001100500_abuse_rate_limits.sql": {
+      "blob": "45fe83ae4dc3239c5afa1c00ae0d0fb6f69efcb8",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261001100600_purge_erased_realtime.sql": {
+      "blob": "5c2cb28b3e04a99e42be488f3dc52307abda19e1",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261001100800_push_subscription_caps.sql": {
+      "blob": "c6c5be0fc1b1f2badcbc6bd061e9f25fa9e63386",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261001100805_drop_oversized_push_subscriptions.sql": {
+      "blob": "6729ea3802dc295269991c5f8cc2ac5b9ffe6e75",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261001100810_validate_push_subscription_size.sql": {
+      "blob": "e6a5f355bade5b54bce645cfa0885f84009412a4",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261001100900_ai_request_budget.sql": {
+      "blob": "b21b649710df7839710287ca302e1a2b4025f4e4",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261002100000_dm_assignment_rooms.sql": {
+      "blob": "197672005a4aed3e8cd7381ea76ec56c6221660d",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261003090000_apple_sign_in_credentials.sql": {
+      "blob": "40ff1b40220fc7a5a220cc4a8ad52f17dcbd7300",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261003100000_deleted_expense_participants.sql": {
+      "blob": "243e8e897ee59fc0b604380ef4cc5c393b0a940a",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261003100200_list_my_open_assignment_rooms.sql": {
+      "blob": "f2546eaf9652c02281b34dd7dc64aa7775895d9b",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261205031500_key_directory_storage.sql": {
+      "blob": "2547ce8755f96f4a705c98450e26e148533457e9",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261205031600_group_key_prerequisites.sql": {
+      "blob": "7f27abac58413c23c344224c86faa3866ef6f5fe",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261205031700_invite_profile_preview_columns.sql": {
+      "blob": "0801f0db4eaa7074e3b867bd9e176f01d146afec",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261205031800_invite_keyring_storage.sql": {
+      "blob": "219c39dc9d69bc38600aa25874519886900eb370",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261205031900_signed_ledger_storage.sql": {
+      "blob": "6b6c493909f75b27ece5914340ba760bcfbce553",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261205032000_ledger_attachment_columns.sql": {
+      "blob": "1c1001111b91012893abd849695cd70b8b07ce7c",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261205032100_validate_ledger_attachments.sql": {
+      "blob": "6edb8c411fe8116aaf5ef5fb2479b3621328a252",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261205032200_chat_ciphertext_columns.sql": {
+      "blob": "03d9af41c4b204c8c4bf38cf11180d8ba440b416",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261205032300_validate_chat_key_columns.sql": {
+      "blob": "da76a41545f3a8b2297695b428633ac13d97ed2c",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261205032400_keyring_user_broadcast.sql": {
+      "blob": "cee641d5ee96e0402d116be07828a3becff9be37",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261205032500_account_key_registration.sql": {
+      "blob": "32b47e54765cd9f23b69292bdd4dc0b73d487c3c",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261205032600_account_device_lifecycle.sql": {
+      "blob": "eeec87241c757797fc33970ee0cced08d1a9e4b2",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261205032700_historical_author_directory.sql": {
+      "blob": "b8a0ee6ab8e7f298900deab57a597005fe709d39",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261205032800_epoch_wrap_primitives.sql": {
+      "blob": "a3f6bc9c0e6b97cae7f1c2437a759ca1335ceab2",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261205032900_group_epoch_rotation.sql": {
+      "blob": "be13f2f53b003c8b6a3de3e7cd79e3c8295c32f2",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261205033000_group_keyring_reads.sql": {
+      "blob": "21b4cfffb88cb5a25fc36a0510db7fbfe8097870",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261205033100_keyring_reshare_actions.sql": {
+      "blob": "e759acefe010ba37602b709079c05da6021a61cb",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261205033200_device_approval_requests.sql": {
+      "blob": "0d3c5b74398392d9864698344e996288dd2ba424",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261205033300_device_approval_delivery.sql": {
+      "blob": "d3d8978ae197d7d8ade31ae26bfd39ea224eb714",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261205033400_account_key_backups.sql": {
+      "blob": "529e1387d28bca362257ad6d913a0ff11a981be3",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261205033500_ledger_membership_trigger.sql": {
+      "blob": "9ee8542e9e508b61e017bedfa3c917e643b100a4",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261205033600_structural_ledger_event_emitter.sql": {
+      "blob": "32c66c9c7a7fad69f225851dab3ad9309552d613",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261205033700_ledger_expense_append.sql": {
+      "blob": "07ba476f46eee20c881596556ff9ec9fdf6ef5d3",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261205033800_ledger_settlement_append.sql": {
+      "blob": "4336e6e47e0f3b8fdfa757bb5f634055f5c354c0",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261205033900_ledger_fact_reads.sql": {
+      "blob": "ec40b18d9d0264bb6661c63b8d043e62433ec938",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261205034000_ledger_claim_storage.sql": {
+      "blob": "bd5fc20ec2865eeb92429db063efaa007093f309",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261205034100_ledger_claim_actions.sql": {
+      "blob": "4b27eac771ef56d4d2b84a3dfc3c1656328a3632",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261205034300_ledger_context_reads.sql": {
+      "blob": "74ef78f257de9d392f7bd259e8e38a48f734faa0",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261205034400_pix_vault_storage.sql": {
+      "blob": "078dccbd8430a4c6b436961726d4dae4c3ade6c5",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261205034500_pix_vault_actions.sql": {
+      "blob": "d3f0d1cd3d8b298b958609dabfe9b1fbeabeb0fa",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261205034600_membership_invitation_additions.sql": {
+      "blob": "451a5112f9bccc9c3a7b84866af69fbce2c340ff",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261205034700_membership_invite_link_additions.sql": {
+      "blob": "3799a7639060d54e317e56a3d2a71c7232859dcf",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261205034800_validate_invite_link_keyrings.sql": {
+      "blob": "2f327585804b42a219a473b3e778b65ee6bab6bf",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261205034900_credential_envelope_prerequisites.sql": {
+      "blob": "7fa57a9cc92bf4da208a5c9836bbd7e2f329ad04",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261205035000_vendor_charge_ciphertext_storage.sql": {
+      "blob": "b6e83da38cdd79c0515b12c4fa5835235f805ba2",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261205035100_sealed_group_constructors.sql": {
+      "blob": "3dce2f9f301de35fd7b210718d14935a69e5da9c",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261205035200_sealed_room_storage.sql": {
+      "blob": "dab13d04d671198957b867f04475c68c8dc0e80b",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261205035300_sealed_room_creation.sql": {
+      "blob": "50b18cc4c19977c7fb9fe0e70026cb4b1ad83d49",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261205035400_sealed_room_entry.sql": {
+      "blob": "f1c454ba6ad5f85fff01365ede6d09813583bf3d",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261205035500_sealed_room_lifecycle.sql": {
+      "blob": "ebbeea618d4bd8b040525fe85ef66bce2a79bfcf",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261205035600_room_ledger_finalization.sql": {
+      "blob": "8edd9b14115d11bf7856fe8ae0fc251547ac47df",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261205035700_room_ledger_completion.sql": {
+      "blob": "160f08e3db4629c9149632a5faefd5802bc6941c",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261205035800_ledger_room_broadcast_switch.sql": {
+      "blob": "8459b235f53567f53356ac14d5c40ee42afc3aa8",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261205035900_membership_invitation_switch.sql": {
+      "blob": "6db892709c46203dbb6721b9de84419b8d6c235b",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261205040000_invite_deactivation_switch.sql": {
+      "blob": "222015ce0cdd5b27329412738508efef8f3d6ed7",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261205040100_membership_departure_actions.sql": {
+      "blob": "90475d0c2a17a509e1743cab39f8dade1e8f2452",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261205040200_membership_block_actions.sql": {
+      "blob": "67ff1dfcdbf440c014541978549f46c093ebe9d6",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261205040300_group_archive_nudge.sql": {
+      "blob": "8f1d6211122e1ebe1376b3e7c1ca8fe8f1596d86",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261205040400_group_profile_actions.sql": {
+      "blob": "cbb30c6887964177ad4e91af6e30b515cf106ab7",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261205040500_switch_pix_profile_wire.sql": {
+      "blob": "95e119e1b826bc8c7448e48d874f0c4a6e9cca02",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261205040600_open_sealed_chat_erasure_storage.sql": {
+      "blob": "59e820cade2e2d616636e4fc3ccf723e03c25558",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261205040700_sealed_chat_send.sql": {
+      "blob": "3f261311862e8cdaa574f2532c3c302eb9aebe08",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261205040800_signed_event_serializer_switch.sql": {
+      "blob": "8201358139de379a96c3437c44a61c9ced6ee399",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261205040900_sealed_conversation_reads.sql": {
+      "blob": "9c85120a3f24b5af7595c5c81edac2157a64b763",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261205041000_bound_moderation_reports.sql": {
+      "blob": "5ca076ebe7b8adf6246ba84b7fcfab0929da4126",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261205041100_sealed_account_erasure.sql": {
+      "blob": "4ed5333036545aec39cd48e2a7c79027a1a9573a",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261205041200_sealed_vendor_actions.sql": {
+      "blob": "82b27972cdc490f204b40c5177700e9ef40fe542",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261205041300_ambient_bot_cleanup.sql": {
+      "blob": "9359c1a94dd3c9067c4095862bbe49996a35ae85",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261205041400_retire_clear_onboarding.sql": {
+      "blob": "6605e2e2a6857e53b50908a044ca0c36bad1c630",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261205041500_retire_clear_room_entry.sql": {
+      "blob": "f112e298a9b6830b2bbb325ce442d6be17dde778",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261205041600_retire_clear_room_finalization.sql": {
+      "blob": "8b84aa8209f998bced21a83266fa4f395c3f469b",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261205041700_retire_clear_room_guest_claim.sql": {
+      "blob": "dc08ad6634581442d7065fca1eb4f58b42600d42",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261205041800_retire_clear_room_creation.sql": {
+      "blob": "444a68cabca3054c21feaba7bd7f4b8e27aa5cf2",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261205041900_retire_clear_room_completion.sql": {
+      "blob": "01692c97797e3e60f4f95328b7123667e4504534",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261205042000_retire_clear_overviews.sql": {
+      "blob": "d103efa0af634a15b68f7b5e83b10e3a13ea6386",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261205042100_retire_clear_activity_conversation.sql": {
+      "blob": "6694698369b391902e4b61164fcb9147bcd4bcac",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261205042200_retire_clear_payment_calls.sql": {
+      "blob": "5ecd96f007d61606dde404468a474107b6bceda2",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261205042300_retire_clear_guest_calls.sql": {
+      "blob": "2a3f451be75caf9281438e1596fb057ceea65874",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261205042400_retire_clear_expense_writers.sql": {
+      "blob": "069214d8ffaa262b4380169aa5ea3652e9bf7be1",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261205042500_retire_clear_expense_readers.sql": {
+      "blob": "9c70e3830225a3913343a67adc1f6c1d811355f4",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261205042600_retire_clear_expense_helpers.sql": {
+      "blob": "ac08b8cf867030ec2bf3d4dd3c1eea0dee175947",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261205042700_retire_keyless_group_calls.sql": {
+      "blob": "b88fe11068461bee2a941560dbed4add2156ffba",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261205042800_stage_group_epoch_foreign_key.sql": {
+      "blob": "bfba18d93d64f3b297ad773ddb02f634f61976c7",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261205042900_require_active_sealed_invite_preview.sql": {
+      "blob": "ac2ad5ec060b27680e293f3cd59003cbeadd2a11",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261205043000_retire_clear_chat_storage.sql": {
+      "blob": "3a023d1c70a68eb421dafce1ca6334227fdef482",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261205043100_require_sealed_chat_tuple.sql": {
+      "blob": "68dcf9ed47186f668c5f5a2067ab13194122b29b",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261205043200_validate_sealed_chat_tuple.sql": {
+      "blob": "c0e91ead652ba6788fdc7dfe4ea9cc873dad1a7b",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261205043300_retire_clear_room_columns.sql": {
+      "blob": "243edaa8805deee257e5059ca9c514bf5c7f8fe0",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261205043400_retire_clear_money_columns.sql": {
+      "blob": "91d5ba5afceb5fbf92d6d8e3297cd0d4f0d35680",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261205043500_retire_clear_vendor_charges.sql": {
+      "blob": "9be04476015eacb987cab6812496b0e72fa46ca4",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261205043600_require_vendor_sealed_tuple.sql": {
+      "blob": "17b324ace1d7f1ac304ebfe924fbce5f1a816001",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261205043700_require_versioned_server_secrets.sql": {
+      "blob": "834b7317c2b9ee9d043fc4de7ccb94e145282fb3",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261205043800_validate_server_secret_storage.sql": {
+      "blob": "d2ef9573e0812c9b920e887dcf630fae5713d5e2",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261205043900_require_group_epoch_boundary.sql": {
+      "blob": "71b4c454ddb1f0bff61796117a3ead5e0c730a24",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261205044000_require_group_profile_presence.sql": {
+      "blob": "45a46483f7ec739bcf0a6ab2068fe8373b0c225f",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261205044100_validate_sealed_profile_storage.sql": {
+      "blob": "8dcbf30fa01ec3c23c86c5baaabdab47c598fd18",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261205044200_retire_clear_group_profiles.sql": {
+      "blob": "16c297d5cd64ca2f3d9e35bc968fbd401cfae7fe",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261205044300_remove_group_avatar_bucket.sql": {
+      "blob": "7c86c51bd64952299f82393e259eca14ec44590b",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261205044400_remove_unused_enum_types.sql": {
+      "blob": "60f38f7d49bf50a295bd8b30ce0411a21b718659",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261205044500_assignment_room_topic_canonical_form.sql": {
+      "blob": "3e1d73d0b380fed1e763447a084ee7b1a73c7d09",
+      "mode": "100644"
+    }
+  },
+  "new": {
+    "supabase/migrations/20261231000000_baseline_platform_prerequisites.sql": {
+      "blob": "1c7fa0ae5aaa64dc5183dca0184362efca439b84",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261231000010_baseline_application.sql": {
+      "blob": "aadd9a50e85162a85495902873a41427490b1f1f",
+      "mode": "100644"
+    },
+    "supabase/migrations/20261231000020_baseline_platform_hooks.sql": {
+      "blob": "5a772df00d7b7d4f40d66eb10ce967da240c879a",
       "mode": "100644"
     }
   }
