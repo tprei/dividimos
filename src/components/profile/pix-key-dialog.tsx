@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { haptics } from "@/hooks/use-haptics";
+import { discardChoice, useConfirmation } from "@/hooks/use-confirmation";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -98,8 +99,9 @@ export function PixKeyDialog({ open, onOpenChange, me, onSaved }: PixKeyDialogPr
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [open, pixInput]);
-  const changeOpen = (next: boolean) => {
-    if (!next && (isSaving || (pixInput && !window.confirm("Descartar a chave não salva?")))) return;
+  const { confirm, confirmation } = useConfirmation();
+  const changeOpen = async (next: boolean) => {
+    if (!next && (isSaving || (pixInput && !(await confirm(discardChoice("Descartar a chave não salva?")))))) return;
     onOpenChange(next);
   };
   const handleSave = async () => {
@@ -123,7 +125,8 @@ export function PixKeyDialog({ open, onOpenChange, me, onSaved }: PixKeyDialogPr
   };
 
   return (
-    <Dialog open={open} onOpenChange={changeOpen}>
+    <Dialog open={open} onOpenChange={(next) => void changeOpen(next)}>
+      {confirmation}
       <DialogContent>
         <DialogHeader className="shrink-0">
           <DialogTitle className="text-lg font-bold">Chave Pix</DialogTitle>

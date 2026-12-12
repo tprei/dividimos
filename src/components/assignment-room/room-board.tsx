@@ -10,6 +10,7 @@ import { RoomItemRow } from "@/components/assignment-room/room-item-row";
 import { RoomItemSplit } from "@/components/assignment-room/room-item-split";
 import { RoomParticipantAvatar } from "@/components/assignment-room/room-participant-avatar";
 import { RoomShare } from "@/components/assignment-room/room-share";
+import { discardChoice, useConfirmation } from "@/hooks/use-confirmation";
 import { Money } from "@/components/shared/money";
 import { ScreenHeader } from "@/components/shared/screen-header";
 import { displayNames } from "@/lib/people";
@@ -89,6 +90,7 @@ export function RoomBoard({
   onCancel,
   onCreateBill,
 }: RoomBoardProps) {
+  const { confirm, confirmation } = useConfirmation();
 
   const projection = projectAssignmentRoomMoney(view.room);
   const roomMoney = projection?.ok ? projection.value : null;
@@ -211,7 +213,7 @@ export function RoomBoard({
   function toggleDetails(itemId: string, participantId: string | null = null) {
     haptics.selectionChanged();
     if (expandedItemIds.has(itemId)) {
-      leaveBoard(() => closeItemEditor(itemId), itemId);
+      void leaveBoard(() => closeItemEditor(itemId), itemId);
       return;
     }
     setFocusedPeople((current) => ({ ...current, [itemId]: participantId }));
@@ -245,13 +247,13 @@ export function RoomBoard({
     return availableHeadingRef.current;
   }
 
-  function leaveBoard(action: (() => void) | undefined, itemId?: string) {
+  async function leaveBoard(action: (() => void) | undefined, itemId?: string) {
     const busy = itemId
       ? savingItemIds.has(itemId) || pendingItemIds.includes(itemId)
       : savingItemIds.size > 0 || pendingItemIds.length > 0;
     if (busy) return;
     const dirty = itemId ? dirtyItemIds.has(itemId) : dirtyItemIds.size > 0;
-    if (dirty && !window.confirm("Descartar as divisões não salvas?")) return;
+    if (dirty && !(await confirm(discardChoice("Descartar as divisões não salvas?")))) return;
     action?.();
   }
 
@@ -261,7 +263,7 @@ export function RoomBoard({
         title={view.role === "host" ? view.room.title : "O que você consumiu?"}
         subtitle={view.role === "host" ? `Sala ${view.room.status === "open" ? "aberta" : "fechada"} · ${activeParticipants.length} na sala` : `${view.room.title} · ${activeParticipants.length} na sala`}
         back={view.role === "host"}
-        onBack={onBack ? () => leaveBoard(onBack) : undefined}
+        onBack={onBack ? () => void leaveBoard(onBack) : undefined}
         action={
           inviteVisible ? (
             <div className="flex items-center">
@@ -530,7 +532,7 @@ export function RoomBoard({
         )}
       </main>
       {view.role === "host" && dirtyItemIds.size === 0 && savingItemIds.size === 0 && (view.room.status === "open" || view.room.status === "closed") && (
-        <RoomHostControls unownedLineCount={roomMoney?.unownedLineCount ?? availableRows.length} complete={Boolean(roomMoney) && roomComplete} closed={view.room.status === "closed"} disabled={hostControlsDisabled} closePending={closePending} onReturnToReview={onReview ? () => leaveBoard(onReview) : undefined} onClose={() => leaveBoard(onClose)} />
+        <RoomHostControls unownedLineCount={roomMoney?.unownedLineCount ?? availableRows.length} complete={Boolean(roomMoney) && roomComplete} closed={view.room.status === "closed"} disabled={hostControlsDisabled} closePending={closePending} onReturnToReview={onReview ? () => void leaveBoard(onReview) : undefined} onClose={() => void leaveBoard(onClose)} />
       )}
       {view.role === "participant" && !accessRemoved && (view.room.status === "open" || view.room.status === "closed") && (
         <footer className="sticky bottom-0 z-10 border-t bg-background/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur">
@@ -543,6 +545,7 @@ export function RoomBoard({
           </div>
         </footer>
       )}
+      {confirmation}
     </div>
   );
 }

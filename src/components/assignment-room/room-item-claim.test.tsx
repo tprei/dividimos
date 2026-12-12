@@ -313,18 +313,16 @@ describe("RoomItemClaim", () => {
 
   it("keeps an unconfirmed choice when dismissal is declined", async () => {
     const user = userEvent.setup();
-    const confirm = vi.fn(() => false);
-    vi.stubGlobal("confirm", confirm);
     const onSubmit = vi.fn(async () => true);
     render(<Harness submit={onSubmit} />);
     await user.click(screen.getByRole("button", { name: "Metade" }));
     await user.keyboard("{Escape}");
+    await user.click(await screen.findByRole("button", { name: "Continuar editando" }));
     expect(screen.getByRole("button", { name: "Metade" })).toHaveAttribute("aria-pressed", "true");
     expect(onSubmit).not.toHaveBeenCalled();
-    confirm.mockReturnValue(true);
     await user.keyboard("{Escape}");
+    await user.click(await screen.findByRole("button", { name: "Descartar" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(onSubmit).not.toHaveBeenCalled();
-    vi.unstubAllGlobals();
   });
 });

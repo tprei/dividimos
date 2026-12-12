@@ -355,8 +355,11 @@ test.describe("Assignment room multi-client acceptance", () => {
           "true",
         );
         await petiscoDialog.getByRole("button", { name: "2", exact: true }).click();
-        guestBPage.once("dialog", (dialog) => dialog.accept());
         await guestBPage.keyboard.press("Escape");
+        await guestBPage
+          .getByRole("alertdialog", { name: "Descartar esta escolha não salva?" })
+          .getByRole("button", { name: "Descartar", exact: true })
+          .click();
         await expect(petiscoDialog).toBeHidden();
         const reopenPetisco = itemCard(guestBPage, "Minha parte", "Petisco").getByRole(
           "button",

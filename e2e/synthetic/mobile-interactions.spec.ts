@@ -50,12 +50,11 @@ test.describe("Mobile interactions", () => {
 
     // Dismissing over the thread must not activate anything underneath, and a
     // typed amount is only dropped after the discard confirmation.
-    const discard = page.waitForEvent("dialog").then((dialog) => {
-      expect(dialog.message()).toBe("Descartar este pagamento?");
-      return dialog.accept();
-    });
     await page.locator('[data-slot="dialog-overlay"]').click({ position: { x: 5, y: 5 } });
-    await discard;
+    await page
+      .getByRole("alertdialog", { name: "Descartar este pagamento?" })
+      .getByRole("button", { name: "Descartar", exact: true })
+      .click();
     await expect(form).toBeHidden();
 
     expect(await seed.settlementIds(group.id)).toEqual([]);

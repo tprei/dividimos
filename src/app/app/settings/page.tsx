@@ -22,6 +22,7 @@ import { useWebPushPreview } from "@/hooks/use-web-push-preview";
 import { pushFailureMessage, type PushFailure } from "@/lib/push/failures";
 import { useMe } from "@/hooks/use-me";
 import { useSignOut } from "@/hooks/use-sign-out";
+import { SIGN_OUT_CHOICE, useConfirmation } from "@/hooks/use-confirmation";
 import { useConfirmationPreferences } from "@/hooks/use-confirmation-preferences";
 import { isScanDraftChoice } from "@/lib/confirmation-preferences";
 import { useAiConsent } from "@/hooks/use-ai-consent";
@@ -244,9 +245,10 @@ function SettingsPageContent() {
 
   const { granted: aiConsentGranted, revoke: revokeAiConsent } = useAiConsent();
   const [revokeAnchor, setRevokeAnchor] = useState<HTMLElement | null>(null);
+  const { confirm, confirmation } = useConfirmation();
 
   const handleSignOut = async () => {
-    if (!signOutError && !window.confirm("Sair da conta?")) return;
+    if (!signOutError && !(await confirm(SIGN_OUT_CHOICE))) return;
     const result = await signOut();
     if (result.ok) router.replace("/auth");
   };
@@ -441,6 +443,7 @@ function SettingsPageContent() {
           <LogOut className="h-4 w-4" />
           {signOutPending ? "Saindo..." : "Sair da conta"}
         </Button>
+        {confirmation}
       </motion.div>
 
       <DeleteAccountDialog

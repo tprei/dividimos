@@ -15,6 +15,7 @@ import { cn } from "@/lib/utils";
 import { useAiExpenseParse, type MemberContext } from "@/hooks/use-ai-expense-parse";
 import type { ChatExpenseResult } from "@/lib/chat-expense-parser";
 import { haptics } from "@/hooks/use-haptics";
+import { discardChoice, useConfirmation } from "@/hooks/use-confirmation";
 import { AiConsentDialog } from "@/components/ai/ai-consent-dialog";
 import { useAiConsentGate } from "@/hooks/use-ai-consent-gate";
 import { popIn } from "@/lib/animations";
@@ -50,6 +51,7 @@ export function ChatAiInput(props: ChatAiInputProps) {
   const { parse, isParsing, result, error, reset } = useAiExpenseParse();
   const { requestConsent, dialogProps } = useAiConsentGate();
   const { messageIdFor, draftEdited, draftSent } = useDraftMessageId(groupId);
+  const { confirm, confirmation } = useConfirmation();
 
   const isAiMode = mode === "ai";
   const declineToNormal = useCallback(() => {
@@ -63,9 +65,9 @@ export function ChatAiInput(props: ChatAiInputProps) {
   const isConfirming = confirmStatus === "confirming";
   const isPending = isConfirming || pendingDraft !== null;
 
-  const handleSparkleToggle = useCallback(() => {
+  const handleSparkleToggle = useCallback(async () => {
     if (isPending) return;
-    if (hasDraft && !window.confirm("Descartar esta conta?")) return;
+    if (hasDraft && !(await confirm(discardChoice("Descartar esta conta?")))) return;
     if (hasDraft || isParsing) {
       reset();
       setText("");
@@ -86,7 +88,7 @@ export function ChatAiInput(props: ChatAiInputProps) {
     }
     setMode("normal");
     setTimeout(() => inputRef.current?.focus(), 50);
-  }, [hasDraft, isParsing, isPending, reset, isAiMode, requestConsent, declineToNormal]);
+  }, [hasDraft, isParsing, isPending, reset, isAiMode, requestConsent, declineToNormal, confirm]);
 
   // Synchronous so a double submit cannot start two sends before React
   // re-renders with the pending state.
@@ -149,6 +151,13 @@ export function ChatAiInput(props: ChatAiInputProps) {
     }
   }, [text, isAiMode, parse, members, onSend, groupId, requestConsent, declineToNormal, messageIdFor, draftSent]);
 
+  const leaveAiMode = useCallback(async () => {
+    if (hasDraft && !(await confirm(discardChoice("Descartar esta conta?")))) return;
+    setMode("normal");
+    reset();
+    setText("");
+  }, [confirm, hasDraft, reset]);
+
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLInputElement>) => {
       if (e.key === "Enter" && !e.shiftKey && !isImeComposing(e)) {
@@ -156,13 +165,10 @@ export function ChatAiInput(props: ChatAiInputProps) {
         handleSubmit();
       }
       if (e.key === "Escape" && isAiMode && !isPending) {
-        if (hasDraft && !window.confirm("Descartar esta conta?")) return;
-        setMode("normal");
-        reset();
-        setText("");
+        void leaveAiMode();
       }
     },
-    [handleSubmit, isAiMode, isPending, hasDraft, reset],
+    [handleSubmit, isAiMode, isPending, leaveAiMode],
   );
 
   const handleConfirm = useCallback(
@@ -230,8 +236,8 @@ export function ChatAiInput(props: ChatAiInputProps) {
             <ChatDraftCard
               result={draftView}
               onConfirm={handleConfirm}
-              onDiscard={() => {
-                if (!window.confirm("Descartar esta conta?")) return;
+              onDiscard={async () => {
+                if (!(await confirm(discardChoice("Descartar esta conta?")))) return;
                 reset();
                 setMode("normal");
               }}
@@ -268,7 +274,7 @@ export function ChatAiInput(props: ChatAiInputProps) {
 
       <ComposerField active={isAiMode}>
         <IconButton
-          onClick={handleSparkleToggle}
+          onClick={() => void handleSparkleToggle()}
           disabled={disabled}
           data-testid="sparkle-toggle"
           title={isAiMode ? "Modo IA ativo — pressione Esc para sair" : "Ativar IA para registrar conta"}
@@ -318,6 +324,7 @@ export function ChatAiInput(props: ChatAiInputProps) {
         />
       </ComposerField>
       <AiConsentDialog {...dialogProps} />
+      {confirmation}
     </ComposerDock>
   );
 }

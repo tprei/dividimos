@@ -22,6 +22,7 @@ import {
   DialogContent,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { discardChoice, useConfirmation } from "@/hooks/use-confirmation";
 import { formatBRL } from "@/lib/currency";
 import { haptics } from "@/hooks/use-haptics";
 import { AnimatedCheckmark } from "@/components/shared/animated-checkmark";
@@ -110,6 +111,7 @@ export function PixQrModal({
   onMarkPaid,
   onSettlementComplete,
 }: PixQrModalProps) {
+  const { confirm, confirmation } = useConfirmation();
   const timerRef = useRef<TimerId | undefined>(undefined);
   const autoCloseRef = useRef<TimerId | undefined>(undefined);
   const abortRef = useRef<AbortController | undefined>(undefined);
@@ -364,6 +366,10 @@ export function PixQrModal({
     }
   };
 
+  const closeWithChoice = async () => {
+    if (counterpartySettled || paymentCents === maxCents || (await confirm(discardChoice("Descartar este pagamento?")))) onClose();
+  };
+
   let settleNotice = "Registrar não move dinheiro, só marca o pagamento no app.";
   if (copiaECola && mode === "pay") {
     settleNotice = "Pague no app do seu banco e retorne aqui para confirmar.";
@@ -375,11 +381,12 @@ export function PixQrModal({
     <Dialog
       open={open}
       onOpenChange={(isOpen) => {
-        if (!isOpen && (counterpartySettled || paymentCents === maxCents || window.confirm("Descartar este pagamento?"))) onClose();
+        if (!isOpen) void closeWithChoice();
       }}
       dismissable={!isSettling && !showSuccess && !counterpartySettled}
       modal
     >
+      {confirmation}
       <DialogContent
         showCloseButton={!isSettling && !showSuccess && !counterpartySettled}
         initialFocus={false}

@@ -85,14 +85,11 @@ test.describe("DM bill form closes", () => {
     const sheet = await openBillForm(page, peer, hasTouch);
     await titleField(sheet).fill("Jantar");
 
-    const prompts: string[] = [];
-    page.once("dialog", (dialog) => {
-      prompts.push(dialog.message());
-      void dialog.accept();
-    });
     await press(cancelButton(sheet), hasTouch);
 
-    expect(prompts).toEqual([DISCARD_QUESTION]);
+    const choice = page.getByRole("alertdialog", { name: DISCARD_QUESTION });
+    await expect(choice).toBeVisible();
+    await choice.getByRole("button", { name: "Descartar", exact: true }).click();
     await expect(sheet).toBeHidden();
   });
 
@@ -107,25 +104,18 @@ test.describe("DM bill form closes", () => {
     const sheet = await openBillForm(page, peer, hasTouch);
     await titleField(sheet).fill("Jantar");
 
-    const declined: string[] = [];
-    page.once("dialog", (dialog) => {
-      declined.push(dialog.message());
-      void dialog.dismiss();
-    });
     await press(cancelButton(sheet), hasTouch);
+    const choice = page.getByRole("alertdialog", { name: DISCARD_QUESTION });
+    await expect(choice).toBeVisible();
+    await choice.getByRole("button", { name: "Continuar editando", exact: true }).click();
+    await expect(choice).toBeHidden();
 
-    expect(declined).toEqual([DISCARD_QUESTION]);
     await expect(sheet).toBeVisible();
     await expect(titleField(sheet)).toHaveValue("Jantar");
 
-    const accepted: string[] = [];
-    page.once("dialog", (dialog) => {
-      accepted.push(dialog.message());
-      void dialog.accept();
-    });
     await press(cancelButton(sheet), hasTouch);
-
-    expect(accepted).toEqual([DISCARD_QUESTION]);
+    await expect(choice).toBeVisible();
+    await choice.getByRole("button", { name: "Descartar", exact: true }).click();
     await expect(sheet).toBeHidden();
   });
 

@@ -9,6 +9,7 @@ import { expect, loginInContext, test } from "../fixtures";
 
 const SIGN_OUT_BUTTON = "Sair da conta";
 const SIGN_OUT_CONFIRM = "Sair da conta?";
+const SIGN_OUT_ACCEPT = "Sair";
 const KEYS_SECTION = "Chaves neste aparelho";
 const REMOVE_TRIGGER = "Remover chaves deste aparelho";
 const REMOVE_TITLE = "Remover chaves deste aparelho?";
@@ -36,17 +37,15 @@ async function openGroup(page: Page, groupId: string): Promise<void> {
   });
 }
 
-/** Signs out through the real Settings button and its native confirmation. */
+/** Signs out through the real Settings button and its in-app confirmation. */
 async function signOutFromSettings(page: Page): Promise<void> {
   await page.goto("/app/settings");
-  const messages: string[] = [];
-  page.once("dialog", (dialog) => {
-    messages.push(dialog.message());
-    void dialog.accept();
-  });
   await page.getByRole("button", { name: SIGN_OUT_BUTTON, exact: true }).click();
+  await page
+    .getByRole("alertdialog", { name: SIGN_OUT_CONFIRM })
+    .getByRole("button", { name: SIGN_OUT_ACCEPT, exact: true })
+    .click();
   await expect(page).toHaveURL(SIGNED_OUT_URL, { timeout: NAVIGATION_TIMEOUT });
-  expect(messages).toEqual([SIGN_OUT_CONFIRM]);
 }
 
 /** Opens the remove-local-keys dialog from the Settings security section and returns it. */

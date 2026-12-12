@@ -91,7 +91,7 @@ function DialogContent({
       <DialogPrimitive.Popup
         data-slot="dialog-content"
         className={cn(
-          "fixed z-50 flex min-h-0 w-full flex-col gap-3 overflow-y-auto overscroll-contain border-border bg-card text-sm shadow-lg outline-none motion-reduce:animate-none",
+          "fixed z-50 flex min-h-0 w-full flex-col gap-3 overflow-y-auto overscroll-contain border-border bg-card text-sm shadow-lg outline-none motion-reduce:animate-none motion-safe:transition-[scale] motion-safe:data-nested-dialog-open:scale-[0.96]",
           variant === "center"
             ? // Anchored to the visual viewport rather than the layout
               // viewport: with the keyboard open the two differ by half the

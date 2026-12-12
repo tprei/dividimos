@@ -5,6 +5,7 @@ import { ArrowRight, LoaderCircle } from "lucide-react";
 import { ScreenHeader } from "@/components/shared/screen-header";
 import { haptics } from "@/hooks/use-haptics";
 import { useBackHandler } from "@/hooks/use-back-handler";
+import { useConfirmation } from "@/hooks/use-confirmation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { RoomJoinIntro, RoomJoinSteps } from "./room-join-intro";
@@ -36,8 +37,9 @@ export function RoomJoin({
   const [displayName, setDisplayName] = useState("");
   const [localError, setLocalError] = useState<string | null>(null);
   const dirty = displayName.trim().length > 0;
-  const leave = () => {
-    if (pending || (dirty && !window.confirm("Sair sem entrar na sala?"))) return;
+  const { confirm, confirmation } = useConfirmation();
+  const leave = async () => {
+    if (pending || (dirty && !(await confirm({ title: "Sair sem entrar na sala?", confirmLabel: "Sair", cancelLabel: "Cancelar" })))) return;
     onBack?.();
   };
   useBackHandler(Boolean(onBack) && dirty, leave);
@@ -165,6 +167,7 @@ export function RoomJoin({
         </div>
         <RoomJoinSteps />
       </div>
+      {confirmation}
     </section>
   );
 }

@@ -9,6 +9,7 @@ import { Money } from "@/components/shared/money";
 import { UserAvatar } from "@/components/shared/user-avatar";
 import { GuestAvatar } from "@/components/shared/guest-avatar";
 import { haptics } from "@/hooks/use-haptics";
+import { discardChoice, useConfirmation } from "@/hooks/use-confirmation";
 import {
   claimTicksForFraction,
   ROOM_TICKS_PER_MILLIUNIT,
@@ -381,6 +382,7 @@ export function RoomItemSplit({
   onDirtyChange,
   onDismissError,
 }: RoomItemSplitProps): React.JSX.Element {
+  const { confirm, confirmation } = useConfirmation();
   const capacity = item.quantityMilliunits * ROOM_TICKS_PER_MILLIUNIT;
   const saved = claims.map(({ participantId, ticks }) => ({ participantId, ticks }));
   const [base, setBase] = useState({ revision: item.revision, shares: saved });
@@ -464,9 +466,9 @@ export function RoomItemSplit({
 
   if (stale && !dirty && !busy) refresh();
 
-  function close() {
+  async function close() {
     if (busy) return;
-    if (dirty && !window.confirm("Descartar as divisões não salvas?")) return;
+    if (dirty && !(await confirm(discardChoice("Descartar as divisões não salvas?")))) return;
     onDismissError();
     onClose();
   }
@@ -552,7 +554,7 @@ export function RoomItemSplit({
     }
   }
 
-  return (
+  const form = (
     <form
       ref={rootRef}
       aria-label={`Dividir ${item.description}`}
@@ -565,7 +567,7 @@ export function RoomItemSplit({
         if (event.key !== "Escape") return;
         event.preventDefault();
         event.stopPropagation();
-        close();
+        void close();
       }}
     >
       <fieldset
@@ -643,8 +645,15 @@ export function RoomItemSplit({
         busy={busy}
         canSave={canSave}
         releasing={dirty && liveDraft.every((share) => share.ticks === 0)}
-        onClose={close}
+        onClose={() => void close()}
       />
     </form>
+  );
+
+  return (
+    <>
+      {form}
+      {confirmation}
+    </>
   );
 }
