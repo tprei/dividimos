@@ -107,24 +107,13 @@ export function ConversationsListContent() {
   const hasFilters = query.trim().length > 0 || filter !== "all";
   const showFilteredEmpty = rows.length > 0 && visibleRows.length === 0 && hasFilters;
 
-  const meId = me?.id;
-  const chatGroupKey = useMemo(
-    () =>
-      rows
-        .filter((row) => row.viewerAccepted)
-        .map((row) => row.groupId)
-        .sort()
-        .join(","),
-    [rows],
-  );
-
   useEffect(() => {
-    if (!meId || chatGroupKey === "") return undefined;
-    const unsubscribes = chatGroupKey.split(",").map((groupId) => subscribeChat(groupId));
+    if (!me || rows.length === 0) return undefined;
+    const unsubscribes = rows.map((row) => subscribeChat(row.groupId));
     return () => {
       for (const unsubscribe of unsubscribes) unsubscribe();
     };
-  }, [meId, chatGroupKey]);
+  }, [me, rows]);
 
   return (
     <div className="mx-auto max-w-lg pb-6 md:max-w-2xl">

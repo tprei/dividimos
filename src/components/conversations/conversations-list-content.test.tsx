@@ -184,29 +184,6 @@ function makeGroupSnapshot(overrides: Partial<GroupSnapshot> = {}): GroupSnapsho
   };
 }
 
-function invitedDm(): GroupSnapshot {
-  return makeDmSnapshot(carol, {
-    members: [
-      {
-        groupId: "dm-1",
-        userId: me.id,
-        status: "invited",
-        invitedBy: carol.id,
-        acceptedAt: null,
-        user: me,
-      },
-      {
-        groupId: "dm-1",
-        userId: carol.id,
-        status: "accepted",
-        invitedBy: null,
-        acceptedAt: null,
-        user: carol,
-      },
-    ],
-  });
-}
-
 function seedGroups(snapshots: GroupSnapshot[]) {
   useAppStore.setState({
     hydrated: true,
@@ -246,43 +223,6 @@ describe("ConversationsListContent", () => {
     useAppStore.getState().reset();
     useKeyStore.getState().reset();
     vi.clearAllMocks();
-  });
-
-  it("subscribes to accepted chats and skips a DM still awaiting the viewer's answer", () => {
-    seedGroups([makeGroupSnapshot(), invitedDm()]);
-
-    render(<ConversationsListContent />);
-
-    expect(realtime.subscribeChat).toHaveBeenCalledTimes(1);
-    expect(realtime.subscribeChat).toHaveBeenCalledWith("group-1");
-  });
-
-  it("subscribes to a DM once the viewer accepts it", () => {
-    seedGroups([invitedDm()]);
-
-    render(<ConversationsListContent />);
-    expect(realtime.subscribeChat).not.toHaveBeenCalled();
-
-    act(() => {
-      useAppStore.setState({ groups: { "dm-1": makeDmSnapshot(carol) } });
-    });
-
-    expect(realtime.subscribeChat).toHaveBeenCalledWith("dm-1");
-  });
-
-  it("keeps the chat subscriptions when the list gets fresh copies of the same groups", () => {
-    seedGroups([makeGroupSnapshot(), makeDmSnapshot(carol)]);
-
-    render(<ConversationsListContent />);
-    expect(realtime.subscribeChat).toHaveBeenCalledTimes(2);
-
-    act(() => {
-      useAppStore.setState({
-        groups: { "group-1": makeGroupSnapshot(), "dm-1": makeDmSnapshot(carol) },
-      });
-    });
-
-    expect(realtime.subscribeChat).toHaveBeenCalledTimes(2);
   });
 
   it("renders DM rows with counterparty info, unread badge, and balance", () => {

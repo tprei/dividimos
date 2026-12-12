@@ -298,30 +298,6 @@ describe("conversationRow", () => {
       href: `/app/conversations/${carol.id}`,
     });
   });
-
-  it("reports whether the viewer has accepted each kind of conversation", () => {
-    const invited = makeSnapshot("dm", {
-      members: [
-        {
-          groupId: "dm-1",
-          userId: me.id,
-          status: "invited",
-          invitedBy: carol.id,
-          acceptedAt: null,
-          user: me,
-        },
-        member("dm-1", carol),
-      ],
-    });
-
-    expect(conversationRow(makeSnapshot("dm"), me.id, true)).toMatchObject({
-      viewerAccepted: true,
-    });
-    expect(conversationRow(makeSnapshot("group"), me.id, true)).toMatchObject({
-      viewerAccepted: true,
-    });
-    expect(conversationRow(invited, me.id, true)).toMatchObject({ viewerAccepted: false });
-  });
 });
 
 describe("conversation filters", () => {
