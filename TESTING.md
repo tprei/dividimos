@@ -228,6 +228,8 @@ test.describe("when the payment response is lost", () => {
 
 `e2e/bombadil/` runs [Bombadil](https://github.com/antithesishq/bombadil) 0.8.1 (pinned, Chrome only) against the app. Playwright seeds a user with a group, expenses, and a direct-message conversation, logs in, and launches Chromium with `--remote-debugging-port=9233`. `bombadil browser test-external` attaches to that browser and explores `/app` for the time limit under `e2e/bombadil/spec.ts`, restricted to the app origin.
 
+The explored context makes `window.open` return `null`, as a popup blocker does, and clicks on `target="_blank"` links are excluded, so Bombadil never opens or closes an external window.
+
 Run it against a running app:
 
 ```bash
