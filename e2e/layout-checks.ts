@@ -56,13 +56,28 @@ export function boxesOverlap(a: Rect, b: Rect): boolean {
   return area > OVERLAP_AREA_PX2;
 }
 
+export function normalizeRoute(path: string): string {
+  return path
+    .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, ":id")
+    .replace(/\/\d{3,}(?=\/|$)/g, "/:id");
+}
+
+export function normalizeElementName(name: string): string {
+  return name
+    .replace(/R\$\s*\d[\d.]*(?:,\d{2})?/g, "R$ :money")
+    .replace(/(?<=[\s(])[A-Z0-9]{3,6}(?=[\s).,"]|$)/g, ":token");
+}
+
+export function keyFor(violation: Pick<LayoutViolation, "rule" | "path" | "element">): string {
+  return `${violation.rule}|${normalizeRoute(violation.path)}|${normalizeElementName(violation.element)}`;
+}
+
 export function dedupeViolations(violations: readonly LayoutViolation[]): LayoutViolation[] {
   const seen = new Set<string>();
   const unique: LayoutViolation[] = [];
   for (const violation of violations) {
-    const key = `${violation.rule}|${violation.path}|${violation.element}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
+    if (seen.has(keyFor(violation))) continue;
+    seen.add(keyFor(violation));
     unique.push(violation);
   }
   return unique;
@@ -92,9 +107,20 @@ export function scanLayoutInPage(): RawLayoutHit[] {
     return label === "" ? role : `${role} "${label}"`;
   };
 
+  // Screen-reader-only hooks (1x1 clips, the sr-only clip/clip-path pattern, aria-hidden trees) are not real targets.
+  const visuallyHidden = (el: Element): boolean => {
+    if (el.closest("[aria-hidden='true']")) return true;
+    const style = getComputedStyle(el);
+    if (style.clip.replace(/\s/g, "").startsWith("rect(0,0,0,0")) return true;
+    if (style.clipPath.includes("inset(50")) return true;
+    const rect = el.getBoundingClientRect();
+    return rect.width <= 2 && rect.height <= 2;
+  };
+
   const visible = (el: Element): boolean => {
     const style = getComputedStyle(el);
     if (style.display === "none" || style.visibility === "hidden" || style.opacity === "0") return false;
+    if (visuallyHidden(el)) return false;
     const rect = el.getBoundingClientRect();
     return rect.width > 0 || rect.height > 0;
   };
@@ -111,6 +137,7 @@ export function scanLayoutInPage(): RawLayoutHit[] {
   };
 
   const boxes: { element: string; rect: Rect }[] = [];
+  const simpleHits: { index: number; el: Element }[] = [];
   const editableTags = new Set(["INPUT", "TEXTAREA"]);
   const interactiveSelector = "button, a, input, select, textarea, [role='button'], [role='link'], [role='tab'], [role='radio'], [role='switch'], [role='checkbox'], [role='slider'], [role='textbox'], [role='option'], [role='menuitem']";
   for (const el of document.querySelectorAll(interactiveSelector)) {
@@ -120,12 +147,14 @@ export function scanLayoutInPage(): RawLayoutHit[] {
     const name = describe(el);
 
     if (tooSmall(box.width, box.height)) {
+      simpleHits.push({ index: hits.length, el });
       hits.push({ rule: "touch-target", element: name, detail: `${Math.round(box.width)}x${Math.round(box.height)} px, mínimo ${touchTargetPx}` });
     }
 
     const tag = el.tagName;
     const editable = editableTags.has(tag) || (el as HTMLElement).isContentEditable || el.getAttribute("role") === "textbox";
     if (editable && smallFont(parseFloat(getComputedStyle(el).fontSize))) {
+      simpleHits.push({ index: hits.length, el });
       hits.push({ rule: "editable-font", element: name, detail: `fonte ${getComputedStyle(el).fontSize}, mínimo ${editableFontPx}px para não dar zoom no iOS` });
     }
 
@@ -146,11 +175,28 @@ export function scanLayoutInPage(): RawLayoutHit[] {
         parent = parent.parentElement;
       }
       if (!hiddenAncestor) {
+        simpleHits.push({ index: hits.length, el });
         hits.push({ rule: "clipped", element: name, detail: `caixa ${Math.round(box.x)},${Math.round(box.y)} ${Math.round(box.width)}x${Math.round(box.height)} passa da tela ${vw}x${vh}` });
       }
     }
 
     boxes.push({ element: name, rect: box });
+  }
+
+  // Two identical names on one screen are different controls; disambiguate by the nearest labeled landmark.
+  const landmarkOf = (el: Element): string => {
+    const anchor = el.closest("[role='dialog'], [role='region'], nav, header, main, aside");
+    return anchor ? anchor.getAttribute("aria-label") ?? anchor.tagName.toLowerCase() : "";
+  };
+  const nameCounts = new Map<string, number>();
+  for (const hit of hits) nameCounts.set(hit.element, (nameCounts.get(hit.element) ?? 0) + 1);
+  const byIndex = new Map(simpleHits.map((entry) => [entry.index, entry.el]));
+  for (const [index, hit] of hits.entries()) {
+    if ((nameCounts.get(hit.element) ?? 0) < 2) continue;
+    const el = byIndex.get(index);
+    if (!el) continue;
+    const where = landmarkOf(el);
+    if (where) hit.element = `${hit.element} @${where}`;
   }
 
   let overlapHits = 0;

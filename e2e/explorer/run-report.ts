@@ -1,6 +1,6 @@
 import type { Finding } from "./tool-calls";
 import type { MissionEnd, MissionOutcome } from "./missions";
-import { dedupeViolations, type LayoutViolation } from "../layout-checks";
+import { dedupeViolations, keyFor, type LayoutViolation } from "../layout-checks";
 
 export interface Usage {
   promptTokens: number;
@@ -53,7 +53,7 @@ export function problemKeys(run: Pick<ExplorerRun, "findings" | "missions" | "la
   return {
     model: run.findings.map((finding) => `${finding.severity}|${finding.title}`),
     invariant: [...violations],
-    layout: run.layout.map((finding) => `${finding.rule}|${finding.path}|${finding.element}`),
+    layout: run.layout.map((finding) => keyFor(finding)),
   };
 }
 

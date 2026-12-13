@@ -3,6 +3,9 @@ import { describe, expect, it } from "vitest";
 import {
   boxesOverlap,
   dedupeViolations,
+  keyFor,
+  normalizeElementName,
+  normalizeRoute,
   horizontalOverflow,
   isClipped,
   isEditableFontTooSmall,
@@ -102,5 +105,39 @@ describe("scanLayoutInPage", () => {
     stubRect(document.getElementById("ok")!, rect(0, 0, 60, 44));
     const hits = scanLayoutInPage();
     expect(hits.filter((hit) => hit.rule === "touch-target")).toHaveLength(0);
+  });
+});
+
+describe("stable keys", () => {
+  it("replaces per-run route ids with a pattern", () => {
+    expect(normalizeRoute("/app/groups/c4b7b41a-49b1-4795-8248-18405975b56b")).toBe("/app/groups/:id");
+    expect(normalizeRoute("/app/conversations/12345")).toBe("/app/conversations/:id");
+    expect(normalizeRoute("/app/profile")).toBe("/app/profile");
+  });
+
+  it("normalizes seeded run tokens in element names", () => {
+    expect(normalizeElementName('link "Pizza 7F3A"')).toBe('link "Pizza :token"');
+    expect(normalizeElementName('link "Pizza 7F3A @Grupo"')).toBe('link "Pizza :token @Grupo"');
+    expect(normalizeElementName('button "Continuar"')).toBe('button "Continuar"');
+  });
+
+  it("keys by rule, route pattern and normalized name, so two runs collide", () => {
+    const first = { rule: "touch-target", path: "/app/groups/2d3c19ab-1111-4a2a-8a3a-000000000001", element: 'button "Pagar R$ 265,64 para Caio Lima"' };
+    const second = { rule: "touch-target", path: "/app/groups/aaaaaaaa-bbbb-4ccc-8ddd-000000000002", element: 'button "Pagar R$ 431,20 para Caio Lima"' };
+    expect(keyFor(first)).toBe(keyFor(second));
+    expect(keyFor(first)).toBe("touch-target|/app/groups/:id|button \"Pagar R$ :money para Caio Lima\"");
+  });
+});
+
+describe("visually hidden filter", () => {
+  it("skips screen-reader-only inputs instead of flagging them", () => {
+    document.body.innerHTML = `<input id="hook" aria-label="Anexo" />`;
+    const input = document.getElementById("hook")!;
+    input.getBoundingClientRect = () => ({
+      x: 0, y: 0, width: 1, height: 1,
+      top: 0, left: 0, right: 1, bottom: 1, toJSON: () => ({}),
+    } as DOMRect);
+    const hits = scanLayoutInPage();
+    expect(hits.filter((hit) => hit.element.includes("Anexo"))).toHaveLength(0);
   });
 });
