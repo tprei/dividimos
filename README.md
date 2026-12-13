@@ -10,7 +10,7 @@ Lê a nota, cada um marca o que comeu, e a galera paga no Pix pelo app do banco.
 
 O Splitwise virou pago. E mesmo quando era grátis, nunca entendeu o Brasil: não gera Pix, não lê cupom fiscal, não sabe o que é couvert, e cobra em dólar. A gente queria algo que funcionasse do jeito que a galera racha conta aqui: tira foto do cupom, cada um marca o que consumiu, o app gera o QR Code Pix e pronto.
 
-Dividimos é código aberto, feito por quem racha conta pra quem racha conta. Sem assinatura, sem paywall, sem monetização em cima do seu Pix.
+Dividimos é feito por quem racha conta pra quem racha conta. Sem assinatura, sem paywall, sem monetização em cima do seu Pix.
 
 ## Como funciona
 
@@ -194,4 +194,4 @@ Veja `TESTING.md` para detalhes.
 
 ## Licença
 
-Privado. Todos os direitos reservados.
+Privado. Todos os direitos reservados. O código está visível no GitHub, mas nenhuma permissão de uso, cópia, modificação ou distribuição é concedida. Os ícones em `public/item-icons/` são de terceiros, sob MIT.
