@@ -129,7 +129,7 @@ export function SwipeableArchiveRow({
         <Button
           type="button"
           variant="ghost"
-          size="icon-lg"
+          size="icon"
           aria-label={open ? "Ocultar ações" : "Mostrar ações"}
           aria-expanded={open}
           aria-controls={actionId}

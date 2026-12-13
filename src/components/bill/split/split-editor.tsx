@@ -6,6 +6,7 @@ import { Money } from "@/components/shared/money";
 import { UserAvatar } from "@/components/shared/user-avatar";
 import { Button } from "@/components/ui/button";
 import { CurrencyInput } from "@/components/ui/currency-input";
+import { PillButton } from "@/components/ui/pill-button";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { SelectionMark } from "@/components/ui/selection-mark";
 import { haptics } from "@/hooks/use-haptics";
@@ -79,7 +80,7 @@ function PercentInput({
   const invalid = text !== null && text !== "" && !parseAllocationPercentText(text).ok;
 
   return (
-    <label className="flex h-10 w-[4.75rem] shrink-0 items-center gap-1 rounded-[0.5rem] border border-input bg-background px-2 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 has-aria-invalid:border-destructive">
+    <div className="relative w-[4.75rem] shrink-0">
       <input
         type="text"
         inputMode="decimal"
@@ -97,10 +98,10 @@ function PercentInput({
           onChange(parsed.value);
         }}
         onBlur={() => setText(null)}
-        className="w-full min-w-0 bg-transparent text-right text-base leading-6 tabular-nums outline-none md:text-sm"
+        className="h-11 w-full min-w-0 rounded-[0.5rem] border border-input bg-background pr-6 pl-2 text-right text-base leading-6 tabular-nums outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive md:text-sm"
       />
-      <span aria-hidden="true" className="text-base leading-6 text-muted-foreground md:text-sm">%</span>
-    </label>
+      <span aria-hidden="true" className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-base leading-6 text-muted-foreground md:text-sm">%</span>
+    </div>
   );
 }
 
@@ -174,17 +175,17 @@ export function SplitEditor({
                   </span>
                 </button>
                 {extra > 0 && (
-                  <button
-                    type="button"
+                  <PillButton
+                    tone="primary"
                     aria-label={`Completar: ${person.name} fica com o que falta (${completionText(mode, extra)})`}
                     onClick={() => {
                       haptics.selectionChanged();
                       onComplete(person.id);
                     }}
-                    className="relative h-8 shrink-0 rounded-full bg-primary/15 px-2.5 text-xs font-semibold whitespace-nowrap text-primary-text tabular-nums outline-none transition-colors duration-150 animate-in fade-in zoom-in-95 after:absolute after:inset-x-0 after:-inset-y-1.5 hover:bg-primary/25 focus-visible:ring-3 focus-visible:ring-ring/50 active:bg-primary/30 motion-reduce:animate-none"
+                    className="duration-150 animate-in fade-in zoom-in-95 motion-reduce:animate-none"
                   >
                     {completionText(mode, extra)}
-                  </button>
+                  </PillButton>
                 )}
                 {selected && mode === "equal" && (
                   <Money cents={cents} className="shrink-0 text-sm" />
@@ -197,16 +198,16 @@ export function SplitEditor({
                   />
                 )}
                 {selected && mode === "fixed" && (
-                  <label className="flex h-10 w-[6.75rem] shrink-0 items-center gap-1 rounded-[0.5rem] border border-input bg-background px-2 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50">
-                    <span aria-hidden="true" className="text-base leading-6 text-muted-foreground md:text-sm">R$</span>
+                  <div className="relative w-[6.75rem] shrink-0">
+                    <span aria-hidden="true" className="pointer-events-none absolute top-1/2 left-2 -translate-y-1/2 text-base leading-6 text-muted-foreground md:text-sm">R$</span>
                     <CurrencyInput
                       data-split-input=""
                       valueCents={cents}
                       onChangeCents={(value) => onShareChange(person.id, value)}
                       aria-label={`Valor que ${person.name} ${shareVerb}`}
-                      className="h-auto w-full rounded-none border-0 bg-transparent p-0 text-right focus-visible:ring-0"
+                      className="w-full rounded-[0.5rem] bg-background pr-2 pl-8 text-right"
                     />
-                  </label>
+                  </div>
                 )}
               </div>
               {selected && mode === "percent" && (

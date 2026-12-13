@@ -61,7 +61,7 @@ function InvitationRow({ invitation, pending, onAccept, onDecline, onOpen }: {
       <div className="flex shrink-0 items-center">
         <Button
           variant="ghost"
-          size="icon-lg"
+          size="icon"
           className="text-muted-foreground"
           disabled={pending}
           aria-label={`Recusar convite para ${invitationLabel}`}

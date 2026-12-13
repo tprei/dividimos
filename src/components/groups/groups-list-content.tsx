@@ -240,7 +240,7 @@ export function GroupsListContent() {
               <Button
                 type="button"
                 variant="ghost"
-                size="icon-lg"
+                size="icon"
                 className="min-h-11 min-w-11"
                 aria-label="Fechar criação de grupo"
                 onClick={() => setShowCreate(false)}

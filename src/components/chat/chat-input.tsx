@@ -91,7 +91,7 @@ export function ChatInput({ groupId, onSend, onError, disabled, actions }: ChatI
           disabled={disabled || sending}
           rows={1}
           aria-label="Mensagem"
-          className="max-h-[120px] min-h-10 min-w-0 flex-1 resize-none bg-transparent px-3 py-2 text-base leading-6 outline-none placeholder:text-muted-foreground disabled:opacity-50 md:text-sm"
+          className="max-h-[120px] min-h-11 min-w-0 flex-1 resize-none bg-transparent px-3 py-2.5 text-base leading-6 outline-none placeholder:text-muted-foreground disabled:opacity-50 md:text-sm"
         />
         {actions && value.length === 0 && <div className="flex shrink-0 items-center">{actions}</div>}
         <ComposerSendButton

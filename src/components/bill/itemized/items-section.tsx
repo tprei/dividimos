@@ -148,7 +148,7 @@ export function ItemsSection({
                       <Button
                         type="button"
                         variant="ghost"
-                        size="icon-sm"
+                        size="icon"
                         aria-label={`Remover ${name}`}
                         className="shrink-0 text-muted-foreground hover:text-destructive-text"
                         onClick={() => onRemoveItem(item.id)}

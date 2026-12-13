@@ -240,7 +240,7 @@ function AuthenticatedProfilePage({
         </div>
         <button
           onClick={() => setShareOpen(true)}
-          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary transition-colors hover:bg-primary/20"
+          className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary transition-colors hover:bg-primary/20"
           aria-label="Compartilhar perfil"
         >
           <QrCode className="h-5 w-5" />
