@@ -14,6 +14,7 @@ export type DeleteAccountDialogState =
   | { status: "loading" }
   | { status: "warning"; groups: readonly AccountDeletionWarning[] }
   | { status: "error"; message: string; committed: boolean }
+  | { status: "unknown"; message: string }
   | { status: "success" };
 
 export interface DeleteAccountDialogProps {
@@ -44,7 +45,7 @@ function confirmLabel(state: DeleteAccountDialogState): string {
   if (state.status === "checking") return "Conferindo seus grupos…";
   if (state.status === "loading") return "Excluindo sua conta…";
   if (state.status === "warning") return "Excluir mesmo assim";
-  if (state.status === "error") return "Tentar novamente";
+  if (state.status === "error" || state.status === "unknown") return "Tentar novamente";
   return "Excluir minha conta do Dividimos";
 }
 
@@ -76,7 +77,7 @@ export function DeleteAccountDialog({ open, state, confirmed, onConfirmedChange,
             Entendi que esses saldos ficam sem acerto pelo app.
           </label>
         </div>}
-        {state.status === "error" && <p role="alert" className="text-sm leading-relaxed text-destructive-text">{state.message}</p>}
+        {(state.status === "error" || state.status === "unknown") && <p role="alert" className="text-sm leading-relaxed text-destructive-text">{state.message}</p>}
         {busy && <p role="status" className="text-sm text-muted-foreground">{confirmLabel(state)}</p>}
         {state.status === "success" && <p role="status" className="rounded-xl bg-muted p-4 text-sm">Sua conta do Dividimos foi excluída.</p>}
         {state.status !== "success" && <DialogFooter className="sm:flex-col-reverse">

@@ -43,7 +43,7 @@ import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/shared/skeleton";
 import { ScreenHeader } from "@/components/shared/screen-header";
 import { DeleteAccountDialog, type DeleteAccountDialogState } from "@/components/settings/delete-account-dialog";
-import { AccountLocalWipeError, deleteAccount, previewAccountDeletion } from "@/lib/sync/account-deletion";
+import { AccountDeletionOutcomeUnknownError, AccountLocalWipeError, deleteAccount, previewAccountDeletion } from "@/lib/sync/account-deletion";
 import type { NotificationCategory } from "@/types";
 import type { LucideIcon } from "lucide-react";
 
@@ -204,6 +204,14 @@ function SettingsPageContent() {
         }
         return;
       }
+      if (error instanceof AccountDeletionOutcomeUnknownError) {
+        if (getAuthGeneration() === settledAuth) {
+          setDeletionState({ status: "unknown", message: "Não sabemos se sua conta foi excluída. Tente de novo." });
+        } else {
+          console.error("[settings] account deletion outcome unknown after the screen changed owner:", error);
+        }
+        return;
+      }
       if (getAuthGeneration() === settledAuth) {
         setDeletionState({
           status: "error",
@@ -218,7 +226,8 @@ function SettingsPageContent() {
 
   const confirmAccountDeletion = useCallback(async () => {
     if (deletionState.status === "loading" || deletionState.status === "checking") return;
-    if (deletionState.status === "warning" || (deletionState.status === "error" && deletionState.committed)) {
+    // The confirmed deletion repeats as is: after an unknown outcome the account may already be gone, so no new preview.
+    if (deletionState.status === "warning" || deletionState.status === "unknown" || (deletionState.status === "error" && deletionState.committed)) {
       await runAccountDeletion();
       return;
     }
