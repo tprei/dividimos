@@ -49,7 +49,7 @@ import { attachPixVaultSync } from "@/lib/sync/pix-vault-sync";
 import { refreshDeviceApprovalInbox } from "@/lib/sync/device-approval";
 import { DeviceApprovalInbox } from "@/components/keys/device-approval-inbox";
 import { UnsupportedDeviceScreen } from "@/components/keys/unsupported-device-screen";
-import { LedgerError, ledgerErrorMessage } from "@/lib/sync/errors";
+import { LedgerError, ledgerErrorMessage, logSyncFailure } from "@/lib/sync/errors";
 import { cn } from "@/lib/utils";
 import { startRealtime } from "@/lib/sync/realtime";
 import { loadActivity } from "@/lib/sync/refresh";
@@ -355,7 +355,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     if (sessionEpoch.userId !== null && keys.account?.userId !== sessionEpoch.userId &&
         useAppStore.getState().me?.id === sessionEpoch.userId) {
       void ensureAccountKeys(sessionEpoch.userId)
-        .catch((error: unknown) => console.error("[app-shell] account keys failed:", error))
+        .catch((error: unknown) => logSyncFailure("[app-shell] account keys failed:", error))
         .then(() => runBootstrap())
         .catch(reportBootstrapError);
       return attachVisibilityRefresh(reportBootstrapError);
@@ -367,7 +367,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (readyAccountId === null || useKeyStore.getState().account?.userId === readyAccountId) return;
     void ensureAccountKeys(readyAccountId).catch((error: unknown) =>
-      console.error("[app-shell] account keys failed:", error));
+      logSyncFailure("[app-shell] account keys failed:", error));
   }, [readyAccountId]);
 
   useEffect(() => {

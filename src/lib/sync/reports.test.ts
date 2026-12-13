@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LedgerError } from "@/lib/sync/errors";
 import { reportContent } from "@/lib/sync/reports";
@@ -58,6 +59,17 @@ describe("reportContent", () => {
     } catch (error) {
       expect((error as LedgerError).code).toBe("network");
     }
+  });
+
+  it("marks a transport failure that outlived a page leave as abandoned", async () => {
+    const response = Promise.withResolvers<Response>();
+    vi.stubGlobal("fetch", vi.fn().mockReturnValue(response.promise));
+
+    const outcome = reportContent(input).catch((error: unknown) => error);
+    window.dispatchEvent(new Event("pagehide"));
+    response.reject(new TypeError("Failed to fetch"));
+
+    expect(await outcome).toMatchObject({ name: "LedgerError", code: "network", abandoned: true });
   });
 
   it("rejects a malformed success payload as invalid_wire", async () => {

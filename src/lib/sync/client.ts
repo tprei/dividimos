@@ -4,6 +4,7 @@ import type { Database } from "@/types/database";
 import type { ValidationResult } from "@/lib/expense-money";
 import type { WireIssue } from "@/types/ledger";
 import { LedgerError, codeFromMessage } from "./errors";
+import { networkFailure, pageLeavesSoFar } from "./request-lifecycle";
 
 type Functions = Database["public"]["Functions"];
 
@@ -86,8 +87,8 @@ function normalizeError(error: unknown): LedgerError {
   return new LedgerError("unknown", { cause: error });
 }
 
-function responseError(error: unknown, status: number): LedgerError {
-  if (status === 0) return new LedgerError("network", { cause: error });
+function responseError(error: unknown, status: number, requestedAt: number): LedgerError {
+  if (status === 0) return networkFailure(error, requestedAt);
   if (status === 401) return new LedgerError("unauthenticated", { cause: error });
   return normalizeError(error);
 }
@@ -100,6 +101,7 @@ export async function rpc<
   args: FunctionArgs<Fn>,
   decode: (raw: unknown) => ValidationResult<T, WireIssue>,
 ): Promise<T> {
+  const requestedAt = pageLeavesSoFar();
   const isLedgerRead = name === "get_ledger_since" || name === "get_account_keys"
     || name === "get_group_keyring_state" || name === "get_my_keyring_state"
     || name === "get_ledger_portfolio_since";
@@ -117,7 +119,7 @@ export async function rpc<
   }
 
   if (result.error) {
-    throw responseError(result.error, result.status);
+    throw responseError(result.error, result.status, requestedAt);
   }
 
   const decoded = decode(result.data);
@@ -134,6 +136,7 @@ export async function rpcVoid<
   name: Fn,
   args: FunctionArgs<Fn>,
 ): Promise<void> {
+  const requestedAt = pageLeavesSoFar();
   let result: { error: unknown; status: number };
   try {
     const res = await getSupabase().rpc(name, args as never);
@@ -143,7 +146,7 @@ export async function rpcVoid<
   }
 
   if (result.error) {
-    throw responseError(result.error, result.status);
+    throw responseError(result.error, result.status, requestedAt);
   }
 }
 

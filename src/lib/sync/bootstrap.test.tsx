@@ -513,6 +513,23 @@ describe("runBootstrap and the ledger", () => {
     expect(useAppStore.getState().bootstrapStatus).not.toBe("error");
   });
 
+  it("leaves a read the page abandoned unreported and runs it again once the page is visible", async () => {
+    rpcMock.mockRejectedValueOnce(new LedgerError("network", { abandoned: true }));
+
+    await expect(runBootstrap()).resolves.toBeUndefined();
+    expect(useAppStore.getState().bootstrapStatus).toBe("loading");
+
+    useAppStore.setState({ lastBootstrapAt: new Date().toISOString() });
+    rpcMock.mockResolvedValueOnce(acceptedGroupLedger() as never);
+    const onError = vi.fn();
+    const stop = attachVisibilityRefresh(onError);
+    becomeVisible();
+    await vi.waitFor(() => expect(useAppStore.getState().bootstrapStatus).toBe("ready"));
+    stop();
+
+    expect(onError).not.toHaveBeenCalled();
+  });
+
   it("names the group from its opened profile", async () => {
     vi.mocked(openGroupProfileWire).mockResolvedValueOnce({ v: 1, name: "Férias", avatar: { kind: "initials" } });
     rpcMock.mockResolvedValueOnce(acceptedGroupLedger() as never);

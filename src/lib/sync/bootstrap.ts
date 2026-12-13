@@ -1,4 +1,4 @@
-import { LedgerError } from "@/lib/sync/errors";
+import { LedgerError, isAbandonedRequest } from "@/lib/sync/errors";
 import { useAppStore } from "@/stores/app-store";
 import { sameGroupMetadata } from "@/stores/app-store-merge";
 import type { UserProfile } from "@/types/ledger";
@@ -63,7 +63,7 @@ async function executeBootstrap(generation: number): Promise<void> {
   } catch (error) {
     // A failed read must not clear projections; it records why and rethrows so
     // the caller can retry.
-    if (getAuthGeneration() !== generation) return;
+    if (getAuthGeneration() !== generation || isAbandonedRequest(error)) return;
     useAppStore
       .getState()
       .setBootstrapError(error instanceof LedgerError ? error.code : "unknown");
@@ -128,9 +128,10 @@ export function catchUpBootstrap(): Promise<void> {
 }
 
 async function bootstrapIfStale(maxAgeMs = 60_000): Promise<void> {
-  const lastAt = useAppStore.getState().lastBootstrapAt;
-  if (lastAt !== null) {
-    const elapsed = Date.now() - Date.parse(lastAt);
+  const { bootstrapStatus, lastBootstrapAt } = useAppStore.getState();
+  const abandoned = bootstrapStatus === "loading" && bootstrapInFlight === null;
+  if (!abandoned && lastBootstrapAt !== null) {
+    const elapsed = Date.now() - Date.parse(lastBootstrapAt);
     if (!Number.isNaN(elapsed) && elapsed < maxAgeMs) {
       return;
     }

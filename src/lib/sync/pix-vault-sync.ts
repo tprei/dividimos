@@ -11,7 +11,7 @@ import {
   type OwnPixOutcome,
   type OwnPixSeal,
 } from "./pix";
-import { LedgerError } from "./errors";
+import { LedgerError, isAbandonedRequest, logSyncFailure } from "./errors";
 import { coalescedRead } from "./read-attempt";
 
 const PIX_VAULT_SYNC_KEY = "pixVault";
@@ -51,7 +51,7 @@ export async function refreshOwnPix(): Promise<void> {
   try {
     outcome = await readMyPix();
   } catch (error) {
-    if (isCurrent()) {
+    if (isCurrent() && !isAbandonedRequest(error)) {
       const code = error instanceof LedgerError ? error.code : "unknown";
       useAppStore.getState().setOwnPix({ kind: "error", code });
     }
@@ -116,7 +116,7 @@ async function runReconcile(): Promise<void> {
   try {
     await coalescedRead(PIX_VAULT_SYNC_KEY, reconcile);
   } catch (error) {
-    console.error("[pix] sharing the key failed:", error);
+    logSyncFailure("[pix] sharing the key failed:", error);
   }
 }
 
@@ -148,7 +148,7 @@ async function reconcile(): Promise<void> {
         void runReconcile();
         return;
       }
-      console.error("[pix] sharing the key with a group failed:", error);
+      logSyncFailure("[pix] sharing the key with a group failed:", error);
     }
   }
 }
