@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AccountLocalWipeError, deleteAccount, previewAccountDeletion } from "./account-deletion";
+import { AccountDeletionOutcomeUnknownError, AccountLocalWipeError, deleteAccount, previewAccountDeletion } from "./account-deletion";
 import { decodeSealedLedgerBootstrap } from "@/lib/ledger/decode-group-overview";
 
 const ACCOUNT_A = "0a000000-0000-4000-8000-00000000000a";
@@ -125,6 +125,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -191,6 +192,7 @@ describe("deleteAccount", () => {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ confirmation: "EXCLUIR", expectedUserId: ACCOUNT_A }),
+      signal: expect.any(AbortSignal),
     });
     expect(completeMock).toHaveBeenCalledWith(ACCOUNT_A, 0, undefined);
     expect(removeAccountDraft).toHaveBeenCalledWith(ACCOUNT_A);
@@ -239,6 +241,55 @@ describe("deleteAccount", () => {
 
     expect(fetchMock).not.toHaveBeenCalled();
     expect(wipeKeystore).not.toHaveBeenCalled();
+  });
+
+  it("reports an unknown outcome when the request is still pending after 30 seconds", async () => {
+    vi.useFakeTimers();
+    fetchMock.mockImplementationOnce(
+      (_url: string, init: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          init.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
+        }),
+    );
+    const pending = deleteAccount(ACCOUNT_A);
+    const settled = vi.fn();
+    pending.catch(settled);
+
+    await vi.advanceTimersByTimeAsync(29_999);
+    expect(settled).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(1);
+    await expect(pending).rejects.toBeInstanceOf(AccountDeletionOutcomeUnknownError);
+    expect(completeMock).not.toHaveBeenCalled();
+    expect(wipeKeystore).not.toHaveBeenCalled();
+  });
+
+  it("reports an unknown outcome when the connection drops before a response", async () => {
+    fetchMock.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+
+    await expect(deleteAccount(ACCOUNT_A)).rejects.toBeInstanceOf(AccountDeletionOutcomeUnknownError);
+    expect(completeMock).not.toHaveBeenCalled();
+    expect(wipeKeystore).not.toHaveBeenCalled();
+  });
+
+  it("reports an unknown outcome when the response body is not JSON", async () => {
+    fetchMock.mockResolvedValueOnce(new Response("<html>504 Gateway Time-out</html>", { status: 504 }));
+
+    await expect(deleteAccount(ACCOUNT_A)).rejects.toBeInstanceOf(AccountDeletionOutcomeUnknownError);
+    expect(completeMock).not.toHaveBeenCalled();
+  });
+
+  it("completes the local wipe when a retry follows an unknown outcome", async () => {
+    fetchMock
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockResolvedValueOnce(successBody(ACCOUNT_A));
+
+    await expect(deleteAccount(ACCOUNT_A)).rejects.toBeInstanceOf(AccountDeletionOutcomeUnknownError);
+    expect(completeMock).not.toHaveBeenCalled();
+
+    await expect(deleteAccount(ACCOUNT_A)).resolves.toEqual({ ok: true, userId: ACCOUNT_A });
+    expect(completeMock).toHaveBeenCalledWith(ACCOUNT_A, 0, undefined);
+    expect(wipeKeystore).toHaveBeenCalledWith(ACCOUNT_A);
   });
 
   it("does not submit a request if auth changes before the account is captured", async () => {

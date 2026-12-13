@@ -20,6 +20,7 @@ import { requireReadyLedger } from "./ledger-read-context";
 import { readSealedBootstrap } from "./sealed-chat-read";
 
 const PREVIEW_CONCURRENCY = 4;
+const DELETE_REQUEST_DEADLINE_MS = 30_000;
 
 type WarningGroup = Pick<OpenedGroupMetadata, "group" | "dmCounterparty">;
 
@@ -33,13 +34,30 @@ export class AccountLocalWipeError extends Error {
   }
 }
 
+export class AccountDeletionOutcomeUnknownError extends Error {
+  constructor() {
+    super("account deletion outcome unknown");
+    this.name = "AccountDeletionOutcomeUnknownError";
+  }
+}
+
 async function postDeletion(expectedUserId: string): Promise<AccountDeletionResponse | null> {
-  const response = await fetch("/api/account/delete", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ confirmation: "EXCLUIR", expectedUserId }),
-  });
-  const raw: unknown = await response.json();
+  const controller = new AbortController();
+  const deadline = setTimeout(() => controller.abort(), DELETE_REQUEST_DEADLINE_MS);
+  let raw: unknown;
+  try {
+    const response = await fetch("/api/account/delete", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ confirmation: "EXCLUIR", expectedUserId }),
+      signal: controller.signal,
+    });
+    raw = await response.json();
+  } catch {
+    throw new AccountDeletionOutcomeUnknownError();
+  } finally {
+    clearTimeout(deadline);
+  }
   return decodeAccountDeletionResponse(raw);
 }
 

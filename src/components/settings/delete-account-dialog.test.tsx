@@ -100,6 +100,19 @@ describe("DeleteAccountDialog", () => {
     expect(screen.getByRole("button", { name: "Tentar novamente" })).toBeDefined();
   });
 
+  it("offers a retry after an unknown outcome without marking the deletion committed", () => {
+    const state: DeleteAccountDialogState = {
+      status: "unknown",
+      message: "Não sabemos se sua conta foi excluída. Tente de novo.",
+    };
+    render(<DeleteAccountDialog {...base} confirmed state={state} />);
+
+    expect(screen.getByRole("alert")).toHaveTextContent("Não sabemos se sua conta foi excluída. Tente de novo.");
+    expect(screen.getByRole("button", { name: "Cancelar" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
+    expect(base.onConfirm).toHaveBeenCalledTimes(1);
+  });
+
   it("shows the success state", () => {
     render(<DeleteAccountDialog {...base} state={{ status: "success" }} />);
     expect(screen.getByText("Sua conta do Dividimos foi excluída.")).toBeDefined();

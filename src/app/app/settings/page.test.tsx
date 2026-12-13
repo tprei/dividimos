@@ -5,7 +5,7 @@ import type { Me } from "@/types/ledger";
 import type { WebPushPreviewControl } from "@/hooks/use-web-push-preview";
 import { PushFailure } from "@/lib/push/failures";
 import { useAppStore } from "@/stores/app-store";
-import { AccountLocalWipeError, deleteAccount, previewAccountDeletion } from "@/lib/sync/account-deletion";
+import { AccountDeletionOutcomeUnknownError, AccountLocalWipeError, deleteAccount, previewAccountDeletion } from "@/lib/sync/account-deletion";
 import type { AccountDeletionResponse } from "@/lib/account-deletion";
 
 it("does not sign out when the confirmation is cancelled", async () => {
@@ -60,6 +60,7 @@ vi.mock("@/lib/sync/account-deletion", () => ({
   deleteAccount: vi.fn(),
   previewAccountDeletion: vi.fn(async () => ({ affectedGroups: [] })),
   AccountLocalWipeError: class AccountLocalWipeError extends Error {},
+  AccountDeletionOutcomeUnknownError: class AccountDeletionOutcomeUnknownError extends Error {},
 }));
 vi.mock("@/lib/sync/client", () => ({
   getSupabase: () => ({
@@ -275,6 +276,26 @@ describe("SettingsPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Excluir minha conta do Dividimos" }));
     fireEvent.click(await screen.findByRole("button", { name: "Tentar novamente" }));
 
+    await waitFor(() => expect(mockRouterReplace).toHaveBeenCalledWith("/excluir-conta?excluida=1"));
+    expect(previewAccountDeletion).toHaveBeenCalledTimes(1);
+    expect(deleteAccount).toHaveBeenCalledTimes(2);
+  });
+
+  it("repeats an unknown outcome without checking the groups again", async () => {
+    vi.mocked(deleteAccount)
+      .mockRejectedValueOnce(new AccountDeletionOutcomeUnknownError())
+      .mockResolvedValueOnce({ ok: true, userId: "user-a" });
+    useAppStore.setState({ hydrated: true, me: makeMe("user-a") });
+    render(<SettingsPage />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Excluir sua conta do Dividimos" }));
+    fireEvent.click(await screen.findByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button", { name: "Excluir minha conta do Dividimos" }));
+
+    expect(await screen.findByText("Não sabemos se sua conta foi excluída. Tente de novo.")).toBeDefined();
+    expect(screen.queryByText("Excluindo sua conta…")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
     await waitFor(() => expect(mockRouterReplace).toHaveBeenCalledWith("/excluir-conta?excluida=1"));
     expect(previewAccountDeletion).toHaveBeenCalledTimes(1);
     expect(deleteAccount).toHaveBeenCalledTimes(2);
