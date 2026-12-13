@@ -54,7 +54,7 @@ export function useGroupResolution({
     (value: string | null) => {
       const billStore = useBillStore.getState();
       billStore.setGroupSelection(value);
-      billStore.setCreateGroupEnabled(value === "create" || value === null);
+      if (value !== "dm") billStore.setCreateGroupEnabled(value === "create" || value === null);
       if (value === "create" || value === "dm") return;
       for (const participant of billStore.participants) {
         if (participant.id !== me.id) billStore.removeParticipant(participant.id);
@@ -75,6 +75,7 @@ export function useGroupResolution({
       const state = useBillStore.getState();
       const decision = decideBillGroup({
         selection: groupSelection,
+        dmForced: isDmMode,
         otherUserIds: state.participants
           .filter((participant) => participant.id !== me.id)
           .map((participant) => participant.id),

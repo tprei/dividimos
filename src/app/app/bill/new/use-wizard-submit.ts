@@ -67,6 +67,7 @@ export async function planGroup(input: GroupPlanInput): Promise<GroupPlan> {
   if (!input.meId) return { kind: "invalid" };
   const decision = decideBillGroup({
     selection: state.groupPick,
+    dmForced: false,
     otherUserIds: state.participants
       .filter((participant) => participant.id !== input.meId)
       .map((participant) => participant.id),

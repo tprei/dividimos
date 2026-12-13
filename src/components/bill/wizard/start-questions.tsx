@@ -100,7 +100,7 @@ export function GroupQuestion({
   const [naming, setNaming] = useState(group.value === "create");
   const choose = (value: string) => {
     group.onSelect(value);
-    group.onToggleCreateGroup(value === "create");
+    if (value !== "dm") group.onToggleCreateGroup(value === "create");
   };
   return (
     <section className="space-y-3">
