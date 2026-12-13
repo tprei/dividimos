@@ -25,6 +25,7 @@ function mission(id: string, outcome: MissionOutcome, verified = outcome === "ve
     verified,
     verifierDetail: verified ? "listada depois de recarregar" : "não apareceu",
     pages: ["/app/groups/g1", "/app/bill/b1"],
+    actions: ["click Continuar ok", "snapshot ok"],
     findings: [],
   };
 }
@@ -104,6 +105,8 @@ describe("explorer report", () => {
     expect(report).toContain("- Fim: a modelo chamou done");
     expect(report).toContain("- Estado observado pelo verificador: confirmado: listada depois de recarregar");
     expect(report).toContain("- Páginas: /app/groups/g1, /app/bill/b1");
+    expect(report).toContain("Ações do modelo:");
+    expect(report).toContain("```text\nclick Continuar ok · snapshot ok\n```");
     expect(report).toContain("### 2. Missão m2 — acabou o orçamento");
     expect(report).toContain("- Estado observado pelo verificador: NÃO confirmado: não apareceu");
     expect(report).toContain("## Invariant violations (0)");

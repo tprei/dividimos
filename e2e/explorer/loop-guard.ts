@@ -74,12 +74,13 @@ export function linkSnapshot(records: readonly ActionRecord[], snapshotObservati
   }
 }
 
+export function renderActionLine(record: ActionRecord): string {
+  const value = record.text === undefined ? record.target : `${record.target} = ${record.text}`;
+  const target = value.length > LOG_FIELD_LIMIT ? `${value.slice(0, LOG_FIELD_LIMIT)}…` : value;
+  return `${record.tool} ${target} ${record.outcome}`;
+}
+
 export function renderActionLog(records: readonly ActionRecord[]): string {
   const recent = records.slice(-LOG_SIZE);
-  const parts = recent.map((record) => {
-    const target = record.target.length > LOG_FIELD_LIMIT ? `${record.target.slice(0, LOG_FIELD_LIMIT)}…` : record.target;
-    const value = record.text === undefined ? `${target} ${record.outcome}` : `${target} = ${record.text} ${record.outcome}`;
-    return `${record.tool} ${value}`;
-  });
-  return `Feitas agora há pouco: ${parts.join(" · ")}`;
+  return `Feitas agora há pouco: ${recent.map(renderActionLine).join(" · ")}`;
 }

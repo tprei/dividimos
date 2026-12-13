@@ -23,6 +23,7 @@ export interface MissionRecord {
   verified: boolean;
   verifierDetail: string;
   pages: string[];
+  actions: string[];
   findings: Finding[];
 }
 
@@ -87,6 +88,9 @@ function renderMission(mission: MissionRecord, index: number): string[] {
     `- Estado observado pelo verificador: ${mission.verified ? "confirmado" : "NÃO confirmado"}: ${mission.verifierDetail || "verificador não rodou"}`,
   ];
   if (mission.pages.length > 0) lines.push(`- Páginas: ${mission.pages.join(", ")}`);
+  if (mission.actions.length > 0) {
+    lines.push("", "Ações do modelo:", "", fenced(mission.actions.join("\n")));
+  }
   for (const [findingIndex, finding] of mission.findings.entries()) {
     lines.push(
       "",

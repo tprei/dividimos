@@ -2,7 +2,7 @@ import { writeFile } from "node:fs/promises";
 import { expect, test as synthetic } from "../fixtures";
 import type { Page } from "@playwright/test";
 import { runBrowserCall } from "./browser-tools";
-import { linkSnapshot, loopGuardSignal, recordOf, renderActionLog, type ActionRecord } from "./loop-guard";
+import { linkSnapshot, loopGuardSignal, recordOf, renderActionLine, renderActionLog, type ActionRecord } from "./loop-guard";
 import { askModel, type Message, type ModelTurn, type ToolResult } from "./openrouter";
 import { buildMissions, classifyOutcome, type Mission } from "./missions";
 import { addUsage, budgetStop, renderReport, type ExplorerRun, type MissionRecord } from "./run-report";
@@ -96,6 +96,7 @@ async function runMission(runner: MissionRunner, mission: Mission, index: number
     verified: false,
     verifierDetail: "verificador não rodou",
     pages: [],
+    actions: [],
     findings: [],
   };
 
@@ -174,6 +175,7 @@ async function runMission(runner: MissionRunner, mission: Mission, index: number
           observation = await runBrowserCall(page, appOrigin, call);
           const actionRecord = recordOf(call, observation);
           actions.push(actionRecord);
+          record.actions.push(renderActionLine(actionRecord));
           if (call.name === "snapshot") {
             snapshots.push(observation);
             linkSnapshot(actions, observation);
