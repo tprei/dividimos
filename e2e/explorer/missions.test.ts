@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildMissions, classifyOutcome } from "./missions";
+import { buildFreeMission, buildMissions, classifyOutcome, shuffleMissions } from "./missions";
 import type { MissionEnd } from "./missions";
 
 describe("outcome classification", () => {
@@ -55,5 +55,43 @@ describe("mission list", () => {
   it("ends with an outcome type MissionEnd accepts", () => {
     const ends: MissionEnd[] = ["done", "budget", "loop-guard"];
     for (const end of ends) expect(classifyOutcome(end, false)).toBeTruthy();
+  });
+});
+
+describe("mission shuffle", () => {
+  const base = buildMissions({ runToken: "K7Q", groupId: "g1", caioId: "u2", ninaHandle: "nina_ab12" });
+
+  it("is deterministic for a seed and covers every mission", () => {
+    const first = shuffleMissions(base, 7);
+    const second = shuffleMissions(base, 7);
+    expect(first.map((mission) => mission.id)).toEqual(second.map((mission) => mission.id));
+    expect([...first].sort((a, b) => a.id.localeCompare(b.id)).map((mission) => mission.id)).toEqual(
+      [...base].sort((a, b) => a.id.localeCompare(b.id)).map((mission) => mission.id),
+    );
+  });
+
+  it("changes the order with a different seed", () => {
+    const orders = new Set([3, 9, 12, 34, 55].map((seed) => shuffleMissions(base, seed).map((mission) => mission.id).join(",")));
+    expect(orders.size).toBeGreaterThan(1);
+  });
+
+  it("never puts the edit mission before the create mission", () => {
+    for (const seed of [0, 1, 2, 3, 42, 99, 1234, 65535]) {
+      const order = shuffleMissions(base, seed).map((mission) => mission.id);
+      expect(order.indexOf("expense-edit")).toBeGreaterThan(order.indexOf("expense-equal"));
+    }
+  });
+});
+
+describe("free-roam mission", () => {
+  it("passes only when a listed screen was reached and the model acted there", async () => {
+    const mission = buildFreeMission(["/app/activity", "/app/search"]);
+    expect(mission.goal).toContain("/app/activity");
+    const seen = await mission.verify({} as never, { pages: ["/app/activity", "/app/groups"], steps: 4 });
+    expect(seen.pass).toBe(true);
+    const absent = await mission.verify({} as never, { pages: ["/app/groups"], steps: 4 });
+    expect(absent.pass).toBe(false);
+    const idle = await mission.verify({} as never, { pages: ["/app/activity"], steps: 1 });
+    expect(idle.pass).toBe(false);
   });
 });

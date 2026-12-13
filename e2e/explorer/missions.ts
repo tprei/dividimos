@@ -21,6 +21,11 @@ export interface MissionDeps {
   ninaHandle: string;
 }
 
+export interface MissionObservation {
+  pages: readonly string[];
+  steps: number;
+}
+
 export interface Mission {
   id: string;
   title: string;
@@ -28,7 +33,50 @@ export interface Mission {
   startPath: string;
   stepBudget: number;
   setup?: (page: Page) => Promise<void>;
-  verify: (page: Page) => Promise<Verification>;
+  verify: (page: Page, observed: MissionObservation) => Promise<Verification>;
+}
+
+function mulberry32(seed: number): () => number {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) | 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4_294_967_296;
+  };
+}
+
+export function shuffleMissions<T extends { id: string }>(missions: readonly T[], seed: number): T[] {
+  const order = [...missions];
+  const next = mulberry32(seed);
+  for (let index = order.length - 1; index > 0; index -= 1) {
+    const swap = Math.floor(next() * (index + 1));
+    [order[index], order[swap]] = [order[swap], order[index]];
+  }
+  const equalIndex = order.findIndex((mission) => mission.id === "expense-equal");
+  const editIndex = order.findIndex((mission) => mission.id === "expense-edit");
+  if (equalIndex >= 0 && editIndex >= 0 && editIndex < equalIndex) {
+    [order[editIndex], order[equalIndex]] = [order[equalIndex], order[editIndex]];
+  }
+  return order;
+}
+
+export function buildFreeMission(unvisited: readonly string[]): Mission {
+  const list = unvisited.map((path) => `"${path}"`).join(", ");
+  return {
+    id: "free-roam",
+    title: "Passear pelas telas que faltaram",
+    startPath: "/app",
+    stepBudget: 12,
+    goal: `Você ainda não abriu estas telas nesta execução: ${list}. Visite pelo menos uma delas e interaja um pouco: navegue, toque, mexa no que for seguro de desfazer.`,
+    verify: (page, observed) =>
+      verification(async () => {
+        const reached = unvisited.filter((path) => observed.pages.includes(path));
+        if (reached.length === 0) throw new Error(`Nenhuma das telas ${list} foi alcançada; páginas vistas: ${observed.pages.join(", ") || "nenhuma"}.`);
+        if (observed.steps < 3) throw new Error(`Só ${observed.steps} passos na tela nova; era para interagir.`);
+        return `Chegou em ${reached.join(", ")} e interagiu (${observed.steps} passos).`;
+      }),
+  };
 }
 
 const NAV_TIMEOUT = 15_000;
