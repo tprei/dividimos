@@ -126,6 +126,31 @@ describe("ItemDivisionEditor", () => {
     expect(screen.queryByText("—")).not.toBeInTheDocument();
   });
 
+  it("offers no fill once decimal shares already add up to 100%", () => {
+    renderEditor();
+    fireEvent.click(screen.getByRole("radio", { name: "Percentual" }));
+    const ana = screen.getByLabelText("Percentual de Ana (@ana) em Picanha");
+    const bruno = screen.getByLabelText("Percentual de Bruno (@bruno) em Picanha");
+    const maria = screen.getByLabelText("Percentual de Maria em Picanha");
+    fireEvent.change(ana, { target: { value: "33,33" } });
+    fireEvent.change(bruno, { target: { value: "33,33" } });
+    fireEvent.change(maria, { target: { value: "33,34" } });
+    expect(screen.queryByTestId("percent-helpers-fill")).not.toBeInTheDocument();
+  });
+
+  it("fills the exact remainder when another share has decimal cents", () => {
+    renderEditor();
+    fireEvent.click(screen.getByRole("radio", { name: "Percentual" }));
+    const ana = screen.getByLabelText("Percentual de Ana (@ana) em Picanha");
+    const bruno = screen.getByLabelText("Percentual de Bruno (@bruno) em Picanha");
+    const maria = screen.getByLabelText("Percentual de Maria em Picanha");
+    fireEvent.change(ana, { target: { value: "33,33" } });
+    fireEvent.change(bruno, { target: { value: "33,33" } });
+    fireEvent.change(maria, { target: { value: "0" } });
+    fireEvent.click(screen.getByTestId("percent-helpers-fill"));
+    expect(ana).toHaveValue("66,67");
+  });
+
   it("restores a saved fixed division when reopened", () => {
     const { onSave } = renderEditor({
       mode: "fixed",

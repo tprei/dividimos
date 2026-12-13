@@ -113,9 +113,9 @@ function ShareCell({
   );
 }
 
-function percentSliderValue(text: string): number {
+function percentBasisPointsValue(text: string): number {
   const parsed = parseAllocationPercentText(text);
-  return parsed.ok ? Math.round(parsed.value / 100) : 0;
+  return parsed.ok ? parsed.value : 0;
 }
 
 function fixedSliderValue(text: string): number {
@@ -212,15 +212,17 @@ export function ItemDivisionEditor({
     fixedValues,
     division,
   );
+  const percentBasisPoints: Record<string, number> = {};
+  for (const id of participantIds) percentBasisPoints[id] = percentBasisPointsValue(percentValues[id]);
   const percentSliderValues: Record<string, number> = {};
-  for (const id of participantIds) percentSliderValues[id] = percentSliderValue(percentValues[id]);
+  for (const id of participantIds) percentSliderValues[id] = Math.round(percentBasisPoints[id] / 100);
   const fixedSliderValues: Record<string, number> = {};
   for (const id of participantIds) fixedSliderValues[id] = fixedSliderValue(fixedValues[id]);
   let fixedSum = 0;
   for (const id of participantIds) fixedSum += fixedSliderValues[id];
   let percentSum = 0;
-  for (const id of participantIds) percentSum += percentSliderValues[id];
-  const percentRemainingBasisPoints = Math.max(0, FULL_PERCENT_BASIS_POINTS - percentSum * 100);
+  for (const id of participantIds) percentSum += percentBasisPoints[id];
+  const percentRemainingBasisPoints = Math.max(0, FULL_PERCENT_BASIS_POINTS - percentSum);
   const helpersTargetId =
     lastTouchedId !== null && participantIds.includes(lastTouchedId)
       ? lastTouchedId
@@ -495,7 +497,7 @@ export function ItemDivisionEditor({
                     remainingBasisPoints={percentRemainingBasisPoints}
                     onAdd={(deltaBasisPoints) => {
                       if (helpersTargetId === null) return;
-                      const current = percentSliderValues[helpersTargetId] * 100;
+                      const current = percentBasisPoints[helpersTargetId];
                       setPercentTexts((prev) => ({
                         ...prev,
                         [helpersTargetId]: percentText(Math.min(FULL_PERCENT_BASIS_POINTS, current + deltaBasisPoints)),
