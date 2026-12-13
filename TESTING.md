@@ -88,7 +88,7 @@ Native iOS parity stays a future macOS/Xcode task. Browser CI is not evidence fo
 ```
 e2e/
 ├── fixtures.ts              # Custom Playwright fixtures (adminClient, seed, loginAs, newSession, openContext)
-├── invariants.ts            # Invariant monitor watching every synthetic browser context
+├── invariants.ts            # Invariant monitor watching every flow and synthetic browser context
 ├── seed-helper.ts           # SeedHelper class — creates users and groups via admin API; money is appended as signed facts by each user's actor
 ├── encrypted-seed-ledger.ts # SeedHelper's ledger: one test actor per seeded user writes signed facts
 ├── auth.setup.ts            # Session setup for flow tests (not used by synthetic)
@@ -178,7 +178,7 @@ test("bob sees alice's expense", async ({ page, seed, loginAs, newSession }) => 
 
 ### Cleanup guarantees
 
-The `seed` fixture calls `cleanup()` after every test, even if the test fails. Cleanup deletes entities in reverse dependency order:
+The `seed` fixture tears down last. It closes every context the test opened, checks the invariants, then calls `cleanup()`, even if the test or a check fails. Cleanup deletes entities in reverse dependency order:
 
 1. Groups (one delete cascades ledger facts, members, rooms, credentials and the keyring)
 2. Public users
@@ -514,9 +514,9 @@ All test layers need these (set by `./scripts/dev-setup.sh` or `supabase start`)
 
 | Variable | Required by |
 |----------|-------------|
-| `NEXT_PUBLIC_SUPABASE_URL` | Integration, Synthetic |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Integration, Synthetic |
-| `SUPABASE_SERVICE_ROLE_KEY` | Integration, Synthetic |
+| `NEXT_PUBLIC_SUPABASE_URL` | Integration, Synthetic, Flow |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Integration, Synthetic, Flow |
+| `SUPABASE_SERVICE_ROLE_KEY` | Integration, Synthetic, Flow |
 | `SERVER_SECRET_KEYS` | Integration |
 | `SUPABASE_DB_URL` | Integration (test-runner Postgres credential for the direct `pg` connections used by `withPg` and by test-data cleanup; not an application environment setting) |
 | `RATE_LIMIT_DISABLED` | Integration (set to `0` in CI; the limiter wrapper's non-production Vitest-only bypass reads this, but a suite-wide `1` would make rate-limit enforcement tests false-green) |

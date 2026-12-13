@@ -15,6 +15,7 @@ interface Violation {
 
 export interface InvariantMonitor {
   watch(context: BrowserContext): void;
+  closeContexts(reason: string): Promise<void>;
   violations(): Violation[];
 }
 
@@ -70,6 +71,7 @@ export function createInvariantMonitor({
   const stormSamples: StormSample[][] = [];
   const pageErrors: PageError[] = [];
   const navigations: PageNavigation[] = [];
+  const contexts: BrowserContext[] = [];
 
   const tally = (invariant: InvariantName, description: string) => {
     const key = `${invariant}\n${description}`;
@@ -85,6 +87,7 @@ export function createInvariantMonitor({
     watch(context) {
       const samples: StormSample[] = [];
       stormSamples.push(samples);
+      contexts.push(context);
 
       context.on("page", (page) => {
         page.on("framenavigated", (frame) => {
@@ -136,6 +139,10 @@ export function createInvariantMonitor({
         const page = message.page()?.url() ?? "unknown page";
         tally("react-dev-warning", `${text.split("\n")[0]} at ${page}`);
       });
+    },
+
+    async closeContexts(reason) {
+      await Promise.all(contexts.map((context) => context.close({ reason })));
     },
 
     violations() {

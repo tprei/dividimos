@@ -31,6 +31,7 @@ interface SessionOptions {
 
 export interface SyntheticFixtures {
   adminClient: SupabaseClient;
+  context: BrowserContext;
   seed: SeedHelper;
   loginAs: (user: SeededUser, options?: LoginAsOptions) => Promise<void>;
   newSession: (
@@ -165,11 +166,40 @@ export const test = base.extend<SyntheticFixtures>({
     await provide(client);
   },
 
-  seed: async ({ adminClient }, provide) => {
-    const helper = new SeedHelper(adminClient);
-    await provide(helper);
-    await helper.cleanup();
-  },
+  // Teardown order matters: contexts close and invariants are checked before the seeded
+  // data is deleted. Auto so every test gets the check, not only tests that seed data.
+  seed: [
+    async ({ adminClient, invariants, invariantOptOuts }, provide, testInfo) => {
+      const helper = new SeedHelper(adminClient);
+      await provide(helper);
+
+      try {
+        await invariants.closeContexts(
+          testInfo.status === "timedOut"
+            ? `Test timeout of ${testInfo.timeout}ms exceeded.`
+            : "Test ended.",
+        );
+
+        const failures = invariants
+          .violations()
+          .filter(
+            ({ invariant }) => invariantOptOuts[invariant] === undefined,
+          );
+        if (failures.length > 0) {
+          throw new Error(
+            [
+              `${failures.length} invariant violation(s):`,
+              ...failures.map(({ message }) => `- ${message}`),
+              `Opt out one invariant per test with test.use({ invariantOptOuts: { "<invariant>": "<reason>" } }).`,
+            ].join("\n"),
+          );
+        }
+      } finally {
+        await helper.cleanup();
+      }
+    },
+    { auto: true },
+  ],
 
   loginAs: async ({ page, context }, provide) => {
     const login = async (
@@ -191,45 +221,27 @@ export const test = base.extend<SyntheticFixtures>({
 
   invariantOptOuts: [{}, { option: true }],
 
-  invariants: [
-    async ({ context, invariantOptOuts }, provide) => {
-      const monitor = createInvariantMonitor({
+  invariants: async ({}, provide) => {
+    await provide(
+      createInvariantMonitor({
         appOrigin: new URL(APP_BASE_URL).origin,
         supabaseOrigin: new URL(requireEnv("NEXT_PUBLIC_SUPABASE_URL")).origin,
-      });
-      monitor.watch(context);
+      }),
+    );
+  },
 
-      await provide(monitor);
+  context: async ({ invariants, context }, provide) => {
+    invariants.watch(context);
+    await provide(context);
+  },
 
-      const failures = monitor
-        .violations()
-        .filter(({ invariant }) => invariantOptOuts[invariant] === undefined);
-      if (failures.length > 0) {
-        throw new Error(
-          [
-            `${failures.length} invariant violation(s):`,
-            ...failures.map(({ message }) => `- ${message}`),
-            `Opt out one invariant per test with test.use({ invariantOptOuts: { "<invariant>": "<reason>" } }).`,
-          ].join("\n"),
-        );
-      }
-    },
-    { auto: true },
-  ],
-
+  // Closed by the `seed` teardown with every other watched context.
   openContext: async ({ browser, invariants }, provide) => {
-    const opened: BrowserContext[] = [];
-
     await provide(async (options) => {
       const context = await browser.newContext(options);
-      opened.push(context);
       invariants.watch(context);
       return context;
     });
-
-    for (const context of opened) {
-      await context.close();
-    }
   },
 
   // A second actor needs its own context, but `browser.newContext()` drops the

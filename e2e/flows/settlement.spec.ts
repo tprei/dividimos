@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "../fixtures";
 
 /**
  * Settlement Flow Test
@@ -122,10 +122,11 @@ test.describe("Settlement Flow", () => {
 });
 
 test.describe("Settlement - Multi-user acceptance", () => {
-  test("participant accepts bill invite", async ({ browser }) => {
+  test("participant accepts bill invite", async ({ openContext, baseURL }) => {
     // This tests the bill participant acceptance flow
-    const bobContext = await browser.newContext({
+    const bobContext = await openContext({
       storageState: "e2e/.auth/bob.json",
+      baseURL,
     });
 
     const bobPage = await bobContext.newPage();
