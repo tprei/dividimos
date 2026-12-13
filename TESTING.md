@@ -511,6 +511,20 @@ Tests end-to-end push notification delivery via Firebase Cloud Messaging (FCM) o
   - FCM device token is registered and persisted in the database for User A.
   - Notification arrives reliably over the air on physical hardware while app is backgrounded.
   - Notification tap deep-links to the referenced resource.
+
+## Feature Map
+
+`e2e/feature-map.ts` lists what users can do in Dividimos, how they get there, and which tests prove it works. Agents verifying or exploring the app read it instead of guessing routes and labels.
+
+- `features`: each entry has an `id` (`area.slug`), a PT-BR `name`, an `area`, `reach` and `proofs`.
+- `reach`: the pages where the feature happens, written as `src/app` paths with `(group)` segments dropped and `[params]` kept. Each page lists the visible labels a user taps or fills, in order, starting from the bottom navigation or the screen that links there. Placeholders like `<pessoa>` stand for labels that depend on data; an empty list means only the URL leads there.
+- `proofs`: `{ kind, file, title }` naming a unit or integration test under `src/`, a synthetic spec in `e2e/synthetic/`, an ambient probe in `ambient/`, or a credentialed acceptance scenario in this file (`file: "TESTING.md"`, the heading text without `#`). For tests, `title` is the exact `test`, `it` or `describe` title.
+- `notFeatures`: pages users never act on (redirects, static legal text, the maintenance notice), each with its reason.
+
+`e2e/feature-map.test.ts` runs with the unit tests. It fails when a `page.tsx` is neither reached by a feature nor listed in `notFeatures`, when a mapped route has no page, when a route is both, when a feature has no reach or repeats an id, and when a proof names a missing file or title. A feature without proofs shows up as a `todo` named `no proof: <id>`.
+
+A new user-facing feature gets its entry, with at least one proof, in the same PR. Renaming or deleting a cited test means updating the proof.
+
 ## CI
 
 The three push-time test layers run in GitHub Actions on push to `main` and on pull requests; the ambient canaries run on their own schedule:
