@@ -1,0 +1,152 @@
+name: Bombadil Fuzz
+
+on:
+  schedule:
+    - cron: "0 7 * * 1"
+  workflow_dispatch:
+  push:
+    branches: [dividimos/bombadil-trial]
+
+env:
+  NEXT_PUBLIC_SUPABASE_URL: http://localhost:54321
+  SERVER_SECRET_KEYS: '{"active":"k1","keys":{"k1":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}}'
+
+permissions:
+  contents: read
+
+jobs:
+  bombadil:
+    name: bombadil (weekly fuzz)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: supabase/setup-cli@ab058987d8d6c725971f6cf9d0b5c98467e30bd1 # v1.7.1
+        with:
+          version: 2.122.1
+
+      - name: Assert pinned Supabase CLI
+        run: |
+          actual=$(supabase --version | tr -d 'v \r\n')
+          if [ "$actual" != "2.122.1" ]; then
+            echo "::error::Supabase CLI $actual, expected 2.122.1"
+            exit 1
+          fi
+
+      - run: npm ci --ignore-scripts
+
+      - name: Cache Playwright browsers
+        id: playwright-cache
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-chromium-${{ hashFiles('package-lock.json') }}
+
+      - name: Install Playwright browsers
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: npx playwright install --with-deps chromium
+
+      - name: Install Playwright deps (cache hit)
+        if: steps.playwright-cache.outputs.cache-hit == 'true'
+        run: npx playwright install-deps chromium
+
+      - name: Start Supabase
+        id: supabase
+        run: |
+          for attempt in 1 2 3; do
+            if timeout 8m supabase start -x vector,imgproxy,logflare,edge-runtime,studio,postgres-meta,mailpit; then
+              break
+            fi
+            echo "supabase start failed (attempt $attempt/3), retrying..."
+            if supabase status > /dev/null 2>&1; then
+              supabase stop --no-backup
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "supabase start failed after 3 attempts" && exit 1
+            fi
+          done
+          STATUS=$(supabase status --output json)
+          echo "anon_key=$(echo "$STATUS" | jq -r '.ANON_KEY')" >> "$GITHUB_OUTPUT"
+          echo "service_role_key=$(echo "$STATUS" | jq -r '.SERVICE_ROLE_KEY')" >> "$GITHUB_OUTPUT"
+          echo "jwt_secret=$(echo "$STATUS" | jq -r '.JWT_SECRET')" >> "$GITHUB_OUTPUT"
+
+      - name: Build app
+        run: npm run build
+        env:
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ steps.supabase.outputs.anon_key }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ steps.supabase.outputs.service_role_key }}
+
+      - name: Start server (production)
+        run: npm run start &
+        env:
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ steps.supabase.outputs.anon_key }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ steps.supabase.outputs.service_role_key }}
+
+      - name: Wait for server
+        run: |
+          for i in $(seq 1 30); do
+            curl -sf http://localhost:3000 > /dev/null && exit 0
+            sleep 2
+          done
+          echo "Server did not start in time" && exit 1
+
+      - name: Run Bombadil
+        shell: bash
+        run: |
+          mkdir -p test-results/bombadil
+          npx playwright test -c e2e/bombadil/playwright.config.ts 2>&1 | tee test-results/bombadil/console.log
+        env:
+          CI: "true"
+          BOMBADIL_TIME_LIMIT: 10m
+          E2E_BASE_URL: http://localhost:3000
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ steps.supabase.outputs.anon_key }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ steps.supabase.outputs.service_role_key }}
+          SUPABASE_JWT_SECRET: ${{ steps.supabase.outputs.jwt_secret }}
+
+      - name: Summarize findings
+        if: always()
+        shell: bash
+        run: |
+          log=test-results/bombadil/console.log
+          {
+            echo "## Bombadil findings"
+            echo
+            if [ ! -f "$log" ]; then
+              echo "Bombadil did not start."
+            else
+              plain=$(sed -E 's/\x1b\[[0-9;]*m//g' "$log")
+              if grep -q 'Test finished' <<< "$plain"; then
+                echo "$(grep 'Test finished' <<< "$plain" | tail -n 1)"
+              else
+                echo "Bombadil did not complete."
+              fi
+              echo
+              counts=$(awk '$2 == "was" && $3 == "violated:" { print $1 }' <<< "$plain" | sort | uniq -c)
+              if [ -z "$counts" ]; then
+                echo "No property violations."
+              else
+                echo "| Property | Violated blocks |"
+                echo "| --- | ---: |"
+                echo "$counts" | awk '{ print "| " $2 " | " $1 " |" }'
+              fi
+              echo
+              find test-results/bombadil -name trace.bin -printf 'Trace: `%p`\n'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload test artifacts
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: bombadil-results
+          path: test-results/
+          retention-days: 7
