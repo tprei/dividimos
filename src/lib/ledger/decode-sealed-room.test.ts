@@ -4,6 +4,7 @@ import {
   decodeSealedRoomSummary,
   decodeSealedRoomView,
 } from "@/lib/ledger/decode-sealed-room";
+import { wireMutations } from "@/test/wire-mutations";
 
 const ROOM_ID = "00000000-0000-4000-8000-0000000000a1";
 const GROUP_ID = "00000000-0000-4000-8000-0000000000a2";
@@ -11,6 +12,14 @@ const ITEM_ID = "00000000-0000-4000-8000-0000000000c1";
 const HOST_SLOT = "00000000-0000-4000-8000-0000000000b1";
 const GUEST_SLOT = "00000000-0000-4000-8000-0000000000b2";
 const HOST_USER = "00000000-0000-4000-8000-0000000000d1";
+const LIVE_PARTICIPANT = {
+  id: HOST_SLOT,
+  ordinal: 0,
+  isGuest: false,
+  removed: false,
+  erased: false,
+  personCt: "\\x1011",
+};
 
 function snapshot(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
@@ -41,6 +50,10 @@ function hostView(room: Record<string, unknown> = snapshot()): Record<string, un
       { participantId: GUEST_SLOT, kind: "guest", id: null },
     ],
   };
+}
+
+function participantView(participant: Record<string, unknown>): Record<string, unknown> {
+  return { role: "participant", room: snapshot({ participants: [participant] }) };
 }
 
 function summary(overrides: Record<string, unknown> = {}): Record<string, unknown> {
@@ -106,6 +119,60 @@ describe("decodeSealedRoomView", () => {
       decodeSealedRoomView({ role: "participant", room: snapshot({ title: "Jantar" }) }),
     ).toMatchObject({ ok: false, issue: { path: ["room", "title"] } });
   });
+
+  it("rejects a new-group target that names a group", () => {
+    expect(
+      decodeSealedRoomView({ ...hostView(), groupTarget: { kind: "new", groupId: GROUP_ID } }),
+    ).toMatchObject({ ok: false, issue: { path: ["groupTarget", "groupId"] } });
+  });
+
+  it("rejects a role outside host and participant", () => {
+    expect(decodeSealedRoomView({ ...hostView(), role: "guest" })).toMatchObject({
+      ok: false,
+      issue: { path: ["role"] },
+    });
+  });
+
+  it("rejects a user participant ref without a user id", () => {
+    expect(
+      decodeSealedRoomView({
+        ...hostView(),
+        participantRefs: [{ participantId: HOST_SLOT, kind: "user", id: null }],
+      }),
+    ).toMatchObject({ ok: false, issue: { path: ["participantRefs", 0, "id"] } });
+  });
+
+  it("returns the sealed bytes of a live participant", () => {
+    expect(
+      decodeSealedRoomView(participantView({ ...LIVE_PARTICIPANT, personCt: "\\x00" })),
+    ).toMatchObject({
+      ok: true,
+      value: { room: { participants: [{ erased: false, personCt: new Uint8Array([0x00]) }] } },
+    });
+  });
+
+  it("returns null sealed bytes for an erased participant", () => {
+    expect(
+      decodeSealedRoomView(participantView({ ...LIVE_PARTICIPANT, erased: true, personCt: null })),
+    ).toMatchObject({
+      ok: true,
+      value: { room: { participants: [{ erased: true, personCt: null }] } },
+    });
+  });
+
+  it.each([
+    { erased: false, personCt: "\\x00", accepted: true },
+    { erased: false, personCt: null, accepted: false },
+    { erased: true, personCt: "\\x00", accepted: false },
+    { erased: true, personCt: null, accepted: true },
+  ])(
+    "erased=$erased with personCt=$personCt is accepted=$accepted",
+    ({ erased, personCt, accepted }) => {
+      expect(
+        decodeSealedRoomView(participantView({ ...LIVE_PARTICIPANT, erased, personCt })).ok,
+      ).toBe(accepted);
+    },
+  );
 });
 
 describe("decodeSealedRoomSummary", () => {
@@ -151,5 +218,26 @@ describe("decodeFinalizeSealedRoomResult", () => {
         ack: { groupId: GROUP_ID, ledgerVersion: 7, eventId: 41 },
       }),
     ).toMatchObject({ ok: false, issue: { path: ["room", "room", "title"] } });
+  });
+});
+
+describe("sealed participant mutations", () => {
+  it("accepts only the field mutations that keep a live participant valid", () => {
+    const accepted = wireMutations(LIVE_PARTICIPANT)
+      .filter(({ value }) => decodeSealedRoomView(participantView(value)).ok)
+      .map(({ label }) => label);
+    expect(accepted).toEqual([
+      "id=x",
+      "id=bytea",
+      "id=badBytea",
+      "ordinal=0",
+      "ordinal=-1",
+      "ordinal=1",
+      "ordinal=2^31",
+      "ordinal=2^53",
+      "isGuest=true",
+      "removed=true",
+      "personCt=bytea",
+    ]);
   });
 });
