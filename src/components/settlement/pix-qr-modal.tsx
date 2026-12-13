@@ -150,7 +150,7 @@ export function PixQrModal({
 
   const counterpartySettled = open && !isSettling && !showSuccess && capCents === 0;
   const isFullPayment = paymentCents >= maxCents;
-  const isValidAmount = paymentCents > 0 && paymentCents <= maxCents;
+  const isValidAmount = paymentCents > 0;
   const halfCents = Math.ceil(maxCents / 2);
 
   const sliderMin = maxCents < 100 ? 1 : 100;

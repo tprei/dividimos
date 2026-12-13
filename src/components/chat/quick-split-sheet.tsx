@@ -136,7 +136,7 @@ export function QuickSplitSheet({
 
     if (splitMethod === "fixed") {
       const otherAmount = totalCents - myFixedCents;
-      if (myFixedCents < 0 || otherAmount < 0) return null;
+      if (otherAmount < 0) return null;
       return [
         { userId: currentUserId, shareAmountCents: myFixedCents },
         { userId: counterparty.id, shareAmountCents: otherAmount },
