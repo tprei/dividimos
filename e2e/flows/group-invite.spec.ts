@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "../fixtures";
 
 /**
  * Group Invite Flow Test
@@ -16,12 +16,14 @@ test.describe("Group Invite Flow", () => {
   // Multi-user flows need more time
   test.setTimeout(60000);
 
-  test("Alice creates group and invites Bob, Bob accepts", async ({ browser }) => {
-    const aliceContext = await browser.newContext({
+  test("Alice creates group and invites Bob, Bob accepts", async ({ openContext, baseURL }) => {
+    const aliceContext = await openContext({
       storageState: "e2e/.auth/alice.json",
+      baseURL,
     });
-    const bobContext = await browser.newContext({
+    const bobContext = await openContext({
       storageState: "e2e/.auth/bob.json",
+      baseURL,
     });
 
     const alicePage = await aliceContext.newPage();
@@ -89,9 +91,10 @@ test.describe("Group Invite Flow", () => {
     }
   });
 
-  test("group bill skips participant acceptance", async ({ browser }) => {
-    const aliceContext = await browser.newContext({
+  test("group bill skips participant acceptance", async ({ openContext, baseURL }) => {
+    const aliceContext = await openContext({
       storageState: "e2e/.auth/alice.json",
+      baseURL,
     });
 
     const alicePage = await aliceContext.newPage();
@@ -142,12 +145,14 @@ test.describe("Group Invite Flow", () => {
     }
   });
 
-  test("user can decline group invite", async ({ browser }) => {
-    const aliceContext = await browser.newContext({
+  test("user can decline group invite", async ({ openContext, baseURL }) => {
+    const aliceContext = await openContext({
       storageState: "e2e/.auth/alice.json",
+      baseURL,
     });
-    const carolContext = await browser.newContext({
+    const carolContext = await openContext({
       storageState: "e2e/.auth/carol.json",
+      baseURL,
     });
 
     const alicePage = await aliceContext.newPage();
