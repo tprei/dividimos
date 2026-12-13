@@ -97,18 +97,18 @@ export class EncryptedSeedLedger {
     return { raw, args: { p_group_id: groupId, p_wraps: wraps, ...epochProofArgs(proof) } };
   }
 
-  async createGroup(creatorId: string, name: string, memberIds: string[], groupId = crypto.randomUUID()) {
+  async createGroup(creatorId: string, name: string, memberIds: string[]) {
     const creator = await this.actor(creatorId);
-    const { raw, args } = await this.newKeyring(creator, groupId, memberIds);
+    const { raw, args } = await this.newKeyring(creator, crypto.randomUUID(), memberIds);
     const profileCt = await sealCreationProfile({ groupId: args.p_group_id, key: await importAeadKey(raw), name });
     return actorRpcValue(await creator.client.rpc("create_group", {
       ...args, p_profile_ct: toPgBytea(profileCt), p_member_ids: memberIds,
     }), decodeMutationAck);
   }
 
-  async createDmGroup(creatorId: string, peerId: string, groupId = crypto.randomUUID()) {
+  async createDmGroup(creatorId: string, peerId: string) {
     const creator = await this.actor(creatorId);
-    const { args } = await this.newKeyring(creator, groupId, [peerId]);
+    const { args } = await this.newKeyring(creator, crypto.randomUUID(), [peerId]);
     return actorRpcValue(await creator.client.rpc("get_or_create_dm", {
       ...args, p_user_id: peerId,
     }), decodeMutationAck);

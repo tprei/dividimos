@@ -82,11 +82,6 @@ export interface CreateUserOptions {
 
 export interface CreateDmGroupOptions {
   autoAcceptCounterparty?: boolean;
-  id?: string;
-}
-
-export interface CreateGroupOptions {
-  id?: string;
 }
 
 export interface CreateExpenseOptions {
@@ -310,12 +305,11 @@ export class SeedHelper {
     creatorId: string,
     memberIds: string[] = [],
     groupName?: string,
-    options: CreateGroupOptions = {},
   ): Promise<SeededGroup> {
     const testId = generateTestId();
     const name = groupName ?? `Synth Group ${testId.slice(0, 8)}`;
 
-    const ack = await this.encrypted.createGroup(creatorId, name, memberIds, options.id);
+    const ack = await this.encrypted.createGroup(creatorId, name, memberIds);
     this.groupIds.push(ack.groupId);
 
     for (const memberId of memberIds) {
@@ -388,7 +382,7 @@ export class SeedHelper {
     userB: SeededUser,
     options: CreateDmGroupOptions = {},
   ): Promise<SeededGroup> {
-    const ack = await this.encrypted.createDmGroup(userA.id, userB.id, options.id);
+    const ack = await this.encrypted.createDmGroup(userA.id, userB.id);
 
     if (!this.groupIds.includes(ack.groupId)) {
       this.groupIds.push(ack.groupId);
