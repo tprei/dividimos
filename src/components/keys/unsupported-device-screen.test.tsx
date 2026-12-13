@@ -87,4 +87,20 @@ describe("UnsupportedDeviceScreen", () => {
     expect(screen.getByText("Atualize o iOS")).toBeInTheDocument();
     expect(screen.getByText(/iOS 18\.4/)).toBeInTheDocument();
   });
+
+  it("points an iOS engine without Promise.withResolvers to the update and shows the reason", () => {
+    setUserAgent(IPHONE_UA);
+    render(
+      <UnsupportedDeviceScreen
+        platform="ios"
+        failures={[{ reason: "promise-with-resolvers", detail: "undefined" }]}
+        onRetry={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText("Atualize o iOS")).toBeInTheDocument();
+    expect(
+      screen.getByText("Código para o suporte: promise-with-resolvers (undefined)"),
+    ).toBeInTheDocument();
+  });
 });

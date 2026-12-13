@@ -75,6 +75,14 @@ function subtleRejectingEmptyMessageSignatures(): SubtleCrypto {
   });
 }
 
+function withoutPromiseWithResolvers(): () => void {
+  const withResolvers = Promise.withResolvers;
+  Reflect.deleteProperty(Promise, "withResolvers");
+  return () => {
+    Object.defineProperty(Promise, "withResolvers", { value: withResolvers, writable: true, configurable: true });
+  };
+}
+
 afterEach(() => {
   vi.unstubAllGlobals();
 });
@@ -149,6 +157,27 @@ describe("detectE2eeSupport", () => {
         { reason: "subtle", detail: "undefined" },
         { reason: "indexeddb", detail: "undefined" },
       ],
+    });
+  });
+
+  it("reports only promise-with-resolvers on an engine without it", async () => {
+    vi.stubGlobal("indexedDB", fakeIndexedDbFactory());
+    const restore = withoutPromiseWithResolvers();
+    try {
+      expect(await detectE2eeSupport()).toEqual({
+        ok: false,
+        failures: [{ reason: "promise-with-resolvers", detail: "undefined" }],
+      });
+    } finally {
+      restore();
+    }
+  });
+
+  it("reports an indexeddb probe that throws as a failure instead of rejecting", async () => {
+    vi.stubGlobal("indexedDB", {});
+    expect(await detectE2eeSupport()).toEqual({
+      ok: false,
+      failures: [{ reason: "indexeddb", detail: expect.stringMatching(/^open: TypeError/) }],
     });
   });
 });

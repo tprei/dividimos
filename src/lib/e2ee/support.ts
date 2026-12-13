@@ -1,4 +1,5 @@
 export type E2eeSupportReason =
+  | "promise-with-resolvers"
   | "subtle"
   | "ed25519"
   | "x25519"
@@ -29,6 +30,10 @@ type ProbeFactory = {
 
 export async function detectE2eeSupport(): Promise<E2eeSupport> {
   const failures: E2eeSupportFailure[] = [];
+  // Safari below 17.4 lacks Promise.withResolvers, which the app's storage and sync modules call directly.
+  if (typeof Promise.withResolvers !== "function") {
+    failures.push({ reason: "promise-with-resolvers", detail: "undefined" });
+  }
   const subtle = globalThis.crypto?.subtle;
   if (!subtle) {
     failures.push({ reason: "subtle", detail: "undefined" });
@@ -124,27 +129,27 @@ async function probeIndexedDb(): Promise<string | null> {
   if (typeof indexedDB === "undefined") return "undefined";
   const factory: ProbeFactory = indexedDB;
   const name = `dividimos-support-probe-${Date.now()}-${Math.floor(Math.random() * 4294967296)}`;
-  const { promise, resolve } = Promise.withResolvers<string | null>();
-  let settled = false;
-  const finish = (detail: string | null): void => {
-    if (settled) return;
-    settled = true;
-    clearTimeout(timer);
-    dropProbeDatabase(factory, name);
-    resolve(detail);
-  };
-  const timer = setTimeout(() => finish(`timeout ${SUPPORT_PROBE_TIMEOUT_MS}ms`), SUPPORT_PROBE_TIMEOUT_MS);
-  try {
-    const request = factory.open(name);
-    request.onsuccess = () => {
-      request.result.close();
-      finish(null);
+  return new Promise<string | null>((resolve) => {
+    let settled = false;
+    const finish = (detail: string | null): void => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      dropProbeDatabase(factory, name);
+      resolve(detail);
     };
-    request.onerror = () => finish(`open: ${describeProbeError(request.error)}`);
-  } catch (error) {
-    finish(`open: ${describeProbeError(error)}`);
-  }
-  return promise;
+    const timer = setTimeout(() => finish(`timeout ${SUPPORT_PROBE_TIMEOUT_MS}ms`), SUPPORT_PROBE_TIMEOUT_MS);
+    try {
+      const request = factory.open(name);
+      request.onsuccess = () => {
+        request.result.close();
+        finish(null);
+      };
+      request.onerror = () => finish(`open: ${describeProbeError(request.error)}`);
+    } catch (error) {
+      finish(`open: ${describeProbeError(error)}`);
+    }
+  });
 }
 
 function dropProbeDatabase(factory: ProbeFactory, name: string): void {
