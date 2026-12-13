@@ -47,7 +47,8 @@ describe("mission list", () => {
     expect(goalOf("invite")).toContain("@nina_ab12");
     expect(goalOf("group-wizard")).toContain("Aniversário K7Q");
     const startOf = (id: string) => missions.find((mission) => mission.id === id)?.startPath ?? "";
-    expect(startOf("expense-equal")).toBe("/app/groups/g1");
+    expect(startOf("expense-equal")).toBe("/app/bill/new?groupId=g1");
+    expect(startOf("payment")).toBe("/app/groups/g1");
     expect(startOf("dm-bill")).toBe("/app/conversations");
   });
 
