@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   decodeAnnounceAssignmentRoomResult,
+  decodeAssignmentRoomLedgerCompletion,
+  decodeAssignmentRoomLedgerGuestRedeem,
   decodeHostedAssignmentRooms,
   decodeOpenAssignmentRooms,
+  decodeRoomFinalizationParticipants,
 } from "./decode-assignment-room";
 
 const ID = "00000000-0000-4000-8000-000000000001";
@@ -129,6 +132,177 @@ describe("decodeAnnounceAssignmentRoomResult", () => {
     expect(decodeAnnounceAssignmentRoomResult({})).toMatchObject({
       ok: false,
       issue: { code: "invalid_wire", path: ["eventId"] },
+    });
+  });
+});
+
+const COMPLETION_ACTIONS = [
+  { kind: "view_expense", expenseId: ID, groupId: OTHER_ID },
+  { kind: "accept_invitation", expenseId: ID, groupId: OTHER_ID },
+  { kind: "claim_guest" },
+  { kind: "sign_in" },
+  { kind: "unavailable" },
+];
+
+function ledgerCompletion(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    roomId: ID,
+    versionNo: 2,
+    lifecycle: "active",
+    billCt: "\\x0a0b",
+    action: { kind: "view_expense", expenseId: ID, groupId: OTHER_ID },
+    ...overrides,
+  };
+}
+
+function guestRedeem(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    ack: { groupId: ID, ledgerVersion: 7, eventId: null },
+    keyring: { groupId: ID, currentEpoch: 3, sealedKeyring: "\\x0a0b" },
+    ...overrides,
+  };
+}
+
+describe("decodeAssignmentRoomLedgerCompletion", () => {
+  it("decodes every completion action", () => {
+    for (const action of COMPLETION_ACTIONS) {
+      expect(decodeAssignmentRoomLedgerCompletion(ledgerCompletion({ action }))).toMatchObject({
+        ok: true,
+        value: { roomId: ID, versionNo: 2, lifecycle: "active", billCt: "\\x0a0b", action },
+      });
+    }
+  });
+
+  it("rejects a field that the action kind does not carry", () => {
+    expect(
+      decodeAssignmentRoomLedgerCompletion(ledgerCompletion({ action: { kind: "view_expense", expenseId: ID } })),
+    ).toMatchObject({
+      ok: false,
+      issue: { code: "invalid_wire", path: ["action", "groupId"] },
+    });
+    expect(
+      decodeAssignmentRoomLedgerCompletion(ledgerCompletion({ action: { kind: "claim_guest", expenseId: ID } })),
+    ).toMatchObject({
+      ok: false,
+      issue: { code: "invalid_wire", path: ["action", "expenseId"] },
+    });
+  });
+
+  it("rejects an unknown action kind", () => {
+    expect(
+      decodeAssignmentRoomLedgerCompletion(ledgerCompletion({ action: { kind: "delete_room" } })),
+    ).toMatchObject({
+      ok: false,
+      issue: { code: "invalid_wire", path: ["action", "kind"] },
+    });
+  });
+
+  it("rejects an action whose kind is not a string", () => {
+    expect(decodeAssignmentRoomLedgerCompletion(ledgerCompletion({ action: { kind: 7 } }))).toMatchObject({
+      ok: false,
+    });
+  });
+
+  it("rejects an unknown lifecycle, a fractional version, and a clear root field", () => {
+    expect(decodeAssignmentRoomLedgerCompletion(ledgerCompletion({ lifecycle: "archived" }))).toMatchObject({
+      ok: false,
+      issue: { code: "invalid_wire", path: ["lifecycle"] },
+    });
+    expect(decodeAssignmentRoomLedgerCompletion(ledgerCompletion({ versionNo: 1.5 }))).toMatchObject({
+      ok: false,
+      issue: { code: "invalid_wire", path: ["versionNo"] },
+    });
+    expect(decodeAssignmentRoomLedgerCompletion(ledgerCompletion({ title: "Viagem" }))).toMatchObject({
+      ok: false,
+      issue: { code: "invalid_wire", path: ["title"] },
+    });
+  });
+});
+
+describe("decodeAssignmentRoomLedgerGuestRedeem", () => {
+  it("decodes the redeem ack with the keyring sealed at the current epoch", () => {
+    expect(decodeAssignmentRoomLedgerGuestRedeem(guestRedeem())).toMatchObject({
+      ok: true,
+      value: {
+        ack: { groupId: ID, ledgerVersion: 7, eventId: null },
+        keyring: { groupId: ID, currentEpoch: 3, sealedKeyring: "\\x0a0b" },
+      },
+    });
+  });
+
+  it("decodes a redeem without a keyring", () => {
+    expect(decodeAssignmentRoomLedgerGuestRedeem(guestRedeem({ keyring: null }))).toMatchObject({
+      ok: true,
+      value: { keyring: null },
+    });
+  });
+
+  it("rejects an extra key on the keyring", () => {
+    expect(
+      decodeAssignmentRoomLedgerGuestRedeem(
+        guestRedeem({ keyring: { groupId: ID, currentEpoch: 3, sealedKeyring: "\\x0a0b", extra: 1 } }),
+      ),
+    ).toMatchObject({
+      ok: false,
+      issue: { code: "invalid_wire", path: ["keyring", "extra"] },
+    });
+  });
+
+  it("rejects a sealed keyring that is not bytea hex", () => {
+    expect(
+      decodeAssignmentRoomLedgerGuestRedeem(
+        guestRedeem({ keyring: { groupId: ID, currentEpoch: 3, sealedKeyring: "0a0b" } }),
+      ),
+    ).toMatchObject({
+      ok: false,
+      issue: { code: "invalid_wire", path: ["keyring", "sealedKeyring"] },
+    });
+  });
+});
+
+describe("decodeRoomFinalizationParticipants", () => {
+  it("decodes member and guest routes", () => {
+    expect(
+      decodeRoomFinalizationParticipants([
+        { roomParticipantId: PARTICIPANT_ID, userId: ID },
+        { roomParticipantId: OTHER_ID, userId: null },
+      ]),
+    ).toMatchObject({
+      ok: true,
+      value: [
+        { roomParticipantId: PARTICIPANT_ID, userId: ID },
+        { roomParticipantId: OTHER_ID, userId: null },
+      ],
+    });
+  });
+
+  it("rejects a route without a userId key", () => {
+    expect(decodeRoomFinalizationParticipants([{ roomParticipantId: PARTICIPANT_ID }])).toMatchObject({
+      ok: false,
+      issue: { code: "invalid_wire", path: [0, "userId"] },
+    });
+  });
+
+  it("rejects a route with an extra key", () => {
+    expect(
+      decodeRoomFinalizationParticipants([{ roomParticipantId: PARTICIPANT_ID, userId: null, name: "Bia" }]),
+    ).toMatchObject({
+      ok: false,
+      issue: { code: "invalid_wire", path: [0, "name"] },
+    });
+  });
+
+  it("rejects an empty user id", () => {
+    expect(decodeRoomFinalizationParticipants([{ roomParticipantId: PARTICIPANT_ID, userId: "" }])).toMatchObject({
+      ok: false,
+      issue: { code: "invalid_wire", path: [0, "userId"] },
+    });
+  });
+
+  it("rejects a root that is not an array", () => {
+    expect(decodeRoomFinalizationParticipants({})).toMatchObject({
+      ok: false,
+      issue: { code: "invalid_wire", path: [] },
     });
   });
 });
