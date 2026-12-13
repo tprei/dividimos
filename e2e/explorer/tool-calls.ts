@@ -92,7 +92,7 @@ export const tools = [
       description: "high: impede a tarefa; medium: atrapalha ou confunde; low: detalhe",
     },
   }),
-  tool("done", "Encerra a exploração."),
+  tool("done", "Encerra a missão atual, depois de fazer o que ela pede."),
 ];
 
 function bounded(value: unknown, limit: number): value is string {

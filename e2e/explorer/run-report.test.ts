@@ -1,17 +1,35 @@
 import { describe, expect, it } from "vitest";
-import { addUsage, budgetStop, renderReport, type ExplorerRun } from "./run-report";
+import { addUsage, budgetStop, renderReport, runWasMostlyLoops, type ExplorerRun, type MissionRecord } from "./run-report";
+import type { MissionOutcome } from "./missions";
 
 function newRun(): ExplorerRun {
   return {
     model: "deepseek/deepseek-v4.1-flash",
+    reasoning: "none",
     steps: 0,
     usage: { promptTokens: 0, completionTokens: 0, cost: 0 },
     findings: [],
-    stop: "model finished",
+    missions: [],
+    missionsNotStarted: 0,
+    stop: "missions finished",
   };
 }
 
-const budget = { maxSteps: 80, maxUsd: 0.75 };
+function mission(id: string, outcome: MissionOutcome, verified = outcome === "verified"): MissionRecord {
+  return {
+    id,
+    title: `Missão ${id}`,
+    outcome,
+    end: outcome === "loop-guard" ? "loop-guard" : outcome === "budget" ? "budget" : "done",
+    steps: 8,
+    verified,
+    verifierDetail: verified ? "listada depois de recarregar" : "não apareceu",
+    pages: ["/app/groups/g1", "/app/bill/b1"],
+    findings: [],
+  };
+}
+
+const budget = { maxSteps: 150, maxUsd: 0.75 };
 
 describe("explorer budget", () => {
   it("sums each call's charge and stops once the total reaches the dollar cap", () => {
@@ -32,54 +50,126 @@ describe("explorer budget", () => {
   });
 });
 
-describe("explorer report", () => {
-  it("lists findings with their steps, invariant violations, and usage", () => {
+describe("outcome classification", () => {
+  it("counts a mission as verified only when the harness observed the result", () => {
     const run = newRun();
-    run.steps = 9;
-    addUsage(run.usage, { promptTokens: 60, completionTokens: 20, cost: 0.012 });
-    run.findings.push({
-      title: "Despesa some do histórico",
-      steps: "1. Abra o grupo\n2. Salve uma despesa",
-      expected: "A despesa aparece no histórico",
-      actual: "O histórico continua vazio",
-      severity: "high",
-    });
-    const report = renderReport(run, ["server-error: 500 GET http://localhost:3000/app (x1)"]);
-
-    expect(report).toMatch(/^<!-- explorer-problems: 2 -->\n/);
-    expect(report).toContain("### 1. Severity high\n\n```text\nDespesa some do histórico\n```");
-    expect(report).toContain("Steps to reproduce:\n\n```text\n1. Abra o grupo\n2. Salve uma despesa\n```");
-    expect(report).toContain("Expected:\n\n```text\nA despesa aparece no histórico\n```");
-    expect(report).toContain("Actual:\n\n```text\nO histórico continua vazio\n```");
-    expect(report).toContain(
-      "## Invariant violations (1)\n\n```text\nserver-error: 500 GET http://localhost:3000/app (x1)\n```",
+    run.missions = [mission("m1", "claimed-but-not-observed", false), mission("m2", "verified", true)];
+    expect(runWasMostlyLoops(run.missions)).toBe(false);
+    expect(renderReport(run, [])).toContain(
+      "- Missions: 2 attempted — 1 verified, 1 claimed but not observed, 0 out of budget, 0 stuck in a loop",
     );
-    expect(report).toContain("- Steps: 9");
-    expect(report).toContain("- Tokens: 80 (60 prompt, 20 completion)");
-    expect(report).toContain("- Cost: US$ 0.012000");
-    expect(report).toContain("- Stopped: model finished");
   });
 
-  it("keeps model text inside a code block even when it contains a fence", () => {
+  it("warns when most missions ended in the loop guard", () => {
     const run = newRun();
-    run.findings.push({
-      title: "Texto com ``` no meio",
-      steps: "@lara #1 [link](https://example.com)",
-      expected: "Nada",
-      actual: "Nada",
-      severity: "low",
-    });
+    run.missions = [
+      mission("m1", "loop-guard", false),
+      mission("m2", "loop-guard", false),
+      mission("m3", "loop-guard", false),
+      mission("m4", "verified", true),
+      mission("m5", "verified", true),
+    ];
+    expect(runWasMostlyLoops(run.missions)).toBe(true);
+    const report = renderReport(run, []);
+    expect(report).toContain("This run was not useful");
+  });
+
+  it("does not warn when the loop guard fired less than the verified missions", () => {
+    const run = newRun();
+    run.missions = [mission("m1", "loop-guard", false), mission("m2", "verified", true)];
+    expect(runWasMostlyLoops(run.missions)).toBe(false);
+    expect(renderReport(run, [])).not.toContain("not useful");
+  });
+});
+
+describe("explorer report", () => {
+  it("shows totals first and each mission with its outcome, verifier and pages", () => {
+    const run = newRun();
+    run.steps = 29;
+    run.reasoning = "low";
+    addUsage(run.usage, { promptTokens: 60, completionTokens: 20, cost: 0.012 });
+    run.missions = [mission("m1", "verified", true), mission("m2", "budget", false)];
+    run.missionsNotStarted = 1;
     const report = renderReport(run, []);
 
-    expect(report).toContain("````text\nTexto com ``` no meio\n````");
-    expect(report).toContain("```text\n@lara #1 [link](https://example.com)\n```");
+    expect(report).toMatch(/^<!-- explorer-problems: 0 -->\n/);
+    expect(report).toContain("- Model: `deepseek/deepseek-v4.1-flash` (reasoning: low)");
+    expect(report).toContain("- Missions: 2 attempted — 1 verified, 0 claimed but not observed, 1 out of budget, 0 stuck in a loop");
+    expect(report).toContain("- Missions never started: 1");
+    expect(report).toContain("- Steps: 29");
+    expect(report).toContain("- Tokens: 80 (60 prompt, 20 completion)");
+    expect(report).toContain("- Cost: US$ 0.012000");
+    expect(report).toContain("- Stopped: missions finished");
+    expect(report).toContain("### 1. Missão m1 — verificada");
+    expect(report).toContain("- Fim: a modelo chamou done");
+    expect(report).toContain("- Estado observado pelo verificador: confirmado: listada depois de recarregar");
+    expect(report).toContain("- Páginas: /app/groups/g1, /app/bill/b1");
+    expect(report).toContain("### 2. Missão m2 — acabou o orçamento");
+    expect(report).toContain("- Estado observado pelo verificador: NÃO confirmado: não apareceu");
+    expect(report).toContain("## Invariant violations (0)");
   });
 
-  it("counts violations as problems when the model found nothing", () => {
+  it("keeps a mission finding fenced so its text cannot act as the report's markup", () => {
     const run = newRun();
-    expect(renderReport(run, [])).toMatch(/^<!-- explorer-problems: 0 -->\n/);
-    expect(renderReport(run, ["page-error: boom at http://localhost:3000/app (x1)"])).toMatch(
-      /^<!-- explorer-problems: 1 -->\n/,
-    );
+    const finding = {
+      title: "Saldo zera após editar",
+      steps: "1. Abra o grupo\n2. Edite a conta",
+      expected: "O saldo cai 10",
+      actual: "@lara o saldo virou 0 [link](https://example.com)",
+      severity: "high" as const,
+    };
+    run.missions = [mission("m1", "claimed-but-not-observed", false)];
+    run.missions[0].findings.push(finding);
+    run.findings.push(finding);
+    const report = renderReport(run, []);
+
+    expect(report).toMatch(/^<!-- explorer-problems: 1 -->\n/);
+    expect(report).toContain("- Findings: 1");
+    expect(report).toContain("**Achado 1 (severity high)**");
+    expect(report).toContain("```text\nSaldo zera após editar\n```");
+    expect(report).toContain("```text\n@lara o saldo virou 0 [link](https://example.com)\n```");
+    expect(report).toContain("Esperado:");
+    expect(report).toContain("Observado:");
+  });
+
+  it("keeps model text with a fence inside a longer code block", () => {
+    const run = newRun();
+    const finding = {
+      title: "Texto com ``` no meio",
+      steps: "1. Abra o grupo",
+      expected: "Nada",
+      actual: "Nada",
+      severity: "low" as const,
+    };
+    run.findings.push(finding);
+    run.missions = [mission("m1", "verified", true)];
+    run.missions[0].findings.push(finding);
+    expect(renderReport(run, [])).toContain("````text\nTexto com ``` no meio\n````");
+  });
+
+  it("counts mission findings and violations together in the problem count", () => {
+    const run = newRun();
+    const finding = {
+      title: "Um problema",
+      steps: "1. Abra o app",
+      expected: "Nada",
+      actual: "Deu erro",
+      severity: "medium" as const,
+    };
+    run.findings.push(finding);
+    run.missions = [mission("m1", "verified", true)];
+    run.missions[0].findings.push(finding);
+    const report = renderReport(run, ["page-error: boom at http://localhost:3000/app (x1)"]);
+    expect(report).toMatch(/^<!-- explorer-problems: 2 -->\n/);
+  });
+
+  it("renders a run that stopped before any mission", () => {
+    const run = newRun();
+    run.stop = "cost cap";
+    run.missionsNotStarted = 10;
+    const report = renderReport(run, []);
+    expect(report).toContain("## Missions (0)");
+    expect(report).toContain("- Missions never started: 10");
+    expect(report).toContain("None.");
   });
 });

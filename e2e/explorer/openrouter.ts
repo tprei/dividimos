@@ -66,6 +66,7 @@ function parseToolCalls(value: unknown): ModelToolCall[] {
 export async function askModel(request: {
   apiKey: string;
   model: string;
+  reasoningEffort: "none" | "low";
   messages: readonly Message[];
   signal: AbortSignal;
   onUsage: (usage: Usage) => void;
@@ -83,7 +84,7 @@ export async function askModel(request: {
       tools,
       tool_choice: "required",
       parallel_tool_calls: false,
-      reasoning: { effort: "none" },
+      reasoning: { effort: request.reasoningEffort },
       max_tokens: 2_048,
       provider: { require_parameters: true },
     }),

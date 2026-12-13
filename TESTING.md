@@ -245,7 +245,9 @@ Experimental probes skip themselves unless `AMBIENT_EXPERIMENTAL=1`; in CI tick 
 
 ## Weekly Explorer (exploratory, local)
 
-`e2e/explorer/explore.spec.ts` lets a cheap model use the app like a Brazilian user would. It runs against the local Supabase stack and the production build inside the CI job, never production. It seeds three users, logs in as one of them on a group with three expenses, and offers the model a fixed tool set: `snapshot`, `click`, `fill`, `press`, `goto` (app paths only), `back`, `report_issue` and `done`. The model goes through OpenRouter; the synthetic invariants watch the session as usual. Every run writes `explorer-report.md` to the test output directory: findings with reproduction steps, invariant violations, steps, tokens and cost.
+`e2e/explorer/explore.spec.ts` lets a cheap model use the app like a Brazilian user would. It runs against the local Supabase stack and the production build inside the CI job, never production. It seeds four users, logs in as one of them on a group with three expenses, and offers the model a fixed tool set: `snapshot`, `click`, `fill`, `press`, `goto` (app paths only), `back`, `report_issue` and `done`. The model goes through OpenRouter; the synthetic invariants watch the session as usual.
+
+Instead of wandering, the model works through a fixed list of ten PT-BR missions (`e2e/explorer/missions.ts`), each with a start path, a step budget and a goal that carries a run-unique token (for example `Pizza K7Q`). When a mission ends — by `done`, by its step budget, or by the loop guard (`e2e/explorer/loop-guard.ts` flags repeated identical actions and frozen snapshots) — the harness runs the mission's own Playwright verifier against the app state, with a reload where persistence matters. A mission counts as `verified` only when the verifier observes the outcome; `done` alone never counts. Every run writes `explorer-report.md` to the test output directory: per-mission outcomes, verifier details, pages visited, findings with reproduction steps, invariant violations, steps, tokens and cost. The report lands in the step summary and the artifact on every run, and says so itself when most missions got stuck in loops.
 
 The Playwright project exists only when `EXPLORER=1`, so plain `playwright test` never calls a model:
 
@@ -536,7 +538,7 @@ All test layers need these (set by `./scripts/dev-setup.sh` or `supabase start`)
 | `AMBIENT_EXPERIMENTAL` | Ambient web probes (`1` runs the experimental specs; unset on the schedule) |
 | `EXPLORER` | Weekly Explorer (`1` adds the `explorer` Playwright project) |
 | `OPENROUTER_API_KEY` | Weekly Explorer (repository secret) |
-| `EXPLORER_MODEL`, `EXPLORER_MAX_STEPS`, `EXPLORER_MAX_USD` | Weekly Explorer (defaults `deepseek/deepseek-v4.1-flash`, `80`, `0.75`) |
+| `EXPLORER_MODEL`, `EXPLORER_MAX_STEPS`, `EXPLORER_MAX_USD`, `EXPLORER_REASONING` | Weekly Explorer (defaults `deepseek/deepseek-v4.1-flash`, `150`, `0.75`, `none`) |
 | `GEMINI_API_KEY` | Credentialed Acceptance (live Gemini OCR and voice expense parsing) |
 | `FCM_PROJECT_ID` | Credentialed Acceptance (Android native push via Firebase Cloud Messaging) |
 | `FCM_SERVICE_ACCOUNT_EMAIL` | Credentialed Acceptance (FCM v1 service account email) |

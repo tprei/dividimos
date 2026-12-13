@@ -1,0 +1,265 @@
+import { expect, type Page } from "@playwright/test";
+
+export type MissionEnd = "done" | "budget" | "loop-guard";
+export type MissionOutcome = "verified" | "claimed-but-not-observed" | "budget" | "loop-guard";
+
+export interface Verification {
+  pass: boolean;
+  detail: string;
+}
+
+export function classifyOutcome(end: MissionEnd, verified: boolean): MissionOutcome {
+  if (end === "done") return verified ? "verified" : "claimed-but-not-observed";
+  return end;
+}
+
+export interface MissionDeps {
+  runToken: string;
+  groupId: string;
+  caioId: string;
+  ninaHandle: string;
+}
+
+export interface Mission {
+  id: string;
+  title: string;
+  goal: string;
+  startPath: string;
+  stepBudget: number;
+  setup?: (page: Page) => Promise<void>;
+  verify: (page: Page) => Promise<Verification>;
+}
+
+const NAV_TIMEOUT = 15_000;
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+async function groupTab(page: Page, groupId: string, tab: string): Promise<void> {
+  await page.goto(`/app/groups/${groupId}`, { timeout: NAV_TIMEOUT, waitUntil: "domcontentloaded" });
+  await page.getByRole("radio", { name: tab, exact: true }).click({ timeout: NAV_TIMEOUT });
+}
+
+async function verification(body: () => Promise<string>): Promise<Verification> {
+  try {
+    return { pass: true, detail: await body() };
+  } catch (error) {
+    const message = error instanceof Error ? error.message.split("\n").slice(0, 4).join(" ").slice(0, 400) : String(error);
+    return { pass: false, detail: message };
+  }
+}
+
+function centsFrom(name: string): number | null {
+  const match = /R\$\s*(\d+(?:\.\d{3})*),(\d{2})/.exec(name);
+  if (!match) return null;
+  return Number(match[1].replaceAll(".", "")) * 100 + Number(match[2]);
+}
+
+async function billRow(page: Page, title: string) {
+  const row = page.getByRole("link", { name: new RegExp(escapeRegExp(title)) });
+  await expect(row.first()).toBeVisible({ timeout: NAV_TIMEOUT });
+  return row.first();
+}
+
+async function openBill(page: Page, groupId: string, title: string): Promise<void> {
+  await groupTab(page, groupId, "Contas");
+  await billRow(page, title).then((row) => row.click({ timeout: NAV_TIMEOUT }));
+  await expect(page).toHaveURL(/\/app\/bill\/[0-9a-f-]{8,}/i, { timeout: NAV_TIMEOUT });
+}
+
+export function buildMissions(deps: MissionDeps): Mission[] {
+  const { runToken, groupId, caioId, ninaHandle } = deps;
+  const pizza = `Pizza ${runToken}`;
+  const taxi = `Táxi para o centro ${runToken}`;
+  const uber = `Uber de volta ${runToken}`;
+  const party = `Aniversário ${runToken}`;
+  const chatMessage = `Obrigada pela pousada, Caio! (${runToken})`;
+  let balanceBefore: number | null = null;
+
+  return [
+    {
+      id: "expense-equal",
+      title: "Criar conta dividida igualmente",
+      startPath: `/app/groups/${groupId}`,
+      stepBudget: 12,
+      goal: `Crie uma conta chamada "${pizza}" de R$ 120,00 neste grupo, dividida igualmente entre todos, e confira que ela apareceu na lista de contas do grupo.`,
+      verify: (page) =>
+        verification(async () => {
+          await groupTab(page, groupId, "Contas");
+          await billRow(page, pizza);
+          await page.reload({ timeout: NAV_TIMEOUT });
+          await page.getByRole("radio", { name: "Contas", exact: true }).click({ timeout: NAV_TIMEOUT });
+          const reloaded = await billRow(page, pizza);
+          await expect(page.getByRole("link", { name: new RegExp(escapeRegExp(pizza)) })).toHaveCount(1);
+          await expect(reloaded).toHaveAccessibleName(/R\$\s*120,00/, { timeout: NAV_TIMEOUT });
+          return `Conta "${pizza}" listada com R$ 120,00 depois de recarregar.`;
+        }),
+    },
+    {
+      id: "expense-edit",
+      title: "Editar o valor da conta",
+      startPath: `/app/groups/${groupId}`,
+      stepBudget: 12,
+      goal: `Abra a conta "${pizza}" e mude o valor dela para R$ 150,00 (edite a conta; não crie outra). Salve e confira o valor novo na lista do grupo.`,
+      verify: (page) =>
+        verification(async () => {
+          await groupTab(page, groupId, "Contas");
+          await billRow(page, pizza);
+          await page.reload({ timeout: NAV_TIMEOUT });
+          await page.getByRole("radio", { name: "Contas", exact: true }).click({ timeout: NAV_TIMEOUT });
+          const reloaded = await billRow(page, pizza);
+          await expect(page.getByRole("link", { name: new RegExp(escapeRegExp(pizza)) })).toHaveCount(1);
+          await expect(reloaded).toHaveAccessibleName(/R\$\s*150,00/, { timeout: NAV_TIMEOUT });
+          const name = await reloaded.getAttribute("aria-label");
+          if (name && /R\$\s*120,00/.test(name)) throw new Error(`O valor velho R$ 120,00 continua: ${name}`);
+          return `Conta "${pizza}" agora lista R$ 150,00 depois de recarregar.`;
+        }),
+    },
+    {
+      id: "expense-fixed",
+      title: "Dividir por valores exatos",
+      startPath: `/app/bill/new?groupId=${groupId}`,
+      stepBudget: 14,
+      goal: `Crie uma conta "${taxi}" de R$ 90,00 dividida por valores exatos: Lara Souza consumiu R$ 60,00 e Caio Lima consumiu R$ 30,00. Bia Ramos deve ficar fora da divisão. Depois de salvar, abra a conta e confira as partes.`,
+      verify: (page) =>
+        verification(async () => {
+          await openBill(page, groupId, taxi);
+          await expect(page.getByText(/Consumiu\s*R\$\s*60,00/).first()).toBeVisible({ timeout: NAV_TIMEOUT });
+          await expect(page.getByText(/Consumiu\s*R\$\s*30,00/).first()).toBeVisible({ timeout: NAV_TIMEOUT });
+          await expect(page.getByText("Bia Ramos")).toHaveCount(0);
+          return `Conta "${taxi}" mostra Lara com R$ 60,00 e Caio com R$ 30,00; Bia Ramos não participa.`;
+        }),
+    },
+    {
+      id: "payment",
+      title: "Registrar pagamento e abrir o Pix",
+      startPath: `/app/groups/${groupId}`,
+      stepBudget: 12,
+      setup: async (page) => {
+        balanceBefore = null;
+        const row = page.getByRole("region", { name: "Quem paga quem" }).getByRole("button", { name: /^Pagar/ }).first();
+        try {
+          await row.waitFor({ state: "visible", timeout: NAV_TIMEOUT });
+          balanceBefore = centsFrom(await row.getAttribute("aria-label").then((label) => label ?? ""));
+        } catch {
+          balanceBefore = 0;
+        }
+      },
+      goal: "Registre um pagamento de R$ 50,00 que você (Lara) fez para Caio Lima, e abra a tela de pagamento por Pix pelo menos uma vez, mesmo que seja só para olhar.",
+      verify: (page) =>
+        verification(async () => {
+          await groupTab(page, groupId, "Saldos");
+          await page.reload({ timeout: NAV_TIMEOUT });
+          await page.getByRole("radio", { name: "Saldos", exact: true }).click({ timeout: NAV_TIMEOUT });
+          const settled = page.getByRole("status").filter({ hasText: "Tudo acertado" });
+          if (await settled.isVisible()) return "O grupo ficou com tudo acertado depois do pagamento.";
+          const row = page.getByRole("region", { name: "Quem paga quem" }).getByRole("button", { name: /^Pagar/ }).first();
+          await expect(row).toBeVisible({ timeout: NAV_TIMEOUT });
+          const after = centsFrom((await row.getAttribute("aria-label")) ?? "");
+          if (balanceBefore === null) throw new Error("O saldo antes do pagamento não foi medido.");
+          if (after === null) throw new Error("O saldo depois do pagamento não mostra um valor em reais.");
+          if (after >= balanceBefore) {
+            throw new Error(`O saldo não caiu: antes ${balanceBefore}, depois ${after} (em centavos).`);
+          }
+          return `O saldo caiu de ${(balanceBefore / 100).toFixed(2)} para ${(after / 100).toFixed(2)} depois de recarregar.`;
+        }),
+    },
+    {
+      id: "chat",
+      title: "Mandar mensagem no chat do grupo",
+      startPath: `/app/groups/${groupId}/chat`,
+      stepBudget: 10,
+      goal: `Mande uma mensagem no chat do grupo com o texto exato "${chatMessage}" e confira que ela apareceu no fio.`,
+      verify: (page) =>
+        verification(async () => {
+          await page.goto(`/app/groups/${groupId}/chat`, { timeout: NAV_TIMEOUT, waitUntil: "domcontentloaded" });
+          await page.reload({ timeout: NAV_TIMEOUT });
+          await expect(page.getByText(chatMessage).first()).toBeVisible({ timeout: NAV_TIMEOUT });
+          return "A mensagem continua no fio depois de recarregar.";
+        }),
+    },
+    {
+      id: "dm-bill",
+      title: "Abrir conversa direta e dividir uma conta",
+      startPath: "/app/conversations",
+      stepBudget: 14,
+      goal: `Abra a conversa direta com Caio Lima (pode ser por "Começar conversa" ou pela lista) e crie nela uma conta "${uber}" de R$ 40,00 dividida igualmente. Confira que o evento da conta apareceu na conversa.`,
+      verify: (page) =>
+        verification(async () => {
+          await page.goto(`/app/conversations/${caioId}`, { timeout: NAV_TIMEOUT, waitUntil: "domcontentloaded" });
+          await page.reload({ timeout: NAV_TIMEOUT });
+          const event = page.getByRole("link", { name: new RegExp(escapeRegExp(uber)) }).first();
+          await expect(event).toBeVisible({ timeout: NAV_TIMEOUT });
+          await expect(event).toHaveAccessibleName(/R\$\s*40,00/, { timeout: NAV_TIMEOUT });
+          return `A conta "${uber}" de R$ 40,00 aparece na conversa com Caio depois de recarregar.`;
+        }),
+    },
+    {
+      id: "invite",
+      title: "Convidar pelo @handle",
+      startPath: `/app/groups/${groupId}`,
+      stepBudget: 12,
+      goal: `Convide a Nina Rocha (@${ninaHandle}) para este grupo pelo @handle dela, na aba Membros. Ela deve aparecer como Pendente na lista de membros.`,
+      verify: (page) =>
+        verification(async () => {
+          await groupTab(page, groupId, "Membros");
+          await page.reload({ timeout: NAV_TIMEOUT });
+          await page.getByRole("radio", { name: "Membros", exact: true }).click({ timeout: NAV_TIMEOUT });
+          await expect(page.getByText("Nina Rocha").first()).toBeVisible({ timeout: NAV_TIMEOUT });
+          await expect(page.getByText("Pendente", { exact: true })).toBeVisible({ timeout: NAV_TIMEOUT });
+          return "Nina Rocha aparece como Pendente na aba Membros depois de recarregar.";
+        }),
+    },
+    {
+      id: "group-wizard",
+      title: "Novo grupo pelo assistente de conta",
+      startPath: "/app/bill/new",
+      stepBudget: 12,
+      goal: `Pelo assistente de nova conta, crie um grupo novo chamado "${party}" (opção "Novo grupo…" na hora de escolher o grupo). Não precisa salvar a conta; o grupo é que deve ficar criado. Confira na lista de grupos.`,
+      verify: (page) =>
+        verification(async () => {
+          await page.goto("/app/groups", { timeout: NAV_TIMEOUT, waitUntil: "domcontentloaded" });
+          await page.reload({ timeout: NAV_TIMEOUT });
+          await expect(page.getByText(party).first()).toBeVisible({ timeout: NAV_TIMEOUT });
+          return `O grupo "${party}" aparece na lista de grupos depois de recarregar.`;
+        }),
+    },
+    {
+      id: "theme",
+      title: "Trocar o tema",
+      startPath: "/app/profile",
+      stepBudget: 10,
+      goal: "No perfil, ative o modo escuro e confira que a tela ficou escura.",
+      verify: (page) =>
+        verification(async () => {
+          await page.goto("/app", { timeout: NAV_TIMEOUT, waitUntil: "domcontentloaded" });
+          await page.reload({ timeout: NAV_TIMEOUT });
+          await expect(page.locator("html")).toHaveClass(/dark/, { timeout: NAV_TIMEOUT });
+          const theme = await page.evaluate(() => localStorage.getItem("theme"));
+          if (theme !== "dark") throw new Error(`localStorage.theme é ${JSON.stringify(theme)}, esperado "dark".`);
+          return "O modo escuro continua ativo depois de recarregar (classe dark no html e localStorage).";
+        }),
+    },
+    {
+      id: "notifications",
+      title: "Abrir as notificações",
+      startPath: `/app/groups/${groupId}`,
+      stepBudget: 8,
+      goal: 'Abra o painel de notificações (o sino "Notificações") e veja se as atividades recentes aparecem.',
+      verify: (page) =>
+        verification(async () => {
+          await page.goto(`/app/groups/${groupId}`, { timeout: NAV_TIMEOUT, waitUntil: "domcontentloaded" });
+          await page.getByRole("button", { name: /^Notificações/ }).click({ timeout: NAV_TIMEOUT });
+          const sheet = page.getByRole("dialog", { name: "Notificações", exact: true });
+          await expect(sheet).toBeVisible({ timeout: NAV_TIMEOUT });
+          const rows = await sheet.locator("a, li, [role='listitem']").count();
+          const empty = await sheet.getByText("Nenhuma notificação").count();
+          if (rows === 0 && empty === 0) throw new Error("O painel abriu sem linhas e sem o aviso de caixa vazia.");
+          return rows > 0
+            ? `O painel de notificações abriu com ${rows} linha(s).`
+            : "O painel de notificações abriu mostrando o estado vazio.";
+        }),
+    },
+  ];
+}
