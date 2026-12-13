@@ -93,6 +93,22 @@ function responseError(error: unknown, status: number, requestedAt: number): Led
   return normalizeError(error);
 }
 
+type RpcOutcome = { data: unknown; error: unknown; status: number };
+
+async function withLedgerDeadline(start: (signal: AbortSignal) => PromiseLike<RpcOutcome>): Promise<RpcOutcome> {
+  const controller = new AbortController();
+  const expired = Promise.withResolvers<RpcOutcome>();
+  const timeout = setTimeout(() => {
+    controller.abort();
+    expired.resolve({ data: null, error: new Error("ledger read deadline exceeded"), status: 0 });
+  }, LEDGER_SYNC_TIMEOUT_MS);
+  try {
+    return await Promise.race([start(controller.signal), expired.promise]);
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
 export async function rpc<
   T,
   Fn extends keyof Functions = keyof Functions,
@@ -104,18 +120,15 @@ export async function rpc<
   const requestedAt = pageLeavesSoFar();
   const isLedgerRead = name === "get_ledger_since" || name === "get_account_keys"
     || name === "get_group_keyring_state" || name === "get_my_keyring_state"
-    || name === "get_ledger_portfolio_since";
-  const controller = isLedgerRead ? new AbortController() : null;
-  const timeout = controller === null ? undefined : setTimeout(() => controller.abort(), LEDGER_SYNC_TIMEOUT_MS);
-  let result: { data: unknown; error: unknown; status: number };
+    || name === "get_ledger_portfolio_since" || name === "bootstrap_ledger"
+    || name === "get_user_blocks";
+  let result: RpcOutcome;
   try {
     const request = getSupabase().rpc(name, args as never);
-    const res = await (controller === null ? request : request.abortSignal(controller.signal));
+    const res = await (isLedgerRead ? withLedgerDeadline((signal) => request.abortSignal(signal)) : request);
     result = { data: res.data, error: res.error, status: res.status };
   } catch (caught) {
     throw normalizeError(caught);
-  } finally {
-    clearTimeout(timeout);
   }
 
   if (result.error) {
