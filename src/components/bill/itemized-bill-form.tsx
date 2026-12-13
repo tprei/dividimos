@@ -85,6 +85,7 @@ export function ItemizedBillForm({
       items: state.items,
       splits: state.splits,
       payers: state.payers,
+      groupPick: state.groupPick,
       updateExpense: state.updateExpense,
       updateItem: state.updateItem,
       setOccurredOn: state.setOccurredOn,
@@ -110,7 +111,6 @@ export function ItemizedBillForm({
     serviceFeeText(store.expense?.serviceFeeBasisPoints ?? 0),
   );
   const [amountInputs, setAmountInputs] = useState<Record<string, string>>({});
-  const [pickerSentinel, setPickerSentinel] = useState<string | null>(null);
 
   useBackHandler(true, () => {
     const index = ITEMIZED_SECTIONS.indexOf(section);
@@ -191,16 +191,6 @@ export function ItemizedBillForm({
     : [];
   const totalExtras = [...(serviceFeeCents > 0 ? ["serviço"] : []), ...(fixedFees > 0 ? ["taxas"] : [])];
 
-  const handleGroupSelect = (value: string | null) => {
-    if (value === "create" || value === "dm") {
-      setPickerSentinel(value);
-      onSelectGroup(null);
-      return;
-    }
-    setPickerSentinel(null);
-    onSelectGroup(value);
-  };
-
   const handleAmountChange = (itemId: string, text: string) => {
     setAmountInputs((current) => ({ ...current, [itemId]: text }));
     const parsed = parseExpenseCentsText(text, { format: "plain_decimal", zeroPolicy: "positive" });
@@ -236,7 +226,7 @@ export function ItemizedBillForm({
     createGroup: { enabled: createGroupEnabled, name: createGroupName },
     onToggleCreateGroup,
     onCreateGroupName,
-    onSelectGroup: handleGroupSelect,
+    onSelectGroup,
     onAddParticipant,
     onRemoveParticipant,
     onAddGuest,
@@ -268,9 +258,9 @@ export function ItemizedBillForm({
           occurredOn: store.occurredOn ?? todayIsoDate(),
           onOccurredOnChange: store.setOccurredOn,
           group: {
-            value: selectedGroupId ?? pickerSentinel,
+            value: selectedGroupId ?? store.groupPick,
             groups,
-            onSelect: handleGroupSelect,
+            onSelect: onSelectGroup,
             createValue: createGroupName,
             createFallback: createGroupFallback,
             onCreateValueChange: onCreateGroupName,

@@ -1,4 +1,4 @@
-import { useBillStore } from "@/stores/bill-store";
+import { DEFAULT_GROUP_CHOICE, useBillStore } from "@/stores/bill-store";
 import type { ScanDraftCandidate } from "./scan-replacement";
 
 /**
@@ -21,5 +21,6 @@ export function commitScanReplacement(candidate: ScanDraftCandidate): void {
     occurredOn: candidate.occurredOn,
     draftKey: crypto.randomUUID(),
     receiptAccessKey: null,
+    ...DEFAULT_GROUP_CHOICE,
   });
 }

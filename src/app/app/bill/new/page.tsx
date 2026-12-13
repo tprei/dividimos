@@ -34,7 +34,7 @@ import {
 import { refreshExpense } from "@/lib/sync/refresh";
 import { SyncErrorState } from "@/components/shared/sync-error-state";
 import { LedgerError, ledgerErrorMessage } from "@/lib/sync/errors";
-import { selectCreatePending, useBillStore } from "@/stores/bill-store";
+import { groupIdOfSelection, selectCreatePending, useBillStore } from "@/stores/bill-store";
 import { expenseReadKey, IDLE_READ, useAppStore, type ResourceReadState } from "@/stores/app-store";
 import { selectRecordedExpenseDetail } from "@/stores/app-selectors";
 import { useShallow } from "zustand/react/shallow";
@@ -120,6 +120,7 @@ function NewBillPageContent() {
       billSplits: s.billSplits,
       occurredOn: s.occurredOn,
       receiptAccessKey: s.receiptAccessKey,
+      groupPick: s.groupPick,
     })),
   );
 
@@ -134,8 +135,10 @@ function NewBillPageContent() {
   const [step, setStep] = useState<Step>("type");
   const [pendingGroupId, setPendingGroupId] = useState<string | null>(null);
   const [isEditing, setIsEditing] = useState(false);
-  const [createGroupEnabled, setCreateGroupEnabled] = useState(true);
-  const [createGroupName, setCreateGroupName] = useState("");
+  const createGroupEnabled = useBillStore((s) => s.createGroupEnabled);
+  const createGroupName = useBillStore((s) => s.createGroupName);
+  const setCreateGroupEnabled = useBillStore((s) => s.setCreateGroupEnabled);
+  const setCreateGroupName = useBillStore((s) => s.setCreateGroupName);
   const mounted = useMounted();
   const hasContactPicker = useClientOnly(isContactPickerSupported);
   const [isDmMode, setIsDmMode] = useState(false);
@@ -161,19 +164,15 @@ function NewBillPageContent() {
   const selectedGroupId = store.expense ? (store.expense.groupId || null) : pendingGroupId;
 
   const handleSelectGroup = useCallback(
-    (groupId: string | null) => {
+    (selection: string | null) => {
       const billStore = useBillStore.getState();
-      if (billStore.expense) {
-        billStore.updateExpense({ groupId: groupId ?? "" });
-        setPendingGroupId(null);
-      } else {
-        setPendingGroupId(groupId);
-      }
+      billStore.setGroupSelection(selection);
+      setPendingGroupId(billStore.expense ? null : groupIdOfSelection(selection));
       for (const p of [...billStore.participants]) {
         if (p.id !== me?.id) billStore.removeParticipant(p.id);
       }
-      if (!groupId || !me) return;
-      const snapshot = useAppStore.getState().groups[groupId];
+      if (!selection || !me) return;
+      const snapshot = useAppStore.getState().groups[selection];
       if (!snapshot) return;
       for (const member of snapshot.members) {
         if (member.userId === me.id || member.status !== "accepted") continue;
