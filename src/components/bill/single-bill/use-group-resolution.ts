@@ -3,6 +3,7 @@
 import { useCallback } from "react";
 import toast from "react-hot-toast";
 import { dmErrorMessage, getOrCreateDm } from "@/lib/sync/mutations-group";
+import { decideBillGroup } from "@/lib/bill-group-decision";
 import { useBillStore } from "@/stores/bill-store";
 import type { GroupSnapshot, Me, UserProfile } from "@/types/ledger";
 import type { User } from "@/types";
@@ -71,23 +72,21 @@ export function useGroupResolution({
 
   const planGroup = useCallback(
     async (defaultGroupName: string): Promise<GroupPlan> => {
-      if (groupSelection && groupSelection !== "create" && groupSelection !== "dm") {
-        return { kind: "existing", groupId: groupSelection };
-      }
       const state = useBillStore.getState();
-      const others = state.participants.filter((participant) => participant.id !== me.id);
-      const hasGuests = state.guests.length > 0;
-      const isDmCase =
-        groupSelection === "dm" ||
-        (groupSelection === null && others.length === 1 && !hasGuests);
-      if (isDmCase) {
-        if (others.length !== 1 || hasGuests) {
-          toast.error("Conversa direta exige uma pessoa registrada.");
-          return { kind: "invalid" };
-        }
+      const decision = decideBillGroup({
+        selection: groupSelection,
+        otherUserIds: state.participants
+          .filter((participant) => participant.id !== me.id)
+          .map((participant) => participant.id),
+        hasGuests: state.guests.length > 0,
+        createGroupEnabled,
+        createGroupName,
+        defaultGroupName,
+      });
+      if (decision.kind === "dm") {
         if (isDmMode && initialGroupId) return { kind: "existing", groupId: initialGroupId };
         try {
-          const dm = await getOrCreateDm(others[0].id);
+          const dm = await getOrCreateDm(decision.otherUserId);
           const billStore = useBillStore.getState();
           billStore.setGroupSelection(dm.groupId);
           billStore.setCreateGroupEnabled(false);
@@ -97,21 +96,13 @@ export function useGroupResolution({
           return { kind: "invalid" };
         }
       }
-      const needsGroup = others.length > 0 || hasGuests;
-      if (groupSelection === "create" || (groupSelection === null && needsGroup)) {
-        if (!createGroupEnabled) {
-          toast.error("Sem grupo escolhido e sem grupo novo marcado.");
-          return { kind: "invalid" };
-        }
-        // Nothing is created here. The group is born with the bill in one
-        // transaction, so abandoning or failing the submit leaves nothing.
-        return {
-          kind: "create",
-          name: createGroupName.trim() || defaultGroupName || "Novo grupo",
-          memberIds: others.map((participant) => participant.id),
-        };
+      if (decision.kind === "invalid") {
+        toast.error(decision.message);
+        return { kind: "invalid" };
       }
-      return { kind: "none" };
+      // Nothing is created here. The group is born with the bill in one
+      // transaction, so abandoning or failing the submit leaves nothing.
+      return decision;
     },
     [createGroupEnabled, createGroupName, groupSelection, initialGroupId, isDmMode, me.id],
   );

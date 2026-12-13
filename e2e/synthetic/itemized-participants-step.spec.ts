@@ -33,4 +33,47 @@ test.describe("Itemized participants step", () => {
     await expect(page.getByText("Criar grupo com essas pessoas")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Bob Itens" })).toHaveAttribute("aria-pressed", "true");
   });
+
+  test("keeps a typed new group when an itemized bill has one other person", async ({
+    page,
+    seed,
+    loginAs,
+  }) => {
+    const alice = await seed.createUser({ name: "Alice Viagem" });
+    const bob = await seed.createUser({ name: "Bob Viagem" });
+
+    await loginAs(alice, { navigate: false });
+    await page.goto("/app/bill/new");
+    await page.waitForLoadState("networkidle");
+    await page.getByRole("button", { name: /Vários itens/ }).click();
+
+    const title = page.getByRole("textbox", { name: "Nome da conta" });
+    await title.fill("Rodízio com Bob");
+    await title.press("Enter");
+    await page.getByRole("button", { name: "Hoje", exact: true }).click();
+
+    await page.getByRole("button", { name: "Grupo: Sem grupo", exact: true }).click();
+    await page.getByRole("button", { name: /Novo grupo/ }).click();
+    await page.getByRole("textbox", { name: "Nome do grupo" }).fill("Viagem Novo");
+    await page.getByRole("button", { name: "OK", exact: true }).click();
+
+    await expect(page.getByRole("button", { name: "Grupo: Viagem Novo" })).toBeVisible();
+    await page.getByRole("textbox", { name: "Adicionar pessoas" }).fill(`@${bob.handle}`);
+    await page.getByRole("button", { name: `Adicionar ${bob.name}`, exact: true }).click();
+    await expect(page.getByRole("button", { name: `Remover ${bob.name}` })).toBeVisible({ timeout: 10000 });
+    await page.getByRole("button", { name: "Continuar", exact: true }).click();
+
+    await page.getByRole("textbox", { name: "Taxa de serviço (%)" }).fill("0");
+    await page.getByPlaceholder("Descrição (ex: Picanha 400g)").fill("Picanha");
+    await page.getByRole("textbox", { name: "Preço unitário" }).fill("100,00");
+    await page.getByRole("button", { name: "Adicionar", exact: true }).click();
+    await page.getByRole("button", { name: "Continuar", exact: true }).click();
+    await page.getByRole("button", { name: "Dividir tudo igualmente" }).click();
+    await page.getByRole("button", { name: "Continuar", exact: true }).click();
+    await page.getByRole("button", { name: "Salvar conta" }).click();
+
+    await expect(page).toHaveURL(/\/app\/bill\/[0-9a-f-]{36}/);
+    await page.goto("/app/groups");
+    await expect(page.getByRole("link", { name: /Viagem Novo/ })).toBeVisible({ timeout: 10000 });
+  });
 });
