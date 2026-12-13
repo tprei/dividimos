@@ -67,7 +67,6 @@ test("Bombadil explores the seeded app", async () => {
       serviceWorkers: "block",
     });
     const page = await context.newPage();
-    page.on("dialog", () => undefined);
     await loginInContext(context, page, me, {
       connection: { baseUrl: APP_URL, supabaseUrl },
     });
