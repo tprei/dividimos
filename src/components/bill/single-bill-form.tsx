@@ -24,6 +24,7 @@ import { ScreenHeader } from "@/components/shared/screen-header";
 import { ScrollHint } from "@/components/shared/scroll-hint";
 import { Button } from "@/components/ui/button";
 import { useBackHandler } from "@/hooks/use-back-handler";
+import { effectiveGroupSelection, isDirectPair } from "@/lib/bill-group-decision";
 import { defaultGroupName, displayNames } from "@/lib/people";
 import { useAppStore } from "@/stores/app-store";
 import { useBillStore } from "@/stores/bill-store";
@@ -176,7 +177,10 @@ export function SingleBillForm({
 
   const participantCount = people.length;
   const others = store.participants.filter((participant) => participant.id !== me.id);
-  const dmEligible = others.length === 1 && store.guests.length === 0;
+  const otherUserIds = others.map((participant) => participant.id);
+  const hasGuests = store.guests.length > 0;
+  const dmEligible = isDirectPair({ otherUserIds, hasGuests });
+  const groupValue = effectiveGroupSelection({ selection: groupSelection, dmForced: isDmMode, otherUserIds, hasGuests });
   const defaultGroupLabel = defaultGroupName(people.map((person) => person.name));
   // Before other people exist the default would just be the user's own name,
   // which is not what the group will be called once the bill is submitted.
@@ -251,7 +255,7 @@ export function SingleBillForm({
             isDmMode
               ? null
               : {
-                  value: groupSelection,
+                  value: groupValue,
                   groups,
                   onSelect: handleGroupSelect,
                   createValue: createGroupName,

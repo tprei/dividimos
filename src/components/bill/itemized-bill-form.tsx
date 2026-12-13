@@ -10,6 +10,7 @@ import type { SplitPerson } from "@/components/bill/split/split-editor";
 import { usePayerSplit } from "@/components/bill/split/use-payer-split";
 import { initialStartProgress } from "@/components/bill/wizard/details-step";
 import { useBackHandler } from "@/hooks/use-back-handler";
+import { effectiveGroupSelection, isDirectPair } from "@/lib/bill-group-decision";
 import { computeServiceFeeCents, parseExpenseCentsText, parseServiceFeeBasisPointsText } from "@/lib/expense-money";
 import { unitPriceCentsForLineTotal } from "@/lib/expense-quantity";
 import { assignedDivisionForItem } from "@/lib/item-division";
@@ -177,7 +178,10 @@ export function ItemizedBillForm({
     actions: store,
   });
   const others = store.participants.filter((participant) => participant.id !== me.id);
-  const dmEligible = others.length === 1 && store.guests.length === 0;
+  const otherUserIds = others.map((participant) => participant.id);
+  const hasGuests = store.guests.length > 0;
+  const dmEligible = isDirectPair({ otherUserIds, hasGuests });
+  const groupValue = effectiveGroupSelection({ selection: store.groupPick, dmForced: false, otherUserIds, hasGuests });
   const defaultGroupLabel = defaultGroupName(people.map((person) => person.name));
   // Matches the default the submit plans: with only the user in the bill the
   // own name is not yet what the group will be called.
@@ -258,7 +262,7 @@ export function ItemizedBillForm({
           occurredOn: store.occurredOn ?? todayIsoDate(),
           onOccurredOnChange: store.setOccurredOn,
           group: {
-            value: selectedGroupId ?? store.groupPick,
+            value: selectedGroupId ?? groupValue,
             groups,
             onSelect: onSelectGroup,
             createValue: createGroupName,

@@ -168,6 +168,7 @@ function NewBillPageContent() {
       const billStore = useBillStore.getState();
       billStore.setGroupSelection(selection);
       setPendingGroupId(billStore.expense ? null : groupIdOfSelection(selection));
+      if (selection === "dm") return;
       for (const p of [...billStore.participants]) {
         if (p.id !== me?.id) billStore.removeParticipant(p.id);
       }

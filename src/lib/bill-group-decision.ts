@@ -5,10 +5,14 @@ type BillGroupDecision =
   | { kind: "none" }
   | { kind: "invalid"; message: string };
 
-interface BillGroupDecisionInput {
+interface GroupChoiceInput {
   selection: string | null;
+  dmForced: boolean;
   otherUserIds: string[];
   hasGuests: boolean;
+}
+
+interface BillGroupDecisionInput extends GroupChoiceInput {
   createGroupEnabled: boolean;
   createGroupName: string;
   defaultGroupName: string;
@@ -17,14 +21,24 @@ interface BillGroupDecisionInput {
 const DM_NEEDS_ONE_PERSON = "Conversa direta exige uma pessoa registrada.";
 const NO_GROUP_CHOSEN = "Sem grupo escolhido e sem grupo novo marcado.";
 
+export function isDirectPair(people: Pick<GroupChoiceInput, "otherUserIds" | "hasGuests">): boolean {
+  return people.otherUserIds.length === 1 && !people.hasGuests;
+}
+
+export function effectiveGroupSelection(input: GroupChoiceInput): string | null {
+  if (input.selection !== "dm" || input.dmForced) return input.selection;
+  return isDirectPair(input) ? "dm" : null;
+}
+
 export function decideBillGroup(input: BillGroupDecisionInput): BillGroupDecision {
-  const { selection, otherUserIds, hasGuests } = input;
+  const selection = effectiveGroupSelection(input);
+  const { otherUserIds, hasGuests } = input;
   if (selection && selection !== "create" && selection !== "dm") {
     return { kind: "existing", groupId: selection };
   }
-  const isDirectPair = otherUserIds.length === 1 && !hasGuests;
-  if (selection === "dm" || (selection === null && isDirectPair)) {
-    if (!isDirectPair) return { kind: "invalid", message: DM_NEEDS_ONE_PERSON };
+  const directPair = isDirectPair(input);
+  if (selection === "dm" || (selection === null && directPair)) {
+    if (!directPair) return { kind: "invalid", message: DM_NEEDS_ONE_PERSON };
     return { kind: "dm", otherUserId: otherUserIds[0] };
   }
   const needsGroup = otherUserIds.length > 0 || hasGuests;

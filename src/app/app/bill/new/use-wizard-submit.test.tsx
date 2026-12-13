@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
 import { useBillStore } from "@/stores/bill-store";
 import { useAppStore } from "@/stores/app-store";
-import { userAlice, userBob } from "@/test/fixtures";
+import { userAlice, userBob, userCarlos } from "@/test/fixtures";
 import { advanceAuthGeneration } from "@/lib/sync/client";
 import { LedgerError, ledgerErrorMessage } from "@/lib/sync/errors";
 import { planGroup, useWizardSubmit } from "./use-wizard-submit";
@@ -838,13 +838,23 @@ describe("useWizardSubmit", () => {
     expect(mockGetOrCreateDm).not.toHaveBeenCalled();
   });
 
-  it("planGroup refuses an explicit direct conversation pick when a guest is present", async () => {
+  it("planGroup creates the group when a guest makes an earlier direct conversation pick stale", async () => {
     setupValidSingleExpense();
     useBillStore.getState().setGroupSelection("dm");
     useBillStore.getState().addGuest("Caio");
     const plan = await planGroup({ meId: userAlice.id, defaultGroupName: "Jantar" });
-    expect(plan).toEqual({ kind: "invalid" });
-    expect(mockToast.error).toHaveBeenCalledWith("Conversa direta exige uma pessoa registrada.");
+    expect(plan).toEqual({ kind: "create", name: "Jantar", memberIds: [userBob.id] });
+    expect(mockToast.error).not.toHaveBeenCalled();
+    expect(mockGetOrCreateDm).not.toHaveBeenCalled();
+  });
+
+  it("planGroup creates the group when a second person makes an earlier direct conversation pick stale", async () => {
+    setupValidSingleExpense();
+    useBillStore.getState().setGroupSelection("dm");
+    useBillStore.getState().addParticipant(userCarlos);
+    const plan = await planGroup({ meId: userAlice.id, defaultGroupName: "Jantar" });
+    expect(plan).toEqual({ kind: "create", name: "Jantar", memberIds: [userBob.id, userCarlos.id] });
+    expect(mockToast.error).not.toHaveBeenCalled();
     expect(mockGetOrCreateDm).not.toHaveBeenCalled();
   });
 });
