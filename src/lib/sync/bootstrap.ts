@@ -63,7 +63,11 @@ async function executeBootstrap(generation: number): Promise<void> {
   } catch (error) {
     // A failed read must not clear projections; it records why and rethrows so
     // the caller can retry.
-    if (getAuthGeneration() !== generation || isAbandonedRequest(error)) return;
+    if (getAuthGeneration() !== generation) return;
+    if (isAbandonedRequest(error)) {
+      if (document.visibilityState === "visible") void catchUpBootstrap().catch(() => undefined);
+      return;
+    }
     useAppStore
       .getState()
       .setBootstrapError(error instanceof LedgerError ? error.code : "unknown");
