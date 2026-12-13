@@ -17,7 +17,7 @@ function screensFor(page: Page, world: ShapeWorld): Screen[] {
   if (world.expense !== null) screens.push(expenseScreen(page, world.expense));
   if (world.counterparty !== null && world.dm) screens.push(dmScreen(page, world.counterparty));
   if (world.counterparty !== null && world.expense !== null) {
-    screens.push(pixScreen(page, world.counterparty));
+    screens.push(pixScreen(page));
   }
   if (world.counterparty !== null) screens.push(personScreen(page, world.counterparty));
   return screens;
@@ -77,13 +77,13 @@ function dmScreen(page: Page, counterparty: SeededUser): Screen {
   );
 }
 
-function pixScreen(page: Page, counterparty: SeededUser): Screen {
+function pixScreen(page: Page): Screen {
   return {
     id: "/app#pix",
     ready: page.getByRole("button", { name: /^(Pagar|Cobrar) via Pix$/ }).first(),
     open: async () => {
       await page.goto("/app");
-      await page.getByRole("button", { name: counterparty.name }).first().click();
+      await page.getByRole("button", { name: /, você deve/ }).first().click();
     },
   };
 }
