@@ -1,4 +1,21 @@
-import { defineConfig, devices } from "@playwright/test";
+import { defineConfig, devices, type Project } from "@playwright/test";
+
+const explorer: Project = {
+  name: "explorer",
+  testDir: "./e2e/explorer",
+  testMatch: /explore\.spec\.ts$/,
+  retries: 0,
+  timeout: 25 * 60_000,
+  use: {
+    ...devices["Pixel 7"],
+    locale: "pt-BR",
+    timezoneId: "America/Sao_Paulo",
+    permissions: ["clipboard-read", "clipboard-write"],
+    serviceWorkers: "block",
+    trace: "on",
+    video: "off",
+  },
+};
 
 /**
  * Playwright E2E configuration for Dividimos user story validation.
@@ -61,6 +78,7 @@ export default defineConfig({
       testDir: "./e2e/webkit-crypto",
       retries: 0,
     },
+    ...(process.env.EXPLORER === "1" ? [explorer] : []),
   ],
   // Run local dev server before tests
   webServer: process.env.CI
