@@ -819,7 +819,7 @@ function NewBillPageContent() {
     <div className="mx-auto max-w-lg pb-[max(1.5rem,env(safe-area-inset-bottom))] md:max-w-2xl">
       {!reviewingScan && (
         <ScreenHeader title="Nova conta" action={
-          <Button variant="ghost" size="icon-lg" aria-label="Fechar" onClick={requestClose}>
+          <Button variant="ghost" size="icon" aria-label="Fechar" onClick={requestClose}>
             <X className="size-5" />
           </Button>
         } />

@@ -84,7 +84,7 @@ export function InviteByHandlePanel({ groupId, members, onClose, onInvited }: In
             setLookupResult(null);
             setLookupError("");
           }}
-          className="text-muted-foreground"
+          className="-my-2 -mr-2 text-muted-foreground"
         >
           <X className="h-4 w-4" />
         </Button>
@@ -109,14 +109,13 @@ export function InviteByHandlePanel({ groupId, members, onClose, onInvited }: In
           />
         </div>
         <Button
-          size="sm"
+          size="icon"
           variant="outline"
           onClick={handleLookup}
           disabled={!handleInput.trim() || searching}
           aria-label="Buscar handle"
-          className="shrink-0"
         >
-          <Search className="h-4 w-4" />
+          <Search />
         </Button>
       </div>
 

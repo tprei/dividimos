@@ -94,7 +94,7 @@ export function SecuritySettings({
         <div role="alert" className="mb-3 flex items-start gap-2 rounded-xl border border-destructive/25 bg-destructive/10 py-3 pr-1 pl-3 text-destructive-text">
           <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
           <p className="min-w-0 flex-1 text-sm leading-relaxed">{error}</p>
-          <Button type="button" variant="ghost" size="icon-lg" className="-my-2 shrink-0 text-destructive-text hover:bg-destructive/10 hover:text-destructive-text" aria-label="Dispensar aviso de segurança" onClick={onDismissError}>
+          <Button type="button" variant="ghost" size="icon" className="-my-2 shrink-0 text-destructive-text hover:bg-destructive/10 hover:text-destructive-text" aria-label="Dispensar aviso de segurança" onClick={onDismissError}>
             <X aria-hidden="true" />
           </Button>
         </div>

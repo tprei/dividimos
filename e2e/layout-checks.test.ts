@@ -100,6 +100,14 @@ describe("scanLayoutInPage", () => {
     expect(hits.some((hit) => hit.rule === "editable-font" && hit.element.includes("Valor"))).toBe(true);
   });
 
+  it("does not hold a slider to the editable-text size", () => {
+    document.body.innerHTML = `<input id="slider" type="range" aria-label="Valor do pagamento" />`;
+    const slider = document.getElementById("slider")!;
+    stubRect(slider, rect(0, 0, 200, 44));
+    slider.style.fontSize = "14px";
+    expect(scanLayoutInPage().filter((hit) => hit.rule === "editable-font")).toHaveLength(0);
+  });
+
   it("lets a full-size button pass untouched", () => {
     document.body.innerHTML = `<button id="ok" aria-label="Enviar">Enviar</button>`;
     stubRect(document.getElementById("ok")!, rect(0, 0, 60, 44));

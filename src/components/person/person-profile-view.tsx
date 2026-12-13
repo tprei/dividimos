@@ -120,7 +120,7 @@ function PersonHero({
       <motion.div variants={chromeVariants}>
         <Button
           variant="ghost"
-          size="icon-lg"
+          size="icon"
           aria-label="Voltar"
           className="absolute top-3 left-3 z-10 size-11 rounded-full border border-border bg-card/80 text-foreground backdrop-blur-sm hover:bg-card"
           onClick={onBack}

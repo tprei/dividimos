@@ -112,7 +112,7 @@ export function TransferRow({
           <Button
             variant="ghost"
             size="sm"
-            className="-mr-1 min-h-11 px-2 text-primary-text"
+            className="-mr-1 px-2 text-primary-text"
             aria-label={`Recebi do convidado: ${from.name}, ${formatBRL(transfer.amountCents)}`}
             onClick={() => {
               haptics.tap();
@@ -126,7 +126,7 @@ export function TransferRow({
         <Button
           variant="ghost"
           size="sm"
-          className="-mr-1 px-2 text-primary-text"
+          className="-my-2 -mr-1 px-2 text-primary-text"
           aria-label={actionLabel}
           title={actionLabel}
           onClick={() => {

@@ -120,7 +120,7 @@ export function DashboardSkeleton() {
       <header className="flex items-center justify-between pt-4 compact:pt-2" aria-hidden="true">
         <Logo size="sm" />
         <div className="flex items-center gap-1">
-          {[1, 2, 3].map((action) => <Skeleton key={action} className="size-10 rounded-full" />)}
+          {[1, 2, 3].map((action) => <Skeleton key={action} className="size-11 rounded-full" />)}
         </div>
       </header>
       <div role="status" aria-label="Carregando" className="space-y-3 md:grid md:grid-cols-[minmax(0,1fr)_12rem] md:gap-3 md:space-y-0">

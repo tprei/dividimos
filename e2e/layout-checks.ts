@@ -138,7 +138,7 @@ export function scanLayoutInPage(): RawLayoutHit[] {
 
   const boxes: { element: string; rect: Rect }[] = [];
   const simpleHits: { index: number; el: Element }[] = [];
-  const editableTags = new Set(["INPUT", "TEXTAREA"]);
+  const nonTextInputTypes = new Set(["range", "checkbox", "radio", "color", "file", "button", "submit", "reset", "image"]);
   const interactiveSelector = "button, a, input, select, textarea, [role='button'], [role='link'], [role='tab'], [role='radio'], [role='switch'], [role='checkbox'], [role='slider'], [role='textbox'], [role='option'], [role='menuitem']";
   for (const el of document.querySelectorAll(interactiveSelector)) {
     if (!visible(el)) continue;
@@ -152,7 +152,8 @@ export function scanLayoutInPage(): RawLayoutHit[] {
     }
 
     const tag = el.tagName;
-    const editable = editableTags.has(tag) || (el as HTMLElement).isContentEditable || el.getAttribute("role") === "textbox";
+    const textEntry = tag === "TEXTAREA" || (tag === "INPUT" && !nonTextInputTypes.has((el as HTMLInputElement).type));
+    const editable = textEntry || (el as HTMLElement).isContentEditable || el.getAttribute("role") === "textbox";
     if (editable && smallFont(parseFloat(getComputedStyle(el).fontSize))) {
       simpleHits.push({ index: hits.length, el });
       hits.push({ rule: "editable-font", element: name, detail: `fonte ${getComputedStyle(el).fontSize}, mínimo ${editableFontPx}px para não dar zoom no iOS` });

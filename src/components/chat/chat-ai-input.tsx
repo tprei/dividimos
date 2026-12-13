@@ -306,7 +306,7 @@ export function ChatAiInput(props: ChatAiInputProps) {
               ? 'Ex.: "pizza 80 com João"'
               : "Mensagem…"
           }
-          className="h-10 min-w-0 flex-1 bg-transparent px-1 text-base outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50 md:text-sm"
+          className="h-11 min-w-0 flex-1 bg-transparent px-1 text-base outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50 md:text-sm"
           aria-label={isAiMode ? "Descrever conta com IA" : "Mensagem"}
           data-testid="chat-input"
         />

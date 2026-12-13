@@ -57,7 +57,7 @@ export function QuantityStepper({
       <Button
         type="button"
         variant="outline"
-        size="icon-lg"
+        size="icon"
         onClick={decrement}
         disabled={numericValue <= min}
         aria-label="Diminuir quantidade"
@@ -74,7 +74,7 @@ export function QuantityStepper({
       <Button
         type="button"
         variant="outline"
-        size="icon-lg"
+        size="icon"
         onClick={increment}
         aria-label="Aumentar quantidade"
       >

@@ -123,15 +123,19 @@ function DialogContent({
               <Button
                 variant="ghost"
                 className={cn(
-                  "absolute top-3 right-3 rounded-lg bg-background/70 backdrop-blur-sm",
-                  variant === "sheet" && "top-0 right-3 sm:top-3",
+                  "absolute top-2 right-2 hover:bg-transparent dark:hover:bg-transparent",
+                  variant === "sheet" && "top-0 sm:top-2",
                 )}
-                size="icon-sm"
+                size="icon"
               />
             }
           >
-            <XIcon
-            />
+            <span
+              aria-hidden="true"
+              className="flex size-8 items-center justify-center rounded-lg bg-background/70 backdrop-blur-sm transition-colors group-hover/button:bg-muted"
+            >
+              <XIcon />
+            </span>
             <span className="sr-only">Fechar diálogo</span>
           </DialogPrimitive.Close>
         )}
