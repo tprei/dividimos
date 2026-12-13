@@ -156,6 +156,7 @@ Tests should verify behavior, not implementation details. Prefer a few clear tes
 
 - **Migration changes with semantic logic must be covered by integration tests.** Any new or changed RPC, realtime topic, trigger, or constraint in `supabase/migrations/` needs behavior coverage in `*.integration.test.ts` — happy path, denial for non-members, and the edge cases the SQL specifically guards. Fresh replay and security checks do not replace behavior tests.
 - **Run heavy checks through `off`.** `offload.toml` declares `check` (tsc, lint and unit tests, run concurrently), `test` (unit tests), `build`, and `soak`. Run `off run <task>` instead of `npx tsc`, `npm run lint`, `npm test`, `npm run build`, or `npm run test:soak` locally; it runs them on a Sprite worker and returns their exit code. If `off` isn't installed, run the commands locally.
+- **New user-facing features need a feature-map entry.** Add the feature to `e2e/feature-map.ts` with how users reach it and at least one proof: a test or acceptance scenario that exercises it. `e2e/feature-map.test.ts` fails when a page is unmapped or a proof names a test that does not exist. See "Feature Map" in `TESTING.md`.
 
 ## Pull Requests
 
