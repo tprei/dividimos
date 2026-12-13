@@ -11,10 +11,11 @@ import {
   type OwnPixOutcome,
   type OwnPixSeal,
 } from "./pix";
-import { LedgerError, isAbandonedRequest, logSyncFailure } from "./errors";
+import { LedgerError, isAbandonedRequest, logSyncFailure, type LedgerErrorCode } from "./errors";
 import { coalescedRead } from "./read-attempt";
 
 const PIX_VAULT_SYNC_KEY = "pixVault";
+const RETRY_DELAYS_MS = [60_000, 120_000, 300_000, 600_000];
 
 type Shared = {
   auth: number;
@@ -23,9 +24,19 @@ type Shared = {
   epochs: Map<string, number>;
 };
 
+type GroupRefusal = {
+  epoch: number | undefined;
+  code: LedgerErrorCode;
+  attempt: number;
+  retryAt: number;
+};
+
 let shared: Shared | null = null;
 let ownReadDue = true;
 let statusTicket = 0;
+let refusals = new Map<string, GroupRefusal>();
+let retryTimer: ReturnType<typeof setTimeout> | null = null;
+let attachedSyncs = 0;
 
 export function selectVaultOwnPix(state: AppState): OwnPixStatus {
   return state.ownPix;
@@ -90,6 +101,7 @@ export async function saveVaultProfilePix(expectedUserId: string, pix: PixVaultV
 }
 
 export function attachPixVaultSync(): () => void {
+  attachedSyncs += 1;
   ownReadDue = true;
   void runReconcile();
   const detachApp = useAppStore.subscribe((state, previous) => {
@@ -109,6 +121,11 @@ export function attachPixVaultSync(): () => void {
   return () => {
     detachApp();
     detachKeys();
+    attachedSyncs -= 1;
+    if (attachedSyncs === 0 && retryTimer !== null) {
+      clearTimeout(retryTimer);
+      retryTimer = null;
+    }
   };
 }
 
@@ -117,6 +134,8 @@ async function runReconcile(): Promise<void> {
     await coalescedRead(PIX_VAULT_SYNC_KEY, reconcile);
   } catch (error) {
     logSyncFailure("[pix] sharing the key failed:", error);
+  } finally {
+    scheduleNextRetry();
   }
 }
 
@@ -138,8 +157,11 @@ async function reconcile(): Promise<void> {
     if (shared !== current || getAuthGeneration() !== auth) return;
     const epoch = useKeyStore.getState().groupEpochs[groupId];
     if (epoch !== undefined && current.epochs.get(groupId) === epoch) continue;
+    if (!retryDue(groupId, epoch)) continue;
     try {
-      current.epochs.set(groupId, await publishGroupPix(groupId, current.seal));
+      const publishedEpoch = await publishGroupPix(groupId, current.seal);
+      refusals.delete(groupId);
+      current.epochs.set(groupId, publishedEpoch);
     } catch (error) {
       if (!(error instanceof LedgerError)) throw error;
       if (error.code === "pix_changed") {
@@ -148,9 +170,44 @@ async function reconcile(): Promise<void> {
         void runReconcile();
         return;
       }
-      logSyncFailure("[pix] sharing the key with a group failed:", error);
+      if (error.code !== "group_locked") {
+        logSyncFailure("[pix] sharing the key with a group failed:", error);
+      }
+      recordRefusal(groupId, epoch, error);
+      if (error.code === "keys_rate_limited") return;
     }
   }
+}
+
+function retryDue(groupId: string, epoch: number | undefined): boolean {
+  const refusal = refusals.get(groupId);
+  if (refusal === undefined) return true;
+  if (Date.now() >= refusal.retryAt) return true;
+  if (refusal.code !== "group_locked" || epoch === undefined || epoch === refusal.epoch) return false;
+  refusals.set(groupId, { ...refusal, epoch });
+  return true;
+}
+
+function recordRefusal(groupId: string, epoch: number | undefined, error: LedgerError): void {
+  const attempt = (refusals.get(groupId)?.attempt ?? 0) + 1;
+  const delayMs = RETRY_DELAYS_MS[Math.min(attempt - 1, RETRY_DELAYS_MS.length - 1)];
+  refusals.set(groupId, { epoch, code: error.code, attempt, retryAt: Date.now() + delayMs });
+}
+
+function scheduleNextRetry(): void {
+  if (retryTimer !== null) {
+    clearTimeout(retryTimer);
+    retryTimer = null;
+  }
+  if (attachedSyncs === 0 || refusals.size === 0) return;
+  let earliest = Number.POSITIVE_INFINITY;
+  for (const refusal of refusals.values()) {
+    earliest = Math.min(earliest, refusal.retryAt);
+  }
+  retryTimer = setTimeout(() => {
+    retryTimer = null;
+    void runReconcile();
+  }, Math.max(0, earliest - Date.now()));
 }
 
 /**
@@ -165,6 +222,7 @@ function adoptSeal(auth: number, userId: string, seal: OwnPixSeal): void {
     previous.userId === userId &&
     equalBytes(previous.seal.ct, seal.ct);
   shared = { auth, userId, seal, epochs: sameSeal ? previous.epochs : new Map<string, number>() };
+  if (!sameSeal) refusals = new Map<string, GroupRefusal>();
 }
 
 function acceptedGroupIds(state: AppState): string[] {
