@@ -15,6 +15,7 @@ import {
   type SettlementVoidMetadata,
 } from "@/lib/ledger/facts/envelope";
 import type { ContentV1, MoneyV1, SettlementMoneyV1 } from "@/lib/ledger/facts/types";
+import { wireMutations } from "@/test/wire-mutations";
 import {
   decodeExpenseHistory,
   decodeGroupExpenseContents,
@@ -312,5 +313,174 @@ describe("ledger wire decoders", () => {
     expect(decodeLedgerExpenseContext({ ...context, claimLinks: [{ guestId: gid(6), generation: 1.5 }] }).ok).toBe(false);
     expect(decodeLedgerSettlementGroup({ groupId: GROUP })).toEqual({ ok: true, value: { groupId: GROUP } });
     expect(decodeLedgerSettlementGroup({ groupId: GROUP, amountCents: 800 }).ok).toBe(false);
+  });
+
+  it("rejects unknown keys and unknown variants at the fact that carries them", async () => {
+    const [version] = await sealChain();
+    const voidFact = await voidFixture();
+    const membership = {
+      kind: "membership",
+      seq: 1,
+      groupId: GROUP,
+      userId: ALICE,
+      change: "accepted",
+      createdAt: CREATED_AT,
+    };
+    expect(decodeLedgerSince(fullPage([{ ...voidFact.raw, extra: 1 }]))).toEqual({
+      ok: false,
+      issue: { code: "invalid_wire", path: ["facts", 0, "extra"] },
+    });
+    expect(decodeLedgerSince(fullPage([{ ...membership, change: "left" }]))).toEqual({
+      ok: false,
+      issue: { code: "invalid_wire", path: ["facts", 0, "change"] },
+    });
+    expect(
+      decodeLedgerSince(
+        fullPage([{ kind: "guest_claim", seq: 2, groupId: GROUP, guestId: gid(5), createdAt: CREATED_AT }]),
+      ),
+    ).toEqual({ ok: false, issue: { code: "invalid_wire", path: ["facts", 0, "userId"] } });
+    expect(decodeLedgerSince(fullPage([{ ...expenseWire(version), kind: "x" }]))).toEqual({
+      ok: false,
+      issue: { code: "invalid_wire", path: ["facts", 0, "kind"] },
+    });
+  });
+
+  it("rejects history rows without ciphertext and context rooms with extra keys", async () => {
+    const [version] = await sealChain();
+    const row = expenseWire(version);
+    delete row.kind;
+    expect(decodeExpenseHistory([row])).toEqual({
+      ok: false,
+      issue: { code: "invalid_wire", path: [0, "contentCt"] },
+    });
+    expect(
+      decodeLedgerExpenseContext({
+        groupId: GROUP,
+        assignmentRoom: { id: gid(5), hostUserId: ALICE, extra: 1 },
+        claimLinks: [],
+      }),
+    ).toEqual({ ok: false, issue: { code: "invalid_wire", path: ["assignmentRoom", "extra"] } });
+  });
+
+  it("expense_version preserves version semantics and decoded bytes", async () => {
+    const [version] = await sealChain();
+    const good = expenseWire(version);
+    expect(decodeLedgerSince(fullPage([{ ...good, moneyCt: "\\xzz" }])).ok).toBe(false);
+    expect(decodeLedgerSince(fullPage([{ ...good, participantUserIds: [""] }])).ok).toBe(false);
+    expect(decodeLedgerSince(fullPage([{ ...good, versionNo: 1.5 }])).ok).toBe(false);
+    const wide = decodeLedgerSince(fullPage([{ ...good, versionNo: 2 ** 53, moneyCt: "\\x01020304" }]));
+    expect(wide.ok).toBe(true);
+    if (!wide.ok) return;
+    expect(wide.value.facts[0]).toMatchObject({
+      kind: "expense_version",
+      wire: { versionNo: 2 ** 53, moneyCt: new Uint8Array([1, 2, 3, 4]) },
+    });
+  });
+
+  it("accepts exactly the expected expense_version mutations", async () => {
+    const [version] = await sealChain();
+    const accepted = wireMutations(expenseWire(version))
+      .filter((mutation) => decodeLedgerSince(fullPage([mutation.value])).ok)
+      .map((mutation) => mutation.label);
+    expect(accepted).toEqual([
+      "seq=0",
+      "seq=-1",
+      "seq=1",
+      "seq=2^31",
+      "seq=2^53",
+      "groupId=x",
+      "groupId=bytea",
+      "groupId=badBytea",
+      "expenseId=x",
+      "expenseId=bytea",
+      "expenseId=badBytea",
+      "versionNo=0",
+      "versionNo=-1",
+      "versionNo=1",
+      "versionNo=2^31",
+      "versionNo=2^53",
+      "authorId=x",
+      "authorId=bytea",
+      "authorId=badBytea",
+      "authorGeneration=0",
+      "authorGeneration=-1",
+      "authorGeneration=1",
+      "authorGeneration=2^31",
+      "authorGeneration=2^53",
+      "epoch=0",
+      "epoch=-1",
+      "epoch=1",
+      "epoch=2^31",
+      "epoch=2^53",
+      "schemaVersion=0",
+      "schemaVersion=-1",
+      "schemaVersion=1",
+      "schemaVersion=2^31",
+      "schemaVersion=2^53",
+      "participantUserIds=array",
+      "guestIds=array",
+      "createdAt=empty",
+      "createdAt=x",
+      "createdAt=bytea",
+      "createdAt=badBytea",
+      "moneyCt=bytea",
+      "contentHash=bytea",
+      "prevHash=bytea",
+      "signature=bytea",
+    ]);
+  });
+
+  it("accepts exactly the expected settlement mutations", async () => {
+    const { raw } = await settlementFixture();
+    const accepted = wireMutations(raw)
+      .filter((mutation) => decodeLedgerSince(fullPage([mutation.value])).ok)
+      .map((mutation) => mutation.label);
+    expect(accepted).toEqual([
+      "seq=0",
+      "seq=-1",
+      "seq=1",
+      "seq=2^31",
+      "seq=2^53",
+      "groupId=x",
+      "groupId=bytea",
+      "groupId=badBytea",
+      "settlementId=x",
+      "settlementId=bytea",
+      "settlementId=badBytea",
+      "operationId=x",
+      "operationId=bytea",
+      "operationId=badBytea",
+      "fromId=x",
+      "fromId=bytea",
+      "fromId=badBytea",
+      "toUserId=x",
+      "toUserId=bytea",
+      "toUserId=badBytea",
+      "authorId=x",
+      "authorId=bytea",
+      "authorId=badBytea",
+      "authorGeneration=0",
+      "authorGeneration=-1",
+      "authorGeneration=1",
+      "authorGeneration=2^31",
+      "authorGeneration=2^53",
+      "epoch=0",
+      "epoch=-1",
+      "epoch=1",
+      "epoch=2^31",
+      "epoch=2^53",
+      "schemaVersion=0",
+      "schemaVersion=-1",
+      "schemaVersion=1",
+      "schemaVersion=2^31",
+      "schemaVersion=2^53",
+      "createdAt=empty",
+      "createdAt=x",
+      "createdAt=bytea",
+      "createdAt=badBytea",
+      "moneyCt=bytea",
+      "signature=bytea",
+      "allowOverpay=true",
+    ]);
   });
 });
