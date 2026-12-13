@@ -37,6 +37,7 @@ vi.mock("./encrypted-ledger-refresh", async (importOriginal) => ({
   refreshLockedLedgers: vi.fn(async () => {}),
 }));
 vi.mock("./ledger-portfolio-sync", () => ({
+  portfolioRequestMark: vi.fn(() => 0),
   syncLedgerPortfolio: vi.fn(async () => {}),
   syncVisibleLedgers: vi.fn(async () => {}),
 }));

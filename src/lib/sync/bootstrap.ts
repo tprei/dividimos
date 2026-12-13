@@ -1,11 +1,12 @@
 import { LedgerError } from "@/lib/sync/errors";
 import { useAppStore } from "@/stores/app-store";
+import { sameGroupMetadata } from "@/stores/app-store-merge";
 import type { UserProfile } from "@/types/ledger";
 import { getAuthGeneration } from "./client";
 import { loadConversation, readUserBlocks, refreshHostedAssignmentRooms, refreshMyOpenAssignmentRooms } from "./refresh";
 import { fenceDroppedGroupReads } from "./encrypted-ledger-refresh";
 import { openLedgerBootstrap } from "./ledger-group-metadata";
-import { syncVisibleLedgers } from "./ledger-portfolio-sync";
+import { portfolioRequestMark, syncVisibleLedgers } from "./ledger-portfolio-sync";
 import { readSealedBootstrap } from "./sealed-chat-read";
 
 let blockListEpoch = 0;
@@ -49,6 +50,9 @@ async function executeBootstrap(generation: number): Promise<void> {
 
   let data;
   let blockedUsers: UserProfile[] | null;
+  // A portfolio read whose request leaves after this one is reused only when the bootstrap changes no metadata by value,
+  // so a portfolio request that reaches the server first can only miss a change the bootstrap also did not show.
+  const requestMark = portfolioRequestMark();
   try {
     const [wire, blocks] = await Promise.all([
       readSealedBootstrap(),
@@ -77,7 +81,9 @@ async function executeBootstrap(generation: number): Promise<void> {
   reloadClearedConversations(loadedIds, generation);
   const kept = useAppStore.getState().groups;
   fenceDroppedGroupReads(Object.keys(state.groups).filter((id) => kept[id] === undefined), state);
-  void syncVisibleLedgers().catch(() => undefined);
+  const metadataChanged = Object.keys(kept).length !== Object.keys(state.groups).length
+    || Object.entries(kept).some(([id, group]) => !sameGroupMetadata(state.groups[id], group));
+  void syncVisibleLedgers(metadataChanged ? null : requestMark).catch(() => undefined);
 }
 
 export function runBootstrap(): Promise<void> {

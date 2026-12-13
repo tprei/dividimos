@@ -111,7 +111,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted my-expenses paging", () => {
 
     await signIn(anaActor);
     await unlock(anaActor);
-    await syncVisibleLedgers();
+    await syncVisibleLedgers(null);
 
     await loadMyLedgerExpenses();
     const firstPage = useAppStore.getState().myExpenses;

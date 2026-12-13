@@ -213,8 +213,9 @@ describe.skipIf(!isIntegrationTestReady)("conversations RPC counts", () => {
       }
       expect(onBootstrapError).not.toHaveBeenCalled();
       expect(staleFocus.bootstrap_ledger).toBe(1);
-      expect(browser.portfolioResponses.length).toBeGreaterThan(0);
-      for (const response of browser.portfolioResponses) expect(response).toEqual({ groups: unchangedGroups });
+      expect(browser.portfolioResponses).toEqual([{ groups: unchangedGroups }]);
+      expect(staleFocus.get_ledger_portfolio_since).toBe(1);
+      expect(staleFocus.total).toBeLessThan(8);
 
       const [chatGroup, expenseGroup] = groupIds;
       const brunoActor = await createE2eeActor(bruno);

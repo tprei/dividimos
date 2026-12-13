@@ -175,7 +175,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger read adapter", () => 
 
     await signIn(anaActor);
     await unlock(anaActor);
-    await syncVisibleLedgers();
+    await syncVisibleLedgers(null);
     await loadLedgerActivity();
     await refreshLedgerSharedSpending(bruno.id);
 
@@ -211,7 +211,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger read adapter", () => 
     await resetSession();
     await signIn(carlaActor);
     await unlock(carlaActor);
-    await syncVisibleLedgers();
+    await syncVisibleLedgers(null);
     await loadLedgerActivity();
 
     const carlaState = useAppStore.getState();
@@ -244,7 +244,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger read adapter", () => 
 
     await signIn(anaActor);
     await unlock(anaActor);
-    await syncVisibleLedgers();
+    await syncVisibleLedgers(null);
     await refreshLedgerExpense(trip.marketId);
     expect(useAppStore.getState().expenseDetails[trip.marketId]?.expense.currentVersionNo).toBe(2);
 
@@ -255,7 +255,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger read adapter", () => 
       groupId: trip.groupId, expenseId: trip.marketId, expectedVersionNo: 2,
       header: { ...retitled.header, merchantName: "Padaria Real" }, payload: retitled.payload,
     });
-    await syncVisibleLedgers();
+    await syncVisibleLedgers(null);
     await vi.waitFor(
       () => expect(useAppStore.getState().expenseDetails[trip.marketId]?.expense.currentVersionNo).toBe(3),
       { timeout: 5000 },
@@ -279,7 +279,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger read adapter", () => 
     expect(settlementDetails[trip.keptId]).toMatchObject({ status: "confirmed", amountCents: 400, voidedBy: null });
     expect(expenseHealth[trip.marketId]).toMatchObject({ contentInconsistent: false, invalidLatest: false });
 
-    await syncVisibleLedgers();
+    await syncVisibleLedgers(null);
     await loadLedgerActivity();
     expect(financialEvents(useAppStore.getState().activity.items, trip.groupId)[0]).toMatchObject({
       id: retitledAck.eventId, kind: "expense_edited", actorId: bruno.id, expenseTitle: "Mercado da padaria",
@@ -297,7 +297,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger read adapter", () => 
 
     await signIn(anaActor);
     await unlock(anaActor);
-    await syncVisibleLedgers();
+    await syncVisibleLedgers(null);
     await loadMyLedgerExpenses();
     const anaMine = useAppStore.getState();
     expect(anaMine.myExpenses).toMatchObject({ cursor: null, complete: true, total: 3 });
@@ -307,7 +307,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger read adapter", () => 
     await resetSession();
     await signIn(carlaActor);
     await unlock(carlaActor);
-    await syncVisibleLedgers();
+    await syncVisibleLedgers(null);
     await loadMyLedgerExpenses();
     const carlaMine = useAppStore.getState();
     expect(carlaMine.myExpenses).toMatchObject({ cursor: null, complete: true, total: 3 });
@@ -317,7 +317,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger read adapter", () => 
     await resetSession();
     await signIn(brunoActor);
     await unlock(brunoActor);
-    await syncVisibleLedgers();
+    await syncVisibleLedgers(null);
     await loadMyLedgerExpenses();
     const brunoMine = useAppStore.getState();
     expect(brunoMine.myExpenses).toMatchObject({ cursor: null, complete: true, total: 4 });
@@ -338,7 +338,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger read adapter", () => 
     await expect(requireReadyLedger(groupId)).rejects.toMatchObject({ code: "group_locked" });
 
     await unlock(brunoActor);
-    await syncVisibleLedgers();
+    await syncVisibleLedgers(null);
     const ready = useAppStore.getState().groups[groupId];
     expect(useAppStore.getState().ledgerRead[groupId]).toEqual({ kind: "ready", lastSeq: lunch.ledgerVersion });
     expect(ready?.balances.find(({ participantId }) => participantId === bruno.id)?.netCents).toBe(-800);
@@ -350,7 +350,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger read adapter", () => 
     expect(useAppStore.getState().ledgerRead[groupId]).toEqual({ kind: "locked", blockedAtSeq: coffee.ledgerVersion });
     expect(useAppStore.getState().groups[groupId]?.balances).toEqual(ready?.balances);
 
-    await syncVisibleLedgers();
+    await syncVisibleLedgers(null);
     expect(useAppStore.getState().ledgerRead[groupId]).toEqual({ kind: "ready", lastSeq: coffee.ledgerVersion });
     expect(useAppStore.getState().groups[groupId]?.balances.find(({ participantId }) => participantId === bruno.id)?.netCents)
       .toBe(-1600);
