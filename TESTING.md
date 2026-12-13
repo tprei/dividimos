@@ -243,6 +243,18 @@ Probes:
 
 Experimental probes skip themselves unless `AMBIENT_EXPERIMENTAL=1`; in CI tick "experimental" on a workflow_dispatch run. Their findings need a person to triage, so they stay off the scheduled board.
 
+## Weekly Explorer (exploratory, local)
+
+`e2e/explorer/explore.spec.ts` lets a cheap model use the app like a Brazilian user would. It runs against the local Supabase stack and the production build inside the CI job, never production. It seeds three users, logs in as one of them on a group with three expenses, and offers the model a fixed tool set: `snapshot`, `click`, `fill`, `press`, `goto` (app paths only), `back`, `report_issue` and `done`. The model goes through OpenRouter; the synthetic invariants watch the session as usual. Every run writes `explorer-report.md` to the test output directory: findings with reproduction steps, invariant violations, steps, tokens and cost.
+
+The Playwright project exists only when `EXPLORER=1`, so plain `playwright test` never calls a model:
+
+```bash
+EXPLORER=1 OPENROUTER_API_KEY=... npx playwright test --project=explorer --retries=0
+```
+
+`.github/workflows/explorer.yml` runs it every Monday at 03:00 BRT and on manual dispatch, uploads the report and trace, and opens one `explorer` issue when the report lists at least one problem.
+
 ## Credentialed Acceptance Scenarios (Web & Android)
 
 Dividimos integrates with native mobile operating system capabilities (Android via Capacitor) and third-party cloud services (Google OAuth, Google Cloud Vertex / Gemini 2.5 Flash, Firebase Cloud Messaging, and Web Push).
@@ -505,6 +517,7 @@ The three push-time test layers run in GitHub Actions on push to `main` and on p
 | Integration | `.github/workflows/integration.yml` | Integration tests against local Supabase |
 | Synthetic | `.github/workflows/synthetic.yml` | Synthetic E2E tests against local Supabase + dev server |
 | Ambient | `.github/workflows/ambient.yml` | Production canaries (bot probes + web smoke), every 30 min or manual dispatch |
+| Weekly Explorer | `.github/workflows/explorer.yml` | A cheap model exploring the local app; one `explorer` issue per run with findings, every Monday or manual dispatch |
 
 ## Environment variables
 
@@ -521,6 +534,9 @@ All test layers need these (set by `./scripts/dev-setup.sh` or `supabase start`)
 | `E2E_BASE_URL` | Synthetic (defaults to `http://localhost:3000`) |
 | `AMBIENT_SUPABASE_URL`, `AMBIENT_SUPABASE_ANON_KEY`, `AMBIENT_SUPABASE_SERVICE_ROLE_KEY`, `AMBIENT_SUPABASE_JWT_SECRET`, `AMBIENT_BOT_KEY_SEED`, `AMBIENT_BASE_URL`, `AMBIENT_GOOGLE_CLIENT_ID` | Ambient (production canaries; workflow secrets/vars, never `.env.local`) |
 | `AMBIENT_EXPERIMENTAL` | Ambient web probes (`1` runs the experimental specs; unset on the schedule) |
+| `EXPLORER` | Weekly Explorer (`1` adds the `explorer` Playwright project) |
+| `OPENROUTER_API_KEY` | Weekly Explorer (repository secret) |
+| `EXPLORER_MODEL`, `EXPLORER_MAX_STEPS`, `EXPLORER_MAX_USD` | Weekly Explorer (defaults `deepseek/deepseek-v4.1-flash`, `80`, `0.75`) |
 | `GEMINI_API_KEY` | Credentialed Acceptance (live Gemini OCR and voice expense parsing) |
 | `FCM_PROJECT_ID` | Credentialed Acceptance (Android native push via Firebase Cloud Messaging) |
 | `FCM_SERVICE_ACCOUNT_EMAIL` | Credentialed Acceptance (FCM v1 service account email) |

@@ -13,7 +13,7 @@ export default defineConfig({
         test: {
           name: "node",
           environment: "node",
-          include: ["src/**/*.test.ts"],
+          include: ["src/**/*.test.ts", "e2e/**/*.test.ts"],
           exclude: ["src/**/*.integration.test.ts", "node_modules/**"],
           setupFiles: ["./src/test/setup.ts"],
         },
