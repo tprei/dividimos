@@ -12,7 +12,7 @@ const POINTS: SecurityPoint[] = [
   { icon: Shield, title: "O app nunca mexe no seu dinheiro", detail: "O Pix sai do seu banco" },
   { icon: EyeOff, title: "Ninguém te acha por busca", detail: "Só pelo @ exato" },
   { icon: AtSign, title: "Entra só com Google" },
-  { icon: Code, title: "Código público no GitHub" },
+  { icon: Code, title: "Código visível no GitHub" },
 ];
 
 export function SecuritySection() {

@@ -171,7 +171,6 @@ NEXT_PUBLIC_SUPABASE_URL=${API_URL}
 NEXT_PUBLIC_SUPABASE_ANON_KEY=${ANON_KEY}
 SUPABASE_SERVICE_ROLE_KEY=${SERVICE_ROLE_KEY}
 SERVER_SECRET_KEYS='${SERVER_KEYS}'
-DEV_LOGIN_ENABLED=true
 EOF
 
   info "Local Supabase is running. .env.local written."
@@ -222,7 +221,6 @@ elif [ "$MODE" = "remote" ]; then
 NEXT_PUBLIC_SUPABASE_URL=https://placeholder.supabase.co
 NEXT_PUBLIC_SUPABASE_ANON_KEY=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBsYWNlaG9sZGVyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3MDAwMDAwMDAsImV4cCI6MjAwMDAwMDAwMH0.placeholder
 SERVER_SECRET_KEYS='${SERVER_KEYS}'
-DEV_LOGIN_ENABLED=true
 EOF
 
     warn "Only public pages will work. Auth and app pages require real credentials."
@@ -236,7 +234,6 @@ NEXT_PUBLIC_SUPABASE_URL=${SB_URL}
 NEXT_PUBLIC_SUPABASE_ANON_KEY=${SB_ANON}
 SUPABASE_SERVICE_ROLE_KEY=${SB_SERVICE}
 SERVER_SECRET_KEYS='${SERVER_KEYS}'
-DEV_LOGIN_ENABLED=true
 EOF
 
   info "Remote Supabase credentials written to .env.local"

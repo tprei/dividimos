@@ -10,7 +10,7 @@ Lê a nota, cada um marca o que comeu, e a galera paga no Pix pelo app do banco.
 
 O Splitwise virou pago. E mesmo quando era grátis, nunca entendeu o Brasil: não gera Pix, não lê cupom fiscal, não sabe o que é couvert, e cobra em dólar. A gente queria algo que funcionasse do jeito que a galera racha conta aqui: tira foto do cupom, cada um marca o que consumiu, o app gera o QR Code Pix e pronto.
 
-Dividimos é código aberto, feito por quem racha conta pra quem racha conta. Sem assinatura, sem paywall, sem monetização em cima do seu Pix.
+Dividimos é feito por quem racha conta pra quem racha conta. Sem assinatura, sem paywall, sem monetização em cima do seu Pix.
 
 ## Como funciona
 
@@ -155,6 +155,7 @@ O que é preciso configurar pra remontar a produção, sem valores. Os valores f
 - `DEV_LOGIN_SECRET` nunca é definido em produção.
 - As três variáveis da key de Sign in with Apple são só de servidor, nunca `NEXT_PUBLIC_`.
 - `APPLE_APP_ID_PREFIX` na Vercel alimenta `/.well-known/apple-app-site-association`. Sem ela, os links universais do iOS param de abrir o app.
+- `FINANCIAL_MAINTENANCE=true` liga o modo de manutenção: usuários logados que abrem rotas não públicas, e a página de uma sala, são redirecionados para `/manutencao`. Com outro valor, ou sem a variável, o app segue normal.
 - O Supabase fica na região `sa-east-1`, com os provedores Google e Apple. Como configurar Supabase Auth, Google OAuth, Apple e Firebase está em `CONTRIBUTING.md`, seção "Production configuration".
 - Rotação do keyset, migrations em produção, denúncias e releases mobile também estão em `CONTRIBUTING.md`. Os secrets do monitor de produção estão em `TESTING.md`.
 
@@ -194,4 +195,4 @@ Veja `TESTING.md` para detalhes.
 
 ## Licença
 
-Privado. Todos os direitos reservados.
+Privado. Todos os direitos reservados. O código está visível no GitHub, mas nenhuma permissão de uso, cópia, modificação ou distribuição é concedida. Os ícones em `public/item-icons/` são de terceiros, sob MIT.
