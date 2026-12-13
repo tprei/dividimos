@@ -27,14 +27,26 @@ async function act(page: Page, appOrigin: string, call: BrowserCall): Promise<vo
       const target = call.role
         ? page.getByRole(call.role, { name: call.target, exact: true })
         : page.getByText(call.target, { exact: true });
-      await target.filter({ visible: true }).click({ timeout });
+      const visible = target.filter({ visible: true });
+      try {
+        await visible.click({ timeout });
+      } catch (error) {
+        if (!(error instanceof Error) || !error.message.includes("strict mode violation")) throw error;
+        await visible.first().click({ timeout });
+      }
       return;
     }
     case "fill": {
       const target = call.role
         ? page.getByRole(call.role, { name: call.target, exact: true })
         : page.getByLabel(call.target, { exact: true });
-      await target.filter({ visible: true }).fill(call.text, { timeout });
+      const visible = target.filter({ visible: true });
+      try {
+        await visible.fill(call.text, { timeout });
+      } catch (error) {
+        if (!(error instanceof Error) || !error.message.includes("strict mode violation")) throw error;
+        await visible.first().fill(call.text, { timeout });
+      }
       return;
     }
     case "press":

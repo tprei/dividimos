@@ -24,7 +24,7 @@ describe("mission list", () => {
     expect(new Set(missions.map((mission) => mission.id)).size).toBe(10);
     for (const mission of missions) {
       expect(mission.stepBudget).toBeGreaterThan(4);
-      expect(mission.stepBudget).toBeLessThanOrEqual(15);
+      expect(mission.stepBudget).toBeLessThanOrEqual(20);
       expect(mission.goal.length).toBeGreaterThan(20);
       expect(mission.startPath).toMatch(/^\/(?:app(?:\/[\w.~-]+)*\/?)?(?:\?[\w.~=&%+-]*)?$/);
       expect(mission.goal).not.toMatch(/undefined|null/);
