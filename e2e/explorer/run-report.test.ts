@@ -106,7 +106,7 @@ describe("explorer report", () => {
     expect(report).toContain("- Estado observado pelo verificador: confirmado: listada depois de recarregar");
     expect(report).toContain("- Páginas: /app/groups/g1, /app/bill/b1");
     expect(report).toContain("Ações do modelo:");
-    expect(report).toContain("```text\nclick Continuar ok · snapshot ok\n```");
+    expect(report).toContain("```text\nclick Continuar ok\nsnapshot ok\n```");
     expect(report).toContain("### 2. Missão m2 — acabou o orçamento");
     expect(report).toContain("- Estado observado pelo verificador: NÃO confirmado: não apareceu");
     expect(report).toContain("## Invariant violations (0)");

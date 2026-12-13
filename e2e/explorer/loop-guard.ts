@@ -75,9 +75,9 @@ export function linkSnapshot(records: readonly ActionRecord[], snapshotObservati
 }
 
 export function renderActionLine(record: ActionRecord): string {
-  const value = record.text === undefined ? record.target : `${record.target} = ${record.text}`;
-  const target = value.length > LOG_FIELD_LIMIT ? `${value.slice(0, LOG_FIELD_LIMIT)}…` : value;
-  return `${record.tool} ${target} ${record.outcome}`;
+  const target = record.target.length > LOG_FIELD_LIMIT ? `${record.target.slice(0, LOG_FIELD_LIMIT)}…` : record.target;
+  const value = record.text === undefined ? `${target} ${record.outcome}` : `${target} = ${record.text} ${record.outcome}`;
+  return `${record.tool} ${value}`;
 }
 
 export function renderActionLog(records: readonly ActionRecord[]): string {
