@@ -49,12 +49,20 @@ const destructiveRects = extract((state) =>
   }),
 );
 
+const externalRects = extract((state) => {
+  const anchors = state.document.querySelectorAll("a[target=_blank]");
+  return Array.from(anchors, (element) => {
+    const { left, top, right, bottom } = element.getBoundingClientRect();
+    return { left, top, right, bottom };
+  });
+});
+
 const safeClicks = clicks.filter((action) => {
   if (!isAction(action, "Click")) {
     return true;
   }
   const { x, y } = action.Click.point;
-  return !destructiveRects.current.some(
+  return ![...destructiveRects.current, ...externalRects.current].some(
     ({ left, top, right, bottom }) =>
       (typeof x === "number"
         ? x >= left && x <= right

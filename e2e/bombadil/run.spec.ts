@@ -32,6 +32,10 @@ async function cdpPageUrls(): Promise<string[]> {
     .map((target) => target.url);
 }
 
+function blockPopups() {
+  window.open = () => null;
+}
+
 test("Bombadil explores the seeded app", async () => {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   if (!supabaseUrl) throw new Error("NEXT_PUBLIC_SUPABASE_URL is required");
@@ -66,6 +70,7 @@ test("Bombadil explores the seeded app", async () => {
       timezoneId: "America/Sao_Paulo",
       serviceWorkers: "block",
     });
+    await context.addInitScript(blockPopups);
     const page = await context.newPage();
     await loginInContext(context, page, me, {
       connection: { baseUrl: APP_URL, supabaseUrl },
