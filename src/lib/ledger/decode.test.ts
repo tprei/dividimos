@@ -3,7 +3,10 @@ import {
   decodeExpensePayload,
   decodeInviteLink,
   decodeInvitePreview,
+  decodeIssuedLedgerClaim,
+  decodeLedgerClaimCapability,
   decodeLedgerEvent,
+  decodeLedgerRoomKey,
   decodeMe,
   decodeMutationAck,
   decodeActiveAccountKey,
@@ -420,6 +423,16 @@ describe("additional wire decoders", () => {
     }
   });
 
+  it("rejects me with a notification category it does not define at its key", () => {
+    const rawMe = { ...meFixture, notificationPreferences: { other: true } };
+    expect(decodeMe(rawMe)).toMatchObject({ ok: false, issue: { path: ["notificationPreferences", "other"] } });
+  });
+
+  it("rejects me with an explicit undefined notification preference at its key", () => {
+    const rawMe = { ...meFixture, notificationPreferences: { expenses: undefined } };
+    expect(decodeMe(rawMe)).toMatchObject({ ok: false, issue: { path: ["notificationPreferences", "expenses"] } });
+  });
+
   it("decodes encrypted ledger events by fact ids and position, never by title", () => {
     const event = {
       id: 3, groupId: "g-1", actorId: "u-1", kind: "expense_edited", expenseId: "e-1", settlementId: null,
@@ -509,5 +522,44 @@ describe("additional wire decoders", () => {
     expect(decodeInvitePreview({ ...preview, profilePreview: { epoch: 2, revision: 1, ct: photoSized } }).ok).toBe(true);
     const oversized = `\\x${"ab".repeat(180 * 1024 + 1)}`;
     expect(decodeInvitePreview({ ...preview, profilePreview: { epoch: 2, revision: 1, ct: oversized } }).ok).toBe(false);
+  });
+
+  it("rejects a ready claim with version 0 at versionNo", () => {
+    const raw = {
+      status: "ready",
+      guestId: "guest-1",
+      versionNo: 0,
+      groupId: "group-1",
+      currentEpoch: 1,
+      sealedKeyring: "\\x0a0b",
+      sealedPreview: "\\x0c0d",
+    };
+    expect(decodeLedgerClaimCapability(raw)).toMatchObject({ ok: false, issue: { path: ["versionNo"] } });
+  });
+
+  it("rejects a claim capability with an unknown status at status", () => {
+    expect(decodeLedgerClaimCapability({ status: "x" })).toMatchObject({ ok: false, issue: { path: ["status"] } });
+  });
+
+  it("rejects a room key with an unknown kind at kind", () => {
+    expect(decodeLedgerRoomKey({ kind: "x", ct: "\\x0a0b" })).toMatchObject({ ok: false, issue: { path: ["kind"] } });
+  });
+
+  it("rejects an invite preview with currentEpoch 0 at currentEpoch", () => {
+    const preview = {
+      memberCount: 5,
+      creatorName: "Alice",
+      valid: true,
+      groupId: "11111111-1111-4111-8111-111111111111",
+      currentEpoch: 0,
+      sealedKeyring: "\\x0a0b",
+      profilePreview: { epoch: 2, revision: 1, ct: "\\x0102" },
+    };
+    expect(decodeInvitePreview(preview)).toMatchObject({ ok: false, issue: { path: ["currentEpoch"] } });
+  });
+
+  it("rejects an issued claim with a malformed token at token", () => {
+    const raw = { token: `gst1_${"a".repeat(42)}`, expiresAt: "2026-09-01T00:00:00.000Z" };
+    expect(decodeIssuedLedgerClaim(raw)).toMatchObject({ ok: false, issue: { path: ["token"] } });
   });
 });
