@@ -4,7 +4,6 @@ import type {
   PageCursor,
   ConversationReadWatermark,
   EventKind,
-  GroupEvent,
   GroupKind,
   GroupMember,
   GroupWire,
@@ -27,31 +26,19 @@ import type {
 } from "@/types/ledger";
 import {
   decodeWire,
-  fail,
+  JsonObject,
   ok,
   PgByteaHex,
+  rejectAt,
   type Path,
   WireBool,
   WireId,
   WireInt,
   WireString,
 } from "@/lib/wire";
-import {
-  arrayOf,
-  bool,
-  decodeUserProfile,
-  exactKeys,
-  id,
-  int,
-  isRecord,
-  nullableId,
-  nullableInt,
-  oneOf,
-  str,
-  UserProfileSchema,
-} from "./decode-expense";
+import { arrayOf, UserProfileSchema } from "./decode-expense";
 import { MutationAckSchema } from "./decode-mutation-ack";
-import { decodeSealedRoomSummary } from "./decode-sealed-room";
+import { SealedRoomSummarySchema } from "./decode-sealed-room";
 import { InviteProfileWireSchema } from "./decode-group-profile";
 import type { AssignmentRoomAccess } from "@/types/assignment-room";
 
@@ -145,105 +132,44 @@ export function decodeGroupMember(
   return decodeWire(GroupMemberSchema, raw, path);
 }
 
-const EVENT_ENVELOPE_KEYS = [
-  "id",
-  "groupId",
-  "actorId",
-  "kind",
-  "expenseId",
-  "settlementId",
-  "subjectUserId",
-  "payload",
-  "createdAt",
-  "actor",
-] as const;
-const LEDGER_EVENT_KEYS = [...EVENT_ENVELOPE_KEYS, "ledgerPosition"] as const;
-
-const GROUP_EVENT_OPTIONAL_KEYS = ["assignmentRoom", "assignmentRoomAccess"] as const;
 const ROOM_ACCESS: readonly AssignmentRoomAccess[] = ["none", "joined", "removed"];
 
-function decodeEventEnvelope(
-  raw: Record<string, unknown>,
-  path: Path,
-): ValidationResult<Omit<GroupEvent, "expenseTitle">, WireIssue> {
-  const eid = int(raw.id, [...path, "id"]);
-  if (!eid.ok) return eid;
-  const gid = id(raw.groupId, [...path, "groupId"]);
-  if (!gid.ok) return gid;
-  const aid = nullableId(raw.actorId, [...path, "actorId"]);
-  if (!aid.ok) return aid;
-  const kind = oneOf(raw.kind, EVENT_KINDS, [...path, "kind"]);
-  if (!kind.ok) return kind;
-  const expId = nullableId(raw.expenseId, [...path, "expenseId"]);
-  if (!expId.ok) return expId;
-  const setId = nullableId(raw.settlementId, [...path, "settlementId"]);
-  if (!setId.ok) return setId;
-  const subId = nullableId(raw.subjectUserId, [...path, "subjectUserId"]);
-  if (!subId.ok) return subId;
+const LedgerPositionSchema = z.nullable(
+  z.strictObject({
+    seq: WireInt,
+    versionNo: z.nullable(WireInt),
+  }),
+) satisfies z.ZodMiniType<LedgerPosition | null>;
 
-  if (!isRecord(raw.payload)) return fail([...path, "payload"]);
-  const payload = raw.payload;
-
-  const ca = str(raw.createdAt, [...path, "createdAt"]);
-  if (!ca.ok) return ca;
-
-  let actor: GroupEvent["actor"] = null;
-  if (raw.actor !== null) {
-    const actorRes = decodeUserProfile(raw.actor, [...path, "actor"]);
-    if (!actorRes.ok) return actorRes;
-    actor = actorRes.value;
-  }
-
-  let decoded: Omit<GroupEvent, "expenseTitle"> = {
-    id: eid.value,
-    groupId: gid.value,
-    actorId: aid.value,
-    kind: kind.value,
-    expenseId: expId.value,
-    settlementId: setId.value,
-    subjectUserId: subId.value,
-    payload,
-    createdAt: ca.value,
-    actor,
-  };
-  if (raw.assignmentRoom === null) {
-    decoded = { ...decoded, assignmentRoom: null };
-  } else if (raw.assignmentRoom !== undefined) {
-    const room = decodeSealedRoomSummary(raw.assignmentRoom, [...path, "assignmentRoom"]);
-    if (!room.ok) return room;
-    decoded = { ...decoded, assignmentRoom: room.value };
-  }
-  if (raw.assignmentRoomAccess !== undefined) {
-    const access = oneOf(raw.assignmentRoomAccess, ROOM_ACCESS, [...path, "assignmentRoomAccess"]);
-    if (!access.ok) return access;
-    decoded = { ...decoded, assignmentRoomAccess: access.value };
-  }
-  return ok(decoded);
-}
-
-function decodeLedgerPosition(raw: unknown, path: Path): ValidationResult<LedgerPosition | null, WireIssue> {
-  if (raw === null) return ok(null);
-  if (!isRecord(raw)) return fail(path);
-  const k = exactKeys(raw, ["seq", "versionNo"], path);
-  if (!k.ok) return k;
-  const seq = int(raw.seq, [...path, "seq"]);
-  if (!seq.ok) return seq;
-  const versionNo = nullableInt(raw.versionNo, [...path, "versionNo"]);
-  return versionNo.ok ? ok({ seq: seq.value, versionNo: versionNo.value }) : versionNo;
-}
+const LedgerEventSchema = z.pipe(
+  z.strictObject({
+    id: WireInt,
+    groupId: WireId,
+    actorId: z.nullable(WireId),
+    kind: z.enum(EVENT_KINDS),
+    expenseId: z.nullable(WireId),
+    settlementId: z.nullable(WireId),
+    subjectUserId: z.nullable(WireId),
+    payload: JsonObject,
+    createdAt: WireString,
+    actor: z.nullable(UserProfileSchema),
+    assignmentRoom: z.optional(z.nullable(SealedRoomSummarySchema)),
+    assignmentRoomAccess: z.optional(z.enum(ROOM_ACCESS)),
+    ledgerPosition: LedgerPositionSchema,
+  }),
+  z.transform(({ assignmentRoom, assignmentRoomAccess, ...event }) => ({
+    ...event,
+    ...(assignmentRoom === undefined ? {} : { assignmentRoom }),
+    ...(assignmentRoomAccess === undefined ? {} : { assignmentRoomAccess }),
+  })),
+) satisfies z.ZodMiniType<LedgerEvent>;
 
 export function decodeLedgerEvent(raw: unknown, path: Path = []): ValidationResult<LedgerEvent, WireIssue> {
-  if (!isRecord(raw)) return fail(path);
-  const k = exactKeys(raw, LEDGER_EVENT_KEYS, path, GROUP_EVENT_OPTIONAL_KEYS);
-  if (!k.ok) return k;
-  const envelope = decodeEventEnvelope(raw, path);
-  if (!envelope.ok) return envelope;
-  const position = decodeLedgerPosition(raw.ledgerPosition, [...path, "ledgerPosition"]);
-  return position.ok ? ok({ ...envelope.value, ledgerPosition: position.value }) : position;
+  return decodeWire(LedgerEventSchema, raw, path);
 }
 
 export function decodeLedgerEvents(raw: unknown, path: Path = []): ValidationResult<LedgerEvent[], WireIssue> {
-  return arrayOf(raw, path, decodeLedgerEvent);
+  return decodeWire(z.array(LedgerEventSchema), raw, path);
 }
 
 export function decodeMutationAck(
@@ -345,117 +271,83 @@ export function decodeLedgerRoomKey(
   return decodeWire(LedgerRoomKeySchema, raw, path);
 }
 
-const CONVERSATION_KEYS = [
-  "messages",
-  "messageCursor",
-  "messagesComplete",
-  "events",
-  "eventCursor",
-  "eventsComplete",
-  "readWatermark",
-] as const;
-const CURSOR_KEYS = ["createdAt", "id"] as const;
-
-const READ_WATERMARK_KEYS = ["lastReadAt", "lastReadMessageId"] as const;
-
 /**
  * Cursors are compared against PostgreSQL `(created_at, id)` tuples, so the
  * timestamp must survive the round trip at full microsecond precision.
  * Date-based parsing truncates to milliseconds and would skip or repeat rows
  * sharing a millisecond, so this normalizes the text instead.
  */
+export const CanonicalTimestamp = z.pipe(
+  WireString,
+  z.transform((raw, ctx) => canonicalTimestampText(raw) ?? rejectAt(ctx, [])),
+);
+
+function canonicalTimestampText(raw: string): string | null {
+  const match =
+    /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}:\d{2})(?:\.(\d+))?(Z|[+-]\d{2}(?::?\d{2})?)$/.exec(raw);
+  if (!match) return null;
+
+  const [, date, time, fraction = "", zone] = match;
+  if (fraction.length > 6) return null;
+  if (zone !== "Z" && !/^[+-]00(?::?00)?$/.test(zone)) return null;
+
+  return `${date}T${time}.${fraction.padEnd(6, "0")}Z`;
+}
+
 export function canonicalizeTimestamp(
   raw: unknown,
   path: Path,
 ): ValidationResult<string, WireIssue> {
-  if (typeof raw !== "string") return fail(path);
-  const match =
-    /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}:\d{2})(?:\.(\d+))?(Z|[+-]\d{2}(?::?\d{2})?)$/.exec(raw);
-  if (!match) return fail(path);
-
-  const [, date, time, fraction = "", zone] = match;
-  if (fraction.length > 6) return fail(path);
-  if (zone !== "Z" && !/^[+-]00(?::?00)?$/.test(zone)) return fail(path);
-
-  return ok(`${date}T${time}.${fraction.padEnd(6, "0")}Z`);
+  return decodeWire(CanonicalTimestamp, raw, path);
 }
 
-function decodePageCursor(
-  raw: unknown,
-  path: Path,
-  decodeId: (value: unknown, idPath: Path) => ValidationResult<string, WireIssue>,
-): ValidationResult<PageCursor | null, WireIssue> {
-  if (raw === null) return ok(null);
-  if (!isRecord(raw)) return fail(path);
-  const k = exactKeys(raw, CURSOR_KEYS, path);
-  if (!k.ok) return k;
-
-  const createdAt = canonicalizeTimestamp(raw.createdAt, [...path, "createdAt"]);
-  if (!createdAt.ok) return createdAt;
-  const cursorId = decodeId(raw.id, [...path, "id"]);
-  if (!cursorId.ok) return cursorId;
-
-  return ok({ createdAt: createdAt.value, id: cursorId.value });
-}
+const MessageCursorSchema = z.nullable(
+  z.strictObject({
+    createdAt: CanonicalTimestamp,
+    id: WireId,
+  }),
+) satisfies z.ZodMiniType<PageCursor | null>;
 
 /** Event ids are PostgreSQL bigints; JSON delivers them as numbers. */
-function eventCursorId(raw: unknown, path: Path): ValidationResult<string, WireIssue> {
-  if (typeof raw !== "number" || !Number.isSafeInteger(raw) || raw < 1) return fail(path);
-  return ok(String(raw));
-}
+const EventCursorSchema = z.nullable(
+  z.strictObject({
+    createdAt: CanonicalTimestamp,
+    id: z.pipe(
+      z.int().check(z.gte(1)),
+      z.transform((eventId) => String(eventId)),
+    ),
+  }),
+) satisfies z.ZodMiniType<PageCursor | null>;
 
-function decodeReadWatermark(
-  raw: unknown,
-  path: Path,
-): ValidationResult<ConversationReadWatermark | null, WireIssue> {
-  if (raw === null) return ok(null);
-  if (!isRecord(raw)) return fail(path);
-  const k = exactKeys(raw, READ_WATERMARK_KEYS, path);
-  if (!k.ok) return k;
+const ReadWatermarkSchema = z.nullable(
+  z.strictObject({
+    lastReadAt: CanonicalTimestamp,
+    lastReadMessageId: WireId,
+  }),
+) satisfies z.ZodMiniType<ConversationReadWatermark | null>;
 
-  const lastReadAt = canonicalizeTimestamp(raw.lastReadAt, [...path, "lastReadAt"]);
-  if (!lastReadAt.ok) return lastReadAt;
-  const lastReadMessageId = id(raw.lastReadMessageId, [...path, "lastReadMessageId"]);
-  if (!lastReadMessageId.ok) return lastReadMessageId;
-
-  return ok({ lastReadAt: lastReadAt.value, lastReadMessageId: lastReadMessageId.value });
-}
+const ConversationPageSchema = z.strictObject({
+  messages: z.custom<unknown[]>((value) => Array.isArray(value)),
+  messageCursor: MessageCursorSchema,
+  messagesComplete: WireBool,
+  events: z.array(LedgerEventSchema),
+  eventCursor: EventCursorSchema,
+  eventsComplete: WireBool,
+  readWatermark: ReadWatermarkSchema,
+});
 
 export function decodeConversationPage<M>(
   raw: unknown,
   path: Path,
   decodeMessage: (message: unknown, messagePath: Path) => ValidationResult<M, WireIssue>,
 ): ValidationResult<Omit<LedgerConversation, "messages"> & { messages: M[] }, WireIssue> {
-  if (!isRecord(raw)) return fail(path);
-  const k = exactKeys(raw, CONVERSATION_KEYS, path);
-  if (!k.ok) return k;
+  const page = decodeWire(ConversationPageSchema, raw, path);
+  if (!page.ok) return page;
 
-  const messages = arrayOf(raw.messages, [...path, "messages"], decodeMessage);
+  const messages = arrayOf(page.value.messages, [...path, "messages"], decodeMessage);
   if (!messages.ok) return messages;
-  const messageCursor = decodePageCursor(raw.messageCursor, [...path, "messageCursor"], id);
-  if (!messageCursor.ok) return messageCursor;
-  const messagesComplete = bool(raw.messagesComplete, [...path, "messagesComplete"]);
-  if (!messagesComplete.ok) return messagesComplete;
 
-  const events = decodeLedgerEvents(raw.events, [...path, "events"]);
-  if (!events.ok) return events;
-  const eventCursor = decodePageCursor(raw.eventCursor, [...path, "eventCursor"], eventCursorId);
-  if (!eventCursor.ok) return eventCursor;
-  const eventsComplete = bool(raw.eventsComplete, [...path, "eventsComplete"]);
-  if (!eventsComplete.ok) return eventsComplete;
-
-  const readWatermark = decodeReadWatermark(raw.readWatermark, [...path, "readWatermark"]);
-  if (!readWatermark.ok) return readWatermark;
-
-  return ok({
-    messages: messages.value,
-    messageCursor: messageCursor.value,
-    messagesComplete: messagesComplete.value,
-    events: events.value,
-    eventCursor: eventCursor.value,
-    eventsComplete: eventsComplete.value,
-    readWatermark: readWatermark.value,
-  });
+  return ok({ ...page.value, messages: messages.value });
 }
 
 const MyPixSchema = z.strictObject({
