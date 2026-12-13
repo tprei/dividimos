@@ -155,6 +155,7 @@ O que é preciso configurar pra remontar a produção, sem valores. Os valores f
 - `DEV_LOGIN_SECRET` nunca é definido em produção.
 - As três variáveis da key de Sign in with Apple são só de servidor, nunca `NEXT_PUBLIC_`.
 - `APPLE_APP_ID_PREFIX` na Vercel alimenta `/.well-known/apple-app-site-association`. Sem ela, os links universais do iOS param de abrir o app.
+- `FINANCIAL_MAINTENANCE=true` liga o modo de manutenção: usuários logados que abrem rotas não públicas, e a página de uma sala, são redirecionados para `/manutencao`. Com outro valor, ou sem a variável, o app segue normal.
 - O Supabase fica na região `sa-east-1`, com os provedores Google e Apple. Como configurar Supabase Auth, Google OAuth, Apple e Firebase está em `CONTRIBUTING.md`, seção "Production configuration".
 - Rotação do keyset, migrations em produção, denúncias e releases mobile também estão em `CONTRIBUTING.md`. Os secrets do monitor de produção estão em `TESTING.md`.
 
