@@ -538,7 +538,7 @@ All test layers need these (set by `./scripts/dev-setup.sh` or `supabase start`)
 | `AMBIENT_EXPERIMENTAL` | Ambient web probes (`1` runs the experimental specs; unset on the schedule) |
 | `EXPLORER` | Weekly Explorer (`1` adds the `explorer` Playwright project) |
 | `OPENROUTER_API_KEY` | Weekly Explorer (repository secret) |
-| `EXPLORER_MODEL`, `EXPLORER_MAX_STEPS`, `EXPLORER_MAX_USD`, `EXPLORER_REASONING` | Weekly Explorer (defaults `deepseek/deepseek-v4.1-flash`, `150`, `0.75`, `none`) |
+| `EXPLORER_MODEL`, `EXPLORER_MAX_STEPS`, `EXPLORER_MAX_USD`, `EXPLORER_REASONING` | Weekly Explorer (defaults `deepseek/deepseek-v4.1-flash`, `200`, `0.75`, `none`) |
 | `GEMINI_API_KEY` | Credentialed Acceptance (live Gemini OCR and voice expense parsing) |
 | `FCM_PROJECT_ID` | Credentialed Acceptance (Android native push via Firebase Cloud Messaging) |
 | `FCM_SERVICE_ACCOUNT_EMAIL` | Credentialed Acceptance (FCM v1 service account email) |

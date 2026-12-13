@@ -210,7 +210,7 @@ test("explores the app mission by mission", async ({ baseURL, context, page, see
   const reasoning = reasoningEffort();
   explorerRun.reasoning = reasoning;
   const budget = {
-    maxSteps: positiveNumber("EXPLORER_MAX_STEPS", 150),
+    maxSteps: positiveNumber("EXPLORER_MAX_STEPS", 200),
     maxUsd: positiveNumber("EXPLORER_MAX_USD", 0.75),
   };
 
@@ -229,6 +229,7 @@ test("explores the app mission by mission", async ({ baseURL, context, page, see
   await seed.createExpense(group.id, caio.id, group.memberIds, { title: "Pousada", totalCents: 48_000 });
   await seed.createExpense(group.id, lara.id, group.memberIds, { title: "Gasolina", totalCents: 21_050 });
   await seed.createExpense(group.id, caio.id, group.memberIds, { title: "Almoço no centro histórico", totalCents: 13_790 });
+  await seed.createExpense(group.id, caio.id, group.memberIds, { title: "Passeio de escuna", totalCents: 60_000 });
 
   await loginAs(lara, { navigate: false });
   await page.goto(`/app/groups/${group.id}`);

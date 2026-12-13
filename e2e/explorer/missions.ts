@@ -9,7 +9,8 @@ export interface Verification {
 }
 
 export function classifyOutcome(end: MissionEnd, verified: boolean): MissionOutcome {
-  if (end === "done") return verified ? "verified" : "claimed-but-not-observed";
+  if (verified) return "verified";
+  if (end === "done") return "claimed-but-not-observed";
   return end;
 }
 
@@ -82,7 +83,7 @@ export function buildMissions(deps: MissionDeps): Mission[] {
       id: "expense-equal",
       title: "Criar conta dividida igualmente",
       startPath: `/app/bill/new?groupId=${groupId}`,
-      stepBudget: 18,
+      stepBudget: 20,
       goal: `Crie uma conta chamada "${pizza}" de R$ 120,00 neste grupo, dividida igualmente entre todos, e confira que ela apareceu na lista de contas do grupo. O assistente de nova conta tem passos (dados, participantes, divisão, confirmação); escreva nome e valor, avance com Continuar e salve com Salvar conta.`,
       verify: (page) =>
         verification(async () => {
@@ -120,7 +121,7 @@ export function buildMissions(deps: MissionDeps): Mission[] {
       id: "expense-fixed",
       title: "Dividir por valores exatos",
       startPath: `/app/bill/new?groupId=${groupId}`,
-      stepBudget: 20,
+      stepBudget: 22,
       goal: `Crie uma conta "${taxi}" de R$ 90,00 dividida por valores exatos: Lara Souza consumiu R$ 60,00 e Caio Lima consumiu R$ 30,00. Bia Ramos deve ficar fora da divisão (na etapa de participantes dá para remover alguém com o X do nome). No passo de divisão, escolha Valores e escreva o quanto cada um consumiu. Depois de salvar, abra a conta e confira as partes.`,
       verify: (page) =>
         verification(async () => {
@@ -135,7 +136,7 @@ export function buildMissions(deps: MissionDeps): Mission[] {
       id: "payment",
       title: "Registrar pagamento e abrir o Pix",
       startPath: `/app/groups/${groupId}`,
-      stepBudget: 20,
+      stepBudget: 22,
       setup: async (page) => {
         balanceBefore = null;
         const row = page.getByRole("region", { name: "Quem paga quem" }).getByRole("button", { name: /^Pagar/ }).first();
@@ -146,7 +147,7 @@ export function buildMissions(deps: MissionDeps): Mission[] {
           balanceBefore = 0;
         }
       },
-      goal: "Registre um pagamento de R$ 50,00 que você (Lara) fez para Caio Lima, e abra a tela de pagamento por Pix pelo menos uma vez, mesmo que seja só para olhar. Tem dois caminhos: o botão Pagar na aba Saldos do grupo ou Registrar pagamento no chat do grupo.",
+      goal: "Registre um pagamento de R$ 30,00 que você (Lara) fez para Caio Lima, e abra a tela de pagamento por Pix pelo menos uma vez, mesmo que seja só para olhar. Tem dois caminhos: o botão Pagar na aba Saldos do grupo ou Registrar pagamento no chat do grupo.",
       verify: (page) =>
         verification(async () => {
           await groupTab(page, groupId, "Saldos");
@@ -183,7 +184,7 @@ export function buildMissions(deps: MissionDeps): Mission[] {
       id: "dm-bill",
       title: "Abrir conversa direta e dividir uma conta",
       startPath: "/app/conversations",
-      stepBudget: 20,
+      stepBudget: 22,
       goal: `Abra a conversa direta com Caio Lima (pode ser por "Começar conversa" ou pela lista) e crie nela uma conta "${uber}" de R$ 40,00 dividida igualmente. Confira que o evento da conta apareceu na conversa.`,
       verify: (page) =>
         verification(async () => {
@@ -215,8 +216,8 @@ export function buildMissions(deps: MissionDeps): Mission[] {
       id: "group-wizard",
       title: "Novo grupo pelo assistente de conta",
       startPath: "/app/bill/new",
-      stepBudget: 20,
-      goal: `Pelo assistente de nova conta, crie um grupo novo chamado "${party}" e salve uma conta nele. No começo, escolha "Novo grupo…" no seletor de grupo e escreva esse nome; o grupo só passa a existir quando a conta é salva. Confira na lista de grupos depois.`,
+      stepBudget: 22,
+      goal: `Pelo assistente de nova conta, crie um grupo novo chamado "${party}" e salve uma conta nele. Se o assistente oferecer restaurar um rascunho antigo, descarte-o e comece uma conta nova. No começo, escolha "Novo grupo…" no seletor de grupo e escreva esse nome; o grupo só passa a existir quando a conta é salva. Confira na lista de grupos depois.`,
       verify: (page) =>
         verification(async () => {
           await page.goto("/app/groups", { timeout: NAV_TIMEOUT, waitUntil: "domcontentloaded" });

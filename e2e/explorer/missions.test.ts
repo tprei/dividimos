@@ -3,15 +3,15 @@ import { buildMissions, classifyOutcome } from "./missions";
 import type { MissionEnd } from "./missions";
 
 describe("outcome classification", () => {
-  it("maps done to verified or claimed-but-not-observed by the verifier", () => {
+  it("counts a mission as verified whenever the verifier observed the outcome", () => {
     expect(classifyOutcome("done", true)).toBe("verified");
-    expect(classifyOutcome("done", false)).toBe("claimed-but-not-observed");
+    expect(classifyOutcome("budget", true)).toBe("verified");
+    expect(classifyOutcome("loop-guard", true)).toBe("verified");
   });
 
-  it("keeps budget and loop-guard ends as their own outcomes even if the state landed", () => {
-    expect(classifyOutcome("budget", true)).toBe("budget");
+  it("keeps the unobserved ends as their own outcomes", () => {
+    expect(classifyOutcome("done", false)).toBe("claimed-but-not-observed");
     expect(classifyOutcome("budget", false)).toBe("budget");
-    expect(classifyOutcome("loop-guard", true)).toBe("loop-guard");
     expect(classifyOutcome("loop-guard", false)).toBe("loop-guard");
   });
 });
@@ -24,7 +24,7 @@ describe("mission list", () => {
     expect(new Set(missions.map((mission) => mission.id)).size).toBe(10);
     for (const mission of missions) {
       expect(mission.stepBudget).toBeGreaterThan(4);
-      expect(mission.stepBudget).toBeLessThanOrEqual(20);
+      expect(mission.stepBudget).toBeLessThanOrEqual(22);
       expect(mission.goal.length).toBeGreaterThan(20);
       expect(mission.startPath).toMatch(/^\/(?:app(?:\/[\w.~-]+)*\/?)?(?:\?[\w.~=&%+-]*)?$/);
       expect(mission.goal).not.toMatch(/undefined|null/);
@@ -33,7 +33,7 @@ describe("mission list", () => {
 
   it("spends at most the run's step cap across all missions", () => {
     const total = missions.reduce((sum, mission) => sum + mission.stepBudget, 0);
-    expect(total).toBeLessThanOrEqual(150);
+    expect(total).toBeLessThanOrEqual(200);
   });
 
   it("carries the run token and seeded names into every goal that needs them", () => {
