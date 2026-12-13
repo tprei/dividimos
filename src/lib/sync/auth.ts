@@ -32,7 +32,7 @@ import { clearAllClaimTokens } from "@/lib/claim-token-cache";
 import { clearLinkAuthHandoff } from "@/lib/link-auth-handoff";
 import { clearDraftIntent } from "@/lib/draft-intent";
 import { ensureAccountKeys } from "./keys";
-import { LedgerError } from "./errors";
+import { LedgerError, logSyncFailure } from "./errors";
 
 function waitForAppStoreHydration(): Promise<void> {
   if (useAppStore.getState().hydrated) {
@@ -223,7 +223,7 @@ export function attachAuthListener(
       try {
         await ensureAccountKeys(userId);
       } catch (error) {
-        console.error("[auth] account key setup failed during an account switch:", error);
+        logSyncFailure("[auth] account key setup failed during an account switch:", error);
         // Bootstrap runs regardless of key status; plaintext metadata keeps
         // the app usable while the keys settle.
       }

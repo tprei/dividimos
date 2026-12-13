@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { createClient } from "@supabase/supabase-js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ValidationResult } from "@/lib/expense-money";
@@ -90,5 +91,36 @@ describe("rpc failures", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("rpc failures around a page leave", () => {
+  beforeEach(() => {
+    mocks.rpc.mockReset();
+  });
+
+  it("marks a request the page left while it was in flight as abandoned", async () => {
+    const response = Promise.withResolvers<unknown>();
+    mocks.rpc.mockReturnValue(response.promise);
+
+    const outcome = rpcVoid("bootstrap_ledger", { p_chat_version: 1 }).catch((error: unknown) => error);
+    window.dispatchEvent(new Event("pagehide"));
+    response.resolve({
+      data: null,
+      error: { code: "", message: "TypeError: Failed to fetch", details: null, hint: null },
+      status: 0,
+    });
+
+    expect(await outcome).toMatchObject({ name: "LedgerError", code: "network", abandoned: true });
+  });
+
+  it("keeps a request that started after the last page leave a live network failure", async () => {
+    window.dispatchEvent(new Event("pagehide"));
+    respondWith(0, "TypeError: Failed to fetch", "");
+
+    await expect(rpcVoid("bootstrap_ledger", { p_chat_version: 1 })).rejects.toMatchObject({
+      code: "network",
+      abandoned: false,
+    });
   });
 });

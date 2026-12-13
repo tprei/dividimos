@@ -233,18 +233,30 @@ function messageForCode(code: LedgerErrorCode): string {
 export interface LedgerErrorOptions {
   message?: string;
   cause?: unknown;
+  abandoned?: boolean;
 }
 
 export class LedgerError extends Error {
   readonly code: LedgerErrorCode;
   override readonly cause?: unknown;
+  readonly abandoned: boolean;
 
   constructor(code: LedgerErrorCode, options: LedgerErrorOptions = {}) {
     super(options.message ?? messageForCode(code));
     this.name = "LedgerError";
     this.code = code;
     this.cause = options.cause;
+    this.abandoned = options.abandoned ?? false;
   }
+}
+
+export function isAbandonedRequest(error: unknown): boolean {
+  return error instanceof LedgerError && error.abandoned;
+}
+
+export function logSyncFailure(context: string, error: unknown): void {
+  if (isAbandonedRequest(error)) return;
+  console.error(context, error);
 }
 
 export function codeFromMessage(message: string): LedgerErrorCode {
