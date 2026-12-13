@@ -60,7 +60,7 @@ npm run test:synthetic:headed
 # Interactive UI mode (pause, inspect, step through)
 npm run test:synthetic:ui
 
-# Run all E2E tests (flow tests + synthetic)
+# Run all E2E tests (every Playwright project)
 npm run test:e2e
 
 # Same suite on mobile engines: iPhone 13 (WebKit) and Pixel 5 (mobile Chromium)
@@ -91,8 +91,6 @@ e2e/
 ├── invariants.ts            # Invariant monitor watching every flow and synthetic browser context
 ├── seed-helper.ts           # SeedHelper class — creates users and groups via admin API; money is appended as signed facts by each user's actor
 ├── encrypted-seed-ledger.ts # SeedHelper's ledger: one test actor per seeded user writes signed facts
-├── auth.setup.ts            # Session setup for flow tests (not used by synthetic)
-├── flows/                   # Flow tests (shared alice/bob/carol sessions)
 └── synthetic/               # Synthetic tests (self-contained, isolated data)
     ├── expense-lifecycle.spec.ts
     ├── group-invite-accept.spec.ts

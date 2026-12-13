@@ -24,6 +24,7 @@ test.describe("Itemized payer split balances percentages as you type", () => {
     await page.getByPlaceholder("Descrição (ex: Picanha 400g)").fill("Rodízio");
     await page.getByRole("textbox", { name: "Preço unitário" }).fill("100,00");
     await page.getByRole("button", { name: "Adicionar", exact: true }).click();
+    await expect(page.getByRole("textbox", { name: "Nome do item Rodízio" })).toHaveValue("Rodízio");
     await page.getByRole("button", { name: "Continuar", exact: true }).click();
 
     await page.getByRole("button", { name: "Dividir tudo igualmente" }).click();

@@ -137,7 +137,7 @@ Veja `CONTRIBUTING.md` para o fluxo de contribuição, as regras de revisão, o 
 | `npm test` | Testes unitários (`vitest run`) |
 | `npm run test:integration` | Testes de integração (`vitest.integration.config.mts`) |
 | `npm run test:synthetic` | E2E sintético com Playwright (projeto `synthetic`) |
-| `npm run test:e2e` | Fluxos E2E com Playwright |
+| `npm run test:e2e` | Suíte E2E com Playwright |
 | `npm run check:migrations` | Checagem de segurança das migrations |
 | `npm run db:assert-ref` | Confere se o projeto Supabase linkado é o esperado |
 | `npm run cap:sync` | `npx cap sync`: copia o build web para os projetos nativos |
