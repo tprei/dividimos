@@ -1,4 +1,4 @@
-import { fail } from "@/lib/ledger/decode-expense";
+import { fail } from "@/lib/wire";
 import {
   decodeSealedGroupLedgerMetadata,
   decodeSealedLedgerBootstrap,

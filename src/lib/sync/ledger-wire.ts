@@ -1,17 +1,15 @@
 import { fromPgBytea } from "@/lib/e2ee/bytes";
+import { fail, ok, type Path } from "@/lib/wire";
 import {
   arrayOf,
   bool,
   exactKeys,
-  fail,
   id,
   int,
   isRecord,
-  ok,
   oneOf,
   pgBytea,
   str,
-  type Path,
 } from "@/lib/ledger/decode-expense";
 import {
   expenseVersionHash,

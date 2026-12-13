@@ -6,7 +6,8 @@ import {
 import type { ValidationResult } from "@/lib/expense-money";
 import type { PageCursor, VendorChargeStatus, WireIssue } from "@/types/ledger";
 import { canonicalizeTimestamp } from "./decode";
-import { arrayOf, bool, exactKeys, fail, isRecord, ok, oneOf, type Path, pgBytea } from "./decode-expense";
+import { fail, ok, type Path } from "@/lib/wire";
+import { arrayOf, bool, exactKeys, isRecord, oneOf, pgBytea } from "./decode-expense";
 
 export type ChargeWire = {
   id: string;

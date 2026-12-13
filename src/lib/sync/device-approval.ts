@@ -10,7 +10,8 @@ import {
   savePendingDeviceApproval,
 } from "@/lib/e2ee/keystore";
 import { DEVICE_APPROVAL_INFO, deviceApprovalAad } from "@/lib/e2ee/labels";
-import { arrayOf, exactKeys, fail, id, isRecord, ok, oneOf, pgBytea, type Path } from "@/lib/ledger/decode-expense";
+import { fail, ok, type Path } from "@/lib/wire";
+import { arrayOf, exactKeys, id, isRecord, oneOf, pgBytea } from "@/lib/ledger/decode-expense";
 import { useKeyStore } from "@/stores/key-store";
 import { getAuthGeneration, onAuthGenerationChange, rpc, rpcVoid } from "./client";
 import { LedgerError } from "./errors";

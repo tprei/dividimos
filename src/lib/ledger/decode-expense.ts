@@ -1,5 +1,6 @@
 import type { ValidationResult } from "@/lib/expense-money";
 import { isItemIconKey } from "@/lib/item-icons";
+import { fail, ok, type Path } from "@/lib/wire";
 import type {
   ActiveAccountKey,
   ChangeSummary,
@@ -13,16 +14,6 @@ import type {
   UserProfileWithKey,
   WireIssue,
 } from "@/types/ledger";
-
-export type Path = readonly (string | number)[];
-
-export function ok<T>(value: T): ValidationResult<T, WireIssue> {
-  return { ok: true, value };
-}
-
-export function fail<T>(path: Path): ValidationResult<T, WireIssue> {
-  return { ok: false, issue: { code: "invalid_wire", path } };
-}
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);

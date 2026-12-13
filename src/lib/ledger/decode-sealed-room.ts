@@ -1,23 +1,21 @@
 import { fromPgBytea } from "@/lib/e2ee/bytes";
 import type { ValidationResult } from "@/lib/expense-money";
 import { decodeMutationAck } from "@/lib/ledger/decode";
+import { fail, ok, type Path } from "@/lib/wire";
 import {
   arrayOf,
   bool,
   decodeUserProfile,
   exactKeys,
-  fail,
   id,
   int,
   isRecord,
   nullableId,
   nullablePgBytea,
   nullableStr,
-  ok,
   oneOf,
   pgBytea,
   str,
-  type Path,
 } from "@/lib/ledger/decode-expense";
 import type { AssignmentRoomStatus } from "@/types/assignment-room";
 import type { MutationAck, UserProfile, WireIssue } from "@/types/ledger";

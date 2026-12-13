@@ -25,12 +25,12 @@ import type {
   RevokedLedgerClaim,
   WireIssue,
 } from "@/types/ledger";
+import { fail, ok, type Path } from "@/lib/wire";
 import {
   arrayOf,
   bool,
   decodeUserProfile,
   exactKeys,
-  fail,
   id,
   int,
   isRecord,
@@ -38,17 +38,14 @@ import {
   nullableInt,
   nullablePgBytea,
   nullableStr,
-  ok,
   oneOf,
   pgBytea,
   str,
 } from "./decode-expense";
-import type { Path } from "./decode-expense";
 import { decodeSealedRoomSummary } from "./decode-sealed-room";
 import { decodeInviteProfileWire } from "./decode-group-profile";
 import type { AssignmentRoomAccess } from "@/types/assignment-room";
 
-export type { Path };
 export type { WireIssue };
 
 export {

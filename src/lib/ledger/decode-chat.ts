@@ -12,14 +12,12 @@ import {
 import type { ValidationResult } from "@/lib/expense-money";
 import type { UserProfile, WireIssue } from "@/types/ledger";
 import { canonicalizeTimestamp } from "./decode";
+import { fail, ok, type Path } from "@/lib/wire";
 import {
   bool,
   decodeUserProfile,
   exactKeys,
-  fail,
   isRecord,
-  ok,
-  type Path,
   pgBytea,
 } from "./decode-expense";
 

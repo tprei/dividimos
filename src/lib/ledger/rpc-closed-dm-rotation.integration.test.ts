@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { toPgBytea } from "@/lib/e2ee/bytes";
 import { decodeMutationAck } from "@/lib/ledger/decode";
-import { fail, id, isRecord } from "@/lib/ledger/decode-expense";
+import { fail } from "@/lib/wire";
+import { id, isRecord } from "@/lib/ledger/decode-expense";
 import { createKeyedGroup, lunchExpense } from "@/test/e2ee-actor-fixtures";
 import { actorRpcValue, actorRpcVoid } from "@/test/e2ee-actor-rpc";
 import {

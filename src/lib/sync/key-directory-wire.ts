@@ -1,4 +1,5 @@
-import { arrayOf, exactKeys, fail, id, int, isRecord, nullablePgBytea, nullableStr, ok, pgBytea, str, type Path } from "@/lib/ledger/decode-expense";
+import { fail, ok, type Path } from "@/lib/wire";
+import { arrayOf, exactKeys, id, int, isRecord, nullablePgBytea, nullableStr, pgBytea, str } from "@/lib/ledger/decode-expense";
 import type { ValidationResult } from "@/lib/expense-money";
 import type { WireIssue } from "@/types/ledger";
 

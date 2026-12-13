@@ -1,7 +1,8 @@
 import { fromPgBytea } from "@/lib/e2ee/bytes";
 import type { EpochProof } from "@/lib/e2ee/epoch-proof";
 import type { ValidationResult } from "@/lib/expense-money";
-import { arrayOf, exactKeys, fail, id, int, isRecord, nullableInt, nullableStr, ok, oneOf, pgBytea, type Path } from "@/lib/ledger/decode-expense";
+import { fail, ok, type Path } from "@/lib/wire";
+import { arrayOf, exactKeys, id, int, isRecord, nullableInt, nullableStr, oneOf, pgBytea } from "@/lib/ledger/decode-expense";
 import type { WireIssue } from "@/types/ledger";
 
 type PendingReshareEntry = { groupId: string; userId: string; generation: number };

@@ -6,19 +6,17 @@ import type {
 } from "@/types/assignment-room";
 import type { ExpenseDetail, WireIssue } from "@/types/ledger";
 import { decodeMutationAck } from "./decode";
+import { fail, ok, type Path } from "@/lib/wire";
 import {
   arrayOf,
   bool,
   exactKeys,
-  fail,
   id,
   int,
   isRecord,
   nullableId,
-  ok,
   oneOf,
   pgBytea,
-  type Path,
 } from "./decode-expense";
 import { decodeSealedRoomSummary, type SealedRoomSummary } from "./decode-sealed-room";
 
