@@ -1371,12 +1371,12 @@ export const useBillStore = create<ExpenseState>()(
       name: `dividimos-draft:${STORAGE_NAMESPACE}`,
       storage: createJSONStorage(() => localStorage),
       version: 5,
-      migrate: (persistedState) => {
+      migrate: (persistedState, version) => {
         const state = persistedState as Partial<ExpenseState>;
         return {
           ...state,
           receiptAccessKey: state.receiptAccessKey ?? null,
-          pendingCreate: null,
+          pendingCreate: version === 4 ? state.pendingCreate ?? null : null,
           ...DEFAULT_GROUP_CHOICE,
         };
       },

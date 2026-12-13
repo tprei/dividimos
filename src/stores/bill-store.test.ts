@@ -1910,4 +1910,14 @@ describe("pending create", () => {
 
     expect(useBillStore.getState().pendingCreate).toBeNull();
   });
+
+  it("keeps a frozen create from a version 4 draft, so the retry reuses its client id", async () => {
+    const pending = freezeWizardCreate();
+    localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify({ version: 4, state: { pendingCreate: pending } }));
+
+    await useBillStore.persist.rehydrate();
+
+    expect(useBillStore.getState().pendingCreate).toEqual(pending);
+    expect(useBillStore.getState().draftKey).toBe(pending.clientId);
+  });
 });
