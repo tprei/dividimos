@@ -41,7 +41,7 @@ function holdBatch() {
     started.resolve();
     return answer.promise;
   });
-  return { started: started.promise, resolve: answer.resolve };
+  return { started: started.promise, resolve: answer.resolve, reject: answer.reject };
 }
 
 beforeEach(async () => {
@@ -470,5 +470,47 @@ describe("syncVisibleLedgers after a bootstrap that changed no metadata", () => 
     await syncVisibleLedgers(mark);
 
     expect(portfolioReads()).toBe(2);
+  });
+
+  it("sends its own read when the reused read fails", async () => {
+    const mark = portfolioRequestMark();
+    const batch = holdBatch();
+    const focus = syncLedgerPortfolio();
+    await batch.started;
+    const visible = syncVisibleLedgers(mark);
+    await vi.waitFor(() => expect(requestKeyringSync).toHaveBeenCalledOnce());
+
+    batch.reject(new LedgerError("network"));
+
+    await expect(focus).rejects.toMatchObject({ code: "network" });
+    await expect(visible).resolves.toBeUndefined();
+    expect(portfolioReads()).toBe(2);
+    for (const id of GROUPS) expect(useAppStore.getState().ledgerRead[id]?.kind).toBe("ready");
+  });
+
+  it("re-reads a group in error after the reused read fails", async () => {
+    const [id] = GROUPS;
+    await syncLedgerPortfolio();
+    const snapshot = useAppStore.getState().groups[id];
+    useAppStore.getState().applyLedgerProjection({ snapshot, status: { kind: "error", code: "network" }, health: {} });
+    vi.mocked(syncGroupLedgerFrom).mockClear();
+    const mark = portfolioRequestMark();
+    const batch = holdBatch();
+    const focus = syncLedgerPortfolio();
+    await batch.started;
+    const visible = syncVisibleLedgers(mark);
+    await vi.waitFor(() => expect(requestKeyringSync).toHaveBeenCalledOnce());
+
+    batch.reject(new LedgerError("network"));
+    await expect(focus).rejects.toMatchObject({ code: "network" });
+    await visible;
+
+    expect(portfolioReads()).toBe(3);
+    const fallbackRead = rpcMock.mock.invocationCallOrder.filter((_, index) => rpcMock.mock.calls[index][0] === RPC)[2];
+    const groupReads = vi.mocked(syncGroupLedgerFrom).mock.calls.flatMap(([groupId], index) =>
+      groupId === id ? [vi.mocked(syncGroupLedgerFrom).mock.invocationCallOrder[index]] : []);
+    expect(groupReads).toHaveLength(1);
+    expect(groupReads[0]).toBeGreaterThan(fallbackRead);
+    expect(useAppStore.getState().ledgerRead[id]?.kind).toBe("ready");
   });
 });

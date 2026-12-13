@@ -163,7 +163,13 @@ export async function syncVisibleLedgers(unchangedSince: number | null): Promise
     await syncLedgerPortfolio();
     return;
   }
-  await portfolioReadAfter(unchangedSince);
+  try {
+    await portfolioReadAfter(unchangedSince);
+  } catch {
+    // A failed read answered for nothing.
+    if (getAuthGeneration() !== auth) return;
+    await syncLedgerPortfolio();
+  }
   const viewerId = useAppStore.getState().me?.id;
   if (getAuthGeneration() !== auth || viewerId === undefined) return;
   // The reused read may have opened a group before these keys arrived.

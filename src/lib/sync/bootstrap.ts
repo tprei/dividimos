@@ -50,7 +50,8 @@ async function executeBootstrap(generation: number): Promise<void> {
 
   let data;
   let blockedUsers: UserProfile[] | null;
-  // A portfolio read whose request leaves after this one saw the same server state or newer.
+  // A portfolio read whose request leaves after this one is reused only when the bootstrap changes no metadata by value,
+  // so a portfolio request that reaches the server first can only miss a change the bootstrap also did not show.
   const requestMark = portfolioRequestMark();
   try {
     const [wire, blocks] = await Promise.all([
