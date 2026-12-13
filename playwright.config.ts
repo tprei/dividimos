@@ -5,7 +5,7 @@ import { defineConfig, devices } from "@playwright/test";
  *
  * Run locally with: npx playwright test --ui
  * Run headed: npx playwright test --headed
- * Run specific flow: npx playwright test e2e/flows/bill-creation.spec.ts
+ * Run specific flow: npx playwright test e2e/synthetic/bill-draft.spec.ts
  */
 export default defineConfig({
   testDir: "./e2e",
@@ -26,22 +26,6 @@ export default defineConfig({
     video: process.env.CI ? "on-first-retry" : "retain-on-failure",
   },
   projects: [
-    // Setup project - authenticates test users and saves state
-    {
-      name: "setup",
-      testMatch: /auth\.setup\.ts/,
-    },
-    // Chromium tests (main browser) — flow tests using shared alice/bob/carol sessions
-    {
-      name: "chromium",
-      use: { ...devices["Desktop Chrome"] },
-      dependencies: ["setup"],
-      testDir: "./e2e/flows",
-      // Single worker to avoid race conditions with shared test users.
-      // This cap is per-project: the flow tests never borrow the rest of the
-      // CI worker pool.
-      workers: 1,
-    },
     // Synthetic tests — self-contained, each test seeds its own data via SeedHelper.
     // JWT-based auth (no GoTrue sign-in) eliminates magic-link races, so these
     // can safely run in parallel within each CI shard.

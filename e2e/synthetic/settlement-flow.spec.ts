@@ -118,6 +118,42 @@ test.describe("Settlement Flow", () => {
     await expect(page.getByText("R$ 100,00").first()).toBeVisible();
   });
 
+  test("debtor opens the Pix QR code from the pay row", async ({
+    page,
+    seed,
+    loginAs,
+  }) => {
+    const alice = await seed.createUser({
+      name: "Alice Pix QR",
+      pixKeyType: "email",
+      pixKey: "alice-pix-qr@test.dividimos.local",
+    });
+    const bob = await seed.createUser({ name: "Bob Pix QR" });
+    const group = await seed.createGroup(alice.id, [bob.id], "Pix QR Test");
+
+    await seed.createExpense(group.id, alice.id, [alice.id, bob.id], {
+      title: "Pix QR Dinner",
+      totalCents: 20000,
+      expenseType: "single_amount",
+    });
+
+    await loginAs(bob);
+    await page.goto(`/app/groups/${group.id}`);
+    await page.waitForLoadState("networkidle");
+
+    await expect(page.getByRole("radio", { name: "Saldos" })).toBeChecked({ timeout: 10000 });
+    await page.getByRole("region", { name: "Quem paga quem" }).getByRole("button", { name: /^Pagar/i }).click();
+
+    const dialog = page.getByRole("dialog", { name: "Pagar Alice Pix QR" });
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("button", { name: "Mostrar QR code" }).click();
+    await expect(dialog.getByRole("img", { name: /QR Pix de R\$\s*100,00/ })).toBeVisible();
+    await expect(dialog.getByRole("button", { name: /Copiar código Pix/ })).toBeVisible();
+
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+  });
+
   test("creditor sees a charge row and can record the receipt", async ({
     page,
     seed,
