@@ -17,6 +17,8 @@ type UnsupportedCopy = { title: string; body: string; how: string };
 const COPY: Record<UnsupportedPlatform, UnsupportedCopy> = {
   ios: {
     title: "Atualize o iOS",
+    // iOS floor: X25519 in Web Cryptography (probeX25519). Safari 18.4 notes list it as added:
+    // https://developer.apple.com/documentation/safari-release-notes/safari-18_4-release-notes
     body: "Para proteger suas contas com criptografia, o Dividimos precisa do iOS 18.4 ou mais novo.",
     how: "A atualização fica em Ajustes › Geral › Atualização de Software.",
   },
