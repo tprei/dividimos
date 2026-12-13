@@ -11,7 +11,7 @@ import { LedgerError } from "./errors";
 import { knownCurrentEpoch, requestKeyringSync } from "./keyring";
 import { deleteGroupLedger, loadContents, loadGroupLedger, type CachedGroupLedger } from "./ledger-cache";
 import { stageLedgerFact } from "./ledger-optimistic";
-import { syncLedgerPortfolio, syncVisibleLedgers } from "./ledger-portfolio-sync";
+import { portfolioRequestMark, syncLedgerPortfolio, syncVisibleLedgers } from "./ledger-portfolio-sync";
 import type { LedgerPortfolio, PortfolioGroup } from "./ledger-portfolio-wire";
 import { loadContentVersions, syncGroupLedger, syncGroupLedgerFrom } from "./ledger-read";
 
@@ -382,10 +382,93 @@ it("waits for keyring sync before bootstrap reads the portfolio", async () => {
   const keys = Promise.withResolvers<void>();
   vi.mocked(requestKeyringSync).mockReturnValue(keys.promise);
 
-  const sync = syncVisibleLedgers();
+  const sync = syncVisibleLedgers(null);
   expect(rpcMock).not.toHaveBeenCalled();
   keys.resolve();
   await sync;
 
   expect(rpcMock.mock.calls.map(([name]) => name)).toEqual([RPC]);
+});
+
+describe("syncVisibleLedgers after a bootstrap that changed no metadata", () => {
+  const portfolioReads = () => rpcMock.mock.calls.filter(([name]) => name === RPC).length;
+
+  it("waits for the read sent after the bootstrap request instead of sending another", async () => {
+    const mark = portfolioRequestMark();
+    const batch = holdBatch();
+    const focus = syncLedgerPortfolio();
+    await batch.started;
+    let settled = false;
+    const visible = syncVisibleLedgers(mark).then(() => {
+      settled = true;
+    });
+    await vi.waitFor(() => expect(requestKeyringSync).toHaveBeenCalledOnce());
+    await Promise.resolve();
+    expect(settled).toBe(false);
+
+    batch.resolve(BATCH);
+    await Promise.all([focus, visible]);
+
+    expect(portfolioReads()).toBe(1);
+    for (const id of GROUPS) expect(useAppStore.getState().ledgerRead[id]?.kind).toBe("ready");
+  });
+
+  it("reuses a read that already answered after the bootstrap request", async () => {
+    const mark = portfolioRequestMark();
+    await syncLedgerPortfolio();
+
+    await syncVisibleLedgers(mark);
+
+    expect(portfolioReads()).toBe(1);
+  });
+
+  it("reads again after an in-flight read whose request left before the bootstrap request", async () => {
+    const batch = holdBatch();
+    const focus = syncLedgerPortfolio();
+    await batch.started;
+    const mark = portfolioRequestMark();
+    const visible = syncVisibleLedgers(mark);
+    await vi.waitFor(() => expect(requestKeyringSync).toHaveBeenCalledOnce());
+    expect(portfolioReads()).toBe(1);
+
+    batch.resolve(BATCH);
+    await Promise.all([focus, visible]);
+
+    expect(portfolioReads()).toBe(2);
+  });
+
+  it("reads again when the bootstrap changed metadata", async () => {
+    await syncLedgerPortfolio();
+
+    await syncVisibleLedgers(null);
+
+    expect(portfolioReads()).toBe(2);
+  });
+
+  it("reads again when a group is still pending after the reused read", async () => {
+    const [id] = GROUPS;
+    const edit = expenseVersion({ groupId: id, expenseId: EXPENSE, seq: 0, versionNo: 2, totalCents: 3000 });
+    const unstage = stageLedgerFact(id, edit, content("Almoço e café"));
+    try {
+      const mark = portfolioRequestMark();
+      await syncLedgerPortfolio();
+      expect(useAppStore.getState().ledgerRead[id]).toMatchObject({ kind: "ready", pending: true });
+
+      await syncVisibleLedgers(mark);
+
+      expect(portfolioReads()).toBe(2);
+    } finally {
+      unstage();
+    }
+  });
+
+  it("does not reuse a read answered for another account", async () => {
+    const mark = portfolioRequestMark();
+    await syncLedgerPortfolio();
+    vi.mocked(getAuthGeneration).mockReturnValue(2);
+
+    await syncVisibleLedgers(mark);
+
+    expect(portfolioReads()).toBe(2);
+  });
 });

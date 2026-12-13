@@ -2,7 +2,8 @@ import { groupReadKey, useAppStore } from "@/stores/app-store";
 import { sameGroupMetadata } from "@/stores/app-store-merge";
 import { getAuthGeneration, rpc } from "./client";
 import {
-  drainGroups, readyMetadataDigest, refreshLedgerProjection, refreshLedgerProjectionFrom, type PrefetchedGroupRead,
+  drainGroups, lockedReadsOf, readyMetadataDigest, refreshLedgerProjection, refreshLedgerProjectionFrom,
+  type PrefetchedGroupRead,
 } from "./encrypted-ledger-refresh";
 import { knownCurrentEpoch, requestKeyringSync } from "./keyring";
 import { ledgerCursor, loadGroupLedger } from "./ledger-cache";
@@ -14,6 +15,12 @@ import { coalescedRead, currentReadAttempt, readAttemptsNow } from "./read-attem
 
 const PORTFOLIO_FACT_LIMIT = 100;
 const PORTFOLIO_READ_KEY = "ledgerPortfolio";
+
+type PortfolioRun = { auth: number; sentAt: number | null };
+
+let portfolioRequestsSent = 0;
+let runInFlight: { run: PortfolioRun; done: Promise<void> } | null = null;
+let lastAnswered: { auth: number; sentAt: number } | null = null;
 
 export function portfolioAuthors(groups: readonly PortfolioGroup[]): AuthorKeyRef[] {
   const authors: AuthorKeyRef[] = [];
@@ -36,7 +43,7 @@ export function portfolioAuthors(groups: readonly PortfolioGroup[]): AuthorKeyRe
   return authors;
 }
 
-async function readPortfolio(): Promise<void> {
+async function readPortfolio(run: PortfolioRun): Promise<void> {
   const auth = getAuthGeneration();
   const { me, groups: groupsAtStart } = useAppStore.getState();
   const viewerId = me?.id;
@@ -50,7 +57,8 @@ async function readPortfolio(): Promise<void> {
     digest: readyMetadataDigest(groupId),
   })));
   if (getAuthGeneration() !== auth) return;
-
+  const sentAt = ++portfolioRequestsSent;
+  run.sentAt = sentAt;
   const answer = await rpc("get_ledger_portfolio_since", {
     p_known: known,
     p_fact_limit: PORTFOLIO_FACT_LIMIT,
@@ -109,15 +117,55 @@ async function readPortfolio(): Promise<void> {
       await refreshLedgerProjectionFrom(groupId, group).catch(() => undefined);
     }
   });
+  if (getAuthGeneration() === auth) lastAnswered = { auth, sentAt };
+}
+
+/** How many portfolio requests have left so far; a request that leaves later counts above it. */
+export function portfolioRequestMark(): number {
+  return portfolioRequestsSent;
+}
+
+function runPortfolio(): Promise<void> {
+  const run: PortfolioRun = { auth: getAuthGeneration(), sentAt: null };
+  const done = readPortfolio(run).finally(() => {
+    if (runInFlight?.run === run) runInFlight = null;
+  });
+  runInFlight = { run, done };
+  return done;
 }
 
 export function syncLedgerPortfolio(): Promise<void> {
-  return coalescedRead(PORTFOLIO_READ_KEY, readPortfolio);
+  return coalescedRead(PORTFOLIO_READ_KEY, runPortfolio);
 }
 
-export async function syncVisibleLedgers(): Promise<void> {
+/** Settles once a read whose request left after `mark` has answered, reusing one in flight or done before sending one. */
+function portfolioReadAfter(mark: number): Promise<void> {
+  const auth = getAuthGeneration();
+  if (lastAnswered !== null && lastAnswered.auth === auth && lastAnswered.sentAt > mark) return Promise.resolve();
+  const current = runInFlight;
+  // A run that has not sent yet sends after `mark`.
+  if (current !== null && current.run.auth === auth && (current.run.sentAt === null || current.run.sentAt > mark)) {
+    return current.done;
+  }
+  return syncLedgerPortfolio();
+}
+
+/**
+ * Keys first, then the portfolio. `unchangedSince` is the portfolio request mark taken as a bootstrap request left,
+ * passed only when applying that bootstrap changed no group's metadata: a portfolio read sent after it saw the same
+ * server state or newer, so it answers here too. `null` always reads.
+ */
+export async function syncVisibleLedgers(unchangedSince: number | null): Promise<void> {
   const auth = getAuthGeneration();
   await requestKeyringSync();
   if (getAuthGeneration() !== auth) return;
-  await syncLedgerPortfolio();
+  if (unchangedSince === null) {
+    await syncLedgerPortfolio();
+    return;
+  }
+  await portfolioReadAfter(unchangedSince);
+  const viewerId = useAppStore.getState().me?.id;
+  if (getAuthGeneration() !== auth || viewerId === undefined) return;
+  // The reused read may have opened a group before these keys arrived.
+  if (acceptedGroupIds(viewerId).some((groupId) => lockedReadsOf(groupId).projection)) await syncLedgerPortfolio();
 }

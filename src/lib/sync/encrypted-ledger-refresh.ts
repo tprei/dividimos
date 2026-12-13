@@ -373,7 +373,7 @@ function lockedChat(row: ChatMessage | ChatLastMessage | null | undefined): bool
   return row !== null && row !== undefined && "status" in row && row.status === "locked";
 }
 
-function lockedReadsOf(groupId: string): { projection: boolean; conversation: boolean } {
+export function lockedReadsOf(groupId: string): { projection: boolean; conversation: boolean } {
   const { ledgerRead, groups, conversations } = useAppStore.getState();
   const read = ledgerRead[groupId];
   return {

@@ -10,7 +10,7 @@ import { advanceBlockListEpoch, attachVisibilityRefresh, catchUpBootstrap, runBo
 import type * as RefreshModule from "./refresh";
 import { loadConversation, readUserBlocks, refreshMyOpenAssignmentRooms } from "./refresh";
 import type * as PortfolioSyncModule from "./ledger-portfolio-sync";
-import { syncVisibleLedgers } from "./ledger-portfolio-sync";
+import { portfolioRequestMark, syncVisibleLedgers } from "./ledger-portfolio-sync";
 import { beginRead, trackedRead } from "./read-attempt";
 import { openGroupProfileWire } from "./sealed-group-profile";
 import type * as SealedGroupProfileModule from "./sealed-group-profile";
@@ -373,7 +373,19 @@ describe("runBootstrap and the ledger", () => {
     );
     expect(useAppStore.getState().bootstrapStatus).toBe("ready");
     expect(useAppStore.getState().groups.g1?.group.id).toBe("g1");
-    expect(syncVisibleLedgers).toHaveBeenCalledTimes(1);
+    expect(syncVisibleLedgers).toHaveBeenCalledExactlyOnceWith(null);
+  });
+
+  it("lets a portfolio read sent after an unchanged bootstrap answer for it, and forces one after a change", async () => {
+    rpcMock.mockResolvedValueOnce(acceptedGroupLedger() as never);
+    await runBootstrap();
+    rpcMock.mockResolvedValueOnce(acceptedGroupLedger() as never);
+    await runBootstrap();
+    expect(syncVisibleLedgers).toHaveBeenLastCalledWith(portfolioRequestMark());
+
+    rpcMock.mockResolvedValueOnce({ ...bootstrapResponse, groups: [{ ...groupMetadata("g1"), unreadCount: 4 }] } as never);
+    await runBootstrap();
+    expect(syncVisibleLedgers).toHaveBeenLastCalledWith(null);
   });
 
   it("stores a live last message the viewer cannot open as locked", async () => {
