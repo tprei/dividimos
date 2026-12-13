@@ -68,8 +68,6 @@ export function dedupeViolations(violations: readonly LayoutViolation[]): Layout
   return unique;
 }
 
-const INTERACTIVE_SELECTOR = "button, a, input, select, textarea, [role='button'], [role='link'], [role='tab'], [role='radio'], [role='switch'], [role='checkbox'], [role='slider'], [role='textbox'], [role='option'], [role='menuitem']";
-
 export function scanLayoutInPage(): RawLayoutHit[] {
   const touchTargetPx = 44;
   const editableFontPx = 16;
@@ -114,7 +112,8 @@ export function scanLayoutInPage(): RawLayoutHit[] {
 
   const boxes: { element: string; rect: Rect }[] = [];
   const editableTags = new Set(["INPUT", "TEXTAREA"]);
-  for (const el of document.querySelectorAll(INTERACTIVE_SELECTOR)) {
+  const interactiveSelector = "button, a, input, select, textarea, [role='button'], [role='link'], [role='tab'], [role='radio'], [role='switch'], [role='checkbox'], [role='slider'], [role='textbox'], [role='option'], [role='menuitem']";
+  for (const el of document.querySelectorAll(interactiveSelector)) {
     if (!visible(el)) continue;
     const rect = el.getBoundingClientRect();
     const box: Rect = { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
