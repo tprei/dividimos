@@ -61,13 +61,13 @@ describe("rpc failures", () => {
   });
 
   it.each([
-    ["get_ledger_since", () => rpc("get_ledger_since", { p_group_id: GROUP, p_after_seq: 0 }, acceptAnything)],
-    ["get_account_keys", () => rpc("get_account_keys", { p_user_ids: [GROUP] }, acceptAnything)],
-    ["get_group_keyring_state", () => rpc("get_group_keyring_state", { p_group_id: GROUP }, acceptAnything)],
-    ["get_my_keyring_state", () => rpc("get_my_keyring_state", {}, acceptAnything)],
-    ["bootstrap_ledger", () => rpc("bootstrap_ledger", { p_chat_version: 1 }, acceptAnything)],
-    ["get_user_blocks", () => rpc("get_user_blocks", {}, acceptAnything)],
-  ] as const)("aborts a stalled %s response body as a network error", async (_name, call) => {
+    ["get_ledger_since", 15_000, () => rpc("get_ledger_since", { p_group_id: GROUP, p_after_seq: 0 }, acceptAnything)],
+    ["get_account_keys", 15_000, () => rpc("get_account_keys", { p_user_ids: [GROUP] }, acceptAnything)],
+    ["get_group_keyring_state", 15_000, () => rpc("get_group_keyring_state", { p_group_id: GROUP }, acceptAnything)],
+    ["get_my_keyring_state", 15_000, () => rpc("get_my_keyring_state", {}, acceptAnything)],
+    ["get_user_blocks", 15_000, () => rpc("get_user_blocks", {}, acceptAnything)],
+    ["bootstrap_ledger", 45_000, () => rpc("bootstrap_ledger", { p_chat_version: 1 }, acceptAnything)],
+  ] as const)("aborts a stalled %s response body after %i ms as a network error", async (_name, deadlineMs, call) => {
     vi.useFakeTimers();
     try {
       const started = Promise.withResolvers<AbortSignal | null>();
@@ -90,7 +90,7 @@ describe("rpc failures", () => {
       const outcome = call().catch((error: unknown) => error);
       const signal = await started.promise;
       expect(signal?.aborted).toBe(false);
-      await vi.advanceTimersByTimeAsync(14_999);
+      await vi.advanceTimersByTimeAsync(deadlineMs - 1);
       expect(signal?.aborted).toBe(false);
       await vi.advanceTimersByTimeAsync(1);
       expect(signal?.aborted).toBe(true);
@@ -109,7 +109,9 @@ describe("rpc failures", () => {
       mocks.rpc.mockImplementation(transport.rpc.bind(transport));
 
       const outcome = rpc("bootstrap_ledger", { p_chat_version: 1 }, acceptAnything).catch((error: unknown) => error);
-      await vi.advanceTimersByTimeAsync(15_000);
+      await vi.advanceTimersByTimeAsync(44_999);
+      expect(await Promise.race([outcome, Promise.resolve("pending")])).toBe("pending");
+      await vi.advanceTimersByTimeAsync(1);
       expect(await outcome).toMatchObject({ name: "LedgerError", code: "network" });
     } finally {
       vi.useRealTimers();
