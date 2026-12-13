@@ -1,6 +1,17 @@
+import { z } from "zod/mini";
 import type { ValidationResult } from "@/lib/expense-money";
 import { isItemIconKey } from "@/lib/item-icons";
-import { fail, ok, type Path } from "@/lib/wire";
+import {
+  decodeWire,
+  fail,
+  ok,
+  type Path,
+  PgByteaHex,
+  WireBool,
+  WireId,
+  WireInt,
+  WireString,
+} from "@/lib/wire";
 import type {
   ActiveAccountKey,
   ChangeSummary,
@@ -110,32 +121,34 @@ export function arrayOf<T>(
   return ok(result);
 }
 
-const USER_PROFILE_KEYS = ["id", "handle", "name", "avatarUrl"] as const;
-// isBot is optional on the wire; an absent key decodes as false.
-const USER_PROFILE_OPTIONAL_KEYS = ["isBot"] as const;
+export const USER_PROFILE_SHAPE = {
+  id: WireId,
+  handle: WireString,
+  name: WireString,
+  avatarUrl: z.nullable(WireString),
+  // isBot is optional on the wire; an absent key decodes as false.
+  isBot: z.exactOptional(WireBool),
+};
+
+export const UserProfileSchema = z.pipe(
+  z.strictObject(USER_PROFILE_SHAPE),
+  z.transform(({ isBot, ...profile }) => ({ ...profile, isBot: isBot ?? false })),
+) satisfies z.ZodMiniType<UserProfile>;
+
+export const UserProfilesSchema = z.array(UserProfileSchema);
 
 export function decodeUserProfile(
   raw: unknown,
   path: Path = [],
 ): ValidationResult<UserProfile, WireIssue> {
-  if (!isRecord(raw)) return fail(path);
-  const k = exactKeys(raw, USER_PROFILE_KEYS, path, USER_PROFILE_OPTIONAL_KEYS);
-  if (!k.ok) return k;
-  const i = id(raw.id, [...path, "id"]);
-  if (!i.ok) return i;
-  const h = str(raw.handle, [...path, "handle"]);
-  if (!h.ok) return h;
-  const n = str(raw.name, [...path, "name"]);
-  if (!n.ok) return n;
-  const a = nullableStr(raw.avatarUrl, [...path, "avatarUrl"]);
-  if (!a.ok) return a;
-  let isBot = false;
-  if ("isBot" in raw) {
-    const b = bool(raw.isBot, [...path, "isBot"]);
-    if (!b.ok) return b;
-    isBot = b.value;
-  }
-  return ok({ id: i.value, handle: h.value, name: n.value, avatarUrl: a.value, isBot });
+  return decodeWire(UserProfileSchema, raw, path);
+}
+
+export function decodeUserProfiles(
+  raw: unknown,
+  path: Path = [],
+): ValidationResult<UserProfile[], WireIssue> {
+  return decodeWire(UserProfilesSchema, raw, path);
 }
 
 export function pgBytea(val: unknown, path: Path): ValidationResult<string, WireIssue> {
@@ -149,293 +162,129 @@ export function nullablePgBytea(
   return val === null ? ok(null) : pgBytea(val, path);
 }
 
-const ACTIVE_ACCOUNT_KEY_KEYS = [
-  "generation",
-  "identityPublicKey",
-  "encryptionPublicKey",
-  "endorsement",
-] as const;
+export const ACTIVE_ACCOUNT_KEY_SHAPE = {
+  generation: WireInt.check(z.gte(1)),
+  identityPublicKey: PgByteaHex,
+  encryptionPublicKey: PgByteaHex,
+  endorsement: z.nullable(PgByteaHex),
+};
+
+export const ActiveAccountKeySchema = z.strictObject(
+  ACTIVE_ACCOUNT_KEY_SHAPE,
+) satisfies z.ZodMiniType<ActiveAccountKey>;
 
 export function decodeActiveAccountKey(
   raw: unknown,
   path: Path = [],
 ): ValidationResult<ActiveAccountKey, WireIssue> {
-  if (!isRecord(raw)) return fail(path);
-  const k = exactKeys(raw, ACTIVE_ACCOUNT_KEY_KEYS, path);
-  if (!k.ok) return k;
-  const g = int(raw.generation, [...path, "generation"]);
-  if (!g.ok) return g;
-  if (g.value < 1) return fail([...path, "generation"]);
-  const identity = pgBytea(raw.identityPublicKey, [...path, "identityPublicKey"]);
-  if (!identity.ok) return identity;
-  const encryption = pgBytea(raw.encryptionPublicKey, [...path, "encryptionPublicKey"]);
-  if (!encryption.ok) return encryption;
-  const endorsement = nullablePgBytea(raw.endorsement, [...path, "endorsement"]);
-  if (!endorsement.ok) return endorsement;
-  return ok({
-    generation: g.value,
-    identityPublicKey: identity.value,
-    encryptionPublicKey: encryption.value,
-    endorsement: endorsement.value,
-  });
+  return decodeWire(ActiveAccountKeySchema, raw, path);
 }
 
-const LOOKUP_PROFILE_KEYS = [...USER_PROFILE_KEYS, "key"] as const;
+export const UserProfileWithKeySchema = z.pipe(
+  z.strictObject({ ...USER_PROFILE_SHAPE, key: z.nullable(ActiveAccountKeySchema) }),
+  z.transform(({ isBot, ...profile }) => ({ ...profile, isBot: isBot ?? false })),
+) satisfies z.ZodMiniType<UserProfileWithKey>;
 
 export function decodeUserProfileWithKey(
   raw: unknown,
   path: Path = [],
 ): ValidationResult<UserProfileWithKey, WireIssue> {
-  if (!isRecord(raw)) return fail(path);
-  const k = exactKeys(raw, LOOKUP_PROFILE_KEYS, path, USER_PROFILE_OPTIONAL_KEYS);
-  if (!k.ok) return k;
-  const i = id(raw.id, [...path, "id"]);
-  if (!i.ok) return i;
-  const h = str(raw.handle, [...path, "handle"]);
-  if (!h.ok) return h;
-  const n = str(raw.name, [...path, "name"]);
-  if (!n.ok) return n;
-  const a = nullableStr(raw.avatarUrl, [...path, "avatarUrl"]);
-  if (!a.ok) return a;
-  let isBot = false;
-  if ("isBot" in raw) {
-    const b = bool(raw.isBot, [...path, "isBot"]);
-    if (!b.ok) return b;
-    isBot = b.value;
-  }
-  let key: ActiveAccountKey | null = null;
-  if (raw.key !== null) {
-    const d = decodeActiveAccountKey(raw.key, [...path, "key"]);
-    if (!d.ok) return d;
-    key = d.value;
-  }
-  return ok({ id: i.value, handle: h.value, name: n.value, avatarUrl: a.value, isBot, key });
+  return decodeWire(UserProfileWithKeySchema, raw, path);
 }
 
-const EXPENSE_ITEM_KEYS = [
-  "description",
-  "quantityMilliunits",
-  "unitPriceCents",
-  "totalPriceCents",
-] as const;
-
-const EXPENSE_ITEM_OPTIONAL_KEYS = ["icon"] as const;
+export const ExpenseItemPayloadSchema = z.pipe(
+  z.strictObject({
+    description: WireString,
+    quantityMilliunits: WireInt,
+    unitPriceCents: WireInt,
+    totalPriceCents: WireInt,
+    icon: z.optional(z.custom<string>(isItemIconKey)),
+  }),
+  z.transform(({ icon, ...item }) => (icon === undefined ? item : { ...item, icon })),
+) satisfies z.ZodMiniType<ExpenseItemPayload>;
 
 export function decodeExpenseItemPayload(
   raw: unknown,
   path: Path = [],
 ): ValidationResult<ExpenseItemPayload, WireIssue> {
-  if (!isRecord(raw)) return fail(path);
-  const k = exactKeys(raw, EXPENSE_ITEM_KEYS, path, EXPENSE_ITEM_OPTIONAL_KEYS);
-  if (!k.ok) return k;
-  const desc = str(raw.description, [...path, "description"]);
-  if (!desc.ok) return desc;
-  const qty = int(raw.quantityMilliunits, [...path, "quantityMilliunits"]);
-  if (!qty.ok) return qty;
-  const unit = int(raw.unitPriceCents, [...path, "unitPriceCents"]);
-  if (!unit.ok) return unit;
-  const total = int(raw.totalPriceCents, [...path, "totalPriceCents"]);
-  if (!total.ok) return total;
-  const item: ExpenseItemPayload = {
-    description: desc.value,
-    quantityMilliunits: qty.value,
-    unitPriceCents: unit.value,
-    totalPriceCents: total.value,
-  };
-  if (raw.icon === undefined) return ok(item);
-  if (!isItemIconKey(raw.icon)) return fail([...path, "icon"]);
-  return ok({ ...item, icon: raw.icon });
+  return decodeWire(ExpenseItemPayloadSchema, raw, path);
 }
 
-const USER_REF_KEYS = ["kind", "userId"] as const;
-const GUEST_REF_KEYS = ["kind", "guestId", "displayName"] as const;
+export const ParticipantRefSchema = z.discriminatedUnion("kind", [
+  z.strictObject({ kind: z.literal("user"), userId: WireId }),
+  z.strictObject({
+    kind: z.literal("guest"),
+    guestId: z.nullable(WireId),
+    displayName: WireString,
+  }),
+]) satisfies z.ZodMiniType<ParticipantRef>;
 
 export function decodeParticipantRef(
   raw: unknown,
   path: Path = [],
 ): ValidationResult<ParticipantRef, WireIssue> {
-  if (!isRecord(raw)) return fail(path);
-  if (raw.kind === "user") {
-    const k = exactKeys(raw, USER_REF_KEYS, path);
-    if (!k.ok) return k;
-    const u = id(raw.userId, [...path, "userId"]);
-    if (!u.ok) return u;
-    return ok({ kind: "user", userId: u.value });
-  }
-  if (raw.kind === "guest") {
-    const k = exactKeys(raw, GUEST_REF_KEYS, path);
-    if (!k.ok) return k;
-    const g = nullableId(raw.guestId, [...path, "guestId"]);
-    if (!g.ok) return g;
-    const d = str(raw.displayName, [...path, "displayName"]);
-    if (!d.ok) return d;
-    return ok({ kind: "guest", guestId: g.value, displayName: d.value });
-  }
-  return fail([...path, "kind"]);
+  return decodeWire(ParticipantRefSchema, raw, path);
 }
 
-const PAYER_KEYS = ["participantIndex", "amountCents"] as const;
+export const ExpensePayerPayloadSchema = z.strictObject({
+  participantIndex: WireInt,
+  amountCents: WireInt,
+});
 
 export function decodeExpensePayerPayload(
   raw: unknown,
   path: Path = [],
 ): ValidationResult<ExpensePayerPayload, WireIssue> {
-  if (!isRecord(raw)) return fail(path);
-  const k = exactKeys(raw, PAYER_KEYS, path);
-  if (!k.ok) return k;
-  const idx = int(raw.participantIndex, [...path, "participantIndex"]);
-  if (!idx.ok) return idx;
-  const amt = int(raw.amountCents, [...path, "amountCents"]);
-  if (!amt.ok) return amt;
-  return ok({ participantIndex: idx.value, amountCents: amt.value });
+  return decodeWire(ExpensePayerPayloadSchema, raw, path);
 }
 
-const ITEM_ASSIGNMENT_KEYS = ["itemIndex", "participantIndex", "amountCents"] as const;
+export const ExpenseItemAssignmentPayloadSchema = z.strictObject({
+  itemIndex: WireInt,
+  participantIndex: WireInt,
+  amountCents: WireInt,
+});
 
 export function decodeExpenseItemAssignmentPayload(
   raw: unknown,
   path: Path = [],
 ): ValidationResult<ExpenseItemAssignmentPayload, WireIssue> {
-  if (!isRecord(raw)) return fail(path);
-  const k = exactKeys(raw, ITEM_ASSIGNMENT_KEYS, path);
-  if (!k.ok) return k;
-  const itemIdx = int(raw.itemIndex, [...path, "itemIndex"]);
-  if (!itemIdx.ok) return itemIdx;
-  const partIdx = int(raw.participantIndex, [...path, "participantIndex"]);
-  if (!partIdx.ok) return partIdx;
-  const amt = int(raw.amountCents, [...path, "amountCents"]);
-  if (!amt.ok) return amt;
-  return ok({
-    itemIndex: itemIdx.value,
-    participantIndex: partIdx.value,
-    amountCents: amt.value,
-  });
+  return decodeWire(ExpenseItemAssignmentPayloadSchema, raw, path);
 }
 
-const EXPENSE_PAYLOAD_KEYS = [
-  "items",
-  "participants",
-  "shares",
-  "payers",
-  "itemAssignments",
-] as const;
-
-// Recorded since the authored split method landed; older versions predate it.
-const EXPENSE_PAYLOAD_OPTIONAL_KEYS = ["splitMethod"] as const;
-
 const SPLIT_METHODS: readonly ExpenseSplitMethod[] = ["equal", "percentage", "fixed"];
+
+export const ExpensePayloadSchema = z.pipe(
+  z.strictObject({
+    items: z.array(ExpenseItemPayloadSchema),
+    participants: z.array(ParticipantRefSchema),
+    shares: z.array(WireInt),
+    payers: z.array(ExpensePayerPayloadSchema),
+    itemAssignments: z.nullable(z.array(ExpenseItemAssignmentPayloadSchema)),
+    // Versions written before the method was recorded have no key at all, and
+    // the server sends null when it does not apply, so both mean "not stated".
+    splitMethod: z.optional(z.nullable(z.enum(SPLIT_METHODS))),
+  }),
+  z.transform(({ splitMethod, ...payload }) => ({ ...payload, splitMethod: splitMethod ?? null })),
+) satisfies z.ZodMiniType<ExpensePayload>;
 
 export function decodeExpensePayload(
   raw: unknown,
   path: Path = [],
 ): ValidationResult<ExpensePayload, WireIssue> {
-  if (!isRecord(raw)) return fail(path);
-  const k = exactKeys(raw, EXPENSE_PAYLOAD_KEYS, path, EXPENSE_PAYLOAD_OPTIONAL_KEYS);
-  if (!k.ok) return k;
-
-  const items = arrayOf(raw.items, [...path, "items"], decodeExpenseItemPayload);
-  if (!items.ok) return items;
-  const participants = arrayOf(
-    raw.participants,
-    [...path, "participants"],
-    decodeParticipantRef,
-  );
-  if (!participants.ok) return participants;
-  const shares = arrayOf(raw.shares, [...path, "shares"], int);
-  if (!shares.ok) return shares;
-  const payers = arrayOf(raw.payers, [...path, "payers"], decodeExpensePayerPayload);
-  if (!payers.ok) return payers;
-
-  let itemAssignments: ExpenseItemAssignmentPayload[] | null = null;
-  if (raw.itemAssignments !== null) {
-    const assignmentsRes = arrayOf(
-      raw.itemAssignments,
-      [...path, "itemAssignments"],
-      decodeExpenseItemAssignmentPayload,
-    );
-    if (!assignmentsRes.ok) return assignmentsRes;
-    itemAssignments = assignmentsRes.value;
-  }
-
-  // Versions written before the method was recorded have no key at all, and
-  // the server sends null when it does not apply, so both mean "not stated".
-  let splitMethod: ExpenseSplitMethod | null = null;
-  if (raw.splitMethod !== undefined && raw.splitMethod !== null) {
-    if (
-      typeof raw.splitMethod !== "string" ||
-      !SPLIT_METHODS.includes(raw.splitMethod as ExpenseSplitMethod)
-    ) {
-      return fail([...path, "splitMethod"]);
-    }
-    splitMethod = raw.splitMethod as ExpenseSplitMethod;
-  }
-
-  return ok({
-    items: items.value,
-    participants: participants.value,
-    shares: shares.value,
-    payers: payers.value,
-    itemAssignments,
-    splitMethod,
-  });
+  return decodeWire(ExpensePayloadSchema, raw, path);
 }
 
-const CHANGE_SUMMARY_KEYS = [
-  "title",
-  "totalCents",
-  "participantsAdded",
-  "participantsRemoved",
-  "payersChanged",
-] as const;
+export const ChangeSummarySchema = z.strictObject({
+  title: z.nullable(z.tuple([WireString, WireString])),
+  totalCents: z.nullable(z.tuple([WireInt, WireInt])),
+  participantsAdded: z.array(WireString),
+  participantsRemoved: z.array(WireString),
+  payersChanged: WireBool,
+}) satisfies z.ZodMiniType<ChangeSummary>;
 
 export function decodeChangeSummary(
   raw: unknown,
   path: Path = [],
 ): ValidationResult<ChangeSummary, WireIssue> {
-  if (!isRecord(raw)) return fail(path);
-  const k = exactKeys(raw, CHANGE_SUMMARY_KEYS, path);
-  if (!k.ok) return k;
-
-  let title: [string, string] | null = null;
-  if (raw.title !== null) {
-    if (!Array.isArray(raw.title) || raw.title.length !== 2) {
-      return fail([...path, "title"]);
-    }
-    const t0 = str(raw.title[0], [...path, "title", 0]);
-    if (!t0.ok) return t0;
-    const t1 = str(raw.title[1], [...path, "title", 1]);
-    if (!t1.ok) return t1;
-    title = [t0.value, t1.value];
-  }
-
-  let totalCents: [number, number] | null = null;
-  if (raw.totalCents !== null) {
-    if (!Array.isArray(raw.totalCents) || raw.totalCents.length !== 2) {
-      return fail([...path, "totalCents"]);
-    }
-    const c0 = int(raw.totalCents[0], [...path, "totalCents", 0]);
-    if (!c0.ok) return c0;
-    const c1 = int(raw.totalCents[1], [...path, "totalCents", 1]);
-    if (!c1.ok) return c1;
-    totalCents = [c0.value, c1.value];
-  }
-
-  const added = arrayOf(raw.participantsAdded, [...path, "participantsAdded"], str);
-  if (!added.ok) return added;
-  const removed = arrayOf(
-    raw.participantsRemoved,
-    [...path, "participantsRemoved"],
-    str,
-  );
-  if (!removed.ok) return removed;
-  const payersChanged = bool(raw.payersChanged, [...path, "payersChanged"]);
-  if (!payersChanged.ok) return payersChanged;
-
-  return ok({
-    title,
-    totalCents,
-    participantsAdded: added.value,
-    participantsRemoved: removed.value,
-    payersChanged: payersChanged.value,
-  });
+  return decodeWire(ChangeSummarySchema, raw, path);
 }

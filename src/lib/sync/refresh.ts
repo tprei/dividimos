@@ -2,7 +2,7 @@ import {
   decodeHostedAssignmentRooms,
   decodeOpenAssignmentRooms,
 } from "@/lib/ledger/decode-assignment-room";
-import { arrayOf, decodeUserProfile } from "@/lib/ledger/decode-expense";
+import { decodeUserProfiles } from "@/lib/ledger/decode-expense";
 import { decodeVendorChargesPage } from "@/lib/ledger/decode-vendor-charge";
 import {
   CHARGES_READ_KEY,
@@ -27,7 +27,7 @@ import { refreshLedgerProjection } from "./encrypted-ledger-refresh";
 import { loadReceivedTodayCents, openChargePage, vendorAccount } from "./vendor-charges";
 
 export function readUserBlocks(): Promise<UserProfile[]> {
-  return rpc("get_user_blocks", {}, (raw) => arrayOf(raw, [], decodeUserProfile));
+  return rpc("get_user_blocks", {}, decodeUserProfiles);
 }
 
 const inFlightOpenRooms = new Map<string, Promise<void>>();
