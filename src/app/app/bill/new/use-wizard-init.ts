@@ -273,7 +273,7 @@ export function useWizardInit({
 
     onSetPendingGroupId(groupIdParam);
     const billStore = useBillStore.getState();
-    billStore.updateExpense({ groupId: groupIdParam });
+    billStore.setGroupSelection(groupIdParam);
     const hasOthers = billStore.participants.some((p) => p.id !== me.id);
     if (hasOthers) return;
     for (const member of snapshot.members) {

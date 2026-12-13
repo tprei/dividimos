@@ -12,6 +12,7 @@ export type DraftInspectionState = Pick<
   | "billSplits"
   | "occurredOn"
   | "receiptAccessKey"
+  | "groupPick"
 >;
 
 const LEGACY_ITEMIZED_TITLE = "Nova conta";
@@ -27,7 +28,7 @@ const LEGACY_ITEMIZED_TITLE = "Nova conta";
  *   guided start was created with), serviceFeeBasisPoints 1000, otherwise
  *   same empties.
  *
- * Any deviation, or occurredOn !== null, or receiptAccessKey !== null -> meaningful.
+ * Any deviation, or occurredOn !== null, receiptAccessKey !== null, or groupPick !== null -> meaningful.
  */
 export function hasMeaningfulDraft(
   state: DraftInspectionState,
@@ -38,6 +39,10 @@ export function hasMeaningfulDraft(
   }
 
   if (state.receiptAccessKey !== null) {
+    return true;
+  }
+
+  if (state.groupPick !== null) {
     return true;
   }
 

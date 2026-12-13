@@ -170,7 +170,7 @@ test.describe("Bill draft", () => {
     await expect(page.getByLabel("Nome da conta")).toHaveValue("Pizza de sábado");
   });
 
-  test("a draft with a new group named in the wizard resumes with its title", async ({
+  test("a draft with a new group keeps its group and people after leaving", async ({
     page,
     seed,
     loginAs,
@@ -187,6 +187,8 @@ test.describe("Bill draft", () => {
     await page.getByRole("button", { name: /Novo grupo/ }).click();
     await page.getByRole("textbox", { name: "Nome do grupo", exact: true }).fill("Jantar de amigos");
     await page.getByRole("button", { name: "OK", exact: true }).click();
+    await page.getByRole("textbox", { name: "Adicionar pessoas" }).fill("Bia");
+    await page.getByRole("button", { name: "Adicionar Bia como convidado", exact: true }).click();
     await page.getByRole("button", { name: "Fechar" }).click();
     await page.getByRole("button", { name: "Sair e guardar" }).click();
     await expect(page).toHaveURL(/\/app$/);
@@ -195,6 +197,13 @@ test.describe("Bill draft", () => {
     const banner = page.getByRole("status").filter({ hasText: "Conta do grupo" });
     await expect(banner).toContainText("Conta do grupo", { timeout: 10000 });
     await page.getByRole("button", { name: "Continuar" }).click();
+
     await expect(page.getByLabel("Nome da conta")).toHaveValue("Conta do grupo");
+    await expect(page.getByRole("button", { name: "Grupo: Jantar de amigos" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Remover Bia" })).toBeVisible();
+    const continueButton = page.getByRole("button", { name: "Continuar", exact: true });
+    await expect(continueButton).toBeEnabled();
+    await continueButton.click();
+    await expect(page.getByLabel("Valor total")).toBeVisible();
   });
 });

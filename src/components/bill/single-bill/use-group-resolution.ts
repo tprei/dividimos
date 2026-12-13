@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback } from "react";
 import toast from "react-hot-toast";
 import { dmErrorMessage, getOrCreateDm } from "@/lib/sync/mutations-group";
 import { useBillStore } from "@/stores/bill-store";
@@ -42,25 +42,19 @@ export function useGroupResolution({
   initialGroupId: string | null;
   isDmMode: boolean;
 }) {
-  const [groupSelection, setGroupSelection] = useState<string | null>(() =>
-    isDmMode ? "dm" : initialGroupId,
-  );
-  const [seenInitialGroupId, setSeenInitialGroupId] = useState(initialGroupId);
-  if (initialGroupId !== seenInitialGroupId) {
-    setSeenInitialGroupId(initialGroupId);
-    if (initialGroupId && !isDmMode && (groupSelection === null || groupSelection === seenInitialGroupId)) {
-      setGroupSelection(initialGroupId);
-    }
-  }
-  const [createGroupEnabled, setCreateGroupEnabled] = useState(!isDmMode);
-  const [createGroupName, setCreateGroupName] = useState("");
+  const groupPick = useBillStore((s) => s.groupPick);
+  const createGroupEnabled = useBillStore((s) => s.createGroupEnabled);
+  const createGroupName = useBillStore((s) => s.createGroupName);
+  const setCreateGroupEnabled = useBillStore((s) => s.setCreateGroupEnabled);
+  const setCreateGroupName = useBillStore((s) => s.setCreateGroupName);
+  const groupSelection = isDmMode ? "dm" : (groupPick ?? initialGroupId);
 
   const handleGroupSelect = useCallback(
     (value: string | null) => {
-      setGroupSelection(value);
-      setCreateGroupEnabled(value === "create" || value === null);
-      if (value === "create" || value === "dm") return;
       const billStore = useBillStore.getState();
+      billStore.setGroupSelection(value);
+      billStore.setCreateGroupEnabled(value === "create" || value === null);
+      if (value === "create" || value === "dm") return;
       for (const participant of billStore.participants) {
         if (participant.id !== me.id) billStore.removeParticipant(participant.id);
       }
@@ -94,8 +88,9 @@ export function useGroupResolution({
         if (isDmMode && initialGroupId) return { kind: "existing", groupId: initialGroupId };
         try {
           const dm = await getOrCreateDm(others[0].id);
-          setGroupSelection(dm.groupId);
-          setCreateGroupEnabled(false);
+          const billStore = useBillStore.getState();
+          billStore.setGroupSelection(dm.groupId);
+          billStore.setCreateGroupEnabled(false);
           return { kind: "existing", groupId: dm.groupId };
         } catch (error) {
           toast.error(dmErrorMessage(error));
@@ -129,6 +124,5 @@ export function useGroupResolution({
     setCreateGroupEnabled,
     handleGroupSelect,
     planGroup,
-    setGroupSelection,
   };
 }

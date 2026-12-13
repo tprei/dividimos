@@ -60,6 +60,23 @@ export interface WizardCreate {
     | { kind: "create"; groupId: string; ownerId: string; groupName: string; memberIds: string[] };
 }
 
+type GroupChoice = Pick<ExpenseState, "groupPick" | "createGroupEnabled" | "createGroupName">;
+export type GroupPick = "create" | "dm";
+
+export const DEFAULT_GROUP_CHOICE: GroupChoice = {
+  groupPick: null,
+  createGroupEnabled: true,
+  createGroupName: "",
+};
+
+function isGroupPick(selection: string | null): selection is GroupPick {
+  return selection === "create" || selection === "dm";
+}
+
+export function groupIdOfSelection(selection: string | null): string | null {
+  return selection === null || isGroupPick(selection) ? null : selection;
+}
+
 export interface ExpenseState {
   currentUser: User | null;
   expense: Expense | null;
@@ -79,11 +96,17 @@ export interface ExpenseState {
   draftKey: string;
   /** Receipt access key attached to this draft, or null for nonreceipt expenses. */
   receiptAccessKey: string | null;
+  groupPick: GroupPick | null;
+  createGroupEnabled: boolean;
+  createGroupName: string;
   pendingCreate: CreateAttempt<WizardCreate> | null;
 
   setCurrentUser: (user: User) => void;
   setOccurredOn: (date: string) => void;
   setReceiptAccessKey: (receiptAccessKey: string | null) => void;
+  setGroupSelection: (selection: string | null) => void;
+  setCreateGroupEnabled: (enabled: boolean) => void;
+  setCreateGroupName: (name: string) => void;
   setPendingCreate: (pending: CreateAttempt<WizardCreate>) => void;
   clearPendingCreate: () => void;
   rotateDraftKey: () => void;
@@ -566,6 +589,7 @@ export const useBillStore = create<ExpenseState>()(
       occurredOn: null,
       draftKey: crypto.randomUUID(),
       receiptAccessKey: null,
+      ...DEFAULT_GROUP_CHOICE,
       pendingCreate: null,
 
       setCurrentUser: (user) => set({ currentUser: user }),
@@ -576,6 +600,23 @@ export const useBillStore = create<ExpenseState>()(
       setReceiptAccessKey: (receiptAccessKey) => {
         if (get().pendingCreate?.sent) return;
         set({ receiptAccessKey });
+      },
+      setGroupSelection: (selection) => {
+        if (get().pendingCreate?.sent) return;
+        const groupPick = isGroupPick(selection) ? selection : null;
+        const groupId = groupIdOfSelection(selection) ?? "";
+        set((state) => ({
+          groupPick,
+          expense: state.expense ? { ...state.expense, groupId, updatedAt: new Date().toISOString() } : null,
+        }));
+      },
+      setCreateGroupEnabled: (createGroupEnabled) => {
+        if (get().pendingCreate?.sent) return;
+        set({ createGroupEnabled });
+      },
+      setCreateGroupName: (createGroupName) => {
+        if (get().pendingCreate?.sent) return;
+        set({ createGroupName });
       },
   createExpense: (title, expenseType, merchantName, groupId) => {
     if (get().pendingCreate?.sent) return;
@@ -607,6 +648,7 @@ export const useBillStore = create<ExpenseState>()(
       occurredOn: null,
       draftKey: crypto.randomUUID(),
       receiptAccessKey: null,
+      ...DEFAULT_GROUP_CHOICE,
     });
   },
 
@@ -1225,6 +1267,7 @@ export const useBillStore = create<ExpenseState>()(
       occurredOn: null,
       draftKey: crypto.randomUUID(),
       receiptAccessKey: null,
+      ...DEFAULT_GROUP_CHOICE,
     });
   },
 
@@ -1289,6 +1332,7 @@ export const useBillStore = create<ExpenseState>()(
       occurredOn: null,
       draftKey: crypto.randomUUID(),
       receiptAccessKey: null,
+      ...DEFAULT_GROUP_CHOICE,
     });
   },
 
@@ -1297,6 +1341,7 @@ export const useBillStore = create<ExpenseState>()(
     set({
       ...detailToWizardState(detail, members),
       receiptAccessKey: null,
+      ...DEFAULT_GROUP_CHOICE,
     });
   },
 
@@ -1313,6 +1358,7 @@ export const useBillStore = create<ExpenseState>()(
       occurredOn: null,
       draftKey: crypto.randomUUID(),
       receiptAccessKey: null,
+      ...DEFAULT_GROUP_CHOICE,
       pendingCreate: null,
     });
   },
@@ -1324,13 +1370,14 @@ export const useBillStore = create<ExpenseState>()(
     {
       name: `dividimos-draft:${STORAGE_NAMESPACE}`,
       storage: createJSONStorage(() => localStorage),
-      version: 4,
+      version: 5,
       migrate: (persistedState) => {
         const state = persistedState as Partial<ExpenseState>;
         return {
           ...state,
           receiptAccessKey: state.receiptAccessKey ?? null,
           pendingCreate: null,
+          ...DEFAULT_GROUP_CHOICE,
         };
       },
       merge: (persistedState, currentState) => {
@@ -1348,6 +1395,9 @@ export const useBillStore = create<ExpenseState>()(
         billSplits: state.billSplits,
         occurredOn: state.occurredOn,
         receiptAccessKey: state.receiptAccessKey,
+        groupPick: state.groupPick,
+        createGroupEnabled: state.createGroupEnabled,
+        createGroupName: state.createGroupName,
         pendingCreate: state.pendingCreate,
       }),
     },

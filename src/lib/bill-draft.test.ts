@@ -47,6 +47,7 @@ function createBaselineItemized(): DraftInspectionState {
     billSplits: [],
     occurredOn: null,
     receiptAccessKey: null,
+    groupPick: null,
   };
 }
 
@@ -76,6 +77,7 @@ function createBaselineSingleAmount(): DraftInspectionState {
     billSplits: [],
     occurredOn: null,
     receiptAccessKey: null,
+    groupPick: null,
   };
 }
 
@@ -151,6 +153,12 @@ describe("hasMeaningfulDraft", () => {
   it("returns true when receiptAccessKey is set", () => {
     const state = createBaselineItemized();
     state.receiptAccessKey = "access-key-123";
+    expect(hasMeaningfulDraft(state, meId)).toBe(true);
+  });
+
+  it("returns true when a group pick is set, so the chosen group survives a leave", () => {
+    const state = createBaselineItemized();
+    state.groupPick = "create";
     expect(hasMeaningfulDraft(state, meId)).toBe(true);
   });
 
