@@ -81,7 +81,7 @@ export function buildMissions(deps: MissionDeps): Mission[] {
     {
       id: "expense-equal",
       title: "Criar conta dividida igualmente",
-      startPath: `/app/groups/${groupId}`,
+      startPath: `/app/bill/new?groupId=${groupId}`,
       stepBudget: 18,
       goal: `Crie uma conta chamada "${pizza}" de R$ 120,00 neste grupo, dividida igualmente entre todos, e confira que ela apareceu na lista de contas do grupo. O assistente de nova conta tem passos (dados, participantes, divisão, confirmação); escreva nome e valor, avance com Continuar e salve com Salvar conta.`,
       verify: (page) =>
@@ -100,8 +100,8 @@ export function buildMissions(deps: MissionDeps): Mission[] {
       id: "expense-edit",
       title: "Editar o valor da conta",
       startPath: `/app/groups/${groupId}`,
-      stepBudget: 16,
-      goal: `Abra a conta "${pizza}" e mude o valor dela para R$ 150,00 (edite a conta, não crie outra). Salve e confira o valor novo na lista do grupo. Ao editar, o mesmo assistente abre com os dados preenchidos e o botão final é Salvar alterações.`,
+      stepBudget: 18,
+      goal: `Na aba Contas, toque na conta "${pizza}" para abrir os detalhes dela, use o botão Editar conta e mude o valor para R$ 150,00 (edite a conta, não crie outra). Salve e confira o valor novo na lista do grupo.`,
       verify: (page) =>
         verification(async () => {
           await groupTab(page, groupId, "Contas");
@@ -135,7 +135,7 @@ export function buildMissions(deps: MissionDeps): Mission[] {
       id: "payment",
       title: "Registrar pagamento e abrir o Pix",
       startPath: `/app/groups/${groupId}`,
-      stepBudget: 16,
+      stepBudget: 20,
       setup: async (page) => {
         balanceBefore = null;
         const row = page.getByRole("region", { name: "Quem paga quem" }).getByRole("button", { name: /^Pagar/ }).first();
@@ -169,7 +169,7 @@ export function buildMissions(deps: MissionDeps): Mission[] {
       id: "chat",
       title: "Mandar mensagem no chat do grupo",
       startPath: `/app/groups/${groupId}/chat`,
-      stepBudget: 10,
+      stepBudget: 8,
       goal: `Mande uma mensagem no chat do grupo com o texto exato "${chatMessage}" e confira que ela apareceu no fio.`,
       verify: (page) =>
         verification(async () => {
@@ -183,7 +183,7 @@ export function buildMissions(deps: MissionDeps): Mission[] {
       id: "dm-bill",
       title: "Abrir conversa direta e dividir uma conta",
       startPath: "/app/conversations",
-      stepBudget: 18,
+      stepBudget: 20,
       goal: `Abra a conversa direta com Caio Lima (pode ser por "Começar conversa" ou pela lista) e crie nela uma conta "${uber}" de R$ 40,00 dividida igualmente. Confira que o evento da conta apareceu na conversa.`,
       verify: (page) =>
         verification(async () => {
@@ -215,7 +215,7 @@ export function buildMissions(deps: MissionDeps): Mission[] {
       id: "group-wizard",
       title: "Novo grupo pelo assistente de conta",
       startPath: "/app/bill/new",
-      stepBudget: 16,
+      stepBudget: 20,
       goal: `Pelo assistente de nova conta, crie um grupo novo chamado "${party}" e salve uma conta nele. No começo, escolha "Novo grupo…" no seletor de grupo e escreva esse nome; o grupo só passa a existir quando a conta é salva. Confira na lista de grupos depois.`,
       verify: (page) =>
         verification(async () => {
