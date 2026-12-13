@@ -105,6 +105,7 @@ jobs:
         run: EXPLORER=1 npx playwright test --project=explorer --retries=0 --reporter=list
         env:
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          EXPLORER_REASONING: low
           NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ steps.supabase.outputs.anon_key }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ steps.supabase.outputs.service_role_key }}
           SUPABASE_JWT_SECRET: ${{ steps.supabase.outputs.jwt_secret }}
