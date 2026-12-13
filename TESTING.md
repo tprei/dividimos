@@ -224,6 +224,27 @@ test.describe("when the payment response is lost", () => {
 - Pure algorithms (simplification, Pix encoding) — covered by unit tests
 
 
+## Bombadil Fuzzing (weekly)
+
+`e2e/bombadil/` runs [Bombadil](https://github.com/antithesishq/bombadil) 0.8.1 (pinned, Chrome only) against the app. Playwright seeds a user with a group, expenses, and a direct-message conversation, logs in, and launches Chromium with `--remote-debugging-port=9233`. `bombadil browser test-external` attaches to that browser and explores `/app` for the time limit under `e2e/bombadil/spec.ts`, restricted to the app origin.
+
+Run it against a running app:
+
+```bash
+npx playwright test -c e2e/bombadil/playwright.config.ts
+```
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `E2E_BASE_URL` | `http://localhost:3000` | App origin; Bombadil is restricted to it |
+| `BOMBADIL_TIME_LIMIT` | `5m` | Exploration time (CI uses `10m`) |
+| `BOMBADIL_WIDTH`, `BOMBADIL_HEIGHT` | `1024`, `768` | Viewport |
+| `BOMBADIL_REPRODUCE` | unset | Trace path; replays it instead of exploring |
+
+Bombadil exits `0` when no property fails and `2` on a violation; the Playwright run fails in either non-zero case. Each run writes `test-results/bombadil/<timestamp>/trace.bin`, inspected with `npx bombadil trace <trace.bin>`. A violation is an app bug until a reproduction shows otherwise. A replay aborts with `reproduction and original test diverged` when the seeded data differs from the recorded run.
+
+The weekly workflow `.github/workflows/bombadil.yml` starts a local Supabase stack in CI, as the synthetic suite does, and never touches production. It fails on a violation, writes findings to the job summary, and uploads traces as artifacts. Pull requests do not trigger it.
+
 ## Ambient Tests (production canaries)
 
 `ambient/**` runs against the deployed production app, never a local stack. The vitest probes (`npm run test:ambient`, `vitest.ambient.config.mts`) call production Supabase RPCs as the seeded bot troupe; the Playwright specs (`npm run test:ambient:web`, `playwright.ambient.config.ts`) drive the deployed web app as those bots on a Pixel 7 profile. They run on a 30-minute schedule in `.github/workflows/ambient.yml`; failures open/comment on the `synthetic-prod` issue and post to Telegram. Everything the bots write stays inside the bot accounts and bot groups (`ambient/bots.ts`), and the suite prunes its own history.
