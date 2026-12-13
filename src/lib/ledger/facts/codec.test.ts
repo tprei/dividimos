@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { ValidationResult } from "@/lib/expense-money";
+import { wireMutations } from "@/test/wire-mutations";
 import { encodeMoneyV1, decodeMoneyV1, encodeContentV1, decodeContentV1, encodeSettlementMoneyV1, decodeSettlementMoneyV1 } from "./codec";
 import type { ContentV1, MoneyV1, ParticipantV1, SettlementMoneyV1 } from "./types";
 
@@ -207,6 +208,16 @@ describe("decodeMoneyV1 rejects", () => {
     ).toBe(false);
   });
 
+  it("rejects a guest id equal to a user id", () => {
+    const money: MoneyV1 = {
+      ...baseMoney(),
+      participants: [user(1), { kind: "guest", guestId: uid(1), displayName: "Ana" }],
+      shares: [60, 40],
+      payers: [{ participantIndex: 0, amountCents: 100 }],
+    };
+    expect(decodeMoneyV1(encodeMoneyV1(money)).ok).toBe(false);
+  });
+
   it("share and payer sum mismatches, guest payers, duplicate payers", () => {
     expect(
       decodeMoneyV1(
@@ -312,6 +323,10 @@ describe("decodeContentV1", () => {
     ).toBe(false);
   });
 
+  it("rejects a blank merchant name", () => {
+    expect(decodeContentV1(contentJson((raw) => { raw.merchantName = "   "; })).ok).toBe(false);
+  });
+
   it("rejects line totals that do not match floor((q*u+500)/1000)", () => {
     expect(
       decodeContentV1(
@@ -408,5 +423,50 @@ describe("decodeSettlementMoneyV1 rejects", () => {
     expect(decodeSettlementMoneyV1(settlementJson((raw) => { raw.amountCents = 100_000_000; })).ok).toBe(false);
     expect(decodeSettlementMoneyV1(settlementJson((raw) => { raw.allowOverpay = "false"; })).ok).toBe(false);
     expect(decodeSettlementMoneyV1(settlementJson((raw) => { raw.v = 2; })).ok).toBe(false);
+  });
+});
+
+describe("accepted single-key wire mutations", () => {
+  it("money accepts exactly these mutations", () => {
+    expect(
+      wireMutations(baseMoney())
+        .filter((m) => decodeMoneyV1(JSON.stringify(m.value)).ok)
+        .map((m) => m.label),
+    ).toEqual(["v=1", "assignmentRoomId=null", "assignmentRoomId=NaN"]);
+  });
+
+  it("content accepts exactly these mutations", () => {
+    expect(
+      wireMutations(baseContent())
+        .filter((m) => decodeContentV1(JSON.stringify(m.value)).ok)
+        .map((m) => m.label),
+    ).toEqual([
+      "v=1",
+      "title=x",
+      "title=bytea",
+      "title=badBytea",
+      "merchantName=null",
+      "merchantName=NaN",
+      "merchantName=x",
+      "merchantName=bytea",
+      "merchantName=badBytea",
+      "serviceFeeBasisPoints=0",
+      "serviceFeeBasisPoints=1",
+      "fixedFeeCents=0",
+      "fixedFeeCents=1",
+      "itemAssignments=null",
+      "itemAssignments=NaN",
+      "itemAssignments=array",
+      "splitMethod=null",
+      "splitMethod=NaN",
+    ]);
+  });
+
+  it("settlement money accepts exactly these mutations", () => {
+    expect(
+      wireMutations(baseSettlementMoney())
+        .filter((m) => decodeSettlementMoneyV1(JSON.stringify(m.value)).ok)
+        .map((m) => m.label),
+    ).toEqual(["v=1", "amountCents=1", "allowOverpay=true"]);
   });
 });
