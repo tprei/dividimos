@@ -1,5 +1,6 @@
 import type { Finding } from "./tool-calls";
 import type { MissionEnd, MissionOutcome } from "./missions";
+import { dedupeViolations, type LayoutViolation } from "../layout-checks";
 
 export interface Usage {
   promptTokens: number;
@@ -30,12 +31,71 @@ export interface MissionRecord {
 export interface ExplorerRun {
   model: string;
   reasoning: string;
+  missionSeed: number;
   steps: number;
   usage: Usage;
   findings: Finding[];
   missions: MissionRecord[];
   missionsNotStarted: number;
+  layout: LayoutViolation[];
   stop: BudgetStop | "time cap" | "missions finished" | "interrupted";
+}
+
+export type ProblemKey = string;
+
+export interface ProblemKeys {
+  model: ProblemKey[];
+  invariant: ProblemKey[];
+  layout: ProblemKey[];
+}
+
+export function problemKeys(run: Pick<ExplorerRun, "findings" | "missions" | "layout">, violations: readonly string[]): ProblemKeys {
+  return {
+    model: run.findings.map((finding) => `${finding.severity}|${finding.title}`),
+    invariant: [...violations],
+    layout: run.layout.map((finding) => `${finding.rule}|${finding.path}|${finding.element}`),
+  };
+}
+
+export function renderKeysBlock(run: Pick<ExplorerRun, "findings" | "missions" | "layout">, violations: readonly string[]): string {
+  return `<!-- explorer-keys ${JSON.stringify(problemKeys(run, violations))} -->`;
+}
+
+export function parseKeysBlock(block: string): ProblemKeys | null {
+  const match = /<!-- explorer-keys (\{.*\}) -->/.exec(block);
+  if (!match) return null;
+  try {
+    const parsed: unknown = JSON.parse(match[1]);
+    if (
+      typeof parsed === "object" &&
+      parsed !== null &&
+      Array.isArray((parsed as ProblemKeys).model) &&
+      Array.isArray((parsed as ProblemKeys).invariant) &&
+      Array.isArray((parsed as ProblemKeys).layout)
+    ) {
+      return parsed as ProblemKeys;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function groupLayoutByRule(layout: readonly LayoutViolation[]): string[] {
+  const byRule = new Map<string, LayoutViolation[]>();
+  for (const finding of layout) {
+    const bucket = byRule.get(finding.rule) ?? [];
+    bucket.push(finding);
+    byRule.set(finding.rule, bucket);
+  }
+  const lines: string[] = [];
+  for (const [rule, findings] of byRule) {
+    const routes = [...new Set(findings.map((finding) => finding.path))];
+    lines.push(`### ${rule} (${findings.length} tela(s)/elemento(s), em ${routes.length} rota(s))`, "");
+    for (const finding of findings) lines.push(`- \`${finding.path}\` ${finding.element} — ${finding.detail}`);
+    lines.push("");
+  }
+  return lines;
 }
 
 export function addUsage(total: Usage, call: Usage): void {
@@ -119,13 +179,16 @@ function renderMission(mission: MissionRecord, index: number): string[] {
 export function renderReport(run: ExplorerRun, violations: readonly string[]): string {
   const { findings, usage, missions } = run;
   const tally = outcomeTally(missions);
+  const layout = dedupeViolations(run.layout);
+  const problems = findings.length + violations.length + layout.length;
   const lines = [
-    `<!-- explorer-problems: ${findings.length + violations.length} -->`,
+    `<!-- explorer-problems: ${problems} -->`,
     "# Dividimos explorer",
     "",
     "Local run with made-up accounts and data. Every model finding needs human triage.",
     "",
     `- Model: \`${run.model}\` (reasoning: ${run.reasoning})`,
+    `- Mission seed: ${run.missionSeed} (reproduce with EXPLORER_SEED=${run.missionSeed})`,
     `- Missions: ${missions.length} attempted — ${tally.verified} verified, ${tally["claimed-but-not-observed"]} claimed but not observed, ${tally.budget} out of budget, ${tally["loop-guard"]} stuck in a loop`,
     ...(run.missionsNotStarted > 0 ? [`- Missions never started: ${run.missionsNotStarted}`] : []),
     `- Findings: ${findings.length}`,
@@ -144,7 +207,15 @@ export function renderReport(run: ExplorerRun, violations: readonly string[]): s
   lines.push(`## Missions (${missions.length})`, "");
   if (missions.length === 0) lines.push("None.", "");
   for (const [index, mission] of missions.entries()) lines.push(...renderMission(mission, index));
+  lines.push(`## Layout (${layout.length})`, "");
+  if (layout.length === 0) {
+    lines.push("None.", "");
+  } else {
+    lines.push(...groupLayoutByRule(layout));
+    lines.push("Screenshots of the first hit of each pair live next to this report in the artifact; the trace has every frame.", "");
+  }
   lines.push(`## Invariant violations (${violations.length})`, "");
   lines.push(violations.length === 0 ? "None." : fenced(violations.join("\n\n")));
+  lines.push("", renderKeysBlock(run, violations));
   return `${lines.join("\n")}\n`;
 }

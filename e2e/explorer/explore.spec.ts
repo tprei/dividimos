@@ -1,12 +1,21 @@
 import { writeFile } from "node:fs/promises";
-import { expect, test as synthetic } from "../fixtures";
+import { expect, test as synthetic, loginInContext } from "../fixtures";
 import type { Page } from "@playwright/test";
 import { runBrowserCall } from "./browser-tools";
+import { collectLayoutFindings, readLayoutShifts, startLayoutShiftObserver, type LayoutViolation } from "../layout-checks";
 import { linkSnapshot, loopGuardSignal, recordOf, renderActionLine, renderActionLog, type ActionRecord } from "./loop-guard";
 import { askModel, type Message, type ModelTurn, type ToolResult } from "./openrouter";
-import { buildMissions, classifyOutcome, type Mission } from "./missions";
+import { buildFreeMission, buildMissions, classifyOutcome, shuffleMissions, type Mission } from "./missions";
 import { addUsage, budgetStop, renderReport, type ExplorerRun, type MissionRecord } from "./run-report";
 import { parseToolCall } from "./tool-calls";
+
+const SWEEP_VIEWPORTS = [
+  { name: "320x640", width: 320, height: 640 },
+  { name: "landscape", width: 915, height: 412 },
+  { name: "keyboard", width: 412, height: 549 },
+];
+const FREE_ROAM_CANDIDATES = ["/app/activity", "/app/bills", "/app/charges", "/app/groups", "/app/profile", "/app/settings", "/app/search"];
+const SWEEP_ROUTE_CAP = 24;
 
 const DEFAULT_MODEL = "deepseek/deepseek-v4.1-flash";
 const EXPLORATION_MS = 25 * 60_000;
@@ -39,11 +48,13 @@ const test = synthetic.extend<{ explorerRun: ExplorerRun }>({
     await provide({
       model: process.env.EXPLORER_MODEL || DEFAULT_MODEL,
       reasoning: "none",
+      missionSeed: 0,
       steps: 0,
       usage: { promptTokens: 0, completionTokens: 0, cost: 0 },
       findings: [],
       missions: [],
       missionsNotStarted: 0,
+      layout: [],
       stop: "interrupted",
     });
   },
@@ -70,9 +81,57 @@ function positiveNumber(name: string, fallback: number): number {
 }
 
 function reasoningEffort(): "none" | "low" {
-  const value = process.env.EXPLORER_REASONING ?? "none";
+  const value = process.env.EXPLORER_REASONING ?? "low";
   if (value !== "none" && value !== "low") throw new Error(`EXPLORER_REASONING must be "none" or "low", got ${value}.`);
   return value;
+}
+
+function missionSeedNumber(): number {
+  const raw = process.env.EXPLORER_SEED;
+  if (raw === undefined || raw === "") return Math.floor(Math.random() * 2_147_483_647);
+  const value = Number(raw);
+  if (!Number.isInteger(value) || value < 0) throw new Error(`EXPLORER_SEED must be a non-negative integer, got ${raw}.`);
+  return value;
+}
+
+const SWEEP_SETTLE_MS = 500;
+
+async function sweepLayout(runner: MissionRunner, user: Parameters<typeof loginInContext>[2], supabaseOrigin: string, routes: readonly string[]): Promise<void> {
+  if (routes.length === 0) return;
+  const browser = runner.page.context().browser();
+  if (!browser) throw new Error("No browser available for the layout sweep.");
+  for (const viewport of SWEEP_VIEWPORTS) {
+    const context = await browser.newContext({ viewport: { width: viewport.width, height: viewport.height }, locale: "pt-BR", timezoneId: "America/Sao_Paulo" });
+    try {
+      await context.addInitScript(startLayoutShiftObserver);
+      await context.route("**/*", (route) => {
+        const { origin } = new URL(route.request().url());
+        return origin === runner.appOrigin || origin === supabaseOrigin ? route.continue() : route.abort("blockedbyclient");
+      });
+      const page = await context.newPage();
+      await loginInContext(context, page, user);
+      for (const route of routes) {
+        try {
+          await page.goto(new URL(route, runner.appOrigin).href, { timeout: 15_000, waitUntil: "domcontentloaded" });
+          await page.waitForTimeout(SWEEP_SETTLE_MS);
+          const findings = await collectLayoutFindings(page).catch(() => [] as LayoutViolation[]);
+          for (const violation of findings) {
+            if (!runner.layout.some((known) => known.rule === violation.rule && known.path === violation.path && known.element === violation.element)) {
+              runner.layout.push(violation);
+            }
+          }
+          const shifts = await readLayoutShifts(page).catch(() => [] as LayoutViolation[]);
+          for (const violation of shifts) {
+            if (!runner.layout.some((known) => known.rule === violation.rule && known.path === violation.path && known.element === violation.element)) {
+              runner.layout.push(violation);
+            }
+          }
+        } catch {}
+      }
+    } finally {
+      await context.close();
+    }
+  }
 }
 
 interface MissionRunner {
@@ -83,6 +142,27 @@ interface MissionRunner {
   reasoningEffort: "none" | "low";
   deadline: AbortSignal;
   budget: { maxSteps: number; maxUsd: number };
+  routes: Set<string>;
+  layout: LayoutViolation[];
+  layoutShots: Set<string>;
+  shotCount: number;
+  outputDir: string;
+}
+
+async function scanLayout(runner: MissionRunner): Promise<void> {
+  const findings = await collectLayoutFindings(runner.page).catch(() => [] as LayoutViolation[]);
+  if (findings.length > 0) runner.routes.add(new URL(runner.page.url()).pathname);
+  for (const violation of findings) {
+    if (!runner.layout.some((known) => known.rule === violation.rule && known.path === violation.path && known.element === violation.element)) {
+      runner.layout.push(violation);
+    }
+  }
+  const shotKey = findings.map((finding) => finding.rule).sort().join("+");
+  if (findings.length > 0 && !runner.layoutShots.has(`${findings[0].path}|${shotKey}`) && runner.shotCount < 20) {
+    runner.layoutShots.add(`${findings[0].path}|${shotKey}`);
+    runner.shotCount += 1;
+    await runner.page.screenshot({ path: `${runner.outputDir}/layout-${runner.shotCount}-${findings[0].path.replace(/\W+/g, "-")}.png` }).catch(() => {});
+  }
 }
 
 async function runMission(runner: MissionRunner, mission: Mission, index: number, total: number): Promise<MissionRecord> {
@@ -179,6 +259,8 @@ async function runMission(runner: MissionRunner, mission: Mission, index: number
           if (call.name === "snapshot") {
             snapshots.push(observation);
             linkSnapshot(actions, observation);
+          } else {
+            await scanLayout(runner);
           }
           result.content = `${observation}\n${renderActionLog(actions)}`;
         }
@@ -194,7 +276,7 @@ async function runMission(runner: MissionRunner, mission: Mission, index: number
     }
   })();
 
-  const outcome = await mission.verify(page);
+  const outcome = await mission.verify(page, { pages: record.pages, steps: record.steps });
   record.verified = outcome.pass;
   record.verifierDetail = outcome.detail;
   record.pages = [...new Set(actions.map((action) => action.page).filter((entry) => entry !== ""))];
@@ -214,6 +296,9 @@ test("explores the app mission by mission", async ({ baseURL, context, page, see
     maxUsd: positiveNumber("EXPLORER_MAX_USD", 0.75),
   };
 
+  const missionSeed = missionSeedNumber();
+  explorerRun.missionSeed = missionSeed;
+  await context.addInitScript(startLayoutShiftObserver);
   await context.route("**/*", (route) => {
     const { origin } = new URL(route.request().url());
     return origin === appOrigin || origin === supabaseOrigin ? route.continue() : route.abort("blockedbyclient");
@@ -239,14 +324,37 @@ test("explores the app mission by mission", async ({ baseURL, context, page, see
     .toString(36)
     .toUpperCase()
     .padStart(3, "0");
-  const missions = buildMissions({ runToken, groupId: group.id, caioId: caio.id, ninaHandle: nina.handle });
-  const runner: MissionRunner = { run: explorerRun, page, appOrigin, apiKey, reasoningEffort: reasoning, deadline: AbortSignal.timeout(EXPLORATION_MS), budget };
+  const missions = shuffleMissions(buildMissions({ runToken, groupId: group.id, caioId: caio.id, ninaHandle: nina.handle }), missionSeed);
+  const runner: MissionRunner = {
+    run: explorerRun,
+    page,
+    appOrigin,
+    apiKey,
+    reasoningEffort: reasoning,
+    deadline: AbortSignal.timeout(EXPLORATION_MS),
+    budget,
+    routes: new Set(),
+    layout: explorerRun.layout,
+    layoutShots: new Set(),
+    shotCount: 0,
+    outputDir: test.info().outputPath(),
+  };
 
+  const planned = missions.length;
   for (const [index, mission] of missions.entries()) {
-    const record = await runMission(runner, mission, index, missions.length);
+    const record = await runMission(runner, mission, index, planned);
     explorerRun.missions.push(record);
     if (budgetStop(explorerRun, budget) !== null || runner.deadline.aborted) break;
   }
-  explorerRun.missionsNotStarted = missions.length - explorerRun.missions.length;
+
+  const unvisited = FREE_ROAM_CANDIDATES.filter((path) => !runner.routes.has(path));
+  if (unvisited.length >= 2 && budgetStop(explorerRun, budget) === null && !runner.deadline.aborted) {
+    const record = await runMission(runner, buildFreeMission(unvisited), planned, planned + 1);
+    explorerRun.missions.push(record);
+  }
+
+  await sweepLayout(runner, lara, supabaseOrigin, Array.from(runner.routes).slice(0, SWEEP_ROUTE_CAP));
+
+  explorerRun.missionsNotStarted = planned - missions.filter((mission) => explorerRun.missions.some((record) => record.id === mission.id)).length;
   if (explorerRun.missionsNotStarted === 0 && explorerRun.stop === "interrupted") explorerRun.stop = "missions finished";
 });

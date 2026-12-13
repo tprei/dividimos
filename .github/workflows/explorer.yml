@@ -118,11 +118,12 @@ jobs:
           name: explorer-report
           path: |
             test-results/**/explorer-report.md
+            test-results/**/*.png
             test-results/**/trace.zip
           if-no-files-found: ignore
           retention-days: 30
 
-      - name: Open the explorer issue
+      - name: Open or update the explorer issue
         if: always()
         env:
           GH_TOKEN: ${{ github.token }}
@@ -138,18 +139,11 @@ jobs:
             echo "No explorer report: the run stopped before the test wrote one."
             exit 0
           fi
+          cat "$report" >> "$GITHUB_STEP_SUMMARY"
           count=$(sed -nE '1s/^<!-- explorer-problems: ([0-9]+) -->$/\1/p' "$report")
           if [ -z "$count" ]; then
             echo "::error::$report does not start with the problem count."
             exit 1
-          fi
-          cat "$report" >> "$GITHUB_STEP_SUMMARY"
-          if [ "$count" -eq 0 ]; then
-            echo "The explorer found no problems; no issue."
-            exit 0
-          fi
-          if ! gh api "repos/$GH_REPO/labels/explorer" --silent; then
-            gh label create explorer --color 5319E7 --description "Problems found by the weekly explorer"
           fi
           limit=60000
           {
@@ -159,5 +153,26 @@ jobs:
             fi
             printf '\n[Run, report and trace](%s)\n' "$RUN_URL"
           } > issue-body.md
-          gh issue create --label explorer --body-file issue-body.md \
-            --title "Explorer: $count problem(s) found $(date -u +%F)"
+          if ! gh api "repos/$GH_REPO/labels/explorer" --silent; then
+            gh label create explorer --color 5319E7 --description "Problems found by the weekly explorer"
+          fi
+          open_number=$(gh issue list --label explorer --state open --limit 1 --json number --jq '.[0].number // empty')
+          if [ -z "$open_number" ]; then
+            if [ "$count" -eq 0 ]; then
+              echo "No problems and no open explorer issue; nothing to do."
+              exit 0
+            fi
+            gh issue create --label explorer --body-file issue-body.md \
+              --title "Explorer: $count problem(s) found $(date -u +%F)"
+            exit 0
+          fi
+          gh issue view "$open_number" --json body --jq .body > old-body.md
+          keys_new=$(python3 scripts/explorer/issue-keys.py new "$report")
+          keys_old=$(python3 scripts/explorer/issue-keys.py old old-body.md || echo "")
+          summary=$(python3 scripts/explorer/issue-keys.py summary "$keys_old" "$keys_new" "$count")
+          gh issue comment "$open_number" --body "Run $(date -u +%F): $summary"
+          if [ "$count" -eq 0 ]; then
+            gh issue close "$open_number" --comment "The latest weekly run found nothing; closing until it does."
+          else
+            gh issue edit "$open_number" --body-file issue-body.md
+          fi

@@ -1,16 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { addUsage, budgetStop, renderReport, runWasMostlyLoops, type ExplorerRun, type MissionRecord } from "./run-report";
+import { addUsage, budgetStop, groupLayoutByRule, parseKeysBlock, problemKeys, renderKeysBlock, renderReport, runWasMostlyLoops, type ExplorerRun, type MissionRecord } from "./run-report";
 import type { MissionOutcome } from "./missions";
+import type { LayoutViolation } from "../layout-checks";
 
 function newRun(): ExplorerRun {
   return {
     model: "deepseek/deepseek-v4.1-flash",
     reasoning: "none",
+    missionSeed: 42,
     steps: 0,
     usage: { promptTokens: 0, completionTokens: 0, cost: 0 },
     findings: [],
     missions: [],
     missionsNotStarted: 0,
+    layout: [],
     stop: "missions finished",
   };
 }
@@ -174,5 +177,43 @@ describe("explorer report", () => {
     expect(report).toContain("## Missions (0)");
     expect(report).toContain("- Missions never started: 10");
     expect(report).toContain("None.");
+  });
+});
+
+describe("layout findings in the report", () => {
+  const hit: LayoutViolation = { rule: "touch-target", path: "/app/profile", element: 'button "Salvar"', detail: "30x30 px" };
+  const same: LayoutViolation = { rule: "touch-target", path: "/app/profile", element: 'button "Salvar"', detail: "30x30 px" };
+  const other: LayoutViolation = { rule: "clipped", path: "/app/bills", element: 'link "Mais"', detail: "caixa passa da tela" };
+
+  it("counts layout findings as problems and groups them by rule", () => {
+    const run = newRun();
+    run.layout = [hit, same, other];
+    const report = renderReport(run, []);
+    expect(report).toMatch(/^<!-- explorer-problems: 2 -->\n/);
+    expect(report).toContain("## Layout (2)");
+    expect(report).toContain("### touch-target (1 tela(s)/elemento(s), em 1 rota(s))");
+    expect(report).toContain("- `/app/profile` button \"Salvar\" — 30x30 px");
+    expect(report).toContain("### clipped (1 tela(s)/elemento(s), em 1 rota(s))");
+  });
+
+  it("prints nothing but None when no layout finding exists", () => {
+    const report = renderReport(newRun(), []);
+    expect(report).toContain("## Layout (0)");
+    expect(report).toContain("None.");
+  });
+
+  it("builds the machine-readable key block the issue updater diffs against", () => {
+    const run = newRun();
+    run.layout = [hit];
+    run.findings.push({ title: "Saldo zera", steps: "1", expected: "1", actual: "0", severity: "high" });
+    const keys = problemKeys(run, ["server-error: 500 (x1)"]);
+    expect(keys).toEqual({
+      model: ["high|Saldo zera"],
+      invariant: ["server-error: 500 (x1)"],
+      layout: ["touch-target|/app/profile|button \"Salvar\""],
+    });
+    expect(parseKeysBlock(renderKeysBlock(run, ["server-error: 500 (x1)"]))).toEqual(keys);
+    expect(parseKeysBlock("no block here")).toBeNull();
+    expect(groupLayoutByRule([hit, other])).toHaveLength(8);
   });
 });
