@@ -695,11 +695,9 @@ function NewBillPageContent() {
     if (!me) return false;
     return submit(() => planGroup({
       meId: me.id,
-      createGroupEnabled,
-      createGroupName,
       defaultGroupName,
     }));
-  }, [me, submit, createGroupEnabled, createGroupName, defaultGroupName]);
+  }, [me, submit, defaultGroupName]);
 
   const closeHref = isDmMode && modes.dm ? `/app/conversations/${modes.dm.userId}` : isEditing && activeEditId ? `/app/bill/${activeEditId}` : "/app";
   const requestClose = () => {

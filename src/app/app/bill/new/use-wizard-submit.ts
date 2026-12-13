@@ -14,6 +14,7 @@ import type { GroupPlan } from "@/components/bill/single-bill/use-group-resoluti
 import { useBillStore, type WizardCreate } from "@/stores/bill-store";
 import type { User } from "@/types";
 import { clearDraftIntent, readDraftIntent } from "@/lib/draft-intent";
+import { decideBillGroup } from "@/lib/bill-group-decision";
 import { getAuthGeneration } from "@/lib/sync/client";
 import { attemptAfterFailure, attemptToSend, type CreateAttempt } from "@/lib/sync/create-attempt";
 
@@ -56,39 +57,41 @@ export interface WizardSubmitInput {
 
 export interface GroupPlanInput {
   meId: string | null;
-  createGroupEnabled: boolean;
-  createGroupName: string;
   defaultGroupName: string;
 }
 
 export async function planGroup(input: GroupPlanInput): Promise<GroupPlan> {
-  const currentGroupId = useBillStore.getState().expense?.groupId;
+  const state = useBillStore.getState();
+  const currentGroupId = state.expense?.groupId;
   if (currentGroupId) return { kind: "existing", groupId: currentGroupId };
   if (!input.meId) return { kind: "invalid" };
-  const state = useBillStore.getState();
-  const otherParticipants = state.participants.filter((participant) => participant.id !== input.meId);
-  const hasGuests = state.guests.length > 0;
-  const needsGroup = otherParticipants.length > 0 || hasGuests;
-  if (!needsGroup) return { kind: "none" };
-  if (otherParticipants.length === 1 && !hasGuests) {
+  const decision = decideBillGroup({
+    selection: state.groupPick,
+    otherUserIds: state.participants
+      .filter((participant) => participant.id !== input.meId)
+      .map((participant) => participant.id),
+    hasGuests: state.guests.length > 0,
+    createGroupEnabled: state.createGroupEnabled,
+    createGroupName: state.createGroupName,
+    defaultGroupName: input.defaultGroupName,
+  });
+  if (decision.kind === "dm") {
     try {
-      const dm = await getOrCreateDm(otherParticipants[0].id);
-      useBillStore.getState().updateExpense({ groupId: dm.groupId });
+      const dm = await getOrCreateDm(decision.otherUserId);
+      const billStore = useBillStore.getState();
+      billStore.setGroupSelection(dm.groupId);
+      billStore.setCreateGroupEnabled(false);
       return { kind: "existing", groupId: dm.groupId };
     } catch (error) {
       toast.error(dmErrorMessage(error));
       return { kind: "invalid" };
     }
   }
-  if (!input.createGroupEnabled) {
-    toast.error("Sem grupo escolhido e sem grupo novo marcado.");
+  if (decision.kind === "invalid") {
+    toast.error(decision.message);
     return { kind: "invalid" };
   }
-  return {
-    kind: "create",
-    name: input.createGroupName.trim() || input.defaultGroupName || "Novo grupo",
-    memberIds: otherParticipants.map((participant) => participant.id),
-  };
+  return decision;
 }
 
 const UNKNOWN_OUTCOME_MESSAGE = "Não sabemos se a conta foi salva. Toque em Salvar de novo para confirmar.";

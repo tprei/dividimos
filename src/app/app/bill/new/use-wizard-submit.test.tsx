@@ -646,8 +646,6 @@ describe("useWizardSubmit", () => {
       ok = await result.current.submit(() =>
         planGroup({
           meId: userAlice.id,
-          createGroupEnabled: true,
-          createGroupName: "",
           defaultGroupName: "",
         }),
       );
@@ -808,11 +806,45 @@ describe("useWizardSubmit", () => {
     useBillStore.getState().updateExpense({ groupId: "group-praia" });
     const plan = await planGroup({
       meId: userAlice.id,
-      createGroupEnabled: true,
-      createGroupName: "",
       defaultGroupName: "",
     });
     expect(plan).toEqual({ kind: "existing", groupId: "group-praia" });
+    expect(mockGetOrCreateDm).not.toHaveBeenCalled();
+  });
+
+  it("planGroup creates the named group when Novo grupo is picked with one other person", async () => {
+    setupValidSingleExpense();
+    useBillStore.getState().setGroupSelection("create");
+    useBillStore.getState().setCreateGroupName("Viagem");
+    const plan = await planGroup({ meId: userAlice.id, defaultGroupName: "Jantar" });
+    expect(plan).toEqual({ kind: "create", name: "Viagem", memberIds: [userBob.id] });
+    expect(mockGetOrCreateDm).not.toHaveBeenCalled();
+  });
+
+  it("planGroup uses the direct conversation when no group is picked and one other person is present", async () => {
+    setupValidSingleExpense();
+    mockGetOrCreateDm.mockResolvedValueOnce({ groupId: "dm-bob", created: true });
+    const plan = await planGroup({ meId: userAlice.id, defaultGroupName: "Jantar" });
+    expect(mockGetOrCreateDm).toHaveBeenCalledWith(userBob.id);
+    expect(plan).toEqual({ kind: "existing", groupId: "dm-bob" });
+    expect(useBillStore.getState().expense?.groupId).toBe("dm-bob");
+  });
+
+  it("planGroup creates a group with the default name when a guest is present and no group is picked", async () => {
+    setupValidSingleExpense();
+    useBillStore.getState().addGuest("Caio");
+    const plan = await planGroup({ meId: userAlice.id, defaultGroupName: "Jantar" });
+    expect(plan).toEqual({ kind: "create", name: "Jantar", memberIds: [userBob.id] });
+    expect(mockGetOrCreateDm).not.toHaveBeenCalled();
+  });
+
+  it("planGroup refuses an explicit direct conversation pick when a guest is present", async () => {
+    setupValidSingleExpense();
+    useBillStore.getState().setGroupSelection("dm");
+    useBillStore.getState().addGuest("Caio");
+    const plan = await planGroup({ meId: userAlice.id, defaultGroupName: "Jantar" });
+    expect(plan).toEqual({ kind: "invalid" });
+    expect(mockToast.error).toHaveBeenCalledWith("Conversa direta exige uma pessoa registrada.");
     expect(mockGetOrCreateDm).not.toHaveBeenCalled();
   });
 });
