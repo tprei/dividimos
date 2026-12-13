@@ -1387,6 +1387,102 @@ describe("AppShell account deletion finish", () => {
   });
 });
 
+describe("AppShell session capture deadline", () => {
+  const SESSION_COPY = "Não conseguimos confirmar sua sessão agora. Tente de novo em instantes.";
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.useFakeTimers();
+    mockPathname.mockReturnValue("/app");
+    useAppStore.setState({
+      hydrated: true,
+      me: mockMe,
+      groups: {},
+      groupOrder: [],
+      bootstrapStatus: "idle",
+      bootstrapErrorCode: null,
+      lastBootstrappedAccountId: "user-1",
+    });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    useKeyStore.getState().reset();
+  });
+
+  function renderWithHungCapture(): PromiseWithResolvers<string | null> {
+    const hung = Promise.withResolvers<string | null>();
+    mockCurrentSessionUserId.mockReturnValueOnce(hung.promise);
+    render(<AppShell><div>content</div></AppShell>);
+    return hung;
+  }
+
+  it("offers a retry once the session capture has hung for 15 s, and not before", async () => {
+    renderWithHungCapture();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(14_999);
+    });
+    expect(screen.queryByText(SESSION_COPY)).toBeNull();
+    expect(screen.getByTestId("dashboard-skeleton")).toBeDefined();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
+    });
+    expect(screen.getByText("Não conseguimos carregar sua conta")).toBeDefined();
+    expect(screen.getByText(SESSION_COPY)).toBeDefined();
+    expect(screen.getByRole("button", { name: "Tentar novamente" })).toBeDefined();
+    expect(mockRunBootstrap).not.toHaveBeenCalled();
+  });
+
+  it("captures the session again on retry and bootstraps once it settles", async () => {
+    renderWithHungCapture();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(15_000);
+    });
+
+    const retried = Promise.withResolvers<string | null>();
+    mockCurrentSessionUserId.mockReturnValueOnce(retried.promise);
+    fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
+    expect(mockCurrentSessionUserId).toHaveBeenCalledTimes(2);
+    expect(screen.queryByText(SESSION_COPY)).toBeNull();
+
+    await act(async () => {
+      retried.resolve("user-1");
+    });
+    expect(mockRunBootstrap).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("content")).toBeDefined();
+  });
+
+  it("clears the error and bootstraps when the hung capture settles late", async () => {
+    const hung = renderWithHungCapture();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(15_000);
+    });
+    expect(screen.getByText(SESSION_COPY)).toBeDefined();
+
+    await act(async () => {
+      hung.resolve("user-1");
+    });
+    expect(screen.queryByText(SESSION_COPY)).toBeNull();
+    expect(useAppStore.getState().bootstrapErrorCode).toBeNull();
+    expect(mockRunBootstrap).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("content")).toBeDefined();
+  });
+
+  it("never signs out or clears the account while the capture hangs", async () => {
+    renderWithHungCapture();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60_000);
+    });
+
+    expect(mockRouter.replace).not.toHaveBeenCalled();
+    expect(useAppStore.getState().me).toEqual(mockMe);
+    expect(useAppStore.getState().lastBootstrappedAccountId).toBe("user-1");
+    expect(useAppStore.getState().bootstrapErrorCode).toBe("session_unavailable");
+  });
+});
+
 describe("AppShell persisted cache against the live session", () => {
   beforeEach(() => {
     vi.clearAllMocks();

@@ -105,6 +105,7 @@ export const LEDGER_ERROR_CODES = [
   "pix_changed",
   "invalid_wire",
   "write_unconfirmed",
+  "session_unavailable",
   "network",
   "unknown",
 ] as const;
@@ -219,6 +220,7 @@ const MESSAGES: Record<LedgerErrorCode, string> = {
   pix_changed: "Sua chave Pix mudou em outro aparelho. Confira no seu perfil.",
   invalid_wire: "Não deu para ler a resposta do servidor.",
   write_unconfirmed: "Não sabemos se a ação foi salva. Tente de novo para confirmar.",
+  session_unavailable: "Não conseguimos confirmar sua sessão agora. Tente de novo em instantes.",
   network: "Não deu para falar com o servidor. Tente de novo.",
   unknown: "Algo deu errado. Você pode tentar de novo.",
 };
