@@ -1,3 +1,5 @@
+import { OpaqueStoredObject } from "@/lib/storage-wire";
+
 /**
  * Durable record of which accounts asked for push on this device.
  *
@@ -12,9 +14,10 @@ function readAll(): Record<string, boolean> {
     const raw = localStorage.getItem(CONSENT_KEY);
     if (!raw) return {};
     const parsed: unknown = JSON.parse(raw);
-    if (typeof parsed !== "object" || parsed === null) return {};
+    const stored = OpaqueStoredObject.safeParse(parsed);
+    if (!stored.success) return {};
     const entries: Record<string, boolean> = {};
-    for (const [accountId, value] of Object.entries(parsed)) {
+    for (const [accountId, value] of Object.entries(stored.data)) {
       if (typeof value === "boolean") entries[accountId] = value;
     }
     return entries;

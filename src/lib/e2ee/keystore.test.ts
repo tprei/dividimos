@@ -93,6 +93,22 @@ function readStoredDeviceKey(userId: string): Promise<CryptoKey | undefined> {
   return promise;
 }
 
+function putRawRow(userId: string, storeName: string, row: unknown): Promise<void> {
+  const { promise, resolve, reject } = Promise.withResolvers<void>();
+  const open = indexedDB.open(databaseNameFor(userId));
+  open.onerror = () => reject(open.error);
+  open.onsuccess = () => {
+    const transaction = open.result.transaction(storeName, "readwrite");
+    transaction.objectStore(storeName).put(row);
+    transaction.oncomplete = () => {
+      open.result.close();
+      resolve();
+    };
+    transaction.onerror = () => reject(transaction.error);
+  };
+  return promise;
+}
+
 describe("keystore", () => {
   beforeEach(async () => {
     await Promise.all([wipeKeystore(USER_A), wipeKeystore(USER_B)]);
@@ -407,6 +423,27 @@ describe("keystore", () => {
       generation: 0,
       identityPublicRaw: pinnedA.publicRaw,
     })).rejects.toBeInstanceOf(E2eeError);
+  });
+
+  it("rejects a stored pin whose identity key is not bytes as malformed", async () => {
+    await advancePin(USER_A, { userId: USER_A, generation: 1, identityPublicRaw: new Uint8Array(32).fill(1) });
+    await putRawRow(USER_A, "pins", {
+      userId: USER_A,
+      generation: 1,
+      identityPublicRaw: Array.from(new Uint8Array(32).fill(1)),
+    });
+    await expect(getPin(USER_A, USER_A)).rejects.toMatchObject({ code: "malformed" });
+  });
+
+  it("reads a stored pin that carries extra keys", async () => {
+    await advancePin(USER_A, { userId: USER_A, generation: 1, identityPublicRaw: new Uint8Array(32).fill(1) });
+    await putRawRow(USER_A, "pins", {
+      userId: USER_A,
+      generation: 1,
+      identityPublicRaw: new Uint8Array(32).fill(1),
+      extra: "kept",
+    });
+    expect(await getPin(USER_A, USER_A)).toEqual({ generation: 1, identityPublicRaw: new Uint8Array(32).fill(1) });
   });
 
   it("erases only the wiped account", async () => {

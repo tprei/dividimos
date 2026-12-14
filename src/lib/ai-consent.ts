@@ -1,3 +1,7 @@
+import { z } from "zod/mini";
+import { OpaqueStoredObject } from "@/lib/storage-wire";
+import { WireInt, WireString } from "@/lib/wire";
+
 export const AI_CONSENT_VERSION = 1;
 export const AI_CONSENT_KEY = "dividimos.ai.consent";
 
@@ -6,19 +10,19 @@ interface AiConsentEntry {
   grantedAt: string;
 }
 
+const AiConsentEntrySchema = z.object({ version: WireInt, grantedAt: WireString });
+
 function readAll(): Record<string, AiConsentEntry> {
   try {
     const raw = localStorage.getItem(AI_CONSENT_KEY);
     if (!raw) return {};
     const parsed: unknown = JSON.parse(raw);
-    if (typeof parsed !== "object" || parsed === null) return {};
+    const stored = OpaqueStoredObject.safeParse(parsed);
+    if (!stored.success) return {};
     const entries: Record<string, AiConsentEntry> = {};
-    for (const [accountId, value] of Object.entries(parsed)) {
-      if (typeof value !== "object" || value === null) continue;
-      const { version, grantedAt } = value as Record<string, unknown>;
-      if (typeof version !== "number" || !Number.isInteger(version)) continue;
-      if (typeof grantedAt !== "string") continue;
-      entries[accountId] = { version, grantedAt };
+    for (const [accountId, value] of Object.entries(stored.data)) {
+      const entry = AiConsentEntrySchema.safeParse(value);
+      if (entry.success) entries[accountId] = entry.data;
     }
     return entries;
   } catch {

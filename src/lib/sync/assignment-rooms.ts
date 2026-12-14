@@ -15,6 +15,7 @@ import type {
 import { decodeAnnounceAssignmentRoomResult } from "@/lib/ledger/decode-assignment-room";
 import { decodeSealedRoomView, type SealedRoomView } from "@/lib/ledger/decode-sealed-room";
 import { codePoints, MAX_GUEST_DISPLAY_NAME_CODE_POINTS } from "@/lib/ledger/facts/codec";
+import { JsonObject } from "@/lib/wire";
 import {
   useAssignmentRoomStore,
   type AssignmentRoomAttempt,
@@ -116,8 +117,9 @@ function readCredentials(roomId: string): StoredRoomCredentials {
   if (raw === null) return {};
   try {
     const value: unknown = JSON.parse(raw);
-    if (typeof value !== "object" || value === null || Array.isArray(value)) return {};
-    const record = value as Record<string, unknown>;
+    const parsed = JsonObject.safeParse(value);
+    if (!parsed.success) return {};
+    const record = parsed.data;
     return {
       joinToken:
         typeof record.joinToken === "string" && JOIN_TOKEN.test(record.joinToken)

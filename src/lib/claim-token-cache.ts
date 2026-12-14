@@ -1,4 +1,7 @@
+import { z } from "zod/mini";
 import type { ClaimCredential } from "@/lib/claim-qr";
+import { JsNumber } from "@/lib/storage-wire";
+import { WireString } from "@/lib/wire";
 import type { KeyStoreStatus } from "@/stores/key-store";
 
 const KEY_PREFIX = "dividimos:claim-token:";
@@ -25,28 +28,27 @@ export function isCurrentSeal(sealedAt: ClaimLinkSeal | null, epochs: Readonly<R
   return sealedAt === null || epochs[sealedAt.groupId] === sealedAt.epoch;
 }
 
-function claimLinkSeal(value: unknown): ClaimLinkSeal | null {
-  if (typeof value !== "object" || value === null) return null;
-  if (!("groupId" in value) || typeof value.groupId !== "string") return null;
-  if (!("epoch" in value) || typeof value.epoch !== "number") return null;
-  return { groupId: value.groupId, epoch: value.epoch };
-}
+const ClaimLinkSealSchema = z.object({ groupId: WireString, epoch: JsNumber });
 
-function storedClaimToken(value: unknown): StoredClaimToken | null {
-  if (typeof value !== "object" || value === null) return null;
-  if (!("ownerId" in value) || typeof value.ownerId !== "string") return null;
-  if (!("token" in value) || typeof value.token !== "string") return null;
-  if (!("expiresAt" in value) || typeof value.expiresAt !== "string") return null;
-  // Entries written before claim links carried a key have no linkKey or sealedAt field.
-  const linkKey = "linkKey" in value ? value.linkKey : null;
-  if (linkKey !== null && typeof linkKey !== "string") return null;
-  const sealedAt = "sealedAt" in value ? claimLinkSeal(value.sealedAt) : null;
-  return { ownerId: value.ownerId, token: value.token, linkKey, expiresAt: value.expiresAt, sealedAt };
-}
+// Entries written before claim links carried a key have no linkKey or sealedAt field.
+const StoredClaimTokenSchema = z.pipe(
+  z.object({
+    ownerId: WireString,
+    token: WireString,
+    expiresAt: WireString,
+    linkKey: z.exactOptional(z.nullable(WireString)),
+    sealedAt: z.optional(z.unknown()),
+  }),
+  z.transform(({ linkKey, sealedAt, ...record }) => {
+    const seal = ClaimLinkSealSchema.safeParse(sealedAt);
+    return { ...record, linkKey: linkKey ?? null, sealedAt: seal.success ? seal.data : null };
+  }),
+);
 
 function parseEntry(raw: string): StoredClaimToken | null {
   try {
-    return storedClaimToken(JSON.parse(raw));
+    const entry = StoredClaimTokenSchema.safeParse(JSON.parse(raw));
+    return entry.success ? entry.data : null;
   } catch {
     // A value from before the expiry was tracked is a bare token string.
     return null;

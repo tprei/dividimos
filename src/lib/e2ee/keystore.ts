@@ -1,4 +1,7 @@
+import { z } from "zod/mini";
+import { JsNumber } from "@/lib/storage-wire";
 import { getSupabaseStorageNamespace } from "@/lib/supabase/storage-namespace";
+import { WireString } from "@/lib/wire";
 import { aeadOpen, aeadSeal, importAeadKey } from "./aead";
 import { asBufferSource, concatBytes, encodeFields, equalBytes, fromBase64Url } from "./bytes";
 import { E2eeError } from "./errors";
@@ -33,6 +36,33 @@ const VERIFICATION_STORE = "verification";
 const HANDOVER_STORE = "handover";
 const APPROVAL_STORE = "approval";
 const DEVICE_KEY_ID = "device";
+
+const Bytes = z.instanceof(Uint8Array);
+const AccountRecord = z.object({
+  userId: WireString,
+  generation: JsNumber,
+  sealedBundle: Bytes,
+  superseded: z.optional(z.unknown()),
+});
+const HandoverRecord = z.object({
+  userId: WireString,
+  deviceId: WireString,
+  expectedGeneration: JsNumber,
+  sealedBundle: Bytes,
+});
+const ApprovalRecord = z.object({
+  userId: WireString,
+  requestId: WireString,
+  expiresAt: WireString,
+  ephemeralPublicRaw: Bytes.check(z.refine((value) => value.length === 32)),
+  sealed: Bytes,
+});
+const ApprovalExpiry = z.object({ expiresAt: WireString });
+const PinRecordSchema = z.object({
+  userId: WireString,
+  generation: JsNumber,
+  identityPublicRaw: Bytes,
+});
 
 type StoredAccount = { userId: string; generation: number; sealedBundle: Uint8Array; superseded: boolean };
 type StoredHandover = { userId: string; deviceId: string; expectedGeneration: number; sealedBundle: Uint8Array };
@@ -287,20 +317,19 @@ type VerifiedBundle = { bundle: Uint8Array; parsed: AccountBundle };
 async function readStoredAccount(database: IDBDatabase, userId: string): Promise<StoredAccount | null> {
   const stored = await readValue(database, ACCOUNT_STORE, userId);
   if (stored === undefined) return null;
-  if (typeof stored !== "object" || stored === null) {
-    throw new E2eeError("malformed", "account record is not an object");
+  const row = AccountRecord.safeParse(stored);
+  if (!row.success) {
+    throw new E2eeError("malformed", "account record is malformed");
   }
-  const row = stored as Record<string, unknown>;
-  if (row.userId !== userId) {
+  if (row.data.userId !== userId) {
     throw new E2eeError("malformed", "account record does not match its key");
   }
-  if (typeof row.generation !== "number") {
-    throw new E2eeError("malformed", "account record has no generation");
-  }
-  if (!(row.sealedBundle instanceof Uint8Array)) {
-    throw new E2eeError("malformed", "account record has no sealed bundle");
-  }
-  return { userId, generation: row.generation, sealedBundle: row.sealedBundle, superseded: row.superseded === true };
+  return {
+    userId,
+    generation: row.data.generation,
+    sealedBundle: row.data.sealedBundle,
+    superseded: row.data.superseded === true,
+  };
 }
 
 async function openStoredBundle(userId: string): Promise<VerifiedBundle | null> {
@@ -440,16 +469,15 @@ export function loadPendingDeviceHandover(userId: string): Promise<PendingDevice
     const database = await connect(userId);
     const stored = await readValue(database, HANDOVER_STORE, userId);
     if (stored === undefined) return null;
-    if (typeof stored !== "object" || stored === null) {
-      throw new E2eeError("malformed", "handover record is not an object");
+    const row = HandoverRecord.safeParse(stored);
+    if (!row.success) {
+      throw new E2eeError("malformed", "handover record is malformed");
     }
-    const row = stored as Record<string, unknown>;
-    if (row.userId !== userId || typeof row.deviceId !== "string" || typeof row.expectedGeneration !== "number"
-        || !(row.sealedBundle instanceof Uint8Array)) {
+    if (row.data.userId !== userId) {
       throw new E2eeError("malformed", "handover record does not match its key");
     }
-    const record = { userId, deviceId: row.deviceId, expectedGeneration: row.expectedGeneration };
-    const successorBundle = await aeadOpen(await deviceKey(userId), row.sealedBundle, handoverAad(record));
+    const record = { userId, deviceId: row.data.deviceId, expectedGeneration: row.data.expectedGeneration };
+    const successorBundle = await aeadOpen(await deviceKey(userId), row.data.sealedBundle, handoverAad(record));
     return { ...record, successorBundle };
   });
 }
@@ -504,26 +532,19 @@ export function loadPendingDeviceApproval(userId: string): Promise<PendingDevice
     const database = await connect(userId);
     const stored = await readValue(database, APPROVAL_STORE, userId);
     if (stored === undefined) return null;
-    if (typeof stored !== "object" || stored === null) {
-      throw new E2eeError("malformed", "device approval record is not an object");
+    const row = ApprovalRecord.safeParse(stored);
+    if (!row.success) {
+      throw new E2eeError("malformed", "device approval record is malformed");
     }
-    const row = stored as Record<string, unknown>;
-    if (
-      row.userId !== userId ||
-      typeof row.requestId !== "string" ||
-      typeof row.expiresAt !== "string" ||
-      !(row.ephemeralPublicRaw instanceof Uint8Array) ||
-      row.ephemeralPublicRaw.length !== 32 ||
-      !(row.sealed instanceof Uint8Array)
-    ) {
+    if (row.data.userId !== userId) {
       throw new E2eeError("malformed", "device approval record does not match its key");
     }
-    const record = { userId, requestId: row.requestId, expiresAt: row.expiresAt };
-    const plain = await aeadOpen(await deviceKey(userId), row.sealed, approvalAad(record));
+    const record = { userId, requestId: row.data.requestId, expiresAt: row.data.expiresAt };
+    const plain = await aeadOpen(await deviceKey(userId), row.data.sealed, approvalAad(record));
     if (plain.length <= 32) throw new E2eeError("malformed", "device approval record is truncated");
     return {
       ...record,
-      ephemeralPublicRaw: row.ephemeralPublicRaw,
+      ephemeralPublicRaw: row.data.ephemeralPublicRaw,
       requesterNonce: plain.slice(0, 32),
       requesterPkcs8: plain.slice(32),
     };
@@ -543,9 +564,8 @@ export function clearExpiredPendingDeviceApproval(userId: string, now: number): 
     const database = await connect(userId);
     const stored = await readValue(database, APPROVAL_STORE, userId);
     if (stored === undefined) return;
-    const expiresAt =
-      typeof stored === "object" && stored !== null && "expiresAt" in stored ? stored.expiresAt : undefined;
-    if (typeof expiresAt === "string" && Date.parse(expiresAt) > now) return;
+    const expiry = ApprovalExpiry.safeParse(stored);
+    if (expiry.success && Date.parse(expiry.data.expiresAt) > now) return;
     await deletePendingApproval(database, userId);
   });
 }
@@ -620,17 +640,14 @@ export type PinRecord = Omit<StoredPin, "userId">;
 
 function parsePin(userId: string, stored: unknown): PinRecord | null {
   if (stored === undefined) return null;
-  if (typeof stored !== "object" || stored === null) {
-    throw new E2eeError("malformed", "pin record is not an object");
+  const row = PinRecordSchema.safeParse(stored);
+  if (!row.success) {
+    throw new E2eeError("malformed", "pin record is malformed");
   }
-  const row = stored as Record<string, unknown>;
-  if (row.userId !== userId || typeof row.generation !== "number") {
+  if (row.data.userId !== userId) {
     throw new E2eeError("malformed", "pin record does not match its key");
   }
-  if (!(row.identityPublicRaw instanceof Uint8Array)) {
-    throw new E2eeError("malformed", "pin record has no identity key");
-  }
-  return { generation: row.generation, identityPublicRaw: row.identityPublicRaw };
+  return { generation: row.data.generation, identityPublicRaw: row.data.identityPublicRaw };
 }
 
 export function getPin(ownerId: string, userId: string): Promise<PinRecord | null> {
@@ -693,17 +710,14 @@ export function getVerificationPin(
     const database = await connect(ownerId);
     const stored = await readValue(database, VERIFICATION_STORE, verificationPinId(userId, generation));
     if (stored === undefined) return null;
-    if (typeof stored !== "object" || stored === null) {
-      throw new E2eeError("malformed", "verification pin record is not an object");
+    const row = PinRecordSchema.safeParse(stored);
+    if (!row.success) {
+      throw new E2eeError("malformed", "verification pin record is malformed");
     }
-    const row = stored as Record<string, unknown>;
-    if (row.userId !== userId || row.generation !== generation) {
+    if (row.data.userId !== userId || row.data.generation !== generation) {
       throw new E2eeError("malformed", "verification pin record does not match its key");
     }
-    if (!(row.identityPublicRaw instanceof Uint8Array)) {
-      throw new E2eeError("malformed", "verification pin record has no identity key");
-    }
-    return { userId, generation, identityPublicRaw: row.identityPublicRaw };
+    return { userId, generation, identityPublicRaw: row.data.identityPublicRaw };
   });
 }
 

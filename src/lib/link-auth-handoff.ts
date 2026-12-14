@@ -1,3 +1,6 @@
+import { z } from "zod/mini";
+import { JsNumber } from "@/lib/storage-wire";
+import { WireString } from "@/lib/wire";
 import { claimFragment, parseClaimFragment, type ClaimCredential } from "./claim-qr";
 import { inviteLinkPath } from "./invite-link-key";
 import { parseJoinQrCode } from "./join-qr";
@@ -9,24 +12,31 @@ export type LinkAuthHandoff = { kind: "invite"; token: string; linkKey: string }
   | { kind: "claim"; credential: ClaimCredential };
 export type LinkAuthDestination = { kind: "invite"; token: string } | { kind: "claim" };
 
+const LinkSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("invite"), token: WireString, linkKey: WireString }),
+  z.object({
+    kind: z.literal("claim"),
+    credential: z.object({ token: WireString, linkKey: z.nullable(WireString) }),
+  }),
+]);
+
+const HandoffRecordSchema = z.object({ version: z.literal(1), storedAt: JsNumber, link: z.unknown() });
+
 function parseLink(value: unknown): LinkAuthHandoff | null {
-  if (typeof value !== "object" || value === null || !("kind" in value)) return null;
-  if (value.kind === "invite" && "token" in value && typeof value.token === "string"
-      && "linkKey" in value && typeof value.linkKey === "string") {
-    const invite = parseJoinQrCode(inviteLinkPath(value.token, value.linkKey));
-    if (invite?.token === value.token && invite.linkKey === value.linkKey) {
-      return { kind: "invite", token: value.token, linkKey: value.linkKey };
+  const parsed = LinkSchema.safeParse(value);
+  if (!parsed.success) return null;
+  const link = parsed.data;
+  if (link.kind === "invite") {
+    const invite = parseJoinQrCode(inviteLinkPath(link.token, link.linkKey));
+    if (invite?.token === link.token && invite.linkKey === link.linkKey) {
+      return { kind: "invite", token: link.token, linkKey: link.linkKey };
     }
+    return null;
   }
-  if (value.kind === "claim" && "credential" in value) {
-    const c = value.credential;
-    if (typeof c === "object" && c !== null && "token" in c && typeof c.token === "string"
-        && "linkKey" in c && (c.linkKey === null || typeof c.linkKey === "string")) {
-      const fragment = claimFragment({ token: c.token, linkKey: c.linkKey });
-      const credential = /\s/.test(fragment) ? null : parseClaimFragment(fragment);
-      if (credential?.token === c.token && credential.linkKey === c.linkKey) return { kind: "claim", credential };
-    }
-  }
+  const c = link.credential;
+  const fragment = claimFragment({ token: c.token, linkKey: c.linkKey });
+  const credential = /\s/.test(fragment) ? null : parseClaimFragment(fragment);
+  if (credential?.token === c.token && credential.linkKey === c.linkKey) return { kind: "claim", credential };
   return null;
 }
 
@@ -51,9 +61,10 @@ export function takeLinkAuthHandoff(input: LinkAuthDestination): LinkAuthHandoff
     const raw = sessionStorage.getItem(SLOT);
     sessionStorage.removeItem(SLOT);
     if (raw === null) return null;
-    const record: unknown = JSON.parse(raw);
-    if (typeof record !== "object" || record === null || !("version" in record) || record.version !== 1
-        || !("storedAt" in record) || typeof record.storedAt !== "number" || !("link" in record)) return null;
+    const stored: unknown = JSON.parse(raw);
+    const parsed = HandoffRecordSchema.safeParse(stored);
+    if (!parsed.success) return null;
+    const record = parsed.data;
     const elapsed = Date.now() - record.storedAt;
     if (!(elapsed >= 0 && elapsed <= MAX_AGE_MS)) return null;
     const link = parseLink(record.link);
