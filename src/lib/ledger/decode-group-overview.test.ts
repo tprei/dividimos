@@ -229,6 +229,67 @@ describe("sealed group overview", () => {
     });
   });
 
+  it.each([
+    { field: "lastEventId", value: -1 },
+    { field: "lastEventId", value: 1.5 },
+    { field: "lastEventId", value: Number.MAX_SAFE_INTEGER + 1 },
+    { field: "lastEventId", value: "42" },
+    { field: "unreadCount", value: -1 },
+    { field: "unreadCount", value: 1.5 },
+  ])("rejects $field $value", ({ field, value }) => {
+    expect(decodeSealedGroupLedgerMetadata({ ...accepted, [field]: value }, ["metadata"])).toEqual({
+      ok: false, issue: { code: "invalid_wire", path: ["metadata", field] },
+    });
+  });
+
+  it.each([
+    { field: "archivedAt", value: 5 },
+    { field: "financialHistorySharedAt", value: {} },
+    { field: "lastActivityAt", value: true },
+  ])("rejects a non-string $field", ({ field, value }) => {
+    expect(decodeSealedGroupLedgerMetadata({ ...accepted, [field]: value }, ["metadata"])).toEqual({
+      ok: false, issue: { code: "invalid_wire", path: ["metadata", field] },
+    });
+  });
+
+  it("rejects a counterparty on a group that is not a DM", () => {
+    expect(decodeSealedGroupLedgerMetadata({ ...accepted, dmCounterparty: sender }, ["metadata"])).toEqual({
+      ok: false, issue: { code: "invalid_wire", path: ["metadata", "dmCounterparty"] },
+    });
+  });
+
+  it("accepts a DM without a counterparty", () => {
+    const dmGroupId = "00000000-0000-4000-8000-000000000008";
+    const dmWithoutCounterparty: SealedGroupLedgerMetadata = {
+      ...accepted,
+      group: { ...accepted.group, id: dmGroupId, kind: "dm", dmUserA: viewer.id, dmUserB: sender.id },
+      members: accepted.members.map((member) => ({ ...member, groupId: dmGroupId })),
+      dmCounterparty: null,
+      dmState: "normal",
+      lastMessage: null,
+      lastActivityAt: null,
+    };
+    expect(decodeSealedGroupLedgerMetadata(dmWithoutCounterparty)).toEqual({ ok: true, value: dmWithoutCounterparty });
+  });
+
+  it.each([{ entry: null }, { entry: [] }])("rejects a metadata entry $entry", ({ entry }) => {
+    expect(decodeSealedGroupLedgerMetadata(entry, ["metadata"])).toEqual({
+      ok: false, issue: { code: "invalid_wire", path: ["metadata"] },
+    });
+  });
+
+  it.each([
+    { bootstrap: { me: viewer, groups: [accepted] }, path: ["bootstrap", "serverTime"] },
+    { bootstrap: { me: viewer, groups: [accepted], serverTime, extra: true }, path: ["bootstrap", "extra"] },
+    { bootstrap: { me: viewer, groups: [accepted], serverTime: 5 }, path: ["bootstrap", "serverTime"] },
+    { bootstrap: { me: viewer, groups: [null], serverTime }, path: ["bootstrap", "groups", 0] },
+    { bootstrap: { me: viewer, groups: {}, serverTime }, path: ["bootstrap", "groups"] },
+  ])("rejects a bootstrap at $path", ({ bootstrap, path }) => {
+    expect(decodeSealedLedgerBootstrap(bootstrap, ["bootstrap"])).toEqual({
+      ok: false, issue: { code: "invalid_wire", path },
+    });
+  });
+
   it("does not switch row codecs based on the returned shape", () => {
     const plain = { senderId: sender.id, createdAt: lastMessage.createdAt, content: "Oi" };
     const bootstrap = { me: viewer, groups: [invited, { ...accepted, lastMessage: plain }], serverTime };

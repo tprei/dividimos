@@ -76,7 +76,7 @@ const SealedChatRowShape = z.strictObject({
   signature: z.nullable(pgByteaWithin(CHAT_SIGNATURE_BYTES, CHAT_SIGNATURE_BYTES)),
 });
 
-const SealedChatRowSchema = z.pipe(
+export const SealedChatRowSchema = z.pipe(
   SealedChatRowShape,
   z.transform((row, ctx): SealedChatRow => {
     if (row.sender !== null && row.sender.id !== row.senderId) {
