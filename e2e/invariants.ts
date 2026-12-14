@@ -1,8 +1,10 @@
-import type { BrowserContext, Page } from "@playwright/test";
+import { errors, type BrowserContext, type Page } from "@playwright/test";
 
 type InvariantName =
   | "server-error"
   | "page-error"
+  | "console-error"
+  | "busy-forever"
   | "request-storm"
   | "react-dev-warning";
 
@@ -15,6 +17,7 @@ interface Violation {
 
 export interface InvariantMonitor {
   watch(context: BrowserContext): void;
+  checkSettled(): Promise<void>;
   closeContexts(reason: string): Promise<void>;
   violations(): Violation[];
 }
@@ -22,8 +25,15 @@ export interface InvariantMonitor {
 const STORM_WINDOW_MS = 5_000;
 const STORM_LIMIT = 250;
 
-// WebKit reports each fetch it cancels when a page navigates as a page error, delivered around that navigation.
+// WebKit reports each fetch it cancels when a page navigates as a page error and a console error, delivered around that navigation.
 const NAVIGATION_CANCEL_WINDOW_MS = 2_000;
+const WEBKIT_NAVIGATION_CANCEL = /^Fetch API cannot load .* due to access control checks\.$/;
+
+// The browser's own network log; 5xx responses are already server-error, and 4xx are refusals the app handles.
+const BROWSER_NETWORK_LOG = /^Failed to load resource: /;
+
+const BUSY_SELECTOR = '[aria-busy="true"], [role="status"][aria-label^="Carregando"], [role="status"][aria-label^="Gerando"]';
+const BUSY_SETTLE_MS = 20_000;
 
 const REACT_DEV_WARNINGS = [
   /Encountered two children with the same key/,
@@ -53,6 +63,13 @@ interface PageError {
   time: number;
 }
 
+interface ConsoleError {
+  text: string;
+  at: string;
+  page: Page | null;
+  time: number;
+}
+
 interface PageNavigation {
   page: Page;
   time: number;
@@ -70,8 +87,10 @@ export function createInvariantMonitor({
   const tallies = new Map<string, Tally>();
   const stormSamples: StormSample[][] = [];
   const pageErrors: PageError[] = [];
+  const consoleErrors: ConsoleError[] = [];
   const navigations: PageNavigation[] = [];
   const contexts: BrowserContext[] = [];
+  let closing = false;
 
   const tally = (invariant: InvariantName, description: string) => {
     const key = `${invariant}\n${description}`;
@@ -123,6 +142,7 @@ export function createInvariantMonitor({
       });
 
       context.on("weberror", (webError) => {
+        if (closing) return;
         const page = webError.page();
         pageErrors.push({
           error: webError.error(),
@@ -133,15 +153,32 @@ export function createInvariantMonitor({
       });
 
       context.on("console", (message) => {
-        if (message.type() !== "error") return;
+        if (closing || message.type() !== "error") return;
         const text = message.text();
-        if (!REACT_DEV_WARNINGS.some((pattern) => pattern.test(text))) return;
-        const page = message.page()?.url() ?? "unknown page";
-        tally("react-dev-warning", `${text.split("\n")[0]} at ${page}`);
+        const page = message.page();
+        const at = page?.url() ?? "unknown page";
+        if (REACT_DEV_WARNINGS.some((pattern) => pattern.test(text))) {
+          tally("react-dev-warning", `${text.split("\n")[0]} at ${at}`);
+          return;
+        }
+        if (BROWSER_NETWORK_LOG.test(text)) return;
+        consoleErrors.push({ text, at, page, time: performance.now() });
       });
     },
 
+    async checkSettled() {
+      for (const context of contexts) {
+        for (const page of context.pages()) {
+          const busy = await unsettledBusy(page);
+          if (busy.length > 0) {
+            tally("busy-forever", `${busy.join(", ")} still loading ${BUSY_SETTLE_MS / 1000}s after the test ended at ${page.url()}`);
+          }
+        }
+      }
+    },
+
     async closeContexts(reason) {
+      closing = true;
       await Promise.all(contexts.map((context) => context.close({ reason })));
     },
 
@@ -154,6 +191,7 @@ export function createInvariantMonitor({
         });
       }
       found.push(...pageErrorViolations(pageErrors, navigations));
+      found.push(...consoleErrorViolations(consoleErrors, navigations));
       for (const samples of stormSamples) {
         const storm = busiestWindow(samples);
         if (storm && storm.count > STORM_LIMIT) {
@@ -192,6 +230,54 @@ function pageErrorViolations(
       invariant: "page-error",
       message: `page-error: ${description} (x${count})`,
     }),
+  );
+}
+
+function consoleErrorViolations(
+  consoleErrors: readonly ConsoleError[],
+  navigations: readonly PageNavigation[],
+): Violation[] {
+  const counts = new Map<string, number>();
+  for (const { text, at, page, time } of consoleErrors) {
+    const cancelledByNavigation =
+      WEBKIT_NAVIGATION_CANCEL.test(text) &&
+      navigations.some(
+        (navigation) =>
+          navigation.page === page &&
+          Math.abs(navigation.time - time) <= NAVIGATION_CANCEL_WINDOW_MS,
+      );
+    if (cancelledByNavigation) continue;
+    const description = `${text.split("\n")[0]} at ${at}`;
+    counts.set(description, (counts.get(description) ?? 0) + 1);
+  }
+  return [...counts].map(
+    ([description, count]): Violation => ({
+      invariant: "console-error",
+      message: `console-error: ${description} (x${count})`,
+    }),
+  );
+}
+
+async function unsettledBusy(page: Page): Promise<string[]> {
+  if (page.isClosed()) return [];
+  try {
+    await page.waitForFunction(
+      (selector) => [...document.querySelectorAll(selector)].every((element) => !element.checkVisibility()),
+      BUSY_SELECTOR,
+      { timeout: BUSY_SETTLE_MS },
+    );
+    return [];
+  } catch (error) {
+    if (!(error instanceof errors.TimeoutError)) throw error;
+  }
+  return page.evaluate((selector) =>
+    [...document.querySelectorAll(selector)]
+      .filter((element) => element.checkVisibility())
+      .map((element) => {
+        const label = element.getAttribute("aria-label") ?? element.textContent?.trim().slice(0, 40) ?? "";
+        return `<${element.tagName.toLowerCase()} "${label}">`;
+      }),
+    BUSY_SELECTOR,
   );
 }
 

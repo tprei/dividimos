@@ -174,6 +174,7 @@ export const test = base.extend<SyntheticFixtures>({
       await provide(helper);
 
       try {
+        if (testInfo.status === "passed") await invariants.checkSettled();
         await invariants.closeContexts(
           testInfo.status === "timedOut"
             ? `Test timeout of ${testInfo.timeout}ms exceeded.`
