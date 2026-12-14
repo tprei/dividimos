@@ -31,7 +31,7 @@ type LoadState<T> =
 
 - Use ES module imports and exports.
 - Prefer named exports for shared code.
-- Keep default exports only where framework conventions require them.
+- Keep default exports only where framework conventions require them (enforced by lint).
 - Use `import type` for type-only imports (enforced by lint).
 - Avoid barrel files until they clearly improve imports (re-exports from `index` files enforced by lint).
 - Do not create container classes just to group functions (enforced by lint).
