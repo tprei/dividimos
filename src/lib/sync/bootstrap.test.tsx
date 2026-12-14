@@ -160,11 +160,15 @@ function publishReady(snapshot: GroupSnapshot): void {
   });
 }
 
-function becomeVisible(): void {
+function setVisibility(state: "visible" | "hidden"): void {
   Object.defineProperty(document, "visibilityState", {
     configurable: true,
-    get: () => "visible",
+    get: () => state,
   });
+}
+
+function becomeVisible(): void {
+  setVisibility("visible");
   document.dispatchEvent(new Event("visibilitychange"));
 }
 
@@ -511,6 +515,34 @@ describe("runBootstrap and the ledger", () => {
 
     await expect(read).resolves.toBeUndefined();
     expect(useAppStore.getState().bootstrapStatus).not.toBe("error");
+  });
+
+  it("leaves a read the page abandoned unreported and runs it again once the page is visible", async () => {
+    setVisibility("hidden");
+    rpcMock.mockRejectedValueOnce(new LedgerError("network", { abandoned: true }));
+
+    await expect(runBootstrap()).resolves.toBeUndefined();
+    expect(useAppStore.getState().bootstrapStatus).toBe("loading");
+
+    useAppStore.setState({ lastBootstrapAt: new Date().toISOString() });
+    rpcMock.mockResolvedValueOnce(acceptedGroupLedger() as never);
+    const onError = vi.fn();
+    const stop = attachVisibilityRefresh(onError);
+    becomeVisible();
+    await vi.waitFor(() => expect(useAppStore.getState().bootstrapStatus).toBe("ready"));
+    stop();
+
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it("runs a read again when its abandoned failure settles after the page is visible again", async () => {
+    setVisibility("visible");
+    rpcMock.mockRejectedValueOnce(new LedgerError("network", { abandoned: true }));
+    rpcMock.mockResolvedValueOnce(acceptedGroupLedger() as never);
+
+    await expect(runBootstrap()).resolves.toBeUndefined();
+
+    await vi.waitFor(() => expect(useAppStore.getState().bootstrapStatus).toBe("ready"));
   });
 
   it("names the group from its opened profile", async () => {

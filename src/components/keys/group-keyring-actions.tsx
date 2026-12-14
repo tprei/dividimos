@@ -7,7 +7,7 @@ import { ReshareRequestCard } from "@/components/keys/reshare-request-card";
 import { SecurityCodeChangedNotice } from "@/components/keys/security-code-changed-notice";
 import { displayNames } from "@/lib/people";
 import { getAuthGeneration } from "@/lib/sync/client";
-import { LedgerError, ledgerErrorMessage } from "@/lib/sync/errors";
+import { LedgerError, ledgerErrorMessage, logSyncFailure } from "@/lib/sync/errors";
 import { approvedIdentityOf, refreshKeyringIdentities, releaseReshare } from "@/lib/sync/keyring";
 import { selectGroup } from "@/stores/app-selectors";
 import { useAppStore } from "@/stores/app-store";
@@ -52,7 +52,7 @@ export function GroupKeyringActions({ groupId, variant, limit }: GroupKeyringAct
       ? pendingKey.split(",").map((entry) => entry.split(":")[0])
       : memberKey.split(",");
     refreshKeyringIdentities(userIds).catch((error: unknown) => {
-      console.error("[keyring] refreshing shared contacts failed:", error);
+      logSyncFailure("[keyring] refreshing shared contacts failed:", error);
     });
   }, [eligible, memberKey, pendingKey, variant]);
 

@@ -1,5 +1,5 @@
 import type { ChatExpenseResult } from "@/lib/chat-expense-parser";
-import { LedgerError } from "@/lib/sync/errors";
+import { networkFailure, pageLeavesSoFar } from "@/lib/sync/request-lifecycle";
 
 const FAILURE_FALLBACK = "Erro ao processar mensagem";
 
@@ -13,6 +13,7 @@ export async function parseChatExpenseMessage(input: {
   members?: { handle: string; name: string }[];
   signal?: AbortSignal;
 }): Promise<ChatExpenseResult> {
+  const requestedAt = pageLeavesSoFar();
   let response: Response;
   try {
     response = await fetch("/api/chat/parse", {
@@ -23,7 +24,7 @@ export async function parseChatExpenseMessage(input: {
     });
   } catch (error) {
     if (error instanceof Error && error.name === "AbortError") throw error;
-    throw new LedgerError("network", { cause: error });
+    throw networkFailure(error, requestedAt);
   }
 
   if (!response.ok) {

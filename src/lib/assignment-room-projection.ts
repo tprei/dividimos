@@ -90,8 +90,9 @@ export function projectAssignmentRoomMoney(
   const active = room.participants
     .filter((participant) => !participant.removed)
     .sort((a, b) => a.ordinal - b.ordinal);
-  const ordinalById = new Map(active.map((participant) => [participant.id, participant.ordinal]));
-  const indexById = new Map(active.map((participant, index) => [participant.id, index]));
+  const slotById = new Map(
+    active.map((participant, index) => [participant.id, { index, ordinal: participant.ordinal }]),
+  );
   const items = [...room.items].sort((a, b) => a.ordinal - b.ordinal);
 
   const itemsCents = active.map(() => 0);
@@ -102,13 +103,16 @@ export function projectAssignmentRoomMoney(
   let unownedLineCount = 0;
 
   for (const item of items) {
-    const lineClaims: LineClaim[] = room.claims
-      .filter((claim) => claim.itemId === item.id && ordinalById.has(claim.participantId))
-      .map((claim) => ({
-        participantId: claim.participantId,
-        ordinal: ordinalById.get(claim.participantId)!,
-        ticks: claim.ticks,
-      }));
+    const itemClaims = room.claims.flatMap((claim) => {
+      const slot = slotById.get(claim.participantId);
+      if (claim.itemId !== item.id || slot === undefined) return [];
+      return [{ claim, slot }];
+    });
+    const lineClaims: LineClaim[] = itemClaims.map(({ claim, slot }) => ({
+      participantId: claim.participantId,
+      ordinal: slot.ordinal,
+      ticks: claim.ticks,
+    }));
     const line = allocateLine(item, lineClaims);
     if (!line.ok) return line;
 
@@ -116,11 +120,10 @@ export function projectAssignmentRoomMoney(
     unclaimedItemsCents += line.value.unclaimedCents;
     if (line.value.remainingTicks > 0) unownedLineCount += 1;
     byItem[item.id] = {
-      claims: lineClaims.map((claim) => {
+      claims: itemClaims.map(({ claim, slot }) => {
         const amountCents = line.value.owned.get(claim.participantId) ?? 0;
-        const index = indexById.get(claim.participantId)!;
-        itemsCents[index] += amountCents;
-        if (claim.ticks > 0) lineCounts[index] += 1;
+        itemsCents[slot.index] += amountCents;
+        if (claim.ticks > 0) lineCounts[slot.index] += 1;
         return { participantId: claim.participantId, ticks: claim.ticks, amountCents };
       }),
       remainingTicks: line.value.remainingTicks,
@@ -195,8 +198,12 @@ export function previewClaimCents(
   const ordinal = ordinalById.get(participantId);
   if (!item || ordinal === undefined || ticks === 0) return { ok: true, value: 0 };
   const lineClaims: LineClaim[] = room.claims
-    .filter((claim) => claim.itemId === itemId && claim.participantId !== participantId && ordinalById.has(claim.participantId))
-    .map((claim) => ({ participantId: claim.participantId, ordinal: ordinalById.get(claim.participantId)!, ticks: claim.ticks }));
+    .filter((claim) => claim.itemId === itemId && claim.participantId !== participantId)
+    .flatMap((claim) => {
+      const claimOrdinal = ordinalById.get(claim.participantId);
+      if (claimOrdinal === undefined) return [];
+      return [{ participantId: claim.participantId, ordinal: claimOrdinal, ticks: claim.ticks }];
+    });
   lineClaims.push({ participantId, ordinal, ticks });
   const line = allocateLine(item, lineClaims);
   if (!line.ok) return line;
@@ -226,24 +233,25 @@ export function previewItemSplitCents(
   const shareTicks = new Map(
     shares.map((share) => [share.participantId, share.ticks]),
   );
-  const lineClaims: LineClaim[] = room.claims
-    .filter((claim) => claim.itemId === itemId && ordinalById.has(claim.participantId))
-    .map((claim) => ({
-      participantId: claim.participantId,
-      ordinal: ordinalById.get(claim.participantId)!,
-      ticks: shareTicks.get(claim.participantId) ?? claim.ticks,
-    }));
+  const lineClaims: LineClaim[] = room.claims.flatMap((claim) => {
+    const claimOrdinal = ordinalById.get(claim.participantId);
+    if (claim.itemId !== itemId || claimOrdinal === undefined) return [];
+    return [
+      {
+        participantId: claim.participantId,
+        ordinal: claimOrdinal,
+        ticks: shareTicks.get(claim.participantId) ?? claim.ticks,
+      },
+    ];
+  });
   for (const [participantId, ticks] of shareTicks) {
+    const ordinal = ordinalById.get(participantId);
     if (
       ticks > 0 &&
-      ordinalById.has(participantId) &&
+      ordinal !== undefined &&
       !lineClaims.some((claim) => claim.participantId === participantId)
     ) {
-      lineClaims.push({
-        participantId,
-        ordinal: ordinalById.get(participantId)!,
-        ticks,
-      });
+      lineClaims.push({ participantId, ordinal, ticks });
     }
   }
   const claimed = lineClaims.filter((claim) => claim.ticks > 0);

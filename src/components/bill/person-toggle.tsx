@@ -81,17 +81,19 @@ function PersonRingButton({
       aria-label={label}
       title={name}
       onClick={onClick}
-      className="relative flex size-10 shrink-0 items-center justify-center rounded-full outline-none focus-visible:ring-3 focus-visible:ring-ring/50 after:absolute after:-inset-0.5"
+      className="group/person flex size-11 shrink-0 items-center justify-center outline-none"
     >
-      <ShareRing
-        selected={selected}
-        arc={selected ? (arc ?? FULL_RING) : { startDegrees: arc?.startDegrees ?? 0, sweepDegrees: 0 }}
-      />
-      {isGuest ? (
-        <GuestAvatar id={id} name={name} size="sm" className={tone} />
-      ) : (
-        <UserAvatar id={id} name={name} avatarUrl={avatarUrl} size="sm" className={tone} />
-      )}
+      <span className="relative flex size-10 items-center justify-center rounded-full group-focus-visible/person:ring-3 group-focus-visible/person:ring-ring/50">
+        <ShareRing
+          selected={selected}
+          arc={selected ? (arc ?? FULL_RING) : { startDegrees: arc?.startDegrees ?? 0, sweepDegrees: 0 }}
+        />
+        {isGuest ? (
+          <GuestAvatar id={id} name={name} size="sm" className={tone} />
+        ) : (
+          <UserAvatar id={id} name={name} avatarUrl={avatarUrl} size="sm" className={tone} />
+        )}
+      </span>
     </button>
   );
 }
