@@ -30,8 +30,13 @@ const NAVIGATION_CANCEL_WINDOW_MS = 2_000;
 const WEBKIT_NAVIGATION_CANCEL = /^Fetch API cannot load .* due to access control checks\.$/;
 
 // The browser's own logs: the network log (5xx responses are already server-error, and 4xx are refusals the app
-// handles) and WebKit's warning about the Android keyboard directive in the viewport meta, which Chromium honors.
-const BROWSER_LOGS = [/^Failed to load resource: /, /^Viewport argument key "interactive-widget" not recognized and ignored\.$/];
+// handles), WebKit's warning about the Android keyboard directive in the viewport meta, which Chromium honors, and
+// the note that the app closed a realtime socket that was still connecting.
+const BROWSER_LOGS = [
+  /^Failed to load resource: /,
+  /^Viewport argument key "interactive-widget" not recognized and ignored\.$/,
+  /^WebSocket connection to '[^']*' failed: WebSocket is closed before the connection is established\.$/,
+];
 
 const BUSY_SELECTOR = '[aria-busy="true"], [role="status"][aria-label^="Carregando"], [role="status"][aria-label^="Gerando"]';
 const BUSY_SETTLE_MS = 20_000;
@@ -166,7 +171,6 @@ export function createInvariantMonitor({
       });
 
       context.on("weberror", (webError) => {
-        if (closing) return;
         const page = webError.page();
         pageErrors.push({
           error: webError.error(),
