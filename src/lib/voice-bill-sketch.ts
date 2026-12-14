@@ -1,3 +1,5 @@
+import { MAX_EXPENSE_CENTS } from "@/lib/expense-money";
+
 /**
  * A best-effort reading of a spoken bill while it is still being said, so the
  * voice screen can fill in its preview live. The parse route stays the only
@@ -19,7 +21,6 @@ export const EMPTY_VOICE_BILL_SKETCH: VoiceBillSketch = {
 
 const MAX_PEOPLE = 4;
 const MAX_TITLE_WORDS = 3;
-const MAX_AMOUNT_CENTS = 99_999_999;
 
 const NUMBER_WORDS: Record<string, number> = {
   zero: 0,
@@ -223,7 +224,7 @@ function amountFrom(text: string): { cents: number; start: number; end: number }
     const parts = digitParts(match[1]);
     if (!parts) continue;
     const cents = parts.reais * 100 + parts.cents;
-    if (cents <= 0 || cents > MAX_AMOUNT_CENTS) continue;
+    if (cents <= 0 || cents > MAX_EXPENSE_CENTS) continue;
     const start = match.index ?? 0;
     const end = start + match[0].length;
     if (isCountContext(masked, start, end)) continue;
@@ -239,7 +240,7 @@ function amountFrom(text: string): { cents: number; start: number; end: number }
     const value = wordNumberValue(match[0]);
     if (value === null || value <= 0) continue;
     const cents = value * 100;
-    if (cents > MAX_AMOUNT_CENTS) continue;
+    if (cents > MAX_EXPENSE_CENTS) continue;
     const start = match.index ?? 0;
     const end = start + match[0].length;
     if (isCountContext(masked, start, end)) continue;
@@ -252,7 +253,7 @@ function amountFrom(text: string): { cents: number; start: number; end: number }
   });
   for (const hit of hits) {
     const cents = attachCents(masked, clauses, hit);
-    if (cents > 0 && cents <= MAX_AMOUNT_CENTS) return { cents, start: hit.start, end: hit.end };
+    if (cents > 0 && cents <= MAX_EXPENSE_CENTS) return { cents, start: hit.start, end: hit.end };
   }
   return null;
 }

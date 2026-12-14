@@ -27,7 +27,6 @@ export const MAX_GUEST_DISPLAY_NAME_CODE_POINTS = 80;
 const MAX_ITEMS = 100;
 const MAX_ITEM_ASSIGNMENTS = 5000;
 const MAX_SERVICE_FEE_BASIS_POINTS = 10_000;
-const MAX_TOTAL_CENTS = 99_999_999;
 
 const SPLIT_METHODS = ["equal", "percentage", "fixed"] as const;
 
@@ -117,7 +116,7 @@ const MoneyV1Schema = z.pipe(
   z.strictObject({
     v: z.literal(1),
     expenseType: z.enum(["itemized", "single_amount"]),
-    totalCents: intIn(1, MAX_TOTAL_CENTS),
+    totalCents: intIn(1, MAX_EXPENSE_CENTS),
     participants: z.pipe(
       z.custom<unknown[]>(Array.isArray).check(z.minLength(1), z.maxLength(MAX_PARTICIPANTS)),
       z.array(ParticipantV1Schema),
@@ -213,7 +212,7 @@ const ContentV1Schema = z.pipe(
     ),
     occurredOn: WireString.check(z.regex(OCCURRED_ON_PATTERN), z.refine(calendarDayIsValid)),
     serviceFeeBasisPoints: intIn(0, MAX_SERVICE_FEE_BASIS_POINTS),
-    fixedFeeCents: intIn(0, MAX_TOTAL_CENTS),
+    fixedFeeCents: intIn(0, MAX_EXPENSE_CENTS),
     items: z.pipe(
       z.custom<unknown[]>(Array.isArray).check(z.maxLength(MAX_ITEMS)),
       z.array(ContentV1ItemSchema),
@@ -264,7 +263,7 @@ export function encodeContentV1(content: ContentV1): string {
 
 const SettlementMoneyV1Schema = z.strictObject({
   v: z.literal(1),
-  amountCents: intIn(1, MAX_TOTAL_CENTS),
+  amountCents: intIn(1, MAX_EXPENSE_CENTS),
   allowOverpay: WireBool,
 }) satisfies z.ZodMiniType<SettlementMoneyV1>;
 
