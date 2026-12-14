@@ -1,3 +1,4 @@
+import { z } from "zod/mini";
 import type { ValidationResult } from "@/lib/expense-money";
 import type {
   PageCursor,
@@ -20,12 +21,21 @@ import type {
   Me,
   MemberStatus,
   MutationAck,
-  NotificationCategory,
   MyPixCiphertext,
   RevokedLedgerClaim,
   WireIssue,
 } from "@/types/ledger";
-import { decodeWire, fail, ok, type Path } from "@/lib/wire";
+import {
+  decodeWire,
+  fail,
+  ok,
+  PgByteaHex,
+  type Path,
+  WireBool,
+  WireId,
+  WireInt,
+  WireString,
+} from "@/lib/wire";
 import {
   arrayOf,
   bool,
@@ -36,15 +46,13 @@ import {
   isRecord,
   nullableId,
   nullableInt,
-  nullablePgBytea,
-  nullableStr,
   oneOf,
-  pgBytea,
   str,
+  UserProfileSchema,
 } from "./decode-expense";
 import { MutationAckSchema } from "./decode-mutation-ack";
 import { decodeSealedRoomSummary } from "./decode-sealed-room";
-import { decodeInviteProfileWire } from "./decode-group-profile";
+import { InviteProfileWireSchema } from "./decode-group-profile";
 import type { AssignmentRoomAccess } from "@/types/assignment-room";
 
 export type { WireIssue };
@@ -57,13 +65,6 @@ export {
   pgBytea,
 } from "./decode-expense";
 
-const NOTIFICATION_CATEGORIES: readonly NotificationCategory[] = [
-  "expenses",
-  "settlements",
-  "nudges",
-  "groups",
-  "messages",
-];
 const GROUP_KINDS: readonly GroupKind[] = ["group", "dm"];
 const MEMBER_STATUSES: readonly MemberStatus[] = ["invited", "accepted"];
 const EVENT_KINDS: readonly EventKind[] = [
@@ -82,157 +83,66 @@ const EVENT_KINDS: readonly EventKind[] = [
   "nudge",
 ];
 
-const ME_KEYS = [
-  "id",
-  "handle",
-  "name",
-  "avatarUrl",
-  "email",
-  "onboarded",
-  "notificationPreferences",
-] as const;
+const NotificationPreferencesSchema = z.strictObject({
+  expenses: z.exactOptional(WireBool),
+  settlements: z.exactOptional(WireBool),
+  nudges: z.exactOptional(WireBool),
+  groups: z.exactOptional(WireBool),
+  messages: z.exactOptional(WireBool),
+});
 
-// Responses from servers that predate isBot omit it; it defaults to false.
-const ME_OPTIONAL_KEYS = ["isBot"] as const;
+export const MeSchema = z.pipe(
+  z.strictObject({
+    id: WireId,
+    handle: WireString,
+    name: WireString,
+    avatarUrl: z.nullable(WireString),
+    isBot: z.exactOptional(WireBool),
+    email: WireString,
+    onboarded: WireBool,
+    notificationPreferences: NotificationPreferencesSchema,
+  }),
+  z.transform(({ isBot, ...me }) => ({ ...me, isBot: isBot ?? false })),
+) satisfies z.ZodMiniType<Me>;
 
 export function decodeMe(
   raw: unknown,
   path: Path = [],
 ): ValidationResult<Me, WireIssue> {
-  if (!isRecord(raw)) return fail(path);
-  const k = exactKeys(raw, ME_KEYS, path, ME_OPTIONAL_KEYS);
-  if (!k.ok) return k;
-
-  const uid = id(raw.id, [...path, "id"]);
-  if (!uid.ok) return uid;
-  const h = str(raw.handle, [...path, "handle"]);
-  if (!h.ok) return h;
-  const n = str(raw.name, [...path, "name"]);
-  if (!n.ok) return n;
-  const a = nullableStr(raw.avatarUrl, [...path, "avatarUrl"]);
-  if (!a.ok) return a;
-  let isBot = false;
-  if ("isBot" in raw) {
-    const b = bool(raw.isBot, [...path, "isBot"]);
-    if (!b.ok) return b;
-    isBot = b.value;
-  }
-  const em = str(raw.email, [...path, "email"]);
-  if (!em.ok) return em;
-
-  const onb = bool(raw.onboarded, [...path, "onboarded"]);
-  if (!onb.ok) return onb;
-
-  if (!isRecord(raw.notificationPreferences)) {
-    return fail([...path, "notificationPreferences"]);
-  }
-  const prefObj = raw.notificationPreferences;
-  const prefKeys = Object.keys(prefObj);
-  for (let i = 0; i < prefKeys.length; i++) {
-    const pk = prefKeys[i];
-    if (!NOTIFICATION_CATEGORIES.includes(pk as NotificationCategory)) {
-      return fail([...path, "notificationPreferences", pk]);
-    }
-    if (typeof prefObj[pk] !== "boolean") {
-      return fail([...path, "notificationPreferences", pk]);
-    }
-  }
-
-  return ok({
-    id: uid.value,
-    handle: h.value,
-    name: n.value,
-    avatarUrl: a.value,
-    isBot,
-    email: em.value,
-    onboarded: onb.value,
-    notificationPreferences: prefObj as Me["notificationPreferences"],
-  });
+  return decodeWire(MeSchema, raw, path);
 }
 
-const GROUP_KEYS = [
-  "id",
-  "kind",
-  "creatorId",
-  "dmUserA",
-  "dmUserB",
-  "ledgerVersion",
-  "createdAt",
-] as const;
+export const GroupSchema = z.strictObject({
+  id: WireId,
+  kind: z.enum(GROUP_KINDS),
+  creatorId: WireId,
+  dmUserA: z.nullable(WireId),
+  dmUserB: z.nullable(WireId),
+  ledgerVersion: WireInt,
+  createdAt: WireString,
+}) satisfies z.ZodMiniType<GroupWire>;
 
 export function decodeGroup(
   raw: unknown,
   path: Path = [],
 ): ValidationResult<GroupWire, WireIssue> {
-  if (!isRecord(raw)) return fail(path);
-  const k = exactKeys(raw, GROUP_KEYS, path);
-  if (!k.ok) return k;
-
-  const gid = id(raw.id, [...path, "id"]);
-  if (!gid.ok) return gid;
-  const kind = oneOf(raw.kind, GROUP_KINDS, [...path, "kind"]);
-  if (!kind.ok) return kind;
-  const cid = id(raw.creatorId, [...path, "creatorId"]);
-  if (!cid.ok) return cid;
-  const dmA = nullableId(raw.dmUserA, [...path, "dmUserA"]);
-  if (!dmA.ok) return dmA;
-  const dmB = nullableId(raw.dmUserB, [...path, "dmUserB"]);
-  if (!dmB.ok) return dmB;
-  const lv = int(raw.ledgerVersion, [...path, "ledgerVersion"]);
-  if (!lv.ok) return lv;
-  const ca = str(raw.createdAt, [...path, "createdAt"]);
-  if (!ca.ok) return ca;
-
-  return ok({
-    id: gid.value,
-    kind: kind.value,
-    creatorId: cid.value,
-    dmUserA: dmA.value,
-    dmUserB: dmB.value,
-    ledgerVersion: lv.value,
-    createdAt: ca.value,
-  });
+  return decodeWire(GroupSchema, raw, path);
 }
 
-const GROUP_MEMBER_KEYS = [
-  "groupId",
-  "userId",
-  "status",
-  "invitedBy",
-  "acceptedAt",
-  "user",
-] as const;
-
+export const GroupMemberSchema = z.strictObject({
+  groupId: WireId,
+  userId: WireId,
+  status: z.enum(MEMBER_STATUSES),
+  invitedBy: z.nullable(WireId),
+  acceptedAt: z.nullable(WireString),
+  user: UserProfileSchema,
+}) satisfies z.ZodMiniType<GroupMember>;
 
 export function decodeGroupMember(
   raw: unknown,
   path: Path = [],
 ): ValidationResult<GroupMember, WireIssue> {
-  if (!isRecord(raw)) return fail(path);
-  const k = exactKeys(raw, GROUP_MEMBER_KEYS, path);
-  if (!k.ok) return k;
-
-  const gid = id(raw.groupId, [...path, "groupId"]);
-  if (!gid.ok) return gid;
-  const uid = id(raw.userId, [...path, "userId"]);
-  if (!uid.ok) return uid;
-  const status = oneOf(raw.status, MEMBER_STATUSES, [...path, "status"]);
-  if (!status.ok) return status;
-  const ib = nullableId(raw.invitedBy, [...path, "invitedBy"]);
-  if (!ib.ok) return ib;
-  const aa = nullableStr(raw.acceptedAt, [...path, "acceptedAt"]);
-  if (!aa.ok) return aa;
-  const user = decodeUserProfile(raw.user, [...path, "user"]);
-  if (!user.ok) return user;
-
-  return ok({
-    groupId: gid.value,
-    userId: uid.value,
-    status: status.value,
-    invitedBy: ib.value,
-    acceptedAt: aa.value,
-    user: user.value,
-  });
+  return decodeWire(GroupMemberSchema, raw, path);
 }
 
 const EVENT_ENVELOPE_KEYS = [
@@ -343,175 +253,96 @@ export function decodeMutationAck(
   return decodeWire(MutationAckSchema, raw, path);
 }
 
-const INVITE_LINK_KEYS = ["groupId", "token", "expiresAt", "maxUses"] as const;
+const InviteLinkSchema = z.strictObject({
+  groupId: WireId,
+  token: WireId,
+  expiresAt: z.nullable(WireString),
+  maxUses: z.nullable(WireInt),
+}) satisfies z.ZodMiniType<InviteLink>;
 
 export function decodeInviteLink(
   raw: unknown,
   path: Path = [],
 ): ValidationResult<InviteLink, WireIssue> {
-  if (!isRecord(raw)) return fail(path);
-  const k = exactKeys(raw, INVITE_LINK_KEYS, path);
-  if (!k.ok) return k;
-
-  const gid = id(raw.groupId, [...path, "groupId"]);
-  if (!gid.ok) return gid;
-  const token = id(raw.token, [...path, "token"]);
-  if (!token.ok) return token;
-  const exp = nullableStr(raw.expiresAt, [...path, "expiresAt"]);
-  if (!exp.ok) return exp;
-  const mu = nullableInt(raw.maxUses, [...path, "maxUses"]);
-  if (!mu.ok) return mu;
-
-  return ok({
-    groupId: gid.value,
-    token: token.value,
-    expiresAt: exp.value,
-    maxUses: mu.value,
-  });
+  return decodeWire(InviteLinkSchema, raw, path);
 }
 
-const INVITE_PREVIEW_KEYS = [
-  "memberCount",
-  "creatorName",
-  "valid",
-  "groupId",
-  "currentEpoch",
-  "sealedKeyring",
-  "profilePreview",
-] as const;
+const InvitePreviewSchema = z.strictObject({
+  memberCount: z.nullable(WireInt),
+  creatorName: z.nullable(WireString),
+  valid: WireBool,
+  groupId: z.nullable(WireId),
+  currentEpoch: z.nullable(WireInt.check(z.gte(1))),
+  sealedKeyring: z.nullable(PgByteaHex),
+  profilePreview: InviteProfileWireSchema,
+}) satisfies z.ZodMiniType<InvitePreview>;
 
 export function decodeInvitePreview(
   raw: unknown,
   path: Path = [],
 ): ValidationResult<InvitePreview, WireIssue> {
-  if (!isRecord(raw)) return fail(path);
-  const k = exactKeys(raw, INVITE_PREVIEW_KEYS, path);
-  if (!k.ok) return k;
-
-  const mc = nullableInt(raw.memberCount, [...path, "memberCount"]);
-  if (!mc.ok) return mc;
-  const cn = nullableStr(raw.creatorName, [...path, "creatorName"]);
-  if (!cn.ok) return cn;
-  const v = bool(raw.valid, [...path, "valid"]);
-  if (!v.ok) return v;
-  const gid = nullableId(raw.groupId, [...path, "groupId"]);
-  if (!gid.ok) return gid;
-  const epoch = nullableInt(raw.currentEpoch, [...path, "currentEpoch"]);
-  if (!epoch.ok) return epoch;
-  if (epoch.value !== null && epoch.value < 1) return fail([...path, "currentEpoch"]);
-  const sealed = nullablePgBytea(raw.sealedKeyring, [...path, "sealedKeyring"]);
-  if (!sealed.ok) return sealed;
-  const profilePreview = decodeInviteProfileWire(raw.profilePreview, [...path, "profilePreview"]);
-  if (!profilePreview.ok) return profilePreview;
-
-  return ok({
-    memberCount: mc.value,
-    creatorName: cn.value,
-    valid: v.value,
-    groupId: gid.value,
-    currentEpoch: epoch.value,
-    sealedKeyring: sealed.value,
-    profilePreview: profilePreview.value,
-  });
+  return decodeWire(InvitePreviewSchema, raw, path);
 }
 
-const LEDGER_CLAIM_TERMINAL_KEYS = ["status"] as const;
-const LEDGER_CLAIM_READY_KEYS = [
-  "status", "guestId", "versionNo", "groupId", "currentEpoch", "sealedKeyring", "sealedPreview",
-] as const;
+const LedgerClaimCapabilitySchema = z.discriminatedUnion("status", [
+  z.strictObject({ status: z.literal("not_found") }),
+  z.strictObject({ status: z.literal("already_claimed") }),
+  z.strictObject({
+    status: z.literal("ready"),
+    guestId: WireId,
+    versionNo: WireInt.check(z.gte(1)),
+    groupId: WireId,
+    currentEpoch: WireInt.check(z.gte(1)),
+    sealedKeyring: PgByteaHex,
+    sealedPreview: PgByteaHex,
+  }),
+]) satisfies z.ZodMiniType<LedgerClaimCapability>;
 
 export function decodeLedgerClaimCapability(
   raw: unknown,
   path: Path = [],
 ): ValidationResult<LedgerClaimCapability, WireIssue> {
-  if (!isRecord(raw)) return fail(path);
-  if (raw.status === "not_found" || raw.status === "already_claimed") {
-    const keys = exactKeys(raw, LEDGER_CLAIM_TERMINAL_KEYS, path);
-    return keys.ok ? ok({ status: raw.status }) : keys;
-  }
-  if (raw.status !== "ready") return fail([...path, "status"]);
-  const keys = exactKeys(raw, LEDGER_CLAIM_READY_KEYS, path);
-  if (!keys.ok) return keys;
-
-  const guestId = id(raw.guestId, [...path, "guestId"]);
-  if (!guestId.ok) return guestId;
-  const versionNo = int(raw.versionNo, [...path, "versionNo"]);
-  if (!versionNo.ok) return versionNo;
-  if (versionNo.value < 1) return fail([...path, "versionNo"]);
-  const groupId = id(raw.groupId, [...path, "groupId"]);
-  if (!groupId.ok) return groupId;
-  const currentEpoch = int(raw.currentEpoch, [...path, "currentEpoch"]);
-  if (!currentEpoch.ok) return currentEpoch;
-  if (currentEpoch.value < 1) return fail([...path, "currentEpoch"]);
-  const sealedKeyring = pgBytea(raw.sealedKeyring, [...path, "sealedKeyring"]);
-  if (!sealedKeyring.ok) return sealedKeyring;
-  const sealedPreview = pgBytea(raw.sealedPreview, [...path, "sealedPreview"]);
-  if (!sealedPreview.ok) return sealedPreview;
-
-  return ok({
-    status: "ready",
-    guestId: guestId.value,
-    versionNo: versionNo.value,
-    groupId: groupId.value,
-    currentEpoch: currentEpoch.value,
-    sealedKeyring: sealedKeyring.value,
-    sealedPreview: sealedPreview.value,
-  });
+  return decodeWire(LedgerClaimCapabilitySchema, raw, path);
 }
 
-const ISSUED_LEDGER_CLAIM_KEYS = ["token", "expiresAt"] as const;
+const IssuedLedgerClaimSchema = z.strictObject({
+  token: WireString.check(z.regex(/^gst1_[A-Za-z0-9_-]{43}$/)),
+  expiresAt: WireString.check(z.refine((value) => Number.isFinite(Date.parse(value)))),
+}) satisfies z.ZodMiniType<IssuedLedgerClaim>;
 
 export function decodeIssuedLedgerClaim(
   raw: unknown,
   path: Path = [],
 ): ValidationResult<IssuedLedgerClaim, WireIssue> {
-  if (!isRecord(raw)) return fail(path);
-  const keys = exactKeys(raw, ISSUED_LEDGER_CLAIM_KEYS, path);
-  if (!keys.ok) return keys;
-  const token = str(raw.token, [...path, "token"]);
-  if (!token.ok) return token;
-  if (!/^gst1_[A-Za-z0-9_-]{43}$/.test(token.value)) return fail([...path, "token"]);
-  const expiresAt = str(raw.expiresAt, [...path, "expiresAt"]);
-  if (!expiresAt.ok) return expiresAt;
-  if (!Number.isFinite(Date.parse(expiresAt.value))) return fail([...path, "expiresAt"]);
-  return ok({ token: token.value, expiresAt: expiresAt.value });
+  return decodeWire(IssuedLedgerClaimSchema, raw, path);
 }
+
+const RevokedLedgerClaimSchema = z.strictObject({
+  guestId: WireId,
+}) satisfies z.ZodMiniType<RevokedLedgerClaim>;
 
 export function decodeRevokedLedgerClaim(
   raw: unknown,
   path: Path = [],
 ): ValidationResult<RevokedLedgerClaim, WireIssue> {
-  if (!isRecord(raw)) return fail(path);
-  const keys = exactKeys(raw, ["guestId"], path);
-  if (!keys.ok) return keys;
-  const guestId = id(raw.guestId, [...path, "guestId"]);
-  return guestId.ok ? ok({ guestId: guestId.value }) : guestId;
+  return decodeWire(RevokedLedgerClaimSchema, raw, path);
 }
 
-const LEDGER_ROOM_KEY_OWNER_KEYS = ["kind", "ct"] as const;
-const LEDGER_ROOM_KEY_GROUP_KEYS = ["kind", "groupId", "epoch", "ct"] as const;
+const LedgerRoomKeySchema = z.discriminatedUnion("kind", [
+  z.strictObject({ kind: z.literal("owner"), ct: PgByteaHex }),
+  z.strictObject({
+    kind: z.literal("group"),
+    groupId: WireId,
+    epoch: WireInt.check(z.gte(1)),
+    ct: PgByteaHex,
+  }),
+]) satisfies z.ZodMiniType<LedgerRoomKey>;
 
 export function decodeLedgerRoomKey(
   raw: unknown,
   path: Path = [],
 ): ValidationResult<LedgerRoomKey, WireIssue> {
-  if (!isRecord(raw)) return fail(path);
-  if (raw.kind === "owner") {
-    const keys = exactKeys(raw, LEDGER_ROOM_KEY_OWNER_KEYS, path);
-    if (!keys.ok) return keys;
-    const ct = pgBytea(raw.ct, [...path, "ct"]);
-    return ct.ok ? ok({ kind: "owner", ct: ct.value }) : ct;
-  }
-  if (raw.kind !== "group") return fail([...path, "kind"]);
-  const keys = exactKeys(raw, LEDGER_ROOM_KEY_GROUP_KEYS, path);
-  if (!keys.ok) return keys;
-  const groupId = id(raw.groupId, [...path, "groupId"]);
-  if (!groupId.ok) return groupId;
-  const epoch = int(raw.epoch, [...path, "epoch"]);
-  if (!epoch.ok) return epoch;
-  if (epoch.value < 1) return fail([...path, "epoch"]);
-  const ct = pgBytea(raw.ct, [...path, "ct"]);
-  return ct.ok ? ok({ kind: "group", groupId: groupId.value, epoch: epoch.value, ct: ct.value }) : ct;
+  return decodeWire(LedgerRoomKeySchema, raw, path);
 }
 
 const CONVERSATION_KEYS = [
@@ -627,48 +458,38 @@ export function decodeConversationPage<M>(
   });
 }
 
-const MY_PIX_KEYS = ["ct"] as const;
+const MyPixSchema = z.strictObject({
+  ct: z.nullable(PgByteaHex),
+}) satisfies z.ZodMiniType<MyPixCiphertext>;
 
 export function decodeMyPix(
   raw: unknown,
   path: Path = [],
 ): ValidationResult<MyPixCiphertext, WireIssue> {
-  if (!isRecord(raw)) return fail(path);
-  const keys = exactKeys(raw, MY_PIX_KEYS, path);
-  if (!keys.ok) return keys;
-  const ct = nullablePgBytea(raw.ct, [...path, "ct"]);
-  return ct.ok ? ok({ ct: ct.value }) : ct;
+  return decodeWire(MyPixSchema, raw, path);
 }
 
-const GROUP_PIX_KEYS = ["ct", "epoch"] as const;
+const GroupPixSchema = z.nullable(
+  z.strictObject({
+    epoch: WireInt.check(z.gte(1)),
+    ct: PgByteaHex,
+  }),
+) satisfies z.ZodMiniType<GroupPixCiphertext | null>;
 
 export function decodeGroupPix(
   raw: unknown,
   path: Path = [],
 ): ValidationResult<GroupPixCiphertext | null, WireIssue> {
-  if (raw === null) return ok(null);
-  if (!isRecord(raw)) return fail(path);
-  const keys = exactKeys(raw, GROUP_PIX_KEYS, path);
-  if (!keys.ok) return keys;
-  const epoch = int(raw.epoch, [...path, "epoch"]);
-  if (!epoch.ok) return epoch;
-  if (epoch.value < 1) return fail([...path, "epoch"]);
-  const ct = pgBytea(raw.ct, [...path, "ct"]);
-  if (!ct.ok) return ct;
-  return ok({ epoch: epoch.value, ct: ct.value });
+  return decodeWire(GroupPixSchema, raw, path);
 }
 
-const KEYED_ONBOARDING_KEYS = ["kind"] as const;
+const OnboardingAckSchema = z.strictObject({
+  kind: z.enum(["completed", "already_completed"]),
+}) satisfies z.ZodMiniType<OnboardingAck>;
 
 export function decodeOnboardingAck(
   raw: unknown,
   path: Path = [],
 ): ValidationResult<OnboardingAck, WireIssue> {
-  if (!isRecord(raw)) return fail(path);
-  const keys = exactKeys(raw, KEYED_ONBOARDING_KEYS, path);
-  if (!keys.ok) return keys;
-  const kind = str(raw.kind, [...path, "kind"]);
-  if (!kind.ok) return kind;
-  if (kind.value !== "completed" && kind.value !== "already_completed") return fail([...path, "kind"]);
-  return ok({ kind: kind.value });
+  return decodeWire(OnboardingAckSchema, raw, path);
 }
