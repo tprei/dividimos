@@ -1,5 +1,5 @@
 import "fake-indexeddb/auto";
-import { beforeEach, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { aeadSeal, importAeadKey } from "@/lib/e2ee/aead";
 import { toPgBytea } from "@/lib/e2ee/bytes";
 import { sha256 } from "@/lib/e2ee/hash";
@@ -9,6 +9,7 @@ import { loadAccount, saveAccountBundle, wipeKeystore } from "@/lib/e2ee/keystor
 import { accountBackupAad, accountBundleBytes, derivePasskeyBackupKeyBytes } from "@/lib/e2ee/labels";
 import { createBackupPasskey, readBackupPasskey } from "@/lib/e2ee/passkey-prf";
 import { useKeyStore } from "@/stores/key-store";
+import { wireMutations } from "@/test/wire-mutations";
 import { createPasskeyBackup, listPasskeyBackups, removePasskeyBackup, restorePasskeyBackup } from "./account-backups";
 import { advanceAuthGeneration, rpc, rpcVoid } from "./client";
 import type * as ClientModule from "./client";
@@ -225,4 +226,45 @@ it("reports a dismissed prompt or an unknown passkey without restoring", async (
   wire.list_account_key_backups = [{ ...row, credentialIdDigest: "\\x00" }];
   freshDevice();
   await expect(listPasskeyBackups()).rejects.toMatchObject({ code: "invalid_wire" });
+});
+
+async function backupAccepted(raw: unknown): Promise<boolean> {
+  let accepted = false;
+  freshDevice();
+  vi.mocked(rpc).mockImplementationOnce(async (_name, _args, decode) => {
+    accepted = decode([raw]).ok;
+    return [];
+  });
+  await listPasskeyBackups();
+  return accepted;
+}
+
+it("accepts only the backup mutations the old decoder accepted", async () => {
+  const row = await backupRow({ passkey: FIRST, generation: 1, sealed: new Uint8Array(1) });
+  const accepted: string[] = [];
+  for (const { label, value } of wireMutations(row)) {
+    if (await backupAccepted(value)) accepted.push(label);
+  }
+  expect(accepted).toEqual(["generation=1", "generation=2^31", "generation=2^53", "sealedBundle=bytea"]);
+});
+
+describe("rejects malformed backup rows before restore", () => {
+  it.each([
+    ["an extra key", { extra: 1 }],
+    ["a generation of zero", { generation: 0 }],
+    ["a 31-byte digest", { credentialIdDigest: toPgBytea(new Uint8Array(31)) }],
+    ["a 33-byte digest", { credentialIdDigest: toPgBytea(new Uint8Array(33)) }],
+    ["a 1025-byte sealed bundle", { sealedBundle: toPgBytea(new Uint8Array(1025)) }],
+    ["a non-canonical id", { id: "AAAAAAAA-2222-4222-8222-222222222222" }],
+    ["an unparseable date", { createdAt: "yesterday" }],
+  ])("rejects a backup row with %s", async (_label, patch) => {
+    const row = await backupRow({ passkey: FIRST, generation: 1, sealed: new Uint8Array(1) });
+    expect(await backupAccepted({ ...row, ...patch })).toBe(false);
+    expect(readBackupPasskey).not.toHaveBeenCalled();
+  });
+
+  it("accepts a sealed bundle of exactly 1024 bytes", async () => {
+    const row = await backupRow({ passkey: FIRST, generation: 1, sealed: new Uint8Array(1024) });
+    expect(await backupAccepted(row)).toBe(true);
+  });
 });

@@ -1,3 +1,4 @@
+import { z } from "zod/mini";
 import { equalBytes, fromPgBytea, toPgBytea, utf8 } from "@/lib/e2ee/bytes";
 import { deviceApprovalCode, deviceApprovalCommitment } from "@/lib/e2ee/device-approval-code";
 import { deviceLabel } from "@/lib/e2ee/device-label";
@@ -10,79 +11,87 @@ import {
   savePendingDeviceApproval,
 } from "@/lib/e2ee/keystore";
 import { DEVICE_APPROVAL_INFO, deviceApprovalAad } from "@/lib/e2ee/labels";
-import { fail, ok, type Path } from "@/lib/wire";
-import { arrayOf, exactKeys, id, isRecord, oneOf, pgBytea } from "@/lib/ledger/decode-expense";
+import { decodeWire, PgByteaHex, pgByteaWithin, WireBool, WireId, WireString } from "@/lib/wire";
 import { useKeyStore } from "@/stores/key-store";
 import { getAuthGeneration, onAuthGenerationChange, rpc, rpcVoid } from "./client";
 import { LedgerError } from "./errors";
 import { recoveryAccountUserId, restoreAccountBundle, supersedeHeldAccount, validateActiveAccountBundle } from "./keys";
 
-export type DeviceApprovalRow = {
-  id: string; deviceLabel: string; createdAt: string; expiresAt: string;
-  commitment: Uint8Array; approverNonce: Uint8Array | null;
-  ephemeralPublicKey: Uint8Array | null; requesterNonce: Uint8Array | null;
-};
-export type DeviceSummary = { id: string; label: string; createdAt: string; lastSeenAt: string; revokedAt: string | null; current: boolean };
-export type DeviceApprovalProgress = { kind: "waiting"; code: string | null } | { kind: "restored" };
-type ApprovalStatus = "awaiting_approver" | "awaiting_reveal" | "awaiting_bundle" | "approved" | "expired" | "consumed" | "declined" | "cancelled";
-type Observed = { status: ApprovalStatus; nonce: Uint8Array | null };
+const Timestamp = WireString.check(z.refine((time) => Number.isFinite(Date.parse(time))));
+const Bytes32 = z.pipe(pgByteaWithin(32, 32), z.transform(fromPgBytea));
 
-function shape(raw: unknown, keys: readonly string[], path: Path): raw is Record<string, unknown> {
-  return isRecord(raw) && exactKeys(raw, keys, path).ok;
-}
-function timestamp(raw: unknown): raw is string {
-  return typeof raw === "string" && Number.isFinite(Date.parse(raw));
-}
-function bytes32(raw: unknown, path: Path): Uint8Array | null | undefined {
-  if (raw === null) return null;
-  const bytes = pgBytea(raw, path);
-  return bytes.ok && bytes.value.length === 66 ? fromPgBytea(bytes.value) : undefined;
-}
-function decodeRequest(raw: unknown, path: Path) {
-  if (!shape(raw, ["id", "deviceLabel", "createdAt", "expiresAt", "commitment", "approverNonce", "ephemeralPublicKey", "requesterNonce"], path)) return fail<DeviceApprovalRow>(path);
-  const requestId = id(raw.id, [...path, "id"]);
-  const { deviceLabel, createdAt, expiresAt } = raw;
-  const commitment = bytes32(raw.commitment, [...path, "commitment"]);
-  const approverNonce = bytes32(raw.approverNonce, [...path, "approverNonce"]);
-  const ephemeralPublicKey = bytes32(raw.ephemeralPublicKey, [...path, "ephemeralPublicKey"]);
-  const requesterNonce = bytes32(raw.requesterNonce, [...path, "requesterNonce"]);
-  if (!requestId.ok || typeof deviceLabel !== "string" || !timestamp(createdAt) || !timestamp(expiresAt)
-      || !commitment || approverNonce === undefined || ephemeralPublicKey === undefined || requesterNonce === undefined
-      || (ephemeralPublicKey === null) !== (requesterNonce === null) || (ephemeralPublicKey && !approverNonce)) return fail<DeviceApprovalRow>(path);
-  return ok({ id: requestId.value, deviceLabel, createdAt, expiresAt, commitment, approverNonce, ephemeralPublicKey, requesterNonce });
-}
-function decodeDevice(raw: unknown, path: Path) {
-  if (!shape(raw, ["id", "label", "createdAt", "lastSeenAt", "revokedAt", "current"], path)) return fail<DeviceSummary>(path);
-  const deviceId = id(raw.id, [...path, "id"]);
-  const { label, createdAt, lastSeenAt, revokedAt, current } = raw;
-  if (!deviceId.ok || typeof label !== "string" || !timestamp(createdAt)
-      || (lastSeenAt !== null && !timestamp(lastSeenAt))
-      || (revokedAt !== null && !timestamp(revokedAt)) || typeof current !== "boolean") return fail<DeviceSummary>(path);
-  return ok({ id: deviceId.value, label, createdAt, lastSeenAt: lastSeenAt ?? createdAt, revokedAt, current });
-}
-function decodeStart(raw: unknown) {
-  if (!shape(raw, ["requestId", "expiresAt"], [])) return fail<never>([]);
-  const requestId = id(raw.requestId, ["requestId"]);
-  return requestId.ok && timestamp(raw.expiresAt) ? ok({ requestId: requestId.value, expiresAt: raw.expiresAt }) : fail<never>([]);
-}
-function decodeStatus(raw: unknown) {
-  if (!shape(raw, ["status", "approverNonce"], [])) return fail<never>([]);
-  const status = oneOf<ApprovalStatus>(raw.status, ["awaiting_approver", "awaiting_reveal", "awaiting_bundle", "approved", "expired", "consumed", "declined", "cancelled"], ["status"]);
-  const nonce = bytes32(raw.approverNonce, ["approverNonce"]);
-  return status.ok && nonce !== undefined ? ok({ status: status.value, nonce }) : fail<never>([]);
-}
-function decodeConsumed(raw: unknown) {
-  if (!shape(raw, ["status", "sealedBundle"], [])) return fail<never>([]);
-  const status = oneOf(raw.status, ["approved", "pending", "expired", "consumed", "declined", "cancelled"], ["status"]);
-  const sealed = raw.sealedBundle === null ? ok(null) : pgBytea(raw.sealedBundle, ["sealedBundle"]);
-  return status.ok && sealed.ok ? ok({ status: status.value, sealed: sealed.value }) : fail<never>([]);
-}
+const RequestSchema = z
+  .strictObject({
+    id: WireId,
+    deviceLabel: WireString,
+    createdAt: Timestamp,
+    expiresAt: Timestamp,
+    commitment: Bytes32,
+    approverNonce: z.nullable(Bytes32),
+    ephemeralPublicKey: z.nullable(Bytes32),
+    requesterNonce: z.nullable(Bytes32),
+  })
+  .check(
+    z.refine((request) => (request.ephemeralPublicKey === null) === (request.requesterNonce === null), {
+      path: ["requesterNonce"],
+    }),
+    z.refine((request) => request.ephemeralPublicKey === null || request.approverNonce !== null, {
+      path: ["approverNonce"],
+    }),
+  );
+
+const DeviceSchema = z.pipe(
+  z.strictObject({
+    id: WireId,
+    label: WireString,
+    createdAt: Timestamp,
+    lastSeenAt: z.nullable(Timestamp),
+    revokedAt: z.nullable(Timestamp),
+    current: WireBool,
+  }),
+  z.transform((device) => ({ ...device, lastSeenAt: device.lastSeenAt ?? device.createdAt })),
+);
+
+const StartSchema = z.strictObject({ requestId: WireId, expiresAt: Timestamp });
+
+const StatusSchema = z.pipe(
+  z.strictObject({
+    status: z.enum([
+      "awaiting_approver",
+      "awaiting_reveal",
+      "awaiting_bundle",
+      "approved",
+      "expired",
+      "consumed",
+      "declined",
+      "cancelled",
+    ]),
+    approverNonce: z.nullable(Bytes32),
+  }),
+  z.transform(({ status, approverNonce }) => ({ status, nonce: approverNonce })),
+);
+
+const ConsumedSchema = z.pipe(
+  z.strictObject({
+    status: z.enum(["approved", "pending", "expired", "consumed", "declined", "cancelled"]),
+    sealedBundle: z.nullable(PgByteaHex),
+  }),
+  z.transform(({ status, sealedBundle }) => ({ status, sealed: sealedBundle })),
+);
+
+const DeviceListSchema = z.array(DeviceSchema);
+const RequestListSchema = z.array(RequestSchema);
+
+export type DeviceApprovalRow = z.output<typeof RequestSchema>;
+export type DeviceSummary = z.output<typeof DeviceSchema>;
+export type DeviceApprovalProgress = { kind: "waiting"; code: string | null } | { kind: "restored" };
+type Observed = z.output<typeof StatusSchema>;
 
 export function listAccountDevices(): Promise<DeviceSummary[]> {
-  return rpc("list_my_devices", {}, (raw) => arrayOf(raw, [], decodeDevice));
+  return rpc("list_my_devices", {}, (raw) => decodeWire(DeviceListSchema, raw));
 }
 export function listDeviceApprovalRequests(): Promise<DeviceApprovalRow[]> {
-  return rpc("list_device_approval_requests", {}, (raw) => arrayOf(raw, [], decodeRequest));
+  return rpc("list_device_approval_requests", {}, (raw) => decodeWire(RequestListSchema, raw));
 }
 
 type Scope = { auth: number; userId: string };
@@ -136,7 +145,7 @@ export async function startDeviceApproval(): Promise<{ requestId: string; expire
     checkOwner(scope);
     const result = await rpc("create_device_approval_request", {
       p_device_label: deviceLabel(navigator.userAgent), p_commitment: toPgBytea(commitment),
-    }, decodeStart);
+    }, (raw) => decodeWire(StartSchema, raw));
     checkOwner(scope);
     await savePendingDeviceApproval({
       userId, requestId: result.requestId, expiresAt: result.expiresAt,
@@ -196,7 +205,7 @@ function closed(status: keyof typeof CLOSED_COPY): LedgerError {
 
 async function advance(slot: Requester): Promise<DeviceApprovalProgress> {
   if (expired(slot.expiresAt)) throw closed("expired");
-  const observed = await rpc("get_device_approval", { p_request_id: slot.requestId }, decodeStatus);
+  const observed = await rpc("get_device_approval", { p_request_id: slot.requestId }, (raw) => decodeWire(StatusSchema, raw));
   checkRequester(slot);
   return settle(slot, observed.status === "awaiting_reveal" ? await reveal(slot, observed) : observed);
 }
@@ -215,7 +224,7 @@ async function reveal(slot: Requester, observed: Observed): Promise<Observed> {
   } catch (error) {
     if (!(error instanceof LedgerError) || error.code !== "network") throw error;
     checkRequester(slot);
-    const reobserved = await rpc("get_device_approval", args, decodeStatus);
+    const reobserved = await rpc("get_device_approval", args, (raw) => decodeWire(StatusSchema, raw));
     checkRequester(slot);
     if (!reobserved.nonce || !equalBytes(nonce, reobserved.nonce)) throw new LedgerError("invalid_wire");
     return reobserved;
@@ -247,7 +256,7 @@ async function receive(slot: Requester): Promise<DeviceApprovalProgress> {
   const { requestId, userId, auth, ephemeralPublicRaw } = slot;
   useKeyStore.getState().setStatus("unlocking");
   try {
-    const { status, sealed } = await rpc("consume_device_approval", { p_request_id: requestId }, decodeConsumed);
+    const { status, sealed } = await rpc("consume_device_approval", { p_request_id: requestId }, (raw) => decodeWire(ConsumedSchema, raw));
     checkRequester(slot);
     if (status === "pending") throw new LedgerError("invalid_wire");
     if (status !== "approved") throw closed(status);

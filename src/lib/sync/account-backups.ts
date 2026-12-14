@@ -1,11 +1,11 @@
+import { z } from "zod/mini";
 import { aeadOpen, aeadSeal, importAeadKey } from "@/lib/e2ee/aead";
 import { equalBytes, fromPgBytea, toPgBytea } from "@/lib/e2ee/bytes";
 import { sha256 } from "@/lib/e2ee/hash";
 import { exportAccountBundle } from "@/lib/e2ee/keystore";
 import { accountBackupAad, derivePasskeyBackupKeyBytes } from "@/lib/e2ee/labels";
 import { createBackupPasskey, readBackupPasskey } from "@/lib/e2ee/passkey-prf";
-import { fail, ok, type Path } from "@/lib/wire";
-import { arrayOf, exactKeys, int, isRecord, pgBytea } from "@/lib/ledger/decode-expense";
+import { decodeWire, pgByteaWithin, WireInt, WireString } from "@/lib/wire";
 import { useKeyStore } from "@/stores/key-store";
 import { getAuthGeneration, onAuthGenerationChange, rpc, rpcVoid } from "./client";
 import { LedgerError } from "./errors";
@@ -19,32 +19,22 @@ import {
 
 export type PasskeyBackupSummary = { id: string; createdAt: string };
 export type BackupActionResult = { kind: "ok" } | { kind: "no_prf" | "cancelled" | "not_found" };
-type AccountBackup = PasskeyBackupSummary & { generation: number; credentialIdDigest: Uint8Array; sealedBundle: Uint8Array };
-
-const BACKUP_KEYS = ["id", "generation", "credentialIdDigest", "sealedBundle", "createdAt"] as const;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
 const DIGEST_BYTES = 32;
 const MAX_SEALED_BYTES = 1024;
 
-function bytesOf(raw: unknown, path: Path): Uint8Array | null {
-  const hex = pgBytea(raw, path);
-  return hex.ok ? fromPgBytea(hex.value) : null;
-}
+const BackupSchema = z.strictObject({
+  id: WireString.check(z.regex(UUID_PATTERN)),
+  generation: WireInt.check(z.gte(1)),
+  credentialIdDigest: z.pipe(pgByteaWithin(DIGEST_BYTES, DIGEST_BYTES), z.transform(fromPgBytea)),
+  sealedBundle: z.pipe(pgByteaWithin(1, MAX_SEALED_BYTES), z.transform(fromPgBytea)),
+  createdAt: WireString.check(z.refine((time) => Number.isFinite(Date.parse(time)))),
+});
 
-function decodeBackup(raw: unknown, path: Path) {
-  if (!isRecord(raw) || !exactKeys(raw, BACKUP_KEYS, path).ok) return fail<AccountBackup>(path);
-  const { id, createdAt } = raw;
-  const generation = int(raw.generation, [...path, "generation"]);
-  const credentialIdDigest = bytesOf(raw.credentialIdDigest, [...path, "credentialIdDigest"]);
-  const sealedBundle = bytesOf(raw.sealedBundle, [...path, "sealedBundle"]);
-  if (typeof id !== "string" || !UUID_PATTERN.test(id) || !generation.ok || generation.value < 1
-      || typeof createdAt !== "string" || !Number.isFinite(Date.parse(createdAt))
-      || !credentialIdDigest || credentialIdDigest.length !== DIGEST_BYTES
-      || !sealedBundle || sealedBundle.length > MAX_SEALED_BYTES) {
-    return fail<AccountBackup>(path);
-  }
-  return ok<AccountBackup>({ id, createdAt, generation: generation.value, credentialIdDigest, sealedBundle });
-}
+const BackupListSchema = z.array(BackupSchema);
+
+type AccountBackup = z.output<typeof BackupSchema>;
 
 let inventory: { auth: number; generation: number | undefined; read: Promise<AccountBackup[]> } | null = null;
 let creating: { auth: number; run: Promise<BackupActionResult> } | null = null;
@@ -58,7 +48,9 @@ function readBackups(): Promise<AccountBackup[]> {
   const auth = getAuthGeneration();
   const generation = useKeyStore.getState().account?.generation;
   if (inventory?.auth === auth && inventory.generation === generation) return inventory.read;
-  const slot = { auth, generation, read: rpc("list_account_key_backups", {}, (raw) => arrayOf(raw, [], decodeBackup)) };
+  const slot = {
+    auth, generation, read: rpc("list_account_key_backups", {}, (raw) => decodeWire(BackupListSchema, raw)),
+  };
   inventory = slot;
   slot.read.catch(() => {
     if (inventory === slot) inventory = null;
