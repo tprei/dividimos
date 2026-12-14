@@ -2,10 +2,12 @@ import {
   account,
   callArgs,
   confirmedLedger,
+  CREATED_AT,
   EXPENSE,
   epochKey,
   fakeLedger,
   GROUP,
+  GUEST,
   HEADER,
   lastCallArgs,
   ME,
@@ -18,6 +20,8 @@ import {
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fromPgBytea, toPgBytea } from "@/lib/e2ee/bytes";
 import { randomBytes } from "@/lib/e2ee/hash";
+import { buildFactPayloads } from "@/lib/ledger/facts/build";
+import { encodeMoneyV1 } from "@/lib/ledger/facts/codec";
 import {
   openExpenseContent,
   openExpenseMoney,
@@ -36,9 +40,43 @@ import {
   syncGroupLedger,
   syncGroupLedgerThrough,
 } from "@/lib/sync/ledger-read";
-import { newDeleteIntent, newEditIntent, newRestoreIntent } from "./ledger-write-intent";
+import { newDeleteIntent, newEditIntent, newRestoreIntent, type EditIntent } from "./ledger-write-intent";
 import { appendExpenseDeletion, appendExpenseEdit, appendExpenseRestore } from "./ledger-write";
 import { expenseEnvelopeFromArgs, seedExpenseAtVersion1 } from "./ledger-expense-write-test-support";
+
+const RETITLED = { ...HEADER, title: "Jantar" };
+
+function editWith(header: typeof HEADER, payload: typeof PAYLOAD): EditIntent {
+  return newEditIntent({ groupId: GROUP, expenseId: EXPENSE, expectedVersionNo: 1, header, payload });
+}
+
+function storeEditedHead(authorId: string, edit: EditIntent): void {
+  const entry = state.expenses.get(EXPENSE);
+  if (!entry) throw new Error("fold missing");
+  const built = buildFactPayloads({
+    header: edit.snapshot.header,
+    payload: edit.snapshot.payload,
+    assignmentRoomId: null,
+    mintGuestId: () => GUEST,
+  });
+  if (!built.ok) throw new Error("head fixture invalid");
+  state.lastSeq = 7;
+  entry.lastVersionNo = 2;
+  entry.versions = [
+    ...entry.versions,
+    { seq: 7, versionNo: 2, valid: true, reason: null, lifecycle: "active", authorId },
+  ];
+  entry.current = {
+    versionNo: 2,
+    lifecycle: "active",
+    authorId,
+    createdAt: CREATED_AT,
+    money: built.value.money,
+    moneyJson: encodeMoneyV1(built.value.money),
+    participantUserIds: SORTED_IDS,
+  };
+  vi.mocked(loadContents).mockResolvedValue(new Map([[EXPENSE, new Map([[2, built.value.content]])]]));
+}
 
 describe("ledger-write", () => {
   beforeEach(resetLedgerWriteTest);
@@ -484,5 +522,74 @@ describe("ledger-write", () => {
     vi.mocked(loadExpenseHistory).mockResolvedValue(history(GROUP));
     await appendExpenseDeletion(newDeleteIntent({ groupId: GROUP, expenseId: EXPENSE }));
     expect(lastCallArgs().p_lifecycle).toBe("deleted");
+  });
+
+  it("treats a redo of an edit that already landed as saved, without appending", async () => {
+    await seedExpenseAtVersion1();
+    await expect(appendExpenseEdit(editWith(RETITLED, PAYLOAD))).resolves.toEqual({
+      expenseId: EXPENSE,
+      versionNo: 2,
+      ledgerVersion: 7,
+      eventId: 41,
+    });
+    const landed = await expenseEnvelopeFromArgs(lastCallArgs(), {
+      versionNo: 2,
+      lifecycle: "active",
+      participantUserIds: SORTED_IDS,
+    });
+    const content = await openExpenseContent(landed, landed.contentCt, epochKey);
+    storeEditedHead(ME, editWith(RETITLED, PAYLOAD));
+    vi.mocked(loadContents).mockResolvedValue(new Map([[EXPENSE, new Map([[2, content]])]]));
+    vi.mocked(rpc).mockClear();
+
+    await expect(appendExpenseEdit(editWith(RETITLED, PAYLOAD))).resolves.toEqual({
+      expenseId: EXPENSE,
+      versionNo: 2,
+      ledgerVersion: 7,
+      eventId: null,
+    });
+    expect(vi.mocked(rpc).mock.calls).toHaveLength(0);
+  });
+
+  it("treats a stale refusal from the server as saved when the stored head is this edit", async () => {
+    await seedExpenseAtVersion1();
+    vi.mocked(rpc).mockImplementationOnce(() => {
+      storeEditedHead(ME, editWith(RETITLED, PAYLOAD));
+      return Promise.reject(new LedgerError("stale_version"));
+    });
+
+    await expect(appendExpenseEdit(editWith(RETITLED, PAYLOAD))).resolves.toEqual({
+      expenseId: EXPENSE,
+      versionNo: 2,
+      ledgerVersion: 7,
+      eventId: null,
+    });
+  });
+
+  it("refuses the redo when the stored head was written by another member", async () => {
+    await seedExpenseAtVersion1();
+    storeEditedHead(OTHER, editWith(RETITLED, PAYLOAD));
+    vi.mocked(rpc).mockClear();
+
+    await expect(appendExpenseEdit(editWith(RETITLED, PAYLOAD))).rejects.toMatchObject({ code: "stale_version" });
+    expect(vi.mocked(rpc).mock.calls).toHaveLength(0);
+  });
+
+  it("refuses the redo when the stored head holds different content", async () => {
+    await seedExpenseAtVersion1();
+    storeEditedHead(ME, editWith({ ...HEADER, title: "Outro" }, PAYLOAD));
+    vi.mocked(rpc).mockClear();
+
+    await expect(appendExpenseEdit(editWith(RETITLED, PAYLOAD))).rejects.toMatchObject({ code: "stale_version" });
+    expect(vi.mocked(rpc).mock.calls).toHaveLength(0);
+  });
+
+  it("refuses the redo when the stored head holds different money", async () => {
+    await seedExpenseAtVersion1();
+    storeEditedHead(ME, editWith(HEADER, { ...PAYLOAD, shares: [300, 700] }));
+    vi.mocked(rpc).mockClear();
+
+    await expect(appendExpenseEdit(editWith(HEADER, PAYLOAD))).rejects.toMatchObject({ code: "stale_version" });
+    expect(vi.mocked(rpc).mock.calls).toHaveLength(0);
   });
 });

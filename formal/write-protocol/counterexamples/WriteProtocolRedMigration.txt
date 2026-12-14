@@ -1,0 +1,141 @@
+Config: WriteProtocolRedMigration.cfg (Scenario 1, KeepCreate = 0)
+Invariant: AtMostOnce
+Demonstrates: a create attempt dropped by the pre-#1912 reload (KeepCreate = 0)
+re-issues with a new clientId and append_ledger_expense_version appends a second
+bill. KeepCreate = 1 (the main config) keeps the attempt pending, so the resend
+replays by client_id.
+
+Error: Invariant AtMostOnce is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ viewSeq = [d1 |-> 0, d2 |-> 0]
+/\ nextTicket = 1
+/\ wire = [CB |-> 0, EI |-> 0, EJ |-> 0, SI |-> 0, VI |-> 0]
+/\ outcome = [CB |-> "idle", EI |-> "idle", EJ |-> "idle", SI |-> "idle", VI |-> "idle"]
+/\ pubMax = [d1 |-> 0, d2 |-> 0]
+/\ resp = {}
+/\ ovl = [d1 |-> -1, d2 |-> -1]
+/\ lossLeft = 0
+/\ ep = [d1 |-> 0, d2 |-> 0]
+/\ net = {}
+/\ publishesLeft = 0
+/\ restarts = 0
+/\ status = [CB |-> "none", EI |-> "none", EJ |-> "none", SI |-> "none", VI |-> "none"]
+/\ ledger = <<>>
+/\ cache = [d1 |-> 0, d2 |-> 0]
+
+State 2: <Attempt("CB") line 201, col 3 to line 210, col 42 of module WriteProtocol>
+/\ viewSeq = [d1 |-> 0, d2 |-> 0]
+/\ nextTicket = 2
+/\ wire = [CB |-> 1, EI |-> 0, EJ |-> 0, SI |-> 0, VI |-> 0]
+/\ outcome = [CB |-> "open", EI |-> "idle", EJ |-> "idle", SI |-> "idle", VI |-> "idle"]
+/\ pubMax = [d1 |-> 0, d2 |-> 0]
+/\ resp = {}
+/\ ovl = [d1 |-> -1, d2 |-> -1]
+/\ lossLeft = 0
+/\ ep = [d1 |-> 0, d2 |-> 0]
+/\ net = {[i |-> "CB", op |-> "create", dev |-> "d1", ep |-> 0, key |-> 1, tgt |-> 0]}
+/\ publishesLeft = 0
+/\ restarts = 0
+/\ status = [CB |-> "pending", EI |-> "none", EJ |-> "none", SI |-> "none", VI |-> "none"]
+/\ ledger = <<>>
+/\ cache = [d1 |-> 0, d2 |-> 0]
+
+State 3: <Restart("d1") line 316, col 3 to line 325, col 44 of module WriteProtocol>
+/\ viewSeq = [d1 |-> 0, d2 |-> 0]
+/\ nextTicket = 2
+/\ wire = [CB |-> 0, EI |-> 0, EJ |-> 0, SI |-> 0, VI |-> 0]
+/\ outcome = [CB |-> "open", EI |-> "idle", EJ |-> "idle", SI |-> "idle", VI |-> "idle"]
+/\ pubMax = [d1 |-> 0, d2 |-> 0]
+/\ resp = {}
+/\ ovl = [d1 |-> -1, d2 |-> -1]
+/\ lossLeft = 0
+/\ ep = [d1 |-> 1, d2 |-> 0]
+/\ net = {[i |-> "CB", op |-> "create", dev |-> "d1", ep |-> 0, key |-> 1, tgt |-> 0]}
+/\ publishesLeft = 0
+/\ restarts = 1
+/\ status = [CB |-> "none", EI |-> "none", EJ |-> "none", SI |-> "none", VI |-> "none"]
+/\ ledger = <<>>
+/\ cache = [d1 |-> 0, d2 |-> 0]
+
+State 4: <Attempt("CB") line 201, col 3 to line 210, col 42 of module WriteProtocol>
+/\ viewSeq = [d1 |-> 0, d2 |-> 0]
+/\ nextTicket = 3
+/\ wire = [CB |-> 2, EI |-> 0, EJ |-> 0, SI |-> 0, VI |-> 0]
+/\ outcome = [CB |-> "open", EI |-> "idle", EJ |-> "idle", SI |-> "idle", VI |-> "idle"]
+/\ pubMax = [d1 |-> 0, d2 |-> 0]
+/\ resp = {}
+/\ ovl = [d1 |-> -1, d2 |-> -1]
+/\ lossLeft = 0
+/\ ep = [d1 |-> 1, d2 |-> 0]
+/\ net = { [i |-> "CB", op |-> "create", dev |-> "d1", ep |-> 0, key |-> 1, tgt |-> 0],
+  [i |-> "CB", op |-> "create", dev |-> "d1", ep |-> 1, key |-> 2, tgt |-> 0] }
+/\ publishesLeft = 0
+/\ restarts = 1
+/\ status = [CB |-> "pending", EI |-> "none", EJ |-> "none", SI |-> "none", VI |-> "none"]
+/\ ledger = <<>>
+/\ cache = [d1 |-> 0, d2 |-> 0]
+
+State 5: <Next line 361, col 6 to line 361, col 44 of module WriteProtocol>
+/\ viewSeq = [d1 |-> 0, d2 |-> 0]
+/\ nextTicket = 3
+/\ wire = [CB |-> 2, EI |-> 0, EJ |-> 0, SI |-> 0, VI |-> 0]
+/\ outcome = [CB |-> "open", EI |-> "idle", EJ |-> "idle", SI |-> "idle", VI |-> "idle"]
+/\ pubMax = [d1 |-> 0, d2 |-> 0]
+/\ resp = { [ i |-> "CB",
+    op |-> "create",
+    dev |-> "d1",
+    ep |-> 0,
+    key |-> 1,
+    out |-> "ok",
+    s |-> 0,
+    sig |-> 0 ] }
+/\ ovl = [d1 |-> -1, d2 |-> -1]
+/\ lossLeft = 0
+/\ ep = [d1 |-> 1, d2 |-> 0]
+/\ net = {[i |-> "CB", op |-> "create", dev |-> "d1", ep |-> 1, key |-> 2, tgt |-> 0]}
+/\ publishesLeft = 0
+/\ restarts = 1
+/\ status = [CB |-> "pending", EI |-> "none", EJ |-> "none", SI |-> "none", VI |-> "none"]
+/\ ledger = <<[i |-> "CB", key |-> 1, tgt |-> 0, sig |-> 0, k |-> "create"]>>
+/\ cache = [d1 |-> 0, d2 |-> 0]
+
+State 6: <Next line 361, col 6 to line 361, col 44 of module WriteProtocol>
+/\ viewSeq = [d1 |-> 0, d2 |-> 0]
+/\ nextTicket = 3
+/\ wire = [CB |-> 2, EI |-> 0, EJ |-> 0, SI |-> 0, VI |-> 0]
+/\ outcome = [CB |-> "open", EI |-> "idle", EJ |-> "idle", SI |-> "idle", VI |-> "idle"]
+/\ pubMax = [d1 |-> 0, d2 |-> 0]
+/\ resp = { [ i |-> "CB",
+    op |-> "create",
+    dev |-> "d1",
+    ep |-> 0,
+    key |-> 1,
+    out |-> "ok",
+    s |-> 0,
+    sig |-> 0 ],
+  [ i |-> "CB",
+    op |-> "create",
+    dev |-> "d1",
+    ep |-> 1,
+    key |-> 2,
+    out |-> "ok",
+    s |-> 0,
+    sig |-> 0 ] }
+/\ ovl = [d1 |-> -1, d2 |-> -1]
+/\ lossLeft = 0
+/\ ep = [d1 |-> 1, d2 |-> 0]
+/\ net = {}
+/\ publishesLeft = 0
+/\ restarts = 1
+/\ status = [CB |-> "pending", EI |-> "none", EJ |-> "none", SI |-> "none", VI |-> "none"]
+/\ ledger = << [i |-> "CB", key |-> 1, tgt |-> 0, sig |-> 0, k |-> "create"],
+   [i |-> "CB", key |-> 2, tgt |-> 0, sig |-> 0, k |-> "create"] >>
+/\ cache = [d1 |-> 0, d2 |-> 0]
+
+404 states generated, 228 distinct states found, 86 states left on queue.
+The depth of the complete state graph search is 8.
+Finished in 58s at (2026-12-13 22:03:30)
+Trace exploration spec path: ./WriteProtocol_TTrace_1797199411.tla
+Command exited with non-zero status 12
+-2.96s

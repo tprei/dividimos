@@ -238,7 +238,7 @@ export function GroupDetailContent({ groupId }: { groupId: string }) {
         <div className="mt-3 flex gap-2">
           <Button
             variant="outline"
-            className="min-h-11 flex-1 rounded-lg"
+            className="flex-1 rounded-lg"
             disabled={pendingGroupId === groupId}
             onClick={() => void decline(groupId, {
               alwaysConfirm: true,
@@ -248,7 +248,7 @@ export function GroupDetailContent({ groupId }: { groupId: string }) {
             Recusar
           </Button>
           <Button
-            className="min-h-11 flex-1 rounded-lg"
+            className="flex-1 rounded-lg"
             disabled={pendingGroupId === groupId}
             onClick={() => {
               void accept(groupId);
@@ -394,7 +394,7 @@ export function GroupDetailContent({ groupId }: { groupId: string }) {
                     <div className="flex items-center gap-2">
                       <Button
                         variant="outline"
-                        className="min-h-11 flex-1 gap-1.5"
+                        className="flex-1 gap-1.5"
                         onClick={() => { haptics.tap(); setShowInviteModal(true); }}
                         aria-label="Compartilhar link e QR code do grupo"
                       >
@@ -403,7 +403,7 @@ export function GroupDetailContent({ groupId }: { groupId: string }) {
                       </Button>
                       <Button
                         variant="outline"
-                        className="min-h-11 flex-1 gap-1.5"
+                        className="flex-1 gap-1.5"
                         onClick={() => { haptics.tap(); setShowInvitePanel(!showInvitePanel); }}
                         aria-label="Convidar por @handle"
                       >

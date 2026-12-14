@@ -1,6 +1,18 @@
 import { defineConfig, globalIgnores } from "eslint/config";
 import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
+import { dividimos } from "./eslint-rules/dividimos.mjs";
+
+const productTs = ["src/**/*.{ts,tsx}"];
+const tests = ["**/*.test.{ts,tsx}", "src/test/**"];
+const frameworkFiles = [
+  "src/app/**/{page,layout,loading,error,not-found,template,default,global-error,opengraph-image,twitter-image,icon,apple-icon,sitemap,robots,manifest}.{ts,tsx}",
+];
+const pullGestureOwners = [
+  "src/components/app-shell.tsx",
+  "src/components/shared/pull-reveal.tsx",
+  "src/hooks/use-pull-gesture.ts",
+];
 
 const RECORD_GUARD_MESSAGE =
   "Decode outside data with a zod schema from src/lib/wire.ts; inspect caught errors and library objects with instanceof.";
@@ -70,6 +82,199 @@ const eslintConfig = defineConfig([
     files: ["src/components/bill/receipt-scanner.tsx"],
     rules: {
       "@next/next/no-img-element": "off",
+    },
+  },
+  {
+    plugins: { dividimos },
+    linterOptions: {
+      noInlineConfig: true,
+      reportUnusedDisableDirectives: "error",
+    },
+    rules: {
+      "dividimos/no-eslint-disable": "error",
+      "react-hooks/exhaustive-deps": "error",
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              group: [
+                "@prisma/*",
+                "prisma",
+                "drizzle-orm",
+                "drizzle-orm/*",
+                "drizzle-kit",
+                "redis",
+                "ioredis",
+                "@redis/*",
+                "@upstash/redis",
+                "@upstash/qstash",
+                "bull",
+                "bullmq",
+                "amqplib",
+                "kafkajs",
+                "algoliasearch",
+                "meilisearch",
+                "typesense",
+                "@elastic/*",
+                "@opensearch-project/*",
+                "redux",
+                "@reduxjs/*",
+                "react-redux",
+                "recoil",
+                "jotai",
+                "jotai/*",
+                "protobufjs",
+                "google-protobuf",
+                "@bufbuild/*",
+                "@grpc/*",
+                "grpc",
+              ],
+              message:
+                "Banned by AGENTS.md, Current Stack Decision: no ORM, Redis, queue, worker, search service, second state library, or protobuf/gRPC. Use Supabase RPC, Zustand, or src/lib/sync/ instead.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ["**/*.{ts,tsx}"],
+    rules: {
+      "@typescript-eslint/consistent-type-imports": [
+        "error",
+        { prefer: "type-imports", disallowTypeAnnotations: false },
+      ],
+    },
+  },
+  {
+    files: productTs,
+    ignores: tests,
+    rules: {
+      "dividimos/no-direct-auth-flows": "error",
+      "dividimos/no-fuzzy-search": "error",
+      "dividimos/no-zoom-lock": "error",
+      "dividimos/no-container-class": "error",
+    },
+  },
+  {
+    files: ["src/lib/**/*.{ts,tsx}"],
+    ignores: [...tests, "src/lib/expense-money.ts"],
+    rules: {
+      "dividimos/no-fee-division": "error",
+    },
+  },
+  {
+    files: productTs,
+    ignores: [...tests, "src/lib/sync/auth.ts"],
+    rules: {
+      "dividimos/no-onauth-subscription": "error",
+    },
+  },
+  {
+    files: productTs,
+    ignores: [...tests, "src/hooks/use-app-viewport.ts"],
+    rules: {
+      "dividimos/no-visual-viewport": "error",
+    },
+  },
+  {
+    files: productTs,
+    ignores: [...tests, ...pullGestureOwners],
+    rules: {
+      "dividimos/no-pull-gesture": "error",
+    },
+  },
+  {
+    files: productTs,
+    ignores: [
+      ...tests,
+      "src/app/api/**",
+      "src/lib/push/**",
+      "src/lib/crypto.ts",
+    ],
+    rules: {
+      "dividimos/no-crypto-client": "error",
+    },
+  },
+  {
+    files: productTs,
+    ignores: [...tests, "src/proxy.ts"],
+    rules: {
+      "dividimos/proxy-owner": "error",
+    },
+  },
+  {
+    files: ["src/proxy.ts"],
+    rules: {
+      "dividimos/proxy-shape": "error",
+    },
+  },
+  {
+    files: ["src/**/index.{ts,tsx}"],
+    rules: {
+      "dividimos/no-barrel": "error",
+    },
+  },
+  {
+    files: [
+      "src/app/**/*.{ts,tsx}",
+      "src/components/**/*.{ts,tsx}",
+      "src/hooks/**/*.{ts,tsx}",
+      "src/stores/**/*.{ts,tsx}",
+    ],
+    ignores: [
+      ...tests,
+      "src/app/api/**",
+      // Start and finish Google and Apple sign-in on the browser client.
+      "src/app/auth/auth-panel.tsx",
+      "src/app/auth/popup/page.tsx",
+      // Server components that read the session or a public preview before rendering.
+      "src/app/auth/continue/page.tsx",
+      "src/app/auth/onboard/page.tsx",
+      "src/app/auth/unlock/page.tsx",
+      "src/app/join/*/page.tsx",
+      "src/app/u/*/page.tsx",
+    ],
+    rules: {
+      "dividimos/no-supabase-outside-sync": "error",
+    },
+  },
+  {
+    files: productTs,
+    ignores: tests,
+    rules: {
+      "no-restricted-globals": [
+        "error",
+        ...["confirm", "alert", "prompt"].map((name) => ({
+          name,
+          message: "Browser dialogs block the app and look foreign on mobile. Ask through useConfirmation from src/hooks/use-confirmation.tsx.",
+        })),
+      ],
+      "no-restricted-properties": [
+        "error",
+        ...["window", "globalThis", "self"].flatMap((object) =>
+          ["confirm", "alert", "prompt"].map((property) => ({
+            object,
+            property,
+            message: "Browser dialogs block the app and look foreign on mobile. Ask through useConfirmation from src/hooks/use-confirmation.tsx.",
+          })),
+        ),
+      ],
+    },
+  },
+  {
+    files: productTs,
+    ignores: [...tests, ...frameworkFiles],
+    rules: {
+      "dividimos/no-default-export": "error",
+    },
+  },
+  {
+    files: productTs,
+    ignores: [...tests, "**/*-test-support.ts"],
+    rules: {
+      "dividimos/no-non-null-assertion": "error",
     },
   },
 ]);

@@ -70,7 +70,7 @@ const QuickChargeModal = dynamic(
 );
 
 const quickActionClass =
-  "h-auto min-h-14 flex-col gap-1 rounded-[0.75rem] px-2 py-2 text-xs whitespace-nowrap md:min-h-10 md:flex-row md:justify-start md:gap-2 md:px-3 md:text-sm";
+  "h-auto min-h-14 flex-col gap-1 rounded-[0.75rem] px-2 py-2 text-xs whitespace-nowrap md:min-h-11 md:flex-row md:justify-start md:gap-2 md:px-3 md:text-sm";
 
 export function DashboardContent() {
   const me = useMe();
@@ -465,7 +465,7 @@ export function DashboardContent() {
             trailing={
               <Link
                 href="/app/bills"
-                className="-my-2 inline-flex min-h-11 items-center rounded-md px-2 text-sm font-semibold text-primary-text hover:underline focus-visible:ring-3 focus-visible:ring-ring"
+                className="-mt-3 -mb-1 inline-flex min-h-11 items-center rounded-md px-2 text-sm font-semibold text-primary-text hover:underline focus-visible:ring-3 focus-visible:ring-ring"
               >
                 Ver todas
               </Link>

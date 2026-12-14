@@ -2,7 +2,9 @@ import { z } from "zod/mini";
 import { decodeWire } from "../../src/lib/wire";
 import type { Finding } from "./tool-calls";
 import type { MissionEnd, MissionOutcome } from "./missions";
-import { dedupeViolations, keyFor, type LayoutViolation } from "../layout-checks";
+import { dedupeViolations, type LayoutViolation } from "../layout-checks";
+import type { MatrixEntry } from "../layout-matrix/findings";
+import { renderMatrixSection, renderMatrixShifts } from "../layout-matrix/report";
 
 export interface Usage {
   promptTokens: number;
@@ -39,7 +41,9 @@ export interface ExplorerRun {
   findings: Finding[];
   missions: MissionRecord[];
   missionsNotStarted: number;
-  layout: LayoutViolation[];
+  missionLayout: LayoutViolation[];
+  matrix: MatrixEntry[];
+  matrixShifts: MatrixEntry[];
   stop: BudgetStop | "time cap" | "missions finished" | "interrupted";
 }
 
@@ -57,15 +61,15 @@ const ProblemKeysSchema = z.object({
   layout: z.array(z.string()),
 }) satisfies z.ZodMiniType<ProblemKeys>;
 
-export function problemKeys(run: Pick<ExplorerRun, "findings" | "missions" | "layout">, violations: readonly string[]): ProblemKeys {
+export function problemKeys(run: Pick<ExplorerRun, "findings" | "missions" | "matrix">, violations: readonly string[]): ProblemKeys {
   return {
     model: run.findings.map((finding) => `${finding.severity}|${finding.title}`),
     invariant: [...violations],
-    layout: run.layout.map((finding) => keyFor(finding)),
+    layout: run.matrix.map((entry) => entry.key),
   };
 }
 
-export function renderKeysBlock(run: Pick<ExplorerRun, "findings" | "missions" | "layout">, violations: readonly string[]): string {
+export function renderKeysBlock(run: Pick<ExplorerRun, "findings" | "missions" | "matrix">, violations: readonly string[]): string {
   return `<!-- explorer-keys ${JSON.stringify(problemKeys(run, violations))} -->`;
 }
 
@@ -176,13 +180,20 @@ function renderMission(mission: MissionRecord, index: number): string[] {
   return lines;
 }
 
+function renderMissionLayout(layout: readonly LayoutViolation[]): string[] {
+  const findings = dedupeViolations(layout);
+  const lines = [`## Layout during missions (${findings.length})`, "", "Informational: these scans run between the model's steps, so they are not counted or compared run to run.", ""];
+  if (findings.length === 0) return [...lines, "None.", ""];
+  return [...lines, ...groupLayoutByRule(findings), "Screenshots of the first hit of each pair live next to this report in the artifact; the trace has every frame.", ""];
+}
+
 export function renderReport(run: ExplorerRun, violations: readonly string[]): string {
   const { findings, usage, missions } = run;
   const tally = outcomeTally(missions);
-  const layout = dedupeViolations(run.layout);
-  const problems = findings.length + violations.length + layout.length;
+  const problems = findings.length + violations.length + run.matrix.length;
   const lines = [
     `<!-- explorer-problems: ${problems} -->`,
+    renderKeysBlock(run, violations),
     "# Dividimos explorer",
     "",
     "Local run with made-up accounts and data. Every model finding needs human triage.",
@@ -204,18 +215,13 @@ export function renderReport(run: ExplorerRun, violations: readonly string[]): s
       "",
     );
   }
+  lines.push(...renderMatrixSection(run.matrix));
   lines.push(`## Missions (${missions.length})`, "");
   if (missions.length === 0) lines.push("None.", "");
   for (const [index, mission] of missions.entries()) lines.push(...renderMission(mission, index));
-  lines.push(`## Layout (${layout.length})`, "");
-  if (layout.length === 0) {
-    lines.push("None.", "");
-  } else {
-    lines.push(...groupLayoutByRule(layout));
-    lines.push("Screenshots of the first hit of each pair live next to this report in the artifact; the trace has every frame.", "");
-  }
   lines.push(`## Invariant violations (${violations.length})`, "");
   lines.push(violations.length === 0 ? "None." : fenced(violations.join("\n\n")));
-  lines.push("", renderKeysBlock(run, violations));
+  lines.push("", ...renderMissionLayout(run.missionLayout));
+  lines.push("", ...renderMatrixShifts(run.matrixShifts));
   return `${lines.join("\n")}\n`;
 }

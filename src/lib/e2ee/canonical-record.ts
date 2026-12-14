@@ -1,4 +1,4 @@
-import { z } from "zod/mini";
+import type { z } from "zod/mini";
 import { JsonObject, issuePath } from "@/lib/wire";
 import { E2eeError } from "./errors";
 

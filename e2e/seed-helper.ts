@@ -1,4 +1,4 @@
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { createClient, type AdminUserAttributes, type SupabaseClient } from "@supabase/supabase-js";
 import { SignJWT } from "jose";
 import { importAeadKey } from "../src/lib/e2ee/aead";
 import { fromPgBytea } from "../src/lib/e2ee/bytes";
@@ -77,6 +77,7 @@ export interface CreateUserOptions {
   pixKeyType?: "cpf" | "email" | "random";
   pixKey?: string;
   onboarded?: boolean;
+  id?: string;
 }
 
 export interface CreateDmGroupOptions {
@@ -96,14 +97,19 @@ export interface CreateExpenseOptions {
   payers?: ExpensePayerPayload[];
   items?: ExpenseItemPayload[];
   itemAssignments?: ExpenseItemAssignmentPayload[] | null;
+  id?: string;
 }
 
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
 
+function testIdFrom(uuid: string): string {
+  return uuid.replace(/-/g, "").slice(0, 12);
+}
+
 function generateTestId(): string {
-  return crypto.randomUUID().replace(/-/g, "").slice(0, 12);
+  return testIdFrom(crypto.randomUUID());
 }
 
 function unwrap<T, E>(result: ValidationResult<T, E>, context: string): T {
@@ -195,7 +201,7 @@ export class SeedHelper {
   // -----------------------------------------------------------------------
 
   async createUser(options: CreateUserOptions = {}): Promise<SeededUser> {
-    const testId = generateTestId();
+    const testId = options.id === undefined ? generateTestId() : testIdFrom(options.id);
     const handle = options.handle ?? `synth_${testId}`;
     const name = options.name ?? `Synth ${testId.slice(0, 8)}`;
     const pixKeyType = options.pixKeyType ?? "email";
@@ -203,12 +209,14 @@ export class SeedHelper {
 
     const email = `synth_${testId}@test.dividimos.local`;
 
+    const attributes: AdminUserAttributes & { id?: string } = {
+      id: options.id,
+      email,
+      email_confirm: true,
+      user_metadata: { full_name: name },
+    };
     const { data: authData, error: authError } =
-      await this.admin.auth.admin.createUser({
-        email,
-        email_confirm: true,
-        user_metadata: { full_name: name },
-      });
+      await this.admin.auth.admin.createUser(attributes);
 
     if (authError || !authData.user) {
       throw new Error(`SeedHelper.createUser: auth failed: ${authError?.message}`);
@@ -331,6 +339,17 @@ export class SeedHelper {
     userId: string,
   ): Promise<void> {
     return this.encrypted.inviteMember(creatorId, groupId, userId);
+  }
+
+  async resetKeyReadBudget(userId: string): Promise<void> {
+    const { error } = await this.admin
+      .from("rate_limit_counters")
+      .delete()
+      .eq("bucket", "account_keys.read")
+      .eq("subject", userId);
+    if (error) {
+      throw new Error(`SeedHelper.resetKeyReadBudget: ${error.message}`);
+    }
   }
 
   /**
@@ -503,7 +522,7 @@ export class SeedHelper {
       merchantName: options.merchantName ?? null,
       serviceFeeBasisPoints: serviceFeeBps,
     };
-    const clientId = crypto.randomUUID();
+    const clientId = options.id ?? crypto.randomUUID();
     const ack = await this.encrypted.createExpense(creatorId, {
       groupId, clientId, expenseId: clientId, header, payload, assignmentRoomId: null, receiptAccessKey: null,
     });
