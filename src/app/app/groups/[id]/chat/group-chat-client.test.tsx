@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { GroupChatClient } from "./group-chat-client";
+import { groupPaymentAttempts } from "./group-payment-attempts";
 import { LOCKED_GROUP_TITLE } from "@/components/keys/locked-group-notice";
 import { MONEY_READ_LABEL } from "@/components/shared/money-read-state";
 import { LedgerError } from "@/lib/sync/errors";
@@ -171,6 +172,7 @@ describe("GroupChatClient", () => {
   beforeEach(() => {
     useAppStore.getState().reset();
     useKeyStore.getState().reset();
+    groupPaymentAttempts.setState({ entries: {} });
     vi.clearAllMocks();
     Object.defineProperty(document, "visibilityState", {
       value: "visible",
@@ -242,6 +244,55 @@ describe("GroupChatClient", () => {
       expect(retry.operationId !== first.operationId).toBe(newOperation);
     },
   );
+
+  it("keeps an unknown payment across a remount and resends it unchanged", async () => {
+    seed(makeSnapshot({
+      balances: [
+        { kind: "user", participantId: me.id, netCents: -2500 },
+        { kind: "user", participantId: carol.id, netCents: 2500 },
+      ],
+    }));
+    mutations.recordSettlement
+      .mockRejectedValueOnce(new LedgerError("write_unconfirmed"))
+      .mockResolvedValueOnce({});
+    const mounted = render(<GroupChatClient groupId="group-1" />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Registrar pagamento" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Valor do pagamento" }), { target: { value: "12,00" } });
+    fireEvent.click(screen.getByTestId("group-payment-confirm"));
+    await screen.findByText(/Não sabemos se foi salvo/);
+    mounted.unmount();
+
+    render(<GroupChatClient groupId="group-1" />);
+    expect(screen.getByRole("textbox", { name: "Valor do pagamento" })).toHaveDisplayValue(/12,00/);
+    fireEvent.click(screen.getByTestId("group-payment-confirm"));
+    await waitFor(() => expect(mutations.recordSettlement).toHaveBeenCalledTimes(2));
+
+    const [[sent], [retry]] = mutations.recordSettlement.mock.calls;
+    expect(retry).toEqual(sent);
+  });
+
+  it("drops an unknown payment only after the user confirms discarding it", async () => {
+    seed(makeSnapshot({
+      balances: [
+        { kind: "user", participantId: me.id, netCents: -2500 },
+        { kind: "user", participantId: carol.id, netCents: 2500 },
+      ],
+    }));
+    mutations.recordSettlement.mockRejectedValueOnce(new LedgerError("write_unconfirmed"));
+    render(<GroupChatClient groupId="group-1" />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Registrar pagamento" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Valor do pagamento" }), { target: { value: "12,00" } });
+    fireEvent.click(screen.getByTestId("group-payment-confirm"));
+    await screen.findByText(/Não sabemos se foi salvo/);
+
+    fireEvent.click(screen.getByRole("button", { name: "Fechar diálogo" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Descartar" }));
+
+    await waitFor(() => expect(screen.queryByText(/Não sabemos se foi salvo/)).not.toBeInTheDocument());
+    expect(mutations.recordSettlement).toHaveBeenCalledTimes(1);
+  });
 
   it("hides balances, payment and financial events while the group is locked", () => {
     const dinner: GroupEvent = {

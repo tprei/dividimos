@@ -15,6 +15,7 @@ import {
   type GroupPaymentResult,
   type GroupPaymentStatus,
 } from "@/components/chat/group-register-payment-sheet";
+import { UNKNOWN_OUTCOME_MESSAGE } from "@/components/chat/pending-operation";
 import { ChatBalanceStrip, ChatStrip } from "@/components/chat/chat-balance-strip";
 import { GroupKeyringActions } from "@/components/keys/group-keyring-actions";
 import { LockedGroupNotice } from "@/components/keys/locked-group-notice";
@@ -25,8 +26,14 @@ import { haptics } from "@/hooks/use-haptics";
 import { debtRowsForGroup, departedCounterpartyLabel } from "@/lib/ledger/debt-rows";
 import { guestOf } from "@/lib/ledger/group-names";
 import { isGroupArchived } from "@/lib/group-lifecycle";
-import { LedgerError, ledgerErrorMessage } from "@/lib/sync/errors";
-import { markRead, recordSettlement, sendMessage } from "@/lib/sync/mutations";
+import { ledgerErrorMessage } from "@/lib/sync/errors";
+import {
+  clearSettledFrozenEntry,
+  discardFrozenEntry,
+  frozenAttemptScope,
+  useFrozenEntry,
+} from "@/lib/sync/frozen-attempts";
+import { markRead, sendMessage } from "@/lib/sync/mutations";
 import { subscribeChat } from "@/lib/sync/realtime";
 import { loadConversation, refreshGroup } from "@/lib/sync/refresh";
 import { ArchivedGroupBanner } from "@/components/shared/archived-group-banner";
@@ -34,12 +41,20 @@ import { selectGroup, selectMoneyRead } from "@/stores/app-selectors";
 import { useAppStore } from "@/stores/app-store";
 import { useKeyStore } from "@/stores/key-store";
 import type { UserProfile } from "@/types/ledger";
+import { confirmGroupPayment, groupPaymentAttempts, type GroupPaymentEntry } from "./group-payment-attempts";
 
 export interface GroupChatClientProps {
   groupId: string;
 }
 
 const NO_MONEY_ROWS: never[] = [];
+
+function paymentFeedback(entry: GroupPaymentEntry | undefined): { status: GroupPaymentStatus; errorMessage?: string } {
+  if (entry === undefined || entry.state === "saved") return { status: "idle" };
+  if (entry.state === "sending") return { status: "confirming" };
+  if (entry.state === "unknown") return { status: "error", errorMessage: UNKNOWN_OUTCOME_MESSAGE };
+  return { status: "error", errorMessage: entry.message };
+}
 
 export function GroupChatClient({ groupId }: GroupChatClientProps) {
   const router = useRouter();
@@ -104,9 +119,15 @@ export function GroupChatClient({ groupId }: GroupChatClientProps) {
       }));
   }, [accepted, debtRows, me?.id]);
   const [paymentOpen, setPaymentOpen] = useState(false);
-  const [paymentStatus, setPaymentStatus] = useState<GroupPaymentStatus>("idle");
-  const [paymentError, setPaymentError] = useState<string | undefined>(undefined);
-  const paymentKey = useRef(crypto.randomUUID());
+  const paymentScope = me ? frozenAttemptScope(me.id, groupId) : null;
+  const paymentEntry = useFrozenEntry(groupPaymentAttempts, paymentScope);
+  const paymentSaved = paymentEntry?.state === "saved";
+  useEffect(() => {
+    if (!paymentSaved) return;
+    haptics.success();
+    toast.success("Pagamento registrado");
+  }, [paymentSaved]);
+  useEffect(() => () => clearSettledFrozenEntry(groupPaymentAttempts, paymentScope), [paymentScope]);
 
   const readableThroughId = conversation?.reconcile.readableThroughMessageId ?? null;
   const historyStatus = conversation?.reconcile.status;
@@ -129,29 +150,9 @@ export function GroupChatClient({ groupId }: GroupChatClientProps) {
   const handleRegisterPayment = useCallback(
     async (result: GroupPaymentResult) => {
       if (!me) return;
-      setPaymentStatus("confirming");
-      setPaymentError(undefined);
-      try {
-        await recordSettlement({
-          operationId: paymentKey.current,
-          groupId,
-          from: { kind: "user", id: result.payerIsSelf ? me.id : result.counterpartyId },
-          toUserId: result.payerIsSelf ? result.counterpartyId : me.id,
-          amountCents: result.amountCents,
-          allowOverpay: result.allowOverpay,
-        });
-        paymentKey.current = crypto.randomUUID();
-        setPaymentOpen(false);
-        setPaymentStatus("idle");
-        haptics.success();
-        toast.success("Pagamento registrado");
-      } catch (error) {
-        if (error instanceof LedgerError && error.code === "fact_rejected") paymentKey.current = crypto.randomUUID();
-        setPaymentStatus("error");
-        setPaymentError(ledgerErrorMessage(error));
-      }
+      await confirmGroupPayment({ meId: me.id, groupId, result });
     },
-    [groupId, me, setPaymentStatus, setPaymentError, setPaymentOpen],
+    [groupId, me],
   );
 
   useEffect(() => {
@@ -201,6 +202,15 @@ export function GroupChatClient({ groupId }: GroupChatClientProps) {
   const handleRetryMoney = useCallback(() => {
     refreshGroup(groupId).catch((error: unknown) => toast.error(ledgerErrorMessage(error)));
   }, [groupId]);
+  const paymentUi = paymentFeedback(paymentEntry);
+  const paymentView =
+    paymentEntry?.state === "sending" || paymentEntry?.state === "unknown" ? paymentEntry.view : undefined;
+  const paymentSheetOpen =
+    !locked &&
+    moneyReady &&
+    paymentCounterparties.length > 0 &&
+    !paymentSaved &&
+    (paymentOpen || paymentEntry?.state === "unknown");
   if (!me || !snapshot) {
     return (
       <div className="flex h-full flex-col">
@@ -300,17 +310,19 @@ export function GroupChatClient({ groupId }: GroupChatClientProps) {
           onOpenPerson={(id) => router.push(`/app/people/${id}`)}
         />
       </div>
-      {!locked && moneyReady && paymentOpen && paymentCounterparties.length > 0 && (
+      {paymentSheetOpen && (
         <GroupRegisterPaymentSheet
           currentUser={me}
           counterparties={paymentCounterparties}
+          frozen={paymentView}
           onConfirm={handleRegisterPayment}
           onDismiss={() => {
-            if (paymentStatus !== "confirming") setPaymentOpen(false);
+            discardFrozenEntry(groupPaymentAttempts, paymentScope);
+            setPaymentOpen(false);
           }}
           onLeavePending={() => setPaymentOpen(false)}
-          status={paymentStatus}
-          errorMessage={paymentError}
+          status={paymentUi.status}
+          errorMessage={paymentUi.errorMessage}
         />
       )}
       <ChatInput
@@ -325,11 +337,9 @@ export function GroupChatClient({ groupId }: GroupChatClientProps) {
               title="Registrar pagamento"
               aria-haspopup="dialog"
               className="rounded-full text-success-text hover:text-success-text"
-              disabled={paymentStatus === "confirming"}
+              disabled={paymentEntry?.state === "sending"}
               onClick={() => {
-                if (paymentStatus === "confirming") return;
-                setPaymentStatus("idle");
-                setPaymentError(undefined);
+                clearSettledFrozenEntry(groupPaymentAttempts, paymentScope);
                 setPaymentOpen(true);
               }}
             >

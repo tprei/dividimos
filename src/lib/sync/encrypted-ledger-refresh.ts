@@ -22,6 +22,7 @@ import type {
 import { reconcileChat } from "./chat-reconcile";
 import { getAuthGeneration, getSupabase } from "./client";
 import { LedgerError } from "./errors";
+import { settleFrozenAttempts } from "./frozen-attempts";
 import { currentEpochKey, requestKeyringSync } from "./keyring";
 import { deleteGroupLedger, loadContents, loadGroupLedger, type CachedGroupLedger } from "./ledger-cache";
 import { loadLedgerConversation } from "./ledger-conversation-read";
@@ -190,6 +191,7 @@ function dropRefusedCreates(input: { groupId: string; shown: readonly ExpenseSum
 
 function publishReady(view: ReadyView, status: ReadyStatus): GroupSnapshot | undefined {
   const groupId = view.projection.snapshot.group.id;
+  settleFrozenAttempts(groupId, view.confirmed);
   const shown = useAppStore.getState().groups[groupId]?.recentExpenses ?? [];
   const marked: ReadyStatus = view.pending ? { ...status, pending: true } : status;
   const committed = useAppStore.getState().applyLedgerProjection({ ...view.projection, status: marked });

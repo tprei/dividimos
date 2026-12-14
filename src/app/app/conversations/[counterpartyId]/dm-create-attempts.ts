@@ -1,24 +1,18 @@
-import { create, type StoreApi, type UseBoundStore } from "zustand";
 import type { QuickSplitForm } from "@/components/chat/quick-split-sheet";
 import type { ChatExpenseResult } from "@/lib/chat-expense-parser";
-import { onAuthGenerationChange } from "@/lib/sync/client";
-import { attemptToSend, freshCreateAttempt, type CreateAttempt } from "@/lib/sync/create-attempt";
-import { isUnknownOutcome, LedgerError, ledgerErrorMessage } from "@/lib/sync/errors";
+import type { GroupLedgerState } from "@/lib/ledger/facts/fold";
+import { attemptToSend, freshCreateAttempt } from "@/lib/sync/create-attempt";
+import {
+  createFrozenStore,
+  sendFrozenAttempt,
+  setFrozenEntry,
+  type FrozenAttempt,
+  type FrozenEntry,
+  type FrozenStore,
+} from "@/lib/sync/frozen-attempts";
 import type { ExpenseHeader, ExpensePayload, MutationAck } from "@/types/ledger";
 
 export type DmExpenseSend = { groupId: string; header: ExpenseHeader; payload: ExpensePayload };
-
-export type DmAttempt = CreateAttempt<DmExpenseSend> & { sent: DmExpenseSend };
-
-export type DmAttemptEntry<V> =
-  | { state: "sending"; attempt: DmAttempt; view: V }
-  | { state: "unknown"; attempt: DmAttempt; view: V }
-  | { state: "saved" }
-  | { state: "refused"; message: string };
-
-type DmAttemptState<V> = { entries: Record<string, DmAttemptEntry<V> | undefined> };
-
-export type DmAttemptStore<V> = UseBoundStore<StoreApi<DmAttemptState<V>>>;
 
 export type DmBuild = { sent: DmExpenseSend } | { error: string } | { redirect: string };
 
@@ -30,40 +24,15 @@ export type DmAttemptOutcome =
 
 export type DmCreateStatus = "idle" | "confirming" | "unknown" | "confirmed" | "error";
 
-export function dmAttemptScope(authorId: string, groupId: string): string {
-  return `${authorId}:${groupId}`;
+function expenseLanded(ledger: GroupLedgerState, clientId: string): boolean {
+  return ledger.expenses.has(clientId);
 }
 
-function writeEntry<V>(store: DmAttemptStore<V>, scope: string, entry?: DmAttemptEntry<V>): void {
-  store.setState((state) => ({ entries: { ...state.entries, [scope]: entry } }));
-}
+export const chargeAttempts = createFrozenStore<DmExpenseSend, ChatExpenseResult>("dm-charge", expenseLanded);
+export const splitAttempts = createFrozenStore<DmExpenseSend, QuickSplitForm>("dm-split", expenseLanded);
+export const draftAttempts = createFrozenStore<DmExpenseSend, ChatExpenseResult>("dm-draft", expenseLanded);
 
-function createDmAttemptStore<V>(): DmAttemptStore<V> {
-  const store = create<DmAttemptState<V>>()(() => ({ entries: {} }));
-  onAuthGenerationChange(() => {
-    store.setState((state) => {
-      const entries = { ...state.entries };
-      for (const [scope, entry] of Object.entries(entries)) {
-        if (entry?.state === "sending") entries[scope] = { ...entry, state: "unknown" };
-      }
-      return { entries };
-    });
-  });
-  return store;
-}
-
-export const chargeAttempts = createDmAttemptStore<ChatExpenseResult>();
-export const splitAttempts = createDmAttemptStore<QuickSplitForm>();
-export const draftAttempts = createDmAttemptStore<ChatExpenseResult>();
-
-export function useDmAttempt<V>(
-  store: DmAttemptStore<V>,
-  scope: string | null,
-): DmAttemptEntry<V> | undefined {
-  return store((state) => (scope === null ? undefined : state.entries[scope]));
-}
-
-export function dmCreateStatus<V>(entry: DmAttemptEntry<V> | undefined): DmCreateStatus {
+export function dmCreateStatus<V>(entry: FrozenEntry<DmExpenseSend, V> | undefined): DmCreateStatus {
   if (entry === undefined) return "idle";
   if (entry.state === "sending") return "confirming";
   if (entry.state === "unknown") return "unknown";
@@ -72,20 +41,16 @@ export function dmCreateStatus<V>(entry: DmAttemptEntry<V> | undefined): DmCreat
 }
 
 export function dmPendingView<V>(
-  entry: DmAttemptEntry<V> | undefined,
+  entry: FrozenEntry<DmExpenseSend, V> | undefined,
 ): { view: V; status: "confirming" | "unknown" } | null {
   if (entry?.state === "sending") return { view: entry.view, status: "confirming" };
   if (entry?.state === "unknown") return { view: entry.view, status: "unknown" };
   return null;
 }
 
-export function clearSettledDmAttempt<V>(store: DmAttemptStore<V>, scope: string | null): void {
-  if (scope === null) return;
-  const state = store.getState().entries[scope]?.state;
-  if (state === "saved" || state === "refused") writeEntry(store, scope, undefined);
+function sameInput<V>(left: V, right: V): boolean {
+  return JSON.stringify(left) === JSON.stringify(right);
 }
-
-const DM_WRITE_DEADLINE_MS = 25_000;
 
 export async function confirmDmAttempt<V>({
   store,
@@ -94,7 +59,7 @@ export async function confirmDmAttempt<V>({
   build,
   send,
 }: {
-  store: DmAttemptStore<V>;
+  store: FrozenStore<DmExpenseSend, V>;
   scope: string;
   view: V;
   build: () => DmBuild;
@@ -103,49 +68,27 @@ export async function confirmDmAttempt<V>({
   const current = store.getState().entries[scope];
   if (current?.state === "sending") return { kind: "unresolved" };
 
-  let attempt: DmAttempt;
-  let pendingView: V;
-  if (current?.state === "unknown") {
+  let attempt: FrozenAttempt<DmExpenseSend>;
+  if (current?.state === "unknown" && sameInput(current.view, view)) {
     attempt = current.attempt;
-    pendingView = current.view;
   } else {
     const built = build();
     if ("redirect" in built) return { kind: "redirect", url: built.redirect };
     if ("error" in built) {
-      writeEntry(store, scope, { state: "refused", message: built.error });
+      setFrozenEntry(store, scope, { state: "refused", message: built.error });
       return { kind: "refused", message: built.error };
     }
     attempt = attemptToSend(freshCreateAttempt<DmExpenseSend>(), built.sent);
-    pendingView = view;
   }
 
-  const pending: DmAttemptEntry<V> = { state: "sending", attempt, view: pendingView };
-  writeEntry(store, scope, pending);
-  // Compare identity: every later write replaces the entry object.
-  const isCurrent = () => store.getState().entries[scope] === pending;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  // Unknown, not refused: a refusal would mint a new client id and duplicate a late landing.
-  const deadline = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new LedgerError("write_unconfirmed")), DM_WRITE_DEADLINE_MS);
+  const outcome = await sendFrozenAttempt({
+    store,
+    scope,
+    attempt,
+    view,
+    send: (frozen) => send({ ...frozen.sent, clientId: frozen.clientId }),
   });
-  try {
-    const ack = await Promise.race([
-      send({ ...attempt.sent, clientId: attempt.clientId }),
-      deadline,
-    ]);
-    if (!isCurrent()) return { kind: "unresolved" };
-    writeEntry(store, scope, { state: "saved" });
-    return { kind: "saved", expenseId: ack.expenseId ?? "" };
-  } catch (error) {
-    if (!isCurrent()) return { kind: "unresolved" };
-    if (isUnknownOutcome(error)) {
-      writeEntry(store, scope, { state: "unknown", attempt, view: pendingView });
-      return { kind: "unresolved" };
-    }
-    const message = ledgerErrorMessage(error);
-    writeEntry(store, scope, { state: "refused", message });
-    return { kind: "refused", message };
-  } finally {
-    clearTimeout(timer);
-  }
+  if (outcome.kind === "saved") return { kind: "saved", expenseId: outcome.ack.expenseId ?? "" };
+  if (outcome.kind === "refused") return { kind: "refused", message: outcome.message };
+  return { kind: "unresolved" };
 }

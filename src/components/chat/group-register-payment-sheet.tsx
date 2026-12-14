@@ -45,12 +45,14 @@ type GroupRegisterPaymentSheetProps = (
       currentUser: GroupPaymentPerson;
       counterparties: GroupPaymentCounterparty[];
       initialPayerIsSelf?: boolean;
+      frozen?: GroupPaymentResult;
     }
   | {
       guestReceipt: { id: string; name: string; amountCents: number; refused: boolean };
       currentUser?: never;
       counterparties?: never;
       initialPayerIsSelf?: never;
+      frozen?: never;
     }
 ) & {
   onConfirm: (result: GroupPaymentResult) => void;
@@ -126,6 +128,7 @@ export function GroupRegisterPaymentSheet({
   currentUser,
   counterparties = NO_COUNTERPARTIES,
   initialPayerIsSelf = true,
+  frozen,
   onConfirm,
   onDismiss,
   onLeavePending,
@@ -135,7 +138,7 @@ export function GroupRegisterPaymentSheet({
   const people = currentUser ? [currentUser, ...counterparties] : counterparties;
   const labels = displayNames(people, { style: "full", viewerId: currentUser?.id });
   const shortLabels = displayNames(people, { style: "short", viewerId: currentUser?.id });
-  const [amountCents, setAmountCents] = useState(0);
+  const [amountCents, setAmountCents] = useState(frozen?.amountCents ?? 0);
   const [amountValid, setAmountValid] = useState(true);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const guestDraft = Boolean(guestReceipt && !guestReceipt.refused && (amountCents > 0 || !amountValid));
@@ -145,15 +148,15 @@ export function GroupRegisterPaymentSheet({
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [guestDraft]);
-  const [selectedId, setSelectedId] = useState(() => largestBalanceId(counterparties));
+  const [selectedId, setSelectedId] = useState(() => frozen?.counterpartyId ?? largestBalanceId(counterparties));
   const [payerIsSelf, setPayerIsSelf] = useState(() =>
-    guestReceipt ? false : directionWithDebt(
+    frozen?.payerIsSelf ?? (guestReceipt ? false : directionWithDebt(
       counterparties.find((member) => member.id === selectedId) ?? null,
       initialPayerIsSelf,
-    ),
+    )),
   );
   // Debt-derived direction only applies until the user picks one themselves.
-  const [directionTouched, setDirectionTouched] = useState(false);
+  const [directionTouched, setDirectionTouched] = useState(frozen !== undefined);
 
   const counterparty = useMemo(
     () =>
@@ -163,7 +166,7 @@ export function GroupRegisterPaymentSheet({
     [counterparties, selectedId],
   );
 
-  const [allowOverpay, setAllowOverpay] = useState(false);
+  const [allowOverpay, setAllowOverpay] = useState(frozen?.allowOverpay ?? false);
 
   const { confirm, confirmation } = useConfirmation();
 

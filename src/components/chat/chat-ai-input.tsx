@@ -41,10 +41,21 @@ interface ChatAiInputProps {
   pendingDraft: { view: ChatExpenseResult; status: "confirming" | "unknown" } | null;
   disabled?: boolean;
   actions?: ReactNode;
+  onDiscardPending?: () => void;
 }
 
 export function ChatAiInput(props: ChatAiInputProps) {
-  const { groupId, members, onSend, onConfirmDraft, onEditDraft, pendingDraft, disabled = false, actions } = props;
+  const {
+    groupId,
+    members,
+    onSend,
+    onConfirmDraft,
+    onEditDraft,
+    pendingDraft,
+    disabled = false,
+    actions,
+    onDiscardPending,
+  } = props;
   const [mode, setMode] = useState<InputMode>("normal");
   const [text, setText] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
@@ -238,6 +249,7 @@ export function ChatAiInput(props: ChatAiInputProps) {
               onConfirm={handleConfirm}
               onDiscard={async () => {
                 if (!(await confirm(discardChoice("Descartar esta conta?")))) return;
+                onDiscardPending?.();
                 reset();
                 setMode("normal");
               }}

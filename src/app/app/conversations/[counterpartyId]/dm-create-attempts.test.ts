@@ -1,12 +1,17 @@
+// @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import type { QuickSplitForm } from "@/components/chat/quick-split-sheet";
-import { advanceAuthGeneration } from "@/lib/sync/client";
+import { emptyGroupLedgerState, type GroupLedgerState } from "@/lib/ledger/facts/fold";
 import { LedgerError, ledgerErrorMessage } from "@/lib/sync/errors";
+import {
+  clearFrozenAttempts,
+  clearSettledFrozenEntry,
+  frozenAttemptScope,
+  settleFrozenAttempts,
+} from "@/lib/sync/frozen-attempts";
 import type { MutationAck } from "@/types/ledger";
 import {
-  clearSettledDmAttempt,
   confirmDmAttempt,
-  dmAttemptScope,
   dmCreateStatus,
   dmPendingView,
   splitAttempts,
@@ -33,7 +38,7 @@ const form: QuickSplitForm = {
 
 const ack: MutationAck = { groupId: "dm-1", ledgerVersion: 1, eventId: 1, expenseId: "exp-1" };
 const saved: DmAttemptOutcome = { kind: "saved", expenseId: "exp-1" };
-const scope = dmAttemptScope("me-1", "dm-1");
+const scope = frozenAttemptScope("me-1", "dm-1");
 
 function failThenAck(error: Error): Mock<Send> {
   return vi.fn<Send>().mockRejectedValueOnce(error).mockResolvedValueOnce(ack);
@@ -45,9 +50,24 @@ function confirmSplit(send: Send, build: () => DmBuild = () => ({ sent }), view 
 
 const statusOf = () => dmCreateStatus(splitAttempts.getState().entries[scope]);
 
+function ledgerHolding(expenseId: string): GroupLedgerState {
+  const ledger = emptyGroupLedgerState("dm-1");
+  ledger.expenses.set(expenseId, {
+    creatorId: null, createdAt: null, v1AssignmentRoomId: null, lastVersionNo: 0,
+    versions: [], current: null, invalidLatest: false, unsupported: false,
+  });
+  return ledger;
+}
+
+// Fresh module instance: re-hydrates persisted stores like an app reload. A static import would reuse the live one.
+async function reloadDmAttempts() {
+  vi.resetModules();
+  return import("./dm-create-attempts");
+}
+
 describe("confirmDmAttempt", () => {
   beforeEach(() => {
-    splitAttempts.setState({ entries: {} });
+    clearFrozenAttempts();
   });
 
   it("saves the request and returns the expense id", async () => {
@@ -55,7 +75,7 @@ describe("confirmDmAttempt", () => {
     expect(statusOf()).toBe("confirmed");
   });
 
-  it("keeps an unknown outcome and retries it with the same request and view", async () => {
+  it("retries an unknown outcome with the same request and view", async () => {
     const send = failThenAck(new LedgerError("network"));
     const build = vi.fn((): DmBuild => ({ sent }));
 
@@ -65,9 +85,19 @@ describe("confirmDmAttempt", () => {
       status: "unknown",
     });
 
-    expect(await confirmSplit(send, build, { ...form, totalCents: 12000 })).toEqual(saved);
+    expect(await confirmSplit(send, build)).toEqual(saved);
     expect(build).toHaveBeenCalledTimes(1);
     expect(send.mock.calls[1]).toEqual(send.mock.calls[0]);
+  });
+
+  it("sends an edited amount after an unknown outcome as a new request with a new client id", async () => {
+    const send = failThenAck(new LedgerError("network"));
+    expect(await confirmSplit(send)).toEqual({ kind: "unresolved" });
+
+    const changed: DmExpenseSend = { ...sent, header: { ...sent.header, totalCents: 12000 } };
+    expect(await confirmSplit(send, () => ({ sent: changed }), { ...form, totalCents: 12000 })).toEqual(saved);
+    expect(send.mock.calls[1][0]).toEqual({ ...changed, clientId: expect.any(String) });
+    expect(send.mock.calls[1][0].clientId).not.toBe(send.mock.calls[0][0].clientId);
   });
 
   it("starts a refused request over with a new client id", async () => {
@@ -91,20 +121,54 @@ describe("confirmDmAttempt", () => {
     expect(send).toHaveBeenCalledTimes(1);
   });
 
-  it("marks in-flight work unknown on auth change and drops a late reply", async () => {
+  it("resends an unknown request with its client id after a reload", async () => {
+    const send = failThenAck(new LedgerError("network"));
+    expect(await confirmSplit(send)).toEqual({ kind: "unresolved" });
+
+    const reloaded = await reloadDmAttempts();
+    const retry = vi.fn<Send>().mockResolvedValueOnce(ack);
+    expect(
+      await reloaded.confirmDmAttempt({
+        store: reloaded.splitAttempts,
+        scope,
+        view: form,
+        build: () => ({ sent }),
+        send: retry,
+      }),
+    ).toEqual(saved);
+    expect(retry.mock.calls[0][0].clientId).toBe(send.mock.calls[0][0].clientId);
+  });
+
+  it("turns a request still in flight at reload into an unknown one", async () => {
+    void confirmSplit(vi.fn<Send>(() => Promise.withResolvers<MutationAck>().promise));
+
+    const reloaded = await reloadDmAttempts();
+    expect(dmCreateStatus(reloaded.splitAttempts.getState().entries[scope])).toBe("unknown");
+  });
+
+  it("resolves an unknown request as saved when the verified ledger already holds it", async () => {
+    const send = failThenAck(new LedgerError("network"));
+    expect(await confirmSplit(send)).toEqual({ kind: "unresolved" });
+
+    settleFrozenAttempts("dm-1", ledgerHolding(send.mock.calls[0][0].clientId));
+    expect(statusOf()).toBe("confirmed");
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it("clears the entry on sign-out and drops a late reply", async () => {
     const response = Promise.withResolvers<MutationAck>();
     const send = vi.fn<Send>().mockReturnValueOnce(response.promise).mockResolvedValueOnce(ack);
     const first = confirmSplit(send);
 
-    advanceAuthGeneration();
-    expect(statusOf()).toBe("unknown");
+    clearFrozenAttempts();
+    expect(splitAttempts.getState().entries[scope]).toBeUndefined();
 
     response.resolve(ack);
     expect(await first).toEqual({ kind: "unresolved" });
-    expect(statusOf()).toBe("unknown");
+    expect(splitAttempts.getState().entries[scope]).toBeUndefined();
 
     expect(await confirmSplit(send)).toEqual(saved);
-    expect(send.mock.calls[1][0].clientId).toBe(send.mock.calls[0][0].clientId);
+    expect(send.mock.calls[1][0].clientId).not.toBe(send.mock.calls[0][0].clientId);
   });
 
   it("keeps DM scopes separate", async () => {
@@ -114,7 +178,7 @@ describe("confirmDmAttempt", () => {
 
     const other = confirmDmAttempt({
       store: splitAttempts,
-      scope: dmAttemptScope("me-1", "dm-2"),
+      scope: frozenAttemptScope("me-1", "dm-2"),
       view: form,
       build: () => ({ sent }),
       send,
@@ -130,11 +194,11 @@ describe("confirmDmAttempt", () => {
     const send = failThenAck(new LedgerError("network"));
 
     await confirmSplit(send);
-    clearSettledDmAttempt(splitAttempts, scope);
+    clearSettledFrozenEntry(splitAttempts, scope);
     expect(statusOf()).toBe("unknown");
 
     await confirmSplit(send);
-    clearSettledDmAttempt(splitAttempts, scope);
+    clearSettledFrozenEntry(splitAttempts, scope);
     expect(statusOf()).toBe("idle");
   });
 

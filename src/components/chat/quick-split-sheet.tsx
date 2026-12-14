@@ -187,7 +187,7 @@ export function QuickSplitSheet({
 
   const handleClose = async () => {
     if (isDisabled) return;
-    if (dirty && !isUnknown && !(await confirm(discardChoice("Descartar esta conta?")))) return;
+    if (dirty && !(await confirm(discardChoice("Descartar esta conta?")))) return;
     onClose();
   };
 

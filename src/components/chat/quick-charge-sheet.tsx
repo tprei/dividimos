@@ -99,7 +99,7 @@ export function QuickChargeSheet({
   const { confirm, confirmation } = useConfirmation();
 
   const { showPending, guardedDismiss } = usePendingOperation(status, async () => {
-    const discard = status !== "unknown" && (amountCents > 0 || descriptionEdited);
+    const discard = status === "unknown" || amountCents > 0 || descriptionEdited;
     if (discard && !(await confirm(discardChoice("Descartar esta cobrança?")))) return;
     onDismiss();
   });

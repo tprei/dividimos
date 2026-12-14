@@ -43,6 +43,7 @@ import {
   getOrCreateDm,
 } from "@/lib/sync/mutations-group";
 import { reconcileChat } from "@/lib/sync/chat-reconcile";
+import { clearSettledFrozenEntry, discardFrozenEntry, frozenAttemptScope, useFrozenEntry } from "@/lib/sync/frozen-attempts";
 import { subscribeChat } from "@/lib/sync/realtime";
 import { SyncErrorState } from "@/components/shared/sync-error-state";
 import { loadConversation, refreshGroup } from "@/lib/sync/refresh";
@@ -65,14 +66,11 @@ import {
 import { ConversationInviteScreen } from "./conversation-invite-screen";
 import {
   chargeAttempts,
-  clearSettledDmAttempt,
   confirmDmAttempt,
-  dmAttemptScope,
   dmCreateStatus,
   dmPendingView,
   draftAttempts,
   splitAttempts,
-  useDmAttempt,
   type DmBuild,
 } from "./dm-create-attempts";
 interface ConversationPageClientProps {
@@ -254,10 +252,10 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
 
   const requestedKeyRef = useRef<string | null>(null);
   const groupId = dm?.group.id ?? null;
-  const dmScope = me && groupId ? dmAttemptScope(me.id, groupId) : null;
-  const chargeEntry = useDmAttempt(chargeAttempts, dmScope);
-  const splitEntry = useDmAttempt(splitAttempts, dmScope);
-  const draftEntry = useDmAttempt(draftAttempts, dmScope);
+  const dmScope = me && groupId ? frozenAttemptScope(me.id, groupId) : null;
+  const chargeEntry = useFrozenEntry(chargeAttempts, dmScope);
+  const splitEntry = useFrozenEntry(splitAttempts, dmScope);
+  const draftEntry = useFrozenEntry(draftAttempts, dmScope);
   const chargeStatus = dmCreateStatus(chargeEntry);
   const splitStatus = dmCreateStatus(splitEntry);
   const chargeError = chargeEntry?.state === "refused" ? chargeEntry.message : undefined;
@@ -366,7 +364,7 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
   useEffect(() => {
     if (!chargeSaved) return;
     const timer = window.setTimeout(() => {
-      clearSettledDmAttempt(chargeAttempts, dmScope);
+      clearSettledFrozenEntry(chargeAttempts, dmScope);
       setChargeSheetOpen(false);
     }, 1200);
     return () => window.clearTimeout(timer);
@@ -375,7 +373,7 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
   useEffect(() => {
     if (!splitSaved) return;
     const timer = window.setTimeout(() => {
-      clearSettledDmAttempt(splitAttempts, dmScope);
+      clearSettledFrozenEntry(splitAttempts, dmScope);
       setSplitSheetOpen(false);
     }, 1200);
     return () => window.clearTimeout(timer);
@@ -480,7 +478,7 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
       if (!groupId || !me || !counterparty) return;
       const outcome = await confirmDmAttempt({
         store: chargeAttempts,
-        scope: dmAttemptScope(me.id, groupId),
+        scope: frozenAttemptScope(me.id, groupId),
         view: result,
         build: () => buildChargeSend(groupId, result, me, counterparty),
         send: createExpense,
@@ -495,7 +493,7 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
       if (!groupId || !me || !counterparty) return;
       const outcome = await confirmDmAttempt({
         store: splitAttempts,
-        scope: dmAttemptScope(me.id, groupId),
+        scope: frozenAttemptScope(me.id, groupId),
         view: form,
         build: () => buildSplitSend(groupId, result, me, counterparty),
         send: createExpense,
@@ -523,7 +521,7 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
       if (!groupId || !me || !counterparty) return { error: "Conversa não disponível." };
       const outcome = await confirmDmAttempt({
         store: draftAttempts,
-        scope: dmAttemptScope(me.id, groupId),
+        scope: frozenAttemptScope(me.id, groupId),
         view: result,
         build: () => buildDraftSend(groupId, result, me, counterparty),
         send: createExpense,
@@ -743,7 +741,7 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
           {!isCounterpartyPending && !counterpartyDeparted && groupId && !declined && !locked && (
             <>
               <AnimatePresence>
-                {chargeSheetOpen && (
+                {(chargeSheetOpen || chargeStatus === "unknown") && (
                   <QuickChargeSheet
                     key={dmScope}
                     counterpartyName={counterparty.name}
@@ -752,7 +750,8 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
                     onConfirm={handleQuickChargeConfirm}
                     onEdit={handleEditDraft}
                     onDismiss={() => {
-                      if (chargeStatus !== "confirming") setChargeSheetOpen(false);
+                      discardFrozenEntry(chargeAttempts, dmScope);
+                      setChargeSheetOpen(false);
                     }}
                     onLeavePending={() => setChargeSheetOpen(false)}
                     status={chargeStatus}
@@ -762,10 +761,13 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
                   />
                 )}
               </AnimatePresence>
-              {splitSheetOpen && (
+              {(splitSheetOpen || splitStatus === "unknown") && (
                 <QuickSplitSheet
                   key={`split:${dmScope}`}
-                  onClose={() => setSplitSheetOpen(false)}
+                  onClose={() => {
+                    discardFrozenEntry(splitAttempts, dmScope);
+                    setSplitSheetOpen(false);
+                  }}
                   currentUserId={me.id}
                   currentUserHandle={me.handle}
                   counterparty={counterparty}
@@ -785,19 +787,20 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
                 onSend={handleSend}
                 onConfirmDraft={handleConfirmDraft}
                 onEditDraft={handleEditDraft}
+                onDiscardPending={() => discardFrozenEntry(draftAttempts, dmScope)}
                 pendingDraft={dmPendingView(draftEntry)}
                 actions={
                   <ConversationQuickActions
                     onCharge={(trigger) => {
                       if (sending) return;
-                      clearSettledDmAttempt(chargeAttempts, dmScope);
+                      clearSettledFrozenEntry(chargeAttempts, dmScope);
                       setSplitSheetOpen(false);
                       setChargeAnchor(trigger);
                       setChargeSheetOpen((prev) => !prev);
                     }}
                     onSplit={() => {
                       if (sending) return;
-                      clearSettledDmAttempt(splitAttempts, dmScope);
+                      clearSettledFrozenEntry(splitAttempts, dmScope);
                       setChargeSheetOpen(false);
                       setSplitSheetOpen((prev) => !prev);
                     }}

@@ -33,6 +33,7 @@ import { clearLinkAuthHandoff } from "@/lib/link-auth-handoff";
 import { clearDraftIntent } from "@/lib/draft-intent";
 import { ensureAccountKeys } from "./keys";
 import { LedgerError, logSyncFailure } from "./errors";
+import { clearFrozenAttempts } from "./frozen-attempts";
 
 function waitForAppStoreHydration(): Promise<void> {
   if (useAppStore.getState().hydrated) {
@@ -101,6 +102,7 @@ async function resetSignedOutSession(signedOutUserId: string | null): Promise<vo
     useKeyStore.getState().reset();
     useAppStore.getState().reset();
     useBillStore.getState().reset();
+    clearFrozenAttempts();
     stopAllAssignmentRoomRealtime();
     resetAssignmentRoomRuntime();
     clearAllAssignmentRoomCredentials();
@@ -205,6 +207,7 @@ export function attachAuthListener(
     clearPendingVendorChargeCancellations();
     archiveCurrentDraft(previousUserId);
     useBillStore.getState().reset();
+    clearFrozenAttempts();
     useKeyStore.getState().reset();
     restoreAccountDraft(nextUserId);
     // The archived payload was written to the persist key by hand; pull it into

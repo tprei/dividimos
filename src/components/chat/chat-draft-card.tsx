@@ -206,7 +206,7 @@ export function ChatDraftCard({
 
       {!isConfirmed && (
         <div className="mt-4 flex gap-2">
-          {onDiscard && <Button variant="ghost" size="sm" disabled={isLocked} onClick={onDiscard}>Descartar</Button>}
+          {onDiscard && <Button variant="ghost" size="sm" disabled={isDisabled} onClick={onDiscard}>Descartar</Button>}
           <Button
             variant="outline"
             size="sm"
