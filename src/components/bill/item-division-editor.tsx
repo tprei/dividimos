@@ -340,10 +340,10 @@ export function ItemDivisionEditor({
       <div className="flex items-center justify-between gap-2">
         <p className="text-sm font-semibold">Pessoas</p>
         <div className="flex items-center gap-1">
-          <Button variant="ghost" size="sm" className="min-h-11" onClick={handleSelectAll}>
+          <Button variant="ghost" size="sm" onClick={handleSelectAll}>
             Todos
           </Button>
-          <Button variant="ghost" size="sm" className="min-h-11" onClick={handleSelectNone}>
+          <Button variant="ghost" size="sm" onClick={handleSelectNone}>
             Nenhum
           </Button>
           {/* Closing is explicit and separate from autosave: saving a valid
@@ -351,7 +351,6 @@ export function ItemDivisionEditor({
           <Button
             variant="ghost"
             size="icon"
-            className="min-h-11 min-w-11"
             onClick={handleDone}
             aria-label={`Concluir divisão de ${itemName}`}
           >

@@ -96,7 +96,7 @@ export function InviteByHandlePanel({ groupId, members, onClose, onInvited }: In
             @
           </span>
           <Input
-            className="pl-7 text-base md:text-sm"
+            className="pl-7"
             aria-label="Handle da pessoa"
             placeholder="handle do usuario"
             value={handleInput}

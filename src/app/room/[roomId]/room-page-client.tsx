@@ -597,10 +597,10 @@ function RoomPageContent({ roomId }: RoomPageClientProps) {
         <section className="w-full max-w-md space-y-4 rounded-2xl border bg-card p-5 text-center">
           <h1 className="font-heading text-xl font-semibold">Convite inválido ou acesso expirado</h1>
           <p role="alert" className="text-sm text-muted-foreground">{pageError}</p>
-          <Button type="button" className="min-h-11 w-full" onClick={handleCreateBill}>
+          <Button type="button" className="w-full" onClick={handleCreateBill}>
             Criar outra sala
           </Button>
-          <Button type="button" variant="outline" className="min-h-11 w-full" onClick={() => router.back()}>
+          <Button type="button" variant="outline" className="w-full" onClick={() => router.back()}>
             Voltar
           </Button>
 
@@ -619,7 +619,7 @@ function RoomPageContent({ roomId }: RoomPageClientProps) {
             <p role="alert" className="rounded-xl border p-3 text-sm text-destructive-text">{completionError}</p>
             <Button
               type="button"
-              className="min-h-11 w-full"
+              className="w-full"
               disabled={completionPending}
               onClick={() => setCompletionAttempt((attempt) => attempt + 1)}
             >

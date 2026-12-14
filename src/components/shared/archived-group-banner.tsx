@@ -43,7 +43,7 @@ export function ArchivedGroupBanner({
       <span className="min-w-0 flex-1 text-sm font-medium">{copy.label}</span>
       <Button
         variant="ghost"
-        className="min-h-11 shrink-0"
+        className="shrink-0"
         disabled={unarchiving}
         onClick={() => void handleUnarchive()}
       >

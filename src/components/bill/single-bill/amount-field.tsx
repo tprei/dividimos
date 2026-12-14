@@ -22,7 +22,7 @@ export function AmountField({ valueCents, onChangeCents, onValidityChange, autoF
         onValidityChange={onValidityChange}
         autoFocus={autoFocus}
         aria-label="Valor total"
-        className="h-11 min-w-0 flex-1 rounded-none border-0 bg-transparent p-0 text-left text-4xl leading-11 font-bold tracking-tight focus-visible:ring-0 md:text-4xl"
+        className="h-11 min-w-0 flex-1 rounded-none border-0 bg-transparent p-0 text-left text-4xl leading-11 font-bold tracking-tight focus-visible:ring-0 fine-only:text-4xl"
       />
     </label>
   );

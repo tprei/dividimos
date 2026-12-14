@@ -69,7 +69,7 @@ export function QuantityStepper({
         inputMode={allowDecimal ? "decimal" : "numeric"}
         value={value}
         onChange={handleInputChange}
-        className="h-9 w-14 text-center [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+        className="w-14 text-center [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
       />
       <Button
         type="button"

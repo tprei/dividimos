@@ -81,14 +81,14 @@ export function DiscardDraftDialog({
           <Button
             autoFocus
             variant="outline"
-            className="w-full rounded-lg min-h-11"
+            className="w-full rounded-lg"
             onClick={onKeep}
           >
             {mode === "pending-discard" ? "Continuar tentando" : "Manter rascunho"}
           </Button>
           <Button
             variant="destructive"
-            className="w-full rounded-lg min-h-11"
+            className="w-full rounded-lg"
             onClick={onDiscard}
           >
             {mode === "pending-discard" ? "Descartar mesmo assim" : "Descartar rascunho"}

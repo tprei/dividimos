@@ -28,7 +28,7 @@ export function KeyringRotationNotice({ blocker, memberName, onRetry }: KeyringR
       <Button
         type="button"
         variant="link"
-        className="col-start-2 -ml-2 min-h-11 justify-self-start px-2 underline sm:col-start-3 sm:row-start-1 sm:ml-0"
+        className="col-start-2 -ml-2 justify-self-start px-2 underline sm:col-start-3 sm:row-start-1 sm:ml-0"
         onClick={onRetry}
       >
         Tentar de novo

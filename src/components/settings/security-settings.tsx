@@ -314,7 +314,7 @@ function BackupCard({
                 <Button
                   type="button"
                   variant="outline"
-                  className="min-h-11 shrink-0"
+                  className="shrink-0"
                   disabled={working}
                   aria-busy={removing}
                   aria-label={removing ? `Removendo ${title.toLowerCase()}` : `Remover ${title.toLowerCase()}`}
@@ -379,7 +379,7 @@ function DeviceRow({
         <Button
           type="button"
           variant="outline"
-          className="min-h-11 shrink-0"
+          className="shrink-0"
           disabled={disabled}
           aria-busy={disconnecting}
           aria-label={disconnecting ? `Desconectando ${device.label}` : `Desconectar ${device.label}`}

@@ -153,7 +153,7 @@ export function NewConversationButton({ inline = false, label }: { inline?: bool
               above the keyboard while results scroll underneath it. */}
           <div className="mt-2 shrink-0">
             <div className="relative">
-              <span aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-base text-muted-foreground md:text-sm">@</span>
+              <span aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-base text-muted-foreground fine-only:text-sm">@</span>
               <Input
                 autoFocus
                 placeholder="buscar por handle"

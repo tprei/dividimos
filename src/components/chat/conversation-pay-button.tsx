@@ -58,7 +58,7 @@ export function ConversationPayButton({
       <Button
         variant="outline"
         size="sm"
-        className="min-h-11 gap-1 rounded-md px-2 text-xs"
+        className="gap-1 rounded-md px-2 text-xs"
         aria-label={`${mode === "pay" ? "Pagar" : "Cobrar"} ${formatBRL(absAmount)}`}
         onClick={() => setPayMode(netCents < 0 ? "pay" : "collect")}
       >

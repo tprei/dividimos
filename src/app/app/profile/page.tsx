@@ -226,7 +226,7 @@ function AuthenticatedProfilePage({
             {!editingProfile && (
               <button
                 onClick={startEditProfile}
-                className="-m-2 flex size-11 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:text-foreground"
+                className="-mx-2 -my-1 flex size-11 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:text-foreground"
                 aria-label="Editar perfil"
               >
                 <Pencil className="h-4 w-4" />
@@ -356,7 +356,7 @@ function AuthenticatedProfilePage({
           <div className="px-4 pb-3">
             <Button
               variant="outline"
-              className="min-h-11 w-full"
+              className="w-full"
               disabled={!pixCard.enabled}
               onClick={() => setPixOpen(true)}
             >

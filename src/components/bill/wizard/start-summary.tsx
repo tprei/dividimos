@@ -41,7 +41,7 @@ export function StartSummary({
           value={title}
           onChange={(event) => onTitleChange(event.target.value)}
           enterKeyHint="done"
-          className="min-w-0 flex-1 rounded-lg border-transparent bg-transparent px-2 text-base font-bold focus-visible:border-ring md:text-base"
+          className="min-w-0 flex-1 rounded-lg border-transparent bg-transparent px-2 font-bold focus-visible:border-ring fine-only:text-base"
         />
         <Pencil className="mr-2 size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
       </div>
