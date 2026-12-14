@@ -383,7 +383,7 @@ export function GroupSettlementView({
               {!reducedMotion && (
                 <Button
                   variant="ghost"
-                  size="icon-sm"
+                  size="icon"
                   aria-label="Repetir animação"
                   onClick={() => {
                     haptics.tap();

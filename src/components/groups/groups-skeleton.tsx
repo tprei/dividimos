@@ -4,7 +4,7 @@ import { Skeleton } from "@/components/shared/skeleton";
 export function GroupsSkeleton() {
   return (
     <div>
-      <ScreenHeader title="Grupos" action={<Skeleton className="size-10 rounded-full" />} />
+      <ScreenHeader title="Grupos" action={<Skeleton className="size-11 rounded-full" />} />
       <div role="status" aria-label="Carregando" className="mx-auto max-w-lg space-y-6 px-4 pb-6 md:max-w-2xl">
         <div className="divide-y divide-border overflow-hidden rounded-2xl border bg-card">
           {[1, 2, 3].map((row) => (

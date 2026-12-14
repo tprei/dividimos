@@ -73,7 +73,7 @@ function InlineError({ onRetry }: { onRetry?: () => void }) {
       <Button
         variant="outline"
         size="sm"
-        className="min-h-11 gap-1 rounded-md px-2 text-xs"
+        className="gap-1 rounded-md px-2 text-xs"
         onClick={() => retry(onRetry)}
       >
         <RefreshCw aria-hidden="true" className="size-3.5" />
@@ -135,7 +135,7 @@ function CardError({ onRetry }: { onRetry?: () => void }) {
         {MONEY_READ_LABEL.error}
       </h3>
       {onRetry && (
-        <Button variant="outline" className="mt-4 min-h-11 gap-2" onClick={() => retry(onRetry)}>
+        <Button variant="outline" className="mt-4 gap-2" onClick={() => retry(onRetry)}>
           <RefreshCw aria-hidden="true" />
           Tentar de novo
         </Button>
