@@ -22,14 +22,14 @@ Use this as the default architecture:
 - Mobile: Capacitor 8 (Android and iOS). The iOS project lives in `ios/App`, uses CocoaPods, and builds with the shared `Dividimos` scheme.
 - Deploy: Vercel (frontend), Supabase (database).
 
-Do not introduce a separate backend service, an ORM (Prisma, Drizzle), Redis, a message queue, a background worker, a dedicated search service, a different state library (Redux, Recoil, Jotai), or protobuf/gRPC unless the user explicitly asks or the product requirement makes it unavoidable.
+Do not introduce a separate backend service, an ORM (Prisma, Drizzle), Redis, a message queue, a background worker, a dedicated search service, a different state library (Redux, Recoil, Jotai), or protobuf/gRPC unless the user explicitly asks or the product requirement makes it unavoidable (imports enforced by lint).
 
 ## Product Constraints
 
 - The app is PT-BR first. Keep user-facing copy informal, Brazilian, and useful.
-- Authentication is Google on every platform plus Sign in with Apple in the iOS app (App Store guideline 4.8). Do not remove Apple from iOS, and do not add phone, password, or 2FA flows. Linking Apple and Google on one account goes through `linkIdentity` from the signed-in session; never merge accounts by name or email.
+- Authentication is Google on every platform plus Sign in with Apple in the iOS app (App Store guideline 4.8). Do not remove Apple from iOS, and do not add phone, password, or 2FA flows (password, OTP, and MFA calls enforced by lint). Linking Apple and Google on one account goes through `linkIdentity` from the signed-in session; never merge accounts by name or email.
 - Money is integer centavos in the store and types. In the database it exists only inside `*_ct` ciphertext columns, which the server never reads. Never floating point for arithmetic.
-- Users are discovered by exact `@handle` only. No search, no listing, no enumeration.
+- Users are discovered by exact `@handle` only. No search, no listing, no enumeration (fuzzy filters enforced by lint).
 - Pix keys never reach the server in the clear. The owner's device seals the key into the vault (`users.pix_ct`) and shares epoch-bound group copies (`group_member_pix`) under the group keyring; the EMV QR Code is built on the device. The server stores ciphertext only.
 
 ## Reviewability Rules
@@ -47,7 +47,7 @@ AI code must be easy for a human to audit.
 - Do not hide business rules in UI components, hooks, middleware, or database triggers.
 - Do not mix unrelated refactors into feature work.
 - All hooks must run before any early returns (React rules of hooks).
-- **Never use `eslint-disable`, `eslint-disable-next-line`, or `eslint-disable-line` comments.** Fix the underlying code instead. For `exhaustive-deps`, use `useCallback`/`useRef` to stabilize references. For `no-explicit-any`, add proper types. If a lint rule is genuinely wrong for the project, change the ESLint config.
+- **Never use `eslint-disable`, `eslint-disable-next-line`, or `eslint-disable-line` comments** (enforced by lint). Fix the underlying code instead. For `exhaustive-deps`, use `useCallback`/`useRef` to stabilize references. For `no-explicit-any`, add proper types. If a lint rule is genuinely wrong for the project, change the ESLint config.
 - Gate dev-only code behind `process.env.NODE_ENV === "production"` checks.
 - Before writing or reviewing SQL migrations, follow `agent-guidance/WRITING_MIGRATIONS.md`.
 - Follow the writing guides in `agent-guidance/writing/WRITING_TYPESCRIPT.md` and `agent-guidance/writing/STACKED_DIFFS.md`.
@@ -83,24 +83,25 @@ Do not create generic `manager`, `processor`, `util`, or `service` packages when
 - Keep business logic out of JSX. Move reusable presentation into components; keep screens as orchestration.
 - All hooks must run before any early returns.
 - Zustand is the client state library. Consolidate data fetching at the load boundary; components receive data as props or read from the store.
-- Screens never call Supabase. All network lives in `src/lib/sync/` (`client`, `bootstrap`, `refresh`, `realtime`, `auth`, `mutations`, `mutations-group`); components read the Zustand store or receive data as props.
+- Screens never call Supabase. All network lives in `src/lib/sync/` (`client`, `bootstrap`, `refresh`, `realtime`, `auth`, `mutations`, `mutations-group`); components read the Zustand store or receive data as props (enforced by lint in `src/app`, `src/components`, `src/hooks`, and `src/stores`; `eslint.config.mjs` lists the sign-in and server pages that may).
+- Ask for confirmation through `useConfirmation`; never `window.confirm`, `alert`, or `prompt` (enforced by lint).
 - Use design-system tokens and shadcn/ui primitives. Do not scatter raw colors, spacing, or typography.
 - Range inputs use global CSS styling in `globals.css`, not inline classes.
 - Use the circular `UserAvatar` component for all user display. Never render square initial badges.
-- Keep the Supabase proxy in `src/proxy.ts` as `export async function proxy()`.
-- The Pix vault owns display derivation: `Me` and UI `User` carry no key or hint; mask and validate on the device (`src/lib/pix.ts`). Never import `src/lib/crypto.ts` (server-only Apple/push secrets) from a client component.
+- Keep the Supabase proxy in `src/proxy.ts` as `export async function proxy()` (enforced by lint).
+- The Pix vault owns display derivation: `Me` and UI `User` carry no key or hint; mask and validate on the device (`src/lib/pix.ts`). Never import `src/lib/crypto.ts` (server-only Apple/push secrets) from a client component (enforced by lint).
 - Keep user-facing copy in PT-BR.
 - Do not add animation, state, or UI libraries without a clear reason. Framer Motion is already present.
 
 ### Mobile surfaces
 
 - One overlay decision rule: an anchored popover (`src/components/ui/popover.tsx`) for short contextual actions and notification previews; a bounded dialog for substantial input or QR content; a drawer only for a genuinely long secondary workflow whose keyboard behavior you have demonstrated.
-- `useAppViewport` in `src/hooks/use-app-viewport.ts` is the only owner of visual-viewport geometry. Read `--app-viewport-height`, `--app-viewport-top`, and `--app-viewport-width` instead of measuring again, and never subtract the keyboard height a second time.
-- Editable text is at least 16px on mobile (`text-base md:text-sm`), because anything smaller makes iOS Safari zoom on focus. Never prevent pinch zoom or set `maximumScale` to stop it.
-- Touch targets are at least 44px.
+- `useAppViewport` in `src/hooks/use-app-viewport.ts` is the only owner of visual-viewport geometry (enforced by lint). Read `--app-viewport-height`, `--app-viewport-top`, and `--app-viewport-width` instead of measuring again, and never subtract the keyboard height a second time.
+- Editable text is at least 16px on any device with touch input (`text-base fine-only:text-sm`), because anything smaller makes iOS Safari zoom on focus. `fine-only` (in `globals.css`) matches only when no pointer is coarse: a landscape phone is wider than `md`, and an iPad with a trackpad or a touchscreen laptop reports a fine primary pointer but still zooms on a finger tap. A caller that sets its own size repeats it under `fine-only:` (`text-4xl fine-only:text-4xl`). Never prevent pinch zoom or set `maximumScale` to stop it (enforced by lint).
+- Touch targets are at least 44px, measured on the control's own box: no invisible pseudo-element hit areas. Small visuals sit inside a 44px box (`PillButton` for one-tap pills, the `icon` button size); in a dense row, take the extra height from the row's own padding with negative margins instead of growing the row. A native checkbox or radio keeps its control and gets a clickable `<label>` row of at least 44px.
 - Wizard footers sit in normal flow after the content, not fixed over it.
 - Pull-to-refresh is allowlisted to the top-level list routes in `app-shell.tsx`. Detail screens, wizards, settings, and anything with a slider never refresh from a gesture.
-- `usePullGesture` in `src/hooks/use-pull-gesture.ts` is the only pull-down recognizer. Besides the shell's refresh, the group screen uses it to open and close the group profile in place, and the DM screen uses it to open and close the other person's profile in place (both `?view=info`, via `useInfoView`); those pulls never refresh.
+- `usePullGesture` in `src/hooks/use-pull-gesture.ts` is the only pull-down recognizer (enforced by lint). Besides the shell's refresh, the group screen uses it to open and close the group profile in place, and the DM screen uses it to open and close the other person's profile in place (both `?view=info`, via `useInfoView`); those pulls never refresh.
 - Honour `prefers-reduced-motion`: movement is removed, not merely shortened.
 
 ## Backend / Data Rules
@@ -113,14 +114,14 @@ Do not create generic `manager`, `processor`, `util`, or `service` packages when
 - The client is local-first: screens read the Zustand store (`src/stores/app-store.ts`, persisted to IndexedDB via `src/lib/idb-storage.ts`) and never query Supabase. All network lives in `src/lib/sync/`. Mutations patch the store optimistically, roll back per entry on failure, and reconcile with `refreshGroup`.
 - Realtime is broadcast-only: RPCs `realtime.send` to private `group:<id>` / `chat:<id>` topics authorized by a policy on `realtime.messages`. No tables in the publication.
 - Migrations are the database source of truth. Add a new timestamped file under `supabase/migrations/`, write complete definitions, and replay the committed history with `supabase db reset --local`. Never edit, rename, or delete a migration that has landed on `main` or was applied to a shared database. The reset manifest and epoch verifier authorize the reviewed initial sequence replacement; CI checks fresh replay, trusted-epoch equality, generated types, integration behavior, and database security invariants.
-- The per-expense cap is `MAX_EXPENSE_CENTS = 99_999_999` cents (`src/lib/expense-money.ts` is the sole owner of this cap and the fee formula). Service fee is integer basis points, computed as nonnegative half-up rounding of `subtotal * basisPoints / 10_000`, enforced on the device before the version is sealed — the server never re-derives money. Item/share/payer/fee equality is exact — never a tolerance or a second rounding convention.
+- The per-expense cap is `MAX_EXPENSE_CENTS = 99_999_999` cents (`src/lib/expense-money.ts` is the sole owner of this cap and the fee formula; dividing by 10_000 elsewhere in `src/lib` is a lint error). Service fee is integer basis points, computed as nonnegative half-up rounding of `subtotal * basisPoints / 10_000`, enforced on the device before the version is sealed — the server never re-derives money. Item/share/payer/fee equality is exact — never a tolerance or a second rounding convention.
 - Migration changes with semantic logic must be covered by integration tests (see Tests).
 
 The remote Supabase instance has meaningful network latency (~1-5s per round trip from Brazil). Every unnecessary query is felt by the user. These rules are non-negotiable.
 
 **Parallel over sequential.** When multiple Supabase queries don't depend on each other's results, run them with `Promise.all`. Never chain `await` calls to independent tables. This applies in both client components and API routes.
 
-**Route auth events through `src/lib/sync/auth.ts`.** Its `attachAuthListener` reacts only to `SIGNED_IN` (reset + re-bootstrap when the user id actually changed) and `SIGNED_OUT` (reset). It ignores `TOKEN_REFRESHED` and `INITIAL_SESSION` — these fire frequently and don't change the signed-in user. Do not add new `onAuthStateChange` subscribers in components.
+**Route auth events through `src/lib/sync/auth.ts`.** Its `attachAuthListener` reacts only to `SIGNED_IN` (reset + re-bootstrap when the user id actually changed) and `SIGNED_OUT` (reset). It ignores `TOKEN_REFRESHED` and `INITIAL_SESSION` — these fire frequently and don't change the signed-in user. Do not add new `onAuthStateChange` subscribers in components (enforced by lint).
 
 **Realtime handlers must patch, not reload.** Chat broadcasts merge the message into the store directly. A `ledger` broadcast only schedules one `refreshGroup` for that group — never issue per-event query bursts, and never call multiple full refreshes from a single event.
 
@@ -156,6 +157,7 @@ Tests should verify behavior, not implementation details. Prefer a few clear tes
 
 - **Migration changes with semantic logic must be covered by integration tests.** Any new or changed RPC, realtime topic, trigger, or constraint in `supabase/migrations/` needs behavior coverage in `*.integration.test.ts` — happy path, denial for non-members, and the edge cases the SQL specifically guards. Fresh replay and security checks do not replace behavior tests.
 - **Run heavy checks through `off`.** `offload.toml` declares `check` (tsc, lint and unit tests, run concurrently), `test` (unit tests), `build`, and `soak`. Run `off run <task>` instead of `npx tsc`, `npm run lint`, `npm test`, `npm run build`, or `npm run test:soak` locally; it runs them on a Sprite worker and returns their exit code. If `off` isn't installed, run the commands locally.
+- **New user-facing features need a feature-map entry.** Add the feature to `e2e/feature-map.ts` with how users reach it and at least one proof: a test or acceptance scenario that exercises it. `e2e/feature-map.test.ts` fails when a page is unmapped or a proof names a test that does not exist. See "Feature Map" in `TESTING.md`.
 
 ## Pull Requests
 

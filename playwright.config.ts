@@ -17,6 +17,26 @@ const explorer: Project = {
   },
 };
 
+const layoutMatrix: Project = {
+  name: "layout-matrix",
+  testDir: "./e2e/layout-matrix",
+  testMatch: /matrix\.spec\.ts$/,
+  retries: 0,
+  timeout: 15 * 60_000,
+  use: {
+    actionTimeout: 15_000,
+    navigationTimeout: 30_000,
+    locale: "pt-BR",
+    timezoneId: "America/Sao_Paulo",
+    permissions: ["clipboard-read", "clipboard-write"],
+    reducedMotion: "reduce",
+    serviceWorkers: "block",
+    trace: "off",
+    video: "off",
+    screenshot: "off",
+  },
+};
+
 /**
  * Playwright E2E configuration for Dividimos user story validation.
  *
@@ -26,6 +46,7 @@ const explorer: Project = {
  */
 export default defineConfig({
   testDir: "./e2e",
+  globalSetup: process.env.LAYOUT_MATRIX === "1" ? "./e2e/layout-matrix/global-setup.ts" : undefined,
   fullyParallel: false, // Run tests sequentially to avoid DB conflicts
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
@@ -79,6 +100,7 @@ export default defineConfig({
       retries: 0,
     },
     ...(process.env.EXPLORER === "1" ? [explorer] : []),
+    ...(process.env.LAYOUT_MATRIX === "1" ? [layoutMatrix] : []),
   ],
   // Run local dev server before tests
   webServer: process.env.CI

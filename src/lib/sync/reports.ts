@@ -1,8 +1,10 @@
 import { isReportUuid, parseBoundReportInput, type BoundReportInput, type ReportResult } from "@/lib/reports";
 import { codeFromMessage, LedgerError } from "@/lib/sync/errors";
+import { networkFailure, pageLeavesSoFar } from "@/lib/sync/request-lifecycle";
 
 export async function reportContent(input: BoundReportInput): Promise<ReportResult> {
   const payload = parseBoundReportInput(input);
+  const requestedAt = pageLeavesSoFar();
   let response: Response;
   try {
     response = await fetch("/api/reports", {
@@ -11,7 +13,7 @@ export async function reportContent(input: BoundReportInput): Promise<ReportResu
       body: JSON.stringify(payload),
     });
   } catch (cause) {
-    throw new LedgerError("network", { cause });
+    throw networkFailure(cause, requestedAt);
   }
   let body: unknown;
   try {

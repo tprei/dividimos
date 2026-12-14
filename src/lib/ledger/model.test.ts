@@ -273,8 +273,14 @@ describe("ledger model invariants", () => {
         const deleted = facts.map((fact) =>
           fact === target ? { ...target, status: "deleted" as const, versionNo: target.versionNo + 1 } : fact,
         );
-        const restored = deleted.map((fact) =>
-          fact.kind === "expense" && fact.expenseId === target.expenseId
+        const withoutTarget = facts.filter((fact) => fact !== target);
+
+        expect(projectBalances(deleted)).toEqual(projectBalances(withoutTarget));
+        expect(projectPairwiseEdges(deleted)).toEqual(projectPairwiseEdges(withoutTarget));
+
+        const targetIndex = facts.indexOf(target);
+        const restored = deleted.map((fact, index) =>
+          index === targetIndex && fact.kind === "expense"
             ? { ...fact, status: "active" as const, versionNo: fact.versionNo + 1 }
             : fact,
         );

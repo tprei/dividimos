@@ -1,6 +1,6 @@
 import { useAppStore, type ResourceReadState } from "@/stores/app-store";
 import { getAuthGeneration } from "./client";
-import { LedgerError } from "./errors";
+import { LedgerError, isAbandonedRequest } from "./errors";
 
 export interface ReadAttempt {
   generation: number;
@@ -71,6 +71,7 @@ export async function trackedRead<T>(
     value = await read();
   } catch (error) {
     if (!isCurrentRead(key, attempt)) return null;
+    if (isAbandonedRequest(error)) throw error;
     setReadState(key, {
       status: "error",
       code: error instanceof LedgerError ? error.code : "unknown",
