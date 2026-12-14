@@ -25,7 +25,7 @@ import type {
   RevokedLedgerClaim,
   WireIssue,
 } from "@/types/ledger";
-import { fail, ok, type Path } from "@/lib/wire";
+import { decodeWire, fail, ok, type Path } from "@/lib/wire";
 import {
   arrayOf,
   bool,
@@ -42,6 +42,7 @@ import {
   pgBytea,
   str,
 } from "./decode-expense";
+import { MutationAckSchema } from "./decode-mutation-ack";
 import { decodeSealedRoomSummary } from "./decode-sealed-room";
 import { decodeInviteProfileWire } from "./decode-group-profile";
 import type { AssignmentRoomAccess } from "@/types/assignment-room";
@@ -335,69 +336,11 @@ export function decodeLedgerEvents(raw: unknown, path: Path = []): ValidationRes
   return arrayOf(raw, path, decodeLedgerEvent);
 }
 
-const MUTATION_ACK_REQUIRED_KEYS = ["groupId", "ledgerVersion", "eventId"] as const;
-const MUTATION_ACK_ALL_KEYS = [
-  "groupId",
-  "ledgerVersion",
-  "eventId",
-  "expenseId",
-  "versionNo",
-  "settlementId",
-  "created",
-] as const;
-
 export function decodeMutationAck(
   raw: unknown,
   path: Path = [],
 ): ValidationResult<MutationAck, WireIssue> {
-  if (!isRecord(raw)) return fail(path);
-  for (let i = 0; i < MUTATION_ACK_REQUIRED_KEYS.length; i++) {
-    if (!(MUTATION_ACK_REQUIRED_KEYS[i] in raw)) {
-      return fail([...path, MUTATION_ACK_REQUIRED_KEYS[i]]);
-    }
-  }
-  const keys = Object.keys(raw);
-  for (let i = 0; i < keys.length; i++) {
-    if (!MUTATION_ACK_ALL_KEYS.includes(keys[i] as (typeof MUTATION_ACK_ALL_KEYS)[number])) {
-      return fail([...path, keys[i]]);
-    }
-  }
-
-  const gid = id(raw.groupId, [...path, "groupId"]);
-  if (!gid.ok) return gid;
-  const lv = int(raw.ledgerVersion, [...path, "ledgerVersion"]);
-  if (!lv.ok) return lv;
-  const eid = nullableInt(raw.eventId, [...path, "eventId"]);
-  if (!eid.ok) return eid;
-
-  const result: MutationAck = {
-    groupId: gid.value,
-    ledgerVersion: lv.value,
-    eventId: eid.value,
-  };
-
-  if ("expenseId" in raw && raw.expenseId !== undefined) {
-    const expId = id(raw.expenseId, [...path, "expenseId"]);
-    if (!expId.ok) return expId;
-    result.expenseId = expId.value;
-  }
-  if ("versionNo" in raw && raw.versionNo !== undefined) {
-    const vn = int(raw.versionNo, [...path, "versionNo"]);
-    if (!vn.ok) return vn;
-    result.versionNo = vn.value;
-  }
-  if ("settlementId" in raw && raw.settlementId !== undefined) {
-    const sid = id(raw.settlementId, [...path, "settlementId"]);
-    if (!sid.ok) return sid;
-    result.settlementId = sid.value;
-  }
-  if ("created" in raw && raw.created !== undefined) {
-    const cr = bool(raw.created, [...path, "created"]);
-    if (!cr.ok) return cr;
-    result.created = cr.value;
-  }
-
-  return ok(result);
+  return decodeWire(MutationAckSchema, raw, path);
 }
 
 const INVITE_LINK_KEYS = ["groupId", "token", "expiresAt", "maxUses"] as const;
