@@ -1,3 +1,4 @@
+import { z } from "zod/mini";
 import { fromPgBytea } from "@/lib/e2ee/bytes";
 import {
   CHAT_COMMITMENT_BYTES,
@@ -11,15 +12,9 @@ import {
 } from "@/lib/e2ee/chat-message";
 import type { ValidationResult } from "@/lib/expense-money";
 import type { UserProfile, WireIssue } from "@/types/ledger";
-import { canonicalizeTimestamp } from "./decode";
-import { fail, ok, type Path } from "@/lib/wire";
-import {
-  bool,
-  decodeUserProfile,
-  exactKeys,
-  isRecord,
-  pgBytea,
-} from "./decode-expense";
+import { CanonicalTimestamp } from "./decode";
+import { decodeWire, pgByteaWithin, rejectAt, type Path, WireBool, WireString } from "@/lib/wire";
+import { UserProfileSchema } from "./decode-expense";
 
 type SealedChatBase = {
   id: string;
@@ -60,116 +55,76 @@ export type ChatEvidence = {
 export type OpenedChatMessage = SealedChatBase &
   ({ erased: false; content: string; evidence: ChatEvidence } | { erased: true; content: null; evidence: null });
 
-const SEALED_CHAT_KEYS = [
-  "id",
-  "clientId",
-  "groupId",
-  "senderId",
-  "createdAt",
-  "sender",
-  "erased",
-  "epoch",
-  "senderGeneration",
-  "ct",
-  "commitment",
-  "signature",
-] as const;
-
-const TOMBSTONE_NULL_KEYS = ["epoch", "senderGeneration", "ct", "commitment", "signature"] as const;
-
-function uuid(val: unknown, path: Path): ValidationResult<string, WireIssue> {
-  if (typeof val === "string" && isCanonicalUuid(val)) return ok(val);
-  return fail(path);
-}
+const ChatUuid = WireString.check(z.refine(isCanonicalUuid));
 
 const MAX_INT4 = 2147483647;
 
-function positiveInt4(val: unknown, path: Path): ValidationResult<number, WireIssue> {
-  if (typeof val === "number" && Number.isSafeInteger(val) && val >= 1 && val <= MAX_INT4) return ok(val);
-  return fail(path);
-}
+const PositiveInt4 = z.int().check(z.gte(1), z.lte(MAX_INT4));
 
-function byteaBetween(val: unknown, path: Path, min: number, max: number): ValidationResult<string, WireIssue> {
-  const bytea = pgBytea(val, path);
-  if (!bytea.ok) return bytea;
-  const length = (bytea.value.length - 2) / 2;
-  if (length < min || length > max) return fail(path);
-  return ok(bytea.value);
-}
+const SealedChatRowShape = z.strictObject({
+  id: ChatUuid,
+  clientId: ChatUuid,
+  groupId: ChatUuid,
+  senderId: ChatUuid,
+  createdAt: CanonicalTimestamp,
+  sender: z.nullable(UserProfileSchema),
+  erased: WireBool,
+  epoch: z.nullable(PositiveInt4),
+  senderGeneration: z.nullable(PositiveInt4),
+  ct: z.nullable(pgByteaWithin(CHAT_CT_MIN_BYTES, CHAT_CT_MAX_BYTES)),
+  commitment: z.nullable(pgByteaWithin(CHAT_COMMITMENT_BYTES, CHAT_COMMITMENT_BYTES)),
+  signature: z.nullable(pgByteaWithin(CHAT_SIGNATURE_BYTES, CHAT_SIGNATURE_BYTES)),
+});
+
+const SealedChatRowSchema = z.pipe(
+  SealedChatRowShape,
+  z.transform((row, ctx): SealedChatRow => {
+    if (row.sender !== null && row.sender.id !== row.senderId) {
+      return rejectAt(ctx, ["sender", "id"]);
+    }
+    const base: SealedChatBase = {
+      id: row.id,
+      clientId: row.clientId,
+      groupId: row.groupId,
+      senderId: row.senderId,
+      createdAt: row.createdAt,
+      sender: row.sender,
+    };
+    if (row.erased) {
+      if (row.epoch !== null) return rejectAt(ctx, ["epoch"]);
+      if (row.senderGeneration !== null) return rejectAt(ctx, ["senderGeneration"]);
+      if (row.ct !== null) return rejectAt(ctx, ["ct"]);
+      if (row.commitment !== null) return rejectAt(ctx, ["commitment"]);
+      if (row.signature !== null) return rejectAt(ctx, ["signature"]);
+      return {
+        ...base,
+        erased: true,
+        epoch: null,
+        senderGeneration: null,
+        ct: null,
+        commitment: null,
+        signature: null,
+      };
+    }
+    if (row.epoch === null) return rejectAt(ctx, ["epoch"]);
+    if (row.senderGeneration === null) return rejectAt(ctx, ["senderGeneration"]);
+    if (row.ct === null) return rejectAt(ctx, ["ct"]);
+    if (row.commitment === null) return rejectAt(ctx, ["commitment"]);
+    if (row.signature === null) return rejectAt(ctx, ["signature"]);
+    return {
+      ...base,
+      erased: false,
+      epoch: row.epoch,
+      senderGeneration: row.senderGeneration,
+      ct: row.ct,
+      commitment: row.commitment,
+      signature: row.signature,
+    };
+  }),
+) satisfies z.ZodMiniType<SealedChatRow>;
 
 export function decodeSealedChatRow(raw: unknown, path: Path = []): ValidationResult<SealedChatRow, WireIssue> {
-  if (!isRecord(raw)) return fail(path);
-  const keys = exactKeys(raw, SEALED_CHAT_KEYS, path);
-  if (!keys.ok) return keys;
-  const id = uuid(raw.id, [...path, "id"]);
-  if (!id.ok) return id;
-  const clientId = uuid(raw.clientId, [...path, "clientId"]);
-  if (!clientId.ok) return clientId;
-  const groupId = uuid(raw.groupId, [...path, "groupId"]);
-  if (!groupId.ok) return groupId;
-  const senderId = uuid(raw.senderId, [...path, "senderId"]);
-  if (!senderId.ok) return senderId;
-  const createdAt = canonicalizeTimestamp(raw.createdAt, [...path, "createdAt"]);
-  if (!createdAt.ok) return createdAt;
-  const sender: ValidationResult<UserProfile | null, WireIssue> =
-    raw.sender === null ? ok(null) : decodeUserProfile(raw.sender, [...path, "sender"]);
-  if (!sender.ok) return sender;
-  if (sender.value !== null && sender.value.id !== senderId.value) return fail([...path, "sender", "id"]);
-  const erased = bool(raw.erased, [...path, "erased"]);
-  if (!erased.ok) return erased;
-  const base: SealedChatBase = {
-    id: id.value,
-    clientId: clientId.value,
-    groupId: groupId.value,
-    senderId: senderId.value,
-    createdAt: createdAt.value,
-    sender: sender.value,
-  };
-  if (erased.value) {
-    for (const key of TOMBSTONE_NULL_KEYS) {
-      if (raw[key] !== null) return fail([...path, key]);
-    }
-    const tombstone: SealedChatTombstone = {
-      ...base,
-      erased: true,
-      epoch: null,
-      senderGeneration: null,
-      ct: null,
-      commitment: null,
-      signature: null,
-    };
-    return ok(tombstone);
-  }
-  const epoch = positiveInt4(raw.epoch, [...path, "epoch"]);
-  if (!epoch.ok) return epoch;
-  const senderGeneration = positiveInt4(raw.senderGeneration, [...path, "senderGeneration"]);
-  if (!senderGeneration.ok) return senderGeneration;
-  const ct = byteaBetween(raw.ct, [...path, "ct"], CHAT_CT_MIN_BYTES, CHAT_CT_MAX_BYTES);
-  if (!ct.ok) return ct;
-  const commitment = byteaBetween(
-    raw.commitment,
-    [...path, "commitment"],
-    CHAT_COMMITMENT_BYTES,
-    CHAT_COMMITMENT_BYTES,
-  );
-  if (!commitment.ok) return commitment;
-  const signature = byteaBetween(
-    raw.signature,
-    [...path, "signature"],
-    CHAT_SIGNATURE_BYTES,
-    CHAT_SIGNATURE_BYTES,
-  );
-  if (!signature.ok) return signature;
-  const live: SealedChatLive = {
-    ...base,
-    erased: false,
-    epoch: epoch.value,
-    senderGeneration: senderGeneration.value,
-    ct: ct.value,
-    commitment: commitment.value,
-    signature: signature.value,
-  };
-  return ok(live);
+  return decodeWire(SealedChatRowSchema, raw, path);
 }
 
 export async function openSealedChatRow(

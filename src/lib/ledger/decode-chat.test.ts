@@ -4,6 +4,7 @@ import { toPgBytea } from "@/lib/e2ee/bytes";
 import { type ChatEnvelope, sealChat } from "@/lib/e2ee/chat-message";
 import { E2eeError, type E2eeErrorCode } from "@/lib/e2ee/errors";
 import { generateIdentityKeyPair, importSigningKey } from "@/lib/e2ee/identity";
+import { wireMutations } from "@/test/wire-mutations";
 import {
   decodeSealedChatRow,
   openSealedChatRow,
@@ -283,6 +284,10 @@ describe("decodeSealedChatRow live rows", () => {
     expectRejected({ ...SHAPE_ROW, sender: { ...SENDER, id: OTHER_SENDER_ID } }, ["sender", "id"]);
   });
 
+  it("decodes a live row with no sender profile", () => {
+    expect(decodeLive({ ...SHAPE_ROW, sender: null })).toMatchObject({ erased: false, sender: null });
+  });
+
   it.each(["epoch", "senderGeneration", "ct", "commitment", "signature"] as const)(
     "rejects a live row whose %s is null",
     (field) => {
@@ -294,10 +299,41 @@ describe("decodeSealedChatRow live rows", () => {
     expectRejected({ ...SHAPE_ROW, content: "oi" }, ["content"]);
   });
 
+  it("rejects own __proto__ and constructor keys as extras", () => {
+    const proto: Record<string, unknown> = {};
+    Object.defineProperty(proto, "__proto__", { value: "oi", enumerable: true });
+    expectRejected({ ...SHAPE_ROW, ...proto }, ["__proto__"]);
+    expectRejected({ ...SHAPE_ROW, constructor: "oi" }, ["constructor"]);
+  });
+
   it("rejects a live row missing its signature", () => {
     const row: Record<string, unknown> = { ...SHAPE_ROW };
     delete row.signature;
     expectRejected(row, ["signature"]);
+  });
+});
+
+describe("decodeSealedChatRow wire mutations", () => {
+  it("accepts only the single-field mutations the live schema allows", () => {
+    const accepted = wireMutations(SHAPE_ROW)
+      .filter(({ value }) => decodeSealedChatRow(value).ok)
+      .map(({ label }) => label);
+    expect(accepted).toEqual(["sender=null", "epoch=1", "senderGeneration=1"]);
+  });
+
+  it("accepts only the single-field mutations the tombstone schema allows", () => {
+    const accepted = wireMutations(TOMBSTONE_ROW)
+      .filter(({ value }) => decodeSealedChatRow(value).ok)
+      .map(({ label }) => label);
+    expect(accepted).toEqual([
+      "sender=null",
+      "erased=true",
+      "epoch=null",
+      "senderGeneration=null",
+      "ct=null",
+      "commitment=null",
+      "signature=null",
+    ]);
   });
 });
 

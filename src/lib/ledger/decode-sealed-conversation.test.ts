@@ -171,6 +171,7 @@ describe("decodeSealedLedgerConversation", () => {
     ["message cursor id", { messageCursor: { ...MESSAGE_CURSOR, id: 41 } }, ["messageCursor", "id"]],
     ["event cursor timestamp", { eventCursor: { ...EVENT_CURSOR, createdAt: "2026-09-01T11:00:00-03:00" } }, ["eventCursor", "createdAt"]],
     ["unsafe event cursor id", { eventCursor: { ...EVENT_CURSOR, id: 2 ** 53 } }, ["eventCursor", "id"]],
+    ["event cursor id zero", { eventCursor: { ...EVENT_CURSOR, id: 0 } }, ["eventCursor", "id"]],
     ["string event cursor id", { eventCursor: { ...EVENT_CURSOR, id: "41" } }, ["eventCursor", "id"]],
     ["missing cursor key", { eventCursor: { createdAt: EVENT_AT } }, ["eventCursor", "id"]],
     ["extra cursor key", { messageCursor: { ...MESSAGE_CURSOR, epoch: 3 } }, ["messageCursor", "epoch"]],
@@ -181,6 +182,12 @@ describe("decodeSealedLedgerConversation", () => {
     ["extra page key", { chatVersion: 1 }, ["chatVersion"]],
     ["extra message key", { messages: [{ ...ERASED_ROW, content: null }] }, ["messages", 0, "content"]],
     ["extra event key", { events: [{ ...EXPENSE_EVENT, expenseTitle: "Jantar" }] }, ["events", 0, "expenseTitle"]],
+    ["constructor event key", { events: [{ ...EXPENSE_EVENT, constructor: 1 }] }, ["events", 0, "constructor"]],
+    ["array event payload", { events: [{ ...EXPENSE_EVENT, payload: [] }] }, ["events", 0, "payload"]],
+    ["null event payload", { events: [{ ...EXPENSE_EVENT, payload: null }] }, ["events", 0, "payload"]],
+    ["undefined ledger position", { events: [{ ...EXPENSE_EVENT, ledgerPosition: undefined }] }, ["events", 0, "ledgerPosition"]],
+    ["unknown event kind", { events: [{ ...EXPENSE_EVENT, kind: "nope" }] }, ["events", 0, "kind"]],
+    ["null room access", { events: [{ ...ROOM_EVENT, assignmentRoomAccess: null }] }, ["events", 0, "assignmentRoomAccess"]],
     ["bad ledger position", { events: [{ ...EXPENSE_EVENT, ledgerPosition: { seq: 10 } }] }, ["events", 0, "ledgerPosition", "versionNo"]],
     ["invalid room summary", { events: [{ ...ROOM_EVENT, assignmentRoom: { ...ROOM_SUMMARY, status: "draft" } }] }, ["events", 0, "assignmentRoom", "status"]],
     ["invalid room access", { events: [{ ...ROOM_EVENT, assignmentRoomAccess: "host" }] }, ["events", 0, "assignmentRoomAccess"]],
@@ -188,6 +195,17 @@ describe("decodeSealedLedgerConversation", () => {
     expect(decodeSealedLedgerConversation({ ...EMPTY_PAGE, ...patch }, ["conversation"])).toEqual({
       ok: false,
       issue: { code: "invalid_wire", path: ["conversation", ...path] },
+    });
+  });
+
+  it("drops explicit undefined room fields instead of keeping their keys", () => {
+    const page = {
+      ...EMPTY_PAGE,
+      events: [{ ...EXPENSE_EVENT, assignmentRoom: undefined, assignmentRoomAccess: undefined }],
+    };
+    expect(decodeSealedLedgerConversation(page)).toStrictEqual({
+      ok: true,
+      value: { ...EMPTY_PAGE, events: [EXPENSE_EVENT] },
     });
   });
 });
