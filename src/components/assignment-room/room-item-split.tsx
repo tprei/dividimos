@@ -133,7 +133,6 @@ function SplitPeopleGrid({ people, onToggle, onEveryone, onClear }: {
             type="button"
             variant="ghost"
             size="sm"
-            className="min-h-11"
             onClick={onEveryone}
           >
             Todos
@@ -142,14 +141,13 @@ function SplitPeopleGrid({ people, onToggle, onEveryone, onClear }: {
             type="button"
             variant="ghost"
             size="sm"
-            className="min-h-11"
             onClick={onClear}
           >
             Limpar
           </Button>
         </div>
       </div>
-      <div className="grid grid-cols-6 gap-x-1 gap-y-3 pt-1 sm:grid-cols-8">
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(2.75rem,1fr))] gap-x-1 gap-y-3 pt-1">
         {people.map(({ person, label, selected, sweepDegrees }) => (
           <div
             key={person.id}
@@ -198,7 +196,6 @@ function SplitSliders({ people, multiUnit, maximum, activeName, onFocus, onChang
           type="button"
           variant="ghost"
           size="sm"
-          className="min-h-11"
           onClick={onEqualize}
         >
           Igualar
@@ -265,7 +262,7 @@ function SplitSliders({ people, multiUnit, maximum, activeName, onFocus, onChang
             type="button"
             variant="outline"
             size="sm"
-            className="min-h-11 rounded-full"
+            className="rounded-full"
             aria-label={`+1 para ${activeName}`}
             onClick={() => onHelper("unit")}
           >
@@ -278,7 +275,7 @@ function SplitSliders({ people, multiUnit, maximum, activeName, onFocus, onChang
             type="button"
             variant="outline"
             size="sm"
-            className="min-h-11 min-w-11 rounded-full"
+            className="min-w-11 rounded-full"
             aria-label={`${label} para ${activeName}`}
             onClick={() => onHelper(denominator)}
           >
@@ -289,7 +286,7 @@ function SplitSliders({ people, multiUnit, maximum, activeName, onFocus, onChang
           type="button"
           variant="outline"
           size="sm"
-          className="min-h-11 rounded-full"
+          className="rounded-full"
           aria-label={`Resto para ${activeName}`}
           onClick={() => onHelper("rest")}
         >
@@ -344,7 +341,6 @@ function SplitFooter({ busy, canSave, releasing, onClose }: {
         type="button"
         variant="ghost"
         disabled={busy}
-        className="min-h-11"
         onClick={onClose}
       >
         Cancelar
@@ -352,7 +348,7 @@ function SplitFooter({ busy, canSave, releasing, onClose }: {
       <Button
         type="submit"
         disabled={!canSave}
-        className="min-h-11 flex-1"
+        className="flex-1"
       >
         {busy && (
           <Loader2
@@ -622,7 +618,6 @@ export function RoomItemSplit({
           <Button
             type="button"
             variant="outline"
-            className="min-h-11"
             disabled={busy}
             onClick={() => {
               refresh();

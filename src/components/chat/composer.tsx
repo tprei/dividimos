@@ -44,7 +44,7 @@ export function ComposerField({
   return (
     <div
       className={cn(
-        "flex gap-1 rounded-3xl bg-card p-1 ring-1 transition-[box-shadow,background-color] focus-within:ring-2",
+        "flex gap-0.5 rounded-3xl bg-card p-1 ring-1 transition-[box-shadow,background-color] focus-within:ring-2",
         align === "end" ? "items-end" : "items-center",
         active
           ? "bg-primary/5 ring-primary/60 focus-within:ring-primary/70"

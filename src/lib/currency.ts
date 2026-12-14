@@ -42,7 +42,7 @@ export type CurrencyResult<T> =
 export function parseSafeMinorUnitCents(
   value: unknown,
 ): CurrencyResult<SafeMinorUnitCents> {
-  if (typeof value !== "number" || Array.isArray(value) || value === null) {
+  if (typeof value !== "number") {
     return { ok: false, issue: "not_number" };
   }
   if (!Number.isFinite(value)) {
@@ -69,7 +69,7 @@ export function parseSafeMinorUnitCents(
 export function parseSignedSafeMinorUnitCents(
   value: unknown,
 ): CurrencyResult<SignedSafeMinorUnitCents> {
-  if (typeof value !== "number" || Array.isArray(value) || value === null) {
+  if (typeof value !== "number") {
     return { ok: false, issue: "not_number" };
   }
   if (!Number.isFinite(value)) {

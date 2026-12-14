@@ -117,6 +117,7 @@ export function SplitSection({
   // controls only earn their space once a receipt is long enough that
   // opening every row is the slow way.
   const dense = items.length > DENSE_ITEM_THRESHOLD;
+  const ItemLead = dense ? "label" : "div";
 
   return (
     <div className="space-y-3 px-4 py-3">
@@ -158,7 +159,7 @@ export function SplitSection({
           </div>
           {selectedIds.length > 0 && (
             <div className="space-y-2 border-t pt-2">
-              <div className="flex flex-wrap gap-2" role="group" aria-label="Dividir itens selecionados entre">
+              <div className="flex flex-wrap gap-1" role="group" aria-label="Dividir itens selecionados entre">
                 {people.map((person) => (
                   <PersonToggle
                     key={person.id}
@@ -206,29 +207,35 @@ export function SplitSection({
             <li key={item.id}>
               <div className="space-y-2 px-3 py-2.5">
                 <div className="flex min-h-8 min-w-0 items-center gap-2">
-                  {dense && (
-                    <input
-                      type="checkbox"
-                      checked={selected.has(item.id)}
-                      onChange={() =>
-                        setSelectedIds((prev) =>
-                          prev.includes(item.id) ? prev.filter((id) => id !== item.id) : [...prev, item.id],
-                        )
-                      }
-                      aria-label={`Selecionar ${name}`}
-                      className="size-4 shrink-0 accent-primary"
-                    />
-                  )}
-                  {showItemIcons && <ItemIcon icon={item.icon} />}
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-semibold" title={name}>{name}</p>
-                    {item.quantity !== 1000 && (
-                      <p className="text-xs text-muted-foreground tabular-nums">
-                        {formatExpenseQuantity(item.quantity as ExpenseQuantity)} × {formatBRL(item.unitPriceCents)}
-                      </p>
+                  <ItemLead className="-my-1.5 flex min-h-11 min-w-0 flex-1 items-center gap-2">
+                    {dense && (
+                      <input
+                        type="checkbox"
+                        checked={selected.has(item.id)}
+                        onChange={() =>
+                          setSelectedIds((prev) =>
+                            prev.includes(item.id) ? prev.filter((id) => id !== item.id) : [...prev, item.id],
+                          )
+                        }
+                        aria-label={`Selecionar ${name}`}
+                        className="size-4 shrink-0 accent-primary"
+                      />
                     )}
-                  </div>
-                  {!assigned && <Chip tone="warning">Pendente</Chip>}
+                    {showItemIcons && <ItemIcon icon={item.icon} />}
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-semibold" title={name}>{name}</p>
+                      {(item.quantity !== 1000 || !assigned) && (
+                        <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1">
+                          {item.quantity !== 1000 && (
+                            <p className="text-xs text-muted-foreground tabular-nums">
+                              {formatExpenseQuantity(item.quantity as ExpenseQuantity)} × {formatBRL(item.unitPriceCents)}
+                            </p>
+                          )}
+                          {!assigned && <Chip tone="warning">Pendente</Chip>}
+                        </div>
+                      )}
+                    </div>
+                  </ItemLead>
                   <Money cents={item.totalPriceCents} className="shrink-0 text-sm" />
                   <Button
                     type="button"
@@ -243,7 +250,7 @@ export function SplitSection({
                   </Button>
                 </div>
                 {!expanded && (
-                  <div role="group" aria-label={`Quem consumiu ${name}`} className="flex flex-wrap gap-2">
+                  <div role="group" aria-label={`Quem consumiu ${name}`} className="flex flex-wrap gap-1">
                     {people.map((person, index) => {
                       const arc = arcs[index];
                       const shortName = labels.get(person.id) ?? person.name;

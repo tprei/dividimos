@@ -4,6 +4,7 @@ import { Loader2, Minus, Plus } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Money } from "@/components/shared/money";
 import { Button } from "@/components/ui/button";
+import { PillButton } from "@/components/ui/pill-button";
 import { haptics } from "@/hooks/use-haptics";
 import { discardChoice, useConfirmation } from "@/hooks/use-confirmation";
 import {
@@ -13,7 +14,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { cn } from "@/lib/utils";
 import { ROOM_TICKS_PER_MILLIUNIT } from "@/lib/assignment-room-money";
 import {
   claimOptionsFor,
@@ -292,72 +292,49 @@ export function RoomItemClaim({
           </p>
 
           {claimOptions.kind === "whole" && (
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-x-1">
               {claimOptions.options
                 .filter((option) => !option.label.startsWith("O resto"))
-                .map((option) => {
-                  const selected = draftTicks === option.ticks;
-                  return (
-                    <Button
-                      key={option.ticks}
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      aria-pressed={selected}
-                      className={cn(
-                        "h-8 min-w-8 shrink-0 rounded-[0.5rem] px-2.5 text-xs font-semibold",
-                        selected
-                          ? "border-primary/30 bg-primary/15 text-primary-text hover:bg-primary/20"
-                          : "border-border bg-card text-foreground hover:bg-muted",
-                      )}
-                      disabled={saving || stale || !targetActive}
-                      onClick={() => chooseTicks(option.ticks)}
-                    >
-                      {option.label}
-                    </Button>
-                  );
-                })}
+                .map((option) => (
+                  <PillButton
+                    key={option.ticks}
+                    tone={draftTicks === option.ticks ? "primary" : "outline"}
+                    aria-pressed={draftTicks === option.ticks}
+                    disabled={saving || stale || !targetActive}
+                    onClick={() => chooseTicks(option.ticks)}
+                  >
+                    {option.label}
+                  </PillButton>
+                ))}
               <span className="px-1 text-xs text-muted-foreground">
                 de {formatRoomTicks(claimOptions.total * UNIT_TICKS)}
               </span>
               {claimOptions.options
                 .filter((option) => option.label.startsWith("O resto"))
-                .map((option) => {
-                  const selected = draftTicks === option.ticks;
-                  return (
-                    <Button
-                      key={option.ticks}
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      aria-pressed={selected}
-                      className={cn(
-                        "h-8 shrink-0 rounded-[0.5rem] px-2.5 text-xs font-semibold",
-                        selected
-                          ? "border-primary/30 bg-primary/15 text-primary-text hover:bg-primary/20"
-                          : "border-border bg-card text-foreground hover:bg-muted",
-                      )}
-                      disabled={saving || stale || !targetActive}
-                      onClick={() => chooseTicks(option.ticks)}
-                    >
-                      {option.label}
-                    </Button>
-                  );
-                })}
+                .map((option) => (
+                  <PillButton
+                    key={option.ticks}
+                    tone={draftTicks === option.ticks ? "primary" : "outline"}
+                    aria-pressed={draftTicks === option.ticks}
+                    disabled={saving || stale || !targetActive}
+                    onClick={() => chooseTicks(option.ticks)}
+                  >
+                    {option.label}
+                  </PillButton>
+                ))}
             </div>
           )}
 
           {claimOptions.kind === "stepper" && (
             <div
-              className="flex items-center gap-2"
+              className="flex items-center gap-1"
               role="group"
               aria-label="Quantidade"
             >
               <Button
                 type="button"
-                size="sm"
+                size="icon"
                 variant="outline"
-                className="size-8 rounded-[0.5rem] p-0"
                 aria-label="Diminuir uma unidade"
                 disabled={
                   saving || stale || !targetActive || stepperUnits <= 1
@@ -371,9 +348,8 @@ export function RoomItemClaim({
               </span>
               <Button
                 type="button"
-                size="sm"
+                size="icon"
                 variant="outline"
-                className="size-8 rounded-[0.5rem] p-0"
                 aria-label="Aumentar uma unidade"
                 disabled={
                   saving ||
@@ -392,29 +368,18 @@ export function RoomItemClaim({
           )}
 
           {claimOptions.kind === "fractions" && (
-            <div className="flex flex-wrap gap-1.5">
-              {claimOptions.options.map((option) => {
-                const selected = draftTicks === option.ticks;
-                return (
-                  <Button
-                    key={option.ticks}
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    aria-pressed={selected}
-                    className={cn(
-                      "h-8 min-w-8 shrink-0 rounded-[0.5rem] px-2.5 text-xs font-semibold",
-                      selected
-                        ? "border-primary/30 bg-primary/15 text-primary-text hover:bg-primary/20"
-                        : "border-border bg-card text-foreground hover:bg-muted",
-                    )}
-                    disabled={saving || stale || !targetActive}
-                    onClick={() => chooseTicks(option.ticks)}
-                  >
-                    {option.label}
-                  </Button>
-                );
-              })}
+            <div className="flex flex-wrap gap-x-1">
+              {claimOptions.options.map((option) => (
+                <PillButton
+                  key={option.ticks}
+                  tone={draftTicks === option.ticks ? "primary" : "outline"}
+                  aria-pressed={draftTicks === option.ticks}
+                  disabled={saving || stale || !targetActive}
+                  onClick={() => chooseTicks(option.ticks)}
+                >
+                  {option.label}
+                </PillButton>
+              ))}
             </div>
           )}
         </section>
@@ -430,7 +395,7 @@ export function RoomItemClaim({
             <Button
               type="button"
               variant="ghost"
-              className="min-h-11 px-2 font-semibold text-primary-text"
+              className="px-2 font-semibold text-primary-text"
               disabled={saving || !targetActive}
               onClick={refreshDraft}
             >
@@ -442,7 +407,7 @@ export function RoomItemClaim({
         <div className="space-y-1">
           <Button
             type="button"
-            className="h-10 w-full text-sm font-semibold"
+            className="w-full"
             disabled={!canSave}
             onClick={confirm}
           >
@@ -468,7 +433,7 @@ export function RoomItemClaim({
               type="button"
               variant="ghost"
               size="sm"
-              className="h-8 w-full text-xs font-semibold text-destructive-text hover:bg-destructive/10 hover:text-destructive-text"
+              className="w-full text-xs font-semibold text-destructive-text hover:bg-destructive/10 hover:text-destructive-text"
               aria-label="Remover minha escolha"
               disabled={saving || stale || !targetActive}
               onClick={() => chooseTicks(0)}
