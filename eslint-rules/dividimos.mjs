@@ -106,5 +106,9 @@ export const dividimos = {
       ],
       "Screens never call Supabase (AGENTS.md, Frontend Rules). Move the read or write into src/lib/sync/ and read the result from the store.",
     ),
+    "no-default-export": restrict(
+      ["ExportDefaultDeclaration"],
+      "Use a named export (WRITING_TYPESCRIPT.md, Modules). Default exports are reserved for Next.js file conventions; rename the export and update its importers.",
+    ),
   },
 };

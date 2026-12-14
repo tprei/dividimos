@@ -5,6 +5,9 @@ import { dividimos } from "./eslint-rules/dividimos.mjs";
 
 const productTs = ["src/**/*.{ts,tsx}"];
 const tests = ["**/*.test.{ts,tsx}", "src/test/**"];
+const frameworkFiles = [
+  "src/app/**/{page,layout,loading,error,not-found,template,default,global-error,opengraph-image,twitter-image,icon,apple-icon,sitemap,robots,manifest}.{ts,tsx}",
+];
 const pullGestureOwners = [
   "src/components/app-shell.tsx",
   "src/components/shared/pull-reveal.tsx",
@@ -235,6 +238,13 @@ const eslintConfig = defineConfig([
           })),
         ),
       ],
+    },
+  },
+  {
+    files: productTs,
+    ignores: [...tests, ...frameworkFiles],
+    rules: {
+      "dividimos/no-default-export": "error",
     },
   },
 ]);

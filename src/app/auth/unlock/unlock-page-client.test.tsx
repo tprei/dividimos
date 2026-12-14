@@ -44,7 +44,7 @@ vi.mock("@/hooks/use-haptics", () => ({
 
 import { LedgerError, ledgerErrorMessage } from "@/lib/sync/errors";
 import { useKeyStore } from "@/stores/key-store";
-import UnlockPageClient from "./unlock-page-client";
+import { UnlockPageClient } from "./unlock-page-client";
 
 describe("unlock page client", () => {
   beforeEach(() => {

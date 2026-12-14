@@ -555,6 +555,6 @@ function OnboardPageContent({ me, submit, next }: OnboardingFormProps) {
   );
 }
 
-export default function OnboardForm({ me, submit, next }: OnboardingFormProps) {
+export function OnboardForm({ me, submit, next }: OnboardingFormProps) {
   return <OnboardPageContent me={me} submit={submit} next={next} />;
 }

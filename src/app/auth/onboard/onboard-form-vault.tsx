@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import OnboardForm from "./onboard-form";
+import { OnboardForm } from "./onboard-form";
 import type { OnboardingSubmit } from "./types";
 import type { Me } from "@/types/ledger";
 import { validatePixKey } from "@/lib/pix";
