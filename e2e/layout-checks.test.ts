@@ -114,6 +114,19 @@ describe("scanLayoutInPage", () => {
     const hits = scanLayoutInPage();
     expect(hits.filter((hit) => hit.rule === "touch-target")).toHaveLength(0);
   });
+
+  it("measures a checkbox inside a label by the label's box", () => {
+    document.body.innerHTML = `
+      <label id="row"><input id="agree" type="checkbox" aria-label="Concordo" /> Concordo</label>
+      <label id="cramped"><input id="tight" type="radio" aria-label="Pix" /> Pix</label>
+      <input id="bare" type="checkbox" aria-label="Solto" />
+    `;
+    for (const id of ["agree", "tight", "bare"]) stubRect(document.getElementById(id)!, rect(0, 0, 16, 16));
+    stubRect(document.getElementById("row")!, rect(0, 0, 300, 44));
+    stubRect(document.getElementById("cramped")!, rect(0, 60, 300, 24));
+    const flagged = scanLayoutInPage().filter((hit) => hit.rule === "touch-target").map((hit) => hit.element);
+    expect(flagged).toEqual(['input "Pix"', 'input "Solto"']);
+  });
 });
 
 describe("stable keys", () => {

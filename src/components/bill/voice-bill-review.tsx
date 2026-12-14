@@ -151,7 +151,7 @@ export function VoiceBillReview({ result, me, people = [], inGroup = false, onCo
               }}
               aria-label="Nome da conta"
               autoFocus
-              className="text-right text-base md:text-sm"
+              className="text-right"
             />
           ) : (
             <button type="button" aria-label={`Nome da conta: ${title || "Sem título"}`} onClick={() => setEditingTitle(true)} className={cn(editableValue, "truncate text-base font-semibold")}>
@@ -175,7 +175,7 @@ export function VoiceBillReview({ result, me, people = [], inGroup = false, onCo
                   }}
                   aria-label="Valor total"
                   autoFocus
-                  className="min-h-11 min-w-0 w-full text-right text-base md:text-sm"
+                  className="min-w-0 w-full text-right"
                 />
               ) : (
                 <button type="button" aria-label={`Valor total: ${formatBRL(amountCents)}`} onClick={() => setEditingAmount(true)} className={editableValue}>
@@ -209,7 +209,7 @@ export function VoiceBillReview({ result, me, people = [], inGroup = false, onCo
               onChange={(event) => setMerchant(event.target.value)}
               aria-label="Estabelecimento"
               placeholder="Nome do local"
-              className="text-right text-base md:text-sm"
+              className="text-right"
             />
           </Row>
         )}
@@ -248,7 +248,7 @@ export function VoiceBillReview({ result, me, people = [], inGroup = false, onCo
                         onAddGuest={() => matchAsGuest(index)}
                       />
                     ) : (
-                      <Button type="button" variant="ghost" size="sm" className="ml-auto min-h-11" aria-label={`Alterar ${participant.spokenName}`} onClick={() => clearMatch(index)}>Alterar</Button>
+                      <Button type="button" variant="ghost" size="sm" className="ml-auto" aria-label={`Alterar ${participant.spokenName}`} onClick={() => clearMatch(index)}>Alterar</Button>
                     )}
                   </li>
                 );
@@ -272,8 +272,8 @@ export function VoiceBillReview({ result, me, people = [], inGroup = false, onCo
         )}
       </div>
       <motion.div variants={reduceMotion ? fade : popIn} initial="hidden" animate="visible" className="space-y-1">
-        <Button type="button" className="min-h-11 w-full" disabled={needsAmount || hasUnresolved} onClick={handleConfirm}>Confirmar</Button>
-        <Button type="button" variant="ghost" className="min-h-11 w-full" onClick={requestBack}>Voltar</Button>
+        <Button type="button" className="w-full" disabled={needsAmount || hasUnresolved} onClick={handleConfirm}>Confirmar</Button>
+        <Button type="button" variant="ghost" className="w-full" onClick={requestBack}>Voltar</Button>
       </motion.div>
       <DiscardDraftDialog open={discardOpen} draftTitle={title} itemCount={result.items.length} totalCents={amountCents} mode="banner-discard" onKeep={() => setDiscardOpen(false)} onDiscard={onCancel} />
     </div>

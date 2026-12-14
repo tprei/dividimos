@@ -5,6 +5,15 @@
 @custom-variant dark (&:is(.dark *));
 @custom-variant keyboard (&:is([data-keyboard="open"] *));
 
+/* Only a device with no touch input at all: a finger tap on a field under
+   16px makes iOS zoom, whatever the primary pointer or viewport width.
+   Declared before the situational variants below so they still win. */
+@custom-variant fine-only {
+  @media (pointer: fine) and (not (any-pointer: coarse)) {
+    @slot;
+  }
+}
+
 /* Either the keyboard is up or the screen is simply short: both leave an
    overlay the same sliver of height, so they share one layout switch. */
 @custom-variant compact {

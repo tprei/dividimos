@@ -185,7 +185,7 @@ export function PixKeyDialog({ open, onOpenChange, me, onSaved }: PixKeyDialogPr
             </div>
             <Button
               type="button"
-              className="min-h-11 w-full"
+              className="w-full"
               onClick={handleSave}
               disabled={!pixInput || isSaving}
             >

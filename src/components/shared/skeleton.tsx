@@ -143,7 +143,7 @@ export function DashboardSkeleton() {
         </div>
         <div className="grid grid-cols-3 gap-2 md:grid-cols-1 md:content-start">
           {[1, 2, 3].map((action) => (
-            <div key={action} className="flex min-h-14 flex-col items-center justify-center gap-1 rounded-[0.75rem] bg-muted px-2 py-2 md:min-h-10 md:flex-row md:justify-start md:gap-2 md:px-3">
+            <div key={action} className="flex min-h-14 flex-col items-center justify-center gap-1 rounded-[0.75rem] bg-muted px-2 py-2 md:min-h-11 md:flex-row md:justify-start md:gap-2 md:px-3">
               <Skeleton className="size-4 bg-foreground/10" />
               <Skeleton className="h-4 w-20 max-w-full bg-foreground/10" />
             </div>

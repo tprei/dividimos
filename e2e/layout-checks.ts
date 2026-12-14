@@ -145,10 +145,12 @@ export function scanLayoutInPage(): RawLayoutHit[] {
     const rect = el.getBoundingClientRect();
     const box: Rect = { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
     const name = describe(el);
+    const toggle = el instanceof HTMLInputElement && (el.type === "checkbox" || el.type === "radio");
+    const tapRect = (toggle ? el.closest("label") ?? el : el).getBoundingClientRect();
 
-    if (tooSmall(box.width, box.height)) {
+    if (tooSmall(tapRect.width, tapRect.height)) {
       simpleHits.push({ index: hits.length, el });
-      hits.push({ rule: "touch-target", element: name, detail: `${Math.round(box.width)}x${Math.round(box.height)} px, mínimo ${touchTargetPx}` });
+      hits.push({ rule: "touch-target", element: name, detail: `${Math.round(tapRect.width)}x${Math.round(tapRect.height)} px, mínimo ${touchTargetPx}` });
     }
 
     const tag = el.tagName;

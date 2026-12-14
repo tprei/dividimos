@@ -26,7 +26,7 @@ export function PillButton({ tone = "muted", className, children, ...props }: Pi
     >
       <span
         className={cn(
-          "inline-flex h-8 max-w-full min-w-0 items-center justify-center gap-1.5 rounded-full px-2 text-xs font-semibold whitespace-nowrap tabular-nums transition-colors group-focus-visible/pill:ring-3 group-focus-visible/pill:ring-ring/50 motion-safe:group-active/pill:scale-[0.97] [&>svg]:size-3.5 [&>svg]:shrink-0",
+          "inline-flex h-8 max-w-full min-w-8 items-center justify-center gap-1.5 rounded-full px-2 text-xs font-semibold whitespace-nowrap tabular-nums transition-colors group-focus-visible/pill:ring-3 group-focus-visible/pill:ring-ring/50 motion-safe:group-active/pill:scale-[0.97] [&>svg]:size-3.5 [&>svg]:shrink-0",
           tones[tone],
         )}
       >

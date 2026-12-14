@@ -124,15 +124,15 @@ export function ItemsSection({
                           value={item.description}
                           onChange={(event) => onDescriptionChange(item.id, event.target.value)}
                           aria-label={`Nome do item ${item.description || "sem nome"}`}
-                          className="-mx-1 h-7 w-full min-w-0 truncate rounded-[0.5rem] bg-transparent px-1 text-base font-semibold outline-none focus-visible:bg-muted/70 md:text-sm"
+                          className="-mx-1 h-11 w-full min-w-0 truncate rounded-[0.5rem] bg-transparent px-1 text-base font-semibold outline-none focus-visible:bg-muted/70 fine-only:text-sm"
                         />
                         {item.quantity !== 1000 && (
-                          <p className="-mt-0.5 pb-1 text-xs leading-4 text-muted-foreground tabular-nums">
+                          <p className="pointer-events-none -mt-3 pb-1 text-xs leading-4 text-muted-foreground tabular-nums">
                             {formatExpenseQuantity(item.quantity as ExpenseQuantity)} × {formatBRL(item.unitPriceCents)}
                           </p>
                         )}
                       </div>
-                      <label className="flex h-9 max-w-[7.5rem] shrink-0 items-center justify-end gap-1 rounded-[0.5rem] px-2 focus-within:bg-muted/70 has-aria-invalid:ring-2 has-aria-invalid:ring-destructive/60">
+                      <label className="flex h-11 max-w-[7.5rem] shrink-0 items-center justify-end gap-1 rounded-[0.5rem] px-2 focus-within:bg-muted/70 has-aria-invalid:ring-2 has-aria-invalid:ring-destructive/60">
                         <span aria-hidden="true" className="text-xs text-muted-foreground">R$</span>
                         <input
                           value={amountText}
@@ -142,7 +142,7 @@ export function ItemsSection({
                           aria-label={`Valor de ${name}`}
                           aria-invalid={invalid || undefined}
                           aria-describedby={invalid ? `item-amount-error-${item.id}` : undefined}
-                          className="w-auto min-w-[4ch] bg-transparent text-right text-base font-semibold tabular-nums outline-none [field-sizing:content] md:text-sm"
+                          className="h-11 w-auto min-w-11 bg-transparent text-right text-base font-semibold tabular-nums outline-none [field-sizing:content] fine-only:text-sm"
                         />
                       </label>
                       <Button
@@ -171,14 +171,14 @@ export function ItemsSection({
           <label htmlFor="itemized-service-fee" className="min-w-0 flex-1 truncate text-muted-foreground">
             Taxa de serviço
           </label>
-          <span className="flex h-8 shrink-0 items-center gap-1 rounded-[0.5rem] border border-input bg-background px-2 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50">
+          <span className="flex h-8 shrink-0 items-center gap-1 rounded-[0.5rem] border border-input bg-background pr-2 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50">
             <input
               id="itemized-service-fee"
               value={serviceFeeText}
               onChange={(event) => onServiceFeeChange(event.target.value)}
               inputMode="decimal"
               aria-label="Taxa de serviço (%)"
-              className="w-8 bg-transparent text-right text-base tabular-nums outline-none md:text-sm"
+              className="-my-2 h-11 w-11 bg-transparent text-right text-base tabular-nums outline-none fine-only:text-sm"
             />
             <span aria-hidden="true" className="text-muted-foreground">%</span>
           </span>

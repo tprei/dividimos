@@ -538,7 +538,7 @@ function OpenQuickChargeModal({
                   value={copiaECola}
                   aria-label="Código Pix copia e cola"
                   onFocus={(event) => event.currentTarget.select()}
-                  className="h-10 w-full rounded-[0.75rem] border border-border bg-muted/60 px-3 font-mono text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm"
+                  className="h-11 w-full rounded-[0.75rem] border border-border bg-muted/60 px-3 font-mono text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 fine-only:text-sm"
                 />
               )}
 
@@ -597,7 +597,7 @@ function OpenQuickChargeModal({
                     valueCents={amountCents}
                     onChangeCents={setAmountCents}
                     autoFocus
-                    className="h-auto min-w-0 flex-1 border-0 bg-transparent p-0 text-left text-2xl font-bold text-foreground shadow-none focus-visible:ring-0 md:text-2xl"
+                    className="-my-px h-11 min-w-0 flex-1 border-0 bg-transparent p-0 text-left text-2xl font-bold text-foreground shadow-none focus-visible:ring-0 fine-only:text-2xl"
                     aria-label="Valor da cobrança"
                   />
                 </label>

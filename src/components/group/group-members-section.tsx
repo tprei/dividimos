@@ -305,7 +305,7 @@ export function GroupMembersSection({ snapshot, meId, onDepart, settingsOnly = f
           <div className="space-y-2">
             <Button
               variant="outline"
-              className="min-h-11 w-full gap-2"
+              className="w-full gap-2"
               disabled={archiving || archiveAction === "blocked_by_balance"}
               aria-describedby={archiveAction === "blocked_by_balance" ? "archive-balance-reason" : undefined}
               onClick={() => void handleArchive()}

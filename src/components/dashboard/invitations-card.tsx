@@ -75,7 +75,7 @@ function InvitationRow({ invitation, pending, onAccept, onDecline, onOpen }: {
         <Button
           variant="secondary"
           size="sm"
-          className="min-h-11 min-w-18"
+          className="min-w-18"
           disabled={pending}
           aria-label={`Aceitar convite para ${invitationLabel}`}
           onClick={() => {
@@ -123,7 +123,7 @@ export function InvitationsCard({ invitations, pendingGroupId, onAccept, onDecli
           <Button
             variant="ghost"
             size="sm"
-            className="min-h-11 w-full rounded-none border-t border-border text-xs font-semibold text-muted-foreground"
+            className="w-full rounded-none border-t border-border text-xs font-semibold text-muted-foreground"
             aria-expanded={expanded}
             aria-controls={listId}
             onClick={() => {

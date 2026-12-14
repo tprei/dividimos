@@ -410,7 +410,7 @@ export function PayerStep({
                     <Button
                       size="sm"
                       variant="outline"
-                      className="min-h-11 text-xs gap-1 text-primary-text border-primary/30"
+                      className="text-xs gap-1 text-primary-text border-primary/30"
                       onClick={() => handleFillRemaining(user.id)}
                     >
                       Restante ({formatBRL(remaining)})
