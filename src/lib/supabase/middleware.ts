@@ -1,5 +1,6 @@
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { z } from "zod/mini";
 import { safeRedirect } from "@/lib/safe-redirect";
 import { evaluateServerFinancialGate } from "@/lib/financial-compatibility";
 
@@ -49,14 +50,20 @@ function hasSupabaseSessionCookie(request: NextRequest, supabaseUrl: string): bo
   );
 }
 
+const AuthErrorFields = z.object({
+  name: z.optional(z.unknown()),
+  status: z.optional(z.unknown()),
+  code: z.optional(z.unknown()),
+});
+
 function isExplicitNoSession(error: unknown): boolean {
-  if (typeof error !== "object" || error === null) return false;
-  const candidate = error as { name?: unknown; status?: unknown; code?: unknown };
+  const parsed = AuthErrorFields.safeParse(error);
+  if (!parsed.success) return false;
   return (
-    candidate.name === "AuthSessionMissingError" ||
-    candidate.status === 401 ||
+    parsed.data.name === "AuthSessionMissingError" ||
+    parsed.data.status === 401 ||
     // The token's user row is gone: no retry can succeed, so this is not an outage.
-    candidate.code === "user_not_found"
+    parsed.data.code === "user_not_found"
   );
 }
 function applyPendingCookies(

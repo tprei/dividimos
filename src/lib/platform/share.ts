@@ -1,6 +1,8 @@
 import { Capacitor } from "@capacitor/core";
+import { z } from "zod/mini";
 import { buildNativeWhatsAppLink, buildWhatsAppOpenUrl } from "@/lib/contacts";
 import { copyText } from "@/lib/platform/clipboard";
+import { WireBool } from "@/lib/wire";
 
 /**
  * The one share boundary. Web and Capacitor call sites go through here so a
@@ -54,11 +56,12 @@ export async function shareLink(input: {
   }
 }
 
+const UserAgentDataFields = z.object({ mobile: WireBool });
+
 function reportedMobile(): boolean | null {
   if (!("userAgentData" in navigator)) return null;
-  const data = navigator.userAgentData;
-  if (typeof data !== "object" || data === null || !("mobile" in data)) return null;
-  return typeof data.mobile === "boolean" ? data.mobile : null;
+  const parsed = UserAgentDataFields.safeParse(navigator.userAgentData);
+  return parsed.success ? parsed.data.mobile : null;
 }
 
 function isMobileBrowser(): boolean {

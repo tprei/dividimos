@@ -1,3 +1,5 @@
+import { z } from "zod/mini";
+
 export type LlmFailureCode =
   | "LLM_TIMEOUT"
   | "LLM_QUOTA"
@@ -11,22 +13,28 @@ export interface LlmFailure {
   retryable: boolean;
 }
 
+const ErrorStatusFields = z.object({
+  status: z.optional(z.unknown()),
+  code: z.optional(z.unknown()),
+  statusCode: z.optional(z.unknown()),
+});
+
 /** Numeric HTTP status the installed AI SDK attaches to transport errors. */
 function statusOf(error: unknown): number | null {
-  if (typeof error !== "object" || error === null) return null;
-  for (const key of ["status", "code", "statusCode"] as const) {
-    if (key in error) {
-      const value = (error as Record<string, unknown>)[key];
-      if (typeof value === "number" && Number.isInteger(value)) return value;
-    }
+  const parsed = ErrorStatusFields.safeParse(error);
+  if (!parsed.success) return null;
+  for (const value of [parsed.data.status, parsed.data.code, parsed.data.statusCode]) {
+    if (typeof value === "number" && Number.isInteger(value)) return value;
   }
   return null;
 }
 
+const AbortErrorFields = z.object({
+  name: z.enum(["TimeoutError", "AbortError"]),
+});
+
 function isAbort(error: unknown): boolean {
-  if (typeof error !== "object" || error === null || !("name" in error)) return false;
-  const name = (error as { name?: unknown }).name;
-  return name === "TimeoutError" || name === "AbortError";
+  return AbortErrorFields.safeParse(error).success;
 }
 
 /**
