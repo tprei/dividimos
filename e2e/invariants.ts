@@ -29,8 +29,9 @@ const STORM_LIMIT = 250;
 const NAVIGATION_CANCEL_WINDOW_MS = 2_000;
 const WEBKIT_NAVIGATION_CANCEL = /^Fetch API cannot load .* due to access control checks\.$/;
 
-// The browser's own network log; 5xx responses are already server-error, and 4xx are refusals the app handles.
-const BROWSER_NETWORK_LOG = /^Failed to load resource: /;
+// The browser's own logs: the network log (5xx responses are already server-error, and 4xx are refusals the app
+// handles) and WebKit's warning about the Android keyboard directive in the viewport meta, which Chromium honors.
+const BROWSER_LOGS = [/^Failed to load resource: /, /^Viewport argument key "interactive-widget" not recognized and ignored\.$/];
 
 const BUSY_SELECTOR = '[aria-busy="true"], [role="status"][aria-label^="Carregando"], [role="status"][aria-label^="Gerando"]';
 const BUSY_SETTLE_MS = 20_000;
@@ -161,7 +162,7 @@ export function createInvariantMonitor({
           tally("react-dev-warning", `${text.split("\n")[0]} at ${at}`);
           return;
         }
-        if (BROWSER_NETWORK_LOG.test(text)) return;
+        if (BROWSER_LOGS.some((pattern) => pattern.test(text))) return;
         consoleErrors.push({ text, at, page, time: performance.now() });
       });
     },

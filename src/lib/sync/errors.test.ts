@@ -14,11 +14,14 @@ describe("errors", () => {
     vi.restoreAllMocks();
   });
 
-  it("logs a live sync failure and leaves one the page abandoned out of the log", () => {
+  it("logs a live sync failure and leaves abandoned requests and session endings out of the log", () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     const live = new LedgerError("network");
 
     logSyncFailure("[sync] a read failed:", new LedgerError("network", { abandoned: true }));
+    logSyncFailure("[sync] a read failed:", new LedgerError("unauthenticated"));
+    logSyncFailure("[sync] a read failed:", new LedgerError("session_revoked"));
+    logSyncFailure("[sync] a read failed:", new LedgerError("account_deleted"));
     logSyncFailure("[sync] a read failed:", live);
 
     expect(log).toHaveBeenCalledExactlyOnceWith("[sync] a read failed:", live);
