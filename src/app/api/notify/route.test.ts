@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createMockSupabase } from "@/test/mock-supabase";
+import { JsonObject } from "@/lib/wire";
 
 const serverMock = createMockSupabase();
 const adminMock = createMockSupabase();
@@ -120,7 +121,7 @@ function filteringChain(
 }
 
 function isMemberRow(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
+  return JsonObject.safeParse(value).success;
 }
 
 function scopedAdminClient(): SupabaseClient {
@@ -198,6 +199,23 @@ describe("POST /api/notify", () => {
     expect(res.status).toBe(400);
     const json = await res.json();
     expect(json.error).toBe("eventId inválido");
+  });
+
+  it("returns 400 when the body is not an object carrying an eventId", async () => {
+    serverMock.setUser({ id: "user-1" });
+    for (const body of [[], null, "text", 7, { eventId: null }, { eventId: "1" }]) {
+      const res = await POST(makeRequest(body));
+      expect(res.status).toBe(400);
+      expect((await res.json()).error).toBe("eventId inválido");
+    }
+  });
+
+  it.each([0, -1, 2 ** 53])("accepts the integer eventId %s", async (eventId) => {
+    serverMock.setUser({ id: "user-1" });
+    adminMock.onTable("group_events", { data: null });
+
+    const res = await POST(makeRequest({ eventId }));
+    expect(res.status).toBe(204);
   });
 
   it("returns 204 when the claim update returns no row", async () => {

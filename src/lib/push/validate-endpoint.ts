@@ -2,6 +2,8 @@ import { createPublicKey } from "node:crypto";
 import { lookup as dnsLookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import https from "node:https";
+import { z } from "zod/mini";
+import { WireString } from "@/lib/wire";
 
 const MAX_ENDPOINT_LENGTH = 2_048;
 const MAX_KEY_LENGTH = 512;
@@ -30,10 +32,6 @@ export interface ResolvedAddress {
 
 class ProhibitedAddressError extends Error {}
 class DnsResolutionError extends Error {}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function decodeBase64Url(value: unknown, expectedLength: number): Buffer | null {
   if (typeof value !== "string" || value.length === 0 || value.length > MAX_KEY_LENGTH) {
@@ -207,18 +205,15 @@ function isAllowedHost(hostname: string): boolean {
   );
 }
 
-function isSubscription(
-  value: unknown,
-): value is { endpoint?: unknown; keys: Record<string, unknown> } {
-  return isRecord(value) && isRecord(value.keys);
-}
+const SubscriptionInput = z.object({
+  endpoint: WireString.check(z.refine((value) => value.length >= 1 && value.length <= MAX_ENDPOINT_LENGTH)),
+  keys: z.object({ p256dh: z.optional(z.unknown()), auth: z.optional(z.unknown()) }),
+});
 
 export async function validateWebSubscription(input: unknown): Promise<SubscriptionValidationResult> {
-  if (!isSubscription(input)) return { ok: false, reason: "invalid" };
-  const endpoint = input.endpoint;
-  if (typeof endpoint !== "string" || endpoint.length === 0 || endpoint.length > MAX_ENDPOINT_LENGTH) {
-    return { ok: false, reason: "invalid" };
-  }
+  const subscription = SubscriptionInput.safeParse(input);
+  if (!subscription.success) return { ok: false, reason: "invalid" };
+  const { endpoint, keys } = subscription.data;
 
   let parsed: URL;
   try {
@@ -239,8 +234,8 @@ export async function validateWebSubscription(input: unknown): Promise<Subscript
     return { ok: false, reason: "invalid" };
   }
 
-  const p256dh = input.keys.p256dh;
-  const auth = input.keys.auth;
+  const p256dh = keys.p256dh;
+  const auth = keys.auth;
   const p256dhBytes = decodeBase64Url(p256dh, 65);
   const authBytes = decodeBase64Url(auth, 16);
   if (!p256dhBytes || !authBytes || !isValidP256Point(p256dhBytes)) {

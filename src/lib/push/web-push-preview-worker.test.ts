@@ -74,6 +74,12 @@ describe("openWebPushPreview", () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
+  it("returns the group name for the lowest event id the wire admits", async () => {
+    await storeKeys([7]);
+    const sealed = await sealFor(7, 1);
+    expect(await openWebPushPreview(binding({ eventId: 1 }, sealed))).toEqual({ kind: "group_name", groupName: GROUP_NAME });
+  });
+
   it("stays generic for another recipient on the same device", async () => {
     await storeKeys([7]);
     const sealed = await sealFor(7);
@@ -144,7 +150,7 @@ describe("openWebPushPreview", () => {
   it("stays generic for malformed bindings without touching the store", async () => {
     await storeKeys([7]);
     const sealed = await sealFor(7);
-    const malformed = [
+    const malformed: unknown[] = [
       binding({ namespace: "" }, sealed),
       binding({ namespace: "n".repeat(513) }, sealed),
       binding({ recipientUserId: "" }, sealed),
@@ -152,6 +158,11 @@ describe("openWebPushPreview", () => {
       binding({ eventId: 0 }, sealed),
       binding({ eventId: 1.5 }, sealed),
       binding({ eventId: Number.NaN }, sealed),
+      { ...binding({}, sealed), eventId: "456" },
+      binding({ eventId: 2 ** 53 }, sealed),
+      { ...binding({}, sealed), namespace: 7 },
+      { ...binding({}, sealed), recipientUserId: null },
+      binding({}, undefined),
       null,
     ];
     for (const input of malformed) {

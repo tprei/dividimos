@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { z } from "zod/mini";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
@@ -12,14 +13,14 @@ import { enforceRateLimit } from "@/lib/rate-limit";
 import { AppError } from "@/lib/errors";
 import { validateWebSubscription } from "@/lib/push/validate-endpoint";
 
-type SubscribeBody = Record<string, unknown>;
+const SubscribeBodySchema = z.object({
+  channel: z.optional(z.unknown()),
+  token: z.optional(z.unknown()),
+  subscription: z.optional(z.unknown()),
+});
 
 const FCM_TOKEN_PATTERN = /^[A-Za-z0-9_:\-]+$/;
 const FCM_TOKEN_MAX_LENGTH = 4096;
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function sealSubscription(
   scope: ServerSecretScope,
@@ -48,13 +49,14 @@ export async function POST(request: Request) {
   }
   const userId = claimsData.claims.sub;
 
-  let body: SubscribeBody;
+  let body: z.output<typeof SubscribeBodySchema>;
   try {
     const parsed: unknown = await request.json();
-    if (!isRecord(parsed)) {
+    const subscribeBody = SubscribeBodySchema.safeParse(parsed);
+    if (!subscribeBody.success) {
       return NextResponse.json({ error: "Subscription inválida" }, { status: 400 });
     }
-    body = parsed as SubscribeBody;
+    body = subscribeBody.data;
   } catch {
     return NextResponse.json({ error: "JSON inválido" }, { status: 400 });
   }

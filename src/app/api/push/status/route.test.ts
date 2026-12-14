@@ -1,23 +1,22 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { z } from "zod/mini";
 import { createMockSupabase } from "@/test/mock-supabase";
 
 type MockValidationResult =
   | { ok: true; value: unknown }
   | { ok: false; reason: "invalid" | "resolution_failed" };
 
+const MockSubscription = z.object({
+  endpoint: z.string(),
+  keys: z.custom<unknown>((value) => value !== undefined),
+});
+
 const mockValidateWebSubscription = vi.hoisted(() =>
-  vi.fn<(value: unknown) => Promise<MockValidationResult>>(async (value) => {
-    if (
-      typeof value === "object" &&
-      value !== null &&
-      "endpoint" in value &&
-      typeof value.endpoint === "string" &&
-      "keys" in value
-    ) {
-      return { ok: true, value };
-    }
-    return { ok: false, reason: "invalid" };
-  }),
+  vi.fn<(value: unknown) => Promise<MockValidationResult>>(async (value) =>
+    MockSubscription.safeParse(value).success
+      ? { ok: true, value }
+      : { ok: false, reason: "invalid" },
+  ),
 );
 vi.mock("@/lib/push/validate-endpoint", () => ({
   validateWebSubscription: mockValidateWebSubscription,

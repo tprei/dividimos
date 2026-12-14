@@ -51,6 +51,23 @@ describe("POST /api/push/unsubscribe", () => {
     expect(res.status).toBe(400);
   });
 
+  it("returns JSON inválido for a body that is not an object", async () => {
+    serverMock.setUser({ id: "u1" });
+    for (const body of [[], null, "x", 42]) {
+      const res = await POST(makeRequest(body));
+      expect(res.status).toBe(400);
+      expect((await res.json()).error).toBe("JSON inválido");
+    }
+  });
+
+  it("requires a string FCM token for the fcm channel", async () => {
+    serverMock.setUser({ id: "u1" });
+    const res = await POST(makeRequest({ channel: "fcm", token: 7 }));
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toBe("Token FCM é obrigatório");
+    expect(adminMock.findCalls("push_subscriptions")).toHaveLength(0);
+  });
+
   it("returns 400 when endpoint is missing", async () => {
     serverMock.setUser({ id: "u1" });
     const res = await POST(makeRequest({}));

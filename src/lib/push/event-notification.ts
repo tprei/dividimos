@@ -1,4 +1,5 @@
 import { BRAND } from "@/lib/brand";
+import { JsonObject } from "@/lib/wire";
 import type { NotificationCategory, NotificationPreferences } from "@/types";
 import type { Database } from "@/types/database";
 
@@ -35,11 +36,8 @@ export type StructuralNotificationBody =
   (typeof STRUCTURAL_NOTIFICATION_BODIES)[keyof typeof STRUCTURAL_NOTIFICATION_BODIES];
 
 function payloadRecord(event: GroupEventRow): Record<string, unknown> {
-  const payload = event.payload;
-  if (typeof payload !== "object" || payload === null || Array.isArray(payload)) {
-    return {};
-  }
-  return payload;
+  const parsed = JsonObject.safeParse(event.payload);
+  return parsed.success ? parsed.data : {};
 }
 
 export function categoryFor(kind: GroupEventRow["kind"]): NotificationCategory {

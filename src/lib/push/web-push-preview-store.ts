@@ -1,4 +1,6 @@
+import { z } from "zod/mini";
 import { E2eeError } from "@/lib/e2ee/errors";
+import { WireBool, WireString } from "@/lib/wire";
 import { PushFailure } from "./failures";
 
 export const WEB_PUSH_PREVIEW_DB_NAME = "dividimos-push-preview";
@@ -50,32 +52,22 @@ function isNonextractableAesKey(key: unknown): key is CryptoKey {
   );
 }
 
+const ActiveRecordSchema = z.object({ namespace: WireString, userId: WireString, enabled: WireBool });
+
 function isActiveRecord(value: unknown): value is WebPushPreviewActiveRecord {
-  if (typeof value !== "object" || value === null) return false;
-  return (
-    "namespace" in value &&
-    typeof value.namespace === "string" &&
-    "userId" in value &&
-    typeof value.userId === "string" &&
-    "enabled" in value &&
-    typeof value.enabled === "boolean"
-  );
+  return ActiveRecordSchema.safeParse(value).success;
 }
 
+const StoredPreviewKeySchema = z.object({
+  namespace: WireString,
+  userId: WireString,
+  groupId: WireString,
+  epoch: z.int(),
+  key: z.custom<CryptoKey>(isNonextractableAesKey),
+});
+
 function isStoredPreviewKey(value: unknown): value is WebPushPreviewKeyRecord {
-  if (typeof value !== "object" || value === null) return false;
-  return (
-    "namespace" in value &&
-    typeof value.namespace === "string" &&
-    "userId" in value &&
-    typeof value.userId === "string" &&
-    "groupId" in value &&
-    typeof value.groupId === "string" &&
-    "epoch" in value &&
-    Number.isSafeInteger(value.epoch) &&
-    "key" in value &&
-    isNonextractableAesKey(value.key)
-  );
+  return StoredPreviewKeySchema.safeParse(value).success;
 }
 
 function awaitRequest<T>(request: IDBRequest<T>): Promise<T> {
@@ -171,15 +163,15 @@ function deleteKeysWhere(keys: IDBObjectStore, matches: (record: unknown) => boo
   return promise;
 }
 
+const PreviewOwnerSchema = z.object({ namespace: WireString, userId: WireString });
+
 function isAccountKeyRecord(
   value: unknown,
   namespace: string,
   userId: string,
 ): value is { namespace: string; userId: string } {
-  if (typeof value !== "object" || value === null) return false;
-  return (
-    "namespace" in value && value.namespace === namespace && "userId" in value && value.userId === userId
-  );
+  const owner = PreviewOwnerSchema.safeParse(value);
+  return owner.success && owner.data.namespace === namespace && owner.data.userId === userId;
 }
 
 export async function closeWebPushPreviewSession(input: {
@@ -236,15 +228,14 @@ export async function readWebPushPreviewOpening(input: {
 
 export type WebPushPreviewKeyEntry = { groupId: string; epoch: number; key: CryptoKey };
 
+const WantedKeyRecordSchema = z.object({
+  groupId: WireString,
+  epoch: z.custom<number>((raw) => typeof raw === "number"),
+});
+
 function isWantedKeyRecord(value: unknown, wanted: ReadonlyMap<string, WebPushPreviewKeyEntry>): boolean {
-  if (typeof value !== "object" || value === null) return false;
-  return (
-    "groupId" in value &&
-    typeof value.groupId === "string" &&
-    "epoch" in value &&
-    typeof value.epoch === "number" &&
-    wanted.has(`${value.groupId}:${value.epoch}`)
-  );
+  const parsed = WantedKeyRecordSchema.safeParse(value);
+  return parsed.success && wanted.has(`${parsed.data.groupId}:${parsed.data.epoch}`);
 }
 
 /**

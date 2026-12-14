@@ -4,7 +4,7 @@ import { TextDecoder, TextEncoder } from "node:util";
 import { runInNewContext } from "node:vm";
 import { buildPreviewWorkerBundle } from "./build-push-preview-worker.mjs";
 
-const BUNDLE_BYTE_CAP = 24 * 1024;
+const BUNDLE_BYTE_CAP = 60 * 1024;
 
 test("the preview worker bundle is deterministic", async () => {
   const first = await buildPreviewWorkerBundle();

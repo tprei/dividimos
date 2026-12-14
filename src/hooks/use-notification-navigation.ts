@@ -2,19 +2,21 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
+import { z } from "zod/mini";
 import { resolveNotificationDestination } from "@/lib/push/notification-destination";
+import { WireString } from "@/lib/wire";
 
 interface NotificationNavigateMessage {
   type: "notification-navigate";
   url: string;
 }
 
+const NotificationNavigateSchema = z.object({ type: z.literal("notification-navigate"), url: WireString });
+
 function isNotificationNavigateMessage(
   data: unknown,
 ): data is NotificationNavigateMessage {
-  if (typeof data !== "object" || data === null) return false;
-  const record = data as Record<string, unknown>;
-  return record.type === "notification-navigate" && typeof record.url === "string";
+  return NotificationNavigateSchema.safeParse(data).success;
 }
 
 /**

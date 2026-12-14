@@ -102,6 +102,15 @@ describe("recipientsFor", () => {
     expect(recipientsFor(invited, members)).toEqual([]);
   });
 
+  it("reads invited ids only from an object payload's userIds array", () => {
+    const members = [member("ana"), member("carol")];
+    const invited = event({ kind: "member_invited", payload: { userIds: ["carol"] } });
+    expect(recipientsFor(invited, members)).toEqual(["carol"]);
+    for (const payload of [[], "text", { userIds: "carol" }, { userIds: [7] }]) {
+      expect(recipientsFor(event({ kind: "member_invited", payload }), members)).toEqual([]);
+    }
+  });
+
   it("sends no nudge or settlement to a subject that is not accepted", () => {
     const members = [member("ana"), member("carol", "invited")];
     const nudge = event({ kind: "nudge", subject_user_id: "carol" });

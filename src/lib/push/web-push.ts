@@ -1,5 +1,6 @@
 import "server-only";
 import webpush from "web-push";
+import { z } from "zod/mini";
 import { PUSH_PREVIEW_ENVELOPE_MAX_CHARS, type SealedPushPreview } from "@/lib/e2ee/web-push-preview";
 import {
   createRebindingSafeAgent,
@@ -44,10 +45,11 @@ export type PushSendOutcome =
   | { status: "stale" }
   | { status: "failed" };
 
+const ErrorStatusSchema = z.object({ statusCode: z.custom<number>((raw) => typeof raw === "number") });
+
 function statusCodeOf(error: unknown): number | undefined {
-  if (typeof error !== "object" || error === null) return undefined;
-  const statusCode = (error as { statusCode?: unknown }).statusCode;
-  return typeof statusCode === "number" ? statusCode : undefined;
+  const parsed = ErrorStatusSchema.safeParse(error);
+  return parsed.success ? parsed.data.statusCode : undefined;
 }
 
 function withSendDeadline<T>(promise: Promise<T>): Promise<T> {

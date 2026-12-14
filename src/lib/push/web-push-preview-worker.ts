@@ -1,3 +1,4 @@
+import { z } from "zod/mini";
 import type { SealedPushPreview } from "@/lib/e2ee/web-push-preview";
 import {
   PUSH_PREVIEW_ENVELOPE_MAX_CHARS,
@@ -8,6 +9,7 @@ import {
   readWebPushPreviewOpening,
   readWebPushPreviewSession,
 } from "@/lib/push/web-push-preview-store";
+import { WireString } from "@/lib/wire";
 
 export type WebPushPreviewOutcome =
   | { kind: "group_name"; groupName: string }
@@ -24,34 +26,29 @@ const GENERIC_OUTCOME: WebPushPreviewOutcome = { kind: "generic" };
 const NAMESPACE_MAX_CHARS = 512;
 const USER_ID_MAX_CHARS = 64;
 
+const BindingSchema = z.object({
+  namespace: WireString.check(z.refine((value) => value.length >= 1 && value.length <= NAMESPACE_MAX_CHARS)),
+  recipientUserId: WireString.check(z.refine((value) => value.length >= 1 && value.length <= USER_ID_MAX_CHARS)),
+  eventId: z.int().check(z.gte(1)),
+  sealed: z.optional(z.unknown()),
+});
+
 export async function openWebPushPreview(binding: WebPushPreviewBinding): Promise<WebPushPreviewOutcome> {
-  if (
-    typeof binding !== "object" ||
-    binding === null ||
-    typeof binding.namespace !== "string" ||
-    binding.namespace.length < 1 ||
-    binding.namespace.length > NAMESPACE_MAX_CHARS ||
-    typeof binding.recipientUserId !== "string" ||
-    binding.recipientUserId.length < 1 ||
-    binding.recipientUserId.length > USER_ID_MAX_CHARS ||
-    !Number.isSafeInteger(binding.eventId) ||
-    binding.eventId < 1
-  ) {
-    return GENERIC_OUTCOME;
-  }
+  const parsed = BindingSchema.safeParse(binding);
+  if (!parsed.success) return GENERIC_OUTCOME;
   let sealedText: string | undefined;
   try {
-    sealedText = JSON.stringify(binding.sealed);
+    sealedText = JSON.stringify(parsed.data.sealed);
   } catch {
     return GENERIC_OUTCOME;
   }
   if (sealedText === undefined || sealedText.length > PUSH_PREVIEW_ENVELOPE_MAX_CHARS) return GENERIC_OUTCOME;
   // Where Notification is not exposed, the browser still refuses to display a notification without permission.
   if (typeof Notification !== "undefined" && Notification.permission !== "granted") return GENERIC_OUTCOME;
-  const envelope = parseSealedPushPreview(binding.sealed);
-  if (envelope === null || envelope.eventId !== binding.eventId) return GENERIC_OUTCOME;
+  const envelope = parseSealedPushPreview(parsed.data.sealed);
+  if (envelope === null || envelope.eventId !== parsed.data.eventId) return GENERIC_OUTCOME;
   try {
-    return await openWithActiveKey(binding, envelope);
+    return await openWithActiveKey({ ...parsed.data, sealed: parsed.data.sealed }, envelope);
   } catch {
     return GENERIC_OUTCOME;
   }

@@ -1,9 +1,11 @@
+import { z } from "zod/mini";
 import { aeadOpen, aeadSeal, importAeadKey } from "@/lib/e2ee/aead";
 import { fromBase64Url, fromUtf8, toBase64Url, utf8 } from "@/lib/e2ee/bytes";
 import { assertCanonicalGroupName } from "@/lib/e2ee/group-name";
 import { E2eeError } from "@/lib/e2ee/errors";
 import { hkdfSha256 } from "@/lib/e2ee/hash";
 import { pushPreviewAad, pushPreviewInfo, pushPreviewSalt } from "@/lib/e2ee/labels";
+import { JsonObject, WireString } from "@/lib/wire";
 import type { Database } from "@/types/database";
 
 export type PushPreviewEventKind = Database["public"]["Enums"]["event_kind"];
@@ -32,6 +34,16 @@ export const PUSH_PREVIEW_ENVELOPE_MAX_CHARS = 2048;
 const CANONICAL_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const BASE64URL = /^[A-Za-z0-9_-]+$/;
 
+const SealedPushPreviewSchema = z.object({
+  v: z.literal(1),
+  groupId: WireString,
+  epoch: z.int().check(z.gte(1)),
+  eventId: z.int().check(z.gte(1)),
+  kind: WireString,
+  ct: WireString.check(z.minLength(1), z.maxLength(PUSH_PREVIEW_CT_MAX_CHARS), z.regex(BASE64URL)),
+});
+const PreviewPlaintextSchema = z.object({ v: z.literal(1), groupName: WireString });
+
 function assertPositiveCounter(value: number, field: string): void {
   if (!Number.isSafeInteger(value) || value < 1) {
     throw new E2eeError("malformed", `${field} must be a positive integer`);
@@ -39,19 +51,8 @@ function assertPositiveCounter(value: number, field: string): void {
 }
 
 export function parseSealedPushPreview(input: unknown): SealedPushPreview | null {
-  if (typeof input !== "object" || input === null || Array.isArray(input)) return null;
-  if (!("v" in input) || !("groupId" in input) || !("epoch" in input)) return null;
-  if (!("eventId" in input) || !("kind" in input) || !("ct" in input)) return null;
-  const { v, groupId, epoch, eventId, kind, ct } = input;
-  if (v !== 1) return null;
-  if (typeof groupId !== "string") return null;
-  if (typeof epoch !== "number" || !Number.isSafeInteger(epoch) || epoch < 1) return null;
-  if (typeof eventId !== "number" || !Number.isSafeInteger(eventId) || eventId < 1) return null;
-  if (typeof kind !== "string") return null;
-  if (typeof ct !== "string" || ct.length < 1 || ct.length > PUSH_PREVIEW_CT_MAX_CHARS || !BASE64URL.test(ct)) {
-    return null;
-  }
-  return { v: 1, groupId, epoch, eventId, kind, ct };
+  const parsed = SealedPushPreviewSchema.safeParse(input);
+  return parsed.success ? parsed.data : null;
 }
 
 export async function sealWebPushPreview(input: SealWebPushPreviewInput): Promise<SealedPushPreview> {
@@ -102,12 +103,13 @@ export async function openWebPushPreview(input: {
   } catch {
     return null;
   }
-  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
-  if (!("v" in raw) || !("groupName" in raw)) return null;
-  const keys = Object.keys(raw);
+  const record = JsonObject.safeParse(raw);
+  if (!record.success) return null;
+  const keys = Object.keys(record.data);
   if (keys.length !== 2 || keys[0] !== "v" || keys[1] !== "groupName") return null;
-  const { v, groupName } = raw;
-  if (v !== 1 || typeof groupName !== "string") return null;
+  const preview = PreviewPlaintextSchema.safeParse(record.data);
+  if (!preview.success) return null;
+  const { groupName } = preview.data;
   try {
     assertCanonicalGroupName(groupName);
   } catch {
