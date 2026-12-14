@@ -60,6 +60,31 @@ describe("guest claim preview", () => {
     }
   });
 
+  it("reports an unknown schema version as unsupported", async () => {
+    const raw = generateSymmetricKeyBytes();
+    const sealed = await aeadSeal(await importAeadKey(raw), utf8(JSON.stringify({ ...PREVIEW, v: 99 })), claimPreviewAad(SCOPE));
+    await expect(openGuestClaimPreview({ linkKey: raw, scope: SCOPE, sealed })).rejects.toMatchObject({ code: "unsupported" });
+  });
+
+  it("rejects swapped keys and own extra keys", async () => {
+    const raw = generateSymmetricKeyBytes();
+    const key = await importAeadKey(raw);
+    const canonical = fromUtf8(encodeGuestClaimPreview(PREVIEW));
+    for (const variant of [
+      canonical.replace("{", '{"__proto__":null,'),
+      canonical.replace('"v":2,"displayName":"Convidada"', '"displayName":"Convidada","v":2'),
+    ]) {
+      const sealed = await aeadSeal(key, utf8(variant), claimPreviewAad(SCOPE));
+      await expect(openGuestClaimPreview({ linkKey: raw, scope: SCOPE, sealed })).rejects.toMatchObject({ code: "malformed" });
+    }
+  });
+
+  it("accepts irregular whitespace because only key order is canonical", async () => {
+    const raw = generateSymmetricKeyBytes();
+    const sealed = await aeadSeal(await importAeadKey(raw), utf8(JSON.stringify(PREVIEW, null, 2)), claimPreviewAad(SCOPE));
+    await expect(openGuestClaimPreview({ linkKey: raw, scope: SCOPE, sealed })).resolves.toEqual(PREVIEW);
+  });
+
   it("refuses unknown schema versions and out-of-bounds values", () => {
     const bad: GuestClaimPreview[] = [
       { ...PREVIEW, displayName: "   " },

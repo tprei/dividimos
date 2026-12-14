@@ -1,3 +1,4 @@
+import { z } from "zod/mini";
 import { claimTicksForQuantity } from "@/lib/assignment-room-money";
 import {
   computeServiceFeeCents, MAX_EXPENSE_SOURCE_ITEM_DESCRIPTION_CODE_POINTS,
@@ -7,8 +8,10 @@ import {
 import { isItemIconKey, type ItemIcon } from "@/lib/item-icons";
 import { codePoints, MAX_GUEST_DISPLAY_NAME_CODE_POINTS } from "@/lib/ledger/facts/codec";
 import { computeExpenseLineTotalCents, type ExpenseQuantity } from "@/lib/expense-quantity";
+import { WireString } from "@/lib/wire";
 import { aeadOpen, aeadSeal } from "./aead";
 import { encodeFields, equalBytes, fromUtf8, utf8 } from "./bytes";
+import { canonicalRecord, capsuleFields } from "./canonical-record";
 import { E2eeError } from "./errors";
 
 export type RoomHeaderV1 = {
@@ -45,19 +48,35 @@ const ITEM_KEYS = ["v", "description", "quantityMilliunits", "unitPriceCents", "
 const PERSON_KEYS = ["v", "displayName", "avatarUrl"] as const;
 const SUMMARY_KEYS = ["v", "title", "occurredOn", "totalCents"] as const;
 
+const HeaderFields = z.object({
+  title: WireString,
+  occurredOn: WireString,
+  serviceFeeBasisPoints: z.unknown(),
+  fixedFeeCents: z.unknown(),
+  newGroupName: z.nullable(WireString),
+});
+const ItemFields = z.object({
+  description: WireString,
+  quantityMilliunits: z.number(),
+  unitPriceCents: z.unknown(),
+  totalPriceCents: z.unknown(),
+  icon: z.nullable(z.custom<string>(isItemIconKey)),
+});
+const PersonFields = z.object({ displayName: WireString, avatarUrl: z.nullable(WireString) });
+const SummaryFields = z.object({ title: WireString, occurredOn: WireString, totalCents: z.unknown() });
+
 function scopeUuid(value: unknown, field: string): string {
   if (typeof value !== "string" || !UUID.test(value)) throw new E2eeError("malformed", `${field} is not a canonical uuid`);
   return value;
 }
 
-function requireQuantity(value: unknown): number {
-  const result = claimTicksForQuantity(typeof value === "number" ? value : Number.NaN);
+function requireQuantity(value: number): number {
+  const result = claimTicksForQuantity(value);
   if (!result.ok) throw new E2eeError("malformed", "quantityMilliunits is out of bounds");
-  return value as number;
+  return value;
 }
 
-function scalarText(value: unknown, field: string): string {
-  if (typeof value !== "string") throw new E2eeError("malformed", `${field} is not a string`);
+function scalarText(value: string, field: string): string {
   for (let i = 0; i < value.length; i++) {
     const unit = value.charCodeAt(i);
     if (unit === 0) throw new E2eeError("malformed", `${field} contains NUL`);
@@ -69,14 +88,14 @@ function scalarText(value: unknown, field: string): string {
   return value;
 }
 
-function boundedText(value: unknown, field: string, maxCodePoints: number): string {
+function boundedText(value: string, field: string, maxCodePoints: number): string {
   const text = scalarText(value, field);
   const length = codePoints(text.trim());
   if (length < 1 || length > maxCodePoints) throw new E2eeError("malformed", `${field} is out of bounds`);
   return text;
 }
 
-function nullableAvatarUrl(value: unknown): string | null {
+function nullableAvatarUrl(value: string | null): string | null {
   if (value === null) return null;
   const raw = scalarText(value, "avatarUrl");
   if (raw.length > MAX_AVATAR_URL_CODE_POINTS) throw new E2eeError("malformed", "avatarUrl is out of bounds");
@@ -93,8 +112,8 @@ function nullableAvatarUrl(value: unknown): string | null {
   return raw;
 }
 
-function occurredOn(value: unknown): string {
-  if (typeof value !== "string" || !DATE.test(value)) throw new E2eeError("malformed", "occurredOn is not a calendar date");
+function occurredOn(value: string): string {
+  if (!DATE.test(value)) throw new E2eeError("malformed", "occurredOn is not a calendar date");
   const parsed = new Date(`${value}T00:00:00Z`);
   if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== value) {
     throw new E2eeError("malformed", "occurredOn is not a calendar date");
@@ -117,38 +136,32 @@ function feeBasisPoints(value: unknown): number {
 function capsuleRecord(bytes: Uint8Array, keys: readonly string[], what: string): Record<string, unknown> {
   let raw: unknown;
   try { raw = JSON.parse(fromUtf8(bytes)); } catch { throw new E2eeError("malformed", `${what} is not JSON`); }
-  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
-    throw new E2eeError("malformed", `${what} is not an object`);
-  }
-  const record = raw as Record<string, unknown>;
-  const present = Object.keys(record);
-  if (present.length !== keys.length || !keys.every((key, index) => present[index] === key)) {
-    throw new E2eeError("malformed", `${what} keys are not canonical`);
-  }
+  const record = canonicalRecord(raw, keys, what);
   if (record.v !== 1) throw new E2eeError("unsupported", `${what} schema is not v1`);
   if (!equalBytes(utf8(JSON.stringify(record)), bytes)) throw new E2eeError("malformed", `${what} is not canonical`);
   return record;
 }
 
 function decodeHeaderRecord(record: Record<string, unknown>): RoomHeaderV1 {
+  const fields = capsuleFields(HeaderFields, record, "room draft header");
   return {
     v: 1,
-    title: boundedText(record.title, "title", MAX_EXPENSE_SOURCE_TITLE_CODE_POINTS),
-    occurredOn: occurredOn(record.occurredOn),
-    serviceFeeBasisPoints: feeBasisPoints(record.serviceFeeBasisPoints),
-    fixedFeeCents: allowedCents(record.fixedFeeCents, "fixedFeeCents"),
-    newGroupName: record.newGroupName === null ? null
-      : boundedText(record.newGroupName, "newGroupName", MAX_GROUP_NAME_CODE_POINTS),
+    title: boundedText(fields.title, "title", MAX_EXPENSE_SOURCE_TITLE_CODE_POINTS),
+    occurredOn: occurredOn(fields.occurredOn),
+    serviceFeeBasisPoints: feeBasisPoints(fields.serviceFeeBasisPoints),
+    fixedFeeCents: allowedCents(fields.fixedFeeCents, "fixedFeeCents"),
+    newGroupName: fields.newGroupName === null ? null
+      : boundedText(fields.newGroupName, "newGroupName", MAX_GROUP_NAME_CODE_POINTS),
   };
 }
 
 function decodeItemRecord(record: Record<string, unknown>): RoomItemV1 {
-  const description = boundedText(record.description, "description", MAX_EXPENSE_SOURCE_ITEM_DESCRIPTION_CODE_POINTS);
-  const quantityMilliunits = requireQuantity(record.quantityMilliunits);
-  const unitPriceCents = allowedCents(record.unitPriceCents, "unitPriceCents");
-  const totalPriceCents = allowedCents(record.totalPriceCents, "totalPriceCents");
-  const icon = record.icon;
-  if (icon !== null && !isItemIconKey(icon)) throw new E2eeError("malformed", "icon is not a known key");
+  const fields = capsuleFields(ItemFields, record, "room draft item");
+  const description = boundedText(fields.description, "description", MAX_EXPENSE_SOURCE_ITEM_DESCRIPTION_CODE_POINTS);
+  const quantityMilliunits = requireQuantity(fields.quantityMilliunits);
+  const unitPriceCents = allowedCents(fields.unitPriceCents, "unitPriceCents");
+  const totalPriceCents = allowedCents(fields.totalPriceCents, "totalPriceCents");
+  const icon = fields.icon;
   const lineTotal = computeExpenseLineTotalCents(quantityMilliunits as ExpenseQuantity, unitPriceCents);
   if (!lineTotal.ok || lineTotal.value !== totalPriceCents) {
     throw new E2eeError("malformed", "totalPriceCents is not the exact line total");
@@ -157,18 +170,20 @@ function decodeItemRecord(record: Record<string, unknown>): RoomItemV1 {
 }
 
 function decodePersonRecord(record: Record<string, unknown>): RoomPersonV1 {
+  const fields = capsuleFields(PersonFields, record, "room draft person");
   return {
-    v: 1, displayName: boundedText(record.displayName, "displayName", MAX_GUEST_DISPLAY_NAME_CODE_POINTS),
-    avatarUrl: nullableAvatarUrl(record.avatarUrl),
+    v: 1, displayName: boundedText(fields.displayName, "displayName", MAX_GUEST_DISPLAY_NAME_CODE_POINTS),
+    avatarUrl: nullableAvatarUrl(fields.avatarUrl),
   };
 }
 
 function decodeSummaryRecord(record: Record<string, unknown>): RoomSummaryV1 {
-  const totalCents = parseExpenseCents(record.totalCents, "positive");
+  const fields = capsuleFields(SummaryFields, record, "room draft summary");
+  const totalCents = parseExpenseCents(fields.totalCents, "positive");
   if (!totalCents.ok) throw new E2eeError("malformed", "totalCents is out of bounds");
   return {
-    v: 1, title: boundedText(record.title, "title", MAX_EXPENSE_SOURCE_TITLE_CODE_POINTS),
-    occurredOn: occurredOn(record.occurredOn), totalCents: totalCents.value,
+    v: 1, title: boundedText(fields.title, "title", MAX_EXPENSE_SOURCE_TITLE_CODE_POINTS),
+    occurredOn: occurredOn(fields.occurredOn), totalCents: totalCents.value,
   };
 }
 

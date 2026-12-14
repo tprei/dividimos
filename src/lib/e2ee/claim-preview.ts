@@ -1,7 +1,10 @@
+import { z } from "zod/mini";
 import { MAX_EXPENSE_SOURCE_TITLE_CODE_POINTS } from "@/lib/expense-money";
 import { codePoints, MAX_GUEST_DISPLAY_NAME_CODE_POINTS } from "@/lib/ledger/facts/codec";
+import { WireInt, WireString } from "@/lib/wire";
 import { aeadOpen, aeadSeal, importAeadKey } from "./aead";
 import { encodeFields, fromUtf8, utf8 } from "./bytes";
+import { canonicalRecord, capsuleFields } from "./canonical-record";
 import { E2eeError } from "./errors";
 import { MAX_GROUP_NAME_SCALARS } from "./group-name";
 
@@ -15,7 +18,15 @@ export type GuestClaimPreview = {
 };
 
 const PREVIEW_LABEL = "guest-claim-preview";
+const PREVIEW_KEYS = ["v", "displayName", "expenseTitle", "shareCents", "groupName"] as const;
 const MAX_CENTS = 99_999_999;
+
+const ClaimPreviewFields = z.object({
+  shareCents: WireInt.check(z.gte(0), z.lte(MAX_CENTS)),
+  displayName: WireString,
+  expenseTitle: WireString,
+  groupName: WireString,
+});
 
 type PreviewScope = { groupId: string; guestId: string; versionNo: number };
 
@@ -23,8 +34,7 @@ export function claimPreviewAad({ groupId, guestId, versionNo }: PreviewScope): 
   return encodeFields(PREVIEW_LABEL, [groupId, guestId, versionNo]);
 }
 
-function requireBoundedText(value: unknown, field: string, maxLength: number): string {
-  if (typeof value !== "string") throw new E2eeError("malformed", `${field} is not a string`);
+function requireBoundedText(value: string, field: string, maxLength: number): string {
   const length = codePoints(value.trim());
   if (length < 1 || length > maxLength) {
     throw new E2eeError("malformed", `${field} is out of bounds`);
@@ -39,25 +49,15 @@ function decodePreviewJson(bytes: Uint8Array): GuestClaimPreview {
   } catch {
     throw new E2eeError("malformed", "claim preview is not JSON");
   }
-  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
-    throw new E2eeError("malformed", "claim preview is not an object");
-  }
-  const keys = Object.keys(raw);
-  if (keys.length !== 5 || !keys.every((key, index) => key === ["v", "displayName", "expenseTitle", "shareCents", "groupName"][index])) {
-    throw new E2eeError("malformed", "claim preview keys are not exactly the canonical five");
-  }
-  const record = raw as Record<string, unknown>;
+  const record = canonicalRecord(raw, PREVIEW_KEYS, "claim preview");
   if (record.v !== 2) throw new E2eeError("unsupported", "claim preview schema is not v2");
-  const shareCents = record.shareCents;
-  if (typeof shareCents !== "number" || !Number.isInteger(shareCents) || shareCents < 0 || shareCents > MAX_CENTS) {
-    throw new E2eeError("malformed", "shareCents is out of bounds");
-  }
+  const fields = capsuleFields(ClaimPreviewFields, record, "claim preview");
   return {
     v: 2,
-    displayName: requireBoundedText(record.displayName, "displayName", MAX_GUEST_DISPLAY_NAME_CODE_POINTS),
-    expenseTitle: requireBoundedText(record.expenseTitle, "expenseTitle", MAX_EXPENSE_SOURCE_TITLE_CODE_POINTS),
-    shareCents,
-    groupName: requireBoundedText(record.groupName, "groupName", MAX_GROUP_NAME_SCALARS),
+    displayName: requireBoundedText(fields.displayName, "displayName", MAX_GUEST_DISPLAY_NAME_CODE_POINTS),
+    expenseTitle: requireBoundedText(fields.expenseTitle, "expenseTitle", MAX_EXPENSE_SOURCE_TITLE_CODE_POINTS),
+    shareCents: fields.shareCents,
+    groupName: requireBoundedText(fields.groupName, "groupName", MAX_GROUP_NAME_SCALARS),
   };
 }
 

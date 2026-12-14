@@ -94,6 +94,32 @@ describe("pix vault", () => {
     }
   });
 
+  it("reports an unknown schema version as unsupported", async () => {
+    const key = await importAeadKey(generateSymmetricKeyBytes());
+    const scope = { groupId: GROUP_ID, userId: USER_ID, epoch: 1 };
+    const sealed = await aeadSeal(key, utf8(JSON.stringify({ v: 99, type: "random", key: RANDOM_KEY })), groupPixAad(scope));
+    await expect(openGroupPix({ ...scope, key, ct: sealed })).rejects.toMatchObject({ code: "unsupported" });
+  });
+
+  it("rejects swapped keys and own extra keys", async () => {
+    const key = await importAeadKey(generateSymmetricKeyBytes());
+    const scope = { groupId: GROUP_ID, userId: USER_ID, epoch: 1 };
+    for (const variant of [
+      `{"__proto__":null,"v":1,"type":"random","key":"${RANDOM_KEY}"}`,
+      `{"type":"random","v":1,"key":"${RANDOM_KEY}"}`,
+    ]) {
+      const sealed = await aeadSeal(key, utf8(variant), groupPixAad(scope));
+      await expect(openGroupPix({ ...scope, key, ct: sealed })).rejects.toMatchObject({ code: "malformed" });
+    }
+  });
+
+  it("accepts irregular whitespace because only key order is canonical", async () => {
+    const key = await importAeadKey(generateSymmetricKeyBytes());
+    const scope = { groupId: GROUP_ID, userId: USER_ID, epoch: 1 };
+    const sealed = await aeadSeal(key, utf8(JSON.stringify(PIX, null, 2)), groupPixAad(scope));
+    await expect(openGroupPix({ ...scope, key, ct: sealed })).resolves.toEqual(PIX);
+  });
+
   it("seals every supported key type and rejects a key that fails validation", async () => {
     const self = await account(USER_ID, 1);
     const cpf: PixVaultV1 = { v: 1, type: "cpf", key: CPF };

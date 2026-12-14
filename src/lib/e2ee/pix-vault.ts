@@ -1,7 +1,10 @@
+import { z } from "zod/mini";
 import { maskPixKey, validatePixKey } from "@/lib/pix";
 import type { PixKeyType } from "@/types";
+import { WireString } from "@/lib/wire";
 import { aeadOpen, aeadSeal } from "./aead";
 import { encodeFields, fromUtf8, utf8 } from "./bytes";
+import { canonicalRecord, capsuleFields } from "./canonical-record";
 import { E2eeError } from "./errors";
 import type { UnlockedAccount } from "./keystore";
 
@@ -10,6 +13,7 @@ export type PixVaultV1 = { v: 1; type: PixKeyType; key: string };
 
 const VAULT_KEYS = ["v", "type", "key"] as const;
 const KEY_TYPES: readonly PixKeyType[] = ["cpf", "email", "phone", "random"];
+const PixFields = z.object({ type: z.enum(KEY_TYPES), key: WireString });
 
 export function ownPixAad(userId: string, generation: number): Uint8Array {
   return encodeFields("pix-own", [userId, generation]);
@@ -30,24 +34,13 @@ function decodeVaultJson(bytes: Uint8Array): PixVaultV1 {
   } catch {
     throw new E2eeError("malformed", "pix vault is not JSON");
   }
-  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
-    throw new E2eeError("malformed", "pix vault is not an object");
-  }
-  const keys = Object.keys(raw);
-  if (keys.length !== 3 || !keys.every((key, index) => key === VAULT_KEYS[index])) {
-    throw new E2eeError("malformed", "pix vault keys are not exactly the canonical three");
-  }
-  const record = raw as Record<string, unknown>;
+  const record = canonicalRecord(raw, VAULT_KEYS, "pix vault");
   if (record.v !== 1) throw new E2eeError("unsupported", "pix vault schema is not v1");
-  const type = record.type;
-  if (typeof type !== "string" || !KEY_TYPES.includes(type as PixKeyType)) {
-    throw new E2eeError("malformed", "pix vault type is unknown");
-  }
-  const key = record.key;
-  if (typeof key !== "string" || !validatePixKey(key, type as PixKeyType)) {
+  const fields = capsuleFields(PixFields, record, "pix vault");
+  if (!validatePixKey(fields.key, fields.type)) {
     throw new E2eeError("malformed", "pix vault key is not a valid key of its type");
   }
-  return { v: 1, type: type as PixKeyType, key };
+  return { v: 1, type: fields.type, key: fields.key };
 }
 
 function encodeVaultJson(pix: PixVaultV1): Uint8Array {
