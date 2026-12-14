@@ -120,7 +120,7 @@ function PersonHero({
       <motion.div variants={chromeVariants}>
         <Button
           variant="ghost"
-          size="icon-lg"
+          size="icon"
           aria-label="Voltar"
           className="absolute top-3 left-3 z-10 size-11 rounded-full border border-border bg-card/80 text-foreground backdrop-blur-sm hover:bg-card"
           onClick={onBack}
@@ -313,7 +313,7 @@ function SpendingSection({
         {heading}
         <div className="mt-2 flex items-center justify-between gap-3">
           <p role="alert" className="min-w-0 text-sm text-muted-foreground">{spending.message}</p>
-          <Button variant="ghost" className="min-h-11 shrink-0" onClick={onRetry}>
+          <Button variant="ghost" className="shrink-0" onClick={onRetry}>
             Tentar de novo
           </Button>
         </div>

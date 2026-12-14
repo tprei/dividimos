@@ -223,7 +223,7 @@ export function AuthPanel({ className }: AuthPanelProps) {
                 </div>
                 <Button
                   variant="ghost"
-                  size="icon-lg"
+                  size="icon"
                   aria-label="Dispensar aviso"
                   onClick={handleDismissError}
                   className="-my-2.5 -ml-1 rounded-md text-obj-danger-ink hover:bg-destructive/14 hover:text-obj-danger-ink dark:hover:bg-destructive/14"

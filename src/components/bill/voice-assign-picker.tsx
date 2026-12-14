@@ -151,7 +151,7 @@ export function VoiceAssignPicker({ spokenName, people, suggestedCount, inGroup,
   };
 
   const title = `Quem é ${spokenName}?`;
-  const trigger = <Button type="button" size="sm" variant="outline" className="ml-auto min-h-11" aria-label={`Atribuir ${spokenName}`} />;
+  const trigger = <Button type="button" size="sm" variant="outline" className="ml-auto" aria-label={`Atribuir ${spokenName}`} />;
 
   const options = (
     <>
@@ -214,7 +214,7 @@ export function VoiceAssignPicker({ spokenName, people, suggestedCount, inGroup,
               value={filter}
               onChange={(event) => setFilter(event.target.value)}
               onKeyDown={pickFirstMatch}
-              className="pl-9 text-base md:text-sm"
+              className="pl-9"
             />
           </div>
           {options}

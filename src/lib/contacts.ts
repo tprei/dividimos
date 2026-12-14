@@ -72,10 +72,12 @@ export async function pickContacts(): Promise<PickContactsResult> {
 
   if (!isContactPickerSupported()) return { status: "unsupported" };
 
-  const nav = navigator as NavigatorWithContacts;
+  const contactPicker = (navigator as NavigatorWithContacts).contacts;
+  if (contactPicker === undefined) return { status: "unsupported" };
+
   let contacts: ContactInfo[];
   try {
-    contacts = await nav.contacts!.select(["name", "tel"], { multiple: true });
+    contacts = await contactPicker.select(["name", "tel"], { multiple: true });
   } catch (err) {
     const error = err instanceof Error ? err : new Error(String(err));
     // The spec rejects with an AbortError when the user dismisses the

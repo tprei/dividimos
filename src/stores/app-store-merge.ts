@@ -325,7 +325,7 @@ function newestIncomingAfter(
 ): string | null {
   const start = watermarkId === null ? -1 : messages.findIndex((row) => row.id === watermarkId);
   const incoming = incomingMessages(messages.slice(start + 1), meId);
-  return incoming.length === 0 ? null : incoming[incoming.length - 1]!.id;
+  return incoming.length === 0 ? null : incoming[incoming.length - 1].id;
 }
 
 /** The later of two boundaries in merged order, so the boundary never moves backward. */

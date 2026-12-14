@@ -64,7 +64,7 @@ function RailAvatar({
       }}
       className={cn(
         position,
-        "flex size-6 rounded-full after:absolute after:-inset-2.5 after:rounded-full focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-ring motion-safe:transition-transform motion-safe:active:scale-[0.92]",
+        "-m-2.5 flex size-11 items-center justify-center rounded-full outline-none focus-visible:*:outline-2 focus-visible:*:outline-offset-3 focus-visible:*:outline-ring motion-safe:transition-transform motion-safe:active:scale-[0.92]",
       )}
     >
       <UserAvatar

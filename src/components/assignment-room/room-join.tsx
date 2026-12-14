@@ -92,7 +92,7 @@ export function RoomJoin({
           <Button
             type="button"
             variant="ghost"
-            className="min-h-11 px-2 text-muted-foreground motion-reduce:transform-none motion-reduce:transition-none"
+            className="px-2 text-muted-foreground motion-reduce:transform-none motion-reduce:transition-none"
             onClick={onRetryIdentity}
           >
             Tentar novamente
@@ -109,7 +109,7 @@ export function RoomJoin({
             <div className="space-y-3">
               <Input
                 id="room-display-name"
-                className="h-12 min-w-0 flex-1 text-base md:text-sm"
+                className="h-12 min-w-0 flex-1"
                 placeholder="Como te chamam?"
                 value={displayName}
                 maxLength={80}

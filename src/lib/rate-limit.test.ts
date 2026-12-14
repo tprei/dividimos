@@ -1,5 +1,4 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import type { AppError } from "@/lib/errors";
 
 vi.mock("server-only", () => ({}));
 
@@ -148,14 +147,12 @@ describe("enforceRateLimit", () => {
       });
       const { enforceRateLimit } = await import("@/lib/rate-limit");
 
-      try {
-        await enforceRateLimit("pix.generate", "user-xyz");
-        expect.unreachable();
-      } catch (error) {
-        const serialized = JSON.stringify(error instanceof Error ? { ...error, message: error.message } : error);
-        expect(serialized).not.toContain("postgresql://");
-        expect(serialized).not.toContain("secret");
-      }
+      const error = await enforceRateLimit("pix.generate", "user-xyz").catch((caught: unknown) => caught);
+      expect(error).toBeInstanceOf(Error);
+      const cause = error instanceof Error ? error.cause : undefined;
+      const serialized = `${String(error)} ${JSON.stringify(error)} ${JSON.stringify(cause)}`;
+      expect(serialized).not.toContain("postgresql://");
+      expect(serialized).not.toContain("secret");
     });
 
     it("fails closed for a runtime-unknown bucket before touching config.limit or the RPC", async () => {
@@ -278,18 +275,13 @@ describe("enforceAiBudget", () => {
     const { enforceAiBudget } = await import("@/lib/rate-limit");
     const { AppError } = await import("@/lib/errors");
 
-    try {
-      await enforceAiBudget("user-xyz");
-      expect.unreachable();
-    } catch (error) {
-      expect(error).toBeInstanceOf(AppError);
-      const appError = error as AppError;
-      expect(appError.code).toBe("RATE_LIMIT_EXCEEDED");
-      expect(appError.statusCode).toBe(429);
-      expect(appError.message).toBe(
-        "Você usou o limite diário de leituras com IA. Tente de novo amanhã.",
-      );
-    }
+    const error = await enforceAiBudget("user-xyz").catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(AppError);
+    expect(error).toMatchObject({
+      code: "RATE_LIMIT_EXCEEDED",
+      statusCode: 429,
+      message: "Você usou o limite diário de leituras com IA. Tente de novo amanhã.",
+    });
   });
 
   it("throws ACCOUNT_DELETED (403) when the RPC reports account_deleted", async () => {
@@ -298,16 +290,13 @@ describe("enforceAiBudget", () => {
     const { enforceAiBudget } = await import("@/lib/rate-limit");
     const { AppError } = await import("@/lib/errors");
 
-    try {
-      await enforceAiBudget("user-deleted");
-      expect.unreachable();
-    } catch (error) {
-      expect(error).toBeInstanceOf(AppError);
-      const appError = error as AppError;
-      expect(appError.code).toBe("ACCOUNT_DELETED");
-      expect(appError.statusCode).toBe(403);
-      expect(appError.message).not.toContain("account_deleted");
-    }
+    const error = await enforceAiBudget("user-deleted").catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(AppError);
+    expect(error).toMatchObject({
+      code: "ACCOUNT_DELETED",
+      statusCode: 403,
+      message: expect.not.stringContaining("account_deleted"),
+    });
   });
 
   it("never leaks raw RPC diagnostics into the thrown error", async () => {
@@ -318,14 +307,12 @@ describe("enforceAiBudget", () => {
     });
     const { enforceAiBudget } = await import("@/lib/rate-limit");
 
-    try {
-      await enforceAiBudget("user-xyz");
-      expect.unreachable();
-    } catch (error) {
-      const serialized = JSON.stringify(error instanceof Error ? { ...error, message: error.message } : error);
-      expect(serialized).not.toContain("postgresql://");
-      expect(serialized).not.toContain("secret");
-    }
+    const error = await enforceAiBudget("user-xyz").catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(Error);
+    const cause = error instanceof Error ? error.cause : undefined;
+    const serialized = `${String(error)} ${JSON.stringify(error)} ${JSON.stringify(cause)}`;
+    expect(serialized).not.toContain("postgresql://");
+    expect(serialized).not.toContain("secret");
   });
 
   it.each([
