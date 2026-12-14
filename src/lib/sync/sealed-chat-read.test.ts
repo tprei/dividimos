@@ -28,7 +28,12 @@ const event = {
 };
 
 function respond(data: unknown) {
-  transport.mockResolvedValueOnce({ data, error: null, status: 200 });
+  transport.mockReturnValueOnce(queryResolving({ data, error: null, status: 200 }));
+}
+
+function queryResolving(response: unknown) {
+  const settled = Promise.resolve(response);
+  return Object.assign(settled, { abortSignal: () => settled });
 }
 
 describe("sealed chat reads", () => {

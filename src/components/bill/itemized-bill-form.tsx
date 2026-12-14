@@ -245,7 +245,7 @@ export function ItemizedBillForm({
         title={isEditing ? "Editar conta" : "Nova conta"}
         subtitle="Vários itens"
         action={
-          <Button variant="ghost" size="icon-lg" aria-label="Fechar" onClick={onBack}>
+          <Button variant="ghost" size="icon" aria-label="Fechar" onClick={onBack}>
             <X className="size-5" />
           </Button>
         }
