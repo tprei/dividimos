@@ -5,7 +5,6 @@ import {
   decodeGroupMember,
   decodeMe,
   decodeUserProfile,
-  type Path,
 } from "@/lib/ledger/decode";
 import type {
   GroupLedgerMetadata,
@@ -13,13 +12,12 @@ import type {
   UserProfile,
   WireIssue,
 } from "@/types/ledger";
+import { fail, ok, type Path } from "@/lib/wire";
 import {
   arrayOf,
   exactKeys,
-  fail,
   isRecord,
   nullableStr,
-  ok,
   oneOf,
   str,
 } from "@/lib/ledger/decode-expense";

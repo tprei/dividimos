@@ -1,3 +1,4 @@
+import { z } from "zod/mini";
 import type { ValidationResult } from "@/lib/expense-money";
 import {
   GROUP_PHOTO_CT_MAX_BYTES,
@@ -5,44 +6,35 @@ import {
   INVITE_PROFILE_CT_MAX_BYTES,
   type GroupProfileWire,
 } from "@/lib/e2ee/group-profile";
-import { exactKeys, fail, int, isRecord, ok, pgBytea, type Path } from "@/lib/ledger/decode-expense";
+import { decodeWire, pgByteaWithin, type Path, WireInt } from "@/lib/wire";
 import type { WireIssue } from "@/types/ledger";
 
 const POSTGRES_INTEGER_MAX = 2147483647;
+const ProfileCounter = WireInt.check(z.gte(1), z.lte(POSTGRES_INTEGER_MAX));
 
-function positiveInteger(val: unknown, path: Path): ValidationResult<number, WireIssue> {
-  const value = int(val, path);
-  return value.ok && value.value >= 1 && value.value <= POSTGRES_INTEGER_MAX ? value : fail(path);
-}
+export const GroupProfileWireSchema = z.nullable(
+  z.strictObject({
+    epoch: ProfileCounter,
+    revision: ProfileCounter,
+    ct: pgByteaWithin(1, GROUP_PROFILE_CT_MAX_BYTES),
+  }),
+) satisfies z.ZodMiniType<GroupProfileWire | null>;
 
-function boundedBytea(val: unknown, path: Path, maxBytes: number): ValidationResult<string, WireIssue> {
-  const bytea = pgBytea(val, path);
-  return bytea.ok && bytea.value.length <= 2 + 2 * maxBytes ? bytea : fail(path);
-}
+export const InviteProfileWireSchema = z.nullable(
+  z.strictObject({
+    epoch: ProfileCounter,
+    revision: ProfileCounter,
+    ct: pgByteaWithin(1, INVITE_PROFILE_CT_MAX_BYTES),
+  }),
+) satisfies z.ZodMiniType<GroupProfileWire | null>;
 
-function decodeProfileWire(
-  raw: unknown,
-  path: Path,
-  maxBytes: number,
-): ValidationResult<GroupProfileWire | null, WireIssue> {
-  if (raw === null) return ok(null);
-  if (!isRecord(raw)) return fail(path);
-  const keys = exactKeys(raw, ["ct", "epoch", "revision"], path);
-  if (!keys.ok) return keys;
-  const epoch = positiveInteger(raw.epoch, [...path, "epoch"]);
-  if (!epoch.ok) return epoch;
-  const revision = positiveInteger(raw.revision, [...path, "revision"]);
-  if (!revision.ok) return revision;
-  const ct = boundedBytea(raw.ct, [...path, "ct"], maxBytes);
-  if (!ct.ok) return ct;
-  return ok({ epoch: epoch.value, revision: revision.value, ct: ct.value });
-}
+const GroupPhotoCtSchema = z.nullable(pgByteaWithin(1, GROUP_PHOTO_CT_MAX_BYTES));
 
 export function decodeGroupProfileWire(
   raw: unknown,
   path: Path = [],
 ): ValidationResult<GroupProfileWire | null, WireIssue> {
-  return decodeProfileWire(raw, path, GROUP_PROFILE_CT_MAX_BYTES);
+  return decodeWire(GroupProfileWireSchema, raw, path);
 }
 
 /** An invite preview carries the photo inline, so it is bounded like the stored invite capsule. */
@@ -50,10 +42,9 @@ export function decodeInviteProfileWire(
   raw: unknown,
   path: Path = [],
 ): ValidationResult<GroupProfileWire | null, WireIssue> {
-  return decodeProfileWire(raw, path, INVITE_PROFILE_CT_MAX_BYTES);
+  return decodeWire(InviteProfileWireSchema, raw, path);
 }
 
 export function decodeGroupPhotoCt(raw: unknown): ValidationResult<string | null, WireIssue> {
-  if (raw === null) return ok(null);
-  return boundedBytea(raw, [], GROUP_PHOTO_CT_MAX_BYTES);
+  return decodeWire(GroupPhotoCtSchema, raw, []);
 }

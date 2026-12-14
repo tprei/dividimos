@@ -20,7 +20,8 @@ import {
 import {
   decodeAssignmentRoomLedgerCompletion, decodeAssignmentRoomLedgerGuestRedeem, decodeRoomFinalizationParticipants,
 } from "@/lib/ledger/decode-assignment-room";
-import { exactKeys, fail, int, isRecord } from "@/lib/ledger/decode-expense";
+import { fail } from "@/lib/wire";
+import { exactKeys, int, isRecord } from "@/lib/ledger/decode-expense";
 import { decodeGroupPhotoCt } from "@/lib/ledger/decode-group-profile";
 import { decodeFinalizeSealedRoomResult, type FinalizeSealedRoomResult } from "@/lib/ledger/decode-sealed-room";
 import { sealExpenseVersion } from "@/lib/ledger/facts/envelope";

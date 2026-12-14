@@ -1,6 +1,7 @@
 import { toPgBytea } from "@/lib/e2ee/bytes";
 import type { ValidationResult } from "@/lib/expense-money";
-import { exactKeys, fail, id, int, isRecord, nullableInt, ok, type Path } from "@/lib/ledger/decode-expense";
+import { fail, ok, type Path } from "@/lib/wire";
+import { exactKeys, id, int, isRecord, nullableInt } from "@/lib/ledger/decode-expense";
 import type { SealedExpenseVersion, SettlementEnvelope, SettlementVoidEnvelope } from "@/lib/ledger/facts/envelope";
 import type { Database } from "@/types/database";
 import type { WireIssue } from "@/types/ledger";

@@ -13,7 +13,8 @@ import {
   type InviteProfileV1,
 } from "@/lib/e2ee/group-profile";
 import type { ValidationResult } from "@/lib/expense-money";
-import { fail, isRecord } from "@/lib/ledger/decode-expense";
+import { fail } from "@/lib/wire";
+import { isRecord } from "@/lib/ledger/decode-expense";
 import { decodeGroupPhotoCt, decodeGroupProfileWire } from "@/lib/ledger/decode-group-profile";
 import { rpc, rpcVoid } from "@/lib/sync/client";
 import { LedgerError } from "@/lib/sync/errors";

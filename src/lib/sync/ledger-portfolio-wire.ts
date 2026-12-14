@@ -1,5 +1,6 @@
 import type { ValidationResult } from "@/lib/expense-money";
-import { exactKeys, fail, id, int, isRecord, ok, type Path } from "@/lib/ledger/decode-expense";
+import { fail, ok, type Path } from "@/lib/wire";
+import { exactKeys, id, int, isRecord } from "@/lib/ledger/decode-expense";
 import { decodeSealedGroupLedgerMetadata, type SealedGroupLedgerMetadata } from "@/lib/ledger/decode-group-overview";
 import type { WireIssue } from "@/types/ledger";
 import {

@@ -13,7 +13,8 @@ import {
   type TestUser,
 } from "@/test/integration-helpers";
 import type { ValidationResult } from "@/lib/expense-money";
-import { bool, exactKeys, fail, id, isRecord } from "@/lib/ledger/decode-expense";
+import { fail } from "@/lib/wire";
+import { bool, exactKeys, id, isRecord } from "@/lib/ledger/decode-expense";
 import type { WireIssue } from "@/types/ledger";
 import { hashEndpoint } from "@/lib/crypto";
 
