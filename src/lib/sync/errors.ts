@@ -256,8 +256,11 @@ export function isAbandonedRequest(error: unknown): boolean {
   return error instanceof LedgerError && error.abandoned;
 }
 
+const SESSION_ENDINGS: ReadonlySet<LedgerErrorCode> = new Set(["unauthenticated", "session_revoked", "account_deleted"]);
+
 export function logSyncFailure(context: string, error: unknown): void {
   if (isAbandonedRequest(error)) return;
+  if (error instanceof LedgerError && SESSION_ENDINGS.has(error.code)) return;
   console.error(context, error);
 }
 
