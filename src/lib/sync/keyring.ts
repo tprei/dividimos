@@ -15,7 +15,7 @@ import { LedgerError, logSyncFailure } from "./errors";
 import { retryOnIncompleteWraps } from "./incomplete-wraps";
 import { decodeGroupKeyringState, decodeMyKeyringState } from "./keyring-wire";
 import type { DirectoryKeyRow } from "./key-directory-wire";
-import { endorsedRow, fetchDirectoryRows, fetchDirectoryRowsOrDefer, identityViews, keystoreOwnerId, trustedKeyOf, type IdentityView, type TrustedKey } from "./key-directory";
+import { directoryPaused, endorsedRow, fetchDirectoryRows, fetchDirectoryRowsOrDefer, identityViews, keystoreOwnerId, trustedKeyOf, type IdentityView, type TrustedKey } from "./key-directory";
 import { keySession, type KeyringFlight } from "./key-session";
 
 export type WrapInput = {
@@ -246,6 +246,7 @@ async function verifiedEpochBytes(
 ): Promise<VerifiedEpochBytes> {
   const raw = await loadEpochKeyBytes({ ownerId, groupId, epoch });
   if (!raw || getAuthGeneration() !== auth) return { status: "missing" };
+  if (directoryPaused()) throw new LedgerError("keys_rate_limited");
   const proofs = await readGroupProofs(groupId);
   if (proofs === null) return { status: "rejected" };
   if (getAuthGeneration() !== auth) return { status: "missing" };

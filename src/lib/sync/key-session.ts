@@ -26,6 +26,9 @@ export const keySession = {
   rotations: new Map<string, Promise<boolean>>(),
   publishedReshareClock: 0,
   keyringFlight: null as KeyringFlight | null,
+  // account_keys.read allows 120 reads per user in a fixed 60 s window, so
+  // after one refusal no directory read can pass before this time.
+  directoryPausedUntil: 0,
 };
 
 onAuthGenerationChange(() => {
@@ -38,5 +41,6 @@ onAuthGenerationChange(() => {
   keySession.ensuring.clear();
   keySession.rotations.clear();
   keySession.keyringFlight = null;
+  keySession.directoryPausedUntil = 0;
   useKeyStore.getState().setGroupEpochs({});
 });
