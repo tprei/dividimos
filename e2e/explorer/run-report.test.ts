@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { addUsage, budgetStop, groupLayoutByRule, parseKeysBlock, problemKeys, renderKeysBlock, renderReport, runWasMostlyLoops, type ExplorerRun, type MissionRecord } from "./run-report";
+import { addUsage, budgetStop, parseKeysBlock, problemKeys, renderKeysBlock, renderReport, runWasMostlyLoops, type ExplorerRun, type MissionRecord } from "./run-report";
 import type { MissionOutcome } from "./missions";
 import type { LayoutViolation } from "../layout-checks";
+import type { MatrixEntry } from "../layout-matrix/findings";
 
 function newRun(): ExplorerRun {
   return {
@@ -13,7 +14,9 @@ function newRun(): ExplorerRun {
     findings: [],
     missions: [],
     missionsNotStarted: 0,
-    layout: [],
+    missionLayout: [],
+    matrix: [],
+    matrixShifts: [],
     stop: "missions finished",
   };
 }
@@ -180,40 +183,64 @@ describe("explorer report", () => {
   });
 });
 
-describe("layout findings in the report", () => {
+describe("layout matrix in the report", () => {
   const hit: LayoutViolation = { rule: "touch-target", path: "/app/profile", element: 'button "Salvar"', detail: "30x30 px" };
-  const same: LayoutViolation = { rule: "touch-target", path: "/app/profile", element: 'button "Salvar"', detail: "30x30 px" };
-  const other: LayoutViolation = { rule: "clipped", path: "/app/bills", element: 'link "Mais"', detail: "caixa passa da tela" };
+  const touch: MatrixEntry = {
+    key: 'touch-target|/app/profile|button "Salvar"',
+    rule: "touch-target",
+    route: "/app/profile",
+    element: 'button "Salvar"',
+    detail: "30x30 px",
+    shapes: ["typical"],
+    settings: ["390x844"],
+    screenshot: null,
+  };
+  const clipped: MatrixEntry = {
+    key: 'clipped|/app/bills|link "Mais"',
+    rule: "clipped",
+    route: "/app/bills",
+    element: 'link "Mais"',
+    detail: "caixa passa da tela",
+    shapes: ["typical", "long-names"],
+    settings: ["390x844"],
+    screenshot: null,
+  };
 
-  it("counts layout findings as problems and groups them by rule", () => {
-    const run = newRun();
-    run.layout = [hit, same, other];
+  it("counts matrix entries in the problem count and lists them by rule", () => {
+    const report = renderReport({ ...newRun(), matrix: [touch, clipped] }, []);
+    expect(report).toContain("<!-- explorer-problems: 2 -->");
+    expect(report).toContain("## Layout matrix (2)");
+    expect(report).toContain("### touch-target (1)");
+  });
+
+  it("keeps layout shifts out of the keys and the count", () => {
+    const shift: MatrixEntry = { ...touch, key: "layout-shift|/app/profile|tela", rule: "layout-shift", element: "tela", detail: "CLS 0.12" };
+    const run = { ...newRun(), matrixShifts: [shift] };
     const report = renderReport(run, []);
-    expect(report).toMatch(/^<!-- explorer-problems: 2 -->\n/);
-    expect(report).toContain("## Layout (2)");
-    expect(report).toContain("### touch-target (1 tela(s)/elemento(s), em 1 rota(s))");
-    expect(report).toContain("- `/app/profile` button \"Salvar\" — 30x30 px");
-    expect(report).toContain("### clipped (1 tela(s)/elemento(s), em 1 rota(s))");
+    expect(report).toContain("<!-- explorer-problems: 0 -->");
+    expect(report).toContain("## Layout shifts (1)");
+    expect(problemKeys(run, []).layout).toEqual([]);
   });
 
-  it("prints nothing but None when no layout finding exists", () => {
-    const report = renderReport(newRun(), []);
-    expect(report).toContain("## Layout (0)");
-    expect(report).toContain("None.");
+  it("keeps mission layout scans out of the problem count and the keys", () => {
+    const run = { ...newRun(), missionLayout: [hit] };
+    const report = renderReport(run, []);
+    expect(report).toContain("<!-- explorer-problems: 0 -->");
+    expect(report).toContain("## Layout during missions (1)");
+    expect(problemKeys(run, []).layout).toEqual([]);
   });
 
-  it("builds the machine-readable key block the issue updater diffs against", () => {
-    const run = newRun();
-    run.layout = [hit];
-    run.findings.push({ title: "Saldo zera", steps: "1", expected: "1", actual: "0", severity: "high" });
-    const keys = problemKeys(run, ["server-error: 500 (x1)"]);
-    expect(keys).toEqual({
-      model: ["high|Saldo zera"],
-      invariant: ["server-error: 500 (x1)"],
-      layout: ["touch-target|/app/profile|button \"Salvar\""],
-    });
-    expect(parseKeysBlock(renderKeysBlock(run, ["server-error: 500 (x1)"]))).toEqual(keys);
-    expect(parseKeysBlock("no block here")).toBeNull();
-    expect(groupLayoutByRule([hit, other])).toHaveLength(8);
+  it("prints None for an empty matrix", () => {
+    expect(renderReport(newRun(), [])).toContain("## Layout matrix (0)\n\nNone.");
+  });
+
+  it("puts the keys block on the second line", () => {
+    const run = { ...newRun(), matrix: [touch] };
+    expect(renderReport(run, []).split("\n")[1]).toBe(renderKeysBlock(run, []));
+  });
+
+  it("round-trips matrix keys through the keys block", () => {
+    const run = { ...newRun(), matrix: [touch] };
+    expect(parseKeysBlock(renderKeysBlock(run, []))?.layout).toEqual([touch.key]);
   });
 });

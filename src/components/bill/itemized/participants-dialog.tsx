@@ -22,7 +22,7 @@ export function ParticipantsDialog({ open, onOpenChange, description, participan
         <div className="min-h-0 flex-1 overflow-y-auto pr-1">
           <ParticipantsStep {...participants} showGroupPicker={false} />
         </div>
-        <Button type="button" className="min-h-11 w-full shrink-0" onClick={() => onOpenChange(false)}>
+        <Button type="button" className="w-full shrink-0" onClick={() => onOpenChange(false)}>
           Concluir
         </Button>
       </DialogContent>

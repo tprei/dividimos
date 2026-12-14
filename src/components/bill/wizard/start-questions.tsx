@@ -46,7 +46,7 @@ export function TitleQuestion({
           autoFocus
           autoComplete="off"
           enterKeyHint="next"
-          className="h-12 min-w-0 flex-1 text-base md:text-base"
+          className="h-12 min-w-0 flex-1 fine-only:text-base"
         />
         <Button type="submit" size="lg" className="h-12 px-5 font-bold" disabled={!ready}>
           OK

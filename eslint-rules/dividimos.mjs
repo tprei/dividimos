@@ -1,0 +1,118 @@
+const restrict = (selectors, message) => ({
+  meta: { type: "problem", schema: [] },
+  create(context) {
+    return Object.fromEntries(
+      selectors.map((selector) => [
+        selector,
+        (node) => context.report({ node, message }),
+      ]),
+    );
+  },
+});
+
+const noEslintDisable = {
+  meta: { type: "problem", schema: [] },
+  create(context) {
+    return {
+      Program() {
+        for (const comment of context.sourceCode.getAllComments()) {
+          if (/^\s*eslint-disable/.test(comment.value)) {
+            context.report({
+              loc: comment.loc,
+              message:
+                "Never silence lint (AGENTS.md, Reviewability Rules). Fix the code the rule flags; if the rule is wrong for this project, change eslint.config.mjs.",
+            });
+          }
+        }
+      },
+    };
+  },
+};
+
+export const dividimos = {
+  rules: {
+    "no-eslint-disable": noEslintDisable,
+    "no-direct-auth-flows": restrict(
+      [
+        "MemberExpression[property.name=/^(signInWithPassword|signUp|signInWithOtp|resetPasswordForEmail|mfa)$/]",
+      ],
+      "Auth is Google, plus Sign in with Apple on iOS (AGENTS.md, Product Constraints). Delete the password, OTP, reset, or MFA call.",
+    ),
+    "no-fuzzy-search": restrict(
+      [
+        "MemberExpression[property.name=/^(ilike|iLike|like|textSearch|imatch)$/]",
+        "Literal[value=/\\.(ilike|like|imatch)\\./]",
+        "TemplateElement[value.raw=/\\.(ilike|like|imatch)\\./]",
+      ],
+      "Users are discovered by exact @handle only (AGENTS.md, Product Constraints). Replace the fuzzy query with an equality filter on handle.",
+    ),
+    "no-zoom-lock": restrict(
+      [
+        "Property[key.name=/^(maximumScale|userScalable)$/]",
+        "Literal[value=/user-scalable|maximum-scale/]",
+        "TemplateElement[value.raw=/user-scalable|maximum-scale/]",
+      ],
+      "Never block pinch zoom (AGENTS.md, Mobile surfaces). Delete maximumScale, userScalable, and any user-scalable or maximum-scale viewport directive.",
+    ),
+    "no-container-class": restrict(
+      ["ClassDeclaration:not([superClass])"],
+      "Do not create container classes just to group functions (WRITING_TYPESCRIPT.md, Modules). Export plain functions from a named module.",
+    ),
+    "no-fee-division": restrict(
+      [
+        'BinaryExpression[operator="/"][right.value=10000]',
+        'BinaryExpression[operator="/"][right.bigint="10000"]',
+      ],
+      "Basis-point fee math has one owner (AGENTS.md, Backend / Data Rules). Call the fee helper in src/lib/expense-money.ts instead of dividing by 10_000.",
+    ),
+    "no-onauth-subscription": restrict(
+      ['Identifier[name="onAuthStateChange"]'],
+      "Auth events route through attachAuthListener in src/lib/sync/auth.ts (AGENTS.md, Backend / Data Rules). Remove this onAuthStateChange subscription and rely on that listener.",
+    ),
+    "no-visual-viewport": restrict(
+      ['Identifier[name="visualViewport"]'],
+      "useAppViewport owns visual-viewport geometry (AGENTS.md, Mobile surfaces). Read the --app-viewport-* CSS variables or call useAppViewport from src/hooks/use-app-viewport.ts.",
+    ),
+    "no-pull-gesture": restrict(
+      ['ImportSpecifier[imported.name="usePullGesture"]'],
+      "usePullGesture is allowlisted to the app shell and PullReveal (AGENTS.md, Mobile surfaces). Render PullReveal instead of recognizing pull gestures in this file.",
+    ),
+    "no-crypto-client": restrict(
+      ["ImportDeclaration[source.value=/(^|\\x2F)crypto$/]"],
+      "src/lib/crypto.ts holds server-only Apple and push secrets (AGENTS.md, Frontend Rules). Move this call into an API route or src/lib/push/ and pass only the result to the client.",
+    ),
+    "proxy-owner": restrict(
+      ["ImportDeclaration[source.value=/(^|\\x2F)supabase\\x2Fmiddleware$/]"],
+      "The Supabase middleware is wired only in src/proxy.ts (AGENTS.md, Frontend Rules). Move this session logic into src/proxy.ts.",
+    ),
+    "proxy-shape": restrict(
+      [
+        'Program:not(:has(ExportNamedDeclaration > FunctionDeclaration[id.name="proxy"][async=true]))',
+        "ExportDefaultDeclaration",
+      ],
+      "Keep the Supabase proxy as export async function proxy() in src/proxy.ts (AGENTS.md, Frontend Rules). Remove default exports and match that signature.",
+    ),
+    "no-barrel": restrict(
+      ["ExportAllDeclaration", "ExportNamedDeclaration[source]"],
+      "Avoid barrel files (WRITING_TYPESCRIPT.md, Modules). Delete this re-export and import from the defining module.",
+    ),
+    "no-supabase-outside-sync": restrict(
+      [
+        "ImportDeclaration[source.value=/^@supabase\\x2F/]",
+        "ImportDeclaration[source.value=/(^|\\x2F)supabase\\x2F(client|server|admin|middleware)$/]",
+        "ImportExpression[source.value=/^@supabase\\x2F/]",
+        "ImportExpression[source.value=/(^|\\x2F)supabase\\x2F(client|server|admin|middleware)$/]",
+        'ImportSpecifier[imported.name="getSupabase"]',
+      ],
+      "Screens never call Supabase (AGENTS.md, Frontend Rules). Move the read or write into src/lib/sync/ and read the result from the store.",
+    ),
+    "no-default-export": restrict(
+      ["ExportDefaultDeclaration"],
+      "Use a named export (WRITING_TYPESCRIPT.md, Modules). Default exports are reserved for Next.js file conventions; rename the export and update its importers.",
+    ),
+    "no-non-null-assertion": restrict(
+      ["TSNonNullExpression"],
+      "Do not silence errors with ! (WRITING_TYPESCRIPT.md, Nullability). Narrow the value with a check, or throw a named error when it is absent.",
+    ),
+  },
+};
