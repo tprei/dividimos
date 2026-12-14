@@ -160,7 +160,7 @@ export function CounterpartyDialog({
             )}
             {guestReceivable && (
               <Button
-                className="min-h-11 w-full"
+                className="w-full"
                 type="button"
                 onClick={() => {
                   haptics.tap();
@@ -174,7 +174,7 @@ export function CounterpartyDialog({
             {guestExpense && !frozenGuest && (
               <Button
                 variant="outline"
-                className="min-h-11 w-full"
+                className="w-full"
                 type="button"
                 disabled={inviting}
                 onClick={() => void handleInvite()}
@@ -187,7 +187,7 @@ export function CounterpartyDialog({
                   <>
                     {row.direction === "owes" ? (
                       <Button
-                        className="min-h-11 w-full"
+                        className="w-full"
                         type="button"
                         onClick={() => {
                           onClose();
@@ -200,7 +200,7 @@ export function CounterpartyDialog({
                     ) : (
                       <>
                         <Button
-                          className="min-h-11 w-full"
+                          className="w-full"
                           type="button"
                           onClick={() => {
                             onClose();
@@ -212,7 +212,7 @@ export function CounterpartyDialog({
                         </Button>
                         <Button
                           variant="outline"
-                          className="min-h-11 w-full"
+                          className="w-full"
                           type="button"
                           disabled={nudgeState !== "idle"}
                           aria-busy={nudgeState === "sending"}

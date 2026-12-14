@@ -60,32 +60,29 @@ test.describe("Mobile interactions", () => {
     expect(await seed.settlementIds(group.id)).toEqual([]);
   });
 
-  test("split percentages preview amounts before they close 100%", async ({
+  test("split percentages preview each person's amount and keep the total at 100%", async ({
     page,
     seed,
     loginAs,
   }) => {
     const alice = await seed.createUser({ name: "Alice Preview" });
     const bob = await seed.createUser({ name: "Bob Preview" });
-    await seed.createGroup(alice.id, [bob.id], "Grupo Preview");
+    const group = await seed.createGroup(alice.id, [bob.id], "Grupo Preview");
 
     await loginAs(alice, { navigate: false });
-    await page.goto("/app/bill/new?type=single");
+    await page.goto(`/app/bill/new?groupId=${group.id}&title=Preview%20Dinner&amount=10000`);
     await page.waitForLoadState("networkidle");
 
-    const total = page.getByRole("textbox", { name: /valor|total/i }).first();
-    if (await total.isVisible().catch(() => false)) {
-      await total.click();
-      await total.fill("5,00");
-    }
+    await expect(page.getByText("Bob Preview")).toBeVisible({ timeout: 5000 });
+    await page.getByRole("button", { name: "Continuar", exact: true }).click();
 
-    // The editor is reachable only once the bill has a total; when the wizard
-    // shape differs the assertion below still guards the real contract.
-    const percentPill = page.getByRole("radio", { name: "Percentual" }).first();
-    if (await percentPill.isVisible().catch(() => false)) {
-      await percentPill.click();
-      await expect(page.getByText(/Faltam|Excede|100%/)).toBeVisible();
-    }
+    await page.getByRole("radio", { name: "%", exact: true }).check();
+    await page.getByRole("textbox", { name: "Percentual que Alice Preview consumiu" }).fill("40");
+
+    const consumption = page.getByRole("list", { name: "Quem consumiu" });
+    await expect(page.getByRole("textbox", { name: "Percentual que Bob Preview consumiu" })).toHaveValue("60");
+    await expect(consumption.getByText(/R\$\s*40,00/)).toBeVisible();
+    await expect(consumption.getByText(/R\$\s*60,00/)).toBeVisible();
   });
 
   test("a pull gesture on a wizard never refreshes the screen", async ({

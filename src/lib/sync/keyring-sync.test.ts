@@ -1,5 +1,5 @@
 import { type DecodeFn, EMPTY_GROUP_STATE, respondWith, resetKeysTest, useLocalAccount } from "./keys-test-support";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { equalBytes, fromPgBytea, toPgBytea, utf8 } from "@/lib/e2ee/bytes";
 import { hpkeOpen, hpkeSeal, importDecryptionKey } from "@/lib/e2ee/hpke";
 import { advancePin, getVerificationPin, loadEpochKeyBytes, saveEpochKey } from "@/lib/e2ee/keystore";
@@ -14,6 +14,9 @@ import { newGroupKeyring } from "./keyring-rotation";
 
 describe("keys", () => {
   beforeEach(resetKeysTest);
+  afterEach(() => {
+    vi.useRealTimers();
+  });
 
   it("stores good wraps, skips a corrupt one, and computes locked groups", async () => {
     const mine = await useLocalAccount();
@@ -92,7 +95,8 @@ describe("keys", () => {
     expect(useKeyStore.getState().lockedGroupIds).toEqual([G2, G3]);
   });
 
-  it("defers only the groups whose creator lookup is rate limited, then applies them once it clears", async () => {
+  it("defers only the groups whose creator lookup is rate limited, then applies them once the window ends", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
     const mine = await useLocalAccount();
     const theirs = await makeKeys();
     const key = utf8("0123456789abcdef0123456789abcdef");
@@ -145,6 +149,13 @@ describe("keys", () => {
 
     directoryLimited = false;
     wraps = [...wraps, { groupId: G3, epoch: 1, sealed: await sealedFor(G3) }];
+    vi.mocked(rpc).mockClear();
+    await syncKeyrings();
+
+    expect(vi.mocked(rpc).mock.calls.filter(([name]) => name === "get_account_keys")).toEqual([]);
+    expect(useKeyStore.getState().lockedGroupIds).toEqual([G3]);
+
+    vi.setSystemTime(Date.now() + 60_000);
     await syncKeyrings();
 
     expect(useKeyStore.getState().lockedGroupIds).toEqual([]);
@@ -272,6 +283,37 @@ describe("keys", () => {
     await expect(epochKey(G1, 1)).resolves.toBeNull();
     await expect(epochKey(G1, 2)).resolves.toBeNull();
     expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it("reads nothing for a held key while the directory is rate limited and verifies it once the window ends", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const mine = await useLocalAccount();
+    const raw = utf8("0123456789abcdef0123456789abcdef");
+    await saveEpochKey({ ownerId: ME, groupId: G1, epoch: 1, raw });
+    const proof = await signedProofRow(mine, { groupId: G1, epoch: 1, creatorId: ME, raw });
+    let directoryLimited = true;
+    respondWith({
+      get_group_keyring_state: () => ({ ...EMPTY_GROUP_STATE, epochs: [proof] }),
+      get_account_keys: () => {
+        if (directoryLimited) throw new LedgerError("keys_rate_limited");
+        return [keyRow({ userId: ME, generation: 1, keys: mine })];
+      },
+    });
+    vi.mocked(rpc).mockClear();
+
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      await expect(epochKey(G1, 1)).rejects.toMatchObject({ code: "keys_rate_limited" });
+    }
+    expect(vi.mocked(rpc).mock.calls.map(([name]) => name)).toEqual(["get_group_keyring_state", "get_account_keys"]);
+
+    directoryLimited = false;
+    vi.setSystemTime(Date.now() + 59_999);
+    await expect(epochKey(G1, 1)).rejects.toMatchObject({ code: "keys_rate_limited" });
+    expect(rpc).toHaveBeenCalledTimes(2);
+
+    vi.setSystemTime(Date.now() + 1);
+    await expect(epochKey(G1, 1)).resolves.toBeInstanceOf(CryptoKey);
+    expect(rpc).toHaveBeenCalledTimes(4);
   });
 
   it("refuses a valid proof for another group without deleting the held key", async () => {

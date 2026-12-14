@@ -4,7 +4,7 @@ import { GuestAvatar } from "@/components/shared/guest-avatar";
 import { Money } from "@/components/shared/money";
 import { UserAvatar } from "@/components/shared/user-avatar";
 import { Chip } from "@/components/ui/chip";
-import { Button } from "@/components/ui/button";
+import { PillButton } from "@/components/ui/pill-button";
 import type { Participant } from "@/types/ledger";
 import { displayNames } from "@/lib/people";
 import { cn } from "@/lib/utils";
@@ -83,16 +83,14 @@ export function ExpenseParticipantList({
                     )}
                   </p>
                   {participant.guest?.claimedBy === null && onInviteGuest && (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
+                    <PillButton
+                      tone="outline"
                       aria-label={`Convidar ${name}`}
-                      className="h-6 shrink-0 rounded-[0.5rem] px-2 text-xs"
+                      className="-my-3.5"
                       onClick={(event) => onInviteGuest(participant, event.currentTarget)}
                     >
                       Convidar
-                    </Button>
+                    </PillButton>
                   )}
                 </div>
               </div>

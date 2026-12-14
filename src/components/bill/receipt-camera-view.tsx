@@ -232,7 +232,7 @@ export function ReceiptCameraView({
             <ImagePlus className="h-4 w-4" />
             Galeria
           </Button>
-          <Button type="button" variant="ghost" className="min-h-11" onClick={handleClose}>
+          <Button type="button" variant="ghost" onClick={handleClose}>
             Voltar
           </Button>
         </div>
@@ -246,7 +246,7 @@ export function ReceiptCameraView({
         className="left-0 top-(--app-viewport-top) flex h-(--app-viewport-height) max-h-none w-full max-w-none translate-x-0 translate-y-0 flex-col gap-0 rounded-none border-0 bg-background p-0 sm:max-w-none">
         <div className="flex items-center justify-between gap-3 px-4 pb-3 pt-[max(1rem,env(safe-area-inset-top))]">
           <DialogTitle className="text-base font-bold">Escanear nota</DialogTitle>
-          <Button variant="ghost" className="min-h-11" onClick={handleClose}>Fechar</Button>
+          <Button variant="ghost" onClick={handleClose}>Fechar</Button>
         </div>
         <div className="relative min-h-0 flex-1 overflow-hidden bg-muted">
           <video ref={videoRef} className="absolute inset-0 h-full w-full object-cover" autoPlay playsInline muted onLoadedMetadata={handleVideoReady} data-testid="receipt-camera-video" />

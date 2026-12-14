@@ -96,7 +96,7 @@ export function ParticipantsStep({
             type="button"
             onClick={() => onSelectGroup(null)}
             aria-label="Remover grupo selecionado"
-            className="flex size-10 items-center justify-center rounded-lg text-muted-foreground hover:text-destructive-text"
+            className="flex size-11 items-center justify-center rounded-lg text-muted-foreground hover:text-destructive-text"
           >
             <X className="size-4" aria-hidden="true" />
           </button>
@@ -182,7 +182,7 @@ export function ParticipantsStep({
                   onRemoveParticipant(p.id);
                 }}
                 aria-label={`Remover ${p.name}`}
-                className="flex size-10 items-center justify-center rounded-lg text-muted-foreground hover:text-destructive-text"
+                className="flex size-11 items-center justify-center rounded-lg text-muted-foreground hover:text-destructive-text"
               >
                 <X className="size-4" aria-hidden="true" />
               </button>
@@ -210,7 +210,7 @@ export function ParticipantsStep({
                     onRemoveGuest(g.id);
                   }}
                   aria-label={`Remover ${g.name}`}
-                  className="flex size-10 items-center justify-center rounded-lg text-muted-foreground hover:text-destructive-text"
+                  className="flex size-11 items-center justify-center rounded-lg text-muted-foreground hover:text-destructive-text"
                 >
                   <X className="size-4" aria-hidden="true" />
                 </button>

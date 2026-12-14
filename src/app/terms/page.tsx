@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 export default function TermsPage() {
   return (
     <div className="mx-auto h-dvh max-w-2xl overflow-y-auto px-4 py-12">
-      <Link href="/" className="inline-block">
+      <Link href="/" className="-my-2 flex min-h-11 w-fit items-center">
         <Logo size="sm" />
       </Link>
 

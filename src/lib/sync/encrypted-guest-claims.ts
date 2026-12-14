@@ -18,7 +18,7 @@ import { useAppStore } from "@/stores/app-store";
 import type { LedgerClaimCapability, MutationAck } from "@/types/ledger";
 import { getAuthGeneration, rpc } from "./client";
 import { refreshLedgerProjection } from "./encrypted-ledger-refresh";
-import { LedgerError } from "./errors";
+import { LedgerError, logSyncFailure } from "./errors";
 import { adoptInviteKeyring, inviteLinkKeyring } from "./keyring-invite";
 import { syncKeyrings } from "./keyring";
 import { withCurrentEpoch } from "./keyring-rotation";
@@ -211,11 +211,11 @@ export async function claimGuest(credential: ClaimCredential): Promise<MutationA
       adoption = { error };
     }
     await syncKeyrings().catch((error: unknown) => {
-      console.error("[claim] the claimed group's keyring could not be synced:", error);
+      logSyncFailure("[claim] the claimed group's keyring could not be synced:", error);
     });
   }
   await refreshLedgerProjection(ack.groupId).catch((error: unknown) => {
-    console.error("[claim] the claimed group's ledger could not be refreshed:", error);
+    logSyncFailure("[claim] the claimed group's ledger could not be refreshed:", error);
   });
   notify(ack.eventId, { groupId: ack.groupId, kind: "guest_claimed" });
   if (adoption !== null) throw adoption.error;

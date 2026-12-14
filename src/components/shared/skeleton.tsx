@@ -120,7 +120,7 @@ export function DashboardSkeleton() {
       <header className="flex items-center justify-between pt-4 compact:pt-2" aria-hidden="true">
         <Logo size="sm" />
         <div className="flex items-center gap-1">
-          {[1, 2, 3].map((action) => <Skeleton key={action} className="size-10 rounded-full" />)}
+          {[1, 2, 3].map((action) => <Skeleton key={action} className="size-11 rounded-full" />)}
         </div>
       </header>
       <div role="status" aria-label="Carregando" className="space-y-3 md:grid md:grid-cols-[minmax(0,1fr)_12rem] md:gap-3 md:space-y-0">
@@ -143,7 +143,7 @@ export function DashboardSkeleton() {
         </div>
         <div className="grid grid-cols-3 gap-2 md:grid-cols-1 md:content-start">
           {[1, 2, 3].map((action) => (
-            <div key={action} className="flex min-h-14 flex-col items-center justify-center gap-1 rounded-[0.75rem] bg-muted px-2 py-2 md:min-h-10 md:flex-row md:justify-start md:gap-2 md:px-3">
+            <div key={action} className="flex min-h-14 flex-col items-center justify-center gap-1 rounded-[0.75rem] bg-muted px-2 py-2 md:min-h-11 md:flex-row md:justify-start md:gap-2 md:px-3">
               <Skeleton className="size-4 bg-foreground/10" />
               <Skeleton className="h-4 w-20 max-w-full bg-foreground/10" />
             </div>

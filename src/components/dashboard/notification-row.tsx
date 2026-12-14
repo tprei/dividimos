@@ -131,7 +131,6 @@ export function NotificationRow({
         </Link>
         <IconButton
           aria-label="Descartar"
-          size="icon-lg"
           onClick={() => {
             haptics.impact();
             onDiscard();

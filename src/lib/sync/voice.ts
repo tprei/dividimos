@@ -1,5 +1,6 @@
 import type { MemberContext, VoiceExpenseResult } from "@/lib/voice-expense-parser";
 import { LedgerError } from "@/lib/sync/errors";
+import { networkFailure, pageLeavesSoFar } from "@/lib/sync/request-lifecycle";
 
 const FAILURE_FALLBACK = "Erro ao processar comando de voz";
 const TRANSCRIBE_FALLBACK = "Não foi possível transcrever o áudio";
@@ -13,6 +14,7 @@ export async function parseVoiceExpenseCommand(input: {
   text: string;
   members?: MemberContext[];
 }): Promise<VoiceExpenseResult> {
+  const requestedAt = pageLeavesSoFar();
   let response: Response;
   try {
     response = await fetch("/api/voice/parse", {
@@ -22,7 +24,7 @@ export async function parseVoiceExpenseCommand(input: {
     });
   } catch (error) {
     if (error instanceof Error && error.name === "AbortError") throw error;
-    throw new LedgerError("network", { cause: error });
+    throw networkFailure(error, requestedAt);
   }
 
   if (!response.ok) {
@@ -49,6 +51,7 @@ export async function transcribeVoiceAudio(
   const form = new FormData();
   form.append("audio", blob);
 
+  const requestedAt = pageLeavesSoFar();
   let response: Response;
   try {
     response = await fetch("/api/voice/transcribe", {
@@ -58,7 +61,7 @@ export async function transcribeVoiceAudio(
     });
   } catch (error) {
     if (error instanceof Error && error.name === "AbortError") throw error;
-    throw new LedgerError("network", { cause: error });
+    throw networkFailure(error, requestedAt);
   }
 
   if (!response.ok) {
