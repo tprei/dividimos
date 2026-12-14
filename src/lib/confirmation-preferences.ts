@@ -1,4 +1,5 @@
 import { getSupabaseStorageNamespace } from "@/lib/supabase/storage-namespace";
+import { JsonObject } from "@/lib/wire";
 
 export type ScanDraftChoice = "ask" | "replace" | "keep";
 
@@ -39,11 +40,12 @@ export function readConfirmationPreferences(userId: string): ConfirmationPrefere
     }
 
     const parsed: unknown = JSON.parse(raw);
-    if (typeof parsed !== "object" || parsed === null) {
+    const stored = JsonObject.safeParse(parsed);
+    if (!stored.success) {
       return { ...DEFAULT_CONFIRMATION_PREFERENCES };
     }
 
-    const record = parsed as Record<string, unknown>;
+    const record = stored.data;
 
     const confirmVoidSettlement =
       typeof record.confirmVoidSettlement === "boolean"

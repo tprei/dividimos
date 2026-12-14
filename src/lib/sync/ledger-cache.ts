@@ -1,3 +1,4 @@
+import { z } from "zod/mini";
 import type {
   ExpenseEnvelope,
   StoredSettlementEnvelope,
@@ -5,7 +6,9 @@ import type {
 } from "@/lib/ledger/facts/envelope";
 import type { GroupLedgerState } from "@/lib/ledger/facts/fold";
 import type { ContentV1 } from "@/lib/ledger/facts/types";
+import { JsNumber, OpaqueStoredObject } from "@/lib/storage-wire";
 import { getSupabaseStorageNamespace } from "@/lib/supabase/storage-namespace";
+import { JsonObject, WireString } from "@/lib/wire";
 import { LedgerError } from "./errors";
 
 export const FOLD_VERSION = 6;
@@ -156,57 +159,49 @@ function factRecord(fact: CachedFact): StoredFact {
   return { ...fact, expenseId: fact.envelope.expenseId, versionNo: fact.envelope.versionNo };
 }
 
+const CachedGroupLedgerRow = z.object({
+  foldVersion: z.literal(FOLD_VERSION),
+  groupId: WireString,
+  lastSeq: JsNumber,
+  state: OpaqueStoredObject,
+  blockedAtSeq: z.nullable(JsNumber),
+});
+
 function isCachedGroupLedger(row: Record<string, unknown>): row is CachedGroupLedger {
-  return (
-    row.foldVersion === FOLD_VERSION &&
-    typeof row.groupId === "string" &&
-    typeof row.lastSeq === "number" &&
-    typeof row.state === "object" &&
-    row.state !== null &&
-    (row.blockedAtSeq === null || typeof row.blockedAtSeq === "number")
-  );
+  return CachedGroupLedgerRow.safeParse(row).success;
 }
+
+const ExpenseVersionFactRow = z.object({
+  kind: z.literal("expense_version"),
+  envelope: OpaqueStoredObject,
+  versionNo: JsNumber,
+});
 
 function parseExpenseVersionFact(row: unknown): { versionNo: number; envelope: ExpenseEnvelope } {
-  if (typeof row !== "object" || row === null) {
+  const record = ExpenseVersionFactRow.safeParse(row);
+  if (!record.success) {
     throw new LedgerError("unknown", { message: "cached fact record is malformed" });
   }
-  const record = row as { kind?: unknown; envelope?: unknown; versionNo?: unknown };
-  if (
-    record.kind !== "expense_version" ||
-    typeof record.envelope !== "object" ||
-    record.envelope === null ||
-    typeof record.versionNo !== "number"
-  ) {
-    throw new LedgerError("unknown", { message: "cached fact record is malformed" });
-  }
-  return { versionNo: record.versionNo, envelope: record.envelope as ExpenseEnvelope };
+  return { versionNo: record.data.versionNo, envelope: record.data.envelope as ExpenseEnvelope };
 }
 
+const ContentRow = z.object({
+  groupId: WireString,
+  expenseId: WireString,
+  versionNo: JsNumber,
+  content: OpaqueStoredObject,
+});
+
 function parseContentRow(row: unknown): CachedContent {
-  if (typeof row !== "object" || row === null) {
-    throw new LedgerError("unknown", { message: "cached content record is malformed" });
-  }
-  const record = row as {
-    groupId?: unknown;
-    expenseId?: unknown;
-    versionNo?: unknown;
-    content?: unknown;
-  };
-  if (
-    typeof record.groupId !== "string" ||
-    typeof record.expenseId !== "string" ||
-    typeof record.versionNo !== "number" ||
-    typeof record.content !== "object" ||
-    record.content === null
-  ) {
+  const record = ContentRow.safeParse(row);
+  if (!record.success) {
     throw new LedgerError("unknown", { message: "cached content record is malformed" });
   }
   return {
-    groupId: record.groupId,
-    expenseId: record.expenseId,
-    versionNo: record.versionNo,
-    content: record.content as ContentV1,
+    groupId: record.data.groupId,
+    expenseId: record.data.expenseId,
+    versionNo: record.data.versionNo,
+    content: record.data.content as ContentV1,
   };
 }
 
@@ -221,20 +216,17 @@ export function loadGroupLedger(groupId: string): Promise<CachedGroupLedger | nu
       database.transaction(GROUPS_STORE, "readonly").objectStore(GROUPS_STORE).get(groupId),
     );
     if (stored === undefined) return null;
-    if (typeof stored !== "object" || stored === null) {
+    const parsed = JsonObject.safeParse(stored);
+    if (!parsed.success || parsed.data.groupId !== groupId) {
       throw new LedgerError("unknown", { message: "cached ledger record is malformed" });
     }
-    const row = stored as Record<string, unknown>;
-    if (row.groupId !== groupId) {
-      throw new LedgerError("unknown", { message: "cached ledger record is malformed" });
-    }
-    if (!isCachedGroupLedger(row)) {
+    if (!isCachedGroupLedger(parsed.data)) {
       const stale = database.transaction(GROUPS_STORE, "readwrite");
       stale.objectStore(GROUPS_STORE).delete(groupId);
       awaitTransaction(stale).catch(() => undefined);
       return null;
     }
-    return row;
+    return parsed.data;
   });
 }
 

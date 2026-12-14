@@ -1,3 +1,5 @@
+import { z } from "zod/mini";
+import { WireString } from "@/lib/wire";
 import { isApplePrivateRelayEmail } from "./apple-private-relay";
 
 const PENDING_SIGN_IN_NAME_KEY = "dividimos:pending-sign-in-name";
@@ -6,6 +8,8 @@ interface PendingSignInName {
   userId: string;
   name: string;
 }
+
+const PendingSignInNameSchema = z.object({ userId: WireString, name: WireString });
 
 // sessionStorage throws in some private-browsing modes; a lost name only means
 // onboarding asks for it, so storage failures are not surfaced.
@@ -23,17 +27,8 @@ function readEntry(): PendingSignInName | null {
   } catch {
     return null;
   }
-  if (
-    typeof parsed !== "object" ||
-    parsed === null ||
-    !("userId" in parsed) ||
-    !("name" in parsed) ||
-    typeof parsed.userId !== "string" ||
-    typeof parsed.name !== "string"
-  ) {
-    return null;
-  }
-  return { userId: parsed.userId, name: parsed.name };
+  const entry = PendingSignInNameSchema.safeParse(parsed);
+  return entry.success ? entry.data : null;
 }
 
 export function setPendingSignInName(userId: string, name: string): void {
