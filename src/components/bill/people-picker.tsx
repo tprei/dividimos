@@ -176,7 +176,7 @@ export function PeoplePicker({
               else if (foundProfile !== null && foundProfile.id !== me.id && !selected.has(foundProfile.id)) addPerson(foundProfile);
               else if (showGuest) addGuest();
             }}
-            className="scroll-my-3 pl-9 text-base md:text-sm"
+            className="scroll-my-3 pl-9"
           />
         </div>
       </div>
@@ -219,7 +219,7 @@ export function PeoplePicker({
             {lookup.status === "failed" && (
               <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 py-1.5">
                 <p role="status" className="min-w-0 flex-1 break-words text-sm text-destructive-text">Não foi possível buscar @{lookup.handle}.</p>
-                <Button type="button" variant="outline" size="sm" className="min-h-11" onClick={retry}>Tentar novamente</Button>
+                <Button type="button" variant="outline" size="sm" onClick={retry}>Tentar novamente</Button>
               </div>
             )}
 

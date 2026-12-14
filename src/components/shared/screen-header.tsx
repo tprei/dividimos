@@ -42,12 +42,13 @@ export function ScreenHeader({
     </>
   );
   return (
-    <header className="flex min-h-14 items-center gap-2 px-4 py-2 compact:py-1">
+    <header className="flex min-h-14 items-center gap-2 px-4 py-1.5 compact:py-1">
       {back && (
         <Button
           variant="ghost"
           size="icon"
           aria-label="Voltar"
+          className="-ml-2"
           onClick={onBack ?? (() => router.back())}
         >
           <ArrowLeft className="size-5" />
@@ -67,7 +68,7 @@ export function ScreenHeader({
         <div className="min-w-0 flex-1">{titleColumn}</div>
       )}
       {(action || shellActions) && (
-        <div className="flex shrink-0 items-center gap-1">
+        <div className="-mr-2 flex shrink-0 items-center gap-1">
           {action}
           {shellActions}
         </div>

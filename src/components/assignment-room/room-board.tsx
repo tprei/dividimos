@@ -310,7 +310,7 @@ export function RoomBoard({
             <p className="mt-2 max-w-sm text-sm text-muted-foreground">
               Nenhuma conta foi registrada por esta sala. Você pode começar outra conta sem reaproveitar este convite.
             </p>
-            <Button type="button" className="mt-6 min-h-11 w-full max-w-sm" onClick={onCreateBill}>
+            <Button type="button" className="mt-6 w-full max-w-sm" onClick={onCreateBill}>
               Criar outra sala
             </Button>
           </section>

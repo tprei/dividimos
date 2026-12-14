@@ -219,7 +219,7 @@ export function ReceiptScanner({
         <p className="text-sm leading-relaxed">
           Permita o uso de IA antes de escanear uma nota.
         </p>
-        <Button variant="outline" className="min-h-11 w-full" onClick={onBack}>
+        <Button variant="outline" className="w-full" onClick={onBack}>
           Voltar e preencher manualmente
         </Button>
       </div>
@@ -330,7 +330,7 @@ export function ReceiptScanner({
               </Button>
               <Button
                 variant="ghost"
-                className="min-h-11 w-full"
+                className="w-full"
                 onClick={onBack}
               >
                 Voltar

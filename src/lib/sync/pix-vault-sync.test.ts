@@ -127,6 +127,8 @@ beforeEach(async () => {
 afterEach(() => {
   detach?.();
   detach = undefined;
+  vi.useRealTimers();
+  vi.restoreAllMocks();
 });
 
 describe("refreshOwnPix", () => {
@@ -335,6 +337,110 @@ describe("attachPixVaultSync", () => {
     await vi.waitFor(() =>
       expect(publishGroupPixMock).toHaveBeenLastCalledWith(GROUP_ID, { pix: PIX, ct: CT_B }),
     );
+    expect(publishGroupPixMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("waits out a locked group across triggers and retries on the backoff timer", async () => {
+    vi.useFakeTimers();
+    useAppStore.setState({
+      groups: { [GROUP_ID]: snapshot(GROUP_ID), [OTHER_GROUP_ID]: snapshot(OTHER_GROUP_ID) },
+      groupOrder: [GROUP_ID, OTHER_GROUP_ID],
+    });
+    useKeyStore.setState({ groupEpochs: { [GROUP_ID]: 1, [OTHER_GROUP_ID]: 1 } });
+    publishGroupPixMock.mockRejectedValue(new LedgerError("group_locked"));
+    detach = attachPixVaultSync();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(publishGroupPixMock).toHaveBeenCalledTimes(2);
+
+    for (let day = 1; day <= 5; day += 1) {
+      useAppStore.setState({ lastBootstrapAt: `2026-01-0${day}T00:00:00Z` });
+      useKeyStore.setState({ groupEpochs: { [GROUP_ID]: 1, [OTHER_GROUP_ID]: 1 } });
+      await vi.advanceTimersByTimeAsync(10_000);
+    }
+    expect(publishGroupPixMock).toHaveBeenCalledTimes(2);
+
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(publishGroupPixMock).toHaveBeenCalledTimes(4);
+  });
+
+  it("publishes a locked group as soon as its epoch arrives", async () => {
+    vi.useFakeTimers();
+    useAppStore.setState({ groups: { [GROUP_ID]: snapshot(GROUP_ID) }, groupOrder: [GROUP_ID] });
+    useKeyStore.setState({ groupEpochs: {} });
+    publishGroupPixMock
+      .mockRejectedValueOnce(new LedgerError("group_locked"))
+      .mockResolvedValueOnce(3);
+    detach = attachPixVaultSync();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(publishGroupPixMock).toHaveBeenCalledTimes(1);
+
+    useKeyStore.setState({ groupEpochs: { [GROUP_ID]: 3 } });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(publishGroupPixMock).toHaveBeenCalledTimes(2);
+    expect(publishGroupPixMock).toHaveBeenLastCalledWith(GROUP_ID, { pix: PIX, ct: CT_A });
+  });
+
+  it("does not log expected locked refusals as failures", async () => {
+    vi.useFakeTimers();
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    useAppStore.setState({ groups: { [GROUP_ID]: snapshot(GROUP_ID) }, groupOrder: [GROUP_ID] });
+    useKeyStore.setState({ groupEpochs: { [GROUP_ID]: 1 } });
+    publishGroupPixMock
+      .mockRejectedValueOnce(new LedgerError("group_locked"))
+      .mockRejectedValueOnce(new LedgerError("keys_rate_limited"));
+    detach = attachPixVaultSync();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(errorSpy).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(errorSpy).toHaveBeenCalledTimes(1);
+    expect(errorSpy.mock.calls[0]?.[1]).toMatchObject({ code: "keys_rate_limited" });
+  });
+
+  it("backs off a rate-limited group across the rate limit window", async () => {
+    vi.useFakeTimers();
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    useAppStore.setState({ groups: { [GROUP_ID]: snapshot(GROUP_ID) }, groupOrder: [GROUP_ID] });
+    useKeyStore.setState({ groupEpochs: { [GROUP_ID]: 1 } });
+    publishGroupPixMock.mockRejectedValue(new LedgerError("keys_rate_limited"));
+    detach = attachPixVaultSync();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(publishGroupPixMock).toHaveBeenCalledTimes(1);
+    expect(errorSpy).toHaveBeenCalledTimes(1);
+
+    for (let i = 0; i < 5; i += 1) {
+      useAppStore.setState({ lastBootstrapAt: `2026-01-0${i + 1}T00:00:00Z` });
+      useKeyStore.setState({ groupEpochs: { [GROUP_ID]: 1 } });
+      await vi.advanceTimersByTimeAsync(10_000);
+    }
+    expect(publishGroupPixMock).toHaveBeenCalledTimes(1);
+
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(publishGroupPixMock).toHaveBeenCalledTimes(2);
+
+    await vi.advanceTimersByTimeAsync(119_000);
+    expect(publishGroupPixMock).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(publishGroupPixMock).toHaveBeenCalledTimes(3);
+    expect(errorSpy).toHaveBeenCalledTimes(3);
+  });
+
+  it("keeps a group's backoff across a re-attach", async () => {
+    vi.useFakeTimers();
+    useAppStore.setState({ groups: { [GROUP_ID]: snapshot(GROUP_ID) }, groupOrder: [GROUP_ID] });
+    useKeyStore.setState({ groupEpochs: { [GROUP_ID]: 1 } });
+    publishGroupPixMock.mockRejectedValue(new LedgerError("group_locked"));
+    detach = attachPixVaultSync();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(publishGroupPixMock).toHaveBeenCalledTimes(1);
+
+    detach?.();
+    detach = undefined;
+    detach = attachPixVaultSync();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(publishGroupPixMock).toHaveBeenCalledTimes(1);
+
+    await vi.advanceTimersByTimeAsync(60_000);
     expect(publishGroupPixMock).toHaveBeenCalledTimes(2);
   });
 });

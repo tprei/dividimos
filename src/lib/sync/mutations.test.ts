@@ -1326,9 +1326,18 @@ describe("mutations", () => {
       });
       const controller = new AbortController();
       const result = lookupUserByHandle("amigo", controller.signal);
-      const rejected = expect(result).rejects.toMatchObject({ code: "network" });
+      const rejected = expect(result).rejects.toMatchObject({ name: "AbortError" });
       controller.abort();
       await rejected;
+    });
+
+    it("reads a lookup the transport dropped as a network failure", async () => {
+      globalThis.fetch = vi.fn<typeof fetch>().mockRejectedValue(new TypeError("Failed to fetch"));
+
+      await expect(lookupUserByHandle("amigo", new AbortController().signal)).rejects.toMatchObject({
+        name: "LedgerError",
+        code: "network",
+      });
     });
 
     it("maps the route's 404 to null, keeping not-found distinct from failure", async () => {

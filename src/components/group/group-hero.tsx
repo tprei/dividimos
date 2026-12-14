@@ -73,13 +73,13 @@ export function GroupHero({ groupId, name, avatar, meta, onBack, onEditPhoto }: 
 
   const controls = (
     <motion.div variants={chromeVariants}>
-      <Button variant="ghost" size="icon-lg" aria-label="Voltar" className={cn(chrome, "left-3")} onClick={onBack}>
+      <Button variant="ghost" size="icon" aria-label="Voltar" className={cn(chrome, "left-3")} onClick={onBack}>
         <ArrowLeft className="size-5" />
       </Button>
       {onEditPhoto && (
         <Button
           variant="ghost"
-          size="icon-lg"
+          size="icon"
           aria-label="Foto do grupo"
           className={cn(chrome, "right-3")}
           onClick={(event) => onEditPhoto(event.currentTarget)}
