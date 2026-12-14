@@ -93,13 +93,13 @@ function readStoredDeviceKey(userId: string): Promise<CryptoKey | undefined> {
   return promise;
 }
 
-function putRawRow(userId: string, storeName: string, row: unknown): Promise<void> {
+function putRawRow(userId: string, storeName: string, row: unknown, key?: string): Promise<void> {
   const { promise, resolve, reject } = Promise.withResolvers<void>();
   const open = indexedDB.open(databaseNameFor(userId));
   open.onerror = () => reject(open.error);
   open.onsuccess = () => {
     const transaction = open.result.transaction(storeName, "readwrite");
-    transaction.objectStore(storeName).put(row);
+    transaction.objectStore(storeName).put(row, key);
     transaction.oncomplete = () => {
       open.result.close();
       resolve();
@@ -433,6 +433,20 @@ describe("keystore", () => {
       identityPublicRaw: Array.from(new Uint8Array(32).fill(1)),
     });
     await expect(getPin(USER_A, USER_A)).rejects.toMatchObject({ code: "malformed" });
+  });
+
+  it.each([
+    ["another user", { userId: USER_B, generation: 1 }],
+    ["another generation", { userId: USER_A, generation: 2 }],
+  ])("rejects a verification pin whose row names %s instead of its key", async (_label, identity) => {
+    await getVerificationPin(USER_A, USER_A, 1);
+    await putRawRow(
+      USER_A,
+      "verification",
+      { ...identity, identityPublicRaw: new Uint8Array(32).fill(5) },
+      `${USER_A}:1`,
+    );
+    await expect(getVerificationPin(USER_A, USER_A, 1)).rejects.toMatchObject({ code: "malformed" });
   });
 
   it("reads a stored pin that carries extra keys", async () => {
