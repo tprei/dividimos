@@ -1,6 +1,6 @@
 import { useAppStore } from "@/stores/app-store";
 import type { UserProfile } from "@/types/ledger";
-import { arrayOf, decodeUserProfile } from "@/lib/ledger/decode-expense";
+import { decodeUserProfiles } from "@/lib/ledger/decode-expense";
 import {
   advanceBlockListEpoch,
   catchUpBootstrap,
@@ -20,7 +20,7 @@ async function publishBlocks(users: UserProfile[], readEpoch?: number): Promise<
 
 async function changeBlock(fn: "block_user" | "unblock_user", userId: string): Promise<void> {
   const generation = getAuthGeneration();
-  const users = await rpc(fn, { p_user_id: userId }, (raw) => arrayOf(raw, [], decodeUserProfile));
+  const users = await rpc(fn, { p_user_id: userId }, decodeUserProfiles);
   if (getAuthGeneration() !== generation) return;
 
   const loadedIds = loadedConversationIds();

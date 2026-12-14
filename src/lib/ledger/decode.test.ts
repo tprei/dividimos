@@ -10,6 +10,7 @@ import {
   decodeUserProfile,
   decodeUserProfileWithKey,
 } from "./decode";
+import { decodeChangeSummary } from "./decode-expense";
 
 describe("decodeMutationAck", () => {
   it("accepts {groupId, ledgerVersion, eventId: null}", () => {
@@ -204,6 +205,64 @@ describe("decodeExpensePayload", () => {
       expect(result.issue.path).toEqual(["payers", 0, "amountCents"]);
     }
   });
+
+  it("drops an explicit undefined icon instead of keeping the key", () => {
+    const raw = {
+      items: [
+        {
+          description: "Chopp",
+          quantityMilliunits: 1000,
+          unitPriceCents: 1200,
+          totalPriceCents: 1200,
+          icon: undefined,
+        },
+      ],
+      participants: [{ kind: "user", userId: "user-1" }],
+      shares: [1200],
+      payers: [{ participantIndex: 0, amountCents: 1200 }],
+      itemAssignments: null,
+    };
+    const result = decodeExpensePayload(raw);
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.value.items).toStrictEqual([
+        {
+          description: "Chopp",
+          quantityMilliunits: 1000,
+          unitPriceCents: 1200,
+          totalPriceCents: 1200,
+        },
+      ]);
+    }
+  });
+
+  it("rejects a participant with an unknown kind at its kind", () => {
+    const raw = {
+      items: [],
+      participants: [{ kind: "bot", userId: "user-1" }],
+      shares: [1000],
+      payers: [{ participantIndex: 0, amountCents: 1000 }],
+      itemAssignments: null,
+    };
+    const result = decodeExpensePayload(raw);
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.issue.path).toEqual(["participants", 0, "kind"]);
+  });
+});
+
+describe("decodeChangeSummary", () => {
+  it("rejects a title that is not a pair at title", () => {
+    const raw = {
+      title: ["a"],
+      totalCents: null,
+      participantsAdded: [],
+      participantsRemoved: [],
+      payersChanged: false,
+    };
+    const result = decodeChangeSummary(raw);
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.issue.path).toEqual(["title"]);
+  });
 });
 
 describe("additional wire decoders", () => {
@@ -233,6 +292,13 @@ describe("additional wire decoders", () => {
     if (!result.ok) {
       expect(result.issue.path.at(-1)).toBe("isBot");
     }
+  });
+
+  it("rejects an explicit undefined isBot at isBot", () => {
+    const user = { id: "u-1", handle: "bob", name: "Bob", avatarUrl: null, isBot: undefined };
+    const result = decodeUserProfile(user);
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.issue.path).toEqual(["isBot"]);
   });
 
   describe("decodeUserProfileWithKey", () => {
