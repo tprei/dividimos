@@ -1,3 +1,5 @@
+import { z } from "zod/mini";
+
 export type AccountDeletionWarning = {
   id: string;
   name: string;
@@ -6,15 +8,6 @@ export type AccountDeletionWarning = {
 
 export type AccountDeletionPreview = { affectedGroups: AccountDeletionWarning[] };
 
-export type AccountDeletionResponse =
-  | { ok: true; userId: string }
-  | { ok: false; code: "unauthenticated" }
-  | { ok: false; code: "invalid_argument" }
-  | { ok: false; code: "deletion_failed"; retryable: true }
-  | { ok: false; code: "apple_reauthorization_required" }
-  | { ok: false; code: "apple_revoke_failed"; retryable: true; userId: string }
-  | { ok: false; code: "auth_delete_failed"; retryable: true; userId: string };
-
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -22,29 +15,26 @@ function isUuid(value: unknown): value is string {
   return typeof value === "string" && UUID_PATTERN.test(value);
 }
 
+const UuidString = z.custom<string>(isUuid);
+
+const AccountDeletionResponseSchema = z.union([
+  z.object({ ok: z.literal(true), userId: UuidString }),
+  z.object({
+    ok: z.literal(false),
+    code: z.enum(["unauthenticated", "invalid_argument", "apple_reauthorization_required"]),
+  }),
+  z.object({ ok: z.literal(false), code: z.literal("deletion_failed"), retryable: z.literal(true) }),
+  z.object({
+    ok: z.literal(false),
+    code: z.enum(["apple_revoke_failed", "auth_delete_failed"]),
+    retryable: z.literal(true),
+    userId: UuidString,
+  }),
+]);
+
+export type AccountDeletionResponse = z.output<typeof AccountDeletionResponseSchema>;
+
 export function decodeAccountDeletionResponse(raw: unknown): AccountDeletionResponse | null {
-  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return null;
-  const record = raw as Record<string, unknown>;
-  if (typeof record.ok !== "boolean") return null;
-
-  if (record.ok === true) {
-    if (!isUuid(record.userId)) return null;
-    return { ok: true, userId: record.userId };
-  }
-
-  if (record.code === "unauthenticated") return { ok: false, code: "unauthenticated" };
-  if (record.code === "invalid_argument") return { ok: false, code: "invalid_argument" };
-  if (record.code === "apple_reauthorization_required") {
-    return { ok: false, code: "apple_reauthorization_required" };
-  }
-  if (record.code === "deletion_failed" && record.retryable === true) {
-    return { ok: false, code: "deletion_failed", retryable: true };
-  }
-  if (record.code === "apple_revoke_failed" && record.retryable === true && isUuid(record.userId)) {
-    return { ok: false, code: "apple_revoke_failed", retryable: true, userId: record.userId };
-  }
-  if (record.code === "auth_delete_failed" && record.retryable === true && isUuid(record.userId)) {
-    return { ok: false, code: "auth_delete_failed", retryable: true, userId: record.userId };
-  }
-  return null;
+  const parsed = AccountDeletionResponseSchema.safeParse(raw);
+  return parsed.success ? parsed.data : null;
 }

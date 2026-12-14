@@ -1,6 +1,7 @@
 import { fromBase64Url, toBase64Url } from "@/lib/e2ee/bytes";
 import type { Database } from "@/types/database";
 import { LedgerError } from "@/lib/sync/errors";
+import { JsonObject } from "@/lib/wire";
 
 export type ReportReason = Database["public"]["Enums"]["report_reason"];
 
@@ -65,8 +66,10 @@ export function isExactReportRecord<K extends string>(
   value: unknown,
   keys: readonly K[],
 ): value is Record<K, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value) &&
-    Reflect.ownKeys(value).length === keys.length && keys.every((key) => Object.hasOwn(value, key));
+  const record = JsonObject.safeParse(value);
+  if (!record.success) return false;
+  return Reflect.ownKeys(record.data).length === keys.length &&
+    keys.every((key) => Object.hasOwn(record.data, key));
 }
 
 function isBoundReportUuid(value: unknown): value is string {
