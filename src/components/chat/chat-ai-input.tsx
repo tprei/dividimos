@@ -39,6 +39,7 @@ interface ChatAiInputProps {
   onConfirmDraft: (result: ChatExpenseResult) => Promise<DraftConfirmOutcome>;
   onEditDraft: (result: ChatExpenseResult) => void;
   pendingDraft: { view: ChatExpenseResult; status: "confirming" | "unknown" } | null;
+  draftSaved: boolean;
   disabled?: boolean;
   actions?: ReactNode;
   onDiscardPending?: () => void;
@@ -52,6 +53,7 @@ export function ChatAiInput(props: ChatAiInputProps) {
     onConfirmDraft,
     onEditDraft,
     pendingDraft,
+    draftSaved,
     disabled = false,
     actions,
     onDiscardPending,
@@ -75,6 +77,14 @@ export function ChatAiInput(props: ChatAiInputProps) {
   const [confirmError, setConfirmError] = useState<string | undefined>();
   const isConfirming = confirmStatus === "confirming";
   const isPending = isConfirming || pendingDraft !== null;
+  const [prevDraftSaved, setPrevDraftSaved] = useState(draftSaved);
+  if (draftSaved !== prevDraftSaved) {
+    setPrevDraftSaved(draftSaved);
+    if (draftSaved) {
+      reset();
+      setMode("normal");
+    }
+  }
 
   const handleSparkleToggle = useCallback(async () => {
     if (isPending) return;

@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import type { QuickSplitForm } from "@/components/chat/quick-split-sheet";
+import type { ChatExpenseResult } from "@/lib/chat-expense-parser";
 import { emptyGroupLedgerState, type GroupLedgerState } from "@/lib/ledger/facts/fold";
 import { LedgerError, ledgerErrorMessage } from "@/lib/sync/errors";
 import {
@@ -14,6 +15,7 @@ import {
   confirmDmAttempt,
   dmCreateStatus,
   dmPendingView,
+  draftAttempts,
   splitAttempts,
   type DmAttemptOutcome,
   type DmBuild,
@@ -48,13 +50,25 @@ function confirmSplit(send: Send, build: () => DmBuild = () => ({ sent }), view 
   return confirmDmAttempt({ store: splitAttempts, scope, view, build, send });
 }
 
+const draftView: ChatExpenseResult = {
+  title: "Pizza", amountCents: 10000, expenseType: "single_amount", splitType: "equal",
+  allocations: [], items: [], participants: [], payerHandle: null, merchantName: null, confidence: "high",
+};
+
+function confirmDraft(send: Send) {
+  return confirmDmAttempt({ store: draftAttempts, scope, view: draftView, build: () => ({ sent }), send });
+}
+
 const statusOf = () => dmCreateStatus(splitAttempts.getState().entries[scope]);
 
-function ledgerHolding(expenseId: string): GroupLedgerState {
+function ledgerHolding(expenseId: string, valid: boolean): GroupLedgerState {
   const ledger = emptyGroupLedgerState("dm-1");
   ledger.expenses.set(expenseId, {
-    creatorId: null, createdAt: null, v1AssignmentRoomId: null, lastVersionNo: 0,
-    versions: [], current: null, invalidLatest: false, unsupported: false,
+    creatorId: null, createdAt: null, v1AssignmentRoomId: null, lastVersionNo: 1,
+    versions: [
+      { versionNo: 1, seq: 1, authorId: "me-1", reason: valid ? null : "money_invalid", valid, lifecycle: "active" },
+    ],
+    current: null, invalidLatest: false, unsupported: false,
   });
   return ledger;
 }
@@ -150,8 +164,39 @@ describe("confirmDmAttempt", () => {
     const send = failThenAck(new LedgerError("network"));
     expect(await confirmSplit(send)).toEqual({ kind: "unresolved" });
 
-    settleFrozenAttempts("dm-1", ledgerHolding(send.mock.calls[0][0].clientId));
+    settleFrozenAttempts("dm-1", ledgerHolding(send.mock.calls[0][0].clientId, true));
     expect(statusOf()).toBe("confirmed");
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it("refuses an unknown request that the verified ledger rejected", async () => {
+    const send = failThenAck(new LedgerError("network"));
+    expect(await confirmSplit(send)).toEqual({ kind: "unresolved" });
+
+    settleFrozenAttempts("dm-1", ledgerHolding(send.mock.calls[0][0].clientId, false));
+    expect(splitAttempts.getState().entries[scope]).toEqual({
+      state: "refused",
+      message: ledgerErrorMessage(new LedgerError("fact_rejected")),
+    });
+    expect(statusOf()).toBe("error");
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not send again once the verified ledger holds the request", async () => {
+    const send = failThenAck(new LedgerError("network"));
+    expect(await confirmSplit(send)).toEqual({ kind: "unresolved" });
+
+    settleFrozenAttempts("dm-1", ledgerHolding(send.mock.calls[0][0].clientId, true));
+    expect(await confirmSplit(send)).toEqual({ kind: "unresolved" });
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not send a settled draft again once the verified ledger holds it", async () => {
+    const send = failThenAck(new LedgerError("network"));
+    expect(await confirmDraft(send)).toEqual({ kind: "unresolved" });
+
+    settleFrozenAttempts("dm-1", ledgerHolding(send.mock.calls[0][0].clientId, true));
+    expect(await confirmDraft(send)).toEqual({ kind: "unresolved" });
     expect(send).toHaveBeenCalledTimes(1);
   });
 

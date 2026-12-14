@@ -8,6 +8,7 @@ import {
   setFrozenEntry,
   type FrozenAttempt,
   type FrozenEntry,
+  type FrozenLanding,
   type FrozenStore,
 } from "@/lib/sync/frozen-attempts";
 import type { ExpenseHeader, ExpensePayload, MutationAck } from "@/types/ledger";
@@ -24,13 +25,15 @@ export type DmAttemptOutcome =
 
 export type DmCreateStatus = "idle" | "confirming" | "unknown" | "confirmed" | "error";
 
-function expenseLanded(ledger: GroupLedgerState, clientId: string): boolean {
-  return ledger.expenses.has(clientId);
+function expenseLanding(ledger: GroupLedgerState, clientId: string): FrozenLanding {
+  const creation = ledger.expenses.get(clientId)?.versions.find((version) => version.versionNo === 1);
+  if (creation === undefined) return "absent";
+  return creation.reason === null ? "valid" : "rejected";
 }
 
-export const chargeAttempts = createFrozenStore<DmExpenseSend, ChatExpenseResult>("dm-charge", expenseLanded);
-export const splitAttempts = createFrozenStore<DmExpenseSend, QuickSplitForm>("dm-split", expenseLanded);
-export const draftAttempts = createFrozenStore<DmExpenseSend, ChatExpenseResult>("dm-draft", expenseLanded);
+export const chargeAttempts = createFrozenStore<DmExpenseSend, ChatExpenseResult>("dm-charge", expenseLanding);
+export const splitAttempts = createFrozenStore<DmExpenseSend, QuickSplitForm>("dm-split", expenseLanding);
+export const draftAttempts = createFrozenStore<DmExpenseSend, ChatExpenseResult>("dm-draft", expenseLanding);
 
 export function dmCreateStatus<V>(entry: FrozenEntry<DmExpenseSend, V> | undefined): DmCreateStatus {
   if (entry === undefined) return "idle";
@@ -66,7 +69,7 @@ export async function confirmDmAttempt<V>({
   send: (input: DmExpenseSend & { clientId: string }) => Promise<MutationAck>;
 }): Promise<DmAttemptOutcome> {
   const current = store.getState().entries[scope];
-  if (current?.state === "sending") return { kind: "unresolved" };
+  if (current?.state === "sending" || current?.state === "saved") return { kind: "unresolved" };
 
   let attempt: FrozenAttempt<DmExpenseSend>;
   if (current?.state === "unknown" && sameInput(current.view, view)) {

@@ -294,6 +294,29 @@ describe("GroupChatClient", () => {
     expect(mutations.recordSettlement).toHaveBeenCalledTimes(1);
   });
 
+  it("shows the refusal when a retry after a remount is rejected", async () => {
+    seed(makeSnapshot({
+      balances: [
+        { kind: "user", participantId: me.id, netCents: -2500 },
+        { kind: "user", participantId: carol.id, netCents: 2500 },
+      ],
+    }));
+    mutations.recordSettlement
+      .mockRejectedValueOnce(new LedgerError("write_unconfirmed"))
+      .mockRejectedValueOnce(new LedgerError("fact_rejected"));
+    const mounted = render(<GroupChatClient groupId="group-1" />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Registrar pagamento" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Valor do pagamento" }), { target: { value: "12,00" } });
+    fireEvent.click(screen.getByTestId("group-payment-confirm"));
+    await screen.findByText(/Não sabemos se foi salvo/);
+    mounted.unmount();
+
+    render(<GroupChatClient groupId="group-1" />);
+    fireEvent.click(screen.getByTestId("group-payment-confirm"));
+    expect(await screen.findByTestId("group-payment-error")).toHaveTextContent("conflitou com outra mudança");
+  });
+
   it("hides balances, payment and financial events while the group is locked", () => {
     const dinner: GroupEvent = {
       id: 1,

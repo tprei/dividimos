@@ -6,6 +6,7 @@ import {
   sendFrozenAttempt,
   type FrozenAttempt,
   type FrozenEntry,
+  type FrozenLanding,
 } from "@/lib/sync/frozen-attempts";
 import { recordSettlement } from "@/lib/sync/mutations";
 
@@ -19,13 +20,15 @@ export type GroupPaymentSend = {
 
 export type GroupPaymentEntry = FrozenEntry<GroupPaymentSend, GroupPaymentResult>;
 
-function settlementLanded(ledger: GroupLedgerState, clientId: string): boolean {
-  return ledger.settlements.has(clientId);
+function settlementLanding(ledger: GroupLedgerState, clientId: string): FrozenLanding {
+  const settlement = ledger.settlements.get(clientId);
+  if (settlement === undefined) return "absent";
+  return settlement.valid ? "valid" : "rejected";
 }
 
 export const groupPaymentAttempts = createFrozenStore<GroupPaymentSend, GroupPaymentResult>(
   "group-payment",
-  settlementLanded,
+  settlementLanding,
 );
 
 function paymentSend(groupId: string, meId: string, result: GroupPaymentResult): GroupPaymentSend {

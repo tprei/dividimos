@@ -262,6 +262,7 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
   const splitError = splitEntry?.state === "refused" ? splitEntry.message : undefined;
   const chargeSaved = chargeEntry?.state === "saved";
   const splitSaved = splitEntry?.state === "saved";
+  const draftSaved = draftEntry?.state === "saved";
   const sending = chargeStatus === "confirming" || splitStatus === "confirming";
   const showProfile = useCallback(() => {
     if (sending) return;
@@ -378,6 +379,11 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
     }, 1200);
     return () => window.clearTimeout(timer);
   }, [splitSaved, dmScope]);
+
+  useEffect(() => {
+    if (!draftSaved) return;
+    clearSettledFrozenEntry(draftAttempts, dmScope);
+  }, [draftSaved, dmScope]);
 
   useEffect(() => {
     if (!groupId) return;
@@ -741,7 +747,7 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
           {!isCounterpartyPending && !counterpartyDeparted && groupId && !declined && !locked && (
             <>
               <AnimatePresence>
-                {(chargeSheetOpen || chargeStatus === "unknown") && (
+                {(chargeSheetOpen || chargeEntry !== undefined) && (
                   <QuickChargeSheet
                     key={dmScope}
                     counterpartyName={counterparty.name}
@@ -761,7 +767,7 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
                   />
                 )}
               </AnimatePresence>
-              {(splitSheetOpen || splitStatus === "unknown") && (
+              {(splitSheetOpen || splitEntry !== undefined) && (
                 <QuickSplitSheet
                   key={`split:${dmScope}`}
                   onClose={() => {
@@ -789,6 +795,7 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
                 onEditDraft={handleEditDraft}
                 onDiscardPending={() => discardFrozenEntry(draftAttempts, dmScope)}
                 pendingDraft={dmPendingView(draftEntry)}
+                draftSaved={draftSaved}
                 actions={
                   <ConversationQuickActions
                     onCharge={(trigger) => {

@@ -8,6 +8,12 @@ async function paymentId(seed: SyntheticFixtures["seed"], groupId: string): Prom
   return ids[0];
 }
 
+function operationIdOf(body: string): string {
+  const match = /"p_operation_id":"([^"]+)"/.exec(body);
+  if (!match) throw new Error("append_settlement sent no operation id");
+  return match[1];
+}
+
 test.describe("Group register payment", () => {
   test("records a payment from group chat without a bill and moves the balance", async ({
     page,
@@ -93,7 +99,7 @@ test.describe("Group register payment", () => {
     });
   });
 
-  test("keeps a payment with an unknown outcome across a reload and resends it without duplicating", async ({
+  test("resends an unsent payment after a reload with the same operation id", async ({
     page,
     seed,
     loginAs,
@@ -111,16 +117,13 @@ test.describe("Group register payment", () => {
     await page.goto(`/app/groups/${group.id}/chat`);
     await page.waitForLoadState("networkidle");
 
-    // The first write lands on the server, then its response is lost; reads stay blocked so the client cannot see it land.
-    let delivered = false;
-    await page.route("**/rest/v1/rpc/append_settlement", async (route) => {
-      if (route.request().method() !== "POST" || delivered) return route.continue();
-      delivered = true;
-      const response = await route.fetch();
-      await response.body();
-      return route.abort("connectionfailed");
+    const operationIds: string[] = [];
+    await page.route("**/rest/v1/rpc/append_settlement", (route) => {
+      if (route.request().method() !== "POST") return route.continue();
+      operationIds.push(operationIdOf(route.request().postData() ?? ""));
+      if (operationIds.length === 1) return route.abort("connectionfailed");
+      return route.continue();
     });
-    await page.route("**/rest/v1/rpc/get_ledger_since", (route) => route.abort("connectionfailed"));
 
     await page.getByRole("button", { name: "Registrar pagamento" }).click();
     const amount = page.getByRole("textbox", { name: "Valor do pagamento" });
@@ -132,14 +135,63 @@ test.describe("Group register payment", () => {
     await page.reload();
     await expect(amount).toHaveValue(/30,00/);
     await expect(page.getByTestId("group-payment-error")).toContainText("Não sabemos se foi salvo");
-
-    await page.unroute("**/rest/v1/rpc/get_ledger_since");
     await page.getByTestId("group-payment-confirm").click();
     await expect(page.getByText(/Você pagou/)).toBeVisible({ timeout: 15000 });
 
     const id = await paymentId(seed, group.id);
+    expect(id).toBe(operationIds[0]);
     expect(await seed.getSettlement(alice.id, group.id, id)).toEqual({
       id, fromKind: "user", fromId: alice.id, toUserId: bob.id, amountCents: 3000, voided: false,
     });
+  });
+
+  test("recognizes a payment that landed while its answer was lost", async ({
+    page,
+    seed,
+    loginAs,
+  }) => {
+    const alice = await seed.createUser({ name: "Alice Reenvia" });
+    const bob = await seed.createUser({ name: "Bob Reenvio" });
+    const group = await seed.createGroup(alice.id, [bob.id], "Grupo Reenvio");
+    await seed.createExpense(group.id, bob.id, [alice.id, bob.id], {
+      title: "Churrasco",
+      totalCents: 10000,
+      expenseType: "single_amount",
+    });
+
+    await loginAs(alice, { navigate: false });
+    await page.goto(`/app/groups/${group.id}/chat`);
+    await page.waitForLoadState("networkidle");
+
+    await page.route("**/rest/v1/rpc/get_ledger_since", (route) => route.abort("connectionfailed"));
+    await page.route("**/rest/v1/rpc/get_ledger_portfolio_since", (route) => route.abort("connectionfailed"));
+    let delivered = false;
+    let postsSent = 0;
+    await page.route("**/rest/v1/rpc/append_settlement", async (route) => {
+      if (route.request().method() !== "POST") return route.continue();
+      postsSent += 1;
+      if (delivered) return route.continue();
+      delivered = true;
+      const response = await route.fetch();
+      await response.body();
+      return route.abort("connectionfailed");
+    });
+
+    await page.getByRole("button", { name: "Registrar pagamento" }).click();
+    const amount = page.getByRole("textbox", { name: "Valor do pagamento" });
+    await amount.click();
+    await amount.fill("30,00");
+    await page.getByTestId("group-payment-confirm").click();
+    await expect(page.getByTestId("group-payment-error")).toContainText("Não sabemos se foi salvo");
+
+    const postsBeforeReload = postsSent;
+    await page.reload();
+    await page.waitForLoadState("networkidle");
+    await page.unroute("**/rest/v1/rpc/get_ledger_since");
+    await page.unroute("**/rest/v1/rpc/get_ledger_portfolio_since");
+    await expect(page.getByText(/Você pagou/)).toBeVisible({ timeout: 15000 });
+    await expect(page.getByTestId("group-payment-sheet")).toHaveCount(0);
+    expect(postsSent).toBe(postsBeforeReload);
+    expect(await seed.settlementIds(group.id)).toHaveLength(1);
   });
 });

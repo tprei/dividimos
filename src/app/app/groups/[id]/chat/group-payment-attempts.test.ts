@@ -69,16 +69,35 @@ describe("confirmGroupPayment", () => {
     expect(second.amountCents).toBe(1200);
   });
 
-  it("mints a new operation id after the user discards an unknown payment", async () => {
+  it("reuses the operation id after a discard for the same payment and mints a new one for a different amount", async () => {
     mutations.recordSettlement
+      .mockRejectedValueOnce(new LedgerError("write_unconfirmed"))
       .mockRejectedValueOnce(new LedgerError("write_unconfirmed"))
       .mockResolvedValueOnce({});
     await confirmGroupPayment({ meId, groupId, result: payment });
     discardFrozenEntry(groupPaymentAttempts, scope);
     await confirmGroupPayment({ meId, groupId, result: payment });
+    discardFrozenEntry(groupPaymentAttempts, scope);
+    await confirmGroupPayment({ meId, groupId, result: { ...payment, amountCents: 1200 } });
 
-    const [[first], [second]] = mutations.recordSettlement.mock.calls;
-    expect(second.operationId).not.toBe(first.operationId);
+    const [[first], [same], [different]] = mutations.recordSettlement.mock.calls;
+    expect(same).toEqual(first);
+    expect(different.operationId).not.toBe(first.operationId);
+    expect(different.amountCents).toBe(1200);
+  });
+
+  it("keeps a discarded unknown payment hidden across a reload and reuses its operation id", async () => {
+    mutations.recordSettlement.mockRejectedValueOnce(new LedgerError("write_unconfirmed"));
+    await confirmGroupPayment({ meId, groupId, result: payment });
+    discardFrozenEntry(groupPaymentAttempts, scope);
+
+    const reloaded = await loadGroupPaymentAttempts();
+    expect(reloaded.groupPaymentAttempts.getState().entries[scope]).toMatchObject({ state: "unknown", hidden: true });
+    mutations.recordSettlement.mockResolvedValueOnce({});
+    await reloaded.confirmGroupPayment({ meId, groupId, result: payment });
+
+    const [[first], [retry]] = mutations.recordSettlement.mock.calls;
+    expect(retry).toEqual(first);
   });
 
   it("sends a payment once when it is confirmed again while the first send is in flight", async () => {

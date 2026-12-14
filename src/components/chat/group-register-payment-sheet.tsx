@@ -184,6 +184,8 @@ export function GroupRegisterPaymentSheet({
     counterparty ? (payerIsSelf ? counterparty.owedByMeCents : counterparty.owedToMeCents) : 0
   );
   const capped = guestRefused || !allowOverpay;
+  const frozenLocked = frozen !== undefined;
+  const inputCapCents = capped && !frozenLocked ? capCents : undefined;
 
   // Snap the amount down when the cap itself changes (direction flip,
   // counterparty change, or locking the override back to the debt).
@@ -191,15 +193,20 @@ export function GroupRegisterPaymentSheet({
   const [prevCapKey, setPrevCapKey] = useState(capKey);
   if (capKey !== prevCapKey) {
     setPrevCapKey(capKey);
-    if (capped && amountCents > capCents) setAmountCents(capCents);
+    if (!frozenLocked && capped && amountCents > capCents) setAmountCents(capCents);
   }
 
   const isConfirming = status === "confirming";
   const formDisabled = isConfirming || guestRefused;
+  const fieldsLocked = formDisabled || frozenLocked;
   const counterpartyId = guestReceipt?.id ?? counterparty?.id;
   const isDisabled = formDisabled || amountCents <= 0 || !amountValid || !counterpartyId;
 
   const handleConfirm = () => {
+    if (frozen !== undefined) {
+      onConfirm(frozen);
+      return;
+    }
     if (!counterpartyId || isDisabled) return;
     onConfirm({ counterpartyId, payerIsSelf, amountCents, allowOverpay });
   };
@@ -289,7 +296,7 @@ export function GroupRegisterPaymentSheet({
                     aria-checked={selected}
                     aria-label={labels.get(member.id) ?? member.name}
                     tabIndex={index === personFocusIndex ? 0 : -1}
-                    disabled={isConfirming}
+                    disabled={fieldsLocked}
                     onClick={() => pickCounterparty(member)}
                     onKeyDown={(event) =>
                       handleRadioNav(event, (nextIndex) => {
@@ -338,7 +345,7 @@ export function GroupRegisterPaymentSheet({
             >
               <DirectionOption
                 selected={payerIsSelf}
-                disabled={isConfirming}
+                disabled={fieldsLocked}
                 onSelect={() => pickDirection(true)}
                 onRadioNav={(index) => pickDirection(index === 0)}
                 label={`Você pagou para ${counterpartyFull}`}
@@ -348,7 +355,7 @@ export function GroupRegisterPaymentSheet({
               />
               <DirectionOption
                 selected={!payerIsSelf}
-                disabled={isConfirming}
+                disabled={fieldsLocked}
                 onSelect={() => pickDirection(false)}
                 onRadioNav={(index) => pickDirection(index === 0)}
                 label={`${counterpartyFull} pagou para você`}
@@ -378,8 +385,8 @@ export function GroupRegisterPaymentSheet({
                 valueCents={amountCents}
                 onChangeCents={setAmountCents}
                 onValidityChange={setAmountValid}
-                maxCents={capped ? capCents : undefined}
-                disabled={formDisabled}
+                maxCents={inputCapCents}
+                disabled={fieldsLocked}
                 className={cn(
                   "h-12 w-40 rounded-none border-0 border-b-2 border-border bg-transparent px-1 font-bold focus-visible:border-primary focus-visible:ring-0",
                   !guestReceipt && "text-4xl fine-only:text-4xl",
@@ -394,7 +401,7 @@ export function GroupRegisterPaymentSheet({
               <StatusLine
                 capped={capped}
                 capCents={capCents}
-                disabled={formDisabled}
+                disabled={fieldsLocked}
                 guestReceipt={Boolean(guestReceipt)}
                 onSettleAll={() => setAmountCents(capCents)}
                 onAllowOverpay={() => setAllowOverpay(true)}
@@ -408,8 +415,8 @@ export function GroupRegisterPaymentSheet({
               <AmountQuickAdd
                 valueCents={amountCents}
                 onChangeCents={setAmountCents}
-                maxCents={capped ? capCents : undefined}
-                disabled={formDisabled}
+                maxCents={inputCapCents}
+                disabled={fieldsLocked}
               />
             </div>
           )}

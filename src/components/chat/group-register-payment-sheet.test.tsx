@@ -8,6 +8,7 @@ import {
 import {
   GroupRegisterPaymentSheet,
   type GroupPaymentCounterparty,
+  type GroupPaymentResult,
   type GroupPaymentStatus,
 } from "./group-register-payment-sheet";
 
@@ -23,6 +24,7 @@ function renderSheet(
   counterparties = MEMBERS,
   onDismiss = vi.fn(),
   onLeavePending = vi.fn(),
+  frozen?: GroupPaymentResult,
 ) {
   const onConfirm = vi.fn();
   render(
@@ -33,6 +35,7 @@ function renderSheet(
       onDismiss={onDismiss}
       onLeavePending={onLeavePending}
       status={status}
+      frozen={frozen}
     />,
   );
   return { onConfirm, onDismiss, onLeavePending, user: userEvent.setup() };
@@ -340,5 +343,36 @@ describe("GroupRegisterPaymentSheet", () => {
     await user.keyboard("{ArrowUp}");
     expect(self).toBeChecked();
     expect(self).toHaveFocus();
+  });
+
+  it("locks the person, direction, and amount of a frozen payment", () => {
+    renderSheet(undefined, MEMBERS, vi.fn(), vi.fn(), {
+      counterpartyId: "user-bob",
+      payerIsSelf: true,
+      amountCents: 3000,
+      allowOverpay: false,
+    });
+    const people = screen.getByRole("radiogroup", { name: "Com quem?" });
+
+    expect(screen.getByRole("textbox", { name: "Valor do pagamento" })).toBeDisabled();
+    expect(within(people).getByRole("radio", { name: "Bob Santos" })).toBeDisabled();
+    expect(within(people).getByRole("radio", { name: "Carol Dias" })).toBeDisabled();
+    expect(screen.getByTestId("group-payment-payer-self")).toBeDisabled();
+    expect(screen.getByTestId("group-payment-payer-other")).toBeDisabled();
+  });
+
+  it("confirms a frozen payment exactly as stored, even above the current debt", async () => {
+    const frozen: GroupPaymentResult = {
+      counterpartyId: "user-bob",
+      payerIsSelf: true,
+      amountCents: 7000,
+      allowOverpay: false,
+    };
+    const { onConfirm, user } = renderSheet(undefined, MEMBERS, vi.fn(), vi.fn(), frozen);
+
+    await user.click(screen.getByTestId("group-payment-confirm"));
+
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+    expect(onConfirm).toHaveBeenCalledWith(frozen);
   });
 });

@@ -33,6 +33,7 @@ const defaultProps = {
   onConfirmDraft: vi.fn().mockResolvedValue({ expenseId: "expense-1" }),
   onEditDraft: vi.fn(),
   pendingDraft: null,
+  draftSaved: false,
 };
 
 function setup(props = {}) {

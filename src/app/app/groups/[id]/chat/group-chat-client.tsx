@@ -203,14 +203,17 @@ export function GroupChatClient({ groupId }: GroupChatClientProps) {
     refreshGroup(groupId).catch((error: unknown) => toast.error(ledgerErrorMessage(error)));
   }, [groupId]);
   const paymentUi = paymentFeedback(paymentEntry);
-  const paymentView =
-    paymentEntry?.state === "sending" || paymentEntry?.state === "unknown" ? paymentEntry.view : undefined;
+  const frozenView =
+    (paymentEntry?.state === "sending" || paymentEntry?.state === "unknown") &&
+    paymentCounterparties.some((member) => member.id === paymentEntry.view.counterpartyId)
+      ? paymentEntry.view
+      : undefined;
   const paymentSheetOpen =
     !locked &&
     moneyReady &&
     paymentCounterparties.length > 0 &&
     !paymentSaved &&
-    (paymentOpen || paymentEntry?.state === "unknown");
+    (paymentOpen || frozenView !== undefined || paymentEntry?.state === "refused");
   if (!me || !snapshot) {
     return (
       <div className="flex h-full flex-col">
@@ -314,7 +317,7 @@ export function GroupChatClient({ groupId }: GroupChatClientProps) {
         <GroupRegisterPaymentSheet
           currentUser={me}
           counterparties={paymentCounterparties}
-          frozen={paymentView}
+          frozen={frozenView}
           onConfirm={handleRegisterPayment}
           onDismiss={() => {
             discardFrozenEntry(groupPaymentAttempts, paymentScope);
