@@ -1,5 +1,8 @@
+import { z } from "zod/mini";
+import { JsonObject, WireString } from "@/lib/wire";
 import { aeadOpen, aeadSeal } from "@/lib/e2ee/aead";
 import { encodeFields, fromBase64Url, fromUtf8, toBase64Url, utf8 } from "@/lib/e2ee/bytes";
+import { canonicalRecord, capsuleFields } from "@/lib/e2ee/canonical-record";
 import { E2eeError } from "@/lib/e2ee/errors";
 import { assertCanonicalGroupName } from "@/lib/e2ee/group-name";
 
@@ -33,8 +36,10 @@ export const INVITE_PROFILE_CT_MAX_BYTES = 180 * 1024;
 const GROUP_AVATAR_EMOJIS: readonly GroupAvatarEmoji[] = ["🏠", "🍻", "🍕", "🏖️", "✈️", "⚽", "🎉", "🐱"];
 const CANONICAL_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const PROFILE_KEYS = ["v", "name", "avatar"];
+const GroupEmoji = z.custom<GroupAvatarEmoji>(isGroupAvatarEmoji);
+const ProfileFields = z.object({ name: WireString, avatar: JsonObject });
 
-function isGroupAvatarEmoji(value: string): value is GroupAvatarEmoji {
+function isGroupAvatarEmoji(value: unknown): value is GroupAvatarEmoji {
   return GROUP_AVATAR_EMOJIS.some((emoji) => emoji === value);
 }
 
@@ -66,22 +71,11 @@ function parseProfileHeader(bytes: Uint8Array, description: string): { name: str
   } catch {
     throw new E2eeError("malformed", `${description} is not valid utf-8 JSON`);
   }
-  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
-    throw new E2eeError("malformed", `${description} is not an object`);
-  }
-  const keys = Object.keys(raw);
-  if (keys.length !== 3 || !keys.every((key, index) => key === PROFILE_KEYS[index])) {
-    throw new E2eeError("malformed", `${description} keys are not exactly the canonical three`);
-  }
-  const record = raw as Record<string, unknown>;
+  const record = canonicalRecord(raw, PROFILE_KEYS, description);
   if (record.v !== 1) throw new E2eeError("unsupported", `${description} schema is not v1`);
-  if (typeof record.name !== "string") throw new E2eeError("malformed", `${description} name is not a string`);
-  assertCanonicalGroupName(record.name);
-  const { avatar } = record;
-  if (typeof avatar !== "object" || avatar === null || Array.isArray(avatar)) {
-    throw new E2eeError("malformed", `${description} avatar is not an object`);
-  }
-  return { name: record.name, avatar: avatar as Record<string, unknown> };
+  const fields = capsuleFields(ProfileFields, record, description);
+  assertCanonicalGroupName(fields.name);
+  return { name: fields.name, avatar: fields.avatar };
 }
 
 type ParsedAvatar =
@@ -99,18 +93,13 @@ function parseAvatar(avatar: Record<string, unknown>, photoField: "photoId" | "j
     if (keys.length !== 2 || keys[0] !== "kind" || keys[1] !== "emoji") {
       throw new E2eeError("malformed", "emoji avatar keys are not exactly kind and emoji");
     }
-    const { emoji } = avatar;
-    if (typeof emoji !== "string" || !isGroupAvatarEmoji(emoji)) {
-      throw new E2eeError("malformed", "avatar emoji is not an allowed group emoji");
-    }
-    return { kind: "emoji", emoji };
+    return { kind: "emoji", emoji: capsuleFields(GroupEmoji, avatar.emoji, "avatar emoji") };
   }
   if (avatar.kind === "photo") {
     if (keys.length !== 2 || keys[0] !== "kind" || keys[1] !== photoField) {
       throw new E2eeError("malformed", `photo avatar keys are not exactly kind and ${photoField}`);
     }
-    const value = avatar[photoField];
-    if (typeof value !== "string") throw new E2eeError("malformed", `photo avatar ${photoField} is not a string`);
+    const value = capsuleFields(WireString, avatar[photoField], `photo avatar ${photoField}`);
     if (photoField === "photoId") assertCanonicalUuid(value, "photo avatar id");
     else assertInviteJpeg(value);
     return { kind: "photo", photoField, value };

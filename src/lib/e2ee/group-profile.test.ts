@@ -135,7 +135,7 @@ describe("group profile", () => {
       ['{"v":1,"name":"x","avatar":{"kind":"photo","jpeg":"AAAA"}}', "malformed"],
       ['{"v":1,"name":"x","avatar":{"kind":"photo","photoId":"NOT-UUID"}}', "malformed"],
       ["plain", "malformed"],
-      ['{"v":2,"name":"x","avatar":{"kind":"initials"}}', "unsupported"],
+      ['{"v":99,"name":"x","avatar":{"kind":"initials"}}', "unsupported"],
     ];
     for (const [json, code] of cases) {
       await expectCode(async () => openProfile(k, await forge(k, PROFILE_FIELDS, utf8(json))), code);
@@ -143,6 +143,23 @@ describe("group profile", () => {
     const oversize = utf8(`{"v":1,"name":"${"a".repeat(2000)}","avatar":{"kind":"initials"}}`);
     await expectCode(async () => openProfile(k, await forge(k, PROFILE_FIELDS, oversize)), "malformed");
     await expectCode(() => openProfile(k, new Uint8Array(28)), "malformed");
+  });
+
+  it("rejects swapped keys and own extra keys", async () => {
+    const k = await aeadKey();
+    for (const json of [
+      '{"__proto__":null,"v":1,"name":"x","avatar":{"kind":"initials"}}',
+      '{"v":1,"name":"x","avatar":{"__proto__":null,"kind":"initials"}}',
+      '{"name":"x","v":1,"avatar":{"kind":"initials"}}',
+    ]) {
+      await expectCode(async () => openProfile(k, await forge(k, PROFILE_FIELDS, utf8(json))), "malformed");
+    }
+  });
+
+  it("accepts irregular whitespace because only key order is canonical", async () => {
+    const k = await aeadKey();
+    const value = { v: 1, name: "Churrasco", avatar: { kind: "initials" } };
+    await expect(openProfile(k, await forge(k, PROFILE_FIELDS, utf8(JSON.stringify(value, null, 2))))).resolves.toEqual(value);
   });
 });
 

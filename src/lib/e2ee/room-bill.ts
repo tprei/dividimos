@@ -1,8 +1,11 @@
+import { z } from "zod/mini";
 import { isItemIconKey } from "@/lib/item-icons";
+import { WireBool, WireInt, WireString } from "@/lib/wire";
 import type { AssignmentBillBreakdown } from "@/types/assignment-room";
 import type { ExpenseStatus } from "@/types/ledger";
 import { aeadOpen, aeadSeal } from "./aead";
 import { encodeFields, fromUtf8, utf8 } from "./bytes";
+import { canonicalRecord, capsuleFields } from "./canonical-record";
 import { E2eeError } from "./errors";
 
 /**
@@ -22,6 +25,57 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_CENTS = 99_999_999;
 const MAX_PARTICIPANTS = 50;
+const ITEM_KEYS = ["description", "quantityMilliunits", "unitPriceCents", "totalPriceCents", "icon"] as const;
+const ASSIGNMENT_KEYS = ["itemIndex", "participantIndex", "amountCents"] as const;
+const PARTICIPANT_KEYS = ["participantIndex", "displayName", "avatarUrl", "isGuest"] as const;
+const PAYER_KEYS = ["participantIndex", "amountCents"] as const;
+const PARTICIPANT_INDEX_KEYS = ["roomParticipantId", "index"] as const;
+
+const BoundedBillInt = (min: number, max: number) => WireInt.check(z.gte(min), z.lte(max));
+const InputArray = z.custom<unknown[]>(Array.isArray);
+const inputArray = (max: number) => InputArray.check(z.maxLength(max));
+
+const ItemFields = z.object({
+  description: WireString,
+  quantityMilliunits: BoundedBillInt(1, 999_999_999),
+  unitPriceCents: BoundedBillInt(0, MAX_CENTS),
+  totalPriceCents: BoundedBillInt(0, MAX_CENTS),
+  icon: z.nullable(z.custom<string>(isItemIconKey)),
+});
+const AssignmentFields = z.object({
+  itemIndex: BoundedBillInt(0, 99),
+  participantIndex: BoundedBillInt(0, MAX_PARTICIPANTS - 1),
+  amountCents: BoundedBillInt(0, MAX_CENTS),
+});
+const ParticipantFields = z.object({
+  participantIndex: BoundedBillInt(0, MAX_PARTICIPANTS - 1),
+  displayName: WireString,
+  avatarUrl: z.nullable(WireString.check(z.maxLength(2048))),
+  isGuest: WireBool,
+});
+const PayerFields = z.object({
+  participantIndex: BoundedBillInt(0, MAX_PARTICIPANTS - 1),
+  amountCents: BoundedBillInt(1, MAX_CENTS),
+});
+const ParticipantIndexFields = z.object({
+  roomParticipantId: WireString.check(z.regex(UUID)),
+  index: BoundedBillInt(0, MAX_PARTICIPANTS - 1),
+});
+const BillFields = z.object({
+  status: z.enum(["active", "deleted"]),
+  versionNo: BoundedBillInt(1, 2_147_483_647),
+  title: WireString,
+  occurredOn: WireString,
+  items: inputArray(100),
+  itemAssignments: z.nullable(inputArray(5000)),
+  participants: inputArray(MAX_PARTICIPANTS),
+  shares: InputArray,
+  payers: InputArray,
+  totalCents: BoundedBillInt(0, MAX_CENTS),
+  serviceFeeBasisPoints: BoundedBillInt(0, 10_000),
+  fixedFeeCents: BoundedBillInt(0, MAX_CENTS),
+  participantIndexes: inputArray(MAX_PARTICIPANTS),
+});
 
 type BillScope = { roomId: string; versionNo: number; lifecycle: ExpenseStatus };
 
@@ -32,8 +86,7 @@ export function roomBillAad({ roomId, versionNo, lifecycle }: BillScope): Uint8A
   return encodeFields(BILL_LABEL, [roomId, versionNo, lifecycle]);
 }
 
-function text(value: unknown, field: string, maxLength: number): string {
-  if (typeof value !== "string") throw new E2eeError("malformed", `${field} is not a string`);
+function text(value: string, field: string, maxLength: number): string {
   if (!value.trim() || (value.length > maxLength && [...value].length > maxLength)) {
     throw new E2eeError("malformed", `${field} is out of bounds`);
   }
@@ -47,15 +100,8 @@ function cents(value: unknown, field: string, min: number, max: number): number 
   return value;
 }
 
-function index(value: unknown, field: string, max: number): number {
-  if (typeof value !== "number" || !Number.isInteger(value) || value < 0 || value > max) {
-    throw new E2eeError("malformed", `${field} is out of bounds`);
-  }
-  return value;
-}
-
-function occurredOn(value: unknown): string {
-  if (typeof value !== "string" || !DATE.test(value)) throw new E2eeError("malformed", "occurredOn is not a date");
+function occurredOn(value: string): string {
+  if (!DATE.test(value)) throw new E2eeError("malformed", "occurredOn is not a date");
   const parsed = new Date(`${value}T00:00:00Z`);
   if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== value) {
     throw new E2eeError("malformed", "occurredOn is not a calendar date");
@@ -66,99 +112,37 @@ function occurredOn(value: unknown): string {
 type CanonicalItem = { description: string; quantityMilliunits: number; unitPriceCents: number; totalPriceCents: number; icon: string | null };
 
 function item(value: unknown): CanonicalItem {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    throw new E2eeError("malformed", "item is not an object");
-  }
-  const keys = Object.keys(value);
-  if (keys.length !== 5 || !keys.every((key, position) => key === ["description", "quantityMilliunits", "unitPriceCents", "totalPriceCents", "icon"][position])) {
-    throw new E2eeError("malformed", "item keys are not exactly the canonical five");
-  }
-  const record = value as Record<string, unknown>;
-  const icon = record.icon;
-  if (icon !== null && !isItemIconKey(icon)) throw new E2eeError("malformed", "icon is not a known key");
-  return {
-    description: text(record.description, "description", 240),
-    quantityMilliunits: cents(record.quantityMilliunits, "quantityMilliunits", 1, 999_999_999),
-    unitPriceCents: cents(record.unitPriceCents, "unitPriceCents", 0, MAX_CENTS),
-    totalPriceCents: cents(record.totalPriceCents, "totalPriceCents", 0, MAX_CENTS),
-    icon,
-  };
+  const fields = capsuleFields(ItemFields, canonicalRecord(value, ITEM_KEYS, "room bill item"), "room bill item");
+  return { ...fields, description: text(fields.description, "description", 240) };
 }
 
 type CanonicalAssignment = { itemIndex: number; participantIndex: number; amountCents: number };
 
 function assignment(value: unknown): CanonicalAssignment {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    throw new E2eeError("malformed", "itemAssignment is not an object");
-  }
-  const keys = Object.keys(value);
-  if (keys.length !== 3 || !keys.every((key, position) => key === ["itemIndex", "participantIndex", "amountCents"][position])) {
-    throw new E2eeError("malformed", "itemAssignment keys are not exactly the canonical three");
-  }
-  const record = value as Record<string, unknown>;
-  return {
-    itemIndex: index(record.itemIndex, "itemIndex", 99),
-    participantIndex: index(record.participantIndex, "participantIndex", MAX_PARTICIPANTS - 1),
-    amountCents: cents(record.amountCents, "amountCents", 0, MAX_CENTS),
-  };
+  return capsuleFields(AssignmentFields, canonicalRecord(value, ASSIGNMENT_KEYS, "room bill assignment"), "room bill assignment");
 }
 
 type CanonicalParticipant = { participantIndex: number; displayName: string; avatarUrl: string | null; isGuest: boolean };
 
 function participant(value: unknown): CanonicalParticipant {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    throw new E2eeError("malformed", "bill participant is not an object");
-  }
-  const keys = Object.keys(value);
-  if (keys.length !== 4 || !keys.every((key, position) => key === ["participantIndex", "displayName", "avatarUrl", "isGuest"][position])) {
-    throw new E2eeError("malformed", "bill participant keys are not exactly the canonical four");
-  }
-  const record = value as Record<string, unknown>;
-  const avatarUrl = record.avatarUrl;
-  if (avatarUrl !== null && (typeof avatarUrl !== "string" || avatarUrl.length > 2048)) {
-    throw new E2eeError("malformed", "avatarUrl is out of bounds");
-  }
-  if (typeof record.isGuest !== "boolean") throw new E2eeError("malformed", "isGuest is not a boolean");
-  return {
-    participantIndex: index(record.participantIndex, "participantIndex", MAX_PARTICIPANTS - 1),
-    displayName: text(record.displayName, "displayName", 80),
-    avatarUrl,
-    isGuest: record.isGuest,
-  };
+  const fields = capsuleFields(ParticipantFields, canonicalRecord(value, PARTICIPANT_KEYS, "room bill participant"), "room bill participant");
+  return { ...fields, displayName: text(fields.displayName, "displayName", 80) };
 }
 
 type CanonicalPayer = { participantIndex: number; amountCents: number };
 
 function payer(value: unknown): CanonicalPayer {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    throw new E2eeError("malformed", "payer is not an object");
-  }
-  const keys = Object.keys(value);
-  if (keys.length !== 2 || !keys.every((key, position) => key === ["participantIndex", "amountCents"][position])) {
-    throw new E2eeError("malformed", "payer keys are not exactly the canonical two");
-  }
-  const record = value as Record<string, unknown>;
-  return {
-    participantIndex: index(record.participantIndex, "participantIndex", MAX_PARTICIPANTS - 1),
-    amountCents: cents(record.amountCents, "amountCents", 1, MAX_CENTS),
-  };
+  return capsuleFields(PayerFields, canonicalRecord(value, PAYER_KEYS, "room bill payer"), "room bill payer");
 }
 
 type CanonicalIndex = { roomParticipantId: string; index: number };
 
 function participantIndex(value: unknown): CanonicalIndex {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    throw new E2eeError("malformed", "participantIndex entry is not an object");
-  }
-  const keys = Object.keys(value);
-  if (keys.length !== 2 || !keys.every((key, position) => key === ["roomParticipantId", "index"][position])) {
-    throw new E2eeError("malformed", "participantIndex entry keys are not exactly the canonical two");
-  }
-  const record = value as Record<string, unknown>;
-  if (typeof record.roomParticipantId !== "string" || !UUID.test(record.roomParticipantId)) {
-    throw new E2eeError("malformed", "roomParticipantId is not a canonical uuid");
-  }
-  return { roomParticipantId: record.roomParticipantId, index: index(record.index, "index", MAX_PARTICIPANTS - 1) };
+  return capsuleFields(
+    ParticipantIndexFields,
+    canonicalRecord(value, PARTICIPANT_INDEX_KEYS, "room bill participant index"),
+    "room bill participant index",
+  );
 }
 
 function decodeRoomBillJson(bytes: Uint8Array): { bill: AssignmentBillBreakdown; participantIndexes: RoomBillIndex[] } {
@@ -168,52 +152,21 @@ function decodeRoomBillJson(bytes: Uint8Array): { bill: AssignmentBillBreakdown;
   } catch {
     throw new E2eeError("malformed", "room bill is not JSON");
   }
-  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
-    throw new E2eeError("malformed", "room bill is not an object");
-  }
-  const keys = Object.keys(raw);
-  if (keys.length !== CANONICAL_KEYS.length || !keys.every((key, position) => key === CANONICAL_KEYS[position])) {
-    throw new E2eeError("malformed", "room bill keys are not exactly the canonical set");
-  }
-  const record = raw as Record<string, unknown>;
-  const status = record.status;
-  if (status !== "active" && status !== "deleted") throw new E2eeError("malformed", "status is unknown");
-  const versionNo = cents(record.versionNo, "versionNo", 1, 2_147_483_647);
+  const record = capsuleFields(BillFields, canonicalRecord(raw, CANONICAL_KEYS, "room bill"), "room bill");
+  const { status, versionNo, totalCents, serviceFeeBasisPoints, fixedFeeCents } = record;
   const title = text(record.title, "title", 160);
   const date = occurredOn(record.occurredOn);
 
-  if (!Array.isArray(record.items) || record.items.length > 100) throw new E2eeError("malformed", "items are out of bounds");
   const items = record.items.map(item);
-  const itemAssignments = record.itemAssignments === null ? null : record.itemAssignments;
-  if (itemAssignments !== null) {
-    if (!Array.isArray(itemAssignments) || itemAssignments.length > 5000) {
-      throw new E2eeError("malformed", "itemAssignments are out of bounds");
-    }
-  }
-  const assignments = itemAssignments === null ? null : itemAssignments.map(assignment);
-
-  if (!Array.isArray(record.participants) || record.participants.length > MAX_PARTICIPANTS) {
-    throw new E2eeError("malformed", "participants are out of bounds");
-  }
+  const assignments = record.itemAssignments === null ? null : record.itemAssignments.map(assignment);
   const participants = record.participants.map(participant);
-
-  if (!Array.isArray(record.shares)) throw new E2eeError("malformed", "shares is not an array");
   const shares = record.shares.map((share) => cents(share, "share", 0, MAX_CENTS));
   if (shares.length !== participants.length) throw new E2eeError("malformed", "shares do not match participants");
-
-  if (!Array.isArray(record.payers)) throw new E2eeError("malformed", "payers is not an array");
   const payers = record.payers.map(payer);
   if (new Set(payers.map((payerEntry) => payerEntry.participantIndex)).size !== payers.length) {
     throw new E2eeError("malformed", "payers repeat a participant");
   }
 
-  const totalCents = cents(record.totalCents, "totalCents", 0, MAX_CENTS);
-  const serviceFeeBasisPoints = cents(record.serviceFeeBasisPoints, "serviceFeeBasisPoints", 0, 10_000);
-  const fixedFeeCents = cents(record.fixedFeeCents, "fixedFeeCents", 0, MAX_CENTS);
-
-  if (!Array.isArray(record.participantIndexes) || record.participantIndexes.length > MAX_PARTICIPANTS) {
-    throw new E2eeError("malformed", "participantIndexes are out of bounds");
-  }
   const canonicalIndexes = record.participantIndexes.map(participantIndex);
   if (new Set(canonicalIndexes.map((entry) => entry.roomParticipantId)).size !== canonicalIndexes.length ||
       new Set(canonicalIndexes.map((entry) => entry.index)).size !== canonicalIndexes.length) {

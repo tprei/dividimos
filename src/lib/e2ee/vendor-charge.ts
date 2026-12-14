@@ -1,5 +1,8 @@
+import { z } from "zod/mini";
+import { WireString } from "@/lib/wire";
 import { aeadOpen, aeadSeal } from "./aead";
 import { encodeFields, fromUtf8, utf8 } from "./bytes";
+import { canonicalRecord, capsuleFields } from "./canonical-record";
 import { E2eeError } from "./errors";
 import type { UnlockedAccount } from "./keystore";
 
@@ -14,6 +17,10 @@ const DESCRIPTION_MAX_SCALARS = 160;
 const MAX_INT4 = 2147483647;
 const CANONICAL_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const VALUE_KEYS = ["v", "amountCents", "description"] as const;
+const VendorValueFields = z.object({
+  amountCents: z.int().check(z.gte(AMOUNT_MIN_CENTS), z.lte(AMOUNT_MAX_CENTS)),
+  description: z.nullable(WireString),
+});
 
 export function isCanonicalUuid(value: string): boolean {
   return CANONICAL_UUID.test(value);
@@ -37,23 +44,10 @@ function assertDescriptionText(description: string): void {
 }
 
 function checkedValue(input: { v: unknown; amountCents: unknown; description: unknown }): VendorChargeV1 {
-  const { v, amountCents, description } = input;
-  if (v !== 1) throw new E2eeError("unsupported", "vendor charge value version is not supported");
-  if (
-    typeof amountCents !== "number" ||
-    !Number.isSafeInteger(amountCents) ||
-    amountCents < AMOUNT_MIN_CENTS ||
-    amountCents > AMOUNT_MAX_CENTS
-  ) {
-    throw new E2eeError("malformed", "vendor charge amount must be 1 to 99999999 safe integer cents");
-  }
-  if (description !== null) {
-    if (typeof description !== "string") {
-      throw new E2eeError("malformed", "vendor charge description must be a string or null");
-    }
-    assertDescriptionText(description);
-  }
-  return { v: 1, amountCents, description };
+  if (input.v !== 1) throw new E2eeError("unsupported", "vendor charge value version is not supported");
+  const fields = capsuleFields(VendorValueFields, input, "vendor charge");
+  if (fields.description !== null) assertDescriptionText(fields.description);
+  return { v: 1, amountCents: fields.amountCents, description: fields.description };
 }
 
 function chargeAad(userId: string, id: string, generation: number): Uint8Array {
@@ -76,14 +70,7 @@ function decodeValueJson(bytes: Uint8Array): VendorChargeV1 {
   } catch {
     throw new E2eeError("malformed", "vendor charge plaintext is not canonical JSON");
   }
-  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
-    throw new E2eeError("malformed", "vendor charge plaintext is not an object");
-  }
-  const keys = Object.keys(raw);
-  if (keys.length !== VALUE_KEYS.length || !keys.every((key, position) => key === VALUE_KEYS[position])) {
-    throw new E2eeError("malformed", "vendor charge plaintext keys are not exactly the canonical three");
-  }
-  const record = raw as Record<string, unknown>;
+  const record = canonicalRecord(raw, VALUE_KEYS, "vendor charge plaintext");
   return checkedValue({ v: record.v, amountCents: record.amountCents, description: record.description });
 }
 

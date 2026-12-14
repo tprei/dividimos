@@ -157,7 +157,7 @@ describe("openVendorCharge", () => {
   it.each([
     ["non-canonical key order", '{"description":null,"v":1,"amountCents":250}', "malformed"],
     ["an extra key", '{"v":1,"amountCents":250,"description":null,"x":1}', "malformed"],
-    ["an unknown version", '{"v":2,"amountCents":250,"description":null}', "unsupported"],
+    ["an unknown version", '{"v":99,"amountCents":250,"description":null}', "unsupported"],
     ["a fractional amount", '{"v":1,"amountCents":0.5,"description":null}', "malformed"],
     ["a string amount", '{"v":1,"amountCents":"250","description":null}', "malformed"],
     ["not JSON at all", "pending", "malformed"],
@@ -170,5 +170,30 @@ describe("openVendorCharge", () => {
       encodeFields("vendor-charge", [account.userId, CHARGE_ID, account.generation]),
     );
     await expectCode(open(account, ct), code);
+  });
+
+  it("rejects swapped keys and own extra keys", async () => {
+    const account = await fixture();
+    for (const plaintext of [
+      '{"__proto__":null,"v":1,"amountCents":250,"description":null}',
+      '{"amountCents":250,"v":1,"description":null}',
+    ]) {
+      const ct = await aeadSeal(
+        account.vendorDataKey,
+        utf8(plaintext),
+        encodeFields("vendor-charge", [account.userId, CHARGE_ID, account.generation]),
+      );
+      await expectCode(open(account, ct), "malformed");
+    }
+  });
+
+  it("accepts irregular whitespace because only key order is canonical", async () => {
+    const account = await fixture();
+    const ct = await aeadSeal(
+      account.vendorDataKey,
+      utf8(JSON.stringify({ v: 1, amountCents: 250, description: null }, null, 2)),
+      encodeFields("vendor-charge", [account.userId, CHARGE_ID, account.generation]),
+    );
+    await expect(open(account, ct)).resolves.toEqual({ v: 1, amountCents: 250, description: null });
   });
 });

@@ -181,12 +181,30 @@ describe("hardened capsule decode", () => {
       [plain.replace("{", "{ "), "malformed"],
       ['{"occurredOn":"2026-02-14","title":"Churrasco","v":1,"serviceFeeBasisPoints":1000,"fixedFeeCents":500,"newGroupName":null}', "malformed"],
       [plain.replace('"fixedFeeCents":500', '"fixedFeeCents":500.5'), "malformed"],
-      [plain.replace('"v":1', '"v":2'), "unsupported"],
+      [plain.replace('"v":1', '"v":99'), "unsupported"],
       [plain.replace('"title":"Churrasco"', '"title":"\\ud800ceira"'), "malformed"],
       [plain.replace('"newGroupName":null', '"extra":null'), "malformed"],
     ];
     for (const [json, code] of variants) {
       await expect(openRoomHeader({ roomId: ROOM_ID, key, ct: await resealHeader(key, json) })).rejects.toMatchObject({ code });
+    }
+  });
+
+  it("rejects irregular whitespace the byte re-encode forbids", async () => {
+    const { key, out } = await sealedBase();
+    const plain = fromUtf8(await aeadOpen(key, out.headerCt, HEADER_AAD));
+    const pretty = JSON.stringify(JSON.parse(plain), null, 2);
+    await expect(openRoomHeader({ roomId: ROOM_ID, key, ct: await resealHeader(key, pretty) })).rejects.toMatchObject({ code: "malformed" });
+  });
+
+  it("rejects swapped keys and own extra keys", async () => {
+    const { key, out } = await sealedBase();
+    const plain = fromUtf8(await aeadOpen(key, out.headerCt, HEADER_AAD));
+    for (const variant of [
+      plain.replace("{", '{"__proto__":null,'),
+      plain.replace('"v":1,"title":"Churrasco"', '"title":"Churrasco","v":1'),
+    ]) {
+      await expect(openRoomHeader({ roomId: ROOM_ID, key, ct: await resealHeader(key, variant) })).rejects.toMatchObject({ code: "malformed" });
     }
   });
 });

@@ -149,6 +149,29 @@ describe("room bill capsule", () => {
     }
   });
 
+  it("rejects swapped keys and own extra keys", async () => {
+    const key = await importAeadKey(generateSymmetricKeyBytes());
+    const aad = roomBillAad({ roomId: ROOM_ID, versionNo: 1, lifecycle: "active" });
+    const canonical = fromUtf8(encodeRoomBill(BILL, INDEXES));
+    for (const variant of [
+      canonical.replace("{", '{"__proto__":null,'),
+      canonical.replace('"status":"active","versionNo":1', '"versionNo":1,"status":"active"'),
+    ]) {
+      const sealed = await aeadSeal(key, utf8(variant), aad);
+      await expect(openRoomBill({ roomId: ROOM_ID, key, versionNo: 1, lifecycle: "active", ct: sealed })).rejects.toMatchObject({ code: "malformed" });
+    }
+  });
+
+  it("accepts irregular whitespace because only the key set is canonical", async () => {
+    const key = await importAeadKey(generateSymmetricKeyBytes());
+    const aad = roomBillAad({ roomId: ROOM_ID, versionNo: 1, lifecycle: "active" });
+    const canonical = fromUtf8(encodeRoomBill(BILL, INDEXES));
+    const pretty = JSON.stringify(JSON.parse(canonical), null, 2);
+    const openPlaintext = async (plaintext: string) =>
+      openRoomBill({ roomId: ROOM_ID, key, versionNo: 1, lifecycle: "active", ct: await aeadSeal(key, utf8(plaintext), aad) });
+    await expect(openPlaintext(pretty)).resolves.toEqual(await openPlaintext(canonical));
+  });
+
   it("refuses out-of-bounds and incoherent bills", () => {
     const bad: Array<[AssignmentBillBreakdown, RoomBillIndex[]]> = [
       [{ ...BILL, title: "" }, INDEXES],
