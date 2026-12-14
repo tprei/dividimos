@@ -11,6 +11,7 @@ import {
   parseSealedPushPreview,
   sealWebPushPreview,
 } from "@/lib/e2ee/web-push-preview";
+import { wireMutations } from "@/test/wire-mutations";
 
 const GROUP_ID = "7c9e6679-7425-40de-944b-e07fc1f90ae7";
 const EPOCH = 7;
@@ -107,6 +108,11 @@ describe("seal and open", () => {
       '{"v":1,"groupName":7}',
       '{"v":1,"groupName":"x\\ud800y"}',
       "not json",
+      '{"v":"1","groupName":"Republica 9"}',
+      '{"groupName":"Republica 9"}',
+      "[]",
+      "null",
+      '"Republica 9"',
     ];
     for (const plaintext of cases) {
       const envelope = await sealRaw(key, plaintext, { groupId: GROUP_ID, epoch: EPOCH, eventId: EVENT_ID, kind: KIND });
@@ -153,11 +159,54 @@ describe("parseSealedPushPreview", () => {
       { ...base, ct: "AAAA+AAA" },
       { ...base, ct: "AAAA=" },
       { ...base, ct: 12 },
+      { ...base, epoch: 2 ** 53 },
+      { ...base, eventId: 2 ** 53 },
+      { ...base, v: "1" },
       { v: 1, groupId: GROUP_ID, epoch: EPOCH, eventId: EVENT_ID, kind: KIND },
     ];
     for (const input of bad) {
       expect(parseSealedPushPreview(input)).toBeNull();
     }
+  });
+
+  it("admits the widest counters, ciphertext and kind the wire allows", async () => {
+    const { envelope } = await sealFixture();
+    const base = wire(envelope);
+    const admitted = [
+      { ...base, epoch: Number.MAX_SAFE_INTEGER },
+      { ...base, eventId: Number.MAX_SAFE_INTEGER },
+      { ...base, ct: "A".repeat(512) },
+      { ...base, ct: "A" },
+      { ...base, kind: "" },
+    ];
+    for (const input of admitted) {
+      expect(parseSealedPushPreview(input)).toEqual(input);
+    }
+  });
+
+  it("admits only the wire mutations the parser's bounds allow", async () => {
+    const { envelope } = await sealFixture();
+    const accepted: string[] = [];
+    for (const { label, value } of wireMutations(wire(envelope))) {
+      if (parseSealedPushPreview(value) !== null) accepted.push(label);
+    }
+    expect(accepted.sort()).toEqual([
+      "+extra",
+      "ct=x",
+      "epoch=1",
+      "epoch=2^31",
+      "eventId=1",
+      "eventId=2^31",
+      "groupId=badBytea",
+      "groupId=bytea",
+      "groupId=empty",
+      "groupId=x",
+      "kind=badBytea",
+      "kind=bytea",
+      "kind=empty",
+      "kind=x",
+      "v=1",
+    ]);
   });
 });
 

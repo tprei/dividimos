@@ -112,6 +112,39 @@ describe("useNotificationNavigation", () => {
     expect(mockPush).not.toHaveBeenCalled();
   });
 
+  it.each([
+    null,
+    "notification-navigate",
+    { type: "notification-navigate" },
+    { type: "notification-navigate", url: 7 },
+    { type: "other", url: BILL_PATH },
+  ])("ignores the malformed message %j", async (data) => {
+    renderHook(() => useNotificationNavigation());
+    await waitFor(() =>
+      expect(serviceWorker.controller?.postMessage).toHaveBeenCalledWith({
+        type: "notification-navigate-ready",
+      }),
+    );
+
+    serviceWorker.receive(data);
+    await settle();
+
+    expect(mockPush).not.toHaveBeenCalled();
+  });
+
+  it("navigates on a notification message that carries extra fields", async () => {
+    renderHook(() => useNotificationNavigation());
+    await waitFor(() =>
+      expect(serviceWorker.controller?.postMessage).toHaveBeenCalledWith({
+        type: "notification-navigate-ready",
+      }),
+    );
+
+    serviceWorker.receive({ type: "notification-navigate", url: BILL_PATH, extra: true });
+
+    expect(mockPush).toHaveBeenCalledWith(BILL_PATH);
+  });
+
   it("announces readiness to the controlling worker once", async () => {
     renderHook(() => useNotificationNavigation());
 

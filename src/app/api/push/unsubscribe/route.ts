@@ -1,11 +1,14 @@
 import { NextResponse } from "next/server";
+import { z } from "zod/mini";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { hashEndpoint } from "@/lib/crypto";
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
+const UnsubscribeBodySchema = z.object({
+  channel: z.optional(z.unknown()),
+  token: z.optional(z.unknown()),
+  endpoint: z.optional(z.unknown()),
+});
 
 export async function POST(request: Request) {
   const supabase = await createClient();
@@ -16,13 +19,14 @@ export async function POST(request: Request) {
   }
   const userId = claimsData.claims.sub;
 
-  let body: Record<string, unknown>;
+  let body: z.output<typeof UnsubscribeBodySchema>;
   try {
     const parsed: unknown = await request.json();
-    if (!isRecord(parsed)) {
+    const unsubscribeBody = UnsubscribeBodySchema.safeParse(parsed);
+    if (!unsubscribeBody.success) {
       return NextResponse.json({ error: "JSON inválido" }, { status: 400 });
     }
-    body = parsed;
+    body = unsubscribeBody.data;
   } catch {
     return NextResponse.json({ error: "JSON inválido" }, { status: 400 });
   }

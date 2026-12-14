@@ -4,7 +4,10 @@ import { importAeadKey } from "@/lib/e2ee/aead";
 import { randomBytes } from "@/lib/e2ee/hash";
 import {
   __resetWebPushPreviewStoreForTests,
+  WEB_PUSH_PREVIEW_ACTIVE_STORE,
+  WEB_PUSH_PREVIEW_KEYS_STORE,
   closeWebPushPreviewSession,
+  openWebPushPreviewDatabase,
   readWebPushPreviewOpening,
   readWebPushPreviewSession,
   replaceWebPushPreviewKeys,
@@ -22,6 +25,27 @@ async function entry(groupId: string, epoch: number) {
 
 async function openingFor(userId: string, groupId: string, epoch: number) {
   return readWebPushPreviewOpening({ namespace: NAMESPACE, userId, groupId, epoch });
+}
+
+async function rawRequest<T>(
+  storeName: string,
+  mode: IDBTransactionMode,
+  run: (store: IDBObjectStore) => IDBRequest<T>,
+): Promise<T> {
+  const database = await openWebPushPreviewDatabase();
+  const pending = run(database.transaction(storeName, mode).objectStore(storeName));
+  const { promise, resolve, reject } = Promise.withResolvers<T>();
+  pending.onsuccess = () => resolve(pending.result);
+  pending.onerror = () => reject(pending.error);
+  return promise;
+}
+
+async function putRaw(storeName: string, record: object): Promise<void> {
+  await rawRequest(storeName, "readwrite", (store) => store.put(record));
+}
+
+function storedKeys(): Promise<IDBValidKey[]> {
+  return rawRequest(WEB_PUSH_PREVIEW_KEYS_STORE, "readonly", (store) => store.getAllKeys());
 }
 
 beforeEach(async () => {
@@ -98,5 +122,52 @@ describe("web push preview key storage", () => {
   it("reports no key and no session for an unknown account", async () => {
     const opening = await openingFor(OTHER_USER, GROUP, 1);
     expect(opening).toEqual({ active: null, key: null });
+  });
+});
+
+describe("web push preview stored records", () => {
+  it("treats an active record whose enabled flag is not a boolean as no session", async () => {
+    await putRaw(WEB_PUSH_PREVIEW_ACTIVE_STORE, { namespace: NAMESPACE, userId: USER, enabled: "yes" });
+    expect(await readWebPushPreviewSession({ namespace: NAMESPACE, userId: USER })).toBeNull();
+    expect((await openingFor(USER, GROUP, 1)).active).toBeNull();
+  });
+
+  it("reads an active record with extra fields as the session it names", async () => {
+    await putRaw(WEB_PUSH_PREVIEW_ACTIVE_STORE, { namespace: NAMESPACE, userId: USER, enabled: true, extra: 1 });
+    expect(await readWebPushPreviewSession({ namespace: NAMESPACE, userId: USER })).toEqual({
+      namespace: NAMESPACE,
+      userId: USER,
+      enabled: true,
+    });
+  });
+
+  it("does not open stored key material that is not a nonextractable AES key", async () => {
+    await replaceWebPushPreviewKeys({ namespace: NAMESPACE, userId: USER, keys: [await entry(GROUP, 3)] });
+    const extractable = await crypto.subtle.importKey("raw", new Uint8Array(32), "AES-GCM", true, ["encrypt", "decrypt"]);
+    await putRaw(WEB_PUSH_PREVIEW_KEYS_STORE, { namespace: NAMESPACE, userId: USER, groupId: GROUP, epoch: 1, key: "not a key" });
+    await putRaw(WEB_PUSH_PREVIEW_KEYS_STORE, { namespace: NAMESPACE, userId: USER, groupId: GROUP, epoch: 2, key: extractable });
+
+    expect((await openingFor(USER, GROUP, 1)).key).toBeNull();
+    expect((await openingFor(USER, GROUP, 2)).key).toBeNull();
+    expect((await openingFor(USER, GROUP, 3)).key).not.toBeNull();
+  });
+
+  it("replaces malformed and unwanted stored keys and leaves other accounts' rows alone", async () => {
+    await replaceWebPushPreviewKeys({ namespace: NAMESPACE, userId: OTHER_USER, keys: [await entry(GROUP, 3)] });
+    await putRaw(WEB_PUSH_PREVIEW_KEYS_STORE, { namespace: NAMESPACE, userId: USER, groupId: GROUP, epoch: 3, key: "not a key" });
+    await putRaw(WEB_PUSH_PREVIEW_KEYS_STORE, {
+      namespace: NAMESPACE,
+      userId: USER,
+      groupId: GROUP,
+      epoch: "7",
+      key: await importAeadKey(randomBytes(32)),
+    });
+
+    await replaceWebPushPreviewKeys({ namespace: NAMESPACE, userId: USER, keys: [await entry(GROUP, 7)] });
+
+    const keys = await storedKeys();
+    expect(keys).toHaveLength(2);
+    expect(keys).toContainEqual([NAMESPACE, USER, GROUP, 7]);
+    expect(keys).toContainEqual([NAMESPACE, OTHER_USER, GROUP, 3]);
   });
 });

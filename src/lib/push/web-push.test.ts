@@ -173,6 +173,31 @@ describe("web-push", () => {
     ).resolves.toEqual({ status: "failed" });
   });
 
+  it.each([{ statusCode: "410" }, { code: 410 }, { statusCode: 500 }, null])(
+    "returns failed for the rejection %j",
+    async (error) => {
+      const webpush = await import("web-push");
+      vi.mocked(webpush.default.sendNotification).mockRejectedValue(error);
+      const { sendPushNotification } = await import("./web-push");
+
+      await expect(
+        sendPushNotification(subscription, { title: "Test", body: "Fail" }),
+      ).resolves.toEqual({ status: "failed" });
+    },
+  );
+
+  it("returns stale for an error object whose statusCode is definitive", async () => {
+    const webpush = await import("web-push");
+    vi.mocked(webpush.default.sendNotification).mockRejectedValue(
+      Object.assign(new Error("gone"), { statusCode: 410 }),
+    );
+    const { sendPushNotification } = await import("./web-push");
+
+    await expect(
+      sendPushNotification(subscription, { title: "Test", body: "Gone" }),
+    ).resolves.toEqual({ status: "stale" });
+  });
+
   it("returns failed for invalid stored subscriptions", async () => {
     mockValidateWebSubscription.mockResolvedValue({
       ok: false,

@@ -1,8 +1,10 @@
 import { NextResponse } from "next/server";
+import { z } from "zod/mini";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getSupabaseStorageNamespace } from "@/lib/supabase/storage-namespace";
 import { parseSealedPushPreview } from "@/lib/e2ee/web-push-preview";
+import { JsonObject, WireInt } from "@/lib/wire";
 import { notifyUser } from "@/lib/push/notify-user";
 import { enforceRateLimit } from "@/lib/rate-limit";
 import { AppError } from "@/lib/errors";
@@ -26,13 +28,16 @@ const NOTIFICATION_CATEGORIES: NotificationCategory[] = [
   "messages",
 ];
 
+const NotifyBodySchema = z.object({ eventId: WireInt, sealed: z.optional(z.unknown()) });
+
 function readPreferences(json: Json | null): NotificationPreferences {
-  if (typeof json !== "object" || json === null || Array.isArray(json)) {
+  const parsed = JsonObject.safeParse(json);
+  if (!parsed.success) {
     return {};
   }
   const prefs: NotificationPreferences = {};
   for (const category of NOTIFICATION_CATEGORIES) {
-    const value = json[category];
+    const value = parsed.data[category];
     if (typeof value === "boolean") {
       prefs[category] = value;
     }
@@ -65,13 +70,11 @@ export async function POST(request: Request): Promise<Response> {
   } catch {
     return NextResponse.json({ error: "JSON inválido" }, { status: 400 });
   }
-  const eventId =
-    typeof body === "object" && body !== null && "eventId" in body
-      ? body.eventId
-      : null;
-  if (typeof eventId !== "number" || !Number.isInteger(eventId)) {
+  const parsedBody = NotifyBodySchema.safeParse(body);
+  if (!parsedBody.success) {
     return NextResponse.json({ error: "eventId inválido" }, { status: 400 });
   }
+  const { eventId } = parsedBody.data;
 
   const admin = createAdminClient();
   const { data: event, error: claimError } = await admin
@@ -178,11 +181,7 @@ export async function POST(request: Request): Promise<Response> {
 
     let skipped = 0;
     const payload = structuralEventNotification(event, group.kind === "dm");
-    const sealed = parseSealedPushPreview(
-      typeof body === "object" && body !== null && "sealed" in body
-        ? body.sealed
-        : undefined,
-    );
+    const sealed = parseSealedPushPreview(parsedBody.data.sealed);
     const previewBinds =
       sealed !== null &&
       group.kind !== "dm" &&

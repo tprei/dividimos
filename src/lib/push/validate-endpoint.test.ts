@@ -1,5 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import https from "node:https";
+import { wireMutations } from "@/test/wire-mutations";
 
 const lookupMock = vi.hoisted(() => vi.fn());
 vi.mock("node:dns/promises", () => ({
@@ -63,6 +64,47 @@ describe("resolvePublicHost", () => {
 });
 
 describe("validateWebSubscription", () => {
+  it("accepts an endpoint at the length limit and drops extra fields", async () => {
+    const prefix = "https://fcm.googleapis.com/fcm/send/";
+    const endpoint = `${prefix}${"a".repeat(2_048 - prefix.length)}`;
+    await expect(
+      validateWebSubscription({ ...validSubscription, endpoint, extra: 1, keys: { ...validKeys, extra: "x" } }),
+    ).resolves.toEqual({ ok: true, value: { endpoint, keys: validKeys } });
+  });
+
+  it("rejects malformed subscription shapes without DNS", async () => {
+    const prefix = "https://fcm.googleapis.com/fcm/send/";
+    const overLimit = `${prefix}${"a".repeat(2_049 - prefix.length)}`;
+    const { endpoint } = validSubscription;
+    const malformed: unknown[] = [
+      null,
+      [],
+      "string",
+      42,
+      { endpoint: "", keys: validKeys },
+      { endpoint: 7, keys: validKeys },
+      { endpoint: overLimit, keys: validKeys },
+      { endpoint },
+      { endpoint, keys: [] },
+      { endpoint, keys: null },
+      { endpoint, keys: { auth: validKeys.auth } },
+      { endpoint, keys: { p256dh: validKeys.p256dh } },
+      { endpoint, keys: { p256dh: 7, auth: validKeys.auth } },
+    ];
+    for (const input of malformed) {
+      await expect(validateWebSubscription(input)).resolves.toEqual({ ok: false, reason: "invalid" });
+    }
+    expect(lookupMock).not.toHaveBeenCalled();
+  });
+
+  it("accepts only the extra-field mutation of a valid subscription", async () => {
+    const accepted: string[] = [];
+    for (const { label, value } of wireMutations(validSubscription)) {
+      if ((await validateWebSubscription(value)).ok) accepted.push(label);
+    }
+    expect(accepted).toEqual(["+extra"]);
+  });
+
   it("accepts a valid allowlisted subscription", async () => {
     await expect(validateWebSubscription(validSubscription)).resolves.toEqual({
       ok: true,
