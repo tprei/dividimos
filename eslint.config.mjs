@@ -247,6 +247,13 @@ const eslintConfig = defineConfig([
       "dividimos/no-default-export": "error",
     },
   },
+  {
+    files: productTs,
+    ignores: [...tests, "**/*-test-support.ts"],
+    rules: {
+      "dividimos/no-non-null-assertion": "error",
+    },
+  },
 ]);
 
 export default eslintConfig;

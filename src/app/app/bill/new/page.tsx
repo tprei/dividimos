@@ -742,12 +742,13 @@ function NewBillPageContent() {
   // Editing an expense we could not read would silently present an empty
   // wizard as though the user were creating a new bill.
   if (modes.editExpenseId && editDetail === null && editRead.status === "error") {
+    const editExpenseId = modes.editExpenseId;
     return (
       <div className="mx-auto max-w-lg px-4 py-6">
         <SyncErrorState
           message={ledgerErrorMessage(new LedgerError(editRead.code))}
           onRetry={() => {
-            void refreshExpense(modes.editExpenseId!).catch(() => {});
+            void refreshExpense(editExpenseId).catch(() => {});
           }}
         />
       </div>

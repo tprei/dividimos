@@ -35,6 +35,11 @@ function selectionFromAvatar(avatar: GroupAvatarData | undefined): Selection {
   return { kind: "initials" };
 }
 
+function toAvatarUpdate(selection: Selection): GroupAvatarUpdate | null {
+  if (selection.kind !== "photo") return selection;
+  return selection.file === null ? null : { kind: "photo", file: selection.file };
+}
+
 
 export function GroupAvatarEditor({
   groupId,
@@ -106,17 +111,14 @@ export function GroupAvatarEditor({
 
   const handleSave = async () => {
     if (saving) return;
-    if (selection.kind === "photo" && selection.file === null) {
+    const update = toAvatarUpdate(selection);
+    if (update === null) {
       onOpenChange(false);
       return;
     }
     setSaving(true);
     setError(null);
     try {
-      const update: GroupAvatarUpdate =
-        selection.kind === "photo"
-          ? { kind: "photo", file: selection.file! }
-          : selection;
       await updateGroupAvatar(groupId, update);
       haptics.success();
       onOpenChange(false);

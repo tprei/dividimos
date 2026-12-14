@@ -2,6 +2,7 @@ import { createBrowserClient } from "@supabase/ssr";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/types/database";
 import type { ValidationResult } from "@/lib/expense-money";
+import { requiredEnv } from "@/lib/env";
 import type { WireIssue } from "@/types/ledger";
 import { LedgerError, codeFromMessage } from "./errors";
 import { networkFailure, pageLeavesSoFar } from "./request-lifecycle";
@@ -73,8 +74,8 @@ export function advanceAuthGeneration(): number {
 export function getSupabase(): SupabaseClient<Database> {
   if (!clientInstance) {
     clientInstance = createBrowserClient<Database>(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+      requiredEnv("NEXT_PUBLIC_SUPABASE_URL", process.env.NEXT_PUBLIC_SUPABASE_URL),
+      requiredEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY),
     );
   }
   return clientInstance;
