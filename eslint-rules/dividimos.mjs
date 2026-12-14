@@ -69,6 +69,15 @@ export const dividimos = {
       ["Literal[value=99999999]", 'Literal[bigint="99999999"]'],
       "The per-expense cap has one owner (AGENTS.md, Backend / Data Rules). Import MAX_EXPENSE_CENTS from src/lib/expense-money.ts instead of repeating 99_999_999.",
     ),
+    "no-float-money": restrict(
+      [
+        "CallExpression[callee.property.name=/^(toFixed|parseFloat)$/]",
+        'CallExpression[callee.name="parseFloat"]',
+        'CallExpression[callee.object.name="Math"][callee.property.name="round"]',
+        "Identifier[name=/EPSILON|TOLERANCE/]",
+      ],
+      "Money is integer centavos (AGENTS.md, Product Constraints). Keep this module's arithmetic integer: parse and round through the helpers in src/lib/expense-money.ts instead of toFixed, parseFloat, Math.round, or EPSILON/TOLERANCE constants.",
+    ),
     "no-onauth-subscription": restrict(
       ['Identifier[name="onAuthStateChange"]'],
       "Auth events route through attachAuthListener in src/lib/sync/auth.ts (AGENTS.md, Backend / Data Rules). Remove this onAuthStateChange subscription and rely on that listener.",

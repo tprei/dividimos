@@ -28,7 +28,7 @@ Do not introduce a separate backend service, an ORM (Prisma, Drizzle), Redis, a 
 
 - The app is PT-BR first. Keep user-facing copy informal, Brazilian, and useful.
 - Authentication is Google on every platform plus Sign in with Apple in the iOS app (App Store guideline 4.8). Do not remove Apple from iOS, and do not add phone, password, or 2FA flows (password, OTP, and MFA calls enforced by lint). Linking Apple and Google on one account goes through `linkIdentity` from the signed-in session; never merge accounts by name or email.
-- Money is integer centavos in the store and types. In the database it exists only inside `*_ct` ciphertext columns, which the server never reads. Never floating point for arithmetic.
+- Money is integer centavos in the store and types. In the database it exists only inside `*_ct` ciphertext columns, which the server never reads. Never floating point for arithmetic (enforced by lint in `src/lib/expense-money.ts`, `src/lib/ledger`, and `src/lib/e2ee`).
 - Users are discovered by exact `@handle` only. No search, no listing, no enumeration (fuzzy filters enforced by lint).
 - Pix keys never reach the server in the clear. The owner's device seals the key into the vault (`users.pix_ct`) and shares epoch-bound group copies (`group_member_pix`) under the group keyring; the EMV QR Code is built on the device. The server stores ciphertext only.
 

@@ -8,6 +8,11 @@ const tests = ["**/*.test.{ts,tsx}", "src/test/**"];
 const frameworkFiles = [
   "src/app/**/{page,layout,loading,error,not-found,template,default,global-error,opengraph-image,twitter-image,icon,apple-icon,sitemap,robots,manifest}.{ts,tsx}",
 ];
+const integerMoneyModules = [
+  "src/lib/expense-money.ts",
+  "src/lib/ledger/**/*.{ts,tsx}",
+  "src/lib/e2ee/**/*.{ts,tsx}",
+];
 const pullGestureOwners = [
   "src/components/app-shell.tsx",
   "src/components/shared/pull-reveal.tsx",
@@ -302,6 +307,13 @@ const eslintConfig = defineConfig([
     ignores: tests,
     rules: {
       "dividimos/no-range-input-classes": "error",
+    },
+  },
+  {
+    files: integerMoneyModules,
+    ignores: [...tests, "**/*-test-support.ts"],
+    rules: {
+      "dividimos/no-float-money": "error",
     },
   },
 ]);
