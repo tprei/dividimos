@@ -227,7 +227,7 @@ export function GroupChatClient({ groupId }: GroupChatClientProps) {
           </p>
           <div className="flex flex-col gap-2 w-full max-w-xs">
             <Button
-              className="min-h-11 rounded-lg"
+              className="rounded-lg"
               disabled={pendingGroupId === groupId}
               onClick={() => {
                 void accept(groupId);
@@ -237,7 +237,7 @@ export function GroupChatClient({ groupId }: GroupChatClientProps) {
             </Button>
             <Button
               variant="ghost"
-              className="min-h-11 rounded-lg"
+              className="rounded-lg"
               onClick={() => router.push(`/app/groups/${groupId}`)}
             >
               Voltar ao grupo

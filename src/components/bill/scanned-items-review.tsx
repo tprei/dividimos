@@ -298,7 +298,7 @@ export function ScannedItemsReview({
                   aria-label="Taxa de serviço (%)"
                   aria-invalid={!serviceFeeResult.ok}
                   aria-describedby={!serviceFeeResult.ok ? "receipt-service-fee-error" : undefined}
-                  className="h-9 w-16 border-0 bg-transparent p-0 text-right text-base tabular-nums shadow-none focus-visible:ring-0 md:text-sm"
+                  className="-my-px w-16 border-0 bg-transparent p-0 text-right tabular-nums shadow-none focus-visible:ring-0"
                 />
                 <span aria-hidden="true" className="text-sm text-muted-foreground">%</span>
               </div>
@@ -339,7 +339,7 @@ export function ScannedItemsReview({
       </div>
       <footer className="space-y-2">
         <Button
-          className="min-h-11 w-full text-base font-bold"
+          className="w-full text-base font-bold"
           onClick={handleShare}
           disabled={!canShare}
           aria-describedby={
@@ -370,7 +370,7 @@ export function ScannedItemsReview({
         </div>
         <Button
           variant="outline"
-          className="min-h-11 w-full"
+          className="w-full"
           onClick={handleContinue}
           disabled={!canConfirm || sharePending}
         >

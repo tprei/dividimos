@@ -28,7 +28,7 @@ type Request = {
   id: string | null; timer?: ReturnType<typeof setTimeout>; busy: boolean; dirty: boolean;
 };
 
-export default function UnlockPageClient({ userId, next }: { userId: string; next: string }) {
+export function UnlockPageClient({ userId, next }: { userId: string; next: string }) {
   const router = useRouter();
   const status = useKeyStore((state) => state.status);
   const supportFailures = useKeyStore((state) => state.supportFailures);

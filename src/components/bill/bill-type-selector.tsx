@@ -88,7 +88,7 @@ export function BillTypeSelector({
                 haptics.selectionChanged();
                 shortcut.onClick();
               }}
-              className="flex h-10 min-w-0 items-center justify-center gap-2 rounded-[0.75rem] border border-border bg-background px-3 text-sm font-semibold text-foreground outline-none transition-colors hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
+              className="flex h-11 min-w-0 items-center justify-center gap-2 rounded-[0.75rem] border border-border bg-background px-3 text-sm font-semibold text-foreground outline-none transition-colors hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
             >
               <shortcut.icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
               <span className="truncate">{shortcut.title}</span>

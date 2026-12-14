@@ -1,0 +1,832 @@
+export type ProofKind = "unit" | "integration" | "synthetic" | "ambient" | "acceptance";
+
+export interface Proof {
+  kind: ProofKind;
+  file: string;
+  title: string;
+}
+
+export interface Reach {
+  route: string;
+  controls: string[];
+}
+
+export type Area =
+  | "landing"
+  | "access"
+  | "keys"
+  | "home"
+  | "groups"
+  | "expenses"
+  | "rooms"
+  | "guests"
+  | "settlements"
+  | "conversations"
+  | "people"
+  | "profile"
+  | "notifications"
+  | "account"
+  | "support";
+
+export interface Feature {
+  id: string;
+  name: string;
+  area: Area;
+  reach: Reach[];
+  proofs: Proof[];
+}
+
+export interface NotFeature {
+  route: string;
+  reason: string;
+}
+
+function synthetic(spec: string, title: string): Proof {
+  return { kind: "synthetic", file: `e2e/synthetic/${spec}.spec.ts`, title };
+}
+
+function vitest(file: string, title: string): Proof {
+  if (file.endsWith(".integration.test.ts")) return { kind: "integration", file, title };
+  return { kind: "unit", file, title };
+}
+
+function ambient(file: string, title: string): Proof {
+  return { kind: "ambient", file: `ambient/${file}`, title };
+}
+
+function acceptance(scenario: string): Proof {
+  return { kind: "acceptance", file: "TESTING.md", title: scenario };
+}
+
+export const features: Feature[] = [
+  {
+    id: "landing.home",
+    name: "Página inicial pública",
+    area: "landing",
+    reach: [{ route: "/", controls: ["Falar uma despesa", "Luz do bar", "Abrir app", "Rachar uma conta"] }],
+    proofs: [
+      vitest("src/components/landing/text-demo.test.tsx", "handles mobile manual text input and finalizes reply even when hidden"),
+      vitest("src/components/landing/voice-demo.test.tsx", "progresses phrase words on 100ms ticks and completes with amount and share"),
+      vitest("src/components/landing/lights.test.ts", "flips the theme synchronously under reduced motion"),
+    ],
+  },
+  {
+    id: "access.sign-in",
+    name: "Entrar com Google ou Apple",
+    area: "access",
+    reach: [{ route: "/auth", controls: ["Continuar com o Google", "Continuar com a Apple"] }],
+    proofs: [
+      vitest("src/app/auth/auth-panel.test.tsx", "routes a sign-in through the onboarding decision, keeping the destination"),
+      vitest("src/app/auth/auth-panel.test.tsx", "renders Apple button above Google on iOS"),
+      vitest("src/app/auth/popup/page.test.tsx", "continues to the onboarding decision with the destination it stored"),
+      ambient("probes.ambient.test.ts", "gets the /auth/popup redirect accepted by google"),
+      acceptance("Scenario 1: Google Sign-In with a Real Account"),
+    ],
+  },
+  {
+    id: "access.onboarding",
+    name: "Criar perfil com nome, @ e chave Pix",
+    area: "access",
+    reach: [{ route: "/auth/onboard", controls: ["Seu nome completo", "seu_handle", "Chave Pix", "Pular por agora"] }],
+    proofs: [
+      vitest("src/app/auth/onboard/onboard-form-vault.test.tsx", "saves the Pix key through keyed onboarding and leaves"),
+      vitest("src/app/auth/onboard/onboard-form-vault.test.tsx", "skips the Pix key through keyed onboarding"),
+      vitest("src/app/auth/onboard/onboard-form-vault.test.tsx", "routes a taken handle back to the profile step"),
+      vitest("src/app/auth/onboard/page.test.tsx", "renders Nome and Handle together on the profile step"),
+      vitest("src/app/auth/onboard/server-page.test.tsx", "does not render the form when the profile is already onboarded"),
+    ],
+  },
+  {
+    id: "access.sign-out",
+    name: "Sair da conta neste aparelho",
+    area: "access",
+    reach: [
+      { route: "/app/profile", controls: ["Perfil", "Sair"] },
+      { route: "/app/settings", controls: ["Perfil", "Configurações", "Sair da conta"] },
+    ],
+    proofs: [
+      synthetic("release-owned-keystore-browser-proof", "local sign-out keeps each account's keys; removing Ana's leaves Bruno's"),
+      vitest("src/app/app/profile/page.test.tsx", "signs out and redirects to /auth"),
+      vitest("src/app/app/settings/page.test.tsx", "does not sign out when the confirmation is cancelled"),
+    ],
+  },
+  {
+    id: "keys.passkey-backup",
+    name: "Guardar as chaves numa chave de acesso",
+    area: "keys",
+    reach: [
+      { route: "/app/groups/[id]", controls: ["Criar chave de acesso"] },
+      { route: "/app/settings", controls: ["Perfil", "Configurações", "Adicionar chave de acesso", "Adicionar outra chave"] },
+      { route: "/auth/unlock", controls: ["Usar chave de acesso"] },
+    ],
+    proofs: [
+      synthetic("passkey-recovery", "a second backup leaves the original passkey able to restore a browser without keys"),
+      synthetic("passkey-recovery", "a browser without the backup passkey stays locked and registers nothing"),
+      vitest("src/components/keys/backup-offer-card.test.tsx", "creates a passkey with one tap"),
+      vitest("src/components/settings/security-settings.test.tsx", "counts saved passkeys and offers another"),
+      vitest("src/components/keys/unlock-accounts-screen.test.tsx", "leads with the passkey and sends each choice to its own callback"),
+    ],
+  },
+  {
+    id: "keys.device-approval",
+    name: "Aprovar um aparelho novo pelo aparelho antigo",
+    area: "keys",
+    reach: [
+      { route: "/auth/unlock", controls: ["Aprovar em outro aparelho"] },
+      { route: "/app", controls: ["Notificações", "Novo aparelho quer acessar suas contas"] },
+    ],
+    proofs: [
+      synthetic("device-approval", "an approved request registers the new device and opens the group"),
+      synthetic("device-approval", "declining closes the request for the new device and registers nothing"),
+      synthetic("device-approval", "leaving the wait keeps the request and a reload resumes it with the same code"),
+      vitest("src/lib/sync/device-approval.test.ts", "consumes only once and opens the bundle with the committed ephemeral key"),
+      vitest("src/components/dashboard/notifications-sheet.test.tsx", "puts device approval first and opens it explicitly"),
+    ],
+  },
+  {
+    id: "keys.recovery-without-backup",
+    name: "Recuperar os grupos sem backup com a ajuda de outro membro",
+    area: "keys",
+    reach: [
+      { route: "/auth/unlock", controls: ["Continuar sem backup"] },
+      { route: "/app", controls: ["Notificações", "Liberar contas para <pessoa>"] },
+    ],
+    proofs: [
+      synthetic("keyring-recovery", "a member releases the group keys to the user who started without a backup"),
+      synthetic("keyring-recovery", "the other member's bell asks and releases live while the user who started without a backup waits on the group"),
+      vitest("src/app/auth/unlock/unlock-page-client.test.tsx", "starts without backup and continues once after the recovery action completes"),
+    ],
+  },
+  {
+    id: "keys.devices",
+    name: "Ver e desconectar aparelhos",
+    area: "keys",
+    reach: [{ route: "/app/settings", controls: ["Perfil", "Configurações", "Segurança", "Desconectar <aparelho>", "Desconectar"] }],
+    proofs: [synthetic("device-security", "disconnecting another device ends its session and keeps this device's group history")],
+  },
+  {
+    id: "home.balances",
+    name: "Quem te deve e a quem você deve",
+    area: "home",
+    reach: [{ route: "/app", controls: ["Início", "<pessoa>", "Abrir conversa"] }],
+    proofs: [
+      synthetic("dm-nav-and-deep-link", "a regular-group debt card navigates and creates a DM with the counterparty"),
+      synthetic("dm-nav-and-deep-link", "an existing DM debt card navigates straight to the conversation"),
+      vitest("src/components/dashboard/counterparty-dialog.test.tsx", "only offers a receipt while the guest has a live positive edge to me"),
+    ],
+  },
+  {
+    id: "home.search",
+    name: "Buscar grupos, contas e pessoas",
+    area: "home",
+    reach: [{ route: "/app/search", controls: ["Início", "Buscar", "Buscar grupos, contas, pessoas..."] }],
+    proofs: [
+      synthetic("search", "finds a seeded group, a bill by title, and a person, and navigates on tap"),
+      vitest("src/components/search/search-content.test.tsx", "filters groups by name and links to /app/groups/<id>"),
+    ],
+  },
+  {
+    id: "home.activity",
+    name: "Histórico de atividade",
+    area: "home",
+    reach: [{ route: "/app/activity", controls: ["Início", "Notificações", "Ver atividade"] }],
+    proofs: [
+      synthetic("settlement-void", "payer undoes a recorded payment and the group debt comes back"),
+      vitest("src/components/activity/activity-content.test.tsx", "shows a retry instead of an empty history when the first read failed"),
+    ],
+  },
+  {
+    id: "groups.create",
+    name: "Criar grupo",
+    area: "groups",
+    reach: [
+      { route: "/app/groups", controls: ["Grupos", "Novo grupo", "Nome do grupo"] },
+      { route: "/app/bill/new", controls: ["Nova", "Novo grupo", "Nome do grupo"] },
+    ],
+    proofs: [
+      synthetic("pending-invitee-expense", "the wizard creates a group and its first expense before the invitee accepts"),
+      synthetic("bill-draft", "a draft with a new group keeps its group and people after leaving"),
+      synthetic("itemized-participants-step", "keeps a typed new group when an itemized bill has one other person"),
+      vitest("src/components/groups/groups-list-content.test.tsx", "creates a group and navigates to its detail"),
+      vitest("src/lib/sync/new-expense-group.test.ts", "creates the group with its proven epoch before saving the expense under the draft ids"),
+    ],
+  },
+  {
+    id: "groups.invite-by-handle",
+    name: "Convidar alguém pelo @",
+    area: "groups",
+    reach: [{ route: "/app/groups/[id]", controls: ["Grupos", "<grupo>", "Membros", "Convidar", "handle do usuario", "Convidar"] }],
+    proofs: [
+      synthetic("group-invite-accept", "creator invites by handle → invitee sees and accepts → appears as member"),
+      synthetic("group-invite-accept", "invited member shows as pending in the group members section"),
+      synthetic("security-abuse-limits", "an inviter already holding ten pending invitations to someone is refused the eleventh"),
+    ],
+  },
+  {
+    id: "groups.invitation-response",
+    name: "Aceitar ou recusar convite de grupo",
+    area: "groups",
+    reach: [
+      { route: "/app/groups", controls: ["Grupos", "Aceitar convite para <grupo>", "Recusar convite"] },
+      { route: "/app", controls: ["Início", "Aceitar", "Recusar convite"] },
+    ],
+    proofs: [
+      synthetic("group-invite-accept", "invitee declines invite → group disappears from list"),
+      synthetic("security-undeclinable-invite", "a stranger made payer on a bill next to a departed member still declines the invitation"),
+      synthetic("pending-invitee-expense", "declining the invitation keeps the invitee's bill active"),
+      vitest("src/components/dashboard/invitations-card.test.tsx", "passes the invitation to the accept and decline actions"),
+    ],
+  },
+  {
+    id: "groups.invite-link",
+    name: "Convidar para o grupo por link, QR code ou WhatsApp",
+    area: "groups",
+    reach: [
+      { route: "/app/groups/[id]", controls: ["Grupos", "<grupo>", "Membros", "Compartilhar link e QR code do grupo", "Enviar pelo WhatsApp", "Copiar link", "Desativar link"] },
+      { route: "/join/[token]", controls: ["Entrar no grupo"] },
+    ],
+    proofs: [
+      synthetic("invite-link-keyring", "a joiner opens the link's keyring and keeps their own wraps"),
+      synthetic("keyed-link-whatsapp", "guest and group links go through the clipboard or the share sheet"),
+      synthetic("security-invite-links", "a removed member's invite link stops admitting anyone"),
+      vitest("src/app/join/[token]/join-actions.test.tsx", "joins through the sync mutation and redirects to the joined group"),
+      acceptance("Scenario 3: Contacts Permission and WhatsApp Invite Flow"),
+    ],
+  },
+  {
+    id: "groups.scan-invite",
+    name: "Abrir convite pela câmera ou colando o link",
+    area: "groups",
+    reach: [{ route: "/app/scan-invite", controls: ["Notificações", "Ler convite", "Escanear", "Link ou código", "Abrir convite"] }],
+    proofs: [
+      vitest("src/app/app/scan-invite/page.test.tsx", "opens a pasted invitation without a camera and rejects unrelated text"),
+      vitest("src/app/app/scan-invite/page.test.tsx", "joins the group and navigates to it when a group invite is scanned"),
+      vitest("src/app/app/scan-invite/page.test.tsx", "asks for the complete link when the scanned invite has no fragment"),
+    ],
+  },
+  {
+    id: "groups.profile",
+    name: "Perfil do grupo",
+    area: "groups",
+    reach: [{ route: "/app/groups/[id]", controls: ["Grupos", "<grupo>", "Ver perfil do grupo"] }],
+    proofs: [
+      synthetic("group-profile", "opens from the header and shows what the group has spent"),
+      synthetic("group-profile", "the browser back button closes the profile"),
+      synthetic("group-profile", "a deliberate pull opens the profile and a second pull closes it"),
+      vitest("src/components/group/group-profile-view.test.tsx", "shows the group identity and what the group has spent"),
+    ],
+  },
+  {
+    id: "groups.members",
+    name: "Sair do grupo, remover membros e arquivar",
+    area: "groups",
+    reach: [{ route: "/app/groups/[id]", controls: ["Grupos", "<grupo>", "Membros", "Remover <pessoa>", "Sair do grupo", "Arquivar grupo"] }],
+    proofs: [
+      synthetic("keyring-rotation", "the next member to open the group moves it to a key the leaver never had"),
+      synthetic("keyring-rotation", "a member already on the group screen rotates as soon as someone leaves"),
+      vitest("src/components/group/group-members-section.test.tsx", "shows Leave group and not Delete for a non-creator member"),
+      vitest("src/components/group/group-members-section.test.tsx", "only offers member removal to the creator in the member list"),
+      vitest("src/app/app/groups/[id]/chat/group-chat-client.test.tsx", "shows the archived banner and unarchives through the mutation"),
+    ],
+  },
+  {
+    id: "groups.chat",
+    name: "Conversa do grupo",
+    area: "groups",
+    reach: [{ route: "/app/groups/[id]/chat", controls: ["Grupos", "<grupo>", "Conversa", "Mensagem", "Enviar mensagem"] }],
+    proofs: [
+      synthetic("group-chat", "delivers message between members in real time and clears input"),
+      synthetic("group-chat", "group chat keeps the composer reachable and receives another member's message"),
+      synthetic("security-abuse-limits", "the 31st chat message in a minute is refused with the flood copy and never stored"),
+      ambient("troupe.ambient.test.ts", "round-trips chat messages"),
+      vitest("src/app/app/groups/[id]/chat/group-chat-client.test.tsx", "renders the group timeline and identity"),
+    ],
+  },
+  {
+    id: "expenses.single-amount",
+    name: "Registrar conta de valor único",
+    area: "expenses",
+    reach: [{ route: "/app/bill/new", controls: ["Nova", "Valor único", "Adicionar pessoas", "Continuar", "Quem pagou", "Salvar conta"] }],
+    proofs: [
+      synthetic("expense-lifecycle", "wizard holds the draft locally until submit creates one active expense"),
+      synthetic("fixed-split-exact", "three participants drive exact fixed inputs and activate"),
+      synthetic("payer-percent-amounts", "completes the other payer and names both amounts"),
+      synthetic("mobile-interactions", "split percentages preview each person's amount and keep the total at 100%"),
+      ambient("web.spec.ts", "bot_ana spends and settles through the app"),
+    ],
+  },
+  {
+    id: "expenses.itemized",
+    name: "Conta com vários itens",
+    area: "expenses",
+    reach: [{ route: "/app/bill/new", controls: ["Nova", "Vários itens", "Preço unitário", "Taxa de serviço (%)", "Dividir tudo igualmente", "Salvar conta"] }],
+    proofs: [
+      synthetic("itemized-participants-step", "asks the group once, then keeps people controls inline"),
+      synthetic("itemized-participants-step", "keeps a direct conversation pick only while the bill has one other person"),
+    ],
+  },
+  {
+    id: "expenses.receipt-scan",
+    name: "Escanear a nota fiscal",
+    area: "expenses",
+    reach: [{ route: "/app/bill/new", controls: ["Início", "Escanear nota", "Galeria", "Processar", "Dividir manualmente", "Adicionar pessoas", "Salvar conta"] }],
+    proofs: [
+      synthetic("scan-camera-first", "shows no Camera/Galeria chooser page"),
+      synthetic("receipt-review-participants", "a scan without a group can still add people before splitting"),
+      vitest("src/app/app/bill/new/scan-confirm.test.ts", "creates an itemized expense with merchant name"),
+      vitest("src/app/api/receipt/ocr/route.test.ts", "processes JSON body with base64 image"),
+      acceptance("Scenario 2: Camera and Gallery Receipt Capture"),
+      acceptance("Scenario 5: AI / OCR Provider Results Reviewed Before Saving"),
+    ],
+  },
+  {
+    id: "expenses.voice",
+    name: "Registrar conta falando",
+    area: "expenses",
+    reach: [{ route: "/app/bill/new", controls: ["Nova", "Falar conta", "Gravar conta", "Confirmar"] }],
+    proofs: [
+      synthetic("voice-expense", "transcribed speech fills the wizard through the parse route"),
+      vitest("src/components/bill/voice-bill-review.test.tsx", "auto-resolves high-confidence member matches and confirms them"),
+      vitest("src/components/bill/voice-bill-review.test.tsx", "blocks confirm and warns while participants are unresolved"),
+      vitest("src/app/api/voice/parse/route.test.ts", "returns 200 with parsed result on success"),
+      acceptance("Scenario 4: Speech Input Flow"),
+    ],
+  },
+  {
+    id: "expenses.draft",
+    name: "Rascunho da conta guardado",
+    area: "expenses",
+    reach: [{ route: "/app/bill/new", controls: ["Nova", "Fechar", "Sair e guardar", "Descartar rascunho"] }],
+    proofs: [
+      synthetic("bill-draft", "resumes a named draft with its values after leaving the wizard"),
+      synthetic("bill-draft", "discarding the draft resets the wizard"),
+      synthetic("bill-draft", "resumes a draft after a hard reload / PWA cold start"),
+      synthetic("bill-draft", "keeping the draft in the discard dialog leaves it in place"),
+      synthetic("bill-draft", "a resumed draft keeps its edited title and value after a reload"),
+    ],
+  },
+  {
+    id: "expenses.edit",
+    name: "Editar conta e resolver edição simultânea",
+    area: "expenses",
+    reach: [
+      { route: "/app/bill/[id]", controls: ["<conta>", "Editar conta"] },
+      { route: "/app/bill/new", controls: ["Salvar alterações", "Carregar versão mais recente"] },
+    ],
+    proofs: [
+      synthetic("expense-conflict", "saving after a concurrent edit surfaces the conflict panel"),
+      synthetic("expense-payer-cleanup", "a stale editor cannot overwrite a newer expense version (#495 item 23)"),
+      ambient("troupe.ambient.test.ts", "rejects a stale edit"),
+      vitest("src/app/app/bill/new/edit-base-version.test.tsx", "submits the version the wizard loaded, not a later one, until the conflict is accepted"),
+      vitest("src/components/bill/wizard/expense-conflict-panel.test.tsx", "focuses the conflict and loads the latest version only on request"),
+    ],
+  },
+  {
+    id: "expenses.delete",
+    name: "Excluir e restaurar conta",
+    area: "expenses",
+    reach: [{ route: "/app/bills", controls: ["Perfil", "Minhas contas", "Mostrar ações da conta", "Excluir conta", "Excluir", "Restaurar"] }],
+    proofs: [
+      synthetic("swipe-actions", "delete stays reachable without the gesture and remains reversible"),
+      synthetic("swipe-actions", "swiping a row left reveals the delete action"),
+    ],
+  },
+  {
+    id: "expenses.history",
+    name: "Minhas contas",
+    area: "expenses",
+    reach: [{ route: "/app/bills", controls: ["Perfil", "Minhas contas", "Contas", "Buscar contas"] }],
+    proofs: [
+      synthetic("bills-and-charges", "bills list shows seeded bills, filters by title, and switches tabs"),
+      vitest("src/app/app/profile/page.test.tsx", "renders Minhas contas link leading to /app/bills"),
+    ],
+  },
+  {
+    id: "expenses.detail",
+    name: "Detalhe da conta",
+    area: "expenses",
+    reach: [{ route: "/app/bill/[id]", controls: ["Perfil", "Minhas contas", "<conta>"] }],
+    proofs: [
+      synthetic("expense-lifecycle", "active expense settles once the debtor records the payment"),
+      synthetic("notification-actions", "opening a notification navigates to its bill and marks it read"),
+      vitest("src/components/expense/expense-detail.test.tsx", "shows the total, per-person consumed/paid/balance rows, and guest shares summing to the total"),
+    ],
+  },
+  {
+    id: "rooms.assignment-room",
+    name: "Sala para cada um marcar o que consumiu",
+    area: "rooms",
+    reach: [
+      { route: "/app/bill/new", controls: ["Início", "Escanear nota", "Processar", "Criar sala de divisão", "Copiar link", "Entrar na sala"] },
+      { route: "/room/[roomId]", controls: ["Seu nome", "Entrar na sala", "<item>", "Peguei", "Ajustar", "Salvar divisão", "Encerrar sala"] },
+      { route: "/app/scan-invite", controls: ["Início", "Entrar em sala", "Escanear"] },
+    ],
+    proofs: [
+      synthetic("item-assignment-room", "feels like everyone's using the same client"),
+      synthetic("assignment-room-mobile", "brings an account and a guest in from the first screen"),
+      synthetic("assignment-room-mobile", "keeps a third exact and refuses a colliding claim"),
+      vitest("src/app/room/[roomId]/page.test.tsx", "redirects every visitor when the financial compatibility gate is closed"),
+      vitest("src/app/room/[roomId]/room-page-client.test.tsx", "joins with the one-time fragment and starts room recovery with the member capability"),
+      vitest("src/app/app/scan-invite/page.test.tsx", "opens an assignment room without attempting a group join"),
+    ],
+  },
+  {
+    id: "guests.add-to-bill",
+    name: "Incluir na conta quem não usa o app",
+    area: "guests",
+    reach: [{ route: "/app/bill/new", controls: ["Nova", "Adicionar pessoas", "Adicionar <nome> como convidado"] }],
+    proofs: [
+      synthetic("bill-draft", "resumes a named draft with its values after leaving the wizard"),
+      synthetic("expense-payer-cleanup", "removing a guest deletes guest/share references and preserves the valid registered payer when total is unchanged (#495 item 25)"),
+    ],
+  },
+  {
+    id: "guests.invite",
+    name: "Mandar ao convidado o link da parte dele",
+    area: "guests",
+    reach: [
+      { route: "/app/bill/[id]", controls: ["<conta>", "Convidar", "Gerar link", "Enviar no WhatsApp", "Copiar link", "Mostrar QR code"] },
+      { route: "/app", controls: ["Início", "<convidado>", "Convidar"] },
+    ],
+    proofs: [
+      synthetic("guest-invite-qr", "offers a QR code alongside the link actions"),
+      synthetic("keyed-link-whatsapp", "guest and group links go through the clipboard or the share sheet"),
+      vitest("src/components/expense/guest-invite-dialog.test.tsx", "copies the exact full claim URL without ever printing it"),
+      vitest("src/components/dashboard/counterparty-dialog.test.tsx", "exposes an invite action for a guest counterparty that opens the invite dialog"),
+      acceptance("Scenario 3: Contacts Permission and WhatsApp Invite Flow"),
+    ],
+  },
+  {
+    id: "guests.claim",
+    name: "Assumir a parte de convidado com a própria conta",
+    area: "guests",
+    reach: [{ route: "/claim", controls: ["Entrar", "Confirmar participação"] }],
+    proofs: [
+      synthetic("guest-claim-keyring", "a claimer opens the link's keyring and keeps their own wraps"),
+      vitest("src/app/claim/claim-page-client.test.tsx", "stages only on explicit sign-in and claims once on the marked return"),
+      vitest("src/app/claim/claim-page-client.test.tsx", "explains an incomplete link and offers neither sign-in nor claim"),
+    ],
+  },
+  {
+    id: "settlements.plan",
+    name: "Saldos do grupo e plano de quem paga quem",
+    area: "settlements",
+    reach: [{ route: "/app/groups/[id]", controls: ["Grupos", "<grupo>", "Saldos", "Ver dívidas originais", "Ver plano simplificado"] }],
+    proofs: [
+      synthetic("settlement-graph", "collapses the raw debts into the simplified plan and replays on demand"),
+      synthetic("settlement-flow", "three-user expense shows simplification and settles correctly"),
+      synthetic("same-name-members", "same-name members remain distinct across balances and graph"),
+      ambient("realtime.spec.ts", "bot_bruno sees ana's new expense after the ledger broadcast without reloading"),
+      ambient("troupe.ambient.test.ts", "conserves balances and derives consistent transfers"),
+    ],
+  },
+  {
+    id: "settlements.record-payment",
+    name: "Registrar pagamento",
+    area: "settlements",
+    reach: [
+      { route: "/app/groups/[id]", controls: ["Grupos", "<grupo>", "Saldos", "Pagar <pessoa>", "Registrar pagamento"] },
+      { route: "/app/groups/[id]/chat", controls: ["Conversa", "Registrar pagamento", "Com quem?", "Valor do pagamento"] },
+    ],
+    proofs: [
+      synthetic("settlement-flow", "debtor sees the pay row on the group balances"),
+      synthetic("settlement-flow", "creditor sees a charge row and can record the receipt"),
+      synthetic("group-register-payment", "records a payment from group chat without a bill and moves the balance"),
+      synthetic("group-register-payment", "settles with the counterparty picked from the avatars, not the preselected one"),
+      ambient("web.spec.ts", "bot_ana spends and settles through the app"),
+      ambient("troupe.ambient.test.ts", "records one settlement"),
+    ],
+  },
+  {
+    id: "settlements.pix-pay",
+    name: "Pagar via Pix com QR code ou copia e cola",
+    area: "settlements",
+    reach: [
+      { route: "/app/groups/[id]", controls: ["Grupos", "<grupo>", "Saldos", "Pagar <pessoa>", "Copiar código Pix"] },
+      { route: "/app", controls: ["Início", "<pessoa>", "Pagar via Pix"] },
+    ],
+    proofs: [
+      synthetic("settlement-flow", "debtor opens the Pix QR code from the pay row"),
+      synthetic("pix-dialog-compact", "keeps the pay-mode actions reachable on a short screen"),
+      vitest("src/components/settlement/pix-qr-modal.test.tsx", "shows the recipient missing-key card with an out-of-band register CTA"),
+      vitest("src/lib/sync/pix-vault.integration.test.ts", "publishes a group-epoch ciphertext another accepted member opens"),
+    ],
+  },
+  {
+    id: "settlements.charge",
+    name: "Cobrar alguém via Pix",
+    area: "settlements",
+    reach: [{ route: "/app", controls: ["Início", "<pessoa>", "Cobrar via Pix", "Tudo", "Metade", "Já recebi"] }],
+    proofs: [
+      synthetic("pix-dialog-compact", "keeps the footer reachable and labels amount shortcuts"),
+      synthetic("pix-dialog-compact", "keeps the counterparty and editable amount visible on a short screen"),
+      synthetic("home-quick-charge", "the Pix amount can be typed after tapping the pen"),
+    ],
+  },
+  {
+    id: "settlements.quick-charge",
+    name: "Cobrança rápida via Pix",
+    area: "settlements",
+    reach: [{ route: "/app", controls: ["Início", "Cobrar rápido", "Adicionar R$20", "Gerar QR", "Copiar código", "Já recebi"] }],
+    proofs: [
+      synthetic("home-quick-charge", "quick charge is a top-level home action gated on a Pix key"),
+      synthetic("home-quick-charge", "the charge stays clear of its button and fits without scrolling once the QR appears"),
+      synthetic("quick-charge-compact", "keeps amount, description and generation reachable in a short viewport"),
+      vitest("src/components/dashboard/quick-charge-modal.test.tsx", "generates QR code and upserts recorded charge into store"),
+    ],
+  },
+  {
+    id: "settlements.charge-history",
+    name: "Histórico de cobranças",
+    area: "settlements",
+    reach: [
+      { route: "/app/bills", controls: ["Perfil", "Minhas contas", "Cobranças"] },
+      { route: "/app/charges", controls: [] },
+    ],
+    proofs: [
+      synthetic("bills-and-charges", "bills list shows seeded bills, filters by title, and switches tabs"),
+      synthetic("bills-and-charges", "charges page shows the empty state for a fresh user"),
+    ],
+  },
+  {
+    id: "settlements.nudge",
+    name: "Lembrar quem te deve",
+    area: "settlements",
+    reach: [{ route: "/app", controls: ["Início", "<pessoa>", "Lembrar"] }],
+    proofs: [
+      synthetic("nudge-feedback", "settles on a disabled Lembrete enviado after one tap"),
+      vitest("src/app/api/notify/route.integration.test.ts", "pushes a nudge to an archived accepted member as the only target"),
+    ],
+  },
+  {
+    id: "settlements.void",
+    name: "Desfazer pagamento",
+    area: "settlements",
+    reach: [{ route: "/app/activity", controls: ["Início", "Notificações", "Ver atividade", "<pagamento>", "Desfazer pagamento", "Desfazer"] }],
+    proofs: [
+      synthetic("settlement-void", "payer undoes a recorded payment and the group debt comes back"),
+      vitest("src/components/settlement/void-settlement-dialog.test.tsx", "calls onSkipFutureConfirmations before onConfirm when checkbox is checked"),
+      vitest("src/app/app/settings/page.test.tsx", "persists turning off the void-settlement confirmation for the signed-in user"),
+    ],
+  },
+  {
+    id: "conversations.list",
+    name: "Lista de conversas",
+    area: "conversations",
+    reach: [{ route: "/app/conversations", controls: ["Conversas"] }],
+    proofs: [
+      synthetic("dm-conversation-list", "shows the empty state when the user has no conversations"),
+      synthetic("dm-conversation-list", "lists accepted conversations once with their latest message"),
+      synthetic("dm-nav-and-deep-link", "bottom nav has a Conversations tab and no Bills tab"),
+      synthetic("dm-nav-and-deep-link", "clicking the Conversations tab switches at once and shows its skeleton until the list loads"),
+      vitest("src/components/conversations/conversations-list-content.test.tsx", "watches a DM once the viewer accepts it"),
+    ],
+  },
+  {
+    id: "conversations.start",
+    name: "Começar uma conversa com alguém",
+    area: "conversations",
+    reach: [
+      { route: "/app/conversations/[counterpartyId]", controls: ["Início", "<pessoa>", "Abrir conversa"] },
+      { route: "/u/[handle]", controls: ["Enviar mensagem"] },
+    ],
+    proofs: [
+      synthetic("dm-auto-creation", "opening a conversation creates one DM with a canonical user pair"),
+      synthetic("dm-auto-creation", "idempotent — repeated opens return the same DM group"),
+      synthetic("dm-nav-and-deep-link", "a regular-group debt card navigates and creates a DM with the counterparty"),
+      vitest("src/app/u/[handle]/profile-actions.test.tsx", "creates a DM group and navigates on click"),
+    ],
+  },
+  {
+    id: "conversations.consent",
+    name: "Aceitar ou recusar uma conversa nova",
+    area: "conversations",
+    reach: [{ route: "/app/conversations/[counterpartyId]", controls: ["Conversas", "<pessoa>", "Aceitar convite", "Recusar"] }],
+    proofs: [
+      synthetic("dm-consent", "initiator sees an awaiting-acceptance conversation without payment affordances"),
+      synthetic("dm-consent", "invitee sees only the invitation, never messages or money"),
+      synthetic("dm-consent", "accepting makes the conversation usable for both sides"),
+      synthetic("dm-consent", "declining removes the conversation from the invitee's list"),
+      synthetic("dm-consent", "opens the selected closed conversation even after the pair starts a new one"),
+    ],
+  },
+  {
+    id: "conversations.messages",
+    name: "Mensagens na conversa",
+    area: "conversations",
+    reach: [{ route: "/app/conversations/[counterpartyId]", controls: ["Conversas", "<pessoa>", "Mensagem", "Enviar mensagem"] }],
+    proofs: [
+      synthetic("dm-text-message", "shows a sent text message in the sender's thread"),
+      synthetic("dm-text-message", "delivers a message to the counterparty over realtime"),
+      synthetic("dm-text-message", "does not send a message that is empty or whitespace only"),
+      synthetic("dm-text-message", "loads pre-existing messages when the thread opens"),
+      vitest("src/app/app/conversations/[counterpartyId]/conversation-page-client.test.tsx", "timeline merges messages and events by createdAt"),
+    ],
+  },
+  {
+    id: "conversations.split",
+    name: "Dividir uma conta na conversa",
+    area: "conversations",
+    reach: [{ route: "/app/conversations/[counterpartyId]", controls: ["Conversas", "<pessoa>", "Dividir conta", "Nome da conta", "Valor total"] }],
+    proofs: [
+      synthetic("dm-split-sheet-close", "a saved split closes the form"),
+      synthetic("dm-split-sheet-close", "Cancelar on a filled form asks before discarding and closes when accepted"),
+      synthetic("dm-first-expense", "wizard creates expense and its event appears in thread"),
+      synthetic("dm-first-expense", "both users see the expense event via fresh page load"),
+      vitest("src/app/app/conversations/[counterpartyId]/dm-create-attempts.test.ts", "does not send twice while a request is in flight"),
+    ],
+  },
+  {
+    id: "conversations.ai-draft",
+    name: "Registrar conta escrevendo para a IA",
+    area: "conversations",
+    reach: [{ route: "/app/conversations/[counterpartyId]", controls: ["Conversas", "<pessoa>", "Ativar IA para contas", "Mensagem", "Editar"] }],
+    proofs: [
+      synthetic("dm-ai-parse", "submitting in AI mode with a mocked parse shows the draft card"),
+      synthetic("dm-ai-parse", "the Edit button navigates to the wizard with prefilled parameters"),
+      synthetic("dm-ai-parse", "the Confirm button creates the expense via confirmChatDraft"),
+      vitest("src/app/api/chat/parse/route.test.ts", "returns 200 with parsed result on success"),
+      acceptance("Scenario 5: AI / OCR Provider Results Reviewed Before Saving"),
+    ],
+  },
+  {
+    id: "conversations.settle",
+    name: "Pagar ou cobrar dentro da conversa",
+    area: "conversations",
+    reach: [{ route: "/app/conversations/[counterpartyId]", controls: ["Conversas", "<pessoa>", "Pagar <valor>", "Cobrar <valor>", "Registrar pagamento"] }],
+    proofs: [
+      synthetic("dm-settlement", "shows the Pay button when the user owes money"),
+      synthetic("dm-settlement", "recording applies the payment to balances immediately"),
+      synthetic("dm-settlement", "reconciles a committed payment after the first response is lost"),
+      synthetic("dm-settlement", "creditor marks the payment as received and the balance clears"),
+      synthetic("dm-settlement", "hides the payment button once the debt is fully settled"),
+    ],
+  },
+  {
+    id: "people.public-profile",
+    name: "Perfil público pelo @",
+    area: "people",
+    reach: [{ route: "/u/[handle]", controls: ["Enviar mensagem", "Dividir uma conta"] }],
+    proofs: [
+      synthetic("public-profile", "shows name and handle, and every action leads somewhere real"),
+      synthetic("profile-lookup", "searching by exact handle finds the profile through the route"),
+      synthetic("profile-lookup", "an unknown handle is not found and leaks nothing"),
+      synthetic("profile-lookup", "the browser cannot call the lookup RPC directly"),
+      vitest("src/app/u/[handle]/page.test.tsx", "renders the profile with contact actions for another authenticated viewer"),
+    ],
+  },
+  {
+    id: "people.person",
+    name: "Saldo e grupos em comum com uma pessoa",
+    area: "people",
+    reach: [{ route: "/app/people/[userId]", controls: ["Grupos", "<grupo>", "Membros", "<pessoa>"] }],
+    proofs: [
+      vitest("src/components/person/person-profile.test.tsx", "never reads as settled before every shared group opens"),
+      vitest("src/components/person/person-profile.test.tsx", "offers a retry for the groups that failed, without an amount"),
+    ],
+  },
+  {
+    id: "people.block",
+    name: "Bloquear pessoa",
+    area: "people",
+    reach: [
+      { route: "/app/people/[userId]", controls: ["Bloquear pessoa", "Desbloquear pessoa"] },
+      { route: "/u/[handle]", controls: ["Bloquear pessoa"] },
+    ],
+    proofs: [
+      synthetic("security-invite-links", "a user blocked by the group creator cannot enter through another member's link"),
+      ambient("security.ambient.test.ts", "keeps a creator's block effective on side doors and uncapped settlements"),
+      vitest("src/components/profile/user-block-action.test.tsx", "blocks only after confirmation"),
+      vitest("src/app/api/notify/blocking.integration.test.ts", "suppresses a queued pre-block event at dispatch while delivering to an allowed recipient"),
+    ],
+  },
+  {
+    id: "people.report",
+    name: "Denunciar pessoa ou mensagem",
+    area: "people",
+    reach: [
+      { route: "/app/people/[userId]", controls: ["Denunciar pessoa"] },
+      { route: "/u/[handle]", controls: ["Denunciar pessoa"] },
+      { route: "/app/groups/[id]/chat", controls: ["<mensagem>", "Denunciar mensagem"] },
+    ],
+    proofs: [
+      vitest("src/components/reports/report-content-action.test.tsx", "requires a reason before submission and allows optional details"),
+      vitest("src/components/reports/report-content-action.test.tsx", "opens reporting from the message menu and restores focus on close"),
+      vitest("src/app/api/reports/route.integration.test.ts", "reports a person without a shared conversation or message evidence"),
+    ],
+  },
+  {
+    id: "profile.edit",
+    name: "Editar nome e @",
+    area: "profile",
+    reach: [{ route: "/app/profile", controls: ["Perfil", "Editar perfil", "Seu nome", "seu_usuario"] }],
+    proofs: [
+      vitest("src/app/app/profile/page.test.tsx", "opens edit form and saves updated name and handle"),
+      vitest("src/app/app/profile/page.test.tsx", "displays inline error when handle is taken"),
+    ],
+  },
+  {
+    id: "profile.pix-key",
+    name: "Cadastrar ou trocar a chave Pix",
+    area: "profile",
+    reach: [{ route: "/app/profile", controls: ["Perfil", "Cadastrar chave", "Alterar chave", "Telefone", "Chave"] }],
+    proofs: [
+      synthetic("pix-key-dialog", "changing the key type keeps the dialog in place and saves the new key"),
+      synthetic("pix-key-dialog", "another user's profile page never shows the key or its hint"),
+      vitest("src/app/app/profile/page.test.tsx", "submits the phone key with a +55 prefix and shows the success toast"),
+      vitest("src/lib/sync/pix-vault.integration.test.ts", "re-shares the saved key to every accepted group after the save"),
+    ],
+  },
+  {
+    id: "profile.share",
+    name: "Compartilhar meu perfil",
+    area: "profile",
+    reach: [{ route: "/app/profile", controls: ["Perfil", "Compartilhar perfil", "Enviar pelo WhatsApp"] }],
+    proofs: [
+      vitest("src/app/app/profile/page.test.tsx", "opens ProfileShareModal when QR button is clicked"),
+      vitest("src/components/profile/profile-share-modal.test.tsx", "displays user name and handle"),
+    ],
+  },
+  {
+    id: "profile.dark-mode",
+    name: "Modo escuro",
+    area: "profile",
+    reach: [{ route: "/app/profile", controls: ["Perfil", "Modo escuro"] }],
+    proofs: [
+      synthetic("theme-persistence", "boot honors the system scheme and an explicit choice survives reloads"),
+      vitest("src/app/app/profile/page.test.tsx", "applies the dark class on <html> and stores the choice when switched on"),
+    ],
+  },
+  {
+    id: "notifications.inbox",
+    name: "Notificações no app",
+    area: "notifications",
+    reach: [{ route: "/app", controls: ["Início", "Notificações", "<notificação>", "Descartar", "Descartar todas"] }],
+    proofs: [
+      synthetic("notification-actions", "discarding a row removes it and the discard outlives a reload"),
+      synthetic("notification-actions", "discarding all empties the preview and stays empty after reopening"),
+      synthetic("notification-actions", "a full swipe discards the row"),
+      synthetic("notification-actions", "a short swipe reveals Descartar and a touch on it discards the row"),
+      vitest("src/components/dashboard/notifications-sheet.test.tsx", "discards a row: it leaves the preview and stops counting as unread"),
+    ],
+  },
+  {
+    id: "notifications.push",
+    name: "Notificações push no celular",
+    area: "notifications",
+    reach: [
+      { route: "/app", controls: ["Início", "Ativar notificações"] },
+      { route: "/app/settings", controls: ["Perfil", "Configurações", "Notificações push"] },
+    ],
+    proofs: [
+      vitest("src/components/pwa/notification-prompt.test.tsx", "renders when permission is default and not dismissed"),
+      vitest("src/lib/push/notify-user.test.ts", "sends to all valid web subscriptions"),
+      vitest("src/lib/sw-push.test.ts", "shows notification with JSON payload"),
+      vitest("src/app/api/notify/route.integration.test.ts", "pushes a money event to an archived accepted member and leaves the archive in place"),
+      acceptance("Scenario 6: Push Notification Delivery and Deep Linking"),
+    ],
+  },
+  {
+    id: "notifications.preferences",
+    name: "Escolher quais notificações receber",
+    area: "notifications",
+    reach: [{ route: "/app/settings", controls: ["Perfil", "Configurações", "Contas", "Pagamentos", "Lembretes", "Grupos", "Mensagens"] }],
+    proofs: [
+      vitest("src/app/app/settings/page.test.tsx", "renders notification preference switches seeded from me"),
+      vitest("src/app/app/settings/page.test.tsx", "sends a single-key delta, never the whole preference object"),
+      vitest("src/app/app/settings/page.test.tsx", "restores only the toggled key and shows a toast when the save fails"),
+      vitest("src/app/api/notify/route.integration.test.ts", "suppresses a money push to an archived member who turned expense notifications off"),
+    ],
+  },
+  {
+    id: "account.delete",
+    name: "Excluir minha conta",
+    area: "account",
+    reach: [
+      { route: "/app/settings", controls: ["Perfil", "Configurações", "Excluir sua conta do Dividimos", "Entendi e quero excluir minha conta do Dividimos.", "Excluir minha conta do Dividimos", "Excluir mesmo assim"] },
+      { route: "/excluir-conta", controls: ["Entrar para excluir minha conta"] },
+    ],
+    proofs: [
+      synthetic("account-deletion", "settles, deletes, wipes this device, and preserves another member's history"),
+      synthetic("account-deletion", "warns about a group it cannot verify and deletes only after a second confirmation"),
+      synthetic("account-deletion", "opens the public deletion page without auth and preserves the settings return link"),
+      synthetic("account-deletion", "resumes a deletion whose application transaction already committed"),
+      vitest("src/app/api/account/delete/route.integration.test.ts", "requires a session and a confirmation bound to the signed-in account"),
+    ],
+  },
+  {
+    id: "support.help",
+    name: "Página de suporte",
+    area: "support",
+    reach: [{ route: "/suporte", controls: ["<e-mail de contato>", "como excluir sua conta e o que é mantido"] }],
+    proofs: [],
+  },
+];
+
+export const notFeatures: NotFeature[] = [
+  { route: "/auth/continue", reason: "Server redirect after sign-in: sends an unfinished profile to onboarding and everyone else to the requested page. Nobody acts here; access.sign-in covers it." },
+  { route: "/auth/popup", reason: "Google OAuth return page that finishes the sign-in and redirects. Nobody acts here; access.sign-in covers it." },
+  { route: "/manutencao", reason: "Maintenance notice the proxy and room page redirect to while FINANCIAL_MAINTENANCE=true closes the financial gate. Nothing to do on it." },
+  { route: "/privacy", reason: "Static privacy policy, linked from the profile and the support page." },
+  { route: "/terms", reason: "Static terms of use, linked from the profile and the support page." },
+];

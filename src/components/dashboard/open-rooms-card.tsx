@@ -129,7 +129,7 @@ export function HomeOpenRoomsCard({ rooms, pendingRoomId, onOpen }: HomeOpenRoom
           <Button
             variant="ghost"
             size="sm"
-            className="min-h-11 w-full rounded-none border-t border-border text-xs font-semibold text-muted-foreground"
+            className="w-full rounded-none border-t border-border text-xs font-semibold text-muted-foreground"
             aria-expanded={expanded}
             aria-controls={listId}
             onClick={() => {

@@ -105,6 +105,7 @@ export const LEDGER_ERROR_CODES = [
   "pix_changed",
   "invalid_wire",
   "write_unconfirmed",
+  "session_unavailable",
   "network",
   "unknown",
 ] as const;
@@ -219,6 +220,7 @@ const MESSAGES: Record<LedgerErrorCode, string> = {
   pix_changed: "Sua chave Pix mudou em outro aparelho. Confira no seu perfil.",
   invalid_wire: "Não deu para ler a resposta do servidor.",
   write_unconfirmed: "Não sabemos se a ação foi salva. Tente de novo para confirmar.",
+  session_unavailable: "Não conseguimos confirmar sua sessão agora. Tente de novo em instantes.",
   network: "Não deu para falar com o servidor. Tente de novo.",
   unknown: "Algo deu errado. Você pode tentar de novo.",
 };
@@ -233,18 +235,33 @@ function messageForCode(code: LedgerErrorCode): string {
 export interface LedgerErrorOptions {
   message?: string;
   cause?: unknown;
+  abandoned?: boolean;
 }
 
 export class LedgerError extends Error {
   readonly code: LedgerErrorCode;
   override readonly cause?: unknown;
+  readonly abandoned: boolean;
 
   constructor(code: LedgerErrorCode, options: LedgerErrorOptions = {}) {
     super(options.message ?? messageForCode(code));
     this.name = "LedgerError";
     this.code = code;
     this.cause = options.cause;
+    this.abandoned = options.abandoned ?? false;
   }
+}
+
+export function isAbandonedRequest(error: unknown): boolean {
+  return error instanceof LedgerError && error.abandoned;
+}
+
+const SESSION_ENDINGS: ReadonlySet<LedgerErrorCode> = new Set(["unauthenticated", "session_revoked", "account_deleted"]);
+
+export function logSyncFailure(context: string, error: unknown): void {
+  if (isAbandonedRequest(error)) return;
+  if (error instanceof LedgerError && SESSION_ENDINGS.has(error.code)) return;
+  console.error(context, error);
 }
 
 export function codeFromMessage(message: string): LedgerErrorCode {
