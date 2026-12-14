@@ -76,6 +76,13 @@ interface PageNavigation {
   time: number;
 }
 
+// Between a main-frame navigation request and its commit only the outgoing document runs script.
+interface DocumentSwap {
+  page: Page;
+  start: number;
+  commit: number;
+}
+
 interface MonitorOrigins {
   appOrigin: string;
   supabaseOrigin: string;
@@ -90,6 +97,8 @@ export function createInvariantMonitor({
   const pageErrors: PageError[] = [];
   const consoleErrors: ConsoleError[] = [];
   const navigations: PageNavigation[] = [];
+  const documentSwaps: DocumentSwap[] = [];
+  const swapStarts = new Map<Page, number>();
   const contexts: BrowserContext[] = [];
   let closing = false;
 
@@ -111,13 +120,27 @@ export function createInvariantMonitor({
 
       context.on("page", (page) => {
         page.on("framenavigated", (frame) => {
-          if (frame === page.mainFrame()) {
-            navigations.push({ page, time: performance.now() });
-          }
+          if (frame !== page.mainFrame()) return;
+          const time = performance.now();
+          navigations.push({ page, time });
+          const start = swapStarts.get(page);
+          if (start === undefined) return;
+          documentSwaps.push({ page, start, commit: time });
+          swapStarts.delete(page);
         });
       });
 
+      context.on("requestfailed", (request) => {
+        if (request.isNavigationRequest()) swapStarts.delete(request.frame().page());
+      });
+
       context.on("request", (request) => {
+        if (request.isNavigationRequest()) {
+          const frame = request.frame();
+          const page = frame.page();
+          if (frame === page.mainFrame() && !swapStarts.has(page)) swapStarts.set(page, performance.now());
+          return;
+        }
         const url = new URL(request.url());
         if (
           request.method() === "OPTIONS" ||
@@ -192,7 +215,7 @@ export function createInvariantMonitor({
         });
       }
       found.push(...pageErrorViolations(pageErrors, navigations));
-      found.push(...consoleErrorViolations(consoleErrors, navigations));
+      found.push(...consoleErrorViolations(consoleErrors, navigations, documentSwaps));
       for (const samples of stormSamples) {
         const storm = busiestWindow(samples);
         if (storm && storm.count > STORM_LIMIT) {
@@ -237,6 +260,7 @@ function pageErrorViolations(
 function consoleErrorViolations(
   consoleErrors: readonly ConsoleError[],
   navigations: readonly PageNavigation[],
+  documentSwaps: readonly DocumentSwap[],
 ): Violation[] {
   const counts = new Map<string, number>();
   for (const { text, at, page, time } of consoleErrors) {
@@ -248,6 +272,10 @@ function consoleErrorViolations(
           Math.abs(navigation.time - time) <= NAVIGATION_CANCEL_WINDOW_MS,
       );
     if (cancelledByNavigation) continue;
+    const fromOutgoingDocument = documentSwaps.some(
+      (swap) => swap.page === page && time >= swap.start && time <= swap.commit,
+    );
+    if (fromOutgoingDocument) continue;
     const description = `${text.split("\n")[0]} at ${at}`;
     counts.set(description, (counts.get(description) ?? 0) + 1);
   }
