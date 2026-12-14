@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { decodeMutationAck } from "@/lib/ledger/decode";
 import { decodeAnnounceAssignmentRoomResult } from "@/lib/ledger/decode-assignment-room";
 import { decodeSealedChatRow, type SealedChatRow } from "@/lib/ledger/decode-chat";
-import { isRecord } from "@/lib/ledger/decode-expense";
+import { JsonObject } from "@/lib/wire";
 import { decodeSealedGroupLedgerMetadata, decodeSealedLedgerBootstrap } from "@/lib/ledger/decode-group-overview";
 import { decodeSealedLedgerConversation, type SealedLedgerConversation } from "@/lib/ledger/decode-sealed-conversation";
 import { decodeDirectoryKeyRows } from "@/lib/sync/key-directory-wire";
@@ -28,8 +28,9 @@ function pageArgs(groupId: string, limit: number, cursors: Cursors) {
 }
 
 function record(value: unknown, label: string): Record<string, unknown> {
-  if (!isRecord(value)) throw new Error(`${label}: expected a JSON object`);
-  return value;
+  const parsed = JsonObject.safeParse(value);
+  if (!parsed.success) throw new Error(`${label}: expected a JSON object`);
+  return parsed.data;
 }
 
 describe.skipIf(!isIntegrationTestReady)("sealed chat reads — versioned conversation, metadata and bootstrap", () => {

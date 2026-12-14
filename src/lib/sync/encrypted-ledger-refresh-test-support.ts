@@ -1,4 +1,5 @@
 import { vi } from "vitest";
+import { z } from "zod/mini";
 import { importAeadKey } from "@/lib/e2ee/aead";
 import type { SealedGroupLedgerMetadata } from "@/lib/ledger/decode-group-overview";
 import { encodeMoneyV1 } from "@/lib/ledger/facts/codec";
@@ -6,6 +7,7 @@ import { foldGroupLedger } from "@/lib/ledger/facts/fold";
 import type {
   ContentV1, DecryptedExpenseVersion, DecryptedFact, MoneyV1,
 } from "@/lib/ledger/facts/types";
+import { WireString } from "@/lib/wire";
 import { useAppStore } from "@/stores/app-store";
 import type { OpenedGroupMetadata } from "@/stores/app-store-merge";
 import type {
@@ -191,10 +193,9 @@ export async function ledgerRpc(name: unknown, args: unknown): Promise<unknown> 
   if (name === "get_ledger_expense_context") {
     return { groupId: GROUP, assignmentRoom: null, claimLinks: [] } satisfies LedgerExpenseContext;
   }
-  if (typeof args !== "object" || args === null || !("p_group_id" in args) || typeof args.p_group_id !== "string") {
-    throw new LedgerError("invalid_argument");
-  }
-  return sealedMetadata(args.p_group_id);
+  const parsed = z.object({ p_group_id: WireString }).safeParse(args);
+  if (!parsed.success) throw new LedgerError("invalid_argument");
+  return sealedMetadata(parsed.data.p_group_id);
 }
 
 export async function resetLedgerRefreshTest(): Promise<void> {

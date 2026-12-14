@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { JsonObject } from "@/lib/wire";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { fromBase64Url, fromPgBytea, toPgBytea } from "@/lib/e2ee/bytes";
 import { validateAccountBundle } from "@/lib/e2ee/keystore";
@@ -31,13 +32,8 @@ function idsDescending(ids: readonly string[]): string[] {
   return [...ids].sort().reverse();
 }
 
-function isRecord(value: unknown): value is Obj {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 function asRecord(value: unknown): Obj {
-  if (!isRecord(value)) throw new Error("expected a JSON object");
-  return value;
+  return JsonObject.parse(value);
 }
 
 function asList(value: unknown): Obj[] {

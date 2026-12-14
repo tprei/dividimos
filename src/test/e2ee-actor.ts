@@ -1,3 +1,4 @@
+import { z } from "zod/mini";
 import { planRoomFinalize, type HostRoomView, type RoomFinalizePlan } from "@/lib/assignment-room-bill";
 import { generateSymmetricKeyBytes, importAeadKey } from "@/lib/e2ee/aead";
 import { equalBytes, fromBase64Url, fromPgBytea, toBase64Url, toPgBytea } from "@/lib/e2ee/bytes";
@@ -20,8 +21,7 @@ import {
 import {
   decodeAssignmentRoomLedgerCompletion, decodeAssignmentRoomLedgerGuestRedeem, decodeRoomFinalizationParticipants,
 } from "@/lib/ledger/decode-assignment-room";
-import { fail } from "@/lib/wire";
-import { exactKeys, int, isRecord } from "@/lib/ledger/decode-expense";
+import { decodeWire, WireInt } from "@/lib/wire";
 import { decodeGroupPhotoCt } from "@/lib/ledger/decode-group-profile";
 import { decodeFinalizeSealedRoomResult, type FinalizeSealedRoomResult } from "@/lib/ledger/decode-sealed-room";
 import { sealExpenseVersion } from "@/lib/ledger/facts/envelope";
@@ -55,6 +55,8 @@ import { createActorWriter, type ExpenseWrite, type PreparedActorWrite } from ".
 export type { ActorSession } from "./e2ee-actor-rpc";
 export type { ActorProjection } from "./e2ee-actor-projection";
 export type { PendingActorWrite, PreparedActorWrite } from "./e2ee-actor-write";
+
+const RotateEpochSchema = z.pipe(z.strictObject({ epoch: WireInt }), z.transform(({ epoch }) => epoch));
 
 type LinkCredential = { token: string; linkKey: string };
 type LinkPreview = { groupId: string | null; currentEpoch: number | null; sealedKeyring: string | null };
@@ -316,7 +318,7 @@ export async function openE2eeActor(session: ActorSession, openings: ActorAccoun
       const { proof, wraps } = await ring.mint({ groupId, epoch, recipients });
       const actual = actorRpcValue(await client.rpc("rotate_group_epoch", {
         p_group_id: groupId, p_expected_epoch: state.currentEpoch, p_wraps: wraps, ...epochProofArgs(proof),
-      }), (raw) => isRecord(raw) && exactKeys(raw, ["epoch"], []).ok ? int(raw.epoch, ["epoch"]) : fail([]));
+      }), (raw) => decodeWire(RotateEpochSchema, raw));
       if (actual !== epoch) throw new LedgerError("invalid_wire");
       await ring.sync();
       return actual;

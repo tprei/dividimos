@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import { z } from "zod/mini";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/types/database";
 import { isIntegrationTestReady } from "@/test/integration-setup";
@@ -10,6 +11,7 @@ import {
   type TestUser,
 } from "@/test/integration-helpers";
 import { openServerSecret, sealServerSecret } from "@/lib/crypto";
+import { WireString } from "@/lib/wire";
 
 vi.mock("server-only", () => ({}));
 
@@ -18,13 +20,11 @@ interface StoredCredential {
   refreshTokenEncrypted: string;
 }
 
+const StoredCredentialSchema = z.object({ appleSubject: WireString, refreshTokenEncrypted: WireString });
+
 function decodeStored(raw: unknown): StoredCredential | null {
-  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return null;
-  const record = raw as Record<string, unknown>;
-  if (typeof record.appleSubject !== "string" || typeof record.refreshTokenEncrypted !== "string") {
-    return null;
-  }
-  return { appleSubject: record.appleSubject, refreshTokenEncrypted: record.refreshTokenEncrypted };
+  const parsed = StoredCredentialSchema.safeParse(raw);
+  return parsed.success ? parsed.data : null;
 }
 
 function serviceClient(): SupabaseClient<Database> {

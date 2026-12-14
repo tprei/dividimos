@@ -4,6 +4,7 @@ import { importAeadKey } from "@/lib/e2ee/aead";
 import { equalBytes, toPgBytea } from "@/lib/e2ee/bytes";
 import { openRoomBill, sealRoomBill, type RoomBillIndex } from "@/lib/e2ee/room-bill";
 import { decodeLedgerRoomKey } from "@/lib/ledger/decode";
+import { JsonObject } from "@/lib/wire";
 import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
 import { prepareActorKeyedRoom } from "@/test/e2ee-actor-room";
 import { actorRpcValue } from "@/test/e2ee-actor-rpc";
@@ -57,11 +58,6 @@ const BILL: AssignmentBillBreakdown = {
   fixedFeeCents: 100,
 };
 
-function rowKeys(value: unknown): string[] {
-  if (typeof value !== "object" || value === null) throw new Error("expected an object row");
-  return Object.keys(value).sort();
-}
-
 describe.skipIf(!isIntegrationTestReady)("keyed assignment room access", () => {
   it("serves the room key to the host and accepted members, and seals bills under it", async () => {
     const [ana, bruno, carla, diego, elisa] = await createTestUsers(5);
@@ -85,9 +81,9 @@ describe.skipIf(!isIntegrationTestReady)("keyed assignment room access", () => {
     expect(ownerWrap.ct).toMatch(/^\\x[0-9a-f]+$/);
 
     const rawOwnerRow = (await host.client.rpc("get_assignment_room_key", { p_room_id: room.roomId })).data;
-    expect(rowKeys(rawOwnerRow)).toEqual(["ct", "kind"]);
+    expect(Object.keys(JsonObject.parse(rawOwnerRow)).sort()).toEqual(["ct", "kind"]);
     const rawGroupRow = (await peer.client.rpc("get_assignment_room_key", { p_room_id: room.roomId })).data;
-    expect(rowKeys(rawGroupRow)).toEqual(["ct", "epoch", "groupId", "kind"]);
+    expect(Object.keys(JsonObject.parse(rawGroupRow)).sort()).toEqual(["ct", "epoch", "groupId", "kind"]);
     expect(equalBytes(await host.openRoomKey(room.roomId), room.roomKey)).toBe(true);
     expect(equalBytes(await peer.openRoomKey(room.roomId), room.roomKey)).toBe(true);
 

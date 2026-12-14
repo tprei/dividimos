@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
+import { z } from "zod/mini";
 import { fromBase64Url, toPgBytea } from "@/lib/e2ee/bytes";
 import { sign } from "@/lib/e2ee/identity";
 import { validateAccountBundle } from "@/lib/e2ee/keystore";
 import { endorsementMessage } from "@/lib/e2ee/labels";
 import { decodeMutationAck } from "@/lib/ledger/decode";
-import { isRecord } from "@/lib/ledger/decode-expense";
+import { WireString } from "@/lib/wire";
 import { decodeRegisteredKeys } from "@/lib/sync/key-directory-wire";
 import { dispatchInOrder, forceLockContentionRace } from "@/test/db-race-barrier";
 import { openE2eeActor, type E2eeActor } from "@/test/e2ee-actor";
@@ -214,10 +215,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted actors racing keyring change
     const tablet = await createE2eeActor(tabletUser);
     const registered = await tablet.client.rpc("register_device", { p_label: "Tablet" });
     expect(registered.error).toBeNull();
-    if (!isRecord(registered.data) || typeof registered.data.deviceId !== "string") {
-      throw new Error("Missing registered tablet");
-    }
-    const { deviceId } = registered.data;
+    const { deviceId } = z.object({ deviceId: WireString }).parse(registered.data);
     const rotate = await prepareRotation(tablet, groupId, [owner, peer]);
     const { generation, signingKey } = await validateAccountBundle(fromBase64Url(owner.bundle().bundle));
     const next = await deriveTestActorGenerationKeys({ seed: UPGRADE_SEED, userId: ana.id, generation: generation + 1 });
