@@ -1,76 +1,37 @@
-import { fail, ok, type Path } from "@/lib/wire";
-import { arrayOf, exactKeys, id, int, isRecord, nullablePgBytea, nullableStr, pgBytea, str } from "@/lib/ledger/decode-expense";
+import { z } from "zod/mini";
 import type { ValidationResult } from "@/lib/expense-money";
+import { decodeWire, PgByteaHex, type Path, WireId, WireInt, WireString } from "@/lib/wire";
 import type { WireIssue } from "@/types/ledger";
 
-export type DirectoryKeyRow = {
-  userId: string;
-  generation: number;
-  identityPublicKey: string;
-  encryptionPublicKey: string;
-  endorsement: string | null;
-  createdAt: string;
-  supersededAt: string | null;
-};
+const DirectoryKeyRowSchema = z.strictObject({
+  userId: WireId,
+  generation: WireInt.check(z.gte(1)),
+  identityPublicKey: PgByteaHex,
+  encryptionPublicKey: PgByteaHex,
+  endorsement: z.nullable(PgByteaHex),
+  createdAt: WireString,
+  supersededAt: z.nullable(WireString),
+});
 
-const DIRECTORY_KEY_KEYS = [
-  "userId",
-  "generation",
-  "identityPublicKey",
-  "encryptionPublicKey",
-  "endorsement",
-  "createdAt",
-  "supersededAt",
-] as const;
+const DirectoryKeyRowListSchema = z.array(DirectoryKeyRowSchema);
 
-function decodeDirectoryKeyRow(raw: unknown, path: Path): ValidationResult<DirectoryKeyRow, WireIssue> {
-  if (!isRecord(raw)) return fail(path);
-  const keys = exactKeys(raw, DIRECTORY_KEY_KEYS, path);
-  if (!keys.ok) return keys;
-  const userId = id(raw.userId, [...path, "userId"]);
-  if (!userId.ok) return userId;
-  const generation = int(raw.generation, [...path, "generation"]);
-  if (!generation.ok) return generation;
-  if (generation.value < 1) return fail([...path, "generation"]);
-  const identityPublicKey = pgBytea(raw.identityPublicKey, [...path, "identityPublicKey"]);
-  if (!identityPublicKey.ok) return identityPublicKey;
-  const encryptionPublicKey = pgBytea(raw.encryptionPublicKey, [...path, "encryptionPublicKey"]);
-  if (!encryptionPublicKey.ok) return encryptionPublicKey;
-  const endorsement = nullablePgBytea(raw.endorsement, [...path, "endorsement"]);
-  if (!endorsement.ok) return endorsement;
-  const createdAt = str(raw.createdAt, [...path, "createdAt"]);
-  if (!createdAt.ok) return createdAt;
-  const supersededAt = nullableStr(raw.supersededAt, [...path, "supersededAt"]);
-  if (!supersededAt.ok) return supersededAt;
-  return ok({
-    userId: userId.value,
-    generation: generation.value,
-    identityPublicKey: identityPublicKey.value,
-    encryptionPublicKey: encryptionPublicKey.value,
-    endorsement: endorsement.value,
-    createdAt: createdAt.value,
-    supersededAt: supersededAt.value,
-  });
-}
+const RegisteredKeysSchema = z.strictObject({
+  generation: WireInt.check(z.gte(1)),
+  deviceId: WireId,
+});
+
+export type DirectoryKeyRow = z.output<typeof DirectoryKeyRowSchema>;
 
 export function decodeDirectoryKeyRows(
   raw: unknown,
   path: Path = [],
 ): ValidationResult<DirectoryKeyRow[], WireIssue> {
-  return arrayOf(raw, path, decodeDirectoryKeyRow);
+  return decodeWire(DirectoryKeyRowListSchema, raw, path);
 }
 
 export function decodeRegisteredKeys(
   raw: unknown,
   path: Path = [],
-): ValidationResult<{ generation: number; deviceId: string }, WireIssue> {
-  if (!isRecord(raw)) return fail(path);
-  const keys = exactKeys(raw, ["generation", "deviceId"], path);
-  if (!keys.ok) return keys;
-  const generation = int(raw.generation, [...path, "generation"]);
-  if (!generation.ok) return generation;
-  if (generation.value < 1) return fail([...path, "generation"]);
-  const deviceId = id(raw.deviceId, [...path, "deviceId"]);
-  if (!deviceId.ok) return deviceId;
-  return ok({ generation: generation.value, deviceId: deviceId.value });
+): ValidationResult<z.output<typeof RegisteredKeysSchema>, WireIssue> {
+  return decodeWire(RegisteredKeysSchema, raw, path);
 }

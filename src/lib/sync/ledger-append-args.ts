@@ -1,7 +1,7 @@
+import { z } from "zod/mini";
 import { toPgBytea } from "@/lib/e2ee/bytes";
 import type { ValidationResult } from "@/lib/expense-money";
-import { fail, ok, type Path } from "@/lib/wire";
-import { exactKeys, id, int, isRecord, nullableInt } from "@/lib/ledger/decode-expense";
+import { decodeWire, type Path, WireId, WireInt } from "@/lib/wire";
 import type { SealedExpenseVersion, SettlementEnvelope, SettlementVoidEnvelope } from "@/lib/ledger/facts/envelope";
 import type { Database } from "@/types/database";
 import type { WireIssue } from "@/types/ledger";
@@ -65,58 +65,45 @@ export function settlementVoidArgs(sealed: SettlementVoidEnvelope): Args<"append
   };
 }
 
-export type ExpenseAppendAck = { expenseId: string; versionNo: number; ledgerVersion: number; eventId: number | null };
-export type SettlementAppendAck = { settlementId: string; ledgerVersion: number; eventId: number | null };
-export type SettlementVoidAck = { ledgerVersion: number; eventId: number | null };
+const ExpenseAppendAckSchema = z.strictObject({
+  expenseId: WireId,
+  versionNo: WireInt,
+  ledgerVersion: WireInt,
+  eventId: z.nullable(WireInt),
+});
 
-const EXPENSE_ACK_KEYS = ["expenseId", "versionNo", "ledgerVersion", "eventId"] as const;
-const SETTLEMENT_ACK_KEYS = ["settlementId", "ledgerVersion", "eventId"] as const;
-const SETTLEMENT_VOID_ACK_KEYS = ["ledgerVersion", "eventId"] as const;
+const SettlementAppendAckSchema = z.strictObject({
+  settlementId: WireId,
+  ledgerVersion: WireInt,
+  eventId: z.nullable(WireInt),
+});
+
+const SettlementVoidAckSchema = z.strictObject({
+  ledgerVersion: WireInt,
+  eventId: z.nullable(WireInt),
+});
+
+export type ExpenseAppendAck = z.output<typeof ExpenseAppendAckSchema>;
+export type SettlementAppendAck = z.output<typeof SettlementAppendAckSchema>;
+export type SettlementVoidAck = z.output<typeof SettlementVoidAckSchema>;
 
 export function decodeExpenseAppendAck(
   raw: unknown,
   path: Path = [],
 ): ValidationResult<ExpenseAppendAck, WireIssue> {
-  if (!isRecord(raw)) return fail(path);
-  const keys = exactKeys(raw, EXPENSE_ACK_KEYS, path);
-  if (!keys.ok) return keys;
-  const expenseId = id(raw.expenseId, [...path, "expenseId"]);
-  if (!expenseId.ok) return expenseId;
-  const versionNo = int(raw.versionNo, [...path, "versionNo"]);
-  if (!versionNo.ok) return versionNo;
-  const ack = decodeSeqAndEvent(raw, path);
-  if (!ack.ok) return ack;
-  return ok({ expenseId: expenseId.value, versionNo: versionNo.value, ...ack.value });
+  return decodeWire(ExpenseAppendAckSchema, raw, path);
 }
 
 export function decodeSettlementAppendAck(
   raw: unknown,
   path: Path = [],
 ): ValidationResult<SettlementAppendAck, WireIssue> {
-  if (!isRecord(raw)) return fail(path);
-  const keys = exactKeys(raw, SETTLEMENT_ACK_KEYS, path);
-  if (!keys.ok) return keys;
-  const settlementId = id(raw.settlementId, [...path, "settlementId"]);
-  if (!settlementId.ok) return settlementId;
-  const ack = decodeSeqAndEvent(raw, path);
-  if (!ack.ok) return ack;
-  return ok({ settlementId: settlementId.value, ...ack.value });
+  return decodeWire(SettlementAppendAckSchema, raw, path);
 }
 
 export function decodeSettlementVoidAck(
   raw: unknown,
   path: Path = [],
 ): ValidationResult<SettlementVoidAck, WireIssue> {
-  if (!isRecord(raw)) return fail(path);
-  const keys = exactKeys(raw, SETTLEMENT_VOID_ACK_KEYS, path);
-  if (!keys.ok) return keys;
-  return decodeSeqAndEvent(raw, path);
-}
-
-function decodeSeqAndEvent(raw: Record<string, unknown>, path: Path): ValidationResult<SettlementVoidAck, WireIssue> {
-  const ledgerVersion = int(raw.ledgerVersion, [...path, "ledgerVersion"]);
-  if (!ledgerVersion.ok) return ledgerVersion;
-  const eventId = nullableInt(raw.eventId, [...path, "eventId"]);
-  if (!eventId.ok) return eventId;
-  return ok({ ledgerVersion: ledgerVersion.value, eventId: eventId.value });
+  return decodeWire(SettlementVoidAckSchema, raw, path);
 }

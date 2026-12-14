@@ -1,5 +1,5 @@
 import "fake-indexeddb/auto";
-import { beforeEach, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fromPgBytea, toPgBytea, utf8 } from "@/lib/e2ee/bytes";
 import { generateEncryptionKeyPair, hpkeSeal } from "@/lib/e2ee/hpke";
 import { generateIdentityKeyPair } from "@/lib/e2ee/identity";
@@ -13,6 +13,7 @@ import {
 import type * as KeystoreModule from "@/lib/e2ee/keystore";
 import { accountBundleBytes, DEVICE_APPROVAL_INFO, deviceApprovalAad } from "@/lib/e2ee/labels";
 import { useKeyStore } from "@/stores/key-store";
+import { wireMutations } from "@/test/wire-mutations";
 import { advanceAuthGeneration, getAuthGeneration, rpc, rpcVoid } from "./client";
 import type * as ClientModule from "./client";
 import {
@@ -349,4 +350,111 @@ it("drops an expired staged request during an inbox refresh", async () => {
   await refreshDeviceApprovalInbox();
 
   await expect(loadPendingDeviceApproval(ME)).resolves.toBeNull();
+});
+
+const CREATED = "2026-11-02T12:00:00.000Z";
+const FUTURE = "2099-01-01T00:00:00.000Z";
+const REQUEST = {
+  id: ID,
+  deviceLabel: "Chrome",
+  createdAt: CREATED,
+  expiresAt: FUTURE,
+  commitment: nonce,
+  approverNonce: null,
+  ephemeralPublicKey: null,
+  requesterNonce: null,
+};
+const DEVICE = { id: ID, label: "Chrome", createdAt: CREATED, lastSeenAt: null, revokedAt: null, current: true };
+
+async function requestAccepted(row: Record<string, unknown>): Promise<boolean> {
+  wire.list_device_approval_requests = [row];
+  return listDeviceApprovalRequests().then(() => true, () => false);
+}
+
+async function deviceAccepted(row: Record<string, unknown>): Promise<boolean> {
+  wire.list_my_devices = [row];
+  return listAccountDevices().then(() => true, () => false);
+}
+
+it("accepts only the request mutations the old decoder accepted", async () => {
+  const accepted: string[] = [];
+  for (const { label, value } of wireMutations(REQUEST)) {
+    if (await requestAccepted(value)) accepted.push(label);
+  }
+  expect(accepted).toEqual([
+    "id=x", "id=bytea", "id=badBytea",
+    "deviceLabel=empty", "deviceLabel=x", "deviceLabel=bytea", "deviceLabel=badBytea",
+    "approverNonce=null", "ephemeralPublicKey=null", "requesterNonce=null",
+  ]);
+});
+
+it("accepts only the device mutations the old decoder accepted", async () => {
+  const accepted: string[] = [];
+  for (const { label, value } of wireMutations(DEVICE)) {
+    if (await deviceAccepted(value)) accepted.push(label);
+  }
+  expect(accepted).toEqual([
+    "id=x", "id=bytea", "id=badBytea",
+    "label=empty", "label=x", "label=bytea", "label=badBytea",
+    "lastSeenAt=null", "revokedAt=null", "current=true",
+  ]);
+});
+
+describe("rejects invalid approval field combinations before recovery", () => {
+  it.each([
+    ["an ephemeral key without a requester nonce", { ephemeralPublicKey: nonce, approverNonce: nonce }],
+    ["a requester nonce without an ephemeral key", { requesterNonce: nonce, approverNonce: nonce }],
+    ["an ephemeral pair without an approver nonce", { ephemeralPublicKey: nonce, requesterNonce: nonce }],
+    ["a 31-byte commitment", { commitment: toPgBytea(new Uint8Array(31)) }],
+    ["a 33-byte commitment", { commitment: toPgBytea(new Uint8Array(33)) }],
+    ["a 31-byte approver nonce", { approverNonce: toPgBytea(new Uint8Array(31)) }],
+    ["a 33-byte requester nonce", { ephemeralPublicKey: nonce, approverNonce: nonce, requesterNonce: toPgBytea(new Uint8Array(33)) }],
+    ["a 33-byte ephemeral public key", { ephemeralPublicKey: toPgBytea(new Uint8Array(33)), approverNonce: nonce, requesterNonce: nonce }],
+  ])("rejects a request with %s", async (_label, patch) => {
+    expect(await requestAccepted({ ...REQUEST, ...patch })).toBe(false);
+  });
+
+  it("accepts a request with the approver nonce and the full ephemeral pair", async () => {
+    expect(await requestAccepted({ ...REQUEST, approverNonce: nonce, ephemeralPublicKey: nonce, requesterNonce: nonce })).toBe(true);
+  });
+
+  it("requires a lastSeenAt key and reports a null value as the creation time", async () => {
+    expect(await deviceAccepted({ id: ID, label: "Chrome", createdAt: CREATED, revokedAt: null, current: true })).toBe(false);
+    wire.list_my_devices = [DEVICE];
+    await expect(listAccountDevices()).resolves.toEqual([
+      { id: ID, label: "Chrome", createdAt: CREATED, lastSeenAt: CREATED, revokedAt: null, current: true },
+    ]);
+  });
+
+  it.each([
+    ["an unparseable expiry", { requestId: ID, expiresAt: "soon" }],
+    ["a numeric expiry", { requestId: ID, expiresAt: Date.parse(FUTURE) }],
+    ["a missing expiry", { requestId: ID }],
+    ["an empty request id", { requestId: "", expiresAt: FUTURE }],
+    ["a numeric request id", { requestId: 7, expiresAt: FUTURE }],
+    ["a missing request id", { expiresAt: FUTURE }],
+    ["an extra field", { requestId: ID, expiresAt: FUTURE, extra: 1 }],
+    ["a null response", null],
+  ])("rejects a start response with %s", async (_label, response) => {
+    wire.create_device_approval_request = response;
+    await expect(startDeviceApproval()).rejects.toMatchObject({ code: "invalid_wire" });
+  });
+
+  it.each([
+    ["a 31-byte approver nonce", { status: "awaiting_reveal", approverNonce: toPgBytea(new Uint8Array(31)) }],
+    ["an unknown status", { status: "awaiting_bundle_later", approverNonce: nonce }],
+  ])("rejects an approval status with %s", async (_label, status) => {
+    await startDeviceApproval();
+    wire.get_device_approval = status;
+    await expect(advanceDeviceApproval(ID)).rejects.toMatchObject({ code: "invalid_wire" });
+  });
+
+  it("rejects a consume response that is not a terminal status", async () => {
+    await startDeviceApproval();
+    await advanceDeviceApproval(ID);
+    wire.get_device_approval = { status: "approved", approverNonce: nonce };
+    wire.consume_device_approval = { status: "awaiting_reveal", sealedBundle: null };
+    await expect(advanceDeviceApproval(ID)).rejects.toMatchObject({ code: "invalid_wire" });
+    expect(restoreAccountBundle).not.toHaveBeenCalled();
+  });
 });
