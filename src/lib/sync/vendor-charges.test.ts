@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { E2eeError } from "@/lib/e2ee/errors";
 import type { UnlockedAccount } from "@/lib/e2ee/keystore";
+import type * as VendorChargeModule from "@/lib/e2ee/vendor-charge";
 import { openVendorCharge } from "@/lib/e2ee/vendor-charge";
 import type { ChargeWire } from "@/lib/ledger/decode-vendor-charge";
 import { useKeyStore } from "@/stores/key-store";
@@ -10,7 +11,10 @@ import { loadReceivedTodayCents, openChargeWire, vendorAccount, vendorDayWindow 
 
 vi.mock("./client", () => ({ rpc: vi.fn() }));
 vi.mock("./keys", () => ({ ensureSessionAccountKeys: vi.fn(), sessionUserId: vi.fn() }));
-vi.mock("@/lib/e2ee/vendor-charge", () => ({ openVendorCharge: vi.fn() }));
+vi.mock("@/lib/e2ee/vendor-charge", async (importOriginal) => ({
+  ...(await importOriginal<typeof VendorChargeModule>()),
+  openVendorCharge: vi.fn(),
+}));
 
 const ACCOUNT = { userId: "user-1" } as UnlockedAccount;
 const NOON_SAO_PAULO = new Date("2026-09-01T15:00:00.000Z");
