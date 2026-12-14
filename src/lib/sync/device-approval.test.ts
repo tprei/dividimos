@@ -409,6 +409,7 @@ describe("rejects invalid approval field combinations before recovery", () => {
     ["a 33-byte commitment", { commitment: toPgBytea(new Uint8Array(33)) }],
     ["a 31-byte approver nonce", { approverNonce: toPgBytea(new Uint8Array(31)) }],
     ["a 33-byte requester nonce", { ephemeralPublicKey: nonce, approverNonce: nonce, requesterNonce: toPgBytea(new Uint8Array(33)) }],
+    ["a 33-byte ephemeral public key", { ephemeralPublicKey: toPgBytea(new Uint8Array(33)), approverNonce: nonce, requesterNonce: nonce }],
   ])("rejects a request with %s", async (_label, patch) => {
     expect(await requestAccepted({ ...REQUEST, ...patch })).toBe(false);
   });
