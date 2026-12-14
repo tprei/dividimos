@@ -1,14 +1,6 @@
-export type AppleCredentialResponse =
-  | { ok: true }
-  | { ok: false; code: "unauthenticated" }
-  | { ok: false; code: "invalid_argument" }
-  | { ok: false; code: "apple_code_rejected" }
-  | { ok: false; code: "apple_identity_mismatch" }
-  | { ok: false; code: "account_deleted" }
-  | { ok: false; code: "apple_rate_limited" }
-  | { ok: false; code: "apple_unavailable" };
+import { z } from "zod/mini";
 
-const FAILURE_CODES: readonly (Exclude<AppleCredentialResponse, { ok: true }>["code"])[] = [
+const FailureCode = z.enum([
   "unauthenticated",
   "invalid_argument",
   "apple_code_rejected",
@@ -16,20 +8,16 @@ const FAILURE_CODES: readonly (Exclude<AppleCredentialResponse, { ok: true }>["c
   "account_deleted",
   "apple_rate_limited",
   "apple_unavailable",
-];
+]);
 
-function isFailureCode(
-  value: unknown,
-): value is Exclude<AppleCredentialResponse, { ok: true }>["code"] {
-  return typeof value === "string" && (FAILURE_CODES as readonly string[]).includes(value);
-}
+const AppleCredentialResponseSchema = z.discriminatedUnion("ok", [
+  z.object({ ok: z.literal(true) }),
+  z.object({ ok: z.literal(false), code: FailureCode }),
+]);
+
+export type AppleCredentialResponse = z.output<typeof AppleCredentialResponseSchema>;
 
 export function decodeAppleCredentialResponse(raw: unknown): AppleCredentialResponse | null {
-  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return null;
-  const record = raw as Record<string, unknown>;
-  if (record.ok === true) return { ok: true };
-  if (record.ok === false && isFailureCode(record.code)) {
-    return { ok: false, code: record.code };
-  }
-  return null;
+  const parsed = AppleCredentialResponseSchema.safeParse(raw);
+  return parsed.success ? parsed.data : null;
 }

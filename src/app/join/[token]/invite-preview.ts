@@ -1,5 +1,6 @@
 import type { GroupProfileWire } from "@/lib/e2ee/group-profile";
 import { decodeInviteProfileWire } from "@/lib/ledger/decode-group-profile";
+import { JsonObject } from "@/lib/wire";
 
 export interface InvitePreview {
   memberCount: number | null;
@@ -14,8 +15,9 @@ export interface InvitePreview {
 export const INVALID_INVITE_MESSAGE = "Este convite não é mais válido.";
 
 export function parseInvitePreview(raw: unknown): InvitePreview | null {
-  if (typeof raw !== "object" || raw === null) return null;
-  const record = raw as Record<string, unknown>;
+  const parsed = JsonObject.safeParse(raw);
+  if (!parsed.success) return null;
+  const record = parsed.data;
   const memberCount = typeof record.memberCount === "number" ? record.memberCount : null;
   const creatorName = typeof record.creatorName === "string" ? record.creatorName : null;
   const groupId = typeof record.groupId === "string" ? record.groupId : null;

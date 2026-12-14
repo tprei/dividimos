@@ -7,12 +7,16 @@ import {
   parseVoiceExpense,
   type MemberContext,
 } from "@/lib/voice-expense-parser";
+import { z } from "zod/mini";
+import { WireString } from "@/lib/wire";
 
 export const runtime = "nodejs";
 export const maxDuration = 10;
 
 /** Max text length to send to Gemini (roughly 500 words). */
 const MAX_TEXT_LENGTH = 2000;
+
+const MemberContextSchema = z.object({ handle: WireString, name: WireString });
 
 export async function POST(request: Request) {
   const supabase = await createClient();
@@ -95,18 +99,14 @@ export async function POST(request: Request) {
       );
     }
     for (const m of members) {
-      if (
-        typeof m !== "object" ||
-        m === null ||
-        typeof m.handle !== "string" ||
-        typeof m.name !== "string"
-      ) {
+      const member = MemberContextSchema.safeParse(m);
+      if (!member.success) {
         return NextResponse.json(
           { error: "Cada membro deve ter 'handle' e 'name'" },
           { status: 400 },
         );
       }
-      if (m.handle.length > 50 || m.name.length > 100) {
+      if (member.data.handle.length > 50 || member.data.name.length > 100) {
         return NextResponse.json(
           { error: "Campos de membro excedem o tamanho permitido" },
           { status: 400 },

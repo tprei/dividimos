@@ -1,6 +1,9 @@
 import "server-only";
 import { formatReportNotification, type BoundReportNotification } from "@/lib/reports";
 import { LedgerError } from "@/lib/sync/errors";
+import { z } from "zod/mini";
+
+const TelegramSendResultSchema = z.object({ ok: z.literal(true) });
 
 export function sendBoundReportToTelegram(report: BoundReportNotification): Promise<void> {
   return sendNotification(report.report_id, formatReportNotification(report));
@@ -32,8 +35,7 @@ async function sendNotification(reportId: string, text: string): Promise<void> {
       });
       throw new LedgerError("report_delivery_failed");
     }
-    if (typeof payload !== "object" || payload === null ||
-        !("ok" in payload) || payload.ok !== true) {
+    if (!TelegramSendResultSchema.safeParse(payload).success) {
       console.error("[reports] delivery failed", { reportId, kind: "not_ok" });
       throw new LedgerError("report_delivery_failed");
     }

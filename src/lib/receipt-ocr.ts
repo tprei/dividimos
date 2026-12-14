@@ -9,9 +9,18 @@ import {
   unitPriceCentsForLineTotal,
 } from "@/lib/expense-quantity";
 import { ITEM_ICON_HINTS, isItemIcon, type ItemIcon } from "@/lib/item-icons";
+import { z } from "zod/mini";
 
 /** Timeout for the Gemini API call in milliseconds. */
 const GEMINI_TIMEOUT_MS = 10_000;
+
+const ReceiptItemFields = z.object({
+  description: z.optional(z.unknown()),
+  icon: z.optional(z.unknown()),
+  quantity: z.optional(z.unknown()),
+  totalCents: z.optional(z.unknown()),
+  unitPriceCents: z.optional(z.unknown()),
+});
 
 /**
  * A single line item parsed from a receipt.
@@ -176,8 +185,9 @@ export async function parseReceiptImage(
   const rawItems = Array.isArray(parsed.items) ? parsed.items : [];
   const items: ReceiptItem[] = [];
   for (const raw of rawItems) {
-    if (typeof raw !== "object" || raw === null) continue;
-    const r = raw as Record<string, unknown>;
+    const row = ReceiptItemFields.safeParse(raw);
+    if (!row.success) continue;
+    const r = row.data;
     const description = typeof r.description === "string" ? r.description.trim() : "";
     const icon = isItemIcon(r.icon) ? r.icon : undefined;
     const quantity = parseExpenseQuantity(r.quantity);

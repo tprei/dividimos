@@ -6,6 +6,19 @@ import { openServerSecret, ServerSecretError } from "@/lib/crypto";
 import { readAppleServerConfig, revokeAppleAuthorization } from "@/lib/apple-sign-in";
 import type { AccountDeletionResponse } from "@/lib/account-deletion";
 import type { Database } from "@/types/database";
+import { z } from "zod/mini";
+import { WireString } from "@/lib/wire";
+
+const DeleteAccountBodySchema = z.strictObject({
+  confirmation: z.literal("EXCLUIR"),
+  expectedUserId: WireString,
+});
+const StoredAppleCredentialSchema = z.nullable(
+  z.object({
+    refreshTokenEncrypted: z.optional(z.unknown()),
+    appleSubject: z.optional(z.unknown()),
+  }),
+);
 
 function jsonError(
   body: AccountDeletionResponse,
@@ -37,16 +50,14 @@ async function revokeAppleCredentialForDeletion(
     console.error("[account/delete] apple credential read failed:", error.message);
     return false;
   }
-  if (data === null || typeof data !== "object" || Array.isArray(data)) {
-    if (data !== null) {
-      console.error("[account/delete] apple credential payload malformed");
-      return false;
-    }
-    return true;
+  const stored = StoredAppleCredentialSchema.safeParse(data);
+  if (!stored.success) {
+    console.error("[account/delete] apple credential payload malformed");
+    return false;
   }
-  const stored = data as Record<string, unknown>;
-  const encrypted = stored.refreshTokenEncrypted;
-  const appleSubject = stored.appleSubject;
+  if (stored.data === null) return true;
+  const encrypted = stored.data.refreshTokenEncrypted;
+  const appleSubject = stored.data.appleSubject;
   if (
     typeof encrypted !== "string" ||
     encrypted === "" ||
@@ -165,13 +176,11 @@ export async function POST(request: Request): Promise<NextResponse<AccountDeleti
   } catch {
     return jsonError({ ok: false, code: "invalid_argument" }, 400);
   }
-  if (body === null || typeof body !== "object" || Array.isArray(body)) {
+  const parsedBody = DeleteAccountBodySchema.safeParse(body);
+  if (!parsedBody.success) {
     return jsonError({ ok: false, code: "invalid_argument" }, 400);
   }
-  const { confirmation, expectedUserId } = body as Record<string, unknown>;
-  if (Object.keys(body).length !== 2 || confirmation !== "EXCLUIR" || typeof expectedUserId !== "string") {
-    return jsonError({ ok: false, code: "invalid_argument" }, 400);
-  }
+  const { expectedUserId } = parsedBody.data;
   if (expectedUserId !== subject) {
     return jsonError({ ok: false, code: "unauthenticated" }, 401);
   }

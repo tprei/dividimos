@@ -1,6 +1,8 @@
 import "server-only";
 import { createCipheriv, createDecipheriv, createHash, hkdfSync, randomBytes } from "crypto";
 import { encodeFields, fromBase64Url, toBase64Url, utf8 } from "@/lib/e2ee/bytes";
+import { z } from "zod/mini";
+import { JsonObject, WireString } from "@/lib/wire";
 
 const ALGORITHM = "aes-256-gcm";
 const IV_LENGTH = 12;
@@ -28,6 +30,8 @@ export class ServerSecretError extends Error {
 
 const KID_PATTERN = /^[a-z0-9_-]{1,16}$/;
 const ROOT_KEY_PATTERN = /^[0-9a-f]{64}$/;
+const KeysetShape = z.strictObject({ active: z.unknown(), keys: z.unknown() });
+const ActiveKeyId = WireString.check(z.regex(KID_PATTERN));
 const APPLE_WIRE_CAP = 2048;
 const PUSH_WIRE_CAP = 16384;
 
@@ -49,29 +53,33 @@ function parseKeyset(raw: string): ServerSecretKeyset {
   } catch {
     throw unavailable("SERVER_SECRET_KEYS is not valid JSON");
   }
-  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-    throw unavailable("SERVER_SECRET_KEYS is not a JSON object");
+  const shape = KeysetShape.safeParse(parsed);
+  if (!shape.success) {
+    const [issue] = shape.error.issues;
+    throw unavailable(
+      issue.code === "invalid_type" && issue.path.length === 0
+        ? "SERVER_SECRET_KEYS is not a JSON object"
+        : "SERVER_SECRET_KEYS must have exactly active and keys",
+    );
   }
-  const config = parsed as Record<string, unknown>;
-  const { active, keys } = config;
-  if (!("active" in config) || !("keys" in config) || Object.keys(config).length !== 2) {
-    throw unavailable("SERVER_SECRET_KEYS must have exactly active and keys");
-  }
-  if (typeof active !== "string" || !KID_PATTERN.test(active)) {
+  const { active, keys } = shape.data;
+  const activeKeyId = ActiveKeyId.safeParse(active);
+  if (!activeKeyId.success) {
     throw unavailable("SERVER_SECRET_KEYS active is not a valid key id");
   }
-  if (typeof keys !== "object" || keys === null || Array.isArray(keys)) {
+  const keyEntries = JsonObject.safeParse(keys);
+  if (!keyEntries.success) {
     throw unavailable("SERVER_SECRET_KEYS keys is not a JSON object");
   }
   const keyset: Record<string, Uint8Array> = {};
-  for (const [kid, hex] of Object.entries(keys)) {
+  for (const [kid, hex] of Object.entries(keyEntries.data)) {
     if (!KID_PATTERN.test(kid) || typeof hex !== "string" || !ROOT_KEY_PATTERN.test(hex)) {
       throw unavailable(`SERVER_SECRET_KEYS entry ${kid} is invalid`);
     }
     keyset[kid] = Buffer.from(hex, "hex");
   }
-  if (!(active in keyset)) throw unavailable("SERVER_SECRET_KEYS active has no key entry");
-  return { active, keys: keyset };
+  if (!(activeKeyId.data in keyset)) throw unavailable("SERVER_SECRET_KEYS active has no key entry");
+  return { active: activeKeyId.data, keys: keyset };
 }
 
 function loadKeyset(): ServerSecretKeyset {

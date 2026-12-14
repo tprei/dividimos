@@ -6,6 +6,8 @@ import {
   SignJWT,
   type JWTPayload,
 } from "jose";
+import { z } from "zod/mini";
+import { JsonObject, WireId, WireString } from "@/lib/wire";
 
 export const APPLE_CLIENT_ID = "ai.dividimos.app";
 const APPLE_ISSUER = "https://appleid.apple.com";
@@ -97,22 +99,17 @@ export interface AppleExchangeResult {
   refreshToken: string;
 }
 
+const AppleErrorBodySchema = z.object({ error: WireString });
+const AppleTokenResponseSchema = z.object({ id_token: WireId, refresh_token: WireId });
+
 async function appleErrorBody(response: Response): Promise<string | null> {
   try {
-    const parsed: unknown = await response.json();
-    if (parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)) {
-      const error = (parsed as Record<string, unknown>).error;
-      if (typeof error === "string") return error;
-    }
+    const body = AppleErrorBodySchema.safeParse(await response.json());
+    if (body.success) return body.data.error;
   } catch {
     // Apple error bodies are diagnostics only; a missing one is not fatal.
   }
   return null;
-}
-
-interface AppleTokenResponse {
-  id_token: unknown;
-  refresh_token: unknown;
 }
 
 /**
@@ -167,22 +164,23 @@ export async function exchangeAppleAuthorizationCode(
     );
   }
 
-  let tokenBody: AppleTokenResponse;
+  let tokenBody: unknown;
   try {
-    const parsed: unknown = await response.json();
-    if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
-      throw new TypeError("not an object");
-    }
-    tokenBody = parsed as AppleTokenResponse;
+    tokenBody = await response.json();
   } catch (thrown) {
     throw new AppleSignInError("unexpected_response", "Apple token response is not an object", {
       cause: thrown,
     });
   }
-  const { id_token: idToken, refresh_token: refreshToken } = tokenBody;
-  if (typeof idToken !== "string" || idToken === "" || typeof refreshToken !== "string" || refreshToken === "") {
+  if (!JsonObject.safeParse(tokenBody).success) {
+    throw new AppleSignInError("unexpected_response", "Apple token response is not an object");
+  }
+  const tokens = AppleTokenResponseSchema.safeParse(tokenBody);
+  if (!tokens.success) {
     throw new AppleSignInError("unexpected_response", "Apple token response lacks usable tokens");
   }
+  const idToken = tokens.data.id_token;
+  const refreshToken = tokens.data.refresh_token;
 
   let claims: JWTPayload;
   try {

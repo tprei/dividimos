@@ -11,11 +11,20 @@ import {
   revokeAppleAuthorization,
 } from "@/lib/apple-sign-in";
 import type { AppleCredentialResponse } from "@/lib/apple-credential";
+import { z } from "zod/mini";
+import { WireString } from "@/lib/wire";
 
 // Apple authorization codes are short URL-safe strings; the ceiling only
 // exists so abuse never reaches Apple or the database.
 const AUTHORIZATION_CODE_MAX_LENGTH = 1024;
 const AUTHORIZATION_CODE_PATTERN = /^[A-Za-z0-9._~-]+$/;
+const AppleCredentialBodySchema = z.strictObject({
+  authorizationCode: WireString.check(
+    z.minLength(1),
+    z.maxLength(AUTHORIZATION_CODE_MAX_LENGTH),
+    z.regex(AUTHORIZATION_CODE_PATTERN),
+  ),
+});
 
 function jsonResponse(
   body: AppleCredentialResponse,
@@ -54,22 +63,11 @@ export async function POST(request: Request): Promise<NextResponse<AppleCredenti
   } catch {
     return jsonResponse({ ok: false, code: "invalid_argument" }, 400);
   }
-  if (body === null || typeof body !== "object" || Array.isArray(body)) {
+  const parsedBody = AppleCredentialBodySchema.safeParse(body);
+  if (!parsedBody.success) {
     return jsonResponse({ ok: false, code: "invalid_argument" }, 400);
   }
-  const record = body as Record<string, unknown>;
-  if (Object.keys(record).length !== 1) {
-    return jsonResponse({ ok: false, code: "invalid_argument" }, 400);
-  }
-  const authorizationCode = record.authorizationCode;
-  if (
-    typeof authorizationCode !== "string" ||
-    authorizationCode === "" ||
-    authorizationCode.length > AUTHORIZATION_CODE_MAX_LENGTH ||
-    !AUTHORIZATION_CODE_PATTERN.test(authorizationCode)
-  ) {
-    return jsonResponse({ ok: false, code: "invalid_argument" }, 400);
-  }
+  const { authorizationCode } = parsedBody.data;
 
   try {
     await enforceRateLimit("apple.credential", subject);
