@@ -2,7 +2,7 @@
 
 import { useCallback, useRef, useState } from "react";
 import { Undo2 } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { PillButton } from "@/components/ui/pill-button";
 
 interface AmountQuickAddCentsProps {
   increments?: number[];
@@ -94,33 +94,26 @@ export function AmountQuickAdd(props: AmountQuickAddProps) {
   }, [props, isCentsMode]);
 
   return (
-    <div className="flex flex-wrap items-center gap-1.5">
+    <div className="flex flex-wrap items-center gap-x-1">
       {increments.map((inc) => (
-        <Button
+        <PillButton
           key={inc}
-          type="button"
-          variant="secondary"
-          size="sm"
-          className="h-8 rounded-[0.5rem] px-2.5 text-xs font-semibold tabular-nums"
           onClick={() => handleAdd(inc)}
           disabled={disabled}
           aria-label={`Adicionar R$${inc}`}
         >
           +R${inc}
-        </Button>
+        </PillButton>
       ))}
       {canUndo && (
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="h-8 rounded-[0.5rem] px-2 text-xs text-muted-foreground"
+        <PillButton
+          tone="ghost"
           onClick={handleUndo}
           disabled={disabled}
           aria-label="Desfazer"
         >
-          <Undo2 className="h-3.5 w-3.5" />
-        </Button>
+          <Undo2 />
+        </PillButton>
       )}
     </div>
   );

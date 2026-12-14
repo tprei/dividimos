@@ -249,7 +249,7 @@ Experimental probes skip themselves unless `AMBIENT_EXPERIMENTAL=1`; in CI tick 
 
 Instead of wandering, the model works through a fixed list of PT-BR missions (`e2e/explorer/missions.ts`), each with a start path, a step budget and a goal that carries a run-unique token (for example `Pizza K7Q`). The order is shuffled per run from a seed printed in the report (`EXPLORER_SEED` reproduces it), with the edit mission always after the create mission, and a final free-roam mission sends the model to screens no other mission reached this run. When a mission ends — by `done`, by its step budget, or by the loop guard (`e2e/explorer/loop-guard.ts` flags repeated identical actions and frozen snapshots) — the harness runs the mission's own Playwright verifier against the app state, with a reload where persistence matters. A mission counts as `verified` only when the verifier observes the outcome; `done` alone never counts. Every run writes `explorer-report.md` to the test output directory: per-mission outcomes, verifier details, pages visited, the model's action log, findings with reproduction steps, layout findings, invariant violations, steps, tokens and cost. The report lands in the step summary and the artifact on every run, and says so itself when most missions got stuck in loops.
 
-`e2e/layout-checks.ts` holds the deterministic layout rules (no model involved): layout-shift accumulation over the web-vitals 0.1 line, horizontal overflow, interactive elements clipped by the viewport or an `overflow: hidden` ancestor, overlapping interactive boxes, touch targets under 44 px, and editable text under 16 px. The explorer runs the non-resizing checks after every mutating action and sweeps every visited route in fresh contexts at 320×640, landscape and a keyboard-shrunk height after the missions. Findings are deduplicated by (rule, route, element), grouped by rule in the report, and count toward the `explorer` issue, which one weekly issue gets updated in place (comment with new/gone counts, body replaced) instead of reopened every run.
+`e2e/layout-checks.ts` holds the deterministic layout rules (no model involved): layout-shift accumulation over the web-vitals 0.1 line, horizontal overflow, interactive elements clipped by the viewport or an `overflow: hidden` ancestor, overlapping interactive boxes, touch targets under 44 px, and editable text under 16 px. The explorer runs the non-resizing checks after every mutating action during its missions. The layout matrix (`e2e/layout-matrix/`) runs them on fixed screens instead of whatever the model visited: every screen at eight data shapes (typical, long names, big group, max amounts, one centavo, many expenses, new user, empty group) at the default 390×844 viewport, and typical data at six other viewport and display settings (320×640, landscape, tablet, desktop, dark mode, 150% text) plus long names at 320×640. Its findings are deduplicated by (rule, route, element) across shapes and settings, run before the explorer, and join the explorer report. Run it with `LAYOUT_MATRIX=1 npx playwright test --project=layout-matrix`; it is not a PR gate until the 44 px and 16 px findings are fixed. Findings are grouped by rule in the report and count toward the `explorer` issue, which one weekly issue gets updated in place (comment with new/gone counts, body replaced) instead of reopened every run.
 
 The Playwright project exists only when `EXPLORER=1`, so plain `playwright test` never calls a model:
 
@@ -511,6 +511,20 @@ Tests end-to-end push notification delivery via Firebase Cloud Messaging (FCM) o
   - FCM device token is registered and persisted in the database for User A.
   - Notification arrives reliably over the air on physical hardware while app is backgrounded.
   - Notification tap deep-links to the referenced resource.
+
+## Feature Map
+
+`e2e/feature-map.ts` lists what users can do in Dividimos, how they get there, and which tests prove it works. Agents verifying or exploring the app read it instead of guessing routes and labels.
+
+- `features`: each entry has an `id` (`area.slug`), a PT-BR `name`, an `area`, `reach` and `proofs`.
+- `reach`: the pages where the feature happens, written as `src/app` paths with `(group)` segments dropped and `[params]` kept. Each page lists the visible labels a user taps or fills, in order, starting from the bottom navigation or the screen that links there. Placeholders like `<pessoa>` stand for labels that depend on data; an empty list means only the URL leads there.
+- `proofs`: `{ kind, file, title }` naming a unit or integration test under `src/`, a synthetic spec in `e2e/synthetic/`, an ambient probe in `ambient/`, or a credentialed acceptance scenario in this file (`file: "TESTING.md"`, the heading text without `#`). For tests, `title` is the exact `test`, `it` or `describe` title.
+- `notFeatures`: pages users never act on (redirects, static legal text, the maintenance notice), each with its reason.
+
+`e2e/feature-map.test.ts` runs with the unit tests. It fails when a `page.tsx` is neither reached by a feature nor listed in `notFeatures`, when a mapped route has no page, when a route is both, when a feature has no reach or repeats an id, and when a proof names a missing file or title. A feature without proofs shows up as a `todo` named `no proof: <id>`.
+
+A new user-facing feature gets its entry, with at least one proof, in the same PR. Renaming or deleting a cited test means updating the proof.
+
 ## CI
 
 The three push-time test layers run in GitHub Actions on push to `main` and on pull requests; the ambient canaries run on their own schedule:

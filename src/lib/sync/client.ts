@@ -2,12 +2,16 @@ import { createBrowserClient } from "@supabase/ssr";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/types/database";
 import type { ValidationResult } from "@/lib/expense-money";
+import { requiredEnv } from "@/lib/env";
 import type { WireIssue } from "@/types/ledger";
 import { LedgerError, codeFromMessage } from "./errors";
+import { networkFailure, pageLeavesSoFar } from "./request-lifecycle";
 
 type Functions = Database["public"]["Functions"];
 
 const LEDGER_SYNC_TIMEOUT_MS = 15_000;
+// bootstrap_ledger returns the whole account ledger in one response, so large accounts on slow links need longer than 15 s.
+const BOOTSTRAP_DEADLINE_MS = 45_000;
 
 type VersionedConversation = Extract<Functions["get_ledger_conversation"], { Args: { p_chat_version: number } }>["Args"];
 type ConversationFloor = "p_message_before_created_at" | "p_message_before_id" |
@@ -70,8 +74,8 @@ export function advanceAuthGeneration(): number {
 export function getSupabase(): SupabaseClient<Database> {
   if (!clientInstance) {
     clientInstance = createBrowserClient<Database>(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+      requiredEnv("NEXT_PUBLIC_SUPABASE_URL", process.env.NEXT_PUBLIC_SUPABASE_URL),
+      requiredEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY),
     );
   }
   return clientInstance;
@@ -86,10 +90,29 @@ function normalizeError(error: unknown): LedgerError {
   return new LedgerError("unknown", { cause: error });
 }
 
-function responseError(error: unknown, status: number): LedgerError {
-  if (status === 0) return new LedgerError("network", { cause: error });
+function responseError(error: unknown, status: number, requestedAt: number): LedgerError {
+  if (status === 0) return networkFailure(error, requestedAt);
   if (status === 401) return new LedgerError("unauthenticated", { cause: error });
   return normalizeError(error);
+}
+
+type RpcOutcome = { data: unknown; error: unknown; status: number };
+
+async function withLedgerDeadline(
+  timeoutMs: number,
+  start: (signal: AbortSignal) => PromiseLike<RpcOutcome>,
+): Promise<RpcOutcome> {
+  const controller = new AbortController();
+  const expired = Promise.withResolvers<RpcOutcome>();
+  const timeout = setTimeout(() => {
+    controller.abort();
+    expired.resolve({ data: null, error: new Error("ledger read deadline exceeded"), status: 0 });
+  }, timeoutMs);
+  try {
+    return await Promise.race([start(controller.signal), expired.promise]);
+  } finally {
+    clearTimeout(timeout);
+  }
 }
 
 export async function rpc<
@@ -100,24 +123,23 @@ export async function rpc<
   args: FunctionArgs<Fn>,
   decode: (raw: unknown) => ValidationResult<T, WireIssue>,
 ): Promise<T> {
+  const requestedAt = pageLeavesSoFar();
   const isLedgerRead = name === "get_ledger_since" || name === "get_account_keys"
     || name === "get_group_keyring_state" || name === "get_my_keyring_state"
-    || name === "get_ledger_portfolio_since";
-  const controller = isLedgerRead ? new AbortController() : null;
-  const timeout = controller === null ? undefined : setTimeout(() => controller.abort(), LEDGER_SYNC_TIMEOUT_MS);
-  let result: { data: unknown; error: unknown; status: number };
+    || name === "get_ledger_portfolio_since" || name === "bootstrap_ledger"
+    || name === "get_user_blocks";
+  let result: RpcOutcome;
   try {
     const request = getSupabase().rpc(name, args as never);
-    const res = await (controller === null ? request : request.abortSignal(controller.signal));
+    const deadlineMs = name === "bootstrap_ledger" ? BOOTSTRAP_DEADLINE_MS : LEDGER_SYNC_TIMEOUT_MS;
+    const res = await (isLedgerRead ? withLedgerDeadline(deadlineMs, (signal) => request.abortSignal(signal)) : request);
     result = { data: res.data, error: res.error, status: res.status };
   } catch (caught) {
     throw normalizeError(caught);
-  } finally {
-    clearTimeout(timeout);
   }
 
   if (result.error) {
-    throw responseError(result.error, result.status);
+    throw responseError(result.error, result.status, requestedAt);
   }
 
   const decoded = decode(result.data);
@@ -134,6 +156,7 @@ export async function rpcVoid<
   name: Fn,
   args: FunctionArgs<Fn>,
 ): Promise<void> {
+  const requestedAt = pageLeavesSoFar();
   let result: { error: unknown; status: number };
   try {
     const res = await getSupabase().rpc(name, args as never);
@@ -143,7 +166,7 @@ export async function rpcVoid<
   }
 
   if (result.error) {
-    throw responseError(result.error, result.status);
+    throw responseError(result.error, result.status, requestedAt);
   }
 }
 

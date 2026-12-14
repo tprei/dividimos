@@ -83,14 +83,14 @@ export function ReplaceDraftDialog({
           <Button
             autoFocus
             variant="outline"
-            className="w-full rounded-lg min-h-11"
+            className="w-full rounded-lg"
             onClick={() => decide("keep")}
           >
             Manter rascunho
           </Button>
           <Button
             variant="destructive"
-            className="w-full rounded-lg min-h-11"
+            className="w-full rounded-lg"
             onClick={() => decide("replace")}
           >
             Substituir rascunho

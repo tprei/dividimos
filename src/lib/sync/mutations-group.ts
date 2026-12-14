@@ -13,7 +13,8 @@ import { sealVendorCharge } from "@/lib/e2ee/vendor-charge";
 import { openInviteKeyring } from "@/lib/e2ee/invite-keyring";
 import { balancesOf, transfersOf, userNetCents } from "@/lib/ledger/facts/fold";
 import { getAuthGeneration, rpc, rpcVoid } from "@/lib/sync/client";
-import { LedgerError, isUnknownOutcome, ledgerErrorMessage, type LedgerErrorCode } from "@/lib/sync/errors";
+import { LedgerError, isUnknownOutcome, ledgerErrorMessage, logSyncFailure, type LedgerErrorCode } from "@/lib/sync/errors";
+import { networkFailure, pageLeavesSoFar } from "@/lib/sync/request-lifecycle";
 import { retryOnIncompleteWraps } from "@/lib/sync/incomplete-wraps";
 import { adoptInviteKeyring, inviteeWraps, inviteLinkKeyring } from "@/lib/sync/keyring-invite";
 import { ensureSessionAccountKeys } from "@/lib/sync/keys";
@@ -274,7 +275,7 @@ export async function removeMember(groupId: string, userId: string): Promise<Mut
   void refreshGroup(groupId);
   // The removed member still holds the current key; the remover moves the group past it now.
   void rotateGroupIfRequired(groupId).catch((error: unknown) => {
-    console.error("[keyring] the group could not move to a new key after a removal:", error);
+    logSyncFailure("[keyring] the group could not move to a new key after a removal:", error);
   });
   notify(ack.eventId, { groupId, kind: "member_removed" });
   return ack;
@@ -491,7 +492,7 @@ export async function joinViaLink(
     await adoptLinkKeyring({ groupId: ack.groupId, linkKey, keyring, isCurrent });
     assertLinkGeneration(auth, isCurrent);
     await syncKeyrings().catch((error: unknown) => {
-      console.error("[join] the new group's keyring could not be synced:", error);
+      logSyncFailure("[join] the new group's keyring could not be synced:", error);
     });
   }
   assertLinkGeneration(auth, isCurrent);
@@ -533,7 +534,7 @@ async function adoptLinkKeyring({ groupId, linkKey, keyring, isCurrent }: {
     });
   } catch (error) {
     // The membership stands; the group stays locked until a member releases it.
-    console.error("[link] the link's keyring could not be opened:", error);
+    logSyncFailure("[link] the link's keyring could not be opened:", error);
   }
 }
 
@@ -596,12 +597,14 @@ export async function lookupUserByHandle(
   signal?: AbortSignal,
 ): Promise<UserProfileWithKey | null> {
   const auth = getAuthGeneration();
+  const requestedAt = pageLeavesSoFar();
   let response: Response;
   try {
     const url = `/api/users/lookup?handle=${encodeURIComponent(handle)}`;
     response = signal ? await fetch(url, { signal }) : await fetch(url);
   } catch (error) {
-    throw new LedgerError("network", { cause: error });
+    if (signal?.aborted) throw error;
+    throw networkFailure(error, requestedAt);
   }
 
   if (response.status === 404) return null;

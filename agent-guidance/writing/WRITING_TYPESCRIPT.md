@@ -31,10 +31,10 @@ type LoadState<T> =
 
 - Use ES module imports and exports.
 - Prefer named exports for shared code.
-- Keep default exports only where framework conventions require them.
-- Use `import type` for type-only imports.
-- Avoid barrel files until they clearly improve imports.
-- Do not create container classes just to group functions.
+- Keep default exports only where framework conventions require them (enforced by lint).
+- Use `import type` for type-only imports (enforced by lint).
+- Avoid barrel files until they clearly improve imports (re-exports from `index` files enforced by lint).
+- Do not create container classes just to group functions (enforced by lint).
 
 ## Values
 
@@ -49,7 +49,7 @@ type LoadState<T> =
 - Treat `null` and `undefined` deliberately.
 - Prefer optional fields for absent values from app code.
 - Normalize API responses at the boundary when possible.
-- Do not silence errors with non-null assertions unless there is a documented invariant.
+- Do not silence errors with non-null assertions (enforced by lint).
 
 ## Functions
 

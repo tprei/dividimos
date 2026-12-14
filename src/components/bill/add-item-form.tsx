@@ -110,7 +110,7 @@ export function AddItemForm({ onAdd, onCancel }: AddItemFormProps) {
           <X aria-hidden="true" />
         </Button>
       </div>
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <div className="flex h-11 shrink-0 items-center rounded-[0.75rem] border border-input">
           <button
             type="button"
@@ -118,7 +118,7 @@ export function AddItemForm({ onAdd, onCancel }: AddItemFormProps) {
             onClick={decrement}
             disabled={quantity <= 1000}
             aria-label="Diminuir quantidade"
-            className="flex h-full w-9 items-center justify-center rounded-l-[0.75rem] text-muted-foreground hover:bg-muted disabled:opacity-30"
+            className="-my-px flex h-11 w-11 items-center justify-center rounded-l-[0.75rem] text-muted-foreground hover:bg-muted disabled:opacity-30"
           >
             <Minus className="size-3.5" aria-hidden="true" />
           </button>
@@ -130,24 +130,24 @@ export function AddItemForm({ onAdd, onCancel }: AddItemFormProps) {
             onMouseDown={keepFocus}
             onClick={increment}
             aria-label="Aumentar quantidade"
-            className="flex h-full w-9 items-center justify-center rounded-r-[0.75rem] text-muted-foreground hover:bg-muted"
+            className="-my-px flex h-11 w-11 items-center justify-center rounded-r-[0.75rem] text-muted-foreground hover:bg-muted"
           >
             <Plus className="size-3.5" aria-hidden="true" />
           </button>
         </div>
-        <label className="flex h-11 min-w-0 flex-1 items-center gap-1 rounded-[0.75rem] border border-input px-3 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50">
-          <span aria-hidden="true" className="text-base leading-6 text-muted-foreground md:text-sm">R$</span>
+        <label className="flex h-11 min-w-24 flex-1 items-center gap-1 rounded-[0.75rem] border border-input px-3 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50">
+          <span aria-hidden="true" className="text-base leading-6 text-muted-foreground fine-only:text-sm">R$</span>
           <CurrencyInput
             ref={priceRef}
             valueCents={priceCents}
             onChangeCents={setPriceCents}
             aria-label="Preço unitário"
-            className="h-auto w-full min-w-0 rounded-none border-0 bg-transparent p-0 focus-visible:ring-0"
+            className="-my-px h-11 w-full min-w-0 rounded-none border-0 bg-transparent p-0 focus-visible:ring-0"
           />
         </label>
         <Button
           type="submit"
-          className="h-11 shrink-0"
+          className="ml-auto shrink-0"
           disabled={!description.trim() || priceCents <= 0}
           onMouseDown={keepFocus}
         >

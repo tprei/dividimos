@@ -1,7 +1,7 @@
 import { cva, type VariantProps } from "class-variance-authority"
 
 const buttonVariants = cva(
-  "group/button relative inline-flex shrink-0 items-center justify-center rounded-[0.75rem] border border-transparent bg-clip-padding text-sm font-semibold whitespace-nowrap transition-colors motion-safe:transition-transform outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 motion-safe:active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 [@media(pointer:coarse)]:after:absolute [@media(pointer:coarse)]:after:left-1/2 [@media(pointer:coarse)]:after:top-1/2 [@media(pointer:coarse)]:after:h-full [@media(pointer:coarse)]:after:w-full [@media(pointer:coarse)]:after:min-h-11 [@media(pointer:coarse)]:after:min-w-11 [@media(pointer:coarse)]:after:-translate-x-1/2 [@media(pointer:coarse)]:after:-translate-y-1/2",
+  "group/button relative inline-flex shrink-0 items-center justify-center rounded-[0.75rem] border border-transparent bg-clip-padding text-sm font-semibold whitespace-nowrap transition-colors motion-safe:transition-transform outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 motion-safe:active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
@@ -18,12 +18,10 @@ const buttonVariants = cva(
         link: "text-primary-text underline-offset-4 hover:underline",
       },
       size: {
-        default: "h-10 gap-2 px-4",
-        sm: "h-8 gap-1.5 rounded-[0.5rem] px-3",
+        default: "h-11 gap-2 px-4",
+        sm: "h-11 gap-1.5 rounded-[0.5rem] px-3",
         lg: "h-11 gap-2 px-4 text-base",
-        "icon-sm": "size-8 rounded-[0.5rem] motion-safe:active:scale-[0.92]",
-        icon: "size-10 motion-safe:active:scale-[0.92]",
-        "icon-lg": "size-11 motion-safe:active:scale-[0.92]",
+        icon: "size-11 motion-safe:active:scale-[0.92]",
       },
     },
     defaultVariants: {

@@ -189,7 +189,7 @@ export function ConversationShareModal({
                     </Button>
                     <Button
                       size="sm"
-                      className="min-h-11 gap-1"
+                      className="gap-1"
                       onClick={() => handleSendToContact(contact.phone)}
                     >
                       <Send className="h-3 w-3" />
@@ -223,7 +223,7 @@ export function ConversationShareModal({
         <div className="grid gap-2">
           {hasContactPicker && (
             <Button
-              className="h-10 w-full gap-2"
+              className="w-full"
               variant="outline"
               onClick={handlePickContacts}
               disabled={picking}
@@ -236,7 +236,7 @@ export function ConversationShareModal({
           )}
 
           <Button
-            className="min-h-11 w-full gap-2"
+            className="w-full"
             onClick={handleWhatsAppDirect}
           >
             <MessageCircle className="h-4 w-4" />
@@ -245,7 +245,7 @@ export function ConversationShareModal({
 
           {canShare && (
             <Button
-              className="h-10 w-full gap-2"
+              className="w-full"
               variant="outline"
               onClick={handleShare}
             >
@@ -256,7 +256,7 @@ export function ConversationShareModal({
 
           <Button
             variant="outline"
-            className="h-10 w-full gap-2"
+            className="w-full"
             onClick={handleCopy}
           >
             <Copy className="h-4 w-4" />

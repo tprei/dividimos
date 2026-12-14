@@ -182,7 +182,7 @@ export function QuickChargeSheet({
             onChangeCents={setAmountCents}
             disabled={isLocked}
             aria-label="Valor total"
-            className="w-32 text-3xl font-bold"
+            className="w-32 text-3xl font-bold fine-only:text-3xl"
             autoFocus
             data-testid="quick-charge-amount"
           />
@@ -210,7 +210,7 @@ export function QuickChargeSheet({
           value={displayDescription}
           onChange={handleDescriptionChange}
           placeholder="Descrição (opcional)"
-          className="w-full rounded-lg border bg-background px-3 py-2 text-base outline-none transition-colors focus:border-primary/50 disabled:cursor-not-allowed disabled:opacity-50 md:text-sm"
+          className="h-11 w-full rounded-lg border bg-background px-3 text-base outline-none transition-colors focus:border-primary/50 disabled:cursor-not-allowed disabled:opacity-50 fine-only:text-sm"
           disabled={isLocked}
           data-testid="quick-charge-description"
         />
