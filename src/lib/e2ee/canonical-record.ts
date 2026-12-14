@@ -16,7 +16,8 @@ export function capsuleFields<S extends z.ZodMiniType>(schema: S, raw: unknown, 
   const result = schema.safeParse(raw);
   if (!result.success) {
     const path = issuePath(result.error.issues[0], []);
-    throw new E2eeError("malformed", `${what} ${path.join(".")} is invalid`);
+    const subject = path.length === 0 ? what : `${what} ${path.join(".")}`;
+    throw new E2eeError("malformed", `${subject} is invalid`);
   }
   return result.data;
 }
