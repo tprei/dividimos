@@ -51,6 +51,8 @@ CI currently runs:
 - `ambient.yml` runs the synthetic probes against production every 30 minutes. See "Ambient Tests (production canaries)" in `TESTING.md`.
 - `retarget-stack.yml` runs when a PR merges and points the child PRs of its stack at the base of the merged PR.
 
+The lint step rejects hand-rolled object shape guards in TypeScript. Decode outside data with a boundary schema; use typed discriminants or concrete class checks inside the app.
+
 Do not merge failing CI because "it is probably unrelated" without a clear human decision recorded on the PR.
 
 ## Tests

@@ -74,6 +74,8 @@ flowchart TB
 - **Rotas de API só para segredo.** IA, push, busca por `@handle` e credencial Apple.
 - **Cifra no aparelho.** `src/lib/crypto.ts` (AES-256-GCM) protege só os segredos do servidor. O cofre Pix fica em `src/lib/e2ee/`.
 
+Respostas de RPC, mensagens de tempo real e dados do armazenamento local são validados com schemas do `zod/mini` na entrada. Os decodificadores de RPC retornam `ValidationResult<T, WireIssue>`; o código interno recebe valores já tipados.
+
 ## Modelo de dados
 
 As tabelas ficam no schema `public`, todas com RLS e sem acesso direto. O schema completo está em `supabase/migrations/`, e os tipos gerados ficam em `src/types/database.ts`. Conversas 1-a-1 são linhas de `groups` com `kind = 'dm'`.

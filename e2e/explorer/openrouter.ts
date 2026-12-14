@@ -1,4 +1,5 @@
-import { isRecord } from "../../src/lib/ledger/decode-expense";
+import { z } from "zod/mini";
+import { decodeWire, JsonObject } from "../../src/lib/wire";
 import type { Usage } from "./run-report";
 import { tools } from "./tool-calls";
 
@@ -27,38 +28,49 @@ export interface ModelTurn {
   toolCalls: ModelToolCall[];
 }
 
+const UsageSchema = z.object({
+  prompt_tokens: z.number(),
+  completion_tokens: z.number(),
+  cost: z.number().check(z.gte(0)),
+});
+
+const ToolCallSchema = z.object({
+  id: z.string(),
+  function: z.object({ name: z.string(), arguments: z.string() }),
+});
+
+const ChoiceSchema = z.object({
+  message: z.object({
+    content: z.optional(z.unknown()),
+    tool_calls: z.optional(z.unknown()),
+  }),
+});
+
 function parseUsage(value: unknown): Usage {
-  if (!isRecord(value)) throw new Error("OpenRouter returned no usage for the call.");
-  const { prompt_tokens: promptTokens, completion_tokens: completionTokens, cost } = value;
-  if (
-    typeof promptTokens !== "number" ||
-    typeof completionTokens !== "number" ||
-    typeof cost !== "number" ||
-    !Number.isFinite(cost) ||
-    cost < 0
-  ) {
-    throw new Error(`OpenRouter returned unusable usage: ${JSON.stringify(value)}`);
+  if (!decodeWire(JsonObject, value).ok) {
+    throw new Error("OpenRouter returned no usage for the call.");
   }
-  return { promptTokens, completionTokens, cost };
+  const usage = decodeWire(UsageSchema, value);
+  if (!usage.ok) throw new Error(`OpenRouter returned unusable usage: ${JSON.stringify(value)}`);
+  return {
+    promptTokens: usage.value.prompt_tokens,
+    completionTokens: usage.value.completion_tokens,
+    cost: usage.value.cost,
+  };
 }
 
 function parseToolCalls(value: unknown): ModelToolCall[] {
   if (value === undefined || value === null) return [];
   if (!Array.isArray(value)) throw new Error("OpenRouter returned tool_calls that is not an array.");
   return value.map((call: unknown): ModelToolCall => {
-    if (
-      !isRecord(call) ||
-      typeof call.id !== "string" ||
-      !isRecord(call.function) ||
-      typeof call.function.name !== "string" ||
-      typeof call.function.arguments !== "string"
-    ) {
+    const decoded = decodeWire(ToolCallSchema, call);
+    if (!decoded.ok) {
       throw new Error(`OpenRouter returned a malformed tool call: ${JSON.stringify(call)}`);
     }
     return {
-      id: call.id,
+      id: decoded.value.id,
       type: "function",
-      function: { name: call.function.name, arguments: call.function.arguments },
+      function: { name: decoded.value.function.name, arguments: decoded.value.function.arguments },
     };
   });
 }
@@ -93,13 +105,15 @@ export async function askModel(request: {
     throw new Error(`OpenRouter answered HTTP ${response.status}: ${(await response.text()).slice(0, 500)}`);
   }
   const body: unknown = await response.json();
-  if (!isRecord(body)) throw new Error("OpenRouter returned a body that is not an object.");
-  request.onUsage(parseUsage(body.usage));
-  const choice: unknown = Array.isArray(body.choices) ? body.choices[0] : undefined;
-  if (!isRecord(choice) || !isRecord(choice.message)) {
+  const record = decodeWire(JsonObject, body);
+  if (!record.ok) throw new Error("OpenRouter returned a body that is not an object.");
+  request.onUsage(parseUsage(record.value.usage));
+  const choice: unknown = Array.isArray(record.value.choices) ? record.value.choices[0] : undefined;
+  const decodedChoice = decodeWire(ChoiceSchema, choice);
+  if (!decodedChoice.ok) {
     throw new Error(`OpenRouter returned no message: ${JSON.stringify(body).slice(0, 500)}`);
   }
-  const { content, tool_calls: toolCalls } = choice.message;
+  const { content, tool_calls: toolCalls } = decodedChoice.value.message;
   return {
     content: typeof content === "string" ? content : null,
     toolCalls: parseToolCalls(toolCalls),

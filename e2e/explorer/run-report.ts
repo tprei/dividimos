@@ -1,3 +1,5 @@
+import { z } from "zod/mini";
+import { decodeWire } from "../../src/lib/wire";
 import type { Finding } from "./tool-calls";
 import type { MissionEnd, MissionOutcome } from "./missions";
 import { dedupeViolations, keyFor, type LayoutViolation } from "../layout-checks";
@@ -49,6 +51,12 @@ export interface ProblemKeys {
   layout: ProblemKey[];
 }
 
+const ProblemKeysSchema = z.object({
+  model: z.array(z.string()),
+  invariant: z.array(z.string()),
+  layout: z.array(z.string()),
+}) satisfies z.ZodMiniType<ProblemKeys>;
+
 export function problemKeys(run: Pick<ExplorerRun, "findings" | "missions" | "layout">, violations: readonly string[]): ProblemKeys {
   return {
     model: run.findings.map((finding) => `${finding.severity}|${finding.title}`),
@@ -66,16 +74,8 @@ export function parseKeysBlock(block: string): ProblemKeys | null {
   if (!match) return null;
   try {
     const parsed: unknown = JSON.parse(match[1]);
-    if (
-      typeof parsed === "object" &&
-      parsed !== null &&
-      Array.isArray((parsed as ProblemKeys).model) &&
-      Array.isArray((parsed as ProblemKeys).invariant) &&
-      Array.isArray((parsed as ProblemKeys).layout)
-    ) {
-      return parsed as ProblemKeys;
-    }
-    return null;
+    const decoded = decodeWire(ProblemKeysSchema, parsed);
+    return decoded.ok ? decoded.value : null;
   } catch {
     return null;
   }

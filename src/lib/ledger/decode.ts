@@ -36,7 +36,7 @@ import {
   WireInt,
   WireString,
 } from "@/lib/wire";
-import { arrayOf, UserProfileSchema } from "./decode-expense";
+import { UserProfileSchema } from "./decode-expense";
 import { MutationAckSchema } from "./decode-mutation-ack";
 import { SealedRoomSummarySchema } from "./decode-sealed-room";
 import { InviteProfileWireSchema } from "./decode-group-profile";
@@ -49,7 +49,6 @@ export {
   decodeActiveAccountKey,
   decodeUserProfile,
   decodeUserProfileWithKey,
-  pgBytea,
 } from "./decode-expense";
 
 const GROUP_KINDS: readonly GroupKind[] = ["group", "dm"];
@@ -344,10 +343,14 @@ export function decodeConversationPage<M>(
   const page = decodeWire(ConversationPageSchema, raw, path);
   if (!page.ok) return page;
 
-  const messages = arrayOf(page.value.messages, [...path, "messages"], decodeMessage);
-  if (!messages.ok) return messages;
+  const messages: M[] = [];
+  for (const [index, message] of page.value.messages.entries()) {
+    const decoded = decodeMessage(message, [...path, "messages", index]);
+    if (!decoded.ok) return decoded;
+    messages.push(decoded.value);
+  }
 
-  return ok({ ...page.value, messages: messages.value });
+  return ok({ ...page.value, messages });
 }
 
 const MyPixSchema = z.strictObject({

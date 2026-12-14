@@ -3,8 +3,6 @@ import type { ValidationResult } from "@/lib/expense-money";
 import { isItemIconKey } from "@/lib/item-icons";
 import {
   decodeWire,
-  fail,
-  ok,
   type Path,
   PgByteaHex,
   WireBool,
@@ -25,101 +23,6 @@ import type {
   UserProfileWithKey,
   WireIssue,
 } from "@/types/ledger";
-
-export function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-export function exactKeys(
-  raw: Record<string, unknown>,
-  expected: readonly string[],
-  path: Path,
-  /**
-   * Keys that may appear but are not required. Rows written before a field
-   * existed do not carry it, and refusing them would make old expenses
-   * unreadable.
-   */
-  optional: readonly string[] = [],
-): ValidationResult<true, WireIssue> {
-  for (let i = 0; i < expected.length; i++) {
-    if (!(expected[i] in raw)) return fail([...path, expected[i]]);
-  }
-  const keys = Object.keys(raw);
-  for (let i = 0; i < keys.length; i++) {
-    if (!expected.includes(keys[i]) && !optional.includes(keys[i])) {
-      return fail([...path, keys[i]]);
-    }
-  }
-  return ok(true);
-}
-
-export function str(val: unknown, path: Path): ValidationResult<string, WireIssue> {
-  return typeof val === "string" ? ok(val) : fail(path);
-}
-
-export function id(val: unknown, path: Path): ValidationResult<string, WireIssue> {
-  return typeof val === "string" && val.length > 0 ? ok(val) : fail(path);
-}
-
-export function nullableStr(
-  val: unknown,
-  path: Path,
-): ValidationResult<string | null, WireIssue> {
-  return val === null ? ok(null) : typeof val === "string" ? ok(val) : fail(path);
-}
-
-export function nullableId(
-  val: unknown,
-  path: Path,
-): ValidationResult<string | null, WireIssue> {
-  return val === null ? ok(null) : typeof val === "string" && val.length > 0 ? ok(val) : fail(path);
-}
-
-export function int(val: unknown, path: Path): ValidationResult<number, WireIssue> {
-  return typeof val === "number" && Number.isFinite(val) && Number.isInteger(val)
-    ? ok(val)
-    : fail(path);
-}
-
-export function nullableInt(
-  val: unknown,
-  path: Path,
-): ValidationResult<number | null, WireIssue> {
-  return val === null
-    ? ok(null)
-    : typeof val === "number" && Number.isFinite(val) && Number.isInteger(val)
-      ? ok(val)
-      : fail(path);
-}
-
-export function bool(val: unknown, path: Path): ValidationResult<boolean, WireIssue> {
-  return typeof val === "boolean" ? ok(val) : fail(path);
-}
-
-export function oneOf<T extends string>(
-  val: unknown,
-  allowed: readonly T[],
-  path: Path,
-): ValidationResult<T, WireIssue> {
-  return typeof val === "string" && (allowed as readonly string[]).includes(val)
-    ? ok(val as T)
-    : fail(path);
-}
-
-export function arrayOf<T>(
-  raw: unknown,
-  path: Path,
-  decoder: (item: unknown, itemPath: Path) => ValidationResult<T, WireIssue>,
-): ValidationResult<T[], WireIssue> {
-  if (!Array.isArray(raw)) return fail(path);
-  const result: T[] = [];
-  for (let i = 0; i < raw.length; i++) {
-    const item = decoder(raw[i], [...path, i]);
-    if (!item.ok) return item;
-    result.push(item.value);
-  }
-  return ok(result);
-}
 
 export const USER_PROFILE_SHAPE = {
   id: WireId,
@@ -149,17 +52,6 @@ export function decodeUserProfiles(
   path: Path = [],
 ): ValidationResult<UserProfile[], WireIssue> {
   return decodeWire(UserProfilesSchema, raw, path);
-}
-
-export function pgBytea(val: unknown, path: Path): ValidationResult<string, WireIssue> {
-  return typeof val === "string" && /^\\x([0-9a-f]{2})+$/.test(val) ? ok(val) : fail(path);
-}
-
-export function nullablePgBytea(
-  val: unknown,
-  path: Path,
-): ValidationResult<string | null, WireIssue> {
-  return val === null ? ok(null) : pgBytea(val, path);
 }
 
 export const ACTIVE_ACCOUNT_KEY_SHAPE = {

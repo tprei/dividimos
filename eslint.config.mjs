@@ -2,6 +2,10 @@ import { defineConfig, globalIgnores } from "eslint/config";
 import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
 
+const RECORD_GUARD_MESSAGE =
+  "Decode outside data with a zod schema from src/lib/wire.ts; inspect caught errors and library objects with instanceof.";
+const RECORD_GUARD_NAME = "/^is(Record|Object|PlainObject|StringRecord)$/";
+
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
@@ -37,6 +41,25 @@ const eslintConfig = defineConfig([
     files: ["**/*.test.{ts,tsx}"],
     rules: {
       "@next/next/no-img-element": "off",
+    },
+  },
+  {
+    files: ["**/*.{ts,tsx,mts,cts}"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "BinaryExpression[operator=/^[!=]==?$/][left.type='UnaryExpression'][left.operator='typeof'][right.value='object']",
+          message: RECORD_GUARD_MESSAGE,
+        },
+        {
+          selector: "BinaryExpression[operator=/^[!=]==?$/][right.type='UnaryExpression'][right.operator='typeof'][left.value='object']",
+          message: RECORD_GUARD_MESSAGE,
+        },
+        { selector: `FunctionDeclaration[id.name=${RECORD_GUARD_NAME}]`, message: RECORD_GUARD_MESSAGE },
+        { selector: `VariableDeclarator[id.name=${RECORD_GUARD_NAME}]`, message: RECORD_GUARD_MESSAGE },
+        { selector: `CallExpression[callee.name=${RECORD_GUARD_NAME}]`, message: RECORD_GUARD_MESSAGE },
+      ],
     },
   },
   // The receipt scanner previews a client-side object URL (URL.createObjectURL)
