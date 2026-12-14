@@ -157,7 +157,7 @@ export function SettlementDetailPopover({
                 <Button
                   variant="outline"
                   size="sm"
-                  className="min-h-11 gap-1.5 text-xs"
+                  className="gap-1.5 text-xs"
                   onClick={retry}
                   data-testid="settlement-detail-retry"
                 >
@@ -190,7 +190,7 @@ export function SettlementDetailPopover({
             <Button
               variant="outline"
               size="sm"
-              className="min-h-11 gap-1.5 text-xs"
+              className="gap-1.5 text-xs"
               onClick={retry}
               data-testid="settlement-detail-retry"
             >

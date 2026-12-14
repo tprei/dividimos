@@ -420,7 +420,7 @@ export function PixQrModal({
                   variant="outline"
                   size="lg"
                   onClick={handleSuccessClose}
-                  className="gap-2 min-h-11"
+                  className="gap-2"
                 >
                   Fechar
                 </Button>
@@ -463,7 +463,7 @@ export function PixQrModal({
                   variant="outline"
                   size="lg"
                   onClick={handleSuccessClose}
-                  className="gap-2 min-h-11"
+                  className="gap-2"
                 >
                   Fechar
                 </Button>
@@ -506,7 +506,7 @@ export function PixQrModal({
                           maxCents={maxCents}
                           onChangeCents={setRequestedCents}
                           aria-label="Editar valor"
-                          className="h-12 w-40 text-3xl font-bold text-inherit compact:h-11 compact:w-28 compact:text-2xl"
+                          className="h-12 w-40 text-3xl font-bold text-inherit fine-only:text-3xl compact:h-11 compact:w-28 compact:text-2xl"
                         />
                       </label>
                     ) : (

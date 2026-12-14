@@ -31,6 +31,7 @@ export type IdentityView = {
 
 // get_account_keys takes at most 100 ids per request (C9).
 const ACCOUNT_KEYS_CHUNK = 100;
+const DIRECTORY_PAUSE_MS = 60_000;
 
 export function keystoreOwnerId(): string | null {
   const { account, userId } = useKeyStore.getState();
@@ -38,15 +39,27 @@ export function keystoreOwnerId(): string | null {
   return userId;
 }
 
+export function directoryPaused(): boolean {
+  return Date.now() < keySession.directoryPausedUntil;
+}
+
+async function readDirectoryChunk(userIds: string[]): Promise<DirectoryKeyRow[]> {
+  if (directoryPaused()) throw new LedgerError("keys_rate_limited");
+  const auth = getAuthGeneration();
+  try {
+    return await rpc("get_account_keys", { p_user_ids: userIds }, decodeDirectoryKeyRows);
+  } catch (error) {
+    if (error instanceof LedgerError && error.code === "keys_rate_limited" && getAuthGeneration() === auth) {
+      keySession.directoryPausedUntil = Date.now() + DIRECTORY_PAUSE_MS;
+    }
+    throw error;
+  }
+}
+
 export async function fetchDirectoryRows(userIds: readonly string[]): Promise<DirectoryKeyRow[]> {
   const rows: DirectoryKeyRow[] = [];
   for (let index = 0; index < userIds.length; index += ACCOUNT_KEYS_CHUNK) {
-    const part = await rpc(
-      "get_account_keys",
-      { p_user_ids: userIds.slice(index, index + ACCOUNT_KEYS_CHUNK) },
-      decodeDirectoryKeyRows,
-    );
-    rows.push(...part);
+    rows.push(...await readDirectoryChunk(userIds.slice(index, index + ACCOUNT_KEYS_CHUNK)));
   }
   return rows;
 }
@@ -61,7 +74,7 @@ export async function fetchDirectoryRowsOrDefer(
     const chunk = userIds.slice(index, index + ACCOUNT_KEYS_CHUNK);
     if (!limited) {
       try {
-        rows.push(...await rpc("get_account_keys", { p_user_ids: chunk }, decodeDirectoryKeyRows));
+        rows.push(...await readDirectoryChunk(chunk));
         continue;
       } catch (error) {
         if (!(error instanceof LedgerError) || error.code !== "keys_rate_limited") throw error;

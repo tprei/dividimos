@@ -33,8 +33,8 @@ type LoadState<T> =
 - Prefer named exports for shared code.
 - Keep default exports only where framework conventions require them.
 - Use `import type` for type-only imports.
-- Avoid barrel files until they clearly improve imports.
-- Do not create container classes just to group functions.
+- Avoid barrel files until they clearly improve imports (re-exports from `index` files enforced by lint).
+- Do not create container classes just to group functions (enforced by lint).
 
 ## Values
 

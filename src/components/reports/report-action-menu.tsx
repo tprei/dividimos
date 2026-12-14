@@ -15,7 +15,7 @@ export function ReportActionMenu({ open, onOpenChange, onReport }: ReportActionM
   const trigger = useRef<HTMLButtonElement>(null);
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
-      <PopoverTrigger ref={trigger} render={<Button variant="ghost" size="icon-lg" aria-label="Opções da mensagem" />}><MoreHorizontal aria-hidden="true" /></PopoverTrigger>
+      <PopoverTrigger ref={trigger} render={<Button variant="ghost" size="icon" aria-label="Opções da mensagem" />}><MoreHorizontal aria-hidden="true" /></PopoverTrigger>
       <PopoverContent align="end">
         <PopoverTitle className="sr-only">Opções da mensagem</PopoverTitle>
         <Button variant="ghost" size="lg" className="w-full justify-start" onClick={() => { onOpenChange(false); trigger.current?.focus(); onReport(); }}><Flag aria-hidden="true" />Denunciar mensagem</Button>

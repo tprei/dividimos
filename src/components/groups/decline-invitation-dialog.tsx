@@ -44,10 +44,10 @@ export function DeclineInvitationDialog({
           </DialogDescription>
         </DialogHeader>
         <DialogFooter className="flex-col">
-          <Button type="button" variant="outline" className="min-h-11" disabled={busy} onClick={onCancel}>
+          <Button type="button" variant="outline" disabled={busy} onClick={onCancel}>
             Cancelar
           </Button>
-          <Button type="button" variant="destructive" className="min-h-11" disabled={busy} onClick={onConfirm}>
+          <Button type="button" variant="destructive" disabled={busy} onClick={onConfirm}>
             {busy ? "Recusando…" : "Recusar convite"}
           </Button>
         </DialogFooter>

@@ -1,0 +1,185 @@
+name: Weekly Explorer
+
+on:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: weekly-explorer
+  cancel-in-progress: false
+
+env:
+  NEXT_PUBLIC_SUPABASE_URL: http://localhost:54321
+  SERVER_SECRET_KEYS: '{"active":"k1","keys":{"k1":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}}'
+
+jobs:
+  explore:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+
+    steps:
+      - name: Require the OpenRouter key
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: |
+          if [ -z "$OPENROUTER_API_KEY" ]; then
+            echo "::error::The OPENROUTER_API_KEY repository secret is missing; add it before running the explorer."
+            exit 1
+          fi
+
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: supabase/setup-cli@ab058987d8d6c725971f6cf9d0b5c98467e30bd1 # v1.7.1
+        with:
+          version: 2.122.1
+
+      - name: Assert pinned Supabase CLI
+        run: |
+          actual=$(supabase --version | tr -d 'v \r\n')
+          if [ "$actual" != "2.122.1" ]; then
+            echo "::error::Supabase CLI $actual, expected 2.122.1"
+            exit 1
+          fi
+
+      - run: npm ci --ignore-scripts
+
+      - name: Cache Playwright Chromium
+        id: playwright-cache
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+
+      - name: Install Playwright Chromium
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: npx playwright install --with-deps chromium
+
+      - name: Install Playwright Chromium deps (cache hit)
+        if: steps.playwright-cache.outputs.cache-hit == 'true'
+        run: npx playwright install-deps chromium
+
+      - name: Start Supabase
+        id: supabase
+        run: |
+          timeout 8m supabase start -x vector,imgproxy,logflare,edge-runtime,studio,postgres-meta,mailpit
+          STATUS=$(supabase status --output json)
+          echo "anon_key=$(echo "$STATUS" | jq -r '.ANON_KEY')" >> "$GITHUB_OUTPUT"
+          echo "service_role_key=$(echo "$STATUS" | jq -r '.SERVICE_ROLE_KEY')" >> "$GITHUB_OUTPUT"
+          echo "jwt_secret=$(echo "$STATUS" | jq -r '.JWT_SECRET')" >> "$GITHUB_OUTPUT"
+
+      - name: Build app
+        run: npm run build
+        env:
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ steps.supabase.outputs.anon_key }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ steps.supabase.outputs.service_role_key }}
+
+      - name: Start server (production)
+        run: npm run start &
+        env:
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ steps.supabase.outputs.anon_key }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ steps.supabase.outputs.service_role_key }}
+
+      - name: Wait for server
+        run: |
+          for i in $(seq 1 30); do
+            curl -sf http://localhost:3000 > /dev/null && exit 0
+            sleep 2
+          done
+          echo "Server did not start in time" && exit 1
+
+      - name: Layout matrix
+        run: LAYOUT_MATRIX=1 npx playwright test --project=layout-matrix --retries=0 --reporter=list
+        env:
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ steps.supabase.outputs.anon_key }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ steps.supabase.outputs.service_role_key }}
+          SUPABASE_JWT_SECRET: ${{ steps.supabase.outputs.jwt_secret }}
+          E2E_BASE_URL: http://localhost:3000
+
+      - name: Explore the app
+        if: always()
+        run: EXPLORER=1 npx playwright test --project=explorer --retries=0 --reporter=list
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ steps.supabase.outputs.anon_key }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ steps.supabase.outputs.service_role_key }}
+          SUPABASE_JWT_SECRET: ${{ steps.supabase.outputs.jwt_secret }}
+          E2E_BASE_URL: http://localhost:3000
+
+      - name: Upload report and trace
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: explorer-report
+          path: |
+            test-results/**/explorer-report.md
+            test-results/**/*.png
+            test-results/**/trace.zip
+            layout-matrix-report/**
+          if-no-files-found: ignore
+          retention-days: 30
+
+      - name: Open or update the explorer issue
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ -d test-results ]; then
+            report=$(find test-results -name explorer-report.md -print -quit)
+          else
+            report=""
+          fi
+          if [ -z "$report" ]; then
+            echo "No explorer report: the run stopped before the test wrote one."
+            exit 0
+          fi
+          cat "$report" >> "$GITHUB_STEP_SUMMARY"
+          count=$(sed -nE '1s/^<!-- explorer-problems: ([0-9]+) -->$/\1/p' "$report")
+          if [ -z "$count" ]; then
+            echo "::error::$report does not start with the problem count."
+            exit 1
+          fi
+          limit=60000
+          {
+            head -c "$limit" "$report"
+            if [ "$(wc -c < "$report")" -gt "$limit" ]; then
+              printf '\n\nThe report was cut here; the artifact has all of it.\n'
+            fi
+            printf '\n[Run, report and trace](%s)\n' "$RUN_URL"
+          } > issue-body.md
+          if ! gh api "repos/$GH_REPO/labels/explorer" --silent; then
+            gh label create explorer --color 5319E7 --description "Problems found by the weekly explorer"
+          fi
+          open_number=$(gh issue list --label explorer --state open --limit 1 --json number --jq '.[0].number // empty')
+          if [ -z "$open_number" ]; then
+            if [ "$count" -eq 0 ]; then
+              echo "No problems and no open explorer issue; nothing to do."
+              exit 0
+            fi
+            gh issue create --label explorer --body-file issue-body.md \
+              --title "Explorer: $count problem(s) found $(date -u +%F)"
+            exit 0
+          fi
+          gh issue view "$open_number" --json body --jq .body > old-body.md
+          keys_new=$(python3 scripts/explorer/issue-keys.py new "$report")
+          keys_old=$(python3 scripts/explorer/issue-keys.py old old-body.md || echo "")
+          summary=$(python3 scripts/explorer/issue-keys.py summary "$keys_old" "$keys_new" "$count")
+          gh issue comment "$open_number" --body "Run $(date -u +%F): $summary"
+          if [ "$count" -eq 0 ]; then
+            gh issue close "$open_number" --comment "The latest weekly run found nothing; closing until it does."
+          else
+            gh issue edit "$open_number" --body-file issue-body.md
+          fi

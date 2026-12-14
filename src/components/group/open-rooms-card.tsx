@@ -138,7 +138,7 @@ export function OpenRoomsCard({ rooms, viewerId, pendingRoomId, onOpenRoom }: Op
           <Button
             variant="ghost"
             size="sm"
-            className="min-h-11 w-full rounded-none text-xs font-semibold text-muted-foreground"
+            className="w-full rounded-none text-xs font-semibold text-muted-foreground"
             aria-expanded={expanded}
             onClick={() => {
               haptics.selectionChanged();

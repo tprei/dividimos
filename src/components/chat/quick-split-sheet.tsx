@@ -207,7 +207,6 @@ export function QuickSplitSheet({
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 disabled={isLocked}
-                className="text-base md:text-sm"
                 data-testid="quick-split-title"
               />
             </div>
@@ -224,7 +223,7 @@ export function QuickSplitSheet({
                   onValidityChange={setIsAmountValid}
                   aria-label="Valor total"
                   disabled={isLocked}
-                  className="h-full min-w-0 flex-1 border-0 bg-transparent pl-1.5 text-left text-lg font-bold focus-visible:ring-0 md:text-lg"
+                  className="-my-px h-11 min-w-0 flex-1 border-0 bg-transparent pl-1.5 text-left text-lg font-bold focus-visible:ring-0 fine-only:text-lg"
                   data-testid="quick-split-amount"
                 />
               </div>
@@ -439,14 +438,14 @@ export function QuickSplitSheet({
             <div className="flex gap-2 pt-1">
               <Button
                 variant="ghost"
-                className="min-h-11 flex-1"
+                className="flex-1"
                 onClick={() => void handleClose()}
                 disabled={isDisabled}
               >
                 Cancelar
               </Button>
               <Button
-                className="min-h-11 flex-1 gap-2"
+                className="flex-1 gap-2"
                 onClick={handleConfirm}
                 disabled={!isValid || isDisabled}
                 aria-busy={isConfirming}
