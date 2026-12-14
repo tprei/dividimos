@@ -113,6 +113,15 @@ const eslintConfig = defineConfig([
     },
   },
   {
+    files: ["**/*.{ts,tsx}"],
+    rules: {
+      "@typescript-eslint/consistent-type-imports": [
+        "error",
+        { prefer: "type-imports", disallowTypeAnnotations: false },
+      ],
+    },
+  },
+  {
     files: productTs,
     ignores: tests,
     rules: {
