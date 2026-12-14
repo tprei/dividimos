@@ -1,4 +1,4 @@
-import { isRecord } from "../../src/lib/ledger/decode-expense";
+import { decodeWire, JsonObject } from "../../src/lib/wire";
 
 const ROLES = [
   "button", "checkbox", "combobox", "link", "menuitem", "option",
@@ -103,16 +103,18 @@ export function parseToolCall(name: string, argumentsJson: string): ToolCall | n
   const definition = tools.find((entry) => entry.function.name === name);
   if (!definition || argumentsJson.length > ARGUMENTS_LIMIT) return null;
 
-  let args: unknown = {};
+  let parsed: unknown = {};
   if (argumentsJson.trim() !== "") {
     try {
-      args = JSON.parse(argumentsJson);
+      parsed = JSON.parse(argumentsJson);
     } catch (error) {
       if (error instanceof SyntaxError) return null;
       throw error;
     }
   }
-  if (!isRecord(args)) return null;
+  const decoded = decodeWire(JsonObject, parsed);
+  if (!decoded.ok) return null;
+  const args = decoded.value;
   const { properties } = definition.function.parameters;
   if (Object.keys(args).some((key) => !Object.hasOwn(properties, key))) return null;
 

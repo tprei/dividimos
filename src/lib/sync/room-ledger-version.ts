@@ -4,8 +4,8 @@ import { fromPgBytea, toPgBytea } from "@/lib/e2ee/bytes";
 import { openRoomBill, sealRoomBill } from "@/lib/e2ee/room-bill";
 import { openRoomGroupKey, openRoomOwnerKey } from "@/lib/e2ee/room-key";
 import { decodeLedgerRoomKey } from "@/lib/ledger/decode";
-import { pgBytea } from "@/lib/ledger/decode-expense";
 import type { ContentV1, MoneyV1 } from "@/lib/ledger/facts/types";
+import { decodeWire, PgByteaHex } from "@/lib/wire";
 import { useKeyStore } from "@/stores/key-store";
 import type { AssignmentRoomView } from "@/types/assignment-room";
 import type { UserProfile } from "@/types/ledger";
@@ -57,7 +57,7 @@ export async function prepareRoomExpenseVersion({ roomId, args, money, content, 
   let profiles: UserProfile[] = [];
   if (lifecycle === "active") {
     const [initialCt, history, { members, formerMembers }] = await Promise.all([
-      rpc("get_assignment_room_initial_bill", { p_room_id: roomId }, (value) => pgBytea(value, [])),
+      rpc("get_assignment_room_initial_bill", { p_room_id: roomId }, (value) => decodeWire(PgByteaHex, value)),
       loadExpenseHistory(args.p_expense_id),
       readSealedGroupMetadata(args.p_group_id),
     ]);

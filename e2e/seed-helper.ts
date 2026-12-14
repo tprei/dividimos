@@ -6,10 +6,10 @@ import type { PixVaultV1 } from "../src/lib/e2ee/pix-vault";
 import { openRoomBill } from "../src/lib/e2ee/room-bill";
 import type { ValidationResult } from "../src/lib/expense-money";
 import { allocateEvenly } from "../src/lib/expense-money";
-import { pgBytea } from "../src/lib/ledger/decode-expense";
 import { transfersFromBalances } from "../src/lib/ledger/transfers";
 import type { ExpenseAppendAck, SettlementAppendAck } from "../src/lib/sync/ledger-append-args";
 import type { AppendExpenseEditInput, AppendSettlementInput, AppendSettlementVoidInput } from "../src/lib/sync/ledger-write-inputs";
+import { decodeWire, PgByteaHex } from "../src/lib/wire";
 import type { ActorProjection, RoomVersionInput } from "../src/test/e2ee-actor";
 import { actorRpcValue } from "../src/test/e2ee-actor-rpc";
 import type { Database } from "../src/types/database";
@@ -598,7 +598,7 @@ export class SeedHelper {
     const client = await this.authenticateAs(actorId);
     const ct = actorRpcValue(
       await client.rpc("get_assignment_room_initial_bill", { p_room_id: roomId }),
-      (value) => pgBytea(value, []),
+      (value) => decodeWire(PgByteaHex, value),
     );
     const { bill, participantIndexes } = await openRoomBill({
       roomId,

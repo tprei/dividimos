@@ -1,5 +1,7 @@
 import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { z } from "zod/mini";
+import { decodeWire } from "../../src/lib/wire";
 import { keyFor, type LayoutViolation } from "../layout-checks";
 import type { MatrixCell } from "./plan";
 
@@ -145,26 +147,32 @@ function isMissingFile(error: unknown): boolean {
   return error instanceof Error && "code" in error && error.code === "ENOENT";
 }
 
-function parsePart(text: string): CellPart {
-  const value: unknown = JSON.parse(text);
-  if (!isCellPart(value)) throw new Error("Layout matrix part is malformed.");
-  return value;
-}
+const LayoutViolationSchema = z.object({
+  rule: z.string(),
+  path: z.string(),
+  element: z.string(),
+  detail: z.string(),
+}) satisfies z.ZodMiniType<LayoutViolation>;
 
-function isCellPart(value: unknown): value is CellPart {
-  if (typeof value !== "object" || value === null) return false;
-  return (
-    "cell" in value &&
-    typeof value.cell === "string" &&
-    "shape" in value &&
-    typeof value.shape === "string" &&
-    "setting" in value &&
-    typeof value.setting === "string" &&
-    "complete" in value &&
-    typeof value.complete === "boolean" &&
-    "visits" in value &&
-    Array.isArray(value.visits)
-  );
+const CellPartSchema = z.object({
+  cell: z.string(),
+  shape: z.string(),
+  setting: z.string(),
+  complete: z.boolean(),
+  visits: z.array(
+    z.object({
+      screen: z.string(),
+      findings: z.array(LayoutViolationSchema),
+      error: z.nullable(z.string()),
+      screenshot: z.nullable(z.string()),
+    }),
+  ),
+}) satisfies z.ZodMiniType<CellPart>;
+
+function parsePart(text: string): CellPart {
+  const part = decodeWire(CellPartSchema, JSON.parse(text));
+  if (!part.ok) throw new Error("Layout matrix part is malformed.");
+  return part.value;
 }
 
 function missingPart(cell: MatrixCell): CellPart {
