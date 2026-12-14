@@ -1,4 +1,5 @@
 import type { RealtimeChannel } from "@supabase/supabase-js";
+import { z } from "zod/mini";
 import { useAssignmentRoomStore } from "@/stores/assignment-room-store";
 import {
   clearAssignmentRoomAccess,
@@ -11,16 +12,13 @@ import { getSupabase } from "./client";
 import { LedgerError } from "./errors";
 import { leaveChannel, pendingLeavesSettled } from "./realtime";
 
-interface AssignmentInvalidation {
-  revision: number;
-}
+const AssignmentInvalidationSchema = z.object({ revision: z.int().check(z.gte(1)) });
+
+type AssignmentInvalidation = z.output<typeof AssignmentInvalidationSchema>;
 
 function parseInvalidation(raw: unknown): AssignmentInvalidation | null {
-  if (typeof raw !== "object" || raw === null || !("revision" in raw)) return null;
-  const revision = raw.revision;
-  return typeof revision === "number" && Number.isSafeInteger(revision) && revision >= 1
-    ? { revision }
-    : null;
+  const parsed = AssignmentInvalidationSchema.safeParse(raw);
+  return parsed.success ? parsed.data : null;
 }
 
 const activeSubscriptions = new Set<() => void>();

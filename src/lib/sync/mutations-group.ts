@@ -1,12 +1,13 @@
-import type { ValidationResult } from "@/lib/expense-money";
+import { z } from "zod/mini";
 import {
   decodeInviteLink,
   decodeInvitePreview,
   decodeMe,
   decodeMutationAck,
-  decodeUserProfileWithKey,
 } from "@/lib/ledger/decode";
+import { UserProfileWithKeySchema } from "@/lib/ledger/decode-expense";
 import { decodeVendorCharge } from "@/lib/ledger/decode-vendor-charge";
+import { decodeWire, WireString } from "@/lib/wire";
 import type { CachedClaimToken } from "@/lib/claim-token-cache";
 import { fromBase64Url, fromPgBytea, toBase64Url, toPgBytea } from "@/lib/e2ee/bytes";
 import { sealVendorCharge } from "@/lib/e2ee/vendor-charge";
@@ -27,7 +28,6 @@ import { openInviteCapsule, sealCreationProfile, sealInviteCapsule } from "@/lib
 import { openChargeWire, vendorAccount } from "@/lib/sync/vendor-charges";
 import { useAppStore } from "@/stores/app-store";
 import type {
-  GroupArchiveAck,
   InviteLink,
   InvitePreview,
   Me,
@@ -35,7 +35,6 @@ import type {
   NotificationPreferences,
   UserProfileWithKey,
   VendorCharge,
-  WireIssue,
 } from "@/types/ledger";
 import {
   dispatchNotification,
@@ -50,9 +49,6 @@ export type IssuedGuestClaim = CachedClaimToken;
 /** What a link preview says about the keyring sealed into the link. */
 export type SealedLinkKeyring = Pick<InvitePreview, "groupId" | "currentEpoch" | "sealedKeyring" | "profilePreview" | "valid">;
 
-function isObject(val: unknown): val is Record<string, unknown> {
-  return typeof val === "object" && val !== null && !Array.isArray(val);
-}
 const pendingVendorChargeCancellations = new Map<string, number>();
 const inFlightVendorChargeCancellations = new Map<string, Promise<void>>();
 let pendingVendorChargeCancellationDrain: Promise<void> | null = null;
@@ -119,23 +115,8 @@ function runVendorChargeCancellation(
   return task;
 }
 
-function decodeGroupId(raw: unknown): ValidationResult<{ groupId: string }, WireIssue> {
-  if (isObject(raw) && typeof raw.groupId === "string") {
-    return { ok: true, value: { groupId: raw.groupId } };
-  }
-  return { ok: false, issue: { code: "invalid_wire", path: ["groupId"] } };
-}
-
-function decodeGroupArchiveAck(raw: unknown): ValidationResult<GroupArchiveAck, WireIssue> {
-  if (
-    isObject(raw) &&
-    typeof raw.groupId === "string" &&
-    (raw.archivedAt === null || typeof raw.archivedAt === "string")
-  ) {
-    return { ok: true, value: { groupId: raw.groupId, archivedAt: raw.archivedAt } };
-  }
-  return { ok: false, issue: { code: "invalid_wire", path: ["archivedAt"] } };
-}
+const GroupIdSchema = z.object({ groupId: WireString });
+const GroupArchiveAckSchema = z.object({ groupId: WireString, archivedAt: z.nullable(WireString) });
 
 export async function createGroup(name: string, memberIds: string[]): Promise<MutationAck> {
   const groupId = crypto.randomUUID();
@@ -322,7 +303,7 @@ export async function retryNudgeDispatch(eventId: number, groupId: string): Prom
 export async function deleteGroup(groupId: string): Promise<void> {
   const generation = getAuthGeneration();
   if (balancesOf(await freshConfirmedLedger(groupId)).length > 0) throw new LedgerError("outstanding_balance");
-  await rpc("delete_group", { p_group_id: groupId }, decodeGroupId);
+  await rpc("delete_group", { p_group_id: groupId }, (raw) => decodeWire(GroupIdSchema, raw));
   if (getAuthGeneration() !== generation) return;
   useAppStore.getState().removeGroup(groupId);
 }
@@ -337,7 +318,7 @@ async function commitGroupArchive(
   useAppStore.getState().setGroupArchivedAt(groupId, optimisticArchivedAt);
   const patched = useAppStore.getState().groups[groupId];
   try {
-    const ack = await rpc(name, { p_group_id: groupId }, decodeGroupArchiveAck);
+    const ack = await rpc(name, { p_group_id: groupId }, (raw) => decodeWire(GroupArchiveAckSchema, raw));
     if (getAuthGeneration() !== generation) return;
     const state = useAppStore.getState();
     if (state.groups[groupId] !== patched) return;
@@ -463,7 +444,7 @@ export async function createInviteLink(
 }
 
 export async function deactivateInviteLink(groupId: string): Promise<void> {
-  await rpc("deactivate_invite_link", { p_group_id: groupId }, decodeGroupId);
+  await rpc("deactivate_invite_link", { p_group_id: groupId }, (raw) => decodeWire(GroupIdSchema, raw));
 }
 
 /**
@@ -620,13 +601,12 @@ export async function lookupUserByHandle(
   } catch (error) {
     throw new LedgerError("invalid_wire", { cause: error });
   }
-  const profile = isObject(body) ? body.profile : undefined;
-  const decoded = decodeUserProfileWithKey(profile);
+  const decoded = decodeWire(z.object({ profile: UserProfileWithKeySchema }), body);
   if (!decoded.ok) {
     throw new LedgerError("invalid_wire", { cause: decoded.issue });
   }
-  rememberContactKey(decoded.value.id, decoded.value.key, auth);
-  return decoded.value;
+  rememberContactKey(decoded.value.profile.id, decoded.value.profile.key, auth);
+  return decoded.value.profile;
 }
 
 type FrozenVendorCharge = {
