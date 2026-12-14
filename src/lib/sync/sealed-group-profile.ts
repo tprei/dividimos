@@ -1,3 +1,4 @@
+import { z } from "zod/mini";
 import { importAeadKey } from "@/lib/e2ee/aead";
 import { fromPgBytea, toBase64Url, toPgBytea } from "@/lib/e2ee/bytes";
 import { E2eeError } from "@/lib/e2ee/errors";
@@ -13,9 +14,8 @@ import {
   type InviteProfileV1,
 } from "@/lib/e2ee/group-profile";
 import type { ValidationResult } from "@/lib/expense-money";
-import { fail } from "@/lib/wire";
-import { isRecord } from "@/lib/ledger/decode-expense";
-import { decodeGroupPhotoCt, decodeGroupProfileWire } from "@/lib/ledger/decode-group-profile";
+import { decodeWire, ok } from "@/lib/wire";
+import { decodeGroupPhotoCt, GroupProfileWireSchema } from "@/lib/ledger/decode-group-profile";
 import { rpc, rpcVoid } from "@/lib/sync/client";
 import { LedgerError } from "@/lib/sync/errors";
 import { currentEpochKey, epochKey, requestKeyringSync } from "@/lib/sync/keyring";
@@ -39,9 +39,11 @@ async function codec<T>(
   }
 }
 
+const MetadataProfileSchema = z.object({ profile: GroupProfileWireSchema });
+
 function decodeMetadataProfile(raw: unknown): ValidationResult<GroupProfileWire | null, WireIssue> {
-  if (!isRecord(raw) || !("profile" in raw)) return fail(["profile"]);
-  return decodeGroupProfileWire(raw.profile, ["profile"]);
+  const decoded = decodeWire(MetadataProfileSchema, raw);
+  return decoded.ok ? ok(decoded.value.profile) : decoded;
 }
 
 async function readGroupProfileWire(groupId: string): Promise<GroupProfileWire> {

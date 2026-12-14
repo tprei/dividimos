@@ -1,9 +1,10 @@
 import type { RealtimeChannel } from "@supabase/supabase-js";
+import { z } from "zod/mini";
 import { canonicalizeTimestamp } from "@/lib/ledger/decode";
-import { decodeSealedRoomSummary } from "@/lib/ledger/decode-sealed-room";
+import { SealedRoomSummarySchema } from "@/lib/ledger/decode-sealed-room";
 import { decodeSealedChatRow } from "@/lib/ledger/decode-chat";
-import { exactKeys, isRecord } from "@/lib/ledger/decode-expense";
 import type { ValidationResult } from "@/lib/expense-money";
+import { WireString } from "@/lib/wire";
 import type { AssignmentRoomSummary } from "@/types/assignment-room";
 import { useAppStore } from "@/stores/app-store";
 import type { AppState } from "@/stores/app-store";
@@ -25,42 +26,28 @@ import { syncLedgerPortfolio } from "./ledger-portfolio-sync";
 import { openChatRows } from "./open-sealed-chat";
 import { openListedRoomSummary } from "./sealed-room-summary";
 
-interface LedgerBroadcastPayload {
-  group_id: string;
-  ledger_version: number;
-  event_id: number;
-}
+const LedgerBroadcastSchema = z.object({
+  group_id: WireString,
+  ledger_version: z.number(),
+  event_id: z.number(),
+});
+
+type LedgerBroadcastPayload = z.output<typeof LedgerBroadcastSchema>;
 
 function parseLedgerPayload(raw: unknown): LedgerBroadcastPayload | null {
-  if (typeof raw !== "object" || raw === null) return null;
-  if (!("group_id" in raw && "ledger_version" in raw && "event_id" in raw)) {
-    return null;
-  }
-  const { group_id, ledger_version, event_id } = raw;
-  if (
-    typeof group_id !== "string" ||
-    typeof ledger_version !== "number" ||
-    typeof event_id !== "number" ||
-    !Number.isFinite(ledger_version) ||
-    !Number.isFinite(event_id)
-  ) {
-    return null;
-  }
-  return { group_id, ledger_version, event_id };
+  const parsed = LedgerBroadcastSchema.safeParse(raw);
+  return parsed.success ? parsed.data : null;
 }
 
-interface MembershipBroadcastPayload {
-  group_id: string;
-}
+const MembershipBroadcastSchema = z.object({ group_id: WireString });
+
+type MembershipBroadcastPayload = z.output<typeof MembershipBroadcastSchema>;
 
 export function parseMembershipPayload(
   raw: unknown,
 ): MembershipBroadcastPayload | null {
-  if (typeof raw !== "object" || raw === null) return null;
-  if (!("group_id" in raw)) return null;
-  const { group_id } = raw;
-  if (typeof group_id !== "string") return null;
-  return { group_id };
+  const parsed = MembershipBroadcastSchema.safeParse(raw);
+  return parsed.success ? parsed.data : null;
 }
 
 export function shouldRefreshGroup(
@@ -150,11 +137,14 @@ function handleLedgerBroadcast(groupId: string, payload: unknown): void {
   }
 }
 
+const AssignmentRoomBroadcastSchema = z.strictObject({
+  room: SealedRoomSummarySchema,
+  id: z.optional(z.unknown()),
+});
+
 export async function parseAssignmentRoomBroadcast(raw: unknown): Promise<AssignmentRoomSummary | null> {
-  if (!isRecord(raw)) return null;
-  if (!exactKeys(raw, ["room"], [], ["id"]).ok) return null;
-  const decoded = decodeSealedRoomSummary(raw.room);
-  return decoded.ok ? openListedRoomSummary(decoded.value) : null;
+  const parsed = AssignmentRoomBroadcastSchema.safeParse(raw);
+  return parsed.success ? openListedRoomSummary(parsed.data.room) : null;
 }
 
 interface UserChatTopic {
@@ -179,21 +169,28 @@ function hasChatAccess(state: AppState, scope: ChatBroadcastScope): boolean {
     && state.groups[scope.groupId].members.some((member) => member.userId === scope.viewerId && member.status === "accepted");
 }
 
+const ChatBroadcastPreflightSchema = z.strictObject({
+  group_id: WireString,
+  message: z.unknown(),
+  id: z.optional(z.unknown()),
+});
+
 function preflightChatBroadcast<Row extends ChatBroadcastRow>(
   raw: unknown,
   topic: UserChatTopic,
   decode: (raw: unknown) => ValidationResult<Row, WireIssue>,
 ): { scope: ChatBroadcastScope; row: Row } | null {
-  if (!topic.isCurrent() || !isRecord(raw) || !exactKeys(raw, ["group_id", "message"], [], ["id"]).ok) return null;
-  if (typeof raw.group_id !== "string") return null;
-  const groupId = raw.group_id;
+  if (!topic.isCurrent()) return null;
+  const parsed = ChatBroadcastPreflightSchema.safeParse(raw);
+  if (!parsed.success) return null;
+  const groupId = parsed.data.group_id;
   const subscription = activeChatSubscriptions.get(groupId);
   if (subscription === undefined) return null;
   const scope = { ...topic, groupId, subscription };
   const state = useAppStore.getState();
   if (!hasChatAccess(state, scope)) return null;
 
-  const decoded = decode(raw.message);
+  const decoded = decode(parsed.data.message);
   if (!decoded.ok || decoded.value.groupId !== groupId || senderBlocked(state, decoded.value.senderId)) return null;
   const row = decoded.value;
   if (!row.erased && (
@@ -319,11 +316,15 @@ function userTopic(userId: string): RealtimeChannel {
   return getSupabase().channel(`user:${userId}`, { config: { private: true } });
 }
 
+const DeviceApprovalPayloadSchema = z.strictObject({
+  request_id: WireString.check(z.regex(/^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i)),
+  id: z.optional(z.unknown()),
+});
+
 function bindDeviceApproval(channel: RealtimeChannel, onHint: ApprovalHint): RealtimeChannel {
   return channel.on("broadcast", { event: "device_approval" }, ({ payload }) => {
-    if (!isRecord(payload) || !exactKeys(payload, ["request_id"], [], ["id"]).ok) return;
-    const id = payload.request_id;
-    if (typeof id === "string" && /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i.test(id)) onHint(id);
+    const parsed = DeviceApprovalPayloadSchema.safeParse(payload);
+    if (parsed.success) onHint(parsed.data.request_id);
   });
 }
 

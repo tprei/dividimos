@@ -1,5 +1,13 @@
+import { z } from "zod/mini";
 import { isReportUuid, parseBoundReportInput, type BoundReportInput, type ReportResult } from "@/lib/reports";
 import { codeFromMessage, LedgerError } from "@/lib/sync/errors";
+import { decodeWire, WireString } from "@/lib/wire";
+
+const ReportErrorSchema = z.object({ error: z.object({ code: WireString }) });
+const ReportAckSchema = z.object({
+  reportId: z.custom<string>(isReportUuid),
+  delivered: z.literal(true),
+});
 
 export async function reportContent(input: BoundReportInput): Promise<ReportResult> {
   const payload = parseBoundReportInput(input);
@@ -19,19 +27,12 @@ export async function reportContent(input: BoundReportInput): Promise<ReportResu
   } catch (cause) {
     throw new LedgerError("invalid_wire", { cause });
   }
-  if (typeof body !== "object" || body === null || Array.isArray(body)) {
-    throw new LedgerError("invalid_wire");
-  }
   if (!response.ok) {
-    if ("error" in body && typeof body.error === "object" && body.error !== null &&
-        "code" in body.error && typeof body.error.code === "string") {
-      throw new LedgerError(codeFromMessage(body.error.code));
-    }
-    throw new LedgerError("invalid_wire");
+    const error = decodeWire(ReportErrorSchema, body);
+    if (!error.ok) throw new LedgerError("invalid_wire");
+    throw new LedgerError(codeFromMessage(error.value.error.code));
   }
-  if (!("reportId" in body) || !isReportUuid(body.reportId) ||
-      !("delivered" in body) || body.delivered !== true) {
-    throw new LedgerError("invalid_wire");
-  }
-  return { reportId: body.reportId, delivered: true };
+  const ack = decodeWire(ReportAckSchema, body);
+  if (!ack.ok) throw new LedgerError("invalid_wire");
+  return ack.value;
 }
