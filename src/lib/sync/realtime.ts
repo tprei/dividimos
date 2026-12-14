@@ -19,6 +19,7 @@ import type {
 import { catchUpBootstrap } from "./bootstrap";
 import { handleBlocksChanged } from "./user-blocks";
 import { getAuthGeneration, getSupabase, onAuthGenerationChange } from "./client";
+import { logSyncFailure } from "./errors";
 import { refreshGroup, refreshMyOpenAssignmentRooms } from "./refresh";
 import { refreshLockedLedgers } from "./encrypted-ledger-refresh";
 import { syncLedgerPortfolio } from "./ledger-portfolio-sync";
@@ -291,7 +292,7 @@ function catchUpMemberships(): void {
 
 function refreshLockedInBackground(origin: string): void {
   void refreshLockedLedgers().catch((error: unknown) =>
-    console.error(`[${origin}] a locked ledger refresh failed:`, error),
+    logSyncFailure(`[${origin}] a locked ledger refresh failed:`, error),
   );
 }
 
@@ -535,12 +536,12 @@ export function startRealtime(onApprovalHint?: ApprovalHint): () => void {
           })
           .on("broadcast", { event: "sealed_message" }, ({ payload }) =>
             handleUserChatBroadcast(payload, chatTopic).catch((error: unknown) =>
-              console.error("[chat] a sealed chat broadcast could not be applied:", error),
+              logSyncFailure("[chat] a sealed chat broadcast could not be applied:", error),
             ),
           )
           .on("broadcast", { event: "assignment_room" }, ({ payload }) =>
             handleUserRoomBroadcast(payload, authGeneration).catch((error: unknown) =>
-              console.error("[assignment-room] a broadcast could not be applied:", error),
+              logSyncFailure("[assignment-room] a broadcast could not be applied:", error),
             ),
           )
           .on("broadcast", { event: "blocks_changed" }, () => {

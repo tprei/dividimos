@@ -20,7 +20,7 @@ env:
 jobs:
   explore:
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 60
 
     steps:
       - name: Require the OpenRouter key
@@ -99,7 +99,16 @@ jobs:
           done
           echo "Server did not start in time" && exit 1
 
+      - name: Layout matrix
+        run: LAYOUT_MATRIX=1 npx playwright test --project=layout-matrix --retries=0 --reporter=list
+        env:
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ steps.supabase.outputs.anon_key }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ steps.supabase.outputs.service_role_key }}
+          SUPABASE_JWT_SECRET: ${{ steps.supabase.outputs.jwt_secret }}
+          E2E_BASE_URL: http://localhost:3000
+
       - name: Explore the app
+        if: always()
         run: EXPLORER=1 npx playwright test --project=explorer --retries=0 --reporter=list
         env:
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
@@ -117,6 +126,7 @@ jobs:
             test-results/**/explorer-report.md
             test-results/**/*.png
             test-results/**/trace.zip
+            layout-matrix-report/**
           if-no-files-found: ignore
           retention-days: 30
 

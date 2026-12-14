@@ -245,7 +245,7 @@ export function EventCard({ event, groupId, meId, settlement, latestStatus, name
             <Button
               size="sm"
               variant="link"
-              className="h-7 px-2 text-xs"
+              className="-my-2 px-2 text-xs"
               onClick={(e) => {
                 setSettlementAnchor(e.currentTarget);
                 if (preferences.confirmVoidSettlement) setConfirmOpen(true);
@@ -261,7 +261,7 @@ export function EventCard({ event, groupId, meId, settlement, latestStatus, name
             <Button
               size="sm"
               variant="link"
-              className="h-7 px-2 text-xs"
+              className="-my-2 px-2 text-xs"
               onClick={(e) => { setSettlementAnchor(e.currentTarget); setDetailOpen(true); }}
               data-testid="event-view-settlement"
             >

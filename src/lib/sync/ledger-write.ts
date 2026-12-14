@@ -1,7 +1,7 @@
 import { equalBytes, utf8 } from "@/lib/e2ee/bytes";
 import { hmacSha256 } from "@/lib/e2ee/hash";
 import { buildFactPayloads } from "@/lib/ledger/facts/build";
-import { decodeMoneyV1, encodeMoneyV1 } from "@/lib/ledger/facts/codec";
+import { decodeMoneyV1, encodeContentV1, encodeMoneyV1 } from "@/lib/ledger/facts/codec";
 import { sealExpenseVersion, type SealedExpenseVersion } from "@/lib/ledger/facts/envelope";
 import type { ExpenseCurrentVersion, GroupLedgerState } from "@/lib/ledger/facts/fold";
 import type { ContentV1, DecryptedExpenseVersion, MoneyV1 } from "@/lib/ledger/facts/types";
@@ -316,7 +316,18 @@ onAuthGenerationChange(() => {
 });
 
 export function appendExpenseEdit(intent: EditIntent): Promise<ExpenseAppendAck> {
-  return joinFlight(expenseFlights, intent.intentId, () => sendExpenseIntent(intent, (state) => editBase(intent, state)));
+  return joinFlight(expenseFlights, intent.intentId, async () => {
+    try {
+      return await sendExpenseIntent(intent, (state) => editBase(intent, state));
+    } catch (error) {
+      if (!(error instanceof LedgerError && error.code === "stale_version")) throw error;
+      const { state } = await freshState(intent.groupId);
+      assertIntentScope(intent);
+      const landed = await landedEdit(intent, state);
+      if (landed === null) throw error;
+      return landed;
+    }
+  });
 }
 
 export function appendExpenseDeletion(intent: DeleteIntent): Promise<ExpenseAppendAck> {
@@ -416,6 +427,24 @@ function landedExpense(frozen: FrozenExpense, state: GroupLedgerState): ExpenseA
   }
   assertConfirmed(occupant.reason);
   return frozen.ack ?? { expenseId: base.expenseId, versionNo: base.versionNo, ledgerVersion: occupant.seq, eventId: null };
+}
+
+async function landedEdit(intent: EditIntent, state: GroupLedgerState): Promise<ExpenseAppendAck | null> {
+  const { current, lastVersionNo } = currentEntry(state, intent.targetId);
+  if (lastVersionNo !== intent.snapshot.expectedVersionNo + 1) return null;
+  if (current.lifecycle !== "active" || current.authorId !== accountOrThrow().userId) return null;
+  const built = buildFactPayloads({
+    header: intent.snapshot.header,
+    payload: intent.snapshot.payload,
+    assignmentRoomId: current.money.assignmentRoomId,
+    mintGuestId: () => crypto.randomUUID(),
+  });
+  if (!built.ok || encodeMoneyV1(built.value.money) !== current.moneyJson) return null;
+  const stored = (await loadContents([intent.targetId])).get(intent.targetId)?.get(lastVersionNo);
+  if (stored === undefined || encodeContentV1(stored) !== encodeContentV1(built.value.content)) return null;
+  const occupant = state.expenses.get(intent.targetId)?.versions.find((version) => version.versionNo === lastVersionNo);
+  if (occupant === undefined) return null;
+  return { expenseId: intent.targetId, versionNo: lastVersionNo, ledgerVersion: occupant.seq, eventId: null };
 }
 
 async function freezeExpense(intent: ExpenseIntent, base: ExpenseBase, state: GroupLedgerState): Promise<FrozenExpense> {

@@ -1,25 +1,22 @@
 import { writeFile } from "node:fs/promises";
-import { expect, test as synthetic, loginInContext } from "../fixtures";
+import { resolve } from "node:path";
+import { expect, test as synthetic } from "../fixtures";
 import type { Page } from "@playwright/test";
 import { runBrowserCall } from "./browser-tools";
-import { collectLayoutFindings, readLayoutShifts, startLayoutShiftObserver, type LayoutViolation } from "../layout-checks";
+import { collectLayoutFindings, startLayoutShiftObserver, type LayoutViolation } from "../layout-checks";
 import { linkSnapshot, loopGuardSignal, recordOf, renderActionLine, renderActionLog, type ActionRecord } from "./loop-guard";
 import { askModel, type Message, type ModelTurn, type ToolResult } from "./openrouter";
 import { buildFreeMission, buildMissions, classifyOutcome, shuffleMissions, type Mission } from "./missions";
 import { addUsage, budgetStop, renderReport, type ExplorerRun, type MissionRecord } from "./run-report";
 import { parseToolCall } from "./tool-calls";
+import { localOrigin } from "../local-origin";
+import { MATRIX_REPORT_DIR, readMatrixReport } from "../layout-matrix/findings";
+import { planCells } from "../layout-matrix/plan";
 
-const SWEEP_VIEWPORTS = [
-  { name: "320x640", width: 320, height: 640 },
-  { name: "landscape", width: 915, height: 412 },
-  { name: "keyboard", width: 412, height: 549 },
-];
 const FREE_ROAM_CANDIDATES = ["/app/activity", "/app/bills", "/app/charges", "/app/groups", "/app/profile", "/app/settings", "/app/search"];
-const SWEEP_ROUTE_CAP = 24;
 
 const DEFAULT_MODEL = "deepseek/deepseek-v4.1-flash";
 const EXPLORATION_MS = 25 * 60_000;
-const LOOPBACK_HOSTS = ["localhost", "127.0.0.1", "[::1]"];
 const INVALID_CALL = "Chamada inválida. Use uma ferramenta da lista, com os campos, limites e valores do esquema.";
 const KEPT_TURNS = 6;
 
@@ -45,6 +42,7 @@ function kickoffMessage(mission: Mission, index: number, total: number): string 
 
 const test = synthetic.extend<{ explorerRun: ExplorerRun }>({
   explorerRun: async ({}, provide) => {
+    const matrix = await readMatrixReport(resolve(MATRIX_REPORT_DIR), planCells());
     await provide({
       model: process.env.EXPLORER_MODEL || DEFAULT_MODEL,
       reasoning: "none",
@@ -54,7 +52,9 @@ const test = synthetic.extend<{ explorerRun: ExplorerRun }>({
       findings: [],
       missions: [],
       missionsNotStarted: 0,
-      layout: [],
+      missionLayout: [],
+      matrix: matrix.findings,
+      matrixShifts: matrix.shifts,
       stop: "interrupted",
     });
   },
@@ -64,15 +64,6 @@ const test = synthetic.extend<{ explorerRun: ExplorerRun }>({
     await writeFile(testInfo.outputPath("explorer-report.md"), renderReport(explorerRun, violations));
   },
 });
-
-function localOrigin(name: string, value: string | undefined): string {
-  if (!value) throw new Error(`${name} is not set.`);
-  const url = new URL(value);
-  if (url.protocol !== "http:" || !LOOPBACK_HOSTS.includes(url.hostname)) {
-    throw new Error(`${name} must point at the local stack, not ${url.origin}.`);
-  }
-  return url.origin;
-}
 
 function positiveNumber(name: string, fallback: number): number {
   const value = Number(process.env[name] ?? fallback);
@@ -92,46 +83,6 @@ function missionSeedNumber(): number {
   const value = Number(raw);
   if (!Number.isInteger(value) || value < 0) throw new Error(`EXPLORER_SEED must be a non-negative integer, got ${raw}.`);
   return value;
-}
-
-const SWEEP_SETTLE_MS = 500;
-
-async function sweepLayout(runner: MissionRunner, user: Parameters<typeof loginInContext>[2], supabaseOrigin: string, routes: readonly string[]): Promise<void> {
-  if (routes.length === 0) return;
-  const browser = runner.page.context().browser();
-  if (!browser) throw new Error("No browser available for the layout sweep.");
-  for (const viewport of SWEEP_VIEWPORTS) {
-    const context = await browser.newContext({ viewport: { width: viewport.width, height: viewport.height }, locale: "pt-BR", timezoneId: "America/Sao_Paulo" });
-    try {
-      await context.addInitScript(startLayoutShiftObserver);
-      await context.route("**/*", (route) => {
-        const { origin } = new URL(route.request().url());
-        return origin === runner.appOrigin || origin === supabaseOrigin ? route.continue() : route.abort("blockedbyclient");
-      });
-      const page = await context.newPage();
-      await loginInContext(context, page, user);
-      for (const route of routes) {
-        try {
-          await page.goto(new URL(route, runner.appOrigin).href, { timeout: 15_000, waitUntil: "domcontentloaded" });
-          await page.waitForTimeout(SWEEP_SETTLE_MS);
-          const findings = await collectLayoutFindings(page).catch(() => [] as LayoutViolation[]);
-          for (const violation of findings) {
-            if (!runner.layout.some((known) => known.rule === violation.rule && known.path === violation.path && known.element === violation.element)) {
-              runner.layout.push(violation);
-            }
-          }
-          const shifts = await readLayoutShifts(page).catch(() => [] as LayoutViolation[]);
-          for (const violation of shifts) {
-            if (!runner.layout.some((known) => known.rule === violation.rule && known.path === violation.path && known.element === violation.element)) {
-              runner.layout.push(violation);
-            }
-          }
-        } catch {}
-      }
-    } finally {
-      await context.close();
-    }
-  }
 }
 
 interface MissionRunner {
@@ -334,7 +285,7 @@ test("explores the app mission by mission", async ({ baseURL, context, page, see
     deadline: AbortSignal.timeout(EXPLORATION_MS),
     budget,
     routes: new Set(),
-    layout: explorerRun.layout,
+    layout: explorerRun.missionLayout,
     layoutShots: new Set(),
     shotCount: 0,
     outputDir: test.info().outputPath(),
@@ -352,8 +303,6 @@ test("explores the app mission by mission", async ({ baseURL, context, page, see
     const record = await runMission(runner, buildFreeMission(unvisited), planned, planned + 1);
     explorerRun.missions.push(record);
   }
-
-  await sweepLayout(runner, lara, supabaseOrigin, Array.from(runner.routes).slice(0, SWEEP_ROUTE_CAP));
 
   explorerRun.missionsNotStarted = planned - missions.filter((mission) => explorerRun.missions.some((record) => record.id === mission.id)).length;
   if (explorerRun.missionsNotStarted === 0 && explorerRun.stop === "interrupted") explorerRun.stop = "missions finished";

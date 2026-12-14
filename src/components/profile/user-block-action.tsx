@@ -52,7 +52,7 @@ export function UserBlockAction({ target }: { target: UserProfile }) {
         ref={trigger}
         variant="outline"
         size="lg"
-        className="min-h-11 w-full"
+        className="w-full"
         disabled={!loaded}
         onClick={() => {
           setError(null);
@@ -69,7 +69,7 @@ export function UserBlockAction({ target }: { target: UserProfile }) {
           </p>
           <Button
             variant="ghost"
-            className="min-h-11 shrink-0"
+            className="shrink-0"
             onClick={() => {
               setError(null);
               setAttempt((current) => current + 1);

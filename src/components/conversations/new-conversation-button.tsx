@@ -12,6 +12,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import { useMe } from "@/hooks/use-me";
 import { dmErrorMessage, getOrCreateDm, lookupUserByHandle } from "@/lib/sync/mutations-group";
 import { useAppStore } from "@/stores/app-store";
@@ -124,8 +125,8 @@ export function NewConversationButton({ inline = false, label }: { inline?: bool
         <Button
           type="button"
           variant={label ? "default" : "ghost"}
-          size={label ? "default" : "icon-lg"}
-          className={label ? "gap-2" : "size-11"}
+          size={label ? "default" : "icon"}
+          className={label ? "gap-2" : undefined}
           onClick={() => setOpen(true)}
           aria-label={label ?? "Nova conversa"}
         >
@@ -151,20 +152,20 @@ export function NewConversationButton({ inline = false, label }: { inline?: bool
           {/* The handle field stays outside the scroller so it remains visible
               above the keyboard while results scroll underneath it. */}
           <div className="mt-2 shrink-0">
-            <div className="flex items-center gap-1.5 rounded-lg border border-input bg-transparent px-2.5">
-              <span className="text-sm text-muted-foreground">@</span>
-                <input
-                  autoFocus
-                  placeholder="buscar por handle"
-                  value={handleInput}
-                  onChange={(e) => setHandleInput(e.target.value.replace(/ /g, "."))}
-                  className="h-9 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground md:text-sm"
-                />
-                {searching ? (
-                  <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
-                ) : (
-                  <Search className="h-4 w-4 text-muted-foreground" />
-                )}
+            <div className="relative">
+              <span aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-base text-muted-foreground fine-only:text-sm">@</span>
+              <Input
+                autoFocus
+                placeholder="buscar por handle"
+                value={handleInput}
+                onChange={(e) => setHandleInput(e.target.value.replace(/ /g, "."))}
+                className="pr-9 pl-7"
+              />
+              {searching ? (
+                <Loader2 className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 animate-spin text-muted-foreground" />
+              ) : (
+                <Search className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-muted-foreground" />
+              )}
             </div>
           </div>
 

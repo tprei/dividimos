@@ -11,11 +11,11 @@ import { grantWebPushPreviewConsent, hasWebPushPreviewConsent, revokeWebPushPrev
 import { closeWebPushPreviewSession, replaceWebPushPreviewKeys, type WebPushPreviewKeyEntry } from "@/lib/push/web-push-preview-store";
 import { type ReshareTarget, reshareKey, useKeyStore } from "@/stores/key-store";
 import { getAuthGeneration, rpc, rpcVoid } from "./client";
-import { LedgerError } from "./errors";
+import { LedgerError, logSyncFailure } from "./errors";
 import { retryOnIncompleteWraps } from "./incomplete-wraps";
 import { decodeGroupKeyringState, decodeMyKeyringState } from "./keyring-wire";
 import type { DirectoryKeyRow } from "./key-directory-wire";
-import { endorsedRow, fetchDirectoryRows, fetchDirectoryRowsOrDefer, identityViews, keystoreOwnerId, trustedKeyOf, type IdentityView, type TrustedKey } from "./key-directory";
+import { directoryPaused, endorsedRow, fetchDirectoryRows, fetchDirectoryRowsOrDefer, identityViews, keystoreOwnerId, trustedKeyOf, type IdentityView, type TrustedKey } from "./key-directory";
 import { keySession, type KeyringFlight } from "./key-session";
 
 export type WrapInput = {
@@ -176,7 +176,7 @@ export async function syncKeyrings(): Promise<void> {
     if (!rotationRequiredGroupIds.includes(groupId)) store.setRotationBlocker(groupId, null);
   }
   await publishWebPushPreviewKeys().catch((error: unknown) => {
-    console.error("[keys] web push preview publish failed:", error);
+    logSyncFailure("[keys] web push preview publish failed:", error);
   });
   if (startedAt < keySession.publishedReshareClock) return;
   keySession.publishedReshareClock = startedAt;
@@ -215,7 +215,7 @@ async function drainKeyringSyncs(flight: KeyringFlight): Promise<void> {
   while (flight.queued && keySession.keyringFlight === flight) {
     flight.queued = false;
     await syncKeyrings().catch((error: unknown) => {
-      console.error("[keyring] a sync after a keyring broadcast failed:", error);
+      logSyncFailure("[keyring] a sync after a keyring broadcast failed:", error);
     });
   }
   if (keySession.keyringFlight === flight) keySession.keyringFlight = null;
@@ -246,6 +246,7 @@ async function verifiedEpochBytes(
 ): Promise<VerifiedEpochBytes> {
   const raw = await loadEpochKeyBytes({ ownerId, groupId, epoch });
   if (!raw || getAuthGeneration() !== auth) return { status: "missing" };
+  if (directoryPaused()) throw new LedgerError("keys_rate_limited");
   const proofs = await readGroupProofs(groupId);
   if (proofs === null) return { status: "rejected" };
   if (getAuthGeneration() !== auth) return { status: "missing" };
@@ -359,7 +360,7 @@ export async function releaseReshare(input: ReleaseInput): Promise<void> {
     syncKeyrings,
   ).catch((error: unknown): ReleaseOutcome => {
     if (getAuthGeneration() !== auth) return "stale";
-    console.error("[keyring] releasing a reshare failed:", error);
+    logSyncFailure("[keyring] releasing a reshare failed:", error);
     return "failed";
   });
   const currentAuth = getAuthGeneration();
@@ -503,7 +504,7 @@ export async function commitEpoch(input: {
   keySession.localEpochStamps.set(input.groupId, ++keySession.keyringClock);
   useKeyStore.getState().setGroupEpochs({ ...useKeyStore.getState().groupEpochs, [input.groupId]: input.epoch });
   await publishWebPushPreviewKeys().catch((error: unknown) => {
-    console.error("[keys] web push preview publish failed:", error);
+    logSyncFailure("[keys] web push preview publish failed:", error);
   });
 }
 

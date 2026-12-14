@@ -230,7 +230,7 @@ export function NotificationsSheet({
         {read.status === "error" && previewEvents.length === 0 && (
           <div className="rounded-lg border border-dashed p-3 text-center">
             <p className="text-sm text-muted-foreground">Não conseguimos carregar a atividade.</p>
-            <Button size="sm" variant="outline" className="mt-2 min-h-11" onClick={retry}>
+            <Button size="sm" variant="outline" className="mt-2" onClick={retry}>
               Tentar de novo
             </Button>
           </div>
