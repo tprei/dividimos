@@ -1,0 +1,204 @@
+Config: WriteProtocolRedCursor.cfg (Scenario 4, CursorCheck = 0)
+Invariant: MonotonicView
+Demonstrates: without the applyLedgerProjection cursor check
+(src/stores/app-store.ts, previous.lastSeq > status.lastSeq), an overlay
+republish (publishLedgerOverlay) whose lastSeq comes from the cached ledger and
+was snapshotted before a read landed pushes the view back to an older seq.
+CursorCheck = 1 (the main config) drops the older publish.
+
+Error: Invariant MonotonicView is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ viewSeq = [d1 |-> 0, d2 |-> 0]
+/\ nextTicket = 1
+/\ wire = [CB |-> 0, EI |-> 0, EJ |-> 0, SI |-> 0, VI |-> 0]
+/\ outcome = [CB |-> "idle", EI |-> "idle", EJ |-> "idle", SI |-> "idle", VI |-> "idle"]
+/\ pubMax = [d1 |-> 0, d2 |-> 0]
+/\ resp = {}
+/\ ovl = [d1 |-> -1, d2 |-> -1]
+/\ lossLeft = 0
+/\ ep = [d1 |-> 0, d2 |-> 0]
+/\ net = {}
+/\ publishesLeft = 2
+/\ restarts = 0
+/\ status = [CB |-> "none", EI |-> "none", EJ |-> "none", SI |-> "none", VI |-> "none"]
+/\ ledger = <<>>
+/\ cache = [d1 |-> 0, d2 |-> 0]
+
+State 2: <StartRead("d1") line 328, col 3 to line 335, col 54 of module WriteProtocol>
+/\ viewSeq = [d1 |-> 0, d2 |-> 0]
+/\ nextTicket = 2
+/\ wire = [CB |-> 0, EI |-> 0, EJ |-> 0, SI |-> 0, VI |-> 0]
+/\ outcome = [CB |-> "idle", EI |-> "idle", EJ |-> "idle", SI |-> "idle", VI |-> "idle"]
+/\ pubMax = [d1 |-> 0, d2 |-> 0]
+/\ resp = {}
+/\ ovl = [d1 |-> -1, d2 |-> -1]
+/\ lossLeft = 0
+/\ ep = [d1 |-> 0, d2 |-> 0]
+/\ net = {[i |-> "none", op |-> "read", dev |-> "d1", ep |-> 0, key |-> 1, tgt |-> 0]}
+/\ publishesLeft = 1
+/\ restarts = 0
+/\ status = [CB |-> "none", EI |-> "none", EJ |-> "none", SI |-> "none", VI |-> "none"]
+/\ ledger = <<>>
+/\ cache = [d1 |-> 0, d2 |-> 0]
+
+State 3: <Attempt("CB") line 201, col 3 to line 210, col 42 of module WriteProtocol>
+/\ viewSeq = [d1 |-> 0, d2 |-> 0]
+/\ nextTicket = 3
+/\ wire = [CB |-> 2, EI |-> 0, EJ |-> 0, SI |-> 0, VI |-> 0]
+/\ outcome = [CB |-> "open", EI |-> "idle", EJ |-> "idle", SI |-> "idle", VI |-> "idle"]
+/\ pubMax = [d1 |-> 0, d2 |-> 0]
+/\ resp = {}
+/\ ovl = [d1 |-> -1, d2 |-> -1]
+/\ lossLeft = 0
+/\ ep = [d1 |-> 0, d2 |-> 0]
+/\ net = { [i |-> "CB", op |-> "create", dev |-> "d1", ep |-> 0, key |-> 2, tgt |-> 0],
+  [i |-> "none", op |-> "read", dev |-> "d1", ep |-> 0, key |-> 1, tgt |-> 0] }
+/\ publishesLeft = 1
+/\ restarts = 0
+/\ status = [CB |-> "pending", EI |-> "none", EJ |-> "none", SI |-> "none", VI |-> "none"]
+/\ ledger = <<>>
+/\ cache = [d1 |-> 0, d2 |-> 0]
+
+State 4: <Next line 361, col 6 to line 361, col 44 of module WriteProtocol>
+/\ viewSeq = [d1 |-> 0, d2 |-> 0]
+/\ nextTicket = 3
+/\ wire = [CB |-> 2, EI |-> 0, EJ |-> 0, SI |-> 0, VI |-> 0]
+/\ outcome = [CB |-> "open", EI |-> "idle", EJ |-> "idle", SI |-> "idle", VI |-> "idle"]
+/\ pubMax = [d1 |-> 0, d2 |-> 0]
+/\ resp = { [ i |-> "CB",
+    op |-> "create",
+    dev |-> "d1",
+    ep |-> 0,
+    key |-> 2,
+    out |-> "ok",
+    s |-> 0,
+    sig |-> 0 ] }
+/\ ovl = [d1 |-> -1, d2 |-> -1]
+/\ lossLeft = 0
+/\ ep = [d1 |-> 0, d2 |-> 0]
+/\ net = {[i |-> "none", op |-> "read", dev |-> "d1", ep |-> 0, key |-> 1, tgt |-> 0]}
+/\ publishesLeft = 1
+/\ restarts = 0
+/\ status = [CB |-> "pending", EI |-> "none", EJ |-> "none", SI |-> "none", VI |-> "none"]
+/\ ledger = <<[i |-> "CB", key |-> 2, tgt |-> 0, sig |-> 0, k |-> "create"]>>
+/\ cache = [d1 |-> 0, d2 |-> 0]
+
+State 5: <Next line 361, col 6 to line 361, col 44 of module WriteProtocol>
+/\ viewSeq = [d1 |-> 0, d2 |-> 0]
+/\ nextTicket = 3
+/\ wire = [CB |-> 2, EI |-> 0, EJ |-> 0, SI |-> 0, VI |-> 0]
+/\ outcome = [CB |-> "open", EI |-> "idle", EJ |-> "idle", SI |-> "idle", VI |-> "idle"]
+/\ pubMax = [d1 |-> 0, d2 |-> 0]
+/\ resp = { [ i |-> "CB",
+    op |-> "create",
+    dev |-> "d1",
+    ep |-> 0,
+    key |-> 2,
+    out |-> "ok",
+    s |-> 0,
+    sig |-> 0 ],
+  [ i |-> "none",
+    op |-> "read",
+    dev |-> "d1",
+    ep |-> 0,
+    key |-> 1,
+    out |-> "ok",
+    s |-> 1,
+    sig |-> 0 ] }
+/\ ovl = [d1 |-> -1, d2 |-> -1]
+/\ lossLeft = 0
+/\ ep = [d1 |-> 0, d2 |-> 0]
+/\ net = {}
+/\ publishesLeft = 1
+/\ restarts = 0
+/\ status = [CB |-> "pending", EI |-> "none", EJ |-> "none", SI |-> "none", VI |-> "none"]
+/\ ledger = <<[i |-> "CB", key |-> 2, tgt |-> 0, sig |-> 0, k |-> "create"]>>
+/\ cache = [d1 |-> 0, d2 |-> 0]
+
+State 6: <StartOvl("d1") line 338, col 3 to line 343, col 66 of module WriteProtocol>
+/\ viewSeq = [d1 |-> 0, d2 |-> 0]
+/\ nextTicket = 3
+/\ wire = [CB |-> 2, EI |-> 0, EJ |-> 0, SI |-> 0, VI |-> 0]
+/\ outcome = [CB |-> "open", EI |-> "idle", EJ |-> "idle", SI |-> "idle", VI |-> "idle"]
+/\ pubMax = [d1 |-> 0, d2 |-> 0]
+/\ resp = { [ i |-> "CB",
+    op |-> "create",
+    dev |-> "d1",
+    ep |-> 0,
+    key |-> 2,
+    out |-> "ok",
+    s |-> 0,
+    sig |-> 0 ],
+  [ i |-> "none",
+    op |-> "read",
+    dev |-> "d1",
+    ep |-> 0,
+    key |-> 1,
+    out |-> "ok",
+    s |-> 1,
+    sig |-> 0 ] }
+/\ ovl = [d1 |-> 0, d2 |-> -1]
+/\ lossLeft = 0
+/\ ep = [d1 |-> 0, d2 |-> 0]
+/\ net = {}
+/\ publishesLeft = 0
+/\ restarts = 0
+/\ status = [CB |-> "pending", EI |-> "none", EJ |-> "none", SI |-> "none", VI |-> "none"]
+/\ ledger = <<[i |-> "CB", key |-> 2, tgt |-> 0, sig |-> 0, k |-> "create"]>>
+/\ cache = [d1 |-> 0, d2 |-> 0]
+
+State 7: <Next line 362, col 6 to line 362, col 67 of module WriteProtocol>
+/\ viewSeq = [d1 |-> 1, d2 |-> 0]
+/\ nextTicket = 3
+/\ wire = [CB |-> 2, EI |-> 0, EJ |-> 0, SI |-> 0, VI |-> 0]
+/\ outcome = [CB |-> "open", EI |-> "idle", EJ |-> "idle", SI |-> "idle", VI |-> "idle"]
+/\ pubMax = [d1 |-> 1, d2 |-> 0]
+/\ resp = { [ i |-> "CB",
+    op |-> "create",
+    dev |-> "d1",
+    ep |-> 0,
+    key |-> 2,
+    out |-> "ok",
+    s |-> 0,
+    sig |-> 0 ] }
+/\ ovl = [d1 |-> 0, d2 |-> -1]
+/\ lossLeft = 0
+/\ ep = [d1 |-> 0, d2 |-> 0]
+/\ net = {}
+/\ publishesLeft = 0
+/\ restarts = 0
+/\ status = [CB |-> "pending", EI |-> "none", EJ |-> "none", SI |-> "none", VI |-> "none"]
+/\ ledger = <<[i |-> "CB", key |-> 2, tgt |-> 0, sig |-> 0, k |-> "create"]>>
+/\ cache = [d1 |-> 1, d2 |-> 0]
+
+State 8: <PublishOvl("d1") line 346, col 3 to line 351, col 64 of module WriteProtocol>
+/\ viewSeq = [d1 |-> 0, d2 |-> 0]
+/\ nextTicket = 3
+/\ wire = [CB |-> 2, EI |-> 0, EJ |-> 0, SI |-> 0, VI |-> 0]
+/\ outcome = [CB |-> "open", EI |-> "idle", EJ |-> "idle", SI |-> "idle", VI |-> "idle"]
+/\ pubMax = [d1 |-> 1, d2 |-> 0]
+/\ resp = { [ i |-> "CB",
+    op |-> "create",
+    dev |-> "d1",
+    ep |-> 0,
+    key |-> 2,
+    out |-> "ok",
+    s |-> 0,
+    sig |-> 0 ] }
+/\ ovl = [d1 |-> -1, d2 |-> -1]
+/\ lossLeft = 0
+/\ ep = [d1 |-> 0, d2 |-> 0]
+/\ net = {}
+/\ publishesLeft = 0
+/\ restarts = 0
+/\ status = [CB |-> "pending", EI |-> "none", EJ |-> "none", SI |-> "none", VI |-> "none"]
+/\ ledger = <<[i |-> "CB", key |-> 2, tgt |-> 0, sig |-> 0, k |-> "create"]>>
+/\ cache = [d1 |-> 1, d2 |-> 0]
+
+1672 states generated, 699 distinct states found, 52 states left on queue.
+The depth of the complete state graph search is 10.
+Finished in 00s at (2026-12-13 22:03:32)
+Trace exploration spec path: ./WriteProtocol_TTrace_1797199412.tla
+Command exited with non-zero status 12
+1.06s

@@ -76,7 +76,7 @@ export function PendingOperationNotice({
         <p className="text-sm font-semibold">Aguardando confirmação</p>
       </div>
       <p className="mt-1 text-xs text-muted-foreground">{body}</p>
-      <Button variant="outline" className="mt-2 min-h-11" onClick={onLeave}>
+      <Button variant="outline" className="mt-2" onClick={onLeave}>
         Sair por enquanto
       </Button>
     </div>

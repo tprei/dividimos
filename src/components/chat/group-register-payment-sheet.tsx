@@ -369,7 +369,7 @@ export function GroupRegisterPaymentSheet({
               </p>
             )}
             <div className="flex items-baseline justify-center gap-1.5">
-              <span className={cn("font-bold text-muted-foreground", guestReceipt ? "text-base md:text-sm" : "text-xl")}>R$</span>
+              <span className={cn("font-bold text-muted-foreground", guestReceipt ? "text-base fine-only:text-sm" : "text-xl")}>R$</span>
               <CurrencyInput
                 id={guestReceipt ? "guest-payment-amount" : undefined}
                 valueCents={amountCents}
@@ -379,7 +379,7 @@ export function GroupRegisterPaymentSheet({
                 disabled={formDisabled}
                 className={cn(
                   "h-12 w-40 rounded-none border-0 border-b-2 border-border bg-transparent px-1 font-bold focus-visible:border-primary focus-visible:ring-0",
-                  !guestReceipt && "text-4xl md:text-4xl",
+                  !guestReceipt && "text-4xl fine-only:text-4xl",
                   amountCents === 0 && "text-muted-foreground/70",
                 )}
                 autoFocus={!guestReceipt}
@@ -526,17 +526,17 @@ function StatusLine({
   onAllowOverpay: () => void;
   onLimitToDebt: () => void;
 }) {
-  // Visually a text link; the pseudo-element keeps the tap target at 44px
-  // without spending that height on the line.
   const link =
-    "relative px-1 text-xs font-semibold text-primary-text underline-offset-2 after:absolute after:inset-x-0 after:-inset-y-3.5 hover:underline disabled:opacity-50";
+    "-my-1.5 inline-flex h-11 items-center px-1 text-xs font-semibold text-primary-text underline-offset-2 hover:underline disabled:opacity-50";
 
   if (!capped) {
     return (
-      <p className="text-xs text-muted-foreground" data-testid="group-payment-overpay-note">
-        {guestReceipt
-          ? "Se passar do que o convidado deve no grupo, a diferença vira crédito pra ele."
-          : "Sem limite: o que passar da dívida vira crédito."}{" "}
+      <div className="flex flex-wrap items-center justify-center gap-x-1 text-xs" data-testid="group-payment-overpay-note">
+        <span className="text-muted-foreground">
+          {guestReceipt
+            ? "Se passar do que o convidado deve no grupo, a diferença vira crédito pra ele."
+            : "Sem limite: o que passar da dívida vira crédito."}
+        </span>{" "}
         <button
           type="button"
           onClick={onLimitToDebt}
@@ -546,7 +546,7 @@ function StatusLine({
         >
           Limitar à dívida
         </button>
-      </p>
+      </div>
     );
   }
 
@@ -570,7 +570,7 @@ function StatusLine({
   }
 
   return (
-    <div className="flex flex-wrap items-center justify-center gap-x-3 text-xs">
+    <div className="flex flex-wrap items-center justify-center gap-3 text-xs">
       <span className="text-muted-foreground tabular-nums">Dívida: {formatBRL(capCents)}</span>
       <button
         type="button"

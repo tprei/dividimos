@@ -80,7 +80,7 @@ export function QrScannerView({ onDecode, paused = false, collapsed = false, onE
 
     let destroyed = false;
 
-    async function init() {
+    async function init(video: HTMLVideoElement) {
       try {
         // Dynamic import to avoid SSR issues with qr-scanner (uses Worker + DOM APIs)
         const QrScannerCtor = (await import("qr-scanner")).default;
@@ -88,7 +88,7 @@ export function QrScannerView({ onDecode, paused = false, collapsed = false, onE
         if (destroyed) return;
 
         const scanner = new QrScannerCtor(
-          videoEl!,
+          video,
           (result) => handleDecode(result),
           {
             preferredCamera: "environment",
@@ -120,7 +120,7 @@ export function QrScannerView({ onDecode, paused = false, collapsed = false, onE
       }
     }
 
-    init();
+    init(videoEl);
 
     return () => {
       destroyed = true;

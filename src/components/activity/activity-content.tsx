@@ -120,7 +120,7 @@ function ActivityRow({ event, groups, meId, actorLabel }: ActivityRowProps) {
             <Button
               variant="ghost"
               size="sm"
-              className="h-6 shrink-0 px-1.5 text-xs text-muted-foreground hover:text-foreground"
+              className="-my-2.5 shrink-0 px-1.5 text-xs text-muted-foreground hover:bg-transparent hover:text-foreground dark:hover:bg-transparent"
               onClick={(e) => {
                 e.preventDefault();
                 e.stopPropagation();
@@ -137,7 +137,7 @@ function ActivityRow({ event, groups, meId, actorLabel }: ActivityRowProps) {
             <Button
               variant="ghost"
               size="sm"
-              className="h-6 shrink-0 px-1.5 text-xs text-muted-foreground hover:text-destructive-text"
+              className="-my-2.5 shrink-0 px-1.5 text-xs text-muted-foreground hover:bg-transparent hover:text-destructive-text dark:hover:bg-transparent"
               onClick={(e) => {
                 e.preventDefault();
                 e.stopPropagation();

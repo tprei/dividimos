@@ -1,6 +1,6 @@
 import { getAuthGeneration } from "./client";
 import { currentEpochKey, pushPreviewEpochKey } from "./keyring";
-import { LedgerError } from "./errors";
+import { LedgerError, logSyncFailure } from "./errors";
 import {
   sealWebPushPreview,
   type PushPreviewEventKind,
@@ -106,7 +106,7 @@ async function notifyBody(
   try {
     sealed = await sealedPreview(eventId, scope);
   } catch (error) {
-    console.error("[push] the preview could not be sealed; sending the generic notification:", error);
+    logSyncFailure("[push] the preview could not be sealed; sending the generic notification:", error);
   }
   return JSON.stringify(sealed === null ? { eventId } : { eventId, sealed });
 }

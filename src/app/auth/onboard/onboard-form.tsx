@@ -498,7 +498,7 @@ function OnboardPageContent({ me, submit, next }: OnboardingFormProps) {
                   variant="ghost"
                   onClick={handleSkip}
                   disabled={isPending}
-                  className="mt-4 min-h-11 w-full rounded-lg text-sm text-muted-foreground hover:text-foreground"
+                  className="mt-4 w-full rounded-lg text-sm text-muted-foreground hover:text-foreground"
                 >
                   Pular por agora
                 </Button>
@@ -555,6 +555,6 @@ function OnboardPageContent({ me, submit, next }: OnboardingFormProps) {
   );
 }
 
-export default function OnboardForm({ me, submit, next }: OnboardingFormProps) {
+export function OnboardForm({ me, submit, next }: OnboardingFormProps) {
   return <OnboardPageContent me={me} submit={submit} next={next} />;
 }
