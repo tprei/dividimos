@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { ValidationResult } from "@/lib/expense-money";
 import { wireMutations } from "@/test/wire-mutations";
 import { encodeMoneyV1, decodeMoneyV1, encodeContentV1, decodeContentV1, encodeSettlementMoneyV1, decodeSettlementMoneyV1 } from "./codec";
-import type { ContentV1, MoneyV1, ParticipantV1, SettlementMoneyV1 } from "./types";
+import type { ContentV1, FactIssue, FactPath, MoneyV1, ParticipantV1, SettlementMoneyV1 } from "./types";
 
 const uid = (n: number): string => `00000000-0000-0000-0000-${String(n).padStart(12, "0")}`;
 const gid = (n: number): string => `10000000-0000-0000-0000-${String(n).padStart(12, "0")}`;
@@ -53,6 +53,10 @@ function baseContent(): ContentV1 {
 
 function baseSettlementMoney(): SettlementMoneyV1 {
   return { v: 1, amountCents: 5000, allowOverpay: false };
+}
+
+function invalidFactAt(path: FactPath): { ok: false; issue: FactIssue } {
+  return { ok: false, issue: { code: "invalid_fact", path } };
 }
 
 function mutated<T>(encode: (value: T) => string, base: T, mutate: (raw: Record<string, unknown>) => void): string {
@@ -204,8 +208,8 @@ describe("decodeMoneyV1 rejects", () => {
       decodeMoneyV1(moneyJson((raw) => {
         raw.assignmentRoomId = rid(1);
         raw.expenseType = "single_amount";
-      })).ok,
-    ).toBe(false);
+      })),
+    ).toEqual(invalidFactAt(["assignmentRoomId"]));
   });
 
   it("rejects a guest id equal to a user id", () => {
@@ -215,7 +219,7 @@ describe("decodeMoneyV1 rejects", () => {
       shares: [60, 40],
       payers: [{ participantIndex: 0, amountCents: 100 }],
     };
-    expect(decodeMoneyV1(encodeMoneyV1(money)).ok).toBe(false);
+    expect(decodeMoneyV1(encodeMoneyV1(money))).toEqual(invalidFactAt(["participants", 1, "guestId"]));
   });
 
   it("share and payer sum mismatches, guest payers, duplicate payers", () => {
@@ -224,22 +228,22 @@ describe("decodeMoneyV1 rejects", () => {
         moneyJson((raw) => {
           raw.shares = [50, 40, 20];
         }),
-      ).ok,
-    ).toBe(false);
+      ),
+    ).toEqual(invalidFactAt(["shares"]));
     expect(
       decodeMoneyV1(
         moneyJson((raw) => {
           raw.payers = [{ participantIndex: 0, amountCents: 99 }];
         }),
-      ).ok,
-    ).toBe(false);
+      ),
+    ).toEqual(invalidFactAt(["payers"]));
     expect(
       decodeMoneyV1(
         moneyJson((raw) => {
           raw.payers = [{ participantIndex: 2, amountCents: 100 }];
         }),
-      ).ok,
-    ).toBe(false);
+      ),
+    ).toEqual(invalidFactAt(["payers", 0, "participantIndex"]));
     expect(
       decodeMoneyV1(
         moneyJson((raw) => {
@@ -248,8 +252,8 @@ describe("decodeMoneyV1 rejects", () => {
             { participantIndex: 0, amountCents: 40 },
           ];
         }),
-      ).ok,
-    ).toBe(false);
+      ),
+    ).toEqual(invalidFactAt(["payers", 1, "participantIndex"]));
     expect(
       decodeMoneyV1(
         moneyJson((raw) => {
@@ -262,8 +266,8 @@ describe("decodeMoneyV1 rejects", () => {
         moneyJson((raw) => {
           raw.payers = [{ participantIndex: 9, amountCents: 100 }];
         }),
-      ).ok,
-    ).toBe(false);
+      ),
+    ).toEqual(invalidFactAt(["payers", 0, "participantIndex"]));
   });
 
   it("rejects missing or null keys", () => {
@@ -333,8 +337,8 @@ describe("decodeContentV1", () => {
         contentJson((raw) => {
           (raw.items as Record<string, unknown>[])[0].totalPriceCents = 10001;
         }),
-      ).ok,
-    ).toBe(false);
+      ),
+    ).toEqual(invalidFactAt(["items", 0, "totalPriceCents"]));
   });
 
   it("rejects more than 100 items and more than 5000 assignments", () => {
@@ -372,8 +376,8 @@ describe("decodeContentV1", () => {
         contentJson((raw) => {
           (raw.itemAssignments as Record<string, unknown>[])[0].itemIndex = 1;
         }),
-      ).ok,
-    ).toBe(false);
+      ),
+    ).toEqual(invalidFactAt(["itemAssignments", 0, "itemIndex"]));
     expect(
       decodeContentV1(
         contentJson((raw) => {
@@ -382,8 +386,8 @@ describe("decodeContentV1", () => {
             { itemIndex: 0, participantIndex: 0, amountCents: 5000 },
           ];
         }),
-      ).ok,
-    ).toBe(false);
+      ),
+    ).toEqual(invalidFactAt(["itemAssignments", 1, "itemIndex"]));
     expect(
       decodeContentV1(
         contentJson((raw) => {
