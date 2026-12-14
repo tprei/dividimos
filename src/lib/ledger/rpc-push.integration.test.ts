@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import { z } from "zod/mini";
 import { createClient } from "@supabase/supabase-js";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { forceLockContentionRace } from "@/test/db-race-barrier";
@@ -13,8 +14,7 @@ import {
   type TestUser,
 } from "@/test/integration-helpers";
 import type { ValidationResult } from "@/lib/expense-money";
-import { fail } from "@/lib/wire";
-import { bool, exactKeys, id, isRecord } from "@/lib/ledger/decode-expense";
+import { decodeWire, WireBool, WireId } from "@/lib/wire";
 import type { WireIssue } from "@/types/ledger";
 import { hashEndpoint } from "@/lib/crypto";
 
@@ -23,20 +23,12 @@ vi.mock("server-only", () => ({}));
 type ClaimResult = { subscriptionId: string; transferred: boolean };
 const SEALED = `v1.k1.${"A".repeat(16)}.${"A".repeat(22)}`;
 
+const ClaimResultSchema = z.strictObject({ subscriptionId: WireId, transferred: WireBool });
+
 function decodeClaimResult(
   raw: unknown,
 ): ValidationResult<ClaimResult, WireIssue> {
-  if (!isRecord(raw)) return fail(["claim"]);
-  const keys = exactKeys(raw, ["subscriptionId", "transferred"], []);
-  if (!keys.ok) return keys;
-  const subscriptionId = id(raw.subscriptionId, ["subscriptionId"]);
-  if (!subscriptionId.ok) return subscriptionId;
-  const transferred = bool(raw.transferred, ["transferred"]);
-  if (!transferred.ok) return transferred;
-  return {
-    ok: true,
-    value: { subscriptionId: subscriptionId.value, transferred: transferred.value },
-  };
+  return decodeWire(ClaimResultSchema, raw, ["claim"]);
 }
 
 function serviceClient(): SupabaseClient<Database> {

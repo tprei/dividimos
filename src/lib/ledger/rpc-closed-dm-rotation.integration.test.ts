@@ -1,14 +1,16 @@
 import { describe, expect, it } from "vitest";
+import { z } from "zod/mini";
 import { toPgBytea } from "@/lib/e2ee/bytes";
 import { decodeMutationAck } from "@/lib/ledger/decode";
-import { fail } from "@/lib/wire";
-import { id, isRecord } from "@/lib/ledger/decode-expense";
+import { decodeWire, WireId } from "@/lib/wire";
 import { createKeyedGroup, lunchExpense } from "@/test/e2ee-actor-fixtures";
 import { actorRpcValue, actorRpcVoid } from "@/test/e2ee-actor-rpc";
 import {
   authenticateAs, createE2eeActor, createTestUsers, dmArgs, rpcDecoded, signInSecondSession, withPg,
 } from "@/test/integration-helpers";
 import { adminClient, isIntegrationTestReady } from "@/test/integration-setup";
+
+const DeviceIdSchema = z.pipe(z.object({ deviceId: WireId }), z.transform(({ deviceId }) => deviceId));
 
 const topic = (groupId: string) => `group:${groupId}`;
 const randomKey = (bytes: number) => toPgBytea(crypto.getRandomValues(new Uint8Array(bytes)));
@@ -116,7 +118,7 @@ describe.skipIf(!isIntegrationTestReady)("closed DM rotation flag", () => {
     ]);
     const deviceId = actorRpcValue(
       await tablet.rpc("register_device", { p_label: "Tablet" }),
-      (raw) => (isRecord(raw) ? id(raw.deviceId, ["deviceId"]) : fail<string>([])),
+      (raw) => decodeWire(DeviceIdSchema, raw),
     );
 
     actorRpcVoid(await f.owner.client.rpc("revoke_device", {

@@ -2,13 +2,11 @@ import "fake-indexeddb/auto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@supabase/supabase-js";
 import { describe, expect, it, vi } from "vitest";
-import type { ValidationResult } from "@/lib/expense-money";
 import type { PixVaultV1 } from "@/lib/e2ee/pix-vault";
 import { wipeKeystore } from "@/lib/e2ee/keystore";
 import { generatePixCopiaECola } from "@/lib/pix";
-import { decodeGroupPix, decodeMyPix } from "@/lib/ledger/decode";
-import { fail, ok, type Path } from "@/lib/wire";
-import { exactKeys, isRecord, str } from "@/lib/ledger/decode-expense";
+import { decodeGroupPix, decodeMyPix, decodeOnboardingAck } from "@/lib/ledger/decode";
+import { JsonObject } from "@/lib/wire";
 import { advanceAuthGeneration } from "@/lib/sync/client";
 import { wipeLedgerCache } from "@/lib/sync/ledger-cache";
 import { refreshLedgerProjection } from "@/lib/sync/encrypted-ledger-refresh";
@@ -46,7 +44,6 @@ import {
 } from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import type { Database } from "@/types/database";
-import type { WireIssue } from "@/types/ledger";
 
 type BrowserRpc = SupabaseClient<Database>["rpc"];
 const browser = vi.hoisted((): { client: SupabaseClient<Database> | null } => ({ client: null }));
@@ -73,17 +70,8 @@ const OTHER_PIX: PixVaultV1 = { v: 1, type: "random", key: OTHER_KEY };
 const READY_PIX = { kind: "ready", pix: PIX, hint: "0f1e2d3c...e1f0" } as const;
 const BLOB = (bytes: number) => `\\x${"ab".repeat(bytes)}`;
 
-function decodeOnboardingKind(raw: unknown, path: Path = []): ValidationResult<{ kind: string }, WireIssue> {
-  if (!isRecord(raw)) return fail(path);
-  const keys = exactKeys(raw, ["kind"] as const, path);
-  if (!keys.ok) return keys;
-  const kind = str(raw.kind, [...path, "kind"]);
-  if (!kind.ok) return kind;
-  return kind.value === "completed" || kind.value === "already_completed" ? ok({ kind: kind.value }) : fail(path);
-}
-
 function decodedKind(raw: unknown): { kind: string } {
-  const decoded = decodeOnboardingKind(raw);
+  const decoded = decodeOnboardingAck(raw);
   if (!decoded.ok) throw new Error("keyed onboarding returned an unexpected wire shape");
   return decoded.value;
 }
@@ -97,7 +85,9 @@ async function rawRpcError(client: SupabaseClient, fn: string, args: Record<stri
 }
 
 function wireKeys(value: unknown): string[] {
-  return typeof value === "object" && value !== null ? Object.keys(value) : [];
+  if (Array.isArray(value)) return Object.keys(value);
+  const parsed = JsonObject.safeParse(value);
+  return parsed.success ? Object.keys(parsed.data) : [];
 }
 
 function anonClient(): SupabaseClient<Database> {

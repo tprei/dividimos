@@ -1,10 +1,23 @@
 import { mkdirSync } from "node:fs";
 import { expect, test } from "@playwright/test";
+import { z } from "zod/mini";
 import { loginInContext } from "../e2e/fixtures";
-import { isRecord } from "../src/lib/ledger/decode-expense";
+import { JsonObject, WireString } from "../src/lib/wire";
 import { botExpense } from "./actors";
 import { ensureTroupe, type Troupe } from "./bots";
 import { firstName, note } from "./diary";
+
+const SentFrame = z.object({ topic: WireString, event: z.literal("phx_join"), ref: WireString });
+const ReceivedFrame = z.object({
+  topic: WireString,
+  event: WireString,
+  ref: z.optional(z.unknown()),
+  payload: JsonObject,
+});
+const LedgerBroadcast = z.object({
+  event: z.literal("ledger"),
+  payload: z.object({ group_id: WireString, ledger_version: z.number(), event_id: z.nullable(z.number()) }),
+});
 
 // The clock starts once the write has committed, so the budget measures the
 // broadcast plus one coalesced group refresh plus the render — never the
@@ -39,22 +52,23 @@ test("bot_bruno sees ana's new expense after the ledger broadcast without reload
       socket.on("framesent", ({ payload }) => {
         if (typeof payload !== "string") return;
         realtime.decode(payload, (frame: unknown) => {
-          if (isRecord(frame) && frame.topic === topic && frame.event === "phx_join" && typeof frame.ref === "string") {
-            joinRef = frame.ref;
-          }
+          const sent = SentFrame.safeParse(frame);
+          if (sent.success && sent.data.topic === topic) joinRef = sent.data.ref;
         });
       });
       socket.on("framereceived", ({ payload }) => {
         realtime.decode(typeof payload === "string" ? payload : Uint8Array.from(payload).buffer, (frame: unknown) => {
-          if (!isRecord(frame) || frame.topic !== topic || !isRecord(frame.payload)) return;
-          if (joinRef !== null && frame.event === "phx_reply" && frame.ref === joinRef && frame.payload.status === "ok") {
+          const received = ReceivedFrame.safeParse(frame);
+          if (!received.success || received.data.topic !== topic) return;
+          const { event, ref, payload: body } = received.data;
+          if (joinRef !== null && event === "phx_reply" && ref === joinRef && body.status === "ok") {
             subscribed = true;
           }
-          if (frame.event !== "broadcast" || frame.payload.event !== "ledger" || !isRecord(frame.payload.payload)) return;
-          const { group_id, ledger_version, event_id } = frame.payload.payload;
-          if (group_id === troupe.groupId && typeof ledger_version === "number" && (typeof event_id === "number" || event_id === null)) {
-            receipts.set(ledger_version, event_id);
-          }
+          if (event !== "broadcast") return;
+          const broadcast = LedgerBroadcast.safeParse(body);
+          if (!broadcast.success) return;
+          const { group_id, ledger_version, event_id } = broadcast.data.payload;
+          if (group_id === troupe.groupId) receipts.set(ledger_version, event_id);
         });
       });
     });

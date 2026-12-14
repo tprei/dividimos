@@ -1,5 +1,6 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { describe, expect, it } from "vitest";
+import { z } from "zod/mini";
 import { canonicalizeTimestamp, decodeMutationAck } from "@/lib/ledger/decode";
 import { decodeSealedChatRow, type SealedChatRow } from "@/lib/ledger/decode-chat";
 import { readFixtureBootstrap, readFixtureConversation, readFixtureMetadata } from "@/test/chat-fixture";
@@ -270,7 +271,7 @@ describe.skipIf(!isIntegrationTestReady)("sealed chat RPC — send_message", () 
     const userTopics = [peerTopic, `user:${sender.id}`].sort();
     const messageDeliveries = async () => (await deliveries(...userTopics, `chat:${groupId}`, `group:${groupId}`))
       .filter(({ payload: { message } }) =>
-        typeof message === "object" && message !== null && "id" in message && message.id === id,
+        z.object({ id: z.literal(id) }).safeParse(message).success,
       );
     const conversation = () => readFixtureConversation(clientOf(peer), groupId);
     const metadata = () => readFixtureMetadata(clientOf(peer), groupId);

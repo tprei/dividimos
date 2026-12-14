@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod/mini";
 import { importAeadKey } from "@/lib/e2ee/aead";
 import type { SealedGroupLedgerMetadata } from "@/lib/ledger/decode-group-overview";
 import { encodeMoneyV1 } from "@/lib/ledger/facts/codec";
@@ -135,8 +136,9 @@ beforeEach(async () => {
   vi.mocked(rpc).mockImplementation(async (name: unknown, args: unknown, decode: (raw: unknown) => {
     ok: boolean; value?: unknown;
   }) => {
-    const raw = name === "get_group_ledger_metadata" && typeof args === "object" && args !== null && "p_group_id" in args
-      ? sealedMetadata(String(args.p_group_id))
+    const metadataArgs = z.object({ p_group_id: z.unknown() }).safeParse(args);
+    const raw = name === "get_group_ledger_metadata" && metadataArgs.success
+      ? sealedMetadata(String(metadataArgs.data.p_group_id))
       : wire[String(name)];
     const parsed = decode(raw);
     if (!parsed.ok) throw new LedgerError("invalid_wire");

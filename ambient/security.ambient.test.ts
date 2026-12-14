@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { z } from "zod/mini";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { isRecord } from "../src/lib/ledger/decode-expense";
+import { WireString } from "../src/lib/wire";
 import { inviteLinkArgs } from "../src/test/e2ee-actor";
 import { createBotGroup } from "./actors";
 import { BOT_SPECS, ensureTroupe, type Troupe } from "./bots";
@@ -126,8 +127,9 @@ describe("security canary", () => {
       const { args } = await inviteLinkArgs(carla, groupId);
       const { data: link, error: linkError } = await carla.client.rpc("create_invite_link", args);
       expect(linkError).toBeNull();
-      if (!isRecord(link) || typeof link.token !== "string") throw new Error("ambient: invalid invite link");
-      const joined = await elisa.client.rpc("join_via_link", { p_token: link.token });
+      const invite = z.object({ token: WireString }).safeParse(link);
+      if (!invite.success) throw new Error("ambient: invalid invite link");
+      const joined = await elisa.client.rpc("join_via_link", { p_token: invite.data.token });
       expect(joined.error?.message).toBe("member_excluded");
 
       const id = crypto.randomUUID();
