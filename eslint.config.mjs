@@ -13,6 +13,12 @@ const pullGestureOwners = [
   "src/components/shared/pull-reveal.tsx",
   "src/hooks/use-pull-gesture.ts",
 ];
+const brandColorFiles = [
+  "src/app/layout.tsx",
+  "src/components/auth/google-sign-in-button.tsx",
+  "src/components/group/group-invite-contacts.tsx",
+  "src/components/group/group-invite-modal.tsx",
+];
 
 const RECORD_GUARD_MESSAGE =
   "Decode outside data with a zod schema from src/lib/wire.ts; inspect caught errors and library objects with instanceof.";
@@ -190,6 +196,13 @@ const eslintConfig = defineConfig([
     ignores: [...tests, ...pullGestureOwners],
     rules: {
       "dividimos/no-pull-gesture": "error",
+    },
+  },
+  {
+    files: productTs,
+    ignores: [...tests, ...brandColorFiles],
+    rules: {
+      "dividimos/no-raw-color": "error",
     },
   },
   {
