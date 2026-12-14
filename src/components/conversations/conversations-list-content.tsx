@@ -211,7 +211,6 @@ export function ConversationsListContent() {
             <Button
               type="button"
               variant="ghost"
-              className="min-h-11"
               onClick={() => {
                 setQuery("");
                 selectFilter("all");

@@ -90,7 +90,7 @@ export async function notifyUser(
     }
     if (result.value === "sent") sent++;
     else if (result.value === "failed") failed++;
-    else staleIds.push(rows[index]!.id);
+    else staleIds.push(rows[index].id);
   });
 
   let cleaned = 0;
