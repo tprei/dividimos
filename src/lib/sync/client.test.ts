@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { createClient } from "@supabase/supabase-js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ValidationResult } from "@/lib/expense-money";
@@ -17,11 +18,16 @@ function acceptAnything(raw: unknown): ValidationResult<unknown, WireIssue> {
 }
 
 function respondWith(status: number, message: string, code = "42501") {
-  mocks.rpc.mockResolvedValue({
+  mocks.rpc.mockReturnValue(queryResolving({
     data: null,
     error: { code, message, details: null, hint: null },
     status,
-  });
+  }));
+}
+
+function queryResolving(response: unknown) {
+  const settled = Promise.resolve(response);
+  return Object.assign(settled, { abortSignal: () => settled });
 }
 
 describe("rpc failures", () => {
@@ -55,11 +61,13 @@ describe("rpc failures", () => {
   });
 
   it.each([
-    ["get_ledger_since", () => rpc("get_ledger_since", { p_group_id: GROUP, p_after_seq: 0 }, acceptAnything)],
-    ["get_account_keys", () => rpc("get_account_keys", { p_user_ids: [GROUP] }, acceptAnything)],
-    ["get_group_keyring_state", () => rpc("get_group_keyring_state", { p_group_id: GROUP }, acceptAnything)],
-    ["get_my_keyring_state", () => rpc("get_my_keyring_state", {}, acceptAnything)],
-  ] as const)("aborts a stalled %s response body as a network error", async (_name, call) => {
+    ["get_ledger_since", 15_000, () => rpc("get_ledger_since", { p_group_id: GROUP, p_after_seq: 0 }, acceptAnything)],
+    ["get_account_keys", 15_000, () => rpc("get_account_keys", { p_user_ids: [GROUP] }, acceptAnything)],
+    ["get_group_keyring_state", 15_000, () => rpc("get_group_keyring_state", { p_group_id: GROUP }, acceptAnything)],
+    ["get_my_keyring_state", 15_000, () => rpc("get_my_keyring_state", {}, acceptAnything)],
+    ["get_user_blocks", 15_000, () => rpc("get_user_blocks", {}, acceptAnything)],
+    ["bootstrap_ledger", 45_000, () => rpc("bootstrap_ledger", { p_chat_version: 1 }, acceptAnything)],
+  ] as const)("aborts a stalled %s response body after %i ms as a network error", async (_name, deadlineMs, call) => {
     vi.useFakeTimers();
     try {
       const started = Promise.withResolvers<AbortSignal | null>();
@@ -82,7 +90,7 @@ describe("rpc failures", () => {
       const outcome = call().catch((error: unknown) => error);
       const signal = await started.promise;
       expect(signal?.aborted).toBe(false);
-      await vi.advanceTimersByTimeAsync(14_999);
+      await vi.advanceTimersByTimeAsync(deadlineMs - 1);
       expect(signal?.aborted).toBe(false);
       await vi.advanceTimersByTimeAsync(1);
       expect(signal?.aborted).toBe(true);
@@ -90,5 +98,54 @@ describe("rpc failures", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("fails a ledger read whose access token never settles as a network error", async () => {
+    vi.useFakeTimers();
+    try {
+      const transport = createClient<Database>("https://example.test", "test-key", {
+        accessToken: () => Promise.withResolvers<null>().promise,
+      });
+      mocks.rpc.mockImplementation(transport.rpc.bind(transport));
+
+      const outcome = rpc("bootstrap_ledger", { p_chat_version: 1 }, acceptAnything).catch((error: unknown) => error);
+      await vi.advanceTimersByTimeAsync(44_999);
+      expect(await Promise.race([outcome, Promise.resolve("pending")])).toBe("pending");
+      await vi.advanceTimersByTimeAsync(1);
+      expect(await outcome).toMatchObject({ name: "LedgerError", code: "network" });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("rpc failures around a page leave", () => {
+  beforeEach(() => {
+    mocks.rpc.mockReset();
+  });
+
+  it("marks a request the page left while it was in flight as abandoned", async () => {
+    const response = Promise.withResolvers<unknown>();
+    mocks.rpc.mockReturnValue(response.promise);
+
+    const outcome = rpcVoid("bootstrap_ledger", { p_chat_version: 1 }).catch((error: unknown) => error);
+    window.dispatchEvent(new Event("pagehide"));
+    response.resolve({
+      data: null,
+      error: { code: "", message: "TypeError: Failed to fetch", details: null, hint: null },
+      status: 0,
+    });
+
+    expect(await outcome).toMatchObject({ name: "LedgerError", code: "network", abandoned: true });
+  });
+
+  it("keeps a request that started after the last page leave a live network failure", async () => {
+    window.dispatchEvent(new Event("pagehide"));
+    respondWith(0, "TypeError: Failed to fetch", "");
+
+    await expect(rpcVoid("bootstrap_ledger", { p_chat_version: 1 })).rejects.toMatchObject({
+      code: "network",
+      abandoned: false,
+    });
   });
 });

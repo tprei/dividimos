@@ -129,11 +129,11 @@ export function SwipeableArchiveRow({
         <Button
           type="button"
           variant="ghost"
-          size="icon-lg"
+          size="icon"
           aria-label={open ? "Ocultar ações" : "Mostrar ações"}
           aria-expanded={open}
           aria-controls={actionId}
-          className="absolute right-0 top-1/2 min-h-11 min-w-11 -translate-y-1/2 text-muted-foreground"
+          className="absolute right-0 top-1/2 -translate-y-1/2 text-muted-foreground"
           onClick={() => {
             haptics.selectionChanged();
             reveal(!open);
@@ -147,7 +147,7 @@ export function SwipeableArchiveRow({
           <Button
             type="button"
             variant="ghost"
-            className="min-h-11 w-full gap-2"
+            className="w-full gap-2"
             aria-disabled={blocked}
             onClick={activate}
           >

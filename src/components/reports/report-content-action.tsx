@@ -101,7 +101,7 @@ export function ReportContentAction({ subject, messageId, evidence, presentation
       {presentation === "message-menu" ? (
         showMenuTrigger && <ReportActionMenu open={menuOpen} onOpenChange={setMenuOpen} onReport={openDialog} />
       ) : (
-        <Button variant="outline" size="lg" className="min-h-11 w-full" onClick={openDialog}>
+        <Button variant="outline" size="lg" className="w-full" onClick={openDialog}>
           <Flag aria-hidden="true" />
           Denunciar pessoa
         </Button>

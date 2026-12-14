@@ -1,6 +1,7 @@
 import { z } from "zod/mini";
 import { isReportUuid, parseBoundReportInput, type BoundReportInput, type ReportResult } from "@/lib/reports";
 import { codeFromMessage, LedgerError } from "@/lib/sync/errors";
+import { networkFailure, pageLeavesSoFar } from "@/lib/sync/request-lifecycle";
 import { decodeWire, WireString } from "@/lib/wire";
 
 const ReportErrorSchema = z.object({ error: z.object({ code: WireString }) });
@@ -11,6 +12,7 @@ const ReportAckSchema = z.object({
 
 export async function reportContent(input: BoundReportInput): Promise<ReportResult> {
   const payload = parseBoundReportInput(input);
+  const requestedAt = pageLeavesSoFar();
   let response: Response;
   try {
     response = await fetch("/api/reports", {
@@ -19,7 +21,7 @@ export async function reportContent(input: BoundReportInput): Promise<ReportResu
       body: JSON.stringify(payload),
     });
   } catch (cause) {
-    throw new LedgerError("network", { cause });
+    throw networkFailure(cause, requestedAt);
   }
   let body: unknown;
   try {

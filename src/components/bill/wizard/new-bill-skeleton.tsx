@@ -25,7 +25,7 @@ export function NewBillSkeleton() {
           </div>
           <div className="grid grid-cols-2 gap-2">
             {[1, 2].map((shortcut) => (
-              <div key={shortcut} className="flex h-10 items-center justify-center gap-2 rounded-[0.75rem] border border-border px-3">
+              <div key={shortcut} className="flex h-11 items-center justify-center gap-2 rounded-[0.75rem] border border-border px-3">
                 <Skeleton className="size-4 shrink-0" />
                 <Skeleton className="h-4 w-24 max-w-full" />
               </div>

@@ -41,6 +41,8 @@ const VIEWBOX = 320;
 const CENTER = VIEWBOX / 2;
 const ORBIT_RADIUS = 108;
 const NODE_RADIUS = 22;
+// The graph renders at ~0.78 scale on a 320px phone; 60 units stay above 44px there.
+const TARGET_SIZE = 60;
 const RAW_PHASE_MS = 800;
 const CROSSFADE_SECONDS = 1.2;
 const PATH_DRAW_SECONDS = 0.8;
@@ -198,6 +200,15 @@ function GraphEdge({
       transition={transition}
       {...(onActivate ? selectable(label, onActivate) : {})}
     >
+      {onActivate && (
+        <rect
+          x={labelPos.x - TARGET_SIZE / 2}
+          y={labelPos.y - TARGET_SIZE / 2}
+          width={TARGET_SIZE}
+          height={TARGET_SIZE}
+          fill="transparent"
+        />
+      )}
       <motion.path
         d={pathD}
         fill="none"
@@ -436,6 +447,15 @@ export function DebtGraph({
                 : {})}
             >
               <title>{participant.name}</title>
+              {onSelectEdge && (
+                <rect
+                  x={pos.x - TARGET_SIZE / 2}
+                  y={pos.y - TARGET_SIZE / 2}
+                  width={TARGET_SIZE}
+                  height={TARGET_SIZE}
+                  fill="transparent"
+                />
+              )}
               <circle
                 cx={pos.x}
                 cy={pos.y}
