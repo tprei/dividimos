@@ -49,7 +49,7 @@ import { attachPixVaultSync } from "@/lib/sync/pix-vault-sync";
 import { refreshDeviceApprovalInbox } from "@/lib/sync/device-approval";
 import { DeviceApprovalInbox } from "@/components/keys/device-approval-inbox";
 import { UnsupportedDeviceScreen } from "@/components/keys/unsupported-device-screen";
-import { LedgerError, ledgerErrorMessage } from "@/lib/sync/errors";
+import { LedgerError, ledgerErrorMessage, logSyncFailure } from "@/lib/sync/errors";
 import { cn } from "@/lib/utils";
 import { startRealtime } from "@/lib/sync/realtime";
 import { loadActivity } from "@/lib/sync/refresh";
@@ -160,6 +160,8 @@ const PULL_TO_REFRESH_PATHS: Record<string, true> = {
   "/app/activity": true,
 };
 
+const SESSION_CAPTURE_DEADLINE_MS = 15_000;
+
 export function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -186,6 +188,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const supportFailures = useKeyStore((s) => s.supportFailures);
 
   const [sessionCapture, setSessionCapture] = useState<{ auth: number; userId: string | null } | null>(null);
+  const [captureRound, setCaptureRound] = useState(0);
   // Subscribing re-renders on every generation advance, so no screen keeps
   // speaking for the previous epoch's subject while the next read is pending.
   const authGeneration = useSyncExternalStore(onAuthGenerationChange, getAuthGeneration, getAuthGeneration);
@@ -262,6 +265,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, []);
 
   const retryBootstrap = useCallback(() => {
+    if (bootstrapErrorCode === "session_unavailable") {
+      useAppStore.getState().setBootstrapLoading();
+      setCaptureRound((round) => round + 1);
+      return;
+    }
     setRetrying(true);
     runBootstrap()
       .catch((err) => {
@@ -273,7 +281,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         toast.error(ledgerErrorMessage(err));
       })
       .finally(() => setRetrying(false));
-  }, [router, routeOnUnauthenticated]);
+  }, [bootstrapErrorCode, router, routeOnUnauthenticated]);
 
   const reportBootstrapError = useCallback(
     (err: unknown) => {
@@ -325,25 +333,36 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     if (!hydrated) return;
     let current = true;
     let epoch = 0;
+    let deadline: number | undefined;
+    const settle = (mine: number, auth: number, userId: string | null) => {
+      if (!current || mine !== epoch) return;
+      window.clearTimeout(deadline);
+      const store = useAppStore.getState();
+      if (store.bootstrapErrorCode === "session_unavailable") store.setBootstrapLoading();
+      setSessionCapture({ auth, userId });
+    };
     const capture = () => {
       const auth = getAuthGeneration();
       const mine = ++epoch;
+      window.clearTimeout(deadline);
+      deadline = window.setTimeout(() => {
+        if (!current || mine !== epoch) return;
+        const store = useAppStore.getState();
+        if (store.bootstrapErrorCode !== "account_deleted") store.setBootstrapError("session_unavailable");
+      }, SESSION_CAPTURE_DEADLINE_MS);
       void currentSessionUserId().then(
-        (userId) => {
-          if (current && mine === epoch) setSessionCapture({ auth, userId });
-        },
-        () => {
-          if (current && mine === epoch) setSessionCapture({ auth, userId: null });
-        },
+        (userId) => settle(mine, auth, userId),
+        () => settle(mine, auth, null),
       );
     };
     capture();
     const stopGenerationWatch = onAuthGenerationChange(capture);
     return () => {
       current = false;
+      window.clearTimeout(deadline);
       stopGenerationWatch();
     };
-  }, [hydrated]);
+  }, [hydrated, captureRound]);
 
   useEffect(() => {
     if (!hydrated || sessionEpoch === null) return;
@@ -355,7 +374,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     if (sessionEpoch.userId !== null && keys.account?.userId !== sessionEpoch.userId &&
         useAppStore.getState().me?.id === sessionEpoch.userId) {
       void ensureAccountKeys(sessionEpoch.userId)
-        .catch((error: unknown) => console.error("[app-shell] account keys failed:", error))
+        .catch((error: unknown) => logSyncFailure("[app-shell] account keys failed:", error))
         .then(() => runBootstrap())
         .catch(reportBootstrapError);
       return attachVisibilityRefresh(reportBootstrapError);
@@ -367,7 +386,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (readyAccountId === null || useKeyStore.getState().account?.userId === readyAccountId) return;
     void ensureAccountKeys(readyAccountId).catch((error: unknown) =>
-      console.error("[app-shell] account keys failed:", error));
+      logSyncFailure("[app-shell] account keys failed:", error));
   }, [readyAccountId]);
 
   useEffect(() => {

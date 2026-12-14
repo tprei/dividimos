@@ -56,7 +56,6 @@ export function InvitationCard({
       <div className="mt-3 flex justify-end gap-2">
         <Button
           variant="ghost"
-          className="min-h-11"
           disabled={busy}
           aria-label={`Recusar convite para ${snapshot.group.name}`}
           onClick={() => {
@@ -67,7 +66,6 @@ export function InvitationCard({
           Recusar
         </Button>
         <Button
-          className="min-h-11"
           disabled={busy}
           aria-label={`Aceitar convite para ${snapshot.group.name}`}
           onClick={() => {
