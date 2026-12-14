@@ -1,8 +1,10 @@
 import { createBrowserClient } from "@supabase/ssr";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { z } from "zod/mini";
 import type { Database } from "@/types/database";
 import type { ValidationResult } from "@/lib/expense-money";
 import type { WireIssue } from "@/types/ledger";
+import { WireString } from "@/lib/wire";
 import { LedgerError, codeFromMessage } from "./errors";
 
 type Functions = Database["public"]["Functions"];
@@ -77,13 +79,12 @@ export function getSupabase(): SupabaseClient<Database> {
   return clientInstance;
 }
 
+const MessageErrorFields = z.object({ message: WireString });
+
 function normalizeError(error: unknown): LedgerError {
-  if (typeof error === "object" && error !== null && "message" in error) {
-    const rawMsg = error.message;
-    const msg = typeof rawMsg === "string" ? rawMsg : "";
-    return new LedgerError(codeFromMessage(msg), { cause: error });
-  }
-  return new LedgerError("unknown", { cause: error });
+  const parsed = MessageErrorFields.safeParse(error);
+  if (!parsed.success) return new LedgerError("unknown", { cause: error });
+  return new LedgerError(codeFromMessage(parsed.data.message), { cause: error });
 }
 
 function responseError(error: unknown, status: number): LedgerError {

@@ -21,7 +21,7 @@ export type VoidIntent = IntentBase<"void_settlement">;
 export type WriteIntent = EditIntent | DeleteIntent | RestoreIntent | VoidIntent;
 
 function deepFreeze(value: unknown): void {
-  if (typeof value !== "object" || value === null || Object.isFrozen(value)) return;
+  if (!(value instanceof Object) || Object.isFrozen(value)) return;
   Object.freeze(value);
   for (const child of Object.values(value)) deepFreeze(child);
 }

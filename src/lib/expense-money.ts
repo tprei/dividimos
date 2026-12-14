@@ -16,6 +16,7 @@
  * - The TypeScript target is ES2017, so `bigint` constants use `BigInt(...)`.
  */
 
+import { JsonObject } from "@/lib/wire";
 import {
   parseSafeMinorUnitCents,
   parseSignedSafeMinorUnitCents,
@@ -827,7 +828,7 @@ function countCodePoints(text: string): number {
 
 /** Recursively freeze a parsed value (root, summary, items array, each item). */
 function deepFreeze(value: unknown): void {
-  if (value === null || typeof value !== "object") return;
+  if (!(value instanceof Object) || Object.isFrozen(value)) return;
   Object.freeze(value);
   if (Array.isArray(value)) {
     const arr = value as readonly unknown[];
@@ -852,7 +853,8 @@ function decodeItem(
   raw: unknown,
   itemIndex: number,
 ): ValidationResult<NormalizedExpenseItem> {
-  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
+  const parsed = JsonObject.safeParse(raw);
+  if (!parsed.success) {
     return err({
       code: "invalid_item_structure",
       itemIndex,
@@ -860,7 +862,7 @@ function decodeItem(
       reason: "not_object",
     });
   }
-  const obj = raw as Record<string, unknown>;
+  const obj = parsed.data;
   for (const key of REQUIRED_ITEM_KEYS) {
     if (!(key in obj)) {
       return err({
@@ -1295,10 +1297,11 @@ function allocationIssue(
 function validateParticipantOrderEntry(
   entry: unknown,
 ): ParticipantOrderEntry | null {
-  if (entry === null || typeof entry !== "object" || Array.isArray(entry)) {
+  const parsed = JsonObject.safeParse(entry);
+  if (!parsed.success) {
     return null;
   }
-  const obj = entry as Record<string, unknown>;
+  const obj = parsed.data;
   const kind = obj.kind;
   if (kind === "user") {
     const keys = Object.keys(obj);
@@ -1325,10 +1328,11 @@ function validateParticipantOrderEntry(
 
 /** Stable identity key for a participant, or `null` if the shape is malformed. */
 function participantKeyOf(entry: unknown): string | null {
-  if (entry === null || typeof entry !== "object" || Array.isArray(entry)) {
+  const parsed = JsonObject.safeParse(entry);
+  if (!parsed.success) {
     return null;
   }
-  const obj = entry as Record<string, unknown>;
+  const obj = parsed.data;
   const kind = obj.kind;
   if (kind === "user") {
     const userId = obj.userId;
@@ -1793,10 +1797,6 @@ export function summarizeExpenseAllocations(
   return { ok: true, value: summary };
 }
 
-function isStringRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 // ---------------------------------------------------------------------------
 // Issue #477 part 2 / #476: source decoders. `decodeExpenseResult` is the
 // sole unknown-root entrypoint for a chat/voice/OCR/SEFAZ provider result.
@@ -1984,10 +1984,11 @@ function decodeSourceParticipants(
   }
   const out: SourceParticipantMatch[] = [];
   for (let i = 0; i < raw.length; i += 1) {
-    const row = raw[i];
-    if (!isStringRecord(row)) {
+    const parsedRow = JsonObject.safeParse(raw[i]);
+    if (!parsedRow.success) {
       return { ok: false, issue: structureIssue(source, ["participants", i], "wrong_type") };
     }
+    const row = parsedRow.data;
     const keys = Object.keys(row);
     if (keys.length !== PARTICIPANT_KEYS.length || !PARTICIPANT_KEYS.every((k) => k in row)) {
       return {
@@ -2040,8 +2041,10 @@ function decodeChatAllocations(
     return { ok: true, value: [] };
   }
   const rows: CanonicalChatAllocation[] = [];
-  for (const row of rawAllocations) {
-    if (!isStringRecord(row)) return { ok: true, value: [] };
+  for (const rawRow of rawAllocations) {
+    const parsedRow = JsonObject.safeParse(rawRow);
+    if (!parsedRow.success) return { ok: true, value: [] };
+    const row = parsedRow.data;
     const keys = Object.keys(row);
     if (keys.length !== ALLOCATION_KEYS.length || !ALLOCATION_KEYS.every((k) => k in row)) {
       return { ok: true, value: [] };
@@ -2075,11 +2078,13 @@ const VOICE_ROOT_KEYS = [
 ] as const;
 
 function decodeChatExpenseResult(
-  raw: unknown,
+  input: unknown,
 ): ValidationResult<DecodedChatExpense<UntrustedParsedExpenseMoney>, ExpenseDecodeIssue> {
-  if (!isStringRecord(raw)) {
+  const parsed = JsonObject.safeParse(input);
+  if (!parsed.success) {
     return { ok: false, issue: structureIssue("chat", [], "null") };
   }
+  const raw = parsed.data;
   const rootKeys = Object.keys(raw);
   for (const key of CHAT_ROOT_KEYS) {
     if (!(key in raw)) {
@@ -2136,10 +2141,11 @@ function decodeChatExpenseResult(
   }
   const canonicalItems: unknown[] = [];
   for (let i = 0; i < raw.items.length; i += 1) {
-    const item = raw.items[i];
-    if (!isStringRecord(item)) {
+    const parsedItem = JsonObject.safeParse(raw.items[i]);
+    if (!parsedItem.success) {
       return { ok: false, issue: structureIssue("chat", ["items", i], "wrong_type") };
     }
+    const item = parsedItem.data;
     const itemKeys = Object.keys(item);
     if (itemKeys.length !== SOURCE_ITEM_KEYS.length || !SOURCE_ITEM_KEYS.every((k) => k in item)) {
       return {
@@ -2200,11 +2206,13 @@ function decodeChatExpenseResult(
  * store callback for a low-confidence or ambiguous result at all.
  */
 function decodeVoiceExpenseResult(
-  raw: unknown,
+  input: unknown,
 ): ValidationResult<DecodedVoiceExpense<UntrustedParsedExpenseMoney>, ExpenseDecodeIssue> {
-  if (!isStringRecord(raw)) {
+  const parsed = JsonObject.safeParse(input);
+  if (!parsed.success) {
     return { ok: false, issue: structureIssue("voice", [], "null") };
   }
+  const raw = parsed.data;
   const rootKeys = Object.keys(raw);
   for (const key of VOICE_ROOT_KEYS) {
     if (!(key in raw)) {
@@ -2245,10 +2253,11 @@ function decodeVoiceExpenseResult(
   }
   const canonicalItems: unknown[] = [];
   for (let i = 0; i < raw.items.length; i += 1) {
-    const item = raw.items[i];
-    if (!isStringRecord(item)) {
+    const parsedItem = JsonObject.safeParse(raw.items[i]);
+    if (!parsedItem.success) {
       return { ok: false, issue: structureIssue("voice", ["items", i], "wrong_type") };
     }
+    const item = parsedItem.data;
     const itemKeys = Object.keys(item);
     if (itemKeys.length !== SOURCE_ITEM_KEYS.length || !SOURCE_ITEM_KEYS.every((k) => k in item)) {
       return {
@@ -2332,11 +2341,13 @@ const RECEIPT_ROOT_KEYS = [
  */
 function decodeReceiptExpenseResult(
   source: "ocr",
-  raw: unknown,
+  input: unknown,
 ): ValidationResult<DecodedReceiptExpense<"ocr">, ExpenseDecodeIssue> {
-  if (!isStringRecord(raw)) {
+  const parsed = JsonObject.safeParse(input);
+  if (!parsed.success) {
     return { ok: false, issue: structureIssue(source, [], "null") };
   }
+  const raw = parsed.data;
   const rootKeys = Object.keys(raw);
   for (const key of RECEIPT_ROOT_KEYS) {
     if (!(key in raw)) {
@@ -2368,10 +2379,11 @@ function decodeReceiptExpenseResult(
   }
   const canonicalItems: unknown[] = [];
   for (let i = 0; i < raw.items.length; i += 1) {
-    const item = raw.items[i];
-    if (!isStringRecord(item)) {
+    const parsedItem = JsonObject.safeParse(raw.items[i]);
+    if (!parsedItem.success) {
       return { ok: false, issue: structureIssue(source, ["items", i], "wrong_type") };
     }
+    const item = parsedItem.data;
     const itemKeys = Object.keys(item);
     if (itemKeys.length !== SOURCE_ITEM_KEYS.length || !SOURCE_ITEM_KEYS.every((k) => k in item)) {
       return {

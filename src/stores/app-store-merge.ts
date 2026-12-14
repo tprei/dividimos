@@ -1,5 +1,4 @@
 import { equalBytes } from "@/lib/e2ee/bytes";
-import { isRecord } from "@/lib/ledger/decode-expense";
 import type {
   ChatLastMessage,
   ChatMessage,
@@ -140,9 +139,9 @@ function sameMetadataValue(left: unknown, right: unknown): boolean {
     return Array.isArray(left) && Array.isArray(right) && left.length === right.length
       && left.every((value, index) => sameMetadataValue(value, right[index]));
   }
-  if (!isRecord(left) || !isRecord(right)) return false;
+  if (!(left instanceof Object) || !(right instanceof Object)) return false;
   for (const key in left) {
-    if (Object.hasOwn(left, key) && (!Object.hasOwn(right, key) || !sameMetadataValue(left[key], right[key]))) {
+    if (Object.hasOwn(left, key) && (!Object.hasOwn(right, key) || !sameMetadataValue(Reflect.get(left, key), Reflect.get(right, key)))) {
       return false;
     }
   }

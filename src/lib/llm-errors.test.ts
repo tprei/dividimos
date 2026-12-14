@@ -63,4 +63,12 @@ describe("classifyLlmFailure", () => {
   it("reads a numeric code property when the SDK uses that name", () => {
     expect(classifyLlmFailure({ code: 429 }).code).toBe("LLM_QUOTA");
   });
+
+  it("skips a nonnumeric code and reads the numeric statusCode", () => {
+    expect(classifyLlmFailure({ code: "ECONNRESET", statusCode: 429 })).toEqual({
+      status: 429,
+      code: "LLM_QUOTA",
+      retryable: true,
+    });
+  });
 });
