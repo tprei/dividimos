@@ -297,6 +297,13 @@ const eslintConfig = defineConfig([
       "dividimos/no-non-null-assertion": "error",
     },
   },
+  {
+    files: productTs,
+    ignores: tests,
+    rules: {
+      "dividimos/no-range-input-classes": "error",
+    },
+  },
 ]);
 
 export default eslintConfig;

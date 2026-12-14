@@ -401,6 +401,8 @@
     -webkit-appearance: none;
     appearance: none;
     height: 2.75rem;
+    width: 100%;
+    min-width: 0;
     border-radius: 9999px;
     background: transparent;
     cursor: pointer;
@@ -456,6 +458,8 @@
      by the 11px thumb radius so a tick sits exactly under the thumb at its
      value. `--range-value` is the share as a 0..1 fraction. */
   input[type="range"][data-ticks] {
+    display: block;
+    touch-action: pan-y;
     --range-thumb-radius: 11px;
     --range-fill: calc(var(--range-thumb-radius) + (100% - 2 * var(--range-thumb-radius)) * var(--range-value, 0));
     background-image:
@@ -490,6 +494,16 @@
   }
   input[type="range"][data-ticks]:focus-visible::-moz-range-thumb {
     box-shadow: 0 0 0 4px color-mix(in oklab, var(--ring) 50%, transparent);
+  }
+  input[type="range"][data-division-slider] {
+    display: block;
+    touch-action: none;
+  }
+  input[type="range"][data-division-slider]::-webkit-slider-runnable-track {
+    background-image: linear-gradient(to right, var(--primary) var(--division-slider-fill), var(--muted) var(--division-slider-fill));
+  }
+  input[type="range"][data-division-slider]::-moz-range-track {
+    background-image: linear-gradient(to right, var(--primary) var(--division-slider-fill), var(--muted) var(--division-slider-fill));
   }
 }
 

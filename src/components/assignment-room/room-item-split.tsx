@@ -239,7 +239,6 @@ function SplitSliders({ people, multiUnit, maximum, activeName, onFocus, onChang
             )}
           </div>
           <DivisionSlider
-            className="block"
             ariaLabel={`Parte de ${label}`}
             ariaValuetext={quantity}
             min={0}

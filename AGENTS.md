@@ -86,7 +86,7 @@ Do not create generic `manager`, `processor`, `util`, or `service` packages when
 - Screens never call Supabase. All network lives in `src/lib/sync/` (`client`, `bootstrap`, `refresh`, `realtime`, `auth`, `mutations`, `mutations-group`); components read the Zustand store or receive data as props (enforced by lint in `src/app`, `src/components`, `src/hooks`, and `src/stores`; `eslint.config.mjs` lists the sign-in and server pages that may).
 - Ask for confirmation through `useConfirmation`; never `window.confirm`, `alert`, or `prompt` (enforced by lint).
 - Use design-system tokens and shadcn/ui primitives. Do not scatter raw colors (enforced by lint in Tailwind classes and inline styles), spacing, or typography.
-- Range inputs use global CSS styling in `globals.css`, not inline classes.
+- Range inputs use global CSS styling in `globals.css`, not inline classes (enforced by lint).
 - Use the circular `UserAvatar` component for all user display. Never render square initial badges.
 - Keep the Supabase proxy in `src/proxy.ts` as `export async function proxy()` (enforced by lint).
 - The Pix vault owns display derivation: `Me` and UI `User` carry no key or hint; mask and validate on the device (`src/lib/pix.ts`). Never import `src/lib/crypto.ts` (server-only Apple/push secrets) from a client component (enforced by lint).

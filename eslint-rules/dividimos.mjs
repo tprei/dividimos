@@ -126,5 +126,11 @@ export const dividimos = {
       ["TSNonNullExpression"],
       "Do not silence errors with ! (WRITING_TYPESCRIPT.md, Nullability). Narrow the value with a check, or throw a named error when it is absent.",
     ),
+    "no-range-input-classes": restrict(
+      [
+        'JSXOpeningElement[name.name="input"]:has(JSXAttribute[name.name="type"] > Literal[value="range"]):has(JSXAttribute[name.name="className"])',
+      ],
+      "Range inputs take their styling from globals.css, not classes (AGENTS.md, Frontend Rules). Move these classes into an input[type=range] rule there, or select the input with a data attribute.",
+    ),
   },
 };
