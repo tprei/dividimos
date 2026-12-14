@@ -319,7 +319,7 @@ function SettingsPageContent() {
               <p role="alert" className="mt-4 text-sm text-destructive-text">
                 {pushFailureMessage(pushError)}
                 {pushError.retryable && (
-                  <Button variant="ghost" className="min-h-11" onClick={() => void pushRetry()}>Tentar novamente</Button>
+                  <Button variant="ghost" onClick={() => void pushRetry()}>Tentar novamente</Button>
                 )}
               </p>
             )}

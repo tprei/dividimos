@@ -19,18 +19,15 @@ export interface DateFieldProps {
   max?: string;
   min?: string;
   /**
-   * "subtle": a text-sized trigger that reads "Hoje", "Ontem" or the day.
    * "chip": a pill that sits beside date shortcuts; it reads "Outro dia"
    * while a shortcut holds the value, and fills with the day otherwise.
    */
-  variant?: "field" | "subtle" | "chip";
+  variant?: "field" | "chip";
 }
 
 const TRIGGER_CLASSES = {
   field:
-    "flex h-11 w-full min-w-0 items-center rounded-[0.5rem] border border-input bg-card px-3 text-left text-base tabular-nums transition-colors outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:cursor-not-allowed disabled:bg-muted disabled:opacity-50 md:text-sm",
-  subtle:
-    "relative inline-flex h-8 min-w-0 items-center gap-1.5 rounded-[0.5rem] px-2 text-sm font-medium whitespace-nowrap text-muted-foreground transition-colors outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 [@media(pointer:coarse)]:after:absolute [@media(pointer:coarse)]:after:inset-x-0 [@media(pointer:coarse)]:after:top-1/2 [@media(pointer:coarse)]:after:h-11 [@media(pointer:coarse)]:after:-translate-y-1/2",
+    "flex h-11 w-full min-w-0 items-center rounded-[0.5rem] border border-input bg-card px-3 text-left text-base tabular-nums transition-colors outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:cursor-not-allowed disabled:bg-muted disabled:opacity-50 fine-only:text-sm",
   chip: "inline-flex h-11 items-center gap-1.5 rounded-full border px-4 text-sm font-semibold whitespace-nowrap transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 active:scale-[0.97] motion-reduce:active:scale-100",
 } as const;
 
@@ -310,7 +307,7 @@ export function DateField(props: DateFieldProps): React.JSX.Element {
             <Button
               type="button"
               variant="ghost"
-              size="icon-lg"
+              size="icon"
               aria-label="Mês anterior"
               disabled={!canGoPrev}
               onClick={() => shiftMonth(-1)}
@@ -326,7 +323,7 @@ export function DateField(props: DateFieldProps): React.JSX.Element {
             <Button
               type="button"
               variant="ghost"
-              size="icon-lg"
+              size="icon"
               aria-label="Próximo mês"
               disabled={!canGoNext}
               onClick={() => shiftMonth(1)}

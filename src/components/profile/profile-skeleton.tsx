@@ -4,7 +4,7 @@ import { Skeleton } from "@/components/shared/skeleton";
 export function ProfileSkeleton() {
   return (
     <div className="mx-auto max-w-lg">
-      <ScreenHeader title="Perfil" action={<Skeleton className="size-10 rounded-full" />} />
+      <ScreenHeader title="Perfil" action={<Skeleton className="size-11 rounded-full" />} />
       <div role="status" aria-label="Carregando" className="px-4 pb-6">
         <div className="flex items-center gap-4">
           <Skeleton className="size-14 shrink-0 rounded-full" />
@@ -13,7 +13,7 @@ export function ProfileSkeleton() {
             <div className="flex h-5 items-center"><Skeleton className="h-3 w-24 max-w-full" /></div>
             <div className="flex h-4 items-center"><Skeleton className="h-3 w-40 max-w-full" /></div>
           </div>
-          <Skeleton className="size-10 shrink-0 rounded-xl" />
+          <Skeleton className="size-11 shrink-0 rounded-xl" />
         </div>
         <div className="mt-8">
           <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Chave Pix</h2>
@@ -47,7 +47,7 @@ export function ProfileSkeleton() {
             </div>
           </div>
         ))}
-        <Skeleton className="mt-8 h-10 w-full rounded-xl" />
+        <Skeleton className="mt-8 h-11 w-full rounded-xl" />
       </div>
     </div>
   );

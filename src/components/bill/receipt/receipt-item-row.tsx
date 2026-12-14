@@ -116,7 +116,7 @@ export function ReceiptItemRow({
                 aria-label={`Nome de ${itemLabel}`}
                 aria-invalid={nameInvalid}
                 aria-describedby={nameInvalid ? nameErrorId : undefined}
-                className="h-11 w-full bg-card text-base md:text-sm"
+                className="w-full bg-card"
               />
             </div>
             <p id={`receipt-item-${index}-quantity-label`} className="sr-only">
@@ -142,7 +142,7 @@ export function ReceiptItemRow({
               <span
                 aria-live="polite"
                 aria-atomic="true"
-                className="min-w-7 text-center text-base font-semibold tabular-nums md:text-sm"
+                className="min-w-7 text-center text-base font-semibold tabular-nums fine-only:text-sm"
               >
                 {quantityText}x
               </span>
@@ -172,7 +172,7 @@ export function ReceiptItemRow({
               aria-label={`Valor total de ${itemLabel}`}
               aria-invalid={amountInvalid}
               aria-describedby={amountInvalid ? amountErrorId : undefined}
-              className="h-11 w-full bg-card text-right font-mono text-base md:text-sm"
+              className="w-full bg-card text-right font-mono"
             />
           </div>
           <div className="flex gap-2">

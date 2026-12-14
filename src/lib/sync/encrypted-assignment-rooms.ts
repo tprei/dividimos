@@ -28,7 +28,7 @@ import {
 } from "./assignment-rooms";
 import { getAuthGeneration, rpc } from "./client";
 import { refreshLedgerProjection } from "./encrypted-ledger-refresh";
-import { LedgerError } from "./errors";
+import { LedgerError, logSyncFailure } from "./errors";
 import { adoptGroupKeyring } from "./keyring-invite";
 import { identitiesFor } from "./key-directory";
 import { newGroupKeyring, withCurrentEpoch } from "./keyring-rotation";
@@ -151,10 +151,10 @@ export async function claimAssignmentRoomGuest(roomId: string): Promise<Mutation
   if (getAuthGeneration() === auth) {
     await Promise.all([
       refreshLedgerProjection(ack.groupId).catch((error: unknown) =>
-        console.error("[assignment-room] the ledger could not be refreshed after claim:", error),
+        logSyncFailure("[assignment-room] the ledger could not be refreshed after claim:", error),
       ),
       refreshAssignmentRoom(roomId).catch((error: unknown) =>
-        console.error("[assignment-room] the room could not be refreshed after claim:", error),
+        logSyncFailure("[assignment-room] the room could not be refreshed after claim:", error),
       ),
     ]);
     if (getAuthGeneration() === auth) notify(ack.eventId, { groupId: ack.groupId, kind: "guest_claimed" });
@@ -288,7 +288,7 @@ export async function finalizeAssignmentRoom(input: FinalizeAssignmentRoomInput)
   publishAssignmentRoom(result.room, attempt, auth);
   forgetAssignmentRoomJoinToken(roomId);
   await refreshLedgerProjection(result.ack.groupId).catch((error: unknown) =>
-    console.error("[assignment-room] the ledger could not be refreshed after finalize:", error),
+    logSyncFailure("[assignment-room] the ledger could not be refreshed after finalize:", error),
   );
   if (getAuthGeneration() === auth) notify(result.ack.eventId, { groupId: result.ack.groupId, kind: "expense_created" });
   return result;

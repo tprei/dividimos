@@ -198,7 +198,7 @@ export function GuestInviteDialog({
                 <Button
                   type="button"
                   variant="default"
-                  className="h-10 w-full gap-2 font-medium"
+                  className="w-full font-medium"
                   onClick={handleKeyedWhatsApp}
                 >
                   <MessageCircle className="size-4" />
@@ -209,7 +209,7 @@ export function GuestInviteDialog({
                   type="button"
                   variant="default"
                   nativeButton={false}
-                  className="h-10 w-full gap-2 font-medium"
+                  className="w-full font-medium"
                   render={<a href={whatsappUrl ?? undefined} target="_blank" rel="noopener noreferrer" aria-label="Enviar pelo WhatsApp" />}
                 >
                   <MessageCircle className="size-4" />
@@ -220,7 +220,7 @@ export function GuestInviteDialog({
                 <Button
                   type="button"
                   variant="outline"
-                  className="h-10 w-full gap-2"
+                  className="w-full"
                   onClick={() => void handleShare()}
                 >
                   <Share2 className="size-4" />
@@ -230,7 +230,7 @@ export function GuestInviteDialog({
               <Button
                 type="button"
                 variant="outline"
-                className="h-10 w-full gap-2"
+                className="w-full"
                 onClick={() => void handleCopy()}
               >
                 <Copy className="size-4" />
@@ -239,7 +239,7 @@ export function GuestInviteDialog({
               <Button
                 type="button"
                 variant="outline"
-                className="h-10 w-full gap-2"
+                className="w-full"
                 aria-expanded={qrOpen}
                 aria-controls="guest-claim-qr"
                 onClick={() => setQrOpen((shown) => !shown)}
@@ -315,7 +315,7 @@ export function GuestInviteDialog({
               <Button
                 type="button"
                 variant="outline"
-                className="h-10 w-full"
+                className="w-full"
                 disabled={working}
                 onClick={() => void issue()}
               >
