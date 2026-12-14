@@ -311,7 +311,7 @@ export const features: Feature[] = [
       synthetic("expense-lifecycle", "wizard holds the draft locally until submit creates one active expense"),
       synthetic("fixed-split-exact", "three participants drive exact fixed inputs and activate"),
       synthetic("payer-percent-amounts", "completes the other payer and names both amounts"),
-      synthetic("mobile-interactions", "split percentages preview amounts before they close 100%"),
+      synthetic("mobile-interactions", "split percentages preview each person's amount and keep the total at 100%"),
       ambient("web.spec.ts", "bot_ana spends and settles through the app"),
     ],
   },
