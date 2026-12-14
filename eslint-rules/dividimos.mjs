@@ -110,5 +110,9 @@ export const dividimos = {
       ["ExportDefaultDeclaration"],
       "Use a named export (WRITING_TYPESCRIPT.md, Modules). Default exports are reserved for Next.js file conventions; rename the export and update its importers.",
     ),
+    "no-non-null-assertion": restrict(
+      ["TSNonNullExpression"],
+      "Do not silence errors with ! (WRITING_TYPESCRIPT.md, Nullability). Narrow the value with a check, or throw a named error when it is absent.",
+    ),
   },
 };

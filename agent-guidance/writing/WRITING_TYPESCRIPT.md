@@ -49,7 +49,7 @@ type LoadState<T> =
 - Treat `null` and `undefined` deliberately.
 - Prefer optional fields for absent values from app code.
 - Normalize API responses at the boundary when possible.
-- Do not silence errors with non-null assertions unless there is a documented invariant.
+- Do not silence errors with non-null assertions (enforced by lint).
 
 ## Functions
 
