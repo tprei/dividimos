@@ -65,6 +65,10 @@ export const dividimos = {
       ],
       "Basis-point fee math has one owner (AGENTS.md, Backend / Data Rules). Call the fee helper in src/lib/expense-money.ts instead of dividing by 10_000.",
     ),
+    "no-cap-literal": restrict(
+      ["Literal[value=99999999]", 'Literal[bigint="99999999"]'],
+      "The per-expense cap has one owner (AGENTS.md, Backend / Data Rules). Import MAX_EXPENSE_CENTS from src/lib/expense-money.ts instead of repeating 99_999_999.",
+    ),
     "no-onauth-subscription": restrict(
       ['Identifier[name="onAuthStateChange"]'],
       "Auth events route through attachAuthListener in src/lib/sync/auth.ts (AGENTS.md, Backend / Data Rules). Remove this onAuthStateChange subscription and rely on that listener.",

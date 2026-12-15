@@ -1,4 +1,5 @@
 import { z } from "zod/mini";
+import { MAX_EXPENSE_CENTS } from "@/lib/expense-money";
 import { WireString } from "@/lib/wire";
 import { aeadOpen, aeadSeal } from "./aead";
 import { encodeFields, fromUtf8, utf8 } from "./bytes";
@@ -12,13 +13,12 @@ const AEAD_OVERHEAD_BYTES = 28;
 export const VENDOR_CHARGE_CT_MIN_BYTES = AEAD_OVERHEAD_BYTES + 1;
 export const VENDOR_CHARGE_CT_MAX_BYTES = 1024;
 const AMOUNT_MIN_CENTS = 1;
-const AMOUNT_MAX_CENTS = 99_999_999;
 const DESCRIPTION_MAX_SCALARS = 160;
 const MAX_INT4 = 2147483647;
 const CANONICAL_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const VALUE_KEYS = ["v", "amountCents", "description"] as const;
 const VendorValueFields = z.object({
-  amountCents: z.int().check(z.gte(AMOUNT_MIN_CENTS), z.lte(AMOUNT_MAX_CENTS)),
+  amountCents: z.int().check(z.gte(AMOUNT_MIN_CENTS), z.lte(MAX_EXPENSE_CENTS)),
   description: z.nullable(WireString),
 });
 

@@ -166,6 +166,13 @@ const eslintConfig = defineConfig([
   },
   {
     files: productTs,
+    ignores: [...tests, "src/lib/expense-money.ts"],
+    rules: {
+      "dividimos/no-cap-literal": "error",
+    },
+  },
+  {
+    files: productTs,
     ignores: [...tests, "src/lib/sync/auth.ts"],
     rules: {
       "dividimos/no-onauth-subscription": "error",

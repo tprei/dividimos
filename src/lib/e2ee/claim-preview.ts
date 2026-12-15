@@ -1,5 +1,5 @@
 import { z } from "zod/mini";
-import { MAX_EXPENSE_SOURCE_TITLE_CODE_POINTS } from "@/lib/expense-money";
+import { MAX_EXPENSE_CENTS, MAX_EXPENSE_SOURCE_TITLE_CODE_POINTS } from "@/lib/expense-money";
 import { codePoints, MAX_GUEST_DISPLAY_NAME_CODE_POINTS } from "@/lib/ledger/facts/codec";
 import { WireInt, WireString } from "@/lib/wire";
 import { aeadOpen, aeadSeal, importAeadKey } from "./aead";
@@ -19,10 +19,9 @@ export type GuestClaimPreview = {
 
 const PREVIEW_LABEL = "guest-claim-preview";
 const PREVIEW_KEYS = ["v", "displayName", "expenseTitle", "shareCents", "groupName"] as const;
-const MAX_CENTS = 99_999_999;
 
 const ClaimPreviewFields = z.object({
-  shareCents: WireInt.check(z.gte(0), z.lte(MAX_CENTS)),
+  shareCents: WireInt.check(z.gte(0), z.lte(MAX_EXPENSE_CENTS)),
   displayName: WireString,
   expenseTitle: WireString,
   groupName: WireString,

@@ -1,4 +1,5 @@
 import { z } from "zod/mini";
+import { MAX_EXPENSE_CENTS } from "@/lib/expense-money";
 import { isItemIconKey } from "@/lib/item-icons";
 import { WireBool, WireInt, WireString } from "@/lib/wire";
 import type { AssignmentBillBreakdown } from "@/types/assignment-room";
@@ -23,7 +24,6 @@ const CANONICAL_KEYS = [
 ] as const;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
-const MAX_CENTS = 99_999_999;
 const MAX_PARTICIPANTS = 50;
 const ITEM_KEYS = ["description", "quantityMilliunits", "unitPriceCents", "totalPriceCents", "icon"] as const;
 const ASSIGNMENT_KEYS = ["itemIndex", "participantIndex", "amountCents"] as const;
@@ -38,14 +38,14 @@ const inputArray = (max: number) => InputArray.check(z.maxLength(max));
 const ItemFields = z.object({
   description: WireString,
   quantityMilliunits: BoundedBillInt(1, 999_999_999),
-  unitPriceCents: BoundedBillInt(0, MAX_CENTS),
-  totalPriceCents: BoundedBillInt(0, MAX_CENTS),
+  unitPriceCents: BoundedBillInt(0, MAX_EXPENSE_CENTS),
+  totalPriceCents: BoundedBillInt(0, MAX_EXPENSE_CENTS),
   icon: z.nullable(z.custom<string>(isItemIconKey)),
 });
 const AssignmentFields = z.object({
   itemIndex: BoundedBillInt(0, 99),
   participantIndex: BoundedBillInt(0, MAX_PARTICIPANTS - 1),
-  amountCents: BoundedBillInt(0, MAX_CENTS),
+  amountCents: BoundedBillInt(0, MAX_EXPENSE_CENTS),
 });
 const ParticipantFields = z.object({
   participantIndex: BoundedBillInt(0, MAX_PARTICIPANTS - 1),
@@ -55,7 +55,7 @@ const ParticipantFields = z.object({
 });
 const PayerFields = z.object({
   participantIndex: BoundedBillInt(0, MAX_PARTICIPANTS - 1),
-  amountCents: BoundedBillInt(1, MAX_CENTS),
+  amountCents: BoundedBillInt(1, MAX_EXPENSE_CENTS),
 });
 const ParticipantIndexFields = z.object({
   roomParticipantId: WireString.check(z.regex(UUID)),
@@ -71,9 +71,9 @@ const BillFields = z.object({
   participants: inputArray(MAX_PARTICIPANTS),
   shares: InputArray,
   payers: InputArray,
-  totalCents: BoundedBillInt(0, MAX_CENTS),
+  totalCents: BoundedBillInt(0, MAX_EXPENSE_CENTS),
   serviceFeeBasisPoints: BoundedBillInt(0, 10_000),
-  fixedFeeCents: BoundedBillInt(0, MAX_CENTS),
+  fixedFeeCents: BoundedBillInt(0, MAX_EXPENSE_CENTS),
   participantIndexes: inputArray(MAX_PARTICIPANTS),
 });
 
@@ -160,7 +160,7 @@ function decodeRoomBillJson(bytes: Uint8Array): { bill: AssignmentBillBreakdown;
   const items = record.items.map(item);
   const assignments = record.itemAssignments === null ? null : record.itemAssignments.map(assignment);
   const participants = record.participants.map(participant);
-  const shares = record.shares.map((share) => cents(share, "share", 0, MAX_CENTS));
+  const shares = record.shares.map((share) => cents(share, "share", 0, MAX_EXPENSE_CENTS));
   if (shares.length !== participants.length) throw new E2eeError("malformed", "shares do not match participants");
   const payers = record.payers.map(payer);
   if (new Set(payers.map((payerEntry) => payerEntry.participantIndex)).size !== payers.length) {
