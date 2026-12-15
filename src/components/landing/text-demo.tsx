@@ -170,7 +170,7 @@ export function TextDemo() {
           ref={inputRef}
           id="landing-text-demo"
           type="text"
-          className={styles.input}
+          className={`${styles.input} text-base`}
           autoComplete="off"
           enterKeyHint="send"
           placeholder="pizza 90 em 3"

@@ -310,6 +310,13 @@ const eslintConfig = defineConfig([
     },
   },
   {
+    files: ["src/**/*.tsx"],
+    ignores: tests,
+    rules: {
+      "dividimos/editable-text-16px": "error",
+    },
+  },
+  {
     files: integerMoneyModules,
     ignores: [...tests, "**/*-test-support.ts"],
     rules: {
