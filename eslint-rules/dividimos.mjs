@@ -81,6 +81,14 @@ export const dividimos = {
       ['ImportSpecifier[imported.name="usePullGesture"]'],
       "usePullGesture is allowlisted to the app shell and PullReveal (AGENTS.md, Mobile surfaces). Render PullReveal instead of recognizing pull gestures in this file.",
     ),
+    "no-raw-color": restrict(
+      [
+        'Literal[value=/\\[[^\\]]*(?:\\x23[0-9a-fA-F]{3}|rgba?\\(|hsla?\\(|oklch\\()/]',
+        'TemplateElement[value.raw=/\\[[^\\]]*(?:\\x23[0-9a-fA-F]{3}|rgba?\\(|hsla?\\(|oklch\\()/]',
+        "Property[key.name=/^(color|background|backgroundColor|borderColor|fill|stroke)$/] > Literal[value=/^(\\x23|rgba?\\(|hsla?\\(|oklch\\()/]",
+      ],
+      "Use design-system tokens, not raw colors (AGENTS.md, Frontend Rules). Replace this color with a token from src/app/globals.css, or list brand-mandated files in brandColorFiles in eslint.config.mjs.",
+    ),
     "no-crypto-client": restrict(
       ["ImportDeclaration[source.value=/(^|\\x2F)crypto$/]"],
       "src/lib/crypto.ts holds server-only Apple and push secrets (AGENTS.md, Frontend Rules). Move this call into an API route or src/lib/push/ and pass only the result to the client.",
