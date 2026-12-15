@@ -531,7 +531,6 @@ export function PixQrModal({
                         onChange={handleSliderChange}
                         onKeyDown={handleSliderKeyDown}
                         disabled={isSettling}
-                        className="min-w-0 flex-1"
                         aria-label="Valor do pagamento"
                         aria-valuetext={formatBRL(paymentCents)}
                       />

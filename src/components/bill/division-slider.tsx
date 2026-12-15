@@ -2,7 +2,6 @@
 
 import type { ChangeEvent, CSSProperties, KeyboardEvent, PointerEvent } from "react";
 import { haptics } from "@/hooks/use-haptics";
-import { cn } from "@/lib/utils";
 
 export interface DivisionSliderSnap {
   step: number;
@@ -12,7 +11,6 @@ export interface DivisionSliderSnap {
 export interface DivisionSliderProps {
   ariaLabel: string;
   ariaValuetext: string;
-  className?: string;
   max: number;
   min: number;
   onChange: (value: number) => void;
@@ -31,7 +29,6 @@ function clamp(value: number, min: number, max: number): number {
 export function DivisionSlider({
   ariaLabel,
   ariaValuetext,
-  className,
   max,
   min,
   onChange,
@@ -96,6 +93,7 @@ export function DivisionSlider({
     <input
       type="range"
       data-no-pull
+      data-division-slider=""
       min={min}
       max={max}
       step={step}
@@ -106,12 +104,6 @@ export function DivisionSlider({
       aria-label={ariaLabel}
       aria-valuetext={ariaValuetext}
       style={fillStyle}
-      className={cn(
-        "w-full touch-none",
-        "[&::-moz-range-track]:bg-[linear-gradient(to_right,var(--primary)_var(--division-slider-fill),var(--muted)_var(--division-slider-fill))]!",
-        "[&::-webkit-slider-runnable-track]:bg-[linear-gradient(to_right,var(--primary)_var(--division-slider-fill),var(--muted)_var(--division-slider-fill))]!",
-        className,
-      )}
     />
   );
 }

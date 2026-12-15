@@ -321,19 +321,20 @@ export function PayerStep({
                           </span>
                         </div>
                       </div>
-                      <input
-                        type="range"
-                        min="0"
-                        max="100"
-                        step="1"
-                        value={Math.round(basisPoints / 100)}
-                        aria-label={`Percentual pago por ${user.name}`}
-                        aria-valuetext={`${Math.round(basisPoints / 100)}%`}
-                        onChange={(e) => {
-                          setPercentage(user.id, percentText(Number(e.target.value) * 100));
-                        }}
-                        className="mt-2 w-full"
-                      />
+                      <div className="mt-2">
+                        <input
+                          type="range"
+                          min="0"
+                          max="100"
+                          step="1"
+                          value={Math.round(basisPoints / 100)}
+                          aria-label={`Percentual pago por ${user.name}`}
+                          aria-valuetext={`${Math.round(basisPoints / 100)}%`}
+                          onChange={(e) => {
+                            setPercentage(user.id, percentText(Number(e.target.value) * 100));
+                          }}
+                        />
+                      </div>
                       {showFillRemaining && (
                         <button
                           onClick={() => {
@@ -442,20 +443,21 @@ export function PayerStep({
                   </div>
                 )}
                 {!showFillRemaining && (
-                  <input
-                    type="range"
-                    min="0"
-                    max={grandTotal}
-                    step={1}
-                    value={sliderValue}
-                    aria-label={`Valor pago por ${user.name}`}
-                    aria-valuetext={formatBRL(sliderValue)}
-                    onChange={(e) => {
-                      const cents = parseInt(e.target.value);
-                      handleLocalChange(user.id, cents);
-                    }}
-                    className="mt-2 w-full"
-                  />
+                  <div className="mt-2">
+                    <input
+                      type="range"
+                      min="0"
+                      max={grandTotal}
+                      step={1}
+                      value={sliderValue}
+                      aria-label={`Valor pago por ${user.name}`}
+                      aria-valuetext={formatBRL(sliderValue)}
+                      onChange={(e) => {
+                        const cents = parseInt(e.target.value);
+                        handleLocalChange(user.id, cents);
+                      }}
+                    />
+                  </div>
                 )}
               </div>
             );

@@ -462,7 +462,6 @@ export function ItemDivisionEditor({
                     ? `${percentSliderValues[participant.id]}%`
                     : formatBRL(fixedSliderValues[participant.id])
                 }
-                className="basis-full"
                 min={0}
                 max={mode === "percent" ? FULL_PERCENT_BASIS_POINTS / 100 : itemCents}
                 step={1}

@@ -84,7 +84,6 @@ export function ShareSlider({ basisPoints, onChange, label, valueText }: ShareSl
       onLostPointerCapture={release}
       onKeyDown={release}
       style={{ "--range-value": basisPoints / 10_000 } as CSSProperties}
-      className="block w-full min-w-0 touch-pan-y"
     />
   );
 }
