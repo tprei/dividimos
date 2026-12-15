@@ -135,6 +135,14 @@ export const dividimos = {
       ["TSNonNullExpression"],
       "Do not silence errors with ! (WRITING_TYPESCRIPT.md, Nullability). Narrow the value with a check, or throw a named error when it is absent.",
     ),
+    "editable-text-16px": restrict(
+      [
+        'JSXOpeningElement[name.name=/^(input|textarea)$/]:not(:has(JSXAttribute[name.name="type"] > Literal[value=/^(checkbox|radio|range|file|hidden|color|submit|button|reset|image)$/])):not(:has(JSXAttribute[name.name="className"] Literal[value=/(^|\\s)text-base(\\s|$)/])):not(:has(JSXAttribute[name.name="className"] TemplateElement[value.raw=/(^|\\s)text-base(\\s|$)/]))',
+        'JSXOpeningElement[name.name=/^(input|textarea|Input|Textarea|CurrencyInput)$/] > JSXAttribute[name.name="className"] Literal[value=/(^|\\s)(sm|md|lg|xl|2xl):text-(xs|sm)(\\s|$)/]',
+        'JSXOpeningElement[name.name=/^(input|textarea|Input|Textarea|CurrencyInput)$/] > JSXAttribute[name.name="className"] TemplateElement[value.raw=/(^|\\s)(sm|md|lg|xl|2xl):text-(xs|sm)(\\s|$)/]',
+      ],
+      "Editable text is 16px on any device with touch input (AGENTS.md, Mobile surfaces). Use text-base fine-only:text-sm; a width breakpoint must not shrink it.",
+    ),
     "no-range-input-classes": restrict(
       [
         'JSXOpeningElement[name.name="input"]:has(JSXAttribute[name.name="type"] > Literal[value="range"]):has(JSXAttribute[name.name="className"])',
