@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { GroupChatClient } from "./group-chat-client";
 import { LOCKED_GROUP_TITLE } from "@/components/keys/locked-group-notice";
 import { MONEY_READ_LABEL } from "@/components/shared/money-read-state";
+import { emptyGroupLedgerState, type SettlementFoldEntry } from "@/lib/ledger/facts/fold";
+import { clearAttemptIds, forgetLandedAttemptIds } from "@/lib/sync/attempt-ids";
 import { LedgerError } from "@/lib/sync/errors";
 import { unarchiveGroup } from "@/lib/sync/mutations-group";
 import { useAppStore } from "@/stores/app-store";
@@ -167,11 +169,33 @@ function seed(
   });
 }
 
+function settledPayment(operationId: string): SettlementFoldEntry {
+  return {
+    seq: 1,
+    settlementId: operationId,
+    operationId,
+    fromKind: "user",
+    fromId: me.id,
+    toUserId: carol.id,
+    authorId: me.id,
+    amountCents: 1200,
+    allowOverpay: false,
+    createdAt: "2026-01-01T10:00:00Z",
+    valid: true,
+    reason: null,
+    voided: false,
+    voidSeq: null,
+    voidedAt: null,
+    voidedBy: null,
+  };
+}
+
 describe("GroupChatClient", () => {
   beforeEach(() => {
     useAppStore.getState().reset();
     useKeyStore.getState().reset();
     vi.clearAllMocks();
+    clearAttemptIds();
     Object.defineProperty(document, "visibilityState", {
       value: "visible",
       configurable: true,
@@ -242,6 +266,95 @@ describe("GroupChatClient", () => {
       expect(retry.operationId !== first.operationId).toBe(newOperation);
     },
   );
+
+  it("starts a payment over with a new operation id when the amount changes after a network error", async () => {
+    seed(
+      makeSnapshot({
+        balances: [
+          { kind: "user", participantId: me.id, netCents: -2500 },
+          { kind: "user", participantId: carol.id, netCents: 2500 },
+        ],
+      }),
+    );
+    mutations.recordSettlement.mockRejectedValueOnce(new LedgerError("network")).mockResolvedValueOnce({});
+    render(<GroupChatClient groupId="group-1" />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Registrar pagamento" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Valor do pagamento" }), { target: { value: "12,00" } });
+    const confirm = screen.getByTestId("group-payment-confirm");
+    fireEvent.click(confirm);
+    await waitFor(() => expect(confirm).toBeEnabled());
+    fireEvent.change(screen.getByRole("textbox", { name: "Valor do pagamento" }), { target: { value: "15,00" } });
+    fireEvent.click(screen.getByTestId("group-payment-confirm"));
+    await waitFor(() => expect(mutations.recordSettlement).toHaveBeenCalledTimes(2));
+
+    const [[first], [retry]] = mutations.recordSettlement.mock.calls;
+    expect(retry.operationId).not.toBe(first.operationId);
+  });
+
+  it("reuses the operation id of an unanswered payment after the page remounts", async () => {
+    seed(
+      makeSnapshot({
+        balances: [
+          { kind: "user", participantId: me.id, netCents: -2500 },
+          { kind: "user", participantId: carol.id, netCents: 2500 },
+        ],
+      }),
+    );
+    mutations.recordSettlement.mockRejectedValueOnce(new LedgerError("network")).mockResolvedValueOnce({});
+    const page = render(<GroupChatClient groupId="group-1" />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Registrar pagamento" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Valor do pagamento" }), { target: { value: "12,00" } });
+    const confirm = screen.getByTestId("group-payment-confirm");
+    fireEvent.click(confirm);
+    await waitFor(() => expect(confirm).toBeEnabled());
+    page.unmount();
+
+    render(<GroupChatClient groupId="group-1" />);
+    fireEvent.click(screen.getByRole("button", { name: "Registrar pagamento" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Valor do pagamento" }), { target: { value: "12,00" } });
+    fireEvent.click(screen.getByTestId("group-payment-confirm"));
+    await waitFor(() => expect(mutations.recordSettlement).toHaveBeenCalledTimes(2));
+
+    const [[first], [retry]] = mutations.recordSettlement.mock.calls;
+    expect(retry.operationId).toBe(first.operationId);
+  });
+
+  it("starts a payment over with a new operation id once the ledger shows the first one landed", async () => {
+    seed(
+      makeSnapshot({
+        balances: [
+          { kind: "user", participantId: me.id, netCents: -2500 },
+          { kind: "user", participantId: carol.id, netCents: 2500 },
+        ],
+      }),
+    );
+    mutations.recordSettlement.mockRejectedValueOnce(new LedgerError("network")).mockResolvedValueOnce({});
+    const page = render(<GroupChatClient groupId="group-1" />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Registrar pagamento" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Valor do pagamento" }), { target: { value: "12,00" } });
+    const confirm = screen.getByTestId("group-payment-confirm");
+    fireEvent.click(confirm);
+    await waitFor(() => expect(confirm).toBeEnabled());
+    page.unmount();
+
+    const [[landed]] = mutations.recordSettlement.mock.calls;
+    forgetLandedAttemptIds(me.id, "group-1", {
+      ...emptyGroupLedgerState("group-1"),
+      settlements: new Map([[landed.operationId, settledPayment(landed.operationId)]]),
+    });
+
+    render(<GroupChatClient groupId="group-1" />);
+    fireEvent.click(screen.getByRole("button", { name: "Registrar pagamento" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Valor do pagamento" }), { target: { value: "12,00" } });
+    fireEvent.click(screen.getByTestId("group-payment-confirm"));
+    await waitFor(() => expect(mutations.recordSettlement).toHaveBeenCalledTimes(2));
+
+    const [, [retry]] = mutations.recordSettlement.mock.calls;
+    expect(retry.operationId).not.toBe(landed.operationId);
+  });
 
   it("hides balances, payment and financial events while the group is locked", () => {
     const dinner: GroupEvent = {

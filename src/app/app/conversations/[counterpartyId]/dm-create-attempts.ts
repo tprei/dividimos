@@ -1,8 +1,9 @@
 import { create, type StoreApi, type UseBoundStore } from "zustand";
 import type { QuickSplitForm } from "@/components/chat/quick-split-sheet";
 import type { ChatExpenseResult } from "@/lib/chat-expense-parser";
+import { attemptIdFor, attemptScope, forgetAttemptId, type AttemptKind } from "@/lib/sync/attempt-ids";
 import { onAuthGenerationChange } from "@/lib/sync/client";
-import { attemptToSend, freshCreateAttempt, type CreateAttempt } from "@/lib/sync/create-attempt";
+import type { CreateAttempt } from "@/lib/sync/create-attempt";
 import { isUnknownOutcome, LedgerError, ledgerErrorMessage } from "@/lib/sync/errors";
 import type { ExpenseHeader, ExpensePayload, MutationAck } from "@/types/ledger";
 
@@ -31,7 +32,7 @@ export type DmAttemptOutcome =
 export type DmCreateStatus = "idle" | "confirming" | "unknown" | "confirmed" | "error";
 
 export function dmAttemptScope(authorId: string, groupId: string): string {
-  return `${authorId}:${groupId}`;
+  return attemptScope(authorId, groupId);
 }
 
 function writeEntry<V>(store: DmAttemptStore<V>, scope: string, entry?: DmAttemptEntry<V>): void {
@@ -89,12 +90,14 @@ const DM_WRITE_DEADLINE_MS = 25_000;
 
 export async function confirmDmAttempt<V>({
   store,
+  kind,
   scope,
   view,
   build,
   send,
 }: {
   store: DmAttemptStore<V>;
+  kind: AttemptKind;
   scope: string;
   view: V;
   build: () => DmBuild;
@@ -115,7 +118,7 @@ export async function confirmDmAttempt<V>({
       writeEntry(store, scope, { state: "refused", message: built.error });
       return { kind: "refused", message: built.error };
     }
-    attempt = attemptToSend(freshCreateAttempt<DmExpenseSend>(), built.sent);
+    attempt = { clientId: attemptIdFor(kind, scope, JSON.stringify(view)), sent: built.sent };
     pendingView = view;
   }
 
@@ -133,10 +136,14 @@ export async function confirmDmAttempt<V>({
       send({ ...attempt.sent, clientId: attempt.clientId }),
       deadline,
     ]);
+    forgetAttemptId(kind, scope, attempt.clientId);
     if (!isCurrent()) return { kind: "unresolved" };
     writeEntry(store, scope, { state: "saved" });
     return { kind: "saved", expenseId: ack.expenseId ?? "" };
   } catch (error) {
+    if (error instanceof LedgerError && error.code === "fact_rejected") {
+      forgetAttemptId(kind, scope, attempt.clientId);
+    }
     if (!isCurrent()) return { kind: "unresolved" };
     if (isUnknownOutcome(error)) {
       writeEntry(store, scope, { state: "unknown", attempt, view: pendingView });

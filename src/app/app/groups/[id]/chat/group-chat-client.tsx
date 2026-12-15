@@ -25,6 +25,7 @@ import { haptics } from "@/hooks/use-haptics";
 import { debtRowsForGroup, departedCounterpartyLabel } from "@/lib/ledger/debt-rows";
 import { guestOf } from "@/lib/ledger/group-names";
 import { isGroupArchived } from "@/lib/group-lifecycle";
+import { attemptIdFor, attemptScope, forgetAttemptId, releaseAttemptId } from "@/lib/sync/attempt-ids";
 import { LedgerError, ledgerErrorMessage } from "@/lib/sync/errors";
 import { markRead, recordSettlement, sendMessage } from "@/lib/sync/mutations";
 import { subscribeChat } from "@/lib/sync/realtime";
@@ -106,7 +107,11 @@ export function GroupChatClient({ groupId }: GroupChatClientProps) {
   const [paymentOpen, setPaymentOpen] = useState(false);
   const [paymentStatus, setPaymentStatus] = useState<GroupPaymentStatus>("idle");
   const [paymentError, setPaymentError] = useState<string | undefined>(undefined);
-  const paymentKey = useRef(crypto.randomUUID());
+  const paymentScope = me ? attemptScope(me.id, groupId) : null;
+  useEffect(() => {
+    if (paymentScope === null) return;
+    return () => releaseAttemptId("group-payment", paymentScope);
+  }, [paymentScope]);
 
   const readableThroughId = conversation?.reconcile.readableThroughMessageId ?? null;
   const historyStatus = conversation?.reconcile.status;
@@ -128,30 +133,39 @@ export function GroupChatClient({ groupId }: GroupChatClientProps) {
   );
   const handleRegisterPayment = useCallback(
     async (result: GroupPaymentResult) => {
-      if (!me) return;
+      if (!me || paymentScope === null) return;
+      const fromId = result.payerIsSelf ? me.id : result.counterpartyId;
+      const toUserId = result.payerIsSelf ? result.counterpartyId : me.id;
+      const operationId = attemptIdFor(
+        "group-payment",
+        paymentScope,
+        [fromId, toUserId, result.amountCents, result.allowOverpay].join("|"),
+      );
       setPaymentStatus("confirming");
       setPaymentError(undefined);
       try {
         await recordSettlement({
-          operationId: paymentKey.current,
+          operationId,
           groupId,
-          from: { kind: "user", id: result.payerIsSelf ? me.id : result.counterpartyId },
-          toUserId: result.payerIsSelf ? result.counterpartyId : me.id,
+          from: { kind: "user", id: fromId },
+          toUserId,
           amountCents: result.amountCents,
           allowOverpay: result.allowOverpay,
         });
-        paymentKey.current = crypto.randomUUID();
+        forgetAttemptId("group-payment", paymentScope, operationId);
         setPaymentOpen(false);
         setPaymentStatus("idle");
         haptics.success();
         toast.success("Pagamento registrado");
       } catch (error) {
-        if (error instanceof LedgerError && error.code === "fact_rejected") paymentKey.current = crypto.randomUUID();
+        if (error instanceof LedgerError && error.code === "fact_rejected") {
+          forgetAttemptId("group-payment", paymentScope, operationId);
+        }
         setPaymentStatus("error");
         setPaymentError(ledgerErrorMessage(error));
       }
     },
-    [groupId, me, setPaymentStatus, setPaymentError, setPaymentOpen],
+    [groupId, me, paymentScope, setPaymentStatus, setPaymentError, setPaymentOpen],
   );
 
   useEffect(() => {

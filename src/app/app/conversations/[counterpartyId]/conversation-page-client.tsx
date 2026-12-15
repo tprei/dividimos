@@ -480,6 +480,7 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
       if (!groupId || !me || !counterparty) return;
       const outcome = await confirmDmAttempt({
         store: chargeAttempts,
+        kind: "dm-charge",
         scope: dmAttemptScope(me.id, groupId),
         view: result,
         build: () => buildChargeSend(groupId, result, me, counterparty),
@@ -495,6 +496,7 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
       if (!groupId || !me || !counterparty) return;
       const outcome = await confirmDmAttempt({
         store: splitAttempts,
+        kind: "dm-split",
         scope: dmAttemptScope(me.id, groupId),
         view: form,
         build: () => buildSplitSend(groupId, result, me, counterparty),
@@ -523,6 +525,7 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
       if (!groupId || !me || !counterparty) return { error: "Conversa não disponível." };
       const outcome = await confirmDmAttempt({
         store: draftAttempts,
+        kind: "dm-draft",
         scope: dmAttemptScope(me.id, groupId),
         view: result,
         build: () => buildDraftSend(groupId, result, me, counterparty),

@@ -1,11 +1,40 @@
 import { test, expect } from "../fixtures";
 import type { SyntheticFixtures } from "../fixtures";
+import type { Page } from "@playwright/test";
+import { z } from "zod/mini";
 
 async function paymentId(seed: SyntheticFixtures["seed"], groupId: string): Promise<string> {
   await expect.poll(async () => seed.settlementIds(groupId)).toHaveLength(1);
   const ids = await seed.settlementIds(groupId);
   if (ids.length !== 1) throw new Error("No recorded payment");
   return ids[0];
+}
+
+const appendBody = z.object({ p_operation_id: z.string() });
+
+async function dropFirstSettlementAnswer(page: Page, { recorded }: { recorded: boolean }): Promise<string[]> {
+  const sent: string[] = [];
+  let dropped = false;
+  await page.route("**/rest/v1/rpc/append_settlement", async (route) => {
+    const body = appendBody.safeParse(route.request().postDataJSON());
+    if (body.success) sent.push(body.data.p_operation_id);
+    if (dropped) return route.continue();
+    dropped = true;
+    if (recorded) {
+      const response = await route.fetch();
+      await response.body();
+    }
+    return route.abort("connectionfailed");
+  });
+  return sent;
+}
+
+async function registerPayment(page: Page, amount: string): Promise<void> {
+  await page.getByRole("button", { name: "Registrar pagamento" }).click();
+  const field = page.getByRole("textbox", { name: "Valor do pagamento" });
+  await field.click();
+  await field.fill(amount);
+  await page.getByTestId("group-payment-confirm").click();
 }
 
 test.describe("Group register payment", () => {
@@ -91,5 +120,102 @@ test.describe("Group register payment", () => {
     expect(await seed.getSettlement(alice.id, group.id, id)).toEqual({
       id, fromKind: "user", fromId: alice.id, toUserId: carol.id, amountCents: 3000, voided: false,
     });
+  });
+
+  test("sends a payment redone after a reload under the same operation id", async ({
+    page,
+    seed,
+    loginAs,
+  }) => {
+    const alice = await seed.createUser({ name: "Alice Refaz" });
+    const bob = await seed.createUser({ name: "Bob Refaz" });
+    const group = await seed.createGroup(alice.id, [bob.id], "Grupo Refazer");
+    await seed.createExpense(group.id, bob.id, [alice.id, bob.id], {
+      title: "Churrasco",
+      totalCents: 10000,
+      expenseType: "single_amount",
+    });
+    const sent = await dropFirstSettlementAnswer(page, { recorded: false });
+
+    await loginAs(alice, { navigate: false });
+    await page.goto(`/app/groups/${group.id}/chat`);
+    await page.waitForLoadState("networkidle");
+
+    await registerPayment(page, "20,00");
+    await expect(page.getByText(/Não deu para falar com o servidor/)).toBeVisible();
+
+    await page.reload();
+    await page.waitForLoadState("networkidle");
+    await registerPayment(page, "20,00");
+
+    await expect(page.getByText(/Você pagou/)).toBeVisible({ timeout: 15000 });
+    expect(sent).toHaveLength(2);
+    expect(sent[1]).toBe(sent[0]);
+    await expect.poll(async () => seed.settlementIds(group.id), { timeout: 15000 }).toEqual([sent[0]]);
+  });
+
+  test("starts a new operation id once the ledger shows a payment whose answer was lost", async ({
+    page,
+    seed,
+    loginAs,
+  }) => {
+    const alice = await seed.createUser({ name: "Alice Confirma" });
+    const bob = await seed.createUser({ name: "Bob Confirma" });
+    const group = await seed.createGroup(alice.id, [bob.id], "Grupo Confirma");
+    await seed.createExpense(group.id, bob.id, [alice.id, bob.id], {
+      title: "Churrasco",
+      totalCents: 10000,
+      expenseType: "single_amount",
+    });
+    const sent = await dropFirstSettlementAnswer(page, { recorded: true });
+
+    await loginAs(alice, { navigate: false });
+    await page.goto(`/app/groups/${group.id}/chat`);
+    await page.waitForLoadState("networkidle");
+
+    await page.route("**/rest/v1/rpc/get_ledger_since", (route) => route.abort("connectionfailed"));
+    await page.route("**/rest/v1/rpc/get_ledger_portfolio_since", (route) => route.abort("connectionfailed"));
+    await registerPayment(page, "20,00");
+    await expect(page.getByText(/Não deu para falar com o servidor/)).toBeVisible();
+
+    await page.unroute("**/rest/v1/rpc/get_ledger_since");
+    await page.unroute("**/rest/v1/rpc/get_ledger_portfolio_since");
+    await page.reload();
+    await page.waitForLoadState("networkidle");
+    await expect(page.getByText(/Você pagou/)).toBeVisible({ timeout: 15000 });
+
+    await registerPayment(page, "20,00");
+    await expect.poll(async () => seed.settlementIds(group.id), { timeout: 15000 }).toHaveLength(2);
+    expect(sent).toHaveLength(2);
+    expect(sent[1]).not.toBe(sent[0]);
+  });
+
+  test("confirms a payment whose answer was lost without recording it twice", async ({
+    page,
+    seed,
+    loginAs,
+  }) => {
+    const alice = await seed.createUser({ name: "Alice Repete" });
+    const bob = await seed.createUser({ name: "Bob Repete" });
+    const group = await seed.createGroup(alice.id, [bob.id], "Grupo Repete");
+    await seed.createExpense(group.id, bob.id, [alice.id, bob.id], {
+      title: "Churrasco",
+      totalCents: 10000,
+      expenseType: "single_amount",
+    });
+    const sent = await dropFirstSettlementAnswer(page, { recorded: true });
+
+    await loginAs(alice, { navigate: false });
+    await page.goto(`/app/groups/${group.id}/chat`);
+    await page.waitForLoadState("networkidle");
+
+    await registerPayment(page, "20,00");
+    await expect(page.getByText(/Não deu para falar com o servidor/)).toBeVisible();
+    await page.getByTestId("group-payment-confirm").click();
+
+    await expect(page.getByText(/Você pagou/)).toBeVisible({ timeout: 15000 });
+    expect(sent).toHaveLength(2);
+    expect(sent[1]).toBe(sent[0]);
+    await expect.poll(async () => seed.settlementIds(group.id), { timeout: 15000 }).toHaveLength(1);
   });
 });

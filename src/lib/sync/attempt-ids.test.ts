@@ -1,0 +1,166 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  emptyGroupLedgerState,
+  type ExpenseFoldEntry,
+  type GroupLedgerState,
+  type SettlementFoldEntry,
+} from "@/lib/ledger/facts/fold";
+import { getSupabaseStorageNamespace } from "@/lib/supabase/storage-namespace";
+import {
+  attemptIdFor,
+  attemptScope,
+  clearAttemptIds,
+  forgetAttemptId,
+  forgetLandedAttemptIds,
+  releaseAttemptId,
+} from "./attempt-ids";
+
+const GROUP = "group-1";
+const ME = "user-me";
+const SCOPE = attemptScope(ME, GROUP);
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+function storedKey(kind: string, scope: string): string {
+  return `dividimos-attempt-v1:${kind}:${getSupabaseStorageNamespace()}:${scope}`;
+}
+
+function settlementEntry(settlementId: string): SettlementFoldEntry {
+  return {
+    seq: 1,
+    settlementId,
+    operationId: settlementId,
+    fromKind: "user",
+    fromId: ME,
+    toUserId: "user-bob",
+    authorId: ME,
+    amountCents: 1200,
+    allowOverpay: false,
+    createdAt: "2026-01-01T10:00:00Z",
+    valid: true,
+    reason: null,
+    voided: false,
+    voidSeq: null,
+    voidedAt: null,
+    voidedBy: null,
+  };
+}
+
+function expenseEntry(): ExpenseFoldEntry {
+  return {
+    creatorId: ME,
+    createdAt: "2026-01-01T10:00:00Z",
+    v1AssignmentRoomId: null,
+    lastVersionNo: 0,
+    versions: [],
+    current: null,
+    invalidLatest: false,
+    unsupported: false,
+  };
+}
+
+function ledgerWith(settlementIds: readonly string[], expenseIds: readonly string[] = []): GroupLedgerState {
+  return {
+    ...emptyGroupLedgerState(GROUP),
+    settlements: new Map(settlementIds.map((id): [string, SettlementFoldEntry] => [id, settlementEntry(id)])),
+    expenses: new Map(expenseIds.map((id): [string, ExpenseFoldEntry] => [id, expenseEntry()])),
+  };
+}
+
+async function reloadPage() {
+  vi.resetModules();
+  return import("./attempt-ids");
+}
+
+describe("attempt ids", () => {
+  beforeEach(() => {
+    clearAttemptIds();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("reuses the stored id for the same input after a reload", async () => {
+    const id = attemptIdFor("group-payment", SCOPE, "pay");
+    const page = await reloadPage();
+    expect(page.attemptIdFor("group-payment", SCOPE, "pay")).toBe(id);
+  });
+
+  it("starts a new id when the input changes", () => {
+    const first = attemptIdFor("group-payment", SCOPE, "pay 20");
+    const second = attemptIdFor("group-payment", SCOPE, "pay 30");
+    expect(second).not.toBe(first);
+    expect(attemptIdFor("group-payment", SCOPE, "pay 30")).toBe(second);
+  });
+
+  it("keeps the stored id when a different id is forgotten", () => {
+    const id = attemptIdFor("group-payment", SCOPE, "pay");
+    forgetAttemptId("group-payment", SCOPE, "another-id");
+    expect(attemptIdFor("group-payment", SCOPE, "pay")).toBe(id);
+  });
+
+  it("starts a new id for the same input once the write is acknowledged", () => {
+    const id = attemptIdFor("group-payment", SCOPE, "pay");
+    forgetAttemptId("group-payment", SCOPE, id);
+    expect(attemptIdFor("group-payment", SCOPE, "pay")).not.toBe(id);
+  });
+
+  it("keeps an id this page holds when the verified ledger shows it landed", () => {
+    const id = attemptIdFor("group-payment", SCOPE, "pay");
+    forgetLandedAttemptIds(ME, GROUP, ledgerWith([id]));
+    expect(attemptIdFor("group-payment", SCOPE, "pay")).toBe(id);
+  });
+
+  it("forgets a landed id once this page releases it", () => {
+    const id = attemptIdFor("group-payment", SCOPE, "pay");
+    releaseAttemptId("group-payment", SCOPE);
+    forgetLandedAttemptIds(ME, GROUP, ledgerWith([id]));
+    expect(attemptIdFor("group-payment", SCOPE, "pay")).not.toBe(id);
+  });
+
+  it("forgets landed payments and charges a previous page left behind", async () => {
+    const paid = attemptIdFor("group-payment", SCOPE, "pay");
+    const charged = attemptIdFor("dm-charge", SCOPE, "charge");
+    const page = await reloadPage();
+    page.forgetLandedAttemptIds(ME, GROUP, ledgerWith([paid], [charged]));
+    expect(page.attemptIdFor("group-payment", SCOPE, "pay")).not.toBe(paid);
+    expect(page.attemptIdFor("dm-charge", SCOPE, "charge")).not.toBe(charged);
+  });
+
+  it("keeps landed ids from other groups and other members", async () => {
+    const otherGroup = attemptIdFor("group-payment", attemptScope(ME, "group-2"), "pay");
+    const carol = attemptIdFor("group-payment", attemptScope("user-carol", GROUP), "pay");
+    const page = await reloadPage();
+    page.forgetLandedAttemptIds(ME, GROUP, ledgerWith([otherGroup, carol]));
+    expect(page.attemptIdFor("group-payment", attemptScope(ME, "group-2"), "pay")).toBe(otherGroup);
+    expect(page.attemptIdFor("group-payment", attemptScope("user-carol", GROUP), "pay")).toBe(carol);
+  });
+
+  it.each(["not json", JSON.stringify({ input: "pay" })])(
+    "replaces a corrupt stored value %s",
+    (raw) => {
+      localStorage.setItem(storedKey("group-payment", SCOPE), raw);
+      const id = attemptIdFor("group-payment", SCOPE, "pay");
+      expect(id).toMatch(UUID);
+      expect(attemptIdFor("group-payment", SCOPE, "pay")).toBe(id);
+    },
+  );
+
+  it("still returns an id when the browser refuses to store it", () => {
+    vi.spyOn(localStorage, "setItem").mockImplementation(() => {
+      throw new DOMException("quota exceeded", "QuotaExceededError");
+    });
+    expect(attemptIdFor("group-payment", SCOPE, "pay")).toMatch(UUID);
+  });
+
+  it("clears only this deployment's attempt ids", () => {
+    attemptIdFor("group-payment", SCOPE, "pay");
+    const foreign = `dividimos-attempt-v1:group-payment:https://other.example.supabase.co:${SCOPE}`;
+    const foreignValue = JSON.stringify({ input: "pay", id: "foreign-id" });
+    localStorage.setItem(foreign, foreignValue);
+    clearAttemptIds();
+    expect(localStorage.getItem(storedKey("group-payment", SCOPE))).toBeNull();
+    expect(localStorage.getItem(foreign)).toBe(foreignValue);
+  });
+});
