@@ -86,24 +86,37 @@ describe("confirmDmAttempt", () => {
     expect(send.mock.calls[1][0].clientId).toBe(send.mock.calls[0][0].clientId);
   });
 
-  it("starts a request the ledger rejected over with a new client id", async () => {
-    const send = failThenAck(new LedgerError("fact_rejected"));
-    const build = vi.fn((): DmBuild => ({ sent }));
+  it.each(["fact_rejected", "expense_deleted"] as const)(
+    "starts a request answered with %s over with a new client id",
+    async (code) => {
+      const send = failThenAck(new LedgerError(code));
+      const build = vi.fn((): DmBuild => ({ sent }));
 
-    expect(await confirmSplit(send, build)).toEqual({
-      kind: "refused",
-      message: ledgerErrorMessage(new LedgerError("fact_rejected")),
-    });
-    expect(await confirmSplit(send, build)).toEqual(saved);
+      expect(await confirmSplit(send, build)).toEqual({
+        kind: "refused",
+        message: ledgerErrorMessage(new LedgerError(code)),
+      });
+      expect(await confirmSplit(send, build)).toEqual(saved);
+      expect(send.mock.calls[1][0].clientId).not.toBe(send.mock.calls[0][0].clientId);
+    },
+  );
+
+  it("starts a different bill over with a new client id", async () => {
+    const send = failThenAck(new LedgerError("invalid_payload"));
+    const dearer: DmExpenseSend = { ...sent, header: { ...sent.header, totalCents: 12000 } };
+
+    await confirmSplit(send);
+    expect(await confirmSplit(send, () => ({ sent: dearer }))).toEqual(saved);
     expect(send.mock.calls[1][0].clientId).not.toBe(send.mock.calls[0][0].clientId);
   });
 
-  it("starts a different view over with a new client id", async () => {
+  it("keeps the client id when the same bill is redone on another day", async () => {
     const send = failThenAck(new LedgerError("invalid_payload"));
+    const nextDay: DmExpenseSend = { ...sent, header: { ...sent.header, occurredOn: "2026-01-11" } };
 
     await confirmSplit(send);
-    expect(await confirmSplit(send, () => ({ sent }), { ...form, totalCents: 12000 })).toEqual(saved);
-    expect(send.mock.calls[1][0].clientId).not.toBe(send.mock.calls[0][0].clientId);
+    expect(await confirmSplit(send, () => ({ sent: nextDay }))).toEqual(saved);
+    expect(send.mock.calls[1][0].clientId).toBe(send.mock.calls[0][0].clientId);
   });
 
   it("starts the next request over with a new client id once one is saved", async () => {

@@ -267,7 +267,7 @@ describe("GroupChatClient", () => {
     },
   );
 
-  it("starts a payment over with a new operation id when the amount changes after a network error", async () => {
+  it("keeps a payment's operation id when the amount changes after a network error", async () => {
     seed(
       makeSnapshot({
         balances: [
@@ -289,7 +289,8 @@ describe("GroupChatClient", () => {
     await waitFor(() => expect(mutations.recordSettlement).toHaveBeenCalledTimes(2));
 
     const [[first], [retry]] = mutations.recordSettlement.mock.calls;
-    expect(retry.operationId).not.toBe(first.operationId);
+    expect(retry.amountCents).toBe(1500);
+    expect(retry.operationId).toBe(first.operationId);
   });
 
   it("reuses the operation id of an unanswered payment after the page remounts", async () => {

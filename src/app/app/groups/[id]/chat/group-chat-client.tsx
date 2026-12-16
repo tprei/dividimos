@@ -25,8 +25,8 @@ import { haptics } from "@/hooks/use-haptics";
 import { debtRowsForGroup, departedCounterpartyLabel } from "@/lib/ledger/debt-rows";
 import { guestOf } from "@/lib/ledger/group-names";
 import { isGroupArchived } from "@/lib/group-lifecycle";
-import { attemptIdFor, attemptScope, forgetAttemptId, releaseAttemptId } from "@/lib/sync/attempt-ids";
-import { LedgerError, ledgerErrorMessage } from "@/lib/sync/errors";
+import { attemptIdFor, attemptScope, endsAttempt, forgetAttemptId, releaseAttemptId } from "@/lib/sync/attempt-ids";
+import { ledgerErrorMessage } from "@/lib/sync/errors";
 import { markRead, recordSettlement, sendMessage } from "@/lib/sync/mutations";
 import { subscribeChat } from "@/lib/sync/realtime";
 import { loadConversation, refreshGroup } from "@/lib/sync/refresh";
@@ -136,11 +136,8 @@ export function GroupChatClient({ groupId }: GroupChatClientProps) {
       if (!me || paymentScope === null) return;
       const fromId = result.payerIsSelf ? me.id : result.counterpartyId;
       const toUserId = result.payerIsSelf ? result.counterpartyId : me.id;
-      const operationId = attemptIdFor(
-        "group-payment",
-        paymentScope,
-        [fromId, toUserId, result.amountCents, result.allowOverpay].join("|"),
-      );
+      // The amount stays out: the sheet lowers it when a lost payment shows up in the debt, and that retry must not become a second payment.
+      const operationId = attemptIdFor("group-payment", paymentScope, `${fromId}|${toUserId}`);
       setPaymentStatus("confirming");
       setPaymentError(undefined);
       try {
@@ -158,9 +155,7 @@ export function GroupChatClient({ groupId }: GroupChatClientProps) {
         haptics.success();
         toast.success("Pagamento registrado");
       } catch (error) {
-        if (error instanceof LedgerError && error.code === "fact_rejected") {
-          forgetAttemptId("group-payment", paymentScope, operationId);
-        }
+        if (endsAttempt(error)) forgetAttemptId("group-payment", paymentScope, operationId);
         setPaymentStatus("error");
         setPaymentError(ledgerErrorMessage(error));
       }

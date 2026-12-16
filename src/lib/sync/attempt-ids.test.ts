@@ -11,10 +11,12 @@ import {
   attemptIdFor,
   attemptScope,
   clearAttemptIds,
+  endsAttempt,
   forgetAttemptId,
   forgetLandedAttemptIds,
   releaseAttemptId,
 } from "./attempt-ids";
+import { LedgerError } from "./errors";
 
 const GROUP = "group-1";
 const ME = "user-me";
@@ -112,11 +114,52 @@ describe("attempt ids", () => {
     expect(attemptIdFor("group-payment", SCOPE, "pay")).toBe(id);
   });
 
-  it("forgets a landed id once this page releases it", () => {
+  it.each(["before", "after"] as const)(
+    "starts a new id for a landed write when this page releases it %s the ledger shows it",
+    (order) => {
+      const id = attemptIdFor("group-payment", SCOPE, "pay");
+      if (order === "before") releaseAttemptId("group-payment", SCOPE);
+      forgetLandedAttemptIds(ME, GROUP, ledgerWith([id]));
+      if (order === "after") releaseAttemptId("group-payment", SCOPE);
+      expect(attemptIdFor("group-payment", SCOPE, "pay")).not.toBe(id);
+    },
+  );
+
+  it("starts a new id after a reload once the ledger showed the write to the page that sent it", async () => {
     const id = attemptIdFor("group-payment", SCOPE, "pay");
-    releaseAttemptId("group-payment", SCOPE);
     forgetLandedAttemptIds(ME, GROUP, ledgerWith([id]));
-    expect(attemptIdFor("group-payment", SCOPE, "pay")).not.toBe(id);
+    const page = await reloadPage();
+    expect(page.attemptIdFor("group-payment", SCOPE, "pay")).not.toBe(id);
+  });
+
+  it("keeps this page's id when another tab empties the storage", () => {
+    const id = attemptIdFor("group-payment", SCOPE, "pay");
+    localStorage.removeItem(storedKey("group-payment", SCOPE));
+    expect(attemptIdFor("group-payment", SCOPE, "pay")).toBe(id);
+  });
+
+  it("keeps this page's id when another tab stores a different write", () => {
+    const id = attemptIdFor("group-payment", SCOPE, "pay");
+    const other = JSON.stringify({ input: "pay carol", id: "5d0e4c1e-8a57-4a52-9d0c-1f2f6a2b7c11" });
+    localStorage.setItem(storedKey("group-payment", SCOPE), other);
+    expect(attemptIdFor("group-payment", SCOPE, "pay")).toBe(id);
+    forgetAttemptId("group-payment", SCOPE, id);
+    expect(localStorage.getItem(storedKey("group-payment", SCOPE))).toBe(other);
+  });
+
+  it.each([
+    ["fact_rejected", true],
+    ["expense_deleted", true],
+    ["settlement_voided", true],
+    ["network", false],
+    ["group_locked", false],
+    ["invalid_argument", false],
+  ] as const)("treats %s as the end of an attempt: %s", (code, ends) => {
+    expect(endsAttempt(new LedgerError(code))).toBe(ends);
+  });
+
+  it("does not end an attempt on an error that is not a ledger answer", () => {
+    expect(endsAttempt(new TypeError("Failed to fetch"))).toBe(false);
   });
 
   it("forgets landed payments and charges a previous page left behind", async () => {
@@ -147,11 +190,13 @@ describe("attempt ids", () => {
     },
   );
 
-  it("still returns an id when the browser refuses to store it", () => {
+  it("keeps the id for a retry when the browser refuses to store it", () => {
     vi.spyOn(localStorage, "setItem").mockImplementation(() => {
       throw new DOMException("quota exceeded", "QuotaExceededError");
     });
-    expect(attemptIdFor("group-payment", SCOPE, "pay")).toMatch(UUID);
+    const id = attemptIdFor("group-payment", SCOPE, "pay");
+    expect(id).toMatch(UUID);
+    expect(attemptIdFor("group-payment", SCOPE, "pay")).toBe(id);
   });
 
   it("clears only this deployment's attempt ids", () => {

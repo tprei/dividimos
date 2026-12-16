@@ -71,6 +71,7 @@ import {
   dmCreateStatus,
   dmPendingView,
   draftAttempts,
+  releaseDmAttemptIds,
   splitAttempts,
   useDmAttempt,
   type DmBuild,
@@ -362,6 +363,11 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
     if (requestedKeyRef.current === accountKey) return;
     requestDm(accountKey);
   }, [accountKey, dm, requestDm, resolveError]);
+
+  useEffect(() => {
+    if (dmScope === null) return;
+    return () => releaseDmAttemptIds(dmScope);
+  }, [dmScope]);
 
   useEffect(() => {
     if (!chargeSaved) return;

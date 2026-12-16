@@ -33,8 +33,13 @@ async function dropFirstSettlementAnswer(
   return sent;
 }
 
-async function registerPayment(page: Page, amount: string): Promise<void> {
+function shownDebt(page: Page, amount: string) {
+  return page.getByTestId("group-payment-sheet").getByText(new RegExp(`Dívida: R\\$\\s*${amount}`));
+}
+
+async function registerPayment(page: Page, amount: string, debt?: string): Promise<void> {
   await page.getByRole("button", { name: "Registrar pagamento" }).click();
+  if (debt !== undefined) await expect(shownDebt(page, debt)).toBeVisible({ timeout: 15000 });
   const field = page.getByRole("textbox", { name: "Valor do pagamento" });
   await field.click();
   await field.fill(amount);
@@ -194,7 +199,7 @@ test.describe("Group register payment", () => {
     await page.reload();
     await page.waitForLoadState("networkidle");
 
-    await registerPayment(page, "20,00");
+    await registerPayment(page, "20,00", "30,00");
     await expect(page.getByText("Pagamento registrado")).toBeVisible({ timeout: 15000 });
     expect(sent).toHaveLength(2);
     expect(sent[1]).not.toBe(sent[0]);
@@ -222,6 +227,7 @@ test.describe("Group register payment", () => {
 
     await registerPayment(page, "20,00");
     await expect(page.getByText(/Não deu para falar com o servidor/)).toBeVisible();
+    await expect(shownDebt(page, "30,00")).toBeVisible({ timeout: 15000 });
     await page.getByTestId("group-payment-confirm").click();
 
     await expect(page.getByText("Pagamento registrado")).toBeVisible({ timeout: 15000 });

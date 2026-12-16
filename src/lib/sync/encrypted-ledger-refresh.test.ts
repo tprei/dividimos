@@ -69,14 +69,17 @@ describe("refreshLedgerProjection", () => {
   it("forgets a write id the verified ledger holds for the viewer", async () => {
     const scope = attemptScope(ME_ID, GROUP);
     const randomUUID = vi.spyOn(crypto, "randomUUID").mockReturnValueOnce(EXPENSE);
-    expect(attemptIdFor("dm-charge", scope, "charge")).toBe(EXPENSE);
-    releaseAttemptId("dm-charge", scope);
+    try {
+      expect(attemptIdFor("dm-charge", scope, "charge")).toBe(EXPENSE);
 
-    await refreshLedgerProjection(GROUP);
+      await refreshLedgerProjection(GROUP);
 
-    expect(attemptIdFor("dm-charge", scope, "charge")).not.toBe(EXPENSE);
-    clearAttemptIds();
-    randomUUID.mockRestore();
+      releaseAttemptId("dm-charge", scope);
+      expect(attemptIdFor("dm-charge", scope, "charge")).not.toBe(EXPENSE);
+    } finally {
+      clearAttemptIds();
+      randomUUID.mockRestore();
+    }
   });
 
   it("publishes only metadata for an invitation and never reads its ledger", async () => {
