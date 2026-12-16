@@ -6,6 +6,7 @@ import { wipeLedgerCache } from "@/lib/sync/ledger-cache";
 import { archiveCurrentDraft, restoreAccountDraft } from "@/lib/bill-draft-isolation";
 import { forgetAppleAccount, forgetGoogleAccount } from "@/lib/capacitor/auth";
 import { clearPendingSignInName } from "@/lib/pending-sign-in-name";
+import { clearAttemptIds } from "./attempt-ids";
 import { runBootstrap } from "./bootstrap";
 import {
   advanceAuthGeneration,
@@ -101,6 +102,7 @@ async function resetSignedOutSession(signedOutUserId: string | null): Promise<vo
     useKeyStore.getState().reset();
     useAppStore.getState().reset();
     useBillStore.getState().reset();
+    clearAttemptIds();
     stopAllAssignmentRoomRealtime();
     resetAssignmentRoomRuntime();
     clearAllAssignmentRoomCredentials();
@@ -205,6 +207,7 @@ export function attachAuthListener(
     clearPendingVendorChargeCancellations();
     archiveCurrentDraft(previousUserId);
     useBillStore.getState().reset();
+    clearAttemptIds();
     useKeyStore.getState().reset();
     restoreAccountDraft(nextUserId);
     // The archived payload was written to the persist key by hand; pull it into

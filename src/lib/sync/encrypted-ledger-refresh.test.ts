@@ -10,6 +10,7 @@ import {
 conversationReadKey, expensePageReadKey, groupReadKey, openAssignmentRoomsReadKey, useAppStore,
 } from "@/stores/app-store";
 import { conversationState } from "@/stores/app-store-merge";
+import { attemptIdFor, attemptScope, beginAttempt, clearAttemptIds } from "./attempt-ids";
 import { reconcileChat } from "./chat-reconcile";
 import { getAuthGeneration, rpc } from "./client";
 import {
@@ -63,6 +64,22 @@ describe("refreshLedgerProjection", () => {
 
     expect(useAppStore.getState().ledgerRead[GROUP]).toEqual({ kind: "ready", lastSeq: 3 });
     expect(useAppStore.getState().reads[groupReadKey(GROUP)]).toEqual({ status: "ready" });
+  });
+
+  it("forgets a write id the verified ledger holds for the viewer", async () => {
+    const scope = attemptScope(ME_ID, GROUP);
+    const randomUUID = vi.spyOn(crypto, "randomUUID").mockReturnValueOnce(EXPENSE);
+    try {
+      expect(attemptIdFor("dm-charge", scope, "charge")).toBe(EXPENSE);
+
+      await refreshLedgerProjection(GROUP);
+
+      beginAttempt("dm-charge", scope);
+      expect(attemptIdFor("dm-charge", scope, "charge")).not.toBe(EXPENSE);
+    } finally {
+      clearAttemptIds();
+      randomUUID.mockRestore();
+    }
   });
 
   it("publishes only metadata for an invitation and never reads its ledger", async () => {

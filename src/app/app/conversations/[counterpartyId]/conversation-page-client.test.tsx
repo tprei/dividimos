@@ -7,6 +7,8 @@ import { useAppStore } from "@/stores/app-store";
 import { LOCKED_GROUP_TITLE } from "@/components/keys/locked-group-notice";
 import { MONEY_READ_LABEL } from "@/components/shared/money-read-state";
 import { useKeyStore } from "@/stores/key-store";
+import { emptyGroupLedgerState } from "@/lib/ledger/facts/fold";
+import { clearAttemptIds, forgetLandedAttemptIds } from "@/lib/sync/attempt-ids";
 import { LedgerError } from "@/lib/sync/errors";
 import type { ChatExpenseResult } from "@/lib/chat-expense-parser";
 import type { ChatMessage, GroupEvent, GroupSnapshot, LedgerReadStatus, Me } from "@/types/ledger";
@@ -228,6 +230,7 @@ describe("ConversationPageClient", () => {
     vi.clearAllMocks();
     useKeyStore.getState().reset();
     aiParse.result = null;
+    clearAttemptIds();
     chargeAttempts.setState({ entries: {} });
     splitAttempts.setState({ entries: {} });
     draftAttempts.setState({ entries: {} });
@@ -572,6 +575,37 @@ describe("ConversationPageClient", () => {
     await waitFor(() => expect(mutations.createExpense).toHaveBeenCalledTimes(2));
     const calls = vi.mocked(mutations.createExpense).mock.calls;
     expect(calls[1]).toEqual(calls[0]);
+  });
+
+  it("sends an identical charge as a new request once the ledger showed the lost one", async () => {
+    vi.mocked(mutations.createExpense).mockRejectedValueOnce(new LedgerError("network"));
+    seedDm(makeDmSnapshot(), { messages: [], events: [] });
+
+    render(<ConversationPageClient counterpartyId={counterparty.id} />);
+    fireEvent.click(screen.getByRole("button", { name: "Nova cobrança" }));
+    fireEvent.change(screen.getByTestId("quick-charge-amount"), { target: { value: "100,00" } });
+    fireEvent.click(screen.getByTestId("quick-charge-confirm"));
+    await waitFor(() => expect(screen.getByTestId("quick-charge-unknown")).toBeInTheDocument());
+
+    const [[lost]] = vi.mocked(mutations.createExpense).mock.calls;
+    act(() => chargeAttempts.setState({ entries: {} }));
+    forgetLandedAttemptIds(me.id, "dm-1", {
+      ...emptyGroupLedgerState("dm-1"),
+      expenses: new Map([[lost.clientId, {
+        creatorId: me.id, createdAt: "2026-01-01T10:00:00Z", v1AssignmentRoomId: null, lastVersionNo: 1,
+        versions: [], current: null, invalidLatest: false, unsupported: false,
+      }]]),
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Nova cobrança" }));
+    await waitFor(() => expect(screen.queryByTestId("quick-charge-confirm")).not.toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole("button", { name: "Nova cobrança" }));
+    fireEvent.change(screen.getByTestId("quick-charge-amount"), { target: { value: "100,00" } });
+    fireEvent.click(screen.getByTestId("quick-charge-confirm"));
+
+    await waitFor(() => expect(mutations.createExpense).toHaveBeenCalledTimes(2));
+    const calls = vi.mocked(mutations.createExpense).mock.calls;
+    expect(calls[1][0].clientId).not.toBe(lost.clientId);
   });
 
   it("starts a refused charge over with a new request once the amount changes", async () => {

@@ -19,6 +19,7 @@ import type {
   GroupSnapshot,
   LedgerReadStatus,
 } from "@/types/ledger";
+import { forgetLandedAttemptIds } from "./attempt-ids";
 import { reconcileChat } from "./chat-reconcile";
 import { getAuthGeneration, getSupabase } from "./client";
 import { LedgerError } from "./errors";
@@ -190,6 +191,8 @@ function dropRefusedCreates(input: { groupId: string; shown: readonly ExpenseSum
 
 function publishReady(view: ReadyView, status: ReadyStatus): GroupSnapshot | undefined {
   const groupId = view.projection.snapshot.group.id;
+  const viewerId = useAppStore.getState().me?.id;
+  if (viewerId !== undefined) forgetLandedAttemptIds(viewerId, groupId, view.confirmed);
   const shown = useAppStore.getState().groups[groupId]?.recentExpenses ?? [];
   const marked: ReadyStatus = view.pending ? { ...status, pending: true } : status;
   const committed = useAppStore.getState().applyLedgerProjection({ ...view.projection, status: marked });

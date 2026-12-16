@@ -34,6 +34,7 @@ import { useInfoView } from "@/hooks/use-info-view";
 import { useInvitationActions } from "@/hooks/use-invitation-actions";
 import { fade, springs } from "@/lib/animations";
 import { debtRowsForGroup } from "@/lib/ledger/debt-rows";
+import { beginAttempt } from "@/lib/sync/attempt-ids";
 import { LedgerError, ledgerErrorMessage } from "@/lib/sync/errors";
 import { getAuthGeneration } from "@/lib/sync/client";
 import { createExpense, markRead, sendMessage } from "@/lib/sync/mutations";
@@ -480,6 +481,7 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
       if (!groupId || !me || !counterparty) return;
       const outcome = await confirmDmAttempt({
         store: chargeAttempts,
+        kind: "dm-charge",
         scope: dmAttemptScope(me.id, groupId),
         view: result,
         build: () => buildChargeSend(groupId, result, me, counterparty),
@@ -495,6 +497,7 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
       if (!groupId || !me || !counterparty) return;
       const outcome = await confirmDmAttempt({
         store: splitAttempts,
+        kind: "dm-split",
         scope: dmAttemptScope(me.id, groupId),
         view: form,
         build: () => buildSplitSend(groupId, result, me, counterparty),
@@ -523,6 +526,7 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
       if (!groupId || !me || !counterparty) return { error: "Conversa não disponível." };
       const outcome = await confirmDmAttempt({
         store: draftAttempts,
+        kind: "dm-draft",
         scope: dmAttemptScope(me.id, groupId),
         view: result,
         build: () => buildDraftSend(groupId, result, me, counterparty),
@@ -791,6 +795,7 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
                     onCharge={(trigger) => {
                       if (sending) return;
                       clearSettledDmAttempt(chargeAttempts, dmScope);
+                      if (dmScope !== null) beginAttempt("dm-charge", dmScope);
                       setSplitSheetOpen(false);
                       setChargeAnchor(trigger);
                       setChargeSheetOpen((prev) => !prev);
@@ -798,6 +803,7 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
                     onSplit={() => {
                       if (sending) return;
                       clearSettledDmAttempt(splitAttempts, dmScope);
+                      if (dmScope !== null) beginAttempt("dm-split", dmScope);
                       setChargeSheetOpen(false);
                       setSplitSheetOpen((prev) => !prev);
                     }}

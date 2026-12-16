@@ -1,5 +1,7 @@
+// @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import type { QuickSplitForm } from "@/components/chat/quick-split-sheet";
+import { clearAttemptIds } from "@/lib/sync/attempt-ids";
 import { advanceAuthGeneration } from "@/lib/sync/client";
 import { LedgerError, ledgerErrorMessage } from "@/lib/sync/errors";
 import type { MutationAck } from "@/types/ledger";
@@ -40,7 +42,7 @@ function failThenAck(error: Error): Mock<Send> {
 }
 
 function confirmSplit(send: Send, build: () => DmBuild = () => ({ sent }), view = form) {
-  return confirmDmAttempt({ store: splitAttempts, scope, view, build, send });
+  return confirmDmAttempt({ kind: "dm-split", store: splitAttempts, scope, view, build, send });
 }
 
 const statusOf = () => dmCreateStatus(splitAttempts.getState().entries[scope]);
@@ -48,6 +50,7 @@ const statusOf = () => dmCreateStatus(splitAttempts.getState().entries[scope]);
 describe("confirmDmAttempt", () => {
   beforeEach(() => {
     splitAttempts.setState({ entries: {} });
+    clearAttemptIds();
   });
 
   it("saves the request and returns the expense id", async () => {
@@ -70,17 +73,78 @@ describe("confirmDmAttempt", () => {
     expect(send.mock.calls[1]).toEqual(send.mock.calls[0]);
   });
 
-  it("starts a refused request over with a new client id", async () => {
-    const send = failThenAck(new LedgerError("invalid_payload"));
+  it("keeps a refused request's client id when the ledger did not reject it", async () => {
+    const send = failThenAck(new LedgerError("group_locked"));
     const build = vi.fn((): DmBuild => ({ sent }));
 
     expect(await confirmSplit(send, build)).toEqual({
       kind: "refused",
-      message: ledgerErrorMessage(new LedgerError("invalid_payload")),
+      message: ledgerErrorMessage(new LedgerError("group_locked")),
     });
     expect(await confirmSplit(send, build)).toEqual(saved);
     expect(build).toHaveBeenCalledTimes(2);
+    expect(send.mock.calls[1][0].clientId).toBe(send.mock.calls[0][0].clientId);
+  });
+
+  it.each(["fact_rejected", "expense_deleted"] as const)(
+    "starts a request answered with %s over with a new client id",
+    async (code) => {
+      const send = failThenAck(new LedgerError(code));
+      const build = vi.fn((): DmBuild => ({ sent }));
+
+      expect(await confirmSplit(send, build)).toEqual({
+        kind: "refused",
+        message: ledgerErrorMessage(new LedgerError(code)),
+      });
+      expect(await confirmSplit(send, build)).toEqual(saved);
+      expect(send.mock.calls[1][0].clientId).not.toBe(send.mock.calls[0][0].clientId);
+    },
+  );
+
+  it("starts a different bill over with a new client id", async () => {
+    const send = failThenAck(new LedgerError("invalid_payload"));
+    const dearer: DmExpenseSend = { ...sent, header: { ...sent.header, totalCents: 12000 } };
+
+    await confirmSplit(send);
+    expect(await confirmSplit(send, () => ({ sent: dearer }))).toEqual(saved);
     expect(send.mock.calls[1][0].clientId).not.toBe(send.mock.calls[0][0].clientId);
+  });
+
+  it("keeps the client id when the same bill is redone on another day", async () => {
+    const send = failThenAck(new LedgerError("invalid_payload"));
+    const nextDay: DmExpenseSend = { ...sent, header: { ...sent.header, occurredOn: "2026-01-11" } };
+
+    await confirmSplit(send);
+    expect(await confirmSplit(send, () => ({ sent: nextDay }))).toEqual(saved);
+    expect(send.mock.calls[1][0].clientId).toBe(send.mock.calls[0][0].clientId);
+  });
+
+  it("starts the next request over with a new client id once one is saved", async () => {
+    const send = vi.fn<Send>().mockResolvedValue(ack);
+
+    expect(await confirmSplit(send)).toEqual(saved);
+    clearSettledDmAttempt(splitAttempts, scope);
+    expect(await confirmSplit(send)).toEqual(saved);
+    expect(send.mock.calls[1][0].clientId).not.toBe(send.mock.calls[0][0].clientId);
+  });
+
+  it("reuses the client id of an unacknowledged request after a reload", async () => {
+    const send = failThenAck(new LedgerError("network"));
+    expect(await confirmSplit(send)).toEqual({ kind: "unresolved" });
+
+    vi.resetModules();
+    const reloaded = await import("./dm-create-attempts");
+    expect(
+      await reloaded.confirmDmAttempt({
+        store: reloaded.splitAttempts,
+        kind: "dm-split",
+        scope,
+        view: form,
+        build: () => ({ sent }),
+        send,
+      }),
+    ).toEqual(saved);
+    expect(send.mock.calls[1][0].clientId).toBe(send.mock.calls[0][0].clientId);
   });
 
   it("does not send twice while a request is in flight", async () => {
@@ -113,6 +177,7 @@ describe("confirmDmAttempt", () => {
     const first = confirmSplit(send);
 
     const other = confirmDmAttempt({
+      kind: "dm-split",
       store: splitAttempts,
       scope: dmAttemptScope("me-1", "dm-2"),
       view: form,
