@@ -3,7 +3,7 @@ EXTENDS Integers, FiniteSets, Sequences
 
 (*
 Write and void protocol of the Dividimos ledger, model-checked with TLC
-(tla2tools 1.8.0, Java 17).
+(tla2tools 1.7.4, Java 17).
 
 One user (one author id, one auth generation), two devices (d1, d2), one
 server. The server ledger is a sequence of signed facts; Process applies one
@@ -112,7 +112,7 @@ Invariants
 Liveness: every frozen attempt is eventually resolved or dropped by a
 Restart.
 
-Run from this directory with tla2tools.jar 1.8.0 and Java 17:
+Run from this directory with tla2tools.jar 1.7.4 and Java 17:
   java -XX:+UseParallelGC -cp tla2tools.jar tlc2.TLC -workers auto -config <cfg> WriteProtocol.tla
 WriteProtocol.cfg, WriteProtocolEdits.cfg, WriteProtocolVoids.cfg and
 WriteProtocolReads.cfg must pass. WriteProtocolRedCursor.cfg,
