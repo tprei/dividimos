@@ -4,7 +4,6 @@ import type { ChatExpenseResult } from "@/lib/chat-expense-parser";
 import {
   attemptIdFor,
   attemptScope,
-  beginAttempt,
   endsAttempt,
   forgetAttemptId,
   type AttemptKind,
@@ -40,12 +39,6 @@ export type DmCreateStatus = "idle" | "confirming" | "unknown" | "confirmed" | "
 
 export function dmAttemptScope(authorId: string, groupId: string): string {
   return attemptScope(authorId, groupId);
-}
-
-const DM_ATTEMPT_KINDS: readonly AttemptKind[] = ["dm-charge", "dm-split", "dm-draft"];
-
-export function beginDmAttempts(scope: string): void {
-  for (const kind of DM_ATTEMPT_KINDS) beginAttempt(kind, scope);
 }
 
 /** The bill as it is sent, minus the day: the same bill redone after midnight is still the same bill. */
