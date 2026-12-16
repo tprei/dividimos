@@ -64,6 +64,7 @@ import {
 } from "./conversation-expense-builder";
 import { ConversationInviteScreen } from "./conversation-invite-screen";
 import {
+  beginDmAttempts,
   chargeAttempts,
   clearSettledDmAttempt,
   confirmDmAttempt,
@@ -71,7 +72,6 @@ import {
   dmCreateStatus,
   dmPendingView,
   draftAttempts,
-  releaseDmAttemptIds,
   splitAttempts,
   useDmAttempt,
   type DmBuild,
@@ -365,8 +365,7 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
   }, [accountKey, dm, requestDm, resolveError]);
 
   useEffect(() => {
-    if (dmScope === null) return;
-    return () => releaseDmAttemptIds(dmScope);
+    if (dmScope !== null) beginDmAttempts(dmScope);
   }, [dmScope]);
 
   useEffect(() => {

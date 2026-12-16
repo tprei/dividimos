@@ -357,9 +357,13 @@ describe("GroupChatClient", () => {
     expect(retry.operationId).not.toBe(landed.operationId);
   });
 
-  it.each([["a new", "has shown", true], ["the same", "has not shown", false]] as const)(
-    "sends %s operation id from a reopened sheet when the ledger %s the first payment",
-    async (_id, _ledger, landedShown) => {
+  it.each([
+    ["a new", "showed the first payment before it was reopened", "before", true],
+    ["the same", "shows the first payment after it was reopened", "after", false],
+    ["the same", "has not shown the first payment", "never", false],
+  ] as const)(
+    "sends %s operation id from a reopened sheet when the ledger %s",
+    async (_id, _ledger, landedShown, newOperation) => {
       seed(
         makeSnapshot({
           balances: [
@@ -377,24 +381,25 @@ describe("GroupChatClient", () => {
       fireEvent.click(confirm);
       await waitFor(() => expect(confirm).toBeEnabled());
       const [[first]] = mutations.recordSettlement.mock.calls;
-      if (landedShown) {
+      const showLanded = () =>
         forgetLandedAttemptIds(me.id, "group-1", {
           ...emptyGroupLedgerState("group-1"),
           settlements: new Map([[first.operationId, settledPayment(first.operationId)]]),
         });
-      }
+      if (landedShown === "before") showLanded();
 
       fireEvent.click(screen.getByRole("button", { name: "Fechar diálogo" }));
       fireEvent.click(await screen.findByRole("button", { name: "Descartar" }));
       await waitFor(() => expect(screen.queryByTestId("group-payment-sheet")).not.toBeInTheDocument());
 
       fireEvent.click(screen.getByRole("button", { name: "Registrar pagamento" }));
-      fireEvent.change(screen.getByRole("textbox", { name: "Valor do pagamento" }), { target: { value: "8,00" } });
+      fireEvent.change(screen.getByRole("textbox", { name: "Valor do pagamento" }), { target: { value: "12,00" } });
+      if (landedShown === "after") showLanded();
       fireEvent.click(screen.getByTestId("group-payment-confirm"));
       await waitFor(() => expect(mutations.recordSettlement).toHaveBeenCalledTimes(2));
 
       const [, [next]] = mutations.recordSettlement.mock.calls;
-      expect(next.operationId !== first.operationId).toBe(landedShown);
+      expect(next.operationId !== first.operationId).toBe(newOperation);
     },
   );
 

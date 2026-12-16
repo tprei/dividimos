@@ -10,7 +10,7 @@ import {
 conversationReadKey, expensePageReadKey, groupReadKey, openAssignmentRoomsReadKey, useAppStore,
 } from "@/stores/app-store";
 import { conversationState } from "@/stores/app-store-merge";
-import { attemptIdFor, attemptScope, clearAttemptIds, releaseAttemptId } from "./attempt-ids";
+import { attemptIdFor, attemptScope, beginAttempt, clearAttemptIds } from "./attempt-ids";
 import { reconcileChat } from "./chat-reconcile";
 import { getAuthGeneration, rpc } from "./client";
 import {
@@ -74,7 +74,7 @@ describe("refreshLedgerProjection", () => {
 
       await refreshLedgerProjection(GROUP);
 
-      releaseAttemptId("dm-charge", scope);
+      beginAttempt("dm-charge", scope);
       expect(attemptIdFor("dm-charge", scope, "charge")).not.toBe(EXPENSE);
     } finally {
       clearAttemptIds();

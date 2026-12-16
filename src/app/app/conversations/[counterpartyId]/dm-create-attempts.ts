@@ -4,9 +4,9 @@ import type { ChatExpenseResult } from "@/lib/chat-expense-parser";
 import {
   attemptIdFor,
   attemptScope,
+  beginAttempt,
   endsAttempt,
   forgetAttemptId,
-  releaseAttemptId,
   type AttemptKind,
 } from "@/lib/sync/attempt-ids";
 import { onAuthGenerationChange } from "@/lib/sync/client";
@@ -44,8 +44,8 @@ export function dmAttemptScope(authorId: string, groupId: string): string {
 
 const DM_ATTEMPT_KINDS: readonly AttemptKind[] = ["dm-charge", "dm-split", "dm-draft"];
 
-export function releaseDmAttemptIds(scope: string): void {
-  for (const kind of DM_ATTEMPT_KINDS) releaseAttemptId(kind, scope);
+export function beginDmAttempts(scope: string): void {
+  for (const kind of DM_ATTEMPT_KINDS) beginAttempt(kind, scope);
 }
 
 /** The bill as it is sent, minus the day: the same bill redone after midnight is still the same bill. */

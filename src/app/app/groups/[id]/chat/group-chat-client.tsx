@@ -25,7 +25,7 @@ import { haptics } from "@/hooks/use-haptics";
 import { debtRowsForGroup, departedCounterpartyLabel } from "@/lib/ledger/debt-rows";
 import { guestOf } from "@/lib/ledger/group-names";
 import { isGroupArchived } from "@/lib/group-lifecycle";
-import { attemptIdFor, attemptScope, endsAttempt, forgetAttemptId, releaseAttemptId } from "@/lib/sync/attempt-ids";
+import { attemptIdFor, attemptScope, beginAttempt, endsAttempt, forgetAttemptId } from "@/lib/sync/attempt-ids";
 import { ledgerErrorMessage } from "@/lib/sync/errors";
 import { markRead, recordSettlement, sendMessage } from "@/lib/sync/mutations";
 import { subscribeChat } from "@/lib/sync/realtime";
@@ -108,10 +108,6 @@ export function GroupChatClient({ groupId }: GroupChatClientProps) {
   const [paymentStatus, setPaymentStatus] = useState<GroupPaymentStatus>("idle");
   const [paymentError, setPaymentError] = useState<string | undefined>(undefined);
   const paymentScope = me ? attemptScope(me.id, groupId) : null;
-  useEffect(() => {
-    if (paymentScope === null) return;
-    return () => releaseAttemptId("group-payment", paymentScope);
-  }, [paymentScope]);
 
   const readableThroughId = conversation?.reconcile.readableThroughMessageId ?? null;
   const historyStatus = conversation?.reconcile.status;
@@ -337,8 +333,7 @@ export function GroupChatClient({ groupId }: GroupChatClientProps) {
               disabled={paymentStatus === "confirming"}
               onClick={() => {
                 if (paymentStatus === "confirming") return;
-                // Reopening starts a new payment unless storage still has one the ledger has not shown.
-                if (paymentScope !== null) releaseAttemptId("group-payment", paymentScope);
+                if (paymentScope !== null) beginAttempt("group-payment", paymentScope);
                 setPaymentStatus("idle");
                 setPaymentError(undefined);
                 setPaymentOpen(true);

@@ -10,11 +10,11 @@ import { getSupabaseStorageNamespace } from "@/lib/supabase/storage-namespace";
 import {
   attemptIdFor,
   attemptScope,
+  beginAttempt,
   clearAttemptIds,
   endsAttempt,
   forgetAttemptId,
   forgetLandedAttemptIds,
-  releaseAttemptId,
 } from "./attempt-ids";
 import { LedgerError } from "./errors";
 
@@ -114,16 +114,36 @@ describe("attempt ids", () => {
     expect(attemptIdFor("group-payment", SCOPE, "pay")).toBe(id);
   });
 
-  it.each(["before", "after"] as const)(
-    "starts a new id for a landed write when this page releases it %s the ledger shows it",
-    (order) => {
-      const id = attemptIdFor("group-payment", SCOPE, "pay");
-      if (order === "before") releaseAttemptId("group-payment", SCOPE);
-      forgetLandedAttemptIds(ME, GROUP, ledgerWith([id]));
-      if (order === "after") releaseAttemptId("group-payment", SCOPE);
-      expect(attemptIdFor("group-payment", SCOPE, "pay")).not.toBe(id);
-    },
-  );
+  it("starts a new id when the write begins again after the ledger showed it landed", () => {
+    const id = attemptIdFor("group-payment", SCOPE, "pay");
+    forgetLandedAttemptIds(ME, GROUP, ledgerWith([id]));
+    beginAttempt("group-payment", SCOPE);
+    expect(attemptIdFor("group-payment", SCOPE, "pay")).not.toBe(id);
+  });
+
+  it("keeps the id of a write begun again before the ledger shows it landed", () => {
+    const id = attemptIdFor("group-payment", SCOPE, "pay");
+    beginAttempt("group-payment", SCOPE);
+    forgetLandedAttemptIds(ME, GROUP, ledgerWith([id]));
+    expect(attemptIdFor("group-payment", SCOPE, "pay")).toBe(id);
+  });
+
+  it("keeps a stored id begun again after a reload when the ledger shows it before the user confirms", async () => {
+    const id = attemptIdFor("group-payment", SCOPE, "pay");
+    const page = await reloadPage();
+    page.beginAttempt("group-payment", SCOPE);
+    page.forgetLandedAttemptIds(ME, GROUP, ledgerWith([id]));
+    expect(page.attemptIdFor("group-payment", SCOPE, "pay")).toBe(id);
+    page.beginAttempt("group-payment", SCOPE);
+    expect(page.attemptIdFor("group-payment", SCOPE, "pay")).not.toBe(id);
+  });
+
+  it("keeps an unanswered id begun again after another tab emptied the storage", () => {
+    const id = attemptIdFor("group-payment", SCOPE, "pay");
+    localStorage.removeItem(storedKey("group-payment", SCOPE));
+    beginAttempt("group-payment", SCOPE);
+    expect(attemptIdFor("group-payment", SCOPE, "pay")).toBe(id);
+  });
 
   it("starts a new id after a reload once the ledger showed the write to the page that sent it", async () => {
     const id = attemptIdFor("group-payment", SCOPE, "pay");

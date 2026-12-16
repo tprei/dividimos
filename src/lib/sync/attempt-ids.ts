@@ -8,13 +8,15 @@ export type AttemptKind = "group-payment" | "dm-charge" | "dm-split" | "dm-draft
 
 type Attempt = { input: string; id: string };
 
+type HeldAttempt = Attempt & { landed: boolean };
+
 const KINDS: readonly AttemptKind[] = ["group-payment", "dm-charge", "dm-split", "dm-draft"];
 
 const STORAGE_PREFIX = "dividimos-attempt-v1:";
 
 const StoredAttemptSchema = z.object({ input: WireString, id: WireId });
 
-const held = new Map<string, Attempt>();
+const held = new Map<string, HeldAttempt>();
 
 export function attemptScope(userId: string, groupId: string): string {
   return `${userId}:${groupId}`;
@@ -76,25 +78,35 @@ export function attemptIdFor(kind: AttemptKind, scope: string, input: string): s
   if (mine !== undefined && mine.input === input) return mine.id;
   const stored = readStored(key);
   if (stored !== null && stored.input === input) {
-    held.set(key, stored);
+    held.set(key, { ...stored, landed: false });
     return stored.id;
   }
   const attempt: Attempt = { input, id: crypto.randomUUID() };
   withStorage<void>(undefined, (storage) => {
     storage.setItem(key, JSON.stringify(attempt));
   });
-  held.set(key, attempt);
+  held.set(key, { ...attempt, landed: false });
   return attempt.id;
+}
+
+/**
+ * Call when the user starts this write over: its sheet opens or its screen mounts. An id this page saw land is dropped,
+ * so the next write is a new one. An id still in storage is taken into the page, so a ledger read that lands before the
+ * user confirms cannot turn the redo into a second write.
+ */
+export function beginAttempt(kind: AttemptKind, scope: string): void {
+  const key = storageKey(kind, scope);
+  const mine = held.get(key);
+  if (mine !== undefined && !mine.landed) return;
+  const stored = readStored(key);
+  if (stored === null) held.delete(key);
+  else held.set(key, { ...stored, landed: false });
 }
 
 export function forgetAttemptId(kind: AttemptKind, scope: string, id: string): void {
   const key = storageKey(kind, scope);
   if (held.get(key)?.id === id) held.delete(key);
   if (readStored(key)?.id === id) removeStored(key);
-}
-
-export function releaseAttemptId(kind: AttemptKind, scope: string): void {
-  held.delete(storageKey(kind, scope));
 }
 
 const ENDING_CODES: ReadonlySet<string> = new Set(["fact_rejected", "expense_deleted", "settlement_voided"]);
@@ -106,14 +118,17 @@ export function endsAttempt(error: unknown): boolean {
 
 /**
  * Forgets the stored copy of an id the verified ledger holds, so a later page starts a new one. The page that sent it
- * keeps its own copy: its retry must still be recognized as the same write.
+ * keeps its own copy until the write begins again: a retry from the sheet still open must stay the same write.
  */
 export function forgetLandedAttemptIds(userId: string, groupId: string, ledger: GroupLedgerState): void {
   const scope = attemptScope(userId, groupId);
+  const inLedger = (id: string) => ledger.settlements.has(id) || ledger.expenses.has(id);
   for (const kind of KINDS) {
     const key = storageKey(kind, scope);
     const stored = readStored(key);
-    if (stored !== null && (ledger.settlements.has(stored.id) || ledger.expenses.has(stored.id))) removeStored(key);
+    if (stored !== null && inLedger(stored.id)) removeStored(key);
+    const mine = held.get(key);
+    if (mine !== undefined && !mine.landed && inLedger(mine.id)) held.set(key, { ...mine, landed: true });
   }
 }
 
