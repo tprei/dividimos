@@ -90,9 +90,9 @@ export function attemptIdFor(kind: AttemptKind, scope: string, input: string): s
 }
 
 /**
- * Call when the user starts this write over: its sheet opens or its screen mounts. An id this page saw land is dropped,
- * so the next write is a new one. An id still in storage is taken into the page, so a ledger read that lands before the
- * user confirms cannot turn the redo into a second write.
+ * Call when the user starts this write over, which is when its sheet opens. An id this page saw land is dropped, so the
+ * next write is a new one. An id still in storage is taken into the page, so a ledger read that lands before the user
+ * confirms cannot turn the redo into a second write.
  */
 export function beginAttempt(kind: AttemptKind, scope: string): void {
   const key = storageKey(kind, scope);
