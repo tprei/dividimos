@@ -12,7 +12,10 @@ async function paymentId(seed: SyntheticFixtures["seed"], groupId: string): Prom
 
 const appendBody = z.object({ p_operation_id: z.string() });
 
-async function dropFirstSettlementAnswer(page: Page, { recorded }: { recorded: boolean }): Promise<string[]> {
+async function dropFirstSettlementAnswer(
+  page: Page,
+  { recorded, afterRecorded }: { recorded: boolean; afterRecorded?: () => Promise<void> },
+): Promise<string[]> {
   const sent: string[] = [];
   let dropped = false;
   await page.route("**/rest/v1/rpc/append_settlement", async (route) => {
@@ -23,6 +26,7 @@ async function dropFirstSettlementAnswer(page: Page, { recorded }: { recorded: b
     if (recorded) {
       const response = await route.fetch();
       await response.body();
+      if (afterRecorded !== undefined) await afterRecorded();
     }
     return route.abort("connectionfailed");
   });
@@ -148,10 +152,10 @@ test.describe("Group register payment", () => {
     await page.waitForLoadState("networkidle");
     await registerPayment(page, "20,00");
 
-    await expect(page.getByText(/Você pagou/)).toBeVisible({ timeout: 15000 });
+    await expect(page.getByText("Pagamento registrado")).toBeVisible({ timeout: 15000 });
     expect(sent).toHaveLength(2);
     expect(sent[1]).toBe(sent[0]);
-    await expect.poll(async () => seed.settlementIds(group.id), { timeout: 15000 }).toEqual([sent[0]]);
+    expect(await seed.settlementIds(group.id)).toEqual([sent[0]]);
   });
 
   test("starts a new operation id once the ledger shows a payment whose answer was lost", async ({
@@ -167,27 +171,34 @@ test.describe("Group register payment", () => {
       totalCents: 10000,
       expenseType: "single_amount",
     });
-    const sent = await dropFirstSettlementAnswer(page, { recorded: true });
+    // The write reads the ledger first, so reads are cut only once it reached the server: the page cannot see it land.
+    const sent = await dropFirstSettlementAnswer(page, {
+      recorded: true,
+      afterRecorded: async () => {
+        await page.route("**/rest/v1/rpc/get_ledger_since", (route) => route.abort("connectionfailed"));
+        await page.route("**/rest/v1/rpc/get_ledger_portfolio_since", (route) => route.abort("connectionfailed"));
+      },
+    });
 
     await loginAs(alice, { navigate: false });
     await page.goto(`/app/groups/${group.id}/chat`);
     await page.waitForLoadState("networkidle");
 
-    await page.route("**/rest/v1/rpc/get_ledger_since", (route) => route.abort("connectionfailed"));
-    await page.route("**/rest/v1/rpc/get_ledger_portfolio_since", (route) => route.abort("connectionfailed"));
+    const answerLost = page.waitForEvent("requestfailed", (request) => request.url().includes("/rpc/append_settlement"));
     await registerPayment(page, "20,00");
-    await expect(page.getByText(/Não deu para falar com o servidor/)).toBeVisible();
+    await answerLost;
+    expect(await seed.settlementIds(group.id)).toEqual([sent[0]]);
 
     await page.unroute("**/rest/v1/rpc/get_ledger_since");
     await page.unroute("**/rest/v1/rpc/get_ledger_portfolio_since");
     await page.reload();
     await page.waitForLoadState("networkidle");
-    await expect(page.getByText(/Você pagou/)).toBeVisible({ timeout: 15000 });
 
     await registerPayment(page, "20,00");
-    await expect.poll(async () => seed.settlementIds(group.id), { timeout: 15000 }).toHaveLength(2);
+    await expect(page.getByText("Pagamento registrado")).toBeVisible({ timeout: 15000 });
     expect(sent).toHaveLength(2);
     expect(sent[1]).not.toBe(sent[0]);
+    expect(await seed.settlementIds(group.id)).toHaveLength(2);
   });
 
   test("confirms a payment whose answer was lost without recording it twice", async ({
@@ -213,9 +224,9 @@ test.describe("Group register payment", () => {
     await expect(page.getByText(/Não deu para falar com o servidor/)).toBeVisible();
     await page.getByTestId("group-payment-confirm").click();
 
-    await expect(page.getByText(/Você pagou/)).toBeVisible({ timeout: 15000 });
+    await expect(page.getByText("Pagamento registrado")).toBeVisible({ timeout: 15000 });
     expect(sent).toHaveLength(2);
     expect(sent[1]).toBe(sent[0]);
-    await expect.poll(async () => seed.settlementIds(group.id), { timeout: 15000 }).toHaveLength(1);
+    expect(await seed.settlementIds(group.id)).toEqual([sent[0]]);
   });
 });
