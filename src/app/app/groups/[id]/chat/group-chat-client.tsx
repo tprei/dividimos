@@ -337,6 +337,8 @@ export function GroupChatClient({ groupId }: GroupChatClientProps) {
               disabled={paymentStatus === "confirming"}
               onClick={() => {
                 if (paymentStatus === "confirming") return;
+                // Reopening starts a new payment unless storage still has one the ledger has not shown.
+                if (paymentScope !== null) releaseAttemptId("group-payment", paymentScope);
                 setPaymentStatus("idle");
                 setPaymentError(undefined);
                 setPaymentOpen(true);
