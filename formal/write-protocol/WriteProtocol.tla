@@ -3,7 +3,7 @@ EXTENDS Integers, FiniteSets, Sequences
 
 (*
 Write and void protocol of the Dividimos ledger, model-checked with TLC
-(tla2tools 1.8.0, Java 17).
+(tla2tools 1.7.4, Java 17).
 
 One user (one author id, one auth generation), two devices (d1, d2), one
 server. The server ledger is a sequence of signed facts; Process applies one
@@ -35,7 +35,8 @@ Actions -> code (file:function)
                   CB  src/lib/sync/create-attempt.ts:attemptToSend,
                       src/app/app/bill/new/use-wizard-submit.ts (pendingCreate)
                   SI  src/app/app/groups/[id]/chat/group-chat-client.tsx
-                      (handleRegisterPayment; paymentKey is a useRef),
+                      (handleRegisterPayment; the id comes from
+                      src/lib/sync/attempt-ids.ts:attemptIdFor),
                       src/lib/sync/ledger-settlement-write.ts:appendSettlement
                   EI/EJ  src/lib/sync/ledger-write.ts:appendExpenseEdit,
                          sendExpense
@@ -61,8 +62,9 @@ Actions -> code (file:function)
                 always recognizes the user's own void, RedOwnSig = 1 checks
                 signature bytes only)
   Restart(d)    src/stores/bill-store.ts (pendingCreate persists),
-                group-chat-client.tsx paymentKey useRef, dm-create-attempts.ts
-                (in-memory store), ledger-write.ts expenseFrozen,
+                src/lib/sync/attempt-ids.ts (settlement and DM create ids
+                persist in localStorage), dm-create-attempts.ts (in-memory
+                store), ledger-write.ts expenseFrozen,
                 ledger-settlement-write.ts voidFrozen (memory-only). The
                 local ledger cache (cache) survives; the published view
                 (viewSeq, app-store.ledgerRead) and the overlay slot do not
@@ -82,8 +84,9 @@ Actions -> code (file:function)
 
 Constants
   KeepCreate    1: a pending create survives Restart (#1912); 0: migration drop
-  KeepSettle    1: a pending settlement survives Restart; 0: current
-                in-memory paymentKey
+  KeepSettle    1: a pending settlement survives Restart (attempt-ids.ts);
+                0: the old in-memory paymentKey (see
+                WriteProtocolFindingReload.cfg)
   CursorCheck   1: applyLedgerProjection drops a publish whose lastSeq is
                 below the view's (src/stores/app-store.ts); 0: check removed
   RedOwnSig     0: own void = author id and generation; 1: signature bytes
@@ -112,7 +115,7 @@ Invariants
 Liveness: every frozen attempt is eventually resolved or dropped by a
 Restart.
 
-Run from this directory with tla2tools.jar 1.8.0 and Java 17:
+Run from this directory with tla2tools.jar 1.7.4 and Java 17:
   java -XX:+UseParallelGC -cp tla2tools.jar tlc2.TLC -workers auto -config <cfg> WriteProtocol.tla
 WriteProtocol.cfg, WriteProtocolEdits.cfg, WriteProtocolVoids.cfg and
 WriteProtocolReads.cfg must pass. WriteProtocolRedCursor.cfg,
