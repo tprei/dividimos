@@ -593,6 +593,10 @@ function main() {
     diagnostics.push(...fileDiagnostics);
     recipes.push(...fileRecipes);
   }
+  // findRepeatedRecipes(recipes) turns on with the final stack segment
+  // (css-semantic-tints): clearing the avatar-stack/claimer-avatars pair
+  // requires editing src/components/assignment-room, which only the room
+  // rewrite may touch (owner decision, 2026-12-20).
   const sorted = sortDiagnostics(diagnostics);
   for (const diagnostic of sorted) {
     process.stdout.write(

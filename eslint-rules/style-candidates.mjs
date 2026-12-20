@@ -337,7 +337,33 @@ function resolveStaticBranchesOf(node, analysis, sourceCode, memo) {
 }
 
 function literalPart(node, sourceCode) {
-  return { text: sourceCode.getText(node).slice(1, -1), start: node.range[0] + 1, node };
+  return {
+    text: sourceCode.getText(node).slice(1, -1),
+    start: node.range[0] + 1,
+    node,
+    origin: "literal",
+    originId: node,
+  };
+}
+
+function isPlainClassLiteral(node) {
+  return (
+    node.type === "Literal" ||
+    (node.type === "TemplateLiteral" && node.expressions.length === 0)
+  );
+}
+
+function tagArgParts(alternatives, arg) {
+  const origin = isPlainClassLiteral(arg) ? "literal" : "expression";
+  return alternatives.map((parts) => parts.map((part) => ({ ...part, origin, originId: arg })));
+}
+
+function styleArgSets(args, analysis, sourceCode, memo) {
+  return args.map((arg) => {
+    const alternatives = resolveStaticBranchesOf(arg, analysis, sourceCode, memo);
+    if (!alternatives) return null;
+    return tagArgParts(alternatives, arg);
+  });
 }
 
 function spacePart() {
@@ -517,9 +543,9 @@ function resolveNode(node, analysis, sourceCode, memo) {
     case "CallExpression": {
       const callee = node.callee;
       if (callee.type === "Identifier" && analysis.styleFunctions.has(callee.name)) {
-        const sets = node.arguments
-          .map((arg) => resolveStaticBranchesOf(arg, analysis, sourceCode, memo))
-          .filter((set) => set !== null);
+        const sets = styleArgSets(node.arguments, analysis, sourceCode, memo).filter(
+          (set) => set !== null,
+        );
         return cartesian(sets, joinWithSpace);
       }
       return null;
@@ -610,7 +636,13 @@ function partsToCandidates(parts, sourceCode) {
   const map = [];
   for (const part of parts) {
     if (part.text.length === 0) continue;
-    map.push({ relStart: combined.length, absStart: part.start, node: part.node });
+    map.push({
+      relStart: combined.length,
+      absStart: part.start,
+      node: part.node,
+      origin: part.origin ?? "expression",
+      originId: part.originId ?? null,
+    });
     combined += part.text;
   }
   const locate = (relative) => {
@@ -620,7 +652,12 @@ function partsToCandidates(parts, sourceCode) {
       else break;
     }
     if (!owner || owner.absStart < 0) return { start: 0, node: null };
-    return { start: owner.absStart + (relative - owner.relStart), node: owner.node };
+    return {
+      start: owner.absStart + (relative - owner.relStart),
+      node: owner.node,
+      origin: owner.origin,
+      originId: owner.originId,
+    };
   };
   const candidates = [];
   for (const candidate of scanCandidates(combined)) {
@@ -634,6 +671,8 @@ function partsToCandidates(parts, sourceCode) {
       start: start.start,
       end: end.start + 1,
       node: start.node,
+      origin: start.origin,
+      originId: start.originId,
       loc: {
         start: sourceCode.getLocFromIndex(start.start),
         end: sourceCode.getLocFromIndex(end.start + 1),
@@ -659,6 +698,21 @@ export function visitStyleSinks(context, visit) {
     }
   };
 
+  const emitAttributed = (expression, node) => {
+    if (
+      expression.type === "CallExpression" &&
+      expression.callee.type === "Identifier" &&
+      (analysis.styleFunctions.has(expression.callee.name) ||
+        analysis.cvaFunctions.has(expression.callee.name))
+    ) {
+      emit(resolveStaticBranchesOf(expression, analysis, sourceCode, memo), node);
+      return;
+    }
+    const alternatives = resolveStaticBranchesOf(expression, analysis, sourceCode, memo);
+    if (!alternatives) return;
+    emit(tagArgParts(alternatives, expression), node);
+  };
+
   return {
     JSXAttribute(node) {
       if (node.name.type !== "JSXIdentifier" || !CLASS_ATTRIBUTE_SET.has(node.name.name)) return;
@@ -667,7 +721,7 @@ export function visitStyleSinks(context, visit) {
       if (node.value.type === "Literal") {
         emit(resolveStaticBranchesOf(node.value, analysis, sourceCode, memo), node);
       } else if (node.value.type === "JSXExpressionContainer" && node.value.expression) {
-        emit(resolveStaticBranchesOf(node.value.expression, analysis, sourceCode, memo), node);
+        emitAttributed(node.value.expression, node);
       }
     },
     Property(node) {
@@ -675,15 +729,15 @@ export function visitStyleSinks(context, visit) {
       if (key === null || !CLASS_PROPERTY_SET.has(key)) return;
       if (insideStyleSink(node, analysis)) return;
       if (node.computed) return;
-      emit(resolveStaticBranchesOf(node.value, analysis, sourceCode, memo), node);
+      emitAttributed(node.value, node);
     },
     CallExpression(node) {
       if (node.callee.type !== "Identifier") return;
       if (insideStyleSink(node, analysis)) return;
       if (analysis.styleFunctions.has(node.callee.name)) {
-        const sets = node.arguments
-          .map((arg) => resolveStaticBranchesOf(arg, analysis, sourceCode, memo))
-          .filter((set) => set !== null);
+        const sets = styleArgSets(node.arguments, analysis, sourceCode, memo).filter(
+          (set) => set !== null,
+        );
         emit(cartesian(sets, joinWithSpace), node);
         return;
       }
