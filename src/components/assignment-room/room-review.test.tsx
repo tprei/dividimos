@@ -42,11 +42,12 @@ function hostView(): Extract<AssignmentRoomView, { role: "host" }> {
           quantityMilliunits: 1_000,
           unitPriceCents: 10_000,
           totalPriceCents: 10_000,
+          splitMode: "per_unit",
         },
       ],
       participants: [
-        { id: "host", ordinal: 0, displayName: "Ana", avatarUrl: null, isGuest: false, removed: false, erased: false },
-        { id: "guest", ordinal: 1, displayName: "Bia", avatarUrl: null, isGuest: true, removed: false, erased: false },
+        { id: "host", ordinal: 0, displayName: "Ana", avatarUrl: null, isGuest: false, removed: false, erased: false, done: false },
+        { id: "guest", ordinal: 1, displayName: "Bia", avatarUrl: null, isGuest: true, removed: false, erased: false, done: false },
       ],
       claims: [{ itemId: "meal", participantId: "host", ticks: 120_000 }],
       topic: null,
@@ -195,8 +196,8 @@ describe("RoomReview", () => {
             fixedFeeCents: 1,
             totalCents: 11_001,
             participants: [
-              { id: "guest", ordinal: 0, displayName: "Bia", avatarUrl: null, isGuest: true, removed: false, erased: false },
-              { id: "host", ordinal: 1, displayName: "Ana", avatarUrl: null, isGuest: false, removed: false, erased: false },
+              { id: "guest", ordinal: 0, displayName: "Bia", avatarUrl: null, isGuest: true, removed: false, erased: false, done: false },
+              { id: "host", ordinal: 1, displayName: "Ana", avatarUrl: null, isGuest: false, removed: false, erased: false, done: false },
             ],
             claims: [
               { itemId: "meal", participantId: "guest", ticks: 60_000 },

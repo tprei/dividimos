@@ -173,6 +173,44 @@ describe("decodeSealedRoomView", () => {
       ).toBe(accepted);
     },
   );
+
+  it("keeps the split mode of an item that carries one", () => {
+    const room = snapshot({
+      items: [
+        { id: ITEM_ID, ordinal: 0, revision: 1, quantityMilliunits: 1000, ct: "\\x0e0f", splitMode: "shared" },
+      ],
+    });
+    expect(decodeSealedRoomView({ role: "participant", room })).toMatchObject({
+      ok: true,
+      value: { room: { items: [{ id: ITEM_ID, splitMode: "shared" }] } },
+    });
+  });
+
+  it("rejects an item split mode outside per_unit and shared", () => {
+    const room = snapshot({
+      items: [
+        { id: ITEM_ID, ordinal: 0, revision: 1, quantityMilliunits: 1000, ct: "\\x0e0f", splitMode: "custom" },
+      ],
+    });
+    expect(decodeSealedRoomView({ role: "participant", room })).toMatchObject({
+      ok: false,
+      issue: { path: ["room", "items", 0, "splitMode"] },
+    });
+  });
+
+  it("keeps the done flag of a participant that carries one", () => {
+    expect(decodeSealedRoomView(participantView({ ...LIVE_PARTICIPANT, done: true }))).toMatchObject({
+      ok: true,
+      value: { room: { participants: [{ id: HOST_SLOT, done: true }] } },
+    });
+  });
+
+  it("rejects a done flag that is not a boolean", () => {
+    expect(decodeSealedRoomView(participantView({ ...LIVE_PARTICIPANT, done: "yes" }))).toMatchObject({
+      ok: false,
+      issue: { path: ["room", "participants", 0, "done"] },
+    });
+  });
 });
 
 describe("decodeSealedRoomSummary", () => {

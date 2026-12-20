@@ -44,6 +44,7 @@ function makeParticipant(
     isGuest: ordinal % 2 === 1,
     removed,
     erased: false,
+    done: false,
   };
 }
 
@@ -164,6 +165,7 @@ describe("projectAssignmentRoomMoney & previewClaimCents", () => {
                 quantityMilliunits,
                 unitPriceCents,
                 totalPriceCents,
+                splitMode: "per_unit",
               });
 
               const capacity = quantityMilliunits * ROOM_TICKS_PER_MILLIUNIT;
@@ -290,6 +292,7 @@ describe("projectAssignmentRoomMoney & previewClaimCents", () => {
       quantityMilliunits: 1_000,
       unitPriceCents,
       totalPriceCents: unitPriceCents,
+      splitMode: "per_unit",
     });
 
     it("gives fixed-fee cents to users before a guest", () => {
@@ -366,6 +369,7 @@ describe("projectAssignmentRoomMoney & previewClaimCents", () => {
             quantityMilliunits: 2000,
             unitPriceCents: 500,
             totalPriceCents: 1000,
+            splitMode: "per_unit",
           },
           {
             id: "item-single",
@@ -375,6 +379,7 @@ describe("projectAssignmentRoomMoney & previewClaimCents", () => {
             quantityMilliunits: 1000,
             unitPriceCents: 300,
             totalPriceCents: 300,
+            splitMode: "per_unit",
           },
         ],
         participants: [
@@ -452,6 +457,7 @@ describe("projectAssignmentRoomMoney & previewClaimCents", () => {
             quantityMilliunits: 1000,
             unitPriceCents: 1000,
             totalPriceCents: 1000,
+            splitMode: "per_unit",
           },
         ],
         participants: [
@@ -519,6 +525,7 @@ describe("projectAssignmentRoomMoney & previewClaimCents", () => {
             quantityMilliunits: 1000,
             unitPriceCents: 1000,
             totalPriceCents: 1000,
+            splitMode: "per_unit",
           },
         ],
         participants: [
@@ -628,6 +635,7 @@ describe("previewItemSplitCents", () => {
         quantityMilliunits: 3000,
         unitPriceCents: 300,
         totalPriceCents: 900,
+        splitMode: "per_unit",
       },
     ],
     participants: [
@@ -730,6 +738,7 @@ describe("previewItemSplitCents", () => {
           quantityMilliunits: 1000,
           unitPriceCents: 1000,
           totalPriceCents: 1000,
+          splitMode: "per_unit",
         },
       ],
       participants: ids.map((id, ordinal) => makeParticipant(id, ordinal)),

@@ -57,6 +57,7 @@ describe("RoomShare native sharing", () => {
             isGuest: true,
             erased: false,
             removed: false,
+            done: false,
           },
         ]}
         items={[]}

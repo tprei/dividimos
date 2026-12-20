@@ -212,6 +212,7 @@ function roomView(
         quantityMilliunits: 1_000,
         unitPriceCents: 1_000,
         totalPriceCents: 1_000,
+        splitMode: "per_unit",
       }],
       participants: [{
         id: PARTICIPANT_ID,
@@ -221,6 +222,7 @@ function roomView(
         isGuest: true,
         erased: false,
         removed: false,
+        done: false,
       }],
       claims: [],
       topic: null,
@@ -252,6 +254,7 @@ function hostViewWithCanonicalPayer(): Extract<AssignmentRoomView, { role: "host
           isGuest: false,
           erased: false,
           removed: false,
+          done: false,
         },
       ],
       claims: [{

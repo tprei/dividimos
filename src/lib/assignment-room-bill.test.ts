@@ -45,10 +45,11 @@ function usersRoom(overrides: Partial<AssignmentRoomSnapshot> = {}): AssignmentR
       quantityMilliunits: 1000,
       unitPriceCents: 100,
       totalPriceCents: 100,
+      splitMode: "per_unit",
     }],
     participants: [
-      { id: HOST_ID, ordinal: 0, displayName: "Ana", avatarUrl: null, isGuest: false, removed: false, erased: false },
-      { id: BRUNO_ID, ordinal: 1, displayName: "Bruno", avatarUrl: null, isGuest: false, removed: false, erased: false },
+      { id: HOST_ID, ordinal: 0, displayName: "Ana", avatarUrl: null, isGuest: false, removed: false, erased: false, done: false },
+      { id: BRUNO_ID, ordinal: 1, displayName: "Bruno", avatarUrl: null, isGuest: false, removed: false, erased: false, done: false },
     ],
     claims: [
       { itemId: ITEM_ID, participantId: HOST_ID, ticks: 60_000 },
@@ -63,8 +64,8 @@ function usersRoom(overrides: Partial<AssignmentRoomSnapshot> = {}): AssignmentR
 function guestAheadRoom(overrides: Partial<AssignmentRoomSnapshot> = {}): AssignmentRoomSnapshot {
   return usersRoom({
     participants: [
-      { id: GUEST_ID, ordinal: 0, displayName: "Carla", avatarUrl: null, isGuest: true, removed: false, erased: false },
-      { id: HOST_ID, ordinal: 1, displayName: "Ana", avatarUrl: null, isGuest: false, removed: false, erased: false },
+      { id: GUEST_ID, ordinal: 0, displayName: "Carla", avatarUrl: null, isGuest: true, removed: false, erased: false, done: false },
+      { id: HOST_ID, ordinal: 1, displayName: "Ana", avatarUrl: null, isGuest: false, removed: false, erased: false, done: false },
     ],
     claims: [
       { itemId: ITEM_ID, participantId: GUEST_ID, ticks: 60_000 },
@@ -153,8 +154,8 @@ describe("withErasedParticipants", () => {
   it("replaces an erased participant with the tombstone and keeps every amount", () => {
     const bill = billWithParticipants();
     const roomParticipants: AssignmentRoomParticipant[] = [
-      { id: HOST_ID, ordinal: 0, displayName: "Ana", avatarUrl: null, isGuest: false, removed: false, erased: false },
-      { id: BRUNO_ID, ordinal: 1, displayName: "Bruno", avatarUrl: null, isGuest: false, removed: true, erased: true },
+      { id: HOST_ID, ordinal: 0, displayName: "Ana", avatarUrl: null, isGuest: false, removed: false, erased: false, done: false },
+      { id: BRUNO_ID, ordinal: 1, displayName: "Bruno", avatarUrl: null, isGuest: false, removed: true, erased: true, done: false },
     ];
 
     const overlaid = withErasedParticipants({ bill, participantIndexes: indexes, roomParticipants });
@@ -171,8 +172,8 @@ describe("withErasedParticipants", () => {
   it("leaves the bill unchanged when no participant is erased", () => {
     const bill = billWithParticipants();
     const roomParticipants: AssignmentRoomParticipant[] = [
-      { id: HOST_ID, ordinal: 0, displayName: "Ana", avatarUrl: null, isGuest: false, removed: false, erased: false },
-      { id: BRUNO_ID, ordinal: 1, displayName: "Bruno", avatarUrl: "https://example.test/bruno.png", isGuest: false, removed: false, erased: false },
+      { id: HOST_ID, ordinal: 0, displayName: "Ana", avatarUrl: null, isGuest: false, removed: false, erased: false, done: false },
+      { id: BRUNO_ID, ordinal: 1, displayName: "Bruno", avatarUrl: "https://example.test/bruno.png", isGuest: false, removed: false, erased: false, done: false },
     ];
 
     expect(withErasedParticipants({ bill, participantIndexes: indexes, roomParticipants })).toEqual(bill);

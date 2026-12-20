@@ -23,6 +23,7 @@ const RoomItemSchema = z.strictObject({
   revision: WireInt,
   quantityMilliunits: WireInt,
   ct: PgByteaBytes,
+  splitMode: z.optional(z.enum(["per_unit", "shared"])),
 });
 export type SealedRoomItem = z.output<typeof RoomItemSchema>;
 
@@ -33,6 +34,7 @@ const RoomParticipantSchema = z
     isGuest: WireBool,
     removed: WireBool,
     erased: WireBool,
+    done: z.optional(WireBool),
     personCt: z.nullable(PgByteaBytes),
   })
   .check(

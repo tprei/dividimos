@@ -51,6 +51,7 @@ function participant(
     isGuest: false,
     removed: false,
     erased: false,
+    done: false,
     ...overrides,
   };
 }
@@ -80,6 +81,7 @@ function parityRoom(): AssignmentRoomSnapshot {
         quantityMilliunits: 1000,
         unitPriceCents: 100,
         totalPriceCents: 100,
+        splitMode: "per_unit",
       },
     ],
     participants: [
@@ -372,6 +374,7 @@ describe("buildAssignmentExpense", () => {
           quantityMilliunits: 1_000,
           unitPriceCents: 100,
           totalPriceCents: 100,
+          splitMode: "per_unit",
         },
         {
           id: ITEM_Y_ID,
@@ -381,6 +384,7 @@ describe("buildAssignmentExpense", () => {
           quantityMilliunits: 500,
           unitPriceCents: 1_000,
           totalPriceCents: 500,
+          splitMode: "per_unit",
         },
       ],
       participants: [
@@ -466,6 +470,7 @@ describe("buildAssignmentExpense", () => {
         quantityMilliunits: 1_000,
         unitPriceCents: 0,
         totalPriceCents: 0,
+        splitMode: "per_unit",
       },
     ];
     expect(buildAssignmentExpense(hostView(room, USER_REFS), []).ok).toBe(false);
@@ -638,6 +643,7 @@ describe("buildAssignmentExpense", () => {
       quantityMilliunits: 1,
       unitPriceCents: 1,
       totalPriceCents: 1,
+      splitMode: "per_unit",
     }));
     expect(buildAssignmentExpense(hostView(tooMany, USER_REFS), []).ok).toBe(
       false,
