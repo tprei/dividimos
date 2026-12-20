@@ -93,6 +93,15 @@ Do not create generic `manager`, `processor`, `util`, or `service` packages when
 - Keep user-facing copy in PT-BR.
 - Do not add animation, state, or UI libraries without a clear reason. Framer Motion is already present.
 
+### Computed amounts
+
+- An amount the app works out from a split (a per-person share, what a person would pay on joining, a running `Sua parte`) has a dotted underline and is a button. Tapping it opens an anchored popover (`src/components/ui/popover.tsx`) with the calculation: each operand with its label, the people it is divided among, and the result. Amounts printed on the receipt (line totals, unit prices, fees, the bill total) stay plain text and never get the underline.
+- Build this once as a shared component on top of `Money`. Screens do not restyle the underline or assemble their own popover.
+- The popover shows the operands the projection already used (`src/lib/assignment-room-projection.ts` for rooms). A component never redoes the arithmetic to explain it.
+- The amount updates in place when its inputs change. Word it as what the person pays, never as an increase (`a mais`).
+- A host action that assigns a computed amount to other people (dividing leftover items, saving an adjusted split) sends the item revisions that amount was computed from, and the RPC rejects a mismatch with `stale_version`. Entering or leaving a shared item sends no revision, because its per-person amount keeps moving as people come and go.
+- The button follows the touch-target rule below, and its accessible name is the amount followed by `ver cálculo`.
+
 ### Mobile surfaces
 
 - One overlay decision rule: change the content in place when the row or card can hold it; an anchored popover (`src/components/ui/popover.tsx`) for short contextual actions, menus and notification previews; a bounded dialog for substantial input or QR content. There are no drawers or bottom sheets.
