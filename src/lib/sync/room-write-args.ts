@@ -71,6 +71,7 @@ export function keyedRoomArgs(input: CreateAssignmentRoomInput, transport: Keyed
       ordinal: item.ordinal,
       quantityMilliunits: item.quantityMilliunits,
       ct: toPgBytea(item.ct),
+      splitMode: input.items[item.ordinal].splitMode,
     })),
     p_participants: transport.draft.people.map((person) => {
       const userId = accountOf.get(person.id);

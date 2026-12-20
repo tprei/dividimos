@@ -4,6 +4,7 @@ import { importAeadKey } from "@/lib/e2ee/aead";
 import { equalBytes, toPgBytea } from "@/lib/e2ee/bytes";
 import { openRoomBill, sealRoomBill, type RoomBillIndex } from "@/lib/e2ee/room-bill";
 import { decodeLedgerRoomKey } from "@/lib/ledger/decode";
+import type { CreateAssignmentRoomInput } from "@/lib/sync/assignment-rooms";
 import { JsonObject } from "@/lib/wire";
 import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
 import { prepareActorKeyedRoom } from "@/test/e2ee-actor-room";
@@ -29,8 +30,8 @@ const header = {
   fixedFeeCents: 100,
 };
 
-const items = [
-  { description: "Prato feito", quantityMilliunits: 1_000, unitPriceCents: 2_500, totalPriceCents: 2_500 },
+const items: CreateAssignmentRoomInput["items"] = [
+  { description: "Prato feito", quantityMilliunits: 1_000, unitPriceCents: 2_500, totalPriceCents: 2_500, splitMode: "per_unit" },
 ];
 
 function participants(host: TestUser, extra: readonly TestUser[] = []) {

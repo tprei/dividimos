@@ -76,6 +76,7 @@ describe("useAssignmentRoomEntry", () => {
           quantityMilliunits: 2_000,
           unitPriceCents: 1_000,
           totalPriceCents: 2_000,
+          splitMode: "per_unit",
         },
       ],
       participants: [

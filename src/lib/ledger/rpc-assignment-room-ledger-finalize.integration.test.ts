@@ -165,7 +165,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted room finalization", () => {
     const open = await prepareActorKeyedRoom(host, {
       groupTarget: { kind: "existing", groupId },
       header: { title: "Café", occurredOn: "2026-11-27", serviceFeeBasisPoints: 0, fixedFeeCents: 0 },
-      items: [{ description: "Pão", quantityMilliunits: 1_000, unitPriceCents: 500, totalPriceCents: 500 }],
+      items: [{ description: "Pão", quantityMilliunits: 1_000, unitPriceCents: 500, totalPriceCents: 500, splitMode: "per_unit" }],
       participants: [{ id: crypto.randomUUID(), displayName: hostName, userId: host.userId }],
     });
     const openRoutes = { p_room_id: open.roomId, p_expected_revision: (await open.send()).view.room.revision };

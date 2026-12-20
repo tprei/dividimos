@@ -18,6 +18,7 @@ import { importAeadKey } from "@/lib/e2ee/aead";
 import { toPgBytea } from "@/lib/e2ee/bytes";
 import { sealRoomPerson } from "@/lib/e2ee/room-draft";
 import { openSealedRoomSummary, openSealedRoomView } from "@/lib/sync/sealed-room-view";
+import type { CreateAssignmentRoomInput } from "@/lib/sync/assignment-rooms";
 import type { Database } from "@/types/database";
 import {
   authenticateAs,
@@ -66,18 +67,20 @@ const HEADER = {
   serviceFeeBasisPoints: 1_000,
   fixedFeeCents: 100,
 };
-const ITEMS = [
+const ITEMS: CreateAssignmentRoomInput["items"] = [
   {
     description: "Pizza",
     quantityMilliunits: 1_000,
     unitPriceCents: 4_000,
     totalPriceCents: 4_000,
+    splitMode: "per_unit",
   },
   {
     description: "Refrigerante",
     quantityMilliunits: 1_000,
     unitPriceCents: 2_000,
     totalPriceCents: 2_000,
+    splitMode: "per_unit",
   },
 ];
 const ROOM_TOTAL_CENTS = 6_700;

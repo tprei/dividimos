@@ -21,12 +21,13 @@ const HEADER = {
   fixedFeeCents: 0,
 };
 
-const ITEMS = [
+const ITEMS: CreateAssignmentRoomInput["items"] = [
   {
     description: "Pizza",
     quantityMilliunits: 1_000,
     unitPriceCents: 4_000,
     totalPriceCents: 4_000,
+    splitMode: "per_unit",
   },
 ];
 

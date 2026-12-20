@@ -49,6 +49,7 @@ export function useAssignmentRoomEntry({
             unitPriceCents: item.unitPriceCents,
             totalPriceCents: item.totalCents,
             icon: item.icon,
+            splitMode: "per_unit",
           })),
           participants: [
             {

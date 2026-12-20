@@ -46,12 +46,13 @@ const header = {
   fixedFeeCents: 100,
 };
 
-const items = [
+const items: CreateAssignmentRoomInput["items"] = [
   {
     description: "Prato",
     quantityMilliunits: 1_000,
     unitPriceCents: 2_500,
     totalPriceCents: 2_500,
+    splitMode: "per_unit",
   },
 ];
 

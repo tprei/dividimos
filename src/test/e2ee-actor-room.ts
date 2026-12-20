@@ -92,7 +92,7 @@ export async function closedActorRoom(host: E2eeActor, input: {
   const room = await prepareActorKeyedRoom(host, {
     groupTarget: input.groupTarget,
     header: { title: "Rodízio", occurredOn: "2026-11-27", serviceFeeBasisPoints: 0, fixedFeeCents: 0 },
-    items: [{ description: "Pizza", quantityMilliunits: 1_000, unitPriceCents: 6_000, totalPriceCents: 6_000 }],
+    items: [{ description: "Pizza", quantityMilliunits: 1_000, unitPriceCents: 6_000, totalPriceCents: 6_000, splitMode: "per_unit" }],
     participants: [{ id: crypto.randomUUID(), displayName: input.hostName, userId: host.userId }],
   });
   const { view } = await room.send();

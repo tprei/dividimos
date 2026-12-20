@@ -6,6 +6,7 @@ import type { AssignmentGroupTarget } from "@/types/assignment-room";
 import { decodeRoomFinalizationParticipants } from "@/lib/ledger/decode-assignment-room";
 import { decodeSealedRoomView } from "@/lib/ledger/decode-sealed-room";
 import { openSealedRoomView } from "@/lib/sync/sealed-room-view";
+import type { CreateAssignmentRoomInput } from "@/lib/sync/assignment-rooms";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import {
   acceptInvitation,
@@ -28,12 +29,13 @@ const HEADER = {
   serviceFeeBasisPoints: 1_000,
   fixedFeeCents: 1,
 };
-const ITEMS = [
+const ITEMS: CreateAssignmentRoomInput["items"] = [
   {
     description: "Prato compartilhado",
     quantityMilliunits: 1_000,
     unitPriceCents: 100,
     totalPriceCents: 100,
+    splitMode: "per_unit",
   },
 ];
 
@@ -163,18 +165,27 @@ describe.skipIf(!isIntegrationTestReady)("encrypted assignment room finalization
     const [ana] = await createTestUsers(1);
     const host = await createE2eeActor(ana);
     const stored = [{ ...ITEMS[0], icon: "plate" }];
+    const storedBillItems = [
+      {
+        description: "Prato compartilhado",
+        quantityMilliunits: 1_000,
+        unitPriceCents: 100,
+        totalPriceCents: 100,
+        icon: "plate",
+      },
+    ];
     const room = await openActorRoom(host, { hostName: ana.name, groupTarget: NEW_TARGET, header: HEADER, items: stored });
     await room.claim(0, [{ participantId: room.hostParticipantId, ticks: 120_000 }]);
     const prepared = await host.prepareRoomFinalize({ view: await room.close(), roomKey: room.roomKey, payers: HOST_PAYS });
     expect(prepared.content.items.map(({ icon }) => icon)).toEqual(["plate"]);
-    expect(prepared.bill.items).toEqual(stored);
+    expect(prepared.bill.items).toEqual(storedBillItems);
 
     await prepared.send();
     expect((await host.history(room.roomId)).contents.get(1)?.items.map(({ icon }) => icon)).toEqual(["plate"]);
     const { billCt } = await host.roomLedgerCompletion({ roomId: room.roomId });
     expect((await openRoomBill({
       roomId: room.roomId, key: await importAeadKey(room.roomKey), versionNo: 1, lifecycle: "active", ct: fromPgBytea(billCt),
-    })).bill.items).toEqual(stored);
+    })).bill.items).toEqual(storedBillItems);
   });
 
   it("keeps an account share and invites that account into a new keyed group", async () => {

@@ -195,6 +195,26 @@ export interface SetAssignmentItemClaimsInput {
   shares: AssignmentItemShare[];
 }
 
+export interface SetAssignmentShareMemberInput {
+  roomId: string;
+  itemId: string;
+  participantId: string;
+  member: boolean;
+}
+
+export interface SetAssignmentItemSplitModeInput {
+  roomId: string;
+  itemId: string;
+  expectedItemRevision: number;
+  splitMode: AssignmentItemSplitMode;
+}
+
+export interface SplitAssignmentLeftoversInput {
+  roomId: string;
+  items: Array<{ itemId: string; expectedItemRevision: number }>;
+  participantIds: string[];
+}
+
 export interface AssignmentRoomClaimer {
   participantId: string;
   userId: string | null;
