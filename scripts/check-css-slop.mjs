@@ -143,6 +143,31 @@ export function checkStylesheet(source, file) {
       });
     }
   });
+  root.walkRules((rule) => {
+    const declarations = rule.nodes ?? [];
+    const properties = new Map(
+      declarations
+        .filter((node) => node.type === "decl")
+        .map((node) => [node.prop, node.value.replace(/\s+/g, "")]),
+    );
+    if (properties.get("position") !== "fixed") return;
+    const covering =
+      properties.get("inset") === "0" ||
+      (properties.get("top") === "0" &&
+        properties.get("bottom") === "0" &&
+        properties.get("left") === "0" &&
+        properties.get("right") === "0");
+    if (!covering) return;
+    if (properties.get("pointer-events") === "none") return;
+    diagnostics.push({
+      ruleId: "no-manual-overlay",
+      file,
+      line: rule.source.start.line,
+      column: rule.source.start.column,
+      message:
+        "A fixed, viewport-covering rule outside the ui primitives is a hand-built overlay. Move the surface into src/components/ui/dialog.tsx; pointer-events: none marks artwork layers that may stay.",
+    });
+  });
   return diagnostics;
 }
 

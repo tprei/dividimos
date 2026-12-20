@@ -405,6 +405,74 @@ test("no-conflicting-utilities flags duplicates and shadowed slots, allows overr
   });
 });
 
+test("no-arbitrary-layer flags bracket z-index escapes", () => {
+  ruleTester.run("no-arbitrary-layer", dividimos.rules["no-arbitrary-layer"], {
+    valid: [
+      { code: 'export const A = () => <div className="z-50 z-auto isolate" />;' },
+      { code: 'export const A = () => <div className="z-guest-claim z-spotlight" />;' },
+      { code: 'const layer = "z-[100]";' },
+    ],
+    invalid: [
+      {
+        code: 'export const A = () => <div className="fixed inset-0 z-[100]" />;',
+        errors: [{ message: /named stacking layer instead of z-\[100\]/ }],
+      },
+      {
+        code: 'export const A = () => <div className="z-(--layer-x)" />;',
+        errors: [{ message: /named stacking layer instead of z-\(--layer-x\)/ }],
+      },
+      {
+        code: 'export const A = () => <div className="[z-index:999]" />;',
+        errors: [{ message: /named stacking layer instead of \[z-index:999\]/ }],
+      },
+    ],
+  });
+});
+
+test("no-manual-overlay flags hand-built fixed covers and raw dialog roles", () => {
+  ruleTester.run("no-manual-overlay", dividimos.rules["no-manual-overlay"], {
+    valid: [
+      {
+        code: `
+          import { motion } from "framer-motion";
+          export const A = () => <motion.div className="absolute inset-0" />;
+        `,
+      },
+      {
+        code: 'export const A = () => <header className="fixed top-0 inset-x-0 z-10" />;',
+      },
+      {
+        code: 'export const A = () => <section className="fixed inset-x-0 top-app-viewport" />;',
+      },
+      {
+        code: 'export const A = () => <div role="alert" />;',
+      },
+    ],
+    invalid: [
+      {
+        code: 'export const A = () => <div className="fixed inset-0 z-spotlight" />;',
+        errors: [{ message: /Hand-built overlay/ }],
+      },
+      {
+        code: 'export const A = () => <div className="inset-x-0 inset-y-0 fixed" />;',
+        errors: [{ message: /Hand-built overlay/ }],
+      },
+      {
+        code: 'export const A = () => <div className="fixed top-0 right-0 bottom-0 left-0" />;',
+        errors: [{ message: /Hand-built overlay/ }],
+      },
+      {
+        code: 'export const A = () => <div role="dialog" aria-label="x" />;',
+        errors: [{ message: /role="dialog" re-implements/ }],
+      },
+      {
+        code: 'export const A = () => <dialog open />;',
+        errors: [{ message: /native dialog element/ }],
+      },
+    ],
+  });
+});
+
 test("a conditional argument yields the base alone and the base plus the branch", () => {
   const groups = [];
   const probe = {

@@ -310,6 +310,8 @@ const eslintConfig = defineConfig([
       "dividimos/no-arbitrary-border-width": "error",
       "dividimos/no-arbitrary-timing": "error",
       "dividimos/no-conflicting-utilities": "error",
+      "dividimos/no-arbitrary-layer": "error",
+      "dividimos/no-manual-overlay": "error",
     },
   },
   {

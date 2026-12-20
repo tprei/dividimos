@@ -300,6 +300,21 @@
   --receipt-ink: oklch(0.27 0.015 250);
 }
 
+/* Named stacking layers for overlays that must clear the stock z-50 dialog
+   stack. Utilities read the tokens so the numbers have one home. */
+:root {
+  --layer-guest-claim: 100;
+  --layer-spotlight: 9999;
+}
+
+@utility z-guest-claim {
+  z-index: var(--layer-guest-claim);
+}
+
+@utility z-spotlight {
+  z-index: var(--layer-spotlight);
+}
+
 @keyframes shimmer {
   0% {
     background-position: -200% 0;
