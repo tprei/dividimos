@@ -10,6 +10,7 @@ import {
   type SettlementPerson,
 } from "@/components/settlement/consolidated-balance-card";
 import { GuestSettlementSheet } from "@/components/settlement/guest-settlement-sheet";
+import { Celebration, preloadCelebration } from "@/components/shared/celebration";
 import { TransferRow } from "@/components/settlement/transfer-row";
 import { ModalLoadingSkeleton } from "@/components/shared/skeleton";
 import { SectionHeading } from "@/components/shared/section-heading";
@@ -77,6 +78,8 @@ export function GroupSettlementView({
   const [choosingTransfer, setChoosingTransfer] = useState(false);
 
   const settled = snapshot.balances.every((balance) => balance.netCents === 0);
+  const [openedSettled] = useState(settled);
+  if (!settled) preloadCelebration("brinde");
 
   const people = useMemo<SettlementPerson[]>(
     () => [
@@ -235,10 +238,18 @@ export function GroupSettlementView({
 
   const balanceContent = settled ? (
     <div role="status" className="flex flex-col items-center py-12 text-center">
-      <div className="rounded-full bg-success/10 p-3">
-        <CheckCheck className="size-7 text-success-text" aria-hidden="true" />
-      </div>
-      <h2 className="mt-3 text-lg font-bold">Tudo acertado</h2>
+      {snapshot.expenseCount > 0 ? (
+        <Celebration
+          kind="brinde"
+          still={openedSettled || pixModal !== null || guestReceipt !== null}
+          className="[--size:8rem]"
+        />
+      ) : (
+        <div className="rounded-full bg-success/10 p-3">
+          <CheckCheck className="size-7 text-success-text" aria-hidden="true" />
+        </div>
+      )}
+      <h2 className="mt-2 text-lg font-bold">Tudo acertado</h2>
       <p className="mt-1 text-sm text-muted-foreground">
         Ninguém deve nada por aqui.
       </p>

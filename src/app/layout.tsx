@@ -6,6 +6,7 @@ import { NativeVersionGate } from "@/components/native-version-gate";
 import { RegisterSW } from "@/components/pwa/register-sw";
 import { ThemeSync } from "@/components/theme-sync";
 import { THEME_BOOT_SCRIPT } from "@/lib/theme";
+import { CELEBRATION_BOOT_SCRIPT } from "@/lib/celebration";
 import { BRAND } from "@/lib/brand";
 import "./globals.css";
 
@@ -88,6 +89,7 @@ export default function RootLayout({
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
+        <script dangerouslySetInnerHTML={{ __html: CELEBRATION_BOOT_SCRIPT }} />
         <script
           dangerouslySetInnerHTML={{
             __html: `window.__pwaInstallPrompt=null;window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();window.__pwaInstallPrompt=e});`,
