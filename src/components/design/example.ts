@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import type { ResolvedTheme } from "@/lib/theme";
 
 export type ExampleGroup = "primitives" | "shared";
 
@@ -21,6 +22,7 @@ export function exampleRef(set: ExampleSet, example: Example): string {
   return `${set.slug}/${example.id}`;
 }
 
-export function frameHref(ref: string): string {
-  return `/design/frame?e=${encodeURIComponent(ref)}`;
+export function frameHref(ref: string, theme?: ResolvedTheme): string {
+  const href = `/design/frame?e=${encodeURIComponent(ref)}`;
+  return theme ? `${href}&theme=${theme}` : href;
 }

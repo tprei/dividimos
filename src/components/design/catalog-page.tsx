@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Logo } from "@/components/shared/logo";
 import { buttonVariants } from "@/components/ui/button";
+import type { ThemePreference } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 import { CATALOG } from "./catalog";
 import { CatalogControls, type PreviewWidth } from "./catalog-controls";
@@ -66,6 +67,7 @@ export function CatalogPage() {
   const firstSet = CATALOG[0];
   const selected = slug === null ? firstSet : CATALOG.find((set) => set.slug === slug);
   const [width, setWidth] = useState<PreviewWidth>(390);
+  const [theme, setTheme] = useState<ThemePreference>("system");
   const workspace = useRef<HTMLDivElement>(null);
   const main = useRef<HTMLElement>(null);
 
@@ -116,7 +118,7 @@ export function CatalogPage() {
                 <p className="mt-3 text-base text-pretty">{selected.useWhen}</p>
               </div>
               <div className="mt-5 mb-6">
-                <CatalogControls width={width} onWidthChange={setWidth} />
+                <CatalogControls width={width} onWidthChange={setWidth} theme={theme} onThemeChange={setTheme} />
               </div>
               {selected.examples.map((example) => {
                 const ref = exampleRef(selected, example);
@@ -129,6 +131,7 @@ export function CatalogPage() {
                     exampleRef={ref}
                     permalink={`/design?c=${encodeURIComponent(selected.slug)}#${encodeURIComponent(example.id)}`}
                     width={width}
+                    theme={theme === "system" ? undefined : theme}
                   />
                 );
               })}

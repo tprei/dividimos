@@ -1,13 +1,21 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
+import { useEffect } from "react";
 import { useMounted } from "@/hooks/use-client-only";
+import { applyTheme } from "@/lib/theme";
 import { CATALOG, findExample } from "./catalog";
 import { exampleRef, frameHref } from "./example";
 
 export function ExampleFrame() {
-  const ref = useSearchParams().get("e");
+  const params = useSearchParams();
+  const ref = params.get("e");
+  const theme = params.get("theme");
   const mounted = useMounted();
+
+  useEffect(() => {
+    if (theme === "light" || theme === "dark") applyTheme(theme);
+  }, [theme]);
 
   if (ref === null) return <CatalogIndex />;
 

@@ -1,6 +1,7 @@
 import { ExternalLink, Link2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button, buttonVariants } from "@/components/ui/button";
+import type { ResolvedTheme } from "@/lib/theme";
 import type { PreviewWidth } from "./catalog-controls";
 import { CatalogPreview } from "./catalog-preview";
 import { frameHref } from "./example";
@@ -12,14 +13,15 @@ interface CatalogExampleProps {
   exampleRef: string;
   permalink: string;
   width: PreviewWidth;
+  theme?: ResolvedTheme;
 }
 
 const actionFocus = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground";
 
-export function CatalogExample({ id, name, title, exampleRef, permalink, width }: CatalogExampleProps) {
+export function CatalogExample({ id, name, title, exampleRef, permalink, width, theme }: CatalogExampleProps) {
   const [copyStatus, setCopyStatus] = useState<"copied" | "failed" | null>(null);
   const clearTimer = useRef<number | undefined>(undefined);
-  const source = frameHref(exampleRef);
+  const source = frameHref(exampleRef, theme);
 
   useEffect(() => () => window.clearTimeout(clearTimer.current), []);
 
