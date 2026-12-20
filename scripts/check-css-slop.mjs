@@ -89,6 +89,41 @@ const ALLOWED_RESET_DECLARATIONS = new Set([
   "scroll-behavior:auto",
 ]);
 
+// Motion curves and shadow geometry may only appear where they define a
+// reusable token; the shared stylesheet references them through var().
+const GLOBALS_STYLESHEET = "src/app/globals.css";
+const TRANSITION_OR_ANIMATION_PROPERTY = /^(?:transition|animation)(?:-|$)/;
+
+function inlineEffectDiagnostics(root, file) {
+  if (file !== GLOBALS_STYLESHEET) return [];
+  const diagnostics = [];
+  root.walkDecls((decl) => {
+    const prop = decl.prop.toLowerCase();
+    if (prop.startsWith("--")) return;
+    if (TRANSITION_OR_ANIMATION_PROPERTY.test(prop) && decl.value.includes("cubic-bezier(")) {
+      diagnostics.push({
+        ruleId: "no-inline-effect",
+        file,
+        line: decl.source.start.line,
+        column: decl.source.start.column,
+        message:
+          "A literal cubic-bezier() curve in a transition or animation declaration bypasses the shared easing tokens. Define a --ease-* custom property in :root and reference it with var().",
+      });
+    }
+    if (prop === "box-shadow" && /\d/.test(decl.value)) {
+      diagnostics.push({
+        ruleId: "no-inline-effect",
+        file,
+        line: decl.source.start.line,
+        column: decl.source.start.column,
+        message:
+          "Literal geometry in a box-shadow declaration bypasses the shared shadow tokens. Define a --shadow-* custom property in :root and reference it with var().",
+      });
+    }
+  });
+  return diagnostics;
+}
+
 function isReducedMotionReset(decl) {
   const key = `${decl.prop}:${decl.value.replace(/\s+/g, "").toLowerCase()}`;
   if (!ALLOWED_RESET_DECLARATIONS.has(key)) return false;
@@ -143,6 +178,7 @@ export function checkStylesheet(source, file) {
       });
     }
   });
+  diagnostics.push(...inlineEffectDiagnostics(root, file));
   root.walkRules((rule) => {
     const declarations = rule.nodes ?? [];
     const properties = new Map(

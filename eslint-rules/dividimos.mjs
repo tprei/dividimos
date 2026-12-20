@@ -70,6 +70,12 @@ const noArbitraryLayer = styleCandidateRule(
     `Use a named stacking layer instead of ${candidate.raw}: declare --layer-<name> and a z-<name> @utility in src/app/globals.css, and reuse the stock z-* scale otherwise.`,
 );
 
+const noImportantUtility = styleCandidateRule(
+  (candidate) => candidate.important,
+  (candidate) =>
+    `Drop the ! from ${candidate.raw} and fix the cascade or ownership instead of forcing it: source order, specificity, or the owning recipe in src/app/globals.css must decide the winner.`,
+);
+
 const OVERLAY_OWNER_FILES = [
   "src/components/ui/dialog.tsx",
   "src/components/ui/confirmation-dialog.tsx",
@@ -316,6 +322,7 @@ export const dividimos = {
     "no-arbitrary-border-width": noArbitraryBorderWidth,
     "no-conflicting-utilities": noConflictingUtilities,
     "no-arbitrary-layer": noArbitraryLayer,
+    "no-important-utility": noImportantUtility,
     "no-manual-overlay": noManualOverlay,
     "no-manual-switch": noManualSwitch,
     "no-manual-tabs": noManualTabs,

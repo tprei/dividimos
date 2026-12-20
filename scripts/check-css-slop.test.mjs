@@ -122,6 +122,75 @@ test("checkStylesheet flags fixed viewport covers unless they are inert", () => 
   assert.deepEqual(chrome, []);
 });
 
+test("checkStylesheet flags literal curves and shadow geometry in globals.css", () => {
+  const diagnostics = checkStylesheet(
+    `:root {
+  --ease-intro-enter: cubic-bezier(0.22, 1, 0.36, 1);
+}
+.a {
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+  animation-timing-function: cubic-bezier(0.55, 0, 0.25, 1);
+}
+.b {
+  box-shadow: 0 2px 6px oklch(0.78 0.16 75 / 30%);
+}
+.c {
+  box-shadow: var(--shadow-range-thumb);
+}
+.d {
+  animation: intro-fade-up 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+`,
+    "src/app/globals.css",
+  );
+  assert.deepEqual(
+    diagnostics.map((d) => [d.ruleId, d.file, d.line, d.column]),
+    [
+      ["no-inline-effect", "src/app/globals.css", 5, 3],
+      ["no-inline-effect", "src/app/globals.css", 6, 3],
+      ["no-inline-effect", "src/app/globals.css", 9, 3],
+      ["no-inline-effect", "src/app/globals.css", 15, 3],
+    ],
+  );
+  assert.match(diagnostics[0].message, /--ease-\*/);
+  assert.match(diagnostics[2].message, /--shadow-\*/);
+});
+
+test("checkStylesheet allows effect token definitions, steps() and keyword easing", () => {
+  const allowed = checkStylesheet(
+    `:root {
+  --ease-lights-bloom: cubic-bezier(0.55, 0, 0.25, 1);
+  --shadow-range-thumb: 0 2px 6px oklch(0.78 0.16 75 / 30%);
+}
+.a {
+  transition: opacity 0.25s ease;
+  animation: intro-dot-fill linear forwards;
+  animation-timing-function: steps(1, end);
+  box-shadow: var(--shadow-range-thumb);
+}
+@keyframes k {
+  0% {
+    animation-timing-function: steps(2, jump-none);
+  }
+}
+`,
+    "src/app/globals.css",
+  );
+  assert.deepEqual(allowed, []);
+});
+
+test("checkStylesheet leaves component modules' own effects alone", () => {
+  const moduleDiagnostics = checkStylesheet(
+    `.thumb {
+  box-shadow: 0 2px 6px oklch(0.78 0.16 75 / 30%);
+  transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+`,
+    "src/components/x/x.module.css",
+  );
+  assert.deepEqual(moduleDiagnostics, []);
+});
+
 test("checkStylesheet turns parse failures into diagnostics", () => {
   const diagnostics = checkStylesheet(".a { color: red;", "fixtures/broken.css");
   assert.equal(diagnostics.length, 1);
