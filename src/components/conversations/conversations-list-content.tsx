@@ -13,6 +13,7 @@ import { SwipeableArchiveRow } from "@/components/shared/swipeable-archive-row";
 import { UnreadBadge } from "@/components/shared/unread-badge";
 import { ListRow } from "@/components/ui/list-row";
 import { SectionCard } from "@/components/ui/section-card";
+import { OptionGroup, Option } from "@/components/ui/option-group";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { haptics } from "@/hooks/use-haptics";
@@ -143,16 +144,18 @@ export function ConversationsListContent() {
             className="pl-9"
           />
         </div>
-        <div role="tablist" aria-label="Filtrar conversas por saldo" className="mt-2 flex border-b border-border">
+        <OptionGroup
+          value={filter}
+          onValueChange={selectFilter}
+          label="Filtrar conversas por saldo"
+          className="mt-2 flex border-b border-border"
+        >
           {FILTERS.map(({ key, label }) => {
             const active = key === filter;
             return (
-              <button
+              <Option
                 key={key}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => selectFilter(key)}
+                value={key}
                 className={cn(
                   "relative flex min-h-11 min-w-0 flex-1 items-center justify-center px-1 text-sm font-semibold whitespace-nowrap outline-none transition-colors focus-visible:bg-muted",
                   active ? "text-foreground" : "text-muted-foreground hover:text-foreground",
@@ -166,10 +169,10 @@ export function ConversationsListContent() {
                     className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-primary"
                   />
                 )}
-              </button>
+              </Option>
             );
           })}
-        </div>
+        </OptionGroup>
       </div>
 
       <motion.div

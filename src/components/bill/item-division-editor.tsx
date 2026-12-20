@@ -11,6 +11,7 @@ import { Money } from "@/components/shared/money";
 import { PersonLabel } from "@/components/shared/person-label";
 import { UserAvatar } from "@/components/shared/user-avatar";
 import { Chip } from "@/components/ui/chip";
+import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useInvitedUserIds } from "@/hooks/use-invited-user-ids";
@@ -429,22 +430,17 @@ export function ItemDivisionEditor({
           );
           if (mode === "equal") {
             return (
-              <button
+              <Switch
                 key={participant.id}
-                type="button"
-                role="switch"
-                aria-checked={selected}
+                appearance="row"
+                checked={selected}
+                onCheckedChange={() => toggleParticipant(participant.id)}
                 aria-label={`Incluir ${participant.name}${participant.handle ? ` (@${participant.handle})` : ""} em ${itemName}`}
                 aria-describedby={shareId}
-                onClick={() => toggleParticipant(participant.id)}
-                className={cn(
-                  "flex min-h-12 w-full min-w-0 items-center gap-3 px-3 py-2 text-left transition-colors",
-                  selected ? "bg-primary/10" : "opacity-60",
-                )}
               >
                 {identity}
                 {shareCell}
-              </button>
+              </Switch>
             );
           }
           return (
