@@ -837,6 +837,8 @@ export const features: Feature[] = [
 export const notFeatures: NotFeature[] = [
   { route: "/auth/continue", reason: "Server redirect after sign-in: sends an unfinished profile to onboarding and everyone else to the requested page. Nobody acts here; access.sign-in covers it." },
   { route: "/auth/popup", reason: "Google OAuth return page that finishes the sign-in and redirects. Nobody acts here; access.sign-in covers it." },
+  { route: "/design", reason: "Component catalog for contributors: every reusable component as live examples. No product feature lives here." },
+  { route: "/design/frame", reason: "Renders one catalog example alone, for the catalog's previews and the `test:design` layout checks. No product feature lives here." },
   { route: "/manutencao", reason: "Maintenance notice the proxy and room page redirect to while FINANCIAL_MAINTENANCE=true closes the financial gate. Nothing to do on it." },
   { route: "/privacy", reason: "Static privacy policy, linked from the profile and the support page." },
   { route: "/terms", reason: "Static terms of use, linked from the profile and the support page." },

@@ -1,0 +1,39 @@
+import { existsSync, readdirSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { CATALOG } from "./catalog";
+import { exampleRef } from "./example";
+
+const ID_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+
+const examplesOnDisk = readdirSync("src", { encoding: "utf8", recursive: true })
+  .filter((entry) => entry.endsWith(".examples.tsx"))
+  .map((entry) => `src/${entry}`)
+  .sort();
+
+const refs = CATALOG.flatMap((set) => set.examples.map((example) => exampleRef(set, example)));
+
+describe("UI catalog", () => {
+  it("has one examples file on disk for every example set", () => {
+    const expected = CATALOG.map((set) => set.source.replace(/\.tsx$/, ".examples.tsx")).sort();
+    expect(expected).toEqual(examplesOnDisk);
+  });
+
+  it("points every example set at a component file that exists", () => {
+    expect(CATALOG.map((set) => set.source).filter((source) => !existsSync(source))).toEqual([]);
+  });
+
+  it("uses slugs and ids that are safe in URLs", () => {
+    const invalid = CATALOG.flatMap((set) => [set.slug, ...set.examples.map((example) => example.id)]).filter(
+      (value) => !ID_PATTERN.test(value),
+    );
+    expect(invalid).toEqual([]);
+  });
+
+  it("gives every example set at least one example", () => {
+    expect(CATALOG.filter((set) => set.examples.length === 0).map((set) => set.slug)).toEqual([]);
+  });
+
+  it("gives every example a unique ref", () => {
+    expect(refs.filter((ref, index) => refs.indexOf(ref) !== index)).toEqual([]);
+  });
+});

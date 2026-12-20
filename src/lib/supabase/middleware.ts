@@ -18,11 +18,18 @@ const PUBLIC_PATHS = [
   "/privacy",
   "/excluir-conta",
   "/suporte",
+  "/design",
 ];
 
-// Pages people need exactly when something is broken: they never wait on, or
-// fail because of, the auth service.
-const AUTH_FREE_PAGES: Record<string, true> = { "/excluir-conta": true, "/suporte": true };
+// Pages that never wait on, or fail because of, the auth service: the ones
+// people need exactly when something is broken, and the component catalog,
+// which holds no data and loads one frame per example.
+const AUTH_FREE_PAGES: Record<string, true> = {
+  "/excluir-conta": true,
+  "/suporte": true,
+  "/design": true,
+  "/design/frame": true,
+};
 
 type PendingCookie = {
   name: string;
