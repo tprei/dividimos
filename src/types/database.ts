@@ -137,14 +137,14 @@ isOneToOne: false
                   ]
                 },"assignment_room_items": {
                   Row: {
-                    "draft_ct": string | null,"id": string,"ordinal": number,"quantity_milliunits": number,"revision": number,"room_id": string
+                    "draft_ct": string | null,"id": string,"ordinal": number,"quantity_milliunits": number,"revision": number,"room_id": string,"split_mode": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "draft_ct"?: string | null,"id": string,"ordinal": number,"quantity_milliunits": number,"revision"?: number,"room_id": string
+                    "draft_ct"?: string | null,"id": string,"ordinal": number,"quantity_milliunits": number,"revision"?: number,"room_id": string,"split_mode"?: string
                   }
                   Update: {
-                    "draft_ct"?: string | null,"id"?: string,"ordinal"?: number,"quantity_milliunits"?: number,"revision"?: number,"room_id"?: string
+                    "draft_ct"?: string | null,"id"?: string,"ordinal"?: number,"quantity_milliunits"?: number,"revision"?: number,"room_id"?: string,"split_mode"?: string
                   }
                   Relationships: [
                     {
@@ -157,14 +157,14 @@ isOneToOne: false
                   ]
                 },"assignment_room_participants": {
                   Row: {
-                    "id": string,"identity_erased_at": string | null,"ledger_guest_id": string | null,"ordinal": number,"person_ct": string | null,"removed_at": string | null,"room_id": string,"user_id": string | null
+                    "done_at": string | null,"id": string,"identity_erased_at": string | null,"ledger_guest_id": string | null,"ordinal": number,"person_ct": string | null,"removed_at": string | null,"room_id": string,"user_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "id": string,"identity_erased_at"?: string | null,"ledger_guest_id"?: string | null,"ordinal": number,"person_ct"?: string | null,"removed_at"?: string | null,"room_id": string,"user_id"?: string | null
+                    "done_at"?: string | null,"id": string,"identity_erased_at"?: string | null,"ledger_guest_id"?: string | null,"ordinal": number,"person_ct"?: string | null,"removed_at"?: string | null,"room_id": string,"user_id"?: string | null
                   }
                   Update: {
-                    "id"?: string,"identity_erased_at"?: string | null,"ledger_guest_id"?: string | null,"ordinal"?: number,"person_ct"?: string | null,"removed_at"?: string | null,"room_id"?: string,"user_id"?: string | null
+                    "done_at"?: string | null,"id"?: string,"identity_erased_at"?: string | null,"ledger_guest_id"?: string | null,"ordinal"?: number,"person_ct"?: string | null,"removed_at"?: string | null,"room_id"?: string,"user_id"?: string | null
                   }
                   Relationships: [
                     {
@@ -1324,6 +1324,9 @@ isOneToOne: false
 "read_report_chat_binding":
 { Args: { "p_message_id": string,"p_reporter_id": string,"p_target_user_id": string }; Returns: Json
                            },
+"rebalance_assignment_room_shared_item":
+{ Args: { "p_item_id": string,"p_room_id": string }; Returns: undefined
+                           },
 "record_vendor_charge":
 { Args: { "p_account_generation": number,"p_charge_id": string,"p_ct": string }; Returns: Json
                            },
@@ -1418,8 +1421,20 @@ isOneToOne: false
 "set_assignment_room_item_claims":
 { Args: { "p_claims": Json,"p_expected_item_revision": number,"p_item_id": string,"p_room_id": string }; Returns: Json
                            },
+"set_assignment_room_item_split_mode":
+{ Args: { "p_expected_item_revision": number,"p_item_id": string,"p_room_id": string,"p_split_mode": string }; Returns: Json
+                           },
+"set_assignment_room_participant_done":
+{ Args: { "p_done": boolean,"p_member_token": string,"p_room_id": string }; Returns: Json
+                           },
+"set_assignment_room_share_member":
+{ Args: { "p_item_id": string,"p_member": boolean,"p_member_token": string,"p_participant_id": string,"p_room_id": string }; Returns: Json
+                           },
 "set_group_avatar":
 { Args: { "p_expected_profile_revision": number,"p_group_id": string,"p_photo_ct"?: string,"p_photo_id"?: string,"p_profile_ct": string,"p_profile_epoch": number }; Returns: Json
+                           },
+"split_assignment_room_leftovers":
+{ Args: { "p_items": Json,"p_participant_ids": Json,"p_room_id": string }; Returns: Json
                            },
 "store_account_key_backup":
 { Args: { "p_credential_id_digest": string,"p_generation": number,"p_sealed_bundle": string }; Returns: Json
