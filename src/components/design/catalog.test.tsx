@@ -16,6 +16,8 @@ const refs = CATALOG.flatMap((set) => set.examples.map((example) => exampleRef(s
 const WITHOUT_EXAMPLES: Record<string, string> = {
   "src/components/shared/pull-reveal.tsx": "Visible only while a finger is pulling.",
   "src/components/shared/screen-header-actions.tsx": "Exports contexts and hooks, shown through the ScreenHeader examples.",
+  "src/components/ui/centered-screen.tsx": "A full-viewport main element, shown on the not-found and error pages.",
+  "src/components/ui/spotlight-dialog.tsx": "Needs the onboarding tour's mask and targets, shown in the tour.",
 };
 
 describe("UI catalog", () => {
