@@ -59,6 +59,75 @@ const noArbitraryBorderWidth = styleCandidateRule(
     `Use the border width scale instead of ${candidate.raw}: border, border-0, border-2 and friends, whose tokens live in src/app/globals.css.`,
 );
 
+const ARBITRARY_LAYER_UTILITY = /^z-(?:\[|\()/;
+const ARBITRARY_LAYER_PROPERTY = /^\[z-index:/;
+
+const noArbitraryLayer = styleCandidateRule(
+  (candidate) =>
+    ARBITRARY_LAYER_UTILITY.test(candidate.utility) ||
+    ARBITRARY_LAYER_PROPERTY.test(candidate.utility),
+  (candidate) =>
+    `Use a named stacking layer instead of ${candidate.raw}: declare --layer-<name> and a z-<name> @utility in src/app/globals.css, and reuse the stock z-* scale otherwise.`,
+);
+
+const OVERLAY_OWNER_FILES = [
+  "src/components/ui/dialog.tsx",
+  "src/components/ui/confirmation-dialog.tsx",
+  "src/components/ui/sheet.tsx",
+  "src/components/ui/popover.tsx",
+  "src/components/ui/spotlight-dialog.tsx",
+];
+
+function isCoveringViewport(utilities) {
+  return (
+    utilities.has("inset-0") ||
+    (utilities.has("inset-x-0") && utilities.has("inset-y-0")) ||
+    (utilities.has("top-0") &&
+      utilities.has("bottom-0") &&
+      ((utilities.has("left-0") && utilities.has("right-0")) ||
+        (utilities.has("start-0") && utilities.has("end-0"))))
+  );
+}
+
+const noManualOverlay = {
+  meta: { type: "problem", schema: [] },
+  create(context) {
+    const filename = context.filename ?? context.getFilename();
+    if (OVERLAY_OWNER_FILES.some((owner) => filename.endsWith(owner))) return {};
+    const sinkListeners = visitStyleSinks(context, (candidates, node) => {
+      const utilities = new Set(candidates.map((candidate) => candidate.utility));
+      if (!utilities.has("fixed") || !isCoveringViewport(utilities)) return;
+      context.report({
+        node,
+        message:
+          "Hand-built overlay: fixed plus a covering inset is a modal surface. Render Dialog/DialogContent from src/components/ui/dialog.tsx (SpotlightDialog for spotlight masks) so portal, focus trapping and dismissal have one owner.",
+      });
+    });
+    return {
+      ...sinkListeners,
+      JSXAttribute(node) {
+        sinkListeners.JSXAttribute?.(node);
+        if (node.name.type !== "JSXIdentifier" || node.name.name !== "role") return;
+        const value = node.value?.type === "Literal" ? node.value.value : null;
+        if (value !== "dialog" && value !== "alertdialog") return;
+        context.report({
+          node,
+          message:
+            'role="dialog" re-implements dialog semantics. Use the ui Dialog primitives; only dialog.tsx, confirmation-dialog.tsx, sheet.tsx, popover.tsx and spotlight-dialog.tsx own that role.',
+        });
+      },
+      JSXOpeningElement(node) {
+        if (node.name.type !== "JSXIdentifier" || node.name.name !== "dialog") return;
+        context.report({
+          node,
+          message:
+            "The native dialog element bypasses the shared primitives. Render Dialog/DialogContent from src/components/ui/dialog.tsx instead.",
+        });
+      },
+    };
+  },
+};
+
 function candidateIdentity(candidate) {
   const prefix = candidate.variants.length ? `${[...candidate.variants].sort().join(":")}:` : "";
   const token = `${prefix}${candidate.utility}${candidate.alpha ? `/${candidate.alpha}` : ""}`;
@@ -184,6 +253,8 @@ export const dividimos = {
     "no-arbitrary-timing": noArbitraryTiming,
     "no-arbitrary-border-width": noArbitraryBorderWidth,
     "no-conflicting-utilities": noConflictingUtilities,
+    "no-arbitrary-layer": noArbitraryLayer,
+    "no-manual-overlay": noManualOverlay,
     "no-direct-auth-flows": restrict(
       [
         "MemberExpression[property.name=/^(signInWithPassword|signUp|signInWithOtp|resetPasswordForEmail|mfa)$/]",

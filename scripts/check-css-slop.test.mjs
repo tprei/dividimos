@@ -100,6 +100,28 @@ test("checkStylesheet reports a bang outside the reset's exact shape", () => {
   assert.equal(wrongValue.length, 1);
 });
 
+test("checkStylesheet flags fixed viewport covers unless they are inert", () => {
+  const handBuilt = checkStylesheet(
+    ".scrim {\n  position: fixed;\n  inset: 0;\n}\n",
+    "fixtures/scrim.css",
+  );
+  assert.equal(handBuilt.length, 1);
+  assert.equal(handBuilt[0].ruleId, "no-manual-overlay");
+  assert.equal(handBuilt[0].line, 1);
+
+  const artwork = checkStylesheet(
+    ".fx {\n  position: fixed;\n  inset: 0;\n  pointer-events: none;\n}\n",
+    "fixtures/fx.css",
+  );
+  assert.deepEqual(artwork, []);
+
+  const chrome = checkStylesheet(
+    ".bar {\n  position: fixed;\n  top: 0;\n  left: 0;\n  right: 0;\n}\n",
+    "fixtures/bar.css",
+  );
+  assert.deepEqual(chrome, []);
+});
+
 test("checkStylesheet turns parse failures into diagnostics", () => {
   const diagnostics = checkStylesheet(".a { color: red;", "fixtures/broken.css");
   assert.equal(diagnostics.length, 1);

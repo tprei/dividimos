@@ -1,15 +1,14 @@
 "use client";
 
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { motion, useReducedMotion } from "framer-motion";
 import { ChevronRight, PartyPopper, X } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import { useOnboardingTour } from "@/hooks/use-onboarding-tour";
 import { useMounted } from "@/hooks/use-client-only";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
+import { SpotlightDialog } from "@/components/ui/spotlight-dialog";
 import { springs } from "@/lib/animations";
-import { useBackHandler } from "@/hooks/use-back-handler";
 
 interface TourStep {
   target: string;
@@ -90,8 +89,6 @@ export function OnboardingTour({ userId }: { userId: string | undefined }) {
   const [showCelebration, setShowCelebration] = useState(false);
   const mounted = useMounted();
   const reducedMotion = useReducedMotion();
-  const card = useRef<HTMLDivElement>(null);
-  useBackHandler(shouldShow && !showCelebration, completeTour);
 
   const recalcTimer = useRef<ReturnType<typeof setTimeout>>(null);
 
@@ -152,10 +149,6 @@ export function OnboardingTour({ userId }: { userId: string | undefined }) {
       window.removeEventListener("scroll", handler);
     };
   }, [shouldShow, recalcSpotlight]);
-  useEffect(() => {
-    if (spotlight && shouldShow) card.current?.focus();
-  }, [spotlight, shouldShow]);
-
   const handleSkip = useCallback(() => {
     completeTour();
   }, [completeTour]);
@@ -169,20 +162,56 @@ export function OnboardingTour({ userId }: { userId: string | undefined }) {
     : 16;
   const tooltipTop = `clamp(16px, ${anchorTop}px, calc(var(--app-viewport-height, 100dvh) - 200px))`;
 
-  return createPortal(
-    <AnimatePresence mode="wait">
+  const mask = showCelebration ? (
+    <div className="absolute inset-0 bg-black/60" />
+  ) : (
+    <svg
+      className="absolute inset-0 h-full w-full"
+      style={{ pointerEvents: "none" }}
+    >
+      <defs>
+        <mask id="tour-spotlight-mask">
+          <rect x="0" y="0" width="100%" height="100%" fill="white" />
+          {spotlight && (
+            <rect
+              x={spotlight.left}
+              y={spotlight.top}
+              width={spotlight.width}
+              height={spotlight.height}
+              rx={BORDER_RADIUS}
+              ry={BORDER_RADIUS}
+              fill="black"
+            />
+          )}
+        </mask>
+      </defs>
+      <rect
+        x="0"
+        y="0"
+        width="100%"
+        height="100%"
+        fill="rgba(0,0,0,0.6)"
+        mask="url(#tour-spotlight-mask)"
+        style={{ pointerEvents: "auto" }}
+        onClick={handleNext}
+      />
+    </svg>
+  );
+
+  return (
+    <SpotlightDialog
+      open
+      onDismiss={handleSkip}
+      labelId="tour-title"
+      descriptionId="tour-description"
+      celebration={showCelebration}
+      mask={mask}
+    >
       {showCelebration ? (
-        <motion.div
-          key="celebration"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/60"
-        >
+        <div className="absolute inset-0 flex items-center justify-center">
           <motion.div
             initial={reducedMotion ? false : { scale: 0.97, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
-            exit={{ opacity: 0 }}
             transition={springs.snappy}
             className="flex flex-col items-center gap-3 rounded-2xl bg-card p-8 shadow-2xl"
           >
@@ -192,130 +221,64 @@ export function OnboardingTour({ userId }: { userId: string | undefined }) {
               Tudo pronto pra dividir.
             </p>
           </motion.div>
-        </motion.div>
-      ) : (
+        </div>
+      ) : spotlight && step ? (
         <motion.div
-          key="tour"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          className="fixed inset-0 z-[9999]"
-          style={{ pointerEvents: "auto" }}
+          key={currentStep}
+          initial={reducedMotion ? false : { opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={springs.snappy}
+          className="absolute left-4 right-4 mx-auto max-h-[calc(var(--app-viewport-height,100dvh)-32px)] max-w-sm overflow-y-auto rounded-2xl border border-border bg-card p-4 shadow-2xl outline-none"
+          style={{
+            top: tooltipTop,
+          }}
         >
-          <svg
-            className="absolute inset-0 h-full w-full"
-            style={{ pointerEvents: "none" }}
-          >
-            <defs>
-              <mask id="tour-spotlight-mask">
-                <rect x="0" y="0" width="100%" height="100%" fill="white" />
-                {spotlight && (
-                  <rect
-                    x={spotlight.left}
-                    y={spotlight.top}
-                    width={spotlight.width}
-                    height={spotlight.height}
-                    rx={BORDER_RADIUS}
-                    ry={BORDER_RADIUS}
-                    fill="black"
-                  />
-                )}
-              </mask>
-            </defs>
-            <rect
-              x="0"
-              y="0"
-              width="100%"
-              height="100%"
-              fill="rgba(0,0,0,0.6)"
-              mask="url(#tour-spotlight-mask)"
-              style={{ pointerEvents: "auto" }}
-              onClick={handleNext}
-            />
-          </svg>
-
-          {spotlight && (
-            <motion.div
-              key={currentStep}
-              ref={card}
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="tour-title"
-              aria-describedby="tour-description"
-              tabIndex={-1}
-              onKeyDown={(event) => {
-                if (event.key === "Escape") handleSkip();
-                if (event.key !== "Tab") return;
-                const buttons = card.current?.querySelectorAll("button");
-                if (!buttons?.length) return;
-                const first = buttons[0];
-                const last = buttons[buttons.length - 1];
-                if (event.shiftKey && (document.activeElement === first || document.activeElement === card.current)) {
-                  event.preventDefault();
-                  last.focus();
-                } else if (!event.shiftKey && document.activeElement === last) {
-                  event.preventDefault();
-                  first.focus();
-                }
-              }}
-              initial={reducedMotion ? false : { opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0 }}
-              transition={springs.snappy}
-              className="absolute left-4 right-4 mx-auto max-h-[calc(var(--app-viewport-height,100dvh)-32px)] max-w-sm overflow-y-auto rounded-2xl border border-border bg-card p-4 shadow-2xl outline-none"
-              style={{
-                top: tooltipTop,
-              }}
+          <div className="flex items-start justify-between">
+            <div className="flex-1">
+              <p id="tour-title" className="text-base font-bold">{step.title}</p>
+              <p id="tour-description" className="mt-1 text-sm text-muted-foreground">
+                {step.description}
+              </p>
+            </div>
+            <IconButton
+              onClick={handleSkip}
+              className="ml-2 shrink-0"
+              aria-label="Pular tour"
             >
-              <div className="flex items-start justify-between">
-                <div className="flex-1">
-                  <p id="tour-title" className="text-base font-bold">{step.title}</p>
-                  <p id="tour-description" className="mt-1 text-sm text-muted-foreground">
-                    {step.description}
-                  </p>
-                </div>
-                <IconButton
-                  onClick={handleSkip}
-                  className="ml-2 shrink-0"
-                  aria-label="Pular tour"
-                >
-                  <X className="h-4 w-4" />
-                </IconButton>
-              </div>
-              <div className="mt-3 flex items-center justify-between">
-                <div className="flex gap-1">
-                  {TOUR_STEPS.map((_, i) => (
-                    <div
-                      key={i}
-                      className={`h-1.5 rounded-full ${
-                        i === currentStep
-                          ? "w-4 bg-primary"
-                          : i < currentStep
-                            ? "w-1.5 bg-primary/40"
-                            : "w-1.5 bg-muted-foreground/20"
-                      }`}
-                    />
-                  ))}
-                </div>
-                <Button
-                  onClick={handleNext}
-                  size="sm"
-                >
-                  {currentStep === TOUR_STEPS.length - 1 ? (
-                    "Concluir"
-                  ) : (
-                    <>
-                      Próximo
-                      <ChevronRight className="h-3 w-3" />
-                    </>
-                  )}
-                </Button>
-              </div>
-            </motion.div>
-          )}
+              <X className="h-4 w-4" />
+            </IconButton>
+          </div>
+          <div className="mt-3 flex items-center justify-between">
+            <div className="flex gap-1">
+              {TOUR_STEPS.map((_, i) => (
+                <div
+                  key={i}
+                  className={`h-1.5 rounded-full ${
+                    i === currentStep
+                      ? "w-4 bg-primary"
+                      : i < currentStep
+                        ? "w-1.5 bg-primary/40"
+                        : "w-1.5 bg-muted-foreground/20"
+                  }`}
+                />
+              ))}
+            </div>
+            <Button
+              onClick={handleNext}
+              size="sm"
+            >
+              {currentStep === TOUR_STEPS.length - 1 ? (
+                "Concluir"
+              ) : (
+                <>
+                  Próximo
+                  <ChevronRight className="h-3 w-3" />
+                </>
+              )}
+            </Button>
+          </div>
         </motion.div>
-      )}
-    </AnimatePresence>,
-    document.body,
+      ) : null}
+    </SpotlightDialog>
   );
 }

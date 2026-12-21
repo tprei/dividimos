@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { runBackHandlers } from "@/lib/capacitor/back-handler";
+import { qrToCanvas } from "@/lib/qr";
 import { GuestClaimShareModal } from "./guest-claim-share-modal";
 
 vi.mock("@/lib/qr", () => ({
@@ -33,6 +34,23 @@ describe("GuestClaimShareModal", () => {
 
     rerender(<GuestClaimShareModal {...defaultProps} credential={null} />);
     expect(container).toBeEmptyDOMElement();
+  });
+
+  it("paints the claim QR once the dialog opens", async () => {
+    const { rerender } = render(<GuestClaimShareModal {...defaultProps} open={false} />);
+    expect(qrToCanvas).not.toHaveBeenCalled();
+
+    rerender(<GuestClaimShareModal {...defaultProps} />);
+
+    await waitFor(() => {
+      const canvas = document.querySelector("canvas");
+      expect(canvas).not.toBeNull();
+      expect(qrToCanvas).toHaveBeenCalledWith(
+        canvas,
+        expect.stringContaining("test-token-123"),
+        expect.objectContaining({ width: 240, margin: 2 }),
+      );
+    });
   });
 
   it("displays guest name and expense amount", () => {
