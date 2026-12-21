@@ -132,6 +132,7 @@ export function CatalogPage() {
                     permalink={`/design?c=${encodeURIComponent(selected.slug)}#${encodeURIComponent(example.id)}`}
                     width={width}
                     theme={theme === "system" ? undefined : theme}
+                    screen={example.frame === "screen"}
                   />
                 );
               })}
