@@ -1,11 +1,15 @@
 .card {
+  --card-ink: oklch(0.99 0 0);
+}
+
+.card {
   position: relative;
   isolation: isolate;
   overflow: hidden;
   padding: clamp(28px, 5vw, 56px) clamp(18px, 5vw, 56px) clamp(22px, 4vw, 48px);
   border-radius: 36px;
   background: var(--br-green);
-  color: oklch(0.99 0 0);
+  color: var(--card-ink);
 }
 
 .art {
@@ -16,11 +20,20 @@
 }
 
 .dots {
+  --dots-ink: oklch(1 0 0 / 0.14);
+  --dots-mask-ink: #000;
+}
+
+.dots {
   position: absolute;
   inset: 0;
-  background-image: radial-gradient(oklch(1 0 0 / 0.14) 1.5px, transparent 1.6px);
+  background-image: radial-gradient(var(--dots-ink) 1.5px, transparent 1.6px);
   background-size: 22px 22px;
-  mask-image: linear-gradient(to right, #000, transparent 55%);
+  mask-image: linear-gradient(to right, var(--dots-mask-ink), transparent 55%);
+}
+
+.flag {
+  --flag-shadow-ink: oklch(0.25 0.1 152 / 0.35);
 }
 
 .flag {
@@ -29,7 +42,7 @@
   right: -11%;
   display: block;
   width: min(760px, 68%);
-  filter: drop-shadow(0 18px 30px oklch(0.25 0.1 152 / 0.35));
+  filter: drop-shadow(0 18px 30px var(--flag-shadow-ink));
 }
 
 .head {
@@ -38,10 +51,15 @@
 }
 
 .eyebrow {
+  --eyebrow-ink: oklch(0.99 0 0 / 0.9);
+  --eyebrow-edge: oklch(0.99 0 0 / 0.5);
+}
+
+.eyebrow {
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  color: oklch(0.99 0 0 / 0.9);
+  color: var(--eyebrow-ink);
   font-size: 12px;
   font-weight: 900;
   letter-spacing: 0.14em;
@@ -51,7 +69,11 @@
 .eyebrow::before {
   content: "";
   width: 26px;
-  border-top: 2px dashed oklch(0.99 0 0 / 0.5);
+  border-top: 2px dashed var(--eyebrow-edge);
+}
+
+.title {
+  --title-shadow-ink: oklch(0.3 0.1 152 / 0.35);
 }
 
 .title {
@@ -61,7 +83,11 @@
   line-height: 1.06;
   letter-spacing: -0.03em;
   text-wrap: balance;
-  text-shadow: 0 2px 12px oklch(0.3 0.1 152 / 0.35);
+  text-shadow: 0 2px 12px var(--title-shadow-ink);
+}
+
+.table {
+  --table-shadow-ink: oklch(0.25 0.1 152 / 0.35);
 }
 
 .table {
@@ -70,7 +96,7 @@
   border-radius: 24px;
   background: var(--card);
   color: var(--card-foreground);
-  box-shadow: 0 24px 50px oklch(0.25 0.1 152 / 0.35);
+  box-shadow: 0 24px 50px var(--table-shadow-ink);
 }
 
 .tableHead {

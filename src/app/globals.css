@@ -175,6 +175,9 @@
   --toast-shadow: 0 10px 15px -3px var(--toast-shadow-ink), 0 4px 6px -4px var(--toast-shadow-ink);
 
   /* Range slider elevation, shared by the webkit and moz thumb selectors. */
+  --range-track: oklch(0.85 0.01 260);
+  --range-thumb: oklch(0.78 0.16 75);
+  --range-thumb-outline: #fff;
   --range-thumb-shadow-ink: oklch(0.78 0.16 75 / 30%);
   --shadow-range-thumb: 0 2px 6px var(--range-thumb-shadow-ink);
   --shadow-range-focus: 0 0 0 4px color-mix(in oklab, var(--ring) 50%, transparent);
@@ -332,6 +335,8 @@
   --mesa: oklch(0.64 0.12 82);
   --receipt: oklch(0.93 0.014 85);
   --receipt-ink: oklch(0.27 0.015 250);
+
+  --range-track: oklch(0.30 0.01 260);
 }
 
 /* Named stacking layers for overlays that must clear the stock z-50 dialog
@@ -460,18 +465,18 @@
   input[type="range"]::-webkit-slider-runnable-track {
     height: 6px;
     border-radius: 9999px;
-    background: oklch(0.85 0.01 260);
+    background: var(--range-track);
   }
   .dark input[type="range"]::-webkit-slider-runnable-track {
-    background: oklch(0.30 0.01 260);
+    background: var(--range-track);
   }
   input[type="range"]::-moz-range-track {
     height: 6px;
     border-radius: 9999px;
-    background: oklch(0.85 0.01 260);
+    background: var(--range-track);
   }
   .dark input[type="range"]::-moz-range-track {
-    background: oklch(0.30 0.01 260);
+    background: var(--range-track);
   }
   input[type="range"]::-webkit-slider-thumb {
     -webkit-appearance: none;
@@ -479,9 +484,9 @@
     height: 22px;
     width: 22px;
     border-radius: 9999px;
-    background: oklch(0.78 0.16 75);
+    background: var(--range-thumb);
     box-shadow: var(--shadow-range-thumb);
-    border: 2px solid white;
+    border: 2px solid var(--range-thumb-outline);
     cursor: grab;
     margin-top: -8px;
   }
@@ -493,9 +498,9 @@
     height: 22px;
     width: 22px;
     border-radius: 9999px;
-    background: oklch(0.78 0.16 75);
+    background: var(--range-thumb);
     box-shadow: var(--shadow-range-thumb);
-    border: 2px solid white;
+    border: 2px solid var(--range-thumb-outline);
     cursor: grab;
   }
   input[type="range"]:active::-moz-range-thumb {

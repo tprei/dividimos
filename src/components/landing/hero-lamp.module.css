@@ -1,6 +1,4 @@
 .mount {
-  --shade-w: 52px;
-  --cable: 16px;
   --lamp-enamel: oklch(0.52 0.1 168);
   --lamp-cap: oklch(0.3 0.02 250);
   --lamp-sheen: oklch(1 0 0 / 0.4);
@@ -10,6 +8,11 @@
   --lamp-glow: oklch(0.96 0.12 92 / 0.65);
   --lamp-cord: oklch(0.33 0.02 250);
   --lamp-bead: oklch(0.64 0.11 62);
+}
+
+.mount {
+  --shade-w: 52px;
+  --cable: 16px;
   position: absolute;
   z-index: 4;
   top: 0;
@@ -104,6 +107,10 @@
 }
 
 .bead {
+  --bead-shadow-ink: oklch(0 0 0 / 0.22);
+}
+
+.bead {
   position: absolute;
   left: 84%;
   top: calc(var(--shade-w) * 0.6 + 28px);
@@ -112,7 +119,7 @@
   translate: -45% 0;
   border-radius: 4px;
   background: var(--lamp-bead);
-  box-shadow: inset -1.5px -2px 0 oklch(0 0 0 / 0.22);
+  box-shadow: inset -1.5px -2px 0 var(--bead-shadow-ink);
 }
 
 @media (min-width: 760px) {
