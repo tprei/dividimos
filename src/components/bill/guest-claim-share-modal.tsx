@@ -2,9 +2,9 @@
 
 import type { ReactNode } from "react";
 import { Copy, ExternalLink } from "lucide-react";
-import { useEffect, useRef } from "react";
 import toast from "react-hot-toast";
 import { useClientOnly } from "@/hooks/use-client-only";
+import { QrCanvas } from "@/components/shared/qr-canvas";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -17,7 +17,12 @@ import { buildClaimUrl, type ClaimCredential } from "@/lib/claim-qr";
 import { formatBRL } from "@/lib/currency";
 import { copyText } from "@/lib/platform/clipboard";
 import { isShareSupported, shareLink } from "@/lib/platform/share";
-import { qrToCanvas } from "@/lib/qr";
+
+const GUEST_CLAIM_QR = {
+  width: 240,
+  margin: 2,
+  color: { dark: "#1a1d2e", light: "#ffffff" },
+};
 
 interface GuestClaimShareModalProps {
   open: boolean;
@@ -39,23 +44,11 @@ export function GuestClaimShareModal({
   expenseTitle,
   footer,
 }: GuestClaimShareModalProps) {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
   const canShare = useClientOnly(isShareSupported);
 
   // The credential lives only in the fragment; buildClaimUrl never puts it in
   // a path, query, or header. With no transient credential there is nothing to show.
   const claimUrl = credential ? buildClaimUrl(credential) : "";
-
-  useEffect(() => {
-    if (!open || !claimUrl || !canvasRef.current) return;
-    // A failed paint just leaves the canvas untouched; no state follows,
-    // so only the rejection needs handling.
-    void qrToCanvas(canvasRef.current, claimUrl, {
-      width: 240,
-      margin: 2,
-      color: { dark: "#1a1d2e", light: "#ffffff" },
-    }).catch(() => {});
-  }, [open, claimUrl]);
 
   const shareText = shareAmountCents
     ? `Participe da conta "${expenseTitle}" no Dividimos! Sua parte: ${formatBRL(shareAmountCents)}`
@@ -100,7 +93,11 @@ export function GuestClaimShareModal({
         </DialogHeader>
 
         <div className="flex justify-center rounded-2xl bg-white p-4">
-          <canvas ref={canvasRef} />
+          <QrCanvas
+            value={claimUrl}
+            label="QR code para entrar na conta"
+            options={GUEST_CLAIM_QR}
+          />
         </div>
 
         <p className="mt-3 text-center text-xs text-muted-foreground">
