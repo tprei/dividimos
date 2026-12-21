@@ -34,18 +34,13 @@ export function SpotlightDialog({
       }}
     >
       <DialogPrimitive.Portal>
-        <DialogPrimitive.Backdrop
-          data-slot="spotlight-backdrop"
-          className="fixed inset-0 z-spotlight"
-        >
-          {mask}
-        </DialogPrimitive.Backdrop>
         <DialogPrimitive.Popup
           data-slot="spotlight-content"
           aria-labelledby={labelId}
           aria-describedby={descriptionId}
           className="fixed inset-0 z-spotlight outline-none"
         >
+          {mask}
           {children}
         </DialogPrimitive.Popup>
       </DialogPrimitive.Portal>
