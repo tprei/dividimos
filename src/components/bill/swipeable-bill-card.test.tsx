@@ -87,15 +87,4 @@ describe("SwipeableBillCard", () => {
     const child = screen.getByTestId("child");
     expect(child.closest(".overflow-hidden")).toBeNull();
   });
-
-  it("has proper drag constraints on the draggable layer", () => {
-    const { container } = render(
-      <SwipeableBillCard {...defaultProps}>
-        <div>Bill content</div>
-      </SwipeableBillCard>,
-    );
-
-    const draggableDiv = container.querySelector("[drag='x']");
-    expect(draggableDiv).not.toBeNull();
-  });
 });

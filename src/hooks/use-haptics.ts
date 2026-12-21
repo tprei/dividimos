@@ -30,7 +30,3 @@ export const haptics = {
     );
   },
 } as const;
-
-export function useHaptics() {
-  return haptics;
-}

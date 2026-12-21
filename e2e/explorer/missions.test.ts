@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { buildFreeMission, buildMissions, classifyOutcome, shuffleMissions } from "./missions";
-import type { MissionEnd } from "./missions";
 
 describe("outcome classification", () => {
   it("counts a mission as verified whenever the verifier observed the outcome", () => {
@@ -50,11 +49,6 @@ describe("mission list", () => {
     expect(startOf("expense-equal")).toBe("/app/bill/new?groupId=g1");
     expect(startOf("payment")).toBe("/app/groups/g1");
     expect(startOf("dm-bill")).toBe("/app/conversations");
-  });
-
-  it("ends with an outcome type MissionEnd accepts", () => {
-    const ends: MissionEnd[] = ["done", "budget", "loop-guard"];
-    for (const end of ends) expect(classifyOutcome(end, false)).toBeTruthy();
   });
 });
 

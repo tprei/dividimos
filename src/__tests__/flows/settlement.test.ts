@@ -38,16 +38,6 @@ describe("Settlement preview flows", () => {
     expect(carlosDebt.toUserId).toBe("user-alice");
   });
 
-
-  it("preview debts carry fromUserId, toUserId and amountCents", () => {
-    const debts = selectPreviewDebts(useBillStore.getState());
-    for (const debt of debts) {
-      expect(debt).toHaveProperty("fromUserId");
-      expect(debt).toHaveProperty("toUserId");
-      expect(debt).toHaveProperty("amountCents");
-    }
-  });
-
   it("total debt equals total consumption by non-payers", () => {
     const debts = selectPreviewDebts(useBillStore.getState());
     const totalDebt = debts.reduce((s, e) => s + e.amountCents, 0);

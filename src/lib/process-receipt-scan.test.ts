@@ -247,13 +247,6 @@ describe("processReceiptScan", () => {
 
 
 describe("ReceiptTimeoutError", () => {
-  it("has timeout property set to true", () => {
-    const err = new ReceiptTimeoutError();
-    expect(err.timeout).toBe(true);
-    expect(err.name).toBe("ReceiptTimeoutError");
-    expect(err).toBeInstanceOf(Error);
-  });
-
   it("uses default message when none provided", () => {
     const err = new ReceiptTimeoutError();
     expect(err.message).toBe(

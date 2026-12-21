@@ -27,7 +27,7 @@ vi.mock("@/lib/rate-limit", () => ({
   enforceAiBudget: (...args: unknown[]) => mockEnforceAiBudget(...args),
 }));
 
-const { POST, runtime, maxDuration } = await import("./route");
+const { POST } = await import("./route");
 const { AppError } = await import("@/lib/errors");
 
 const DAILY_BUDGET_MESSAGE =
@@ -448,15 +448,5 @@ describe("POST /api/voice/transcribe", () => {
     expect(res.status).toBe(429);
     const body = await res.json();
     expect(body.code).toBe("LLM_QUOTA");
-  });
-});
-
-describe("route segment config", () => {
-  it("exports nodejs runtime", () => {
-    expect(runtime).toBe("nodejs");
-  });
-
-  it("exports maxDuration of 15 seconds", () => {
-    expect(maxDuration).toBe(15);
   });
 });

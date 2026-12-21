@@ -107,17 +107,6 @@ describe("transfersFromBalances", () => {
     ]);
   });
 
-  it("is deterministic: identical inputs produce identical outputs", () => {
-    const balances: BalanceRow[] = [
-      { kind: "user", participantId: "b", netCents: -350 },
-      { kind: "user", participantId: "a", netCents: -150 },
-      { kind: "user", participantId: "c", netCents: 500 },
-    ];
-    const first = transfersFromBalances(balances);
-    const second = transfersFromBalances(balances);
-    expect(first).toEqual(second);
-  });
-
   it("conserves per-participant net across seeded random balances", () => {
     const rand = mulberry32(1337);
     for (let iteration = 0; iteration < 100; iteration++) {

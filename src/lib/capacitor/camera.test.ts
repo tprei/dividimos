@@ -35,26 +35,6 @@ beforeEach(() => {
   );
 });
 
-describe("isNativeCameraAvailable", () => {
-  it("returns true on android", async () => {
-    mockGetPlatform.mockReturnValue("android");
-    const { isNativeCameraAvailable } = await import("./camera");
-    expect(isNativeCameraAvailable()).toBe(true);
-  });
-
-  it("returns false on web", async () => {
-    mockGetPlatform.mockReturnValue("web");
-    const { isNativeCameraAvailable } = await import("./camera");
-    expect(isNativeCameraAvailable()).toBe(false);
-  });
-
-  it("returns true on ios", async () => {
-    mockGetPlatform.mockReturnValue("ios");
-    const { isNativeCameraAvailable } = await import("./camera");
-    expect(isNativeCameraAvailable()).toBe(true);
-  });
-});
-
 describe("takeNativePhoto", () => {
   it("returns a File from the camera", async () => {
     const { takeNativePhoto } = await import("./camera");

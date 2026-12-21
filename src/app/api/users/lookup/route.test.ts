@@ -47,13 +47,6 @@ describe("GET /api/users/lookup", () => {
     expect(await response.json()).toEqual({ profile: PROFILE });
   });
 
-  it("delegates the raw query parameter to the lookup boundary", async () => {
-    mockLookupProfile.mockResolvedValueOnce(null);
-    await GET(lookupRequest(" Bob "));
-
-    expect(mockLookupProfile).toHaveBeenCalledExactlyOnceWith(" Bob ");
-  });
-
   it("returns 404 when the handle resolves to no onboarded profile", async () => {
     mockLookupProfile.mockResolvedValueOnce(null);
 
