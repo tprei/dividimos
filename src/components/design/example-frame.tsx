@@ -30,7 +30,7 @@ export function ExampleFrame() {
 
   return (
     <main data-example-ready={mounted ? ref : undefined} className="min-h-0 flex-1 overflow-y-auto bg-background p-4">
-      {found.example.render()}
+      {mounted ? found.example.render() : null}
     </main>
   );
 }

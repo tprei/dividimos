@@ -14,11 +14,12 @@ interface CatalogExampleProps {
   permalink: string;
   width: PreviewWidth;
   theme?: ResolvedTheme;
+  screen: boolean;
 }
 
 const actionFocus = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground";
 
-export function CatalogExample({ id, name, title, exampleRef, permalink, width, theme }: CatalogExampleProps) {
+export function CatalogExample({ id, name, title, exampleRef, permalink, width, theme, screen }: CatalogExampleProps) {
   const [copyStatus, setCopyStatus] = useState<"copied" | "failed" | null>(null);
   const clearTimer = useRef<number | undefined>(undefined);
   const source = frameHref(exampleRef, theme);
@@ -69,7 +70,7 @@ export function CatalogExample({ id, name, title, exampleRef, permalink, width, 
         </p>
       </div>
       <div className="mt-3 min-w-0 lg:col-span-2 lg:mt-0">
-        <CatalogPreview source={source} title={`${name}: ${title}`} width={width} />
+        <CatalogPreview source={source} title={`${name}: ${title}`} width={width} screen={screen} />
       </div>
     </section>
   );

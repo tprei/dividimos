@@ -61,9 +61,10 @@ interface CatalogPreviewProps {
   source: string;
   title: string;
   width: PreviewWidth;
+  screen: boolean;
 }
 
-export function CatalogPreview({ source, title, width }: CatalogPreviewProps) {
+export function CatalogPreview({ source, title, width, screen }: CatalogPreviewProps) {
   const iframe = useRef<HTMLIFrameElement>(null);
   const [height, setHeight] = useState(MIN_HEIGHT);
   const [unavailable, setUnavailable] = useState(false);
@@ -76,7 +77,7 @@ export function CatalogPreview({ source, title, width }: CatalogPreviewProps) {
       disconnect?.();
       const document = frame.contentDocument;
       setUnavailable(document === null);
-      if (document?.documentElement) disconnect = observePreview(frame, document, setHeight);
+      if (document?.documentElement && !screen) disconnect = observePreview(frame, document, setHeight);
     };
     frame.addEventListener("load", connect);
     const initial = window.requestAnimationFrame(connect);
@@ -85,7 +86,7 @@ export function CatalogPreview({ source, title, width }: CatalogPreviewProps) {
       frame.removeEventListener("load", connect);
       disconnect?.();
     };
-  }, [source]);
+  }, [source, screen]);
 
   return (
     <div className="overflow-x-auto overscroll-x-contain rounded-lg bg-muted">
@@ -96,7 +97,7 @@ export function CatalogPreview({ source, title, width }: CatalogPreviewProps) {
           src={source}
           title={title}
           className={cn("box-content shrink-0 rounded-md border border-border bg-background", unavailable ? "hidden" : "block")}
-          style={{ width, height }}
+          style={{ width, height: screen ? MAX_HEIGHT : height }}
         />
       </div>
     </div>

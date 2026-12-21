@@ -1,4 +1,5 @@
 import { existsSync, readdirSync } from "node:fs";
+import { basename } from "node:path";
 import { describe, expect, it } from "vitest";
 import { CATALOG } from "./catalog";
 import { exampleRef } from "./example";
@@ -27,6 +28,10 @@ describe("UI catalog", () => {
       (value) => !ID_PATTERN.test(value),
     );
     expect(invalid).toEqual([]);
+  });
+
+  it("names every slug after its component file, which is how the layout checks find it", () => {
+    expect(CATALOG.filter((set) => set.slug !== basename(set.source, ".tsx")).map((set) => set.slug)).toEqual([]);
   });
 
   it("gives every example set at least one example", () => {

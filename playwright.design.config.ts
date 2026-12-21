@@ -8,9 +8,8 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: 0,
-  timeout: 120_000,
   reporter: "list",
-  use: { baseURL, trace: "off", screenshot: "off" },
+  use: { baseURL, trace: "off", screenshot: "off", contextOptions: { reducedMotion: "reduce" } },
   webServer: process.env.DESIGN_BASE_URL
     ? undefined
     : {

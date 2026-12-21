@@ -7,6 +7,7 @@ export interface Example {
   id: string;
   title: string;
   render: () => ReactNode;
+  frame?: "screen";
 }
 
 export interface ExampleSet {
