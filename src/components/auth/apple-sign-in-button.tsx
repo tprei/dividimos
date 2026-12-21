@@ -34,7 +34,7 @@ export function AppleSignInButton({
       aria-label={pending ? "Entrando com a Apple" : APPLE_SIGN_IN_TITLE}
       className={cn(
         SIGN_IN_BUTTON_CLASS,
-        "gap-0 border-obj-border bg-black px-4 font-[family-name:system-ui] text-[20.64px]/6 font-medium tracking-[-0.022em] text-white hover:bg-black hover:text-white intro-narrow:text-[18.92px] dark:border-black dark:bg-white dark:text-black dark:hover:bg-white dark:hover:text-black",
+        "gap-0 border-obj-border bg-apple-sign-in-surface px-4 font-[family-name:system-ui] text-[20.64px]/6 font-medium tracking-[-0.022em] text-apple-sign-in-ink hover:bg-apple-sign-in-surface hover:text-apple-sign-in-ink intro-narrow:text-[18.92px] dark:border-apple-sign-in-outline-dark dark:bg-apple-sign-in-surface dark:text-apple-sign-in-ink dark:hover:bg-apple-sign-in-surface dark:hover:text-apple-sign-in-ink",
         pending && "gap-[14.4px] disabled:opacity-100",
       )}
     >

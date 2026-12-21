@@ -35,7 +35,7 @@ import { QrCanvas } from "@/components/shared/qr-canvas";
 import type { GuestParticipant } from "@/types/ledger";
 import { haptics } from "@/hooks/use-haptics";
 
-const CLAIM_QR_OPTIONS = { width: 200, margin: 1, color: { dark: "#1a1d2e", light: "#ffffff" } };
+const CLAIM_QR_OPTIONS = { width: 200, margin: 1 };
 
 /** The account entitled to this device's claim cache right now, or null after a switch or lock. */
 function sessionClaimOwner(): string | null {

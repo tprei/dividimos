@@ -40,7 +40,7 @@ export function ConfirmationDialog({
           forceRender
           data-slot="confirmation-backdrop"
           onClick={onCancel}
-          className="fixed inset-0 z-50 bg-black/20 duration-200 data-open:animate-in data-open:fade-in-0 data-closed:duration-120 data-closed:animate-out data-closed:fade-out-0 motion-reduce:duration-0"
+          className="fixed inset-0 z-50 bg-confirm-scrim duration-200 data-open:animate-in data-open:fade-in-0 data-closed:duration-120 data-closed:animate-out data-closed:fade-out-0 motion-reduce:duration-0"
         />
         <AlertDialogPrimitive.Popup
           data-slot="confirmation-dialog"

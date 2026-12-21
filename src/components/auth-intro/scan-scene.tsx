@@ -340,7 +340,7 @@ export function ScanScene({ stage, onSettle, onBusy }: IntroSceneProps) {
         y="-40"
         width="440"
         height="600"
-        fill="#fff"
+        fill="var(--on-art-white)"
         pointerEvents="none"
         style={{ opacity: 0 }}
       />
@@ -361,11 +361,11 @@ function ChoppMug() {
         strokeLinecap="round"
         opacity=".85"
       />
-      <path d="M58,376 L60.5,440" stroke="#fff" strokeOpacity=".45" strokeWidth="5" strokeLinecap="round" />
-      <circle cx="74" cy="426" r="2.3" fill="#fff" fillOpacity=".55" />
-      <circle cx="85" cy="402" r="1.8" fill="#fff" fillOpacity=".5" />
-      <circle cx="70" cy="396" r="1.4" fill="#fff" fillOpacity=".5" />
-      <circle cx="88" cy="436" r="2" fill="#fff" fillOpacity=".45" />
+      <path d="M58,376 L60.5,440" stroke="var(--on-art-white)" strokeOpacity=".45" strokeWidth="5" strokeLinecap="round" />
+      <circle cx="74" cy="426" r="2.3" fill="var(--on-art-white)" fillOpacity=".55" />
+      <circle cx="85" cy="402" r="1.8" fill="var(--on-art-white)" fillOpacity=".5" />
+      <circle cx="70" cy="396" r="1.4" fill="var(--on-art-white)" fillOpacity=".5" />
+      <circle cx="88" cy="436" r="2" fill="var(--on-art-white)" fillOpacity=".45" />
       <path
         d="M44,368 C40,351 55,343 63,350 C65,337 85,336 88,348 C95,341 108,348 104,364 L101,370 L47,370 Z"
         fill="var(--food-foam)"
@@ -381,8 +381,8 @@ function LimeWedge() {
     <g>
       <ellipse cx="186" cy="462" rx="26" ry="4" fill="var(--obj-shadow)" />
       <path d="M186,458 L169,433 A31,31 0 0 1 203,433 Z" fill="var(--food-lime)" />
-      <line x1="186" y1="458" x2="177" y2="436.5" stroke="#fff" strokeOpacity=".65" strokeWidth="1.5" strokeLinecap="round" />
-      <line x1="186" y1="458" x2="195" y2="436.5" stroke="#fff" strokeOpacity=".65" strokeWidth="1.5" strokeLinecap="round" />
+      <line x1="186" y1="458" x2="177" y2="436.5" stroke="var(--on-art-white)" strokeOpacity=".65" strokeWidth="1.5" strokeLinecap="round" />
+      <line x1="186" y1="458" x2="195" y2="436.5" stroke="var(--on-art-white)" strokeOpacity=".65" strokeWidth="1.5" strokeLinecap="round" />
       <path d="M172.5,435.5 A26,26 0 0 1 199.5,435.5" fill="none" stroke="var(--food-lime-rim)" strokeWidth="2.4" strokeLinecap="round" />
       <path d="M169,433 A31,31 0 0 1 203,433" fill="none" stroke="var(--food-lime-deep)" strokeWidth="3.2" strokeLinecap="round" />
     </g>
@@ -493,7 +493,7 @@ function ItemsCard({ totalText, scanned }: { totalText: MotionValue<string>; sca
           <path
             d="M329.2,103 l2.7,2.8 l4.8,-5.4"
             fill="none"
-            stroke="#fff"
+            stroke="var(--on-art-white)"
             strokeWidth="2"
             strokeLinecap="round"
             strokeLinejoin="round"
@@ -567,7 +567,7 @@ function Phone({ pose }: { pose: PhonePose }) {
           d="M-20,-84 H20 A20,20 0 0 1 40,-64 V68 A20,20 0 0 1 20,88 H-20 A20,20 0 0 1 -40,68 V-64 A20,20 0 0 1 -20,-84 Z M-23,-72 H23 A11,11 0 0 1 34,-61 V35 A11,11 0 0 1 23,46 H-23 A11,11 0 0 1 -34,35 V-61 A11,11 0 0 1 -23,-72 Z"
         />
         <rect x="-34" y="-72" width="68" height="118" rx="11" fill="var(--primary)" opacity=".08" />
-        <rect x="-9" y="-80" width="18" height="3" rx="1.5" fill="#fff" opacity=".22" />
+        <rect x="-9" y="-80" width="18" height="3" rx="1.5" fill="var(--on-art-white)" opacity=".22" />
         <g stroke="var(--primary)" strokeWidth="3" strokeLinecap="round" fill="none">
           <path d="M-27,-54 v-7 a4,4 0 0 1 4,-4 h7" />
           <path d="M27,-54 v-7 a4,4 0 0 0 -4,-4 h-7" />
@@ -576,7 +576,7 @@ function Phone({ pose }: { pose: PhonePose }) {
         </g>
         <g>
           <circle cx="0" cy="67" r="20" fill="transparent" />
-          <circle cx="0" cy="67" r="12.5" fill="none" stroke="#fff" strokeWidth="2.4" />
+          <circle cx="0" cy="67" r="12.5" fill="none" stroke="var(--on-art-white)" strokeWidth="2.4" />
           <circle data-part="shutter-dot" className="intro-fx" cx="0" cy="67" r="8.5" fill="var(--primary)" />
         </g>
       </g>

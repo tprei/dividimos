@@ -18,13 +18,6 @@ const pullGestureOwners = [
   "src/components/shared/pull-reveal.tsx",
   "src/hooks/use-pull-gesture.ts",
 ];
-const brandColorFiles = [
-  "src/app/layout.tsx",
-  "src/components/auth/google-sign-in-button.tsx",
-  "src/components/group/group-invite-contacts.tsx",
-  "src/components/group/group-invite-modal.tsx",
-];
-
 const RECORD_GUARD_MESSAGE =
   "Decode outside data with a zod schema from src/lib/wire.ts; inspect caught errors and library objects with instanceof.";
 const RECORD_GUARD_NAME = "/^is(Record|Object|PlainObject|StringRecord)$/";
@@ -205,13 +198,6 @@ const eslintConfig = defineConfig([
   },
   {
     files: productTs,
-    ignores: [...tests, ...brandColorFiles],
-    rules: {
-      "dividimos/no-raw-color": "error",
-    },
-  },
-  {
-    files: productTs,
     ignores: [
       ...tests,
       "src/app/api/**",
@@ -315,6 +301,18 @@ const eslintConfig = defineConfig([
       "dividimos/no-manual-overlay": "error",
       "dividimos/no-manual-switch": "error",
       "dividimos/no-manual-tabs": "error",
+      "dividimos/no-default-palette": "error",
+      "dividimos/no-raw-color": "error",
+    },
+  },
+  {
+    // src/components/ui/sheet.tsx is deleted outright by the unmerged
+    // dividimos/remove-drawer stack; exempt exactly that dying file from the
+    // palette rule instead of editing it here. Every other file stays
+    // enforced.
+    files: ["src/components/ui/sheet.tsx"],
+    rules: {
+      "dividimos/no-default-palette": "off",
     },
   },
   {

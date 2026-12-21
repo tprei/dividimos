@@ -515,8 +515,8 @@ function OnboardPageContent({ me, submit, next }: OnboardingFormProps) {
                 width: i === currentIndex ? 24 : 8,
                 backgroundColor:
                   i === currentIndex
-                    ? "oklch(0.78 0.16 75)"
-                    : "oklch(0.91 0.005 250)",
+                    ? "var(--onboard-step-fill)"
+                    : "var(--onboard-step-track-fill)",
               }}
               transition={{ type: "spring", stiffness: 300, damping: 25 }}
               className="h-2 rounded-full"

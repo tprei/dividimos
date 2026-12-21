@@ -6,8 +6,11 @@
 export interface QrOptions {
   width: number;
   margin: number;
-  color?: { dark: string; light: string };
 }
+
+export const QR_INK = "#1a1d2e";
+
+export const QR_PAPER = "#ffffff";
 
 export async function qrToCanvas(
   canvas: HTMLCanvasElement,
@@ -15,5 +18,8 @@ export async function qrToCanvas(
   options: QrOptions,
 ): Promise<void> {
   const QRCode = await import("qrcode");
-  await QRCode.toCanvas(canvas, text, options);
+  await QRCode.toCanvas(canvas, text, {
+    ...options,
+    color: { dark: QR_INK, light: QR_PAPER },
+  });
 }

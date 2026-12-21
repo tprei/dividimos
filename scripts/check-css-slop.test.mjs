@@ -197,6 +197,24 @@ test("checkStylesheet turns parse failures into diagnostics", () => {
   assert.equal(diagnostics[0].ruleId, "stylesheet-parse");
 });
 
+test("checkStylesheet flags stock palette colors inside @apply", () => {
+  const diagnostics = checkStylesheet(
+    ".a {\n  @apply rounded-lg bg-white text-black;\n}\n",
+    "fixtures/apply-palette.css",
+  );
+  assert.equal(diagnostics.length, 2);
+  assert.ok(diagnostics.every((d) => d.ruleId === "no-default-palette"));
+  assert.equal(diagnostics[0].line, 2);
+  assert.equal(diagnostics[0].column, 3);
+  assert.match(diagnostics[0].message, /bg-white/);
+  assert.match(diagnostics[1].message, /text-black/);
+  const clean = checkStylesheet(
+    ".a {\n  @apply rounded-lg bg-paper whitespace-nowrap;\n}\n",
+    "fixtures/apply-clean.css",
+  );
+  assert.deepEqual(clean, []);
+});
+
 const TEN_TOKENS = "mx-auto flex min-h-dvh w-full max-w-lg flex-col items-center justify-center px-6 text-center";
 
 test("findRepeatedRecipes groups identical blocks across files only", () => {

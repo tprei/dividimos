@@ -314,16 +314,16 @@ export function ChargeScene({ stage, onSettle, onBusy }: IntroSceneProps) {
       >
         <g data-part="banner-body" className="intro-fx">
           <rect x="62" y="438" width="236" height="44" rx="22" fill="var(--success)" />
-          <circle cx="87" cy="460" r="11" fill="#fff" fillOpacity=".25" />
+          <circle cx="87" cy="460" r="11" fill="var(--on-art-white)" fillOpacity=".25" />
           <path
             d="M82.2,460 l3.3,3.4 l5.6,-6.4"
             fill="none"
-            stroke="#fff"
+            stroke="var(--on-art-white)"
             strokeWidth="2.3"
             strokeLinecap="round"
             strokeLinejoin="round"
           />
-          <text x="106" y="465" fontSize="13" fontWeight="900" fill="#fff">
+          <text x="106" y="465" fontSize="13" fontWeight="900" fill="var(--on-art-white)">
             Tudo certo, no centavo.
           </text>
         </g>
@@ -445,7 +445,7 @@ function DebtCard({ debt, index, state, onCharge }: DebtCardProps) {
             <path
               d="M293.6,33 l4.4,4.6 l8,-9.2"
               fill="none"
-              stroke="#fff"
+              stroke="var(--on-art-white)"
               strokeWidth="2.8"
               strokeLinecap="round"
               strokeLinejoin="round"
@@ -534,7 +534,7 @@ function Notification({ debt, slot, drop }: { debt: Debt; slot: number; drop: bo
           rx="2.6"
           transform="rotate(45 23 24)"
           fill="none"
-          stroke="#fff"
+          stroke="var(--on-art-white)"
           strokeWidth="2"
         />
         <text x="43" y="21" fontSize="10" fontWeight="800" fill="var(--obj-ink)">

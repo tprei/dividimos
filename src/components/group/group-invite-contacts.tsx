@@ -3,6 +3,7 @@
 import { Check, Send, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { UserAvatar } from "@/components/shared/user-avatar";
+import { WHATSAPP_BUTTON_CLASS } from "@/components/group/whatsapp-button-styles";
 import { haptics } from "@/hooks/use-haptics";
 
 export interface InviteContact {
@@ -61,7 +62,7 @@ export function InviteContactsList({ contacts, sendLabel, onSend, onSendAll, onR
                 </Button>
                 <Button
                   size="sm"
-                  className="gap-1 bg-[#25D366] text-[#082b15] hover:bg-[#1da851]"
+                  className={`gap-1 ${WHATSAPP_BUTTON_CLASS}`}
                   onClick={() => { haptics.tap(); onSend(contact.phone); }}
                 >
                   <Send className="h-3 w-3" />
@@ -75,7 +76,7 @@ export function InviteContactsList({ contacts, sendLabel, onSend, onSendAll, onR
 
       {onSendAll && unsent.length > 1 && (
         <Button
-          className="mt-2 w-full gap-2 bg-[#25D366] text-[#082b15] hover:bg-[#1da851]"
+          className={`mt-2 w-full gap-2 ${WHATSAPP_BUTTON_CLASS}`}
           onClick={onSendAll}
         >
           <Send className="h-4 w-4" />

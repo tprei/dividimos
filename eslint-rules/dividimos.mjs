@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { extendTailwindMerge } from "tailwind-merge";
-import { visitStyleSinks } from "./style-candidates.mjs";
+import { resolveStaticBranches, visitStyleSinks } from "./style-candidates.mjs";
 
 const mergeGroups = JSON.parse(
   readFileSync(new URL("../src/lib/merge-groups.json", import.meta.url), "utf8"),
@@ -74,6 +74,268 @@ const noImportantUtility = styleCandidateRule(
   (candidate) => candidate.important,
   (candidate) =>
     `Drop the ! from ${candidate.raw} and fix the cascade or ownership instead of forcing it: source order, specificity, or the owning recipe in src/app/globals.css must decide the winner.`,
+);
+
+// A raw CSS color used as paint: standard named colors, 3/4/6/8-digit hex and
+// the color functions, wherever they appear — including nested inside
+// gradients, mixes and var() fallbacks. URL contents, quoted strings and
+// non-color words are never parsed, so url(#fragment), path data and prose
+// stay untouched; none/transparent/currentColor and pure var() refs are legal.
+const CSS_NAMED_COLORS = new Set([
+  "aliceblue", "antiquewhite", "aqua", "aquamarine", "azure", "beige", "bisque", "black",
+  "blanchedalmond", "blue", "blueviolet", "brown", "burlywood", "cadetblue", "chartreuse",
+  "chocolate", "coral", "cornflowerblue", "cornsilk", "crimson", "cyan", "darkblue",
+  "darkcyan", "darkgoldenrod", "darkgray", "darkgreen", "darkgrey", "darkkhaki",
+  "darkmagenta", "darkolivegreen", "darkorange", "darkorchid", "darkred", "darksalmon",
+  "darkseagreen", "darkslateblue", "darkslategray", "darkslategrey", "darkturquoise",
+  "darkviolet", "deeppink", "deepskyblue", "dimgray", "dimgrey", "dodgerblue", "firebrick",
+  "floralwhite", "forestgreen", "fuchsia", "gainsboro", "ghostwhite", "gold", "goldenrod",
+  "gray", "green", "greenyellow", "grey", "honeydew", "hotpink", "indianred", "indigo",
+  "ivory", "khaki", "lavender", "lavenderblush", "lawngreen", "lemonchiffon", "lightblue",
+  "lightcoral", "lightcyan", "lightgoldenrodyellow", "lightgray", "lightgreen", "lightgrey",
+  "lightpink", "lightsalmon", "lightseagreen", "lightskyblue", "lightslategray",
+  "lightslategrey", "lightsteelblue", "lightyellow", "lime", "limegreen", "linen",
+  "magenta", "maroon", "mediumaquamarine", "mediumblue", "mediumorchid", "mediumpurple",
+  "mediumseagreen", "mediumslateblue", "mediumspringgreen", "mediumturquoise",
+  "mediumvioletred", "midnightblue", "mintcream", "mistyrose", "moccasin", "navajowhite",
+  "navy", "oldlace", "olive", "olivedrab", "orange", "orangered", "orchid",
+  "palegoldenrod", "palegreen", "paleturquoise", "palevioletred", "papayawhip",
+  "peachpuff", "peru", "pink", "plum", "powderblue", "purple", "rebeccapurple", "red",
+  "rosybrown", "royalblue", "saddlebrown", "salmon", "sandybrown", "seagreen", "seashell",
+  "sienna", "silver", "skyblue", "slateblue", "slategray", "slategrey", "snow",
+  "springgreen", "steelblue", "tan", "teal", "thistle", "tomato", "turquoise", "violet",
+  "wheat", "white", "whitesmoke", "yellow", "yellowgreen",
+]);
+
+const PAINT_FUNCTIONS = new Set([
+  "rgb", "rgba", "hsl", "hsla", "hwb", "lab", "lch", "oklab", "oklch", "color",
+]);
+
+const RAW_COLOR_MESSAGE =
+  "use a named token from src/app/globals.css or a scoped CSS variable on the owning surface, referenced with var().";
+
+function skipQuoted(text, start) {
+  const quote = text[start];
+  let i = start + 1;
+  while (i < text.length) {
+    if (text[i] === "\\") {
+      i += 2;
+      continue;
+    }
+    if (text[i] === quote) return i + 1;
+    i += 1;
+  }
+  return i;
+}
+
+function skipBalancedParens(text, open) {
+  let depth = 0;
+  let i = open;
+  while (i < text.length) {
+    const ch = text[i];
+    if (ch === "(") depth += 1;
+    else if (ch === ")") {
+      depth -= 1;
+      if (depth === 0) return i + 1;
+    } else if (ch === '"' || ch === "'") i = skipQuoted(text, i) - 1;
+    i += 1;
+  }
+  return i;
+}
+
+// url() may carry a paint server or a fragment id; its contents are never a
+// palette. Quoted payloads can hold unbalanced parens, so quotes close first.
+function skipUrlContents(text, open) {
+  let i = open + 1;
+  while (i < text.length && /\s/.test(text[i])) i += 1;
+  if (text[i] === '"' || text[i] === "'") i = skipQuoted(text, i);
+  return skipBalancedParens(text, i - 1);
+}
+
+function functionOpenParen(text, afterWord) {
+  const match = /^\s*\(/.exec(text.slice(afterWord));
+  if (!match) return -1;
+  return afterWord + match.index + match[0].length - 1;
+}
+
+// Locates every raw paint occurrence in a value. Scanning is linear, so paints
+// nested in gradients, color-mix() and var() fallbacks surface too; a paint
+// function is reported once and its arguments are consumed with it.
+function findRawPaints(text) {
+  const hits = [];
+  let i = 0;
+  while (i < text.length) {
+    const ch = text[i];
+    if (ch === "#") {
+      let j = i + 1;
+      while (j < text.length && /[0-9a-fA-F]/.test(text[j])) j += 1;
+      const digits = j - i - 1;
+      if (digits === 3 || digits === 4 || digits === 6 || digits === 8) {
+        hits.push({ text: text.slice(i, j), start: i, word: null });
+      }
+      i = j;
+      continue;
+    }
+    if (/[a-zA-Z-]/.test(ch)) {
+      let j = i + 1;
+      while (j < text.length && /[a-zA-Z0-9-]/.test(text[j])) j += 1;
+      const word = text.slice(i, j).toLowerCase();
+      if (PAINT_FUNCTIONS.has(word)) {
+        const open = functionOpenParen(text, j);
+        if (open !== -1) {
+          const end = skipBalancedParens(text, open);
+          hits.push({ text: text.slice(i, end), start: i, word: null });
+          i = end;
+          continue;
+        }
+      } else if (word === "url") {
+        const open = functionOpenParen(text, j);
+        if (open !== -1) {
+          i = skipUrlContents(text, open);
+          continue;
+        }
+      } else if (CSS_NAMED_COLORS.has(word)) {
+        hits.push({ text: text.slice(i, j), start: i, word });
+      }
+      i = j;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      i = skipQuoted(text, i);
+      continue;
+    }
+    i += 1;
+  }
+  return hits;
+}
+
+function staticPaintBranches(node, sourceCode) {
+  const branches = resolveStaticBranches(node, sourceCode);
+  return branches ?? [];
+}
+
+// The luminance-encoded paints of a <mask> subtree are legal: an ancestor is
+// either the mask's own JSXOpeningElement (its attributes) or a JSXElement
+// whose openingElement is the mask (its children — the ESTree parent chain
+// skips the opening element of enclosing elements).
+function isInsideMaskElement(context, node) {
+  const sourceCode = context.sourceCode ?? context.getSourceCode();
+  for (const ancestor of sourceCode.getAncestors(node)) {
+    if (ancestor.type === "JSXOpeningElement") {
+      if (ancestor.name.type === "JSXIdentifier" && ancestor.name.name.toLowerCase() === "mask") {
+        return true;
+      }
+      continue;
+    }
+    if (ancestor.type !== "JSXElement") continue;
+    const name = ancestor.openingElement?.name;
+    if (name?.type === "JSXIdentifier" && name.name.toLowerCase() === "mask") return true;
+  }
+  return false;
+}
+
+const PAINT_ATTRIBUTE_NAMES = new Set([
+  "fill", "stroke", "stopColor", "floodColor", "lightingColor", "color",
+  "backgroundColor", "borderColor", "outlineColor", "textDecorationColor", "caretColor",
+  "borderTopColor", "borderBottomColor", "borderLeftColor", "borderRightColor",
+  "borderBlockColor", "borderBlockStartColor", "borderBlockEndColor",
+  "borderInlineColor", "borderInlineStartColor", "borderInlineEndColor",
+]);
+const PAINT_PROPERTY_NAMES = new Set([...PAINT_ATTRIBUTE_NAMES, "background", "border"]);
+
+const RAW_PAINT_PAYLOAD = /^(?:bg|text|border(?:-[trblxyse]+)?|divide|ring|outline|decoration|fill|stroke|from|via|to)-\[(.*)\]$/;
+
+const noRawColor = {
+  meta: { type: "problem", schema: [] },
+  create(context) {
+    const sourceCode = context.sourceCode ?? context.getSourceCode();
+
+    const reportPaintParts = (node, messageFor) => {
+      for (const parts of staticPaintBranches(node, sourceCode)) {
+        for (const part of parts) {
+          if (part.start < 0 || !part.text) continue;
+          for (const hit of findRawPaints(part.text)) {
+            if (
+              (hit.word === "white" || hit.word === "black") &&
+              isInsideMaskElement(context, part.node)
+            ) {
+              continue;
+            }
+            const start = part.start + hit.start;
+            context.report({
+              loc: {
+                start: sourceCode.getLocFromIndex(start),
+                end: sourceCode.getLocFromIndex(start + hit.text.length),
+              },
+              message: messageFor(hit.text),
+            });
+          }
+        }
+      }
+    };
+
+    const sinkListeners = visitStyleSinks(context, (candidates) => {
+      for (const candidate of candidates) {
+        const payload = RAW_PAINT_PAYLOAD.exec(candidate.utility);
+        if (!payload) continue;
+        const paints = findRawPaints(payload[1]);
+        if (paints.length === 0) continue;
+        context.report({
+          node: candidate.node,
+          loc: candidate.loc,
+          message: `Raw color ${paints.map((paint) => paint.text).join(", ")} in ${candidate.raw}: ${RAW_COLOR_MESSAGE}`,
+        });
+      }
+    });
+
+    return {
+      ...sinkListeners,
+      JSXAttribute(node) {
+        sinkListeners.JSXAttribute?.(node);
+        if (node.name.type !== "JSXIdentifier") return;
+        if (!PAINT_ATTRIBUTE_NAMES.has(node.name.name) || !node.value) return;
+        const expression =
+          node.value.type === "Literal"
+            ? node.value
+            : node.value.type === "JSXExpressionContainer"
+              ? node.value.expression
+              : null;
+        if (!expression || expression.type === "JSXEmptyExpression") return;
+        reportPaintParts(
+          expression,
+          (raw) => `Raw color ${raw} in the ${node.name.name} attribute: ${RAW_COLOR_MESSAGE}`,
+        );
+      },
+      Property(node) {
+        sinkListeners.Property?.(node);
+        const key =
+          node.key.type === "Identifier"
+            ? node.key.name
+            : node.key.type === "Literal" && typeof node.key.value === "string"
+              ? node.key.value
+              : null;
+        if (key === null || !PAINT_PROPERTY_NAMES.has(key)) return;
+        if (node.computed && node.key.type !== "Literal") return;
+        reportPaintParts(
+          node.value,
+          (raw) => `Raw color ${raw} in the ${key} style property: ${RAW_COLOR_MESSAGE}`,
+        );
+      },
+    };
+  },
+};
+
+// Stock Tailwind palette utilities behind a color-family utility. A custom
+// token that merely contains a palette word (text-primary-foreground,
+// bg-paper) and the whitespace/grayscale utilities never match.
+export const DEFAULT_PALETTE_UTILITY = new RegExp(
+  "^(?:bg|text|border(?:-[trblxyse]+)?|divide(?:-[xy])?|ring|ring-offset|outline|decoration|shadow|inset-shadow|drop-shadow|fill|stroke|from|via|to|accent|caret|placeholder)-(?:black|white|(?:amber|blue|cyan|emerald|fuchsia|gray|green|indigo|lime|neutral|orange|pink|purple|red|rose|sky|slate|stone|teal|violet|yellow|zinc)-\\d{2,4})$",
+);
+
+const noDefaultPalette = styleCandidateRule(
+  (candidate) => DEFAULT_PALETTE_UTILITY.test(candidate.utility),
+  (candidate) =>
+    `Stock palette color ${candidate.raw}: name the role in src/app/globals.css (--color-<role>) and use the named utility instead.`,
 );
 
 const OVERLAY_OWNER_FILES = [
@@ -384,14 +646,8 @@ export const dividimos = {
       ['ImportSpecifier[imported.name="usePullGesture"]'],
       "usePullGesture is allowlisted to the app shell and PullReveal (AGENTS.md, Mobile surfaces). Render PullReveal instead of recognizing pull gestures in this file.",
     ),
-    "no-raw-color": restrict(
-      [
-        'Literal[value=/\\[[^\\]]*(?:\\x23[0-9a-fA-F]{3}|rgba?\\(|hsla?\\(|oklch\\()/]',
-        'TemplateElement[value.raw=/\\[[^\\]]*(?:\\x23[0-9a-fA-F]{3}|rgba?\\(|hsla?\\(|oklch\\()/]',
-        "Property[key.name=/^(color|background|backgroundColor|borderColor|fill|stroke)$/] > Literal[value=/^(\\x23|rgba?\\(|hsla?\\(|oklch\\()/]",
-      ],
-      "Use design-system tokens, not raw colors (AGENTS.md, Frontend Rules). Replace this color with a token from src/app/globals.css, or list brand-mandated files in brandColorFiles in eslint.config.mjs.",
-    ),
+    "no-default-palette": noDefaultPalette,
+    "no-raw-color": noRawColor,
     "no-crypto-client": restrict(
       ["ImportDeclaration[source.value=/(^|\\x2F)crypto$/]"],
       "src/lib/crypto.ts holds server-only Apple and push secrets (AGENTS.md, Frontend Rules). Move this call into an API route or src/lib/push/ and pass only the result to the client.",
