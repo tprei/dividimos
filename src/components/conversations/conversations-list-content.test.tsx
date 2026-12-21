@@ -366,10 +366,10 @@ describe("ConversationsListContent", () => {
     const row = screen.getByRole("link", { name: new RegExp(LOCKED_GROUP_TITLE) });
     expect(row.textContent).not.toContain("R$");
 
-    fireEvent.click(screen.getByRole("tab", { name: "Em dia" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Em dia" }));
     expect(screen.queryByTestId("conversation-row-dm")).toBeNull();
 
-    fireEvent.click(screen.getByRole("tab", { name: "Todas" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Todas" }));
     act(() => {
       useKeyStore.setState({ lockedGroupIds: [] });
       seedGroups([
@@ -407,10 +407,10 @@ describe("ConversationsListContent", () => {
     expect(within(row).queryByRole("button")).toBeNull();
 
     for (const tab of ["A pagar", "A receber", "Em dia"]) {
-      fireEvent.click(screen.getByRole("tab", { name: tab }));
+      fireEvent.click(screen.getByRole("radio", { name: tab }));
       expect(screen.queryByTestId("conversation-row-dm")).toBeNull();
     }
-    fireEvent.click(screen.getByRole("tab", { name: "Todas" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Todas" }));
     expect(screen.getByTestId("conversation-row-dm")).toBeInTheDocument();
   });
 
@@ -591,7 +591,7 @@ describe("ConversationsListContent", () => {
     fireEvent.change(screen.getByLabelText("Buscar por nome"), {
       target: { value: "car" },
     });
-    fireEvent.click(screen.getByRole("tab", { name: "A pagar" }));
+    fireEvent.click(screen.getByRole("radio", { name: "A pagar" }));
 
     expect(screen.getByText("Carol Souza")).toBeDefined();
     expect(screen.queryByText("Bob Silva")).toBeNull();
@@ -608,7 +608,7 @@ describe("ConversationsListContent", () => {
 
     render(<ConversationsListContent />);
 
-    fireEvent.click(screen.getByRole("tab", { name: "A receber" }));
+    fireEvent.click(screen.getByRole("radio", { name: "A receber" }));
 
     expect(screen.getByText("Nenhuma conversa encontrada")).toBeDefined();
     const clearButton = screen.getByRole("button", { name: "Limpar filtros" });
@@ -634,8 +634,8 @@ describe("ConversationsListContent", () => {
       pan.end({ x: -80, y: 4 });
     });
 
-    expect(screen.getByRole("tab", { name: "Todas" })).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByRole("tab", { name: "A pagar" })).toHaveAttribute("aria-selected", "false");
+    expect(screen.getByRole("radio", { name: "Todas" })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("radio", { name: "A pagar" })).toHaveAttribute("aria-checked", "false");
   });
 
   it("switches the balance filter for a pan starting inside the list container outside any swipe row", () => {
@@ -652,8 +652,8 @@ describe("ConversationsListContent", () => {
       pan.end({ x: -80, y: 4 });
     });
 
-    expect(screen.getByRole("tab", { name: "A pagar" })).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByRole("tab", { name: "Todas" })).toHaveAttribute("aria-selected", "false");
+    expect(screen.getByRole("radio", { name: "A pagar" })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("radio", { name: "Todas" })).toHaveAttribute("aria-checked", "false");
   });
 
   it("switches the balance filter for a pan on a pending invitation row", () => {
@@ -691,7 +691,7 @@ describe("ConversationsListContent", () => {
       pan.end({ x: -80, y: 4 });
     });
 
-    expect(screen.getByRole("tab", { name: "A pagar" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("radio", { name: "A pagar" })).toHaveAttribute("aria-checked", "true");
   });
 });
 

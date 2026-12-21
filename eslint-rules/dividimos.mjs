@@ -128,6 +128,68 @@ const noManualOverlay = {
   },
 };
 
+function isStaticAttributeValue(node, value) {
+  if (node.value?.type === "Literal") return node.value.value === value;
+  return node.value?.type === "JSXExpressionContainer" && node.value.expression.type === "Literal" && node.value.expression.value === value;
+}
+
+const BASE_UI_SWITCH_SOURCE = /^@base-ui\x2F.*(?:\x2F|)switch(?:\x2F.*)?$/;
+const SWITCH_OWNER_FILE = "src/components/ui/switch.tsx";
+
+const noManualSwitch = {
+  meta: { type: "problem", schema: [] },
+  create(context) {
+    const filename = context.filename ?? context.getFilename();
+    if (filename.endsWith(SWITCH_OWNER_FILE)) return {};
+    return {
+      JSXAttribute(node) {
+        if (node.name.type !== "JSXIdentifier" || node.name.name !== "role") return;
+        if (!isStaticAttributeValue(node, "switch")) return;
+        context.report({
+          node,
+          message:
+            'role="switch" re-implements switch semantics. Use the Switch primitive from src/components/ui/switch.tsx (appearance="row" renders a full-width row); only that file owns Base UI Switch.',
+        });
+      },
+      ImportDeclaration(node) {
+        if (!BASE_UI_SWITCH_SOURCE.test(node.source.value)) return;
+        context.report({
+          node,
+          message:
+            'Base UI Switch is owned by src/components/ui/switch.tsx. Import { Switch } from "@/components/ui/switch" (appearance="row" renders a full-width row) instead of the raw library path.',
+        });
+      },
+    };
+  },
+};
+
+const BASE_UI_TABS_SOURCE = /^@base-ui\x2F.*(?:\x2F|)tabs(?:\x2F.*)?$/;
+
+const noManualTabs = {
+  meta: { type: "problem", schema: [] },
+  create(context) {
+    return {
+      JSXAttribute(node) {
+        if (node.name.type !== "JSXIdentifier" || node.name.name !== "role") return;
+        if (!isStaticAttributeValue(node, "tablist") && !isStaticAttributeValue(node, "tab")) return;
+        context.report({
+          node,
+          message:
+            'role="tablist"/"tab" re-implements tab semantics. A filter over one list is a radio group: use OptionGroup/Option from src/components/ui/option-group.tsx; no shared Tabs owner exists yet.',
+        });
+      },
+      ImportDeclaration(node) {
+        if (!BASE_UI_TABS_SOURCE.test(node.source.value)) return;
+        context.report({
+          node,
+          message:
+            "Base UI Tabs has no owner wrapper yet. Use OptionGroup/Option from src/components/ui/option-group.tsx for selections, or create a src/components/ui owner before importing the library path.",
+        });
+      },
+    };
+  },
+};
+
 function candidateIdentity(candidate) {
   const prefix = candidate.variants.length ? `${[...candidate.variants].sort().join(":")}:` : "";
   const token = `${prefix}${candidate.utility}${candidate.alpha ? `/${candidate.alpha}` : ""}`;
@@ -255,6 +317,8 @@ export const dividimos = {
     "no-conflicting-utilities": noConflictingUtilities,
     "no-arbitrary-layer": noArbitraryLayer,
     "no-manual-overlay": noManualOverlay,
+    "no-manual-switch": noManualSwitch,
+    "no-manual-tabs": noManualTabs,
     "no-direct-auth-flows": restrict(
       [
         "MemberExpression[property.name=/^(signInWithPassword|signUp|signInWithOtp|resetPasswordForEmail|mfa)$/]",

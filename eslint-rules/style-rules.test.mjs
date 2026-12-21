@@ -473,6 +473,72 @@ test("no-manual-overlay flags hand-built fixed covers and raw dialog roles", () 
   });
 });
 
+test("no-manual-switch flags hand-built switch roles and foreign Switch imports", () => {
+  ruleTester.run("no-manual-switch", dividimos.rules["no-manual-switch"], {
+    valid: [
+      {
+        code: 'export const A = ({ on }: { on: boolean }) => <button type="button" aria-pressed={on} onClick={() => {}} />;',
+      },
+      {
+        code: 'export const A = ({ checked, onChange }: { checked: boolean; onChange: (next: boolean) => void }) => <input type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)} />;',
+      },
+      { code: 'export const A = () => <div role="dialog" aria-label="Folha" />;' },
+      { code: 'export const A = () => <div role="radiogroup" aria-label="Modo" />;' },
+      {
+        code: 'import { Switch as SwitchPrimitive } from "@base-ui/react/switch";\nexport const A = () => <SwitchPrimitive.Root />;',
+        filename: "src/components/ui/switch.tsx",
+      },
+      {
+        code: 'export const A = () => <div role="switch" aria-checked="true" />;',
+        filename: "src/components/ui/switch.tsx",
+      },
+    ],
+    invalid: [
+      {
+        code: 'export const A = () => <button type="button" role="switch" aria-checked="true" />;',
+        errors: [{ message: /role="switch" re-implements/ }],
+      },
+      {
+        code: 'export const A = () => <div role={"switch"} aria-checked="true" />;',
+        errors: [{ message: /role="switch" re-implements/ }],
+      },
+      {
+        code: 'import { Switch as SwitchPrimitive } from "@base-ui/react/switch";\nexport const A = () => <SwitchPrimitive.Root />;',
+        errors: [{ message: /owned by src\/components\/ui\/switch\.tsx/ }],
+      },
+      {
+        code: 'import { Thumb } from "@base-ui/react/switch/thumb";\nexport const A = () => <Thumb />;',
+        errors: [{ message: /owned by src\/components\/ui\/switch\.tsx/ }],
+      },
+    ],
+  });
+});
+
+test("no-manual-tabs flags tab roles and foreign Tabs imports", () => {
+  ruleTester.run("no-manual-tabs", dividimos.rules["no-manual-tabs"], {
+    valid: [
+      { code: 'export const A = () => <nav><a href="/conversas">Conversas</a></nav>;' },
+      { code: 'export const A = () => <button type="button" tabIndex={-1}>Fechar</button>;' },
+      { code: 'export const A = () => <div role="radiogroup" aria-label="Modo" />;' },
+      { code: 'import { Checkbox } from "@base-ui/react/checkbox";\nexport const A = () => <Checkbox />;' },
+    ],
+    invalid: [
+      {
+        code: 'export const A = () => <div role="tablist" aria-label="Filtro"><button type="button" role="tab">Todas</button></div>;',
+        errors: [{ message: /tab semantics/ }, { message: /tab semantics/ }],
+      },
+      {
+        code: 'import { Tabs } from "@base-ui/react/tabs";\nexport const A = () => <Tabs />;',
+        errors: [{ message: /no owner wrapper yet/ }],
+      },
+      {
+        code: 'import { TabPanel } from "@base-ui/react/tabs/panel";\nexport const A = () => <TabPanel />;',
+        errors: [{ message: /no owner wrapper yet/ }],
+      },
+    ],
+  });
+});
+
 test("a conditional argument yields the base alone and the base plus the branch", () => {
   const groups = [];
   const probe = {

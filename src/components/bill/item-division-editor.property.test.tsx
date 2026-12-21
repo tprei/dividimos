@@ -258,7 +258,7 @@ function expectInStep(h: Harness, m: Model): void {
   if (m.mode === "equal") {
     for (const i of ALL) {
       const toggle = must(
-        h.container.querySelector(`button[role="switch"][aria-label="${rowLabel("Incluir", i)}"]`),
+        h.container.querySelector(`[role="switch"][aria-label="${rowLabel("Incluir", i)}"]`),
       );
       expect(toggle.getAttribute("aria-checked")).toBe(String(m.selected[i]));
     }
@@ -303,7 +303,7 @@ function applyOp(h: Harness, m: Model, op: Op): void {
     }
     case "toggle": {
       if (m.mode !== "equal") return;
-      fireEvent.click(must(container.querySelector(`button[role="switch"][aria-label="${rowLabel("Incluir", op.i)}"]`)));
+      fireEvent.click(must(container.querySelector(`[role="switch"][aria-label="${rowLabel("Incluir", op.i)}"]`)));
       m.selected[op.i] = !m.selected[op.i];
       return;
     }
