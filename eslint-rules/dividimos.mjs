@@ -1,4 +1,12 @@
+import { readFileSync } from "node:fs";
+import { extendTailwindMerge } from "tailwind-merge";
 import { visitStyleSinks } from "./style-candidates.mjs";
+
+const mergeGroups = JSON.parse(
+  readFileSync(new URL("../src/lib/merge-groups.json", import.meta.url), "utf8"),
+);
+// The same slot contract src/lib/utils.ts cn() uses (src/lib/merge-groups.json).
+const configuredTwMerge = extendTailwindMerge(mergeGroups);
 
 const restrict = (selectors, message) => ({
   meta: { type: "problem", schema: [] },
@@ -51,6 +59,106 @@ const noArbitraryBorderWidth = styleCandidateRule(
     `Use the border width scale instead of ${candidate.raw}: border, border-0, border-2 and friends, whose tokens live in src/app/globals.css.`,
 );
 
+function candidateIdentity(candidate) {
+  const prefix = candidate.variants.length ? `${[...candidate.variants].sort().join(":")}:` : "";
+  const token = `${prefix}${candidate.utility}${candidate.alpha ? `/${candidate.alpha}` : ""}`;
+  return candidate.important ? `!${token}` : token;
+}
+
+function countBy(values) {
+  const counts = new Map();
+  for (const value of values) counts.set(value, (counts.get(value) ?? 0) + 1);
+  return counts;
+}
+
+const noConflictingUtilities = {
+  meta: { type: "problem", schema: [] },
+  create(context) {
+    const sinks = new Map();
+
+    const reportConflict = (candidate, killerRaw) => {
+      const message =
+        killerRaw === candidate.raw
+          ? `Duplicate utility ${candidate.raw} in one class list; keep one.`
+          : `Two utilities compete for the same slot: ${candidate.raw} and ${killerRaw} are both present; keep only the one you want.`;
+      context.report({ node: candidate.node, loc: candidate.loc, message });
+    };
+
+    return {
+      ...visitStyleSinks(context, (candidates, node) => {
+        const groups = sinks.get(node) ?? [];
+        groups.push(candidates);
+        sinks.set(node, groups);
+      }),
+      "Program:exit"() {
+        for (const groups of sinks.values()) {
+          const duplicateIdentities = new Set();
+          for (const candidates of groups) {
+            const seen = new Map();
+            for (const candidate of candidates) {
+              if (candidate.dynamic) continue;
+              const identity = candidateIdentity(candidate);
+              const previous = seen.get(identity);
+              if (
+                previous &&
+                previous.originId !== null &&
+                previous.originId === candidate.originId
+              ) {
+                duplicateIdentities.add(identity);
+                reportConflict(candidate, previous.raw);
+              } else if (!previous) {
+                seen.set(identity, candidate);
+              }
+            }
+          }
+          const appeared = new Map();
+          const survived = new Set();
+          for (const candidates of groups) {
+            const statics = candidates.filter((candidate) => !candidate.dynamic);
+            if (statics.length < 2) {
+              for (const candidate of statics) survived.add(candidateIdentity(candidate));
+              continue;
+            }
+            const kept = countBy(
+              configuredTwMerge(statics.map((candidate) => candidate.raw).join(" "))
+                .split(/\s+/)
+                .filter(Boolean),
+            );
+            for (const candidate of statics) {
+              const identity = candidateIdentity(candidate);
+              appeared.set(identity, candidate);
+              const remaining = kept.get(candidate.raw) ?? 0;
+              if (remaining > 0) {
+                kept.set(candidate.raw, remaining - 1);
+                survived.add(identity);
+              }
+            }
+          }
+          for (const [identity, candidate] of appeared) {
+            if (survived.has(identity) || duplicateIdentities.has(identity)) continue;
+            if (candidate.origin !== "literal") continue;
+            const killer = killerOf(candidate, groups);
+            if (killer === null) continue;
+            reportConflict(candidate, killer.raw);
+          }
+        }
+      },
+    };
+  },
+};
+
+function killerOf(dead, groups) {
+  for (const candidates of groups) {
+    const statics = candidates.filter((candidate) => !candidate.dynamic);
+    for (const candidate of statics) {
+      if (candidate.raw === dead.raw) continue;
+      if (candidate.origin !== "literal") continue;
+      if (configuredTwMerge(`${dead.raw} ${candidate.raw}`) === candidate.raw) return candidate;
+    }
+  }
+  return null;
+}
+
 const noEslintDisable = {
   meta: { type: "problem", schema: [] },
   create(context) {
@@ -75,6 +183,7 @@ export const dividimos = {
     "no-eslint-disable": noEslintDisable,
     "no-arbitrary-timing": noArbitraryTiming,
     "no-arbitrary-border-width": noArbitraryBorderWidth,
+    "no-conflicting-utilities": noConflictingUtilities,
     "no-direct-auth-flows": restrict(
       [
         "MemberExpression[property.name=/^(signInWithPassword|signUp|signInWithOtp|resetPasswordForEmail|mfa)$/]",

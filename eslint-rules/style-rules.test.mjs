@@ -294,6 +294,117 @@ test("template candidates carry exact file offsets", () => {
   ]);
 });
 
+test("no-conflicting-utilities flags duplicates and shadowed slots, allows overrides", () => {
+  ruleTester.run("no-conflicting-utilities", dividimos.rules["no-conflicting-utilities"], {
+    valid: [
+      {
+        code: `
+          import { cn } from "@/lib/utils";
+          export const A = () => <div className={cn("p-4", "px-2")} />;
+        `,
+      },
+      {
+        code: `
+          import { cn } from "@/lib/utils";
+          export const A = ({ compact }: { compact: boolean }) => (
+            <div className={cn("px-2", compact && "p-4")} />
+          );
+        `,
+      },
+      {
+        code: `
+          import { cn } from "@/lib/utils";
+          export function A({ className }: { className?: string }) {
+            return <div className={cn("flex items-center", className)} />;
+          }
+        `,
+      },
+      { code: 'export const A = () => <div className="size-12 w-8 text-2xl/9" />;' },
+      {
+        code: `
+          import { cn } from "@/lib/utils";
+          export const A = () => <div className={cn("text-2xl", "leading-9")} />;
+        `,
+      },
+      {
+        code: `
+          import { cn } from "@/lib/utils";
+          const LINK = "min-h-11 px-2 font-bold text-obj-primary-ink";
+          export const A = () => (
+            <a className={cn(LINK, "flex justify-start text-obj-ink-soft hover:text-obj-ink")} />
+          );
+        `,
+      },
+      {
+        code: `
+          import { cn } from "@/lib/utils";
+          const TRIGGERS = {
+            field: "flex w-full border bg-card px-3 text-base outline-none",
+            chip: "inline-flex rounded-full border px-4 text-sm outline-none",
+          } as const;
+          export const A = ({ variant, shortcut }: { variant: "field" | "chip"; shortcut: boolean }) => (
+            <button
+              className={cn(
+                TRIGGERS[variant],
+                variant === "chip" &&
+                  (shortcut ? "border-dashed bg-card hover:border-primary/50" : "border-primary bg-primary"),
+              )}
+            />
+          );
+        `,
+      },
+      {
+        code: `
+          import { cn } from "@/lib/utils";
+          export const A = ({ compact }: { compact: boolean }) => (
+            <p className={cn("text-pretty leading-5 font-semibold", compact ? "text-sm" : "text-base")} />
+          );
+        `,
+      },
+    ],
+    invalid: [
+      {
+        code: 'export const A = () => <div className="w-4 w-6" />;',
+        errors: [
+          {
+            message:
+              "Two utilities compete for the same slot: w-4 and w-6 are both present; keep only the one you want.",
+          },
+        ],
+      },
+      {
+        code: 'export const A = () => <div className="rounded-sm rounded-md" />;',
+        errors: [{ message: /same slot: rounded-sm and rounded-md/ }],
+      },
+      {
+        code: 'export const A = () => <div className="font-bold font-bold" />;',
+        errors: [{ message: "Duplicate utility font-bold in one class list; keep one." }],
+      },
+      {
+        code: `
+          import { cn } from "@/lib/utils";
+          export const A = () => <div className={cn("px-2", "p-4")} />;
+        `,
+        errors: [{ message: /same slot: px-2 and p-4/ }],
+      },
+      {
+        code: `
+          import { cn } from "@/lib/utils";
+          export const A = () => <div className={cn("text-primary-text", "text-card-foreground")} />;
+        `,
+        errors: [{ message: /same slot: text-primary-text and text-card-foreground/ }],
+      },
+      {
+        code: `
+          import { cn } from "@/lib/utils";
+          export const A = () => <div className={cn("text-2xl", "text-lg")} />;
+        `,
+        errors: [{ message: /same slot: text-2xl and text-lg/ }],
+      },
+    ],
+  });
+});
+
 test("a conditional argument yields the base alone and the base plus the branch", () => {
   const groups = [];
   const probe = {

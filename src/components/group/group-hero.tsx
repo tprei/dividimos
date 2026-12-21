@@ -5,8 +5,9 @@ import { ArrowLeft, Camera, ImagePlus } from "lucide-react";
 import Image from "next/image";
 import { usePullProgress } from "@/components/shared/pull-reveal";
 import { GroupAvatar } from "@/components/shared/group-avatar";
+import { HeroChromeButton } from "@/components/shared/hero-chrome-button";
+import { IdentityWatermark } from "@/components/shared/identity-watermark";
 import { useAvatarPhoto, useGroupPhotoUrl } from "@/components/shared/use-avatar-photo";
-import { Button } from "@/components/ui/button";
 import { springs } from "@/lib/animations";
 import { initialsOf } from "@/lib/people";
 import { cn } from "@/lib/utils";
@@ -25,9 +26,6 @@ export interface GroupHeroProps {
 
 /** Shared-layout id tying the 32px header avatar to this hero. */
 export const groupHeroLayoutId = (groupId: string) => `group-hero-${groupId}`;
-
-const PHOTO_CHROME = "bg-black/65 text-white hover:bg-black/80 hover:text-white dark:hover:bg-black/80";
-const BAND_CHROME = "border border-border bg-card/80 text-foreground hover:bg-card";
 
 const chromeVariants = {
   hidden: { opacity: 0 },
@@ -61,7 +59,6 @@ export function GroupHero({ groupId, name, avatar, meta, onBack, onEditPhoto }: 
   const onPhoto = photoState === "loaded" || photoState === "cached";
   const identityClass = onPhoto ? "text-white" : "text-foreground";
   const glyph = avatar?.kind === "emoji" ? avatar.emoji : initialsOf(name);
-  const chrome = cn("absolute top-3 z-10 size-11 rounded-full backdrop-blur-sm", onPhoto ? PHOTO_CHROME : BAND_CHROME);
   const morphId = reduced ? undefined : groupHeroLayoutId(groupId);
 
   const pull = usePullProgress();
@@ -73,19 +70,18 @@ export function GroupHero({ groupId, name, avatar, meta, onBack, onEditPhoto }: 
 
   const controls = (
     <motion.div variants={chromeVariants}>
-      <Button variant="ghost" size="icon" aria-label="Voltar" className={cn(chrome, "left-3")} onClick={onBack}>
+      <HeroChromeButton label="Voltar" align="left" onPhoto={onPhoto} onClick={onBack}>
         <ArrowLeft className="size-5" />
-      </Button>
+      </HeroChromeButton>
       {onEditPhoto && (
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label="Foto do grupo"
-          className={cn(chrome, "right-3")}
-          onClick={(event) => onEditPhoto(event.currentTarget)}
+        <HeroChromeButton
+          label="Foto do grupo"
+          align="right"
+          onPhoto={onPhoto}
+          onClick={onEditPhoto}
         >
           {onPhoto ? <Camera className="size-5" /> : <ImagePlus className="size-5" />}
-        </Button>
+        </HeroChromeButton>
       )}
     </motion.div>
   );
@@ -140,9 +136,7 @@ export function GroupHero({ groupId, name, avatar, meta, onBack, onEditPhoto }: 
         ) : (
           <>
             <div className="gradient-mesh absolute inset-0" />
-            <span className="pointer-events-none absolute -top-6 right-10 rotate-[-8deg] text-[9rem] leading-none font-black tracking-tighter text-primary-text opacity-10 select-none">
-              {glyph}
-            </span>
+            <IdentityWatermark>{glyph}</IdentityWatermark>
           </>
         )}
       </motion.div>

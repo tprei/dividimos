@@ -1,11 +1,12 @@
 import { FileQuestion } from "lucide-react";
 import Link from "next/link";
 import { buttonVariants } from "@/components/ui/button-variants";
+import { CenteredScreen } from "@/components/ui/centered-screen";
 import { cn } from "@/lib/utils";
 
 export default function NotFound() {
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-lg flex-col items-center justify-center px-6 text-center">
+    <CenteredScreen>
       <div className="rounded-2xl bg-muted/50 p-4">
         <FileQuestion className="h-8 w-8 text-muted-foreground/50" />
       </div>
@@ -19,6 +20,6 @@ export default function NotFound() {
       >
         Voltar ao início
       </Link>
-    </main>
+    </CenteredScreen>
   );
 }

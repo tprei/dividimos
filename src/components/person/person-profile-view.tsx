@@ -8,6 +8,8 @@ import { UserBlockAction } from "@/components/profile/user-block-action";
 import { ReportContentAction } from "@/components/reports/report-content-action";
 import { AmountHeroCard } from "@/components/shared/amount-hero-card";
 import { GroupAvatar } from "@/components/shared/group-avatar";
+import { HeroChromeButton } from "@/components/shared/hero-chrome-button";
+import { IdentityWatermark } from "@/components/shared/identity-watermark";
 import { Money } from "@/components/shared/money";
 import { MoneyReadState } from "@/components/shared/money-read-state";
 import { SectionHeading } from "@/components/shared/section-heading";
@@ -105,9 +107,7 @@ function PersonHero({
         className="absolute inset-0 -z-10"
       >
         <div className="gradient-mesh absolute inset-0" />
-        <span className="pointer-events-none absolute -top-6 right-10 rotate-[-8deg] text-[9rem] leading-none font-black tracking-tighter text-primary-text opacity-10 select-none">
-          {initialsOf(displayName)}
-        </span>
+        <IdentityWatermark>{initialsOf(displayName)}</IdentityWatermark>
       </motion.div>
       {pullActive && (
         <motion.div aria-hidden="true" style={{ opacity: dim }} className="absolute inset-0 bg-foreground" />
@@ -118,15 +118,9 @@ function PersonHero({
         </div>
       )}
       <motion.div variants={chromeVariants}>
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label="Voltar"
-          className="absolute top-3 left-3 z-10 size-11 rounded-full border border-border bg-card/80 text-foreground backdrop-blur-sm hover:bg-card"
-          onClick={onBack}
-        >
+        <HeroChromeButton label="Voltar" align="left" onClick={onBack}>
           <ArrowLeft className="size-5" />
-        </Button>
+        </HeroChromeButton>
       </motion.div>
       <div className="absolute inset-x-0 bottom-0 flex items-end gap-4 px-4 pb-4">
         <motion.div
