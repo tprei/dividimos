@@ -150,6 +150,23 @@ const LEFTOVER_RECEIPT = {
   totalCents: 12_100,
 };
 
+const MATCHING_RECEIPT = {
+  merchant: "Bar da sala",
+  items: [
+    { description: "Cerveja", quantity: 2, unitPriceCents: 1_200, totalCents: 2_400 },
+    { description: "CERVEJA", quantity: 3, unitPriceCents: 1_200, totalCents: 3_600 },
+    { description: "Batata frita", quantity: 1, unitPriceCents: 3_000, totalCents: 3_000 },
+    { description: "Cerveja", quantity: 1, unitPriceCents: 1_400, totalCents: 1_400 },
+  ],
+  serviceFeeBasisPoints: 1_000,
+  fixedFeesCents: 0,
+  totalCents: 11_440,
+};
+
+function receiptLine(page: Page, description: string): Locator {
+  return page.getByRole("button", { name: `Editar ${description}`, exact: true });
+}
+
 function leftoverRow(page: Page, description: string): Locator {
   return page
     .getByRole("region", { name: "Itens restantes" })
@@ -178,12 +195,13 @@ async function openLeftoverReview(page: Page): Promise<void> {
   await expect(page.getByRole("region", { name: "Itens restantes" })).toBeVisible();
 }
 
-async function createLeftoverRoom(
+async function openReceiptReview(
   page: Page,
   context: BrowserContext,
   host: SeededUser,
   loginAs: SyntheticFixtures["loginAs"],
-): Promise<string> {
+  receipt: typeof LEFTOVER_RECEIPT,
+): Promise<void> {
   await context.addInitScript(() => {
     const record = (text: string) => {
       window.__copiedText = text;
@@ -198,14 +216,14 @@ async function createLeftoverRoom(
     await route.fulfill({
       status: 200,
       contentType: "application/json",
-      body: JSON.stringify(LEFTOVER_RECEIPT),
+      body: JSON.stringify(receipt),
     });
   });
   await page.route("**/api/receipt/split-modes", async (route) => {
     await route.fulfill({
       status: 200,
       contentType: "application/json",
-      body: JSON.stringify({ modes: ["per_unit", "per_unit", "per_unit"] }),
+      body: JSON.stringify({ modes: receipt.items.map(() => "per_unit") }),
     });
   });
 
@@ -220,6 +238,9 @@ async function createLeftoverRoom(
   await expect(page.getByRole("heading", { name: "Recibo" })).toBeVisible({
     timeout: 20_000,
   });
+}
+
+async function createRoomFromReview(page: Page): Promise<string> {
   await page.getByRole("button", { name: "Criar sala de divisão" }).click();
   await waitForRoom(page);
 
@@ -231,6 +252,16 @@ async function createLeftoverRoom(
   await inviteDialog.getByRole("button", { name: "Entrar na sala" }).click();
   await expect(inviteDialog).toBeHidden();
   return invitation;
+}
+
+async function createLeftoverRoom(
+  page: Page,
+  context: BrowserContext,
+  host: SeededUser,
+  loginAs: SyntheticFixtures["loginAs"],
+): Promise<string> {
+  await openReceiptReview(page, context, host, loginAs, LEFTOVER_RECEIPT);
+  return createRoomFromReview(page);
 }
 
 test.describe("Assignment room multi-client acceptance", () => {
@@ -971,5 +1002,59 @@ test.describe("Assignment room multi-client acceptance", () => {
         guestBContext?.close() ?? Promise.resolve(),
       ]);
     }
+  });
+
+  test("combines matching receipt lines before creating the room", async ({
+    context,
+    loginAs,
+    page,
+    seed,
+  }) => {
+    const host = await seed.createUser({ name: HOST_NAME });
+    await openReceiptReview(page, context, host, loginAs, MATCHING_RECEIPT);
+
+    const prompt = page.getByRole("region", { name: "Combinar itens?", exact: true });
+    await expect(prompt).toBeVisible();
+    await prompt.getByRole("button", { name: "Combinar", exact: true }).click();
+    await expect(prompt).toHaveCount(0);
+
+    const combinedToggle = page.getByRole("button", { name: "2 pedidos combinados", exact: true });
+    await expect(combinedToggle).toBeVisible();
+    await expect(page.getByText(/^5\s*×\s*R\$\s*12,00$/)).toBeVisible();
+    await expect(receiptLine(page, "Cerveja")).toHaveCount(2);
+    await expect(receiptLine(page, "Cerveja").filter({ hasText: /R\$\s*60,00/ })).toHaveCount(1);
+
+    await combinedToggle.click();
+    const originals = page
+      .getByRole("list", { name: "Pedidos na nota", exact: true })
+      .getByRole("listitem");
+    await expect(originals).toHaveCount(2);
+    await expect(originals.nth(0)).toContainText(/Cerveja\s*2\s*×\s*R\$\s*12,00\s*R\$\s*24,00/);
+    await expect(originals.nth(1)).toContainText(/CERVEJA\s*3\s*×\s*R\$\s*12,00\s*R\$\s*36,00/);
+
+    await page.getByRole("button", { name: "Separar", exact: true }).click();
+    await expect(combinedToggle).toBeHidden();
+    await expect(receiptLine(page, "Cerveja").filter({ hasText: /R\$\s*24,00/ })).toHaveCount(1);
+    await expect(receiptLine(page, "CERVEJA").filter({ hasText: /R\$\s*36,00/ })).toHaveCount(1);
+    await expect(page.getByText(/^2\s*×\s*R\$\s*12,00$/)).toBeVisible();
+    await expect(page.getByText(/^3\s*×\s*R\$\s*12,00$/)).toBeVisible();
+    await expect(prompt).toHaveCount(0);
+
+    const quietCombine = page.getByRole("button", { name: "Combinar os 2 pedidos", exact: true });
+    await expect(quietCombine).toBeVisible();
+    await quietCombine.click();
+    await expect(combinedToggle).toBeVisible();
+    await expect(page.getByText(/^5\s*×\s*R\$\s*12,00$/)).toBeVisible();
+
+    await expect(
+      page.getByRole("button", { name: "Criar sala de divisão", exact: true }),
+    ).toBeEnabled();
+    await createRoomFromReview(page);
+
+    const perUnit = page.getByRole("region", { name: "Por unidade" }).getByRole("listitem");
+    await expect(perUnit).toHaveCount(3);
+    const combinedItem = perUnit.filter({ hasText: /R\$\s*60,00/ });
+    await expect(combinedItem).toContainText(/5\s*×\s*R\$\s*12,00/);
+    await expect(perUnit.filter({ hasText: /R\$\s*14,00/ })).toContainText(/1\s*×\s*R\$\s*14,00/);
   });
 });

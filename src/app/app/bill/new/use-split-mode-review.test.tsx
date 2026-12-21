@@ -136,7 +136,113 @@ describe("useSplitModeReview", () => {
     expect(result.current.modes).toEqual(["shared", "per_unit"]);
   });
 
+  it("gives a combined line the mode of its first member", async () => {
+    mocks.requestSplitModes.mockResolvedValueOnce(["shared", "per_unit", "per_unit"]);
+    const { result } = renderHook(() => useSplitModeReview(threeItems));
+    await waitFor(() => expect(result.current.phase).toBe("landed"));
+
+    act(() => {
+      result.current.onCombineLines([0, 2]);
+    });
+
+    expect(result.current.modes).toEqual(["shared", "per_unit"]);
+  });
+
+  it("restores each member with the combined line's mode and original position when separated", async () => {
+    mocks.requestSplitModes.mockResolvedValueOnce(["shared", "per_unit", "per_unit"]);
+    const { result } = renderHook(() => useSplitModeReview(threeItems));
+    await waitFor(() => expect(result.current.phase).toBe("landed"));
+
+    act(() => {
+      result.current.onCombineLines([0, 2]);
+    });
+    act(() => {
+      result.current.onSeparateLine(0);
+    });
+
+    expect(result.current.modes).toEqual(["shared", "per_unit", "shared"]);
+  });
+
+  it("fills only the combined line when the suggestion lands after combining, and its members take its mode when separated", async () => {
+    const suggestion = Promise.withResolvers<AssignmentItemSplitMode[]>();
+    mocks.requestSplitModes.mockReturnValueOnce(suggestion.promise);
+    const { result } = renderHook(() => useSplitModeReview(threeItems));
+
+    act(() => {
+      result.current.onCombineLines([0, 2]);
+    });
+    await act(async () => {
+      suggestion.resolve(["shared", "per_unit", "per_unit"]);
+    });
+
+    await waitFor(() => expect(result.current.phase).toBe("landed"));
+    expect(result.current.modes).toEqual(["shared", "per_unit"]);
+
+    act(() => {
+      result.current.onSeparateLine(0);
+    });
+
+    expect(result.current.modes).toEqual(["shared", "per_unit", "shared"]);
+  });
+
+  it("keeps the hand-set mode of a combined line on its members after separating it", async () => {
+    const suggestion = Promise.withResolvers<AssignmentItemSplitMode[]>();
+    mocks.requestSplitModes.mockReturnValueOnce(suggestion.promise);
+    const { result } = renderHook(() => useSplitModeReview(threeItems));
+
+    act(() => {
+      result.current.onCombineLines([0, 2]);
+    });
+    act(() => {
+      result.current.onModeChange(0, "per_unit");
+    });
+    act(() => {
+      result.current.onSeparateLine(0);
+    });
+    await act(async () => {
+      suggestion.resolve(["shared", "shared", "shared"]);
+    });
+
+    await waitFor(() => expect(result.current.phase).toBe("landed"));
+    expect(result.current.modes).toEqual(["per_unit", "shared", "per_unit"]);
+  });
+
+  it("keeps a mode the host set on a combined line when the suggestion lands", async () => {
+    const suggestion = Promise.withResolvers<AssignmentItemSplitMode[]>();
+    mocks.requestSplitModes.mockReturnValueOnce(suggestion.promise);
+    const { result } = renderHook(() => useSplitModeReview(threeItems));
+
+    act(() => {
+      result.current.onCombineLines([0, 2]);
+    });
+    act(() => {
+      result.current.onModeChange(0, "per_unit");
+    });
+    await act(async () => {
+      suggestion.resolve(["shared", "shared", "shared"]);
+    });
+
+    await waitFor(() => expect(result.current.phase).toBe("landed"));
+    expect(result.current.modes).toEqual(["per_unit", "shared"]);
+  });
+
+  it("drops a combined line and its members when the line is removed", async () => {
+    mocks.requestSplitModes.mockResolvedValueOnce(["shared", "per_unit", "per_unit"]);
+    const { result } = renderHook(() => useSplitModeReview(threeItems));
+    await waitFor(() => expect(result.current.phase).toBe("landed"));
+
+    act(() => {
+      result.current.onCombineLines([0, 2]);
+    });
+    act(() => {
+      result.current.onRemoveLine(0);
+    });
+
+    expect(result.current.modes).toEqual(["per_unit"]);
+  });
+
   it("sends no request for a receipt without items", () => {
+
     const { result } = renderHook(() => useSplitModeReview([]));
 
     expect(mocks.requestSplitModes).not.toHaveBeenCalled();
