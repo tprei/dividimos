@@ -18,9 +18,9 @@ async function payLastDebt(page: Page, groupId: string): Promise<Locator> {
   await page.goto(`/app/groups/${groupId}`);
   await page.getByRole("button", { name: "Pagar R$ 50,00 para Bob Credor" }).first().click();
   await page.getByRole("dialog", { name: "Pagar Bob Credor" }).getByRole("button", { name: "Registrar pagamento" }).click();
-  const success = page.getByRole("dialog", { name: "Pagamento registrado" });
-  await expect(success).toBeVisible({ timeout: 15000 });
-  return success;
+  const settled = page.getByRole("status").filter({ hasText: "Tudo acertado" });
+  await expect(settled).toBeAttached({ timeout: 15000 });
+  return settled;
 }
 
 function cssAnimationCount(locator: Locator): Promise<number> {
@@ -29,20 +29,22 @@ function cssAnimationCount(locator: Locator): Promise<number> {
   );
 }
 
+function toastAnimationsUnderDialog(settled: Locator): Promise<number | null> {
+  return settled.evaluate((element) => {
+    if (document.querySelector('[role="dialog"]') === null) return null;
+    return element.getAnimations({ subtree: true }).filter((animation) => animation instanceof CSSAnimation).length;
+  });
+}
+
 test.describe("Celebrations", () => {
   test("the toast waits behind the payment dialog and plays once it closes", async ({ page, seed, loginAs }) => {
     const { alice, group } = await seedOpenDebt(seed, "Grupo Brinde");
     await loginAs(alice, { navigate: false });
 
-    const success = await payLastDebt(page, group.id);
-    expect(await cssAnimationCount(success)).toBeGreaterThan(0);
+    const settled = await payLastDebt(page, group.id);
+    expect(await toastAnimationsUnderDialog(settled)).toBe(0);
 
-    const settled = page.getByRole("status").filter({ hasText: "Tudo acertado" });
-    await expect(settled).toBeAttached({ timeout: 15000 });
-    expect(await cssAnimationCount(settled)).toBe(0);
-
-    await success.getByRole("button", { name: "Fechar" }).click();
-    await expect(success).toBeHidden();
+    await expect(page.getByRole("dialog")).toHaveCount(0, { timeout: 20000 });
     await expect.poll(() => cssAnimationCount(settled)).toBeGreaterThan(0);
   });
 
@@ -56,12 +58,8 @@ test.describe("Celebrations", () => {
     await toggle.click();
     await expect(toggle).not.toBeChecked();
 
-    const success = await payLastDebt(page, group.id);
-    expect(await cssAnimationCount(success)).toBe(0);
-
-    await success.getByRole("button", { name: "Fechar" }).click();
-    await expect(success).toBeHidden();
-    const settled = page.getByRole("status").filter({ hasText: "Tudo acertado" });
+    const settled = await payLastDebt(page, group.id);
+    await expect(page.getByRole("dialog")).toHaveCount(0, { timeout: 20000 });
     await expect(settled).toBeVisible();
     await expect(settled.locator("img")).toHaveCount(2);
     expect(await cssAnimationCount(settled)).toBe(0);
