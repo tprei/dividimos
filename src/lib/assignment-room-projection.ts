@@ -484,3 +484,55 @@ export function previewLeftoverSplit(
     value: { perPersonCents, explanation: { operands, resultCents: perPersonCents } },
   };
 }
+
+export interface RoomLeftoverItem {
+  item: AssignmentRoomItem;
+  capacityTicks: number;
+  leftoverTicks: number;
+}
+
+function ticksHeld(room: AssignmentRoomSnapshot, itemId: string, participantId: string): number {
+  return room.claims
+    .filter((claim) => claim.itemId === itemId && claim.participantId === participantId)
+    .reduce((sum, claim) => sum + claim.ticks, 0);
+}
+
+/** Items with capacity no active participant holds, in ordinal order, with the ticks still free. */
+export function roomLeftoverItems(room: AssignmentRoomSnapshot): RoomLeftoverItem[] {
+  const active = new Set(
+    room.participants.filter((participant) => !participant.removed).map((participant) => participant.id),
+  );
+  return [...room.items]
+    .sort((a, b) => a.ordinal - b.ordinal)
+    .flatMap((item) => {
+      const heldTicks = room.claims
+        .filter((claim) => claim.itemId === item.id && active.has(claim.participantId))
+        .reduce((sum, claim) => sum + claim.ticks, 0);
+      const capacity = capacityTicks(item);
+      const leftoverTicks = capacity - heldTicks;
+      return leftoverTicks > 0 ? [{ item, capacityTicks: capacity, leftoverTicks }] : [];
+    });
+}
+
+/** Listed leftovers fully taken by this update, each with the first active person whose ticks on it grew. */
+export function takenLeftovers(
+  before: AssignmentRoomSnapshot,
+  after: AssignmentRoomSnapshot,
+  itemIds: readonly string[],
+): { itemId: string; participantId: string }[] {
+  const leftoverBefore = new Set(roomLeftoverItems(before).map(({ item }) => item.id));
+  const leftoverAfter = new Set(roomLeftoverItems(after).map(({ item }) => item.id));
+  const takers = after.participants
+    .filter((participant) => !participant.removed)
+    .sort((a, b) => a.ordinal - b.ordinal);
+  return itemIds.flatMap((itemId) => {
+    if (!leftoverBefore.has(itemId) || leftoverAfter.has(itemId)) return [];
+    const splitModeBefore = before.items.find((candidate) => candidate.id === itemId)?.splitMode;
+    const splitModeAfter = after.items.find((candidate) => candidate.id === itemId)?.splitMode;
+    if (splitModeBefore !== splitModeAfter) return [];
+    const taker = takers.find(
+      (participant) => ticksHeld(after, itemId, participant.id) > ticksHeld(before, itemId, participant.id),
+    );
+    return taker === undefined ? [] : [{ itemId, participantId: taker.id }];
+  });
+}

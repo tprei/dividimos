@@ -11,6 +11,8 @@ import {
   previewLeftoverSplit,
   previewShareJoinCents,
   projectAssignmentRoomMoney,
+  roomLeftoverItems,
+  takenLeftovers,
 } from "@/lib/assignment-room-projection";
 import { splitTicksEvenly } from "@/lib/assignment-room-split";
 import {
@@ -1127,5 +1129,190 @@ describe("previewLeftoverSplit", () => {
         },
       },
     });
+  });
+});
+
+describe("roomLeftoverItems", () => {
+  const pizza: AssignmentRoomItem = {
+    id: "item-pizza",
+    ordinal: 0,
+    revision: 1,
+    description: "Pizza",
+    quantityMilliunits: 1000,
+    unitPriceCents: 10000,
+    totalPriceCents: 10000,
+    splitMode: "shared",
+  };
+  const agua: AssignmentRoomItem = {
+    id: "item-agua",
+    ordinal: 1,
+    revision: 1,
+    description: "Água",
+    quantityMilliunits: 1000,
+    unitPriceCents: 3000,
+    totalPriceCents: 3000,
+    splitMode: "per_unit",
+  };
+  const cerveja: AssignmentRoomItem = {
+    id: "item-cerveja",
+    ordinal: 2,
+    revision: 1,
+    description: "Cerveja",
+    quantityMilliunits: 2000,
+    unitPriceCents: 1200,
+    totalPriceCents: 2400,
+    splitMode: "per_unit",
+  };
+
+  it("lists the ticks no active person holds, in ordinal order, and leaves out fully held items", () => {
+    const room = canonicalRoom({
+      participants: [makeParticipant("p-ana", 1), makeParticipant("p-bia", 2), makeParticipant("p-carla", 3)],
+      items: [cerveja, agua, pizza],
+      claims: [
+        { itemId: "item-cerveja", participantId: "p-ana", ticks: 120_000 },
+        { itemId: "item-agua", participantId: "p-carla", ticks: 120_000 },
+      ],
+      serviceFeeBasisPoints: 0,
+      fixedFeeCents: 0,
+      totalCents: 15400,
+    });
+
+    expect(roomLeftoverItems(room)).toEqual([
+      { item: pizza, capacityTicks: 120_000, leftoverTicks: 120_000 },
+      { item: cerveja, capacityTicks: 240_000, leftoverTicks: 120_000 },
+    ]);
+  });
+
+  it("counts no claim held by a removed participant", () => {
+    const room = canonicalRoom({
+      participants: [makeParticipant("p-ana", 1), makeParticipant("p-dani", 2, true)],
+      items: [agua],
+      claims: [{ itemId: "item-agua", participantId: "p-dani", ticks: 120_000 }],
+      serviceFeeBasisPoints: 0,
+      fixedFeeCents: 0,
+      totalCents: 3000,
+    });
+
+    expect(roomLeftoverItems(room)).toEqual([
+      { item: agua, capacityTicks: 120_000, leftoverTicks: 120_000 },
+    ]);
+  });
+});
+
+describe("takenLeftovers", () => {
+  const cerveja: AssignmentRoomItem = {
+    id: "item-cerveja",
+    ordinal: 0,
+    revision: 1,
+    description: "Cerveja",
+    quantityMilliunits: 1000,
+    unitPriceCents: 1200,
+    totalPriceCents: 1200,
+    splitMode: "per_unit",
+  };
+  const porcoes: AssignmentRoomItem = {
+    id: "item-porcoes",
+    ordinal: 1,
+    revision: 1,
+    description: "Porções",
+    quantityMilliunits: 2000,
+    unitPriceCents: 1500,
+    totalPriceCents: 3000,
+    splitMode: "per_unit",
+  };
+  const pizza: AssignmentRoomItem = {
+    id: "item-pizza",
+    ordinal: 2,
+    revision: 1,
+    description: "Pizza",
+    quantityMilliunits: 1000,
+    unitPriceCents: 10000,
+    totalPriceCents: 10000,
+    splitMode: "shared",
+  };
+  const participants = [
+    makeParticipant("p-bia", 2),
+    makeParticipant("p-ana", 1),
+    makeParticipant("p-carla", 3),
+  ];
+  const empty = canonicalRoom({
+    participants,
+    items: [cerveja, porcoes, pizza],
+    claims: [],
+    serviceFeeBasisPoints: 0,
+    fixedFeeCents: 0,
+    totalCents: 14200,
+  });
+
+  it("names the person whose claim takes a listed leftover in full", () => {
+    const after = {
+      ...empty,
+      claims: [{ itemId: "item-cerveja", participantId: "p-bia", ticks: 120_000 }],
+    };
+
+    expect(takenLeftovers(empty, after, ["item-cerveja", "item-pizza"])).toEqual([
+      { itemId: "item-cerveja", participantId: "p-bia" },
+    ]);
+  });
+
+  it("reports nothing while part of a leftover is still free", () => {
+    const after = {
+      ...empty,
+      claims: [{ itemId: "item-porcoes", participantId: "p-ana", ticks: 120_000 }],
+    };
+
+    expect(takenLeftovers(empty, after, ["item-porcoes"])).toEqual([]);
+  });
+
+  it("ignores an item that had no leftover before, even when its ticks move between people", () => {
+    const shared = canonicalRoom({
+      participants,
+      items: [pizza],
+      claims: [
+        { itemId: "item-pizza", participantId: "p-ana", ticks: 60_000 },
+        { itemId: "item-pizza", participantId: "p-bia", ticks: 60_000 },
+      ],
+      serviceFeeBasisPoints: 0,
+      fixedFeeCents: 0,
+      totalCents: 10000,
+    });
+    const after = {
+      ...shared,
+      claims: [
+        { itemId: "item-pizza", participantId: "p-ana", ticks: 70_000 },
+        { itemId: "item-pizza", participantId: "p-bia", ticks: 50_000 },
+      ],
+    };
+
+    expect(takenLeftovers(shared, after, ["item-pizza"])).toEqual([]);
+  });
+
+  it("names the first active person by ordinal whose ticks on the leftover grew", () => {
+    const after = {
+      ...empty,
+      claims: [
+        { itemId: "item-pizza", participantId: "p-bia", ticks: 60_000 },
+        { itemId: "item-pizza", participantId: "p-ana", ticks: 60_000 },
+      ],
+    };
+
+    expect(takenLeftovers(empty, after, ["item-pizza"])).toEqual([
+      { itemId: "item-pizza", participantId: "p-ana" },
+    ]);
+  });
+
+  it("reports nothing when a listed leftover's split mode switches in the same update", () => {
+    const held = {
+      ...empty,
+      claims: [{ itemId: "item-cerveja", participantId: "p-bia", ticks: 60_000 }],
+    };
+    const switched: AssignmentRoomItem = { ...cerveja, splitMode: "shared" };
+    const after = {
+      ...held,
+      items: [switched, porcoes, pizza],
+      claims: [{ itemId: "item-cerveja", participantId: "p-bia", ticks: 120_000 }],
+    };
+
+    expect(takenLeftovers(held, after, ["item-cerveja"])).toEqual([]);
   });
 });

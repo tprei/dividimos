@@ -1,10 +1,12 @@
 "use client";
 
+import { Check } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { RoomBoard, type RoomBoardNotice } from "@/components/assignment-room/room-board";
 import { RoomBreakdown } from "@/components/assignment-room/room-breakdown";
 import { RoomJoin, type RoomJoinIdentity } from "@/components/assignment-room/room-join";
+import { RoomLeftovers, type RoomLeftoverItemRevision } from "@/components/assignment-room/room-leftovers";
 import {
   buildAssignmentRoomFailureMessage,
   RoomReview,
@@ -14,8 +16,8 @@ import { SplitModeTag } from "@/components/shared/split-mode-tag";
 import { Button } from "@/components/ui/button";
 import { haptics } from "@/hooks/use-haptics";
 import { buildAssignmentExpense } from "@/lib/assignment-room-money";
-import { switchedToPerUnitNotice, switchedToSharedNotice } from "@/lib/assignment-room-notices";
-import { compareItemAmounts, projectAssignmentRoomMoney } from "@/lib/assignment-room-projection";
+import { leftoverClaimedNotice, switchedToPerUnitNotice, switchedToSharedNotice } from "@/lib/assignment-room-notices";
+import { compareItemAmounts, projectAssignmentRoomMoney, roomLeftoverItems, takenLeftovers } from "@/lib/assignment-room-projection";
 import { buildAssignmentRoomUrl } from "@/lib/assignment-room-qr";
 import { formatRoomTicks } from "@/lib/assignment-room-quantity";
 import { allocateEvenly } from "@/lib/expense-money";
@@ -41,7 +43,9 @@ import {
   setAssignmentRoomClaim,
   setAssignmentRoomItemClaims,
   setAssignmentRoomItemSplitMode,
+  setAssignmentRoomParticipantDone,
   setAssignmentRoomShareMember,
+  splitAssignmentRoomLeftovers,
 } from "@/lib/sync/encrypted-assignment-rooms";
 import { attachAuthListener } from "@/lib/sync/auth";
 import { getAuthGeneration } from "@/lib/sync/client";
@@ -167,6 +171,12 @@ function RoomPageContent({ roomId }: RoomPageClientProps) {
   const [splitError, setSplitError] = useState<{ itemId: string; message: string } | null>(null);
   const [notice, setNotice] = useState<RoomBoardNotice | null>(null);
   const noticeIdRef = useRef(0);
+  const leftoverNoticeQueueRef = useRef<RoomBoardNotice[]>([]);
+  const [leftoversOpen, setLeftoversOpen] = useState(false);
+  const [leftoversPending, setLeftoversPending] = useState(false);
+  const [leftoversError, setLeftoversError] = useState<string | null>(null);
+  const leftoversSplitRef = useRef(false);
+  const [donePending, setDonePending] = useState(false);
   const [pendingParticipantIds, setPendingParticipantIds] = useState<string[]>([]);
   const [rotatingInvite, setRotatingInvite] = useState(false);
   const [inviteOpen, setInviteOpen] = useState(false);
@@ -302,6 +312,41 @@ function RoomPageContent({ roomId }: RoomPageClientProps) {
     };
   }, [closedHostRevision, roomId]);
 
+  const onLeftoverRoomChange = useEffectEvent(
+    (before: AssignmentRoomSnapshot, after: AssignmentRoomSnapshot) => {
+      const listedIds = roomLeftoverItems(before).map(({ item }) => item.id);
+      const queued = takenLeftovers(before, after, listedIds).flatMap((taken): RoomBoardNotice[] => {
+        const item = roomItem(before, taken.itemId);
+        const name = participantNames(after).get(taken.participantId);
+        if (name === undefined) return [];
+        const id = nextNoticeId();
+        return [
+          {
+            id,
+            icon: <SplitModeTag mode={item.splitMode} variant="icon" size="sm" />,
+            children: leftoverClaimedNotice(name, item),
+            durationMs: 4000,
+            onDone: () => finishLeftoverNotice(id),
+          },
+        ];
+      });
+      if (queued.length === 0) return;
+      leftoverNoticeQueueRef.current.push(...queued);
+      setNotice(leftoverNoticeQueueRef.current.at(0) ?? null);
+    },
+  );
+
+  useEffect(() => {
+    if (!leftoversOpen) return;
+    return useAssignmentRoomStore.subscribe((state, previous) => {
+      if (leftoversSplitRef.current) return;
+      const before = previous.rooms[roomId]?.view?.room;
+      const after = state.rooms[roomId]?.view?.room;
+      if (!before || !after || before === after) return;
+      onLeftoverRoomChange(before, after);
+    });
+  }, [leftoversOpen, roomId]);
+
   // "Edit claims" is only meaningful for the current closing; a new status
   // must land back on the review screen in the same render it appears.
   const roomStatus = view?.room.status ?? null;
@@ -309,6 +354,7 @@ function RoomPageContent({ roomId }: RoomPageClientProps) {
   if (roomStatus !== lastRoomStatus) {
     setLastRoomStatus(roomStatus);
     setEditingClosed(false);
+    setLeftoversOpen(false);
     setNotice(null);
   }
 
@@ -478,6 +524,16 @@ function RoomPageContent({ roomId }: RoomPageClientProps) {
 
   function clearNotice(id: number) {
     setNotice((current) => (current?.id === id ? null : current));
+  }
+
+  function finishLeftoverNotice(id: number) {
+    leftoverNoticeQueueRef.current = leftoverNoticeQueueRef.current.filter((queued) => queued.id !== id);
+    setNotice(leftoverNoticeQueueRef.current.at(0) ?? null);
+  }
+
+  function resetLeftoverNotices() {
+    leftoverNoticeQueueRef.current = [];
+    setNotice(null);
   }
 
   function leaveClosedEditing() {
@@ -660,6 +716,57 @@ function RoomPageContent({ roomId }: RoomPageClientProps) {
       setCancelPending(false);
     }
   }
+  function openLeftovers() {
+    resetLeftoverNotices();
+    setLeftoversError(null);
+    setLeftoversOpen(true);
+  }
+
+  function leaveLeftovers() {
+    resetLeftoverNotices();
+    setLeftoversError(null);
+    setLeftoversOpen(false);
+  }
+
+  async function handleSplitLeftovers(items: RoomLeftoverItemRevision[], participantIds: string[]) {
+    if (!view || !entry?.connected || view.role !== "host" || leftoversPending) return;
+    if (view.room.status !== "open") return;
+    setLeftoversPending(true);
+    setLeftoversError(null);
+    leftoversSplitRef.current = true;
+    try {
+      await splitAssignmentRoomLeftovers({ roomId, items, participantIds });
+      haptics.success();
+      leaveLeftovers();
+    } catch (error) {
+      haptics.error();
+      setLeftoversError(ledgerErrorMessage(error));
+    } finally {
+      leftoversSplitRef.current = false;
+      setLeftoversPending(false);
+    }
+  }
+
+  async function handleDoneChange(done: boolean) {
+    if (!view || !entry?.connected || view.room.status !== "open" || donePending) return;
+    setDonePending(true);
+    try {
+      await setAssignmentRoomParticipantDone({ roomId, done });
+    } catch (error) {
+      haptics.error();
+      const id = nextNoticeId();
+      setNotice({
+        id,
+        icon: <Check />,
+        children: ledgerErrorMessage(error),
+        durationMs: 4000,
+        onDone: () => clearNotice(id),
+      });
+    } finally {
+      setDonePending(false);
+    }
+  }
+
   function handleCreateBill() {
     const destination = "/app/bill/new";
     router.push(accountId ? destination : `/auth?next=${encodeURIComponent(destination)}`);
@@ -852,6 +959,23 @@ function RoomPageContent({ roomId }: RoomPageClientProps) {
     );
   }
 
+  if (view.role === "host" && leftoversOpen && view.room.status === "open") {
+    return (
+      <>
+        {pageError && <p role="alert" className="mx-auto mt-3 max-w-2xl rounded-xl border px-4 py-3 text-sm text-destructive-text">{pageError}</p>}
+        <RoomLeftovers
+          room={view.room}
+          connected={entry?.connected ?? false}
+          pending={leftoversPending}
+          error={leftoversError}
+          notice={notice}
+          onBack={leaveLeftovers}
+          onSplit={handleSplitLeftovers}
+        />
+      </>
+    );
+  }
+
   const boardError = pageError ?? completionError;
   return (
     <>
@@ -884,6 +1008,9 @@ function RoomPageContent({ roomId }: RoomPageClientProps) {
         onClose={handleClose}
         onCancel={handleCancel}
         onCreateBill={handleCreateBill}
+        donePending={donePending}
+        onReviewLeftovers={openLeftovers}
+        onDoneChange={(done) => void handleDoneChange(done)}
       />
     </>
   );

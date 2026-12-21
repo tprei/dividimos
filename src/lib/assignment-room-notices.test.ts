@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  finishedNames,
+  leftoverClaimedNotice,
+  leftoverSplitLead,
+  reviewPendingLabel,
+  stillChoosingStatus,
   switchedToPerUnitNotice,
   switchedToSharedNotice,
 } from "@/lib/assignment-room-notices";
@@ -72,6 +77,74 @@ describe("switchedToSharedNotice", () => {
   it("drops the names clause when nobody holds a share", () => {
     expect(switchedToSharedNotice({ description: "Viagem" }, [], [])).toBe(
       "Viagem virou compartilhada.",
+    );
+  });
+});
+
+describe("stillChoosingStatus", () => {
+  it("says everyone has chosen when nobody is left", () => {
+    expect(stillChoosingStatus([])).toBe("Todos já escolheram");
+  });
+
+  it("names one or two people and counts three or more", () => {
+    expect(stillChoosingStatus(["Bia"])).toBe("Falta Bia");
+    expect(stillChoosingStatus(["Bia", "Carla"])).toBe("Faltam Bia e Carla");
+    expect(stillChoosingStatus(["Bia", "Carla", "Dani"])).toBe("Faltam 3 pessoas");
+  });
+});
+
+describe("finishedNames", () => {
+  it("says nobody has chosen yet when the list is empty", () => {
+    expect(finishedNames([])).toBe("Ninguém escolheu ainda");
+  });
+
+  it("lists the people who already chose everything", () => {
+    expect(finishedNames(["Ana"])).toBe("Já escolheram: Ana");
+    expect(finishedNames(["Ana", "Bia", "Carla"])).toBe("Já escolheram: Ana, Bia e Carla");
+  });
+});
+
+describe("reviewPendingLabel", () => {
+  it("counts the items still waiting for an owner", () => {
+    expect(reviewPendingLabel(1)).toBe("Revisar 1 pendência");
+    expect(reviewPendingLabel(3)).toBe("Revisar 3 pendências");
+  });
+});
+
+describe("leftoverSplitLead", () => {
+  it("names the leftovers when every listed item is checked", () => {
+    expect(leftoverSplitLead(1, 1)).toBe("O item restante fica");
+    expect(leftoverSplitLead(2, 2)).toBe("Os itens restantes ficam");
+  });
+
+  it("names the checked items when only some are checked", () => {
+    expect(leftoverSplitLead(1, 2)).toBe("O item marcado fica");
+    expect(leftoverSplitLead(2, 3)).toBe("Os itens marcados ficam");
+  });
+});
+
+describe("leftoverClaimedNotice", () => {
+  it("agrees the article and verb with a feminine singular item", () => {
+    expect(leftoverClaimedNotice("Luiza", { description: "Caipirinha" })).toBe(
+      "Luiza pegou a Caipirinha que sobrou",
+    );
+  });
+
+  it("agrees with a feminine plural item", () => {
+    expect(leftoverClaimedNotice("Nanda", { description: "Cervejas" })).toBe(
+      "Nanda pegou as Cervejas que sobraram",
+    );
+  });
+
+  it("agrees with a masculine plural item", () => {
+    expect(leftoverClaimedNotice("Luiza", { description: "Refrigerantes" })).toBe(
+      "Luiza pegou os Refrigerantes que sobraram",
+    );
+  });
+
+  it("agrees with a masculine singular item", () => {
+    expect(leftoverClaimedNotice("Ana", { description: "Pão de queijo" })).toBe(
+      "Ana pegou o Pão de queijo que sobrou",
     );
   });
 });

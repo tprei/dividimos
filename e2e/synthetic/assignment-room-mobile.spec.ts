@@ -407,7 +407,7 @@ test.describe("Assignment room on a phone", () => {
     const lastRow = row(page, "Item longo número 12");
     await lastRow.scrollIntoViewIfNeeded();
     await expect(lastRow).toBeInViewport();
-    const footer = page.getByRole("button", { name: /^Encerrar sala/ });
+    const footer = page.getByRole("button", { name: /^Revisar \d+ pendências?$/ });
     await footer.scrollIntoViewIfNeeded();
     await expect(footer).toBeInViewport();
 

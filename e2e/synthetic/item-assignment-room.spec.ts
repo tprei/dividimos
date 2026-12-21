@@ -1,6 +1,7 @@
 import { devices } from "@playwright/test";
 import type { Browser, BrowserContext, Locator, Page, TestInfo } from "@playwright/test";
-import { expect, test } from "../fixtures";
+import { expect, test, type SyntheticFixtures } from "../fixtures";
+import type { SeededUser } from "../seed-helper";
 
 const TINY_PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
@@ -135,6 +136,101 @@ function phoneContext(browser: Browser, model: "iPhone 13" | "Pixel 5") {
   return browser.browserType().name() === "webkit"
     ? screen
     : { ...screen, isMobile };
+}
+
+const LEFTOVER_RECEIPT = {
+  merchant: "Bar da sala",
+  items: [
+    { description: "Cervejas", quantity: 3, unitPriceCents: 2_000, totalCents: 6_000 },
+    { description: "Petiscos", quantity: 2, unitPriceCents: 1_000, totalCents: 2_000 },
+    { description: "Batata frita", quantity: 1, unitPriceCents: 3_000, totalCents: 3_000 },
+  ],
+  serviceFeeBasisPoints: 1_000,
+  fixedFeesCents: 0,
+  totalCents: 12_100,
+};
+
+function leftoverRow(page: Page, description: string): Locator {
+  return page
+    .getByRole("region", { name: "Itens restantes" })
+    .locator("li")
+    .filter({ has: page.getByText(description, { exact: true }) });
+}
+
+function personChip(page: Page, displayName: string): Locator {
+  return page
+    .getByRole("group", { name: "Dividir igualmente entre" })
+    .getByRole("button", { name: displayName, exact: true });
+}
+
+function doneToggle(page: Page): Locator {
+  return page.getByRole("button", { name: "Já escolhi tudo", exact: true });
+}
+
+function suaParte(page: Page): Locator {
+  return page.locator("footer").getByRole("button", { name: /ver cálculo$/ });
+}
+
+async function openLeftoverReview(page: Page): Promise<void> {
+  const review = page.getByRole("button", { name: "Revisar 2 pendências", exact: true });
+  await expect(review).toBeVisible({ timeout: ROOM_TIMEOUT });
+  await review.click();
+  await expect(page.getByRole("region", { name: "Itens restantes" })).toBeVisible();
+}
+
+async function createLeftoverRoom(
+  page: Page,
+  context: BrowserContext,
+  host: SeededUser,
+  loginAs: SyntheticFixtures["loginAs"],
+): Promise<string> {
+  await context.addInitScript(() => {
+    const record = (text: string) => {
+      window.__copiedText = text;
+      return Promise.resolve();
+    };
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: record, readText: () => Promise.resolve("") },
+    });
+  });
+  await page.route("**/api/receipt/ocr", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(LEFTOVER_RECEIPT),
+    });
+  });
+  await page.route("**/api/receipt/split-modes", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ modes: ["per_unit", "per_unit", "per_unit"] }),
+    });
+  });
+
+  await loginAs(host, { navigate: false });
+  await page.goto("/app/bill/new?scan=true");
+  await page.locator('input[type="file"]:not([capture])').setInputFiles({
+    name: "recibo.png",
+    mimeType: "image/png",
+    buffer: TINY_PNG,
+  });
+  await page.getByRole("button", { name: "Processar" }).click();
+  await expect(page.getByRole("heading", { name: "Recibo" })).toBeVisible({
+    timeout: 20_000,
+  });
+  await page.getByRole("button", { name: "Criar sala de divisão" }).click();
+  await waitForRoom(page);
+
+  const inviteDialog = page.getByRole("dialog", { name: "Sala de itens" });
+  await expect(inviteDialog).toBeVisible();
+  await inviteDialog.getByRole("button", { name: "Copiar link" }).click();
+  await expect(inviteDialog.getByRole("button", { name: "Link copiado" })).toBeVisible();
+  const invitation = await page.evaluate<string>("window.__copiedText ?? ''");
+  await inviteDialog.getByRole("button", { name: "Entrar na sala" }).click();
+  await expect(inviteDialog).toBeHidden();
+  return invitation;
 }
 
 test.describe("Assignment room multi-client acceptance", () => {
@@ -420,7 +516,8 @@ test.describe("Assignment room multi-client acceptance", () => {
       await expect(
         guestAPage.getByRole("heading", { name: "Convite inválido ou acesso expirado" }),
       ).toBeVisible({ timeout: ROOM_TIMEOUT });
-      await expect(page.getByRole("button", { name: /^Encerrar sala/ })).toBeDisabled();
+      await expect(page.getByRole("button", { name: /^Revisar \d+ pendências?$/ })).toBeVisible();
+      await expect(page.getByRole("button", { name: /^Encerrar sala/ })).toHaveCount(0);
 
       await guestBContext.setOffline(false);
       await waitForRoom(guestBPage);
@@ -564,6 +661,152 @@ test.describe("Assignment room multi-client acceptance", () => {
         body: await page.screenshot({ fullPage: true }),
         contentType: "image/png",
       });
+    } finally {
+      await Promise.allSettled([
+        guestAContext?.close() ?? Promise.resolve(),
+        guestBContext?.close() ?? Promise.resolve(),
+      ]);
+    }
+  });
+
+  test("divides the leftovers and tracks who finished", async ({
+    browser,
+    context,
+    loginAs,
+    openContext,
+    page,
+    seed,
+  }) => {
+    const host = await seed.createUser({ name: HOST_NAME });
+    let guestAContext: BrowserContext | null = null;
+    let guestBContext: BrowserContext | null = null;
+
+    try {
+      const invitation = await createLeftoverRoom(page, context, host, loginAs);
+      guestAContext = await openContext({
+        ...phoneContext(browser, "iPhone 13"),
+        colorScheme: "light",
+      });
+      guestBContext = await openContext({
+        ...phoneContext(browser, "Pixel 5"),
+        colorScheme: "dark",
+      });
+      const guestAPage = await guestAContext.newPage();
+      const guestBPage = await guestBContext.newPage();
+      await joinRoom(guestAPage, invitation, GUEST_A);
+      await joinRoom(guestBPage, invitation, GUEST_B);
+
+      await claimUnits(guestAPage, "Cervejas", 2);
+      await claimUnits(guestBPage, "Cervejas", 1);
+      await claimUnits(guestAPage, "Petiscos", 1);
+      await expect(page.getByRole("button", { name: "Revisar 2 pendências", exact: true })).toBeVisible({ timeout: ROOM_TIMEOUT });
+      await expect(page.getByRole("status").filter({ hasText: "Faltam Bia e Caio" })).toBeVisible({ timeout: ROOM_TIMEOUT });
+
+      await doneToggle(guestAPage).click();
+      await expect(doneToggle(guestAPage)).toHaveAttribute("aria-pressed", "true");
+      await expect(page.getByRole("status").filter({ hasText: "Falta Caio" })).toBeVisible({ timeout: ROOM_TIMEOUT });
+      await expect(page.getByRole("img", { name: "Já escolheram: Bia", exact: true })).toBeVisible({ timeout: ROOM_TIMEOUT });
+
+      await stepper(guestAPage, "Petiscos").getByRole("button", { name: "Diminuir uma unidade" }).click();
+      await expect(doneToggle(guestAPage)).toHaveAttribute("aria-pressed", "false");
+      await expect(page.getByRole("status").filter({ hasText: "Faltam Bia e Caio" })).toBeVisible({ timeout: ROOM_TIMEOUT });
+
+      await doneToggle(guestAPage).click();
+      await expect(page.getByRole("status").filter({ hasText: "Falta Caio" })).toBeVisible({ timeout: ROOM_TIMEOUT });
+      await doneToggle(guestBPage).click();
+      await expect(page.getByRole("status").filter({ hasText: "Todos já escolheram" })).toBeVisible({ timeout: ROOM_TIMEOUT });
+      await expect(page.getByRole("img", { name: "Já escolheram: Bia e Caio", exact: true })).toBeVisible({ timeout: ROOM_TIMEOUT });
+
+      await expect(suaParte(guestAPage)).toHaveAccessibleName(/R\$\s*44,00 ver cálculo/, { timeout: ROOM_TIMEOUT });
+      await expect(suaParte(guestBPage)).toHaveAccessibleName(/R\$\s*22,00 ver cálculo/, { timeout: ROOM_TIMEOUT });
+
+      await openLeftoverReview(page);
+      const petiscos = leftoverRow(page, "Petiscos");
+      const batata = leftoverRow(page, "Batata frita");
+      await expect(petiscos.getByRole("checkbox")).toBeChecked();
+      await expect(petiscos).toContainText("Sobrou 2 de 2");
+      await expect(batata.getByRole("checkbox")).toBeChecked();
+      await expect(batata).toContainText("Sobrou 1 de 1");
+      await expect(page.getByText("Escolha quem divide.", { exact: true }).first()).toBeVisible();
+      const dividir = page.getByRole("button", { name: "Dividir", exact: true });
+      await expect(dividir).toBeDisabled();
+
+      await personChip(page, GUEST_A).click();
+      await personChip(page, GUEST_B).click();
+      await expect(personChip(page, GUEST_A)).toHaveAttribute("aria-pressed", "true");
+      await expect(personChip(page, GUEST_B)).toHaveAttribute("aria-pressed", "true");
+      await expect(page.getByText("Os itens restantes ficam", { exact: true })).toBeVisible();
+      await page.getByRole("button", { name: /R\$\s*27,50 ver cálculo/ }).click();
+      const breakdown = page.getByRole("dialog", { name: /Cálculo de R\$\s*27,50/ });
+      await expect(breakdown).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(breakdown).toBeHidden();
+
+      await expect(dividir).toBeEnabled();
+      await dividir.click();
+      await expect(page.getByRole("region", { name: "Itens restantes" })).toBeHidden({ timeout: ROOM_TIMEOUT });
+      await expect(page.getByRole("button", { name: /^Revisar \d+ pendências?$/ })).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "Encerrar sala", exact: true })).toBeEnabled({ timeout: ROOM_TIMEOUT });
+
+      await expect(suaParte(guestAPage)).toHaveAccessibleName(/R\$\s*71,50 ver cálculo/, { timeout: ROOM_TIMEOUT });
+      await expect(suaParte(guestBPage)).toHaveAccessibleName(/R\$\s*49,50 ver cálculo/, { timeout: ROOM_TIMEOUT });
+    } finally {
+      await Promise.allSettled([
+        guestAContext?.close() ?? Promise.resolve(),
+        guestBContext?.close() ?? Promise.resolve(),
+      ]);
+    }
+  });
+
+  test("updates the leftover review when a guest claims a listed item", async ({
+    browser,
+    context,
+    loginAs,
+    openContext,
+    page,
+    seed,
+  }) => {
+    const host = await seed.createUser({ name: HOST_NAME });
+    let guestAContext: BrowserContext | null = null;
+    let guestBContext: BrowserContext | null = null;
+
+    try {
+      const invitation = await createLeftoverRoom(page, context, host, loginAs);
+      guestAContext = await openContext({
+        ...phoneContext(browser, "iPhone 13"),
+        colorScheme: "light",
+      });
+      guestBContext = await openContext({
+        ...phoneContext(browser, "Pixel 5"),
+        colorScheme: "dark",
+      });
+      const guestAPage = await guestAContext.newPage();
+      const guestBPage = await guestBContext.newPage();
+      await joinRoom(guestAPage, invitation, GUEST_A);
+      await joinRoom(guestBPage, invitation, GUEST_B);
+
+      await claimUnits(guestAPage, "Cervejas", 2);
+      await claimUnits(guestBPage, "Cervejas", 1);
+      await claimUnits(guestAPage, "Petiscos", 1);
+      await openLeftoverReview(page);
+      await personChip(page, GUEST_A).click();
+      await personChip(page, GUEST_B).click();
+
+      const petiscos = leftoverRow(page, "Petiscos");
+      const batata = leftoverRow(page, "Batata frita");
+      await expect(petiscos).toContainText("Sobrou 1 de 2");
+      await expect(batata).toContainText("Sobrou 1 de 1");
+      await expect(page.getByRole("button", { name: /R\$\s*22,00 ver cálculo/ })).toBeVisible();
+
+      await stepper(guestBPage, "Batata frita").getByRole("button", { name: "Pegar o item inteiro" }).click();
+
+      const notice = page.getByRole("status").filter({ hasText: "Caio pegou a Batata frita que sobrou" });
+      await expect(notice).toBeVisible({ timeout: ROOM_TIMEOUT });
+      await expect(batata).toHaveCount(0);
+      await expect(petiscos.getByRole("checkbox")).toBeChecked();
+      await expect(petiscos).toContainText("Sobrou 1 de 2");
+      await expect(page.getByRole("button", { name: /R\$\s*5,50 ver cálculo/ })).toBeVisible({ timeout: ROOM_TIMEOUT });
+      await expect(notice).toBeHidden({ timeout: ROOM_TIMEOUT });
     } finally {
       await Promise.allSettled([
         guestAContext?.close() ?? Promise.resolve(),

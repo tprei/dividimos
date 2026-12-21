@@ -3,6 +3,9 @@
 import { ReceiptText } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { RoomActivity } from "@/components/assignment-room/room-activity";
+import { RoomDoneToggle } from "@/components/assignment-room/room-done-toggle";
+import { RoomFinishedStrip } from "@/components/assignment-room/room-finished-strip";
+import { RoomFooter } from "@/components/assignment-room/room-footer";
 import { RoomHostControls, RoomHostMenu, RoomHostPerson } from "@/components/assignment-room/room-host-controls";
 import { RoomItemRow } from "@/components/assignment-room/room-item-row";
 import { RoomItemSplit } from "@/components/assignment-room/room-item-split";
@@ -18,7 +21,7 @@ import { Button } from "@/components/ui/button";
 import { discardChoice, useConfirmation } from "@/hooks/use-confirmation";
 import { haptics } from "@/hooks/use-haptics";
 import { ROOM_TICKS_PER_MILLIUNIT } from "@/lib/assignment-room-money";
-import { explainItemAmount, explainParticipantTotal, previewItemSplitCents, projectAssignmentRoomMoney } from "@/lib/assignment-room-projection";
+import { explainItemAmount, explainParticipantTotal, previewItemSplitCents, projectAssignmentRoomMoney, roomLeftoverItems } from "@/lib/assignment-room-projection";
 import { formatRoomTicks, isPartialUnitClaim } from "@/lib/assignment-room-quantity";
 import { shareToPercent } from "@/lib/assignment-room-split";
 import { isItemIcon } from "@/lib/item-icons";
@@ -52,8 +55,11 @@ export interface RoomBoardProps {
   inviteError: string | null;
   closePending?: boolean;
   cancelPending?: boolean;
+  donePending?: boolean;
   onBack?: () => void;
   onReview?: () => void;
+  onReviewLeftovers: () => void;
+  onDoneChange: (done: boolean) => void;
   onClaim: (
     itemId: string,
     participantId: string,
@@ -95,8 +101,11 @@ export function RoomBoard({
   inviteError,
   closePending = false,
   cancelPending = false,
+  donePending = false,
   onBack,
   onReview,
+  onReviewLeftovers,
+  onDoneChange,
   onClaim,
   onShareMember,
   onSwitchSplitMode,
@@ -175,8 +184,10 @@ export function RoomBoard({
       document.getElementById(`${boardId}-menu-${target.itemId}`)?.focus();
     }
   }, [boardId, pendingItemIds, room.items]);
-  const unownedCount = roomMoney?.unownedLineCount ?? items.length;
-  const roomComplete = unownedCount === 0 && items.length > 0;
+  const leftoverItemCount = useMemo(() => roomLeftoverItems(room).length, [room]);
+  const roomComplete = leftoverItemCount === 0 && items.length > 0;
+  const guests = useMemo(() => activeParticipants.filter((participant) => participant.id !== selfParticipantId), [activeParticipants, selfParticipantId]);
+  const selfDone = activeParticipants.some((participant) => participant.id === selfParticipantId && participant.done);
   const accessRemoved = role === "participant" && !people.has(selfParticipantId);
   const roomEditable = connected && !accessRemoved && (room.status === "open" || (role === "host" && room.status === "closed"));
   const hostControlsDisabled =
@@ -328,6 +339,7 @@ export function RoomBoard({
           ) : undefined
         }
       />
+      {role === "host" && room.status === "open" && guests.length > 0 && <RoomFinishedStrip guests={guests} labels={labels} />}
       <main className="mx-auto w-full max-w-lg flex-1 space-y-6 px-4 pt-2 pb-8 md:max-w-2xl">
         {!connected && !accessRemoved && view.room.status !== "cancelled" && (
           <p role="status" className="rounded-xl border bg-muted px-4 py-3 text-sm">
@@ -541,15 +553,23 @@ export function RoomBoard({
             </div>
           )}
           {role === "host" && !editingItemId && dirtyItemIds.size === 0 && savingItemIds.size === 0 && (
-            <RoomHostControls unownedLineCount={unownedCount} complete={Boolean(roomMoney) && roomComplete} closed={room.status === "closed"} disabled={hostControlsDisabled} closePending={closePending} onReturnToReview={onReview ? () => void leaveBoard(onReview) : undefined} onClose={() => void leaveBoard(onClose)} />
+            <RoomHostControls
+              totalCents={room.totalCents}
+              leftoverItemCount={leftoverItemCount}
+              complete={Boolean(roomMoney) && roomComplete}
+              closed={room.status === "closed"}
+              disabled={hostControlsDisabled}
+              closePending={closePending}
+              onReviewLeftovers={() => void leaveBoard(onReviewLeftovers)}
+              onReturnToReview={onReview ? () => void leaveBoard(onReview) : undefined}
+              onClose={() => void leaveBoard(onClose)}
+            />
           )}
           {role === "participant" && total?.ok && (
-            <footer className="border-t bg-background/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur">
-              <div className="mx-auto max-w-lg md:max-w-2xl">
-                <p className="text-xs text-muted-foreground">Sua parte</p>
-                <ComputedAmount size="lg" cents={total.value.resultCents} explanation={total.value} label="Sua parte" />
-              </div>
-            </footer>
+            <RoomFooter
+              summary={<><p className="text-xs text-muted-foreground">Sua parte</p><ComputedAmount size="lg" cents={total.value.resultCents} explanation={total.value} label="Sua parte" /></>}
+              action={room.status === "open" ? <RoomDoneToggle done={selfDone} disabled={!roomEditable || donePending} onDoneChange={onDoneChange} /> : undefined}
+            />
           )}
         </div>
       )}

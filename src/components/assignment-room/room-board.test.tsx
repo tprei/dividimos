@@ -91,7 +91,19 @@ const boardProps = {
   onClose: noop,
   onCancel: noop,
   onCreateBill: noop,
+  onReviewLeftovers: noop,
+  onDoneChange: noop,
 };
+
+type Participant = AssignmentRoomView["room"]["participants"][number];
+
+function person(id: string, ordinal: number, displayName: string, done: boolean): Participant {
+  return { id, ordinal, displayName, avatarUrl: null, isGuest: true, removed: false, erased: false, done };
+}
+
+function withParticipants(view: AssignmentRoomView, participants: Participant[]): AssignmentRoomView {
+  return { ...view, room: { ...view.room, participants } };
+}
 
 async function openAdjustment(user: UserEvent, itemName: string) {
   await user.click(screen.getByRole("button", { name: `Mais opções de ${itemName}` }));
@@ -174,12 +186,81 @@ describe("RoomBoard", () => {
     expect(screen.queryByRole("region", { name: "Por unidade" })).not.toBeInTheDocument();
   });
 
-  it("keeps an exhausted line in the host overview and gates close on completeness", () => {
+  it("keeps an exhausted line in the host overview and sends leftovers to review before closing", () => {
     render(<RoomBoard view={hostView([{ itemId: "beer", participantId: "person-a", ticks: 120_000 }])} {...boardProps} />);
     const items = within(screen.getByRole("region", { name: "Por unidade" }));
     expect(items.getByRole("button", { name: "Cerveja" })).toBeInTheDocument();
     expect(items.getByRole("button", { name: "Batata" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /^Encerrar sala/ })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Revisar 1 pendência" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: /Encerrar sala/ })).not.toBeInTheDocument();
+  });
+
+  it("puts the bill total in the host footer and switches its action on leftovers", async () => {
+    const user = userEvent.setup();
+    const onReviewLeftovers = vi.fn();
+    const onClose = vi.fn();
+    const { rerender } = render(<RoomBoard view={hostView([])} {...boardProps} onReviewLeftovers={onReviewLeftovers} onClose={onClose} />);
+    const footer = within(screen.getByRole("contentinfo"));
+    expect(footer.getByText("Total")).toBeInTheDocument();
+    expect(footer.getByText(/R\$\s*66,01/)).toBeInTheDocument();
+    await user.click(footer.getByRole("button", { name: "Revisar 2 pendências" }));
+    expect(onReviewLeftovers).toHaveBeenCalledOnce();
+
+    rerender(<RoomBoard view={hostView([
+      { itemId: "beer", participantId: "person-a", ticks: 120_000 },
+      { itemId: "fries", participantId: "person-b", ticks: 360_000 },
+    ])} {...boardProps} onReviewLeftovers={onReviewLeftovers} onClose={onClose} />);
+    expect(screen.queryByRole("button", { name: /Revisar/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Encerrar sala" }));
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("reflects the guest's done state in a pressed toggle and offers none to the host", async () => {
+    const user = userEvent.setup();
+    const onDoneChange = vi.fn();
+    const view = participantView([]);
+    const { rerender } = render(<RoomBoard view={view} {...boardProps} onDoneChange={onDoneChange} />);
+    const toggle = screen.getByRole("button", { name: "Já escolhi tudo" });
+    expect(toggle).toHaveAttribute("aria-pressed", "false");
+    await user.click(toggle);
+    expect(onDoneChange).toHaveBeenLastCalledWith(true);
+
+    const done = withParticipants(view, view.room.participants.map((participant) => participant.id === "person-a" ? { ...participant, done: true } : participant));
+    rerender(<RoomBoard view={done} {...boardProps} onDoneChange={onDoneChange} />);
+    expect(toggle).toHaveAttribute("aria-pressed", "true");
+    await user.click(toggle);
+    expect(onDoneChange).toHaveBeenLastCalledWith(false);
+
+    rerender(<RoomBoard view={done} {...boardProps} onDoneChange={onDoneChange} donePending />);
+    expect(screen.getByRole("button", { name: "Já escolhi tudo" })).toBeDisabled();
+
+    rerender(<RoomBoard view={participantView([], "closed")} {...boardProps} onDoneChange={onDoneChange} />);
+    expect(screen.queryByRole("button", { name: "Já escolhi tudo" })).not.toBeInTheDocument();
+
+    rerender(<RoomBoard view={hostView([])} {...boardProps} onDoneChange={onDoneChange} />);
+    expect(screen.queryByRole("button", { name: "Já escolhi tudo" })).not.toBeInTheDocument();
+  });
+
+  it("shows the host who finished choosing, one avatar per guest, and hides the strip without guests", () => {
+    const host = person("person-a", 0, "Bia", false);
+    const view = withParticipants(hostView([]), [
+      host,
+      person("person-b", 1, "Caio", true),
+      person("person-c", 2, "Duda", false),
+      person("person-d", 3, "Edu", false),
+    ]);
+    const { rerender } = render(<RoomBoard view={view} {...boardProps} />);
+    const strip = screen.getByRole("img", { name: "Já escolheram: Caio" });
+    for (const initials of ["CA", "DU", "ED"]) expect(within(strip).getByText(initials)).toBeInTheDocument();
+    expect(within(strip).queryByText("BI")).not.toBeInTheDocument();
+    expect(screen.getByText("Faltam Duda e Edu")).toBeInTheDocument();
+
+    rerender(<RoomBoard view={withParticipants(view, view.room.participants.map((participant) => ({ ...participant, done: participant.id !== "person-a" })))} {...boardProps} />);
+    expect(screen.getByText("Todos já escolheram")).toBeInTheDocument();
+
+    rerender(<RoomBoard view={withParticipants(view, [host])} {...boardProps} />);
+    expect(screen.queryByRole("img", { name: /Já escolheram/ })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Falta|Todos já escolheram/)).not.toBeInTheDocument();
   });
 
   it("shows a matched claim failure in its row while the other claim remains usable", async () => {
