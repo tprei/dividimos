@@ -297,6 +297,8 @@ test("template candidates carry exact file offsets", () => {
 test("no-conflicting-utilities flags duplicates and shadowed slots, allows overrides", () => {
   ruleTester.run("no-conflicting-utilities", dividimos.rules["no-conflicting-utilities"], {
     valid: [
+      { code: 'export const A = () => <div className="px-2 p-4" />;' },
+      { code: 'import clsx from "clsx";\nexport const A = () => <div className={clsx("px-2", "p-4")} />;' },
       {
         code: `
           import { cn } from "@/lib/utils";
@@ -386,6 +388,10 @@ test("no-conflicting-utilities flags duplicates and shadowed slots, allows overr
           export const A = () => <div className={cn("px-2", "p-4")} />;
         `,
         errors: [{ message: /same slot: px-2 and p-4/ }],
+      },
+      {
+        code: 'export const A = () => <div className="w-4 w-6" />;',
+        errors: [{ message: /same slot: w-4 and w-6/ }],
       },
       {
         code: `
@@ -649,6 +655,7 @@ test("no-raw-color flags paint attributes, style properties and class payloads",
 test("no-default-palette flags stock palette utilities and passes named tokens", () => {
   ruleTester.run("no-default-palette", dividimos.rules["no-default-palette"], {
     valid: [
+      { code: 'export const GREETING = "bg-white means nothing here";' },
       { code: 'export const A = () => <div className="whitespace-nowrap grayscale" />;' },
       { code: 'export const A = () => <div className="bg-paper text-primary-foreground" />;' },
       { code: 'export const A = () => <div className="bg-transparent text-current border-inherit" />;' },
@@ -662,6 +669,14 @@ test("no-default-palette flags stock palette utilities and passes named tokens",
       },
       { code: 'export const A = () => <div className="bg-white" />;', errors: [{ message: /bg-white/ }] },
       {
+        code: 'export const CHIP_CLASS = "rounded-full bg-black/40";',
+        errors: [{ message: /bg-black\/40/, line: 1, column: 41 }],
+      },
+      {
+        code: 'export const TRIGGER_CLASSES = { field: "bg-card", chip: "bg-white" } as const;\nexport const A = () => <div className={TRIGGER_CLASSES.chip} />;',
+        errors: [{ message: /bg-white/ }],
+      },
+      {
         code: 'export const A = () => <div className="bg-black/40" />;',
         errors: [{ message: /Stock palette color bg-black\/40/ }],
       },
@@ -673,6 +688,53 @@ test("no-default-palette flags stock palette utilities and passes named tokens",
         code: 'export const A = () => <div className="from-blue-900/50" />;',
         errors: [{ message: /Stock palette color from-blue-900\/50/ }],
       },
+    ],
+  });
+});
+
+test("no-arbitrary-type flags bracket sizes, leading, tracking and families", () => {
+  ruleTester.run("no-arbitrary-type", dividimos.rules["no-arbitrary-type"], {
+    valid: [
+      { code: 'export const A = () => <p className="text-base/5 text-sm fine-only:text-sm text-body-compact" />;' },
+      { code: 'export const A = () => <p className="text-[color:var(--x)] font-[550] leading-6 tracking-tight" />;' },
+      { code: 'export const A = () => <p className="font-google-sign-in text-landmark-heading" />;' },
+    ],
+    invalid: [
+      { code: 'export const A = () => <p className="text-[15px]/6" />;', errors: [{ message: /text-\[15px\]\/6/ }] },
+      { code: 'export const A = () => <p className="md:text-[clamp(27px,6vw,40px)]" />;', errors: [{ message: /clamp/ }] },
+      { code: 'export const A = () => <p className="text-(length:--size)" />;', errors: [{ message: /text-\(length:--size\)/ }] },
+      { code: 'export const A = () => <p className="leading-[1.55]" />;', errors: [{ message: /leading-\[1\.55\]/ }] },
+      { code: 'export const A = () => <p className="tracking-[-0.02em]" />;', errors: [{ message: /tracking/ }] },
+      { code: 'export const A = () => <p className="font-[family-name:system-ui]" />;', errors: [{ message: /family-name/ }] },
+      { code: 'export const A = () => <p className="[letter-spacing:0.1em]" />;', errors: [{ message: /letter-spacing/ }] },
+    ],
+  });
+});
+
+test("no-arbitrary-radius flags bracket radii on every side", () => {
+  ruleTester.run("no-arbitrary-radius", dividimos.rules["no-arbitrary-radius"], {
+    valid: [
+      { code: 'export const A = () => <div className="rounded-full rounded-lg rounded-panel rounded-br-tight" />;' },
+      { code: 'export const A = () => <rect rx="4" className="rounded-control" />;' },
+    ],
+    invalid: [
+      { code: 'export const A = () => <div className="rounded-[0.75rem]" />;', errors: [{ message: /rounded-\[0\.75rem\]/ }] },
+      { code: 'export const A = () => <div className="rounded-tl-[0.25rem]" />;', errors: [{ message: /rounded-tl/ }] },
+      { code: 'export const A = () => <div className="rounded-(--r)" />;', errors: [{ message: /rounded-\(--r\)/ }] },
+      { code: 'export const A = () => <div className="[border-top-left-radius:3px]" />;', errors: [{ message: /border-top-left-radius/ }] },
+    ],
+  });
+});
+
+test("no-arbitrary-shadow flags bracket shadows and shadow filters", () => {
+  ruleTester.run("no-arbitrary-shadow", dividimos.rules["no-arbitrary-shadow"], {
+    valid: [
+      { code: 'export const A = () => <div className="shadow-sm shadow-none shadow-intro-cta drop-shadow-lg" />;' },
+    ],
+    invalid: [
+      { code: 'export const A = () => <div className="shadow-[0_2px_0_var(--cta-edge)]" />;', errors: [{ message: /shadow-\[0_2px/ }] },
+      { code: 'export const A = () => <div className="active:drop-shadow-[0_1px_0_red]" />;', errors: [{ message: /drop-shadow/ }] },
+      { code: 'export const A = () => <div className="[box-shadow:0_0_0_1px_var(--x)]" />;', errors: [{ message: /box-shadow/ }] },
     ],
   });
 });

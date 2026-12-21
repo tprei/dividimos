@@ -81,7 +81,7 @@ export function ParticipantsStep({
   return (
     <div className="space-y-3">
       {showGroupPicker && selectedGroup && (
-        <div className="flex min-h-12 items-center gap-2.5 rounded-[0.75rem] border border-border bg-card px-3">
+        <div className="flex min-h-12 items-center gap-2.5 rounded-panel border border-border bg-card px-3">
           <Users2 className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-semibold" title={selectedGroup.group.name}>
@@ -106,7 +106,7 @@ export function ParticipantsStep({
       {showGroupPicker && !selectedGroup && groups.length > 0 && (
         <div className="space-y-1.5">
           <p className="px-1 text-xs font-semibold text-muted-foreground">Escolher um grupo existente</p>
-          <div className="divide-y divide-border overflow-hidden rounded-[0.75rem] border border-border bg-card">
+          <div className="divide-y divide-border overflow-hidden rounded-panel border border-border bg-card">
             {groups.map((g) => (
               <button
                 key={g.group.id}
@@ -136,7 +136,7 @@ export function ParticipantsStep({
             Quem participou desta conta?
           </p>
         )}
-        <div className="divide-y divide-border overflow-hidden rounded-[0.75rem] border border-border bg-card">
+        <div className="divide-y divide-border overflow-hidden rounded-panel border border-border bg-card">
           <div className="flex min-h-12 items-center gap-2.5 px-3">
             <UserAvatar id={me.id} name={me.name} avatarUrl={me.avatarUrl} size="sm" isBot={me.isBot} />
             <p className="min-w-0 flex-1 truncate text-sm font-semibold" title={me.name}>
@@ -243,7 +243,7 @@ export function ParticipantsStep({
       )}
 
       {showGroupPicker && !selectedGroupId && !isSingleUserNoGuests && (
-        <div className="rounded-[0.75rem] border border-border bg-card px-3 py-2.5">
+        <div className="rounded-panel border border-border bg-card px-3 py-2.5">
           <label className="flex min-h-11 items-center gap-2.5">
             <input
               type="checkbox"

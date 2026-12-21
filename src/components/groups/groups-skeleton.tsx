@@ -9,7 +9,7 @@ export function GroupsSkeleton() {
         <div className="divide-y divide-border overflow-hidden rounded-2xl border bg-card">
           {[1, 2, 3].map((row) => (
             <div key={row} className="flex items-center gap-3 px-3 py-2.5">
-              <Skeleton className="size-11 shrink-0 rounded-[28%]" />
+              <Skeleton className="size-11 shrink-0 rounded-group-mark" />
               <div className="min-w-0 flex-1">
                 <div className="flex h-5 items-center"><Skeleton className="h-4 w-36 max-w-full" /></div>
                 <div className="flex h-4 items-center"><Skeleton className="h-3 w-24 max-w-full" /></div>

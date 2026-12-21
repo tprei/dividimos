@@ -55,7 +55,7 @@ export function IntroNav({ index, titles, counting, cycle, showSkip, showCue, on
               data-past={dot < index ? "" : undefined}
               onClick={() => onGoTo(dot)}
               className={cn(
-                "intro-dot grid size-11 place-items-center rounded-[14px] outline-none focus-visible:ring-3 focus-visible:ring-ring/50 lg:w-12",
+                "intro-dot grid size-11 place-items-center rounded-intro-control outline-none focus-visible:ring-3 focus-visible:ring-ring/50 lg:w-12",
                 dot === lastIndex && "lg:hidden",
               )}
             >
@@ -77,7 +77,7 @@ export function IntroNav({ index, titles, counting, cycle, showSkip, showCue, on
         <div
           aria-hidden="true"
           data-off={showCue ? undefined : ""}
-          className="intro-swipe-cue absolute top-1/2 -right-1.5 flex h-11 -translate-y-1/2 items-center gap-[3px] px-1.5 text-[12.5px] font-extrabold tracking-[0.02em] text-muted-foreground intro-landscape:hidden lg:hidden"
+          className="intro-swipe-cue absolute top-1/2 -right-1.5 flex h-11 -translate-y-1/2 items-center gap-[3px] px-1.5 text-intro-support font-extrabold text-muted-foreground intro-landscape:hidden lg:hidden"
         >
           <span>arraste</span>
           <ChevronRight className="intro-cue-chevron size-3.5 text-primary-text" strokeWidth={3} />
@@ -89,7 +89,7 @@ export function IntroNav({ index, titles, counting, cycle, showSkip, showCue, on
             <Button
               onClick={() => onGoTo(index + 1)}
               tabIndex={onLogin ? -1 : undefined}
-              className="h-13.5 rounded-full bg-cta text-[17px] font-extrabold text-cta-foreground shadow-[0_4px_0_var(--cta-edge)] transition-[translate,box-shadow] duration-150 hover:bg-cta active:translate-y-0.5 active:shadow-[0_2px_0_var(--cta-edge)] motion-safe:active:scale-100 intro-tiny:h-12 intro-tiny:text-base intro-landscape:h-11.5 intro-landscape:px-7"
+              className="h-13.5 rounded-full bg-cta text-body-emphasis font-extrabold text-cta-foreground shadow-intro-cta transition-[translate,box-shadow] duration-150 hover:bg-cta active:translate-y-0.5 active:shadow-intro-cta-pressed motion-safe:active:scale-100 intro-tiny:h-12 intro-tiny:text-base intro-landscape:h-11.5 intro-landscape:px-7"
             >
               <span key={labelChanges} className={labelChanges > 0 ? "intro-label-swap" : "inline-block"}>
                 {label}
@@ -100,7 +100,7 @@ export function IntroNav({ index, titles, counting, cycle, showSkip, showCue, on
               onClick={() => onGoTo(lastIndex)}
               tabIndex={showSkip ? undefined : -1}
               data-shown={showSkip ? "" : undefined}
-              className="intro-skip min-h-11 self-center rounded-full px-5 text-[15px] font-bold text-muted-foreground hover:bg-transparent hover:text-foreground dark:hover:bg-transparent"
+              className="intro-skip min-h-11 self-center rounded-full px-5 text-body-compact font-bold text-muted-foreground hover:bg-transparent hover:text-foreground dark:hover:bg-transparent"
             >
               Pular
             </Button>

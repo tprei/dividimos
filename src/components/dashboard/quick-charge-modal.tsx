@@ -537,7 +537,7 @@ function OpenQuickChargeModal({
                   value={copiaECola}
                   aria-label="Código Pix copia e cola"
                   onFocus={(event) => event.currentTarget.select()}
-                  className="h-11 w-full rounded-[0.75rem] border border-border bg-muted/60 px-3 font-mono text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 fine-only:text-sm"
+                  className="h-11 w-full rounded-panel border border-border bg-muted/60 px-3 font-mono text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 fine-only:text-sm"
                 />
               )}
 
@@ -588,7 +588,7 @@ function OpenQuickChargeModal({
               </PopoverTitle>
 
               <div className="mt-2 flex flex-col gap-2">
-                <label className="flex h-11 items-center gap-1.5 rounded-[0.75rem] border border-input bg-card px-3 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50">
+                <label className="flex h-11 items-center gap-1.5 rounded-panel border border-input bg-card px-3 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50">
                   <span className="text-lg leading-6 font-semibold text-muted-foreground">
                     R$
                   </span>

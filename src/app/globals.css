@@ -84,6 +84,30 @@
   --color-paper: var(--paper);
   --text-2xs: 0.6875rem;
   --text-2xs--line-height: 1rem;
+  --text-body-compact: 15px;
+  --text-body-emphasis: 17px;
+  --text-intro-support: 12.5px;
+  --text-landing-avatar: 11.5px;
+  --text-landing-detail: 13.5px;
+  --text-landmark-heading: clamp(27px, 6vw, 40px);
+  --text-auth-panel-title: 22px;
+  --text-auth-story-title: 28px;
+  --text-auth-story-title-short: 25px;
+  --text-auth-story-title-tiny: 23px;
+  --text-auth-story-title-wide: 34px;
+  --text-auth-story-body-tiny: 14.5px;
+  --text-apple-label: 20.64px;
+  --text-apple-label-compact: 18.92px;
+  --text-google-label: 16.8px;
+  --text-google-label-compact: 15.4px;
+  --text-auth-note: 11px;
+  --text-wizard-index: 11px;
+  --text-onboard-note: 10px;
+  --text-receipt-avatar: 9.5px;
+  --text-landing-feature-title: 15.5px;
+  --text-avatar-initials-hidden: 0px;
+  --font-apple-sign-in: system-ui;
+  --font-google-sign-in: var(--font-google-sans);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -91,6 +115,17 @@
   --radius-2xl: calc(var(--radius) * 1.8);
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
+  --radius-tight: 0.25rem;
+  --radius-control: 0.5rem;
+  --radius-panel: 0.75rem;
+  --radius-landing-control: 10px;
+  --radius-intro-control: 14px;
+  --radius-group-mark: 28%;
+  --shadow-intro-cta: 0 4px 0 var(--cta-edge);
+  --shadow-intro-cta-pressed: 0 2px 0 var(--cta-edge);
+  --shadow-sign-in: 0 3px 0 var(--obj-edge);
+  --shadow-sign-in-pressed: 0 2px 0 var(--obj-edge);
+  --shadow-intro-object: 0 6px 0 var(--obj-shadow);
 }
 
 :root {
@@ -851,6 +886,7 @@
   }
 
   .intro-swipe-cue {
+    letter-spacing: 0.02em;
     transition:
       opacity 0.45s ease,
       visibility 0s;

@@ -32,7 +32,7 @@ export function DraftResumeBanner({
       variants={fadeUp()}
       initial="hidden"
       animate="visible"
-      className="flex min-h-12 items-center gap-2 rounded-[0.75rem] border border-border bg-card px-2.5 py-1.5"
+      className="flex min-h-12 items-center gap-2 rounded-panel border border-border bg-card px-2.5 py-1.5"
     >
       <FileText className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
       <p className="min-w-0 flex-1 truncate text-sm" title={draftName}>

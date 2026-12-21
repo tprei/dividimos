@@ -20,12 +20,19 @@ const restrict = (selectors, message) => ({
   },
 });
 
+const locationKey = (candidate) =>
+  `${candidate.loc.start.line}:${candidate.loc.start.column}:${candidate.raw}`;
+
 const styleCandidateRule = (matches, messageFor) => ({
   meta: { type: "problem", schema: [] },
   create(context) {
+    const reported = new Set();
     return visitStyleSinks(context, (candidates) => {
       for (const candidate of candidates) {
         if (!matches(candidate)) continue;
+        const key = locationKey(candidate);
+        if (reported.has(key)) continue;
+        reported.add(key);
         context.report({
           node: candidate.node,
           loc: candidate.loc,
@@ -57,6 +64,40 @@ const noArbitraryBorderWidth = styleCandidateRule(
     ARBITRARY_BORDER_WIDTH_PROPERTY.test(candidate.utility),
   (candidate) =>
     `Use the border width scale instead of ${candidate.raw}: border, border-0, border-2 and friends, whose tokens live in src/app/globals.css.`,
+);
+
+const ARBITRARY_TYPE_UTILITY =
+  /^(?:text-\[(?:length:|-?[\d.]|clamp\(|min\(|max\(|calc\()|text-\(length:|(?:leading|tracking)-[[(]|font-[[(](?!\d))/;
+const ARBITRARY_TYPE_PROPERTY = /^\[(?:font-size|font-family|line-height|letter-spacing):/;
+
+const noArbitraryType = styleCandidateRule(
+  (candidate) =>
+    ARBITRARY_TYPE_UTILITY.test(candidate.utility) ||
+    ARBITRARY_TYPE_PROPERTY.test(candidate.utility),
+  (candidate) =>
+    `Use a named type role instead of ${candidate.raw}: a --text-*/--font-* token in src/app/globals.css, or the owning text recipe's stylesheet for leading and tracking.`,
+);
+
+const ARBITRARY_RADIUS_UTILITY = /^rounded(?:-[a-z]+)?-[[(]/;
+const ARBITRARY_RADIUS_PROPERTY = /^\[border(?:-[a-z]+)*-radius:/;
+
+const noArbitraryRadius = styleCandidateRule(
+  (candidate) =>
+    ARBITRARY_RADIUS_UTILITY.test(candidate.utility) ||
+    ARBITRARY_RADIUS_PROPERTY.test(candidate.utility),
+  (candidate) =>
+    `Use a named radius instead of ${candidate.raw}: rounded-tight/control/panel or another --radius-* token in src/app/globals.css (the stock rounded-sm/md/lg derive from --radius).`,
+);
+
+const ARBITRARY_SHADOW_UTILITY = /^(?:shadow|drop-shadow|inset-shadow)-[[(]/;
+const ARBITRARY_SHADOW_PROPERTY = /^\[(?:box-shadow:|filter:[^\]]*drop-shadow)/;
+
+const noArbitraryShadow = styleCandidateRule(
+  (candidate) =>
+    ARBITRARY_SHADOW_UTILITY.test(candidate.utility) ||
+    ARBITRARY_SHADOW_PROPERTY.test(candidate.utility),
+  (candidate) =>
+    `Use a named shadow instead of ${candidate.raw}: add a --shadow-<name> token to @theme inline in src/app/globals.css with the exact value.`,
 );
 
 const ARBITRARY_LAYER_UTILITY = /^z-(?:\[|\()/;
@@ -474,8 +515,13 @@ const noConflictingUtilities = {
   meta: { type: "problem", schema: [] },
   create(context) {
     const sinks = new Map();
+    const mergedSinks = new Set();
+    const reported = new Set();
 
     const reportConflict = (candidate, killerRaw) => {
+      const key = locationKey(candidate);
+      if (reported.has(key)) return;
+      reported.add(key);
       const message =
         killerRaw === candidate.raw
           ? `Duplicate utility ${candidate.raw} in one class list; keep one.`
@@ -484,13 +530,14 @@ const noConflictingUtilities = {
     };
 
     return {
-      ...visitStyleSinks(context, (candidates, node) => {
+      ...visitStyleSinks(context, (candidates, node, merged) => {
         const groups = sinks.get(node) ?? [];
         groups.push(candidates);
         sinks.set(node, groups);
+        if (merged) mergedSinks.add(node);
       }),
       "Program:exit"() {
-        for (const groups of sinks.values()) {
+        for (const [sink, groups] of sinks) {
           const duplicateIdentities = new Set();
           for (const candidates of groups) {
             const seen = new Map();
@@ -538,6 +585,7 @@ const noConflictingUtilities = {
             if (candidate.origin !== "literal") continue;
             const killer = killerOf(candidate, groups);
             if (killer === null) continue;
+            if (!mergedSinks.has(sink) && !isExclusivePair(candidate, killer)) continue;
             reportConflict(candidate, killer.raw);
           }
         }
@@ -545,6 +593,14 @@ const noConflictingUtilities = {
     };
   },
 };
+
+// Outside cn/twMerge nothing deletes classes: the cascade decides. A pair is
+// a certain conflict there only when each utility overrides the other in
+// either order (w-4 w-6); a shorthand plus a longhand (p-4 px-2) is a partial
+// override that still renders both.
+function isExclusivePair(first, second) {
+  return configuredTwMerge(`${second.raw} ${first.raw}`) === first.raw;
+}
 
 function killerOf(dead, groups) {
   for (const candidates of groups) {
@@ -754,6 +810,9 @@ export const dividimos = {
     "no-manual-overlay": noManualOverlay,
     "no-manual-switch": noManualSwitch,
     "no-manual-tabs": noManualTabs,
+    "no-arbitrary-type": noArbitraryType,
+    "no-arbitrary-radius": noArbitraryRadius,
+    "no-arbitrary-shadow": noArbitraryShadow,
     "no-static-inline-style": noStaticInlineStyle,
     "no-static-cssom-style": noStaticCssomStyle,
     "no-direct-auth-flows": restrict(

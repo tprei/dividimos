@@ -70,7 +70,7 @@ const QuickChargeModal = dynamic(
 );
 
 const quickActionClass =
-  "h-auto min-h-14 flex-col gap-1 rounded-[0.75rem] px-2 py-2 text-xs whitespace-nowrap md:min-h-11 md:flex-row md:justify-start md:gap-2 md:px-3 md:text-sm";
+  "h-auto min-h-14 flex-col gap-1 rounded-panel px-2 py-2 text-xs whitespace-nowrap md:min-h-11 md:flex-row md:justify-start md:gap-2 md:px-3 md:text-sm";
 
 export function DashboardContent() {
   const me = useMe();

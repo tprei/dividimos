@@ -215,7 +215,7 @@ export function QuickSplitSheet({
               <label className="mb-1 block text-xs font-medium text-muted-foreground">
                 Valor total
               </label>
-              <div className="flex h-11 items-center rounded-[0.75rem] border border-input bg-card focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 has-[input[aria-invalid]]:border-destructive has-[input[aria-invalid]]:ring-3 has-[input[aria-invalid]]:ring-destructive/20">
+              <div className="flex h-11 items-center rounded-panel border border-input bg-card focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 has-[input[aria-invalid]]:border-destructive has-[input[aria-invalid]]:ring-3 has-[input[aria-invalid]]:ring-destructive/20">
                 <span className="pl-3 text-base leading-6 font-bold text-muted-foreground">R$</span>
                 <CurrencyInput
                   valueCents={totalCents}

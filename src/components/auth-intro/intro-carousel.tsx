@@ -20,6 +20,7 @@ import { EASE_SNAP } from "./scene-motion";
 import type { IntroSceneStage } from "./scene-stage";
 import { useAutoAdvance, type AutoAdvance } from "./use-auto-advance";
 import { useIntroSwipe } from "./use-intro-swipe";
+import styles from "./intro-carousel.module.css";
 
 /** Matches Tailwind's `lg` breakpoint, which lays the story and the login side by side. */
 const SPLIT_QUERY = "(min-width: 64rem)";
@@ -346,10 +347,20 @@ function StorySlide({ slide, slideIndex, slideCount, current, stage, progress, s
         className="flex-none px-1.5 pt-1.5 pb-2.5 text-center intro-tiny:pb-1 intro-landscape:basis-[48%] intro-landscape:text-left lg:pt-4.5"
         style={{ x: copyX }}
       >
-        <h2 className="text-[28px] leading-[1.12] font-black tracking-[-0.025em] text-balance intro-short:text-[25px] intro-tiny:text-[23px] lg:text-[34px]">
+        <h2
+          className={cn(
+            styles.storyTitle,
+            "text-auth-story-title font-black text-balance intro-short:text-auth-story-title-short intro-tiny:text-auth-story-title-tiny lg:text-auth-story-title-wide",
+          )}
+        >
           {slide.title}
         </h2>
-        <p className="mx-auto mt-2 max-w-[32ch] text-base leading-[1.45] text-pretty text-muted-foreground intro-short:mt-1.5 intro-short:text-[15px] intro-tiny:text-[14.5px] intro-tiny:leading-[1.4] intro-landscape:ml-0 lg:max-w-[40ch] lg:text-[17px]">
+        <p
+          className={cn(
+            styles.storyBody,
+            "mx-auto mt-2 max-w-[32ch] text-base text-pretty text-muted-foreground intro-short:mt-1.5 intro-short:text-body-compact intro-tiny:text-auth-story-body-tiny intro-landscape:ml-0 lg:max-w-[40ch] lg:text-body-emphasis",
+          )}
+        >
           {slide.support}
         </p>
       </motion.div>

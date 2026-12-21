@@ -24,7 +24,7 @@ interface RoomOpenedCardProps {
   onOpenRoom: () => void;
 }
 
-const ROOM_CARD_CLASS = "max-w-80 rounded-[0.75rem] border border-dashed border-border bg-card px-3 py-2";
+const ROOM_CARD_CLASS = "max-w-80 rounded-panel border border-dashed border-border bg-card px-3 py-2";
 const STATUS_CLASSES: Record<Exclude<AssignmentRoomStatus, "open">, string> = {
   closed: "text-primary-text",
   finalized: "text-success-text",

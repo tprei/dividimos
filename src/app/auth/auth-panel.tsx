@@ -26,12 +26,13 @@ import { safeRedirect } from "@/lib/safe-redirect";
 import { createClient } from "@/lib/supabase/client";
 import { storeAppleAuthorization } from "@/lib/sync/apple-credential";
 import { cn } from "@/lib/utils";
+import styles from "./auth-panel.module.css";
 
 type AuthMode = "choose" | "scan";
 type FocusTarget = "back" | "invite";
 
 const LINK_BUTTON_CLASS =
-  "h-auto min-h-11 gap-2 rounded-md px-2 text-[15px] font-bold text-obj-primary-ink underline-offset-3";
+  "h-auto min-h-11 gap-2 rounded-md px-2 text-body-compact font-bold text-obj-primary-ink underline-offset-3";
 
 function InviteQrIcon() {
   return (
@@ -194,14 +195,14 @@ export function AuthPanel({ className }: AuthPanelProps) {
   return (
     <div
       className={cn(
-        "intro-object mt-4.5 w-full max-w-85 flex-none rounded-2xl border border-obj-border bg-obj-card px-5.5 pt-6 pb-5 text-obj-ink shadow-[0_6px_0_var(--obj-shadow)]",
+        "intro-object mt-4.5 w-full max-w-85 flex-none rounded-2xl border border-obj-border bg-obj-card px-5.5 pt-6 pb-5 text-obj-ink shadow-intro-object",
         "intro-short:mt-3 intro-short:px-5 intro-short:pt-5 intro-short:pb-4 intro-narrow:px-4 intro-landscape:mt-0",
         className,
       )}
     >
       {mode === "choose" && (
         <div>
-          <h1 className="text-center text-[22px] font-black tracking-[-0.02em]">Bora dividir?</h1>
+          <h1 className={cn(styles.title, "text-center text-auth-panel-title font-black")}>Bora dividir?</h1>
           <div className="mt-4.5 flex flex-col gap-2.5">
             {showError && (
               <div
@@ -214,10 +215,10 @@ export function AuthPanel({ className }: AuthPanelProps) {
                   aria-hidden="true"
                 />
                 <div className="min-w-0 flex-1">
-                  <p className="text-sm leading-[1.35] font-extrabold text-obj-danger-ink">
+                  <p className={cn(styles.errorTitle, "text-sm font-extrabold text-obj-danger-ink")}>
                     {signInError ?? "Não conseguimos concluir a entrada."}
                   </p>
-                  <p className="mt-[3px] text-[12.5px] leading-[1.45] text-obj-ink-soft">
+                  <p className={cn(styles.errorBody, "mt-[3px] text-intro-support text-obj-ink-soft")}>
                     Tente de novo com uma das opções abaixo.
                   </p>
                 </div>
@@ -251,7 +252,7 @@ export function AuthPanel({ className }: AuthPanelProps) {
               />
             )}
 
-            <p className="text-center text-[11px] leading-[1.55] text-obj-ink-soft select-text">
+            <p className={cn(styles.note, "text-center text-auth-note text-obj-ink-soft select-text")}>
               Ao continuar, você aceita os{" "}
               <Link href="/terms" prefetch={false} className="font-medium underline underline-offset-3">
                 Termos de Uso
@@ -263,7 +264,7 @@ export function AuthPanel({ className }: AuthPanelProps) {
               .
             </p>
 
-            <div className="flex items-center gap-3 text-[12.5px] text-obj-ink-soft before:h-px before:flex-1 before:bg-obj-border after:h-px after:flex-1 after:bg-obj-border">
+            <div className="flex items-center gap-3 text-intro-support text-obj-ink-soft before:h-px before:flex-1 before:bg-obj-border after:h-px after:flex-1 after:bg-obj-border">
               ou
             </div>
 
@@ -272,7 +273,7 @@ export function AuthPanel({ className }: AuthPanelProps) {
               Ler um convite
             </Button>
           </div>
-          <p className="mt-3.5 text-center text-[11px] leading-[1.55] text-obj-ink-soft select-text intro-tiny:mt-2.5">
+          <p className={cn(styles.note, "mt-3.5 text-center text-auth-note text-obj-ink-soft select-text intro-tiny:mt-2.5")}>
             Você pode exercer seus direitos pela LGPD (Lei 13.709/2018). Para excluir sua conta do
             Dividimos, primeiro acerte seus saldos.{" "}
             <Link href="/excluir-conta" prefetch={false} className="font-medium underline underline-offset-3">
@@ -297,14 +298,14 @@ export function AuthPanel({ className }: AuthPanelProps) {
             <ArrowLeft strokeWidth={2.4} aria-hidden="true" />
             Voltar
           </Button>
-          <h1 className="text-center text-[22px] font-black tracking-[-0.02em]">Ler convite</h1>
-          <p className="mt-0.5 text-center text-[15px] text-obj-ink-soft">
+          <h1 className={cn(styles.title, "text-center text-auth-panel-title font-black")}>Ler convite</h1>
+          <p className="mt-0.5 text-center text-body-compact text-obj-ink-soft">
             Aponte para o QR code do convite.
           </p>
           <div className="mt-3.5">
             <QrScannerView onDecode={handleScanDecode} paused={scanPaused} />
           </div>
-          <p className="mt-2.5 text-center text-[12.5px] text-obj-ink-soft">
+          <p className="mt-2.5 text-center text-intro-support text-obj-ink-soft">
             Posicione o QR code do convite dentro do quadrado
           </p>
         </div>

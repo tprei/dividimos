@@ -35,7 +35,7 @@ export function LandingFooter() {
             GitHub
           </a>
         </nav>
-        <p className="text-[13.5px] font-bold whitespace-nowrap text-muted-foreground">
+        <p className="text-landing-detail font-bold whitespace-nowrap text-muted-foreground">
           {BRAND.copyright}
         </p>
       </div>

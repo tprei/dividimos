@@ -53,7 +53,7 @@ function Marked({ text, span }: { text: string; span: [number, number] | null })
   return (
     <>
       {text.slice(0, span[0])}
-      <mark className="rounded-[0.25rem] bg-primary/30 text-inherit">{text.slice(span[0], span[1])}</mark>
+      <mark className="rounded-tight bg-primary/30 text-inherit">{text.slice(span[0], span[1])}</mark>
       {text.slice(span[1])}
     </>
   );

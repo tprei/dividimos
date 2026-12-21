@@ -1,5 +1,34 @@
 {
   "extend": {
-    "classGroups": {}
+    "classGroups": {},
+    "theme": {
+      "text": [
+        "body-compact",
+        "body-emphasis",
+        "intro-support",
+        "landing-avatar",
+        "landing-detail",
+        "landmark-heading",
+        "auth-panel-title",
+        "auth-story-title",
+        "auth-story-title-short",
+        "auth-story-title-tiny",
+        "auth-story-title-wide",
+        "auth-story-body-tiny",
+        "apple-label",
+        "apple-label-compact",
+        "google-label",
+        "google-label-compact",
+        "auth-note",
+        "wizard-index",
+        "onboard-note",
+        "receipt-avatar",
+        "landing-feature-title",
+        "avatar-initials-hidden"
+      ],
+      "radius": ["tight", "control", "panel", "landing-control", "intro-control", "group-mark"],
+      "shadow": ["intro-cta", "intro-cta-pressed", "sign-in", "sign-in-pressed", "intro-object"],
+      "font": ["apple-sign-in", "google-sign-in"]
+    }
   }
 }

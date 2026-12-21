@@ -82,7 +82,7 @@ export function AddItemForm({ onAdd, onCancel }: AddItemFormProps) {
       animate="visible"
       exit="exit"
       onSubmit={handleSubmit}
-      className="space-y-2 rounded-[0.75rem] border bg-card p-2.5"
+      className="space-y-2 rounded-panel border bg-card p-2.5"
     >
       <div className="flex items-center gap-1">
         <Input
@@ -111,14 +111,14 @@ export function AddItemForm({ onAdd, onCancel }: AddItemFormProps) {
         </Button>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <div className="flex h-11 shrink-0 items-center rounded-[0.75rem] border border-input">
+        <div className="flex h-11 shrink-0 items-center rounded-panel border border-input">
           <button
             type="button"
             onMouseDown={keepFocus}
             onClick={decrement}
             disabled={quantity <= 1000}
             aria-label="Diminuir quantidade"
-            className="-my-px flex h-11 w-11 items-center justify-center rounded-l-[0.75rem] text-muted-foreground hover:bg-muted disabled:opacity-30"
+            className="-my-px flex h-11 w-11 items-center justify-center rounded-l-panel text-muted-foreground hover:bg-muted disabled:opacity-30"
           >
             <Minus className="size-3.5" aria-hidden="true" />
           </button>
@@ -130,12 +130,12 @@ export function AddItemForm({ onAdd, onCancel }: AddItemFormProps) {
             onMouseDown={keepFocus}
             onClick={increment}
             aria-label="Aumentar quantidade"
-            className="-my-px flex h-11 w-11 items-center justify-center rounded-r-[0.75rem] text-muted-foreground hover:bg-muted"
+            className="-my-px flex h-11 w-11 items-center justify-center rounded-r-panel text-muted-foreground hover:bg-muted"
           >
             <Plus className="size-3.5" aria-hidden="true" />
           </button>
         </div>
-        <label className="flex h-11 min-w-24 flex-1 items-center gap-1 rounded-[0.75rem] border border-input px-3 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50">
+        <label className="flex h-11 min-w-24 flex-1 items-center gap-1 rounded-panel border border-input px-3 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50">
           <span aria-hidden="true" className="text-base leading-6 text-muted-foreground fine-only:text-sm">R$</span>
           <CurrencyInput
             ref={priceRef}

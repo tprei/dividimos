@@ -50,7 +50,7 @@ function InviteHeader({
             <GroupAvatar name={identity.profile.name} groupId={identity.groupId} avatar={identity.profile.avatar} size="lg" />
           )
         ) : (
-          <div className="grid size-14 place-items-center rounded-[28%] bg-muted text-muted-foreground">
+          <div className="grid size-14 place-items-center rounded-group-mark bg-muted text-muted-foreground">
             {unavailable ? <CircleAlert className="size-6" /> : <UsersRound className="size-6" />}
           </div>
         )}

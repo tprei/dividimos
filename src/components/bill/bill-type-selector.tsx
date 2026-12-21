@@ -63,7 +63,7 @@ export function BillTypeSelector({
             }}
             className="flex min-h-16 w-full items-center gap-3 rounded-2xl border border-border bg-card px-3 py-2.5 text-left outline-none transition-colors hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50"
           >
-            <span className="flex size-10 shrink-0 items-center justify-center rounded-[0.75rem] bg-primary/10 text-primary-text">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-panel bg-primary/10 text-primary-text">
               <option.icon className="size-5" aria-hidden="true" />
             </span>
             <span className="min-w-0 flex-1">
@@ -88,7 +88,7 @@ export function BillTypeSelector({
                 haptics.selectionChanged();
                 shortcut.onClick();
               }}
-              className="flex h-11 min-w-0 items-center justify-center gap-2 rounded-[0.75rem] border border-border bg-background px-3 text-sm font-semibold text-foreground outline-none transition-colors hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
+              className="flex h-11 min-w-0 items-center justify-center gap-2 rounded-panel border border-border bg-background px-3 text-sm font-semibold text-foreground outline-none transition-colors hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
             >
               <shortcut.icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
               <span className="truncate">{shortcut.title}</span>

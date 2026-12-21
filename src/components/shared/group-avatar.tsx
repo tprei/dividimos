@@ -17,7 +17,7 @@ type GroupAvatarSize = keyof typeof sizeClasses;
 
 function GroupInitials({ name, size }: { name: string; size: GroupAvatarSize }) {
   return (
-    <div role="img" aria-label={name} className={cn("flex shrink-0 items-center justify-center rounded-[28%] border border-primary/25 bg-primary/15 font-bold text-primary-text", sizeClasses[size])}>
+    <div role="img" aria-label={name} className={cn("flex shrink-0 items-center justify-center rounded-group-mark border border-primary/25 bg-primary/15 font-bold text-primary-text", sizeClasses[size])}>
       {initialsOf(name)}
     </div>
   );

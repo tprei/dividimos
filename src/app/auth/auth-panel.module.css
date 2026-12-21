@@ -1,0 +1,15 @@
+.title {
+  letter-spacing: -0.02em;
+}
+
+.errorTitle {
+  line-height: 1.35;
+}
+
+.errorBody {
+  line-height: 1.45;
+}
+
+.note {
+  line-height: 1.55;
+}

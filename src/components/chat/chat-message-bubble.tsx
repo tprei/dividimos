@@ -23,10 +23,10 @@ export function ChatMessageBubble({ message, isOwn, senderLabel }: ChatMessageBu
     <div className="flex min-w-0 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:zoom-in-95 motion-safe:duration-200">
       <div
         className={cn(
-          "relative min-w-0 max-w-[85%] rounded-[0.75rem] border px-2.5 pt-1.5 pb-1",
+          "relative min-w-0 max-w-[85%] rounded-panel border px-2.5 pt-1.5 pb-1",
           isOwn
-            ? "ml-auto rounded-br-[0.25rem] border-primary/25 bg-primary/15"
-            : "rounded-tl-[0.25rem] border-border bg-card",
+            ? "ml-auto rounded-br-tight border-primary/25 bg-primary/15"
+            : "rounded-tl-tight border-border bg-card",
         )}
       >
         {senderLabel && (

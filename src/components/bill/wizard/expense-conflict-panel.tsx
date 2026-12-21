@@ -42,7 +42,7 @@ export function ExpenseConflictPanel({
       tabIndex={-1}
       role="alert"
       className={cn(
-        "rounded-[0.75rem] border border-warning/30 bg-warning/10 px-3 py-2 outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+        "rounded-panel border border-warning/30 bg-warning/10 px-3 py-2 outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
         className,
       )}
     >
