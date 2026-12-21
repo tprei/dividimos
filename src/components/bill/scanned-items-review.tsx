@@ -320,7 +320,7 @@ export function ScannedItemsReview({
       <div className="space-y-2">
         {receiptDetails}
         {items.length > 0 && (
-          <p className="px-1 text-[0.9375rem] leading-7 text-muted-foreground">
+          <p className="px-1 text-body-compact leading-7 text-muted-foreground">
             Use <SplitModeTag mode="per_unit" size="sm" tinted className="align-[-0.2em] leading-6" /> pro que cada um pediu e{" "}
             <SplitModeTag mode="shared" size="sm" tinted className="align-[-0.2em] leading-6" /> pro que a turma dividiu.
           </p>
