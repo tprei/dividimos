@@ -185,9 +185,9 @@ export function PeoplePicker({
         <p className="px-1 text-xs font-semibold text-muted-foreground">Pessoas recentes</p>
       )}
 
-      <div id={resultsId} className="max-h-[min(24rem,calc(var(--app-viewport-height)-7rem-env(safe-area-inset-top)-env(safe-area-inset-bottom)))] overflow-y-auto overscroll-contain rounded-[0.75rem]">
+      <div id={resultsId} className="max-h-[min(24rem,calc(var(--app-viewport-height)-7rem-env(safe-area-inset-top)-env(safe-area-inset-bottom)))] overflow-y-auto overscroll-contain rounded-panel">
         {hasResults && (
-          <div className="divide-y divide-border overflow-hidden rounded-[0.75rem] border border-border bg-card">
+          <div className="divide-y divide-border overflow-hidden rounded-panel border border-border bg-card">
             {visiblePeople.map((profile) => (
               <PersonRow key={profile.id} profile={profile} selected={selected.has(profile.id)} onAdd={addPerson} />
             ))}

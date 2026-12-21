@@ -142,7 +142,7 @@ export function SplitSection({
         </Button>
       </div>
       {dense && (
-        <div className="space-y-2 rounded-[0.75rem] border bg-card px-3 py-2">
+        <div className="space-y-2 rounded-panel border bg-card px-3 py-2">
           <div className="flex items-center justify-between gap-3">
             <label className="flex min-h-11 items-center gap-2 text-sm font-medium">
               <input
@@ -189,7 +189,7 @@ export function SplitSection({
           )}
         </div>
       )}
-      <ul className="divide-y divide-border overflow-hidden rounded-[0.75rem] border bg-card">
+      <ul className="divide-y divide-border overflow-hidden rounded-panel border bg-card">
         {items.map((item) => {
           const expanded = expandedId === item.id;
           const division = divisionForItem(item, splits);

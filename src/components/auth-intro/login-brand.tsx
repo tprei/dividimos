@@ -6,6 +6,7 @@ import { haptics } from "@/hooks/use-haptics";
 import { REDUCED_MOTION_QUERY, useMediaQuery } from "@/hooks/use-media-query";
 import { BRAND } from "@/lib/brand";
 import { cn } from "@/lib/utils";
+import styles from "./login-brand.module.css";
 import { easeBack, EASE_SPRING } from "./scene-motion";
 import type { IntroSceneStage } from "./scene-stage";
 
@@ -359,11 +360,11 @@ export function LoginBrand({ stage }: LoginBrandProps) {
         aria-label={BRAND.domain}
         data-split={splitTaps > 0 ? "" : undefined}
         onClick={handleWordmarkTap}
-        className="intro-wordmark mt-0.5 flex min-h-11 touch-manipulation items-center rounded-[14px] px-2 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+        className="intro-wordmark mt-0.5 flex min-h-11 touch-manipulation items-center rounded-intro-control px-2 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
       >
         <span
           aria-hidden="true"
-          className="text-[34px] leading-none font-extrabold tracking-[-0.035em] intro-tiny:text-[28px]"
+          className={cn(styles.wordmark, "text-auth-story-title-wide leading-none font-extrabold intro-tiny:text-auth-story-title")}
         >
           <span className="intro-wordmark-left">
             <i>divid</i>
@@ -374,7 +375,7 @@ export function LoginBrand({ stage }: LoginBrandProps) {
           <span className="text-primary-text">.ai</span>
         </span>
       </button>
-      <p className="text-[15px] font-semibold text-muted-foreground">{BRAND.tagline}</p>
+      <p className="text-body-compact font-semibold text-muted-foreground">{BRAND.tagline}</p>
     </div>
   );
 }

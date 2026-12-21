@@ -169,12 +169,12 @@ export function VoiceExpenseButton({
       </div>
       <VoiceLevelMeter state={meterState} level={level} live={liveLevel} />
       {(transcript || interimTranscript) && (
-        <p aria-live="polite" className="rounded-[0.75rem] border border-border bg-background/70 px-3 py-2 text-base leading-snug">
+        <p aria-live="polite" className="rounded-panel border border-border bg-background/70 px-3 py-2 text-base leading-snug">
           {transcript}{interimTranscript && <span className="text-muted-foreground"> {interimTranscript}</span>}
         </p>
       )}
       {voiceError && (
-        <p role="alert" className="flex items-start gap-2 rounded-[0.75rem] bg-destructive/10 px-3 py-2 text-sm text-destructive-text">
+        <p role="alert" className="flex items-start gap-2 rounded-panel bg-destructive/10 px-3 py-2 text-sm text-destructive-text">
           <MicOff className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
           {voiceError}
         </p>

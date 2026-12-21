@@ -18,7 +18,7 @@ export interface ChipProps extends ComponentProps<"span"> {
 
 export function Chip({ tone = "neutral", size = "sm", icon, className, children, ...props }: ChipProps) {
   return (
-    <span {...props} data-slot="chip" className={cn("inline-flex w-fit shrink-0 items-center gap-1 rounded-[0.5rem] border text-xs font-semibold whitespace-nowrap [&>svg]:size-3 [&>svg]:shrink-0", tones[tone], size === "sm" ? "h-6 px-2" : "h-7 px-2.5", className)}>
+    <span {...props} data-slot="chip" className={cn("inline-flex w-fit shrink-0 items-center gap-1 rounded-control border text-xs font-semibold whitespace-nowrap [&>svg]:size-3 [&>svg]:shrink-0", tones[tone], size === "sm" ? "h-6 px-2" : "h-7 px-2.5", className)}>
       {icon && <span aria-hidden="true" className="flex [&>svg]:size-3">{icon}</span>}
       {children}
     </span>

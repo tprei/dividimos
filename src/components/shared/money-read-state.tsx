@@ -94,7 +94,7 @@ function CardLoading() {
       <span className="sr-only">{MONEY_READ_LABEL.loading}</span>
       <div aria-hidden="true" className="flex min-h-8 items-center justify-between gap-3">
         <Skeleton className="h-5 w-44 max-w-full" />
-        <Skeleton className="h-8 w-16 shrink-0 rounded-[0.5rem]" />
+        <Skeleton className="h-8 w-16 shrink-0 rounded-control" />
       </div>
       <div aria-hidden="true">
         <div className="flex min-h-8 items-center pb-1">
@@ -109,7 +109,7 @@ function CardLoading() {
                 <Skeleton className={`ml-5 h-3.5 ${row.to} ${ON_SURFACE}`} />
               </span>
               <Skeleton className={`h-3.5 shrink-0 ${row.amount} ${ON_SURFACE}`} />
-              <Skeleton className={`h-8 w-16 shrink-0 rounded-[0.5rem] ${ON_SURFACE}`} />
+              <Skeleton className={`h-8 w-16 shrink-0 rounded-control ${ON_SURFACE}`} />
             </div>
           ))}
         </SectionCard>

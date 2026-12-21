@@ -1,5 +1,6 @@
 import { AtSign, Code, EyeOff, Lock, Shield, type LucideIcon } from "lucide-react";
 import { LandingSection, SectionHeading } from "./landing-section";
+import styles from "./security-section.module.css";
 
 interface SecurityPoint {
   icon: LucideIcon;
@@ -29,8 +30,8 @@ export function SecuritySection() {
               <Icon aria-hidden="true" className="size-4.75" />
             </span>
             <div>
-              <h3 className="text-[15.5px] leading-[1.3] font-black tracking-[-0.01em]">{title}</h3>
-              {detail && <p className="mt-0.5 text-[13.5px] font-bold text-muted-foreground">{detail}</p>}
+              <h3 className={`${styles.featureTitle} text-landing-feature-title font-black`}>{title}</h3>
+              {detail && <p className="mt-0.5 text-landing-detail font-bold text-muted-foreground">{detail}</p>}
             </div>
           </li>
         ))}

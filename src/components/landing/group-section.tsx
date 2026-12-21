@@ -20,7 +20,7 @@ export function GroupSection() {
             {FEATURES.map((feature) => (
               <li
                 key={feature}
-                className="inline-flex min-h-11 items-center gap-2.25 rounded-full border border-border bg-card py-2 pr-4 pl-2.5 text-[15px] font-extrabold min-[960px]:min-h-13 min-[960px]:py-2.5 min-[960px]:pr-5 min-[960px]:pl-3 min-[960px]:text-[17px]"
+                className="inline-flex min-h-11 items-center gap-2.25 rounded-full border border-border bg-card py-2 pr-4 pl-2.5 text-body-compact font-extrabold min-[960px]:min-h-13 min-[960px]:py-2.5 min-[960px]:pr-5 min-[960px]:pl-3 min-[960px]:text-body-emphasis"
               >
                 <Check
                   aria-hidden="true"

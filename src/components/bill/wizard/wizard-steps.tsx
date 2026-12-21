@@ -25,7 +25,7 @@ export function WizardSteps({ steps, current }: WizardStepsProps) {
             <span
               aria-hidden="true"
               className={cn(
-                "flex size-5 shrink-0 items-center justify-center rounded-full text-[11px] leading-none font-bold",
+                "flex size-5 shrink-0 items-center justify-center rounded-full text-wizard-index leading-none font-bold",
                 state === "done" && "bg-primary/15 text-primary-text",
                 state === "current" && "bg-primary text-primary-foreground",
                 state === "upcoming" && "bg-muted text-muted-foreground",

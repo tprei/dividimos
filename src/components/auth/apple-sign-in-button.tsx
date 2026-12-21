@@ -4,6 +4,7 @@ import type { MouseEventHandler, Ref } from "react";
 import { LoaderCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import styles from "./apple-sign-in-button.module.css";
 import { SIGN_IN_BUTTON_CLASS, SIGN_IN_SPINNER_CLASS } from "./sign-in-button-styles";
 
 export interface AppleSignInButtonProps {
@@ -34,7 +35,8 @@ export function AppleSignInButton({
       aria-label={pending ? "Entrando com a Apple" : APPLE_SIGN_IN_TITLE}
       className={cn(
         SIGN_IN_BUTTON_CLASS,
-        "gap-0 border-obj-border bg-apple-sign-in-surface px-4 font-[family-name:system-ui] text-[20.64px]/6 font-medium tracking-[-0.022em] text-apple-sign-in-ink hover:bg-apple-sign-in-surface hover:text-apple-sign-in-ink intro-narrow:text-[18.92px] dark:border-apple-sign-in-outline-dark dark:bg-apple-sign-in-surface dark:text-apple-sign-in-ink dark:hover:bg-apple-sign-in-surface dark:hover:text-apple-sign-in-ink",
+        styles.label,
+        "gap-0 border-obj-border bg-apple-sign-in-surface px-4 font-apple-sign-in text-apple-label/6 font-medium text-apple-sign-in-ink hover:bg-apple-sign-in-surface hover:text-apple-sign-in-ink intro-narrow:text-apple-label-compact dark:border-apple-sign-in-outline-dark dark:bg-apple-sign-in-surface dark:text-apple-sign-in-ink dark:hover:bg-apple-sign-in-surface dark:hover:text-apple-sign-in-ink",
         pending && "gap-[14.4px] disabled:opacity-100",
       )}
     >

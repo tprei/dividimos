@@ -20,7 +20,7 @@ export function SplitSummary({ rows }: { rows: readonly SplitSummaryRow[] }) {
       <h2 id="split-summary-title" className="px-1 text-xs font-semibold text-muted-foreground">
         Como fica
       </h2>
-      <ul className="divide-y divide-border overflow-hidden rounded-[0.75rem] border border-border bg-card">
+      <ul className="divide-y divide-border overflow-hidden rounded-panel border border-border bg-card">
         {rows.map((row) => {
           const net = row.paidCents - row.consumedCents;
           return (

@@ -677,6 +677,53 @@ test("no-default-palette flags stock palette utilities and passes named tokens",
   });
 });
 
+test("no-arbitrary-type flags bracket sizes, leading, tracking and families", () => {
+  ruleTester.run("no-arbitrary-type", dividimos.rules["no-arbitrary-type"], {
+    valid: [
+      { code: 'export const A = () => <p className="text-base/5 text-sm fine-only:text-sm text-body-compact" />;' },
+      { code: 'export const A = () => <p className="text-[color:var(--x)] font-[550] leading-6 tracking-tight" />;' },
+      { code: 'export const A = () => <p className="font-google-sign-in text-landmark-heading" />;' },
+    ],
+    invalid: [
+      { code: 'export const A = () => <p className="text-[15px]/6" />;', errors: [{ message: /text-\[15px\]\/6/ }] },
+      { code: 'export const A = () => <p className="md:text-[clamp(27px,6vw,40px)]" />;', errors: [{ message: /clamp/ }] },
+      { code: 'export const A = () => <p className="text-(length:--size)" />;', errors: [{ message: /text-\(length:--size\)/ }] },
+      { code: 'export const A = () => <p className="leading-[1.55]" />;', errors: [{ message: /leading-\[1\.55\]/ }] },
+      { code: 'export const A = () => <p className="tracking-[-0.02em]" />;', errors: [{ message: /tracking/ }] },
+      { code: 'export const A = () => <p className="font-[family-name:system-ui]" />;', errors: [{ message: /family-name/ }] },
+      { code: 'export const A = () => <p className="[letter-spacing:0.1em]" />;', errors: [{ message: /letter-spacing/ }] },
+    ],
+  });
+});
+
+test("no-arbitrary-radius flags bracket radii on every side", () => {
+  ruleTester.run("no-arbitrary-radius", dividimos.rules["no-arbitrary-radius"], {
+    valid: [
+      { code: 'export const A = () => <div className="rounded-full rounded-lg rounded-panel rounded-br-tight" />;' },
+      { code: 'export const A = () => <rect rx="4" className="rounded-control" />;' },
+    ],
+    invalid: [
+      { code: 'export const A = () => <div className="rounded-[0.75rem]" />;', errors: [{ message: /rounded-\[0\.75rem\]/ }] },
+      { code: 'export const A = () => <div className="rounded-tl-[0.25rem]" />;', errors: [{ message: /rounded-tl/ }] },
+      { code: 'export const A = () => <div className="rounded-(--r)" />;', errors: [{ message: /rounded-\(--r\)/ }] },
+      { code: 'export const A = () => <div className="[border-top-left-radius:3px]" />;', errors: [{ message: /border-top-left-radius/ }] },
+    ],
+  });
+});
+
+test("no-arbitrary-shadow flags bracket shadows and shadow filters", () => {
+  ruleTester.run("no-arbitrary-shadow", dividimos.rules["no-arbitrary-shadow"], {
+    valid: [
+      { code: 'export const A = () => <div className="shadow-sm shadow-none shadow-intro-cta drop-shadow-lg" />;' },
+    ],
+    invalid: [
+      { code: 'export const A = () => <div className="shadow-[0_2px_0_var(--cta-edge)]" />;', errors: [{ message: /shadow-\[0_2px/ }] },
+      { code: 'export const A = () => <div className="active:drop-shadow-[0_1px_0_red]" />;', errors: [{ message: /drop-shadow/ }] },
+      { code: 'export const A = () => <div className="[box-shadow:0_0_0_1px_var(--x)]" />;', errors: [{ message: /box-shadow/ }] },
+    ],
+  });
+});
+
 test("no-static-inline-style flags constant members and keeps measured ones", () => {
   ruleTester.run("no-static-inline-style", dividimos.rules["no-static-inline-style"], {
     valid: [

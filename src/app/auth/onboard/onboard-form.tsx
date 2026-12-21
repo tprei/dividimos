@@ -469,7 +469,7 @@ function OnboardPageContent({ me, submit, next }: OnboardingFormProps) {
                       pessoas dos seus grupos conseguem abri-la para gerar o código de pagamento.
                     </p>
                   </div>
-                  <p className="text-center text-[10px] text-muted-foreground">
+                  <p className="text-center text-onboard-note text-muted-foreground">
                     Em conformidade com a LGPD (Lei 13.709/2018). Você pode
                     excluir seus dados a qualquer momento.
                   </p>

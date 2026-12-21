@@ -1,0 +1,14 @@
+.storyTitle {
+  line-height: 1.12;
+  letter-spacing: -0.025em;
+}
+
+.storyBody {
+  line-height: 1.45;
+}
+
+@container intro-vp (max-height: 640px) {
+  .storyBody {
+    line-height: 1.4;
+  }
+}

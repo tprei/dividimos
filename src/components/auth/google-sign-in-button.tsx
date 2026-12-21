@@ -38,7 +38,7 @@ export function GoogleSignInButton({
       className={cn(
         SIGN_IN_BUTTON_CLASS,
         GOOGLE_MARKS_CLASS,
-        "gap-3 border-google-outline bg-google-surface px-4 font-[family-name:var(--font-google-sans)] text-[16.8px]/6 font-medium tracking-normal text-google-label-ink hover:bg-google-surface hover:text-google-label-ink intro-narrow:gap-[11px] intro-narrow:text-[15.4px] dark:border-google-outline dark:bg-google-surface dark:text-google-label-ink dark:hover:bg-google-surface dark:hover:text-google-label-ink",
+        "gap-3 border-google-outline bg-google-surface px-4 font-google-sign-in text-google-label/6 font-medium tracking-normal text-google-label-ink hover:bg-google-surface hover:text-google-label-ink intro-narrow:gap-[11px] intro-narrow:text-google-label-compact dark:border-google-outline dark:bg-google-surface dark:text-google-label-ink dark:hover:bg-google-surface dark:hover:text-google-label-ink",
         pending && "disabled:opacity-100",
       )}
     >

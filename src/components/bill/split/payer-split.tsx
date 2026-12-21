@@ -41,7 +41,7 @@ export function PayerSplit({ payers, totalCents, totalNote, hasGuests, ...editor
         )}
       </div>
       {sole ? (
-        <div className="flex min-h-14 items-center gap-3 rounded-[0.75rem] bg-muted px-3 py-2">
+        <div className="flex min-h-14 items-center gap-3 rounded-panel bg-muted px-3 py-2">
           <UserAvatar id={sole.id} name={sole.name} avatarUrl={sole.avatarUrl} size="sm" />
           <p className="min-w-0 flex-1">
             <span className="block truncate text-sm font-semibold" title={sole.name}>

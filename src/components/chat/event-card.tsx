@@ -127,7 +127,7 @@ export function EventCard({ event, groupId, meId, settlement, latestStatus, name
     const card = (
       <div
         className={cn(
-          "rounded-[0.75rem] border border-dashed border-border bg-card px-3 py-2 transition-colors",
+          "rounded-panel border border-dashed border-border bg-card px-3 py-2 transition-colors",
           !deleted && "hover:bg-muted/40",
         )}
         data-testid="event-expense-card"
@@ -162,7 +162,7 @@ export function EventCard({ event, groupId, meId, settlement, latestStatus, name
     return event.expenseId && !deleted ? (
       <Link
         href={`/app/bill/${event.expenseId}`}
-        className="block rounded-[0.75rem] outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+        className="block rounded-panel outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
       >
         {card}
       </Link>
@@ -215,7 +215,7 @@ export function EventCard({ event, groupId, meId, settlement, latestStatus, name
   return (
     <div className="relative">
       <div
-        className="rounded-[0.75rem] border border-success/30 bg-success/5 px-3 py-2"
+        className="rounded-panel border border-success/30 bg-success/5 px-3 py-2"
         data-testid="event-settlement-card"
       >
         <div className="flex items-center gap-2">

@@ -59,6 +59,40 @@ const noArbitraryBorderWidth = styleCandidateRule(
     `Use the border width scale instead of ${candidate.raw}: border, border-0, border-2 and friends, whose tokens live in src/app/globals.css.`,
 );
 
+const ARBITRARY_TYPE_UTILITY =
+  /^(?:text-\[(?:length:|-?[\d.]|clamp\(|min\(|max\(|calc\()|text-\(length:|(?:leading|tracking)-[[(]|font-[[(](?!\d))/;
+const ARBITRARY_TYPE_PROPERTY = /^\[(?:font-size|font-family|line-height|letter-spacing):/;
+
+const noArbitraryType = styleCandidateRule(
+  (candidate) =>
+    ARBITRARY_TYPE_UTILITY.test(candidate.utility) ||
+    ARBITRARY_TYPE_PROPERTY.test(candidate.utility),
+  (candidate) =>
+    `Use a named type role instead of ${candidate.raw}: a --text-*/--font-* token in src/app/globals.css, or the owning text recipe's stylesheet for leading and tracking.`,
+);
+
+const ARBITRARY_RADIUS_UTILITY = /^rounded(?:-[a-z]+)?-[[(]/;
+const ARBITRARY_RADIUS_PROPERTY = /^\[border(?:-[a-z]+)*-radius:/;
+
+const noArbitraryRadius = styleCandidateRule(
+  (candidate) =>
+    ARBITRARY_RADIUS_UTILITY.test(candidate.utility) ||
+    ARBITRARY_RADIUS_PROPERTY.test(candidate.utility),
+  (candidate) =>
+    `Use a named radius instead of ${candidate.raw}: rounded-tight/control/panel or another --radius-* token in src/app/globals.css (the stock rounded-sm/md/lg derive from --radius).`,
+);
+
+const ARBITRARY_SHADOW_UTILITY = /^(?:shadow|drop-shadow|inset-shadow)-[[(]/;
+const ARBITRARY_SHADOW_PROPERTY = /^\[(?:box-shadow:|filter:[^\]]*drop-shadow)/;
+
+const noArbitraryShadow = styleCandidateRule(
+  (candidate) =>
+    ARBITRARY_SHADOW_UTILITY.test(candidate.utility) ||
+    ARBITRARY_SHADOW_PROPERTY.test(candidate.utility),
+  (candidate) =>
+    `Use a named shadow instead of ${candidate.raw}: add a --shadow-<name> token to @theme inline in src/app/globals.css with the exact value.`,
+);
+
 const ARBITRARY_LAYER_UTILITY = /^z-(?:\[|\()/;
 const ARBITRARY_LAYER_PROPERTY = /^\[z-index:/;
 
@@ -754,6 +788,9 @@ export const dividimos = {
     "no-manual-overlay": noManualOverlay,
     "no-manual-switch": noManualSwitch,
     "no-manual-tabs": noManualTabs,
+    "no-arbitrary-type": noArbitraryType,
+    "no-arbitrary-radius": noArbitraryRadius,
+    "no-arbitrary-shadow": noArbitraryShadow,
     "no-static-inline-style": noStaticInlineStyle,
     "no-static-cssom-style": noStaticCssomStyle,
     "no-direct-auth-flows": restrict(

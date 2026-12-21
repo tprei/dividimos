@@ -18,7 +18,7 @@ export function LandingHeader() {
       <a
         href="#main"
         className={cn(
-          "absolute left-3 z-60 inline-flex min-h-11 items-center rounded-[10px] bg-primary px-4 text-sm font-extrabold text-primary-foreground",
+          "absolute left-3 z-60 inline-flex min-h-11 items-center rounded-landing-control bg-primary px-4 text-sm font-extrabold text-primary-foreground",
           styles.skipLink,
         )}
       >
@@ -33,7 +33,7 @@ export function LandingHeader() {
             <a
               key={item.href}
               href={item.href}
-              className="inline-flex min-h-11 items-center rounded-[10px] px-3.5 text-sm font-bold text-muted-foreground hover:bg-muted hover:text-foreground"
+              className="inline-flex min-h-11 items-center rounded-landing-control px-3.5 text-sm font-bold text-muted-foreground hover:bg-muted hover:text-foreground"
             >
               {item.label}
             </a>

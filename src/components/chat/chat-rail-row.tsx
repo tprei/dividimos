@@ -94,7 +94,7 @@ function PeopleStack({ people, onOpenPerson, meId }: { people: RailPerson[] } & 
         <RailAvatar
           person={behind}
           position="absolute top-0.5 -left-2.5 z-10"
-          ring="text-[0px] ring-2 ring-background"
+          ring="text-avatar-initials-hidden ring-2 ring-background"
         />
       )}
       <RailAvatar

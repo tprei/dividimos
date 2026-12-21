@@ -81,7 +81,7 @@ export function ItemsSection({
           // Keeps focus (and the keyboard) in the form while the list opens.
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => setListOpen(true)}
-          className="hidden min-h-11 w-full items-center gap-2 rounded-[0.75rem] border bg-card px-3 text-left text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50 active:bg-muted/60 keyboard:group-data-folded/items:flex"
+          className="hidden min-h-11 w-full items-center gap-2 rounded-panel border bg-card px-3 text-left text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50 active:bg-muted/60 keyboard:group-data-folded/items:flex"
         >
           <span className="relative flex min-w-0 flex-1 items-baseline gap-1.5 overflow-hidden">
             <AnimatePresence mode="popLayout" initial={false}>
@@ -102,7 +102,7 @@ export function ItemsSection({
           <ChevronDown aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
         </button>
       )}
-      <div className="divide-y divide-border overflow-hidden rounded-[0.75rem] border bg-card keyboard:group-data-folded/items:hidden">
+      <div className="divide-y divide-border overflow-hidden rounded-panel border bg-card keyboard:group-data-folded/items:hidden">
         {items.length > 0 && (
           <ul aria-label="Itens" className="divide-y divide-border">
             <AnimatePresence initial={false}>
@@ -124,7 +124,7 @@ export function ItemsSection({
                           value={item.description}
                           onChange={(event) => onDescriptionChange(item.id, event.target.value)}
                           aria-label={`Nome do item ${item.description || "sem nome"}`}
-                          className="-mx-1 h-11 w-full min-w-0 truncate rounded-[0.5rem] bg-transparent px-1 text-base font-semibold outline-none focus-visible:bg-muted/70 fine-only:text-sm"
+                          className="-mx-1 h-11 w-full min-w-0 truncate rounded-control bg-transparent px-1 text-base font-semibold outline-none focus-visible:bg-muted/70 fine-only:text-sm"
                         />
                         {item.quantity !== 1000 && (
                           <p className="pointer-events-none -mt-3 pb-1 text-xs leading-4 text-muted-foreground tabular-nums">
@@ -132,7 +132,7 @@ export function ItemsSection({
                           </p>
                         )}
                       </div>
-                      <label className="flex h-11 max-w-[7.5rem] shrink-0 items-center justify-end gap-1 rounded-[0.5rem] px-2 focus-within:bg-muted/70 has-aria-invalid:ring-2 has-aria-invalid:ring-destructive/60">
+                      <label className="flex h-11 max-w-[7.5rem] shrink-0 items-center justify-end gap-1 rounded-control px-2 focus-within:bg-muted/70 has-aria-invalid:ring-2 has-aria-invalid:ring-destructive/60">
                         <span aria-hidden="true" className="text-xs text-muted-foreground">R$</span>
                         <input
                           value={amountText}
@@ -171,7 +171,7 @@ export function ItemsSection({
           <label htmlFor="itemized-service-fee" className="min-w-0 flex-1 truncate text-muted-foreground">
             Taxa de serviço
           </label>
-          <span className="flex h-8 shrink-0 items-center gap-1 rounded-[0.5rem] border border-input bg-background pr-2 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50">
+          <span className="flex h-8 shrink-0 items-center gap-1 rounded-control border border-input bg-background pr-2 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50">
             <input
               id="itemized-service-fee"
               value={serviceFeeText}

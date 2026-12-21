@@ -26,7 +26,7 @@ const ANA_RECEIVES_CENTS = 19132;
 function StubTop({ person }: { person: SamplePerson }) {
   return (
     <div className={styles.stubTop}>
-      <UserAvatar name={person.name} size="sm" className="size-6.5 text-[11.5px]" />
+      <UserAvatar name={person.name} size="sm" className="size-6.5 text-landing-avatar" />
       <span className={styles.stubName}>{person.firstName}</span>
     </div>
   );

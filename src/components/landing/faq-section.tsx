@@ -1,3 +1,4 @@
+import styles from "./faq-section.module.css";
 import { LandingSection, SectionHeading } from "./landing-section";
 
 const QUESTIONS = [
@@ -24,8 +25,8 @@ export function FaqSection() {
       <dl className="border-t border-border min-[900px]:columns-2 min-[900px]:gap-14">
         {QUESTIONS.map((item) => (
           <div key={item.question} className="break-inside-avoid border-b border-border px-0.5 py-4.5">
-            <dt className="text-base font-black tracking-[-0.01em]">{item.question}</dt>
-            <dd className="mt-1.5 max-w-[56ch] text-[15px] leading-[1.6] text-muted-foreground">{item.answer}</dd>
+            <dt className={`${styles.question} text-base font-black`}>{item.question}</dt>
+            <dd className={`${styles.answer} mt-1.5 max-w-[56ch] text-body-compact text-muted-foreground`}>{item.answer}</dd>
           </div>
         ))}
       </dl>
