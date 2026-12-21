@@ -38,7 +38,7 @@ function QuickAddExample() {
 
 export const pillButtonExamples: ExampleSet = {
   slug: "pill-button",
-  name: "Pill button",
+  name: "PillButton",
   group: "primitives",
   source: "src/components/ui/pill-button.tsx",
   useWhen:

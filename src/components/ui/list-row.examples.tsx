@@ -40,7 +40,7 @@ function ArchivedDisclosure({ subtitle, disabled = false }: { subtitle: string; 
 
 export const listRowExamples: ExampleSet = {
   slug: "list-row",
-  name: "List row",
+  name: "ListRow",
   group: "primitives",
   source: "src/components/ui/list-row.tsx",
   useWhen:

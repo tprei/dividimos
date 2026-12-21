@@ -34,6 +34,15 @@ describe("UI catalog", () => {
     expect(CATALOG.filter((set) => set.slug !== basename(set.source, ".tsx")).map((set) => set.slug)).toEqual([]);
   });
 
+  it("names every set after the component it documents", () => {
+    const componentName = (slug: string) =>
+      slug
+        .split("-")
+        .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+        .join("");
+    expect(CATALOG.filter((set) => set.name !== componentName(set.slug)).map((set) => set.slug)).toEqual([]);
+  });
+
   it("writes every useWhen as one sentence that starts with Use it", () => {
     expect(CATALOG.filter((set) => !/^Use it [^.;()]+\.$/.test(set.useWhen)).map((set) => set.slug)).toEqual([]);
   });

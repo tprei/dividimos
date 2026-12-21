@@ -4,7 +4,7 @@ import { IconButton } from "@/components/ui/icon-button";
 
 export const iconButtonExamples: ExampleSet = {
   slug: "icon-button",
-  name: "Icon button",
+  name: "IconButton",
   group: "primitives",
   source: "src/components/ui/icon-button.tsx",
   useWhen:

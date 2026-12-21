@@ -46,7 +46,7 @@ function DiscardChoiceExample() {
 
 export const confirmationDialogExamples: ExampleSet = {
   slug: "confirmation-dialog",
-  name: "Confirmation dialog",
+  name: "ConfirmationDialog",
   group: "primitives",
   source: "src/components/ui/confirmation-dialog.tsx",
   useWhen:

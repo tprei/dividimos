@@ -5,7 +5,7 @@ import { SectionCard } from "@/components/ui/section-card";
 
 export const sectionCardExamples: ExampleSet = {
   slug: "section-card",
-  name: "Section card",
+  name: "SectionCard",
   group: "primitives",
   source: "src/components/ui/section-card.tsx",
   useWhen:
