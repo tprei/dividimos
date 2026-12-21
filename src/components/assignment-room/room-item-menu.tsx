@@ -34,7 +34,7 @@ export function RoomItemMenu({ itemName, triggerId, splitMode, disabled, onSwitc
       >
         <Ellipsis aria-hidden="true" className="size-5" />
       </PopoverTrigger>
-      <PopoverContent align="end" aria-label={`Opções de ${itemName}`} className="w-max p-1.5">
+      <PopoverContent align="end" aria-label={`Opções de ${itemName}`} className="w-60 p-1.5">
         <PopoverClose type="button" className={actionClass} disabled={disabled} onClick={() => onSwitch(target)}>
           <span className="pl-6">
             Mudar para <SplitModeTag mode={target} className="[&>svg]:absolute [&>svg]:top-1/2 [&>svg]:left-3 [&>svg]:-translate-y-1/2" />
