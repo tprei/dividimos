@@ -104,7 +104,7 @@ export function SwipeableBillCard({
       </motion.div>
       {/* Draggable card layer */}
       <motion.div
-        style={{ x, touchAction: "pan-y" }}
+        style={{ x }}
         animate={controls}
         drag="x"
         dragConstraints={{ left: -ACTION_WIDTH, right: 0 }}
@@ -130,7 +130,7 @@ export function SwipeableBillCard({
           };
           el.addEventListener("pointerup", onPointerUp);
         }}
-        className="relative bg-card pr-11"
+        className="relative touch-pan-y bg-card pr-11"
       >
         {children}
 

@@ -59,12 +59,9 @@ export function VoiceLevelMeter({ state, level, live }: VoiceLevelMeterProps) {
               state === "idle" && "bg-muted-foreground/30",
               state === "listening" && "bg-primary",
               state === "working" && "bg-primary/60",
+              breathing && "voice-bar-breathing",
             )}
-            style={
-              breathing
-                ? { animation: "voice-bar 1.1s ease-in-out infinite", animationDelay: `${-i * 0.07}s` }
-                : { transform: `scaleY(${scale})` }
-            }
+            style={breathing ? { animationDelay: `${-i * 0.07}s` } : { transform: `scaleY(${scale})` }}
           />
         );
       })}

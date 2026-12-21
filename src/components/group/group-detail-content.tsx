@@ -18,6 +18,7 @@ import { GroupExpensesSection } from "@/components/group/group-expenses-section"
 import { groupHeroLayoutId } from "@/components/group/group-hero";
 import { GroupInviteModal } from "@/components/group/group-invite-modal";
 import { InviteByHandlePanel } from "@/components/group/group-invite-panel";
+import { cn } from "@/lib/utils";
 import { GroupMembersSection } from "@/components/group/group-members-section";
 import { GroupProfileView } from "@/components/group/group-profile-view";
 import { PullReveal, PullScale } from "@/components/shared/pull-reveal";
@@ -316,8 +317,7 @@ export function GroupDetailContent({ groupId }: { groupId: string }) {
                     <motion.span
                       layoutId={reduced ? undefined : groupHeroLayoutId(groupId)}
                       transition={springs.reveal}
-                      style={snapshot.overview?.avatar?.kind === "photo" ? { borderRadius: "50%" } : undefined}
-                      className="block"
+                      className={cn("block", snapshot.overview?.avatar?.kind === "photo" && "avatar-circle")}
                     >
                       <PullScale>{groupAvatar}</PullScale>
                     </motion.span>

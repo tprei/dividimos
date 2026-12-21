@@ -677,6 +677,75 @@ test("no-default-palette flags stock palette utilities and passes named tokens",
   });
 });
 
+test("no-static-inline-style flags constant members and keeps measured ones", () => {
+  ruleTester.run("no-static-inline-style", dividimos.rules["no-static-inline-style"], {
+    valid: [
+      { code: "export const A = ({ x }: { x: number }) => <div style={{ left: x }} />;" },
+      { code: "export const A = ({ n }: { n: number }) => <div style={{ width: `${n}%` }} />;" },
+      { code: "export const A = ({ on, n }: { on: boolean; n: number }) => <div style={{ opacity: on ? n : 0 }} />;" },
+      { code: 'import { motion } from "framer-motion";\nexport const A = () => <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} />;' },
+      { code: 'import { POSE } from "./pose";\nexport const A = () => <div style={POSE} />;' },
+      { code: 'export const A = () => <Toaster toastOptions={{ style: { background: "var(--card)" } }} />;' },
+    ],
+    invalid: [
+      {
+        code: 'export const A = () => <div style={{ visibility: "hidden" }} />;',
+        errors: [{ message: /static visibility: "hidden"/, line: 1, column: 38 }],
+      },
+      {
+        code: 'export const A = ({ x }: { x: number }) => <div style={{ x, touchAction: "pan-y" }} />;',
+        errors: [{ message: /static touchAction: "pan-y"/ }],
+      },
+      {
+        code: "export const A = ({ on }: { on: boolean }) => <g style={{ opacity: on ? 1 : 0 }} />;",
+        errors: [{ message: /static opacity: on \? 1 : 0/ }],
+      },
+      {
+        code: 'const LAYER = { transform: "scale(0)" };\nexport const A = () => <div style={LAYER} />;',
+        errors: [{ message: /static transform: "scale\(0\)"/, line: 1 }],
+      },
+      {
+        code: 'const BASE = { whiteSpace: "nowrap" };\nexport const A = ({ w }: { w: number }) => <div style={{ ...BASE, width: w }} />;',
+        errors: [{ message: /static whiteSpace: "nowrap"/ }],
+      },
+      {
+        code: "export const A = () => <text style={{ marginTop: -12 }} />;",
+        errors: [{ message: /static marginTop: -12/ }],
+      },
+    ],
+  });
+});
+
+test("no-static-cssom-style flags literal style writes and keeps computed ones", () => {
+  ruleTester.run("no-static-cssom-style", dividimos.rules["no-static-cssom-style"], {
+    valid: [
+      { code: "export function f(node: HTMLElement, t: number) { node.style.opacity = t.toFixed(3); }" },
+      { code: "export function f(node: HTMLElement, h: number) { node.style.height = `${h}px`; }" },
+      { code: 'const KEY = "--h";\nexport function f(node: HTMLElement, h: number) { node.style.setProperty(KEY, `${h}px`); }' },
+      { code: 'export function f(node: HTMLElement) { node.style.removeProperty("--x"); }' },
+      { code: 'export function f(node: HTMLElement) { node.dataset.visible = "true"; }' },
+    ],
+    invalid: [
+      {
+        code: 'export function f(node: HTMLElement) { node.style.visibility = "hidden"; }',
+        errors: [{ message: /Static value written to node\.style\.visibility/ }],
+      },
+      {
+        code: 'export function f(node: HTMLElement) { node.style["height"] = "auto"; }',
+        errors: [{ message: /Static value written to node\.style\["height"\]/ }],
+      },
+      {
+        code: 'export function f(node: HTMLElement) { node.style.cssText = "color: red"; }',
+        errors: [{ message: /node\.style\.cssText/ }],
+      },
+      {
+        code: 'export function f(node: HTMLElement) { node.style.setProperty("visibility", "visible"); }',
+        errors: [{ message: /node\.style\.setProperty with static arguments/ }],
+      },
+    ],
+  });
+});
+
 test("a conditional argument yields the base alone and the base plus the branch", () => {
   const groups = [];
   const probe = {

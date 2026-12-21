@@ -654,8 +654,7 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
                 <motion.span
                   layoutId={reduced ? undefined : personHeroLayoutId(counterpartyId)}
                   transition={springs.reveal}
-                  style={{ borderRadius: "50%" }}
-                  className="block"
+                  className="block avatar-circle"
                 >
                   <PullScale>
                     <UserAvatar id={counterparty.id} name={counterparty.name} avatarUrl={counterparty.avatarUrl} size="sm" />

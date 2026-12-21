@@ -220,7 +220,11 @@ function walk(node, visit) {
   }
 }
 
-function analyzeProgram(program) {
+// Same-file const/taint/import analysis shared by the class rules and the
+// static style rules: consts maps const names to their initializers, tainted
+// marks names reassigned anywhere, dynamicNames marks imports (including CSS
+// module references) that must never be followed.
+export function analyzeProgram(program) {
   if (fileAnalyses.has(program)) return fileAnalyses.get(program);
   const styleFunctions = new Set();
   const cvaFunctions = new Set();
@@ -380,7 +384,9 @@ function joinWithSpace(base, option) {
   return [...base, spacePart(), ...option];
 }
 
-function unwrapTs(node) {
+// Strips TypeScript assertions and parens so resolvers see the underlying
+// expression.
+export function unwrapTs(node) {
   let current = node;
   while (
     current &&

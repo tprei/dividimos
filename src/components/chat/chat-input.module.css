@@ -1,0 +1,10 @@
+/* The measured composer height is written at runtime as a custom property;
+   data-autosizing (present only inside the synchronous measure task) switches
+   the field to its natural height for the scrollHeight read. */
+.autosize {
+  height: var(--composer-measured-height, auto);
+}
+
+.autosize[data-autosizing] {
+  height: auto;
+}

@@ -98,13 +98,12 @@ function PersonHero({
     <motion.section
       data-slot="person-hero"
       variants={reduced ? bandReducedVariants : bandVariants}
-      style={{ transformOrigin: "50% 0%" }}
-      className="relative isolate h-56 w-full overflow-hidden rounded-b-3xl bg-primary/10 md:rounded-3xl"
+      className="relative isolate h-56 w-full overflow-hidden rounded-b-3xl bg-primary/10 origin-top md:rounded-3xl"
     >
       <motion.div
         aria-hidden="true"
-        style={pullActive ? { scaleY: stretch, transformOrigin: "50% 0%" } : undefined}
-        className="absolute inset-0 -z-10"
+        style={pullActive ? { scaleY: stretch } : undefined}
+        className="absolute inset-0 -z-10 origin-top"
       >
         <div className="gradient-mesh absolute inset-0" />
         <IdentityWatermark>{initialsOf(displayName)}</IdentityWatermark>
@@ -126,8 +125,7 @@ function PersonHero({
         <motion.div
           layoutId={reduced ? undefined : layoutId}
           transition={springs.reveal}
-          style={{ borderRadius: "50%" }}
-          className="shrink-0"
+          className="shrink-0 avatar-circle"
         >
           <UserAvatar
             id={person.id}

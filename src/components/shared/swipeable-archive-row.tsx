@@ -102,7 +102,7 @@ export function SwipeableArchiveRow({
       }}
     >
       <motion.div
-        style={reducedMotion ? undefined : { x, touchAction: "pan-y" }}
+        style={reducedMotion ? undefined : { x }}
         animate={controls}
         drag={reducedMotion ? false : "x"}
         dragDirectionLock
@@ -113,7 +113,7 @@ export function SwipeableArchiveRow({
         onDragStart={() => { suppressClick.current = true; }}
         onDragEnd={handleDragEnd}
         onPointerDownCapture={() => { suppressClick.current = open && !reducedMotion; }}
-        className="relative bg-card pr-11"
+        className={cn("relative bg-card pr-11", !reducedMotion && "touch-pan-y")}
       >
         <div
           onClickCapture={(event) => {

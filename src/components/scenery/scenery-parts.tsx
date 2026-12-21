@@ -44,18 +44,24 @@ export function SceneryDefs() {
   return (
     <svg className={styles.defs} aria-hidden="true" focusable="false">
       <symbol id="sc-bulb" viewBox="0 0 20 34">
-        <rect x="6" width="8" height="9" rx="1.6" style={{ fill: "var(--bulb-socket)" }} />
+        <rect x="6" width="8" height="9" rx="1.6" fill="var(--bulb-socket)" />
         <path
           d="M6.6 8.5h6.8l1.4 3.6c2.6 2 4.2 5.2 4.2 8.9 0 6.1-4.3 11-9 11s-9-4.9-9-11c0-3.7 1.6-6.9 4.2-8.9z"
-          style={{ fill: "var(--bulb-glass)" }}
+          fill="var(--bulb-glass)"
         />
         <path
           d="M5.2 17.5c-1.1 1.7-1.5 3.6-1.2 5.6"
-          style={{ fill: "none", stroke: "var(--bulb-shine)", strokeWidth: 1.6, strokeLinecap: "round" }}
+          fill="none"
+          stroke="var(--bulb-shine)"
+          strokeWidth={1.6}
+          strokeLinecap="round"
         />
         <path
           d="M7.6 23l1.2-3.6 1.2 3.6 1.2-3.6 1.2 3.6"
-          style={{ fill: "none", stroke: "var(--bulb-filament)", strokeWidth: 1.1, strokeLinejoin: "round" }}
+          fill="none"
+          stroke="var(--bulb-filament)"
+          strokeWidth={1.1}
+          strokeLinejoin="round"
         />
       </symbol>
       <symbol id="sc-glint-a" viewBox="0 0 100 220">

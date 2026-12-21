@@ -91,12 +91,12 @@ function Moon() {
       <svg viewBox="0 0 100 100">
         <defs>
           <radialGradient id="sn-moon" cx=".4" cy=".36" r=".68">
-            <stop offset=".2" style={{ stopColor: "var(--moon-light)" }} />
-            <stop offset="1" style={{ stopColor: "var(--moon-edge)" }} />
+            <stop offset=".2" stopColor="var(--moon-light)" />
+            <stop offset="1" stopColor="var(--moon-edge)" />
           </radialGradient>
         </defs>
         <circle cx="50" cy="50" r="46" fill="url(#sn-moon)" />
-        <g style={{ fill: "var(--moon-mare)" }}>
+        <g fill="var(--moon-mare)">
           <circle cx="35" cy="37" r="9" />
           <circle cx="58" cy="29" r="5.5" />
           <circle cx="62" cy="58" r="11" />

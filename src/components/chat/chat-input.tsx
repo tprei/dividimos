@@ -9,6 +9,10 @@ import {
 } from "@/components/chat/composer";
 import { haptics } from "@/hooks/use-haptics";
 import { useDraftMessageId } from "@/hooks/use-draft-message-id";
+import { cn } from "@/lib/utils";
+import styles from "./chat-input.module.css";
+
+const COMPOSER_MEASURED_HEIGHT = "--composer-measured-height";
 
 interface ChatInputProps {
   groupId: string;
@@ -33,8 +37,9 @@ export function ChatInput({ groupId, onSend, onError, disabled, actions }: ChatI
   const resetHeight = useCallback(() => {
     const el = textareaRef.current;
     if (el) {
-      el.style.height = "auto";
-      el.style.height = `${Math.min(el.scrollHeight, 120)}px`;
+      el.toggleAttribute("data-autosizing", true);
+      el.style.setProperty(COMPOSER_MEASURED_HEIGHT, `${Math.min(el.scrollHeight, 120)}px`);
+      el.toggleAttribute("data-autosizing", false);
     }
   }, []);
 
@@ -54,7 +59,7 @@ export function ChatInput({ groupId, onSend, onError, disabled, actions }: ChatI
       setValue("");
       if (textareaRef.current) {
         textareaRef.current.value = "";
-        textareaRef.current.style.height = "auto";
+        textareaRef.current.style.removeProperty(COMPOSER_MEASURED_HEIGHT);
       }
     } catch (error) {
       onError?.(error);
@@ -91,7 +96,10 @@ export function ChatInput({ groupId, onSend, onError, disabled, actions }: ChatI
           disabled={disabled || sending}
           rows={1}
           aria-label="Mensagem"
-          className="max-h-[120px] min-h-11 min-w-0 flex-1 resize-none bg-transparent px-3 py-2.5 text-base leading-6 outline-none placeholder:text-muted-foreground disabled:opacity-50 fine-only:text-sm"
+          className={cn(
+            styles.autosize,
+            "max-h-[120px] min-h-11 min-w-0 flex-1 resize-none bg-transparent px-3 py-2.5 text-base leading-6 outline-none placeholder:text-muted-foreground disabled:opacity-50 fine-only:text-sm",
+          )}
         />
         {actions && value.length === 0 && <div className="flex shrink-0 items-center">{actions}</div>}
         <ComposerSendButton

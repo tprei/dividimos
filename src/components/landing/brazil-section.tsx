@@ -17,9 +17,9 @@ function FlagArt() {
       <svg className={styles.flag} viewBox="0 0 20 14">
         <defs>
           <radialGradient id="landing-globe" cx="38%" cy="32%" r="78%">
-            <stop offset="0" style={{ stopColor: "var(--flag-globe-highlight)" }} />
-            <stop offset=".62" style={{ stopColor: "var(--flag-globe-core)" }} />
-            <stop offset="1" style={{ stopColor: "var(--flag-globe-shade)" }} />
+            <stop offset="0" stopColor="var(--flag-globe-highlight)" />
+            <stop offset=".62" stopColor="var(--flag-globe-core)" />
+            <stop offset="1" stopColor="var(--flag-globe-shade)" />
           </radialGradient>
           <clipPath id="landing-globe-clip">
             <circle cx="10" cy="7" r="3.5" />

@@ -1,7 +1,7 @@
 "use client";
 
 import { useAnimate, type AnimationPlaybackControls } from "framer-motion";
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { haptics } from "@/hooks/use-haptics";
 import { REDUCED_MOTION_QUERY, useMediaQuery } from "@/hooks/use-media-query";
 import { BRAND } from "@/lib/brand";
@@ -43,8 +43,6 @@ function orbitPose(baseAngle: number, angle: number): OrbitPose {
 }
 
 const BASE_POSES = BASE_ANGLES.map((baseAngle) => orbitPose(baseAngle, 0));
-
-const COLLAPSED_LAYER: CSSProperties = { transform: "scale(0)" };
 
 const ORBIT_KEYFRAMES = Array.from({ length: 73 }, (_, k) => ({
   transform: orbitPose(0, (Math.PI * 2 * k) / 72).transform,
@@ -138,18 +136,17 @@ function OrbitLayer({ layer, register, registerWrapper }: OrbitLayerProps) {
   return (
     <div
       ref={(node) => registerWrapper(layer, node)}
-      className="pointer-events-none absolute inset-0"
-      style={COLLAPSED_LAYER}
+      className="intro-orbit-collapsed pointer-events-none absolute inset-0"
     >
       {ORBIT_ART.map(({ id, Art }, index) => (
         <div
           key={id}
           ref={(node) => register(layer, index, node)}
-          className="absolute top-0 left-0 aspect-square w-[12.5%]"
-          style={{
-            transform: BASE_POSES[index].transform,
-            opacity: BASE_POSES[index].front === (layer === "front") ? 1 : 0,
-          }}
+          className={cn(
+            "absolute top-0 left-0 aspect-square w-[12.5%]",
+            BASE_POSES[index].front === (layer === "front") ? "opacity-100" : "opacity-0",
+          )}
+          style={{ transform: BASE_POSES[index].transform }}
         >
           <svg viewBox="-15 -15 30 30" className="block size-full overflow-visible">
             <Art />
