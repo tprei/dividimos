@@ -18,17 +18,33 @@ import { selectFieldExamples } from "@/components/ui/select-field.examples";
 import { selectionMarkExamples } from "@/components/ui/selection-mark.examples";
 import { separatorExamples } from "@/components/ui/separator.examples";
 import { switchExamples } from "@/components/ui/switch.examples";
+import { amountHeroCardExamples } from "@/components/shared/amount-hero-card.examples";
 import { animatedCheckmarkExamples } from "@/components/shared/animated-checkmark.examples";
+import { archivedGroupBannerExamples } from "@/components/shared/archived-group-banner.examples";
 import { avatarStackExamples } from "@/components/shared/avatar-stack.examples";
+import { celebrationExamples } from "@/components/shared/celebration.examples";
+import { emptyStateExamples } from "@/components/shared/empty-state.examples";
 import { groupAvatarExamples } from "@/components/shared/group-avatar.examples";
 import { guestAvatarExamples } from "@/components/shared/guest-avatar.examples";
 import { itemIconExamples } from "@/components/shared/item-icon.examples";
 import { logoExamples } from "@/components/shared/logo.examples";
 import { moneyExamples } from "@/components/shared/money.examples";
+import { moneyReadStateExamples } from "@/components/shared/money-read-state.examples";
+import { nativeUpdateScreenExamples } from "@/components/shared/native-update-screen.examples";
+import { openAppSettingsButtonExamples } from "@/components/shared/open-app-settings-button.examples";
 import { personLabelExamples } from "@/components/shared/person-label.examples";
+import { pullToRefreshIndicatorExamples } from "@/components/shared/pull-to-refresh-indicator.examples";
 import { qrCanvasExamples } from "@/components/shared/qr-canvas.examples";
+import { refreshButtonExamples } from "@/components/shared/refresh-button.examples";
+import { screenHeaderExamples } from "@/components/shared/screen-header.examples";
+import { scrollHintExamples } from "@/components/shared/scroll-hint.examples";
+import { sectionHeadingExamples } from "@/components/shared/section-heading.examples";
+import { skeletonExamples } from "@/components/shared/skeleton.examples";
+import { swipeableArchiveRowExamples } from "@/components/shared/swipeable-archive-row.examples";
+import { syncErrorStateExamples } from "@/components/shared/sync-error-state.examples";
 import { unreadBadgeExamples } from "@/components/shared/unread-badge.examples";
 import { userAvatarExamples } from "@/components/shared/user-avatar.examples";
+import { viewLayerExamples } from "@/components/shared/view-layer.examples";
 
 export const CATALOG: readonly ExampleSet[] = [
   buttonExamples,
@@ -50,17 +66,33 @@ export const CATALOG: readonly ExampleSet[] = [
   selectionMarkExamples,
   separatorExamples,
   switchExamples,
+  amountHeroCardExamples,
   animatedCheckmarkExamples,
+  archivedGroupBannerExamples,
   avatarStackExamples,
+  celebrationExamples,
+  emptyStateExamples,
   groupAvatarExamples,
   guestAvatarExamples,
   itemIconExamples,
   logoExamples,
   moneyExamples,
+  moneyReadStateExamples,
+  nativeUpdateScreenExamples,
+  openAppSettingsButtonExamples,
   personLabelExamples,
+  pullToRefreshIndicatorExamples,
   qrCanvasExamples,
+  refreshButtonExamples,
+  screenHeaderExamples,
+  scrollHintExamples,
+  sectionHeadingExamples,
+  skeletonExamples,
+  swipeableArchiveRowExamples,
+  syncErrorStateExamples,
   unreadBadgeExamples,
   userAvatarExamples,
+  viewLayerExamples,
 ];
 
 export interface FoundExample {
