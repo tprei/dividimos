@@ -81,6 +81,14 @@ const nextConfig: NextConfig = {
         headers: securityHeaders,
       },
       {
+        source: "/design/:path*",
+        headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }],
+      },
+      {
+        source: "/design/frame",
+        headers: [{ key: "X-Frame-Options", value: "SAMEORIGIN" }],
+      },
+      {
         source: "/claim",
         headers: [
           ...securityHeaders,

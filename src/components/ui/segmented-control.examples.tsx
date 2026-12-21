@@ -1,0 +1,55 @@
+import { useState } from "react";
+import type { ExampleSet } from "@/components/design/example";
+import { SegmentedControl } from "@/components/ui/segmented-control";
+
+function TwoOptions() {
+  const [value, setValue] = useState("unidade");
+  return (
+    <SegmentedControl
+      aria-label="Como dividir"
+      value={value}
+      onChange={setValue}
+      options={[
+        { value: "unidade", label: "Por unidade" },
+        { value: "compartilhado", label: "Compartilhado" },
+      ]}
+    />
+  );
+}
+
+function ThreeOptions() {
+  const [value, setValue] = useState("saldos");
+  return (
+    <SegmentedControl
+      aria-label="Seções do grupo"
+      value={value}
+      onChange={setValue}
+      options={[
+        { value: "saldos", label: "Saldos" },
+        { value: "contas", label: "Contas" },
+        { value: "membros", label: "Membros" },
+      ]}
+    />
+  );
+}
+
+export const segmentedControlExamples: ExampleSet = {
+  slug: "segmented-control",
+  name: "SegmentedControl",
+  group: "primitives",
+  source: "src/components/ui/segmented-control.tsx",
+  useWhen:
+    "Two to four exclusive options that apply as soon as they are picked. With two choices, use this and never a select.",
+  examples: [
+    {
+      id: "two-options",
+      title: "Two options",
+      render: () => <TwoOptions />,
+    },
+    {
+      id: "three-options",
+      title: "Three options",
+      render: () => <ThreeOptions />,
+    },
+  ],
+};
