@@ -429,7 +429,7 @@ export const features: Feature[] = [
     area: "rooms",
     reach: [
       { route: "/app/bill/new", controls: ["Início", "Escanear nota", "Processar", "Criar sala de divisão", "Copiar link", "Entrar na sala"] },
-      { route: "/room/[roomId]", controls: ["Seu nome", "Entrar na sala", "<item>", "Peguei", "Ajustar", "Salvar divisão", "Encerrar sala"] },
+      { route: "/room/[roomId]", controls: ["Seu nome", "Entrar na sala", "<item>", "Aumentar uma unidade", "Pegar o item inteiro", "Entrar", "Sair", "Mudar para Por unidade", "Mudar para Compartilhado", "Ajustar valores", "Desfazer", "Salvar divisão", "Encerrar sala"] },
       { route: "/app/scan-invite", controls: ["Início", "Entrar em sala", "Escanear"] },
     ],
     proofs: [
@@ -438,6 +438,13 @@ export const features: Feature[] = [
       synthetic("assignment-room-mobile", "keeps a third exact and refuses a colliding claim"),
       vitest("src/app/room/[roomId]/page.test.tsx", "redirects every visitor when the financial compatibility gate is closed"),
       vitest("src/app/room/[roomId]/room-page-client.test.tsx", "joins with the one-time fragment and starts room recovery with the member capability"),
+      vitest("src/app/room/[roomId]/room-page-client.test.tsx", "switches a shared item to per-unit and undoes it without touching claims"),
+      vitest("src/app/room/[roomId]/room-page-client.test.tsx", "switches a per-unit item to shared and undo restores each saved share"),
+      vitest("src/app/room/[roomId]/room-page-client.test.tsx", "reports a stale restore when undoing a switch to shared"),
+      vitest("src/app/room/[roomId]/room-page-client.test.tsx", "tells a guest what remains when another claim took part of the item"),
+      vitest("src/app/room/[roomId]/room-page-client.test.tsx", "tells a guest when someone else took the whole item"),
+      vitest("src/app/room/[roomId]/room-page-client.test.tsx", "keeps a stale guest claim silent"),
+      vitest("src/app/room/[roomId]/room-page-client.test.tsx", "joins a shared item from the guest's own row"),
       vitest("src/app/app/scan-invite/page.test.tsx", "opens an assignment room without attempting a group join"),
     ],
   },

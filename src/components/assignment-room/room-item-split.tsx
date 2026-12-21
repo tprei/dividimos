@@ -15,7 +15,7 @@ import {
   ROOM_TICKS_PER_MILLIUNIT,
   ROOM_TICKS_PER_UNIT,
 } from "@/lib/assignment-room-money";
-import { claimQuantityLabel } from "@/lib/assignment-room-quantity";
+import { claimQuantityLabel, MULTI_UNIT_MILLIUNITS } from "@/lib/assignment-room-quantity";
 import {
   changedShares,
   isEvenSplit,
@@ -399,7 +399,7 @@ export function RoomItemSplit({
   const busy = pending || saving;
   const stale = base.revision !== item.revision;
   const locked = disabled || busy || stale;
-  const multiUnit = item.quantityMilliunits >= 2_000;
+  const multiUnit = item.quantityMilliunits >= MULTI_UNIT_MILLIUNITS;
   const status = splitDraftStatus(capacity, liveDraft);
   const amounts = previewCents(changedShares(saved, liveDraft));
   const selectedIds = participants

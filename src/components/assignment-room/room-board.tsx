@@ -1,34 +1,42 @@
 "use client";
 
-import { AnimatePresence } from "framer-motion";
 import { ReceiptText } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { RoomActivity } from "@/components/assignment-room/room-activity";
 import { RoomHostControls, RoomHostMenu, RoomHostPerson } from "@/components/assignment-room/room-host-controls";
-import { RoomItemClaim } from "@/components/assignment-room/room-item-claim";
 import { RoomItemRow } from "@/components/assignment-room/room-item-row";
 import { RoomItemSplit } from "@/components/assignment-room/room-item-split";
+import { RoomNotice, type RoomNoticeProps } from "@/components/assignment-room/room-notice";
 import { RoomParticipantAvatar } from "@/components/assignment-room/room-participant-avatar";
 import { RoomShare } from "@/components/assignment-room/room-share";
-import { discardChoice, useConfirmation } from "@/hooks/use-confirmation";
+import { RoomSharedItem, type RoomShareAmount } from "@/components/assignment-room/room-shared-item";
+import { ComputedAmount, type ComputedAmountPerson } from "@/components/shared/computed-amount";
 import { Money } from "@/components/shared/money";
 import { ScreenHeader } from "@/components/shared/screen-header";
-import { displayNames } from "@/lib/people";
+import { SplitModeTag } from "@/components/shared/split-mode-tag";
 import { Button } from "@/components/ui/button";
+import { discardChoice, useConfirmation } from "@/hooks/use-confirmation";
 import { haptics } from "@/hooks/use-haptics";
 import { ROOM_TICKS_PER_MILLIUNIT } from "@/lib/assignment-room-money";
-import { previewClaimCents, previewItemSplitCents, projectAssignmentRoomMoney } from "@/lib/assignment-room-projection";
+import { explainItemAmount, explainParticipantTotal, previewItemSplitCents, projectAssignmentRoomMoney } from "@/lib/assignment-room-projection";
+import { formatRoomTicks, isPartialUnitClaim } from "@/lib/assignment-room-quantity";
+import { shareToPercent } from "@/lib/assignment-room-split";
 import { isItemIcon } from "@/lib/item-icons";
-import { cn } from "@/lib/utils";
+import { displayNames } from "@/lib/people";
 import type {
   AssignmentItemShare,
+  AssignmentItemSplitMode,
   AssignmentRoomActivity,
+  AssignmentRoomClaim,
   AssignmentRoomItem,
-  AssignmentRoomParticipant,
   AssignmentRoomView,
 } from "@/types/assignment-room";
 
-interface RoomBoardProps {
+const SPLIT_MODES: readonly AssignmentItemSplitMode[] = ["shared", "per_unit"];
+
+export type RoomBoardNotice = RoomNoticeProps & { id: string | number; itemId?: string };
+
+export interface RoomBoardProps {
   view: AssignmentRoomView;
   connected: boolean;
   joinUrl: string | null;
@@ -36,6 +44,7 @@ interface RoomBoardProps {
   claimError: { itemId: string; participantId: string; message: string } | null;
   splitError: { itemId: string; message: string } | null;
   activity?: AssignmentRoomActivity | null;
+  notice?: RoomBoardNotice | null;
   pendingParticipantIds?: string[];
   rotatingInvite?: boolean;
   inviteOpen: boolean;
@@ -50,6 +59,12 @@ interface RoomBoardProps {
     participantId: string,
     ticks: number,
     expectedItemRevision?: number,
+  ) => Promise<boolean>;
+  onShareMember: (itemId: string, participantId: string, member: boolean) => void;
+  onSwitchSplitMode: (
+    itemId: string,
+    splitMode: AssignmentItemSplitMode,
+    expectedItemRevision: number,
   ) => Promise<boolean>;
   onSplit: (
     itemId: string,
@@ -72,6 +87,7 @@ export function RoomBoard({
   claimError,
   splitError,
   activity = null,
+  notice,
   pendingParticipantIds = [],
   rotatingInvite = false,
   inviteOpen,
@@ -82,6 +98,8 @@ export function RoomBoard({
   onBack,
   onReview,
   onClaim,
+  onShareMember,
+  onSwitchSplitMode,
   onSplit,
   onDismissSplitError,
   onRotateInvite,
@@ -92,101 +110,112 @@ export function RoomBoard({
 }: RoomBoardProps) {
   const { confirm, confirmation } = useConfirmation();
 
-  const projection = projectAssignmentRoomMoney(view.room);
-  const roomMoney = projection?.ok ? projection.value : null;
-  const selfMoney = roomMoney?.byParticipant[view.room.selfParticipantId] ?? null;
-  const showItemIcons = view.room.items.some((item) => isItemIcon(item.icon));
-  const rowMoney = (item: AssignmentRoomItem) =>
-    roomMoney
-      ? {
-          lineCents: item.totalPriceCents,
-          unitCents: item.unitPriceCents,
-          ownCents:
-            roomMoney.byItem[item.id]?.claims.find(
-              (claim) => claim.participantId === view.room.selfParticipantId,
-            )?.amountCents ?? 0,
-        }
-      : undefined;
+  const { room, role } = view;
+  const { selfParticipantId } = room;
+  const boardId = useId();
+  const projection = useMemo(() => projectAssignmentRoomMoney(room), [room]);
+  const roomMoney = projection.ok ? projection.value : null;
+  const showItemIcons = room.items.some((item) => isItemIcon(item.icon));
   const roster = useMemo(
-    () => view.room.participants.filter((participant) => !participant.removed || participant.erased).sort((left, right) => left.ordinal - right.ordinal),
-    [view.room.participants],
+    () => room.participants.filter((participant) => !participant.removed || participant.erased).sort((left, right) => left.ordinal - right.ordinal),
+    [room.participants],
   );
   const activeParticipants = useMemo(() => roster.filter((participant) => !participant.removed), [roster]);
-  const selfParticipantId = view.room.selfParticipantId;
-  const labels = displayNames(
+  const labels = useMemo(() => displayNames(
     activeParticipants.map((person) => ({ ...person, name: person.displayName })),
     { style: "short", viewerId: selfParticipantId },
-  );
-  const participantById = useMemo(
-    () => new Map(view.room.participants.map((participant) => [participant.id, participant])),
-    [view.room.participants],
-  );
-  const itemRows = useMemo(() => {
-    return [...view.room.items]
-      .sort((left, right) => left.ordinal - right.ordinal)
-      .map((item) => {
-        const capacityTicks = item.quantityMilliunits * ROOM_TICKS_PER_MILLIUNIT;
-        const itemClaims = view.room.claims.filter((claim) =>
-          claim.itemId === item.id && participantById.get(claim.participantId)?.removed === false,
-        );
-        const totalClaimedTicks = itemClaims.reduce((sum, claim) => sum + claim.ticks, 0);
-        const ownClaimedTicks =
-          itemClaims.find((claim) => claim.participantId === selfParticipantId)?.ticks ?? 0;
-        const owners = itemClaims
-          .filter((claim) => claim.ticks > 0)
-          .map((claim) => participantById.get(claim.participantId))
-          .filter((participant): participant is AssignmentRoomParticipant => Boolean(participant));
-        return {
-          item,
-          claims: itemClaims,
-          ownClaimedTicks,
-          availableTicks: Math.max(0, capacityTicks - totalClaimedTicks),
-          complete: totalClaimedTicks === capacityTicks,
-          owners,
-        };
+  ), [activeParticipants, selfParticipantId]);
+  const people = useMemo(() => {
+    const byId = new Map<string, ComputedAmountPerson>();
+    for (const person of activeParticipants) {
+      byId.set(person.id, {
+        displayName: person.id === selfParticipantId ? person.displayName : labels.get(person.id) ?? person.displayName,
+        avatarUrl: person.avatarUrl,
+        isViewer: person.id === selfParticipantId,
       });
-  }, [participantById, selfParticipantId, view.room.claims, view.room.items]);
+    }
+    return byId;
+  }, [activeParticipants, labels, selfParticipantId]);
+  const items = useMemo(() => {
+    const claimsByItem = new Map<string, AssignmentRoomClaim[]>();
+    for (const claim of room.claims) {
+      if (!people.has(claim.participantId)) continue;
+      const claims = claimsByItem.get(claim.itemId);
+      if (claims) claims.push(claim);
+      else claimsByItem.set(claim.itemId, [claim]);
+    }
+    return [...room.items].sort((a, b) => a.ordinal - b.ordinal).map((item) => {
+      const claims = claimsByItem.get(item.id) ?? [];
+      const ticksByParticipant = new Map(claims.map(({ participantId, ticks }) => [participantId, ticks]));
+      const holdings = [];
+      for (const participant of activeParticipants) {
+        const ticks = ticksByParticipant.get(participant.id);
+        if (ticks !== undefined) holdings.push({ participant, ticks });
+      }
+      return {
+        item,
+        claims,
+        holdings,
+        ownTicks: ticksByParticipant.get(selfParticipantId) ?? 0,
+        availableTicks: roomMoney?.byItem[item.id].remainingTicks ?? 0,
+      };
+    });
+  }, [activeParticipants, people, room.claims, room.items, roomMoney, selfParticipantId]);
 
-  const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
-  const [editorOpen, setEditorOpen] = useState(false);
+  const [editingItemId, setEditingItemId] = useState<string | null>(null);
   const [expandedItemIds, setExpandedItemIds] = useState<Set<string>>(new Set());
   const [dirtyItemIds, setDirtyItemIds] = useState<Set<string>>(new Set());
   const [savingItemIds, setSavingItemIds] = useState<Set<string>>(new Set());
-  const [focusedPeople, setFocusedPeople] = useState<Record<string, string | null>>({});
-  const openTriggerRef = useRef<HTMLButtonElement | null>(null);
-  const availableHeadingRef = useRef<HTMLHeadingElement>(null);
-  const personalHeadingRef = useRef<HTMLHeadingElement>(null);
-  const personalListRef = useRef<HTMLUListElement>(null);
-
-  const fullyAssignedCount = itemRows.filter((row) => row.complete).length;
-  const roomComplete = fullyAssignedCount === itemRows.length && itemRows.length > 0;
-  const self = view.room.participants.find((participant) => participant.id === selfParticipantId);
-  const accessRemoved = view.role === "participant" && (!self || self.removed);
-  const roomEditable =
-    connected &&
-    !accessRemoved &&
-    (view.room.status === "open" || (view.role === "host" && view.room.status === "closed"));
+  const switchFocus = useRef<{ itemId: string; mode: AssignmentItemSplitMode } | null>(null);
+  useEffect(() => {
+    const target = switchFocus.current;
+    if (!target || pendingItemIds.includes(target.itemId) || !room.items.some(({ id, splitMode }) => id === target.itemId && splitMode === target.mode)) return;
+    switchFocus.current = null;
+    if (document.activeElement === document.body) {
+      document.getElementById(`${boardId}-menu-${target.itemId}`)?.focus();
+    }
+  }, [boardId, pendingItemIds, room.items]);
+  const unownedCount = roomMoney?.unownedLineCount ?? items.length;
+  const roomComplete = unownedCount === 0 && items.length > 0;
+  const accessRemoved = role === "participant" && !people.has(selfParticipantId);
+  const roomEditable = connected && !accessRemoved && (room.status === "open" || (role === "host" && room.status === "closed"));
   const hostControlsDisabled =
     !connected ||
     pendingItemIds.length > 0 ||
     pendingParticipantIds.length > 0 ||
     closePending ||
     cancelPending;
-  const inviteVisible = view.role === "host" && view.room.status === "open";
-  const availableRows = itemRows.filter((row) => row.availableTicks > 0);
-  const mineRows = itemRows.filter((row) => row.ownClaimedTicks > 0);
-  const showAvailableIcons = availableRows.some((row) => isItemIcon(row.item.icon));
-  const showMineIcons = mineRows.some((row) => isItemIcon(row.item.icon));
-  const selectedItem = selectedItemId
-    ? itemRows.find((row) => row.item.id === selectedItemId) ?? null
+  const inviteVisible = role === "host" && room.status === "open";
+  const rosterCount = activeParticipants.length === 1 ? "1 pessoa" : `${activeParticipants.length} pessoas`;
+  const total = role === "participant" && roomMoney && !accessRemoved && (room.status === "open" || room.status === "closed")
+    ? explainParticipantTotal(room, selfParticipantId, roomMoney)
     : null;
-  const pickerParticipants = view.room.participants.filter((participant) => !participant.removed);
 
-  function openItemEditor(itemId: string, trigger: HTMLButtonElement) {
-    haptics.selectionChanged();
-    openTriggerRef.current = trigger;
-    setSelectedItemId(itemId);
-    setEditorOpen(true);
+  function itemAmount(itemId: string, participantId: string) {
+    if (!roomMoney) return null;
+    const result = explainItemAmount(room, itemId, participantId, roomMoney);
+    return result.ok ? result.value : null;
+  }
+
+  function sharedAmounts(itemId: string): RoomShareAmount[] {
+    const line = roomMoney?.byItem[itemId];
+    if (!line) return [];
+    const groups = new Map<number, string[]>();
+    for (const { participantId, amountCents } of line.claims) {
+      const group = groups.get(amountCents);
+      if (group) group.push(participantId);
+      else groups.set(amountCents, [participantId]);
+    }
+    const amounts: RoomShareAmount[] = [];
+    for (const memberIds of groups.values()) {
+      const explanation = itemAmount(itemId, memberIds[0]);
+      if (explanation) amounts.push({ explanation, memberIds });
+    }
+    return amounts;
+  }
+
+  function disclosureId(itemId: string) {
+    return `${boardId}-item-${itemId}`;
   }
 
   function setItemDirty(itemId: string, dirty: boolean) {
@@ -199,25 +228,53 @@ export function RoomBoard({
     });
   }
 
-  function closeItemEditor(itemId: string) {
+  function closeItemEditor(itemId: string, restoreFocus = false) {
+    setEditingItemId((current) => current === itemId ? null : current);
     setItemDirty(itemId, false);
     if (splitError?.itemId === itemId) onDismissSplitError();
-    setExpandedItemIds((current) => {
-      const next = new Set(current);
-      next.delete(itemId);
-      return next;
-    });
-    document.querySelector<HTMLButtonElement>(`[data-item-id="${CSS.escape(itemId)}"] > button`)?.focus({ preventScroll: true });
+    if (restoreFocus) document.getElementById(disclosureId(itemId))?.focus({ preventScroll: true });
   }
 
-  function toggleDetails(itemId: string, participantId: string | null = null) {
+  function toggleDetails(itemId: string) {
     haptics.selectionChanged();
-    if (expandedItemIds.has(itemId)) {
-      void leaveBoard(() => closeItemEditor(itemId), itemId);
+    if (editingItemId === itemId) {
+      void leaveBoard(() => closeItemEditor(itemId, true), itemId);
       return;
     }
-    setFocusedPeople((current) => ({ ...current, [itemId]: participantId }));
-    setExpandedItemIds((current) => new Set(current).add(itemId));
+    setExpandedItemIds((current) => {
+      const next = new Set(current);
+      if (next.has(itemId)) next.delete(itemId);
+      else next.add(itemId);
+      return next;
+    });
+  }
+
+  function adjustValues(item: AssignmentRoomItem) {
+    if (editingItemId === item.id) return;
+    void leaveBoard(async () => {
+      if (item.splitMode === "shared" && !(await onSwitchSplitMode(item.id, "per_unit", item.revision))) return;
+      if (editingItemId) closeItemEditor(editingItemId);
+      setEditingItemId(item.id);
+    }, editingItemId ?? item.id);
+  }
+
+  function switchMode(item: AssignmentRoomItem, mode: AssignmentItemSplitMode) {
+    void leaveBoard(async () => {
+      const target = { itemId: item.id, mode };
+      switchFocus.current = target;
+      if (!(await onSwitchSplitMode(item.id, mode, item.revision))) {
+        if (switchFocus.current === target) switchFocus.current = null;
+        return;
+      }
+      if (editingItemId === item.id) closeItemEditor(item.id);
+      if (expandedItemIds.has(item.id)) {
+        setExpandedItemIds((current) => {
+          const next = new Set(current);
+          next.delete(item.id);
+          return next;
+        });
+      }
+    }, item.id);
   }
 
   async function saveItemSplit(itemId: string, shares: AssignmentItemShare[], revision: number) {
@@ -231,20 +288,6 @@ export function RoomBoard({
         return next;
       });
     }
-  }
-
-  function getReturnFocus(): HTMLElement | null {
-    if (openTriggerRef.current?.isConnected) return openTriggerRef.current;
-    if (selectedItemId && personalListRef.current) {
-      const rowButton = personalListRef.current.querySelector<HTMLButtonElement>(
-        `[data-item-id="${CSS.escape(selectedItemId)}"] button`,
-      );
-      if (rowButton?.isConnected) return rowButton;
-    }
-    if (selectedItemId && mineRows.some((row) => row.item.id === selectedItemId)) {
-      return personalHeadingRef.current;
-    }
-    return availableHeadingRef.current;
   }
 
   async function leaveBoard(action: (() => void) | undefined, itemId?: string) {
@@ -261,7 +304,7 @@ export function RoomBoard({
     <div className="flex min-h-full flex-col bg-background [&>header]:mx-auto [&>header]:w-full [&>header]:max-w-lg md:[&>header]:max-w-2xl [&>header_h1]:whitespace-normal">
       <ScreenHeader
         title={view.role === "host" ? view.room.title : "O que você consumiu?"}
-        subtitle={view.role === "host" ? `Sala ${view.room.status === "open" ? "aberta" : "fechada"} · ${activeParticipants.length} na sala` : `${view.room.title} · ${activeParticipants.length} na sala`}
+        subtitle={role === "host" ? `Sala ${room.status === "open" ? "aberta" : "fechada"}, ${rosterCount}` : `${room.title}, ${rosterCount} na sala`}
         back={view.role === "host"}
         onBack={onBack ? () => void leaveBoard(onBack) : undefined}
         action={
@@ -285,7 +328,7 @@ export function RoomBoard({
           ) : undefined
         }
       />
-      <main className="mx-auto w-full max-w-lg flex-1 space-y-4 px-4 pt-1 pb-8 md:max-w-2xl">
+      <main className="mx-auto w-full max-w-lg flex-1 space-y-6 px-4 pt-2 pb-8 md:max-w-2xl">
         {!connected && !accessRemoved && view.room.status !== "cancelled" && (
           <p role="status" className="rounded-xl border bg-muted px-4 py-3 text-sm">
             {view.role === "host" ? "Reconectando..." : "Reconectando…"}
@@ -326,11 +369,7 @@ export function RoomBoard({
 
         {!accessRemoved && view.room.status !== "cancelled" && view.room.status !== "finalized" && (
           <>
-            <p role="status" className="sticky top-0 z-10 -mx-4 border-b bg-background/95 px-4 py-1.5 text-xs font-semibold tabular-nums backdrop-blur">
-              {fullyAssignedCount} de {itemRows.length} itens
-              <span className="ml-2 font-normal text-muted-foreground">{roomComplete ? "Tudo com dono" : "com dono"}</span>
-            </p>
-            {view.role === "host" && (roomMoney ? (
+            {view.role === "host" && roomMoney && (
               <section className="rounded-2xl border bg-card p-3" aria-label="Progresso da divisão">
                 <div className="flex items-baseline justify-between gap-3">
                   <p className="text-sm font-medium"><Money cents={roomMoney.claimedItemsCents} /> de <Money cents={roomMoney.itemsSubtotalCents} /> com dono</p>
@@ -340,13 +379,11 @@ export function RoomBoard({
                   <div className="h-full rounded-full bg-primary motion-safe:transition-[width] motion-safe:duration-300" style={{ width: new Intl.NumberFormat("en", { style: "percent", maximumFractionDigits: 2 }).format(roomMoney.itemsSubtotalCents > 0 ? roomMoney.claimedItemsCents / roomMoney.itemsSubtotalCents : 0) }} />
                 </div>
               </section>
-            ) : <p role="alert" className="text-sm text-destructive-text">Não foi possível calcular a divisão.</p>)}
+            )}
+            {!roomMoney && <p role="alert" className="text-sm text-destructive-text">Não foi possível calcular a divisão.</p>}
 
             <section className={view.role === "host" ? "space-y-2" : "sr-only"} aria-labelledby="room-roster-heading">
-              <div className="flex items-baseline justify-between gap-3">
-                <h2 id="room-roster-heading" className="text-sm font-semibold">Na sala</h2>
-                {view.role !== "host" && <p className="text-xs text-muted-foreground">{activeParticipants.length === 1 ? "1 pessoa na sala" : `${activeParticipants.length} pessoas na sala`}</p>}
-              </div>
+              <h2 id="room-roster-heading" className="text-sm font-semibold">Na sala</h2>
               <ul className="flex gap-2 overflow-x-auto pb-1">
                 {roster.map((participant) => {
                   const name = participant.displayName;
@@ -381,169 +418,140 @@ export function RoomBoard({
             ))}
 
 
-            {view.role === "host" ? (
-              <section className="space-y-2" aria-labelledby="room-items-heading">
-                <div className="flex items-baseline justify-between gap-3">
-                  <h2 id="room-items-heading" className="text-sm font-semibold">Itens</h2>
-                  <p className="text-xs text-muted-foreground">{roomMoney?.unownedLineCount ?? availableRows.length} sem dono</p>
-                </div>
-                <ul className={cn("overflow-hidden divide-y rounded-2xl bg-card", itemRows.length > 0 && "border")}>
-                  {itemRows.map((row) => (
-                    <RoomItemRow
-                      key={row.item.id}
-                      item={row.item}
-                      showIcon={showItemIcons}
-                      availableTicks={row.availableTicks}
-                      ownTicks={row.ownClaimedTicks}
-                      owners={row.owners}
-                      claims={row.claims}
-                      expanded={expandedItemIds.has(row.item.id)}
-                      onToggleDetails={() => toggleDetails(row.item.id)}
-                      pending={pendingItemIds.includes(row.item.id)}
-                      disabled={!roomEditable}
-                      mode="host"
-                      money={rowMoney(row.item)}
-                      labels={labels}
-                      onOpen={() => toggleDetails(row.item.id)}
-                      onFocusParticipant={(participantId) => toggleDetails(row.item.id, participantId)}
-                      editor={
+            {SPLIT_MODES.map((splitMode) => {
+              const rows = items.filter(({ item }) => item.splitMode === splitMode);
+              if (rows.length === 0) return null;
+              const headingId = `${boardId}-${splitMode}`;
+              return (
+                <section key={splitMode} aria-labelledby={headingId} className="space-y-2">
+                  <h2 id={headingId} className="px-1 text-sm"><SplitModeTag mode={splitMode} /></h2>
+                  <ul className="divide-y rounded-2xl border bg-card">
+                    {rows.map(({ item, claims, holdings, ownTicks, availableTicks }) => {
+                      const pending = pendingItemIds.includes(item.id);
+                      const error = claimError?.itemId === item.id && claimError.participantId === selfParticipantId ? claimError.message : null;
+                      if (item.splitMode === "shared") {
+                        const common = { item, members: holdings.map(({ participant }) => participant), people, selfParticipantId, pending, showIcon: showItemIcons, onMembershipChange: onShareMember };
+                        return role === "host" ? (
+                          <RoomSharedItem
+                            key={item.id}
+                            {...common}
+                            role="host"
+                            disabled={!roomEditable}
+                            participants={activeParticipants}
+                            amounts={sharedAmounts(item.id)}
+                            menuTriggerId={`${boardId}-menu-${item.id}`}
+                            onSwitchMode={(mode) => switchMode(item, mode)}
+                            onAdjustValues={() => adjustValues(item)}
+                          />
+                        ) : (
+                          <RoomSharedItem key={item.id} {...common} role="participant" disabled={!roomEditable || !roomMoney} amount={itemAmount(item.id, selfParticipantId)} error={error} />
+                        );
+                      }
+                      const common = { item, showIcon: showItemIcons, availableTicks, pending };
+                      if (role === "participant") {
+                        return (
+                          <RoomItemRow
+                            key={item.id}
+                            {...common}
+                            role="participant"
+                            disabled={!roomEditable || !roomMoney}
+                            ownTicks={ownTicks}
+                            amount={isPartialUnitClaim(ownTicks) ? itemAmount(item.id, selfParticipantId) : null}
+                            error={error}
+                            onClaim={(itemId, ticks) => { void onClaim(itemId, selfParticipantId, ticks, item.revision); }}
+                          />
+                        );
+                      }
+                      const capacityTicks = item.quantityMilliunits * ROOM_TICKS_PER_MILLIUNIT;
+                      let ringStartPercent = 0;
+                      const owners = holdings.map(({ participant, ticks }) => {
+                        const ringPercent = shareToPercent(capacityTicks, ticks);
+                        const owner = { participant, ticks, ringPercent, ringStartPercent };
+                        ringStartPercent += ringPercent;
+                        return owner;
+                      });
+                      const editor = editingItemId === item.id ? (
                         <RoomItemSplit
-                          item={row.item}
+                          item={item}
                           participants={activeParticipants}
-                          claims={row.claims}
+                          claims={claims}
                           selfParticipantId={selfParticipantId}
                           labels={labels}
-                          focusParticipantId={focusedPeople[row.item.id] ?? null}
-                          pending={pendingItemIds.includes(row.item.id)}
+                          focusParticipantId={claims[0]?.participantId ?? null}
+                          pending={pending}
                           disabled={!roomEditable}
-                          error={splitError?.itemId === row.item.id ? splitError.message : null}
+                          error={splitError?.itemId === item.id ? splitError.message : null}
                           previewCents={(shares) => {
-                            const preview = previewItemSplitCents(view.room, row.item.id, shares);
+                            const preview = previewItemSplitCents(room, item.id, shares);
                             return preview.ok ? preview.value : null;
                           }}
-                          onSave={(shares, revision) => saveItemSplit(row.item.id, shares, revision)}
-                          onDirtyChange={(dirty) => setItemDirty(row.item.id, dirty)}
+                          onSave={(shares, revision) => saveItemSplit(item.id, shares, revision)}
+                          onDirtyChange={(dirty) => setItemDirty(item.id, dirty)}
                           onDismissError={() => {
-                            if (splitError?.itemId === row.item.id) onDismissSplitError();
+                            if (splitError?.itemId === item.id) onDismissSplitError();
                           }}
-                          onClose={() => closeItemEditor(row.item.id)}
+                          onClose={() => closeItemEditor(item.id, true)}
                         />
-                      }
-                    />
-                  ))}
-                </ul>
-                {itemRows.length === 0 && <p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">Esta sala não tem itens.</p>}
-              </section>
-            ) : (
-              <>
-                <section className="space-y-2" aria-labelledby="room-available-heading">
-                  <div className="flex items-baseline justify-between gap-3">
-                    <h2 id="room-available-heading" ref={availableHeadingRef} tabIndex={-1} className="text-sm font-semibold">Ainda sem dono</h2>
-                    <span className="text-xs text-muted-foreground">{availableRows.length} itens</span>
-                  </div>
-                  <ul className={cn("overflow-hidden divide-y rounded-2xl bg-card", availableRows.length > 0 && "border")}>
-                    <AnimatePresence initial={false}>
-                      {availableRows.map((row) => (
+                      ) : null;
+                      return (
                         <RoomItemRow
-                          key={row.item.id}
-                          item={row.item}
-                          showIcon={showAvailableIcons}
-                          availableTicks={row.availableTicks}
-                          ownTicks={row.ownClaimedTicks}
-                          owners={row.owners}
-                          pending={pendingItemIds.includes(row.item.id)}
+                          key={item.id}
+                          {...common}
+                          role="host"
                           disabled={!roomEditable}
-                          mode="available"
-                          money={rowMoney(row.item)}
-                          onOpen={(trigger) => openItemEditor(row.item.id, trigger)}
+                          owners={owners}
+                          quantityLabel={formatRoomTicks(capacityTicks)}
+                          people={people}
+                          explainOwnerAmount={(id) => itemAmount(item.id, id)}
+                          expanded={expandedItemIds.has(item.id)}
+                          editor={editor}
+                          disclosureId={disclosureId(item.id)}
+                          menuTriggerId={`${boardId}-menu-${item.id}`}
+                          onToggleDetails={() => toggleDetails(item.id)}
+                          onSwitchMode={(mode) => switchMode(item, mode)}
+                          onAdjustValues={() => adjustValues(item)}
                         />
-                      ))}
-                    </AnimatePresence>
+                      );
+                    })}
                   </ul>
-                  {availableRows.length === 0 && <p className="rounded-2xl border border-dashed p-4 text-sm text-muted-foreground">Tudo com dono</p>}
                 </section>
-
-                <section className="space-y-2" aria-labelledby="room-mine-heading">
-                  <div className="flex items-baseline justify-between gap-3">
-                    <h2 id="room-mine-heading" ref={personalHeadingRef} tabIndex={-1} className="text-sm font-semibold">Minha parte</h2>
-                    {selfMoney && <Money cents={selfMoney.itemsCents} className="text-sm font-semibold tabular-nums" />}
-                  </div>
-                  <ul ref={personalListRef} className="overflow-hidden rounded-2xl border bg-card [&>li+li]:border-t">
-                    {mineRows.map((row) => (
-                      <RoomItemRow
-                        key={row.item.id}
-                        item={row.item}
-                        showIcon={showMineIcons}
-                        availableTicks={row.availableTicks}
-                        ownTicks={row.ownClaimedTicks}
-                        owners={row.owners}
-                        pending={pendingItemIds.includes(row.item.id)}
-                        disabled={!roomEditable}
-                        mode="mine"
-                        money={rowMoney(row.item)}
-                        onUndo={() => { void onClaim(row.item.id, selfParticipantId, 0, row.item.revision); }}
-                        onOpen={(trigger) => openItemEditor(row.item.id, trigger)}
-                      />
-                    ))}
-                    {mineRows.length === 0 && <li className="px-4 py-4 text-sm text-muted-foreground">Nenhum item escolhido ainda</li>}
-                    {selfMoney && selfMoney.serviceFeeCents > 0 && (
-                      <li className="flex min-h-11 items-center justify-between gap-3 border-t border-dashed px-4 py-2 text-xs text-muted-foreground">
-                        <span>+ taxa de serviço {new Intl.NumberFormat("pt-BR").format(view.room.serviceFeeBasisPoints / 100)}%</span>
-                        <Money cents={selfMoney.serviceFeeCents} className="tabular-nums" />
-                      </li>
-                    )}
-                  </ul>
-                  {claimError && !editorOpen && <p role="alert" className="text-sm text-destructive-text">{claimError.message}</p>}
-                </section>
-              </>
-            )}
-
-            {view.role === "participant" && selectedItem && (
-              <RoomItemClaim
-                open={editorOpen}
-                onOpenChange={setEditorOpen}
-                getReturnFocus={getReturnFocus}
-                selfParticipantId={selfParticipantId}
-                item={selectedItem.item}
-                claims={selectedItem.claims}
-                availableTicks={selectedItem.availableTicks}
-                participants={pickerParticipants}
-                pending={pendingItemIds.includes(selectedItem.item.id)}
-                disabled={!roomEditable}
-                error={claimError && claimError.itemId === selectedItem.item.id ? { participantId: claimError.participantId, message: claimError.message } : null}
-                previewCents={(participantId, ticks) => {
-                  const preview = previewClaimCents(
-                    view.room,
-                    selectedItem.item.id,
-                    participantId,
-                    ticks,
-                  );
-                  return preview.ok ? preview.value : null;
-                }}
-                onSubmit={(participantId, ticks, expectedItemRevision) =>
-                  expectedItemRevision === undefined
-                    ? onClaim(selectedItem.item.id, participantId, ticks)
-                    : onClaim(selectedItem.item.id, participantId, ticks, expectedItemRevision)
-                }
-              />
-            )}
+              );
+            })}
+            {items.length === 0 && <p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">Esta sala não tem itens.</p>}
 
           </>
         )}
       </main>
-      {view.role === "host" && dirtyItemIds.size === 0 && savingItemIds.size === 0 && (view.room.status === "open" || view.room.status === "closed") && (
-        <RoomHostControls unownedLineCount={roomMoney?.unownedLineCount ?? availableRows.length} complete={Boolean(roomMoney) && roomComplete} closed={view.room.status === "closed"} disabled={hostControlsDisabled} closePending={closePending} onReturnToReview={onReview ? () => void leaveBoard(onReview) : undefined} onClose={() => void leaveBoard(onClose)} />
-      )}
-      {view.role === "participant" && !accessRemoved && (view.room.status === "open" || view.room.status === "closed") && (
-        <footer className="sticky bottom-0 z-10 border-t bg-background/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur">
-          <div className="mx-auto flex max-w-lg items-center justify-between gap-4 md:max-w-2xl">
-            <div>
-              <p className="text-xs text-muted-foreground">Sua parte</p>
-              {selfMoney && <Money cents={selfMoney.withFeeCents} className="text-xl font-bold tabular-nums" />}
+      {!accessRemoved && (room.status === "open" || room.status === "closed") && (
+        <div className="sticky bottom-0 z-10">
+          {notice && (
+            <div className="mx-auto max-w-lg px-4 pb-[max(0.5rem,env(safe-area-inset-bottom))] md:max-w-2xl">
+              {notice.onAction ? (
+                <RoomNotice key={notice.id} {...notice} onAction={() => {
+                  if (!editingItemId || editingItemId !== notice.itemId) {
+                    notice.onAction();
+                    return;
+                  }
+                  void leaveBoard(() => {
+                    closeItemEditor(editingItemId);
+                    notice.onAction();
+                  }, editingItemId);
+                }} />
+              ) : <RoomNotice key={notice.id} {...notice} />}
             </div>
-            <p className="text-xs text-muted-foreground">{availableRows.length > 0 ? `${availableRows.length} sem dono` : "Tudo com dono"}</p>
-          </div>
-        </footer>
+          )}
+          {role === "host" && !editingItemId && dirtyItemIds.size === 0 && savingItemIds.size === 0 && (
+            <RoomHostControls unownedLineCount={unownedCount} complete={Boolean(roomMoney) && roomComplete} closed={room.status === "closed"} disabled={hostControlsDisabled} closePending={closePending} onReturnToReview={onReview ? () => void leaveBoard(onReview) : undefined} onClose={() => void leaveBoard(onClose)} />
+          )}
+          {role === "participant" && total?.ok && (
+            <footer className="border-t bg-background/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur">
+              <div className="mx-auto max-w-lg md:max-w-2xl">
+                <p className="text-xs text-muted-foreground">Sua parte</p>
+                <ComputedAmount size="lg" cents={total.value.resultCents} explanation={total.value} label="Sua parte" />
+              </div>
+            </footer>
+          )}
+        </div>
       )}
       {confirmation}
     </div>

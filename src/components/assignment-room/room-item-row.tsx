@@ -1,163 +1,175 @@
 "use client";
 
-import { motion, useReducedMotion } from "framer-motion";
-import { ChevronDown, Loader2, Undo2 } from "lucide-react";
-import { Money } from "@/components/shared/money";
-import type { ReactNode } from "react";
-import { PersonShareButton } from "@/components/bill/person-toggle";
-import { shareToPercent } from "@/lib/assignment-room-split";
+import { ChevronDown } from "lucide-react";
+import { useId, type ReactNode } from "react";
+import { RoomClaimStepper, RoomQuantityFigure } from "@/components/assignment-room/room-claim-stepper";
+import { RoomItemMenu } from "@/components/assignment-room/room-item-menu";
+import { RoomParticipantAvatar } from "@/components/assignment-room/room-participant-avatar";
+import { ComputedAmount, type ComputedAmountPerson } from "@/components/shared/computed-amount";
 import { ItemIcon } from "@/components/shared/item-icon";
-import { AvatarStack } from "@/components/shared/avatar-stack";
+import { Money } from "@/components/shared/money";
 import { Chip } from "@/components/ui/chip";
-import { springs } from "@/lib/animations";
-import { claimQuantityLabel, formatRoomTicks } from "@/lib/assignment-room-quantity";
-import { ROOM_TICKS_PER_MILLIUNIT } from "@/lib/assignment-room-money";
-import type {
-  AssignmentRoomClaim,
-  AssignmentRoomItem,
-  AssignmentRoomParticipant,
-} from "@/types/assignment-room";
+import { formatRoomTicks, isPartialUnitClaim, TICKS_PER_UNIT } from "@/lib/assignment-room-quantity";
+import type { AmountExplanation } from "@/lib/assignment-room-projection";
+import { cn } from "@/lib/utils";
+import type { AssignmentItemSplitMode, AssignmentRoomItem, AssignmentRoomParticipant } from "@/types/assignment-room";
 
-const VISIBLE_OWNERS = 3;
+export interface RoomItemOwner {
+  participant: AssignmentRoomParticipant;
+  ticks: number;
+  ringStartPercent: number;
+  ringPercent: number;
+}
 
-interface RoomItemRowProps {
+interface RoomItemRowBaseProps {
   item: AssignmentRoomItem;
   showIcon: boolean;
   availableTicks: number;
-  ownTicks: number;
-  owners: AssignmentRoomParticipant[];
   pending: boolean;
   disabled: boolean;
-  mode: "host" | "available" | "mine";
-  claims?: AssignmentRoomClaim[];
-  expanded?: boolean;
-  onOpen: (trigger: HTMLButtonElement, participantId?: string) => void;
-  onToggleDetails?: () => void;
-  money?: { lineCents: number; unitCents: number; ownCents: number };
-  onUndo?: () => void;
-  labels?: ReadonlyMap<string, string>;
-  editor?: ReactNode;
-  onFocusParticipant?: (participantId: string) => void;
 }
 
-export function RoomItemRow({
-  item,
-  showIcon,
-  availableTicks,
-  ownTicks,
-  owners,
-  pending,
-  disabled,
-  mode,
-  claims = [],
-  expanded = false,
-  onOpen,
-  onToggleDetails,
-  money,
-  onUndo,
-  labels,
-  editor,
-  onFocusParticipant,
-}: RoomItemRowProps) {
-  const reducedMotion = useReducedMotion();
-  const capacityTicks = item.quantityMilliunits * ROOM_TICKS_PER_MILLIUNIT;
-  const original = formatRoomTicks(capacityTicks);
-  const visibleOwners = owners.slice(0, VISIBLE_OWNERS);
-  const action = `Escolher quantidade de ${item.description}`;
-  const ownLabel = claimQuantityLabel(item.quantityMilliunits, ownTicks);
-  const multiUnit = item.quantityMilliunits >= 2_000;
+export type RoomItemRowProps = RoomItemRowBaseProps & (
+  | {
+      role: "participant";
+      ownTicks: number;
+      amount: AmountExplanation | null;
+      error: string | null;
+      onClaim: (itemId: string, ticks: number) => void;
+    }
+  | {
+      role: "host";
+      owners: readonly RoomItemOwner[];
+      quantityLabel: string;
+      people: ReadonlyMap<string, ComputedAmountPerson>;
+      explainOwnerAmount: (participantId: string) => AmountExplanation | null;
+      expanded: boolean;
+      editor: ReactNode;
+      disclosureId: string;
+      menuTriggerId: string;
+      onToggleDetails: () => void;
+      onSwitchMode: (splitMode: AssignmentItemSplitMode) => void;
+      onAdjustValues: () => void;
+    }
+);
 
-  if (mode !== "host") {
+function OwnerRing({ participant, ringStartPercent, ringPercent }: RoomItemOwner) {
+  return (
+    <span aria-hidden="true" className="relative inline-flex size-10 shrink-0 items-center justify-center">
+      <svg viewBox="0 0 40 40" className="pointer-events-none absolute inset-0 size-full -rotate-90" fill="none">
+        <circle cx="20" cy="20" r="18.75" strokeWidth="2.5" className="stroke-primary/20" />
+        <circle cx="20" cy="20" r="18.75" strokeWidth="2.5" pathLength="100" strokeDasharray={`${ringPercent} 100`} strokeDashoffset={-ringStartPercent} className="stroke-primary" />
+      </svg>
+      <RoomParticipantAvatar id={participant.id} person={participant} size="sm" />
+    </span>
+  );
+}
+
+function UnitQuantity({ ticks }: { ticks: number }) {
+  return <><RoomQuantityFigure quantity={formatRoomTicks(ticks)} /> {ticks > TICKS_PER_UNIT ? "unidades" : "unidade"}</>;
+}
+
+export function RoomItemRow(props: RoomItemRowProps) {
+  const { item, showIcon, availableTicks, pending, disabled } = props;
+  const detailId = useId();
+  const ownershipId = useId();
+  const icon = showIcon && <ItemIcon icon={item.icon} />;
+  const inset = showIcon && "ml-9";
+  const nameClass = "block text-base leading-5 font-bold wrap-anywhere";
+  const unitPrice = <Money cents={item.unitPriceCents} size="sm" className="font-normal tracking-normal" />;
+
+  if (props.role === "participant") {
+    const amount = props.amount;
     return (
-      <motion.li
-        data-item-id={item.id}
-        initial={false}
-        exit={reducedMotion ? undefined : { height: 0, opacity: 0 }}
-        transition={springs.snappy}
-        className="overflow-hidden"
-      >
-        <div className="flex min-h-14 items-center">
-          <button
-            type="button"
-            disabled={disabled || pending}
-            aria-label={action}
-            onClick={(event) => onOpen(event.currentTarget)}
-            className="flex min-h-14 min-w-0 flex-1 items-center gap-2 px-4 py-2 text-left hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary disabled:pointer-events-none"
-          >
-            {showIcon && <ItemIcon icon={item.icon} />}
-            <span className="min-w-0 flex-1">
-              <span className="block text-base leading-5 font-semibold wrap-anywhere">{item.description}</span>
-              {mode === "available" && (
-                <span className="mt-0.5 block text-xs leading-4 text-muted-foreground">
-                  {multiUnit ? (
-                    <>Restam {formatRoomTicks(availableTicks)} de {original}{money && <> · <Money cents={money.unitCents} />/un</>}</>
-                  ) : availableTicks === capacityTicks ? "Inteira" : (
-                    <>Falta {claimQuantityLabel(item.quantityMilliunits, availableTicks)}</>
-                  )}
-                </span>
-              )}
-              {pending && <span role="status" className="flex items-center gap-1 text-xs text-muted-foreground"><Loader2 aria-hidden="true" className="size-3 motion-safe:animate-spin" />Salvando...</span>}
-            </span>
-            {mode === "mine" ? (
-              <>
-                <span className="shrink-0 text-xs text-muted-foreground">{ownLabel}{multiUnit ? ` de ${original}` : ""}</span>
-                {money && <Money cents={money.ownCents} className="shrink-0 text-sm font-medium tabular-nums" />}
-              </>
-            ) : (
-              <span className="flex shrink-0 flex-wrap items-center justify-end gap-x-2 gap-y-1 max-[380px]:max-w-32">
-                {visibleOwners.length > 0 && (
-                  <span aria-hidden="true" className="flex shrink-0 items-center py-0.5 pl-0.5">
-                    <AvatarStack people={visibleOwners.map((owner) => ({ ...owner, name: owner.displayName }))} />
-                  </span>
-                )}
-                {ownTicks > 0 && <Chip className="border-transparent bg-primary text-primary-foreground">Você: {ownLabel}</Chip>}
-                {money && <Money cents={money.lineCents} className="text-sm font-medium tabular-nums" />}
-              </span>
+      <li className="px-4 py-2.5">
+        <fieldset disabled={pending} className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3">
+          <div className="col-start-1 row-start-1 flex min-w-0 items-center gap-3">
+            {icon}
+            <div className="min-w-0">
+              <p className={nameClass}>{item.description}</p>
+              <p className="text-sm text-muted-foreground">{unitPrice} cada</p>
+            </div>
+          </div>
+          <RoomClaimStepper itemId={item.id} itemName={item.description} quantityMilliunits={item.quantityMilliunits} savedTicks={props.ownTicks} availableTicks={availableTicks} disabled={disabled || pending} onClaim={props.onClaim}>
+            {amount && isPartialUnitClaim(props.ownTicks) && (
+              <p className={cn("col-span-2 row-start-2 mt-1.5 min-h-6 text-sm text-muted-foreground", inset)}>
+                Você paga <ComputedAmount size="sm" label="Você paga" cents={amount.resultCents} explanation={amount} />
+              </p>
             )}
-          </button>
-          {mode === "mine" && onUndo && (
-            <button type="button" disabled={disabled || pending} onClick={onUndo} aria-label={`Desfazer ${item.description}`} className="mr-1 flex size-11 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-40">
-              <Undo2 className="size-4" aria-hidden="true" />
-            </button>
-          )}
-        </div>
-      </motion.li>
+          </RoomClaimStepper>
+        </fieldset>
+        {props.error && <p role="alert" className={cn("mt-2 text-sm text-destructive-text", inset)}>{props.error}</p>}
+      </li>
     );
   }
 
+  const { owners, people, expanded, editor } = props;
+  const extraOwners = owners.length - 3;
+  const showSummary = !expanded && !editor && (owners.length > 0 || availableTicks > 0);
   return (
-    <li data-item-id={item.id}>
-      <button
-        type="button"
-        aria-label={item.description}
-        aria-expanded={expanded}
-        onClick={onToggleDetails}
-        className="flex min-h-14 w-full items-center gap-3 px-4 py-3 text-left hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary"
-      >
-        {showIcon && <ItemIcon icon={item.icon} />}
-        <span className="min-w-0 flex-1">
-          <span className="block text-base leading-5 font-semibold wrap-anywhere">{item.description}</span>
-          <span className="mt-0.5 block text-xs leading-4 text-muted-foreground">
-            {multiUnit ? <>{original}× {money && <Money cents={money.unitCents} />}{availableTicks > 0 && <> · restam {formatRoomTicks(availableTicks)}</>}</> : "inteira"}
+    <li className="px-4 py-2">
+      <div className="-mr-2 flex items-start gap-1">
+        <button
+          id={props.disclosureId}
+          type="button"
+          aria-label={item.description}
+          aria-expanded={expanded || Boolean(editor)}
+          aria-controls={expanded || editor ? detailId : undefined}
+          aria-describedby={showSummary ? ownershipId : undefined}
+          onClick={props.onToggleDetails}
+          disabled={pending && Boolean(editor)}
+          className="min-h-11 min-w-0 flex-1 rounded-xl text-left hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-primary-text"
+        >
+          <span className="flex min-h-11 items-center gap-3">
+            {icon}
+            <span className="min-w-0 flex-1 py-1">
+              <span className={nameClass}>{item.description}</span>
+              {!editor && <span className="block text-sm text-muted-foreground">{props.quantityLabel} × {unitPrice}</span>}
+            </span>
+            <Money cents={item.totalPriceCents} size="sm" className="text-muted-foreground" />
+            <ChevronDown aria-hidden="true" className={cn("size-4 shrink-0 text-muted-foreground motion-safe:transition-transform", (expanded || editor) && "rotate-180")} />
           </span>
-          {pending && <span role="status" className="flex items-center gap-1 text-xs text-muted-foreground"><Loader2 aria-hidden="true" className="size-3 motion-safe:animate-spin" />Salvando...</span>}
-        </span>
-        <span className="flex shrink-0 flex-col items-end gap-1">
-          {money && <Money cents={money.lineCents} className="text-sm font-medium tabular-nums" />}
-          {availableTicks > 0 && <Chip tone="neutral">{owners.length === 0 ? "Sem dono" : multiUnit ? `${formatRoomTicks(availableTicks)} sobrando` : "incompleto"}</Chip>}
-        </span>
-        <ChevronDown aria-hidden="true" className={`size-4 shrink-0 text-muted-foreground motion-safe:transition-transform ${expanded ? "rotate-180" : ""}`} />
-      </button>
-      {!expanded && owners.length > 0 && (
-        <div className="flex flex-wrap gap-2 px-4 pb-3">
+          {showSummary && (
+            <span id={ownershipId} className={cn("-mt-0.5 flex flex-wrap items-center justify-end gap-1.5 pb-0.5", inset)}>
+              {availableTicks > 0 && <Chip tone="warning" className="tabular-nums">{formatRoomTicks(availableTicks)} sem dono</Chip>}
+              {owners.slice(0, 3).map((owner) => <OwnerRing key={owner.participant.id} {...owner} />)}
+              {extraOwners > 0 && <span aria-hidden="true" className="rounded-full bg-muted px-1.5 text-xs font-semibold tabular-nums">+{extraOwners}</span>}
+              {owners.length > 0 && <span className="sr-only">Quem pegou: {owners.map(({ participant }) => {
+                const person = people.get(participant.id);
+                return person?.isViewer ? "você" : person?.displayName ?? participant.displayName;
+              }).join(", ")}</span>}
+            </span>
+          )}
+        </button>
+        <RoomItemMenu itemName={item.description} triggerId={props.menuTriggerId} splitMode="per_unit" disabled={disabled || pending} onSwitch={props.onSwitchMode} onAdjust={props.onAdjustValues} />
+      </div>
+      {editor ? (
+        <div id={detailId} className="-mx-4 mt-2 border-t border-border">{editor}</div>
+      ) : expanded && (
+        <ul id={detailId} aria-label={`Quem pegou ${item.description}`} className={cn("mt-1 grid grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-x-2 gap-y-1", inset)}>
           {owners.map((owner) => {
-            const ticks = claims.find((claim) => claim.participantId === owner.id)?.ticks ?? 0;
-            const sweepDegrees = shareToPercent(capacityTicks, ticks) * 3.6;
-            return <PersonShareButton key={owner.id} id={owner.id} name={owner.displayName} label={`Ajustar ${labels?.get(owner.id) ?? owner.displayName}`} avatarUrl={owner.avatarUrl} isGuest={owner.isGuest} selected arc={{ startDegrees: 0, sweepDegrees }} onOpen={() => onFocusParticipant?.(owner.id)} />;
+            const { participant } = owner;
+            const person = people.get(participant.id);
+            const label = person?.displayName ?? participant.displayName;
+            const amount = props.explainOwnerAmount(participant.id);
+            return (
+              <li key={participant.id} className="col-span-4 grid grid-cols-subgrid items-center">
+                <OwnerRing {...owner} />
+                <span className="min-w-0 py-1 text-sm font-semibold wrap-anywhere">{person?.isViewer ? "Você" : label}</span>
+                <span className="text-right text-sm whitespace-nowrap text-muted-foreground tabular-nums"><UnitQuantity ticks={owner.ticks} /></span>
+                {amount && <ComputedAmount size="sm" label={person?.isViewer ? "Você paga" : `Parte de ${label}`} cents={amount.resultCents} explanation={amount} className="justify-self-end" />}
+              </li>
+            );
           })}
-        </div>
+          {availableTicks > 0 && (
+            <li className="col-span-4 grid min-h-10 grid-cols-subgrid items-center text-sm text-muted-foreground">
+              <span aria-hidden="true" className="size-10 rounded-full border border-dashed border-muted-foreground/50" />
+              <span className="font-semibold">Sem dono</span>
+              <span className="text-right whitespace-nowrap tabular-nums"><UnitQuantity ticks={availableTicks} /></span>
+            </li>
+          )}
+        </ul>
       )}
-      {expanded && editor}
     </li>
   );
 }

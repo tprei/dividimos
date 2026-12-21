@@ -2,7 +2,7 @@ import {
   ROOM_TICKS_PER_MILLIUNIT,
   allocateAssignmentItemCents,
 } from "@/lib/assignment-room-money";
-import { claimQuantityLabel } from "@/lib/assignment-room-quantity";
+import { claimQuantityLabel, formatRoomTicks, MULTI_UNIT_MILLIUNITS, TICKS_PER_UNIT } from "@/lib/assignment-room-quantity";
 import { splitTicksEvenly } from "@/lib/assignment-room-split";
 import {
   MAX_EXPENSE_CENTS,
@@ -200,32 +200,6 @@ export function projectAssignmentRoomMoney(
   };
 }
 
-/** Line cents `participantId` would own if their ticks on `itemId` became `ticks`. */
-export function previewClaimCents(
-  room: AssignmentRoomSnapshot,
-  itemId: string,
-  participantId: string,
-  ticks: number,
-): ValidationResult<number> {
-  const item = room.items.find((candidate) => candidate.id === itemId);
-  const ordinalById = new Map(
-    room.participants.filter((participant) => !participant.removed).map((participant) => [participant.id, participant.ordinal]),
-  );
-  const ordinal = ordinalById.get(participantId);
-  if (!item || ordinal === undefined || ticks === 0) return { ok: true, value: 0 };
-  const lineClaims: LineClaim[] = room.claims
-    .filter((claim) => claim.itemId === itemId && claim.participantId !== participantId)
-    .flatMap((claim) => {
-      const claimOrdinal = ordinalById.get(claim.participantId);
-      if (claimOrdinal === undefined) return [];
-      return [{ participantId: claim.participantId, ordinal: claimOrdinal, ticks: claim.ticks }];
-    });
-  lineClaims.push({ participantId, ordinal, ticks });
-  const line = allocateLine(item, lineClaims);
-  if (!line.ok) return line;
-  return { ok: true, value: line.value.owned.get(participantId) ?? 0 };
-}
-
 /**
  * Line cents per participant when `shares` became the item's split: the line
  * keeps the active saved claims, with every participant in `shares` replaced
@@ -338,14 +312,18 @@ export function explainItemAmount(
   room: AssignmentRoomSnapshot,
   itemId: string,
   participantId: string,
+  money?: RoomMoneyProjection,
 ): ValidationResult<AmountExplanation> {
   const item = room.items.find((candidate) => candidate.id === itemId);
   const participant = room.participants.find(
     (candidate) => candidate.id === participantId && !candidate.removed,
   );
   if (!item || !participant) return { ok: true, value: { operands: [], resultCents: 0 } };
+  const projectedClaim = money && findClaim(money, itemId, participantId);
   if (item.splitMode === "shared") {
-    const join = previewShareJoinCents(room, itemId, participantId);
+    const join = projectedClaim
+      ? { ok: true as const, value: projectedClaim.amountCents }
+      : previewShareJoinCents(room, itemId, participantId);
     if (!join.ok) return join;
     const people = shareMemberIds(room, itemId, participantId);
     return {
@@ -359,11 +337,14 @@ export function explainItemAmount(
       },
     };
   }
-  const projection = projectAssignmentRoomMoney(room);
-  if (!projection.ok) return projection;
-  const claim = findClaim(projection.value, itemId, participantId);
+  let claim = projectedClaim;
+  if (!money) {
+    const projected = projectAssignmentRoomMoney(room);
+    if (!projected.ok) return projected;
+    claim = findClaim(projected.value, itemId, participantId);
+  }
   if (claim === undefined) return { ok: true, value: { operands: [], resultCents: 0 } };
-  const claimIsShareOfLine = item.quantityMilliunits < 2_000;
+  const claimIsShareOfLine = item.quantityMilliunits < MULTI_UNIT_MILLIUNITS;
   const start: AmountOperand = claimIsShareOfLine
     ? { op: "start", label: item.description, cents: item.totalPriceCents }
     : { op: "start", label: item.description, cents: item.unitPriceCents };
@@ -372,23 +353,58 @@ export function explainItemAmount(
     value: {
       operands: [
         start,
-        { op: "multiply", label: claimQuantityLabel(item.quantityMilliunits, claim.ticks) },
+        {
+          op: "multiply",
+          label: claimIsShareOfLine
+            ? claimQuantityLabel(item.quantityMilliunits, claim.ticks)
+            : `${formatRoomTicks(claim.ticks)} ${claim.ticks > TICKS_PER_UNIT ? "unidades" : "unidade"}`,
+        },
       ],
       resultCents: claim.amountCents,
     },
   };
 }
 
+/** Which active participants' cents on one item went up, went down, or stayed put between two snapshots. */
+export function compareItemAmounts(
+  before: AssignmentRoomSnapshot,
+  after: AssignmentRoomSnapshot,
+  itemId: string,
+): ValidationResult<{ more: string[]; less: string[]; same: string[] }> {
+  const previous = projectAssignmentRoomMoney(before);
+  if (!previous.ok) return previous;
+  const next = projectAssignmentRoomMoney(after);
+  if (!next.ok) return next;
+  const more: string[] = [];
+  const less: string[] = [];
+  const same: string[] = [];
+  const participants = after.participants
+    .filter((participant) => !participant.removed)
+    .sort((a, b) => a.ordinal - b.ordinal);
+  for (const participant of participants) {
+    const beforeCents = findClaim(previous.value, itemId, participant.id)?.amountCents ?? 0;
+    const afterCents = findClaim(next.value, itemId, participant.id)?.amountCents ?? 0;
+    if (beforeCents === 0 && afterCents === 0) continue;
+    if (afterCents > beforeCents) more.push(participant.id);
+    else if (afterCents < beforeCents) less.push(participant.id);
+    else same.push(participant.id);
+  }
+  return { ok: true, value: { more, less, same } };
+}
+
 /** Operands behind a participant's running total: items, service fee, fixed fee. */
 export function explainParticipantTotal(
   room: AssignmentRoomSnapshot,
   participantId: string,
+  moneyProjection?: RoomMoneyProjection,
 ): ValidationResult<AmountExplanation> {
   const participant = room.participants.find(
     (candidate) => candidate.id === participantId && !candidate.removed,
   );
   if (!participant) return { ok: true, value: { operands: [], resultCents: 0 } };
-  const projection = projectAssignmentRoomMoney(room);
+  const projection = moneyProjection
+    ? { ok: true as const, value: moneyProjection }
+    : projectAssignmentRoomMoney(room);
   if (!projection.ok) return projection;
   const money = projection.value.byParticipant[participantId];
   const operands: AmountOperand[] = [{ op: "start", label: "Seus itens", cents: money.itemsCents }];
@@ -400,7 +416,7 @@ export function explainParticipantTotal(
     });
   }
   if (money.fixedFeeCents > 0) {
-    operands.push({ op: "add", label: "Couvert / taxas fixas", cents: money.fixedFeeCents });
+    operands.push({ op: "add", label: "Taxas fixas", cents: money.fixedFeeCents });
   }
   return { ok: true, value: { operands, resultCents: money.withFeeCents } };
 }
