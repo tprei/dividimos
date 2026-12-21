@@ -18,7 +18,7 @@ export const refreshButtonExamples: ExampleSet = {
   group: "shared",
   source: "src/components/shared/refresh-button.tsx",
   useWhen:
-    "Header icon button that starts the shell's one refresh and spins while it runs; use it only on top-level routes, never on detail screens or wizards.",
+    "Use it in the header of top-level routes to start the shell's one refresh, spinning while it runs, and never on detail screens or wizards.",
   examples: [
     {
       id: "tap-to-refresh",

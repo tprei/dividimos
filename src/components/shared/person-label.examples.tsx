@@ -7,7 +7,7 @@ export const personLabelExamples: ExampleSet = {
   group: "shared",
   source: "src/components/shared/person-label.tsx",
   useWhen:
-    "Use PersonLabel beside a UserAvatar or GuestAvatar to show a person's name with their @handle or a short note; do not use it for group names.",
+    "Use it next to a UserAvatar or a GuestAvatar to show a person's name with their @handle or a short note, and not for group names.",
   examples: [
     {
       id: "handle",

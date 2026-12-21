@@ -4,11 +4,11 @@ import { IconButton } from "@/components/ui/icon-button";
 
 export const iconButtonExamples: ExampleSet = {
   slug: "icon-button",
-  name: "Icon button",
+  name: "IconButton",
   group: "primitives",
   source: "src/components/ui/icon-button.tsx",
   useWhen:
-    "Use IconButton for a single-glyph action in a header or row, with a required aria-label, and use Button for any action with visible text.",
+    "Use it for an action shown as a single icon in a header or a row, always with an aria-label, and use Button as soon as the action has visible text.",
   examples: [
     {
       id: "default",

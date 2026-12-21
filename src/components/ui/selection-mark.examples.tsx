@@ -51,7 +51,7 @@ export const selectionMarkExamples: ExampleSet = {
   group: "primitives",
   source: "src/components/ui/selection-mark.tsx",
   useWhen:
-    "The round check at the end of a selectable list row to show it is picked; not a control, so the row itself must carry the pressed state.",
+    "Use it as the round check at the end of a selectable row to show the row is picked, with the row itself staying the control that carries the pressed state.",
   examples: [
     {
       id: "states",

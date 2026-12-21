@@ -40,11 +40,11 @@ function ArchivedDisclosure({ subtitle, disabled = false }: { subtitle: string; 
 
 export const listRowExamples: ExampleSet = {
   slug: "list-row",
-  name: "List row",
+  name: "ListRow",
   group: "primitives",
   source: "src/components/ui/list-row.tsx",
   useWhen:
-    "Use ListRow for a row in a SectionCard list, such as a group, a debt, or an invitation, not for static text blocks or forms.",
+    "Use it for each row of a list inside a SectionCard, such as a group, a debt or an invitation, and not for blocks of static text or for forms.",
   examples: [
     {
       id: "default",

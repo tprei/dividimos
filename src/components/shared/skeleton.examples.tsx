@@ -15,7 +15,7 @@ export const skeletonExamples: ExampleSet = {
   group: "shared",
   source: "src/components/shared/skeleton.tsx",
   useWhen:
-    "Use while a list, card, or page is loading, shaped like the content it will replace; never for a failed or empty read.",
+    "Use it while a list, a card or a page is loading, shaped like the content it will replace, and never for a read that failed or came back empty.",
   examples: [
     {
       id: "variants",

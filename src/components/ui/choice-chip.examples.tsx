@@ -23,7 +23,7 @@ export const choiceChipExamples: ExampleSet = {
   group: "primitives",
   source: "src/components/ui/choice-chip.tsx",
   useWhen:
-    "One-tap answer pills for quick choices that apply at once in a wrapping row; not for values submitted later with a form, and not for long lists.",
+    "Use it for quick one-tap answers that apply right away and may wrap onto several lines, while long lists and values saved later with a form belong in a field.",
   examples: [
     {
       id: "group",

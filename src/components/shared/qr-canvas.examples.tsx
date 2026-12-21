@@ -12,7 +12,7 @@ export const qrCanvasExamples: ExampleSet = {
   group: "shared",
   source: "src/components/shared/qr-canvas.tsx",
   useWhen:
-    "Use QrCanvas to show a Pix code or profile link for another phone to scan; do not use it where a person needs a tappable link instead.",
+    "Use it to show a Pix code or a profile link for another phone to scan, and use a link when the person is on the same device and can simply tap.",
   examples: [
     {
       id: "pix",

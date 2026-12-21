@@ -50,7 +50,7 @@ export const scrollHintExamples: ExampleSet = {
   group: "shared",
   source: "src/components/shared/scroll-hint.tsx",
   useWhen:
-    "Right-edge cue for a long form whose footer sits below the fold in normal flow; it shows only while that footer is off screen; skip it on short screens.",
+    "Use it on a long form whose footer sits below the fold, where it stays on the right edge only while that footer is off screen, and skip it on short screens.",
   examples: [
     {
       id: "footer-below-fold",

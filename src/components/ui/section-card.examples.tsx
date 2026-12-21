@@ -5,11 +5,11 @@ import { SectionCard } from "@/components/ui/section-card";
 
 export const sectionCardExamples: ExampleSet = {
   slug: "section-card",
-  name: "Section card",
+  name: "SectionCard",
   group: "primitives",
   source: "src/components/ui/section-card.tsx",
   useWhen:
-    "Use SectionCard to frame a bordered block of content such as a summary, an empty state, or a list of ListRow rows, not for page layout or overlays.",
+    "Use it to frame one block of content, such as a summary, an empty state or a list of ListRow rows, and not to lay out a page or to build an overlay.",
   examples: [
     {
       id: "summary",
@@ -44,8 +44,8 @@ export const sectionCardExamples: ExampleSet = {
             <h2 className="text-sm font-semibold text-muted-foreground">Gastos juntos</h2>
             <div className="mt-2 flex items-center justify-between gap-3">
               <p role="alert" className="min-w-0 text-sm text-muted-foreground">
-                Não conseguimos carregar os gastos juntos com a Marina agora. Verifique sua conexão e tente de novo em
-                alguns instantes.
+                Não conseguimos carregar seus gastos com a Marina, então confira a conexão e tente de novo em alguns
+                instantes.
               </p>
               <Button type="button" variant="ghost" className="shrink-0">
                 Tentar de novo

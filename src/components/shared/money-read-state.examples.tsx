@@ -7,7 +7,7 @@ export const moneyReadStateExamples: ExampleSet = {
   group: "shared",
   source: "src/components/shared/money-read-state.tsx",
   useWhen:
-    "Stands in for an amount while its read is loading, failed, or waiting for a group member to grant access; never for a settled zero.",
+    "Use it in place of an amount that is still loading, failed to load or is waiting for a group member to grant access, and never for an amount that really is zero.",
   examples: [
     {
       id: "inline",

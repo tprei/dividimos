@@ -44,7 +44,7 @@ export const dateFieldExamples: ExampleSet = {
   group: "primitives",
   source: "src/components/ui/date-field.tsx",
   useWhen:
-    "Pick a single calendar day in a form, as a full field or as a chip beside quick shortcuts; not for date ranges or times.",
+    "Use it to pick a single day, as a full field in a form or as a chip next to quick shortcuts, since it handles neither ranges nor times.",
   examples: [
     {
       id: "field",

@@ -8,7 +8,7 @@ export const buttonExamples: ExampleSet = {
   group: "primitives",
   source: "src/components/ui/button.tsx",
   useWhen:
-    "The action of a screen or section. One default button per view, outline or ghost for secondary actions, and destructive only for something that deletes or cannot be undone.",
+    "Use it for the actions of a screen or section, with one default button per view, outline or ghost for the secondary ones, and destructive only for what deletes or cannot be undone.",
   examples: [
     {
       id: "variants",

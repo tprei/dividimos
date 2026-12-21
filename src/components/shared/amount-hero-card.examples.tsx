@@ -18,7 +18,7 @@ export const amountHeroCardExamples: ExampleSet = {
   group: "shared",
   source: "src/components/shared/amount-hero-card.tsx",
   useWhen:
-    "The single headline amount of a screen, such as a balance or a user's share, with optional details under it; not for a row amount, which is Money.",
+    "Use it for the one headline amount of a screen, such as a balance or someone's share, with optional details underneath, while amounts inside rows use Money.",
   examples: [
     {
       id: "details",

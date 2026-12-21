@@ -6,7 +6,7 @@ export const chipExamples: ExampleSet = {
   name: "Chip",
   group: "primitives",
   source: "src/components/ui/chip.tsx",
-  useWhen: "A short read-only label for a status or a category. It is not a control.",
+  useWhen: "Use it as a short read-only label for a status or a category, and reach for ChoiceChip when the label has to be tappable.",
   examples: [
     {
       id: "tones",

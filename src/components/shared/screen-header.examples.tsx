@@ -28,7 +28,7 @@ export const screenHeaderExamples: ExampleSet = {
   group: "shared",
   source: "src/components/shared/screen-header.tsx",
   useWhen:
-    "Top bar of a screen with a back button, title, optional subtitle, and one right-side action; do not use it in dialogs or for section headings, which use SectionHeading.",
+    "Use it as the top bar of a screen, with a back button, a title, an optional subtitle and one action on the right, while dialogs keep their own header and sections use SectionHeading.",
   examples: [
     {
       id: "back-and-title",

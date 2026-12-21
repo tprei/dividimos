@@ -7,7 +7,7 @@ export const openAppSettingsButtonExamples: ExampleSet = {
   group: "shared",
   source: "src/components/shared/open-app-settings-button.tsx",
   useWhen:
-    "Full-width outline button that opens the iOS Settings app, placed under a denied camera or microphone message on native builds only; never use it as a general action.",
+    "Use it under a message about denied camera or microphone access on native builds, where it opens the iOS Settings app, and never as a general action.",
   examples: [
     {
       id: "plain-button",

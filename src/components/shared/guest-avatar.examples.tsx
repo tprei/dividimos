@@ -8,7 +8,7 @@ export const guestAvatarExamples: ExampleSet = {
   group: "shared",
   source: "src/components/shared/guest-avatar.tsx",
   useWhen:
-    "Use GuestAvatar for people added to a bill without an account, so the dashed ring marks them apart from members; use UserAvatar for members.",
+    "Use it for people added to a bill without an account, whose dashed ring sets them apart from members, and use UserAvatar for members.",
   examples: [
     {
       id: "sizes",

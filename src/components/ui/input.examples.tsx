@@ -7,7 +7,7 @@ export const inputExamples: ExampleSet = {
   group: "primitives",
   source: "src/components/ui/input.tsx",
   useWhen:
-    "Single-line text such as a name, a room code or a search term. Use CurrencyInput for money and SelectField for a fixed list of choices.",
+    "Use it for one line of text such as a name, a room code or a search term, while money goes in CurrencyInput and a fixed list of choices in SelectField.",
   examples: [
     {
       id: "default",

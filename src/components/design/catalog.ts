@@ -11,6 +11,7 @@ import { inputExamples } from "@/components/ui/input.examples";
 import { labelExamples } from "@/components/ui/label.examples";
 import { listRowExamples } from "@/components/ui/list-row.examples";
 import { pillButtonExamples } from "@/components/ui/pill-button.examples";
+import { optionGroupExamples } from "@/components/ui/option-group.examples";
 import { popoverExamples } from "@/components/ui/popover.examples";
 import { sectionCardExamples } from "@/components/ui/section-card.examples";
 import { segmentedControlExamples } from "@/components/ui/segmented-control.examples";
@@ -26,6 +27,8 @@ import { celebrationExamples } from "@/components/shared/celebration.examples";
 import { emptyStateExamples } from "@/components/shared/empty-state.examples";
 import { groupAvatarExamples } from "@/components/shared/group-avatar.examples";
 import { guestAvatarExamples } from "@/components/shared/guest-avatar.examples";
+import { heroChromeButtonExamples } from "@/components/shared/hero-chrome-button.examples";
+import { identityWatermarkExamples } from "@/components/shared/identity-watermark.examples";
 import { itemIconExamples } from "@/components/shared/item-icon.examples";
 import { logoExamples } from "@/components/shared/logo.examples";
 import { moneyExamples } from "@/components/shared/money.examples";
@@ -58,6 +61,7 @@ export const CATALOG: readonly ExampleSet[] = [
   inputExamples,
   labelExamples,
   listRowExamples,
+  optionGroupExamples,
   pillButtonExamples,
   popoverExamples,
   sectionCardExamples,
@@ -74,6 +78,8 @@ export const CATALOG: readonly ExampleSet[] = [
   emptyStateExamples,
   groupAvatarExamples,
   guestAvatarExamples,
+  heroChromeButtonExamples,
+  identityWatermarkExamples,
   itemIconExamples,
   logoExamples,
   moneyExamples,

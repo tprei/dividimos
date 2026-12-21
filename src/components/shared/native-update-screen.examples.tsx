@@ -7,7 +7,7 @@ export const nativeUpdateScreenExamples: ExampleSet = {
   group: "shared",
   source: "src/components/shared/native-update-screen.tsx",
   useWhen:
-    "The full-screen blocker a native app shows when its version is too old or its version check failed; not for an in-app notice or a dismissable prompt.",
+    "Use it as the full-screen block a native app shows when its version is too old or the version check failed, and not for a notice inside the app or a prompt people can dismiss.",
   examples: [
     {
       id: "update-required",

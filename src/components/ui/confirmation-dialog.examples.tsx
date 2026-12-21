@@ -34,7 +34,7 @@ function DiscardChoiceExample() {
       <ConfirmationDialog
         open={open}
         title="Descartar as divisões não salvas?"
-        description="As divisões que você montou nesta conta ainda não foram salvas. Se descartar agora, os valores e os participantes somem e não dá para recuperar."
+        description="Se você descartar agora, as divisões que montou nesta conta somem com os valores e os participantes, e não dá para recuperar."
         confirmLabel="Descartar"
         cancelLabel="Continuar editando"
         onConfirm={() => setOpen(false)}
@@ -46,11 +46,11 @@ function DiscardChoiceExample() {
 
 export const confirmationDialogExamples: ExampleSet = {
   slug: "confirmation-dialog",
-  name: "Confirmation dialog",
+  name: "ConfirmationDialog",
   group: "primitives",
   source: "src/components/ui/confirmation-dialog.tsx",
   useWhen:
-    "Use ConfirmationDialog, through useConfirmation, for a yes-or-no question before a destructive or discarding action, not for forms or long choices.",
+    "Use it through useConfirmation to ask a yes-or-no question before something is deleted or discarded, and use Dialog when the person has to fill anything in.",
   examples: [
     {
       id: "closed",

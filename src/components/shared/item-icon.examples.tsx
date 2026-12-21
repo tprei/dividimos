@@ -9,7 +9,7 @@ export const itemIconExamples: ExampleSet = {
   group: "shared",
   source: "src/components/shared/item-icon.tsx",
   useWhen:
-    "Use ItemIcon before a bill item's name in receipt and room lists, sm in dense rows; do not use it for people, groups or actions.",
+    "Use it in front of a bill item's name in receipt and room lists, at the sm size in dense rows, and not for people, groups or actions.",
   examples: [
     {
       id: "sizes",

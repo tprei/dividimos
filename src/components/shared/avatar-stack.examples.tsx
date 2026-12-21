@@ -19,7 +19,7 @@ export const avatarStackExamples: ExampleSet = {
   name: "AvatarStack",
   group: "shared",
   source: "src/components/shared/avatar-stack.tsx",
-  useWhen: "Use AvatarStack to show who is in a bill, room or group in a compact row; do not use it for one person or for a picker.",
+  useWhen: "Use it to show in one compact row who is in a bill, a room or a group, and not for a single person or as a way to pick people.",
   examples: [
     {
       id: "default",
