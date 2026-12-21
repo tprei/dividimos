@@ -169,6 +169,16 @@
   --input: oklch(0.91 0.005 250);
   --ring: oklch(0.78 0.16 75);
 
+  /* Toast elevation: Tailwind v4's exact --shadow-lg geometry, with the ink
+     split out so the blur radii have a single home. */
+  --toast-shadow-ink: rgb(0 0 0 / 0.1);
+  --toast-shadow: 0 10px 15px -3px var(--toast-shadow-ink), 0 4px 6px -4px var(--toast-shadow-ink);
+
+  /* Range slider elevation, shared by the webkit and moz thumb selectors. */
+  --range-thumb-shadow-ink: oklch(0.78 0.16 75 / 30%);
+  --shadow-range-thumb: 0 2px 6px var(--range-thumb-shadow-ink);
+  --shadow-range-focus: 0 0 0 4px color-mix(in oklab, var(--ring) 50%, transparent);
+
   --chart-1: oklch(0.78 0.16 75);
   --chart-2: oklch(0.70 0.19 155);
   --chart-3: oklch(0.75 0.15 75);
@@ -387,10 +397,10 @@
       radial-gradient(at 50% 50%, color-mix(in oklab, var(--warning) 8%, transparent) 0px, transparent 50%);
   }
   .logo-split-left {
-    transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+    transition: transform 0.2s var(--ease-intro-spring);
   }
   .logo-split-right {
-    transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+    transition: transform 0.2s var(--ease-intro-spring);
   }
   @media (hover: hover) {
     .logo-animated:hover .logo-split-left {
@@ -446,7 +456,7 @@
     width: 22px;
     border-radius: 9999px;
     background: oklch(0.78 0.16 75);
-    box-shadow: 0 2px 6px oklch(0.78 0.16 75 / 30%);
+    box-shadow: var(--shadow-range-thumb);
     border: 2px solid white;
     cursor: grab;
     margin-top: -8px;
@@ -460,7 +470,7 @@
     width: 22px;
     border-radius: 9999px;
     background: oklch(0.78 0.16 75);
-    box-shadow: 0 2px 6px oklch(0.78 0.16 75 / 30%);
+    box-shadow: var(--shadow-range-thumb);
     border: 2px solid white;
     cursor: grab;
   }
@@ -505,10 +515,10 @@
     background-image: linear-gradient(to right, var(--primary) var(--range-fill), transparent var(--range-fill));
   }
   input[type="range"][data-ticks]:focus-visible::-webkit-slider-thumb {
-    box-shadow: 0 0 0 4px color-mix(in oklab, var(--ring) 50%, transparent);
+    box-shadow: var(--shadow-range-focus);
   }
   input[type="range"][data-ticks]:focus-visible::-moz-range-thumb {
-    box-shadow: 0 0 0 4px color-mix(in oklab, var(--ring) 50%, transparent);
+    box-shadow: var(--shadow-range-focus);
   }
   input[type="range"][data-division-slider] {
     display: block;
@@ -589,6 +599,13 @@
   --cta: oklch(0.58 0.17 55);
   --cta-foreground: oklch(0.99 0 0);
   --cta-edge: oklch(0.47 0.15 50);
+
+  /* Motion curves for the intro scenes and the lights view transitions;
+     transitions and keyframes reference these instead of repeating literals. */
+  --ease-intro-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-intro-enter: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-lights-bloom: cubic-bezier(0.55, 0, 0.25, 1);
+  --ease-lights-collapse: cubic-bezier(0.7, 0, 0.85, 0.4);
 }
 
 .dark {
@@ -664,7 +681,7 @@
     transform: translateX(12px);
     transition:
       opacity 0.26s ease,
-      transform 0.36s cubic-bezier(0.34, 1.56, 0.64, 1);
+      transform 0.36s var(--ease-intro-spring);
   }
   .intro-scan-row[data-on] {
     opacity: 1;
@@ -713,7 +730,7 @@
     border-radius: 999px;
     background: var(--border);
     transition:
-      width 0.42s cubic-bezier(0.34, 1.56, 0.64, 1),
+      width 0.42s var(--ease-intro-spring),
       background-color 0.25s ease;
   }
   .intro-dot:hover > i {
@@ -755,7 +772,7 @@
     display: grid;
     grid-template-rows: 1fr;
     margin: -6px -8px 0;
-    transition: grid-template-rows 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+    transition: grid-template-rows 0.42s var(--ease-intro-enter);
   }
   .intro-nav-wrap[data-collapsed] {
     grid-template-rows: 0fr;
@@ -775,7 +792,7 @@
     visibility: hidden;
     transition:
       opacity 0.45s ease,
-      transform 0.5s cubic-bezier(0.22, 1, 0.36, 1),
+      transform 0.5s var(--ease-intro-enter),
       visibility 0s 0.5s,
       color 0.2s ease;
   }
@@ -785,13 +802,13 @@
     visibility: visible;
     transition:
       opacity 0.45s ease,
-      transform 0.5s cubic-bezier(0.22, 1, 0.36, 1),
+      transform 0.5s var(--ease-intro-enter),
       color 0.2s ease;
   }
 
   .intro-label-swap {
     display: inline-block;
-    animation: intro-fade-up 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+    animation: intro-fade-up 0.32s var(--ease-intro-enter);
   }
 
   @media (width >= 64rem) {
@@ -806,7 +823,7 @@
   }
 
   .intro-enter-up {
-    animation: intro-fade-up 0.5s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+    animation: intro-fade-up 0.5s var(--ease-intro-enter) backwards;
   }
 
   .intro-login-delay {
@@ -814,7 +831,7 @@
   }
 
   .intro-fade-up {
-    animation: intro-fade-up 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+    animation: intro-fade-up 0.35s var(--ease-intro-enter);
   }
 
   .intro-auth-fade {
@@ -824,7 +841,7 @@
   .intro-wordmark-left,
   .intro-wordmark-right {
     display: inline-block;
-    transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+    transition: transform 0.2s var(--ease-intro-spring);
   }
   .intro-wordmark-left > i,
   .intro-wordmark-right > i {
@@ -961,7 +978,7 @@
   }
   22% {
     clip-path: circle(32px at var(--lights-x) var(--lights-y));
-    animation-timing-function: cubic-bezier(0.55, 0, 0.25, 1);
+    animation-timing-function: var(--ease-lights-bloom);
   }
   100% {
     clip-path: circle(var(--lights-r) at var(--lights-x) var(--lights-y));
@@ -971,7 +988,7 @@
 @keyframes lights-collapse {
   0% {
     clip-path: circle(var(--lights-r) at var(--lights-x) var(--lights-y));
-    animation-timing-function: cubic-bezier(0.7, 0, 0.85, 0.4);
+    animation-timing-function: var(--ease-lights-collapse);
   }
   68% {
     clip-path: circle(30px at var(--lights-x) var(--lights-y));

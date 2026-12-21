@@ -114,8 +114,13 @@ export default function RootLayout({
             top: "calc(var(--app-viewport-top) + var(--safe-area-inset-top, env(safe-area-inset-top, 0px)) + 16px)",
           }}
           toastOptions={{
-            className: "!bg-card !text-card-foreground !border !border-border !shadow-lg",
             duration: 3000,
+            style: {
+              background: "var(--card)",
+              color: "var(--card-foreground)",
+              border: "1px solid var(--border)",
+              boxShadow: "var(--toast-shadow)",
+            },
           }}
         />
       </body>

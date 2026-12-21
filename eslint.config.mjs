@@ -311,6 +311,7 @@ const eslintConfig = defineConfig([
       "dividimos/no-arbitrary-timing": "error",
       "dividimos/no-conflicting-utilities": "error",
       "dividimos/no-arbitrary-layer": "error",
+      "dividimos/no-important-utility": "error",
       "dividimos/no-manual-overlay": "error",
       "dividimos/no-manual-switch": "error",
       "dividimos/no-manual-tabs": "error",

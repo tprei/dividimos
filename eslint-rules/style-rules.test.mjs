@@ -429,6 +429,53 @@ test("no-arbitrary-layer flags bracket z-index escapes", () => {
   });
 });
 
+test("no-important-utility flags forced utilities and only them", () => {
+  ruleTester.run("no-important-utility", dividimos.rules["no-important-utility"], {
+    valid: [
+      { code: 'export const A = () => <div className="bg-card text-card-foreground shadow-lg" />;' },
+      { code: 'const note = "text-2xl!";' },
+      {
+        code:
+          'export const A = ({ hidden }: { hidden: boolean }) => <div className={!hidden ? "bg-card" : "hidden"} />;',
+      },
+      {
+        code: "export const A = ({ value }: { value?: string }) => <div title={value!}>Placeholder!</div>;",
+      },
+    ],
+    invalid: [
+      {
+        code: 'export const A = () => <div className="!bg-card" />;',
+        errors: [
+          {
+            message:
+              "Drop the ! from !bg-card and fix the cascade or ownership instead of forcing it: source order, specificity, or the owning recipe in src/app/globals.css must decide the winner.",
+            line: 1,
+            column: 40,
+            endLine: 1,
+            endColumn: 48,
+          },
+        ],
+      },
+      {
+        code: 'export const A = () => <div className="bg-card!" />;',
+        errors: [
+          {
+            message: /Drop the ! from bg-card! and fix the cascade/,
+            line: 1,
+            column: 40,
+            endLine: 1,
+            endColumn: 48,
+          },
+        ],
+      },
+      {
+        code: 'export const A = () => <div className="hover:border-primary!" />;',
+        errors: [{ message: /fix the cascade or ownership/, line: 1, column: 40, endColumn: 61 }],
+      },
+    ],
+  });
+});
+
 test("no-manual-overlay flags hand-built fixed covers and raw dialog roles", () => {
   ruleTester.run("no-manual-overlay", dividimos.rules["no-manual-overlay"], {
     valid: [
