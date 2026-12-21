@@ -10,6 +10,11 @@
 }
 
 .way {
+  --way-contact-shadow-ink: oklch(0.25 0.04 250 / 0.04);
+  --way-drop-shadow-ink: oklch(0.25 0.04 250 / 0.35);
+}
+
+.way {
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -17,8 +22,8 @@
   border-radius: 24px;
   background: var(--card);
   box-shadow:
-    0 1px 0 oklch(0.25 0.04 250 / 0.04),
-    0 20px 40px -26px oklch(0.25 0.04 250 / 0.35);
+    0 1px 0 var(--way-contact-shadow-ink),
+    0 20px 40px -26px var(--way-drop-shadow-ink);
 }
 
 .text {
@@ -61,6 +66,11 @@
 }
 
 .icon {
+  --icon-ink: oklch(0.99 0 0);
+  --icon-edge: oklch(0 0 0 / 0.14);
+}
+
+.icon {
   display: grid;
   flex: none;
   place-items: center;
@@ -68,8 +78,8 @@
   height: 40px;
   border-radius: 12px;
   background: var(--ic);
-  color: oklch(0.99 0 0);
-  box-shadow: inset 0 -2px 0 oklch(0 0 0 / 0.14);
+  color: var(--icon-ink);
+  box-shadow: inset 0 -2px 0 var(--icon-edge);
 }
 
 .icon svg {
@@ -114,13 +124,22 @@
 }
 
 .stage::before {
+  --stage-mask-ink: #000;
+}
+
+.stage::before {
   content: "";
   position: absolute;
   inset: 0;
   z-index: -1;
   background-image: radial-gradient(color-mix(in oklab, var(--ink) 22%, transparent) 1.2px, transparent 1.3px);
   background-size: 16px 16px;
-  mask-image: linear-gradient(to bottom, #000, transparent 70%);
+  mask-image: linear-gradient(to bottom, var(--stage-mask-ink), transparent 70%);
+}
+
+.draft {
+  --draft-contact-shadow-ink: oklch(0.25 0.04 250 / 0.05);
+  --draft-drop-shadow-ink: oklch(0.25 0.06 60 / 0.45);
 }
 
 .draft {
@@ -128,8 +147,8 @@
   border-radius: 16px;
   background: var(--card);
   box-shadow:
-    0 1px 0 oklch(0.25 0.04 250 / 0.05),
-    0 12px 24px -14px oklch(0.25 0.06 60 / 0.45);
+    0 1px 0 var(--draft-contact-shadow-ink),
+    0 12px 24px -14px var(--draft-drop-shadow-ink);
 }
 
 .draftTop {

@@ -150,6 +150,7 @@ test("checkStylesheet flags literal curves and shadow geometry in globals.css", 
       ["no-inline-effect", "src/app/globals.css", 6, 3],
       ["no-inline-effect", "src/app/globals.css", 9, 3],
       ["no-inline-effect", "src/app/globals.css", 15, 3],
+      ["no-raw-css-color", "src/app/globals.css", 9, 3],
     ],
   );
   assert.match(diagnostics[0].message, /--ease-\*/);
@@ -182,13 +183,161 @@ test("checkStylesheet allows effect token definitions, steps() and keyword easin
 test("checkStylesheet leaves component modules' own effects alone", () => {
   const moduleDiagnostics = checkStylesheet(
     `.thumb {
-  box-shadow: 0 2px 6px oklch(0.78 0.16 75 / 30%);
+  box-shadow: 0 2px 6px var(--thumb-shadow-ink);
   transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 `,
     "src/components/x/x.module.css",
   );
   assert.deepEqual(moduleDiagnostics, []);
+});
+
+test("checkStylesheet flags raw color literals outside the palette owners", () => {
+  const diagnostics = checkStylesheet(
+    `.card {
+  background: #fff;
+}
+`,
+    "src/components/card/card.module.css",
+  );
+  assert.equal(diagnostics.length, 1);
+  assert.equal(diagnostics[0].ruleId, "no-raw-css-color");
+  assert.equal(diagnostics[0].line, 2);
+  assert.equal(diagnostics[0].column, 3);
+  assert.match(diagnostics[0].message, /#fff/);
+  assert.match(diagnostics[0].message, /scene palette/);
+
+  const gradient = checkStylesheet(
+    `.hero {
+  background-image: linear-gradient(to right, oklch(0.66 0.12 212), transparent);
+}
+`,
+    "src/components/hero/hero.module.css",
+  );
+  assert.equal(gradient.length, 1);
+  assert.match(gradient[0].message, /oklch\(\)/);
+
+  const fallback = checkStylesheet(
+    `.badge {
+  color: var(--badge-ink, #1a1d2e);
+}
+`,
+    "src/components/badge/badge.module.css",
+  );
+  assert.equal(fallback.length, 1);
+  assert.match(fallback[0].message, /#1a1d2e/);
+
+  const oncePerLocation = checkStylesheet(
+    `.ink {
+  box-shadow: 0 2px 2px #000, 0 4px 4px #333;
+}
+`,
+    "src/components/ink/ink.module.css",
+  );
+  assert.equal(oncePerLocation.length, 1);
+  assert.match(oncePerLocation[0].message, /#000, #333/);
+});
+
+test("checkStylesheet allows custom-property palette owners in globals.css", () => {
+  const owners = checkStylesheet(
+    `:root {
+  --pix: #32bcad;
+  --canvas: oklch(0.98 0.01 95);
+}
+@theme inline {
+  --color-pix: var(--pix);
+}
+.dark {
+  --canvas: oklch(0.22 0.05 250);
+}
+:root {
+  --layer-spotlight: 9999;
+}
+`,
+    "src/app/globals.css",
+  );
+  assert.deepEqual(owners, []);
+});
+
+test("checkStylesheet allows module palette blocks of only custom properties", () => {
+  const palette = checkStylesheet(
+    `.art {
+  --crown-stop-1: oklch(0.55 0.10 75);
+  --cyl-shade-stop-1: oklch(0 0 0 / .32);
+}
+`,
+    "src/components/landing/table-art.module.css",
+  );
+  assert.deepEqual(palette, []);
+});
+
+test("checkStylesheet flags the --temp loophole on mixed rules", () => {
+  const inModule = checkStylesheet(
+    `.foo {
+  --temp: #123;
+  background: var(--temp);
+}
+`,
+    "src/components/foo/foo.module.css",
+  );
+  assert.equal(inModule.length, 1);
+  assert.equal(inModule[0].line, 2);
+  assert.match(inModule[0].message, /--temp/);
+
+  const inGlobals = checkStylesheet(
+    `.card {
+  --temp: #123;
+  color: var(--temp);
+}
+`,
+    "src/app/globals.css",
+  );
+  assert.equal(inGlobals.length, 1);
+  assert.match(inGlobals[0].message, /palette owners in src\/app\/globals\.css/);
+});
+
+test("checkStylesheet never flags url contents, strings, or legal keywords", () => {
+  const opaque = checkStylesheet(
+    `.tile {
+  background-image: url("data:image/svg+xml,%3Csvg fill='%23ffffff' stroke='white'%3E");
+}
+.label::after {
+  content: "white";
+}
+.a {
+  background: transparent;
+  color: currentColor;
+  border-color: inherit;
+  outline-color: initial;
+  fill: unset;
+}
+`,
+    "src/components/tile/tile.module.css",
+  );
+  assert.deepEqual(opaque, []);
+});
+
+test("checkStylesheet keeps the migrated range slider shape clean", () => {
+  const range = checkStylesheet(
+    `:root {
+  --range-track: oklch(0.85 0.01 260);
+  --range-thumb: oklch(0.78 0.16 75);
+  --range-thumb-outline: #fff;
+}
+.dark {
+  --range-track: oklch(0.30 0.01 260);
+}
+input[type="range"]::-webkit-slider-runnable-track {
+  background: var(--range-track);
+}
+input[type="range"]::-webkit-slider-thumb {
+  background: var(--range-thumb);
+  border: 2px solid var(--range-thumb-outline);
+}
+`,
+    "src/app/globals.css",
+  );
+  assert.deepEqual(range, []);
 });
 
 test("checkStylesheet turns parse failures into diagnostics", () => {

@@ -33,6 +33,9 @@
   --neon-wire: oklch(0.42 0.02 250);
   --fly: oklch(0.96 0.17 110);
   --fly-glow: oklch(0.88 0.18 115 / 0.4);
+}
+
+.night {
   display: none;
   position: absolute;
   inset: 0;

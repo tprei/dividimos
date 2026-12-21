@@ -5,6 +5,13 @@
 }
 
 .mic {
+  --mic-ink: oklch(0.99 0 0);
+  --mic-edge: oklch(0 0 0 / 0.15);
+  --mic-shadow-ink: oklch(0.45 0.12 225 / 0.6);
+  --mic-ring: oklch(0.6 0.12 220);
+}
+
+.mic {
   position: relative;
   display: grid;
   flex: none;
@@ -14,10 +21,10 @@
   border: 0;
   border-radius: 50%;
   background: var(--ic);
-  color: oklch(0.99 0 0);
+  color: var(--mic-ink);
   box-shadow:
-    0 10px 20px -8px oklch(0.45 0.12 225 / 0.6),
-    inset 0 -2px 0 oklch(0 0 0 / 0.15);
+    0 10px 20px -8px var(--mic-shadow-ink),
+    inset 0 -2px 0 var(--mic-edge);
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
   transition: transform 0.18s cubic-bezier(0.3, 1.6, 0.5, 1);
@@ -33,7 +40,7 @@
   content: "";
   position: absolute;
   inset: -6px;
-  border: 2px solid color-mix(in oklab, oklch(0.6 0.12 220) 45%, transparent);
+  border: 2px solid color-mix(in oklab, var(--mic-ring) 45%, transparent);
   border-radius: 50%;
   opacity: 0;
 }

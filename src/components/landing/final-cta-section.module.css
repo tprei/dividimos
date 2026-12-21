@@ -4,21 +4,31 @@
 }
 
 .table {
+  --table-sheen-stop-1: oklch(1 0 0 / 0.2);
+  --table-sheen-stop-2: oklch(1 0 0 / 0.05);
+  --table-sheen-spot: oklch(1 0 0 / 0.26);
+  --table-shadow-ink: oklch(0.45 0.13 70 / 0.26);
+  --table-edge-highlight: oklch(1 0 0 / 0.3);
+  --table-shade: black;
+  --table-rim: white;
+}
+
+.table {
   position: absolute;
   inset: 0;
   z-index: 0;
   border-radius: 44px;
   background:
-    linear-gradient(106deg, transparent 18%, oklch(1 0 0 / 0.2) 25%, oklch(1 0 0 / 0.05) 32%, transparent 40%),
-    radial-gradient(90% 70% at 30% 18%, oklch(1 0 0 / 0.26), transparent 60%),
+    linear-gradient(106deg, transparent 18%, var(--table-sheen-stop-1) 25%, var(--table-sheen-stop-2) 32%, transparent 40%),
+    radial-gradient(90% 70% at 30% 18%, var(--table-sheen-spot), transparent 60%),
     var(--mesa);
   box-shadow:
-    0 7px 0 color-mix(in oklab, var(--mesa) 70%, black),
-    0 30px 60px oklch(0.45 0.13 70 / 0.26),
-    inset 0 0 0 3px color-mix(in oklab, var(--mesa) 78%, black),
-    inset 0 5px 0 3px oklch(1 0 0 / 0.3),
-    inset 0 0 0 20px color-mix(in oklab, var(--mesa) 88%, white),
-    inset 0 0 0 23px color-mix(in oklab, var(--mesa) 76%, black);
+    0 7px 0 color-mix(in oklab, var(--mesa) 70%, var(--table-shade)),
+    0 30px 60px var(--table-shadow-ink),
+    inset 0 0 0 3px color-mix(in oklab, var(--mesa) 78%, var(--table-shade)),
+    inset 0 5px 0 3px var(--table-edge-highlight),
+    inset 0 0 0 20px color-mix(in oklab, var(--mesa) 88%, var(--table-rim)),
+    inset 0 0 0 23px color-mix(in oklab, var(--mesa) 76%, var(--table-shade));
   rotate: -1.4deg;
 }
 
@@ -37,12 +47,22 @@
 }
 
 .paper {
+  --paper-drop-shadow-ink: oklch(0.3 0.08 60 / 0.28);
+  --paper-contact-shadow-ink: oklch(0.3 0.08 60 / 0.14);
+}
+
+.paper {
   position: relative;
   z-index: 1;
   max-width: 720px;
   margin-inline: auto;
-  filter: drop-shadow(0 18px 30px oklch(0.3 0.08 60 / 0.28)) drop-shadow(0 2px 2px oklch(0.3 0.08 60 / 0.14));
+  filter: drop-shadow(0 18px 30px var(--paper-drop-shadow-ink)) drop-shadow(0 2px 2px var(--paper-contact-shadow-ink));
   rotate: -0.6deg;
+}
+
+.sheet {
+  --sheet-mask-edge: #000;
+  --sheet-mask-gap: #0000;
 }
 
 .sheet {
@@ -51,7 +71,7 @@
   background: var(--receipt);
   color: var(--receipt-ink);
   text-align: center;
-  mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / 16px 100%;
+  mask: conic-gradient(from -45deg at bottom, var(--sheet-mask-gap), var(--sheet-mask-edge) 1deg 89deg, var(--sheet-mask-gap) 90deg) 50% / 16px 100%;
 }
 
 .title {

@@ -26,19 +26,35 @@
 }
 
 .top {
+  --top-sheen-stop-1: oklch(1 0 0 / 0.2);
+  --top-sheen-stop-2: oklch(1 0 0 / 0.05);
+  --top-sheen-spot: oklch(1 0 0 / 0.28);
+  --top-shade-spot: oklch(0 0 0 / 0.07);
+  --top-edge-highlight: oklch(1 0 0 / 0.35);
+  --top-inner-shadow-ink: oklch(0.4 0.1 70 / 0.12);
+  --top-shade: black;
+  --top-rim: white;
+}
+
+.top {
   container-type: size;
   overflow: hidden;
   background:
-    linear-gradient(106deg, transparent 18%, oklch(1 0 0 / 0.2) 25%, oklch(1 0 0 / 0.05) 32%, transparent 40%),
-    radial-gradient(90% 70% at 30% 18%, oklch(1 0 0 / 0.28), transparent 60%),
-    radial-gradient(120% 90% at 70% 100%, oklch(0 0 0 / 0.07), transparent 60%),
+    linear-gradient(106deg, transparent 18%, var(--top-sheen-stop-1) 25%, var(--top-sheen-stop-2) 32%, transparent 40%),
+    radial-gradient(90% 70% at 30% 18%, var(--top-sheen-spot), transparent 60%),
+    radial-gradient(120% 90% at 70% 100%, var(--top-shade-spot), transparent 60%),
     var(--mesa);
   box-shadow:
-    inset 0 0 0 3px color-mix(in oklab, var(--mesa) 78%, black),
-    inset 0 5px 0 3px oklch(1 0 0 / 0.35),
-    inset 0 0 0 26px color-mix(in oklab, var(--mesa) 88%, white),
-    inset 0 0 0 29px color-mix(in oklab, var(--mesa) 76%, black),
-    inset 0 8px 14px 29px oklch(0.4 0.1 70 / 0.12);
+    inset 0 0 0 3px color-mix(in oklab, var(--mesa) 78%, var(--top-shade)),
+    inset 0 5px 0 3px var(--top-edge-highlight),
+    inset 0 0 0 26px color-mix(in oklab, var(--mesa) 88%, var(--top-rim)),
+    inset 0 0 0 29px color-mix(in oklab, var(--mesa) 76%, var(--top-shade)),
+    inset 0 8px 14px 29px var(--top-inner-shadow-ink);
+}
+
+.top::after {
+  --top-glare-stop-1: oklch(1 0 0 / 0.2);
+  --top-glare-stop-2: oklch(1 0 0 / 0.06);
 }
 
 .top::after {
@@ -48,27 +64,35 @@
   bottom: 0;
   left: calc(-98.8cqw - 16.6313cqh);
   width: calc(46.8cqw + 33.836cqh);
-  background: linear-gradient(106deg, transparent 42%, oklch(1 0 0 / 0.2) 49%, oklch(1 0 0 / 0.06) 54%, transparent 60%)
+  background: linear-gradient(106deg, transparent 42%, var(--top-glare-stop-1) 49%, var(--top-glare-stop-2) 54%, transparent 60%)
     calc(16.6313cqh - 109.2cqw) 0 / 260cqw 100cqh no-repeat;
 }
 
 :global(.dark) .top {
-  background:
-    linear-gradient(106deg, transparent 18%, oklch(1 0 0 / 0.08) 25%, oklch(1 0 0 / 0.02) 32%, transparent 40%),
-    radial-gradient(90% 70% at 30% 18%, oklch(1 0 0 / 0.1), transparent 60%),
-    radial-gradient(120% 90% at 70% 100%, oklch(0 0 0 / 0.14), transparent 60%),
-    var(--mesa);
+  --top-sheen-stop-1: oklch(1 0 0 / 0.08);
+  --top-sheen-stop-2: oklch(1 0 0 / 0.02);
+  --top-sheen-spot: oklch(1 0 0 / 0.1);
+  --top-shade-spot: oklch(0 0 0 / 0.14);
+}
+
+.side {
+  --side-shade: black;
+  --side-shadow-ink: oklch(0.35 0.08 65 / 0.38);
 }
 
 .side {
   translate: 0 34px;
   background: linear-gradient(
     to bottom,
-    color-mix(in oklab, var(--mesa) 80%, black) calc(100% - 44px),
-    color-mix(in oklab, var(--mesa) 88%, black) calc(100% - 34px),
-    color-mix(in oklab, var(--mesa) 62%, black)
+    color-mix(in oklab, var(--mesa) 80%, var(--side-shade)) calc(100% - 44px),
+    color-mix(in oklab, var(--mesa) 88%, var(--side-shade)) calc(100% - 34px),
+    color-mix(in oklab, var(--mesa) 62%, var(--side-shade))
   );
-  box-shadow: 0 26px 34px -14px oklch(0.35 0.08 65 / 0.38);
+  box-shadow: 0 26px 34px -14px var(--side-shadow-ink);
+}
+
+.legs {
+  --legs-mask-ink: #000;
 }
 
 .legs {
@@ -77,7 +101,7 @@
   right: 0;
   left: 0;
   height: 120px;
-  mask-image: linear-gradient(to bottom, #000 30%, transparent 92%);
+  mask-image: linear-gradient(to bottom, var(--legs-mask-ink) 30%, transparent 92%);
 }
 
 .leg {
@@ -87,15 +111,24 @@
 }
 
 .legFront {
+  --leg-front-shade: black;
+  --leg-front-tint: white;
+}
+
+.legFront {
   width: 58px;
   clip-path: polygon(0 0, 100% 0, 84% 100%, 16% 100%);
   background: linear-gradient(
     90deg,
-    color-mix(in oklab, var(--mesa) 70%, black),
-    color-mix(in oklab, var(--mesa) 94%, white) 35%,
-    color-mix(in oklab, var(--mesa) 82%, black) 70%,
-    color-mix(in oklab, var(--mesa) 60%, black)
+    color-mix(in oklab, var(--mesa) 70%, var(--leg-front-shade)),
+    color-mix(in oklab, var(--mesa) 94%, var(--leg-front-tint)) 35%,
+    color-mix(in oklab, var(--mesa) 82%, var(--leg-front-shade)) 70%,
+    color-mix(in oklab, var(--mesa) 60%, var(--leg-front-shade))
   );
+}
+
+.legBack {
+  --leg-back-shade: black;
 }
 
 .legBack {
@@ -105,8 +138,8 @@
   clip-path: polygon(0 0, 100% 0, 86% 100%, 14% 100%);
   background: linear-gradient(
     90deg,
-    color-mix(in oklab, var(--mesa) 55%, black),
-    color-mix(in oklab, var(--mesa) 68%, black)
+    color-mix(in oklab, var(--mesa) 55%, var(--leg-back-shade)),
+    color-mix(in oklab, var(--mesa) 68%, var(--leg-back-shade))
   );
 }
 
@@ -171,10 +204,15 @@
 }
 
 .shadowCast {
+  --shadow-cast-ink: oklch(0.32 0.09 62 / 0.34);
+  --shadow-cast-fade: oklch(0.32 0.09 62 / 0);
+}
+
+.shadowCast {
   position: absolute;
   z-index: 1;
   border-radius: 45% 45% 50% 50% / 20% 20% 80% 80%;
-  background: linear-gradient(to bottom, oklch(0.32 0.09 62 / 0.34), oklch(0.32 0.09 62 / 0));
+  background: linear-gradient(to bottom, var(--shadow-cast-ink), var(--shadow-cast-fade));
   filter: blur(5px);
   transform: skewX(-14deg);
   transform-origin: top;
@@ -182,14 +220,19 @@
 }
 
 :global(.dark) .shadowCast {
-  background: linear-gradient(to bottom, oklch(0.15 0.04 60 / 0.5), transparent);
+  --shadow-cast-ink: oklch(0.15 0.04 60 / 0.5);
+  --shadow-cast-fade: transparent;
+}
+
+.shadowContact {
+  --shadow-contact-ink: oklch(0.28 0.08 60 / 0.45);
 }
 
 .shadowContact {
   position: absolute;
   z-index: 1;
   border-radius: 50%;
-  background: radial-gradient(closest-side, oklch(0.28 0.08 60 / 0.45), transparent);
+  background: radial-gradient(closest-side, var(--shadow-contact-ink), transparent);
   pointer-events: none;
 }
 
@@ -229,14 +272,19 @@
 }
 
 .drop {
+  --drop-highlight: oklch(1 0 0 / 0.78);
+  --drop-edge: oklch(1 0 0 / 0.3);
+}
+
+.drop {
   position: absolute;
   top: var(--y);
   left: var(--x);
   width: 3px;
   height: 4.5px;
   border-radius: 50% 50% 50% 50% / 62% 62% 38% 38%;
-  background: oklch(1 0 0 / 0.78);
-  box-shadow: 0 0 0 0.5px oklch(1 0 0 / 0.3);
+  background: var(--drop-highlight);
+  box-shadow: 0 0 0 0.5px var(--drop-edge);
   opacity: 0.75;
 }
 

@@ -125,6 +125,118 @@ function inlineEffectDiagnostics(root, file) {
   return diagnostics;
 }
 
+// Raw paint literals may only be defined in the palette owners: :root/.dark/
+// @theme inline custom properties in the shared stylesheet and
+// custom-property-only palette blocks in CSS modules. Every other value —
+// paint, shorthand, gradients, shadows, var() fallbacks — must reference an
+// owned variable.
+const RAW_COLOR_FUNCTIONS = new Set([
+  "rgb",
+  "rgba",
+  "hsl",
+  "hsla",
+  "hwb",
+  "lab",
+  "lch",
+  "oklab",
+  "oklch",
+  "color",
+]);
+const HEX_COLOR_ATOM = /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
+const RAW_COLOR_KEYWORD = /^(?:white|black)$/i;
+const MODULE_PALETTE_NAME = /^--[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const GLOBALS_PALETTE_SELECTORS = new Set([":root", ".dark"]);
+
+// A color function counts as raw paint only when its arguments carry no
+// var() reference; `rgb(var(--ink))` points at owned paint.
+function isLiteralColorFunction(tokens, start) {
+  let depth = 0;
+  for (let i = start + 1; i < tokens.length; i += 1) {
+    const token = tokens[i];
+    if (token.kind === "function" && token.text.toLowerCase() === "var") return false;
+    if (token.kind === "open") depth += 1;
+    if (token.kind === "close") {
+      depth -= 1;
+      if (depth === 0) return true;
+    }
+  }
+  return true;
+}
+
+function rawColorTokenTexts(value) {
+  const tokens = tokenizeCssValue(value);
+  const raw = new Set();
+  for (let i = 0; i < tokens.length; i += 1) {
+    const token = tokens[i];
+    if (token.kind === "function" && RAW_COLOR_FUNCTIONS.has(token.text.toLowerCase())) {
+      if (isLiteralColorFunction(tokens, i)) raw.add(`${token.text.toLowerCase()}()`);
+      continue;
+    }
+    if (token.kind === "atom" && HEX_COLOR_ATOM.test(token.text)) {
+      raw.add(token.text);
+      continue;
+    }
+    if (token.kind === "word" && RAW_COLOR_KEYWORD.test(token.text)) raw.add(token.text.toLowerCase());
+  }
+  return [...raw];
+}
+
+function isGlobalsPaletteOwner(decl) {
+  let ancestor = decl.parent;
+  while (ancestor) {
+    if (ancestor.type === "rule") {
+      return ancestor.selector
+        .split(",")
+        .every((selector) => GLOBALS_PALETTE_SELECTORS.has(selector.trim()));
+    }
+    if (
+      ancestor.type === "atrule" &&
+      ancestor.name.toLowerCase() === "theme" &&
+      ancestor.params.trim() === "inline"
+    ) {
+      return true;
+    }
+    ancestor = ancestor.parent;
+  }
+  return false;
+}
+
+function isModulePaletteOwner(decl) {
+  const rule = decl.parent;
+  if (!rule || rule.type !== "rule") return false;
+  for (const node of rule.nodes ?? []) {
+    if (node.type === "comment") continue;
+    if (node.type !== "decl" || !node.prop.startsWith("--")) return false;
+  }
+  return MODULE_PALETTE_NAME.test(decl.prop);
+}
+
+function rawColorDiagnostics(root, file) {
+  const diagnostics = [];
+  const inModule = file.endsWith(".module.css");
+  root.walkDecls((decl) => {
+    const rawColors = rawColorTokenTexts(decl.value);
+    if (rawColors.length === 0) return;
+    if (decl.prop.startsWith("--")) {
+      const owned = inModule
+        ? isModulePaletteOwner(decl)
+        : file === GLOBALS_STYLESHEET && isGlobalsPaletteOwner(decl);
+      if (owned) return;
+    }
+    const source = inModule
+      ? "this module's scene palette (a rule that declares only custom properties)"
+      : `the palette owners in ${GLOBALS_STYLESHEET} (:root, .dark, and @theme inline blocks)`;
+    diagnostics.push({
+      ruleId: "no-raw-css-color",
+      file,
+      line: decl.source.start.line,
+      column: decl.source.start.column,
+      message: `Raw CSS color ${rawColors.join(", ")} in "${decl.prop}": lift the literal into ${source} as a descriptive custom property and reference it with var().`,
+    });
+  });
+  return diagnostics;
+}
+
 function isReducedMotionReset(decl) {
   const key = `${decl.prop}:${decl.value.replace(/\s+/g, "").toLowerCase()}`;
   if (!ALLOWED_RESET_DECLARATIONS.has(key)) return false;
@@ -180,6 +292,7 @@ export function checkStylesheet(source, file) {
     }
   });
   diagnostics.push(...inlineEffectDiagnostics(root, file));
+  diagnostics.push(...rawColorDiagnostics(root, file));
   root.walkAtRules("apply", (atRule) => {
     for (const candidate of scanCandidates(atRule.params)) {
       if (!DEFAULT_PALETTE_UTILITY.test(candidate.utility)) continue;
