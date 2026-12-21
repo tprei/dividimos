@@ -10,14 +10,14 @@ inputs = ["package.json", "package-lock.json"]
 run = ["npm ci --ignore-scripts --no-audit --no-fund"]
 
 [warm]
-run = ["npx tsc --noEmit", "npx eslint --max-warnings 0 --cache --cache-strategy content --cache-location node_modules/.cache/eslint/"]
+run = ["npx tsc --noEmit", "npm run lint -- --cache --cache-strategy content --cache-location node_modules/.cache/eslint/"]
 
 [tasks.check]
 timeout = "20m"
 
 [tasks.check.parallel]
 typecheck = "npx tsc --noEmit"
-lint = "npx eslint --max-warnings 0 --cache --cache-strategy content --cache-location node_modules/.cache/eslint/"
+lint = "npm run lint -- --cache --cache-strategy content --cache-location node_modules/.cache/eslint/"
 test = "npx vitest run"
 
 [tasks.test]
