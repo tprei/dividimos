@@ -33,9 +33,9 @@ export function RoomQuantityFigure({ quantity }: { quantity: string }) {
   return (
     <span className="relative inline-flex items-baseline tabular-nums">
       <span className="sr-only">{quantity}</span>
-      <span aria-hidden="true" className="relative -top-[0.38em] text-[0.72em] leading-none">{quantity.slice(0, slash)}</span>
-      <span aria-hidden="true" className="mx-px text-[0.9em] font-semibold">/</span>
-      <span aria-hidden="true" className="text-[0.72em] leading-none">{quantity.slice(slash + 1)}</span>
+      <span aria-hidden="true" className="relative -top-[0.38em] text-fraction-digit leading-none">{quantity.slice(0, slash)}</span>
+      <span aria-hidden="true" className="mx-px text-fraction-slash font-semibold">/</span>
+      <span aria-hidden="true" className="text-fraction-digit leading-none">{quantity.slice(slash + 1)}</span>
     </span>
   );
 }

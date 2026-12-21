@@ -130,7 +130,7 @@ function ExplainedAmount({ cents, explanation, label, size = "md", people, class
       >
         <span
           className={cn(
-            "rounded-[0.25rem] text-foreground underline decoration-muted-foreground/70 decoration-dotted decoration-[1.5px] underline-offset-[5px] transition-[background-color,box-shadow] duration-700 motion-reduce:transition-none",
+            "rounded-tight text-foreground underline decoration-muted-foreground/70 decoration-dotted decoration-[1.5px] underline-offset-[5px] transition-[background-color,box-shadow] duration-700 motion-reduce:transition-none",
             "group-hover/amount:bg-muted group-hover/amount:ring-4 group-hover/amount:ring-muted",
             "group-aria-expanded/amount:bg-muted group-aria-expanded/amount:ring-4 group-aria-expanded/amount:ring-muted",
             "group-focus-visible/amount:outline-2 group-focus-visible/amount:outline-offset-4 group-focus-visible/amount:outline-primary",
