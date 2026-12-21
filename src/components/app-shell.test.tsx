@@ -173,6 +173,10 @@ const mockMe: Me = {
   notificationPreferences: { expenses: true, settlements: false },
 };
 
+beforeEach(() => {
+  localStorage.setItem("dividimos_tour_completed_user-1", "true");
+});
+
 describe("AppShell hydration & auth lifecycle", () => {
   beforeEach(() => {
     vi.clearAllMocks();
