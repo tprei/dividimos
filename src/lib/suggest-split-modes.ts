@@ -13,6 +13,22 @@ export async function requestSplitModes(
   items: readonly ReceiptItem[],
   signal?: AbortSignal,
 ): Promise<AssignmentItemSplitMode[]> {
+  const { promise: expired, reject } = Promise.withResolvers<never>();
+  const timer = setTimeout(
+    () => reject(new DOMException("deadline", "TimeoutError")),
+    SPLIT_MODE_SUGGESTION_DEADLINE_MS,
+  );
+  try {
+    return await Promise.race([loadSplitModes(items, signal), expired]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function loadSplitModes(
+  items: readonly ReceiptItem[],
+  signal?: AbortSignal,
+): Promise<AssignmentItemSplitMode[]> {
   const res = await fetchWithDeadline(
     "/api/receipt/split-modes",
     {

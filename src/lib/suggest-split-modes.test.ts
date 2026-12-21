@@ -89,6 +89,21 @@ describe("requestSplitModes", () => {
     expect(await outcome).toMatchObject({ name: "TimeoutError" });
   });
 
+  it("rejects with a TimeoutError when the response body stalls past 3000 ms", async () => {
+    vi.useFakeTimers();
+    const stalled = new Response(null, { status: 200 });
+    vi.spyOn(stalled, "json").mockReturnValue(new Promise(() => undefined));
+    fetchMock.mockResolvedValue(stalled);
+    const outcome = requestSplitModes(RECEIPT_ITEMS).catch((error: unknown) => error);
+
+    await vi.advanceTimersByTimeAsync(2999);
+    const pending = Symbol("pending");
+    expect(await Promise.race([outcome, Promise.resolve(pending)])).toBe(pending);
+
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await outcome).toMatchObject({ name: "TimeoutError" });
+  });
+
   it("rejects with an AbortError when the caller aborts", async () => {
     fetchMock.mockImplementation(fetchUntilAborted);
     const caller = new AbortController();
