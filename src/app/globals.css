@@ -794,8 +794,16 @@
     animation: intro-fade-up 0.5s cubic-bezier(0.22, 1, 0.36, 1) backwards;
   }
 
+  .intro-login-delay {
+    animation-delay: 90ms;
+  }
+
   .intro-fade-up {
     animation: intro-fade-up 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .intro-auth-fade {
+    animation-duration: 300ms;
   }
 
   .intro-wordmark-left,

@@ -1,0 +1,332 @@
+// Policy tests for the style candidate scanner and the dividimos style rules.
+// Bad examples must fail the rule and confounders must pass; both sides are
+// written as literals, never derived from the rule's own output. Run with:
+//
+//   node --test eslint-rules/style-rules.test.mjs
+
+import { strict as assert } from "node:assert";
+import { Linter, RuleTester } from "eslint";
+import tsParser from "@typescript-eslint/parser";
+import { test } from "node:test";
+import { dividimos } from "./dividimos.mjs";
+import { scanCandidates, visitStyleSinks } from "./style-candidates.mjs";
+
+const ruleTester = new RuleTester({
+  languageOptions: {
+    parser: tsParser,
+    parserOptions: {
+      ecmaVersion: "latest",
+      sourceType: "module",
+      ecmaFeatures: { jsx: true },
+    },
+  },
+});
+
+test("no-arbitrary-timing flags property escapes and bracket utilities", () => {
+  ruleTester.run("no-arbitrary-timing", dividimos.rules["no-arbitrary-timing"], {
+    valid: [
+      { code: "export const A = () => <div className=\"duration-300 delay-150 animate-pulse\" />;" },
+      { code: "export const A = () => <div className={cn(base, \"ease-out\")} />;" },
+      {
+        code: `
+          import { cn } from "@/lib/utils";
+          export const A = ({ speed }: { speed: string }) => <div className={cn(base, \`duration-\${speed}\`)} />;
+        `,
+      },
+      { code: "const timing = \"[animation-duration:300ms]\";" },
+    ],
+    invalid: [
+      {
+        code: "export const A = () => <div className=\"intro-fade-up [animation-duration:300ms]\" />;",
+        errors: [
+          {
+            message:
+              "Move animation timing out of the class list ([animation-duration:300ms]): use the built-in duration/delay utilities, or a named animation class in src/app/globals.css that owns the timing.",
+            line: 1,
+            column: 54,
+            endLine: 1,
+            endColumn: 80,
+          },
+        ],
+      },
+      {
+        code: "export const A = () => <div className=\"[transition-timing-function:linear]\" />;",
+        errors: [{ message: /animation timing/, line: 1, column: 40, endColumn: 75 }],
+      },
+      {
+        code: "export const A = () => <div className=\"ease-[cubic-bezier(0.2,0)]\" />;",
+        errors: [{ message: /animation timing/, line: 1, column: 40, endColumn: 66 }],
+      },
+      {
+        code: "export const A = () => <div className=\"duration-(--intro-ms)\" />;",
+        errors: [{ message: /animation timing/, line: 1, column: 40, endColumn: 61 }],
+      },
+    ],
+  });
+});
+
+test("no-arbitrary-timing follows aliases, maps and cva variants to their definition", () => {
+  ruleTester.run("no-arbitrary-timing", dividimos.rules["no-arbitrary-timing"], {
+    valid: [
+      {
+        code: `
+          import { clsx } from "clsx";
+          const speed = cond ? "delay-100" : "delay-200";
+          export const A = () => <div className={clsx("flex", speed)} />;
+        `,
+      },
+      {
+        code: `
+          import { cn } from "@/lib/utils";
+          const card = { rest: "duration-200", hover: "duration-500" } as const;
+          export const A = ({ mode }: { mode: "rest" | "hover" }) => <div className={cn(card[mode])} />;
+        `,
+      },
+    ],
+    invalid: [
+      {
+        code: `
+          import { clsx } from "clsx";
+          const shell = "animate-in [animation-delay:90ms]";
+          export const A = () => <div className={clsx("flex", shell)} />;
+        `,
+        errors: [{ message: /animation timing/, line: 3, column: 37 }],
+      },
+      {
+        code: `
+          import { cva } from "class-variance-authority";
+          const badge = cva("flex", { variants: { tone: { warn: "delay-[600ms]" } } });
+          export const A = () => <div className={badge({ tone: "warn" })} />;
+        `,
+        errors: [{ message: /animation timing/, line: 3, column: 66 }],
+      },
+    ],
+  });
+});
+
+test("no-arbitrary-border-width flags only width, never paint brackets", () => {
+  ruleTester.run("no-arbitrary-border-width", dividimos.rules["no-arbitrary-border-width"], {
+    valid: [
+      { code: "export const A = () => <div className=\"border border-2 divide-x-2\" />;" },
+      { code: "export const A = () => <div className=\"border-[#ea4335] border-e-[--x]\" />;" },
+      { code: "export const A = () => <div className=\"[border-color:red]\" />;" },
+      { code: "export const A = () => <svg className=\"border\" strokeWidth={2} />;" },
+    ],
+    invalid: [
+      {
+        code: "export const A = () => <div className=\"border-[1.5px]\" />;",
+        errors: [
+          {
+            message:
+              "Use the border width scale instead of border-[1.5px]: border, border-0, border-2 and friends, whose tokens live in src/app/globals.css.",
+            line: 1,
+            column: 40,
+            endLine: 1,
+            endColumn: 54,
+          },
+        ],
+      },
+      {
+        code: "export const A = () => <div className=\"border-s-[length:2px] divide-y-[3px]\" />;",
+        errors: [
+          { message: /border width scale/, line: 1, column: 40, endColumn: 61 },
+          { message: /border width scale/, line: 1, column: 62, endColumn: 76 },
+        ],
+      },
+      {
+        code: "export const A = () => <div className=\"[border-inline-start-width:thin]\" />;",
+        errors: [{ message: /border width scale/, line: 1, column: 40, endColumn: 72 }],
+      },
+    ],
+  });
+});
+
+test("style sinks skip forwarded props and non-style strings", () => {
+  ruleTester.run("no-arbitrary-timing", dividimos.rules["no-arbitrary-timing"], {
+    valid: [
+      {
+        code: `
+          const shell = "[animation-duration:1s]";
+          export function A({ className }: { className?: string }) {
+            return <section data-config={shell} className={className} />;
+          }
+        `,
+      },
+      {
+        code: `
+          import styles from "./a.module.css";
+          export const A = () => <div className={styles.card} />;
+        `,
+      },
+      {
+        code: `
+          import { cn } from "@/lib/utils";
+          function cnLocal(parts: string[]) { return parts.join(" "); }
+          export const A = () => <div className={cnLocal(["[animation-duration:1s]"])} />;
+        `,
+      },
+    ],
+    invalid: [
+      {
+        code: `
+          import { cn as cx } from "@/lib/utils";
+          export const A = () => <div className={cx("grid", "delay-[90ms]")} />;
+        `,
+        errors: [{ message: /animation timing/, line: 3, column: 62 }],
+      },
+    ],
+  });
+});
+
+test("scanner reports interpolated utility pieces as dynamic candidates", () => {
+  const [candidate] = scanCandidates("text-\u0001");
+  assert.equal(candidate.dynamic, true);
+  assert.equal(candidate.utility, "text-\u0001");
+});
+
+test("a forwarded prop argument still scans the static arguments", () => {
+  ruleTester.run("no-arbitrary-timing", dividimos.rules["no-arbitrary-timing"], {
+    valid: [
+      {
+        code: `
+          import { cn } from "@/lib/utils";
+          export function A({ className }: { className?: string }) {
+            return <div className={cn(className, "duration-200")} />;
+          }
+        `,
+      },
+    ],
+    invalid: [
+      {
+        code: `
+          import { cn } from "@/lib/utils";
+          export function A({ className }: { className?: string }) {
+            return <div className={cn(className, "delay-[90ms]")} />;
+          }
+        `,
+        errors: [{ message: /animation timing/, line: 4, column: 51 }],
+      },
+    ],
+  });
+});
+
+test("a const class map with an as-const assertion is followed", () => {
+  ruleTester.run("no-arbitrary-timing", dividimos.rules["no-arbitrary-timing"], {
+    valid: [
+      {
+        code: `
+          const DOT = { busy: "delay-200", idle: "delay-100" } as const;
+          export const A = ({ busy }: { busy: boolean }) => (
+            <div className={DOT[busy ? "busy" : "idle"]} />
+          );
+        `,
+      },
+    ],
+    invalid: [
+      {
+        code: `
+          const DOT = { busy: "delay-[90ms]", idle: "delay-100" } as const;
+          export const A = ({ busy }: { busy: boolean }) => (
+            <div className={DOT[busy ? "busy" : "idle"]} />
+          );
+        `,
+        errors: [{ message: /animation timing/, line: 2, column: 32 }],
+      },
+    ],
+  });
+});
+
+test("clsx objects contribute their keys, never their values", () => {
+  ruleTester.run("no-arbitrary-timing", dividimos.rules["no-arbitrary-timing"], {
+    valid: [
+      {
+        code: `
+          import { cn } from "@/lib/utils";
+          export const A = ({ mode }: { mode: string }) => (
+            <div className={cn({ sm: mode })} />
+          );
+        `,
+      },
+    ],
+    invalid: [
+      {
+        code: `
+          import { cn } from "@/lib/utils";
+          export const A = ({ open }: { open: boolean }) => (
+            <div className={cn({ "delay-[90ms]": open })} />
+          );
+        `,
+        errors: [{ message: /animation timing/, line: 4, column: 35 }],
+      },
+    ],
+  });
+});
+
+test("template candidates carry exact file offsets", () => {
+  const seen = [];
+  const probe = {
+    meta: { type: "problem", schema: [] },
+    create(context) {
+      return visitStyleSinks(context, (candidates) => {
+        for (const candidate of candidates) seen.push([candidate.raw, candidate.start, candidate.end]);
+      });
+    },
+  };
+  const linter = new Linter();
+  const code = 'export const A = () => <div className={`flex delay-[90ms]`} />;';
+  linter.verify(code, {
+    plugins: { probe: { rules: { probe } } },
+    languageOptions: {
+      parser: tsParser,
+      parserOptions: {
+        ecmaVersion: "latest",
+        sourceType: "module",
+        ecmaFeatures: { jsx: true },
+      },
+    },
+    rules: { "probe/probe": "error" },
+  });
+  const index = code.indexOf("delay-[90ms]");
+  assert.deepEqual(seen.find(([raw]) => raw === "delay-[90ms]"), [
+    "delay-[90ms]",
+    index,
+    index + "delay-[90ms]".length,
+  ]);
+});
+
+test("a conditional argument yields the base alone and the base plus the branch", () => {
+  const groups = [];
+  const probe = {
+    meta: { type: "problem", schema: [] },
+    create(context) {
+      return visitStyleSinks(context, (candidates) => {
+        groups.push(candidates.map((candidate) => candidate.raw));
+      });
+    },
+  };
+  const linter = new Linter();
+  linter.verify(
+    `
+      import { cn } from "@/lib/utils";
+      export const A = ({ compact }: { compact: boolean }) => (
+        <div className={cn("duration-200", compact && "delay-100")} />
+      );
+    `,
+    {
+      plugins: { probe: { rules: { probe } } },
+      languageOptions: {
+        parser: tsParser,
+        parserOptions: {
+          ecmaVersion: "latest",
+          sourceType: "module",
+          ecmaFeatures: { jsx: true },
+        },
+      },
+      rules: { "probe/probe": "error" },
+    },
+  );
+  assert.deepEqual(groups.sort(), [
+    ["duration-200"],
+    ["duration-200", "delay-100"],
+  ]);
+});

@@ -307,6 +307,8 @@ const eslintConfig = defineConfig([
     ignores: tests,
     rules: {
       "dividimos/no-range-input-classes": "error",
+      "dividimos/no-arbitrary-border-width": "error",
+      "dividimos/no-arbitrary-timing": "error",
     },
   },
   {
