@@ -176,8 +176,7 @@ export function ConversationsListContent() {
       </div>
 
       <motion.div
-        className="min-h-[50dvh] space-y-3 px-4 pt-3"
-        style={{ touchAction: "pan-y" }}
+        className="min-h-[50dvh] touch-pan-y space-y-3 px-4 pt-3"
         onPanStart={(event) => {
           panStartedInRow.current = event.target instanceof Element && event.target.closest("[data-swipe-row]") !== null;
         }}

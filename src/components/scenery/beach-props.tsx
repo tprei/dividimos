@@ -15,12 +15,12 @@ export function Palm({ className }: { className: string }) {
   return (
     <div className={cn(className, styles.palm)}>
       <svg viewBox="0 0 300 240">
-        <path d={FRONDS[3]} style={{ fill: "var(--palm-dark)" }} />
-        <path d={FRONDS[0]} style={{ fill: "var(--palm-dark)" }} />
-        <path d={FRONDS[2]} style={{ fill: "var(--palm)" }} />
-        <path d={FRONDS[1]} style={{ fill: "var(--palm)" }} />
-        <path d={SPINES} style={{ fill: "none", stroke: "var(--palm-spine)", strokeWidth: 2.5 }} />
-        <g style={{ fill: "var(--coconut)" }}>
+        <path d={FRONDS[3]} fill="var(--palm-dark)" />
+        <path d={FRONDS[0]} fill="var(--palm-dark)" />
+        <path d={FRONDS[2]} fill="var(--palm)" />
+        <path d={FRONDS[1]} fill="var(--palm)" />
+        <path d={SPINES} fill="none" stroke="var(--palm-spine)" strokeWidth={2.5} />
+        <g fill="var(--coconut)">
           <circle cx="10" cy="8" r="11" />
           <circle cx="26" cy="2" r="10" />
           <circle cx="2" cy="22" r="9" />
@@ -36,17 +36,21 @@ export function Kite({ className, tether }: { className: string; tether: "short"
       <svg viewBox="0 0 80 160">
         <path
           d={tether === "short" ? "M40 38C14 80-24 128-80 214" : "M40 38C10 100-60 260-420 760"}
-          style={{ fill: "none", stroke: "var(--kite-line)", strokeWidth: 0.9 }}
+          fill="none"
+          stroke="var(--kite-line)"
+          strokeWidth={0.9}
         />
-        <path d="M40 2 6 38h34zM74 38 40 96V38z" style={{ fill: "var(--kite-a)" }} />
-        <path d="M40 2l34 36H40zM6 38l34 58V38z" style={{ fill: "var(--kite-b)" }} />
-        <circle cx="40" cy="38" r="7" style={{ fill: "var(--kite-c)" }} />
+        <path d="M40 2 6 38h34zM74 38 40 96V38z" fill="var(--kite-a)" />
+        <path d="M40 2l34 36H40zM6 38l34 58V38z" fill="var(--kite-b)" />
+        <circle cx="40" cy="38" r="7" fill="var(--kite-c)" />
         <path
           d="M40 2v94M6 38h68M40 96c8 10-8 18 0 28s-8 18 0 28"
-          style={{ fill: "none", stroke: "var(--kite-line)", strokeWidth: 1.1 }}
+          fill="none"
+          stroke="var(--kite-line)"
+          strokeWidth={1.1}
         />
-        <path d="M33 106l7 4-7 4zm14 0-7 4 7 4zM33 134l7 4-7 4zm14 0-7 4 7 4z" style={{ fill: "var(--kite-c)" }} />
-        <path d="M33 120l7 4-7 4zm14 0-7 4 7 4z" style={{ fill: "var(--kite-b)" }} />
+        <path d="M33 106l7 4-7 4zm14 0-7 4 7 4zM33 134l7 4-7 4zm14 0-7 4 7 4z" fill="var(--kite-c)" />
+        <path d="M33 120l7 4-7 4zm14 0-7 4 7 4z" fill="var(--kite-b)" />
       </svg>
     </div>
   );
@@ -61,13 +65,13 @@ export function Umbrella({ className }: { className: string }) {
             <path d="M8 62C14 30 46 8 85 8s71 22 77 54q-12.8 8-25.7 0q-12.8 8-25.7 0q-12.8 8-25.6 0q-12.8 8-25.7 0q-12.8 8-25.6 0q-12.8 8-25.7 0z" />
           </clipPath>
         </defs>
-        <ellipse cx="96" cy="166" rx="44" ry="5" style={{ fill: "var(--umbrella-shade)" }} />
-        <path d="M86 14l10 152" style={{ stroke: "var(--umbrella-pole)", strokeWidth: 4, strokeLinecap: "round" }} />
+        <ellipse cx="96" cy="166" rx="44" ry="5" fill="var(--umbrella-shade)" />
+        <path d="M86 14l10 152" stroke="var(--umbrella-pole)" strokeWidth={4} strokeLinecap="round" />
         <g clipPath="url(#sd-canopy)">
-          <rect x="0" y="0" width="170" height="80" style={{ fill: "var(--umbrella-b)" }} />
-          <path d="M85 8-18 80h35zM85 8 51 80h34zm0 0 34 72h34z" style={{ fill: "var(--umbrella-a)" }} />
+          <rect x="0" y="0" width="170" height="80" fill="var(--umbrella-b)" />
+          <path d="M85 8-18 80h35zM85 8 51 80h34zm0 0 34 72h34z" fill="var(--umbrella-a)" />
         </g>
-        <circle cx="85" cy="7" r="4" style={{ fill: "var(--umbrella-a)" }} />
+        <circle cx="85" cy="7" r="4" fill="var(--umbrella-a)" />
       </svg>
     </div>
   );

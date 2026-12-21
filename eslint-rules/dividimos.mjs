@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { extendTailwindMerge } from "tailwind-merge";
-import { resolveStaticBranches, visitStyleSinks } from "./style-candidates.mjs";
+import { analyzeProgram, resolveStaticBranches, unwrapTs, visitStyleSinks } from "./style-candidates.mjs";
 
 const mergeGroups = JSON.parse(
   readFileSync(new URL("../src/lib/merge-groups.json", import.meta.url), "utf8"),
@@ -558,6 +558,172 @@ function killerOf(dead, groups) {
   return null;
 }
 
+// A CSS constant: string/number literal, no-substitution template, unary
+// signed number, or a conditional whose leaves are constants. Same-file const
+// definitions are followed; imports, reassigned names and anything else stay
+// dynamic, so measured, motion-driven and state-derived values stay legal.
+function isStaticCssValue(node, analysis, seen = new Set()) {
+  const unwrapped = unwrapTs(node);
+  if (unwrapped.type === "Literal") {
+    return typeof unwrapped.value === "string" || typeof unwrapped.value === "number";
+  }
+  if (unwrapped.type === "TemplateLiteral") return unwrapped.expressions.length === 0;
+  if (
+    unwrapped.type === "UnaryExpression" &&
+    (unwrapped.operator === "-" || unwrapped.operator === "+") &&
+    unwrapped.argument.type === "Literal" &&
+    typeof unwrapped.argument.value === "number"
+  ) {
+    return true;
+  }
+  if (unwrapped.type === "ConditionalExpression") {
+    return (
+      isStaticCssValue(unwrapped.consequent, analysis, seen) &&
+      isStaticCssValue(unwrapped.alternate, analysis, seen)
+    );
+  }
+  if (unwrapped.type === "Identifier") {
+    const name = unwrapped.name;
+    if (name === "undefined") return false;
+    if (analysis.dynamicNames.has(name) || analysis.tainted.has(name) || !analysis.consts.has(name)) {
+      return false;
+    }
+    if (seen.has(name)) return false;
+    seen.add(name);
+    return isStaticCssValue(analysis.consts.get(name), analysis, seen);
+  }
+  return false;
+}
+
+// Object literals whose members certainly reach a style sink: the inline
+// object, same-file const objects, spread const objects, and the object sides
+// of conditionals. An `undefined`/`null` conditional leaf is an absent style,
+// not a hole.
+function styleObjectBranches(node, analysis, branches, seen = new Set()) {
+  const unwrapped = unwrapTs(node);
+  if (unwrapped.type === "ObjectExpression") {
+    branches.add(unwrapped);
+    for (const prop of unwrapped.properties) {
+      if (prop.type === "SpreadElement") styleObjectBranches(prop.argument, analysis, branches, seen);
+    }
+    return;
+  }
+  if (unwrapped.type === "ConditionalExpression") {
+    styleObjectBranches(unwrapped.consequent, analysis, branches, seen);
+    styleObjectBranches(unwrapped.alternate, analysis, branches, seen);
+    return;
+  }
+  if (unwrapped.type === "Identifier") {
+    const name = unwrapped.name;
+    if (name === "undefined") return;
+    if (analysis.dynamicNames.has(name) || analysis.tainted.has(name) || !analysis.consts.has(name)) return;
+    if (seen.has(name)) return;
+    seen.add(name);
+    styleObjectBranches(analysis.consts.get(name), analysis, branches, seen);
+    return;
+  }
+  if (unwrapped.type === "Literal" && unwrapped.value === null) return;
+}
+
+const noStaticInlineStyle = {
+  meta: { type: "problem", schema: [] },
+  create(context) {
+    const sourceCode = context.sourceCode ?? context.getSourceCode();
+    const analysis = analyzeProgram(sourceCode.ast);
+    return {
+      JSXAttribute(node) {
+        if (node.name.type !== "JSXIdentifier" || node.name.name !== "style") return;
+        const expression =
+          node.value?.type === "JSXExpressionContainer" ? node.value.expression : null;
+        if (!expression || expression.type === "JSXEmptyExpression") return;
+        const branches = new Set();
+        styleObjectBranches(expression, analysis, branches);
+        for (const object of branches) {
+          for (const prop of object.properties) {
+            if (prop.type !== "Property" || prop.kind !== "init") continue;
+            if (prop.computed) continue;
+            if (!isStaticCssValue(prop.value, analysis)) continue;
+            context.report({
+              node: prop,
+              message: `Move the static ${prop.key.name ?? JSON.stringify(prop.key.value)}: ${sourceCode.getText(prop.value)} out of the style object: use a Tailwind utility, the owning recipe in a stylesheet or CSS module, or an SVG presentation attribute; style stays for measured, motion-driven and state-derived values.`,
+            });
+          }
+        }
+      },
+    };
+  },
+};
+
+// A static CSSOM payload: string/number literal or no-substitution template.
+// Keys and values are checked syntactically — named constants (the runtime
+// custom-property contracts) and computed values stay dynamic.
+function isStaticCssomToken(node) {
+  if (node.type === "Literal") {
+    return typeof node.value === "string" || typeof node.value === "number";
+  }
+  if (node.type === "TemplateLiteral") return node.expressions.length === 0;
+  return false;
+}
+
+function isStaticCssomKey(node) {
+  return (
+    (node.type === "Literal" && typeof node.value === "string") ||
+    (node.type === "TemplateLiteral" && node.expressions.length === 0)
+  );
+}
+
+// Matches `X.style` — the CSSStyleDeclaration member of any receiver.
+function cssomStyleOwner(member) {
+  if (member.type !== "MemberExpression") return null;
+  if (member.computed) {
+    return member.property.type === "Literal" && member.property.value === "style"
+      ? member.object
+      : null;
+  }
+  return member.property.type === "Identifier" && member.property.name === "style"
+    ? member.object
+    : null;
+}
+
+const CSSOM_WRITE_MESSAGE =
+  "Static CSSOM style write: consumer-state styling belongs in classes, the owning recipe or data attributes; measured and computed values may write style dynamically.";
+
+const noStaticCssomStyle = {
+  meta: { type: "problem", schema: [] },
+  create(context) {
+    const sourceCode = context.sourceCode ?? context.getSourceCode();
+    return {
+      AssignmentExpression(node) {
+        const target = unwrapTs(node.left);
+        if (target.type !== "MemberExpression") return;
+        if (!cssomStyleOwner(target.object)) return;
+        if (target.computed ? !isStaticCssomKey(target.property) : target.property.type !== "Identifier") {
+          return;
+        }
+        if (!isStaticCssomToken(node.right)) return;
+        context.report({
+          node,
+          message: `Static value written to ${sourceCode.getText(target)}: ${CSSOM_WRITE_MESSAGE}`,
+        });
+      },
+      CallExpression(node) {
+        const callee = unwrapTs(node.callee);
+        if (callee.type !== "MemberExpression" || callee.computed) return;
+        if (callee.property.type !== "Identifier") return;
+        if (!cssomStyleOwner(callee.object)) return;
+        if (callee.property.name !== "setProperty") return;
+        const [key, value] = node.arguments;
+        if (!key || !value || key.type === "SpreadElement" || value.type === "SpreadElement") return;
+        if (!isStaticCssomKey(key) || !isStaticCssomToken(value)) return;
+        context.report({
+          node,
+          message: `${sourceCode.getText(callee)} with static arguments: ${CSSOM_WRITE_MESSAGE}`,
+        });
+      },
+    };
+  },
+};
+
 const noEslintDisable = {
   meta: { type: "problem", schema: [] },
   create(context) {
@@ -588,6 +754,8 @@ export const dividimos = {
     "no-manual-overlay": noManualOverlay,
     "no-manual-switch": noManualSwitch,
     "no-manual-tabs": noManualTabs,
+    "no-static-inline-style": noStaticInlineStyle,
+    "no-static-cssom-style": noStaticCssomStyle,
     "no-direct-auth-flows": restrict(
       [
         "MemberExpression[property.name=/^(signInWithPassword|signUp|signInWithOtp|resetPasswordForEmail|mfa)$/]",

@@ -14,6 +14,8 @@ import { avatarStyle } from "@/components/shared/user-avatar";
 import { displayNames, initialsOf } from "@/lib/people";
 import type { DebtEdge } from "@/types";
 import { formatBRL } from "@/lib/currency";
+import { cn } from "@/lib/utils";
+import styles from "./debt-graph.module.css";
 
 export interface DebtGraphNode {
   id: string;
@@ -180,11 +182,11 @@ function GraphEdge({
         ? "arrow-muted"
         : "arrow-primary";
   const targetOpacity = fading ? 0.4 : dimmed ? 0.15 : 1;
-  const labelColor = highlighted
-    ? "var(--color-success)"
+  const labelTone = highlighted
+    ? "text-success"
     : fading
-      ? "var(--color-muted-foreground)"
-      : "var(--color-primary)";
+      ? "text-muted-foreground"
+      : "text-primary";
   const transition: Transition =
     mode === "crossfade"
       ? { duration: CROSSFADE_SECONDS, ease: "easeInOut" }
@@ -235,11 +237,13 @@ function GraphEdge({
           width={56}
           height={20}
           transition={transition}
-          style={{ overflow: "visible" }}
+          className="overflow-visible"
         >
           <motion.div
-            className="flex items-center justify-center rounded-full px-1.5 py-0.5 text-xs font-semibold tabular-nums bg-card border border-border shadow-sm"
-            style={{ color: labelColor, whiteSpace: "nowrap" }}
+            className={cn(
+              "flex items-center justify-center rounded-full px-1.5 py-0.5 text-xs font-semibold tabular-nums bg-card border border-border shadow-sm whitespace-nowrap",
+              labelTone,
+            )}
             initial={mode === "crossfade" ? { opacity: 0, scale: 0.6 } : false}
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.4 }}
@@ -477,8 +481,7 @@ export function DebtGraph({
                 x={pos.x}
                 y={pos.y + NODE_RADIUS + 13}
                 textAnchor="middle"
-                className="fill-muted-foreground pointer-events-none"
-                style={{ fontSize: 12 }}
+                className={cn("fill-muted-foreground pointer-events-none", styles.graphLabel)}
               >
                 {label}
               </text>

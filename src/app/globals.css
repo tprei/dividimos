@@ -350,6 +350,10 @@
   z-index: var(--layer-guest-claim);
 }
 
+@utility avatar-circle {
+  border-radius: 50%;
+}
+
 @utility z-spotlight {
   z-index: var(--layer-spotlight);
 }
@@ -372,6 +376,12 @@
   }
   50% {
     transform: scaleY(1);
+  }
+}
+
+@layer components {
+  .voice-bar-breathing {
+    animation: voice-bar 1.1s ease-in-out infinite;
   }
 }
 
@@ -751,6 +761,17 @@
   .intro-fx {
     transform-box: fill-box;
     transform-origin: center;
+  }
+
+  .intro-transient {
+    visibility: hidden;
+  }
+  .intro-transient[data-visible] {
+    visibility: visible;
+  }
+
+  .intro-orbit-collapsed {
+    transform: scale(0);
   }
 
   .intro-scan-row {

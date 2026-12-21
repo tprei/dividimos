@@ -301,6 +301,8 @@ const eslintConfig = defineConfig([
       "dividimos/no-manual-overlay": "error",
       "dividimos/no-manual-switch": "error",
       "dividimos/no-manual-tabs": "error",
+      "dividimos/no-static-inline-style": "error",
+      "dividimos/no-static-cssom-style": "error",
       "dividimos/no-default-palette": "error",
       "dividimos/no-raw-color": "error",
     },

@@ -102,16 +102,15 @@ export function GroupHero({ groupId, name, avatar, meta, onBack, onEditPhoto }: 
       layoutId={hasPhoto ? morphId : undefined}
       transition={hasPhoto ? springs.reveal : undefined}
       variants={hasPhoto ? undefined : reduced ? bandReducedVariants : bandVariants}
-      style={{ transformOrigin: "50% 0%" }}
       className={cn(
-        "relative isolate w-full overflow-hidden bg-primary/10 md:rounded-3xl",
+        "relative isolate w-full overflow-hidden bg-primary/10 origin-top md:rounded-3xl",
         hasPhoto ? "aspect-square min-h-52 max-h-[62svh]" : "h-52 rounded-b-3xl",
       )}
     >
       <motion.div
         aria-hidden="true"
-        style={pullActive ? { scaleY: stretch, transformOrigin: "50% 0%" } : undefined}
-        className="absolute inset-0 -z-10"
+        style={pullActive ? { scaleY: stretch } : undefined}
+        className="absolute inset-0 -z-10 origin-top"
       >
         {hasPhoto ? (
           <>

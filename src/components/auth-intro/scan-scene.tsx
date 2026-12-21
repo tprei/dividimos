@@ -146,7 +146,7 @@ function countTo(run: ScanRun, cents: number, ms: number) {
 }
 
 function resetEffects(nodes: ScanNodes) {
-  nodes.chips.forEach((chip) => (chip.style.visibility = "hidden"));
+  nodes.chips.forEach((chip) => setFlag(chip, "visible", false));
   nodes.highlights.forEach((highlight) => setOpacity(highlight, 0));
   setOpacity(nodes.beam, 0);
   setOpacity(nodes.flash, 0);
@@ -191,7 +191,7 @@ async function flyRow(run: ScanRun, index: number) {
   const body = nodes.chipBodies[index];
   chip.setAttribute("transform", chipTransform(0, from, to));
   setOpacity(body, 1);
-  chip.style.visibility = "visible";
+  setFlag(chip, "visible", true);
   await clock.play(
     animate(0, 1, {
       duration: 0.6,
@@ -202,7 +202,7 @@ async function flyRow(run: ScanRun, index: number) {
       },
     }),
   );
-  chip.style.visibility = "hidden";
+  setFlag(chip, "visible", false);
   setFlag(nodes.rows[index], "on", true);
   setFlag(nodes.ghosts[index], "off", true);
   const landed = INTRO_ITEMS.slice(0, index + 1).reduce((sum, item) => sum + item.totalCents, 0);
@@ -342,7 +342,7 @@ export function ScanScene({ stage, onSettle, onBusy }: IntroSceneProps) {
         height="600"
         fill="var(--on-art-white)"
         pointerEvents="none"
-        style={{ opacity: 0 }}
+        className="opacity-0"
       />
     </svg>
   );
@@ -417,7 +417,7 @@ function Receipt() {
             height="15"
             rx="4"
             fill="var(--primary)"
-            style={{ opacity: 0 }}
+            className="opacity-0"
           />
         ))}
         <g fontSize="7" fontWeight="800" fill="var(--ink)">
@@ -467,7 +467,7 @@ function Receipt() {
             <rect key={x} x={x} y="287" width={width} height="7" />
           ))}
         </g>
-        <g data-part="beam" style={{ opacity: 0 }}>
+        <g data-part="beam" className="opacity-0">
           <ellipse data-part="beam-glow" cx="112" cy="150" rx="52" ry="6" fill="var(--primary)" opacity=".22" />
           <rect data-part="beam-line" x="60" y="148" width="104" height="4" rx="2" fill="var(--primary)" />
         </g>
@@ -487,7 +487,7 @@ function ItemsCard({ totalText, scanned }: { totalText: MotionValue<string>; sca
       <text x="202" y="106" fontSize="7.5" fontWeight="900" letterSpacing="1.4" fill="var(--obj-ink-soft)">
         ITENS DA CONTA
       </text>
-      <g data-part="check" style={{ opacity: scanned ? 1 : 0 }}>
+      <g data-part="check" className={scanned ? "opacity-100" : "opacity-0"}>
         <g data-part="check-mark" className="intro-fx">
           <circle cx="333" cy="103" r="8.5" fill="var(--success)" />
           <path
@@ -588,7 +588,7 @@ function FlyingChips() {
   return (
     <g pointerEvents="none">
       {INTRO_ITEMS.map((item) => (
-        <g key={item.id} data-part="chip" style={{ visibility: "hidden" }}>
+        <g key={item.id} data-part="chip" className="intro-transient">
           <g data-part="chip-body">
             <rect x="-52" y="-8" width="104" height="22" rx="11" fill="var(--obj-shadow)" />
             <rect x="-52" y="-11" width="104" height="22" rx="11" fill="var(--obj-card)" stroke="var(--primary)" strokeWidth="1.6" />

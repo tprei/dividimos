@@ -165,10 +165,7 @@ export function OnboardingTour({ userId }: { userId: string | undefined }) {
   const mask = showCelebration ? (
     <div className="absolute inset-0 bg-spotlight-scrim" />
   ) : (
-    <svg
-      className="absolute inset-0 h-full w-full"
-      style={{ pointerEvents: "none" }}
-    >
+    <svg className="absolute inset-0 h-full w-full pointer-events-none">
       <defs>
         <mask id="tour-spotlight-mask">
           <rect x="0" y="0" width="100%" height="100%" fill="white" />
@@ -192,7 +189,7 @@ export function OnboardingTour({ userId }: { userId: string | undefined }) {
         height="100%"
         fill="var(--spotlight-scrim)"
         mask="url(#tour-spotlight-mask)"
-        style={{ pointerEvents: "auto" }}
+        className="pointer-events-auto"
         onClick={handleNext}
       />
     </svg>

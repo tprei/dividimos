@@ -92,9 +92,15 @@ function Sun() {
   return (
     <div className={cn(parts.skyBody, styles.sun)}>
       <svg viewBox="-70 -70 140 140">
-        <circle r="31" style={{ fill: "var(--sun-edge)" }} />
-        <circle r="25" style={{ fill: "var(--sun-core)" }} />
-        <path d="M-15-12a19 19 0 0 1 14-8" style={{ fill: "none", stroke: "var(--sun-shine)", strokeWidth: 4, strokeLinecap: "round" }} />
+        <circle r="31" fill="var(--sun-edge)" />
+        <circle r="25" fill="var(--sun-core)" />
+        <path
+          d="M-15-12a19 19 0 0 1 14-8"
+          fill="none"
+          stroke="var(--sun-shine)"
+          strokeWidth={4}
+          strokeLinecap="round"
+        />
       </svg>
       <svg className={styles.rays} viewBox="-70 -70 140 140">
         <path d={RAYS_LONG} strokeWidth="5" />

@@ -36,7 +36,7 @@ import {
 import { centsText } from "@/lib/item-division";
 import { FoodIcon } from "./food-icon";
 import { avatarRingColor, SceneAvatar } from "./scene-avatar";
-import { scenePart, sceneParts } from "./scene-dom";
+import { scenePart, sceneParts, setFlag } from "./scene-dom";
 import { bump, createSceneRunner, EASE_OUT, popIn, press, wiggle, type SceneClock } from "./scene-motion";
 import type { IntroSceneProps, IntroSceneStage } from "./scene-stage";
 
@@ -154,14 +154,14 @@ function hopTransform(t: number, step: HopStep): string {
 }
 
 function hideHops(svg: SVGSVGElement) {
-  sceneParts<SVGGElement>(svg, "hop").forEach((hop) => (hop.style.visibility = "hidden"));
+  sceneParts<SVGGElement>(svg, "hop").forEach((hop) => setFlag(hop, "visible", false));
 }
 
 async function playHop(svg: SVGSVGElement, clock: SceneClock, step: HopStep, index: number) {
   const hop = sceneParts<SVGGElement>(svg, "hop")[index];
   clock.flourish(press(scenePart(svg, `tray-avatar-${step.person.id}`)));
   hop.setAttribute("transform", hopTransform(0, step));
-  hop.style.visibility = "visible";
+  setFlag(hop, "visible", true);
   await clock.play(
     animate(0, 1, {
       duration: 0.54,
@@ -169,7 +169,7 @@ async function playHop(svg: SVGSVGElement, clock: SceneClock, step: HopStep, ind
       onUpdate: (t) => hop.setAttribute("transform", hopTransform(t, step)),
     }),
   );
-  hop.style.visibility = "hidden";
+  setFlag(hop, "visible", false);
 }
 
 async function autoplay(svg: SVGSVGElement, clock: SceneClock, land: (step: HopStep, last: boolean) => void) {
@@ -336,7 +336,7 @@ export function SplitScene({ stage, onSettle, onBusy }: IntroSceneProps) {
 
       <g pointerEvents="none">
         {HOP_STEPS.map((step, index) => (
-          <g key={index} data-part="hop" style={{ visibility: "hidden" }}>
+          <g key={index} data-part="hop" className="intro-transient">
             <SceneAvatar person={step.person} cx={0} cy={0} r={17} />
           </g>
         ))}

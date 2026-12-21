@@ -104,7 +104,7 @@ function IsoporBottleSymbol() {
         fontSize="8.4"
         fontWeight="900"
         fill="var(--isopor-ink)"
-        style={{ fontFamily: "var(--font-sans)" }}
+        className="font-sans"
       >
         dividimos
       </text>

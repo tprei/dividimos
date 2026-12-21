@@ -14,7 +14,7 @@ import { REDUCED_MOTION_QUERY, useMediaQuery } from "@/hooks/use-media-query";
 import { formatBRL } from "@/lib/currency";
 import { INTRO_DEFAULT_SHARERS, INTRO_PEOPLE, splitIntroBill, type IntroPerson } from "@/lib/intro-demo-bill";
 import { SceneAvatar } from "./scene-avatar";
-import { scenePart, sceneParts } from "./scene-dom";
+import { scenePart, sceneParts, setFlag } from "./scene-dom";
 import { bump, createSceneRunner, EASE_OUT, EASE_SPRING, popIn, press, wiggle, type SceneClock } from "./scene-motion";
 import type { IntroSceneProps, IntroSceneStage } from "./scene-stage";
 
@@ -134,14 +134,14 @@ function riseIn(node: Element): AnimationPlaybackControls {
 }
 
 function hideConfetti(svg: SVGSVGElement) {
-  sceneParts<SVGGElement>(svg, "confetti").forEach((bit) => (bit.style.visibility = "hidden"));
+  sceneParts<SVGGElement>(svg, "confetti").forEach((bit) => setFlag(bit, "visible", false));
 }
 
 function burst(run: ChargeRun) {
   const bits = sceneParts<SVGGElement>(run.svg, "confetti").map((node) => {
     const angle = -Math.PI / 2 + (Math.random() - 0.5) * 2.3;
     const speed = 0.16 + Math.random() * 0.2;
-    node.style.visibility = "visible";
+    setFlag(node, "visible", true);
     return {
       node,
       vx: Math.cos(angle) * speed,
@@ -331,7 +331,7 @@ export function ChargeScene({ stage, onSettle, onBusy }: IntroSceneProps) {
 
       <g pointerEvents="none">
         {Array.from({ length: CONFETTI_COUNT }, (_, index) => (
-          <g key={index} data-part="confetti" style={{ visibility: "hidden" }}>
+          <g key={index} data-part="confetti" className="intro-transient">
             {index % 3 === 0 ? (
               <circle r={2.4 + ((index * 7) % 12) / 10} fill={CONFETTI_COLORS[index % CONFETTI_COLORS.length]} />
             ) : (
