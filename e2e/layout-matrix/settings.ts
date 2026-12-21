@@ -33,7 +33,14 @@ export function settingById(id: string): LayoutSetting {
 }
 
 export function scaleRootFont(scale: number): void {
-  document.addEventListener("DOMContentLoaded", () => {
+  const apply = (): boolean => {
+    if (!document.documentElement) return false;
     document.documentElement.style.fontSize = `${scale * 100}%`;
+    return true;
+  };
+  if (apply()) return;
+  const pending = new MutationObserver(() => {
+    if (apply()) pending.disconnect();
   });
+  pending.observe(document, { childList: true });
 }

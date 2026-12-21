@@ -13,6 +13,28 @@ const slugs = readdirSync("src", { encoding: "utf8", recursive: true })
   .filter((slug) => filteredSlug === undefined || slug === filteredSlug)
   .sort();
 
+async function settleLayout(page: Page): Promise<boolean> {
+  return page.evaluate(async () => {
+    await document.fonts.ready;
+    const boxes = () =>
+      Array.from(document.querySelectorAll("button, a, input, select, textarea, label, [role]"), (element) => {
+        const { x, y, width, height } = element.getBoundingClientRect();
+        return `${x},${y},${width},${height}`;
+      }).join("|");
+    let previous = boxes();
+    let stableFrames = 0;
+    for (let frame = 0; frame < 120 && stableFrames < 3; frame += 1) {
+      const nextFrame = Promise.withResolvers<number>();
+      requestAnimationFrame(nextFrame.resolve);
+      await nextFrame.promise;
+      const current = boxes();
+      stableFrames = current === previous ? stableFrames + 1 : 0;
+      previous = current;
+    }
+    return stableFrames >= 3;
+  });
+}
+
 function collectErrors(page: Page): string[] {
   const errors: string[] = [];
   page.on("console", (message) => {
@@ -39,6 +61,7 @@ for (const setting of SETTINGS.filter((candidate) => candidate.isMobile && candi
       const errors = collectErrors(page);
       await page.goto("/design/frame");
       await page.locator("a[data-example]").first().waitFor();
+      expect.soft(await settleLayout(page), "the index settles").toBe(true);
       expect.soft(await page.evaluate(scanLayoutInPage)).toEqual([]);
       expect.soft(errors).toEqual([]);
     });
@@ -58,9 +81,7 @@ for (const setting of SETTINGS.filter((candidate) => candidate.isMobile && candi
           await page.goto(`/design/frame?e=${encodeURIComponent(ref)}`);
           const example = page.locator(`[data-example-ready="${ref}"]`);
           await example.waitFor();
-          await page.evaluate(async () => {
-            await document.fonts.ready;
-          });
+          expect.soft(await settleLayout(page), `${ref} settles`).toBe(true);
           expect.soft(await page.evaluate(scanLayoutInPage), ref).toEqual([]);
           const { scrollWidth, clientWidth } = await example.evaluate((element) => ({
             scrollWidth: element.scrollWidth,
