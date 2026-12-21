@@ -1,0 +1,69 @@
+import type { ExampleSet } from "@/components/design/example";
+import { GroupAvatar } from "@/components/shared/group-avatar";
+import type { GroupAvatarEmoji } from "@/lib/e2ee/group-profile";
+
+const emojiGroups: { id: string; emoji: GroupAvatarEmoji; name: string }[] = [
+  { id: "g-casa", emoji: "🏠", name: "Casa" },
+  { id: "g-happy-hour", emoji: "🍻", name: "Happy hour" },
+  { id: "g-pizza", emoji: "🍕", name: "Pizza de sexta" },
+  { id: "g-praia", emoji: "🏖️", name: "Praia" },
+  { id: "g-viagem", emoji: "✈️", name: "Viagem Bahia" },
+  { id: "g-pelada", emoji: "⚽", name: "Pelada" },
+  { id: "g-aniversario", emoji: "🎉", name: "Aniversário da Ju" },
+  { id: "g-gatos", emoji: "🐱", name: "Clube dos gatos" },
+];
+
+const formatura = "Viagem de formatura da turma de Direito";
+
+export const groupAvatarExamples: ExampleSet = {
+  slug: "group-avatar",
+  name: "GroupAvatar",
+  group: "shared",
+  source: "src/components/shared/group-avatar.tsx",
+  useWhen: "Use GroupAvatar for every group in lists, rows and headers, never for a person; people get UserAvatar.",
+  examples: [
+    {
+      id: "sizes",
+      title: "Initials, three sizes",
+      render: () => (
+        <div className="flex flex-wrap items-center gap-3">
+          <GroupAvatar name="Viagem Bahia" groupId="g-viagem" size="sm" />
+          <GroupAvatar name="Churrasco do Léo" groupId="g-churrasco" size="md" />
+          <GroupAvatar name="Casa da Praia" groupId="g-casa-praia" size="lg" />
+        </div>
+      ),
+    },
+    {
+      id: "emoji-sizes",
+      title: "Emoji, three sizes",
+      render: () => (
+        <div className="flex flex-wrap items-center gap-3">
+          <GroupAvatar name="Happy hour" groupId="g-happy-hour" size="sm" avatar={{ kind: "emoji", emoji: "🍻" }} />
+          <GroupAvatar name="Happy hour" groupId="g-happy-hour" size="md" avatar={{ kind: "emoji", emoji: "🍻" }} />
+          <GroupAvatar name="Happy hour" groupId="g-happy-hour" size="lg" avatar={{ kind: "emoji", emoji: "🍻" }} />
+        </div>
+      ),
+    },
+    {
+      id: "emoji",
+      title: "All emoji options",
+      render: () => (
+        <div className="flex flex-wrap items-center gap-3">
+          {emojiGroups.map((group) => (
+            <GroupAvatar key={group.id} name={group.name} groupId={group.id} avatar={{ kind: "emoji", emoji: group.emoji }} />
+          ))}
+        </div>
+      ),
+    },
+    {
+      id: "long-name",
+      title: "Long name initials",
+      render: () => (
+        <div className="flex flex-wrap items-center gap-3">
+          <GroupAvatar name={formatura} groupId="g-formatura" size="md" />
+          <GroupAvatar name={formatura} groupId="g-formatura" size="lg" />
+        </div>
+      ),
+    },
+  ],
+};

@@ -18,7 +18,17 @@ import { selectFieldExamples } from "@/components/ui/select-field.examples";
 import { selectionMarkExamples } from "@/components/ui/selection-mark.examples";
 import { separatorExamples } from "@/components/ui/separator.examples";
 import { switchExamples } from "@/components/ui/switch.examples";
+import { animatedCheckmarkExamples } from "@/components/shared/animated-checkmark.examples";
+import { avatarStackExamples } from "@/components/shared/avatar-stack.examples";
+import { groupAvatarExamples } from "@/components/shared/group-avatar.examples";
+import { guestAvatarExamples } from "@/components/shared/guest-avatar.examples";
+import { itemIconExamples } from "@/components/shared/item-icon.examples";
+import { logoExamples } from "@/components/shared/logo.examples";
 import { moneyExamples } from "@/components/shared/money.examples";
+import { personLabelExamples } from "@/components/shared/person-label.examples";
+import { qrCanvasExamples } from "@/components/shared/qr-canvas.examples";
+import { unreadBadgeExamples } from "@/components/shared/unread-badge.examples";
+import { userAvatarExamples } from "@/components/shared/user-avatar.examples";
 
 export const CATALOG: readonly ExampleSet[] = [
   buttonExamples,
@@ -40,7 +50,17 @@ export const CATALOG: readonly ExampleSet[] = [
   selectionMarkExamples,
   separatorExamples,
   switchExamples,
+  animatedCheckmarkExamples,
+  avatarStackExamples,
+  groupAvatarExamples,
+  guestAvatarExamples,
+  itemIconExamples,
+  logoExamples,
   moneyExamples,
+  personLabelExamples,
+  qrCanvasExamples,
+  unreadBadgeExamples,
+  userAvatarExamples,
 ];
 
 export interface FoundExample {
