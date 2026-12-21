@@ -284,7 +284,7 @@ export function AuthPanel({ className }: AuthPanelProps) {
       )}
 
       {mode === "scan" && (
-        <div className="intro-fade-up [animation-duration:300ms]">
+        <div className="intro-fade-up intro-auth-fade">
           <Button
             ref={backRef}
             variant="link"

@@ -1,3 +1,5 @@
+import { visitStyleSinks } from "./style-candidates.mjs";
+
 const restrict = (selectors, message) => ({
   meta: { type: "problem", schema: [] },
   create(context) {
@@ -9,6 +11,45 @@ const restrict = (selectors, message) => ({
     );
   },
 });
+
+const styleCandidateRule = (matches, messageFor) => ({
+  meta: { type: "problem", schema: [] },
+  create(context) {
+    return visitStyleSinks(context, (candidates) => {
+      for (const candidate of candidates) {
+        if (!matches(candidate)) continue;
+        context.report({
+          node: candidate.node,
+          loc: candidate.loc,
+          message: messageFor(candidate),
+        });
+      }
+    });
+  },
+});
+
+const ARBITRARY_TIMING_UTILITY = /^(?:delay|duration|ease)-(?:\[|\()/;
+const ARBITRARY_TIMING_PROPERTY =
+  /^\[(?:animation|transition)-(?:delay|duration|timing-function):/;
+
+const noArbitraryTiming = styleCandidateRule(
+  (candidate) =>
+    ARBITRARY_TIMING_UTILITY.test(candidate.utility) ||
+    ARBITRARY_TIMING_PROPERTY.test(candidate.utility),
+  (candidate) =>
+    `Move animation timing out of the class list (${candidate.raw}): use the built-in duration/delay utilities, or a named animation class in src/app/globals.css that owns the timing.`,
+);
+
+const ARBITRARY_BORDER_WIDTH_UTILITY = /^(?:border(?:-[trblxyse])?|divide-[xy])-\[(?:length:)?-?\d/;
+const ARBITRARY_BORDER_WIDTH_PROPERTY = /^\[border-[a-z-]*width:/;
+
+const noArbitraryBorderWidth = styleCandidateRule(
+  (candidate) =>
+    ARBITRARY_BORDER_WIDTH_UTILITY.test(candidate.utility) ||
+    ARBITRARY_BORDER_WIDTH_PROPERTY.test(candidate.utility),
+  (candidate) =>
+    `Use the border width scale instead of ${candidate.raw}: border, border-0, border-2 and friends, whose tokens live in src/app/globals.css.`,
+);
 
 const noEslintDisable = {
   meta: { type: "problem", schema: [] },
@@ -32,6 +73,8 @@ const noEslintDisable = {
 export const dividimos = {
   rules: {
     "no-eslint-disable": noEslintDisable,
+    "no-arbitrary-timing": noArbitraryTiming,
+    "no-arbitrary-border-width": noArbitraryBorderWidth,
     "no-direct-auth-flows": restrict(
       [
         "MemberExpression[property.name=/^(signInWithPassword|signUp|signInWithOtp|resetPasswordForEmail|mfa)$/]",
