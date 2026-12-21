@@ -208,6 +208,7 @@ function view(
           quantityMilliunits: 1_000,
           unitPriceCents: 100,
           totalPriceCents: 100,
+          splitMode: "per_unit",
         },
       ],
       participants: [],

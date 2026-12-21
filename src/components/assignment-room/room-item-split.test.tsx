@@ -2,14 +2,14 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { RoomItemSplit, type RoomItemSplitProps } from "./room-item-split";
-import type { AssignmentRoomClaim } from "@/types/assignment-room";
+import type { AssignmentRoomClaim, AssignmentRoomItem } from "@/types/assignment-room";
 
 const participants = ["Ana", "Bia", "Caio", "Duda", "Eva", "Fábio", "Gui"].map((displayName, ordinal) => ({
-  id: `person-${ordinal}`, ordinal, displayName, avatarUrl: null, isGuest: true, removed: false, erased: false,
+  id: `person-${ordinal}`, ordinal, displayName, avatarUrl: null, isGuest: true, removed: false, erased: false, done: false,
 }));
-const item = {
+const item: AssignmentRoomItem = {
   id: "item", ordinal: 0, revision: 4, description: "Petisco", quantityMilliunits: 1_000,
-  unitPriceCents: 700, totalPriceCents: 700,
+  unitPriceCents: 700, totalPriceCents: 700, splitMode: "per_unit",
 };
 function claim(index: number, ticks: number): AssignmentRoomClaim {
   return { itemId: item.id, participantId: participants[index].id, ticks };

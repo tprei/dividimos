@@ -46,6 +46,8 @@ export type AssignmentGroupTarget =
   | { kind: "existing"; groupId: string }
   | { kind: "new"; name: string };
 
+export type AssignmentItemSplitMode = "per_unit" | "shared";
+
 /** One receipt line. Room-only fields extend the persisted payload shape. */
 export interface AssignmentRoomItem extends ExpenseItemPayload {
   id: string;
@@ -53,6 +55,7 @@ export interface AssignmentRoomItem extends ExpenseItemPayload {
   ordinal: number;
   /** Bumped on every claim-driven change for optimistic concurrency. */
   revision: number;
+  splitMode: AssignmentItemSplitMode;
 }
 
 export interface AssignmentRoomParticipant {
@@ -64,6 +67,7 @@ export interface AssignmentRoomParticipant {
   isGuest: boolean;
   removed: boolean;
   erased: boolean;
+  done: boolean;
 }
 
 /** One participant's consumption of one item, in raw room ticks. */

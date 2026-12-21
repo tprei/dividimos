@@ -18,6 +18,7 @@ const singleItem: AssignmentRoomItem = {
   quantityMilliunits: 1_000,
   unitPriceCents: 690,
   totalPriceCents: 690,
+  splitMode: "per_unit",
 };
 
 /** More than six units, so the sheet offers the stepper instead of buttons. */
@@ -37,6 +38,7 @@ const me: AssignmentRoomParticipant = {
   isGuest: false,
   removed: false,
   erased: false,
+  done: false,
 };
 const other: AssignmentRoomParticipant = {
   id: "person-b",
@@ -46,15 +48,16 @@ const other: AssignmentRoomParticipant = {
   isGuest: true,
   removed: false,
   erased: false,
+  done: false,
 };
 
 /** Five active people, so the claim sheet unlocks the fifth chip. */
 const fiveActive: AssignmentRoomParticipant[] = [
   { ...me, isGuest: true },
   other,
-  { id: "person-c", ordinal: 2, displayName: "Caio", avatarUrl: null, isGuest: true, removed: false, erased: false },
-  { id: "person-d", ordinal: 3, displayName: "Duda", avatarUrl: null, isGuest: true, removed: false, erased: false },
-  { id: "person-e", ordinal: 4, displayName: "Eva", avatarUrl: null, isGuest: true, removed: false, erased: false },
+  { id: "person-c", ordinal: 2, displayName: "Caio", avatarUrl: null, isGuest: true, removed: false, erased: false, done: false },
+  { id: "person-d", ordinal: 3, displayName: "Duda", avatarUrl: null, isGuest: true, removed: false, erased: false, done: false },
+  { id: "person-e", ordinal: 4, displayName: "Eva", avatarUrl: null, isGuest: true, removed: false, erased: false, done: false },
 ];
 
 interface HarnessOptions {

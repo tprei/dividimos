@@ -9,9 +9,9 @@ import type {
 } from "@/types/assignment-room";
 
 const participants: AssignmentRoomParticipant[] = [
-  { id: "a", ordinal: 0, displayName: "Ana", avatarUrl: null, isGuest: false, removed: false, erased: false },
-  { id: "b", ordinal: 1, displayName: "Bia", avatarUrl: null, isGuest: true, removed: false, erased: false },
-  { id: "c", ordinal: 2, displayName: "Caio", avatarUrl: null, isGuest: true, removed: false, erased: false },
+  { id: "a", ordinal: 0, displayName: "Ana", avatarUrl: null, isGuest: false, removed: false, erased: false, done: false },
+  { id: "b", ordinal: 1, displayName: "Bia", avatarUrl: null, isGuest: true, removed: false, erased: false, done: false },
+  { id: "c", ordinal: 2, displayName: "Caio", avatarUrl: null, isGuest: true, removed: false, erased: false, done: false },
 ];
 const items: AssignmentRoomItem[] = [
   {
@@ -22,6 +22,7 @@ const items: AssignmentRoomItem[] = [
     quantityMilliunits: 1_000,
     unitPriceCents: 100,
     totalPriceCents: 100,
+    splitMode: "per_unit",
   },
 ];
 

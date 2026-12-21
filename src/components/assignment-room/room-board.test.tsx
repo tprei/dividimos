@@ -35,6 +35,7 @@ function participantView(
           quantityMilliunits: 1_000,
           unitPriceCents: 1_000,
           totalPriceCents: 1_000,
+          splitMode: "per_unit",
         },
         {
           id: "fries",
@@ -44,11 +45,12 @@ function participantView(
           quantityMilliunits: 3_000,
           unitPriceCents: 3_000,
           totalPriceCents: 3_000,
+          splitMode: "per_unit",
         },
       ],
       participants: [
-        { id: "person-a", ordinal: 0, displayName: "Bia", avatarUrl: null, isGuest: true, removed: false, erased: false },
-        { id: "person-b", ordinal: 1, displayName: "Caio", avatarUrl: null, isGuest: true, removed: false, erased: false },
+        { id: "person-a", ordinal: 0, displayName: "Bia", avatarUrl: null, isGuest: true, removed: false, erased: false, done: false },
+        { id: "person-b", ordinal: 1, displayName: "Caio", avatarUrl: null, isGuest: true, removed: false, erased: false, done: false },
       ],
       claims,
       topic: null,
@@ -132,11 +134,11 @@ describe("RoomBoard", () => {
         serviceFeeBasisPoints: 0,
         totalCents: 2_001,
         items: [
-          { id: "beer", ordinal: 0, revision: 2, description: "Cerveja", quantityMilliunits: 1_000, unitPriceCents: 2_000, totalPriceCents: 2_000 },
+          { id: "beer", ordinal: 0, revision: 2, description: "Cerveja", quantityMilliunits: 1_000, unitPriceCents: 2_000, totalPriceCents: 2_000, splitMode: "per_unit" },
         ],
         participants: [
-          { id: "person-a", ordinal: 0, displayName: "Bia", avatarUrl: null, isGuest: true, removed: false, erased: false },
-          { id: "person-b", ordinal: 1, displayName: "Caio", avatarUrl: null, isGuest: false, removed: false, erased: false },
+          { id: "person-a", ordinal: 0, displayName: "Bia", avatarUrl: null, isGuest: true, removed: false, erased: false, done: false },
+          { id: "person-b", ordinal: 1, displayName: "Caio", avatarUrl: null, isGuest: false, removed: false, erased: false, done: false },
         ],
       },
     };
