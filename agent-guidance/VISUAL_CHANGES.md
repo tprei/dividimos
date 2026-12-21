@@ -13,6 +13,16 @@ A visual change is done when the browser proves it, not when the build passes. E
 
 A passing build and clean lint say nothing about any of this. Pixel and overflow bugs only appear in the rendered page.
 
+## Component changes
+
+A change confined to one reusable component is proven in the catalog, with no login and no route sweep:
+
+```txt
+DESIGN_EXAMPLE=<slug> npm run test:design
+```
+
+It renders that component's examples at 320, 390, 390 dark and 390 with 150% text, runs the layout rules, and writes `design-shots/<slug>/<example>-<setting>.png`. Attach those PNGs, and open `/design?c=<slug>` to try the component by hand. When the change also moves things on a screen, do the route sweep below as well.
+
 ## Serve the surface
 
 Start servers as named hub processes, never as background shell commands. Ready conditions are required; process creation is not readiness.
