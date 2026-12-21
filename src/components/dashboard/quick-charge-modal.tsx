@@ -37,7 +37,7 @@ import { useClientOnly } from "@/hooks/use-client-only";
 import { cn } from "@/lib/utils";
 
 // Drawn at 3x the 148px tile so the code stays crisp on dense phone screens.
-const CHARGE_QR_OPTIONS = { width: 444, margin: 2, color: { dark: "#1a1d2e", light: "#ffffff" } };
+const CHARGE_QR_OPTIONS = { width: 444, margin: 2 };
 
 // The QR phase is taller than the amount form. Letting Base UI flip would move
 // the surface to the other side of the button the moment the code appears, so

@@ -2,6 +2,57 @@
   display: block;
   width: 100%;
   height: auto;
+  --beer-surface-edge: oklch(0.62 0.12 70 / .6);
+  --beer-neck-fill: oklch(0.30 0.08 50);
+  --beer-label-fill: oklch(0.52 0.19 27);
+  --beer-label-stripe-edge: oklch(0.82 0.12 85);
+  --beer-label-edge: oklch(0.78 0.12 85);
+  --beer-label-ring-edge: oklch(0.86 0.1 88);
+  --beer-label-paper-fill: oklch(0.95 0.03 88);
+  --beer-label-paper-fill-shade: oklch(0.95 0.03 88 / .85);
+  --beer-bottom-edge: oklch(0.15 0.04 40 / .5);
+  --beer-glass-edge-highlight: oklch(1 0 0 / .38);
+  --beer-glass-edge-highlight-shade: oklch(1 0 0 / .3);
+  --beer-crown-edge: oklch(0.48 0.09 70);
+  --beer-crown-edge-highlight: oklch(1 0 0 / .55);
+  --isopor-top-fill: oklch(0.93 0.004 90);
+  --isopor-top-fill-shade: oklch(0.55 0.01 80);
+  --isopor-band-edge: oklch(0.72 0.17 58);
+  --isopor-sticker-fill: oklch(0.74 0.16 68);
+  --isopor-ink: oklch(0.52 0.13 58);
+}
+
+/* Scene roots: .art carries the defs' gradient stops and bead pattern (paint
+   servers resolve where they are defined), .fill and .coaster carry the
+   symbol paints that inherit through <use>. */
+.art {
+  --amber-glass-stop-1: oklch(0.22 0.06 45);
+  --amber-glass-stop-2: oklch(0.36 0.10 55);
+  --amber-glass-stop-3: oklch(0.46 0.12 60);
+  --amber-glass-stop-4: oklch(0.33 0.09 52);
+  --amber-glass-stop-5: oklch(0.18 0.05 42);
+  --amber-empty-stop-1: oklch(0.34 0.09 55);
+  --amber-empty-stop-2: oklch(0.62 0.13 68);
+  --amber-empty-stop-3: oklch(0.30 0.08 50);
+  --cyl-shade-stop-1: oklch(0 0 0 / .32);
+  --cyl-shade-stop-2: oklch(1 0 0 / .18);
+  --cyl-shade-stop-3: oklch(1 0 0 / 0);
+  --cyl-shade-stop-4: oklch(0 0 0 / .38);
+  --crown-stop-1: oklch(0.55 0.10 75);
+  --crown-stop-2: oklch(0.90 0.10 90);
+  --crown-stop-3: oklch(0.50 0.09 70);
+  --eps-stop-1: oklch(0.84 0.006 90);
+  --eps-stop-2: oklch(0.985 0.004 90);
+  --eps-stop-3: oklch(0.95 0.005 90);
+  --eps-stop-4: oklch(0.80 0.007 90);
+  --eps-beads-edge: oklch(0.70 0.006 90 / .35);
+  --eps-beads-edge-shade: oklch(0.70 0.006 90 / .3);
+}
+
+.coaster {
+  --coaster-fill: oklch(0.80 0.055 75);
+  --coaster-rim-edge: oklch(0.66 0.06 70 / .8);
+  --coaster-rim-edge-shade: oklch(0.66 0.06 70 / .7);
 }
 
 .glass {
@@ -9,6 +60,15 @@
   display: block;
   width: 100%;
   aspect-ratio: 70 / 100;
+  --beer-fill-stop-1: oklch(0.82 0.15 82);
+  --beer-fill-stop-2: oklch(0.68 0.16 66);
+  --copo-glass-fill: oklch(0.97 0.01 90 / .35);
+  --copo-foam-fill: oklch(0.98 0.02 95);
+  --beer-foam-dot: oklch(0.9 0.03 90);
+  --copo-trail-edge: oklch(1 0 0 / .45);
+  --copo-rim-edge: oklch(1 0 0 / .5);
+  --copo-outline-edge: oklch(1 0 0 / .8);
+  --copo-shine-edge: oklch(1 0 0 / .55);
 }
 
 .layer {
@@ -44,6 +104,7 @@
   display: block;
   rotate: var(--cap-rotate, 0deg);
   filter: drop-shadow(0 2px 2px oklch(0.3 0.08 60 / 0.35));
+  --cap-edge-highlight: oklch(1 0 0 / .45);
 }
 
 .amber {

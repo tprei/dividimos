@@ -586,6 +586,97 @@ test("no-manual-tabs flags tab roles and foreign Tabs imports", () => {
   });
 });
 
+test("no-raw-color flags paint attributes, style properties and class payloads", () => {
+  ruleTester.run("no-raw-color", dividimos.rules["no-raw-color"], {
+    valid: [
+      { code: 'export const A = () => <svg><rect fill="currentColor" stroke="none" /></svg>;' },
+      { code: 'export const A = () => <svg><rect fill="url(#gradient)" stroke="url(#hatch)" /></svg>;' },
+      {
+        code: 'export const A = () => <svg><mask id="m"><rect fill="white" /><circle fill="black" r="2" /></mask></svg>;',
+      },
+      {
+        code: 'import { PAINT } from "./palette";\nexport const A = () => <svg><rect fill={PAINT} /></svg>;',
+      },
+      {
+        code: 'export const A = () => <div style={{ backgroundColor: "var(--surface)", borderColor: "var(--line)" }} />;',
+      },
+      {
+        code: 'export const A = () => <div className="whitespace-nowrap bg-paper text-[13.5px]" />;',
+      },
+      { code: 'export const A = () => <svg><path d="M0 0h4v4H0z" width="4" height="4" /></svg>;' },
+    ],
+    invalid: [
+      {
+        code: 'export const A = () => <svg><rect fill="#EA4335" /></svg>;',
+        errors: [{ message: /Raw color #EA4335 in the fill attribute/ }],
+      },
+      {
+        code: 'export const A = () => <svg><rect stroke="rgba(0,0,0,.5)" /></svg>;',
+        errors: [{ message: /Raw color rgba\(0,0,0,\.5\) in the stroke attribute/ }],
+      },
+      {
+        code: 'export const A = () => <div className="bg-[#fff]" />;',
+        errors: [{ message: /Raw color #fff in bg-\[#fff\]/ }],
+      },
+      {
+        code: 'export const A = () => <svg><linearGradient id="g"><stop stopColor="#fff" /></linearGradient></svg>;',
+        errors: [{ message: /Raw color #fff in the stopColor attribute/ }],
+      },
+      {
+        code: 'export const A = () => <svg><rect fill="white" /></svg>;',
+        errors: [{ message: /Raw color white in the fill attribute/ }],
+      },
+      {
+        code: 'export const A = () => <div style={{ background: "linear-gradient(to right, #fff, transparent)" }} />;',
+        errors: [{ message: /Raw color #fff in the background style property/ }],
+      },
+      {
+        code: 'export const A = () => <svg><rect fill="var(--x, #fff)" /></svg>;',
+        errors: [{ message: /Raw color #fff in the fill attribute/ }],
+      },
+      {
+        code: 'const INK = "#082b15";\nexport const A = () => <svg><rect fill={INK} /></svg>;',
+        errors: [{ message: /Raw color #082b15 in the fill attribute/ }],
+      },
+      {
+        code: 'export const A = ({ ink }: { ink: boolean }) => <svg><rect fill={ink ? "#000" : "none"} /></svg>;',
+        errors: [{ message: /Raw color #000 in the fill attribute/ }],
+      },
+    ],
+  });
+});
+
+test("no-default-palette flags stock palette utilities and passes named tokens", () => {
+  ruleTester.run("no-default-palette", dividimos.rules["no-default-palette"], {
+    valid: [
+      { code: 'export const A = () => <div className="whitespace-nowrap grayscale" />;' },
+      { code: 'export const A = () => <div className="bg-paper text-primary-foreground" />;' },
+      { code: 'export const A = () => <div className="bg-transparent text-current border-inherit" />;' },
+      { code: 'export const A = () => <div className="ring-offset-2 decoration-4 shadow-lg text-[13.5px]" />;' },
+      { code: 'export const A = () => <div className="bg-google-surface text-contact-warning" />;' },
+    ],
+    invalid: [
+      {
+        code: 'export const A = () => <div className="text-amber-600" />;',
+        errors: [{ message: /Stock palette color text-amber-600/ }],
+      },
+      { code: 'export const A = () => <div className="bg-white" />;', errors: [{ message: /bg-white/ }] },
+      {
+        code: 'export const A = () => <div className="bg-black/40" />;',
+        errors: [{ message: /Stock palette color bg-black\/40/ }],
+      },
+      {
+        code: 'export const A = () => <div className="dark:text-amber-400" />;',
+        errors: [{ message: /Stock palette color dark:text-amber-400/ }],
+      },
+      {
+        code: 'export const A = () => <div className="from-blue-900/50" />;',
+        errors: [{ message: /Stock palette color from-blue-900\/50/ }],
+      },
+    ],
+  });
+});
+
 test("a conditional argument yields the base alone and the base plus the branch", () => {
   const groups = [];
   const probe = {

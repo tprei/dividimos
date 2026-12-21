@@ -17,9 +17,9 @@ function FlagArt() {
       <svg className={styles.flag} viewBox="0 0 20 14">
         <defs>
           <radialGradient id="landing-globe" cx="38%" cy="32%" r="78%">
-            <stop offset="0" style={{ stopColor: "color-mix(in oklab, var(--br-blue) 72%, white)" }} />
-            <stop offset=".62" style={{ stopColor: "var(--br-blue)" }} />
-            <stop offset="1" style={{ stopColor: "color-mix(in oklab, var(--br-blue) 80%, black)" }} />
+            <stop offset="0" style={{ stopColor: "var(--flag-globe-highlight)" }} />
+            <stop offset=".62" style={{ stopColor: "var(--flag-globe-core)" }} />
+            <stop offset="1" style={{ stopColor: "var(--flag-globe-shade)" }} />
           </radialGradient>
           <clipPath id="landing-globe-clip">
             <circle cx="10" cy="7" r="3.5" />
@@ -38,7 +38,7 @@ function FlagArt() {
           cy="14"
           r="8.25"
           fill="none"
-          stroke="oklch(0.98 0.01 95)"
+          stroke="var(--flag-globe-seam)"
           strokeWidth=".5"
           clipPath="url(#landing-globe-clip)"
         />

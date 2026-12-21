@@ -44,7 +44,7 @@ import { Money } from "@/components/shared/money";
 import { UserAvatar } from "@/components/shared/user-avatar";
 import { popIn } from "@/lib/animations";
 
-const PIX_QR_OPTIONS = { width: 240, margin: 2, color: { dark: "#1a1d2e", light: "#ffffff" } };
+const PIX_QR_OPTIONS = { width: 240, margin: 2 };
 
 type TimerId = number | NodeJS.Timeout;
 

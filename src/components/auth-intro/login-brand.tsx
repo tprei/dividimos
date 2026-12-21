@@ -102,7 +102,7 @@ function ChoppArt() {
   return (
     <g transform="translate(-10 -14)">
       <path d="M1,6 L19,6 L17,27 Q16.6,30 13.6,30 H6.4 Q3.4,30 3,27 Z" fill="var(--food-gold)" />
-      <path d="M5,10 L6,25" stroke="#fff" strokeOpacity=".5" strokeWidth="2" strokeLinecap="round" />
+      <path d="M5,10 L6,25" stroke="var(--on-art-white)" strokeOpacity=".5" strokeWidth="2" strokeLinecap="round" />
       <path d="M-1,8 C-2,1 5,-2 8,1 C10,-3 16,-3 17,1 C21,0 23,5 21,8 Z" fill="var(--food-foam)" />
     </g>
   );
@@ -344,13 +344,13 @@ export function LoginBrand({ stage }: LoginBrandProps) {
             <span ref={markRef} className="absolute top-[16.6667%] left-[16.6667%] size-[66.6667%]">
               <svg viewBox="-24 -24 48 48" className="absolute inset-0 size-full">
                 <rect x="-24" y="-24" width="48" height="48" rx="13.5" fill="var(--primary)" />
-                <rect x="-3.5" y="-11.4" width="7" height="22.8" rx="3.5" fill="#fff" />
+                <rect x="-3.5" y="-11.4" width="7" height="22.8" rx="3.5" fill="var(--on-art-white)" />
               </svg>
               <svg viewBox="-24 -24 48 48" className="intro-mark-dot-left absolute inset-0 size-full">
-                <circle cx="-12" cy="0" r="4.2" fill="#fff" />
+                <circle cx="-12" cy="0" r="4.2" fill="var(--on-art-white)" />
               </svg>
               <svg viewBox="-24 -24 48 48" className="intro-mark-dot-right absolute inset-0 size-full">
-                <circle cx="12" cy="0" r="4.2" fill="#fff" />
+                <circle cx="12" cy="0" r="4.2" fill="var(--on-art-white)" />
               </svg>
             </span>
           </div>

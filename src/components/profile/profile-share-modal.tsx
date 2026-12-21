@@ -43,7 +43,6 @@ export function ProfileShareModal({
     void qrToCanvas(canvas, profileUrl, {
       width: 200,
       margin: 2,
-      color: { dark: "#1a1d2e", light: "#ffffff" },
     }).then(() => setQrFailed(false), () => setQrFailed(true));
   }, [profileUrl]);
 

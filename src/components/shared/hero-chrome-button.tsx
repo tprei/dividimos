@@ -25,7 +25,7 @@ export function HeroChromeButton({
         "absolute top-3 z-10 size-11 rounded-full backdrop-blur-sm",
         align === "left" ? "left-3" : "right-3",
         onPhoto
-          ? "bg-black/65 text-white hover:bg-black/80 hover:text-white dark:hover:bg-black/80"
+          ? "bg-photo-control text-photo-ink hover:bg-photo-control-hover hover:text-photo-ink dark:hover:bg-photo-control-hover"
           : "border border-border bg-card/80 text-foreground hover:bg-card",
       )}
     >

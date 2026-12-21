@@ -12,6 +12,7 @@ import {
 import { useCallback, useEffect, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { InviteContactsList, type InviteContact } from "@/components/group/group-invite-contacts";
+import { WHATSAPP_BUTTON_CLASS } from "@/components/group/whatsapp-button-styles";
 import { useClientOnly } from "@/hooks/use-client-only";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
@@ -117,7 +118,6 @@ export function GroupInviteModal({
     void qrToCanvas(canvasRef.current, joinUrl, {
       width: 160,
       margin: 2,
-      color: { dark: "#1a1d2e", light: "#ffffff" },
     }).catch(() => toast.error("Não deu pra gerar o QR code"));
   }, [open, joinUrl]);
 
@@ -337,7 +337,7 @@ export function GroupInviteModal({
             )}
 
             <Button
-              className="col-span-2 w-full gap-2 bg-[#25D366] text-[#082b15] hover:bg-[#1da851]"
+              className={`col-span-2 w-full gap-2 ${WHATSAPP_BUTTON_CLASS}`}
               onClick={handleWhatsAppDirect}
               disabled={!joinUrl}
             >

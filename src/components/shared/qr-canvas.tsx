@@ -18,15 +18,12 @@ export interface QrCanvasProps {
  */
 export function QrCanvas({ value, label, options, className }: QrCanvasProps) {
   const [failedValue, setFailedValue] = useState<string | null>(null);
-  const { width, margin, color } = options;
-  const dark = color?.dark;
-  const light = color?.light;
+  const { width, margin } = options;
 
   const paint = useCallback(
     (node: HTMLCanvasElement | null) => {
       if (!node) return;
-      const qrColor = dark && light ? { dark, light } : undefined;
-      void qrToCanvas(node, value, { width, margin, color: qrColor }).then(
+      void qrToCanvas(node, value, { width, margin }).then(
         () => {
           // The library pins the drawn size inline, which would outrank the
           // classes that shrink the code on short screens.
@@ -37,7 +34,7 @@ export function QrCanvas({ value, label, options, className }: QrCanvasProps) {
         () => setFailedValue(value),
       );
     },
-    [value, width, margin, dark, light],
+    [value, width, margin],
   );
 
   if (failedValue === value) {

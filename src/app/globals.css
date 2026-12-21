@@ -223,7 +223,31 @@
   --br-green: oklch(0.48 0.13 152);
   --br-yellow: oklch(0.88 0.17 95);
   --br-blue: oklch(0.40 0.13 262);
+  --flag-globe-highlight: color-mix(in oklab, var(--br-blue) 72%, white);
+  --flag-globe-core: var(--br-blue);
+  --flag-globe-shade: color-mix(in oklab, var(--br-blue) 80%, black);
+  --flag-globe-seam: oklch(0.98 0.01 95);
   --phone-status: oklch(0.98 0.003 280);
+
+  /* Dimming scrims behind dialogs, sheets, the guest claim modal and the
+     onboarding spotlight (whose rendered rgba form is kept), the shared
+     always-white paint of inline artwork, onboarding stepper dots, and the
+     hero photo control roles. Theme-independent. */
+  --overlay-scrim: color-mix(in oklab, #000 10%, transparent);
+  --confirm-scrim: color-mix(in oklab, #000 20%, transparent);
+  --guest-claim-scrim: color-mix(in oklab, #000 40%, transparent);
+  --spotlight-scrim: rgba(0, 0, 0, 0.6);
+  --on-art-white: #fff;
+  --onboard-step-fill: oklch(0.78 0.16 75);
+  --onboard-step-track-fill: oklch(0.91 0.005 250);
+  --photo-ink: #fff;
+  --photo-veil: #000;
+  --photo-handle: color-mix(in oklab, #fff 60%, transparent);
+  --photo-meta: color-mix(in oklab, #fff 90%, transparent);
+  --photo-control: color-mix(in oklab, #000 65%, transparent);
+  --photo-control-hover: color-mix(in oklab, #000 80%, transparent);
+  --photo-gradient-start: color-mix(in oklab, #000 85%, transparent);
+  --photo-gradient-mid: color-mix(in oklab, #000 75%, transparent);
 }
 
 .dark {
@@ -628,6 +652,54 @@
   --color-obj-google-ink: var(--obj-google-ink);
   --color-cta: var(--cta);
   --color-cta-foreground: var(--cta-foreground);
+}
+/* Sign-in button, invite and contact-warning paints with exact
+   artwork values, named so product code references roles instead of raw hex. */
+:root {
+  --google-outline: #747775;
+  --google-label-ink: #1f1f1f;
+  --google-surface: #fff;
+  --apple-sign-in-surface: #000;
+  --apple-sign-in-ink: #fff;
+  --apple-sign-in-outline-dark: #000;
+  --whatsapp: #25d366;
+  --whatsapp-hover: #1da851;
+  --whatsapp-ink: #082b15;
+  --contact-warning: oklch(66.6% 0.179 58.318);
+}
+
+.dark {
+  --google-outline: #8e918f;
+  --google-label-ink: #e3e3e3;
+  --google-surface: #131314;
+  --apple-sign-in-surface: #fff;
+  --apple-sign-in-ink: #000;
+  --contact-warning: oklch(82.8% 0.189 84.429);
+}
+
+@theme inline {
+  --color-google-outline: var(--google-outline);
+  --color-google-label-ink: var(--google-label-ink);
+  --color-google-surface: var(--google-surface);
+  --color-apple-sign-in-surface: var(--apple-sign-in-surface);
+  --color-apple-sign-in-ink: var(--apple-sign-in-ink);
+  --color-apple-sign-in-outline-dark: var(--apple-sign-in-outline-dark);
+  --color-whatsapp: var(--whatsapp);
+  --color-whatsapp-hover: var(--whatsapp-hover);
+  --color-whatsapp-ink: var(--whatsapp-ink);
+  --color-contact-warning: var(--contact-warning);
+  --color-overlay-scrim: var(--overlay-scrim);
+  --color-confirm-scrim: var(--confirm-scrim);
+  --color-guest-claim-scrim: var(--guest-claim-scrim);
+  --color-spotlight-scrim: var(--spotlight-scrim);
+  --color-photo-ink: var(--photo-ink);
+  --color-photo-veil: var(--photo-veil);
+  --color-photo-handle: var(--photo-handle);
+  --color-photo-meta: var(--photo-meta);
+  --color-photo-control: var(--photo-control);
+  --color-photo-control-hover: var(--photo-control-hover);
+  --color-photo-gradient-start: var(--photo-gradient-start);
+  --color-photo-gradient-mid: var(--photo-gradient-mid);
 }
 
 /* Height steps of the intro viewport (the element with .intro-vp). */

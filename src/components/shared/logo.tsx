@@ -45,9 +45,9 @@ export function Logo({ size = "md", showText = true, animated = false }: LogoPro
         className="shrink-0"
       >
         <rect x="2" y="2" width="32" height="32" rx="9" className="fill-primary" />
-        <circle cx="10" cy="18" r="3" fill="white" />
-        <rect x="15.5" y="10" width="5" height="16" rx="2.5" fill="white" />
-        <circle cx="26" cy="18" r="3" fill="white" />
+        <circle cx="10" cy="18" r="3" fill="var(--on-art-white)" />
+        <rect x="15.5" y="10" width="5" height="16" rx="2.5" fill="var(--on-art-white)" />
+        <circle cx="26" cy="18" r="3" fill="var(--on-art-white)" />
       </svg>
       {showText && (
         <span className={`${s.text} font-bold tracking-tight`}>

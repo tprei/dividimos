@@ -163,7 +163,7 @@ export function OnboardingTour({ userId }: { userId: string | undefined }) {
   const tooltipTop = `clamp(16px, ${anchorTop}px, calc(var(--app-viewport-height, 100dvh) - 200px))`;
 
   const mask = showCelebration ? (
-    <div className="absolute inset-0 bg-black/60" />
+    <div className="absolute inset-0 bg-spotlight-scrim" />
   ) : (
     <svg
       className="absolute inset-0 h-full w-full"
@@ -190,7 +190,7 @@ export function OnboardingTour({ userId }: { userId: string | undefined }) {
         y="0"
         width="100%"
         height="100%"
-        fill="rgba(0,0,0,0.6)"
+        fill="var(--spotlight-scrim)"
         mask="url(#tour-spotlight-mask)"
         style={{ pointerEvents: "auto" }}
         onClick={handleNext}

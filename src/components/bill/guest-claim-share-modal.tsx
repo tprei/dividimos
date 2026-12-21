@@ -18,11 +18,7 @@ import { formatBRL } from "@/lib/currency";
 import { copyText } from "@/lib/platform/clipboard";
 import { isShareSupported, shareLink } from "@/lib/platform/share";
 
-const GUEST_CLAIM_QR = {
-  width: 240,
-  margin: 2,
-  color: { dark: "#1a1d2e", light: "#ffffff" },
-};
+const GUEST_CLAIM_QR = { width: 240, margin: 2 };
 
 interface GuestClaimShareModalProps {
   open: boolean;
@@ -81,7 +77,7 @@ export function GuestClaimShareModal({
       <DialogContent
         variant="center"
         className="z-guest-claim gap-0 p-6 sm:rounded-3xl"
-        overlayClassName="z-guest-claim bg-black/40 backdrop-blur-sm"
+        overlayClassName="z-guest-claim bg-guest-claim-scrim backdrop-blur-sm"
       >
         <DialogHeader className="mb-4">
           <DialogTitle>{guestName}</DialogTitle>
@@ -92,7 +88,7 @@ export function GuestClaimShareModal({
           )}
         </DialogHeader>
 
-        <div className="flex justify-center rounded-2xl bg-white p-4">
+        <div className="flex justify-center rounded-2xl bg-paper p-4">
           <QrCanvas
             value={claimUrl}
             label="QR code para entrar na conta"

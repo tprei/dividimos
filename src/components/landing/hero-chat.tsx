@@ -31,9 +31,9 @@ function LinkPreview() {
         <div className={styles.previewTop}>
           <svg width="18" height="18" viewBox="0 0 36 36" aria-hidden="true">
             <rect x="2" y="2" width="32" height="32" rx="9" className="fill-primary" />
-            <circle cx="10" cy="18" r="3" fill="white" />
-            <rect x="15.5" y="10" width="5" height="16" rx="2.5" fill="white" />
-            <circle cx="26" cy="18" r="3" fill="white" />
+            <circle cx="10" cy="18" r="3" fill="var(--on-art-white)" />
+            <rect x="15.5" y="10" width="5" height="16" rx="2.5" fill="var(--on-art-white)" />
+            <circle cx="26" cy="18" r="3" fill="var(--on-art-white)" />
           </svg>
           dividimos.ai
         </div>

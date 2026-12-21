@@ -5,7 +5,7 @@ import { MotionProvider } from "@/components/motion-provider";
 import { NativeVersionGate } from "@/components/native-version-gate";
 import { RegisterSW } from "@/components/pwa/register-sw";
 import { ThemeSync } from "@/components/theme-sync";
-import { THEME_BOOT_SCRIPT } from "@/lib/theme";
+import { THEME_BOOT_SCRIPT, THEME_COLORS } from "@/lib/theme";
 import { CELEBRATION_BOOT_SCRIPT } from "@/lib/celebration";
 import { BRAND } from "@/lib/brand";
 import "./globals.css";
@@ -71,8 +71,8 @@ export const viewport: Viewport = {
   viewportFit: "cover",
   interactiveWidget: "resizes-content",
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#F9F9FB" },
-    { media: "(prefers-color-scheme: dark)", color: "#09243f" },
+    { media: "(prefers-color-scheme: light)", color: THEME_COLORS.light },
+    { media: "(prefers-color-scheme: dark)", color: THEME_COLORS.dark },
   ],
 };
 

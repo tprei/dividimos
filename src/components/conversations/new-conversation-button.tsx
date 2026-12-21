@@ -203,7 +203,7 @@ export function NewConversationButton({ inline = false, label }: { inline?: bool
                             <p className="text-xs text-muted-foreground">Conversa já existe</p>
                           ) : (
                             knownContacts.every((c) => c.id !== searchResult.id) && (
-                              <div className="mt-0.5 flex items-center gap-1 text-xs text-amber-600 dark:text-amber-400">
+                              <div className="mt-0.5 flex items-center gap-1 text-xs text-contact-warning">
                                 <TriangleAlert className="h-3 w-3" />
                                 Novo contato — será necessário confirmar o convite
                               </div>

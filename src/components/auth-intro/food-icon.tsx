@@ -14,7 +14,7 @@ const ICONS: Record<IntroItemId, ReactNode> = {
   chopp: (
     <>
       <path d="M-7,-5 L7,-5 L5.8,9 Q5.5,11 3.5,11 L-3.5,11 Q-5.5,11 -5.8,9 Z" fill="var(--food-gold)" />
-      <path d="M-4,-1 L-3.3,8" stroke="#fff" strokeOpacity=".5" strokeWidth="1.6" strokeLinecap="round" />
+      <path d="M-4,-1 L-3.3,8" stroke="var(--on-art-white)" strokeOpacity=".5" strokeWidth="1.6" strokeLinecap="round" />
       <path
         d="M-8.5,-3 C-9.5,-9 -3.5,-11 -1,-8.5 C0.5,-12 6,-12 7,-8.5 C10,-9 10.5,-4.5 8.5,-3 Z"
         fill="var(--food-foam)"
@@ -36,7 +36,7 @@ const ICONS: Record<IntroItemId, ReactNode> = {
         />
       ))}
       <path d="M-9,-3 H9 L7,10 Q6.6,12 4.6,12 H-4.6 Q-6.6,12 -7,10 Z" fill="var(--primary)" />
-      <path d="M-5,1 H5" stroke="#fff" strokeOpacity=".6" strokeWidth="1.6" strokeLinecap="round" />
+      <path d="M-5,1 H5" stroke="var(--on-art-white)" strokeOpacity=".6" strokeWidth="1.6" strokeLinecap="round" />
     </>
   ),
   caipirinha: (
@@ -75,7 +75,7 @@ const ICONS: Record<IntroItemId, ReactNode> = {
       <rect x="-6.5" y="-3.5" width="13" height="7" fill="var(--food-can-band)" />
       <circle cx="0" cy="0" r="2.2" fill="var(--destructive)" />
       <rect x="-4.5" y="-12.5" width="9" height="2.5" rx="1.2" fill="var(--food-can-lid)" />
-      <path d="M-4,-8 V-5 M-4,5 V8" stroke="#fff" strokeOpacity=".45" strokeWidth="1.4" strokeLinecap="round" />
+      <path d="M-4,-8 V-5 M-4,5 V8" stroke="var(--on-art-white)" strokeOpacity=".45" strokeWidth="1.4" strokeLinecap="round" />
     </>
   ),
 };

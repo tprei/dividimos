@@ -10,6 +10,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import postcss from "postcss";
 import ts from "typescript";
+import { DEFAULT_PALETTE_UTILITY } from "../eslint-rules/dividimos.mjs";
 import { CLASS_ATTRIBUTE_NAMES, scanCandidates } from "../eslint-rules/style-candidates.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -179,6 +180,18 @@ export function checkStylesheet(source, file) {
     }
   });
   diagnostics.push(...inlineEffectDiagnostics(root, file));
+  root.walkAtRules("apply", (atRule) => {
+    for (const candidate of scanCandidates(atRule.params)) {
+      if (!DEFAULT_PALETTE_UTILITY.test(candidate.utility)) continue;
+      diagnostics.push({
+        ruleId: "no-default-palette",
+        file,
+        line: atRule.source.start.line,
+        column: atRule.source.start.column,
+        message: `Stock palette color ${candidate.raw} in @apply: name the role in src/app/globals.css (--color-<role>) and use the named utility instead.`,
+      });
+    }
+  });
   root.walkRules((rule) => {
     const declarations = rule.nodes ?? [];
     const properties = new Map(

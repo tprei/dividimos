@@ -11,6 +11,8 @@ export const THEME_COLORS: Record<ResolvedTheme, string> = {
   dark: "#09243f",
 };
 
+export const INSTALL_THEME_COLOR = "#FEA101";
+
 export function readThemePreference(): ThemePreference {
   try {
     const stored = localStorage.getItem(THEME_STORAGE_KEY);
