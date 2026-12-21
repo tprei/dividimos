@@ -11,8 +11,6 @@ const themeOptions: ReadonlyArray<{ value: ThemePreference; label: string }> = [
   { value: "system", label: "System" },
 ];
 
-const segmentClass = "[&>label]:min-h-11 [&>label]:min-w-11 [&>label]:has-focus-visible:outline-2 [&>label]:has-focus-visible:outline-foreground motion-reduce:[&>label]:transition-none";
-
 interface CatalogControlsProps {
   width: PreviewWidth;
   onWidthChange: (width: PreviewWidth) => void;
@@ -27,7 +25,6 @@ export function CatalogControls({ width, onWidthChange, theme, onThemeChange }: 
         <p aria-hidden="true" className="text-sm font-bold">Width (px)</p>
         <SegmentedControl
           aria-label="Width (px)"
-          className={segmentClass}
           options={widthOptions}
           value={String(width)}
           onChange={(value) => {
@@ -40,7 +37,6 @@ export function CatalogControls({ width, onWidthChange, theme, onThemeChange }: 
         <p aria-hidden="true" className="text-sm font-bold">Theme</p>
         <SegmentedControl
           aria-label="Theme"
-          className={segmentClass}
           options={themeOptions}
           value={theme}
           onChange={(value) => {
