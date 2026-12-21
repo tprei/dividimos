@@ -297,6 +297,8 @@ test("template candidates carry exact file offsets", () => {
 test("no-conflicting-utilities flags duplicates and shadowed slots, allows overrides", () => {
   ruleTester.run("no-conflicting-utilities", dividimos.rules["no-conflicting-utilities"], {
     valid: [
+      { code: 'export const A = () => <div className="px-2 p-4" />;' },
+      { code: 'import clsx from "clsx";\nexport const A = () => <div className={clsx("px-2", "p-4")} />;' },
       {
         code: `
           import { cn } from "@/lib/utils";
@@ -386,6 +388,10 @@ test("no-conflicting-utilities flags duplicates and shadowed slots, allows overr
           export const A = () => <div className={cn("px-2", "p-4")} />;
         `,
         errors: [{ message: /same slot: px-2 and p-4/ }],
+      },
+      {
+        code: 'export const A = () => <div className="w-4 w-6" />;',
+        errors: [{ message: /same slot: w-4 and w-6/ }],
       },
       {
         code: `
@@ -649,6 +655,7 @@ test("no-raw-color flags paint attributes, style properties and class payloads",
 test("no-default-palette flags stock palette utilities and passes named tokens", () => {
   ruleTester.run("no-default-palette", dividimos.rules["no-default-palette"], {
     valid: [
+      { code: 'export const GREETING = "bg-white means nothing here";' },
       { code: 'export const A = () => <div className="whitespace-nowrap grayscale" />;' },
       { code: 'export const A = () => <div className="bg-paper text-primary-foreground" />;' },
       { code: 'export const A = () => <div className="bg-transparent text-current border-inherit" />;' },
@@ -661,6 +668,14 @@ test("no-default-palette flags stock palette utilities and passes named tokens",
         errors: [{ message: /Stock palette color text-amber-600/ }],
       },
       { code: 'export const A = () => <div className="bg-white" />;', errors: [{ message: /bg-white/ }] },
+      {
+        code: 'export const CHIP_CLASS = "rounded-full bg-black/40";',
+        errors: [{ message: /bg-black\/40/, line: 1, column: 41 }],
+      },
+      {
+        code: 'export const TRIGGER_CLASSES = { field: "bg-card", chip: "bg-white" } as const;\nexport const A = () => <div className={TRIGGER_CLASSES.chip} />;',
+        errors: [{ message: /bg-white/ }],
+      },
       {
         code: 'export const A = () => <div className="bg-black/40" />;',
         errors: [{ message: /Stock palette color bg-black\/40/ }],

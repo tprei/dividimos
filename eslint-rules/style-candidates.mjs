@@ -16,6 +16,9 @@ export const CLASS_ATTRIBUTE_NAMES = ["className", "class", "containerClassName"
 export const CLASS_PROPERTY_NAMES = ["className", "class", "containerClassName"];
 
 const CLASS_ATTRIBUTE_SET = new Set(CLASS_ATTRIBUTE_NAMES);
+// Exported class recipes (SIGN_IN_BUTTON_CLASS, TRIGGER_CLASSES) are checked
+// at their definition, because consumers in other files cannot resolve them.
+const CLASS_EXPORT_NAME = /(?:class(?:es|name)?|styles?|recipe)$/i;
 const CLASS_PROPERTY_SET = new Set(CLASS_PROPERTY_NAMES);
 // "ring" is the chat rail avatar's verified forwarding prop (chat-rail-row.tsx
 // passes it straight into UserAvatar's className); it is a JSX attribute sink
@@ -227,6 +230,7 @@ function walk(node, visit) {
 export function analyzeProgram(program) {
   if (fileAnalyses.has(program)) return fileAnalyses.get(program);
   const styleFunctions = new Set();
+  const mergingFunctions = new Set();
   const cvaFunctions = new Set();
   const dynamicNames = new Set();
   const consts = new Map();
@@ -256,11 +260,15 @@ export function analyzeProgram(program) {
         }
         const importedName =
           spec.type === "ImportSpecifier" ? spec.imported.name : "default";
-        if (isUtilsImport(source) && importedName === "cn") styleFunctions.add(local);
-        else if (isClsxImport(source) && (importedName === "clsx" || importedName === "default"))
+        if (isUtilsImport(source) && importedName === "cn") {
           styleFunctions.add(local);
-        else if (isTwMergeImport(source) && (importedName === "twMerge" || importedName === "default"))
+          mergingFunctions.add(local);
+        } else if (isClsxImport(source) && (importedName === "clsx" || importedName === "default"))
           styleFunctions.add(local);
+        else if (isTwMergeImport(source) && (importedName === "twMerge" || importedName === "default")) {
+          styleFunctions.add(local);
+          mergingFunctions.add(local);
+        }
         else if (isCvaImport(source) && (importedName === "cva" || importedName === "default"))
           cvaFunctions.add(local);
         else dynamicNames.add(local);
@@ -296,13 +304,14 @@ export function analyzeProgram(program) {
     if (!init || init.type !== "Identifier") continue;
     if (styleFunctions.has(init.name) && !tainted.has(name) && !styleFunctions.has(name)) {
       styleFunctions.add(name);
+      if (mergingFunctions.has(init.name)) mergingFunctions.add(name);
       consts.delete(name);
     } else if (cvaFunctions.has(init.name) && !tainted.has(name) && !cvaFunctions.has(name)) {
       cvaFunctions.add(name);
       consts.delete(name);
     }
   }
-  const analysis = { styleFunctions, cvaFunctions, dynamicNames, consts, tainted, parents };
+  const analysis = { styleFunctions, mergingFunctions, cvaFunctions, dynamicNames, consts, tainted, parents };
   fileAnalyses.set(program, analysis);
   return analysis;
 }
@@ -696,11 +705,11 @@ export function visitStyleSinks(context, visit) {
   const analysis = analyzeProgram(sourceCode.ast);
   const memo = new Map();
 
-  const emit = (branches, node) => {
+  const emit = (branches, node, merged) => {
     if (!branches) return;
     for (const parts of branches) {
       const candidates = partsToCandidates(parts, sourceCode);
-      if (candidates.length) visit(candidates, node);
+      if (candidates.length) visit(candidates, node, merged);
     }
   };
 
@@ -711,12 +720,29 @@ export function visitStyleSinks(context, visit) {
       (analysis.styleFunctions.has(expression.callee.name) ||
         analysis.cvaFunctions.has(expression.callee.name))
     ) {
-      emit(resolveStaticBranchesOf(expression, analysis, sourceCode, memo), node);
+      emit(
+        resolveStaticBranchesOf(expression, analysis, sourceCode, memo),
+        node,
+        analysis.mergingFunctions.has(expression.callee.name),
+      );
       return;
     }
     const alternatives = resolveStaticBranchesOf(expression, analysis, sourceCode, memo);
     if (!alternatives) return;
-    emit(tagArgParts(alternatives, expression), node);
+    emit(tagArgParts(alternatives, expression), node, false);
+  };
+
+  const emitClassExport = (value) => {
+    const unwrapped = unwrapTs(value);
+    if (unwrapped.type === "ObjectExpression") {
+      for (const prop of unwrapped.properties) {
+        if (prop.type === "Property" && !prop.computed) emitClassExport(prop.value);
+      }
+      return;
+    }
+    if (isStyleSinkNode(unwrapped, analysis)) return;
+    const alternatives = resolveStaticBranchesOf(unwrapped, analysis, sourceCode, memo);
+    if (alternatives) emit(tagArgParts(alternatives, unwrapped), unwrapped, false);
   };
 
   return {
@@ -725,7 +751,7 @@ export function visitStyleSinks(context, visit) {
       if (insideStyleSink(node, analysis)) return;
       if (!node.value) return;
       if (node.value.type === "Literal") {
-        emit(resolveStaticBranchesOf(node.value, analysis, sourceCode, memo), node);
+        emit(resolveStaticBranchesOf(node.value, analysis, sourceCode, memo), node, false);
       } else if (node.value.type === "JSXExpressionContainer" && node.value.expression) {
         emitAttributed(node.value.expression, node);
       }
@@ -744,11 +770,20 @@ export function visitStyleSinks(context, visit) {
         const sets = styleArgSets(node.arguments, analysis, sourceCode, memo).filter(
           (set) => set !== null,
         );
-        emit(cartesian(sets, joinWithSpace), node);
+        emit(cartesian(sets, joinWithSpace), node, analysis.mergingFunctions.has(node.callee.name));
         return;
       }
       if (analysis.cvaFunctions.has(node.callee.name)) {
-        emit(cvaBranches(node, analysis, sourceCode, memo), node);
+        emit(cvaBranches(node, analysis, sourceCode, memo), node, false);
+      }
+    },
+    ExportNamedDeclaration(node) {
+      const declaration = node.declaration;
+      if (!declaration || declaration.type !== "VariableDeclaration" || declaration.kind !== "const") return;
+      for (const declarator of declaration.declarations) {
+        if (declarator.id.type !== "Identifier" || !declarator.init) continue;
+        if (!CLASS_EXPORT_NAME.test(declarator.id.name)) continue;
+        emitClassExport(declarator.init);
       }
     },
   };
