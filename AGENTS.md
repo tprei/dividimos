@@ -104,6 +104,16 @@ Do not create generic `manager`, `processor`, `util`, or `service` packages when
 - `usePullGesture` in `src/hooks/use-pull-gesture.ts` is the only pull-down recognizer (enforced by lint). Besides the shell's refresh, the group screen uses it to open and close the group profile in place, and the DM screen uses it to open and close the other person's profile in place (both `?view=info`, via `useInfoView`); those pulls never refresh.
 - Honour `prefers-reduced-motion`: movement is removed, not merely shortened.
 
+### Component catalog
+
+- `/design` shows every reusable component as live examples. A component under `src/components/ui` or `src/components/shared` has a `<component>.examples.tsx` beside it, registered in `src/components/design/catalog.ts`, and `catalog.test.tsx` fails when a component has neither examples nor an entry with its reason in that test's `WITHOUT_EXAMPLES` list. `/design/frame` lists every example as plain text.
+- Look in the catalog before building a control, because a pattern that already has a component is not rebuilt inside a feature folder.
+- A change to how a reusable component looks or behaves changes its examples in the same commit, and a new reusable component ships with its examples.
+- Every example set has a `useWhen`: one plain sentence that starts with `Use it` and joins what the component is for with what to reach for instead, with no semicolons, parentheses or second sentence.
+- An example renders the real component with fixture props, with no network, no session and no randomness, and it reads the clock only to hold steady a component that reads it too.
+- `npm run test:design` renders every example at the layout matrix's phone settings with reduced motion and fails on a layout finding, horizontal overflow or a console error. `DESIGN_EXAMPLE=<slug>` limits it to one set, and the PNGs land in `design-shots/`. It is the visual proof for a component change; screen changes still follow `agent-guidance/VISUAL_CHANGES.md`.
+- When an example fails because the component breaks a rule, fix the component instead of skipping, allowlisting or reshaping the example.
+
 ## Backend / Data Rules
 
 - Every table has RLS enabled with zero policies and no `anon`/`authenticated` grants. Every read and write is a `SECURITY DEFINER` RPC that checks membership first in the ordered migration files under `supabase/migrations/`.

@@ -243,6 +243,23 @@ Probes:
 
 Experimental probes skip themselves unless `AMBIENT_EXPERIMENTAL=1`; in CI tick "experimental" on a workflow_dispatch run. Their findings need a person to triage, so they stay off the scheduled board.
 
+## Design Examples (component catalog)
+
+`e2e/design/examples.spec.ts` opens every example of the component catalog (`/design`) alone at `/design/frame?e=<ref>` and checks it with the deterministic rules in `e2e/layout-checks.ts`, plus horizontal overflow of the example itself and console errors. It runs at the layout matrix's four phone settings (`320x640`, `390x844`, `390x844-dark`, `390x844-text150`) with reduced motion and writes one PNG per example and setting to `design-shots/`. It needs no running Supabase and no login, only `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` to be set, which `.env.local` already does; CI passes the same placeholders the build uses.
+
+```bash
+# Every example
+npm run test:design
+
+# One component
+DESIGN_EXAMPLE=segmented-control npm run test:design
+
+# Against a dev server that is already running
+DESIGN_BASE_URL=http://localhost:3217 npm run test:design
+```
+
+Layout shift is not checked here; the weekly explorer's layout matrix covers it per route. Examples render on the client only, the way the statically built page does, so a mismatch between server and client rendering is also out of scope.
+
 ## Weekly Explorer (exploratory, local)
 
 `e2e/explorer/explore.spec.ts` lets a cheap model use the app like a Brazilian user would. It runs against the local Supabase stack and the production build inside the CI job, never production. It seeds four users, logs in as one of them on a group with three expenses, and offers the model a fixed tool set: `snapshot`, `click`, `fill`, `press`, `goto` (app paths only), `back`, `report_issue` and `done`. The model goes through OpenRouter; the synthetic invariants watch the session as usual.
@@ -534,6 +551,7 @@ The three push-time test layers run in GitHub Actions on push to `main` and on p
 | CI | `.github/workflows/ci.yml` | Unit tests, type check, lint |
 | Integration | `.github/workflows/integration.yml` | Integration tests against local Supabase |
 | Synthetic | `.github/workflows/synthetic.yml` | Synthetic E2E tests against local Supabase + dev server |
+| Design Examples | `.github/workflows/design.yml` | Every component catalog example against the layout rules, on a dev server with no Supabase running |
 | Ambient | `.github/workflows/ambient.yml` | Production canaries (bot probes + web smoke), every 30 min or manual dispatch |
 | Weekly Explorer | `.github/workflows/explorer.yml` | A cheap model exploring the local app; one `explorer` issue per run with findings, every Monday or manual dispatch |
 
