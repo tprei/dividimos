@@ -26,7 +26,7 @@ import { discardChoice, useConfirmation } from "@/hooks/use-confirmation";
 import { formatBRL } from "@/lib/currency";
 import { haptics } from "@/hooks/use-haptics";
 import { AnimatedCheckmark } from "@/components/shared/animated-checkmark";
-import { ConfettiBurst } from "@/components/shared/confetti-burst";
+import { Celebration, preloadCelebration } from "@/components/shared/celebration";
 import {
   getSnapPoints,
   getSnapRadius,
@@ -111,6 +111,7 @@ export function PixQrModal({
   onMarkPaid,
   onSettlementComplete,
 }: PixQrModalProps) {
+  if (open) preloadCelebration("moeda");
   const { confirm, confirmation } = useConfirmation();
   const timerRef = useRef<TimerId | undefined>(undefined);
   const autoCloseRef = useRef<TimerId | undefined>(undefined);
@@ -399,11 +400,9 @@ export function PixQrModal({
               variants={popIn} initial="hidden" animate="visible" exit="exit"
               className="relative flex min-h-0 flex-1 flex-col items-center overflow-y-auto overscroll-contain px-6 py-4"
             >
-              <ConfettiBurst />
+              <Celebration kind="moeda" className="[--size:8rem]" />
 
-              <AnimatedCheckmark size={72} className="text-success" />
-
-              <DialogTitle className="mt-5 text-xl">Pagamento registrado</DialogTitle>
+              <DialogTitle className="mt-2 text-xl">Pagamento registrado</DialogTitle>
               <Money cents={settledAmountCents} size="lg" tone="positive" className="mt-2" />
 
               <p

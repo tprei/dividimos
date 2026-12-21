@@ -13,6 +13,7 @@ import {
   Receipt,
   Shield,
   Settings,
+  Sparkles,
   X,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -35,6 +36,7 @@ import { useMe } from "@/hooks/use-me";
 import { useSignOut } from "@/hooks/use-sign-out";
 import { useAppStore } from "@/stores/app-store";
 import { readThemePreference, resolveTheme, setThemePreference } from "@/lib/theme";
+import { readCelebrationPreference, setCelebrationPreference } from "@/lib/celebration";
 import { updateProfile } from "@/lib/sync/mutations-group";
 import { ledgerErrorMessage } from "@/lib/sync/errors";
 import { selectVaultOwnPix } from "@/lib/sync/pix-vault-sync";
@@ -111,10 +113,21 @@ export default function ProfilePage() {
     );
   });
 
+  const [celebrations, setCelebrations] = useState(() => {
+    if (typeof document === "undefined") return true;
+    return readCelebrationPreference();
+  });
+
   const toggleDark = () => {
     const next = !darkMode;
     setDarkMode(next);
     setThemePreference(next ? "dark" : "light");
+  };
+
+  const toggleCelebrations = () => {
+    const next = !celebrations;
+    setCelebrations(next);
+    setCelebrationPreference(next);
   };
 
   if (!me) {
@@ -127,6 +140,8 @@ export default function ProfilePage() {
       me={me}
       darkMode={darkMode}
       onToggleDark={toggleDark}
+      celebrations={celebrations}
+      onToggleCelebrations={toggleCelebrations}
     />
   );
 }
@@ -135,10 +150,14 @@ function AuthenticatedProfilePage({
   me,
   darkMode,
   onToggleDark,
+  celebrations,
+  onToggleCelebrations,
 }: {
   me: Me;
   darkMode: boolean;
   onToggleDark: () => void;
+  celebrations: boolean;
+  onToggleCelebrations: () => void;
 }) {
   const router = useRouter();
   const { pending: signOutPending, error: signOutError, signOut } = useSignOut();
@@ -387,6 +406,20 @@ function AuthenticatedProfilePage({
               id="dark-mode"
               checked={darkMode}
               onCheckedChange={onToggleDark}
+            />
+          </div>
+          <Separator />
+          <div className="flex items-center justify-between p-4">
+            <div className="flex items-center gap-3">
+              <Sparkles className="h-5 w-5 text-muted-foreground" />
+              <Label htmlFor="celebrations" className="cursor-pointer font-medium">
+                Animações de comemoração
+              </Label>
+            </div>
+            <Switch
+              id="celebrations"
+              checked={celebrations}
+              onCheckedChange={onToggleCelebrations}
             />
           </div>
           <Separator />

@@ -17,8 +17,7 @@ import { AmountQuickAdd } from "@/components/bill/amount-quick-add";
 import { formatBRL } from "@/lib/currency";
 import { haptics } from "@/hooks/use-haptics";
 import { discardChoice, useConfirmation } from "@/hooks/use-confirmation";
-import { AnimatedCheckmark } from "@/components/shared/animated-checkmark";
-import { ConfettiBurst } from "@/components/shared/confetti-burst";
+import { Celebration, preloadCelebration } from "@/components/shared/celebration";
 import {
   cancelVendorCharge,
   confirmVendorCharge,
@@ -100,6 +99,7 @@ function OpenQuickChargeModal({
   anchor,
   failedRecordRef,
 }: Omit<QuickChargeModalProps, "open"> & { failedRecordRef: RefObject<FailedRecord | null> }) {
+  preloadCelebration("moeda");
   const { confirm, confirmation } = useConfirmation();
   const abortRef = useRef<AbortController | null>(null);
   const autoCloseRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -429,10 +429,9 @@ function OpenQuickChargeModal({
               variants={phaseVariants} initial="hidden" animate="visible" exit="exit"
               className="relative flex flex-col items-center py-6"
             >
-              <ConfettiBurst />
-              <AnimatedCheckmark size={72} className="text-success" />
+              <Celebration kind="moeda" className="[--size:8rem]" />
 
-              <PopoverTitle className="mt-4 text-xl">Pagamento recebido</PopoverTitle>
+              <PopoverTitle className="mt-2 text-xl">Pagamento recebido</PopoverTitle>
               <Money cents={confirmedAmount} size="lg" tone="positive" className="mt-1" />
 
               <Button

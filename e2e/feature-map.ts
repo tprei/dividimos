@@ -758,6 +758,17 @@ export const features: Feature[] = [
     ],
   },
   {
+    id: "profile.celebrations",
+    name: "Animações de comemoração",
+    area: "profile",
+    reach: [{ route: "/app/profile", controls: ["Perfil", "Animações de comemoração"] }],
+    proofs: [
+      synthetic("celebrations", "the toast waits behind the payment dialog and plays once it closes"),
+      synthetic("celebrations", "nothing animates when celebrations are switched off"),
+      vitest("src/app/app/profile/page.test.tsx", "turns celebrations off on <html> and stores the choice, then restores them"),
+    ],
+  },
+  {
     id: "notifications.inbox",
     name: "Notificações no app",
     area: "notifications",

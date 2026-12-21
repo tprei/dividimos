@@ -413,6 +413,39 @@ describe("ProfilePage identity-keyed state", () => {
   });
 });
 
+describe("ProfilePage celebration toggle", () => {
+  afterEach(() => {
+    delete document.documentElement.dataset.celebrate;
+    localStorage.removeItem("celebrations");
+  });
+
+  it("turns celebrations off on <html> and stores the choice, then restores them", async () => {
+    const user = userEvent.setup();
+    render(<ProfilePage />);
+
+    const toggle = screen.getByRole("switch", { name: "Animações de comemoração" });
+    expect(toggle).toBeChecked();
+    await user.click(toggle);
+
+    expect(toggle).not.toBeChecked();
+    expect(document.documentElement.dataset.celebrate).toBe("off");
+    expect(localStorage.getItem("celebrations")).toBe("off");
+
+    await user.click(toggle);
+
+    expect(toggle).toBeChecked();
+    expect(document.documentElement.dataset.celebrate).toBeUndefined();
+    expect(localStorage.getItem("celebrations")).toBeNull();
+  });
+
+  it("starts switched off when the stored choice is off", () => {
+    localStorage.setItem("celebrations", "off");
+    render(<ProfilePage />);
+
+    expect(screen.getByRole("switch", { name: "Animações de comemoração" })).not.toBeChecked();
+  });
+});
+
 describe("ProfilePage dark mode toggle", () => {
   afterEach(() => {
     document.documentElement.className = "";

@@ -47,8 +47,9 @@ vi.mock("@/components/shared/animated-checkmark", () => ({
   AnimatedCheckmark: () => null,
 }));
 
-vi.mock("@/components/shared/confetti-burst", () => ({
-  ConfettiBurst: () => null,
+vi.mock("@/components/shared/celebration", () => ({
+  Celebration: () => null,
+  preloadCelebration: () => undefined,
 }));
 
 import { qrToCanvas } from "@/lib/qr";
