@@ -7,7 +7,7 @@ export const syncErrorStateExamples: ExampleSet = {
   group: "shared",
   source: "src/components/shared/sync-error-state.tsx",
   useWhen:
-    "Use when a read fails and the user can retry it, showing the failure message; not for an empty list, which is EmptyState.",
+    "Use it when a read fails and the person can retry, showing what failed, and use EmptyState when the list simply has nothing in it.",
   examples: [
     {
       id: "default",
@@ -47,7 +47,7 @@ export const syncErrorStateExamples: ExampleSet = {
       render: () => (
         <SyncErrorState
           title="Não conseguimos carregar sua conta"
-          message="Não foi possível carregar esta página. Parece que você está sem conexão. Tente novamente em instantes."
+          message="Não foi possível carregar esta página porque você parece estar sem conexão, então tente novamente em instantes."
           onRetry={() => undefined}
         />
       ),

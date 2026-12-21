@@ -8,7 +8,7 @@ export const emptyStateExamples: ExampleSet = {
   group: "shared",
   source: "src/components/shared/empty-state.tsx",
   useWhen:
-    "Use for a loaded list or screen with nothing in it, or a record no longer visible, with at most one action; a failed read needs SyncErrorState.",
+    "Use it when a list or a screen has loaded with nothing to show, or a record is no longer visible, with at most one action, and use SyncErrorState when the read failed.",
   examples: [
     {
       id: "with-action",

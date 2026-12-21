@@ -82,7 +82,7 @@ export const viewLayerExamples: ExampleSet = {
   group: "shared",
   source: "src/components/shared/view-layer.tsx",
   useWhen:
-    "Animated layer that swaps one view for another, wrapped in AnimatePresence; use it for in-place views like a group profile, not for dialogs, which need focus trapping.",
+    "Use it inside AnimatePresence to swap one view for another in place, such as a group profile, and not for dialogs, which need focus trapping.",
   examples: [
     {
       id: "stacked-views",

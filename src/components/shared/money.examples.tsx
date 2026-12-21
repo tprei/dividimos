@@ -7,7 +7,7 @@ export const moneyExamples: ExampleSet = {
   group: "shared",
   source: "src/components/shared/money.tsx",
   useWhen:
-    "Every amount in BRL. It takes integer cents and formats them, so no component calls formatBRL in JSX.",
+    "Use it for every amount in reais, passing integer cents and letting it format them, so no component calls formatBRL in JSX.",
   examples: [
     {
       id: "sizes",

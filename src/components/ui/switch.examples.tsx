@@ -18,7 +18,7 @@ export const switchExamples: ExampleSet = {
   group: "primitives",
   source: "src/components/ui/switch.tsx",
   useWhen:
-    "A setting that takes effect the moment it is flipped, labeled with what it turns on; use a checkbox for choices submitted with a form.",
+    "Use it for a setting that takes effect the moment it is flipped, labelled with what it turns on, and use a checkbox for choices that are only saved with a form.",
   examples: [
     {
       id: "toggle",

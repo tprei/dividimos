@@ -8,7 +8,7 @@ export const sectionHeadingExamples: ExampleSet = {
   group: "shared",
   source: "src/components/shared/section-heading.tsx",
   useWhen:
-    "Heading for a block inside a screen, with an optional count and a trailing amount or link; not for a screen's own title, which belongs to ScreenHeader.",
+    "Use it to head a block inside a screen, with an optional count and a trailing amount or link, while the screen's own title belongs to ScreenHeader.",
   examples: [
     {
       id: "title-only",

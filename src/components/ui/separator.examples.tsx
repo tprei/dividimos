@@ -8,7 +8,7 @@ export const separatorExamples: ExampleSet = {
   group: "primitives",
   source: "src/components/ui/separator.tsx",
   useWhen:
-    "Use Separator to divide stacked rows or text blocks in a card or settings list, not to frame a whole section (SectionCard does that).",
+    "Use it to divide stacked rows or blocks of text inside a card or a settings list, and use SectionCard when a whole section needs a frame.",
   examples: [
     {
       id: "horizontal",

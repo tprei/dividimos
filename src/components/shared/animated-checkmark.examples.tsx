@@ -7,7 +7,7 @@ export const animatedCheckmarkExamples: ExampleSet = {
   group: "shared",
   source: "src/components/shared/animated-checkmark.tsx",
   useWhen:
-    "Confirms a completed payment inside a success dialog, drawing once on mount; not for a loading state or a reusable status icon.",
+    "Use it in a success dialog to confirm that nothing is left to do, where it draws once as it appears, and not for a payment the person just recorded, which gets Celebration.",
   examples: [
     {
       id: "default-size",

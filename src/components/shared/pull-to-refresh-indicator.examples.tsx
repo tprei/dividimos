@@ -7,7 +7,7 @@ export const pullToRefreshIndicatorExamples: ExampleSet = {
   group: "shared",
   source: "src/components/shared/pull-to-refresh-indicator.tsx",
   useWhen:
-    "Pull feedback pill for top-level lists that turns into a spinner while refreshing; the shell owns it, so never place it on detail screens, wizards, or settings.",
+    "Use it as the pull feedback on top-level lists, where it turns into a spinner while refreshing, and leave it to the shell, which keeps it off detail screens, wizards and settings.",
   examples: [
     {
       id: "pulling",

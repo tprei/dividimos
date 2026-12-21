@@ -29,7 +29,7 @@ export const currencyInputExamples: ExampleSet = {
   group: "primitives",
   source: "src/components/ui/currency-input.tsx",
   useWhen:
-    "Money in reais, typed as pt-BR text such as 42,50 and held as integer cents. Use it only for amounts, never for quantities, percentages or plain text.",
+    "Use it only for amounts in reais, which people type as 42,50 and the app keeps as integer cents, while quantities, percentages and plain text go in Input.",
   examples: [
     {
       id: "empty",

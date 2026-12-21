@@ -8,7 +8,7 @@ export const labelExamples: ExampleSet = {
   group: "primitives",
   source: "src/components/ui/label.tsx",
   useWhen:
-    "The visible caption of one form control, linked to it with htmlFor. Do not use it as a heading or for text that labels no control.",
+    "Use it as the visible caption of one form control, linked through htmlFor, and never as a heading or for text that labels nothing.",
   examples: [
     {
       id: "with-input",

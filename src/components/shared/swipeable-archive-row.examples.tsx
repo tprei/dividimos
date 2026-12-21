@@ -35,7 +35,7 @@ export const swipeableArchiveRowExamples: ExampleSet = {
   group: "shared",
   source: "src/components/shared/swipeable-archive-row.tsx",
   useWhen:
-    "Wraps a list row to reveal one archive or unarchive action by swipe or chevron; pass null for rows without that action, and never use it for deletes.",
+    "Use it around a list row to reveal one archive or unarchive action by swipe or chevron, passing null for rows without that action, and never for deleting.",
   examples: [
     {
       id: "swipe-to-archive",

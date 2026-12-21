@@ -7,7 +7,7 @@ export const archivedGroupBannerExamples: ExampleSet = {
   group: "shared",
   source: "src/components/shared/archived-group-banner.tsx",
   useWhen:
-    "The notice at the top of an archived group's screen, with the action to bring the group back; not for errors or for groups that were deleted.",
+    "Use it at the top of an archived group's screen, where it offers to bring the group back, and not for errors or for groups that were deleted.",
   examples: [
     {
       id: "group",

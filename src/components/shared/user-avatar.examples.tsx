@@ -9,7 +9,7 @@ export const userAvatarExamples: ExampleSet = {
   group: "shared",
   source: "src/components/shared/user-avatar.tsx",
   useWhen:
-    "Use UserAvatar for every person and bot shown in the app, never a square initials badge; guests use GuestAvatar and groups use GroupAvatar.",
+    "Use it for every person and bot shown in the app, never a square badge with initials, while guests get GuestAvatar and groups get GroupAvatar.",
   examples: [
     {
       id: "sizes",

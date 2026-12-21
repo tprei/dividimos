@@ -34,6 +34,10 @@ describe("UI catalog", () => {
     expect(CATALOG.filter((set) => set.slug !== basename(set.source, ".tsx")).map((set) => set.slug)).toEqual([]);
   });
 
+  it("writes every useWhen as one sentence that starts with Use it", () => {
+    expect(CATALOG.filter((set) => !/^Use it [^.;()]+\.$/.test(set.useWhen)).map((set) => set.slug)).toEqual([]);
+  });
+
   it("gives every example set at least one example", () => {
     expect(CATALOG.filter((set) => set.examples.length === 0).map((set) => set.slug)).toEqual([]);
   });

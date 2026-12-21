@@ -42,7 +42,7 @@ export const pillButtonExamples: ExampleSet = {
   group: "primitives",
   source: "src/components/ui/pill-button.tsx",
   useWhen:
-    "Use PillButton for a one-tap pill such as a quick amount or an inline invite, not for form submission or navigation (use Button for those).",
+    "Use it for a one-tap pill such as a quick amount or an inline invite, and use Button to submit a form or to navigate.",
   examples: [
     {
       id: "tones",

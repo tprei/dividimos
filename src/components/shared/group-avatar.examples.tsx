@@ -20,7 +20,7 @@ export const groupAvatarExamples: ExampleSet = {
   name: "GroupAvatar",
   group: "shared",
   source: "src/components/shared/group-avatar.tsx",
-  useWhen: "Use GroupAvatar for every group in lists, rows and headers, never for a person; people get UserAvatar.",
+  useWhen: "Use it for every group in lists, rows and headers, and never for a person, who gets a UserAvatar.",
   examples: [
     {
       id: "sizes",

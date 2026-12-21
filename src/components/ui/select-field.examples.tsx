@@ -48,7 +48,7 @@ export const selectFieldExamples: ExampleSet = {
   group: "primitives",
   source: "src/components/ui/select-field.tsx",
   useWhen:
-    "One choice from a list of several options, in a labeled field. Avoid it for two choices, where SegmentedControl fits better, and for free text.",
+    "Use it to pick one option out of several in a labelled field, while two options fit SegmentedControl better and free text belongs in Input.",
   examples: [
     {
       id: "default",

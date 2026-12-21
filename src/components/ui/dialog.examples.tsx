@@ -17,7 +17,7 @@ export const dialogExamples: ExampleSet = {
   group: "primitives",
   source: "src/components/ui/dialog.tsx",
   useWhen:
-    "Use Dialog for a bounded task with substantial input or QR content, such as inviting people, but not for short menus (use Popover) or yes-or-no questions (use ConfirmationDialog).",
+    "Use it for a contained task that needs real input or shows a QR code, such as inviting people, while short menus go in Popover and yes-or-no questions in ConfirmationDialog.",
   examples: [
     {
       id: "closed",
@@ -57,8 +57,8 @@ export const dialogExamples: ExampleSet = {
               <DialogHeader>
                 <DialogTitle>Convidar pessoas para a viagem de fim de semana com a turma da faculdade</DialogTitle>
                 <DialogDescription>
-                  Mande o link para quem vai dividir a casa, o mercado e a gasolina. Quem entrar pelo link aparece na
-                  lista de participantes e já pode ver as despesas do grupo.
+                  Mande o link para quem vai dividir a casa, o mercado e a gasolina, e quem entrar por ele já aparece
+                  nos participantes e vê as despesas do grupo.
                 </DialogDescription>
               </DialogHeader>
               <DialogFooter>
