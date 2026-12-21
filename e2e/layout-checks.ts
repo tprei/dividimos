@@ -101,9 +101,9 @@ export function scanLayoutInPage(): RawLayoutHit[] {
     });
   }
 
-  const describe = (el: Element): string => {
+  const describe = (el: Element, textSource: Element = el): string => {
     const role = el.getAttribute("role") ?? el.tagName.toLowerCase();
-    const label = el.getAttribute("aria-label") ?? (el as HTMLElement).innerText?.trim().slice(0, 30) ?? "";
+    const label = el.getAttribute("aria-label") ?? (textSource as HTMLElement).innerText?.trim().slice(0, 30) ?? "";
     return label === "" ? role : `${role} "${label}"`;
   };
 
@@ -141,12 +141,13 @@ export function scanLayoutInPage(): RawLayoutHit[] {
   const nonTextInputTypes = new Set(["range", "checkbox", "radio", "color", "file", "button", "submit", "reset", "image"]);
   const interactiveSelector = "button, a, input, select, textarea, [role='button'], [role='link'], [role='tab'], [role='radio'], [role='switch'], [role='checkbox'], [role='slider'], [role='textbox'], [role='option'], [role='menuitem']";
   for (const el of document.querySelectorAll(interactiveSelector)) {
-    if (!visible(el)) continue;
-    const rect = el.getBoundingClientRect();
-    const box: Rect = { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
-    const name = describe(el);
     const toggle = el instanceof HTMLInputElement && (el.type === "checkbox" || el.type === "radio");
-    const tapRect = (toggle ? el.closest("label") ?? el : el).getBoundingClientRect();
+    const target = toggle ? el.closest("label") ?? el : el;
+    if (!visible(target)) continue;
+    const rect = target.getBoundingClientRect();
+    const box: Rect = { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
+    const name = describe(el, target);
+    const tapRect = rect;
 
     if (tooSmall(tapRect.width, tapRect.height)) {
       simpleHits.push({ index: hits.length, el });

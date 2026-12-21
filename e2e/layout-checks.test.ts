@@ -127,6 +127,18 @@ describe("scanLayoutInPage", () => {
     const flagged = scanLayoutInPage().filter((hit) => hit.rule === "touch-target").map((hit) => hit.element);
     expect(flagged).toEqual(['input "Pix"', 'input "Solto"']);
   });
+
+  it("measures an invisible radio inside a label by the label's box", () => {
+    document.body.innerHTML = `
+      <label id="short"><input id="unit" type="radio" style="opacity: 0" /> Por unidade</label>
+      <label id="tall"><input id="shared" type="radio" style="opacity: 0" /> Compartilhado</label>
+    `;
+    for (const id of ["unit", "shared"]) stubRect(document.getElementById(id)!, rect(0, 0, 150, 44));
+    stubRect(document.getElementById("short")!, rect(0, 0, 150, 30));
+    stubRect(document.getElementById("tall")!, rect(150, 0, 150, 44));
+    const flagged = scanLayoutInPage().filter((hit) => hit.rule === "touch-target");
+    expect(flagged).toEqual([{ rule: "touch-target", element: 'input "Por unidade"', detail: "150x30 px, mínimo 44" }]);
+  });
 });
 
 describe("stable keys", () => {
