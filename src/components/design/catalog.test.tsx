@@ -13,10 +13,23 @@ const examplesOnDisk = readdirSync("src", { encoding: "utf8", recursive: true })
 
 const refs = CATALOG.flatMap((set) => set.examples.map((example) => exampleRef(set, example)));
 
+const WITHOUT_EXAMPLES: Record<string, string> = {
+  "src/components/shared/pull-reveal.tsx": "Visible only while a finger is pulling.",
+  "src/components/shared/screen-header-actions.tsx": "Exports contexts and hooks, shown through the ScreenHeader examples.",
+};
+
 describe("UI catalog", () => {
   it("has one examples file on disk for every example set", () => {
     const expected = CATALOG.map((set) => set.source.replace(/\.tsx$/, ".examples.tsx")).sort();
     expect(expected).toEqual(examplesOnDisk);
+  });
+
+  it("covers every component under ui and shared, or says why not", () => {
+    const components = readdirSync("src/components", { encoding: "utf8", recursive: true })
+      .filter((entry) => /^(ui|shared)\/[^/]+\.tsx$/.test(entry) && !/\.(examples|test)\.tsx$/.test(entry))
+      .map((entry) => `src/components/${entry}`);
+    const covered = new Set(CATALOG.map((set) => set.source));
+    expect(components.filter((component) => !covered.has(component)).sort()).toEqual(Object.keys(WITHOUT_EXAMPLES).sort());
   });
 
   it("points every example set at a component file that exists", () => {
