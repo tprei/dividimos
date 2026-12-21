@@ -11,6 +11,7 @@ export type RateLimitBucket =
   | "voice.transcribe"
   | "chat.parse"
   | "receipt.ocr"
+  | "receipt.split-modes"
   | "push.send"
   | "push.send-pair"
   | "push.subscribe"
@@ -22,18 +23,19 @@ export interface RateLimitConfig {
 }
 
 const CONFIGS: Record<RateLimitBucket, RateLimitConfig> = {
-  "users.lookup":       { limit: 30,  windowSeconds: 60 },
-  "apple.credential":   { limit: 5,   windowSeconds: 300 },
-  "pix.generate":       { limit: 60,  windowSeconds: 60 },
-  "pix.generate-self":  { limit: 60,  windowSeconds: 60 },
-  "voice.parse":        { limit: 30,  windowSeconds: 60 },
-  "voice.transcribe":   { limit: 30,  windowSeconds: 60 },
-  "chat.parse":         { limit: 30,  windowSeconds: 60 },
-  "receipt.ocr":        { limit: 30,  windowSeconds: 60 },
-  "push.send":          { limit: 60,  windowSeconds: 60 },
-  "push.send-pair":     { limit: 5,   windowSeconds: 60 },
-  "push.subscribe":     { limit: 20,  windowSeconds: 3600 },
-  "reports.create":     { limit: 5,   windowSeconds: 60 },
+  "users.lookup":        { limit: 30,  windowSeconds: 60 },
+  "apple.credential":    { limit: 5,   windowSeconds: 300 },
+  "pix.generate":        { limit: 60,  windowSeconds: 60 },
+  "pix.generate-self":   { limit: 60,  windowSeconds: 60 },
+  "voice.parse":         { limit: 30,  windowSeconds: 60 },
+  "voice.transcribe":    { limit: 30,  windowSeconds: 60 },
+  "chat.parse":          { limit: 30,  windowSeconds: 60 },
+  "receipt.ocr":         { limit: 30,  windowSeconds: 60 },
+  "receipt.split-modes": { limit: 30,  windowSeconds: 60 },
+  "push.send":           { limit: 60,  windowSeconds: 60 },
+  "push.send-pair":      { limit: 5,   windowSeconds: 60 },
+  "push.subscribe":      { limit: 20,  windowSeconds: 3600 },
+  "reports.create":      { limit: 5,   windowSeconds: 60 },
 };
 
 const MAX_SUBJECT_BYTES = 512;

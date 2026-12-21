@@ -1,13 +1,19 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { todayIsoDate } from "@/app/app/bill/new/use-wizard-submit";
 import type { ItemDivisionParticipant } from "@/components/bill/item-division-editor";
 import type { ReceiptOcrResult } from "@/lib/receipt-ocr";
+import { requestSplitModes } from "@/lib/suggest-split-modes";
+import type { AssignmentItemSplitMode } from "@/types/assignment-room";
 import { ScannedItemsReview } from "./scanned-items-review";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ back: vi.fn() }),
+}));
+
+vi.mock("@/lib/suggest-split-modes", () => ({
+  requestSplitModes: vi.fn(() => new Promise(() => undefined)),
 }));
 
 const participants: ItemDivisionParticipant[] = [
@@ -47,6 +53,10 @@ const makeResult = (overrides?: Partial<ReceiptOcrResult>): ReceiptOcrResult => 
   totalCents: 7590,
   ...overrides,
 });
+
+const innermostText = (text: string) => (_: string, element: Element | null) =>
+  element?.textContent === text &&
+  !Array.from(element.children).some((child) => child.textContent === text);
 
 function renderReview(
   result: ReceiptOcrResult = makeResult(),
@@ -102,10 +112,12 @@ describe("ScannedItemsReview", () => {
     expect(onCancel).toHaveBeenCalledOnce();
   });
 
-  it("creates a room when only self is selected and manual splitting waits for people", () => {
+  it("creates a room when only self is selected and manual splitting waits for people", async () => {
+    vi.mocked(requestSplitModes).mockResolvedValueOnce(["per_unit", "per_unit"]);
     const { onConfirm, onShare } = renderReview(makeResult(), vi.fn(), vi.fn(), {
       participants: [participants[0]],
     });
+    await screen.findByText("Sugerimos como dividir cada item.");
 
     const createRoom = screen.getByRole("button", { name: "Criar sala de divisão" });
     expect(createRoom).toBeEnabled();
@@ -141,10 +153,12 @@ describe("ScannedItemsReview", () => {
     expect(screen.getByRole("button", { name: "Dividir manualmente" })).toBeEnabled();
   });
 
-  it("opens a room for a group scan even with every member selected", () => {
+  it("opens a room for a group scan even with every member selected", async () => {
+    vi.mocked(requestSplitModes).mockResolvedValueOnce(["per_unit", "per_unit"]);
     const { onConfirm, onShare } = renderReview(makeResult(), vi.fn(), vi.fn(), {
       inGroup: true,
     });
+    await screen.findByText("Sugerimos como dividir cada item.");
 
     const createRoom = screen.getByRole("button", { name: "Criar sala de divisão" });
     expect(createRoom).toBeEnabled();
@@ -170,7 +184,8 @@ describe("ScannedItemsReview", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("re-enables room creation after the added people are removed", () => {
+  it("re-enables room creation after the added people are removed", async () => {
+    vi.mocked(requestSplitModes).mockResolvedValueOnce(["per_unit", "per_unit"]);
     const result = makeResult();
     const shared = {
       result,
@@ -184,6 +199,7 @@ describe("ScannedItemsReview", () => {
     expect(screen.getByRole("button", { name: "Criar sala de divisão" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Dividir manualmente" })).toBeEnabled();
 
+    await screen.findByText("Sugerimos como dividir cada item.");
     rerender(<ScannedItemsReview {...shared} participants={[participants[0]]} />);
 
     expect(screen.getByRole("button", { name: "Criar sala de divisão" })).toBeEnabled();
@@ -247,14 +263,12 @@ describe("ScannedItemsReview", () => {
       }),
     );
 
-    expect(screen.getByText("2x")).toBeInTheDocument();
-    expect(
-      screen.getByText((_, element) => element?.textContent === "R$\u00a06,00 cada"),
-    ).toBeInTheDocument();
-    expect(screen.queryByText("1x")).not.toBeInTheDocument();
+    expect(screen.getByText(innermostText("2 × R$\u00a06,00"))).toBeInTheDocument();
+    expect(screen.queryByText(innermostText("1 × R$\u00a045,00"))).not.toBeInTheDocument();
   });
 
   it("keeps the line total and reprices per unit when the quantity increases", async () => {
+    vi.mocked(requestSplitModes).mockResolvedValueOnce(["per_unit", "per_unit"]);
     const user = userEvent.setup();
     const { onConfirm, onShare } = renderReview(
       makeResult({
@@ -268,6 +282,7 @@ describe("ScannedItemsReview", () => {
       vi.fn(),
       { participants: [participants[0]] },
     );
+    await screen.findByText("Sugerimos como dividir cada item.");
 
     await user.click(screen.getByRole("button", { name: "Editar Cerveja" }));
     expect(screen.getByLabelText("Valor total de Cerveja")).toHaveValue("12,00");
@@ -278,7 +293,11 @@ describe("ScannedItemsReview", () => {
     fireEvent.click(screen.getByRole("button", { name: "Criar sala de divisão" }));
     expect(onShare).toHaveBeenCalledOnce();
     expect(onConfirm).not.toHaveBeenCalled();
-    const [draft] = onShare.mock.calls[0] as [ReceiptOcrResult, string];
+    const [draft] = onShare.mock.calls[0] as [
+      ReceiptOcrResult,
+      string,
+      readonly AssignmentItemSplitMode[],
+    ];
     expect(draft.items[0]).toMatchObject({
       description: "Cerveja",
       quantity: 3000,
@@ -301,6 +320,7 @@ describe("ScannedItemsReview", () => {
   });
 
   it("reconciles a rejected amount with the total when the quantity changes", async () => {
+    vi.mocked(requestSplitModes).mockResolvedValueOnce(["per_unit", "per_unit"]);
     const user = userEvent.setup();
     const { onConfirm, onShare } = renderReview(
       makeResult({
@@ -314,6 +334,7 @@ describe("ScannedItemsReview", () => {
       vi.fn(),
       { participants: [participants[0]] },
     );
+    await screen.findByText("Sugerimos como dividir cada item.");
 
     await user.click(screen.getByRole("button", { name: "Editar Cerveja" }));
     fireEvent.change(screen.getByLabelText("Valor total de Cerveja"), {
@@ -321,22 +342,23 @@ describe("ScannedItemsReview", () => {
     });
 
     expect(screen.getByText("Valor incompatível com a quantidade.")).toBeInTheDocument();
-    expect(screen.queryByText("cada")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Criar sala de divisão" })).toBeDisabled();
 
     await user.click(screen.getByRole("button", { name: "Aumentar quantidade de Cerveja" }));
 
     expect(screen.queryByText("Valor incompatível com a quantidade.")).not.toBeInTheDocument();
-    expect(
-      screen.getByText((_, element) => element?.textContent === "R$\u00a03,35 cada"),
-    ).toBeInTheDocument();
+    expect(screen.getByText(innermostText("3 × R$\u00a03,35"))).toBeInTheDocument();
     const createRoom = screen.getByRole("button", { name: "Criar sala de divisão" });
     expect(createRoom).toBeEnabled();
 
     fireEvent.click(createRoom);
     expect(onShare).toHaveBeenCalledOnce();
     expect(onConfirm).not.toHaveBeenCalled();
-    const [draft] = onShare.mock.calls[0] as [ReceiptOcrResult, string];
+    const [draft] = onShare.mock.calls[0] as [
+      ReceiptOcrResult,
+      string,
+      readonly AssignmentItemSplitMode[],
+    ];
     expect(draft.items[0]).toMatchObject({
       description: "Cerveja",
       quantity: 3000,
@@ -354,7 +376,7 @@ describe("ScannedItemsReview", () => {
       }),
     );
 
-    expect(screen.getByText("0,5x")).toBeInTheDocument();
+    expect(screen.getByText(innermostText("0,5 × R$\u00a06,00"))).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Editar Cerveja" }));
     const decrease = screen.getByRole("button", { name: "Diminuir quantidade de Cerveja" });
@@ -362,8 +384,8 @@ describe("ScannedItemsReview", () => {
 
     await user.click(screen.getByRole("button", { name: "Aumentar quantidade de Cerveja" }));
 
-    expect(screen.queryByText("0,5x")).not.toBeInTheDocument();
-    expect(screen.getAllByText("1,5x").length).toBeGreaterThan(0);
+    expect(screen.queryByText(innermostText("0,5 × R$\u00a06,00"))).not.toBeInTheDocument();
+    expect(screen.getAllByText(innermostText("1,5 × R$\u00a02,00")).length).toBeGreaterThan(0);
     expect(decrease).toBeEnabled();
   });
 
@@ -504,5 +526,100 @@ describe("ScannedItemsReview", () => {
 
     renderReview(makeResult({ totalCents: 7590 }));
     expect(screen.queryByText(/Na nota o total impresso é/)).toBeNull();
+  });
+
+  it("keeps room creation disabled while the suggestion is pending even when every line is set", async () => {
+    const user = userEvent.setup();
+    renderReview(makeResult(), vi.fn(), vi.fn(), { participants: [participants[0]] });
+
+    await user.click(
+      within(screen.getByRole("radiogroup", { name: "Como dividir Cerveja Brahma 600ml" })).getByRole(
+        "radio",
+        { name: "Por unidade" },
+      ),
+    );
+    await user.click(
+      within(screen.getByRole("radiogroup", { name: "Como dividir Picanha 400g" })).getByRole(
+        "radio",
+        { name: "Compartilhado" },
+      ),
+    );
+
+    expect(screen.getByRole("button", { name: "Criar sala de divisão" })).toBeDisabled();
+  });
+
+  it("passes the suggested modes to the room in item order", async () => {
+    vi.mocked(requestSplitModes).mockResolvedValueOnce(["shared", "per_unit"]);
+    const { onShare } = renderReview(makeResult(), vi.fn(), vi.fn(), {
+      participants: [participants[0]],
+    });
+    await screen.findByText("Sugerimos como dividir cada item.");
+
+    fireEvent.click(screen.getByRole("button", { name: "Criar sala de divisão" }));
+
+    expect(onShare).toHaveBeenCalledOnce();
+    const [, , splitModes] = onShare.mock.calls[0] as [
+      ReceiptOcrResult,
+      string,
+      readonly AssignmentItemSplitMode[],
+    ];
+    expect(splitModes).toEqual(["shared", "per_unit"]);
+  });
+
+  it("enables room creation when a failed suggestion leaves every line set by hand", async () => {
+    vi.mocked(requestSplitModes).mockRejectedValueOnce(new Error("timeout"));
+    const user = userEvent.setup();
+    const { onShare } = renderReview(makeResult(), vi.fn(), vi.fn(), {
+      participants: [participants[0]],
+    });
+    await screen.findByText("Não consegui sugerir tipos de divisão, escolha manualmente por favor.");
+
+    await user.click(
+      within(screen.getByRole("radiogroup", { name: "Como dividir Cerveja Brahma 600ml" })).getByRole(
+        "radio",
+        { name: "Compartilhado" },
+      ),
+    );
+    await user.click(
+      within(screen.getByRole("radiogroup", { name: "Como dividir Picanha 400g" })).getByRole(
+        "radio",
+        { name: "Por unidade" },
+      ),
+    );
+
+    const createRoom = screen.getByRole("button", { name: "Criar sala de divisão" });
+    expect(createRoom).toBeEnabled();
+    fireEvent.click(createRoom);
+
+    expect(onShare).toHaveBeenCalledOnce();
+    const [, , splitModes] = onShare.mock.calls[0] as [
+      ReceiptOcrResult,
+      string,
+      readonly AssignmentItemSplitMode[],
+    ];
+    expect(splitModes).toEqual(["shared", "per_unit"]);
+  });
+
+  it("drops a removed line's mode before the room is created", async () => {
+    vi.mocked(requestSplitModes).mockResolvedValueOnce(["shared", "per_unit"]);
+    const user = userEvent.setup();
+    const { onShare } = renderReview(makeResult(), vi.fn(), vi.fn(), {
+      participants: [participants[0]],
+    });
+    await screen.findByText("Sugerimos como dividir cada item.");
+
+    await user.click(screen.getByRole("button", { name: "Editar Cerveja Brahma 600ml" }));
+    await user.click(screen.getByRole("button", { name: "Remover Cerveja Brahma 600ml" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Criar sala de divisão" }));
+
+    expect(onShare).toHaveBeenCalledOnce();
+    const [draft, , splitModes] = onShare.mock.calls[0] as [
+      ReceiptOcrResult,
+      string,
+      readonly AssignmentItemSplitMode[],
+    ];
+    expect(draft.items.map((item) => item.description)).toEqual(["Picanha 400g"]);
+    expect(splitModes).toEqual(["per_unit"]);
   });
 });

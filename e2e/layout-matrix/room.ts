@@ -51,6 +51,13 @@ async function stubOcr(page: Page, receipt: Receipt): Promise<void> {
       }),
     }),
   );
+  await page.route("**/api/receipt/split-modes", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ modes: receipt.items.map(() => "per_unit") }),
+    }),
+  );
 }
 
 async function scanReceipt(page: Page): Promise<void> {
