@@ -75,7 +75,6 @@ export function GuestClaimShareModal({
       }}
     >
       <DialogContent
-        variant="center"
         className="z-guest-claim gap-0 p-6 sm:rounded-3xl"
         overlayClassName="z-guest-claim bg-guest-claim-scrim backdrop-blur-sm"
       >

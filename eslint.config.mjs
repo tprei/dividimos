@@ -137,6 +137,11 @@ const eslintConfig = defineConfig([
               message:
                 "Banned by AGENTS.md, Current Stack Decision: no ORM, Redis, queue, worker, search service, second state library, or protobuf/gRPC. Use Supabase RPC, Zustand, or src/lib/sync/ instead.",
             },
+            {
+              group: ["vaul", "vaul/*"],
+              message:
+                "Drawers and bottom sheets are not used. See AGENTS.md, Mobile surfaces.",
+            },
           ],
         },
       ],

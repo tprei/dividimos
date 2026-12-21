@@ -116,7 +116,7 @@ Avoid dependencies that introduce hidden services, unnecessary global state, or 
 - Never use `eslint-disable` comments. Fix the underlying code.
 - Keep user-facing copy in PT-BR.
 - Money is integer centavos in the store and types. In the database it exists only inside `*_ct` ciphertext columns, which the server never reads. Never floating point for arithmetic.
-- Short contextual actions and notification previews use the anchored popover; dialogs are for substantial input or QR content; drawers need a demonstrated keyboard story.
+- Short contextual actions, menus and notification previews use the anchored popover; dialogs are for substantial input or QR content; there are no drawers or bottom sheets.
 - Read viewport geometry from `useAppViewport`'s CSS properties instead of measuring the viewport again, and never add a second keyboard offset.
 - Editable text is 16px or larger on mobile, touch targets 44px or larger, and nothing disables pinch zoom.
 - Wizard footers stay in normal flow; pull-to-refresh stays on the allowlisted list routes.

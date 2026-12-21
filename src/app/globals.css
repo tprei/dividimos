@@ -607,8 +607,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  [data-slot="dialog-content"],
-  [data-slot="sheet-content"] {
+  [data-slot="dialog-content"] {
     --tw-enter-scale: 1;
     --tw-enter-translate-x: 0;
     --tw-enter-translate-y: 0;

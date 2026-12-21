@@ -80,11 +80,9 @@ function DialogContent({
   overlayClassName,
   children,
   showCloseButton = true,
-  variant = "center",
   ...props
 }: DialogPrimitive.Popup.Props & {
   showCloseButton?: boolean
-  variant?: "center" | "sheet"
   overlayClassName?: string
 }) {
   return (
@@ -94,29 +92,18 @@ function DialogContent({
         data-slot="dialog-content"
         className={cn(
           "fixed z-50 flex min-h-0 w-full flex-col gap-3 overflow-y-auto overscroll-contain border-border bg-card text-sm shadow-lg outline-none motion-reduce:animate-none motion-safe:transition-[scale] motion-safe:data-nested-dialog-open:scale-[0.96]",
-          variant === "center"
-            ? // Anchored to the visual viewport rather than the layout
-              // viewport: with the keyboard open the two differ by half the
-              // screen.
-              "border left-1/2 top-[calc(var(--app-viewport-top)+var(--app-viewport-height)/2)] max-h-[calc(var(--app-viewport-height)-var(--safe-area-inset-top,env(safe-area-inset-top,0px))-var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px))-1.5rem)] max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 rounded-2xl p-4 duration-200 sm:max-w-md motion-safe:data-open:animate-in motion-safe:data-open:fade-in-0 motion-safe:data-open:zoom-in-95 data-closed:duration-120 motion-safe:data-closed:animate-out motion-safe:data-closed:fade-out-0 motion-safe:data-closed:zoom-out-95"
-            : "border-t sm:border left-0 top-[calc(var(--app-viewport-top)+var(--app-viewport-height))] max-h-[calc(var(--app-viewport-height)-var(--safe-area-inset-top,env(safe-area-inset-top,0px)))] max-w-none -translate-y-full rounded-t-3xl rounded-b-none px-6 pt-5 pb-[calc(1.5rem+var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)))] motion-safe:duration-200 motion-safe:data-open:animate-in motion-safe:data-open:slide-in-from-bottom-4 motion-safe:data-closed:animate-out motion-safe:data-closed:slide-out-to-bottom-4 sm:left-1/2 sm:top-[calc(var(--app-viewport-top)+var(--app-viewport-height)/2)] sm:max-h-[calc(var(--app-viewport-height)-var(--safe-area-inset-top,env(safe-area-inset-top,0px))-var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px))-1.5rem)] sm:max-w-sm sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-xl sm:p-4 sm:motion-safe:duration-100 sm:motion-safe:data-open:fade-in-0 sm:motion-safe:data-open:zoom-in-95 sm:motion-safe:data-closed:fade-out-0 sm:motion-safe:data-closed:zoom-out-95",
+          // Anchored to the visual viewport rather than the layout
+          // viewport: with the keyboard open the two differ by half the
+          // screen.
+          "border left-1/2 top-[calc(var(--app-viewport-top)+var(--app-viewport-height)/2)] max-h-[calc(var(--app-viewport-height)-var(--safe-area-inset-top,env(safe-area-inset-top,0px))-var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px))-1.5rem)] max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 rounded-2xl p-4 duration-200 sm:max-w-md motion-safe:data-open:animate-in motion-safe:data-open:fade-in-0 motion-safe:data-open:zoom-in-95 data-closed:duration-120 motion-safe:data-closed:animate-out motion-safe:data-closed:fade-out-0 motion-safe:data-closed:zoom-out-95",
           // Only the row the close control actually sits on gives up width to
           // it. Padding the whole popup indents every field and button, which
           // reads as a lopsided dialog.
-          showCloseButton &&
-            (variant === "center"
-              ? "[&>[data-slot=dialog-header]]:pr-11"
-              : "sm:[&>[data-slot=dialog-header]]:pr-11"),
+          showCloseButton && "[&>[data-slot=dialog-header]]:pr-11",
           className
         )}
         {...props}
       >
-        {variant === "sheet" && (
-          <div
-            aria-hidden="true"
-            className="mx-auto h-1.5 w-12 shrink-0 rounded-full bg-muted sm:hidden"
-          />
-        )}
         {children}
         {showCloseButton && (
           <DialogPrimitive.Close
@@ -124,10 +111,7 @@ function DialogContent({
             render={
               <Button
                 variant="ghost"
-                className={cn(
-                  "absolute top-2 right-2 hover:bg-transparent dark:hover:bg-transparent",
-                  variant === "sheet" && "top-0 sm:top-2",
-                )}
+                className="absolute top-2 right-2 hover:bg-transparent dark:hover:bg-transparent"
                 size="icon"
               />
             }
