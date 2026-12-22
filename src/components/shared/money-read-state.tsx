@@ -1,6 +1,6 @@
 "use client";
 
-import { motion, useReducedMotion } from "framer-motion";
+import { motion } from "framer-motion";
 import { CloudOff, RefreshCw } from "lucide-react";
 import { LOCKED_GROUP_TITLE, LockedGroupNotice } from "@/components/keys/locked-group-notice";
 import { Skeleton } from "@/components/shared/skeleton";
@@ -119,11 +119,9 @@ function CardLoading() {
 }
 
 function CardError({ onRetry }: { onRetry?: () => void }) {
-  const reducedMotion = useReducedMotion();
-
   return (
     <motion.div
-      initial={reducedMotion ? false : { opacity: 0, y: 12 }}
+      initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={springs.snappy}
       className="flex flex-col items-center px-6 py-10 text-center"
