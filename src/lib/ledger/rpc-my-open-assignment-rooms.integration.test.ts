@@ -14,6 +14,7 @@ import { importAeadKey } from "@/lib/e2ee/aead";
 import { toPgBytea } from "@/lib/e2ee/bytes";
 import { sealRoomPerson } from "@/lib/e2ee/room-draft";
 import { openSealedRoomView } from "@/lib/sync/sealed-room-view";
+import type { CreateAssignmentRoomInput } from "@/lib/sync/assignment-rooms";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import {
   acceptInvitation,
@@ -38,12 +39,13 @@ const HEADER = {
   serviceFeeBasisPoints: 1_000,
   fixedFeeCents: 100,
 };
-const ITEMS = [
+const ITEMS: CreateAssignmentRoomInput["items"] = [
   {
     description: "Pizza",
     quantityMilliunits: 1_000,
     unitPriceCents: 4_000,
     totalPriceCents: 4_000,
+    splitMode: "per_unit",
   },
 ];
 

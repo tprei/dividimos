@@ -9,6 +9,7 @@ import { decodeHostedAssignmentRooms } from "@/lib/ledger/decode-assignment-room
 import { decodeMutationAck } from "@/lib/ledger/decode";
 import { decodeSealedRoomView, type SealedRoomSummary, type SealedRoomView } from "@/lib/ledger/decode-sealed-room";
 import { openSealedRoomSummary, openSealedRoomView } from "@/lib/sync/sealed-room-view";
+import type { CreateAssignmentRoomInput } from "@/lib/sync/assignment-rooms";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import {
   acceptInvitation,
@@ -33,9 +34,9 @@ const HEADER = {
   serviceFeeBasisPoints: 1_000,
   fixedFeeCents: 100,
 };
-const ITEMS = [
-  { description: "Pizza", quantityMilliunits: 1_000, unitPriceCents: 4_000, totalPriceCents: 4_000 },
-  { description: "Suco", quantityMilliunits: 1_000, unitPriceCents: 1_000, totalPriceCents: 1_000 },
+const ITEMS: CreateAssignmentRoomInput["items"] = [
+  { description: "Pizza", quantityMilliunits: 1_000, unitPriceCents: 4_000, totalPriceCents: 4_000, splitMode: "per_unit" },
+  { description: "Suco", quantityMilliunits: 1_000, unitPriceCents: 1_000, totalPriceCents: 1_000, splitMode: "per_unit" },
 ];
 const ROOM_TOTAL_CENTS = 5_600;
 

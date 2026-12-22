@@ -20,6 +20,7 @@ import { importAeadKey } from "@/lib/e2ee/aead";
 import { toPgBytea } from "@/lib/e2ee/bytes";
 import { sealRoomPerson } from "@/lib/e2ee/room-draft";
 import type { SealedRoomView } from "@/lib/ledger/decode-sealed-room";
+import type { CreateAssignmentRoomInput } from "@/lib/sync/assignment-rooms";
 
 type Client = SupabaseClient<Database>;
 type CreateArgs =
@@ -43,18 +44,20 @@ const HEADER = {
   serviceFeeBasisPoints: 0,
   fixedFeeCents: 0,
 };
-const ITEMS = [
+const ITEMS: CreateAssignmentRoomInput["items"] = [
   {
     description: "Pizza",
     quantityMilliunits: 1_000,
     unitPriceCents: 4_000,
     totalPriceCents: 4_000,
+    splitMode: "per_unit",
   },
   {
     description: "Molho grátis",
     quantityMilliunits: 1_000,
     unitPriceCents: 0,
     totalPriceCents: 0,
+    splitMode: "per_unit",
   },
 ];
 

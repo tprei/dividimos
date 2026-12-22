@@ -49,6 +49,8 @@ export {
   enterGroupAssignmentRoom, getAssignmentRoomJoinAccount, getAssignmentRoomMemberToken,
   getAssignmentRoomTopic, joinAssignmentRoom, refreshAssignmentRoom, refreshAssignmentRoomMember,
   removeAssignmentRoomParticipant, setAssignmentRoomClaim, setAssignmentRoomItemClaims,
+  setAssignmentRoomItemSplitMode, setAssignmentRoomParticipantDone, setAssignmentRoomShareMember,
+  splitAssignmentRoomLeftovers,
 } from "./assignment-rooms";
 
 function assertSession(auth: number): void {

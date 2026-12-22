@@ -308,7 +308,7 @@ describe.skipIf(!isIntegrationTestReady)("notify dispatch — structural generic
     const room = await prepareActorKeyedRoom(owner, {
       groupTarget: { kind: "existing", groupId },
       header: { title: "Jantar Confidencial", occurredOn: "2026-11-26", serviceFeeBasisPoints: 1_000, fixedFeeCents: 100 },
-      items: [{ description: "Picanha", quantityMilliunits: 1_000, unitPriceCents: 9_500, totalPriceCents: 9_500 }],
+      items: [{ description: "Picanha", quantityMilliunits: 1_000, unitPriceCents: 9_500, totalPriceCents: 9_500, splitMode: "per_unit" }],
       participants: [{ id: crypto.randomUUID(), displayName: ana.name, userId: ana.id }],
     });
     await room.send();

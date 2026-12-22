@@ -86,7 +86,7 @@ describe.skipIf(!isIntegrationTestReady)("staged encrypted room client", () => {
     const host = await signIn(ana);
     const draft = await createAssignmentRoom({ groupTarget,
       header: { title: "Pizza", occurredOn: "2026-11-27", serviceFeeBasisPoints: 0, fixedFeeCents: 2 },
-      items: [{ description: "Pizza", quantityMilliunits: 1_000, unitPriceCents: 6_000, totalPriceCents: 6_000 }],
+      items: [{ description: "Pizza", quantityMilliunits: 1_000, unitPriceCents: 6_000, totalPriceCents: 6_000, splitMode: "per_unit" }],
       participants: [{ id: crypto.randomUUID(), displayName: ana.name, userId: ana.id }],
     });
     const roomId = draft.room.id;

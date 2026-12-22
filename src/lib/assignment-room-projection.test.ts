@@ -4,8 +4,12 @@ import { describe, expect, it } from "vitest";
 import { previewRoomDivision } from "@/lib/assignment-room-bill";
 import { ROOM_TICKS_PER_MILLIUNIT } from "@/lib/assignment-room-money";
 import {
+  explainItemAmount,
+  explainParticipantTotal,
   previewClaimCents,
   previewItemSplitCents,
+  previewLeftoverSplit,
+  previewShareJoinCents,
   projectAssignmentRoomMoney,
 } from "@/lib/assignment-room-projection";
 import { splitTicksEvenly } from "@/lib/assignment-room-split";
@@ -781,5 +785,380 @@ describe("previewItemSplitCents", () => {
     if (result.ok) {
       expect(result.value.size).toBe(0);
     }
+  });
+});
+
+describe("previewShareJoinCents", () => {
+  const pizza: AssignmentRoomItem = {
+    id: "item-pizza",
+    ordinal: 0,
+    revision: 1,
+    description: "Pizza",
+    quantityMilliunits: 1000,
+    unitPriceCents: 10000,
+    totalPriceCents: 10000,
+    splitMode: "shared",
+  };
+  const participants = [
+    makeParticipant("p-ana", 1),
+    makeParticipant("p-bia", 2),
+    makeParticipant("p-carla", 3),
+    makeParticipant("p-zed", 4, true),
+  ];
+  const roomWith = (claims: AssignmentRoomClaim[]) =>
+    canonicalRoom({
+      participants,
+      items: [pizza],
+      claims,
+      serviceFeeBasisPoints: 0,
+      fixedFeeCents: 0,
+      totalCents: 10000,
+    });
+
+  it("prices a joiner at an even share next to the current members", () => {
+    const room = roomWith([
+      { itemId: "item-pizza", participantId: "p-bia", ticks: 60_000 },
+      { itemId: "item-pizza", participantId: "p-carla", ticks: 60_000 },
+    ]);
+
+    expect(previewShareJoinCents(room, "item-pizza", "p-ana")).toEqual({ ok: true, value: 3334 });
+  });
+
+  it("keeps a member's current amount instead of rebalancing", () => {
+    const room = roomWith([
+      { itemId: "item-pizza", participantId: "p-bia", ticks: 90_000 },
+      { itemId: "item-pizza", participantId: "p-carla", ticks: 30_000 },
+    ]);
+
+    expect(previewShareJoinCents(room, "item-pizza", "p-bia")).toEqual({ ok: true, value: 7500 });
+  });
+
+  it("gives a joiner the whole item when nobody else has claimed it", () => {
+    expect(previewShareJoinCents(roomWith([]), "item-pizza", "p-ana")).toEqual({
+      ok: true,
+      value: 10000,
+    });
+  });
+
+  it("gives a removed participant nothing", () => {
+    expect(previewShareJoinCents(roomWith([]), "item-pizza", "p-zed")).toEqual({
+      ok: true,
+      value: 0,
+    });
+  });
+});
+
+describe("explainItemAmount", () => {
+  const participants = [
+    makeParticipant("p-ana", 1),
+    makeParticipant("p-bia", 2),
+    makeParticipant("p-carla", 3),
+  ];
+  const pizza: AssignmentRoomItem = {
+    id: "item-pizza",
+    ordinal: 0,
+    revision: 1,
+    description: "Pizza",
+    quantityMilliunits: 1000,
+    unitPriceCents: 10000,
+    totalPriceCents: 10000,
+    splitMode: "shared",
+  };
+  const gin: AssignmentRoomItem = {
+    id: "item-gin",
+    ordinal: 1,
+    revision: 1,
+    description: "Gin",
+    quantityMilliunits: 2000,
+    unitPriceCents: 1500,
+    totalPriceCents: 3000,
+    splitMode: "per_unit",
+  };
+  const beer: AssignmentRoomItem = {
+    id: "item-cerveja",
+    ordinal: 2,
+    revision: 1,
+    description: "Cerveja",
+    quantityMilliunits: 1000,
+    unitPriceCents: 1200,
+    totalPriceCents: 1200,
+    splitMode: "per_unit",
+  };
+  const roomWith = (items: AssignmentRoomItem[], claims: AssignmentRoomClaim[]) =>
+    canonicalRoom({
+      participants,
+      items,
+      claims,
+      serviceFeeBasisPoints: 0,
+      fixedFeeCents: 0,
+      totalCents: items.reduce((sum, item) => sum + item.totalPriceCents, 0),
+    });
+
+  it("splits a shared item among its members, lowest ordinal taking the odd cent", () => {
+    const room = roomWith([pizza], [
+      { itemId: "item-pizza", participantId: "p-ana", ticks: 40_000 },
+      { itemId: "item-pizza", participantId: "p-bia", ticks: 40_000 },
+      { itemId: "item-pizza", participantId: "p-carla", ticks: 40_000 },
+    ]);
+    const operands = [
+      { op: "start", label: "Pizza", cents: 10000 },
+      { op: "divide", label: "3 pessoas", people: ["p-ana", "p-bia", "p-carla"] },
+    ];
+
+    expect(explainItemAmount(room, "item-pizza", "p-ana")).toEqual({
+      ok: true,
+      value: { operands, resultCents: 3334 },
+    });
+    expect(explainItemAmount(room, "item-pizza", "p-carla")).toEqual({
+      ok: true,
+      value: { operands, resultCents: 3333 },
+    });
+  });
+
+  it("lists a joiner among the people the item would be divided between", () => {
+    const room = roomWith([pizza], [
+      { itemId: "item-pizza", participantId: "p-bia", ticks: 60_000 },
+      { itemId: "item-pizza", participantId: "p-carla", ticks: 60_000 },
+    ]);
+
+    expect(explainItemAmount(room, "item-pizza", "p-ana")).toEqual({
+      ok: true,
+      value: {
+        operands: [
+          { op: "start", label: "Pizza", cents: 10000 },
+          { op: "divide", label: "3 pessoas", people: ["p-ana", "p-bia", "p-carla"] },
+        ],
+        resultCents: 3334,
+      },
+    });
+  });
+
+  it("multiplies the unit price by the claimed units for items of two or more", () => {
+    const room = roomWith([gin], [{ itemId: "item-gin", participantId: "p-ana", ticks: 240_000 }]);
+
+    expect(explainItemAmount(room, "item-gin", "p-ana")).toEqual({
+      ok: true,
+      value: {
+        operands: [
+          { op: "start", label: "Gin", cents: 1500 },
+          { op: "multiply", label: "2" },
+        ],
+        resultCents: 3000,
+      },
+    });
+  });
+
+  it("starts from the line total when the claim is a fraction of one unit", () => {
+    const room = roomWith([beer], [
+      { itemId: "item-cerveja", participantId: "p-ana", ticks: 60_000 },
+    ]);
+
+    expect(explainItemAmount(room, "item-cerveja", "p-ana")).toEqual({
+      ok: true,
+      value: {
+        operands: [
+          { op: "start", label: "Cerveja", cents: 1200 },
+          { op: "multiply", label: "metade" },
+        ],
+        resultCents: 600,
+      },
+    });
+  });
+
+  it("is empty for a participant without a claim and for an unknown item", () => {
+    const room = roomWith([beer], [
+      { itemId: "item-cerveja", participantId: "p-ana", ticks: 60_000 },
+    ]);
+    const empty = { ok: true, value: { operands: [], resultCents: 0 } };
+
+    expect(explainItemAmount(room, "item-cerveja", "p-bia")).toEqual(empty);
+    expect(explainItemAmount(room, "item-missing", "p-ana")).toEqual(empty);
+  });
+});
+
+describe("explainParticipantTotal", () => {
+  const participants = [makeParticipant("p-ana", 1), makeParticipant("p-bia", 2)];
+  const pratoA: AssignmentRoomItem = {
+    id: "item-prato-a",
+    ordinal: 0,
+    revision: 1,
+    description: "Prato A",
+    quantityMilliunits: 1000,
+    unitPriceCents: 3000,
+    totalPriceCents: 3000,
+    splitMode: "per_unit",
+  };
+  const pratoB: AssignmentRoomItem = {
+    ...pratoA,
+    id: "item-prato-b",
+    ordinal: 1,
+    description: "Prato B",
+  };
+  const claims: AssignmentRoomClaim[] = [
+    { itemId: "item-prato-a", participantId: "p-ana", ticks: 120_000 },
+    { itemId: "item-prato-b", participantId: "p-bia", ticks: 120_000 },
+  ];
+
+  it("breaks a participant's total into items, service fee and fixed fee", () => {
+    const room = canonicalRoom({
+      participants,
+      items: [pratoA, pratoB],
+      claims,
+      serviceFeeBasisPoints: 1000,
+      fixedFeeCents: 500,
+      totalCents: 7100,
+    });
+
+    expect(explainParticipantTotal(room, "p-ana")).toEqual({
+      ok: true,
+      value: {
+        operands: [
+          { op: "start", label: "Seus itens", cents: 3000 },
+          { op: "add", label: "Taxa de serviço (10%)", cents: 300 },
+          { op: "add", label: "Couvert / taxas fixas", cents: 250 },
+        ],
+        resultCents: 3550,
+      },
+    });
+  });
+
+  it("lists only the items when no fee applies", () => {
+    const room = canonicalRoom({
+      participants,
+      items: [pratoA, pratoB],
+      claims,
+      serviceFeeBasisPoints: 0,
+      fixedFeeCents: 0,
+      totalCents: 6000,
+    });
+
+    expect(explainParticipantTotal(room, "p-ana")).toEqual({
+      ok: true,
+      value: {
+        operands: [{ op: "start", label: "Seus itens", cents: 3000 }],
+        resultCents: 3000,
+      },
+    });
+  });
+});
+
+describe("previewLeftoverSplit", () => {
+  const pizza: AssignmentRoomItem = {
+    id: "item-pizza",
+    ordinal: 0,
+    revision: 1,
+    description: "Pizza",
+    quantityMilliunits: 1000,
+    unitPriceCents: 10000,
+    totalPriceCents: 10000,
+    splitMode: "shared",
+  };
+  const agua: AssignmentRoomItem = {
+    id: "item-agua",
+    ordinal: 1,
+    revision: 1,
+    description: "Água",
+    quantityMilliunits: 1000,
+    unitPriceCents: 3000,
+    totalPriceCents: 3000,
+    splitMode: "per_unit",
+  };
+  const beer: AssignmentRoomItem = {
+    id: "item-cerveja",
+    ordinal: 0,
+    revision: 1,
+    description: "Cerveja",
+    quantityMilliunits: 1000,
+    unitPriceCents: 1200,
+    totalPriceCents: 1200,
+    splitMode: "per_unit",
+  };
+  const room = canonicalRoom({
+    participants: [
+      makeParticipant("p-ana", 1),
+      makeParticipant("p-bia", 2),
+      makeParticipant("p-carla", 3),
+      makeParticipant("p-dani", 4, true),
+    ],
+    items: [pizza, agua],
+    claims: [{ itemId: "item-agua", participantId: "p-carla", ticks: 120_000 }],
+    serviceFeeBasisPoints: 1000,
+    fixedFeeCents: 0,
+    totalCents: 14300,
+  });
+
+  it("splits leftovers equally and reports the first chosen person's amount", () => {
+    const result = previewLeftoverSplit(
+      room,
+      ["item-pizza", "item-agua"],
+      ["p-carla", "p-ana", "p-bia"],
+    );
+
+    expect(result).toEqual({
+      ok: true,
+      value: {
+        perPersonCents: 3668,
+        explanation: {
+          operands: [
+            { op: "start", label: "Itens restantes", cents: 10000 },
+            { op: "add", label: "Taxa de serviço (10%)", cents: 1000 },
+            { op: "divide", label: "3 pessoas", people: ["p-ana", "p-bia", "p-carla"] },
+          ],
+          resultCents: 3668,
+        },
+      },
+    });
+  });
+
+  it("ignores removed participants and orders the chosen people by ordinal", () => {
+    const result = previewLeftoverSplit(room, ["item-pizza"], ["p-dani", "p-carla", "p-bia"]);
+
+    expect(result).toEqual({
+      ok: true,
+      value: {
+        perPersonCents: 5500,
+        explanation: {
+          operands: [
+            { op: "start", label: "Itens restantes", cents: 10000 },
+            { op: "add", label: "Taxa de serviço (10%)", cents: 1000 },
+            { op: "divide", label: "2 pessoas", people: ["p-bia", "p-carla"] },
+          ],
+          resultCents: 5500,
+        },
+      },
+    });
+  });
+
+  it("is zero when the given items have no leftovers", () => {
+    expect(previewLeftoverSplit(room, ["item-agua"], ["p-ana"])).toEqual({
+      ok: true,
+      value: { perPersonCents: 0, explanation: { operands: [], resultCents: 0 } },
+    });
+  });
+
+  it("adds the new shares to the ticks a chosen person already holds", () => {
+    const beerRoom = canonicalRoom({
+      participants: [makeParticipant("p-ana", 1), makeParticipant("p-bia", 2)],
+      items: [beer],
+      claims: [{ itemId: "item-cerveja", participantId: "p-ana", ticks: 60_000 }],
+      serviceFeeBasisPoints: 1000,
+      fixedFeeCents: 0,
+      totalCents: 1320,
+    });
+
+    expect(previewLeftoverSplit(beerRoom, ["item-cerveja"], ["p-ana", "p-bia"])).toEqual({
+      ok: true,
+      value: {
+        perPersonCents: 330,
+        explanation: {
+          operands: [
+            { op: "start", label: "Itens restantes", cents: 600 },
+            { op: "add", label: "Taxa de serviço (10%)", cents: 60 },
+            { op: "divide", label: "2 pessoas", people: ["p-ana", "p-bia"] },
+          ],
+          resultCents: 330,
+        },
+      },
+    });
   });
 });

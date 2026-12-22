@@ -13,6 +13,7 @@ import {
 import { decodeAnnounceAssignmentRoomResult } from "@/lib/ledger/decode-assignment-room";
 import type { SealedRoomView } from "@/lib/ledger/decode-sealed-room";
 import { decodeLedgerSince } from "@/lib/sync/ledger-wire";
+import type { CreateAssignmentRoomInput } from "@/lib/sync/assignment-rooms";
 import type { AssignmentGroupTarget } from "@/types/assignment-room";
 import type { E2eeActor } from "@/test/e2ee-actor";
 import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
@@ -29,12 +30,13 @@ const HEADER = {
   serviceFeeBasisPoints: 1_000,
   fixedFeeCents: 100,
 };
-const ITEMS = [
+const ITEMS: CreateAssignmentRoomInput["items"] = [
   {
     description: "Pizza",
     quantityMilliunits: 1_000,
     unitPriceCents: 4_000,
     totalPriceCents: 4_000,
+    splitMode: "per_unit",
   },
 ];
 const ROOM_TOTAL_CENTS = 4_500;
