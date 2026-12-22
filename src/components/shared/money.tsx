@@ -7,9 +7,9 @@ function signedTone(cents: number): string {
   return "text-muted-foreground";
 }
 
-function signPrefix(cents: number): string {
+function signPrefix(cents: number, signed: boolean): string {
   if (cents < 0) return "−";
-  if (cents > 0) return "+";
+  if (signed && cents > 0) return "+";
   return "";
 }
 
@@ -34,7 +34,7 @@ export function Money({
 }: MoneyProps) {
   return (
     <span aria-label={label} className={cn("font-sans font-semibold whitespace-nowrap tabular-nums tracking-tight", sizes[size], tone === "auto" ? signedTone(cents) : tone === "positive" ? "text-success-text" : tone === "negative" ? "text-destructive-text" : "text-inherit", className)}>
-      {signed && signPrefix(cents)}
+      {signPrefix(cents, signed)}
       {formatBRL(Math.abs(cents))}
     </span>
   );

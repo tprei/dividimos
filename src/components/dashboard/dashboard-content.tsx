@@ -300,7 +300,7 @@ export function DashboardContent() {
         <AmountHeroCard
           data-tour="balance-card"
           label={balanceLabel}
-          cents={moneyRead === "ready" ? net : null}
+          cents={moneyRead === "ready" ? Math.abs(net) : null}
           loading={moneyRead === "loading"}
           tone="auto"
           details={homeMode === "first-use" ? [] : [

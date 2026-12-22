@@ -85,7 +85,7 @@ function GroupRow({
         ) : (
           <span className="flex flex-col items-end gap-1">
             <Money
-              cents={netCents}
+              cents={Math.abs(netCents)}
               size="sm"
               tone="auto"
               label={`${balanceLabel} ${formatBRL(Math.abs(netCents))}`}
