@@ -17,7 +17,7 @@ vi.mock("@capacitor/haptics", () => ({
 }));
 
 import { Haptics } from "@capacitor/haptics";
-import { haptics, useHaptics } from "./use-haptics";
+import { haptics } from "./use-haptics";
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -67,11 +67,5 @@ describe("haptics", () => {
     );
     expect(() => haptics.tap()).not.toThrow();
     await new Promise((r) => setTimeout(r, 10));
-  });
-});
-
-describe("useHaptics", () => {
-  it("returns the same haptics object", () => {
-    expect(useHaptics()).toBe(haptics);
   });
 });

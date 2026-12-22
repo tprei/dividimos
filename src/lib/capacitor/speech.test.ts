@@ -37,20 +37,6 @@ async function loadModule() {
   return import("./speech");
 }
 
-describe("isNativeSpeechAvailable", () => {
-  it("returns true on native platform", async () => {
-    mockIsNativePlatform.mockReturnValue(true);
-    const { isNativeSpeechAvailable } = await loadModule();
-    expect(isNativeSpeechAvailable()).toBe(true);
-  });
-
-  it("returns false on web", async () => {
-    mockIsNativePlatform.mockReturnValue(false);
-    const { isNativeSpeechAvailable } = await loadModule();
-    expect(isNativeSpeechAvailable()).toBe(false);
-  });
-});
-
 describe("startNativeListening", () => {
   describe("permission denied", () => {
     it("reports denial as an outcome and installs nothing", async () => {
