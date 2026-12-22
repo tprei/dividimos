@@ -16,6 +16,7 @@ import { processReceiptScan } from "@/lib/process-receipt-scan";
 import type { ReceiptOcrResult } from "@/lib/receipt-ocr";
 import type { ItemDivisionParticipant } from "@/components/bill/item-division-editor";
 import type { VoiceExpenseResult } from "@/lib/voice-expense-parser";
+import type { AssignmentItemSplitMode } from "@/types/assignment-room";
 import type { ExpenseType, UserProfile } from "@/types";
 
 export interface TypeStepProps {
@@ -29,7 +30,11 @@ export interface TypeStepProps {
   reviewClearSignal?: number;
   onTypeSelect: (type: ExpenseType) => void;
   onReviewSubmit: (result: ReceiptOcrResult, occurredOn: string) => void;
-  onScanShare: (result: ReceiptOcrResult, occurredOn: string) => void;
+  onScanShare: (
+    result: ReceiptOcrResult,
+    occurredOn: string,
+    splitModes: readonly AssignmentItemSplitMode[],
+  ) => void;
   scanSharePending?: boolean;
   scanShareError?: string | null;
   scanInGroup?: boolean;
@@ -197,8 +202,12 @@ export function TypeStep({
   }, [onReviewSubmit]);
 
   const handleScanShare = useCallback(
-    (result: ReceiptOcrResult, occurredOn: string) => {
-      onScanShare(result, occurredOn);
+    (
+      result: ReceiptOcrResult,
+      occurredOn: string,
+      splitModes: readonly AssignmentItemSplitMode[],
+    ) => {
+      onScanShare(result, occurredOn, splitModes);
     },
     [onScanShare],
   );

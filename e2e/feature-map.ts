@@ -340,6 +340,17 @@ export const features: Feature[] = [
     ],
   },
   {
+    id: "expenses.receipt-split-modes",
+    name: "Escolher como dividir cada item do recibo",
+    area: "expenses",
+    reach: [{ route: "/app/bill/new", controls: ["Escanear nota", "Processar", "Por unidade", "Compartilhado", "Criar sala de divisão"] }],
+    proofs: [
+      vitest("src/app/app/bill/new/use-split-mode-review.test.tsx", "fills every line with the suggested mode once it lands"),
+      vitest("src/components/bill/scanned-items-review.test.tsx", "passes the suggested modes to the room in item order"),
+      vitest("src/app/app/bill/new/use-assignment-room-entry.test.tsx", "sends each line's chosen split mode in item order"),
+    ],
+  },
+  {
     id: "expenses.voice",
     name: "Registrar conta falando",
     area: "expenses",

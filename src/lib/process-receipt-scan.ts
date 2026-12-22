@@ -13,7 +13,7 @@ const OCR_DEADLINE_MS = 35_000;
  * Fetches with our own deadline, honouring a caller's signal too. The timer
  * and listener are always released, so an abandoned scan leaves nothing armed.
  */
-async function fetchWithDeadline(
+export async function fetchWithDeadline(
   input: string,
   init: RequestInit,
   deadlineMs: number,
