@@ -1,10 +1,10 @@
 "use client";
 
 import { Check, DoorOpen, Frown, Sparkles, Users } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useBackHandler } from "@/hooks/use-back-handler";
 import type { ItemDivisionParticipant } from "@/components/bill/item-division-editor";
-import { ReceiptItemRow } from "@/components/bill/receipt/receipt-item-row";
+import { ReceiptItemRow, type ReceiptLineCombination } from "@/components/bill/receipt/receipt-item-row";
 import { AvatarStack } from "@/components/shared/avatar-stack";
 import { Money } from "@/components/shared/money";
 import { ScreenHeader } from "@/components/shared/screen-header";
@@ -33,6 +33,7 @@ import {
   type ScannedReceiptSplitModeReview,
   useSplitModeReview,
 } from "@/app/app/bill/new/use-split-mode-review";
+import { combineReceiptLines, findCombinableLines, replaceLinesByOrigin } from "@/lib/receipt-combine";
 import type { ReceiptItem, ReceiptOcrResult } from "@/lib/receipt-ocr";
 import { cn } from "@/lib/utils";
 import type { AssignmentItemSplitMode } from "@/types/assignment-room";
@@ -126,6 +127,26 @@ function SplitModeSuggestionStatus({
   );
 }
 
+type ReviewRow = {
+  origin: number;
+  item: ReceiptItem;
+  amountText: string;
+  members: readonly ReviewRow[];
+};
+
+function combinedRow(rows: readonly ReviewRow[]): ReviewRow {
+  const [first] = rows;
+  const item = combineReceiptLines(rows.map((row) => row.item));
+  return {
+    origin: first.origin,
+    item,
+    amountText: centsText(item.totalCents),
+    members: rows
+      .flatMap((row) => (row.members.length > 0 ? row.members : [row]))
+      .sort((left, right) => left.origin - right.origin),
+  };
+}
+
 export interface ScannedItemsReviewProps {
   result: ReceiptOcrResult;
   participants: ItemDivisionParticipant[];
@@ -157,16 +178,17 @@ export function ScannedItemsReview({
   inGroup = false,
   inConversation = false,
 }: ScannedItemsReviewProps) {
-  const [items, setItems] = useState<ReceiptItem[]>(() =>
-    result.items.map((item) => ({
-      ...item,
-      quantity: quantityToMilliunits(item.quantity),
+  const [rows, setRows] = useState<ReviewRow[]>(() =>
+    result.items.map((item, origin) => ({
+      origin,
+      item: { ...item, quantity: quantityToMilliunits(item.quantity) },
+      amountText: centsText(item.totalCents),
+      members: [],
     })),
   );
+  const items = rows.map((row) => row.item);
   const splitModeReview = useSplitModeReview(items);
-  const [amountTexts, setAmountTexts] = useState<Record<number, string>>(() =>
-    Object.fromEntries(result.items.map((item, index) => [index, centsText(item.totalCents)])),
-  );
+  const [combineAnswered, setCombineAnswered] = useState(false);
   const [merchant, setMerchant] = useState(result.merchant ?? "");
   const [occurredOn, setOccurredOn] = useState(initialOccurredOn || todayIsoDate);
   const [serviceFee, setServiceFee] = useState(() => {
@@ -175,6 +197,13 @@ export function ScannedItemsReview({
   });
   const [panel, setPanel] = useState<{ index: number } | null>(null);
   useBackHandler(panel !== null, () => setPanel(null));
+  const [focusRequest, setFocusRequest] = useState<{ id: string } | null>(null);
+  useEffect(() => {
+    if (focusRequest === null) {
+      return;
+    }
+    document.getElementById(focusRequest.id)?.focus();
+  }, [focusRequest]);
 
   const subtotalCents = items.reduce((sum, item) => sum + item.totalCents, 0);
   const serviceFeeResult = parseServiceFeeBasisPointsText(serviceFee || "0");
@@ -183,9 +212,7 @@ export function ScannedItemsReview({
     : null;
   const serviceFeeCents = serviceFeeCentsResult?.ok ? serviceFeeCentsResult.value : 0;
   const totalCents = subtotalCents + serviceFeeCents + result.fixedFeesCents;
-  const amountsValid = items.every((item, index) =>
-    isAmountValid(item, amountTexts[index] ?? ""),
-  );
+  const amountsValid = rows.every((row) => isAmountValid(row.item, row.amountText));
   const descriptionsValid = items.every((item) => isDescriptionValid(item.description));
   const totalWithinCap = totalCents <= (MAX_EXPENSE_CENTS as number);
   const receiptValid =
@@ -204,56 +231,70 @@ export function ScannedItemsReview({
   const canConfirm = participants.length >= 2 && receiptValid;
 
   const handleNameChange = (index: number, value: string) => {
-    setItems((current) =>
-      current.map((item, itemIndex) =>
-        itemIndex === index ? { ...item, description: value } : item,
+    setRows((current) =>
+      current.map((row, rowIndex) =>
+        rowIndex === index ? { ...row, item: { ...row.item, description: value } } : row,
       ),
     );
   };
 
   const handleAmountChange = (index: number, text: string) => {
-    setAmountTexts((current) => ({ ...current, [index]: text }));
     const total = amountCentsForText(text);
-    if (total === null) return;
-    const currentItem = items[index];
-    if (!currentItem) return;
-    const unitPriceCents = unitPriceForTotal(currentItem, total);
-    if (unitPriceCents === null) return;
-    setItems((current) =>
-      current.map((item, itemIndex) =>
-        itemIndex === index ? { ...item, totalCents: total, unitPriceCents } : item,
-      ),
+    setRows((current) =>
+      current.map((row, rowIndex) => {
+        if (rowIndex !== index) return row;
+        const unitPriceCents = total === null ? null : unitPriceForTotal(row.item, total);
+        if (total === null || unitPriceCents === null) return { ...row, amountText: text };
+        return {
+          ...row,
+          amountText: text,
+          item: { ...row.item, totalCents: total, unitPriceCents },
+        };
+      }),
     );
   };
 
   const handleQuantityChange = (index: number, quantityMilliunits: number) => {
     if (quantityMilliunits <= 0 || quantityMilliunits > MAX_EXPENSE_QUANTITY_MILLIUNITS) return;
-    const currentItem = items[index];
-    if (!currentItem) return;
-    const total = amountCentsForText(amountTexts[index] ?? "") ?? currentItem.totalCents;
-    const unitPriceCents = unitPriceCentsForLineTotal(quantityMilliunits, total);
-    setItems((current) =>
-      current.map((item, itemIndex) => {
-        if (itemIndex !== index) return item;
-        if (unitPriceCents === null) return { ...item, quantity: quantityMilliunits };
-        return { ...item, quantity: quantityMilliunits, unitPriceCents, totalCents: total };
+    setRows((current) =>
+      current.map((row, rowIndex) => {
+        if (rowIndex !== index) return row;
+        const total = amountCentsForText(row.amountText) ?? row.item.totalCents;
+        const unitPriceCents = unitPriceCentsForLineTotal(quantityMilliunits, total);
+        if (unitPriceCents === null) {
+          return { ...row, item: { ...row.item, quantity: quantityMilliunits } };
+        }
+        return {
+          ...row,
+          item: { ...row.item, quantity: quantityMilliunits, unitPriceCents, totalCents: total },
+        };
       }),
     );
   };
 
   const handleRemoveItem = (index: number) => {
-    setItems((current) => current.filter((_, itemIndex) => itemIndex !== index));
+    setRows((current) => current.filter((_, rowIndex) => rowIndex !== index));
     splitModeReview.onRemoveLine(index);
-    setAmountTexts((current) => {
-      const next: Record<number, string> = {};
-      for (const [key, text] of Object.entries(current)) {
-        const position = Number(key);
-        if (position === index) continue;
-        next[position > index ? position - 1 : position] = text;
-      }
-      return next;
-    });
     setPanel(null);
+  };
+
+  const combineGroup = (indexes: readonly number[]) => {
+    setRows((current) =>
+      replaceLinesByOrigin(current, indexes, [
+        combinedRow(indexes.map((index) => current[index])),
+      ]),
+    );
+    splitModeReview.onCombineLines(indexes);
+    setCombineAnswered(true);
+    setPanel(null);
+    setFocusRequest({ id: `receipt-item-${indexes[0]}-combined` });
+  };
+
+  const separateRow = (index: number) => {
+    setRows((current) => replaceLinesByOrigin(current, [index], current[index].members));
+    splitModeReview.onSeparateLine(index);
+    setPanel(null);
+    setFocusRequest({ id: `receipt-item-${index}-edit` });
   };
 
   const togglePanel = (index: number) => {
@@ -288,6 +329,53 @@ export function ScannedItemsReview({
     const normalized = normalizedReceipt();
     if (!normalized) return;
     onShare(normalized.result, normalized.occurredOn, splitModes);
+  };
+
+  const combinableGroups = findCombinableLines(items).map((group) => ({
+    indexes: group.indexes,
+    count: group.indexes.reduce((sum, member) => sum + Math.max(rows[member].members.length, 1), 0),
+  }));
+  const groupIndexByRow = new Map<number, number>();
+  combinableGroups.forEach((group, groupIndex) => {
+    for (const index of group.indexes) groupIndexByRow.set(index, groupIndex);
+  });
+  const actionAt = (index: number): ReceiptLineCombination["action"] => {
+    const groupIndex = groupIndexByRow.get(index);
+    if (groupIndex === undefined) return undefined;
+    const group = combinableGroups[groupIndex];
+    const actionIndex = group.indexes.findLast((member) => rows[member].members.length === 0);
+    if (index !== actionIndex) return undefined;
+    if (combineAnswered || groupIndex > 0) {
+      return { kind: "quiet", count: group.count, onCombine: () => combineGroup(group.indexes) };
+    }
+    return {
+      kind: "prompt",
+      count: group.count,
+      onCombine: () => combineGroup(group.indexes),
+      onKeepSeparate: () => {
+        setCombineAnswered(true);
+        setFocusRequest({ id: `receipt-item-${index}-combine` });
+      },
+    };
+  };
+  const combinationAt = (index: number): ReceiptLineCombination | undefined => {
+    const row = rows[index];
+    const groupIndex = groupIndexByRow.get(index);
+    const grouping = {
+      linkedFromPrevious: groupIndex !== undefined && groupIndexByRow.get(index - 1) === groupIndex,
+      linkedToNext: groupIndex !== undefined && groupIndexByRow.get(index + 1) === groupIndex,
+      action: actionAt(index),
+    };
+    if (row.members.length > 0) {
+      return {
+        ...grouping,
+        kind: "combined",
+        originalLines: row.members.map((member) => member.item),
+        onSeparate: () => separateRow(index),
+      };
+    }
+    if (groupIndex === undefined) return undefined;
+    return { ...grouping, kind: "matching" };
   };
 
   const showItemIcons = items.some((item) => isItemIcon(item.icon));
@@ -334,21 +422,22 @@ export function ScannedItemsReview({
             </p>
           )}
           <div className="divide-y divide-border/60">
-            {items.map((item, index) => (
+            {rows.map((row, index) => (
               <ReceiptItemRow
-                key={index}
-                item={item}
+                key={row.origin}
+                item={row.item}
                 showIcon={showItemIcons}
                 index={index}
-                amountText={amountTexts[index] ?? centsText(item.totalCents)}
-                amountInvalid={!isAmountValid(item, amountTexts[index] ?? centsText(item.totalCents))}
-                nameInvalid={!isDescriptionValid(item.description)}
+                amountText={row.amountText}
+                amountInvalid={!isAmountValid(row.item, row.amountText)}
+                nameInvalid={!isDescriptionValid(row.item.description)}
                 panelOpen={panel?.index === index}
                 onTogglePanel={togglePanel}
                 onNameChange={handleNameChange}
                 onQuantityChange={handleQuantityChange}
                 onAmountChange={handleAmountChange}
                 onRemove={handleRemoveItem}
+                combination={combinationAt(index)}
                 splitMode={{
                   value: splitModeReview.modes[index],
                   pending: modesPending,

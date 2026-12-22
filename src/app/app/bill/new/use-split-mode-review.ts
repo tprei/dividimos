@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { replaceLinesByOrigin } from "@/lib/receipt-combine";
 import type { ReceiptItem } from "@/lib/receipt-ocr";
 import { requestSplitModes } from "@/lib/suggest-split-modes";
 import type { AssignmentItemSplitMode } from "@/types/assignment-room";
@@ -9,6 +10,7 @@ type SplitModeLine = {
   origin: number;
   mode: AssignmentItemSplitMode | null;
   handSet: boolean;
+  members: readonly SplitModeLine[];
 };
 
 export interface ScannedReceiptSplitModeReview {
@@ -16,13 +18,15 @@ export interface ScannedReceiptSplitModeReview {
   phase: "waiting" | "landed" | "failed";
   landedStatusCollapsed: boolean;
   onModeChange: (index: number, mode: AssignmentItemSplitMode) => void;
+  onCombineLines: (indexes: readonly number[]) => void;
+  onSeparateLine: (index: number) => void;
   onRemoveLine: (index: number) => void;
 }
 
 export function useSplitModeReview(items: readonly ReceiptItem[]): ScannedReceiptSplitModeReview {
   const [requestItems] = useState(items);
   const [lines, setLines] = useState<SplitModeLine[]>(() =>
-    requestItems.map((_, origin) => ({ origin, mode: null, handSet: false })),
+    requestItems.map((_, origin) => ({ origin, mode: null, handSet: false, members: [] })),
   );
   const [phase, setPhase] = useState<ScannedReceiptSplitModeReview["phase"]>(
     requestItems.length > 0 ? "waiting" : "landed",
@@ -36,7 +40,10 @@ export function useSplitModeReview(items: readonly ReceiptItem[]): ScannedReceip
       (suggested) => {
         if (controller.signal.aborted) return;
         setLines((current) =>
-          current.map((line) => (line.handSet ? line : { ...line, mode: suggested[line.origin] })),
+          current.map((line) => ({
+            ...line,
+            mode: line.handSet ? line.mode : suggested[line.origin],
+          })),
         );
         setPhase("landed");
       },
@@ -64,6 +71,34 @@ export function useSplitModeReview(items: readonly ReceiptItem[]): ScannedReceip
           position === index ? { ...line, mode, handSet: true } : line,
         ),
       );
+    },
+    onCombineLines: (indexes) => {
+      setLines((current) => {
+        const selected = indexes.map((index) => current[index]);
+        const [first] = selected;
+        return replaceLinesByOrigin(current, indexes, [
+          {
+            ...first,
+            members: selected
+              .flatMap((line) => (line.members.length > 0 ? line.members : [line]))
+              .sort((left, right) => left.origin - right.origin),
+          },
+        ]);
+      });
+    },
+    onSeparateLine: (index) => {
+      setLines((current) => {
+        const combined = current[index];
+        return replaceLinesByOrigin(
+          current,
+          [index],
+          combined.members.map((member) => ({
+            ...member,
+            mode: combined.mode,
+            handSet: combined.handSet,
+          })),
+        );
+      });
     },
     onRemoveLine: (index) => {
       setLines((current) => current.filter((_, position) => position !== index));
