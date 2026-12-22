@@ -246,12 +246,13 @@ describe("Host controls", () => {
     const user = userEvent.setup();
     const onClose = vi.fn();
     const onReturnToReview = vi.fn();
-    const { rerender } = render(<RoomHostControls unownedLineCount={1} complete={false} closed={false} onClose={onClose} />);
-    expect(screen.getByRole("button", { name: /Encerrar sala/ })).toBeDisabled();
-    rerender(<RoomHostControls unownedLineCount={0} complete closed={false} onClose={onClose} />);
+    const footer = { totalCents: 4_000, leftoverItemCount: 0, onReviewLeftovers: vi.fn(), onClose };
+    const { rerender } = render(<RoomHostControls {...footer} complete={false} closed={false} />);
+    expect(screen.getByRole("button", { name: "Encerrar sala" })).toBeDisabled();
+    rerender(<RoomHostControls {...footer} complete closed={false} />);
     await user.click(screen.getByRole("button", { name: "Encerrar sala" }));
     expect(onClose).toHaveBeenCalledOnce();
-    rerender(<RoomHostControls unownedLineCount={0} complete closed onClose={onClose} onReturnToReview={onReturnToReview} />);
+    rerender(<RoomHostControls {...footer} complete closed onReturnToReview={onReturnToReview} />);
     await user.click(screen.getByRole("button", { name: "Voltar à revisão" }));
     expect(onReturnToReview).toHaveBeenCalledOnce();
   });
