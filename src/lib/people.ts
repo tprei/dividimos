@@ -26,14 +26,37 @@ const PT_PARTICLES: Record<string, true> = {
 
 const segmenter = new Intl.Segmenter("pt-BR", { granularity: "grapheme" });
 
-function getLetterOrNumberGraphemes(text: string): string[] {
+const LETTER = /(?![\u00AA\u00BA])\p{L}/u;
+const NUMBER = /\p{N}/u;
+
+function getGraphemes(text: string, pattern: RegExp): string[] {
   const graphemes: string[] = [];
   for (const item of segmenter.segment(text)) {
-    if (/\p{L}|\p{N}/u.test(item.segment)) {
+    if (pattern.test(item.segment)) {
       graphemes.push(item.segment);
     }
   }
   return graphemes;
+}
+
+function getLetterOrNumberGraphemes(text: string): string[] {
+  return getGraphemes(text, /\p{L}|\p{N}/u);
+}
+
+function initialsFromTokens(tokens: readonly string[], pattern: RegExp): string {
+  let surnameToken: string | undefined;
+  for (let i = tokens.length - 1; i >= 1; i--) {
+    if (PT_PARTICLES[tokens[i].toLowerCase()] !== true) {
+      surnameToken = tokens[i];
+      break;
+    }
+  }
+
+  const firstGraphemes = getGraphemes(tokens[0], pattern);
+  if (surnameToken === undefined) {
+    return firstGraphemes.slice(0, 2).join("").toLocaleUpperCase("pt-BR");
+  }
+  return (firstGraphemes[0] + getGraphemes(surnameToken, pattern)[0]).toLocaleUpperCase("pt-BR");
 }
 
 export function initialsOf(name: string): string {
@@ -42,50 +65,20 @@ export function initialsOf(name: string): string {
   const withoutParens = name.replace(/\([^)]*\)/g, " ").trim();
   const normalized = (withoutParens.length > 0 ? withoutParens : name.trim()).normalize("NFC");
 
-  const allLetterGraphemes = getLetterOrNumberGraphemes(normalized);
-  if (allLetterGraphemes.length === 0) {
-    for (const item of segmenter.segment(normalized)) {
-      if (/\p{Extended_Pictographic}|\p{Emoji_Presentation}|\p{Regional_Indicator}/u.test(item.segment)) {
-        return item.segment;
-      }
-    }
-    return "?";
-  }
+  const tokens = normalized.split(/[\s-]+/).filter((token) => token.length > 0);
 
-  const rawTokens = normalized.split(/[\s-]+/).filter((token) => token.length > 0);
-  const validTokens = rawTokens.filter((token) => getLetterOrNumberGraphemes(token).length > 0);
-  if (validTokens.length === 0) return "?";
+  const letterTokens = tokens.filter((token) => LETTER.test(token));
+  if (letterTokens.length > 0) return initialsFromTokens(letterTokens, LETTER);
 
-  if (validTokens.length === 1) {
-    const letters = getLetterOrNumberGraphemes(validTokens[0]);
-    if (letters.length >= 2) {
-      return (letters[0] + letters[1]).toLocaleUpperCase("pt-BR");
-    }
-    return letters[0].toLocaleUpperCase("pt-BR");
-  }
+  const numberTokens = tokens.filter((token) => NUMBER.test(token));
+  if (numberTokens.length > 0) return initialsFromTokens(numberTokens, NUMBER);
 
-  const firstToken = validTokens[0];
-  const firstInitial = getLetterOrNumberGraphemes(firstToken)[0].toLocaleUpperCase("pt-BR");
-
-  let lastNonParticleIndex = -1;
-  for (let i = validTokens.length - 1; i >= 1; i--) {
-    if (PT_PARTICLES[validTokens[i].toLowerCase()] !== true) {
-      lastNonParticleIndex = i;
-      break;
+  for (const item of segmenter.segment(normalized)) {
+    if (/\p{Extended_Pictographic}|\p{Emoji_Presentation}|\p{Regional_Indicator}/u.test(item.segment)) {
+      return item.segment;
     }
   }
-
-  if (lastNonParticleIndex !== -1) {
-    const lastToken = validTokens[lastNonParticleIndex];
-    const lastInitial = getLetterOrNumberGraphemes(lastToken)[0].toLocaleUpperCase("pt-BR");
-    return firstInitial + lastInitial;
-  }
-
-  const firstLetters = getLetterOrNumberGraphemes(firstToken);
-  if (firstLetters.length >= 2) {
-    return (firstLetters[0] + firstLetters[1]).toLocaleUpperCase("pt-BR");
-  }
-  return firstLetters[0].toLocaleUpperCase("pt-BR");
+  return "?";
 }
 
 export function firstNameOf(name: string): string {
