@@ -226,7 +226,7 @@ test.describe("when the payment response is lost", () => {
 
 ## Ambient Tests (production canaries)
 
-`ambient/**` runs against the deployed production app, never a local stack. The vitest probes (`npm run test:ambient`, `vitest.ambient.config.mts`) call production Supabase RPCs as the seeded bot troupe; the Playwright specs (`npm run test:ambient:web`, `playwright.ambient.config.ts`) drive the deployed web app as those bots on a Pixel 7 profile. They run on a 30-minute schedule in `.github/workflows/ambient.yml`; failures open/comment on the `synthetic-prod` issue and post to Telegram. Everything the bots write stays inside the bot accounts and bot groups (`ambient/bots.ts`), and the suite prunes its own history.
+`ambient/**` runs against the deployed production app, never a local stack. The vitest probes (`npm run test:ambient`, `vitest.ambient.config.mts`) call production Supabase RPCs as the seeded bot troupe; the Playwright specs (`npm run test:ambient:web`, `playwright.ambient.config.ts`) drive the deployed web app as those bots on a Pixel 7 profile. They run every 6 hours from `.github/workflows/ambient.yml`; failures open/comment on the `synthetic-prod` issue and post to Telegram. Everything the bots write stays inside the bot accounts and bot groups (`ambient/bots.ts`), and the suite prunes its own history.
 
 Environment (workflow secrets/vars, or local exports): `AMBIENT_SUPABASE_URL`, `AMBIENT_SUPABASE_ANON_KEY`, `AMBIENT_SUPABASE_SERVICE_ROLE_KEY`, `AMBIENT_SUPABASE_JWT_SECRET`, `AMBIENT_BOT_KEY_SEED`, `AMBIENT_BASE_URL`, `AMBIENT_GOOGLE_CLIENT_ID`.
 
@@ -552,7 +552,7 @@ The three push-time test layers run in GitHub Actions on push to `main` and on p
 | Integration | `.github/workflows/integration.yml` | Integration tests against local Supabase |
 | Synthetic | `.github/workflows/synthetic.yml` | Synthetic E2E tests against local Supabase + dev server |
 | Design Examples | `.github/workflows/design.yml` | Every component catalog example against the layout rules, on a dev server with no Supabase running |
-| Ambient | `.github/workflows/ambient.yml` | Production canaries (bot probes + web smoke), every 30 min or manual dispatch |
+| Ambient | `.github/workflows/ambient.yml` | Production canaries (bot probes + web smoke), every 6 hours or manual dispatch |
 | Weekly Explorer | `.github/workflows/explorer.yml` | A cheap model exploring the local app; one `explorer` issue per run with findings, every Monday or manual dispatch |
 
 ## Environment variables
