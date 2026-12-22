@@ -98,7 +98,7 @@ export function InviteByHandlePanel({ groupId, members, onClose, onInvited }: In
           <Input
             className="pl-7"
             aria-label="Handle da pessoa"
-            placeholder="handle do usuario"
+            placeholder="handle do usuário"
             value={handleInput}
             onChange={(e) => {
               setHandleInput(e.target.value.replace(/ /g, "."));

@@ -469,7 +469,7 @@ describe("InviteByHandlePanel", () => {
       />,
     );
 
-    const input = screen.getByPlaceholderText("handle do usuario");
+    const input = screen.getByPlaceholderText("handle do usuário");
     fireEvent.change(input, { target: { value: "@dave" } });
     await userEvent.click(screen.getByRole("button", { name: "Buscar handle" }));
 
@@ -499,7 +499,7 @@ describe("InviteByHandlePanel", () => {
       />,
     );
 
-    const input = screen.getByPlaceholderText("handle do usuario");
+    const input = screen.getByPlaceholderText("handle do usuário");
     fireEvent.change(input, { target: { value: "ninguem" } });
     await userEvent.click(screen.getByRole("button", { name: "Buscar handle" }));
 
@@ -530,7 +530,7 @@ describe("InviteByHandlePanel", () => {
       />,
     );
 
-    const input = screen.getByPlaceholderText("handle do usuario");
+    const input = screen.getByPlaceholderText("handle do usuário");
     fireEvent.change(input, { target: { value: "carol" } });
     await userEvent.click(screen.getByRole("button", { name: "Buscar handle" }));
 
