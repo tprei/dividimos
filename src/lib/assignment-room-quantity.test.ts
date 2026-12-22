@@ -1,9 +1,20 @@
 import { describe, expect, it } from "vitest";
 import {
-  claimOptionsFor,
   claimQuantityLabel,
+  claimStepperFor,
   formatRoomTicks,
+  isPartialUnitClaim,
 } from "./assignment-room-quantity";
+
+describe("isPartialUnitClaim", () => {
+  it("flags only claims that are not whole units", () => {
+    expect(isPartialUnitClaim(60_000)).toBe(true);
+    expect(isPartialUnitClaim(120_001)).toBe(true);
+    expect(isPartialUnitClaim(0)).toBe(false);
+    expect(isPartialUnitClaim(120_000)).toBe(false);
+    expect(isPartialUnitClaim(240_000)).toBe(false);
+  });
+});
 
 describe("formatRoomTicks", () => {
   it("names common fractions of one item instead of rounding them", () => {
@@ -56,112 +67,158 @@ describe("formatRoomTicks", () => {
   });
 });
 
-describe("claimOptionsFor", () => {
-  it("offers each available whole unit up to six", () => {
-    expect(claimOptionsFor(8_000, 360_000, 0)).toEqual({
-      kind: "whole",
-      total: 8,
-      options: [
-        { label: "1", ticks: 120_000 },
-        { label: "2", ticks: 240_000 },
-        { label: "3", ticks: 360_000 },
+describe("claimStepperFor", () => {
+  it("adds one whole unit at a time when nothing is held", () => {
+    expect(
+      claimStepperFor({ quantityMilliunits: 20_000, savedTicks: 0, availableTicks: 2_400_000 }),
+    ).toEqual({
+      wholeUnits: true,
+      minusTicks: null,
+      plusTicks: 120_000,
+      parts: [
+        { kind: "half", ticks: 60_000, disabled: false, selected: false },
+        { kind: "third", ticks: 40_000, disabled: false, selected: false },
+        { kind: "quarter", ticks: 30_000, disabled: false, selected: false },
       ],
     });
   });
 
-  it("adds the exact remainder when whole-unit options cannot express it", () => {
-    expect(claimOptionsFor(8_000, 300_000, 0)).toEqual({
-      kind: "whole",
-      total: 8,
-      options: [
-        { label: "1", ticks: 120_000 },
-        { label: "2", ticks: 240_000 },
-        { label: "O resto · 2,5", ticks: 300_000 },
+  it("steps down and up across the whole units already held", () => {
+    expect(
+      claimStepperFor({ quantityMilliunits: 20_000, savedTicks: 240_000, availableTicks: 2_160_000 }),
+    ).toEqual({
+      wholeUnits: true,
+      minusTicks: 120_000,
+      plusTicks: 360_000,
+      parts: [
+        { kind: "half", ticks: 60_000, disabled: false, selected: false },
+        { kind: "third", ticks: 40_000, disabled: false, selected: false },
+        { kind: "quarter", ticks: 30_000, disabled: false, selected: false },
       ],
     });
   });
 
-  it("uses a bounded whole-unit stepper above six available units", () => {
-    expect(claimOptionsFor(8_000, 840_000, 0)).toEqual({
-      kind: "stepper",
-      maxUnits: 7,
-      total: 8,
-    });
-  });
-
-  it("offers only fractions that fit and adds a distinct remainder", () => {
-    expect(claimOptionsFor(1_000, 80_000, 4)).toEqual({
-      kind: "fractions",
-      options: [
-        { label: "Metade", ticks: 60_000 },
-        { label: "⅓", ticks: 40_000 },
-        { label: "¼", ticks: 30_000 },
-        { label: "O resto · 2/3", ticks: 80_000 },
-      ],
-    });
-    expect(claimOptionsFor(1_000, 40_000, 4)).toEqual({
-      kind: "fractions",
-      options: [
-        { label: "⅓", ticks: 40_000 },
-        { label: "¼", ticks: 30_000 },
+  it("moves from a part to one unit with plus and to zero with minus", () => {
+    expect(
+      claimStepperFor({ quantityMilliunits: 20_000, savedTicks: 60_000, availableTicks: 2_340_000 }),
+    ).toEqual({
+      wholeUnits: true,
+      minusTicks: 0,
+      plusTicks: 120_000,
+      parts: [
+        { kind: "half", ticks: 60_000, disabled: false, selected: true },
+        { kind: "third", ticks: 40_000, disabled: false, selected: false },
+        { kind: "quarter", ticks: 30_000, disabled: false, selected: false },
       ],
     });
   });
 
-  it("offers the named full-line fractions when the whole item fits", () => {
-    expect(claimOptionsFor(1_000, 120_000, 4)).toEqual({
-      kind: "fractions",
-      options: [
-        { label: "Inteira", ticks: 120_000 },
-        { label: "Metade", ticks: 60_000 },
-        { label: "⅓", ticks: 40_000 },
-        { label: "¼", ticks: 30_000 },
+  it("stops plus short of a unit nobody can reach and offers the leftover", () => {
+    expect(
+      claimStepperFor({ quantityMilliunits: 20_000, savedTicks: 240_000, availableTicks: 100_000 }),
+    ).toEqual({
+      wholeUnits: true,
+      minusTicks: 120_000,
+      plusTicks: null,
+      parts: [
+        { kind: "half", ticks: 60_000, disabled: false, selected: false },
+        { kind: "third", ticks: 40_000, disabled: false, selected: false },
+        { kind: "quarter", ticks: 30_000, disabled: false, selected: false },
+        { kind: "rest", ticks: 100_000, disabled: false, selected: false },
       ],
     });
   });
 
-  it("offers a fifth once five participants are active, not before", () => {
-    expect(claimOptionsFor(1_000, 120_000, 4)).toEqual({
-      kind: "fractions",
-      options: [
-        { label: "Inteira", ticks: 120_000 },
-        { label: "Metade", ticks: 60_000 },
-        { label: "⅓", ticks: 40_000 },
-        { label: "¼", ticks: 30_000 },
-      ],
-    });
-    expect(claimOptionsFor(1_000, 120_000, 5)).toEqual({
-      kind: "fractions",
-      options: [
-        { label: "Inteira", ticks: 120_000 },
-        { label: "Metade", ticks: 60_000 },
-        { label: "⅓", ticks: 40_000 },
-        { label: "¼", ticks: 30_000 },
-        { label: "⅕", ticks: 24_000 },
+  it("disables parts larger than what is free and offers the leftover", () => {
+    expect(
+      claimStepperFor({ quantityMilliunits: 20_000, savedTicks: 0, availableTicks: 35_000 }),
+    ).toEqual({
+      wholeUnits: true,
+      minusTicks: null,
+      plusTicks: null,
+      parts: [
+        { kind: "half", ticks: 60_000, disabled: true, selected: false },
+        { kind: "third", ticks: 40_000, disabled: true, selected: false },
+        { kind: "quarter", ticks: 30_000, disabled: false, selected: false },
+        { kind: "rest", ticks: 35_000, disabled: false, selected: false },
       ],
     });
   });
 
-  it("unlocks a sixth at six people and an eighth only at eight", () => {
-    const throughSixth = [
-      { label: "Inteira", ticks: 120_000 },
-      { label: "Metade", ticks: 60_000 },
-      { label: "⅓", ticks: 40_000 },
-      { label: "¼", ticks: 30_000 },
-      { label: "⅕", ticks: 24_000 },
-      { label: "⅙", ticks: 20_000 },
-    ];
-    expect(claimOptionsFor(1_000, 120_000, 6)).toEqual({
-      kind: "fractions",
-      options: throughSixth,
+  it("offers the leftover of a multi-unit quantity as its own part", () => {
+    expect(
+      claimStepperFor({ quantityMilliunits: 3_000, savedTicks: 0, availableTicks: 320_000 }),
+    ).toEqual({
+      wholeUnits: true,
+      minusTicks: null,
+      plusTicks: 120_000,
+      parts: [
+        { kind: "half", ticks: 60_000, disabled: false, selected: false },
+        { kind: "third", ticks: 40_000, disabled: false, selected: false },
+        { kind: "quarter", ticks: 30_000, disabled: false, selected: false },
+        { kind: "rest", ticks: 80_000, disabled: false, selected: false },
+      ],
     });
-    expect(claimOptionsFor(1_000, 120_000, 7)).toEqual({
-      kind: "fractions",
-      options: throughSixth,
+  });
+
+  it("moves a single line between zero and the whole line", () => {
+    expect(
+      claimStepperFor({ quantityMilliunits: 350, savedTicks: 0, availableTicks: 42_000 }),
+    ).toEqual({
+      wholeUnits: false,
+      minusTicks: null,
+      plusTicks: 42_000,
+      parts: [
+        { kind: "half", ticks: 21_000, disabled: false, selected: false },
+        { kind: "third", ticks: 14_000, disabled: false, selected: false },
+        { kind: "quarter", ticks: 10_500, disabled: false, selected: false },
+      ],
     });
-    expect(claimOptionsFor(1_000, 120_000, 8)).toEqual({
-      kind: "fractions",
-      options: [...throughSixth, { label: "⅛", ticks: 15_000 }],
+  });
+
+  it("offers the rest of a single line only when part of it is taken", () => {
+    expect(
+      claimStepperFor({ quantityMilliunits: 1_000, savedTicks: 0, availableTicks: 80_000 }),
+    ).toEqual({
+      wholeUnits: false,
+      minusTicks: null,
+      plusTicks: null,
+      parts: [
+        { kind: "half", ticks: 60_000, disabled: false, selected: false },
+        { kind: "third", ticks: 40_000, disabled: false, selected: false },
+        { kind: "quarter", ticks: 30_000, disabled: false, selected: false },
+        { kind: "rest", ticks: 80_000, disabled: false, selected: false },
+      ],
+    });
+  });
+
+  it("offers no rest for a single line whose free quantity is one whole unit", () => {
+    expect(
+      claimStepperFor({ quantityMilliunits: 1_500, savedTicks: 0, availableTicks: 120_000 }),
+    ).toEqual({
+      wholeUnits: false,
+      minusTicks: null,
+      plusTicks: null,
+      parts: [
+        { kind: "half", ticks: 90_000, disabled: false, selected: false },
+        { kind: "third", ticks: 60_000, disabled: false, selected: false },
+        { kind: "quarter", ticks: 45_000, disabled: false, selected: false },
+      ],
+    });
+  });
+
+  it("selects a half of a single line and steps minus back to zero", () => {
+    expect(
+      claimStepperFor({ quantityMilliunits: 1_000, savedTicks: 60_000, availableTicks: 60_000 }),
+    ).toEqual({
+      wholeUnits: false,
+      minusTicks: 0,
+      plusTicks: 120_000,
+      parts: [
+        { kind: "half", ticks: 60_000, disabled: false, selected: true },
+        { kind: "third", ticks: 40_000, disabled: false, selected: false },
+        { kind: "quarter", ticks: 30_000, disabled: false, selected: false },
+      ],
     });
   });
 });

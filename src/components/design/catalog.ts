@@ -32,6 +32,7 @@ import { identityWatermarkExamples } from "@/components/shared/identity-watermar
 import { itemIconExamples } from "@/components/shared/item-icon.examples";
 import { logoExamples } from "@/components/shared/logo.examples";
 import { moneyExamples } from "@/components/shared/money.examples";
+import { computedAmountExamples } from "@/components/shared/computed-amount.examples";
 import { splitModeTagExamples } from "@/components/shared/split-mode-tag.examples";
 import { moneyReadStateExamples } from "@/components/shared/money-read-state.examples";
 import { nativeUpdateScreenExamples } from "@/components/shared/native-update-screen.examples";
@@ -76,6 +77,7 @@ export const CATALOG: readonly ExampleSet[] = [
   archivedGroupBannerExamples,
   avatarStackExamples,
   celebrationExamples,
+  computedAmountExamples,
   emptyStateExamples,
   groupAvatarExamples,
   guestAvatarExamples,

@@ -3,19 +3,12 @@ import { devices } from "@playwright/test";
 import type { Browser, BrowserContext, Locator, Page } from "@playwright/test";
 import { expect, test } from "../fixtures";
 
-/**
- * The reported room defects, exercised on real phone screens: the room would
- * not scroll, there was nowhere to invite anybody, and taking half of a
- * one-unit item made the other half vanish.
- */
-
 const TINY_PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
   "base64",
 );
 const ROOM_TIMEOUT = 5_000;
 const MERCHANT = "HMSHost Helsinki";
-type RoomList = "Itens" | "Ainda sem dono" | "Minha parte";
 
 interface OcrItem {
   description: string;
@@ -24,7 +17,6 @@ interface OcrItem {
   totalCents: number;
 }
 
-/** Two one-unit lines, matching the receipt in the bug report. */
 const TWO_LINES: OcrItem[] = [
   { description: "Toast Bacon Egg", quantity: 1, unitPriceCents: 690, totalCents: 690 },
   { description: "Caffe Latte S", quantity: 1, unitPriceCents: 510, totalCents: 510 },
@@ -39,28 +31,67 @@ function longReceipt(): OcrItem[] {
   }));
 }
 
-function row(page: Page, list: RoomList, description: string): Locator {
+function row(page: Page, description: string): Locator {
   return page
-    .getByRole("region", { name: list })
-    .locator("li[data-item-id]")
+    .getByRole("region", { name: "Por unidade" })
+    .locator("li")
     .filter({ has: page.getByText(description, { exact: true }) });
 }
 
-function rowButton(page: Page, list: RoomList, description: string): Locator {
-  if (list === "Itens") {
-    return row(page, list, description).getByRole("button", {
-      name: description,
-      exact: true,
-    });
-  }
-  return row(page, list, description).getByRole("button", {
-    name: new RegExp(`(Escolher quantidade de|Editar escolhas de) ${description}`),
+function stepper(page: Page, description: string): Locator {
+  return row(page, description).getByRole("group", {
+    name: `Quantidade de ${description}`,
   });
 }
 
+function quantityButton(page: Page, description: string, spoken: string): Locator {
+  return stepper(page, description).getByRole("button", {
+    name: `${spoken} de ${description}, pegar uma parte`,
+  });
+}
+
+async function openParts(page: Page, description: string): Promise<Locator> {
+  await stepper(page, description)
+    .getByRole("button", { name: /pegar uma parte/ })
+    .click();
+  return row(page, description).getByRole("group", {
+    name: `${description}: parte de uma unidade`,
+  });
+}
+
+async function openEditor(page: Page, description: string): Promise<Locator> {
+  await row(page, description)
+    .getByRole("button", { name: `Mais opções de ${description}` })
+    .click();
+  await page.getByRole("button", { name: "Ajustar valores" }).click();
+  const editor = page.getByRole("form", { name: `Dividir ${description}` });
+  await expect(editor).toBeVisible();
+  return editor;
+}
+
+async function selectSelf(editor: Locator): Promise<void> {
+  const self = editor.getByRole("button", { name: "Você", exact: true });
+  if ((await self.getAttribute("aria-pressed")) === "false") await self.click();
+}
+
+async function chooseFraction(
+  page: Page,
+  description: string,
+  fraction: "Inteira" | "Metade" | "⅓",
+): Promise<Locator> {
+  const editor = await openEditor(page, description);
+  await editor.getByRole("radio", { name: "Ajustar" }).click();
+  await selectSelf(editor);
+  if (fraction === "Inteira") {
+    await editor.getByRole("slider", { name: "Parte de Você" }).press("End");
+  } else {
+    const chip = fraction === "Metade" ? "½" : fraction;
+    await editor.getByRole("button", { name: `${chip} para Você`, exact: true }).click();
+  }
+  return editor;
+}
+
 async function recordClipboard(context: BrowserContext): Promise<void> {
-  // WebKit refuses the clipboard permissions Chromium grants, so the test
-  // records what the app copies instead of reading a real clipboard.
   await context.addInitScript(() => {
     const record = (text: string) => {
       window.__copiedText = text;
@@ -98,9 +129,6 @@ async function stubOcr(page: Page, items: OcrItem[]): Promise<void> {
 }
 
 async function waitForRoom(page: Page): Promise<void> {
-  // The invitation opens over the board on arrival, and a modal takes the
-  // background out of the accessibility tree, so the wait uses text rather
-  // than the heading role.
   await page.waitForURL(/\/room\/[0-9a-f-]{36}/i, { timeout: 20_000 });
   await expect(page.getByText(MERCHANT).first()).toBeVisible({ timeout: 20_000 });
   await expect(page.getByText("Reconectando.", { exact: false })).toBeHidden({
@@ -108,7 +136,6 @@ async function waitForRoom(page: Page): Promise<void> {
   });
 }
 
-/** Scan a receipt and open its room, returning the copied invitation. */
 async function openRoom(page: Page, items: OcrItem[]): Promise<string> {
   await stubOcr(page, items);
   await page.goto("/app/bill/new?scan=true");
@@ -134,51 +161,14 @@ async function openRoom(page: Page, items: OcrItem[]): Promise<string> {
   return invitation;
 }
 
-function localInvitation(invitation: string): string {
-  const url = new URL(invitation);
-  return `${url.pathname}${url.hash}`;
-}
-
 async function joinAsGuest(page: Page, invitation: string, name: string): Promise<void> {
-  await page.goto(localInvitation(invitation));
+  const inviteUrl = new URL(invitation);
+  await page.goto(`${inviteUrl.pathname}${inviteUrl.hash}`);
   await page.getByRole("textbox", { name: "Seu nome" }).fill(name);
   await page.getByRole("button", { name: "Entrar na sala" }).click();
   await waitForRoom(page);
 }
 
-async function chooseFraction(
-  page: Page,
-  list: RoomList,
-  description: string,
-  fraction: string,
-): Promise<Locator> {
-  if (list === "Itens") {
-    const card = row(page, "Itens", description);
-    const toggle = card.getByRole("button", { name: description, exact: true });
-    if ((await toggle.getAttribute("aria-expanded")) === "false") {
-      await toggle.click();
-    }
-    const editor = card.getByRole("form", { name: `Dividir ${description}` });
-    await editor.getByRole("button", { name: "Limpar" }).click();
-    await editor.getByRole("button", { name: "Você", exact: true }).click();
-    if (fraction !== "Inteira") {
-      const chip = fraction === "Metade" ? "½" : fraction;
-      await editor.getByRole("radio", { name: "Ajustar" }).click();
-      await editor.getByRole("button", { name: `${chip} para Você`, exact: true }).click();
-    }
-    return editor;
-  }
-  await rowButton(page, list, description).click();
-  const dialog = page.getByRole("dialog", { name: description });
-  await dialog.getByRole("button", { name: fraction, exact: true }).click();
-  return dialog;
-}
-
-/**
- * Sample the drawn QR back into a module matrix. The three finder patterns sit
- * in the extreme corners of the code area, so the dark-pixel bounding box is
- * exactly that area and each module centre can be read directly.
- */
 async function readQrModules(page: Page, size: number): Promise<number[]> {
   return page.evaluate((moduleCount) => {
     const canvas = document.querySelector<HTMLCanvasElement>(
@@ -216,12 +206,6 @@ async function readQrModules(page: Page, size: number): Promise<number[]> {
   }, size);
 }
 
-
-/**
- * A joiner scans the QR on their own phone, so joiner contexts use the real
- * iPhone and Pixel descriptors. WebKit rejects `isMobile`, so that single flag
- * is dropped there while the screen, scale, touch and user agent stay.
- */
 function phoneContext(browser: Browser, model: "iPhone 13" | "Pixel 5") {
   const { defaultBrowserType, isMobile, ...screen } = devices[model];
   void defaultBrowserType;
@@ -253,7 +237,6 @@ test.describe("Assignment room on a phone", () => {
     const roomId = new URL(page.url()).pathname.split("/").at(-1) as string;
     expect(invitation).toMatch(new RegExp(`/room/${roomId}#armj1_`));
 
-    // The invitation must be reachable without scrolling the room at all.
     const invite = page.getByRole("button", { name: "Convidar" });
     const viewport = page.viewportSize();
     const box = await invite.boundingBox();
@@ -263,9 +246,6 @@ test.describe("Assignment room on a phone", () => {
       expect(box.y + box.height).toBeLessThanOrEqual(viewport.height);
     }
 
-    // The rendered QR must carry the same invitation the copy button produced.
-    // Reading the drawn modules back and comparing them with the library's
-    // encoding of that URL is the same check a scanner performs.
     await invite.click();
     const inviteDialog = page.getByRole("dialog", { name: "Sala de itens" });
     await expect(inviteDialog.getByLabel("QR code do convite")).toBeVisible();
@@ -275,10 +255,9 @@ test.describe("Assignment room on a phone", () => {
       .toEqual(Array.from(expected.data, (bit) => (bit ? 1 : 0)));
     await inviteDialog.getByRole("button", { name: "Entrar na sala" }).click();
 
-    // A signed-in invitee joins as themselves and never types a name; an
-    // anonymous invitee still gets the guest form.
     const memberSession = await newSession(member);
-    await memberSession.page.goto(localInvitation(invitation));
+    const memberInviteUrl = new URL(invitation);
+    await memberSession.page.goto(`${memberInviteUrl.pathname}${memberInviteUrl.hash}`);
     await expect(
       memberSession.page.getByText(`Entrar como ${member.name.split(" ")[0]}`),
     ).toBeVisible({ timeout: 20_000 });
@@ -313,7 +292,6 @@ test.describe("Assignment room on a phone", () => {
       expect(rows.filter((row) => row.user_id === null)).toHaveLength(1);
       expect(rows.map((row) => row.person_ct)).not.toContain(null);
 
-      // A reload must keep the stored invitation usable and must not rotate it.
       await page.reload();
       await waitForRoom(page);
       await page.getByRole("button", { name: "Convidar" }).click();
@@ -326,21 +304,14 @@ test.describe("Assignment room on a phone", () => {
         .getByRole("button", { name: "Entrar na sala" })
         .click();
 
-      // Register the bill and check the signed-in joiner kept an account share
-      // and received an ordinary group invitation.
-      const toastEditor = await chooseFraction(page, "Itens", "Toast Bacon Egg", "Inteira");
+      const toastEditor = await chooseFraction(page, "Toast Bacon Egg", "Inteira");
       await toastEditor.getByRole("button", { name: "Salvar divisão" }).click();
       await expect(toastEditor).toBeHidden({ timeout: ROOM_TIMEOUT });
-      // Rui takes the latte in his own session.
-      await rowButton(memberSession.page, "Ainda sem dono", "Caffe Latte S").click();
-      const latte = memberSession.page.getByRole("dialog", { name: "Caffe Latte S" });
-      await latte.getByRole("button", { name: "Inteira", exact: true }).click();
-      await latte.getByRole("button", { name: /^Peguei / }).click();
-      await expect(latte).toBeHidden({ timeout: ROOM_TIMEOUT });
-      // The claim reaches the host only by sync, and closing before it lands
-      // would leave the latte unclaimed.
+      await stepper(memberSession.page, "Caffe Latte S")
+        .getByRole("button", { name: "Pegar o item inteiro" })
+        .click();
       await expect(
-        row(page, "Itens", "Caffe Latte S").getByText(/sobrando|Sem dono|incompleto/),
+        row(page, "Caffe Latte S").getByText(/sem dono/),
       ).toHaveCount(0, { timeout: ROOM_TIMEOUT });
 
       await page.getByRole("button", { name: /^Encerrar sala/ }).click();
@@ -383,7 +354,7 @@ test.describe("Assignment room on a phone", () => {
     await recordClipboard(context);
     await loginAs(host, { navigate: false });
     await openRoom(page, TWO_LINES);
-    const editor = await chooseFraction(page, "Itens", "Toast Bacon Egg", "Metade");
+    const editor = await chooseFraction(page, "Toast Bacon Egg", "Metade");
     const save = editor.getByRole("button", { name: "Salvar divisão" });
     await save.scrollIntoViewIfNeeded();
     await expect(save).toBeInViewport();
@@ -406,13 +377,9 @@ test.describe("Assignment room on a phone", () => {
     page,
     seed,
   }) => {
-    // Mobile WebKit has no wheel input at all, so there the browser's own
-    // "bring this into view" scroll of the same container is the gesture.
     const supportsWheel = !(browserName === "webkit" && isMobile);
     const host = await seed.createUser({ name: "Ana Rolagem" });
     await recordClipboard(context);
-    // Phone projects already run a narrow screen; only the desktop project
-    // needs shrinking to the smallest size the app supports.
     const projectViewport = page.viewportSize();
     if ((projectViewport?.width ?? 0) > 420) {
       await page.setViewportSize({ width: 360, height: 740 });
@@ -427,39 +394,34 @@ test.describe("Assignment room on a phone", () => {
     }));
     expect(metrics.scrollHeight).toBeGreaterThan(metrics.clientHeight);
 
-    // A real scroll of the room, never an assignment to scrollTop.
     if (supportsWheel) {
       await page.mouse.move(180, 400);
       await page.mouse.wheel(0, 600);
     } else {
-      await row(page, "Itens", "Item longo número 12").scrollIntoViewIfNeeded();
+      await row(page, "Item longo número 12").scrollIntoViewIfNeeded();
     }
     await expect
       .poll(() => scroller.evaluate((node) => node.scrollTop), { timeout: ROOM_TIMEOUT })
       .toBeGreaterThan(0);
 
-    const lastRow = row(page, "Itens", "Item longo número 12");
+    const lastRow = row(page, "Item longo número 12");
     await lastRow.scrollIntoViewIfNeeded();
     await expect(lastRow).toBeInViewport();
     const footer = page.getByRole("button", { name: /^Encerrar sala/ });
     await footer.scrollIntoViewIfNeeded();
     await expect(footer).toBeInViewport();
 
-    // Nothing may leak horizontally on the narrowest supported screen.
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     );
     expect(overflow).toBeLessThanOrEqual(0);
 
-    // Opening the invitation and inline editor must leave the room scrollable.
     await page.getByRole("button", { name: "Convidar" }).click();
     await page
       .getByRole("dialog", { name: "Sala de itens" })
       .getByRole("button", { name: "Entrar na sala" })
       .click();
-    const item = row(page, "Itens", "Item longo número 1");
-    await item.getByRole("button", { name: "Item longo número 1", exact: true }).click();
-    const editor = item.getByRole("form", { name: "Dividir Item longo número 1" });
+    const editor = await openEditor(page, "Item longo número 1");
     await editor.getByRole("button", { name: "Cancelar" }).click();
     await expect(editor).toBeHidden();
 
@@ -471,7 +433,7 @@ test.describe("Assignment room on a phone", () => {
     if (supportsWheel) {
       await page.mouse.wheel(0, 400);
     } else {
-      await row(page, "Itens", "Item longo número 12").scrollIntoViewIfNeeded();
+      await row(page, "Item longo número 12").scrollIntoViewIfNeeded();
     }
     await expect
       .poll(() => scroller.evaluate((node) => node.scrollTop), { timeout: ROOM_TIMEOUT })
@@ -496,83 +458,58 @@ test.describe("Assignment room on a phone", () => {
     try {
       await joinAsGuest(guestPage, invitation, "Bia Metade");
 
-      // Choosing a fraction is a draft. Until it is confirmed the other phone
-      // still sees the whole item free.
-      const toast = await chooseFraction(page, "Itens", "Toast Bacon Egg", "Metade");
-      await expect(
-        row(guestPage, "Ainda sem dono", "Toast Bacon Egg").getByText(
-          "Inteira",
-        ),
-      ).toBeVisible();
+      const guestWhole = stepper(guestPage, "Toast Bacon Egg").getByRole("button", {
+        name: "Pegar o item inteiro",
+      });
+      await expect(guestWhole).toBeEnabled({ timeout: ROOM_TIMEOUT });
 
-      // Cancelling keeps the room untouched.
+      const toast = await chooseFraction(page, "Toast Bacon Egg", "Metade");
+      await expect(guestWhole).toBeEnabled();
       await page.keyboard.press("Escape");
       await page
         .getByRole("alertdialog", { name: "Descartar as divisões não salvas?" })
         .getByRole("button", { name: "Descartar", exact: true })
         .click();
       await expect(toast).toBeHidden();
-      await expect(
-        row(guestPage, "Ainda sem dono", "Toast Bacon Egg").getByText(
-          "Inteira",
-        ),
-      ).toBeVisible();
+      await expect(guestWhole).toBeEnabled();
 
-      const confirmed = await chooseFraction(page, "Itens", "Toast Bacon Egg", "Metade");
+      const confirmed = await chooseFraction(page, "Toast Bacon Egg", "Metade");
+      await expect(
+        confirmed.getByRole("slider", { name: "Parte de Você" }),
+      ).toHaveAttribute("aria-valuetext", "metade");
+      await expect(confirmed.getByText("Falta metade")).toBeVisible();
       await confirmed.getByRole("button", { name: "Salvar divisão" }).click();
       await expect(confirmed).toBeHidden({ timeout: ROOM_TIMEOUT });
 
-      // The reported bug: the other half must stay available, on both phones.
-      const toastRow = row(page, "Itens", "Toast Bacon Egg");
-      await expect(toastRow.getByText("incompleto")).toBeVisible({ timeout: ROOM_TIMEOUT });
-      const toastToggle = toastRow.getByRole("button", {
-        name: "Toast Bacon Egg",
-        exact: true,
+      await expect(row(page, "Toast Bacon Egg").getByText("1/2 sem dono")).toBeVisible({
+        timeout: ROOM_TIMEOUT,
       });
-      if ((await toastToggle.getAttribute("aria-expanded")) === "false") {
-        await toastToggle.click();
-      }
-      await expect(toastRow.getByRole("slider", { name: "Parte de Você" })).toHaveAttribute("aria-valuetext", "metade");
-      await expect(
-        row(guestPage, "Ainda sem dono", "Toast Bacon Egg").getByText(
-          "Falta metade",
-        ),
-      ).toBeVisible({ timeout: ROOM_TIMEOUT });
+      await expect(guestWhole).toBeDisabled({ timeout: ROOM_TIMEOUT });
 
-      const guestHalf = await chooseFraction(
-        guestPage,
-        "Ainda sem dono",
-        "Toast Bacon Egg",
-        "Metade",
-      );
-      await guestHalf.getByRole("button", { name: /^Peguei / }).click();
-      await expect(guestHalf).toBeHidden({ timeout: ROOM_TIMEOUT });
-      await expect(
-        row(page, "Itens", "Toast Bacon Egg").getByText(/sobrando|Sem dono|incompleto/),
-      ).toHaveCount(0, { timeout: ROOM_TIMEOUT });
-
-      // Releasing the host's half hands it back rather than wiping the guest's.
-      const releaseRow = row(page, "Itens", "Toast Bacon Egg");
-      const releaseToggle = releaseRow.getByRole("button", {
-        name: "Toast Bacon Egg",
-        exact: true,
+      const guestParts = await openParts(guestPage, "Toast Bacon Egg");
+      await guestParts.getByRole("button", { name: "Metade" }).click();
+      await expect(quantityButton(guestPage, "Toast Bacon Egg", "metade")).toBeVisible({
+        timeout: ROOM_TIMEOUT,
       });
-      if ((await releaseToggle.getAttribute("aria-expanded")) === "false") {
-        await releaseToggle.click();
-      }
-      const release = releaseRow.getByRole("form", { name: "Dividir Toast Bacon Egg" });
+      await expect(row(guestPage, "Toast Bacon Egg").getByText("Você paga")).toBeVisible({
+        timeout: ROOM_TIMEOUT,
+      });
+      await expect(row(page, "Toast Bacon Egg").getByText(/sem dono/)).toHaveCount(0, {
+        timeout: ROOM_TIMEOUT,
+      });
+
+      const release = await openEditor(page, "Toast Bacon Egg");
       await release.getByRole("radio", { name: "Ajustar" }).click();
-      await release.getByRole("button", { name: "Você", exact: true }).click();
+      await selectSelf(release);
+      await release.getByRole("slider", { name: "Parte de Você" }).press("Home");
       await release.getByRole("button", { name: "Salvar divisão" }).click();
       await expect(release).toBeHidden({ timeout: ROOM_TIMEOUT });
-      await expect(
-        row(guestPage, "Minha parte", "Toast Bacon Egg").getByText("metade"),
-      ).toBeVisible({ timeout: ROOM_TIMEOUT });
-      await expect(
-        row(guestPage, "Ainda sem dono", "Toast Bacon Egg").getByText(
-          "Falta metade",
-        ),
-      ).toBeVisible({ timeout: ROOM_TIMEOUT });
+      await expect(quantityButton(guestPage, "Toast Bacon Egg", "metade")).toBeVisible({
+        timeout: ROOM_TIMEOUT,
+      });
+      await expect(row(page, "Toast Bacon Egg").getByText("1/2 sem dono")).toBeVisible({
+        timeout: ROOM_TIMEOUT,
+      });
     } finally {
       await guestContext.close();
     }
@@ -596,33 +533,28 @@ test.describe("Assignment room on a phone", () => {
     try {
       await joinAsGuest(guestPage, invitation, "Bia Terço");
 
-      const third = await chooseFraction(page, "Itens", "Caffe Latte S", "⅓");
+      const third = await chooseFraction(page, "Caffe Latte S", "⅓");
       await expect(third.getByRole("slider", { name: "Parte de Você" })).toHaveAttribute("aria-valuetext", "⅓");
       await third.getByRole("button", { name: "Salvar divisão" }).click();
       await expect(third).toBeHidden({ timeout: ROOM_TIMEOUT });
 
-      // A third of one item reads as a third, never as 0,333 or raw ticks.
-      const latteRow = row(page, "Itens", "Caffe Latte S");
-      await expect(latteRow.getByText("incompleto")).toBeVisible({ timeout: ROOM_TIMEOUT });
-      const latteToggle = latteRow.getByRole("button", {
-        name: "Caffe Latte S",
-        exact: true,
+      await expect(row(page, "Caffe Latte S").getByText("2/3 sem dono")).toBeVisible({
+        timeout: ROOM_TIMEOUT,
       });
-      if ((await latteToggle.getAttribute("aria-expanded")) === "false") {
-        await latteToggle.click();
-      }
-      await expect(latteRow.getByRole("slider", { name: "Parte de Você" })).toHaveAttribute("aria-valuetext", "⅓");
 
-      // The guest asks for more than is left and is told so, keeping the draft.
-      await rowButton(guestPage, "Ainda sem dono", "Caffe Latte S").click();
-      const guestDialog = guestPage.getByRole("dialog", { name: "Caffe Latte S" });
-      await expect(guestDialog.getByRole("button", { name: "Inteira", exact: true })).toHaveCount(0);
-      await guestDialog.getByRole("button", { name: /^O resto/ }).click();
-      await guestDialog.getByRole("button", { name: /^Peguei / }).click();
-      await expect(guestDialog).toBeHidden({ timeout: ROOM_TIMEOUT });
-      await expect(
-        row(page, "Itens", "Caffe Latte S").getByText(/sobrando|Sem dono|incompleto/),
-      ).toHaveCount(0, { timeout: ROOM_TIMEOUT });
+      const guestPlus = stepper(guestPage, "Caffe Latte S").getByRole("button", {
+        name: "Pegar o item inteiro",
+      });
+      await expect(guestPlus).toBeDisabled({ timeout: ROOM_TIMEOUT });
+
+      const latteParts = await openParts(guestPage, "Caffe Latte S");
+      await latteParts.getByRole("button", { name: /^O resto/ }).click();
+      await expect(quantityButton(guestPage, "Caffe Latte S", "2/3")).toBeVisible({
+        timeout: ROOM_TIMEOUT,
+      });
+      await expect(row(page, "Caffe Latte S").getByText(/sem dono/)).toHaveCount(0, {
+        timeout: ROOM_TIMEOUT,
+      });
     } finally {
       await guestContext.close();
     }

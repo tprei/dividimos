@@ -16,7 +16,13 @@ import {
  */
 
 /** Ticks in one whole item. */
-const TICKS_PER_UNIT = 1_000 * ROOM_TICKS_PER_MILLIUNIT;
+export const TICKS_PER_UNIT = 1_000 * ROOM_TICKS_PER_MILLIUNIT;
+
+export const MULTI_UNIT_MILLIUNITS = 2_000;
+
+export function isPartialUnitClaim(ticks: number): boolean {
+  return ticks % TICKS_PER_UNIT !== 0;
+}
 
 /** Denominators that read as fractions rather than as an odd ratio. */
 const FAMILIAR_DENOMINATORS = new Set([2, 3, 4, 5, 6, 8, 10]);
@@ -53,17 +59,21 @@ const APPROX_UNITS = new Intl.NumberFormat("pt-BR", {
   maximumFractionDigits: 2,
 });
 
-export type ClaimOptions =
-  | {
-      kind: "whole";
-      options: Array<{ label: string; ticks: number }>;
-      total: number;
-    }
-  | { kind: "stepper"; maxUnits: number; total: number }
-  | {
-      kind: "fractions";
-      options: Array<{ label: string; ticks: number }>;
-    };
+export type ClaimPartKind = "half" | "third" | "quarter" | "rest";
+
+export type ClaimStepper = {
+  wholeUnits: boolean;
+  minusTicks: number | null;
+  plusTicks: number | null;
+  parts: {
+    kind: ClaimPartKind;
+    ticks: number;
+    disabled: boolean;
+    selected: boolean;
+  }[];
+};
+
+type ClaimSteps = Pick<ClaimStepper, "minusTicks" | "plusTicks">;
 
 function assertRoomQuantity(value: number, name: string): void {
   if (!Number.isSafeInteger(value) || value < 0) {
@@ -163,7 +173,7 @@ function partialPercentLabel(ticks: number, capacityTicks: number): string {
 export function claimQuantityLabel(quantityMilliunits: number, ticks: number): string {
   assertRoomQuantity(quantityMilliunits, "quantity milliunits");
   assertRoomQuantity(ticks, "claim ticks");
-  if (quantityMilliunits >= 2_000) {
+  if (quantityMilliunits >= MULTI_UNIT_MILLIUNITS) {
     return ticks % ROOM_TICKS_PER_MILLIUNIT === 0
       ? formatExpenseQuantity((ticks / ROOM_TICKS_PER_MILLIUNIT) as ExpenseQuantity)
       : formatRoomTicks(ticks);
@@ -182,82 +192,69 @@ export function claimQuantityLabel(quantityMilliunits: number, ticks: number): s
   return formatRoomTicks(ticks);
 }
 
-/**
- * Build the finite set of quantities offered by the claim sheet.
- *
- * `maxTicks` is the largest absolute claim the selected participant may make:
- * their saved ticks plus the line's currently unclaimed ticks.
- * `activeParticipantCount` unlocks the ⅕ ⅙ ⅛ shares once the room actually has
- * enough people to split into them.
- */
-export function claimOptionsFor(
-  quantityMilliunits: number,
-  maxTicks: number,
-  activeParticipantCount: number,
-): ClaimOptions {
+/** Stepper bounds for one participant's claim on a line: whole-unit or single-line steps, and the part chips. */
+export function claimStepperFor(input: {
+  quantityMilliunits: number;
+  savedTicks: number;
+  availableTicks: number;
+}): ClaimStepper {
+  const { quantityMilliunits, savedTicks, availableTicks } = input;
   assertRoomQuantity(quantityMilliunits, "quantity milliunits");
-  assertRoomQuantity(maxTicks, "maximum claim ticks");
-  assertRoomQuantity(activeParticipantCount, "active participant count");
-
+  assertRoomQuantity(savedTicks, "saved claim ticks");
+  assertRoomQuantity(availableTicks, "available claim ticks");
   const capacityTicks = quantityMilliunits * ROOM_TICKS_PER_MILLIUNIT;
-  if (!Number.isSafeInteger(capacityTicks)) {
-    throw new RangeError(`invalid quantity milliunits: ${quantityMilliunits}`);
-  }
-  const availableTicks = Math.min(maxTicks, capacityTicks);
+  assertRoomQuantity(capacityTicks, "quantity ticks");
 
-  if (quantityMilliunits >= 2_000) {
-    const total = quantityMilliunits / 1_000;
-    const wholeUnits = Math.floor(availableTicks / TICKS_PER_UNIT);
-    if (wholeUnits > 6) {
-      return { kind: "stepper", maxUnits: wholeUnits, total };
-    }
-
-    const options = Array.from({ length: wholeUnits }, (_, index) => {
-      const units = index + 1;
-      return { label: String(units), ticks: units * TICKS_PER_UNIT };
-    });
-    if (
-      availableTicks > 0 &&
-      !options.some((option) => option.ticks === availableTicks)
-    ) {
-      options.push({
-        label: `O resto · ${formatRoomTicks(availableTicks)}`,
-        ticks: availableTicks,
-      });
-    }
-    return { kind: "whole", options, total };
-  }
-
-  const fractions = [
-    { label: "Inteira", ticks: capacityTicks },
-    { label: "Metade", ticks: capacityTicks / 2 },
-    { label: "⅓", ticks: capacityTicks / 3 },
-    { label: "¼", ticks: capacityTicks / 4 },
+  const limitTicks = savedTicks + availableTicks;
+  const wholeUnits = quantityMilliunits >= MULTI_UNIT_MILLIUNITS;
+  const steps = wholeUnits
+    ? wholeUnitSteps(savedTicks, limitTicks)
+    : singleLineSteps(savedTicks, capacityTicks, limitTicks);
+  const partBase = wholeUnits ? TICKS_PER_UNIT : capacityTicks;
+  const fractionParts: { kind: ClaimPartKind; ticks: number }[] = [
+    { kind: "half", ticks: partBase / 2 },
+    { kind: "third", ticks: partBase / 3 },
+    { kind: "quarter", ticks: partBase / 4 },
   ];
-  if (activeParticipantCount >= 5) {
-    fractions.push({ label: "⅕", ticks: capacityTicks / 5 });
-  }
-  if (activeParticipantCount >= 6) {
-    fractions.push({ label: "⅙", ticks: capacityTicks / 6 });
-  }
-  if (activeParticipantCount >= 8) {
-    fractions.push({ label: "⅛", ticks: capacityTicks / 8 });
-  }
-  const options = fractions.filter(
-    (option) =>
-      Number.isSafeInteger(option.ticks) &&
-      option.ticks > 0 &&
-      option.ticks <= availableTicks,
-  );
-
+  const restTicks = wholeUnits ? limitTicks % TICKS_PER_UNIT : limitTicks;
   if (
-    availableTicks > 0 &&
-    !options.some((option) => option.ticks === availableTicks)
+    limitTicks % TICKS_PER_UNIT !== 0 &&
+    restTicks < partBase &&
+    fractionParts.every((part) => part.ticks !== restTicks)
   ) {
-    options.push({
-      label: `O resto · ${formatRoomTicks(availableTicks)}`,
-      ticks: availableTicks,
-    });
+    fractionParts.push({ kind: "rest", ticks: restTicks });
   }
-  return { kind: "fractions", options };
+
+  return {
+    wholeUnits,
+    minusTicks: steps.minusTicks,
+    plusTicks: steps.plusTicks,
+    parts: fractionParts.map((part) => ({
+      ...part,
+      disabled: part.ticks > limitTicks,
+      selected: part.ticks === savedTicks,
+    })),
+  };
+}
+
+function wholeUnitSteps(savedTicks: number, limitTicks: number): ClaimSteps {
+  const unitOffset = savedTicks % TICKS_PER_UNIT;
+  const stepBackTicks = unitOffset === 0 ? TICKS_PER_UNIT : unitOffset;
+  const nextUnitTicks = savedTicks - unitOffset + TICKS_PER_UNIT;
+  return {
+    minusTicks: savedTicks === 0 ? null : savedTicks - stepBackTicks,
+    plusTicks: nextUnitTicks <= limitTicks ? nextUnitTicks : null,
+  };
+}
+
+function singleLineSteps(
+  savedTicks: number,
+  capacityTicks: number,
+  limitTicks: number,
+): ClaimSteps {
+  const fitsWhole = capacityTicks <= limitTicks && savedTicks !== capacityTicks;
+  return {
+    minusTicks: savedTicks === 0 ? null : 0,
+    plusTicks: fitsWhole ? capacityTicks : null,
+  };
 }
