@@ -551,6 +551,31 @@
       "authenticated": true,
       "note": "Authenticated host-only RPC; writes several participants' shares of one item in one revision."
     },
+    "public.set_assignment_room_item_split_mode(p_room_id uuid, p_item_id uuid, p_expected_item_revision bigint, p_split_mode text)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated host-only RPC; switches one assignment item between per-unit and shared."
+    },
+    "public.set_assignment_room_share_member(p_room_id uuid, p_member_token text, p_item_id uuid, p_participant_id uuid, p_member boolean)": {
+      "anon": true,
+      "authenticated": true,
+      "note": "Capability RPC; an active member enters or leaves a shared item for their own seat, the host for any active seat."
+    },
+    "public.set_assignment_room_participant_done(p_room_id uuid, p_member_token text, p_done boolean)": {
+      "anon": true,
+      "authenticated": true,
+      "note": "Capability RPC; an active member marks their own seat as done choosing with their member token."
+    },
+    "public.split_assignment_room_leftovers(p_room_id uuid, p_items jsonb, p_participant_ids jsonb)": {
+      "anon": false,
+      "authenticated": true,
+      "note": "Authenticated host-only RPC; divides the unowned capacity of the listed items equally among the chosen seats in one revision."
+    },
+    "public.rebalance_assignment_room_shared_item(p_room_id uuid, p_item_id uuid)": {
+      "anon": false,
+      "authenticated": false,
+      "note": "Private even-split helper for shared items; called only inside authorized assignment-room RPCs."
+    },
     "public.set_group_avatar(p_group_id uuid, p_expected_profile_revision integer, p_profile_epoch integer, p_profile_ct bytea, p_photo_id uuid, p_photo_ct bytea)": {
       "anon": false,
       "authenticated": true,
