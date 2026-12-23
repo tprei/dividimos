@@ -45,7 +45,9 @@ export async function recordEpochKey(
   const key = raw === null ? null : await importAeadKey(raw);
   const previewKey = raw === null ? null : await deriveWebPushPreviewKey({ epochKeyRaw: raw, groupId, epoch });
   if (getAuthGeneration() !== auth || cachedEpochKey(id, auth) === null) return null;
+  const opened = key !== null && !cachedEpochKey(id, auth);
   keySession.epochKeyCache.set(id, { generation: auth, key, previewKey });
+  if (opened) useKeyStore.getState().countOpenedEpoch();
   return key;
 }
 

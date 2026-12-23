@@ -149,10 +149,12 @@ export const features: Feature[] = [
     area: "keys",
     reach: [
       { route: "/auth/unlock", controls: ["Continuar sem backup"] },
+      { route: "/app/bill/[id]", controls: ["Pedir acesso"] },
     ],
     proofs: [
       synthetic("keyring-recovery", "a member releases the group keys to the user who started without a backup"),
       synthetic("keyring-recovery", "the group keys reach the user who started without a backup live, with no action from the other member"),
+      synthetic("keyring-recovery", "a waiting bill opens by itself once another member opens the app"),
       vitest("src/app/auth/unlock/unlock-page-client.test.tsx", "starts without backup and continues once after the recovery action completes"),
     ],
   },

@@ -2,6 +2,7 @@
 
 import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from "framer-motion";
 import { Bot, MessageSquare, Share2, UserPlus, Users, UsersRound } from "lucide-react";
+import { useAskForAccess } from "@/hooks/use-ask-for-access";
 import { useAppViewport } from "@/hooks/use-app-viewport";
 import { useInfoView } from "@/hooks/use-info-view";
 import { useInvitationActions } from "@/hooks/use-invitation-actions";
@@ -100,6 +101,7 @@ export function GroupDetailContent({ groupId }: { groupId: string }) {
     (s) => s.openAssignmentRoomsByGroupId[groupId] ?? EMPTY_OPEN_ROOMS,
   );
   const rotationRequired = useKeyStore((s) => s.rotationRequiredGroupIds.includes(groupId));
+  const askForAccess = useAskForAccess();
   const locked = useKeyStore((s) => s.lockedGroupIds.includes(groupId));
   const moneyRead = useAppStore((s) => selectMoneyRead(s, groupId));
   const paintedExpenseCount = useAppStore((s) => s.expenseLists[groupId]?.ids.length ?? 0);
@@ -367,7 +369,7 @@ export function GroupDetailContent({ groupId }: { groupId: string }) {
               )}
 
               <motion.div variants={reduced ? fade : mainContentVariants} className="mt-5">
-                {locked && <LockedGroupNotice variant="full" />}
+                {locked && <LockedGroupNotice onAsk={askForAccess} />}
                 {!locked && <SegmentedControl aria-label="Seções do grupo" value={tab} onChange={setTab} options={[{ value: "saldos", label: "Saldos" }, { value: "contas", label: "Contas" }, { value: "membros", label: "Membros" }]} />}
                 {!locked && tab === "saldos" && <div className="mt-4">
                   {moneyRead === "ready" ? (
