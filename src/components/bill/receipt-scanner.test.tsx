@@ -270,7 +270,7 @@ describe("ReceiptScanner", () => {
       const user = userEvent.setup();
       await user.upload(galleryInput, createMockFile());
 
-      const processBtn = screen.getByText("Processando...").closest("button")!;
+      const processBtn = screen.getByText("Processando…").closest("button")!;
       const changeBtn = screen.getByText("Trocar foto").closest("button")!;
 
       expect(processBtn).toBeDisabled();

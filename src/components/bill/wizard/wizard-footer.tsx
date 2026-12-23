@@ -1,6 +1,5 @@
 "use client";
 
-import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 export interface WizardFooterProps {
@@ -48,17 +47,12 @@ export function WizardFooter({
           type="button"
           size="lg"
           className="h-12 flex-[2] text-base font-bold disabled:opacity-100 disabled:bg-muted disabled:text-muted-foreground disabled:ring-1 disabled:ring-border"
-          disabled={disabled || loading}
+          disabled={disabled}
+          pending={loading}
+          pendingLabel="Salvando…"
           onClick={onContinue}
         >
-          {loading ? (
-            <>
-              <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-              Salvando…
-            </>
-          ) : (
-            continueLabel
-          )}
+          {continueLabel}
         </Button>
       </div>
     </footer>

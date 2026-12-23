@@ -1,7 +1,7 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { Loader2, Receipt, Search, X } from "lucide-react";
+import { Receipt, Search, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
@@ -224,10 +224,11 @@ export function BillsListContent() {
                     variant="outline"
                     size="sm"
                     onClick={handleLoadMore}
-                    disabled={loadingMore}
+                    pending={loadingMore}
+                    pendingLabel="Carregando…"
                     className="w-full"
                   >
-                    {loadingMore ? "Carregando..." : "Carregar mais"}
+                    Carregar mais
                   </Button>
                 )}
               </motion.div>
@@ -245,6 +246,7 @@ export function BillsListContent() {
 
       <Dialog
         open={deleteTarget !== null}
+        dismissable={!deleting}
         onOpenChange={(open) => {
           if (!open) setDeleteTarget(null);
         }}
@@ -264,13 +266,10 @@ export function BillsListContent() {
             <Button
               variant="destructive"
               onClick={handleDelete}
-              disabled={deleting}
+              pending={deleting}
+              pendingLabel="Excluindo…"
             >
-              {deleting ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                "Excluir"
-              )}
+              Excluir
             </Button>
           </DialogFooter>
         </DialogContent>

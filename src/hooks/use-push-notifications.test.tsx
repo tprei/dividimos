@@ -290,6 +290,42 @@ describe("usePushNotifications", () => {
     expect(result.current.error?.retryable).toBe(true);
   });
 
+  it("retry keeps isLoading on until the re-check settles", async () => {
+    mockPushManager.getSubscription.mockResolvedValue(subscriptionWithCurrentKey());
+    globalThis.fetch = vi.fn().mockImplementation((url: string) =>
+      Promise.resolve({
+        ok: url !== "/api/push/subscribe",
+        json: () => Promise.resolve(url === "/api/push/status" ? { subscribed: false } : {}),
+      }),
+    );
+
+    const { result } = renderHook(() => usePushNotifications());
+    await settle();
+    expect(result.current.error?.retryable).toBe(true);
+
+    const upload = Promise.withResolvers<{ ok: boolean; json: () => Promise<unknown> }>();
+    globalThis.fetch = vi.fn().mockImplementation((url: string) => {
+      if (url === "/api/push/subscribe") return upload.promise;
+      return Promise.resolve({
+        ok: true,
+        json: () => Promise.resolve({ subscribed: false }),
+      });
+    });
+
+    act(() => {
+      void result.current.retry();
+    });
+    await settle();
+    expect(result.current.isLoading).toBe(true);
+
+    await act(async () => {
+      upload.resolve({ ok: true, json: () => Promise.resolve({}) });
+    });
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.isSubscribed).toBe(true);
+    expect(result.current.error).toBeNull();
+  });
+
   it("subscribe requests permission and saves subscription", async () => {
     const mockSub = {
       endpoint: "https://fcm.example.com/new",

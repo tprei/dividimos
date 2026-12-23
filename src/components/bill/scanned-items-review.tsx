@@ -522,6 +522,8 @@ export function ScannedItemsReview({
               )}
               onClick={handleShare}
               disabled={!canShare}
+              pending={sharePending}
+              pendingLabel="Criando sala…"
               aria-describedby={
                 [roomShareBlocked && "room-share-blocked", shareError && "room-share-error"]
                   .filter(Boolean)
@@ -529,7 +531,7 @@ export function ScannedItemsReview({
               }
             >
               <DoorOpen aria-hidden="true" />
-              {sharePending ? "Criando sala..." : "Criar sala de divisão"}
+              Criar sala de divisão
             </Button>
           </div>
           {roomShareBlocked && (

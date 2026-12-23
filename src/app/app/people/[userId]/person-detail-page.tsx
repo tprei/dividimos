@@ -27,7 +27,7 @@ export function PersonDetailPage() {
           userId={userId}
           onBack={() => router.back()}
           onMessage={() => void openConversation(userId)}
-          messagePending={starting}
+          messagePending={starting === "conversation"}
         />
       )}
     </motion.div>

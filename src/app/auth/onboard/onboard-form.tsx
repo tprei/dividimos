@@ -100,26 +100,32 @@ function OnboardPageContent({ me, submit, next }: OnboardingFormProps) {
     // sign-out runs, the deletion confirms the epoch it left behind instead,
     // so an account that took over mid-flight keeps its navigation.
     let settledAuth = getAuthGeneration();
+    let left = false;
     try {
       const result = await deleteAccount(me.id, (auth) => {
         settledAuth = auth;
       });
       if (result.ok) {
-        if (getAuthGeneration() === settledAuth) leaveToAuth();
+        if (getAuthGeneration() === settledAuth) {
+          left = true;
+          leaveToAuth();
+        }
         return;
       }
       if (getAuthGeneration() === settledAuth) setLeaveFailed(true);
       else console.error("[onboard] unfinished account discard failed after the session changed:", result);
     } catch (error) {
       if (error instanceof AccountLocalWipeError) {
-        if (getAuthGeneration() === settledAuth) leaveToAuth();
-        else console.error("[onboard] unfinished account discard left local data behind:", error.causes);
+        if (getAuthGeneration() === settledAuth) {
+          left = true;
+          leaveToAuth();
+        } else console.error("[onboard] unfinished account discard left local data behind:", error.causes);
         return;
       }
       if (getAuthGeneration() === settledAuth) setLeaveFailed(true);
       else console.error("[onboard] unfinished account discard failed after the session changed:", error);
     } finally {
-      setLeaving(false);
+      if (!left) setLeaving(false);
     }
   };
 
@@ -135,7 +141,9 @@ function OnboardPageContent({ me, submit, next }: OnboardingFormProps) {
   const [pixKeyType, setPixKeyType] = useState<PixKeyType>("email");
   const [customPixInput, setCustomPixInput] = useState("");
   const [pixError, setPixError] = useState("");
-  const [isPending, startTransition] = useTransition();
+  const [isSubmitting, startSubmit] = useTransition();
+  const [isSkipping, startSkip] = useTransition();
+  const isBusy = isSubmitting || isSkipping;
   const timerRef = useRef<number | NodeJS.Timeout | undefined>(undefined);
   const [handleCheck, setHandleCheck] = useState<{ handle: string; status: HandleAvailability } | null>(null);
   const availability = handle === me.handle ? "available" : handleCheck?.handle === handle ? handleCheck.status : "checking";
@@ -244,7 +252,7 @@ function OnboardPageContent({ me, submit, next }: OnboardingFormProps) {
   const handleSubmit = () => {
     const pixKeyValue = toPixKeyValue(pixKeyType, customPixInput);
 
-    startTransition(async () => {
+    startSubmit(async () => {
       const result = await submit({
         handle,
         name: name.trim(),
@@ -262,7 +270,7 @@ function OnboardPageContent({ me, submit, next }: OnboardingFormProps) {
   };
 
   const handleSkip = () => {
-    startTransition(async () => {
+    startSkip(async () => {
       const result = await submit({ handle, name: name.trim(), pix: null });
       if (result === undefined) {
         router.replace(next);
@@ -488,16 +496,20 @@ function OnboardPageContent({ me, submit, next }: OnboardingFormProps) {
                     className="flex-1 gap-2"
                     size="lg"
                     onClick={handleSubmit}
-                    disabled={!customPixInput || isPending}
+                    disabled={!customPixInput || isBusy}
+                    pending={isSubmitting}
+                    pendingLabel="Salvando…"
                   >
-                    {isPending ? "Salvando..." : "Começar a usar"}
-                    {!isPending && <ArrowRight className="h-4 w-4" />}
+                    Começar a usar
+                    <ArrowRight className="h-4 w-4" />
                   </Button>
                 </div>
                 <Button
                   variant="ghost"
                   onClick={handleSkip}
-                  disabled={isPending}
+                  disabled={isBusy}
+                  pending={isSkipping}
+                  pendingLabel="Pulando…"
                   className="mt-4 w-full rounded-lg text-sm text-muted-foreground hover:text-foreground"
                 >
                   Pular por agora
@@ -535,11 +547,13 @@ function OnboardPageContent({ me, submit, next }: OnboardingFormProps) {
             variant="outline"
             size="lg"
             onClick={handleSwitchAccount}
-            disabled={leaving || isPending}
+            disabled={isBusy}
+            pending={leaving}
+            pendingLabel="Saindo…"
             className="w-full gap-2"
           >
             <LogOut className="h-4 w-4" />
-            {leaving ? "Saindo..." : "Usar outra conta"}
+            Usar outra conta
           </Button>
           <p className="text-xs text-muted-foreground">
             Esta conta ainda não foi concluída. Se você sair agora, ela é descartada.

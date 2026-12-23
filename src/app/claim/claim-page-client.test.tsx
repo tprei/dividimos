@@ -68,6 +68,15 @@ it("stages only on explicit sign-in and claims once on the marked return", async
   expect(await screen.findByRole("alert")).toHaveTextContent("Reabra o link do convite.");
 });
 
+it("shows the sign-in button as pending until the auth redirect leaves the page", async () => {
+  mocks.session.mockResolvedValue(null);
+  const user = userEvent.setup();
+  render(<ClaimPageClient />);
+  await user.click(await screen.findByRole("button", { name: "Entrar" }));
+  expect(mocks.replace).toHaveBeenCalledWith("/auth?next=%2Fclaim%3Fhandoff%3D1");
+  expect(screen.getByRole("button", { name: "Entrando…" })).toBeDisabled();
+});
+
 it("ignores a late claim across an account switch and only accepts a fresh link", async () => {
   const pending = Promise.withResolvers<typeof ack>();
   vi.mocked(claimGuest).mockReturnValueOnce(pending.promise);

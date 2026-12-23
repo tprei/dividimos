@@ -169,6 +169,18 @@ describe("OnboardForm Pix skip", () => {
     await waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
     expect(submit.mock.calls[0][0]).toEqual({ handle: "ana_costa", name: "Ana Costa", pix: null });
   });
+
+  it("shows Pulando… on the skip button and holds the form while the skip is saved", async () => {
+    const user = userEvent.setup();
+    submit.mockReturnValueOnce(Promise.withResolvers<never>().promise);
+    render(<OnboardForm me={me} submit={submit} next="/app" />);
+
+    await advanceToPixStep(user);
+    await user.click(screen.getByRole("button", { name: "Pular por agora" }));
+
+    expect(screen.getByRole("button", { name: "Pulando…" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /Começar a usar/i })).toBeDisabled();
+  });
 });
 
 describe("OnboardForm phone Pix key", () => {

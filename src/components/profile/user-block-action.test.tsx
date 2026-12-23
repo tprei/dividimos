@@ -26,12 +26,13 @@ beforeEach(() => {
 });
 
 describe("UserBlockAction", () => {
-  it("stays disabled until the block list loads", async () => {
+  it("shows the block trigger as pending until the block list loads", async () => {
     const pending = Promise.withResolvers<UserProfile[]>();
     loadUserBlocksMock.mockReturnValueOnce(pending.promise);
     render(<UserBlockAction target={target} />);
 
     expect(screen.getByRole("button", { name: /Bloquear pessoa/ })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /Bloquear pessoa/ })).toHaveAttribute("aria-busy", "true");
     pending.resolve([]);
     await waitFor(() => expect(screen.getByRole("button", { name: /Bloquear pessoa/ })).toBeEnabled());
   });

@@ -23,6 +23,7 @@ import toast from "react-hot-toast";
 import { PixKeyDialog } from "@/components/profile/pix-key-dialog";
 import { ProfileShareModal } from "@/components/profile/profile-share-modal";
 import { ScreenHeader } from "@/components/shared/screen-header";
+import { Skeleton } from "@/components/shared/skeleton";
 import { UserAvatar } from "@/components/shared/user-avatar";
 import { ProfileSkeleton } from "@/components/profile/profile-skeleton";
 import { Chip } from "@/components/ui/chip";
@@ -332,21 +333,13 @@ function AuthenticatedProfilePage({
               <Button
                 size="sm"
                 onClick={handleSaveProfile}
-                disabled={
-                  isSavingProfile ||
-                  !nameInput.trim() ||
-                  !handleInput.trim()
-                }
+                disabled={!nameInput.trim() || !handleInput.trim()}
+                pending={isSavingProfile}
+                pendingLabel="Salvando…"
                 className="gap-1"
               >
-                {isSavingProfile ? (
-                  "Salvando..."
-                ) : (
-                  <>
-                    <Check className="h-3.5 w-3.5" />
-                    Salvar
-                  </>
-                )}
+                <Check className="h-3.5 w-3.5" />
+                Salvar
               </Button>
             </div>
           </motion.div>
@@ -363,15 +356,22 @@ function AuthenticatedProfilePage({
           Chave Pix
         </h2>
         <div className="rounded-2xl border bg-card">
-          <div className="flex items-center gap-3 px-4 py-3">
-            <div className="grid size-10 shrink-0 place-items-center rounded-full bg-primary/15 text-primary">
-              <QrCode className="size-5" />
+          {ownPix.kind === "loading" ? (
+            <div role="status" aria-label={pixCard.text} className="flex items-center gap-3 px-4 py-3">
+              <Skeleton variant="shimmer" className="size-10 shrink-0 rounded-full" />
+              <Skeleton variant="shimmer" className="h-3 flex-1" />
             </div>
-            <p className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground">
-              {pixCard.text}
-            </p>
-            {pixCard.chip && <Chip tone="primary">{pixCard.chip}</Chip>}
-          </div>
+          ) : (
+            <div className="flex items-center gap-3 px-4 py-3">
+              <div className="grid size-10 shrink-0 place-items-center rounded-full bg-primary/15 text-primary">
+                <QrCode className="size-5" />
+              </div>
+              <p className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground">
+                {pixCard.text}
+              </p>
+              {pixCard.chip && <Chip tone="primary">{pixCard.chip}</Chip>}
+            </div>
+          )}
           <div className="px-4 pb-3">
             <Button
               variant="outline"
@@ -504,10 +504,11 @@ function AuthenticatedProfilePage({
           variant="outline"
           className="w-full gap-2 text-destructive"
           onClick={() => void handleSignOut()}
-          disabled={signOutPending}
+          pending={signOutPending}
+          pendingLabel="Saindo…"
         >
           <LogOut className="h-4 w-4" />
-          {signOutPending ? "Saindo..." : "Sair"}
+          Sair
         </Button>
       </motion.div>
       </div>

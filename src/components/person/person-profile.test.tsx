@@ -154,7 +154,11 @@ describe("PersonProfile balance", () => {
     expect(balance.getByText(MONEY_READ_LABEL.error)).toBeInTheDocument();
     expect(balance.queryByText(/R\$/)).not.toBeInTheDocument();
 
+    const answer = Promise.withResolvers<undefined>();
+    vi.mocked(refreshGroup).mockReturnValue(answer.promise);
     await user.click(balance.getByRole("button", { name: "Tentar de novo" }));
+    expect(balance.getByRole("button", { name: "Tentando…" })).toBeDisabled();
+    await act(async () => answer.resolve(undefined));
     expect(refreshGroup).toHaveBeenCalledExactlyOnceWith("g2");
   });
 
@@ -180,5 +184,30 @@ describe("PersonProfile balance", () => {
     expect(balance.getByText(MONEY_READ_LABEL.loading)).toBeInTheDocument();
     expect(balance.queryByText("Carol te deve")).not.toBeInTheDocument();
     expect(balance.queryByText(/R\$/)).not.toBeInTheDocument();
+  });
+});
+
+describe("PersonProfile for a person the store does not know yet", () => {
+  it("shows a loading skeleton, not the not-found message, while the bootstrap is loading", () => {
+    useAppStore.setState({ me, bootstrapStatus: "loading" });
+    render(<PersonProfile userId={CAROL} onBack={vi.fn()} onMessage={vi.fn()} />);
+
+    expect(screen.getByRole("status", { name: "Carregando" })).toBeInTheDocument();
+    expect(screen.queryByText("Não encontramos esse perfil.")).not.toBeInTheDocument();
+  });
+
+  it("says the profile was not found once the bootstrap is ready", () => {
+    useAppStore.setState({ me, bootstrapStatus: "ready" });
+    render(<PersonProfile userId={CAROL} onBack={vi.fn()} onMessage={vi.fn()} />);
+
+    expect(screen.getByText("Não encontramos esse perfil.")).toBeInTheDocument();
+    expect(screen.queryByRole("status", { name: "Carregando" })).not.toBeInTheDocument();
+  });
+
+  it("says the profile was not found after a failed bootstrap instead of loading forever", () => {
+    useAppStore.setState({ me, bootstrapStatus: "error" });
+    render(<PersonProfile userId={CAROL} onBack={vi.fn()} onMessage={vi.fn()} />);
+
+    expect(screen.getByText("Não encontramos esse perfil.")).toBeInTheDocument();
   });
 });

@@ -21,13 +21,12 @@ export function useSignOut(): UseSignOutResult {
 
     setPending(true);
     setError(null);
-    try {
-      const result = await requestSignOut();
-      if (!result.ok) setError("Não foi possível sair");
-      return result;
-    } finally {
+    const result = await requestSignOut();
+    if (!result.ok) {
+      setError("Não foi possível sair");
       setPending(false);
     }
+    return result;
   }, [pending]);
 
   return { pending, error, signOut: execute, retry: execute };

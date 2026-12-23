@@ -1,6 +1,6 @@
 "use client";
 
-import { Loader2, Undo2 } from "lucide-react";
+import { Undo2 } from "lucide-react";
 import { motion, useReducedMotion } from "framer-motion";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -145,17 +145,12 @@ function ActivityRow({ event, groups, meId, actorLabel }: ActivityRowProps) {
                 if (preferences.confirmVoidSettlement) setConfirmOpen(true);
                 else void handleConfirmUndo();
               }}
-              disabled={isUndoing}
+              pending={isUndoing}
+              pendingLabel="Desfazendo…"
               data-testid="activity-undo-settlement"
             >
-              {isUndoing ? (
-                <Loader2 className="h-3 w-3 animate-spin" />
-              ) : (
-                <>
-                  <Undo2 className="h-3 w-3" />
-                  Desfazer
-                </>
-              )}
+              <Undo2 className="h-3 w-3" />
+              Desfazer
             </Button>
           )}
         </div>
@@ -352,17 +347,11 @@ export function ActivityContent() {
             variant="outline"
             size="sm"
             onClick={handleLoadMore}
-            disabled={isLoadingMore}
+            pending={isLoadingMore}
+            pendingLabel="Carregando…"
             className="w-full"
           >
-            {isLoadingMore ? (
-              <>
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                Carregando...
-              </>
-            ) : (
-              "Carregar mais"
-            )}
+            Carregar mais
           </Button>
         </div>
       )}

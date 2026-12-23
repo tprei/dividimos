@@ -169,7 +169,8 @@ describe("AccountSecuritySection", () => {
 
     await user.click(await screen.findByRole("button", { name: "Remover chaves deste aparelho" }));
     await user.click(screen.getByRole("button", { name: "Remover chaves e sair" }));
-    await user.click(screen.getByRole("button", { name: "Remover chaves e sair" }));
+    expect(screen.getByRole("button", { name: "Removendo…" })).toHaveAttribute("aria-disabled", "true");
+    await user.click(screen.getByRole("button", { name: "Removendo…" }));
 
     expect(mocks.removeLocal).toHaveBeenCalledOnce();
     await act(async () => done.resolve());

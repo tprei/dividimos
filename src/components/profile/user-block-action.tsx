@@ -46,6 +46,8 @@ export function UserBlockAction({ target }: { target: UserProfile }) {
     }
   }
 
+  const label = blocked ? "Desbloquear pessoa" : "Bloquear pessoa";
+
   return (
     <>
       <Button
@@ -54,13 +56,15 @@ export function UserBlockAction({ target }: { target: UserProfile }) {
         size="lg"
         className="w-full"
         disabled={!loaded}
+        pending={!loaded && error === null}
+        pendingLabel={label}
         onClick={() => {
           setError(null);
           setOpen(true);
         }}
       >
         <Ban aria-hidden="true" />
-        {blocked ? "Desbloquear pessoa" : "Bloquear pessoa"}
+        {label}
       </Button>
       {!loaded && error && (
         <div className="flex items-center justify-between gap-3">

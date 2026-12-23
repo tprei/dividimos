@@ -63,7 +63,7 @@ describe("SendMessageButton", () => {
 
     await waitFor(() => {
       expect(screen.getByRole("button")).toBeDisabled();
-      expect(screen.getByText("Abrindo conversa...")).toBeInTheDocument();
+      expect(screen.getByText("Abrindo conversa…")).toBeInTheDocument();
     });
 
     resolve({ groupId: "group-abc", created: true });

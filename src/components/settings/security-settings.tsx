@@ -2,7 +2,7 @@
 
 import { useId, useRef, useState } from "react";
 import { motion } from "framer-motion";
-import { AlertCircle, Check, KeyRound, Loader2, ShieldCheck, ShieldOff, Smartphone, X } from "lucide-react";
+import { AlertCircle, Check, KeyRound, ShieldCheck, ShieldOff, Smartphone, X } from "lucide-react";
 import { timeAgo } from "@/components/keys/relative-time";
 import { Skeleton } from "@/components/shared/skeleton";
 import { Button } from "@/components/ui/button";
@@ -206,7 +206,8 @@ export function SecuritySettings({
                 className="h-auto min-h-11 whitespace-normal py-2 focus-visible:ring-foreground aria-disabled:opacity-50 dark:text-foreground"
                 disabled={working}
                 focusableWhenDisabled
-                aria-busy={removingLocalKeys}
+                pending={removingLocalKeys}
+                pendingLabel="Removendo…"
                 onClick={() => {
                   if (working) return;
                   setConfirmLocalKeys(false);
@@ -316,12 +317,12 @@ function BackupCard({
                   variant="outline"
                   className="shrink-0"
                   disabled={working}
-                  aria-busy={removing}
+                  pending={removing}
+                  pendingLabel="Removendo…"
                   aria-label={removing ? `Removendo ${title.toLowerCase()}` : `Remover ${title.toLowerCase()}`}
                   onClick={(event) => onRemove(backup.id, event.currentTarget)}
                 >
-                  {removing && <Loader2 aria-hidden="true" className="motion-safe:animate-spin" />}
-                  {removing ? "Removendo…" : "Remover"}
+                  Remover
                 </Button>
               </li>
             );
@@ -337,11 +338,12 @@ function BackupCard({
             variant={saved ? "outline" : "default"}
             className="w-full gap-2"
             disabled={working}
-            aria-busy={adding}
+            pending={adding}
+            pendingLabel="Criando chave de acesso…"
             onClick={onAddPasskey}
           >
-            {adding ? <Loader2 aria-hidden="true" className="motion-safe:animate-spin" /> : <KeyRound aria-hidden="true" />}
-            {adding ? "Criando chave de acesso…" : saved ? "Adicionar outra chave" : "Adicionar chave de acesso"}
+            <KeyRound aria-hidden="true" />
+            {saved ? "Adicionar outra chave" : "Adicionar chave de acesso"}
           </Button>
         ) : (
           <p className="text-sm leading-relaxed text-muted-foreground">
@@ -381,12 +383,12 @@ function DeviceRow({
           variant="outline"
           className="shrink-0"
           disabled={disabled}
-          aria-busy={disconnecting}
+          pending={disconnecting}
+          pendingLabel="Desconectando…"
           aria-label={disconnecting ? `Desconectando ${device.label}` : `Desconectar ${device.label}`}
           onClick={(event) => onDisconnect(event.currentTarget)}
         >
-          {disconnecting && <Loader2 aria-hidden="true" className="motion-safe:animate-spin" />}
-          {disconnecting ? "Desconectando…" : "Desconectar"}
+          Desconectar
         </Button>
       )}
     </li>

@@ -32,7 +32,7 @@ const mockPushState = {
   isLoading: false,
   subscribe: vi.fn(),
   unsubscribe: vi.fn(),
-  error: null,
+  error: null as PushFailure | null,
   retry: vi.fn(),
 };
 
@@ -699,6 +699,23 @@ describe("SettingsPage browser notification previews", () => {
     expect(screen.getByText("Salvando...")).toBeInTheDocument();
     fireEvent.click(toggle);
     expect(setEnabled).not.toHaveBeenCalled();
+  });
+
+  it("keeps the push retry pending until the re-check settles", async () => {
+    const recheck = Promise.withResolvers<void>();
+    mockPushState.error = new PushFailure("native");
+    mockPushState.retry.mockReturnValueOnce(recheck.promise);
+    try {
+      render(<SettingsPage />);
+
+      fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
+
+      expect(screen.getByRole("button", { name: "Tentando novamente…" })).toBeDisabled();
+      recheck.resolve();
+      expect(await screen.findByRole("button", { name: "Tentar novamente" })).toBeEnabled();
+    } finally {
+      mockPushState.error = null;
+    }
   });
 });
 

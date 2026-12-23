@@ -49,7 +49,7 @@ export function NotificationPrompt() {
   // subscription check. Otherwise it flashes visible for the already-subscribed
   // case and then disappears, which reads as "the toggle looked off and then
   // snapped on by itself".
-  if (isInitializing) return null;
+  if (isInitializing && !isLoading) return null;
 
   // Don't show if already subscribed, denied, unsupported, or dismissed
   if (
@@ -100,13 +100,10 @@ export function NotificationPrompt() {
                 ? () => void retry()
                 : handleSubscribe
             }
-            disabled={isLoading}
+            pending={isLoading}
+            pendingLabel="Ativando…"
           >
-            {isLoading
-              ? "Ativando…"
-              : error !== null && error.retryable
-              ? "Tentar de novo"
-              : "Ativar"}
+            {error !== null && error.retryable ? "Tentar de novo" : "Ativar"}
           </Button>
           {(!isNative || error !== null) && (
             <IconButton

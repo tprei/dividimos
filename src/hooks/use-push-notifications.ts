@@ -384,6 +384,15 @@ export function usePushNotifications(): UsePushNotificationsReturn {
   }, [accountId, beginAttempt, isCurrentAttempt, native]);
 
 
+  const retry = useCallback(async () => {
+    setIsLoading(true);
+    try {
+      await reconcile();
+    } finally {
+      setIsLoading(false);
+    }
+  }, [reconcile]);
+
   return {
     permission,
     isSubscribed,
@@ -393,6 +402,6 @@ export function usePushNotifications(): UsePushNotificationsReturn {
     error,
     subscribe,
     unsubscribe,
-    retry: reconcile,
+    retry,
   };
 }

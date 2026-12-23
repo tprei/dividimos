@@ -3,7 +3,6 @@
 import {
   AlertCircle,
   CheckCircle2,
-  Loader2,
   LogIn,
   Receipt,
   UserCheck,
@@ -12,6 +11,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { AmountHeroCard } from "@/components/shared/amount-hero-card";
+import { Skeleton } from "@/components/shared/skeleton";
 import { useLinkRecipient } from "@/hooks/use-link-recipient";
 import { claimGuest } from "@/lib/sync/mutations-group";
 import { ledgerErrorMessage } from "@/lib/sync/errors";
@@ -25,13 +25,13 @@ export function ClaimPageClient() {
   const { view, matches, verify, signIn } = useLinkRecipient({ kind: "claim" });
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<{ id: number; attempt: number; preview: GuestClaimPreviewOutcome } | null>(null);
-  const [action, setAction] = useState<{ id: number; claiming?: boolean; error?: string } | null>(null);
+  const [action, setAction] = useState<{ id: number; claiming?: boolean; signingIn?: boolean; error?: string } | null>(null);
 
   const recipient = view === "reopen" ? null : view;
   const credential = recipient?.link?.kind === "claim" ? recipient.link.credential : null;
   const preview: GuestClaimPreviewOutcome | null = recipient === null ? null : credential === null ? { kind: "not_found" }
     : result?.id === recipient.id && result.attempt === attempt ? result.preview : null;
-  const { claiming, error: claimError } = action && action.id === recipient?.id ? action : {};
+  const { claiming, signingIn, error: claimError } = action && action.id === recipient?.id ? action : {};
 
   useEffect(() => {
     if (!recipient || !credential) return;
@@ -44,13 +44,14 @@ export function ClaimPageClient() {
 
   const handleSignIn = async () => {
     if (!recipient || !credential) return;
+    setAction({ id: recipient.id, signingIn: true });
     await signIn(recipient, (path) => router.replace(path));
   };
 
   const handleClaim = async () => {
-    if (!recipient || !credential || preview?.kind !== "ready" || recipient.userId === null
-        || !(await verify(recipient)) || !matches(recipient)) return;
+    if (!recipient || !credential || preview?.kind !== "ready" || recipient.userId === null) return;
     setAction({ id: recipient.id, claiming: true });
+    if (!(await verify(recipient)) || !matches(recipient)) return;
     try {
       const ack = await claimGuest(credential);
       if (!(await verify(recipient)) || !matches(recipient)) return;
@@ -68,11 +69,23 @@ export function ClaimPageClient() {
       {view === "reopen" ? (
         <p role="alert" className="text-center text-sm text-destructive-text">Reabra o link do convite.</p>
       ) : preview === null ? (
-        <div className="flex flex-col items-center text-center">
-          <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
-          <p className="mt-3 text-sm text-muted-foreground">
-            Carregando convite…
-          </p>
+        <div role="status" aria-label="Carregando convite…" className="flex flex-col">
+          <div className="flex flex-col items-center gap-3 py-2">
+            <Skeleton variant="shimmer" className="h-4 w-36" />
+            <Skeleton variant="shimmer" className="h-10 w-44 max-w-full" />
+            <Skeleton variant="shimmer" className="h-4 w-40 max-w-full" />
+          </div>
+          <div className="mt-6 rounded-2xl border border-border bg-card p-5">
+            <div className="flex min-w-0 items-center gap-3">
+              <Skeleton variant="shimmer" className="size-10 shrink-0 rounded-full" />
+              <div className="min-w-0 flex-1 space-y-2">
+                <Skeleton variant="shimmer" className="h-6 w-40 max-w-full" />
+                <Skeleton variant="shimmer" className="h-4 w-28 max-w-full" />
+              </div>
+            </div>
+            <Skeleton variant="shimmer" className="mt-4 h-5 w-full" />
+          </div>
+          <Skeleton variant="shimmer" className="mt-5 h-11 w-full" />
         </div>
       ) : preview.kind === "not_found" ? (
         <div className="flex flex-col items-center rounded-2xl border bg-card p-8 text-center">
@@ -143,16 +156,11 @@ export function ClaimPageClient() {
               className="w-full gap-2"
               size="lg"
               onClick={recipient?.userId === null ? handleSignIn : handleClaim}
-              disabled={claiming}
+              pending={claiming || signingIn}
+              pendingLabel={signingIn ? "Entrando…" : "Confirmando…"}
             >
-              {claiming ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : recipient?.userId === null ? (
-                <LogIn className="h-4 w-4" />
-              ) : (
-                <UserCheck className="h-4 w-4" />
-              )}
-              {recipient?.userId === null ? "Entrar" : claiming ? "Confirmando…" : "Confirmar participação"}
+              {recipient?.userId === null ? <LogIn className="h-4 w-4" /> : <UserCheck className="h-4 w-4" />}
+              {recipient?.userId === null ? "Entrar" : "Confirmar participação"}
             </Button>
             {claimError && (
               <p role="alert" className="text-center text-sm text-destructive-text">{claimError}</p>

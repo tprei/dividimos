@@ -8,6 +8,7 @@ import toast from "react-hot-toast";
 import { QrScannerView } from "@/components/bill/qr-scanner-view";
 import { useQrScannerPreload } from "@/hooks/use-qr-preload";
 import { useStartBillWithUser } from "@/components/profile/use-start-bill-with-user";
+import { BrandMark } from "@/components/shared/brand-mark";
 import { UserAvatar } from "@/components/shared/user-avatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -70,15 +71,20 @@ export default function ScanInvitePage() {
       if (profile) {
         setPaused(true);
         void (async () => {
-          const user = await lookupUserByHandle(profile.handle);
-          if (!user) {
-            toast.error("Não achamos esse perfil.");
+          try {
+            const user = await lookupUserByHandle(profile.handle);
+            if (!user) {
+              toast.error("Não achamos esse perfil.");
+              setPaused(false);
+              return;
+            }
+            // The sheet unmounts the focused input, so no blur fires to reset typing.
+            setTyping(false);
+            setScannedProfile(user);
+          } catch (error) {
+            toast.error(ledgerErrorMessage(error));
             setPaused(false);
-            return;
           }
-          // The sheet unmounts the focused input, so no blur fires to reset typing.
-          setTyping(false);
-          setScannedProfile(user);
         })();
       }
       if (!profile) setHint("Esse código não é um convite do Dividimos.");
@@ -125,7 +131,8 @@ export default function ScanInvitePage() {
             </div>
             <Button
               className="h-11 w-full"
-              disabled={starting}
+              disabled={starting !== null}
+              pending={starting === "bill"}
               onClick={() => void startBill(scannedProfile.id)}
             >
               Dividir uma conta
@@ -133,7 +140,8 @@ export default function ScanInvitePage() {
             <Button
               variant="outline"
               className="h-11 w-full"
-              disabled={starting}
+              disabled={starting !== null}
+              pending={starting === "conversation"}
               onClick={() => void openConversation(scannedProfile.id)}
             >
               Mandar mensagem
@@ -146,6 +154,12 @@ export default function ScanInvitePage() {
           <>
             <QrScannerView onDecode={handleDecode} paused={paused} collapsed={typing} onExpand={showCamera} />
             {hint && <p role="status" className="mt-3 text-center text-sm text-muted-foreground">{hint}</p>}
+            {paused && !typing && (
+              <p role="status" className="mt-3 flex items-center justify-center gap-2 text-sm text-muted-foreground">
+                <BrandMark state="working" className="size-5" />
+                Abrindo…
+              </p>
+            )}
             <form
               className="mt-6 space-y-3 rounded-2xl border border-border bg-card p-4 keyboard:mt-3"
               onFocus={() => setTyping(true)}
@@ -161,7 +175,7 @@ export default function ScanInvitePage() {
               <label htmlFor="invite-code" className="block text-sm font-semibold">Link ou código</label>
               <Input ref={codeInputRef} id="invite-code" value={manualCode} onChange={(event) => setManualCode(event.target.value)} placeholder="Convite do Dividimos" autoCapitalize="none" autoCorrect="off" enterKeyHint="go" />
               {/* Keeping focus in the field on press stops the camera from re-expanding under the finger before the click lands. */}
-              <Button type="submit" variant={manualCode.trim() ? "default" : "outline"} className="w-full" disabled={!manualCode.trim() || paused} onMouseDown={(event) => event.preventDefault()}>Abrir convite</Button>
+              <Button type="submit" variant={manualCode.trim() ? "default" : "outline"} className="w-full" disabled={!manualCode.trim() || paused} pending={paused && typing} pendingLabel="Abrindo…" onMouseDown={(event) => event.preventDefault()}>Abrir convite</Button>
             </form>
           </>
         )}

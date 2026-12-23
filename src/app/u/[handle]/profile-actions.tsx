@@ -44,13 +44,14 @@ export function SendMessageButton({ targetUserId, targetKey }: ProfileActionProp
   return (
     <Button
       onClick={handleSendMessage}
-      disabled={loading}
+      pending={loading}
+      pendingLabel="Abrindo conversa…"
       variant="outline"
       className="w-full gap-2"
       size="lg"
     >
       <MessageCircle className="size-5" />
-      {loading ? "Abrindo conversa..." : "Enviar mensagem"}
+      Enviar mensagem
     </Button>
   );
 }
@@ -67,12 +68,14 @@ export function SplitBillButton({ targetUserId, targetKey }: ProfileActionProps)
         rememberContactKey(targetUserId, targetKey, getAuthGeneration());
         void startBill(targetUserId);
       }}
-      disabled={starting}
+      disabled={starting !== null}
+      pending={starting === "bill"}
+      pendingLabel="Abrindo conta…"
       className="w-full gap-2"
       size="lg"
     >
       <Split className="size-5" />
-      {starting ? "Abrindo conta..." : "Dividir uma conta"}
+      Dividir uma conta
     </Button>
   );
 }

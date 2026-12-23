@@ -361,7 +361,7 @@ describe("VoiceExpenseButton", () => {
       expect(onResult).toHaveBeenCalledWith(mockResult);
     });
 
-    it("shows parsing spinner while fetch is in progress", async () => {
+    it("keeps the mic busy with the thinking mark while fetch is in progress", async () => {
       let resolveFetch!: (value: Response) => void;
       vi.spyOn(globalThis, "fetch").mockReturnValue(
         new Promise((resolve) => {
@@ -374,6 +374,8 @@ describe("VoiceExpenseButton", () => {
       await waitFor(() => {
         expect(screen.getByRole("button")).toBeDisabled();
       });
+      expect(screen.getByRole("button")).toHaveAttribute("aria-busy", "true");
+      expect(screen.getByRole("button").querySelector('[data-slot="brand-mark"]')).toHaveAttribute("data-state", "looking");
 
       // Resolve to clean up
       resolveFetch(

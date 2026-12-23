@@ -90,6 +90,18 @@ describe("useAssignmentRoomEntry", () => {
     expect(mocks.push).toHaveBeenCalledWith(`/room/${roomView.room.id}?invite=1`);
   });
 
+  it("creates one room when the button is tapped again while the room opens", async () => {
+    const { result } = renderHook(() =>
+      useAssignmentRoomEntry({ host: { id: "user-host", name: "Ana" }, groupId: null }),
+    );
+
+    await act(() => result.current.shareReceipt(receipt, "2026-09-19", ["per_unit"]));
+    expect(result.current.pending).toBe(true);
+    await act(() => result.current.shareReceipt(receipt, "2026-09-19", ["per_unit"]));
+
+    expect(mocks.create).toHaveBeenCalledTimes(1);
+  });
+
   it("sends each line's chosen split mode in item order", async () => {
     const { result } = renderHook(() =>
       useAssignmentRoomEntry({
@@ -134,6 +146,7 @@ describe("useAssignmentRoomEntry", () => {
       expect.objectContaining({ groupTarget: { kind: "existing", groupId: "group-1" } }),
     );
     expect(result.current.error).toBeTruthy();
+    expect(result.current.pending).toBe(false);
     expect(mocks.push).not.toHaveBeenCalled();
   });
 });

@@ -258,7 +258,6 @@ describe("ProfilePage Pix key card", () => {
   });
 
   it.each([
-    { status: { kind: "loading" }, text: "Carregando sua chave Pix…", action: "Alterar chave", disabled: true },
     {
       status: { kind: "locked" },
       text: "Desbloqueie sua conta neste aparelho para ver sua chave Pix.",
@@ -283,6 +282,14 @@ describe("ProfilePage Pix key card", () => {
 
     expect(screen.getByText(text)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: action }).hasAttribute("disabled")).toBe(disabled);
+  });
+
+  it("shows a skeleton row for the Pix key while it loads", () => {
+    ownPixOverride.current = { kind: "loading" };
+    render(<ProfilePage />);
+
+    expect(screen.getByRole("status", { name: "Carregando sua chave Pix…" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Alterar chave" })).toBeDisabled();
   });
 
   it("formats digits as a Brazilian phone mask when phone is selected", async () => {
