@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type {
   BalanceRow,
+  ChatMessage,
   ExpenseSummary,
   GroupEvent,
   GroupMember,
@@ -11,11 +12,11 @@ import type {
   UserProfile,
 } from "@/types/ledger";
 import { makeExpenseDetail } from "@/test/fixtures";
-import { useAppStore } from "./app-store";
-import { conversationState } from "./app-store-merge";
+import { type ConversationState, useAppStore } from "./app-store";
 import {
   formatOccurredOn,
   groupNameOf,
+  isHistoryPending,
   personMoneyGroupIds,
   rankKnownPeople,
   selectAggregateMoneyRead,
@@ -25,7 +26,6 @@ import {
   selectExpenseList,
   selectGroupDisplayedArchived,
   selectGuestReceiptCents,
-  selectHistoryLoading,
   selectHomeRecentBills,
   selectKnownUser,
   selectLedgerRead,
@@ -178,25 +178,6 @@ describe("selectMoneyRead", () => {
   it("reads a cached paint as loading", () => {
     useAppStore.setState({ ledgerRead: { g1: { kind: "stale", lastSeq: 1 } } });
     expect(selectMoneyRead(useAppStore.getState(), "g1")).toBe("loading");
-  });
-});
-
-describe("selectHistoryLoading", () => {
-  it("is loading until an empty chat finishes its first read, and not while it refreshes later", () => {
-    const loadingWith = (status: "idle" | "loading" | "ready" | "error", messagesComplete: boolean) => {
-      useAppStore.setState({
-        conversations: {
-          g1: conversationState({ messagesComplete, reconcile: { status, readableThroughMessageId: null } }),
-        },
-      });
-      return selectHistoryLoading(useAppStore.getState(), "g1");
-    };
-
-    expect(loadingWith("idle", false)).toBe(true);
-    expect(loadingWith("loading", false)).toBe(true);
-    expect(loadingWith("ready", true)).toBe(false);
-    expect(loadingWith("loading", true)).toBe(false);
-    expect(loadingWith("error", false)).toBe(false);
   });
 });
 
@@ -825,6 +806,73 @@ describe("selectPendingInvitations", () => {
     const second = selectPendingInvitations(useAppStore.getState());
     expect(second).not.toBe(first);
     expect(second).toEqual([]);
+  });
+});
+
+describe("isHistoryPending", () => {
+  const sender: UserProfile = {
+    id: "user-other",
+    handle: "bob",
+    name: "Bob Silva",
+    avatarUrl: null,
+    isBot: false,
+  };
+  const message: ChatMessage = {
+    id: "msg-1",
+    clientId: "client-1",
+    groupId: "dm-1",
+    senderId: sender.id,
+    content: "Oi",
+    erased: false,
+    createdAt: "2026-01-01T10:00:00Z",
+    sender,
+  };
+  const chatWith = (
+    status: ConversationState["reconcile"]["status"],
+    messages: ChatMessage[] = [],
+  ): ConversationState => ({
+    messages,
+    events: [],
+    messageCursor: null,
+    messagesComplete: true,
+    eventCursor: null,
+    eventsComplete: true,
+    readWatermark: null,
+    reconcile: { status, readableThroughMessageId: null },
+  });
+
+  const unreadChat = (
+    status: ConversationState["reconcile"]["status"],
+    messages: ChatMessage[] = [],
+  ): ConversationState => ({ ...chatWith(status, messages), messagesComplete: false, eventsComplete: false });
+
+  it("is pending before any history has been read", () => {
+    expect(isHistoryPending(undefined, { status: "idle" })).toBe(true);
+  });
+
+  it("is pending while the first read is in flight", () => {
+    expect(isHistoryPending(undefined, { status: "loading" })).toBe(true);
+  });
+
+  it("is pending while the first reconcile of an empty chat runs", () => {
+    expect(isHistoryPending(unreadChat("loading"), { status: "idle" })).toBe(true);
+  });
+
+  it("is settled once an empty history has loaded", () => {
+    expect(isHistoryPending(chatWith("ready"), { status: "ready" })).toBe(false);
+  });
+
+  it("is settled when the history read failed, so the error can show", () => {
+    expect(isHistoryPending(undefined, { status: "error", code: "network" })).toBe(false);
+    expect(isHistoryPending(unreadChat("error"), { status: "idle" })).toBe(false);
+  });
+
+  it("is settled while a chat whose whole history is known reads again", () => {
+    expect(isHistoryPending(chatWith("loading"), { status: "loading" })).toBe(false);
+  });
+
+  it("is still pending when the only row is the one just sent", () => {
+    expect(isHistoryPending(unreadChat("loading", [message]), { status: "loading" })).toBe(true);
   });
 });
 

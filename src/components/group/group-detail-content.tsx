@@ -1,7 +1,7 @@
 "use client";
 
 import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from "framer-motion";
-import { Bot, MessageSquare, Share2, UserPlus, Users, UsersRound } from "lucide-react";
+import { Bot, MessageSquare, Share2, UserPlus, Users } from "lucide-react";
 import { useAskForAccess } from "@/hooks/use-ask-for-access";
 import { useAppViewport } from "@/hooks/use-app-viewport";
 import { useInfoView } from "@/hooks/use-info-view";
@@ -14,6 +14,7 @@ import { GroupAvatar } from "@/components/shared/group-avatar";
 import { KeyringRotationNotice } from "@/components/keys/keyring-rotation-notice";
 import { LockedGroupNotice } from "@/components/keys/locked-group-notice";
 import { useBackupOffer } from "@/components/keys/use-backup-offer";
+import { GroupDetailSkeleton } from "@/components/group/group-detail-skeleton";
 import { GroupExpensesSection } from "@/components/group/group-expenses-section";
 import { groupHeroLayoutId } from "@/components/group/group-hero";
 import { GroupInviteModal } from "@/components/group/group-invite-modal";
@@ -22,13 +23,12 @@ import { cn } from "@/lib/utils";
 import { GroupMembersSection } from "@/components/group/group-members-section";
 import { GroupProfileView } from "@/components/group/group-profile-view";
 import { PullReveal, PullScale } from "@/components/shared/pull-reveal";
+import { GroupUnavailable } from "@/components/group/group-unavailable";
 import { GroupSettlementView } from "@/components/group/group-settlement-view";
 import { OpenRoomsCard } from "@/components/group/open-rooms-card";
 import { NotificationPrompt } from "@/components/pwa/notification-prompt";
-import { EmptyState } from "@/components/shared/empty-state";
 import { MoneyReadState } from "@/components/shared/money-read-state";
 import { ScreenHeader } from "@/components/shared/screen-header";
-import { GroupRowSkeleton } from "@/components/shared/skeleton";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { UnreadBadge } from "@/components/shared/unread-badge";
@@ -80,6 +80,10 @@ export function GroupDetailContent({ groupId }: { groupId: string }) {
   const handle = useAppStore((s) => s.me?.handle ?? null);
   const snapshot = useAppStore((s) => s.groups[groupId]);
   const [loadError, setLoadError] = useState(false);
+  const [retrying, setRetrying] = useState(false);
+  const [retryFailure, setRetryFailure] = useState<string | null>(null);
+  const [rotating, setRotating] = useState(false);
+  const [inviteAction, setInviteAction] = useState<"accept" | "decline" | null>(null);
   const [tab, setTab] = useState(requestedTab !== null && TABS[requestedTab] ? requestedTab : "saldos");
   const [showInvitePanel, setShowInvitePanel] = useState(false);
   const [showInviteModal, setShowInviteModal] = useState(false);
@@ -113,7 +117,7 @@ export function GroupDetailContent({ groupId }: { groupId: string }) {
     && snapshot.members[0].userId === meId && snapshot.members[0].status === "accepted";
 
   const load = useCallback(() => {
-    refreshGroup(groupId).catch((e: unknown) => {
+    return refreshGroup(groupId).catch((e: unknown) => {
       if (e instanceof LedgerError && UNAVAILABLE_CODES[e.code]) {
         // The group really is gone or we are no longer a member.
         setLoadError(true);
@@ -126,6 +130,24 @@ export function GroupDetailContent({ groupId }: { groupId: string }) {
     });
   }, [groupId]);
 
+  const retryLoad = (failure: string | null) => {
+    setRetrying(true);
+    setRetryFailure(failure);
+    void load().finally(() => {
+      setRetrying(false);
+      setRetryFailure(null);
+    });
+  };
+
+  const answerInvite = async (action: "accept" | "decline", answer: () => Promise<boolean>) => {
+    setInviteAction(action);
+    try {
+      await answer();
+    } finally {
+      setInviteAction(null);
+    }
+  };
+
   const { pendingRoomId, openRoom } = useOpenGroupRoom(meId);
 
   useEffect(() => {
@@ -133,7 +155,7 @@ export function GroupDetailContent({ groupId }: { groupId: string }) {
     // Only an unattempted read may start one. A completed read without a
     // snapshot means the group is gone; refetching would loop forever.
     if (read.status !== "idle") return;
-    load();
+    void load();
   }, [hydrated, snapshot, loadError, read.status, load]);
 
   useEffect(() => {
@@ -143,9 +165,10 @@ export function GroupDetailContent({ groupId }: { groupId: string }) {
   }, [hydrated, snapshot, groupId]);
 
   const rotate = useCallback(() => {
+    setRotating(true);
     rotateGroupIfRequired(groupId).catch((error: unknown) => {
       if (rotationBlockerOf(error) === null) toast.error(ledgerErrorMessage(error));
-    });
+    }).finally(() => setRotating(false));
   }, [groupId]);
 
   useEffect(() => {
@@ -159,42 +182,26 @@ export function GroupDetailContent({ groupId }: { groupId: string }) {
   }, [offerPending, soleMember, showOffer]);
 
   const readPending = read.status === "idle" || read.status === "loading";
-  if (!hydrated || (!snapshot && !loadError && readPending)) {
-    return (
-      <div className="mx-auto max-w-lg space-y-3 px-4 py-6">
-        {[1, 2, 3].map((i) => (
-          <div key={i} className="rounded-2xl border bg-card">
-            <GroupRowSkeleton />
-          </div>
-        ))}
-      </div>
-    );
+  const failure = read.status === "error" ? ledgerErrorMessage(new LedgerError(read.code)) : retryFailure;
+  if (!hydrated || (!snapshot && !loadError && readPending && !retrying)) {
+    return <GroupDetailSkeleton />;
   }
 
   // A failed read must not claim the group was deleted.
-  if (!snapshot && !loadError && read.status === "error") {
+  if (!snapshot && !loadError && failure !== null) {
     return (
       <div className="mx-auto max-w-lg px-4 py-6">
         <SyncErrorState
-          message={ledgerErrorMessage(new LedgerError(read.code))}
-          onRetry={load}
+          message={failure}
+          onRetry={() => retryLoad(failure)}
+          retrying={retrying}
         />
       </div>
     );
   }
 
   if (loadError || !snapshot) {
-    return (
-      <div className="mx-auto max-w-lg px-4 py-6">
-        <EmptyState
-          icon={UsersRound}
-          title="Esse grupo não está mais disponível"
-          description="Você não é mais membro deste grupo ou ele foi excluído."
-          actionLabel="Voltar para grupos"
-          onAction={() => router.replace("/app/groups")}
-        />
-      </div>
-    );
+    return <GroupUnavailable />;
   }
 
   const members = snapshot.members;
@@ -242,19 +249,21 @@ export function GroupDetailContent({ groupId }: { groupId: string }) {
             variant="outline"
             className="flex-1 rounded-lg"
             disabled={pendingGroupId === groupId}
-            onClick={() => void decline(groupId, {
+            pending={inviteAction === "decline"}
+            pendingLabel="Recusando…"
+            onClick={() => void answerInvite("decline", () => decline(groupId, {
               alwaysConfirm: true,
               onDeclined: () => router.replace("/app/groups"),
-            })}
+            }))}
           >
             Recusar
           </Button>
           <Button
             className="flex-1 rounded-lg"
             disabled={pendingGroupId === groupId}
-            onClick={() => {
-              void accept(groupId);
-            }}
+            pending={inviteAction === "accept"}
+            pendingLabel="Aceitando…"
+            onClick={() => void answerInvite("accept", () => accept(groupId))}
           >
             Aceitar
           </Button>
@@ -354,7 +363,7 @@ export function GroupDetailContent({ groupId }: { groupId: string }) {
                 }
               />
               {rotationBlocker && (
-                <KeyringRotationNotice blocker={rotationBlocker} memberName={blockedMemberName} onRetry={rotate} />
+                <KeyringRotationNotice blocker={rotationBlocker} memberName={blockedMemberName} retrying={rotating} onRetry={rotate} />
               )}
               {isGroupArchived(snapshot) && <ArchivedGroupBanner groupId={groupId} kind="group" />}
               {offer?.card && <div className="mt-5">{offer.card}</div>}
@@ -379,14 +388,24 @@ export function GroupDetailContent({ groupId }: { groupId: string }) {
                       meId={meId ?? ""}
                     />
                   ) : (
-                    <MoneyReadState status={moneyRead} variant="card" onRetry={load} />
+                    <MoneyReadState
+                      status={retrying && moneyRead === "loading" ? "error" : moneyRead}
+                      variant="card"
+                      retrying={retrying}
+                      onRetry={() => retryLoad(null)}
+                    />
                   )}
                 </div>}
                 {!locked && tab === "contas" && <div className="mt-4 space-y-4">
                   {moneyRead === "ready" || (moneyRead === "loading" && paintedExpenseCount > 0) ? (
                     <GroupExpensesSection groupId={groupId} members={members} />
                   ) : (
-                    <MoneyReadState status={moneyRead} variant="card" onRetry={load} />
+                    <MoneyReadState
+                      status={retrying && moneyRead === "loading" ? "error" : moneyRead}
+                      variant="card"
+                      retrying={retrying}
+                      onRetry={() => retryLoad(null)}
+                    />
                   )}
                 </div>}
                 {(locked || tab === "membros") && <div className="mt-4 space-y-4">

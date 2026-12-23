@@ -2,9 +2,8 @@
 
 import { ArrowLeft } from "lucide-react";
 import type { ReactNode } from "react";
-import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
-import { useScreenHeaderActions } from "./screen-header-actions";
+import { useScreenBack, useScreenHeaderActions } from "./screen-header-actions";
 
 export interface ScreenHeaderProps {
   title: string;
@@ -30,7 +29,7 @@ export function ScreenHeader({
   onTitleClick,
   titleClickLabel,
 }: ScreenHeaderProps) {
-  const router = useRouter();
+  const goBack = useScreenBack(onBack);
   const shellActions = useScreenHeaderActions();
   const titleColumn = (
     <>
@@ -49,7 +48,7 @@ export function ScreenHeader({
           size="icon"
           aria-label="Voltar"
           className="-ml-2"
-          onClick={onBack ?? (() => router.back())}
+          onClick={goBack}
         >
           <ArrowLeft className="size-5" />
         </Button>

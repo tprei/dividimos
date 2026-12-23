@@ -44,6 +44,7 @@ import { pullToRefreshIndicatorExamples } from "@/components/shared/pull-to-refr
 import { qrCodeExamples } from "@/components/shared/qr-code.examples";
 import { refreshButtonExamples } from "@/components/shared/refresh-button.examples";
 import { screenHeaderExamples } from "@/components/shared/screen-header.examples";
+import { screenHeaderSkeletonExamples } from "@/components/shared/screen-header-skeleton.examples";
 import { scrollHintExamples } from "@/components/shared/scroll-hint.examples";
 import { sectionHeadingExamples } from "@/components/shared/section-heading.examples";
 import { skeletonExamples } from "@/components/shared/skeleton.examples";
@@ -98,6 +99,7 @@ export const CATALOG: readonly ExampleSet[] = [
   qrCodeExamples,
   refreshButtonExamples,
   screenHeaderExamples,
+  screenHeaderSkeletonExamples,
   scrollHintExamples,
   sectionHeadingExamples,
   skeletonExamples,

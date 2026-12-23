@@ -5,7 +5,7 @@ import type { BalanceRow, ExpenseDetail, ExpenseSummary, GroupEvent, GroupSnapsh
 import type { ExpenseListState } from "./app-store";
 import type { LedgerErrorCode } from "@/lib/sync/errors";
 import type { ResourceReadState } from "./app-store";
-import type { AppState, MyDebts } from "./app-store";
+import type { AppState, ConversationState, MyDebts } from "./app-store";
 
 const LEDGER_LOADING: LedgerReadStatus = { kind: "loading" };
 
@@ -28,15 +28,6 @@ export function selectMoneyRead(state: AppState, groupId: string): MoneyRead {
 export function selectMoneyPending(state: AppState, groupId: string): boolean {
   const read = selectLedgerRead(state, groupId);
   return read.kind === "ready" && read.pending === true;
-}
-
-/** Background reconciles keep the thread on screen; only the first load counts as history loading. */
-export function selectHistoryLoading(state: AppState, groupId: string): boolean {
-  const conversation = state.conversations[groupId];
-  if (conversation === undefined) return false;
-  const { status } = conversation.reconcile;
-  if (status === "idle") return true;
-  return status === "loading" && conversation.messages.length === 0 && !conversation.messagesComplete;
 }
 
 /** Archived only on confirmed money: an optimistic zero is not a settled group. */
@@ -516,6 +507,25 @@ export function selectDmMembership(
   }
   // An unrecognised status is malformed data, not consent.
   return { status: "absent" };
+}
+
+export function hasLoadedHistory(conversation: ConversationState | undefined): boolean {
+  if (conversation === undefined) return false;
+  return (
+    conversation.reconcile.status === "ready" ||
+    conversation.messagesComplete ||
+    conversation.messageCursor !== null
+  );
+}
+
+export function isHistoryPending(
+  conversation: ConversationState | undefined,
+  read: ResourceReadState,
+): boolean {
+  if (read.status === "error" || conversation?.reconcile.status === "error" || hasLoadedHistory(conversation)) {
+    return false;
+  }
+  return read.status !== "ready" || conversation?.reconcile.status === "loading";
 }
 
 /**

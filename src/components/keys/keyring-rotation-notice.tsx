@@ -5,6 +5,7 @@ import type { RotationBlocker } from "@/lib/sync/keyring-rotation";
 interface KeyringRotationNoticeProps {
   blocker: RotationBlocker;
   memberName: string | null;
+  retrying: boolean;
   onRetry: () => void;
 }
 
@@ -18,7 +19,7 @@ function blockerMessage(code: RotationBlocker["code"], memberName: string | null
   }
 }
 
-export function KeyringRotationNotice({ blocker, memberName, onRetry }: KeyringRotationNoticeProps): React.JSX.Element {
+export function KeyringRotationNotice({ blocker, memberName, retrying, onRetry }: KeyringRotationNoticeProps): React.JSX.Element {
   return (
     <div className="my-3 grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-2 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:items-center">
       <Info aria-hidden="true" className="mt-0.5 size-4 self-start text-warning-text sm:mt-0 sm:self-center" />
@@ -29,6 +30,8 @@ export function KeyringRotationNotice({ blocker, memberName, onRetry }: KeyringR
         type="button"
         variant="link"
         className="col-start-2 -ml-2 justify-self-start px-2 underline sm:col-start-3 sm:row-start-1 sm:ml-0"
+        pending={retrying}
+        pendingLabel="Tentando…"
         onClick={onRetry}
       >
         Tentar de novo

@@ -9,6 +9,7 @@ import { LedgerError, ledgerErrorMessage } from "@/lib/sync/errors";
 import { rotateGroupIfRequired } from "@/lib/sync/keyring-rotation";
 import type * as KeyringRotationModule from "@/lib/sync/keyring-rotation";
 import { refreshGroup, refreshOpenAssignmentRooms } from "@/lib/sync/refresh";
+import { readInvitationNetForConsent } from "@/lib/sync/mutations-group";
 import toast from "react-hot-toast";
 import { groupReadKey, useAppStore } from "@/stores/app-store";
 import { useKeyStore } from "@/stores/key-store";
@@ -147,6 +148,7 @@ const groupId = "g1";
 const READY: LedgerReadStatus = { kind: "ready", lastSeq: 1 };
 const FAILED: LedgerReadStatus = { kind: "error", code: "network" };
 const LOCKED: LedgerReadStatus = { kind: "locked", blockedAtSeq: 3 };
+const STALE: LedgerReadStatus = { kind: "stale", lastSeq: 1 };
 
 function snapshot(): GroupSnapshot {
   return {
@@ -223,6 +225,15 @@ function snapshot(): GroupSnapshot {
     formerMembers: [],
     financialHistorySharedAt: null,
   };
+}
+
+function seedInvitation() {
+  useAppStore.setState({
+    hydrated: true,
+    me: { ...me, id: "user-3", handle: "dave", name: "Dave Lima", email: "dave@example.com" },
+    groups: { [groupId]: snapshot() },
+    groupOrder: [groupId],
+  });
 }
 
 function seedLoaded() {
@@ -399,7 +410,7 @@ describe("GroupDetailContent", () => {
     expect(notice.compareDocumentPosition(locked) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(rotateGroupIfRequired).not.toHaveBeenCalled();
 
-    await userEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Tentar de novo" }));
     expect(rotateGroupIfRequired).toHaveBeenCalledExactlyOnceWith(groupId);
 
     act(() => {
@@ -428,13 +439,18 @@ describe("GroupDetailContent", () => {
     expect(toast.error).toHaveBeenCalledOnce();
   });
 
-  it("shows a skeleton before hydration and does not fetch", () => {
+  it("shows a skeleton before hydration and does not fetch", async () => {
+    const user = userEvent.setup();
     useAppStore.setState({ hydrated: false, me: null, groups: {}, groupOrder: [] });
 
     render(<GroupDetailContent groupId={groupId} />);
 
+    expect(screen.getByRole("status", { name: "Carregando grupo" })).toBeInTheDocument();
     expect(screen.queryByText("Viagem")).not.toBeInTheDocument();
     expect(refreshGroup).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Voltar" }));
+    expect(routerMock.push).toHaveBeenCalledWith("/app/groups");
   });
 
   it("renders a cached group without a skeleton or a refetch", async () => {
@@ -464,6 +480,7 @@ describe("GroupDetailContent", () => {
     expect(
       screen.getByText("Esse grupo não está mais disponível"),
     ).toBeInTheDocument();
+    expect(screen.queryByRole("status", { name: "Carregando grupo" })).not.toBeInTheDocument();
     expect(refreshGroup).not.toHaveBeenCalled();
   });
 
@@ -472,6 +489,7 @@ describe("GroupDetailContent", () => {
 
     render(<GroupDetailContent groupId={groupId} />);
 
+    expect(screen.getByRole("status", { name: "Carregando grupo" })).toBeInTheDocument();
     expect(screen.queryByText("Viagem")).not.toBeInTheDocument();
     await waitFor(() => {
       expect(refreshGroup).toHaveBeenCalledWith(groupId);
@@ -499,7 +517,6 @@ describe("GroupDetailContent", () => {
       groupOrder: [],
       reads: { [groupReadKey(groupId)]: { status: "error", code: "network" } },
     });
-    vi.mocked(refreshGroup).mockRejectedValueOnce(new LedgerError("network"));
 
     render(<GroupDetailContent groupId={groupId} />);
 
@@ -511,7 +528,6 @@ describe("GroupDetailContent", () => {
 
   it("warns without discarding a group already on screen", async () => {
     seedLoaded();
-    vi.mocked(refreshGroup).mockRejectedValueOnce(new LedgerError("network"));
 
     render(<GroupDetailContent groupId={groupId} />);
     await waitFor(() => {
@@ -973,5 +989,69 @@ describe("GroupDetailContent", () => {
     await waitFor(() => {
       expect(routerMock.replace).toHaveBeenCalledWith("/app/groups");
     });
+  });
+
+  it("shows Aceitando… on Aceitar while the invitation is being accepted", async () => {
+    const user = userEvent.setup();
+    seedInvitation();
+    mockAccept.mockReturnValueOnce(new Promise(() => {}));
+    render(<GroupDetailContent groupId={groupId} />);
+
+    await user.click(screen.getByRole("button", { name: "Aceitar" }));
+
+    const accepting = screen.getByRole("button", { name: "Aceitando…" });
+    expect(accepting).toHaveAttribute("aria-busy", "true");
+    expect(screen.getByRole("button", { name: "Recusar" })).toBeDisabled();
+  });
+
+  it("shows Recusando… on Recusar while the invitation's consent is checked", async () => {
+    const user = userEvent.setup();
+    seedInvitation();
+    vi.mocked(readInvitationNetForConsent).mockReturnValueOnce(new Promise(() => {}));
+    render(<GroupDetailContent groupId={groupId} />);
+
+    await user.click(screen.getByRole("button", { name: "Recusar" }));
+
+    const declining = screen.getByRole("button", { name: "Recusando…" });
+    expect(declining).toHaveAttribute("aria-busy", "true");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("keeps the failed group view on screen with its retry pending while the group reloads", async () => {
+    const user = userEvent.setup();
+    useAppStore.setState({
+      hydrated: true,
+      me,
+      reads: { [groupReadKey(groupId)]: { status: "error", code: "network" } },
+    });
+    render(<GroupDetailContent groupId={groupId} />);
+    vi.mocked(refreshGroup).mockImplementationOnce(() => {
+      useAppStore.setState({ reads: { [groupReadKey(groupId)]: { status: "loading" } } });
+      return new Promise(() => {});
+    });
+
+    await user.click(await screen.findByRole("button", { name: /Tentar novamente/ }));
+
+    const retry = screen.getByRole("button", { name: "Tentando…" });
+    expect(retry).toHaveAttribute("aria-busy", "true");
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+    expect(screen.queryByRole("status", { name: "Carregando grupo" })).not.toBeInTheDocument();
+  });
+
+  it("shows Tentando… on the money card's retry while the group reloads", async () => {
+    const user = userEvent.setup();
+    seedLoaded();
+    useAppStore.setState({ ledgerRead: { [groupId]: FAILED } });
+    render(<GroupDetailContent groupId={groupId} />);
+    vi.mocked(refreshGroup).mockImplementationOnce(() => {
+      useAppStore.setState({ ledgerRead: { [groupId]: STALE } });
+      return new Promise(() => {});
+    });
+
+    await user.click(screen.getByRole("button", { name: "Tentar de novo" }));
+
+    const retry = screen.getByRole("button", { name: "Tentando…" });
+    expect(retry).toHaveAttribute("aria-busy", "true");
+    expect(screen.getByRole("alert")).toBeInTheDocument();
   });
 });

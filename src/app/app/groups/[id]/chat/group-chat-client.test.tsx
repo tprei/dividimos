@@ -7,7 +7,7 @@ import { emptyGroupLedgerState, type SettlementFoldEntry } from "@/lib/ledger/fa
 import { clearAttemptIds, forgetLandedAttemptIds } from "@/lib/sync/attempt-ids";
 import { LedgerError } from "@/lib/sync/errors";
 import { unarchiveGroup } from "@/lib/sync/mutations-group";
-import { useAppStore } from "@/stores/app-store";
+import { conversationReadKey, useAppStore } from "@/stores/app-store";
 import { useKeyStore } from "@/stores/key-store";
 import type { ChatMessage, GroupEvent, GroupSnapshot, LedgerReadStatus, Me } from "@/types/ledger";
 
@@ -31,6 +31,9 @@ const realtime = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/sync/realtime", () => realtime);
 
+const chatReconcile = vi.hoisted(() => ({ reconcileChat: vi.fn() }));
+vi.mock("@/lib/sync/chat-reconcile", () => chatReconcile);
+
 const mutationsGroup = vi.hoisted(() => ({
   unarchiveGroup: vi.fn().mockResolvedValue(undefined),
 }));
@@ -47,11 +50,12 @@ vi.mock("next/navigation", () => ({
 }));
 
 const mockAccept = vi.fn().mockResolvedValue(undefined);
+const invitations = vi.hoisted((): { pendingGroupId: string | null } => ({ pendingGroupId: null }));
 vi.mock("@/hooks/use-invitation-actions", () => ({
   useInvitationActions: () => ({
     accept: mockAccept,
     decline: vi.fn(),
-    pendingGroupId: null,
+    pendingGroupId: invitations.pendingGroupId,
   }),
 }));
 
@@ -189,11 +193,40 @@ describe("GroupChatClient", () => {
     useAppStore.getState().reset();
     useKeyStore.getState().reset();
     vi.clearAllMocks();
+    invitations.pendingGroupId = null;
     clearAttemptIds();
     Object.defineProperty(document, "visibilityState", {
       value: "visible",
       configurable: true,
     });
+  });
+
+  it("shows the failure with a retry, not the empty state, when the first history read fails", () => {
+    seed(makeSnapshot());
+    useAppStore.setState({
+      conversations: {},
+      reads: { [conversationReadKey("group-1")]: { status: "error", code: "network" } },
+    });
+    render(<GroupChatClient groupId="group-1" />);
+    expect(screen.queryByText("Nenhuma mensagem")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
+    expect(chatReconcile.reconcileChat).toHaveBeenCalledWith("group-1");
+
+    act(() => {
+      useAppStore.setState({ reads: { [conversationReadKey("group-1")]: { status: "loading" } } });
+    });
+    expect(screen.getByRole("button", { name: "Tentando…" })).toBeDisabled();
+  });
+
+  it("shows a chat skeleton, not the empty state, before the history has loaded", () => {
+    seed(makeSnapshot());
+    useAppStore.setState({ conversations: {} });
+
+    render(<GroupChatClient groupId="group-1" />);
+
+    expect(screen.getByRole("status", { name: "Carregando mensagens" })).toBeInTheDocument();
+    expect(screen.queryByText("Nenhuma mensagem")).not.toBeInTheDocument();
   });
 
   it("renders the group timeline and identity", () => {
@@ -598,6 +631,28 @@ describe("GroupChatClient", () => {
 
     expect(mutations.markRead).toHaveBeenCalledTimes(1);
   });
+  it("shows accepting as pending on the invitation button until it settles", () => {
+    invitations.pendingGroupId = "group-1";
+    seed(
+      makeSnapshot({
+        members: [
+          {
+            groupId: "group-1",
+            userId: me.id,
+            status: "invited",
+            invitedBy: null,
+            acceptedAt: null,
+            user: me,
+          },
+        ],
+      }),
+    );
+
+    render(<GroupChatClient groupId="group-1" />);
+
+    expect(screen.getByRole("button", { name: "Aceitando…" })).toBeDisabled();
+  });
+
   it("renders pending membership gate and action buttons when user is not accepted", () => {
     const snapshot = makeSnapshot({
       members: [

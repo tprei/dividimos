@@ -21,6 +21,11 @@ describe("MoneyReadState", () => {
     expect(onRetry).toHaveBeenCalledOnce();
   });
 
+  it.each(["inline", "card"] as const)("shows the %s retry as pending while it is in flight", (variant) => {
+    render(<MoneyReadState status="error" variant={variant} onRetry={vi.fn()} retrying />);
+    expect(screen.getByRole("button", { name: "Tentando…" })).toBeDisabled();
+  });
+
   it.each(["inline", "card"] as const)("offers no retry on a %s read that is still loading", (variant) => {
     render(<MoneyReadState status="loading" variant={variant} onRetry={vi.fn()} />);
     expect(screen.queryByRole("button")).not.toBeInTheDocument();

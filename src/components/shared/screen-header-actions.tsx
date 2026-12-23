@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { createContext, useContext, type ReactNode } from "react";
 
 /**
@@ -11,6 +12,15 @@ export const ScreenHeaderActionsContext = createContext<ReactNode>(null);
 
 export function useScreenHeaderActions(): ReactNode {
   return useContext(ScreenHeaderActionsContext);
+}
+
+/** How a screen goes back when the shell, not the router, knows what came before it. */
+export const ScreenBackContext = createContext<(() => void) | null>(null);
+
+export function useScreenBack(fallback?: () => void): () => void {
+  const router = useRouter();
+  const back = useContext(ScreenBackContext);
+  return back ?? fallback ?? (() => router.back());
 }
 
 export interface ScreenRefresh {

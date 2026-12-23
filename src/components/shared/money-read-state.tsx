@@ -25,15 +25,20 @@ export interface MoneyReadStateProps {
    * the inline error then collapses to a short label that fits the amount slot.
    */
   onRetry?: () => void;
+  retrying?: boolean;
   /** `inline` takes an amount's slot in a row or strip; `card` takes a whole tab's content. */
   variant: "inline" | "card";
 }
 
 /** Stands in for money that isn't known yet, so it never reads as zero or settled. */
-export function MoneyReadState({ status, onRetry, variant }: MoneyReadStateProps): React.JSX.Element {
+export function MoneyReadState({ status, onRetry, retrying, variant }: MoneyReadStateProps): React.JSX.Element {
   if (status === "locked") return <LockedGroupNotice variant={variant === "card" ? "full" : "row"} />;
   if (status === "loading") return variant === "card" ? <CardLoading /> : <InlineLoading />;
-  return variant === "card" ? <CardError onRetry={onRetry} /> : <InlineError onRetry={onRetry} />;
+  return variant === "card" ? (
+    <CardError onRetry={onRetry} retrying={retrying} />
+  ) : (
+    <InlineError onRetry={onRetry} retrying={retrying} />
+  );
 }
 
 function retry(onRetry: () => void): void {
@@ -53,7 +58,7 @@ function InlineLoading() {
   );
 }
 
-function InlineError({ onRetry }: { onRetry?: () => void }) {
+function InlineError({ onRetry, retrying }: { onRetry?: () => void; retrying?: boolean }) {
   if (onRetry === undefined) {
     return (
       <span className="flex h-5 items-center gap-0.5 text-xs font-semibold tracking-tight whitespace-nowrap text-muted-foreground">
@@ -74,6 +79,8 @@ function InlineError({ onRetry }: { onRetry?: () => void }) {
         variant="outline"
         size="sm"
         className="gap-1 rounded-md px-2 text-xs"
+        pending={retrying}
+        pendingLabel="Tentando…"
         onClick={() => retry(onRetry)}
       >
         <RefreshCw aria-hidden="true" className="size-3.5" />
@@ -118,7 +125,7 @@ function CardLoading() {
   );
 }
 
-function CardError({ onRetry }: { onRetry?: () => void }) {
+function CardError({ onRetry, retrying }: { onRetry?: () => void; retrying?: boolean }) {
   return (
     <motion.div
       initial={{ opacity: 0, y: 12 }}
@@ -133,7 +140,13 @@ function CardError({ onRetry }: { onRetry?: () => void }) {
         {MONEY_READ_LABEL.error}
       </h3>
       {onRetry && (
-        <Button variant="outline" className="mt-4 gap-2" onClick={() => retry(onRetry)}>
+        <Button
+          variant="outline"
+          className="mt-4 gap-2"
+          pending={retrying}
+          pendingLabel="Tentando…"
+          onClick={() => retry(onRetry)}
+        >
           <RefreshCw aria-hidden="true" />
           Tentar de novo
         </Button>
