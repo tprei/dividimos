@@ -1,30 +1,20 @@
 "use client";
 
-import { useReducedMotion } from "framer-motion";
-import { CheckCheck, ChevronDown, RefreshCw } from "lucide-react";
+import { CheckCheck, ChevronDown } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useMemo, useState } from "react";
 import { DebtGraph } from "@/components/settlement/debt-graph";
-import {
-  ConsolidatedBalanceCard,
-  type SettlementPerson,
-} from "@/components/settlement/consolidated-balance-card";
+import { BalanceBars } from "@/components/settlement/balance-bars";
 import { GuestSettlementSheet } from "@/components/settlement/guest-settlement-sheet";
 import { Celebration, preloadCelebration } from "@/components/shared/celebration";
+import { settlementPeople, type SettlementPerson } from "@/components/settlement/settlement-people";
 import { TransferRow } from "@/components/settlement/transfer-row";
 import { ModalLoadingSkeleton } from "@/components/shared/skeleton";
 import { SectionHeading } from "@/components/shared/section-heading";
-import { Money } from "@/components/shared/money";
+import { AmountHeroCard } from "@/components/shared/amount-hero-card";
 import { SectionCard } from "@/components/ui/section-card";
 import { haptics } from "@/hooks/use-haptics";
 import { Button } from "@/components/ui/button";
-import { ListRow } from "@/components/ui/list-row";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTitle,
-  PopoverTrigger,
-} from "@/components/ui/popover";
 import { formatBRL } from "@/lib/currency";
 import { displayNames } from "@/lib/people";
 import type { DebtEdge } from "@/types";
@@ -61,6 +51,60 @@ function toEdge(transfer: Transfer): DebtEdge {
   };
 }
 
+/** Pix and "registrar" work between two accepted members, never with a guest or someone who left. */
+function canSettleInApp(transfer: Transfer, peopleById: ReadonlyMap<string, SettlementPerson>): boolean {
+  return [transfer.fromId, transfer.toId].every((id) => {
+    const person = peopleById.get(id);
+    return person !== undefined && !person.isGuest && !person.isPending && !person.isDeparted;
+  });
+}
+
+function MyBalance({ cents, only, peopleById, labels, onSettle }: {
+  cents: number;
+  only: Transfer | null;
+  peopleById: ReadonlyMap<string, SettlementPerson>;
+  labels: ReadonlyMap<string, string>;
+  onSettle: (transfer: Transfer) => void;
+}) {
+  if (cents === 0) {
+    return (
+      <section aria-label="Seu saldo" className="flex items-center gap-2 px-1 text-base font-semibold">
+        <CheckCheck className="size-5 text-success-text" aria-hidden="true" />
+        Você está em dia
+      </section>
+    );
+  }
+  const owes = cents < 0;
+  let label = owes ? "Você deve nesse grupo" : "Você tem pra receber";
+  let action;
+  if (only) {
+    const otherId = owes ? only.toId : only.fromId;
+    const name = peopleById.get(otherId)?.name ?? "";
+    const amount = formatBRL(only.amountCents);
+    label = `${owes ? "Você deve pra" : "Você recebe de"} ${labels.get(otherId) ?? name}`;
+    action = (
+      <Button
+        className="px-6"
+        aria-label={owes ? `Pagar ${amount} para ${name}` : `Cobrar ${amount} de ${name}`}
+        onClick={() => onSettle(only)}
+      >
+        {owes ? "Pagar" : "Cobrar"}
+      </Button>
+    );
+  }
+  return (
+    <AmountHeroCard
+      role="region"
+      aria-label="Seu saldo"
+      label={label}
+      cents={Math.abs(cents)}
+      tone={owes ? "negative" : "positive"}
+      action={action}
+      className="p-4"
+    />
+  );
+}
+
 export function GroupSettlementView({
   groupId,
   snapshot,
@@ -68,60 +112,17 @@ export function GroupSettlementView({
 }: GroupSettlementViewProps) {
   const transfers = useAppStore((s) => selectTransfers(s, groupId));
   const receiptReady = useAppStore((s) => selectMoneyRead(s, groupId) === "ready");
-  const reducedMotion = useReducedMotion();
   const [guestReceipt, setGuestReceipt] = useState<{ id: string; name: string; creditorId: string } | null>(null);
   const [pixTarget, setPixTarget] = useState<PixTarget | null>(null);
   const [selected, setSelected] = useState<{ from: string; to: string } | null>(
     null
   );
-  const [replayKey, setReplayKey] = useState(0);
-  const [choosingTransfer, setChoosingTransfer] = useState(false);
 
   const settled = snapshot.balances.every((balance) => balance.netCents === 0);
   const [openedSettled] = useState(settled);
   if (!settled) preloadCelebration("brinde");
 
-  const people = useMemo<SettlementPerson[]>(
-    () => [
-      ...snapshot.members.map((member) => ({
-        id: member.userId,
-        name: member.user.name,
-        handle: member.user.handle,
-        avatarUrl: member.user.avatarUrl,
-        isGuest: false,
-        isPending: member.status === "invited",
-        isDeparted: false,
-      })),
-      ...snapshot.formerMembers.map((person) => ({
-        id: person.id,
-        name: person.name,
-        handle: person.handle,
-        avatarUrl: person.avatarUrl,
-        isGuest: false,
-        isPending: false,
-        isDeparted: true,
-      })),
-      ...snapshot.guests.map((guest) => ({
-        id: guest.id,
-        name: guest.displayName,
-        handle: null,
-        avatarUrl: null,
-        isGuest: true,
-        isPending: false,
-        isDeparted: false,
-      })),
-      ...snapshot.formerGuests.map((guest) => ({
-        id: guest.id,
-        name: guest.displayName,
-        handle: null,
-        avatarUrl: null,
-        isGuest: true,
-        isPending: false,
-        isDeparted: true,
-      })),
-    ],
-    [snapshot.members, snapshot.formerMembers, snapshot.guests, snapshot.formerGuests]
-  );
+  const people = useMemo(() => settlementPeople(snapshot), [snapshot]);
 
   const peopleById = useMemo(
     () => new Map(people.map((p) => [p.id, p])),
@@ -136,19 +137,10 @@ export function GroupSettlementView({
     snapshot.balances.find(
       (balance) => balance.kind === "user" && balance.participantId === meId
     )?.netCents ?? 0;
-  const myTransfers = transfers.filter((transfer) => {
-    if (transfer.fromKind !== "user") return false;
-    const counterparty = peopleById.get(
-      transfer.fromId === meId ? transfer.toId : transfer.fromId
-    );
-    return (
-      (transfer.fromId === meId || transfer.toId === meId) &&
-      counterparty &&
-      !counterparty.isGuest &&
-      !counterparty.isPending &&
-      !counterparty.isDeparted
-    );
-  });
+  const mine = transfers.filter((transfer) => transfer.fromId === meId || transfer.toId === meId);
+  const others = transfers.filter((transfer) => transfer.fromId !== meId && transfer.toId !== meId);
+  // With a single payment to make, the card on top carries it and the list would only repeat it.
+  const only = mine.length === 1 && canSettleInApp(mine[0], peopleById) ? mine[0] : null;
   const openTransfer = (transfer: Transfer) => {
     const paying = transfer.fromId === meId;
     const counterparty = peopleById.get(
@@ -156,25 +148,12 @@ export function GroupSettlementView({
     );
     if (!counterparty || counterparty.isDeparted) return;
     haptics.tap();
-    setChoosingTransfer(false);
     setPixTarget({
       counterpartyId: counterparty.id,
       recipientName: counterparty.name,
       mode: paying ? "pay" : "collect",
     });
   };
-  let singleTransferLabel: string | undefined;
-  if (myTransfers.length === 1) {
-    const [transfer] = myTransfers;
-    const paying = transfer.fromId === meId;
-    const name =
-      peopleById.get(paying ? transfer.toId : transfer.fromId)?.name ?? "";
-    const amount = formatBRL(transfer.amountCents);
-    singleTransferLabel = paying
-      ? `Pagar ${amount} para ${name}`
-      : `Cobrar ${amount} de ${name}`;
-  }
-
   const graphParticipants = useMemo(() => {
     const involved = new Set<string>();
     for (const edge of [...snapshot.pairwiseEdges, ...transfers]) {
@@ -236,6 +215,42 @@ export function GroupSettlementView({
     />
   );
 
+  const transferList = (title: string, rows: Transfer[]) => (
+    <section aria-label={title}>
+      <SectionHeading title={title} />
+      <SectionCard className="divide-y divide-border">
+        {rows.map((transfer) => {
+          const from = peopleById.get(transfer.fromId);
+          const to = peopleById.get(transfer.toId);
+          if (!from || !to) return null;
+          const canReceiveGuest =
+            acceptedViewer && receiptReady && transfer.amountCents > 0 &&
+            transfer.fromKind === "guest" && from.isGuest && !from.isDeparted &&
+            !to.isGuest && transfer.toId === meId;
+          return (
+            <TransferRow
+              key={`${transfer.fromId}-${transfer.toId}`}
+              transfer={transfer}
+              from={from}
+              to={to}
+              fromLabel={labels.get(from.id) ?? from.name}
+              toLabel={labels.get(to.id) ?? to.name}
+              meId={meId}
+              highlighted={selected?.from === transfer.fromId && selected.to === transfer.toId}
+              canReceiveGuest={canReceiveGuest}
+              onReceiveGuest={() => setGuestReceipt({
+                id: from.id,
+                name: fullNames.get(from.id) ?? from.name,
+                creditorId: meId,
+              })}
+              onSettle={() => openTransfer(transfer)}
+            />
+          );
+        })}
+      </SectionCard>
+    </section>
+  );
+
   const balanceContent = settled ? (
     <div role="status" className="flex flex-col items-center py-12 text-center">
       {snapshot.expenseCount > 0 ? (
@@ -255,133 +270,19 @@ export function GroupSettlementView({
       </p>
     </div>
   ) : (
-    <div className="space-y-5">
-      <section
-        aria-label="Seu saldo"
-        className="flex items-center justify-between gap-3"
-      >
-        <p className="min-w-0 flex-1 text-base leading-snug">
-          {myBalance === 0 ? (
-            "Você está em dia"
-          ) : (
-            <>
-              {myBalance > 0 ? "Você tem " : "Você deve "}
-              <Money
-                cents={myBalance}
-                tone="auto"
-                size="md"
-                className="text-lg font-bold"
-              />
-              {myBalance > 0 && (
-                <span className="whitespace-nowrap"> pra receber</span>
-              )}
-            </>
-          )}
-        </p>
-        {myTransfers.length === 1 && (
-          <Button
-            size="sm"
-            aria-label={singleTransferLabel}
-            title={singleTransferLabel}
-            onClick={() => openTransfer(myTransfers[0])}
-          >
-            {myBalance < 0 ? "Pagar" : "Cobrar"}
-          </Button>
-        )}
-        {myTransfers.length > 1 && (
-          <Popover open={choosingTransfer} onOpenChange={setChoosingTransfer}>
-            <PopoverTrigger
-              render={<Button size="sm" onClick={() => haptics.tap()} />}
-            >
-              {myBalance < 0 ? "Pagar" : "Cobrar"}
-            </PopoverTrigger>
-            <PopoverContent align="end">
-              <PopoverTitle>
-                {myBalance < 0 ? "Pagar para quem?" : "Cobrar de quem?"}
-              </PopoverTitle>
-              {myTransfers.map((transfer) => {
-                const counterpartyId =
-                  transfer.fromId === meId ? transfer.toId : transfer.fromId;
-                const counterparty = peopleById.get(counterpartyId);
-                if (!counterparty) return null;
-                return (
-                  <ListRow
-                    key={counterpartyId}
-                    title={labels.get(counterpartyId) ?? counterparty.name}
-                    trailing={<Money cents={transfer.amountCents} size="sm" />}
-                    onClick={() => openTransfer(transfer)}
-                    className="rounded-xl px-2"
-                  />
-                );
-              })}
-            </PopoverContent>
-          </Popover>
-        )}
-      </section>
+    <div className="space-y-6">
+      <p aria-live="polite" className="sr-only">
+        {announcement}
+      </p>
+      <MyBalance cents={myBalance} only={only} peopleById={peopleById} labels={labels} onSettle={openTransfer} />
       <div className="grid items-start gap-6 md:grid-cols-2">
-        <section
-          aria-label="Quem paga quem"
-          className="min-w-0"
-        >
-          <SectionHeading title="Quem paga quem" />
-          <SectionCard className="divide-y divide-border">
-            {transfers.map((transfer) => {
-              const from = peopleById.get(transfer.fromId);
-              const to = peopleById.get(transfer.toId);
-              if (!from || !to) return null;
-              const highlighted =
-                selected !== null &&
-                selected.from === transfer.fromId &&
-                selected.to === transfer.toId;
-              const canReceiveGuest =
-                acceptedViewer && receiptReady && transfer.amountCents > 0 &&
-                transfer.fromKind === "guest" && from.isGuest && !from.isDeparted &&
-                !to.isGuest && transfer.toId === meId;
-              return (
-                <TransferRow
-                  key={`${transfer.fromId}-${transfer.toId}`}
-                  transfer={transfer}
-                  from={from}
-                  to={to}
-                  fromLabel={labels.get(from.id) ?? from.name}
-                  toLabel={labels.get(to.id) ?? to.name}
-                  meId={meId}
-                  highlighted={highlighted}
-                  canReceiveGuest={canReceiveGuest}
-                  onReceiveGuest={() => setGuestReceipt({
-                    id: from.id,
-                    name: fullNames.get(from.id) ?? from.name,
-                    creditorId: meId,
-                  })}
-                  onPay={() =>
-                    setPixTarget({
-                      counterpartyId: transfer.toId,
-                      recipientName: to.name,
-                      mode: "pay",
-                    })
-                  }
-                  onCollect={() =>
-                    setPixTarget({
-                      counterpartyId: transfer.fromId,
-                      recipientName: from.name,
-                      mode: "collect",
-                    })
-                  }
-                />
-              );
-            })}
-          </SectionCard>
-          <p aria-live="polite" className="sr-only">
-            {announcement}
-          </p>
-        </section>
+        <div className="min-w-0 space-y-6">
+          {only === null && mine.length > 0 && transferList("Seus acertos", mine)}
+          {others.length > 0 && transferList("Entre os outros", others)}
+        </div>
 
         <div className="min-w-0 space-y-3">
-          <ConsolidatedBalanceCard
-            balances={snapshot.balances}
-            viewerId={meId}
-            people={people}
-          />
+          <BalanceBars balances={snapshot.balances} viewerId={meId} people={people} />
           <details className="group rounded-2xl border bg-card">
             <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded-2xl px-4 py-3 text-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring">
               Como os pagamentos se simplificam
@@ -391,30 +292,14 @@ export function GroupSettlementView({
               />
             </summary>
             <section aria-label="Plano sugerido" className="px-2 pb-2">
-              {!reducedMotion && (
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label="Repetir animação"
-                  onClick={() => {
-                    haptics.tap();
-                    setReplayKey((key) => key + 1);
-                  }}
-                >
-                  <RefreshCw className="size-4" />
-                </Button>
-              )}
-              <div className="rounded-2xl border bg-card p-2">
-                <DebtGraph
-                  participants={graphParticipants}
-                  viewerId={meId}
-                  edges={transfers.map(toEdge)}
-                  rawEdges={snapshot.pairwiseEdges.map(toEdge)}
-                  replayKey={replayKey}
-                  selected={selected}
-                  onSelectEdge={setSelected}
-                />
-              </div>
+              <DebtGraph
+                participants={graphParticipants}
+                viewerId={meId}
+                edges={transfers.map(toEdge)}
+                rawEdges={snapshot.pairwiseEdges.map(toEdge)}
+                selected={selected}
+                onSelectEdge={setSelected}
+              />
             </section>
           </details>
         </div>

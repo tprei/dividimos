@@ -1,7 +1,7 @@
 "use client";
 
 import { motion, useReducedMotion } from "framer-motion";
-import { Archive, MessageSquare, UserPlus } from "lucide-react";
+import { Archive, ChevronRight, MessageSquare, UserPlus } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { GroupAvatarEditor } from "@/components/group/group-avatar-editor";
@@ -79,8 +79,8 @@ export function GroupProfileView({ groupId, snapshot, meId, onClose, onShowMembe
             </Link>
           )}
           <Button
-            variant="secondary"
-            className="gap-2 text-foreground"
+            variant="outline"
+            className="gap-2 bg-card"
             onClick={() => { haptics.tap(); setInviteOpen(true); }}
             disabled={!isAcceptedMember}
           >
@@ -96,11 +96,14 @@ export function GroupProfileView({ groupId, snapshot, meId, onClose, onShowMembe
             onClick={onShowMembers}
             className="flex min-h-14 w-full items-center justify-between gap-3 rounded-2xl border border-border bg-card p-4 text-left font-semibold transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <AvatarStack people={[
+            <AvatarStack size="sm" max={5} people={[
               ...accepted.map((member) => ({ id: member.userId, name: member.user.name, avatarUrl: member.user.avatarUrl })),
               ...snapshot.guests.map((guest) => ({ id: guest.id, name: guest.displayName, avatarUrl: null, isGuest: true })),
             ]} />
-            <span>{groupSizeLabel(snapshot)}</span>
+            <span className="flex shrink-0 items-center gap-1">
+              {groupSizeLabel(snapshot)}
+              <ChevronRight className="size-4 text-muted-foreground" aria-hidden="true" />
+            </span>
           </button>
           <GroupSpendingSection spending={overview?.spending} meId={meId ?? ""} />
           {isGroupArchived(snapshot) && (

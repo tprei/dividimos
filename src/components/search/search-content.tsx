@@ -22,7 +22,7 @@ function Results({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section aria-label={title}>
       <SectionHeading title={title} />
-      <SectionCard className="mt-3 divide-y divide-border">{children}</SectionCard>
+      <SectionCard className="mt-1">{children}</SectionCard>
     </section>
   );
 }

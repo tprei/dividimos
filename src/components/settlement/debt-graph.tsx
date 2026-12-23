@@ -29,7 +29,6 @@ interface DebtGraphProps {
   viewerId?: string;
   edges: DebtEdge[];
   rawEdges?: DebtEdge[];
-  replayKey?: number;
   selected?: { from: string; to: string } | null;
   onSelectEdge?: (edge: { from: string; to: string } | null) => void;
   highlightEdge?: { from: string; to: string };
@@ -262,7 +261,6 @@ export function DebtGraph({
   viewerId,
   edges,
   rawEdges,
-  replayKey = 0,
   selected = null,
   onSelectEdge,
   highlightEdge,
@@ -279,35 +277,22 @@ export function DebtGraph({
     : animateRaw
       ? "crossfade"
       : "instant";
-  const [phase, setPhase] = useState<{ key: number; raw: boolean }>({
-    key: replayKey,
-    raw: animateRaw,
-  });
+  const [introRaw, setIntroRaw] = useState(animateRaw);
   const [pinnedRaw, setPinnedRaw] = useState(false);
-  if (phase.key !== replayKey) {
-    setPhase({ key: replayKey, raw: animateRaw });
-    setPinnedRaw(false);
-  }
 
   useEffect(() => {
-    if (!phase.raw) return;
-    const timer = setTimeout(
-      () =>
-        setPhase((current) =>
-          current.key === phase.key ? { key: current.key, raw: false } : current,
-        ),
-      RAW_PHASE_MS,
-    );
+    if (!introRaw) return;
+    const timer = setTimeout(() => setIntroRaw(false), RAW_PHASE_MS);
     return () => clearTimeout(timer);
-  }, [phase]);
+  }, [introRaw]);
 
-  const showingRaw = pinnedRaw || (phase.raw && animateRaw);
+  const showingRaw = pinnedRaw || (introRaw && animateRaw);
   const displayedEdges = showingRaw && rawEdges ? rawEdges : edges;
 
   function toggleRawView() {
     if (pinnedRaw) {
       setPinnedRaw(false);
-      setPhase((current) => ({ key: current.key, raw: false }));
+      setIntroRaw(false);
       return;
     }
     setPinnedRaw(true);

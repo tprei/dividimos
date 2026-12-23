@@ -292,24 +292,24 @@ describe("ExpenseDetail", () => {
       screen.getByText("Carol Souza mudou o nome de “Almoço” para “Jantar”"),
     ).toBeInTheDocument();
   });
-  it("shows the total, per-person consumed/paid/balance rows, and guest shares summing to the total", () => {
+  it("leads with what the viewer lent and lists every share", () => {
     seedStore("active");
     render(<ExpenseDetail expenseId="e1" />);
+
+    const summary = screen.getByRole("region", { name: "Resumo da conta" });
+    expect(summary).toHaveTextContent(/Você adiantou\s*R\$\s50,00/);
+    expect(summary).toHaveTextContent(/Total da conta\s*R\$\s120,00/);
+    expect(summary).toHaveTextContent(/Quem pagou\s*Você/);
+    expect(screen.queryByRole("heading", { name: "Quem pagou" })).not.toBeInTheDocument();
 
     const list = within(screen.getByRole("list", { name: "Participantes" }));
     const rows = list.getAllByRole("listitem");
     expect(within(rows[0]).getByText("Você")).toBeInTheDocument();
-    expect(rows[0]).toHaveTextContent("Consumiu R$ 70,00");
+    expect(within(rows[0]).getByLabelText("Parte de Alice nessa conta").textContent).toBe("R$\u00a070,00");
     expect(rows[0]).toHaveTextContent("Pagou R$ 120,00");
-    expect(
-      within(rows[0]).getByLabelText("Saldo de Alice nessa conta").textContent,
-    ).toBe("+R$\u00a050,00");
+    expect(rows[0]).toHaveTextContent("recebe R$ 50,00");
     expect(within(rows[1]).getByText("Convidado")).toBeInTheDocument();
-    expect(within(rows[1]).getByText("R$ 50,00")).toBeInTheDocument();
-    expect(
-      within(rows[1]).getByLabelText("Saldo de Bruno nessa conta").textContent,
-    ).toBe("\u2212R$\u00a050,00");
-    expect(screen.getAllByText("R$ 120,00")).toHaveLength(3);
+    expect(within(rows[1]).getByLabelText("Parte de Bruno nessa conta").textContent).toBe("R$\u00a050,00");
     expect(screen.queryByText(/depois de entrar/i)).not.toBeInTheDocument();
   });
 
@@ -342,14 +342,26 @@ describe("ExpenseDetail", () => {
     });
   });
 
-  it("returns to /app from the Pronto footer", async () => {
-    const user = userEvent.setup();
+  it("leads with the viewer's share when someone else paid", () => {
     seedStore("active");
+    const detail = makeDetail();
+    detail.participants[0].paidCents = 0;
+    detail.participants[1].paidCents = 12000;
+    detail.current.payload.payers = [{ participantIndex: 1, amountCents: 12000 }];
+    useAppStore.setState({ expenseDetails: { e1: detail } });
     render(<ExpenseDetail expenseId="e1" />);
 
-    await user.click(screen.getByRole("button", { name: "Pronto" }));
+    const summary = screen.getByRole("region", { name: "Resumo da conta" });
+    expect(summary).toHaveTextContent(/Sua parte\s*R\$\s70,00/);
+    expect(summary).toHaveTextContent(/Quem pagou\s*Bruno/);
+  });
 
-    expect(routerMock.push).toHaveBeenCalledWith("/app");
+  it("leads with the total for someone who isn't in the bill", () => {
+    seedStore("active");
+    useAppStore.setState({ me: { ...me, id: "someone-else" } });
+    render(<ExpenseDetail expenseId="e1" />);
+
+    expect(screen.getByRole("region", { name: "Resumo da conta" })).toHaveTextContent(/^Total da conta\s*R\$\s120,00/);
   });
 
   it("shows deleted banner and Restaurar button when status is deleted", () => {
@@ -592,13 +604,15 @@ describe("ExpenseDetail", () => {
 
     const people = screen.getByRole("radio", { name: "Por pessoa" });
     expect(people).toBeChecked();
-    expect(screen.getByLabelText("Saldo de Bruno nessa conta")).toHaveTextContent("−R$ 50,00");
+    expect(screen.getByLabelText("Parte de Bruno nessa conta")).toHaveTextContent("R$ 50,00");
     expect(screen.queryByText("Jantar completo")).not.toBeInTheDocument();
     expect(screen.queryByText("Alice criou a conta")).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Resumo por pessoa" })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("radio", { name: "Por item" }));
-    expect(screen.getByText("Jantar completo")).toBeInTheDocument();
+    const itemList = screen.getByRole("list", { name: "Itens" });
+    expect(itemList).toHaveTextContent("Jantar completo");
+    expect(itemList).not.toHaveTextContent("1×");
     expect(screen.queryByRole("list", { name: "Participantes" })).not.toBeInTheDocument();
 
     await user.keyboard("{ArrowRight}{ArrowRight}");

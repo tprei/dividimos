@@ -1402,7 +1402,7 @@ describe("app-store persistence", () => {
       settlements: [settlementDetail("settlement-1", "g1")],
       pairwiseEdges: [{ fromKind: "user", fromId: peer.id, toId: me.id, amountCents: 500 }],
       expenseCount: 1,
-      overview: { avatar, spending: { totalCents: 1000, participants: [] } },
+      overview: { avatar, spending: { totalCents: 1000, expenseCount: 1, participants: [] } },
       lastEventId: 3,
       unreadCount: 1,
       lastMessage: { senderId: me.id, createdAt: at, sender: me, erased: false, content: chatMessage.content },

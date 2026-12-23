@@ -565,11 +565,12 @@ describe("groupSpendingOf", () => {
     const spending = groupSpendingOf(state, profiles(1, 2, 3));
 
     expect(spending.totalCents).toBe(2000);
+    expect(spending.expenseCount).toBe(2);
     expect(spending.participants).toEqual([
-      { kind: "user", participantId: A, user: profile(1), shareCents: 1300 },
-      { kind: "user", participantId: B, user: profile(2), shareCents: 100 },
-      { kind: "user", participantId: C, user: profile(3), shareCents: 100 },
-      { kind: "guest", participantId: G2, displayName: "Convidado", shareCents: 500 },
+      { kind: "user", participantId: A, user: profile(1), shareCents: 1300, paidCents: 2000 },
+      { kind: "user", participantId: B, user: profile(2), shareCents: 100, paidCents: 0 },
+      { kind: "user", participantId: C, user: profile(3), shareCents: 100, paidCents: 0 },
+      { kind: "guest", participantId: G2, displayName: "Convidado", shareCents: 500, paidCents: 0 },
     ]);
   });
 });

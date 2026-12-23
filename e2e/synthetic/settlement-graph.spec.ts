@@ -55,7 +55,7 @@ test.describe("Settlement plan graph", () => {
     expect(await nodesAt()).toEqual(simplifiedNodes);
   });
 
-  test("keeps consolidated balance avatars from overlapping", async ({
+  test("keeps small debts readable beside a large one", async ({
     page,
     seed,
     loginAs,
@@ -89,38 +89,17 @@ test.describe("Settlement plan graph", () => {
     await page.waitForLoadState("networkidle");
     await page.getByRole("radio", { name: "Saldos" }).click();
 
-    const card = page.getByRole("region", { name: "Saldos", exact: true });
-    await expect(card).toBeVisible();
+    const balances = page.getByRole("region", { name: "Saldo de cada um" });
+    await expect(balances.getByRole("listitem")).toHaveCount(5);
 
-    const boxes = await card
-      .locator("span.absolute")
-      .evaluateAll((nodes) =>
-        nodes.map((node) => {
-          const r = node.getBoundingClientRect();
-          return { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
-        }),
-      );
-    expect(boxes.length).toBeGreaterThan(2);
-
-    const overlaps = [];
-    for (let i = 0; i < boxes.length; i++) {
-      for (let j = i + 1; j < boxes.length; j++) {
-        const a = boxes[i];
-        const b = boxes[j];
-        const intersects =
-          a.left < b.right - 0.5 &&
-          b.left < a.right - 0.5 &&
-          a.top < b.bottom - 0.5 &&
-          b.top < a.bottom - 0.5;
-        if (intersects) overlaps.push([i, j]);
-      }
+    const card = (await balances.boundingBox())!;
+    for (const name of ["Você", "Bruno", "Carla", "Duda", "Elis"]) {
+      const label = balances.getByText(name, { exact: true });
+      const box = (await label.boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(card.x);
+      expect(box.x + box.width).toBeLessThanOrEqual(card.x + card.width);
+      expect(await label.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
     }
-    expect(overlaps).toEqual([]);
-
-    const cardBox = (await card.boundingBox())!;
-    for (const box of boxes) {
-      expect(box.left).toBeGreaterThanOrEqual(cardBox.x - 0.5);
-      expect(box.right).toBeLessThanOrEqual(cardBox.x + cardBox.width + 0.5);
-    }
+    await expect(balances.getByText(/^Elis paga R\$\s*0,50$/)).toBeAttached();
   });
 });

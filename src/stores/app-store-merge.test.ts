@@ -23,7 +23,7 @@ it("round-trips snapshot metadata, including the avatar", () => {
   const money = {
     ...EMPTY_GROUP_MONEY,
     balances: [{ kind: "user" as const, participantId: former.id, netCents: -500 }],
-    spending: { totalCents: 500, participants: [] },
+    spending: { totalCents: 500, expenseCount: 1, participants: [] },
   };
   const snapshot = groupSnapshotOf({ meta, money, viewerId: viewer.id, moneyConfirmed: true });
 

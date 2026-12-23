@@ -78,7 +78,7 @@ export const listRowExamples: ExampleSet = {
       id: "amount-and-note",
       title: "Amount and note, each beside its own line",
       render: () => (
-        <SectionCard className="divide-y divide-border">
+        <SectionCard>
           <ListRow
             leading={<IconBadge icon={Users} />}
             title="Réveillon na casa da serra com a turma"

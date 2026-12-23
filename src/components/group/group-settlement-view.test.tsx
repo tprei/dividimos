@@ -155,27 +155,30 @@ beforeEach(() => {
 });
 
 describe("GroupSettlementView", () => {
-  it("shows authoritative group totals and per-person amounts", () => {
+  it("shows every open balance once, credits first and the largest debt last", () => {
     const value = snapshot();
     seed(value);
 
     render(<GroupSettlementView groupId={groupId} snapshot={value} meId={me.id} />);
 
-    expect(
-      screen.getByRole("img", { name: `Dívida total: −R$${NBSP}170,00` }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("img", { name: `Crédito total: +R$${NBSP}170,00` }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("img", { name: `Dívida de Dan: −R$${NBSP}90,00` }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("img", { name: `Crédito de Carlos: +R$${NBSP}149,00` }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("img", { name: `Crédito de Bia: +R$${NBSP}21,00` }),
-    ).toBeInTheDocument();
+    const balances = within(screen.getByRole("region", { name: "Saldo de cada um" }));
+    expect(balances.getAllByText(/ (recebe|paga) R\$/).map((line) => line.textContent)).toEqual([
+      `Carlos recebe R$${NBSP}149,00`,
+      `Bia recebe R$${NBSP}21,00`,
+      `Você paga R$${NBSP}80,00`,
+      `Dan paga R$${NBSP}90,00`,
+    ]);
+  });
+
+  it("lists my payments apart from the ones between other people", () => {
+    const value = snapshot();
+    seed(value);
+
+    render(<GroupSettlementView groupId={groupId} snapshot={value} meId={me.id} />);
+
+    expect(screen.getByRole("region", { name: "Seu saldo" })).toHaveTextContent(/Você deve nesse grupo\s*R\$\s80,00/);
+    expect(within(screen.getByRole("region", { name: "Seus acertos" })).getAllByRole("button")).toHaveLength(2);
+    expect(within(screen.getByRole("region", { name: "Entre os outros" })).queryByRole("button")).not.toBeInTheDocument();
   });
 
   it("renders third-party transfers without payment actions", () => {
@@ -197,7 +200,7 @@ describe("GroupSettlementView", () => {
 
     render(<GroupSettlementView groupId={groupId} snapshot={value} meId={me.id} />);
 
-    const transfers = screen.getByRole("region", { name: "Quem paga quem" });
+    const transfers = screen.getByRole("region", { name: "Seus acertos" });
     expect(within(transfers).getAllByRole("button", { name: /^Pagar/ })).toHaveLength(2);
 
     await user.click(
@@ -230,12 +233,11 @@ describe("GroupSettlementView", () => {
 
     render(<GroupSettlementView groupId={groupId} snapshot={value} meId="user-2" />);
 
-    const transfers = screen.getByRole("region", { name: "Quem paga quem" });
-    expect(within(transfers).getAllByRole("button", { name: /^Cobrar/ })).toHaveLength(1);
+    const balance = screen.getByRole("region", { name: "Seu saldo" });
+    expect(balance).toHaveTextContent(/Você recebe de Tiago\s*R\$\s21,00/);
+    expect(screen.queryByRole("region", { name: "Seus acertos" })).not.toBeInTheDocument();
 
-    await user.click(
-      within(transfers).getByRole("button", { name: /Cobrar.*21,00/ }),
-    );
+    await user.click(within(balance).getByRole("button", { name: /Cobrar.*21,00/ }));
 
     const modalProps = pixModalProps.at(-1)!;
     expect(modalProps.mode).toBe("collect");
@@ -334,7 +336,7 @@ describe("GroupSettlementView", () => {
     expect(within(row).getByText("Bruno")).toBeVisible();
     expect(within(row).getByText("Saldo congelado")).toBeVisible();
     expect(within(row).queryByRole("button")).not.toBeInTheDocument();
-    expect(screen.getByRole("img", { name: `Dívida de Bruno, saldo congelado: −R$${NBSP}40,00` })).toBeInTheDocument();
+    expect(screen.getByText(/^Bruno paga R\$\s40,00, Saldo congelado$/)).toBeInTheDocument();
   });
 
   it("surfaces the claim refusal without falling back to the claimant's user account", async () => {
@@ -488,7 +490,7 @@ describe("GroupSettlementView", () => {
 
     render(<GroupSettlementView groupId={groupId} snapshot={accepted} meId="user-1" />);
 
-    expect(within(screen.getByRole("region", { name: "Quem paga quem" })).getByRole("button", { name: /^Pagar/ })).toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: "Seu saldo" })).getByRole("button", { name: /^Pagar/ })).toBeInTheDocument();
     expect(screen.queryByText("Aguardando o convite")).not.toBeInTheDocument();
   });
 
@@ -532,7 +534,7 @@ describe("GroupSettlementView", () => {
     render(<GroupSettlementView groupId={groupId} snapshot={settled} meId={me.id} />);
 
     expect(screen.getByRole("status")).toBeInTheDocument();
-    expect(screen.queryByRole("region", { name: "Quem paga quem" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Saldo de cada um" })).not.toBeInTheDocument();
     expect(
       screen.queryByRole("group", { name: "Grafo de dívidas" }),
     ).not.toBeInTheDocument();

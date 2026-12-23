@@ -22,6 +22,8 @@ export interface AmountHeroCardProps extends Omit<ComponentProps<"div">, "childr
   /** Compact facts under a divider; two or three read best on a phone. */
   details?: AmountHeroDetail[];
   headerAction?: ReactNode;
+  /** The one thing to do about this amount, beside it. */
+  action?: ReactNode;
 }
 
 const DETAIL_COLUMNS: Record<number, string> = {
@@ -35,7 +37,7 @@ const DETAIL_COLUMNS: Record<number, string> = {
  * tabular amount in its semantic tone, then an optional row of small facts.
  * Pass `role="region"` and an `aria-label` when the card is a landmark.
  */
-export function AmountHeroCard({ label, cents, loading = false, tone = "neutral", eyebrow, details = [], headerAction, className, ...props }: AmountHeroCardProps) {
+export function AmountHeroCard({ label, cents, loading = false, tone = "neutral", eyebrow, details = [], headerAction, action, className, ...props }: AmountHeroCardProps) {
   const placeholder = loading ? "pulse" : "static";
   const summary = (
     <>
@@ -45,7 +47,10 @@ export function AmountHeroCard({ label, cents, loading = false, tone = "neutral"
           <Skeleton variant={placeholder} className="h-9 w-44 max-w-full" />
         </span>
       ) : (
-        <Money cents={cents} size="hero" tone={tone} className="mt-2 block leading-tight" />
+        <span className="mt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+          <Money cents={cents} size="hero" tone={tone} className="leading-tight" />
+          {action}
+        </span>
       )}
     </>
   );

@@ -9,19 +9,18 @@ import { ExpenseHistory } from "./expense-history";
 import { ExpenseItems } from "./expense-items";
 import { ExpensePayers } from "./expense-payers";
 import { ExpenseParticipantList } from "./expense-participant-list";
+import { ExpenseSummaryCard } from "./expense-summary-card";
 import { GuestInviteDialog } from "./guest-invite-dialog";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Money } from "@/components/shared/money";
 import { ScreenHeader } from "@/components/shared/screen-header";
 import { Skeleton } from "@/components/shared/skeleton";
-import { ScrollHint } from "@/components/shared/scroll-hint";
 import { Button } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { haptics } from "@/hooks/use-haptics";
 import { shareLink } from "@/lib/platform/share";
 import { formatOccurredOn } from "@/stores/app-selectors";
 import { copyText } from "@/lib/platform/clipboard";
-import { formatServiceFeeBasisPoints } from "@/lib/expense-money";
 import {
   Popover,
   PopoverContent,
@@ -30,6 +29,7 @@ import {
 } from "@/components/ui/popover";
 import { useMe } from "@/hooks/use-me";
 import { attributePayers } from "@/lib/expense-attribution";
+import { displayNames } from "@/lib/people";
 import { LedgerError, ledgerErrorMessage } from "@/lib/sync/errors";
 import { deleteExpense, expenseGroupId, restoreExpense } from "@/lib/sync/mutations";
 import {
@@ -64,7 +64,6 @@ export function ExpenseDetail({ expenseId }: { expenseId: string }) {
   const activeRoomSection = roomSection.expenseId === expenseId ? roomSection.value : "people";
   // Default focus of the delete confirmation stays on the safe action.
   const cancelFocusRef = useRef<HTMLButtonElement>(null);
-  const footerRef = useRef<HTMLElement | null>(null);
   const inviteParticipant =
     inviteIndex === null
       ? null
@@ -199,7 +198,7 @@ export function ExpenseDetail({ expenseId }: { expenseId: string }) {
 
   if (unavailable) {
     return (
-      <div className="mx-auto max-w-lg px-4 py-6">
+      <div className="mx-auto max-w-lg pb-6">
         <ScreenHeader
           back
           title="Conta"
@@ -220,7 +219,7 @@ export function ExpenseDetail({ expenseId }: { expenseId: string }) {
   // claim the bill is gone.
   if (!detail && read.status === "error") {
     return (
-      <div className="mx-auto max-w-lg px-4 py-6">
+      <div className="mx-auto max-w-lg pb-6">
         <ScreenHeader back title="Conta" />
         <SyncErrorState
           message={ledgerErrorMessage(new LedgerError(read.code))}
@@ -254,6 +253,18 @@ export function ExpenseDetail({ expenseId }: { expenseId: string }) {
         (p) => p.kind === "user" && p.userId === me?.id,
       ));
   const unclaimedGuest = detail.participants.find((p) => p.guest?.claimedBy === null);
+  const names = displayNames(
+    detail.participants.map((p) => ({
+      id: participantId(p.participantIndex),
+      name: participantName(p.participantIndex),
+      handle: p.user?.handle,
+      isGuest: p.kind === "guest",
+    })),
+    { style: "short", viewerId: me?.id },
+  );
+  const paidBy = payers.length === 1
+    ? names.get(participantId(payers[0].participantIndex)) ?? participantName(payers[0].participantIndex)
+    : `${payers.length} pessoas`;
 
   async function handleDelete() {
     setWorking(true);
@@ -313,6 +324,8 @@ export function ExpenseDetail({ expenseId }: { expenseId: string }) {
         participantId={participantId}
         participantAvatarUrl={participantAvatarUrl}
         participantIsGuest={participantIsGuest}
+        serviceFeeBasisPoints={current.serviceFeeBasisPoints}
+        fixedFeeCents={current.fixedFeeCents}
         showHeading={!assignmentRoom}
       />
     ) : null;
@@ -346,15 +359,22 @@ export function ExpenseDetail({ expenseId }: { expenseId: string }) {
           onRestore={handleRestore}
         />
       )}
-      <div className="px-4 py-6">
-        <p className="mb-1 text-sm text-muted-foreground">{isDeleted ? "Total original" : "Total da conta"}</p>
-        <Money
-          cents={current.totalCents}
-          size={isDeleted ? "lg" : "hero"}
-          className={isDeleted ? "text-muted-foreground" : undefined}
-        />
-        <p className="mt-1 text-sm text-muted-foreground">{formatOccurredOn(current.occurredOn)}</p>
-      </div>
+      {isDeleted ? (
+        <div className="px-4 py-4">
+          <p className="mb-1 text-sm text-muted-foreground">Total original</p>
+          <Money cents={current.totalCents} size="lg" className="text-muted-foreground" />
+          <p className="mt-1 text-sm text-muted-foreground">{formatOccurredOn(current.occurredOn)}</p>
+        </div>
+      ) : (
+        <div className="px-4 pt-2">
+          <ExpenseSummaryCard
+            totalCents={current.totalCents}
+            date={formatOccurredOn(current.occurredOn)}
+            paidBy={paidBy}
+            mine={detail.participants.find((p) => p.user !== null && p.user.id === me?.id)}
+          />
+        </div>
+      )}
       <Popover open={menuOpen} onOpenChange={setMenuOpen}>
         <PopoverContent anchor={menuAnchor.current} align="end">
           <PopoverTitle>Opções da conta</PopoverTitle>
@@ -375,24 +395,17 @@ export function ExpenseDetail({ expenseId }: { expenseId: string }) {
         </PopoverContent>
       </Popover>
 
-      <div className="px-4">
-        <ExpensePayers
-          payers={payers}
-          participantName={participantName}
-          participantId={participantId}
-          participantAvatarUrl={participantAvatarUrl}
-          participantIsGuest={participantIsGuest}
-          historical={isDeleted}
-        />
-      </div>
-      {(current.serviceFeeBasisPoints > 0 || current.fixedFeeCents > 0) && (
-        <section className="mt-6 px-4">
-          <h2 className="mb-3 text-lg font-semibold">Taxas</h2>
-          <div className="space-y-3 rounded-2xl border border-border bg-card p-4 text-sm">
-            {current.serviceFeeBasisPoints > 0 && <p className="flex justify-between gap-3"><span>Taxa de serviço</span><span>{formatServiceFeeBasisPoints(current.serviceFeeBasisPoints)}</span></p>}
-            {current.fixedFeeCents > 0 && <p className="flex justify-between gap-3"><span>Taxa fixa</span><Money cents={current.fixedFeeCents} size="sm" /></p>}
-          </div>
-        </section>
+      {(isDeleted || payers.length > 1) && (
+        <div className="px-4">
+          <ExpensePayers
+            payers={payers}
+            participantName={participantName}
+            participantId={participantId}
+            participantAvatarUrl={participantAvatarUrl}
+            participantIsGuest={participantIsGuest}
+            historical={isDeleted}
+          />
+        </div>
       )}
 
       {assignmentRoom ? (
@@ -412,18 +425,6 @@ export function ExpenseDetail({ expenseId }: { expenseId: string }) {
           <div className="px-4">{history}</div>
         </>
       )}
-
-      <footer ref={footerRef} className="mt-6 border-t bg-background px-4 py-3">
-        <Button
-          type="button"
-          size="lg"
-          className="h-12 w-full text-base font-bold"
-          onClick={() => router.push("/app")}
-        >
-          Pronto
-        </Button>
-      </footer>
-      <ScrollHint targetRef={footerRef} />
 
       <Popover open={confirmOpen} onOpenChange={setConfirmOpen}>
         <PopoverContent

@@ -439,7 +439,7 @@ export const features: Feature[] = [
     proofs: [
       synthetic("expense-lifecycle", "active expense settles once the debtor records the payment"),
       synthetic("notification-actions", "opening a notification navigates to its bill and marks it read"),
-      vitest("src/components/expense/expense-detail.test.tsx", "shows the total, per-person consumed/paid/balance rows, and guest shares summing to the total"),
+      vitest("src/components/expense/expense-detail.test.tsx", "leads with what the viewer lent and lists every share"),
     ],
   },
   {

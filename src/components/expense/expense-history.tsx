@@ -1,5 +1,6 @@
 "use client";
 
+import { SectionHeading } from "@/components/shared/section-heading";
 import { UserAvatar } from "@/components/shared/user-avatar";
 import type { ExpenseVersion } from "@/types/ledger";
 import { describeVersion } from "./change-summary-copy";
@@ -38,38 +39,23 @@ export function ExpenseHistory({
 
   return (
     <section className={showHeading ? "mt-6" : undefined}>
-      {showHeading && <h2 className="mb-3 text-lg font-semibold">Histórico</h2>}
-      <ol className="ml-4 border-l border-border">
+      {showHeading && <SectionHeading title="Histórico" />}
+      <ol className="divide-y divide-border overflow-hidden rounded-2xl border bg-card">
         {ordered.map((v) => {
           const author = nameOf(v.authorId);
+          const [first, ...rest] = describeVersion(v, { authorName: author, nameOf });
           return (
-            <li
-              key={v.versionNo}
-              className="relative pb-4 pl-6 last:pb-0"
-            >
-              <div className="flex items-center gap-3">
-                <UserAvatar
-                  id={v.authorId}
-                  name={author}
-                  avatarUrl={avatarUrlOf(v.authorId)}
-                  size="sm"
-                />
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-semibold">Versão {v.versionNo}</p>
-                  <p className="text-xs text-muted-foreground">
-                    {formatTimestamp(v.createdAt)}
-                  </p>
-                </div>
+            <li key={v.versionNo} className="flex min-h-11 gap-3 px-3 py-2.5">
+              <UserAvatar id={v.authorId} name={author} avatarUrl={avatarUrlOf(v.authorId)} size="xs" />
+              <div className="min-w-0 flex-1 self-center text-sm">
+                <p>{first}</p>
+                {rest.map((sentence) => (
+                  <p key={sentence} className="text-muted-foreground">{sentence}</p>
+                ))}
               </div>
-              <ul className="mt-2 space-y-1">
-                {describeVersion(v, { authorName: author, nameOf }).map(
-                  (sentence) => (
-                    <li key={sentence} className="text-sm text-muted-foreground">
-                      {sentence}
-                    </li>
-                  ),
-                )}
-              </ul>
+              <time dateTime={v.createdAt} className="shrink-0 text-xs leading-5 text-muted-foreground">
+                {formatTimestamp(v.createdAt)}
+              </time>
             </li>
           );
         })}

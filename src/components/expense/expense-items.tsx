@@ -3,11 +3,12 @@
 import { AvatarStack } from "@/components/shared/avatar-stack";
 import { Money } from "@/components/shared/money";
 import { ItemIcon } from "@/components/shared/item-icon";
+import { SectionHeading } from "@/components/shared/section-heading";
 import { formatBRL } from "@/lib/currency";
-import { attributeItem } from "@/lib/expense-attribution";
+import { attributeItem, attributeServiceFee } from "@/lib/expense-attribution";
+import { formatServiceFeeBasisPoints } from "@/lib/expense-money";
 import { isItemIcon } from "@/lib/item-icons";
 import { displayNames } from "@/lib/people";
-import { cn } from "@/lib/utils";
 import {
   formatExpenseQuantity,
   type ExpenseQuantity,
@@ -24,17 +25,20 @@ interface ExpenseItemsProps {
   participantId: (participantIndex: number) => string;
   participantAvatarUrl: (participantIndex: number) => string | null;
   participantIsGuest: (participantIndex: number) => boolean;
+  serviceFeeBasisPoints: number;
+  fixedFeeCents: number;
   showHeading?: boolean;
 }
+
 function buildBreakdownLabel(
-  consumers: Array<{ name: string; amountCents: number }>,
+  consumers: Array<{ label: string; amountCents: number }>,
 ): string {
   if (consumers.length === 0) return "";
   if (consumers.length === 1) {
-    return `Para ${consumers[0].name}, ${formatBRL(consumers[0].amountCents)}`;
+    return `Para ${consumers[0].label}, ${formatBRL(consumers[0].amountCents)}`;
   }
   const allEqual = consumers.every((c) => c.amountCents === consumers[0].amountCents);
-  const names = consumers.map((c) => c.name);
+  const names = consumers.map((c) => c.label);
   const namesText =
     names.length === 2
       ? `${names[0]} e ${names[1]}`
@@ -42,9 +46,8 @@ function buildBreakdownLabel(
   if (allEqual) {
     return `Dividido entre ${namesText}, ${formatBRL(consumers[0].amountCents)} cada`;
   }
-  return `Dividido entre ${namesText}: ${consumers.map((c) => `${c.name} ${formatBRL(c.amountCents)}`).join(", ")}`;
+  return `Dividido entre ${namesText}: ${consumers.map((c) => `${c.label} ${formatBRL(c.amountCents)}`).join(", ")}`;
 }
-
 
 export function ExpenseItems({
   items,
@@ -53,6 +56,8 @@ export function ExpenseItems({
   participantId,
   participantAvatarUrl,
   participantIsGuest,
+  serviceFeeBasisPoints,
+  fixedFeeCents,
   showHeading = true,
 }: ExpenseItemsProps) {
   const showItemIcons = items.some((item) => isItemIcon(item.icon));
@@ -60,77 +65,72 @@ export function ExpenseItems({
     id: participantId(index), name: participantName(index), isGuest: participantIsGuest(index),
   })), { style: "short" });
 
+  const serviceFeeCents = serviceFeeBasisPoints > 0
+    ? attributeServiceFee(items, serviceFeeBasisPoints)
+    : null;
+
   return (
     <section className={showHeading ? "mt-6" : undefined}>
-      {showHeading && <h2 className="mb-3 text-lg font-semibold">Itens</h2>}
-      <div className="space-y-2">
-        {items.map((item, itemIndex) => {
-          const attribution = attributeItem(
-            itemIndex,
-            item.totalPriceCents,
-            itemAssignments,
-          );
-          return (
-            <div
-              key={`${item.description}-${itemIndex}`}
-              className="rounded-xl border bg-card px-3 py-2.5"
-            >
-              <div className={cn("flex justify-between gap-3", showItemIcons ? "items-center" : "items-baseline")}>
-                {showItemIcons ? (
-                  <p title={item.description} className="flex min-w-0 items-center gap-2 text-base font-semibold leading-5 text-foreground">
-                    <ItemIcon icon={item.icon} />
+      {showHeading && <SectionHeading title="Itens" />}
+      <div className="divide-y divide-border overflow-hidden rounded-2xl border bg-card">
+        <ul aria-label="Itens" className="divide-y divide-border">
+          {items.map((item, itemIndex) => {
+            const attribution = attributeItem(itemIndex, item.totalPriceCents, itemAssignments);
+            const consumers = attribution.consumers.map((consumer) => {
+              const id = participantId(consumer.participantIndex);
+              return {
+                id,
+                name: participantName(consumer.participantIndex),
+                label: names.get(id) ?? participantName(consumer.participantIndex),
+                avatarUrl: participantAvatarUrl(consumer.participantIndex),
+                isGuest: participantIsGuest(consumer.participantIndex),
+                amountCents: consumer.amountCents,
+              };
+            });
+            return (
+              <li key={`${item.description}-${itemIndex}`} className="px-3 py-2.5">
+                <div className="flex min-h-6 items-center justify-between gap-3">
+                  <p title={item.description} className="flex min-w-0 items-center gap-2 text-base leading-5 font-semibold">
+                    {showItemIcons && <ItemIcon icon={item.icon} />}
                     <span className="truncate">{item.description}</span>
                   </p>
-                ) : (
-                  <p title={item.description} className="min-w-0 truncate text-base font-semibold leading-5 text-foreground">
-                    {item.description}
+                  <span className="flex shrink-0 items-center gap-2">
+                    {consumers.length > 0 && (
+                      <AvatarStack people={consumers} size="xs" surface="card" label={buildBreakdownLabel(consumers)} />
+                    )}
+                    <Money cents={item.totalPriceCents} size="sm" className="font-semibold" />
+                  </span>
+                </div>
+                {item.quantityMilliunits !== 1000 && (
+                  <p className="text-xs leading-4 text-muted-foreground tabular-nums">
+                    {`${formatExpenseQuantity(item.quantityMilliunits as ExpenseQuantity)}× ${formatBRL(item.unitPriceCents)}`}
                   </p>
                 )}
-                <Money cents={item.totalPriceCents} size="sm" className="shrink-0 font-semibold" />
-              </div>
-              <div className="mt-1 flex items-center justify-between gap-2">
-                <p className="min-w-0 truncate text-xs leading-4 text-muted-foreground">
-                  {item.quantityMilliunits > 1000
-                    ? `${formatExpenseQuantity(item.quantityMilliunits as ExpenseQuantity)}× `
-                    : ""}
-                  {formatBRL(item.unitPriceCents)}
-                </p>
-                {attribution.consumers.length > 0 && (
-                  <div className="shrink-0">
-                    <AvatarStack
-                      people={attribution.consumers.map((consumer) => {
-                        const id = participantId(consumer.participantIndex);
-                        const name = names.get(id) ?? participantName(consumer.participantIndex);
-                        return {
-                          id,
-                          name,
-                          avatarUrl: participantAvatarUrl(consumer.participantIndex),
-                          isGuest: participantIsGuest(consumer.participantIndex),
-                        };
-                      })}
-                      size="xs"
-                      label={buildBreakdownLabel(
-                        attribution.consumers.map((consumer) => {
-                          const id = participantId(consumer.participantIndex);
-                          const name = names.get(id) ?? participantName(consumer.participantIndex);
-                          return { name, amountCents: consumer.amountCents };
-                        }),
-                      )}
-                    />
-                  </div>
+                {attribution.unassignedCents !== 0 && (
+                  <p className="mt-1 text-xs font-semibold text-destructive-text">
+                    {attribution.unassignedCents > 0
+                      ? `Sem divisão: ${formatBRL(attribution.unassignedCents)}`
+                      : `Divisão acima do item: ${formatBRL(-attribution.unassignedCents)}`}
+                  </p>
                 )}
-              </div>
-              {attribution.unassignedCents !== 0 && (
-                <p className="mt-1.5 text-xs font-semibold text-destructive-text">
-                  {attribution.unassignedCents > 0
-                    ? `Sem divisão: ${formatBRL(attribution.unassignedCents)}`
-                    : `Divisão acima do item: ${formatBRL(-attribution.unassignedCents)}`}
-                </p>
-              )}
-            </div>
-          );
-        })}
+              </li>
+            );
+          })}
+        </ul>
+        {serviceFeeCents !== null && (
+          <FeeRow label={`Taxa de serviço (${formatServiceFeeBasisPoints(serviceFeeBasisPoints)})`} cents={serviceFeeCents} />
+        )}
+        {fixedFeeCents > 0 && <FeeRow label="Taxa fixa" cents={fixedFeeCents} />}
       </div>
     </section>
+  );
+}
+
+function FeeRow({ label, cents }: { label: string; cents: number }) {
+  return (
+    <p className="flex min-h-11 items-center justify-between gap-3 px-3 text-sm">
+      <span>{label}</span>
+      <Money cents={cents} size="sm" />
+    </p>
   );
 }

@@ -2,6 +2,7 @@
 
 import { GuestAvatar } from "@/components/shared/guest-avatar";
 import { Money } from "@/components/shared/money";
+import { SectionHeading } from "@/components/shared/section-heading";
 import { UserAvatar } from "@/components/shared/user-avatar";
 import type { PayerAttribution } from "@/lib/expense-attribution";
 import { cn } from "@/lib/utils";
@@ -26,7 +27,7 @@ export function ExpensePayers({
   if (payers.length === 0) return null;
   return (
     <section className={historical ? undefined : "mt-6"}>
-      <h2 className="mb-3 text-lg font-semibold">Quem pagou</h2>
+      <SectionHeading title="Quem pagou" />
       <ul className="divide-y divide-border overflow-hidden rounded-2xl border bg-card">
         {payers.map((payer) => {
           const name = participantName(payer.participantIndex);

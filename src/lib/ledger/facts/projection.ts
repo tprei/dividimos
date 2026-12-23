@@ -295,6 +295,7 @@ export function groupSpendingOf(
   const fold = groupSpendingFoldOf(state);
   return {
     totalCents: fold.totalCents,
+    expenseCount: fold.expenseCount,
     participants: fold.participants.map((row) => {
       if (row.kind !== "user") return row;
       // Rows keep their place even when no profile is known for an id; a

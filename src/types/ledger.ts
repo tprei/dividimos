@@ -294,16 +294,19 @@ export type GroupSpendingRow =
       participantId: string;
       user: UserProfile;
       shareCents: number;
+      paidCents: number;
     }
   | {
       kind: "guest";
       participantId: string;
       displayName: string;
       shareCents: number;
+      paidCents: number;
     };
 
 export interface GroupSpending {
   totalCents: number;
+  expenseCount: number;
   participants: GroupSpendingRow[];
 }
 
