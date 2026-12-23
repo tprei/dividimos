@@ -1,5 +1,6 @@
 import { conversationReadKey, useAppStore } from "@/stores/app-store";
 import type { Conversation, GroupEvent, LedgerEvent } from "@/types/ledger";
+import { settleAccountKeys } from "./keys";
 import { contentsWhileLocked, eventContext, type EventContext, storedEvents } from "./ledger-events";
 import { acceptedIn, currentViewerId } from "./ledger-read-context";
 import { openChatRows } from "./open-sealed-chat";
@@ -44,7 +45,7 @@ export async function loadLedgerConversation(
     attempt,
     async () => {
       const stillVisible = conversationScope(groupId);
-      const page = await readSealedConversation(groupId, cursors);
+      const [page] = await Promise.all([readSealedConversation(groupId, cursors), settleAccountKeys()]);
       const [messages, events] = await Promise.all([
         openChatRows(page.messages),
         conversationEvents(groupId, page.events),
