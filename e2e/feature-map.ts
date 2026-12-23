@@ -767,6 +767,7 @@ export const features: Feature[] = [
       synthetic("celebrations", "nothing animates when celebrations are switched off"),
       synthetic("celebrations", "the empty groups list plays its art"),
       synthetic("celebrations", "the empty groups list still works when its art cannot be downloaded"),
+      synthetic("celebrations", "a first open without a connection shows the phone booth and recovers"),
       synthetic("celebrations", "the empty groups list art rests when animations are switched off"),
       vitest("src/app/app/profile/page.test.tsx", "turns celebrations off on <html> and stores the choice, then restores them"),
     ],

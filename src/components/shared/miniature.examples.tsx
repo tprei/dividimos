@@ -7,7 +7,7 @@ export const miniatureExamples: ExampleSet = {
   group: "shared",
   source: "src/components/shared/miniature.tsx",
   useWhen:
-    "Use it as the art on a screen that has nothing to show yet, normally through the miniature prop of EmptyState, and not to mark a payment or a settled group, which gets Celebration.",
+    "Use it as the art on a screen that is empty, waiting or offline, through the miniature prop of EmptyState or SyncErrorState where one of them fits, and not to mark a payment or a settled group, which gets Celebration.",
   examples: [
     {
       id: "kombi",
@@ -38,6 +38,26 @@ export const miniatureExamples: ExampleSet = {
       id: "capivara",
       title: "Nobody owes anything",
       render: () => <Miniature kind="capivara" />,
+    },
+    {
+      id: "maquininha",
+      title: "Receipt being read",
+      render: () => <Miniature kind="maquininha" />,
+    },
+    {
+      id: "orelhao",
+      title: "No connection",
+      render: () => <Miniature kind="orelhao" />,
+    },
+    {
+      id: "cadeado",
+      title: "Accounts unlocking",
+      render: () => <Miniature kind="cadeado" />,
+    },
+    {
+      id: "notinha",
+      title: "Room bill recorded",
+      render: () => <Miniature kind="notinha" />,
     },
   ],
 };

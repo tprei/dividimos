@@ -163,12 +163,15 @@ vi.mock("@/components/assignment-room/room-breakdown", () => ({
   RoomBreakdown: ({
     actionLabel,
     onAction,
+    justRecorded,
   }: {
     actionLabel?: string;
     onAction?: () => void;
+    justRecorded?: boolean;
   }) => (
     <>
       <p>Conta registrada</p>
+      {justRecorded && <p>registrada-agora</p>}
       {actionLabel && (
         <button type="button" onClick={onAction}>
           {actionLabel}
@@ -737,6 +740,38 @@ describe("RoomPageClient", () => {
         }),
       }));
     });
+  });
+
+  it("celebrates the recorded bill only for the host who recorded it here", async () => {
+    const user = userEvent.setup();
+    mocks.refreshCompletion.mockResolvedValue(decryptedCompletion({ kind: "sign_in" }));
+    mocks.refresh.mockImplementation(async () => {
+      useAssignmentRoomStore.getState().install(hostViewWithCanonicalPayer());
+      useAssignmentRoomStore.getState().setConnected(ROOM_ID, true);
+    });
+    mocks.finalize.mockImplementation(async () => {
+      const current = roomView("host", "finalized");
+      useAssignmentRoomStore.getState().install({ ...current, room: { ...current.room, revision: 5 } });
+      throw new LedgerError("network");
+    });
+    mocks.me = { id: "user-host", name: "Ana" };
+    const { rerender, unmount } = render(<RoomPageClient roomId={ROOM_ID} />);
+
+    await screen.findByText("Revisar conta");
+    await user.click(screen.getByRole("button", { name: "Selecionar pagador" }));
+    await user.click(screen.getByRole("button", { name: "Confirmar" }));
+
+    expect(await screen.findByText("Conta registrada")).toBeInTheDocument();
+    expect(screen.getByText("registrada-agora")).toBeInTheDocument();
+
+    mocks.me = { id: "user-other", name: "Bia" };
+    rerender(<RoomPageClient roomId={ROOM_ID} />);
+    expect(screen.queryByText("registrada-agora")).not.toBeInTheDocument();
+    unmount();
+
+    render(<RoomPageClient roomId={ROOM_ID} />);
+    expect(await screen.findByText("Conta registrada")).toBeInTheDocument();
+    expect(screen.queryByText("registrada-agora")).not.toBeInTheDocument();
   });
 
   it("lets the host return from closed review to correct choices", async () => {

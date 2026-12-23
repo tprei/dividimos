@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { AlertCircle, Info, KeyRound, Loader2, Smartphone, Users, type LucideIcon } from "lucide-react";
 import { Logo } from "@/components/shared/logo";
+import { Miniature, preloadMiniature } from "@/components/shared/miniature";
 import { Button } from "@/components/ui/button";
 import { haptics } from "@/hooks/use-haptics";
 import { fade, popIn } from "@/lib/animations";
@@ -17,7 +18,7 @@ export type UnlockScreenState =
   | { kind: "passkey_pending" }
   | { kind: "passkey_failed"; reason: PasskeyFailureReason }
   | { kind: "waiting_approval"; code: string | null }
-  | { kind: "loading"; done: number; total: number }
+  | { kind: "loading"; done: number; total: number; unlocking?: boolean }
   | { kind: "error"; message: string; retry?: boolean };
 
 export interface UnlockAccountsScreenProps {
@@ -112,6 +113,8 @@ export function UnlockAccountsScreen({
   const focusHeading = phase !== initialPhase;
   const entrance = reducedMotion ? fade : popIn;
 
+  useEffect(() => preloadMiniature("cadeado"), []);
+
   return (
     <main className="flex min-h-0 flex-1 flex-col overflow-y-auto" aria-busy={state.kind === "passkey_pending" || state.kind === "loading"}>
       <div className="mx-auto flex w-full max-w-md flex-1 flex-col px-6 pt-10 pb-6">
@@ -140,7 +143,12 @@ export function UnlockAccountsScreen({
               <WaitingPhase code={state.code} focusHeading={focusHeading} onCancel={onCancelApproval} />
             )}
             {state.kind === "loading" && (
-              <LoadingPhase done={state.done} total={state.total} focusHeading={focusHeading} />
+              <LoadingPhase
+                done={state.done}
+                total={state.total}
+                unlocking={state.unlocking === true}
+                focusHeading={focusHeading}
+              />
             )}
           </motion.div>
         </AnimatePresence>
@@ -296,14 +304,24 @@ function WaitingPhase({ code, focusHeading, onCancel }: { code: string | null; f
   );
 }
 
-function LoadingPhase({ done, total, focusHeading }: { done: number; total: number; focusHeading: boolean }) {
+function LoadingPhase({
+  done,
+  total,
+  unlocking,
+  focusHeading,
+}: {
+  done: number;
+  total: number;
+  unlocking: boolean;
+  focusHeading: boolean;
+}) {
   const counted = total > 0;
   const clamped = Math.min(Math.max(done, 0), total);
   const percent = counted ? Math.round((clamped / total) * 100) : 0;
   const countLabel = `${clamped} de ${total} ${total === 1 ? "grupo" : "grupos"}`;
   return (
     <>
-      <HeroIcon icon={KeyRound} />
+      {unlocking ? <Miniature kind="cadeado" className="-ml-6 [--size:8rem]" /> : <HeroIcon icon={KeyRound} />}
       <PhaseHeading focusOnMount={focusHeading}>Carregando suas contas…</PhaseHeading>
       {counted ? (
         <>

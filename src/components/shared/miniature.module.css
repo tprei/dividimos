@@ -13,7 +13,6 @@
   display: block;
   width: var(--size, 10rem);
   aspect-ratio: 1;
-  margin-inline: auto;
   font-size: calc(var(--size, 10rem) / 10);
   pointer-events: none;
 }

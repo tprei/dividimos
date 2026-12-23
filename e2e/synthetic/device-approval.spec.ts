@@ -101,7 +101,9 @@ test.describe("Device approval", () => {
     });
     try {
       await dialog.getByRole("button", { name: "Aprovar", exact: true }).click();
-      await expect(requesterPage.getByRole("heading", { name: "Carregando suas contas…" })).toBeVisible();
+      const unlocking = requesterPage.getByRole("heading", { name: "Carregando suas contas…" });
+      await expect(unlocking).toBeVisible();
+      await expect(unlocking.locator("..").locator("img").first()).toBeVisible();
     } finally {
       keyring.resolve();
     }

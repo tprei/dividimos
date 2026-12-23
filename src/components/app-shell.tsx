@@ -16,6 +16,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { useShallow } from "zustand/react/shallow";
 import toast from "react-hot-toast";
 import { OnboardingTour } from "@/components/onboarding/onboarding-tour";
+import { preloadMiniature } from "@/components/shared/miniature";
 import { DashboardSkeleton } from "@/components/shared/skeleton";
 import { ConversationsSkeleton } from "@/components/conversations/conversations-skeleton";
 import { NewBillSkeleton } from "@/components/bill/wizard/new-bill-skeleton";
@@ -389,6 +390,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       logSyncFailure("[app-shell] account keys failed:", error));
   }, [readyAccountId]);
 
+  const nothingSavedHere = hydrated && lastBootstrappedAccountId === null;
+  useEffect(() => {
+    if (nothingSavedHere) preloadMiniature("orelhao");
+  }, [nothingSavedHere]);
+
   useEffect(() => {
     if (keyStatus !== "needs_unlock") return;
     router.replace(`/auth/unlock?next=${encodeURIComponent(`${pathname}${window.location.search}`)}`);
@@ -622,6 +628,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <div className="flex h-full min-h-0 flex-col items-center justify-center">
           <SyncErrorState
             title="Não conseguimos carregar sua conta"
+            miniature={bootstrapErrorCode === null || bootstrapErrorCode === "network" ? "orelhao" : undefined}
             message={
               bootstrapErrorCode === null
                 ? "Parece que você está sem conexão."

@@ -99,6 +99,27 @@ test.describe("Celebrations", () => {
     await expect(page.getByRole("textbox", { name: "Nome do grupo" })).toBeVisible();
   });
 
+  test.describe("without a connection", () => {
+    test.use({
+      invariantOptOuts: { "console-error": "every server read is aborted, and the background key sync logs its failure" },
+    });
+
+    test("a first open without a connection shows the phone booth and recovers", async ({ page, seed, loginAs }) => {
+      await loginAs(await seed.createUser(), { navigate: false });
+      let offline = true;
+      await page.route("**/rest/v1/**", (route) => (offline ? route.abort("internetdisconnected") : route.continue()));
+
+      await page.goto("/app/groups");
+      const failure = page.getByText("Não conseguimos carregar sua conta").locator("../..");
+      await expect(failure.locator("img").first()).toBeVisible({ timeout: 20000 });
+      await expect.poll(() => cssAnimationCount(failure)).toBeGreaterThan(0);
+
+      offline = false;
+      await failure.getByRole("button", { name: "Tentar novamente" }).click();
+      await expect(page.getByRole("heading", { name: "Nenhum grupo ainda" })).toBeVisible({ timeout: 20000 });
+    });
+  });
+
   test("the empty groups list art rests when animations are switched off", async ({ page, seed, loginAs }) => {
     const user = await seed.createUser();
     await loginAs(user, { navigate: false });

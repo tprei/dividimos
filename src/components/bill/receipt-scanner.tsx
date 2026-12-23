@@ -5,6 +5,7 @@ import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { Camera, ImagePlus, RotateCcw, ScanLine, X } from "lucide-react";
 import { ReceiptCameraView } from "@/components/bill/receipt-camera-view";
 import { ReceiptCaptureArt } from "@/components/bill/receipt-capture-art";
+import { preloadMiniature } from "@/components/shared/miniature";
 import { OpenAppSettingsButton } from "@/components/shared/open-app-settings-button";
 import { Button } from "@/components/ui/button";
 import { haptics } from "@/hooks/use-haptics";
@@ -107,6 +108,8 @@ export function ReceiptScanner({
       return null;
     });
   }, []);
+
+  useEffect(() => preloadMiniature("maquininha"), []);
 
   const handleProcess = useCallback(() => {
     if (file && granted) onProcess(file);
