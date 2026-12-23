@@ -2,20 +2,19 @@ import { type EpochProof, verifyEpochProof } from "@/lib/e2ee/epoch-proof";
 import { equalBytes, fromPgBytea, toPgBytea, utf8 } from "@/lib/e2ee/bytes";
 import { importAeadKey } from "@/lib/e2ee/aead";
 import { hpkeOpen, hpkeSeal } from "@/lib/e2ee/hpke";
-import { advancePin, getPin, getVerificationPin, loadEpochKeyBytes, saveEpochKey, setVerificationPin } from "@/lib/e2ee/keystore";
+import { getVerificationPin, loadEpochKeyBytes, saveEpochKey, setVerificationPin } from "@/lib/e2ee/keystore";
 import { KEYRING_WRAP_INFO, keyringWrapAad, type KeyringEpochKey } from "@/lib/e2ee/labels";
 import { deriveWebPushPreviewKey } from "@/lib/e2ee/web-push-preview";
 import { forgetClaimTokensSealedBefore } from "@/lib/claim-token-cache";
 import { getSupabaseStorageNamespace } from "@/lib/supabase/storage-namespace";
 import { grantWebPushPreviewConsent, hasWebPushPreviewConsent, revokeWebPushPreviewConsent, webPushPermissionGranted } from "@/lib/push/web-push-preview-consent";
 import { closeWebPushPreviewSession, replaceWebPushPreviewKeys, type WebPushPreviewKeyEntry } from "@/lib/push/web-push-preview-store";
-import { type ReshareTarget, reshareKey, useKeyStore } from "@/stores/key-store";
+import { useKeyStore } from "@/stores/key-store";
 import { getAuthGeneration, rpc, rpcVoid } from "./client";
-import { LedgerError, logSyncFailure } from "./errors";
-import { retryOnIncompleteWraps } from "./incomplete-wraps";
+import { LedgerError, type LedgerErrorCode, logSyncFailure } from "./errors";
 import { decodeGroupKeyringState, decodeMyKeyringState } from "./keyring-wire";
 import type { DirectoryKeyRow } from "./key-directory-wire";
-import { directoryPaused, endorsedRow, fetchDirectoryRows, fetchDirectoryRowsOrDefer, identityViews, keystoreOwnerId, trustedKeyOf, type IdentityView, type TrustedKey } from "./key-directory";
+import { directoryPaused, fetchDirectoryRows, fetchDirectoryRowsOrDefer, identitiesFor, keystoreOwnerId, type TrustedKey } from "./key-directory";
 import { keySession, type KeyringFlight } from "./key-session";
 
 export type WrapInput = {
@@ -178,19 +177,15 @@ export async function syncKeyrings(): Promise<void> {
   await publishWebPushPreviewKeys().catch((error: unknown) => {
     logSyncFailure("[keys] web push preview publish failed:", error);
   });
-  if (startedAt < keySession.publishedReshareClock) return;
+  if (getAuthGeneration() !== auth || startedAt < keySession.publishedReshareClock) return;
   keySession.publishedReshareClock = startedAt;
-  resetReshareMemory(auth);
-  const pendingReshares: Record<string, { userId: string; generation: number }[]> = {};
-  for (const entry of state.pending) {
-    (pendingReshares[entry.groupId] ??= []).push({
-      userId: entry.userId,
-      generation: entry.generation,
-    });
-    rememberReshareApproval(entry);
+  const pendingKeys = new Set(state.pending.map(releaseKeyOf));
+  for (const key of keySession.settledReleases) {
+    if (!pendingKeys.has(key)) keySession.settledReleases.delete(key);
   }
-  useKeyStore.getState().setPendingReshares(pendingReshares);
-  reconcileReshareActions(new Set(state.pending.map((entry) => reshareKey(entry))));
+  void releasePendingReshares({ pending: state.pending, auth, lockedGroupIds }).catch((error: unknown) => {
+    logSyncFailure("[keyring] releasing group keys failed:", error);
+  });
 }
 
 /**
@@ -273,161 +268,77 @@ export function pushPreviewEpochKey(groupId: string, epoch: number): CryptoKey |
   return cachedPreviewKey(`${groupId}:${epoch}`, getAuthGeneration());
 }
 
-export async function refreshKeyringIdentities(userIds: string[]): Promise<Map<string, IdentityView>> {
+const FINAL_REFUSALS: Partial<Record<LedgerErrorCode, true>> = {
+  request_obsolete: true,
+  invalid_operation: true,
+  invalid_argument: true,
+  not_a_member: true,
+};
+
+type PendingRelease = { groupId: string; userId: string; generation: number };
+type GroupKeyRelease = PendingRelease & { recipient: TrustedKey; epoch: number };
+
+function releaseKeyOf({ groupId, userId, generation }: PendingRelease): string {
+  return `${groupId}:${keySession.currentEpochs.get(groupId)}:${userId}:${generation}`;
+}
+
+function releaseIsOpen(key: string): boolean {
+  return !keySession.releasesInFlight.has(key) && !keySession.settledReleases.has(key);
+}
+
+async function releasePendingReshares(input: {
+  pending: readonly PendingRelease[];
+  auth: number;
+  lockedGroupIds: readonly string[];
+}): Promise<void> {
+  const { auth, lockedGroupIds } = input;
+  const candidates = input.pending.filter(
+    (entry) =>
+      !lockedGroupIds.includes(entry.groupId) &&
+      keySession.currentEpochs.has(entry.groupId) &&
+      releaseIsOpen(releaseKeyOf(entry)),
+  );
+  if (candidates.length === 0) return;
+  const identities = await identitiesFor([...new Set(candidates.map((entry) => entry.userId))]);
+  if (getAuthGeneration() !== auth) return;
+  for (const entry of candidates) {
+    const recipient = identities.get(entry.userId);
+    const epoch = keySession.currentEpochs.get(entry.groupId);
+    if (!recipient || recipient.generation !== entry.generation || epoch === undefined) continue;
+    if (!releaseIsOpen(releaseKeyOf(entry))) continue;
+    await releaseGroupKey({ ...entry, recipient, epoch, auth });
+    if (getAuthGeneration() !== auth) return;
+  }
+}
+
+export async function sendGroupKeys({ groupId, userId, generation, recipient, epoch }: GroupKeyRelease): Promise<void> {
   const auth = getAuthGeneration();
-  resetReshareMemory(auth);
-  const ownerId = useKeyStore.getState().account?.userId ?? null;
-  if (ownerId === null) return new Map();
-  const others = [...new Set(userIds.filter((userId) => userId !== ownerId))];
-  if (others.length === 0) return new Map();
-  const rows = await fetchDirectoryRows(others);
-  if (getAuthGeneration() !== auth) return new Map();
-  for (const userId of others) refreshedIdentities.delete(userId);
-  for (const row of rows) {
-    if (row.supersededAt === null) refreshedIdentities.set(row.userId, row);
-  }
-  for (const [groupId, pending] of Object.entries(useKeyStore.getState().pendingReshares)) {
-    for (const entry of pending) rememberReshareApproval({ groupId, ...entry });
-  }
-  return identityViews({ unique: others, serverRows: rows, auth, ownerId, purpose: "refresh" });
-}
-
-// A done release survives the reconciliation that first confirms its absence and clears on the next one.
-const absentDone = new Set<string>();
-const approvedIdentities = new Map<string, Uint8Array>();
-const refreshedIdentities = new Map<string, DirectoryKeyRow>();
-const releaseOwners = new Map<string, symbol>();
-let reshareAuth: number | undefined;
-
-function resetReshareMemory(auth: number): void {
-  if (reshareAuth === auth) return;
-  reshareAuth = auth;
-  absentDone.clear();
-  approvedIdentities.clear();
-  refreshedIdentities.clear();
-  for (const key of releaseOwners.keys()) useKeyStore.getState().clearReshareAction(key);
-  releaseOwners.clear();
-}
-
-function rememberReshareApproval(input: ReshareTarget): void {
-  const row = refreshedIdentities.get(input.userId);
-  if (row?.generation !== input.generation) return;
-  const key = reshareKey(input);
-  // Another surface's refresh must not replace the bytes already offered for this request.
-  if (!approvedIdentities.has(key)) approvedIdentities.set(key, fromPgBytea(row.identityPublicKey));
-}
-
-export function approvedIdentityOf(key: string): Uint8Array | null {
-  resetReshareMemory(getAuthGeneration());
-  return approvedIdentities.get(key) ?? null;
-}
-
-function reconcileReshareActions(pendingKeys: ReadonlySet<string>): void {
-  const { reshareActions, clearReshareAction } = useKeyStore.getState();
-  for (const key of approvedIdentities.keys()) {
-    if (!pendingKeys.has(key) && reshareActions[key] !== "busy") approvedIdentities.delete(key);
-  }
-  for (const key of absentDone) {
-    if (reshareActions[key] !== "done") absentDone.delete(key);
-  }
-  for (const [key, action] of Object.entries(reshareActions)) {
-    if (action === "busy" || pendingKeys.has(key)) continue;
-    if (action === "done" && !absentDone.has(key)) {
-      absentDone.add(key);
-      continue;
-    }
-    absentDone.delete(key);
-    clearReshareAction(key);
-  }
-}
-
-type ReleaseInput = ReshareTarget & { approvedIdentity: Uint8Array | null };
-type ReleaseOutcome = "released" | "obsolete" | "stale" | "failed" | "refused";
-
-export async function releaseReshare(input: ReleaseInput): Promise<void> {
-  const auth = getAuthGeneration();
-  resetReshareMemory(auth);
-  const key = reshareKey(input);
-  const current = useKeyStore.getState().reshareActions[key];
-  if (current === "busy" || current === "done") return;
-  const ownerId = keystoreOwnerId();
-  if (ownerId === null) throw new LedgerError("account_locked");
-  const owner = Symbol(key);
-  releaseOwners.set(key, owner);
-  useKeyStore.getState().setReshareAction(key, "busy");
-  const outcome = await retryOnIncompleteWraps(
-    () => fulfillReshare(input, auth, ownerId),
-    syncKeyrings,
-  ).catch((error: unknown): ReleaseOutcome => {
-    if (getAuthGeneration() !== auth) return "stale";
-    logSyncFailure("[keyring] releasing a reshare failed:", error);
-    return "failed";
+  const wraps = await wrapEpochsFor({ groupId, recipient, epochs: epochsThrough(epoch) });
+  if (getAuthGeneration() !== auth) throw new LedgerError("unauthenticated");
+  await rpcVoid("fulfill_reshare", {
+    p_group_id: groupId,
+    p_user_id: userId,
+    p_generation: generation,
+    p_wraps: wraps,
   });
-  const currentAuth = getAuthGeneration();
-  if (currentAuth !== auth) {
-    resetReshareMemory(currentAuth);
-    return;
-  }
-  if (outcome === "released") settleRelease(key, owner, "done");
-  else if (outcome === "failed" || outcome === "refused") settleRelease(key, owner, "error");
-  else settleRelease(key, owner, null);
-  if (outcome === "released" || outcome === "obsolete") await requestKeyringSync();
 }
 
-async function fulfillReshare(input: ReleaseInput, auth: number, ownerId: string): Promise<ReleaseOutcome> {
-  const currentEpoch = keySession.currentEpochs.get(input.groupId);
-  if (currentEpoch === undefined) throw new LedgerError("group_locked");
-  const rows = await fetchDirectoryRows([input.userId]);
-  if (getAuthGeneration() !== auth) return "stale";
-  const pin = await getPin(ownerId, input.userId);
-  if (getAuthGeneration() !== auth) return "stale";
-  if (pin && input.generation < pin.generation) return "obsolete";
-  const active = rows.find((row) => row.userId === input.userId && row.supersededAt === null);
-  const trusted = pin && active ? await endorsedRow(rows.filter((row) => row.userId === input.userId), pin) : null;
-  if (getAuthGeneration() !== auth) return "stale";
-  let recipient: TrustedKey;
-  if (trusted?.generation === input.generation) {
-    recipient = trustedKeyOf(trusted);
-  } else {
-    if (!active || active.generation > input.generation) return "obsolete";
-    if (active.generation !== input.generation || !input.approvedIdentity) return "refused";
-    recipient = trustedKeyOf(active);
-    if (
-      (pin?.generation === input.generation && !equalBytes(pin.identityPublicRaw, recipient.identityPublicRaw)) ||
-      !equalBytes(input.approvedIdentity, recipient.identityPublicRaw)
-    ) {
-      return "refused";
-    }
-  }
-  const wraps = await wrapEpochsFor({ groupId: input.groupId, recipient, epochs: epochsThrough(currentEpoch) });
-  if (getAuthGeneration() !== auth) return "stale";
+async function releaseGroupKey(input: GroupKeyRelease & { auth: number }): Promise<void> {
+  const { auth } = input;
+  const key = releaseKeyOf(input);
+  const owner = Symbol(key);
+  keySession.releasesInFlight.set(key, owner);
   try {
-    await rpcVoid("fulfill_reshare", {
-      p_group_id: input.groupId,
-      p_user_id: input.userId,
-      p_generation: input.generation,
-      p_wraps: wraps,
-    });
+    await sendGroupKeys(input);
+    if (getAuthGeneration() === auth) keySession.settledReleases.add(key);
   } catch (error) {
-    if (error instanceof LedgerError && error.code === "request_obsolete") return "obsolete";
-    throw error;
+    if (getAuthGeneration() !== auth) return;
+    if (error instanceof LedgerError && FINAL_REFUSALS[error.code]) keySession.settledReleases.add(key);
+    if (error instanceof LedgerError && error.code === "request_obsolete") return;
+    logSyncFailure("[keyring] releasing a group key failed:", error);
+  } finally {
+    if (keySession.releasesInFlight.get(key) === owner) keySession.releasesInFlight.delete(key);
   }
-  if (getAuthGeneration() !== auth) return "stale";
-  const advance = await advancePin(ownerId, recipient);
-  if (getAuthGeneration() !== auth) return "stale";
-  if (advance === "refused") {
-    console.error("[keyring] pin changed while releasing a reshare");
-    return "refused";
-  }
-  return "released";
-}
-
-function settleRelease(key: string, owner: symbol, next: "done" | "error" | null): void {
-  if (releaseOwners.get(key) !== owner) return;
-  releaseOwners.delete(key);
-  const store = useKeyStore.getState();
-  if (next === null) store.clearReshareAction(key);
-  else store.setReshareAction(key, next);
 }
 
 export async function storedEpochsForUse(groupId: string, epochs: number[]): Promise<KeyringEpochKey[]> {

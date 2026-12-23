@@ -10,7 +10,6 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { GroupAvatar } from "@/components/shared/group-avatar";
-import { GroupKeyringActions } from "@/components/keys/group-keyring-actions";
 import { KeyringRotationNotice } from "@/components/keys/keyring-rotation-notice";
 import { LockedGroupNotice } from "@/components/keys/locked-group-notice";
 import { useBackupOffer } from "@/components/keys/use-backup-offer";
@@ -148,8 +147,8 @@ export function GroupDetailContent({ groupId }: { groupId: string }) {
   }, [groupId]);
 
   useEffect(() => {
-    if (rotationRequired) rotate();
-  }, [rotationRequired, rotate]);
+    if (rotationRequired && (!locked || soleMember)) rotate();
+  }, [locked, rotationRequired, rotate, soleMember]);
 
   useEffect(() => {
     if (!offerPending || !soleMember || !showOffer) return;
@@ -356,7 +355,6 @@ export function GroupDetailContent({ groupId }: { groupId: string }) {
                 <KeyringRotationNotice blocker={rotationBlocker} memberName={blockedMemberName} onRetry={rotate} />
               )}
               {isGroupArchived(snapshot) && <ArchivedGroupBanner groupId={groupId} kind="group" />}
-              <GroupKeyringActions key={groupId} groupId={groupId} variant="group" />
               {offer?.card && <div className="mt-5">{offer.card}</div>}
 
               {isAcceptedMember && meId !== null && !locked && moneyRead === "ready" && (

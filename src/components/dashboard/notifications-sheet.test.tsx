@@ -23,12 +23,6 @@ vi.mock("@/lib/sync/mutations-group", () => ({
   declineInvitation: vi.fn(),
 }));
 
-vi.mock("@/lib/sync/keyring", () => ({
-  approvedIdentityOf: vi.fn(() => new Uint8Array(32)),
-  refreshKeyringIdentities: vi.fn(() => Promise.resolve(new Map())),
-  releaseReshare: vi.fn(() => Promise.resolve()),
-}));
-
 vi.mock("next/link", () => ({
   default: ({
     children,
@@ -46,7 +40,6 @@ vi.mock("next/link", () => ({
 }));
 
 import { acceptInvitation, declineInvitation } from "@/lib/sync/mutations-group";
-import { releaseReshare } from "@/lib/sync/keyring";
 
 const me: Me = {
   id: "user-1",
@@ -374,65 +367,5 @@ describe("NotificationsSheet", () => {
     expect(screen.getByText("Viagem")).toBeInTheDocument();
     expect(screen.getByText("Convite pendente")).toBeInTheDocument();
     expect(screen.queryByText("quer conversar com você")).not.toBeInTheDocument();
-  });
-
-  it("keeps a reshare release above the activity and out of Descartar todas", async () => {
-    useAppStore.setState({
-      groups: {
-        g1: {
-          ...snapshot("g1"),
-          members: [memberOf("g1", me, "accepted", null), memberOf("g1", carol, "accepted", null)],
-        },
-      },
-    });
-    useKeyStore.setState({ pendingReshares: { g1: [{ userId: carol.id, generation: 2 }] } });
-    const { user } = renderSheet();
-
-    const release = screen.getByRole("button", { name: "Liberar contas para Carol" });
-    expect(release.compareDocumentPosition(rowFor("Alguém adicionou Pizza"))).toBe(
-      Node.DOCUMENT_POSITION_FOLLOWING,
-    );
-
-    await user.click(screen.getByRole("button", { name: "Descartar todas" }));
-
-    await waitFor(() => {
-      expect(screen.queryByText("Alguém adicionou Pizza")).not.toBeInTheDocument();
-    });
-    expect(release).toBeInTheDocument();
-  });
-
-  it("releases each group's reshare from its own row", async () => {
-    useAppStore.setState({
-      groups: {
-        g1: {
-          ...snapshot("g1"),
-          members: [memberOf("g1", me, "accepted", null), memberOf("g1", carol, "accepted", null)],
-        },
-        g2: {
-          ...snapshot("g2"),
-          members: [memberOf("g2", me, "accepted", null), memberOf("g2", carol, "accepted", null)],
-        },
-      },
-    });
-    useKeyStore.setState({
-      pendingReshares: {
-        g1: [{ userId: carol.id, generation: 2 }],
-        g2: [{ userId: carol.id, generation: 2 }],
-      },
-    });
-    const { user } = renderSheet();
-
-    const releases = screen.getAllByRole("button", { name: "Liberar contas para Carol" });
-    expect(releases).toHaveLength(2);
-    await user.click(releases[1]);
-
-    await waitFor(() => {
-      expect(releaseReshare).toHaveBeenCalledWith({
-        groupId: "g2",
-        userId: carol.id,
-        generation: 2,
-        approvedIdentity: new Uint8Array(32),
-      });
-    });
   });
 });
