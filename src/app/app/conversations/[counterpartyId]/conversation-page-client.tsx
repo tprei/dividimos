@@ -26,6 +26,7 @@ import { isGroupArchived } from "@/lib/group-lifecycle";
 import { ScreenHeader } from "@/components/shared/screen-header";
 import { ArchivedGroupBanner } from "@/components/shared/archived-group-banner";
 import { ClosedConversationNotice } from "@/components/conversations/closed-conversation-notice";
+import { useAskForAccess } from "@/hooks/use-ask-for-access";
 import { haptics } from "@/hooks/use-haptics";
 import { useOpenGroupRoom } from "@/hooks/use-open-group-room";
 import { useAppViewport } from "@/hooks/use-app-viewport";
@@ -271,6 +272,7 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
     setSplitSheetOpen(false);
     openProfile();
   }, [sending, openProfile]);
+  const askForAccess = useAskForAccess();
   const lockedGroupIds = useKeyStore((state) => state.lockedGroupIds);
   const locked = groupId !== null && lockedGroupIds.includes(groupId);
   const moneyRead = useAppStore((s) => (groupId === null ? "loading" : selectMoneyRead(s, groupId)));
@@ -673,7 +675,7 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
               </p>
             </div>
           ) : locked ? (
-            <LockedGroupNotice variant="full" />
+            <LockedGroupNotice personName={firstNameOf(counterparty.name)} onAsk={askForAccess} />
           ) : declined ? null : moneyRead !== "ready" ? (
             <ChatStrip className="min-h-13.5">
               <MoneyReadState status={moneyRead} variant="inline" onRetry={handleRetryMoney} />

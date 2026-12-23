@@ -20,6 +20,7 @@ type KeyStateData = {
   backupOfferGroupId: string | null;
   durableStorageDenied: boolean;
   groupEpochs: Record<string, number>;
+  openedEpochs: number;
 };
 
 type KeyState = KeyStateData & {
@@ -34,6 +35,7 @@ type KeyState = KeyStateData & {
   setBackupOfferGroupId: (groupId: string | null) => void;
   setDurableStorageDenied: (denied: boolean) => void;
   setGroupEpochs: (groupEpochs: Record<string, number>) => void;
+  countOpenedEpoch: () => void;
   reset: () => void;
 };
 
@@ -49,6 +51,7 @@ const INITIAL: KeyStateData = {
   backupOfferGroupId: null,
   durableStorageDenied: false,
   groupEpochs: {},
+  openedEpochs: 0,
 };
 
 function sameIds(left: readonly string[], right: readonly string[]): boolean {
@@ -75,6 +78,7 @@ export const useKeyStore = create<KeyState>()((set) => ({
   setBackupOfferGroupId: (backupOfferGroupId) => set({ backupOfferGroupId }),
   setDurableStorageDenied: (durableStorageDenied) => set({ durableStorageDenied }),
   setGroupEpochs: (groupEpochs) => set({ groupEpochs }),
+  countOpenedEpoch: () => set((state) => ({ openedEpochs: state.openedEpochs + 1 })),
   reset: () => set({ ...INITIAL }),
   setRotationBlocker: (groupId, blocker) =>
     set((state) => {

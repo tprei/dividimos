@@ -75,4 +75,25 @@ test.describe("Group keys after starting without a backup", () => {
     await expect(anaPage.getByRole("heading", { name: LOCKED_TITLE })).toHaveCount(0);
     await expect(bell).not.toHaveAccessibleName(/pendente/);
   });
+
+  test("a waiting bill opens by itself once another member opens the app", async ({ seed, newSession }) => {
+    test.setTimeout(120_000);
+    const ana = await seed.createUser({ name: "Ana Conta" });
+    const bruno = await seed.createUser({ name: "Bruno Abre" });
+    const group = await seed.createGroup(ana.id, [bruno.id], "Grupo da conta");
+    const expense = await seed.createExpense(group.id, bruno.id, [ana.id, bruno.id], { title: "Zao Hot Pot", totalCents: 15352 });
+
+    const anaDevice = await seed.createDeviceSession(ana);
+    const { page: anaPage } = await newSession(anaDevice, { installAccountKeys: false });
+    await anaPage.goto(`/app/bill/${expense.id}`);
+    await anaPage.getByRole("button", { name: "Continuar sem backup" }).click({ timeout: 15000 });
+    await expect(anaPage.getByRole("heading", { name: LOCKED_TITLE })).toBeVisible({ timeout: 15000 });
+    await expect(anaPage.getByRole("button", { name: "Pedir acesso" })).toBeVisible();
+
+    const { page: brunoPage } = await newSession(bruno);
+    await brunoPage.goto("/app");
+
+    await expect(anaPage.getByText("Zao Hot Pot").first()).toBeVisible({ timeout: 30000 });
+    await expect(anaPage.getByRole("heading", { name: LOCKED_TITLE })).toHaveCount(0);
+  });
 });

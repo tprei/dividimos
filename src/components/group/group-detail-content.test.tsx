@@ -285,7 +285,7 @@ describe("GroupDetailContent", () => {
     render(<GroupDetailContent groupId={groupId} />);
 
     expect(screen.getByRole("heading", { name: "Acesso pendente" })).toBeInTheDocument();
-    expect(screen.getByText("Neste aparelho, as contas e mensagens só aparecem depois que alguém do grupo liberar seu acesso.")).toBeInTheDocument();
+    expect(screen.getByText("Por segurança, este aparelho ainda não tem acesso. Peça pra alguém do grupo abrir o Dividimos.")).toBeInTheDocument();
     expect(screen.queryByRole("radiogroup", { name: "Seções do grupo" })).not.toBeInTheDocument();
     expect(screen.queryByTestId("settlement-stub")).not.toBeInTheDocument();
     expect(screen.getAllByText("Carol Souza").length).toBeGreaterThan(0);

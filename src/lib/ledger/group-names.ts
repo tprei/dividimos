@@ -1,3 +1,4 @@
+import { displayNames } from "@/lib/people";
 import type { GroupGuest, GroupSnapshot } from "@/types/ledger";
 
 /**
@@ -16,6 +17,20 @@ export function getGroupName(
     return counterparty?.user.name ?? snapshot.group.name;
   }
   return snapshot.group.name;
+}
+
+const LOCKED_NAME_LIMIT = 3;
+
+export function lockedGroupName(snapshot: GroupSnapshot, meId: string | undefined): string {
+  const others = snapshot.members
+    .filter((member) => member.status === "accepted" && member.userId !== meId)
+    .map((member) => member.user);
+  if (snapshot.group.kind === "dm" || others.length === 0) return snapshot.group.name;
+  const names = [...displayNames(others, { style: "short" }).values()];
+  const shown = names.length > LOCKED_NAME_LIMIT
+    ? [...names.slice(0, LOCKED_NAME_LIMIT - 1), `mais ${names.length - LOCKED_NAME_LIMIT + 1}`]
+    : names;
+  return `Grupo com ${new Intl.ListFormat("pt-BR").format(shown)}`;
 }
 
 export function guestOf(group: GroupSnapshot, guestId: string): GroupGuest | undefined {
