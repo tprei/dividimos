@@ -21,12 +21,12 @@ function signOf(cents: number): string {
 }
 
 describe("Money properties", () => {
-  it("shows the pt-BR magnitude of any amount when unsigned", () => {
+  it("prefixes − to debts and shows the pt-BR magnitude of any amount when unsigned", () => {
     fc.assert(
       fc.property(amount, (cents) => {
         cleanup();
         const { container } = render(<Money cents={cents} />);
-        expect(container.textContent).toBe(brlMagnitude(cents));
+        expect(container.textContent).toBe(`${cents < 0 ? "\u2212" : ""}${brlMagnitude(cents)}`);
       }),
       propertyConfig(300),
     );

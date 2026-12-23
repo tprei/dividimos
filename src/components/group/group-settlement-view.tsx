@@ -267,8 +267,8 @@ export function GroupSettlementView({
             <>
               {myBalance > 0 ? "Você tem " : "Você deve "}
               <Money
-                cents={myBalance}
-                tone="auto"
+                cents={Math.abs(myBalance)}
+                tone={myBalance > 0 ? "positive" : "negative"}
                 size="md"
                 className="text-lg font-bold"
               />
