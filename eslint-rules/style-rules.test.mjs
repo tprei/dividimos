@@ -1,3 +1,4 @@
+import "./loading-states.test.mjs";
 // Policy tests for the style candidate scanner and the dividimos style rules.
 // Bad examples must fail the rule and confounders must pass; both sides are
 // written as literals, never derived from the rule's own output. Run with:

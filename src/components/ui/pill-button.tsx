@@ -23,7 +23,7 @@ export function PillButton({ tone = "muted", pending = false, disabled, classNam
       aria-busy={pending ? true : undefined}
       disabled={disabled || pending}
       className={cn(
-        "group/pill inline-flex h-11 max-w-full min-w-11 shrink-0 items-center justify-center outline-none disabled:pointer-events-none disabled:opacity-50",
+        "group/pill inline-flex h-11 max-w-full min-w-11 shrink-0 items-center justify-center outline-none disabled:pointer-events-none disabled:opacity-50 aria-busy:opacity-100",
         className,
       )}
       {...props}

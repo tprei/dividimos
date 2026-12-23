@@ -1236,7 +1236,7 @@ describe("RoomPageClient", () => {
     await waitFor(() => {
       expect(mocks.refreshCompletion).toHaveBeenCalled();
     });
-    expect(screen.getByText("Carregando sala...")).toBeInTheDocument();
+    expect(screen.getByRole("status", { name: "Carregando sala…" })).toBeInTheDocument();
     expect(screen.queryByText("Conta registrada")).not.toBeInTheDocument();
     expect(screen.queryByText("participant:finalized")).not.toBeInTheDocument();
   });
@@ -1254,6 +1254,26 @@ describe("RoomPageClient", () => {
     expect(await screen.findByRole("button", { name: "Tentar de novo" })).toBeInTheDocument();
     expect(screen.queryByText("Conta registrada")).not.toBeInTheDocument();
     expect(screen.queryByText("participant:finalized")).not.toBeInTheDocument();
+  });
+
+  it("holds the completion retry as pending while the decrypted completion is read again", async () => {
+    mocks.memberToken = `armm1_${"B".repeat(43)}`;
+    mocks.refresh.mockImplementation(async () => {
+      useAssignmentRoomStore.getState().install(roomView("participant", "finalized"));
+      useAssignmentRoomStore.getState().setConnected(ROOM_ID, true);
+    });
+    mocks.refreshCompletion.mockRejectedValue(new LedgerError("network"));
+
+    render(<RoomPageClient roomId={ROOM_ID} />);
+
+    const retry = await screen.findByRole("button", { name: "Tentar de novo" });
+    mocks.refreshCompletion.mockReturnValue(new Promise(() => undefined));
+    await userEvent.click(retry);
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Tentar de novo" })).toBeDisabled();
+    });
+    expect(screen.getByRole("button", { name: "Tentar de novo" })).toHaveAttribute("aria-busy", "true");
   });
 
   it("does not show the previous room's completion after switching to another finalized room", async () => {
@@ -1278,7 +1298,7 @@ describe("RoomPageClient", () => {
     await waitFor(() => {
       expect(mocks.refreshCompletion).toHaveBeenLastCalledWith(OTHER_ROOM_ID);
     });
-    expect(screen.getByText("Carregando sala...")).toBeInTheDocument();
+    expect(screen.getByRole("status", { name: "Carregando sala…" })).toBeInTheDocument();
     expect(screen.queryByText("Conta registrada")).not.toBeInTheDocument();
   });
 

@@ -12,8 +12,10 @@ import {
   RoomReview,
   type RoomPayerDraft,
 } from "@/components/assignment-room/room-review";
+import { RoomSkeleton } from "@/components/assignment-room/room-skeleton";
 import { preloadMiniature } from "@/components/shared/miniature";
 import { SplitModeTag } from "@/components/shared/split-mode-tag";
+import { SyncErrorState } from "@/components/shared/sync-error-state";
 import { Button } from "@/components/ui/button";
 import { haptics } from "@/hooks/use-haptics";
 import { buildAssignmentExpense } from "@/lib/assignment-room-money";
@@ -163,6 +165,8 @@ function RoomPageContent({ roomId }: RoomPageClientProps) {
   const inviteFragmentRef = useRef<string | null | undefined>(undefined);
   const [joinPending, setJoinPending] = useState(false);
   const [pageError, setPageError] = useState<string | null>(null);
+  const [loadFailure, setLoadFailure] = useState<LedgerError | null>(null);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [finalizationRoutes, setFinalizationRoutes] = useState<{ revision: number; routes: RoomFinalizationParticipant[] } | null>(null);
   const [claimError, setClaimError] = useState<{
     itemId: string;
@@ -260,18 +264,21 @@ function RoomPageContent({ roomId }: RoomPageClientProps) {
     let active = true;
     let stopRealtime: (() => void) | null = null;
     setPageError(null);
+    setLoadFailure(null);
     void refreshAssignmentRoom(roomId)
       .then(() => {
         if (active) stopRealtime = startAssignmentRoomRealtime(roomId);
       })
       .catch((error) => {
-        if (active) setPageError(ledgerErrorMessage(error));
+        if (!active) return;
+        if (error instanceof LedgerError && error.code === "network") setLoadFailure(error);
+        else setPageError(ledgerErrorMessage(error));
       });
     return () => {
       active = false;
       stopRealtime?.();
     };
-  }, [accountId, fragmentReady, inviteToken, roomId]);
+  }, [accountId, fragmentReady, inviteToken, loadAttempt, roomId]);
 
   const view = entry?.view ?? null;
   useEffect(() => {
@@ -576,7 +583,7 @@ function RoomPageContent({ roomId }: RoomPageClientProps) {
     const previousMode = item.splitMode;
     const undoRevision = roomItem(after, item.id).revision;
     const restoreShares = previousMode === "per_unit" ? savedShares(before, item.id) : [];
-    setNotice({
+    const splitNotice = (actionPending: boolean): RoomBoardNotice => ({
       id,
       itemId: item.id,
       icon: <SplitModeTag mode={splitMode} variant="icon" size="sm" />,
@@ -584,12 +591,14 @@ function RoomPageContent({ roomId }: RoomPageClientProps) {
       durationMs: 8000,
       onDone: () => clearNotice(id),
       actionLabel: "Desfazer",
+      actionPending,
       onAction: () => {
         if (useAssignmentRoomStore.getState().rooms[roomId]?.pendingItemIds.includes(item.id)) return;
-        clearNotice(id);
-        void undoSplitSwitch(item.id, previousMode, undoRevision, restoreShares);
+        setNotice(splitNotice(true));
+        void undoSplitSwitch(item.id, previousMode, undoRevision, restoreShares).finally(() => clearNotice(id));
       },
     });
+    setNotice(splitNotice(false));
   }
 
   async function undoSplitSwitch(
@@ -840,6 +849,7 @@ function RoomPageContent({ roomId }: RoomPageClientProps) {
     const authGeneration = getAuthGeneration();
     setCompletionActionPending(true);
     setPageError(null);
+    let leaving = false;
     try {
       if (action.kind === "claim_guest") {
         const ack = await claimAssignmentRoomGuest(roomId);
@@ -847,23 +857,26 @@ function RoomPageContent({ roomId }: RoomPageClientProps) {
         const updated = await refreshAssignmentRoomCompletion(roomId);
         if (getAuthGeneration() !== authGeneration) return;
         setCompletion(updated);
+        leaving = true;
         router.push(`/app/bill/${ack.expenseId}`);
       } else if (action.kind === "accept_invitation") {
         await acceptInvitation(action.groupId);
         if (getAuthGeneration() !== authGeneration) return;
+        leaving = true;
         router.push(`/app/bill/${action.expenseId}`);
       } else if (action.kind === "view_expense") {
+        leaving = true;
         router.push(`/app/bill/${action.expenseId}`);
       }
     } catch (error) {
       setPageError(ledgerErrorMessage(error));
     } finally {
-      setCompletionActionPending(false);
+      if (!leaving) setCompletionActionPending(false);
     }
   }
 
 
-  if (!fragmentReady) return <RoomLoading />;
+  if (!fragmentReady) return <RoomSkeleton />;
 
   if (inviteToken && !view) {
     return (
@@ -881,7 +894,17 @@ function RoomPageContent({ roomId }: RoomPageClientProps) {
   }
 
   if (!view) {
-    if (!pageError) return <RoomLoading />;
+    if (loadFailure && !pageError) {
+      return (
+        <main className="flex min-h-full items-center justify-center">
+          <SyncErrorState
+            message={ledgerErrorMessage(loadFailure)}
+            onRetry={() => setLoadAttempt((attempt) => attempt + 1)}
+          />
+        </main>
+      );
+    }
+    if (!pageError) return <RoomSkeleton />;
     return (
       <main className="flex min-h-full items-center justify-center px-4 py-8">
         <section className="w-full max-w-md space-y-4 rounded-2xl border bg-card p-5 text-center">
@@ -901,7 +924,7 @@ function RoomPageContent({ roomId }: RoomPageClientProps) {
 
   if (view.room.status === "finalized") {
     if (completion === null) {
-      if (completionError === null) return <RoomLoading />;
+      if (completionError === null) return <RoomSkeleton />;
       return (
         <main className="flex min-h-full items-center justify-center px-4 py-8">
           <section className="w-full max-w-md space-y-4 rounded-2xl border bg-card p-5 text-center">
@@ -910,7 +933,7 @@ function RoomPageContent({ roomId }: RoomPageClientProps) {
             <Button
               type="button"
               className="w-full"
-              disabled={completionPending}
+              pending={completionPending}
               onClick={() => setCompletionAttempt((attempt) => attempt + 1)}
             >
               Tentar de novo
@@ -930,7 +953,8 @@ function RoomPageContent({ roomId }: RoomPageClientProps) {
           selfParticipantIndex={completion.selfParticipantIndex}
           heading={view.role === "host" ? "Conta registrada" : hostFirstName ? `${hostFirstName} encerrou a sala` : "Sala encerrada"}
           actionLabel={completionActionLabel(completion)}
-          actionDisabled={completionActionPending || completionPending}
+          actionDisabled={completionPending}
+          actionPending={completionActionPending}
           onAction={completion.action.kind === "unavailable" ? undefined : handleCompletionAction}
           justRecorded={recordedHere}
         />
@@ -1019,14 +1043,6 @@ function RoomPageContent({ roomId }: RoomPageClientProps) {
         onDoneChange={(done) => void handleDoneChange(done)}
       />
     </>
-  );
-}
-
-function RoomLoading() {
-  return (
-    <main className="flex min-h-full items-center justify-center px-4">
-      <p role="status" className="text-sm text-muted-foreground">Carregando sala...</p>
-    </main>
   );
 }
 

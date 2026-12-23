@@ -50,6 +50,7 @@ export type RoomItemRowProps = RoomItemRowBaseProps & (
       onToggleDetails: () => void;
       onSwitchMode: (splitMode: AssignmentItemSplitMode) => void;
       onAdjustValues: () => void;
+      switching: boolean;
     }
 );
 
@@ -90,7 +91,7 @@ export function RoomItemRow(props: RoomItemRowProps) {
               <p className="text-sm text-muted-foreground">{unitPrice} cada</p>
             </div>
           </div>
-          <RoomClaimStepper itemId={item.id} itemName={item.description} quantityMilliunits={item.quantityMilliunits} savedTicks={props.ownTicks} availableTicks={availableTicks} disabled={disabled || pending} onClaim={props.onClaim}>
+          <RoomClaimStepper itemId={item.id} itemName={item.description} quantityMilliunits={item.quantityMilliunits} savedTicks={props.ownTicks} availableTicks={availableTicks} disabled={disabled || pending} pending={pending} onClaim={props.onClaim}>
             {amount && isPartialUnitClaim(props.ownTicks) && (
               <p className={cn("col-span-2 row-start-2 mt-1.5 min-h-6 text-sm text-muted-foreground", inset)}>
                 Você paga <ComputedAmount size="sm" label="Você paga" cents={amount.resultCents} explanation={amount} />
@@ -141,7 +142,7 @@ export function RoomItemRow(props: RoomItemRowProps) {
             </span>
           )}
         </button>
-        <RoomItemMenu itemName={item.description} triggerId={props.menuTriggerId} splitMode="per_unit" disabled={disabled || pending} onSwitch={props.onSwitchMode} onAdjust={props.onAdjustValues} />
+        <RoomItemMenu itemName={item.description} triggerId={props.menuTriggerId} splitMode="per_unit" disabled={disabled || pending} switching={props.switching} onSwitch={props.onSwitchMode} onAdjust={props.onAdjustValues} />
       </div>
       {editor ? (
         <div id={detailId} className="-mx-4 mt-2 border-t border-border">{editor}</div>

@@ -18,6 +18,12 @@ const pullGestureOwners = [
   "src/components/shared/pull-reveal.tsx",
   "src/hooks/use-pull-gesture.ts",
 ];
+const spinnerExemptions = [
+  "src/components/auth/apple-sign-in-button.tsx",
+  "src/components/auth/google-sign-in-button.tsx",
+  "src/components/auth/sign-in-button-styles.ts",
+];
+const skeletonOwners = ["src/components/shared/skeleton.tsx"];
 const RECORD_GUARD_MESSAGE =
   "Decode outside data with a zod schema from src/lib/wire.ts; inspect caught errors and library objects with instanceof.";
 const RECORD_GUARD_NAME = "/^is(Record|Object|PlainObject|StringRecord)$/";
@@ -313,6 +319,8 @@ const eslintConfig = defineConfig([
       "dividimos/no-static-cssom-style": "error",
       "dividimos/no-default-palette": "error",
       "dividimos/no-raw-color": "error",
+      "dividimos/dynamic-needs-loading": "error",
+      "dividimos/sync-action-needs-pending": "error",
     },
   },
   {
@@ -337,6 +345,20 @@ const eslintConfig = defineConfig([
     ignores: [...tests, "**/*-test-support.ts"],
     rules: {
       "dividimos/no-float-money": "error",
+    },
+  },
+  {
+    files: productTs,
+    ignores: [...tests, ...spinnerExemptions],
+    rules: {
+      "dividimos/no-generic-spinner": "error",
+    },
+  },
+  {
+    files: productTs,
+    ignores: [...tests, ...skeletonOwners],
+    rules: {
+      "dividimos/no-manual-skeleton": "error",
     },
   },
 ]);

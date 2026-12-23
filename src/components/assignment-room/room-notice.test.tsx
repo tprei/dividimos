@@ -84,4 +84,28 @@ describe("RoomNotice", () => {
 
     expect(onAction).toHaveBeenCalledTimes(1);
   });
+
+  it("keeps the notice up while its action is pending and finishes once the action settles", () => {
+    const onDone = vi.fn();
+    const { rerender } = render(
+      <RoomNotice icon={<Hash />} durationMs={4000} onDone={onDone} actionLabel="Desfazer" onAction={vi.fn()} actionPending>
+        Porção de camarão virou por unidade
+      </RoomNotice>,
+    );
+
+    act(() => vi.advanceTimersByTime(10_000));
+    expect(onDone).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Desfazer" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Desfazer" })).toHaveAttribute("aria-busy", "true");
+
+    rerender(
+      <RoomNotice icon={<Hash />} durationMs={4000} onDone={onDone} actionLabel="Desfazer" onAction={vi.fn()}>
+        Porção de camarão virou por unidade
+      </RoomNotice>,
+    );
+    act(() => vi.advanceTimersByTime(3999));
+    expect(onDone).not.toHaveBeenCalled();
+    act(() => vi.advanceTimersByTime(1));
+    expect(onDone).toHaveBeenCalledTimes(1);
+  });
 });

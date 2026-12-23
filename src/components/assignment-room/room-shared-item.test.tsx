@@ -40,11 +40,45 @@ describe("RoomSharedItem", () => {
   it("toggles the named participant immediately, without changing another participant", async () => {
     const user = userEvent.setup();
     const onMembershipChange = vi.fn();
-    render(<ul><RoomSharedItem {...common} role="host" participants={[bia, caio]} members={[caio]} amounts={[]} menuTriggerId="fritas-menu" onMembershipChange={onMembershipChange} onSwitchMode={vi.fn()} onAdjustValues={vi.fn()} /></ul>);
+    render(<ul><RoomSharedItem {...common} role="host" participants={[bia, caio]} members={[caio]} amounts={[]} menuTriggerId="fritas-menu" onMembershipChange={onMembershipChange} onSwitchMode={vi.fn()} onAdjustValues={vi.fn()} switching={false} /></ul>);
     await user.click(screen.getByRole("button", { name: "Quem divide Porção de fritas" }));
     const chips = within(screen.getByRole("group", { name: "Quem divide Porção de fritas" }));
     await user.click(chips.getByRole("button", { name: "Caio", pressed: true }));
     expect(onMembershipChange).toHaveBeenCalledExactlyOnceWith("porcao", "caio", false);
     expect(chips.getByRole("button", { name: "Você", pressed: false })).toBeInTheDocument();
+  });
+
+  it("shows the join action as pending while the membership is saved", async () => {
+    const user = userEvent.setup();
+    const props = { ...common, role: "participant" as const, amount, error: null, members: [caio], onMembershipChange: vi.fn() };
+    const { rerender } = render(<ul><RoomSharedItem {...props} /></ul>);
+    await user.click(screen.getByRole("button", { name: "Entrar" }));
+    rerender(<ul><RoomSharedItem {...props} pending /></ul>);
+    expect(screen.getByRole("button", { name: "Entrar" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Entrar" })).toHaveAttribute("aria-busy", "true");
+  });
+
+  it("marks the item menu as switching while its split mode is saved", () => {
+    render(<ul><RoomSharedItem {...common} role="host" participants={[bia, caio]} members={[caio]} amounts={[]} menuTriggerId="fritas-menu" onMembershipChange={vi.fn()} onSwitchMode={vi.fn()} onAdjustValues={vi.fn()} switching /></ul>);
+    const menu = screen.getByRole("button", { name: "Mais opções de Porção de fritas" });
+    expect(menu).toBeDisabled();
+    expect(menu.querySelector('[data-slot="brand-mark"]')).not.toBeNull();
+  });
+
+  it("marks only the chip being changed and locks every chip while the change is saved", async () => {
+    const user = userEvent.setup();
+    const host = { ...common, role: "host" as const, participants: [bia, caio], members: [caio], amounts: [], menuTriggerId: "fritas-menu", onMembershipChange: vi.fn(), onSwitchMode: vi.fn(), onAdjustValues: vi.fn(), switching: false };
+    const { rerender } = render(<ul><RoomSharedItem {...host} /></ul>);
+    await user.click(screen.getByRole("button", { name: "Quem divide Porção de fritas" }));
+    const chips = within(screen.getByRole("group", { name: "Quem divide Porção de fritas" }));
+    await user.click(chips.getByRole("button", { name: "Caio", pressed: true }));
+
+    rerender(<ul><RoomSharedItem {...host} pending /></ul>);
+    const caioChip = chips.getByRole("button", { name: "Caio", pressed: true });
+    const biaChip = chips.getByRole("button", { name: "Você", pressed: false });
+    expect(caioChip).toBeDisabled();
+    expect(biaChip).toBeDisabled();
+    expect(caioChip.querySelector('[data-slot="brand-mark"]')).not.toBeNull();
+    expect(biaChip.querySelector('[data-slot="brand-mark"]')).toBeNull();
   });
 });
