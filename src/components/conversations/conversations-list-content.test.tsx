@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ConversationsListContent, swipeTarget } from "./conversations-list-content";
 import { useAppStore } from "@/stores/app-store";
@@ -618,6 +618,23 @@ describe("ConversationsListContent", () => {
 
     expect(screen.getByText("Carol Souza")).toBeDefined();
     expect(screen.queryByText("Nenhuma conversa encontrada")).toBeNull();
+  });
+
+  it("shows the row as busy while its archive runs", async () => {
+    const archive = Promise.withResolvers<void>();
+    mutationsGroup.archiveGroup.mockReturnValueOnce(archive.promise);
+    seedGroups([makeGroupSnapshot()]);
+    render(<ConversationsListContent />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Mostrar ações" }));
+    fireEvent.click(screen.getByRole("button", { name: "Arquivar" }));
+
+    expect(screen.getByTestId("conversation-row-group")).toHaveAttribute("aria-busy", "true");
+
+    archive.resolve();
+    await waitFor(() => {
+      expect(screen.getByTestId("conversation-row-group")).toHaveAttribute("aria-busy", "false");
+    });
   });
 
   it("ignores a filter pan that starts inside a swipeable row", () => {

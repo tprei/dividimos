@@ -1,7 +1,7 @@
 "use client";
 
 import { motion, useReducedMotion } from "framer-motion";
-import { Loader2 } from "lucide-react";
+import { BrandMark } from "@/components/shared/brand-mark";
 import { useMemo, useState } from "react";
 import { ClaimerAvatars, itemsWithOwnerText } from "@/components/assignment-room/claimer-avatars";
 import { ProtectedRoomSummary } from "@/components/assignment-room/protected-room-summary";
@@ -92,7 +92,7 @@ function OpenRoomRow({
         <span className="flex flex-col items-end gap-1" aria-busy={pending}>
           <Money cents={room.totalCents} size="sm" />
           <Chip tone={cta.tone}>
-            {cta.busy && <Loader2 className="motion-safe:animate-spin" aria-hidden="true" />}
+            {cta.busy && <BrandMark state="working" className="size-4" />}
             {cta.label}
           </Chip>
         </span>

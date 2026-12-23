@@ -102,7 +102,7 @@ describe("RoomOpenedCard", () => {
 
     const action = screen.getByRole("button", { name: "Marcar meus itens" });
     expect(action).toBeDisabled();
-    expect(action).toHaveAttribute("aria-busy", "false");
+    expect(action).not.toHaveAttribute("aria-busy");
   });
 
   it("keeps closed rooms in review, opening them only for participants", async () => {

@@ -3,10 +3,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
-  Check,
   Equal,
   Hash,
-  Loader2,
   Percent,
   Receipt,
 } from "lucide-react";
@@ -448,17 +446,14 @@ export function QuickSplitSheet({
                 className="flex-1 gap-2"
                 onClick={handleConfirm}
                 disabled={!isValid || isDisabled}
-                aria-busy={isConfirming}
+                pending={isConfirming}
+                pendingLabel="Dividindo…"
+                done={isConfirmed}
+                doneLabel="Dividido!"
                 data-testid="quick-split-confirm"
               >
-                {isConfirming ? (
-                  <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
-                ) : isConfirmed ? (
-                  <Check className="mr-1.5 h-4 w-4" />
-                ) : (
-                  <Receipt className="mr-1.5 h-4 w-4" />
-                )}
-                {isConfirming ? "Dividindo…" : isConfirmed ? "Dividido!" : "Dividir conta"}
+                <Receipt className="mr-1.5 h-4 w-4" />
+                Dividir conta
               </Button>
             </div>
           </div>

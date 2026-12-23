@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import toast from "react-hot-toast";
-import { Bell, Check, Loader2, QrCode, UserPlus } from "lucide-react";
+import { Bell, QrCode, UserPlus } from "lucide-react";
 import Link from "next/link";
 import { haptics } from "@/hooks/use-haptics";
 import { Chip } from "@/components/ui/chip";
@@ -176,7 +176,8 @@ export function CounterpartyDialog({
                 variant="outline"
                 className="w-full"
                 type="button"
-                disabled={inviting}
+                pending={inviting}
+                pendingLabel="Convidando…"
                 onClick={() => void handleInvite()}
               >
                 <UserPlus className="size-4" aria-hidden="true" />
@@ -214,28 +215,14 @@ export function CounterpartyDialog({
                           variant="outline"
                           className="w-full"
                           type="button"
-                          disabled={nudgeState !== "idle"}
-                          aria-busy={nudgeState === "sending"}
+                          pending={nudgeState === "sending"}
+                          pendingLabel="Enviando…"
+                          done={nudgeState === "sent"}
+                          doneLabel="Lembrete enviado"
                           onClick={() => onNudge(row)}
                         >
-                          {nudgeState === "sending" ? (
-                            <Loader2
-                              className="size-4 animate-spin"
-                              aria-hidden="true"
-                            />
-                          ) : nudgeState === "sent" ? (
-                            <Check
-                              className="size-4 text-success"
-                              aria-hidden="true"
-                            />
-                          ) : (
-                            <Bell className="size-4" aria-hidden="true" />
-                          )}
-                          {nudgeState === "sending"
-                            ? "Enviando…"
-                            : nudgeState === "sent"
-                            ? "Lembrete enviado"
-                            : "Lembrar"}
+                          <Bell className="size-4" aria-hidden="true" />
+                          Lembrar
                         </Button>
                       </>
                     )}

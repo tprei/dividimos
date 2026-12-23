@@ -1,8 +1,9 @@
 "use client";
 
-import { ArrowRight, Loader2, RefreshCw, Undo2 } from "lucide-react";
+import { ArrowRight, RefreshCw, Undo2 } from "lucide-react";
 import { useCallback, useEffect } from "react";
 import { Popover, PopoverContent, PopoverTitle } from "@/components/ui/popover";
+import { BrandMark } from "@/components/shared/brand-mark";
 import { Money } from "@/components/shared/money";
 import { UserAvatar } from "@/components/shared/user-avatar";
 import { Button } from "@/components/ui/button";
@@ -145,7 +146,7 @@ export function SettlementDetailPopover({
                 className="flex items-center justify-center gap-1.5 text-xs text-muted-foreground"
                 data-testid="settlement-detail-updating"
               >
-                <Loader2 className="h-3 w-3 animate-spin" />
+                <BrandMark state="working" className="size-4" />
                 Atualizando…
               </p>
             )}
@@ -159,6 +160,7 @@ export function SettlementDetailPopover({
                   size="sm"
                   className="gap-1.5 text-xs"
                   onClick={retry}
+                  pending={read?.status === "loading"}
                   data-testid="settlement-detail-retry"
                 >
                   <RefreshCw className="h-3.5 w-3.5" />
@@ -167,7 +169,13 @@ export function SettlementDetailPopover({
               </div>
             )}
             {onUndo && settlement.status === "confirmed" && (
-              <Button variant="outline" disabled={busy} onClick={onUndo} className="w-full text-destructive-text">
+              <Button
+                variant="outline"
+                pending={busy}
+                pendingLabel="Desfazendo…"
+                onClick={onUndo}
+                className="w-full text-destructive-text"
+              >
                 <Undo2 aria-hidden="true" />
                 Desfazer pagamento
               </Button>
@@ -192,6 +200,7 @@ export function SettlementDetailPopover({
               size="sm"
               className="gap-1.5 text-xs"
               onClick={retry}
+              pending={read?.status === "loading"}
               data-testid="settlement-detail-retry"
             >
               <RefreshCw className="h-3.5 w-3.5" />
@@ -203,7 +212,7 @@ export function SettlementDetailPopover({
             className="flex items-center justify-center gap-2 py-6 text-sm text-muted-foreground"
             data-testid="settlement-detail-loading"
           >
-            <Loader2 className="h-4 w-4 animate-spin" />
+            <BrandMark state="working" className="size-5" />
             Carregando pagamento…
           </div>
         )}

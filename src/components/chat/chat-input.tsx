@@ -105,7 +105,7 @@ export function ChatInput({ groupId, onSend, onError, disabled, actions }: ChatI
         <ComposerSendButton
           onClick={handleSend}
           disabled={!canSend}
-          sending={sending}
+          pending={sending}
           aria-label="Enviar mensagem"
         />
       </ComposerField>

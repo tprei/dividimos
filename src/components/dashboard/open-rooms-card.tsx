@@ -1,10 +1,11 @@
 "use client";
 
 import { motion, useReducedMotion } from "framer-motion";
-import { ChevronRight, ListChecks, Loader2 } from "lucide-react";
+import { ChevronRight, ListChecks } from "lucide-react";
 import { useId, useState } from "react";
 import { ClaimerAvatars } from "@/components/assignment-room/claimer-avatars";
 import { ProtectedRoomSummary } from "@/components/assignment-room/protected-room-summary";
+import { BrandMark } from "@/components/shared/brand-mark";
 import { Money } from "@/components/shared/money";
 import { SectionHeading } from "@/components/shared/section-heading";
 import { Button } from "@/components/ui/button";
@@ -72,7 +73,10 @@ function HomeRoomRow({ item, pending, disabled, onOpen }: {
         <span className="flex flex-col items-end gap-1">
           <Money cents={room.totalCents} size="sm" />
           {pending ? (
-            <Loader2 aria-label="Abrindo sala" className="size-4 text-muted-foreground motion-safe:animate-spin" />
+            <>
+              <BrandMark state="working" className="size-4" />
+              <span className="sr-only">Abrindo sala</span>
+            </>
           ) : (
             <ChevronRight aria-hidden="true" className="size-4 text-muted-foreground" />
           )}

@@ -344,6 +344,25 @@ describe("GroupMembersSection", () => {
     expect(toast.success).toHaveBeenCalledWith("Grupo arquivado");
   });
 
+  it("shows Arquivando… on the archive button while the archive is being saved", async () => {
+    vi.mocked(archiveGroup).mockReturnValueOnce(new Promise<never>(() => {}));
+
+    render(
+      <GroupMembersSection
+        settingsOnly
+        snapshot={snapshot()}
+        meId={meId}
+        onDepart={vi.fn()}
+      />,
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: "Arquivar grupo" }));
+
+    const archiving = await screen.findByRole("button", { name: "Arquivando…" });
+    expect(archiving).toBeDisabled();
+    expect(archiveGroup).toHaveBeenCalledWith(groupId);
+  });
+
   it("blocks Arquivar grupo with the outstanding balance reason", async () => {
     render(
       <GroupMembersSection
@@ -418,6 +437,50 @@ describe("GroupMembersSection", () => {
     });
   });
 
+  it("shows Compartilhando… on the guest share button while the invite is issued", async () => {
+    vi.mocked(createGuestClaimToken).mockReturnValueOnce(new Promise<never>(() => {}));
+
+    render(
+      <GroupMembersSection
+        snapshot={snapshot()}
+        meId={meId}
+        onDepart={vi.fn()}
+      />,
+    );
+
+    const share = screen.getByRole("button", { name: /Compartilhar convite/i });
+    await userEvent.click(share);
+
+    await waitFor(() => {
+      expect(share).toHaveTextContent("Compartilhando…");
+    });
+    expect(share).toBeDisabled();
+  });
+
+  it("shows Gerando… on the new-link button while the guest link is reissued", async () => {
+    vi.mocked(createGuestClaimToken)
+      .mockResolvedValueOnce({
+        token: "gst1_claimtokenxyz",
+        linkKey: null,
+        expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+        sealedAt: null,
+      })
+      .mockReturnValueOnce(new Promise<never>(() => {}));
+
+    render(
+      <GroupMembersSection
+        snapshot={snapshot()}
+        meId={meId}
+        onDepart={vi.fn()}
+      />,
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: /Compartilhar convite/i }));
+    await userEvent.click(await screen.findByRole("button", { name: "Gerar novo link" }));
+
+    expect(await screen.findByRole("button", { name: "Gerando…" })).toBeDisabled();
+  });
+
   it("does not open the guest share for a late result after the account switches", async () => {
     const pending = Promise.withResolvers<IssuedGuestClaim>();
     vi.mocked(createGuestClaimToken).mockReturnValue(pending.promise);
@@ -485,6 +548,56 @@ describe("InviteByHandlePanel", () => {
       expect(inviteMember).toHaveBeenCalledWith(groupId, "u-found");
       expect(onInvited).toHaveBeenCalled();
     });
+  });
+
+  it("shows Convidando… on the invite button while the invite is sent", async () => {
+    const profile: UserProfileWithKey = {
+      id: "u-found",
+      handle: "dave",
+      name: "Dave Lima",
+      avatarUrl: null,
+      isBot: false,
+      key: null,
+    };
+    vi.mocked(lookupUserByHandle).mockResolvedValue(profile);
+    vi.mocked(inviteMember).mockReturnValueOnce(new Promise<never>(() => {}));
+
+    render(
+      <InviteByHandlePanel
+        groupId={groupId}
+        members={members}
+        onClose={vi.fn()}
+        onInvited={vi.fn()}
+      />,
+    );
+
+    fireEvent.change(screen.getByPlaceholderText("handle do usuario"), { target: { value: "@dave" } });
+    await userEvent.click(screen.getByRole("button", { name: "Buscar handle" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Convidar" }));
+
+    expect(await screen.findByRole("button", { name: "Convidando…" })).toBeDisabled();
+  });
+
+  it("keeps the handle lookup busy until the search settles", async () => {
+    vi.mocked(lookupUserByHandle).mockReturnValueOnce(new Promise<never>(() => {}));
+
+    render(
+      <InviteByHandlePanel
+        groupId={groupId}
+        members={members}
+        onClose={vi.fn()}
+        onInvited={vi.fn()}
+      />,
+    );
+
+    fireEvent.change(screen.getByPlaceholderText("handle do usuario"), { target: { value: "dave" } });
+    const search = screen.getByRole("button", { name: "Buscar handle" });
+    await userEvent.click(search);
+
+    await waitFor(() => {
+      expect(search).toHaveAttribute("aria-busy", "true");
+    });
+    expect(search).toBeDisabled();
   });
 
   it("shows a message when the user is not found", async () => {

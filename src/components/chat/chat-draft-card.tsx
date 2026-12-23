@@ -5,7 +5,6 @@ import {
   AlertTriangle,
   Check,
   CheckCircle2,
-  Loader2,
   Pencil,
   Receipt,
   Sparkles,
@@ -227,14 +226,12 @@ export function ChatDraftCard({
               (!hasAmount && result.expenseType === "single_amount") ||
               hasUndeterminedAllocations
             }
+            pending={isConfirming}
+            pendingLabel="Confirmando…"
             data-testid="draft-confirm-button"
           >
-            {isConfirming ? (
-              <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-            ) : (
-              <Check className="mr-1.5 h-3.5 w-3.5" />
-            )}
-            {isConfirming ? "Confirmando…" : "Confirmar"}
+            <Check className="mr-1.5 h-3.5 w-3.5" />
+            Confirmar
           </Button>
         </div>
       )}

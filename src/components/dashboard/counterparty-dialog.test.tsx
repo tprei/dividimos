@@ -214,6 +214,21 @@ describe("CounterpartyDialog", () => {
     expect(inviteProps.current?.expenseId).toBe("exp-1");
   });
 
+  it("shows Convidando… on the guest invite while the expense refreshes", async () => {
+    const refresh = Promise.withResolvers<void>();
+    vi.mocked(refreshExpense).mockReturnValueOnce(refresh.promise);
+    const { user } = renderDialog(guestRow);
+
+    await user.click(screen.getByRole("button", { name: "Convidar" }));
+
+    const inviting = screen.getByRole("button", { name: "Convidando…" });
+    expect(inviting).toBeDisabled();
+    expect(inviting).toHaveAttribute("aria-busy", "true");
+
+    refresh.resolve();
+    await waitFor(() => expect(inviteProps.current).not.toBeNull());
+  });
+
   it("only offers a receipt while the guest has a live positive edge to me", async () => {
     const { user, onClose, onReceiveGuest } = renderDialog(guestRow);
     expect(screen.queryByRole("button", { name: "Recebi do convidado" })).not.toBeInTheDocument();

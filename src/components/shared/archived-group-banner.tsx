@@ -44,7 +44,8 @@ export function ArchivedGroupBanner({
       <Button
         variant="ghost"
         className="shrink-0"
-        disabled={unarchiving}
+        pending={unarchiving}
+        pendingLabel="Desarquivando…"
         onClick={() => void handleUnarchive()}
       >
         Desarquivar

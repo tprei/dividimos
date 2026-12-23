@@ -213,8 +213,14 @@ export function GroupAvatarEditor({
           >
             Remover
           </Button>
-          <Button type="button" className="flex-1" onClick={() => void handleSave()} disabled={saving}>
-            {saving ? "Salvando…" : "Salvar"}
+          <Button
+            type="button"
+            className="flex-1"
+            onClick={() => void handleSave()}
+            pending={saving}
+            pendingLabel="Salvando…"
+          >
+            Salvar
           </Button>
         </div>
       </div>}

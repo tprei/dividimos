@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { GroupsListContent } from "./groups-list-content";
 import { useAppStore } from "@/stores/app-store";
@@ -23,6 +23,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 vi.mock("@/lib/sync/mutations-group", () => ({
+  archiveGroup: vi.fn(),
   createGroup: vi.fn(),
   acceptInvitation: vi.fn(),
   declineInvitation: vi.fn(),
@@ -40,6 +41,7 @@ vi.mock("react-hot-toast", () => ({
 import toast from "react-hot-toast";
 import {
   acceptInvitation,
+  archiveGroup,
   createGroup,
   declineInvitation,
   readInvitationNetForConsent,
@@ -430,6 +432,7 @@ describe("GroupsListContent", () => {
       expect(acceptInvitation).toHaveBeenCalledWith("g2");
     });
     expect(screen.getByText("Convite · Casa nova")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Aceitar convite para Casa nova" })).toHaveTextContent("Aceitando…");
     expect(refreshGroup).not.toHaveBeenCalled();
 
     await act(async () => {
@@ -495,6 +498,29 @@ describe("GroupsListContent", () => {
     });
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(toast.success).toHaveBeenCalledWith("Convite recusado");
+  });
+
+  it("shows Recusando… on the decline button while the invitation is declined", async () => {
+    seed([
+      snapshot("g2", {
+        group: { name: "Casa nova" },
+        members: [
+          member("user-1", "Alice", "invited", "user-2"),
+          member("user-2", "Carol", "accepted"),
+        ],
+      }),
+    ]);
+    vi.mocked(readInvitationNetForConsent).mockResolvedValueOnce(0);
+    vi.mocked(declineInvitation).mockReturnValueOnce(new Promise<never>(() => {}));
+
+    render(<GroupsListContent />);
+    await userEvent.click(
+      screen.getByRole("button", { name: "Recusar convite para Casa nova" }),
+    );
+
+    const decline = await screen.findByRole("button", { name: "Recusar convite para Casa nova" });
+    expect(decline).toHaveTextContent("Recusando…");
+    expect(decline).toBeDisabled();
   });
 
   it.each([
@@ -583,6 +609,47 @@ describe("GroupsListContent", () => {
       expect(routerMock.push).toHaveBeenCalledWith("/app/groups/g-new");
       expect(useKeyStore.getState().backupOfferGroupId).toBe("g-new");
     });
+  });
+
+  it("shows Criando… on the create button while the group is being made", async () => {
+    seed([
+      snapshot("g1", {
+        members: [member("user-1", "Alice", "accepted")],
+      }),
+    ]);
+    vi.mocked(createGroup).mockReturnValueOnce(new Promise<never>(() => {}));
+
+    render(<GroupsListContent />);
+
+    await userEvent.click(screen.getByRole("button", { name: "Novo grupo" }));
+    await userEvent.type(
+      screen.getByRole("textbox", { name: "Nome do grupo" }),
+      "Viagem pra praia",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Criar grupo" }));
+
+    expect(await screen.findByRole("button", { name: "Criando…" })).toBeDisabled();
+    expect(routerMock.push).not.toHaveBeenCalled();
+  });
+
+  it("shows the working mark on the group row while it is archived", async () => {
+    seed([
+      snapshot("g1", {
+        members: [member("user-1", "Alice", "accepted")],
+      }),
+    ]);
+    vi.mocked(archiveGroup).mockReturnValueOnce(new Promise<never>(() => {}));
+
+    render(<GroupsListContent />);
+
+    await userEvent.click(screen.getByRole("button", { name: "Mostrar ações" }));
+    fireEvent.click(screen.getByRole("button", { name: "Arquivar" }));
+
+    await waitFor(() => {
+      expect(archiveGroup).toHaveBeenCalledWith("g1");
+    });
+    const row = screen.getByRole("link", { name: /Grupo g1/ });
+    expect(row.querySelector('[data-slot="brand-mark"]')).toHaveAttribute("data-state", "working");
   });
 
   it("shows an error when creation fails", async () => {

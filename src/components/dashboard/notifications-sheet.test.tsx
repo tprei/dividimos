@@ -12,7 +12,7 @@ import { loadActivity } from "@/lib/sync/refresh";
 import type { DeviceApprovalRow } from "@/lib/sync/device-approval";
 import { useAppStore } from "@/stores/app-store";
 import { useKeyStore } from "@/stores/key-store";
-import type { GroupEvent, GroupSnapshot, Me, UserProfile } from "@/types/ledger";
+import type { GroupEvent, GroupSnapshot, Me, MutationAck, UserProfile } from "@/types/ledger";
 
 vi.mock("@/lib/sync/refresh", () => ({
   loadActivity: vi.fn(),
@@ -21,6 +21,7 @@ vi.mock("@/lib/sync/refresh", () => ({
 vi.mock("@/lib/sync/mutations-group", () => ({
   acceptInvitation: vi.fn(),
   declineInvitation: vi.fn(),
+  readInvitationNetForConsent: vi.fn(() => Promise.resolve(0)),
 }));
 
 vi.mock("next/link", () => ({
@@ -359,6 +360,49 @@ describe("NotificationsSheet", () => {
 
     await waitFor(() => expect(acceptInvitation).toHaveBeenCalledWith("dm-1"));
     expect(declineInvitation).not.toHaveBeenCalled();
+  });
+
+  it("shows Recusando… on the tapped decline while it runs", async () => {
+    const declined = Promise.withResolvers<MutationAck>();
+    vi.mocked(declineInvitation).mockReturnValueOnce(declined.promise);
+    const { user } = renderSheet([dmInvitation()]);
+
+    await user.click(within(rowFor("Carol Souza")).getByRole("button", { name: "Recusar" }));
+
+    expect(within(rowFor("Carol Souza")).getByRole("button", { name: "Recusando…" })).toBeDisabled();
+    expect(within(rowFor("Carol Souza")).getByRole("button", { name: "Aceitar" })).toBeDisabled();
+
+    declined.resolve({ groupId: "dm-1", ledgerVersion: 1, eventId: null });
+    await waitFor(() => {
+      expect(within(rowFor("Carol Souza")).getByRole("button", { name: "Recusar" })).toBeEnabled();
+    });
+  });
+
+  it("shows a loading placeholder, not the empty copy, while activity loads", () => {
+    useAppStore.setState((state) => ({
+      activity: { ...state.activity, items: [], read: { status: "loading" } },
+    }));
+
+    renderSheet();
+
+    expect(screen.getByRole("status", { name: "Carregando" })).toBeInTheDocument();
+    expect(screen.queryByText("Nenhuma notificação")).not.toBeInTheDocument();
+  });
+
+  it("shows Tentando… on retry while activity reloads", async () => {
+    useAppStore.setState((state) => ({
+      activity: { ...state.activity, items: [], read: { status: "error", code: "network" } },
+    }));
+    const reload = Promise.withResolvers<void>();
+    vi.mocked(loadActivity).mockReturnValueOnce(reload.promise);
+    const { user } = renderSheet();
+
+    await user.click(screen.getByRole("button", { name: "Tentar de novo" }));
+
+    expect(screen.getByRole("button", { name: "Tentando…" })).toBeDisabled();
+
+    reload.resolve();
+    await screen.findByRole("button", { name: "Tentar de novo" });
   });
 
   it("keeps the group invitation copy for groups", () => {

@@ -3,8 +3,9 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import { Archive, Bot, ChevronRight, Plus, X } from "lucide-react";
 import toast from "react-hot-toast";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { useShallow } from "zustand/react/shallow";
+import { BrandMark } from "@/components/shared/brand-mark";
 import { GroupAvatar } from "@/components/shared/group-avatar";
 import { LockedGroupNotice } from "@/components/keys/locked-group-notice";
 import { lockedGroupName } from "@/lib/ledger/group-names";
@@ -36,10 +37,12 @@ import type { GroupSnapshot } from "@/types/ledger";
 function GroupRow({
   snapshot,
   meId,
+  busy,
   showArchiveWarning,
 }: {
   snapshot: GroupSnapshot;
   meId: string;
+  busy: boolean;
   showArchiveWarning: boolean;
 }) {
   const accepted = snapshot.members.filter(
@@ -53,6 +56,26 @@ function GroupRow({
   const moneyRead = useAppStore((state) => selectMoneyRead(state, snapshot.group.id));
   const name = locked ? lockedGroupName(snapshot, meId) : snapshot.group.name;
   const people = `${accepted.length + snapshot.guests.length} pessoas`;
+  let trailing: ReactNode;
+  if (busy) {
+    trailing = <BrandMark state="working" className="size-4" />;
+  } else if (locked) {
+    trailing = <LockedGroupNotice variant="row" />;
+  } else if (moneyRead !== "ready") {
+    trailing = <MoneyReadState status={moneyRead} variant="inline" />;
+  } else {
+    trailing = (
+      <span className="flex flex-col items-end gap-1">
+        <Money
+          cents={Math.abs(netCents)}
+          size="sm"
+          tone={netCents < 0 ? "negative" : "auto"}
+          label={`${balanceLabel} ${formatBRL(Math.abs(netCents))}`}
+        />
+        <span className="text-xs text-muted-foreground">{balanceLabel}</span>
+      </span>
+    );
+  }
 
   return (
     <ListRow
@@ -79,23 +102,7 @@ function GroupRow({
           <Bot className="size-4 text-gold" aria-label="Grupo de bots" />
         ) : undefined
       }
-      trailing={
-        locked ? (
-          <LockedGroupNotice variant="row" />
-        ) : moneyRead !== "ready" ? (
-          <MoneyReadState status={moneyRead} variant="inline" />
-        ) : (
-          <span className="flex flex-col items-end gap-1">
-            <Money
-              cents={Math.abs(netCents)}
-              size="sm"
-              tone={netCents < 0 ? "negative" : "auto"}
-              label={`${balanceLabel} ${formatBRL(Math.abs(netCents))}`}
-            />
-            <span className="text-xs text-muted-foreground">{balanceLabel}</span>
-          </span>
-        )
-      }
+      trailing={trailing}
     />
   );
 }
@@ -110,15 +117,25 @@ function GroupListRow({
   snapshot: GroupSnapshot;
   meId: string;
   archivedView: boolean;
-  onArchive: () => void;
+  onArchive: () => Promise<void>;
   onUnarchive: () => void;
 }) {
   const action = groupArchiveAction(snapshot, meId);
+  const [archiving, setArchiving] = useState(false);
+  const archive = async () => {
+    setArchiving(true);
+    try {
+      await onArchive();
+    } finally {
+      setArchiving(false);
+    }
+  };
   return (
-    <SwipeableArchiveRow action={action} onArchive={onArchive} onUnarchive={onUnarchive}>
+    <SwipeableArchiveRow action={action} onArchive={() => void archive()} onUnarchive={onUnarchive}>
       <GroupRow
         snapshot={snapshot}
         meId={meId}
+        busy={archiving}
         showArchiveWarning={!archivedView && action === "unarchive"}
       />
     </SwipeableArchiveRow>
@@ -181,10 +198,9 @@ export function GroupsListContent() {
       useKeyStore.getState().setBackupOfferGroupId(ack.groupId);
       router.push(`/app/groups/${ack.groupId}`);
     } catch (error) {
+      setCreating(false);
       haptics.error();
       toast.error(ledgerErrorMessage(error));
-    } finally {
-      setCreating(false);
     }
   };
 
@@ -264,7 +280,9 @@ export function GroupsListContent() {
               type="button"
               className="mt-3 w-full"
               onClick={() => void handleCreateGroup()}
-              disabled={!newGroupName.trim() || creating}
+              pending={creating}
+              pendingLabel="Criando…"
+              disabled={!newGroupName.trim()}
             >
               Criar grupo
             </Button>
@@ -278,9 +296,9 @@ export function GroupsListContent() {
                 key={snapshot.group.id}
                 snapshot={snapshot}
                 meId={meId}
-                busy={pendingGroupId === snapshot.group.id}
-                onAccept={() => void accept(snapshot.group.id)}
-                onDecline={() => void decline(snapshot.group.id)}
+                busy={pendingGroupId !== null}
+                onAccept={() => accept(snapshot.group.id)}
+                onDecline={() => decline(snapshot.group.id)}
               />
             ))}
           </div>
@@ -294,7 +312,7 @@ export function GroupsListContent() {
                 snapshot={snapshot}
                 meId={meId}
                 archivedView={archivedView}
-                onArchive={() => void changeArchive(snapshot.group.id, true)}
+                onArchive={() => changeArchive(snapshot.group.id, true)}
                 onUnarchive={() => void changeArchive(snapshot.group.id, false)}
               />
             ))}

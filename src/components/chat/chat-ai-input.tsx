@@ -1,7 +1,7 @@
 "use client";
 
 import { AnimatePresence, motion } from "framer-motion";
-import { Loader2, Sparkles } from "lucide-react";
+import { Sparkles } from "lucide-react";
 import { useCallback, useRef, useState, type ReactNode } from "react";
 import { IconButton } from "@/components/ui/icon-button";
 import {
@@ -11,6 +11,8 @@ import {
   isImeComposing,
 } from "@/components/chat/composer";
 import { ChatDraftCard, type ChatDraftStatus } from "@/components/chat/chat-draft-card";
+import { BrandMark } from "@/components/shared/brand-mark";
+import { Skeleton } from "@/components/shared/skeleton";
 import { cn } from "@/lib/utils";
 import { useAiExpenseParse, type MemberContext } from "@/hooks/use-ai-expense-parse";
 import type { ChatExpenseResult } from "@/lib/chat-expense-parser";
@@ -213,15 +215,17 @@ export function ChatAiInput(props: ChatAiInputProps) {
             key="parsing"
             variants={popIn} initial="hidden" animate="visible" exit="exit"
             className="rounded-2xl border bg-card p-4"
+            role="status"
+            aria-label="Carregando"
             data-testid="parsing-skeleton"
           >
             <div className="flex items-center gap-3">
               <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary/10">
-                <Loader2 className="h-4 w-4 animate-spin text-primary" />
+                <BrandMark state="working" className="size-5" />
               </div>
               <div className="space-y-1.5">
-                <div className="h-3 w-32 animate-pulse rounded bg-muted" />
-                <div className="h-3 w-20 animate-pulse rounded bg-muted" />
+                <Skeleton variant="shimmer" className="h-3 w-32" />
+                <Skeleton variant="shimmer" className="h-3 w-20" />
               </div>
             </div>
           </motion.div>
@@ -317,8 +321,8 @@ export function ChatAiInput(props: ChatAiInputProps) {
 
         <ComposerSendButton
           onClick={handleSubmit}
-          disabled={disabled || isParsing || hasDraft || sending || !text.trim()}
-          sending={sending}
+          disabled={disabled || hasDraft || !text.trim()}
+          pending={sending || isParsing}
           data-testid="send-button"
           aria-label={isAiMode ? "Registrar conta com IA" : "Enviar"}
         />

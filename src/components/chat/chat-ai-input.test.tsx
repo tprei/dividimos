@@ -129,7 +129,7 @@ describe("ChatAiInput", () => {
     });
   });
 
-  it("shows parsing skeleton while loading", async () => {
+  it("shows the parsing skeleton and a busy send button while loading", async () => {
     let resolve!: (v: unknown) => void;
     const fetchMock = vi.fn().mockReturnValue(
       new Promise((r) => {
@@ -145,6 +145,8 @@ describe("ChatAiInput", () => {
     await user.click(screen.getByTestId("send-button"));
 
     expect(screen.getByTestId("parsing-skeleton")).toBeInTheDocument();
+    expect(screen.getByTestId("send-button")).toBeDisabled();
+    expect(screen.getByTestId("send-button")).toHaveAttribute("aria-busy", "true");
 
     resolve({
       ok: true,

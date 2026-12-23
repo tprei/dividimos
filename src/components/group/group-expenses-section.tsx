@@ -1,6 +1,6 @@
 "use client";
 
-import { Loader2, Mic, Plus } from "lucide-react";
+import { Mic, Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useMemo, useState } from "react";
 import type { GroupMember } from "@/types/ledger";
@@ -289,9 +289,9 @@ export function GroupExpensesSection({ groupId, members }: GroupExpensesSectionP
             variant="outline"
             className="w-full gap-2"
             onClick={handleLoadMore}
-            disabled={loadingMore}
+            pending={loadingMore}
+            pendingLabel="Carregando…"
           >
-            {loadingMore && <Loader2 className="h-4 w-4 animate-spin" />}
             Carregar mais
           </Button>
         )}

@@ -251,7 +251,8 @@ export function EventCard({ event, groupId, meId, settlement, latestStatus, name
                 if (preferences.confirmVoidSettlement) setConfirmOpen(true);
                 else void handleVoid();
               }}
-              disabled={busy}
+              pending={busy}
+              pendingLabel="Desfazendo…"
               data-testid="event-undo-settlement"
             >
               Desfazer
