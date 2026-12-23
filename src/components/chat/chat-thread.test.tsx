@@ -89,6 +89,35 @@ describe("ChatThread", () => {
     expect(screen.getByText("Nenhuma mensagem")).toBeDefined();
   });
 
+  it("shows the empty state under the arrivals until someone writes", () => {
+    const arrivals = [
+      makeEvent({ id: 1, kind: "member_invited", createdAt: "2026-01-01T10:00:00Z" }),
+      makeEvent({ id: 2, kind: "member_joined", createdAt: "2026-01-01T10:01:00Z" }),
+    ];
+    const { unmount } = renderThread({ events: arrivals });
+    expect(screen.getByText("Bob Silva entrou no grupo")).toBeDefined();
+    expect(screen.getByText("Nenhuma mensagem")).toBeDefined();
+    unmount();
+
+    renderThread({ events: arrivals, messages: [makeMessage({ content: "Oi!" })] });
+    expect(screen.getByText("Oi!")).toBeDefined();
+    expect(screen.queryByText("Nenhuma mensagem")).toBeNull();
+  });
+
+  it.each([
+    ["the history is still loading", { loading: true, events: [makeEvent({ id: 1, kind: "member_joined" })] }],
+    ["older history was not fetched", { hasMore: true, events: [makeEvent({ id: 1, kind: "member_joined" })] }],
+    ["the invitation is still pending", { events: [makeEvent({ id: 1, kind: "member_invited" })] }],
+    [
+      "a member left",
+      { events: [makeEvent({ id: 1, kind: "member_joined" }), makeEvent({ id: 2, kind: "member_left" })] },
+    ],
+  ])("does not claim the chat is empty while %s", (_reason, props) => {
+    renderThread(props);
+    expect(screen.getByTestId("chat-thread")).toBeDefined();
+    expect(screen.queryByText("Nenhuma mensagem")).toBeNull();
+  });
+
   it("does not suggest recording a payment when the group's money is hidden", () => {
     renderThread({ moneyHidden: true });
     expect(screen.getByText("Envie uma mensagem para começar a conversa.")).toBeDefined();

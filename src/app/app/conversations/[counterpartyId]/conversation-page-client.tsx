@@ -50,6 +50,7 @@ import { loadConversation, refreshGroup } from "@/lib/sync/refresh";
 import {
   findDmGroup,
   selectDmMembership,
+  selectHistoryLoading,
   selectMoneyRead,
   type DmMembershipView,
 } from "@/stores/app-selectors";
@@ -275,6 +276,7 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
   const lockedGroupIds = useKeyStore((state) => state.lockedGroupIds);
   const locked = groupId !== null && lockedGroupIds.includes(groupId);
   const moneyRead = useAppStore((s) => (groupId === null ? "loading" : selectMoneyRead(s, groupId)));
+  const historyLoading = useAppStore((s) => groupId !== null && selectHistoryLoading(s, groupId));
   const events = useMemo(() => {
     const all = conversation?.events ?? [];
     return locked ? all.filter((event) => !isFinancialEvent(event)) : all;
@@ -724,6 +726,7 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
                 nameOf={nameOf}
                 profileOf={profileOf}
                 showSenderNames={false}
+                loading={historyLoading}
                 hasMore={conversation?.messageCursor !== null || conversation?.eventCursor !== null}
                 acknowledgeThroughId={readableThroughId}
                 onRenderedThrough={handleRenderedThrough}

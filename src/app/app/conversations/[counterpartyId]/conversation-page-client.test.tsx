@@ -291,6 +291,33 @@ describe("ConversationPageClient", () => {
     expect(text1.compareDocumentPosition(text2) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
+  it("says the chat is empty only after its first read finishes", () => {
+    seedDm(makeDmSnapshot(), { messages: [], events: [] });
+    const finishRead = (status: "loading" | "ready", messagesComplete: boolean) =>
+      act(() => {
+        useAppStore.setState(({ conversations }) => ({
+          conversations: {
+            ...conversations,
+            "dm-1": {
+              ...conversations["dm-1"],
+              messagesComplete,
+              reconcile: { status, readableThroughMessageId: null },
+            },
+          },
+        }));
+      });
+    finishRead("loading", false);
+
+    render(<ConversationPageClient counterpartyId={counterparty.id} />);
+    expect(screen.queryByText("Nenhuma mensagem")).toBeNull();
+
+    finishRead("ready", true);
+    expect(screen.getByText("Nenhuma mensagem")).toBeInTheDocument();
+
+    finishRead("loading", true);
+    expect(screen.getByText("Nenhuma mensagem")).toBeInTheDocument();
+  });
+
   it("shows the locked notice instead of balances and events until the keys open", () => {
     const dinner: GroupEvent = {
       id: 2,

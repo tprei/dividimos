@@ -30,6 +30,15 @@ export function selectMoneyPending(state: AppState, groupId: string): boolean {
   return read.kind === "ready" && read.pending === true;
 }
 
+/** Background reconciles keep the thread on screen; only the first load counts as history loading. */
+export function selectHistoryLoading(state: AppState, groupId: string): boolean {
+  const conversation = state.conversations[groupId];
+  if (conversation === undefined) return false;
+  const { status } = conversation.reconcile;
+  if (status === "idle") return true;
+  return status === "loading" && conversation.messages.length === 0 && !conversation.messagesComplete;
+}
+
 /** Archived only on confirmed money: an optimistic zero is not a settled group. */
 export function selectGroupDisplayedArchived(state: AppState, snapshot: GroupSnapshot): boolean {
   const meId = state.me?.id;

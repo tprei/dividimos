@@ -31,7 +31,7 @@ import { markRead, recordSettlement, sendMessage } from "@/lib/sync/mutations";
 import { subscribeChat } from "@/lib/sync/realtime";
 import { loadConversation, refreshGroup } from "@/lib/sync/refresh";
 import { ArchivedGroupBanner } from "@/components/shared/archived-group-banner";
-import { selectGroup, selectMoneyRead } from "@/stores/app-selectors";
+import { selectGroup, selectHistoryLoading, selectMoneyRead } from "@/stores/app-selectors";
 import { useAppStore } from "@/stores/app-store";
 import { useKeyStore } from "@/stores/key-store";
 import type { UserProfile } from "@/types/ledger";
@@ -111,8 +111,7 @@ export function GroupChatClient({ groupId }: GroupChatClientProps) {
 
   const readableThroughId = conversation?.reconcile.readableThroughMessageId ?? null;
   const historyStatus = conversation?.reconcile.status;
-  // Background reconciles keep the rows on screen; only the first load counts as history loading.
-  const historyLoading = historyStatus === "idle" || (historyStatus === "loading" && conversation?.messages.length === 0);
+  const historyLoading = useAppStore((state) => selectHistoryLoading(state, groupId));
   const renderedBoundaryKey = `${me?.id ?? ""}:${groupId}`;
   const [renderedBoundary, setRenderedBoundary] = useState<{
     key: string;
