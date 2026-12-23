@@ -19,11 +19,10 @@ export const skeletonExamples: ExampleSet = {
   examples: [
     {
       id: "variants",
-      title: "Pulse, shimmer, static",
+      title: "Loading, and holding still",
       render: () => (
         <div className="flex flex-col gap-3">
-          <Skeleton variant="pulse" className="h-4 w-48" />
-          <Skeleton variant="shimmer" className="h-4 w-48" />
+          <Skeleton className="h-4 w-48" />
           <Skeleton variant="static" className="h-4 w-48" />
         </div>
       ),
@@ -34,7 +33,7 @@ export const skeletonExamples: ExampleSet = {
       render: () => (
         <div className="flex flex-col gap-3">
           <ContactRowSkeleton />
-          <GroupRowSkeleton variant="pulse" />
+          <GroupRowSkeleton />
         </div>
       ),
     },
@@ -43,7 +42,7 @@ export const skeletonExamples: ExampleSet = {
       title: "Cards and modal",
       render: () => (
         <div className="flex flex-col gap-3">
-          <ActivityCardSkeleton variant="pulse" />
+          <ActivityCardSkeleton />
           <BillCardSkeleton />
           <ModalLoadingSkeleton />
         </div>

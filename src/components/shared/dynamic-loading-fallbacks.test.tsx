@@ -40,7 +40,7 @@ describe("Dynamic import loading fallbacks", () => {
     for (const opts of capturedOptions) {
       expect(opts.loading).toBeTypeOf("function");
       const { container } = render(React.createElement(opts.loading as React.FC));
-      expect(container.querySelector("[class*='animate-spin']")).toBeTruthy();
+      expect(container.querySelector('[data-slot="brand-mark"]')).toBeTruthy();
     }
   });
 
@@ -51,7 +51,7 @@ describe("Dynamic import loading fallbacks", () => {
     const opts = capturedOptions[0];
     expect(opts.loading).toBeTypeOf("function");
     const { container } = render(React.createElement(opts.loading as React.FC));
-    expect(container.querySelector("[class*='animate-spin']")).toBeTruthy();
+    expect(container.querySelector('[data-slot="brand-mark"]')).toBeTruthy();
   });
 
   it("group-settlement-view passes loading to PixQrModal dynamic import", async () => {
@@ -61,7 +61,7 @@ describe("Dynamic import loading fallbacks", () => {
     const opts = capturedOptions[0];
     expect(opts.loading).toBeTypeOf("function");
     const { container } = render(React.createElement(opts.loading as React.FC));
-    expect(container.querySelector("[class*='animate-spin']")).toBeTruthy();
+    expect(container.querySelector('[data-slot="brand-mark"]')).toBeTruthy();
   });
 
 });

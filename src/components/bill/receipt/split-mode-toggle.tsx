@@ -25,7 +25,7 @@ export function SplitModeToggle({ itemName, value, pending, onChange }: SplitMod
         className={cn(
           "pointer-events-none absolute inset-x-0 inset-y-1 rounded-xl border bg-card",
           unset ? "border-dashed border-muted-foreground/75" : "border-border",
-          unset && pending && "motion-safe:bg-linear-to-r motion-safe:from-card motion-safe:via-muted motion-safe:to-card motion-safe:bg-size-[200%_100%] motion-safe:[animation:shimmer_1.8s_ease-in-out_2]",
+          unset && pending && "shimmer [--shimmer-light:var(--muted)] [--shimmer-passes:2]",
         )}
       />
       {modes.map((mode) => {

@@ -1,4 +1,5 @@
 import type { ComponentProps } from "react";
+import { BrandMark } from "@/components/shared/brand-mark";
 import { cn } from "@/lib/utils";
 
 const tones = {
@@ -10,14 +11,17 @@ const tones = {
 
 export interface PillButtonProps extends Omit<ComponentProps<"button">, "type"> {
   tone?: keyof typeof tones;
+  pending?: boolean;
 }
 
 /** A 32px action pill inside a 44px button, for rows of small one-tap actions. */
-export function PillButton({ tone = "muted", className, children, ...props }: PillButtonProps) {
+export function PillButton({ tone = "muted", pending = false, disabled, className, children, ...props }: PillButtonProps) {
   return (
     <button
       type="button"
       data-slot="pill-button"
+      aria-busy={pending ? true : undefined}
+      disabled={disabled || pending}
       className={cn(
         "group/pill inline-flex h-11 max-w-full min-w-11 shrink-0 items-center justify-center outline-none disabled:pointer-events-none disabled:opacity-50",
         className,
@@ -30,6 +34,7 @@ export function PillButton({ tone = "muted", className, children, ...props }: Pi
           tones[tone],
         )}
       >
+        {pending && <BrandMark state="working" />}
         {children}
       </span>
     </button>
