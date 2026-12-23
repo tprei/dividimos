@@ -97,6 +97,7 @@ function makeExpense(id: string, groupId: string, title: string, merchantName: s
 describe("SearchContent", () => {
   beforeEach(() => {
     useAppStore.getState().reset();
+    useAppStore.setState({ bootstrapStatus: "ready" });
     vi.clearAllMocks();
   });
 
@@ -253,6 +254,49 @@ describe("SearchContent", () => {
     ).not.toBeInTheDocument();
   });
 
+
+  it("keeps a person placeholder under local matches until the handle lookup settles", async () => {
+    vi.useFakeTimers();
+    useAppStore.setState({ me });
+    seedGroups([makeGroup("g1", "Trabalho", [{ id: "user-bob", name: "Bob Silva", handle: "bobsilva" }])]);
+    const lookup = Promise.withResolvers<null>();
+    vi.mocked(lookupUserByHandle).mockReturnValueOnce(lookup.promise);
+
+    render(<SearchContent />);
+    fireEvent.change(screen.getByPlaceholderText("Buscar grupos, contas, pessoas..."), {
+      target: { value: "bob" },
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(500);
+    });
+    vi.useRealTimers();
+
+    expect(screen.getByText("Bob Silva")).toBeInTheDocument();
+    expect(screen.getByRole("status", { name: "Buscando…" })).toBeInTheDocument();
+
+    await act(async () => {
+      lookup.resolve(null);
+    });
+
+    await waitFor(() => {
+      expect(screen.queryByRole("status", { name: "Buscando…" })).not.toBeInTheDocument();
+    });
+  });
+
+  it("keeps looking, instead of finding nothing, until the bills have arrived", () => {
+    useAppStore.setState({ me, bootstrapStatus: "loading" });
+    render(<SearchContent />);
+    fireEvent.change(screen.getByPlaceholderText("Buscar grupos, contas, pessoas..."), {
+      target: { value: "pizza de sexta" },
+    });
+    expect(screen.getByRole("status", { name: "Buscando…" })).toBeInTheDocument();
+    expect(screen.queryByText("Nada encontrado")).not.toBeInTheDocument();
+
+    act(() => {
+      useAppStore.setState({ bootstrapStatus: "ready" });
+    });
+    expect(screen.getByText("Nada encontrado")).toBeInTheDocument();
+  });
 
   it("clears query when clicking the clear button", () => {
     render(<SearchContent />);

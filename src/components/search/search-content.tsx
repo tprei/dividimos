@@ -2,13 +2,16 @@
 
 import { useEffect, useMemo, useState, useDeferredValue } from "react";
 import { ListRow } from "@/components/ui/list-row";
+import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
 import { Money } from "@/components/shared/money";
+import { ContactRowSkeleton } from "@/components/shared/skeleton";
 import { Receipt, Search, Users, X } from "lucide-react";
 import { UserAvatar } from "@/components/shared/user-avatar";
 import { lookupUserByHandle } from "@/lib/sync/mutations-group";
 import { useAppStore } from "@/stores/app-store";
+import { selectAggregateMoneyRead } from "@/stores/app-selectors";
 import type { GroupSnapshot, UserProfile } from "@/types/ledger";
 
 export function SearchContent() {
@@ -18,6 +21,7 @@ export function SearchContent() {
     user: UserProfile | null;
     failed: boolean;
   } | null>(null);
+  const [lookupAttempt, setLookupAttempt] = useState(0);
 
   const groups = useAppStore((state) => state.groups);
   const groupOrder = useAppStore((state) => state.groupOrder);
@@ -37,6 +41,13 @@ export function SearchContent() {
   const current = isHandleQuery && remoteResult?.query === typedQ ? remoteResult : null;
   const remoteUser = current && !current.failed ? current.user : null;
   const remoteFailed = current?.failed ?? false;
+  const lookingUpPerson = isHandleQuery && !current;
+  const expensesPending = useAppStore(
+    (state) =>
+      state.bootstrapStatus === "idle" ||
+      state.bootstrapStatus === "loading" ||
+      selectAggregateMoneyRead(state) === "loading",
+  );
 
   useEffect(() => {
     if (!isHandleQuery) return;
@@ -53,7 +64,7 @@ export function SearchContent() {
       controller.abort();
       clearTimeout(timer);
     };
-  }, [typedQ, handleQuery, isHandleQuery]);
+  }, [typedQ, handleQuery, isHandleQuery, lookupAttempt]);
 
   const matchedGroups = useMemo(() => {
     return groupOrder
@@ -121,6 +132,12 @@ export function SearchContent() {
     matchedPeople.length > 0 ||
     matchedExpenses.length > 0;
 
+  const lookup = (
+    <div role="status" aria-label="Buscando…" className="overflow-hidden rounded-2xl border border-border bg-card">
+      <ContactRowSkeleton />
+    </div>
+  );
+
   return (
     <div className="mx-auto max-w-lg px-4 py-6 md:max-w-2xl">
       <div className="relative">
@@ -149,7 +166,7 @@ export function SearchContent() {
         <p className="mt-12 text-center text-sm text-muted-foreground">Grupos, contas ou @usuário</p>
       ) : !hasResults ? (
         <div className="mt-12 text-center">
-          {remoteFailed ? (
+          {remoteFailed && (
             <>
               <p role="status" className="sr-only">Busca indisponível</p>
               <p className="text-sm font-semibold text-foreground">
@@ -158,13 +175,24 @@ export function SearchContent() {
               <p className="mt-1 text-xs text-muted-foreground">
                 Verifique sua conexão e tente de novo.
               </p>
+              <Button
+                variant="outline"
+                size="sm"
+                className="mt-3"
+                onClick={() => {
+                  setRemoteResult(null);
+                  setLookupAttempt((attempt) => attempt + 1);
+                }}
+              >
+                Tentar de novo
+              </Button>
             </>
-          ) : (
-            isHandleQuery && !current ? <p role="status" className="text-sm text-muted-foreground">Buscando pessoa...</p> : <>
-              <p className="text-sm font-semibold text-foreground">
-                Nada encontrado
-              </p>
-            </>
+          )}
+          {(lookingUpPerson || expensesPending) && lookup}
+          {!remoteFailed && !lookingUpPerson && !expensesPending && (
+            <p className="text-sm font-semibold text-foreground">
+              Nada encontrado
+            </p>
           )}
         </div>
       ) : (
@@ -207,6 +235,7 @@ export function SearchContent() {
               </div>
             </div>
           )}
+          {lookingUpPerson && lookup}
         </div>
       )}
     </div>

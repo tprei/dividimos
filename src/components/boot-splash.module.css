@@ -1,0 +1,110 @@
+.splash {
+  --zoom: 26;
+
+  position: fixed;
+  inset: 0;
+  z-index: var(--layer-splash);
+  display: none;
+  place-items: center;
+  overflow: hidden;
+  background: var(--splash);
+  pointer-events: none;
+}
+
+:root[data-splash] .splash {
+  display: grid;
+  animation: leave 180ms 880ms ease-out both;
+}
+
+.mark {
+  width: 6.75rem;
+  height: 6.75rem;
+  overflow: visible;
+}
+
+.logo {
+  fill: var(--on-art-white);
+}
+
+.page {
+  fill: var(--background);
+}
+
+:root[data-splash] .spin {
+  animation: spin 700ms 200ms both;
+}
+
+:root[data-splash] .zoom {
+  animation: zoom 700ms 200ms both;
+}
+
+:root[data-splash] .white {
+  animation: blend 700ms 200ms linear both;
+}
+
+@media (min-width: 40rem) {
+  .splash {
+    --zoom: 64;
+  }
+}
+
+@media (min-width: 75rem) {
+  .splash {
+    --zoom: 120;
+  }
+}
+
+@keyframes spin {
+  0% {
+    transform: none;
+    animation-timing-function: ease-out;
+  }
+
+  20% {
+    transform: rotate(-32deg);
+    animation-timing-function: cubic-bezier(0.45, 0, 0.75, 0.9);
+  }
+
+  100% {
+    transform: rotate(540deg);
+  }
+}
+
+@keyframes zoom {
+  0% {
+    transform: none;
+    animation-timing-function: ease-out;
+  }
+
+  20% {
+    transform: scale(0.82);
+    animation-timing-function: cubic-bezier(0.5, 0, 0.8, 0.6);
+  }
+
+  60% {
+    transform: scale(2.2);
+    animation-timing-function: cubic-bezier(0.6, 0.2, 0.9, 0.6);
+  }
+
+  100% {
+    transform: scale(var(--zoom));
+  }
+}
+
+@keyframes blend {
+  0%,
+  78% {
+    opacity: 1;
+  }
+
+  98%,
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes leave {
+  to {
+    opacity: 0;
+  }
+}
