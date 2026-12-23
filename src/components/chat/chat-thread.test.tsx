@@ -118,6 +118,12 @@ describe("ChatThread", () => {
     expect(screen.queryByText("Nenhuma mensagem")).toBeNull();
   });
 
+  it("shows a chat skeleton instead of the empty state while the history loads", () => {
+    renderThread({ loading: true });
+    expect(screen.getByRole("status", { name: "Carregando mensagens" })).toBeDefined();
+    expect(screen.queryByText("Nenhuma mensagem")).toBeNull();
+  });
+
   it("does not suggest recording a payment when the group's money is hidden", () => {
     renderThread({ moneyHidden: true });
     expect(screen.getByText("Envie uma mensagem para começar a conversa.")).toBeDefined();

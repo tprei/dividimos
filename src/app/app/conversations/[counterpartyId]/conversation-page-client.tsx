@@ -1,13 +1,13 @@
 "use client";
 
 import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from "framer-motion";
-import { Loader2 } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { ChatAiInput, type DraftConfirmOutcome, type SendOutcome } from "@/components/chat/chat-ai-input";
 import { ChatInput } from "@/components/chat/chat-input";
 import { ChatThread, isFinancialEvent } from "@/components/chat/chat-thread";
+import { ChatScreenSkeleton, ChatThreadSkeleton } from "@/components/chat/chat-thread-skeleton";
 import { ConversationPayButton } from "@/components/chat/conversation-pay-button";
 import { ConversationQuickActions } from "@/components/chat/conversation-quick-actions";
 import { QuickChargeSheet } from "@/components/chat/quick-charge-sheet";
@@ -32,10 +32,12 @@ import { useOpenGroupRoom } from "@/hooks/use-open-group-room";
 import { useAppViewport } from "@/hooks/use-app-viewport";
 import { useInfoView } from "@/hooks/use-info-view";
 import { useInvitationActions } from "@/hooks/use-invitation-actions";
+import { useRefreshGroups } from "@/hooks/use-refresh-groups";
+import { useRetryableRead } from "@/hooks/use-retryable-read";
 import { fade, springs } from "@/lib/animations";
 import { debtRowsForGroup } from "@/lib/ledger/debt-rows";
 import { beginAttempt } from "@/lib/sync/attempt-ids";
-import { LedgerError, ledgerErrorMessage } from "@/lib/sync/errors";
+import { LedgerError, ledgerErrorMessage, type LedgerErrorCode } from "@/lib/sync/errors";
 import { getAuthGeneration } from "@/lib/sync/client";
 import { createExpense, markRead, sendMessage } from "@/lib/sync/mutations";
 import {
@@ -46,15 +48,22 @@ import {
 import { reconcileChat } from "@/lib/sync/chat-reconcile";
 import { subscribeChat } from "@/lib/sync/realtime";
 import { SyncErrorState } from "@/components/shared/sync-error-state";
+import { Button } from "@/components/ui/button";
 import { loadConversation, refreshGroup } from "@/lib/sync/refresh";
 import {
   findDmGroup,
+  hasLoadedHistory,
+  isHistoryPending,
   selectDmMembership,
-  selectHistoryLoading,
   selectMoneyRead,
   type DmMembershipView,
 } from "@/stores/app-selectors";
-import { conversationReadKey, groupReadKey, IDLE_READ, useAppStore } from "@/stores/app-store";
+import {
+  conversationReadKey,
+  groupReadKey,
+  IDLE_READ,
+  useAppStore,
+} from "@/stores/app-store";
 import { useKeyStore } from "@/stores/key-store";
 import type { Me, UserProfile } from "@/types/ledger";
 import {
@@ -85,6 +94,14 @@ const NO_MONEY_ROWS: never[] = [];
 
 const CHAT_HINT = { idle: "Puxe para ver o perfil", armed: "Solte para ver o perfil" };
 const PROFILE_HINT = { idle: "Puxe para voltar", armed: "Solte para voltar" };
+
+function shownMembershipError(
+  view: DmMembershipView,
+  retryingFrom: LedgerErrorCode | null,
+): LedgerErrorCode | null {
+  if (view.status === "error") return view.code;
+  return view.status === "loading" ? retryingFrom : null;
+}
 
 function resolveQuickSplitActors(
   result: QuickSplitResult,
@@ -217,6 +234,9 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
     accountKey: string;
     message: string;
   } | null>(null);
+  const [resolveRetrying, setResolveRetrying] = useState(false);
+  const [olderPending, setOlderPending] = useState(false);
+  const [membershipRetryCode, setMembershipRetryCode] = useState<LedgerErrorCode | null>(null);
 
   const [chargeSheetOpen, setChargeSheetOpen] = useState(false);
   const [chargeAnchor, setChargeAnchor] = useState<HTMLElement | null>(null);
@@ -253,6 +273,10 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
   const conversationRead = useAppStore((s) =>
     dm ? (s.reads[conversationReadKey(dm.group.id)] ?? IDLE_READ) : IDLE_READ,
   );
+  const history = useRetryableRead(conversationRead);
+  const historyError = hasLoadedHistory(conversation) ? null : history.errorCode;
+  const historyEmpty = (conversation?.messages.length ?? 0) === 0 && (conversation?.events.length ?? 0) === 0;
+  const historyPending = isHistoryPending(conversation, conversationRead);
 
   const requestedKeyRef = useRef<string | null>(null);
   const groupId = dm?.group.id ?? null;
@@ -277,7 +301,6 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
   const lockedGroupIds = useKeyStore((state) => state.lockedGroupIds);
   const locked = groupId !== null && lockedGroupIds.includes(groupId);
   const moneyRead = useAppStore((s) => (groupId === null ? "loading" : selectMoneyRead(s, groupId)));
-  const historyLoading = useAppStore((s) => groupId !== null && selectHistoryLoading(s, groupId));
   const events = useMemo(() => {
     const all = conversation?.events ?? [];
     return locked ? all.filter((event) => !isFinancialEvent(event)) : all;
@@ -303,6 +326,8 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
         : { status: "loading" },
     [dm, me, groupRead],
   );
+  const membershipError = shownMembershipError(membership, membershipRetryCode);
+  const membershipRetrying = membership.status === "loading" && membershipRetryCode !== null;
   const isCounterpartyPending = counterpartyMember?.status === "invited";
   const declined = dm?.dmState === "declined";
 
@@ -336,19 +361,24 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
     (key: string) => {
       requestedKeyRef.current = key;
       const authGeneration = getAuthGeneration();
-      void getOrCreateDm(counterpartyId).catch((error) => {
-        if (
-          getAuthGeneration() !== authGeneration ||
-          requestedKeyRef.current !== key
-        ) {
-          return;
-        }
-        requestedKeyRef.current = null;
-        setResolveError({
-          accountKey: key,
-          message: dmErrorMessage(error),
-        });
-      });
+      return getOrCreateDm(counterpartyId).then(
+        () => {
+          setResolveError((current) => (current?.accountKey === key ? null : current));
+        },
+        (error: unknown) => {
+          if (
+            getAuthGeneration() !== authGeneration ||
+            requestedKeyRef.current !== key
+          ) {
+            return;
+          }
+          requestedKeyRef.current = null;
+          setResolveError({
+            accountKey: key,
+            message: dmErrorMessage(error),
+          });
+        },
+      );
     },
     [counterpartyId],
   );
@@ -364,7 +394,7 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
     }
     if (resolveError?.accountKey === accountKey) return;
     if (requestedKeyRef.current === accountKey) return;
-    requestDm(accountKey);
+    void requestDm(accountKey);
   }, [accountKey, dm, requestDm, resolveError]);
 
   useEffect(() => {
@@ -396,11 +426,12 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
     void loadConversation(groupId).catch(() => {});
   }, [declined, groupId, membership.status]);
 
+  const beginHistoryRetry = history.beginRetry;
   const handleRetryHistory = useCallback(() => {
     if (groupId === null) return;
+    beginHistoryRetry();
     reconcileChat(groupId);
-  }, [groupId]);
-
+  }, [groupId, beginHistoryRetry]);
 
   useEffect(() => {
     if (!groupId || !dm || dm.unreadCount === 0) return;
@@ -418,27 +449,30 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
 
   const handleRetryResolve = useCallback(() => {
     if (accountKey === null) return;
-    setResolveError(null);
-    requestDm(accountKey);
+    setResolveRetrying(true);
+    void requestDm(accountKey).finally(() => setResolveRetrying(false));
   }, [accountKey, requestDm]);
   const handleRetryMembership = useCallback(() => {
-    if (!groupId) return;
-    void refreshGroup(groupId).catch(() => {});
-  }, [groupId]);
-  const handleRetryMoney = useCallback(() => {
-    if (!groupId) return;
-    refreshGroup(groupId).catch((error: unknown) => toast.error(ledgerErrorMessage(error)));
-  }, [groupId]);
+    if (!groupId || membership.status !== "error") return;
+    setMembershipRetryCode(membership.code);
+    void refreshGroup(groupId)
+      .catch(() => {})
+      .finally(() => setMembershipRetryCode(null));
+  }, [groupId, membership]);
+  const { refreshing: moneyRetrying, refresh: retryMoney } = useRefreshGroups();
 
   const handleLoadMore = useCallback(() => {
     if (!groupId) return;
     const conv = useAppStore.getState().conversations[groupId];
     if (conv === undefined) return;
     if (conv.messageCursor === null && conv.eventCursor === null) return;
+    setOlderPending(true);
     loadConversation(groupId, {
       messageBefore: conv.messageCursor,
       eventBefore: conv.eventCursor,
-    }).catch((error) => toast.error(ledgerErrorMessage(error)));
+    })
+      .catch((error) => toast.error(ledgerErrorMessage(error)))
+      .finally(() => setOlderPending(false));
   }, [groupId]);
 
   const handleSend = useCallback(
@@ -551,42 +585,35 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
   );
 
   if (!me || (resolving && !dm)) {
-    return (
-      <div className="flex h-full flex-col">
-        <div className="flex items-center gap-3 border-b border-border/50 px-3 py-2.5">
-          <div className="h-8 w-8 animate-pulse rounded-full bg-muted" />
-          <div className="flex-1 space-y-1">
-            <div className="h-4 w-24 animate-pulse rounded bg-muted" />
-            <div className="h-3 w-16 animate-pulse rounded bg-muted" />
-          </div>
-        </div>
-        <div className="flex flex-1 items-center justify-center">
-          <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-        </div>
-      </div>
-    );
+    return <ChatScreenSkeleton />;
   }
 
   if (activeResolveError) {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-2 px-4 text-center">
         <p className="text-sm text-destructive-text">{activeResolveError}</p>
-        <button onClick={handleRetryResolve} className="min-h-11 text-sm text-primary-text underline">
+        <Button
+          variant="link"
+          pending={resolveRetrying}
+          pendingLabel="Tentando…"
+          onClick={handleRetryResolve}
+        >
           Tentar novamente
-        </button>
+        </Button>
       </div>
     );
   }
 
   if (!dm || !counterparty) return null;
 
-  if (membership.status === "error") {
+  if (membershipError !== null) {
     return (
       <div className="flex h-full flex-col">
         <ScreenHeader back title={counterparty.name} />
         <div className="flex-1">
           <SyncErrorState
-            message={ledgerErrorMessage(new LedgerError(membership.code))}
+            message={ledgerErrorMessage(new LedgerError(membershipError))}
+            retrying={membershipRetrying}
             onRetry={handleRetryMembership}
           />
         </div>
@@ -609,8 +636,9 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
 
   if (membership.status === "loading") {
     return (
-      <div className="flex h-full items-center justify-center">
-        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+      <div className="flex h-full flex-col">
+        <ScreenHeader back title={counterparty.name} />
+        <ChatThreadSkeleton />
       </div>
     );
   }
@@ -680,7 +708,7 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
             <LockedGroupNotice personName={firstNameOf(counterparty.name)} onAsk={askForAccess} />
           ) : declined ? null : moneyRead !== "ready" ? (
             <ChatStrip className="min-h-13.5">
-              <MoneyReadState status={moneyRead} variant="inline" onRetry={handleRetryMoney} />
+              <MoneyReadState status={moneyRead} variant="inline" retrying={moneyRetrying} onRetry={() => retryMoney([dm.group.id])} />
             </ChatStrip>
           ) : (
             <ChatBalanceStrip
@@ -705,16 +733,16 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
               </p>
             </div>
           )}
-          {conversationRead.status === "error" &&
-          (conversation?.messages.length ?? 0) === 0 &&
-          (conversation?.events.length ?? 0) === 0 ? (
-            <div className="flex-1">
+          {historyError !== null && (
+            <div className={historyEmpty ? "min-h-0 flex-1 overflow-y-auto" : "shrink-0"}>
               <SyncErrorState
-                message={ledgerErrorMessage(new LedgerError(conversationRead.code))}
+                message={ledgerErrorMessage(new LedgerError(historyError))}
+                retrying={history.retrying}
                 onRetry={handleRetryHistory}
               />
             </div>
-          ) : (
+          )}
+          {(historyError === null || !historyEmpty) && (
             <div className="flex min-h-0 flex-1 flex-col justify-center">
               <ChatThread
                 groupId={dm.group.id}
@@ -726,7 +754,7 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
                 nameOf={nameOf}
                 profileOf={profileOf}
                 showSenderNames={false}
-                loading={historyLoading}
+                loading={historyPending || olderPending}
                 hasMore={conversation?.messageCursor !== null || conversation?.eventCursor !== null}
                 acknowledgeThroughId={readableThroughId}
                 onRenderedThrough={handleRenderedThrough}

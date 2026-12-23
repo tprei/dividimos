@@ -1,6 +1,7 @@
 "use client";
 
-import { RefreshCw, WifiOff } from "lucide-react";
+import { RefreshCw } from "lucide-react";
+import { BrandMark } from "@/components/shared/brand-mark";
 import { Miniature, type MiniatureKind } from "@/components/shared/miniature";
 import { Button } from "@/components/ui/button";
 
@@ -31,7 +32,7 @@ export function SyncErrorState({
       {miniature ? (
         <Miniature kind={miniature} className="[--size:10rem] compact:[--size:6rem]" />
       ) : (
-        <WifiOff className="h-8 w-8 text-muted-foreground opacity-50" strokeWidth={1.5} />
+        <BrandMark from="logo" state="offline" className="size-12" />
       )}
       <div className="space-y-1">
         <p className="font-medium">{title}</p>
@@ -41,11 +42,12 @@ export function SyncErrorState({
       </div>
       <Button
         onClick={onRetry}
-        disabled={retrying}
+        pending={retrying}
+        pendingLabel="Tentando…"
         className="mt-2 w-full max-w-xs gap-2"
       >
-        <RefreshCw className={`h-4 w-4 ${retrying ? "motion-safe:animate-spin" : ""}`} />
-        {retrying ? "Tentando..." : "Tentar novamente"}
+        <RefreshCw className="h-4 w-4" />
+        Tentar novamente
       </Button>
     </div>
   );

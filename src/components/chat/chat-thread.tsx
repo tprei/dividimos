@@ -1,8 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Loader2 } from "lucide-react";
 import { ChatMessageBubble } from "@/components/chat/chat-message-bubble";
+import { ChatThreadSkeleton } from "@/components/chat/chat-thread-skeleton";
 import { ReportContentAction } from "@/components/reports/report-content-action";
 import { ChatRailRow, formatChatTime, type ChatRailMarker, type RailPerson } from "@/components/chat/chat-rail-row";
 import { displayNames } from "@/lib/people";
@@ -226,7 +226,7 @@ export function ChatThread({
     />
   );
 
-  if (!loading && items.length === 0) return nothingYet;
+  if (items.length === 0) return loading ? <ChatThreadSkeleton /> : nothingYet;
 
   const latestSettlementStatus = new Map<string, SettlementStatus>();
   for (const event of events) {
@@ -249,10 +249,9 @@ export function ChatThread({
             variant="outline"
             size="sm"
             onClick={onLoadMore}
-            disabled={loading}
+            pending={loading}
             data-testid="chat-load-more"
           >
-            {loading ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : null}
             Carregar anteriores
           </Button>
         </div>

@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useSyncExternalStore } from "react";
 import { ConversationPageClient } from "./conversation-page-client";
 import { chargeAttempts, draftAttempts, splitAttempts } from "./dm-create-attempts";
-import { useAppStore } from "@/stores/app-store";
+import { conversationReadKey, useAppStore } from "@/stores/app-store";
 import { LOCKED_GROUP_TITLE } from "@/components/keys/locked-group-notice";
 import { MONEY_READ_LABEL } from "@/components/shared/money-read-state";
 import { useKeyStore } from "@/stores/key-store";
@@ -11,6 +11,7 @@ import { emptyGroupLedgerState } from "@/lib/ledger/facts/fold";
 import { clearAttemptIds, forgetLandedAttemptIds } from "@/lib/sync/attempt-ids";
 import { LedgerError } from "@/lib/sync/errors";
 import type { ChatExpenseResult } from "@/lib/chat-expense-parser";
+import type * as MutationsGroupModule from "@/lib/sync/mutations-group";
 import type { ChatMessage, GroupEvent, GroupSnapshot, LedgerReadStatus, Me } from "@/types/ledger";
 const mutations = vi.hoisted(() => ({
   sendMessage: vi.fn().mockResolvedValue({ id: "msg-ack" }),
@@ -27,7 +28,10 @@ const mutationsGroup = vi.hoisted(() => ({
   declineInvitation: vi.fn().mockResolvedValue({ eventId: 2 }),
   unarchiveGroup: vi.fn().mockResolvedValue(undefined),
 }));
-vi.mock("@/lib/sync/mutations-group", () => mutationsGroup);
+vi.mock("@/lib/sync/mutations-group", async (importOriginal) => ({
+  ...(await importOriginal<typeof MutationsGroupModule>()),
+  ...mutationsGroup,
+}));
 
 const refresh = vi.hoisted(() => ({
   loadConversation: vi.fn().mockResolvedValue(undefined),
@@ -232,6 +236,72 @@ describe("ConversationPageClient", () => {
       value: "visible",
       configurable: true,
     });
+  });
+
+  it("shows a chat skeleton, not the empty state, before the history has ever loaded", () => {
+    seedDm(makeDmSnapshot(), { messages: [], events: [] });
+    useAppStore.setState({ conversations: {} });
+
+    render(<ConversationPageClient counterpartyId={counterparty.id} />);
+
+    expect(screen.getByRole("status", { name: "Carregando mensagens" })).toBeInTheDocument();
+    expect(screen.queryByText("Nenhuma mensagem")).not.toBeInTheDocument();
+  });
+
+  it("shows the history retry instead of the skeleton when the first read failed", () => {
+    seedDm(makeDmSnapshot(), { messages: [], events: [] });
+    useAppStore.setState({
+      conversations: {},
+      reads: { [conversationReadKey("dm-1")]: { status: "error", code: "network" } },
+    });
+
+    render(<ConversationPageClient counterpartyId={counterparty.id} />);
+
+    expect(screen.getByRole("button", { name: "Tentar novamente" })).toBeInTheDocument();
+    expect(screen.queryByRole("status", { name: "Carregando mensagens" })).not.toBeInTheDocument();
+  });
+
+  it("keeps Carregar anteriores pending until the older page settles", async () => {
+    seedDm(makeDmSnapshot(), { messages: [incomingMessage], events: [] });
+    useAppStore.setState((state) => ({
+      conversations: {
+        ...state.conversations,
+        "dm-1": {
+          ...state.conversations["dm-1"],
+          messageCursor: { createdAt: "2026-01-01T00:00:00Z", id: "msg-older" },
+        },
+      },
+    }));
+    const older = Promise.withResolvers<void>();
+    refresh.loadConversation.mockReturnValueOnce(older.promise);
+
+    render(<ConversationPageClient counterpartyId={counterparty.id} />);
+    fireEvent.click(screen.getByRole("button", { name: "Carregar anteriores" }));
+
+    expect(screen.getByRole("button", { name: "Carregar anteriores" })).toBeDisabled();
+    older.resolve();
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Carregar anteriores" })).toBeEnabled(),
+    );
+  });
+
+  it("keeps the resolve retry pending while the DM is requested again", async () => {
+    const retry = Promise.withResolvers<{ groupId: string; created: boolean }>();
+    mutationsGroup.getOrCreateDm.mockRejectedValueOnce(new LedgerError("network"));
+    mutationsGroup.getOrCreateDm.mockReturnValueOnce(retry.promise);
+    seedDm(makeDmSnapshot(), { messages: [], events: [] });
+    useAppStore.setState({ groups: {}, groupOrder: [] });
+
+    render(<ConversationPageClient counterpartyId={counterparty.id} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Tentar novamente" }));
+
+    expect(screen.getByRole("button", { name: "Tentando…" })).toBeDisabled();
+    await act(async () => {
+      retry.resolve({ groupId: "dm-1", created: false });
+    });
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Tentando…" })).not.toBeInTheDocument(),
+    );
   });
 
   it("timeline merges messages and events by createdAt", () => {
