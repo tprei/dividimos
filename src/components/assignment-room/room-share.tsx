@@ -1,14 +1,14 @@
 "use client";
 
-import { Check, Copy, QrCode, RefreshCw, Share2 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { Check, Copy, QrCode as QrCodeIcon, RefreshCw, Share2 } from "lucide-react";
+import { useState } from "react";
 import { RoomActivity } from "@/components/assignment-room/room-activity";
+import { QrCode } from "@/components/shared/qr-code";
 import { Button } from "@/components/ui/button";
 import { useClientOnly } from "@/hooks/use-client-only";
 import { haptics } from "@/hooks/use-haptics";
 import { copyText } from "@/lib/platform/clipboard";
 import { isShareSupported, shareLink } from "@/lib/platform/share";
-import { qrToCanvas } from "@/lib/qr";
 import type {
   AssignmentRoomActivity,
   AssignmentRoomItem,
@@ -51,43 +51,17 @@ export function RoomShare({
   connected = false,
 }: RoomShareProps) {
   // Feedback is remembered against the invite it belongs to, so a rotated
-  // link or a reopened dialog drops stale "copiado" and QR failures without an
+  // link or a reopened dialog drops stale "copiado" and share failures without an
   // effect writing state back on every render.
   const [copiedUrl, setCopiedUrl] = useState<string | null>(null);
   const [copyFailedUrl, setCopyFailedUrl] = useState<string | null>(null);
-  const [qrFailedUrl, setQrFailedUrl] = useState<string | null>(null);
   const [sharedUrl, setSharedUrl] = useState<string | null>(null);
   const [shareFailedUrl, setShareFailedUrl] = useState<string | null>(null);
-  // The dialog mounts its content in a portal, so the canvas can arrive after
-  // the effect that wants to draw on it. Tracking the node as state makes the
-  // draw run when the element exists instead of silently skipping it and
-  // leaving an empty white square where the QR should be.
-  const [canvas, setCanvas] = useState<HTMLCanvasElement | null>(null);
 
   const copied = open && url !== null && copiedUrl === url;
   const copyFailed = open && url !== null && copyFailedUrl === url;
-  const qrFailed = url !== null && qrFailedUrl === url;
   const shareFailed = open && url !== null && shareFailedUrl === url;
   const canShare = useClientOnly(isShareSupported);
-
-  // The QR stays hidden while a rotation is in flight so an old code is never
-  // presented as current. The cancellation flag keeps a completion from an
-  // older URL from overwriting the current dialog state.
-  useEffect(() => {
-    if (!open || !url || rotating || !canvas) return;
-    let cancelled = false;
-    void qrToCanvas(canvas, url, { width: 224, margin: 2 }).then(
-      () => {
-        if (!cancelled) setQrFailedUrl(null);
-      },
-      () => {
-        if (!cancelled) setQrFailedUrl(url);
-      },
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, [canvas, open, url, rotating]);
 
   async function handleCopy() {
     if (!url) return;
@@ -120,7 +94,7 @@ export function RoomShare({
       <DialogTrigger
         render={<Button type="button" variant="ghost" className="min-w-11 px-0 sm:px-3" />}
       >
-        <QrCode className="size-4" aria-hidden="true" />
+        <QrCodeIcon className="size-4" aria-hidden="true" />
         <span className="sr-only sm:not-sr-only">Convidar</span>
       </DialogTrigger>
       <DialogContent showCloseButton={!url}>
@@ -131,25 +105,12 @@ export function RoomShare({
 
         {url && (
           <div className="space-y-3">
-            <div className="flex min-h-64 items-center justify-center rounded-2xl border bg-paper p-4 text-primary-foreground">
-              <canvas
-                key={url}
-                ref={setCanvas}
-                aria-label="QR code do convite"
-                aria-hidden={rotating || qrFailed}
-                hidden={rotating || qrFailed}
-                width={224}
-                height={224}
-                className="max-w-full rounded-lg"
+            <div className="flex min-h-64 items-center justify-center rounded-2xl border bg-paper p-4">
+              <QrCode
+                value={rotating ? null : url}
+                label="QR code do convite"
+                className="w-60"
               />
-              {rotating && (
-                <p role="status" className="text-sm">Gerando convite...</p>
-              )}
-              {qrFailed && !rotating && (
-                <p role="status" className="text-center text-sm">
-                  Não foi possível gerar o QR. Você ainda pode copiar o link.
-                </p>
-              )}
             </div>
           </div>
         )}
@@ -221,10 +182,12 @@ export function RoomShare({
             <Button
               type="button"
               className="min-h-12 w-full font-semibold motion-reduce:transform-none motion-reduce:transition-none"
-              disabled={rotationDisabled || rotating}
+              disabled={rotationDisabled}
+              pending={rotating}
+              pendingLabel="Gerando convite…"
               onClick={onRotate}
             >
-              {rotating ? "Gerando convite..." : "Gerar convite"}
+              Gerar convite
             </Button>
           )}
           {url && (
@@ -232,11 +195,13 @@ export function RoomShare({
               type="button"
               variant="ghost"
               className="w-full text-xs text-muted-foreground motion-reduce:transform-none motion-reduce:transition-none"
-              disabled={rotationDisabled || rotating}
+              disabled={rotationDisabled}
+              pending={rotating}
+              pendingLabel="Gerando convite…"
               onClick={onRotate}
             >
-              <RefreshCw className={rotating ? "size-3.5 motion-safe:animate-spin" : "size-3.5"} aria-hidden="true" />
-              {rotating ? "Gerando convite..." : "Gerar novo link"}
+              <RefreshCw className="size-3.5" aria-hidden="true" />
+              Gerar novo link
             </Button>
           )}
         </div>

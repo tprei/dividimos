@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { Copy, ExternalLink } from "lucide-react";
 import toast from "react-hot-toast";
 import { useClientOnly } from "@/hooks/use-client-only";
-import { QrCanvas } from "@/components/shared/qr-canvas";
+import { QrCode } from "@/components/shared/qr-code";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -17,8 +17,6 @@ import { buildClaimUrl, type ClaimCredential } from "@/lib/claim-qr";
 import { formatBRL } from "@/lib/currency";
 import { copyText } from "@/lib/platform/clipboard";
 import { isShareSupported, shareLink } from "@/lib/platform/share";
-
-const GUEST_CLAIM_QR = { width: 240, margin: 2 };
 
 interface GuestClaimShareModalProps {
   open: boolean;
@@ -88,10 +86,10 @@ export function GuestClaimShareModal({
         </DialogHeader>
 
         <div className="flex justify-center rounded-2xl bg-paper p-4">
-          <QrCanvas
+          <QrCode
             value={claimUrl}
             label="QR code para entrar na conta"
-            options={GUEST_CLAIM_QR}
+            className="w-60"
           />
         </div>
 

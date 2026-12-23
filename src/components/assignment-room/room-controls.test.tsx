@@ -9,11 +9,6 @@ import { ledgerErrorMessage } from "@/lib/sync/errors";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ back: vi.fn() }) }));
 
-const { toCanvas } = vi.hoisted(() => ({
-  toCanvas: vi.fn(() => Promise.resolve()),
-}));
-vi.mock("qrcode", () => ({ default: { toCanvas } }));
-
 const participants = [
   { id: "person-1", ordinal: 0, displayName: "Bia", avatarUrl: null, isGuest: true, removed: false, erased: false, done: false },
   { id: "person-2", ordinal: 1, displayName: "Caio", avatarUrl: null, isGuest: true, removed: false, erased: false, done: false },
@@ -193,7 +188,7 @@ describe("RoomShare", () => {
         onRotate={onRotate}
       />,
     );
-    expect(within(dialog).getByRole("button", { name: "Gerando convite..." })).toBeDisabled();
+    expect(within(dialog).getByRole("button", { name: "Gerando convite…" })).toBeDisabled();
     expect(within(dialog).getByRole("button", { name: "Copiar link" })).toBeDisabled();
 
     rerender(

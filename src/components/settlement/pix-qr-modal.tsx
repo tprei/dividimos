@@ -6,9 +6,8 @@ import {
   Copy,
   Info,
   KeyRound,
-  Loader2,
   Pencil,
-  QrCode,
+  QrCode as QrCodeIcon,
   RefreshCw,
   WifiOff,
 } from "lucide-react";
@@ -26,6 +25,7 @@ import { discardChoice, useConfirmation } from "@/hooks/use-confirmation";
 import { formatBRL } from "@/lib/currency";
 import { haptics } from "@/hooks/use-haptics";
 import { AnimatedCheckmark } from "@/components/shared/animated-checkmark";
+import { BrandMark } from "@/components/shared/brand-mark";
 import { Celebration, preloadCelebration } from "@/components/shared/celebration";
 import {
   getSnapPoints,
@@ -39,12 +39,10 @@ import { selectPairEdgeCents } from "@/stores/app-selectors";
 import { generatePixCode, PixRequestError } from "@/lib/sync/pix";
 import { cn } from "@/lib/utils";
 import { copyText } from "@/lib/platform/clipboard";
-import { QrCanvas } from "@/components/shared/qr-canvas";
+import { QrCode } from "@/components/shared/qr-code";
 import { Money } from "@/components/shared/money";
 import { UserAvatar } from "@/components/shared/user-avatar";
 import { popIn } from "@/lib/animations";
-
-const PIX_QR_OPTIONS = { width: 240, margin: 2 };
 
 type TimerId = number | NodeJS.Timeout;
 
@@ -585,7 +583,7 @@ export function PixQrModal({
                         aria-controls="pix-qr-region"
                         onClick={() => setShowPayQr((v) => !v)}
                       >
-                        <QrCode className="h-4 w-4" />
+                        <QrCodeIcon className="h-4 w-4" />
                         {showPayQr ? "Ocultar QR code" : "Mostrar QR code"}
                       </Button>
                     </div>
@@ -600,11 +598,10 @@ export function PixQrModal({
                     variants={popIn} initial="hidden" animate="visible"
                     className="mt-3 flex justify-center rounded-2xl border border-border bg-paper p-3 compact:p-2"
                   >
-                    <QrCanvas
+                    <QrCode
                       value={copiaECola}
                       label={`QR Pix de ${formatBRL(qrAmountCents)}`}
-                      options={PIX_QR_OPTIONS}
-                      className="compact:size-[104px]"
+                      className="w-60 compact:w-[104px]"
                     />
                   </motion.div>
                 ) : !copiaECola ? (
@@ -614,7 +611,7 @@ export function PixQrModal({
                   >
                     {payload.status === "idle" || payload.status === "loading" ? (
                       <div role="status" aria-label="Gerando código Pix" className="flex h-24 w-full items-center justify-center">
-                        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+                        <BrandMark state="working" className="size-8" />
                       </div>
                     ) : payload.status === "missing-key-recipient" ? (
                       <>
@@ -655,11 +652,10 @@ export function PixQrModal({
                             size="lg"
                             className="gap-2 rounded-lg"
                             onClick={generatePayload}
-                            disabled={retrying}
+                            pending={retrying}
+                            pendingLabel="Tentando…"
                           >
-                            <RefreshCw
-                              className={`h-4 w-4${retrying ? " animate-spin" : ""}`}
-                            />
+                            <RefreshCw className="h-4 w-4" />
                             Tentar de novo
                           </Button>
                     )}
@@ -705,19 +701,12 @@ export function PixQrModal({
                     onClick={handlePayment}
                     variant={copiaECola ? "default" : "outline"}
                     className="w-full gap-2"
-                    disabled={!isValidAmount || isSettling}
+                    disabled={!isValidAmount}
+                    pending={isSettling}
+                    pendingLabel="Registrando…"
                   >
-                    {isSettling ? (
-                      <>
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                        Registrando...
-                      </>
-                    ) : (
-                      <>
-                        <Check className="h-4 w-4" />
-                        {!copiaECola ? "Registrar pagamento" : mode === "collect" ? "Já recebi" : "Já paguei"}
-                      </>
-                    )}
+                    <Check className="h-4 w-4" />
+                    {!copiaECola ? "Registrar pagamento" : mode === "collect" ? "Já recebi" : "Já paguei"}
                   </Button>
                 </div>
               </div>

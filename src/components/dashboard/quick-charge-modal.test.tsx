@@ -1,12 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
-import { qrToCanvas } from "@/lib/qr";
+import type * as Qr from "@/lib/qr";
+import { qrShape } from "@/lib/qr";
 import { QuickChargeModal } from "./quick-charge-modal";
 import { useAppStore } from "@/stores/app-store";
 import type { VendorCharge } from "@/types/ledger";
 
-vi.mock("@/lib/qr", () => ({
-  qrToCanvas: vi.fn(() => Promise.resolve()),
+vi.mock("@/lib/qr", async (importOriginal) => ({
+  ...(await importOriginal<typeof Qr>()),
+  qrShape: vi.fn(() => Promise.resolve({ size: 21, path: "M0 0h7v1H0z" })),
 }));
 
 const toastError = vi.fn();
@@ -117,13 +119,13 @@ describe("QuickChargeModal", () => {
     fireEvent.click(screen.getByRole("button", { name: "Gerar QR" }));
     expect(await screen.findByText("Registrando cobrança…")).toBeInTheDocument();
     expect(screen.queryByRole("img", { name: /QR Pix/ })).not.toBeInTheDocument();
-    expect(qrToCanvas).not.toHaveBeenCalled();
+    expect(qrShape).not.toHaveBeenCalled();
 
     insert.reject(new Error("offline"));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Não deu para registrar a cobrança.");
     expect(screen.queryByRole("img", { name: /QR Pix/ })).not.toBeInTheDocument();
-    expect(qrToCanvas).not.toHaveBeenCalled();
+    expect(qrShape).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "Copiar código" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Compartilhar" })).toBeDisabled();
 
@@ -162,19 +164,13 @@ describe("QuickChargeModal", () => {
     expect(retryAttempt).toEqual(firstAttempt);
   });
 
-  it("paints the code onto the canvas the QR phase mounts", async () => {
+  it("draws the Pix code once the QR phase mounts", async () => {
     render(<QuickChargeModal anchor={null} open={true} onClose={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: "Adicionar R$20" }));
     fireEvent.click(screen.getByRole("button", { name: "Gerar QR" }));
 
-    // The canvas only exists once this phase renders, so a payload-keyed
-    // effect would have run too early and left an empty white box.
     await waitFor(() => {
-      expect(qrToCanvas).toHaveBeenCalledWith(
-        expect.anything(),
-        "00020126580014br.gov.bcb.pix",
-        expect.anything(),
-      );
+      expect(qrShape).toHaveBeenCalledWith("00020126580014br.gov.bcb.pix");
     });
   });
 
@@ -457,6 +453,6 @@ describe("QuickChargeModal", () => {
       expect(writeText).toHaveBeenCalledWith("00020126580014br.gov.bcb.pix");
     });
     expect(haptics.success).toHaveBeenCalledTimes(1);
-    expect(screen.getByText("Copiado!")).toBeInTheDocument();
+    expect(await screen.findByText("Copiado!")).toBeInTheDocument();
   });
 });

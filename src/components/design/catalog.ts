@@ -41,7 +41,7 @@ import { nativeUpdateScreenExamples } from "@/components/shared/native-update-sc
 import { openAppSettingsButtonExamples } from "@/components/shared/open-app-settings-button.examples";
 import { personLabelExamples } from "@/components/shared/person-label.examples";
 import { pullToRefreshIndicatorExamples } from "@/components/shared/pull-to-refresh-indicator.examples";
-import { qrCanvasExamples } from "@/components/shared/qr-canvas.examples";
+import { qrCodeExamples } from "@/components/shared/qr-code.examples";
 import { refreshButtonExamples } from "@/components/shared/refresh-button.examples";
 import { screenHeaderExamples } from "@/components/shared/screen-header.examples";
 import { scrollHintExamples } from "@/components/shared/scroll-hint.examples";
@@ -95,7 +95,7 @@ export const CATALOG: readonly ExampleSet[] = [
   openAppSettingsButtonExamples,
   personLabelExamples,
   pullToRefreshIndicatorExamples,
-  qrCanvasExamples,
+  qrCodeExamples,
   refreshButtonExamples,
   screenHeaderExamples,
   scrollHintExamples,

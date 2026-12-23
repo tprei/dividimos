@@ -26,10 +26,8 @@ import {
 } from "@/lib/contacts";
 import { copyText } from "@/lib/platform/clipboard";
 import { isShareSupported, shareLink } from "@/lib/platform/share";
-import { QrCanvas } from "@/components/shared/qr-canvas";
+import { QrCode } from "@/components/shared/qr-code";
 import { haptics } from "@/hooks/use-haptics";
-
-const PROFILE_QR_OPTIONS = { width: 200, margin: 2 };
 
 interface ConversationShareModalProps {
   open: boolean;
@@ -148,7 +146,7 @@ export function ConversationShareModal({
         <DialogTitle>Compartilhar convite</DialogTitle>
         <DialogDescription>@{handle}</DialogDescription>
         <div className="mx-auto rounded-2xl bg-paper p-3">
-          <QrCanvas value={appUrl} label={`QR code do perfil de @${handle}`} options={PROFILE_QR_OPTIONS} />
+          <QrCode value={appUrl} label={`QR code do perfil de @${handle}`} className="w-50" />
         </div>
 
         {contacts.length > 0 && (

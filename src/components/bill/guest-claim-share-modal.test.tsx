@@ -1,11 +1,13 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { runBackHandlers } from "@/lib/capacitor/back-handler";
-import { qrToCanvas } from "@/lib/qr";
+import type * as Qr from "@/lib/qr";
+import { qrShape } from "@/lib/qr";
 import { GuestClaimShareModal } from "./guest-claim-share-modal";
 
-vi.mock("@/lib/qr", () => ({
-  qrToCanvas: vi.fn(() => Promise.resolve()),
+vi.mock("@/lib/qr", async (importOriginal) => ({
+  ...(await importOriginal<typeof Qr>()),
+  qrShape: vi.fn(() => Promise.resolve({ size: 21, path: "M0 0h7v1H0z" })),
 }));
 
 vi.mock("react-hot-toast", () => ({
@@ -38,19 +40,12 @@ describe("GuestClaimShareModal", () => {
 
   it("paints the claim QR once the dialog opens", async () => {
     const { rerender } = render(<GuestClaimShareModal {...defaultProps} open={false} />);
-    expect(qrToCanvas).not.toHaveBeenCalled();
+    expect(qrShape).not.toHaveBeenCalled();
 
     rerender(<GuestClaimShareModal {...defaultProps} />);
 
-    await waitFor(() => {
-      const canvas = document.querySelector("canvas");
-      expect(canvas).not.toBeNull();
-      expect(qrToCanvas).toHaveBeenCalledWith(
-        canvas,
-        expect.stringContaining("test-token-123"),
-        expect.objectContaining({ width: 240, margin: 2 }),
-      );
-    });
+    expect(await screen.findByRole("img", { name: "QR code para entrar na conta" })).toBeInTheDocument();
+    expect(qrShape).toHaveBeenCalledWith(expect.stringContaining("test-token-123"));
   });
 
   it("displays guest name and expense amount", () => {
