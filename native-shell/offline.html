@@ -219,6 +219,11 @@
     }
     document.getElementById("retry").addEventListener("click", openApp);
     window.addEventListener("online", openApp);
+    if (window.Capacitor && window.Capacitor.nativePromise) {
+      window.Capacitor.nativePromise("SplashScreen", "hide", {});
+    } else if (window.androidBridge) {
+      window.androidBridge.postMessage(JSON.stringify({ type: "message", callbackId: "-1", pluginId: "SplashScreen", methodName: "hide", options: {} }));
+    }
   </script>
 </body>
 </html>

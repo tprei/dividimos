@@ -1,6 +1,7 @@
 "use client";
 
-import { ArrowDown, Loader2 } from "lucide-react";
+import { BrandMark } from "@/components/shared/brand-mark";
+import type { BrandMarkState } from "@/components/shared/brand-mark-motion";
 import { cn } from "@/lib/utils";
 
 /** Pill height plus the breathing room it keeps above the content. */
@@ -14,24 +15,35 @@ export interface PullToRefreshIndicatorProps {
   /** How far the content has moved down; the pill rides in that gap. */
   contentOffset: number;
   refreshing: boolean;
+  done?: boolean;
 }
 
 /**
- * Top-centre pill that follows a pull: an arrow that turns as the pull arms,
- * a label that says what releasing will do, then a spinner while it runs.
+ * Top-centre pill that follows a pull: one dot that divides into three, then
+ * into the logo once releasing will refresh, with a label that says so.
  */
 export function PullToRefreshIndicator({
   distance,
   threshold,
   contentOffset,
   refreshing,
+  done = false,
 }: PullToRefreshIndicatorProps) {
-  const visible = refreshing || distance > 0;
+  const visible = refreshing || done || distance > 0;
   const armed = distance >= threshold;
   const progress = Math.min(distance / threshold, 1);
   let label = "Puxe para atualizar";
-  if (refreshing) label = "Atualizando…";
-  else if (armed) label = "Solte para atualizar";
+  let state: BrandMarkState = progress > 0.4 ? "dots" : "seed";
+  if (done) {
+    label = "Tudo em dia";
+    state = "done";
+  } else if (refreshing) {
+    label = "Atualizando…";
+    state = "working";
+  } else if (armed) {
+    label = "Solte para atualizar";
+    state = "logo";
+  }
 
   // With content that doesn't move (reduced motion), the pill simply sits at
   // the top edge; otherwise it slides down just above the content.
@@ -50,29 +62,14 @@ export function PullToRefreshIndicator({
         aria-live="polite"
         style={{
           transform: `translateY(${top}px)`,
-          opacity: refreshing ? 1 : 0.4 + progress * 0.6,
+          opacity: refreshing || done ? 1 : 0.4 + progress * 0.6,
         }}
         className={cn(
           "flex h-9 items-center gap-2 rounded-full border border-border bg-card pr-3.5 pl-1.5 text-xs font-semibold text-foreground shadow-md",
           distance === 0 && "transition-[transform,opacity] duration-200 motion-reduce:transition-none",
         )}
       >
-        <span
-          className={cn(
-            "flex size-6 items-center justify-center rounded-full transition-colors duration-150",
-            armed || refreshing ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground",
-          )}
-        >
-          {refreshing ? (
-            <Loader2 className="size-3.5 motion-safe:animate-spin" aria-hidden="true" />
-          ) : (
-            <ArrowDown
-              className="size-3.5 transition-transform duration-200 motion-reduce:transition-none"
-              style={{ transform: `rotate(${armed ? 180 : 0}deg)` }}
-              aria-hidden="true"
-            />
-          )}
-        </span>
+        <BrandMark state={state} className="size-6" />
         {label}
       </span>
     </div>

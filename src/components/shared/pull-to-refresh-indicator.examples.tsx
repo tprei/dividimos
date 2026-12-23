@@ -7,7 +7,7 @@ export const pullToRefreshIndicatorExamples: ExampleSet = {
   group: "shared",
   source: "src/components/shared/pull-to-refresh-indicator.tsx",
   useWhen:
-    "Use it as the pull feedback on top-level lists, where it turns into a spinner while refreshing, and leave it to the shell, which keeps it off detail screens, wizards and settings.",
+    "Use it as the pull feedback on top-level lists, where it turns into the working mark while refreshing, and leave it to the shell, which keeps it off detail screens, wizards and settings.",
   examples: [
     {
       id: "pulling",
@@ -33,6 +33,15 @@ export const pullToRefreshIndicatorExamples: ExampleSet = {
       render: () => (
         <div className="relative h-24 rounded-lg border bg-muted">
           <PullToRefreshIndicator distance={0} threshold={80} contentOffset={52} refreshing />
+        </div>
+      ),
+    },
+    {
+      id: "done",
+      title: "Right after it worked",
+      render: () => (
+        <div className="relative h-24 rounded-lg border bg-muted">
+          <PullToRefreshIndicator distance={0} threshold={80} contentOffset={52} refreshing={false} done />
         </div>
       ),
     },

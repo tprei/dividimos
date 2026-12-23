@@ -66,6 +66,8 @@ import {
   ScreenRefreshContext,
 } from "@/components/shared/screen-header-actions";
 import { PullToRefreshIndicator } from "@/components/shared/pull-to-refresh-indicator";
+import { SavedDataBanner } from "@/components/saved-data-banner";
+import { ScreenSlide } from "@/components/screen-slide";
 import { useAppStore } from "@/stores/app-store";
 
 const WIZARD_PREFIX = "/app/bill/new";
@@ -162,6 +164,7 @@ const PULL_TO_REFRESH_PATHS: Record<string, true> = {
 };
 
 const SESSION_CAPTURE_DEADLINE_MS = 15_000;
+const PULL_DONE_MS = 1_000;
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
@@ -532,15 +535,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [refreshing, setRefreshing] = useState(false);
   const refreshInFlight = useRef(false);
   // One refresh at a time, whether the header button or the pull asked for it.
-  const refresh = useCallback(async () => {
-    if (refreshInFlight.current) return;
+  const refresh = useCallback(async (): Promise<boolean> => {
+    if (refreshInFlight.current) return false;
     refreshInFlight.current = true;
     setRefreshing(true);
     try {
       // Success feedback would otherwise fire on a failed refresh and tell the
       // user their data is current when it is not.
-      if (await handleRefresh()) haptics.success();
+      const refreshed = await handleRefresh();
+      if (refreshed) haptics.success();
       else haptics.error();
+      return refreshed;
     } finally {
       refreshInFlight.current = false;
       setRefreshing(false);
@@ -559,11 +564,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   // The hook reports the release synchronously; the refresh itself stays
   // async here so the pill keeps riding the offset until the data settles.
-  const [firing, setFiring] = useState(false);
+  const [pull, setPull] = useState<"idle" | "refreshing" | "done">("idle");
   const onPull = useCallback(() => {
-    setFiring(true);
-    void refresh().finally(() => setFiring(false));
+    setPull("refreshing");
+    refresh().then(
+      (refreshed) => setPull(refreshed ? "done" : "idle"),
+      () => setPull("idle"),
+    );
   }, [refresh]);
+  useEffect(() => {
+    if (pull !== "done") return;
+    const timer = window.setTimeout(() => setPull("idle"), PULL_DONE_MS);
+    return () => window.clearTimeout(timer);
+  }, [pull]);
 
   const { distance: pullDistance, handlers: pullHandlers } = usePullGesture({
     enabled: refreshEligible,
@@ -574,7 +587,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // The content opens a gap the indicator rides in; at the threshold, and
   // while the pull's refresh runs, the gap fits the whole pill.
   let contentOffset = 0;
-  if (!reducedMotion) contentOffset = firing ? 52 : pullDistance * 0.55;
+  if (!reducedMotion) contentOffset = pull === "idle" ? pullDistance * 0.55 : 52;
 
   const retryKeyDetection = useCallback(() => {
     const userId = useAppStore.getState().me?.id ?? null;
@@ -637,31 +650,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             distance={pullDistance}
             threshold={PULL_THRESHOLD}
             contentOffset={contentOffset}
-            refreshing={firing}
+            refreshing={pull === "refreshing"}
+            done={pull === "done"}
           />
 
           <main
-            className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-y-contain"
+            className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto overscroll-y-contain"
             {...pullHandlers}
           >
-          {bootstrapStatus === "error" && (
-            <div
-              role="alert"
-              className="flex items-center justify-center gap-2 border-b border-border/50 bg-muted/30 px-4 py-1.5 text-center"
-            >
-              <span className="text-xs text-muted-foreground">
-                Mostrando dados salvos.
-              </span>
-              <button
-                type="button"
-                onClick={retryBootstrap}
-                disabled={retrying}
-                className="-my-2 px-2 py-2 text-xs font-medium text-primary-text transition-colors hover:text-primary-text/80 disabled:opacity-50"
-              >
-                {retrying ? "Atualizando..." : "Tentar novamente"}
-              </button>
-            </div>
-          )}
+            <SavedDataBanner status={bootstrapStatus} onRetry={retryBootstrap} />
             <ScreenHeaderActionsContext.Provider
               value={
                   !pathname.startsWith("/app/bill/new")
@@ -674,9 +671,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   animate={{ y: contentOffset }}
                   transition={pullDistance > 0 ? { duration: 0 } : springs.snappy}
                   hidden={PendingSkeleton !== null}
-                  className={cn("mx-auto h-full w-full max-w-lg md:max-w-2xl md:[&>*]:max-w-none", !navHidden && "pb-4 compact:pb-0 has-[[data-slot=chat-composer]]:pb-0")}
+                  className={cn("mx-auto min-h-0 w-full max-w-lg flex-1 md:max-w-2xl", !navHidden && "pb-4 compact:pb-0 has-[[data-slot=chat-composer]]:pb-0")}
                 >
-                  {children}
+                  <ScreenSlide pathname={pathname} className="h-full md:[&>*]:max-w-none">
+                    {children}
+                  </ScreenSlide>
                 </motion.div>
                 {PendingSkeleton && (
                   <div className={cn("mx-auto h-full w-full max-w-lg md:max-w-2xl md:[&>*]:max-w-none", !navHidden && "pb-4 compact:pb-0")}>

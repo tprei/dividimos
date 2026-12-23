@@ -130,6 +130,37 @@ describe("NewConversationButton", () => {
     );
   });
 
+  it("shows a Buscando… placeholder while the handle lookup is in flight", async () => {
+    const lookup = Promise.withResolvers<null>();
+    mutationsGroup.lookupUserByHandle.mockReturnValueOnce(lookup.promise);
+    const user = userEvent.setup();
+    render(<NewConversationButton />);
+    fireEvent.click(screen.getByLabelText("Nova conversa"));
+
+    await user.type(screen.getByPlaceholderText("buscar por handle"), "daniel");
+    await waitFor(
+      () => {
+        expect(mutationsGroup.lookupUserByHandle).toHaveBeenCalledWith("daniel");
+      },
+      { timeout: 1500 },
+    );
+    expect(screen.getByRole("status", { name: "Buscando…" })).toBeInTheDocument();
+
+    lookup.resolve(null);
+    expect(await screen.findByText("Nenhum usuário encontrado com @daniel")).toBeInTheDocument();
+    expect(screen.queryByRole("status", { name: "Buscando…" })).not.toBeInTheDocument();
+  });
+
+  it("shows no search placeholder for a one-character handle", async () => {
+    const user = userEvent.setup();
+    render(<NewConversationButton />);
+    fireEvent.click(screen.getByLabelText("Nova conversa"));
+
+    await user.type(screen.getByPlaceholderText("buscar por handle"), "@a");
+
+    expect(screen.queryByRole("status", { name: "Buscando…" })).not.toBeInTheDocument();
+  });
+
   it("recognizes an existing DM through the projection when the counterpart membership is gone", async () => {
     const user = userEvent.setup();
     useAppStore.setState({
