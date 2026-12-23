@@ -324,6 +324,8 @@ test.describe("Assignment room on a phone", () => {
       await expect(page.getByText("Conta registrada").first()).toBeVisible({
         timeout: 20_000,
       });
+      const recorded = page.getByRole("region", { name: "Conta registrada" });
+      await expect(recorded.locator("img[src^='data:image/webp']").first()).toBeVisible();
 
       const roomRow = await adminClient
         .from("assignment_rooms")

@@ -414,7 +414,7 @@ function AuthenticatedProfilePage({
             <div className="flex items-center gap-3">
               <Sparkles className="h-5 w-5 text-muted-foreground" />
               <Label htmlFor="celebrations" className="cursor-pointer font-medium">
-                Animações de comemoração
+                Animações
               </Label>
             </div>
             <Switch

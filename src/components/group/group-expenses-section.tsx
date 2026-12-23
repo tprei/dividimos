@@ -1,6 +1,6 @@
 "use client";
 
-import { Loader2, Mic, Plus, Receipt } from "lucide-react";
+import { Loader2, Mic, Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useMemo, useState } from "react";
 import type { ExpenseSummary, GroupMember } from "@/types/ledger";
@@ -266,7 +266,7 @@ export function GroupExpensesSection({ groupId, members }: GroupExpensesSectionP
 
         {expenses.length === 0 ? (
           <EmptyState
-            icon={Receipt}
+            miniature="pizza"
             title="Nenhuma conta ainda"
             description="Os gastos compartilhados ficam aqui."
           />

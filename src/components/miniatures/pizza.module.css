@@ -1,0 +1,335 @@
+.piece {
+  position: absolute;
+  inset: 0;
+  display: block;
+}
+
+.piece img {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.ground,
+.pizza,
+.queijo,
+.fatia,
+.olhos {
+  position: absolute;
+  display: block;
+}
+
+.ground {
+  background:
+    radial-gradient(
+      closest-side,
+      var(--ground-shadow),
+      transparent);
+}
+
+.star1,
+.star2,
+.dot1 {
+  position: absolute;
+  display: block;
+  box-sizing: border-box;
+  opacity: 0;
+}
+
+.star1,
+.star2 {
+  clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%);
+}
+
+.dot1 {
+  border-radius: 50%;
+}
+
+.star1 {
+  left: 26%;
+  top: 62%;
+  width: 1.1em;
+  height: 1.1em;
+  margin: calc(1.1em/-2) 0 0 calc(1.1em/-2);
+  background: var(--primary);
+  --at: 860ms;
+  --x: -2em;
+  --y: -1.6em;
+  --r: -80deg;
+  --g: 0.5em;
+}
+
+.star2 {
+  left: 74%;
+  top: 62%;
+  width: 1.1em;
+  height: 1.1em;
+  margin: calc(1.1em/-2) 0 0 calc(1.1em/-2);
+  background: var(--success);
+  --at: 880ms;
+  --x: 2em;
+  --y: -1.6em;
+  --r: 80deg;
+  --g: 0.5em;
+}
+
+.dot1 {
+  left: 50%;
+  top: 50%;
+  width: 0.36em;
+  height: 0.36em;
+  margin: calc(0.36em/-2) 0 0 calc(0.36em/-2);
+  background: var(--food-gold);
+  --at: 860ms;
+  --x: 0.3em;
+  --y: -2.4em;
+  --r: 0deg;
+  --g: 0.6em;
+}
+
+.pizza {
+  left: 11.94%;
+  top: 12.5%;
+  width: 76.11%;
+  transform-origin: 50% 86.15%;
+}
+
+.queijo {
+  left: 37.71%;
+  top: 40.28%;
+  width: 25.9%;
+  transform-origin: 47.45% 8%;
+  opacity: 0;
+}
+
+.fatia {
+  left: 26.39%;
+  top: 54.24%;
+  width: 47.22%;
+  transform-origin: 50% 41.2%;
+}
+
+.olhos {
+  left: 24.85%;
+  top: 30.33%;
+  width: 50.29%;
+  transform-origin: 50% 50.27%;
+}
+
+.ground {
+  left: 5%;
+  width: 90%;
+  bottom: 4%;
+  height: 14%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-celebrate=off]) .piece {
+    animation: arrive 240ms ease-out;
+  }
+
+  :root:not([data-celebrate=off]) .pizza {
+    animation: pizza 1.7s ease-in-out 1;
+    animation-play-state: var(--play);
+  }
+
+  :root:not([data-celebrate=off]) .queijo {
+    animation: queijo 1.7s ease-out 1;
+    animation-play-state: var(--play);
+  }
+
+  :root:not([data-celebrate=off]) .fatia {
+    animation: fatia 1.7s ease-in-out 1;
+    animation-play-state: var(--play);
+  }
+
+  :root:not([data-celebrate=off]) .olhos {
+    animation: olhos 1.7s ease-in-out 1;
+    animation-play-state: var(--play);
+  }
+
+  :root:not([data-celebrate=off]) .star1,
+  :root:not([data-celebrate=off]) .star2 {
+    animation: burst .68s cubic-bezier(.16, .84, .3, 1) 1 both;
+    animation-delay: var(--at);
+    animation-play-state: var(--play);
+  }
+
+  :root:not([data-celebrate=off]) .dot1 {
+    animation: burst .68s cubic-bezier(.16, .84, .3, 1) 1 both;
+    animation-delay: var(--at);
+    animation-play-state: var(--play);
+  }
+}
+
+@keyframes pizza {
+  0% {
+    transform: none;
+  }
+
+  16% {
+    transform: translateY(.06em) scaleY(.985);
+  }
+
+  30% {
+    transform: translateY(.12em);
+  }
+
+  44% {
+    transform: translateY(.1em);
+  }
+
+  52% {
+    transform: translateY(-.14em);
+  }
+
+  64% {
+    transform: translateY(.05em);
+  }
+
+  78% {
+    transform: none;
+  }
+
+  to {
+    transform: none;
+  }
+}
+
+@keyframes queijo {
+  0% {
+    transform: scaleY(.2);
+    opacity: 0;
+  }
+
+  22% {
+    transform: scaleY(.2);
+    opacity: 0;
+  }
+
+  24% {
+    transform: scaleY(.3);
+    opacity: 1;
+  }
+
+  44% {
+    transform: scale(.9, 1.05);
+    opacity: 1;
+  }
+
+  50% {
+    transform: scale(.6, 1.2);
+    opacity: 1;
+  }
+
+  52% {
+    transform: scale(.5);
+    opacity: 0;
+  }
+
+  to {
+    transform: none;
+    opacity: 0;
+  }
+}
+
+@keyframes fatia {
+  0% {
+    transform: translateY(-1.242em);
+  }
+
+  16% {
+    transform: translateY(-1.302em) scale(.985);
+  }
+
+  22% {
+    transform: translateY(-1.242em);
+  }
+
+  46% {
+    transform: translateY(-.1em);
+  }
+
+  54% {
+    transform: translateY(.42em) rotate(2.5deg);
+  }
+
+  66% {
+    transform: translateY(-.14em) rotate(-1.5deg);
+  }
+
+  78% {
+    transform: translateY(.04em);
+  }
+
+  to {
+    transform: none;
+  }
+}
+
+@keyframes olhos {
+  0% {
+    transform: scaleY(.24);
+  }
+
+  48% {
+    transform: scaleY(.24);
+  }
+
+  55% {
+    transform: scale(1.12);
+  }
+
+  64% {
+    transform: none;
+  }
+
+  86% {
+    transform: none;
+  }
+
+  90% {
+    transform: scaleY(.24);
+  }
+
+  95% {
+    transform: none;
+  }
+
+  to {
+    transform: none;
+  }
+}
+
+@keyframes burst {
+  0% {
+    transform: translate(0) rotate(0) scale(.2);
+    opacity: 0;
+  }
+
+  14% {
+    opacity: 1;
+  }
+
+  55% {
+    transform: translate(var(--x), var(--y)) rotate(var(--r)) scale(1);
+    opacity: 1;
+    animation-timing-function: ease-in;
+  }
+
+  to {
+    transform: translate(var(--x), calc(var(--y) + var(--g))) rotate(calc(var(--r)*1.5)) scale(.3);
+    opacity: 0;
+  }
+}
+
+@keyframes arrive {
+  0% {
+    opacity: 0;
+  }
+
+  100% {
+    opacity: 1;
+  }
+}

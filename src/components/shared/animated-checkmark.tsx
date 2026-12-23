@@ -1,6 +1,7 @@
 "use client";
 
-import { motion } from "framer-motion";
+import { motion, useReducedMotion } from "framer-motion";
+import { useMounted } from "@/hooks/use-client-only";
 
 interface AnimatedCheckmarkProps {
   size?: number;
@@ -8,6 +9,37 @@ interface AnimatedCheckmarkProps {
 }
 
 export function AnimatedCheckmark({ size = 56, className = "text-success-text" }: AnimatedCheckmarkProps) {
+  const reducedMotion = useReducedMotion();
+  const mounted = useMounted();
+
+  if (mounted && reducedMotion === true) {
+    return (
+      <svg
+        viewBox="0 0 52 52"
+        width={size}
+        height={size}
+        className={className}
+      >
+        <circle
+          cx="26"
+          cy="26"
+          r="24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.5"
+        />
+        <path
+          d="M16 27l6 6 14-14"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+    );
+  }
+
   return (
     <motion.svg
       viewBox="0 0 52 52"

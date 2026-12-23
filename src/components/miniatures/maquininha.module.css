@@ -1,0 +1,339 @@
+.piece {
+  position: absolute;
+  inset: 0;
+  display: block;
+}
+
+.piece img {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.ground,
+.papel,
+.corpo,
+.olhos {
+  position: absolute;
+  display: block;
+}
+
+.ground {
+  background:
+    radial-gradient(
+      closest-side,
+      var(--ground-shadow),
+      transparent);
+}
+
+.papel {
+  left: 37.5%;
+  top: 6.25%;
+  width: 28.26%;
+  transform-origin: 48.76% 42.01%;
+}
+
+.corpo {
+  left: 25.83%;
+  top: 20.49%;
+  width: 48.54%;
+  transform-origin: 45.76% 96.43%;
+}
+
+.olhos {
+  left: 18.74%;
+  top: 30.56%;
+  width: 44.06%;
+  transform-origin: 54.34% 46.81%;
+}
+
+.ground {
+  left: 17%;
+  width: 66%;
+  bottom: 2%;
+  height: 8%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-celebrate=off]) .piece {
+    animation: arrive 240ms ease-out;
+  }
+
+  :root:not([data-celebrate=off]) .papel {
+    animation: papel 3.4s ease-out infinite;
+    animation-play-state: var(--play);
+  }
+
+  :root:not([data-celebrate=off]) .corpo {
+    animation: corpo 3.4s ease-in-out infinite;
+    animation-play-state: var(--play);
+  }
+
+  :root:not([data-celebrate=off]) .olhos {
+    animation: olhos 3.4s ease-in-out infinite;
+    animation-play-state: var(--play);
+  }
+}
+
+@keyframes papel {
+  0% {
+    transform: none;
+    opacity: 1;
+  }
+
+  7% {
+    transform: translateY(.16em);
+    opacity: 1;
+  }
+
+  12% {
+    transform: translateY(-1em) rotate(7deg);
+    opacity: 1;
+  }
+
+  19% {
+    transform: translateY(-2.4em) rotate(16deg);
+    opacity: 0;
+  }
+
+  20% {
+    transform: translateY(2.15em);
+    opacity: 0;
+  }
+
+  21% {
+    transform: translateY(2.15em);
+    opacity: 1;
+  }
+
+  26% {
+    transform: translateY(2.15em);
+    opacity: 1;
+  }
+
+  30% {
+    transform: translateY(2.11em);
+    opacity: 1;
+  }
+
+  32% {
+    transform: translateY(2.15em);
+    opacity: 1;
+  }
+
+  36% {
+    transform: translateY(2.15em);
+    opacity: 1;
+  }
+
+  40% {
+    transform: translateY(1.551em);
+    opacity: 1;
+  }
+
+  42% {
+    transform: translateY(1.591em);
+    opacity: 1;
+  }
+
+  48% {
+    transform: translateY(1.591em);
+    opacity: 1;
+  }
+
+  52% {
+    transform: translateY(1.035em);
+    opacity: 1;
+  }
+
+  54% {
+    transform: translateY(1.075em);
+    opacity: 1;
+  }
+
+  60% {
+    transform: translateY(1.075em);
+    opacity: 1;
+  }
+
+  64% {
+    transform: translateY(.497em);
+    opacity: 1;
+  }
+
+  66% {
+    transform: translateY(.537em);
+    opacity: 1;
+  }
+
+  72% {
+    transform: translateY(.537em);
+    opacity: 1;
+  }
+
+  76% {
+    transform: translateY(-.08em);
+    opacity: 1;
+  }
+
+  78% {
+    transform: none;
+    opacity: 1;
+  }
+
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+@keyframes corpo {
+  0% {
+    transform: none;
+  }
+
+  7% {
+    transform: scaleY(.992);
+  }
+
+  12% {
+    transform: scaleY(1.008);
+  }
+
+  16% {
+    transform: none;
+  }
+
+  36% {
+    transform: none;
+  }
+
+  38% {
+    transform: translate(.05em) scaleY(.994);
+  }
+
+  40% {
+    transform: translate(-.05em);
+  }
+
+  42% {
+    transform: none;
+  }
+
+  48% {
+    transform: none;
+  }
+
+  50% {
+    transform: translate(.05em) scaleY(.994);
+  }
+
+  52% {
+    transform: translate(-.05em);
+  }
+
+  54% {
+    transform: none;
+  }
+
+  60% {
+    transform: none;
+  }
+
+  62% {
+    transform: translate(.05em) scaleY(.994);
+  }
+
+  64% {
+    transform: translate(-.05em);
+  }
+
+  66% {
+    transform: none;
+  }
+
+  72% {
+    transform: none;
+  }
+
+  74% {
+    transform: translate(.05em) scaleY(.994);
+  }
+
+  76% {
+    transform: translate(-.05em);
+  }
+
+  78% {
+    transform: none;
+  }
+
+  to {
+    transform: none;
+  }
+}
+
+@keyframes olhos {
+  0% {
+    transform: none;
+  }
+
+  5% {
+    transform: none;
+  }
+
+  9% {
+    transform: translateY(-.26em);
+  }
+
+  20% {
+    transform: translateY(-.26em);
+  }
+
+  25% {
+    transform: none;
+  }
+
+  42% {
+    transform: none;
+  }
+
+  44.5% {
+    transform: scaleY(.24);
+  }
+
+  47% {
+    transform: none;
+  }
+
+  60% {
+    transform: none;
+  }
+
+  66% {
+    transform: translateY(-.22em);
+  }
+
+  84% {
+    transform: translateY(-.22em);
+  }
+
+  90% {
+    transform: none;
+  }
+
+  to {
+    transform: none;
+  }
+}
+
+@keyframes arrive {
+  0% {
+    opacity: 0;
+  }
+
+  100% {
+    opacity: 1;
+  }
+}

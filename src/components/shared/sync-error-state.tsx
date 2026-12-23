@@ -1,6 +1,7 @@
 "use client";
 
 import { RefreshCw, WifiOff } from "lucide-react";
+import { Miniature, type MiniatureKind } from "@/components/shared/miniature";
 import { Button } from "@/components/ui/button";
 
 interface SyncErrorStateProps {
@@ -10,6 +11,7 @@ interface SyncErrorStateProps {
   title?: string;
   /** True while the retry read is in flight. */
   retrying?: boolean;
+  miniature?: MiniatureKind;
 }
 
 /**
@@ -22,10 +24,15 @@ export function SyncErrorState({
   onRetry,
   title = "Não foi possível carregar",
   retrying,
+  miniature,
 }: SyncErrorStateProps) {
   return (
     <div className="flex flex-col items-center gap-4 px-8 py-16 text-center">
-      <WifiOff className="h-8 w-8 text-muted-foreground opacity-50" strokeWidth={1.5} />
+      {miniature ? (
+        <Miniature kind={miniature} className="[--size:10rem] compact:[--size:6rem]" />
+      ) : (
+        <WifiOff className="h-8 w-8 text-muted-foreground opacity-50" strokeWidth={1.5} />
+      )}
       <div className="space-y-1">
         <p className="font-medium">{title}</p>
         <p role="alert" className="text-sm text-muted-foreground">

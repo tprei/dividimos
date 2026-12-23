@@ -32,5 +32,17 @@ export const moneyExamples: ExampleSet = {
         </div>
       ),
     },
+    {
+      id: "sign",
+      title: "Sign",
+      render: () => (
+        <div className="flex flex-wrap items-center gap-3">
+          <Money cents={-12345} />
+          <Money cents={12345} />
+          <Money cents={12345} signed />
+          <Money cents={-12345} signed />
+        </div>
+      ),
+    },
   ],
 };

@@ -1,6 +1,6 @@
 "use client";
 
-import { Clock, Loader2, Undo2 } from "lucide-react";
+import { Loader2, Undo2 } from "lucide-react";
 import { motion, useReducedMotion } from "framer-motion";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -317,7 +317,7 @@ export function ActivityContent() {
     return (
       <div className="mx-auto max-w-lg px-4 py-6 md:max-w-2xl">
         <EmptyState
-          icon={Clock}
+          miniature="tucano"
           title="Nenhuma atividade ainda"
           description="As atividades dos seus grupos aparecerão aqui."
         />

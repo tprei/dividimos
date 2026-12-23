@@ -21,6 +21,7 @@ vi.mock("next/dynamic", () => ({
   },
 }));
 
+vi.mock("@/components/shared/miniature", () => ({ Miniature: () => null }));
 vi.mock("@/hooks/use-haptics", () => ({
   haptics: { success: vi.fn(), error: vi.fn() },
 }));

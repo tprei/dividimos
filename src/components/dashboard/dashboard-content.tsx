@@ -302,9 +302,9 @@ export function DashboardContent() {
         <AmountHeroCard
           data-tour="balance-card"
           label={balanceLabel}
-          cents={moneyRead === "ready" ? net : null}
+          cents={moneyRead === "ready" ? Math.abs(net) : null}
           loading={moneyRead === "loading"}
-          tone="auto"
+          tone={net < 0 ? "negative" : "auto"}
           details={homeMode === "first-use" ? [] : [
             { label: "A pagar", value: <Money cents={owesTotal} size="sm" tone={owesTotal > 0 ? "negative" : "neutral"} /> },
             { label: "A receber", value: <Money cents={owedTotal} size="sm" tone={owedTotal > 0 ? "positive" : "neutral"} /> },

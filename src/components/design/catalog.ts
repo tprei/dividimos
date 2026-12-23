@@ -32,6 +32,7 @@ import { heroChromeButtonExamples } from "@/components/shared/hero-chrome-button
 import { identityWatermarkExamples } from "@/components/shared/identity-watermark.examples";
 import { itemIconExamples } from "@/components/shared/item-icon.examples";
 import { logoExamples } from "@/components/shared/logo.examples";
+import { miniatureExamples } from "@/components/shared/miniature.examples";
 import { moneyExamples } from "@/components/shared/money.examples";
 import { myPartExamples } from "@/components/shared/my-part.examples";
 import { computedAmountExamples } from "@/components/shared/computed-amount.examples";
@@ -88,6 +89,7 @@ export const CATALOG: readonly ExampleSet[] = [
   identityWatermarkExamples,
   itemIconExamples,
   logoExamples,
+  miniatureExamples,
   moneyExamples,
   moneyReadStateExamples,
   myPartExamples,

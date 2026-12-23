@@ -337,7 +337,9 @@ describe("GroupsListContent", () => {
 
     render(<GroupsListContent />);
 
-    expect(screen.getByLabelText(/a pagar R\$\s*25,00/)).toBeInTheDocument();
+    const payable = screen.getByLabelText(/a pagar R\$\s*25,00/);
+    expect(payable).toHaveClass("text-destructive-text");
+    expect(payable).not.toHaveTextContent("−");
   });
 
   it("excludes DMs and groups where the viewer is not accepted", () => {

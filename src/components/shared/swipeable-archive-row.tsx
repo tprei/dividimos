@@ -12,6 +12,7 @@ import { Archive, ArchiveRestore, ChevronLeft } from "lucide-react";
 import { useId, useRef, useState, type ReactNode } from "react";
 import toast from "react-hot-toast";
 import { Button } from "@/components/ui/button";
+import { useMounted } from "@/hooks/use-client-only";
 import { haptics } from "@/hooks/use-haptics";
 import { springs } from "@/lib/animations";
 import { cn } from "@/lib/utils";
@@ -35,7 +36,9 @@ export function SwipeableArchiveRow({
   const controls = useAnimationControls();
   const x = useMotionValue(0);
   const actionWidth = useTransform(x, (value) => Math.max(0, -value));
-  const reducedMotion = useReducedMotion();
+  const prefersReducedMotion = useReducedMotion();
+  const mounted = useMounted();
+  const reducedMotion = mounted && prefersReducedMotion === true;
   const [open, setOpen] = useState(false);
   const suppressClick = useRef(false);
   const activationHandled = useRef(false);

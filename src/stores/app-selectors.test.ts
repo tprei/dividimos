@@ -12,6 +12,7 @@ import type {
 } from "@/types/ledger";
 import { makeExpenseDetail } from "@/test/fixtures";
 import { useAppStore } from "./app-store";
+import { conversationState } from "./app-store-merge";
 import {
   formatOccurredOn,
   groupNameOf,
@@ -24,6 +25,7 @@ import {
   selectExpenseList,
   selectGroupDisplayedArchived,
   selectGuestReceiptCents,
+  selectHistoryLoading,
   selectHomeRecentBills,
   selectKnownUser,
   selectLedgerRead,
@@ -176,6 +178,25 @@ describe("selectMoneyRead", () => {
   it("reads a cached paint as loading", () => {
     useAppStore.setState({ ledgerRead: { g1: { kind: "stale", lastSeq: 1 } } });
     expect(selectMoneyRead(useAppStore.getState(), "g1")).toBe("loading");
+  });
+});
+
+describe("selectHistoryLoading", () => {
+  it("is loading until an empty chat finishes its first read, and not while it refreshes later", () => {
+    const loadingWith = (status: "idle" | "loading" | "ready" | "error", messagesComplete: boolean) => {
+      useAppStore.setState({
+        conversations: {
+          g1: conversationState({ messagesComplete, reconcile: { status, readableThroughMessageId: null } }),
+        },
+      });
+      return selectHistoryLoading(useAppStore.getState(), "g1");
+    };
+
+    expect(loadingWith("idle", false)).toBe(true);
+    expect(loadingWith("loading", false)).toBe(true);
+    expect(loadingWith("ready", true)).toBe(false);
+    expect(loadingWith("loading", true)).toBe(false);
+    expect(loadingWith("error", false)).toBe(false);
   });
 });
 

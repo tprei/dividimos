@@ -24,6 +24,7 @@ import { useAppStore } from "@/stores/app-store";
 import { useKeyStore } from "@/stores/key-store";
 
 const LOADING = { kind: "loading", done: 0, total: 0 } satisfies UnlockScreenState;
+const UNLOCKING = { ...LOADING, unlocking: true } satisfies UnlockScreenState;
 type Request = {
   id: string | null; timer?: ReturnType<typeof setTimeout>; busy: boolean; dirty: boolean;
 };
@@ -223,7 +224,7 @@ export function UnlockPageClient({ userId, next }: { userId: string; next: strin
       hasPasskeyBackup={hasPasskeyBackup}
       passkeySupported={passkeySupported}
       hasOtherDevice={hasOtherDevice}
-      state={status === "unlocking" ? LOADING : state}
+      state={status === "unlocking" ? UNLOCKING : state}
       onUsePasskey={() => actions.current?.passkey()}
       onApproveFromOtherDevice={() => actions.current?.start()}
       onStartWithoutBackup={() => state.kind === "error" && state.retry ? actions.current?.retry() : actions.current?.friends()}
