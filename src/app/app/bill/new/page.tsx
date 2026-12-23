@@ -13,9 +13,8 @@ import { ParticipantsDialog } from "@/components/bill/itemized/participants-dial
 import { SingleBillForm } from "@/components/bill/single-bill-form";
 import type { ResolvedParticipant } from "@/components/bill/voice-bill-review";
 import type { ItemDivisionParticipant } from "@/components/bill/item-division-editor";
-import { ScanSkeletonLoader } from "@/components/bill/scan-skeleton-loader";
 import { ReplaceDraftDialog } from "@/components/bill/wizard/replace-draft-dialog";
-import { NewBillSkeleton } from "@/components/bill/wizard/new-bill-skeleton";
+import { EditBillSkeleton, NewBillSkeleton, NewBillStepSkeleton } from "@/components/bill/wizard/new-bill-skeleton";
 import type { ReceiptOcrResult } from "@/lib/receipt-ocr";
 import type { VoiceExpenseResult } from "@/lib/voice-expense-parser";
 import { isContactPickerSupported, pickContacts } from "@/lib/contacts";
@@ -60,7 +59,10 @@ import { useAssignmentRoomEntry } from "./use-assignment-room-entry";
 
 const TypeStep = dynamic(
   () => import("@/components/bill/wizard/type-step").then((m) => ({ default: m.TypeStep })),
-  { ssr: false },
+  {
+    ssr: false,
+    loading: NewBillStepSkeleton,
+  },
 );
 
 const PENDING_CREATE_MESSAGE = "Salve a conta pendente antes de criar outra.";
@@ -208,10 +210,12 @@ function NewBillPageContent() {
     setConflict(NO_CONFLICT);
   }
 
+  const [editAttempt, setEditAttempt] = useState(0);
   useWizardInit({
     modes,
     me,
     step,
+    editAttempt,
     onSetPendingGroupId: setPendingGroupId,
     onSetBillType: setBillType,
     onSetStep: setStep,
@@ -731,29 +735,22 @@ function NewBillPageContent() {
     />
   );
 
-  if (!mounted || !me) {
-    return (
-      <div className="mx-auto max-w-lg px-4 py-6" aria-busy="true">
-        <ScanSkeletonLoader />
-      </div>
-    );
-  }
+  if (!mounted || !me) return modes.editExpenseId ? <EditBillSkeleton /> : <NewBillSkeleton />;
 
   // Editing an expense we could not read would silently present an empty
   // wizard as though the user were creating a new bill.
   if (modes.editExpenseId && editDetail === null && editRead.status === "error") {
-    const editExpenseId = modes.editExpenseId;
     return (
       <div className="mx-auto max-w-lg px-4 py-6">
         <SyncErrorState
           message={ledgerErrorMessage(new LedgerError(editRead.code))}
-          onRetry={() => {
-            void refreshExpense(editExpenseId).catch(() => {});
-          }}
+          onRetry={() => setEditAttempt((attempt) => attempt + 1)}
         />
       </div>
     );
   }
+
+  if (modes.editExpenseId && !isEditing && editRead.status === "loading") return <EditBillSkeleton />;
 
   if (!isTypeStep && billType === "itemized") {
     return (

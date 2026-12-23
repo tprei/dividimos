@@ -2,27 +2,26 @@
 
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
+import { onNavigationStart } from "@/lib/navigation-start";
 
-/** How long a tab navigation may stay pending before its skeleton replaces the old screen. */
+/** How long a navigation may stay pending before its skeleton replaces the old screen. */
 export const PENDING_SKELETON_DELAY_MS = 120;
 
-interface PendingTab {
+interface PendingScreen {
   href: string;
   from: string;
 }
 
 export interface PendingNavigation {
-  /** Destination of an in-flight tab navigation, or null. */
+  /** Destination pathname of an in-flight navigation, or null. */
   href: string | null;
   /** True once that navigation has been pending for PENDING_SKELETON_DELAY_MS. */
   showSkeleton: boolean;
-  /** Call from Link's onNavigate with the tab's href. */
-  begin: (href: string) => void;
 }
 
 export function usePendingNavigation(): PendingNavigation {
   const pathname = usePathname();
-  const [pending, setPending] = useState<PendingTab | null>(null);
+  const [pending, setPending] = useState<PendingScreen | null>(null);
   const [revealed, setRevealed] = useState(false);
 
   if (pending !== null && pending.from !== pathname) {
@@ -37,10 +36,15 @@ export function usePendingNavigation(): PendingNavigation {
       setPending(null);
       setRevealed(false);
     };
+    const restore = (event: PageTransitionEvent) => {
+      if (event.persisted) abandon();
+    };
     window.addEventListener("popstate", abandon);
+    window.addEventListener("pageshow", restore);
     const timer = setTimeout(() => setRevealed(true), PENDING_SKELETON_DELAY_MS);
     return () => {
       window.removeEventListener("popstate", abandon);
+      window.removeEventListener("pageshow", restore);
       clearTimeout(timer);
     };
   }, [isPending]);
@@ -57,5 +61,7 @@ export function usePendingNavigation(): PendingNavigation {
     [pathname],
   );
 
-  return { href: pending?.href ?? null, showSkeleton: isPending && revealed, begin };
+  useEffect(() => onNavigationStart(begin), [begin]);
+
+  return { href: pending?.href ?? null, showSkeleton: isPending && revealed };
 }

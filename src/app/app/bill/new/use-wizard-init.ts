@@ -91,6 +91,7 @@ export interface WizardInitInput {
   modes: WizardModes;
   me: Me | null;
   step: string;
+  editAttempt: number;
   onSetPendingGroupId: (groupId: string | null) => void;
   onSetBillType: (type: ExpenseType) => void;
   onSetStep: (step: Step) => void;
@@ -115,6 +116,7 @@ export function useWizardInit({
   modes,
   me,
   step,
+  editAttempt,
   onSetPendingGroupId,
   onSetBillType,
   onSetStep,
@@ -261,7 +263,7 @@ export function useWizardInit({
         toast.error(ledgerErrorMessage(e));
       });
     return () => { active = false; };
-  }, [modes.editExpenseId, me, onSetIsEditing, onSetBillType, onSetStep, onSetEditBase]);
+  }, [modes.editExpenseId, me, editAttempt, onSetIsEditing, onSetBillType, onSetStep, onSetEditBase]);
 
   useEffect(() => {
     const groupIdParam = modes.entryGroupId;

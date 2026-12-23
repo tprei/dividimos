@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { ExpenseDeletedStatus } from "./expense-deleted-status";
+import { ExpenseDetailSkeleton } from "./expense-detail-skeleton";
 import { ExpenseHistory } from "./expense-history";
 import { ExpenseItems } from "./expense-items";
 import { ExpensePayers } from "./expense-payers";
@@ -14,7 +15,6 @@ import { LockedGroupNotice } from "@/components/keys/locked-group-notice";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Money } from "@/components/shared/money";
 import { ScreenHeader } from "@/components/shared/screen-header";
-import { Skeleton } from "@/components/shared/skeleton";
 import { ScrollHint } from "@/components/shared/scroll-hint";
 import { Button } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/segmented-control";
@@ -58,6 +58,8 @@ export function ExpenseDetail({ expenseId }: { expenseId: string }) {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [working, setWorking] = useState(false);
   const [restoring, setRestoring] = useState(false);
+  const [retrying, setRetrying] = useState(false);
+  const [retryFailure, setRetryFailure] = useState<string | null>(null);
   const [deleteAnchor, setDeleteAnchor] = useState<HTMLButtonElement | null>(null);
   const [deleteSlot] = useState(() => createWriteSlot<DeleteIntent>());
   const [restoreSlot] = useState(() => createWriteSlot<RestoreIntent>());
@@ -84,7 +86,7 @@ export function ExpenseDetail({ expenseId }: { expenseId: string }) {
   const load = useCallback(() => {
     openedAtLoad.current = useKeyStore.getState().openedEpochs;
     setUnavailable(false);
-    refreshExpense(expenseId).catch((error: unknown) => {
+    return refreshExpense(expenseId).catch((error: unknown) => {
       if (
         error instanceof LedgerError &&
         (error.code === "expense_not_found" || error.code === "not_a_member")
@@ -101,8 +103,17 @@ export function ExpenseDetail({ expenseId }: { expenseId: string }) {
     });
   }, [expenseId]);
 
+  const retryLoad = (failure: string) => {
+    setRetrying(true);
+    setRetryFailure(failure);
+    void load().finally(() => {
+      setRetrying(false);
+      setRetryFailure(null);
+    });
+  };
+
   useEffect(() => {
-    load();
+    void load();
   }, [load]);
 
   useEffect(() => {
@@ -241,28 +252,22 @@ export function ExpenseDetail({ expenseId }: { expenseId: string }) {
 
   // A failed read is not a missing expense: never show the skeleton forever or
   // claim the bill is gone.
-  if (!detail && read.status === "error") {
+  const failure = read.status === "error" ? ledgerErrorMessage(new LedgerError(read.code)) : retryFailure;
+  if (!detail && failure !== null) {
     return (
       <div className="mx-auto max-w-lg px-4 py-6">
         <ScreenHeader back title="Conta" />
         <SyncErrorState
-          message={ledgerErrorMessage(new LedgerError(read.code))}
-          onRetry={load}
+          message={failure}
+          onRetry={() => retryLoad(failure)}
+          retrying={retrying}
         />
       </div>
     );
   }
 
   if (!detail) {
-    return (
-      <div className="mx-auto max-w-lg space-y-4 px-4 py-6">
-        <Skeleton className="h-8 w-48" />
-        <Skeleton className="h-32 w-full rounded-2xl" />
-        <Skeleton className="h-10 w-full rounded-xl" />
-        <Skeleton className="h-24 w-full rounded-2xl" />
-        <Skeleton className="h-24 w-full rounded-2xl" />
-      </div>
-    );
+    return <ExpenseDetailSkeleton />;
   }
 
   const { expense, current } = detail;
@@ -476,7 +481,8 @@ export function ExpenseDetail({ expenseId }: { expenseId: string }) {
             <Button
               variant="destructive"
               className="flex-1"
-              disabled={working}
+              pending={working}
+              pendingLabel="Excluindo…"
               onClick={handleDelete}
             >
               Excluir

@@ -217,7 +217,7 @@ export function UnlockPageClient({ userId, next }: { userId: string; next: strin
 
   if (status === "unsupported") {
     const platform = Capacitor.getPlatform();
-    return <UnsupportedDeviceScreen platform={platform === "ios" || platform === "android" ? platform : "web"} failures={supportFailures} onRetry={() => actions.current?.retry()} />;
+    return <UnsupportedDeviceScreen platform={platform === "ios" || platform === "android" ? platform : "web"} failures={supportFailures} retrying={state === LOADING} onRetry={() => actions.current?.retry()} />;
   }
   return (
     <UnlockAccountsScreen

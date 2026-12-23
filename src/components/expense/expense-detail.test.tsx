@@ -3,7 +3,7 @@ import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ExpenseDetail } from "./expense-detail";
 import { LedgerError } from "@/lib/sync/errors";
-import { deleteExpense } from "@/lib/sync/mutations";
+import { deleteExpense, restoreExpense } from "@/lib/sync/mutations";
 import { createGuestClaimToken } from "@/lib/sync/mutations-group";
 import { refreshExpense } from "@/lib/sync/refresh";
 import { expenseReadKey, useAppStore } from "@/stores/app-store";
@@ -626,6 +626,77 @@ describe("ExpenseDetail", () => {
         screen.getByText("Essa conta não está mais disponível"),
       ).toBeInTheDocument();
     });
+    expect(screen.queryByRole("status", { name: "Carregando conta" })).not.toBeInTheDocument();
+  });
+
+  it("shows the bill skeleton with a working back button while the expense loads", async () => {
+    const user = userEvent.setup();
+    useAppStore.setState({
+      hydrated: true,
+      me,
+      groups: { g1: snapshot() },
+      groupOrder: ["g1"],
+      reads: { [expenseReadKey("e1")]: { status: "loading" } },
+    });
+
+    render(<ExpenseDetail expenseId="e1" />);
+
+    expect(screen.getByRole("status", { name: "Carregando conta" })).toBeInTheDocument();
+    expect(screen.getByText("Total da conta")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Voltar" }));
+    expect(routerMock.back).toHaveBeenCalledOnce();
+  });
+
+  it("shows Excluindo… on the confirmation while the delete is in flight", async () => {
+    const user = userEvent.setup();
+    seedStore("active");
+    vi.mocked(deleteExpense).mockImplementationOnce(() => new Promise(() => {}));
+    render(<ExpenseDetail expenseId="e1" />);
+
+    await user.click(screen.getByRole("button", { name: "Mais opções" }));
+    await user.click(screen.getByRole("button", { name: "Excluir conta" }));
+    const dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: "Excluir" }));
+
+    const deleting = within(dialog).getByRole("button", { name: "Excluindo…" });
+    expect(deleting).toHaveAttribute("aria-busy", "true");
+    expect(deleting).toBeDisabled();
+  });
+
+  it("shows Restaurando… on Restaurar while the restore is in flight", async () => {
+    const user = userEvent.setup();
+    seedStore("deleted");
+    vi.mocked(restoreExpense).mockImplementationOnce(() => new Promise(() => {}));
+    render(<ExpenseDetail expenseId="e1" />);
+
+    await user.click(screen.getByRole("button", { name: "Restaurar" }));
+
+    const restoring = screen.getByRole("button", { name: "Restaurando…" });
+    expect(restoring).toHaveAttribute("aria-busy", "true");
+    expect(restoring).toBeDisabled();
+  });
+
+  it("keeps the failed view on screen with its retry pending while the bill reloads", async () => {
+    const user = userEvent.setup();
+    useAppStore.setState({
+      hydrated: true,
+      me,
+      groups: { g1: snapshot() },
+      groupOrder: ["g1"],
+      reads: { [expenseReadKey("e1")]: { status: "error", code: "network" } },
+    });
+    render(<ExpenseDetail expenseId="e1" />);
+    vi.mocked(refreshExpense).mockImplementationOnce(() => {
+      useAppStore.setState({ reads: { [expenseReadKey("e1")]: { status: "loading" } } });
+      return new Promise(() => {});
+    });
+    await user.click(screen.getByRole("button", { name: /Tentar novamente/ }));
+
+    const retry = screen.getByRole("button", { name: "Tentando…" });
+    expect(retry).toHaveAttribute("aria-busy", "true");
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+    expect(screen.queryByRole("status", { name: "Carregando conta" })).not.toBeInTheDocument();
   });
 
   it("asks for access while the bill's group is locked and reloads once a group key opens", async () => {

@@ -45,9 +45,15 @@ export function ExpenseDeletedStatus({
         </div>
       </div>
       {canRestore && (
-        <Button variant="outline" disabled={restoring} onClick={onRestore} className="mt-3 w-full bg-background">
+        <Button
+          variant="outline"
+          pending={restoring}
+          pendingLabel="Restaurando…"
+          onClick={onRestore}
+          className="mt-3 w-full bg-background"
+        >
           <RotateCcw aria-hidden="true" className="size-4" />
-          {restoring ? "Restaurando…" : "Restaurar"}
+          Restaurar
         </Button>
       )}
     </SectionCard>
