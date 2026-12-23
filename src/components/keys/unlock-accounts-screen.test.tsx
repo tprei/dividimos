@@ -2,6 +2,10 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { UnlockAccountsScreen, type UnlockAccountsScreenProps } from "./unlock-accounts-screen";
 
+vi.mock("@/components/shared/miniature", () => ({
+  Miniature: ({ kind }: { kind: string }) => <i data-testid={`miniature-${kind}`} />,
+  preloadMiniature: vi.fn(),
+}));
 vi.mock("@/hooks/use-haptics", () => ({
   haptics: { tap: vi.fn(), impact: vi.fn(), success: vi.fn(), error: vi.fn(), selectionChanged: vi.fn() },
 }));
@@ -122,6 +126,15 @@ describe("UnlockAccountsScreen", () => {
     expect(panel).toContainElement(screen.getByText("482"));
     expect(screen.getByRole("status")).toHaveTextContent("Esperando aprovação…");
     expect(cancel).toHaveFocus();
+  });
+
+  it("opens the padlock only while the accounts are really unlocking", () => {
+    const { props, rerender } = renderScreen({ state: { kind: "loading", done: 0, total: 0 } });
+    expect(screen.getByRole("heading", { name: "Carregando suas contas…" })).toBeInTheDocument();
+    expect(screen.queryByTestId("miniature-cadeado")).not.toBeInTheDocument();
+
+    rerender(<UnlockAccountsScreen {...props} state={{ kind: "loading", done: 0, total: 0, unlocking: true }} />);
+    expect(screen.getByTestId("miniature-cadeado")).toBeInTheDocument();
   });
 
   it("reports group-by-group progress while loading", () => {

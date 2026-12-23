@@ -18,12 +18,17 @@ test.describe("DM text messages", () => {
     const input = page.getByTestId("chat-input");
     await expect(input).toBeVisible();
 
+    const emptyChat = page.getByRole("heading", { name: "Nenhuma mensagem" });
+    await expect(page.getByText("Bob Message entrou no grupo")).toBeVisible();
+    await expect(emptyChat.locator("..").locator("img").first()).toBeVisible();
+
     await input.fill("Hi Bob, all good?");
     await input.press("Enter");
 
     await expect(page.getByText("Hi Bob, all good?")).toBeVisible({
       timeout: 5000,
     });
+    await expect(emptyChat).toHaveCount(0);
 
     await expect(input).toHaveValue("");
 

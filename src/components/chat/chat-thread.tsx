@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Loader2, MessageCircle } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { ChatMessageBubble } from "@/components/chat/chat-message-bubble";
 import { ReportContentAction } from "@/components/reports/report-content-action";
 import { ChatRailRow, formatChatTime, type ChatRailMarker, type RailPerson } from "@/components/chat/chat-rail-row";
@@ -84,6 +84,13 @@ function eventMarker(
   if (event.kind.startsWith("expense_")) return { kind: "expense" };
   if (event.kind.startsWith("settlement_")) return { kind: "payment" };
   return peopleMarker(eventPeopleIds(event));
+}
+
+function onlyArrivals(events: GroupEvent[]): boolean {
+  return (
+    events.some((event) => event.kind === "member_joined") &&
+    events.every((event) => event.kind === "member_joined" || event.kind === "member_invited")
+  );
 }
 
 export function isFinancialEvent(event: GroupEvent): boolean {
@@ -207,19 +214,19 @@ export function ChatThread({
     setIsAtBottom(el.scrollHeight - el.scrollTop - el.clientHeight < 100);
   }, []);
 
-  if (!loading && items.length === 0) {
-    return (
-      <EmptyState
-        icon={MessageCircle}
-        title="Nenhuma mensagem"
-        description={
-          moneyHidden
-            ? "Envie uma mensagem para começar a conversa."
-            : "Envie uma mensagem ou registre um pagamento para começar a conversa."
-        }
-      />
-    );
-  }
+  const nothingYet = (
+    <EmptyState
+      miniature="papo"
+      title="Nenhuma mensagem"
+      description={
+        moneyHidden
+          ? "Envie uma mensagem para começar a conversa."
+          : "Envie uma mensagem ou registre um pagamento para começar a conversa."
+      }
+    />
+  );
+
+  if (!loading && items.length === 0) return nothingYet;
 
   const latestSettlementStatus = new Map<string, SettlementStatus>();
   for (const event of events) {
@@ -351,6 +358,10 @@ export function ChatThread({
           </div>
         );
       })}
+
+      {!loading && !hasMore && messages.length === 0 && onlyArrivals(events) && (
+        <div className="flex flex-1 flex-col justify-center">{nothingYet}</div>
+      )}
 
       <div ref={bottomRef} />
     </div>

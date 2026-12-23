@@ -3,6 +3,7 @@
 import { Check } from "lucide-react";
 import { RoomFinalBoard } from "@/components/assignment-room/room-final-board";
 import { AmountHeroCard, type AmountHeroDetail } from "@/components/shared/amount-hero-card";
+import { Miniature } from "@/components/shared/miniature";
 import { ScreenHeader } from "@/components/shared/screen-header";
 import { Button } from "@/components/ui/button";
 import type { AssignmentBillBreakdown } from "@/types/assignment-room";
@@ -14,6 +15,7 @@ interface RoomBreakdownProps {
   actionLabel?: string;
   onAction?: () => void;
   actionDisabled?: boolean;
+  justRecorded?: boolean;
 }
 
 function serviceFeePercentText(basisPoints: number): string {
@@ -27,6 +29,7 @@ export function RoomBreakdown({
   actionLabel,
   onAction,
   actionDisabled = false,
+  justRecorded = false,
 }: RoomBreakdownProps) {
   if (bill.status === "deleted") {
     return (
@@ -59,6 +62,9 @@ export function RoomBreakdown({
         </span>
       } />
       <div className="flex-1 space-y-6 px-4 py-3">
+        {justRecorded && (
+          <Miniature kind="notinha" className="mx-auto [--size:9rem] compact:[--size:6rem]" />
+        )}
 
         {selfIndex !== null && (
           <AmountHeroCard role="region" aria-label="Sua parte" label="Sua parte" cents={bill.shares[selfIndex]} details={shareDetails} />

@@ -12,6 +12,7 @@ import {
   RoomReview,
   type RoomPayerDraft,
 } from "@/components/assignment-room/room-review";
+import { preloadMiniature } from "@/components/shared/miniature";
 import { SplitModeTag } from "@/components/shared/split-mode-tag";
 import { Button } from "@/components/ui/button";
 import { haptics } from "@/hooks/use-haptics";
@@ -187,6 +188,7 @@ function RoomPageContent({ roomId }: RoomPageClientProps) {
   const [closePending, setClosePending] = useState(false);
   const [cancelPending, setCancelPending] = useState(false);
   const [finalizePending, setFinalizePending] = useState(false);
+  const [recordedHere, setRecordedHere] = useState(false);
   const [editingClosed, setEditingClosed] = useState(false);
   const [payers, setPayers] = useState<RoomPayerDraft[]>([]);
   const [completion, setCompletion] = useState<AssignmentRoomCompletion | null>(null);
@@ -202,6 +204,7 @@ function RoomPageContent({ roomId }: RoomPageClientProps) {
   if (payerIdentity !== lastPayerIdentity) {
     setLastPayerIdentity(payerIdentity);
     setPayers([]);
+    setRecordedHere(false);
   }
 
   useEffect(() => {
@@ -299,6 +302,7 @@ function RoomPageContent({ roomId }: RoomPageClientProps) {
     view?.role === "host" && view.room.status === "closed" ? view.room.revision : null;
   useEffect(() => {
     if (closedHostRevision === null) return;
+    preloadMiniature("notinha");
     let active = true;
     void readRoomFinalizationRoutes(roomId, closedHostRevision)
       .then((routes) => {
@@ -807,6 +811,7 @@ function RoomPageContent({ roomId }: RoomPageClientProps) {
       return;
     }
     setFinalizePending(true);
+    setRecordedHere(true);
     setPageError(null);
     try {
       await finalizeAssignmentRoom({
@@ -927,6 +932,7 @@ function RoomPageContent({ roomId }: RoomPageClientProps) {
           actionLabel={completionActionLabel(completion)}
           actionDisabled={completionActionPending || completionPending}
           onAction={completion.action.kind === "unavailable" ? undefined : handleCompletionAction}
+          justRecorded={recordedHere}
         />
       </main>
     );

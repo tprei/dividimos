@@ -1,4 +1,4 @@
-import { Receipt, Users } from "lucide-react";
+import { Archive, Receipt } from "lucide-react";
 import type { ExampleSet } from "@/components/design/example";
 import { EmptyState } from "@/components/shared/empty-state";
 
@@ -8,14 +8,14 @@ export const emptyStateExamples: ExampleSet = {
   group: "shared",
   source: "src/components/shared/empty-state.tsx",
   useWhen:
-    "Use it when a list or a screen has loaded with nothing to show, or a record is no longer visible, with at most one action, and use SyncErrorState when the read failed.",
+    "Use it when a list or a screen has loaded with nothing to show, or a record is no longer visible, with at most one action, a miniature for a screen nobody has used yet and an icon otherwise, and use SyncErrorState when the read failed.",
   examples: [
     {
       id: "with-action",
-      title: "With action",
+      title: "Miniature with action",
       render: () => (
         <EmptyState
-          icon={Users}
+          miniature="kombi"
           title="Nenhum grupo ainda"
           description="As contas compartilhadas ficam juntas por aqui."
           actionLabel="Criar grupo"
@@ -25,12 +25,23 @@ export const emptyStateExamples: ExampleSet = {
     },
     {
       id: "without-action",
-      title: "Without action",
+      title: "Miniature without action",
       render: () => (
         <EmptyState
-          icon={Receipt}
+          miniature="pizza"
           title="Nenhuma conta ainda"
           description="Os gastos compartilhados ficam aqui."
+        />
+      ),
+    },
+    {
+      id: "icon",
+      title: "Icon",
+      render: () => (
+        <EmptyState
+          icon={Archive}
+          title="Nenhum grupo arquivado"
+          description="Os grupos que você arquivar ficam aqui."
         />
       ),
     },

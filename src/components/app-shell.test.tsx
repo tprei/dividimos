@@ -39,6 +39,10 @@ vi.mock("@/components/shared/skeleton", () => ({
 
 const mockKeyboardVisible = vi.fn(() => false);
 
+vi.mock("@/components/shared/miniature", () => ({
+  Miniature: ({ kind }: { kind: string }) => <i data-testid={`miniature-${kind}`} />,
+  preloadMiniature: vi.fn(),
+}));
 vi.mock("@/hooks/use-app-viewport", () => ({
   useAppViewport: () => ({ keyboardOpen: mockKeyboardVisible() }),
 }));
@@ -245,6 +249,7 @@ describe("AppShell hydration & auth lifecycle", () => {
 
     expect(screen.queryByText("content")).toBeNull();
     expect(screen.getByRole("button", { name: /Tentar novamente/ })).toBeDefined();
+    expect(screen.getByTestId("miniature-orelhao")).toBeDefined();
   });
 
   it("keeps known-good data on screen with a retry when a later read fails", async () => {
@@ -1435,6 +1440,7 @@ describe("AppShell session capture deadline", () => {
     });
     expect(screen.getByText("Não conseguimos carregar sua conta")).toBeDefined();
     expect(screen.getByText(SESSION_COPY)).toBeDefined();
+    expect(screen.queryByTestId("miniature-orelhao")).toBeNull();
     expect(screen.getByRole("button", { name: "Tentar novamente" })).toBeDefined();
     expect(mockRunBootstrap).not.toHaveBeenCalled();
   });

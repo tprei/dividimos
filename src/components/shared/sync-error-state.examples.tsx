@@ -31,6 +31,18 @@ export const syncErrorStateExamples: ExampleSet = {
       ),
     },
     {
+      id: "offline",
+      title: "No connection, with its miniature",
+      render: () => (
+        <SyncErrorState
+          title="Não conseguimos carregar sua conta"
+          message="Sem conexão. Você pode tentar de novo quando a internet voltar."
+          miniature="orelhao"
+          onRetry={() => undefined}
+        />
+      ),
+    },
+    {
       id: "custom-title",
       title: "Custom title",
       render: () => (

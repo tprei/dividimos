@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { Archive, Bot, ChevronRight, Plus, Users, X } from "lucide-react";
+import { Archive, Bot, ChevronRight, Plus, X } from "lucide-react";
 import toast from "react-hot-toast";
 import { useMemo, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
@@ -301,13 +301,23 @@ export function GroupsListContent() {
           </SectionCard>
         )}
 
-        {joined.length === 0 && (archivedView || invitations.length === 0) && (
+        {joined.length === 0 && archivedView && (
           <EmptyState
-            icon={archivedView ? Archive : Users}
-            title={archivedView ? "Nenhum grupo arquivado" : "Nenhum grupo ainda"}
-            description={archivedView ? "Os grupos que você arquivar ficam aqui." : "As contas compartilhadas ficam juntas por aqui."}
-            actionLabel={archivedView ? "Voltar aos grupos" : "Criar grupo"}
-            onAction={() => archivedView ? setArchivedView(false) : setShowCreate(true)}
+            icon={Archive}
+            title="Nenhum grupo arquivado"
+            description="Os grupos que você arquivar ficam aqui."
+            actionLabel="Voltar aos grupos"
+            onAction={() => setArchivedView(false)}
+          />
+        )}
+
+        {joined.length === 0 && !archivedView && invitations.length === 0 && (
+          <EmptyState
+            miniature="kombi"
+            title="Nenhum grupo ainda"
+            description="As contas compartilhadas ficam juntas por aqui."
+            actionLabel="Criar grupo"
+            onAction={() => setShowCreate(true)}
           />
         )}
       </div>

@@ -1,7 +1,7 @@
 "use client";
 
 import { useReducedMotion } from "framer-motion";
-import { CheckCheck, ChevronDown, RefreshCw } from "lucide-react";
+import { ChevronDown, RefreshCw } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useMemo, useState } from "react";
 import { DebtGraph } from "@/components/settlement/debt-graph";
@@ -11,6 +11,7 @@ import {
 } from "@/components/settlement/consolidated-balance-card";
 import { GuestSettlementSheet } from "@/components/settlement/guest-settlement-sheet";
 import { Celebration, preloadCelebration } from "@/components/shared/celebration";
+import { Miniature } from "@/components/shared/miniature";
 import { TransferRow } from "@/components/settlement/transfer-row";
 import { ModalLoadingSkeleton } from "@/components/shared/skeleton";
 import { SectionHeading } from "@/components/shared/section-heading";
@@ -245,9 +246,7 @@ export function GroupSettlementView({
           className="[--size:8rem]"
         />
       ) : (
-        <div className="rounded-full bg-success/10 p-3">
-          <CheckCheck className="size-7 text-success-text" aria-hidden="true" />
-        </div>
+        <Miniature kind="capivara" className="[--size:9rem] compact:[--size:6rem]" />
       )}
       <h2 className="mt-2 text-lg font-bold">Tudo acertado</h2>
       <p className="mt-1 text-sm text-muted-foreground">
