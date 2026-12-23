@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { ArrowRight, Check, Loader2 } from "lucide-react";
+import { ArrowRight, Check } from "lucide-react";
 import { AmountQuickAdd } from "@/components/bill/amount-quick-add";
 import { GuestAvatar } from "@/components/shared/guest-avatar";
 import { UserAvatar } from "@/components/shared/user-avatar";
@@ -432,28 +432,18 @@ export function GroupRegisterPaymentSheet({
             testId="group-payment-pending"
           />
           <Button
-            className={cn(
-              "min-h-12 w-full rounded-xl text-base",
-              isConfirming && "bg-primary/70 text-primary-foreground opacity-100 disabled:opacity-100",
-            )}
+            className="min-h-12 w-full rounded-xl text-base"
             onClick={handleConfirm}
             disabled={isDisabled}
+            pending={isConfirming}
+            pendingLabel="Registrando…"
             data-testid="group-payment-confirm"
           >
-            {isConfirming ? (
-              <>
-                <Loader2 className="mr-1.5 size-4 motion-safe:animate-spin" aria-hidden="true" />
-                Registrando…
-              </>
-            ) : (
-              <>
-                Registrar
-                {amountCents > 0 && (
-                  <span className="tabular-nums" data-testid="group-payment-preview">
-                    {formatBRL(amountCents)}
-                  </span>
-                )}
-              </>
+            Registrar
+            {amountCents > 0 && (
+              <span className="tabular-nums" data-testid="group-payment-preview">
+                {formatBRL(amountCents)}
+              </span>
             )}
           </Button>
         </div>

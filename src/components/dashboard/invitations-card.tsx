@@ -1,7 +1,7 @@
 "use client";
 
 import { motion, useReducedMotion } from "framer-motion";
-import { Loader2, X } from "lucide-react";
+import { X } from "lucide-react";
 import { useId, useState } from "react";
 import { GroupAvatar } from "@/components/shared/group-avatar";
 import { SectionHeading } from "@/components/shared/section-heading";
@@ -23,10 +23,12 @@ export interface InvitationsCardProps {
   onOpen: (invitation: HomeInvitationItem) => void;
 }
 
-function InvitationRow({ invitation, pending, onAccept, onDecline, onOpen }: {
+function InvitationRow({ invitation, pending, disabled, onAccept, onDecline, onOpen }: {
   invitation: HomeInvitationItem;
   pending: boolean;
+  disabled: boolean;
 } & Pick<InvitationsCardProps, "onAccept" | "onDecline" | "onOpen">) {
+  const [tappedAction, setTappedAction] = useState<"accept" | "decline" | null>(null);
   const isDm = invitation.kind === "dm";
   let subtitle = "Convite para o grupo";
   if (isDm) {
@@ -63,10 +65,12 @@ function InvitationRow({ invitation, pending, onAccept, onDecline, onOpen }: {
           variant="ghost"
           size="icon"
           className="text-muted-foreground"
-          disabled={pending}
+          disabled={disabled}
+          pending={pending && tappedAction === "decline"}
           aria-label={`Recusar convite para ${invitationLabel}`}
           onClick={() => {
             haptics.tap();
+            setTappedAction("decline");
             onDecline(invitation);
           }}
         >
@@ -76,14 +80,17 @@ function InvitationRow({ invitation, pending, onAccept, onDecline, onOpen }: {
           variant="secondary"
           size="sm"
           className="min-w-18"
-          disabled={pending}
+          disabled={disabled}
+          pending={pending && tappedAction === "accept"}
+          pendingLabel="Aceitando…"
           aria-label={`Aceitar convite para ${invitationLabel}`}
           onClick={() => {
             haptics.tap();
+            setTappedAction("accept");
             onAccept(invitation);
           }}
         >
-          {pending ? <Loader2 aria-hidden="true" className="size-4 motion-safe:animate-spin" /> : "Aceitar"}
+          Aceitar
         </Button>
       </div>
       <span className="sr-only" role="status">{pending ? "Respondendo…" : ""}</span>
@@ -114,6 +121,7 @@ export function InvitationsCard({ invitations, pendingGroupId, onAccept, onDecli
             key={invitation.groupId}
             invitation={invitation}
             pending={pendingGroupId === invitation.groupId}
+            disabled={pendingGroupId !== null}
             onAccept={onAccept}
             onDecline={onDecline}
             onOpen={onOpen}

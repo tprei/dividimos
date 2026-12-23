@@ -211,18 +211,21 @@ export function DashboardContent() {
               type="button"
               className="shrink-0 underline"
               onClick={() => {
-                toast.dismiss(t.id);
+                toast.loading("Enviando lembrete…", { id: t.id });
+                settle("sending");
                 void retryNudgeDispatch(eventId, groupId).then((result) => {
                   if (result === "delivered") {
                     settle("sent");
-                    toast.success("Lembrete enviado");
+                    toast.success("Lembrete enviado", { id: t.id });
                   } else if (result === "suppressed") {
                     settle("sent");
-                    toast.success("Lembrete registrado");
+                    toast.success("Lembrete registrado", { id: t.id });
                   } else if (result === "unavailable") {
-                    toast.error("A outra pessoa não tem notificações ativas.");
+                    settle(null);
+                    toast.error("A outra pessoa não tem notificações ativas.", { id: t.id });
                   } else {
-                    toast.error("Ainda não conseguimos entregar.");
+                    settle(null);
+                    toast.error("Ainda não conseguimos entregar.", { id: t.id });
                   }
                 });
               }}

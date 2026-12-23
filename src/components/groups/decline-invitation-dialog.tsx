@@ -47,8 +47,8 @@ export function DeclineInvitationDialog({
           <Button type="button" variant="outline" disabled={busy} onClick={onCancel}>
             Cancelar
           </Button>
-          <Button type="button" variant="destructive" disabled={busy} onClick={onConfirm}>
-            {busy ? "Recusando…" : "Recusar convite"}
+          <Button type="button" variant="destructive" pending={busy} pendingLabel="Recusando…" onClick={onConfirm}>
+            Recusar convite
           </Button>
         </DialogFooter>
       </DialogContent>

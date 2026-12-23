@@ -49,6 +49,30 @@ describe("InvitationsCard", () => {
     expect(screen.getByText("Respondendo…")).toBeInTheDocument();
   });
 
+  it("shows the tapped decline as busy once its invitation is pending", () => {
+    const invited = invitation();
+    const card = (pendingGroupId: string | null) => (
+      <InvitationsCard
+        invitations={[invited]}
+        pendingGroupId={pendingGroupId}
+        onAccept={vi.fn()}
+        onDecline={vi.fn()}
+        onOpen={vi.fn()}
+      />
+    );
+    const { rerender } = render(card(null));
+
+    fireEvent.click(screen.getByRole("button", { name: "Recusar convite para grupo Jantar" }));
+    rerender(card("g1"));
+
+    const decline = screen.getByRole("button", { name: "Recusar convite para grupo Jantar" });
+    expect(decline).toBeDisabled();
+    expect(decline).toHaveAttribute("aria-busy", "true");
+    const accept = screen.getByRole("button", { name: "Aceitar convite para grupo Jantar" });
+    expect(accept).toBeDisabled();
+    expect(accept).not.toHaveAttribute("aria-busy");
+  });
+
   it("collapses beyond three invitations until Ver todos", () => {
     renderCard([
       invitation({ groupId: "g1", title: "Grupo 1" }),

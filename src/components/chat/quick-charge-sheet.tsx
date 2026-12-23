@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useMemo, useState } from "react";
-import { Check, DollarSign, Loader2, Pencil } from "lucide-react";
+import { DollarSign, Pencil } from "lucide-react";
 import { Popover, PopoverContent, PopoverTitle } from "@/components/ui/popover";
 import { Button } from "@/components/ui/button";
 import { AmountQuickAdd } from "@/components/bill/amount-quick-add";
@@ -293,21 +293,13 @@ export function QuickChargeSheet({
           )}
           onClick={handleConfirm}
           disabled={isDisabled}
+          pending={isConfirming}
+          pendingLabel="Enviando…"
+          done={isConfirmed}
+          doneLabel={payerIsSelf ? "Cobrado!" : "Registrado!"}
           data-testid="quick-charge-confirm"
         >
-          {isConfirming ? (
-            <>
-              <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-              Enviando…
-            </>
-          ) : isConfirmed ? (
-            <>
-              <Check className="mr-1.5 h-3.5 w-3.5" />
-              {payerIsSelf ? "Cobrado!" : "Registrado!"}
-            </>
-          ) : (
-            payerIsSelf ? "Cobrar" : "Registrar"
-          )}
+          {payerIsSelf ? "Cobrar" : "Registrar"}
         </Button>
       </div>
       {confirmation}

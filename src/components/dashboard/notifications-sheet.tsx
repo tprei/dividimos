@@ -3,10 +3,11 @@
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { Smartphone } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { NotificationRow } from "./notification-row";
 import { timeAgo } from "@/components/keys/relative-time";
+import { ContactRowSkeleton } from "@/components/shared/skeleton";
 import { UserAvatar } from "@/components/shared/user-avatar";
 import { useInvitationActions } from "@/hooks/use-invitation-actions";
 import { groupNameOf, selectVisibleActivityEvents } from "@/stores/app-selectors";
@@ -41,15 +42,18 @@ function InvitationRow({
   snapshot,
   meId,
   busy,
+  disabled,
   onAccept,
   onDecline,
 }: {
   snapshot: GroupSnapshot;
   meId: string;
   busy: boolean;
+  disabled: boolean;
   onAccept: () => void;
   onDecline: () => void;
 }) {
+  const [tappedAction, setTappedAction] = useState<"accept" | "decline" | null>(null);
   const inviter = snapshot.members.find((member) => member.user.id !== meId);
   const name = groupNameOf(snapshot, meId);
 
@@ -72,12 +76,27 @@ function InvitationRow({
           size="sm"
           variant="ghost"
           className="rounded-full px-2.5 text-xs text-muted-foreground"
-          disabled={busy}
-          onClick={onDecline}
+          disabled={disabled}
+          pending={busy && tappedAction === "decline"}
+          pendingLabel="Recusando…"
+          onClick={() => {
+            setTappedAction("decline");
+            onDecline();
+          }}
         >
           Recusar
         </Button>
-        <Button size="sm" className="rounded-full px-3 text-xs" disabled={busy} onClick={onAccept}>
+        <Button
+          size="sm"
+          className="rounded-full px-3 text-xs"
+          disabled={disabled}
+          pending={busy && tappedAction === "accept"}
+          pendingLabel="Aceitando…"
+          onClick={() => {
+            setTappedAction("accept");
+            onAccept();
+          }}
+        >
           Aceitar
         </Button>
       </div>
@@ -136,10 +155,14 @@ export function NotificationsSheet({
     });
   }, [open, read.status]);
 
+  const [retrying, setRetrying] = useState(false);
   const retry = useCallback(() => {
-    void loadActivity().catch(() => {
-      // Same as above: the error lives in the store.
-    });
+    setRetrying(true);
+    void loadActivity()
+      .catch(() => {
+        // Same as above: the error lives in the store.
+      })
+      .finally(() => setRetrying(false));
   }, []);
 
   // Descartar todas covers everything loaded, not just the ≤5 preview rows:
@@ -198,18 +221,25 @@ export function NotificationsSheet({
           )}
         </div>
 
-        {read.status === "loading" && previewEvents.length === 0 && (
-          <div className="space-y-2" aria-hidden="true">
-            <div className="h-12 animate-pulse rounded-lg bg-muted" />
-            <div className="h-12 animate-pulse rounded-lg bg-muted" />
+        {read.status === "loading" && previewEvents.length === 0 && !retrying && (
+          <div role="status" aria-label="Carregando" className="space-y-2">
+            <ContactRowSkeleton />
+            <ContactRowSkeleton />
           </div>
         )}
 
         {/* A failed read is not an empty inbox, and must never claim to be. */}
-        {read.status === "error" && previewEvents.length === 0 && (
+        {(read.status === "error" || retrying) && previewEvents.length === 0 && (
           <div className="rounded-lg border border-dashed p-3 text-center">
             <p className="text-sm text-muted-foreground">Não conseguimos carregar a atividade.</p>
-            <Button size="sm" variant="outline" className="mt-2" onClick={retry}>
+            <Button
+              size="sm"
+              variant="outline"
+              className="mt-2"
+              pending={retrying}
+              pendingLabel="Tentando…"
+              onClick={retry}
+            >
               Tentar de novo
             </Button>
           </div>
@@ -247,6 +277,7 @@ export function NotificationsSheet({
                 snapshot={snapshot}
                 meId={meId}
                 busy={pendingGroupId === snapshot.group.id}
+                disabled={pendingGroupId !== null}
                 onAccept={() => {
                   void accept(snapshot.group.id);
                 }}

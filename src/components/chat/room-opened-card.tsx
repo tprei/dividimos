@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ListChecks, Loader2 } from "lucide-react";
+import { ListChecks } from "lucide-react";
 import { ClaimerAvatars, itemsWithOwnerText } from "@/components/assignment-room/claimer-avatars";
 import { ProtectedRoomSummary, ROOM_SUMMARY_STATUS_LABELS } from "@/components/assignment-room/protected-room-summary";
 import { formatChatTime } from "@/components/chat/chat-rail-row";
@@ -30,11 +30,6 @@ const STATUS_CLASSES: Record<Exclude<AssignmentRoomStatus, "open">, string> = {
   finalized: "text-success-text",
   cancelled: "text-muted-foreground",
 };
-
-function openCtaLabel(marking: boolean, pending: boolean): string {
-  if (pending) return "Abrindo…";
-  return marking ? "Marcar meus itens" : "Ver conta";
-}
 
 export function RoomOpenedCard({
   summary,
@@ -138,13 +133,13 @@ export function RoomOpenedCard({
         <Button
           variant={marking ? "default" : "outline"}
           className="mt-2 h-11 w-full"
-          disabled={pending || disabled}
-          aria-busy={pending}
+          disabled={disabled}
+          pending={pending}
+          pendingLabel="Abrindo…"
           onClick={handleOpen}
           data-testid="room-opened-card-action"
         >
-          {pending && <Loader2 aria-hidden="true" className="motion-safe:animate-spin" />}
-          {openCtaLabel(marking, pending)}
+          {marking ? "Marcar meus itens" : "Ver conta"}
         </Button>
       ) : (
         <div className="mt-1.5 flex items-center justify-between gap-2 pl-6">
@@ -166,13 +161,13 @@ export function RoomOpenedCard({
             <Button
               variant="outline"
               className="h-11 shrink-0 px-4"
-              disabled={pending || disabled}
-              aria-busy={pending}
+              disabled={disabled}
+              pending={pending}
+              pendingLabel="Abrindo…"
               onClick={handleOpen}
               data-testid="room-opened-card-action"
             >
-              {pending && <Loader2 aria-hidden="true" className="motion-safe:animate-spin" />}
-              {pending ? "Abrindo…" : "Ver conta"}
+              Ver conta
             </Button>
           )}
         </div>

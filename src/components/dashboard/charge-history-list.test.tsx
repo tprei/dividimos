@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { ChargeHistoryList } from "./charge-history-list";
 import { useAppStore, CHARGES_READ_KEY } from "@/stores/app-store";
 import type { VendorCharge } from "@/types/ledger";
@@ -172,6 +172,44 @@ describe("ChargeHistoryList", () => {
     expect(screen.getByText("Jantar")).toBeInTheDocument();
     expect(screen.getByText(/31 recebidas de 64 cobranças/i)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Carregar mais" })).toBeInTheDocument();
+  });
+
+  it("shows Carregando… on Carregar mais while the next page loads", async () => {
+    const charge: VendorCharge = {
+      id: "vc-1",
+      userId: "u-1",
+      locked: false,
+      amountCents: 5000,
+      description: "Jantar",
+      status: "received",
+      createdAt: "2026-01-01T10:00:00Z",
+      confirmedAt: "2026-01-01T10:00:00Z",
+    };
+    useAppStore.getState().applyChargePage(
+      {
+        charges: [charge],
+        nextCursor: { createdAt: charge.createdAt, id: charge.id },
+        complete: false,
+        total: 2,
+        receivedCount: 1,
+      },
+      true,
+    );
+    render(<ChargeHistoryList />);
+    await waitFor(() => expect(loadVendorCharges).toHaveBeenCalledTimes(1));
+
+    const nextPage = Promise.withResolvers<void>();
+    vi.mocked(loadVendorCharges).mockReturnValueOnce(nextPage.promise);
+    fireEvent.click(screen.getByRole("button", { name: "Carregar mais" }));
+
+    const loading = screen.getByRole("button", { name: "Carregando…" });
+    expect(loading).toBeDisabled();
+    expect(loading).toHaveAttribute("aria-busy", "true");
+
+    nextPage.resolve();
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Carregar mais" })).toBeEnabled();
+    });
   });
 
   it("moves the header counts as charges are recorded and confirmed here, without a reload", async () => {

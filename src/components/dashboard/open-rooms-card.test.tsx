@@ -151,7 +151,7 @@ describe("HomeOpenRoomsCard", () => {
     const other = screen.getByRole("button", { name: /Conta room-b/ });
     expect(opening).toBeDisabled();
     expect(other).toBeDisabled();
-    expect(within(opening).getByLabelText("Abrindo sala")).toBeInTheDocument();
+    expect(within(opening).getByText("Abrindo sala")).toBeInTheDocument();
 
     await userEvent.click(other);
     expect(onOpen).not.toHaveBeenCalled();
@@ -194,7 +194,7 @@ describe("HomeOpenRoomsCard", () => {
     expect(screen.getByText("Casa da Ana")).toBeInTheDocument();
     expect(screen.getByText(label)).toBeInTheDocument();
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
-    expect(screen.queryByLabelText("Abrindo sala")).not.toBeInTheDocument();
+    expect(screen.queryByText("Abrindo sala")).not.toBeInTheDocument();
     expect(screen.queryByText("Falta registrar a conta")).not.toBeInTheDocument();
     expect(screen.queryByText(/R\$/)).not.toBeInTheDocument();
     expect(screen.queryByRole("img", { name: /Marcaram itens/ })).not.toBeInTheDocument();

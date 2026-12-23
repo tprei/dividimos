@@ -130,6 +130,23 @@ describe("SettlementDetailPopover", () => {
     expect(onOpenChange).toHaveBeenCalledWith(false, expect.anything());
   });
 
+  it("shows Desfazendo… on the undo button while the payment is being undone", () => {
+    seedStore({ settlement: settlement() });
+    render(
+      <SettlementDetailPopover
+        settlementId="set-1"
+        groupId="g1"
+        open
+        anchor={null}
+        onOpenChange={() => {}}
+        onUndo={vi.fn()}
+        busy
+      />,
+    );
+
+    expect(screen.getByRole("button", { name: "Desfazendo…" })).toBeDisabled();
+  });
+
   it("keeps cached detail visible and retries a failed refresh", () => {
     seedStore({ settlement: settlement(), read: { status: "error", code: "network" } });
     renderPopover();

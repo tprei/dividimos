@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { BrandMark } from "@/components/shared/brand-mark";
 import { Money } from "@/components/shared/money";
 import { MONEY_READ_LABEL, MoneyReadState, type PendingMoneyRead } from "@/components/shared/money-read-state";
 import { UserAvatar } from "@/components/shared/user-avatar";
@@ -35,9 +36,11 @@ function balanceLabel(kind: ConversationRowData["kind"], netCents: number): stri
 export function ConversationRow({
   row,
   showArchiveWarning,
+  archiving,
 }: {
   row: ConversationRowData;
   showArchiveWarning: boolean;
+  archiving: boolean;
 }) {
   const locked = useKeyStore((state) => state.lockedGroupIds.includes(row.groupId));
   const moneyRead = useAppStore((state) => selectMoneyRead(state, row.groupId));
@@ -58,6 +61,7 @@ export function ConversationRow({
       href={row.href}
       aria-label={`${row.title}, ${moneyLabel}${archiveWarning === null ? "" : `, ${archiveWarning}`}, ${row.unreadCount} não lidas`}
       data-testid={`conversation-row-${row.kind}`}
+      aria-busy={archiving}
       className="flex min-h-16 min-w-0 items-center gap-3 rounded-2xl px-3 py-2.5 outline-none transition-colors hover:bg-muted/40 focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-ring motion-safe:active:scale-[0.98]"
     >
       {row.kind === "group" ? (
@@ -90,6 +94,7 @@ export function ConversationRow({
         </span>
       </span>
       <span className="flex shrink-0 flex-col items-end gap-1">
+        {archiving && <BrandMark state="working" className="size-4" />}
         {locked && <LockedGroupNotice variant="row" />}
         {!locked && row.netCents === null && <MoneyReadState status={pendingMoneyRead} variant="inline" />}
         {!locked && row.netCents !== null && row.netCents !== 0 && (

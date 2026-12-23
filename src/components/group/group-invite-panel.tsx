@@ -112,7 +112,8 @@ export function InviteByHandlePanel({ groupId, members, onClose, onInvited }: In
           size="icon"
           variant="outline"
           onClick={handleLookup}
-          disabled={!handleInput.trim() || searching}
+          disabled={!handleInput.trim()}
+          pending={searching}
           aria-label="Buscar handle"
         >
           <Search />
@@ -144,7 +145,13 @@ export function InviteByHandlePanel({ groupId, members, onClose, onInvited }: In
               @{lookupResult.handle}
             </p>
           </div>
-          <Button size="sm" className="shrink-0 gap-1" onClick={() => { haptics.tap(); void handleInvite(); }} disabled={inviting}>
+          <Button
+            size="sm"
+            className="shrink-0 gap-1"
+            onClick={() => { haptics.tap(); void handleInvite(); }}
+            pending={inviting}
+            pendingLabel="Convidando…"
+          >
             <UserPlus className="h-3.5 w-3.5" />
             Convidar
           </Button>

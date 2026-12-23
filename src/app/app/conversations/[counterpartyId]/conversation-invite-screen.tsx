@@ -63,19 +63,23 @@ export function ConversationInviteScreen({
           <Button
             onClick={() => void run("accept", onAccept)}
             disabled={pending !== null}
+            pending={pending === "accept"}
+            pendingLabel="Aceitando…"
             className="w-full gap-2"
           >
             <Check className="h-4 w-4" />
-            {pending === "accept" ? "Aceitando..." : "Aceitar convite"}
+            Aceitar convite
           </Button>
           <Button
             variant="outline"
             onClick={() => void run("decline", onDecline)}
             disabled={pending !== null}
+            pending={pending === "decline"}
+            pendingLabel="Recusando…"
             className="w-full gap-2"
           >
             <X className="h-4 w-4" />
-            {pending === "decline" ? "Recusando..." : "Recusar"}
+            Recusar
           </Button>
         </div>
       </div>

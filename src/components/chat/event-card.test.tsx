@@ -148,6 +148,37 @@ describe("EventCard", () => {
     });
   });
 
+  it("shows Desfazendo… on the card while the undo runs", async () => {
+    updateConfirmationPreferences(meId, { confirmVoidSettlement: false });
+    const settlement = makeSettlement({ toUserId: meId, fromKind: "user", fromId: otherId });
+    const event = makeEvent({ kind: "settlement_recorded", settlementId: settlement.id });
+    const voided = Promise.withResolvers<{ eventId: number }>();
+    mutations.voidSettlement.mockReturnValueOnce(voided.promise);
+
+    render(
+      <EventCard
+        event={event}
+        groupId="g1"
+        meId={meId}
+        settlement={settlement}
+        latestStatus={null}
+        nameOf={nameOf}
+      />,
+    );
+    fireEvent.click(screen.getByTestId("event-undo-settlement"));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("event-undo-settlement")).toHaveTextContent("Desfazendo…");
+    });
+    expect(screen.getByTestId("event-undo-settlement")).toBeDisabled();
+    expect(screen.getByTestId("event-undo-settlement")).toHaveAttribute("aria-busy", "true");
+
+    voided.resolve({ eventId: 2 });
+    await waitFor(() => {
+      expect(screen.getByTestId("event-undo-settlement")).toBeEnabled();
+    });
+  });
+
   it("remembers the do-not-ask choice made inside the dialog", async () => {
     const settlement = makeSettlement({ toUserId: meId, fromKind: "user", fromId: otherId });
     const event = makeEvent({ kind: "settlement_recorded", settlementId: settlement.id });

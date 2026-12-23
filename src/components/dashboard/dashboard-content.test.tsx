@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { ReactNode } from "react";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { ScreenRefreshContext } from "@/components/shared/screen-header-actions";
 import type { AssignmentRoomSummary, OpenAssignmentRoom, OpenedAssignmentRoomSummary } from "@/types/assignment-room";
@@ -26,12 +27,15 @@ const assignmentRooms = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/sync/assignment-rooms", () => assignmentRooms);
 
-const toastError = vi.fn();
+type ToastMessage = string | ((t: { id: string }) => ReactNode);
+const toastError = vi.fn<(message: ToastMessage) => void>();
 const toastSuccess = vi.fn();
 vi.mock("react-hot-toast", () => ({
   default: {
-    error: (message: string) => toastError(message),
+    error: (message: ToastMessage) => toastError(message),
     success: (message: string) => toastSuccess(message),
+    loading: vi.fn(),
+    dismiss: vi.fn(),
   },
 }));
 
@@ -718,6 +722,39 @@ describe("DashboardContent", () => {
     });
     expect(toastSuccess).not.toHaveBeenCalled();
     expect(toastError).toHaveBeenCalled();
+  });
+
+  it("shows the reminder as sending while its retry from the toast runs", async () => {
+    groupMutations.sendNudge.mockResolvedValue({
+      ack: { groupId: "g1", ledgerVersion: 1, eventId: 12 },
+      delivery: "failed",
+    });
+    const retry = Promise.withResolvers<"delivered">();
+    groupMutations.retryNudgeDispatch.mockReturnValueOnce(retry.promise);
+    seedStore([
+      snapshot({
+        balances: [
+          { kind: "user", participantId: me.id, netCents: 5000 },
+          { kind: "user", participantId: carol.id, netCents: -5000 },
+        ],
+      }),
+    ], meWithPixKey);
+    render(<DashboardContent />);
+
+    fireEvent.click(screen.getByRole("button", { name: /Carol Souza, te deve/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Lembrar" }));
+    await waitFor(() => expect(toastError).toHaveBeenCalled());
+
+    const retryToast = toastError.mock.lastCall?.[0];
+    render(<>{typeof retryToast === "function" ? retryToast({ id: "toast-12" }) : null}</>);
+    fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
+
+    expect(groupMutations.retryNudgeDispatch).toHaveBeenCalledWith(12, "g1");
+    expect(screen.getByRole("button", { name: "Enviando…" })).toBeDisabled();
+
+    await act(async () => retry.resolve("delivered"));
+    await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith("Lembrete enviado"));
+    expect(screen.getByRole("button", { name: "Lembrete enviado" })).toBeDisabled();
   });
 
   it("keeps the reminder spent when the server reports a cooldown", async () => {

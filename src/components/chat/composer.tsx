@@ -1,7 +1,7 @@
 "use client";
 
 import type { ComponentProps, KeyboardEvent, ReactNode } from "react";
-import { Loader2, Send } from "lucide-react";
+import { Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -56,12 +56,10 @@ export function ComposerField({
   );
 }
 
-type ComposerSendButtonProps = Omit<ComponentProps<typeof Button>, "size" | "variant" | "children"> & {
-  sending?: boolean;
-};
+type ComposerSendButtonProps = Omit<ComponentProps<typeof Button>, "size" | "variant" | "children">;
 
 /** Amber when there is something to send; recedes into the field otherwise. */
-export function ComposerSendButton({ sending = false, className, ...props }: ComposerSendButtonProps) {
+export function ComposerSendButton({ className, ...props }: ComposerSendButtonProps) {
   return (
     <Button
       type="button"
@@ -72,7 +70,7 @@ export function ComposerSendButton({ sending = false, className, ...props }: Com
       )}
       {...props}
     >
-      {sending ? <Loader2 className="animate-spin" /> : <Send />}
+      <Send />
     </Button>
   );
 }

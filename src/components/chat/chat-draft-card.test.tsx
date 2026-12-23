@@ -303,7 +303,7 @@ describe("ChatDraftCard", () => {
   });
 
   describe("status states", () => {
-    it("shows loading spinner and disables buttons when confirming", () => {
+    it("shows Confirmando… and disables buttons when confirming", () => {
       render(<ChatDraftCard {...defaultProps} status="confirming" />);
 
       expect(screen.getByTestId("draft-confirm-button")).toBeDisabled();

@@ -62,6 +62,7 @@ export function ConversationsListContent() {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<BalanceFilter>("all");
   const [direction, setDirection] = useState<1 | -1>(1);
+  const [archivingGroupIds, setArchivingGroupIds] = useState<readonly string[]>([]);
 
   const setArchivedView = (show: boolean) => {
     const url = new URL(window.location.href);
@@ -77,12 +78,15 @@ export function ConversationsListContent() {
   };
 
   const changeArchive = async (groupId: string, archived: boolean) => {
+    setArchivingGroupIds((ids) => [...ids, groupId]);
     try {
       await (archived ? archiveGroup(groupId) : unarchiveGroup(groupId));
       toast.success(archived ? "Conversa arquivada" : "Conversa desarquivada");
     } catch (error) {
       haptics.error();
       toast.error(ledgerErrorMessage(error));
+    } finally {
+      setArchivingGroupIds((ids) => ids.filter((id) => id !== groupId));
     }
   };
 
@@ -242,6 +246,7 @@ export function ConversationsListContent() {
                   <ConversationRow
                     row={row}
                     showArchiveWarning={!archivedView && row.archiveAction === "unarchive"}
+                    archiving={archivingGroupIds.includes(row.groupId)}
                   />
                 </SwipeableArchiveRow>
               </motion.li>

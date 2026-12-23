@@ -42,7 +42,7 @@ function formatRelativeTime(dateStr: string): string {
 
 function ChargeHistorySkeleton() {
   return (
-    <div className="mt-8 space-y-3" aria-label="Carregando cobranças">
+    <div role="status" className="mt-8 space-y-3" aria-label="Carregando cobranças">
       {[1, 2, 3].map((item) => (
         <div key={item} className="rounded-xl border bg-card p-3">
           <div className="flex items-center gap-3">
@@ -72,6 +72,14 @@ export function ChargeHistoryList({ embedded = false }: ChargeHistoryListProps =
     await retryPendingVendorChargeCancellations();
     await loadVendorCharges();
   }, []);
+
+  const [retrying, setRetrying] = useState(false);
+  const retry = useCallback(() => {
+    setRetrying(true);
+    void load()
+      .catch(() => {})
+      .finally(() => setRetrying(false));
+  }, [load]);
 
   useEffect(() => {
     void load().catch(() => {
@@ -132,7 +140,8 @@ export function ChargeHistoryList({ embedded = false }: ChargeHistoryListProps =
       ) : charges.length === 0 && read.status === "error" ? (
         <SyncErrorState
           message={ledgerErrorMessage(new LedgerError(read.code))}
-          onRetry={load}
+          retrying={retrying}
+          onRetry={retry}
         />
       ) : charges.length === 0 ? (
         <EmptyState miniature="caramelo" title="Nenhuma cobrança ainda" description="Seus recebimentos por Pix ficam aqui." actionLabel="Ir para início" onAction={() => { window.location.href = "/app"; }} />
@@ -209,10 +218,11 @@ export function ChargeHistoryList({ embedded = false }: ChargeHistoryListProps =
               variant="outline"
               size="sm"
               onClick={handleLoadMore}
-              disabled={loadingMore}
+              pending={loadingMore}
+              pendingLabel="Carregando…"
               className="mt-3 w-full"
             >
-              {loadingMore ? "Carregando..." : "Carregar mais"}
+              Carregar mais
             </Button>
           )}
         </>

@@ -91,10 +91,11 @@ export function VoidSettlementDialog({
               }
               onConfirm();
             }}
-            disabled={busy}
+            pending={busy}
+            pendingLabel="Desfazendo…"
             className="min-h-11 w-full rounded-lg"
           >
-            {busy ? "Desfazendo…" : "Desfazer"}
+            Desfazer
           </Button>
         </div>
       </PopoverContent>

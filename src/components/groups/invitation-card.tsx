@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { UserAvatar } from "@/components/shared/user-avatar";
 import { Button } from "@/components/ui/button";
 import { SectionCard } from "@/components/ui/section-card";
@@ -16,13 +17,24 @@ export function InvitationCard({
   snapshot: GroupSnapshot;
   meId: string;
   busy: boolean;
-  onAccept: () => void;
-  onDecline: () => void;
+  onAccept: () => Promise<boolean>;
+  onDecline: () => Promise<boolean>;
 }) {
+  const [action, setAction] = useState<"accept" | "decline" | null>(null);
   const myMember = snapshot.members.find((m) => m.userId === meId);
   const inviter: GroupMember | undefined =
     snapshot.members.find((m) => m.userId === myMember?.invitedBy) ??
     snapshot.members.find((m) => m.userId === snapshot.group.creatorId);
+
+  const respond = async (next: "accept" | "decline", answer: () => Promise<boolean>) => {
+    haptics.tap();
+    setAction(next);
+    try {
+      await answer();
+    } finally {
+      setAction(null);
+    }
+  };
 
   return (
     <SectionCard className="p-3">
@@ -57,21 +69,19 @@ export function InvitationCard({
         <Button
           variant="ghost"
           disabled={busy}
+          pending={action === "decline"}
+          pendingLabel="Recusando…"
           aria-label={`Recusar convite para ${snapshot.group.name}`}
-          onClick={() => {
-            haptics.tap();
-            onDecline();
-          }}
+          onClick={() => void respond("decline", onDecline)}
         >
           Recusar
         </Button>
         <Button
           disabled={busy}
+          pending={action === "accept"}
+          pendingLabel="Aceitando…"
           aria-label={`Aceitar convite para ${snapshot.group.name}`}
-          onClick={() => {
-            haptics.tap();
-            onAccept();
-          }}
+          onClick={() => void respond("accept", onAccept)}
         >
           Aceitar
         </Button>

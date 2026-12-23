@@ -64,7 +64,7 @@ export function GroupMembersSection({ snapshot, meId, onDepart, settingsOnly = f
   const [removing, setRemoving] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const [archiving, setArchiving] = useState(false);
+  const [archiving, setArchiving] = useState<"archive" | "unarchive" | null>(null);
   const [shareGuest, setShareGuest] = useState<{
     guestId: string;
     guestName: string;
@@ -114,11 +114,10 @@ export function GroupMembersSection({ snapshot, meId, onDepart, settingsOnly = f
       onDepart();
       router.replace("/app/groups");
     } catch (e) {
+      setLeaving(false);
       haptics.error();
       toast.error(ledgerErrorMessage(e));
       setConfirmLeave(false);
-    } finally {
-      setLeaving(false);
     }
   };
 
@@ -164,32 +163,32 @@ export function GroupMembersSection({ snapshot, meId, onDepart, settingsOnly = f
       onDepart();
       router.replace("/app/groups");
     } catch (e) {
+      setDeleting(false);
       haptics.error();
       toast.error(ledgerErrorMessage(e));
       setConfirmDelete(false);
-    } finally {
-      setDeleting(false);
     }
   };
 
   const handleArchive = async () => {
     if (archiveAction !== "archive" && archiveAction !== "unarchive") return;
-    setArchiving(true);
+    const action = archiveAction;
+    setArchiving(action);
     haptics.tap();
     try {
-      if (archiveAction === "archive") {
+      if (action === "archive") {
         await archiveGroup(snapshot.group.id);
         toast.success("Grupo arquivado");
         router.replace("/app/groups");
       } else {
         await unarchiveGroup(snapshot.group.id);
         toast.success("Grupo desarquivado");
+        setArchiving(null);
       }
     } catch (error) {
+      setArchiving(null);
       haptics.error();
       toast.error(ledgerErrorMessage(error));
-    } finally {
-      setArchiving(false);
     }
   };
 
@@ -288,7 +287,8 @@ export function GroupMembersSection({ snapshot, meId, onDepart, settingsOnly = f
                     size="sm"
                     variant="outline"
                     className="mt-2 w-full gap-1.5 text-xs"
-                    disabled={issuingGuestId === guest.id}
+                    pending={issuingGuestId === guest.id}
+                    pendingLabel="Compartilhando…"
                     onClick={() => handleShareGuest(guest)}
                     aria-label={`Compartilhar convite de ${guest.displayName}`}
                   >
@@ -306,7 +306,9 @@ export function GroupMembersSection({ snapshot, meId, onDepart, settingsOnly = f
             <Button
               variant="outline"
               className="w-full gap-2"
-              disabled={archiving || archiveAction === "blocked_by_balance"}
+              disabled={archiveAction === "blocked_by_balance"}
+              pending={archiving !== null}
+              pendingLabel={archiving === "unarchive" ? "Desarquivando…" : "Arquivando…"}
               aria-describedby={archiveAction === "blocked_by_balance" ? "archive-balance-reason" : undefined}
               onClick={() => void handleArchive()}
             >
@@ -343,7 +345,7 @@ export function GroupMembersSection({ snapshot, meId, onDepart, settingsOnly = f
         ))}
       </div>
 
-      <Popover open={confirmRemove !== null} onOpenChange={(open) => { if (!open) setConfirmRemove(null); }}>
+      <Popover open={confirmRemove !== null} dismissable={!removing} onOpenChange={(open) => { if (!open) setConfirmRemove(null); }}>
         <PopoverContent anchor={confirmRemove?.anchor} align="end">
           <PopoverTitle>{confirmRemove?.pending ? "Cancelar convite?" : "Remover membro?"}</PopoverTitle>
           <PopoverDescription>
@@ -351,8 +353,8 @@ export function GroupMembersSection({ snapshot, meId, onDepart, settingsOnly = f
               ? `${confirmRemove?.name} ainda tem saldo nesse grupo. Acertem as contas antes.`
               : confirmRemove?.pending ? `Cancelar o convite de ${confirmRemove.name}?` : `${confirmRemove?.name} perderá o acesso ao grupo.`}
           </PopoverDescription>
-          <Button variant="destructive" onClick={handleRemoveMember} disabled={removing}>
-            {removing ? "Removendo…" : confirmRemove?.pending ? "Cancelar convite" : "Remover"}
+          <Button variant="destructive" onClick={handleRemoveMember} pending={removing} pendingLabel="Removendo…">
+            {confirmRemove?.pending ? "Cancelar convite" : "Remover"}
           </Button>
         </PopoverContent>
       </Popover>
@@ -383,9 +385,10 @@ export function GroupMembersSection({ snapshot, meId, onDepart, settingsOnly = f
             <Button
               variant="destructive"
               onClick={handleLeaveGroup}
-              disabled={leaving}
+              pending={leaving}
+              pendingLabel="Saindo…"
             >
-              {leaving ? "Saindo…" : "Sair"}
+              Sair
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -415,9 +418,10 @@ export function GroupMembersSection({ snapshot, meId, onDepart, settingsOnly = f
             <Button
               variant="destructive"
               onClick={handleDeleteGroup}
-              disabled={deleting}
+              pending={deleting}
+              pendingLabel="Excluindo…"
             >
-              {deleting ? "Excluindo…" : "Excluir"}
+              Excluir
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -439,7 +443,8 @@ export function GroupMembersSection({ snapshot, meId, onDepart, settingsOnly = f
             <Button
               variant="outline"
               className="w-full gap-2"
-              disabled={issuingGuestId === shareGuest.guestId}
+              pending={issuingGuestId === shareGuest.guestId}
+              pendingLabel="Gerando…"
               onClick={() =>
                 handleShareGuest({
                   id: shareGuest.guestId,
