@@ -141,9 +141,10 @@ describe("keyring state epochs", () => {
       ]);
     });
 
-    it("omits pending reshares and my wraps from the group state", () => {
+    it("keeps pending members and omits my wraps from the group state", () => {
       const decoded = decodeGroupKeyringState({ ...groupState, epochs: [], members: [MEMBER], pending: [PENDING], myWraps: [MY_WRAP] });
-      expect(decoded.ok ? Object.keys(decoded.value).sort() : null).toEqual(["currentEpoch", "epochs", "members", "rotationRequiredAt"]);
+      expect(decoded.ok ? Object.keys(decoded.value).sort() : null).toEqual(["currentEpoch", "epochs", "members", "pending", "rotationRequiredAt"]);
+      expect(decoded.ok ? decoded.value.pending : null).toEqual([PENDING]);
     });
   });
 });

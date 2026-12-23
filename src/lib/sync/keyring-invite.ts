@@ -16,10 +16,10 @@ export async function inviteeWraps(input: { groupId: string; inviteeId: string }
   if (getAuthGeneration() !== auth) throw new LedgerError("unauthenticated");
   const currentEpoch = keySession.currentEpochs.get(input.groupId);
   if (currentEpoch === undefined) throw new LedgerError("keyring_required");
-  const identity = (await identitiesFor([input.inviteeId])).get(input.inviteeId);
-  if (!identity) throw new LedgerError("recipient_has_no_keys");
-  if (identity.trusted === null) throw new LedgerError("identity_changed");
-  return wrapEpochsFor({ groupId: input.groupId, recipient: identity.trusted, epochs: epochsThrough(currentEpoch) });
+  const recipient = (await identitiesFor([input.inviteeId])).get(input.inviteeId);
+  if (recipient === undefined) throw new LedgerError("recipient_has_no_keys");
+  if (recipient === null) throw new LedgerError("identity_changed");
+  return wrapEpochsFor({ groupId: input.groupId, recipient, epochs: epochsThrough(currentEpoch) });
 }
 
 /**

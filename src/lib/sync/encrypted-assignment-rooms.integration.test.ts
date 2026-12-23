@@ -19,12 +19,10 @@ import {
   setAssignmentRoomShareMember,
 } from "@/lib/sync/encrypted-assignment-rooms";
 import { deleteExpense, editExpense, restoreExpense } from "@/lib/sync/encrypted-expense-mutations";
-import { syncKeyrings } from "@/lib/sync/keyring";
 import { syncGroupLedger } from "@/lib/sync/ledger-read";
 import { newDeleteIntent, newEditIntent, newRestoreIntent } from "@/lib/sync/ledger-write-intent";
 import { readRoomKey } from "@/lib/sync/room-ledger-version";
 import { useAssignmentRoomStore } from "@/stores/assignment-room-store";
-import { useKeyStore } from "@/stores/key-store";
 import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
 import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
 import { actorRpcValue, actorRpcVoid } from "@/test/e2ee-actor-rpc";
@@ -221,8 +219,21 @@ describe.skipIf(!isIntegrationTestReady)("staged encrypted room client", () => {
       `select gm.status::text, (select count(*)::int from public.keyring_wraps w
          where w.group_id = gm.group_id and w.recipient_id = gm.user_id) as wraps
        from public.group_members gm where gm.group_id = $1 and gm.user_id = $2`, [ack.groupId, bruno.id]));
-    expect(rows).toEqual([{ status: "invited", wraps: 0 }]);
-    await syncKeyrings();
-    expect(useKeyStore.getState().pendingReshares[ack.groupId]).toMatchObject([{ userId: bruno.id, generation: 2 }]);
+    expect(rows).toEqual([{ status: "invited", wraps: 1 }]);
+  });
+
+  it("gives an accepted member who replaced their keys the whole history once another member syncs", async () => {
+    const [ana, bruno] = await createTestUsers(2);
+    const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno] });
+    openBrowser();
+    await registerGeneration(bruno, 2, "Outro navegador");
+    await signIn(ana);
+
+    await vi.waitFor(async () => {
+      const { rows } = await withPg((db) => db.query<{ epoch: number }>(
+        "select epoch from public.keyring_wraps where group_id = $1 and recipient_id = $2 and recipient_generation = 2",
+        [groupId, bruno.id]));
+      expect(rows).toEqual([{ epoch: 1 }]);
+    }, { timeout: 10_000 });
   });
 });

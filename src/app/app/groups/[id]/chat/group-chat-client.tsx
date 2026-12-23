@@ -16,7 +16,6 @@ import {
   type GroupPaymentStatus,
 } from "@/components/chat/group-register-payment-sheet";
 import { ChatBalanceStrip, ChatStrip } from "@/components/chat/chat-balance-strip";
-import { GroupKeyringActions } from "@/components/keys/group-keyring-actions";
 import { LockedGroupNotice } from "@/components/keys/locked-group-notice";
 import { MoneyReadState } from "@/components/shared/money-read-state";
 import { ScreenHeader } from "@/components/shared/screen-header";
@@ -284,7 +283,6 @@ export function GroupChatClient({ groupId }: GroupChatClientProps) {
         />
       )}
       <div className="flex min-h-0 flex-1 flex-col justify-center">
-        <GroupKeyringActions groupId={groupId} variant="chat" />
         <ChatThread
           groupId={groupId}
           meId={me.id}

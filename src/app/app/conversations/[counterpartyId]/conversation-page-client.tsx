@@ -16,7 +16,6 @@ import type { ChatExpenseResult } from "@/lib/chat-expense-parser";
 import { PersonProfile } from "@/components/person/person-profile";
 import { personHeroLayoutId } from "@/components/person/person-profile-view";
 import { ChatBalanceStrip, ChatStrip } from "@/components/chat/chat-balance-strip";
-import { GroupKeyringActions } from "@/components/keys/group-keyring-actions";
 import { LockedGroupNotice } from "@/components/keys/locked-group-notice";
 import { MoneyReadState } from "@/components/shared/money-read-state";
 import { UserAvatar } from "@/components/shared/user-avatar";
@@ -713,7 +712,6 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
             </div>
           ) : (
             <div className="flex min-h-0 flex-1 flex-col justify-center">
-              <GroupKeyringActions groupId={dm.group.id} variant="chat" />
               <ChatThread
                 groupId={dm.group.id}
                 meId={me.id}

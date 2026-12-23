@@ -6,7 +6,7 @@ export type KeyringFlight = { auth: number; queued: boolean; run: Promise<void> 
 
 export const keySession = {
   // Current epoch per group as of the last syncKeyrings run; the source of
-  // truth for currentEpochKey and releaseReshare between syncs.
+  // truth for currentEpochKey and the pending group-key release between syncs.
   currentEpochs: new Map<string, number>(),
   // A group this device created after a sync's read started is missing from
   // that read; the stamp keeps the sync from forgetting it.
@@ -25,6 +25,8 @@ export const keySession = {
   ensuring: new Map<string, Promise<void>>(),
   rotations: new Map<string, Promise<boolean>>(),
   publishedReshareClock: 0,
+  releasesInFlight: new Map<string, symbol>(),
+  settledReleases: new Set<string>(),
   keyringFlight: null as KeyringFlight | null,
   // account_keys.read allows 120 reads per user in a fixed 60 s window, so
   // after one refusal no directory read can pass before this time.
@@ -36,6 +38,8 @@ onAuthGenerationChange(() => {
   keySession.localEpochStamps.clear();
   keySession.keyringClock = 0;
   keySession.publishedReshareClock = 0;
+  keySession.releasesInFlight.clear();
+  keySession.settledReleases.clear();
   keySession.epochKeyCache.clear();
   keySession.contactKeys.clear();
   keySession.ensuring.clear();

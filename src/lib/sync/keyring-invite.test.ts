@@ -2,7 +2,7 @@ import { EMPTY_GROUP_STATE, respondWith, resetKeysTest, useLocalAccount } from "
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { equalBytes, utf8 } from "@/lib/e2ee/bytes";
 import { sealInviteKeyring } from "@/lib/e2ee/invite-keyring";
-import { loadAccount, loadEpochKeyBytes, saveAccountBundle, saveEpochKey, wipeKeystore } from "@/lib/e2ee/keystore";
+import { advancePin, loadAccount, loadEpochKeyBytes, saveAccountBundle, saveEpochKey, wipeKeystore } from "@/lib/e2ee/keystore";
 import { accountBundleBytes } from "@/lib/e2ee/labels";
 import { rpc, rpcVoid } from "@/lib/sync/client";
 import { LedgerError } from "@/lib/sync/errors";
@@ -26,7 +26,7 @@ describe("keys", () => {
     expect(vi.mocked(rpc).mock.calls.map((call) => call[0])).toEqual(["get_my_keyring_state"]);
   });
 
-  it("wraps every held epoch for the invitee and refuses an invitee without keys", async () => {
+  it("wraps every held epoch for an invitee who replaced their keys and refuses one without keys", async () => {
     const mine = await useLocalAccount();
     const theirs = await makeKeys();
     const epoch1 = utf8("0123456789abcdef0123456789abcdef");
@@ -60,6 +60,8 @@ describe("keys", () => {
       ],
       get_group_keyring_state: () => ({ ...EMPTY_GROUP_STATE, epochs: proofs }),
     });
+    const replaced = await makeKeys();
+    await advancePin(ME, { userId: OTHER, generation: 1, identityPublicRaw: replaced.identity.publicRaw });
     const wraps = await inviteeWraps({ groupId: G1, inviteeId: OTHER });
     expect(wraps.map((wrap) => [wrap.epoch, wrap.recipientId, wrap.recipientGeneration])).toEqual([
       [1, OTHER, 3],

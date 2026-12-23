@@ -53,7 +53,6 @@ describe("keys", () => {
     expect(stored !== null && equalBytes(stored, epoch1)).toBe(true);
     const state = useKeyStore.getState();
     expect(state.lockedGroupIds).toEqual([G2]);
-    expect(state.pendingReshares).toEqual({ [G2]: [{ userId: OTHER, generation: 3 }] });
     await expect(currentEpochKey(G1)).resolves.toEqual({ epoch: 1, key: expect.anything() });
     await expect(currentEpochKey(G2)).rejects.toMatchObject({ code: "group_locked" });
   });
@@ -233,7 +232,6 @@ describe("keys", () => {
 
     expect(await loadEpochKeyBytes({ ownerId: ME, groupId: G1, epoch: 1 })).toBeNull();
     expect(useKeyStore.getState().lockedGroupIds).toEqual([]);
-    expect(useKeyStore.getState().pendingReshares).toEqual({});
   });
 
   it("keeps a group this device created while a keyring sync was reading", async () => {
@@ -400,7 +398,7 @@ describe("keys", () => {
     await expect(currentEpochKey(G1)).rejects.toMatchObject({ code: "group_locked" });
   });
 
-  it("reads and wraps a held epoch through its historical author at the same generation", async () => {
+  it("reads a held epoch through its historical author and wraps it for the invitee's replaced key", async () => {
     const mine = await useLocalAccount();
     const author = await makeKeys();
     const successor = await makeKeys();
@@ -428,12 +426,12 @@ describe("keys", () => {
 
     const wraps = await inviteeWraps({ groupId: G1, inviteeId: OTHER });
 
-    expect(wraps.map((wrap) => [wrap.epoch, wrap.recipientId, wrap.recipientGeneration])).toEqual([[1, OTHER, 1]]);
+    expect(wraps.map((wrap) => [wrap.epoch, wrap.recipientId, wrap.recipientGeneration])).toEqual([[1, OTHER, 2]]);
     const opened = await hpkeOpen({
-      recipientKey: await importDecryptionKey(author.encryption.privatePkcs8),
-      recipientPublicRaw: author.encryption.publicRaw,
+      recipientKey: await importDecryptionKey(successor.encryption.privatePkcs8),
+      recipientPublicRaw: successor.encryption.publicRaw,
       info: utf8(KEYRING_WRAP_INFO),
-      aad: keyringWrapAad(G1, 1, OTHER, 1),
+      aad: keyringWrapAad(G1, 1, OTHER, 2),
       sealed: fromPgBytea(wraps[0].sealed),
     });
     expect(equalBytes(opened, raw)).toBe(true);

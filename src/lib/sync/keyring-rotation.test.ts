@@ -8,7 +8,7 @@ import { KEYRING_WRAP_INFO, keyringWrapAad } from "@/lib/e2ee/labels";
 import { advanceAuthGeneration, rpc, rpcVoid } from "@/lib/sync/client";
 import { LedgerError } from "@/lib/sync/errors";
 import { useKeyStore } from "@/stores/key-store";
-import { G1, G2, keyRow, makeKeys, ME, OTHER, wireProofRow, type Generated } from "./keys-test-fixtures";
+import { G1, G2, keyRow, makeKeys, ME, OTHER, signedProofRow, wireProofRow, type Generated } from "./keys-test-fixtures";
 import { currentEpochKey, epochKey, syncKeyrings } from "./keyring";
 import { newGroupKeyring, rotateGroupIfRequired, withCurrentEpoch } from "./keyring-rotation";
 
@@ -83,6 +83,11 @@ describe("keys", () => {
     const FLAGGED_AT = "2026-11-02T00:00:00.000Z";
     let flaggedAt: string | null = FLAGGED_AT;
     let theirRows: unknown[] = [];
+    let pending: unknown[] = [];
+    let myGeneration = 1;
+    let theirMembership = { userId: OTHER, status: "invited", generation: 1 };
+    let firstProof: unknown[] = [];
+    const proofs = () => [...firstProof, ...committedRotations()];
     let keyringRead = Promise.resolve();
 
     async function flagGroupFor(mine: Generated, myStatus: "invited" | "accepted", superseded = false): Promise<Generated> {
@@ -91,13 +96,17 @@ describe("keys", () => {
       if (superseded)
         await advancePin(ME, { userId: OTHER, generation: 1, identityPublicRaw: theirs.identity.publicRaw });
       flaggedAt = FLAGGED_AT;
+      pending = [];
+      firstProof = [];
+      myGeneration = 1;
+      theirMembership = { userId: OTHER, status: "invited", generation: superseded ? 2 : 1 };
       theirRows = [
         keyRow({ userId: OTHER, generation: 1, keys: theirs, superseded }),
         ...(superseded ? [keyRow({ userId: OTHER, generation: 2, keys: active })] : []),
       ];
       respondWith({
         get_my_keyring_state: async () => {
-          const snapshot = { groups: [{ groupId: G1, currentEpoch: 1, rotationRequiredAt: flaggedAt }], wraps: [], pending: [], epochs: committedRotations() };
+          const snapshot = { groups: [{ groupId: G1, currentEpoch: 1, rotationRequiredAt: flaggedAt }], wraps: [], pending: [], epochs: proofs() };
           await keyringRead;
           return snapshot;
         },
@@ -105,12 +114,12 @@ describe("keys", () => {
           currentEpoch: 1,
           rotationRequiredAt: flaggedAt,
           members: [
-            { userId: ME, status: myStatus, generation: 1 },
-            { userId: OTHER, status: "invited", generation: superseded ? 2 : 1 },
+            { userId: ME, status: myStatus, generation: myGeneration },
+            theirMembership,
           ],
-          pending: [],
+          pending,
           myWraps: [],
-          epochs: committedRotations(),
+          epochs: proofs(),
         }),
         get_account_keys: () => [keyRow({ userId: ME, generation: 1, keys: mine }), ...theirRows],
       });
@@ -181,20 +190,34 @@ describe("keys", () => {
       expect(useKeyStore.getState().rotationBlockers).toEqual({});
     });
 
-    it("leaves out a member whose newer key is unendorsed, without a blocker", async () => {
+    it("does not rotate past a member who replaced their keys after the group state was read", async () => {
       const theirs = await flagGroupFor(await useLocalAccount(), "accepted");
-      await advancePin(ME, { userId: OTHER, generation: 1, identityPublicRaw: theirs.identity.publicRaw });
       theirRows = [
         keyRow({ userId: OTHER, generation: 1, keys: theirs, superseded: true }),
         keyRow({ userId: OTHER, generation: 2, keys: await makeKeys() }),
       ];
 
-      await expect(rotateGroupIfRequired(G1)).resolves.toBe(true);
+      await expect(rotateGroupIfRequired(G1)).rejects.toMatchObject({ code: "incomplete_wraps" });
 
-      expect(rpcVoid).toHaveBeenCalledWith("rotate_group_epoch", expect.objectContaining({
-        p_wraps: [expect.objectContaining({ epoch: 2, recipientId: ME, recipientGeneration: 1 })],
-      }));
-      expect(useKeyStore.getState().rotationBlockers).toEqual({});
+      expect(rpcVoid).not.toHaveBeenCalledWith("rotate_group_epoch", expect.anything());
+    });
+
+    it("says this device's own keys are stale instead of rotating with them", async () => {
+      await flagGroupFor(await useLocalAccount(), "accepted");
+      myGeneration = 2;
+
+      await expect(rotateGroupIfRequired(G1)).rejects.toMatchObject({ code: "stale_account_key" });
+
+      expect(rpcVoid).not.toHaveBeenCalledWith("rotate_group_epoch", expect.anything());
+    });
+
+    it("never rotates from a locked device while another member can still give it the history", async () => {
+      await flagGroupFor(await useLocalAccount(), "accepted");
+      theirMembership = { userId: OTHER, status: "accepted", generation: 1 };
+
+      await expect(rotateGroupIfRequired(G1)).rejects.toMatchObject({ code: "group_locked" });
+
+      expect(rpcVoid).not.toHaveBeenCalledWith("rotate_group_epoch", expect.anything());
     });
 
     it("lets no slow keyring read put back the flag or the epoch a rotation replaced", async () => {
@@ -256,15 +279,46 @@ describe("keys", () => {
       expect(useKeyStore.getState().rotationRequiredGroupIds).toEqual([]);
     });
 
-    it("rotates once and leaves out a member whose newer key is unendorsed", async () => {
+    it("rotates once and wraps a member's replaced key that has no endorsement", async () => {
       await flagGroupFor(await useLocalAccount(), "accepted", true);
 
       await expect(rotateGroupIfRequired(G1)).resolves.toBe(true);
 
       expect(rpcVoid).toHaveBeenCalledTimes(1);
       expect(rpcVoid).toHaveBeenCalledWith("rotate_group_epoch", expect.objectContaining({
-        p_wraps: [expect.objectContaining({ epoch: 2, recipientId: ME, recipientGeneration: 1 })],
+        p_wraps: [
+          expect.objectContaining({ epoch: 2, recipientId: ME, recipientGeneration: 1 }),
+          expect.objectContaining({ epoch: 2, recipientId: OTHER, recipientGeneration: 2 }),
+        ],
       }));
+    });
+
+    async function awaitFirstEpoch(mine: Generated): Promise<void> {
+      await flagGroupFor(mine, "accepted", true);
+      const raw = utf8("0123456789abcdef0123456789abcdef");
+      await saveEpochKey({ ownerId: ME, groupId: G1, epoch: 1, raw });
+      firstProof = [await signedProofRow(mine, { groupId: G1, epoch: 1, creatorId: ME, raw })];
+      pending = [{ groupId: G1, userId: OTHER, generation: 2 }];
+    }
+
+    it("gives a pending member every earlier epoch before wrapping the new one", async () => {
+      await awaitFirstEpoch(await useLocalAccount());
+
+      await expect(rotateGroupIfRequired(G1)).resolves.toBe(true);
+
+      expect(vi.mocked(rpcVoid).mock.calls.map(([name]) => name)).toEqual(["fulfill_reshare", "rotate_group_epoch"]);
+      expect(rpcVoid).toHaveBeenNthCalledWith(1, "fulfill_reshare", expect.objectContaining({
+        p_user_id: OTHER, p_generation: 2, p_wraps: [expect.objectContaining({ epoch: 1, recipientGeneration: 2 })],
+      }));
+    });
+
+    it("does not rotate past a pending member it could not give the earlier epochs", async () => {
+      await awaitFirstEpoch(await useLocalAccount());
+      vi.mocked(rpcVoid).mockRejectedValueOnce(new LedgerError("network"));
+
+      await expect(rotateGroupIfRequired(G1)).rejects.toMatchObject({ code: "network" });
+
+      expect(rpcVoid).not.toHaveBeenCalledWith("rotate_group_epoch", expect.anything());
     });
 
     it("leaves the rotation to a member when this account is only invited", async () => {
