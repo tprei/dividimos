@@ -32,6 +32,22 @@ describe("initialsOf", () => {
     expect(initialsOf("J")).toBe("J");
   });
 
+  it("ignores digit tokens when the name has letters", () => {
+    expect(initialsOf("Viagem 2025")).toBe("VI");
+    expect(initialsOf("Apê 302")).toBe("AP");
+    expect(initialsOf("Casa 2 Praia")).toBe("CP");
+    expect(initialsOf("2Casa")).toBe("CA");
+  });
+
+  it("uses digits only when the name has no letters", () => {
+    expect(initialsOf("2025")).toBe("20");
+  });
+
+  it("ignores ordinal marks when the name has letters", () => {
+    expect(initialsOf("Apt 1\u00BA")).toBe("AP");
+    expect(initialsOf("2\u00AA Turma")).toBe("TU");
+  });
+
   it("normalizes NFD input before picking initials", () => {
     expect(initialsOf("E\u0301der")).toBe("ÉD");
     expect(initialsOf("E\u0301der Silva")).toBe("ÉS");
