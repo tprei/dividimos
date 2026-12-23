@@ -87,7 +87,7 @@ function GroupRow({
             <Money
               cents={Math.abs(netCents)}
               size="sm"
-              tone="auto"
+              tone={netCents < 0 ? "negative" : "auto"}
               label={`${balanceLabel} ${formatBRL(Math.abs(netCents))}`}
             />
             <span className="text-xs text-muted-foreground">{balanceLabel}</span>

@@ -560,7 +560,7 @@ describe("DashboardContent", () => {
     });
 
     expect(within(hero).getByText("Você deve no total")).toBeInTheDocument();
-    expect(within(hero).getByText(/20,00/)).toBeInTheDocument();
+    expect(within(hero).getByText(/^R\$\s*20,00$/)).toHaveClass("text-destructive-text");
     expect(screen.getByRole("button", { name: /Dave Lima, te deve/ })).toBeInTheDocument();
   });
 
