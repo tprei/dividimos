@@ -247,6 +247,8 @@ export async function finalizeAssignmentRoom(input: FinalizeAssignmentRoomInput)
         const identity = identities.get(id);
         if (!identity) throw new LedgerError("recipient_has_no_keys");
         if (!identity.trusted) throw new LedgerError("identity_changed");
+        if (identity.newerUntrusted?.unendorsed) return [];
+        if (identity.newerUntrusted) throw new LedgerError("identity_changed");
         return wrapEpochsFor({ groupId, recipient: identity.trusted, epochs });
       }))).flat();
     };
