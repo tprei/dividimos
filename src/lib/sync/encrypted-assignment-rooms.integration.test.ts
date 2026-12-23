@@ -4,9 +4,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildAssignmentRoomUrl } from "@/lib/assignment-room-qr";
 import { ROOM_TICKS_PER_UNIT } from "@/lib/assignment-room-money";
 import { decodeSealedRoomView } from "@/lib/ledger/decode-sealed-room";
+import { registerGeneration } from "@/lib/ledger/rpc-group-keyring-test-support";
 import { importAeadKey } from "@/lib/e2ee/aead";
-import { toBase64Url, toPgBytea } from "@/lib/e2ee/bytes";
+import { fromPgBytea, toBase64Url, toPgBytea } from "@/lib/e2ee/bytes";
 import { randomBytes } from "@/lib/e2ee/hash";
+import { advancePin } from "@/lib/e2ee/keystore";
 import { sealRoomPerson } from "@/lib/e2ee/room-draft";
 import { openAssignmentRoomView } from "@/lib/sync/assignment-rooms";
 import type * as Client from "@/lib/sync/client";
@@ -14,6 +16,7 @@ import type * as MutationOutcome from "@/lib/sync/mutation-outcome";
 import {
   captureAssignmentRoomLink, claimAssignmentRoomGuest, closeAssignmentRoom, createAssignmentRoom, finalizeAssignmentRoom,
   getAssignmentRoomJoinToken, joinAssignmentRoom, refreshAssignmentRoomCompletion, rotateAssignmentRoomJoin, setAssignmentRoomItemClaims,
+  setAssignmentRoomShareMember,
 } from "@/lib/sync/encrypted-assignment-rooms";
 import { deleteExpense, editExpense, restoreExpense } from "@/lib/sync/encrypted-expense-mutations";
 import { syncGroupLedger } from "@/lib/sync/ledger-read";
@@ -24,7 +27,7 @@ import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
 import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
 import { actorRpcValue, actorRpcVoid } from "@/test/e2ee-actor-rpc";
 import { browserSession, enterBrowserAs } from "@/test/e2ee-browser";
-import { acceptInvitation, createE2eeActor, createTestUsers, expectRpcError, type TestUser } from "@/test/integration-helpers";
+import { acceptInvitation, createE2eeActor, createTestUsers, expectRpcError, withPg, type TestUser } from "@/test/integration-helpers";
 import { isIntegrationTestReady } from "@/test/integration-setup";
 import type { Database } from "@/types/database";
 import type { AssignmentGroupTarget } from "@/types/assignment-room";
@@ -170,5 +173,67 @@ describe.skipIf(!isIntegrationTestReady)("staged encrypted room client", () => {
     const restored = await refreshAssignmentRoomCompletion(roomId);
     expect(restored).toMatchObject({ selfParticipantIndex: 2, bill: { ...planned.bill, title: "Pizza e amigos", versionNo: 4 } });
     expect((await expectActorsAgree([host, member, claimant], groupId)).expenses[0].versionNo).toBe(4);
+  });
+
+  it.each(["new", "existing"] as const)("finalizes a %s group room for a joiner who replaced their account keys", async (kind) => {
+    const [ana, bruno] = await createTestUsers(2);
+    openBrowser();
+    const joiner = await createE2eeActor(bruno);
+    const groupTarget: AssignmentGroupTarget = kind === "new" ? { kind, name: "Hot pot" }
+      : { kind, groupId: await createKeyedGroup({ owner: ana, accepted: [] }) };
+    const host = await signIn(ana);
+    const draft = await createAssignmentRoom({ groupTarget,
+      header: { title: "Hot pot", occurredOn: "2026-12-21", serviceFeeBasisPoints: 0, fixedFeeCents: 0 },
+      items: [{ description: "Hot pot", quantityMilliunits: 1_000, unitPriceCents: 15_352, totalPriceCents: 15_352, splitMode: "shared" }],
+      participants: [{ id: crypto.randomUUID(), displayName: ana.name, userId: ana.id }],
+    });
+    const roomId = draft.room.id;
+    const { rows: pinned } = await withPg((db) => db.query<{ key: string }>(
+      "select '\\x' || encode(identity_public_key, 'hex') as key from public.account_keys where user_id = $1", [bruno.id]));
+    await advancePin(ana.id, { userId: bruno.id, generation: 1, identityPublicRaw: fromPgBytea(pinned[0].key) });
+    await registerGeneration(bruno, 2, "Outro aparelho");
+
+    const fragment = getAssignmentRoomJoinToken(roomId);
+    if (!fragment) throw new Error("No room invite");
+    const [joinToken] = fragment.replace("#", "").split("~");
+    const participantId = crypto.randomUUID();
+    const personCt = await sealRoomPerson({ roomId, slotId: participantId, key: await importAeadKey(await host.openRoomKey(roomId)),
+      person: { v: 1, displayName: bruno.name, avatarUrl: null } });
+    actorRpcValue(await joiner.client.rpc("join_assignment_room", {
+      p_room_id: roomId, p_join_token: joinToken, p_member_token: `armm1_${toBase64Url(randomBytes(32))}`,
+      p_participant_id: participantId, p_person_ct: toPgBytea(personCt),
+    }), decodeSealedRoomView);
+
+    const [item] = draft.room.items;
+    await setAssignmentRoomShareMember({ roomId, itemId: item.id, participantId: draft.room.selfParticipantId, member: true });
+    const shared = await setAssignmentRoomShareMember({ roomId, itemId: item.id, participantId, member: true });
+    const closed = await closeAssignmentRoom({ roomId, expectedRevision: shared.room.revision });
+    if (closed.role !== "host") throw new Error("No host view");
+    const payers = [{ participantIndex: 0, amountCents: 5_490 }, { participantIndex: 1, amountCents: 9_862 }];
+    const planned = await host.prepareRoomFinalize({ view: closed, roomKey: await host.openRoomKey(roomId), payers });
+
+    const { ack } = await finalizeAssignmentRoom({ roomId, expectedRevision: closed.room.revision, payload: planned.payload });
+
+    expect(ack).toMatchObject({ expenseId: roomId, versionNo: 1 });
+    const { rows } = await withPg((db) => db.query<{ status: string; wraps: number }>(
+      `select gm.status::text, (select count(*)::int from public.keyring_wraps w
+         where w.group_id = gm.group_id and w.recipient_id = gm.user_id) as wraps
+       from public.group_members gm where gm.group_id = $1 and gm.user_id = $2`, [ack.groupId, bruno.id]));
+    expect(rows).toEqual([{ status: "invited", wraps: 1 }]);
+  });
+
+  it("gives an accepted member who replaced their keys the whole history once another member syncs", async () => {
+    const [ana, bruno] = await createTestUsers(2);
+    const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno] });
+    openBrowser();
+    await registerGeneration(bruno, 2, "Outro navegador");
+    await signIn(ana);
+
+    await vi.waitFor(async () => {
+      const { rows } = await withPg((db) => db.query<{ epoch: number }>(
+        "select epoch from public.keyring_wraps where group_id = $1 and recipient_id = $2 and recipient_generation = 2",
+        [groupId, bruno.id]));
+      expect(rows).toEqual([{ epoch: 1 }]);
+    }, { timeout: 10_000 });
   });
 });

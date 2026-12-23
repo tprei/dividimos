@@ -24,7 +24,7 @@ import { Input } from "@/components/ui/input";
 import { isBotGroup } from "@/lib/bot-group";
 import { formatBRL } from "@/lib/currency";
 import { groupArchiveAction, myGroupNetCents } from "@/lib/group-lifecycle";
-import { groupSizeLabel } from "@/lib/ledger/group-names";
+import { groupSizeLabel, lockedGroupName } from "@/lib/ledger/group-names";
 import { ledgerErrorMessage } from "@/lib/sync/errors";
 import { archiveGroup, createGroup, unarchiveGroup } from "@/lib/sync/mutations-group";
 import { useInvitationActions } from "@/hooks/use-invitation-actions";
@@ -48,12 +48,13 @@ function GroupRow({
   const botGroup = isBotGroup(snapshot.members, meId);
   const locked = useKeyStore((state) => state.lockedGroupIds.includes(snapshot.group.id));
   const moneyRead = useAppStore((state) => selectMoneyRead(state, snapshot.group.id));
+  const name = locked ? lockedGroupName(snapshot, meId) : snapshot.group.name;
   const people = groupSizeLabel(snapshot);
 
   return (
     <ListRow
       href={`/app/groups/${snapshot.group.id}`}
-      title={snapshot.group.name}
+      title={name}
       subtitle={
         locked || moneyRead !== "ready"
           ? people

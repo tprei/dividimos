@@ -642,4 +642,21 @@ describe("ExpenseDetail", () => {
       ).toBeInTheDocument();
     });
   });
+
+  it("asks for access while the bill's group is locked and reloads once a group key opens", async () => {
+    vi.mocked(refreshExpense).mockClear();
+    useAppStore.setState({
+      expenseDetails: {},
+      reads: { [expenseReadKey("e1")]: { status: "error", code: "group_locked" } },
+    });
+    render(<ExpenseDetail expenseId="e1" />);
+
+    expect(screen.getByText("Acesso pendente")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Pedir acesso" })).toBeInTheDocument();
+    expect(screen.queryByText("Não foi possível carregar")).not.toBeInTheDocument();
+    expect(refreshExpense).toHaveBeenCalledTimes(1);
+
+    act(() => useKeyStore.getState().countOpenedEpoch());
+    await waitFor(() => expect(refreshExpense).toHaveBeenCalledTimes(2));
+  });
 });

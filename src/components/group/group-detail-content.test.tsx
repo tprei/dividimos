@@ -285,7 +285,7 @@ describe("GroupDetailContent", () => {
     render(<GroupDetailContent groupId={groupId} />);
 
     expect(screen.getByRole("heading", { name: "Acesso pendente" })).toBeInTheDocument();
-    expect(screen.getByText("Neste aparelho, as contas e mensagens só aparecem depois que alguém do grupo liberar seu acesso.")).toBeInTheDocument();
+    expect(screen.getByText("Por segurança, este aparelho ainda não tem acesso. Peça pra alguém do grupo abrir o Dividimos.")).toBeInTheDocument();
     expect(screen.queryByRole("radiogroup", { name: "Seções do grupo" })).not.toBeInTheDocument();
     expect(screen.queryByTestId("settlement-stub")).not.toBeInTheDocument();
     expect(screen.getAllByText("Carol Souza").length).toBeGreaterThan(0);
@@ -385,7 +385,7 @@ describe("GroupDetailContent", () => {
     expect(useKeyStore.getState().backupOfferGroupId).toBeNull();
   });
 
-  it("names the member a flagged group waits on beneath the header, even while locked, and clears in place", async () => {
+  it("names the member a flagged group waits on while locked, rotates only on request, and clears in place", async () => {
     seedLoaded();
     useKeyStore.setState({
       lockedGroupIds: [groupId],
@@ -397,10 +397,10 @@ describe("GroupDetailContent", () => {
     const notice = screen.getByText("Não deu pra atualizar as chaves do grupo: Carol ainda precisa abrir o Dividimos.");
     const locked = screen.getByRole("heading", { name: "Acesso pendente" });
     expect(notice.compareDocumentPosition(locked) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(rotateGroupIfRequired).toHaveBeenCalledExactlyOnceWith(groupId);
+    expect(rotateGroupIfRequired).not.toHaveBeenCalled();
 
     await userEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
-    expect(rotateGroupIfRequired).toHaveBeenCalledTimes(2);
+    expect(rotateGroupIfRequired).toHaveBeenCalledExactlyOnceWith(groupId);
 
     act(() => {
       useKeyStore.getState().setRotationBlocker(groupId, null);

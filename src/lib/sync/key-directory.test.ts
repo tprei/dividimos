@@ -20,12 +20,11 @@ describe("keys", () => {
       get_account_keys: () => [keyRow({ userId: OTHER, generation: 1, keys: theirs })],
     });
 
-    const view = (await identitiesFor([OTHER])).get(OTHER)!;
+    const trusted = (await identitiesFor([OTHER])).get(OTHER);
 
-    expect(view.trusted?.generation).toBe(1);
-    expect(equalBytes(view.trusted!.identityPublicRaw, theirs.identity.publicRaw)).toBe(true);
-    expect(equalBytes(view.trusted!.encryptionPublicRaw, theirs.encryption.publicRaw)).toBe(true);
-    expect(view.newerUntrusted).toBeNull();
+    expect(trusted?.generation).toBe(1);
+    expect(equalBytes(trusted!.identityPublicRaw, theirs.identity.publicRaw)).toBe(true);
+    expect(equalBytes(trusted!.encryptionPublicRaw, theirs.encryption.publicRaw)).toBe(true);
     const pin = await getPin(ME, OTHER);
     expect(pin?.generation).toBe(1);
     expect(equalBytes(pin!.identityPublicRaw, theirs.identity.publicRaw)).toBe(true);
@@ -47,16 +46,15 @@ describe("keys", () => {
       ],
     });
 
-    const view = (await identitiesFor([OTHER])).get(OTHER)!;
+    const trusted = (await identitiesFor([OTHER])).get(OTHER);
 
-    expect(view.trusted?.generation).toBe(2);
-    expect(view.newerUntrusted).toBeNull();
+    expect(trusted?.generation).toBe(2);
     const pin = await getPin(ME, OTHER);
     expect(pin?.generation).toBe(2);
     expect(equalBytes(pin!.identityPublicRaw, gen2.identity.publicRaw)).toBe(true);
   });
 
-  it("keeps the pin and reports an unendorsed newer generation", async () => {
+  it("adopts an unendorsed newer generation silently and moves the pin", async () => {
     await useLocalAccount();
     const gen1 = await makeKeys();
     const gen2 = await makeKeys();
@@ -68,14 +66,15 @@ describe("keys", () => {
       ],
     });
 
-    const view = (await identitiesFor([OTHER])).get(OTHER)!;
+    const trusted = (await identitiesFor([OTHER])).get(OTHER);
 
-    expect(view.trusted?.generation).toBe(1);
-    expect(view.newerUntrusted).toEqual({ generation: 2, unendorsed: true });
-    expect((await getPin(ME, OTHER))?.generation).toBe(1);
+    expect(trusted?.generation).toBe(2);
+    const pin = await getPin(ME, OTHER);
+    expect(pin?.generation).toBe(2);
+    expect(equalBytes(pin!.identityPublicRaw, gen2.identity.publicRaw)).toBe(true);
   });
 
-  it("leaves an unendorsed newer member out of the wraps and wraps the actor locally", async () => {
+  it("wraps a replaced key that carries no endorsement, trusting it silently", async () => {
     await useLocalAccount();
     const gen1 = await makeKeys();
     const gen2 = await makeKeys();
@@ -95,7 +94,10 @@ describe("keys", () => {
       memberIds: [ME, OTHER],
     });
 
-    expect(wraps).toEqual([expect.objectContaining({ epoch: 2, recipientId: ME, recipientGeneration: 1 })]);
+    expect(wraps).toEqual([
+      expect.objectContaining({ epoch: 2, recipientId: ME, recipientGeneration: 1 }),
+      expect.objectContaining({ epoch: 2, recipientId: OTHER, recipientGeneration: 2 }),
+    ]);
     expect(rpc).toHaveBeenCalledWith("get_account_keys", { p_user_ids: [OTHER] }, expect.any(Function));
   });
 
@@ -108,12 +110,10 @@ describe("keys", () => {
       get_account_keys: () => [keyRow({ userId: OTHER, generation: 1, keys: substitute })],
     });
 
-    const view = (await identitiesFor([OTHER])).get(OTHER)!;
+    const trusted = (await identitiesFor([OTHER])).get(OTHER);
 
-    expect(view.trusted).toBeNull();
-    expect(view.newerUntrusted).toEqual({ generation: 1, unendorsed: true });
+    expect(trusted).toBeNull();
     expect(equalBytes((await getPin(ME, OTHER))!.identityPublicRaw, pinned.identity.publicRaw)).toBe(true);
-    expect(useKeyStore.getState().changedIdentities[OTHER]).toEqual({ generation: 1, endorsed: false });
     await expect(
       keyringWrapsForMembers({
         account: useKeyStore.getState().account!,
@@ -123,39 +123,6 @@ describe("keys", () => {
         memberIds: [OTHER],
       }),
     ).rejects.toMatchObject({ code: "identity_changed" });
-  });
-
-  it("rejects an endorsement signed by someone else", async () => {
-    await useLocalAccount();
-    const gen1 = await makeKeys();
-    const gen2 = await makeKeys();
-    const attacker = await makeKeys();
-    await advancePin(ME, { userId: OTHER, generation: 1, identityPublicRaw: gen1.identity.publicRaw });
-    const forged = await sign(
-      await importSigningKey(attacker.identity.privatePkcs8),
-      endorsementMessage(OTHER, 2, gen2.identity.publicRaw, gen2.encryption.publicRaw),
-    );
-    respondWith({
-      get_account_keys: () => [
-        keyRow({ userId: OTHER, generation: 1, keys: gen1, superseded: true }),
-        keyRow({ userId: OTHER, generation: 2, keys: gen2, endorsement: forged }),
-      ],
-    });
-
-    const view = (await identitiesFor([OTHER])).get(OTHER)!;
-
-    expect(view.trusted?.generation).toBe(1);
-    expect(view.newerUntrusted).toEqual({ generation: 2, unendorsed: false });
-    expect((await getPin(ME, OTHER))?.generation).toBe(1);
-    await expect(
-      keyringWrapsForMembers({
-        account: useKeyStore.getState().account!,
-        groupId: G1,
-        epoch: 1,
-        raw: new Uint8Array(32),
-        memberIds: [OTHER],
-      }),
-    ).rejects.toMatchObject({ code: "identity_changed", memberId: OTHER });
   });
 
   it("wraps for a new contact through the key their handle lookup returned, within one session", async () => {

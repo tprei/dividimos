@@ -244,10 +244,10 @@ export async function finalizeAssignmentRoom(input: FinalizeAssignmentRoomInput)
       if (invitees.length === 0) return [];
       const identities = await identitiesFor(invitees);
       return (await Promise.all(invitees.map((id) => {
-        const identity = identities.get(id);
-        if (!identity) throw new LedgerError("recipient_has_no_keys");
-        if (!identity.trusted) throw new LedgerError("identity_changed");
-        return wrapEpochsFor({ groupId, recipient: identity.trusted, epochs });
+        const recipient = identities.get(id);
+        if (recipient === undefined) throw new LedgerError("recipient_has_no_keys");
+        if (recipient === null) throw new LedgerError("identity_changed");
+        return wrapEpochsFor({ groupId, recipient, epochs });
       }))).flat();
     };
     const [inviteeWraps, guestKeyring] = await Promise.all([

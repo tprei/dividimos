@@ -1,12 +1,16 @@
-import { Lock } from "lucide-react";
+import { Lock, Share2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { haptics } from "@/hooks/use-haptics";
 
 export interface LockedGroupNoticeProps {
   variant?: "full" | "row";
+  personName?: string;
+  onAsk?: () => void;
 }
 
 export const LOCKED_GROUP_TITLE = "Acesso pendente";
 
-export function LockedGroupNotice({ variant = "full" }: LockedGroupNoticeProps): React.JSX.Element {
+export function LockedGroupNotice({ variant = "full", personName, onAsk }: LockedGroupNoticeProps): React.JSX.Element {
   if (variant === "row") {
     return (
       <span className="flex items-center gap-1 text-xs leading-5 font-semibold whitespace-nowrap text-muted-foreground">
@@ -21,10 +25,24 @@ export function LockedGroupNotice({ variant = "full" }: LockedGroupNoticeProps):
       <div className="flex size-12 items-center justify-center rounded-2xl bg-muted text-muted-foreground">
         <Lock aria-hidden="true" className="size-6" />
       </div>
-      <h3 className="mt-3 text-base font-semibold text-balance">{LOCKED_GROUP_TITLE}</h3>
-      <p className="mt-1 max-w-72 text-sm leading-relaxed text-muted-foreground">
-        Neste aparelho, as contas e mensagens só aparecem depois que alguém do grupo liberar seu acesso.
+      <h2 className="mt-4 text-lg leading-6 font-bold text-balance">{LOCKED_GROUP_TITLE}</h2>
+      <p className="mt-2 max-w-76 text-base leading-6 text-pretty text-muted-foreground">
+        Por segurança, este aparelho ainda não tem acesso. Peça pra {personName ?? "alguém do grupo"} abrir o Dividimos.
       </p>
+      {onAsk && (
+        <Button
+          type="button"
+          variant="outline"
+          className="mt-6"
+          onClick={() => {
+            haptics.tap();
+            onAsk();
+          }}
+        >
+          <Share2 aria-hidden="true" />
+          Pedir acesso
+        </Button>
+      )}
     </div>
   );
 }

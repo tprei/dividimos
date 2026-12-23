@@ -11,12 +11,14 @@ import { ExpensePayers } from "./expense-payers";
 import { ExpenseParticipantList } from "./expense-participant-list";
 import { ExpenseSummaryCard } from "./expense-summary-card";
 import { GuestInviteDialog } from "./guest-invite-dialog";
+import { LockedGroupNotice } from "@/components/keys/locked-group-notice";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Money } from "@/components/shared/money";
 import { ScreenHeader } from "@/components/shared/screen-header";
 import { Skeleton } from "@/components/shared/skeleton";
 import { Button } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/segmented-control";
+import { useAskForAccess } from "@/hooks/use-ask-for-access";
 import { haptics } from "@/hooks/use-haptics";
 import { shareLink } from "@/lib/platform/share";
 import { formatOccurredOn } from "@/stores/app-selectors";
@@ -38,6 +40,7 @@ import {
 import { refreshExpense } from "@/lib/sync/refresh";
 import { SyncErrorState } from "@/components/shared/sync-error-state";
 import { expenseReadKey, IDLE_READ, useAppStore } from "@/stores/app-store";
+import { useKeyStore } from "@/stores/key-store";
 
 export function ExpenseDetail({ expenseId }: { expenseId: string }) {
   const router = useRouter();
@@ -71,7 +74,13 @@ export function ExpenseDetail({ expenseId }: { expenseId: string }) {
 
   const read = useAppStore((s) => s.reads[expenseReadKey(expenseId)] ?? IDLE_READ);
 
+  const askForAccess = useAskForAccess();
+  const openedEpochs = useKeyStore((s) => s.openedEpochs);
+  const openedAtLoad = useRef(openedEpochs);
+  const accessPending = !detail && read.status === "error" && read.code === "group_locked";
+
   const load = useCallback(() => {
+    openedAtLoad.current = useKeyStore.getState().openedEpochs;
     setUnavailable(false);
     refreshExpense(expenseId).catch((error: unknown) => {
       if (
@@ -93,6 +102,10 @@ export function ExpenseDetail({ expenseId }: { expenseId: string }) {
   useEffect(() => {
     load();
   }, [load]);
+
+  useEffect(() => {
+    if (accessPending && openedAtLoad.current !== openedEpochs) load();
+  }, [accessPending, load, openedEpochs]);
 
   const members = snapshot?.members;
   const invitedUserIds = useMemo(() => {
@@ -211,6 +224,15 @@ export function ExpenseDetail({ expenseId }: { expenseId: string }) {
           actionLabel="Voltar"
           onAction={() => router.push("/app")}
         />
+      </div>
+    );
+  }
+
+  if (accessPending) {
+    return (
+      <div className="mx-auto max-w-lg pb-6">
+        <ScreenHeader back title="Conta" />
+        <LockedGroupNotice onAsk={askForAccess} />
       </div>
     );
   }

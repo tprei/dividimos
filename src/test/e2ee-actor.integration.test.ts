@@ -194,9 +194,8 @@ describe.skipIf(!isIntegrationTestReady)("encrypted actor ledger", () => {
     const upgraded = await openE2eeActor(session);
     await requireGroupRotation(groupId);
     await expect(owner.rotate(groupId)).resolves.toBe(2);
-    await expect(upgraded.sync(groupId)).rejects.toMatchObject({ code: "group_locked" });
-    await expect(wrapsForActive(owner, groupId, [carla.id])).rejects.toMatchObject({ code: "identity_changed" });
-    await owner.releaseReshare(groupId, upgraded);
+    await upgraded.sync(groupId);
+    expect((await upgraded.wrapEpochs(groupId, [upgraded.publicKey()])).map((wrap) => wrap.epoch)).toEqual([1, 2]);
     expect((await wrapsForActive(owner, groupId, [carla.id])).map((wrap) => wrap.epoch)).toEqual([1, 2]);
     const link = await inviteLinkArgs(owner, groupId, { maxUses: 1 });
     const { token } = await rpcDecoded(owner.client, "create_invite_link", link.args, decodeInviteLink);

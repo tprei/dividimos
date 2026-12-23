@@ -9,7 +9,7 @@ import { edgeRetryFetch } from "./edge-retry";
 
 // Production canary for the security fixes: every probe runs as the seeded
 // bots, writes only inside a throwaway probe group, and cleans up in finally,
-// so it is safe on the 30-minute schedule.
+// so it is safe on the 6-hour schedule.
 
 const PROTECTED_TABLES = [
   "users",

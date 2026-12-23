@@ -852,7 +852,7 @@ describe("assignment room sync", () => {
       ]),
     );
     mocks.identitiesFor.mockResolvedValueOnce(
-      new Map([[JOINER_ID, { trusted: joinerTrusted }]]),
+      new Map([[JOINER_ID, joinerTrusted]]),
     );
     const joinerWrap = {
       epoch: 1,
