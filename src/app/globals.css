@@ -57,6 +57,7 @@
   --color-accent: var(--accent);
   --color-muted-foreground: var(--muted-foreground);
   --color-muted: var(--muted);
+  --color-skeleton: var(--skeleton);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-secondary: var(--secondary);
   --color-primary-foreground: var(--primary-foreground);
@@ -278,6 +279,9 @@
   --guest-claim-scrim: color-mix(in oklab, #000 40%, transparent);
   --spotlight-scrim: rgba(0, 0, 0, 0.6);
   --on-art-white: #fff;
+  --splash: #fea101;
+  --skeleton: color-mix(in oklab, var(--foreground) 9%, transparent);
+  --shimmer-light: color-mix(in oklab, #fff 65%, transparent);
   --onboard-step-fill: oklch(0.78 0.16 75);
   --onboard-step-track-fill: oklch(0.91 0.005 250);
   --photo-ink: #fff;
@@ -374,6 +378,8 @@
   --receipt-ink: oklch(0.27 0.015 250);
 
   --range-track: oklch(0.30 0.01 260);
+  --skeleton: color-mix(in oklab, var(--foreground) 13%, transparent);
+  --shimmer-light: color-mix(in oklab, #fff 9%, transparent);
 }
 
 /* Named stacking layers for overlays that must clear the stock z-50 dialog
@@ -381,6 +387,7 @@
 :root {
   --layer-guest-claim: 100;
   --layer-spotlight: 9999;
+  --layer-splash: 10000;
 }
 
 @utility z-guest-claim {
@@ -395,12 +402,30 @@
   z-index: var(--layer-spotlight);
 }
 
+@utility shimmer {
+  overflow: hidden;
+
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(100deg, transparent 20%, var(--shimmer-light), transparent 80%);
+    transform: translateX(-100%);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    &::after {
+      animation: shimmer 1.8s ease-in-out var(--shimmer-passes, infinite);
+    }
+  }
+}
+
 @keyframes shimmer {
   0% {
-    background-position: -200% 0;
+    transform: translateX(-100%);
   }
   100% {
-    background-position: 200% 0;
+    transform: translateX(100%);
   }
 }
 

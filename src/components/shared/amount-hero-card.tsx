@@ -36,7 +36,7 @@ const DETAIL_COLUMNS: Record<number, string> = {
  * Pass `role="region"` and an `aria-label` when the card is a landmark.
  */
 export function AmountHeroCard({ label, cents, loading = false, tone = "neutral", eyebrow, details = [], headerAction, className, ...props }: AmountHeroCardProps) {
-  const placeholder = loading ? "pulse" : "static";
+  const placeholder = loading ? "shimmer" : "static";
   const summary = (
     <>
       <p className="text-sm font-semibold text-muted-foreground">{label}</p>

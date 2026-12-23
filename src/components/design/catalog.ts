@@ -23,6 +23,7 @@ import { amountHeroCardExamples } from "@/components/shared/amount-hero-card.exa
 import { animatedCheckmarkExamples } from "@/components/shared/animated-checkmark.examples";
 import { archivedGroupBannerExamples } from "@/components/shared/archived-group-banner.examples";
 import { avatarStackExamples } from "@/components/shared/avatar-stack.examples";
+import { brandMarkExamples } from "@/components/shared/brand-mark.examples";
 import { celebrationExamples } from "@/components/shared/celebration.examples";
 import { emptyStateExamples } from "@/components/shared/empty-state.examples";
 import { groupAvatarExamples } from "@/components/shared/group-avatar.examples";
@@ -77,6 +78,7 @@ export const CATALOG: readonly ExampleSet[] = [
   animatedCheckmarkExamples,
   archivedGroupBannerExamples,
   avatarStackExamples,
+  brandMarkExamples,
   celebrationExamples,
   computedAmountExamples,
   emptyStateExamples,

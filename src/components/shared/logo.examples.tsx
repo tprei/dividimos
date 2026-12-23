@@ -6,7 +6,7 @@ export const logoExamples: ExampleSet = {
   name: "Logo",
   group: "shared",
   source: "src/components/shared/logo.tsx",
-  useWhen: "Use it as the brand mark in the landing header, the maintenance page and the onboarding form, and never as a loading indicator.",
+  useWhen: "Use it as the brand mark in the landing header, the maintenance page and the onboarding form, and reach for BrandMark when something is loading or has just finished.",
   examples: [
     {
       id: "sizes",

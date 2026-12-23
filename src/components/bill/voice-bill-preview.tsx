@@ -95,7 +95,7 @@ export function VoiceBillTicket({ title = "Prévia da conta", children }: { titl
  * what to say by watching what is still blank.
  */
 export function VoiceBillPreview({ sketch, state }: VoiceBillPreviewProps) {
-  const skeleton = state === "active" ? "pulse" : "static";
+  const skeleton = state === "active" ? "shimmer" : "static";
   return (
     <VoiceBillTicket>
       <Row label="O quê" fillKey={sketch.title} ghost={<Skeleton variant={skeleton} className={cn("h-4 w-28", GHOST_BAR)} />}>

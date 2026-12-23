@@ -49,11 +49,11 @@ export const iconButtonExamples: ExampleSet = {
     },
     {
       id: "busy",
-      title: "Busy and disabled",
+      title: "Waiting and disabled",
       render: () => (
         <div className="flex flex-wrap items-center gap-3">
-          <IconButton aria-label="Atualizando" aria-busy="true" disabled>
-            <RotateCw className="animate-spin" />
+          <IconButton aria-label="Atualizando" pending>
+            <RotateCw />
           </IconButton>
           <IconButton aria-label="Excluir" variant="outline" disabled>
             <Trash2 />
