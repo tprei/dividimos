@@ -76,7 +76,7 @@ export function NotificationPrompt() {
       >
         <div className="flex items-start gap-3">
           <Bell
-            className="mt-0.5 size-5 shrink-0 text-primary"
+            className="mt-0.5 size-5 shrink-0 text-primary-text"
             aria-hidden="true"
           />
           <div className="min-w-0">

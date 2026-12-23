@@ -176,7 +176,7 @@ export function SearchContent() {
               </h2>
               <div className="mt-3 overflow-hidden rounded-2xl border border-border bg-card divide-y">
                 {matchedGroups.slice(0, trimmed ? undefined : 5).map((group) => (
-                  <ListRow key={group.id} href={`/app/groups/${group.id}`} title={group.name} subtitle={`${group.memberCount} ${group.memberCount === 1 ? "membro" : "membros"}`} leading={<Users className="size-5 text-primary" />} />
+                  <ListRow key={group.id} href={`/app/groups/${group.id}`} title={group.name} subtitle={`${group.memberCount} ${group.memberCount === 1 ? "membro" : "membros"}`} leading={<Users className="size-5 text-primary-text" />} />
                 ))}
               </div>
             </div>

@@ -67,7 +67,7 @@ export function ChatDraftCard({
       <div className="mb-3 flex items-start justify-between gap-2">
         <div className="flex items-center gap-2">
           <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary/10">
-            <Sparkles className="h-4 w-4 text-primary" />
+            <Sparkles className="h-4 w-4 text-primary-text" />
           </div>
           <span className="text-xs font-medium text-muted-foreground">
             Conta sugerida

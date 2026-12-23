@@ -339,15 +339,16 @@ export function GroupDetailContent({ groupId }: { groupId: string }) {
                 action={
                   isAcceptedMember && (
                     <IconButton
-                      aria-label="Conversa"
-                      className="relative"
+                      aria-label={snapshot.unreadCount > 0 ? `Conversa, ${snapshot.unreadCount} não lida${snapshot.unreadCount === 1 ? "" : "s"}` : "Conversa"}
                       nativeButton={false}
                       role="link"
                       render={<Link href={`/app/groups/${groupId}/chat`} />}
                       onClick={() => haptics.tap()}
                     >
-                      <MessageSquare className="size-5" />
-                      {snapshot.unreadCount > 0 && <span aria-label={`${snapshot.unreadCount} mensagens não lidas`}><UnreadBadge count={snapshot.unreadCount} /></span>}
+                      <span className="relative">
+                        <MessageSquare className="size-5" aria-hidden="true" />
+                        <UnreadBadge count={snapshot.unreadCount} />
+                      </span>
                     </IconButton>
                   )
                 }

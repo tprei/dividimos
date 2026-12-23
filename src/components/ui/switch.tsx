@@ -53,11 +53,11 @@ function Switch({
     >
       <span
         data-slot="switch-track"
-        className="inline-flex shrink-0 items-center rounded-full border border-input transition-colors group-focus-visible/switch:border-ring group-focus-visible/switch:ring-3 group-focus-visible/switch:ring-ring/50 group-aria-invalid/switch:border-destructive group-data-[size=default]/switch:h-6 group-data-[size=default]/switch:w-11 group-data-[size=sm]/switch:h-5 group-data-[size=sm]/switch:w-9 group-data-checked/switch:bg-primary group-data-unchecked/switch:bg-muted"
+        className="inline-flex shrink-0 items-center rounded-full border-2 border-transparent transition-colors group-focus-visible/switch:border-ring group-focus-visible/switch:ring-3 group-focus-visible/switch:ring-ring/50 group-aria-invalid/switch:border-destructive group-data-[size=default]/switch:h-6 group-data-[size=default]/switch:w-11 group-data-[size=sm]/switch:h-5 group-data-[size=sm]/switch:w-9 group-data-checked/switch:bg-primary group-data-unchecked/switch:bg-switch-track"
       >
         <SwitchPrimitive.Thumb
           data-slot="switch-thumb"
-          className="pointer-events-none block rounded-full bg-foreground ring-0 motion-safe:transition-transform group-data-[size=default]/switch:size-5 group-data-[size=sm]/switch:size-4 data-checked:translate-x-full data-unchecked:translate-x-0 data-checked:bg-primary-foreground"
+          className="pointer-events-none block rounded-full bg-switch-thumb shadow-sm motion-safe:transition-transform group-data-[size=default]/switch:size-5 group-data-[size=sm]/switch:size-4 data-checked:translate-x-full data-unchecked:translate-x-0"
         />
       </span>
     </SwitchPrimitive.Root>

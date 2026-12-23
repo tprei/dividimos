@@ -259,7 +259,7 @@ export function ReceiptCameraView({
           {status === "starting" && (
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-background/95" role="status">
               <div className="w-full max-w-xs compact:hidden"><ReceiptCaptureArt reading /></div>
-              <Camera className="hidden size-8 text-primary compact:block motion-safe:animate-pulse" />
+              <Camera className="hidden size-8 text-primary-text compact:block motion-safe:animate-pulse" />
               <p className="text-base font-semibold">Iniciando câmera…</p>
             </div>
           )}

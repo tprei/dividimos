@@ -117,7 +117,7 @@ export function BillSummary({ expense, items, itemSplits = [], shares = [], part
     <div className="space-y-4">
       <div className="rounded-2xl border bg-card p-4">
         <div className="flex items-center gap-2 text-sm font-semibold">
-          <Calculator className="h-4 w-4 text-primary" />
+          <Calculator className="h-4 w-4 text-primary-text" />
           Resumo
         </div>
 
@@ -167,7 +167,7 @@ export function BillSummary({ expense, items, itemSplits = [], shares = [], part
       {perPerson.length > 0 && perPerson.some((p) => p.total > 0) && (
         <div className="rounded-2xl border bg-card p-4">
           <div className="flex items-center gap-2 text-sm font-semibold">
-            <Receipt className="h-4 w-4 text-primary" />
+            <Receipt className="h-4 w-4 text-primary-text" />
             Por pessoa
           </div>
 

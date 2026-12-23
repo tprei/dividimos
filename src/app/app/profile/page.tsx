@@ -259,7 +259,7 @@ function AuthenticatedProfilePage({
         </div>
         <button
           onClick={() => setShareOpen(true)}
-          className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary transition-colors hover:bg-primary/20"
+          className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary-text transition-colors hover:bg-primary/20"
           aria-label="Compartilhar perfil"
         >
           <QrCode className="h-5 w-5" />
@@ -364,7 +364,7 @@ function AuthenticatedProfilePage({
         </h2>
         <div className="rounded-2xl border bg-card">
           <div className="flex items-center gap-3 px-4 py-3">
-            <div className="grid size-10 shrink-0 place-items-center rounded-full bg-primary/15 text-primary">
+            <div className="grid size-10 shrink-0 place-items-center rounded-full bg-primary/15 text-primary-text">
               <QrCode className="size-5" />
             </div>
             <p className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground">

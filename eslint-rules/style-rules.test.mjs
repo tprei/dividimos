@@ -726,6 +726,20 @@ test("no-arbitrary-radius flags bracket radii on every side", () => {
   });
 });
 
+test("no-fill-tone-text flags fill colors used as text", () => {
+  ruleTester.run("no-fill-tone-text", dividimos.rules["no-fill-tone-text"], {
+    valid: [
+      { code: 'export const A = () => <div className="text-primary-text text-primary-foreground bg-primary border-success" />;' },
+      { code: 'export const A = () => <div className="text-success-text text-warning-foreground text-destructive" />;' },
+    ],
+    invalid: [
+      { code: 'export const A = () => <div className="size-4 text-primary" />;', errors: [{ message: /text-primary is a fill color/ }] },
+      { code: 'export const A = () => <div className="text-success/80" />;', errors: [{ message: /text-success\/80 is a fill color/ }] },
+      { code: 'export const A = () => <div className="hover:text-warning" />;', errors: [{ message: /hover:text-warning is a fill color/ }] },
+    ],
+  });
+});
+
 test("no-arbitrary-shadow flags bracket shadows and shadow filters", () => {
   ruleTester.run("no-arbitrary-shadow", dividimos.rules["no-arbitrary-shadow"], {
     valid: [

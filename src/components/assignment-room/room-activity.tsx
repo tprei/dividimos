@@ -152,7 +152,7 @@ export function RoomActivity({
           <AvatarStack people={joinParticipants.map((person) => ({ ...person, name: person.displayName }))} surface="muted" />
         </span>
       ) : (
-        <Activity className="size-4 shrink-0 text-primary" aria-hidden="true" />
+        <Activity className="size-4 shrink-0 text-primary-text" aria-hidden="true" />
       )}
       <span
         className="min-w-0 flex-1 break-words font-medium text-foreground"

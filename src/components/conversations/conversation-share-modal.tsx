@@ -158,7 +158,7 @@ export function ConversationShareModal({
                 key={contact.phone}
                 className="flex items-center gap-3 rounded-xl border bg-muted/30 p-3"
               >
-                <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary/10 text-primary">
+                <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary/10 text-primary-text">
                   <Users className="h-4 w-4" />
                 </div>
                 <div className="flex-1 min-w-0">

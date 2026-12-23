@@ -169,7 +169,7 @@ export function GuestInviteDialog({
             <GuestAvatar id={guest.id} name={guest.displayName} size="md" />
             <div className="min-w-0 flex-1">
               <DialogTitle className="break-words">Convidar {guest.displayName}</DialogTitle>
-              <p className="mt-0.5 text-sm font-semibold text-primary">
+              <p className="mt-0.5 text-sm font-semibold text-primary-text">
                 Parte de {formatBRL(shareCents)} em {expenseTitle}
               </p>
             </div>

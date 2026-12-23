@@ -637,9 +637,9 @@ describe("GroupDetailContent", () => {
 
     render(<GroupDetailContent groupId={groupId} />);
 
-    const chatLink = screen.getByRole("link", { name: "Conversa" });
+    const chatLink = screen.getByRole("link", { name: "Conversa, 7 não lidas" });
     expect(chatLink.getAttribute("href")).toBe(`/app/groups/${groupId}/chat`);
-    expect(screen.getByLabelText("7 mensagens não lidas")).toBeInTheDocument();
+    expect(chatLink).toHaveTextContent("7");
   });
 
   it("enters a not-joined group room through the sync layer before navigating to it", async () => {

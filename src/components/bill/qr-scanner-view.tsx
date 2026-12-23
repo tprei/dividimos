@@ -162,7 +162,7 @@ export function QrScannerView({ onDecode, paused = false, collapsed = false, onE
           variants={popIn} initial="hidden" animate="visible"
           className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-background/90"
         >
-          <ScanLine className="h-8 w-8 motion-safe:animate-pulse text-primary" />
+          <ScanLine className="h-8 w-8 motion-safe:animate-pulse text-primary-text" />
           <p className="text-sm">Iniciando câmera…</p>
         </motion.div>
       )}

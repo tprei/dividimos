@@ -431,7 +431,7 @@ export function PixQrModal({
               variants={popIn} initial="hidden" animate="visible" exit="exit"
               className="relative flex min-h-0 flex-1 flex-col items-center overflow-y-auto overscroll-contain px-6 py-4"
             >
-              <AnimatedCheckmark size={72} className="text-success" />
+              <AnimatedCheckmark size={72} className="text-success-text" />
 
               <DialogTitle className="mt-5 text-xl">Tudo certo!</DialogTitle>
 

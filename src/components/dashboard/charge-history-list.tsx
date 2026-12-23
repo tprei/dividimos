@@ -158,7 +158,7 @@ export function ChargeHistoryList({ embedded = false }: ChargeHistoryListProps =
                   aria-hidden="true"
                   className={`flex size-9 shrink-0 items-center justify-center rounded-full ${
                     !charge.locked && charge.status === "received"
-                      ? "bg-success/10 text-success"
+                      ? "bg-success/10 text-success-text"
                       : "bg-muted text-muted-foreground"
                   }`}
                 >

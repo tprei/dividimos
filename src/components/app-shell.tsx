@@ -136,7 +136,7 @@ function NavBar({
               />}
               <motion.span
                 whileTap={reducedMotion ? undefined : { scale: 0.92 }}
-                className={cn("relative flex items-center justify-center", primary && "gradient-primary size-14 rounded-2xl text-gradient-foreground shadow-lg shadow-primary/20 compact:size-11 max-md:group-has-[[data-slot=chat-composer]]/shell:size-11")}
+                className={cn("relative flex items-center justify-center", primary && "gradient-primary size-14 rounded-full text-gradient-foreground shadow-lg shadow-primary/20 compact:size-11 max-md:group-has-[[data-slot=chat-composer]]/shell:size-11")}
               >
                 <item.icon aria-hidden="true" className={primary ? "size-6" : "size-5"} strokeWidth={isActive ? 2.5 : 2} />
                 {"badge" in item && <UnreadBadge count={unreadTotal} />}
@@ -149,6 +149,15 @@ function NavBar({
     </nav>
   );
 }
+
+const PAGE_BOX = "mx-auto h-full w-full max-w-lg md:max-w-2xl md:[&>*]:max-w-none";
+
+/**
+ * Lets the last row scroll clear of the raised "+". The page box has a fixed
+ * height so chats can fill it, so on a longer page its padding stays behind
+ * under the content, and the spacer after the content takes its place.
+ */
+const CLEAR_OF_NAV = "pb-8 after:block after:h-8 compact:pb-0 compact:after:hidden";
 
 /** Routes where a top-edge pull means "reload this list". */
 const PULL_TO_REFRESH_PATHS: Record<string, true> = {
@@ -675,12 +684,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   animate={{ y: contentOffset }}
                   transition={pullDistance > 0 ? { duration: 0 } : springs.snappy}
                   hidden={PendingSkeleton !== null}
-                  className={cn("mx-auto h-full w-full max-w-lg md:max-w-2xl md:[&>*]:max-w-none", !navHidden && "pb-4 compact:pb-0 has-[[data-slot=chat-composer]]:pb-0")}
+                  className={cn(PAGE_BOX, !navHidden && [CLEAR_OF_NAV, "has-[[data-slot=chat-composer]]:pb-0 has-[[data-slot=chat-composer]]:after:hidden"])}
                 >
                   {children}
                 </motion.div>
                 {PendingSkeleton && (
-                  <div className={cn("mx-auto h-full w-full max-w-lg md:max-w-2xl md:[&>*]:max-w-none", !navHidden && "pb-4 compact:pb-0")}>
+                  <div className={cn(PAGE_BOX, !navHidden && CLEAR_OF_NAV)}>
                     <PendingSkeleton />
                   </div>
                 )}

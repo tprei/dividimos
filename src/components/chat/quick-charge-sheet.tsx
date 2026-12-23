@@ -165,7 +165,7 @@ export function QuickChargeSheet({
       <div className="mb-3 flex items-center justify-between">
         <div className="flex items-center gap-2">
           <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary/10">
-            <DollarSign className="h-4 w-4 text-primary" />
+            <DollarSign className="h-4 w-4 text-primary-text" />
           </div>
           <PopoverTitle>Nova cobrança</PopoverTitle>
         </div>

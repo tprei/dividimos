@@ -7,7 +7,7 @@ interface AnimatedCheckmarkProps {
   className?: string;
 }
 
-export function AnimatedCheckmark({ size = 56, className = "text-success" }: AnimatedCheckmarkProps) {
+export function AnimatedCheckmark({ size = 56, className = "text-success-text" }: AnimatedCheckmarkProps) {
   return (
     <motion.svg
       viewBox="0 0 52 52"

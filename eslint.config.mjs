@@ -309,6 +309,7 @@ const eslintConfig = defineConfig([
       "dividimos/no-arbitrary-type": "error",
       "dividimos/no-arbitrary-radius": "error",
       "dividimos/no-arbitrary-shadow": "error",
+      "dividimos/no-fill-tone-text": "error",
       "dividimos/no-static-inline-style": "error",
       "dividimos/no-static-cssom-style": "error",
       "dividimos/no-default-palette": "error",
@@ -323,6 +324,13 @@ const eslintConfig = defineConfig([
     files: ["src/components/ui/sheet.tsx"],
     rules: {
       "dividimos/no-default-palette": "off",
+    },
+  },
+  {
+    // The wordmark keeps the brand amber; contrast rules exempt logos.
+    files: ["src/components/shared/logo.tsx"],
+    rules: {
+      "dividimos/no-fill-tone-text": "off",
     },
   },
   {

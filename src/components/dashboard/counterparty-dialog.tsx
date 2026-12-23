@@ -225,7 +225,7 @@ export function CounterpartyDialog({
                             />
                           ) : nudgeState === "sent" ? (
                             <Check
-                              className="size-4 text-success"
+                              className="size-4 text-success-text"
                               aria-hidden="true"
                             />
                           ) : (

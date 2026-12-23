@@ -463,7 +463,7 @@ function OnboardPageContent({ me, submit, next }: OnboardingFormProps) {
 
                 <div className="mt-6 space-y-2">
                   <div className="flex items-start gap-2 rounded-xl bg-muted/50 p-3">
-                    <Shield className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+                    <Shield className="mt-0.5 h-4 w-4 shrink-0 text-primary-text" />
                     <p className="text-xs text-muted-foreground">
                       Sua chave Pix é criptografada no seu aparelho antes de ir para o servidor. As
                       pessoas dos seus grupos conseguem abri-la para gerar o código de pagamento.
