@@ -98,22 +98,16 @@ test("bot_ana spends and settles through the app", async ({ browser }) => {
       .getByRole("radiogroup", { name: "Com quem?" })
       .getByRole("radio", { name: bruno.name, exact: true })
       .click();
-    const brunoPaid = page.getByTestId("group-payment-payer-other");
+    const brunoPaid = page.getByRole("radio", { name: /^Bruno.* pagou$/ });
     await brunoPaid.click();
-    await expect(brunoPaid).toHaveAttribute("aria-checked", "true");
+    await expect(brunoPaid).toBeChecked();
 
-    // The sheet caps the amount at the debt between the two and offers to
-    // clear it. With no debt it offers to record something anyway, and then
-    // the amount has to be typed.
-    const settleAll = page.getByTestId("group-payment-settle-all");
-    const allowOverpay = page.getByTestId("group-payment-allow-overpay");
-    if (await settleAll.isVisible()) {
-      await settleAll.click();
-    } else {
-      if (await allowOverpay.isVisible()) await allowOverpay.click();
-      const amount = page.getByRole("textbox", { name: "Valor do pagamento" });
-      await amount.click();
-      await amount.fill("5,00");
+    // The dialog starts at the whole debt between the two. With no debt it
+    // offers to record something anyway, and then the amount has to be typed.
+    const recordAnyway = page.getByRole("button", { name: "Registrar pagamento mesmo assim" });
+    if (await recordAnyway.isVisible()) {
+      await recordAnyway.click();
+      await page.getByRole("textbox", { name: "Valor recebido" }).fill("5,00");
     }
     await page.screenshot({ path: "ambient-shots/3-pagamento.png" });
     await page.waitForTimeout(DWELL_MS);

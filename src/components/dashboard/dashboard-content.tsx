@@ -27,6 +27,7 @@ import { Logo } from "@/components/shared/logo";
 import { DateTile } from "@/components/shared/date-tile";
 import { Money } from "@/components/shared/money";
 import { MyPart } from "@/components/shared/my-part";
+import { NudgeRow } from "@/components/shared/nudge-row";
 import { RefreshButton } from "@/components/shared/refresh-button";
 import { useScreenHeaderActions, useScreenRefresh } from "@/components/shared/screen-header-actions";
 import { IconButton } from "@/components/ui/icon-button";
@@ -45,6 +46,7 @@ import { UserAvatar } from "@/components/shared/user-avatar";
 import { GuestSettlementSheet } from "@/components/settlement/guest-settlement-sheet";
 import { Button } from "@/components/ui/button";
 import { selectDebtRows, type DebtRow } from "@/lib/ledger/debt-rows";
+import { debtAwaitingPix } from "@/lib/ledger/copied-pix";
 import { ledgerErrorMessage, LedgerError } from "@/lib/sync/errors";
 import { recordSettlement } from "@/lib/sync/mutations";
 import { retryNudgeDispatch, sendNudge } from "@/lib/sync/mutations-group";
@@ -107,7 +109,12 @@ export function DashboardContent() {
   const [pixTarget, setPixTarget] = useState<{
     debt: DebtRow;
     mode: "pay" | "collect";
+    /** Set when the code was copied on an earlier visit. */
+    resume?: { cents?: number };
   } | null>(null);
+  const copiedPix = useAppStore((state) => state.copiedPix);
+  const forgetCopiedPix = useAppStore((state) => state.forgetCopiedPix);
+  const awaitingPix = debtAwaitingPix(rows, copiedPix);
   const [guestReceipt, setGuestReceipt] = useState<{
     groupId: string;
     creditorId: string;
@@ -362,6 +369,22 @@ export function DashboardContent() {
           </Button>
         </div>
       </section>
+      {awaitingPix && (
+        <NudgeRow
+          icon={
+            <UserAvatar
+              id={awaitingPix.debt.counterpartyId}
+              name={awaitingPix.debt.counterpartyName}
+              avatarUrl={awaitingPix.debt.counterpartyAvatarUrl}
+              size="sm"
+            />
+          }
+          title={`Já pagou ${names.get(awaitingPix.debt.counterpartyId) ?? awaitingPix.debt.counterpartyName}?`}
+          action="Já paguei"
+          onAction={() => setPixTarget({ debt: awaitingPix.debt, mode: "pay", resume: { cents: awaitingPix.copy.cents } })}
+          onDismiss={() => forgetCopiedPix(awaitingPix.copy.groupId, awaitingPix.copy.counterpartyId)}
+        />
+      )}
       {offer?.card}
       <InvitationsCard
         invitations={invitations}
@@ -561,6 +584,7 @@ export function DashboardContent() {
           }
           groupId={pixTarget.debt.groupId}
           mode={pixTarget.mode}
+          resume={pixTarget.resume}
           onMarkPaid={handleMarkPaid}
         />
       )}

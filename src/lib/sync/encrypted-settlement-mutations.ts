@@ -55,16 +55,20 @@ export function recordSettlement(input: {
   return confirmedSettlementWrite({
     groupId,
     kind: "settlement_recorded",
-    write: () => appendSettlement({
-      groupId,
-      settlementId: operationId,
-      operationId,
-      fromKind: from.kind,
-      fromId: from.id,
-      toUserId,
-      amountCents,
-      allowOverpay: input.allowOverpay ?? false,
-    }),
+    write: async () => {
+      const ack = await appendSettlement({
+        groupId,
+        settlementId: operationId,
+        operationId,
+        fromKind: from.kind,
+        fromId: from.id,
+        toUserId,
+        amountCents,
+        allowOverpay: input.allowOverpay ?? false,
+      });
+      useAppStore.getState().forgetCopiedPix(groupId, toUserId);
+      return ack;
+    },
   });
 }
 

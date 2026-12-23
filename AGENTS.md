@@ -147,7 +147,7 @@ The remote Supabase instance has meaningful network latency (~1-5s per round tri
 
 **Realtime handlers must patch, not reload.** Chat broadcasts merge the message into the store directly. A `ledger` broadcast only schedules one `refreshGroup` for that group — never issue per-event query bursts, and never call multiple full refreshes from a single event.
 
-**Debounce API calls triggered by user input.** Any `useEffect` that fires an API call based on a value the user types must debounce it (500ms). Use a `useRef` timer + an `AbortController` to cancel in-flight requests when a new one starts. See `PixQrModal` for the established pattern.
+**Debounce API calls triggered by user input.** Any `useEffect` that fires an API call based on a value the user types must debounce it (500ms). Use a `useRef` timer + an `AbortController` to cancel in-flight requests when a new one starts. See `useHandleLookup` for the established pattern.
 
 **Read shared data from the store, once.** The only code that issues reads is `src/lib/sync/` (bootstrap on sign-in, `syncLedgerPortfolio` on conversation-list open and focus, `refreshGroup` after a mutation or ledger broadcast, and the API routes' own service-role access). Components never fetch the same table independently — if data is missing from the store, extend the sync layer, not the component.
 

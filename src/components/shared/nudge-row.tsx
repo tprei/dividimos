@@ -1,0 +1,31 @@
+import { X } from "lucide-react";
+import type { ReactNode } from "react";
+import { Button } from "@/components/ui/button";
+import { IconButton } from "@/components/ui/icon-button";
+
+export interface NudgeRowProps {
+  /** A plain icon, or the face of the person it is about. */
+  icon: ReactNode;
+  /** One short sentence or question about something that just happened. */
+  title: ReactNode;
+  action: string;
+  onAction: () => void;
+  onDismiss: () => void;
+  busy?: boolean;
+}
+
+/** One quiet row that asks for a single thing and can be sent away. */
+export function NudgeRow({ icon, title, action, onAction, onDismiss, busy = false }: NudgeRowProps) {
+  return (
+    <div className="flex min-h-14 items-center gap-3 rounded-2xl border border-border bg-card py-1.5 pr-1 pl-3">
+      <span aria-hidden="true" className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary-text [&>svg]:size-5">
+        {icon}
+      </span>
+      <p className="min-w-0 flex-1 text-sm leading-5 font-semibold text-pretty">{title}</p>
+      <Button className="px-3" onClick={onAction} disabled={busy}>{action}</Button>
+      <IconButton aria-label="Agora não" onClick={onDismiss} className="-ml-2 rounded-full text-muted-foreground">
+        <X aria-hidden="true" className="size-4" />
+      </IconButton>
+    </div>
+  );
+}

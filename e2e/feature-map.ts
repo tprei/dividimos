@@ -555,7 +555,7 @@ export const features: Feature[] = [
     area: "settlements",
     reach: [
       { route: "/app/groups/[id]", controls: ["Grupos", "<grupo>", "Saldos", "Pagar <pessoa>", "Registrar pagamento"] },
-      { route: "/app/groups/[id]/chat", controls: ["Conversa", "Registrar pagamento", "Com quem?", "Valor do pagamento"] },
+      { route: "/app/groups/[id]/chat", controls: ["Conversa", "Registrar pagamento", "Com quem?", "Você pagou", "Tudo", "Metade", "Outro", "Registrar <valor>"] },
     ],
     proofs: [
       synthetic("settlement-flow", "debtor sees the pay row on the group balances"),
@@ -571,11 +571,12 @@ export const features: Feature[] = [
     name: "Pagar via Pix com QR code ou copia e cola",
     area: "settlements",
     reach: [
-      { route: "/app/groups/[id]", controls: ["Grupos", "<grupo>", "Saldos", "Pagar <pessoa>", "Copiar código Pix"] },
-      { route: "/app", controls: ["Início", "<pessoa>", "Pagar via Pix"] },
+      { route: "/app/groups/[id]", controls: ["Grupos", "<grupo>", "Saldos", "Pagar <pessoa>", "Tudo", "Metade", "Outro", "Copiar código Pix", "Mostrar QR code", "Já paguei"] },
+      { route: "/app", controls: ["Início", "<pessoa>", "Pagar via Pix", "Já pagou <pessoa>?"] },
     ],
     proofs: [
       synthetic("settlement-flow", "debtor opens the Pix QR code from the pay row"),
+      synthetic("settlement-flow", "a copied Pix waits on Início until the person says it was paid"),
       synthetic("pix-dialog-compact", "keeps the pay-mode actions reachable on a short screen"),
       vitest("src/components/settlement/pix-qr-modal.test.tsx", "shows the recipient missing-key card with an out-of-band register CTA"),
       vitest("src/lib/sync/pix-vault.integration.test.ts", "publishes a group-epoch ciphertext another accepted member opens"),
@@ -585,11 +586,11 @@ export const features: Feature[] = [
     id: "settlements.charge",
     name: "Cobrar alguém via Pix",
     area: "settlements",
-    reach: [{ route: "/app", controls: ["Início", "<pessoa>", "Cobrar via Pix", "Tudo", "Metade", "Já recebi"] }],
+    reach: [{ route: "/app", controls: ["Início", "<pessoa>", "Cobrar via Pix", "Mudar valor", "Tudo", "Metade", "Outro", "Já recebi"] }],
     proofs: [
       synthetic("pix-dialog-compact", "keeps the footer reachable and labels amount shortcuts"),
       synthetic("pix-dialog-compact", "keeps the counterparty and editable amount visible on a short screen"),
-      synthetic("home-quick-charge", "the Pix amount can be typed after tapping the pen"),
+      synthetic("home-quick-charge", "a charge can be slid to and typed as an exact amount"),
     ],
   },
   {

@@ -19,7 +19,9 @@ import { selectFieldExamples } from "@/components/ui/select-field.examples";
 import { selectionMarkExamples } from "@/components/ui/selection-mark.examples";
 import { separatorExamples } from "@/components/ui/separator.examples";
 import { switchExamples } from "@/components/ui/switch.examples";
+import { amountChoiceExamples } from "@/components/shared/amount-choice.examples";
 import { amountHeroCardExamples } from "@/components/shared/amount-hero-card.examples";
+import { amountRulerExamples } from "@/components/shared/amount-ruler.examples";
 import { animatedCheckmarkExamples } from "@/components/shared/animated-checkmark.examples";
 import { archivedGroupBannerExamples } from "@/components/shared/archived-group-banner.examples";
 import { avatarStackExamples } from "@/components/shared/avatar-stack.examples";
@@ -39,10 +41,12 @@ import { computedAmountExamples } from "@/components/shared/computed-amount.exam
 import { splitModeTagExamples } from "@/components/shared/split-mode-tag.examples";
 import { moneyReadStateExamples } from "@/components/shared/money-read-state.examples";
 import { nativeUpdateScreenExamples } from "@/components/shared/native-update-screen.examples";
+import { nudgeRowExamples } from "@/components/shared/nudge-row.examples";
 import { openAppSettingsButtonExamples } from "@/components/shared/open-app-settings-button.examples";
 import { personLabelExamples } from "@/components/shared/person-label.examples";
 import { pullToRefreshIndicatorExamples } from "@/components/shared/pull-to-refresh-indicator.examples";
 import { qrCanvasExamples } from "@/components/shared/qr-canvas.examples";
+import { qrCardExamples } from "@/components/shared/qr-card.examples";
 import { refreshButtonExamples } from "@/components/shared/refresh-button.examples";
 import { screenHeaderExamples } from "@/components/shared/screen-header.examples";
 import { scrollHintExamples } from "@/components/shared/scroll-hint.examples";
@@ -75,7 +79,9 @@ export const CATALOG: readonly ExampleSet[] = [
   selectionMarkExamples,
   separatorExamples,
   switchExamples,
+  amountChoiceExamples,
   amountHeroCardExamples,
+  amountRulerExamples,
   animatedCheckmarkExamples,
   archivedGroupBannerExamples,
   avatarStackExamples,
@@ -94,10 +100,12 @@ export const CATALOG: readonly ExampleSet[] = [
   moneyReadStateExamples,
   myPartExamples,
   nativeUpdateScreenExamples,
+  nudgeRowExamples,
   openAppSettingsButtonExamples,
   personLabelExamples,
   pullToRefreshIndicatorExamples,
   qrCanvasExamples,
+  qrCardExamples,
   refreshButtonExamples,
   screenHeaderExamples,
   scrollHintExamples,

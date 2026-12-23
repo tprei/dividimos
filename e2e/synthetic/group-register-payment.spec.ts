@@ -34,15 +34,20 @@ async function dropFirstSettlementAnswer(
 }
 
 function shownDebt(page: Page, amount: string) {
-  return page.getByTestId("group-payment-sheet").getByText(new RegExp(`Dívida: R\\$\\s*${amount}`));
+  return page.getByTestId("group-payment-sheet").getByRole("button", { name: new RegExp(`^Tudo R\\$\\s*${amount}$`) });
+}
+
+async function typeAmount(page: Page, amount: string): Promise<void> {
+  const sheet = page.getByTestId("group-payment-sheet");
+  await sheet.getByRole("button", { name: /^Outro valor/ }).click();
+  await sheet.getByRole("button", { name: /^Digitar outro valor/ }).click();
+  await sheet.getByRole("textbox", { name: "Valor do pagamento" }).fill(amount);
 }
 
 async function registerPayment(page: Page, amount: string, debt?: string): Promise<void> {
   await page.getByRole("button", { name: "Registrar pagamento" }).click();
   if (debt !== undefined) await expect(shownDebt(page, debt)).toBeVisible({ timeout: 15000 });
-  const field = page.getByRole("textbox", { name: "Valor do pagamento" });
-  await field.click();
-  await field.fill(amount);
+  await typeAmount(page, amount);
   await page.getByTestId("group-payment-confirm").click();
 }
 
@@ -66,9 +71,7 @@ test.describe("Group register payment", () => {
     await page.waitForLoadState("networkidle");
 
     await page.getByRole("button", { name: "Registrar pagamento" }).click();
-    const amount = page.getByRole("textbox", { name: "Valor do pagamento" });
-    await amount.click();
-    await amount.fill("30,00");
+    await typeAmount(page, "30,00");
     await page.getByTestId("group-payment-confirm").click();
 
     await expect(page.getByText(/Você pagou/)).toBeVisible({ timeout: 15000 });
@@ -118,11 +121,9 @@ test.describe("Group register payment", () => {
     await expect(people.getByRole("radio", { name: bob.name })).toBeChecked();
     await people.getByRole("radio", { name: carol.name }).click();
     await expect(people.getByRole("radio", { name: carol.name })).toBeChecked();
-    await expect(
-      page.getByRole("radio", { name: `Você pagou para ${carol.name}` }),
-    ).toBeChecked();
+    await expect(page.getByRole("radio", { name: "Você pagou" })).toBeChecked();
 
-    await page.getByTestId("group-payment-settle-all").click();
+    // Everything she owes Carol is already chosen, so registering it takes one tap.
     await page.getByTestId("group-payment-confirm").click();
 
     const id = await paymentId(seed, group.id);
@@ -227,7 +228,7 @@ test.describe("Group register payment", () => {
 
     await registerPayment(page, "20,00");
     await expect(page.getByText(/Não deu para falar com o servidor/)).toBeVisible();
-    await expect(shownDebt(page, "30,00")).toBeVisible({ timeout: 15000 });
+    await expect.poll(async () => (await seed.settlementIds(group.id)).length).toBe(1);
     await page.getByTestId("group-payment-confirm").click();
 
     await expect(page.getByText("Pagamento registrado")).toBeVisible({ timeout: 15000 });

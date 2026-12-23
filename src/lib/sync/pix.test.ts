@@ -9,8 +9,8 @@ import { useKeyStore } from "@/stores/key-store";
 import type { BalanceRow, GroupMember, GroupSnapshot, LedgerReadStatus, Me } from "@/types/ledger";
 import {
   completeOnboarding,
-  generatePixCode,
   generateSelfPixCode,
+  openPixCode,
   publishGroupPix,
   readMyPix,
   saveMyPix,
@@ -250,13 +250,18 @@ describe("generateSelfPixCode", () => {
   });
 });
 
-describe("generatePixCode", () => {
+/** The two halves of a payment code in one go, as a dialog that never changes the amount would use them. */
+async function payCode({ amountCents, ...payee }: Parameters<typeof openPixCode>[0] & { amountCents: number }) {
+  return (await openPixCode(payee))(amountCents);
+}
+
+describe("openPixCode", () => {
   it("builds the payee's code across the exact open edge", async () => {
     seedGroup();
     mockRpc({ get_group_pix: { epoch: 1, ct: (await fixture()).groupCt } });
 
     await expect(
-      generatePixCode({ groupId: GROUP_ID, recipientUserId: PAYEE_ID, amountCents: 800 }),
+      payCode({ groupId: GROUP_ID, recipientUserId: PAYEE_ID, amountCents: 800 }),
     ).resolves.toBe(
       generatePixCopiaECola({ pixKey: RANDOM_KEY, merchantName: "Bruno", merchantCity: "SAO PAULO", amountCents: 800 }),
     );
@@ -268,7 +273,7 @@ describe("generatePixCode", () => {
     mockRpc({ get_my_pix: { ct: (await fixture()).ownCt } });
 
     await expect(
-      generatePixCode({ groupId: GROUP_ID, recipientUserId: ME_ID, amountCents: 300 }),
+      payCode({ groupId: GROUP_ID, recipientUserId: ME_ID, amountCents: 300 }),
     ).resolves.toBe(
       generatePixCopiaECola({ pixKey: RANDOM_KEY, merchantName: "Alice", merchantCity: "SAO PAULO", amountCents: 300 }),
     );
@@ -287,7 +292,7 @@ describe("generatePixCode", () => {
     );
 
     await expectPixRefusal(
-      generatePixCode({ groupId: GROUP_ID, recipientUserId: PAYEE_ID, amountCents: 800 }),
+      payCode({ groupId: GROUP_ID, recipientUserId: PAYEE_ID, amountCents: 800 }),
       403,
       "Acesso negado",
     );
@@ -301,7 +306,7 @@ describe("generatePixCode", () => {
     );
 
     await expect(
-      generatePixCode({ groupId: GROUP_ID, recipientUserId: PAYEE_ID, amountCents: 800 }),
+      payCode({ groupId: GROUP_ID, recipientUserId: PAYEE_ID, amountCents: 800 }),
     ).rejects.toMatchObject({ code: "network" });
   });
 
@@ -313,7 +318,7 @@ describe("generatePixCode", () => {
     );
 
     await expectPixRefusal(
-      generatePixCode({ groupId: GROUP_ID, recipientUserId: PAYEE_ID, amountCents: 800 }),
+      payCode({ groupId: GROUP_ID, recipientUserId: PAYEE_ID, amountCents: 800 }),
       403,
       "Acesso negado",
     );
@@ -322,34 +327,59 @@ describe("generatePixCode", () => {
   it("refuses a group the viewer does not hold as an accepted member", async () => {
     useAppStore.setState({ me: ME });
     await expectPixRefusal(
-      generatePixCode({ groupId: GROUP_ID, recipientUserId: PAYEE_ID, amountCents: 100 }),
+      payCode({ groupId: GROUP_ID, recipientUserId: PAYEE_ID, amountCents: 100 }),
       403,
       "Acesso negado",
     );
 
     seedGroup({ members: [member(ME_ID, "Alice", "invited"), member(PAYEE_ID, "Bruno")] });
     await expectPixRefusal(
-      generatePixCode({ groupId: GROUP_ID, recipientUserId: PAYEE_ID, amountCents: 100 }),
+      payCode({ groupId: GROUP_ID, recipientUserId: PAYEE_ID, amountCents: 100 }),
       403,
       "Acesso negado",
     );
     expect(rpcMock).not.toHaveBeenCalled();
   });
 
+  it("reads the key once however often the amount changes", async () => {
+    seedGroup();
+    mockRpc({ get_group_pix: { epoch: 1, ct: (await fixture()).groupCt } });
+
+    const codeFor = await openPixCode({ groupId: GROUP_ID, recipientUserId: PAYEE_ID });
+    const codes = [800, 400, 1].map(codeFor);
+
+    expect(codes).toEqual([800, 400, 1].map((amountCents) =>
+      generatePixCopiaECola({ pixKey: RANDOM_KEY, merchantName: "Bruno", merchantCity: "SAO PAULO", amountCents })));
+    expect(rpcMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("stops making codes once the debt shrinks, the overlay is pending or someone else signs in", async () => {
+    seedGroup();
+    mockRpc({ get_group_pix: { epoch: 1, ct: (await fixture()).groupCt } });
+    const codeFor = await openPixCode({ groupId: GROUP_ID, recipientUserId: PAYEE_ID });
+
+    expect(() => codeFor(801)).toThrow("Acesso negado");
+    expect(() => codeFor(0)).toThrow("Dados inválidos");
+    expect(() => codeFor(100_000_00 + 1)).toThrow("Dados inválidos");
+
+    useAppStore.setState({ ledgerRead: { [GROUP_ID]: { kind: "ready", lastSeq: 4, pending: true } } });
+    expect(() => codeFor(800)).toThrow(LedgerError);
+
+    seedGroup();
+    expect(codeFor(800)).toContain("br.gov.bcb.pix");
+    authState.generation = 2;
+    expect(() => codeFor(800)).toThrow("Não autenticado");
+  });
+
   it("refuses invalid input with 400 before touching the vault", async () => {
     seedGroup();
     await expectPixRefusal(
-      generatePixCode({ groupId: "", recipientUserId: PAYEE_ID, amountCents: 100 }),
+      payCode({ groupId: "", recipientUserId: PAYEE_ID, amountCents: 100 }),
       400,
       "Dados inválidos",
     );
     await expectPixRefusal(
-      generatePixCode({ groupId: GROUP_ID, recipientUserId: "", amountCents: 100 }),
-      400,
-      "Dados inválidos",
-    );
-    await expectPixRefusal(
-      generatePixCode({ groupId: GROUP_ID, recipientUserId: PAYEE_ID, amountCents: 100_000_00 + 1 }),
+      payCode({ groupId: GROUP_ID, recipientUserId: "", amountCents: 100 }),
       400,
       "Dados inválidos",
     );
@@ -359,14 +389,14 @@ describe("generatePixCode", () => {
   it("refuses while the projection is not ready", async () => {
     seedGroup({ read: { kind: "loading" } });
     await expect(
-      generatePixCode({ groupId: GROUP_ID, recipientUserId: PAYEE_ID, amountCents: 100 }),
+      payCode({ groupId: GROUP_ID, recipientUserId: PAYEE_ID, amountCents: 100 }),
     ).rejects.toMatchObject({ code: "network" });
   });
 
   it("refuses a pending overlay until the server's fold confirms it", async () => {
     seedGroup({ read: { kind: "ready", lastSeq: 3, pending: true } });
     await expect(
-      generatePixCode({ groupId: GROUP_ID, recipientUserId: PAYEE_ID, amountCents: 100 }),
+      payCode({ groupId: GROUP_ID, recipientUserId: PAYEE_ID, amountCents: 100 }),
     ).rejects.toMatchObject({ code: "network" });
     expect(rpcMock).not.toHaveBeenCalled();
   });
@@ -374,7 +404,7 @@ describe("generatePixCode", () => {
   it("refuses a cached paint, which is visible but never payable", async () => {
     seedGroup({ read: { kind: "stale", lastSeq: 3 } });
     await expect(
-      generatePixCode({ groupId: GROUP_ID, recipientUserId: PAYEE_ID, amountCents: 100 }),
+      payCode({ groupId: GROUP_ID, recipientUserId: PAYEE_ID, amountCents: 100 }),
     ).rejects.toMatchObject({ code: "network" });
     expect(rpcMock).not.toHaveBeenCalled();
   });
@@ -382,22 +412,15 @@ describe("generatePixCode", () => {
   it("reports a locked group instead of a payable guess", async () => {
     seedGroup({ read: { kind: "locked", blockedAtSeq: 3 } });
     await expect(
-      generatePixCode({ groupId: GROUP_ID, recipientUserId: PAYEE_ID, amountCents: 100 }),
+      payCode({ groupId: GROUP_ID, recipientUserId: PAYEE_ID, amountCents: 100 }),
     ).rejects.toMatchObject({ code: "group_locked" });
     expect(rpcMock).not.toHaveBeenCalled();
   });
 
-  it("refuses an amount above the exact edge and a dissolved edge", async () => {
-    seedGroup();
-    await expectPixRefusal(
-      generatePixCode({ groupId: GROUP_ID, recipientUserId: PAYEE_ID, amountCents: 801 }),
-      403,
-      "Acesso negado",
-    );
-
+  it("never reads the key of someone the viewer owes nothing", async () => {
     seedGroup({ balances: [] });
     await expectPixRefusal(
-      generatePixCode({ groupId: GROUP_ID, recipientUserId: PAYEE_ID, amountCents: 100 }),
+      payCode({ groupId: GROUP_ID, recipientUserId: PAYEE_ID, amountCents: 100 }),
       403,
       "Acesso negado",
     );
@@ -407,7 +430,7 @@ describe("generatePixCode", () => {
   it("refuses a payee who is not an accepted member", async () => {
     seedGroup({ members: [member(ME_ID, "Alice"), member(PAYEE_ID, "Bruno", "invited")] });
     await expectPixRefusal(
-      generatePixCode({ groupId: GROUP_ID, recipientUserId: PAYEE_ID, amountCents: 100 }),
+      payCode({ groupId: GROUP_ID, recipientUserId: PAYEE_ID, amountCents: 100 }),
       403,
       "Acesso negado",
     );
@@ -419,7 +442,7 @@ describe("generatePixCode", () => {
     mockRpc({ get_group_pix: null });
 
     await expectPixRefusal(
-      generatePixCode({ groupId: GROUP_ID, recipientUserId: PAYEE_ID, amountCents: 800 }),
+      payCode({ groupId: GROUP_ID, recipientUserId: PAYEE_ID, amountCents: 800 }),
       404,
       "Destinatário sem chave Pix configurada",
     );
@@ -431,7 +454,7 @@ describe("generatePixCode", () => {
     mockRpc({ get_group_pix: { epoch: 1, ct: (await fixture()).groupCt } });
 
     await expect(
-      generatePixCode({ groupId: GROUP_ID, recipientUserId: PAYEE_ID, amountCents: 800 }),
+      payCode({ groupId: GROUP_ID, recipientUserId: PAYEE_ID, amountCents: 800 }),
     ).rejects.toMatchObject({ code: "group_locked" });
   });
 
@@ -440,7 +463,7 @@ describe("generatePixCode", () => {
     mockRpc({ get_group_pix: { epoch: 1, ct: "\\x00112233445566778899aabbccddeeff0011" } });
 
     await expectPixRefusal(
-      generatePixCode({ groupId: GROUP_ID, recipientUserId: PAYEE_ID, amountCents: 800 }),
+      payCode({ groupId: GROUP_ID, recipientUserId: PAYEE_ID, amountCents: 800 }),
       500,
       "Erro ao processar chave Pix do destinatário",
     );
@@ -451,14 +474,14 @@ describe("generatePixCode", () => {
     mockRpc({ get_group_pix: { epoch: 1, ct: (await fixture()).groupCt } });
 
     const controller = new AbortController();
-    const pending = generatePixCode({ groupId: GROUP_ID, recipientUserId: PAYEE_ID, amountCents: 800, signal: controller.signal });
+    const pending = payCode({ groupId: GROUP_ID, recipientUserId: PAYEE_ID, amountCents: 800, signal: controller.signal });
     controller.abort();
     await expect(pending).rejects.toMatchObject({ name: "AbortError" });
 
     const aborted = new AbortController();
     aborted.abort();
     await expect(
-      generatePixCode({ groupId: GROUP_ID, recipientUserId: PAYEE_ID, amountCents: 800, signal: aborted.signal }),
+      payCode({ groupId: GROUP_ID, recipientUserId: PAYEE_ID, amountCents: 800, signal: aborted.signal }),
     ).rejects.toMatchObject({ name: "AbortError" });
   });
 
@@ -470,7 +493,7 @@ describe("generatePixCode", () => {
     });
 
     await expectPixRefusal(
-      generatePixCode({ groupId: GROUP_ID, recipientUserId: PAYEE_ID, amountCents: 800 }),
+      payCode({ groupId: GROUP_ID, recipientUserId: PAYEE_ID, amountCents: 800 }),
       401,
       "Não autenticado",
     );

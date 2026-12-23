@@ -293,6 +293,26 @@ it("keeps chat out of the durable snapshot", async () => {
   });
 });
 
+it("remembers a copied Pix for three days and never its amount", async () => {
+  const namespace = getSupabaseStorageNamespace();
+  const storage = createIdbStorage(`dividimos:${namespace}`, "app");
+  const key = `dividimos-app:${namespace}`;
+  vi.resetModules();
+  const { useAppStore: reloaded } = await import("./app-store");
+  await reloaded.persist.rehydrate();
+  const fresh = { groupId: GROUP, counterpartyId: PEER, copiedAt: new Date().toISOString() };
+  const old = { groupId: GROUP, counterpartyId: ME, copiedAt: new Date(Date.now() - 4 * 86_400_000).toISOString() };
+  reloaded.getState().noteCopiedPix({ ...old, cents: 41_873 });
+  reloaded.getState().noteCopiedPix({ ...fresh, cents: 41_873 });
+
+  const raw = await storage.getItem(key);
+  assert(raw !== null);
+  expect(raw).not.toContain("41873");
+
+  await reloaded.persist.rehydrate();
+  expect(reloaded.getState().copiedPix).toEqual([fresh]);
+});
+
 it("persists each group without its opened name or photo", async () => {
   const namespace = getSupabaseStorageNamespace();
   const storage = createIdbStorage(`dividimos:${namespace}`, "app");

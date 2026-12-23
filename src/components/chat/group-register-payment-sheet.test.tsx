@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
   runBackHandlers,
@@ -39,10 +39,13 @@ function renderSheet(
 }
 
 function setAmountText(value: string) {
-  fireEvent.change(screen.getByRole("textbox", { name: "Valor do pagamento" }), {
-    target: { value },
-  });
+  fireEvent.click(screen.getByRole("button", { name: /^Outro valor/ }));
+  fireEvent.click(screen.getByRole("button", { name: /^Digitar outro valor/ }));
+  fireEvent.change(screen.getByRole("textbox"), { target: { value } });
 }
+
+const direction = (name: string) => within(screen.getByRole("radiogroup", { name: "Quem pagou?" })).getByRole("radio", { name });
+const NBSP = "\u00a0";
 
 describe("GroupRegisterPaymentSheet", () => {
   beforeEach(() => {
@@ -110,7 +113,7 @@ describe("GroupRegisterPaymentSheet", () => {
       vi.useRealTimers();
     }
   });
-  it("preselects the largest open balance and the direction that settles it", () => {
+  it("preselects the largest open balance, its direction and the whole debt", () => {
     renderSheet(undefined, [
       { ...MEMBERS[0], owedByMeCents: 0, owedToMeCents: 800 },
       { ...MEMBERS[1], owedByMeCents: 0, owedToMeCents: 9000 },
@@ -119,7 +122,27 @@ describe("GroupRegisterPaymentSheet", () => {
     const people = screen.getByRole("radiogroup", { name: "Com quem?" });
     expect(within(people).getByRole("radio", { name: "Carol Dias" })).toBeChecked();
     expect(within(people).getByRole("radio", { name: "Bob Santos" })).not.toBeChecked();
-    expect(screen.getByRole("radio", { name: "Carol Dias pagou para você" })).toBeChecked();
+    expect(direction("Carol pagou")).toBeChecked();
+    expect(screen.getByRole("button", { name: `Registrar R$${NBSP}90,00` })).toBeEnabled();
+  });
+
+  it("does not ask who when there is only one person", () => {
+    renderSheet(undefined, [MEMBERS[0]]);
+
+    expect(screen.queryByRole("radiogroup", { name: "Com quem?" })).not.toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Registrar pagamento" })).toHaveTextContent("Bob Santos");
+  });
+
+  it("closes without a question until someone changes the amount", async () => {
+    const { onDismiss, user } = renderSheet();
+    await user.click(screen.getByRole("button", { name: /^Metade/ }));
+    await user.keyboard("{Escape}");
+    await user.click(await screen.findByRole("button", { name: "Continuar editando" }));
+    expect(onDismiss).not.toHaveBeenCalled();
+
+    await user.click(within(screen.getByRole("radiogroup", { name: "Com quem?" })).getByRole("radio", { name: "Carol Dias" }));
+    await user.keyboard("{Escape}");
+    expect(onDismiss).toHaveBeenCalledTimes(1);
   });
 
   it("reports the chosen member, direction, and amount in cents", async () => {
@@ -127,7 +150,7 @@ describe("GroupRegisterPaymentSheet", () => {
 
     const people = screen.getByRole("radiogroup", { name: "Com quem?" });
     await user.click(within(people).getByRole("radio", { name: "Carol Dias" }));
-    expect(screen.getByRole("radio", { name: "Você pagou para Carol Dias" })).toBeChecked();
+    expect(direction("Você pagou")).toBeChecked();
     setAmountText("3,00");
     await user.click(screen.getByTestId("group-payment-confirm"));
 
@@ -139,17 +162,17 @@ describe("GroupRegisterPaymentSheet", () => {
     });
   });
 
-  it("reverses the direction when the other member paid", async () => {
+  it("starts over at the other debt when the other person paid", async () => {
     const { onConfirm, user } = renderSheet();
 
-    setAmountText("0,50");
-    await user.click(screen.getByTestId("group-payment-payer-other"));
-    await user.click(screen.getByTestId("group-payment-confirm"));
+    setAmountText("40,00");
+    await user.click(direction("Bob pagou"));
+    await user.click(screen.getByRole("button", { name: `Registrar R$${NBSP}25,00` }));
 
     expect(onConfirm).toHaveBeenCalledWith({
       counterpartyId: "user-bob",
       payerIsSelf: false,
-      amountCents: 50,
+      amountCents: 2500,
       allowOverpay: false,
     });
   });
@@ -157,6 +180,7 @@ describe("GroupRegisterPaymentSheet", () => {
   it("cannot confirm without an amount", async () => {
     const { onConfirm, user } = renderSheet();
 
+    setAmountText("");
     await user.click(screen.getByTestId("group-payment-confirm"));
 
     expect(onConfirm).not.toHaveBeenCalled();
@@ -170,55 +194,59 @@ describe("GroupRegisterPaymentSheet", () => {
     expect(onConfirm).not.toHaveBeenCalled();
   });
 
+  it("keeps the sent amount on screen while the optimistic ledger already reads as settled", async () => {
+    const props = { currentUser: ME, onConfirm: vi.fn(), onDismiss: vi.fn(), onLeavePending: vi.fn() };
+    const view = render(<GroupRegisterPaymentSheet {...props} counterparties={[MEMBERS[0]]} />);
+    fireEvent.click(screen.getByRole("button", { name: /^Metade/ }));
+    fireEvent.click(screen.getByTestId("group-payment-confirm"));
+
+    view.rerender(
+      <GroupRegisterPaymentSheet {...props} status="confirming" counterparties={[{ ...MEMBERS[0], owedByMeCents: 0 }]} />,
+    );
+
+    expect(screen.getByRole("button", { name: `Metade R$${NBSP}25,00` })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByTestId("group-payment-settled")).not.toBeInTheDocument();
+  });
+
   it("caps the amount at the pairwise debt and disables confirm for an over-cap value", () => {
     renderSheet();
-    const input = screen.getByTestId("group-payment-amount") as HTMLInputElement;
+    setAmountText("60,00");
 
-    fireEvent.change(input, { target: { value: "60,00" } });
-
-    expect(input).toHaveAttribute("aria-invalid");
+    expect(screen.getByRole("textbox")).toHaveAttribute("aria-invalid");
     expect(screen.getByTestId("group-payment-confirm")).toBeDisabled();
   });
 
-  it("sets the amount to exactly the debt via Quitar tudo", async () => {
-    const { onConfirm, user } = renderSheet();
+  it("offers no shortcuts to a settled pair but still lets them register", async () => {
+    const { onConfirm, user } = renderSheet(undefined, [
+      { id: "user-dave", name: "Dave Souza", avatarUrl: null, handle: "dave", owedByMeCents: 0, owedToMeCents: 0 },
+    ]);
 
-    await user.click(screen.getByTestId("group-payment-settle-all"));
+    expect(screen.getByTestId("group-payment-settled")).toHaveTextContent("Vocês estão em dia nesse grupo.");
+    expect(screen.queryByRole("button", { name: "Adicionar R$1" })).not.toBeInTheDocument();
+    expect(screen.getByTestId("group-payment-confirm")).toBeDisabled();
+
+    await user.click(screen.getByRole("button", { name: "Registrar pagamento mesmo assim" }));
+    await user.click(screen.getByRole("button", { name: "Adicionar R$10" }));
     await user.click(screen.getByTestId("group-payment-confirm"));
-
     expect(onConfirm).toHaveBeenCalledWith({
-      counterpartyId: "user-bob",
+      counterpartyId: "user-dave",
       payerIsSelf: true,
-      amountCents: 5000,
-      allowOverpay: false,
+      amountCents: 1000,
+      allowOverpay: true,
     });
   });
 
-  it("shows settled copy and hides chip row when both debt figures are zero", () => {
-    const zeroMember = [
-      { id: "user-dave", name: "Dave Souza", avatarUrl: null, handle: "dave", owedByMeCents: 0, owedToMeCents: 0 },
-    ];
-    renderSheet(undefined, zeroMember);
+  it("goes past the debt only after Paguei a mais, and back to it in one tap", async () => {
+    const { onConfirm, user } = renderSheet();
 
-    expect(screen.getByTestId("group-payment-settled")).toHaveTextContent(
-      "Vocês estão em dia nesse grupo.",
-    );
-    expect(screen.queryByRole("button", { name: "Adicionar R$1" })).not.toBeInTheDocument();
-  });
-
-  it("allows an above-cap amount after clicking the override and reports allowOverpay true", () => {
-    const { onConfirm } = renderSheet();
-    const input = screen.getByTestId("group-payment-amount") as HTMLInputElement;
-
-    fireEvent.click(screen.getByTestId("group-payment-allow-overpay"));
-    expect(screen.getByTestId("group-payment-overpay-note")).toHaveTextContent(
-      "Sem limite: o que passar da dívida vira crédito. Limitar à dívida",
-    );
+    await user.click(screen.getByRole("button", { name: "Paguei a mais" }));
+    expect(screen.getByTestId("group-payment-overpay-note")).toHaveTextContent("O que passar da dívida vira crédito.");
+    const input = screen.getByRole("textbox", { name: "Valor do pagamento" }) as HTMLInputElement;
+    expect(input.value).toBe("50,00");
 
     fireEvent.change(input, { target: { value: "60,00" } });
     expect(input).not.toHaveAttribute("aria-invalid");
-
-    fireEvent.click(screen.getByTestId("group-payment-confirm"));
+    await user.click(screen.getByTestId("group-payment-confirm"));
     expect(onConfirm).toHaveBeenCalledWith({
       counterpartyId: "user-bob",
       payerIsSelf: true,
@@ -226,26 +254,8 @@ describe("GroupRegisterPaymentSheet", () => {
       allowOverpay: true,
     });
 
-    fireEvent.click(screen.getByTestId("group-payment-limit-to-debt"));
-    expect(input.value).toBe("50,00");
-  });
-
-  it("clamps the amount down when flipping payer direction reduces the cap", async () => {
-    const { onConfirm, user } = renderSheet();
-
-    setAmountText("40,00");
-    await user.click(screen.getByTestId("group-payment-payer-other"));
-
-    const input = screen.getByTestId("group-payment-amount") as HTMLInputElement;
-    expect(input.value).toBe("25,00");
-
-    await user.click(screen.getByTestId("group-payment-confirm"));
-    expect(onConfirm).toHaveBeenCalledWith({
-      counterpartyId: "user-bob",
-      payerIsSelf: false,
-      amountCents: 2500,
-      allowOverpay: false,
-    });
+    await user.click(screen.getByRole("button", { name: `Voltar pra dívida de R$${NBSP}50,00` }));
+    expect(screen.getByRole("button", { name: `Registrar R$${NBSP}50,00` })).toBeEnabled();
   });
 
   it("keeps a hand-picked direction when switching between people", async () => {
@@ -253,39 +263,29 @@ describe("GroupRegisterPaymentSheet", () => {
       { ...MEMBERS[0], owedByMeCents: 5000, owedToMeCents: 0 },
       { ...MEMBERS[1], owedByMeCents: 0, owedToMeCents: 4000 },
     ]);
-    expect(screen.getByRole("radio", { name: "Você pagou para Bob Santos" })).toBeChecked();
+    expect(direction("Você pagou")).toBeChecked();
 
-    await user.click(screen.getByTestId("group-payment-payer-other"));
-    expect(screen.getByRole("radio", { name: "Bob Santos pagou para você" })).toBeChecked();
-
+    await user.click(direction("Bob pagou"));
     const people = screen.getByRole("radiogroup", { name: "Com quem?" });
     await user.click(within(people).getByRole("radio", { name: "Carol Dias" }));
     await user.click(within(people).getByRole("radio", { name: "Bob Santos" }));
 
-    expect(screen.getByRole("radio", { name: "Bob Santos pagou para você" })).toBeChecked();
-    expect(screen.getByRole("radio", { name: "Você pagou para Bob Santos" })).not.toBeChecked();
+    expect(direction("Bob pagou")).toBeChecked();
   });
 
-  it("resets the overpay override when the counterparty changes", async () => {
+  it("goes back to the debt when the person changes", async () => {
     const { onConfirm, user } = renderSheet();
-    const input = screen.getByTestId("group-payment-amount") as HTMLInputElement;
-
-    fireEvent.click(screen.getByTestId("group-payment-allow-overpay"));
-    expect(screen.getByTestId("group-payment-overpay-note")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Paguei a mais" }));
 
     const people = screen.getByRole("radiogroup", { name: "Com quem?" });
     await user.click(within(people).getByRole("radio", { name: "Carol Dias" }));
 
     expect(screen.queryByTestId("group-payment-overpay-note")).not.toBeInTheDocument();
-    fireEvent.change(input, { target: { value: "60,00" } });
-    expect(input).toHaveAttribute("aria-invalid");
-
-    fireEvent.change(input, { target: { value: "3,00" } });
-    fireEvent.click(screen.getByTestId("group-payment-confirm"));
+    await user.click(screen.getByRole("button", { name: `Registrar R$${NBSP}30,00` }));
     expect(onConfirm).toHaveBeenCalledWith({
       counterpartyId: "user-carol",
       payerIsSelf: true,
-      amountCents: 300,
+      amountCents: 3000,
       allowOverpay: false,
     });
   });
@@ -299,6 +299,8 @@ describe("GroupRegisterPaymentSheet", () => {
     expect(bob).toHaveAttribute("tabindex", "0");
     expect(carol).toHaveAttribute("tabindex", "-1");
 
+    // The dialog hands focus to its title first; stepping in before that would lose it again.
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Registrar pagamento" })).toHaveFocus());
     bob.focus();
     await user.keyboard("{ArrowRight}");
     expect(carol).toBeChecked();
@@ -321,24 +323,5 @@ describe("GroupRegisterPaymentSheet", () => {
     await user.keyboard("{End}");
     expect(carol).toBeChecked();
     expect(carol).toHaveFocus();
-  });
-
-  it("moves the direction selection and focus with arrow keys", async () => {
-    const { user } = renderSheet();
-    const self = screen.getByTestId("group-payment-payer-self");
-    const other = screen.getByTestId("group-payment-payer-other");
-
-    expect(self).toHaveAttribute("tabindex", "0");
-    expect(other).toHaveAttribute("tabindex", "-1");
-
-    self.focus();
-    await user.keyboard("{ArrowDown}");
-    expect(other).toBeChecked();
-    expect(other).toHaveFocus();
-    expect(other).toHaveAttribute("tabindex", "0");
-
-    await user.keyboard("{ArrowUp}");
-    expect(self).toBeChecked();
-    expect(self).toHaveFocus();
   });
 });

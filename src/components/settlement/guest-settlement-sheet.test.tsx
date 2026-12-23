@@ -70,14 +70,31 @@ function openSheet(guestId: string, { edgeCents = 10000, former = false } = {}) 
   return { ...view, onClose };
 }
 
+function chooseAmount(value: string) {
+  const other = screen.queryByRole("button", { name: /^Outro valor/ });
+  if (other) fireEvent.click(other);
+  fireEvent.click(screen.getByRole("button", { name: /^Digitar outro valor/ }));
+  fireEvent.change(screen.getByRole("textbox", { name: "Valor recebido" }), { target: { value } });
+  fireEvent.click(screen.getByRole("button", { name: "OK" }));
+}
+
 function submit(value: string) {
-  fireEvent.change(screen.getByLabelText("Valor recebido"), { target: { value } });
+  chooseAmount(value);
   fireEvent.click(screen.getByTestId("group-payment-confirm"));
 }
 
 describe("GuestSettlementSheet", () => {
   beforeEach(() => {
     vi.mocked(recordSettlement).mockReset();
+  });
+
+  it("starts at everything the guest owes", async () => {
+    vi.mocked(recordSettlement).mockResolvedValueOnce(ACK);
+    openSheet("guest-everything");
+    fireEvent.click(screen.getByRole("button", { name: "Registrar R$\u00a0100,00" }));
+    await waitFor(() =>
+      expect(recordSettlement).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ amountCents: 10000 })),
+    );
   });
 
   it("reopening after an unknown outcome resends the same operation", async () => {
@@ -138,7 +155,7 @@ describe("GuestSettlementSheet", () => {
   it("confirms against the live edge when it drops after the sheet opens", async () => {
     vi.mocked(recordSettlement).mockResolvedValueOnce(ACK);
     openSheet("guest-recapped");
-    fireEvent.change(screen.getByLabelText("Valor recebido"), { target: { value: "50,00" } });
+    chooseAmount("50,00");
     act(() => {
       useAppStore.setState({ groups: { "group-1": groupWithGuest("guest-recapped", 2000) } });
     });
@@ -150,7 +167,6 @@ describe("GuestSettlementSheet", () => {
 
   it("refuses to record a guest whose edge is gone", async () => {
     openSheet("guest-no-edge", { edgeCents: 0 });
-    submit("20,00");
     expect(await screen.findByTestId("group-payment-error")).toHaveTextContent(
       "Este convidado não tem valor a receber agora.",
     );
@@ -160,7 +176,6 @@ describe("GuestSettlementSheet", () => {
 
   it("refuses to record a former guest even while an edge is listed", async () => {
     openSheet("guest-former", { former: true });
-    submit("20,00");
     expect(await screen.findByTestId("group-payment-error")).toHaveTextContent(
       "Este convidado não tem valor a receber agora.",
     );
@@ -176,7 +191,6 @@ describe("GuestSettlementSheet", () => {
     expect(await screen.findByTestId("group-payment-error")).toHaveTextContent(
       "Não conseguimos confirmar o saldo deste convidado agora. Tente de novo em instantes.",
     );
-    submit("20,00");
     expect(screen.getByTestId("group-payment-confirm")).toBeDisabled();
     expect(recordSettlement).not.toHaveBeenCalled();
   });

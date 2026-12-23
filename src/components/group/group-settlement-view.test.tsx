@@ -281,6 +281,8 @@ describe("GroupSettlementView", () => {
     expect(within(sheet).getByText("Bruno")).toBeVisible();
     expect(within(sheet).queryByRole("radiogroup")).not.toBeInTheDocument();
 
+    await user.click(within(sheet).getByRole("button", { name: "Outro valor" }));
+    await user.click(within(sheet).getByRole("button", { name: /^Digitar outro valor/ }));
     const amount = within(sheet).getByRole("textbox", { name: "Valor recebido" });
     fireEvent.change(amount, { target: { value: "40,01" } });
     expect(within(sheet).getByRole("button", { name: /^Registrar/ })).toBeDisabled();
@@ -346,8 +348,6 @@ describe("GroupSettlementView", () => {
     vi.mocked(recordSettlement).mockRejectedValueOnce(new LedgerError("guest_claimed"));
     const { rerender } = render(<GroupSettlementView groupId={groupId} snapshot={value} meId="user-3" />);
     await user.click(screen.getByRole("button", { name: /^Recebi do convidado/ }));
-    await user.click(screen.getByRole("button", { name: "Quitar tudo" }));
-
     await user.click(screen.getByRole("button", { name: /^Registrar/ }));
 
     const refusal = "Esse convidado já foi vinculado a alguém do grupo.";

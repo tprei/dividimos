@@ -3,6 +3,7 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { createIdbStorage } from "@/lib/idb-storage";
+import { stillWorthAsking, withoutCopy, type CopiedPix } from "@/lib/ledger/copied-pix";
 import { getSupabaseStorageNamespace } from "@/lib/supabase/storage-namespace";
 import { type LedgerErrorCode } from "@/lib/sync/errors";
 import type {
@@ -189,6 +190,8 @@ interface AppStateData {
   ledgerRead: Record<string, LedgerReadStatus>;
   /** Display health of projected expenses, keyed by expense id. Runtime only. */
   expenseHealth: Record<string, ExpenseReadHealth>;
+  /** Copied Pix codes waiting for "Já paguei", newest first. */
+  copiedPix: CopiedPix[];
   /** Own Pix key status as this device knows it. Runtime only, set by the sync layer. */
   ownPix: OwnPixStatus;
 }
@@ -239,6 +242,8 @@ export interface AppState extends AppStateData {
   clearVendorHistory(): void;
   upsertVendorCharge(c: VendorCharge): void;
   setOwnPix(status: OwnPixStatus): void;
+  noteCopiedPix(copy: CopiedPix): void;
+  forgetCopiedPix(groupId: string, counterpartyId: string): void;
   reset(): void;
 }
 
@@ -278,6 +283,7 @@ const initialData: AppStateData = {
   blockedUsers: [],
   ledgerRead: {},
   expenseHealth: {},
+  copiedPix: [],
 };
 
 function isHostedStatus(status: AssignmentRoomSummary["status"]): boolean {
@@ -790,6 +796,12 @@ export const useAppStore = create<AppState>()(
 
       setOwnPix: (ownPix) => set({ ownPix }),
 
+      noteCopiedPix: (copy) =>
+        set((state) => ({ copiedPix: [copy, ...withoutCopy(state.copiedPix, copy.groupId, copy.counterpartyId)] })),
+
+      forgetCopiedPix: (groupId, counterpartyId) =>
+        set((state) => ({ copiedPix: withoutCopy(state.copiedPix, groupId, counterpartyId) })),
+
       setResourceRead: (key, read) =>
         set((state) => ({ reads: { ...state.reads, [key]: read } })),
 
@@ -978,6 +990,7 @@ export const useAppStore = create<AppState>()(
         lastBootstrapAt: state.lastBootstrapAt,
         lastBootstrappedAccountId: state.lastBootstrappedAccountId,
         blockedUsers: state.blockedUsers,
+        copiedPix: state.copiedPix.map(({ groupId, counterpartyId, copiedAt }) => ({ groupId, counterpartyId, copiedAt })),
       }),
       merge: (persisted, current) => {
         const cached = persisted as Partial<AppStateData> | undefined;
@@ -985,6 +998,7 @@ export const useAppStore = create<AppState>()(
           ...current,
           ...cached,
           activity: cached?.activity === undefined ? current.activity : { ...current.activity, ...cached.activity },
+          copiedPix: stillWorthAsking(cached?.copiedPix ?? [], Date.now()),
         };
       },
       onRehydrateStorage: () => () => {

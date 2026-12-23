@@ -184,6 +184,15 @@ function settledPayment(operationId: string): SettlementFoldEntry {
   };
 }
 
+/** The dialog starts at the whole debt; the exact amount sits behind "Outro" and its number. */
+function typePayment(value: string) {
+  const other = screen.queryByRole("button", { name: /^Outro valor/ });
+  if (other) fireEvent.click(other);
+  const number = screen.queryByRole("button", { name: /^Digitar outro valor/ });
+  if (number) fireEvent.click(number);
+  fireEvent.change(screen.getByRole("textbox", { name: "Valor do pagamento" }), { target: { value } });
+}
+
 describe("GroupChatClient", () => {
   beforeEach(() => {
     useAppStore.getState().reset();
@@ -249,7 +258,7 @@ describe("GroupChatClient", () => {
       render(<GroupChatClient groupId="group-1" />);
 
       fireEvent.click(screen.getByRole("button", { name: "Registrar pagamento" }));
-      fireEvent.change(screen.getByRole("textbox", { name: "Valor do pagamento" }), { target: { value: "12,00" } });
+      typePayment("12,00");
       const confirm = screen.getByTestId("group-payment-confirm");
       fireEvent.click(confirm);
       await waitFor(() => expect(confirm).toBeEnabled());
@@ -274,11 +283,11 @@ describe("GroupChatClient", () => {
     render(<GroupChatClient groupId="group-1" />);
 
     fireEvent.click(screen.getByRole("button", { name: "Registrar pagamento" }));
-    fireEvent.change(screen.getByRole("textbox", { name: "Valor do pagamento" }), { target: { value: "12,00" } });
+    typePayment("12,00");
     const confirm = screen.getByTestId("group-payment-confirm");
     fireEvent.click(confirm);
     await waitFor(() => expect(confirm).toBeEnabled());
-    fireEvent.change(screen.getByRole("textbox", { name: "Valor do pagamento" }), { target: { value: "15,00" } });
+    typePayment("15,00");
     fireEvent.click(screen.getByTestId("group-payment-confirm"));
     await waitFor(() => expect(mutations.recordSettlement).toHaveBeenCalledTimes(2));
 
@@ -300,7 +309,7 @@ describe("GroupChatClient", () => {
     const page = render(<GroupChatClient groupId="group-1" />);
 
     fireEvent.click(screen.getByRole("button", { name: "Registrar pagamento" }));
-    fireEvent.change(screen.getByRole("textbox", { name: "Valor do pagamento" }), { target: { value: "12,00" } });
+    typePayment("12,00");
     const confirm = screen.getByTestId("group-payment-confirm");
     fireEvent.click(confirm);
     await waitFor(() => expect(confirm).toBeEnabled());
@@ -308,7 +317,7 @@ describe("GroupChatClient", () => {
 
     render(<GroupChatClient groupId="group-1" />);
     fireEvent.click(screen.getByRole("button", { name: "Registrar pagamento" }));
-    fireEvent.change(screen.getByRole("textbox", { name: "Valor do pagamento" }), { target: { value: "12,00" } });
+    typePayment("12,00");
     fireEvent.click(screen.getByTestId("group-payment-confirm"));
     await waitFor(() => expect(mutations.recordSettlement).toHaveBeenCalledTimes(2));
 
@@ -329,7 +338,7 @@ describe("GroupChatClient", () => {
     const page = render(<GroupChatClient groupId="group-1" />);
 
     fireEvent.click(screen.getByRole("button", { name: "Registrar pagamento" }));
-    fireEvent.change(screen.getByRole("textbox", { name: "Valor do pagamento" }), { target: { value: "12,00" } });
+    typePayment("12,00");
     const confirm = screen.getByTestId("group-payment-confirm");
     fireEvent.click(confirm);
     await waitFor(() => expect(confirm).toBeEnabled());
@@ -343,7 +352,7 @@ describe("GroupChatClient", () => {
 
     render(<GroupChatClient groupId="group-1" />);
     fireEvent.click(screen.getByRole("button", { name: "Registrar pagamento" }));
-    fireEvent.change(screen.getByRole("textbox", { name: "Valor do pagamento" }), { target: { value: "12,00" } });
+    typePayment("12,00");
     fireEvent.click(screen.getByTestId("group-payment-confirm"));
     await waitFor(() => expect(mutations.recordSettlement).toHaveBeenCalledTimes(2));
 
@@ -370,7 +379,7 @@ describe("GroupChatClient", () => {
       render(<GroupChatClient groupId="group-1" />);
 
       fireEvent.click(screen.getByRole("button", { name: "Registrar pagamento" }));
-      fireEvent.change(screen.getByRole("textbox", { name: "Valor do pagamento" }), { target: { value: "12,00" } });
+      typePayment("12,00");
       const confirm = screen.getByTestId("group-payment-confirm");
       fireEvent.click(confirm);
       await waitFor(() => expect(confirm).toBeEnabled());
@@ -387,7 +396,7 @@ describe("GroupChatClient", () => {
       await waitFor(() => expect(screen.queryByTestId("group-payment-sheet")).not.toBeInTheDocument());
 
       fireEvent.click(screen.getByRole("button", { name: "Registrar pagamento" }));
-      fireEvent.change(screen.getByRole("textbox", { name: "Valor do pagamento" }), { target: { value: "12,00" } });
+      typePayment("12,00");
       if (landedShown === "after") showLanded();
       fireEvent.click(screen.getByTestId("group-payment-confirm"));
       await waitFor(() => expect(mutations.recordSettlement).toHaveBeenCalledTimes(2));

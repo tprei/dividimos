@@ -13,8 +13,8 @@ import { refreshLedgerProjection } from "@/lib/sync/encrypted-ledger-refresh";
 import { openLedgerBootstrap } from "@/lib/sync/ledger-group-metadata";
 import {
   completeOnboarding,
-  generatePixCode,
   generateSelfPixCode,
+  openPixCode,
   type OwnPixSeal,
   publishGroupPix,
   readGroupPix,
@@ -125,6 +125,10 @@ async function savedOwnSeal(): Promise<OwnPixSeal> {
   const saved = await readMyPix();
   if (saved.kind !== "ready") throw new Error("the own key is not saved");
   return { pix: saved.pix, ct: saved.ct };
+}
+
+async function payCode({ amountCents, ...payee }: Parameters<typeof openPixCode>[0] & { amountCents: number }) {
+  return (await openPixCode(payee))(amountCents);
 }
 
 async function sharedPixCount(userId: string): Promise<number> {
@@ -606,7 +610,7 @@ describe.skipIf(!isIntegrationTestReady)("local pix generation", () => {
     const payeeName = state.groups[groupId]?.members.find((member) => member.userId === ana.id)?.user.name;
     if (payeeName === undefined) throw new Error("the creditor is not in the debtor's projection");
 
-    const code = await generatePixCode({ groupId, recipientUserId: ana.id, amountCents: 800 });
+    const code = await payCode({ groupId, recipientUserId: ana.id, amountCents: 800 });
     expect(code).toBe(
       generatePixCopiaECola({ pixKey: RANDOM_KEY, merchantName: payeeName, merchantCity: "SAO PAULO", amountCents: 800 }),
     );
@@ -616,7 +620,7 @@ describe.skipIf(!isIntegrationTestReady)("local pix generation", () => {
   it("refuses an over-edge amount, a dissolved edge and the creditor direction", async () => {
     const { groupId, ana, bruno, anaActor, brunoActor } = await payableEdgeFixture();
 
-    const refusal = await generatePixCode({ groupId, recipientUserId: ana.id, amountCents: 801 })
+    const refusal = await payCode({ groupId, recipientUserId: ana.id, amountCents: 801 })
       .catch((error: unknown) => error);
     expect(refusal).toBeInstanceOf(PixRequestError);
     expect(refusal).toMatchObject({ status: 403, message: "Acesso negado" });
@@ -632,12 +636,12 @@ describe.skipIf(!isIntegrationTestReady)("local pix generation", () => {
       allowOverpay: false,
     });
     await refreshLedgerProjection(groupId);
-    await expect(generatePixCode({ groupId, recipientUserId: ana.id, amountCents: 1 }))
+    await expect(payCode({ groupId, recipientUserId: ana.id, amountCents: 1 }))
       .rejects.toMatchObject({ status: 403 });
 
     await signIn(anaActor);
     await refreshLedgerProjection(groupId);
-    await expect(generatePixCode({ groupId, recipientUserId: bruno.id, amountCents: 100 }))
+    await expect(payCode({ groupId, recipientUserId: bruno.id, amountCents: 100 }))
       .rejects.toMatchObject({ status: 403 });
   });
 
@@ -649,7 +653,7 @@ describe.skipIf(!isIntegrationTestReady)("local pix generation", () => {
 
     await signIn(brunoActor);
     await refreshLedgerProjection(groupId);
-    await expect(generatePixCode({ groupId, recipientUserId: ana.id, amountCents: 800 }))
+    await expect(payCode({ groupId, recipientUserId: ana.id, amountCents: 800 }))
       .rejects.toMatchObject({ status: 404, message: "Destinatário sem chave Pix configurada" });
     await expect(generateSelfPixCode({ amountCents: 500 }))
       .rejects.toMatchObject({ status: 404, message: "Voce nao tem chave Pix configurada" });
@@ -661,7 +665,7 @@ describe.skipIf(!isIntegrationTestReady)("local pix generation", () => {
     await signInWithoutKeys(brunoActor);
     await refreshLedgerProjection(groupId);
     expect(useAppStore.getState().ledgerRead[groupId]).toMatchObject({ kind: "locked" });
-    const failure = await generatePixCode({ groupId, recipientUserId: ana.id, amountCents: 800 })
+    const failure = await payCode({ groupId, recipientUserId: ana.id, amountCents: 800 })
       .catch((error: unknown) => error);
     expect(failure).toBeInstanceOf(LedgerError);
     expect(failure).toMatchObject({ code: "group_locked", message: "As chaves deste grupo ainda não chegaram." });
@@ -671,7 +675,7 @@ describe.skipIf(!isIntegrationTestReady)("local pix generation", () => {
     const { groupId, ana } = await payableEdgeFixture();
 
     const controller = new AbortController();
-    const pending = generatePixCode({ groupId, recipientUserId: ana.id, amountCents: 800, signal: controller.signal });
+    const pending = payCode({ groupId, recipientUserId: ana.id, amountCents: 800, signal: controller.signal });
     controller.abort();
     await expect(pending).rejects.toMatchObject({ name: "AbortError" });
     expect(JSON.stringify(useAppStore.getState())).not.toContain(RANDOM_KEY);
@@ -702,7 +706,7 @@ describe.skipIf(!isIntegrationTestReady)("local pix generation", () => {
     await refreshLedgerProjection(groupId);
     await withPg((db) =>
       db.query("insert into public.user_blocks (blocker_id, blocked_id) values ($1, $2)", [bruno.id, ana.id]));
-    await expect(generatePixCode({ groupId, recipientUserId: ana.id, amountCents: 800 }))
+    await expect(payCode({ groupId, recipientUserId: ana.id, amountCents: 800 }))
       .rejects.toMatchObject({ code: "member_excluded" });
   });
 

@@ -1514,6 +1514,7 @@ describe("app-store persistence", () => {
         assignmentRoomsByExpenseId: {},
         openAssignmentRoomsByGroupId: {},
         hostedAssignmentRooms: [],
+        copiedPix: [],
       },
     });
 
@@ -1543,7 +1544,7 @@ describe("app-store persistence", () => {
     expect(store.getState().activity).toEqual({ ...store.getInitialState().activity, ...receipts });
     const raw = await storage.getItem(key);
     assert(raw !== null);
-    expect(JSON.parse(raw)).toEqual({ version: 13, state: cached });
+    expect(JSON.parse(raw)).toEqual({ version: 13, state: { ...cached, copiedPix: [] } });
   });
 });
 

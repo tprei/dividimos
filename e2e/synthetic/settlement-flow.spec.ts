@@ -154,6 +154,39 @@ test.describe("Settlement Flow", () => {
     await expect(dialog).toBeHidden();
   });
 
+  test("a copied Pix waits on Início until the person says it was paid", async ({ page, context, seed, loginAs }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    const alice = await seed.createUser({
+      name: "Alice Pix Volta",
+      pixKeyType: "email",
+      pixKey: "alice-pix-volta@test.dividimos.local",
+    });
+    const bob = await seed.createUser({ name: "Bob Pix Volta" });
+    const group = await seed.createGroup(alice.id, [bob.id], "Volta do Banco");
+    await seed.createExpense(group.id, alice.id, [alice.id, bob.id], {
+      title: "Jantar",
+      totalCents: 20000,
+      expenseType: "single_amount",
+    });
+
+    await loginAs(bob, { navigate: false });
+    await page.goto(`/app/groups/${group.id}`);
+    await page.getByRole("region", { name: "Seu saldo" }).getByRole("button", { name: /^Pagar/i }).click();
+    const dialog = page.getByRole("dialog", { name: "Pagar Alice Pix Volta" });
+    await dialog.getByRole("button", { name: "Copiar código Pix" }).click();
+    await expect(dialog.getByText("Código copiado. Pague no banco e volte aqui.")).toBeVisible();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toContain("br.gov.bcb.pix");
+
+    // The bank app pushed Dividimos out of memory, so it comes back from scratch.
+    await page.goto("/app");
+    await expect(page.getByText("Já pagou Alice Pix Volta?")).toBeVisible({ timeout: 15000 });
+    await page.getByRole("button", { name: "Já paguei" }).click();
+    await page.getByRole("dialog", { name: "Pagar Alice Pix Volta" }).getByRole("button", { name: "Já paguei" }).click();
+
+    await expect.poll(async () => (await seed.settlementIds(group.id)).length, { timeout: 15000 }).toBe(1);
+    await expect(page.getByText("Já pagou Alice Pix Volta?")).toBeHidden({ timeout: 15000 });
+  });
+
   test("creditor sees a charge row and can record the receipt", async ({
     page,
     seed,
