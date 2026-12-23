@@ -23,6 +23,7 @@ import { SectionCard } from "@/components/ui/section-card";
 import { haptics } from "@/hooks/use-haptics";
 import { springs } from "@/lib/animations";
 import type { DebtRow } from "@/lib/ledger/debt-rows";
+import { groupSizeLabel } from "@/lib/ledger/group-names";
 import { firstNameOf, initialsOf } from "@/lib/people";
 import type { MoneyRead } from "@/stores/app-selectors";
 import type { GroupSnapshot, SharedSpending, UserProfile } from "@/types/ledger";
@@ -353,25 +354,22 @@ function CommonGroupsSection({ groups }: { groups: GroupSnapshot[] }) {
     <section aria-label="Grupos em comum">
       <SectionHeading title="Grupos em comum" count={groups.length} />
       <SectionCard>
-        {groups.map((snapshot) => {
-          const people = snapshot.members.filter((member) => member.status === "accepted").length + snapshot.guests.length;
-          return (
-            <ListRow
-              key={snapshot.group.id}
-              href={`/app/groups/${snapshot.group.id}`}
-              title={snapshot.group.name}
-              subtitle={`${people} ${people === 1 ? "pessoa" : "pessoas"}`}
-              leading={
-                <GroupAvatar
-                  name={snapshot.group.name}
-                  avatar={snapshot.overview?.avatar}
-                  groupId={snapshot.group.id}
-                  size="sm"
-                />
-              }
-            />
-          );
-        })}
+        {groups.map((snapshot) => (
+          <ListRow
+            key={snapshot.group.id}
+            href={`/app/groups/${snapshot.group.id}`}
+            title={snapshot.group.name}
+            subtitle={groupSizeLabel(snapshot)}
+            leading={
+              <GroupAvatar
+                name={snapshot.group.name}
+                avatar={snapshot.overview?.avatar}
+                groupId={snapshot.group.id}
+                size="sm"
+              />
+            }
+          />
+        ))}
       </SectionCard>
     </section>
   );

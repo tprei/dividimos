@@ -51,7 +51,7 @@ export function ExpenseParticipantList({
                 <GuestAvatar id={participant.guest.id} name={name} size="sm" />
               ) : (
                 <UserAvatar
-                  id={participant.user?.id}
+                  id={participant.user?.id ?? name}
                   name={name}
                   avatarUrl={participant.user?.avatarUrl}
                   size="sm"

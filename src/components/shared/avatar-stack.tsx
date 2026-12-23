@@ -35,7 +35,7 @@ export function AvatarStack({
   });
   return (
     <div
-      className={cn("flex -space-x-1", className)}
+      className={cn("flex -space-x-0.5", className)}
       aria-label={label ?? (hidden > 0 ? `${shownNames}, e mais ${hidden}` : shownNames)}
     >
       {shown.map((person) =>
@@ -53,7 +53,7 @@ export function AvatarStack({
         ),
       )}
       {hidden > 0 && (
-        <span className={cn("flex shrink-0 items-center justify-center rounded-full bg-muted text-xs font-semibold tabular-nums text-foreground", size === "xs" ? "size-6" : "size-8", ring)}>
+        <span className={cn("flex shrink-0 items-center justify-center rounded-full bg-muted font-semibold tabular-nums text-foreground", size === "xs" ? "size-6 text-2xs" : "size-8 text-xs", ring)}>
           +{hidden}
         </span>
       )}

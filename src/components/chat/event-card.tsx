@@ -278,8 +278,9 @@ export function EventCard({ event, groupId, meId, settlement, latestStatus, name
           open={confirmOpen && canUndo}
           anchor={settlementAnchor}
           amountCents={amountCents}
-          payerName={payer ? nameOf(payer.id) : "Alguém"}
-          recipientName={toUserId ? nameOf(toUserId) : "Alguém"}
+          groupId={groupId}
+          payerId={payer?.id ?? null}
+          recipientId={toUserId}
           busy={busy}
           onCancel={() => setConfirmOpen(false)}
           onConfirm={() => {

@@ -11,6 +11,7 @@ import { ListRow } from "@/components/ui/list-row";
 import { SectionCard } from "@/components/ui/section-card";
 import { haptics } from "@/hooks/use-haptics";
 import { fadeUp } from "@/lib/animations";
+import { useAppStore } from "@/stores/app-store";
 import type { HomeInvitationItem } from "./home-selectors";
 
 const COLLAPSED_INVITATION_COUNT = 3;
@@ -27,6 +28,7 @@ function InvitationRow({ invitation, pending, onAccept, onDecline, onOpen }: {
   invitation: HomeInvitationItem;
   pending: boolean;
 } & Pick<InvitationsCardProps, "onAccept" | "onDecline" | "onOpen">) {
+  const avatar = useAppStore((state) => state.groups[invitation.groupId]?.overview?.avatar);
   const isDm = invitation.kind === "dm";
   let subtitle = "Convite para o grupo";
   if (isDm) {
@@ -51,7 +53,7 @@ function InvitationRow({ invitation, pending, onAccept, onDecline, onOpen }: {
             avatarUrl={invitation.inviter?.avatarUrl}
           />
         ) : (
-          <GroupAvatar name={invitation.title} groupId={invitation.groupId} />
+          <GroupAvatar name={invitation.title} groupId={invitation.groupId} avatar={avatar} />
         )}
         onClick={() => {
           haptics.tap();

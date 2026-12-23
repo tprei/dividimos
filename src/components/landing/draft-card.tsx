@@ -14,7 +14,7 @@ function Seats({ draft }: { draft: DemoExpenseDraft }) {
   const seats = Array.from({ length: shown }, (_, index) => {
     const name = named.at(index);
     if (name) {
-      return <UserAvatar key={index} name={name} size="sm" className="size-6.5 text-landing-avatar" />;
+      return <UserAvatar key={index} id={name} name={name} size="sm" className="size-6.5 text-landing-avatar" />;
     }
     return (
       <span

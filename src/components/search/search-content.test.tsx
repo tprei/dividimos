@@ -247,6 +247,7 @@ describe("SearchContent", () => {
 
     await waitFor(() => {
       expect(screen.getByText("Nada encontrado")).toBeInTheDocument();
+      expect(screen.getByText(/digite o @ completo da pessoa/)).toBeInTheDocument();
     });
     expect(
       screen.queryByText("Não foi possível buscar esse @handle"),

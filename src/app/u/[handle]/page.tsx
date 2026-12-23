@@ -41,6 +41,7 @@ export default async function PublicProfilePage({
         <div className="w-full max-w-sm space-y-4 text-center">
           <div className="rounded-full bg-card p-1 shadow-lg w-fit mx-auto">
             <UserAvatar
+              id={normalizedHandle}
               name={normalizedHandle}
               avatarUrl={null}
               size="lg"
@@ -66,6 +67,7 @@ export default async function PublicProfilePage({
           <div className="flex flex-col items-center text-center">
             <div className="rounded-full bg-card p-1 shadow-lg">
               <UserAvatar
+                id={normalizedHandle}
                 name={normalizedHandle}
                 avatarUrl={null}
                 size="lg"

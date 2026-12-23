@@ -2,18 +2,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { SettlementDetailPopover } from "./settlement-detail-popover";
 import { refreshSettlement } from "@/lib/sync/refresh";
-import * as UserAvatarModule from "@/components/shared/user-avatar";
 import { settlementReadKey, useAppStore, type ResourceReadState } from "@/stores/app-store";
 import type { GroupSnapshot, Settlement } from "@/types/ledger";
 
 vi.mock("@/lib/sync/refresh", () => ({
   refreshSettlement: vi.fn().mockResolvedValue(undefined),
 }));
-
-vi.mock("@/components/shared/user-avatar", async (importOriginal) => {
-  const actual = await importOriginal<typeof UserAvatarModule>();
-  return { ...actual, UserAvatar: vi.fn(actual.UserAvatar) };
-});
 
 const viewerId = "user-c";
 const payerId = "user-bob";
@@ -198,7 +192,7 @@ describe("SettlementDetailPopover", () => {
     expect(screen.getByTestId("settlement-detail-payer")).toHaveTextContent("Caio Antigo");
   });
 
-  it("gives a guest payer's avatar no user id", () => {
+  it("outlines a guest payer, who has no account", () => {
     seedStore({ settlement: settlement({ fromKind: "guest", fromId: "guest-ana" }) });
     useAppStore.setState({
       groups: {
@@ -211,10 +205,7 @@ describe("SettlementDetailPopover", () => {
 
     renderPopover();
 
-    const avatarProps = vi.mocked(UserAvatarModule.UserAvatar).mock.calls.map(([props]) => props);
-    const payerAvatar = avatarProps.find((props) => props.name === "Ana Convidada");
-    expect(payerAvatar).toBeDefined();
-    expect(payerAvatar?.id).toBeUndefined();
-    expect(avatarProps).toContainEqual(expect.objectContaining({ id: recipientId }));
+    expect(screen.getByText("AC")).toHaveClass("border-dashed");
+    expect(screen.getByText("Ana Convidada")).toBeInTheDocument();
   });
 });

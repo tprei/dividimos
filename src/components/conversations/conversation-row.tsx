@@ -65,7 +65,7 @@ export function ConversationRow({
         {row.kind === "group" ? (
           <GroupAvatar name={row.avatarName} groupId={row.groupId} avatar={avatar} />
         ) : (
-          <UserAvatar id={row.avatarUserId ?? undefined} name={row.avatarName} avatarUrl={row.avatarUrl} size="md" isBot={row.avatarIsBot} />
+          <UserAvatar id={row.avatarId} name={row.avatarName} avatarUrl={row.avatarUrl} size="md" isBot={row.avatarIsBot} />
         )}
       </span>
       <span className="min-w-0 flex-1">

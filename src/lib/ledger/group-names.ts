@@ -22,6 +22,31 @@ export function guestOf(group: GroupSnapshot, guestId: string): GroupGuest | und
   return group.guests.find((guest) => guest.id === guestId) ?? group.formerGuests.find((guest) => guest.id === guestId);
 }
 
+export interface GroupPerson {
+  id: string;
+  name: string;
+  avatarUrl: string | null;
+  isBot: boolean;
+  isGuest: boolean;
+}
+
+/** A member or guest, past ones included, as their avatar needs them. Null for someone the group never listed. */
+export function personIn(group: GroupSnapshot | undefined, id: string): GroupPerson | null {
+  if (!group) return null;
+  const user =
+    group.members.find((member) => member.userId === id)?.user ??
+    group.formerMembers?.find((former) => former.id === id);
+  if (user) return { id, name: user.name, avatarUrl: user.avatarUrl, isBot: user.isBot, isGuest: false };
+  const guest = guestOf(group, id);
+  return guest ? { id, name: guest.displayName, avatarUrl: null, isBot: false, isGuest: true } : null;
+}
+
+/** "1 pessoa", "5 pessoas": accepted members and guests. */
+export function groupSizeLabel(group: GroupSnapshot): string {
+  const count = group.members.filter((member) => member.status === "accepted").length + group.guests.length;
+  return count === 1 ? "1 pessoa" : `${count} pessoas`;
+}
+
 /**
  * Resolver from a participant id to the name event copy should use. Members
  * and guests of the event's own group win; other groups are a fallback for

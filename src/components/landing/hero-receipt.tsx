@@ -47,7 +47,7 @@ function ItemRow({ item }: { item: ReceiptItem }) {
       <div className={styles.chips}>
         {item.claims.map((claim) => (
           <span key={claim.person.name} className={styles.chip}>
-            <UserAvatar name={claim.person.name} size="xs" className="size-5 text-receipt-avatar" />
+            <UserAvatar id={claim.person.name} name={claim.person.name} size="xs" className="size-5 text-receipt-avatar" />
             {claim.units !== undefined && <span className={styles.units}>×{claim.units}</span>}
           </span>
         ))}

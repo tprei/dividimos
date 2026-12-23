@@ -233,6 +233,7 @@ function AuthenticatedProfilePage({
         className="flex items-center gap-4"
       >
         <UserAvatar
+          id={me.id}
           name={me.name}
           avatarUrl={me.avatarUrl}
           size="lg"

@@ -16,6 +16,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { GroupSnapshot } from "@/types/ledger";
 import { isGroupArchived } from "@/lib/group-lifecycle";
+import { groupSizeLabel } from "@/lib/ledger/group-names";
 
 export interface GroupProfileViewProps {
   groupId: string;
@@ -96,10 +97,10 @@ export function GroupProfileView({ groupId, snapshot, meId, onClose, onShowMembe
             className="flex min-h-14 w-full items-center justify-between gap-3 rounded-2xl border border-border bg-card p-4 text-left font-semibold transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring"
           >
             <AvatarStack people={[
-              ...members.map((member) => ({ id: member.userId, name: member.user.name, avatarUrl: member.user.avatarUrl })),
+              ...accepted.map((member) => ({ id: member.userId, name: member.user.name, avatarUrl: member.user.avatarUrl })),
               ...snapshot.guests.map((guest) => ({ id: guest.id, name: guest.displayName, avatarUrl: null, isGuest: true })),
             ]} />
-            <span>{members.length + snapshot.guests.length} pessoas</span>
+            <span>{groupSizeLabel(snapshot)}</span>
           </button>
           <GroupSpendingSection spending={overview?.spending} meId={meId ?? ""} />
           {isGroupArchived(snapshot) && (

@@ -7,7 +7,8 @@ import { avatarToneIndex, initialsOf } from "@/lib/people";
 import { useAvatarPhoto } from "./use-avatar-photo";
 
 interface UserAvatarProps {
-  id?: string;
+  /** Sets the color, so the same person looks the same on every screen. */
+  id: string;
   name: string;
   avatarUrl?: string | null;
   size?: "xs" | "sm" | "md" | "lg";
@@ -18,7 +19,7 @@ interface UserAvatarProps {
 }
 
 const sizeClasses = {
-  xs: "h-6 w-6 text-xs",
+  xs: "h-6 w-6 text-2xs",
   sm: "h-8 w-8 text-xs",
   md: "h-11 w-11 text-sm",
   lg: "h-14 w-14 text-lg",
@@ -55,7 +56,7 @@ export function UserAvatar({ id, name, avatarUrl, size = "md", className, priori
   const toneLayer = (
     <div
       aria-hidden="true"
-      style={avatarStyle(id ?? name)}
+      style={avatarStyle(id)}
       className={cn(
         "absolute inset-0 flex items-center justify-center rounded-full font-bold",
         photoState === "loading" && "animate-pulse motion-reduce:animate-none",
@@ -89,7 +90,7 @@ export function UserAvatar({ id, name, avatarUrl, size = "md", className, priori
         role={standalone ? "img" : undefined}
         aria-label={standalone ? name : undefined}
         aria-hidden={standalone ? undefined : true}
-        style={avatarStyle(id ?? name)}
+        style={avatarStyle(id)}
         className={cn(
           "flex shrink-0 items-center justify-center rounded-full font-bold",
           sizeClass,

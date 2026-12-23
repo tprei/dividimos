@@ -102,7 +102,7 @@ function ActivityRow({ event, groups, meId, actorLabel }: ActivityRowProps) {
   const cardContent = (
     <div className="flex items-center gap-3">
       <UserAvatar
-        id={event.actorId ?? undefined}
+        id={event.actorId ?? actorName}
         name={event.actor?.name ?? actorName}
         avatarUrl={event.actor?.avatarUrl}
         size="sm"
@@ -182,8 +182,9 @@ function ActivityRow({ event, groups, meId, actorLabel }: ActivityRowProps) {
       open={confirmOpen && canUndo}
       anchor={settlementAnchor}
       amountCents={amountCents}
-      payerName={payer ? nameOf(payer.id) : "Alguém"}
-      recipientName={toUserId ? nameOf(toUserId) : "Alguém"}
+      groupId={event.groupId}
+      payerId={payer?.id ?? null}
+      recipientId={toUserId}
       busy={isUndoing}
       onCancel={() => setConfirmOpen(false)}
       onConfirm={() => {

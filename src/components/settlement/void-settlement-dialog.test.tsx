@@ -1,6 +1,21 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { useAppStore } from "@/stores/app-store";
+import type { GroupMember, GroupSnapshot, Me } from "@/types/ledger";
 import { VoidSettlementDialog } from "./void-settlement-dialog";
+
+function member(id: string, name: string): GroupMember {
+  return {
+    groupId: "g1",
+    userId: id,
+    status: "accepted",
+    invitedBy: null,
+    acceptedAt: "2026-01-01T00:00:00Z",
+    user: { id, handle: id, name, avatarUrl: null, isBot: false },
+  };
+}
+
+beforeEach(() => useAppStore.getState().reset());
 
 describe("VoidSettlementDialog", () => {
 
@@ -21,8 +36,9 @@ describe("VoidSettlementDialog", () => {
         open
         anchor={null}
         amountCents={5000}
-        payerName="Alice"
-        recipientName="Bob"
+        groupId="g1"
+        payerId="alice"
+        recipientId="bob"
         busy={false}
         onCancel={vi.fn()}
         onConfirm={onConfirm}
@@ -52,8 +68,9 @@ describe("VoidSettlementDialog", () => {
         open
         anchor={null}
         amountCents={5000}
-        payerName="Alice"
-        recipientName="Bob"
+        groupId="g1"
+        payerId="alice"
+        recipientId="bob"
         busy={false}
         onCancel={vi.fn()}
         onConfirm={onConfirm}
@@ -67,14 +84,29 @@ describe("VoidSettlementDialog", () => {
     expect(onConfirm).toHaveBeenCalledTimes(1);
   });
 
+  it("calls the viewer você and keeps the initials of their name", () => {
+    useAppStore.setState({
+      me: { id: "alice" } as Me,
+      groups: { g1: { members: [member("alice", "Alice Prado"), member("bob", "Bob Reis")], guests: [], formerGuests: [] } as unknown as GroupSnapshot },
+    });
+    render(
+      <VoidSettlementDialog open anchor={null} amountCents={5000} groupId="g1" payerId="alice" recipientId="bob" busy={false} onCancel={vi.fn()} onConfirm={vi.fn()} />,
+    );
+
+    expect(screen.getByText("Você")).toBeInTheDocument();
+    expect(screen.getByText("AP")).toBeInTheDocument();
+    expect(screen.getByText("Bob Reis")).toBeInTheDocument();
+  });
+
   it("prevents repeated confirmation while busy", () => {
     render(
       <VoidSettlementDialog
         open
         anchor={null}
         amountCents={3500}
-        payerName="Alice"
-        recipientName="Bob"
+        groupId="g1"
+        payerId="alice"
+        recipientId="bob"
         busy
         onCancel={vi.fn()}
         onConfirm={vi.fn()}

@@ -1,15 +1,31 @@
 "use client";
 
-import { useEffect, useMemo, useState, useDeferredValue } from "react";
+import { useEffect, useMemo, useState, useDeferredValue, type ReactNode } from "react";
 import { ListRow } from "@/components/ui/list-row";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
 import { Money } from "@/components/shared/money";
-import { Receipt, Search, Users, X } from "lucide-react";
+import { Search, X } from "lucide-react";
+import { DateTile } from "@/components/shared/date-tile";
+import { GroupAvatar } from "@/components/shared/group-avatar";
+import { SectionHeading } from "@/components/shared/section-heading";
 import { UserAvatar } from "@/components/shared/user-avatar";
+import { SectionCard } from "@/components/ui/section-card";
+import { getGroupName, groupSizeLabel } from "@/lib/ledger/group-names";
 import { lookupUserByHandle } from "@/lib/sync/mutations-group";
 import { useAppStore } from "@/stores/app-store";
 import type { GroupSnapshot, UserProfile } from "@/types/ledger";
+
+const RECENT_GROUPS = 5;
+
+function Results({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section aria-label={title}>
+      <SectionHeading title={title} />
+      <SectionCard className="mt-3 divide-y divide-border">{children}</SectionCard>
+    </section>
+  );
+}
 
 export function SearchContent() {
   const [query, setQuery] = useState("");
@@ -64,11 +80,7 @@ export function SearchContent() {
           s.group.kind === "group" &&
           s.group.name.toLowerCase().includes(q),
       )
-      .map((s) => ({
-        id: s.group.id,
-        name: s.group.name,
-        memberCount: s.members.length,
-      }));
+      .slice(0, q ? undefined : RECENT_GROUPS);
   }, [groups, groupOrder, q]);
 
   const localMembers = useMemo(() => {
@@ -107,14 +119,8 @@ export function SearchContent() {
           exp.merchantName?.toLowerCase().includes(q) ?? false;
         return titleMatch || merchantMatch;
       })
-      .map((exp) => ({
-        id: exp.id,
-        title: exp.title,
-        merchantName: exp.merchantName,
-        totalCents: exp.totalCents,
-        groupName: groups[exp.groupId]?.group.name ?? "",
-      }));
-  }, [expenses, groups, q]);
+      .sort((a, b) => b.occurredOn.localeCompare(a.occurredOn));
+  }, [expenses, q]);
 
   const hasResults =
     matchedGroups.length > 0 ||
@@ -164,48 +170,56 @@ export function SearchContent() {
               <p className="text-sm font-semibold text-foreground">
                 Nada encontrado
               </p>
+              <p className="mx-auto mt-1 max-w-xs text-sm text-muted-foreground">
+                Pra achar alguém que ainda não divide nada com você, digite o @ completo da pessoa.
+              </p>
             </>
           )}
         </div>
       ) : (
         <div className="mt-6 space-y-6">
           {matchedGroups.length > 0 && (
-            <div>
-              <h2 className="text-lg font-bold">
-                {trimmed ? "Grupos" : "Grupos recentes"}
-              </h2>
-              <div className="mt-3 overflow-hidden rounded-2xl border border-border bg-card divide-y">
-                {matchedGroups.slice(0, trimmed ? undefined : 5).map((group) => (
-                  <ListRow key={group.id} href={`/app/groups/${group.id}`} title={group.name} subtitle={`${group.memberCount} ${group.memberCount === 1 ? "membro" : "membros"}`} leading={<Users className="size-5 text-primary-text" />} />
-                ))}
-              </div>
-            </div>
+            <Results title={trimmed ? "Grupos" : "Grupos recentes"}>
+              {matchedGroups.map((snapshot) => (
+                <ListRow
+                  key={snapshot.group.id}
+                  href={`/app/groups/${snapshot.group.id}`}
+                  title={snapshot.group.name}
+                  subtitle={groupSizeLabel(snapshot)}
+                  leading={<GroupAvatar name={snapshot.group.name} groupId={snapshot.group.id} avatar={snapshot.overview?.avatar} />}
+                />
+              ))}
+            </Results>
           )}
 
           {matchedPeople.length > 0 && (
-            <div>
-              <h2 className="text-lg font-bold">
-                Pessoas
-              </h2>
-              <div className="mt-3 overflow-hidden rounded-2xl border border-border bg-card divide-y">
-                {matchedPeople.map((person) => (
-                  <ListRow key={person.id} href={`/app/conversations/${person.id}`} title={person.name} subtitle={`@${person.handle}`} leading={<UserAvatar id={person.id} name={person.name} avatarUrl={person.avatarUrl} size="sm" isBot={person.isBot} />} />
-                ))}
-              </div>
-            </div>
+            <Results title="Pessoas">
+              {matchedPeople.map((person) => (
+                <ListRow
+                  key={person.id}
+                  href={`/app/conversations/${person.id}`}
+                  title={person.name}
+                  subtitle={`@${person.handle}`}
+                  leading={<UserAvatar id={person.id} name={person.name} avatarUrl={person.avatarUrl} isBot={person.isBot} />}
+                />
+              ))}
+            </Results>
           )}
 
           {matchedExpenses.length > 0 && (
-            <div>
-              <h2 className="text-lg font-bold">
-                Contas
-              </h2>
-              <div className="mt-3 overflow-hidden rounded-2xl border border-border bg-card divide-y">
-                {matchedExpenses.map((exp) => (
-                  <ListRow key={exp.id} href={`/app/bill/${exp.id}`} title={exp.title} subtitle={exp.groupName} footer={exp.merchantName ? <span className="block truncate pl-8 text-xs text-muted-foreground">{exp.merchantName}</span> : undefined} leading={<Receipt className="size-5 text-muted-foreground" />} trailing={<Money cents={exp.totalCents} className="text-sm font-semibold" />} />
-                ))}
-              </div>
-            </div>
+            <Results title="Contas">
+              {matchedExpenses.map((bill) => (
+                <ListRow
+                  key={bill.id}
+                  href={`/app/bill/${bill.id}`}
+                  title={bill.title}
+                  subtitle={getGroupName(bill.groupId, groups, meId ?? undefined)}
+                  leading={<DateTile date={bill.occurredOn} />}
+                  amount={<Money cents={bill.totalCents} size="sm" />}
+                  note={bill.merchantName ?? undefined}
+                />
+              ))}
+            </Results>
           )}
         </div>
       )}

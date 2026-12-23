@@ -23,7 +23,7 @@ import { ScreenHeader } from "@/components/shared/screen-header";
 import { IconButton } from "@/components/ui/icon-button";
 import { haptics } from "@/hooks/use-haptics";
 import { debtRowsForGroup, departedCounterpartyLabel } from "@/lib/ledger/debt-rows";
-import { guestOf } from "@/lib/ledger/group-names";
+import { groupSizeLabel, guestOf } from "@/lib/ledger/group-names";
 import { isGroupArchived } from "@/lib/group-lifecycle";
 import { attemptIdFor, attemptScope, beginAttempt, endsAttempt, forgetAttemptId } from "@/lib/sync/attempt-ids";
 import { ledgerErrorMessage } from "@/lib/sync/errors";
@@ -258,7 +258,7 @@ export function GroupChatClient({ groupId }: GroupChatClientProps) {
       <ScreenHeader
         back
         title={snapshot.group.name}
-        subtitle={`${accepted.length} membros`}
+        subtitle={groupSizeLabel(snapshot)}
         action={
           <Link
             href={`/app/groups/${groupId}`}

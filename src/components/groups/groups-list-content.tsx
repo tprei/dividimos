@@ -24,6 +24,7 @@ import { Input } from "@/components/ui/input";
 import { isBotGroup } from "@/lib/bot-group";
 import { formatBRL } from "@/lib/currency";
 import { groupArchiveAction, myGroupNetCents } from "@/lib/group-lifecycle";
+import { groupSizeLabel } from "@/lib/ledger/group-names";
 import { ledgerErrorMessage } from "@/lib/sync/errors";
 import { archiveGroup, createGroup, unarchiveGroup } from "@/lib/sync/mutations-group";
 import { useInvitationActions } from "@/hooks/use-invitation-actions";
@@ -41,17 +42,13 @@ function GroupRow({
   meId: string;
   showArchiveWarning: boolean;
 }) {
-  const accepted = snapshot.members.filter(
-    (member) => member.status === "accepted"
-  );
   const netCents = myGroupNetCents(snapshot, meId);
   const balanceLabel =
     netCents < 0 ? "a pagar" : netCents > 0 ? "a receber" : "em dia";
   const botGroup = isBotGroup(snapshot.members, meId);
   const locked = useKeyStore((state) => state.lockedGroupIds.includes(snapshot.group.id));
   const moneyRead = useAppStore((state) => selectMoneyRead(state, snapshot.group.id));
-  const peopleCount = accepted.length + snapshot.guests.length;
-  const people = peopleCount === 1 ? "1 pessoa" : `${peopleCount} pessoas`;
+  const people = groupSizeLabel(snapshot);
 
   return (
     <ListRow

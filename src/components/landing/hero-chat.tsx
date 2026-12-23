@@ -15,7 +15,7 @@ function order(index: number): CSSProperties {
 function Message({ index, person, children }: { index: number; person: SamplePerson; children: ReactNode }) {
   return (
     <li className={styles.message} style={order(index)}>
-      <UserAvatar name={person.name} size="sm" className="size-6.5 text-landing-avatar" />
+      <UserAvatar id={person.name} name={person.name} size="sm" className="size-6.5 text-landing-avatar" />
       <div className={styles.bubble}>
         <span className={styles.author}>{person.firstName}</span>
         {children}

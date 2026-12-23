@@ -39,6 +39,7 @@ import { useOpenGroupRoom } from "@/hooks/use-open-group-room";
 import { usePrefetchRoutes } from "@/hooks/use-prefetch-routes";
 import { isBotGroup } from "@/lib/bot-group";
 import { fade, springs } from "@/lib/animations";
+import { groupSizeLabel } from "@/lib/ledger/group-names";
 import { LedgerError, ledgerErrorMessage } from "@/lib/sync/errors";
 import { rotateGroupIfRequired, rotationBlockerOf } from "@/lib/sync/keyring-rotation";
 import { refreshGroup, refreshOpenAssignmentRooms } from "@/lib/sync/refresh";
@@ -323,7 +324,7 @@ export function GroupDetailContent({ groupId }: { groupId: string }) {
                     </motion.span>
                   </button>
                 }
-                subtitle={`${accepted.length + snapshot.guests.length} pessoas`}
+                subtitle={groupSizeLabel(snapshot)}
                 title={snapshot.group.name}
                 onBack={() => router.push("/app/groups")}
                 onTitleClick={() => { haptics.tap(); openProfile(); }}
