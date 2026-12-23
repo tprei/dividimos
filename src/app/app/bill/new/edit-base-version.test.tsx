@@ -1,7 +1,7 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { useAppStore } from "@/stores/app-store";
+import { expenseReadKey, useAppStore } from "@/stores/app-store";
 import { useBillStore } from "@/stores/bill-store";
 import { LedgerError } from "@/lib/sync/errors";
 import { readDraftIntent } from "@/lib/draft-intent";
@@ -232,6 +232,39 @@ describe("edit base version", () => {
       reads: {},
       bootstrapStatus: "ready",
     });
+  });
+
+  it("opens the bill, not a new one, when the retry of a failed read works", async () => {
+    mocks.refreshExpense.mockImplementationOnce(async () => {
+      useAppStore.setState({ reads: { [expenseReadKey(EDIT_ID)]: { status: "error", code: "network" } } });
+      throw new Error("offline");
+    });
+    render(<NewBillPage />);
+    const retry = await screen.findByRole("button", { name: "Tentar novamente" });
+
+    mocks.refreshExpense.mockImplementationOnce(async () => {
+      useAppStore.setState({
+        expenseDetails: { [EDIT_ID]: editDetail(3, 6000, "Almoço de Trabalho", userAlice.id) },
+        expenseHealth: { [EDIT_ID]: readHealth(3) },
+        reads: { [expenseReadKey(EDIT_ID)]: { status: "ready" } },
+      });
+    });
+    await userEvent.setup().click(retry);
+
+    expect(await screen.findByLabelText("Nome da conta")).toHaveValue("Almoço de Trabalho");
+    expect(screen.queryByTestId("type-step")).not.toBeInTheDocument();
+  });
+
+  it("shows the edit skeleton, not the type question, while the edit expense is read", async () => {
+    mocks.refreshExpense.mockImplementationOnce(() => {
+      useAppStore.setState({ reads: { [expenseReadKey(EDIT_ID)]: { status: "loading" } } });
+      return new Promise<void>(() => {});
+    });
+
+    render(<NewBillPage />);
+
+    expect(await screen.findByRole("status", { name: "Carregando conta" })).toBeInTheDocument();
+    expect(screen.queryByTestId("type-step")).not.toBeInTheDocument();
   });
 
   it("submits the version the wizard loaded, not a later one, until the conflict is accepted", async () => {

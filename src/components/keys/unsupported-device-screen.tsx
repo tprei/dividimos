@@ -9,6 +9,7 @@ export type UnsupportedPlatform = "ios" | "android" | "web";
 export interface UnsupportedDeviceScreenProps {
   platform: UnsupportedPlatform;
   failures: readonly E2eeSupportFailure[];
+  retrying: boolean;
   onRetry: () => void;
 }
 
@@ -49,6 +50,7 @@ function isAndroid7OrOlder(userAgent: string): boolean {
 export function UnsupportedDeviceScreen({
   platform,
   failures,
+  retrying,
   onRetry,
 }: UnsupportedDeviceScreenProps): React.JSX.Element {
   const copy = isAndroid7OrOlder(navigator.userAgent) ? ANDROID_7_OR_OLDER_COPY : COPY[platform];
@@ -69,7 +71,7 @@ export function UnsupportedDeviceScreen({
             </p>
           )}
         </div>
-        <Button type="button" size="lg" className="w-full" onClick={onRetry}>
+        <Button type="button" size="lg" className="w-full" pending={retrying} pendingLabel="Tentando…" onClick={onRetry}>
           Tentar novamente
         </Button>
       </div>

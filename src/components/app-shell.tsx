@@ -12,16 +12,11 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useShallow } from "zustand/react/shallow";
 import toast from "react-hot-toast";
 import { OnboardingTour } from "@/components/onboarding/onboarding-tour";
 import { preloadMiniature } from "@/components/shared/miniature";
-import { DashboardSkeleton } from "@/components/shared/skeleton";
-import { ConversationsSkeleton } from "@/components/conversations/conversations-skeleton";
-import { NewBillSkeleton } from "@/components/bill/wizard/new-bill-skeleton";
-import { GroupsSkeleton } from "@/components/groups/groups-skeleton";
-import { ProfileSkeleton } from "@/components/profile/profile-skeleton";
 import { SyncErrorState } from "@/components/shared/sync-error-state";
 import { AccountDeletionPending } from "@/components/settings/account-deletion-pending";
 import { AccountLocalWipeError, deleteAccount } from "@/lib/sync/account-deletion";
@@ -31,6 +26,7 @@ import { springs } from "@/lib/animations";
 import { haptics } from "@/hooks/use-haptics";
 import { useAppViewport } from "@/hooks/use-app-viewport";
 import { PULL_IGNORE_CONTROLS, PULL_THRESHOLD, usePullGesture } from "@/hooks/use-pull-gesture";
+import { useBackHandler } from "@/hooks/use-back-handler";
 import { usePendingNavigation } from "@/hooks/use-pending-navigation";
 import { hasUnreadActivity, newestActivityAt } from "@/lib/activity-badge";
 import { hasNativePushConsent } from "@/lib/push/native-consent";
@@ -62,49 +58,38 @@ import {
 } from "@/stores/app-selectors";
 import { useKeyStore } from "@/stores/key-store";
 import {
+  ScreenBackContext,
   ScreenHeaderActionsContext,
   ScreenRefreshContext,
 } from "@/components/shared/screen-header-actions";
 import { PullToRefreshIndicator } from "@/components/shared/pull-to-refresh-indicator";
 import { SavedDataBanner } from "@/components/saved-data-banner";
 import { ScreenSlide } from "@/components/screen-slide";
+import { routeSkeletonFor } from "@/components/route-skeleton";
+import { Skeleton } from "@/components/shared/skeleton";
 import { useAppStore } from "@/stores/app-store";
 
 const WIZARD_PREFIX = "/app/bill/new";
 
 const navItems = [
-  { href: "/app", icon: Home, label: "Início", skeleton: DashboardSkeleton },
+  { href: "/app", icon: Home, label: "Início" },
   {
     href: "/app/conversations",
     icon: MessageSquare,
     label: "Conversas",
     badge: true as const,
-    skeleton: ConversationsSkeleton,
   },
-  { href: WIZARD_PREFIX, icon: Plus, label: "Nova", primary: true, skeleton: NewBillSkeleton },
-  { href: "/app/groups", icon: Users, label: "Grupos", skeleton: GroupsSkeleton },
-  { href: "/app/profile", icon: User, label: "Perfil", skeleton: ProfileSkeleton },
+  { href: WIZARD_PREFIX, icon: Plus, label: "Nova", primary: true },
+  { href: "/app/groups", icon: Users, label: "Grupos" },
+  { href: "/app/profile", icon: User, label: "Perfil" },
 ];
 
-function pendingSkeletonFor(href: string | null) {
-  return navItems.find((candidate) => candidate.href === href)?.skeleton ?? null;
-}
+const bellSkeleton = <Skeleton className="size-11 rounded-full" />;
 
-
-function NavBar({
-  keyboardOpen,
-  pendingHref,
-  onNavigate,
-}: {
-  keyboardOpen: boolean;
-  pendingHref: string | null;
-  onNavigate: (href: string) => void;
-}) {
+function NavBar({ counted, pendingHref }: { counted: boolean; pendingHref: string | null }) {
   const pathname = usePathname();
-  const unreadTotal = useAppStore(selectUnreadTotal);
+  const unreadTotal = useAppStore((state) => (counted ? selectUnreadTotal(state) : 0));
   const reducedMotion = useReducedMotion();
-
-  if (keyboardOpen || pathname.startsWith(WIZARD_PREFIX)) return null;
 
   const location = pendingHref ?? pathname;
 
@@ -125,7 +110,6 @@ function NavBar({
               aria-label={primary ? "Nova conta" : `${item.label}${"badge" in item && unreadTotal > 0 ? `, ${unreadTotal} não lidas` : ""}`}
               aria-current={isActive ? "page" : undefined}
               onClick={() => haptics.tap()}
-              onNavigate={() => onNavigate(item.href)}
               className={cn(
                 "relative flex min-h-11 min-w-11 flex-col items-center justify-center gap-1 rounded-2xl outline-none focus-visible:ring-3 focus-visible:ring-ring/50 md:w-full md:py-3 compact:md:w-auto compact:md:py-0",
                 primary && "-mt-5 md:order-first md:mt-0 md:mb-3 compact:mt-0 compact:md:order-none compact:md:mb-0 max-md:group-has-[[data-slot=chat-composer]]/shell:mt-0",
@@ -171,7 +155,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { keyboardOpen } = useAppViewport();
   const pendingNavigation = usePendingNavigation();
-  const navHidden = keyboardOpen || pathname.startsWith(WIZARD_PREFIX);
+  const pendingPath = pendingNavigation.showSkeleton ? pendingNavigation.href : null;
+  const leaving = pendingPath !== null && routeSkeletonFor(pendingPath) !== null;
+  const shownPath = leaving ? pendingPath : pathname;
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [notificationsAnchor, setNotificationsAnchor] = useState<HTMLElement | null>(null);
   const invitations = useAppStore(selectPendingInvitations);
@@ -204,8 +190,27 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // the persisted cache belongs to the live session's account.
   const knownGood = me !== null && lastBootstrappedAccountId === me.id
     && (bootstrapStatus === "ready" || (sessionEpoch !== null && sessionEpoch.userId === me.id));
+  const signedOut = hydrated && sessionEpoch !== null && sessionEpoch.userId === null;
+  const navHidden = keyboardOpen || signedOut || shownPath.startsWith(WIZARD_PREFIX);
   const readyAccountId = hydrated && bootstrapStatus === "ready" && knownGood ? lastBootstrappedAccountId : null;
   const notificationTapsOpen = useAppStore(selectNotificationTapsOpen);
+
+  const mainRef = useRef<HTMLElement>(null);
+  const scrollTop = useRef(0);
+  const leftFrom = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    if (leaving) {
+      leftFrom.current = pathname;
+      return;
+    }
+    if (leftFrom.current === pathname && mainRef.current) mainRef.current.scrollTop = scrollTop.current;
+    leftFrom.current = null;
+  }, [leaving, pathname]);
+
+  const stay = useCallback(() => {
+    router.replace(`${window.location.pathname}${window.location.search}`);
+  }, [router]);
+  useBackHandler(leaving, stay);
 
   const [retrying, setRetrying] = useState(false);
   const [deletionBusy, setDeletionBusy] = useState(false);
@@ -220,6 +225,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     let settledAuth = getAuthGeneration();
     setDeletionBusy(true);
     setDeletionError(null);
+    let finished = false;
     try {
       const result = await deleteAccount(userId, (auth) => {
         settledAuth = auth;
@@ -231,6 +237,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         return;
       }
       if (result.ok) {
+        finished = true;
         router.replace("/excluir-conta?excluida=1");
         return;
       }
@@ -242,6 +249,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     } catch (err) {
       if (err instanceof AccountLocalWipeError) {
         if (getAuthGeneration() === settledAuth) {
+          finished = true;
           router.replace("/excluir-conta?excluida=1&limpeza=parcial");
         } else {
           console.error("[app-shell] account deletion left local data behind after the session changed:", err.causes);
@@ -254,7 +262,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         console.error("[app-shell] account deletion failed after the session changed:", err);
       }
     } finally {
-      setDeletionBusy(false);
+      if (!finished) setDeletionBusy(false);
     }
   }, [sessionEpoch, router]);
 
@@ -589,10 +597,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   let contentOffset = 0;
   if (!reducedMotion) contentOffset = pull === "idle" ? pullDistance * 0.55 : 52;
 
+  const [detectingKeys, setDetectingKeys] = useState(false);
   const retryKeyDetection = useCallback(() => {
     const userId = useAppStore.getState().me?.id ?? null;
     if (userId === null) return;
-    void ensureAccountKeys(userId).catch(() => {});
+    setDetectingKeys(true);
+    void ensureAccountKeys(userId)
+      .catch((error: unknown) => toast.error(ledgerErrorMessage(error)))
+      .finally(() => setDetectingKeys(false));
   }, []);
 
   if (keyStatus === "unsupported") {
@@ -601,14 +613,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <UnsupportedDeviceScreen
         platform={platform === "ios" || platform === "android" ? platform : "web"}
         failures={supportFailures}
+        retrying={detectingKeys}
         onRetry={retryKeyDetection}
       />
     );
   }
 
-  const PendingSkeleton = pendingNavigation.showSkeleton
-    ? pendingSkeletonFor(pendingNavigation.href)
-    : null;
+  const ready = hydrated && knownGood;
+  const RouteSkeleton = !ready || leaving ? routeSkeletonFor(shownPath) : null;
 
   // The retry speaks for the account the live session named when the
   // bootstrap reported the deletion; a subject from an older epoch never
@@ -627,9 +639,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             void finishDeletion();
           }}
         />
-      ) : !hydrated || (!knownGood && bootstrapStatus !== "error") ? (
-        <DashboardSkeleton />
-      ) : !knownGood ? (
+      ) : hydrated && !knownGood && bootstrapStatus === "error" ? (
         <div className="flex h-full min-h-0 flex-col items-center justify-center">
           <SyncErrorState
             title="Não conseguimos carregar sua conta"
@@ -655,54 +665,60 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           />
 
           <main
+            ref={mainRef}
+            onScroll={(event) => {
+              if (!leaving) scrollTop.current = event.currentTarget.scrollTop;
+            }}
             className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto overscroll-y-contain"
             {...pullHandlers}
           >
             <SavedDataBanner status={bootstrapStatus} onRetry={retryBootstrap} />
             <ScreenHeaderActionsContext.Provider
               value={
-                  !pathname.startsWith("/app/bill/new")
-                  ? unifiedBell
-                  : null
+                  shownPath.startsWith(WIZARD_PREFIX) ? null : ready ? unifiedBell : bellSkeleton
               }
             >
               <ScreenRefreshContext.Provider value={screenRefresh}>
                 <motion.div
                   animate={{ y: contentOffset }}
                   transition={pullDistance > 0 ? { duration: 0 } : springs.snappy}
-                  hidden={PendingSkeleton !== null}
                   className={cn("mx-auto min-h-0 w-full max-w-lg flex-1 md:max-w-2xl", !navHidden && "pb-4 compact:pb-0 has-[[data-slot=chat-composer]]:pb-0")}
                 >
-                  <ScreenSlide pathname={pathname} className="h-full md:[&>*]:max-w-none">
-                    {children}
+                  <ScreenSlide pathname={shownPath} className="h-full md:[&>*>*]:max-w-none">
+                    {ready && (
+                      <div hidden={RouteSkeleton !== null} className="h-full">
+                        {children}
+                      </div>
+                    )}
+                    {RouteSkeleton && (
+                      <ScreenBackContext.Provider value={leaving ? stay : null}>
+                        <div className="h-full">
+                          <RouteSkeleton />
+                        </div>
+                      </ScreenBackContext.Provider>
+                    )}
                   </ScreenSlide>
                 </motion.div>
-                {PendingSkeleton && (
-                  <div className={cn("mx-auto h-full w-full max-w-lg md:max-w-2xl md:[&>*]:max-w-none", !navHidden && "pb-4 compact:pb-0")}>
-                    <PendingSkeleton />
-                  </div>
-                )}
               </ScreenRefreshContext.Provider>
             </ScreenHeaderActionsContext.Provider>
           </main>
 
-          <OnboardingTour userId={me?.id} />
+          {ready && (
+            <>
+              <OnboardingTour userId={me.id} />
+              <DeviceApprovalInbox
+                key={me.id}
+                open={notificationsOpen}
+                onOpenChange={setNotificationsOpen}
+                approvals={approvals}
+                invitations={invitations}
+                meId={me.id}
+                anchor={notificationsAnchor}
+              />
+            </>
+          )}
 
-          <DeviceApprovalInbox
-            key={me.id}
-            open={notificationsOpen}
-            onOpenChange={setNotificationsOpen}
-            approvals={approvals}
-            invitations={invitations}
-            meId={me.id}
-            anchor={notificationsAnchor}
-          />
-
-          <NavBar
-            keyboardOpen={keyboardOpen}
-            pendingHref={pendingNavigation.href}
-            onNavigate={pendingNavigation.begin}
-          />
+          {!navHidden && <NavBar counted={ready} pendingHref={pendingNavigation.href} />}
         </div>
       )}
     </>

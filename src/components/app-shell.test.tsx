@@ -1,6 +1,7 @@
 import { render, screen, fireEvent, act, waitFor } from "@testing-library/react";
 import type { LinkProps } from "next/link";
 import type { ReactNode } from "react";
+import { announceNavigationStart } from "@/lib/navigation-start";
 import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from "vitest";
 
 const mockRouter = {
@@ -16,7 +17,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 vi.mock("next/link", () => ({
-  default: function MockLink({ href, onClick, onNavigate, children, ...rest }: LinkProps & { children?: ReactNode }) {
+  default: function MockLink({ href, onClick, children, ...rest }: LinkProps & { children?: ReactNode }) {
     return (
       <a
         {...rest}
@@ -24,7 +25,7 @@ vi.mock("next/link", () => ({
         onClick={(event) => {
           onClick?.(event);
           event.preventDefault();
-          onNavigate?.({ preventDefault() {} });
+          announceNavigationStart(String(href));
         }}
       >
         {children}
@@ -33,9 +34,18 @@ vi.mock("next/link", () => ({
   },
 }));
 
-vi.mock("@/components/shared/skeleton", () => ({
-  DashboardSkeleton: () => <div data-testid="dashboard-skeleton" />,
-}));
+vi.mock("@/components/route-skeleton", async () => {
+  const { useScreenBack } = await import("@/components/shared/screen-header-actions");
+  return {
+    routeSkeletonFor: (pathname: string) => {
+      if (!pathname.startsWith("/app")) return null;
+      return function RouteSkeleton() {
+        const goBack = useScreenBack();
+        return <div data-testid="route-skeleton">{pathname}<button onClick={goBack}>Voltar</button></div>;
+      };
+    },
+  };
+});
 
 const mockKeyboardVisible = vi.fn(() => false);
 
@@ -200,11 +210,15 @@ describe("AppShell hydration & auth lifecycle", () => {
     useKeyStore.getState().reset();
   });
 
-  it("renders skeleton before hydration and omits children", () => {
+  it("shows the opened screen's skeleton and the tabs before hydration, and omits children", () => {
+    mockPathname.mockReturnValue("/app/groups/g1");
     render(<AppShell><div>content</div></AppShell>);
 
-    expect(screen.getByTestId("dashboard-skeleton")).toBeDefined();
+    expect(screen.getByTestId("route-skeleton")).toHaveTextContent("/app/groups/g1");
     expect(screen.queryByText("content")).toBeNull();
+    expect(screen.getByRole("navigation", { name: "Navegação principal" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: /Notificações/ })).toBeNull();
+    mockPathname.mockReturnValue("/app");
   });
 
   it("renders children when hydrated with an onboarded user", () => {
@@ -218,7 +232,7 @@ describe("AppShell hydration & auth lifecycle", () => {
     render(<AppShell><div>content</div></AppShell>);
 
     expect(screen.getByText("content")).toBeDefined();
-    expect(screen.queryByTestId("dashboard-skeleton")).toBeNull();
+    expect(screen.queryByTestId("route-skeleton")).toBeNull();
   });
 
   it("shows a skeleton, not the app, when no bootstrap succeeded for this account", () => {
@@ -232,7 +246,7 @@ describe("AppShell hydration & auth lifecycle", () => {
 
     render(<AppShell><div>content</div></AppShell>);
 
-    expect(screen.getByTestId("dashboard-skeleton")).toBeDefined();
+    expect(screen.getByTestId("route-skeleton")).toBeDefined();
     expect(screen.queryByText("content")).toBeNull();
   });
 
@@ -502,19 +516,119 @@ describe("AppShell pending navigation", () => {
       vi.advanceTimersByTime(119);
     });
     expect(screen.getByText("tela de grupos")).toBeVisible();
-    expect(screen.queryByTestId("dashboard-skeleton")).toBeNull();
+    expect(screen.queryByTestId("route-skeleton")).toBeNull();
 
     act(() => {
       vi.advanceTimersByTime(1);
     });
-    expect(screen.getByTestId("dashboard-skeleton")).toBeVisible();
+    expect(screen.getByTestId("route-skeleton")).toHaveTextContent("/app");
     expect(screen.getByText("tela de grupos")).not.toBeVisible();
 
     mockPathname.mockReturnValue("/app");
     rerender(<AppShell><div>tela de grupos</div></AppShell>);
 
-    expect(screen.queryByTestId("dashboard-skeleton")).toBeNull();
+    expect(screen.queryByTestId("route-skeleton")).toBeNull();
     expect(screen.getByText("tela de grupos")).toBeVisible();
+  });
+});
+
+const groupAt = (lastActivityAt: string): GroupSnapshot => ({
+  group: {
+    id: "g1",
+    kind: "group",
+    name: "Amigos",
+    creatorId: mockMe.id,
+    dmUserA: null,
+    dmUserB: null,
+    ledgerVersion: 1,
+    createdAt: "2026-01-01T00:00:00.000Z",
+  },
+  dmState: "normal",
+  dmCounterparty: null,
+  members: [],
+  balances: [],
+  guests: [],
+  settlements: [],
+  recentExpenses: [],
+  lastEventId: 1,
+  unreadCount: 0,
+  lastMessage: null,
+  lastActivityAt,
+  expenseCount: 0,
+  pairwiseEdges: [],
+  archivedAt: null,
+  formerGuests: [],
+  formerMembers: [],
+  financialHistorySharedAt: null,
+});
+
+describe("AppShell navigation safety", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.useFakeTimers();
+    mockPathname.mockReturnValue("/app/groups");
+    window.history.replaceState(null, "", "/app/groups?arquivados=1");
+    HTMLElement.prototype.animate = vi.fn();
+    useAppStore.setState({
+      hydrated: true,
+      me: mockMe,
+      bootstrapStatus: "ready",
+      lastBootstrappedAccountId: mockMe.id,
+    });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    window.history.replaceState(null, "", "/");
+  });
+
+  const navigate = (path: string) => {
+    act(() => announceNavigationStart(path));
+    act(() => {
+      vi.advanceTimersByTime(120);
+    });
+  };
+
+  it("returns to the screen the person left when they go back from a pending skeleton", () => {
+    render(<AppShell><div>lista</div></AppShell>);
+    navigate("/app/groups/g1");
+
+    fireEvent.click(screen.getByRole("button", { name: "Voltar" }));
+
+    expect(mockRouter.replace).toHaveBeenCalledExactlyOnceWith("/app/groups?arquivados=1");
+  });
+
+  it("keeps the current screen while a route without a skeleton loads", () => {
+    render(<AppShell><div>lista</div></AppShell>);
+    navigate("/room/r1");
+
+    expect(screen.getByText("lista")).toBeVisible();
+    expect(screen.queryByTestId("route-skeleton")).toBeNull();
+  });
+
+  it("puts the list back where it was when a pending navigation is dropped", () => {
+    render(<AppShell><div>lista</div></AppShell>);
+    const main = screen.getByRole("main");
+    main.scrollTop = 340;
+    fireEvent.scroll(main);
+    navigate("/app/groups/g1");
+    main.scrollTop = 0;
+    fireEvent.scroll(main);
+
+    navigate("/app/groups");
+
+    expect(main.scrollTop).toBe(340);
+  });
+
+  it("shows no unread count before the saved data is known to belong to this account", () => {
+    useAppStore.setState({
+      bootstrapStatus: "loading",
+      lastBootstrappedAccountId: "someone-else",
+      groups: { g1: { ...groupAt("2026-01-01T00:00:00.000Z"), unreadCount: 4 } },
+      groupOrder: ["g1"],
+    });
+    render(<AppShell><div>lista</div></AppShell>);
+    expect(screen.getByRole("link", { name: "Conversas" })).toBeVisible();
   });
 });
 
@@ -863,36 +977,6 @@ describe("AppShell haptics", () => {
 });
 
 describe("AppShell activity bell", () => {
-  const groupAt = (lastActivityAt: string): GroupSnapshot => ({
-    group: {
-      id: "g1",
-      kind: "group",
-      name: "Amigos",
-      creatorId: mockMe.id,
-      dmUserA: null,
-      dmUserB: null,
-      ledgerVersion: 1,
-      createdAt: "2026-01-01T00:00:00.000Z",
-    },
-    dmState: "normal",
-    dmCounterparty: null,
-    members: [],
-    balances: [],
-    guests: [],
-    settlements: [],
-    recentExpenses: [],
-    lastEventId: 1,
-    unreadCount: 0,
-    lastMessage: null,
-    lastActivityAt,
-    expenseCount: 0,
-    pairwiseEdges: [],
-    archivedAt: null,
-    formerGuests: [],
-    formerMembers: [],
-    financialHistorySharedAt: null,
-  });
-
   beforeEach(() => {
     vi.clearAllMocks();
     mockPathname.mockReturnValue("/app/settings");
@@ -1367,7 +1451,7 @@ describe("AppShell account deletion finish", () => {
     expect(mockRouter.replace).not.toHaveBeenCalledWith("/excluir-conta?excluida=1");
   });
 
-  it("routes a partial wipe it still owns and logs one it does not", async () => {
+  it("routes a partial wipe it still owns and keeps the button busy while the page changes", async () => {
     const owned = Promise.withResolvers<never>();
     deletionMocks.deleteAccount.mockReturnValueOnce(owned.promise);
     seedDeletedBootstrap();
@@ -1379,18 +1463,23 @@ describe("AppShell account deletion finish", () => {
     await waitFor(() =>
       expect(mockRouter.replace).toHaveBeenCalledWith("/excluir-conta?excluida=1&limpeza=parcial"),
     );
+    expect(screen.getByRole("button", { name: "Encerrando o acesso…" })).toBeDisabled();
+  });
 
+  it("logs a partial wipe it no longer owns", async () => {
+    seedDeletedBootstrap();
+    render(<AppShell><div>content</div></AppShell>);
     const stale = Promise.withResolvers<never>();
     deletionMocks.deleteAccount.mockReturnValueOnce(stale.promise);
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
-    fireEvent.click(screen.getByRole("button", { name: "Concluir exclusão" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Concluir exclusão" }));
     act(() => {
       advanceAuthGeneration();
     });
     stale.reject(new deletionMocks.AccountLocalWipeError([new Error("quota exceeded")]));
     await act(async () => {});
 
-    expect(mockRouter.replace).toHaveBeenCalledTimes(1);
+    expect(mockRouter.replace).not.toHaveBeenCalled();
     expect(consoleError).toHaveBeenCalled();
     consoleError.mockRestore();
   });
@@ -1433,7 +1522,7 @@ describe("AppShell session capture deadline", () => {
       await vi.advanceTimersByTimeAsync(14_999);
     });
     expect(screen.queryByText(SESSION_COPY)).toBeNull();
-    expect(screen.getByTestId("dashboard-skeleton")).toBeDefined();
+    expect(screen.getByTestId("route-skeleton")).toBeDefined();
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1);
@@ -1526,7 +1615,7 @@ describe("AppShell persisted cache against the live session", () => {
 
     // The persisted profile names another account: nothing of it renders and
     // no key ensure spends the live session on it.
-    expect(screen.getByTestId("dashboard-skeleton")).toBeDefined();
+    expect(screen.getByTestId("route-skeleton")).toBeDefined();
     expect(screen.queryByText("content")).toBeNull();
     expect(ensureAccountKeys).not.toHaveBeenCalled();
     // The paint and the bootstrap answer to the live session, whose own read

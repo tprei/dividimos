@@ -29,7 +29,7 @@ describe("UnsupportedDeviceScreen", () => {
           { reason: "ed25519", detail: "sign: OperationError: boom" },
           { reason: "indexeddb", detail: "timeout 2000ms" },
         ]}
-        onRetry={vi.fn()}
+        retrying={false} onRetry={vi.fn()}
       />,
     );
 
@@ -41,7 +41,7 @@ describe("UnsupportedDeviceScreen", () => {
   });
 
   it("omits the support line when no check failed", () => {
-    render(<UnsupportedDeviceScreen platform="web" failures={[]} onRetry={vi.fn()} />);
+    render(<UnsupportedDeviceScreen platform="web" failures={[]} retrying={false} onRetry={vi.fn()} />);
 
     expect(screen.queryByText(/Código para o suporte/)).not.toBeInTheDocument();
   });
@@ -52,7 +52,7 @@ describe("UnsupportedDeviceScreen", () => {
       <UnsupportedDeviceScreen
         platform="android"
         failures={[{ reason: "ed25519", detail: "sign: OperationError: boom" }]}
-        onRetry={vi.fn()}
+        retrying={false} onRetry={vi.fn()}
       />,
     );
 
@@ -66,7 +66,7 @@ describe("UnsupportedDeviceScreen", () => {
 
   it("gives a browser on Android 7 the same honest message", () => {
     setUserAgent(androidUserAgent("7.1.2"));
-    render(<UnsupportedDeviceScreen platform="web" failures={[]} onRetry={vi.fn()} />);
+    render(<UnsupportedDeviceScreen platform="web" failures={[]} retrying={false} onRetry={vi.fn()} />);
 
     expect(screen.getByText("Seu Android é antigo demais")).toBeInTheDocument();
     expect(screen.queryByText(/atualiz/i)).not.toBeInTheDocument();
@@ -74,7 +74,7 @@ describe("UnsupportedDeviceScreen", () => {
 
   it.each(["8.1.0", "9"])("keeps the Chrome update instruction on Android %s", (version) => {
     setUserAgent(androidUserAgent(version));
-    render(<UnsupportedDeviceScreen platform="android" failures={[]} onRetry={vi.fn()} />);
+    render(<UnsupportedDeviceScreen platform="android" failures={[]} retrying={false} onRetry={vi.fn()} />);
 
     expect(screen.getByText("Atualize o Chrome")).toBeInTheDocument();
     expect(screen.getByText("Os dois se atualizam pela Play Store.")).toBeInTheDocument();
@@ -82,7 +82,7 @@ describe("UnsupportedDeviceScreen", () => {
 
   it("keeps the iOS update instruction", () => {
     setUserAgent(IPHONE_UA);
-    render(<UnsupportedDeviceScreen platform="ios" failures={[]} onRetry={vi.fn()} />);
+    render(<UnsupportedDeviceScreen platform="ios" failures={[]} retrying={false} onRetry={vi.fn()} />);
 
     expect(screen.getByText("Atualize o iOS")).toBeInTheDocument();
     expect(screen.getByText(/iOS 18\.4/)).toBeInTheDocument();
@@ -94,7 +94,7 @@ describe("UnsupportedDeviceScreen", () => {
       <UnsupportedDeviceScreen
         platform="ios"
         failures={[{ reason: "promise-with-resolvers", detail: "undefined" }]}
-        onRetry={vi.fn()}
+        retrying={false} onRetry={vi.fn()}
       />,
     );
 
