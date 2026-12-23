@@ -1,7 +1,7 @@
 "use client";
 
 import { Copy, ExternalLink, MessageCircle } from "lucide-react";
-import { useCallback, useState } from "react";
+import { useCallback } from "react";
 import toast from "react-hot-toast";
 import { useClientOnly } from "@/hooks/use-client-only";
 import { Button } from "@/components/ui/button";
@@ -9,7 +9,7 @@ import { UserAvatar } from "@/components/shared/user-avatar";
 import { buildWhatsAppLink } from "@/lib/contacts";
 import { copyText } from "@/lib/platform/clipboard";
 import { isShareSupported, shareLink } from "@/lib/platform/share";
-import { qrToCanvas } from "@/lib/qr";
+import { QrCode } from "@/components/shared/qr-code";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { haptics } from "@/hooks/use-haptics";
 
@@ -30,21 +30,12 @@ export function ProfileShareModal({
   name,
   avatarUrl,
 }: ProfileShareModalProps) {
-  const [qrFailed, setQrFailed] = useState(false);
   const canShare = useClientOnly(isShareSupported);
 
   const profileUrl =
     typeof window !== "undefined"
       ? `${window.location.origin}/u/${handle}`
       : "";
-
-  const paintQr = useCallback((canvas: HTMLCanvasElement | null) => {
-    if (!canvas || !profileUrl) return;
-    void qrToCanvas(canvas, profileUrl, {
-      width: 200,
-      margin: 2,
-    }).then(() => setQrFailed(false), () => setQrFailed(true));
-  }, [profileUrl]);
 
   const shareMessage = `Me adicione no Dividimos! Meu perfil: @${handle}`;
 
@@ -87,9 +78,8 @@ export function ProfileShareModal({
             <p title={name} className="min-w-0 truncate text-lg font-bold">{name}</p>
           </div>
           <div className="flex justify-center rounded-2xl bg-paper p-3 [@media(max-height:500px)_and_(min-width:600px)]:col-start-1 [@media(max-height:500px)_and_(min-width:600px)]:row-span-2 [@media(max-height:500px)_and_(min-width:600px)]:row-start-1">
-            <canvas ref={paintQr} role="img" aria-label={`QR code do perfil de ${name}`} />
+            <QrCode value={profileUrl} label={`QR code do perfil de ${name}`} className="w-50" />
           </div>
-          {qrFailed && <p role="alert" className="text-sm text-destructive-text">O QR code não carregou. O link continua disponível.</p>}
           <div className="grid gap-2 [@media(max-height:500px)_and_(min-width:600px)]:col-start-2">
             <Button onClick={handleCopy}><Copy className="size-4" />Copiar link</Button>
             {canShare && <Button variant="outline" onClick={handleShare}><ExternalLink className="size-4" />Compartilhar</Button>}

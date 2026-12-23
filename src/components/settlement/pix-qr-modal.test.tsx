@@ -5,8 +5,10 @@ import { LedgerError } from "@/lib/sync/errors";
 import type * as PixModule from "@/lib/sync/pix";
 import { PixRequestError } from "@/lib/sync/pix";
 
-vi.mock("@/lib/qr", () => ({
-  qrToCanvas: vi.fn(() => Promise.resolve()),
+import type * as QrModule from "@/lib/qr";
+vi.mock("@/lib/qr", async (importOriginal) => ({
+  ...(await importOriginal<typeof QrModule>()),
+  qrShape: vi.fn(() => Promise.resolve({ size: 21, path: "M0 0h7v1H0z" })),
 }));
 
 const mocks = vi.hoisted(() => ({ generatePixCode: vi.fn() }));
@@ -52,7 +54,7 @@ vi.mock("@/components/shared/celebration", () => ({
   preloadCelebration: () => undefined,
 }));
 
-import { qrToCanvas } from "@/lib/qr";
+import { qrShape } from "@/lib/qr";
 import { haptics } from "@/hooks/use-haptics";
 import { PixQrModal } from "./pix-qr-modal";
 import { formatBRL } from "@/lib/currency";
@@ -230,11 +232,7 @@ describe("PixQrModal", () => {
       screen.getByRole("button", { name: "Mostrar QR code" }),
     );
     await waitFor(() => {
-      expect(qrToCanvas).toHaveBeenCalledWith(
-        expect.anything(),
-        "fetched-br-code",
-        expect.anything(),
-      );
+      expect(qrShape).toHaveBeenCalledWith("fetched-br-code");
     }, { timeout: 3000 });
     expect(mocks.generatePixCode).toHaveBeenCalledTimes(2);
     expect(mocks.generatePixCode).toHaveBeenNthCalledWith(2, {
@@ -569,16 +567,11 @@ describe("PixQrModal", () => {
       expect(screen.getByRole("button", { name: /Copiar código Pix/i })).toBeEnabled();
     });
 
-    vi.mocked(qrToCanvas).mockClear();
+    vi.mocked(qrShape).mockClear();
     fireEvent.click(screen.getByRole("button", { name: /Metade/i }));
 
     expect(screen.queryByRole("button", { name: /Copiar código Pix/i })).not.toBeInTheDocument();
-    expect(qrToCanvas).not.toHaveBeenCalledWith(
-      expect.anything(),
-      "br-code-for-10000",
-      expect.anything(),
-      expect.any(Function),
-    );
+    expect(qrShape).not.toHaveBeenCalledWith("br-code-for-10000");
   });
 
   it("keeps the payload after a failed settlement attempt", async () => {
@@ -621,31 +614,19 @@ describe("PixQrModal", () => {
       screen.getByRole("button", { name: "Mostrar QR code" }),
     );
     await waitFor(() => {
-      expect(qrToCanvas).toHaveBeenCalledWith(
-        expect.anything(),
-        "br-code-10000",
-        expect.anything(),
-      );
+      expect(qrShape).toHaveBeenCalledWith("br-code-10000");
     }, { timeout: 3000 });
 
     fireEvent.click(screen.getByRole("button", { name: /Metade/i }));
     await waitFor(() => {
-      expect(qrToCanvas).toHaveBeenCalledWith(
-        expect.anything(),
-        "br-code-5000",
-        expect.anything(),
-      );
+      expect(qrShape).toHaveBeenCalledWith("br-code-5000");
     }, { timeout: 4000 });
 
-    vi.mocked(qrToCanvas).mockClear();
+    vi.mocked(qrShape).mockClear();
     fireEvent.click(screen.getByRole("button", { name: /Tudo/i }));
 
     await waitFor(() => {
-      expect(qrToCanvas).toHaveBeenCalledWith(
-        expect.anything(),
-        "br-code-10000",
-        expect.anything(),
-      );
+      expect(qrShape).toHaveBeenCalledWith("br-code-10000");
     }, { timeout: 4000 });
   });
   it("renders a visible close button while idle and dismissible", () => {
@@ -654,7 +635,7 @@ describe("PixQrModal", () => {
     expect(screen.getByRole("button", { name: /fechar|close/i })).toBeInTheDocument();
   });
 
-  it("hides the close button and shows Registrando... while settling", async () => {
+  it("hides the close button and shows Registrando… while settling", async () => {
     const pending = Promise.withResolvers<void>();
     const onMarkPaid = vi.fn(() => pending.promise);
     render(<PixQrModal {...defaultProps} onMarkPaid={onMarkPaid} />);
@@ -662,7 +643,7 @@ describe("PixQrModal", () => {
     fireEvent.click(await readyButton(/Já paguei/i));
 
     await waitFor(() => {
-      expect(screen.getByText("Registrando...")).toBeInTheDocument();
+      expect(screen.getByText("Registrando…")).toBeInTheDocument();
     });
 
     expect(screen.queryByRole("button", { name: /fechar|close/i })).not.toBeInTheDocument();
@@ -721,7 +702,7 @@ describe("PixQrModal", () => {
       return button;
     });
     expect(disclosure).toHaveAttribute("aria-controls", "pix-qr-region");
-    expect(qrToCanvas).not.toHaveBeenCalled();
+    expect(qrShape).not.toHaveBeenCalled();
   });
 
   it("paints the QR on disclosure expand without generating a new code", async () => {
@@ -736,14 +717,14 @@ describe("PixQrModal", () => {
     expect(mocks.generatePixCode).toHaveBeenCalledTimes(1);
 
     mocks.generatePixCode.mockClear();
-    vi.mocked(qrToCanvas).mockClear();
+    vi.mocked(qrShape).mockClear();
 
     fireEvent.click(
       screen.getByRole("button", { name: "Mostrar QR code" }),
     );
 
     await waitFor(() => {
-      expect(qrToCanvas).toHaveBeenCalledTimes(1);
+      expect(qrShape).toHaveBeenCalledTimes(1);
     });
     expect(mocks.generatePixCode).not.toHaveBeenCalled();
     expect(
@@ -751,12 +732,26 @@ describe("PixQrModal", () => {
     ).toHaveAttribute("aria-expanded", "true");
   });
 
+  it("shows a QR skeleton until the Pix QR is drawn", async () => {
+    mocks.generatePixCode.mockResolvedValue("br-code-10000");
+    vi.mocked(qrShape).mockReturnValueOnce(new Promise<never>(() => {}));
+    render(<PixQrModal {...defaultProps} />);
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Mostrar QR code" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /Copiar código Pix/i })).toBeEnabled();
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Mostrar QR code" }));
+
+    expect(await screen.findByRole("status", { name: "Gerando QR code" })).toBeInTheDocument();
+  });
+
   it("renders the collect QR without a disclosure", async () => {
     seedLiveGroup(10000, -10000);
     render(<PixQrModal {...defaultProps} mode="collect" />);
 
     await waitFor(() => {
-      expect(qrToCanvas).toHaveBeenCalledTimes(1);
+      expect(qrShape).toHaveBeenCalledTimes(1);
     });
     expect(
       screen.queryByRole("button", { name: /Mostrar QR code/ }),
@@ -888,7 +883,7 @@ describe("PixQrModal", () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText("Registrando...")).toBeInTheDocument();
+      expect(screen.getByText("Registrando…")).toBeInTheDocument();
     });
     expect(screen.queryByText("Tudo certo!")).not.toBeInTheDocument();
     expect(screen.queryByText(/Não há nada pendente/)).not.toBeInTheDocument();

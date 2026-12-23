@@ -1,10 +1,13 @@
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { runBackHandlers } from "@/lib/capacitor/back-handler";
+import type * as QrModule from "@/lib/qr";
+import { qrShape } from "@/lib/qr";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { ProfileShareModal } from "./profile-share-modal";
 
-vi.mock("@/lib/qr", () => ({
-  qrToCanvas: vi.fn(() => Promise.resolve()),
+vi.mock("@/lib/qr", async (importOriginal) => ({
+  ...(await importOriginal<typeof QrModule>()),
+  qrShape: vi.fn(() => Promise.resolve({ size: 21, path: "M0 0h7v1H0z" })),
 }));
 
 vi.mock("react-hot-toast", () => ({
@@ -46,9 +49,16 @@ describe("ProfileShareModal", () => {
   });
 
 
-  it("renders a canvas for the QR code", () => {
+  it("draws the profile QR code", async () => {
     render(<ProfileShareModal {...defaultProps} />);
-    expect(screen.getByRole("img", { name: /QR code/ })).toBeInTheDocument();
+    expect(await screen.findByRole("img", { name: "QR code do perfil de Maria Silva" })).toBeInTheDocument();
+    expect(vi.mocked(qrShape).mock.calls[0][0]).toMatch(/\/u\/maria$/);
+  });
+
+  it("shows a QR-shaped skeleton while the code is still being drawn", () => {
+    vi.mocked(qrShape).mockReturnValueOnce(new Promise<never>(() => {}));
+    render(<ProfileShareModal {...defaultProps} />);
+    expect(screen.getByRole("status", { name: "Gerando QR code" })).toBeInTheDocument();
   });
 
   it("calls onClose when the close button is clicked", () => {

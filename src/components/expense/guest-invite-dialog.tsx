@@ -1,6 +1,6 @@
 "use client";
 
-import { Copy, MessageCircle, QrCode, RefreshCw, Share2, Trash2 } from "lucide-react";
+import { Copy, MessageCircle, QrCode as QrCodeIcon, RefreshCw, Share2, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { Button } from "@/components/ui/button";
@@ -31,11 +31,9 @@ import { createGuestClaimToken, revokeGuestClaimToken } from "@/lib/sync/mutatio
 import { refreshExpense } from "@/lib/sync/refresh";
 import { copyText } from "@/lib/platform/clipboard";
 import { isShareSupported, shareLink } from "@/lib/platform/share";
-import { QrCanvas } from "@/components/shared/qr-canvas";
+import { QrCode } from "@/components/shared/qr-code";
 import type { GuestParticipant } from "@/types/ledger";
 import { haptics } from "@/hooks/use-haptics";
-
-const CLAIM_QR_OPTIONS = { width: 200, margin: 1 };
 
 /** The account entitled to this device's claim cache right now, or null after a switch or lock. */
 function sessionClaimOwner(): string | null {
@@ -68,7 +66,7 @@ export function GuestInviteDialog({
   const meId = useAppStore((s) => s.me?.id ?? null);
   const ownerId = readyOwnerId({ status: keyStatus, userId: meId });
   const epochs = useKeyStore((s) => s.groupEpochs);
-  const [working, setWorking] = useState(false);
+  const [working, setWorking] = useState<"issue" | "revoke" | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [qrOpen, setQrOpen] = useState(false);
   const inFlightRef = useRef(false);
@@ -79,7 +77,7 @@ export function GuestInviteDialog({
     const auth = getAuthGeneration();
     if (inFlightRef.current || owner === null) return;
     inFlightRef.current = true;
-    setWorking(true);
+    setWorking("issue");
     try {
       const next = await createGuestClaimToken({ guestId: guest.id, groupId });
       if (sessionClaimOwner() !== owner || getAuthGeneration() !== auth) return;
@@ -91,7 +89,7 @@ export function GuestInviteDialog({
       if (sessionClaimOwner() === owner && getAuthGeneration() === auth) toast.error(ledgerErrorMessage(error));
     } finally {
       inFlightRef.current = false;
-      setWorking(false);
+      setWorking(null);
     }
   }, [guest.id, groupId, expenseId, ownerId]);
 
@@ -100,7 +98,7 @@ export function GuestInviteDialog({
     const auth = getAuthGeneration();
     if (inFlightRef.current || owner === null) return;
     inFlightRef.current = true;
-    setWorking(true);
+    setWorking("revoke");
     try {
       await revokeGuestClaimToken(guest.id);
       if (sessionClaimOwner() !== owner || getAuthGeneration() !== auth) return;
@@ -112,7 +110,7 @@ export function GuestInviteDialog({
       if (sessionClaimOwner() === owner && getAuthGeneration() === auth) toast.error(ledgerErrorMessage(error));
     } finally {
       inFlightRef.current = false;
-      setWorking(false);
+      setWorking(null);
     }
   }, [guest.id, expenseId, ownerId]);
 
@@ -182,11 +180,10 @@ export function GuestInviteDialog({
               {qrOpen && (
                 <div id="guest-claim-qr" className="flex flex-col items-center gap-2 rounded-2xl border border-primary/20 bg-primary/5 p-4">
                   <div className="rounded-xl bg-paper p-2.5 shadow-xs">
-                    <QrCanvas
+                    <QrCode
                       value={claimUrl}
                       label={`QR code do convite de ${guest.displayName}`}
-                      options={CLAIM_QR_OPTIONS}
-                      className="size-[160px]"
+                      className="w-50"
                     />
                   </div>
                   <p className="text-xs text-muted-foreground">
@@ -244,7 +241,7 @@ export function GuestInviteDialog({
                 aria-controls="guest-claim-qr"
                 onClick={() => setQrOpen((shown) => !shown)}
               >
-                <QrCode className="size-4" aria-hidden="true" />
+                <QrCodeIcon className="size-4" aria-hidden="true" />
                 {qrOpen ? "Ocultar QR code" : "Mostrar QR code"}
               </Button>
               {expiresAt && (
@@ -278,7 +275,7 @@ export function GuestInviteDialog({
                       variant="outline"
                       size="sm"
                       className="flex-1"
-                      disabled={working}
+                      disabled={working !== null}
                       onClick={() => setConfirming(false)}
                     >
                       Cancelar
@@ -288,7 +285,8 @@ export function GuestInviteDialog({
                       variant="destructive"
                       size="sm"
                       className="flex-1"
-                      disabled={working}
+                      pending={working === "issue"}
+                      pendingLabel="Substituindo…"
                       onClick={() => void issue()}
                     >
                       Substituir
@@ -302,7 +300,9 @@ export function GuestInviteDialog({
                   variant="ghost"
                   size="sm"
                   className="w-full text-muted-foreground"
-                  disabled={working}
+                  disabled={working !== null}
+                  pending={working === "revoke"}
+                  pendingLabel="Revogando…"
                   onClick={() => void revoke()}
                 >
                   <Trash2 className="size-4" />
@@ -316,11 +316,13 @@ export function GuestInviteDialog({
                 type="button"
                 variant="outline"
                 className="w-full"
-                disabled={working}
+                disabled={working !== null}
+                pending={working === "issue"}
+                pendingLabel="Gerando link…"
                 onClick={() => void issue()}
               >
                 <RefreshCw className="size-4" />
-                {working ? "Gerando link..." : "Gerar link"}
+                Gerar link
               </Button>
               {guest.claimLinkGeneration > 0 && (
                 <p role="status" className="text-xs text-muted-foreground">

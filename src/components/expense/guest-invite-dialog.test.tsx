@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import toast from "react-hot-toast";
-import { qrToCanvas } from "@/lib/qr";
+import type * as Qr from "@/lib/qr";
+import { qrShape } from "@/lib/qr";
 import { GuestInviteDialog } from "./guest-invite-dialog";
 import { buildClaimUrl } from "@/lib/claim-qr";
 import { readClaimTokenEntry, writeClaimToken } from "@/lib/claim-token-cache";
@@ -29,8 +30,9 @@ vi.mock("@/lib/sync/refresh", () => ({
   refreshExpense: vi.fn().mockResolvedValue(undefined),
 }));
 
-vi.mock("@/lib/qr", () => ({
-  qrToCanvas: vi.fn(() => Promise.resolve()),
+vi.mock("@/lib/qr", async (importOriginal) => ({
+  ...(await importOriginal<typeof Qr>()),
+  qrShape: vi.fn(() => Promise.resolve({ size: 21, path: "M0 0h7v1H0z" })),
 }));
 
 vi.mock("@/lib/platform/share", async (importOriginal) => ({
@@ -142,19 +144,16 @@ describe("GuestInviteDialog", () => {
 
     await user.click(screen.getByRole("button", { name: "Mostrar QR code" }));
 
-    await waitFor(() => {
-      expect(qrToCanvas).toHaveBeenCalled();
-    });
-    const canvasArgs = vi.mocked(qrToCanvas).mock.calls[0];
-    expect(canvasArgs[1]).toBe(buildClaimUrl({ token: "gst1_cachedtoken", linkKey: null }));
+    expect(await screen.findByRole("img", { name: "QR code do convite de Bruno" })).toBeInTheDocument();
+    expect(qrShape).toHaveBeenCalledWith(buildClaimUrl({ token: "gst1_cachedtoken", linkKey: null }));
 
     // The code opens in place: the invite actions stay on screen instead of
     // a second sheet covering them.
     expect(screen.getByText("Convidar Bruno")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Copiar link" })).toBeInTheDocument();
-    expect(screen.getByRole("img", { name: "QR code do convite de Bruno" })).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Ocultar QR code" }));
+
     expect(screen.queryByRole("img", { name: "QR code do convite de Bruno" })).not.toBeInTheDocument();
   });
 
@@ -256,6 +255,31 @@ describe("GuestInviteDialog", () => {
     expect(
       await screen.findByRole("button", { name: "Gerar link" }),
     ).toBeInTheDocument();
+  });
+
+  it("shows Revogando… on the revoke action until the link is revoked", async () => {
+    const user = userEvent.setup();
+    writeClaimToken(guest.id, OWNER, { token: "gst1_cachedtoken", linkKey: null, expiresAt: FUTURE, sealedAt: null });
+    vi.mocked(revokeGuestClaimToken).mockReturnValueOnce(new Promise(() => undefined));
+    renderDialog();
+
+    await user.click(screen.getByRole("button", { name: "Revogar link" }));
+
+    expect(screen.getByRole("button", { name: "Revogando…" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Revogando…" })).toHaveAttribute("aria-busy", "true");
+  });
+
+  it("shows Substituindo… on the confirmation until the replacement settles", async () => {
+    const user = userEvent.setup();
+    writeClaimToken(guest.id, OWNER, { token: "gst1_cachedtoken", linkKey: null, expiresAt: FUTURE, sealedAt: null });
+    vi.mocked(createGuestClaimToken).mockReturnValueOnce(new Promise(() => undefined));
+    renderDialog();
+
+    await user.click(screen.getByRole("button", { name: "Substituir link" }));
+    await user.click(screen.getByRole("button", { name: "Substituir" }));
+
+    expect(screen.getByRole("button", { name: "Substituindo…" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Substituindo…" })).toHaveAttribute("aria-busy", "true");
   });
 
   it("ignores an expired cached token and offers to generate another", () => {

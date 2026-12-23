@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { qrToCanvas } from "@/lib/qr";
+import type * as QrModule from "@/lib/qr";
+import { qrShape } from "@/lib/qr";
 import toast from "react-hot-toast";
 import { runBackHandlers } from "@/lib/capacitor/back-handler";
 import { GroupInviteModal } from "./group-invite-modal";
@@ -19,8 +20,9 @@ import {
 } from "@/lib/contacts";
 import { keyedWhatsAppUsesShareSheet, shareKeyedLinkToWhatsApp, type KeyedWhatsAppOutcome } from "@/lib/platform/share";
 
-vi.mock("@/lib/qr", () => ({
-  qrToCanvas: vi.fn(() => Promise.resolve()),
+vi.mock("@/lib/qr", async (importOriginal) => ({
+  ...(await importOriginal<typeof QrModule>()),
+  qrShape: vi.fn(() => Promise.resolve({ size: 21, path: "M0 0h7v1H0z" })),
 }));
 
 vi.mock("react-hot-toast", () => ({
@@ -132,11 +134,24 @@ describe("GroupInviteModal", () => {
       );
       const [, expiresAt] = vi.mocked(createInviteLink).mock.calls[0];
       expect(Date.parse(expiresAt as string)).toBeGreaterThan(Date.now());
-      expect(qrToCanvas).toHaveBeenCalled();
+      expect(qrShape).toHaveBeenCalledWith(`${window.location.origin}/join/tok123#${LINK_KEY}`);
     });
+  });
 
-    const canvasArgs = vi.mocked(qrToCanvas).mock.calls[0];
-    expect(canvasArgs[1]).toBe(`${window.location.origin}/join/tok123#${LINK_KEY}`);
+  it("shows a QR skeleton until the invite QR is drawn", async () => {
+    vi.mocked(createInviteLink).mockResolvedValue(keyedLink);
+    vi.mocked(qrShape).mockReturnValueOnce(new Promise<never>(() => {}));
+
+    render(
+      <GroupInviteModal
+        open={true}
+        onClose={vi.fn()}
+        groupId={groupId}
+        groupName={groupName}
+      />,
+    );
+
+    expect(await screen.findByRole("status", { name: "Gerando QR code" })).toBeInTheDocument();
   });
 
   it("copies the invite link to the clipboard", async () => {

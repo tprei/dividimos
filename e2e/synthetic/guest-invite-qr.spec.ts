@@ -27,7 +27,6 @@ test.describe("Guest invite can be scanned", () => {
     // The claim URL is drawn, never printed: the app's own reader at /auth
     // decodes this exact payload.
     await expect(page.getByRole("img", { name: "QR code do convite de Jj" })).toBeVisible();
-    await expect(page.locator("canvas")).toBeVisible();
     await expect(page.getByRole("button", { name: "Copiar link" })).toBeVisible();
   });
 });

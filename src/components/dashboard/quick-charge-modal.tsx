@@ -1,7 +1,7 @@
 "use client";
 
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { Check, CircleAlert, Copy, Loader2, QrCode, RefreshCw, Share2, Zap } from "lucide-react";
+import { Check, CircleAlert, Copy, QrCode, RefreshCw, Share2, Zap } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import toast from "react-hot-toast";
 import { Button } from "@/components/ui/button";
@@ -27,7 +27,8 @@ import { getAuthGeneration } from "@/lib/sync/client";
 import { LedgerError, ledgerErrorMessage } from "@/lib/sync/errors";
 import { generateSelfPixCode } from "@/lib/sync/pix";
 import { copyText } from "@/lib/platform/clipboard";
-import { QrCanvas } from "@/components/shared/qr-canvas";
+import { BrandMark } from "@/components/shared/brand-mark";
+import { QrCode as QrCodeView } from "@/components/shared/qr-code";
 import type { VendorCharge } from "@/types/ledger";
 import { useAppStore } from "@/stores/app-store";
 import { Money } from "@/components/shared/money";
@@ -35,9 +36,6 @@ import { shareLink } from "@/lib/platform/share";
 import { fade, popIn } from "@/lib/animations";
 import { useClientOnly } from "@/hooks/use-client-only";
 import { cn } from "@/lib/utils";
-
-// Drawn at 3x the 148px tile so the code stays crisp on dense phone screens.
-const CHARGE_QR_OPTIONS = { width: 444, margin: 2 };
 
 // The QR phase is taller than the amount form. Letting Base UI flip would move
 // the surface to the other side of the button the moment the code appears, so
@@ -457,15 +455,14 @@ function OpenQuickChargeModal({
                   )}
                 >
                   {qrReady ? (
-                    <QrCanvas
+                    <QrCodeView
                       value={copiaECola}
                       label={`QR Pix de ${formatBRL(amountCents)}`}
-                      options={CHARGE_QR_OPTIONS}
                       className="size-full motion-safe:animate-in motion-safe:duration-200 motion-safe:fade-in-0 motion-safe:zoom-in-95"
                     />
                   ) : isPreparingQr ? (
                     <div role="status" className="flex flex-col items-center gap-2 text-center text-sm text-muted-foreground">
-                      <Loader2 className="size-6 motion-safe:animate-spin" aria-hidden="true" />
+                      <BrandMark state="working" className="size-10" />
                       {qrStage === "recording" ? (
                         <span className="text-balance">Registrando cobrança…</span>
                       ) : (
@@ -554,7 +551,9 @@ function OpenQuickChargeModal({
                 <Button
                   size="lg"
                   onClick={recordFailed ? generateQr : handleConfirm}
-                  disabled={!recordFailed && (!copiaECola || isConfirming)}
+                  disabled={!recordFailed && !copiaECola}
+                  pending={isConfirming}
+                  pendingLabel="Registrando…"
                   focusableWhenDisabled={isPreparingQr}
                   className="flex-1 aria-disabled:bg-muted aria-disabled:text-muted-foreground"
                 >
@@ -562,11 +561,6 @@ function OpenQuickChargeModal({
                     <>
                       <RefreshCw aria-hidden="true" />
                       Tentar de novo
-                    </>
-                  ) : isConfirming ? (
-                    <>
-                      <Loader2 className="motion-safe:animate-spin" aria-hidden="true" />
-                      Registrando...
                     </>
                   ) : (
                     <>
@@ -622,6 +616,8 @@ function OpenQuickChargeModal({
                 onClick={generateQr}
                 className="mt-3 w-full gap-2"
                 disabled={amountCents <= 0}
+                pending={isPreparingQr}
+                pendingLabel="Gerando QR…"
               >
                 <QrCode className="h-4 w-4" />
                 Gerar QR

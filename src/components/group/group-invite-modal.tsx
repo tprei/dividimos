@@ -4,7 +4,6 @@ import {
   Copy,
   ExternalLink,
   Link2Off,
-  Loader2,
   MessageCircle,
   RefreshCw,
   Users,
@@ -13,6 +12,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { InviteContactsList, type InviteContact } from "@/components/group/group-invite-contacts";
 import { WHATSAPP_BUTTON_CLASS } from "@/components/group/whatsapp-button-styles";
+import { BrandMark } from "@/components/shared/brand-mark";
+import { QrCode } from "@/components/shared/qr-code";
 import { useClientOnly } from "@/hooks/use-client-only";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
@@ -34,7 +35,6 @@ import {
 import { inviteLinkPath } from "@/lib/invite-link-key";
 import { copyText } from "@/lib/platform/clipboard";
 import { isShareSupported, keyedWhatsAppUsesShareSheet, shareLink } from "@/lib/platform/share";
-import { qrToCanvas } from "@/lib/qr";
 
 interface GroupInviteModalProps {
   open: boolean;
@@ -51,7 +51,6 @@ export function GroupInviteModal({
   groupId,
   groupName,
 }: GroupInviteModalProps) {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
   const requestedRef = useRef(false);
   const canShare = useClientOnly(isShareSupported);
   const hasContactPicker = useClientOnly(isContactPickerSupported);
@@ -112,14 +111,6 @@ export function GroupInviteModal({
     link !== null && usable && typeof window !== "undefined"
       ? `${window.location.origin}${inviteLinkPath(link.token, link.linkKey)}`
       : "";
-
-  useEffect(() => {
-    if (!open || !joinUrl || !canvasRef.current) return;
-    void qrToCanvas(canvasRef.current, joinUrl, {
-      width: 160,
-      margin: 2,
-    }).catch(() => toast.error("Não deu pra gerar o QR code"));
-  }, [open, joinUrl]);
 
   const inviteMessage = `Entre no grupo "${groupName}" no Dividimos!`;
 
@@ -272,21 +263,18 @@ export function GroupInviteModal({
           {linkState === "ready" && link !== null && usable ? (
             <>
               <div className="mx-auto flex w-fit justify-center rounded-2xl bg-paper p-2">
-                <canvas ref={canvasRef} aria-label="QR code do convite" />
+                <QrCode value={joinUrl || null} label="QR code do convite" className="size-40" />
               </div>
               <div className="flex justify-center">
                 <Button
                   size="sm"
                   variant="ghost"
                   className="gap-1.5 text-xs text-muted-foreground hover:text-destructive-text"
-                  disabled={deactivating}
+                  pending={deactivating}
+                  pendingLabel="Desativando…"
                   onClick={handleDeactivate}
                 >
-                  {deactivating ? (
-                    <Loader2 className="h-3 w-3 animate-spin" />
-                  ) : (
-                    <Link2Off className="h-3 w-3" />
-                  )}
+                  <Link2Off className="h-3 w-3" />
                   Desativar link
                 </Button>
               </div>
@@ -308,7 +296,7 @@ export function GroupInviteModal({
             </div>
           ) : (
             <div className="flex flex-col items-center gap-2 rounded-2xl border bg-muted/30 py-12">
-              <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+              <BrandMark state="working" className="size-5" />
               <p className="text-xs text-muted-foreground">Gerando link...</p>
             </div>
           )}
