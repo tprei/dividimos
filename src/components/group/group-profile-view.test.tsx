@@ -192,7 +192,7 @@ describe("GroupProfileView", () => {
     expect(hero).not.toBeNull();
     const inHero = within(hero as HTMLElement);
     expect(inHero.getByRole("heading", { name: "Viagem" })).toBeInTheDocument();
-    expect(inHero.getByText(/^2 membros · desde /)).toBeInTheDocument();
+    expect(inHero.getByText(/^Desde /)).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: "Voltar" })).toHaveLength(1);
     expect(inHero.getByRole("button", { name: "Voltar" })).toBeInTheDocument();
     expect(photo).toHaveClass("opacity-0");

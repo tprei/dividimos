@@ -477,9 +477,8 @@ export function DashboardContent() {
                 key={bill.id}
                 href={`/app/bill/${bill.id}`}
                 title={bill.title}
-                subtitle={[bill.groupName, bill.occurredOn]
-                  .filter(Boolean)
-                  .join(" · ")}
+                subtitle={bill.groupName ?? undefined}
+                meta={bill.occurredOn}
                 leading={
                   <Receipt
                     className="size-5 text-muted-foreground"

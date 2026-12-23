@@ -314,12 +314,12 @@ function SplitStatusLine({ item, status, remainingCents }: {
       role="status"
       aria-live="polite"
       className={cn(
-        "border-t pt-3 text-sm",
+        "flex items-baseline justify-between gap-3 border-t pt-3 text-sm",
         status.overTicks > 0 ? "text-destructive-text" : "text-muted-foreground",
       )}
     >
-      {message}
-      {showAmount && <> · <Money cents={remainingCents} /></>}
+      <span>{message}</span>
+      {showAmount && <Money cents={remainingCents} />}
     </div>
   );
 }
@@ -585,10 +585,10 @@ export function RoomItemSplit({
           </p>
         )}
         {firstPerson && mode === "equal" && (
-          <p className="py-2 text-center text-sm text-muted-foreground">
-            {firstPerson.quantity} cada
-            {firstPerson.amount !== undefined && <> · <Money cents={firstPerson.amount} /></>}
-          </p>
+          <div className="py-2 text-center text-sm text-muted-foreground">
+            <p>{firstPerson.quantity} cada</p>
+            {firstPerson.amount !== undefined && <Money cents={firstPerson.amount} />}
+          </div>
         )}
         {firstPerson && mode === "custom" && (
           <SplitSliders

@@ -111,11 +111,8 @@ function ActivityRow({ event, groups, meId, actorLabel }: ActivityRowProps) {
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm leading-5" title={sentence}>{sentence}</p>
         <div className="flex h-6 items-center gap-2">
-          <p className="min-w-0 flex-1 truncate text-xs text-muted-foreground" title={groupLabel}>
-            <span>{groupLabel}</span>
-            <span aria-hidden="true"> · </span>
-            <time dateTime={event.createdAt}>{relativeTime}</time>
-          </p>
+          <p className="min-w-0 flex-1 truncate text-xs text-muted-foreground" title={groupLabel}>{groupLabel}</p>
+          <time dateTime={event.createdAt} className="shrink-0 text-xs text-muted-foreground">{relativeTime}</time>
           {event.settlementId !== null && (
             <Button
               variant="ghost"

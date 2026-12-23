@@ -76,12 +76,10 @@ export function ExpenseParticipantList({
                   />
                 </div>
                 <div className="flex items-center justify-between gap-2">
-                  <p className="min-w-0 truncate text-xs leading-4 text-muted-foreground">
-                    {!historical && <>Consumiu <Money cents={participant.shareCents} className="text-xs" /></>}
-                    {participant.paidCents > 0 && (
-                      <>{!historical && " · "}Pagou <Money cents={participant.paidCents} className="text-xs" /></>
-                    )}
-                  </p>
+                  <div className="min-w-0 text-xs leading-4 text-muted-foreground">
+                    {!historical && <p>Consumiu <Money cents={participant.shareCents} className="text-xs" /></p>}
+                    {participant.paidCents > 0 && <p>Pagou <Money cents={participant.paidCents} className="text-xs" /></p>}
+                  </div>
                   {participant.guest?.claimedBy === null && onInviteGuest && (
                     <PillButton
                       tone="outline"

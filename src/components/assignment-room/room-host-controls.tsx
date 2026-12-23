@@ -109,10 +109,10 @@ export function RoomHostPerson({ participant, label, money, disabled, removable,
       </PopoverTrigger>
       <PopoverContent>
         <PopoverTitle>{name}</PopoverTitle>
-        {money && <PopoverDescription>{money.lineCount} {money.lineCount === 1 ? "item" : "itens"} · <Money cents={money.itemsCents} /></PopoverDescription>}
+        {money && <PopoverDescription className="flex justify-between gap-3"><span>{money.lineCount} {money.lineCount === 1 ? "item" : "itens"}</span><Money cents={money.itemsCents} /></PopoverDescription>}
         {participant.ordinal !== 0 && removable && (
           <Button variant="ghost" size="sm" className="mt-2 w-full rounded-lg bg-destructive/10 text-xs font-semibold text-destructive-text hover:bg-destructive/15" disabled={disabled} onClick={() => { onRemove(participant.id); setOpen(false); }}>
-            <span>{money && money.lineCount > 0 ? <>Remover · libera <Money cents={money.itemsCents} /></> : "Remover da sala"}</span>
+            <span>{money && money.lineCount > 0 ? <>Remover e liberar <Money cents={money.itemsCents} /></> : "Remover da sala"}</span>
           </Button>
         )}
       </PopoverContent>

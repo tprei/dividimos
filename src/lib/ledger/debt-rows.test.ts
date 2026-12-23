@@ -497,7 +497,7 @@ describe("departedCounterpartyLabel", () => {
     });
 
     expect(departedCounterpartyLabel(debtRowsForGroup(departed, me.id))).toBe(
-      "Carol Souza · saiu do grupo; Dave Lima · saiu do grupo",
+      "Carol Souza saiu do grupo; Dave Lima saiu do grupo",
     );
     expect(departedCounterpartyLabel(debtRowsForGroup(active, me.id))).toBeUndefined();
   });

@@ -299,7 +299,8 @@ describe("ExpenseDetail", () => {
     const list = within(screen.getByRole("list", { name: "Participantes" }));
     const rows = list.getAllByRole("listitem");
     expect(within(rows[0]).getByText("Você")).toBeInTheDocument();
-    expect(rows[0]).toHaveTextContent("Consumiu R$ 70,00 · Pagou R$ 120,00");
+    expect(rows[0]).toHaveTextContent("Consumiu R$ 70,00");
+    expect(rows[0]).toHaveTextContent("Pagou R$ 120,00");
     expect(
       within(rows[0]).getByLabelText("Saldo de Alice nessa conta").textContent,
     ).toBe("+R$\u00a050,00");

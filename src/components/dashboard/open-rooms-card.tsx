@@ -61,7 +61,7 @@ function HomeRoomRow({ item, pending, disabled, onOpen }: {
   return (
     <ListRow
       {...navigation}
-      subtitle={`${hostLabel} abriu · ${placeLabel}`}
+      subtitle={`${hostLabel} abriu em ${placeLabel}`}
       className="py-3"
       leading={
         <span className="flex size-10 items-center justify-center rounded-xl bg-muted text-primary-text">

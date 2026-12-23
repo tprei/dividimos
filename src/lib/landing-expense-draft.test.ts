@@ -42,13 +42,13 @@ describe("parseDemoExpense", () => {
 describe("describeDemoSplit", () => {
   it("splits evenly when the amount divides", () => {
     expect(describeDemoSplit({ title: "Pizza", cents: 9000, people: 3, names: [] })).toBe(
-      "3 pessoas · R$\u00a030,00 cada",
+      "3 pessoas, R$\u00a030,00 cada",
     );
   });
 
   it("shows the range when a centavo is left over", () => {
     expect(describeDemoSplit({ title: "Despesa", cents: 10000, people: 3, names: [] })).toBe(
-      "3 pessoas · R$\u00a033,33 a R$\u00a033,34 cada",
+      "3 pessoas, R$\u00a033,33 a R$\u00a033,34 cada",
     );
   });
 

@@ -73,7 +73,8 @@ export function HeroReceipt() {
         <div className={styles.paper}>
           <div className={styles.head}>
             <p className={styles.store}>Boteco da Esquina</p>
-            <p className={styles.meta}>Cupom não fiscal · Mesa 07</p>
+            <p className={styles.meta}>Cupom não fiscal</p>
+            <p className={styles.meta}>Mesa 07</p>
           </div>
           <div className={styles.rule} />
           <ul className={styles.items}>

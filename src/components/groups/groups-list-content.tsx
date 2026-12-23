@@ -61,7 +61,7 @@ function GroupRow({
           ? people
           : showArchiveWarning
             ? "Arquivado com saldo"
-            : `${people} · ${snapshot.expenseCount} conta${snapshot.expenseCount !== 1 ? "s" : ""}`
+            : people
       }
       leading={
         <span aria-hidden="true">

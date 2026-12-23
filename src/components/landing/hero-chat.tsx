@@ -38,8 +38,8 @@ function LinkPreview() {
           dividimos.ai
         </div>
         <div className={styles.previewBody}>
-          <b>Sala · Boteco da Esquina</b>
-          <span className={styles.previewSum}>5 itens · {formatBRL(25289)}</span>
+          <b>Sala do Boteco da Esquina</b>
+          <span className={styles.previewSum}>5 itens, {formatBRL(25289)}</span>
           <div className={styles.progress}>
             <span>3 de 4 marcaram</span>
             <div className={styles.bar}>

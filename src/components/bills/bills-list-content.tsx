@@ -211,7 +211,8 @@ export function BillsListContent() {
                           href={`/app/bill/${bill.id}`}
                           leading={<BillAvatar name={bill.groupName} id={bill.id} />}
                           title={bill.title}
-                          subtitle={`${formatOccurredOn(bill.occurredOn)} · ${bill.groupName}`}
+                          subtitle={bill.groupName}
+                          meta={formatOccurredOn(bill.occurredOn)}
                           trailing={<BillAmount id={bill.id} />}
                         />
                       </SwipeableBillCard>

@@ -4,7 +4,7 @@ import { AvatarStack } from "@/components/shared/avatar-stack";
 import { Money } from "@/components/shared/money";
 import { ItemIcon } from "@/components/shared/item-icon";
 import { formatBRL } from "@/lib/currency";
-import { attributeItem, type PayerAttribution } from "@/lib/expense-attribution";
+import { attributeItem } from "@/lib/expense-attribution";
 import { isItemIcon } from "@/lib/item-icons";
 import { displayNames } from "@/lib/people";
 import { cn } from "@/lib/utils";
@@ -20,7 +20,6 @@ import type {
 interface ExpenseItemsProps {
   items: ExpenseItemPayload[];
   itemAssignments: ExpenseItemAssignmentPayload[] | null;
-  payers: PayerAttribution[];
   participantName: (participantIndex: number) => string;
   participantId: (participantIndex: number) => string;
   participantAvatarUrl: (participantIndex: number) => string | null;
@@ -50,7 +49,6 @@ function buildBreakdownLabel(
 export function ExpenseItems({
   items,
   itemAssignments,
-  payers,
   participantName,
   participantId,
   participantAvatarUrl,
@@ -58,8 +56,6 @@ export function ExpenseItems({
   showHeading = true,
 }: ExpenseItemsProps) {
   const showItemIcons = items.some((item) => isItemIcon(item.icon));
-  const solePayerName =
-    payers.length === 1 ? participantName(payers[0].participantIndex) : null;
   const names = displayNames([...new Set(itemAssignments?.map((assignment) => assignment.participantIndex))].map((index) => ({
     id: participantId(index), name: participantName(index), isGuest: participantIsGuest(index),
   })), { style: "short" });
@@ -98,7 +94,6 @@ export function ExpenseItems({
                     ? `${formatExpenseQuantity(item.quantityMilliunits as ExpenseQuantity)}× `
                     : ""}
                   {formatBRL(item.unitPriceCents)}
-                  {solePayerName !== null && ` · Pago por ${solePayerName}`}
                 </p>
                 {attribution.consumers.length > 0 && (
                   <div className="shrink-0">

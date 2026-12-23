@@ -63,5 +63,5 @@ export function describeDemoSplit(draft: DemoExpenseDraft): string {
   const each = Math.floor(draft.cents / draft.people);
   const remainder = draft.cents % draft.people;
   const share = remainder === 0 ? formatBRL(each) : `${formatBRL(each)} a ${formatBRL(each + 1)}`;
-  return `${draft.people} pessoas · ${share} cada`;
+  return `${draft.people} pessoas, ${share} cada`;
 }

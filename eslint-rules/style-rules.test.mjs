@@ -858,3 +858,17 @@ test("a conditional argument yields the base alone and the base plus the branch"
     ["duration-200", "delay-100"],
   ]);
 });
+
+test("no-middle-dot flags dots in copy and leaves comments alone", () => {
+  ruleTester.run("no-middle-dot", dividimos.rules["no-middle-dot"], {
+    valid: [
+      { code: "// 6 pessoas \u00b7 4 contas\nexport const A = () => <p>6 pessoas, 4 contas</p>;" },
+    ],
+    invalid: [
+      { code: "export const A = () => <p>6 pessoas \u00b7 4 contas</p>;", errors: [{ message: /middle dot/ }] },
+      { code: 'export const label = "6 pessoas \u00b7 4 contas";', errors: [{ message: /middle dot/ }] },
+      { code: "export const label = (n: number) => `${n} pessoas \u00b7 4 contas`;", errors: [{ message: /middle dot/ }] },
+      { code: 'export const label = "6 pessoas \\u00b7 4 contas";', errors: [{ message: /middle dot/ }] },
+    ],
+  });
+});

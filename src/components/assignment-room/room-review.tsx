@@ -211,7 +211,7 @@ export function RoomReview({
             if (!blocker && previewBill) onFinalize();
           }}
         >
-          Registrar conta · <Money cents={view.room.totalCents} />
+          Registrar conta de <Money cents={view.room.totalCents} />
         </Button>
       </footer>
     </div>

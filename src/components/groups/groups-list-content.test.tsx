@@ -192,7 +192,7 @@ describe("GroupsListContent", () => {
     render(<GroupsListContent />);
 
     expect(screen.getByText("Viagem")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Viagem/ })).toHaveTextContent("2 pessoas · 7 contas");
+    expect(screen.getByRole("link", { name: /Viagem/ })).toHaveTextContent("2 pessoas");
     expect(screen.getByRole("link", { name: /Viagem/ })).toHaveAttribute(
       "href",
       "/app/groups/g1",
@@ -246,7 +246,7 @@ describe("GroupsListContent", () => {
     });
 
     expect(screen.getByLabelText(/a receber R\$\s*50,00/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Viagem/ })).toHaveTextContent("2 pessoas · 7 contas");
+    expect(screen.getByRole("link", { name: /Viagem/ })).toHaveTextContent("2 pessoas");
   });
 
   it("renders the authoritative group avatar in the list", () => {
@@ -342,7 +342,7 @@ describe("GroupsListContent", () => {
     expect(screen.queryByRole("link", { name: /Conversa direta/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /Ainda não/ })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Grupo aceito/ })).toBeInTheDocument();
-    expect(screen.getByText("Convite · Ainda não")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Aceitar convite para Ainda não" })).toBeInTheDocument();
   });
 
   it("keeps an invited DM out of the invitations section", () => {
@@ -364,7 +364,7 @@ describe("GroupsListContent", () => {
 
     render(<GroupsListContent />);
 
-    expect(screen.queryByText(/^Convite · /)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Aceitar convite/ })).not.toBeInTheDocument();
     expect(screen.queryByText("Carol Souza")).not.toBeInTheDocument();
     expect(screen.getByText("Nenhum grupo ainda")).toBeInTheDocument();
   });
@@ -407,7 +407,7 @@ describe("GroupsListContent", () => {
     await waitFor(() => {
       expect(acceptInvitation).toHaveBeenCalledWith("g2");
     });
-    expect(screen.getByText("Convite · Casa nova")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Aceitar convite para Casa nova" })).toBeInTheDocument();
     expect(refreshGroup).not.toHaveBeenCalled();
 
     await act(async () => {
@@ -416,7 +416,7 @@ describe("GroupsListContent", () => {
     });
 
     await waitFor(() => {
-      expect(screen.queryByText("Convite · Casa nova")).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Aceitar convite para Casa nova" })).not.toBeInTheDocument();
     });
     expect(screen.getByRole("link", { name: /Casa nova/ })).toBeInTheDocument();
   });
@@ -442,7 +442,7 @@ describe("GroupsListContent", () => {
     await waitFor(() => {
       expect(toast.error).toHaveBeenCalledWith(expect.any(String));
     });
-    expect(screen.getByText("Convite · Casa nova")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Aceitar convite para Casa nova" })).toBeInTheDocument();
     expect(refreshGroup).not.toHaveBeenCalled();
   });
 
@@ -532,7 +532,7 @@ describe("GroupsListContent", () => {
       expect(screen.queryByText("Há um saldo em aberto.", { exact: false })).toBeNull();
     });
     expect(declineInvitation).not.toHaveBeenCalled();
-    expect(screen.getByText("Convite · Casa nova")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Aceitar convite para Casa nova" })).toBeInTheDocument();
   });
 
   it("creates a group and navigates to its detail", async () => {

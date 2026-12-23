@@ -683,7 +683,7 @@ export function ConversationPageClient({ counterpartyId }: ConversationPageClien
             <ChatBalanceStrip
               netCents={netCents}
               owedLabel={`${firstNameOf(counterparty.name)} te deve`}
-              departedLabel={counterpartyDeparted ? `${counterparty.name} · saiu do grupo` : undefined}
+              departedLabel={counterpartyDeparted ? `${counterparty.name} saiu do grupo` : undefined}
               action={
                 <ConversationPayButton
                   groupId={dm.group.id}

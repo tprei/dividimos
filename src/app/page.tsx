@@ -15,7 +15,7 @@ import { cn } from "@/lib/utils";
 import styles from "@/components/landing/landing.module.css";
 
 export const metadata: Metadata = {
-  title: { absolute: "Dividimos · racha a conta e paga no Pix" },
+  title: { absolute: "Dividimos: racha a conta e paga no Pix" },
 };
 
 export default function LandingPage() {

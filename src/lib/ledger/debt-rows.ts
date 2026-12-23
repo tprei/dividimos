@@ -148,7 +148,7 @@ export function personDebtRows(
 export function departedCounterpartyLabel(rows: DebtRow[]): string | undefined {
   const parts = rows
     .filter((row) => row.counterpartyDeparted)
-    .map((row) => `${row.counterpartyName} · saiu do grupo`);
+    .map((row) => `${row.counterpartyName} saiu do grupo`);
   if (parts.length === 0) return undefined;
   return parts.join("; ");
 }

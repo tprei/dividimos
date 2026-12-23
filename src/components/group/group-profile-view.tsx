@@ -61,7 +61,7 @@ export function GroupProfileView({ groupId, snapshot, meId, onClose, onShowMembe
         groupId={groupId}
         name={group.name}
         avatar={overview?.avatar}
-        meta={`${accepted.length} ${accepted.length === 1 ? "membro" : "membros"} · desde ${since}`}
+        meta={`Desde ${since}`}
         onBack={onClose}
         onEditPhoto={canEditAvatar ? (anchor) => { haptics.tap(); setEditorAnchor(anchor); setEditorOpen(true); } : undefined}
       />

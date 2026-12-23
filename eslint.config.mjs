@@ -310,6 +310,7 @@ const eslintConfig = defineConfig([
       "dividimos/no-arbitrary-radius": "error",
       "dividimos/no-arbitrary-shadow": "error",
       "dividimos/no-fill-tone-text": "error",
+      "dividimos/no-middle-dot": "error",
       "dividimos/no-static-inline-style": "error",
       "dividimos/no-static-cssom-style": "error",
       "dividimos/no-default-palette": "error",

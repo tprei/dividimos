@@ -18,7 +18,6 @@ import { ScrollHint } from "@/components/shared/scroll-hint";
 import { Button } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { haptics } from "@/hooks/use-haptics";
-import { displayNames } from "@/lib/people";
 import { shareLink } from "@/lib/platform/share";
 import { formatOccurredOn } from "@/stores/app-selectors";
 import { copyText } from "@/lib/platform/clipboard";
@@ -254,11 +253,6 @@ export function ExpenseDetail({ expenseId }: { expenseId: string }) {
       current.payload.participants.some(
         (p) => p.kind === "user" && p.userId === me?.id,
       ));
-  const names = displayNames(detail.participants.map((p) => ({
-    id: participantId(p.participantIndex), name: participantName(p.participantIndex),
-    handle: p.user?.handle, isGuest: p.kind === "guest",
-  })), { style: "full", viewerId: me?.id, selfLabel: "você" });
-  const payerNames = payers.map((payer) => names.get(participantId(payer.participantIndex))).join(", ");
   const unclaimedGuest = detail.participants.find((p) => p.guest?.claimedBy === null);
 
   async function handleDelete() {
@@ -317,7 +311,6 @@ export function ExpenseDetail({ expenseId }: { expenseId: string }) {
         itemAssignments={current.payload.itemAssignments}
         participantName={participantName}
         participantId={participantId}
-        payers={payers}
         participantAvatarUrl={participantAvatarUrl}
         participantIsGuest={participantIsGuest}
         showHeading={!assignmentRoom}
@@ -337,7 +330,7 @@ export function ExpenseDetail({ expenseId }: { expenseId: string }) {
       <ScreenHeader
         back
         title={current.title}
-        subtitle={`${detail.group.name} · ${formatOccurredOn(current.occurredOn)}${isDeleted ? "" : ` · pago por ${payerNames}`}`}
+        subtitle={detail.group.name}
         action={<>
           {canManage && !isDeleted && <Button variant="ghost" size="icon" aria-label="Editar conta" onClick={() => router.push(`/app/bill/new?edit=${expenseId}`)}><Pencil className="size-5" /></Button>}
           <Button ref={menuAnchor} variant="ghost" size="icon" aria-label="Mais opções" onClick={() => setMenuOpen(true)}><MoreHorizontal className="size-5" /></Button>
@@ -360,6 +353,7 @@ export function ExpenseDetail({ expenseId }: { expenseId: string }) {
           size={isDeleted ? "lg" : "hero"}
           className={isDeleted ? "text-muted-foreground" : undefined}
         />
+        <p className="mt-1 text-sm text-muted-foreground">{formatOccurredOn(current.occurredOn)}</p>
       </div>
       <Popover open={menuOpen} onOpenChange={setMenuOpen}>
         <PopoverContent anchor={menuAnchor.current} align="end">

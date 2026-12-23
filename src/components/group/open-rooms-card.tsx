@@ -70,7 +70,8 @@ function OpenRoomRow({
       }}
       disabled={disabled}
       title={room.title}
-      subtitle={`${hostName} · ${formatOccurredOn(room.occurredOn)}`}
+      subtitle={hostName}
+      meta={formatOccurredOn(room.occurredOn)}
       footer={
         <span className="flex min-h-6 items-center gap-2 pl-11">
           <ClaimerAvatars claimers={room.claimers} />

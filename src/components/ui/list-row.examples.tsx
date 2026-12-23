@@ -62,7 +62,7 @@ export const listRowExamples: ExampleSet = {
             <ListRow
               leading={<IconBadge icon={Users} />}
               title="Viagem de fim de semana"
-              subtitle="Aberta · 4 pessoas"
+              subtitle="4 pessoas"
               trailing={<Money cents={8750} tone="positive" size="sm" />}
               footer={
                 <span className="flex min-h-6 items-center pl-11 text-xs text-muted-foreground">

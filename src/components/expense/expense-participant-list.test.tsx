@@ -62,28 +62,16 @@ describe("ExpenseParticipantList reconciliation", () => {
       screen.getByRole("list", { name: "Participantes" }),
     ).getAllByRole("listitem");
 
-    expect(
-      within(rows[0]).getByText(
-        (_, element) =>
-          element?.tagName === "P" &&
-          element.textContent?.replace(/\s+/g, " ") ===
-          "Consumiu R$ 50,00 · Pagou R$ 120,00",
-      ),
-    ).toBeInTheDocument();
+    expect(rows[0]).toHaveTextContent("Consumiu R$ 50,00");
+    expect(rows[0]).toHaveTextContent("Pagou R$ 120,00");
     expect(
       within(rows[0])
         .getByLabelText("Saldo de Carol Souza nessa conta")
         .textContent,
     ).toBe("+R$\u00a070,00");
 
-    expect(
-      within(rows[1]).getByText(
-        (_, element) =>
-          element?.tagName === "P" &&
-          element.textContent?.replace(/\s+/g, " ") ===
-          "Consumiu R$ 50,00 · Pagou R$ 30,00",
-      ),
-    ).toBeInTheDocument();
+    expect(rows[1]).toHaveTextContent("Consumiu R$ 50,00");
+    expect(rows[1]).toHaveTextContent("Pagou R$ 30,00");
     expect(
       within(rows[1]).getByLabelText("Saldo de Bruno nessa conta").textContent,
     ).toBe("\u2212R$\u00a020,00");

@@ -374,12 +374,12 @@ export function PayerStep({
                           : "bg-warning/10 text-warning-text",
                     )}
                   >
-                    Total: {percentLabel(totalBasisPoints)}% · {formatBRL(allocatedTotal)}
-                    {remainingBasisPoints > 0
-                      ? ` — faltam ${percentLabel(remainingBasisPoints)}% para completar 100%`
-                      : remainingBasisPoints < 0
-                        ? ` — excede 100% em ${percentLabel(-remainingBasisPoints)}%`
-                        : ""}
+                    <p className="flex justify-between gap-3">
+                      <span>Total: {percentLabel(totalBasisPoints)}%</span>
+                      <Money cents={allocatedTotal} className="text-xs" />
+                    </p>
+                    {remainingBasisPoints > 0 && <p>Faltam {percentLabel(remainingBasisPoints)}% para completar 100%</p>}
+                    {remainingBasisPoints < 0 && <p>Excede 100% em {percentLabel(-remainingBasisPoints)}%</p>}
                   </div>
                 )}
               </div>

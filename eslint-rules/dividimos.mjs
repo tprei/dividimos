@@ -846,6 +846,10 @@ export const dividimos = {
       ],
       "Never block pinch zoom (AGENTS.md, Mobile surfaces). Delete maximumScale, userScalable, and any user-scalable or maximum-scale viewport directive.",
     ),
+    "no-middle-dot": restrict(
+      ["Literal[value=/\\u00b7/]", "JSXText[value=/\\u00b7/]", "TemplateElement[value.cooked=/\\u00b7/]"],
+      "Never join two facts with a middle dot (AGENTS.md, Frontend Rules). Put the second fact on its own line or on the other side of the row, or leave it out.",
+    ),
     "no-container-class": restrict(
       ["ClassDeclaration:not([superClass])"],
       "Do not create container classes just to group functions (WRITING_TYPESCRIPT.md, Modules). Export plain functions from a named module.",

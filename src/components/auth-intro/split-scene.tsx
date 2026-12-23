@@ -129,10 +129,10 @@ function describeItem(item: IntroItem, who: readonly IntroPersonId[], autoplayin
   if (who.length === 1) {
     const person = INTRO_PEOPLE.find((candidate) => candidate.id === who[0]);
     const name = who[0] === "voce" || person === undefined ? "você" : person.name;
-    return `${formatBRL(item.totalCents)} · só ${name}`;
+    return `${formatBRL(item.totalCents)}, só ${name}`;
   }
   const parts = splitIntroItem(item, who.length);
-  if (parts.every((part) => part === parts[0])) return `${formatBRL(item.totalCents)} · ${centsText(parts[0])} cada`;
+  if (parts.every((part) => part === parts[0])) return `${formatBRL(item.totalCents)}, ${centsText(parts[0])} cada`;
   return parts.map(centsText).join(" + ");
 }
 

@@ -87,7 +87,7 @@ Do not create generic `manager`, `processor`, `util`, or `service` packages when
 - Ask for confirmation through `useConfirmation`; never `window.confirm`, `alert`, or `prompt` (enforced by lint).
 - Amber, green, and yellow fills (`primary`, `success`, `warning`) are too pale to read: text and icons use the matching `-text` tone (enforced by lint).
 - Use design-system tokens and shadcn/ui primitives. Do not scatter raw colors (enforced by lint in Tailwind classes and inline styles), spacing, or typography.
-- Never join two facts with a middle dot (`·`), typed in the copy or drawn as an element. Put the second fact on its own line or on the other side of the row, or leave it out when the detail screen already shows it. Some older screens still have one: remove it when you change that screen.
+- Never join two facts with a middle dot (`·`), typed in the copy or drawn as an element. Put the second fact on its own line or on the other side of the row, or leave it out when the detail screen already shows it. Copy is enforced by lint.
 - Color an amount by what it does to the person it belongs to: `Money` in the positive tone when they receive and in the negative tone when they owe, with a sign or a word such as `recebe` or `deve` beside it, because color never carries the meaning alone. Totals, prices, and receipt lines stay neutral.
 - Range inputs use global CSS styling in `globals.css`, not inline classes (enforced by lint).
 - Use the circular `UserAvatar` component for all user display. Never render square initial badges.

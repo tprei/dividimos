@@ -202,7 +202,7 @@ export function SearchContent() {
               </h2>
               <div className="mt-3 overflow-hidden rounded-2xl border border-border bg-card divide-y">
                 {matchedExpenses.map((exp) => (
-                  <ListRow key={exp.id} href={`/app/bill/${exp.id}`} title={exp.title} subtitle={exp.merchantName ? `${exp.merchantName} · ${exp.groupName}` : exp.groupName} leading={<Receipt className="size-5 text-muted-foreground" />} trailing={<Money cents={exp.totalCents} className="text-sm font-semibold" />} />
+                  <ListRow key={exp.id} href={`/app/bill/${exp.id}`} title={exp.title} subtitle={exp.groupName} footer={exp.merchantName ? <span className="block truncate pl-8 text-xs text-muted-foreground">{exp.merchantName}</span> : undefined} leading={<Receipt className="size-5 text-muted-foreground" />} trailing={<Money cents={exp.totalCents} className="text-sm font-semibold" />} />
                 ))}
               </div>
             </div>
