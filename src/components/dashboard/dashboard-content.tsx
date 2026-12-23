@@ -1,6 +1,6 @@
 "use client";
 
-import { QrCode, Receipt, ScanLine, Search, Users, Zap } from "lucide-react";
+import { QrCode, ScanLine, Search, Users, Zap } from "lucide-react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
@@ -24,7 +24,9 @@ import {
 import { InstallPrompt } from "@/components/pwa/install-prompt";
 import { NotificationPrompt } from "@/components/pwa/notification-prompt";
 import { Logo } from "@/components/shared/logo";
+import { DateTile } from "@/components/shared/date-tile";
 import { Money } from "@/components/shared/money";
+import { MyPart } from "@/components/shared/my-part";
 import { RefreshButton } from "@/components/shared/refresh-button";
 import { useScreenHeaderActions, useScreenRefresh } from "@/components/shared/screen-header-actions";
 import { IconButton } from "@/components/ui/icon-button";
@@ -478,14 +480,9 @@ export function DashboardContent() {
                 href={`/app/bill/${bill.id}`}
                 title={bill.title}
                 subtitle={bill.groupName ?? undefined}
-                meta={bill.occurredOn}
-                leading={
-                  <Receipt
-                    className="size-5 text-muted-foreground"
-                    aria-hidden="true"
-                  />
-                }
-                trailing={<Money cents={bill.totalCents} size="sm" />}
+                leading={<DateTile date={bill.occurredOn} />}
+                amount={<Money cents={bill.totalCents} size="sm" />}
+                note={<MyPart shareCents={bill.myShareCents} paidCents={bill.myPaidCents} />}
               />
             ))}
           </SectionCard>

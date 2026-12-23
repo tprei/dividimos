@@ -14,7 +14,8 @@ import { SegmentedControl } from "@/components/ui/segmented-control";
 import { ListRow } from "@/components/ui/list-row";
 import { SectionCard } from "@/components/ui/section-card";
 import { Money } from "@/components/shared/money";
-import { GroupAvatar } from "@/components/shared/group-avatar";
+import { DateTile } from "@/components/shared/date-tile";
+import { MyPart } from "@/components/shared/my-part";
 import { haptics } from "@/hooks/use-haptics";
 import {
   Dialog,
@@ -34,33 +35,18 @@ import { deleteExpense, expenseGroupId } from "@/lib/sync/mutations";
 import { createWriteSlot, newDeleteIntent, type DeleteIntent } from "@/lib/sync/ledger-write-intent";
 import { useMe } from "@/hooks/use-me";
 import { IDLE_READ, MY_EXPENSES_READ_KEY, useAppStore } from "@/stores/app-store";
-import { formatOccurredOn, selectMyExpenseRows } from "@/stores/app-selectors";
+import { selectMyExpenseRows } from "@/stores/app-selectors";
 
-function BillAvatar({ id, name }: { id: string; name: string }) {
-  const groupId = useAppStore((s) => s.expenses[id]?.groupId);
-  const avatar = useAppStore((s) => groupId ? s.groups[groupId]?.overview?.avatar : undefined);
-  return <GroupAvatar name={name} groupId={groupId ?? id} avatar={avatar} size="sm" />;
+function BillTotal({ id }: { id: string }) {
+  const expense = useAppStore((s) => s.expenses[id]);
+  return expense ? <Money cents={expense.totalCents} size="sm" className="text-foreground" /> : null;
 }
 
-function BillAmount({ id }: { id: string }) {
+function BillPart({ id }: { id: string }) {
   const expense = useAppStore((s) => s.expenses[id]);
   if (!expense) return null;
-  return (
-    <span className="flex flex-col items-end text-right">
-      <span className="text-sm font-semibold leading-5 text-foreground">
-        <Money cents={expense.totalCents} size="sm" />
-      </span>
-      <span className="text-xs leading-4 text-muted-foreground">
-        {expense.status === "deleted" ? (
-          "Excluída"
-        ) : (
-          <>
-            Sua parte <Money cents={expense.myShareCents} className="text-xs" tone={expense.myPaidCents >= expense.myShareCents ? "positive" : "negative"} />
-          </>
-        )}
-      </span>
-    </span>
-  );
+  if (expense.status === "deleted") return <>Excluída</>;
+  return <MyPart shareCents={expense.myShareCents} paidCents={expense.myPaidCents} />;
 }
 
 export function BillsListContent() {
@@ -209,11 +195,11 @@ export function BillsListContent() {
                       <SwipeableBillCard enabled={!bill.deleted} onDelete={() => setDeleteTarget(bill.id)}>
                         <ListRow
                           href={`/app/bill/${bill.id}`}
-                          leading={<BillAvatar name={bill.groupName} id={bill.id} />}
+                          leading={<DateTile date={bill.occurredOn} />}
                           title={bill.title}
                           subtitle={bill.groupName}
-                          meta={formatOccurredOn(bill.occurredOn)}
-                          trailing={<BillAmount id={bill.id} />}
+                          amount={<BillTotal id={bill.id} />}
+                          note={<BillPart id={bill.id} />}
                         />
                       </SwipeableBillCard>
                     </motion.div>

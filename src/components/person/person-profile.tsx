@@ -13,6 +13,7 @@ import { personDebtRows, selectDebtRows } from "@/lib/ledger/debt-rows";
 import { LedgerError, ledgerErrorMessage } from "@/lib/sync/errors";
 import { refreshGroup, refreshSharedSpending } from "@/lib/sync/refresh";
 import {
+  findDmGroup,
   personMoneyGroupIds,
   selectKnownUser,
   selectMoneyRead,
@@ -45,6 +46,8 @@ export function PersonProfile({
   const groupOrder = useAppStore((s) => s.groupOrder);
   const spending = useAppStore((s) => s.sharedSpending[userId]);
   const read = useAppStore((s) => s.reads[sharedSpendingReadKey(userId)] ?? IDLE_READ);
+
+  const conversation = useAppStore((s) => (s.me === null ? null : findDmGroup(s, s.me.id, userId)));
 
   const known = person !== null;
   useEffect(() => {
@@ -104,6 +107,7 @@ export function PersonProfile({
       balanceRead={balanceRead}
       onRetryBalance={retryBalance}
       sharedGroups={sharedGroups}
+      conversation={conversation}
       spending={spendingView}
       onRetrySpending={() => {
         void refreshSharedSpending(userId).catch(() => {});

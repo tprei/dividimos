@@ -651,6 +651,16 @@ export const features: Feature[] = [
     ],
   },
   {
+    id: "conversations.archive",
+    name: "Arquivar uma conversa",
+    area: "conversations",
+    reach: [{ route: "/app/conversations/[counterpartyId]", controls: ["Conversas", "<pessoa>", "Arquivar conversa", "Desarquivar conversa"] }],
+    proofs: [
+      vitest("src/components/person/conversation-archive-button.test.tsx", "archives a settled conversation"),
+      vitest("src/components/person/conversation-archive-button.test.tsx", "asks to settle first while money is open"),
+    ],
+  },
+  {
     id: "conversations.start",
     name: "Começar uma conversa com alguém",
     area: "conversations",

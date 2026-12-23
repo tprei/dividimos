@@ -29,6 +29,7 @@ import { IconButton } from "@/components/ui/icon-button";
 import { springs } from "@/lib/animations";
 import { haptics } from "@/hooks/use-haptics";
 import { useAppViewport } from "@/hooks/use-app-viewport";
+import { useTextScale } from "@/hooks/use-text-scale";
 import { PULL_IGNORE_CONTROLS, PULL_THRESHOLD, usePullGesture } from "@/hooks/use-pull-gesture";
 import { usePendingNavigation } from "@/hooks/use-pending-navigation";
 import { hasUnreadActivity, newestActivityAt } from "@/lib/activity-badge";
@@ -175,6 +176,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const { keyboardOpen } = useAppViewport();
+  useTextScale();
   const pendingNavigation = usePendingNavigation();
   const navHidden = keyboardOpen || pathname.startsWith(WIZARD_PREFIX);
   const [notificationsOpen, setNotificationsOpen] = useState(false);

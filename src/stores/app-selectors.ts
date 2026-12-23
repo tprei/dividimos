@@ -739,6 +739,8 @@ export interface RecentBillItem {
   totalCents: number;
   occurredOn: string;
   groupName: string;
+  myShareCents: number;
+  myPaidCents: number;
 }
 
 export function selectRecentBills(
@@ -758,8 +760,10 @@ export function selectRecentBills(
       id: exp.id,
       title: exp.title,
       totalCents: exp.totalCents,
-      occurredOn: formatOccurredOn(exp.occurredOn),
+      occurredOn: exp.occurredOn,
       groupName: groupNameOf(snapshot, me.id),
+      myShareCents: exp.myShareCents,
+      myPaidCents: exp.myPaidCents,
     });
   }
   return result;

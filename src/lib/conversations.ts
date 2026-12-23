@@ -12,6 +12,8 @@ export interface ConversationRowData {
   avatarName: string;
   avatarUrl: string | null;
   avatarIsBot: boolean;
+  /** The other person in a direct conversation; sets the avatar color. */
+  avatarUserId: string | null;
   href: string;
   preview: string | null;
   previewIsMine: boolean;
@@ -74,6 +76,7 @@ export function conversationRow(
       avatarName: profile.name,
       avatarUrl: profile.avatarUrl,
       avatarIsBot: profile.isBot,
+      avatarUserId: profile.id,
       href:
         snapshot.dmState === "declined"
           ? `/app/conversations/${profile.id}?groupId=${snapshot.group.id}`
@@ -101,6 +104,7 @@ export function conversationRow(
     avatarName: snapshot.group.name,
     avatarUrl: null,
     avatarIsBot: false,
+    avatarUserId: null,
     href: `/app/groups/${snapshot.group.id}/chat`,
     preview: conversationListPreview(lastMessage, "Sem mensagens"),
     previewIsMine: lastMessage?.senderId === meId,

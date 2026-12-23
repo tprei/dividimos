@@ -4,6 +4,8 @@
 
 @custom-variant dark (&:is(.dark *));
 @custom-variant keyboard (&:is([data-keyboard="open"] *));
+/* Set by useTextScale when the phone's text size is well above the default. */
+@custom-variant large-text (&:is([data-large-text] *));
 
 /* Only a device with no touch input at all: a finger tap on a field under
    16px makes iOS zoom, whatever the primary pointer or viewport width.

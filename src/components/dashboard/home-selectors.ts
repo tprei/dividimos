@@ -1,6 +1,5 @@
 import { selectDebtRows } from "@/lib/ledger/debt-rows";
 import {
-  formatOccurredOn,
   groupNameOf,
   selectGroupDisplayedArchived,
   selectHomeRecentBills as selectHistoryBills,
@@ -54,8 +53,10 @@ export function selectHomeRecentBills(state: AppState): RecentBillItem[] {
         id: expense.id,
         title: expense.title,
         totalCents: expense.totalCents,
-        occurredOn: formatOccurredOn(expense.occurredOn),
+        occurredOn: expense.occurredOn,
         groupName: groupNameOf(group, state.me.id),
+        myShareCents: expense.myShareCents,
+        myPaidCents: expense.myPaidCents,
       });
     }
   }

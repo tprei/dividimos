@@ -24,6 +24,7 @@ import { animatedCheckmarkExamples } from "@/components/shared/animated-checkmar
 import { archivedGroupBannerExamples } from "@/components/shared/archived-group-banner.examples";
 import { avatarStackExamples } from "@/components/shared/avatar-stack.examples";
 import { celebrationExamples } from "@/components/shared/celebration.examples";
+import { dateTileExamples } from "@/components/shared/date-tile.examples";
 import { emptyStateExamples } from "@/components/shared/empty-state.examples";
 import { groupAvatarExamples } from "@/components/shared/group-avatar.examples";
 import { guestAvatarExamples } from "@/components/shared/guest-avatar.examples";
@@ -32,6 +33,7 @@ import { identityWatermarkExamples } from "@/components/shared/identity-watermar
 import { itemIconExamples } from "@/components/shared/item-icon.examples";
 import { logoExamples } from "@/components/shared/logo.examples";
 import { moneyExamples } from "@/components/shared/money.examples";
+import { myPartExamples } from "@/components/shared/my-part.examples";
 import { computedAmountExamples } from "@/components/shared/computed-amount.examples";
 import { splitModeTagExamples } from "@/components/shared/split-mode-tag.examples";
 import { moneyReadStateExamples } from "@/components/shared/money-read-state.examples";
@@ -78,6 +80,7 @@ export const CATALOG: readonly ExampleSet[] = [
   avatarStackExamples,
   celebrationExamples,
   computedAmountExamples,
+  dateTileExamples,
   emptyStateExamples,
   groupAvatarExamples,
   guestAvatarExamples,
@@ -87,6 +90,7 @@ export const CATALOG: readonly ExampleSet[] = [
   logoExamples,
   moneyExamples,
   moneyReadStateExamples,
+  myPartExamples,
   nativeUpdateScreenExamples,
   openAppSettingsButtonExamples,
   personLabelExamples,

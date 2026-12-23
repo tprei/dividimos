@@ -1,7 +1,7 @@
 "use client";
 
 import { motion, useReducedMotion, type PanInfo } from "framer-motion";
-import { Archive, ChevronRight, MessageSquare, Search } from "lucide-react";
+import { Archive, ArrowDownLeft, ArrowUpRight, ChevronRight, CircleCheck, MessageSquare, MessagesSquare, Search, type LucideIcon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import toast from "react-hot-toast";
@@ -32,11 +32,11 @@ import { useAppStore } from "@/stores/app-store";
 import { useKeyStore } from "@/stores/key-store";
 import { selectConversationListSections } from "@/stores/app-selectors";
 
-const FILTERS: Array<{ key: BalanceFilter; label: string }> = [
-  { key: "all", label: "Todas" },
-  { key: "owes", label: "A pagar" },
-  { key: "owed", label: "A receber" },
-  { key: "none", label: "Em dia" },
+const FILTERS: Array<{ key: BalanceFilter; label: string; icon: LucideIcon; tone: string }> = [
+  { key: "all", label: "Todas", icon: MessagesSquare, tone: "" },
+  { key: "owes", label: "A pagar", icon: ArrowUpRight, tone: "text-destructive-text" },
+  { key: "owed", label: "A receber", icon: ArrowDownLeft, tone: "text-success-text" },
+  { key: "none", label: "Em dia", icon: CircleCheck, tone: "" },
 ];
 
 const SWIPE_DISTANCE_PX = 56;
@@ -150,18 +150,20 @@ export function ConversationsListContent() {
           label="Filtrar conversas por saldo"
           className="mt-2 flex border-b border-border"
         >
-          {FILTERS.map(({ key, label }) => {
+          {FILTERS.map(({ key, label, icon: Icon, tone }) => {
             const active = key === filter;
             return (
               <Option
                 key={key}
                 value={key}
                 className={cn(
-                  "relative flex min-h-11 min-w-0 flex-1 items-center justify-center px-1 text-sm font-semibold whitespace-nowrap outline-none transition-colors focus-visible:bg-muted",
+                  "relative flex min-h-11 min-w-0 flex-1 items-center justify-center gap-1.5 px-1 text-sm font-semibold whitespace-nowrap outline-none transition-colors focus-visible:bg-muted",
+                  active && "large-text:flex-[2.2]",
                   active ? "text-foreground" : "text-muted-foreground hover:text-foreground",
                 )}
               >
-                {label}
+                <Icon aria-hidden="true" className={cn("hidden size-5 shrink-0 large-text:block", tone)} />
+                <span className={active ? undefined : "large-text:sr-only"}>{label}</span>
                 {active && (
                   <motion.span
                     layoutId={reduceMotion ? undefined : "conversation-filter-indicator"}

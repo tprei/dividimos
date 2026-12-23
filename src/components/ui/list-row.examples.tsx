@@ -75,6 +75,28 @@ export const listRowExamples: ExampleSet = {
       ),
     },
     {
+      id: "amount-and-note",
+      title: "Amount and note, each beside its own line",
+      render: () => (
+        <SectionCard className="divide-y divide-border">
+          <ListRow
+            leading={<IconBadge icon={Users} />}
+            title="Réveillon na casa da serra com a turma"
+            subtitle="12 pessoas e 48 contas"
+            amount={<Money cents={123456} tone="negative" size="sm" />}
+            note="a pagar"
+          />
+          <ListRow
+            leading={<IconBadge icon={Users} />}
+            title="República"
+            subtitle="4 pessoas e 2 contas"
+            amount={<Money cents={8750} tone="positive" size="sm" />}
+            note="a receber"
+          />
+        </SectionCard>
+      ),
+    },
+    {
       id: "link-and-tap",
       title: "Link and tap rows",
       render: () => (

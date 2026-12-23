@@ -50,7 +50,8 @@ function GroupRow({
   const botGroup = isBotGroup(snapshot.members, meId);
   const locked = useKeyStore((state) => state.lockedGroupIds.includes(snapshot.group.id));
   const moneyRead = useAppStore((state) => selectMoneyRead(state, snapshot.group.id));
-  const people = `${accepted.length + snapshot.guests.length} pessoas`;
+  const peopleCount = accepted.length + snapshot.guests.length;
+  const people = peopleCount === 1 ? "1 pessoa" : `${peopleCount} pessoas`;
 
   return (
     <ListRow
@@ -77,23 +78,21 @@ function GroupRow({
           <Bot className="size-4 text-gold" aria-label="Grupo de bots" />
         ) : undefined
       }
-      trailing={
+      amount={
         locked ? (
           <LockedGroupNotice variant="row" />
         ) : moneyRead !== "ready" ? (
           <MoneyReadState status={moneyRead} variant="inline" />
-        ) : (
-          <span className="flex flex-col items-end gap-1">
-            <Money
-              cents={netCents}
-              size="sm"
-              tone="auto"
-              label={`${balanceLabel} ${formatBRL(Math.abs(netCents))}`}
-            />
-            <span className="text-xs text-muted-foreground">{balanceLabel}</span>
-          </span>
+        ) : netCents === 0 ? undefined : (
+          <Money
+            cents={Math.abs(netCents)}
+            size="sm"
+            tone={netCents > 0 ? "positive" : "negative"}
+            label={`${balanceLabel} ${formatBRL(Math.abs(netCents))}`}
+          />
         )
       }
+      note={locked || moneyRead !== "ready" ? undefined : balanceLabel}
     />
   );
 }
@@ -285,7 +284,7 @@ export function GroupsListContent() {
         )}
 
         {meId !== null && joined.length > 0 && (
-          <SectionCard>
+          <SectionCard className="divide-y divide-border">
             {joined.map((snapshot) => (
               <GroupListRow
                 key={snapshot.group.id}

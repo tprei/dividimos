@@ -3,6 +3,7 @@
 import { motion, useMotionValue, useReducedMotion, useTransform } from "framer-motion";
 import { ArrowLeft, Bot, Check, Loader2, MessageSquare } from "lucide-react";
 import type { JSX } from "react";
+import { ConversationArchiveButton } from "@/components/person/conversation-archive-button";
 import { usePullProgress } from "@/components/shared/pull-reveal";
 import { UserBlockAction } from "@/components/profile/user-block-action";
 import { ReportContentAction } from "@/components/reports/report-content-action";
@@ -40,6 +41,8 @@ export interface PersonProfileViewProps {
   balanceRead: MoneyRead;
   onRetryBalance: () => void;
   sharedGroups: GroupSnapshot[];
+  /** The direct conversation with this person, when one exists. */
+  conversation: GroupSnapshot | null;
   spending: SharedSpendingView;
   onRetrySpending: () => void;
   onBack: () => void;
@@ -387,6 +390,7 @@ export function PersonProfileView({
   balanceRead,
   onRetryBalance,
   sharedGroups,
+  conversation,
   spending,
   onRetrySpending,
   onBack,
@@ -434,6 +438,7 @@ export function PersonProfileView({
           <SpendingSection firstName={firstName} spending={spending} onRetry={onRetrySpending} />
           {sharedGroups.length > 0 && <CommonGroupsSection groups={sharedGroups} />}
           <div className="space-y-2">
+            {conversation && <ConversationArchiveButton snapshot={conversation} meId={meId} />}
             <ReportContentAction
               key={`${meId}:${person.id}`}
               subject={person}

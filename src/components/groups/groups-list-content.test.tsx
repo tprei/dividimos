@@ -211,7 +211,7 @@ describe("GroupsListContent", () => {
 
     render(<GroupsListContent />);
 
-    expect(screen.getByRole("link", { name: "Grupo 2 pessoas Acesso pendente" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Grupo Acesso pendente 2 pessoas" })).toBeInTheDocument();
     expect(screen.getByText("GR")).toBeVisible();
     expect(screen.getByText("Acesso pendente")).toBeVisible();
     expect(screen.getByText("2 pessoas")).toBeInTheDocument();
@@ -278,7 +278,9 @@ describe("GroupsListContent", () => {
     render(<GroupsListContent />);
 
     expect(screen.getByLabelText(/a receber R\$\s*50,00/)).toBeInTheDocument();
-    expect(screen.getByLabelText(/em dia R\$\s*0,00/)).toBeInTheDocument();
+    const settled = screen.getByRole("link", { name: /Sem saldo/ });
+    expect(settled).toHaveTextContent("em dia");
+    expect(settled).not.toHaveTextContent(/R\$/);
   });
 
   it("marks a group of bots and leaves a human group alone", () => {

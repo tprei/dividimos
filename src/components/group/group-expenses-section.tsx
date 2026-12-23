@@ -3,7 +3,7 @@
 import { Loader2, Mic, Plus, Receipt } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useMemo, useState } from "react";
-import type { GroupMember } from "@/types/ledger";
+import type { ExpenseSummary, GroupMember } from "@/types/ledger";
 import { useShallow } from "zustand/react/shallow";
 import toast from "react-hot-toast";
 import { VoiceExpenseButton } from "@/components/bill/voice-expense-button";
@@ -12,7 +12,10 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { Button } from "@/components/ui/button";
 import { useUser } from "@/hooks/use-auth";
 import { Money } from "@/components/shared/money";
+import { DateTile } from "@/components/shared/date-tile";
+import { MyPart } from "@/components/shared/my-part";
 import { ListRow } from "@/components/ui/list-row";
+import { SectionCard } from "@/components/ui/section-card";
 import { haptics } from "@/hooks/use-haptics";
 import { ledgerErrorMessage } from "@/lib/sync/errors";
 import { loadMoreExpenses } from "@/lib/sync/refresh";
@@ -23,6 +26,25 @@ import type { VoiceExpenseResult } from "@/lib/voice-expense-parser";
 import { hasMeaningfulDraft } from "@/lib/bill-draft";
 import { DiscardDraftDialog } from "@/components/bill/wizard/discard-draft-dialog";
 import { writeDraftIntent } from "@/lib/draft-intent";
+
+/** "Dezembro" this year, "Dezembro de 2025" otherwise. */
+function monthLabel(month: string): string {
+  const label = new Date(`${month}-15T12:00:00`).toLocaleDateString("pt-BR", {
+    month: "long",
+    year: month.slice(0, 4) === String(new Date().getFullYear()) ? undefined : "numeric",
+  });
+  return label.charAt(0).toUpperCase() + label.slice(1);
+}
+
+/** Newest month first, and newest day first inside it. */
+function byMonth(expenses: readonly ExpenseSummary[]): [string, ExpenseSummary[]][] {
+  const months = new Map<string, ExpenseSummary[]>();
+  for (const expense of [...expenses].sort((a, b) => b.occurredOn.localeCompare(a.occurredOn))) {
+    const month = expense.occurredOn.slice(0, 7);
+    months.set(month, [...(months.get(month) ?? []), expense]);
+  }
+  return [...months];
+}
 
 interface GroupExpensesSectionProps {
   groupId: string;
@@ -76,14 +98,7 @@ export function GroupExpensesSection({ groupId, members }: GroupExpensesSectionP
     };
   }, [members]);
 
-  const today = new Date().toLocaleDateString("en-CA");
-  const yesterdayDate = new Date();
-  yesterdayDate.setDate(yesterdayDate.getDate() - 1);
-  const yesterday = yesterdayDate.toLocaleDateString("en-CA");
-  const days = Map.groupBy(
-    [...expenses].sort((a, b) => b.occurredOn.localeCompare(a.occurredOn)),
-    (expense) => expense.occurredOn.slice(0, 10),
-  );
+  const months = byMonth(expenses);
 
   const handleLoadMore = async () => {
     if (loadingMore) return;
@@ -256,30 +271,26 @@ export function GroupExpensesSection({ groupId, members }: GroupExpensesSectionP
             description="Os gastos compartilhados ficam aqui."
           />
         ) : (
-          [...days].map(([day, entries]) => (
-            <section key={day} aria-label={day} className="space-y-2 pt-3">
-              <h3 className="px-1 text-sm font-semibold text-muted-foreground">
-                {day === today ? "Hoje" : day === yesterday ? "Ontem" : new Date(`${day}T12:00:00`).toLocaleDateString("pt-BR", { day: "numeric", month: "short" })}
-              </h3>
-              <div className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card">
-                {entries.map((expense) => (
-                  <ListRow
-                    key={expense.id}
-                    href={`/app/bill/${expense.id}`}
-                    title={expense.title}
-                    subtitle={expense.status === "deleted" ? "Conta excluída" : expense.myPaidCents > 0 ? "Você pagou" : undefined}
-                    className={expense.status === "deleted" ? "text-muted-foreground" : undefined}
-                    trailing={
-                      <span className="flex flex-col items-end gap-1">
-                        <Money cents={expense.totalCents} className="text-base" />
-                        {expense.myShareCents > 0 && expense.status !== "deleted" && (
-                          <span className="text-xs text-muted-foreground">sua parte <Money cents={expense.myShareCents} className="text-xs" /></span>
-                        )}
-                      </span>
-                    }
-                  />
-                ))}
-              </div>
+          months.map(([month, entries]) => (
+            <section key={month} aria-label={monthLabel(month)} className="space-y-2">
+              <h3 className="px-1 text-sm font-semibold text-muted-foreground">{monthLabel(month)}</h3>
+              <SectionCard>
+                {entries.map((expense) => {
+                  const deleted = expense.status === "deleted";
+                  return (
+                    <ListRow
+                      key={expense.id}
+                      href={`/app/bill/${expense.id}`}
+                      title={expense.title}
+                      subtitle={deleted ? "Conta excluída" : undefined}
+                      className={deleted ? "text-muted-foreground" : undefined}
+                      leading={<DateTile date={expense.occurredOn} />}
+                      amount={<Money cents={expense.totalCents} size="sm" />}
+                      note={deleted ? undefined : <MyPart shareCents={expense.myShareCents} paidCents={expense.myPaidCents} />}
+                    />
+                  );
+                })}
+              </SectionCard>
             </section>
           ))
         )}

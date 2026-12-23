@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { loadMoreExpenses } from "@/lib/sync/refresh";
 import { useAppStore } from "@/stores/app-store";
@@ -81,6 +81,27 @@ describe("GroupExpensesSection", () => {
       "href",
       `/app/bill/e1`,
     );
+  });
+
+  it("puts each month's bills under its name, newest first", () => {
+    seed(
+      [
+        expense("e1", "Réveillon", { occurredOn: "2024-12-31" }),
+        expense("e2", "Mercado", { occurredOn: "2025-01-04" }),
+        expense("e3", "Jantar", { occurredOn: "2025-01-19" }),
+      ],
+      true,
+    );
+
+    render(<GroupExpensesSection groupId={groupId} members={[]} />);
+
+    expect(screen.getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent)).toEqual([
+      "Janeiro de 2025",
+      "Dezembro de 2024",
+    ]);
+    const january = within(screen.getByRole("region", { name: "Janeiro de 2025" }));
+    expect(january.getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(["/app/bill/e3", "/app/bill/e2"]);
+    expect(january.getByLabelText("19 de janeiro de 2025")).toHaveTextContent("19jan");
   });
 
   it("keeps deleted bills reachable for reviewing their history", () => {
