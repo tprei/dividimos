@@ -1,0 +1,308 @@
+.piece {
+  position: absolute;
+  inset: 0;
+  display: block;
+}
+
+.piece img {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.ground,
+.rodas,
+.malas,
+.corpo,
+.olhos {
+  position: absolute;
+  display: block;
+}
+
+.ground {
+  background:
+    radial-gradient(
+      closest-side,
+      var(--ground-shadow),
+      transparent);
+}
+
+.puff1,
+.puff2,
+.puff3 {
+  position: absolute;
+  display: block;
+  box-sizing: border-box;
+  opacity: 0;
+}
+
+.puff1,
+.puff2,
+.puff3 {
+  border-radius: 50%;
+}
+
+.puff1 {
+  left: 88%;
+  top: 84%;
+  width: 1.1em;
+  height: 1.1em;
+  margin: calc(1.1em/-2) 0 0 calc(1.1em/-2);
+  background: var(--muted-foreground);
+  --at: 280ms;
+  --x: 1.1em;
+  --y: -1.1em;
+}
+
+.puff2 {
+  left: 88%;
+  top: 84%;
+  width: 0.9em;
+  height: 0.9em;
+  margin: calc(0.9em/-2) 0 0 calc(0.9em/-2);
+  background: var(--muted-foreground);
+  --at: 700ms;
+  --x: 1.3em;
+  --y: -0.8em;
+}
+
+.puff3 {
+  left: 88%;
+  top: 84%;
+  width: 1.2em;
+  height: 1.2em;
+  margin: calc(1.2em/-2) 0 0 calc(1.2em/-2);
+  background: var(--muted-foreground);
+  --at: 2060ms;
+  --x: 1.2em;
+  --y: -1.2em;
+}
+
+.rodas {
+  left: 14.24%;
+  top: 63.75%;
+  width: 71.53%;
+  transform-origin: 50% 74.29%;
+}
+
+.malas {
+  left: 29.86%;
+  top: 10.21%;
+  width: 45.21%;
+  transform-origin: 44.55% 81.61%;
+}
+
+.corpo {
+  left: 10.42%;
+  top: 20.07%;
+  width: 76.46%;
+  transform-origin: 51.77% 94.37%;
+}
+
+.olhos {
+  left: 11.63%;
+  top: 65.01%;
+  width: 32.52%;
+  transform-origin: 54.39% 47.1%;
+}
+
+.ground {
+  left: 7%;
+  width: 86%;
+  bottom: 5%;
+  height: 10%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-celebrate=off]) .piece {
+    animation: arrive 240ms ease-out;
+  }
+
+  :root:not([data-celebrate=off]) .malas {
+    animation: malas 2.8s ease-in-out 3;
+    animation-play-state: var(--play);
+  }
+
+  :root:not([data-celebrate=off]) .corpo {
+    animation: corpo 2.8s ease-in-out 3;
+    animation-play-state: var(--play);
+  }
+
+  :root:not([data-celebrate=off]) .olhos {
+    animation: olhos 2.8s ease-in-out 3;
+    animation-play-state: var(--play);
+  }
+
+  :root:not([data-celebrate=off]) .puff1,
+  :root:not([data-celebrate=off]) .puff2,
+  :root:not([data-celebrate=off]) .puff3 {
+    animation: puff 2.8s ease-out 3 both;
+    animation-delay: var(--at);
+    animation-play-state: var(--play);
+  }
+}
+
+@keyframes malas {
+  0% {
+    transform: none;
+  }
+
+  7% {
+    transform: translateY(.1em) rotate(.6deg);
+  }
+
+  13% {
+    transform: translateY(-.34em) rotate(-2deg);
+  }
+
+  20% {
+    transform: translateY(.06em) rotate(1deg);
+  }
+
+  27% {
+    transform: translateY(-.28em) rotate(1.8deg);
+  }
+
+  34% {
+    transform: translateY(.06em) rotate(-1deg);
+  }
+
+  42% {
+    transform: translateY(-.12em);
+  }
+
+  50% {
+    transform: none;
+  }
+
+  66% {
+    transform: none;
+  }
+
+  73% {
+    transform: translateY(.08em);
+  }
+
+  79% {
+    transform: translateY(-.4em) rotate(2.4deg);
+  }
+
+  87% {
+    transform: translateY(.06em) rotate(-1deg);
+  }
+
+  94% {
+    transform: translateY(-.05em);
+  }
+
+  to {
+    transform: none;
+  }
+}
+
+@keyframes corpo {
+  0% {
+    transform: none;
+  }
+
+  5% {
+    transform: scale(1.006, .985);
+  }
+
+  11% {
+    transform: translateY(-.16em) rotate(-.8deg);
+  }
+
+  17% {
+    transform: scaleY(.985);
+  }
+
+  24% {
+    transform: translateY(-.13em) rotate(.8deg);
+  }
+
+  31% {
+    transform: scaleY(.99);
+  }
+
+  39% {
+    transform: translateY(-.05em);
+  }
+
+  46% {
+    transform: none;
+  }
+
+  66% {
+    transform: none;
+  }
+
+  71% {
+    transform: scale(1.008, .98);
+  }
+
+  77% {
+    transform: translateY(-.2em) rotate(.9deg);
+  }
+
+  84% {
+    transform: scaleY(.986);
+  }
+
+  91% {
+    transform: translateY(-.03em);
+  }
+
+  to {
+    transform: none;
+  }
+}
+
+@keyframes olhos {
+  0% {
+    transform: none;
+  }
+
+  52% {
+    transform: none;
+  }
+
+  55% {
+    transform: scaleY(.24);
+  }
+
+  59% {
+    transform: none;
+  }
+
+  to {
+    transform: none;
+  }
+}
+
+@keyframes puff {
+  0% {
+    transform: translate(0) scale(.25);
+    opacity: 0;
+  }
+
+  5.786% {
+    opacity: .38;
+  }
+
+  32.143%, to {
+    transform: translate(var(--x), var(--y)) scale(1.5);
+    opacity: 0;
+  }
+}
+
+@keyframes arrive {
+  0% {
+    opacity: 0;
+  }
+
+  100% {
+    opacity: 1;
+  }
+}

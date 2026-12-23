@@ -1,0 +1,23 @@
+.miniature {
+  --ground-shadow: oklch(0.17 0.02 250 / 0.17);
+}
+
+:global(.dark) .miniature {
+  --ground-shadow: oklch(0.1 0.03 250 / 0.5);
+}
+
+.miniature {
+  --play: running;
+
+  position: relative;
+  display: block;
+  width: var(--size, 10rem);
+  aspect-ratio: 1;
+  margin-inline: auto;
+  font-size: calc(var(--size, 10rem) / 10);
+  pointer-events: none;
+}
+
+.miniature[data-paused] {
+  --play: paused;
+}

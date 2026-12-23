@@ -423,7 +423,7 @@ describe("ProfilePage celebration toggle", () => {
     const user = userEvent.setup();
     render(<ProfilePage />);
 
-    const toggle = screen.getByRole("switch", { name: "Animações de comemoração" });
+    const toggle = screen.getByRole("switch", { name: "Animações" });
     expect(toggle).toBeChecked();
     await user.click(toggle);
 
@@ -442,7 +442,7 @@ describe("ProfilePage celebration toggle", () => {
     localStorage.setItem("celebrations", "off");
     render(<ProfilePage />);
 
-    expect(screen.getByRole("switch", { name: "Animações de comemoração" })).not.toBeChecked();
+    expect(screen.getByRole("switch", { name: "Animações" })).not.toBeChecked();
   });
 });
 

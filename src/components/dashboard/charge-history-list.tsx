@@ -1,7 +1,7 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { ArrowLeft, CheckCircle2, Clock, LockKeyhole, Zap } from "lucide-react";
+import { ArrowLeft, CheckCircle2, Clock, LockKeyhole } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { Money } from "@/components/shared/money";
@@ -135,7 +135,7 @@ export function ChargeHistoryList({ embedded = false }: ChargeHistoryListProps =
           onRetry={load}
         />
       ) : charges.length === 0 ? (
-        <EmptyState icon={Zap} title="Nenhuma cobrança ainda" description="Seus recebimentos por Pix ficam aqui." actionLabel="Ir para início" onAction={() => { window.location.href = "/app"; }} />
+        <EmptyState miniature="caramelo" title="Nenhuma cobrança ainda" description="Seus recebimentos por Pix ficam aqui." actionLabel="Ir para início" onAction={() => { window.location.href = "/app"; }} />
       ) : (
         <>
           <p className="mt-4 text-sm text-muted-foreground">

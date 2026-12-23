@@ -3,19 +3,24 @@
 import { motion } from "framer-motion";
 import { Plus } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import { Miniature, type MiniatureKind } from "@/components/shared/miniature";
 import { Button } from "@/components/ui/button";
 import { springs } from "@/lib/animations";
 
-interface EmptyStateProps {
-  icon: LucideIcon;
+type EmptyStateArt =
+  | { icon: LucideIcon; miniature?: undefined }
+  | { icon?: undefined; miniature: MiniatureKind };
+
+type EmptyStateProps = EmptyStateArt & {
   title: string;
   description: string;
   actionLabel?: string;
   onAction?: () => void;
-}
+};
 
 export function EmptyState({
   icon: Icon,
+  miniature,
   title,
   description,
   actionLabel,
@@ -28,9 +33,13 @@ export function EmptyState({
       transition={springs.snappy}
       className="flex flex-col items-center px-4 py-8 text-center"
     >
-      <div className="rounded-xl bg-muted/50 p-3">
-        <Icon aria-hidden="true" className="size-6 text-muted-foreground" />
-      </div>
+      {miniature ? (
+        <Miniature kind={miniature} className="[--size:9rem] compact:[--size:6rem]" />
+      ) : (
+        <div className="rounded-xl bg-muted/50 p-3">
+          <Icon aria-hidden="true" className="size-6 text-muted-foreground" />
+        </div>
+      )}
       <h3 className="mt-3 text-base font-semibold">{title}</h3>
       <p className="mt-1 max-w-[260px] text-sm text-muted-foreground">
         {description}
