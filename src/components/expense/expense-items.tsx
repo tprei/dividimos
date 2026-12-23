@@ -87,24 +87,27 @@ export function ExpenseItems({
                 amountCents: consumer.amountCents,
               };
             });
+            const severalUnits = item.quantityMilliunits !== 1000;
             return (
               <li key={`${item.description}-${itemIndex}`} className="px-3 py-2.5">
-                <div className="flex min-h-6 items-center justify-between gap-3">
+                <div className="flex items-center justify-between gap-3">
                   <p title={item.description} className="flex min-w-0 items-center gap-2 text-base leading-5 font-semibold">
                     {showItemIcons && <ItemIcon icon={item.icon} />}
                     <span className="truncate">{item.description}</span>
                   </p>
-                  <span className="flex shrink-0 items-center gap-2">
-                    {consumers.length > 0 && (
-                      <AvatarStack people={consumers} size="xs" surface="card" label={buildBreakdownLabel(consumers)} />
-                    )}
-                    <Money cents={item.totalPriceCents} size="sm" className="font-semibold" />
-                  </span>
+                  <Money cents={item.totalPriceCents} size="sm" className="shrink-0 font-semibold" />
                 </div>
-                {item.quantityMilliunits !== 1000 && (
-                  <p className="text-xs leading-4 text-muted-foreground tabular-nums">
-                    {`${formatExpenseQuantity(item.quantityMilliunits as ExpenseQuantity)}× ${formatBRL(item.unitPriceCents)}`}
-                  </p>
+                {(consumers.length > 0 || severalUnits) && (
+                  <div className="mt-1 flex items-center justify-between gap-3">
+                    {consumers.length > 0 && (
+                      <AvatarStack people={consumers} max={6} size="xs" label={buildBreakdownLabel(consumers)} />
+                    )}
+                    {severalUnits && (
+                      <p className="ml-auto text-xs leading-4 text-muted-foreground tabular-nums">
+                        {`${formatExpenseQuantity(item.quantityMilliunits as ExpenseQuantity)}× ${formatBRL(item.unitPriceCents)}`}
+                      </p>
+                    )}
+                  </div>
                 )}
                 {attribution.unassignedCents !== 0 && (
                   <p className="mt-1 text-xs font-semibold text-destructive-text">

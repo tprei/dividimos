@@ -11,15 +11,14 @@ async function seedNotifiedGroup(seed: SeedHelper, label: string) {
     totalCents: 6000,
     expenseType: "single_amount",
   });
-  return { owner, group, title: `Conta ${label}` };
+  return { owner, title: `Conta ${label}` };
 }
 
-async function openBell(page: Page, groupId: string) {
-  await page.goto(`/app/groups/${groupId}`);
+async function openBell(page: Page) {
+  await page.goto("/app/groups");
   await page.getByRole("button", { name: /^Notificações/ }).click();
 }
 
-// The group page renders the same expense, so rows are read from the sheet only.
 function notificationsSheet(page: Page) {
   return page.getByRole("dialog", { name: "Notificações", exact: true });
 }
@@ -33,10 +32,10 @@ test.describe("Notification rows can be discarded", () => {
       seed,
       loginAs,
     }) => {
-      const { owner, group, title } = await seedNotifiedGroup(seed, "Sino");
+      const { owner, title } = await seedNotifiedGroup(seed, "Sino");
       await loginAs(owner);
       await page.emulateMedia({ reducedMotion: "reduce" });
-      await openBell(page, group.id);
+      await openBell(page);
 
       const row = page.getByRole("listitem").filter({ hasText: title }).first();
       await expect(row).toBeVisible();
@@ -50,9 +49,9 @@ test.describe("Notification rows can be discarded", () => {
     });
 
     test("discarding all empties the preview and stays empty after reopening", async ({ page, seed, loginAs }) => {
-      const { owner, group, title } = await seedNotifiedGroup(seed, "Todas");
+      const { owner, title } = await seedNotifiedGroup(seed, "Todas");
       await loginAs(owner);
-      await openBell(page, group.id);
+      await openBell(page);
       await expect(page.getByText(title)).toBeVisible();
       await page.getByRole("button", { name: "Descartar todas" }).click();
       await expect(page.getByText(title)).toHaveCount(0);
@@ -62,15 +61,15 @@ test.describe("Notification rows can be discarded", () => {
     });
 
     test("opening a notification navigates to its bill and marks it read", async ({ page, seed, loginAs }) => {
-      const { owner, group, title } = await seedNotifiedGroup(seed, "Abrir");
+      const { owner, title } = await seedNotifiedGroup(seed, "Abrir");
       await loginAs(owner);
-      await openBell(page, group.id);
+      await openBell(page);
       const sheet = notificationsSheet(page);
       await expect(sheet).toBeVisible();
       const row = sheet.getByRole("listitem").filter({ hasText: title }).first();
       await row.getByRole("link").click();
       await expect(page).toHaveURL(/\/app\/bill\/[a-f0-9-]+$/);
-      await openBell(page, group.id);
+      await openBell(page);
       const reopened = notificationsSheet(page).getByRole("listitem").filter({ hasText: title }).first();
       await expect(reopened).toBeVisible();
       await expect(reopened.locator("[data-testid^='unread-dot-']")).toHaveCount(0);
@@ -106,9 +105,9 @@ test.describe("Notification rows can be discarded", () => {
     }
 
     test("a full swipe discards the row", async ({ page, context, seed, loginAs }) => {
-      const { owner, group, title } = await seedNotifiedGroup(seed, "Arrasto");
+      const { owner, title } = await seedNotifiedGroup(seed, "Arrasto");
       await loginAs(owner);
-      await openBell(page, group.id);
+      await openBell(page);
 
       const row = page.getByRole("listitem").filter({ hasText: title }).first();
       const width = (await row.boundingBox())!.width;
@@ -123,9 +122,9 @@ test.describe("Notification rows can be discarded", () => {
       seed,
       loginAs,
     }) => {
-      const { owner, group, title } = await seedNotifiedGroup(seed, "Revelar");
+      const { owner, title } = await seedNotifiedGroup(seed, "Revelar");
       await loginAs(owner);
-      await openBell(page, group.id);
+      await openBell(page);
 
       const { row, cdp } = await swipeLeft(page, context, title, 80);
       const discard = row.getByRole("button", { name: "Descartar" });
