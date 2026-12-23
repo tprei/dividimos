@@ -7,6 +7,7 @@ import { isIntegrationTestReady } from "@/test/integration-setup";
 import { createE2eeActor, createTestUsers, expectRpcError } from "@/test/integration-helpers";
 import { decodeAssignmentRoomLedgerCompletion } from "@/lib/ledger/decode-assignment-room";
 import { decodeSealedRoomView } from "@/lib/ledger/decode-sealed-room";
+import type { CreateAssignmentRoomInput } from "@/lib/sync/assignment-rooms";
 import { expectActorsAgree } from "@/test/e2ee-actor-assertions";
 import { anonymousVisitor, openActorRoom } from "@/test/e2ee-actor-room";
 import { actorRpcValue } from "@/test/e2ee-actor-rpc";
@@ -17,12 +18,13 @@ const HEADER = {
   serviceFeeBasisPoints: 0,
   fixedFeeCents: 0,
 };
-const ITEMS = [
+const ITEMS: CreateAssignmentRoomInput["items"] = [
   {
     description: "Pizza",
     quantityMilliunits: 1_000,
     unitPriceCents: 4_000,
     totalPriceCents: 4_000,
+    splitMode: "per_unit",
   },
 ];
 

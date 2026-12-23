@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useId, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { AlertCircle, Info, KeyRound, Loader2, Smartphone, Users, type LucideIcon } from "lucide-react";
 import { Logo } from "@/components/shared/logo";
@@ -35,8 +35,11 @@ export interface UnlockAccountsScreenProps {
 type UnlockOption = "passkey" | "device" | "groups";
 type Phase = "options" | "waiting" | "loading";
 
-const FRIENDS_PATH_COPY = "Cada grupo volta quando alguém dele liberar o acesso pra você.";
-const LOST_COPY = "Grupos em que só você entrou não voltam, e a chave Pix precisa ser salva de novo.";
+const CLOSED_GROUPS_COPY = {
+  choice: "Sem o backup, seus grupos atuais ficam fechados pra você até alguém de cada um abrir o Dividimos.",
+  only: "Seus grupos atuais ficam fechados pra você até alguém de cada um abrir o Dividimos.",
+};
+const LOST_COPY = "Grupos em que só você entrou não voltam, e você precisa cadastrar seu Pix de novo.";
 
 function phaseOf(state: UnlockScreenState): Phase {
   if (state.kind === "waiting_approval") return "waiting";
@@ -180,6 +183,7 @@ function OptionsPhase({
   onApproveFromOtherDevice: () => void;
   onStartWithoutBackup: () => void;
 }) {
+  const costId = useId();
   const pending = state.kind === "passkey_pending";
   const passkeyFailedHard = state.kind === "passkey_failed" && state.reason !== "cancelled";
   const retry = state.kind === "error" && state.retry;
@@ -207,9 +211,7 @@ function OptionsPhase({
           </div>
           <div className="min-w-0 space-y-1">
             <p className="text-base font-semibold">Sem backup nem outro aparelho</p>
-            <p className="text-sm leading-relaxed text-muted-foreground">
-              {FRIENDS_PATH_COPY} {LOST_COPY}
-            </p>
+            <WithoutBackupCost id={costId} closedGroups={CLOSED_GROUPS_COPY.only} />
           </div>
         </div>
       )}
@@ -221,33 +223,45 @@ function OptionsPhase({
           const primary = index === 0;
           const busy = pending && option === "passkey";
           const { label, icon: Icon } = OPTION_COPY[option];
+          const costsGroups = option === "groups" && !retry;
           return (
-            <Button
-              key={option}
-              type="button"
-              size="lg"
-              variant={primary ? "default" : option === "groups" ? "ghost" : "outline"}
-              className={cn("w-full gap-2", !primary && option === "groups" && "text-muted-foreground hover:text-foreground")}
-              disabled={pending}
-              aria-busy={busy}
-              onClick={() => {
-                haptics.tap();
-                handlers[option]();
-              }}
-            >
-              {busy ? <Loader2 aria-hidden="true" className="motion-safe:animate-spin" /> : Icon && <Icon aria-hidden="true" />}
-              {busy ? "Esperando a chave de acesso…" : retry ? "Tentar novamente" : label}
-            </Button>
+            <Fragment key={option}>
+              {costsGroups && !groupsOnly && (
+                <div className={cn(!primary && "mt-3 border-t pt-5")}>
+                  <WithoutBackupCost id={costId} closedGroups={CLOSED_GROUPS_COPY.choice} />
+                </div>
+              )}
+              <Button
+                type="button"
+                size="lg"
+                variant={primary ? "default" : option === "groups" ? "ghost" : "outline"}
+                className={cn("w-full gap-2", !primary && option === "groups" && "text-muted-foreground hover:text-foreground")}
+                disabled={pending}
+                aria-busy={busy}
+                aria-describedby={costsGroups ? costId : undefined}
+                onClick={() => {
+                  haptics.tap();
+                  handlers[option]();
+                }}
+              >
+                {busy ? <Loader2 aria-hidden="true" className="motion-safe:animate-spin" /> : Icon && <Icon aria-hidden="true" />}
+                {busy ? "Esperando a chave de acesso…" : retry ? "Tentar novamente" : label}
+              </Button>
+            </Fragment>
           );
         })}
-        {!groupsOnly && !retry && (
-          <p className="px-2 text-center text-xs leading-relaxed text-muted-foreground">
-            {FRIENDS_PATH_COPY} {LOST_COPY}
-          </p>
-        )}
-        {pending && <p role="status" className="sr-only">Esperando a chave de acesso…</p>}
       </div>
+      {pending && <p role="status" className="sr-only">Esperando a chave de acesso…</p>}
     </>
+  );
+}
+
+function WithoutBackupCost({ id, closedGroups }: { id: string; closedGroups: string }) {
+  return (
+    <div id={id} className="space-y-2 text-sm leading-relaxed text-pretty">
+      <p>{closedGroups}</p>
+      <p className="text-muted-foreground">{LOST_COPY}</p>
+    </div>
   );
 }
 

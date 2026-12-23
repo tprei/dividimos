@@ -42,6 +42,26 @@ describe("UnlockAccountsScreen", () => {
     expect(props.onStartWithoutBackup).toHaveBeenCalledOnce();
   });
 
+  it("says what continuing without the backup costs before that button", () => {
+    renderScreen();
+    const cost = screen.getByText(
+      "Sem o backup, seus grupos atuais ficam fechados pra você até alguém de cada um abrir o Dividimos.",
+    );
+    const button = screen.getByRole("button", { name: "Continuar sem backup" });
+    expect(cost.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(button).toHaveAccessibleDescription(
+      "Sem o backup, seus grupos atuais ficam fechados pra você até alguém de cada um abrir o Dividimos. Grupos em que só você entrou não voltam, e você precisa cadastrar seu Pix de novo.",
+    );
+  });
+
+  it("offers a plain retry after an error, without the cost of a choice nobody is making", () => {
+    const { props } = renderScreen({ state: { kind: "error", message: "Sem conexão.", retry: true } });
+    expect(buttonNames()).toEqual(["Tentar novamente"]);
+    expect(screen.queryByText(/ficam fechados pra você/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
+    expect(props.onStartWithoutBackup).toHaveBeenCalledOnce();
+  });
+
   it("hides the passkey where this platform can't use it", () => {
     renderScreen({ passkeySupported: false });
     expect(buttonNames()).toEqual(["Aprovar em outro aparelho", "Continuar sem backup"]);
@@ -51,11 +71,9 @@ describe("UnlockAccountsScreen", () => {
     const { props } = renderScreen({ hasPasskeyBackup: false, hasOtherDevice: false });
     expect(buttonNames()).toEqual(["Continuar sem backup"]);
     expect(screen.getByText("Sem backup nem outro aparelho")).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        "Cada grupo volta quando alguém dele liberar o acesso pra você. Grupos em que só você entrou não voltam, e a chave Pix precisa ser salva de novo.",
-      ),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Continuar sem backup" })).toHaveAccessibleDescription(
+      "Seus grupos atuais ficam fechados pra você até alguém de cada um abrir o Dividimos. Grupos em que só você entrou não voltam, e você precisa cadastrar seu Pix de novo.",
+    );
     fireEvent.click(screen.getByRole("button", { name: "Continuar sem backup" }));
     expect(props.onStartWithoutBackup).toHaveBeenCalledOnce();
   });

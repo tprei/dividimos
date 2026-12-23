@@ -52,10 +52,11 @@ const GroupKeyringStateSchema = z.pipe(
     myWraps: z.array(MyGroupWrapSchema),
     epochs: z.array(EpochProofSchema),
   }),
-  z.transform(({ currentEpoch, rotationRequiredAt, members, epochs }) => ({
+  z.transform(({ currentEpoch, rotationRequiredAt, members, pending, epochs }) => ({
     currentEpoch,
     rotationRequiredAt,
     members,
+    pending,
     epochs,
   })),
 );

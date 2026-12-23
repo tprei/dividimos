@@ -91,7 +91,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted assignment_room_opened event
     const room = await openActorRoom(host, {
       hostName: ana.name, groupTarget: { kind: "existing", groupId },
       header: { title: "Conta do grupo", occurredOn: "2026-11-27", serviceFeeBasisPoints: 0, fixedFeeCents: 0 },
-      items: [{ description: "Pizza", quantityMilliunits: 1_000, unitPriceCents: 4_500, totalPriceCents: 4_500 }],
+      items: [{ description: "Pizza", quantityMilliunits: 1_000, unitPriceCents: 4_500, totalPriceCents: 4_500, splitMode: "per_unit" }],
     });
     const { eventId } = actorRpcValue(
       await host.client.rpc("announce_assignment_room", { p_room_id: room.roomId }), decodeAnnounceAssignmentRoomResult,

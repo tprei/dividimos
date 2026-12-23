@@ -13,7 +13,7 @@ function memberToken(): string {
 }
 
 const header = { title: "Almoço", occurredOn: "2026-09-26", serviceFeeBasisPoints: 0, fixedFeeCents: 0 };
-const items = [{ description: "Prato", quantityMilliunits: 1_000, unitPriceCents: 4_000, totalPriceCents: 4_000 }];
+const items: CreateAssignmentRoomInput["items"] = [{ description: "Prato", quantityMilliunits: 1_000, unitPriceCents: 4_000, totalPriceCents: 4_000, splitMode: "per_unit" }];
 
 async function openSealedRoom() {
   const [host] = await createTestUsers(1);

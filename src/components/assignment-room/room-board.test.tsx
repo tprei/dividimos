@@ -1,5 +1,5 @@
 import { render, screen, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
+import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { AssignmentRoomView } from "@/types/assignment-room";
 import { RoomBoard } from "./room-board";
@@ -84,41 +84,57 @@ const boardProps = {
   inviteError: null,
   rotatingInvite: false,
   onClaim: async () => true,
+  onShareMember: noop,
+  onSwitchSplitMode: async () => true,
   onRotateInvite: noop,
   onRemoveParticipant: noop,
   onClose: noop,
   onCancel: noop,
   onCreateBill: noop,
+  onReviewLeftovers: noop,
+  onDoneChange: noop,
 };
 
-function rowIn(scope: HTMLElement, itemId: string): HTMLElement {
-  const row = scope.querySelector<HTMLElement>(`li[data-item-id="${itemId}"]`);
-  if (!row) throw new Error(`row ${itemId} not found`);
-  return row;
+type Participant = AssignmentRoomView["room"]["participants"][number];
+
+function person(id: string, ordinal: number, displayName: string, done: boolean): Participant {
+  return { id, ordinal, displayName, avatarUrl: null, isGuest: true, removed: false, erased: false, done };
+}
+
+function withParticipants(view: AssignmentRoomView, participants: Participant[]): AssignmentRoomView {
+  return { ...view, room: { ...view.room, participants } };
+}
+
+async function openAdjustment(user: UserEvent, itemName: string) {
+  await user.click(screen.getByRole("button", { name: `Mais opções de ${itemName}` }));
+  await user.click(screen.getByRole("button", { name: "Ajustar valores" }));
 }
 
 describe("RoomBoard", () => {
-  it("undoes a saved claim with the current revision and leaves closed rooms read-only", async () => {
+  it("sets a stepper claim with the current revision and leaves closed rooms read-only", async () => {
     const user = userEvent.setup();
     const onClaim = vi.fn(async () => true);
     const view = participantView([{ itemId: "beer", participantId: "person-a", ticks: 60_000 }]);
     const { rerender } = render(<RoomBoard view={view} {...boardProps} onClaim={onClaim} />);
-    await user.click(screen.getByRole("button", { name: "Desfazer Cerveja" }));
-    expect(onClaim).toHaveBeenCalledWith("beer", "person-a", 0, 2);
+    const stepper = screen.getByRole("group", { name: "Quantidade de Cerveja" });
+    await user.click(within(stepper).getByRole("button", { name: "Zerar quantidade" }));
+    expect(onClaim).toHaveBeenCalledExactlyOnceWith("beer", "person-a", 0, 2);
     rerender(<RoomBoard view={{ ...view, room: { ...view.room, status: "closed" } }} {...boardProps} onClaim={onClaim} />);
-    expect(screen.getByRole("button", { name: "Desfazer Cerveja" })).toBeDisabled();
-    expect(within(screen.getByRole("region", { name: "Minha parte" })).getByRole("button", { name: "Escolher quantidade de Cerveja" })).toBeDisabled();
+    expect(within(stepper).getByRole("button", { name: "Zerar quantidade" })).toBeDisabled();
+    expect(within(stepper).getByRole("button", { name: /pegar uma parte/ })).toBeDisabled();
   });
 
-  it("hides guest money when the projection rejects overlapping claims", () => {
+  it("hides computed amounts and disables claims when the projection rejects overlapping claims", () => {
     render(<RoomBoard view={participantView([
       { itemId: "beer", participantId: "person-a", ticks: 120_000 },
       { itemId: "beer", participantId: "person-b", ticks: 120_000 },
     ])} {...boardProps} />);
-    expect(screen.queryByText(/R\$/)).not.toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("Não foi possível calcular a divisão.");
+    expect(screen.queryByRole("button", { name: /ver cálculo/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Aumentar uma unidade" })).toBeDisabled();
   });
 
-  it("gives the fixed-fee cent to the routed user before the guest", () => {
+  it("gives the fixed-fee cent to the routed user before the guest", async () => {
     const base = participantView(
       [
         { itemId: "beer", participantId: "person-a", ticks: 60_000 },
@@ -142,145 +158,119 @@ describe("RoomBoard", () => {
         ],
       },
     };
+    const user = userEvent.setup();
     render(<RoomBoard view={view} {...boardProps} />);
-    expect(screen.getByText("Sua parte").parentElement).toHaveTextContent(/R\$\s*10,01/);
+    const amount = within(screen.getByRole("contentinfo")).getByRole("button", { name: "R$ 10,01 ver cálculo" });
+    await user.click(amount);
+    expect(screen.getByRole("dialog", { name: "Cálculo de R$ 10,01" })).toHaveTextContent("Taxas fixas");
+    expect(screen.queryByText("Minha parte")).not.toBeInTheDocument();
   });
 
-  it("keeps a partially owned line in both personal and available sections", () => {
-    render(
-      <RoomBoard
-        view={participantView([{ itemId: "beer", participantId: "person-a", ticks: 60_000 }])}
-        {...boardProps}
-      />,
-    );
+  it.each(["host", "participant"] as const)("puts shared before per-unit for the %s and omits empty sections", (role) => {
+    const view = role === "host" ? hostView([]) : participantView([]);
+    const [beer, fries] = view.room.items;
+    const mixed = { ...view, room: { ...view.room, items: [beer, { ...fries, splitMode: "shared" as const }] } };
+    const { rerender } = render(<RoomBoard view={mixed} {...boardProps} />);
 
-    const available = screen.getByRole("region", { name: "Ainda sem dono" });
-    const mine = screen.getByRole("region", { name: "Minha parte" });
-    expect(rowIn(available, "beer")).toHaveTextContent("Falta metade");
-    expect(rowIn(mine, "beer")).toHaveTextContent("metade");
+    const headings = within(screen.getByRole("main")).getAllByRole("heading", { name: /Compartilhado|Por unidade/ });
+    expect(headings.map((heading) => heading.textContent)).toEqual(["Compartilhado", "Por unidade"]);
+    expect(within(screen.getByRole("region", { name: "Compartilhado" })).getByText("Batata")).toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: "Por unidade" })).getByText("Cerveja")).toBeInTheDocument();
+
+    rerender(<RoomBoard view={view} {...boardProps} />);
+    expect(screen.queryByRole("region", { name: "Compartilhado" })).not.toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Por unidade" })).toBeInTheDocument();
+
+    rerender(<RoomBoard view={{ ...mixed, room: { ...mixed.room, items: mixed.room.items.slice(1) } }} {...boardProps} />);
+    expect(screen.getByRole("region", { name: "Compartilhado" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Por unidade" })).not.toBeInTheDocument();
   });
 
-  it("shows the remaining half to another participant and the personal empty copy", () => {
-    const first = render(
-      <RoomBoard
-        view={participantView([{ itemId: "beer", participantId: "person-a", ticks: 60_000 }])}
-        {...boardProps}
-      />,
-    );
-    expect(rowIn(first.getByRole("region", { name: "Ainda sem dono" }), "beer")).toHaveTextContent(
-      "Falta metade",
-    );
-    first.unmount();
-
-    render(
-      <RoomBoard
-        view={participantView(
-          [{ itemId: "beer", participantId: "person-a", ticks: 60_000 }],
-          "open",
-          "person-b",
-        )}
-        {...boardProps}
-      />,
-    );
-    expect(rowIn(screen.getByRole("region", { name: "Ainda sem dono" }), "beer")).toHaveTextContent(
-      "Falta metade",
-    );
-    expect(screen.getByRole("region", { name: "Minha parte" }).querySelector("li[data-item-id]")).toBeNull();
+  it("keeps an exhausted line in the host overview and sends leftovers to review before closing", () => {
+    render(<RoomBoard view={hostView([{ itemId: "beer", participantId: "person-a", ticks: 120_000 }])} {...boardProps} />);
+    const items = within(screen.getByRole("region", { name: "Por unidade" }));
+    expect(items.getByRole("button", { name: "Cerveja" })).toBeInTheDocument();
+    expect(items.getByRole("button", { name: "Batata" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Revisar 1 pendência" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: /Encerrar sala/ })).not.toBeInTheDocument();
   });
 
-  it("keeps an exhausted line in the host overview and gates close on completeness", () => {
-    render(
-      <RoomBoard
-        view={hostView([{ itemId: "beer", participantId: "person-a", ticks: 120_000 }])}
-        {...boardProps}
-      />,
-    );
-
-    const items = screen.getByRole("region", { name: "Itens" });
-    expect(rowIn(items, "beer")).toBeInTheDocument();
-    expect(rowIn(items, "fries")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /^Encerrar sala/ })).toBeDisabled();
-  });
-
-  it("opens one shared editor without changing ownership and saves through the Promise", async () => {
+  it("puts the bill total in the host footer and switches its action on leftovers", async () => {
     const user = userEvent.setup();
-    const onClaim = vi.fn<(itemId: string, participantId: string, ticks: number) => Promise<boolean>>(
-      async () => true,
-    );
-    const { rerender } = render(
-      <RoomBoard
-        view={participantView([{ itemId: "beer", participantId: "person-a", ticks: 60_000 }])}
-        {...boardProps}
-        onClaim={onClaim}
-      />,
-    );
+    const onReviewLeftovers = vi.fn();
+    const onClose = vi.fn();
+    const { rerender } = render(<RoomBoard view={hostView([])} {...boardProps} onReviewLeftovers={onReviewLeftovers} onClose={onClose} />);
+    const footer = within(screen.getByRole("contentinfo"));
+    expect(footer.getByText("Total")).toBeInTheDocument();
+    expect(footer.getByText(/R\$\s*66,01/)).toBeInTheDocument();
+    await user.click(footer.getByRole("button", { name: "Revisar 2 pendências" }));
+    expect(onReviewLeftovers).toHaveBeenCalledOnce();
 
-    const available = screen.getByRole("region", { name: "Ainda sem dono" });
-    const mine = screen.getByRole("region", { name: "Minha parte" });
-    await user.click(screen.getByRole("button", { name: "Escolher quantidade de Batata" }));
-    const dialog = screen.getByRole("dialog", { name: "Batata" });
-    expect(screen.getAllByRole("dialog")).toHaveLength(1);
-
-    expect(rowIn(available, "beer")).toHaveTextContent("Falta metade");
-    expect(rowIn(mine, "beer")).toHaveTextContent("metade");
-
-    await user.click(within(dialog).getByRole("button", { name: "1" }));
-    await user.click(within(dialog).getByRole("button", { name: /^Peguei / }));
-    expect(onClaim).toHaveBeenCalledWith("fries", "person-a", 120_000, 1);
-
-    rerender(
-      <RoomBoard
-        view={participantView([{ itemId: "beer", participantId: "person-a", ticks: 120_000 }])}
-        {...boardProps}
-        onClaim={onClaim}
-      />,
-    );
-    expect(
-      rowIn(screen.getByRole("region", { name: "Minha parte" }), "beer"),
-    ).toHaveTextContent("inteira");
+    rerender(<RoomBoard view={hostView([
+      { itemId: "beer", participantId: "person-a", ticks: 120_000 },
+      { itemId: "fries", participantId: "person-b", ticks: 360_000 },
+    ])} {...boardProps} onReviewLeftovers={onReviewLeftovers} onClose={onClose} />);
+    expect(screen.queryByRole("button", { name: /Revisar/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Encerrar sala" }));
+    expect(onClose).toHaveBeenCalledOnce();
   });
 
-  it("shows a rejected claim's reason and ignores another line's error", async () => {
+  it("reflects the guest's done state in a pressed toggle and offers none to the host", async () => {
     const user = userEvent.setup();
-    const view = participantView([
-      { itemId: "beer", participantId: "person-a", ticks: 60_000 },
+    const onDoneChange = vi.fn();
+    const view = participantView([]);
+    const { rerender } = render(<RoomBoard view={view} {...boardProps} onDoneChange={onDoneChange} />);
+    const toggle = screen.getByRole("button", { name: "Já escolhi tudo" });
+    expect(toggle).toHaveAttribute("aria-pressed", "false");
+    await user.click(toggle);
+    expect(onDoneChange).toHaveBeenLastCalledWith(true);
+
+    const done = withParticipants(view, view.room.participants.map((participant) => participant.id === "person-a" ? { ...participant, done: true } : participant));
+    rerender(<RoomBoard view={done} {...boardProps} onDoneChange={onDoneChange} />);
+    expect(toggle).toHaveAttribute("aria-pressed", "true");
+    await user.click(toggle);
+    expect(onDoneChange).toHaveBeenLastCalledWith(false);
+
+    rerender(<RoomBoard view={done} {...boardProps} onDoneChange={onDoneChange} donePending />);
+    expect(screen.getByRole("button", { name: "Já escolhi tudo" })).toBeDisabled();
+
+    rerender(<RoomBoard view={participantView([], "closed")} {...boardProps} onDoneChange={onDoneChange} />);
+    expect(screen.queryByRole("button", { name: "Já escolhi tudo" })).not.toBeInTheDocument();
+
+    rerender(<RoomBoard view={hostView([])} {...boardProps} onDoneChange={onDoneChange} />);
+    expect(screen.queryByRole("button", { name: "Já escolhi tudo" })).not.toBeInTheDocument();
+  });
+
+  it("shows the host who finished choosing, one avatar per guest, and hides the strip without guests", () => {
+    const host = person("person-a", 0, "Bia", false);
+    const view = withParticipants(hostView([]), [
+      host,
+      person("person-b", 1, "Caio", true),
+      person("person-c", 2, "Duda", false),
+      person("person-d", 3, "Edu", false),
     ]);
-    const { rerender } = render(
-      <RoomBoard
-        view={view}
-        {...boardProps}
-        claimError={{
-          itemId: "fries",
-          participantId: "person-a",
-          message: "Erro em outra linha.",
-        }}
-      />,
-    );
+    const { rerender } = render(<RoomBoard view={view} {...boardProps} />);
+    const strip = screen.getByRole("img", { name: "Já escolheram: Caio" });
+    for (const initials of ["CA", "DU", "ED"]) expect(within(strip).getByText(initials)).toBeInTheDocument();
+    expect(within(strip).queryByText("BI")).not.toBeInTheDocument();
+    expect(screen.getByText("Faltam Duda e Edu")).toBeInTheDocument();
 
-    const available = screen.getByRole("region", { name: "Ainda sem dono" });
-    await user.click(
-      within(rowIn(available, "beer")).getByRole("button", {
-        name: "Escolher quantidade de Cerveja",
-      }),
-    );
-    const dialog = screen.getByRole("dialog", { name: "Cerveja" });
-    expect(within(dialog).queryByRole("alert")).not.toBeInTheDocument();
+    rerender(<RoomBoard view={withParticipants(view, view.room.participants.map((participant) => ({ ...participant, done: participant.id !== "person-a" })))} {...boardProps} />);
+    expect(screen.getByText("Todos já escolheram")).toBeInTheDocument();
 
-    rerender(
-      <RoomBoard
-        view={view}
-        {...boardProps}
-        onClaim={async () => false}
-        claimError={{
-          itemId: "beer",
-          participantId: "person-a",
-          message: "Outra pessoa ficou com a última unidade.",
-        }}
-      />,
-    );
-    expect(
-      within(screen.getByRole("dialog", { name: "Cerveja" })).getByRole("alert"),
-    ).toHaveTextContent("Outra pessoa ficou com a última unidade.");
+    rerender(<RoomBoard view={withParticipants(view, [host])} {...boardProps} />);
+    expect(screen.queryByRole("img", { name: /Já escolheram/ })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Falta|Todos já escolheram/)).not.toBeInTheDocument();
+  });
+
+  it("shows a matched claim failure in its row while the other claim remains usable", async () => {
+    const user = userEvent.setup();
+    const onClaim = vi.fn(async () => true);
+    render(<RoomBoard view={participantView([])} {...boardProps} onClaim={onClaim} claimError={{ itemId: "beer", participantId: "person-a", message: "Não deu pra registrar sua escolha." }} />);
+    const items = within(screen.getByRole("region", { name: "Por unidade" }));
+    expect(items.getByRole("alert")).toHaveTextContent("Não deu pra registrar sua escolha.");
+    await user.click(items.getByRole("button", { name: "Aumentar uma unidade" }));
+    expect(onClaim).toHaveBeenCalledExactlyOnceWith("fries", "person-a", 120_000, 1);
   });
 
   it("renders the host invitation action only on an open host room", () => {
@@ -300,7 +290,7 @@ describe("RoomBoard", () => {
 
   it("counts the roster and lists every host item in ordinal order", () => {
     const first = render(<RoomBoard view={participantView([])} {...boardProps} />);
-    expect(first.getByText("2 pessoas na sala")).toBeInTheDocument();
+    expect(first.getByText("Bar da esquina, 2 pessoas na sala")).toBeInTheDocument();
     expect(first.getByRole("listitem", { name: "Bia" })).toBeInTheDocument();
     expect(first.getByRole("listitem", { name: "Caio" })).toBeInTheDocument();
     first.unmount();
@@ -311,11 +301,8 @@ describe("RoomBoard", () => {
         {...boardProps}
       />,
     );
-    const items = screen.getByRole("region", { name: "Itens" });
-    const itemIds = [...items.querySelectorAll("li[data-item-id]")].map((row) =>
-      row.getAttribute("data-item-id"),
-    );
-    expect(itemIds).toEqual(["beer", "fries"]);
+    const items = within(screen.getByRole("region", { name: "Por unidade" }));
+    expect(items.getAllByRole("button", { name: /^(Cerveja|Batata)$/ }).map((row) => row.getAttribute("aria-label"))).toEqual(["Cerveja", "Batata"]);
   });
 
   it("shows the zero-item copy and keeps an empty room incomplete", () => {
@@ -327,6 +314,7 @@ describe("RoomBoard", () => {
       />,
     );
 
+    expect(screen.getByText("Esta sala não tem itens.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^Encerrar sala/ })).toBeDisabled();
   });
 
@@ -371,11 +359,11 @@ describe("RoomBoard", () => {
     expect(onReview).toHaveBeenCalledOnce();
   });
 
-  it("expands a host row and saves its split with the item revision", async () => {
+  it("opens the split editor from Ajustar valores and saves with the item revision", async () => {
     const user = userEvent.setup();
     const onSplit = vi.fn(async () => true);
     render(<RoomBoard view={hostView([])} {...boardProps} onSplit={onSplit} />);
-    await user.click(screen.getByRole("button", { name: "Cerveja" }));
+    await openAdjustment(user, "Cerveja");
     const editor = screen.getByRole("form", { name: "Dividir Cerveja" });
     await user.click(within(editor).getByRole("button", { name: "Todos" }));
     await user.click(within(editor).getByRole("button", { name: "Salvar divisão" }));
@@ -385,12 +373,49 @@ describe("RoomBoard", () => {
     ], 2);
   });
 
+  it("opens host ownership details without opening the editor", async () => {
+    const user = userEvent.setup();
+    render(<RoomBoard view={hostView([{ itemId: "beer", participantId: "person-b", ticks: 60_000 }])} {...boardProps} />);
+    const row = screen.getByRole("button", { name: "Cerveja" });
+    expect(row).toHaveAccessibleDescription(/1\/2 sem dono.*Caio/);
+    await user.click(row);
+    const owners = within(screen.getByRole("list", { name: "Quem pegou Cerveja" }));
+    expect(owners.getByText("Caio")).toBeInTheDocument();
+    expect(owners.getByRole("button", { name: "R$ 5,00 ver cálculo" })).toBeInTheDocument();
+    expect(owners.getByText("Sem dono")).toBeInTheDocument();
+    expect(screen.queryByRole("form", { name: "Dividir Cerveja" })).not.toBeInTheDocument();
+  });
+
+  it("requests a mode switch from the host item menu with the item's revision", async () => {
+    const user = userEvent.setup();
+    const onSwitchSplitMode = vi.fn(async () => true);
+    render(<RoomBoard view={hostView([])} {...boardProps} onSwitchSplitMode={onSwitchSplitMode} />);
+    await user.click(screen.getByRole("button", { name: "Mais opções de Cerveja" }));
+    await user.click(screen.getByRole("button", { name: "Mudar para Compartilhado" }));
+    expect(onSwitchSplitMode).toHaveBeenCalledExactlyOnceWith("beer", "shared", 2);
+  });
+
+  it("opens the shared line's inline editor after switching to per-unit", async () => {
+    const user = userEvent.setup();
+    const onSwitchSplitMode = vi.fn(async () => true);
+    const view = hostView([]);
+    const [beer, fries] = view.room.items;
+    const shared = { ...view, room: { ...view.room, items: [{ ...beer, splitMode: "shared" as const }, fries] } };
+    const { rerender } = render(<RoomBoard view={shared} {...boardProps} onSwitchSplitMode={onSwitchSplitMode} />);
+    await openAdjustment(user, "Cerveja");
+    expect(onSwitchSplitMode).toHaveBeenCalledExactlyOnceWith("beer", "per_unit", 2);
+    expect(screen.queryByRole("form", { name: "Dividir Cerveja" })).not.toBeInTheDocument();
+
+    rerender(<RoomBoard view={view} {...boardProps} onSwitchSplitMode={onSwitchSplitMode} />);
+    expect(within(screen.getByRole("region", { name: "Por unidade" })).getByRole("form", { name: "Dividir Cerveja" })).toBeInTheDocument();
+  });
+
   it("shows a split error only inside its item's editor", async () => {
     const user = userEvent.setup();
     const view = hostView([]);
     const { rerender } = render(<RoomBoard view={view} {...boardProps}
       splitError={{ itemId: "fries", message: "Não foi possível salvar." }} />);
-    await user.click(screen.getByRole("button", { name: "Cerveja" }));
+    await openAdjustment(user, "Cerveja");
     const editor = screen.getByRole("form", { name: "Dividir Cerveja" });
     expect(within(editor).queryByRole("alert")).not.toBeInTheDocument();
     rerender(<RoomBoard view={view} {...boardProps}
@@ -403,7 +428,7 @@ describe("RoomBoard", () => {
     const onDismissSplitError = vi.fn();
     render(<RoomBoard view={hostView([])} {...boardProps} onDismissSplitError={onDismissSplitError}
       splitError={{ itemId: "beer", message: "Não foi possível salvar." }} />);
-    await user.click(screen.getByRole("button", { name: "Cerveja" }));
+    await openAdjustment(user, "Cerveja");
     await user.click(screen.getByRole("button", { name: "Cerveja" }));
     expect(screen.queryByRole("form", { name: "Dividir Cerveja" })).not.toBeInTheDocument();
     expect(onDismissSplitError).toHaveBeenCalledOnce();
@@ -440,7 +465,7 @@ describe("RoomBoard", () => {
     expect(within(row).queryByText(/R\$/)).not.toBeInTheDocument();
     expect(screen.getByRole("progressbar", { name: "Valor com dono" })).toHaveAttribute("aria-valuenow", "0");
 
-    await user.click(screen.getByRole("button", { name: "Cerveja" }));
+    await openAdjustment(user, "Cerveja");
     expect(within(screen.getByRole("form", { name: "Dividir Cerveja" })).queryByRole("button", { name: "Conta excluída" })).not.toBeInTheDocument();
   });
 });

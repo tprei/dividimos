@@ -33,6 +33,8 @@ import { itemIconExamples } from "@/components/shared/item-icon.examples";
 import { logoExamples } from "@/components/shared/logo.examples";
 import { miniatureExamples } from "@/components/shared/miniature.examples";
 import { moneyExamples } from "@/components/shared/money.examples";
+import { computedAmountExamples } from "@/components/shared/computed-amount.examples";
+import { splitModeTagExamples } from "@/components/shared/split-mode-tag.examples";
 import { moneyReadStateExamples } from "@/components/shared/money-read-state.examples";
 import { nativeUpdateScreenExamples } from "@/components/shared/native-update-screen.examples";
 import { openAppSettingsButtonExamples } from "@/components/shared/open-app-settings-button.examples";
@@ -76,6 +78,7 @@ export const CATALOG: readonly ExampleSet[] = [
   archivedGroupBannerExamples,
   avatarStackExamples,
   celebrationExamples,
+  computedAmountExamples,
   emptyStateExamples,
   groupAvatarExamples,
   guestAvatarExamples,
@@ -96,6 +99,7 @@ export const CATALOG: readonly ExampleSet[] = [
   scrollHintExamples,
   sectionHeadingExamples,
   skeletonExamples,
+  splitModeTagExamples,
   swipeableArchiveRowExamples,
   syncErrorStateExamples,
   unreadBadgeExamples,

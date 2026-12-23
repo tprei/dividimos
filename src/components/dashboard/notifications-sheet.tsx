@@ -6,7 +6,6 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { NotificationRow } from "./notification-row";
-import { GroupKeyringActions } from "@/components/keys/group-keyring-actions";
 import { timeAgo } from "@/components/keys/relative-time";
 import { UserAvatar } from "@/components/shared/user-avatar";
 import { useInvitationActions } from "@/hooks/use-invitation-actions";
@@ -23,7 +22,6 @@ import { getGroupName, makeNameOf } from "@/lib/ledger/group-names";
 import { loadActivity } from "@/lib/sync/refresh";
 import type { DeviceApprovalRow } from "@/lib/sync/device-approval";
 import { useAppStore } from "@/stores/app-store";
-import { bellReshareCards, useKeyStore } from "@/stores/key-store";
 import type { GroupEvent, GroupSnapshot } from "@/types/ledger";
 
 /** A bell preview is a glance, not the activity page. */
@@ -121,9 +119,6 @@ export function NotificationsSheet({
   const markEventRead = useAppStore(useShallow((s) => s.markEventRead));
   const dismissEvent = useAppStore(useShallow((s) => s.dismissEvent));
   const reducedMotion = useReducedMotion();
-  const pendingReshares = useKeyStore((s) => s.pendingReshares);
-  const reshareActions = useKeyStore((s) => s.reshareActions);
-  const lockedGroupIds = useKeyStore((s) => s.lockedGroupIds);
 
   // Mark-as-read on its own isn't useful in a glance, so a discard also
   // clears the event from the unread count.
@@ -157,27 +152,12 @@ export function NotificationsSheet({
   const previewApprovals = approvals.slice(0, PREVIEW_LIMIT);
   const previewInvitations = invitations.slice(0, PREVIEW_LIMIT - previewApprovals.length);
   const remainingRows = PREVIEW_LIMIT - previewApprovals.length - previewInvitations.length;
-  const reshareGroups = useGroupSnapshots(Object.keys(pendingReshares));
-  const reshareCards = useMemo(
-    () => bellReshareCards(reshareGroups, meId, { lockedGroupIds, pendingReshares, reshareActions }),
-    [reshareGroups, meId, lockedGroupIds, pendingReshares, reshareActions],
-  );
-  // Each group renders once, capped at the count the preview granted, so a
-  // tuple never appears twice.
-  const reshareRuns = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const { target } of reshareCards.slice(0, remainingRows)) {
-      counts.set(target.groupId, (counts.get(target.groupId) ?? 0) + 1);
-    }
-    return Array.from(counts, ([groupId, count]) => ({ groupId, count }));
-  }, [reshareCards, remainingRows]);
-  const previewReshareCount = reshareRuns.reduce((sum, run) => sum + run.count, 0);
   const previewEvents = useMemo<GroupEvent[]>(
     () =>
       events
         .filter((event) => !dismissedIds.includes(event.id))
-        .slice(0, remainingRows - previewReshareCount),
-    [events, dismissedIds, remainingRows, previewReshareCount],
+        .slice(0, remainingRows),
+    [events, dismissedIds, remainingRows],
   );
   const actorNames = useMemo(() => displayNames(
     previewEvents.flatMap((event) => event.actor ? [event.actor] : []),
@@ -193,7 +173,6 @@ export function NotificationsSheet({
   const empty =
     previewApprovals.length === 0 &&
     previewInvitations.length === 0 &&
-    previewReshareCount === 0 &&
     previewEvents.length === 0 &&
     read.status === "ready";
 
@@ -240,7 +219,7 @@ export function NotificationsSheet({
           <p className="py-4 text-center text-sm text-muted-foreground">Nenhuma notificação</p>
         )}
 
-        {(previewApprovals.length > 0 || previewInvitations.length > 0 || previewReshareCount > 0 || previewEvents.length > 0) && (
+        {(previewApprovals.length > 0 || previewInvitations.length > 0 || previewEvents.length > 0) && (
           <ul className="flex min-h-0 flex-col divide-y divide-border overflow-y-auto overscroll-contain">
             {previewApprovals.map((row) => (
               <li key={row.id}>
@@ -275,16 +254,6 @@ export function NotificationsSheet({
                   void decline(snapshot.group.id);
                 }}
               />
-            ))}
-            {reshareRuns.map((run) => (
-              <li key={run.groupId} className="py-2">
-                {reshareRuns.length > 1 && (
-                  <p className="mb-2 truncate text-xs text-muted-foreground">
-                    {getGroupName(run.groupId, reshareGroups, meId)}
-                  </p>
-                )}
-                <GroupKeyringActions groupId={run.groupId} variant="bell" limit={run.count} />
-              </li>
             ))}
             <AnimatePresence initial={false}>
             {previewEvents.map((event) => {

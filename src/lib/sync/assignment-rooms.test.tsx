@@ -147,6 +147,10 @@ import {
   rotateAssignmentRoomJoin,
   setAssignmentRoomClaim,
   setAssignmentRoomItemClaims,
+  setAssignmentRoomItemSplitMode,
+  setAssignmentRoomParticipantDone,
+  setAssignmentRoomShareMember,
+  splitAssignmentRoomLeftovers,
   type CreateAssignmentRoomInput,
 } from "./assignment-rooms";
 import {
@@ -302,7 +306,7 @@ function createInput(
       serviceFeeBasisPoints: 0,
       fixedFeeCents: 0,
     },
-    items: [{ description: "Pão", quantityMilliunits: 1000, unitPriceCents: 1000, totalPriceCents: 1000 }],
+    items: [{ description: "Pão", quantityMilliunits: 1000, unitPriceCents: 1000, totalPriceCents: 1000, splitMode: "per_unit" }],
     participants: [{ id: PARTICIPANT_ID, displayName: "Ana", userId: null }],
   };
 }
@@ -583,6 +587,133 @@ describe("assignment room sync", () => {
     expect(useAssignmentRoomStore.getState().rooms[ROOM_ID].pendingItemIds).toEqual([]);
   });
 
+  it("sends the member token when a participant shares an item", async () => {
+    const memberToken = `armm1_${"K".repeat(43)}`;
+    localStorage.setItem(
+      `dividimos.assignment-room.${ROOM_ID}`,
+      JSON.stringify({ memberToken })
+    );
+    mocks.rpc.mockImplementationOnce(decodeThrough(sealedWire(2)));
+
+    await setAssignmentRoomShareMember({
+      roomId: ROOM_ID,
+      itemId: ITEM_ID,
+      participantId: PARTICIPANT_ID,
+      member: false,
+    });
+
+    expect(mocks.rpc).toHaveBeenCalledWith(
+      "set_assignment_room_share_member",
+      {
+        p_room_id: ROOM_ID,
+        p_member_token: memberToken,
+        p_item_id: ITEM_ID,
+        p_participant_id: PARTICIPANT_ID,
+        p_member: false,
+      },
+      expect.any(Function)
+    );
+  });
+
+  it("sends a null member token when the host shares an item", async () => {
+    mocks.rpc.mockImplementationOnce(decodeThrough(sealedHostWire(2)));
+
+    await setAssignmentRoomShareMember({
+      roomId: ROOM_ID,
+      itemId: ITEM_ID,
+      participantId: PARTICIPANT_ID,
+      member: true,
+    });
+
+    expect(mocks.rpc).toHaveBeenCalledWith(
+      "set_assignment_room_share_member",
+      {
+        p_room_id: ROOM_ID,
+        p_member_token: null,
+        p_item_id: ITEM_ID,
+        p_participant_id: PARTICIPANT_ID,
+        p_member: true,
+      },
+      expect.any(Function)
+    );
+  });
+
+  it("sends the expected revision and split mode for an item", async () => {
+    mocks.rpc.mockImplementationOnce(decodeThrough(sealedWire(3)));
+
+    await setAssignmentRoomItemSplitMode({
+      roomId: ROOM_ID,
+      itemId: ITEM_ID,
+      expectedItemRevision: 2,
+      splitMode: "shared",
+    });
+
+    expect(mocks.rpc).toHaveBeenCalledWith(
+      "set_assignment_room_item_split_mode",
+      {
+        p_room_id: ROOM_ID,
+        p_item_id: ITEM_ID,
+        p_expected_item_revision: 2,
+        p_split_mode: "shared",
+      },
+      expect.any(Function)
+    );
+  });
+
+  it("splits leftovers with each item revision and refreshes once after a conflict", async () => {
+    mocks.rpc
+      .mockRejectedValueOnce(new LedgerError("stale_version"))
+      .mockImplementationOnce(decodeThrough(sealedWire(5)));
+
+    await expect(
+      splitAssignmentRoomLeftovers({
+        roomId: ROOM_ID,
+        items: [{ itemId: ITEM_ID, expectedItemRevision: 1 }],
+        participantIds: [PARTICIPANT_ID],
+      })
+    ).rejects.toMatchObject({ code: "stale_version" });
+
+    expect(mocks.rpc).toHaveBeenNthCalledWith(
+      1,
+      "split_assignment_room_leftovers",
+      {
+        p_room_id: ROOM_ID,
+        p_items: [{ itemId: ITEM_ID, expectedItemRevision: 1 }],
+        p_participant_ids: [PARTICIPANT_ID],
+      },
+      expect.any(Function)
+    );
+    expect(mocks.rpc.mock.calls.map(([name]) => name)).toEqual([
+      "split_assignment_room_leftovers",
+      "get_assignment_room",
+    ]);
+  });
+
+  it("marks the participant done with the stored member token", async () => {
+    const memberToken = `armm1_${"L".repeat(43)}`;
+    localStorage.setItem(
+      `dividimos.assignment-room.${ROOM_ID}`,
+      JSON.stringify({ memberToken })
+    );
+    mocks.rpc.mockImplementationOnce(decodeThrough(sealedWire(4)));
+
+    await setAssignmentRoomParticipantDone({ roomId: ROOM_ID, done: true });
+
+    expect(mocks.rpc).toHaveBeenCalledWith(
+      "set_assignment_room_participant_done",
+      { p_room_id: ROOM_ID, p_member_token: memberToken, p_done: true },
+      expect.any(Function)
+    );
+  });
+
+  it("rejects a done mark without a member token before calling the server", async () => {
+    await expect(
+      setAssignmentRoomParticipantDone({ roomId: ROOM_ID, done: true })
+    ).rejects.toMatchObject({ code: "invalid_token" });
+
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
   it("refreshes once after a conflict and never replays the claim", async () => {
     const memberToken = `armm1_${"C".repeat(43)}`;
     localStorage.setItem(
@@ -721,7 +852,7 @@ describe("assignment room sync", () => {
       ]),
     );
     mocks.identitiesFor.mockResolvedValueOnce(
-      new Map([[JOINER_ID, { trusted: joinerTrusted }]]),
+      new Map([[JOINER_ID, joinerTrusted]]),
     );
     const joinerWrap = {
       epoch: 1,

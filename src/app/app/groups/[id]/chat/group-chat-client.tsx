@@ -4,6 +4,7 @@ import { Banknote, Loader2, UsersRound } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
+import { useAskForAccess } from "@/hooks/use-ask-for-access";
 import { useInvitationActions } from "@/hooks/use-invitation-actions";
 import { useOpenGroupRoom } from "@/hooks/use-open-group-room";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -16,7 +17,6 @@ import {
   type GroupPaymentStatus,
 } from "@/components/chat/group-register-payment-sheet";
 import { ChatBalanceStrip, ChatStrip } from "@/components/chat/chat-balance-strip";
-import { GroupKeyringActions } from "@/components/keys/group-keyring-actions";
 import { LockedGroupNotice } from "@/components/keys/locked-group-notice";
 import { MoneyReadState } from "@/components/shared/money-read-state";
 import { ScreenHeader } from "@/components/shared/screen-header";
@@ -50,6 +50,7 @@ export function GroupChatClient({ groupId }: GroupChatClientProps) {
   const snapshot = useAppStore((state) => selectGroup(state, groupId));
   const conversation = useAppStore((state) => state.conversations[groupId]);
   const myStatus = snapshot?.members.find((member) => member.userId === me?.id)?.status;
+  const askForAccess = useAskForAccess();
   const locked = useKeyStore((state) => state.lockedGroupIds.includes(groupId));
   const moneyRead = useAppStore((state) => selectMoneyRead(state, groupId));
   const moneyReady = moneyRead === "ready";
@@ -270,7 +271,7 @@ export function GroupChatClient({ groupId }: GroupChatClientProps) {
       />
       {isGroupArchived(snapshot) && <ArchivedGroupBanner groupId={groupId} kind="group" />}
       {locked ? (
-        <LockedGroupNotice variant="full" />
+        <LockedGroupNotice onAsk={askForAccess} />
       ) : moneyRead !== "ready" ? (
         <ChatStrip>
           <MoneyReadState status={moneyRead} variant="inline" onRetry={handleRetryMoney} />
@@ -283,7 +284,6 @@ export function GroupChatClient({ groupId }: GroupChatClientProps) {
         />
       )}
       <div className="flex min-h-0 flex-1 flex-col justify-center">
-        <GroupKeyringActions groupId={groupId} variant="chat" />
         <ChatThread
           groupId={groupId}
           meId={me.id}

@@ -1,6 +1,17 @@
 "use client";
 
 import { Minus, Pencil, Plus, Trash2 } from "lucide-react";
+import {
+  CombineLinesAction,
+  CombineLinesPrompt,
+  type CombineLinesActionProps,
+  type CombineLinesPromptProps,
+} from "@/components/bill/receipt/combine-lines-prompt";
+import {
+  CombinedLinesDisclosure,
+  type CombinedLinesDisclosureProps,
+} from "@/components/bill/receipt/combined-lines-disclosure";
+import { SplitModeToggle, type SplitModeToggleProps } from "@/components/bill/receipt/split-mode-toggle";
 import { Money } from "@/components/shared/money";
 import { ItemIcon } from "@/components/shared/item-icon";
 import { Button } from "@/components/ui/button";
@@ -12,6 +23,21 @@ import {
 } from "@/lib/expense-quantity";
 import type { ReceiptItem } from "@/lib/receipt-ocr";
 import { cn } from "@/lib/utils";
+
+interface ReceiptLineGrouping {
+  linkedFromPrevious?: boolean;
+  linkedToNext?: boolean;
+  action?:
+    | ({ kind: "prompt" } & CombineLinesPromptProps)
+    | ({ kind: "quiet" } & CombineLinesActionProps);
+}
+
+export type ReceiptLineCombination = ReceiptLineGrouping & (
+  | { kind: "matching" }
+  | ({ kind: "combined" } & CombinedLinesDisclosureProps)
+);
+
+const connectorClass = "pointer-events-none absolute left-[1.6875rem] w-0.5 bg-muted-foreground/30";
 
 export interface ReceiptItemRowProps {
   item: ReceiptItem;
@@ -26,6 +52,8 @@ export interface ReceiptItemRowProps {
   onQuantityChange: (index: number, quantityMilliunits: number) => void;
   onAmountChange: (index: number, value: string) => void;
   onRemove: (index: number) => void;
+  splitMode: Omit<SplitModeToggleProps, "itemName">;
+  combination?: ReceiptLineCombination;
 }
 
 export function ReceiptItemRow({
@@ -41,7 +69,13 @@ export function ReceiptItemRow({
   onQuantityChange,
   onAmountChange,
   onRemove,
+  splitMode,
+  combination,
 }: ReceiptItemRowProps) {
+  const action = combination?.action;
+  const linkAbove = showIcon && combination?.linkedFromPrevious;
+  const linkBelow = showIcon && (combination?.linkedToNext || action !== undefined);
+  const hasConnector = linkAbove || linkBelow;
   const itemLabel = item.description.trim() || "item";
   const quantityText = formatExpenseQuantity(item.quantity as ExpenseQuantity);
   const nameErrorId = `receipt-item-${index}-name-error`;
@@ -50,25 +84,39 @@ export function ReceiptItemRow({
   const errorIds = [nameInvalid ? nameErrorId : null, amountInvalid ? amountErrorId : null]
     .filter((id): id is string => id !== null)
     .join(" ");
+  const quantityPrice = (item.quantity !== 1000 || combination?.kind === "combined") && (
+    <span
+      className={cn(
+        "flex flex-wrap items-baseline gap-x-1.5 text-muted-foreground tabular-nums",
+        "text-sm",
+      )}
+    >
+      {!amountInvalid ? (
+        <span>
+          {quantityText} × <Money cents={item.unitPriceCents} className="text-sm font-normal tracking-normal" />
+        </span>
+      ) : (
+        <span className="font-semibold">{quantityText}x</span>
+      )}
+    </span>
+  );
 
-  return (
-    <div>
+  const rowControls = (
+    <>
       <button
         type="button"
+        id={`receipt-item-${index}-edit`}
         aria-label={`Editar ${itemLabel}`}
         aria-expanded={panelOpen}
         aria-describedby={invalid ? errorIds : undefined}
         onClick={() => onTogglePanel(index)}
         className={cn(
-          "flex min-h-16 w-full items-center gap-3 px-4 py-3 text-left motion-safe:transition-colors hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring",
+          "flex w-full items-center gap-3 px-4 text-left motion-safe:transition-colors hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring",
+          "min-h-11 pt-2",
           panelOpen && "bg-muted/50",
         )}
       >
-        {showIcon && (
-          <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-muted">
-            <ItemIcon icon={item.icon} className="size-8" />
-          </span>
-        )}
+        {showIcon && <ItemIcon icon={item.icon} className={hasConnector ? "mt-1.5 self-start" : undefined} />}
         <span className="min-w-0 flex-1">
           <span
             className={cn(
@@ -78,24 +126,40 @@ export function ReceiptItemRow({
           >
             {item.description.trim() || "Item sem nome"}
           </span>
-          {item.quantity !== 1000 && (
-            <span className="mt-1 flex flex-wrap items-center gap-x-1.5 text-xs leading-4 text-muted-foreground tabular-nums">
-              <span className="font-semibold">{quantityText}x</span>
-              {!amountInvalid && (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span><Money cents={item.unitPriceCents} className="text-xs font-normal" /> cada</span>
-                </>
-              )}
-            </span>
-          )}
         </span>
         <Money
           cents={item.totalCents}
-          className={cn("shrink-0 text-sm font-semibold", amountInvalid && "text-destructive")}
+          className={cn("shrink-0 font-semibold", amountInvalid && "text-destructive")}
         />
         <Pencil className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
       </button>
+      <div
+        className={cn(
+          "flex flex-wrap items-center gap-x-1.5 px-4 pb-1",
+          showIcon && "min-[360px]:pl-11 min-[390px]:pl-13",
+        )}
+      >
+        {quantityPrice}
+        <div className="ml-auto">
+          <SplitModeToggle itemName={itemLabel} {...splitMode} />
+        </div>
+      </div>
+    </>
+  );
+
+  return (
+    <div>
+      {hasConnector ? (
+        <div className="relative">
+          {rowControls}
+          {linkAbove && (
+            <span aria-hidden="true" className={cn(connectorClass, "top-0 h-2.5 rounded-b-full")} />
+          )}
+          {linkBelow && (
+            <span aria-hidden="true" className={cn(connectorClass, "top-11 bottom-0 rounded-t-full")} />
+          )}
+        </div>
+      ) : rowControls}
       {invalid && (
         <div className="space-y-1 px-4 pb-2 text-xs text-destructive">
           {nameInvalid && <p id={nameErrorId}>Informe o nome do item.</p>}
@@ -189,6 +253,26 @@ export function ReceiptItemRow({
               Pronto
             </Button>
           </div>
+        </div>
+      )}
+      {combination?.kind === "combined" && (
+        <div className={cn("relative px-4 pb-2", showIcon && "pl-13")}>
+          {linkBelow && (
+            <span aria-hidden="true" className={cn(connectorClass, "inset-y-0")} />
+          )}
+          <CombinedLinesDisclosure {...combination} id={`receipt-item-${index}-combined`} />
+        </div>
+      )}
+      {action && (
+        <div className="relative">
+          {showIcon && (
+            <span aria-hidden="true" className={cn(connectorClass, "top-0 h-3 rounded-b-full")} />
+          )}
+          {action.kind === "prompt" ? (
+            <CombineLinesPrompt {...action} />
+          ) : (
+            <CombineLinesAction {...action} id={`receipt-item-${index}-combine`} />
+          )}
         </div>
       )}
     </div>

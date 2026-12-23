@@ -86,6 +86,8 @@
   --text-2xs--line-height: 1rem;
   --text-body-compact: 15px;
   --text-body-emphasis: 17px;
+  --text-fraction-digit: 0.72em;
+  --text-fraction-slash: 0.9em;
   --text-intro-support: 12.5px;
   --text-landing-avatar: 11.5px;
   --text-landing-detail: 13.5px;

@@ -60,7 +60,7 @@ import {
   selectPendingInvitations,
   selectUnreadTotal,
 } from "@/stores/app-selectors";
-import { bellReshareCards, useKeyStore } from "@/stores/key-store";
+import { useKeyStore } from "@/stores/key-store";
 import {
   ScreenHeaderActionsContext,
   ScreenRefreshContext,
@@ -182,9 +182,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const displayedArchivedGroupIds = useAppStore(selectDisplayedArchivedGroupIds);
   const activityViewedAt = useAppStore(useShallow((s) => s.activityViewedAt));
   const keyStatus = useKeyStore((s) => s.status);
-  const lockedGroupIds = useKeyStore((s) => s.lockedGroupIds);
-  const pendingReshares = useKeyStore((s) => s.pendingReshares);
-  const reshareActions = useKeyStore((s) => s.reshareActions);
   const approvals = useKeyStore((s) => s.deviceApprovalRequests);
   const supportFailures = useKeyStore((s) => s.supportFailures);
 
@@ -437,12 +434,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return hasUnreadActivity(newestActivityAt(groups, displayedArchivedGroupIds), activityViewedAt[me.id]);
   }, [knownGood, me, groups, displayedArchivedGroupIds, activityViewedAt]);
 
-  const bellCount = useMemo(
-    () =>
-      approvals.length + invitations.length +
-      bellReshareCards(groups, me?.id, { lockedGroupIds, pendingReshares, reshareActions }).length,
-    [approvals.length, groups, invitations.length, lockedGroupIds, me?.id, pendingReshares, reshareActions],
-  );
+  const bellCount = approvals.length + invitations.length;
 
   const unifiedBell = useMemo(
     () => (

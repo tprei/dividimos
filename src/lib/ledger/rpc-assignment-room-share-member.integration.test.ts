@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { importAeadKey } from "@/lib/e2ee/aead";
 import { decodeSealedRoomView } from "@/lib/ledger/decode-sealed-room";
 import { openSealedRoomView } from "@/lib/sync/sealed-room-view";
+import type { CreateAssignmentRoomInput } from "@/lib/sync/assignment-rooms";
 import { forceLockContentionRace } from "@/test/db-race-barrier";
 import type { E2eeActor } from "@/test/e2ee-actor";
 import { type ActorRoom, type ActorRoomSlot, anonymousVisitor, openActorRoom } from "@/test/e2ee-actor-room";
@@ -22,17 +23,19 @@ const HEADER = {
   serviceFeeBasisPoints: 0,
   fixedFeeCents: 0,
 };
-const PIZZA = {
+const PIZZA: CreateAssignmentRoomInput["items"][number] = {
   description: "Pizza",
   quantityMilliunits: 1_000,
   unitPriceCents: 4_000,
   totalPriceCents: 4_000,
+  splitMode: "per_unit",
 };
-const CHURRASCO = {
+const CHURRASCO: CreateAssignmentRoomInput["items"][number] = {
   description: "Churrasco",
   quantityMilliunits: 20_000,
   unitPriceCents: 1_000,
   totalPriceCents: 20_000,
+  splitMode: "per_unit",
 };
 const UNKNOWN_TOKEN = `armm1_${"A".repeat(43)}`;
 

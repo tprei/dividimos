@@ -29,6 +29,13 @@ test.describe("Receipt review participants", () => {
         }),
       });
     });
+    await page.route("**/api/receipt/split-modes", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ modes: ["per_unit"] }),
+      });
+    });
 
     await loginAs(alice, { navigate: false });
     await page.goto("/app/bill/new?scan=true");

@@ -1,35 +1,59 @@
 "use client";
 
-import { Ban, Lock, MoreHorizontal } from "lucide-react";
+import { Ban, DoorClosed, ListChecks, MoreHorizontal } from "lucide-react";
 import { useState } from "react";
+import { RoomFooter, roomFooterActionClass } from "@/components/assignment-room/room-footer";
 import { RoomParticipantAvatar } from "@/components/assignment-room/room-participant-avatar";
 import { Money } from "@/components/shared/money";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Popover, PopoverContent, PopoverDescription, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
 import type { RoomParticipantMoney } from "@/lib/assignment-room-projection";
+import { reviewPendingLabel } from "@/lib/assignment-room-notices";
 import type { AssignmentRoomParticipant } from "@/types/assignment-room";
 
 interface RoomHostControlsProps {
-  unownedLineCount: number;
+  totalCents: number;
+  leftoverItemCount: number;
   complete: boolean;
   closed: boolean;
   disabled?: boolean;
   closePending?: boolean;
+  onReviewLeftovers: () => void;
   onReturnToReview?: () => void;
   onClose: () => void;
 }
 
-export function RoomHostControls({ unownedLineCount, complete, closed, disabled = false, closePending = false, onReturnToReview, onClose }: RoomHostControlsProps) {
+function HostAction({ leftoverItemCount, complete, closed, disabled, closePending, onReviewLeftovers, onReturnToReview, onClose }: Omit<RoomHostControlsProps, "totalCents" | "disabled" | "closePending"> & { disabled: boolean; closePending: boolean }) {
+  if (closed) {
+    return (
+      <Button type="button" className={roomFooterActionClass} disabled={disabled || !onReturnToReview} onClick={onReturnToReview}>
+        Voltar à revisão
+      </Button>
+    );
+  }
+  if (leftoverItemCount > 0) {
+    return (
+      <Button type="button" className={roomFooterActionClass} disabled={disabled} onClick={onReviewLeftovers}>
+        <ListChecks aria-hidden="true" />
+        {reviewPendingLabel(leftoverItemCount)}
+      </Button>
+    );
+  }
   return (
-    <footer className="sticky bottom-0 z-10 border-t bg-background/95 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur">
-      <div className="mx-auto max-w-lg px-4 md:max-w-2xl">
-        <Button type="button" className="h-12 w-full text-base font-semibold disabled:border disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100" disabled={disabled || (closed ? !onReturnToReview : !complete || closePending)} onClick={closed ? onReturnToReview : onClose}>
-          {!closed && !complete && <Lock aria-hidden="true" className="size-4" />}
-          {closed ? "Voltar à revisão" : closePending ? "Encerrando..." : complete ? "Encerrar sala" : `Encerrar sala · ${unownedLineCount} sem dono`}
-        </Button>
-      </div>
-    </footer>
+    <Button type="button" className={roomFooterActionClass} disabled={disabled || !complete || closePending} onClick={onClose}>
+      <DoorClosed aria-hidden="true" />
+      {closePending ? "Encerrando..." : "Encerrar sala"}
+    </Button>
+  );
+}
+
+export function RoomHostControls({ totalCents, disabled = false, closePending = false, ...action }: RoomHostControlsProps) {
+  return (
+    <RoomFooter
+      summary={<><p className="text-xs text-muted-foreground">Total</p><Money cents={totalCents} size="lg" /></>}
+      action={<HostAction {...action} disabled={disabled} closePending={closePending} />}
+    />
   );
 }
 

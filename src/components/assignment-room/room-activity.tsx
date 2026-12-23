@@ -3,7 +3,7 @@
 import { Activity } from "lucide-react";
 import { useEffect, useState } from "react";
 import { AvatarStack } from "@/components/shared/avatar-stack";
-import { claimQuantityLabel, formatRoomTicks } from "@/lib/assignment-room-quantity";
+import { claimQuantityLabel, formatRoomTicks, MULTI_UNIT_MILLIUNITS } from "@/lib/assignment-room-quantity";
 import { ROOM_TICKS_PER_MILLIUNIT } from "@/lib/assignment-room-money";
 import { displayNames } from "@/lib/people";
 import type {
@@ -95,7 +95,7 @@ function tickerSummary(activity: AssignmentRoomActivity, participants: Assignmen
     const item = items.find((candidate) => candidate.id === change.itemId);
     const verb = change.afterTicks === 0 ? "desfez" : change.afterTicks > change.beforeTicks ? "pegou" : "mudou";
     const quantity = item && change.afterTicks > 0
-      ? ` · ${claimQuantityLabel(item.quantityMilliunits, change.afterTicks)}${item.quantityMilliunits >= 2_000 ? ` de ${formatRoomTicks(item.quantityMilliunits * ROOM_TICKS_PER_MILLIUNIT)}` : ""}`
+      ? ` · ${claimQuantityLabel(item.quantityMilliunits, change.afterTicks)}${item.quantityMilliunits >= MULTI_UNIT_MILLIUNITS ? ` de ${formatRoomTicks(item.quantityMilliunits * ROOM_TICKS_PER_MILLIUNIT)}` : ""}`
       : undefined;
     return { name: first(change.participantId), text: ` ${verb} ${item?.description ?? "item"}`, quantity };
   }

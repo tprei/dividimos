@@ -21,12 +21,6 @@ const mutations = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/sync/mutations", () => mutations);
 
-vi.mock("@/lib/sync/keyring", () => ({
-  approvedIdentityOf: vi.fn(() => new Uint8Array(32)),
-  refreshKeyringIdentities: vi.fn(() => Promise.resolve(new Map())),
-  releaseReshare: vi.fn(() => Promise.resolve()),
-}));
-
 const mutationsGroup = vi.hoisted(() => ({
   getOrCreateDm: vi.fn().mockResolvedValue({ groupId: "dm-1", created: false }),
   acceptInvitation: vi.fn().mockResolvedValue({ eventId: 1 }),

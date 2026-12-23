@@ -2,6 +2,7 @@
 
 import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from "framer-motion";
 import { Bot, MessageSquare, Share2, UserPlus, Users, UsersRound } from "lucide-react";
+import { useAskForAccess } from "@/hooks/use-ask-for-access";
 import { useAppViewport } from "@/hooks/use-app-viewport";
 import { useInfoView } from "@/hooks/use-info-view";
 import { useInvitationActions } from "@/hooks/use-invitation-actions";
@@ -10,7 +11,6 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { GroupAvatar } from "@/components/shared/group-avatar";
-import { GroupKeyringActions } from "@/components/keys/group-keyring-actions";
 import { KeyringRotationNotice } from "@/components/keys/keyring-rotation-notice";
 import { LockedGroupNotice } from "@/components/keys/locked-group-notice";
 import { useBackupOffer } from "@/components/keys/use-backup-offer";
@@ -101,6 +101,7 @@ export function GroupDetailContent({ groupId }: { groupId: string }) {
     (s) => s.openAssignmentRoomsByGroupId[groupId] ?? EMPTY_OPEN_ROOMS,
   );
   const rotationRequired = useKeyStore((s) => s.rotationRequiredGroupIds.includes(groupId));
+  const askForAccess = useAskForAccess();
   const locked = useKeyStore((s) => s.lockedGroupIds.includes(groupId));
   const moneyRead = useAppStore((s) => selectMoneyRead(s, groupId));
   const paintedExpenseCount = useAppStore((s) => s.expenseLists[groupId]?.ids.length ?? 0);
@@ -148,8 +149,8 @@ export function GroupDetailContent({ groupId }: { groupId: string }) {
   }, [groupId]);
 
   useEffect(() => {
-    if (rotationRequired) rotate();
-  }, [rotationRequired, rotate]);
+    if (rotationRequired && (!locked || soleMember)) rotate();
+  }, [locked, rotationRequired, rotate, soleMember]);
 
   useEffect(() => {
     if (!offerPending || !soleMember || !showOffer) return;
@@ -356,7 +357,6 @@ export function GroupDetailContent({ groupId }: { groupId: string }) {
                 <KeyringRotationNotice blocker={rotationBlocker} memberName={blockedMemberName} onRetry={rotate} />
               )}
               {isGroupArchived(snapshot) && <ArchivedGroupBanner groupId={groupId} kind="group" />}
-              <GroupKeyringActions key={groupId} groupId={groupId} variant="group" />
               {offer?.card && <div className="mt-5">{offer.card}</div>}
 
               {isAcceptedMember && meId !== null && !locked && moneyRead === "ready" && (
@@ -369,7 +369,7 @@ export function GroupDetailContent({ groupId }: { groupId: string }) {
               )}
 
               <motion.div variants={reduced ? fade : mainContentVariants} className="mt-5">
-                {locked && <LockedGroupNotice variant="full" />}
+                {locked && <LockedGroupNotice onAsk={askForAccess} />}
                 {!locked && <SegmentedControl aria-label="Seções do grupo" value={tab} onChange={setTab} options={[{ value: "saldos", label: "Saldos" }, { value: "contas", label: "Contas" }, { value: "membros", label: "Membros" }]} />}
                 {!locked && tab === "saldos" && <div className="mt-4">
                   {moneyRead === "ready" ? (

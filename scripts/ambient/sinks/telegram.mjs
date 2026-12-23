@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { explainFailure } from "../explain.mjs";
 
 // Two messages, two jobs. One pinned board shows the latest check and is
-// edited in place every run, so a chat gets no new bubble per half hour.
+// edited in place, so a chat gets no new bubble every run.
 // Flips also send their own alert, with screenshots when a browser was
 // involved. The pin is the only persistence: the next run finds the board
 // through getChat, and the album's message ids ride along in the caption's
@@ -115,7 +115,7 @@ export function boardText(report, now, boardIds = [], layout = "") {
   const head = `${green ? "🟢" : "🔴"} <b>${BOARD_MARK} ${green ? "healthy" : "failing"}</b>`;
   const foot = [
     `🕒 Last check <b>${formatCheckedAt(now)}</b> (BRT)`,
-    `🔁 Every 30 min · ${runLink(report.runUrl, boardIds, layout)}`,
+    `🔁 Every 6 hours · ${runLink(report.runUrl, boardIds, layout)}`,
   ];
   const body = green
     ? report.diary.map((fact) => `• ${escapeHtml(fact)}`)

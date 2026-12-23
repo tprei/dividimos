@@ -211,11 +211,31 @@ describe("GroupsListContent", () => {
 
     render(<GroupsListContent />);
 
-    expect(screen.getByRole("link", { name: "Grupo 2 pessoas Acesso pendente" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Grupo com Carol 2 pessoas Acesso pendente" })).toBeInTheDocument();
     expect(screen.getByText("GR")).toBeVisible();
     expect(screen.getByText("Acesso pendente")).toBeVisible();
     expect(screen.getByText("2 pessoas")).toBeInTheDocument();
     expect(screen.queryByText(/\d+ contas?/)).not.toBeInTheDocument();
+  });
+
+  it("shortens a locked group's member names past three people", () => {
+    seed([
+      snapshot("g1", {
+        group: { name: "Grupo" },
+        members: [
+          member("user-1", "Alice", "accepted"),
+          member("user-2", "Bia", "accepted"),
+          member("user-3", "Rafa", "accepted"),
+          member("user-4", "Caio", "accepted"),
+          member("user-5", "Duda", "accepted"),
+        ],
+      }),
+    ]);
+    useKeyStore.setState({ lockedGroupIds: ["g1"] });
+
+    render(<GroupsListContent />);
+
+    expect(screen.getByText("Grupo com Bia, Rafa e mais 2")).toBeInTheDocument();
   });
 
   it.each<[PendingMoneyRead, Record<string, LedgerReadStatus>]>([

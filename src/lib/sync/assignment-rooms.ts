@@ -3,9 +3,13 @@ import { fromBase64Url, toBase64Url, toPgBytea } from "@/lib/e2ee/bytes";
 import { sealRoomPerson, type RoomPersonV1 } from "@/lib/e2ee/room-draft";
 import type {
   AssignmentGroupTarget,
+  AssignmentItemSplitMode,
   AssignmentRoomView,
   SetAssignmentClaimInput,
   SetAssignmentItemClaimsInput,
+  SetAssignmentItemSplitModeInput,
+  SetAssignmentShareMemberInput,
+  SplitAssignmentLeftoversInput,
 } from "@/types/assignment-room";
 import type {
   ExpenseItemPayload,
@@ -44,7 +48,7 @@ export interface CreateAssignmentRoomInput {
     serviceFeeBasisPoints: number;
     fixedFeeCents: number;
   };
-  items: ExpenseItemPayload[];
+  items: Array<ExpenseItemPayload & { splitMode: AssignmentItemSplitMode }>;
   participants: Array<{
     id: string;
     displayName: string;
@@ -662,6 +666,91 @@ export async function setAssignmentRoomItemClaims(
   } finally {
     useAssignmentRoomStore.getState().endItemMutation(input.roomId, input.itemId);
   }
+}
+
+export async function setAssignmentRoomShareMember(
+  input: SetAssignmentShareMemberInput
+): Promise<AssignmentRoomView> {
+  const store = useAssignmentRoomStore.getState();
+  if (!store.beginItemMutation(input.roomId, input.itemId)) {
+    throw new LedgerError("item_unavailable");
+  }
+  try {
+    return await mutateRoom(input.roomId, () =>
+      rpc(
+        "set_assignment_room_share_member",
+        {
+          p_room_id: input.roomId,
+          p_member_token: (readCredentials(input.roomId).memberToken ?? null) as string,
+          p_item_id: input.itemId,
+          p_participant_id: input.participantId,
+          p_member: input.member,
+        },
+        decodeSealedRoomView
+      )
+    );
+  } finally {
+    useAssignmentRoomStore.getState().endItemMutation(input.roomId, input.itemId);
+  }
+}
+
+export async function setAssignmentRoomItemSplitMode(
+  input: SetAssignmentItemSplitModeInput
+): Promise<AssignmentRoomView> {
+  const store = useAssignmentRoomStore.getState();
+  if (!store.beginItemMutation(input.roomId, input.itemId)) {
+    throw new LedgerError("item_unavailable");
+  }
+  try {
+    return await mutateRoom(input.roomId, () =>
+      rpc(
+        "set_assignment_room_item_split_mode",
+        {
+          p_room_id: input.roomId,
+          p_item_id: input.itemId,
+          p_expected_item_revision: input.expectedItemRevision,
+          p_split_mode: input.splitMode,
+        },
+        decodeSealedRoomView
+      )
+    );
+  } finally {
+    useAssignmentRoomStore.getState().endItemMutation(input.roomId, input.itemId);
+  }
+}
+
+export async function splitAssignmentRoomLeftovers(
+  input: SplitAssignmentLeftoversInput
+): Promise<AssignmentRoomView> {
+  return mutateRoom(input.roomId, () =>
+    rpc(
+      "split_assignment_room_leftovers",
+      {
+        p_room_id: input.roomId,
+        p_items: input.items.map(({ itemId, expectedItemRevision }) => ({ itemId, expectedItemRevision })),
+        p_participant_ids: input.participantIds,
+      },
+      decodeSealedRoomView
+    )
+  );
+}
+
+export async function setAssignmentRoomParticipantDone(
+  input: { roomId: string; done: boolean }
+): Promise<AssignmentRoomView> {
+  const memberToken = readCredentials(input.roomId).memberToken;
+  if (!memberToken) throw new LedgerError("invalid_token");
+  return mutateRoom(input.roomId, () =>
+    rpc(
+      "set_assignment_room_participant_done",
+      {
+        p_room_id: input.roomId,
+        p_member_token: memberToken,
+        p_done: input.done,
+      },
+      decodeSealedRoomView
+    )
+  );
 }
 
 export async function rotateAssignmentRoomJoin(

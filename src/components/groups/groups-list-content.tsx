@@ -7,6 +7,7 @@ import { useMemo, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { GroupAvatar } from "@/components/shared/group-avatar";
 import { LockedGroupNotice } from "@/components/keys/locked-group-notice";
+import { lockedGroupName } from "@/lib/ledger/group-names";
 import { IconButton } from "@/components/ui/icon-button";
 import { ListRow } from "@/components/ui/list-row";
 import { SectionCard } from "@/components/ui/section-card";
@@ -50,12 +51,13 @@ function GroupRow({
   const botGroup = isBotGroup(snapshot.members, meId);
   const locked = useKeyStore((state) => state.lockedGroupIds.includes(snapshot.group.id));
   const moneyRead = useAppStore((state) => selectMoneyRead(state, snapshot.group.id));
+  const name = locked ? lockedGroupName(snapshot, meId) : snapshot.group.name;
   const people = `${accepted.length + snapshot.guests.length} pessoas`;
 
   return (
     <ListRow
       href={`/app/groups/${snapshot.group.id}`}
-      title={snapshot.group.name}
+      title={name}
       subtitle={
         locked || moneyRead !== "ready"
           ? people

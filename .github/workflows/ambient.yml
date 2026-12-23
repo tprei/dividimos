@@ -2,7 +2,7 @@ name: Ambient Synthetic
 
 on:
   schedule:
-    - cron: "*/30 * * * *"
+    - cron: "17 */6 * * *"
   workflow_dispatch:
     inputs:
       experimental:

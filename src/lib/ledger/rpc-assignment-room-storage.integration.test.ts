@@ -32,12 +32,13 @@ const header = {
   fixedFeeCents: 100,
 };
 
-const items = [
+const items: CreateAssignmentRoomInput["items"] = [
   {
     description: "Prato",
     quantityMilliunits: 1_000,
     unitPriceCents: 2_500,
     totalPriceCents: 2_500,
+    splitMode: "per_unit",
   },
 ];
 
@@ -196,13 +197,14 @@ describe.skipIf(!isIntegrationTestReady)("assignment room storage RPCs", () => {
   });
 
   it("keeps each line's icon in the sealed draft and the draft immutable", async () => {
-    const iconItems = [
+    const iconItems: CreateAssignmentRoomInput["items"] = [
       { ...items[0], icon: "pizza" },
       {
         description: "Guaraná",
         quantityMilliunits: 1_000,
         unitPriceCents: 700,
         totalPriceCents: 700,
+        splitMode: "per_unit",
       },
     ];
     const room = await prepareRoom(hostActor, host, { items: iconItems });
@@ -254,6 +256,7 @@ describe.skipIf(!isIntegrationTestReady)("assignment room storage RPCs", () => {
           quantityMilliunits: 1_000,
           unitPriceCents: 1,
           totalPriceCents: 1,
+          splitMode: "per_unit",
         })),
       })
     ).rejects.toThrow("items are out of bounds");

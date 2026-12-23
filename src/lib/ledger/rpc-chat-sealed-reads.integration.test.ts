@@ -243,7 +243,7 @@ describe.skipIf(!isIntegrationTestReady)("sealed chat reads — versioned conver
     const room = await openActorRoom(await createE2eeActor(alice), {
       hostName: alice.name, groupTarget: { kind: "existing", groupId },
       header: { title: "Conta do grupo", occurredOn: "2026-11-27", serviceFeeBasisPoints: 0, fixedFeeCents: 0 },
-      items: [{ description: "Pizza", quantityMilliunits: 1_000, unitPriceCents: 4_500, totalPriceCents: 4_500 }],
+      items: [{ description: "Pizza", quantityMilliunits: 1_000, unitPriceCents: 4_500, totalPriceCents: 4_500, splitMode: "per_unit" }],
     });
     actorRpcValue(
       await clientOf(alice).rpc("announce_assignment_room", { p_room_id: room.roomId }), decodeAnnounceAssignmentRoomResult,

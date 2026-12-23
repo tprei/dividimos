@@ -7,13 +7,12 @@ import {
   openGroupPhoto, openGroupProfile, sealGroupPhoto, sealGroupProfile, sealInviteProfile,
   type GroupProfileV1, type GroupProfileWire, type InviteProfileV1,
 } from "@/lib/e2ee/group-profile";
-import { verifySignature } from "@/lib/e2ee/identity";
 import { openInviteKeyring, sealInviteKeyring } from "@/lib/e2ee/invite-keyring";
 import { sealRoomBill, type RoomBillIndex } from "@/lib/e2ee/room-bill";
 import {
   openRoomGroupKey, openRoomGuestKeyring, openRoomOwnerKey, sealRoomGroupKey, sealRoomGuestKeyring, sealRoomOwnerKey,
 } from "@/lib/e2ee/room-key";
-import { endorsementMessage, type KeyringEpochKey } from "@/lib/e2ee/labels";
+import { type KeyringEpochKey } from "@/lib/e2ee/labels";
 import { openGroupPix, sealGroupPix, sealOwnPix, type PixVaultV1 } from "@/lib/e2ee/pix-vault";
 import {
   decodeGroupPix, decodeInvitePreview, decodeLedgerClaimCapability, decodeLedgerRoomKey, decodeMutationAck,
@@ -145,44 +144,21 @@ export async function openE2eeActor(session: ActorSession, openings: ActorAccoun
     }
   }
 
-  async function wrapRecipients(
-    ids: readonly string[],
-    policy: "trusted" | "active" | "rotation" = "trusted",
-  ): Promise<ActorPublicKey[]> {
+  async function wrapRecipients(ids: readonly string[]): Promise<ActorPublicKey[]> {
     const rows = await ring.directory(ids);
-    const recipients: ActorPublicKey[] = [];
-    for (const id of new Set(ids)) {
-      const keys = rows.filter((row) => row.userId === id).sort((a, b) => a.generation - b.generation);
-      const active = keys.find((row) => row.supersededAt === null);
+    return [...new Set(ids)].map((id) => {
+      const active = rows.find((row) => row.userId === id && row.supersededAt === null);
       if (!active) throw new LedgerError("recipient_has_no_keys");
+      const identityPublicRaw = fromPgBytea(active.identityPublicKey);
+      const key = { userId: id, generation: active.generation, encryptionPublicRaw: fromPgBytea(active.encryptionPublicKey) };
       const pinned = wrapPins.get(id);
-      let trusted = active;
-      if (pinned) {
-        const previous = keys.find((row) => row.generation === pinned.generation);
-        if (!previous || !equalBytes(pinned.encryptionPublicRaw, fromPgBytea(previous.encryptionPublicKey)) ||
-            (pinned.identityPublicRaw && !equalBytes(pinned.identityPublicRaw, fromPgBytea(previous.identityPublicKey)))) {
-          throw new LedgerError("identity_changed");
-        }
-        trusted = previous;
-        for (const row of keys) {
-          if (row.generation !== trusted.generation + 1) continue;
-          const identityPublicRaw = fromPgBytea(row.identityPublicKey);
-          const encryptionPublicRaw = fromPgBytea(row.encryptionPublicKey);
-          if (!row.endorsement || !await verifySignature(fromPgBytea(trusted.identityPublicKey),
-            endorsementMessage(id, row.generation, identityPublicRaw, encryptionPublicRaw), fromPgBytea(row.endorsement))) break;
-          trusted = row;
-        }
-      }
-      if (trusted.generation !== active.generation) {
-        // Rotation leaves out an unendorsed newer generation, which the server accepts.
-        if (policy === "rotation" && id !== userId && !active.endorsement) continue;
-        if (policy !== "trusted") throw new LedgerError("identity_changed");
-      }
-      const key = { userId: id, generation: trusted.generation, encryptionPublicRaw: fromPgBytea(trusted.encryptionPublicKey) };
-      wrapPins.set(id, { ...key, identityPublicRaw: fromPgBytea(trusted.identityPublicKey) });
-      recipients.push(key);
-    }
-    return recipients;
+      const unchanged = pinned?.generation === key.generation
+        && equalBytes(pinned.encryptionPublicRaw, key.encryptionPublicRaw)
+        && (!pinned.identityPublicRaw || equalBytes(pinned.identityPublicRaw, identityPublicRaw));
+      if (pinned && !unchanged && key.generation <= pinned.generation) throw new LedgerError("identity_changed");
+      wrapPins.set(id, { ...key, identityPublicRaw });
+      return key;
+    });
   }
 
   const wrapEpochs = async (groupId: string, recipients: readonly ActorPublicKey[]) => {
@@ -313,7 +289,12 @@ export async function openE2eeActor(session: ActorSession, openings: ActorAccoun
     async rotate(groupId) {
       const state = actorRpcValue(await client.rpc("get_group_keyring_state", { p_group_id: groupId }), decodeGroupKeyringState);
       if (state.currentEpoch === null) throw new LedgerError("group_locked");
-      const recipients = await wrapRecipients(state.members.map((member) => member.userId), "rotation");
+      for (const key of await wrapRecipients(state.pending.map(({ userId: pendingId }) => pendingId))) {
+        actorRpcVoid(await client.rpc("fulfill_reshare", {
+          p_group_id: groupId, p_user_id: key.userId, p_generation: key.generation, p_wraps: await wrapEpochs(groupId, [key]),
+        }));
+      }
+      const recipients = await wrapRecipients(state.members.map((member) => member.userId));
       const epoch = state.currentEpoch + 1;
       const { proof, wraps } = await ring.mint({ groupId, epoch, recipients });
       const actual = actorRpcValue(await client.rpc("rotate_group_epoch", {
@@ -364,7 +345,7 @@ export async function openE2eeActor(session: ActorSession, openings: ActorAccoun
       return wraps;
     },
     async wrapsForActive(groupId: string, ids: readonly string[]) {
-      return wrapEpochs(groupId, await wrapRecipients(ids, "active"));
+      return wrapEpochs(groupId, await wrapRecipients(ids));
     },
     async sealLinkKeyring(groupId: string) {
       await ring.sync();

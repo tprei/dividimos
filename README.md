@@ -172,7 +172,7 @@ Os workflows ficam em `.github/workflows`.
 | `migrations.yml` | Checagem de segurança das migrations |
 | `android.yml`, `ios.yml` | Builds dos apps nativos |
 | `soak.yml` | Soak do ledger, todo dia às 06:00 UTC |
-| `ambient.yml` | Testes sintéticos contra a produção, a cada 30 minutos |
+| `ambient.yml` | Testes sintéticos contra a produção, a cada 6 horas |
 
 ## Testes
 

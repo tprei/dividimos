@@ -13,7 +13,7 @@ import { decodeGroupKeyringState } from "./keyring-wire";
 import { identitiesFor, type TrustedKey } from "./key-directory";
 import { keySession } from "./key-session";
 import { unlockedAccount } from "./keys";
-import { commitEpoch, syncKeyrings, type WrapInput } from "./keyring";
+import { commitEpoch, epochsThrough, sendGroupKeys, storedEpochsForUse, syncKeyrings, type WrapInput } from "./keyring";
 
 export type RotationBlocker = { code: "identity_changed" | "recipient_has_no_keys"; memberId: string | null };
 
@@ -42,13 +42,10 @@ export async function keyringWrapsForMembers(input: {
     if (memberId === account.userId) {
       recipient = account;
     } else {
-      const view = identities.get(memberId);
-      if (!view) throw new MemberKeyError("recipient_has_no_keys", memberId);
-      if (view.trusted === null) throw new MemberKeyError("identity_changed", memberId);
-      const newer = view.newerUntrusted;
-      if (newer?.unendorsed) continue;
-      if (newer) throw new MemberKeyError("identity_changed", memberId);
-      recipient = view.trusted;
+      const trusted = identities.get(memberId);
+      if (trusted === undefined) throw new MemberKeyError("recipient_has_no_keys", memberId);
+      if (trusted === null) throw new MemberKeyError("identity_changed", memberId);
+      recipient = trusted;
     }
     const sealed = await hpkeSeal({
       recipientPublicRaw: recipient.encryptionPublicRaw,
@@ -164,6 +161,27 @@ async function rotateGroupOnce(groupId: string, auth: number): Promise<boolean> 
   }
 }
 
+async function releaseBeforeRotation(input: {
+  groupId: string;
+  epoch: number;
+  pending: { userId: string; generation: number }[];
+  auth: number;
+}): Promise<void> {
+  const { groupId, epoch, pending, auth } = input;
+  const identities = await identitiesFor(pending.map(({ userId }) => userId));
+  for (const { userId, generation } of pending) {
+    if (getAuthGeneration() !== auth) return;
+    const recipient = identities.get(userId);
+    if (!recipient) continue;
+    if (recipient.generation !== generation) throw new LedgerError("incomplete_wraps");
+    await sendGroupKeys({ groupId, userId, generation, recipient, epoch }).catch((error: unknown) => {
+      const answered = error instanceof LedgerError
+        && (error.code === "request_obsolete" || error.code === "invalid_operation");
+      if (!answered) throw error;
+    });
+  }
+}
+
 async function rotateFromGroupState(input: {
   groupId: string;
   account: UnlockedAccount;
@@ -178,12 +196,24 @@ async function rotateFromGroupState(input: {
     if (keySession.currentEpochs.get(groupId) !== state.currentEpoch) await syncKeyrings();
     return false;
   }
-  const isAccepted = state.members.some((member) => member.userId === account.userId && member.status === "accepted");
-  if (!isAccepted) return false;
+  const self = state.members.find((member) => member.userId === account.userId);
+  if (self?.status !== "accepted") return false;
+  if (self.generation !== account.generation) throw new LedgerError("stale_account_key");
+  const historyElsewhere = state.members.some(
+    (member) => member.userId !== account.userId && member.status === "accepted",
+  );
+  if (historyElsewhere) await storedEpochsForUse(groupId, epochsThrough(state.currentEpoch));
+  if (getAuthGeneration() !== auth) return false;
+  await releaseBeforeRotation({ groupId, epoch: state.currentEpoch, pending: state.pending, auth });
+  if (getAuthGeneration() !== auth) return false;
   const epoch = state.currentEpoch + 1;
   const raw = generateSymmetricKeyBytes();
   const memberIds = state.members.map((member) => member.userId);
   const wraps = await keyringWrapsForMembers({ account, groupId, epoch, raw, memberIds });
+  const generations = new Map(state.members.map((member) => [member.userId, member.generation]));
+  if (wraps.some((wrap) => generations.get(wrap.recipientId) !== wrap.recipientGeneration)) {
+    throw new LedgerError("incomplete_wraps");
+  }
   const proof = await makeEpochProof({
     groupId,
     epoch,

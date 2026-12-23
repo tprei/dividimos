@@ -1,22 +1,29 @@
 "use client";
 
+import { Check } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
-import { RoomBoard } from "@/components/assignment-room/room-board";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { RoomBoard, type RoomBoardNotice } from "@/components/assignment-room/room-board";
 import { RoomBreakdown } from "@/components/assignment-room/room-breakdown";
 import { RoomJoin, type RoomJoinIdentity } from "@/components/assignment-room/room-join";
+import { RoomLeftovers, type RoomLeftoverItemRevision } from "@/components/assignment-room/room-leftovers";
 import {
   buildAssignmentRoomFailureMessage,
   RoomReview,
   type RoomPayerDraft,
 } from "@/components/assignment-room/room-review";
 import { preloadMiniature } from "@/components/shared/miniature";
+import { SplitModeTag } from "@/components/shared/split-mode-tag";
 import { Button } from "@/components/ui/button";
 import { haptics } from "@/hooks/use-haptics";
 import { buildAssignmentExpense } from "@/lib/assignment-room-money";
+import { leftoverClaimedNotice, switchedToPerUnitNotice, switchedToSharedNotice } from "@/lib/assignment-room-notices";
+import { compareItemAmounts, projectAssignmentRoomMoney, roomLeftoverItems, takenLeftovers } from "@/lib/assignment-room-projection";
 import { buildAssignmentRoomUrl } from "@/lib/assignment-room-qr";
+import { formatRoomTicks } from "@/lib/assignment-room-quantity";
 import { allocateEvenly } from "@/lib/expense-money";
 import type { RoomFinalizationParticipant } from "@/lib/ledger/decode-assignment-room";
+import { displayNames } from "@/lib/people";
 import { startAssignmentRoomRealtime } from "@/lib/sync/assignment-room-realtime";
 import { acceptInvitation } from "@/lib/sync/mutations-group";
 import {
@@ -36,15 +43,22 @@ import {
   rotateAssignmentRoomJoin,
   setAssignmentRoomClaim,
   setAssignmentRoomItemClaims,
+  setAssignmentRoomItemSplitMode,
+  setAssignmentRoomParticipantDone,
+  setAssignmentRoomShareMember,
+  splitAssignmentRoomLeftovers,
 } from "@/lib/sync/encrypted-assignment-rooms";
 import { attachAuthListener } from "@/lib/sync/auth";
 import { getAuthGeneration } from "@/lib/sync/client";
-import { ledgerErrorMessage } from "@/lib/sync/errors";
+import { LedgerError, ledgerErrorMessage } from "@/lib/sync/errors";
 import { useAppStore } from "@/stores/app-store";
 import { useAssignmentRoomStore } from "@/stores/assignment-room-store";
 import type {
   AssignmentItemShare,
+  AssignmentItemSplitMode,
   AssignmentRoomCompletion,
+  AssignmentRoomItem,
+  AssignmentRoomSnapshot,
   AssignmentRoomView,
 } from "@/types/assignment-room";
 import type { ExpensePayerPayload } from "@/types/ledger";
@@ -101,6 +115,44 @@ function completionActionLabel(completion: AssignmentRoomCompletion): string | u
   }
 }
 
+function canEditParticipantItems(view: AssignmentRoomView, participantId: string): boolean {
+  if (view.role === "participant") {
+    return participantId === view.room.selfParticipantId && view.room.status === "open";
+  }
+  return view.room.status === "open" || view.room.status === "closed";
+}
+
+function roomItem(room: AssignmentRoomSnapshot, itemId: string): AssignmentRoomItem {
+  const item = room.items.find((candidate) => candidate.id === itemId);
+  if (!item) throw new Error(`Item ${itemId} is missing from the room snapshot`);
+  return item;
+}
+
+function participantNames(room: AssignmentRoomSnapshot): Map<string, string> {
+  const active = room.participants
+    .filter((participant) => !participant.removed)
+    .map((participant) => ({ ...participant, name: participant.displayName }));
+  return displayNames(active, { style: "short", viewerId: room.selfParticipantId });
+}
+
+function namesFor(labels: Map<string, string>, ids: string[]): string[] {
+  return ids.flatMap((id) => {
+    const name = labels.get(id);
+    return name === undefined ? [] : [name];
+  });
+}
+
+function remainingTicksFor(room: AssignmentRoomSnapshot, itemId: string): number {
+  const projection = projectAssignmentRoomMoney(room);
+  return projection.ok ? projection.value.byItem[itemId].remainingTicks : 0;
+}
+
+function savedShares(room: AssignmentRoomSnapshot, itemId: string): AssignmentItemShare[] {
+  return room.claims
+    .filter((claim) => claim.itemId === itemId && claim.ticks > 0)
+    .map(({ participantId, ticks }) => ({ participantId, ticks }));
+}
+
 function RoomPageContent({ roomId }: RoomPageClientProps) {
   const router = useRouter();
   const accountId = useAppStore((state) => state.me?.id ?? null);
@@ -118,6 +170,14 @@ function RoomPageContent({ roomId }: RoomPageClientProps) {
     message: string;
   } | null>(null);
   const [splitError, setSplitError] = useState<{ itemId: string; message: string } | null>(null);
+  const [notice, setNotice] = useState<RoomBoardNotice | null>(null);
+  const noticeIdRef = useRef(0);
+  const leftoverNoticeQueueRef = useRef<RoomBoardNotice[]>([]);
+  const [leftoversOpen, setLeftoversOpen] = useState(false);
+  const [leftoversPending, setLeftoversPending] = useState(false);
+  const [leftoversError, setLeftoversError] = useState<string | null>(null);
+  const leftoversSplitRef = useRef(false);
+  const [donePending, setDonePending] = useState(false);
   const [pendingParticipantIds, setPendingParticipantIds] = useState<string[]>([]);
   const [rotatingInvite, setRotatingInvite] = useState(false);
   const [inviteOpen, setInviteOpen] = useState(false);
@@ -256,6 +316,41 @@ function RoomPageContent({ roomId }: RoomPageClientProps) {
     };
   }, [closedHostRevision, roomId]);
 
+  const onLeftoverRoomChange = useEffectEvent(
+    (before: AssignmentRoomSnapshot, after: AssignmentRoomSnapshot) => {
+      const listedIds = roomLeftoverItems(before).map(({ item }) => item.id);
+      const queued = takenLeftovers(before, after, listedIds).flatMap((taken): RoomBoardNotice[] => {
+        const item = roomItem(before, taken.itemId);
+        const name = participantNames(after).get(taken.participantId);
+        if (name === undefined) return [];
+        const id = nextNoticeId();
+        return [
+          {
+            id,
+            icon: <SplitModeTag mode={item.splitMode} variant="icon" size="sm" />,
+            children: leftoverClaimedNotice(name, item),
+            durationMs: 4000,
+            onDone: () => finishLeftoverNotice(id),
+          },
+        ];
+      });
+      if (queued.length === 0) return;
+      leftoverNoticeQueueRef.current.push(...queued);
+      setNotice(leftoverNoticeQueueRef.current.at(0) ?? null);
+    },
+  );
+
+  useEffect(() => {
+    if (!leftoversOpen) return;
+    return useAssignmentRoomStore.subscribe((state, previous) => {
+      if (leftoversSplitRef.current) return;
+      const before = previous.rooms[roomId]?.view?.room;
+      const after = state.rooms[roomId]?.view?.room;
+      if (!before || !after || before === after) return;
+      onLeftoverRoomChange(before, after);
+    });
+  }, [leftoversOpen, roomId]);
+
   // "Edit claims" is only meaningful for the current closing; a new status
   // must land back on the review screen in the same render it appears.
   const roomStatus = view?.room.status ?? null;
@@ -263,6 +358,8 @@ function RoomPageContent({ roomId }: RoomPageClientProps) {
   if (roomStatus !== lastRoomStatus) {
     setLastRoomStatus(roomStatus);
     setEditingClosed(false);
+    setLeftoversOpen(false);
+    setNotice(null);
   }
 
   const wasGuestRef = useRef(false);
@@ -382,12 +479,7 @@ function RoomPageContent({ roomId }: RoomPageClientProps) {
     if (!view || !entry?.connected) return false;
     const target = view.room.participants.find((participant) => participant.id === participantId);
     if (!target || target.removed) return false;
-    if (
-      (view.role === "participant" && (participantId !== view.room.selfParticipantId || view.room.status !== "open")) ||
-      (view.role === "host" && view.room.status !== "open" && view.room.status !== "closed")
-    ) {
-      return false;
-    }
+    if (!canEditParticipantItems(view, participantId)) return false;
     const item = view.room.items.find((candidate) => candidate.id === itemId);
     if (!item) return false;
     setClaimError(null);
@@ -401,6 +493,11 @@ function RoomPageContent({ roomId }: RoomPageClientProps) {
       });
       return true;
     } catch (error) {
+      if (error instanceof LedgerError && error.code === "stale_version") return false;
+      if (error instanceof LedgerError && error.code === "item_unavailable") {
+        showUnavailableNotice(itemId);
+        return false;
+      }
       setClaimError({ itemId, participantId, message: ledgerErrorMessage(error) });
       return false;
     }
@@ -419,6 +516,143 @@ function RoomPageContent({ roomId }: RoomPageClientProps) {
       await setAssignmentRoomItemClaims({ roomId, itemId, expectedItemRevision, shares });
       return true;
     } catch (error) {
+      setSplitError({ itemId, message: ledgerErrorMessage(error) });
+      return false;
+    }
+  }
+
+  function nextNoticeId() {
+    noticeIdRef.current += 1;
+    return noticeIdRef.current;
+  }
+
+  function clearNotice(id: number) {
+    setNotice((current) => (current?.id === id ? null : current));
+  }
+
+  function finishLeftoverNotice(id: number) {
+    leftoverNoticeQueueRef.current = leftoverNoticeQueueRef.current.filter((queued) => queued.id !== id);
+    setNotice(leftoverNoticeQueueRef.current.at(0) ?? null);
+  }
+
+  function resetLeftoverNotices() {
+    leftoverNoticeQueueRef.current = [];
+    setNotice(null);
+  }
+
+  function leaveClosedEditing() {
+    setEditingClosed(false);
+    setNotice(null);
+  }
+
+  function showUnavailableNotice(itemId: string) {
+    const latest = useAssignmentRoomStore.getState().rooms[roomId]?.view;
+    const remaining = latest ? remainingTicksFor(latest.room, itemId) : 0;
+    const id = nextNoticeId();
+    setNotice({
+      id,
+      icon: <SplitModeTag mode="per_unit" variant="icon" size="sm" />,
+      children: remaining > 0
+        ? `Não está mais disponível. Sobrou ${formatRoomTicks(remaining)}.`
+        : "Alguém pegou antes de você.",
+      durationMs: 4000,
+      onDone: () => clearNotice(id),
+    });
+  }
+
+  function showSplitSwitchNotice(
+    before: AssignmentRoomSnapshot,
+    after: AssignmentRoomSnapshot,
+    item: AssignmentRoomItem,
+    splitMode: AssignmentItemSplitMode,
+  ) {
+    const change = compareItemAmounts(before, after, item.id);
+    const moved = change.ok ? change.value : { more: [], less: [], same: [] };
+    const labels = participantNames(after);
+    const children = splitMode === "per_unit"
+      ? switchedToPerUnitNotice(item, namesFor(labels, moved.same))
+      : switchedToSharedNotice(item, namesFor(labels, moved.more), namesFor(labels, moved.less));
+    const id = nextNoticeId();
+    const previousMode = item.splitMode;
+    const undoRevision = roomItem(after, item.id).revision;
+    const restoreShares = previousMode === "per_unit" ? savedShares(before, item.id) : [];
+    setNotice({
+      id,
+      itemId: item.id,
+      icon: <SplitModeTag mode={splitMode} variant="icon" size="sm" />,
+      children,
+      durationMs: 8000,
+      onDone: () => clearNotice(id),
+      actionLabel: "Desfazer",
+      onAction: () => {
+        if (useAssignmentRoomStore.getState().rooms[roomId]?.pendingItemIds.includes(item.id)) return;
+        clearNotice(id);
+        void undoSplitSwitch(item.id, previousMode, undoRevision, restoreShares);
+      },
+    });
+  }
+
+  async function undoSplitSwitch(
+    itemId: string,
+    splitMode: AssignmentItemSplitMode,
+    expectedItemRevision: number,
+    restoreShares: AssignmentItemShare[],
+  ) {
+    try {
+      const reverted = await setAssignmentRoomItemSplitMode({ roomId, itemId, expectedItemRevision, splitMode });
+      const activeIds = new Set(
+        reverted.room.participants.filter((participant) => !participant.removed).map((participant) => participant.id),
+      );
+      const shares = restoreShares.filter((share) => activeIds.has(share.participantId));
+      if (shares.length === 0) return;
+      await setAssignmentRoomItemClaims({
+        roomId,
+        itemId,
+        expectedItemRevision: roomItem(reverted.room, itemId).revision,
+        shares,
+      });
+    } catch (error) {
+      haptics.error();
+      const id = nextNoticeId();
+      setNotice({
+        id,
+        icon: <SplitModeTag mode={splitMode} variant="icon" size="sm" />,
+        children: ledgerErrorMessage(error),
+        durationMs: 4000,
+        onDone: () => clearNotice(id),
+      });
+    }
+  }
+
+  async function handleShareMember(itemId: string, participantId: string, member: boolean) {
+    if (!view || !entry?.connected || !canEditParticipantItems(view, participantId)) return;
+    setClaimError(null);
+    try {
+      await setAssignmentRoomShareMember({ roomId, itemId, participantId, member });
+    } catch (error) {
+      haptics.error();
+      setClaimError({ itemId, participantId, message: ledgerErrorMessage(error) });
+    }
+  }
+
+  async function handleSwitchSplitMode(
+    itemId: string,
+    splitMode: AssignmentItemSplitMode,
+    expectedItemRevision: number,
+  ): Promise<boolean> {
+    if (!view || !entry?.connected || view.role !== "host") return false;
+    if (view.room.status !== "open" && view.room.status !== "closed") return false;
+    const before = view.room;
+    const item = before.items.find((candidate) => candidate.id === itemId);
+    if (!item) return false;
+    setSplitError(null);
+    try {
+      const result = await setAssignmentRoomItemSplitMode({ roomId, itemId, expectedItemRevision, splitMode });
+      setClaimError((current) => (current?.itemId === itemId ? null : current));
+      showSplitSwitchNotice(before, result.room, item, splitMode);
+      return true;
+    } catch (error) {
+      haptics.error();
       setSplitError({ itemId, message: ledgerErrorMessage(error) });
       return false;
     }
@@ -486,6 +720,57 @@ function RoomPageContent({ roomId }: RoomPageClientProps) {
       setCancelPending(false);
     }
   }
+  function openLeftovers() {
+    resetLeftoverNotices();
+    setLeftoversError(null);
+    setLeftoversOpen(true);
+  }
+
+  function leaveLeftovers() {
+    resetLeftoverNotices();
+    setLeftoversError(null);
+    setLeftoversOpen(false);
+  }
+
+  async function handleSplitLeftovers(items: RoomLeftoverItemRevision[], participantIds: string[]) {
+    if (!view || !entry?.connected || view.role !== "host" || leftoversPending) return;
+    if (view.room.status !== "open") return;
+    setLeftoversPending(true);
+    setLeftoversError(null);
+    leftoversSplitRef.current = true;
+    try {
+      await splitAssignmentRoomLeftovers({ roomId, items, participantIds });
+      haptics.success();
+      leaveLeftovers();
+    } catch (error) {
+      haptics.error();
+      setLeftoversError(ledgerErrorMessage(error));
+    } finally {
+      leftoversSplitRef.current = false;
+      setLeftoversPending(false);
+    }
+  }
+
+  async function handleDoneChange(done: boolean) {
+    if (!view || !entry?.connected || view.room.status !== "open" || donePending) return;
+    setDonePending(true);
+    try {
+      await setAssignmentRoomParticipantDone({ roomId, done });
+    } catch (error) {
+      haptics.error();
+      const id = nextNoticeId();
+      setNotice({
+        id,
+        icon: <Check />,
+        children: ledgerErrorMessage(error),
+        durationMs: 4000,
+        onDone: () => clearNotice(id),
+      });
+    } finally {
+      setDonePending(false);
+    }
+  }
+
   function handleCreateBill() {
     const destination = "/app/bill/new";
     router.push(accountId ? destination : `/auth?next=${encodeURIComponent(destination)}`);
@@ -680,6 +965,23 @@ function RoomPageContent({ roomId }: RoomPageClientProps) {
     );
   }
 
+  if (view.role === "host" && leftoversOpen && view.room.status === "open") {
+    return (
+      <>
+        {pageError && <p role="alert" className="mx-auto mt-3 max-w-2xl rounded-xl border px-4 py-3 text-sm text-destructive-text">{pageError}</p>}
+        <RoomLeftovers
+          room={view.room}
+          connected={entry?.connected ?? false}
+          pending={leftoversPending}
+          error={leftoversError}
+          notice={notice}
+          onBack={leaveLeftovers}
+          onSplit={handleSplitLeftovers}
+        />
+      </>
+    );
+  }
+
   const boardError = pageError ?? completionError;
   return (
     <>
@@ -699,9 +1001,12 @@ function RoomPageContent({ roomId }: RoomPageClientProps) {
         inviteError={inviteError}
         closePending={closePending}
         cancelPending={cancelPending}
-        onBack={editingClosed ? () => setEditingClosed(false) : () => router.back()}
-        onReview={view.role === "host" && view.room.status === "closed" ? () => setEditingClosed(false) : undefined}
+        onBack={editingClosed ? leaveClosedEditing : () => router.back()}
+        onReview={view.role === "host" && view.room.status === "closed" ? leaveClosedEditing : undefined}
         onClaim={handleClaim}
+        onShareMember={(itemId, participantId, member) => void handleShareMember(itemId, participantId, member)}
+        onSwitchSplitMode={handleSwitchSplitMode}
+        notice={notice}
         onSplit={handleSplit}
         onDismissSplitError={() => setSplitError(null)}
         onRotateInvite={handleRotateInvite}
@@ -709,6 +1014,9 @@ function RoomPageContent({ roomId }: RoomPageClientProps) {
         onClose={handleClose}
         onCancel={handleCancel}
         onCreateBill={handleCreateBill}
+        donePending={donePending}
+        onReviewLeftovers={openLeftovers}
+        onDoneChange={(done) => void handleDoneChange(done)}
       />
     </>
   );
