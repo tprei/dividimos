@@ -24,7 +24,7 @@ test.describe("Lembrar reports that the reminder went out", () => {
     });
 
     await loginAs(alice);
-    await page.getByRole("button", { name: /^Bob Lembrado, .*Grupo Lembrete$/ }).click();
+    await page.getByRole("button", { name: /^Bob Lembrado, .*Grupo Lembrete, Cobrar$/ }).click();
 
     const remind = page.getByRole("button", { name: "Lembrar" });
     await expect(remind).toBeEnabled();

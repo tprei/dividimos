@@ -81,6 +81,7 @@ function bill(input: { groupId: string; title: string; payload: ExpensePayload }
 }
 
 type Trip = {
+  jantarId: string;
   groupId: string;
   marketId: string;
   pizzaId: string;
@@ -93,9 +94,8 @@ async function encryptedTrip(users: TestUser[]): Promise<Trip> {
   const [ana, bruno, carla] = users;
   const groupId = await createKeyedGroup({ owner: ana, accepted: [bruno, carla] });
   const [anaActor, brunoActor, carlaActor] = await Promise.all(users.map(createE2eeActor));
-  const jantar = await anaActor.createExpense(
-    bill({ groupId, title: "Jantar", payload: equalSplitPayload([ana.id, bruno.id, carla.id], 3000) }),
-  );
+  const dinner = bill({ groupId, title: "Jantar", payload: equalSplitPayload([ana.id, bruno.id, carla.id], 3000) });
+  const jantar = await anaActor.createExpense(dinner);
   const market = bill({ groupId, title: "Mercado", payload: equalSplitPayload([bruno.id, ana.id], 1600) });
   const marketCreated = await brunoActor.createExpense(market);
   const edited = bill({ groupId, title: "Mercado e padaria", payload: equalSplitPayload([bruno.id, ana.id], 2000) });
@@ -121,6 +121,7 @@ async function encryptedTrip(users: TestUser[]): Promise<Trip> {
   ];
   return {
     groupId,
+    jantarId: dinner.expenseId,
     marketId: market.expenseId,
     pizzaId: pizza.expenseId,
     keptId: kept,
@@ -204,6 +205,10 @@ describe.skipIf(!isIntegrationTestReady)("encrypted ledger read adapter", () => 
     expect(anaGroup?.settlements).toEqual(confirmedSettlements);
     expect(anaState.sharedSpending[bruno.id]).toEqual({
       expenseCount: 2, totalCents: 5000, myShareCents: 2000, theirShareCents: 2000,
+      lastBills: [
+        { id: trip.marketId, createdAt: expect.any(String) },
+        { id: trip.jantarId, createdAt: expect.any(String) },
+      ],
     });
     for (const health of Object.values(anaState.expenseHealth)) {
       expect(health).toMatchObject({ contentInconsistent: false, invalidLatest: false });

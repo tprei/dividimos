@@ -194,7 +194,7 @@ describe("ledger-write", () => {
       createdAt: null,
       v1AssignmentRoomId: null,
       lastVersionNo: 1,
-      versions: [{ seq: 7, versionNo: 1, valid: false, reason: "bad_signature", lifecycle: "active", authorId: ME }],
+      versions: [{ seq: 7, versionNo: 1, valid: false, reason: "bad_signature", lifecycle: "active", authorId: ME, money: null }],
       current: null,
       invalidLatest: true,
       unsupported: false,

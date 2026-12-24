@@ -9,33 +9,18 @@ import {
   type DebtRowButtonProps,
 } from "@/settlements/ui/balances/debt-row";
 import { Button } from "@/shared/ui/button";
-import { Money } from "@/shared/ui/money";
 import { SectionCard } from "@/shared/ui/section-card";
 import { SectionHeading } from "@/shared/ui/section-heading";
 import { staggerContainer, staggerItem } from "@/shared/ui/animations";
-import type { selectHomeMode } from "@/shell/ui/home/home-selectors";
 
 type Props = {
   showFirstUseCard: boolean;
-  homeMode: ReturnType<typeof selectHomeMode>;
-  owes: DebtRow[];
-  owed: DebtRow[];
-  owesTotal: number;
-  owedTotal: number;
+  debts: DebtRow[];
   names: Map<string, string>;
   onSelect: DebtRowButtonProps["onSelect"];
 };
 
-export function DashboardDebtLists({
-  showFirstUseCard,
-  homeMode,
-  owes,
-  owed,
-  owesTotal,
-  owedTotal,
-  names,
-  onSelect,
-}: Props) {
+export function DashboardDebtLists({ showFirstUseCard, debts, names, onSelect }: Props) {
   return (
     <div className="space-y-6 empty:hidden" data-tour="debt-lists">
       {showFirstUseCard && (
@@ -56,66 +41,29 @@ export function DashboardDebtLists({
           </Button>
         </SectionCard>
       )}
-      {homeMode === "outstanding" && (
-        <>
-          {owes.length > 0 && (
-            <section>
-              <SectionHeading
-                title="A pagar"
-                trailing={<Money cents={owesTotal} tone="negative" />}
-              />
+      {debts.length > 0 && (
+        <section>
+          <SectionHeading title="Pra acertar" count={debts.length} />
+          <motion.div
+            variants={staggerContainer}
+            initial="hidden"
+            animate="visible"
+            className="divide-y divide-border overflow-hidden rounded-2xl border bg-card"
+          >
+            {debts.map((row, index) => (
               <motion.div
-                variants={staggerContainer}
-                initial="hidden"
-                animate="visible"
-                className="divide-y divide-border overflow-hidden rounded-2xl border bg-card"
+                key={`${row.groupId}-${row.counterpartyId}-${row.direction}`}
+                variants={index < 6 ? staggerItem : undefined}
               >
-                {owes.map((row, index) => (
-                  <motion.div
-                    key={`${row.groupId}-${row.counterpartyId}`}
-                    variants={index < 6 ? staggerItem : undefined}
-                  >
-                    <DebtRowButton
-                      row={row}
-                      displayName={names.get(row.counterpartyId)}
-                      onSelect={onSelect}
-                    />
-                  </motion.div>
-                ))}
+                <DebtRowButton
+                  row={row}
+                  displayName={names.get(row.counterpartyId)}
+                  onSelect={onSelect}
+                />
               </motion.div>
-            </section>
-          )}
-
-          {owed.length > 0 && (
-            <section>
-              <SectionHeading
-                title="A receber"
-                trailing={<Money cents={owedTotal} tone="positive" />}
-              />
-              <motion.div
-                variants={staggerContainer}
-                initial="hidden"
-                animate="visible"
-                className="divide-y divide-border overflow-hidden rounded-2xl border bg-card"
-              >
-                {owed.map((row, index) => (
-                  <motion.div
-                    key={`${row.groupId}-${row.counterpartyId}`}
-                    variants={
-                      index + owes.length < 6 ? staggerItem : undefined
-                    }
-                  >
-                    <DebtRowButton
-                      row={row}
-                      displayName={names.get(row.counterpartyId)}
-                      onSelect={onSelect}
-                    />
-                  </motion.div>
-                ))}
-              </motion.div>
-            </section>
-          )}
-        </>
+            ))}
+          </motion.div>
+        </section>
       )}
     </div>
   );

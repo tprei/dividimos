@@ -294,6 +294,8 @@ describe("DashboardContent", () => {
       "/app/scan-invite",
     );
     expect(screen.getByRole("link", { name: "Criar ou entrar num grupo" })).toHaveAttribute("href", "/app/groups");
+    expect(screen.queryByRole("link", { name: "Nova conta" })).not.toBeInTheDocument();
+    expect(screen.queryByText(/R\$/)).not.toBeInTheDocument();
     expect(screen.getByText("Escanear nota")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Cobrar rápido" })).toBeInTheDocument();
   });
@@ -352,16 +354,18 @@ describe("DashboardContent", () => {
     );
   });
 
-  it("has no payment actions when all balances are settled", () => {
+  it("offers a new bill and shows no amounts once all balances are settled", () => {
     seedStore([snapshot({ balances: [] })]);
     render(<DashboardContent />);
-    expect(screen.queryByRole("heading", { name: "A pagar" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "A receber" })).not.toBeInTheDocument();
+    const hero = within(screen.getByRole("region", { name: "Seu saldo" }));
+    expect(hero.getByText("Tudo acertado")).toBeInTheDocument();
+    expect(hero.getByRole("link", { name: "Nova conta" })).toHaveAttribute("href", "/app/bill/new");
+    expect(hero.queryByText(/R\$/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: /Pra acertar/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /você deve|te deve/ })).not.toBeInTheDocument();
   });
 
-  it("renders debt lists when debts exist", () => {
-    // Single-direction fixture: only owes
+  it("does not read as settled when open debts cancel each other out", () => {
     seedStore([
       snapshot({
         balances: [
@@ -369,15 +373,23 @@ describe("DashboardContent", () => {
           { kind: "user", participantId: carol.id, netCents: 5000 },
         ],
       }),
+      snapshot({
+        group: { id: "g2", name: "Almoço" },
+        balances: [
+          { kind: "user", participantId: me.id, netCents: 5000 },
+          { kind: "user", participantId: dave.id, netCents: -5000 },
+        ],
+      }),
     ]);
-    const { unmount } = render(<DashboardContent />);
+    render(<DashboardContent />);
 
-    expect(screen.getByRole("heading", { name: "A pagar" })).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "A receber" })).not.toBeInTheDocument();
+    const hero = within(screen.getByRole("region", { name: "Seu saldo" }));
+    expect(hero.getByText(/^R\$\s*0,00$/)).toBeInTheDocument();
+    expect(hero.queryByText("Tudo acertado")).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Pra acertar 2" })).toBeInTheDocument();
+  });
 
-    unmount();
-
-    // Two-direction fixture: both owes and owed
+  it("lists what to pay before what to collect, each with its action", () => {
     seedStore([
       snapshot({
         balances: [
@@ -399,8 +411,12 @@ describe("DashboardContent", () => {
     ]);
     render(<DashboardContent />);
 
-    expect(screen.getByRole("heading", { name: "A pagar" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "A receber" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Pra acertar 2" })).toBeInTheDocument();
+    const rows = screen.getAllByRole("button", { name: /você deve|te deve/ });
+    expect(rows.map((row) => row.getAttribute("aria-label")?.replace(/\s/g, " "))).toEqual([
+      "Carol Souza, você deve R$ 50,00, Jantar, Pagar",
+      "Dave Lima, te deve R$ 30,00, Almoço, Cobrar",
+    ]);
   });
 
   it("renders up to 3 recent bills with Ver todas link when bills exist", () => {
@@ -564,8 +580,8 @@ describe("DashboardContent", () => {
       useAppStore.setState({ ledgerRead: { g1: READY, g2: READY } });
     });
 
-    expect(within(hero).getByText("Você deve no total")).toBeInTheDocument();
-    expect(within(hero).getByText(/^R\$\s*20,00$/)).toHaveClass("text-destructive-text");
+    expect(within(hero).getByText("Seu saldo")).toBeInTheDocument();
+    expect(within(hero).getByText(/^−R\$\s*20,00$/)).toHaveClass("text-destructive-text");
     expect(screen.getByRole("button", { name: /Dave Lima, te deve/ })).toBeInTheDocument();
   });
 

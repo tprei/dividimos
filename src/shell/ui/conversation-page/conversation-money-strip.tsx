@@ -7,7 +7,7 @@ import { MoneyReadState } from "@/groups/ui/money-read-state";
 import { LockedGroupNotice } from "@/keys/ui/locked-group-notice";
 import { useAskForAccess } from "@/keys/ui/use-ask-for-access";
 import { firstNameOf } from "@/people/domain/display-name";
-import { ConversationPayButton } from "@/settlements/ui/pay/conversation-pay-button";
+import { DebtPayButton } from "@/settlements/ui/pay/debt-pay-button";
 
 function QuietStrip({ children }: { children: ReactNode }) {
   return (
@@ -18,7 +18,6 @@ function QuietStrip({ children }: { children: ReactNode }) {
 }
 
 type ConversationMoneyStripProps = {
-  groupId: string;
   meId: string;
   counterparty: DirectCounterparty;
   declined: boolean;
@@ -31,7 +30,7 @@ type ConversationMoneyStripProps = {
 };
 
 function Balance(props: ConversationMoneyStripProps) {
-  const { groupId, meId, counterparty, declined, locked, moneyRead, netCents, debtRows, retrying, onRetry } = props;
+  const { meId, counterparty, declined, locked, moneyRead, netCents, debtRows, retrying, onRetry } = props;
   const { person, status } = counterparty;
   const askForAccess = useAskForAccess();
   if (locked) return <LockedGroupNotice personName={firstNameOf(person.name)} onAsk={askForAccess} />;
@@ -48,15 +47,7 @@ function Balance(props: ConversationMoneyStripProps) {
       netCents={netCents}
       owedLabel={`${firstNameOf(person.name)} te deve`}
       departedLabel={status === "departed" ? `${person.name} saiu do grupo` : undefined}
-      action={
-        <ConversationPayButton
-          groupId={groupId}
-          meId={meId}
-          counterpartyId={person.id}
-          counterpartyName={person.name}
-          rows={debtRows}
-        />
-      }
+      action={<DebtPayButton meId={meId} debts={debtRows} />}
     />
   );
 }

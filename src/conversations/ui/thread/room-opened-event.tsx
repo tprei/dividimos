@@ -1,29 +1,24 @@
 "use client";
 
-import { ChatRailRow } from "@/conversations/ui/thread/chat-rail-row";
+import type { GroupEvent } from "@/conversations/domain/message";
 import { RoomOpenedCard } from "@/conversations/ui/thread/room-opened-card";
+import { TimelineRow } from "@/conversations/ui/thread/timeline-row";
+import type { GroupPerson } from "@/groups/domain/event-names";
+import { selectRoomAccess, selectRoomSummary } from "@/rooms/application/rooms-selectors";
 import type { OpenableGroupRoom } from "@/rooms/ui/list/use-open-group-room";
 import { useAppStore } from "@/store/app-store";
-import { selectRoomAccess, selectRoomSummary } from "@/rooms/application/rooms-selectors";
-import type { GroupEvent } from "@/conversations/domain/message";
 
 interface RoomOpenedEventProps {
   event: GroupEvent;
   meId: string;
   actorName: string;
-  spaced: boolean;
+  people: readonly GroupPerson[];
   pendingRoomId: string | null;
   onOpenRoom: (room: OpenableGroupRoom) => void;
+  onOpenPerson?: (userId: string) => void;
 }
 
-export function RoomOpenedEvent({
-  event,
-  meId,
-  actorName,
-  spaced,
-  pendingRoomId,
-  onOpenRoom,
-}: RoomOpenedEventProps) {
+export function RoomOpenedEvent({ event, meId, actorName, people, pendingRoomId, onOpenRoom, onOpenPerson }: RoomOpenedEventProps) {
   const payloadRoomId = event.payload.roomId;
   const roomId = typeof payloadRoomId === "string" ? payloadRoomId : "";
   const summary = useAppStore((state) => selectRoomSummary(state, roomId));
@@ -35,11 +30,10 @@ export function RoomOpenedEvent({
   if (summary === null) return null;
 
   return (
-    <ChatRailRow marker={{ kind: "expense" }} spaced={spaced}>
+    <TimelineRow people={people} viewerId={meId} onOpenPerson={onOpenPerson}>
       <RoomOpenedCard
         summary={summary}
         actorName={actorName}
-        at={event.createdAt}
         viewerId={meId}
         joined={access === "joined"}
         removed={access === "removed"}
@@ -47,6 +41,6 @@ export function RoomOpenedEvent({
         disabled={pendingRoomId !== null}
         onOpenRoom={() => onOpenRoom(summary)}
       />
-    </ChatRailRow>
+    </TimelineRow>
   );
 }

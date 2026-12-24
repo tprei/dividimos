@@ -23,21 +23,20 @@ export function dmExpenseHeader(
   };
 }
 
-export function dmExpensePayload(
-  me: Me,
-  otherId: string,
-  shares: [number, number],
-  payerIndex: 0 | 1,
-  totalCents: number,
-): ExpensePayload {
+interface QuickPayload {
+  userIds: readonly string[];
+  /** Centavos per person, in the order of `userIds`. */
+  shares: number[];
+  payerId: string;
+  totalCents: number;
+}
+
+export function dmExpensePayload({ userIds, shares, payerId, totalCents }: QuickPayload): ExpensePayload {
   return {
     items: [],
-    participants: [
-      { kind: "user", userId: me.id },
-      { kind: "user", userId: otherId },
-    ],
-    shares: [shares[0], shares[1]],
-    payers: [{ participantIndex: payerIndex, amountCents: totalCents }],
+    participants: userIds.map((userId) => ({ kind: "user", userId })),
+    shares,
+    payers: [{ participantIndex: userIds.indexOf(payerId), amountCents: totalCents }],
     itemAssignments: null,
   };
 }
@@ -215,36 +214,30 @@ export function resolveDraftExpense(
   }
 
   const header = dmExpenseHeader(result.title || "Conta", totalCents, result.merchantName);
-  const payload = dmExpensePayload(
-    me,
-    counterparty.id,
+  const payload = dmExpensePayload({
+    userIds: [me.id, counterparty.id],
     shares,
-    actors.payerId === me.id ? 0 : 1,
+    payerId: actors.payerId,
     totalCents,
-  );
+  });
 
   return { kind: "ready", header, payload };
 }
 
-/** One expense between the two people of a conversation, ready to be saved. */
+/** One expense typed in a chat, ready to be saved. */
 export type DmExpenseSend = { groupId: string; header: ExpenseHeader; payload: ExpensePayload };
 
 /** What a form becomes: an expense, a refusal, or a trip to the full wizard. */
 export type DmBuild = { sent: DmExpenseSend } | { error: string } | { redirect: string };
 
-export interface QuickSplitResult {
-  title: string;
-  amountCents: number;
-  splitType: DivisionMethod;
-  shares: Array<{ userId: string; shareAmountCents: number }>;
-  payerId: string;
-}
-
+/** A split as the form holds it, enough to show it again exactly as it was sent. */
 export interface QuickSplitForm {
   title: string;
   totalCents: number;
-  splitMethod: DivisionMethod;
-  myPercentage: string;
-  myFixedCents: number;
   payerId: string;
+  mode: DivisionMethod;
+  included: readonly string[];
+  basisPointsById: Readonly<Record<string, number>>;
+  /** What each included person ends up with under the mode. */
+  centsById: Readonly<Record<string, number>>;
 }

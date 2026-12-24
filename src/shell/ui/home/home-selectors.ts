@@ -11,7 +11,7 @@ import { displayNames } from "@/people/domain/display-name";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import { memberOf } from "@/groups/domain/membership";
 
-type HomeMode = "first-use" | "outstanding" | "settled";
+export type HomeMode = "first-use" | "outstanding" | "settled";
 let recentCache: {
   groups: AppState["groups"];
   ledgerRead: AppState["ledgerRead"];

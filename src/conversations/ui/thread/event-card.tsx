@@ -1,194 +1,135 @@
 "use client";
 
-import { ArrowRight, Check } from "lucide-react";
-import { useState } from "react";
-import { CardTime, EventExpenseCard } from "@/conversations/ui/thread/event-expense-card";
-import { Button } from "@/shared/ui/button";
-import { Money } from "@/shared/ui/money";
-import { describeEvent, settlementPayerOf } from "@/conversations/domain/event-copy";
-import { isSettlementParty } from "@/settlements/domain/settlement-policy";
-import { payloadNumber, payloadString } from "@/conversations/domain/event-payload";
-import { cn } from "@/shared/ui/cn";
-import { SettlementDetailPopover } from "@/settlements/ui/balances/settlement-detail-popover";
-import { VoidSettlementDialog } from "@/settlements/ui/balances/void-settlement-dialog";
-import { useConfirmationPreferences } from "@/expenses/ui/use-confirmation-preferences";
-import { useVoidSettlement } from "@/settlements/ui/balances/use-void-settlement";
+import { Check, HandCoins, Pencil, Trash2 } from "lucide-react";
+import Image from "next/image";
+import { billLine, type EventCopyContext, eventLine, paymentNames } from "@/conversations/domain/event-copy";
+import { type EventPayment, paymentOf } from "@/conversations/domain/event-payload";
 import type { GroupEvent } from "@/conversations/domain/message";
-import type { Settlement, SettlementStatus } from "@/ledger/domain/settlement-record";
+import type { EventRow } from "@/conversations/domain/timeline";
+import { TimelineCard } from "@/conversations/ui/thread/timeline-card";
+import type { GroupPerson } from "@/groups/domain/event-names";
+import { GroupPersonAvatar } from "@/settlements/ui/balances/group-person-avatar";
+import { usePaymentDetail } from "@/settlements/ui/balances/use-payment-detail";
+import { Money } from "@/shared/ui/money";
+import { MyPart } from "@/shared/ui/my-part";
 
-const EXPENSE_KINDS: Record<string, true> = {
-  expense_created: true,
-  expense_edited: true,
-  expense_deleted: true,
-  expense_restored: true,
-};
-
-const SETTLEMENT_KINDS: Record<string, true> = {
-  settlement_recorded: true,
-  settlement_voided: true,
-};
-
-const STATUS_CONFIG: Record<SettlementStatus, { label: string; className: string }> = {
-  confirmed: { label: "Confirmado", className: "text-success-text" },
-  voided: { label: "Desfeito", className: "text-muted-foreground" },
-};
-
-interface EventCardProps {
-  event: GroupEvent;
+export interface EventCardProps {
+  events: EventRow;
   groupId: string;
-  meId: string;
-  settlement: Settlement | null;
-  latestStatus: SettlementStatus | null;
-  nameOf: (userId: string) => string;
-  myShareCents?: number;
+  copy: EventCopyContext;
+  personOf: (id: string) => GroupPerson | null;
+  /** The payment this event recorded was undone later. */
+  voided: boolean;
 }
 
-export function EventCard({ event, groupId, meId, settlement, latestStatus, nameOf, myShareCents }: EventCardProps) {
-  const { busy, confirmOpen, setConfirmOpen, undo } = useVoidSettlement({
-    groupId,
-    settlementId: settlement?.id ?? event.settlementId ?? null,
-  });
-  const [detailOpen, setDetailOpen] = useState(false);
-  const [settlementAnchor, setSettlementAnchor] = useState<HTMLElement | null>(null);
-  const [preferences, updatePreferences] = useConfirmationPreferences(meId);
-  const actorName = event.actor?.name ?? (event.actorId ? nameOf(event.actorId) : "");
-  const copy = describeEvent(event, {
-    actorName,
-    nameOf,
-    expenseTitle: event.expenseTitle,
-    viewerId: meId,
-  });
-
-  if (!(event.kind in EXPENSE_KINDS) && !(event.kind in SETTLEMENT_KINDS)) {
+function BillCard({ event, copy }: { event: GroupEvent; copy: EventCopyContext }) {
+  const { bill } = event;
+  const title = event.expenseTitle ?? "Conta";
+  const href = `/app/bill/${event.expenseId}`;
+  const what = billLine(event, copy);
+  if (event.kind === "expense_deleted") {
     return (
-      <div className="flex min-h-6 items-baseline gap-2">
-        <p className="min-w-0 flex-1 text-xs text-muted-foreground" data-testid="event-sentence">
-          {copy}
-        </p>
-        <CardTime at={event.createdAt} />
-      </div>
+      <TimelineCard
+        tone="gone"
+        icon={<Trash2 className="text-muted-foreground" />}
+        href={href}
+        title={title}
+        struck
+        amount={<span className="text-sm leading-5 font-normal text-muted-foreground">{what}</span>}
+        data-testid="event-expense-card"
+      />
     );
   }
-
-  if (event.kind in EXPENSE_KINDS) {
-    return (
-      <EventExpenseCard event={event} actorName={actorName} copy={copy} myShareCents={myShareCents} />
-    );
-  }
-
-  const status: SettlementStatus =
-    settlement?.status ??
-    latestStatus ??
-    (event.kind === "settlement_voided" ? "voided" : "confirmed");
-  const cfg = STATUS_CONFIG[status];
-  const settlementId = settlement?.id ?? event.settlementId ?? null;
-  const toUserId =
-    settlement?.toUserId ??
-    payloadString(event.payload, "toUserId") ??
-    event.subjectUserId ??
-    null;
-  const payer = settlement
-    ? { kind: settlement.fromKind, id: settlement.fromId }
-    : settlementPayerOf(event);
-  const amountCents =
-    settlement?.amountCents ?? payloadNumber(event.payload, "amountCents") ?? 0;
-
-  const canUndo = settlementId !== null && status === "confirmed" && isSettlementParty(meId, payer, toUserId);
-
-
+  const edited = event.kind === "expense_edited";
+  const old = bill?.previousTotalCents ?? null;
   return (
-    <div className="relative">
-      <div
-        className="rounded-panel border border-success/30 bg-success/5 px-3 py-2"
-        data-testid="event-settlement-card"
-      >
-        <div className="flex items-center gap-2">
-          <p className="flex min-w-0 flex-1 items-center gap-1 text-sm font-semibold">
-            {payer && toUserId ? (
-              <>
-                <span className="truncate">{nameOf(payer.id)}</span>
-                <ArrowRight aria-label="para" className="size-3.5 shrink-0 text-muted-foreground" />
-                <span className="truncate">{nameOf(toUserId)}</span>
-              </>
-            ) : (
-              <span className="truncate">{copy}</span>
-            )}
-          </p>
+    <TimelineCard
+      tone={edited ? "change" : "bill"}
+      icon={edited ? <Pencil className="text-info-text" /> : undefined}
+      href={href}
+      title={title}
+      amount={bill && <Money cents={bill.totalCents} size="sm" />}
+      detail={what}
+      note={bill && (old === null
+        ? <MyPart shareCents={bill.myShareCents} paidCents={bill.myPaidCents} size="sm" />
+        : <>era <s><Money cents={old} size="sm" className="font-normal" /></s></>)}
+      data-testid="event-expense-card"
+    />
+  );
+}
+
+function PaymentCard({ event, payment, names, groupId, copy, personOf, voided }: Omit<EventCardProps, "events"> & {
+  event: GroupEvent;
+  payment: EventPayment;
+  names: { payer: string; receiver: string };
+}) {
+  const { payer, toUserId, amountCents } = payment;
+  const receiver = personOf(toUserId);
+  const mine = toUserId === copy.viewerId || (payer.kind === "user" && payer.id === copy.viewerId);
+  const cleared = !voided && mine && (event.clears === "pair" || (copy.isDm && event.clears === "group"));
+  const detail = usePaymentDetail({
+    groupId, settlementId: event.settlementId, meId: copy.viewerId, payer, toUserId, amountCents, voided,
+  });
+  return (
+    <>
+      <TimelineCard
+        tone={voided ? "gone" : "payment"}
+        icon={<HandCoins className={voided ? "text-muted-foreground" : "text-success-text"} />}
+        onOpen={detail.open}
+        struck={voided}
+        title={<>
+          {names.payer} pagou{" "}
+          <span className="inline-flex max-w-full flex-wrap items-center gap-x-1 align-top">
+            {receiver && <span aria-hidden="true"><GroupPersonAvatar person={receiver} size="xs" /></span>}
+            <span className="min-w-0 wrap-break-word">{names.receiver}</span>
+          </span>
+        </>}
+        amount={
           <Money
             cents={amountCents}
             size="sm"
-            className={cn(status === "voided" && "text-muted-foreground line-through")}
+            tone={!voided && toUserId === copy.viewerId ? "positive" : "neutral"}
+            className={voided ? "text-muted-foreground line-through" : undefined}
           />
-        </div>
-        <div className="mt-0.5 flex items-center gap-1">
-          <span className={cn("flex items-center gap-1 text-xs font-semibold", cfg.className)}>
-            {status === "confirmed" && <Check aria-hidden="true" className="size-3.5" />}
-            {cfg.label}
+        }
+        detail={voided ? "Desfeito" : cleared ? (
+          <span className="inline-flex items-start gap-1">
+            <Check aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-success-text" />
+            Vocês estão quites
           </span>
-          {canUndo && (
-            <Button
-              size="sm"
-              variant="link"
-              className="-my-2 px-2 text-xs"
-              onClick={(e) => {
-                setSettlementAnchor(e.currentTarget);
-                if (preferences.confirmVoidSettlement) setConfirmOpen(true);
-                else void undo();
-              }}
-              pending={busy}
-              pendingLabel="Desfazendo…"
-              data-testid="event-undo-settlement"
-            >
-              Desfazer
-            </Button>
-          )}
-          {settlementId !== null && (
-            <Button
-              size="sm"
-              variant="link"
-              className="-my-2 px-2 text-xs"
-              onClick={(e) => { setSettlementAnchor(e.currentTarget); setDetailOpen(true); }}
-              data-testid="event-view-settlement"
-            >
-              Detalhes
-            </Button>
-          )}
-          <span className="ml-auto">
-            <CardTime at={event.createdAt} />
-          </span>
-        </div>
+        ) : undefined}
+        data-testid="event-settlement-card"
+      />
+      {detail.surfaces}
+    </>
+  );
+}
+
+/** What the chat says when a payment leaves nobody owing anything. */
+export function SettledCard() {
+  return (
+    <div data-testid="group-settled-card" className="gradient-mesh flex items-center gap-3 rounded-2xl border border-success/30 bg-card px-3 py-2">
+      <Image src="/images/celebrate/caneca.webp" alt="" width={56} height={56} unoptimized className="size-14 shrink-0" />
+      <div className="min-w-0">
+        <p className="text-base font-bold">Tudo acertado</p>
+        <p className="text-sm text-muted-foreground">Ninguém deve nada nesse grupo</p>
       </div>
-      {canUndo && (
-        <VoidSettlementDialog
-          open={confirmOpen && canUndo}
-          anchor={settlementAnchor}
-          amountCents={amountCents}
-          groupId={groupId}
-          payerId={payer?.id ?? null}
-          recipientId={toUserId}
-          busy={busy}
-          onCancel={() => setConfirmOpen(false)}
-          onConfirm={() => {
-            void undo();
-          }}
-          onSkipFutureConfirmations={() => updatePreferences({ confirmVoidSettlement: false })}
-        />
-      )}
-      {settlementId !== null && (
-        <SettlementDetailPopover
-          settlementId={settlementId}
-          groupId={groupId}
-          open={detailOpen}
-          onOpenChange={setDetailOpen}
-          anchor={settlementAnchor}
-          busy={busy}
-          onUndo={canUndo ? () => {
-            setDetailOpen(false);
-            if (preferences.confirmVoidSettlement) setConfirmOpen(true);
-            else void undo();
-          } : undefined}
-        />
-      )}
     </div>
+  );
+}
+
+export function EventCard({ events, groupId, copy, personOf, voided }: EventCardProps) {
+  const [event] = events;
+  if (event.kind.startsWith("expense_") && event.expenseId !== null) return <BillCard event={event} copy={copy} />;
+  const payment = event.kind === "settlement_recorded" ? paymentOf(event) : null;
+  const names = payment && paymentNames(event, copy);
+  if (payment && names) {
+    return <PaymentCard event={event} payment={payment} names={names} groupId={groupId} copy={copy} personOf={personOf} voided={voided} />;
+  }
+  const { lead, rest } = eventLine(events, copy);
+  return (
+    <p data-testid="event-sentence" className="py-2 text-sm leading-5 wrap-break-word text-muted-foreground">
+      <span className="font-semibold text-foreground">{lead}</span> {rest}
+    </p>
   );
 }

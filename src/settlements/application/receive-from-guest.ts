@@ -1,8 +1,15 @@
+import type { PublishedGroupRead } from "@/groups/application/group-read-connections";
 import { recordSettlement, type SettlementMutationAck } from "@/settlements/application/save-payment";
 import { RequestError } from "@/shared/kernel/request-error";
 import { keepsFrozenWrite } from "@/ledger/application/write-intent";
+import { useAppStore } from "@/store/app-store";
+
+export type LandedReceipt = { groupId: string; guestId: string; creditorId: string; amountCents: number };
 
 type HeldReceipt = {
+  groupId: string;
+  guestId: string;
+  creditorId: string;
   operationId: string;
   amountCents: number;
   allowOverpay: boolean;
@@ -12,6 +19,31 @@ type HeldReceipt = {
 
 // Module scope, not sheet state: a reopened sheet must find the receipt whose outcome is still unknown.
 const held = new Map<string, HeldReceipt>();
+const landedListeners = new Set<(receipt: LandedReceipt) => void>();
+
+export function onReceiptLanded(listener: (receipt: LandedReceipt) => void): () => void {
+  landedListeners.add(listener);
+  return () => {
+    landedListeners.delete(listener);
+  };
+}
+
+/**
+ * Ends each unanswered receipt the published ledger counts, so the guest's next payment is a new one.
+ * The user has to hear about it, or they would record the same payment again: with nobody listening it stays held.
+ * A receipt still being sent is left to its own answer, and an undone or refused one to the retry that says so.
+ */
+export function endLandedReceipts({ state }: PublishedGroupRead): void {
+  if (landedListeners.size === 0) return;
+  const viewerId = useAppStore.getState().me?.id;
+  for (const [key, receipt] of held) {
+    if (receipt.sending !== null || receipt.creditorId !== viewerId) continue;
+    const settlement = state.settlements.get(receipt.operationId);
+    if (settlement === undefined || !settlement.valid || settlement.voided) continue;
+    held.delete(key);
+    for (const listener of landedListeners) listener(receipt);
+  }
+}
 
 /**
  * Records a guest payment and holds its operation id until the outcome is known.
@@ -33,6 +65,9 @@ export async function receiveFromGuest(input: {
   if (current?.sending) return current.sending;
 
   const entry: HeldReceipt = current ?? {
+    groupId: input.groupId,
+    guestId: input.guestId,
+    creditorId: input.creditorId,
     operationId: crypto.randomUUID(),
     amountCents: input.amountCents,
     allowOverpay: input.allowOverpay,

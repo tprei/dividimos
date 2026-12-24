@@ -42,7 +42,7 @@ export function NotificationsSheet({
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
       <PopoverContent anchor={anchor} side="bottom" align="end" aria-label="Notificações" className="gap-3 p-3">
-        <div className="flex min-h-11 items-center justify-between gap-2">
+        <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-2">
           <PopoverTitle>Notificações</PopoverTitle>
           {/* Shown while any loaded event survives, even when invitations
               crowd the preview so event rows never render. */}
@@ -113,7 +113,7 @@ export function NotificationsSheet({
               {events.map((event) => (
                 <motion.li
                   key={event.id}
-                  className="overflow-hidden"
+                  className="shrink-0 overflow-hidden"
                   initial={reducedMotion ? false : { height: 0, opacity: 0 }}
                   animate={{ height: "auto", opacity: 1 }}
                   exit={reducedMotion ? undefined : { height: 0, opacity: 0, transition: { duration: 0.22, delay: 0.08, ease: easeOut } }}
@@ -126,7 +126,7 @@ export function NotificationsSheet({
           </ul>
         )}
 
-        <div className="flex shrink-0 gap-2 border-t border-border pt-2">
+        <div className="flex shrink-0 flex-wrap gap-2 border-t border-border pt-2">
           <Link
             href="/app/scan-invite"
             onClick={() => onOpenChange(false)}

@@ -28,7 +28,7 @@ export function QuickChargeAmount({
           onChangeCents={onAmountChange}
           disabled={isLocked}
           aria-label="Valor total"
-          className="w-32 text-3xl font-bold fine-only:text-3xl"
+          className="w-48 min-w-0 shrink px-2 text-3xl font-bold fine-only:text-3xl large-text:text-2xl"
           autoFocus
           data-testid="quick-charge-amount"
         />

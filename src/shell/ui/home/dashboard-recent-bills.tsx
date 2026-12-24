@@ -1,16 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { DateTile } from "@/shared/ui/date-tile";
-import { ListRow } from "@/shared/ui/list-row";
-import { Money } from "@/shared/ui/money";
-import { MyPart } from "@/shared/ui/my-part";
+import type { RecentExpenseItem } from "@/expenses/application/expense-rows";
+import { RecentBillRow } from "@/expenses/ui/list/recent-bill-row";
 import { SectionCard } from "@/shared/ui/section-card";
 import { SectionHeading } from "@/shared/ui/section-heading";
-import type { selectHomeRecentBills } from "@/shell/ui/home/home-selectors";
 
 type Props = {
-  recentBills: ReturnType<typeof selectHomeRecentBills>;
+  recentBills: RecentExpenseItem[];
 };
 
 export function DashboardRecentBills({ recentBills }: Props) {
@@ -29,15 +26,7 @@ export function DashboardRecentBills({ recentBills }: Props) {
       />
       <SectionCard>
         {recentBills.map((bill) => (
-          <ListRow
-            key={bill.id}
-            href={`/app/bill/${bill.id}`}
-            title={bill.title}
-            subtitle={bill.groupName ?? undefined}
-            leading={<DateTile date={bill.occurredOn} />}
-            amount={<Money cents={bill.totalCents} size="sm" />}
-            note={<MyPart shareCents={bill.myShareCents} paidCents={bill.myPaidCents} />}
-          />
+          <RecentBillRow key={bill.id} bill={bill} />
         ))}
       </SectionCard>
     </section>

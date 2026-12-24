@@ -1,4 +1,4 @@
-import { sharedSpendingBetween } from "@/ledger/domain/group-spending";
+import { sharedSpendingBetween, sumSharedSpending } from "@/ledger/domain/group-spending";
 import { useAppStore } from "@/store/app-store";
 import { sharedSpendingReadKey } from "@/store/read-keys";
 import type { SharedSpending } from "@/ledger/domain/spending";
@@ -11,15 +11,7 @@ async function readSharedSpending(userId: string): Promise<SharedSpending> {
   const viewerId = await currentViewerId();
   if (userId === viewerId) throw new RequestError("invalid_argument");
   const states = await Promise.all(acceptedGroupIds(viewerId).map(completeLedger));
-  const total: SharedSpending = { expenseCount: 0, totalCents: 0, myShareCents: 0, theirShareCents: 0 };
-  for (const state of states) {
-    const shared = sharedSpendingBetween(state, viewerId, userId);
-    total.expenseCount += shared.expenseCount;
-    total.totalCents += shared.totalCents;
-    total.myShareCents += shared.myShareCents;
-    total.theirShareCents += shared.theirShareCents;
-  }
-  return total;
+  return sumSharedSpending(states.map((state) => sharedSpendingBetween(state, viewerId, userId)));
 }
 
 /** Sums every accepted group's fold, so no total is published while any of them is unreadable. */

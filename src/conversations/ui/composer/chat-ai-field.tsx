@@ -1,8 +1,8 @@
 import { Sparkles } from "lucide-react";
-import type { KeyboardEvent, ReactNode, RefObject } from "react";
-import { IconButton } from "@/shared/ui/icon-button";
+import type { KeyboardEvent, RefObject } from "react";
+import { ComposerMenu, type ComposerMenuItem } from "@/conversations/ui/composer/composer-menu";
 import { ComposerField, ComposerSendButton } from "@/conversations/ui/composer/composer";
-import { cn } from "@/shared/ui/cn";
+import { IconButton } from "@/shared/ui/icon-button";
 
 interface ChatAiFieldProps {
   isAiMode: boolean;
@@ -14,7 +14,7 @@ interface ChatAiFieldProps {
   onKeyDown: (event: KeyboardEvent<HTMLInputElement>) => void;
   onTextChange: (value: string) => void;
   sending: boolean;
-  actions: ReactNode | undefined;
+  menu: readonly ComposerMenuItem[];
   onSubmit: () => void;
   onSparkleToggle: () => void;
 }
@@ -29,27 +29,32 @@ export function ChatAiField({
   onKeyDown,
   onTextChange,
   sending,
-  actions,
+  menu,
   onSubmit,
   onSparkleToggle,
 }: ChatAiFieldProps) {
   return (
     <ComposerField active={isAiMode}>
-      <IconButton
-        onClick={onSparkleToggle}
-        disabled={disabled}
-        data-testid="sparkle-toggle"
-        title={isAiMode ? "Modo IA ativo — pressione Esc para sair" : "Ativar IA para registrar conta"}
-        className={cn(
-          "rounded-full text-primary-text hover:text-primary-text",
-          (isAiMode || hasDraft || isParsing) &&
-            "bg-primary text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground dark:hover:bg-primary/90",
-        )}
-        aria-label={isAiMode ? "Desativar IA" : "Ativar IA para contas"}
-        aria-pressed={isAiMode}
-      >
-        <Sparkles />
-      </IconButton>
+      {isAiMode || hasDraft || isParsing ? (
+        <IconButton
+          onClick={onSparkleToggle}
+          disabled={disabled}
+          data-testid="sparkle-toggle"
+          title="Desativar IA"
+          className="rounded-full bg-primary text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground dark:hover:bg-primary/90"
+          aria-label="Desativar IA"
+          aria-pressed
+        >
+          <Sparkles />
+        </IconButton>
+      ) : (
+        <ComposerMenu
+          items={[
+            ...menu,
+            { label: "Conta com IA", icon: Sparkles, disabled, onSelect: onSparkleToggle, "data-testid": "sparkle-toggle" },
+          ]}
+        />
+      )}
 
       <input
         ref={inputRef}
@@ -61,16 +66,12 @@ export function ChatAiField({
         placeholder={
           isAiMode
             ? 'Ex.: "pizza 80 com João"'
-            : "Mensagem…"
+            : "Mensagem"
         }
         className="h-11 min-w-0 flex-1 bg-transparent px-1 text-base outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50 fine-only:text-sm"
         aria-label={isAiMode ? "Descrever conta com IA" : "Mensagem"}
         data-testid="chat-input"
       />
-
-      {actions && !isAiMode && !hasDraft && !isParsing && text.length === 0 && (
-        <div className="flex shrink-0 items-center">{actions}</div>
-      )}
 
       <ComposerSendButton
         onClick={onSubmit}

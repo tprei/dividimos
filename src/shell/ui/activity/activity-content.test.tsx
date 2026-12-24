@@ -178,10 +178,18 @@ const expenseCreatedEvent: GroupEvent = {
   expenseId: "exp-123",
   settlementId: null,
   subjectUserId: null,
-  payload: { totalCents: 5000 },
+  payload: {},
   createdAt: "2026-09-06T12:00:00Z",
   actor: alice,
   expenseTitle: "Almoço",
+  bill: { totalCents: 5000, previousTotalCents: null, myShareCents: 2500, myPaidCents: 0, payerIds: ["user-alice"], change: null },
+};
+
+const editedEvent: GroupEvent = {
+  ...expenseCreatedEvent,
+  id: 106,
+  kind: "expense_edited",
+  bill: { totalCents: 7500, previousTotalCents: 5000, myShareCents: 3750, myPaidCents: 0, payerIds: ["user-alice"], change: "total" },
 };
 
 const dmEvent: GroupEvent = {
@@ -192,10 +200,11 @@ const dmEvent: GroupEvent = {
   expenseId: "exp-456",
   settlementId: null,
   subjectUserId: null,
-  payload: { totalCents: 2000 },
+  payload: {},
   createdAt: "2026-09-06T12:30:00Z",
   actor: bob,
   expenseTitle: "Café",
+  bill: { totalCents: 2000, previousTotalCents: null, myShareCents: 1000, myPaidCents: 2000, payerIds: ["me-id"], change: null },
 };
 
 const recordedSettlementEvent: GroupEvent = {
@@ -307,32 +316,66 @@ describe("ActivityContent", () => {
     expect(screen.queryByRole("button", { name: "Carregar mais" })).toBeNull();
   });
 
-  it("renders activity feed with sentences and group labels (DM displays counterparty name)", () => {
+  function showOnly(...items: GroupEvent[]) {
+    useAppStore.setState((state) => ({ activity: { ...state.activity, items } }));
+  }
+
+  it("shows what each bill was, its amount and the viewer's part, under its group", () => {
     render(<ActivityContent />);
 
-    expect(
-      screen.getByText(/Alice adicionou Almoço.*50,00/),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(/Bob adicionou Café.*20,00/),
-    ).toBeInTheDocument();
-    expect(screen.getByText(/35,00/)).toBeInTheDocument();
+    const lunch = screen.getByRole("link", { name: /^Almoço\s*R\$\s50,00\s*Alice pagou\s*sua parte R\$\s25,00$/ });
+    expect(lunch).toHaveAttribute("href", "/app/bill/exp-123");
+    const coffee = screen.getByRole("link", { name: /^Café\s*R\$\s20,00\s*Você pagou\s*você adiantou R\$\s10,00$/ });
+    expect(coffee).toHaveAttribute("href", "/app/bill/exp-456");
+    expect(screen.getByRole("button", { name: /^Bob pagou você\s*R\$\s35,00$/ })).toBeInTheDocument();
 
-    expect(screen.getByText("Amigos da Praia")).toBeInTheDocument();
-    expect(screen.getAllByText("Bob").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByRole("link", { name: "Amigos da Praia" })).toHaveAttribute("href", "/app/groups/group-1");
+    expect(screen.getByRole("link", { name: "Bob" })).toHaveAttribute("href", "/app/conversations/user-bob");
   });
 
-  it("links expense rows to /app/bill/<expenseId>", () => {
+  it("strikes the old total of an edited bill", () => {
+    showOnly(editedEvent);
     render(<ActivityContent />);
 
-    const expense1Link = screen.getByRole("link", { name: /Alice adicionou Almoço/ });
-    expect(expense1Link).toHaveAttribute("href", "/app/bill/exp-123");
-
-    const expense2Link = screen.getByRole("link", { name: /Bob adicionou Café/ });
-    expect(expense2Link).toHaveAttribute("href", "/app/bill/exp-456");
+    expect(screen.getByRole("link", { name: /Alice mudou o valor/ })).toBeInTheDocument();
+    expect(screen.getByText(/50,00/).closest("s")).not.toBeNull();
+    expect(screen.getByText(/75,00/).closest("s")).toBeNull();
   });
 
-  it("groups events across calendar boundaries and links non-expense activity to its group", () => {
+  it("strikes a deleted bill", () => {
+    showOnly({ ...expenseCreatedEvent, kind: "expense_deleted" });
+    render(<ActivityContent />);
+
+    expect(screen.getByText("Almoço")).toHaveClass("line-through");
+    expect(screen.getByText("Alice apagou")).toBeInTheDocument();
+    expect(screen.queryByText(/sua parte/)).toBeNull();
+  });
+
+  it("folds people who joined the same day into one line", () => {
+    const joined = (id: number, person: Person): GroupEvent => ({
+      ...expenseCreatedEvent, id, kind: "member_joined", expenseId: null, expenseTitle: null, bill: undefined,
+      actorId: person.id, subjectUserId: person.id, actor: person,
+    });
+    showOnly(joined(108, me), joined(107, alice));
+    render(<ActivityContent />);
+
+    expect(screen.getAllByRole("listitem").map((row) => row.textContent)).toEqual([
+      expect.stringMatching(/Você e Alice entraram no grupo$/),
+    ]);
+  });
+
+  it("says a payment left two people even, or a whole group", () => {
+    showOnly({ ...recordedSettlementEvent, clears: "group" });
+    const { unmount } = render(<ActivityContent />);
+    expect(screen.getByText("Vocês estão quites")).toBeInTheDocument();
+    unmount();
+
+    showOnly({ ...recordedSettlementEvent, groupId: "group-1", clears: "group" });
+    render(<ActivityContent />);
+    expect(screen.getByText("Tudo acertado")).toBeInTheDocument();
+  });
+
+  it("groups events across calendar boundaries", () => {
     const today = new Date();
     const yesterday = new Date(today);
     yesterday.setDate(today.getDate() - 1);
@@ -346,8 +389,9 @@ describe("ActivityContent", () => {
       },
     }));
     render(<ActivityContent />);
-    expect(within(screen.getByRole("region", { name: "Hoje" })).getByRole("link")).toHaveAttribute("href", "/app/groups/group-dm");
-    expect(within(screen.getByRole("region", { name: "Ontem" })).getByRole("link")).toHaveAttribute("href", "/app/bill/exp-123");
+    const links = (day: string) => within(screen.getByRole("region", { name: day })).getAllByRole("link").map((link) => link.getAttribute("href"));
+    expect(links("Hoje")).toEqual(["/app/conversations/user-bob"]);
+    expect(links("Ontem")).toEqual(["/app/groups/group-1", "/app/bill/exp-123"]);
   });
 
   it("loads activity on mount and records the view once the read succeeded", () => {
@@ -388,22 +432,24 @@ describe("ActivityContent", () => {
     });
   });
 
-  it("shows 'Desfazer' on an active settlement and opens confirmation dialog without invoking voidSettlement", async () => {
+  function openUndo() {
+    fireEvent.click(screen.getByTestId("activity-view-settlement"));
+    fireEvent.click(screen.getByRole("button", { name: "Desfazer pagamento" }));
+    return screen.getByRole("dialog", { name: /Desfazer/ });
+  }
+
+  it("asks before undoing a payment, naming both people", () => {
     useAppStore.setState({
       groups: {
         "group-1": groupNormal,
         "group-dm": { ...groupDm, settlements: [activeSettlement] },
       },
+      settlementDetails: { "sett-789": activeSettlement },
     });
     render(<ActivityContent />);
-    const undoButton = screen.getByTestId("activity-undo-settlement");
-    expect(undoButton).toBeInTheDocument();
-
-    fireEvent.click(undoButton);
+    const dialog = within(openUndo());
 
     expect(voidSettlement).not.toHaveBeenCalled();
-    expect(screen.getByRole("dialog")).toBeInTheDocument();
-    const dialog = within(screen.getByRole("dialog"));
     expect(dialog.getByText("Bob")).toBeInTheDocument();
     expect(dialog.getByText("Você")).toBeInTheDocument();
   });
@@ -414,14 +460,14 @@ describe("ActivityContent", () => {
         "group-1": groupNormal,
         "group-dm": { ...groupDm, settlements: [activeSettlement] },
       },
+      settlementDetails: { "sett-789": activeSettlement },
     });
     render(<ActivityContent />);
-    fireEvent.click(screen.getByTestId("activity-undo-settlement"));
-    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    openUndo();
 
     fireEvent.keyDown(document.body, { key: "Escape", code: "Escape" });
     await waitFor(() => {
-      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(screen.queryByRole("dialog", { name: /Desfazer/ })).not.toBeInTheDocument();
     });
     expect(voidSettlement).not.toHaveBeenCalled();
   });
@@ -432,11 +478,10 @@ describe("ActivityContent", () => {
         "group-1": groupNormal,
         "group-dm": { ...groupDm, settlements: [activeSettlement] },
       },
+      settlementDetails: { "sett-789": activeSettlement },
     });
     render(<ActivityContent />);
-    fireEvent.click(screen.getByTestId("activity-undo-settlement"));
-
-    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Desfazer" }));
+    fireEvent.click(within(openUndo()).getByRole("button", { name: "Desfazer" }));
 
     await waitFor(() => {
       expect(voidSettlement).toHaveBeenCalledWith({
@@ -455,11 +500,10 @@ describe("ActivityContent", () => {
         "group-1": groupNormal,
         "group-dm": { ...groupDm, settlements: [activeSettlement] },
       },
+      settlementDetails: { "sett-789": activeSettlement },
     });
     render(<ActivityContent />);
-    fireEvent.click(screen.getByTestId("activity-undo-settlement"));
-
-    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Desfazer" }));
+    fireEvent.click(within(openUndo()).getByRole("button", { name: "Desfazer" }));
 
     await waitFor(() => {
       expect(voidSettlement).toHaveBeenCalledWith({
@@ -471,7 +515,7 @@ describe("ActivityContent", () => {
     await waitFor(() => {
       expect(toastMocks.error).toHaveBeenCalled();
     });
-    expect(within(screen.getByRole("dialog")).getByRole("button", { name: "Desfazer" })).toBeEnabled();
+    expect(within(screen.getByRole("dialog", { name: /Desfazer/ })).getByRole("button", { name: "Desfazer" })).toBeEnabled();
   });
 
   it("does not show 'Desfazer' once the settlement is voided and gone from the snapshot", () => {
@@ -500,8 +544,12 @@ describe("ActivityContent", () => {
       },
     });
 
+    useAppStore.setState({ settlementDetails: { "sett-789": { ...activeSettlement, status: "voided", voidedAt: "2026-09-06T14:00:00Z" } } });
     render(<ActivityContent />);
 
+    expect(screen.getByText("Desfeito")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("activity-view-settlement"));
+    expect(screen.getByTestId("settlement-detail-popover")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Desfazer/i })).not.toBeInTheDocument();
   });
 
@@ -522,12 +570,18 @@ describe("ActivityContent", () => {
         readIds: [],
         dismissedIds: [],
       },
+      groups: {
+        "group-1": groupNormal,
+        "group-dm": { ...groupDm, settlements: [{ ...activeSettlement, id: "sett-999", toUserId: alice.id }] },
+      },
+      settlementDetails: { "sett-999": { ...activeSettlement, id: "sett-999", toUserId: alice.id } },
     });
 
     render(<ActivityContent />);
+    fireEvent.click(screen.getByTestId("activity-view-settlement"));
 
-    expect(screen.getByTestId("activity-view-settlement")).toBeInTheDocument();
-    expect(screen.queryByTestId("activity-undo-settlement")).not.toBeInTheDocument();
+    expect(screen.getByTestId("settlement-detail-amount")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Desfazer pagamento" })).not.toBeInTheDocument();
   });
 
   it("opens the shared settlement popover from the activity row", async () => {
@@ -595,6 +649,7 @@ describe("ActivityContent", () => {
         },
       },
       activity: { ...useAppStore.getState().activity, items: [event] },
+      settlementDetails: { "sett-789": settlement },
     });
   }
 
@@ -603,20 +658,22 @@ describe("ActivityContent", () => {
 
     render(<ActivityContent />);
 
-    expect(screen.getByText(/Ana Convidada pagou.*35,00 pra você/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Ana pagou você\s*R\$\s35,00$/ })).toBeInTheDocument();
   });
 
   it("offers Desfazer on a guest-origin settlement only to its creditor", () => {
     seedGuestPayment(me.id);
     const { unmount } = render(<ActivityContent />);
 
-    expect(screen.getByTestId("activity-undo-settlement")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("activity-view-settlement"));
+    expect(screen.getByRole("button", { name: "Desfazer pagamento" })).toBeInTheDocument();
     unmount();
 
     seedGuestPayment(alice.id);
     render(<ActivityContent />);
 
-    expect(screen.queryByTestId("activity-undo-settlement")).not.toBeInTheDocument();
-    expect(screen.getByTestId("activity-view-settlement")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("activity-view-settlement"));
+    expect(screen.getByTestId("settlement-detail-amount")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Desfazer pagamento" })).not.toBeInTheDocument();
   });
 });

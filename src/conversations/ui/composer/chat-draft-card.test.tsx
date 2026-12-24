@@ -175,50 +175,15 @@ describe("ChatDraftCard", () => {
   });
 
   describe("confidence display", () => {
-    it("shows high confidence badge", () => {
-      render(<ChatDraftCard {...defaultProps} />);
-
-      expect(screen.getByTestId("confidence-badge")).toHaveTextContent(
-        "Alta confiança",
-      );
+    it("asks to check the values when the AI was not sure", () => {
+      render(<ChatDraftCard {...defaultProps} result={makeResult({ confidence: "low" })} />);
+      expect(screen.getByTestId("low-confidence-warning")).toHaveTextContent("Confira os valores");
     });
 
-    it("shows medium confidence badge", () => {
-      render(
-        <ChatDraftCard
-          {...defaultProps}
-          result={makeResult({ confidence: "medium" })}
-        />,
-      );
-
-      expect(screen.getByTestId("confidence-badge")).toHaveTextContent(
-        "Confiança média",
-      );
-    });
-
-    it("shows low confidence badge and warning", () => {
-      render(
-        <ChatDraftCard
-          {...defaultProps}
-          result={makeResult({ confidence: "low" })}
-        />,
-      );
-
-      expect(screen.getByTestId("confidence-badge")).toHaveTextContent(
-        "Baixa confiança",
-      );
-      expect(screen.getByTestId("low-confidence-warning")).toBeInTheDocument();
-      expect(
-        screen.getByText(
-          "A IA não tem certeza sobre alguns dados. Revise antes de confirmar.",
-        ),
-      ).toBeInTheDocument();
-    });
-
-    it("does not show warning for high confidence", () => {
-      render(<ChatDraftCard {...defaultProps} />);
-
+    it.each(["high", "medium"] as const)("says nothing about confidence when it is %s", (confidence) => {
+      render(<ChatDraftCard {...defaultProps} result={makeResult({ confidence })} />);
       expect(screen.queryByTestId("low-confidence-warning")).not.toBeInTheDocument();
+      expect(screen.queryByText(/confiança/i)).not.toBeInTheDocument();
     });
   });
 

@@ -2,7 +2,7 @@
 
 import { motion, useReducedMotion } from "framer-motion";
 import { X } from "lucide-react";
-import { useId, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { GroupAvatar } from "@/groups/ui/profile/group-avatar";
 import { SectionHeading } from "@/shared/ui/section-heading";
 import { UserAvatar } from "@/people/ui/user-avatar";
@@ -103,7 +103,12 @@ function InvitationRow({ invitation, pending, disabled, onAccept, onDecline, onO
 export function InvitationsCard({ invitations, pendingGroupId, onAccept, onDecline, onOpen }: InvitationsCardProps) {
   const [expanded, setExpanded] = useState(false);
   const reducedMotion = useReducedMotion();
-  const listId = useId();
+  const list = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!expanded) return;
+    list.current?.querySelectorAll<HTMLElement>("button[data-slot=list-row]")[COLLAPSED_INVITATION_COUNT]?.focus();
+  }, [expanded]);
 
   if (invitations.length === 0) return null;
 
@@ -117,7 +122,7 @@ export function InvitationsCard({ invitations, pendingGroupId, onAccept, onDecli
       animate="visible"
     >
       <SectionHeading title="Convites" count={invitations.length} />
-      <SectionCard id={listId}>
+      <SectionCard ref={list}>
         {visibleInvitations.map((invitation) => (
           <InvitationRow
             key={invitation.groupId}
@@ -129,19 +134,17 @@ export function InvitationsCard({ invitations, pendingGroupId, onAccept, onDecli
             onOpen={onOpen}
           />
         ))}
-        {invitations.length > COLLAPSED_INVITATION_COUNT && (
+        {!expanded && invitations.length > COLLAPSED_INVITATION_COUNT && (
           <Button
             variant="ghost"
             size="sm"
             className="w-full rounded-none border-t border-border text-xs font-semibold text-muted-foreground"
-            aria-expanded={expanded}
-            aria-controls={listId}
             onClick={() => {
               haptics.selectionChanged();
-              setExpanded(!expanded);
+              setExpanded(true);
             }}
           >
-            {expanded ? "Ver menos" : `Ver todos (${invitations.length})`}
+            Ver todos ({invitations.length})
           </Button>
         )}
       </SectionCard>

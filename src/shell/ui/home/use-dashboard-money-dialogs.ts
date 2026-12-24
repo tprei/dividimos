@@ -1,14 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { recordSettlement } from "@/settlements/application/save-payment";
 import { haptics } from "@/shared/device/haptics";
-import { RequestError } from "@/shared/kernel/request-error";
 import type { DebtRow } from "@/groups/domain/debts";
-import type { Me } from "@/people/domain/person";
 import type { OwnPixStatus } from "@/settlements/domain/pix-key";
 
-export function useDashboardMoneyDialogs(me: Me | null, ownPix: OwnPixStatus) {
+export function useDashboardMoneyDialogs(ownPix: OwnPixStatus) {
   const [selectedDebt, setSelectedDebt] = useState<DebtRow | null>(null);
   const [debtAnchor, setDebtAnchor] = useState<HTMLElement | null>(null);
   const [pixTarget, setPixTarget] = useState<{
@@ -31,18 +28,6 @@ export function useDashboardMoneyDialogs(me: Me | null, ownPix: OwnPixStatus) {
   const selectDebt = (row: DebtRow, anchor: HTMLButtonElement) => {
     setDebtAnchor(anchor);
     setSelectedDebt(row);
-  };
-
-  const handleMarkPaid = async (amountCents: number, operationId: string) => {
-    if (!me || !pixTarget) throw new RequestError("unauthenticated");
-    const { debt, mode } = pixTarget;
-    await recordSettlement({
-      groupId: debt.groupId,
-      operationId,
-      from: { kind: "user", id: mode === "pay" ? me.id : debt.counterpartyId },
-      toUserId: mode === "pay" ? debt.counterpartyId : me.id,
-      amountCents,
-    });
   };
 
   const openPay = (row: DebtRow) => {
@@ -80,7 +65,6 @@ export function useDashboardMoneyDialogs(me: Me | null, ownPix: OwnPixStatus) {
     quickChargeAnchor,
     missingKeyOpen,
     setMissingKeyOpen,
-    handleMarkPaid,
     openPay,
     openCollect,
     openQuickCharge,

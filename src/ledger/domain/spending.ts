@@ -28,9 +28,15 @@ export interface GroupSpending {
   participants: GroupSpendingRow[];
 }
 
+export interface SharedBillRef {
+  id: string;
+  createdAt: string;
+}
+
 export interface SharedSpending {
   expenseCount: number;
   totalCents: number;
   myShareCents: number;
   theirShareCents: number;
+  lastBills: SharedBillRef[];
 }

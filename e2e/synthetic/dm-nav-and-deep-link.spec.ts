@@ -42,7 +42,7 @@ test.describe("DM navigation and deep links", () => {
     await loginAs(alice);
     await page.waitForLoadState("networkidle");
 
-    const debtRow = page.getByRole("button", { name: /^Bob Deeplink, .*, Trip$/ });
+    const debtRow = page.getByRole("button", { name: /^Bob Deeplink, .*, Trip, Pagar$/ });
     await expect(debtRow).toBeVisible({ timeout: 10000 });
     await debtRow.click();
 
@@ -92,7 +92,7 @@ test.describe("DM navigation and deep links", () => {
     await loginAs(alice);
     await page.waitForLoadState("networkidle");
 
-    const debtRow = page.getByRole("button", { name: /^Bob DM Direct, .*, Conversa$/ });
+    const debtRow = page.getByRole("button", { name: /^Bob DM Direct, .*, Conversa, Pagar$/ });
     await expect(debtRow).toBeVisible({ timeout: 10000 });
     await debtRow.click();
 

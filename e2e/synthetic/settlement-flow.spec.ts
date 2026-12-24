@@ -148,7 +148,7 @@ test.describe("Settlement Flow", () => {
     await expect(dialog).toBeVisible();
     await dialog.getByRole("button", { name: "Mostrar QR code" }).click();
     await expect(dialog.getByRole("img", { name: /QR Pix de R\$\s*100,00/ })).toBeVisible();
-    await expect(dialog.getByRole("button", { name: /Copiar código Pix/ })).toBeVisible();
+    await expect(dialog.getByRole("button", { name: /Copiar Pix de R\$\s*100,00/ })).toBeVisible();
 
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
@@ -188,7 +188,7 @@ test.describe("Settlement Flow", () => {
     await page.goto(`/app/groups/${group.id}`);
     await page.getByRole("region", { name: "Seu saldo" }).getByRole("button", { name: /^Pagar/i }).click();
     const dialog = page.getByRole("dialog", { name: "Pagar Alice Pix Volta" });
-    await dialog.getByRole("button", { name: "Copiar código Pix" }).click();
+    await dialog.getByRole("button", { name: /^Copiar Pix de / }).click();
     await expect(dialog.getByText("Código copiado. Pague no banco e volte aqui.")).toBeVisible();
     expect(await page.evaluate(() => window.__copiedText)).toContain("br.gov.bcb.pix");
 

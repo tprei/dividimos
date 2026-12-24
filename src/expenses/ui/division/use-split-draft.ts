@@ -33,6 +33,21 @@ export interface SplitDraftSeed {
   centsById?: Readonly<Record<string, number>>;
 }
 
+export interface SplitDraftControls {
+  draft: SplitDraft;
+  centsById: Record<string, number>;
+  /** Total minus what the shares add up to. */
+  remainderCents: number;
+  canSplitEvenly: boolean;
+  /** Units (basis points or centavos) each person would gain with "Completar". */
+  completable: Record<string, number>;
+  setMode: (mode: DivisionMethod) => void;
+  toggle: (id: string) => void;
+  setShare: (id: string, value: number, gesture?: ShareGesture) => void;
+  complete: (id: string) => void;
+  splitEvenly: () => void;
+}
+
 function inOrder(peopleIds: readonly string[], ids: Iterable<string>): string[] {
   const wanted = new Set(ids);
   return peopleIds.filter((id) => wanted.has(id));
@@ -97,7 +112,7 @@ export function useSplitDraft({
   totalCents: number;
   seed: () => SplitDraftSeed;
   includeNewcomers: boolean;
-}) {
+}): SplitDraftControls {
   const [draft, setDraft] = useState<SplitDraft>(() => seedDraft(peopleIds, totalCents, seed()));
   const [seenPeople, setSeenPeople] = useState(peopleIds);
   const [seenTotal, setSeenTotal] = useState(totalCents);
@@ -210,7 +225,6 @@ export function useSplitDraft({
     centsById,
     remainderCents,
     canSplitEvenly: shownBalance !== null && shownBalance.setByUser.length > 0,
-    /** Units (basis points or centavos) each person would gain with "Completar". */
     completable,
     setMode,
     toggle,

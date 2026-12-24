@@ -1,47 +1,47 @@
 "use client";
 
 import { motion, useReducedMotion } from "framer-motion";
-import { MessageSquare } from "lucide-react";
 import type { JSX } from "react";
-import { UserBlockAction } from "@/account/ui/profile/user-block-action";
-import { ReportContentAction } from "@/conversations/ui/report/report-content-action";
+import { UnblockPersonButton } from "@/account/ui/profile/unblock-person-button";
+import { useUserBlock } from "@/account/ui/profile/use-user-block";
+import type { RecentExpenseItem } from "@/expenses/application/expense-rows";
+import type { StartingAction } from "@/expenses/ui/wizard/use-start-expense-with-person";
 import type { DebtRow } from "@/groups/domain/debts";
 import type { MoneyRead } from "@/groups/application/money-read";
 import type { GroupSnapshot } from "@/groups/domain/group";
-import type { SharedSpending } from "@/ledger/domain/spending";
 import { firstNameOf } from "@/people/domain/display-name";
 import type { Person } from "@/people/domain/person";
-import { haptics } from "@/shared/device/haptics";
-import { ConversationArchiveButton } from "@/shell/ui/person-page/conversation-archive-button";
+import { useDebtPayment } from "@/settlements/ui/pay/use-debt-payment";
 import { springs } from "@/shared/ui/animations";
-import { Button } from "@/shared/ui/button";
-import { BalanceSection } from "@/shell/ui/person-page/person-balance-section";
-import { CommonGroupsSection } from "@/shell/ui/person-page/person-common-groups-section";
+import { PersonActions } from "@/shell/ui/person-page/person-actions";
+import { PersonBalanceCard } from "@/shell/ui/person-page/person-balance-card";
+import { PersonBillsSection } from "@/shell/ui/person-page/person-bills-section";
+import { PersonGroupsSection } from "@/shell/ui/person-page/person-groups-section";
 import { PersonHero } from "@/shell/ui/person-page/person-hero";
-import { SpendingSection } from "@/shell/ui/person-page/person-spending-section";
-
-export type SharedSpendingView =
-  | { status: "loading" }
-  | { status: "error"; message: string }
-  | { status: "ready"; spending: SharedSpending };
+import { PersonInviteSection } from "@/shell/ui/person-page/person-invite-section";
+import { PersonMenu } from "@/shell/ui/person-page/person-menu";
+import type { PersonGroupRow } from "@/shell/ui/person-page/person-rows";
+import { SpendingSection, type SharedSpendingView } from "@/shell/ui/person-page/person-spending-section";
 
 export interface PersonProfileViewProps {
   person: Person;
   meId: string;
-  blocked: boolean;
   /** Covers only the groups already read; shown once `balanceRead` is ready. */
   balance: { netCents: number; rows: DebtRow[] };
   balanceRead: MoneyRead;
   balanceRetrying: boolean;
   onRetryBalance: () => void;
-  sharedGroups: GroupSnapshot[];
-  /** The direct conversation with this person, when one exists. */
-  conversation: GroupSnapshot | null;
+  nothingShared: boolean;
+  groupRows: PersonGroupRow[];
+  lastBills: RecentExpenseItem[] | null;
   spending: SharedSpendingView;
   onRetrySpending: () => void;
-  onBack: () => void;
+  invitableGroups: GroupSnapshot[];
+  conversation: GroupSnapshot | null;
+  starting: StartingAction | null;
+  onSplit: () => void;
   onMessage: () => void;
-  messagePending: boolean;
+  onBack: () => void;
   heroLayoutId?: string;
 }
 
@@ -59,75 +59,83 @@ const bodyReducedVariants = {
 
 /**
  * Another person's face inside the app: who they are, where the money stands
- * between you, what you've split so far, and the groups you share. Reveals
- * through the `hidden`/`visible` variants of the view layer that hosts it.
+ * between you, the groups you share and what you split last. Reveals through
+ * the `hidden`/`visible` variants of the view layer that hosts it.
  */
 export function PersonProfileView({
   person,
   meId,
-  blocked,
   balance,
   balanceRead,
   balanceRetrying,
   onRetryBalance,
-  sharedGroups,
-  conversation,
+  nothingShared,
+  groupRows,
+  lastBills,
   spending,
   onRetrySpending,
-  onBack,
+  invitableGroups,
+  conversation,
+  starting,
+  onSplit,
   onMessage,
-  messagePending,
+  onBack,
   heroLayoutId,
 }: PersonProfileViewProps): JSX.Element {
   const reduced = useReducedMotion() ?? false;
   const displayName = person.name.trim() || `@${person.handle}`;
   const firstName = firstNameOf(person.name) || `@${person.handle}`;
+  const block = useUserBlock(person);
+  const payment = useDebtPayment({ meId, debts: balance.rows, by: "group", title: `Acertar com ${firstName}` });
+
+  const actions = block.blocked ? (
+    <UnblockPersonButton block={block} />
+  ) : (
+    <PersonActions layout={nothingShared ? "lead" : "pair"} starting={starting} onSplit={onSplit} onMessage={onMessage} />
+  );
 
   return (
     <div className="mx-auto max-w-lg pb-6 md:max-w-2xl md:px-4 md:pt-4">
-      <PersonHero person={person} displayName={displayName} onBack={onBack} layoutId={heroLayoutId} />
+      <PersonHero
+        person={person}
+        displayName={displayName}
+        tall={nothingShared}
+        onBack={onBack}
+        layoutId={heroLayoutId}
+        menu={<PersonMenu person={person} meId={meId} conversation={conversation} block={block} />}
+      />
 
-      <motion.div variants={reduced ? bodyReducedVariants : bodyVariants} className="px-4 md:px-0">
-        {!blocked && (
-          <Button
-            size="lg"
-            className="mt-6 w-full"
-            pending={messagePending}
-            pendingLabel="Mandando mensagem…"
-            onClick={() => {
-              haptics.tap();
-              onMessage();
-            }}
-          >
-            <MessageSquare className="size-4" aria-hidden="true" />
-            Mandar mensagem
-          </Button>
-        )}
-
-        <div className="mt-6 space-y-6">
-          <BalanceSection
-            firstName={firstName}
-            read={balanceRead}
-            balance={balance}
-            sharedGroups={sharedGroups}
-            retrying={balanceRetrying}
-            onRetry={onRetryBalance}
-          />
-          <SpendingSection firstName={firstName} spending={spending} onRetry={onRetrySpending} />
-          {sharedGroups.length > 0 && <CommonGroupsSection groups={sharedGroups} />}
-          <div className="space-y-2">
-            {conversation && <ConversationArchiveButton snapshot={conversation} meId={meId} />}
-            <ReportContentAction
-              key={`${meId}:${person.id}`}
-              subject={person}
-              messageId={null}
-              evidence={null}
-              presentation="profile"
-            />
-            <UserBlockAction key={`${meId}:${person.id}:block`} target={person} />
+      <motion.div variants={reduced ? bodyReducedVariants : bodyVariants} className="space-y-6 px-4 pt-4 md:px-0">
+        {nothingShared ? (
+          <div className="space-y-4">
+            <p className="text-center text-base text-muted-foreground">Vocês ainda não dividiram nada.</p>
+            {actions}
           </div>
-        </div>
+        ) : (
+          <div className="space-y-3">
+            <PersonBalanceCard
+              personName={displayName}
+              firstName={firstName}
+              read={balanceRead}
+              netCents={balance.netCents}
+              retrying={balanceRetrying}
+              onRetry={onRetryBalance}
+              onSettle={payment.available ? payment.start : undefined}
+            />
+            {actions}
+          </div>
+        )}
+        {groupRows.length > 0 && <PersonGroupsSection rows={groupRows} />}
+        {nothingShared && !block.blocked && invitableGroups.length > 0 && (
+          <PersonInviteSection person={person} displayName={displayName} groups={invitableGroups} />
+        )}
+        {!nothingShared && (lastBills === null || lastBills.length > 0) && <PersonBillsSection bills={lastBills} />}
+        {!nothingShared && (
+          <SpendingSection firstName={firstName} spending={spending} onRetry={onRetrySpending} />
+        )}
       </motion.div>
+      {payment.surfaces}
+      {block.confirmation}
     </div>
   );
 }

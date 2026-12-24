@@ -22,11 +22,9 @@ test.describe("Settlement void", () => {
 
     await page.goto("/app/activity");
 
-    await expect(page.getByText("Bob Void pagou R$ 50,00 pra você")).toBeVisible({
-      timeout: 10000,
-    });
-
-    await page.getByTestId("activity-view-settlement").click();
+    const payment = page.getByRole("button", { name: /^Bob pagou você\s*R\$\s*50,00/ });
+    await expect(payment).toBeVisible({ timeout: 10000 });
+    await payment.click();
     await page.getByRole("button", { name: "Desfazer pagamento", exact: true }).click();
 
     const dialog = page.getByRole("dialog");

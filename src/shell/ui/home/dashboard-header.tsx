@@ -17,7 +17,9 @@ type Props = {
 export function DashboardHeader({ screenRefresh, headerActions }: Props) {
   return (
     <header className="flex items-center justify-between pt-4 compact:pt-2">
-      <Logo size="sm" />
+      <div className="large-text:[&_span]:hidden">
+        <Logo size="sm" />
+      </div>
       <div className="flex items-center gap-1">
         {screenRefresh && (
           <RefreshButton refreshing={screenRefresh.refreshing} onRefresh={screenRefresh.refresh} />

@@ -1,18 +1,18 @@
 "use client";
 
-import { ArrowLeft } from "lucide-react";
 import type { ReactElement } from "react";
 import { NewExpenseSkeleton } from "@/expenses/ui/wizard/new-expense-skeleton";
 import { ChatScreenSkeleton } from "@/conversations/ui/thread/chat-thread-skeleton";
 import { ConversationsSkeleton } from "@/conversations/ui/list/conversations-skeleton";
 import { ExpenseDetailSkeleton } from "@/expenses/ui/detail/expense-detail-skeleton";
 import { GroupDetailSkeleton } from "@/shell/ui/group-page/group-detail-skeleton";
+import { PersonSkeleton } from "@/shell/ui/person-page/person-skeleton";
 import { GroupsSkeleton } from "@/groups/ui/list/groups-skeleton";
 import { ProfileSkeleton } from "@/account/ui/profile/profile-skeleton";
 import { ScreenHeader } from "@/shared/ui/screen-header";
 import { useScreenBack } from "@/shared/ui/screen-header-actions";
 import { ActivityCardSkeleton, BillCardSkeleton, DashboardSkeleton, Skeleton } from "@/shared/ui/skeleton";
-import { IconButton } from "@/shared/ui/icon-button";
+import { ActivityListSkeleton } from "@/shell/ui/activity/activity-list-skeleton";
 
 function BillsSkeleton() {
   return (
@@ -26,10 +26,10 @@ function BillsSkeleton() {
   );
 }
 
-function CardListSkeleton({ title }: { title: string }) {
+function ChargesSkeleton() {
   return (
     <div className="mx-auto max-w-lg md:max-w-2xl">
-      <ScreenHeader back title={title} />
+      <ScreenHeader back title="Cobranças" />
       <div role="status" aria-label="Carregando" className="space-y-3 px-4 py-6">
         {[1, 2, 3, 4, 5].map((row) => <ActivityCardSkeleton key={row} />)}
       </div>
@@ -37,8 +37,7 @@ function CardListSkeleton({ title }: { title: string }) {
   );
 }
 
-const ActivitySkeleton = () => <CardListSkeleton title="Atividade" />;
-const ChargesSkeleton = () => <CardListSkeleton title="Cobranças" />;
+const ActivitySkeleton = () => <><ScreenHeader back title="Atividade" /><ActivityListSkeleton /></>;
 
 function SearchSkeleton() {
   return (
@@ -79,27 +78,8 @@ function ScanSkeleton() {
   );
 }
 
-function PersonSkeleton() {
-  const goBack = useScreenBack();
-  return (
-    <div className="mx-auto max-w-lg px-4 pt-2 pb-6 md:max-w-2xl">
-      <IconButton aria-label="Voltar" className="rounded-full" onClick={goBack}>
-        <ArrowLeft className="size-5" />
-      </IconButton>
-      <div role="status" aria-label="Carregando" className="space-y-4 pt-20">
-        <div className="flex items-center gap-3">
-          <Skeleton className="size-20 shrink-0 rounded-full" />
-          <div className="flex-1 space-y-2">
-            <Skeleton className="h-6 w-40 max-w-full" />
-            <Skeleton className="h-4 w-24" />
-          </div>
-        </div>
-        <Skeleton className="h-11 rounded-panel" />
-        <Skeleton className="h-28 rounded-2xl" />
-        <Skeleton className="h-36 rounded-2xl" />
-      </div>
-    </div>
-  );
+function PersonRouteSkeleton() {
+  return <PersonSkeleton onBack={useScreenBack()} />;
 }
 
 const ROUTE_SKELETONS: ReadonlyArray<{ route: RegExp; skeleton: ReactElement }> = [
@@ -114,7 +94,7 @@ const ROUTE_SKELETONS: ReadonlyArray<{ route: RegExp; skeleton: ReactElement }> 
   { route: /^\/app\/groups$/, skeleton: <GroupsSkeleton /> },
   { route: /^\/app\/groups\/[^/]+$/, skeleton: <GroupDetailSkeleton /> },
   { route: /^\/app\/groups\/[^/]+\/chat$/, skeleton: <ChatScreenSkeleton /> },
-  { route: /^\/app\/people\/[^/]+$/, skeleton: <PersonSkeleton /> },
+  { route: /^\/app\/people\/[^/]+$/, skeleton: <PersonRouteSkeleton /> },
   { route: /^\/app\/profile$/, skeleton: <ProfileSkeleton /> },
   { route: /^\/app\/scan-invite$/, skeleton: <ScanSkeleton /> },
   { route: /^\/app\/search$/, skeleton: <SearchSkeleton /> },

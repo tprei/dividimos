@@ -11,7 +11,7 @@ import { getSupabaseStorageNamespace } from "@/shared/backend/storage-namespace"
 import { JsonObject, WireString } from "@/shared/kernel/wire";
 import { RequestError } from "@/shared/kernel/request-error";
 
-export const FOLD_VERSION = 6;
+export const FOLD_VERSION = 7;
 
 export function ledgerCursor(ledger: CachedGroupLedger | null): number {
   if (ledger === null) return 0;

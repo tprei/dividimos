@@ -273,6 +273,7 @@ describe("shared spending and bill pages", () => {
     await loadSharedSpending(PEER);
     expect(useAppStore.getState().sharedSpending[PEER]).toEqual({
       expenseCount: 2, totalCents: 3000, myShareCents: 1500, theirShareCents: 1500,
+      lastBills: [{ id: expenseId(2), createdAt: at(2) }, { id: expenseId(1), createdAt: at(1) }],
     });
     await expect(loadSharedSpending(ME)).rejects.toMatchObject({ code: "invalid_argument" });
 

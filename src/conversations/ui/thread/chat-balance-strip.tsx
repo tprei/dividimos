@@ -23,10 +23,9 @@ interface ChatBalanceStripProps {
 }
 
 export function ChatBalanceStrip({ netCents, owedLabel, action, departedLabel }: ChatBalanceStripProps) {
-  if (netCents === 0) return null;
   const owed = netCents > 0;
   return (
-    <ChatStrip>
+    <ChatStrip hidden={netCents === 0} className="[&[hidden]]:hidden">
       <p
         className={cn(
           "flex min-w-0 items-baseline gap-1 text-xs font-semibold",

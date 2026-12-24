@@ -6,6 +6,23 @@ export function foldKey(kind: ParticipantKind, participantId: string): string {
   return `${kind}:${participantId}`;
 }
 
+export function bumpNet(nets: Map<string, number>, key: string, delta: number): void {
+  const updated = (nets.get(key) ?? 0) + delta;
+  if (updated === 0) nets.delete(key);
+  else nets.set(key, updated);
+}
+
+export function replaceContribution(
+  nets: Map<string, number>,
+  before: ReadonlyMap<string, number>,
+  after: ReadonlyMap<string, number>,
+): void {
+  for (const key of new Set([...before.keys(), ...after.keys()])) {
+    const delta = (after.get(key) ?? 0) - (before.get(key) ?? 0);
+    if (delta !== 0) bumpNet(nets, key, delta);
+  }
+}
+
 export function expenseRows(money: MoneyV1): Map<string, number> {
   const paid = new Array<number>(money.participants.length).fill(0);
   for (const payer of money.payers) paid[payer.participantIndex] += payer.amountCents;

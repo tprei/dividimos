@@ -26,4 +26,10 @@ describe("MyPart", () => {
   it("says when the viewer is not in the bill", () => {
     expect(textOf(0, 0)).toBe("você não entrou");
   });
+
+  it("matches the size of the line it sits on", () => {
+    render(<><MyPart shareCents={4200} paidCents={0} /><MyPart shareCents={5000} paidCents={0} size="sm" /></>);
+    expect(screen.getByText(/42,00/)).toHaveClass("text-xs");
+    expect(screen.getByText(/50,00/)).toHaveClass("text-sm");
+  });
 });

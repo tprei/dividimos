@@ -1,3 +1,4 @@
+import type { Page } from "@playwright/test";
 import { test, expect } from "../fixtures";
 
 const MOCK_PARSE_RESULT = {
@@ -11,6 +12,12 @@ const MOCK_PARSE_RESULT = {
   merchantName: "Uber",
   confidence: "high",
 };
+
+async function enterAiMode(page: Page) {
+  await page.getByRole("button", { name: "Adicionar", exact: true }).click();
+  await page.getByRole("button", { name: "Conta com IA", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Desativar IA", exact: true })).toHaveAttribute("aria-pressed", "true");
+}
 
 test.describe("DM AI parse", () => {
   test("sparkle toggle visually activates AI mode", async ({
@@ -26,16 +33,9 @@ test.describe("DM AI parse", () => {
     await page.goto(`/app/conversations/${bob.id}`);
     await page.waitForLoadState("networkidle");
 
-    const sparkle = page.getByTestId("sparkle-toggle");
-    await expect(sparkle).toBeVisible();
-
-    // Before toggle: aria-pressed should be false
-    await expect(sparkle).toHaveAttribute("aria-pressed", "false");
-
-
-    await sparkle.click();
-
-    await expect(sparkle).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("textbox", { name: "Mensagem", exact: true })).toBeVisible();
+    await enterAiMode(page);
+    await expect(page.getByRole("textbox", { name: "Descrever conta com IA", exact: true })).toBeFocused();
 
     void dm;
   });
@@ -57,7 +57,7 @@ test.describe("DM AI parse", () => {
     await page.goto(`/app/conversations/${bob.id}`);
     await page.waitForLoadState("networkidle");
 
-    await page.getByTestId("sparkle-toggle").click();
+    await enterAiMode(page);
     await page.getByTestId("chat-input").fill("uber 25 eu paguei");
     await page.keyboard.press("Enter");
 
@@ -93,7 +93,7 @@ test.describe("DM AI parse", () => {
     await page.goto(`/app/conversations/${bob.id}`);
     await page.waitForLoadState("networkidle");
 
-    await page.getByTestId("sparkle-toggle").click();
+    await enterAiMode(page);
     await page.getByTestId("chat-input").fill("uber 25 eu paguei");
     await page.keyboard.press("Enter");
 
@@ -127,7 +127,7 @@ test.describe("DM AI parse", () => {
     await page.goto(`/app/conversations/${bob.id}`);
     await page.waitForLoadState("networkidle");
 
-    await page.getByTestId("sparkle-toggle").click();
+    await enterAiMode(page);
     await page.getByTestId("chat-input").fill("uber 25 eu paguei");
     await page.keyboard.press("Enter");
 
@@ -176,20 +176,16 @@ test.describe("DM AI parse", () => {
     await page.goto(`/app/conversations/${bob.id}`);
     await page.waitForLoadState("networkidle");
 
-    const sparkle = page.getByTestId("sparkle-toggle");
     const input = page.getByTestId("chat-input");
-
-    await sparkle.click();
-    await expect(sparkle).toHaveAttribute("aria-pressed", "true");
+    await enterAiMode(page);
 
     await input.fill("texto qualquer");
     await expect(input).toHaveValue("texto qualquer");
 
     await input.press("Escape");
 
-    // Mode returns to normal: aria-pressed false, placeholder back to default
-    await expect(sparkle).toHaveAttribute("aria-pressed", "false");
-    await expect(input).toHaveAttribute("placeholder", "Mensagem…");
+    await expect(page.getByRole("button", { name: "Adicionar", exact: true })).toBeVisible();
+    await expect(input).toHaveAttribute("placeholder", "Mensagem");
     await expect(input).toHaveValue("");
 
     void dm;

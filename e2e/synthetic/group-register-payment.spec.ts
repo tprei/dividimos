@@ -43,8 +43,13 @@ async function typeAmount(page: Page, amount: string): Promise<void> {
   await sheet.getByRole("textbox", { name: "Valor do pagamento" }).fill(amount);
 }
 
-async function registerPayment(page: Page, amount: string, debt?: string): Promise<void> {
+async function openPayment(page: Page): Promise<void> {
+  await page.getByRole("button", { name: "Adicionar", exact: true }).click();
   await page.getByRole("button", { name: "Registrar pagamento" }).click();
+}
+
+async function registerPayment(page: Page, amount: string, debt?: string): Promise<void> {
+  await openPayment(page);
   if (debt !== undefined) await expect(shownDebt(page, debt)).toBeVisible({ timeout: 15000 });
   await typeAmount(page, amount);
   await page.getByTestId("group-payment-confirm").click();
@@ -69,7 +74,7 @@ test.describe("Group register payment", () => {
     await page.goto(`/app/groups/${group.id}/chat`);
     await page.waitForLoadState("networkidle");
 
-    await page.getByRole("button", { name: "Registrar pagamento" }).click();
+    await openPayment(page);
     await typeAmount(page, "30,00");
     await page.getByTestId("group-payment-confirm").click();
 
@@ -112,7 +117,7 @@ test.describe("Group register payment", () => {
     await page.goto(`/app/groups/${group.id}/chat`);
     await page.waitForLoadState("networkidle");
 
-    await page.getByRole("button", { name: "Registrar pagamento" }).click();
+    await openPayment(page);
 
     // The form opens on the largest open balance (Bob, R$ 50); the test picks
     // the other member so a picker that ignores the tap cannot pass.

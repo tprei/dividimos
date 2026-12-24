@@ -19,12 +19,7 @@ import type { useNotificationsInbox } from "./use-notifications-inbox";
 import type { usePullToRefresh } from "./use-pull-to-refresh";
 import type { ShownScreen } from "./use-shown-screen";
 
-/**
- * Lets the last row scroll clear of the raised "+". The page box has a fixed
- * height so chats can fill it, so on a longer page its padding stays behind
- * under the content, and the spacer after the content takes its place.
- */
-const CLEAR_OF_NAV = "pb-8 after:block after:h-8 compact:pb-0 compact:after:hidden";
+const CLEAR_OF_NAV = "pb-4 compact:pb-0";
 
 type ShellFrameProps = {
   children: ReactNode;
@@ -86,7 +81,7 @@ export function ShellFrame({
                 {ready && (
                   <div
                     hidden={routeSkeleton !== null}
-                    className={cn("h-full", !navHidden && [CLEAR_OF_NAV, "has-[[data-slot=chat-composer]]:pb-0 has-[[data-slot=chat-composer]]:after:hidden"])}
+                    className={cn("h-full", !navHidden && [CLEAR_OF_NAV, "has-[[data-slot=chat-composer]]:pb-0"])}
                   >
                     {children}
                   </div>

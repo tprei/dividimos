@@ -17,8 +17,8 @@ export const sectionCardExamples: ExampleSet = {
       render: () => (
         <div className="flex flex-col gap-3">
           <SectionCard className="p-4">
-            <h2 className="text-sm font-semibold text-muted-foreground">Gastos juntos</h2>
-            <Money cents={184500} size="lg" className="mt-2 block leading-8" />
+            <p className="text-sm text-muted-foreground">Marina te deve</p>
+            <Money cents={184500} size="lg" tone="positive" className="block leading-8" />
           </SectionCard>
         </div>
       ),
@@ -30,7 +30,7 @@ export const sectionCardExamples: ExampleSet = {
         <div className="flex flex-col gap-3">
           <SectionCard className="p-4">
             <h2 className="text-sm font-semibold text-muted-foreground">Gastos juntos</h2>
-            <p className="mt-1 text-sm text-muted-foreground">Vocês ainda não dividiram nenhuma despesa.</p>
+            <p className="mt-1 text-sm text-muted-foreground">Vocês ainda não dividiram nenhuma conta.</p>
           </SectionCard>
         </div>
       ),

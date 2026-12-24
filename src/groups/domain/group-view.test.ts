@@ -6,6 +6,7 @@ import type { OpenedGroupMetadata } from "@/groups/domain/group-snapshot";
 import type { LedgerEvent, LedgerPosition } from "@/conversations/domain/message";
 import type { GroupMember } from "@/groups/domain/group";
 import type { Person } from "@/people/domain/person";
+import { paymentOutcomesOf } from "@/ledger/domain/event-money";
 import { FOLD_VERSION } from "@/ledger/infrastructure/ledger-cache";
 import { projectGroup } from "./group-view";
 import { storeEventOf } from "@/conversations/application/open-events";
@@ -323,8 +324,8 @@ describe("storeEventOf", () => {
       voiding(S1, B, 15),
       version({ expenseId: E2, versionNo: 3, authorId: B, money: split(B, [[A, 1000], [B, 1000]]), minute: 16, schemaVersion: 2 }),
     ]);
-    const project = (kind: LedgerEvent["kind"], ref: EventRef) =>
-      storeEventOf({ event: event(kind, ref), state, contents: tripContents });
+    const context = { viewerId: A, state, contents: tripContents, outcomes: paymentOutcomesOf(state) };
+    const project = (kind: LedgerEvent["kind"], ref: EventRef) => storeEventOf({ event: event(kind, ref), context });
 
     expect(project("expense_created", { expenseId: E1, position: { seq: 4, versionNo: 1 } })?.expenseTitle).toBe("Jantar");
     expect(project("expense_edited", { expenseId: E1, position: { seq: 13, versionNo: 2 } })).toBeNull();
@@ -336,7 +337,7 @@ describe("storeEventOf", () => {
     expect(project("settlement_recorded", { settlementId: S1, position: { seq: 9, versionNo: null } }))
       .toMatchObject({ subjectUserId: C, payload: received, expenseTitle: null });
     const paid = { ...event("settlement_recorded", { settlementId: S1, position: { seq: 9, versionNo: null } }), actorId: C };
-    expect(storeEventOf({ event: paid, state, contents: tripContents })).toMatchObject({ subjectUserId: A, payload: received });
+    expect(storeEventOf({ event: paid, context })).toMatchObject({ subjectUserId: A, payload: received });
     expect(project("settlement_recorded", { settlementId: S3, position: { seq: 14, versionNo: null } })).toBeNull();
     expect(project("settlement_voided", { settlementId: S2, position: { seq: 11, versionNo: null } }))
       .toMatchObject({ subjectUserId: C, payload: { amountCents: 300, fromKind: "user", fromId: C, toUserId: A } });
@@ -349,7 +350,28 @@ describe("storeEventOf", () => {
     expect(project("member_joined", { position: null })).toMatchObject({ kind: "member_joined", expenseTitle: null });
     expect(project("expense_created", { expenseId: E1, position: { seq: 2, versionNo: 1 } })).toBeNull();
     const locked = event("expense_created", { expenseId: E1, position: { seq: 4, versionNo: 1 } });
-    expect(storeEventOf({ event: locked, state: null, contents: tripContents })).toMatchObject({ expenseTitle: null });
+    expect(storeEventOf({ event: locked, context: null })).toMatchObject({ expenseTitle: null });
+  });
+
+  it("carries the money of the version an event recorded and what a payment cleared", () => {
+    const S3 = uid("40000000", 3);
+    const S4 = uid("40000000", 4);
+    const { state } = ledgerOf([
+      membership(A), membership(B), membership(C),
+      version({ expenseId: E1, versionNo: 1, authorId: A, money: split(A, [[A, 1000], [B, 1000], [C, 1000]]), minute: 1 }),
+      version({ expenseId: E1, versionNo: 2, authorId: A, money: split(A, [[A, 2000], [B, 2000], [C, 2000]]), minute: 2 }),
+      payment({ id: S3, fromId: B, toUserId: A, amountCents: 2000, minute: 3 }),
+      payment({ id: S4, fromId: C, toUserId: A, amountCents: 2000, minute: 4 }),
+    ]);
+    const context = { viewerId: B, state, contents: tripContents, outcomes: paymentOutcomesOf(state) };
+    const project = (kind: LedgerEvent["kind"], ref: EventRef) => storeEventOf({ event: event(kind, ref), context });
+
+    expect(project("expense_created", { expenseId: E1, position: { seq: 4, versionNo: 1 } })?.bill)
+      .toEqual({ totalCents: 3000, previousTotalCents: null, myShareCents: 1000, myPaidCents: 0, payerIds: [A], change: null });
+    expect(project("expense_edited", { expenseId: E1, position: { seq: 5, versionNo: 2 } })?.bill)
+      .toEqual({ totalCents: 6000, previousTotalCents: 3000, myShareCents: 2000, myPaidCents: 0, payerIds: [A], change: "total" });
+    expect(project("settlement_recorded", { settlementId: S3, position: { seq: 6, versionNo: null } })?.clears).toBe("pair");
+    expect(project("settlement_recorded", { settlementId: S4, position: { seq: 7, versionNo: null } })?.clears).toBe("group");
   });
 
   it("stores a guest payer's settlement with no subject and the guest as payer", () => {
@@ -371,8 +393,7 @@ describe("storeEventOf", () => {
     ]);
     const stored = storeEventOf({
       event: event("settlement_recorded", { settlementId: S3, position: { seq: 3, versionNo: null } }),
-      state,
-      contents: tripContents,
+      context: { viewerId: A, state, contents: tripContents, outcomes: paymentOutcomesOf(state) },
     });
     expect(stored).toMatchObject({ kind: "settlement_recorded", subjectUserId: null, expenseTitle: null });
     expect(stored?.payload).toEqual({ amountCents: 300, fromKind: "guest", fromId: guest, toUserId: A });

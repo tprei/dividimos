@@ -7,10 +7,8 @@ import { AppError } from "@/shared/backend/api-error";
 import { UserAvatar } from "@/people/ui/user-avatar";
 import { Chip } from "@/shared/ui/chip";
 import { buttonVariants } from "@/shared/ui/button-variants";
-import { SendMessageButton, SplitBillButton } from "@/account/ui/profile/profile-actions";
-import { ReportContentAction } from "@/conversations/ui/report/report-content-action";
-import { UserBlockAction } from "@/account/ui/profile/user-block-action";
 import type { UserProfileWithKey } from "@/people/domain/account-key";
+import { PublicPerson } from "@/shell/ui/person-page/public-person";
 
 export default async function PublicProfilePage({
   params,
@@ -102,6 +100,7 @@ export default async function PublicProfilePage({
   const callerId = claimsData?.claims?.sub ?? null;
 
   const isSelf = callerId === profile.id;
+  if (callerId && !isSelf) return <PublicPerson key={`${callerId}:${profile.id}`} profile={profile} meId={callerId} />;
   return (
     <div className="flex min-h-[80svh] items-center justify-center px-4 py-6">
       <div className="w-full max-w-sm space-y-6 rounded-2xl border border-border bg-card p-6">
@@ -140,21 +139,6 @@ export default async function PublicProfilePage({
               Crie sua conta para dividir contas com {profile.name || `@${profile.handle}`}
             </p>
           </div>
-        )}
-
-        {callerId && !isSelf && (
-          <>
-            <SplitBillButton targetUserId={profile.id} targetKey={profile.key} />
-            <SendMessageButton targetUserId={profile.id} targetKey={profile.key} />
-            <ReportContentAction
-              key={`${callerId}:${profile.id}`}
-              subject={profile}
-              messageId={null}
-              evidence={null}
-              presentation="profile"
-            />
-            <UserBlockAction key={`${callerId}:${profile.id}:block`} target={profile} />
-          </>
         )}
 
         {isSelf && (

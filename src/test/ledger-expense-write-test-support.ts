@@ -74,7 +74,7 @@ export async function seedExpenseAtVersion1() {
     createdAt: CREATED_AT,
     v1AssignmentRoomId: null,
     lastVersionNo: 1,
-    versions: [{ seq: 1, versionNo: 1, valid: true, reason: null, lifecycle: "active", authorId: ME }],
+    versions: [{ seq: 1, versionNo: 1, valid: true, reason: null, lifecycle: "active", authorId: ME, money: opened.money }],
     current: {
       versionNo: 1,
       lifecycle: "active",

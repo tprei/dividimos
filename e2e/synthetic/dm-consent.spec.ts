@@ -22,7 +22,7 @@ test.describe("DM consent", () => {
     await expect(
       page.getByRole("button", { name: "Cobrar", exact: true }),
     ).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Dividir conta" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Adicionar", exact: true })).toHaveCount(0);
   });
 
   test("invitee sees only the invitation, never messages or money", async ({

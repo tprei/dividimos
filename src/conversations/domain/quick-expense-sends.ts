@@ -4,54 +4,10 @@ import {
   resolveDraftActors,
   resolveDraftExpense,
   type DmBuild,
-  type QuickSplitResult,
+  type QuickSplitForm,
 } from "@/conversations/domain/quick-expense";
 import type { TypedExpense } from "@/expenses/domain/parsed-expense";
 import type { Me, Person } from "@/people/domain/person";
-
-function resolveQuickSplitActors(
-  result: QuickSplitResult,
-  me: Me,
-  counterparty: Person,
-): {
-  kind: "resolved";
-  myShare: number;
-  otherShare: number;
-  payerIndex: 0 | 1;
-} | { kind: "error"; message: string } {
-  if (result.payerId !== me.id && result.payerId !== counterparty.id) {
-    return { kind: "error", message: "Não consegui identificar quem pagou." };
-  }
-  if (result.shares.length !== 2) {
-    return { kind: "error", message: "Não consegui resolver as partes da conta." };
-  }
-  const seen = new Set<string>();
-  for (const share of result.shares) {
-    if (share.userId !== me.id && share.userId !== counterparty.id) {
-      return { kind: "error", message: "A divisão tem uma pessoa que não está na conversa." };
-    }
-    if (seen.has(share.userId)) {
-      return { kind: "error", message: "A mesma pessoa apareceu mais de uma vez." };
-    }
-    seen.add(share.userId);
-  }
-  const myShare = result.shares.find((share) => share.userId === me.id)?.shareAmountCents;
-  const otherShare = result.shares.find(
-    (share) => share.userId === counterparty.id,
-  )?.shareAmountCents;
-  if (myShare === undefined || otherShare === undefined) {
-    return { kind: "error", message: "A divisão precisa incluir as duas pessoas da conversa." };
-  }
-  if (myShare + otherShare !== result.amountCents) {
-    return { kind: "error", message: "As partes não fecham com o valor total." };
-  }
-  return {
-    kind: "resolved",
-    myShare,
-    otherShare,
-    payerIndex: result.payerId === me.id ? 0 : 1,
-  };
-}
 
 export function buildChargeSend(
   groupId: string,
@@ -61,41 +17,38 @@ export function buildChargeSend(
 ): DmBuild {
   const actorResult = resolveDraftActors({ ...result, splitType: "equal" }, me, counterparty);
   if (actorResult.kind === "error") return { error: actorResult.message };
-  const payerIsSelf = actorResult.actors.payerId === me.id;
+  const { payerId } = actorResult.actors;
   return {
     sent: {
       groupId,
       header: dmExpenseHeader(result.title || "Cobrança", result.amountCents, null),
-      payload: dmExpensePayload(
-        me,
-        counterparty.id,
-        payerIsSelf ? [0, result.amountCents] : [result.amountCents, 0],
-        payerIsSelf ? 0 : 1,
-        result.amountCents,
-      ),
+      payload: dmExpensePayload({
+        userIds: [me.id, counterparty.id],
+        shares: payerId === me.id ? [0, result.amountCents] : [result.amountCents, 0],
+        payerId,
+        totalCents: result.amountCents,
+      }),
     },
   };
 }
 
-export function buildSplitSend(
-  groupId: string,
-  result: QuickSplitResult,
-  me: Me,
-  counterparty: Person,
-): DmBuild {
-  const actorResult = resolveQuickSplitActors(result, me, counterparty);
-  if (actorResult.kind === "error") return { error: actorResult.message };
+/** Whoever paid is part of the bill even when they consumed nothing. */
+export function buildSplitSend(groupId: string, form: QuickSplitForm, peopleIds: readonly string[]): DmBuild {
+  const { title, totalCents, payerId, included, centsById } = form;
+  if (!peopleIds.includes(payerId)) return { error: "Quem pagou não participa mais daqui." };
+  if (included.some((id) => !peopleIds.includes(id))) {
+    return { error: "A divisão tem uma pessoa que não participa mais daqui." };
+  }
+  const userIds = peopleIds.filter((id) => id === payerId || included.includes(id));
+  const shares = userIds.map((id) => (included.includes(id) ? centsById[id] ?? 0 : 0));
+  if (shares.reduce((sum, cents) => sum + cents, 0) !== totalCents) {
+    return { error: "As partes não fecham com o valor total." };
+  }
   return {
     sent: {
       groupId,
-      header: dmExpenseHeader(result.title, result.amountCents, null),
-      payload: dmExpensePayload(
-        me,
-        counterparty.id,
-        [actorResult.myShare, actorResult.otherShare],
-        actorResult.payerIndex,
-        result.amountCents,
-      ),
+      header: dmExpenseHeader(title.trim(), totalCents, null),
+      payload: dmExpensePayload({ userIds, shares, payerId, totalCents }),
     },
   };
 }

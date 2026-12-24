@@ -20,7 +20,7 @@ test.describe("Cobrar via Pix dialog stays usable in little vertical space", () 
     });
 
     await loginAs(alice);
-    await page.getByRole("button", { name: /^Bob Devedor, .*Grupo Compacto$/ }).click();
+    await page.getByRole("button", { name: /^Bob Devedor, .*Grupo Compacto, Cobrar$/ }).click();
     await page.getByRole("button", { name: "Cobrar via Pix" }).click();
 
     const dialog = page.getByRole("dialog", { name: "Cobrar Bob Devedor" });
@@ -54,7 +54,7 @@ test.describe("Cobrar via Pix dialog stays usable in little vertical space", () 
     });
 
     await loginAs(alice);
-    await page.getByRole("button", { name: /^Bob Teclado, .*Grupo Teclado$/ }).click();
+    await page.getByRole("button", { name: /^Bob Teclado, .*Grupo Teclado, Cobrar$/ }).click();
     await page.getByRole("button", { name: "Cobrar via Pix" }).click();
 
     const dialog = page.getByRole("dialog", { name: "Cobrar Bob Teclado" });
@@ -83,7 +83,7 @@ test.describe("Cobrar via Pix dialog stays usable in little vertical space", () 
 
     await loginAs(alice);
     await page.setViewportSize({ width: 390, height: 450 });
-    await page.getByRole("button", { name: /^Bob Credor, .*Grupo Pagamento$/ }).click();
+    await page.getByRole("button", { name: /^Bob Credor, .*Grupo Pagamento, Pagar$/ }).click();
     await page.getByRole("button", { name: "Pagar via Pix" }).click();
 
     const dialog = page.getByRole("dialog", { name: "Pagar Bob Credor" });

@@ -1,28 +1,27 @@
 import type { GroupEvent } from "@/conversations/domain/message";
+import { type EventRow, eventRows } from "@/conversations/domain/timeline";
+import { dayLabel } from "@/shared/kernel/dates";
 
-export type ActivityDay = { label: string; events: GroupEvent[] };
-
-function dayLabel(date: Date, today: Date): string {
-  const yesterday = new Date(today);
-  yesterday.setDate(today.getDate() - 1);
-  if (date.toDateString() === today.toDateString()) return "Hoje";
-  if (date.toDateString() === yesterday.toDateString()) return "Ontem";
-  const sameYear = date.getFullYear() === today.getFullYear();
-  return date.toLocaleDateString("pt-BR", {
-    day: "numeric",
-    month: "long",
-    ...(sameYear ? {} : { year: "numeric" }),
-  });
+export interface ActivityGroup {
+  groupId: string;
+  rows: EventRow[];
 }
 
-export function groupByDay(events: readonly GroupEvent[], today: Date): ActivityDay[] {
-  const days = new Map<string, ActivityDay>();
+export interface ActivityDay {
+  label: string;
+  groups: ActivityGroup[];
+}
+
+/** Newest first: each day's events under their group, the group that moved last on top. */
+export function activityDays(events: readonly GroupEvent[], today: Date): ActivityDay[] {
+  const days = new Map<string, Map<string, GroupEvent[]>>();
   for (const event of events) {
-    const date = new Date(event.createdAt);
-    const key = date.toDateString();
-    const day = days.get(key);
-    if (day) day.events.push(event);
-    else days.set(key, { label: dayLabel(date, today), events: [event] });
+    const day = new Date(event.createdAt).toDateString();
+    const groups = days.get(day) ?? new Map<string, GroupEvent[]>();
+    days.set(day, groups.set(event.groupId, [...(groups.get(event.groupId) ?? []), event]));
   }
-  return Array.from(days.values());
+  return [...days].map(([day, groups]) => ({
+    label: dayLabel(new Date(day), today),
+    groups: [...groups].map(([groupId, inGroup]) => ({ groupId, rows: eventRows(inGroup) })),
+  }));
 }
