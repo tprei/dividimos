@@ -703,6 +703,20 @@ describe("ExpenseDetail", () => {
     expect(screen.queryByRole("status", { name: "Carregando conta" })).not.toBeInTheDocument();
   });
 
+  it("shows a bill again when it can be read after having been unavailable", async () => {
+    vi.mocked(loadExpense).mockRejectedValueOnce(new RequestError("not_a_member"));
+
+    const { rerender } = render(<ExpenseDetail expenseId="e1" />);
+    expect(await screen.findByText("Essa conta não está mais disponível")).toBeInTheDocument();
+
+    rerender(<ExpenseDetail expenseId="e2" />);
+    act(() => seedStore());
+    rerender(<ExpenseDetail expenseId="e1" />);
+
+    expect(await screen.findByText("Alice criou a conta")).toBeInTheDocument();
+    expect(screen.queryByText("Essa conta não está mais disponível")).not.toBeInTheDocument();
+  });
+
   it("asks for access while the bill's group is locked and reloads once a group key opens", async () => {
     vi.mocked(loadExpense).mockClear();
     useAppStore.setState({

@@ -4,10 +4,10 @@ import { motion, useReducedMotion } from "framer-motion";
 import { AlertTriangle } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { Row, VoiceTicket } from "@/expenses/ui/voice/voice-preview";
-import { VoiceAssignPicker } from "@/expenses/ui/voice/voice-assign-picker";
+import { VoiceReviewParticipants } from "@/expenses/ui/voice/voice-review-participants";
+import { useVoiceParticipantMatches } from "@/expenses/ui/voice/use-voice-participant-matches";
 import { DiscardDraftDialog } from "@/expenses/ui/wizard/discard-draft-dialog";
 import { Money } from "@/shared/ui/money";
-import { UserAvatar } from "@/people/ui/user-avatar";
 import { Button } from "@/shared/ui/button";
 import { CurrencyInput } from "@/shared/ui/currency-input";
 import { Input } from "@/shared/ui/input";
@@ -18,8 +18,6 @@ import { formatBRL } from "@/shared/kernel/cents";
 import { formatExpenseQuantity, type ExpenseQuantity } from "@/shared/kernel/quantity";
 import { cn } from "@/shared/ui/cn";
 import type { SpokenExpense } from "@/expenses/domain/parsed-expense";
-import { isFirstPersonMention, matchSpokenName } from "@/people/domain/spoken-name";
-import { VOICE_SELF_HANDLE } from "@/expenses/domain/spoken-self";
 import type { Person } from "@/people/domain/person";
 
 export type ResolvedParticipant =
@@ -36,10 +34,6 @@ export interface VoiceReviewProps {
 }
 
 const editableValue = "min-h-11 min-w-0 max-w-full rounded-lg px-2 text-right underline decoration-muted-foreground/50 decoration-dotted underline-offset-4 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
-
-function memberOf(profile: Person): ResolvedParticipant {
-  return { type: "member", userId: profile.id, handle: profile.handle, name: profile.name, avatarUrl: profile.avatarUrl };
-}
 
 function onePerPerson(participants: ResolvedParticipant[]): ResolvedParticipant[] {
   const seen = new Set<string>();
@@ -58,27 +52,9 @@ export function VoiceReview({ result, me, people = [], inGroup = false, onConfir
   const [amountCents, setAmountCents] = useState(result.amountCents);
   const [editingAmount, setEditingAmount] = useState(false);
   const [merchant, setMerchant] = useState(result.merchantName ?? "");
-  const candidates = people.filter((candidate) => candidate.id !== me.id);
-  const [resolved, setResolved] = useState<(ResolvedParticipant | null)[]>(() =>
-    result.participants.map((participant) => {
-      if (participant.matchedHandle === VOICE_SELF_HANDLE || isFirstPersonMention(participant.spokenName)) {
-        return memberOf(me);
-      }
-      if (participant.matchedHandle && participant.confidence === "high") {
-        const member = people.find((candidate) => candidate.handle === participant.matchedHandle);
-        if (member) {
-          return memberOf(member);
-        }
-      }
-      const matched = matchSpokenName(participant.spokenName, candidates).match;
-      if (matched) {
-        return memberOf(matched);
-      }
-      return null;
-    }),
-  );
-  const [expandedIdx, setExpandedIdx] = useState<number | null>(null);
   const [dirty, setDirty] = useState(false);
+  const matches = useVoiceParticipantMatches({ result, me, people, markDirty: () => setDirty(true) });
+  const { resolved } = matches;
   const [discardOpen, setDiscardOpen] = useState(false);
   const requestBack = () => dirty ? setDiscardOpen(true) : onCancel();
   useBackHandler(dirty && !discardOpen, requestBack);
@@ -104,35 +80,6 @@ export function VoiceReview({ result, me, people = [], inGroup = false, onConfir
 
   const needsAmount = result.amountCents === 0 && result.expenseType === "single_amount" && amountCents === 0;
   const hasUnresolved = result.participants.length > 0 && resolved.some((participant) => participant === null);
-
-  const matchToMember = (idx: number, member: Person) => {
-    setDirty(true);
-    setResolved((previous) => {
-      const next = [...previous];
-      next[idx] = memberOf(member);
-      return next;
-    });
-    setExpandedIdx(null);
-  };
-
-  const matchAsGuest = (idx: number) => {
-    setDirty(true);
-    setResolved((previous) => {
-      const next = [...previous];
-      next[idx] = { type: "guest", name: result.participants[idx].spokenName };
-      return next;
-    });
-    setExpandedIdx(null);
-  };
-
-  const clearMatch = (idx: number) => {
-    setDirty(true);
-    setResolved((previous) => {
-      const next = [...previous];
-      next[idx] = null;
-      return next;
-    });
-  };
 
   return (
     <div className="space-y-3" onChangeCapture={() => setDirty(true)}>
@@ -214,47 +161,7 @@ export function VoiceReview({ result, me, people = [], inGroup = false, onConfir
           </Row>
         )}
         <Row label="Com quem" fillKey="participants" className="items-start [&>dt]:pt-3" valueClassName="flex-1 [&>div]:w-full">
-          {result.participants.length === 0 ? (
-            <p className="py-3 text-right text-sm text-muted-foreground">Só você por enquanto. Dá pra adicionar pessoas no próximo passo.</p>
-          ) : (
-            <ul className="w-full divide-y divide-dashed divide-border">
-              {result.participants.map((participant, index) => {
-                const person = resolved[index];
-                const member = person?.type === "member" ? person : null;
-                const suggestedHandle = participant.matchedHandle === VOICE_SELF_HANDLE ? null : participant.matchedHandle;
-                let status = "Não identificado";
-                if (person?.type === "guest") status = "Convidado";
-                else if (member) status = `@${member.handle}`;
-                else if (suggestedHandle) status = `@${suggestedHandle} ?`;
-                const ranking = person ? null : matchSpokenName(participant.spokenName, candidates);
-                return (
-                  <li key={index} className="flex flex-wrap items-center gap-2 py-2">
-                    <UserAvatar id={member?.userId ?? participant.spokenName} name={person?.name ?? participant.spokenName} avatarUrl={member?.avatarUrl} size="sm" />
-                    <div className="min-w-0 flex-1 basis-16">
-                      <p className="break-words text-sm font-medium">{participant.spokenName}</p>
-                      <p className={cn("break-all text-xs text-muted-foreground", !person && !suggestedHandle && "text-warning-text")}>{status}</p>
-                    </div>
-                    {ranking ? (
-                      <VoiceAssignPicker
-                        spokenName={participant.spokenName}
-                        people={ranking.ranked}
-                        suggestedCount={ranking.suggested}
-                        inGroup={inGroup}
-                        me={me}
-                        open={expandedIdx === index}
-                        onOpenChange={(open) => setExpandedIdx(open ? index : null)}
-                        onPickPerson={(candidate) => matchToMember(index, candidate)}
-                        onPickMe={() => matchToMember(index, me)}
-                        onAddGuest={() => matchAsGuest(index)}
-                      />
-                    ) : (
-                      <Button type="button" variant="ghost" size="sm" className="ml-auto" aria-label={`Alterar ${participant.spokenName}`} onClick={() => clearMatch(index)}>Alterar</Button>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          )}
+          <VoiceReviewParticipants participants={result.participants} me={me} inGroup={inGroup} matches={matches} />
         </Row>
       </VoiceTicket>
       <div aria-live="polite" className="space-y-2">

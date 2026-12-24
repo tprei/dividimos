@@ -2,12 +2,13 @@
 
 import { Mic, Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useCallback, useMemo, useState } from "react";
+import { useState } from "react";
 import type { GroupMember } from "@/groups/domain/group";
 import { useShallow } from "zustand/react/shallow";
 import toast from "react-hot-toast";
 import { VoiceExpenseButton } from "@/expenses/ui/voice/voice-expense-button";
-import { VoiceReview, type ResolvedParticipant } from "@/expenses/ui/voice/voice-review";
+import { VoiceReview } from "@/expenses/ui/voice/voice-review";
+import { useGroupVoiceExpense } from "@/expenses/ui/list/use-group-voice-expense";
 import { EmptyState } from "@/shared/ui/empty-state";
 import { Button } from "@/shared/ui/button";
 import { Money } from "@/shared/ui/money";
@@ -17,12 +18,7 @@ import { requestErrorMessage } from "@/shared/kernel/request-error";
 import { loadMoreExpenses } from "@/expenses/application/load-expenses";
 import { useAppStore } from "@/store/app-store";
 import { selectExpenseList } from "@/expenses/application/expense-rows";
-import { useDraftStore } from "@/expenses/application/draft-store";
-import type { SpokenExpense } from "@/expenses/domain/parsed-expense";
-import { hasMeaningfulDraft } from "@/expenses/domain/draft-content";
 import { DiscardDraftDialog } from "@/expenses/ui/wizard/discard-draft-dialog";
-import { writeDraftIntent } from "@/expenses/infrastructure/draft-intent-storage";
-import { acceptedMembers } from "@/groups/domain/membership";
 
 interface GroupExpensesSectionProps {
   groupId: string;
@@ -32,38 +28,27 @@ interface GroupExpensesSectionProps {
 export function GroupExpensesSection({ groupId, members }: GroupExpensesSectionProps) {
   const router = useRouter();
   const user = useAppStore((state) => (state.hydrated ? state.me : null));
-  const [showVoiceInput, setShowVoiceInput] = useState(false);
-  const [voiceResult, setVoiceResult] = useState<SpokenExpense | null>(null);
-  const [voiceError, setVoiceError] = useState<string | null>(null);
+  const {
+    showVoiceInput,
+    voiceResult,
+    voiceError,
+    voiceMembers,
+    modalMembers,
+    discardDialogOpen,
+    draftSnapshot,
+    toggleVoiceInput,
+    handleVoiceResult,
+    handleVoiceRecordStart,
+    handleVoiceError,
+    handleVoiceConfirm,
+    handleVoiceCancel,
+    handleDiscardVoiceConfirm,
+    handleDiscardVoiceKeep,
+  } = useGroupVoiceExpense({ groupId, members, user });
   const [loadingMore, setLoadingMore] = useState(false);
-  const [pendingVoice, setPendingVoice] = useState<{
-    result: SpokenExpense;
-    resolvedParticipants: ResolvedParticipant[];
-  } | null>(null);
-  const [discardDialogOpen, setDiscardDialogOpen] = useState(false);
-  const [draftSnapshot, setDraftSnapshot] = useState<{
-    title: string;
-    itemCount: number;
-    totalCents: number;
-    isItemized: boolean;
-  } | null>(null);
 
   const expenses = useAppStore(useShallow((s) => selectExpenseList(s, groupId)));
   const complete = useAppStore((s) => s.expenseLists[groupId]?.complete ?? true);
-
-  const draftStore = useDraftStore(
-    useShallow((s) => ({
-      setCurrentUser: s.setCurrentUser,
-      hydrateFromVoice: s.hydrateFromVoice,
-      addParticipant: s.addParticipant,
-      addGuest: s.addGuest,
-    })),
-  );
-
-  const { voiceMembers, modalMembers } = useMemo(() => {
-    const people = acceptedMembers(members).map((member) => member.user);
-    return { voiceMembers: people.map(({ handle, name }) => ({ handle, name })), modalMembers: people };
-  }, [members]);
 
   const today = new Date().toLocaleDateString("en-CA");
   const yesterdayDate = new Date();
@@ -86,92 +71,6 @@ export function GroupExpensesSection({ groupId, members }: GroupExpensesSectionP
     }
   };
 
-  const handleVoiceResult = useCallback((result: SpokenExpense) => {
-    setVoiceResult(result);
-    setVoiceError(null);
-  }, []);
-
-  const handleVoiceRecordStart = useCallback(() => {
-    setVoiceResult(null);
-    setVoiceError(null);
-  }, []);
-
-  const handleVoiceError = useCallback((message: string) => {
-    setVoiceError(message);
-  }, []);
-
-  const commitVoiceExpense = useCallback(
-    (result: SpokenExpense, resolvedParticipants: ResolvedParticipant[]) => {
-      if (!user) return;
-      draftStore.setCurrentUser(user);
-      draftStore.hydrateFromVoice(result, groupId);
-
-      for (const rp of resolvedParticipants) {
-        if (rp.type === "member") {
-          draftStore.addParticipant({
-            id: rp.userId,
-            handle: rp.handle,
-            name: rp.name,
-            avatarUrl: rp.avatarUrl ?? null,
-            isBot: false,
-          });
-        } else {
-          draftStore.addGuest(rp.name);
-        }
-      }
-
-      writeDraftIntent({ kind: "create", draftKey: useDraftStore.getState().draftKey });
-      setVoiceResult(null);
-      setShowVoiceInput(false);
-      router.push(`/app/bill/new?groupId=${groupId}&step=payer`);
-    },
-    [user, draftStore, groupId, router],
-  );
-
-  const handleVoiceConfirm = useCallback(
-    (result: SpokenExpense, resolvedParticipants: ResolvedParticipant[]) => {
-      if (!user) return;
-      const liveStore = useDraftStore.getState();
-      if (hasMeaningfulDraft(liveStore, user.id)) {
-        setDraftSnapshot({
-          title:
-            liveStore.expense?.title ||
-            (liveStore.expense?.expenseType === "itemized" ? "Nova conta" : "Conta sem título"),
-          itemCount: liveStore.items.length,
-          totalCents:
-            liveStore.expense?.expenseType === "itemized"
-              ? liveStore.getGrandTotal()
-              : liveStore.totalAmountInput,
-          isItemized: liveStore.expense?.expenseType === "itemized",
-        });
-        setPendingVoice({ result, resolvedParticipants });
-        setDiscardDialogOpen(true);
-        return;
-      }
-      commitVoiceExpense(result, resolvedParticipants);
-    },
-    [user, commitVoiceExpense],
-  );
-
-  const handleDiscardVoiceConfirm = useCallback(() => {
-    if (!pendingVoice) return;
-    commitVoiceExpense(pendingVoice.result, pendingVoice.resolvedParticipants);
-    setPendingVoice(null);
-    setDiscardDialogOpen(false);
-    setDraftSnapshot(null);
-  }, [pendingVoice, commitVoiceExpense]);
-
-  const handleDiscardVoiceKeep = useCallback(() => {
-    setPendingVoice(null);
-    setDiscardDialogOpen(false);
-    setDraftSnapshot(null);
-  }, []);
-
-  const handleVoiceCancel = useCallback(() => {
-    setVoiceResult(null);
-    setShowVoiceInput(false);
-  }, []);
-
   return (
     <section>
       <div className="space-y-3">
@@ -190,12 +89,7 @@ export function GroupExpensesSection({ groupId, members }: GroupExpensesSectionP
             aria-label="Adicionar conta por voz"
             aria-expanded={showVoiceInput}
             disabled={voiceResult !== null}
-            onClick={() => {
-              haptics.selectionChanged();
-              const next = !showVoiceInput;
-              setShowVoiceInput(next);
-              if (!next) setVoiceError(null);
-            }}
+            onClick={toggleVoiceInput}
           >
             <Mic className="h-4 w-4" />
           </Button>
