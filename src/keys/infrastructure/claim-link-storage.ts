@@ -16,6 +16,8 @@ export interface CachedClaimToken {
   /** The bill version and link generation the link was made for; the server refuses it past either. */
   versionNo?: number;
   generation?: number;
+  /** A request that could have replaced or disabled the link got no answer. */
+  unconfirmed?: boolean;
 }
 
 interface StoredClaimToken extends CachedClaimToken {
@@ -40,6 +42,7 @@ const StoredClaimTokenSchema = z.object({
   sealedAt: z.object({ groupId: WireString, epoch: JsNumber }),
   versionNo: z.optional(JsNumber),
   generation: z.optional(JsNumber),
+  unconfirmed: z.optional(z.boolean()),
 });
 
 function parseEntry(raw: string): StoredClaimToken | null {
@@ -74,6 +77,7 @@ export function readClaimTokenEntry(guestId: string, ownerId: string): CachedCla
     sealedAt: entry.sealedAt,
     versionNo: entry.versionNo,
     generation: entry.generation,
+    unconfirmed: entry.unconfirmed,
   };
 }
 
@@ -87,6 +91,7 @@ export function writeClaimToken(guestId: string, ownerId: string, entry: CachedC
       sealedAt: entry.sealedAt,
       versionNo: entry.versionNo,
       generation: entry.generation,
+      unconfirmed: entry.unconfirmed,
     };
     window.localStorage.setItem(KEY_PREFIX + guestId, JSON.stringify(stored));
   } catch {

@@ -30,7 +30,7 @@ export function GroupInviteModal({
 }: GroupInviteModalProps) {
   const usesShareSheet = useClientOnly(keyedWhatsAppUsesShareSheet);
   const shareKeyed = useKeyedWhatsAppShare(open);
-  const { link, deactivating, deactivate, regenerate } = useInviteLink({ open, groupId });
+  const { link, unconfirmed, deactivating, deactivate, regenerate } = useInviteLink({ open, groupId });
   const replacing = link.status === "ready" && link.replacing === true;
   const url = link.status === "ready" && !replacing && !deactivating ? link.url : null;
   const message = `Entre no grupo "${groupName}" no Dividimos!`;
@@ -50,9 +50,9 @@ export function GroupInviteModal({
           message={message}
           onWhatsApp={(share) => void shareKeyed(share)}
           footer={
-            link.status !== "missing" && (
+            (link.status !== "missing" || unconfirmed) && (
               <ShareLinkControls
-                onReplace={regenerate}
+                onReplace={unconfirmed ? undefined : regenerate}
                 replacing={replacing}
                 onDisable={() => void deactivate()}
                 disabling={deactivating}

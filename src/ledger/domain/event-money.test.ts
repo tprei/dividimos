@@ -64,7 +64,7 @@ function version(
   };
 }
 
-function paid(id: string, fromId: string, toUserId: string, amountCents: number): DecryptedFact {
+function paid(id: string, fromId: string, toUserId: string, amountCents: number, allowOverpay = false): DecryptedFact {
   return {
     kind: "settlement",
     seq: ++seq,
@@ -78,8 +78,8 @@ function paid(id: string, fromId: string, toUserId: string, amountCents: number)
     authorGeneration: 1,
     epoch: 1,
     schemaVersion: 1,
-    allowOverpay: false,
-    money: { v: 1, amountCents, allowOverpay: false },
+    allowOverpay,
+    money: { v: 1, amountCents, allowOverpay },
     signatureValid: true,
     createdAt: AT,
   };
@@ -215,6 +215,19 @@ describe("paymentOutcomesOf", () => {
     ]);
 
     expect([...paymentOutcomesOf(state)]).toEqual([[P1, "pair"]]);
+  });
+
+  it("says nothing when an overpayment leaves the payer still owed", () => {
+    const DUDA = "00000000-0000-0000-0000-000000000004";
+    const state = foldGroupLedger(GROUP, [
+      ...joined(ANA, BIA, CAIO, DUDA),
+      version(DINNER, 1, bill(CAIO, { [CAIO]: 100, [ANA]: 1000, [BIA]: 500 })),
+      version(TAXI, 1, bill(DUDA, { [DUDA]: 100, [BIA]: 3500 }), { authorId: DUDA }),
+      paid(P1, ANA, CAIO, 5000, true),
+    ]);
+
+    expect(state.settlements.get(P1)?.valid).toBe(true);
+    expect(paymentOutcomesOf(state).size).toBe(0);
   });
 
   it("says nothing when a partial payment only reroutes the suggested transfers", () => {

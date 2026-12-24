@@ -119,7 +119,7 @@ export function paymentOutcomesOf(state: GroupLedgerState): Map<string, PaymentO
     const owes = transfersFromBalances(balances).some(({ fromId, toId }) => pair.includes(fromId) && pair.includes(toId));
     if (owes) continue;
     const covered = transfersFromBalances(owed).some(({ fromId, toId, amountCents }) =>
-      fromId === payerId && toId === payment.toUserId && payment.amountCents >= amountCents);
+      fromId === payerId && toId === payment.toUserId && payment.amountCents === amountCents);
     const settled = pair.some((id) => balances.every(({ participantId }) => participantId !== id));
     if (covered || settled) outcomes.set(payment.settlementId, "pair");
   }

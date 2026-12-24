@@ -36,13 +36,14 @@ export function loadSettlement(settlementId: string, groupId?: string): Promise<
   });
 }
 
-/** Reads each open payment again when a published fold shows another status for it. */
+/** Reads each open payment again when a published fold shows another status or payer for it. */
 export function loadStaleSettlements({ groupId, state }: PublishedGroupRead): void {
   const open = Object.values(useAppStore.getState().settlementDetails).filter((detail) => detail.groupId === groupId);
   if (open.length === 0) return;
-  const statuses = new Map(settlementsOf(state).map(({ id, status }) => [id, status]));
-  for (const { id, status } of open) {
-    if (statuses.get(id) !== status) void loadSettlement(id, groupId).catch(() => undefined);
+  const folded = new Map(settlementsOf(state).map((settlement) => [settlement.id, settlement]));
+  for (const { id, status, fromId } of open) {
+    const next = folded.get(id);
+    if (next?.status !== status || next.fromId !== fromId) void loadSettlement(id, groupId).catch(() => undefined);
   }
 }
 

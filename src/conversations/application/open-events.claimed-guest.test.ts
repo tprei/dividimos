@@ -15,12 +15,20 @@ const JOAO = "00000000-0000-0000-0000-000000000002";
 const ZE = "10000000-0000-0000-0000-000000000001";
 const DINNER = "30000000-0000-0000-0000-000000000001";
 const PAYMENT = "40000000-0000-0000-0000-000000000001";
+const CAIO = "00000000-0000-0000-0000-000000000003";
+const TAXI = "30000000-0000-0000-0000-000000000002";
 const AT = "2026-11-02T10:00:00Z";
 
 const money: MoneyV1 = {
   v: 1, expenseType: "single_amount", totalCents: 2000,
   participants: [{ kind: "user", userId: ANA }, { kind: "guest", guestId: ZE, displayName: "Zé" }],
   shares: [1000, 1000], payers: [{ participantIndex: 0, amountCents: 2000 }], assignmentRoomId: null,
+};
+
+const taxi: MoneyV1 = {
+  v: 1, expenseType: "single_amount", totalCents: 2000,
+  participants: [{ kind: "user", userId: ANA }, { kind: "user", userId: CAIO }],
+  shares: [1000, 1000], payers: [{ participantIndex: 1, amountCents: 2000 }], assignmentRoomId: null,
 };
 
 const facts: DecryptedFact[] = [
@@ -38,6 +46,28 @@ const facts: DecryptedFact[] = [
   },
   { kind: "guest_claim", seq: 5, groupId: GROUP, guestId: ZE, userId: JOAO, createdAt: AT },
 ];
+
+describe("a payment whose receiver later claimed the guest who paid", () => {
+  const state = foldGroupLedger(GROUP, [
+    ...facts.slice(0, 3),
+    { kind: "membership", seq: 4, groupId: GROUP, userId: CAIO, change: "accepted", createdAt: AT },
+    {
+      kind: "expense_version", seq: 5, groupId: GROUP, expenseId: TAXI, versionNo: 1, authorId: CAIO, authorGeneration: 1,
+      epoch: 1, schemaVersion: 1, lifecycle: "active", participantUserIds: [ANA, CAIO], guestIds: [], money: taxi,
+      moneyJson: encodeMoneyV1(taxi), signatureValid: true, createdAt: AT,
+    },
+    {
+      kind: "settlement", seq: 6, groupId: GROUP, settlementId: PAYMENT, operationId: PAYMENT, fromKind: "guest", fromId: ZE,
+      toUserId: CAIO, authorId: CAIO, authorGeneration: 1, epoch: 1, schemaVersion: 1, allowOverpay: false,
+      money: { v: 1, amountCents: 1000, allowOverpay: false }, signatureValid: true, createdAt: AT,
+    },
+    { kind: "guest_claim", seq: 7, groupId: GROUP, guestId: ZE, userId: CAIO, createdAt: AT },
+  ]);
+
+  it("still shows the guest as the one who paid", () => {
+    expect(settlementsOf(state)).toMatchObject([{ fromKind: "guest", fromId: ZE, toUserId: CAIO }]);
+  });
+});
 
 describe("a payment made by a guest who was claimed later", () => {
   const state = foldGroupLedger(GROUP, facts);

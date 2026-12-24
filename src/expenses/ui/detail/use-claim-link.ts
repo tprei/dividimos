@@ -34,7 +34,7 @@ function readGeneration(expenseId: string, guestId: string): number {
 
 /** A link saved without its version and generation is shown only while neither can have moved. */
 function matchesBill(entry: HeldClaimLink, billVersionNo: number, generation: number): boolean {
-  if (entry.generation === undefined) return billVersionNo === 1 && generation === 1;
+  if (entry.generation === undefined) return generation === 1;
   return entry.versionNo === billVersionNo && (entry.generation === null || entry.generation === generation);
 }
 
@@ -42,6 +42,7 @@ export interface ClaimLink {
   claimUrl: string | null;
   expiresAt: string | null;
   canReplace: boolean;
+  unconfirmed: boolean;
   working: "issue" | "revoke" | null;
   issue: () => Promise<void>;
   revoke: () => Promise<void>;
@@ -63,11 +64,42 @@ export function useClaimLink({ open, guest, groupId, expenseId, billVersionNo }:
   const epochs = useKeyStore((s) => s.groupEpochs);
   const [working, setWorking] = useState<"issue" | "revoke" | null>(null);
   const inFlightRef = useRef(false);
+  const [unconfirmed, setUnconfirmed] = useState(false);
+  const reloadRef = useRef(0);
+
+  const settle = useCallback((next: HeldClaimLink | null) => {
+    reloadRef.current += 1;
+    setEntry(next);
+    setUnconfirmed(false);
+  }, []);
 
   const forget = useCallback(() => {
     clearClaimToken(guest.id);
-    setEntry(null);
-  }, [guest.id]);
+    settle(null);
+  }, [guest.id, settle]);
+
+  /** Reads the bill again, so its version and generation decide whether the saved link shows. */
+  const confirm = useCallback((owner: string) => {
+    reloadRef.current += 1;
+    const reload = reloadRef.current;
+    const session = currentSession();
+    void loadExpense(expenseId).then(() => {
+      if (reload !== reloadRef.current || sessionClaimOwner() !== owner || !session.isCurrent()) return;
+      const saved = readClaimTokenEntry(guest.id, owner);
+      const confirmed = saved && { ...saved, unconfirmed: undefined };
+      if (confirmed) writeClaimToken(guest.id, owner, confirmed);
+      settle(confirmed);
+    }, () => undefined);
+  }, [guest.id, expenseId, settle]);
+
+  const doubt = useCallback((owner: string) => {
+    const saved = readClaimTokenEntry(guest.id, owner);
+    const held = saved && { ...saved, unconfirmed: true };
+    if (held) writeClaimToken(guest.id, owner, held);
+    setEntry(held);
+    setUnconfirmed(true);
+    confirm(owner);
+  }, [guest.id, confirm]);
 
   const issue = useCallback(async () => {
     const owner = ownerId;
@@ -75,13 +107,14 @@ export function useClaimLink({ open, guest, groupId, expenseId, billVersionNo }:
     if (inFlightRef.current || owner === null) return;
     inFlightRef.current = true;
     setWorking("issue");
+    let sent = false;
     let answered = false;
     try {
-      const next = await createGuestClaimToken({ guestId: guest.id, groupId });
+      const next = await createGuestClaimToken({ guestId: guest.id, groupId, onSend: () => { sent = true; } });
       answered = true;
       if (sessionClaimOwner() !== owner || !session.isCurrent()) return;
       clearClaimToken(guest.id);
-      setEntry({ ...next, generation: null });
+      settle({ ...next, generation: null });
       await loadExpense(expenseId);
       if (sessionClaimOwner() !== owner || !session.isCurrent()) return;
       const generation = readGeneration(expenseId, guest.id);
@@ -90,13 +123,13 @@ export function useClaimLink({ open, guest, groupId, expenseId, billVersionNo }:
       setEntry({ ...next, generation });
     } catch (error) {
       if (sessionClaimOwner() !== owner || !session.isCurrent()) return;
-      if (!answered && isUnknownOutcome(error)) forget();
+      if (sent && !answered && isUnknownOutcome(error)) doubt(owner);
       toast.error(requestErrorMessage(error));
     } finally {
       inFlightRef.current = false;
       setWorking(null);
     }
-  }, [guest.id, groupId, expenseId, ownerId, forget]);
+  }, [guest.id, groupId, expenseId, ownerId, settle, doubt]);
 
   const revoke = useCallback(async () => {
     const owner = ownerId;
@@ -113,36 +146,39 @@ export function useClaimLink({ open, guest, groupId, expenseId, billVersionNo }:
       await loadExpense(expenseId);
     } catch (error) {
       if (sessionClaimOwner() !== owner || !session.isCurrent()) return;
-      if (!answered && isUnknownOutcome(error)) forget();
+      if (!answered && isUnknownOutcome(error)) doubt(owner);
       toast.error(requestErrorMessage(error));
     } finally {
       inFlightRef.current = false;
       setWorking(null);
     }
-  }, [guest.id, expenseId, ownerId, forget]);
+  }, [guest.id, expenseId, ownerId, forget, doubt]);
 
   useEffect(() => {
     if (!open) return;
     if (guest.claimedBy) {
       if (ownerId !== null) clearClaimToken(guest.id);
-      setEntry(null);
+      settle(null);
       return;
     }
     if (ownerId === null) {
-      setEntry(null);
+      settle(null);
       return;
     }
     // Opening only reads the local cache: a popover boundary must never
     // generate or revoke a link on its own. Issuing is an explicit action.
-    setEntry(readClaimTokenEntry(guest.id, ownerId));
-  }, [open, guest.id, guest.claimedBy, ownerId]);
+    const saved = readClaimTokenEntry(guest.id, ownerId);
+    setEntry(saved);
+    setUnconfirmed(saved?.unconfirmed === true);
+    if (saved?.unconfirmed) confirm(ownerId);
+  }, [open, guest.id, guest.claimedBy, ownerId, settle, confirm]);
 
-  const usable = entry !== null && isCurrentSeal(entry.sealedAt, epochs)
+  const usable = !unconfirmed && entry !== null && isCurrentSeal(entry.sealedAt, epochs)
     && matchesBill(entry, billVersionNo, guest.claimLinkGeneration);
   const credential = usable && entry !== null ? { token: entry.token, linkKey: entry.linkKey } : null;
   const expiresAt = credential !== null && entry !== null ? entry.expiresAt : null;
   const claimUrl = credential ? buildClaimUrl(credential) : null;
   const canReplace = guest.claimedBy === null;
 
-  return { claimUrl, expiresAt, canReplace, working, issue, revoke };
+  return { claimUrl, expiresAt, canReplace, unconfirmed, working, issue, revoke };
 }

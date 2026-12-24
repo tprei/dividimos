@@ -10,8 +10,9 @@ import { Money } from "@/shared/ui/money";
 import { ShareDialogContent, ShareLinkControls, SharePanel, type ShareLinkState } from "@/shared/ui/share-panel";
 import { useClaimLink, type ClaimLink } from "./use-claim-link";
 
-function missingNote(guest: GuestParticipant): string {
+function missingNote(guest: GuestParticipant, unconfirmed: boolean): string {
   if (guest.claimedBy !== null) return `${guest.displayName} já entrou na conta.`;
+  if (unconfirmed) return "Não deu para confirmar se o link ainda vale.";
   if (guest.claimLinkGeneration > 0) {
     return "O link atual ficou no aparelho onde foi gerado. Se gerar outro, ele para de funcionar.";
   }
@@ -24,7 +25,7 @@ function linkState(link: ClaimLink, guest: GuestParticipant): ShareLinkState {
   }
   return {
     status: "missing",
-    note: missingNote(guest),
+    note: missingNote(guest, link.unconfirmed),
     creating: link.working === "issue",
     disabled: link.working !== null,
     onCreate: link.canReplace ? () => void link.issue() : undefined,
@@ -81,12 +82,13 @@ export function GuestInviteDialog({
           message={`Participe da conta "${expenseTitle}" no Dividimos! Sua parte: ${formatBRL(shareCents)}`}
           onWhatsApp={(share) => void shareKeyed({ ...share, phone })}
           footer={
-            link.claimUrl !== null && link.canReplace && (
+            (link.claimUrl !== null || link.unconfirmed) && link.canReplace && (
               <ShareLinkControls
-                onReplace={() => void link.issue()}
+                onReplace={link.unconfirmed ? undefined : () => void link.issue()}
                 replacing={link.working === "issue"}
                 onDisable={() => void link.revoke()}
                 disabling={link.working === "revoke"}
+                disabled={link.working === "issue"}
               />
             )
           }

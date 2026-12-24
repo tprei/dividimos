@@ -59,7 +59,7 @@ describe("GroupMembers guest invite", () => {
     expect(await screen.findByRole("dialog", { name: "Convidar Gil" })).toHaveTextContent("Se gerar outro, ele para de funcionar.");
     expect(createGuestClaimToken).not.toHaveBeenCalled();
     await user.click(screen.getByRole("button", { name: "Gerar link" }));
-    expect(createGuestClaimToken).toHaveBeenCalledExactlyOnceWith({ guestId: "guest-gil", groupId: "g1" });
+    expect(createGuestClaimToken).toHaveBeenCalledExactlyOnceWith({ guestId: "guest-gil", groupId: "g1", onSend: expect.any(Function) });
   });
 
   it("shows Compartilhando… while the bill is read", async () => {
