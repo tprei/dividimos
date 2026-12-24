@@ -1,3 +1,4 @@
+import { deepFreeze } from "@/shared/kernel/deep-freeze";
 import { RequestError, isUnknownOutcome } from "@/shared/kernel/request-error";
 import type { AppendExpenseEditInput } from "@/ledger/application/write-inputs";
 import { useKeyStore } from "@/keys/application/keys-store";
@@ -19,12 +20,6 @@ export type DeleteIntent = IntentBase<"delete_expense">;
 export type RestoreIntent = IntentBase<"restore_expense">;
 export type VoidIntent = IntentBase<"void_settlement">;
 export type WriteIntent = EditIntent | DeleteIntent | RestoreIntent | VoidIntent;
-
-function deepFreeze(value: unknown): void {
-  if (!(value instanceof Object) || Object.isFrozen(value)) return;
-  Object.freeze(value);
-  for (const child of Object.values(value)) deepFreeze(child);
-}
 
 function intentBase<Kind extends string>(kind: Kind, groupId: string, targetId: string): IntentBase<Kind> {
   const account = useKeyStore.getState().account;

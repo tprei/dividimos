@@ -6,11 +6,11 @@ import {
 } from "@/expenses/domain/captured-parts";
 import {
   type CompleteExpenseMoney,
-  countCodePoints,
   type ExpenseMoneyInput,
   validateExpenseMoney,
-  deepFreeze,
 } from "@/expenses/domain/expense-money";
+import { deepFreeze } from "@/shared/kernel/deep-freeze";
+import { countCodePoints } from "@/shared/kernel/code-points";
 import { MAX_EXPENSE_SOURCE_MERCHANT_NAME_CODE_POINTS } from "@/ledger/domain/expense-limits";
 import type { ValidationResult } from "@/shared/kernel/result";
 import { JsonObject } from "@/shared/kernel/wire";

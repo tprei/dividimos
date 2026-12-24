@@ -1,112 +1,26 @@
 import type { RealtimeChannel } from "@supabase/supabase-js";
-import { z } from "zod/mini";
-import { SealedRoomSummarySchema } from "@/rooms/infrastructure/sealed-room-wire";
-import { WireString } from "@/shared/kernel/wire";
-import type { RoomSummary } from "@/rooms/domain/room";
-import { useAppStore } from "@/store/app-store";
-import type { GroupSnapshot } from "@/groups/domain/group";
-import { catchUpStartUp } from "./start-up";
-import { handleBlocksChanged } from "./block-person";
-import { getSupabase } from "@/shared/backend/rpc";
-import { logSyncFailure } from "@/shared/kernel/request-error";
-import { loadGroup } from "@/groups/application/load-group";
-import { loadMyOpenRooms } from "@/rooms/application/load-rooms";
-import { loadLockedGroups } from "@/conversations/application/load-locked-groups";
-import { openListedRoomSummary } from "@/rooms/application/open-room-summary";
-import { leaveChannel, onChannelLeft, pendingLeavesSettled, userTopic } from "@/shared/backend/realtime-channels";
 import {
   catchUpWatchedChats,
   handleUserChatBroadcast,
   type UserChatTopic,
 } from "@/conversations/application/live-chat";
+import { loadGroup } from "@/groups/application/load-group";
 import { type ApprovalHint, bindDeviceApproval } from "@/keys/application/watch-device-approvals";
-import { currentSession, onSessionChange, type Session } from "@/shared/backend/session";
-
-const LedgerBroadcastSchema = z.object({
-  group_id: WireString,
-  ledger_version: z.number(),
-  event_id: z.number(),
-});
-
-type LedgerBroadcastPayload = z.output<typeof LedgerBroadcastSchema>;
-
-function parseLedgerPayload(raw: unknown): LedgerBroadcastPayload | null {
-  const parsed = LedgerBroadcastSchema.safeParse(raw);
-  return parsed.success ? parsed.data : null;
-}
-
-const MembershipBroadcastSchema = z.object({ group_id: WireString });
-
-type MembershipBroadcastPayload = z.output<typeof MembershipBroadcastSchema>;
-
-export function parseMembershipPayload(
-  raw: unknown,
-): MembershipBroadcastPayload | null {
-  const parsed = MembershipBroadcastSchema.safeParse(raw);
-  return parsed.success ? parsed.data : null;
-}
-
-export function shouldRefreshGroup(
-  snapshot: GroupSnapshot | undefined,
-  payload: unknown,
-): boolean {
-  const parsed = parseLedgerPayload(payload);
-  if (!parsed) return false;
-  if (!snapshot) return true;
-  return (
-    parsed.ledger_version > snapshot.group.ledgerVersion ||
-    parsed.event_id > snapshot.lastEventId
-  );
-}
-
-function handleLedgerBroadcast(groupId: string, payload: unknown): void {
-  const snapshot = useAppStore.getState().groups[groupId];
-  if (shouldRefreshGroup(snapshot, payload)) {
-    void loadGroup(groupId).catch(() => {});
-  }
-}
-
-const RoomBroadcastSchema = z.strictObject({
-  room: SealedRoomSummarySchema,
-  id: z.optional(z.unknown()),
-});
-
-export async function parseRoomBroadcast(raw: unknown): Promise<RoomSummary | null> {
-  const parsed = RoomBroadcastSchema.safeParse(raw);
-  return parsed.success ? openListedRoomSummary(parsed.data.room) : null;
-}
-
-async function handleUserRoomBroadcast(payload: unknown, session: Session): Promise<void> {
-  if (!session.isCurrent()) return;
-  const room = await parseRoomBroadcast(payload);
-  if (room === null || !session.isCurrent()) return;
-  // New-target rooms carry no group id, so there is no group to check.
-  if (room.groupId !== null && !useAppStore.getState().groups[room.groupId]) return;
-  useAppStore.getState().applyAssignmentRoomSummaries([room]);
-}
-
-let userTopicSubscribed = false;
-
-function onUserTopicJoined(): void {
-  userTopicSubscribed = true;
-  catchUpWatchedChats();
-  void loadMyOpenRooms();
-}
-
-function catchUpMemberships(): void {
-  void catchUpStartUp().catch(() => {});
-}
-
-function refreshLockedInBackground(origin: string): void {
-  void loadLockedGroups().catch((error: unknown) =>
-    logSyncFailure(`[${origin}] a locked ledger refresh failed:`, error),
-  );
-}
-
-function handleMembershipBroadcast(payload: unknown): void {
-  if (!parseMembershipPayload(payload)) return;
-  catchUpMemberships();
-}
+import { loadMyOpenRooms } from "@/rooms/application/load-rooms";
+import { leaveChannel, onChannelLeft, pendingLeavesSettled, userTopic } from "@/shared/backend/realtime-channels";
+import { getSupabase } from "@/shared/backend/rpc";
+import { onSessionChange } from "@/shared/backend/session";
+import { logSyncFailure } from "@/shared/kernel/request-error";
+import { useAppStore } from "@/store/app-store";
+import { handleBlocksChanged } from "./block-person";
+import {
+  catchUpMemberships,
+  handleLedgerBroadcast,
+  handleMembershipBroadcast,
+  handleRoomBroadcast,
+  refreshLockedInBackground,
+} from "./live-broadcasts";
+import { trackTopicJoins, type JoinPass } from "./topic-joins";
 
 function onRecovery(onRecovered: () => void): (status: string) => void {
   let lost = false;
@@ -121,51 +35,77 @@ function onRecovery(onRecovered: () => void): (status: string) => void {
   };
 }
 
-interface JoinPass {
-  session: Session;
-  pending: Set<symbol>;
-  tokensByGroup: Map<string, symbol>;
-  joinedGroupIds: Set<string>;
-  joinedUser: boolean;
+function openGroupTopic(id: string, pass: JoinPass, joins: ReturnType<typeof trackTopicJoins>): RealtimeChannel {
+  const { session } = pass;
+  const token = joins.expect(pass, id);
+  // Wakes conversation previews and unread badges through the one coalesced
+  // group refresh, never a query burst per event.
+  const reload = () => void loadGroup(id).catch(() => {});
+  const handleRecovery = onRecovery(reload);
+  return getSupabase()
+    .channel(`group:${id}`, { config: { private: true } })
+    .on("broadcast", { event: "ledger" }, ({ payload }) => handleLedgerBroadcast(id, payload))
+    .on("broadcast", { event: "chat_activity" }, reload)
+    .on("broadcast", { event: "keyring" }, () => {
+      if (session.isCurrent()) refreshLockedInBackground("keyring");
+    })
+    .subscribe((status) => {
+      if (!session.isCurrent()) return;
+      handleRecovery(status);
+      joins.settle(pass, token, status === "SUBSCRIBED", id);
+    });
 }
 
 export function startLiveUpdates(onApprovalHint?: ApprovalHint): () => void {
-  const channels = new Map<string, RealtimeChannel>();
-  let userChannel: RealtimeChannel | null = null;
-  let userChannelUserId: string | null = null;
-  let passes: JoinPass[] = [];
+  const groupChannels = new Map<string, RealtimeChannel>();
+  const joins = trackTopicJoins();
+  let user: { id: string; channel: RealtimeChannel } | null = null;
+  let userTopicSubscribed = false;
   let stopped = false;
 
-  function settlePass(
-    pass: JoinPass,
-    token: symbol,
-    subscribed: boolean,
-    groupId: string | null,
-  ): void {
-    if (stopped || !pass.pending.delete(token)) return;
-    if (subscribed) {
-      if (groupId === null) pass.joinedUser = true;
-      else pass.joinedGroupIds.add(groupId);
-    }
-    if (pass.pending.size > 0) return;
-    passes = passes.filter((candidate) => candidate !== pass);
-    if (!pass.session.isCurrent()) return;
-    if (pass.joinedUser || pass.joinedGroupIds.size > 1) {
-      catchUpMemberships();
-      return;
-    }
-    const [only] = pass.joinedGroupIds;
-    if (only !== undefined) void loadGroup(only).catch(() => {});
-  }
-
-  function dropGroupFromPasses(groupId: string): void {
-    for (const pass of passes) {
-      const token = pass.tokensByGroup.get(groupId);
-      if (token === undefined) continue;
-      pass.tokensByGroup.delete(groupId);
-      pass.joinedGroupIds.delete(groupId);
-      settlePass(pass, token, false, null);
-    }
+  function openUserTopic(meId: string, pass: JoinPass): void {
+    const { session } = pass;
+    const token = joins.expect(pass, null);
+    const handleRecovery = onRecovery(catchUpMemberships);
+    const channel = userTopic(meId);
+    user = { id: meId, channel };
+    const hint: ApprovalHint = (id) => {
+      if (stopped || user?.id !== meId || !session.isCurrent()) return;
+      onApprovalHint?.(id);
+      if (id !== null) refreshLockedInBackground("device-approval");
+    };
+    const chatTopic: UserChatTopic = {
+      viewerId: meId,
+      isCurrent: () => !stopped && user?.channel === channel && session.isCurrent(),
+    };
+    bindDeviceApproval(channel, hint)
+      .on("broadcast", { event: "membership" }, ({ payload }) => handleMembershipBroadcast(payload))
+      .on("broadcast", { event: "sealed_message" }, ({ payload }) =>
+        handleUserChatBroadcast(payload, chatTopic).catch((error: unknown) =>
+          logSyncFailure("[chat] a sealed chat broadcast could not be applied:", error),
+        ),
+      )
+      .on("broadcast", { event: "assignment_room" }, ({ payload }) =>
+        handleRoomBroadcast(payload, session).catch((error: unknown) =>
+          logSyncFailure("[assignment-room] a broadcast could not be applied:", error),
+        ),
+      )
+      .on("broadcast", { event: "blocks_changed" }, () => handleBlocksChanged())
+      .on("broadcast", { event: "keyring" }, () => {
+        if (session.isCurrent()) refreshLockedInBackground("keyring");
+      })
+      .subscribe((status) => {
+        if (!session.isCurrent()) return;
+        const subscribed = status === "SUBSCRIBED";
+        if (subscribed && !userTopicSubscribed) {
+          catchUpWatchedChats();
+          void loadMyOpenRooms();
+          hint(null);
+        }
+        userTopicSubscribed = subscribed;
+        handleRecovery(status);
+        joins.settle(pass, token, subscribed, null);
+      });
   }
 
   function syncChannels(): void {
@@ -178,123 +118,31 @@ export function startLiveUpdates(onApprovalHint?: ApprovalHint): () => void {
       });
       return;
     }
-    passes = passes.filter((candidate) => candidate.session.isCurrent());
-    const desiredIds = new Set(useAppStore.getState().groupOrder);
-
-    for (const [id, ch] of channels) {
-      if (!desiredIds.has(id)) {
-        dropGroupFromPasses(id);
-        void leaveChannel(ch);
-        channels.delete(id);
-      }
+    const pass = joins.begin();
+    const { groupOrder, me } = useAppStore.getState();
+    const desiredIds = new Set(groupOrder);
+    for (const [id, channel] of groupChannels) {
+      if (desiredIds.has(id)) continue;
+      joins.dropGroup(id);
+      void leaveChannel(channel);
+      groupChannels.delete(id);
     }
-
-    // One catch-up per pass. Every channel created here reports a first status
-    // (SUBSCRIBED, CHANNEL_ERROR, TIMED_OUT, or CLOSED when removed), so a slow
-    // channel delays only its own pass.
-    const pass: JoinPass = {
-      session: currentSession(),
-      pending: new Set(),
-      tokensByGroup: new Map(),
-      joinedGroupIds: new Set(),
-      joinedUser: false,
-    };
-
     for (const id of desiredIds) {
-      if (channels.has(id)) continue;
-      const token = Symbol();
-      pass.pending.add(token);
-      pass.tokensByGroup.set(id, token);
-      const session = pass.session;
-      const handleRecovery = onRecovery(() => {
-        void loadGroup(id).catch(() => {});
-      });
-      const ch = getSupabase()
-        .channel(`group:${id}`, { config: { private: true } })
-        .on("broadcast", { event: "ledger" }, ({ payload }) => {
-          handleLedgerBroadcast(id, payload);
-        })
-        .on("broadcast", { event: "chat_activity" }, () => {
-          // Wakes conversation previews and unread badges through the one
-          // coalesced group refresh; never a per-event query burst.
-          void loadGroup(id).catch(() => {});
-        })
-        .on("broadcast", { event: "keyring" }, () => {
-          if (session.isCurrent()) refreshLockedInBackground("keyring");
-        })
-        .subscribe((status) => {
-          if (!session.isCurrent()) return;
-          handleRecovery(status);
-          settlePass(pass, token, status === "SUBSCRIBED", id);
-        });
-      channels.set(id, ch);
+      if (!groupChannels.has(id)) groupChannels.set(id, openGroupTopic(id, pass, joins));
     }
 
-    const meId = useAppStore.getState().me?.id ?? null;
-    if (meId !== userChannelUserId) {
-      if (userChannel) {
-        void leaveChannel(userChannel);
-        userChannel = null;
-      }
-      userChannelUserId = meId;
+    const meId = me?.id ?? null;
+    if (meId !== (user?.id ?? null)) {
+      if (user) void leaveChannel(user.channel);
+      user = null;
       userTopicSubscribed = false;
-      if (meId) {
-        const token = Symbol();
-        pass.pending.add(token);
-        const boundSession = pass.session;
-        const handleRecovery = onRecovery(catchUpMemberships);
-        const hint: ApprovalHint = (id) => {
-          if (stopped || userChannelUserId !== meId || !boundSession.isCurrent()) return;
-          onApprovalHint?.(id);
-          if (id !== null) refreshLockedInBackground("device-approval");
-        };
-        const channel = userTopic(meId);
-        const chatTopic: UserChatTopic = {
-          viewerId: meId,
-          isCurrent: () => !stopped && userChannel === channel && boundSession.isCurrent(),
-        };
-        userChannel = bindDeviceApproval(channel, hint)
-          .on("broadcast", { event: "membership" }, ({ payload }) => {
-            handleMembershipBroadcast(payload);
-          })
-          .on("broadcast", { event: "sealed_message" }, ({ payload }) =>
-            handleUserChatBroadcast(payload, chatTopic).catch((error: unknown) =>
-              logSyncFailure("[chat] a sealed chat broadcast could not be applied:", error),
-            ),
-          )
-          .on("broadcast", { event: "assignment_room" }, ({ payload }) =>
-            handleUserRoomBroadcast(payload, boundSession).catch((error: unknown) =>
-              logSyncFailure("[assignment-room] a broadcast could not be applied:", error),
-            ),
-          )
-          .on("broadcast", { event: "blocks_changed" }, () => {
-            handleBlocksChanged();
-          })
-          .on("broadcast", { event: "keyring" }, () => {
-            if (boundSession.isCurrent()) refreshLockedInBackground("keyring");
-          })
-          .subscribe((status) => {
-            if (!boundSession.isCurrent()) return;
-            if (status === "SUBSCRIBED") {
-              if (!userTopicSubscribed) {
-                onUserTopicJoined();
-                hint(null);
-              }
-            } else {
-              userTopicSubscribed = false;
-            }
-            handleRecovery(status);
-            settlePass(pass, token, status === "SUBSCRIBED", null);
-          });
-      }
+      if (meId) openUserTopic(meId, pass);
     }
-
-    if (pass.pending.size > 0) passes.push(pass);
+    joins.commit(pass);
   }
 
   let lastOrder = useAppStore.getState().groupOrder;
   let lastMeId = useAppStore.getState().me?.id ?? null;
-
   const unsubscribe = useAppStore.subscribe((state) => {
     const nextMeId = state.me?.id ?? null;
     if (state.groupOrder !== lastOrder || nextMeId !== lastMeId) {
@@ -305,20 +153,17 @@ export function startLiveUpdates(onApprovalHint?: ApprovalHint): () => void {
   });
 
   function closeChannels(): Promise<unknown> {
-    passes = [];
+    joins.clear();
     userTopicSubscribed = false;
-    const removals = [...(userChannel ? [userChannel] : []), ...channels.values()].map(
-      (channel) => leaveChannel(channel),
-    );
-    userChannel = null;
-    userChannelUserId = null;
-    channels.clear();
-    return Promise.allSettled(removals);
+    const leaves = [...(user ? [user.channel] : []), ...groupChannels.values()].map((channel) => leaveChannel(channel));
+    user = null;
+    groupChannels.clear();
+    return Promise.allSettled(leaves);
   }
 
-  // Handlers capture the generation they were bound under, so a generation
-  // change rebinds every topic. The topic is opened again only after the old
-  // channel left: reopening it earlier would hand back the leaving channel.
+  // Handlers belong to the session they were bound under, so a new session
+  // rebinds every topic. The topic is opened again only after the old channel
+  // left: reopening it earlier would hand back the leaving channel.
   const stopRebinding = onSessionChange(() => {
     void closeChannels().then(() => {
       if (!stopped) syncChannels();
@@ -326,9 +171,8 @@ export function startLiveUpdates(onApprovalHint?: ApprovalHint): () => void {
   });
 
   const stopWatchingLeaves = onChannelLeft((left) => {
-    if (stopped || left !== userChannel) return;
-    userChannel = null;
-    userChannelUserId = null;
+    if (stopped || left !== user?.channel) return;
+    user = null;
     userTopicSubscribed = false;
     syncChannels();
   });
@@ -337,10 +181,10 @@ export function startLiveUpdates(onApprovalHint?: ApprovalHint): () => void {
 
   return () => {
     stopped = true;
+    joins.stop();
     stopRebinding();
     stopWatchingLeaves();
     unsubscribe();
     void closeChannels();
   };
 }
-

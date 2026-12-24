@@ -30,6 +30,8 @@ import {
   ZERO_SERVICE_FEE_BASIS_POINTS,
 } from "@/shared/kernel/service-fee";
 import { MAX_EXPENSE_SOURCE_ITEM_DESCRIPTION_CODE_POINTS } from "@/ledger/domain/expense-limits";
+import { countCodePoints } from "@/shared/kernel/code-points";
+import { deepFreeze } from "@/shared/kernel/deep-freeze";
 
 // ---------------------------------------------------------------------------
 // Structural limits shared by every raw/canonical source decoder.
@@ -145,38 +147,6 @@ const REQUIRED_ITEM_KEYS = [
   "unitPriceCents",
   "totalPriceCents",
 ] as const;
-
-/**
- * Count Unicode code points without allocating a spread. A high surrogate
- * paired with a following code unit is one code point; a lone surrogate is one.
- */
-export function countCodePoints(text: string): number {
-  let count = 0;
-  for (let i = 0; i < text.length; ) {
-    const unit = text.charCodeAt(i);
-    const paired = unit >= 0xd800 && unit <= 0xdbff && i + 1 < text.length;
-    i += paired ? 2 : 1;
-    count += 1;
-  }
-  return count;
-}
-
-/** Recursively freeze a parsed value (root, summary, items array, each item). */
-export function deepFreeze(value: unknown): void {
-  if (!(value instanceof Object) || Object.isFrozen(value)) return;
-  Object.freeze(value);
-  if (Array.isArray(value)) {
-    const arr = value as readonly unknown[];
-    for (let i = 0; i < arr.length; i += 1) {
-      deepFreeze(arr[i]);
-    }
-  } else {
-    const obj = value as Record<string, unknown>;
-    for (const key of Object.keys(obj)) {
-      deepFreeze(obj[key]);
-    }
-  }
-}
 
 /**
  * Decode one itemized line: exact key set, nonblank bounded description, valid

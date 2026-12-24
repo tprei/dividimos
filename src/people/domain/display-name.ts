@@ -158,170 +158,76 @@ function disambiguateCollidingFullNames(colliding: readonly PersonRef[]): Map<st
   return assigned;
 }
 
+function sameLabel(a: string, b: string): boolean {
+  return a.localeCompare(b, "pt-BR", { sensitivity: "base" }) === 0;
+}
+
+function groupByLabel(people: readonly PersonRef[], labelOf: (person: PersonRef) => string): PersonRef[][] {
+  const groups: PersonRef[][] = [];
+  for (const person of people) {
+    const label = labelOf(person);
+    const group = groups.find(([first]) => sameLabel(labelOf(first), label));
+    if (group) group.push(person);
+    else groups.push([person]);
+  }
+  return groups;
+}
+
+function fullLabels(people: readonly PersonRef[]): [string, string][] {
+  return groupByLabel(people, (person) => person.name.trim()).flatMap((group) =>
+    group.length === 1
+      ? [[group[0].id, group[0].name.trim()] satisfies [string, string]]
+      : [...disambiguateCollidingFullNames(group)],
+  );
+}
+
+/** "Ana S." from "Ana de Souza". The whole name when there is no last name to shorten. */
+function firstNameAndInitial(name: string): string {
+  const tokens = name
+    .normalize("NFC")
+    .trim()
+    .split(/[\s-]+/)
+    .filter((token) => getLetterOrNumberGraphemes(token).length > 0);
+  const lastName = tokens
+    .slice(1)
+    .reverse()
+    .find((token) => PT_PARTICLES[token.toLowerCase()] !== true);
+  if (lastName === undefined) return name.trim();
+  const initial = getLetterOrNumberGraphemes(lastName)[0].toLocaleUpperCase("pt-BR");
+  return `${firstNameOf(name)} ${initial}.`;
+}
+
+function shortLabels(people: readonly PersonRef[]): [string, string][] {
+  return groupByLabel(people, (person) => firstNameOf(person.name)).flatMap((group) => {
+    if (group.length === 1) return [[group[0].id, firstNameOf(group[0].name)] satisfies [string, string]];
+    const candidates = group.map((person) => ({ person, label: firstNameAndInitial(person.name) }));
+    const isUnique = (label: string) => candidates.filter((other) => sameLabel(label, other.label)).length === 1;
+    const unique = candidates.filter(({ label }) => isUnique(label));
+    const repeated = candidates.filter(({ label }) => !isUnique(label));
+    return [
+      ...unique.map(({ person, label }): [string, string] => [person.id, label]),
+      ...fullLabels(repeated.map(({ person }) => person)),
+    ];
+  });
+}
+
 export function displayNames(
   people: readonly PersonRef[],
   options: DisplayNameOptions,
 ): Map<string, string> {
+  const { viewerId, selfLabel = "Você", style } = options;
   const result = new Map<string, string>();
+  const others: PersonRef[] = [];
   const seenIds = new Set<string>();
-  const uniquePeople: PersonRef[] = [];
-
   for (const person of people) {
-    if (!seenIds.has(person.id)) {
-      seenIds.add(person.id);
-      uniquePeople.push(person);
-    }
+    if (seenIds.has(person.id)) continue;
+    seenIds.add(person.id);
+    if (viewerId !== undefined && person.id === viewerId) result.set(person.id, selfLabel);
+    else if (person.name === DELETED_TOMBSTONE_NAME) result.set(person.id, DELETED_TOMBSTONE_NAME);
+    else others.push(person);
   }
-
-  const viewerId = options.viewerId;
-  const selfLabel = options.selfLabel ?? "Você";
-  const nonViewers: PersonRef[] = [];
-
-  for (const person of uniquePeople) {
-    if (viewerId !== undefined && person.id === viewerId) {
-      result.set(person.id, selfLabel);
-    } else if (person.name === DELETED_TOMBSTONE_NAME) {
-      result.set(person.id, DELETED_TOMBSTONE_NAME);
-    } else {
-      nonViewers.push(person);
-    }
+  for (const [id, label] of style === "full" ? fullLabels(others) : shortLabels(others)) {
+    result.set(id, label);
   }
-
-  if (options.style === "full") {
-    const groups: PersonRef[][] = [];
-    for (const person of nonViewers) {
-      const trimmed = person.name.trim();
-      let targetGroup: PersonRef[] | undefined;
-      for (const group of groups) {
-        if (group[0].name.trim().localeCompare(trimmed, "pt-BR", { sensitivity: "base" }) === 0) {
-          targetGroup = group;
-          break;
-        }
-      }
-      if (targetGroup) {
-        targetGroup.push(person);
-      } else {
-        groups.push([person]);
-      }
-    }
-
-    for (const group of groups) {
-      if (group.length === 1) {
-        result.set(group[0].id, group[0].name.trim());
-      } else {
-        const disambiguated = disambiguateCollidingFullNames(group);
-        for (const [id, label] of disambiguated) {
-          result.set(id, label);
-        }
-      }
-    }
-
-    return result;
-  }
-
-  const firstNameGroups: PersonRef[][] = [];
-  for (const person of nonViewers) {
-    const fn = firstNameOf(person.name);
-    let targetGroup: PersonRef[] | undefined;
-    for (const group of firstNameGroups) {
-      if (firstNameOf(group[0].name).localeCompare(fn, "pt-BR", { sensitivity: "base" }) === 0) {
-        targetGroup = group;
-        break;
-      }
-    }
-    if (targetGroup) {
-      targetGroup.push(person);
-    } else {
-      firstNameGroups.push([person]);
-    }
-  }
-
-  for (const group of firstNameGroups) {
-    if (group.length === 1) {
-      result.set(group[0].id, firstNameOf(group[0].name));
-      continue;
-    }
-
-    const candidateByPersonId = new Map<string, string>();
-    for (const person of group) {
-      const fn = firstNameOf(person.name);
-      const normalized = person.name.normalize("NFC").trim();
-      const rawTokens = normalized.split(/[\s-]+/).filter((token) => token.length > 0);
-      const validTokens = rawTokens.filter((token) => getLetterOrNumberGraphemes(token).length > 0);
-
-      let lastInitial: string | null = null;
-      if (validTokens.length >= 2) {
-        for (let i = validTokens.length - 1; i >= 1; i--) {
-          if (PT_PARTICLES[validTokens[i].toLowerCase()] !== true) {
-            const letters = getLetterOrNumberGraphemes(validTokens[i]);
-            if (letters.length > 0) {
-              lastInitial = letters[0].toLocaleUpperCase("pt-BR");
-              break;
-            }
-          }
-        }
-      }
-
-      if (lastInitial !== null) {
-        candidateByPersonId.set(person.id, fn + " " + lastInitial + ".");
-      } else {
-        candidateByPersonId.set(person.id, person.name.trim());
-      }
-    }
-
-    const candidateMatches = new Map<string, number>();
-    for (const p1 of group) {
-      const c1 = candidateByPersonId.get(p1.id) ?? "";
-      let count = 0;
-      for (const p2 of group) {
-        const c2 = candidateByPersonId.get(p2.id) ?? "";
-        if (c1.localeCompare(c2, "pt-BR", { sensitivity: "base" }) === 0) {
-          count++;
-        }
-      }
-      candidateMatches.set(p1.id, count);
-    }
-
-    const fallbackToFull: PersonRef[] = [];
-    for (const person of group) {
-      const count = candidateMatches.get(person.id) ?? 0;
-      if (count > 1) {
-        fallbackToFull.push(person);
-      } else {
-        result.set(person.id, candidateByPersonId.get(person.id) ?? "");
-      }
-    }
-
-    if (fallbackToFull.length > 0) {
-      const fullGroups: PersonRef[][] = [];
-      for (const person of fallbackToFull) {
-        const trimmed = person.name.trim();
-        let targetGroup: PersonRef[] | undefined;
-        for (const fg of fullGroups) {
-          if (fg[0].name.trim().localeCompare(trimmed, "pt-BR", { sensitivity: "base" }) === 0) {
-            targetGroup = fg;
-            break;
-          }
-        }
-        if (targetGroup) {
-          targetGroup.push(person);
-        } else {
-          fullGroups.push([person]);
-        }
-      }
-
-      for (const fg of fullGroups) {
-        if (fg.length === 1) {
-          result.set(fg[0].id, fg[0].name.trim());
-        } else {
-          const disambiguated = disambiguateCollidingFullNames(fg);
-          for (const [id, label] of disambiguated) {
-            result.set(id, label);
-          }
-        }
-      }
-    }
-  }
-
   return result;
 }

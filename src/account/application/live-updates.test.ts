@@ -14,7 +14,8 @@ import { invalidateChatCatchUp, catchUpChat } from "@/conversations/application/
 import { getSupabase, rpc } from "@/shared/backend/rpc";
 import { loadAllGroups } from "@/conversations/application/load-all-groups";
 import { openChatRows, type ChatViewRow } from "@/groups/application/open-messages";
-import { parseMembershipPayload, shouldRefreshGroup, startLiveUpdates } from "./live-updates";
+import { parseMembershipPayload, shouldRefreshGroup } from "./live-broadcasts";
+import { startLiveUpdates } from "./live-updates";
 import { subscribeDeviceApproval } from "@/keys/application/watch-device-approvals";
 import {
   subscribeChat,
