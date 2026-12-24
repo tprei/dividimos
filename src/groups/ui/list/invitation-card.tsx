@@ -1,0 +1,92 @@
+"use client";
+
+import { useState } from "react";
+import { UserAvatar } from "@/people/ui/user-avatar";
+import { Button } from "@/shared/ui/button";
+import { SectionCard } from "@/shared/ui/section-card";
+import { haptics } from "@/shared/device/haptics";
+import type { GroupSnapshot, GroupMember } from "@/groups/domain/group";
+import { memberOf } from "@/groups/domain/membership";
+
+export function InvitationCard({
+  snapshot,
+  meId,
+  busy,
+  onAccept,
+  onDecline,
+}: {
+  snapshot: GroupSnapshot;
+  meId: string;
+  busy: boolean;
+  onAccept: () => Promise<boolean>;
+  onDecline: () => Promise<boolean>;
+}) {
+  const [action, setAction] = useState<"accept" | "decline" | null>(null);
+  const myMember = memberOf(snapshot.members, meId);
+  const inviter: GroupMember | undefined =
+    memberOf(snapshot.members, myMember?.invitedBy) ??
+    memberOf(snapshot.members, snapshot.group.creatorId);
+
+  const respond = async (next: "accept" | "decline", answer: () => Promise<boolean>) => {
+    haptics.tap();
+    setAction(next);
+    try {
+      await answer();
+    } finally {
+      setAction(null);
+    }
+  };
+
+  return (
+    <SectionCard className="p-3">
+      <div className="flex items-center gap-3">
+        {inviter && (
+          <UserAvatar
+            id={inviter.userId}
+            size="sm"
+            name={inviter.user.name}
+            avatarUrl={inviter.user.avatarUrl}
+            isBot={inviter.user.isBot}
+          />
+        )}
+        <div className="min-w-0 flex-1">
+          <p
+            title={snapshot.group.name}
+            className="truncate text-base font-semibold"
+          >
+            {snapshot.group.name}
+          </p>
+          {inviter && (
+            <p
+              title={inviter.user.name}
+              className="truncate text-sm text-muted-foreground"
+            >
+              Convite de {inviter.user.name}
+            </p>
+          )}
+        </div>
+      </div>
+      <div className="mt-3 flex justify-end gap-2">
+        <Button
+          variant="ghost"
+          disabled={busy}
+          pending={action === "decline"}
+          pendingLabel="Recusando…"
+          aria-label={`Recusar convite para ${snapshot.group.name}`}
+          onClick={() => void respond("decline", onDecline)}
+        >
+          Recusar
+        </Button>
+        <Button
+          disabled={busy}
+          pending={action === "accept"}
+          pendingLabel="Aceitando…"
+          aria-label={`Aceitar convite para ${snapshot.group.name}`}
+          onClick={() => void respond("accept", onAccept)}
+        >
+          Aceitar
+        </Button>
+      </div>
+    </SectionCard>
+  );
+}

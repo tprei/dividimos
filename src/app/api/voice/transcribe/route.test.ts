@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const mockGetUser = vi.fn();
-vi.mock("@/lib/supabase/server", () => ({
+vi.mock("@/shared/backend/supabase-server", () => ({
   createClient: vi.fn().mockResolvedValue({
     auth: {
       getUser: () => mockGetUser(),
@@ -16,19 +16,19 @@ vi.mock("@/lib/supabase/server", () => ({
 }));
 
 const mockTranscribeVoiceAudio = vi.fn();
-vi.mock("@/lib/voice-transcription", () => ({
+vi.mock("@/expenses/server/transcribe-audio", () => ({
   transcribeVoiceAudio: (...args: unknown[]) => mockTranscribeVoiceAudio(...args),
 }));
 
 const mockEnforceRateLimit = vi.fn();
 const mockEnforceAiBudget = vi.fn();
-vi.mock("@/lib/rate-limit", () => ({
+vi.mock("@/shared/backend/rate-limit", () => ({
   enforceRateLimit: (...args: unknown[]) => mockEnforceRateLimit(...args),
   enforceAiBudget: (...args: unknown[]) => mockEnforceAiBudget(...args),
 }));
 
 const { POST } = await import("./route");
-const { AppError } = await import("@/lib/errors");
+const { AppError } = await import("@/shared/backend/api-error");
 
 const DAILY_BUDGET_MESSAGE =
   "Você usou o limite diário de leituras com IA. Tente de novo amanhã.";

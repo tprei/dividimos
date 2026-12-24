@@ -1,6 +1,6 @@
 import type { MetadataRoute } from "next";
-import { BRAND } from "@/lib/brand";
-import { INSTALL_THEME_COLOR, THEME_COLORS } from "@/lib/theme";
+import { BRAND } from "@/shared/kernel/brand";
+import { INSTALL_THEME_COLOR } from "@/shared/device/theme";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
@@ -11,7 +11,7 @@ export default function manifest(): MetadataRoute.Manifest {
       "Divida a conta do restaurante e liquide via Pix em segundos.",
     start_url: "/app",
     display: "fullscreen",
-    background_color: THEME_COLORS.light,
+    background_color: INSTALL_THEME_COLOR,
     theme_color: INSTALL_THEME_COLOR,
     orientation: "portrait",
     categories: ["finance", "utilities"],

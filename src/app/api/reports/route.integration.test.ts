@@ -1,8 +1,8 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { decodeSealedChatRow } from "@/lib/ledger/decode-chat";
-import { decodeSealedLedgerConversation } from "@/lib/ledger/decode-sealed-conversation";
-import type { BoundReportInput, ReportMessageEvidence } from "@/lib/reports";
+import { decodeSealedChatRow } from "@/groups/infrastructure/message-wire";
+import { decodeSealedLedgerConversation } from "@/conversations/infrastructure/conversation-wire";
+import type { BoundReportInput, ReportMessageEvidence } from "@/conversations/domain/report";
 import { createKeyedGroup } from "@/test/e2ee-actor-fixtures";
 import { actorRpcValue } from "@/test/e2ee-actor-rpc";
 import { createTestChatActor, createTestUsers, withPg, type TestUser } from "@/test/integration-helpers";
@@ -13,7 +13,7 @@ vi.mock("server-only", () => ({}));
 vi.stubEnv("RATE_LIMIT_DISABLED", "0");
 
 let currentUserId = "";
-vi.mock("@/lib/supabase/server", () => ({
+vi.mock("@/shared/backend/supabase-server", () => ({
   createClient: vi.fn().mockResolvedValue({
     auth: {
       getClaims: () => Promise.resolve({ data: { claims: { sub: currentUserId } }, error: null }),

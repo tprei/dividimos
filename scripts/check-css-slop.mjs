@@ -327,14 +327,14 @@ export function checkStylesheet(source, file) {
       line: rule.source.start.line,
       column: rule.source.start.column,
       message:
-        "A fixed, viewport-covering rule outside the ui primitives is a hand-built overlay. Move the surface into src/components/ui/dialog.tsx; pointer-events: none marks artwork layers that may stay.",
+        "A fixed, viewport-covering rule outside the ui primitives is a hand-built overlay. Move the surface into src/shared/ui/dialog.tsx; pointer-events: none marks artwork layers that may stay.",
     });
   });
   return diagnostics;
 }
 
 function isStyleFunctionImport(source, importedName) {
-  if (/(^|\/)lib\/utils$/.test(source) || source === "@/lib/utils") return importedName === "cn";
+  if (source === "@/shared/ui/cn" || source === "./cn") return importedName === "cn";
   if (source === "clsx") return importedName === "clsx" || importedName === "default";
   if (source === "tailwind-merge")
     return importedName === "twMerge" || importedName === "default";
@@ -782,7 +782,7 @@ function main() {
   }
   // findRepeatedRecipes(recipes) turns on with the final stack segment
   // (css-semantic-tints): clearing the avatar-stack/claimer-avatars pair
-  // requires editing src/components/assignment-room, which only the room
+  // requires editing src/rooms/ui, which only the room
   // rewrite may touch (owner decision, 2026-12-20).
   const sorted = sortDiagnostics(diagnostics);
   for (const diagnostic of sorted) {

@@ -1,9 +1,9 @@
-import { Logo } from "@/components/shared/logo";
+import { Logo } from "@/shared/ui/logo";
 
 /**
  * Server-rendered, data-free landing page for the proxy's compatibility
  * redirect (see `evaluateServerFinancialGate` in
- * `@/lib/financial-compatibility` and `src/lib/supabase/middleware.ts`).
+ * `@/shared/backend/maintenance-gate` and `src/shared/backend/proxy-session.ts`).
  *
  * The proxy redirects here BEFORE any protected route's server component
  * renders, so an incompatible/maintenance window can never let a

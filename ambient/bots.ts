@@ -1,12 +1,12 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { SeedHelper, type SeededUser } from "../e2e/seed-helper";
-import { transfersFromBalances } from "../src/lib/ledger/transfers";
-import type { Transfer } from "../src/types/ledger";
-import { LedgerError } from "../src/lib/sync/errors";
+import { transfersFromBalances } from "../src/ledger/domain/transfers";
+import type { Transfer } from "../src/ledger/domain/balances";
+import { RequestError } from "../src/shared/kernel/request-error";
 import { openE2eeActor, type E2eeActor } from "../src/test/e2ee-actor";
 import { actorRpcVoid } from "../src/test/e2ee-actor-rpc";
 import { ledgerActionId } from "../src/test/walk-driver";
-import type { Database } from "../src/types/database";
+import type { Database } from "../src/shared/backend/database";
 import { acceptBotInvite, botClient, createBotGroup, isVerified, verifyActors } from "./actors";
 import { note } from "./diary";
 import { edgeRetryFetch } from "./edge-retry";
@@ -318,7 +318,7 @@ async function inviteOwner(troupe: Troupe, creator: E2eeActor, actors: readonly 
       }));
       note(`@${OWNER_HANDLE} was invited to watch ${BOT_GROUP_NAME}`);
     } catch (error) {
-      if (!(error instanceof LedgerError) || error.code !== "recipient_has_no_keys") throw error;
+      if (!(error instanceof RequestError) || error.code !== "recipient_has_no_keys") throw error;
       note(`@${OWNER_HANDLE} needs account keys before watching ${BOT_GROUP_NAME}`);
     }
     return;

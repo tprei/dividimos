@@ -1,13 +1,13 @@
 import { NextResponse } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { createClient } from "@/lib/supabase/server";
-import { createAdminClient } from "@/lib/supabase/admin";
-import { openServerSecret, ServerSecretError } from "@/lib/crypto";
-import { readAppleServerConfig, revokeAppleAuthorization } from "@/lib/apple-sign-in";
-import type { AccountDeletionResponse } from "@/lib/account-deletion";
-import type { Database } from "@/types/database";
+import { createClient } from "@/shared/backend/supabase-server";
+import { createAdminClient } from "@/shared/backend/supabase-admin";
+import { openServerSecret, ServerSecretError } from "@/shared/backend/server-secrets";
+import { readAppleServerConfig, revokeAppleAuthorization } from "@/account/server/apple-tokens";
+import type { AccountDeletionResponse } from "@/account/domain/account-deletion";
+import type { Database } from "@/shared/backend/database";
 import { z } from "zod/mini";
-import { WireString } from "@/lib/wire";
+import { WireString } from "@/shared/kernel/wire";
 
 const DeleteAccountBodySchema = z.strictObject({
   confirmation: z.literal("EXCLUIR"),

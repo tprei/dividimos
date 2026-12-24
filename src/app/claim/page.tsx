@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { ClaimPageClient } from "./claim-page-client";
+import { ClaimPageClient } from "@/account/ui/links/claim-page-client";
 
 // Token-blind: the credential lives only in the URL fragment, which never
 // reaches the server. This route performs no DB lookup and renders no guest,

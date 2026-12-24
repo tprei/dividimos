@@ -3,7 +3,7 @@ import { hydrateRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { useReducedMotion } from "framer-motion";
 import { vi } from "vitest";
-import { MotionProvider } from "@/components/motion-provider";
+import { MotionProvider } from "@/shared/ui/motion-provider";
 
 function withMotionProvider(tree: ReactElement) {
   return <MotionProvider>{tree}</MotionProvider>;

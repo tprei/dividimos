@@ -12,7 +12,7 @@ import {
   type InvariantMonitor,
   type InvariantOptOuts,
 } from "./invariants";
-import { AI_CONSENT_KEY, AI_CONSENT_VERSION } from "../src/lib/ai-consent";
+import { AI_CONSENT_KEY, AI_CONSENT_VERSION } from "../src/expenses/infrastructure/ai-consent";
 
 const APP_BASE_URL = process.env.E2E_BASE_URL || "http://localhost:3000";
 

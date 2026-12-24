@@ -174,7 +174,7 @@ If the query returns any PR, fails, or cannot be completed in full, the branch m
 
 ## Review Rules
 
-- Keep each PR under 1,000 changed lines, excluding generated code.
+- Keep the lines a person has to review under 1,000 per PR. Generated code, lockfiles, snapshots, moved files and rewritten import paths don't count. See "PR Size" in `CONTRIBUTING.md`.
 - Keep each PR focused on one reviewable step.
 - Multiple commits per PR are fine while developing.
 - Each PR must be understandable in isolation and reviewable in order.

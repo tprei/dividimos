@@ -1,16 +1,17 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { Client } from "pg";
 import { afterEach, expect } from "vitest";
-import { importAeadKey } from "@/lib/e2ee/aead";
-import { toPgBytea } from "@/lib/e2ee/bytes";
-import type { Database } from "@/types/database";
-import type { ValidationResult } from "@/lib/expense-money";
-import { sealCreationProfile } from "@/lib/sync/sealed-group-profile";
+import { importAeadKey } from "@/keys/infrastructure/encryption";
+import { toPgBytea } from "@/shared/kernel/bytes";
+import type { Database } from "@/shared/backend/database";
+import type { ValidationResult } from "@/shared/kernel/result";
+import { sealCreationProfile } from "@/groups/application/group-profile";
 import { epochProofArgs, type ActorPublicKey } from "./e2ee-actor-keyring";
 import { openE2eeActor, type E2eeActor } from "./e2ee-actor";
 import { openActorChat, type ActorChat } from "./e2ee-actor-chat";
 import type { ActorAccountOpenings } from "./e2ee-actor-rpc";
-import type { ExpensePayload, WireIssue } from "@/types/ledger";
+import type { ExpensePayload } from "@/ledger/domain/expense-record";
+import type { WireIssue } from "@/shared/kernel/wire";
 import {
   adminClient,
   registerTestUser,

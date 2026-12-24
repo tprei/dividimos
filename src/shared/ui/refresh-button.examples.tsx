@@ -1,0 +1,42 @@
+import { useEffect, useState } from "react";
+import type { ExampleSet } from "@/shared/ui/example";
+import { RefreshButton } from "@/shared/ui/refresh-button";
+
+function TapToRefresh() {
+  const [refreshing, setRefreshing] = useState(false);
+  useEffect(() => {
+    if (!refreshing) return;
+    const timer = window.setTimeout(() => setRefreshing(false), 1500);
+    return () => window.clearTimeout(timer);
+  }, [refreshing]);
+  return <RefreshButton refreshing={refreshing} onRefresh={() => setRefreshing(true)} />;
+}
+
+export const refreshButtonExamples: ExampleSet = {
+  slug: "refresh-button",
+  name: "RefreshButton",
+  group: "shared",
+  source: "src/shared/ui/refresh-button.tsx",
+  useWhen:
+    "Use it in the header of top-level routes to start the shell's one refresh, pending while it runs, and never on detail screens or wizards.",
+  examples: [
+    {
+      id: "tap-to-refresh",
+      title: "Tap to refresh",
+      render: () => (
+        <div className="flex flex-wrap items-center gap-3">
+          <TapToRefresh />
+        </div>
+      ),
+    },
+    {
+      id: "while-refreshing",
+      title: "While refreshing",
+      render: () => (
+        <div className="flex flex-wrap items-center gap-3">
+          <RefreshButton refreshing onRefresh={() => undefined} />
+        </div>
+      ),
+    },
+  ],
+};

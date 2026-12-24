@@ -1,5 +1,5 @@
 import { test, expect } from "../fixtures";
-import { transfersFromBalances } from "../../src/lib/ledger/transfers";
+import { transfersFromBalances } from "../../src/ledger/domain/transfers";
 
 test.describe("Settlement Flow", () => {
   test("three-user expense shows simplification and settles correctly", async ({

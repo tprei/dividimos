@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 /**
- * Renders every raster icon, badge, and splash from the SVG sources.
+ * Renders every raster icon and badge from the SVG sources. The native
+ * splashes are vectors and need no rendering.
  * SVGs are rasterised directly at the target resolution (density derived
  * from the intrinsic viewBox) rather than resampled from a 72dpi bitmap.
  *
  * Run: npm run icons
- * Then regenerate the native launcher/splash resources: npm run cap:assets
+ * Then regenerate the native launcher icons: npm run cap:assets
  */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import sharp from "sharp";
@@ -16,8 +17,6 @@ const BADGE = readFileSync("public/badge.svg");
 const FOREGROUND = readFileSync("resources/icon-foreground.svg");
 
 const BRAND = "#FEA101";
-const SPLASH_LIGHT = "#F9F9FB";
-const SPLASH_DARK = "#09243F";
 
 /** Rasterise a square SVG at exactly `size` px without upscaling. */
 async function rasterise(svg, size) {
@@ -42,17 +41,6 @@ async function writeSolid(size, background, outPath) {
   console.log(`✓ ${outPath} (${size}x${size} ${background})`);
 }
 
-/** Flat-colour 2732² canvas with the mark centred, sized for @capacitor/assets. */
-async function writeSplash(background, outPath) {
-  const canvas = 2732;
-  const mark = await rasterise(MARK, 512);
-  await sharp({ create: { width: canvas, height: canvas, channels: 4, background } })
-    .composite([{ input: mark, gravity: "centre" }])
-    .png({ compressionLevel: 9 })
-    .toFile(outPath);
-  console.log(`✓ ${outPath} (${canvas}x${canvas} ${background})`);
-}
-
 for (const size of [96, 128, 192, 256, 384, 512]) {
   await writePng(MARK, size, `public/icon-${size}.png`);
 }
@@ -65,8 +53,6 @@ await writePng(BADGE, 72, "public/badge-72.png");
 await writePng(MARK, 1024, "resources/icon.png");
 await writePng(FOREGROUND, 1024, "resources/icon-foreground.png");
 await writeSolid(1024, BRAND, "resources/icon-background.png");
-await writeSplash(SPLASH_LIGHT, "resources/splash.png");
-await writeSplash(SPLASH_DARK, "resources/splash-dark.png");
 
 // Placeholder PWA install screenshot (540x960).
 mkdirSync("public/screenshots", { recursive: true });

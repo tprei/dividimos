@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { fromBase64Url, fromPgBytea } from "@/lib/e2ee/bytes";
-import { validateAccountBundle } from "@/lib/e2ee/keystore";
-import { openOwnPix } from "@/lib/e2ee/pix-vault";
-import { decodeMyPix } from "@/lib/ledger/decode";
-import { decodeDirectoryKeyRows } from "@/lib/sync/key-directory-wire";
+import { fromBase64Url, fromPgBytea } from "@/shared/kernel/bytes";
+import { validateAccountBundle } from "@/keys/infrastructure/key-storage";
+import { openOwnPix } from "@/settlements/infrastructure/pix-key-format";
+import { decodeMyPix } from "@/settlements/infrastructure/pix-key-wire";
+import { decodeDirectoryKeyRows } from "@/keys/infrastructure/key-directory-wire";
 import { EncryptedSeedLedger } from "../../e2e/encrypted-seed-ledger";
 import { SeedHelper, type SeededUser } from "../../e2e/seed-helper";
 import { actorRpcValue } from "./e2ee-actor-rpc";
@@ -77,7 +77,7 @@ describe.skipIf(!isIntegrationTestReady)("encrypted synthetic seeding", () => {
     await seed.inviteMember(ana.id, group.id, caio.id);
     await acceptInvitation(caio, group.id);
     const link = await seed.createInviteLink(ana.id, group.id);
-    await (await peers.open(duda.id)).joinViaLink({ token: link.token, linkKey: link.linkKey });
+    await (await peers.open(duda.id)).joinByLink({ token: link.token, linkKey: link.linkKey });
 
     const members = [ana.id, bia.id, caio.id, duda.id];
     const { expense, settlements } = await seed.createExpenseWithSettlements(group.id, ana.id, members, {

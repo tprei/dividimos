@@ -65,9 +65,9 @@ export const features: Feature[] = [
     area: "landing",
     reach: [{ route: "/", controls: ["Falar uma despesa", "Luz do bar", "Abrir app", "Rachar uma conta"] }],
     proofs: [
-      vitest("src/components/landing/text-demo.test.tsx", "handles mobile manual text input and finalizes reply even when hidden"),
-      vitest("src/components/landing/voice-demo.test.tsx", "progresses phrase words on 100ms ticks and completes with amount and share"),
-      vitest("src/components/landing/lights.test.ts", "flips the theme synchronously under reduced motion"),
+      vitest("src/marketing/ui/text-demo.test.tsx", "handles mobile manual text input and finalizes reply even when hidden"),
+      vitest("src/marketing/ui/voice-demo.test.tsx", "progresses phrase words on 100ms ticks and completes with amount and share"),
+      vitest("src/marketing/ui/lights.test.ts", "flips the theme synchronously under reduced motion"),
     ],
   },
   {
@@ -76,8 +76,8 @@ export const features: Feature[] = [
     area: "access",
     reach: [{ route: "/auth", controls: ["Continuar com o Google", "Continuar com a Apple"] }],
     proofs: [
-      vitest("src/app/auth/auth-panel.test.tsx", "routes a sign-in through the onboarding decision, keeping the destination"),
-      vitest("src/app/auth/auth-panel.test.tsx", "renders Apple button above Google on iOS"),
+      vitest("src/account/ui/sign-in/auth-panel.test.tsx", "routes a sign-in through the onboarding decision, keeping the destination"),
+      vitest("src/account/ui/sign-in/auth-panel.test.tsx", "renders Apple button above Google on iOS"),
       vitest("src/app/auth/popup/page.test.tsx", "continues to the onboarding decision with the destination it stored"),
       ambient("probes.ambient.test.ts", "gets the /auth/popup redirect accepted by google"),
       acceptance("Scenario 1: Google Sign-In with a Real Account"),
@@ -89,9 +89,9 @@ export const features: Feature[] = [
     area: "access",
     reach: [{ route: "/auth/onboard", controls: ["Seu nome completo", "seu_handle", "Chave Pix", "Pular por agora"] }],
     proofs: [
-      vitest("src/app/auth/onboard/onboard-form-vault.test.tsx", "saves the Pix key through keyed onboarding and leaves"),
-      vitest("src/app/auth/onboard/onboard-form-vault.test.tsx", "skips the Pix key through keyed onboarding"),
-      vitest("src/app/auth/onboard/onboard-form-vault.test.tsx", "routes a taken handle back to the profile step"),
+      vitest("src/account/ui/onboarding/onboard-form-vault.test.tsx", "saves the Pix key through keyed onboarding and leaves"),
+      vitest("src/account/ui/onboarding/onboard-form-vault.test.tsx", "skips the Pix key through keyed onboarding"),
+      vitest("src/account/ui/onboarding/onboard-form-vault.test.tsx", "routes a taken handle back to the profile step"),
       vitest("src/app/auth/onboard/page.test.tsx", "renders Nome and Handle together on the profile step"),
       vitest("src/app/auth/onboard/server-page.test.tsx", "does not render the form when the profile is already onboarded"),
     ],
@@ -122,9 +122,9 @@ export const features: Feature[] = [
     proofs: [
       synthetic("passkey-recovery", "a second backup leaves the original passkey able to restore a browser without keys"),
       synthetic("passkey-recovery", "a browser without the backup passkey stays locked and registers nothing"),
-      vitest("src/components/keys/backup-offer-card.test.tsx", "creates a passkey with one tap"),
-      vitest("src/components/settings/security-settings.test.tsx", "counts saved passkeys and offers another"),
-      vitest("src/components/keys/unlock-accounts-screen.test.tsx", "leads with the passkey and sends each choice to its own callback"),
+      vitest("src/keys/ui/backup/backup-offer-card.test.tsx", "creates a passkey with one tap"),
+      vitest("src/account/ui/settings/security-settings.test.tsx", "counts saved passkeys and offers another"),
+      vitest("src/keys/ui/unlock/unlock-accounts-screen.test.tsx", "leads with the passkey and sends each choice to its own callback"),
     ],
   },
   {
@@ -139,8 +139,8 @@ export const features: Feature[] = [
       synthetic("device-approval", "an approved request registers the new device and opens the group"),
       synthetic("device-approval", "declining closes the request for the new device and registers nothing"),
       synthetic("device-approval", "leaving the wait keeps the request and a reload resumes it with the same code"),
-      vitest("src/lib/sync/device-approval.test.ts", "consumes only once and opens the bundle with the committed ephemeral key"),
-      vitest("src/components/dashboard/notifications-sheet.test.tsx", "puts device approval first and opens it explicitly"),
+      vitest("src/keys/application/approve-device.test.ts", "consumes only once and opens the bundle with the committed ephemeral key"),
+      vitest("src/shell/ui/activity/notifications-sheet.test.tsx", "puts device approval first and opens it explicitly"),
     ],
   },
   {
@@ -155,7 +155,7 @@ export const features: Feature[] = [
       synthetic("keyring-recovery", "a member releases the group keys to the user who started without a backup"),
       synthetic("keyring-recovery", "the group keys reach the user who started without a backup live, with no action from the other member"),
       synthetic("keyring-recovery", "a waiting bill opens by itself once another member opens the app"),
-      vitest("src/app/auth/unlock/unlock-page-client.test.tsx", "starts without backup and continues once after the recovery action completes"),
+      vitest("src/account/ui/sign-in/unlock-page-client.test.tsx", "starts without backup and continues once after the recovery action completes"),
     ],
   },
   {
@@ -173,7 +173,7 @@ export const features: Feature[] = [
     proofs: [
       synthetic("dm-nav-and-deep-link", "a regular-group debt card navigates and creates a DM with the counterparty"),
       synthetic("dm-nav-and-deep-link", "an existing DM debt card navigates straight to the conversation"),
-      vitest("src/components/dashboard/counterparty-dialog.test.tsx", "only offers a receipt while the guest has a live positive edge to me"),
+      vitest("src/settlements/ui/balances/counterparty-dialog.test.tsx", "only offers a receipt while the guest has a live positive edge to me"),
     ],
   },
   {
@@ -183,7 +183,7 @@ export const features: Feature[] = [
     reach: [{ route: "/app/search", controls: ["Início", "Buscar", "Buscar grupos, contas, pessoas..."] }],
     proofs: [
       synthetic("search", "finds a seeded group, a bill by title, and a person, and navigates on tap"),
-      vitest("src/components/search/search-content.test.tsx", "filters groups by name and links to /app/groups/<id>"),
+      vitest("src/shell/ui/search/search-content.test.tsx", "filters groups by name and links to /app/groups/<id>"),
     ],
   },
   {
@@ -193,7 +193,7 @@ export const features: Feature[] = [
     reach: [{ route: "/app/activity", controls: ["Início", "Notificações", "Ver atividade"] }],
     proofs: [
       synthetic("settlement-void", "payer undoes a recorded payment and the group debt comes back"),
-      vitest("src/components/activity/activity-content.test.tsx", "shows a retry instead of an empty history when the first read failed"),
+      vitest("src/shell/ui/activity/activity-content.test.tsx", "shows a retry instead of an empty history when the first read failed"),
     ],
   },
   {
@@ -208,8 +208,8 @@ export const features: Feature[] = [
       synthetic("pending-invitee-expense", "the wizard creates a group and its first expense before the invitee accepts"),
       synthetic("bill-draft", "a draft with a new group keeps its group and people after leaving"),
       synthetic("itemized-participants-step", "keeps a typed new group when an itemized bill has one other person"),
-      vitest("src/components/groups/groups-list-content.test.tsx", "creates a group and navigates to its detail"),
-      vitest("src/lib/sync/new-expense-group.test.ts", "creates the group with its proven epoch before saving the expense under the draft ids"),
+      vitest("src/groups/ui/list/groups-list-content.test.tsx", "creates a group and navigates to its detail"),
+      vitest("src/expenses/application/create-expense-with-group.test.ts", "creates the group with its proven epoch before saving the expense under the draft ids"),
     ],
   },
   {
@@ -235,7 +235,7 @@ export const features: Feature[] = [
       synthetic("group-invite-accept", "invitee declines invite → group disappears from list"),
       synthetic("security-undeclinable-invite", "a stranger made payer on a bill next to a departed member still declines the invitation"),
       synthetic("pending-invitee-expense", "declining the invitation keeps the invitee's bill active"),
-      vitest("src/components/dashboard/invitations-card.test.tsx", "passes the invitation to the accept and decline actions"),
+      vitest("src/shell/ui/home/invitations-card.test.tsx", "passes the invitation to the accept and decline actions"),
     ],
   },
   {
@@ -250,7 +250,7 @@ export const features: Feature[] = [
       synthetic("invite-link-keyring", "a joiner opens the link's keyring and keeps their own wraps"),
       synthetic("keyed-link-whatsapp", "guest and group links go through the clipboard or the share sheet"),
       synthetic("security-invite-links", "a removed member's invite link stops admitting anyone"),
-      vitest("src/app/join/[token]/join-actions.test.tsx", "joins through the sync mutation and redirects to the joined group"),
+      vitest("src/account/ui/links/join-actions.test.tsx", "joins through the sync mutation and redirects to the joined group"),
       acceptance("Scenario 3: Contacts Permission and WhatsApp Invite Flow"),
     ],
   },
@@ -274,7 +274,7 @@ export const features: Feature[] = [
       synthetic("group-profile", "opens from the header and shows what the group has spent"),
       synthetic("group-profile", "the browser back button closes the profile"),
       synthetic("group-profile", "a deliberate pull opens the profile and a second pull closes it"),
-      vitest("src/components/group/group-profile-view.test.tsx", "shows the group identity and what the group has spent"),
+      vitest("src/shell/ui/group-page/group-profile-view.test.tsx", "shows the group identity and what the group has spent"),
     ],
   },
   {
@@ -285,9 +285,9 @@ export const features: Feature[] = [
     proofs: [
       synthetic("keyring-rotation", "the next member to open the group moves it to a key the leaver never had"),
       synthetic("keyring-rotation", "a member already on the group screen rotates as soon as someone leaves"),
-      vitest("src/components/group/group-members-section.test.tsx", "shows Leave group and not Delete for a non-creator member"),
-      vitest("src/components/group/group-members-section.test.tsx", "only offers member removal to the creator in the member list"),
-      vitest("src/app/app/groups/[id]/chat/group-chat-client.test.tsx", "shows the archived banner and unarchives through the mutation"),
+      vitest("src/groups/ui/members/group-members-section.test.tsx", "shows Leave group and not Delete for a non-creator member"),
+      vitest("src/groups/ui/members/group-members-section.test.tsx", "only offers member removal to the creator in the member list"),
+      vitest("src/conversations/ui/thread/group-chat-client.test.tsx", "shows the archived banner and unarchives through the mutation"),
     ],
   },
   {
@@ -300,7 +300,7 @@ export const features: Feature[] = [
       synthetic("group-chat", "group chat keeps the composer reachable and receives another member's message"),
       synthetic("security-abuse-limits", "the 31st chat message in a minute is refused with the flood copy and never stored"),
       ambient("troupe.ambient.test.ts", "round-trips chat messages"),
-      vitest("src/app/app/groups/[id]/chat/group-chat-client.test.tsx", "renders the group timeline and identity"),
+      vitest("src/conversations/ui/thread/group-chat-client.test.tsx", "renders the group timeline and identity"),
     ],
   },
   {
@@ -334,7 +334,7 @@ export const features: Feature[] = [
     proofs: [
       synthetic("scan-camera-first", "shows no Camera/Galeria chooser page"),
       synthetic("receipt-review-participants", "a scan without a group can still add people before splitting"),
-      vitest("src/app/app/bill/new/scan-confirm.test.ts", "creates an itemized expense with merchant name"),
+      vitest("src/expenses/application/replace-draft-with-scan.test.ts", "creates an itemized expense with merchant name"),
       vitest("src/app/api/receipt/ocr/route.test.ts", "processes JSON body with base64 image"),
       acceptance("Scenario 2: Camera and Gallery Receipt Capture"),
       acceptance("Scenario 5: AI / OCR Provider Results Reviewed Before Saving"),
@@ -346,9 +346,9 @@ export const features: Feature[] = [
     area: "expenses",
     reach: [{ route: "/app/bill/new", controls: ["Escanear nota", "Processar", "Por unidade", "Compartilhado", "Criar sala de divisão"] }],
     proofs: [
-      vitest("src/app/app/bill/new/use-split-mode-review.test.tsx", "fills every line with the suggested mode once it lands"),
-      vitest("src/components/bill/scanned-items-review.test.tsx", "passes the suggested modes to the room in item order"),
-      vitest("src/app/app/bill/new/use-assignment-room-entry.test.tsx", "sends each line's chosen split mode in item order"),
+      vitest("src/expenses/ui/wizard/use-split-mode-review.test.tsx", "fills every line with the suggested mode once it lands"),
+      vitest("src/expenses/ui/receipt/scanned-items-review.test.tsx", "passes the suggested modes to the room in item order"),
+      vitest("src/rooms/ui/open/use-open-room-from-draft.test.tsx", "sends each line's chosen split mode in item order"),
     ],
   },
   {
@@ -357,16 +357,16 @@ export const features: Feature[] = [
     area: "expenses",
     reach: [{ route: "/app/bill/new", controls: ["Escanear nota", "Processar", "Combinar", "Manter separado", "2 pedidos combinados", "Separar", "Criar sala de divisão"] }],
     proofs: [
-      vitest("src/lib/receipt-combine.test.ts", "groups lines whose descriptions differ only by case"),
-      vitest("src/lib/receipt-combine.test.ts", "sums quantity and total and keeps unit price, description and icon from the first line"),
-      vitest("src/app/app/bill/new/use-split-mode-review.test.tsx", "gives a combined line the mode of its first member"),
-      vitest("src/app/app/bill/new/use-split-mode-review.test.tsx", "restores each member with the combined line's mode and original position when separated"),
-      vitest("src/components/bill/scanned-items-review.test.tsx", "asks whether to combine lines that match"),
-      vitest("src/components/bill/scanned-items-review.test.tsx", "combines matching lines into one line that keeps the first line's mode"),
-      vitest("src/components/bill/scanned-items-review.test.tsx", "offers the quiet combine action after the host keeps matching lines separate"),
-      vitest("src/components/bill/scanned-items-review.test.tsx", "offers the quiet combine action on the plain line a combined line now matches"),
-      vitest("src/components/bill/scanned-items-review.test.tsx", "restores the original lines in their order, each with the combined line's mode, when separated"),
-      vitest("src/components/bill/scanned-items-review.test.tsx", "does not offer to combine lines whose unit prices differ"),
+      vitest("src/expenses/domain/receipt-lines.test.ts", "groups lines whose descriptions differ only by case"),
+      vitest("src/expenses/domain/receipt-lines.test.ts", "sums quantity and total and keeps unit price, description and icon from the first line"),
+      vitest("src/expenses/ui/wizard/use-split-mode-review.test.tsx", "gives a combined line the mode of its first member"),
+      vitest("src/expenses/ui/wizard/use-split-mode-review.test.tsx", "restores each member with the combined line's mode and original position when separated"),
+      vitest("src/expenses/ui/receipt/scanned-items-review.test.tsx", "asks whether to combine lines that match"),
+      vitest("src/expenses/ui/receipt/scanned-items-review.test.tsx", "combines matching lines into one line that keeps the first line's mode"),
+      vitest("src/expenses/ui/receipt/scanned-items-review.test.tsx", "offers the quiet combine action after the host keeps matching lines separate"),
+      vitest("src/expenses/ui/receipt/scanned-items-review.test.tsx", "offers the quiet combine action on the plain line a combined line now matches"),
+      vitest("src/expenses/ui/receipt/scanned-items-review.test.tsx", "restores the original lines in their order, each with the combined line's mode, when separated"),
+      vitest("src/expenses/ui/receipt/scanned-items-review.test.tsx", "does not offer to combine lines whose unit prices differ"),
       synthetic("item-assignment-room", "combines matching receipt lines before creating the room"),
     ],
   },
@@ -377,8 +377,8 @@ export const features: Feature[] = [
     reach: [{ route: "/app/bill/new", controls: ["Nova", "Falar conta", "Gravar conta", "Confirmar"] }],
     proofs: [
       synthetic("voice-expense", "transcribed speech fills the wizard through the parse route"),
-      vitest("src/components/bill/voice-bill-review.test.tsx", "auto-resolves high-confidence member matches and confirms them"),
-      vitest("src/components/bill/voice-bill-review.test.tsx", "blocks confirm and warns while participants are unresolved"),
+      vitest("src/expenses/ui/voice/voice-review.test.tsx", "auto-resolves high-confidence member matches and confirms them"),
+      vitest("src/expenses/ui/voice/voice-review.test.tsx", "blocks confirm and warns while participants are unresolved"),
       vitest("src/app/api/voice/parse/route.test.ts", "returns 200 with parsed result on success"),
       acceptance("Scenario 4: Speech Input Flow"),
     ],
@@ -409,7 +409,7 @@ export const features: Feature[] = [
       synthetic("expense-payer-cleanup", "a stale editor cannot overwrite a newer expense version (#495 item 23)"),
       ambient("troupe.ambient.test.ts", "rejects a stale edit"),
       vitest("src/app/app/bill/new/edit-base-version.test.tsx", "submits the version the wizard loaded, not a later one, until the conflict is accepted"),
-      vitest("src/components/bill/wizard/expense-conflict-panel.test.tsx", "focuses the conflict and loads the latest version only on request"),
+      vitest("src/expenses/ui/wizard/expense-conflict-panel.test.tsx", "focuses the conflict and loads the latest version only on request"),
     ],
   },
   {
@@ -440,7 +440,7 @@ export const features: Feature[] = [
     proofs: [
       synthetic("expense-lifecycle", "active expense settles once the debtor records the payment"),
       synthetic("notification-actions", "opening a notification navigates to its bill and marks it read"),
-      vitest("src/components/expense/expense-detail.test.tsx", "leads with what the viewer lent and lists every share"),
+      vitest("src/expenses/ui/detail/expense-detail.test.tsx", "leads with what the viewer lent and lists every share"),
     ],
   },
   {
@@ -457,14 +457,14 @@ export const features: Feature[] = [
       synthetic("assignment-room-mobile", "brings an account and a guest in from the first screen"),
       synthetic("assignment-room-mobile", "keeps a third exact and refuses a colliding claim"),
       vitest("src/app/room/[roomId]/page.test.tsx", "redirects every visitor when the financial compatibility gate is closed"),
-      vitest("src/app/room/[roomId]/room-page-client.test.tsx", "joins with the one-time fragment and starts room recovery with the member capability"),
-      vitest("src/app/room/[roomId]/room-page-client.test.tsx", "switches a shared item to per-unit and undoes it without touching claims"),
-      vitest("src/app/room/[roomId]/room-page-client.test.tsx", "switches a per-unit item to shared and undo restores each saved share"),
-      vitest("src/app/room/[roomId]/room-page-client.test.tsx", "reports a stale restore when undoing a switch to shared"),
-      vitest("src/app/room/[roomId]/room-page-client.test.tsx", "tells a guest what remains when another claim took part of the item"),
-      vitest("src/app/room/[roomId]/room-page-client.test.tsx", "tells a guest when someone else took the whole item"),
-      vitest("src/app/room/[roomId]/room-page-client.test.tsx", "keeps a stale guest claim silent"),
-      vitest("src/app/room/[roomId]/room-page-client.test.tsx", "joins a shared item from the guest's own row"),
+      vitest("src/shell/ui/room-page/room-page-client.test.tsx", "joins with the one-time fragment and starts room recovery with the member capability"),
+      vitest("src/shell/ui/room-page/room-page-client.test.tsx", "switches a shared item to per-unit and undoes it without touching claims"),
+      vitest("src/shell/ui/room-page/room-page-client.test.tsx", "switches a per-unit item to shared and undo restores each saved share"),
+      vitest("src/shell/ui/room-page/room-page-client.test.tsx", "reports a stale restore when undoing a switch to shared"),
+      vitest("src/shell/ui/room-page/room-page-client.test.tsx", "tells a guest what remains when another claim took part of the item"),
+      vitest("src/shell/ui/room-page/room-page-client.test.tsx", "tells a guest when someone else took the whole item"),
+      vitest("src/shell/ui/room-page/room-page-client.test.tsx", "keeps a stale guest claim silent"),
+      vitest("src/shell/ui/room-page/room-page-client.test.tsx", "joins a shared item from the guest's own row"),
       vitest("src/app/app/scan-invite/page.test.tsx", "opens an assignment room without attempting a group join"),
     ],
   },
@@ -474,16 +474,16 @@ export const features: Feature[] = [
     area: "rooms",
     reach: [{ route: "/room/[roomId]", controls: ["Revisar 1 pendência", "Revisar <n> pendências", "Dividir", "Voltar à sala"] }],
     proofs: [
-      vitest("src/app/room/[roomId]/room-page-client.test.tsx", "opens the leftover review from the host footer and returns to the board"),
-      vitest("src/app/room/[roomId]/room-page-client.test.tsx", "sends the leftovers the review shows to the room and returns to the board after the split"),
-      vitest("src/app/room/[roomId]/room-page-client.test.tsx", "keeps the leftover review open with the stale message when the split is rejected"),
-      vitest("src/app/room/[roomId]/room-page-client.test.tsx", "does not announce a leftover the host's own split takes"),
-      vitest("src/app/room/[roomId]/room-page-client.test.tsx", "tells the host when someone takes a listed leftover while the review is open"),
+      vitest("src/shell/ui/room-page/room-page-client.test.tsx", "opens the leftover review from the host footer and returns to the board"),
+      vitest("src/shell/ui/room-page/room-page-client.test.tsx", "sends the leftovers the review shows to the room and returns to the board after the split"),
+      vitest("src/shell/ui/room-page/room-page-client.test.tsx", "keeps the leftover review open with the stale message when the split is rejected"),
+      vitest("src/shell/ui/room-page/room-page-client.test.tsx", "does not announce a leftover the host's own split takes"),
+      vitest("src/shell/ui/room-page/room-page-client.test.tsx", "tells the host when someone takes a listed leftover while the review is open"),
       synthetic("item-assignment-room", "divides the leftovers and tracks who finished"),
       synthetic("item-assignment-room", "updates the leftover review when a guest claims a listed item"),
-      vitest("src/components/assignment-room/room-leftovers.test.tsx", "splits the checked items at the revisions on screen among the chosen people"),
-      vitest("src/components/assignment-room/room-leftovers.test.tsx", "drops an item someone else claimed from the list and from the split"),
-      vitest("src/components/assignment-room/room-leftovers.test.tsx", "locks every control while the split is being written"),
+      vitest("src/rooms/ui/leftovers/room-leftovers.test.tsx", "splits the checked items at the revisions on screen among the chosen people"),
+      vitest("src/rooms/ui/leftovers/room-leftovers.test.tsx", "drops an item someone else claimed from the list and from the split"),
+      vitest("src/rooms/ui/leftovers/room-leftovers.test.tsx", "locks every control while the split is being written"),
     ],
   },
   {
@@ -492,9 +492,9 @@ export const features: Feature[] = [
     area: "rooms",
     reach: [{ route: "/room/[roomId]", controls: ["Já escolhi tudo"] }],
     proofs: [
-      vitest("src/app/room/[roomId]/room-page-client.test.tsx", "sends the guest's done choice to the open room"),
-      vitest("src/app/room/[roomId]/room-page-client.test.tsx", "shows the room-closed message when the done write is rejected"),
-      vitest("src/app/room/[roomId]/room-page-client.test.tsx", "sends one done write while the first is still pending"),
+      vitest("src/shell/ui/room-page/room-page-client.test.tsx", "sends the guest's done choice to the open room"),
+      vitest("src/shell/ui/room-page/room-page-client.test.tsx", "shows the room-closed message when the done write is rejected"),
+      vitest("src/shell/ui/room-page/room-page-client.test.tsx", "sends one done write while the first is still pending"),
       synthetic("item-assignment-room", "divides the leftovers and tracks who finished"),
       synthetic("item-assignment-room", "updates the leftover review when a guest claims a listed item"),
     ],
@@ -520,8 +520,8 @@ export const features: Feature[] = [
     proofs: [
       synthetic("guest-invite-qr", "offers a QR code alongside the link actions"),
       synthetic("keyed-link-whatsapp", "guest and group links go through the clipboard or the share sheet"),
-      vitest("src/components/expense/guest-invite-dialog.test.tsx", "copies the exact full claim URL without ever printing it"),
-      vitest("src/components/dashboard/counterparty-dialog.test.tsx", "exposes an invite action for a guest counterparty that opens the invite dialog"),
+      vitest("src/expenses/ui/detail/guest-invite-dialog.test.tsx", "copies the exact full claim URL without ever printing it"),
+      vitest("src/settlements/ui/balances/counterparty-dialog.test.tsx", "exposes an invite action for a guest counterparty that opens the invite dialog"),
       acceptance("Scenario 3: Contacts Permission and WhatsApp Invite Flow"),
     ],
   },
@@ -532,8 +532,8 @@ export const features: Feature[] = [
     reach: [{ route: "/claim", controls: ["Entrar", "Confirmar participação"] }],
     proofs: [
       synthetic("guest-claim-keyring", "a claimer opens the link's keyring and keeps their own wraps"),
-      vitest("src/app/claim/claim-page-client.test.tsx", "stages only on explicit sign-in and claims once on the marked return"),
-      vitest("src/app/claim/claim-page-client.test.tsx", "explains an incomplete link and offers neither sign-in nor claim"),
+      vitest("src/account/ui/links/claim-page-client.test.tsx", "stages only on explicit sign-in and claims once on the marked return"),
+      vitest("src/account/ui/links/claim-page-client.test.tsx", "explains an incomplete link and offers neither sign-in nor claim"),
     ],
   },
   {
@@ -578,8 +578,8 @@ export const features: Feature[] = [
       synthetic("settlement-flow", "debtor opens the Pix QR code from the pay row"),
       synthetic("settlement-flow", "a copied Pix waits on Início until the person says it was paid"),
       synthetic("pix-dialog-compact", "keeps the pay-mode actions reachable on a short screen"),
-      vitest("src/components/settlement/pix-qr-modal.test.tsx", "shows the recipient missing-key card with an out-of-band register CTA"),
-      vitest("src/lib/sync/pix-vault.integration.test.ts", "publishes a group-epoch ciphertext another accepted member opens"),
+      vitest("src/settlements/ui/pay/pix-qr-modal.test.tsx", "shows the recipient missing-key card with an out-of-band register CTA"),
+      vitest("src/settlements/application/pix-keys.vault.integration.test.ts", "publishes a group-epoch ciphertext another accepted member opens"),
     ],
   },
   {
@@ -602,7 +602,7 @@ export const features: Feature[] = [
       synthetic("home-quick-charge", "quick charge is a top-level home action gated on a Pix key"),
       synthetic("home-quick-charge", "the charge stays clear of its button and fits without scrolling once the QR appears"),
       synthetic("quick-charge-compact", "keeps amount, description and generation reachable in a short viewport"),
-      vitest("src/components/dashboard/quick-charge-modal.test.tsx", "generates QR code and upserts recorded charge into store"),
+      vitest("src/settlements/ui/charge/quick-charge-modal.test.tsx", "generates QR code and upserts recorded charge into store"),
     ],
   },
   {
@@ -635,7 +635,7 @@ export const features: Feature[] = [
     reach: [{ route: "/app/activity", controls: ["Início", "Notificações", "Ver atividade", "<pagamento>", "Desfazer pagamento", "Desfazer"] }],
     proofs: [
       synthetic("settlement-void", "payer undoes a recorded payment and the group debt comes back"),
-      vitest("src/components/settlement/void-settlement-dialog.test.tsx", "calls onSkipFutureConfirmations before onConfirm when checkbox is checked"),
+      vitest("src/settlements/ui/balances/void-settlement-dialog.test.tsx", "calls onSkipFutureConfirmations before onConfirm when checkbox is checked"),
       vitest("src/app/app/settings/page.test.tsx", "persists turning off the void-settlement confirmation for the signed-in user"),
     ],
   },
@@ -649,7 +649,7 @@ export const features: Feature[] = [
       synthetic("dm-conversation-list", "lists accepted conversations once with their latest message"),
       synthetic("dm-nav-and-deep-link", "bottom nav has a Conversations tab and no Bills tab"),
       synthetic("dm-nav-and-deep-link", "clicking the Conversations tab switches at once and shows its skeleton until the list loads"),
-      vitest("src/components/conversations/conversations-list-content.test.tsx", "watches a DM once the viewer accepts it"),
+      vitest("src/conversations/ui/list/conversations-list-content.test.tsx", "watches a DM once the viewer accepts it"),
     ],
   },
   {
@@ -658,8 +658,8 @@ export const features: Feature[] = [
     area: "conversations",
     reach: [{ route: "/app/conversations/[counterpartyId]", controls: ["Conversas", "<pessoa>", "Arquivar conversa", "Desarquivar conversa"] }],
     proofs: [
-      vitest("src/components/person/conversation-archive-button.test.tsx", "archives a settled conversation"),
-      vitest("src/components/person/conversation-archive-button.test.tsx", "asks to settle first while money is open"),
+      vitest("src/shell/ui/person-page/conversation-archive-button.test.tsx", "archives a settled conversation"),
+      vitest("src/shell/ui/person-page/conversation-archive-button.test.tsx", "asks to settle first while money is open"),
     ],
   },
   {
@@ -674,7 +674,7 @@ export const features: Feature[] = [
       synthetic("dm-auto-creation", "opening a conversation creates one DM with a canonical user pair"),
       synthetic("dm-auto-creation", "idempotent — repeated opens return the same DM group"),
       synthetic("dm-nav-and-deep-link", "a regular-group debt card navigates and creates a DM with the counterparty"),
-      vitest("src/app/u/[handle]/profile-actions.test.tsx", "creates a DM group and navigates on click"),
+      vitest("src/account/ui/profile/profile-actions.test.tsx", "creates a DM group and navigates on click"),
     ],
   },
   {
@@ -700,7 +700,7 @@ export const features: Feature[] = [
       synthetic("dm-text-message", "delivers a message to the counterparty over realtime"),
       synthetic("dm-text-message", "does not send a message that is empty or whitespace only"),
       synthetic("dm-text-message", "loads pre-existing messages when the thread opens"),
-      vitest("src/app/app/conversations/[counterpartyId]/conversation-page-client.test.tsx", "timeline merges messages and events by createdAt"),
+      vitest("src/shell/ui/conversation-page/conversation-page-client.test.tsx", "timeline merges messages and events by createdAt"),
     ],
   },
   {
@@ -713,7 +713,7 @@ export const features: Feature[] = [
       synthetic("dm-split-sheet-close", "Cancelar on a filled form asks before discarding and closes when accepted"),
       synthetic("dm-first-expense", "wizard creates expense and its event appears in thread"),
       synthetic("dm-first-expense", "both users see the expense event via fresh page load"),
-      vitest("src/app/app/conversations/[counterpartyId]/dm-create-attempts.test.ts", "does not send twice while a request is in flight"),
+      vitest("src/conversations/application/quick-expense-attempts.test.ts", "does not send twice while a request is in flight"),
     ],
   },
   {
@@ -761,8 +761,8 @@ export const features: Feature[] = [
     area: "people",
     reach: [{ route: "/app/people/[userId]", controls: ["Grupos", "<grupo>", "Membros", "<pessoa>"] }],
     proofs: [
-      vitest("src/components/person/person-profile.test.tsx", "never reads as settled before every shared group opens"),
-      vitest("src/components/person/person-profile.test.tsx", "offers a retry for the groups that failed, without an amount"),
+      vitest("src/shell/ui/person-page/person-profile.test.tsx", "never reads as settled before every shared group opens"),
+      vitest("src/shell/ui/person-page/person-profile.test.tsx", "offers a retry for the groups that failed, without an amount"),
     ],
   },
   {
@@ -776,7 +776,7 @@ export const features: Feature[] = [
     proofs: [
       synthetic("security-invite-links", "a user blocked by the group creator cannot enter through another member's link"),
       ambient("security.ambient.test.ts", "keeps a creator's block effective on side doors and uncapped settlements"),
-      vitest("src/components/profile/user-block-action.test.tsx", "blocks only after confirmation"),
+      vitest("src/account/ui/profile/user-block-action.test.tsx", "blocks only after confirmation"),
       vitest("src/app/api/notify/blocking.integration.test.ts", "suppresses a queued pre-block event at dispatch while delivering to an allowed recipient"),
     ],
   },
@@ -790,8 +790,8 @@ export const features: Feature[] = [
       { route: "/app/groups/[id]/chat", controls: ["<mensagem>", "Denunciar mensagem"] },
     ],
     proofs: [
-      vitest("src/components/reports/report-content-action.test.tsx", "requires a reason before submission and allows optional details"),
-      vitest("src/components/reports/report-content-action.test.tsx", "opens reporting from the message menu and restores focus on close"),
+      vitest("src/conversations/ui/report/report-content-action.test.tsx", "requires a reason before submission and allows optional details"),
+      vitest("src/conversations/ui/report/report-content-action.test.tsx", "opens reporting from the message menu and restores focus on close"),
       vitest("src/app/api/reports/route.integration.test.ts", "reports a person without a shared conversation or message evidence"),
     ],
   },
@@ -814,7 +814,7 @@ export const features: Feature[] = [
       synthetic("pix-key-dialog", "changing the key type keeps the dialog in place and saves the new key"),
       synthetic("pix-key-dialog", "another user's profile page never shows the key or its hint"),
       vitest("src/app/app/profile/page.test.tsx", "submits the phone key with a +55 prefix and shows the success toast"),
-      vitest("src/lib/sync/pix-vault.integration.test.ts", "re-shares the saved key to every accepted group after the save"),
+      vitest("src/settlements/application/pix-keys.vault.integration.test.ts", "re-shares the saved key to every accepted group after the save"),
     ],
   },
   {
@@ -824,7 +824,7 @@ export const features: Feature[] = [
     reach: [{ route: "/app/profile", controls: ["Perfil", "Compartilhar perfil", "Enviar pelo WhatsApp"] }],
     proofs: [
       vitest("src/app/app/profile/page.test.tsx", "opens ProfileShareModal when QR button is clicked"),
-      vitest("src/components/profile/profile-share-modal.test.tsx", "displays user name and handle"),
+      vitest("src/account/ui/profile/profile-share-modal.test.tsx", "displays user name and handle"),
     ],
   },
   {
@@ -862,7 +862,7 @@ export const features: Feature[] = [
       synthetic("notification-actions", "discarding all empties the preview and stays empty after reopening"),
       synthetic("notification-actions", "a full swipe discards the row"),
       synthetic("notification-actions", "a short swipe reveals Descartar and a touch on it discards the row"),
-      vitest("src/components/dashboard/notifications-sheet.test.tsx", "discards a row: it leaves the preview and stops counting as unread"),
+      vitest("src/shell/ui/activity/notifications-sheet.test.tsx", "discards a row: it leaves the preview and stops counting as unread"),
     ],
   },
   {
@@ -874,9 +874,9 @@ export const features: Feature[] = [
       { route: "/app/settings", controls: ["Perfil", "Configurações", "Notificações push"] },
     ],
     proofs: [
-      vitest("src/components/pwa/notification-prompt.test.tsx", "renders when permission is default and not dismissed"),
-      vitest("src/lib/push/notify-user.test.ts", "sends to all valid web subscriptions"),
-      vitest("src/lib/sw-push.test.ts", "shows notification with JSON payload"),
+      vitest("src/notifications/ui/notification-prompt.test.tsx", "renders when permission is default and not dismissed"),
+      vitest("src/notifications/server/notify-user.test.ts", "sends to all valid web subscriptions"),
+      vitest("src/notifications/infrastructure/service-worker.push.test.ts", "shows notification with JSON payload"),
       vitest("src/app/api/notify/route.integration.test.ts", "pushes a money event to an archived accepted member and leaves the archive in place"),
       acceptance("Scenario 6: Push Notification Delivery and Deep Linking"),
     ],

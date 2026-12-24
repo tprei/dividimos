@@ -1,0 +1,45 @@
+import { importAeadKey } from "@/keys/infrastructure/encryption";
+import type { SealedRoomSummary, RoomSummary, LockedRoomSummary } from "@/rooms/domain/room";
+import { RequestError } from "@/shared/kernel/request-error";
+import { sessionUserId } from "@/keys/application/unlock-account";
+import { readRoomKey } from "./read-room-key";
+import { openSealedRoomSummary } from "@/rooms/infrastructure/open-room-view";
+
+const LOCKED_KEY_CODES: readonly string[] = [
+  "account_locked",
+  "group_locked",
+  "not_a_member",
+  "room_cancelled",
+  "room_closed",
+];
+
+export function lockedRoomSummary(wire: SealedRoomSummary): LockedRoomSummary {
+  return {
+    locked: true,
+    id: wire.id,
+    groupId: wire.groupId,
+    status: wire.status,
+    revision: wire.revision,
+    host: wire.host,
+    createdAt: wire.createdAt,
+    itemCount: wire.itemCount,
+    ownedItemCount: wire.ownedItemCount,
+    expenseId: wire.expenseId,
+  };
+}
+
+export async function openListedRoomSummary(wire: SealedRoomSummary): Promise<RoomSummary> {
+  const role = wire.host.id === (await sessionUserId()) ? "host" : "participant";
+  let roomKey: Uint8Array;
+  try {
+    roomKey = await readRoomKey(wire.id, role);
+  } catch (error) {
+    // The key is withheld from this viewer or this device; the row keeps its header and stays sealed.
+    if (error instanceof RequestError && LOCKED_KEY_CODES.includes(error.code)) {
+      return lockedRoomSummary(wire);
+    }
+    throw error;
+  }
+  return openSealedRoomSummary(wire, await importAeadKey(roomKey));
+}
+

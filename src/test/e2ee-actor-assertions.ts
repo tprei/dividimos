@@ -1,5 +1,5 @@
 import { expect } from "vitest";
-import { projectBalances, projectPairwiseEdges, type LedgerFact } from "@/lib/ledger/model";
+import { projectBalances, projectPairwiseEdges, type LedgerFact } from "@/test/ledger-model";
 import type { E2eeActor } from "./e2ee-actor";
 import type { ActorProjection } from "./e2ee-actor-projection";
 

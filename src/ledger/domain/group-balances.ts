@@ -1,0 +1,171 @@
+import type { BalanceRow, ParticipantKind, Transfer } from "@/ledger/domain/balances";
+import type { MoneyV1 } from "@/ledger/domain/facts";
+import type {
+  ExpenseFoldEntry,
+  ExpenseCurrentVersion,
+  GroupLedgerState,
+  SettlementFoldEntry,
+} from "@/ledger/domain/fold";
+import { foldKey } from "@/ledger/domain/nets";
+import { transfersFromBalances } from "@/ledger/domain/transfers";
+
+export function activeCurrentOf(entry: ExpenseFoldEntry): ExpenseCurrentVersion | null {
+  if (entry.unsupported) return null;
+  return entry.current !== null && entry.current.lifecycle === "active" ? entry.current : null;
+}
+
+function attributedBalances(state: GroupLedgerState, money: MoneyV1): BalanceRow[] {
+  const paid = new Array<number>(money.participants.length).fill(0);
+  for (const payer of money.payers) paid[payer.participantIndex] += payer.amountCents;
+  const rows = new Map<string, BalanceRow>();
+  money.participants.forEach((participant, index) => {
+    const delta = paid[index] - money.shares[index];
+    const claimerId = participant.kind === "guest" ? state.guestClaims.get(participant.guestId) : undefined;
+    const kind: ParticipantKind = claimerId === undefined ? participant.kind : "user";
+    const participantId =
+      claimerId ?? (participant.kind === "user" ? participant.userId : participant.guestId);
+    const key = foldKey(kind, participantId);
+    const row = rows.get(key) ?? { kind, participantId, netCents: 0 };
+    row.netCents += delta;
+    rows.set(key, row);
+  });
+  return Array.from(rows.values()).filter((row) => row.netCents !== 0);
+}
+
+export function compareParticipantRows(
+  a: { kind: ParticipantKind; participantId: string },
+  b: { kind: ParticipantKind; participantId: string },
+): number {
+  if (a.kind !== b.kind) return a.kind === "user" ? -1 : 1;
+  if (a.participantId < b.participantId) return -1;
+  if (a.participantId > b.participantId) return 1;
+  return 0;
+}
+
+function settlementFromAttribution(
+  state: GroupLedgerState,
+  settlement: SettlementFoldEntry,
+): { kind: ParticipantKind; participantId: string } {
+  if (settlement.fromKind === "user") return { kind: "user", participantId: settlement.fromId };
+  const claimerId = state.guestClaims.get(settlement.fromId);
+  return claimerId === undefined
+    ? { kind: "guest", participantId: settlement.fromId }
+    : { kind: "user", participantId: claimerId };
+}
+
+/**
+ * Signed net per participant, zeros dropped, ordered `(kind, participantId)`
+ * with users first like the SQL enum. Claimed guests merge into the claimer.
+ * These are the same nets the validators read.
+ */
+export function balancesOf(state: GroupLedgerState): BalanceRow[] {
+  const rows = new Map<string, BalanceRow>();
+  for (const [key, net] of state.rawNets) {
+    const rawKind: ParticipantKind = key.startsWith("guest:") ? "guest" : "user";
+    const rawId = key.slice(key.indexOf(":") + 1);
+    const claimerId = rawKind === "guest" ? state.guestClaims.get(rawId) : undefined;
+    const kind: ParticipantKind = claimerId === undefined ? rawKind : "user";
+    const participantId = claimerId ?? rawId;
+    const merged = foldKey(kind, participantId);
+    const row = rows.get(merged) ?? { kind, participantId, netCents: 0 };
+    row.netCents += net;
+    rows.set(merged, row);
+  }
+  return Array.from(rows.values())
+    .filter((row) => row.netCents !== 0)
+    .sort(compareParticipantRows);
+}
+
+/** The minimized transfer set a client derives from the balances. */
+export function transfersOf(state: GroupLedgerState): Transfer[] {
+  return transfersFromBalances(balancesOf(state));
+}
+
+/** Zero for a user without a nonzero balance; `balancesOf` drops those rows. */
+export function userNetCents(balances: readonly BalanceRow[], userId: string): number {
+  return balances.find((row) => row.kind === "user" && row.participantId === userId)?.netCents ?? 0;
+}
+
+interface PairNet {
+  leftId: string;
+  rightId: string;
+  net: number;
+}
+
+/**
+ * Pair-level debts: each active valid expense is
+ * minimized on its own, then every unordered pair is netted across expenses
+ * and confirmed non-voided settlements. A positive net means the
+ * lexicographically smaller id owes the larger one.
+ */
+export function pairwiseEdgesOf(state: GroupLedgerState): Transfer[] {
+  const pairs = new Map<string, PairNet>();
+  const kindById = new Map<string, ParticipantKind>();
+  const addPair = (fromId: string, toId: string, amountCents: number): void => {
+    const leftFirst = fromId < toId;
+    const leftId = leftFirst ? fromId : toId;
+    const rightId = leftFirst ? toId : fromId;
+    const key = `${leftId}|${rightId}`;
+    const pair = pairs.get(key) ?? { leftId, rightId, net: 0 };
+    pair.net += leftFirst ? amountCents : -amountCents;
+    pairs.set(key, pair);
+  };
+
+  for (const entry of state.expenses.values()) {
+    const current = activeCurrentOf(entry);
+    if (current === null) continue;
+    const within = attributedBalances(state, current.money);
+    for (const row of within) kindById.set(row.participantId, row.kind);
+    for (const edge of transfersFromBalances(within)) {
+      addPair(edge.fromId, edge.toId, edge.amountCents);
+    }
+  }
+  for (const settlement of state.settlements.values()) {
+    if (!settlement.valid || settlement.voided) continue;
+    const from = settlementFromAttribution(state, settlement);
+    kindById.set(from.participantId, from.kind);
+    kindById.set(settlement.toUserId, "user");
+    addPair(settlement.toUserId, from.participantId, settlement.amountCents);
+  }
+
+  return Array.from(pairs.values())
+    .filter((pair) => pair.net !== 0)
+    .map((pair): Transfer => ({
+      fromKind: kindById.get(pair.net > 0 ? pair.leftId : pair.rightId) ?? "user",
+      fromId: pair.net > 0 ? pair.leftId : pair.rightId,
+      toId: pair.net > 0 ? pair.rightId : pair.leftId,
+      amountCents: Math.abs(pair.net),
+    }))
+    .sort((a, b) => (a.fromId === b.fromId ? (a.toId < b.toId ? -1 : 1) : a.fromId < b.fromId ? -1 : 1));
+}
+
+export function participantIndexForViewer(
+  state: GroupLedgerState,
+  money: MoneyV1,
+  viewerId: string,
+): number {
+  const direct = money.participants.findIndex(
+    (participant) => participant.kind === "user" && participant.userId === viewerId,
+  );
+  if (direct >= 0) return direct;
+  return money.participants.findIndex(
+    (participant) => participant.kind === "guest" && state.guestClaims.get(participant.guestId) === viewerId,
+  );
+}
+
+export function expenseShareOf(
+  state: GroupLedgerState,
+  expenseId: string,
+  viewerId: string,
+): { myShareCents: number; myPaidCents: number } {
+  const entry = state.expenses.get(expenseId);
+  const current = entry === undefined ? null : activeCurrentOf(entry);
+  if (current === null) return { myShareCents: 0, myPaidCents: 0 };
+  const index = participantIndexForViewer(state, current.money, viewerId);
+  if (index < 0) return { myShareCents: 0, myPaidCents: 0 };
+  let myPaidCents = 0;
+  for (const payer of current.money.payers) {
+    if (payer.participantIndex === index) myPaidCents += payer.amountCents;
+  }
+  return { myShareCents: current.money.shares[index] ?? 0, myPaidCents };
+}

@@ -60,7 +60,7 @@ Operations that cannot run inside a single transaction (external calls, push dis
 - Inspect the current live definition before editing: `select pg_get_functiondef('public.foo(argtypes)'::regprocedure);`
 - Apply locally with the pinned project binary (`./node_modules/.bin/supabase migration up --local`), never a global CLI of a different version.
 - Run the focused behavior coverage for anything you touched: migration changes with semantic logic require integration tests (happy path, denial for non-members, the specific guarded edge).
-- Regenerate `src/types/database.ts` from the final live database when contracts change; never hand-maintain it.
+- Regenerate `src/shared/backend/database.ts` from the final live database when contracts change; never hand-maintain it.
 - The blocking gates are fresh replay, trusted-epoch comparison, generated-type equality, the integration contract suite, and the security/privilege check. A migration is not done until all required gates pass against the change.
 - `CREATE INDEX CONCURRENTLY` is not expressible in a CLI-applied migration. It succeeds under `supabase db reset` but fails under `supabase migration up --local` with `CREATE INDEX CONCURRENTLY cannot be executed within a pipeline (SQLSTATE 25001)`, which is the path the upgrade and epoch gates use. Build a concurrent index out of band once a table is large enough for the lock to matter.
 

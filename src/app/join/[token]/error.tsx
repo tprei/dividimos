@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { SyncErrorState } from "@/components/shared/sync-error-state";
+import { SyncErrorState } from "@/shared/ui/sync-error-state";
 
 export default function JoinError({
   error,

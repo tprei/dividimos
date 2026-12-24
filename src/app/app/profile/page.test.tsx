@@ -2,10 +2,11 @@ import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { Me, OwnPixStatus } from "@/types/ledger";
-import { useAppStore, type AppState } from "@/stores/app-store";
-import { LedgerError } from "@/lib/sync/errors";
-import type * as PixVaultSyncModule from "@/lib/sync/pix-vault-sync";
+import type { OwnPixStatus } from "@/settlements/domain/pix-key";
+import type { Me } from "@/people/domain/person";
+import { useAppStore, type AppState } from "@/store/app-store";
+import { RequestError } from "@/shared/kernel/request-error";
+import type * as PixVaultSyncModule from "@/settlements/application/keep-pix-shared";
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -23,28 +24,27 @@ vi.mock("next/navigation", () => ({
 }));
 
 const mockSignOut = vi.fn().mockResolvedValue({ error: null });
-vi.mock("@/lib/sync/client", () => ({
+vi.mock("@/shared/backend/rpc", () => ({
   getSupabase: () => ({
     auth: { signOut: mockSignOut },
   }),
-  onAuthGenerationChange: () => () => {},
 }));
 
 const { updateProfileMock } = vi.hoisted(() => ({
   updateProfileMock: vi.fn(),
 }));
-vi.mock("@/lib/sync/mutations-group", () => ({
+vi.mock("@/account/application/update-profile", () => ({
   updateProfile: updateProfileMock,
 }));
 
 const { configureStatusBarMock } = vi.hoisted(() => ({
   configureStatusBarMock: vi.fn(),
 }));
-vi.mock("@/lib/capacitor/status-bar", () => ({
+vi.mock("@/shared/device/status-bar", () => ({
   configureStatusBar: configureStatusBarMock,
 }));
 
-vi.mock("@/components/profile/profile-share-modal", () => ({
+vi.mock("@/account/ui/profile/profile-share-modal", () => ({
   ProfileShareModal: ({
     open,
     onClose,
@@ -77,7 +77,7 @@ const { saveVaultProfilePixMock } = vi.hoisted(() => ({
 }));
 
 const ownPixOverride = vi.hoisted(() => ({ current: null as OwnPixStatus | null }));
-vi.mock("@/lib/sync/pix-vault-sync", async (importOriginal) => {
+vi.mock("@/settlements/application/keep-pix-shared", async (importOriginal) => {
   const actual = await importOriginal<typeof PixVaultSyncModule>();
   return {
     ...actual,
@@ -207,7 +207,7 @@ describe("ProfilePage name and handle editing", () => {
 
   it("displays inline error when handle is taken", async () => {
     const user = userEvent.setup();
-    updateProfileMock.mockRejectedValueOnce(new LedgerError("handle_taken"));
+    updateProfileMock.mockRejectedValueOnce(new RequestError("handle_taken"));
 
     render(<ProfilePage />);
 
@@ -258,7 +258,6 @@ describe("ProfilePage Pix key card", () => {
   });
 
   it.each([
-    { status: { kind: "loading" }, text: "Carregando sua chave Pix…", action: "Alterar chave", disabled: true },
     {
       status: { kind: "locked" },
       text: "Desbloqueie sua conta neste aparelho para ver sua chave Pix.",
@@ -283,6 +282,14 @@ describe("ProfilePage Pix key card", () => {
 
     expect(screen.getByText(text)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: action }).hasAttribute("disabled")).toBe(disabled);
+  });
+
+  it("shows a skeleton row for the Pix key while it loads", () => {
+    ownPixOverride.current = { kind: "loading" };
+    render(<ProfilePage />);
+
+    expect(screen.getByRole("status", { name: "Carregando sua chave Pix…" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Alterar chave" })).toBeDisabled();
   });
 
   it("formats digits as a Brazilian phone mask when phone is selected", async () => {
@@ -317,7 +324,7 @@ describe("ProfilePage Pix key card", () => {
 
   it("keeps the dialog open with the typed value when the save fails", async () => {
     const user = userEvent.setup();
-    saveVaultProfilePixMock.mockRejectedValueOnce(new LedgerError("invalid_argument"));
+    saveVaultProfilePixMock.mockRejectedValueOnce(new RequestError("invalid_argument"));
     render(<ProfilePage />);
 
     await user.click(screen.getByRole("button", { name: "Alterar chave" }));

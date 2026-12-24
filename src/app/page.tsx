@@ -1,18 +1,18 @@
 import type { Metadata } from "next";
-import { BrazilSection } from "@/components/landing/brazil-section";
-import { FxProvider } from "@/components/landing/click-fx";
-import { FaqSection } from "@/components/landing/faq-section";
-import { FinalCtaSection } from "@/components/landing/final-cta-section";
-import { GroupSection } from "@/components/landing/group-section";
-import { GuestSection } from "@/components/landing/guest-section";
-import { Hero } from "@/components/landing/hero";
-import { HowItWorksSection } from "@/components/landing/how-it-works-section";
-import { LandingFooter } from "@/components/landing/landing-footer";
-import { LandingHeader } from "@/components/landing/landing-header";
-import { SecuritySection } from "@/components/landing/security-section";
-import { WaysSection } from "@/components/landing/ways-section";
-import { cn } from "@/lib/utils";
-import styles from "@/components/landing/landing.module.css";
+import { BrazilSection } from "@/marketing/ui/brazil-section";
+import { FxProvider } from "@/marketing/ui/click-fx";
+import { FaqSection } from "@/marketing/ui/faq-section";
+import { FinalCtaSection } from "@/marketing/ui/final-cta-section";
+import { GroupSection } from "@/marketing/ui/group-section";
+import { GuestSection } from "@/marketing/ui/guest-section";
+import { Hero } from "@/marketing/ui/hero";
+import { HowItWorksSection } from "@/marketing/ui/how-it-works-section";
+import { LandingFooter } from "@/marketing/ui/landing-footer";
+import { LandingHeader } from "@/marketing/ui/landing-header";
+import { SecuritySection } from "@/marketing/ui/security-section";
+import { WaysSection } from "@/marketing/ui/ways-section";
+import { cn } from "@/shared/ui/cn";
+import styles from "@/marketing/ui/landing.module.css";
 
 export const metadata: Metadata = {
   title: { absolute: "Dividimos: racha a conta e paga no Pix" },

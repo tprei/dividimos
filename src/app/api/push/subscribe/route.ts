@@ -1,171 +1,95 @@
 import { NextResponse } from "next/server";
 import { z } from "zod/mini";
-import { createClient } from "@/lib/supabase/server";
-import { createAdminClient } from "@/lib/supabase/admin";
-import {
-  ServerSecretError,
-  hashEndpoint,
-  sealServerSecret,
-  type ServerSecretScope,
-} from "@/lib/crypto";
-import { fromPgBytea } from "@/lib/e2ee/bytes";
-import { enforceRateLimit } from "@/lib/rate-limit";
-import { AppError } from "@/lib/errors";
-import { validateWebSubscription } from "@/lib/push/validate-endpoint";
+import { validateWebSubscription } from "@/notifications/server/check-endpoint";
+import { AppError } from "@/shared/backend/api-error";
+import { refusal, signedInRoute } from "@/shared/backend/api-route";
+import { enforceRateLimit } from "@/shared/backend/rate-limit";
+import { hashEndpoint, sealServerSecret, ServerSecretError } from "@/shared/backend/server-secrets";
+import { createAdminClient } from "@/shared/backend/supabase-admin";
+import { fromPgBytea } from "@/shared/kernel/bytes";
+import { WireString } from "@/shared/kernel/wire";
 
-const SubscribeBodySchema = z.object({
+const BodySchema = z.object({
   channel: z.optional(z.unknown()),
   token: z.optional(z.unknown()),
   subscription: z.optional(z.unknown()),
 });
+const FcmTokenSchema = WireString.check(z.maxLength(4096), z.regex(/^[A-Za-z0-9_:\-]+$/));
 
-const FCM_TOKEN_PATTERN = /^[A-Za-z0-9_:\-]+$/;
-const FCM_TOKEN_MAX_LENGTH = 4096;
-
-function sealSubscription(
-  scope: ServerSecretScope,
-  plaintext: string,
-): string | NextResponse {
+export const POST = signedInRoute(async (request, userId) => {
+  let raw: unknown;
   try {
-    return sealServerSecret(scope, plaintext);
+    raw = await request.json();
+  } catch {
+    return refusal("JSON inválido", 400);
+  }
+  const body = BodySchema.safeParse(raw);
+  if (!body.success) return refusal("Subscription inválida", 400);
+
+  const limited = await refuseOverLimit(userId);
+  if (limited) return limited;
+
+  if (body.data.channel === "fcm") {
+    const token = FcmTokenSchema.safeParse(body.data.token);
+    if (!token.success) return refusal("Token FCM inválido", 400);
+    return claimSubscription(userId, "fcm", token.data, token.data);
+  }
+
+  const validation = await validateWebSubscription(body.data.subscription);
+  if (!validation.ok) {
+    return validation.reason === "resolution_failed"
+      ? refusal("Não foi possível validar o endpoint agora", 503)
+      : refusal("Subscription inválida", 400);
+  }
+  return claimSubscription(userId, "web", validation.value.endpoint, JSON.stringify(validation.value));
+});
+
+async function refuseOverLimit(userId: string): Promise<Response | null> {
+  try {
+    await enforceRateLimit("push.subscribe", userId);
+    return null;
   } catch (error) {
-    if (error instanceof ServerSecretError) {
-      console.error("[push/subscribe] seal failed:", error.message);
-      return NextResponse.json(
-        { error: "Serviço temporariamente indisponível" },
-        { status: 503 },
-      );
+    const code = error instanceof AppError ? error.code : null;
+    if (code === "RATE_LIMIT_EXCEEDED") {
+      return refusal("Muitas requisições. Tente novamente em alguns segundos.", 429);
     }
-    throw error;
+    if (code !== "RATE_LIMIT_UNAVAILABLE") {
+      console.error("[push/subscribe] unexpected rate-limit failure:", error);
+    }
+    return refusal("Serviço temporariamente indisponível", 503);
   }
 }
 
-export async function POST(request: Request) {
-  const supabase = await createClient();
-
-  const { data: claimsData, error: claimsError } = await supabase.auth.getClaims();
-  if (claimsError || !claimsData) {
-    return NextResponse.json({ error: "Não autenticado" }, { status: 401 });
-  }
-  const userId = claimsData.claims.sub;
-
-  let body: z.output<typeof SubscribeBodySchema>;
+/** Stores what the sender needs, sealed for this account, channel and endpoint. */
+async function claimSubscription(
+  userId: string,
+  channel: "web" | "fcm",
+  endpoint: string,
+  subscription: string,
+): Promise<Response> {
+  const digest = hashEndpoint(endpoint);
+  let sealed: string;
   try {
-    const parsed: unknown = await request.json();
-    const subscribeBody = SubscribeBodySchema.safeParse(parsed);
-    if (!subscribeBody.success) {
-      return NextResponse.json({ error: "Subscription inválida" }, { status: 400 });
-    }
-    body = subscribeBody.data;
-  } catch {
-    return NextResponse.json({ error: "JSON inválido" }, { status: 400 });
-  }
-
-  try {
-    await enforceRateLimit("push.subscribe", userId);
+    sealed = sealServerSecret(
+      { kind: "push-subscription", userId, channel, endpointDigest: fromPgBytea(digest) },
+      subscription,
+    );
   } catch (error) {
-    if (error instanceof AppError && error.code === "RATE_LIMIT_EXCEEDED") {
-      return NextResponse.json(
-        { error: "Muitas requisições. Tente novamente em alguns segundos." },
-        { status: 429 },
-      );
-    }
-    if (!(error instanceof AppError && error.code === "RATE_LIMIT_UNAVAILABLE")) {
-      console.error("[push/subscribe] unexpected rate-limit failure:", error);
-    }
-    return NextResponse.json(
-      { error: "Serviço temporariamente indisponível" },
-      { status: 503 },
-    );
+    if (!(error instanceof ServerSecretError)) throw error;
+    console.error("[push/subscribe] seal failed:", error.message);
+    return refusal("Serviço temporariamente indisponível", 503);
   }
 
-  const channel = body.channel === "fcm" ? "fcm" : "web";
-  const admin = createAdminClient();
-
-  if (channel === "fcm") {
-    if (
-      typeof body.token !== "string" ||
-      body.token.length === 0 ||
-      body.token.length > FCM_TOKEN_MAX_LENGTH ||
-      !FCM_TOKEN_PATTERN.test(body.token)
-    ) {
-      return NextResponse.json({ error: "Token FCM inválido" }, { status: 400 });
-    }
-
-    const tokenDigest = hashEndpoint(body.token);
-    const sealed = sealSubscription(
-      {
-        kind: "push-subscription",
-        userId,
-        channel: "fcm",
-        endpointDigest: fromPgBytea(tokenDigest),
-      },
-      body.token,
-    );
-    if (typeof sealed !== "string") return sealed;
-    const { error } = await admin.rpc("claim_push_subscription", {
-      p_user_id: userId,
-      p_channel: "fcm",
-      p_endpoint_digest: tokenDigest,
-      p_subscription_encrypted: sealed,
-    });
-
-    if (error) {
-      if (error.message === "account_deleted") {
-        return NextResponse.json({ error: "account_deleted" }, { status: 403 });
-      }
-      console.error("[push/subscribe] claim failed:", error);
-      return NextResponse.json(
-        { error: "Erro ao salvar subscription" },
-        { status: 500 },
-      );
-    }
-
-    return NextResponse.json({ ok: true });
-  }
-
-  const validation = await validateWebSubscription(body.subscription);
-  if (!validation.ok) {
-    return NextResponse.json(
-      {
-        error:
-          validation.reason === "resolution_failed"
-            ? "Não foi possível validar o endpoint agora"
-            : "Subscription inválida",
-      },
-      { status: validation.reason === "resolution_failed" ? 503 : 400 },
-    );
-  }
-  const subscription = validation.value;
-
-  const endpointDigest = hashEndpoint(subscription.endpoint);
-  const sealed = sealSubscription(
-    {
-      kind: "push-subscription",
-      userId,
-      channel: "web",
-      endpointDigest: fromPgBytea(endpointDigest),
-    },
-    JSON.stringify(subscription),
-  );
-  if (typeof sealed !== "string") return sealed;
-  const { error } = await admin.rpc("claim_push_subscription", {
+  const { error } = await createAdminClient().rpc("claim_push_subscription", {
     p_user_id: userId,
-    p_channel: "web",
-    p_endpoint_digest: endpointDigest,
+    p_channel: channel,
+    p_endpoint_digest: digest,
     p_subscription_encrypted: sealed,
   });
-
+  if (error?.message === "account_deleted") return refusal("account_deleted", 403);
   if (error) {
-    if (error.message === "account_deleted") {
-      return NextResponse.json({ error: "account_deleted" }, { status: 403 });
-    }
     console.error("[push/subscribe] claim failed:", error);
-    return NextResponse.json(
-      { error: "Erro ao salvar subscription" },
-      { status: 500 },
-    );
+    return refusal("Erro ao salvar subscription", 500);
   }
-
   return NextResponse.json({ ok: true });
 }

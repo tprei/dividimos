@@ -1,6 +1,5 @@
 import QRCode from "qrcode";
-import { devices } from "@playwright/test";
-import type { Browser, BrowserContext, Locator, Page } from "@playwright/test";
+import { devices, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { expect, test } from "../fixtures";
 
 const TINY_PNG = Buffer.from(
@@ -171,35 +170,16 @@ async function joinAsGuest(page: Page, invitation: string, name: string): Promis
 
 async function readQrModules(page: Page, size: number): Promise<number[]> {
   return page.evaluate((moduleCount) => {
-    const canvas = document.querySelector<HTMLCanvasElement>(
-      'canvas[aria-label="QR code do convite"]',
-    );
-    const context = canvas?.getContext("2d");
-    if (!canvas || !context) return [];
-    const { width, height } = canvas;
-    const { data } = context.getImageData(0, 0, width, height);
-    const isDark = (x: number, y: number) => data[(y * width + x) * 4] < 128;
-    let minX = width;
-    let minY = height;
-    let maxX = -1;
-    let maxY = -1;
-    for (let y = 0; y < height; y += 1) {
-      for (let x = 0; x < width; x += 1) {
-        if (!isDark(x, y)) continue;
-        if (x < minX) minX = x;
-        if (y < minY) minY = y;
-        if (x > maxX) maxX = x;
-        if (y > maxY) maxY = y;
-      }
-    }
-    if (maxX < 0) return [];
-    const cell = (maxX - minX + 1) / moduleCount;
-    const modules: number[] = [];
-    for (let row = 0; row < moduleCount; row += 1) {
-      for (let column = 0; column < moduleCount; column += 1) {
-        const x = Math.floor(minX + (column + 0.5) * cell);
-        const y = Math.floor(minY + (row + 0.5) * cell);
-        modules.push(isDark(x, y) ? 1 : 0);
+    const shape = document
+      .querySelector<SVGPathElement>('svg[role="img"][aria-label="QR code do convite"] path')
+      ?.getAttribute("d");
+    if (!shape) return [];
+    const modules = new Array<number>(moduleCount * moduleCount).fill(0);
+    for (const [, startText, rowText, lengthText] of shape.matchAll(/M(\d+) (\d+)h(\d+)v1H\d+z/g)) {
+      const start = Number(startText);
+      const row = Number(rowText);
+      for (let column = start; column < start + Number(lengthText); column += 1) {
+        modules[row * moduleCount + column] = 1;
       }
     }
     return modules;

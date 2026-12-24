@@ -9,8 +9,8 @@ import {
   withPg,
   type TestUser,
 } from "@/test/integration-helpers";
-import { sealServerSecret } from "@/lib/crypto";
-import { decodeAccountDeletionResponse } from "@/lib/account-deletion";
+import { sealServerSecret } from "@/shared/backend/server-secrets";
+import { decodeAccountDeletionResponse } from "@/account/domain/account-deletion";
 
 vi.mock("server-only", () => ({}));
 
@@ -28,10 +28,10 @@ vi.mock("next/headers", () => ({
 // once before succeeding on the retry.
 const authDeleteState = vi.hoisted(() => ({ failNext: false }));
 
-vi.mock("@/lib/supabase/admin", async (importOriginal) => {
+vi.mock("@/shared/backend/supabase-admin", async (importOriginal) => {
   const actual = await importOriginal<{
     createAdminClient: () => ReturnType<
-      typeof import("@/lib/supabase/admin").createAdminClient
+      typeof import("@/shared/backend/supabase-admin").createAdminClient
     >;
   }>();
   return {

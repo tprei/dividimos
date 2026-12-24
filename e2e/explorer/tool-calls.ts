@@ -1,4 +1,4 @@
-import { decodeWire, JsonObject } from "../../src/lib/wire";
+import { decodeWire, JsonObject } from "../../src/shared/kernel/wire";
 
 const ROLES = [
   "button", "checkbox", "combobox", "link", "menuitem", "option",

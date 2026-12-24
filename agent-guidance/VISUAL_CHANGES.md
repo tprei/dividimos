@@ -101,6 +101,23 @@ display(await tab.run(async ({ page }) => {
 
 Report the result as a route × width table. `deviceScaleFactor: 1` for sweeps (CSS pixels are what overflow); `2` only for final captures.
 
+## Loading states
+
+A change that adds or moves a wait is not verified until someone has looked at the wait itself. Localhost answers in milliseconds, so hold the network open and capture the pending frame:
+
+```js
+await page.setRequestInterception(true);
+page.on("request", (request) => {
+  const slow = /\/rest\/v1\/rpc\/|\/api\/|[?&]_rsc=|\/_next\/static\/chunks\//.test(request.url());
+  setTimeout(() => request.continue(), slow ? 3000 : 0);
+});
+```
+
+- Open the route with an empty store (a fresh browser context) and capture it at about 1 second. A blank area, a bare spinner, an empty state, or a zero at that moment is a bug. See "Loading states" in `AGENTS.md`.
+- Tap each action the change touches and capture the control while the request is held. A button with text must say what it is doing, an icon button must show the mark, and a second tap must do nothing.
+- Compare the pending frame with the loaded one. Headers, back buttons, and the first rows stay where they were.
+- Fail the request once (`request.abort()`). The skeleton or `pending` state must end in the error, never stay.
+
 ## Deterministic screenshots
 
 Capture only after the page settles, or the screenshot lies:

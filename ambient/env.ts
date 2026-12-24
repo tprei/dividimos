@@ -1,4 +1,4 @@
-import { fromBase64Url, toBase64Url } from "../src/lib/e2ee/bytes";
+import { fromBase64Url, toBase64Url } from "../src/shared/kernel/bytes";
 
 export interface AmbientEnv {
   supabaseUrl: string;

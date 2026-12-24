@@ -1,0 +1,431 @@
+.face {
+  fill: var(--on-art-white);
+}
+
+:global([data-slot="button"].bg-primary) > .mark {
+  transform: scale(1.35);
+}
+
+.frown {
+  fill: none;
+  stroke: var(--on-art-white);
+  stroke-width: 4.2;
+  stroke-linecap: round;
+}
+
+.leg,
+.frown {
+  transform: scale(0.01);
+}
+
+.mark[data-state="dots"] .bar,
+.mark[data-state="seed"] .bar {
+  transform: scale(1.2);
+}
+
+.mark[data-state="dots"] .bar .top,
+.mark[data-state="seed"] .bar .top {
+  transform: translateY(5.5px);
+}
+
+.mark[data-state="dots"] .bar .foot,
+.mark[data-state="seed"] .bar .foot {
+  transform: translateY(-5.5px);
+}
+
+.mark[data-state="dots"] .bar .stem,
+.mark[data-state="seed"] .bar .stem {
+  transform: scaleY(0.01);
+}
+
+.mark[data-state="seed"] .left {
+  transform: translateX(8px);
+}
+
+.mark[data-state="seed"] .right {
+  transform: translateX(-8px);
+}
+
+.mark[data-state="done"] .bar {
+  transform: translateX(1.6px) rotate(42deg) scale(0.9);
+}
+
+.mark[data-state="done"] .leg {
+  transform: translate(-3.3px, 2.09px) rotate(-45deg) scale(0.9);
+}
+
+.mark[data-state="done"] .leg .top {
+  transform: translateY(3px);
+}
+
+.mark[data-state="done"] .leg .foot {
+  transform: translateY(-3px);
+}
+
+.mark[data-state="done"] .leg .stem {
+  transform: scaleY(0.4546);
+}
+
+.mark[data-state="done"] .left {
+  transform: translate(6px, 6px) scale(0.01);
+}
+
+.mark[data-state="done"] .right {
+  transform: translate(-11px, 6px) scale(0.01);
+}
+
+.mark[data-state="flat"] .bar,
+.mark[data-state="flat"] .leg {
+  transform: rotate(90deg);
+}
+
+.mark[data-state="even"] .bar {
+  transform: translateY(-4.1px) rotate(90deg);
+}
+
+.mark[data-state="even"] .leg {
+  transform: translateY(4.1px) rotate(90deg);
+}
+
+.mark[data-state="flat"] .left,
+.mark[data-state="even"] .left {
+  transform: translateX(8px) scale(0.01);
+}
+
+.mark[data-state="flat"] .right,
+.mark[data-state="even"] .right {
+  transform: translateX(-8px) scale(0.01);
+}
+
+.mark[data-state="tilted"] .bar {
+  transform: rotate(-10deg);
+}
+
+.mark[data-state="fallen"] .bar {
+  transform: translateY(7.5px) rotate(90deg) scale(0.8, 0.86);
+}
+
+.mark[data-state="fallen"] .frown {
+  transform: translateY(7.5px) scale(0.75, 0.25);
+}
+
+.mark[data-state="offline"] .bar {
+  transform: translateY(7.5px) rotate(90deg) scale(0.01);
+}
+
+.mark[data-state="offline"] .frown {
+  transform: translateY(7.5px);
+}
+
+.mark[data-state="fallen"] .left,
+.mark[data-state="fallen"] .right,
+.mark[data-state="offline"] .left,
+.mark[data-state="offline"] .right {
+  transform: translateY(-1px);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .mark[data-state="working"] .face {
+    animation: working-turn 2.8s 0.4s infinite;
+  }
+
+  .mark[data-state="working"] .left {
+    animation: working-left 2.8s 0.4s infinite;
+  }
+
+  .mark[data-state="working"] .right {
+    animation: working-right 2.8s 0.4s infinite;
+  }
+
+  .mark[data-state="working"] .bar {
+    animation: working-bar 2.8s 0.4s infinite;
+  }
+
+  .mark[data-state="working"] .bar .top {
+    animation: working-top 2.8s 0.4s infinite;
+  }
+
+  .mark[data-state="working"] .bar .stem {
+    animation: working-stem 2.8s 0.4s infinite;
+  }
+
+  .mark[data-state="working"] .bar .foot {
+    animation: working-foot 2.8s 0.4s infinite;
+  }
+
+  .mark[data-state="dots"] .left {
+    animation: hop 1.3s 0.4s infinite;
+  }
+
+  .mark[data-state="dots"] .bar {
+    animation: hop-middle 1.3s 0.53s infinite;
+  }
+
+  .mark[data-state="dots"] .right {
+    animation: hop 1.3s 0.66s infinite;
+  }
+
+  .mark[data-state="looking"] .left,
+  .mark[data-state="looking"] .right {
+    animation: look 3s 0.4s infinite cubic-bezier(0.3, 0, 0.2, 1);
+  }
+
+  .mark[data-state="looking"] .bar {
+    animation: follow 3s 0.4s infinite cubic-bezier(0.3, 0, 0.2, 1);
+  }
+
+  .mark[data-state="offline"] .left,
+  .mark[data-state="offline"] .right {
+    animation: search 3.2s 0.9s infinite cubic-bezier(0.3, 0, 0.2, 1);
+  }
+}
+
+@keyframes working-turn {
+  0%,
+  62% {
+    transform: none;
+    animation-timing-function: cubic-bezier(0.5, -0.1, 0.2, 1.2);
+  }
+
+  74%,
+  82% {
+    transform: rotate(90deg);
+    animation-timing-function: cubic-bezier(0.5, -0.1, 0.2, 1.2);
+  }
+
+  94%,
+  100% {
+    transform: rotate(180deg);
+  }
+}
+
+@keyframes working-left {
+  0%,
+  17% {
+    transform: none;
+    animation-timing-function: ease-out;
+  }
+
+  23% {
+    transform: translateY(-4px);
+    animation-timing-function: ease-in;
+  }
+
+  29%,
+  100% {
+    transform: none;
+  }
+}
+
+@keyframes working-right {
+  0%,
+  29% {
+    transform: none;
+    animation-timing-function: ease-out;
+  }
+
+  35% {
+    transform: translateY(-4px);
+    animation-timing-function: ease-in;
+  }
+
+  41%,
+  100% {
+    transform: none;
+  }
+}
+
+@keyframes working-bar {
+  0%,
+  3% {
+    transform: none;
+  }
+
+  14%,
+  23% {
+    transform: scale(1.2);
+    animation-timing-function: ease-out;
+  }
+
+  29% {
+    transform: translateY(-4px) scale(1.2);
+    animation-timing-function: ease-in;
+  }
+
+  35%,
+  44% {
+    transform: scale(1.2);
+    animation-timing-function: cubic-bezier(0.3, 1.4, 0.5, 1);
+  }
+
+  58%,
+  100% {
+    transform: none;
+  }
+}
+
+@keyframes working-top {
+  0%,
+  3% {
+    transform: none;
+  }
+
+  14%,
+  44% {
+    transform: translateY(5.5px);
+    animation-timing-function: cubic-bezier(0.3, 1.4, 0.5, 1);
+  }
+
+  58%,
+  100% {
+    transform: none;
+  }
+}
+
+@keyframes working-foot {
+  0%,
+  3% {
+    transform: none;
+  }
+
+  14%,
+  44% {
+    transform: translateY(-5.5px);
+    animation-timing-function: cubic-bezier(0.3, 1.4, 0.5, 1);
+  }
+
+  58%,
+  100% {
+    transform: none;
+  }
+}
+
+@keyframes working-stem {
+  0%,
+  3% {
+    transform: none;
+  }
+
+  14%,
+  44% {
+    transform: scaleY(0.01);
+    animation-timing-function: cubic-bezier(0.3, 1.4, 0.5, 1);
+  }
+
+  58%,
+  100% {
+    transform: none;
+  }
+}
+
+@keyframes hop {
+  0% {
+    transform: none;
+    animation-timing-function: ease-out;
+  }
+
+  18% {
+    transform: translateY(-4px);
+    animation-timing-function: ease-in;
+  }
+
+  36%,
+  100% {
+    transform: none;
+  }
+}
+
+@keyframes hop-middle {
+  0% {
+    transform: scale(1.2);
+    animation-timing-function: ease-out;
+  }
+
+  18% {
+    transform: translateY(-4px) scale(1.2);
+    animation-timing-function: ease-in;
+  }
+
+  36%,
+  100% {
+    transform: scale(1.2);
+  }
+}
+
+@keyframes look {
+  0%,
+  6% {
+    transform: none;
+  }
+
+  14%,
+  34% {
+    transform: translateX(-1.6px);
+  }
+
+  42%,
+  62% {
+    transform: translateX(1.6px);
+  }
+
+  70%,
+  78% {
+    transform: none;
+  }
+
+  82% {
+    transform: scaleY(0.18);
+  }
+
+  87%,
+  100% {
+    transform: none;
+  }
+}
+
+@keyframes follow {
+  0%,
+  6% {
+    transform: none;
+  }
+
+  14%,
+  34% {
+    transform: translateX(-0.5px);
+  }
+
+  42%,
+  62% {
+    transform: translateX(0.5px);
+  }
+
+  70%,
+  100% {
+    transform: none;
+  }
+}
+
+@keyframes search {
+  0%,
+  30% {
+    transform: translateY(-1px);
+  }
+
+  36% {
+    transform: translateY(-1px) scaleY(0.18);
+  }
+
+  42%,
+  72% {
+    transform: translateY(-1px);
+  }
+
+  80%,
+  92% {
+    transform: translateY(-2.6px);
+  }
+
+  100% {
+    transform: translateY(-1px);
+  }
+}

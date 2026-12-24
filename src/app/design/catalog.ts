@@ -1,0 +1,138 @@
+import type { Example, ExampleSet } from "@/shared/ui/example";
+import { buttonExamples } from "@/shared/ui/button.examples";
+import { chipExamples } from "@/shared/ui/chip.examples";
+import { choiceChipExamples } from "@/shared/ui/choice-chip.examples";
+import { confirmationDialogExamples } from "@/shared/ui/confirmation-dialog.examples";
+import { currencyInputExamples } from "@/shared/ui/currency-input.examples";
+import { dateFieldExamples } from "@/shared/ui/date-field.examples";
+import { dialogExamples } from "@/shared/ui/dialog.examples";
+import { iconButtonExamples } from "@/shared/ui/icon-button.examples";
+import { inputExamples } from "@/shared/ui/input.examples";
+import { labelExamples } from "@/shared/ui/label.examples";
+import { listRowExamples } from "@/shared/ui/list-row.examples";
+import { pillButtonExamples } from "@/shared/ui/pill-button.examples";
+import { optionGroupExamples } from "@/shared/ui/option-group.examples";
+import { popoverExamples } from "@/shared/ui/popover.examples";
+import { sectionCardExamples } from "@/shared/ui/section-card.examples";
+import { segmentedControlExamples } from "@/shared/ui/segmented-control.examples";
+import { selectFieldExamples } from "@/shared/ui/select-field.examples";
+import { selectionMarkExamples } from "@/shared/ui/selection-mark.examples";
+import { separatorExamples } from "@/shared/ui/separator.examples";
+import { switchExamples } from "@/shared/ui/switch.examples";
+import { amountChoiceExamples } from "@/shared/ui/amount-choice.examples";
+import { amountHeroCardExamples } from "@/shared/ui/amount-hero-card.examples";
+import { amountRulerExamples } from "@/shared/ui/amount-ruler.examples";
+import { animatedCheckmarkExamples } from "@/shared/ui/animated-checkmark.examples";
+import { archivedGroupBannerExamples } from "@/groups/ui/archived-group-banner.examples";
+import { avatarStackExamples } from "@/people/ui/avatar-stack.examples";
+import { celebrationExamples } from "@/shared/ui/celebration.examples";
+import { dateTileExamples } from "@/shared/ui/date-tile.examples";
+import { emptyStateExamples } from "@/shared/ui/empty-state.examples";
+import { groupAvatarExamples } from "@/groups/ui/profile/group-avatar.examples";
+import { guestAvatarExamples } from "@/people/ui/guest-avatar.examples";
+import { heroChromeButtonExamples } from "@/shared/ui/hero-chrome-button.examples";
+import { identityWatermarkExamples } from "@/shared/ui/identity-watermark.examples";
+import { itemIconExamples } from "@/expenses/ui/item-icon.examples";
+import { logoExamples } from "@/shared/ui/logo.examples";
+import { miniatureExamples } from "@/shared/ui/miniature.examples";
+import { moneyExamples } from "@/shared/ui/money.examples";
+import { myPartExamples } from "@/shared/ui/my-part.examples";
+import { computedAmountExamples } from "@/expenses/ui/division/computed-amount.examples";
+import { splitModeTagExamples } from "@/expenses/ui/split-mode-tag.examples";
+import { moneyReadStateExamples } from "@/groups/ui/money-read-state.examples";
+import { nativeUpdateScreenExamples } from "@/shell/ui/frame/native-update-screen.examples";
+import { nudgeRowExamples } from "@/shell/ui/home/nudge-row.examples";
+import { openAppSettingsButtonExamples } from "@/shared/ui/open-app-settings-button.examples";
+import { personLabelExamples } from "@/people/ui/person-label.examples";
+import { pullToRefreshIndicatorExamples } from "@/shared/ui/pull-to-refresh-indicator.examples";
+import { qrCardExamples } from "@/settlements/ui/pay/qr-card.examples";
+import { refreshButtonExamples } from "@/shared/ui/refresh-button.examples";
+import { screenHeaderExamples } from "@/shared/ui/screen-header.examples";
+import { scrollHintExamples } from "@/shared/ui/scroll-hint.examples";
+import { sectionHeadingExamples } from "@/shared/ui/section-heading.examples";
+import { skeletonExamples } from "@/shared/ui/skeleton.examples";
+import { swipeableArchiveRowExamples } from "@/shared/ui/swipeable-archive-row.examples";
+import { syncErrorStateExamples } from "@/shared/ui/sync-error-state.examples";
+import { unreadBadgeExamples } from "@/shared/ui/unread-badge.examples";
+import { userAvatarExamples } from "@/people/ui/user-avatar.examples";
+import { viewLayerExamples } from "@/shared/ui/view-layer.examples";
+import { brandMarkExamples } from "@/shared/ui/brand-mark.examples";
+import { qrCodeExamples } from "@/shared/ui/qr-code.examples";
+import { screenHeaderSkeletonExamples } from "@/shared/ui/screen-header-skeleton.examples";
+
+export const CATALOG: readonly ExampleSet[] = [
+  buttonExamples,
+  chipExamples,
+  choiceChipExamples,
+  confirmationDialogExamples,
+  currencyInputExamples,
+  dateFieldExamples,
+  dialogExamples,
+  iconButtonExamples,
+  inputExamples,
+  labelExamples,
+  listRowExamples,
+  optionGroupExamples,
+  pillButtonExamples,
+  popoverExamples,
+  sectionCardExamples,
+  segmentedControlExamples,
+  selectFieldExamples,
+  selectionMarkExamples,
+  separatorExamples,
+  switchExamples,
+  amountChoiceExamples,
+  amountHeroCardExamples,
+  amountRulerExamples,
+  animatedCheckmarkExamples,
+  archivedGroupBannerExamples,
+  avatarStackExamples,
+  brandMarkExamples,
+  celebrationExamples,
+  computedAmountExamples,
+  dateTileExamples,
+  emptyStateExamples,
+  groupAvatarExamples,
+  guestAvatarExamples,
+  heroChromeButtonExamples,
+  identityWatermarkExamples,
+  itemIconExamples,
+  logoExamples,
+  miniatureExamples,
+  moneyExamples,
+  moneyReadStateExamples,
+  myPartExamples,
+  nativeUpdateScreenExamples,
+  nudgeRowExamples,
+  openAppSettingsButtonExamples,
+  personLabelExamples,
+  pullToRefreshIndicatorExamples,
+  qrCardExamples,
+  qrCodeExamples,
+  refreshButtonExamples,
+  screenHeaderExamples,
+  screenHeaderSkeletonExamples,
+  scrollHintExamples,
+  sectionHeadingExamples,
+  skeletonExamples,
+  splitModeTagExamples,
+  swipeableArchiveRowExamples,
+  syncErrorStateExamples,
+  unreadBadgeExamples,
+  userAvatarExamples,
+  viewLayerExamples,
+];
+
+export interface FoundExample {
+  set: ExampleSet;
+  example: Example;
+}
+
+export function findExample(ref: string): FoundExample | null {
+  for (const set of CATALOG) {
+    for (const example of set.examples) {
+      if (`${set.slug}/${example.id}` === ref) return { set, example };
+    }
+  }
+  return null;
+}
