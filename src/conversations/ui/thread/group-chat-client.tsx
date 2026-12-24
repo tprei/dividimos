@@ -31,7 +31,6 @@ import { RequestError, requestErrorMessage, type RequestErrorCode } from "@/shar
 import { SyncErrorState } from "@/shared/ui/sync-error-state";
 import { useAppStore } from "@/store/app-store";
 import { useKeyStore } from "@/keys/application/keys-store";
-import { departedCounterpartyLabel } from "@/groups/domain/debts";
 import { isGroupArchived } from "@/groups/domain/group-policy";
 import { memberOf } from "@/groups/domain/membership";
 import { groupSizeLabel } from "@/groups/domain/event-names";
@@ -146,7 +145,7 @@ export function GroupChatClient({ groupId }: GroupChatClientProps) {
           netCents={netCents}
           owedLabel="A receber"
           action={<DebtPayButton meId={me.id} debts={debtRows} />}
-          departedLabel={departedCounterpartyLabel(debtRows)}
+          debts={debtRows}
         />
       )}
       <ChatHistoryError history={history} />

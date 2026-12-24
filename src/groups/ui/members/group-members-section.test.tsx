@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { GroupMembersSection } from "./group-members-section";
 import { InviteByHandlePanel } from "@/groups/ui/invite/group-invite-panel";
@@ -428,6 +428,7 @@ describe("GroupMembersSection", () => {
       linkKey: "K".repeat(43),
       expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
       sealedAt: { groupId, epoch: 1 },
+      versionNo: 1,
     });
 
     render(
@@ -476,6 +477,7 @@ describe("GroupMembersSection", () => {
         linkKey: "K".repeat(43),
         expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
         sealedAt: { groupId, epoch: 1 },
+        versionNo: 1,
       })
       .mockReturnValueOnce(new Promise<never>(() => {}));
 
@@ -489,9 +491,32 @@ describe("GroupMembersSection", () => {
 
     await userEvent.click(screen.getByRole("button", { name: /Compartilhar convite/i }));
     await userEvent.click(await screen.findByRole("button", { name: "Novo link" }));
+    await userEvent.click(screen.getByRole("button", { name: "Trocar link" }));
 
     expect(await screen.findByRole("button", { name: "Gerando…" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Copiar link" })).toBeDisabled();
+  });
+
+  it("shows only the guest asked for last when two invites are on their way", async () => {
+    useKeyStore.setState({ groupEpochs: { [groupId]: 1 } });
+    const ana = Promise.withResolvers<IssuedGuestClaim>();
+    const bruno = Promise.withResolvers<IssuedGuestClaim>();
+    vi.mocked(createGuestClaimToken).mockReturnValueOnce(ana.promise).mockReturnValueOnce(bruno.promise);
+    const guests = [{ id: "guest-ana", displayName: "Ana", expenseId: "e1" }, { id: "guest-1", displayName: "Bruno", expenseId: "e1" }];
+    render(<GroupMembersSection snapshot={snapshot({ guests })} meId={meId} onDepart={vi.fn()} />);
+
+    const [shareAna, shareBruno] = screen.getAllByRole("button", { name: /Compartilhar convite/i });
+    await userEvent.click(shareAna);
+    await userEvent.click(shareBruno);
+    const issued = {
+      token: "gst1_claimtokenxyz", linkKey: "K".repeat(43), versionNo: 1,
+      expiresAt: new Date(Date.now() + 86_400_000).toISOString(), sealedAt: { groupId, epoch: 1 },
+    };
+    await act(async () => ana.resolve(issued));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    await act(async () => bruno.resolve(issued));
+
+    expect(screen.getByRole("dialog", { name: "Convidar Bruno" })).toBeInTheDocument();
   });
 
   it("does not open the guest share for a late result after the account switches", async () => {
@@ -507,7 +532,7 @@ describe("GroupMembersSection", () => {
 
     await userEvent.click(screen.getByRole("button", { name: /Compartilhar convite/i }));
     useAppStore.setState({ me: { ...ME, id: "user-b" } });
-    pending.resolve({ token: "gst1_late", linkKey: "K".repeat(43), expiresAt: new Date().toISOString(), sealedAt: { groupId, epoch: 1 } });
+    pending.resolve({ token: "gst1_late", linkKey: "K".repeat(43), expiresAt: new Date().toISOString(), sealedAt: { groupId, epoch: 1 }, versionNo: 1 });
 
     await waitFor(() => {
       expect(createGuestClaimToken).toHaveBeenCalledTimes(1);

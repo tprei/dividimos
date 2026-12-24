@@ -71,6 +71,9 @@ describe("RoomShare", () => {
     const dialog = screen.getByRole("dialog", { name: "Chamar pra sala" });
     expect(within(dialog).getByRole("alert")).toHaveTextContent("Não foi possível gerar o convite");
     await user.click(within(dialog).getByRole("button", { name: "Novo link" }));
+    expect(within(dialog).getByText("O link atual para de funcionar.")).toBeInTheDocument();
+    expect(onRotate).not.toHaveBeenCalled();
+    await user.click(within(dialog).getByRole("button", { name: "Trocar link" }));
     expect(onRotate).toHaveBeenCalledOnce();
 
     rerender(

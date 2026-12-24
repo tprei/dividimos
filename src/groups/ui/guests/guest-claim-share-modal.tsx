@@ -43,7 +43,7 @@ export function GuestClaimShareModal({
           face={<GuestAvatar id={guestId} name={guestName} size="sm" />}
           name={guestName}
           detail={expenseTitle}
-          message={`Participe da conta "${expenseTitle}" no Dividimos!`}
+          message={`${guestName}, participe da conta "${expenseTitle}" no Dividimos!`}
           onWhatsApp={(share) => void shareKeyed(share)}
           footer={<ShareLinkControls onReplace={onReplace} replacing={replacing} />}
         />

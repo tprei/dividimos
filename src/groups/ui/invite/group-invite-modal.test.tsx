@@ -222,6 +222,9 @@ describe("GroupInviteModal", () => {
     const pending = Promise.withResolvers<CreatedInviteLink>();
     vi.mocked(createInviteLink).mockReturnValueOnce(pending.promise);
     await userEvent.click(screen.getByRole("button", { name: "Novo link" }));
+    expect(screen.getByText("O link atual para de funcionar.")).toBeInTheDocument();
+    expect(createInviteLink).toHaveBeenCalledTimes(1);
+    await userEvent.click(screen.getByRole("button", { name: "Trocar link" }));
 
     expect(screen.getByRole("button", { name: "Gerando…" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Copiar link" })).toBeDisabled();
@@ -230,6 +233,48 @@ describe("GroupInviteModal", () => {
     pending.resolve({ ...keyedLink, token: "tok456" });
     await waitFor(() => expect(qrShape).toHaveBeenLastCalledWith(`http://localhost:3000/join/tok456#${LINK_KEY}`));
     expect(screen.getByRole("button", { name: "Copiar link" })).toBeEnabled();
+  });
+
+  it("keeps the old link and its disable action when a replacement fails", async () => {
+    vi.mocked(createInviteLink).mockResolvedValueOnce(keyedLink);
+    render(<GroupInviteModal open={true} onClose={vi.fn()} groupId={groupId} groupName={groupName} groupSize="5 pessoas" />);
+    await linkReady();
+    vi.mocked(createInviteLink).mockRejectedValueOnce(new Error("offline"));
+
+    await userEvent.click(screen.getByRole("button", { name: "Novo link" }));
+    await userEvent.click(screen.getByRole("button", { name: "Trocar link" }));
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    expect(screen.getByRole("button", { name: "Copiar link" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Desativar link" })).toBeEnabled();
+  });
+
+  it("turns the link off on screen while it is being disabled", async () => {
+    vi.mocked(createInviteLink).mockResolvedValue(keyedLink);
+    vi.mocked(deactivateInviteLink).mockReturnValue(new Promise(() => undefined));
+    render(<GroupInviteModal open={true} onClose={vi.fn()} groupId={groupId} groupName={groupName} groupSize="5 pessoas" />);
+    await linkReady();
+
+    await userEvent.click(screen.getByRole("button", { name: "Desativar link" }));
+
+    expect(screen.getByRole("button", { name: "Copiar link" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Mandar no WhatsApp" })).toBeDisabled();
+    expect(screen.getByText("Desativando o link…")).toBeInTheDocument();
+    expect(screen.queryByRole("img", { name: "QR code do convite" })).not.toBeInTheDocument();
+  });
+
+  it("offers a contact the replacement link even after sending the old one", async () => {
+    vi.mocked(shareKeyedLinkToWhatsApp).mockResolvedValue("copied");
+    await renderWithContacts([{ name: "Bia", phone: "+5511999999999" }]);
+    await userEvent.click(screen.getByRole("button", { name: "Enviar" }));
+    expect(await screen.findByText("Aberto")).toBeInTheDocument();
+    vi.mocked(createInviteLink).mockResolvedValueOnce({ ...keyedLink, token: "tok456" });
+
+    await userEvent.click(screen.getByRole("button", { name: "Novo link" }));
+    await userEvent.click(screen.getByRole("button", { name: "Trocar link" }));
+
+    await waitFor(() => expect(screen.getByRole("button", { name: "Enviar" })).toBeEnabled());
+    expect(screen.queryByText("Aberto")).not.toBeInTheDocument();
   });
 
   it("hides the QR and asks for a new link once the group's key rotated past the seal", async () => {

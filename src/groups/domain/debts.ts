@@ -147,19 +147,24 @@ export function personDebtRows(
   const matched = rows.filter(
     (row) => row.counterpartyKind === "user" && row.counterpartyId === userId,
   );
-  let netCents = 0;
-  for (const row of matched) {
-    netCents += row.direction === "owed" ? row.amountCents : -row.amountCents;
-  }
-  return { netCents, rows: matched };
+  return { netCents: netDebtCents(matched), rows: matched };
 }
 
-export function departedCounterpartyLabel(rows: DebtRow[]): string | undefined {
-  const parts = rows
-    .filter((row) => row.counterpartyDeparted)
-    .map((row) => `${row.counterpartyName} saiu do grupo`);
-  if (parts.length === 0) return undefined;
-  return parts.join("; ");
+/** Positive when the viewer is owed. */
+export function netDebtCents(rows: readonly DebtRow[]): number {
+  return rows.reduce((sum, row) => sum + (row.direction === "owed" ? row.amountCents : -row.amountCents), 0);
+}
+
+/** The balances frozen with people who left, one per person and direction. */
+export function frozenDebts(rows: readonly DebtRow[]): DebtRow[] {
+  const merged = new Map<string, DebtRow>();
+  for (const row of rows) {
+    if (!row.counterpartyDeparted) continue;
+    const key = `${row.counterpartyId}:${row.direction}`;
+    const held = merged.get(key);
+    merged.set(key, held === undefined ? row : { ...held, amountCents: held.amountCents + row.amountCents });
+  }
+  return [...merged.values()];
 }
 
 /**

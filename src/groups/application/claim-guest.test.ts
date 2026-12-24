@@ -156,6 +156,7 @@ describe("issueGuestClaim", () => {
       linkKey: toBase64Url(linkKey),
       expiresAt: "2026-12-04T00:00:00.000Z",
       sealedAt: { groupId: GROUP, epoch: 2 },
+      versionNo: 3,
     });
     expect(rpcMock.mock.calls[0][0]).toBe("issue_ledger_guest_claim");
     const args = rpcMock.mock.calls[0][1] as Record<string, string | number>;
