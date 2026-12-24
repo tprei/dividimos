@@ -154,8 +154,23 @@ test.describe("Settlement Flow", () => {
     await expect(dialog).toBeHidden();
   });
 
-  test("a copied Pix waits on Início until the person says it was paid", async ({ page, context, seed, loginAs }) => {
-    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  test("a copied Pix waits on Início until the person says it was paid", async ({
+    page,
+    context,
+    seed,
+    loginAs,
+    browserName,
+  }) => {
+    if (browserName === "chromium") {
+      await context.grantPermissions(["clipboard-write"]);
+    }
+    await page.addInitScript(() => {
+      const write = navigator.clipboard.writeText.bind(navigator.clipboard);
+      navigator.clipboard.writeText = (text: string) =>
+        write(text).then(() => {
+          window.__copiedText = text;
+        });
+    });
     const alice = await seed.createUser({
       name: "Alice Pix Volta",
       pixKeyType: "email",
@@ -175,7 +190,7 @@ test.describe("Settlement Flow", () => {
     const dialog = page.getByRole("dialog", { name: "Pagar Alice Pix Volta" });
     await dialog.getByRole("button", { name: "Copiar código Pix" }).click();
     await expect(dialog.getByText("Código copiado. Pague no banco e volte aqui.")).toBeVisible();
-    expect(await page.evaluate(() => navigator.clipboard.readText())).toContain("br.gov.bcb.pix");
+    expect(await page.evaluate(() => window.__copiedText)).toContain("br.gov.bcb.pix");
 
     // The bank app pushed Dividimos out of memory, so it comes back from scratch.
     await page.goto("/app");
