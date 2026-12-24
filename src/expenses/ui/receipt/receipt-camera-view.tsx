@@ -1,12 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import { Camera, CameraOff, ImagePlus } from "lucide-react";
+import { Camera, ImagePlus } from "lucide-react";
+import { ReceiptCameraError } from "@/expenses/ui/receipt/receipt-camera-error";
 import { ReceiptCaptureArt } from "@/expenses/ui/receipt/receipt-capture-art";
-import { BrandMark } from "@/shared/ui/brand-mark";
+import { useReceiptCamera } from "@/expenses/ui/receipt/use-receipt-camera";
 import { Button } from "@/shared/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/shared/ui/dialog";
-import { haptics } from "@/shared/device/haptics";
+import { BrandMark } from "@/shared/ui/brand-mark";
 
 export interface ReceiptCameraViewProps {
   /** Called with the captured JPEG when the user taps the shutter. */
@@ -17,227 +17,27 @@ export interface ReceiptCameraViewProps {
   onClose: () => void;
 }
 
-type CameraStatus = "starting" | "ready" | "error";
+export function ReceiptCameraView({ onCapture, onGallery, onClose }: ReceiptCameraViewProps) {
+  const camera = useReceiptCamera(onCapture);
+  const { status, videoRef } = camera;
 
-/** Rear camera when available; the device falls back to whatever it offers. */
-const CAPTURE_CONSTRAINTS: MediaStreamConstraints = {
-  video: { facingMode: { ideal: "environment" } },
-  audio: false,
-};
-
-const CAPTURE_ERROR_MESSAGE = "Não foi possível capturar a foto. Tente novamente.";
-const PAUSED_ERROR_MESSAGE =
-  "A câmera foi pausada. Toque em tentar novamente para voltar.";
-
-/** Maps a getUserMedia failure to a PT-BR message with a next step. */
-function describeCameraError(cause: unknown): string {
-  const name = cause instanceof Error ? cause.name : "";
-  if (name === "NotAllowedError" || name === "SecurityError") {
-    return "Permita o acesso à câmera para tirar uma foto.";
-  }
-  if (name === "NotFoundError" || name === "OverconstrainedError") {
-    return "Nenhuma câmera foi encontrada neste aparelho.";
-  }
-  if (name === "NotReadableError") {
-    return "A câmera está em uso por outro aplicativo.";
-  }
-  if (name === "CameraUnavailableError") {
-    return "A câmera não está disponível nesta conexão. Escolha uma foto da galeria ou abra o app em https.";
-  }
-  return "Não foi possível abrir a câmera.";
-}
-
-/**
- * Live rear-camera photo capture for receipt scanning. Every exit (capture,
- * gallery, close, unmount, hidden tab, late permission grant) releases the
- * stream, and returning to the camera is always an explicit retry.
- */
-export function ReceiptCameraView({
-  onCapture,
-  onGallery,
-  onClose,
-}: ReceiptCameraViewProps) {
-  const videoRef = useRef<HTMLVideoElement>(null);
-  const streamRef = useRef<MediaStream | null>(null);
-  // Bumped on every teardown so a late-resolving getUserMedia knows its
-  // result is no longer wanted and releases the camera immediately.
-  const streamGenerationRef = useRef(0);
-  const [status, setStatus] = useState<CameraStatus>("starting");
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [attempt, setAttempt] = useState(0);
-
-  // Mirror for the visibility listener, which must not resubscribe on
-  // every status change.
-  const statusRef = useRef<CameraStatus>(status);
-  useEffect(() => {
-    statusRef.current = status;
-  }, [status]);
-
-  const stopStream = useCallback(() => {
-    streamGenerationRef.current += 1;
-    const stream = streamRef.current;
-    streamRef.current = null;
-    if (stream) {
-      for (const track of stream.getTracks()) track.stop();
-    }
-    const video = videoRef.current;
-    if (video) video.srcObject = null;
-  }, []);
-
-  const fail = useCallback(
-    (message: string) => {
-      haptics.error();
-      stopStream();
-      setStatus("error");
-      setErrorMessage(message);
-    },
-    [stopStream],
-  );
-
-  const startCamera = useCallback(() => {
-    const mediaDevices = navigator.mediaDevices;
-    const generation = streamGenerationRef.current;
-    // Every state change lives inside the promise callbacks: the effect
-    // that calls this must stay free of synchronous setState.
-    const request =
-      mediaDevices && typeof mediaDevices.getUserMedia === "function"
-        ? mediaDevices.getUserMedia(CAPTURE_CONSTRAINTS)
-        : Promise.reject(
-            Object.assign(new Error("getUserMedia indisponível"), {
-              name: "CameraUnavailableError",
-            }),
-          );
-    void request.then(
-      (stream) => {
-        if (generation !== streamGenerationRef.current) {
-          // Resolved after a stop (unmount, hidden tab, retry): release it.
-          for (const track of stream.getTracks()) track.stop();
-          return;
-        }
-        streamRef.current = stream;
-        const video = videoRef.current;
-        if (video) {
-          video.srcObject = stream;
-          try {
-            const playback = video.play();
-            if (playback) playback.catch(() => {});
-          } catch {
-            // Autoplay refusal must not break the camera preview.
-          }
-        }
-      },
-      (cause: unknown) => {
-        if (generation !== streamGenerationRef.current) return;
-        haptics.error();
-        setStatus("error");
-        setErrorMessage(describeCameraError(cause));
-      },
-    );
-  }, []);
-
-  useEffect(() => {
-    startCamera();
-    return stopStream;
-  }, [attempt, startCamera, stopStream]);
-
-  // Releasing the camera when the tab or app goes to the background keeps no
-  // stream alive unnoticed; coming back is an explicit retry.
-  useEffect(() => {
-    const handleVisibilityChange = () => {
-      if (document.visibilityState !== "hidden") return;
-      if (streamRef.current === null && statusRef.current !== "starting") return;
-      fail(PAUSED_ERROR_MESSAGE);
-    };
-    document.addEventListener("visibilitychange", handleVisibilityChange);
-    return () =>
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
-  }, [fail]);
-
-  const handleVideoReady = useCallback(() => {
-    const video = videoRef.current;
-    // Capture stays disabled until the stream delivers real dimensions.
-    if (video && video.videoWidth > 0 && streamRef.current !== null) {
-      setStatus("ready");
-    }
-  }, []);
-  const handleGallery = useCallback(() => {
-    stopStream();
+  const handleGallery = () => {
+    camera.stop();
     onGallery();
-  }, [onGallery, stopStream]);
-
-  const handleClose = useCallback(() => {
-    stopStream();
+  };
+  const handleClose = () => {
+    camera.stop();
     onClose();
-  }, [onClose, stopStream]);
-
-
-  const handleRetry = useCallback(() => {
-    setStatus("starting");
-    setErrorMessage(null);
-    setAttempt((current) => current + 1);
-  }, []);
-
-  const handleCapture = useCallback(() => {
-    const video = videoRef.current;
-    if (!video || video.videoWidth === 0 || video.videoHeight === 0) return;
-
-    const canvas = document.createElement("canvas");
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
-    const context = canvas.getContext("2d");
-    if (!context) {
-      fail(CAPTURE_ERROR_MESSAGE);
-      return;
-    }
-    context.drawImage(video, 0, 0, canvas.width, canvas.height);
-    canvas.toBlob(
-      (blob) => {
-        // The camera's job is done either way: release it before reporting.
-        stopStream();
-        if (!blob) {
-          setStatus("error");
-          setErrorMessage(CAPTURE_ERROR_MESSAGE);
-          return;
-        }
-        onCapture(new File([blob], "nota-fiscal.jpg", { type: "image/jpeg" }));
-      },
-      "image/jpeg",
-      0.92,
-    );
-  }, [fail, onCapture, stopStream]);
+  };
 
   if (status === "error") {
     return (
-      <div className="mx-auto flex min-h-[calc(var(--app-viewport-height)-8rem)] w-full max-w-sm flex-col justify-center gap-6 pb-[max(1rem,env(safe-area-inset-bottom))]">
-        <div className="text-center">
-          <ReceiptCaptureArt />
-          <h2 className="mt-4 flex items-center justify-center gap-2 text-xl font-bold tracking-tight">
-            <CameraOff className="size-5 text-muted-foreground" />
-            Não deu pra usar a câmera
-          </h2>
-          <p role="alert" className="mx-auto mt-2 max-w-xs text-sm text-muted-foreground">
-            {errorMessage}
-          </p>
-        </div>
-        <div className="grid w-full gap-3">
-          <Button type="button" className="min-h-14 gap-2 text-base" onClick={handleRetry}>
-            <Camera className="size-5" />
-            Tentar novamente
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            className="min-h-12 gap-2"
-            onClick={handleGallery}
-          >
-            <ImagePlus className="h-4 w-4" />
-            Galeria
-          </Button>
-          <Button type="button" variant="ghost" onClick={handleClose}>
-            Voltar
-          </Button>
-        </div>
-      </div>
+      <ReceiptCameraError
+        message={camera.errorMessage}
+        onRetry={camera.retry}
+        onGallery={handleGallery}
+        onClose={handleClose}
+      />
     );
   }
 
@@ -250,7 +50,7 @@ export function ReceiptCameraView({
           <Button variant="ghost" onClick={handleClose}>Fechar</Button>
         </div>
         <div className="relative min-h-0 flex-1 overflow-hidden bg-muted">
-          <video ref={videoRef} className="absolute inset-0 h-full w-full object-cover" autoPlay playsInline muted onLoadedMetadata={handleVideoReady} data-testid="receipt-camera-video" />
+          <video ref={videoRef} className="absolute inset-0 h-full w-full object-cover" autoPlay playsInline muted onLoadedMetadata={camera.markReady} data-testid="receipt-camera-video" />
           <div aria-hidden="true" className="pointer-events-none absolute inset-x-[12%] inset-y-[8%] rounded-2xl border-2 border-primary">
             <span className="absolute -left-0.5 -top-0.5 size-10 rounded-tl-2xl border-l-4 border-t-4 border-primary" />
             <span className="absolute -right-0.5 -top-0.5 size-10 rounded-tr-2xl border-r-4 border-t-4 border-primary" />
@@ -270,7 +70,7 @@ export function ReceiptCameraView({
           <Button variant="ghost" className="min-h-14 flex-col gap-1 py-2" onClick={handleGallery}>
             <ImagePlus className="size-5" />Galeria
           </Button>
-          <Button onClick={handleCapture} disabled={status !== "ready"} aria-label="Capturar foto" className="mx-auto size-16 rounded-full ring-2 ring-primary ring-offset-4 ring-offset-background">
+          <Button onClick={() => void camera.capture()} disabled={status !== "ready"} aria-label="Capturar foto" className="mx-auto size-16 rounded-full ring-2 ring-primary ring-offset-4 ring-offset-background">
             <Camera className="size-7" />
           </Button>
           <div aria-hidden="true" />

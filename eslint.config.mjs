@@ -96,7 +96,7 @@ const eslintConfig = defineConfig([
   // cannot size it to its natural aspect ratio without measuring, and a local
   // blob cannot be optimized, so a plain <img> is correct here.
   {
-    files: ["src/expenses/ui/receipt/receipt-scanner.tsx"],
+    files: ["src/expenses/ui/receipt/receipt-photo-preview.tsx"],
     rules: {
       "@next/next/no-img-element": "off",
     },
