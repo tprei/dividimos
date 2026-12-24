@@ -28,6 +28,8 @@ export function eventRows(events: readonly GroupEvent[]): EventRow[] {
   const rows: EventRow[] = [];
   const open = new Map<string, EventRow>();
   for (const event of events) {
+    if (event.kind === "member_joined") open.delete("member_left");
+    if (event.kind === "member_left") open.delete("member_joined");
     const key = rowKeyOf(event);
     const row = key === null ? undefined : open.get(key);
     if (row) {

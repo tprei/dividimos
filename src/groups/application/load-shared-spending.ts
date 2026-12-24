@@ -9,7 +9,13 @@ import { completeLedger, contentsFor, currentViewerId } from "@/ledger/applicati
 import { acceptedGroupIds } from "@/groups/application/accepted-groups";
 import { beginRead, coalescedRead, trackedRead } from "@/store/read-status";
 
-async function readSharedSpending(userId: string): Promise<{ spending: SharedSpending; bills: ExpenseSummary[] }> {
+interface GroupBills {
+  groupId: string;
+  lastSeq: number;
+  summaries: ExpenseSummary[];
+}
+
+async function readSharedSpending(userId: string): Promise<{ spending: SharedSpending; bills: GroupBills[] }> {
   const viewerId = await currentViewerId();
   if (userId === viewerId) throw new RequestError("invalid_argument");
   const states = await Promise.all(acceptedGroupIds(viewerId).map(completeLedger));
@@ -20,11 +26,21 @@ async function readSharedSpending(userId: string): Promise<{ spending: SharedSpe
       const current = state.expenses.get(expenseId)?.current;
       return current ? [{ expenseId, versionNo: current.versionNo }] : [];
     });
-    if (refs.length === 0) return [];
-    const contents = await contentsFor(state.groupId, refs);
-    return expenseSummariesOf({ state, contents, viewerId }).filter(({ id }) => named.has(id));
+    const { groupId, lastSeq } = state;
+    if (refs.length === 0) return { groupId, lastSeq, summaries: [] };
+    const contents = await contentsFor(groupId, refs);
+    return { groupId, lastSeq, summaries: expenseSummariesOf({ state, contents, viewerId }).filter(({ id }) => named.has(id)) };
   }));
-  return { spending, bills: bills.flat() };
+  return { spending, bills };
+}
+
+/** Drops the bills of a group whose ledger moved on while they were being read. */
+function stillCurrent(bills: readonly GroupBills[]): ExpenseSummary[] {
+  const { ledgerRead } = useAppStore.getState();
+  return bills.flatMap(({ groupId, lastSeq, summaries }) => {
+    const held = ledgerRead[groupId];
+    return held?.kind === "ready" && held.lastSeq > lastSeq ? [] : summaries;
+  });
 }
 
 /** Sums every accepted group's fold, so no total is published while any of them is unreadable. */
@@ -36,7 +52,7 @@ export function loadSharedSpending(userId: string): Promise<void> {
       key,
       attempt,
       () => readSharedSpending(userId),
-      ({ spending, bills }) => useAppStore.getState().applySharedSpending(userId, spending, bills),
+      ({ spending, bills }) => useAppStore.getState().applySharedSpending(userId, spending, stillCurrent(bills)),
     );
   });
 }

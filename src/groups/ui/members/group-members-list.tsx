@@ -14,7 +14,7 @@ import { canRemoveMember } from "@/groups/domain/group-policy";
 import type { MemberRemovalDraft } from "@/groups/ui/members/use-group-member-actions";
 import type { GroupSnapshot } from "@/groups/domain/group";
 
-interface GroupMembersListProps {
+export interface GroupMembersListProps {
   snapshot: GroupSnapshot;
   meId: string;
   issuingGuestId: string | null;

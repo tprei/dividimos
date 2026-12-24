@@ -104,8 +104,9 @@ export function paymentOutcomesOf(state: GroupLedgerState): Map<string, PaymentO
   const nets = new Map<string, number>();
   const outcomes = new Map<string, PaymentOutcome>();
   for (const { before, after, paymentId } of ledgerSteps(state)) {
-    replaceContribution(nets, before, after);
     const payment = paymentId === undefined ? undefined : state.settlements.get(paymentId);
+    const owed = payment === undefined ? [] : balancesOf({ ...state, rawNets: nets });
+    replaceContribution(nets, before, after);
     if (payment === undefined) continue;
     const balances = balancesOf({ ...state, rawNets: nets });
     if (balances.length === 0) {
@@ -113,9 +114,14 @@ export function paymentOutcomesOf(state: GroupLedgerState): Map<string, PaymentO
       continue;
     }
     const claimerId = payment.fromKind === "guest" ? state.guestClaims.get(payment.fromId) : undefined;
-    const pair = [claimerId ?? payment.fromId, payment.toUserId];
+    const payerId = claimerId ?? payment.fromId;
+    const pair = [payerId, payment.toUserId];
     const owes = transfersFromBalances(balances).some(({ fromId, toId }) => pair.includes(fromId) && pair.includes(toId));
-    if (!owes) outcomes.set(payment.settlementId, "pair");
+    if (owes) continue;
+    const covered = transfersFromBalances(owed).some(({ fromId, toId, amountCents }) =>
+      fromId === payerId && toId === payment.toUserId && payment.amountCents >= amountCents);
+    const settled = pair.some((id) => balances.every(({ participantId }) => participantId !== id));
+    if (covered || settled) outcomes.set(payment.settlementId, "pair");
   }
   return outcomes;
 }

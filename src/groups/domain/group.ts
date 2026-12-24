@@ -47,6 +47,7 @@ export interface GroupSnapshot {
   balances: BalanceRow[];
   guests: GroupGuest[];
   settlements: Settlement[];
+  voidedSettlementIds?: string[];
   recentExpenses: ExpenseSummary[];
   lastEventId: number;
   unreadCount: number;

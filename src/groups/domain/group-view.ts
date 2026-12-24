@@ -54,11 +54,13 @@ export function projectGroup(input: {
   for (const entry of state.expenses.values()) {
     if (entry.current?.lifecycle === "active" && !entry.unsupported) expenseCount += 1;
   }
+  const settlements = settlementsOf(state);
   const money = {
     balances: balancesOf(state),
     guests: guestsOf(state),
     formerGuests: formerGuestsOf(state),
-    settlements: settlementsOf(state).filter(({ status }) => status === "confirmed").slice(0, RECENT_SETTLEMENTS),
+    settlements: settlements.filter(({ status }) => status === "confirmed").slice(0, RECENT_SETTLEMENTS),
+    voidedSettlementIds: settlements.flatMap(({ id, status }) => (status === "voided" ? [id] : [])),
     recentExpenses,
     expenseCount,
     pairwiseEdges: pairwiseEdgesOf(state),

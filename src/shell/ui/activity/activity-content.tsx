@@ -31,9 +31,13 @@ export function ActivityContent() {
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const reducedMotion = useReducedMotion();
   const days = useMemo(() => activityDays(items, new Date()), [items]);
+  const ledgerVoidedIds = useMemo(() => Object.values(groups).flatMap((group) => group.voidedSettlementIds ?? []), [groups]);
   const voidedIds = useMemo(
-    () => new Set(items.flatMap(({ kind, settlementId }) => (kind === "settlement_voided" && settlementId !== null ? [settlementId] : []))),
-    [items],
+    () => new Set([
+      ...ledgerVoidedIds,
+      ...items.flatMap(({ kind, settlementId }) => (kind === "settlement_voided" && settlementId !== null ? [settlementId] : [])),
+    ]),
+    [items, ledgerVoidedIds],
   );
 
   const load = useCallback(() => {
@@ -44,7 +48,7 @@ export function ActivityContent() {
 
   useEffect(() => {
     load();
-  }, [load]);
+  }, [load, ledgerVoidedIds.length]);
 
   const newestAt = useMemo(() => newestActivityAt(groups, displayedArchivedGroupIds), [groups, displayedArchivedGroupIds]);
   const accountId = me?.id ?? null;

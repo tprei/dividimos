@@ -1,5 +1,6 @@
 import type { LedgerEvent, GroupEvent } from "@/conversations/domain/message";
 import type { GroupLedgerState } from "@/ledger/domain/fold";
+import { payerOf } from "@/ledger/domain/group-balances";
 import type { ContentVersions } from "@/ledger/domain/ledger-views";
 import { billMoneyOf, type PaymentOutcome, paymentOutcomesOf } from "@/ledger/domain/event-money";
 import { contentsFor } from "@/ledger/application/ready-ledger";
@@ -38,7 +39,8 @@ export function storeEventOf(input: { event: LedgerEvent; context: EventContext 
     if (settlement.seq !== position.seq) return null;
     if (!settlement.valid) return settlement.reason === "unsupported_schema" ? untitled : null;
   }
-  const { fromKind, fromId, toUserId, amountCents } = settlement;
+  const { toUserId, amountCents } = settlement;
+  const { fromKind, fromId } = payerOf(state, settlement);
   let subjectUserId: string | null = null;
   if (fromKind === "user") subjectUserId = event.actorId === fromId ? toUserId : fromId;
   return {

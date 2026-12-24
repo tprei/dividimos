@@ -12,7 +12,7 @@ import { ITEMIZED_SECTIONS, ItemizedWorkspace } from "@/expenses/ui/wizard/itemi
 import { payerSplitProps } from "@/expenses/ui/wizard/payer-split-props";
 import { useBillPeople } from "@/expenses/ui/wizard/use-bill-people";
 import { useItemizedDraft, useItemizedInputs } from "@/expenses/ui/wizard/use-itemized-draft";
-import { todayIsoDate } from "@/expenses/ui/wizard/use-wizard-submit";
+import { todayIsoDate } from "@/shared/kernel/dates";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { Me, Person } from "@/people/domain/person";
 import { useBackHandler } from "@/shared/device/use-back-handler";

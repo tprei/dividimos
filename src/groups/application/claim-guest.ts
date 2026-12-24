@@ -29,7 +29,7 @@ import { notify } from "@/notifications/application/announce-event";
 import { groupProfileAtCurrentEpoch } from "./group-profile";
 import { currentSession } from "@/shared/backend/session";
 
-export type IssuedGuestClaim = Omit<CachedClaimToken, "generation">;
+export type IssuedGuestClaim = Omit<CachedClaimToken, "generation" | "versionNo"> & { versionNo: number };
 
 type ReadyClaimCapability = Extract<LedgerClaimCapability, { status: "ready" }>;
 

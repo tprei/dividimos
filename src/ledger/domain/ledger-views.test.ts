@@ -225,7 +225,7 @@ describe("settlementsOf", () => {
     });
   });
 
-  it("keeps a guest-origin settlement after the guest is claimed", () => {
+  it("reads a guest's payment as the claimer's once the guest is claimed", () => {
     const state = foldGroupLedger(GROUP, [
       member(A, "accepted"),
       member(C, "accepted"),
@@ -242,8 +242,8 @@ describe("settlementsOf", () => {
         id: settlementId(1),
         operationId: settlementId(1),
         groupId: GROUP,
-        fromKind: "guest",
-        fromId: G1,
+        fromKind: "user",
+        fromId: C,
         toUserId: A,
         amountCents: 300,
         status: "confirmed",

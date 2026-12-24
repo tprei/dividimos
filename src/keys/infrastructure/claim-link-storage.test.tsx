@@ -135,4 +135,14 @@ describe("claim-token-cache", () => {
     expect(readyOwnerId({ status: "needs_unlock", userId: "user-a" })).toBeNull();
     expect(readyOwnerId({ status: "ready", userId: null })).toBeNull();
   });
+
+  it("still reads a link saved before version and generation were kept", () => {
+    const stored = {
+      ownerId: owner, token: "gst1_old", linkKey: "K".repeat(43),
+      expiresAt: new Date(Date.now() + 86_400_000).toISOString(), sealedAt: { groupId: "g1", epoch: 1 },
+    };
+    window.localStorage.setItem(`dividimos:claim-token:${guestId}`, JSON.stringify(stored));
+
+    expect(tokenOf(guestId)).toBe("gst1_old");
+  });
 });

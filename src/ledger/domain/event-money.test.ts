@@ -216,4 +216,16 @@ describe("paymentOutcomesOf", () => {
 
     expect([...paymentOutcomesOf(state)]).toEqual([[P1, "pair"]]);
   });
+
+  it("says nothing when a partial payment only reroutes the suggested transfers", () => {
+    const DUDA = "00000000-0000-0000-0000-000000000004";
+    const state = foldGroupLedger(GROUP, [
+      ...joined(ANA, BIA, CAIO, DUDA),
+      version(DINNER, 1, bill(CAIO, { [CAIO]: 100, [ANA]: 5000, [BIA]: 1000 })),
+      version(TAXI, 1, bill(DUDA, { [DUDA]: 100, [BIA]: 4000 }), { authorId: DUDA }),
+      paid(P1, ANA, CAIO, 1000),
+    ]);
+
+    expect(paymentOutcomesOf(state).size).toBe(0);
+  });
 });

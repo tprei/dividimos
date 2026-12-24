@@ -1,7 +1,7 @@
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { Person } from "@/people/domain/person";
 import type { AppState } from "@/store/app-store";
-import { memberOf, isAcceptedMember } from "@/groups/domain/membership";
+import { departedMembersOf, memberOf, isAcceptedMember } from "@/groups/domain/membership";
 
 export function selectKnownUser(state: AppState, userId: string): Person | null {
   for (const id of state.groupOrder) {
@@ -18,7 +18,7 @@ export function selectKnownUser(state: AppState, userId: string): Person | null 
   for (const id of state.groupOrder) {
     const snapshot = state.groups[id];
     if (!snapshot) continue;
-    for (const former of snapshot.formerMembers) {
+    for (const former of departedMembersOf(snapshot)) {
       if (former.id === userId) return former;
     }
   }

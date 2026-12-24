@@ -7,15 +7,16 @@ import { inviteLinkPath } from "@/groups/domain/invite-link-key";
 import { useKeyStore } from "@/keys/application/keys-store";
 import { isCurrentSeal, type ClaimLinkSeal } from "@/keys/infrastructure/claim-link-storage";
 import { haptics } from "@/shared/device/haptics";
-import { requestErrorMessage } from "@/shared/kernel/request-error";
+import { isUnknownOutcome, requestErrorMessage } from "@/shared/kernel/request-error";
 import type { ShareLinkState } from "@/shared/ui/share-panel";
 import { useAppStore } from "@/store/app-store";
 
-type LinkState = "opening" | "requested" | "ready" | "revoked" | "failed";
+type LinkState = "opening" | "requested" | "ready" | "revoked" | "failed" | "unconfirmed";
 
 function missingNote(linkState: LinkState): string {
   if (linkState === "failed") return "O link não foi gerado.";
   if (linkState === "revoked") return "Este grupo não tem link ativo.";
+  if (linkState === "unconfirmed") return "Não deu para confirmar se o link ainda vale.";
   return "Este link não vale mais.";
 }
 
@@ -56,6 +57,7 @@ export function useInviteLink({ open, groupId }: { open: boolean; groupId: strin
       .catch((e: unknown) => {
         if (!active) return;
         toast.error(requestErrorMessage(e));
+        if (isUnknownOutcome(e)) setLink(null);
         setLinkState("failed");
       })
       .finally(() => {
@@ -81,6 +83,10 @@ export function useInviteLink({ open, groupId }: { open: boolean; groupId: strin
       toast.success("Link desativado");
     } catch (e) {
       toast.error(requestErrorMessage(e));
+      if (isUnknownOutcome(e)) {
+        setLink(null);
+        setLinkState("unconfirmed");
+      }
     } finally {
       setDeactivating(false);
     }

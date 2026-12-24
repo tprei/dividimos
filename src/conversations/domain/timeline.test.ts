@@ -32,6 +32,10 @@ describe("eventRows", () => {
       .toEqual([[1, 3], [2, 4]]);
   });
 
+  it("reads someone who left and came back as back", () => {
+    expect(ids([event(1, "member_joined"), event(2, "member_left"), event(3, "member_joined")])).toEqual([[1], [2], [3]]);
+  });
+
   it("keeps invitations by different people apart", () => {
     expect(ids([event(1, "member_invited", undefined, "ana"), event(2, "member_invited", undefined, "bia")])).toEqual([[1], [2]]);
   });

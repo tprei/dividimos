@@ -676,4 +676,28 @@ describe("ActivityContent", () => {
     expect(screen.getByTestId("settlement-detail-amount")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Desfazer pagamento" })).not.toBeInTheDocument();
   });
+
+  it("drops the quites line as soon as the ledger shows the payment undone", async () => {
+    vi.mocked(voidSettlement).mockImplementationOnce(async () => {
+      useAppStore.setState((state) => ({
+        groups: { ...state.groups, "group-dm": { ...groupDm, settlements: [], voidedSettlementIds: ["sett-789"] } },
+      }));
+      return { groupId: "group-dm", ledgerVersion: 2, eventId: 99, settlementId: "sett-789" };
+    });
+    useAppStore.setState((state) => ({
+      groups: { ...state.groups, "group-dm": { ...groupDm, settlements: [activeSettlement] } },
+      activity: { ...state.activity, items: [{ ...recordedSettlementEvent, clears: "pair" }] },
+      settlementDetails: { "sett-789": activeSettlement },
+    }));
+    render(<ActivityContent />);
+    expect(screen.getByText("Vocês estão quites")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("activity-view-settlement"));
+    fireEvent.click(screen.getByRole("button", { name: "Desfazer pagamento" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Desfazer" }));
+
+    await waitFor(() => expect(screen.queryByText("Vocês estão quites")).not.toBeInTheDocument());
+    expect(screen.getByText("Desfeito")).toBeInTheDocument();
+    await waitFor(() => expect(loadActivity).toHaveBeenCalledTimes(2));
+  });
 });

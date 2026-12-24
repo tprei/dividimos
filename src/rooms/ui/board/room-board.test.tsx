@@ -181,7 +181,7 @@ describe("RoomBoard", () => {
     render(board(participantView([
       { itemId: "beer", participantId: "person-a", ticks: 60_000 },
       { itemId: "beer", participantId: "person-b", ticks: 60_000 },
-    ])));
+    ]), { onBack: undefined }));
     expect(screen.queryByRole("region", { name: "De quem é?" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /partes diferentes/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Voltar" })).not.toBeInTheDocument();

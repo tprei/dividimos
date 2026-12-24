@@ -37,16 +37,16 @@ export interface QuickChargeSheetProps {
 
 function QuickChargePerson({ people, person, labels, onPick, disabled }: {
   people: readonly Person[];
-  person: Person;
+  person: Person | undefined;
   labels: ReadonlyMap<string, string>;
   onPick: (handle: string) => void;
   disabled: boolean;
 }) {
-  if (people.length === 1) return null;
+  if (people.length === 1 && person) return null;
   return (
     <PaymentCounterpartyPicker
       people={people}
-      selectedId={person.id}
+      selectedId={person?.id}
       onPick={({ handle }) => onPick(handle)}
       names={new Map(people.map(({ id, name }) => [id, name]))}
       shortNames={new Map(people.map(({ id, handle, name }) => [id, labels.get(handle) ?? name]))}
@@ -67,11 +67,12 @@ export function QuickChargeSheet({
   frozen,
   anchor,
 }: QuickChargeSheetProps) {
-  const [personHandle, setPersonHandle] = useState(
+  const [personHandle, setPersonHandle] = useState<string | null>(
     frozen?.participants[0]?.matchedHandle ?? people[0].handle,
   );
-  const person = people.find(({ handle }) => handle === personHandle) ?? people[0];
-  const { name: counterpartyName, handle: counterpartyHandle } = person;
+  const person = people.find(({ handle }) => handle === personHandle);
+  if (personHandle !== null && !person) setPersonHandle(null);
+  const counterpartyName = person?.name ?? null;
   const labels = displayNames([
     { id: currentUserHandle, name: currentUserHandle },
     ...people.map(({ name, handle }) => ({ id: handle, name, handle })),
@@ -92,7 +93,7 @@ export function QuickChargeSheet({
   const { keyboardOpen } = useAppViewport();
 
   const autoDescription = useMemo(
-    () => buildDescription(amountCents, counterpartyName, payerIsSelf),
+    () => (counterpartyName === null ? "" : buildDescription(amountCents, counterpartyName, payerIsSelf)),
     [amountCents, counterpartyName, payerIsSelf],
   );
 
@@ -102,7 +103,7 @@ export function QuickChargeSheet({
   const isConfirmed = status === "confirmed";
   const isUnknown = status === "unknown";
   const isLocked = isConfirming || isConfirmed || isUnknown;
-  const isDisabled = isConfirming || isConfirmed || amountCents <= 0;
+  const isDisabled = isConfirming || isConfirmed || amountCents <= 0 || !person;
 
   const handleDescriptionChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -112,26 +113,10 @@ export function QuickChargeSheet({
     [],
   );
 
-  const handleConfirm = useCallback(() => {
-    if (amountCents <= 0) return;
-    const result = buildResult(
-      amountCents,
-      displayDescription,
-      payerIsSelf,
-      counterpartyHandle,
-    );
-    onConfirm(result, person);
-  }, [amountCents, displayDescription, payerIsSelf, counterpartyHandle, onConfirm, person]);
-
-  const handleEdit = useCallback(() => {
-    const result = buildResult(
-      amountCents,
-      displayDescription,
-      payerIsSelf,
-      counterpartyHandle,
-    );
-    onEdit(result, person);
-  }, [amountCents, displayDescription, payerIsSelf, counterpartyHandle, onEdit, person]);
+  const send = useCallback((deliver: QuickChargeSheetProps["onConfirm"]) => {
+    if (!person) return;
+    deliver(buildResult(amountCents, displayDescription, payerIsSelf, person.handle), person);
+  }, [amountCents, displayDescription, payerIsSelf, person]);
 
   return (
     <Popover
@@ -189,15 +174,17 @@ export function QuickChargeSheet({
         />
       </div>
 
-      <QuickChargePayer
-        payerIsSelf={payerIsSelf}
-        onPayerChange={setPayerIsSelf}
-        isLocked={isLocked}
-        labels={labels}
-        currentUserHandle={currentUserHandle}
-        counterpartyName={counterpartyName}
-        counterpartyHandle={counterpartyHandle}
-      />
+      {person && (
+        <QuickChargePayer
+          payerIsSelf={payerIsSelf}
+          onPayerChange={setPayerIsSelf}
+          isLocked={isLocked}
+          labels={labels}
+          currentUserHandle={currentUserHandle}
+          counterpartyName={person.name}
+          counterpartyHandle={person.handle}
+        />
+      )}
 
       <QuickChargeNotices
         status={status}
@@ -211,10 +198,10 @@ export function QuickChargeSheet({
         isConfirming={isConfirming}
         isConfirmed={isConfirmed}
         isDisabled={isDisabled}
-        isLocked={isLocked}
+        isLocked={isLocked || !person}
         payerIsSelf={payerIsSelf}
-        onConfirm={handleConfirm}
-        onEdit={handleEdit}
+        onConfirm={() => send(onConfirm)}
+        onEdit={() => send(onEdit)}
       />
       {confirmation}
       </PopoverContent>

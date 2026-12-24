@@ -52,7 +52,7 @@ export interface RoomBoardProps {
   onInviteOpenChange: (open: boolean) => void;
   onRotateInvite: () => void;
   onRemoveParticipant: (participantId: string) => Promise<void>;
-  onBack: () => void;
+  onBack: (() => void) | undefined;
   onReview: (() => void) | undefined;
   onDoneChange: (done: boolean) => void;
   onClose: () => void;
@@ -127,7 +127,7 @@ export function RoomBoard(props: RoomBoardProps) {
       <ScreenHeader
         title={room.title}
         subtitle={boardSubtitle(view, picks.target, people.labels)}
-        back={role === "host"}
+        back={props.onBack !== undefined}
         onBack={props.onBack}
         action={canInviteToRoom(view) ? <HeaderActions props={props} alone={alone} /> : undefined}
       />
