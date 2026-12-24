@@ -5,6 +5,7 @@ import { Dialog, DialogContent } from "@/shared/ui/dialog";
 import { discardChoice, useConfirmation } from "@/shared/ui/use-confirmation";
 import { preloadCelebration } from "@/shared/ui/celebration";
 import { popIn } from "@/shared/ui/animations";
+import { SuccessPanel } from "@/settlements/ui/success-panel";
 import { PixFormBody } from "./pix-form-body";
 import { PixPayFooter } from "./pix-pay-footer";
 import { PixSettledView } from "./pix-settled-view";
@@ -80,9 +81,10 @@ export function PixQrModal({
       >
         <AnimatePresence mode="wait">
           {showSuccess ? (
-            <motion.div
+            <SuccessPanel
               key="success"
-              variants={popIn} initial="hidden" animate="visible" exit="exit"
+              variants={popIn}
+              onClose={handleSuccessClose}
               className="relative flex min-h-0 flex-1 flex-col items-center overflow-y-auto overscroll-contain px-6 py-4"
             >
               <PixSuccessView
@@ -91,7 +93,7 @@ export function PixQrModal({
                 settledAmountCents={settledAmountCents}
                 onClose={handleSuccessClose}
               />
-            </motion.div>
+            </SuccessPanel>
           ) : counterpartySettled ? (
             <motion.div
               key="settled-elsewhere"

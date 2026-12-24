@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useState, type RefObject } from "react";
 import toast from "react-hot-toast";
 import { generateSelfPixCode } from "@/settlements/application/pix-keys";
 import type { Charge } from "@/settlements/domain/charge";
@@ -10,8 +10,6 @@ import { discardChoice, useConfirmation } from "@/shared/ui/use-confirmation";
 import { useAppStore } from "@/store/app-store";
 import { useChargeCode } from "./use-charge-code";
 import { useChargeOperation, type ChargeRequest } from "./use-charge-operation";
-
-const SUCCESS_SHOWN_MS = 2500;
 
 function chargeErrorMessage(err: unknown): string {
   if (err instanceof RequestError) return requestErrorMessage(err);
@@ -37,9 +35,6 @@ export function useQuickCharge({ failedRecordRef, onClose, onChargeConfirmed }: 
   const [confirmedAmount, setConfirmedAmount] = useState(0);
   const pix = useChargeCode({ amountCents, description });
   const operations = useChargeOperation(setError);
-  const autoCloseRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-
-  useEffect(() => () => clearTimeout(autoCloseRef.current), []);
 
   useEffect(() => {
     if (phase === "success" || (amountCents === 0 && !description)) return;
@@ -107,7 +102,6 @@ export function useQuickCharge({ failedRecordRef, onClose, onChargeConfirmed }: 
   }
 
   function close() {
-    clearTimeout(autoCloseRef.current);
     operations.abandon();
     setPhase("input");
     pix.setCopyFailed(false);
@@ -127,7 +121,6 @@ export function useQuickCharge({ failedRecordRef, onClose, onChargeConfirmed }: 
       onChargeConfirmed?.();
       haptics.success();
       setPhase("success");
-      autoCloseRef.current = setTimeout(close, SUCCESS_SHOWN_MS);
     } catch {
       if (!operations.isCurrent(operation)) return;
       setIsConfirming(false);

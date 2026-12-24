@@ -1,12 +1,10 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useRef } from "react";
 import toast from "react-hot-toast";
 import { haptics } from "@/shared/device/haptics";
 import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
 import type { PixSession } from "./use-pix-session";
-
-type TimerId = number | NodeJS.Timeout;
 
 interface PixPaymentOptions {
   session: PixSession;
@@ -17,19 +15,9 @@ interface PixPaymentOptions {
 
 export function usePixPayment({ session, onMarkPaid, onClose, onSettlementComplete }: PixPaymentOptions) {
   const { isValidAmount, paymentCents, isSettling, setIsSettling, setShowSuccess, setSettledAmountCents } = session;
-  const autoCloseRef = useRef<TimerId | undefined>(undefined);
   const settleKey = useRef(crypto.randomUUID());
 
-  useEffect(() => {
-    return () => {
-      clearTimeout(autoCloseRef.current);
-    };
-  }, []);
-
   const handleSuccessClose = () => {
-    if (autoCloseRef.current) {
-      clearTimeout(autoCloseRef.current);
-    }
     setShowSuccess(false);
     setIsSettling(false);
     try {
@@ -49,9 +37,6 @@ export function usePixPayment({ session, onMarkPaid, onClose, onSettlementComple
       setSettledAmountCents(requested);
       haptics.success();
       setShowSuccess(true);
-      autoCloseRef.current = window.setTimeout(() => {
-        handleSuccessClose();
-      }, 2500);
     } catch (error) {
       if (error instanceof RequestError && error.code === "fact_rejected") settleKey.current = crypto.randomUUID();
       setIsSettling(false);

@@ -2,6 +2,7 @@
 
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useRef, type RefObject } from "react";
+import { SuccessPanel } from "@/settlements/ui/success-panel";
 import { useClientOnly } from "@/shared/device/use-client-only";
 import { fade, popIn } from "@/shared/ui/animations";
 import { preloadCelebration } from "@/shared/ui/celebration";
@@ -72,9 +73,14 @@ function OpenQuickChargeModal({
       >
         <AnimatePresence mode="wait" initial={false}>
           {charge.phase === "success" ? (
-            <motion.div key="success" {...phaseMotion} className="relative flex flex-col items-center py-6">
+            <SuccessPanel
+              key="success"
+              variants={phaseMotion.variants}
+              onClose={charge.close}
+              className="relative flex flex-col items-center py-6"
+            >
               <ChargeSuccess amountCents={charge.confirmedAmount} onClose={charge.close} />
-            </motion.div>
+            </SuccessPanel>
           ) : charge.phase === "qr" ? (
             <motion.div key="qr" {...phaseMotion} className="flex flex-col gap-3">
               <ChargeQr charge={charge} />
