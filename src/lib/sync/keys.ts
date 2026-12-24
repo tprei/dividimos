@@ -21,7 +21,7 @@ import { accountBundleBytes, endorsementMessage, parseAccountBundle } from "@/li
 import { detectE2eeSupport } from "@/lib/e2ee/support";
 import { useKeyStore } from "@/stores/key-store";
 import { getAuthGeneration, getSupabase, rpc, rpcVoid } from "./client";
-import { LedgerError } from "./errors";
+import { LedgerError, logSyncFailure } from "./errors";
 import { keySession } from "./key-session";
 import { fetchDirectoryRows, type TrustedKey } from "./key-directory";
 import { decodeRegisteredKeys, type DirectoryKeyRow } from "./key-directory-wire";
@@ -137,6 +137,14 @@ export async function unlockedAccount(): Promise<UnlockedAccount> {
   const account = useKeyStore.getState().account;
   if (account?.userId !== userId) throw new LedgerError("account_locked");
   return account;
+}
+
+export async function settleAccountKeys(): Promise<void> {
+  const { account, status } = useKeyStore.getState();
+  if (account !== null || status !== "unknown") return;
+  await ensureAccountKeys(await sessionUserId()).catch((error: unknown) =>
+    logSyncFailure("[keys] the account keys could not be loaded before a read:", error),
+  );
 }
 
 export async function sessionUserId(): Promise<string> {

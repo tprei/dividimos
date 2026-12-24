@@ -42,7 +42,7 @@ vi.mock("./keyring", () => ({
   knownCurrentEpoch: vi.fn(),
   requestKeyringSync: vi.fn(),
 }));
-vi.mock("./keys", () => ({ sessionUserId: vi.fn() }));
+vi.mock("./keys", () => ({ sessionUserId: vi.fn(), settleAccountKeys: vi.fn() }));
 vi.mock("./ledger-read", () => ({
   loadContentVersions: vi.fn(),
   loadExpenseHistory: vi.fn(),

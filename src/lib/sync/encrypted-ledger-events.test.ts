@@ -1,16 +1,22 @@
 import {
-AT, content, EXPENSE, GROUP, groupId, me, ME_ID, metadata, resetLedgerRefreshTest,
+AT, content, EXPENSE, GROUP, groupId, me, ME_ID, metadata, PEER, resetLedgerRefreshTest,
 } from "./encrypted-ledger-refresh-test-support";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { generateSymmetricKeyBytes, importAeadKey } from "@/lib/e2ee/aead";
+import { toPgBytea } from "@/lib/e2ee/bytes";
+import { sealChat } from "@/lib/e2ee/chat-message";
+import { generateIdentityKeyPair, importSigningKey } from "@/lib/e2ee/identity";
 import type { SealedRoomSummary } from "@/lib/ledger/decode-sealed-room";
 import { useAppStore } from "@/stores/app-store";
 import type { AssignmentRoomSummary } from "@/types/assignment-room";
 import type { LedgerEvent, LedgerPosition } from "@/types/ledger";
 import { getAuthGeneration, rpc } from "./client";
 import { LedgerError } from "./errors";
+import { epochKey } from "./keyring";
+import { settleAccountKeys } from "./keys";
 import { loadLedgerConversation } from "./ledger-conversation-read";
 import { loadLedgerActivity } from "./ledger-events";
-import { loadContentVersions } from "./ledger-read";
+import { loadContentVersions, resolveAuthorKeys } from "./ledger-read";
 import { openListedRoomSummary } from "./sealed-room-summary";
 beforeEach(resetLedgerRefreshTest);
 
@@ -103,6 +109,43 @@ describe("ledger events", () => {
       },
       expect.any(Function),
     );
+  });
+
+  it("opens messages only after the account's keys have loaded", async () => {
+    useAppStore.getState().applyLedgerMetadata([metadata(GROUP)]);
+    const key = await importAeadKey(generateSymmetricKeyBytes());
+    const author = await generateIdentityKeyPair();
+    const envelope = await sealChat({
+      scope: { groupId: GROUP, clientId: EXPENSE, senderId: PEER, senderGeneration: 1, epoch: 1 },
+      key, signingKey: await importSigningKey(author.privatePkcs8), text: "Chego às 8",
+    });
+    vi.mocked(rpc).mockResolvedValue({
+      messages: [{
+        id: EXPENSE, clientId: EXPENSE, groupId: GROUP, senderId: PEER, createdAt: AT, sender: null, erased: false,
+        epoch: 1, senderGeneration: 1, ct: toPgBytea(envelope.ct), commitment: toPgBytea(envelope.commitment),
+        signature: toPgBytea(envelope.signature),
+      }],
+      messageCursor: null, messagesComplete: true, events: [], eventCursor: null, eventsComplete: true, readWatermark: null,
+    });
+    let ready = false;
+    vi.mocked(settleAccountKeys).mockImplementationOnce(() => {
+      const { promise, resolve } = Promise.withResolvers<void>();
+      setTimeout(() => {
+        ready = true;
+        resolve();
+      }, 1_000);
+      return promise;
+    });
+    vi.mocked(resolveAuthorKeys).mockImplementation(async () => new Map(ready ? [[`${PEER}:1`, author.publicRaw]] : []));
+    vi.mocked(epochKey).mockImplementation(async () => (ready ? key : null));
+
+    vi.useFakeTimers();
+    onTestFinished(() => void vi.useRealTimers());
+    const loading = loadLedgerConversation(GROUP);
+    await vi.advanceTimersByTimeAsync(1_000);
+    await loading;
+
+    expect(useAppStore.getState().conversations[GROUP].messages).toMatchObject([{ content: "Chego às 8" }]);
   });
 
   it("publishes a conversation's events untitled while their money is locked", async () => {
