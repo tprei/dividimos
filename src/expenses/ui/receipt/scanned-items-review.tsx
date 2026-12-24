@@ -3,7 +3,7 @@
 import { Check, DoorOpen, Frown, Sparkles, Users } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useBackHandler } from "@/shared/device/use-back-handler";
-import type { ItemDivisionParticipant } from "@/expenses/ui/division/item-division-editor";
+import type { BillPerson } from "@/expenses/domain/bill-people";
 import { ReceiptItemRow, type ReceiptLineCombination } from "@/expenses/ui/receipt/receipt-item-row";
 import { AvatarStack } from "@/people/ui/avatar-stack";
 import { Money } from "@/shared/ui/money";
@@ -148,7 +148,7 @@ function combinedRow(rows: readonly ReviewRow[]): ReviewRow {
 
 export interface ScannedItemsReviewProps {
   result: ScannedReceipt;
-  participants: ItemDivisionParticipant[];
+  participants: BillPerson[];
   initialOccurredOn?: string;
   onConfirm: (result: ScannedReceipt, occurredOn: string) => void;
   onShare: (

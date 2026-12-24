@@ -3,7 +3,8 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { useAppStore } from "@/store/app-store";
 import { useDraftStore } from "@/expenses/application/draft-store";
 import type { GroupSnapshot } from "@/groups/domain/group";
-import { ItemDivisionEditor, type ItemDivisionParticipant } from "./item-division-editor";
+import type { BillPerson } from "@/expenses/domain/bill-people";
+import { ItemDivisionEditor } from "./item-division-editor";
 import { formatBRL } from "@/shared/kernel/cents";
 
 vi.mock("@/shared/device/haptics", () => ({
@@ -16,7 +17,7 @@ vi.mock("@/shared/device/haptics", () => ({
   },
 }));
 
-const PEOPLE: ItemDivisionParticipant[] = [
+const PEOPLE: BillPerson[] = [
   { id: "u1", name: "Ana", handle: "ana", avatarUrl: null, isGuest: false },
   { id: "u2", name: "Bruno", handle: "bruno", avatarUrl: null, isGuest: false },
   { id: "g1", name: "Maria", handle: null, avatarUrl: null, isGuest: true },

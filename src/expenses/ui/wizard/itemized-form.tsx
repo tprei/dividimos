@@ -1,26 +1,24 @@
 "use client";
 
 import { X } from "lucide-react";
-import { type ReactNode, useMemo, useState } from "react";
-import { todayIsoDate } from "@/expenses/ui/wizard/use-wizard-submit";
-import { ScreenHeader } from "@/shared/ui/screen-header";
-import { Button } from "@/shared/ui/button";
-import { ITEMIZED_SECTIONS, ItemizedWorkspace } from "@/expenses/ui/wizard/itemized-workspace";
-import type { SplitPerson } from "@/expenses/ui/division/split-editor";
+import { type ReactNode, useState } from "react";
+import { useDraftStore } from "@/expenses/application/draft-store";
+import { inviteNote, unassignedItemCents } from "@/expenses/domain/bill-people";
+import { effectiveGroupSelection } from "@/expenses/domain/draft-group";
+import { itemsTotalCents, serviceFeeCentsOf } from "@/expenses/domain/expense-total";
 import { usePayerSplit } from "@/expenses/ui/division/use-payer-split";
 import { initialStartProgress } from "@/expenses/ui/wizard/details-step";
-import { useBackHandler } from "@/shared/device/use-back-handler";
-import { effectiveGroupSelection, isDirectPair } from "@/expenses/domain/draft-group";
-import { parseExpenseCentsText, parseServiceFeeBasisPointsText } from "@/shared/kernel/decimal-text";
-import { itemsTotalCents, serviceFeeCentsOf } from "@/expenses/domain/expense-total";
-import { unitPriceCentsForLineTotal } from "@/shared/kernel/quantity";
-import { assignedDivisionForItem } from "@/expenses/domain/item-division";
-import { defaultGroupName, displayNames } from "@/people/domain/display-name";
-import { useAppStore } from "@/store/app-store";
-import { useDraftStore } from "@/expenses/application/draft-store";
+import { ITEMIZED_SECTIONS, ItemizedWorkspace } from "@/expenses/ui/wizard/itemized-workspace";
+import { payerSplitProps } from "@/expenses/ui/wizard/payer-split-props";
+import { useBillPeople } from "@/expenses/ui/wizard/use-bill-people";
+import { useItemizedDraft, useItemizedInputs } from "@/expenses/ui/wizard/use-itemized-draft";
+import { todayIsoDate } from "@/expenses/ui/wizard/use-wizard-submit";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { Me, Person } from "@/people/domain/person";
-import { useShallow } from "zustand/react/shallow";
+import { useBackHandler } from "@/shared/device/use-back-handler";
+import { Button } from "@/shared/ui/button";
+import { ScreenHeader } from "@/shared/ui/screen-header";
+import { useAppStore } from "@/store/app-store";
 
 export type ItemizedSectionKey = "account" | "items" | "split" | "payment";
 
@@ -50,10 +48,6 @@ export interface ItemizedFormProps {
   onDiscardRequest?: () => void;
 }
 
-function serviceFeeText(basisPoints: number): string {
-  return String(basisPoints / 100).replace(".", ",");
-}
-
 export function ItemizedForm({
   me,
   groups,
@@ -79,41 +73,13 @@ export function ItemizedForm({
   pendingSave = false,
   onDiscardRequest,
 }: ItemizedFormProps) {
-  const store = useDraftStore(
-    useShallow((state) => ({
-      expense: state.expense,
-      occurredOn: state.occurredOn,
-      participants: state.participants,
-      guests: state.guests,
-      items: state.items,
-      splits: state.splits,
-      payers: state.payers,
-      groupPick: state.groupPick,
-      updateExpense: state.updateExpense,
-      updateItem: state.updateItem,
-      setOccurredOn: state.setOccurredOn,
-      removeItem: state.removeItem,
-      addItem: state.addItem,
-      setItemDivision: state.setItemDivision,
-      unassignItem: state.unassignItem,
-      assignItemsEqually: state.assignItemsEqually,
-      setPayerFull: state.setPayerFull,
-      splitPaymentEqually: state.splitPaymentEqually,
-      setPayerAmount: state.setPayerAmount,
-      removePayerEntry: state.removePayerEntry,
-      getGrandTotal: state.getGrandTotal,
-      getParticipantTotal: state.getParticipantTotal,
-    })),
-  );
+  const store = useItemizedDraft();
   const [section, setSection] = useState<ItemizedSectionKey>(initialSection);
   const [startProgress, setStartProgress] = useState(() =>
     initialStartProgress(useDraftStore.getState().expense?.title ?? ""),
   );
   const [expandedId, setExpandedId] = useState<string | null>(null);
-  const [serviceFeeInput, setServiceFeeInput] = useState(() =>
-    serviceFeeText(store.expense?.serviceFeeBasisPoints ?? 0),
-  );
-  const [amountInputs, setAmountInputs] = useState<Record<string, string>>({});
+  const inputs = useItemizedInputs(store);
 
   useBackHandler(true, () => {
     const index = ITEMIZED_SECTIONS.indexOf(section);
@@ -127,118 +93,20 @@ export function ItemizedForm({
   const itemsTotal = itemsTotalCents(store.items);
   const serviceFeeCents = serviceFeeCentsOf(itemsTotal, expense?.serviceFeeBasisPoints ?? 0);
   const fixedFees = expense?.fixedFees ?? 0;
-  const people = useMemo(
-    () => [
-      ...store.participants.map((participant) => ({
-        id: participant.id,
-        name: participant.name,
-        handle: participant.handle,
-        avatarUrl: participant.avatarUrl ?? null,
-        isGuest: false,
-      })),
-      ...store.guests.map((guest) => ({
-        id: guest.id,
-        name: guest.name,
-        handle: null,
-        avatarUrl: null,
-        isGuest: true,
-      })),
-    ],
-    [store.guests, store.participants],
-  );
-  const participantIds = useMemo(
-    () => store.participants.map((participant) => participant.id),
-    [store.participants],
-  );
-  const labels = displayNames(people, { style: "short", viewerId: me.id });
-  const splitPeople: SplitPerson[] = people.map((person) => ({
-    id: person.id,
-    label: labels.get(person.id) ?? person.name,
-    name: person.name,
-    avatarUrl: person.avatarUrl,
-    isGuest: person.isGuest,
-  }));
-  const billPeopleIds = new Set(people.map((person) => person.id));
-  let unresolvedCount = 0;
-  let assignedItemCents = 0;
-  for (const item of store.items) {
-    const division = assignedDivisionForItem(item, store.splits, billPeopleIds);
-    if (!division) {
-      unresolvedCount += 1;
-      continue;
-    }
-    assignedItemCents += division.shares.reduce((sum, share) => sum + share.cents, 0);
-  }
-  const partial = unresolvedCount > 0;
-  const remainingCents = partial ? Math.max(0, itemsTotal - assignedItemCents) : 0;
+  const people = useBillPeople(me.id, store.participants, store.guests);
+  const { hasGuests, otherUserIds, splitPeople } = people;
+  const missingCents = unassignedItemCents(store.items, store.splits, new Set(people.peopleIds));
   const payers = usePayerSplit({
-    participantIds,
+    participantIds: people.participantIds,
     totalCents: grandTotal,
     initialPayers: () => useDraftStore.getState().payers,
     fallbackId: me.id,
     actions: store,
   });
-  const others = store.participants.filter((participant) => participant.id !== me.id);
-  const otherUserIds = others.map((participant) => participant.id);
-  const hasGuests = store.guests.length > 0;
-  const dmEligible = isDirectPair({ otherUserIds, hasGuests });
   const groupValue = effectiveGroupSelection({ selection: store.groupPick, dmForced: false, otherUserIds, hasGuests });
-  const defaultGroupLabel = defaultGroupName(people.map((person) => person.name));
-  // Matches the default the submit plans: with only the user in the bill the
-  // own name is not yet what the group will be called.
-  const createGroupFallback = people.length > 1 ? defaultGroupLabel : "";
   const groupsPending = useAppStore((s) => s.bootstrapStatus === "idle" || s.bootstrapStatus === "loading");
   const selectedGroup = groups.find((snapshot) => snapshot.group.id === selectedGroupId) ?? null;
-  const inviteeNames = selectedGroup
-    ? others
-        .filter((participant) => !selectedGroup.members.some((member) => member.userId === participant.id))
-        .map((participant) => labels.get(participant.id))
-    : [];
   const totalExtras = [...(serviceFeeCents > 0 ? ["serviço"] : []), ...(fixedFees > 0 ? ["taxas"] : [])];
-
-  const handleAmountChange = (itemId: string, text: string) => {
-    setAmountInputs((current) => ({ ...current, [itemId]: text }));
-    const parsed = parseExpenseCentsText(text, { format: "plain_decimal", zeroPolicy: "positive" });
-    if (!parsed.ok) return;
-    const item = store.items.find((candidate) => candidate.id === itemId);
-    if (!item) return;
-    const unitPriceCents = unitPriceCentsForLineTotal(item.quantity, parsed.value);
-    if (unitPriceCents === null) return;
-    store.updateItem(itemId, { unitPriceCents, totalPriceCents: parsed.value });
-  };
-
-  const invalidAmountIds = store.items.flatMap((item) => {
-    const text = amountInputs[item.id];
-    if (text === undefined) return [];
-    const parsed = parseExpenseCentsText(text, { format: "plain_decimal", zeroPolicy: "positive" });
-    if (parsed.ok && unitPriceCentsForLineTotal(item.quantity, parsed.value) !== null) return [];
-    return [item.id];
-  });
-
-  const handleServiceFeeChange = (text: string) => {
-    setServiceFeeInput(text);
-    const parsed = parseServiceFeeBasisPointsText(text);
-    if (!parsed.ok) return;
-    store.updateExpense({ serviceFeeBasisPoints: parsed.value, serviceFeePercent: parsed.value / 100 });
-  };
-
-  const participantsStepProps = {
-    me,
-    participants: store.participants,
-    guests: store.guests,
-    selectedGroupId,
-    groups,
-    createGroup: { enabled: createGroupEnabled, name: createGroupName },
-    onToggleCreateGroup,
-    onCreateGroupName,
-    onSelectGroup,
-    onAddParticipant,
-    onRemoveParticipant,
-    onAddGuest,
-    onRemoveGuest,
-    hasContactPicker,
-    onPickContacts,
-  };
 
   return (
     <div className="mx-auto flex min-h-full max-w-lg flex-col pb-[env(safe-area-inset-bottom)] md:max-w-2xl">
@@ -267,34 +135,36 @@ export function ItemizedForm({
             groups,
             onSelect: onSelectGroup,
             createValue: createGroupName,
-            createFallback: createGroupFallback,
+            createFallback: people.createGroupFallback,
             onCreateValueChange: onCreateGroupName,
             createGroupEnabled,
             onToggleCreateGroup,
-            dmEligible,
+            dmEligible: people.dmEligible,
           },
-          note:
-            inviteeNames.length > 0
-              ? `${inviteeNames.join(", ")} ${inviteeNames.length > 1 ? "serão convidados" : "será convidado"} ao grupo.`
-              : null,
+          note: inviteNote(selectedGroup, people.others, people.labels),
           progress: startProgress,
           onProgressChange: setStartProgress,
           groupsPending,
         }}
-        participants={participantsStepProps}
+        participants={{
+          me,
+          participants: store.participants,
+          guests: store.guests,
+          selectedGroupId,
+          groups,
+          createGroup: { enabled: createGroupEnabled, name: createGroupName },
+          onToggleCreateGroup,
+          onCreateGroupName,
+          onSelectGroup,
+          onAddParticipant,
+          onRemoveParticipant,
+          onAddGuest,
+          onRemoveGuest,
+          hasContactPicker,
+          onPickContacts,
+        }}
         payment={{
-          payers: splitPeople.filter((person) => !person.isGuest),
-          mode: payers.draft.mode,
-          onModeChange: payers.setMode,
-          included: payers.draft.included,
-          onToggle: payers.toggle,
-          basisPointsById: payers.draft.percent.shares,
-          centsById: payers.centsById,
-          onShareChange: payers.setShare,
-          completable: payers.completable,
-          onComplete: payers.complete,
-          onSplitEvenly: payers.canSplitEvenly ? payers.splitEvenly : null,
-          remainderCents: payers.remainderCents,
+          ...payerSplitProps(payers, splitPeople),
           summary: splitPeople.map((person) => ({
             ...person,
             consumedCents: store.getParticipantTotal(person.id),
@@ -302,19 +172,19 @@ export function ItemizedForm({
           })),
           totalCents: grandTotal,
           totalNote: totalExtras.length > 0 ? `com ${totalExtras.join(" e ")}` : null,
-          hasGuests: store.guests.length > 0,
+          hasGuests,
         }}
-        amountInputs={amountInputs}
-        invalidAmountIds={invalidAmountIds}
-        serviceFeeInput={serviceFeeInput}
+        amountInputs={inputs.amountInputs}
+        invalidAmountIds={inputs.invalidAmountIds}
+        serviceFeeInput={inputs.serviceFeeInput}
         serviceFeeCents={serviceFeeCents}
         fixedFees={fixedFees}
         grandTotal={grandTotal}
-        partial={partial}
-        remainingCents={remainingCents}
+        partial={missingCents !== null}
+        remainingCents={missingCents ?? 0}
         expandedId={expandedId}
-        onAmountChange={handleAmountChange}
-        onServiceFeeChange={handleServiceFeeChange}
+        onAmountChange={inputs.changeAmount}
+        onServiceFeeChange={inputs.changeServiceFee}
         onToggleItem={(itemId) => setExpandedId((current) => (current === itemId ? null : itemId))}
         onSaveDivision={store.setItemDivision}
         onCloseDivision={() => setExpandedId(null)}

@@ -6,7 +6,7 @@ import { voicePeople } from "@/expenses/application/voice-people";
 import { otherAcceptedMembers } from "@/groups/domain/membership";
 import { defaultGroupName as defaultGroupNameOf } from "@/people/domain/display-name";
 import type { WizardModes } from "@/expenses/domain/wizard-modes";
-import type { ItemDivisionParticipant } from "@/expenses/ui/division/item-division-editor";
+import type { BillPerson } from "@/expenses/domain/bill-people";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { Person } from "@/people/domain/person";
 import type { WizardData } from "./use-wizard-data";
@@ -65,7 +65,7 @@ export function useWizardGroupContext({
   });
   const activeParticipants = reviewingScan && scanDraftContext ? scanDraftContext.participants : store.participants;
   const activeGuests = reviewingScan && scanDraftContext ? scanDraftContext.guests : store.guests;
-  const scanParticipants = useMemo<ItemDivisionParticipant[]>(() => {
+  const scanParticipants = useMemo<BillPerson[]>(() => {
     if (!me) return [];
     const others = activeParticipants.filter((participant) => participant.id !== me.id);
     return [

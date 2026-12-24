@@ -2,7 +2,7 @@
 
 import type { ResolvedParticipant } from "@/expenses/ui/voice/voice-review";
 import type { ScannedReceipt } from "@/expenses/domain/receipt";
-import type { ItemDivisionParticipant } from "@/expenses/ui/division/item-division-editor";
+import type { BillPerson } from "@/expenses/domain/bill-people";
 import type { SpokenExpense } from "@/expenses/domain/parsed-expense";
 import type { ClaimMode } from "@/expenses/domain/claim-mode";
 import type { ExpenseType } from "@/ledger/domain/expense-record";
@@ -20,7 +20,7 @@ export interface TypeStepProps {
   people: Person[];
   me: Person | null;
   voiceInGroup?: boolean;
-  participants: ItemDivisionParticipant[];
+  participants: BillPerson[];
   occurredOn: string;
   /** Id of the signed-in account; a change invalidates any pending scan attempt. */
   accountId: string | null;

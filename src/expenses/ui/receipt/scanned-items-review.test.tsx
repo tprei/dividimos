@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { todayIsoDate } from "@/expenses/ui/wizard/use-wizard-submit";
-import type { ItemDivisionParticipant } from "@/expenses/ui/division/item-division-editor";
+import type { BillPerson } from "@/expenses/domain/bill-people";
 import type { ScannedReceipt } from "@/expenses/domain/receipt";
 import { requestClaimModes } from "@/expenses/application/request-claim-modes";
 import type { ClaimMode } from "@/expenses/domain/claim-mode";
@@ -16,12 +16,12 @@ vi.mock("@/expenses/application/request-claim-modes", () => ({
   requestClaimModes: vi.fn(() => new Promise(() => undefined)),
 }));
 
-const participants: ItemDivisionParticipant[] = [
+const participants: BillPerson[] = [
   { id: "user-alice", name: "Alice", handle: "alice", avatarUrl: null, isGuest: false },
   { id: "user-bob", name: "Bob", handle: "bob", avatarUrl: null, isGuest: false },
 ];
 
-const guest: ItemDivisionParticipant = {
+const guest: BillPerson = {
   id: "guest-carol",
   name: "Carol Souza",
   handle: null,
@@ -118,7 +118,7 @@ function renderReview(
   onConfirm = vi.fn(),
   onCancel = vi.fn(),
   overrides: {
-    participants?: ItemDivisionParticipant[];
+    participants?: BillPerson[];
     sharePending?: boolean;
     shareError?: string | null;
     inGroup?: boolean;

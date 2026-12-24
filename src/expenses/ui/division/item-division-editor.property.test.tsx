@@ -1,7 +1,8 @@
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import fc from "fast-check";
 import { describe, expect, it, type Mock, vi } from "vitest";
-import { ItemDivisionEditor, type ItemDivisionParticipant } from "@/expenses/ui/division/item-division-editor";
+import type { BillPerson } from "@/expenses/domain/bill-people";
+import { ItemDivisionEditor } from "@/expenses/ui/division/item-division-editor";
 import { formatBRL } from "@/shared/kernel/cents";
 import { parseAllocationPercentText, parseExpenseCentsText } from "@/shared/kernel/decimal-text";
 import { allocateByBasisPoints, allocateEvenly } from "@/shared/kernel/allocation";
@@ -29,7 +30,7 @@ vi.mock("@/shared/device/haptics", () => ({
 const ITEM_ID = "i1";
 const ITEM_NAME = "Picanha";
 const AUTOSAVE_DELAY_MS = 400;
-const PEOPLE: ItemDivisionParticipant[] = [
+const PEOPLE: BillPerson[] = [
   { id: "u1", name: "Ana", handle: "ana", avatarUrl: null, isGuest: false },
   { id: "u2", name: "Bruno", handle: "bruno", avatarUrl: null, isGuest: false },
   { id: "g1", name: "Maria", handle: null, avatarUrl: null, isGuest: true },
