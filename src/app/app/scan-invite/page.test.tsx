@@ -47,7 +47,7 @@ const PROD = "https://www.dividimos.ai";
 const TOKEN = "a".repeat(32);
 const LINK_KEY = "B".repeat(43);
 const ROOM_ID = "00000000-0000-4000-8000-000000000001";
-const ROOM_TOKEN = `armj1_${"A".repeat(43)}`;
+const ROOM_TOKEN = `armj1_${"A".repeat(43)}~${"A".repeat(43)}`;
 
 async function decode(payload: string) {
   decodeHolder.payload = payload;

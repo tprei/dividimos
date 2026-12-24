@@ -277,7 +277,7 @@ describe("auth invitation scanner", () => {
 
   it("opens a room invitation without putting its fragment into OAuth state", async () => {
     const roomId = "00000000-0000-4000-8000-000000000001";
-    const token = `armj1_${"A".repeat(43)}`;
+    const token = `armj1_${"A".repeat(43)}~${"A".repeat(43)}`;
     decodeHolder.payload = `https://www.dividimos.ai/room/${roomId}#${token}`;
     render(<AuthPanel />);
 

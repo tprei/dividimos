@@ -4,7 +4,7 @@ import { isSingleUseTarget, resolveDeepLinkTarget } from "./deep-link";
 const TOKEN = "gst1_" + "a".repeat(43);
 const INVITE = "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6";
 const ROOM_ID = "00000000-0000-4000-8000-000000000001";
-const ROOM_TOKEN = `armj1_${"A".repeat(43)}`;
+const ROOM_TOKEN = `armj1_${"A".repeat(43)}~${"A".repeat(43)}`;
 
 describe("resolveDeepLinkTarget", () => {
   describe("dividimos:// scheme", () => {

@@ -1,8 +1,6 @@
 import { isAcceptedAppOrigin, PRODUCTION_CLAIM_ORIGIN } from "@/lib/claim-qr";
 import { parseRoomLinkFragment } from "@/lib/e2ee/room-key";
 
-export const ASSIGNMENT_ROOM_JOIN_TOKEN_RE = /^armj1_[A-Za-z0-9_-]{43}$/;
-
 const ROOM_ID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const ROOM_PATH_RE =
@@ -11,19 +9,19 @@ const WHITESPACE_RE = /\s/;
 
 export interface AssignmentRoomQrResult {
   roomId: string;
-  token: string;
+  fragment: string;
   url: string;
+}
+
+function isRoomFragment(roomId: string, fragment: string): boolean {
+  return !fragment.startsWith("#") && readAssignmentRoomFragment(roomId, fragment) !== null;
 }
 
 export function buildAssignmentRoomUrl(
   roomId: string,
-  joinToken: string
+  fragment: string
 ): string {
-  if (
-    !ROOM_ID_RE.test(roomId) ||
-    !joinToken.startsWith("armj1_") ||
-    (!ASSIGNMENT_ROOM_JOIN_TOKEN_RE.test(joinToken) && !readAssignmentRoomFragment(roomId, joinToken))
-  ) {
+  if (!isRoomFragment(roomId, fragment)) {
     throw new Error("Invalid assignment room URL input");
   }
 
@@ -31,7 +29,7 @@ export function buildAssignmentRoomUrl(
     process.env.NODE_ENV === "production"
       ? PRODUCTION_CLAIM_ORIGIN
       : window.location.origin;
-  return `${origin}/room/${roomId.toLowerCase()}#${joinToken}`;
+  return `${origin}/room/${roomId.toLowerCase()}#${fragment}`;
 }
 
 // The room page reads the URL the browser already opened, so the accepted-origin
@@ -73,12 +71,12 @@ export function parseAssignmentRoomQrCode(
   if (!pathMatch || !parsed.hash.startsWith("#")) return null;
 
   const roomId = pathMatch[1]?.toLowerCase();
-  const token = parsed.hash.slice(1);
-  if (!roomId || !ASSIGNMENT_ROOM_JOIN_TOKEN_RE.test(token)) return null;
+  const fragment = parsed.hash.slice(1);
+  if (!roomId || !isRoomFragment(roomId, fragment)) return null;
 
   return {
     roomId,
-    token,
-    url: `/room/${roomId}#${token}`,
+    fragment,
+    url: `/room/${roomId}#${fragment}`,
   };
 }
