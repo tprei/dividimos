@@ -61,7 +61,7 @@ function storeEditedHead(authorId: string, edit: EditIntent): void {
   entry.lastVersionNo = 2;
   entry.versions = [
     ...entry.versions,
-    { seq: 7, versionNo: 2, valid: true, reason: null, lifecycle: "active", authorId },
+    { seq: 7, versionNo: 2, valid: true, reason: null, lifecycle: "active", authorId, money: built.value.money },
   ];
   entry.current = {
     versionNo: 2,
@@ -225,7 +225,7 @@ describe("ledger-write", () => {
     if (!entry) throw new Error("seed missing");
     entry.lastVersionNo = 2;
     entry.versions = [...entry.versions, {
-      seq: 2, versionNo: 2, valid: false, reason: "bad_signature", lifecycle: "active", authorId: ME,
+      seq: 2, versionNo: 2, valid: false, reason: "bad_signature", lifecycle: "active", authorId: ME, money: null,
     }];
     entry.invalidLatest = true;
     const v2Invalid = { ...v1, versionNo: 2, prevHash: v1.versionHash, versionHash: randomBytes(32) };
@@ -354,6 +354,7 @@ describe("ledger-write", () => {
         reason: null,
         lifecycle: "active",
         authorId: ME,
+        money: null,
         versionHash: fromPgBytea(lastCallArgs().p_version_hash as string),
       },
     ];

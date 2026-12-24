@@ -132,7 +132,7 @@ function expenseState(authorId: string): GroupLedgerState {
     createdAt: CREATED_AT,
     v1AssignmentRoomId: null,
     lastVersionNo: 1,
-    versions: [{ seq: 1, versionNo: 1, valid: true, reason: null, lifecycle: "active", authorId }],
+    versions: [{ seq: 1, versionNo: 1, valid: true, reason: null, lifecycle: "active", authorId, money: null }],
     current: null,
     invalidLatest: false,
     unsupported: false,

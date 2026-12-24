@@ -21,5 +21,12 @@ export const myPartExamples: ExampleSet = {
         </div>
       ),
     },
+    {
+      id: "small",
+      title: "On a 14px line",
+      render: () => (
+        <p className="text-sm leading-5 text-muted-foreground"><MyPart shareCents={4200} paidCents={0} size="sm" /></p>
+      ),
+    },
   ],
 };

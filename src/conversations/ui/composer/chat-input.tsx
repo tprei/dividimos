@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useRef, useState, type ReactNode } from "react";
+import { useCallback, useRef, useState } from "react";
+import { ComposerMenu, type ComposerMenuItem } from "@/conversations/ui/composer/composer-menu";
 import {
   ComposerDock,
   ComposerField,
@@ -19,11 +20,11 @@ interface ChatInputProps {
   onSend: (content: string, clientId: string) => Promise<void>;
   onError?: (error: unknown) => void;
   disabled?: boolean;
-  actions?: ReactNode;
+  /** What the plus offers. Without any there is no plus. */
+  menu?: readonly ComposerMenuItem[];
 }
 
-export function ChatInput({ groupId, onSend, onError, disabled, actions }: ChatInputProps) {
-
+export function ChatInput({ groupId, onSend, onError, disabled, menu = [] }: ChatInputProps) {
   const [value, setValue] = useState("");
   const [sending, setSending] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -83,6 +84,7 @@ export function ChatInput({ groupId, onSend, onError, disabled, actions }: ChatI
   return (
     <ComposerDock>
       <ComposerField align="end">
+        {menu.length > 0 && <ComposerMenu items={menu} />}
         <textarea
           ref={textareaRef}
           value={value}
@@ -92,16 +94,16 @@ export function ChatInput({ groupId, onSend, onError, disabled, actions }: ChatI
             resetHeight();
           }}
           onKeyDown={handleKeyDown}
-          placeholder="Mensagem..."
+          placeholder="Mensagem"
           disabled={disabled || sending}
           rows={1}
           aria-label="Mensagem"
           className={cn(
             styles.autosize,
-            "max-h-[120px] min-h-11 min-w-0 flex-1 resize-none bg-transparent px-3 py-2.5 text-base leading-6 outline-none placeholder:text-muted-foreground disabled:opacity-50 fine-only:text-sm",
+            "max-h-[120px] min-h-11 min-w-0 flex-1 resize-none bg-transparent py-2.5 text-base leading-6 outline-none placeholder:text-muted-foreground disabled:opacity-50 fine-only:text-sm",
+            menu.length > 0 ? "px-1" : "px-3",
           )}
         />
-        {actions && value.length === 0 && <div className="flex shrink-0 items-center">{actions}</div>}
         <ComposerSendButton
           onClick={handleSend}
           disabled={!canSend}

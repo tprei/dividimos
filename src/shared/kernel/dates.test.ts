@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { formatBrazilianDate, formatOccurredOn } from "./dates";
+import { dayLabel, formatBrazilianDate, formatOccurredOn } from "./dates";
 
 describe("formatBrazilianDate", () => {
   it("renders the calendar day in Brazil time, not the server's UTC day", () => {
@@ -26,6 +26,21 @@ describe("formatBrazilianDate", () => {
       year: "numeric",
     });
     expect(out).toBe("11/04/2026");
+  });
+});
+
+describe("dayLabel", () => {
+  const today = new Date(2026, 2, 10, 9, 0);
+
+  it("names today and yesterday, across a month too", () => {
+    expect(dayLabel(new Date(2026, 2, 10, 23, 59), today)).toBe("Hoje");
+    expect(dayLabel(new Date(2026, 2, 9, 0, 1), today)).toBe("Ontem");
+    expect(dayLabel(new Date(2026, 1, 28), new Date(2026, 2, 1))).toBe("Ontem");
+  });
+
+  it("writes older days out, with the year once it is another one", () => {
+    expect(dayLabel(new Date(2026, 2, 8), today)).toBe("8 de março");
+    expect(dayLabel(new Date(2025, 11, 31), today)).toBe("31 de dezembro de 2025");
   });
 });
 

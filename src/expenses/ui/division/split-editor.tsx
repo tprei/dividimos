@@ -9,6 +9,7 @@ import { CurrencyInput } from "@/shared/ui/currency-input";
 import { PillButton } from "@/shared/ui/pill-button";
 import { SegmentedControl } from "@/shared/ui/segmented-control";
 import { SelectionMark } from "@/shared/ui/selection-mark";
+import { cn } from "@/shared/ui/cn";
 import { haptics } from "@/shared/device/haptics";
 import { formatBRL } from "@/shared/kernel/cents";
 import { parseAllocationPercentText } from "@/shared/kernel/decimal-text";
@@ -129,7 +130,7 @@ export function SplitEditor({
 }: SplitEditorProps) {
   return (
     <div className="space-y-2">
-      <div className="flex items-center gap-2 split-typing:hidden">
+      <div className="flex flex-wrap items-center gap-2 split-typing:hidden">
         <SegmentedControl
           aria-label={`Como dividir: ${label}`}
           value={mode}
@@ -141,12 +142,12 @@ export function SplitEditor({
           className="flex-1"
         />
         {onSplitEvenly && (
-          <Button type="button" variant="ghost" size="sm" onClick={() => { haptics.selectionChanged(); onSplitEvenly(); }}>
+          <Button type="button" variant="ghost" size="sm" className="ml-auto" onClick={() => { haptics.selectionChanged(); onSplitEvenly(); }}>
             Dividir igual
           </Button>
         )}
       </div>
-      <ul aria-label={label} className="divide-y divide-border overflow-hidden rounded-panel border border-border bg-card">
+      <ul aria-label={label} className="@container divide-y divide-border overflow-hidden rounded-panel border border-border bg-card">
         {people.map((person) => {
           const selected = included.includes(person.id);
           const cents = centsById[person.id] ?? 0;
@@ -154,7 +155,7 @@ export function SplitEditor({
           const extra = selected && mode !== "equal" ? (completable[person.id] ?? 0) : 0;
           return (
             <li key={person.id}>
-              <div className="flex min-h-12 items-center gap-2 pr-2">
+              <div className="flex min-h-12 items-center justify-end gap-x-2 pr-2 @max-3xs:flex-wrap @max-3xs:pb-1">
                 <button
                   type="button"
                   aria-pressed={selected}
@@ -162,7 +163,11 @@ export function SplitEditor({
                     haptics.selectionChanged();
                     onToggle(person.id);
                   }}
-                  className="flex min-h-12 min-w-0 flex-1 items-center gap-2.5 pl-3 text-left outline-none focus-visible:bg-muted/60"
+                  className={cn(
+                    "flex min-h-12 min-w-0 flex-1 items-center gap-2.5 pl-3 text-left outline-none focus-visible:bg-muted/60 @max-3xs:max-w-full @max-3xs:min-w-auto @max-[10rem]:gap-1.5 @max-[10rem]:pl-2",
+                    selected && mode === "percentage" && "@max-[14rem]:basis-full",
+                    selected && mode === "fixed" && "@max-3xs:basis-full",
+                  )}
                 >
                   <SelectionMark selected={selected} />
                   {person.isGuest ? (
@@ -170,7 +175,7 @@ export function SplitEditor({
                   ) : (
                     <UserAvatar id={person.id} name={person.name} avatarUrl={person.avatarUrl} size="sm" />
                   )}
-                  <span className="min-w-0 truncate text-sm font-semibold" title={person.name}>
+                  <span className="min-w-0 truncate text-sm font-semibold @max-3xs:wrap-break-word @max-3xs:whitespace-normal" title={person.name}>
                     {person.label}
                   </span>
                 </button>
@@ -211,14 +216,16 @@ export function SplitEditor({
                 )}
               </div>
               {selected && mode === "percentage" && (
-                <div className="-mt-1.5 flex items-center gap-2 pr-2 pl-[2.625rem]">
-                  <ShareSlider
-                    basisPoints={basisPoints}
-                    onChange={(value, gesture) => onShareChange(person.id, value, gesture)}
-                    label={`Ajustar o percentual que ${person.name} ${shareVerb}`}
-                    valueText={`${percentLabel(basisPoints)}%, ${formatBRL(cents)}`}
-                  />
-                  <span className="w-[4.75rem] shrink-0 text-right text-xs text-muted-foreground tabular-nums">
+                <div className="-mt-1.5 flex items-center justify-end gap-x-2 pr-2 pl-[2.625rem] @max-3xs:flex-wrap @max-3xs:pl-3">
+                  <div className="flex min-w-28 flex-1">
+                    <ShareSlider
+                      basisPoints={basisPoints}
+                      onChange={(value, gesture) => onShareChange(person.id, value, gesture)}
+                      label={`Ajustar o percentual que ${person.name} ${shareVerb}`}
+                      valueText={`${percentLabel(basisPoints)}%, ${formatBRL(cents)}`}
+                    />
+                  </div>
+                  <span className="min-w-[4.75rem] shrink-0 text-right text-xs text-muted-foreground tabular-nums">
                     {formatBRL(cents)}
                   </span>
                 </div>

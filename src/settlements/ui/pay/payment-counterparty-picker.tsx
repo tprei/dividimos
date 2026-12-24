@@ -1,6 +1,7 @@
 "use client";
 
 import { Check } from "lucide-react";
+import { useId } from "react";
 import { UserAvatar } from "@/people/ui/user-avatar";
 import { cn } from "@/shared/ui/cn";
 import { handleRadioNav } from "./group-radio-keyboard";
@@ -12,6 +13,7 @@ interface Person {
 }
 
 interface PaymentCounterpartyPickerProps<P extends Person> {
+  title?: string;
   people: readonly P[];
   selectedId: string | undefined;
   onPick: (person: P) => void;
@@ -23,15 +25,16 @@ interface PaymentCounterpartyPickerProps<P extends Person> {
 }
 
 export function PaymentCounterpartyPicker<P extends Person>({
-  people, selectedId, onPick, names, shortNames, disabled,
+  title = "Com quem?", people, selectedId, onPick, names, shortNames, disabled,
 }: PaymentCounterpartyPickerProps<P>) {
+  const titleId = useId();
   const focusIndex = Math.max(people.findIndex((person) => person.id === selectedId), 0);
   return (
-    <section aria-labelledby="group-payment-who">
-      <h3 id="group-payment-who" className="mb-2 text-sm text-muted-foreground">Com quem?</h3>
+    <section aria-labelledby={titleId}>
+      <h3 id={titleId} className="mb-2 text-sm text-muted-foreground">{title}</h3>
       <div
         role="radiogroup"
-        aria-labelledby="group-payment-who"
+        aria-labelledby={titleId}
         className="-mx-4 flex snap-x gap-1 overflow-x-auto px-3 pt-1 pb-1 [scrollbar-width:none]"
       >
         {people.map((person, index) => {

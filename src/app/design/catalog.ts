@@ -54,6 +54,7 @@ import { sharePanelExamples } from "@/shared/ui/share-panel.examples";
 import { skeletonExamples } from "@/shared/ui/skeleton.examples";
 import { swipeableArchiveRowExamples } from "@/shared/ui/swipeable-archive-row.examples";
 import { syncErrorStateExamples } from "@/shared/ui/sync-error-state.examples";
+import { timelineCardExamples } from "@/conversations/ui/thread/timeline-card.examples";
 import { unreadBadgeExamples } from "@/shared/ui/unread-badge.examples";
 import { userAvatarExamples } from "@/people/ui/user-avatar.examples";
 import { viewLayerExamples } from "@/shared/ui/view-layer.examples";
@@ -120,6 +121,7 @@ export const CATALOG: readonly ExampleSet[] = [
   splitModeTagExamples,
   swipeableArchiveRowExamples,
   syncErrorStateExamples,
+  timelineCardExamples,
   unreadBadgeExamples,
   userAvatarExamples,
   viewLayerExamples,

@@ -41,7 +41,7 @@ export function ChatDraftCard({
       className="rounded-2xl border bg-card p-4"
       data-testid="chat-draft-card"
     >
-      <ChatDraftCardHeader confidence={result.confidence} isConfirmed={isConfirmed} />
+      <ChatDraftCardHeader isConfirmed={isConfirmed} />
 
       <ChatDraftCardDetails result={result} />
 
@@ -50,8 +50,8 @@ export function ChatDraftCard({
           className="mt-3 flex items-center gap-2 rounded-xl border border-warning/30 bg-warning/10 p-3 text-xs text-warning-text"
           data-testid="low-confidence-warning"
         >
-          <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-          A IA não tem certeza sobre alguns dados. Revise antes de confirmar.
+          <AlertTriangle aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+          Confira os valores
         </div>
       )}
 

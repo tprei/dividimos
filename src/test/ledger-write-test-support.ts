@@ -166,7 +166,7 @@ export async function confirmedLedger(_groupId: string, seq: number): Promise<Ca
     folded.expenses.set(EXPENSE, {
       creatorId: ME, createdAt: CREATED_AT, v1AssignmentRoomId: null, lastVersionNo: versionNo, current: null,
       invalidLatest: false, unsupported: false,
-      versions: [{ seq, versionNo, lifecycle, valid: true, reason: null, authorId: ME, versionHash: fromPgBytea(hash) }],
+      versions: [{ seq, versionNo, lifecycle, valid: true, reason: null, authorId: ME, versionHash: fromPgBytea(hash), money: null }],
     });
   } else if (seq === 8) {
     folded.settlements.set(SETTLEMENT, confirmedSettlement());

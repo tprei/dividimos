@@ -4,7 +4,6 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import type { DeviceApprovalRow } from "@/keys/infrastructure/device-approval-rpc";
-import { displayNames } from "@/people/domain/display-name";
 import { selectVisibleActivityEvents } from "@/shell/application/activity-rows";
 import { loadActivity } from "@/shell/application/load-activity";
 import { useAppStore } from "@/store/app-store";
@@ -82,11 +81,6 @@ export function useNotificationsPreview({ open, invitations, approvals, meId }: 
   const previewInvitations = invitations.slice(0, PREVIEW_LIMIT - previewApprovals.length);
   const remainingRows = PREVIEW_LIMIT - previewApprovals.length - previewInvitations.length;
   const previewEvents = useMemo(() => discardableEvents.slice(0, remainingRows), [discardableEvents, remainingRows]);
-  const actorNames = useMemo(() => displayNames(
-    previewEvents.flatMap((event) => event.actor ? [event.actor] : []),
-    { style: "full", viewerId: meId },
-  ), [previewEvents, meId]);
-
   const previewGroupIds = useMemo(
     () => Array.from(new Set(previewEvents.map((event) => event.groupId))),
     [previewEvents],
@@ -105,7 +99,6 @@ export function useNotificationsPreview({ open, invitations, approvals, meId }: 
     approvals: previewApprovals,
     invitations: previewInvitations,
     events: previewEvents,
-    actorNames,
     groups,
     isEmpty:
       previewApprovals.length === 0 &&

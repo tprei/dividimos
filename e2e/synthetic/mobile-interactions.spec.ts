@@ -24,6 +24,7 @@ test.describe("Mobile interactions", () => {
     await page.goto(`/app/groups/${group.id}/chat`);
     await page.waitForLoadState("networkidle");
 
+    await page.getByRole("button", { name: "Adicionar", exact: true }).click();
     await page.getByRole("button", { name: "Registrar pagamento" }).click();
     const form = page.getByTestId("group-payment-sheet");
     await expect(form).toBeVisible();

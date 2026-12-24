@@ -12,7 +12,7 @@
 // can flag "text-${size}"-style utility-name interpolation.
 export const DYNAMIC = "\u0001";
 
-export const CLASS_ATTRIBUTE_NAMES = ["className", "class", "containerClassName", "ring"];
+export const CLASS_ATTRIBUTE_NAMES = ["className", "class", "containerClassName"];
 export const CLASS_PROPERTY_NAMES = ["className", "class", "containerClassName"];
 
 const CLASS_ATTRIBUTE_SET = new Set(CLASS_ATTRIBUTE_NAMES);
@@ -20,9 +20,6 @@ const CLASS_ATTRIBUTE_SET = new Set(CLASS_ATTRIBUTE_NAMES);
 // at their definition, because consumers in other files cannot resolve them.
 const CLASS_EXPORT_NAME = /(?:class(?:es|name)?|styles?|recipe)$/i;
 const CLASS_PROPERTY_SET = new Set(CLASS_PROPERTY_NAMES);
-// "ring" is the chat rail avatar's verified forwarding prop (chat-rail-row.tsx
-// passes it straight into UserAvatar's className); it is a JSX attribute sink
-// only, never an object property sink.
 const OPENERS = new Set(["[", "(", "{"]);
 const CLOSERS = new Set(["]", ")", "}"]);
 const QUOTES = new Set(['"', "'"]);

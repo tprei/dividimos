@@ -30,7 +30,24 @@ export interface NotificationRowProps {
   href: string;
   onNavigate: () => void;
   onDiscard: () => void;
+  avatar: ReactNode;
   children: ReactNode;
+}
+
+function UnreadFace({ eventId, unread, avatar }: Pick<NotificationRowProps, "eventId" | "unread" | "avatar">) {
+  return (
+    <span className="relative shrink-0">
+      {avatar}
+      {unread && (
+        <span
+          data-testid={`unread-dot-${eventId}`}
+          role="img"
+          aria-label="Não lida"
+          className="absolute -top-0.5 -right-0.5 size-3 rounded-full bg-primary ring-2 ring-popover"
+        />
+      )}
+    </span>
+  );
 }
 
 export function NotificationRow({
@@ -39,6 +56,7 @@ export function NotificationRow({
   href,
   onNavigate,
   onDiscard,
+  avatar,
   children,
 }: NotificationRowProps) {
   const reducedMotion = useReducedMotion();
@@ -102,16 +120,7 @@ export function NotificationRow({
     onNavigate();
   };
 
-  const marker = unread ? (
-    <span
-      data-testid={`unread-dot-${eventId}`}
-      role="img"
-      aria-label="Não lida"
-      className="mt-1.5 size-2 shrink-0 rounded-full bg-primary"
-    />
-  ) : (
-    <span aria-hidden="true" className="mt-1.5 size-2 shrink-0" />
-  );
+  const face = <UnreadFace eventId={eventId} unread={unread} avatar={avatar} />;
 
   // Reduced motion removes the gesture entirely: the action sits inline where
   // it stays reachable without a drag.
@@ -124,9 +133,9 @@ export function NotificationRow({
             haptics.tap();
             onNavigate();
           }}
-          className="flex min-h-11 min-w-0 flex-1 items-start gap-2 rounded-lg transition-colors hover:bg-accent/40 focus-visible:outline-2 focus-visible:outline-ring"
+          className="flex min-h-11 min-w-0 flex-1 items-start gap-2.5 rounded-lg transition-colors hover:bg-accent/40 focus-visible:outline-2 focus-visible:outline-ring"
         >
-          {marker}
+          {face}
           {children}
         </Link>
         <IconButton
@@ -169,9 +178,9 @@ export function NotificationRow({
           href={href}
           onClick={handleRowClick}
           draggable={false}
-          className="flex min-h-11 items-start gap-2 rounded-lg p-2 transition-colors hover:bg-accent/40 focus-visible:outline-2 focus-visible:outline-ring"
+          className="flex min-h-11 items-start gap-2.5 rounded-lg p-2 transition-colors hover:bg-accent/40 focus-visible:outline-2 focus-visible:outline-ring"
         >
-          {marker}
+          {face}
           {children}
         </Link>
       </motion.div>

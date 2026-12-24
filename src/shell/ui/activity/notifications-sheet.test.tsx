@@ -254,6 +254,18 @@ describe("NotificationsSheet", () => {
     expect(onOpenApproval).toHaveBeenCalledExactlyOnceWith(row);
   });
 
+  it("puts the unread dot on the face, and nothing where there is nothing unread", () => {
+    useAppStore.setState((state) => ({
+      activityViewedAt: { [me.id]: "2026-09-01T00:00:00.000Z" },
+      activity: { ...state.activity, readIds: [8] },
+    }));
+    renderSheet();
+
+    const dot = within(rowFor("Alguém adicionou Pizza")).getByRole("img", { name: "Não lida" });
+    expect(dot.parentElement).toHaveTextContent("CM");
+    expect(within(rowFor("Alguém adicionou Cinema")).queryByRole("img", { name: "Não lida" })).toBeNull();
+  });
+
   it("discards a row: it leaves the preview and stops counting as unread", async () => {
     const { user } = renderSheet();
 

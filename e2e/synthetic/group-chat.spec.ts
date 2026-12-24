@@ -20,7 +20,7 @@ test.describe("Group chat", () => {
     await page.goto(`/app/groups/${group.id}/chat`);
     await page.waitForLoadState("networkidle");
 
-    const input = page.getByPlaceholder("Mensagem...");
+    const input = page.getByPlaceholder("Mensagem");
     await expect(input).toBeVisible();
 
     const testMessage = "E aí galera do grupo!";
@@ -69,6 +69,7 @@ test.describe("Group chat", () => {
       await chat.waitForLoadState("networkidle");
     }
 
+    await bobPage.getByRole("button", { name: "Adicionar", exact: true }).click();
     await bobPage.getByRole("button", { name: "Registrar pagamento" }).click();
     await expect(bobPage.getByTestId("group-payment-sheet").getByRole("button", { name: /^Tudo R\$\s*23,51$/ })).toHaveAttribute("aria-pressed", "true");
     await bobPage.getByTestId("group-payment-confirm").click();
@@ -77,17 +78,49 @@ test.describe("Group chat", () => {
       const card = chat.getByTestId("event-settlement-card");
       await expect(card).toHaveCount(1, { timeout: 15000 });
       await expect(card).toContainText(/R\$\s*23,51/);
-      await expect(card).toContainText("Confirmado");
+      await expect(chat.getByTestId("group-settled-card")).toBeVisible();
     }
 
-    await bobPage.getByRole("button", { name: "Desfazer", exact: true }).click();
-    await bobPage.getByRole("dialog").getByRole("button", { name: "Desfazer", exact: true }).click();
+    await bobPage.getByTestId("event-settlement-card").click();
+    await bobPage.getByRole("button", { name: "Desfazer pagamento", exact: true }).click();
+    await bobPage.getByRole("dialog", { name: /Desfazer/ }).getByRole("button", { name: "Desfazer", exact: true }).click();
 
     for (const chat of [page, bobPage]) {
-      await expect(chat.getByTestId("event-settlement-card").filter({ hasText: "Desfeito" }).last()).toBeVisible({ timeout: 15000 });
-      await expect(chat.getByText("Confirmado")).toHaveCount(0);
-      await expect(chat.getByRole("button", { name: "Desfazer", exact: true })).toHaveCount(0);
+      await expect(chat.getByTestId("event-settlement-card").filter({ hasText: "Desfeito" })).toBeVisible({ timeout: 15000 });
+      await expect(chat.getByText("Bob desfez um pagamento").or(chat.getByText("Você desfez um pagamento"))).toBeVisible();
+      await expect(chat.getByTestId("group-settled-card")).toHaveCount(0);
     }
+    await bobPage.getByTestId("event-settlement-card").click();
+    await expect(bobPage.getByTestId("settlement-detail-status")).toHaveText("Desfeito");
+    await expect(bobPage.getByRole("button", { name: "Desfazer pagamento", exact: true })).toHaveCount(0);
+  });
+
+  test("splits a bill between some of the group from its chat", async ({ page, seed, loginAs }) => {
+    const alice = await seed.createUser({ name: "Alice Divide" });
+    const bob = await seed.createUser({ name: "Bob Divide" });
+    const carol = await seed.createUser({ name: "Carol Divide" });
+    const group = await seed.createGroup(alice.id, [bob.id, carol.id], "Grupo que Divide");
+
+    await loginAs(alice, { navigate: false });
+    await page.goto(`/app/groups/${group.id}/chat`);
+    await page.waitForLoadState("networkidle");
+    await page.getByRole("button", { name: "Adicionar", exact: true }).click();
+    await page.getByRole("button", { name: "Dividir conta", exact: true }).click();
+
+    const sheet = page.getByTestId("quick-split-sheet");
+    await sheet.getByRole("textbox", { name: "Nome da conta" }).fill("Pastel");
+    await sheet.getByRole("textbox", { name: "Valor total" }).fill("30,00");
+    await sheet.getByRole("list", { name: "Quem consumiu" }).getByRole("button", { name: /Carol/ }).click();
+    await sheet.getByTestId("quick-split-confirm").click();
+
+    const card = page.getByTestId("event-expense-card");
+    await expect(card).toContainText(/Pastel.*R\$\s*30,00.*Você pagou.*você adiantou.*R\$\s*15,00/, { timeout: 15000 });
+
+    await page.getByRole("button", { name: /^Cobrar R\$\s*15,00$/ }).click();
+    await page.getByRole("dialog", { name: "Cobrar Bob Divide" }).getByRole("button", { name: "Registrar pagamento" }).click();
+    await expect(page.getByTestId("event-settlement-card")).toContainText(/Bob pagou.*você/, { timeout: 15000 });
+    await expect(page.getByTestId("group-settled-card")).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Cobrar/ })).toHaveCount(0);
   });
 });
 

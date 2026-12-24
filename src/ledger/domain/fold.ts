@@ -6,7 +6,7 @@ import type {
   DecryptedSettlementVoid,
   MoneyV1,
 } from "./facts";
-import { contributingRowsOf, foldKey } from "./nets";
+import { bumpNet, contributingRowsOf, foldKey, replaceContribution } from "./nets";
 import {
   type FactInvalidReason,
   type FactValidation,
@@ -26,6 +26,8 @@ export type ExpenseVersionRecord = {
   reason: FactInvalidReason | null;
   valid: boolean;
   lifecycle: "active" | "deleted";
+  /** What this version divided. Null for a version the fold rejected. */
+  money: MoneyV1 | null;
 };
 
 export type ExpenseCurrentVersion = {
@@ -98,23 +100,6 @@ export function emptyGroupLedgerState(groupId: string): GroupLedgerState {
   };
 }
 
-function bumpRawNet(nets: Map<string, number>, key: string, delta: number): void {
-  const updated = (nets.get(key) ?? 0) + delta;
-  if (updated === 0) nets.delete(key);
-  else nets.set(key, updated);
-}
-
-function replaceContribution(
-  nets: Map<string, number>,
-  before: ReadonlyMap<string, number>,
-  after: ReadonlyMap<string, number>,
-): void {
-  for (const key of new Set([...before.keys(), ...after.keys()])) {
-    const delta = (after.get(key) ?? 0) - (before.get(key) ?? 0);
-    if (delta !== 0) bumpRawNet(nets, key, delta);
-  }
-}
-
 function nextExpenseEntry(
   entry: ExpenseFoldEntry | undefined,
   fact: DecryptedExpenseVersion,
@@ -137,6 +122,7 @@ function nextExpenseEntry(
       versionNo: fact.versionNo, seq: fact.seq, valid: verdict.ok,
       reason: verdict.ok ? null : verdict.reason, lifecycle: fact.lifecycle,
       authorId: fact.authorId, versionHash: fact.versionHash,
+      money: verdict.ok ? fact.money : null,
     }],
   };
   if (!verdict.ok) {
@@ -208,8 +194,8 @@ function applySettlement(state: GroupLedgerState, fact: DecryptedSettlement): vo
     voidedBy: null,
   });
   if (!verdict.ok) return;
-  bumpRawNet(state.rawNets, foldKey(fact.fromKind, fact.fromId), amountCents);
-  bumpRawNet(state.rawNets, foldKey("user", fact.toUserId), -amountCents);
+  bumpNet(state.rawNets, foldKey(fact.fromKind, fact.fromId), amountCents);
+  bumpNet(state.rawNets, foldKey("user", fact.toUserId), -amountCents);
 }
 
 function applySettlementVoid(state: GroupLedgerState, fact: DecryptedSettlementVoid): void {
@@ -221,8 +207,8 @@ function applySettlementVoid(state: GroupLedgerState, fact: DecryptedSettlementV
   state.settlements.set(fact.settlementId, {
     ...settlement, voided: true, voidSeq: fact.seq, voidedAt: fact.createdAt, voidedBy: fact.authorId,
   });
-  bumpRawNet(state.rawNets, foldKey(settlement.fromKind, settlement.fromId), -settlement.amountCents);
-  bumpRawNet(state.rawNets, foldKey("user", settlement.toUserId), settlement.amountCents);
+  bumpNet(state.rawNets, foldKey(settlement.fromKind, settlement.fromId), -settlement.amountCents);
+  bumpNet(state.rawNets, foldKey("user", settlement.toUserId), settlement.amountCents);
 }
 
 function applyGuestClaim(state: GroupLedgerState, fact: DecryptedGuestClaim): void {

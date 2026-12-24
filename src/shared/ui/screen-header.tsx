@@ -37,7 +37,7 @@ export function ScreenHeader({
   const titleColumn = (
     <>
       <div className="flex min-w-0 items-center gap-2 [&>*:not(h1)]:shrink-0">
-        <h1 title={title} className="line-clamp-2 min-w-0 text-lg leading-6 font-bold tracking-tight break-words">{title}</h1>
+        <h1 title={title} className="line-clamp-2 min-w-0 pr-px text-lg leading-6 font-bold tracking-tight break-words">{title}</h1>
         {titleBadge}
       </div>
       {subtitle && <p title={subtitle} className="truncate text-xs leading-4 text-muted-foreground">{subtitle}</p>}

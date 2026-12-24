@@ -1,3 +1,6 @@
+import type { DebtRow } from "@/groups/domain/debts";
+import type { Person } from "@/people/domain/person";
+
 export type PaymentMode = "pay" | "collect";
 
 export interface CounterpartyDebt {
@@ -14,6 +17,20 @@ export function pairDirection(
   return mode === "pay"
     ? { fromId: meId, toId: counterpartyId }
     : { fromId: counterpartyId, toId: meId };
+}
+
+/** The people a payment can be with, each with what is open between them and the viewer. */
+export function paymentCounterpartiesOf(
+  people: readonly Person[],
+  debts: readonly DebtRow[],
+): (Person & CounterpartyDebt)[] {
+  const openCents = (id: string, direction: DebtRow["direction"]) =>
+    debts.find((debt) => debt.counterpartyId === id && debt.direction === direction)?.amountCents ?? 0;
+  return people.map((person) => ({
+    ...person,
+    owedByMeCents: openCents(person.id, "owes"),
+    owedToMeCents: openCents(person.id, "owed"),
+  }));
 }
 
 /** The member you have the most open money with, in either direction. */

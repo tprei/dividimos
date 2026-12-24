@@ -5,6 +5,8 @@ import { DollarSign } from "lucide-react";
 import { Popover, PopoverContent, PopoverTitle } from "@/shared/ui/popover";
 import { AmountQuickAdd } from "@/expenses/ui/division/amount-quick-add";
 import { displayNames } from "@/people/domain/display-name";
+import type { Person } from "@/people/domain/person";
+import { PaymentCounterpartyPicker } from "@/settlements/ui/pay/payment-counterparty-picker";
 import { discardChoice, useConfirmation } from "@/shared/ui/use-confirmation";
 import { useAppViewport } from "@/shared/device/use-app-viewport";
 import { usePendingOperation } from "@/settlements/ui/pay/pending-operation";
@@ -18,11 +20,11 @@ import { QuickChargeFooter } from "@/conversations/ui/quick-actions/quick-charge
 export type QuickChargeStatus = "idle" | "confirming" | "confirmed" | "error" | "unknown";
 
 export interface QuickChargeSheetProps {
-  counterpartyName: string;
-  counterpartyHandle: string;
+  /** Who can be charged. With more than one the form asks which. */
+  people: readonly [Person, ...Person[]];
   currentUserHandle: string;
-  onConfirm: (result: TypedExpense) => void;
-  onEdit: (result: TypedExpense) => void;
+  onConfirm: (result: TypedExpense, person: Person) => void;
+  onEdit: (result: TypedExpense, person: Person) => void;
   onDismiss: () => void;
   onLeavePending: () => void;
   status?: QuickChargeStatus;
@@ -33,9 +35,28 @@ export interface QuickChargeSheetProps {
   anchor: HTMLElement | null;
 }
 
+function QuickChargePerson({ people, person, labels, onPick, disabled }: {
+  people: readonly Person[];
+  person: Person;
+  labels: ReadonlyMap<string, string>;
+  onPick: (handle: string) => void;
+  disabled: boolean;
+}) {
+  if (people.length === 1) return null;
+  return (
+    <PaymentCounterpartyPicker
+      people={people}
+      selectedId={person.id}
+      onPick={({ handle }) => onPick(handle)}
+      names={new Map(people.map(({ id, name }) => [id, name]))}
+      shortNames={new Map(people.map(({ id, handle, name }) => [id, labels.get(handle) ?? name]))}
+      disabled={disabled}
+    />
+  );
+}
+
 export function QuickChargeSheet({
-  counterpartyName,
-  counterpartyHandle,
+  people,
   currentUserHandle,
   onConfirm,
   onEdit,
@@ -46,9 +67,14 @@ export function QuickChargeSheet({
   frozen,
   anchor,
 }: QuickChargeSheetProps) {
+  const [personHandle, setPersonHandle] = useState(
+    frozen?.participants[0]?.matchedHandle ?? people[0].handle,
+  );
+  const person = people.find(({ handle }) => handle === personHandle) ?? people[0];
+  const { name: counterpartyName, handle: counterpartyHandle } = person;
   const labels = displayNames([
     { id: currentUserHandle, name: currentUserHandle },
-    { id: counterpartyHandle, name: counterpartyName, handle: counterpartyHandle },
+    ...people.map(({ name, handle }) => ({ id: handle, name, handle })),
   ], { style: "short", viewerId: currentUserHandle });
   const [amountCents, setAmountCents] = useState(frozen?.amountCents ?? 0);
   const [description, setDescription] = useState(frozen?.title ?? "");
@@ -94,8 +120,8 @@ export function QuickChargeSheet({
       payerIsSelf,
       counterpartyHandle,
     );
-    onConfirm(result);
-  }, [amountCents, displayDescription, payerIsSelf, counterpartyHandle, onConfirm]);
+    onConfirm(result, person);
+  }, [amountCents, displayDescription, payerIsSelf, counterpartyHandle, onConfirm, person]);
 
   const handleEdit = useCallback(() => {
     const result = buildResult(
@@ -104,8 +130,8 @@ export function QuickChargeSheet({
       payerIsSelf,
       counterpartyHandle,
     );
-    onEdit(result);
-  }, [amountCents, displayDescription, payerIsSelf, counterpartyHandle, onEdit]);
+    onEdit(result, person);
+  }, [amountCents, displayDescription, payerIsSelf, counterpartyHandle, onEdit, person]);
 
   return (
     <Popover
@@ -119,6 +145,7 @@ export function QuickChargeSheet({
         side="top"
         align="start"
         aria-busy={status === "confirming"}
+        className="p-4"
         data-testid="quick-charge-sheet"
       >
       <div className="mb-3 flex items-center justify-between">
@@ -129,6 +156,8 @@ export function QuickChargeSheet({
           <PopoverTitle>Nova cobrança</PopoverTitle>
         </div>
       </div>
+
+      <QuickChargePerson people={people} person={person} labels={labels} onPick={setPersonHandle} disabled={isLocked} />
 
       <QuickChargeAmount
         counterpartyName={counterpartyName}

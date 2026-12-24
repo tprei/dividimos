@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
 import {
   chargeAttempts,
@@ -10,6 +10,7 @@ import {
   dmAttemptScope,
   dmCreateStatus,
   dmPendingView,
+  type DmCreateStatus,
   draftAttempts,
   splitAttempts,
   useDmAttempt,
@@ -20,7 +21,6 @@ import {
   wizardUrl,
   type DmBuild,
   type QuickSplitForm,
-  type QuickSplitResult,
 } from "@/conversations/domain/quick-expense";
 import { buildChargeSend, buildDraftSend, buildSplitSend } from "@/conversations/domain/quick-expense-sends";
 import type { DraftConfirmOutcome } from "@/conversations/ui/composer/chat-ai-input";
@@ -32,8 +32,19 @@ import { haptics } from "@/shared/device/haptics";
 
 const SAVED_NOTICE_MS = 1200;
 
+export interface QuickForm<View> {
+  open: boolean;
+  start: () => void;
+  close: () => void;
+  status: DmCreateStatus;
+  errorMessage: string | undefined;
+  /** What a pending or unknown send was built from. */
+  frozen: View | undefined;
+  save: (view: View, build: () => DmBuild) => Promise<void>;
+}
+
 /** One of the small forms over the composer, and the expense it is saving. */
-function useQuickForm<View>(store: DmAttemptStore<View>, kind: AttemptKind, scope: string) {
+function useQuickForm<View>(store: DmAttemptStore<View>, kind: AttemptKind, scope: string): QuickForm<View> {
   const [open, setOpen] = useState(false);
   const entry = useDmAttempt(store, scope);
   const saved = entry?.state === "saved";
@@ -50,10 +61,10 @@ function useQuickForm<View>(store: DmAttemptStore<View>, kind: AttemptKind, scop
   return {
     open,
     close,
-    toggle: () => {
+    start: () => {
       clearSettledDmAttempt(store, scope);
       beginAttempt(kind, scope);
-      setOpen((current) => !current);
+      setOpen(true);
     },
     status: dmCreateStatus(entry),
     errorMessage: entry?.state === "refused" ? entry.message : undefined,
@@ -65,15 +76,53 @@ function useQuickForm<View>(store: DmAttemptStore<View>, kind: AttemptKind, scop
   };
 }
 
-type QuickExpensesInput = { me: Me; groupId: string; counterparty: Person };
-
-/** The three ways of adding an expense without leaving the conversation: charge, split, and typing it. */
-export function useQuickExpenses({ me, groupId, counterparty }: QuickExpensesInput) {
+/** Opens the wizard with what a short form already knows. */
+function useWizardHandoff(me: Me, groupId: string) {
   const router = useRouter();
+  return useCallback(
+    (result: TypedExpense, person: Person) => {
+      const resolution = resolveDraftActors(result, me, person);
+      if (resolution.kind === "error") toast.error(resolution.message);
+      else router.push(wizardUrl(groupId, result, resolution.actors));
+    },
+    [groupId, me, router],
+  );
+}
+
+export interface QuickExpensesInput {
+  me: Me;
+  groupId: string;
+  /** Everyone else a bill here can include. Keep the same array between renders. */
+  others: readonly Person[];
+}
+
+export interface QuickExpenses {
+  scope: string;
+  me: Me;
+  others: readonly Person[];
+  /** The viewer, then the others. */
+  people: readonly Person[];
+  charge: QuickForm<TypedExpense>;
+  split: QuickForm<QuickSplitForm>;
+  chargeAnchor: HTMLElement | null;
+  /** An expense is on its way, so the open form stays where it is. */
+  sending: boolean;
+  startCharge: (anchor: HTMLElement) => void;
+  startSplit: () => void;
+  confirmCharge: (result: TypedExpense, person: Person) => void;
+  editCharge: (result: TypedExpense, person: Person) => void;
+  confirmSplit: (form: QuickSplitForm) => void;
+  closeForms: () => void;
+}
+
+/** The two short forms over a chat's composer: charge one person, or split a bill. */
+export function useQuickExpenses({ me, groupId, others }: QuickExpensesInput): QuickExpenses {
   const scope = dmAttemptScope(me.id, groupId);
   const charge = useQuickForm(chargeAttempts, "dm-charge", scope);
   const split = useQuickForm(splitAttempts, "dm-split", scope);
-  const pendingDraft = dmPendingView(useDmAttempt(draftAttempts, scope));
+  const editCharge = useWizardHandoff(me, groupId);
+  const [chargeAnchor, setChargeAnchor] = useState<HTMLElement | null>(null);
+  const people = useMemo(() => [me, ...others], [me, others]);
   const { close: closeCharge } = charge;
   const { close: closeSplit } = split;
   const closeForms = useCallback(() => {
@@ -82,14 +131,42 @@ export function useQuickExpenses({ me, groupId, counterparty }: QuickExpensesInp
   }, [closeCharge, closeSplit]);
   const sending = charge.status === "confirming" || split.status === "confirming";
 
-  const editDraft = useCallback(
-    (result: TypedExpense) => {
-      const resolution = resolveDraftActors(result, me, counterparty);
-      if (resolution.kind === "error") toast.error(resolution.message);
-      else router.push(wizardUrl(groupId, result, resolution.actors));
+  return {
+    scope,
+    me,
+    others,
+    people,
+    charge,
+    split,
+    chargeAnchor,
+    sending,
+    startCharge: (anchor: HTMLElement) => {
+      if (sending) return;
+      closeSplit();
+      setChargeAnchor(anchor);
+      charge.start();
     },
-    [groupId, me, counterparty, router],
-  );
+    startSplit: () => {
+      if (sending) return;
+      closeCharge();
+      split.start();
+    },
+    confirmCharge: (result, person) =>
+      void charge.save(result, () => buildChargeSend(groupId, result, me, person)),
+    editCharge,
+    confirmSplit: (form) =>
+      void split.save(form, () => buildSplitSend(groupId, form, people.map(({ id }) => id))),
+    closeForms,
+  };
+}
+
+/** The bill the AI wrote from a message between two people, until it is saved or thrown away. */
+export function useQuickDraft({ me, groupId, counterparty }: { me: Me; groupId: string; counterparty: Person }) {
+  const router = useRouter();
+  const scope = dmAttemptScope(me.id, groupId);
+  const pendingDraft = dmPendingView(useDmAttempt(draftAttempts, scope));
+  const handOff = useWizardHandoff(me, groupId);
+  const editDraft = useCallback((result: TypedExpense) => handOff(result, counterparty), [handOff, counterparty]);
 
   const confirmDraft = useCallback(
     async (result: TypedExpense): Promise<DraftConfirmOutcome> => {
@@ -116,21 +193,5 @@ export function useQuickExpenses({ me, groupId, counterparty }: QuickExpensesInp
     [groupId, me, counterparty, router, scope],
   );
 
-  return {
-    scope,
-    charge,
-    split,
-    /** An expense is on its way, so the open form stays where it is. */
-    sending,
-    confirmCharge: (result: TypedExpense) =>
-      charge.save(result, () => buildChargeSend(groupId, result, me, counterparty)),
-    confirmSplit: (result: QuickSplitResult, form: QuickSplitForm) =>
-      split.save(form, () => buildSplitSend(groupId, result, me, counterparty)),
-    pendingDraft,
-    confirmDraft,
-    editDraft,
-    closeForms,
-  };
+  return { pendingDraft, confirmDraft, editDraft };
 }
-
-export type QuickExpenses = ReturnType<typeof useQuickExpenses>;

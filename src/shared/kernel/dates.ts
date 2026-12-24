@@ -44,6 +44,25 @@ export function formatRelativeDate(timestamp: string): string {
   });
 }
 
+/** The heading over what happened on one day: "Hoje", "Ontem", "3 de março", with the year when it is not this one. */
+export function dayLabel(date: Date, today: Date): string {
+  const yesterday = new Date(today);
+  yesterday.setDate(today.getDate() - 1);
+  if (date.toDateString() === today.toDateString()) return "Hoje";
+  if (date.toDateString() === yesterday.toDateString()) return "Ontem";
+  const sameYear = date.getFullYear() === today.getFullYear();
+  return date.toLocaleDateString("pt-BR", {
+    day: "numeric",
+    month: "long",
+    ...(sameYear ? {} : { year: "numeric" }),
+  });
+}
+
+/** "09:41" on the device's clock. */
+export function clockTime(iso: string): string {
+  return new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+}
+
 /**
  * Display date for a bill row: yyyy-mm-dd as dd/mm/yyyy, returned as-is when
  * the string is not a calendar date.

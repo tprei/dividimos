@@ -1,10 +1,11 @@
 import { AnimatePresence, LayoutGroup, useReducedMotion } from "framer-motion";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { loadConversation } from "@/conversations/application/load-conversation";
+import { isFinancialEvent } from "@/conversations/domain/timeline";
 import { ChatInput } from "@/conversations/ui/composer/chat-input";
 import { useQuickExpenses } from "@/conversations/ui/quick-actions/use-quick-expenses";
 import { ChatHistoryError } from "@/conversations/ui/thread/chat-history-error";
-import { ChatThread, isFinancialEvent } from "@/conversations/ui/thread/chat-thread";
+import { ChatThread } from "@/conversations/ui/thread/chat-thread";
 import { ClosedConversationNotice } from "@/conversations/ui/thread/closed-conversation-notice";
 import { useChatHistory } from "@/conversations/ui/thread/use-chat-history";
 import { useGroupChatActions } from "@/conversations/ui/thread/use-group-chat-actions";
@@ -49,9 +50,10 @@ export function ConversationScreen({ me, dm, counterparty }: ConversationScreenP
   const locked = useKeyStore((state) => state.lockedGroupIds.includes(groupId));
   const { refreshing, refresh } = useRefreshGroups();
   const { pendingRoomId, openRoom } = useOpenGroupRoom(me.id);
-  const { netCents, debtRows, nameOf, profileOf } = useGroupChatMoney({ me, snapshot: dm });
+  const { netCents, debtRows, nameOf, personOf } = useGroupChatMoney({ me, snapshot: dm });
   const { handleSend, handleSendError } = useGroupChatActions(groupId);
-  const quick = useQuickExpenses({ me, groupId, counterparty: person });
+  const others = useMemo(() => [person], [person]);
+  const quick = useQuickExpenses({ me, groupId, others });
   const readableThroughId = conversation?.reconcile.readableThroughMessageId ?? null;
   const handleRenderedThrough = useGroupReadAck({
     groupId,
@@ -114,7 +116,6 @@ export function ConversationScreen({ me, dm, counterparty }: ConversationScreenP
           {isGroupArchived(dm) && <ArchivedGroupBanner groupId={groupId} kind="conversation" />}
           {declined && <ClosedConversationNotice />}
           <ConversationMoneyStrip
-            groupId={groupId}
             meId={me.id}
             counterparty={counterparty}
             declined={declined}
@@ -134,10 +135,9 @@ export function ConversationScreen({ me, dm, counterparty }: ConversationScreenP
                 messages={messages}
                 events={events}
                 settlements={locked ? NO_MONEY_ROWS : dm.settlements}
-                expenses={locked ? NO_MONEY_ROWS : dm.recentExpenses}
                 nameOf={nameOf}
-                profileOf={profileOf}
-                showSenderNames={false}
+                personOf={personOf}
+                isDm
                 loading={history.loading}
                 hasMore={conversation?.messageCursor !== null || conversation?.eventCursor !== null}
                 acknowledgeThroughId={readableThroughId}

@@ -34,8 +34,8 @@ describe("Dynamic import loading fallbacks", () => {
     capturedOptions = [];
   });
 
-  it("conversation-pay-button passes loading to the PixQrModal dynamic import", async () => {
-    await import("@/settlements/ui/pay/conversation-pay-button");
+  it("debt-pay-button passes loading to the PixQrModal dynamic import", async () => {
+    await import("@/settlements/ui/pay/debt-pay-button");
     expect(capturedOptions.length).toBeGreaterThanOrEqual(1);
     for (const opts of capturedOptions) {
       expect(opts.loading).toBeTypeOf("function");

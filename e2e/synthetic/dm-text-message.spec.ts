@@ -19,7 +19,7 @@ test.describe("DM text messages", () => {
     await expect(input).toBeVisible();
 
     const emptyChat = page.getByRole("heading", { name: "Nenhuma mensagem" });
-    await expect(page.getByText("Bob Message entrou no grupo")).toBeVisible();
+    await expect(page.getByText("Bob entrou na conversa")).toBeVisible();
     await expect(emptyChat.locator("..").locator("img").first()).toBeVisible();
 
     await input.fill("Hi Bob, all good?");

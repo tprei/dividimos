@@ -556,7 +556,8 @@ export const features: Feature[] = [
     area: "settlements",
     reach: [
       { route: "/app/groups/[id]", controls: ["Grupos", "<grupo>", "Saldos", "Pagar <pessoa>", "Registrar pagamento"] },
-      { route: "/app/groups/[id]/chat", controls: ["Conversa", "Registrar pagamento", "Com quem?", "Você pagou", "Tudo", "Metade", "Outro", "Registrar <valor>"] },
+      { route: "/app/groups/[id]/chat", controls: ["Conversa", "Adicionar", "Registrar pagamento", "Com quem?", "Você pagou", "Tudo", "Metade", "Outro", "Registrar <valor>"] },
+      { route: "/app/groups/[id]/chat", controls: ["Conversa", "Pagar <valor>", "Cobrar <valor>", "<pessoa>", "Registrar pagamento"] },
     ],
     proofs: [
       synthetic("settlement-flow", "debtor sees the pay row on the group balances"),
@@ -709,9 +710,13 @@ export const features: Feature[] = [
     id: "conversations.split",
     name: "Dividir uma conta na conversa",
     area: "conversations",
-    reach: [{ route: "/app/conversations/[counterpartyId]", controls: ["Conversas", "<pessoa>", "Dividir conta", "Nome da conta", "Valor total"] }],
+    reach: [
+      { route: "/app/conversations/[counterpartyId]", controls: ["Conversas", "<pessoa>", "Adicionar", "Dividir conta", "Nome da conta", "Valor total", "Quem pagou?"] },
+      { route: "/app/groups/[id]/chat", controls: ["Conversa", "Adicionar", "Dividir conta", "Nome da conta", "Valor total", "Quem pagou?"] },
+    ],
     proofs: [
       synthetic("dm-split-sheet-close", "a saved split closes the form"),
+      synthetic("group-chat", "splits a bill between some of the group from its chat"),
       synthetic("dm-split-sheet-close", "Cancelar on a filled form asks before discarding and closes when accepted"),
       synthetic("dm-first-expense", "wizard creates expense and its event appears in thread"),
       synthetic("dm-first-expense", "both users see the expense event via fresh page load"),
@@ -722,7 +727,7 @@ export const features: Feature[] = [
     id: "conversations.ai-draft",
     name: "Registrar conta escrevendo para a IA",
     area: "conversations",
-    reach: [{ route: "/app/conversations/[counterpartyId]", controls: ["Conversas", "<pessoa>", "Ativar IA para contas", "Mensagem", "Editar"] }],
+    reach: [{ route: "/app/conversations/[counterpartyId]", controls: ["Conversas", "<pessoa>", "Adicionar", "Conta com IA", "Descrever conta com IA", "Editar"] }],
     proofs: [
       synthetic("dm-ai-parse", "submitting in AI mode with a mocked parse shows the draft card"),
       synthetic("dm-ai-parse", "the Edit button navigates to the wizard with prefilled parameters"),

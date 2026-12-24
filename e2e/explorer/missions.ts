@@ -196,7 +196,7 @@ export function buildMissions(deps: MissionDeps): Mission[] {
           balanceBefore = 0;
         }
       },
-      goal: "Registre um pagamento de R$ 30,00 que você (Lara) fez para Caio Lima, e abra a tela de pagamento por Pix pelo menos uma vez, mesmo que seja só para olhar. Tem dois caminhos: o botão Pagar na aba Saldos do grupo ou Registrar pagamento no chat do grupo.",
+      goal: "Registre um pagamento de R$ 30,00 que você (Lara) fez para Caio Lima, e abra a tela de pagamento por Pix pelo menos uma vez, mesmo que seja só para olhar. Tem três caminhos: o botão Pagar na aba Saldos do grupo, o botão Pagar no topo do chat do grupo ou o + do chat, em Registrar pagamento.",
       verify: (page) =>
         verification(async () => {
           await groupTab(page, groupId, "Saldos");

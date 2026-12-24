@@ -20,8 +20,9 @@ async function press(
   else await target.click(options);
 }
 
-function billButton(page: Page): Locator {
-  return page.getByRole("button", { name: "Dividir conta", exact: true });
+async function pressDividirConta(page: Page, hasTouch: boolean) {
+  await press(page.getByRole("button", { name: "Adicionar", exact: true }), hasTouch);
+  await press(page.getByRole("button", { name: "Dividir conta", exact: true }), hasTouch);
 }
 
 function titleField(sheet: Locator): Locator {
@@ -39,8 +40,8 @@ function cancelButton(sheet: Locator): Locator {
 async function openBillForm(page: Page, peer: SeededUser, hasTouch: boolean): Promise<Locator> {
   await page.goto(`/app/conversations/${peer.id}`);
   await page.waitForLoadState("networkidle");
-  await expect(billButton(page)).toBeVisible({ timeout: 15_000 });
-  await press(billButton(page), hasTouch);
+  await expect(page.getByRole("button", { name: "Adicionar", exact: true })).toBeVisible({ timeout: 15_000 });
+  await pressDividirConta(page, hasTouch);
   const sheet = page.getByTestId("quick-split-sheet");
   await expect(sheet).toBeVisible();
   return sheet;
@@ -153,7 +154,7 @@ test.describe("DM bill form closes", () => {
     await press(cancelButton(sheet), hasTouch);
     await expect(sheet).toBeHidden();
 
-    await press(billButton(page), hasTouch);
+    await pressDividirConta(page, hasTouch);
 
     await expect(sheet).toBeVisible();
     await expect(titleField(sheet)).toHaveValue("");

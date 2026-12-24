@@ -11,6 +11,7 @@ import type { MoneyRead } from "@/groups/application/money-read";
 import type { GroupSnapshot } from "@/groups/domain/group";
 import { firstNameOf } from "@/people/domain/display-name";
 import type { Person } from "@/people/domain/person";
+import { useDebtPayment } from "@/settlements/ui/pay/use-debt-payment";
 import { springs } from "@/shared/ui/animations";
 import { PersonActions } from "@/shell/ui/person-page/person-actions";
 import { PersonBalanceCard } from "@/shell/ui/person-page/person-balance-card";
@@ -21,7 +22,6 @@ import { PersonInviteSection } from "@/shell/ui/person-page/person-invite-sectio
 import { PersonMenu } from "@/shell/ui/person-page/person-menu";
 import type { PersonGroupRow } from "@/shell/ui/person-page/person-rows";
 import { SpendingSection, type SharedSpendingView } from "@/shell/ui/person-page/person-spending-section";
-import { usePersonPayment } from "@/shell/ui/person-page/use-person-payment";
 
 export interface PersonProfileViewProps {
   person: Person;
@@ -86,7 +86,7 @@ export function PersonProfileView({
   const displayName = person.name.trim() || `@${person.handle}`;
   const firstName = firstNameOf(person.name) || `@${person.handle}`;
   const block = useUserBlock(person);
-  const payment = usePersonPayment({ meId, personName: displayName, firstName, debts: balance.rows });
+  const payment = useDebtPayment({ meId, debts: balance.rows, by: "group", title: `Acertar com ${firstName}` });
 
   const actions = block.blocked ? (
     <UnblockPersonButton block={block} />

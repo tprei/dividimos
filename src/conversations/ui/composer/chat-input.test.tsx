@@ -15,7 +15,7 @@ describe("ChatInput", () => {
     render(<ChatInput groupId="group-1" onSend={vi.fn()} />);
 
     expect(
-      screen.getByPlaceholderText("Mensagem..."),
+      screen.getByPlaceholderText("Mensagem"),
     ).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Enviar mensagem" }),
@@ -33,7 +33,7 @@ describe("ChatInput", () => {
     const user = userEvent.setup();
     render(<ChatInput groupId="group-1" onSend={vi.fn()} />);
 
-    const textarea = screen.getByPlaceholderText("Mensagem...");
+    const textarea = screen.getByPlaceholderText("Mensagem");
     await user.type(textarea, "Olá");
 
     const button = screen.getByRole("button", { name: "Enviar mensagem" });
@@ -45,7 +45,7 @@ describe("ChatInput", () => {
     const user = userEvent.setup();
     render(<ChatInput groupId="group-1" onSend={onSend} />);
 
-    const textarea = screen.getByPlaceholderText("Mensagem...");
+    const textarea = screen.getByPlaceholderText("Mensagem");
     await user.type(textarea, "  Olá mundo  ");
 
     const button = screen.getByRole("button", { name: "Enviar mensagem" });
@@ -61,7 +61,7 @@ describe("ChatInput", () => {
     const user = userEvent.setup();
     render(<ChatInput groupId="group-1" onSend={onSend} />);
 
-    const textarea = screen.getByPlaceholderText("Mensagem...");
+    const textarea = screen.getByPlaceholderText("Mensagem");
     await user.type(textarea, "Olá");
     await user.click(
       screen.getByRole("button", { name: "Enviar mensagem" }),
@@ -78,7 +78,7 @@ describe("ChatInput", () => {
     const user = userEvent.setup();
     render(<ChatInput groupId="group-1" onSend={onSend} onError={onError} />);
 
-    const textarea = screen.getByPlaceholderText("Mensagem...");
+    const textarea = screen.getByPlaceholderText("Mensagem");
     await user.type(textarea, "Olá");
     await user.click(screen.getByRole("button", { name: "Enviar mensagem" }));
 
@@ -94,7 +94,7 @@ describe("ChatInput", () => {
     const user = userEvent.setup();
     render(<ChatInput groupId="group-1" onSend={onSend} />);
 
-    const textarea = screen.getByPlaceholderText("Mensagem...");
+    const textarea = screen.getByPlaceholderText("Mensagem");
     await user.type(textarea, "Olá");
     await user.keyboard("{Enter}");
 
@@ -108,7 +108,7 @@ describe("ChatInput", () => {
     const user = userEvent.setup();
     render(<ChatInput groupId="group-1" onSend={onSend} />);
 
-    const textarea = screen.getByPlaceholderText("Mensagem...");
+    const textarea = screen.getByPlaceholderText("Mensagem");
     await user.type(textarea, "Olá");
     await user.keyboard("{Shift>}{Enter}{/Shift}");
 
@@ -120,7 +120,7 @@ describe("ChatInput", () => {
     const user = userEvent.setup();
     render(<ChatInput groupId="group-1" onSend={onSend} />);
 
-    const textarea = screen.getByPlaceholderText("Mensagem...");
+    const textarea = screen.getByPlaceholderText("Mensagem");
     await user.type(textarea, "   ");
 
     const button = screen.getByRole("button", { name: "Enviar mensagem" });
@@ -130,7 +130,7 @@ describe("ChatInput", () => {
   it("disables input when disabled prop is true", () => {
     render(<ChatInput groupId="group-1" onSend={vi.fn()} disabled />);
 
-    const textarea = screen.getByPlaceholderText("Mensagem...");
+    const textarea = screen.getByPlaceholderText("Mensagem");
     expect(textarea).toBeDisabled();
   });
 
@@ -139,7 +139,7 @@ describe("ChatInput", () => {
     const user = userEvent.setup();
     render(<ChatInput groupId="group-1" onSend={onSend} />);
 
-    const textarea = screen.getByPlaceholderText<HTMLTextAreaElement>("Mensagem...");
+    const textarea = screen.getByPlaceholderText<HTMLTextAreaElement>("Mensagem");
     await user.type(textarea, "Ol");
     fireEvent.compositionStart(textarea);
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(textarea, "Ola");
@@ -155,7 +155,7 @@ describe("ChatInput", () => {
     const user = userEvent.setup();
     render(<ChatInput groupId="group-1" onSend={onSend} />);
 
-    const textarea = screen.getByPlaceholderText("Mensagem...");
+    const textarea = screen.getByPlaceholderText("Mensagem");
     await user.type(textarea, "ni hao");
     fireEvent.keyDown(textarea, { key: "Enter", isComposing: true });
     fireEvent.keyDown(textarea, { key: "Enter", keyCode: 229 });
@@ -170,7 +170,7 @@ describe("ChatInput draft identity", () => {
     const user = userEvent.setup();
     render(<ChatInput groupId="group-1" onSend={onSend} />);
 
-    const textarea = screen.getByPlaceholderText("Mensagem...");
+    const textarea = screen.getByPlaceholderText("Mensagem");
     await user.type(textarea, "Oi");
     await user.click(screen.getByRole("button", { name: "Enviar mensagem" }));
     await waitFor(() => expect(onSend).toHaveBeenCalledTimes(1));
@@ -193,7 +193,7 @@ describe("ChatInput draft identity", () => {
     const onSend = vi.fn().mockResolvedValue(undefined);
     const user = userEvent.setup();
     const utils = render(<ChatInput groupId="group-1" onSend={onSend} />);
-    const textarea = screen.getByPlaceholderText("Mensagem...");
+    const textarea = screen.getByPlaceholderText("Mensagem");
     await user.type(textarea, "Oi");
     await user.click(screen.getByRole("button", { name: "Enviar mensagem" }));
     await waitFor(() => expect(onSend).toHaveBeenCalledTimes(1));
@@ -214,7 +214,7 @@ describe("ChatInput draft identity", () => {
     const onSend = vi.fn().mockReturnValue(gate.promise);
     render(<ChatInput groupId="group-1" onSend={onSend} />);
 
-    const textarea = screen.getByPlaceholderText("Mensagem...");
+    const textarea = screen.getByPlaceholderText("Mensagem");
     fireEvent.change(textarea, { target: { value: "Oi" } });
     fireEvent.click(screen.getByRole("button", { name: "Enviar mensagem" }));
     fireEvent.click(screen.getByRole("button", { name: "Enviar mensagem" }));
@@ -230,7 +230,7 @@ describe("ChatInput draft identity", () => {
     const user = userEvent.setup();
     const utils = render(<ChatInput groupId="group-1" onSend={onSend} />);
 
-    const textarea = screen.getByPlaceholderText("Mensagem...");
+    const textarea = screen.getByPlaceholderText("Mensagem");
     await user.type(textarea, "Oi");
     await user.click(screen.getByRole("button", { name: "Enviar mensagem" }));
     await waitFor(() => expect(onSend).toHaveBeenCalledTimes(1));

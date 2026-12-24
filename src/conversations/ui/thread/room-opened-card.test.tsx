@@ -40,7 +40,6 @@ function renderCard(props: Partial<Parameters<typeof RoomOpenedCard>[0]> = {}) {
   const allProps = {
     summary: summary(),
     actorName: "Ana Souza",
-    at: "2026-09-21T14:32:00Z",
     viewerId,
     joined: false,
     removed: false,

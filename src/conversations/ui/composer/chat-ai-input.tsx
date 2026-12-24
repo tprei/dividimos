@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, type ReactNode } from "react";
+import { useCallback } from "react";
+import type { ComposerMenuItem } from "@/conversations/ui/composer/composer-menu";
 import { ComposerDock, isImeComposing } from "@/conversations/ui/composer/composer";
 import type { MemberContext } from "@/expenses/ui/use-ai-expense-parse";
 import type { TypedExpense } from "@/expenses/domain/parsed-expense";
@@ -28,11 +29,12 @@ interface ChatAiInputProps {
   onEditDraft: (result: TypedExpense) => void;
   pendingDraft: { view: TypedExpense; status: "confirming" | "unknown" } | null;
   disabled?: boolean;
-  actions?: ReactNode;
+  /** What the plus offers besides writing a bill with AI. */
+  menu?: readonly ComposerMenuItem[];
 }
 
 export function ChatAiInput(props: ChatAiInputProps) {
-  const { groupId, members, onSend, onConfirmDraft, onEditDraft, pendingDraft, disabled = false, actions } = props;
+  const { groupId, members, onSend, onConfirmDraft, onEditDraft, pendingDraft, disabled = false, menu = [] } = props;
   const {
     isAiMode, text, setText, inputRef, declineToNormal, parse, isParsing, error,
     draftView, hasDraft, confirmStatus, confirmError, isPending,
@@ -138,7 +140,7 @@ export function ChatAiInput(props: ChatAiInputProps) {
           setText(value);
         }}
         sending={sending}
-        actions={actions}
+        menu={menu}
         onSubmit={handleSubmit}
         onSparkleToggle={() => void handleSparkleToggle()}
       />

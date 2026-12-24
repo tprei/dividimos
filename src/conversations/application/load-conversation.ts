@@ -27,7 +27,7 @@ async function conversationEvents(groupId: string, events: readonly LedgerEvent[
   const ledgered = events.some(({ ledgerPosition }) => ledgerPosition !== null)
     && isAcceptedMember(useAppStore.getState().groups[groupId]?.members, viewerId);
   const contexts = new Map<string, EventContext>();
-  if (ledgered) contexts.set(groupId, await eventContext(groupId, events, contentsWhileLocked));
+  if (ledgered) contexts.set(groupId, await eventContext(viewerId, groupId, events, contentsWhileLocked));
   return storedEvents(events, contexts);
 }
 

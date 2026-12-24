@@ -12,6 +12,7 @@ import { ProfileSkeleton } from "@/account/ui/profile/profile-skeleton";
 import { ScreenHeader } from "@/shared/ui/screen-header";
 import { useScreenBack } from "@/shared/ui/screen-header-actions";
 import { ActivityCardSkeleton, BillCardSkeleton, DashboardSkeleton, Skeleton } from "@/shared/ui/skeleton";
+import { ActivityListSkeleton } from "@/shell/ui/activity/activity-list-skeleton";
 
 function BillsSkeleton() {
   return (
@@ -25,10 +26,10 @@ function BillsSkeleton() {
   );
 }
 
-function CardListSkeleton({ title }: { title: string }) {
+function ChargesSkeleton() {
   return (
     <div className="mx-auto max-w-lg md:max-w-2xl">
-      <ScreenHeader back title={title} />
+      <ScreenHeader back title="Cobranças" />
       <div role="status" aria-label="Carregando" className="space-y-3 px-4 py-6">
         {[1, 2, 3, 4, 5].map((row) => <ActivityCardSkeleton key={row} />)}
       </div>
@@ -36,8 +37,7 @@ function CardListSkeleton({ title }: { title: string }) {
   );
 }
 
-const ActivitySkeleton = () => <CardListSkeleton title="Atividade" />;
-const ChargesSkeleton = () => <CardListSkeleton title="Cobranças" />;
+const ActivitySkeleton = () => <><ScreenHeader back title="Atividade" /><ActivityListSkeleton /></>;
 
 function SearchSkeleton() {
   return (

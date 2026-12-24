@@ -50,7 +50,8 @@ export function personIn(group: GroupSnapshot | undefined, id: string): GroupPer
   if (!group) return null;
   const user =
     group.members.find((member) => member.userId === id)?.user ??
-    group.formerMembers?.find((former) => former.id === id);
+    group.formerMembers?.find((former) => former.id === id) ??
+    (group.dmCounterparty?.id === id ? group.dmCounterparty : undefined);
   if (user) return { id, name: user.name, avatarUrl: user.avatarUrl, isBot: user.isBot, isGuest: false };
   const guest = guestOf(group, id);
   return guest ? { id, name: guest.displayName, avatarUrl: null, isBot: false, isGuest: true } : null;
@@ -63,31 +64,14 @@ export function groupSizeLabel(group: GroupSnapshot): string {
 }
 
 /**
- * Resolver from a participant id to the name event copy should use. Members
- * and guests of the event's own group win; other groups are a fallback for
- * actors who have since left. Self resolves to the mid-sentence "você";
- * callers capitalize it with sentenceStart where it opens a sentence.
+ * First names for everyone a group ever listed, told apart when they repeat.
+ * The viewer is the mid-sentence "você"; callers capitalize it with
+ * sentenceStart where it opens a sentence.
  */
-export function makeNameOf(
-  groupId: string,
-  groups: Record<string, GroupSnapshot>,
-  meId: string | undefined,
-): (userId: string) => string {
-  return (userId: string) => {
-    if (userId && userId === meId) return "você";
-    const currentGroup = groups[groupId];
-    if (currentGroup) {
-      const member = currentGroup.members.find((m) => m.user.id === userId);
-      if (member) return member.user.name;
-      const guest = guestOf(currentGroup, userId);
-      if (guest) return guest.displayName;
-    }
-    for (const group of Object.values(groups)) {
-      const member = group.members.find((m) => m.user.id === userId);
-      if (member) return member.user.name;
-      const guest = guestOf(group, userId);
-      if (guest) return guest.displayName;
-    }
-    return "alguém";
-  };
+export function shortNamesIn(group: GroupSnapshot | undefined, meId: string | undefined): Map<string, string> {
+  if (!group) return new Map();
+  const guests = [...group.guests, ...group.formerGuests].map(({ id, displayName }) => ({ id, name: displayName, isGuest: true }));
+  const counterparty = group.dmCounterparty ? [group.dmCounterparty] : [];
+  const people = [...group.members.map(({ user }) => user), ...group.formerMembers, ...counterparty, ...guests];
+  return displayNames(people, { style: "short", viewerId: meId, selfLabel: "você" });
 }
