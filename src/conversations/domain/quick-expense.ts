@@ -1,11 +1,8 @@
 import type { TypedExpense } from "@/expenses/domain/parsed-expense";
 import { allocateEvenly } from "@/shared/kernel/allocation";
+import { todayIsoDate } from "@/shared/kernel/dates";
 import type { DivisionMethod, ExpenseHeader, ExpensePayload } from "@/ledger/domain/expense-record";
 import type { Me, Person } from "@/people/domain/person";
-
-function todayIso(): string {
-  return new Date().toISOString().slice(0, 10);
-}
 
 export function dmExpenseHeader(
   title: string,
@@ -13,7 +10,7 @@ export function dmExpenseHeader(
   merchantName: string | null,
 ): ExpenseHeader {
   return {
-    occurredOn: todayIso(),
+    occurredOn: todayIsoDate(),
     title,
     merchantName,
     expenseType: "single_amount",

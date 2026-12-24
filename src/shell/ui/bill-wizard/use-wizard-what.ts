@@ -10,7 +10,7 @@ import type { WizardModes } from "@/expenses/domain/wizard-modes";
 import { isSavedEdit, writeDraftIntent } from "@/expenses/infrastructure/draft-intent-storage";
 import type { FirstAnswer } from "@/expenses/ui/wizard/start-bill";
 import { ensureDraftOwnedBy } from "@/expenses/ui/wizard/use-wizard-init";
-import { todayIsoDate } from "@/expenses/ui/wizard/use-wizard-submit";
+import { todayIsoDate } from "@/shared/kernel/dates";
 import type { ExpenseType } from "@/ledger/domain/expense-record";
 import { PENDING_CREATE_MESSAGE } from "./pending-create";
 import { askBeforeReplacingEdit } from "./saved-edit-question";

@@ -10,7 +10,7 @@ import { usePayerSplit } from "@/expenses/ui/division/use-payer-split";
 import { useBillPeople } from "@/expenses/ui/wizard/use-bill-people";
 import { useConsumptionSplit } from "@/expenses/ui/wizard/use-consumption-split";
 import { useItemizedInputs } from "@/expenses/ui/wizard/use-itemized-inputs";
-import { todayIsoDate } from "@/expenses/ui/wizard/use-wizard-submit";
+import { todayIsoDate } from "@/shared/kernel/dates";
 
 function useBillDraft() {
   return useDraftStore(

@@ -328,4 +328,20 @@ describe("QuickChargeSheet", () => {
 
     expect(onConfirm.mock.calls[0][0].amountCents).toBe(1500);
   });
+
+  it("never moves the amount to someone else when the chosen person leaves", async () => {
+    const onConfirm = vi.fn();
+    const user = userEvent.setup();
+    const view = renderSheet({ people: [maria, bruno], onConfirm });
+    await user.click(screen.getByRole("radio", { name: "Bruno Dias" }));
+    await user.click(screen.getByLabelText("Adicionar R$50"));
+
+    view.rerender(<QuickChargeSheet {...defaultProps} people={[maria]} onConfirm={onConfirm} />);
+
+    expect(screen.getByTestId("quick-charge-confirm")).toBeDisabled();
+    expect(screen.getByRole("radio", { name: "Maria" })).not.toBeChecked();
+    expect(onConfirm).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("radio", { name: "Maria" }));
+    expect(screen.getByTestId("quick-charge-confirm")).toBeEnabled();
+  });
 });

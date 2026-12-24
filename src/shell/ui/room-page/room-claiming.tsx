@@ -23,7 +23,7 @@ type RoomClaimingProps = {
   picks: RoomBoardPicks;
   actions: RoomActions;
   notice: RoomBoardNotice | null;
-  onBack: () => void;
+  onBack: (() => void) | undefined;
   onReview: (() => void) | undefined;
   onCreateBill: () => void;
 };

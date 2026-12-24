@@ -14,8 +14,8 @@ export interface CachedClaimToken {
   expiresAt: string;
   sealedAt: ClaimLinkSeal;
   /** The bill version and link generation the link was made for; the server refuses it past either. */
-  versionNo: number;
-  generation: number;
+  versionNo?: number;
+  generation?: number;
 }
 
 interface StoredClaimToken extends CachedClaimToken {
@@ -38,8 +38,8 @@ const StoredClaimTokenSchema = z.object({
   linkKey: WireString,
   expiresAt: WireString,
   sealedAt: z.object({ groupId: WireString, epoch: JsNumber }),
-  versionNo: JsNumber,
-  generation: JsNumber,
+  versionNo: z.optional(JsNumber),
+  generation: z.optional(JsNumber),
 });
 
 function parseEntry(raw: string): StoredClaimToken | null {

@@ -7,7 +7,7 @@ import { NewExpenseStepSkeleton } from "@/expenses/ui/wizard/new-expense-skeleto
 import { ParticipantsDialog } from "@/expenses/ui/wizard/participants-dialog";
 import { ReplaceDraftDialog } from "@/expenses/ui/wizard/replace-draft-dialog";
 import { StartBill } from "@/expenses/ui/wizard/start-bill";
-import { todayIsoDate } from "@/expenses/ui/wizard/use-wizard-submit";
+import { todayIsoDate } from "@/shared/kernel/dates";
 import type { Me } from "@/people/domain/person";
 import type { BillWizard } from "./use-bill-wizard";
 

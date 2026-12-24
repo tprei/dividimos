@@ -360,6 +360,35 @@ describe("GuestInviteDialog", () => {
     expect(screen.getByRole("button", { name: "Copiar link" })).toBeEnabled();
   });
 
+  it.each(["Novo link", "Desativar link"])("withdraws the saved link when %s gets no answer", async (action) => {
+    const user = userEvent.setup();
+    vi.mocked(createGuestClaimToken).mockRejectedValue(new RequestError("network"));
+    vi.mocked(revokeGuestClaimToken).mockRejectedValue(new RequestError("network"));
+    writeClaimToken(guest.id, OWNER, KEYED_ENTRY);
+    renderDialog();
+
+    await user.click(screen.getByRole("button", { name: action }));
+    if (action === "Novo link") await user.click(screen.getByRole("button", { name: "Trocar link" }));
+
+    expect(await screen.findByRole("button", { name: "Gerar link" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Copiar link" })).not.toBeInTheDocument();
+    expect(readClaimTokenEntry(guest.id, OWNER)).toBeNull();
+  });
+
+  it.each([
+    { generation: 1, billVersionNo: 1, shown: 1 },
+    { generation: 2, billVersionNo: 1, shown: 0 },
+    { generation: 1, billVersionNo: 2, shown: 0 },
+  ])("shows a link saved before the update only while nothing can have replaced it (%o)", ({ generation, billVersionNo, shown }) => {
+    const { token, linkKey, expiresAt, sealedAt } = KEYED_ENTRY;
+    window.localStorage.setItem(`dividimos:claim-token:${guest.id}`, JSON.stringify({ ownerId: OWNER, token, linkKey, expiresAt, sealedAt }));
+    const { rerender, props } = renderDialog({ claimLinkGeneration: generation });
+    rerender(<GuestInviteDialog {...props} billVersionNo={billVersionNo} />);
+
+    expect(screen.queryAllByRole("button", { name: "Copiar link" }).filter((button) => !button.hasAttribute("disabled"))).toHaveLength(shown);
+    expect(readClaimTokenEntry(guest.id, OWNER)?.token).toBe("gst1_cachedtoken");
+  });
+
   it("sends a keyed claim link through the platform router, one tap at a time", async () => {
     const user = userEvent.setup();
     const pending = Promise.withResolvers<KeyedWhatsAppOutcome>();

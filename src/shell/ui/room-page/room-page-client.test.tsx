@@ -857,6 +857,24 @@ describe("RoomPageClient", () => {
     expect(screen.getByText("Revisar conta")).toBeInTheDocument();
   });
 
+  it("lets a member with an account go back to the app, even when a link opened the room", async () => {
+    mocks.me = { id: "user-b", name: "Bia" };
+    mocks.refresh.mockImplementation(async () => {
+      useRoomStore.getState().install(roomView("participant"));
+    });
+    const user = userEvent.setup();
+    const length = vi.spyOn(window.history, "length", "get").mockReturnValue(1);
+
+    render(<RoomPageClient roomId={ROOM_ID} />);
+    await user.click(await screen.findByRole("button", { name: "Voltar" }));
+    expect(mocks.push).toHaveBeenCalledWith("/app");
+
+    length.mockReturnValue(3);
+    await user.click(screen.getByRole("button", { name: "Voltar" }));
+    expect(mocks.back).toHaveBeenCalledOnce();
+    length.mockRestore();
+  });
+
   it("leaves the room from the review instead of looping back to the board", async () => {
     mocks.refresh.mockImplementation(async () => {
       useRoomStore.getState().install(roomView("host", "closed"));

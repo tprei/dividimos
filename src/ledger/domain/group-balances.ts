@@ -42,15 +42,15 @@ export function compareParticipantRows(
   return 0;
 }
 
-function settlementFromAttribution(
+/** Who paid, as the ledger counts them now: a claimed guest is the person who claimed them. */
+export function payerOf(
   state: GroupLedgerState,
   settlement: SettlementFoldEntry,
-): { kind: ParticipantKind; participantId: string } {
-  if (settlement.fromKind === "user") return { kind: "user", participantId: settlement.fromId };
-  const claimerId = state.guestClaims.get(settlement.fromId);
+): { fromKind: ParticipantKind; fromId: string } {
+  const claimerId = settlement.fromKind === "guest" ? state.guestClaims.get(settlement.fromId) : undefined;
   return claimerId === undefined
-    ? { kind: "guest", participantId: settlement.fromId }
-    : { kind: "user", participantId: claimerId };
+    ? { fromKind: settlement.fromKind, fromId: settlement.fromId }
+    : { fromKind: "user", fromId: claimerId };
 }
 
 /**
@@ -122,10 +122,10 @@ export function pairwiseEdgesOf(state: GroupLedgerState): Transfer[] {
   }
   for (const settlement of state.settlements.values()) {
     if (!settlement.valid || settlement.voided) continue;
-    const from = settlementFromAttribution(state, settlement);
-    kindById.set(from.participantId, from.kind);
+    const { fromKind, fromId } = payerOf(state, settlement);
+    kindById.set(fromId, fromKind);
     kindById.set(settlement.toUserId, "user");
-    addPair(settlement.toUserId, from.participantId, settlement.amountCents);
+    addPair(settlement.toUserId, fromId, settlement.amountCents);
   }
 
   return Array.from(pairs.values())

@@ -1,3 +1,4 @@
+import { RequestError } from "@/shared/kernel/request-error";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -235,11 +236,11 @@ describe("GroupInviteModal", () => {
     expect(screen.getByRole("button", { name: "Copiar link" })).toBeEnabled();
   });
 
-  it("keeps the old link and its disable action when a replacement fails", async () => {
+  it("keeps the old link and its disable action when the server refuses a replacement", async () => {
     vi.mocked(createInviteLink).mockResolvedValueOnce(keyedLink);
     render(<GroupInviteModal open={true} onClose={vi.fn()} groupId={groupId} groupName={groupName} groupSize="5 pessoas" />);
     await linkReady();
-    vi.mocked(createInviteLink).mockRejectedValueOnce(new Error("offline"));
+    vi.mocked(createInviteLink).mockRejectedValueOnce(new RequestError("invite_rate_limited"));
 
     await userEvent.click(screen.getByRole("button", { name: "Novo link" }));
     await userEvent.click(screen.getByRole("button", { name: "Trocar link" }));
@@ -247,6 +248,20 @@ describe("GroupInviteModal", () => {
     await waitFor(() => expect(toast.error).toHaveBeenCalled());
     expect(screen.getByRole("button", { name: "Copiar link" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Desativar link" })).toBeEnabled();
+  });
+
+  it.each(["Novo link", "Desativar link"])("withdraws the old link when %s gets no answer", async (action) => {
+    vi.mocked(createInviteLink).mockResolvedValueOnce(keyedLink);
+    render(<GroupInviteModal open={true} onClose={vi.fn()} groupId={groupId} groupName={groupName} groupSize="5 pessoas" />);
+    await linkReady();
+    const unanswered = action === "Novo link" ? createInviteLink : deactivateInviteLink;
+    vi.mocked(unanswered).mockRejectedValueOnce(new RequestError("network"));
+
+    await userEvent.click(screen.getByRole("button", { name: action }));
+    if (action === "Novo link") await userEvent.click(screen.getByRole("button", { name: "Trocar link" }));
+
+    expect(await screen.findByRole("button", { name: "Gerar link" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Copiar link" })).not.toBeInTheDocument();
   });
 
   it("turns the link off on screen while it is being disabled", async () => {

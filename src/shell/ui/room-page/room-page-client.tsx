@@ -103,6 +103,13 @@ function RoomPageContent({ roomId }: RoomPageClientProps) {
     notices.clear();
   }
 
+  function leaveRoom() {
+    if (window.history.length > 1) router.back();
+    else router.push("/app");
+  }
+
+  const leave = accountId ? leaveRoom : undefined;
+
   return (
     <RoomClaiming
       roomId={roomId}
@@ -111,7 +118,7 @@ function RoomPageContent({ roomId }: RoomPageClientProps) {
       picks={picks}
       actions={actions}
       notice={notices.notice}
-      onBack={review.editingClosed ? stopEditingClosed : () => router.back()}
+      onBack={review.editingClosed ? stopEditingClosed : leave}
       onReview={closedByHost ? stopEditingClosed : undefined}
       onCreateBill={createBill}
     />

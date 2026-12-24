@@ -63,6 +63,14 @@ export function clockTime(iso: string): string {
   return new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
 }
 
+/** Today on the device's calendar, as yyyy-mm-dd. */
+export function todayIsoDate(): string {
+  const now = new Date();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${now.getFullYear()}-${month}-${day}`;
+}
+
 /**
  * Display date for a bill row: yyyy-mm-dd as dd/mm/yyyy, returned as-is when
  * the string is not a calendar date.

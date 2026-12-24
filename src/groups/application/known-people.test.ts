@@ -51,6 +51,17 @@ describe("selectKnownUser", () => {
     expect(selectKnownUser(useAppStore.getState(), "user-9")).toBe(blockedProfile);
   });
 
+  it("finds someone who settled up and left", () => {
+    const caio: Person = { id: "user-3", handle: "caio", name: "Caio", avatarUrl: null, isBot: false };
+    useAppStore.setState({
+      me,
+      groups: { g1: snapshot("g1", { members: [member(me.id, "accepted")], formerMembers: [], departedMembers: [caio] }) },
+      groupOrder: ["g1"],
+    });
+
+    expect(selectKnownUser(useAppStore.getState(), "user-3")).toEqual(caio);
+  });
+
   it("returns null for an unknown user", () => {
     useAppStore.setState({
       me,

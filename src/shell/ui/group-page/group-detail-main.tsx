@@ -9,7 +9,6 @@ import { useAskForAccess } from "@/keys/ui/use-ask-for-access";
 import { GroupExpensesSection } from "@/expenses/ui/list/group-expenses-section";
 import { GroupInviteModal } from "@/groups/ui/invite/group-invite-modal";
 import { InviteByHandlePanel } from "@/groups/ui/invite/group-invite-panel";
-import { GroupMembersSection } from "@/groups/ui/members/group-members-section";
 import { ArchivedGroupBanner } from "@/groups/ui/archived-group-banner";
 import { groupSizeLabel } from "@/groups/domain/event-names";
 import { isGroupArchived } from "@/groups/domain/group-policy";
@@ -17,6 +16,7 @@ import type { GroupSnapshot } from "@/groups/domain/group";
 import { MoneyReadState } from "@/groups/ui/money-read-state";
 import { OpenRoomsCard } from "@/rooms/ui/list/group-open-rooms-card";
 import { NotificationPrompt } from "@/notifications/ui/notification-prompt";
+import { GroupMembers } from "@/shell/ui/group-page/group-members";
 import { GroupSettlementView } from "@/settlements/ui/balances/group-settlement-view";
 import { haptics } from "@/shared/device/haptics";
 import { Button } from "@/shared/ui/button";
@@ -161,7 +161,7 @@ export function GroupDetailMain({
               />
             )}
           </AnimatePresence>
-          <GroupMembersSection
+          <GroupMembers
             snapshot={snapshot}
             meId={meId ?? ""}
             onDepart={() => {

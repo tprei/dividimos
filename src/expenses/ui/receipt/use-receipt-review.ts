@@ -17,7 +17,7 @@ import {
 } from "@/expenses/domain/receipt-review";
 import { receiptCombinations } from "@/expenses/ui/receipt/receipt-combinations";
 import { useSplitModeReview } from "@/expenses/ui/wizard/use-split-mode-review";
-import { todayIsoDate } from "@/expenses/ui/wizard/use-wizard-submit";
+import { todayIsoDate } from "@/shared/kernel/dates";
 import { useBackHandler } from "@/shared/device/use-back-handler";
 
 /** The scanned receipt while the person corrects it. */
