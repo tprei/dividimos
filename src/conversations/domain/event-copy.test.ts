@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { GroupEvent } from "@/conversations/domain/message";
-import { describeEvent, type EventCopyContext } from "./event-copy";
+import type { BillMoney } from "@/ledger/domain/event-money";
+import { billLine, describeEvent, type EventCopyContext, eventLine, paymentNames } from "./event-copy";
 
 function makeEvent(overrides: Partial<GroupEvent>): GroupEvent {
   return {
@@ -13,406 +14,135 @@ function makeEvent(overrides: Partial<GroupEvent>): GroupEvent {
     subjectUserId: null,
     payload: {},
     createdAt: "2026-09-06T12:00:00Z",
-    actor: {
-      id: "u1",
-      handle: "alice",
-      name: "Alice",
-      avatarUrl: null,
-      isBot: false,
-    },
+    actor: { id: "u1", handle: "alice", name: "Alice Souza", avatarUrl: null, isBot: false },
     expenseTitle: null,
     ...overrides,
   };
 }
 
-const baseCtx: EventCopyContext = {
-  actorName: "Alice",
-  nameOf: (id: string) => {
-    if (id === "u1") return "Alice";
-    if (id === "u2") return "Bruno";
-    if (id === "u3") return "Carol";
-    if (id === "viewer-id") return "você";
-    return "alguém";
-  },
-  expenseTitle: null,
-  viewerId: "viewer-id",
-};
+function makeBill(overrides: Partial<BillMoney> = {}): BillMoney {
+  return {
+    totalCents: 5430, previousTotalCents: null, myShareCents: 0, myPaidCents: 0, payerIds: ["u1"], change: null, ...overrides,
+  };
+}
+
+const names: Record<string, string> = { u1: "Alice", u2: "Bruno", u3: "Carol", u4: "Davi", u5: "Elis", "guest-1": "Tio Beto" };
+
+const ctx: EventCopyContext = { viewerId: "viewer", nameOf: (id) => names[id] ?? null, isDm: false };
+
+const paid = { amountCents: 3000, fromKind: "user", fromId: "u1", toUserId: "u2" };
 
 describe("describeEvent", () => {
-  describe("expense_created", () => {
-    it("describes expense creation with title and formatted total", () => {
-      const event = makeEvent({
-        kind: "expense_created",
-        expenseTitle: "Almoço",
-        payload: { totalCents: 5430 },
-      });
-      expect(describeEvent(event, baseCtx)).toBe("Alice adicionou Almoço (R$\u00A054,30)");
-    });
+  it("names a new bill with its total", () => {
+    const event = makeEvent({ expenseTitle: "Almoço", bill: makeBill() });
+    expect(describeEvent(event, ctx)).toBe("Alice adicionou Almoço (R$\u00A054,30)");
   });
 
-  describe("expense_edited", () => {
-    it("describes title change sub-sentence", () => {
-      const event = makeEvent({
-        kind: "expense_edited",
-        payload: {
-          title: ["Almoço", "Jantar"],
-          totalCents: null,
-          participantsAdded: [],
-          participantsRemoved: [],
-          payersChanged: false,
-        },
-      });
-      expect(describeEvent(event, baseCtx)).toBe("Alice mudou o nome de “Almoço” para “Jantar”");
-    });
-
-    it("describes totalCents change sub-sentence", () => {
-      const event = makeEvent({
-        kind: "expense_edited",
-        payload: {
-          title: null,
-          totalCents: [5000, 7500],
-          participantsAdded: [],
-          participantsRemoved: [],
-          payersChanged: false,
-        },
-      });
-      expect(describeEvent(event, baseCtx)).toBe(
-        "Alice mudou o total de R$\u00A050,00 para R$\u00A075,00",
-      );
-    });
-
-    it("describes participantsAdded sub-sentence with multiple names", () => {
-      const event = makeEvent({
-        kind: "expense_edited",
-        payload: {
-          title: null,
-          totalCents: null,
-          participantsAdded: ["u2", "u3"],
-          participantsRemoved: [],
-          payersChanged: false,
-        },
-      });
-      expect(describeEvent(event, baseCtx)).toBe("Alice adicionou Bruno e Carol");
-    });
-
-    it("describes participantsRemoved sub-sentence", () => {
-      const event = makeEvent({
-        kind: "expense_edited",
-        payload: {
-          title: null,
-          totalCents: null,
-          participantsAdded: [],
-          participantsRemoved: ["u2"],
-          payersChanged: false,
-        },
-      });
-      expect(describeEvent(event, baseCtx)).toBe("Alice removeu Bruno");
-    });
-
-    it("describes payersChanged sub-sentence", () => {
-      const event = makeEvent({
-        kind: "expense_edited",
-        payload: {
-          title: null,
-          totalCents: null,
-          participantsAdded: [],
-          participantsRemoved: [],
-          payersChanged: true,
-        },
-      });
-      expect(describeEvent(event, baseCtx)).toBe("Alice mudou quem pagou");
-    });
-
-    it("falls back to generic edit sentence with title when summary is empty", () => {
-      const event = makeEvent({
-        kind: "expense_edited",
-        expenseTitle: "Almoço",
-        payload: {},
-      });
-      expect(describeEvent(event, baseCtx)).toBe("Alice editou Almoço");
-    });
+  it("leaves the total out until this device can read it", () => {
+    expect(describeEvent(makeEvent({ expenseTitle: "Almoço" }), ctx)).toBe("Alice adicionou Almoço");
+    expect(describeEvent(makeEvent({}), ctx)).toBe("Alice adicionou uma conta");
   });
 
-  describe("expense_deleted", () => {
-    it("describes expense deletion", () => {
-      const event = makeEvent({
-        kind: "expense_deleted",
-        expenseTitle: "Almoço",
-      });
-      expect(describeEvent(event, baseCtx)).toBe("Alice excluiu Almoço");
-    });
+  it("says what an edit changed", () => {
+    const edited = (bill?: BillMoney) => describeEvent(makeEvent({ kind: "expense_edited", expenseTitle: "Jantar", bill }), ctx);
+    expect(edited(makeBill({ change: "total", previousTotalCents: 5000, totalCents: 7500 })))
+      .toBe("Alice mudou Jantar de R$\u00A050,00 para R$\u00A075,00");
+    expect(edited(makeBill({ change: "people" }))).toBe("Alice mudou quem participa de Jantar");
+    expect(edited(makeBill({ change: "payers" }))).toBe("Alice mudou quem pagou Jantar");
+    expect(edited(makeBill({ change: "shares" }))).toBe("Alice mudou a divisão de Jantar");
+    expect(edited(makeBill({ change: "details" }))).toBe("Alice editou Jantar");
+    expect(edited()).toBe("Alice editou Jantar");
   });
 
-  describe("expense_restored", () => {
-    it("describes expense restoration", () => {
-      const event = makeEvent({
-        kind: "expense_restored",
-        expenseTitle: "Almoço",
-      });
-      expect(describeEvent(event, baseCtx)).toBe("Alice restaurou Almoço");
-    });
+  it("describes a deleted and a restored bill", () => {
+    expect(describeEvent(makeEvent({ kind: "expense_deleted", expenseTitle: "Almoço" }), ctx)).toBe("Alice apagou Almoço");
+    expect(describeEvent(makeEvent({ kind: "expense_restored", expenseTitle: "Almoço" }), ctx)).toBe("Alice restaurou Almoço");
   });
 
-  describe("assignment_room_opened", () => {
-    it("takes the room title only from the event or context, never the payload", () => {
-      const event = makeEvent({
-        kind: "assignment_room_opened",
-        expenseTitle: null,
-        payload: { title: "Bar do Zé" },
-      });
-      expect(describeEvent(event, baseCtx)).not.toContain("Bar do Zé");
-    });
+  it("names both sides of a payment, whoever recorded it", () => {
+    const event = makeEvent({ kind: "settlement_recorded", payload: paid });
+    expect(describeEvent(event, ctx)).toBe("Alice pagou R$\u00A030,00 pra Bruno");
+    expect(describeEvent(event, { ...ctx, viewerId: "u2" })).toBe("Alice pagou R$\u00A030,00 pra você");
+    expect(describeEvent({ ...event, actorId: "u2" }, { ...ctx, viewerId: "u1" })).toBe("Você pagou R$\u00A030,00 pra Bruno");
   });
 
-  describe("settlement_recorded", () => {
-    it("describes settlement recorded when viewer is neither party", () => {
-      const event = makeEvent({
-        kind: "settlement_recorded",
-        payload: { amountCents: 3000, fromKind: "user", fromId: "u1", toUserId: "u2" },
-      });
-      expect(describeEvent(event, baseCtx)).toBe(
-        "Alice pagou R$\u00A030,00 para Bruno",
-      );
-    });
-
-    it("describes settlement recorded when viewer is payee", () => {
-      const event = makeEvent({
-        kind: "settlement_recorded",
-        payload: { amountCents: 3000, fromKind: "user", fromId: "u1", toUserId: "viewer-id" },
-      });
-      expect(describeEvent(event, baseCtx)).toBe(
-        "Alice pagou R$\u00A030,00 pra você",
-      );
-    });
-
-    it("addresses the payer directly when the creditor records the settlement", () => {
-      const event = makeEvent({
-        actorId: "u2",
-        kind: "settlement_recorded",
-        payload: { amountCents: 3000, fromKind: "user", fromId: "u1", toUserId: "u2" },
-      });
-      const debtorCtx: EventCopyContext = {
-        ...baseCtx,
-        actorName: "Bruno",
-        viewerId: "u1",
-      };
-      expect(describeEvent(event, debtorCtx)).toBe(
-        "Você pagou R$\u00A030,00 para Bruno",
-      );
-    });
-
-    it("addresses the payee directly when the creditor records the settlement", () => {
-      const event = makeEvent({
-        actorId: "u2",
-        kind: "settlement_recorded",
-        payload: { amountCents: 3000, fromKind: "user", fromId: "u1", toUserId: "u2" },
-      });
-      const creditorCtx: EventCopyContext = {
-        ...baseCtx,
-        actorName: "Bruno",
-        viewerId: "u2",
-      };
-      expect(describeEvent(event, creditorCtx)).toBe(
-        "Alice pagou R$\u00A030,00 pra você",
-      );
-    });
-
-    it("names a guest payer through the lookup for the guest id", () => {
-      const event = makeEvent({
-        kind: "settlement_recorded",
-        payload: { amountCents: 3000, fromKind: "guest", fromId: "guest-1", toUserId: "u2" },
-      });
-      const guestCtx: EventCopyContext = {
-        ...baseCtx,
-        nameOf: (id: string) => (id === "guest-1" ? "Ana" : baseCtx.nameOf(id)),
-      };
-      expect(describeEvent(event, guestCtx)).toBe(
-        "Ana pagou R$\u00A030,00 para Bruno",
-      );
-    });
-
-    it("does not address a guest payer as 'você' even when its id matches the viewer", () => {
-      const event = makeEvent({
-        kind: "settlement_recorded",
-        payload: { amountCents: 3000, fromKind: "guest", fromId: "guest-1", toUserId: "u2" },
-      });
-      const guestViewerCtx: EventCopyContext = {
-        ...baseCtx,
-        viewerId: "guest-1",
-        nameOf: (id: string) => (id === "guest-1" ? "Ana" : baseCtx.nameOf(id)),
-      };
-      expect(describeEvent(event, guestViewerCtx)).toBe(
-        "Ana pagou R$\u00A030,00 para Bruno",
-      );
-    });
-
-    it("does not show an amount until a payment is readable", () => {
-      const event = makeEvent({ kind: "settlement_recorded", payload: {} });
-      expect(describeEvent(event, baseCtx)).toBe("Alice registrou um pagamento");
-    });
+  it("names a guest payer and never calls one você", () => {
+    const event = makeEvent({ kind: "settlement_recorded", payload: { ...paid, fromKind: "guest", fromId: "guest-1" } });
+    expect(describeEvent(event, ctx)).toBe("Tio Beto pagou R$\u00A030,00 pra Bruno");
+    expect(describeEvent(event, { ...ctx, viewerId: "guest-1" })).toBe("Tio Beto pagou R$\u00A030,00 pra Bruno");
   });
 
-  describe("settlement_voided", () => {
-    it("describes a voided settlement", () => {
-      const event = makeEvent({
-        kind: "settlement_voided",
-        payload: { amountCents: 2500 },
-      });
-      expect(describeEvent(event, baseCtx)).toBe(
-        "Alice desfez um pagamento de R$\u00A025,00",
-      );
-    });
-
-    it("does not show an amount until the voided payment is readable", () => {
-      const event = makeEvent({ kind: "settlement_voided", payload: {} });
-      expect(describeEvent(event, baseCtx)).toBe("Alice desfez um pagamento");
-    });
+  it("says who undid a payment, with the amount once it is readable", () => {
+    expect(describeEvent(makeEvent({ kind: "settlement_voided", payload: paid }), ctx)).toBe("Alice desfez um pagamento de R$\u00A030,00");
+    expect(describeEvent(makeEvent({ kind: "settlement_voided" }), ctx)).toBe("Alice desfez um pagamento");
+    expect(describeEvent(makeEvent({ kind: "settlement_recorded" }), ctx)).toBe("Alice registrou um pagamento");
   });
 
-  describe("member_invited", () => {
-    it("describes member invitation with one or more members", () => {
-      const event = makeEvent({
-        kind: "member_invited",
-        payload: { userIds: ["u2", "u3"] },
-      });
-      expect(describeEvent(event, baseCtx)).toBe("Alice convidou Bruno e Carol");
-    });
+  it("falls back to the actor's own first name, then to Alguém", () => {
+    const stranger = { ...ctx, nameOf: () => null };
+    expect(describeEvent(makeEvent({ expenseTitle: "Almoço" }), stranger)).toBe("Alice adicionou Almoço");
+    expect(describeEvent(makeEvent({ expenseTitle: "Almoço", actorId: null, actor: null }), stranger)).toBe("Alguém adicionou Almoço");
+    expect(describeEvent(makeEvent({ kind: "settlement_recorded", payload: { ...paid, toUserId: "gone" } }), ctx))
+      .toBe("Alice pagou R$\u00A030,00 pra alguém");
   });
 
-  describe("member_joined", () => {
-    it("describes member joined", () => {
-      const event = makeEvent({
-        kind: "member_joined",
-        subjectUserId: "u2",
-      });
-      expect(describeEvent(event, baseCtx)).toBe("Bruno entrou no grupo");
-    });
+  it("invites people into an open room by the event's title, never the payload's", () => {
+    const event = makeEvent({ kind: "assignment_room_opened", payload: { title: "Segredo" } });
+    expect(describeEvent(event, ctx)).toBe("Alice abriu uma conta. Marca o que é seu!");
+  });
+});
+
+describe("eventLine", () => {
+  const joined = (id: number, userId: string) => makeEvent({ id, kind: "member_joined", actorId: userId, subjectUserId: userId });
+
+  it("folds arrivals into one line, in the order people came", () => {
+    expect(eventLine([joined(1, "u2")], ctx)).toEqual({ lead: "Bruno", rest: "entrou no grupo" });
+    expect(eventLine([joined(2, "u3"), joined(1, "u2")], ctx)).toEqual({ lead: "Bruno e Carol", rest: "entraram no grupo" });
+    expect(eventLine([joined(1, "u2"), joined(2, "u3"), joined(3, "u4"), joined(4, "u5")], ctx))
+      .toEqual({ lead: "Bruno, Carol e mais 2", rest: "entraram no grupo" });
   });
 
-  describe("member_left", () => {
-    it("describes member left", () => {
-      const event = makeEvent({
-        kind: "member_left",
-        subjectUserId: "u2",
-      });
-      expect(describeEvent(event, baseCtx)).toBe("Bruno saiu do grupo");
-    });
+  it("puts the viewer first", () => {
+    expect(eventLine([joined(1, "u2"), joined(2, "viewer")], ctx)).toEqual({ lead: "Você e Bruno", rest: "entraram no grupo" });
   });
 
-  describe("member_removed", () => {
-    it("describes member removed", () => {
-      const event = makeEvent({
-        kind: "member_removed",
-        subjectUserId: "u2",
-      });
-      expect(describeEvent(event, baseCtx)).toBe("Alice removeu Bruno");
-    });
+  it("says conversa between two people", () => {
+    const dm = { ...ctx, isDm: true };
+    expect(eventLine([joined(1, "u2")], dm)).toEqual({ lead: "Bruno", rest: "entrou na conversa" });
+    expect(eventLine([makeEvent({ kind: "member_left", subjectUserId: "u2" })], dm)).toEqual({ lead: "Bruno", rest: "saiu da conversa" });
   });
 
-  describe("guest_claimed", () => {
-    it("describes guest claimed with display name", () => {
-      const event = makeEvent({
-        kind: "guest_claimed",
-        subjectUserId: "u2",
-        payload: { displayName: "Bruninho" },
-      });
-      expect(describeEvent(event, baseCtx)).toBe("Bruno entrou como Bruninho");
-    });
+  it("describes invitations, removals, claims and reminders", () => {
+    expect(eventLine([makeEvent({ kind: "member_invited", payload: { userIds: ["u2", "u3"] } })], ctx))
+      .toEqual({ lead: "Alice", rest: "convidou Bruno e Carol" });
+    expect(eventLine([makeEvent({ kind: "member_removed", subjectUserId: "u2" })], ctx)).toEqual({ lead: "Alice", rest: "removeu Bruno" });
+    expect(eventLine([makeEvent({ kind: "guest_claimed", subjectUserId: "u2", payload: { displayName: "Bruninho" } })], ctx))
+      .toEqual({ lead: "Bruno", rest: "entrou como Bruninho" });
+    expect(eventLine([makeEvent({ kind: "nudge", subjectUserId: "viewer" })], ctx))
+      .toEqual({ lead: "Alice", rest: "lembrou você de acertar as contas" });
+  });
+});
+
+describe("billLine", () => {
+  it("says who paid", () => {
+    expect(billLine(makeEvent({ bill: makeBill() }), ctx)).toBe("Alice pagou");
+    expect(billLine(makeEvent({ bill: makeBill({ payerIds: ["u2", "viewer"] }) }), ctx)).toBe("Você e Bruno pagaram");
+    expect(billLine(makeEvent({ bill: makeBill({ payerIds: [] }) }), ctx)).toBe("Alice adicionou");
+    expect(billLine(makeEvent({}), ctx)).toBe("Alice adicionou");
   });
 
-  describe("nudge", () => {
-    it("describes nudge", () => {
-      const event = makeEvent({
-        kind: "nudge",
-        subjectUserId: "u2",
-      });
-      expect(describeEvent(event, baseCtx)).toBe(
-        "Alice lembrou Bruno de acertar as contas",
-      );
-    });
+  it("says who changed, deleted or restored it", () => {
+    expect(billLine(makeEvent({ kind: "expense_edited", bill: makeBill({ change: "total" }) }), ctx)).toBe("Alice mudou o valor");
+    expect(billLine(makeEvent({ kind: "expense_deleted" }), ctx)).toBe("Alice apagou");
+    expect(billLine(makeEvent({ kind: "expense_restored" }), ctx)).toBe("Alice restaurou");
   });
+});
 
-  describe("fallbacks", () => {
-    it("falls back to 'Alguém' when actorName is missing", () => {
-      const event = makeEvent({
-        kind: "expense_created",
-        expenseTitle: "Almoço",
-        payload: { totalCents: 1000 },
-      });
-      const ctxWithoutActor: EventCopyContext = {
-        ...baseCtx,
-        actorName: "",
-      };
-      expect(describeEvent(event, ctxWithoutActor)).toBe(
-        "Alguém adicionou Almoço (R$\u00A010,00)",
-      );
-    });
-
-    it("falls back to 'alguém' for unresolvable settlement parties", () => {
-      const event = makeEvent({
-        kind: "settlement_recorded",
-        payload: { amountCents: 2000, toUserId: "unknown-user-id" },
-      });
-      expect(describeEvent(event, baseCtx)).toBe(
-        "alguém pagou R$\u00A020,00 para alguém",
-      );
-    });
-  });
-
-  describe("self-name casing", () => {
-    it("capitalizes the viewer as actor at the start of a sentence", () => {
-      const event = makeEvent({
-        kind: "expense_created",
-        expenseTitle: "Almoço",
-        payload: { totalCents: 1000 },
-      });
-      const viewerCtx: EventCopyContext = { ...baseCtx, actorName: "você" };
-      expect(describeEvent(event, viewerCtx)).toBe(
-        "Você adicionou Almoço (R$\u00A010,00)",
-      );
-    });
-
-    it("capitalizes the viewer as subject of join, leave and claim sentences", () => {
-      expect(
-        describeEvent(
-          makeEvent({ kind: "member_joined", subjectUserId: "viewer-id" }),
-          baseCtx,
-        ),
-      ).toBe("Você entrou no grupo");
-      expect(
-        describeEvent(
-          makeEvent({ kind: "member_left", subjectUserId: "viewer-id" }),
-          baseCtx,
-        ),
-      ).toBe("Você saiu do grupo");
-      expect(
-        describeEvent(
-          makeEvent({
-            kind: "guest_claimed",
-            subjectUserId: "viewer-id",
-            payload: { displayName: "Convidado" },
-          }),
-          baseCtx,
-        ),
-      ).toBe("Você entrou como Convidado");
-    });
-
-    it("keeps 'você' lowercase mid-sentence", () => {
-      expect(
-        describeEvent(
-          makeEvent({ kind: "nudge", subjectUserId: "viewer-id" }),
-          baseCtx,
-        ),
-      ).toBe("Alice lembrou você de acertar as contas");
-      expect(
-        describeEvent(
-          makeEvent({
-            kind: "settlement_recorded",
-            payload: { amountCents: 3000, fromKind: "user", fromId: "u1", toUserId: "viewer-id" },
-          }),
-          baseCtx,
-        ),
-      ).toBe("Alice pagou R$\u00A030,00 pra você");
-    });
+describe("paymentNames", () => {
+  it("is null until the payment is readable", () => {
+    expect(paymentNames(makeEvent({ kind: "settlement_recorded" }), ctx)).toBeNull();
+    expect(paymentNames(makeEvent({ kind: "settlement_recorded", payload: { ...paid, amountCents: "3000" } }), ctx)).toBeNull();
+    expect(paymentNames(makeEvent({ kind: "settlement_recorded", payload: paid }), { ...ctx, viewerId: "u2" }))
+      .toEqual({ payer: "Alice", receiver: "você" });
   });
 });

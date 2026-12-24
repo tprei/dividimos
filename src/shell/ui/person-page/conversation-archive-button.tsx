@@ -10,8 +10,14 @@ import { haptics } from "@/shared/device/haptics";
 import { requestErrorMessage } from "@/shared/kernel/request-error";
 import { Button } from "@/shared/ui/button";
 
+export interface ConversationArchiveButtonProps {
+  snapshot: GroupSnapshot;
+  meId: string;
+  onDone: () => void;
+}
+
 /** Archives the direct conversation from its person page, without the list's swipe. */
-export function ConversationArchiveButton({ snapshot, meId }: { snapshot: GroupSnapshot; meId: string }) {
+export function ConversationArchiveButton({ snapshot, meId, onDone }: ConversationArchiveButtonProps) {
   const [busy, setBusy] = useState(false);
   const action = groupArchiveAction(snapshot, meId);
   if (action === null) return null;
@@ -22,6 +28,7 @@ export function ConversationArchiveButton({ snapshot, meId }: { snapshot: GroupS
     if (action === "blocked_by_balance") {
       haptics.tap();
       toast("Acerte as contas antes de arquivar.");
+      onDone();
       return;
     }
     setBusy(true);
@@ -29,6 +36,7 @@ export function ConversationArchiveButton({ snapshot, meId }: { snapshot: GroupS
       await (archived ? unarchiveGroup(snapshot.group.id) : archiveGroup(snapshot.group.id));
       haptics.success();
       toast.success(archived ? "Conversa desarquivada" : "Conversa arquivada");
+      onDone();
     } catch (error) {
       haptics.error();
       toast.error(requestErrorMessage(error));
@@ -39,14 +47,14 @@ export function ConversationArchiveButton({ snapshot, meId }: { snapshot: GroupS
 
   return (
     <Button
-      variant="outline"
+      variant="ghost"
       size="lg"
-      className="w-full"
+      className="w-full justify-start"
       pending={busy}
       pendingLabel={archived ? "Desarquivando…" : "Arquivando…"}
       onClick={() => void change()}
     >
-      <Icon className="size-4" aria-hidden="true" />
+      <Icon aria-hidden="true" />
       {archived ? "Desarquivar conversa" : "Arquivar conversa"}
     </Button>
   );

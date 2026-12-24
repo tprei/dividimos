@@ -10,7 +10,7 @@ import { type FactValidation, validateGuestClaim } from "./fact-rules";
 
 
 const GROUP_ID = "20000000-0000-0000-0000-000000000001";
-const PROJECTION_SHA256 = "3362a90a7725712f610d0ab186431461299f2d92ba4b461be4486d7109d617d3";
+const PROJECTION_SHA256 = "b885c4f9d6186221176210b467b25f0c18c0c4b100f0f48455b3bdacfce91fd6";
 
 const pad = (n: number): string => String(n).padStart(12, "0");
 const uid = (n: number): string => `00000000-0000-0000-0000-${pad(n)}`;
@@ -393,7 +393,7 @@ const NET_CHECKPOINTS: Array<[number, Record<string, number>]> = [
   [33, NETS_24],
 ];
 
-describe("v6 fold golden log", () => {
+describe("v7 fold golden log", () => {
   const run = runStepwise(FACTS);
 
   it("pins the per-fact verdict timeline", () => {

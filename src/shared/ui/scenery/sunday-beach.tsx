@@ -6,7 +6,7 @@ import { Glint, SeaMotion, VARAL_BOXES, VaralBulbs, VaralLine } from "./scenery-
 import parts from "./scenery.module.css";
 import styles from "./sunday-beach.module.css";
 
-interface Cloud {
+export interface Cloud {
   x: string;
   width: string;
   k: number;
@@ -88,6 +88,33 @@ function sparkleStyle(sparkle: Sparkle, index: number): CSSProperties {
   } as CSSProperties;
 }
 
+export function SunRays({ longWidth, shortWidth }: { longWidth: number; shortWidth: number }) {
+  return (
+    <svg className={styles.rays} viewBox="-70 -70 140 140">
+      <path d={RAYS_LONG} strokeWidth={longWidth} />
+      <path d={RAYS_SHORT} strokeWidth={shortWidth} />
+    </svg>
+  );
+}
+
+export function Clouds({ clouds }: { clouds: ReadonlyArray<Cloud> }) {
+  return (
+    <div className={parts.lane}>
+      {clouds.map((cloud, index) => (
+        <svg
+          key={cloud.x}
+          className={cn(styles.cloud, cloud.wide && parts.wide)}
+          style={cloudStyle(cloud, index)}
+          viewBox="0 0 120 50"
+        >
+          <path d="M14 47C5 47 2 36 10 32 8 21 21 15 30 21 34 9 51 5 60 15 67 5 85 8 87 22 97 17 110 26 105 36 114 38 115 47 106 47Z" />
+          <path className={styles.cloudShade} d="M7 41C20 46 80 46 113 42 112 45 110 47 106 47H14C10 47 8 45 7 41Z" />
+        </svg>
+      ))}
+    </div>
+  );
+}
+
 function Sun() {
   return (
     <div className={cn(parts.skyBody, styles.sun)}>
@@ -102,10 +129,7 @@ function Sun() {
           strokeLinecap="round"
         />
       </svg>
-      <svg className={styles.rays} viewBox="-70 -70 140 140">
-        <path d={RAYS_LONG} strokeWidth="5" />
-        <path d={RAYS_SHORT} strokeWidth="3.5" />
-      </svg>
+      <SunRays longWidth={5} shortWidth={3.5} />
     </div>
   );
 }
@@ -124,19 +148,7 @@ export function SundayBeach({ variant }: { variant: SceneryVariant }) {
       {boxes.map((box) => (
         <VaralBulbs key={box} lit={false} className={box} />
       ))}
-      <div className={parts.lane}>
-        {CLOUDS.map((cloud, index) => (
-          <svg
-            key={cloud.x}
-            className={cn(styles.cloud, cloud.wide && parts.wide)}
-            style={cloudStyle(cloud, index)}
-            viewBox="0 0 120 50"
-          >
-            <path d="M14 47C5 47 2 36 10 32 8 21 21 15 30 21 34 9 51 5 60 15 67 5 85 8 87 22 97 17 110 26 105 36 114 38 115 47 106 47Z" />
-            <path className={styles.cloudShade} d="M7 41C20 46 80 46 113 42 112 45 110 47 106 47H14C10 47 8 45 7 41Z" />
-          </svg>
-        ))}
-      </div>
+      <Clouds clouds={CLOUDS} />
       {variant !== "auth" && <Palm className={props} />}
       {(hero ? HERO_GULLS : SKY_GULLS).map((gull, index) => (
         <i key={gull.gx} className={cn(styles.gull, gull.wide && parts.wide)} style={gullStyle(gull, index)}>

@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { hasSeveralUnits } from "@/expenses/domain/claim-mode";
 import type { ScannedReceipt } from "@/expenses/domain/receipt";
 import { replaceLinesByOrigin } from "@/expenses/domain/receipt-lines";
 import {
   combinedRow,
-  completeModes,
   reviewRows,
   reviewTotals,
+  roomModes,
   serviceFeeInput,
   withAmount,
   withName,
@@ -16,7 +17,7 @@ import {
 } from "@/expenses/domain/receipt-review";
 import { receiptCombinations } from "@/expenses/ui/receipt/receipt-combinations";
 import { useSplitModeReview } from "@/expenses/ui/wizard/use-split-mode-review";
-import { todayIsoDate } from "@/expenses/ui/wizard/use-wizard-submit";
+import { todayIsoDate } from "@/shared/kernel/dates";
 import { useBackHandler } from "@/shared/device/use-back-handler";
 
 /** The scanned receipt while the person corrects it. */
@@ -74,8 +75,9 @@ export function useReceiptReview(receipt: ScannedReceipt, initialOccurredOn: str
     rows,
     combinations,
     splitModes,
-    /** Null while some item has no mode yet. */
-    chosenModes: completeModes(splitModes.modes),
+    /** Null while some line with several units has no mode yet. */
+    chosenModes: roomModes(rows, splitModes.modes),
+    needsModes: rows.some((row) => hasSeveralUnits(row.item.quantity)),
     merchant,
     setMerchant,
     occurredOn,

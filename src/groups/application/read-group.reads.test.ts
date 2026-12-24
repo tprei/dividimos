@@ -18,6 +18,7 @@ import type * as LedgerCache from "@/ledger/infrastructure/ledger-cache";
 import { loadMoreExpenses, loadMyExpenses, loadExpense } from "@/expenses/application/load-expenses";
 import { loadContentVersions, loadExpenseHistory, loadLedger } from "@/ledger/application/load-ledger";
 import { loadSettlement } from "@/settlements/application/load-payment";
+import type { ExpenseSummary } from "@/ledger/domain/expense-record";
 import { loadSharedSpending } from "./load-shared-spending";
 import { invalidateReadAttempts } from "@/store/read-status";
 import { openGroupProfileWire } from "./group-profile";
@@ -273,12 +274,52 @@ describe("shared spending and bill pages", () => {
     await loadSharedSpending(PEER);
     expect(useAppStore.getState().sharedSpending[PEER]).toEqual({
       expenseCount: 2, totalCents: 3000, myShareCents: 1500, theirShareCents: 1500,
+      lastBills: [{ id: expenseId(2), createdAt: at(2) }, { id: expenseId(1), createdAt: at(1) }],
     });
     await expect(loadSharedSpending(ME)).rejects.toMatchObject({ code: "invalid_argument" });
 
     ledgers[G2] = { ...ledgers[G2], blockedAtSeq: 4 };
     await expect(loadSharedSpending(OTHER)).rejects.toMatchObject({ code: "group_locked" });
     expect(useAppStore.getState().sharedSpending[OTHER]).toBeUndefined();
+  });
+
+  it("keeps a bill that moved on while the spending read was still running", async () => {
+    accepted([G1]);
+    const E1 = expenseId(1);
+    vi.mocked(loadLedger).mockResolvedValue(
+      ledgerOf(G1, [...members(G1), version({ groupId: G1, expenseId: E1, versionNo: 1, money: pair, minute: 1 })]),
+    );
+    const held = Promise.withResolvers<void>();
+    vi.mocked(loadContentVersions).mockImplementationOnce(async () => {
+      await held.promise;
+      return [{ groupId: G1, expenseId: E1, versionNo: 1, content: content("Antiga") }];
+    });
+    const read = loadSharedSpending(PEER);
+    await vi.waitFor(() => expect(loadContentVersions).toHaveBeenCalledOnce());
+    useAppStore.getState().patch(() => ({
+      ledgerRead: { [G1]: { kind: "ready", lastSeq: 99 } },
+      expenses: { [E1]: { id: E1, groupId: G1, title: "Nova", totalCents: 2000 } as ExpenseSummary },
+    }));
+
+    held.resolve();
+    await read;
+
+    expect(useAppStore.getState().expenses[E1]).toMatchObject({ title: "Nova", totalCents: 2000 });
+  });
+
+  it("opens the bills it names, even behind each group's newest page", async () => {
+    accepted([G1]);
+    const facts: DecryptedFact[] = [...members(G1)];
+    for (let n = 1; n <= 3; n++) facts.push(version({ groupId: G1, expenseId: expenseId(n), versionNo: 1, money: pair, minute: n }));
+    for (let n = 4; n <= 23; n++) {
+      facts.push(version({ groupId: G1, expenseId: expenseId(n), versionNo: 1, money: money(ME, [[ME, 300], [OTHER, 300]]), minute: n }));
+    }
+    vi.mocked(loadLedger).mockResolvedValue(ledgerOf(G1, facts));
+
+    await loadSharedSpending(PEER);
+
+    const { sharedSpending, expenses } = useAppStore.getState();
+    expect(sharedSpending[PEER]?.lastBills.map(({ id }) => expenses[id]?.title)).toEqual(["Conta 03", "Conta 02", "Conta 01"]);
   });
 
   it("pages a group below its list cursor with one content request and a total over the fold", async () => {

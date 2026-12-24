@@ -33,22 +33,26 @@ export function SettlementSummary({ settlement, group }: SettlementSummaryProps)
   const status = STATUS_CONFIG[settlement.status];
   return (
     <div className="rounded-xl border bg-card p-3">
-      <div className="flex items-center gap-2">
-        <GroupPersonAvatar person={payer} />
-        <div className="min-w-0 flex-1">
-          <p title={payer.name} className="truncate text-sm font-semibold" data-testid="settlement-detail-payer">
-            {payer.name}
-          </p>
-          <p className="text-xs text-muted-foreground">Quem pagou</p>
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="flex max-w-full flex-1 basis-24 items-center gap-2">
+          <GroupPersonAvatar person={payer} />
+          <div className="flex-1">
+            <p className="text-sm font-semibold wrap-break-word" data-testid="settlement-detail-payer">
+              {payer.name}
+            </p>
+            <p className="text-xs text-muted-foreground">Quem pagou</p>
+          </div>
+          <ArrowRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
         </div>
-        <ArrowRight className="h-4 w-4 shrink-0 text-muted-foreground" />
-        <div className="min-w-0 flex-1 text-right">
-          <p title={recipient.name} className="truncate text-sm font-semibold" data-testid="settlement-detail-recipient">
-            {recipient.name}
-          </p>
-          <p className="text-xs text-muted-foreground">Quem recebeu</p>
+        <div className="flex max-w-full flex-1 basis-24 items-center gap-2">
+          <div className="flex-1 text-right">
+            <p className="text-sm font-semibold wrap-break-word" data-testid="settlement-detail-recipient">
+              {recipient.name}
+            </p>
+            <p className="text-xs text-muted-foreground">Quem recebeu</p>
+          </div>
+          <GroupPersonAvatar person={recipient} />
         </div>
-        <GroupPersonAvatar person={recipient} />
       </div>
       <div className="mt-3 text-center" data-testid="settlement-detail-amount">
         <Money cents={settlement.amountCents} className="text-xl" label="Valor do pagamento" />

@@ -1,25 +1,24 @@
 "use client";
 
-import { UsersRound } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useAskForAccess } from "@/keys/ui/use-ask-for-access";
 import { useInvitationActions } from "@/groups/ui/list/use-invitation-actions";
 import { useOpenGroupRoom } from "@/rooms/ui/list/use-open-group-room";
 import { useEffect, useMemo } from "react";
-import { ChatInput } from "@/conversations/ui/composer/chat-input";
-import { ChatThread, isFinancialEvent } from "@/conversations/ui/thread/chat-thread";
-import { GroupRegisterPaymentSheet } from "@/settlements/ui/pay/group-register-payment-sheet";
+import { isFinancialEvent } from "@/conversations/domain/timeline";
+import { GroupComposer } from "@/conversations/ui/composer/group-composer";
+import { ChatThread } from "@/conversations/ui/thread/chat-thread";
 import { ChatBalanceStrip, ChatStrip } from "@/conversations/ui/thread/chat-balance-strip";
-import { GroupPaymentButton } from "@/conversations/ui/thread/group-payment-button";
 import { ChatHistoryError } from "@/conversations/ui/thread/chat-history-error";
 import { ChatScreenSkeleton } from "@/conversations/ui/thread/chat-thread-skeleton";
 import { useChatHistory } from "@/conversations/ui/thread/use-chat-history";
 import { GroupInvitePrompt } from "@/conversations/ui/thread/group-invite-prompt";
 import { useGroupChatMoney } from "@/conversations/ui/thread/use-group-chat-money";
-import { useGroupPayment } from "@/conversations/ui/thread/use-group-payment";
 import { useGroupReadAck } from "@/conversations/ui/thread/use-group-read-ack";
-import { useGroupChatActions } from "@/conversations/ui/thread/use-group-chat-actions";
+import { GroupAvatar } from "@/groups/ui/profile/group-avatar";
+import { DebtPayButton } from "@/settlements/ui/pay/debt-pay-button";
+import { haptics } from "@/shared/device/haptics";
 import { LockedGroupNotice } from "@/keys/ui/locked-group-notice";
 import { MoneyReadState } from "@/groups/ui/money-read-state";
 import { ScreenHeader } from "@/shared/ui/screen-header";
@@ -32,7 +31,6 @@ import { RequestError, requestErrorMessage, type RequestErrorCode } from "@/shar
 import { SyncErrorState } from "@/shared/ui/sync-error-state";
 import { useAppStore } from "@/store/app-store";
 import { useKeyStore } from "@/keys/application/keys-store";
-import { departedCounterpartyLabel } from "@/groups/domain/debts";
 import { isGroupArchived } from "@/groups/domain/group-policy";
 import { memberOf } from "@/groups/domain/membership";
 import { groupSizeLabel } from "@/groups/domain/event-names";
@@ -68,7 +66,6 @@ export function GroupChatClient({ groupId }: GroupChatClientProps) {
   const askForAccess = useAskForAccess();
   const locked = useKeyStore((state) => state.lockedGroupIds.includes(groupId));
   const moneyRead = useAppStore((state) => selectMoneyRead(state, groupId));
-  const moneyReady = moneyRead === "ready";
   const events = useMemo(() => {
     const all = conversation?.events ?? [];
     return locked ? all.filter((event) => !isFinancialEvent(event)) : all;
@@ -80,16 +77,7 @@ export function GroupChatClient({ groupId }: GroupChatClientProps) {
   const bootstrapStatus = useAppStore((state) => state.bootstrapStatus);
   const bootstrapErrorCode = useAppStore((state) => state.bootstrapErrorCode);
 
-  const { netCents, debtRows, nameOf, profileOf, paymentCounterparties } =
-    useGroupChatMoney({ me, snapshot });
-  const {
-    paymentOpen,
-    setPaymentOpen,
-    paymentStatus,
-    paymentError,
-    openPayment,
-    handleRegisterPayment,
-  } = useGroupPayment({ groupId, me });
+  const { netCents, debtRows, nameOf, personOf } = useGroupChatMoney({ me, snapshot });
 
   useEffect(() => {
     return subscribeChat(groupId);
@@ -103,7 +91,6 @@ export function GroupChatClient({ groupId }: GroupChatClientProps) {
     historyStatus,
     readableThroughId,
   });
-  const { handleSend, handleSendError } = useGroupChatActions(groupId);
 
   if (!me || (!snapshot && bootstrapErrorCode === null && bootstrapStatus !== "ready")) {
     return <ChatScreenSkeleton />;
@@ -131,15 +118,20 @@ export function GroupChatClient({ groupId }: GroupChatClientProps) {
         back
         title={snapshot.group.name}
         subtitle={groupSizeLabel(snapshot)}
-        action={
+        leading={
           <Link
             href={`/app/groups/${groupId}`}
             aria-label="Ver grupo"
-            className="flex size-11 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            className="flex size-11 shrink-0 items-center justify-center rounded-group-mark outline-none focus-visible:ring-3 focus-visible:ring-ring/50 motion-safe:transition-transform motion-safe:active:scale-[0.92]"
           >
-            <UsersRound className="size-5" />
+            <GroupAvatar name={snapshot.group.name} groupId={groupId} avatar={snapshot.overview?.avatar} size="sm" eager />
           </Link>
         }
+        onTitleClick={() => {
+          haptics.tap();
+          router.push(`/app/groups/${groupId}`);
+        }}
+        titleClickLabel={`Ver grupo ${snapshot.group.name}`}
       />
       {isGroupArchived(snapshot) && <ArchivedGroupBanner groupId={groupId} kind="group" />}
       {locked ? (
@@ -152,7 +144,8 @@ export function GroupChatClient({ groupId }: GroupChatClientProps) {
         <ChatBalanceStrip
           netCents={netCents}
           owedLabel="A receber"
-          departedLabel={departedCounterpartyLabel(debtRows)}
+          action={<DebtPayButton meId={me.id} debts={debtRows} />}
+          debts={debtRows}
         />
       )}
       <ChatHistoryError history={history} />
@@ -164,9 +157,8 @@ export function GroupChatClient({ groupId }: GroupChatClientProps) {
             messages={conversation?.messages ?? []}
             events={events}
             settlements={locked ? NO_MONEY_ROWS : snapshot.settlements}
-            expenses={locked ? NO_MONEY_ROWS : snapshot.recentExpenses}
             nameOf={nameOf}
-            profileOf={profileOf}
+            personOf={personOf}
             loading={history.loading}
             hasMore={conversation?.messageCursor !== null || conversation?.eventCursor !== null}
             acknowledgeThroughId={readableThroughId}
@@ -179,33 +171,7 @@ export function GroupChatClient({ groupId }: GroupChatClientProps) {
           />
         </div>
       )}
-      {!locked && moneyReady && paymentOpen && paymentCounterparties.length > 0 && (
-        <GroupRegisterPaymentSheet
-          currentUser={me}
-          counterparties={paymentCounterparties}
-          onConfirm={handleRegisterPayment}
-          onDismiss={() => {
-            if (paymentStatus !== "confirming") setPaymentOpen(false);
-          }}
-          onLeavePending={() => setPaymentOpen(false)}
-          status={paymentStatus}
-          errorMessage={paymentError}
-        />
-      )}
-      <ChatInput
-        key={groupId}
-        groupId={groupId}
-        onSend={handleSend}
-        onError={handleSendError}
-        actions={
-          paymentCounterparties.length > 0 && !locked && moneyReady ? (
-            <GroupPaymentButton
-              disabled={paymentStatus === "confirming"}
-              onOpen={openPayment}
-            />
-          ) : undefined
-        }
-      />
+      <GroupComposer me={me} group={snapshot} debts={debtRows} locked={locked} moneyReady={moneyRead === "ready"} />
     </div>
   );
 }

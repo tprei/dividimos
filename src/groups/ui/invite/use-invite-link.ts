@@ -7,14 +7,23 @@ import { inviteLinkPath } from "@/groups/domain/invite-link-key";
 import { useKeyStore } from "@/keys/application/keys-store";
 import { isCurrentSeal, type ClaimLinkSeal } from "@/keys/infrastructure/claim-link-storage";
 import { haptics } from "@/shared/device/haptics";
-import { requestErrorMessage } from "@/shared/kernel/request-error";
+import { isUnknownOutcome, requestErrorMessage } from "@/shared/kernel/request-error";
+import type { ShareLinkState } from "@/shared/ui/share-panel";
 import { useAppStore } from "@/store/app-store";
 
-type LinkState = "idle" | "creating" | "ready" | "revoked";
+type LinkState = "opening" | "requested" | "ready" | "revoked" | "failed" | "unconfirmed";
+
+function missingNote(linkState: LinkState): string {
+  if (linkState === "failed") return "O link não foi gerado.";
+  if (linkState === "revoked") return "Este grupo não tem link ativo.";
+  if (linkState === "unconfirmed") return "Não deu para confirmar se o link ainda vale.";
+  return "Este link não vale mais.";
+}
 
 export function useInviteLink({ open, groupId }: { open: boolean; groupId: string }) {
   const requestedRef = useRef(false);
-  const [linkState, setLinkState] = useState<LinkState>("idle");
+  const serverLinkRef = useRef<"none" | "live" | "unconfirmed">("none");
+  const [linkState, setLinkState] = useState<LinkState>("opening");
   const [link, setLink] = useState<{
     token: string;
     linkKey: string;
@@ -29,13 +38,13 @@ export function useInviteLink({ open, groupId }: { open: boolean; groupId: strin
     setPrevOpen(open);
     if (!open) {
       setLink(null);
-      setLinkState("idle");
+      setLinkState("opening");
       requestedRef.current = false;
     }
   }
 
   useEffect(() => {
-    if (!open || linkState !== "idle" || requestedRef.current) return;
+    if (!open || (linkState !== "opening" && linkState !== "requested") || requestedRef.current) return;
     requestedRef.current = true;
     let active = true;
     // A QR in a group photo or screenshot would otherwise be a permanent
@@ -44,12 +53,17 @@ export function useInviteLink({ open, groupId }: { open: boolean; groupId: strin
       .then((created) => {
         if (!active || ownerId === null || useAppStore.getState().me?.id !== ownerId) return;
         setLink({ token: created.token, linkKey: created.linkKey, sealedAt: created.sealedAt, ownerId });
+        serverLinkRef.current = "live";
         setLinkState("ready");
       })
       .catch((e: unknown) => {
         if (!active) return;
         toast.error(requestErrorMessage(e));
-        setLinkState("revoked");
+        if (isUnknownOutcome(e)) {
+          setLink(null);
+          if (serverLinkRef.current !== "none") serverLinkRef.current = "unconfirmed";
+        }
+        setLinkState(serverLinkRef.current === "unconfirmed" ? "unconfirmed" : "failed");
       })
       .finally(() => {
         active = false;
@@ -61,40 +75,49 @@ export function useInviteLink({ open, groupId }: { open: boolean; groupId: strin
 
   const usable = link !== null && link.ownerId === ownerId
     && isCurrentSeal(link.sealedAt, groupEpoch === undefined ? {} : { [groupId]: groupEpoch });
-  const joinUrl =
-    link !== null && usable && typeof window !== "undefined"
-      ? `${window.location.origin}${inviteLinkPath(link.token, link.linkKey)}`
-      : "";
 
-  const handleDeactivate = useCallback(async () => {
+  const deactivate = useCallback(async () => {
     const owner = ownerId;
     setDeactivating(true);
     try {
       await deactivateInviteLink(groupId);
       if (owner === null || useAppStore.getState().me?.id !== owner) return;
       setLink(null);
+      serverLinkRef.current = "none";
       setLinkState("revoked");
       haptics.success();
       toast.success("Link desativado");
     } catch (e) {
       toast.error(requestErrorMessage(e));
+      if (isUnknownOutcome(e)) {
+        setLink(null);
+        serverLinkRef.current = "unconfirmed";
+        setLinkState("unconfirmed");
+      }
     } finally {
       setDeactivating(false);
     }
   }, [groupId, ownerId]);
 
-  const handleRegenerate = useCallback(() => {
+  const regenerate = useCallback(() => {
     requestedRef.current = false;
-    setLinkState("idle");
+    setLinkState("requested");
   }, []);
 
-  return {
-    linkState,
-    link,
-    usable,
-    joinUrl,
-    deactivating,
-    handleDeactivate,
-    handleRegenerate,
-  };
+  const creating = linkState === "requested";
+  let share: ShareLinkState;
+  if (usable) {
+    share = {
+      status: "ready",
+      url: `${window.location.origin}${inviteLinkPath(link.token, link.linkKey)}`,
+      replacing: creating,
+      disabling: deactivating,
+    };
+  } else if (linkState === "opening") {
+    share = { status: "loading" };
+  } else {
+    share = { status: "missing", note: missingNote(linkState), creating, disabled: deactivating, onCreate: regenerate };
+  }
+
+  return { link: share, unconfirmed: linkState === "unconfirmed", deactivating, deactivate, regenerate };
 }

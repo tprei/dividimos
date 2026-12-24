@@ -1,16 +1,17 @@
 import { allocateAssignmentItemCents } from "./allocate-item-cents";
 import { ROOM_TICKS_PER_MILLIUNIT } from "./claim-ticks";
-import { claimQuantityLabel, formatRoomTicks, MULTI_UNIT_MILLIUNITS, TICKS_PER_UNIT } from "@/rooms/domain/claim-quantity";
-import { splitTicksEvenly } from "@/rooms/domain/claims";
+import { formatRoomTicks, TICKS_PER_UNIT } from "@/rooms/domain/claim-quantity";
+import { isEvenSplit, shareToPercent } from "@/rooms/domain/claims";
 import { allocateByWeights, allocateEvenly } from "@/shared/kernel/allocation";
 import { computeServiceFeeCents, formatServiceFeeBasisPoints } from "@/shared/kernel/service-fee";
 import { MAX_EXPENSE_CENTS } from "@/shared/kernel/cents";
 import { type ExpenseMoneyIssue } from "@/shared/kernel/money-issue";
 import { type ValidationResult } from "@/shared/kernel/result";
-import type { RoomItem, RoomSnapshot, AssignmentItemShare } from "@/rooms/domain/room";
+import type { RoomItem, RoomSnapshot } from "@/rooms/domain/room";
 import type { AmountExplanation, AmountOperand } from "@/expenses/domain/amount-explanation";
+import { lineItems, roomLines, type RoomLine } from "@/rooms/domain/room-lines";
 
-export interface RoomParticipantMoney {
+interface RoomParticipantMoney {
   itemsCents: number;
   withFeeCents: number;
   serviceFeeCents: number;
@@ -179,60 +180,6 @@ export function projectRoomMoney(
   };
 }
 
-/**
- * Line cents per participant when `shares` became the item's split: the line
- * keeps the active saved claims, with every participant in `shares` replaced
- * by its share ticks (0 drops the claim) and shares for unknown or removed
- * participants ignored. Only participants with ticks over 0 appear. An
- * unknown item previews as an empty map; an over-capacity split fails with
- * the same error the projection reports.
- */
-export function previewItemSplitCents(
-  room: RoomSnapshot,
-  itemId: string,
-  shares: readonly AssignmentItemShare[],
-): ValidationResult<ReadonlyMap<string, number>, ExpenseMoneyIssue> {
-  const item = room.items.find((candidate) => candidate.id === itemId);
-  if (!item) return { ok: true, value: new Map() };
-  const ordinalById = new Map(
-    room.participants
-      .filter((participant) => !participant.removed)
-      .map((participant) => [participant.id, participant.ordinal]),
-  );
-  const shareTicks = new Map(
-    shares.map((share) => [share.participantId, share.ticks]),
-  );
-  const lineClaims: LineClaim[] = room.claims.flatMap((claim) => {
-    const claimOrdinal = ordinalById.get(claim.participantId);
-    if (claim.itemId !== itemId || claimOrdinal === undefined) return [];
-    return [
-      {
-        participantId: claim.participantId,
-        ordinal: claimOrdinal,
-        ticks: shareTicks.get(claim.participantId) ?? claim.ticks,
-      },
-    ];
-  });
-  for (const [participantId, ticks] of shareTicks) {
-    const ordinal = ordinalById.get(participantId);
-    if (
-      ticks > 0 &&
-      ordinal !== undefined &&
-      !lineClaims.some((claim) => claim.participantId === participantId)
-    ) {
-      lineClaims.push({ participantId, ordinal, ticks });
-    }
-  }
-  const claimed = lineClaims.filter((claim) => claim.ticks > 0);
-  const line = allocateLine(item, claimed);
-  if (!line.ok) return line;
-  const value = new Map<string, number>();
-  for (const claim of claimed) {
-    value.set(claim.participantId, line.value.owned.get(claim.participantId) ?? 0);
-  }
-  return { ok: true, value };
-}
-
 function findClaim(
   money: RoomMoneyProjection,
   itemId: string,
@@ -241,162 +188,57 @@ function findClaim(
   return money.byItem[itemId].claims.find((claim) => claim.participantId === participantId);
 }
 
-function shareMemberIds(room: RoomSnapshot, itemId: string, joinerId: string): string[] {
-  const memberIds = new Set(
-    room.claims.filter((claim) => claim.itemId === itemId).map((claim) => claim.participantId),
-  );
-  memberIds.add(joinerId);
-  return room.participants
-    .filter((participant) => !participant.removed && memberIds.has(participant.id))
-    .sort((a, b) => a.ordinal - b.ordinal)
-    .map((participant) => participant.id);
-}
-
-export function peopleLabel(count: number): string {
-  return count === 1 ? "1 pessoa" : `${count} pessoas`;
-}
-
-export function serviceFeeLabel(basisPoints: number): string {
+function serviceFeeLabel(basisPoints: number): string {
   return `Taxa de serviço (${formatServiceFeeBasisPoints(basisPoints)})`;
 }
 
-/** What the participant would pay for the item after entering it. */
-export function previewShareJoinCents(
-  room: RoomSnapshot,
-  itemId: string,
+function lineOperand(
+  line: RoomLine,
   participantId: string,
-): ValidationResult<number, ExpenseMoneyIssue> {
-  const item = room.items.find((candidate) => candidate.id === itemId);
-  const participant = room.participants.find(
-    (candidate) => candidate.id === participantId && !candidate.removed,
-  );
-  if (!item || !participant) return { ok: true, value: 0 };
-  const isMember = room.claims.some(
-    (claim) => claim.itemId === itemId && claim.participantId === participantId,
-  );
-  if (isMember) {
-    const projection = projectRoomMoney(room);
-    if (!projection.ok) return projection;
-    const claim = findClaim(projection.value, itemId, participantId);
-    return { ok: true, value: claim?.amountCents ?? 0 };
+  money: RoomMoneyProjection,
+): { label: string; cents: number } | null {
+  const items = lineItems(line);
+  let ticks = 0;
+  let cents = 0;
+  for (const item of items) {
+    const claim = findClaim(money, item.id, participantId);
+    ticks += claim?.ticks ?? 0;
+    cents += claim?.amountCents ?? 0;
   }
-  const shares = splitTicksEvenly(capacityTicks(item), shareMemberIds(room, itemId, participantId));
-  const split = previewItemSplitCents(room, itemId, shares);
-  if (!split.ok) return split;
-  return { ok: true, value: split.value.get(participantId) ?? 0 };
+  if (ticks === 0) return null;
+  const [item] = items;
+  if (line.kind !== "single") {
+    const units = ticks === TICKS_PER_UNIT ? "" : `${formatRoomTicks(ticks)} × `;
+    return { label: `${units}${item.description}`, cents };
+  }
+  const capacity = capacityTicks(item);
+  if (ticks === capacity) return { label: item.description, cents };
+  const holders = money.byItem[item.id].claims.filter((claim) => claim.ticks > 0);
+  const label =
+    holders.length > 1 && isEvenSplit(capacity, holders)
+      ? `${item.description} por ${holders.length}`
+      : `${shareToPercent(capacity, ticks)}% de ${item.description}`;
+  return { label, cents };
 }
 
-/** Operands behind one participant's amount on one item. */
-export function explainItemAmount(
-  room: RoomSnapshot,
-  itemId: string,
-  participantId: string,
-  money?: RoomMoneyProjection,
-): ValidationResult<AmountExplanation, ExpenseMoneyIssue> {
-  const item = room.items.find((candidate) => candidate.id === itemId);
-  const participant = room.participants.find(
-    (candidate) => candidate.id === participantId && !candidate.removed,
-  );
-  if (!item || !participant) return { ok: true, value: { operands: [], resultCents: 0 } };
-  const projectedClaim = money && findClaim(money, itemId, participantId);
-  if (item.splitMode === "shared") {
-    const join = projectedClaim
-      ? { ok: true as const, value: projectedClaim.amountCents }
-      : previewShareJoinCents(room, itemId, participantId);
-    if (!join.ok) return join;
-    const people = shareMemberIds(room, itemId, participantId);
-    return {
-      ok: true,
-      value: {
-        operands: [
-          { op: "start", label: item.description, cents: item.totalPriceCents },
-          { op: "divide", label: peopleLabel(people.length), people },
-        ],
-        resultCents: join.value,
-      },
-    };
-  }
-  let claim = projectedClaim;
-  if (!money) {
-    const projected = projectRoomMoney(room);
-    if (!projected.ok) return projected;
-    claim = findClaim(projected.value, itemId, participantId);
-  }
-  if (claim === undefined) return { ok: true, value: { operands: [], resultCents: 0 } };
-  const claimIsShareOfLine = item.quantityMilliunits < MULTI_UNIT_MILLIUNITS;
-  const start: AmountOperand = claimIsShareOfLine
-    ? { op: "start", label: item.description, cents: item.totalPriceCents }
-    : { op: "start", label: item.description, cents: item.unitPriceCents };
-  return {
-    ok: true,
-    value: {
-      operands: [
-        start,
-        {
-          op: "multiply",
-          label: claimIsShareOfLine
-            ? claimQuantityLabel(item.quantityMilliunits, claim.ticks)
-            : `${formatRoomTicks(claim.ticks)} ${claim.ticks > TICKS_PER_UNIT ? "unidades" : "unidade"}`,
-        },
-      ],
-      resultCents: claim.amountCents,
-    },
-  };
-}
-
-/** Which active participants' cents on one item went up, went down, or stayed put between two snapshots. */
-export function compareItemAmounts(
-  before: RoomSnapshot,
-  after: RoomSnapshot,
-  itemId: string,
-): ValidationResult<{ more: string[]; less: string[]; same: string[] }, ExpenseMoneyIssue> {
-  const previous = projectRoomMoney(before);
-  if (!previous.ok) return previous;
-  const next = projectRoomMoney(after);
-  if (!next.ok) return next;
-  const more: string[] = [];
-  const less: string[] = [];
-  const same: string[] = [];
-  const participants = after.participants
-    .filter((participant) => !participant.removed)
-    .sort((a, b) => a.ordinal - b.ordinal);
-  for (const participant of participants) {
-    const beforeCents = findClaim(previous.value, itemId, participant.id)?.amountCents ?? 0;
-    const afterCents = findClaim(next.value, itemId, participant.id)?.amountCents ?? 0;
-    if (beforeCents === 0 && afterCents === 0) continue;
-    if (afterCents > beforeCents) more.push(participant.id);
-    else if (afterCents < beforeCents) less.push(participant.id);
-    else same.push(participant.id);
-  }
-  return { ok: true, value: { more, less, same } };
-}
-
-/** Operands behind a participant's running total: items, service fee, fixed fee. */
+/** Operands behind a participant's running total: one per line, then the fees. */
 export function explainParticipantTotal(
   room: RoomSnapshot,
   participantId: string,
-  moneyProjection?: RoomMoneyProjection,
-): ValidationResult<AmountExplanation, ExpenseMoneyIssue> {
-  const participant = room.participants.find(
-    (candidate) => candidate.id === participantId && !candidate.removed,
-  );
-  if (!participant) return { ok: true, value: { operands: [], resultCents: 0 } };
-  const projection = moneyProjection
-    ? { ok: true as const, value: moneyProjection }
-    : projectRoomMoney(room);
-  if (!projection.ok) return projection;
-  const money = projection.value.byParticipant[participantId];
-  const operands: AmountOperand[] = [{ op: "start", label: "Seus itens", cents: money.itemsCents }];
-  if (money.serviceFeeCents > 0) {
-    operands.push({
-      op: "add",
-      label: serviceFeeLabel(projection.value.serviceFeeBasisPoints),
-      cents: money.serviceFeeCents,
-    });
+  money: RoomMoneyProjection,
+): AmountExplanation {
+  if (!(participantId in money.byParticipant)) return { operands: [], resultCents: 0 };
+  const person = money.byParticipant[participantId];
+  const rows = roomLines(room.items).flatMap((line) => {
+    const row = lineOperand(line, participantId, money);
+    return row ? [row] : [];
+  });
+  if (person.serviceFeeCents > 0) {
+    rows.push({ label: serviceFeeLabel(money.serviceFeeBasisPoints), cents: person.serviceFeeCents });
   }
-  if (money.fixedFeeCents > 0) {
-    operands.push({ op: "add", label: "Taxas fixas", cents: money.fixedFeeCents });
-  }
-  return { ok: true, value: { operands, resultCents: money.withFeeCents } };
+  if (person.fixedFeeCents > 0) rows.push({ label: "Taxas fixas", cents: person.fixedFeeCents });
+  return {
+    operands: rows.map((row, index): AmountOperand => ({ op: index === 0 ? "start" : "add", ...row })),
+    resultCents: person.withFeeCents,
+  };
 }
-

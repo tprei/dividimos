@@ -1,6 +1,7 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import { fireEvent, render, screen, waitFor, act, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
+import userEvent, { type UserEvent } from "@testing-library/user-event";
+import { ReceiptText } from "lucide-react";
 import { ChatAiInput } from "./chat-ai-input";
 import {
   __resetAiConsentForTests,
@@ -40,6 +41,11 @@ function setup(props = {}) {
   return { user, ...utils };
 }
 
+async function enterAiMode(user: UserEvent) {
+  await user.click(screen.getByRole("button", { name: "Adicionar" }));
+  await user.click(screen.getByRole("button", { name: "Conta com IA" }));
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   useAppStore.setState({ me: makeMe("user-a") });
@@ -55,33 +61,31 @@ afterEach(() => {
 
 describe("ChatAiInput", () => {
 
-  it("renders sparkle toggle and input in normal mode", () => {
+  it("lists AI by name after the chat's own actions, behind the plus", async () => {
+    const onSelect = vi.fn();
+    const { user } = setup({ menu: [{ label: "Dividir conta", icon: ReceiptText, onSelect }] });
+    expect(screen.queryByRole("button", { name: "Conta com IA" })).toBeNull();
 
-    setup();
-    expect(screen.getByTestId("sparkle-toggle")).toBeInTheDocument();
-    expect(screen.getByTestId("chat-input")).toBeInTheDocument();
-    expect(screen.getByTestId("send-button")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Adicionar" }));
+    const menu = within(screen.getByRole("dialog", { name: "Adicionar" }));
+    expect(menu.getAllByRole("button").map((item) => item.textContent)).toEqual(["Dividir conta", "Conta com IA"]);
+
+    await user.click(menu.getByRole("button", { name: "Dividir conta" }));
+    expect(onSelect).toHaveBeenCalledOnce();
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Adicionar" })).toBeNull());
   });
 
-  it("toggles AI mode on sparkle button click", async () => {
+  it("shows AI mode lit in place of the plus and leaves it from there", async () => {
     const { user } = setup();
-    const toggle = screen.getByTestId("sparkle-toggle");
+    await enterAiMode(user);
 
-    expect(toggle).toHaveAttribute("aria-pressed", "false");
-    await user.click(toggle);
-    expect(toggle).toHaveAttribute("aria-pressed", "true");
-
-  });
-
-  it("toggles back to normal mode on second sparkle click", async () => {
-    const { user } = setup();
-    const toggle = screen.getByTestId("sparkle-toggle");
+    expect(screen.queryByRole("button", { name: "Adicionar" })).toBeNull();
+    expect(screen.getByRole("textbox", { name: "Descrever conta com IA" })).toBeInTheDocument();
+    const toggle = screen.getByRole("button", { name: "Desativar IA", pressed: true });
 
     await user.click(toggle);
-    expect(toggle).toHaveAttribute("aria-pressed", "true");
-
-    await user.click(toggle);
-    expect(toggle).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByRole("button", { name: "Adicionar" })).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Mensagem" })).toBeInTheDocument();
   });
 
   it("calls onSend when submitting in normal mode", async () => {
@@ -116,7 +120,7 @@ describe("ChatAiInput", () => {
 
     const { user } = setup();
 
-    await user.click(screen.getByTestId("sparkle-toggle"));
+    await enterAiMode(user);
     await user.type(screen.getByTestId("chat-input"), "uber 25 eu paguei");
     await user.click(screen.getByTestId("send-button"));
 
@@ -139,7 +143,7 @@ describe("ChatAiInput", () => {
 
     const { user } = setup();
 
-    await user.click(screen.getByTestId("sparkle-toggle"));
+    await enterAiMode(user);
     await user.type(screen.getByTestId("chat-input"), "uber 25");
     await user.click(screen.getByTestId("send-button"));
 
@@ -168,7 +172,7 @@ describe("ChatAiInput", () => {
 
     const { user } = setup();
 
-    await user.click(screen.getByTestId("sparkle-toggle"));
+    await enterAiMode(user);
     await user.type(screen.getByTestId("chat-input"), "uber 25");
     await user.click(screen.getByTestId("send-button"));
 
@@ -191,7 +195,7 @@ describe("ChatAiInput", () => {
 
     const { user } = setup({ onConfirmDraft });
 
-    await user.click(screen.getByTestId("sparkle-toggle"));
+    await enterAiMode(user);
     await user.type(screen.getByTestId("chat-input"), "uber 25");
     await user.click(screen.getByTestId("send-button"));
 
@@ -220,7 +224,7 @@ describe("ChatAiInput", () => {
 
     const { user } = setup({ onConfirmDraft });
 
-    await user.click(screen.getByTestId("sparkle-toggle"));
+    await enterAiMode(user);
     await user.type(screen.getByTestId("chat-input"), "uber 25");
     await user.click(screen.getByTestId("send-button"));
 
@@ -254,7 +258,7 @@ describe("ChatAiInput", () => {
 
     const { user } = setup({ onConfirmDraft });
 
-    await user.click(screen.getByTestId("sparkle-toggle"));
+    await enterAiMode(user);
     await user.type(screen.getByTestId("chat-input"), "uber 25");
     await user.click(screen.getByTestId("send-button"));
 
@@ -287,7 +291,7 @@ describe("ChatAiInput", () => {
 
     const { user } = setup({ onEditDraft });
 
-    await user.click(screen.getByTestId("sparkle-toggle"));
+    await enterAiMode(user);
     await user.type(screen.getByTestId("chat-input"), "uber 25");
     await user.click(screen.getByTestId("send-button"));
 
@@ -310,13 +314,13 @@ describe("ChatAiInput", () => {
     const onSend = vi.fn().mockResolvedValue({ ok: true });
     const { user } = setup({ onSend });
 
-    await user.click(screen.getByTestId("sparkle-toggle"));
+    await enterAiMode(user);
     await user.type(screen.getByTestId("chat-input"), "uber 25");
     await user.click(screen.getByTestId("send-button"));
     await user.click(await screen.findByRole("button", { name: "Descartar" }));
     await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Descartar" }));
 
-    await waitFor(() => expect(screen.getByTestId("sparkle-toggle")).toHaveAttribute("aria-pressed", "false"));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Adicionar" })).toBeInTheDocument());
     await user.type(screen.getByTestId("chat-input"), "oi");
     await user.click(screen.getByTestId("send-button"));
     expect(onSend).toHaveBeenCalledWith("oi", expect.any(String));
@@ -334,7 +338,7 @@ describe("ChatAiInput", () => {
 
     const { user } = setup();
 
-    await user.click(screen.getByTestId("sparkle-toggle"));
+    await enterAiMode(user);
     await user.type(screen.getByTestId("chat-input"), "xyz");
     await user.click(screen.getByTestId("send-button"));
 
@@ -511,36 +515,32 @@ describe("ChatAiInput AI consent gate", () => {
   it("asks before entering AI mode and declines back to normal without parsing", async () => {
     __resetAiConsentForTests();
     const { user } = setup();
-    const toggle = screen.getByTestId("sparkle-toggle");
-
-    await user.click(toggle);
+    await enterAiMode(user);
 
     expect(screen.getByText("Usar IA no Dividimos?")).toBeInTheDocument();
-    expect(toggle).toHaveAttribute("aria-pressed", "false");
+    expect(screen.queryByRole("button", { name: "Desativar IA", hidden: true })).toBeNull();
 
     await user.click(screen.getByRole("button", { name: "Continuar sem IA" }));
 
     expect(screen.queryByText("Usar IA no Dividimos?")).not.toBeInTheDocument();
-    expect(toggle).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByRole("button", { name: "Adicionar" })).toBeInTheDocument();
     expect(vi.mocked(globalThis.fetch)).not.toHaveBeenCalled();
   });
 
   it("enters AI mode after accepting the consent dialog", async () => {
     __resetAiConsentForTests();
     const { user } = setup();
-    const toggle = screen.getByTestId("sparkle-toggle");
-
-    await user.click(toggle);
+    await enterAiMode(user);
     await user.click(screen.getByRole("button", { name: "Permitir uso de IA" }));
 
-    expect(toggle).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Desativar IA", pressed: true })).toBeInTheDocument();
     expect(screen.queryByText("Usar IA no Dividimos?")).not.toBeInTheDocument();
   });
 
   it("declining an AI submit keeps the typed text and the normal send", async () => {
     const onSend = vi.fn().mockResolvedValue({ ok: true });
     const { user } = setup({ onSend });
-    await user.click(screen.getByTestId("sparkle-toggle"));
+    await enterAiMode(user);
     await user.type(screen.getByTestId("chat-input"), "pizza 80 com João");
     act(() => {
       revokeAiConsent("user-a");
@@ -554,7 +554,7 @@ describe("ChatAiInput AI consent gate", () => {
     await user.click(screen.getByRole("button", { name: "Continuar sem IA" }));
 
     expect(screen.getByTestId("chat-input")).toHaveValue("pizza 80 com João");
-    expect(screen.getByTestId("sparkle-toggle")).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByRole("button", { name: "Adicionar" })).toBeInTheDocument();
 
     await user.click(screen.getByTestId("send-button"));
 
@@ -569,7 +569,7 @@ describe("ChatAiInput AI consent gate", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
     const { user } = setup();
-    await user.click(screen.getByTestId("sparkle-toggle"));
+    await enterAiMode(user);
     await user.type(screen.getByTestId("chat-input"), "pizza 80 com João");
     act(() => {
       revokeAiConsent("user-a");

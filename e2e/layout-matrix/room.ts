@@ -30,7 +30,7 @@ export async function runRoom(page: Page, receipt: Receipt, visit: Visit): Promi
   await visit({
     id: "/room/:id#convite",
     open: () => createRoom(page, receipt.merchant),
-    ready: page.getByRole("dialog", { name: "Sala de itens" }),
+    ready: page.getByRole("dialog", { name: "Chamar pra sala" }),
   });
   await dismissInvitation(page);
   await visit({ id: "/room/:id#sala", ready: page.getByText(receipt.merchant).first() });
@@ -74,15 +74,15 @@ async function createRoom(page: Page, merchant: string): Promise<void> {
   await page.getByRole("button", { name: "Criar sala de divisão" }).click();
   await page.waitForURL(ROOM_URL, { timeout: ROOM_READY_MS });
   await expect(page.getByText(merchant).first()).toBeVisible({ timeout: ROOM_READY_MS });
-  await expect(page.getByText("Reconectando.", { exact: false })).toBeHidden({
+  await expect(page.getByText("Reconectando…")).toBeHidden({
     timeout: ROOM_READY_MS,
   });
 }
 
 async function dismissInvitation(page: Page): Promise<void> {
-  const invite = page.getByRole("dialog", { name: "Sala de itens" });
+  const invite = page.getByRole("dialog", { name: "Chamar pra sala" });
   await invite.getByRole("button", { name: "Copiar link" }).click();
   await expect(invite.getByRole("button", { name: "Link copiado" })).toBeVisible();
-  await invite.getByRole("button", { name: "Entrar na sala" }).click();
+  await invite.getByRole("button", { name: "Fechar diálogo" }).click();
   await expect(invite).toBeHidden();
 }

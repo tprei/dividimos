@@ -14,7 +14,7 @@ import type { Person } from "@/people/domain/person";
 import { checkContentAgainstMoney } from "@/ledger/domain/build-facts";
 import { type ExpenseCurrentVersion, type ExpenseFoldEntry, type GroupLedgerState } from "./fold";
 import { groupSpendingOf as groupSpendingFoldOf } from "./group-spending";
-import { expenseShareOf } from "./group-balances";
+import { expenseShareOf, payerOf } from "./group-balances";
 import { buildChangeSummary } from "./change-summary";
 import type { ContentV1, MoneyV1 } from "./facts";
 
@@ -154,8 +154,7 @@ export function settlementsOf(state: GroupLedgerState): Settlement[] {
       id: settlement.settlementId,
       operationId: settlement.operationId,
       groupId: state.groupId,
-      fromKind: settlement.fromKind,
-      fromId: settlement.fromId,
+      ...payerOf(state, settlement),
       toUserId: settlement.toUserId,
       amountCents: settlement.amountCents,
       status: settlement.voided ? "voided" : "confirmed",

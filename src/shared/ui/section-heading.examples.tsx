@@ -24,7 +24,7 @@ export const sectionHeadingExamples: ExampleSet = {
       title: "With count",
       render: () => (
         <div className="flex flex-col gap-3">
-          <SectionHeading title="Convites" count={2} />
+          <SectionHeading title="Pra acertar" count={4} />
         </div>
       ),
     },

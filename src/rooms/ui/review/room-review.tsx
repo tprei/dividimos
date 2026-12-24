@@ -1,7 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { PayerStep, type PayerStepParticipant } from "@/expenses/ui/wizard/payer-step";
+import { useMemo, useState } from "react";
+import { PayerSplit } from "@/expenses/ui/division/payer-split";
+import { usePayerSplit, type PayerStoreActions } from "@/expenses/ui/division/use-payer-split";
+import { payerSplitProps } from "@/expenses/ui/wizard/payer-split-props";
+import { displayNames } from "@/people/domain/display-name";
 import { RoomFinalBoard } from "@/rooms/ui/finished/room-final-board";
 import { Money } from "@/shared/ui/money";
 import { ScreenHeader } from "@/shared/ui/screen-header";
@@ -9,7 +12,12 @@ import { Skeleton } from "@/shared/ui/skeleton";
 import { Button } from "@/shared/ui/button";
 import { previewRoomDivision } from "@/rooms/domain/room-bill";
 import { buildAssignmentDivision } from "@/rooms/domain/room-division";
-import { buildRoomFailureMessage, eligiblePayers, type RoomPayerDraft } from "@/rooms/domain/room-payers";
+import {
+  activeParticipants,
+  buildRoomFailureMessage,
+  eligiblePayers,
+  type RoomPayerDraft,
+} from "@/rooms/domain/room-payers";
 import type { RoomFinalizationParticipant, AssignmentBillBreakdown, RoomView } from "@/rooms/domain/room";
 import type { ExpensePayload } from "@/ledger/domain/expense-record";
 
@@ -19,10 +27,8 @@ interface RoomReviewProps {
   pending: boolean;
   blockerMessage?: string | null;
   payers: RoomPayerDraft[];
-  onSetPayerFull: (userId: string) => void;
-  onSplitPaymentEqually: (userIds: string[]) => void;
-  onSetPayerAmount: (userId: string, amountCents: number) => void;
-  onRemovePayerEntry: (userId: string) => void;
+  payerActions: PayerStoreActions;
+  onBack: () => void;
   onEditClaims: () => void;
   onFinalize: () => void;
 }
@@ -72,28 +78,33 @@ export function RoomReview({
   pending,
   blockerMessage,
   payers,
-  onSetPayerFull,
-  onSplitPaymentEqually,
-  onSetPayerAmount,
-  onRemovePayerEntry,
+  payerActions,
+  onBack,
   onEditClaims,
   onFinalize,
 }: RoomReviewProps) {
   const [attempted, setAttempted] = useState(false);
-  const [payerEdited, setPayerEdited] = useState(false);
-  const initializedPayer = useRef(false);
   const eligible = useMemo(() => eligiblePayers(view), [view]);
-  const payerParticipants: PayerStepParticipant[] = eligible.map(({ participant, userId }) => ({
+  const payerIds = useMemo(() => eligible.map(({ userId }) => userId), [eligible]);
+  const hostUserId = eligible.find(({ participant }) => participant.id === view.room.selfParticipantId)?.userId;
+  const labels = displayNames(
+    eligible.map(({ participant, userId }) => ({ id: userId, name: participant.displayName })),
+    { style: "short", viewerId: hostUserId },
+  );
+  const people = eligible.map(({ participant, userId }) => ({
     id: userId,
+    label: labels.get(userId) ?? participant.displayName,
     name: participant.displayName,
     avatarUrl: participant.avatarUrl,
+    isGuest: false,
   }));
-  const hostUserId = eligible.find(({ participant }) => participant.id === view.room.selfParticipantId)?.userId;
-  useEffect(() => {
-    if (initializedPayer.current) return;
-    initializedPayer.current = true;
-    if (payers.length === 0 && hostUserId) onSetPayerFull(hostUserId);
-  }, [hostUserId, onSetPayerFull, payers.length]);
+  const payerSplit = usePayerSplit({
+    participantIds: payerIds,
+    totalCents: view.room.totalCents,
+    initialPayers: () => payers,
+    fallbackId: hostUserId ?? "",
+    actions: payerActions,
+  });
   const divisionResult = buildAssignmentDivision(view);
   const preview = routes !== null && divisionResult.ok ? previewRoomDivision(view, routes) : null;
   const previewBill = preview ? canonicalPreviewBill(view, preview, payers) : null;
@@ -108,7 +119,7 @@ export function RoomReview({
     blocker = buildRoomFailureMessage(divisionResult.issue.code);
   } else if (!blocker && routes === null) {
     blocker = "Carregando a divisão final. Aguarde antes de registrar a conta.";
-  } else if (!blocker && payers.length === 0) {
+  } else if (!blocker && (payerSplit.draft.included.length === 0 || payers.length === 0)) {
     blocker = "Falta dizer quem pagou a conta.";
   } else if (!blocker && paidCents !== view.room.totalCents) {
     blocker = "Os valores pagos precisam somar exatamente o total da conta.";
@@ -116,20 +127,15 @@ export function RoomReview({
 
   return (
     <div className="flex min-h-full flex-1 flex-col">
-      <ScreenHeader title="Revisão" subtitle={view.room.title} />
+      <ScreenHeader back onBack={onBack} title="Revisão" subtitle={view.room.title} />
       <div className="flex-1 space-y-6 px-4 py-3">
 
-      <section className="rounded-2xl border bg-card p-4" aria-label="Quem pagou?">
-        <PayerStep
-          participants={payerParticipants}
-          payers={payers}
-          grandTotal={view.room.totalCents}
-          onSetPayerFull={(userId) => { setPayerEdited(true); onSetPayerFull(userId); }}
-          onSplitPaymentEqually={(userIds) => { setPayerEdited(true); onSplitPaymentEqually(userIds); }}
-          onSetPayerAmount={(userId, amountCents) => { setPayerEdited(true); onSetPayerAmount(userId, amountCents); }}
-          onRemovePayerEntry={(userId) => { setPayerEdited(true); onRemovePayerEntry(userId); }}
-        />
-      </section>
+      <PayerSplit
+        {...payerSplitProps(payerSplit, people)}
+        totalCents={view.room.totalCents}
+        totalNote={view.room.serviceFeeBasisPoints > 0 ? "com serviço" : null}
+        hasGuests={activeParticipants(view.room).some((participant) => participant.isGuest)}
+      />
       {(routes === null || previewBill) && (
         <section className="space-y-3" aria-labelledby="room-review-board-heading">
           <div className="flex items-baseline justify-between gap-3">
@@ -147,7 +153,7 @@ export function RoomReview({
         </section>
       )}
 
-      {blocker && (attempted || (payerEdited && paidCents !== view.room.totalCents)) && (
+      {blocker && attempted && (
         <p role="alert" className="text-sm text-destructive-text">
           {blocker}
         </p>

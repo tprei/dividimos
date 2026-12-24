@@ -1,25 +1,23 @@
 "use client";
 
-import { QrCode as QrCodeIcon } from "lucide-react";
+import { UserPlus } from "lucide-react";
+import { useKeyedWhatsAppShare } from "@/groups/ui/invite/use-keyed-whatsapp-share";
+import { GroupAvatarImage } from "@/groups/ui/profile/group-avatar";
 import type { RecentRoomActivity, RoomItem, RoomParticipant } from "@/rooms/domain/room";
 import { RoomActivity } from "@/rooms/ui/board/room-activity";
-import { InviteActions } from "@/rooms/ui/share/invite-actions";
-import { useInviteLink } from "@/rooms/ui/share/use-invite-link";
 import { Button } from "@/shared/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/shared/ui/dialog";
-import { QrCode } from "@/shared/ui/qr-code";
+import { Dialog, DialogTrigger } from "@/shared/ui/dialog";
+import { Money } from "@/shared/ui/money";
+import { ShareDialogContent, ShareLinkControls, SharePanel, type ShareLinkState } from "@/shared/ui/share-panel";
 
 interface RoomShareProps {
   url: string | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  roomTitle?: string;
+  totalCents?: number;
+  selfParticipantId: string;
+  primary: boolean;
   rotating: boolean;
   rotationDisabled: boolean;
   errorMessage: string | null;
@@ -34,6 +32,10 @@ export function RoomShare({
   url,
   open,
   onOpenChange,
+  roomTitle,
+  totalCents,
+  selfParticipantId,
+  primary,
   rotating,
   rotationDisabled,
   errorMessage,
@@ -43,67 +45,52 @@ export function RoomShare({
   items = [],
   connected = false,
 }: RoomShareProps) {
-  const link = useInviteLink(url, open);
+  const shareKeyed = useKeyedWhatsAppShare(open);
+  const name = roomTitle ?? "Sala de itens";
+  const link: ShareLinkState =
+    url === null
+      ? {
+          status: "missing",
+          note: "O link desta sala não está neste aparelho. Se gerar outro, o atual para de funcionar.",
+          creating: rotating,
+          disabled: rotationDisabled,
+          onCreate: onRotate,
+        }
+      : { status: "ready", url, replacing: rotating };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogTrigger
-        render={<Button type="button" variant="ghost" className="min-w-11 px-0 sm:px-3" />}
+        render={<Button type="button" variant={primary ? "default" : "outline"} className="h-11 rounded-full px-4" />}
       >
-        <QrCodeIcon className="size-4" aria-hidden="true" />
-        <span className="sr-only sm:not-sr-only">Convidar</span>
+        <UserPlus className="size-4" aria-hidden="true" />
+        Convidar
       </DialogTrigger>
-      <DialogContent showCloseButton={!url}>
-        <DialogHeader className="gap-1">
-          <DialogTitle>Sala de itens</DialogTitle>
-          <DialogDescription>Cada pessoa marca o que consumiu</DialogDescription>
-        </DialogHeader>
-
-        {url && (
-          <div className="flex min-h-64 items-center justify-center rounded-2xl border bg-paper p-4">
-            <QrCode value={rotating ? null : url} label="QR code do convite" className="w-60" />
-          </div>
-        )}
-
-        {url === null && (
-          <p className="text-sm text-muted-foreground">
-            Gere um convite pra mostrar o QR.
-          </p>
-        )}
-
-        {errorMessage && (
-          <p role="alert" className="text-sm text-destructive-text">
-            {errorMessage}
-          </p>
-        )}
-
-        {link.shareFailed && (
-          <p role="alert" className="text-sm text-destructive-text">
-            Não foi possível compartilhar.
-          </p>
-        )}
-
-        {link.copyFailed && (
-          <p role="alert" className="text-sm text-destructive-text">
-            Não foi possível copiar. Tente novamente.
-          </p>
-        )}
-        <RoomActivity
-          activity={latestActivity}
-          participants={participants}
-          items={items}
-          connected={connected}
-        />
-
-        <InviteActions
-          url={url}
+      <ShareDialogContent title="Chamar pra sala">
+        <SharePanel
           link={link}
-          rotating={rotating}
-          rotationDisabled={rotationDisabled}
-          onRotate={onRotate}
-          onEnter={() => onOpenChange(false)}
-        />
-      </DialogContent>
+          codeLabel="QR code do convite"
+          face={<GroupAvatarImage name={name} src={null} size="sm" />}
+          name={name}
+          detail={totalCents === undefined ? "Cada um marca o seu" : <Money cents={totalCents} size="sm" />}
+          message={roomTitle === undefined ? "Marque o que você consumiu no Dividimos!" : `Marque o que você consumiu em "${roomTitle}" no Dividimos!`}
+          onWhatsApp={(share) => void shareKeyed(share)}
+          footer={url !== null && <ShareLinkControls onReplace={onRotate} replacing={rotating} disabled={rotationDisabled} />}
+        >
+          {errorMessage && (
+            <p role="alert" className="text-sm text-destructive-text">
+              {errorMessage}
+            </p>
+          )}
+          <RoomActivity
+            activity={latestActivity}
+            participants={participants}
+            items={items}
+            selfParticipantId={selfParticipantId}
+            connected={connected}
+          />
+        </SharePanel>
+      </ShareDialogContent>
     </Dialog>
   );
 }

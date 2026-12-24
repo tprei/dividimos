@@ -13,7 +13,9 @@ import {
 const HOUR = 60 * 60 * 1000;
 const future = () => new Date(Date.now() + HOUR).toISOString();
 const past = () => new Date(Date.now() - HOUR).toISOString();
-const linked = (token: string): Omit<CachedClaimToken, "expiresAt"> => ({ token, linkKey: "K".repeat(43), sealedAt: { groupId: "g1", epoch: 1 } });
+const linked = (token: string): Omit<CachedClaimToken, "expiresAt"> => ({
+  token, linkKey: "K".repeat(43), sealedAt: { groupId: "g1", epoch: 1 }, versionNo: 1, generation: 1,
+});
 
 describe("claim-token-cache", () => {
   const guestId = "guest-1";
@@ -87,6 +89,8 @@ describe("claim-token-cache", () => {
       linkKey: "K".repeat(43),
       expiresAt: future(),
       sealedAt: { groupId: "g1", epoch: 2 },
+      versionNo: 3,
+      generation: 2,
     };
     writeClaimToken(guestId, owner, entry);
 
@@ -95,9 +99,9 @@ describe("claim-token-cache", () => {
 
   it("forgets links a rotation passed and keeps the rest", () => {
     const linkKey = "K".repeat(43);
-    writeClaimToken("old", owner, { token: "gst1_old", linkKey, expiresAt: future(), sealedAt: { groupId: "g1", epoch: 1 } });
-    writeClaimToken("fresh", owner, { token: "gst1_new", linkKey, expiresAt: future(), sealedAt: { groupId: "g1", epoch: 2 } });
-    writeClaimToken("other", owner, { token: "gst1_oth", linkKey, expiresAt: future(), sealedAt: { groupId: "g2", epoch: 1 } });
+    writeClaimToken("old", owner, { token: "gst1_old", linkKey, expiresAt: future(), sealedAt: { groupId: "g1", epoch: 1 }, versionNo: 1, generation: 1 });
+    writeClaimToken("fresh", owner, { token: "gst1_new", linkKey, expiresAt: future(), sealedAt: { groupId: "g1", epoch: 2 }, versionNo: 1, generation: 1 });
+    writeClaimToken("other", owner, { token: "gst1_oth", linkKey, expiresAt: future(), sealedAt: { groupId: "g2", epoch: 1 }, versionNo: 1, generation: 1 });
 
     forgetClaimTokensSealedBefore(new Map([["g1", 2]]));
 
@@ -130,5 +134,15 @@ describe("claim-token-cache", () => {
     expect(readyOwnerId({ status: "ready", userId: "user-a" })).toBe("user-a");
     expect(readyOwnerId({ status: "needs_unlock", userId: "user-a" })).toBeNull();
     expect(readyOwnerId({ status: "ready", userId: null })).toBeNull();
+  });
+
+  it("still reads a link saved before version and generation were kept", () => {
+    const stored = {
+      ownerId: owner, token: "gst1_old", linkKey: "K".repeat(43),
+      expiresAt: new Date(Date.now() + 86_400_000).toISOString(), sealedAt: { groupId: "g1", epoch: 1 },
+    };
+    window.localStorage.setItem(`dividimos:claim-token:${guestId}`, JSON.stringify(stored));
+
+    expect(tokenOf(guestId)).toBe("gst1_old");
   });
 });

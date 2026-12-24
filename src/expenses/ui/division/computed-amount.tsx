@@ -25,6 +25,19 @@ export interface ComputedAmountProps {
   className?: string;
 }
 
+export interface AmountPopoverProps {
+  cents: number;
+  explanation: AmountExplanation;
+  label: string;
+  people?: ReadonlyMap<string, ComputedAmountPerson>;
+  trigger: React.ReactElement;
+  canOpen?: boolean;
+  children?: React.ReactNode;
+}
+
+export const computedAmountUnderline =
+  "rounded-tight text-foreground underline decoration-muted-foreground/70 decoration-dotted decoration-[1.5px] underline-offset-[5px]";
+
 interface Sharer extends ComputedAmountPerson {
   id: string;
 }
@@ -46,6 +59,10 @@ const OPERATORS: Record<AmountOperand["op"], { sign: string; spoken: string }> =
 const FLASH_MS = 1600;
 
 const nameList = new Intl.ListFormat("pt-BR", { style: "long", type: "conjunction" });
+
+export function amountText(cents: number): string {
+  return formatBRL(cents).replace("\u00a0", " ");
+}
 
 function sharersOf(operand: AmountOperand, people: ReadonlyMap<string, ComputedAmountPerson> | undefined): Sharer[] {
   if (!operand.people || !people) return [];
@@ -100,6 +117,45 @@ function OperandRow({ operand, people }: { operand: AmountOperand; people: Reado
   );
 }
 
+function Calculation({ explanation, label, people }: Pick<AmountPopoverProps, "explanation" | "label" | "people">) {
+  return (
+    <dl className="grid grid-cols-[1rem_minmax(0,1fr)_auto] gap-x-2 gap-y-2">
+      {explanation.operands.map((operand, index) => (
+        <OperandRow key={`${operand.op}-${index}`} operand={operand} people={people} />
+      ))}
+      <div className="col-span-3 mt-0.5 grid grid-cols-subgrid items-center border-t border-border pt-2.5">
+        <dt className="col-span-2 grid grid-cols-subgrid font-bold">
+          <span aria-hidden="true" className="text-center text-muted-foreground">
+            =
+          </span>
+          <span className="min-w-0 break-words">{label}</span>
+        </dt>
+        <dd className="text-right">
+          <Money cents={explanation.resultCents} size="sm" className="font-bold" />
+        </dd>
+      </div>
+    </dl>
+  );
+}
+
+export function AmountPopover({ cents, explanation, label, people, trigger, canOpen = true, children }: AmountPopoverProps) {
+  const [open, setOpen] = useState(false);
+  if (open && !canOpen) setOpen(false);
+  const explained = explanation.operands.length > 0;
+  return (
+    <Popover open={open && canOpen} onOpenChange={(next) => setOpen(next && canOpen)}>
+      <PopoverTrigger render={trigger} />
+      <PopoverContent
+        aria-label={explained ? `Cálculo de ${amountText(cents)}` : label}
+        className="w-max max-w-[min(22rem,calc(var(--app-viewport-width)-24px))] min-w-60 text-sm"
+      >
+        {explained && <Calculation explanation={explanation} label={label} people={people} />}
+        {children}
+      </PopoverContent>
+    </Popover>
+  );
+}
+
 export function ComputedAmount(props: ComputedAmountProps) {
   if (props.explanation.operands.length === 0) {
     return <Money cents={props.cents} size={props.size} className={cn("font-bold", props.className)} />;
@@ -108,7 +164,6 @@ export function ComputedAmount(props: ComputedAmountProps) {
 }
 
 function ExplainedAmount({ cents, explanation, label, size = "md", people, className }: ComputedAmountProps) {
-  const [open, setOpen] = useState(false);
   const [shownCents, setShownCents] = useState(cents);
   const [flashing, setFlashing] = useState(false);
   if (shownCents !== cents) {
@@ -121,46 +176,32 @@ function ExplainedAmount({ cents, explanation, label, size = "md", people, class
     return () => window.clearTimeout(timer);
   }, [flashing, shownCents]);
 
-  const amount = formatBRL(cents).replace("\u00a0", " ");
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger
-        aria-label={`${amount} ver cálculo`}
-        className={cn("group/amount inline-flex h-11 items-center outline-none", HIT_BOX[size], className)}
-      >
-        <span
-          className={cn(
-            "rounded-tight text-foreground underline decoration-muted-foreground/70 decoration-dotted decoration-[1.5px] underline-offset-[5px] transition-[background-color,box-shadow] duration-700 motion-reduce:transition-none",
-            "group-hover/amount:bg-muted group-hover/amount:ring-4 group-hover/amount:ring-muted",
-            "group-aria-expanded/amount:bg-muted group-aria-expanded/amount:ring-4 group-aria-expanded/amount:ring-muted",
-            "group-focus-visible/amount:outline-2 group-focus-visible/amount:outline-offset-4 group-focus-visible/amount:outline-primary",
-            flashing && "bg-primary/20 ring-4 ring-primary/20 duration-150",
-          )}
+    <AmountPopover
+      cents={cents}
+      explanation={explanation}
+      label={label}
+      people={people}
+      trigger={
+        <button
+          type="button"
+          aria-label={`${amountText(cents)} ver cálculo`}
+          className={cn("group/amount inline-flex h-11 items-center outline-none", HIT_BOX[size], className)}
         >
-          <Money cents={cents} size={size} className="font-bold" />
-        </span>
-      </PopoverTrigger>
-      <PopoverContent
-        aria-label={`Cálculo de ${amount}`}
-        className="w-max max-w-[min(22rem,calc(var(--app-viewport-width)-24px))] min-w-60 text-sm"
-      >
-        <dl className="grid grid-cols-[1rem_minmax(0,1fr)_auto] gap-x-2 gap-y-2">
-          {explanation.operands.map((operand, index) => (
-            <OperandRow key={`${operand.op}-${index}`} operand={operand} people={people} />
-          ))}
-          <div className="col-span-3 mt-0.5 grid grid-cols-subgrid items-center border-t border-border pt-2.5">
-            <dt className="col-span-2 grid grid-cols-subgrid font-bold">
-              <span aria-hidden="true" className="text-center text-muted-foreground">
-                =
-              </span>
-              <span className="min-w-0 break-words">{label}</span>
-            </dt>
-            <dd className="text-right">
-              <Money cents={explanation.resultCents} size="sm" className="font-bold" />
-            </dd>
-          </div>
-        </dl>
-      </PopoverContent>
-    </Popover>
+          <span
+            className={cn(
+              computedAmountUnderline,
+              "transition-[background-color,box-shadow] duration-700 motion-reduce:transition-none",
+              "group-hover/amount:bg-muted group-hover/amount:ring-4 group-hover/amount:ring-muted",
+              "group-aria-expanded/amount:bg-muted group-aria-expanded/amount:ring-4 group-aria-expanded/amount:ring-muted",
+              "group-focus-visible/amount:outline-2 group-focus-visible/amount:outline-offset-4 group-focus-visible/amount:outline-primary",
+              flashing && "bg-primary/20 ring-4 ring-primary/20 duration-150",
+            )}
+          >
+            <Money cents={cents} size={size} className="font-bold" />
+          </span>
+        </button>
+      }
+    />
   );
 }

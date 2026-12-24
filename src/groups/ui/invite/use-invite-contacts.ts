@@ -2,19 +2,39 @@
 
 import { useCallback, useState } from "react";
 import toast from "react-hot-toast";
-import type { InviteContact } from "@/groups/ui/invite/group-invite-contacts";
 import { pickContacts } from "@/people/infrastructure/phone-contacts";
 import type { KeyedLinkShare, KeyedWhatsAppOutcome } from "@/shared/device/share";
 
-interface UseInviteContactsArgs {
-  open: boolean;
-  joinUrl: string;
-  inviteMessage: string;
-  shareKeyed: (share: KeyedLinkShare) => Promise<KeyedWhatsAppOutcome | null>;
+interface InviteContact {
+  name: string;
+  phone: string;
+  /** Whether this contact's chat was opened with the link on screen. */
+  sent: boolean;
 }
 
-export function useInviteContacts({ open, joinUrl, inviteMessage, shareKeyed }: UseInviteContactsArgs) {
-  const [contacts, setContacts] = useState<InviteContact[]>([]);
+interface PickedContact {
+  name: string;
+  phone: string;
+  sentUrl: string | null;
+}
+
+export interface InviteContacts {
+  contacts: InviteContact[];
+  picking: boolean;
+  pick: () => Promise<void>;
+  sendTo: (phone: string) => void;
+  remove: (phone: string) => void;
+}
+
+interface UseInviteContactsArgs {
+  open: boolean;
+  url: string | null;
+  message: string;
+  send: (share: KeyedLinkShare) => Promise<KeyedWhatsAppOutcome | null>;
+}
+
+export function useInviteContacts({ open, url, message, send }: UseInviteContactsArgs): InviteContacts {
+  const [contacts, setContacts] = useState<PickedContact[]>([]);
   const [picking, setPicking] = useState(false);
   const [prevOpen, setPrevOpen] = useState(open);
   if (open !== prevOpen) {
@@ -24,7 +44,7 @@ export function useInviteContacts({ open, joinUrl, inviteMessage, shareKeyed }: 
     }
   }
 
-  const handlePickContacts = useCallback(async () => {
+  const pick = useCallback(async () => {
     setPicking(true);
     const result = await pickContacts().finally(() => setPicking(false));
 
@@ -50,31 +70,37 @@ export function useInviteContacts({ open, joinUrl, inviteMessage, shareKeyed }: 
       const existingPhones = new Set(prev.map((c) => c.phone));
       const newContacts = result.contacts
         .filter((c) => !existingPhones.has(c.phone))
-        .map((c) => ({ ...c, sent: false }));
+        .map((c) => ({ ...c, sentUrl: null }));
       return [...prev, ...newContacts];
     });
   }, []);
 
-  const markOpened = useCallback((phone: string) => {
+  const markOpened = useCallback((phone: string, sentUrl: string) => {
     setContacts((prev) =>
-      prev.map((c) => (c.phone === phone ? { ...c, sent: true } : c)),
+      prev.map((c) => (c.phone === phone ? { ...c, sentUrl } : c)),
     );
   }, []);
 
-  const handleSendToContact = useCallback(
+  const sendTo = useCallback(
     (phone: string) => {
-      if (!joinUrl) return;
+      if (url === null) return;
       // The share sheet can't pick this contact, so only an opened chat marks it.
-      void shareKeyed({ message: inviteMessage, url: joinUrl, phone }).then((outcome) => {
-        if (outcome === "dispatched" || outcome === "copied") markOpened(phone);
+      void send({ message, url, phone }).then((outcome) => {
+        if (outcome === "dispatched" || outcome === "copied") markOpened(phone, url);
       });
     },
-    [shareKeyed, inviteMessage, joinUrl, markOpened],
+    [send, message, url, markOpened],
   );
 
-  const handleRemoveContact = useCallback((phone: string) => {
+  const remove = useCallback((phone: string) => {
     setContacts((prev) => prev.filter((c) => c.phone !== phone));
   }, []);
 
-  return { contacts, picking, handlePickContacts, handleSendToContact, handleRemoveContact };
+  return {
+    contacts: contacts.map(({ name, phone, sentUrl }) => ({ name, phone, sent: url !== null && sentUrl === url })),
+    picking,
+    pick,
+    sendTo,
+    remove,
+  };
 }

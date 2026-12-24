@@ -1,221 +1,142 @@
-import { formatBRL } from "@/shared/kernel/cents";
-import { decodeChangeSummary } from "@/ledger/domain/change-summary";
-import { sentenceStart } from "@/people/domain/display-name";
+import { paymentOf, subjectIdsOf } from "@/conversations/domain/event-payload";
 import type { GroupEvent } from "@/conversations/domain/message";
+import type { BillChange } from "@/ledger/domain/event-money";
+import { firstNameOf, sentenceStart } from "@/people/domain/display-name";
+import { formatBRL } from "@/shared/kernel/cents";
 
 export interface EventCopyContext {
-  actorName: string;
-  nameOf: (userId: string) => string;
-  expenseTitle: string | null;
   viewerId: string;
+  /** The name to use mid-sentence. Null for someone the group never listed. */
+  nameOf: (id: string) => string | null;
+  isDm: boolean;
 }
 
-function formatNames(names: string[]): string {
-  if (names.length === 0) return "";
-  if (names.length === 1) return names[0];
-  if (names.length === 2) return `${names[0]} e ${names[1]}`;
-  return `${names.slice(0, -1).join(", ")} e ${names[names.length - 1]}`;
+/** One sentence in two parts, so a screen can stress who it is about. */
+export interface EventLine {
+  lead: string;
+  rest: string;
 }
 
+const NAMED = 3;
+const NOBODY = "alguém";
 
-function resolveName(
-  nameOf: (userId: string) => string,
-  userId: string | null | undefined,
-): string {
-  if (!userId) return "alguém";
-  const name = nameOf(userId);
-  return name && name.trim().length > 0 ? name : "alguém";
+function whoIs(id: string | null, ctx: EventCopyContext): string {
+  if (id === null) return NOBODY;
+  if (id === ctx.viewerId) return "você";
+  return ctx.nameOf(id)?.trim() || NOBODY;
 }
 
-export function settlementPayerOf(event: GroupEvent): { kind: "user" | "guest"; id: string } | null {
-  const kind = event.payload?.fromKind;
-  const id = event.payload?.fromId;
-  if (typeof id !== "string") return null;
-  return kind === "user" || kind === "guest" ? { kind, id } : null;
+function actorOf(event: GroupEvent, ctx: EventCopyContext): string {
+  const known = whoIs(event.actorId, ctx);
+  if (known !== NOBODY || event.actor === null) return sentenceStart(known);
+  return firstNameOf(event.actor.name) || sentenceStart(NOBODY);
 }
 
-function resolveExpenseTitle(
-  ctxTitle: string | null | undefined,
-  eventTitle: string | null | undefined,
-  fallback = "a conta",
-): string {
-  if (ctxTitle && ctxTitle.trim().length > 0) return ctxTitle;
-  if (eventTitle && eventTitle.trim().length > 0) return eventTitle;
-  return fallback;
+function listed(ids: readonly string[], ctx: EventCopyContext): string {
+  const people = [...new Set(ids)].sort((a, b) => Number(b === ctx.viewerId) - Number(a === ctx.viewerId));
+  const names = people.map((id) => whoIs(id, ctx));
+  const shown = names.length > NAMED ? [...names.slice(0, NAMED - 1), `mais ${names.length - NAMED + 1}`] : names;
+  return shown.length === 0 ? NOBODY : new Intl.ListFormat("pt-BR").format(shown);
 }
 
-function describeExpenseEdited(
-  event: GroupEvent,
-  actor: string,
-  ctx: EventCopyContext,
-): string {
-  const title = resolveExpenseTitle(
-    ctx.expenseTitle,
-    event.expenseTitle,
-    "a conta",
-  );
-
-  const summaryResult = decodeChangeSummary(event.payload);
-  const summary = summaryResult.ok ? summaryResult.value : null;
-
-  const sentences: string[] = [];
-
-  if (summary?.title) {
-    sentences.push(
-      `${actor} mudou o nome de “${summary.title[0]}” para “${summary.title[1]}”`,
-    );
-  }
-
-  if (summary?.totalCents) {
-    sentences.push(
-      `${actor} mudou o total de ${formatBRL(summary.totalCents[0])} para ${formatBRL(summary.totalCents[1])}`,
-    );
-  }
-
-  if (summary && summary.participantsAdded.length > 0) {
-    const names = formatNames(
-      summary.participantsAdded.map((id) => resolveName(ctx.nameOf, id)),
-    );
-    sentences.push(`${actor} adicionou ${names}`);
-  }
-
-  if (summary && summary.participantsRemoved.length > 0) {
-    const names = formatNames(
-      summary.participantsRemoved.map((id) => resolveName(ctx.nameOf, id)),
-    );
-    sentences.push(`${actor} removeu ${names}`);
-  }
-
-  if (summary?.payersChanged) {
-    sentences.push(`${actor} mudou quem pagou`);
-  }
-
-  if (sentences.length === 0) {
-    return `${actor} editou ${title}`;
-  }
-
-  return sentences.join(", ");
+function subjectsOf(events: readonly GroupEvent[]): string[] {
+  return [...new Set([...events].sort((a, b) => a.id - b.id).flatMap(subjectIdsOf))];
 }
 
+const CHANGES: Record<BillChange, { verb: string; link: " " | " de " }> = {
+  total: { verb: "mudou o valor", link: " de " },
+  people: { verb: "mudou quem participa", link: " de " },
+  payers: { verb: "mudou quem pagou", link: " " },
+  shares: { verb: "mudou a divisão", link: " de " },
+  details: { verb: "editou", link: " " },
+};
+
+/** What happened to a bill, for a row that already shows its title: "Caio pagou", "Duda mudou o valor". */
+export function billLine(event: GroupEvent, ctx: EventCopyContext): string {
+  const actor = actorOf(event, ctx);
+  if (event.kind === "expense_edited") return `${actor} ${CHANGES[event.bill?.change ?? "details"].verb}`;
+  if (event.kind === "expense_deleted") return `${actor} apagou`;
+  if (event.kind === "expense_restored") return `${actor} restaurou`;
+  const payerIds = event.bill?.payerIds ?? [];
+  if (payerIds.length === 0) return `${actor} adicionou`;
+  return `${sentenceStart(listed(payerIds, ctx))} ${payerIds.length === 1 ? "pagou" : "pagaram"}`;
+}
+
+/** The two sides of a payment: "Bia" and "você". Null until this device can read it. */
+export function paymentNames(event: GroupEvent, ctx: EventCopyContext): { payer: string; receiver: string } | null {
+  const payment = paymentOf(event);
+  if (payment === null) return null;
+  const { kind, id } = payment.payer;
+  return {
+    payer: sentenceStart(kind === "guest" ? ctx.nameOf(id) ?? NOBODY : whoIs(id, ctx)),
+    receiver: whoIs(payment.toUserId, ctx),
+  };
+}
+
+/** The sentence for events of one kind that share a row, such as everyone who joined together. */
+export function eventLine(events: readonly [GroupEvent, ...GroupEvent[]], ctx: EventCopyContext): EventLine {
+  const [event] = events;
+  const actor = actorOf(event, ctx);
+  const subjects = subjectsOf(events);
+  const people = listed(subjects, ctx);
+  const many = subjects.length > 1;
+  switch (event.kind) {
+    case "member_joined":
+      return { lead: sentenceStart(people), rest: `${many ? "entraram" : "entrou"} ${ctx.isDm ? "na conversa" : "no grupo"}` };
+    case "member_left":
+      return { lead: sentenceStart(people), rest: `${many ? "saíram" : "saiu"} ${ctx.isDm ? "da conversa" : "do grupo"}` };
+    case "member_invited":
+      return { lead: actor, rest: `convidou ${people}` };
+    case "member_removed":
+      return { lead: actor, rest: `removeu ${people}` };
+    case "guest_claimed": {
+      const { displayName } = event.payload;
+      const guest = typeof displayName === "string" && displayName.trim().length > 0 ? displayName : "convidado";
+      return { lead: sentenceStart(people), rest: `entrou como ${guest}` };
+    }
+    case "nudge":
+      return { lead: actor, rest: `lembrou ${people} de acertar as contas` };
+    case "settlement_recorded":
+      return { lead: actor, rest: "registrou um pagamento" };
+    case "settlement_voided": {
+      const payment = paymentOf(event);
+      return { lead: actor, rest: payment ? `desfez um pagamento de ${formatBRL(payment.amountCents)}` : "desfez um pagamento" };
+    }
+    case "assignment_room_opened":
+      return { lead: actor, rest: `abriu ${event.expenseTitle?.trim() || "uma conta"}. Marca o que é seu!` };
+    default:
+      return { lead: actor, rest: "mexeu numa conta" };
+  }
+}
+
+/** The whole event in one sentence, for a row with no room for an amount of its own. */
 export function describeEvent(event: GroupEvent, ctx: EventCopyContext): string {
-  const actor = sentenceStart(ctx.actorName?.trim() || "Alguém");
-
+  const actor = actorOf(event, ctx);
+  const title = event.expenseTitle?.trim() || null;
   switch (event.kind) {
     case "expense_created": {
-      const title = resolveExpenseTitle(
-        ctx.expenseTitle,
-        event.expenseTitle,
-        "uma conta",
-      );
-      const totalCents =
-        typeof event.payload?.totalCents === "number"
-          ? event.payload.totalCents
-          : null;
-      return totalCents !== null
-        ? `${actor} adicionou ${title} (${formatBRL(totalCents)})`
-        : `${actor} adicionou ${title}`;
+      const added = `${actor} adicionou ${title ?? "uma conta"}`;
+      return event.bill ? `${added} (${formatBRL(event.bill.totalCents)})` : added;
     }
-
-    case "expense_edited":
-      return describeExpenseEdited(event, actor, ctx);
-
-    case "expense_deleted": {
-      const title = resolveExpenseTitle(
-        ctx.expenseTitle,
-        event.expenseTitle,
-        "a conta",
-      );
-      return `${actor} excluiu ${title}`;
+    case "expense_edited": {
+      const bill = title ?? "a conta";
+      if (event.bill && event.bill.previousTotalCents !== null) {
+        return `${actor} mudou ${bill} de ${formatBRL(event.bill.previousTotalCents)} para ${formatBRL(event.bill.totalCents)}`;
+      }
+      const { verb, link } = CHANGES[event.bill?.change ?? "details"];
+      return `${actor} ${verb}${link}${bill}`;
     }
-
-    case "expense_restored": {
-      const title = resolveExpenseTitle(
-        ctx.expenseTitle,
-        event.expenseTitle,
-        "a conta",
-      );
-      return `${actor} restaurou ${title}`;
-    }
-
+    case "expense_deleted":
+      return `${actor} apagou ${title ?? "a conta"}`;
+    case "expense_restored":
+      return `${actor} restaurou ${title ?? "a conta"}`;
     case "settlement_recorded": {
-      const { amountCents } = event.payload ?? {};
-      if (typeof amountCents !== "number") return `${actor} registrou um pagamento`;
-      const amount = formatBRL(amountCents);
-      const payer = settlementPayerOf(event);
-      const toUserId =
-        typeof event.payload?.toUserId === "string"
-          ? event.payload.toUserId
-          : null;
-
-      if (payer?.kind === "user" && payer.id === ctx.viewerId) {
-        return `Você pagou ${amount} para ${resolveName(ctx.nameOf, toUserId)}`;
-      }
-      if (toUserId === ctx.viewerId) {
-        return `${resolveName(ctx.nameOf, payer?.id)} pagou ${amount} pra você`;
-      }
-      return `${resolveName(ctx.nameOf, payer?.id)} pagou ${amount} para ${resolveName(ctx.nameOf, toUserId)}`;
+      const names = paymentNames(event, ctx);
+      const payment = paymentOf(event);
+      if (names === null || payment === null) break;
+      return `${names.payer} pagou ${formatBRL(payment.amountCents)} pra ${names.receiver}`;
     }
-
-    case "settlement_voided": {
-      const { amountCents } = event.payload ?? {};
-      if (typeof amountCents !== "number") return `${actor} desfez um pagamento`;
-      const amount = formatBRL(amountCents);
-      return `${actor} desfez um pagamento de ${amount}`;
-    }
-
-    case "member_invited": {
-      const userIds = Array.isArray(event.payload?.userIds)
-        ? (event.payload.userIds as string[])
-        : event.subjectUserId
-          ? [event.subjectUserId]
-          : [];
-      const names =
-        userIds.length > 0
-          ? formatNames(userIds.map((id) => resolveName(ctx.nameOf, id)))
-          : "alguém";
-      return `${actor} convidou ${names}`;
-    }
-
-    case "member_joined": {
-      const subject = resolveName(ctx.nameOf, event.subjectUserId);
-      return `${sentenceStart(subject)} entrou no grupo`;
-    }
-
-    case "member_left": {
-      const subject = resolveName(ctx.nameOf, event.subjectUserId);
-      return `${sentenceStart(subject)} saiu do grupo`;
-    }
-
-    case "member_removed": {
-      const subject = resolveName(ctx.nameOf, event.subjectUserId);
-      return `${actor} removeu ${subject}`;
-    }
-
-    case "guest_claimed": {
-      const subject = resolveName(ctx.nameOf, event.subjectUserId);
-      const displayName =
-        typeof event.payload?.displayName === "string" &&
-        event.payload.displayName.trim().length > 0
-          ? event.payload.displayName
-          : "convidado";
-      return `${sentenceStart(subject)} entrou como ${displayName}`;
-    }
-
-    case "assignment_room_opened": {
-      const title = resolveExpenseTitle(
-        ctx.expenseTitle,
-        event.expenseTitle,
-        "a conta",
-      );
-      return `${actor} abriu a conta ${title}. Marca o que é seu!`;
-    }
-
-    case "nudge": {
-      const subject = resolveName(ctx.nameOf, event.subjectUserId);
-      return `${actor} lembrou ${subject} de acertar as contas`;
-    }
-
-    default:
-      return `${actor} realizou uma ação`;
   }
+  const { lead, rest } = eventLine([event], ctx);
+  return `${lead} ${rest}`;
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { todayIsoDate } from "@/shared/kernel/dates";
 import { useCallback, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { haptics } from "@/shared/device/haptics";
@@ -29,13 +30,6 @@ async function inviteMissingMembers(groupId: string, participants: Person[]): Pr
     if (participant.id === meId || known.has(participant.id)) continue;
     await inviteMember(groupId, participant.id);
   }
-}
-
-export function todayIsoDate(): string {
-  const now = new Date();
-  const month = String(now.getMonth() + 1).padStart(2, "0");
-  const day = String(now.getDate()).padStart(2, "0");
-  return `${now.getFullYear()}-${month}-${day}`;
 }
 
 function payloadIssueMessage(issue: { code: string }): string {

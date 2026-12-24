@@ -7,7 +7,7 @@ export const identityWatermarkExamples: ExampleSet = {
   group: "shared",
   source: "src/shared/ui/identity-watermark.tsx",
   useWhen:
-    "Use it for the large faded initials or emoji behind a group or person hero, and not as an avatar, which gets GroupAvatar or UserAvatar.",
+    "Use it for the large faded initials or emoji behind a group hero, and not as an avatar, which gets GroupAvatar or UserAvatar.",
   examples: [
     {
       id: "initials",

@@ -12,7 +12,7 @@ import { departedMembersOf } from "./membership";
 
 export type GroupMoney = Pick<
   GroupSnapshot,
-  "balances" | "guests" | "formerGuests" | "settlements" | "recentExpenses" | "expenseCount" | "pairwiseEdges"
+  "balances" | "guests" | "formerGuests" | "settlements" | "voidedSettlementIds" | "recentExpenses" | "expenseCount" | "pairwiseEdges"
 > & { spending: GroupSpending | null };
 
 export const EMPTY_GROUP_MONEY: GroupMoney = {
@@ -60,6 +60,7 @@ export function groupSnapshotOf(input: {
     guests: money.guests,
     formerGuests: money.formerGuests,
     settlements: money.settlements,
+    voidedSettlementIds: money.voidedSettlementIds,
     recentExpenses: money.recentExpenses,
     lastEventId: meta.lastEventId,
     unreadCount: meta.unreadCount,

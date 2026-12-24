@@ -1,4 +1,4 @@
-import type { ClaimMode } from "@/expenses/domain/claim-mode";
+import { hasSeveralUnits, type ClaimMode } from "@/expenses/domain/claim-mode";
 import { centsText } from "@/expenses/domain/item-division";
 import type { ReceiptItem, ScannedReceipt } from "@/expenses/domain/receipt";
 import { combineReceiptLines } from "@/expenses/domain/receipt-lines";
@@ -132,8 +132,13 @@ export function reviewTotals(
   };
 }
 
-/** Null while some item still has no way of being claimed. */
-export function completeModes(modes: readonly (ClaimMode | null)[]): ClaimMode[] | null {
-  const chosen = modes.filter((mode) => mode !== null);
-  return chosen.length === modes.length ? chosen : null;
+/** Null while some line with several units still has no way of being claimed. */
+export function roomModes(
+  rows: readonly ReviewRow[],
+  modes: readonly (ClaimMode | null)[],
+): ClaimMode[] | null {
+  const chosen = rows
+    .map((row, index) => (hasSeveralUnits(row.item.quantity) ? modes[index] : "shared"))
+    .filter((mode) => mode !== null);
+  return chosen.length === rows.length ? chosen : null;
 }

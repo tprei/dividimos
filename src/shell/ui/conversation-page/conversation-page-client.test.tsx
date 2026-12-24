@@ -234,6 +234,11 @@ function aiDraft(overrides: Partial<TypedExpense> = {}): TypedExpense {
 }
 
 
+function openCharge() {
+  fireEvent.click(screen.getByRole("button", { name: "Adicionar" }));
+  fireEvent.click(screen.getByRole("button", { name: "Nova cobrança" }));
+}
+
 describe("ConversationPageClient", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -424,7 +429,7 @@ describe("ConversationPageClient", () => {
     expect(screen.getByText("Oi, Alice!")).toBeInTheDocument();
     expect(screen.queryByText("Jantar")).toBeNull();
     expect(screen.queryByText("Você deve")).toBeNull();
-    expect(screen.getByPlaceholderText("Mensagem...")).toBeInTheDocument();
+    expect(screen.getByPlaceholderText("Mensagem")).toBeInTheDocument();
 
     act(() => useKeyStore.setState({ lockedGroupIds: [] }));
 
@@ -566,8 +571,7 @@ describe("ConversationPageClient", () => {
       screen.getByText("Essa pessoa não participa mais desta conversa. O histórico foi mantido."),
     ).toBeDefined();
     expect(screen.queryByText("@bob")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Nova cobrança" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Dividir conta" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Adicionar" })).toBeNull();
     expect(screen.queryByPlaceholderText("Mensagem")).toBeNull();
     expect(mutationsGroup.startDirectMessage).not.toHaveBeenCalled();
   });
@@ -583,7 +587,7 @@ describe("ConversationPageClient", () => {
       "Essa conversa não está disponível para sua conta.",
     );
     expect(screen.queryByTestId("chat-input")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Nova cobrança" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Adicionar" })).toBeNull();
   });
 
   it("sending a message calls sendMessage", async () => {
@@ -680,7 +684,7 @@ describe("ConversationPageClient", () => {
     );
 
     render(<ConversationPageClient counterpartyId={counterparty.id} />);
-    fireEvent.click(screen.getByRole("button", { name: "Nova cobrança" }));
+    openCharge();
     fireEvent.change(screen.getByTestId("quick-charge-amount"), {
       target: { value: "100,00" },
     });
@@ -697,7 +701,7 @@ describe("ConversationPageClient", () => {
     seedDm(makeDmSnapshot(), { messages: [], events: [] });
 
     render(<ConversationPageClient counterpartyId={counterparty.id} />);
-    fireEvent.click(screen.getByRole("button", { name: "Nova cobrança" }));
+    openCharge();
     fireEvent.change(screen.getByTestId("quick-charge-amount"), { target: { value: "100,00" } });
     fireEvent.click(screen.getByTestId("quick-charge-confirm"));
 
@@ -714,7 +718,7 @@ describe("ConversationPageClient", () => {
     seedDm(makeDmSnapshot(), { messages: [], events: [] });
 
     render(<ConversationPageClient counterpartyId={counterparty.id} />);
-    fireEvent.click(screen.getByRole("button", { name: "Nova cobrança" }));
+    openCharge();
     fireEvent.change(screen.getByTestId("quick-charge-amount"), { target: { value: "100,00" } });
     fireEvent.click(screen.getByTestId("quick-charge-confirm"));
     await waitFor(() => expect(screen.getByTestId("quick-charge-unknown")).toBeInTheDocument());
@@ -728,10 +732,11 @@ describe("ConversationPageClient", () => {
         versions: [], current: null, invalidLatest: false, unsupported: false,
       }]]),
     });
-    fireEvent.click(screen.getByRole("button", { name: "Nova cobrança" }));
+    fireEvent.keyDown(document.body, { key: "Escape", code: "Escape" });
+    fireEvent.click(await screen.findByRole("button", { name: "Descartar" }));
     await waitFor(() => expect(screen.queryByTestId("quick-charge-confirm")).not.toBeInTheDocument());
 
-    fireEvent.click(screen.getByRole("button", { name: "Nova cobrança" }));
+    openCharge();
     fireEvent.change(screen.getByTestId("quick-charge-amount"), { target: { value: "100,00" } });
     fireEvent.click(screen.getByTestId("quick-charge-confirm"));
 
@@ -745,7 +750,7 @@ describe("ConversationPageClient", () => {
     seedDm(makeDmSnapshot(), { messages: [], events: [] });
 
     render(<ConversationPageClient counterpartyId={counterparty.id} />);
-    fireEvent.click(screen.getByRole("button", { name: "Nova cobrança" }));
+    openCharge();
     fireEvent.change(screen.getByTestId("quick-charge-amount"), { target: { value: "100,00" } });
     fireEvent.click(screen.getByTestId("quick-charge-confirm"));
 
@@ -792,7 +797,7 @@ describe("ConversationPageClient", () => {
     expect(screen.getByRole("link", { name: "Fazer backup" })).toHaveAttribute("href", "/app/settings");
     expect(screen.getByText("Oi, Alice!")).toBeInTheDocument();
     expect(screen.queryByTestId("chat-input")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Nova cobrança" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Adicionar" })).toBeNull();
     expect(screen.queryByText("Você deve")).toBeNull();
     expect(refresh.loadGroup).toHaveBeenCalledWith("dm-1");
     expect(refresh.loadConversation).toHaveBeenCalledWith("dm-1");

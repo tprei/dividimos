@@ -1,8 +1,5 @@
 import type { ChangeSummary } from "@/ledger/domain/expense-record";
 import type { MoneyV1, ParticipantV1 } from "./facts";
-import type { ValidationResult } from "@/shared/kernel/result";
-import { WireString, WireInt, WireBool, type Path, type WireIssue, decodeWire } from "@/shared/kernel/wire";
-import { z } from "zod/mini";
 
 function participantIdOf(participant: ParticipantV1): string {
   return participant.kind === "user" ? participant.userId : participant.guestId;
@@ -47,19 +44,4 @@ export function buildChangeSummary(
     participantsRemoved: prevIds.filter((id) => !nextIds.includes(id)),
     payersChanged,
   };
-}
-
-export const ChangeSummarySchema = z.strictObject({
-  title: z.nullable(z.tuple([WireString, WireString])),
-  totalCents: z.nullable(z.tuple([WireInt, WireInt])),
-  participantsAdded: z.array(WireString),
-  participantsRemoved: z.array(WireString),
-  payersChanged: WireBool,
-}) satisfies z.ZodMiniType<ChangeSummary>;
-
-export function decodeChangeSummary(
-  raw: unknown,
-  path: Path = [],
-): ValidationResult<ChangeSummary, WireIssue> {
-  return decodeWire(ChangeSummarySchema, raw, path);
 }

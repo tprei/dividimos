@@ -53,7 +53,7 @@ export function DashboardContent() {
   const router = useRouter();
   const { pendingRoomId, openRoom } = useOpenGroupRoom(me?.id ?? null);
   const offer = useBackupOffer(me ? { id: me.id, handle: me.handle } : null);
-  const money = useDashboardMoneyDialogs(me, ownPix);
+  const money = useDashboardMoneyDialogs(ownPix);
   const { nudgeStates, handleNudge } = useDashboardNudge();
   const names = useMemo(() => counterpartyDisplayNames(rows), [rows]);
   const copiedPix = useAppStore((state) => state.copiedPix);
@@ -125,11 +125,7 @@ export function DashboardContent() {
       <NotificationPrompt />
       <DashboardDebtLists
         showFirstUseCard={showFirstUseCard}
-        homeMode={homeMode}
-        owes={owes}
-        owed={owed}
-        owesTotal={owesTotal}
-        owedTotal={owedTotal}
+        debts={[...owes, ...owed]}
         names={names}
         onSelect={money.selectDebt}
       />

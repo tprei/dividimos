@@ -8,7 +8,7 @@ import { ParticipantsDialog } from "@/expenses/ui/wizard/participants-dialog";
 import { NewExpenseStepSkeleton } from "@/expenses/ui/wizard/new-expense-skeleton";
 import { ReplaceDraftDialog } from "@/expenses/ui/wizard/replace-draft-dialog";
 import { DraftResumeBanner } from "@/expenses/ui/wizard/draft-resume-banner";
-import { todayIsoDate } from "@/expenses/ui/wizard/use-wizard-submit";
+import { todayIsoDate } from "@/shared/kernel/dates";
 import { hasMeaningfulDraft } from "@/expenses/domain/draft-content";
 import { WizardDialogs } from "./wizard-dialogs";
 import type { BillWizard } from "./use-bill-wizard";

@@ -27,8 +27,8 @@ const sent: DmExpenseSend = {
 };
 
 const form: QuickSplitForm = {
-  title: "Pizza", totalCents: 10000, splitMethod: "equal",
-  myPercentage: "50", myFixedCents: 0, payerId: "me-1",
+  title: "Pizza", totalCents: 10000, payerId: "me-1", mode: "equal", included: ["me-1", "bob-1"],
+  basisPointsById: { "me-1": 5000, "bob-1": 5000 }, centsById: { "me-1": 5000, "bob-1": 5000 },
 };
 
 const ack: MutationAck = { groupId: "dm-1", ledgerVersion: 1, eventId: 1, expenseId: "exp-1" };

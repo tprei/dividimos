@@ -1,9 +1,10 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { ChatThread, mergeTimeline } from "./chat-thread";
+import { ChatThread } from "./chat-thread";
 import { useAppStore } from "@/store/app-store";
 import type { RoomSummary, OpenedRoomSummary } from "@/rooms/domain/room";
 import type { GroupEvent } from "@/conversations/domain/message";
+import type { GroupPerson } from "@/groups/domain/event-names";
 import type { ChatMessage } from "@/groups/domain/message";
 import type { Person } from "@/people/domain/person";
 
@@ -57,6 +58,15 @@ function makeEvent(overrides: Partial<GroupEvent> = {}): GroupEvent {
   };
 }
 
+const people: Record<string, GroupPerson> = {
+  [meId]: { id: meId, name: "Alice Souza", avatarUrl: null, isBot: false, isGuest: false },
+  [bob.id]: { ...bob, isGuest: false },
+  "user-3": { ...bob, id: "user-3", name: "Carla Dias", isGuest: false },
+};
+const names: Record<string, string> = { [meId]: "você", [bob.id]: "Bob", "user-3": "Carla" };
+const nameOf = (id: string) => names[id] ?? null;
+const personOf = (id: string) => people[id] ?? null;
+
 function renderThread(props: Partial<Parameters<typeof ChatThread>[0]> = {}) {
   return render(
     <ChatThread
@@ -65,25 +75,15 @@ function renderThread(props: Partial<Parameters<typeof ChatThread>[0]> = {}) {
       messages={[]}
       events={[]}
       settlements={[]}
-      nameOf={() => "Bob Silva"}
+      nameOf={nameOf}
+      personOf={personOf}
       {...props}
     />,
   );
 }
 
-describe("mergeTimeline", () => {
-  it("sorts by createdAt asc and puts events first on ties", () => {
-    const msg: ChatMessage = makeMessage({ id: "m1", createdAt: "2026-01-01T10:00:00Z" });
-    const ev: GroupEvent = makeEvent({ id: 1, createdAt: "2026-01-01T10:00:00Z" });
-    const laterMsg: ChatMessage = makeMessage({ id: "m2", createdAt: "2026-01-01T11:00:00Z" });
-
-    const merged = mergeTimeline([laterMsg, msg], [ev]);
-    expect(merged).toHaveLength(3);
-    expect(merged[0]).toEqual({ kind: "event", at: "2026-01-01T10:00:00Z", event: ev });
-    expect(merged[1]).toEqual({ kind: "message", at: "2026-01-01T10:00:00Z", message: msg });
-    expect(merged[2]).toEqual({ kind: "message", at: "2026-01-01T11:00:00Z", message: laterMsg });
-  });
-});
+/** The sentence a screen shows, whatever its words are wrapped in. */
+const sentences = () => screen.getAllByTestId("event-sentence").map((line) => line.textContent);
 
 describe("ChatThread", () => {
   it("renders empty state when there are no items", () => {
@@ -97,7 +97,7 @@ describe("ChatThread", () => {
       makeEvent({ id: 2, kind: "member_joined", createdAt: "2026-01-01T10:01:00Z" }),
     ];
     const { unmount } = renderThread({ events: arrivals });
-    expect(screen.getByText("Bob Silva entrou no grupo")).toBeDefined();
+    expect(sentences()).toEqual(["Bob convidou Bob", "Bob entrou no grupo"]);
     expect(screen.getByText("Nenhuma mensagem")).toBeDefined();
     unmount();
 
@@ -137,14 +137,56 @@ describe("ChatThread", () => {
     const ev = makeEvent({ id: 2 });
     renderThread({ messages: [msg], events: [ev] });
     expect(screen.getByText("Oi tudo bem?")).toBeDefined();
-    expect(screen.getByText("Bob Silva entrou no grupo")).toBeDefined();
+    expect(sentences()).toEqual(["Bob entrou no grupo"]);
   });
-  it("shows each message time once, inside its bubble", () => {
-    const first = makeMessage({ id: "m1", createdAt: "2026-01-01T12:00:00Z" });
+
+  it("says conversa between two people", () => {
+    renderThread({ events: [makeEvent()], isDm: true });
+    expect(sentences()).toEqual(["Bob entrou na conversa"]);
+  });
+
+  it("puts one time in the gutter over what happened together, and in a bubble only another minute", () => {
+    const bill = makeEvent({ kind: "expense_created", expenseId: "e-1", expenseTitle: "Jantar", createdAt: "2026-01-01T12:00:00Z" });
+    const first = makeMessage({ id: "m1", createdAt: "2026-01-01T12:00:30Z" });
     const second = makeMessage({ id: "m2", content: "Tudo certo", createdAt: "2026-01-01T12:01:00Z" });
-    renderThread({ messages: [first, second] });
+    renderThread({ messages: [first, second], events: [bill] });
     expect(screen.getAllByText("12:00")).toHaveLength(1);
     expect(screen.getAllByText("12:01")).toHaveLength(1);
+    expect(screen.getByText("12:00").closest("section")).toBe(screen.getByText("Tudo certo").closest("section"));
+  });
+
+  it("shows the viewer's own face too", () => {
+    renderThread({ messages: [makeMessage({ senderId: meId })] });
+    expect(screen.getByText("AS")).toBeInTheDocument();
+    expect(screen.queryByText("Você")).toBeNull();
+  });
+
+  it("ends a group's last debt with Tudo acertado, unless the payment was undone", () => {
+    const paid = makeEvent({
+      kind: "settlement_recorded", settlementId: "s-1", clears: "group",
+      payload: { amountCents: 5000, fromKind: "user", fromId: bob.id, toUserId: "user-3" },
+    });
+    const { unmount } = renderThread({ events: [paid] });
+    expect(screen.getByText("Tudo acertado")).toBeInTheDocument();
+    unmount();
+
+    const undone = makeEvent({ id: 2, kind: "settlement_voided", settlementId: "s-1", createdAt: "2026-01-01T10:30:00Z" });
+    renderThread({ events: [paid, undone] });
+    expect(screen.queryByText("Tudo acertado")).toBeNull();
+    expect(screen.getByText("Desfeito")).toBeInTheDocument();
+    expect(sentences()).toEqual(["Bob desfez um pagamento"]);
+  });
+
+  it("says two people are even in a conversation instead of a card for the group", () => {
+    renderThread({
+      isDm: true,
+      events: [makeEvent({
+        kind: "settlement_recorded", settlementId: "s-1", clears: "group",
+        payload: { amountCents: 5000, fromKind: "user", fromId: bob.id, toUserId: meId },
+      })],
+    });
+    expect(screen.getByText("Vocês estão quites")).toBeInTheDocument();
+    expect(screen.queryByText("Tudo acertado")).toBeNull();
   });
 
   it("marks the start of a sender's run with their avatar and name once", () => {
@@ -162,33 +204,33 @@ describe("ChatThread", () => {
     expect(screen.getAllByText("BS")).toHaveLength(2);
   });
 
-  it("omits sender names when the thread asks for it", () => {
-    renderThread({ messages: [makeMessage()], showSenderNames: false });
+  it("leaves names out between two people", () => {
+    renderThread({ messages: [makeMessage()], isDm: true });
     expect(screen.getByText("BS")).toBeDefined();
     expect(screen.queryByText("Bob")).toBeNull();
   });
 
-  it("stacks the inviter and first invitee on the rail and counts the rest", () => {
-    const people: Record<string, Person> = {
-      "user-3": { ...bob, id: "user-3", name: "Carla Dias" },
-      "user-4": { ...bob, id: "user-4", name: "Davi Lima" },
-      "user-5": { ...bob, id: "user-5", name: "Eva Nunes" },
-    };
-    const invite = makeEvent({
-      kind: "member_invited",
-      subjectUserId: null,
-      payload: { userIds: ["user-3", "user-4", "user-5"] },
-    });
+  it("folds people who joined together into one line with their faces", () => {
     renderThread({
-      events: [invite],
-      nameOf: (id) => people[id]?.name ?? "Bob Silva",
-      profileOf: (id) => people[id],
+      events: [
+        makeEvent({ id: 1 }),
+        makeEvent({ id: 2, actorId: "user-3", subjectUserId: "user-3", createdAt: "2026-01-01T10:01:00Z" }),
+      ],
     });
-    expect(screen.getByText("Bob Silva convidou Carla Dias, Davi Lima e Eva Nunes")).toBeDefined();
-    expect(screen.getByText("BS")).toBeDefined();
-    expect(screen.getByText("CD")).toBeDefined();
-    expect(screen.queryByText("DL")).toBeNull();
-    expect(screen.getByText("+2")).toBeDefined();
+    expect(sentences()).toEqual(["Bob e Carla entraram no grupo"]);
+    expect(screen.getByText("BS")).toBeInTheDocument();
+    expect(screen.getByText("CD")).toBeInTheDocument();
+  });
+
+  it("opens someone else's profile from their face, never the viewer's", () => {
+    const onOpenPerson = vi.fn();
+    renderThread({
+      messages: [makeMessage(), makeMessage({ id: "m2", senderId: meId, createdAt: "2026-01-01T12:01:00Z" })],
+      onOpenPerson,
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Ver perfil de Bob Silva" }));
+    expect(onOpenPerson).toHaveBeenCalledExactlyOnceWith("user-2");
+    expect(screen.queryByRole("button", { name: "Ver perfil de Alice Souza" })).toBeNull();
   });
 
   it("calls onLoadMore when clicking Carregar anteriores button", () => {
@@ -367,7 +409,8 @@ describe("ChatThread read acknowledgement", () => {
         messages={[first, second]}
         events={[]}
         settlements={[]}
-        nameOf={() => "Bob Silva"}
+        nameOf={nameOf}
+        personOf={personOf}
         acknowledgeThroughId="msg-2"
         onRenderedThrough={onRenderedThrough}
       />,

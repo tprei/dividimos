@@ -91,6 +91,34 @@ export function BillCardSkeleton() {
   );
 }
 
+function DashboardListSkeleton({ leadingClassName, link = false }: { leadingClassName: string; link?: boolean }) {
+  return (
+    <div>
+      <div className="flex min-h-8 items-center justify-between gap-3 pb-1">
+        <Skeleton className="h-5 w-28" />
+        {link && <Skeleton className="h-4 w-16" />}
+      </div>
+      <div className="divide-y divide-border overflow-hidden rounded-2xl border bg-card">
+        {[1, 2, 3].map((row) => (
+          <div key={row} className="flex items-center gap-3 px-3 py-2.5">
+            <Skeleton className={cn("shrink-0", leadingClassName)} />
+            <div className="min-w-0 flex-1">
+              <div className="flex h-5 items-center justify-between gap-3">
+                <Skeleton className="h-4 w-32 max-w-full" />
+                <Skeleton className="h-4 w-16 shrink-0" />
+              </div>
+              <div className="flex h-4 items-center justify-between gap-3">
+                <Skeleton className="h-3 w-24 max-w-full" />
+                <Skeleton className="h-3 w-14 shrink-0" />
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function DashboardSkeleton() {
   return (
     <div className="mx-auto w-full max-w-2xl space-y-6 px-4 pb-8 compact:space-y-3">
@@ -128,26 +156,8 @@ export function DashboardSkeleton() {
         </div>
       </div>
       <div className="space-y-6" aria-hidden="true">
-        {[2, 3].map((rows, section) => (
-          <div key={section}>
-            <div className="flex min-h-8 items-center justify-between gap-3 pb-1">
-              <Skeleton className="h-5 w-24" />
-              <Skeleton className="h-5 w-20" />
-            </div>
-            <div className="divide-y divide-border overflow-hidden rounded-2xl border bg-card">
-              {Array.from({ length: rows }, (_, row) => (
-                <div key={row} className="flex items-center gap-3 px-3 py-2.5">
-                  <Skeleton className="size-8 shrink-0 rounded-full" />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex h-5 items-center"><Skeleton className="h-4 w-32 max-w-full" /></div>
-                    <div className="flex h-4 items-center"><Skeleton className="h-3 w-24 max-w-full" /></div>
-                  </div>
-                  <Skeleton className="mt-0.5 h-4 w-14 shrink-0 self-start" />
-                </div>
-              ))}
-            </div>
-          </div>
-        ))}
+        <DashboardListSkeleton leadingClassName="size-8 rounded-full" />
+        <DashboardListSkeleton leadingClassName="size-10 rounded-xl" link />
       </div>
     </div>
   );

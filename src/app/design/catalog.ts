@@ -39,20 +39,25 @@ import { moneyExamples } from "@/shared/ui/money.examples";
 import { myPartExamples } from "@/shared/ui/my-part.examples";
 import { computedAmountExamples } from "@/expenses/ui/division/computed-amount.examples";
 import { splitModeTagExamples } from "@/expenses/ui/split-mode-tag.examples";
+import { peopleRailExamples } from "@/rooms/ui/board/people-rail.examples";
+import { pickListExamples } from "@/rooms/ui/board/pick-list.examples";
+import { splitPanelExamples } from "@/rooms/ui/board/split-panel.examples";
 import { moneyReadStateExamples } from "@/groups/ui/money-read-state.examples";
 import { nativeUpdateScreenExamples } from "@/shell/ui/frame/native-update-screen.examples";
 import { nudgeRowExamples } from "@/shell/ui/home/nudge-row.examples";
 import { openAppSettingsButtonExamples } from "@/shared/ui/open-app-settings-button.examples";
 import { personLabelExamples } from "@/people/ui/person-label.examples";
 import { pullToRefreshIndicatorExamples } from "@/shared/ui/pull-to-refresh-indicator.examples";
-import { qrCardExamples } from "@/settlements/ui/pay/qr-card.examples";
+import { qrCardExamples } from "@/shared/ui/qr-card.examples";
 import { refreshButtonExamples } from "@/shared/ui/refresh-button.examples";
 import { screenHeaderExamples } from "@/shared/ui/screen-header.examples";
 import { scrollHintExamples } from "@/shared/ui/scroll-hint.examples";
 import { sectionHeadingExamples } from "@/shared/ui/section-heading.examples";
+import { sharePanelExamples } from "@/shared/ui/share-panel.examples";
 import { skeletonExamples } from "@/shared/ui/skeleton.examples";
 import { swipeableArchiveRowExamples } from "@/shared/ui/swipeable-archive-row.examples";
 import { syncErrorStateExamples } from "@/shared/ui/sync-error-state.examples";
+import { timelineCardExamples } from "@/conversations/ui/thread/timeline-card.examples";
 import { unreadBadgeExamples } from "@/shared/ui/unread-badge.examples";
 import { userAvatarExamples } from "@/people/ui/user-avatar.examples";
 import { viewLayerExamples } from "@/shared/ui/view-layer.examples";
@@ -105,7 +110,9 @@ export const CATALOG: readonly ExampleSet[] = [
   nativeUpdateScreenExamples,
   nudgeRowExamples,
   openAppSettingsButtonExamples,
+  peopleRailExamples,
   personLabelExamples,
+  pickListExamples,
   pullToRefreshIndicatorExamples,
   qrCardExamples,
   qrCodeExamples,
@@ -114,10 +121,13 @@ export const CATALOG: readonly ExampleSet[] = [
   screenHeaderSkeletonExamples,
   scrollHintExamples,
   sectionHeadingExamples,
+  sharePanelExamples,
   skeletonExamples,
   splitModeTagExamples,
+  splitPanelExamples,
   swipeableArchiveRowExamples,
   syncErrorStateExamples,
+  timelineCardExamples,
   unreadBadgeExamples,
   userAvatarExamples,
   viewLayerExamples,

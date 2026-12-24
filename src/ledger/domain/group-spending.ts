@@ -6,7 +6,9 @@ import {
   participantIndexForViewer,
 } from "@/ledger/domain/group-balances";
 import { foldKey } from "@/ledger/domain/nets";
-import type { SharedSpending } from "@/ledger/domain/spending";
+import type { SharedBillRef, SharedSpending } from "@/ledger/domain/spending";
+
+const LAST_SHARED_BILLS = 3;
 
 export type GroupSpendingFoldRow =
   | { kind: "user"; participantId: string; shareCents: number; paidCents: number }
@@ -94,7 +96,8 @@ export function sharedSpendingBetween(
   let totalCents = 0;
   let myShareCents = 0;
   let theirShareCents = 0;
-  for (const entry of state.expenses.values()) {
+  const bills: SharedBillRef[] = [];
+  for (const [id, entry] of state.expenses) {
     const current = activeCurrentOf(entry);
     if (current === null) continue;
     const mine = participantIndexForViewer(state, current.money, viewerId);
@@ -104,6 +107,24 @@ export function sharedSpendingBetween(
     totalCents += current.money.totalCents;
     myShareCents += current.money.shares[mine] ?? 0;
     theirShareCents += current.money.shares[theirs] ?? 0;
+    bills.push({ id, createdAt: entry.createdAt ?? current.createdAt });
   }
-  return { expenseCount, totalCents, myShareCents, theirShareCents };
+  return { expenseCount, totalCents, myShareCents, theirShareCents, lastBills: newestBills(bills) };
+}
+
+function newestBills(bills: SharedBillRef[]): SharedBillRef[] {
+  return bills
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id))
+    .slice(0, LAST_SHARED_BILLS);
+}
+
+export function sumSharedSpending(parts: readonly SharedSpending[]): SharedSpending {
+  const total: SharedSpending = { expenseCount: 0, totalCents: 0, myShareCents: 0, theirShareCents: 0, lastBills: [] };
+  for (const part of parts) {
+    total.expenseCount += part.expenseCount;
+    total.totalCents += part.totalCents;
+    total.myShareCents += part.myShareCents;
+    total.theirShareCents += part.theirShareCents;
+  }
+  return { ...total, lastBills: newestBills(parts.flatMap((part) => part.lastBills)) };
 }

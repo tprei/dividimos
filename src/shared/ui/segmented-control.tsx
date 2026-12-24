@@ -30,7 +30,7 @@ export function SegmentedControl({ value, options, onChange, disabled, className
           <label
             key={option.value}
             className={cn(
-              "relative flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-control px-2 py-2 text-center text-sm wrap-anywhere transition-colors has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-foreground motion-reduce:transition-none",
+              "relative flex min-h-11 min-w-[44px] cursor-pointer items-center justify-center rounded-control px-1 py-2 text-center text-sm wrap-break-word transition-colors has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-foreground motion-reduce:transition-none",
               selected ? "bg-card font-bold text-card-foreground shadow-sm ring-1 ring-primary-text" : "font-semibold text-muted-foreground",
               optionDisabled && "pointer-events-none opacity-50",
             )}

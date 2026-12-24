@@ -6,7 +6,7 @@ import type { Me, Person } from "@/people/domain/person";
 import { useAppStore } from "@/store/app-store";
 import {
   debtRowsForGroup,
-  departedCounterpartyLabel,
+  frozenDebts,
   personDebtRows,
   selectDebtRows,
   selectOutstandingCents,
@@ -483,8 +483,8 @@ describe("selectOutstandingCents", () => {
   });
 });
 
-describe("departedCounterpartyLabel", () => {
-  it("joins the departed counterparties and is undefined when nobody departed", () => {
+describe("frozenDebts", () => {
+  it("keeps only the balances with people who left", () => {
     const departed = snapshot("g1", {
       members: [
         { groupId: "g1", userId: me.id, status: "accepted", invitedBy: null, acceptedAt: null, user: me },
@@ -505,9 +505,10 @@ describe("departedCounterpartyLabel", () => {
       formerMembers: [],
     });
 
-    expect(departedCounterpartyLabel(debtRowsForGroup(departed, me.id))).toBe(
-      "Carol Souza saiu do grupo; Dave Lima saiu do grupo",
-    );
-    expect(departedCounterpartyLabel(debtRowsForGroup(active, me.id))).toBeUndefined();
+    expect(frozenDebts(debtRowsForGroup(departed, me.id)).map((debt) => [debt.counterpartyName, debt.direction, debt.amountCents])).toEqual([
+      ["Carol Souza", "owes", 5000],
+      ["Dave Lima", "owes", 3000],
+    ]);
+    expect(frozenDebts(debtRowsForGroup(active, me.id))).toEqual([]);
   });
 });

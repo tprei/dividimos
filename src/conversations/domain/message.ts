@@ -1,5 +1,6 @@
 import type { ChatMessage } from "@/groups/domain/message";
 import type { EventKind } from "@/ledger/domain/event-kind";
+import type { BillMoney, PaymentOutcome } from "@/ledger/domain/event-money";
 import type { SealedRoomSummary, RoomAccess } from "@/rooms/domain/room";
 import type { Person } from "@/people/domain/person";
 import type { PageCursor } from "@/shared/kernel/page";
@@ -16,6 +17,10 @@ export interface GroupEvent {
   createdAt: string;
   actor: Person | null;
   expenseTitle: string | null;
+  /** The bill as this event left it. Absent until this device can read it. */
+  bill?: BillMoney;
+  /** What the payment cleared when it was made. Absent when it left a debt. */
+  clears?: PaymentOutcome;
   assignmentRoom?: SealedRoomSummary | null;
   assignmentRoomAccess?: RoomAccess;
 }

@@ -1,0 +1,62 @@
+.scene {
+  --horizon: 66%;
+  --shore: 13%;
+  --floor: var(--background);
+  --sky-x: 50%;
+  --sky-y: 57%;
+  --sky-size: 14.375rem;
+  --lane-top: 10px;
+  --lane-h: 64px;
+  --spot-x: 77%;
+  --spot-y: 35%;
+  --sag: 26px;
+  --bulb-w: 11px;
+  position: relative;
+}
+
+.vista {
+  --sea-low-at: 120px;
+  position: absolute;
+  inset: 0 0 -2px;
+}
+
+.disc > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.scene .palm {
+  left: -34px;
+  top: -8px;
+  width: 190px;
+}
+
+.scene .kite {
+  width: 34px;
+}
+
+.scene .umbrella {
+  left: auto;
+  right: 14px;
+  bottom: 3%;
+  width: 92px;
+}
+
+.face {
+  position: absolute;
+  left: var(--sky-x);
+  top: var(--sky-y);
+  translate: -50% -50%;
+}
+
+@media (max-height: 640px) {
+  .scene {
+    --sky-size: 11.875rem;
+  }
+
+  .scene .umbrella {
+    width: 72px;
+  }
+}

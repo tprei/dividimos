@@ -225,7 +225,7 @@ describe("settlementsOf", () => {
     });
   });
 
-  it("keeps a guest-origin settlement after the guest is claimed", () => {
+  it("reads a guest's payment as the claimer's once the guest is claimed", () => {
     const state = foldGroupLedger(GROUP, [
       member(A, "accepted"),
       member(C, "accepted"),
@@ -242,8 +242,8 @@ describe("settlementsOf", () => {
         id: settlementId(1),
         operationId: settlementId(1),
         groupId: GROUP,
-        fromKind: "guest",
-        fromId: G1,
+        fromKind: "user",
+        fromId: C,
         toUserId: A,
         amountCents: 300,
         status: "confirmed",
@@ -662,6 +662,27 @@ describe("sharedSpendingBetween", () => {
       totalCents: 1000,
       myShareCents: 500,
       theirShareCents: 500,
+      lastBills: [{ id: expense1, createdAt: "2026-11-02T10:00:00Z" }],
     });
+  });
+
+  it("names the three newest bills both people are in, by when each was created", () => {
+    const both = money([{ u: A }, { u: B }], [500, 500], [[0, 1000]]);
+    const onDay = (day: number) => ({ createdAt: `2026-11-0${day}T10:00:00Z` });
+    const state = foldGroupLedger(GROUP, [
+      member(A, "accepted"),
+      member(B, "accepted"),
+      member(C, "accepted"),
+      version(expense(1), 1, A, both, onDay(1)),
+      version(expense(2), 1, A, both, onDay(2)),
+      version(expense(3), 1, A, both, onDay(3)),
+      version(expense(4), 1, A, both, onDay(4)),
+      version(expense(5), 1, A, money([{ u: A }, { u: C }], [500, 500], [[0, 1000]]), onDay(5)),
+      version(expense(1), 2, A, both, onDay(6)),
+    ]);
+
+    expect(sharedSpendingBetween(state, A, B).lastBills.map((bill) => bill.id)).toEqual([
+      expense(4), expense(3), expense(2),
+    ]);
   });
 });

@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useRef, useState } from "react";
 import type { ScannedReceipt } from "@/expenses/domain/receipt";
 import { createRoom } from "@/rooms/application/open-room";
+import { roomItemsFromReceipt } from "@/rooms/domain/room-lines";
 import { requestErrorMessage } from "@/shared/kernel/request-error";
 import type { ClaimMode } from "@/expenses/domain/claim-mode";
 
@@ -48,14 +49,16 @@ export function useOpenRoomFromDraft({
             serviceFeeBasisPoints: result.serviceFeeBasisPoints,
             fixedFeeCents: result.fixedFeesCents,
           },
-          items: result.items.map((item, index) => ({
-            description: item.description,
-            quantityMilliunits: item.quantity,
-            unitPriceCents: item.unitPriceCents,
-            totalPriceCents: item.totalCents,
-            icon: item.icon,
-            splitMode: splitModes[index],
-          })),
+          items: roomItemsFromReceipt(
+            result.items.map((item) => ({
+              description: item.description,
+              quantityMilliunits: item.quantity,
+              unitPriceCents: item.unitPriceCents,
+              totalPriceCents: item.totalCents,
+              icon: item.icon,
+            })),
+            splitModes,
+          ),
           participants: [
             {
               id: crypto.randomUUID(),

@@ -1,73 +1,91 @@
 "use client";
 
-import { Check, Send, X } from "lucide-react";
-import { Button } from "@/shared/ui/button";
+import { Check, Send, Users, X } from "lucide-react";
+import type { InviteContacts } from "@/groups/ui/invite/use-invite-contacts";
+import { isContactPickerSupported } from "@/people/infrastructure/phone-contacts";
 import { UserAvatar } from "@/people/ui/user-avatar";
-import { WHATSAPP_BUTTON_CLASS } from "@/groups/ui/invite/whatsapp-button-styles";
 import { haptics } from "@/shared/device/haptics";
+import { useClientOnly } from "@/shared/device/use-client-only";
+import { Button } from "@/shared/ui/button";
 
-export interface InviteContact {
-  name: string;
-  phone: string;
-  sent: boolean;
-}
-
-interface InviteContactsListProps {
-  contacts: InviteContact[];
+interface GroupInviteContactsProps {
+  invites: InviteContacts;
+  disabled?: boolean;
   sendLabel: "Enviar" | "Compartilhar";
-  onSend: (phone: string) => void;
-  onRemove: (phone: string) => void;
+  onSendAll?: () => void;
 }
 
-export function InviteContactsList({ contacts, sendLabel, onSend, onRemove }: InviteContactsListProps) {
-  if (contacts.length === 0) return null;
+export function GroupInviteContacts({ invites, disabled = false, sendLabel, onSendAll }: GroupInviteContactsProps) {
+  const hasContactPicker = useClientOnly(isContactPickerSupported);
+  const { contacts, picking, pick, sendTo, remove } = invites;
+  const unsentCount = contacts.filter((contact) => !contact.sent).length;
+
+  if (!hasContactPicker) return null;
 
   return (
-    <div className="max-h-48 space-y-2 overflow-y-auto">
-      {contacts.map((contact) => (
-        <div
-          key={contact.phone}
-          className="flex items-center gap-3 rounded-xl border bg-muted/30 p-3"
-        >
-          <UserAvatar id={contact.phone} name={contact.name || contact.phone} size="sm" />
-          <div className="flex-1 min-w-0">
-            <p title={contact.name || contact.phone} className="truncate text-sm font-semibold">
-              {contact.name || contact.phone}
-            </p>
-            {contact.name && (
-              <p className="text-xs text-muted-foreground">
-                {contact.phone}
-              </p>
-            )}
-          </div>
-          {contact.sent ? (
-            <span className="flex items-center gap-1 text-xs text-success-text">
-              <Check className="h-3.5 w-3.5" />
-              Aberto
-            </span>
-          ) : (
-            <div className="flex items-center gap-1">
-              <Button
-                size="sm"
-                variant="ghost"
-                className="size-11 p-0 text-muted-foreground hover:text-destructive-text"
-                aria-label={`Remover ${contact.name || contact.phone}`}
-                onClick={() => { haptics.tap(); onRemove(contact.phone); }}
-              >
-                <X className="h-3.5 w-3.5" />
-              </Button>
-              <Button
-                size="sm"
-                className={`gap-1 ${WHATSAPP_BUTTON_CLASS}`}
-                onClick={() => { haptics.tap(); onSend(contact.phone); }}
-              >
-                <Send className="h-3 w-3" />
-                {sendLabel}
-              </Button>
+    <div className="flex flex-col gap-2">
+      {contacts.length > 0 && (
+        <div className="max-h-48 space-y-2 overflow-y-auto">
+          {contacts.map((contact) => (
+            <div key={contact.phone} className="flex items-center gap-3 rounded-xl border bg-muted/30 p-3">
+              <UserAvatar id={contact.phone} name={contact.name || contact.phone} size="sm" />
+              <div className="min-w-0 flex-1">
+                <p title={contact.name || contact.phone} className="truncate text-sm font-semibold">
+                  {contact.name || contact.phone}
+                </p>
+                {contact.name && <p className="text-xs text-muted-foreground">{contact.phone}</p>}
+              </div>
+              {contact.sent ? (
+                <span className="flex items-center gap-1 text-xs text-success-text">
+                  <Check className="size-3.5" aria-hidden="true" />
+                  Aberto
+                </span>
+              ) : (
+                <div className="flex items-center gap-1">
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    className="text-muted-foreground hover:text-destructive-text"
+                    aria-label={`Remover ${contact.name || contact.phone}`}
+                    onClick={() => { haptics.tap(); remove(contact.phone); }}
+                  >
+                    <X className="size-3.5" aria-hidden="true" />
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="whatsapp"
+                    disabled={disabled}
+                    onClick={() => { haptics.tap(); sendTo(contact.phone); }}
+                  >
+                    <Send className="size-3" aria-hidden="true" />
+                    {sendLabel}
+                  </Button>
+                </div>
+              )}
             </div>
-          )}
+          ))}
         </div>
-      ))}
+      )}
+
+      {onSendAll && unsentCount > 1 && (
+        <Button variant="whatsapp" className="w-full" disabled={disabled} onClick={onSendAll}>
+          <Send aria-hidden="true" />
+          Enviar para todos ({unsentCount})
+        </Button>
+      )}
+
+      <Button
+        variant="outline"
+        className="w-full"
+        disabled={disabled}
+        pending={picking}
+        pendingLabel="Abrindo contatos…"
+        onClick={() => void pick()}
+      >
+        <Users aria-hidden="true" />
+        {contacts.length > 0 ? "Adicionar mais contatos" : "Escolher dos contatos"}
+      </Button>
+      <p className="text-center text-xs text-muted-foreground">Seus contatos ficam no seu dispositivo.</p>
     </div>
   );
 }

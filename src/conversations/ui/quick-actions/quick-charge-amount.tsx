@@ -2,7 +2,7 @@ import { CurrencyInput } from "@/shared/ui/currency-input";
 import { formatBRL } from "@/shared/kernel/cents";
 
 interface QuickChargeAmountProps {
-  counterpartyName: string;
+  counterpartyName: string | null;
   payerIsSelf: boolean;
   amountCents: number;
   onAmountChange: (valueCents: number) => void;
@@ -16,10 +16,12 @@ export function QuickChargeAmount({
   onAmountChange,
   isLocked,
 }: QuickChargeAmountProps) {
+  let heading = "Escolha com quem";
+  if (counterpartyName !== null) heading = payerIsSelf ? `Cobrar de ${counterpartyName}` : `Devo a ${counterpartyName}`;
   return (
     <div className="mb-3 text-center">
       <div className="mb-1 text-xs text-muted-foreground">
-        {payerIsSelf ? `Cobrar de ${counterpartyName}` : `Devo a ${counterpartyName}`}
+        {heading}
       </div>
       <div className="flex items-center justify-center gap-1">
         <span className="text-lg font-bold text-muted-foreground">R$</span>
@@ -28,7 +30,7 @@ export function QuickChargeAmount({
           onChangeCents={onAmountChange}
           disabled={isLocked}
           aria-label="Valor total"
-          className="w-32 text-3xl font-bold fine-only:text-3xl"
+          className="w-48 min-w-0 shrink px-2 text-3xl font-bold fine-only:text-3xl large-text:text-2xl"
           autoFocus
           data-testid="quick-charge-amount"
         />

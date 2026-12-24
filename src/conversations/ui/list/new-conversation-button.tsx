@@ -142,7 +142,7 @@ export function NewConversationButton({ inline = false, label }: { inline?: bool
           </div>
         </DialogContent>
       </Dialog>
-      {me && <ConversationShareModal open={shareOpen} onClose={() => setShareOpen(false)} handle={me.handle} />}
+      {me && <ConversationShareModal open={shareOpen} onClose={() => setShareOpen(false)} me={me} />}
     </>
   );
 }

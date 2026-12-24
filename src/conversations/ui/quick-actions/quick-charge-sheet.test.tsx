@@ -5,7 +5,8 @@ import {
   runBackHandlers,
   __resetBackHandlerStackForTests,
 } from "@/shared/device/back-handler";
-import { QuickChargeSheet } from "./quick-charge-sheet";
+import type { Person } from "@/people/domain/person";
+import { QuickChargeSheet, type QuickChargeSheetProps } from "./quick-charge-sheet";
 
 function createAnchor(): HTMLButtonElement {
   const trigger = document.createElement("button");
@@ -14,9 +15,11 @@ function createAnchor(): HTMLButtonElement {
   return trigger;
 }
 
-const defaultProps = {
-  counterpartyName: "Maria",
-  counterpartyHandle: "maria123",
+const maria: Person = { id: "u-maria", handle: "maria123", name: "Maria", avatarUrl: null, isBot: false };
+const bruno: Person = { id: "u-bruno", handle: "bruno", name: "Bruno Dias", avatarUrl: null, isBot: false };
+
+const defaultProps: QuickChargeSheetProps = {
+  people: [maria],
   currentUserHandle: "joao",
   onConfirm: vi.fn(),
   onEdit: vi.fn(),
@@ -25,11 +28,36 @@ const defaultProps = {
   anchor: createAnchor(),
 };
 
-function renderSheet(overrides = {}) {
+function renderSheet(overrides: Partial<QuickChargeSheetProps> = {}) {
   return render(<QuickChargeSheet {...defaultProps} {...overrides} />);
 }
 
 describe("QuickChargeSheet", () => {
+  it("does not ask who when there is only one person", () => {
+    renderSheet();
+    expect(screen.queryByRole("radiogroup", { name: "Com quem?" })).toBeNull();
+  });
+
+  it("asks who to charge in a group and charges that person", async () => {
+    const onConfirm = vi.fn();
+    const user = userEvent.setup();
+    renderSheet({ people: [maria, bruno], onConfirm });
+
+    expect(screen.getByRole("radio", { name: "Maria" })).toBeChecked();
+    await user.click(screen.getByRole("radio", { name: "Bruno Dias" }));
+    expect(screen.getByText("Cobrar de Bruno Dias")).toBeInTheDocument();
+    await user.click(screen.getByLabelText("Adicionar R$10"));
+    await user.click(screen.getByTestId("quick-charge-confirm"));
+
+    expect(onConfirm).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        amountCents: 1000,
+        payerHandle: "SELF",
+        participants: [{ spokenName: "bruno", matchedHandle: "bruno", confidence: "high" }],
+      }),
+      bruno,
+    );
+  });
 
   it("defaults payer to self", () => {
     renderSheet();
@@ -299,5 +327,21 @@ describe("QuickChargeSheet", () => {
     await user.click(screen.getByTestId("quick-charge-confirm"));
 
     expect(onConfirm.mock.calls[0][0].amountCents).toBe(1500);
+  });
+
+  it("never moves the amount to someone else when the chosen person leaves", async () => {
+    const onConfirm = vi.fn();
+    const user = userEvent.setup();
+    const view = renderSheet({ people: [maria, bruno], onConfirm });
+    await user.click(screen.getByRole("radio", { name: "Bruno Dias" }));
+    await user.click(screen.getByLabelText("Adicionar R$50"));
+
+    view.rerender(<QuickChargeSheet {...defaultProps} people={[maria]} onConfirm={onConfirm} />);
+
+    expect(screen.getByTestId("quick-charge-confirm")).toBeDisabled();
+    expect(screen.getByRole("radio", { name: "Maria" })).not.toBeChecked();
+    expect(onConfirm).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("radio", { name: "Maria" }));
+    expect(screen.getByTestId("quick-charge-confirm")).toBeEnabled();
   });
 });

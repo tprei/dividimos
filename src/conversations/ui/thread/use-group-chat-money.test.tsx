@@ -8,7 +8,7 @@ import { useGroupChatMoney } from "./use-group-chat-money";
 const tobias: Person = { id: "user-9", handle: "tobias", name: "Tobias Neri", avatarUrl: null, isBot: false };
 
 describe("useGroupChatMoney", () => {
-  it("names someone who settled up and left, without offering to pay them", () => {
+  it("names someone who settled up and left, without counting a debt with them", () => {
     const group = groupSnapshotOf({
       meta: {
         ...metadataOfSnapshot(snapshot("g1", { members: [member(me.id, "accepted"), member("user-2", "accepted")] })),
@@ -21,9 +21,11 @@ describe("useGroupChatMoney", () => {
 
     const { result } = renderHook(() => useGroupChatMoney({ me, snapshot: group }));
 
-    expect(result.current.nameOf("user-9")).toBe("Tobias Neri");
-    expect(result.current.profileOf("user-9")).toEqual(tobias);
-    expect(result.current.nameOf("stranger")).toBe("Alguém");
-    expect(result.current.paymentCounterparties.map(({ id }) => id)).toEqual(["user-2"]);
+    expect(result.current.nameOf("user-9")).toBe("Tobias");
+    expect(result.current.personOf("user-9")).toEqual({
+      id: "user-9", name: "Tobias Neri", avatarUrl: null, isBot: false, isGuest: false,
+    });
+    expect(result.current.nameOf("stranger")).toBeNull();
+    expect(result.current.debtRows).toEqual([]);
   });
 });

@@ -20,10 +20,6 @@ export const TICKS_PER_UNIT = 1_000 * ROOM_TICKS_PER_MILLIUNIT;
 
 export const MULTI_UNIT_MILLIUNITS = 2_000;
 
-export function isPartialUnitClaim(ticks: number): boolean {
-  return ticks % TICKS_PER_UNIT !== 0;
-}
-
 /** Denominators that read as fractions rather than as an odd ratio. */
 const FAMILIAR_DENOMINATORS = new Set([2, 3, 4, 5, 6, 8, 10]);
 
@@ -58,22 +54,6 @@ const WHOLE_PERCENT = new Intl.NumberFormat("pt-BR", {
 const APPROX_UNITS = new Intl.NumberFormat("pt-BR", {
   maximumFractionDigits: 2,
 });
-
-export type ClaimPartKind = "half" | "third" | "quarter" | "rest";
-
-export type ClaimStepper = {
-  wholeUnits: boolean;
-  minusTicks: number | null;
-  plusTicks: number | null;
-  parts: {
-    kind: ClaimPartKind;
-    ticks: number;
-    disabled: boolean;
-    selected: boolean;
-  }[];
-};
-
-type ClaimSteps = Pick<ClaimStepper, "minusTicks" | "plusTicks">;
 
 function assertRoomQuantity(value: number, name: string): void {
   if (!Number.isSafeInteger(value) || value < 0) {
@@ -190,71 +170,4 @@ export function claimQuantityLabel(quantityMilliunits: number, ticks: number): s
     return partialPercentLabel(ticks, capacity);
   }
   return formatRoomTicks(ticks);
-}
-
-/** Stepper bounds for one participant's claim on a line: whole-unit or single-line steps, and the part chips. */
-export function claimStepperFor(input: {
-  quantityMilliunits: number;
-  savedTicks: number;
-  availableTicks: number;
-}): ClaimStepper {
-  const { quantityMilliunits, savedTicks, availableTicks } = input;
-  assertRoomQuantity(quantityMilliunits, "quantity milliunits");
-  assertRoomQuantity(savedTicks, "saved claim ticks");
-  assertRoomQuantity(availableTicks, "available claim ticks");
-  const capacityTicks = quantityMilliunits * ROOM_TICKS_PER_MILLIUNIT;
-  assertRoomQuantity(capacityTicks, "quantity ticks");
-
-  const limitTicks = savedTicks + availableTicks;
-  const wholeUnits = quantityMilliunits >= MULTI_UNIT_MILLIUNITS;
-  const steps = wholeUnits
-    ? wholeUnitSteps(savedTicks, limitTicks)
-    : singleLineSteps(savedTicks, capacityTicks, limitTicks);
-  const partBase = wholeUnits ? TICKS_PER_UNIT : capacityTicks;
-  const fractionParts: { kind: ClaimPartKind; ticks: number }[] = [
-    { kind: "half", ticks: partBase / 2 },
-    { kind: "third", ticks: partBase / 3 },
-    { kind: "quarter", ticks: partBase / 4 },
-  ];
-  const restTicks = wholeUnits ? limitTicks % TICKS_PER_UNIT : limitTicks;
-  if (
-    limitTicks % TICKS_PER_UNIT !== 0 &&
-    restTicks < partBase &&
-    fractionParts.every((part) => part.ticks !== restTicks)
-  ) {
-    fractionParts.push({ kind: "rest", ticks: restTicks });
-  }
-
-  return {
-    wholeUnits,
-    minusTicks: steps.minusTicks,
-    plusTicks: steps.plusTicks,
-    parts: fractionParts.map((part) => ({
-      ...part,
-      disabled: part.ticks > limitTicks,
-      selected: part.ticks === savedTicks,
-    })),
-  };
-}
-
-function wholeUnitSteps(savedTicks: number, limitTicks: number): ClaimSteps {
-  const unitOffset = savedTicks % TICKS_PER_UNIT;
-  const stepBackTicks = unitOffset === 0 ? TICKS_PER_UNIT : unitOffset;
-  const nextUnitTicks = savedTicks - unitOffset + TICKS_PER_UNIT;
-  return {
-    minusTicks: savedTicks === 0 ? null : savedTicks - stepBackTicks,
-    plusTicks: nextUnitTicks <= limitTicks ? nextUnitTicks : null,
-  };
-}
-
-function singleLineSteps(
-  savedTicks: number,
-  capacityTicks: number,
-  limitTicks: number,
-): ClaimSteps {
-  const fitsWhole = capacityTicks <= limitTicks && savedTicks !== capacityTicks;
-  return {
-    minusTicks: savedTicks === 0 ? null : 0,
-    plusTicks: fitsWhole ? capacityTicks : null,
-  };
 }

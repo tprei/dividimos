@@ -12,7 +12,7 @@ import { SavePendingNotice } from "@/expenses/ui/wizard/save-pending-notice";
 import { SingleAmountStep } from "@/expenses/ui/wizard/single-amount-step";
 import type { GroupPlan } from "@/expenses/ui/wizard/use-group-resolution";
 import { useSingleAmountForm } from "@/expenses/ui/wizard/use-single-amount-form";
-import { todayIsoDate } from "@/expenses/ui/wizard/use-wizard-submit";
+import { todayIsoDate } from "@/shared/kernel/dates";
 import { WizardFooter } from "@/expenses/ui/wizard/wizard-footer";
 import { WizardSteps } from "@/expenses/ui/wizard/wizard-steps";
 import type { GroupSnapshot } from "@/groups/domain/group";

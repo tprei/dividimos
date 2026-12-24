@@ -10,7 +10,7 @@ export interface AmountHeroDetail {
 }
 
 export interface AmountHeroCardProps extends Omit<ComponentProps<"div">, "children"> {
-  /** Muted line above the amount ("Sua parte", "A receber no total"). */
+  /** Muted line above the amount ("Sua parte", "Seu saldo"). */
   label: ReactNode;
   /** Null while the amount isn't known: the amount and detail values hold their shape, never a zero. */
   cents: number | null;

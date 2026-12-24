@@ -6,12 +6,14 @@ export function HeroChromeButton({
   label,
   align,
   onPhoto = false,
+  expanded,
   onClick,
   children,
 }: {
   label: string;
   align: "left" | "right";
   onPhoto?: boolean;
+  expanded?: boolean;
   onClick?: (element: HTMLButtonElement) => void;
   children: ReactNode;
 }) {
@@ -20,6 +22,8 @@ export function HeroChromeButton({
       variant="ghost"
       size="icon"
       aria-label={label}
+      aria-haspopup={expanded === undefined ? undefined : "dialog"}
+      aria-expanded={expanded}
       onClick={onClick ? (event) => onClick(event.currentTarget) : undefined}
       className={cn(
         "absolute top-3 z-10 size-11 rounded-full backdrop-blur-sm",

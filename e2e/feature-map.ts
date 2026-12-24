@@ -173,6 +173,7 @@ export const features: Feature[] = [
     proofs: [
       synthetic("dm-nav-and-deep-link", "a regular-group debt card navigates and creates a DM with the counterparty"),
       synthetic("dm-nav-and-deep-link", "an existing DM debt card navigates straight to the conversation"),
+      vitest("src/shell/ui/home/dashboard-content.test.tsx", "lists what to pay before what to collect, each with its action"),
       vitest("src/settlements/ui/balances/counterparty-dialog.test.tsx", "only offers a receipt while the guest has a live positive edge to me"),
     ],
   },
@@ -243,7 +244,7 @@ export const features: Feature[] = [
     name: "Convidar para o grupo por link, QR code ou WhatsApp",
     area: "groups",
     reach: [
-      { route: "/app/groups/[id]", controls: ["Grupos", "<grupo>", "Membros", "Compartilhar link e QR code do grupo", "Enviar pelo WhatsApp", "Copiar link", "Desativar link"] },
+      { route: "/app/groups/[id]", controls: ["Grupos", "<grupo>", "Membros", "Compartilhar link e QR code do grupo", "Copiar link", "Mandar no WhatsApp", "Novo link", "Desativar link"] },
       { route: "/join/[token]", controls: ["Entrar no grupo"] },
     ],
     proofs: [
@@ -348,7 +349,8 @@ export const features: Feature[] = [
     proofs: [
       vitest("src/expenses/ui/wizard/use-split-mode-review.test.tsx", "fills every line with the suggested mode once it lands"),
       vitest("src/expenses/ui/receipt/scanned-items-review.test.tsx", "passes the suggested modes to the room in item order"),
-      vitest("src/rooms/ui/open/use-open-room-from-draft.test.tsx", "sends each line's chosen split mode in item order"),
+      vitest("src/rooms/ui/open/use-open-room-from-draft.test.tsx", "opens one item per unit for lines divided by unit"),
+      vitest("src/expenses/ui/receipt/scanned-items-review.test.tsx", "asks how to divide only lines with several units"),
     ],
   },
   {
@@ -448,42 +450,37 @@ export const features: Feature[] = [
     name: "Sala para cada um marcar o que consumiu",
     area: "rooms",
     reach: [
-      { route: "/app/bill/new", controls: ["Início", "Escanear nota", "Processar", "Criar sala de divisão", "Copiar link", "Entrar na sala"] },
-      { route: "/room/[roomId]", controls: ["Seu nome", "Entrar na sala", "<item>", "Aumentar uma unidade", "Pegar o item inteiro", "Entrar", "Sair", "Mudar para Por unidade", "Mudar para Compartilhado", "Ajustar valores", "Desfazer", "Salvar divisão", "Encerrar sala"] },
+      { route: "/app/bill/new", controls: ["Início", "Escanear nota", "Processar", "Criar sala de divisão", "Copiar link", "Mandar no WhatsApp", "Novo link"] },
+      { route: "/room/[roomId]", controls: ["Seu nome", "Entrar na sala", "Convidar", "Marcar <item>", "Marcar para <nome>", "Todos", "Dividir <item> em partes diferentes", "Dividir igual", "Fechar conta"] },
       { route: "/app/scan-invite", controls: ["Início", "Entrar em sala", "Escanear"] },
     ],
     proofs: [
       synthetic("item-assignment-room", "feels like everyone's using the same client"),
+      synthetic("item-assignment-room", "goes back to equal parts when someone joins an uneven item"),
       synthetic("assignment-room-mobile", "brings an account and a guest in from the first screen"),
-      synthetic("assignment-room-mobile", "keeps a third exact and refuses a colliding claim"),
+      synthetic("assignment-room-mobile", "shares one item between two people with one tap each"),
+      synthetic("assignment-room-mobile", "keeps a third exact and refuses the last unit twice"),
       vitest("src/app/room/[roomId]/page.test.tsx", "redirects every visitor when the financial compatibility gate is closed"),
       vitest("src/shell/ui/room-page/room-page-client.test.tsx", "joins with the one-time fragment and starts room recovery with the member capability"),
-      vitest("src/shell/ui/room-page/room-page-client.test.tsx", "switches a shared item to per-unit and undoes it without touching claims"),
-      vitest("src/shell/ui/room-page/room-page-client.test.tsx", "switches a per-unit item to shared and undo restores each saved share"),
-      vitest("src/shell/ui/room-page/room-page-client.test.tsx", "reports a stale restore when undoing a switch to shared"),
-      vitest("src/shell/ui/room-page/room-page-client.test.tsx", "tells a guest what remains when another claim took part of the item"),
-      vitest("src/shell/ui/room-page/room-page-client.test.tsx", "tells a guest when someone else took the whole item"),
-      vitest("src/shell/ui/room-page/room-page-client.test.tsx", "keeps a stale guest claim silent"),
-      vitest("src/shell/ui/room-page/room-page-client.test.tsx", "joins a shared item from the guest's own row"),
+      vitest("src/shell/ui/room-page/room-page-picks.test.tsx", "marks an item for the host with one tap before the server answers"),
+      vitest("src/shell/ui/room-page/room-page-picks.test.tsx", "marks an item for the person chosen in the rail"),
+      vitest("src/shell/ui/room-page/room-page-picks.test.tsx", "joins a taken item from the guest's own row"),
+      vitest("src/shell/ui/room-page/room-page-picks.test.tsx", "asks the guest to call the host on an unevenly split item"),
+      vitest("src/shell/ui/room-page/room-page-picks.test.tsx", "saves an adjusted split without a save button"),
+      vitest("src/shell/ui/room-page/room-page-picks.test.tsx", "waits for pending edits before closing the bill"),
       vitest("src/app/app/scan-invite/page.test.tsx", "opens an assignment room without attempting a group join"),
     ],
   },
   {
-    id: "rooms.leftover-review",
+    id: "rooms.divide-rest",
     name: "Dividir na sala o que ninguém pegou",
     area: "rooms",
-    reach: [{ route: "/room/[roomId]", controls: ["Revisar 1 pendência", "Revisar <n> pendências", "Dividir", "Voltar à sala"] }],
+    reach: [{ route: "/room/[roomId]", controls: ["Dividir o resto por <n>", "Desfazer"] }],
     proofs: [
-      vitest("src/shell/ui/room-page/room-page-client.test.tsx", "opens the leftover review from the host footer and returns to the board"),
-      vitest("src/shell/ui/room-page/room-page-client.test.tsx", "sends the leftovers the review shows to the room and returns to the board after the split"),
-      vitest("src/shell/ui/room-page/room-page-client.test.tsx", "keeps the leftover review open with the stale message when the split is rejected"),
-      vitest("src/shell/ui/room-page/room-page-client.test.tsx", "does not announce a leftover the host's own split takes"),
-      vitest("src/shell/ui/room-page/room-page-client.test.tsx", "tells the host when someone takes a listed leftover while the review is open"),
+      vitest("src/shell/ui/room-page/room-page-picks.test.tsx", "divides the rest among everyone at the revisions on screen"),
+      vitest("src/shell/ui/room-page/room-page-picks.test.tsx", "puts the leftovers back when the host undoes"),
       synthetic("item-assignment-room", "divides the leftovers and tracks who finished"),
-      synthetic("item-assignment-room", "updates the leftover review when a guest claims a listed item"),
-      vitest("src/rooms/ui/leftovers/room-leftovers.test.tsx", "splits the checked items at the revisions on screen among the chosen people"),
-      vitest("src/rooms/ui/leftovers/room-leftovers.test.tsx", "drops an item someone else claimed from the list and from the split"),
-      vitest("src/rooms/ui/leftovers/room-leftovers.test.tsx", "locks every control while the split is being written"),
+      synthetic("item-assignment-room", "stops the division when the leftovers changed"),
     ],
   },
   {
@@ -496,7 +493,6 @@ export const features: Feature[] = [
       vitest("src/shell/ui/room-page/room-page-client.test.tsx", "shows the room-closed message when the done write is rejected"),
       vitest("src/shell/ui/room-page/room-page-client.test.tsx", "sends one done write while the first is still pending"),
       synthetic("item-assignment-room", "divides the leftovers and tracks who finished"),
-      synthetic("item-assignment-room", "updates the leftover review when a guest claims a listed item"),
     ],
   },
   {
@@ -514,7 +510,7 @@ export const features: Feature[] = [
     name: "Mandar ao convidado o link da parte dele",
     area: "guests",
     reach: [
-      { route: "/app/bill/[id]", controls: ["<conta>", "Convidar", "Gerar link", "Enviar no WhatsApp", "Copiar link", "Mostrar QR code"] },
+      { route: "/app/bill/[id]", controls: ["<conta>", "Convidar", "Gerar link", "Copiar link", "Mandar no WhatsApp", "Novo link", "Desativar link"] },
       { route: "/app", controls: ["Início", "<convidado>", "Convidar"] },
     ],
     proofs: [
@@ -555,7 +551,8 @@ export const features: Feature[] = [
     area: "settlements",
     reach: [
       { route: "/app/groups/[id]", controls: ["Grupos", "<grupo>", "Saldos", "Pagar <pessoa>", "Registrar pagamento"] },
-      { route: "/app/groups/[id]/chat", controls: ["Conversa", "Registrar pagamento", "Com quem?", "Você pagou", "Tudo", "Metade", "Outro", "Registrar <valor>"] },
+      { route: "/app/groups/[id]/chat", controls: ["Conversa", "Adicionar", "Registrar pagamento", "Com quem?", "Você pagou", "Tudo", "Metade", "Outro", "Registrar <valor>"] },
+      { route: "/app/groups/[id]/chat", controls: ["Conversa", "Pagar <valor>", "Cobrar <valor>", "<pessoa>", "Registrar pagamento"] },
     ],
     proofs: [
       synthetic("settlement-flow", "debtor sees the pay row on the group balances"),
@@ -656,7 +653,7 @@ export const features: Feature[] = [
     id: "conversations.archive",
     name: "Arquivar uma conversa",
     area: "conversations",
-    reach: [{ route: "/app/conversations/[counterpartyId]", controls: ["Conversas", "<pessoa>", "Arquivar conversa", "Desarquivar conversa"] }],
+    reach: [{ route: "/app/conversations/[counterpartyId]", controls: ["Conversas", "<pessoa>", "Mais opções", "Arquivar conversa", "Desarquivar conversa"] }],
     proofs: [
       vitest("src/shell/ui/person-page/conversation-archive-button.test.tsx", "archives a settled conversation"),
       vitest("src/shell/ui/person-page/conversation-archive-button.test.tsx", "asks to settle first while money is open"),
@@ -668,13 +665,14 @@ export const features: Feature[] = [
     area: "conversations",
     reach: [
       { route: "/app/conversations/[counterpartyId]", controls: ["Início", "<pessoa>", "Abrir conversa"] },
-      { route: "/u/[handle]", controls: ["Enviar mensagem"] },
+      { route: "/u/[handle]", controls: ["Mandar mensagem"] },
+      { route: "/app/people/[userId]", controls: ["Mensagem"] },
     ],
     proofs: [
       synthetic("dm-auto-creation", "opening a conversation creates one DM with a canonical user pair"),
       synthetic("dm-auto-creation", "idempotent — repeated opens return the same DM group"),
       synthetic("dm-nav-and-deep-link", "a regular-group debt card navigates and creates a DM with the counterparty"),
-      vitest("src/account/ui/profile/profile-actions.test.tsx", "creates a DM group and navigates on click"),
+      vitest("src/shell/ui/person-page/public-person.test.tsx", "opens the conversation, creating it when there is none"),
     ],
   },
   {
@@ -707,9 +705,13 @@ export const features: Feature[] = [
     id: "conversations.split",
     name: "Dividir uma conta na conversa",
     area: "conversations",
-    reach: [{ route: "/app/conversations/[counterpartyId]", controls: ["Conversas", "<pessoa>", "Dividir conta", "Nome da conta", "Valor total"] }],
+    reach: [
+      { route: "/app/conversations/[counterpartyId]", controls: ["Conversas", "<pessoa>", "Adicionar", "Dividir conta", "Nome da conta", "Valor total", "Quem pagou?"] },
+      { route: "/app/groups/[id]/chat", controls: ["Conversa", "Adicionar", "Dividir conta", "Nome da conta", "Valor total", "Quem pagou?"] },
+    ],
     proofs: [
       synthetic("dm-split-sheet-close", "a saved split closes the form"),
+      synthetic("group-chat", "splits a bill between some of the group from its chat"),
       synthetic("dm-split-sheet-close", "Cancelar on a filled form asks before discarding and closes when accepted"),
       synthetic("dm-first-expense", "wizard creates expense and its event appears in thread"),
       synthetic("dm-first-expense", "both users see the expense event via fresh page load"),
@@ -720,7 +722,7 @@ export const features: Feature[] = [
     id: "conversations.ai-draft",
     name: "Registrar conta escrevendo para a IA",
     area: "conversations",
-    reach: [{ route: "/app/conversations/[counterpartyId]", controls: ["Conversas", "<pessoa>", "Ativar IA para contas", "Mensagem", "Editar"] }],
+    reach: [{ route: "/app/conversations/[counterpartyId]", controls: ["Conversas", "<pessoa>", "Adicionar", "Conta com IA", "Descrever conta com IA", "Editar"] }],
     proofs: [
       synthetic("dm-ai-parse", "submitting in AI mode with a mocked parse shows the draft card"),
       synthetic("dm-ai-parse", "the Edit button navigates to the wizard with prefilled parameters"),
@@ -746,7 +748,7 @@ export const features: Feature[] = [
     id: "people.public-profile",
     name: "Perfil público pelo @",
     area: "people",
-    reach: [{ route: "/u/[handle]", controls: ["Enviar mensagem", "Dividir uma conta"] }],
+    reach: [{ route: "/u/[handle]", controls: ["Mandar mensagem", "Dividir uma conta"] }],
     proofs: [
       synthetic("public-profile", "shows name and handle, and every action leads somewhere real"),
       synthetic("profile-lookup", "searching by exact handle finds the profile through the route"),
@@ -766,17 +768,36 @@ export const features: Feature[] = [
     ],
   },
   {
+    id: "people.settle",
+    name: "Pagar ou cobrar pela página da pessoa",
+    area: "people",
+    reach: [{ route: "/app/people/[userId]", controls: ["Grupos", "<grupo>", "Membros", "<pessoa>", "Pagar <valor>", "Cobrar <valor>"] }],
+    proofs: [
+      vitest("src/shell/ui/person-page/person-profile.test.tsx", "charges the one group with money open and records who paid whom"),
+      vitest("src/shell/ui/person-page/person-profile.test.tsx", "asks which group to settle when money is open in more than one"),
+    ],
+  },
+  {
+    id: "people.first-bill",
+    name: "Começar a dividir com alguém novo",
+    area: "people",
+    reach: [{ route: "/app/people/[userId]", controls: ["Dividir uma conta", "Mandar mensagem", "Chamar <pessoa> pra <grupo>"] }],
+    proofs: [
+      vitest("src/shell/ui/person-page/person-profile.test.tsx", "offers a first bill and the groups to join when nothing is shared yet"),
+    ],
+  },
+  {
     id: "people.block",
     name: "Bloquear pessoa",
     area: "people",
     reach: [
-      { route: "/app/people/[userId]", controls: ["Bloquear pessoa", "Desbloquear pessoa"] },
-      { route: "/u/[handle]", controls: ["Bloquear pessoa"] },
+      { route: "/app/people/[userId]", controls: ["Mais opções", "Bloquear pessoa", "Desbloquear pessoa"] },
+      { route: "/u/[handle]", controls: ["Mais opções", "Bloquear pessoa", "Desbloquear pessoa"] },
     ],
     proofs: [
       synthetic("security-invite-links", "a user blocked by the group creator cannot enter through another member's link"),
       ambient("security.ambient.test.ts", "keeps a creator's block effective on side doors and uncapped settlements"),
-      vitest("src/account/ui/profile/user-block-action.test.tsx", "blocks only after confirmation"),
+      vitest("src/shell/ui/person-page/public-person.test.tsx", "blocks only after confirmation"),
       vitest("src/app/api/notify/blocking.integration.test.ts", "suppresses a queued pre-block event at dispatch while delivering to an allowed recipient"),
     ],
   },
@@ -785,8 +806,8 @@ export const features: Feature[] = [
     name: "Denunciar pessoa ou mensagem",
     area: "people",
     reach: [
-      { route: "/app/people/[userId]", controls: ["Denunciar pessoa"] },
-      { route: "/u/[handle]", controls: ["Denunciar pessoa"] },
+      { route: "/app/people/[userId]", controls: ["Mais opções", "Denunciar pessoa"] },
+      { route: "/u/[handle]", controls: ["Mais opções", "Denunciar pessoa"] },
       { route: "/app/groups/[id]/chat", controls: ["<mensagem>", "Denunciar mensagem"] },
     ],
     proofs: [
@@ -821,10 +842,14 @@ export const features: Feature[] = [
     id: "profile.share",
     name: "Compartilhar meu perfil",
     area: "profile",
-    reach: [{ route: "/app/profile", controls: ["Perfil", "Compartilhar perfil", "Enviar pelo WhatsApp"] }],
+    reach: [
+      { route: "/app/profile", controls: ["Perfil", "Compartilhar perfil", "Copiar link", "Mandar no WhatsApp"] },
+      { route: "/app/conversations", controls: ["Conversas", "Nova conversa", "Compartilhar meu perfil", "Copiar link", "Mandar no WhatsApp"] },
+    ],
     proofs: [
       vitest("src/app/app/profile/page.test.tsx", "opens ProfileShareModal when QR button is clicked"),
       vitest("src/account/ui/profile/profile-share-modal.test.tsx", "displays user name and handle"),
+      vitest("src/conversations/ui/list/conversation-share-modal.test.tsx", "opens WhatsApp with the profile link"),
     ],
   },
   {

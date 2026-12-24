@@ -2,8 +2,7 @@
 
 import { motion, useReducedMotion } from "framer-motion";
 import { ChevronRight, ListChecks } from "lucide-react";
-import { useId, useState } from "react";
-import { ClaimerAvatars } from "@/rooms/ui/board/claimer-avatars";
+import { ClaimerAvatars, itemsWithOwnerText } from "@/rooms/ui/board/claimer-avatars";
 import { ProtectedRoomSummary } from "@/rooms/ui/join/protected-room-summary";
 import { BrandMark } from "@/shared/ui/brand-mark";
 import { Money } from "@/shared/ui/money";
@@ -14,13 +13,8 @@ import { ListRow, type ListRowProps } from "@/shared/ui/list-row";
 import { SectionCard } from "@/shared/ui/section-card";
 import { haptics } from "@/shared/device/haptics";
 import { fadeUp } from "@/shared/ui/animations";
+import { useShowAllRooms } from "./use-show-all-rooms";
 import type { OpenRoom, HomeRoomCardItem } from "@/rooms/domain/room";
-
-const COLLAPSED_ROOM_COUNT = 3;
-
-function progressText(ownedItemCount: number, itemCount: number): string {
-  return `${ownedItemCount}/${itemCount} ${itemCount === 1 ? "item atribuído" : "itens atribuídos"}`;
-}
 
 interface HomeOpenRoomsCardProps {
   rooms: HomeRoomCardItem[];
@@ -88,7 +82,7 @@ function HomeRoomRow({ item, pending, disabled, onOpen }: {
               <span className="text-xs font-semibold text-primary-text">Falta registrar a conta</span>
             ) : (
               <span className="text-xs font-normal tabular-nums text-muted-foreground">
-                {progressText(room.ownedItemCount, room.itemCount)}
+                {itemsWithOwnerText(room.ownedItemCount, room.itemCount)}
               </span>
             )}
             {inReview && <Chip tone="primary">Em revisão</Chip>}
@@ -102,23 +96,20 @@ function HomeRoomRow({ item, pending, disabled, onOpen }: {
 }
 
 export function HomeOpenRoomsCard({ rooms, pendingRoomId, onOpen }: HomeOpenRoomsCardProps) {
-  const [expanded, setExpanded] = useState(false);
+  const { listRef, visibleRooms, hasHidden, showAll } = useShowAllRooms(rooms);
   const reducedMotion = useReducedMotion();
-  const listId = useId();
 
   if (rooms.length === 0) return null;
 
-  const visibleRooms = expanded ? rooms : rooms.slice(0, COLLAPSED_ROOM_COUNT);
-
   return (
     <motion.section
-      aria-label="Suas salas"
+      aria-label="Salas abertas"
       variants={fadeUp()}
       initial={reducedMotion ? false : "hidden"}
       animate="visible"
     >
-      <SectionHeading title="Suas salas" count={rooms.length} />
-      <SectionCard id={listId}>
+      <SectionHeading title="Salas abertas" count={rooms.length} />
+      <SectionCard ref={listRef}>
         {visibleRooms.map((item) => (
           <HomeRoomRow
             key={item.room.id}
@@ -128,19 +119,17 @@ export function HomeOpenRoomsCard({ rooms, pendingRoomId, onOpen }: HomeOpenRoom
             onOpen={onOpen}
           />
         ))}
-        {rooms.length > COLLAPSED_ROOM_COUNT && (
+        {hasHidden && (
           <Button
             variant="ghost"
             size="sm"
             className="w-full rounded-none border-t border-border text-xs font-semibold text-muted-foreground"
-            aria-expanded={expanded}
-            aria-controls={listId}
             onClick={() => {
               haptics.selectionChanged();
-              setExpanded(!expanded);
+              showAll();
             }}
           >
-            {expanded ? "Ver menos" : `Ver todas (${rooms.length})`}
+            Ver todas ({rooms.length})
           </Button>
         )}
       </SectionCard>

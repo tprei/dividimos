@@ -19,6 +19,7 @@ import type {
 import { fail } from "@/rooms/domain/claim-ticks";
 import { allocateAssignmentItemCents } from "@/rooms/domain/allocate-item-cents";
 import { itemIssue, readClosedRoom, type ClosedRoom } from "@/rooms/domain/closed-room";
+import { mergeUnitLines } from "@/rooms/domain/room-lines";
 
 type HostView = Extract<RoomView, { role: "host" }>;
 type ConsumedItems = { itemAssignments: ExpenseItemAssignmentPayload[]; centsByPerson: number[] };
@@ -104,23 +105,27 @@ function divideRoom(view: HostView): ValidationResult<RoomDivision, ExpenseMoney
   if (!fixedShares.ok) return fixedShares;
 
   const refByParticipantId = new Map(view.participantRefs.map((entry) => [entry.participantId, entry.ref]));
+  const bill = mergeUnitLines(
+    items.map(({ description, quantityMilliunits, unitPriceCents, totalPriceCents, icon }) => ({
+      description,
+      quantityMilliunits,
+      unitPriceCents,
+      totalPriceCents,
+      icon,
+    })),
+    itemAssignments,
+  );
   return {
     ok: true,
     value: {
       payload: {
-        items: items.map(({ description, quantityMilliunits, unitPriceCents, totalPriceCents, icon }) => ({
-          description,
-          quantityMilliunits,
-          unitPriceCents,
-          totalPriceCents,
-          icon,
-        })),
+        items: bill.items,
         participants: participants.map(
           ({ id, displayName }) => refByParticipantId.get(id) ?? { kind: "guest", guestId: null, displayName },
         ),
         shares: centsByPerson.map((cents, index) => cents + serviceShares.value[index] + fixedShares.value[index]),
         payers: [],
-        itemAssignments,
+        itemAssignments: bill.itemAssignments,
         splitMethod: null,
       },
       participants,

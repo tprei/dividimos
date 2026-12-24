@@ -416,7 +416,7 @@ test("no-arbitrary-layer flags bracket z-index escapes", () => {
   ruleTester.run("no-arbitrary-layer", dividimos.rules["no-arbitrary-layer"], {
     valid: [
       { code: 'export const A = () => <div className="z-50 z-auto isolate" />;' },
-      { code: 'export const A = () => <div className="z-guest-claim z-spotlight" />;' },
+      { code: 'export const A = () => <div className="relative z-spotlight" />;' },
       { code: 'const layer = "z-[100]";' },
     ],
     invalid: [

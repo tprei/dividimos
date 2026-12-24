@@ -62,10 +62,7 @@ export function CounterpartyDialog({
     isAcceptedMember(snapshot?.members, meId);
   const guestReceivable = useAppStore((s) => Boolean(canReceiveGuest)
     && selectGuestReceiptCents(s, row.groupId, row.counterpartyId, meId) > 0);
-  const { inviteTarget, inviting, openInvite, closeInvite } = useGuestInvite(
-    row.counterpartyId,
-    guestExpense?.expenseId ?? null,
-  );
+  const { inviteTarget, invitingGuestId, openInvite, closeInvite } = useGuestInvite();
 
   const group = row.isDm ? "Conversa" : row.groupName;
   const direction = row.direction === "owes" ? "Você deve" : "A receber";
@@ -140,9 +137,9 @@ export function CounterpartyDialog({
                 variant="outline"
                 className="w-full"
                 type="button"
-                pending={inviting}
+                pending={invitingGuestId !== null}
                 pendingLabel="Convidando…"
-                onClick={() => void openInvite()}
+                onClick={() => void openInvite(row.counterpartyId, guestExpense.expenseId)}
               >
                 <UserPlus className="size-4" aria-hidden="true" />
                 Convidar
@@ -167,10 +164,7 @@ export function CounterpartyDialog({
           onOpenChange={(isOpen) => {
             if (!isOpen) closeInvite();
           }}
-          guest={inviteTarget.guest}
-          shareCents={inviteTarget.shareCents}
-          expenseTitle={inviteTarget.expenseTitle}
-          expenseId={inviteTarget.expenseId}
+          {...inviteTarget}
           groupId={row.groupId}
         />
       )}

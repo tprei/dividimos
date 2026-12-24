@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { GroupChatClient } from "./group-chat-client";
 import { LOCKED_GROUP_TITLE } from "@/keys/ui/locked-group-notice";
@@ -196,6 +196,13 @@ function settledPayment(operationId: string): SettlementFoldEntry {
   };
 }
 
+const openMenu = () => fireEvent.click(screen.getByRole("button", { name: "Adicionar" }));
+
+function openPayment() {
+  openMenu();
+  fireEvent.click(screen.getByRole("button", { name: "Registrar pagamento" }));
+}
+
 /** The dialog starts at the whole debt; the exact amount sits behind "Outro" and its number. */
 function typePayment(value: string) {
   const other = screen.queryByRole("button", { name: /^Outro valor/ });
@@ -268,7 +275,7 @@ describe("GroupChatClient", () => {
     );
   });
 
-  it("shows the viewer's debt under the header and keeps payment in the composer", () => {
+  it("shows the viewer's debt with Pagar beside it, and everything money behind the plus", () => {
     seed(
       makeSnapshot({
         balances: [
@@ -281,9 +288,31 @@ describe("GroupChatClient", () => {
     render(<GroupChatClient groupId="group-1" />);
 
     expect(screen.getByText("Você deve").parentElement?.textContent).toMatch(/R\$\s25,00/);
-    const payment = screen.getByRole("button", { name: "Registrar pagamento" });
-    fireEvent.change(screen.getByPlaceholderText("Mensagem..."), { target: { value: "oi" } });
-    expect(payment).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Pagar R\$\s25,00$/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Registrar pagamento" })).toBeNull();
+    openMenu();
+    const menu = within(screen.getByRole("dialog", { name: "Adicionar" }));
+    expect(menu.getAllByRole("button").map((item) => item.textContent)).toEqual([
+      "Dividir conta", "Nova cobrança", "Registrar pagamento",
+    ]);
+  });
+
+  it("offers Cobrar when the group owes the viewer, and nothing when nobody owes", () => {
+    seed(
+      makeSnapshot({
+        balances: [
+          { kind: "user", participantId: me.id, netCents: 2500 },
+          { kind: "user", participantId: carol.id, netCents: -2500 },
+        ],
+      }),
+    );
+    const page = render(<GroupChatClient groupId="group-1" />);
+    expect(screen.getByRole("button", { name: /^Cobrar R\$\s25,00$/ })).toBeInTheDocument();
+    page.unmount();
+
+    seed(makeSnapshot());
+    render(<GroupChatClient groupId="group-1" />);
+    expect(screen.queryByRole("button", { name: /Cobrar|Pagar/ })).toBeNull();
   });
 
   it.each([["fact_rejected", true], ["network", false]] as const)(
@@ -298,7 +327,7 @@ describe("GroupChatClient", () => {
       mutations.recordSettlement.mockRejectedValueOnce(new RequestError(code)).mockResolvedValueOnce({});
       render(<GroupChatClient groupId="group-1" />);
 
-      fireEvent.click(screen.getByRole("button", { name: "Registrar pagamento" }));
+      openPayment();
       typePayment("12,00");
       const confirm = screen.getByTestId("group-payment-confirm");
       fireEvent.click(confirm);
@@ -323,7 +352,7 @@ describe("GroupChatClient", () => {
     mutations.recordSettlement.mockRejectedValueOnce(new RequestError("network")).mockResolvedValueOnce({});
     render(<GroupChatClient groupId="group-1" />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Registrar pagamento" }));
+    openPayment();
     typePayment("12,00");
     const confirm = screen.getByTestId("group-payment-confirm");
     fireEvent.click(confirm);
@@ -349,7 +378,7 @@ describe("GroupChatClient", () => {
     mutations.recordSettlement.mockRejectedValueOnce(new RequestError("network")).mockResolvedValueOnce({});
     const page = render(<GroupChatClient groupId="group-1" />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Registrar pagamento" }));
+    openPayment();
     typePayment("12,00");
     const confirm = screen.getByTestId("group-payment-confirm");
     fireEvent.click(confirm);
@@ -357,7 +386,7 @@ describe("GroupChatClient", () => {
     page.unmount();
 
     render(<GroupChatClient groupId="group-1" />);
-    fireEvent.click(screen.getByRole("button", { name: "Registrar pagamento" }));
+    openPayment();
     typePayment("12,00");
     fireEvent.click(screen.getByTestId("group-payment-confirm"));
     await waitFor(() => expect(mutations.recordSettlement).toHaveBeenCalledTimes(2));
@@ -378,7 +407,7 @@ describe("GroupChatClient", () => {
     mutations.recordSettlement.mockRejectedValueOnce(new RequestError("network")).mockResolvedValueOnce({});
     const page = render(<GroupChatClient groupId="group-1" />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Registrar pagamento" }));
+    openPayment();
     typePayment("12,00");
     const confirm = screen.getByTestId("group-payment-confirm");
     fireEvent.click(confirm);
@@ -392,7 +421,7 @@ describe("GroupChatClient", () => {
     });
 
     render(<GroupChatClient groupId="group-1" />);
-    fireEvent.click(screen.getByRole("button", { name: "Registrar pagamento" }));
+    openPayment();
     typePayment("12,00");
     fireEvent.click(screen.getByTestId("group-payment-confirm"));
     await waitFor(() => expect(mutations.recordSettlement).toHaveBeenCalledTimes(2));
@@ -419,7 +448,7 @@ describe("GroupChatClient", () => {
       mutations.recordSettlement.mockRejectedValueOnce(new RequestError("network")).mockResolvedValueOnce({});
       render(<GroupChatClient groupId="group-1" />);
 
-      fireEvent.click(screen.getByRole("button", { name: "Registrar pagamento" }));
+      openPayment();
       typePayment("12,00");
       const confirm = screen.getByTestId("group-payment-confirm");
       fireEvent.click(confirm);
@@ -436,7 +465,7 @@ describe("GroupChatClient", () => {
       fireEvent.click(await screen.findByRole("button", { name: "Descartar" }));
       await waitFor(() => expect(screen.queryByTestId("group-payment-sheet")).not.toBeInTheDocument());
 
-      fireEvent.click(screen.getByRole("button", { name: "Registrar pagamento" }));
+      openPayment();
       typePayment("12,00");
       if (landedShown === "after") showLanded();
       fireEvent.click(screen.getByTestId("group-payment-confirm"));
@@ -479,13 +508,15 @@ describe("GroupChatClient", () => {
     expect(screen.getByRole("heading", { name: LOCKED_GROUP_TITLE })).toBeInTheDocument();
     expect(screen.queryByText("Você deve")).toBeNull();
     expect(screen.queryByText("Jantar")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Registrar pagamento" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Adicionar" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Pagar/ })).toBeNull();
 
     act(() => useKeyStore.setState({ lockedGroupIds: [] }));
 
     expect(screen.getByText("Você deve")).toBeInTheDocument();
     expect(screen.getByText("Jantar")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Registrar pagamento" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Adicionar" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Pagar/ })).toBeInTheDocument();
   });
 
   it("holds the balance strip and payment until the group's money is ready", () => {
@@ -503,7 +534,11 @@ describe("GroupChatClient", () => {
 
     expect(screen.getByText(MONEY_READ_LABEL.loading)).toBeInTheDocument();
     expect(screen.queryByText("Você deve")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Registrar pagamento" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Pagar/ })).toBeNull();
+    openMenu();
+    const menu = within(screen.getByRole("dialog", { name: "Adicionar" }));
+    expect(menu.getByRole("button", { name: "Dividir conta" })).toBeInTheDocument();
+    expect(menu.queryByRole("button", { name: "Registrar pagamento" })).toBeNull();
 
     act(() => {
       useAppStore.setState({ ledgerRead: { "group-1": READY } });
@@ -526,7 +561,7 @@ describe("GroupChatClient", () => {
 
     render(<GroupChatClient groupId="group-1" />);
 
-    expect(screen.queryByRole("button", { name: "Registrar pagamento" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Pagar/ })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
     expect(refresh.loadGroup).toHaveBeenCalledExactlyOnceWith("group-1");
   });
@@ -546,7 +581,7 @@ describe("GroupChatClient", () => {
 
     expect(screen.getByText(LOCKED_GROUP_TITLE)).toBeInTheDocument();
     expect(screen.queryByText("Você deve")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Registrar pagamento" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Pagar/ })).toBeNull();
   });
 
   it("shows the archived banner and unarchives through the mutation", async () => {
@@ -568,7 +603,7 @@ describe("GroupChatClient", () => {
 
     render(<GroupChatClient groupId="group-1" />);
 
-    const input = screen.getByPlaceholderText("Mensagem...");
+    const input = screen.getByPlaceholderText("Mensagem");
     fireEvent.change(input, { target: { value: "Olá grupo!" } });
     fireEvent.click(screen.getByRole("button", { name: "Enviar mensagem" }));
 

@@ -11,7 +11,6 @@ import {
 import { decodeMe, decodeUserProfile } from "@/people/infrastructure/profile-wire";
 import { decodeExpensePayload } from "@/ledger/infrastructure/expense-wire";
 import { decodeActiveAccountKey, decodeUserProfileWithKey } from "@/people/infrastructure/account-key-wire";
-import { decodeChangeSummary } from "@/ledger/domain/change-summary";
 
 describe("decodeMutationAck", () => {
   it("accepts {groupId, ledgerVersion, eventId: null}", () => {
@@ -248,21 +247,6 @@ describe("decodeExpensePayload", () => {
     const result = decodeExpensePayload(raw);
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.issue.path).toEqual(["participants", 0, "kind"]);
-  });
-});
-
-describe("decodeChangeSummary", () => {
-  it("rejects a title that is not a pair at title", () => {
-    const raw = {
-      title: ["a"],
-      totalCents: null,
-      participantsAdded: [],
-      participantsRemoved: [],
-      payersChanged: false,
-    };
-    const result = decodeChangeSummary(raw);
-    expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.issue.path).toEqual(["title"]);
   });
 });
 

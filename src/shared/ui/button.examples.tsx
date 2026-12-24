@@ -8,7 +8,7 @@ export const buttonExamples: ExampleSet = {
   group: "primitives",
   source: "src/shared/ui/button.tsx",
   useWhen:
-    "Use it for the actions of a screen or section, with one default button per view, outline or ghost for the secondary ones, and destructive only for what deletes or cannot be undone.",
+    "Use it for the actions of a screen or section, with one default button per view, outline or ghost for the secondary ones, whatsapp only for what opens WhatsApp, and destructive only for what deletes or cannot be undone.",
   examples: [
     {
       id: "variants",
@@ -20,6 +20,7 @@ export const buttonExamples: ExampleSet = {
           <Button variant="secondary">Agora não</Button>
           <Button variant="ghost">Ver detalhes</Button>
           <Button variant="destructive">Excluir conta</Button>
+          <Button variant="whatsapp">Mandar no WhatsApp</Button>
           <Button variant="link">Saiba mais</Button>
         </div>
       ),

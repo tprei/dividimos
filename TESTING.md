@@ -372,7 +372,7 @@ Tests the Android address book permission lifecycle (deny, allow) and contact in
   - Detection: `src/people/infrastructure/phone-contacts.ts` (`isContactPickerSupported`, `pickContacts`)
   - Android Native Bridge: `src/people/infrastructure/native-contacts.ts` (`pickNativeContact` via `@capacitor-community/contacts`)
   - Invite Modal: `src/groups/ui/invite/group-invite-modal.tsx`
-  - Contact List Component: `src/groups/ui/invite/group-invite-contacts.tsx` (`InviteContactsList`)
+  - Contact List Component: `src/groups/ui/invite/group-invite-contacts.tsx` (`GroupInviteContacts`)
 - **Prerequisites**:
   - Android device with phonebook containing contacts with Brazilian phone numbers (`+55...`).
   - WhatsApp installed or accessible via browser.

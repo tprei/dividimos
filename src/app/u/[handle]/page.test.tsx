@@ -16,7 +16,7 @@ vi.mock("@/people/server/find-person", () => ({ lookupProfile: mocks.lookupProfi
 vi.mock("@/shared/backend/supabase-server", () => ({
   createClient: async () => ({ auth: { getClaims: mocks.getClaims } }),
 }));
-vi.mock("next/navigation", () => ({ notFound: mocks.notFound }));
+vi.mock("next/navigation", () => ({ notFound: mocks.notFound, useRouter: () => ({ push: vi.fn() }) }));
 vi.mock("next/image", () => ({
   default: (props: Record<string, unknown>) => {
     const { fill, priority, ...rest } = props;
@@ -25,14 +25,10 @@ vi.mock("next/image", () => ({
     return <img alt="" {...rest} />;
   },
 }));
-vi.mock("@/account/ui/profile/profile-actions", () => ({
-  SendMessageButton: () => <button type="button">Enviar mensagem</button>,
-  SplitBillButton: () => <button type="button">Dividir uma conta</button>,
-}));
 
 import PublicProfilePage from "./page";
 
-const PROFILE = { id: "user-bob", handle: "daniel", name: "Daniel Santos", avatarUrl: null, isBot: false };
+const PROFILE = { id: "user-bob", handle: "daniel", name: "Daniel Santos", avatarUrl: null, isBot: false, key: null };
 
 function renderPage(handle: string): Promise<string> {
   return Promise.resolve({ handle }).then((params) =>
@@ -59,7 +55,7 @@ describe("/u/[handle]", () => {
     expect(html).toContain("Daniel Santos");
     expect(html).toContain("@daniel");
     expect(html).toContain("Dividir uma conta");
-    expect(html).toContain("Enviar mensagem");
+    expect(html).toContain("Mandar mensagem");
     expect(html).not.toContain("Entrar no Dividimos");
     expect(html).not.toContain("Bot verificado");
   });
@@ -81,7 +77,7 @@ describe("/u/[handle]", () => {
 
     expect(html).toContain("Ir para meu perfil");
     expect(html).not.toContain("Dividir uma conta");
-    expect(html).not.toContain("Enviar mensagem");
+    expect(html).not.toContain("Mandar mensagem");
   });
 
   it("calls notFound when no onboarded profile owns the handle", async () => {

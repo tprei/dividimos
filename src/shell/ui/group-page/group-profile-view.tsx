@@ -92,7 +92,14 @@ export function GroupProfileView({ groupId, snapshot, meId, onClose, onShowMembe
             Convidar
           </Button>
         </div>
-        <GroupInviteModal groupId={groupId} groupName={group.name} open={inviteOpen} onClose={() => setInviteOpen(false)} />
+        <GroupInviteModal
+          open={inviteOpen}
+          onClose={() => setInviteOpen(false)}
+          groupId={groupId}
+          groupName={group.name}
+          groupAvatar={overview?.avatar}
+          groupSize={groupSizeLabel(snapshot)}
+        />
 
         <div className="mt-6 space-y-6">
           <button

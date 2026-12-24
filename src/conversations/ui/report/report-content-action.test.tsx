@@ -5,6 +5,7 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 import { RequestError } from "@/shared/kernel/request-error";
 import type { BoundReportInput, ReportMessageEvidence, ReportResult } from "@/conversations/domain/report";
 import { ReportContentAction } from "./report-content-action";
+import { useReportContent } from "./use-report-content";
 
 const reportContent = vi.hoisted(() => vi.fn());
 vi.mock("@/conversations/application/report-content", () => ({ reportContent }));
@@ -18,6 +19,16 @@ const messageEvidence: ReportMessageEvidence = {
   text: "  texto da mensagem: e\u0301 😀\nsegunda linha  ",
   salt: "A".repeat(43),
 };
+
+function ReportPerson() {
+  const { openReport, dialog } = useReportContent({ subject, messageId: null, evidence: null });
+  return (
+    <>
+      <button type="button" onClick={openReport}>Denunciar pessoa</button>
+      {dialog}
+    </>
+  );
+}
 
 async function openProfileDialog(user: UserEvent): Promise<void> {
   await user.click(screen.getByRole("button", { name: "Denunciar pessoa" }));
@@ -46,14 +57,7 @@ describe("ReportContentAction", () => {
 
   it("requires a reason before submission and allows optional details", async () => {
     const user = userEvent.setup();
-    render(
-      <ReportContentAction
-        subject={subject}
-        messageId={null}
-        evidence={null}
-        presentation="profile"
-      />,
-    );
+    render(<ReportPerson />);
     await openProfileDialog(user);
 
     const submit = screen.getByRole("button", { name: "Enviar denúncia" });
@@ -87,7 +91,6 @@ describe("ReportContentAction", () => {
         subject={subject}
         messageId="m-1"
         evidence={messageEvidence}
-        presentation="message-menu"
       />,
     );
     await openMessageDialog(user);
@@ -115,7 +118,6 @@ describe("ReportContentAction", () => {
         subject={subject}
         messageId="m-1"
         evidence={messageEvidence}
-        presentation="message-menu"
       />,
     );
     await openMessageDialog(user);
@@ -150,14 +152,7 @@ describe("ReportContentAction", () => {
     const user = userEvent.setup();
     const pending = Promise.withResolvers<ReportResult>();
     reportContent.mockReturnValue(pending.promise);
-    render(
-      <ReportContentAction
-        subject={subject}
-        messageId={null}
-        evidence={null}
-        presentation="profile"
-      />,
-    );
+    render(<ReportPerson />);
     await openProfileDialog(user);
     await user.click(screen.getByRole("radio", { name: "Assédio ou perseguição" }));
 
@@ -181,7 +176,6 @@ describe("ReportContentAction", () => {
         subject={subject}
         messageId="m-1"
         evidence={messageEvidence}
-        presentation="message-menu"
       />,
     );
 
@@ -212,7 +206,6 @@ describe("ReportContentAction", () => {
         subject={subject}
         messageId="m-1"
         evidence={messageEvidence}
-        presentation="message-menu"
       />,
     );
     await openMessageDialog(user);
@@ -224,7 +217,6 @@ describe("ReportContentAction", () => {
         subject={subject}
         messageId="m-1"
         evidence={null}
-        presentation="message-menu"
       />,
     );
     expect(screen.getByText(/texto da mensagem:/)).toBeInTheDocument();
@@ -240,7 +232,6 @@ describe("ReportContentAction", () => {
         subject={subject}
         messageId="m-1"
         evidence={null}
-        presentation="message-menu"
       />,
     );
     expect(screen.queryByRole("button", { name: "Opções da mensagem" })).not.toBeInTheDocument();
@@ -249,7 +240,7 @@ describe("ReportContentAction", () => {
   it("discards unsubmitted consent when a message locks and does not reopen it when the message opens", async () => {
     const user = userEvent.setup();
     const message = (evidence: ReportMessageEvidence | null) => (
-      <ReportContentAction subject={subject} messageId="m-1" evidence={evidence} presentation="message-menu" />
+      <ReportContentAction subject={subject} messageId="m-1" evidence={evidence} />
     );
     const { rerender } = render(message(messageEvidence));
     await openMessageDialog(user);
@@ -274,7 +265,7 @@ describe("ReportContentAction", () => {
     const pending = Promise.withResolvers<ReportResult>();
     reportContent.mockReturnValueOnce(pending.promise);
     const message = (evidence: ReportMessageEvidence | null) => (
-      <ReportContentAction subject={subject} messageId="m-1" evidence={evidence} presentation="message-menu" />
+      <ReportContentAction subject={subject} messageId="m-1" evidence={evidence} />
     );
     const { rerender } = render(message(messageEvidence));
     await openMessageDialog(user);
@@ -297,7 +288,7 @@ describe("ReportContentAction", () => {
     const user = userEvent.setup();
     reportContent.mockRejectedValueOnce(new RequestError("report_delivery_failed"));
     const message = (evidence: ReportMessageEvidence | null) => (
-      <ReportContentAction subject={subject} messageId="m-1" evidence={evidence} presentation="message-menu" />
+      <ReportContentAction subject={subject} messageId="m-1" evidence={evidence} />
     );
     const { rerender } = render(message(messageEvidence));
     await openMessageDialog(user);

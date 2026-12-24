@@ -1,7 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { TypedExpense } from "@/expenses/domain/parsed-expense";
 import type { Me, Person } from "@/people/domain/person";
 import {
+  dmExpenseHeader,
   resolveDraftActors,
   resolveDraftExpense,
   type ResolvedDraftActors,
@@ -46,6 +47,18 @@ const actors: ResolvedDraftActors = {
   participantIds: [me.id, counterparty.id],
   payerId: counterparty.id,
 };
+
+describe("dmExpenseHeader", () => {
+  it("dates a bill made late at night in Brazil with the local day", () => {
+    process.env.TZ = "America/Sao_Paulo";
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-25T01:30:00Z"));
+
+    expect(dmExpenseHeader("Pizza", 5000, null).occurredOn).toBe("2026-12-24");
+
+    vi.useRealTimers();
+  });
+});
 
 describe("resolveDraftActors", () => {
   it("rejects an explicit unknown payer", () => {

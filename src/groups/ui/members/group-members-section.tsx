@@ -1,38 +1,37 @@
 "use client";
 
 import type { GroupSnapshot } from "@/groups/domain/group";
-import { GroupMembersList } from "@/groups/ui/members/group-members-list";
+import { GroupMembersList, type GroupMembersListProps } from "@/groups/ui/members/group-members-list";
 import { GroupMembersOverlays } from "@/groups/ui/members/group-members-overlays";
 import { GroupMembersSettings } from "@/groups/ui/members/group-members-settings";
 import { useGroupMemberActions } from "@/groups/ui/members/use-group-member-actions";
-import { useGuestShare } from "@/groups/ui/members/use-guest-share";
 
-
-
-interface GroupMembersSectionProps {
+type GroupMembersSectionProps = {
   snapshot: GroupSnapshot;
   meId: string;
   onDepart: () => void;
-  settingsOnly?: boolean;
-}
+} & (
+  | { settingsOnly: true }
+  | ({ settingsOnly?: false } & Pick<GroupMembersListProps, "issuingGuestId" | "onShareGuest">)
+);
 
-export function GroupMembersSection({ snapshot, meId, onDepart, settingsOnly = false }: GroupMembersSectionProps) {
+export function GroupMembersSection(props: GroupMembersSectionProps) {
+  const { snapshot, meId, onDepart } = props;
   const actions = useGroupMemberActions({ snapshot, meId, onDepart });
-  const guest = useGuestShare({ snapshot });
 
   return (
     <section>
       <div className="space-y-2">
-        {!settingsOnly && (
+        {!props.settingsOnly && (
           <GroupMembersList
             snapshot={snapshot}
             meId={meId}
-            issuingGuestId={guest.issuingGuestId}
-            onShareGuest={guest.handleShareGuest}
+            issuingGuestId={props.issuingGuestId}
+            onShareGuest={props.onShareGuest}
             onRemove={actions.setConfirmRemove}
           />
         )}
-        {settingsOnly && (
+        {props.settingsOnly && (
           <GroupMembersSettings
             snapshot={snapshot}
             meId={meId}
@@ -44,7 +43,7 @@ export function GroupMembersSection({ snapshot, meId, onDepart, settingsOnly = f
         )}
       </div>
 
-      <GroupMembersOverlays snapshot={snapshot} meId={meId} actions={actions} guest={guest} />
+      <GroupMembersOverlays snapshot={snapshot} meId={meId} actions={actions} />
     </section>
   );
 }

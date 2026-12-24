@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { GroupMember, GroupSnapshot } from "@/groups/domain/group";
 import type { Person } from "@/people/domain/person";
+import { groupSizeLabel, personIn, shortNamesIn } from "./event-names";
 import { EMPTY_GROUP_MONEY, groupSnapshotOf } from "./group-snapshot";
-import { groupSizeLabel, makeNameOf, personIn } from "./event-names";
 
 function profile(id: string): Person {
   return { id, handle: id, name: `Nome ${id}`, avatarUrl: `https://example.com/${id}.png`, isBot: false };
@@ -33,6 +33,36 @@ describe("personIn", () => {
   it("returns null for someone the group never listed", () => {
     expect(personIn(group, "zeca")).toBeNull();
     expect(personIn(undefined, "ana")).toBeNull();
+  });
+});
+
+describe("shortNamesIn", () => {
+  const named = (id: string, name: string): Person => ({ ...profile(id), name });
+  const trip = {
+    ...group,
+    members: [
+      { ...member("ana"), user: named("ana", "Ana Souza") },
+      { ...member("bia"), user: named("bia", "Bia Ramos") },
+    ],
+    formerMembers: [named("bia-2", "Bia Lopes")],
+  } as unknown as GroupSnapshot;
+
+  it("uses first names, tells repeats apart and calls the viewer você", () => {
+    const names = shortNamesIn(trip, "ana");
+    expect(names.get("ana")).toBe("você");
+    expect(names.get("bia")).toBe("Bia R.");
+    expect(names.get("bia-2")).toBe("Bia L.");
+    expect(names.get("zeca")).toBeUndefined();
+  });
+
+  it("knows the other person of a conversation even without a member row", () => {
+    const dm = { ...trip, members: [], dmCounterparty: named("caio", "Caio Lima") };
+    expect(shortNamesIn(dm, "ana").get("caio")).toBe("Caio");
+    expect(personIn(dm, "caio")).toMatchObject({ id: "caio", name: "Caio Lima", isGuest: false });
+  });
+
+  it("is empty for a group this device has not loaded", () => {
+    expect(shortNamesIn(undefined, "ana").size).toBe(0);
   });
 });
 
@@ -67,10 +97,10 @@ describe("someone who settled up and left", () => {
   });
 
   it("keeps their name in the group's activity", () => {
-    const nameOf = makeNameOf("g1", { g1: snapshot }, "ana");
-    expect(nameOf("tobias")).toBe("Nome tobias");
-    expect(nameOf("ana")).toBe("você");
-    expect(nameOf("zeca")).toBe("alguém");
+    const names = shortNamesIn({ ...snapshot, departedMembers: [{ ...profile("tobias"), name: "Tobias Neri" }] }, "ana");
+    expect(names.get("tobias")).toBe("Tobias");
+    expect(names.get("ana")).toBe("você");
+    expect(names.get("zeca")).toBeUndefined();
   });
 });
 

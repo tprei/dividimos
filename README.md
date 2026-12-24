@@ -157,6 +157,8 @@ Os caminhos partem de `src/`.
 | Quem pode convidar, remover ou arquivar no grupo | `groups/domain/group-policy.ts` |
 | O QR do Pix | `settlements/domain/pix-code.ts` |
 | Quem pode mexer numa sala | `rooms/domain/room-policy.ts` |
+| O que um toque num item da sala faz | `rooms/domain/pick-line.ts` |
+| Como uma escolha da sala é salva | `rooms/application/save-item-edits.ts` |
 | Quanto cada um paga na sala | `rooms/domain/room-division.ts` |
 | O texto de uma notificação | `notifications/domain/notification-copy.ts` |
 | O texto de um erro do servidor | `shared/kernel/request-error.ts` |
