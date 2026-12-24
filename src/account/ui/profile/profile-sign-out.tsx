@@ -28,7 +28,7 @@ export function ProfileSignOut({
             variant="ghost"
             size="sm"
             onClick={() => void handleSignOut()}
-            disabled={signOutPending}
+            pending={signOutPending}
           >
             Tentar novamente
           </Button>

@@ -83,11 +83,13 @@ export function ReportDialog({ open, subject, kind, messagePreview, reason, deta
             <Button variant="outline" size="lg" disabled={busy} onClick={onClose}>Cancelar</Button>
             <Button
               size="lg"
-              disabled={busy || reason === "" || count > 1000}
+              pending={busy}
+              pendingLabel="Enviando…"
+              disabled={reason === "" || count > 1000}
               aria-describedby={kind === "message" ? `${id}-disclosure` : undefined}
               onClick={onSubmit}
             >
-              {busy ? "Enviando…" : retryableError ? "Tentar enviar de novo" : "Enviar denúncia"}
+              {retryableError ? "Tentar enviar de novo" : "Enviar denúncia"}
             </Button>
           </>}
         </DialogFooter>

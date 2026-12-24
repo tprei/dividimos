@@ -31,6 +31,18 @@ const spinnerExemptions = [
   "src/account/ui/sign-in/sign-in-button-styles.ts",
 ];
 const skeletonOwners = ["src/shared/ui/skeleton.tsx"];
+const waitsShownElsewhere = [
+  "ApprovalRow.onOpen",
+  "BlockedUsersSection.onRetry",
+  "ChargeQr.charge.backToInput",
+  "ChargeSuccess.onClose",
+  "RoomClaimStepper.onClaim",
+  "SavedDataBanner.onRetry",
+  "SecurityConfirmPopover.onConfirm",
+  "SpendingSection.onRetry",
+  "SwipeableArchiveRow.onArchive",
+  "SwipeableArchiveRow.onUnarchive",
+];
 const RECORD_GUARD_MESSAGE =
   "Decode outside data with a zod schema from src/shared/kernel/wire.ts; inspect caught errors and library objects with instanceof.";
 const RECORD_GUARD_NAME = "/^is(Record|Object|PlainObject|StringRecord)$/";
@@ -335,7 +347,7 @@ const eslintConfig = defineConfig([
       "dividimos/no-default-palette": "error",
       "dividimos/no-raw-color": "error",
       "dividimos/dynamic-needs-loading": "error",
-      "dividimos/sync-action-needs-pending": "error",
+      "dividimos/sync-action-needs-pending": ["error", { shownElsewhere: waitsShownElsewhere }],
     },
   },
   {

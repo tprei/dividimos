@@ -30,6 +30,7 @@ export function SignOutSection({
             variant="ghost"
             size="sm"
             onClick={() => void handleSignOut()}
+            pending={signOutPending}
           >
             Tentar novamente
           </Button>
