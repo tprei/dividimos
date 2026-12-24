@@ -8,6 +8,7 @@ import { startUp } from "@/account/application/start-up";
 import { loadNewEvents } from "@/conversations/application/load-conversation";
 import { loadStaleExpenses } from "@/expenses/application/load-expenses";
 import { loadStaleSettlements } from "@/settlements/application/load-payment";
+import { endLandedReceipts } from "@/settlements/application/receive-from-guest";
 import { prepareRoomExpenseVersion } from "@/rooms/application/room-expense-version";
 import { loadOpenRooms } from "@/rooms/application/load-rooms";
 import { loadSignedInAccount } from "@/rooms/application/start-up-connection";
@@ -16,6 +17,7 @@ groupRefreshStarted.connect((groupId) => void loadOpenRooms(groupId));
 groupMoneyPublished.connect((read) => {
   loadStaleExpenses(read);
   loadStaleSettlements(read);
+  endLandedReceipts(read);
 });
 groupHasNewEvents.connect((groupId) => loadNewEvents(groupId));
 sealRoomExpenseVersion.connect((version) => prepareRoomExpenseVersion(version));

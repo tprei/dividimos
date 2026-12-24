@@ -138,6 +138,7 @@ function OpenPixQrModal({
               <PixPayFooter
                 collecting={collecting}
                 otherName={firstNameOf(recipientName)}
+                amountCents={cents}
                 copy={copy}
                 code={pix.status === "ready" ? pix.code : null}
                 preparing={pix.status === "loading" && cents > 0}

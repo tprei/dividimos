@@ -1,5 +1,6 @@
 import { Check, Copy, Info, QrCode, SlidersHorizontal } from "lucide-react";
 import { BrandMark } from "@/shared/ui/brand-mark";
+import { formatBRL } from "@/shared/kernel/cents";
 import { Button } from "@/shared/ui/button";
 import type { CopyState } from "./use-pix-copy";
 
@@ -7,6 +8,7 @@ interface PixPayFooterProps {
   collecting: boolean;
   /** The first name of the other person. */
   otherName: string;
+  amountCents: number;
   copy: CopyState;
   code: string | null;
   preparing: boolean;
@@ -23,6 +25,7 @@ interface PixPayFooterProps {
 export function PixPayFooter({
   collecting,
   otherName,
+  amountCents,
   copy,
   code,
   preparing,
@@ -47,7 +50,7 @@ export function PixPayFooter({
           Registrar não move dinheiro, só marca o pagamento no app.
         </p>
       )}
-      <div className="flex gap-2">
+      <div className="@container flex flex-wrap gap-2">
         {!hasFailure && (
           <Button
             size="icon"
@@ -72,7 +75,7 @@ export function PixPayFooter({
         )}
         {hasFailure || collecting || copied ? (
           <Button
-            className="flex-1 text-base"
+            className="h-auto min-h-11 min-w-0 flex-1 basis-32 px-3 py-1.5 text-base leading-tight whitespace-normal"
             disabled={cannotRegister}
             pending={busy}
             pendingLabel="Registrando…"
@@ -82,16 +85,22 @@ export function PixPayFooter({
             {registerLabel}
           </Button>
         ) : (
-          <Button className="flex-1 text-base" disabled={cannotCopy} onClick={onCopy}>
-            {preparing ? <BrandMark state="working" /> : <Copy aria-hidden="true" />}
-            Copiar código Pix
+          <Button
+            className="h-auto min-h-11 min-w-0 flex-1 basis-48 px-3 py-1.5 text-base leading-tight whitespace-normal"
+            disabled={cannotCopy}
+            onClick={onCopy}
+          >
+            {preparing ? <BrandMark state="working" /> : <Copy aria-hidden="true" className="hidden @[15rem]:block" />}
+            <span className="min-w-0 text-balance">
+              {amountCents > 0 ? `Copiar Pix de ${formatBRL(amountCents)}` : "Copiar Pix"}
+            </span>
           </Button>
         )}
       </div>
       {!hasFailure && !collecting && !copied && (
         <Button
           variant="ghost"
-          className="-mb-2 w-full text-muted-foreground"
+          className="-mb-2 h-auto min-h-11 w-full whitespace-normal text-muted-foreground"
           disabled={cannotRegister}
           pending={busy}
           pendingLabel="Registrando…"

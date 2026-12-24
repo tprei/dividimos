@@ -149,7 +149,7 @@ afterEach(() => {
 
 /** Copies the code and waits until the button that replaces it accepts a tap. */
 async function copyThenPaid() {
-  fireEvent.click(await readyButton(/Copiar código Pix/));
+  fireEvent.click(await readyButton(/Copiar Pix/));
   return readyButton(/^Já paguei$/);
 }
 
@@ -176,7 +176,7 @@ describe("PixQrModal", () => {
     render(<PixQrModal {...defaultProps} onMarkPaid={onMarkPaid} />);
 
     expect(screen.queryByRole("button", { name: "Já paguei" })).not.toBeInTheDocument();
-    fireEvent.click(await readyButton(/Copiar código Pix/));
+    fireEvent.click(await readyButton(/Copiar Pix/));
 
     expect(await screen.findByText(/Código copiado\. Pague no banco e volte aqui\./)).toBeInTheDocument();
     expect(writeText).toHaveBeenCalledWith("br-code-10000");
@@ -198,7 +198,7 @@ describe("PixQrModal", () => {
     fireEvent.click(metade(5000));
 
     expect(screen.queryByText(/Código copiado/)).not.toBeInTheDocument();
-    fireEvent.click(await readyButton(/Copiar código Pix/));
+    fireEvent.click(await readyButton(/Copiar Pix/));
     await waitFor(() => expect(writeText).toHaveBeenLastCalledWith("br-code-5000"));
   });
 
@@ -215,7 +215,7 @@ describe("PixQrModal", () => {
   it("swaps the choices for the QR code and reads the key once for every amount", async () => {
     render(<PixQrModal {...defaultProps} />);
     fireEvent.click(metade(5000));
-    await readyButton(/Copiar código Pix/);
+    await readyButton(/Copiar Pix/);
 
     fireEvent.click(screen.getByRole("button", { name: "Mostrar QR code" }));
     await waitFor(() => expect(qrShape).toHaveBeenLastCalledWith("br-code-5000"));
@@ -273,7 +273,7 @@ describe("PixQrModal", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: /Tentar de novo/i }));
 
-    expect(await readyButton(/Copiar código Pix/)).toBeEnabled();
+    expect(await readyButton(/Copiar Pix/)).toBeEnabled();
     expect(mocks.openPixCode).toHaveBeenCalledTimes(2);
   });
 
@@ -281,23 +281,23 @@ describe("PixQrModal", () => {
     act(() => { useAppStore.setState({ ledgerRead: { "group-456": { kind: "ready", lastSeq: 1, pending: true } } }); });
     render(<PixQrModal {...defaultProps} />);
 
-    expect(screen.getByRole("button", { name: /Copiar código Pix/ })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /Copiar Pix/ })).toBeDisabled();
     expect(mocks.openPixCode).not.toHaveBeenCalled();
 
     act(() => { useAppStore.setState({ ledgerRead: { "group-456": { kind: "ready", lastSeq: 2 } } }); });
-    expect(await readyButton(/Copiar código Pix/)).toBeEnabled();
+    expect(await readyButton(/Copiar Pix/)).toBeEnabled();
   });
 
   it("reveals the selectable code when the clipboard rejects and recovers on retry", async () => {
     const writeText = stubClipboard(vi.fn().mockRejectedValueOnce(new Error("Clipboard blocked")).mockResolvedValue(undefined));
     render(<PixQrModal {...defaultProps} />);
 
-    fireEvent.click(await readyButton(/Copiar código Pix/));
+    fireEvent.click(await readyButton(/Copiar Pix/));
     expect(await screen.findByText("br-code-10000")).toBeInTheDocument();
     expect(toastError).toHaveBeenCalledWith("Não foi possível copiar. Use o código abaixo para copiar manualmente.");
     expect(haptics.error).toHaveBeenCalledTimes(1);
 
-    fireEvent.click(screen.getByRole("button", { name: /Copiar código Pix/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Copiar Pix/ }));
     expect(await screen.findByText(/Código copiado/)).toBeInTheDocument();
     expect(writeText).toHaveBeenCalledTimes(2);
     expect(haptics.success).toHaveBeenCalledTimes(1);
@@ -344,7 +344,7 @@ describe("PixQrModal", () => {
       ).toBeInTheDocument();
     });
     expect(
-      screen.queryByRole("button", { name: /Copiar código Pix/i }),
+      screen.queryByRole("button", { name: /Copiar Pix/i }),
     ).not.toBeInTheDocument();
 
     const registerButton = screen.getByRole("button", {
@@ -377,7 +377,7 @@ describe("PixQrModal", () => {
       screen.queryByText(/Chave Pix não cadastrada/),
     ).not.toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: /Copiar código Pix/i }),
+      screen.queryByRole("button", { name: /Copiar Pix/i }),
     ).not.toBeInTheDocument();
   });
 
@@ -510,7 +510,7 @@ describe("PixQrModal", () => {
   it("shows a QR skeleton until the Pix QR is drawn", async () => {
     vi.mocked(qrShape).mockReturnValueOnce(new Promise<never>(() => {}));
     render(<PixQrModal {...defaultProps} />);
-    await readyButton(/Copiar código Pix/);
+    await readyButton(/Copiar Pix/);
 
     fireEvent.click(screen.getByRole("button", { name: "Mostrar QR code" }));
 

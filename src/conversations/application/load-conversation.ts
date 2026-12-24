@@ -12,6 +12,7 @@ import {
   type EventContext,
   storedEvents,
 } from "@/conversations/application/open-events";
+import { hasLoadedHistory } from "@/conversations/domain/chat-history";
 import { currentViewerId } from "@/ledger/application/ready-ledger";
 import { isAcceptedMember } from "@/groups/domain/membership";
 import { openChatRows } from "@/groups/application/open-messages";
@@ -72,10 +73,10 @@ export async function loadConversation(
   return loaded === null ? null : loaded.conversation;
 }
 
-/** Reads the newest page again when the chat is on this device and its group has events it does not show. */
+/** Reads the newest page again when the chat's history is on this device and its group has events it does not show. */
 export function loadNewEvents(groupId: string): void {
-  const loaded = (useAppStore.getState().conversations[groupId]?.messages.length ?? 0) > 0;
-  if (loaded) void loadConversation(groupId);
+  if (!hasLoadedHistory(useAppStore.getState().conversations[groupId])) return;
+  void loadConversation(groupId).catch(() => undefined);
 }
 
 export function openConversationRooms(events: Conversation["events"]): Promise<RoomSummary[]> {

@@ -21,11 +21,11 @@ export function QrCard({ value, label, face, title, detail, blank }: QrCardProps
         <div className="flex aspect-square w-52 max-w-full shrink-0 items-center justify-center">
           {blank === undefined ? <QrCode value={value} label={label} className="w-full" /> : <QrCodeBlank>{blank}</QrCodeBlank>}
         </div>
-        <div className="mt-1 flex max-w-full min-w-0 items-center gap-2.5 compact:@sm:mt-0 compact:@sm:flex-1">
+        <div className="mt-1 flex max-w-full min-w-0 flex-wrap items-center justify-center gap-x-2.5 gap-y-1 compact:@sm:mt-0 compact:@sm:flex-1 compact:@sm:justify-start">
           {face}
           <div className="max-w-full min-w-0">
-            <p className="truncate text-base leading-5 font-bold" title={title}>{title}</p>
-            <p className="truncate text-sm leading-5 text-obj-ink-soft">{detail}</p>
+            <p className="line-clamp-2 text-base leading-5 font-bold wrap-anywhere" title={title}>{title}</p>
+            <p className="text-sm leading-5 text-obj-ink-soft">{detail}</p>
           </div>
         </div>
       </div>

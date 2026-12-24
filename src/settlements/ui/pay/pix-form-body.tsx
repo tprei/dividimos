@@ -45,9 +45,9 @@ export function PixFormBody({
   const collecting = mode === "collect";
   return (
     <div data-testid="pix-qr-body" className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-4 pt-4 pb-3 compact:pt-3 compact:pb-2">
-      <div className="flex items-center gap-3 pr-10">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 pr-10">
         <UserAvatar id={counterpartyId} name={recipientName} avatarUrl={counterpartyAvatarUrl} size="md" />
-        <DialogTitle className="min-w-0 truncate text-lg" title={recipientName}>
+        <DialogTitle className="line-clamp-3 min-w-0 flex-1 basis-32 text-lg leading-tight wrap-anywhere" title={recipientName}>
           {collecting ? "Cobrar" : "Pagar"} {recipientName}
         </DialogTitle>
       </div>
