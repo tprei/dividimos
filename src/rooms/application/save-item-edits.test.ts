@@ -6,7 +6,12 @@ import { RequestError } from "@/shared/kernel/request-error";
 
 const mocks = vi.hoisted(() => ({ rpc: vi.fn() }));
 
-vi.mock("@/shared/backend/rpc", () => ({ getSupabase: vi.fn(), rpc: mocks.rpc }));
+vi.mock("@/shared/backend/rpc", () => ({
+  getSupabase: () => ({
+    auth: { onAuthStateChange: () => ({ data: { subscription: { unsubscribe: () => undefined } } }) },
+  }),
+  rpc: mocks.rpc,
+}));
 vi.mock("@/rooms/infrastructure/room-credentials", () => ({
   getRoomKeyBytes: () => new Uint8Array(32),
   readCredentials: () => ({}),
@@ -18,6 +23,7 @@ vi.mock("@/rooms/infrastructure/open-room-view", async (importOriginal) => ({
   openSealedRoomView: async (wire: RoomView) => wire,
 }));
 
+import { attachAuthListener } from "@/account/application/sign-in-listener";
 import { useRoomStore } from "@/rooms/application/room-store";
 import { resetRoomRuntime } from "@/rooms/application/reset-rooms";
 import {
@@ -116,8 +122,23 @@ async function serve(name: string, args: WriteArgs): Promise<RoomView> {
   } else if (name !== "get_assignment_room") {
     const target = server.room.items.find((candidate) => candidate.id === args.p_item_id);
     if (!target) throw new RequestError("item_unavailable");
+    if (name === "set_assignment_room_claim") {
+      const claims = server.room.claims.filter((claim) => claim.itemId === target.id);
+      const own = claims.find((claim) => claim.participantId === args.p_participant_id)?.ticks ?? 0;
+      if (own === args.p_ticks) return structuredClone(server);
+    }
+    if (name === "set_assignment_room_item_split_mode" && target.splitMode === args.p_split_mode) {
+      return structuredClone(server);
+    }
     if (target.revision !== args.p_expected_item_revision) throw new RequestError("stale_version");
-    if (name === "set_assignment_room_claim") setClaim(target.id, args.p_participant_id, args.p_ticks);
+    if (name === "set_assignment_room_claim") {
+      const others = server.room.claims.filter(
+        (claim) => claim.itemId === target.id && claim.participantId !== args.p_participant_id,
+      );
+      const taken = others.reduce((sum, claim) => sum + claim.ticks, 0);
+      if (taken + args.p_ticks > target.quantityMilliunits * 120) throw new RequestError("item_unavailable");
+      setClaim(target.id, args.p_participant_id, args.p_ticks);
+    }
     if (name === "set_assignment_room_item_split_mode") target.splitMode = args.p_split_mode;
     if (name === "set_assignment_room_item_claims") {
       for (const share of args.p_claims) setClaim(target.id, share.participantId, share.ticks);
@@ -257,7 +278,7 @@ describe("saving room choices", () => {
       throw new RequestError("item_unavailable");
     });
 
-    editRoomItem({ roomId: ROOM_ID, itemId: "chopp", edit: { kind: "units", ticks: { [ANA]: 120_000 } } });
+    editRoomItem({ roomId: ROOM_ID, itemId: "chopp", edit: { kind: "units", steps: { [ANA]: 120_000 } } });
     await flush();
 
     expect(failures).toMatchObject([{ itemId: "chopp", reason: "taken", error: { code: "item_unavailable" } }]);
@@ -274,7 +295,7 @@ describe("saving room choices", () => {
       throw new RequestError("stale_version");
     });
 
-    editRoomItem({ roomId: ROOM_ID, itemId: "chopp", edit: { kind: "units", ticks: { [ANA]: 120_000 } } });
+    editRoomItem({ roomId: ROOM_ID, itemId: "chopp", edit: { kind: "units", steps: { [ANA]: 120_000 } } });
     await flush();
 
     expect(failures).toMatchObject([{ itemId: "chopp", reason: "taken", error: { code: "item_unavailable" } }]);
@@ -372,7 +393,7 @@ describe("saving room choices", () => {
       return serve(name, args);
     });
 
-    editRoomItem({ roomId: ROOM_ID, itemId: "chopp", edit: { kind: "units", ticks: { [ANA]: 120_000 } } });
+    editRoomItem({ roomId: ROOM_ID, itemId: "chopp", edit: { kind: "units", steps: { [ANA]: 120_000 } } });
     await flush();
 
     expect(writeNames().filter((name) => name === "set_assignment_room_claim")).toHaveLength(4);
@@ -436,13 +457,14 @@ describe("saving room choices", () => {
     expect(pendingEdits()).toEqual([]);
   });
 
-  it("stops when the session changes", async () => {
+  it("stops when the account signs out or changes", async () => {
     seed([item("pizza")]);
     const gate = holdNextWrite();
     join("pizza", ANA);
     join("pizza", BIA);
 
     startNewSession();
+    resetRoomRuntime();
     gate.resolve();
     await flush(10_000);
 
@@ -450,7 +472,7 @@ describe("saving room choices", () => {
     expect(failures).toEqual([]);
   });
 
-  it("settles true once every edit is on the server", async () => {
+  it("settles saved once every edit is on the server", async () => {
     seed([item("pizza")]);
     const gate = holdNextWrite();
     join("pizza", ANA);
@@ -462,10 +484,10 @@ describe("saving room choices", () => {
     gate.resolve();
     await flush();
 
-    expect(settled).toHaveBeenCalledWith(true);
+    expect(settled).toHaveBeenCalledWith("saved");
   });
 
-  it("settles false while the network is down", async () => {
+  it("settles offline while the network is down", async () => {
     seed([item("pizza")]);
     mocks.rpc.mockRejectedValue(new RequestError("network"));
     join("pizza", ANA);
@@ -473,7 +495,130 @@ describe("saving room choices", () => {
     const waiting = settleRoomEdits(ROOM_ID);
     await flush();
 
-    await expect(waiting).resolves.toBe(false);
-    await expect(settleRoomEdits(ROOM_ID)).resolves.toBe(false);
+    await expect(waiting).resolves.toBe("offline");
+    await expect(settleRoomEdits(ROOM_ID)).resolves.toBe("offline");
+  });
+
+  it("settles refused when an edit is dropped while settling", async () => {
+    seed([item("pizza", { splitMode: "per_unit" })], HALVES);
+    adjust(84_000, 1);
+    const waiting = settleRoomEdits(ROOM_ID);
+    bump("pizza");
+
+    await flush(400);
+
+    await expect(waiting).resolves.toBe("refused");
+    await expect(settleRoomEdits(ROOM_ID)).resolves.toBe("saved");
+  });
+
+  it("keeps saving after the room screen lets go of the sign-in listener", async () => {
+    seed([item("pizza", { splitMode: "per_unit" }), item("agua", { ordinal: 1 })], HALVES);
+    const leave = attachAuthListener(() => undefined, () => undefined);
+    adjust(84_000, 1);
+    const gate = holdNextWrite();
+    join("agua", ANA);
+
+    leave();
+    gate.resolve();
+    await flush(600);
+
+    expect(server.room.claims).toEqual([
+      { itemId: "agua", participantId: ANA, ticks: 120_000 },
+      { itemId: "pizza", participantId: ANA, ticks: 84_000 },
+      { itemId: "pizza", participantId: BIA, ticks: 36_000 },
+    ]);
+    expect(pendingEdits()).toEqual([]);
+  });
+
+  const beers = () => item("chopp", { splitMode: "per_unit", quantityMilliunits: 8_000 });
+  const stepUp = (participantId: string) =>
+    editRoomItem({ roomId: ROOM_ID, itemId: "chopp", edit: { kind: "units", steps: { [participantId]: 120_000 } } });
+  const otherPhone = (participantId: string, ticks: number) => {
+    setClaim("chopp", participantId, ticks);
+    bump("chopp");
+  };
+
+  it("adds a step on top of the count the other phone saved", async () => {
+    seed([beers()]);
+    otherPhone(BIA, 360_000);
+
+    stepUp(BIA);
+    await flush();
+
+    expect(server.room.claims).toEqual([{ itemId: "chopp", participantId: BIA, ticks: 480_000 }]);
+    expect(failures).toEqual([]);
+  });
+
+  it.each([["before", false], ["after", true]])(
+    "counts a step once when the response is lost and the room reloads %s the retry",
+    async (_, reload) => {
+      seed([beers()]);
+      mocks.rpc.mockImplementationOnce(async (name: string, args: WriteArgs) => {
+        await serve(name, args);
+        throw new RequestError("network");
+      });
+      stepUp(ANA);
+      await flush();
+
+      if (reload) useRoomStore.getState().install(structuredClone(server));
+      expect(shownClaims()).toEqual([[ANA, 120_000]]);
+      stepUp(ANA);
+      await flush(1_000);
+
+      expect(server.room.claims).toEqual([{ itemId: "chopp", participantId: ANA, ticks: 240_000 }]);
+      expect(pendingEdits()).toEqual([]);
+      expect(failures).toEqual([]);
+    },
+  );
+
+  it("tells a guest the item the host just made uneven was taken", async () => {
+    seed([item("pizza")], [], "participant");
+    server.room.items[0].splitMode = "per_unit";
+    setClaim("pizza", BIA, 120_000);
+    bump("pizza");
+    mocks.rpc.mockImplementation(async (name: string, args: WriteArgs) => {
+      if (name === "set_assignment_room_share_member") throw new RequestError("invalid_operation");
+      return serve(name, args);
+    });
+    mocks.rpc.mockImplementationOnce(async () => {
+      useRoomStore.getState().install(structuredClone(server));
+      throw new RequestError("invalid_operation");
+    });
+
+    join("pizza", ANA);
+    await flush();
+
+    expect(failures).toMatchObject([{ reason: "taken" }]);
+  });
+
+  it("finishes an uneven split when the response to its mode write is lost", async () => {
+    seed([item("pizza")], HALVES);
+    mocks.rpc.mockImplementationOnce(async (name: string, args: WriteArgs) => {
+      await serve(name, args);
+      throw new RequestError("network");
+    });
+    adjust(84_000, 1);
+    await flush(400);
+
+    useRoomStore.getState().install(structuredClone(server));
+    resumeRoomEdits(ROOM_ID);
+    await flush();
+
+    expect(server.room.claims).toEqual([
+      { itemId: "pizza", participantId: ANA, ticks: 84_000 },
+      { itemId: "pizza", participantId: BIA, ticks: 36_000 },
+    ]);
+    expect(failures).toEqual([]);
+  });
+
+  it("shows the offline banner when writes hang past the deadline", async () => {
+    seed(["a", "b", "c", "d", "e"].map((id, ordinal) => item(id, { ordinal })));
+    mocks.rpc.mockImplementation(() => new Promise(() => undefined));
+    for (const id of ["a", "b", "c", "d", "e"]) join(id, ANA);
+
+    await flush(15_000);
+
+    expect(useRoomStore.getState().rooms[ROOM_ID].saveStalled).toBe(true);
+    expect(mocks.rpc.mock.calls.length).toBeGreaterThan(4);
   });
 });

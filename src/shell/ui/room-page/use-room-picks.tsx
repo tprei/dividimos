@@ -8,7 +8,6 @@ import {
   editRoomItem,
   onRoomEditFailure,
   readShownRoom,
-  settleRoomEdits,
   type RoomEditFailure,
 } from "@/rooms/application/save-item-edits";
 import { formatRoomTicks } from "@/rooms/domain/claim-quantity";
@@ -23,19 +22,22 @@ import { capacityTicks } from "@/rooms/domain/room-preview";
 import { activeParticipants, participantNames, remainingTicksFor } from "@/rooms/domain/room-snapshot";
 import type { RoomBoardPicks } from "@/rooms/ui/board/room-board";
 import { haptics } from "@/shared/device/haptics";
-import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error";
+import { requestErrorMessage } from "@/shared/kernel/request-error";
+import { isStale, LEFTOVERS_CHANGED, settledRoom } from "./use-room-actions";
 import type { RoomEntry } from "./use-room-entry";
 import type { RoomNotices } from "./use-room-notices";
-
-const LEFTOVERS_CHANGED = "A sala mudou. Confira o que está sem dono.";
 
 function editableView(roomId: string): RoomView | null {
   const view = readShownRoom(roomId);
   return view && canEditRoom(view) ? view : null;
 }
 
-function sameItems(left: readonly string[], right: readonly string[]): boolean {
-  return left.length === right.length && left.every((id) => right.includes(id));
+/** What `Dividir o resto` promised: who shares, and which items have how much free. */
+function divisionBasis(room: RoomSnapshot): string {
+  return JSON.stringify([
+    activeParticipants(room).map(({ id }) => id),
+    roomLeftoverItems(room).map(({ item, leftoverTicks }) => [item.id, leftoverTicks]),
+  ]);
 }
 
 function dividedText(room: RoomSnapshot): string {
@@ -90,8 +92,10 @@ function useDivideRest(roomId: string, notices: RoomNotices) {
   function undo(before: RoomSnapshot, after: RoomSnapshot, itemIds: readonly string[]) {
     const view = editableView(roomId);
     if (!view) return;
-    const { changes, skipped } = undoDivision(before, after, view.room, itemIds);
+    const unsaved = Object.keys(useRoomStore.getState().rooms[roomId]?.edits ?? {});
+    const { changes, skipped } = undoDivision(before, after, view.room, itemIds, unsaved);
     haptics.selectionChanged();
+    document.querySelector<HTMLElement>(`[data-room-items~="${itemIds[0]}"]`)?.focus();
     for (const change of changes) editRoomItem({ roomId, ...change });
     if (skipped > 0) notices.show(<Info />, "Alguns itens mudaram e ficaram como estão.");
   }
@@ -101,17 +105,16 @@ function useDivideRest(roomId: string, notices: RoomNotices) {
     if (shown?.role !== "host" || dividing) return;
     setDividing(true);
     notices.clear();
-    const listed = roomLeftoverItems(shown.room).map(({ item }) => item.id);
+    const listed = divisionBasis(shown.room);
     try {
-      if (!(await settleRoomEdits(roomId))) throw new RequestError("network");
-      const before = useRoomStore.getState().rooms[roomId]?.view?.room;
+      const before = await settledRoom(roomId);
       if (!before) return;
-      const leftovers = roomLeftoverItems(before).map(({ item }) => item);
-      const itemIds = leftovers.map(({ id }) => id);
-      if (!sameItems(listed, itemIds)) {
+      if (divisionBasis(before) !== listed) {
         notices.show(<Info />, LEFTOVERS_CHANGED);
         return;
       }
+      const leftovers = roomLeftoverItems(before).map(({ item }) => item);
+      const itemIds = leftovers.map(({ id }) => id);
       const after = await splitRoomLeftovers({
         roomId,
         items: leftovers.map(({ id, revision }) => ({ itemId: id, expectedItemRevision: revision })),
@@ -121,7 +124,7 @@ function useDivideRest(roomId: string, notices: RoomNotices) {
       notices.showWithUndo("O resto foi dividido entre todos.", () => undo(before, after.room, itemIds));
     } catch (error) {
       haptics.error();
-      notices.show(<Info />, requestErrorMessage(error));
+      notices.show(<Info />, isStale(error) ? LEFTOVERS_CHANGED : requestErrorMessage(error));
     } finally {
       setDividing(false);
     }

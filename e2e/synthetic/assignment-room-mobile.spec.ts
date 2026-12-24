@@ -489,7 +489,7 @@ test.describe("Assignment room on a phone", () => {
 
       await expect(guestPage.getByText("Alguém pegou antes de você.")).toBeVisible({ timeout: ROOM_TIMEOUT });
       await expect(row(guestPage, "Cookie").getByRole("status")).toHaveCount(0);
-      await pick(guestPage, "Somar 1 Cookie");
+      await pick(guestPage, "Cookie: todas as unidades já têm dono");
       await expect(guestPage.getByText("Todas as unidades já têm dono.")).toBeVisible();
       await expect(suaParte(guestPage)).toHaveAccessibleName(/R\$\s*1,70 ver cálculo/);
       await expect(footer(page)).toContainText(/Total\s*R\$\s*12,10/);

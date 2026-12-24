@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   switchSplitMode: vi.fn(),
   splitLeftovers: vi.fn(),
   close: vi.fn(),
+  cancel: vi.fn(),
   removeParticipant: vi.fn(),
 }));
 
@@ -36,7 +37,7 @@ vi.mock("@/rooms/application/claim-item", () => ({
   setRoomItemSplitMode: mocks.switchSplitMode,
 }));
 vi.mock("@/rooms/application/divide-leftovers", () => ({ splitRoomLeftovers: mocks.splitLeftovers }));
-vi.mock("@/rooms/application/close-room", () => ({ closeRoom: mocks.close, cancelRoom: vi.fn() }));
+vi.mock("@/rooms/application/close-room", () => ({ closeRoom: mocks.close, cancelRoom: mocks.cancel }));
 vi.mock("@/rooms/application/remove-participant", () => ({ removeRoomParticipant: mocks.removeParticipant }));
 
 const ROOM_ID = "00000000-0000-4000-8000-000000000001";
@@ -219,7 +220,7 @@ describe("RoomPageClient picks", () => {
       }),
     );
 
-    await user.click(screen.getByRole("button", { name: "Marcar Prato" }));
+    await user.click(screen.getByRole("button", { name: "Prato já está dividido" }));
 
     expect(screen.getByText("Esse item já está dividido. Peça pra Ana incluir você.")).toBeInTheDocument();
     expect(mocks.claim).not.toHaveBeenCalled();
@@ -228,7 +229,7 @@ describe("RoomPageClient picks", () => {
   it("says every unit has an owner", async () => {
     const user = await open(room({ items: [DRAFTS], claims: [held("drafts", "bia", 480_000)] }));
 
-    await user.click(screen.getByRole("button", { name: "Somar 1 Chope" }));
+    await user.click(screen.getByRole("button", { name: "Chope: todas as unidades já têm dono" }));
 
     expect(screen.getByText("Todas as unidades já têm dono.")).toBeInTheDocument();
   });
@@ -405,5 +406,109 @@ describe("RoomPageClient picks", () => {
     await act(async () => write.resolve());
 
     await waitFor(() => expect(mocks.close).toHaveBeenCalledWith({ roomId: ROOM_ID, expectedRevision: 5 }));
+  });
+
+  const LEFTOVERS_TEXT = "A sala mudou. Confira o que está sem dono.";
+  const HALVED = [held("plate", "ana", 60_000), held("plate", "bia", 60_000)];
+
+  async function dragThenHaveSomeoneElseMoveTheItem(footerButton: string, view: RoomView) {
+    const user = await open(view);
+    await user.click(screen.getByRole("button", { name: "Dividir Prato em partes diferentes" }));
+    fireEvent.change(screen.getByRole("slider", { name: "Parte de Você em Prato" }), { target: { value: "90" } });
+    await user.click(footer().getByRole("button", { name: footerButton }));
+    commit("plate", (claims) => claims);
+  }
+
+  it("does not close the bill after the host's split was dropped", async () => {
+    await dragThenHaveSomeoneElseMoveTheItem("Fechar conta", room({ claims: HALVED }));
+
+    expect(await screen.findByText("A divisão mudou enquanto você ajustava. Confira.")).toBeInTheDocument();
+    await waitFor(() => expect(footer().getByRole("button", { name: "Fechar conta" })).toBeEnabled());
+    expect(mocks.close).not.toHaveBeenCalled();
+  });
+
+  it("does not divide the rest after the host's split was dropped", async () => {
+    await dragThenHaveSomeoneElseMoveTheItem("Dividir o resto por 2", room({ items: [PLATE, BEER], claims: HALVED }));
+
+    expect(await screen.findByText("A divisão mudou enquanto você ajustava. Confira.")).toBeInTheDocument();
+    await waitFor(() => expect(footer().getByRole("button", { name: "Dividir o resto por 2" })).toBeEnabled());
+    expect(mocks.splitLeftovers).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["Fechar conta", () => room({ claims: [held("plate", "ana")] }), mocks.close],
+    ["Dividir o resto por 2", () => room(), mocks.splitLeftovers],
+  ])("says the room changed when %s meets a newer room", async (button, view, write) => {
+    write.mockRejectedValue(new RequestError("stale_version"));
+    const user = await open(view());
+
+    await user.click(footer().getByRole("button", { name: button }));
+
+    expect(await screen.findByText(LEFTOVERS_TEXT)).toBeInTheDocument();
+    expect(screen.queryByText(requestErrorMessage(new RequestError("stale_version")))).not.toBeInTheDocument();
+  });
+
+  it("does not divide by more people than the button showed", async () => {
+    const write = Promise.withResolvers<void>();
+    mocks.shareMember.mockImplementation(async (input) => {
+      await write.promise;
+      const next = setMember(input);
+      const [first] = next.room.participants;
+      act(() => {
+        useRoomStore.getState().install({
+          ...next,
+          room: {
+            ...next.room,
+            revision: next.room.revision + 1,
+            participants: [...next.room.participants, { ...first, id: "caio", ordinal: 2, displayName: "Caio" }],
+          },
+        });
+      });
+      return next;
+    });
+    const user = await open(room({ items: [PLATE, BEER] }));
+    await user.click(screen.getByRole("button", { name: "Marcar Prato" }));
+
+    await user.click(footer().getByRole("button", { name: "Dividir o resto por 2" }));
+    await act(async () => write.resolve());
+
+    expect(await screen.findByText(LEFTOVERS_TEXT)).toBeInTheDocument();
+    expect(mocks.splitLeftovers).not.toHaveBeenCalled();
+  });
+
+  it("cancels the room at the revision left by its own save", async () => {
+    const write = Promise.withResolvers<void>();
+    mocks.shareMember.mockImplementation(async (input) => {
+      await write.promise;
+      return setMember(input);
+    });
+    mocks.cancel.mockResolvedValue(undefined);
+    const user = await open(room());
+    await user.click(screen.getByRole("button", { name: "Marcar Prato" }));
+
+    await user.click(screen.getByRole("button", { name: "Mais" }));
+    await user.click(screen.getByRole("button", { name: "Cancelar sala" }));
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancelar sala" }));
+    expect(mocks.cancel).not.toHaveBeenCalled();
+    await act(async () => write.resolve());
+
+    await waitFor(() => expect(mocks.cancel).toHaveBeenCalledWith({ roomId: ROOM_ID, expectedRevision: 5 }));
+  });
+
+  it("keeps a tap made after dividing when the host undoes before it saves", async () => {
+    const user = await open(room({ items: [PLATE, BEER] }));
+    await user.click(footer().getByRole("button", { name: "Dividir o resto por 2" }));
+    await screen.findByRole("button", { name: "Desfazer" });
+    mocks.shareMember.mockReturnValue(new Promise(() => undefined));
+    await user.click(screen.getByRole("button", { name: "Marcar para Bia" }));
+    await user.click(screen.getByRole("button", { name: "Tirar Prato de Bia" }));
+
+    await user.click(screen.getByRole("button", { name: "Desfazer" }));
+
+    expect(screen.getByText("Alguns itens mudaram e ficaram como estão.")).toBeInTheDocument();
+    expect(useRoomStore.getState().rooms[ROOM_ID].edits.plate).toEqual({ kind: "members", changes: { bia: false } });
+    expect(screen.getByRole("button", { name: "Marcar Cerveja para Bia" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Marcar Prato para Bia" })).toHaveAccessibleDescription("De você");
+    expect(document.activeElement).toHaveAttribute("data-room-items", "plate");
   });
 });

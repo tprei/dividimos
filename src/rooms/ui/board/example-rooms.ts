@@ -191,6 +191,16 @@ export const crowdedRoom = room({
   ],
 });
 
+export const partlyOwnedRoom = room({
+  title: "Churrascaria",
+  people: [th, berg],
+  items: [
+    { description: "Costela no bafo para compartilhar", icon: "meat", unitPriceCents: 1_234_567, quantityMilliunits: 1_000, owners: { th: 84_000 }, tally: false },
+    { description: "Pizza", icon: "other", unitPriceCents: 9_000, quantityMilliunits: 1_000, owners: { berg: 84_000 }, tally: false },
+    ...line("Pudim", "dessert", 1_500, ["th"]),
+  ],
+});
+
 export function withUnevenSplit(view: RoomView, itemId: string, partsByPerson: Readonly<Record<string, number>>): RoomView {
   const sum = Object.values(partsByPerson).reduce((running, part) => running + part, 0);
   const shares = Object.entries(partsByPerson).map(([participantId, part]) => ({

@@ -72,3 +72,32 @@ describe("unownedCents", () => {
     expect(unownedCents(money(view))).toBe(770);
   });
 });
+
+describe("free shares", () => {
+  it("exposes what nobody owns on a partly owned item", () => {
+    const item = fixtureItem("pizza", 0, { totalPriceCents: 9_000, unitPriceCents: 9_000, splitMode: "per_unit" });
+    const view = hostRoomView(fixtureRoom({ items: [item], claims: [fixtureClaim("pizza", "ana", 84_000)] }));
+
+    expect(singleRow(view, person("ana"))).toMatchObject({ freeCents: 2_700, hasFree: true });
+  });
+
+  it("shows no free slot and names every owner when fractions fill a tally", () => {
+    const beers = fixtureItem("chopp", 0, { quantityMilliunits: 8_000, splitMode: "per_unit" });
+    const view = hostRoomView(
+      fixtureRoom({
+        items: [beers],
+        claims: [
+          fixtureClaim("chopp", "ana", 880_000),
+          fixtureClaim("chopp", "bia", 40_000),
+          fixtureClaim("chopp", "caio", 40_000),
+        ],
+      }),
+    );
+    const [row] = pickRows(view, money(view), everyone);
+    if (row.kind !== "tally") throw new Error("expected a tally row");
+
+    expect(row.freeSlots).toBe(0);
+    expect(row.strip).toHaveLength(8);
+    expect(row.holders.faces.map((face) => face.participantId)).toEqual(["ana", "bia", "caio"]);
+  });
+});

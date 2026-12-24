@@ -690,7 +690,7 @@ test.describe("Assignment room multi-client acceptance", () => {
       await page.getByRole("slider", { name: "Parte de Você em Petisco" }).fill("60");
       await expect(biaRow).toContainText(/você\s*R\$\s*12,00/, { timeout: ROOM_TIMEOUT });
 
-      await pick(guestBPage, "Marcar Petisco");
+      await pick(guestBPage, "Petisco já está dividido");
       await expect(guestBPage.getByText(/Esse item já está dividido\. Peça pra .+ incluir você\./)).toBeVisible();
     } finally {
       await Promise.allSettled([

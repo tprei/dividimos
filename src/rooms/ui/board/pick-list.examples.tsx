@@ -12,6 +12,7 @@ import {
   clothesRoom,
   crowdedRoom,
   hotPotRoom,
+  partlyOwnedRoom,
   settledBarRoom,
   withUnevenSplit,
 } from "@/rooms/ui/board/example-rooms";
@@ -137,6 +138,11 @@ export const pickListExamples: ExampleSet = {
       id: "long-name-six-units",
       title: "Long name with six units",
       render: () => <PickListExample initialView={crowdedRoom} />,
+    },
+    {
+      id: "partly-owned",
+      title: "Items with a part nobody owns",
+      render: () => <PickListExample initialView={partlyOwnedRoom} />,
     },
     {
       id: "read-only",

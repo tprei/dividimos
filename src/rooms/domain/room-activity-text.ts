@@ -13,11 +13,16 @@ function joinedOrRemovedText(kind: "joined" | "removed", names: string[]): strin
 }
 
 function claimsText(activity: ClaimsActivity, items: RoomItem[], nameOf: (id: string) => string): string {
-  const [change] = activity.changes;
-  if (activity.changes.length !== 1) {
-    const people = new Set(activity.changes.map(({ participantId }) => participantId));
-    if (people.size !== 1) return `${activity.changes.length} escolhas mudaram`;
-    return `${nameOf(change.participantId)} mudou ${new Set(activity.changes.map(({ itemId }) => itemId)).size} itens`;
+  const shared = new Set(items.filter((item) => item.splitMode === "shared").map((item) => item.id));
+  const changes = activity.changes.filter(
+    ({ itemId, beforeTicks, afterTicks }) => !shared.has(itemId) || (beforeTicks === 0) !== (afterTicks === 0),
+  );
+  if (changes.length === 0) return "Sala atualizada";
+  const [change] = changes;
+  if (changes.length !== 1) {
+    const people = new Set(changes.map(({ participantId }) => participantId));
+    if (people.size !== 1) return `${changes.length} escolhas mudaram`;
+    return `${nameOf(change.participantId)} mudou ${new Set(changes.map(({ itemId }) => itemId)).size} itens`;
   }
   const item = items.find((candidate) => candidate.id === change.itemId);
   const verb = change.afterTicks === 0 ? "desfez" : change.afterTicks > change.beforeTicks ? "pegou" : "mudou";

@@ -25,6 +25,8 @@ export function targetSuffixes(target: PickTarget, people: RoomPeople, selfId: s
 
 export function rowActionName(row: PickRow, target: PickTarget, suffixes: TargetSuffixes): string {
   const { description } = row;
+  if (row.blocked === "divided") return `${description} já está dividido`;
+  if (row.blocked === "none_left") return `${description}: todas as unidades já têm dono`;
   if (row.action === "remove") return `Tirar ${description}${suffixes.remove}`;
   if (row.kind === "single") return `Marcar ${description}${suffixes.add}`;
   if (target.kind === "everyone") return `Dividir ${description} entre todos`;
@@ -34,17 +36,17 @@ export function rowActionName(row: PickRow, target: PickTarget, suffixes: Target
 function rowOwnerIds(row: PickRow): string[] {
   switch (row.kind) {
     case "single":
+    case "tally":
       return row.holders.faces.map((face) => face.participantId);
     case "units":
       return row.units.flatMap((unit) => unit.holders.faces.map((face) => face.participantId));
-    case "tally":
-      return row.strip.map((face) => face.participantId);
   }
 }
 
 export function rowOwners(row: PickRow, people: RoomPeople, selfId: string): string {
   const names = namesInSentence([...new Set(rowOwnerIds(row))], people, selfId);
-  return names.length === 0 ? "Sem dono" : `De ${nameList.format(names)}`;
+  if (names.length === 0) return "Sem dono";
+  return `De ${nameList.format(names)}${row.hasFree ? ", parte sem dono" : ""}`;
 }
 
 export function unitName(
@@ -56,5 +58,6 @@ export function unitName(
   const ids = row.units[index].holders.faces.map((face) => face.participantId);
   const names = namesInSentence(ids, people, selfId);
   const owners = names.length === 0 ? "sem dono" : `de ${nameList.format(names)}`;
-  return `${row.description}, ${index + 1} de ${row.units.length}, ${owners}`;
+  const blocked = row.units[index].blocked === "divided" ? ", já dividido" : "";
+  return `${row.description}, ${index + 1} de ${row.units.length}, ${owners}${blocked}`;
 }

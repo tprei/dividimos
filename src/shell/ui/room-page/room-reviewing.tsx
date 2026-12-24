@@ -8,9 +8,10 @@ type RoomReviewingProps = {
   room: RoomEntry;
   review: RoomReviewState;
   removingSomeone: boolean;
+  onBack: () => void;
 };
 
-export function RoomReviewing({ view, room, review, removingSomeone }: RoomReviewingProps) {
+export function RoomReviewing({ view, room, review, removingSomeone, onBack }: RoomReviewingProps) {
   const { connected, entry, pageError } = room;
   const saving = removingSomeone || Object.keys(entry?.edits ?? {}).length > 0;
   let blockerMessage: string | null = null;
@@ -27,6 +28,7 @@ export function RoomReviewing({ view, room, review, removingSomeone }: RoomRevie
         blockerMessage={blockerMessage}
         payers={review.payers}
         payerActions={review.payerActions}
+        onBack={onBack}
         onEditClaims={() => review.setEditingClosed(true)}
         onFinalize={review.finalize}
       />

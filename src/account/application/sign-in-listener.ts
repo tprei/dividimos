@@ -269,7 +269,6 @@ export function attachAuthListener(
     if (initial?.preserveRuntimeOnDetach) return;
     startNewSession();
     stopAllRoomRealtime();
-    resetRoomRuntime();
     invalidateNativeRegistration();
   };
 }

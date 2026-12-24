@@ -47,4 +47,14 @@ describe("roomActivityText", () => {
     expect(text(claims({ participantId: "a", beforeTicks: 0, afterTicks: 120_000 }), "a")).toBe("Você pegou Batata, 1 de 3");
     expect(text({ ...stamp, kind: "joined", participantIds: ["a", "b"], burstStartedAt: 1 }, "a")).toBe("Você e Bia entraram");
   });
+
+  it("announces one join on a shared item, not the shares it rebalanced", () => {
+    const activity = claims(
+      { participantId: "a", beforeTicks: 120_000, afterTicks: 60_000 },
+      { participantId: "b", beforeTicks: 0, afterTicks: 60_000 },
+    );
+    const shared = [{ ...items[0], quantityMilliunits: 1_000, splitMode: "shared" as const }];
+
+    expect(roomActivityText(activity, participants, shared, "c")).toBe("Bia pegou Batata");
+  });
 });

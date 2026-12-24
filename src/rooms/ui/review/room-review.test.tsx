@@ -114,9 +114,11 @@ function ControlledRoomReview({
   view = HOST_VIEW,
   routes = DEFAULT_ROUTES,
   onEditClaims = vi.fn(),
+  onBack = vi.fn(),
 }: {
   onFinalize: () => void;
   onEditClaims?: () => void;
+  onBack?: () => void;
   blockerMessage?: string;
   view?: Extract<RoomView, { role: "host" }>;
   routes?: readonly RoomFinalizationParticipant[] | null;
@@ -141,6 +143,7 @@ function ControlledRoomReview({
       blockerMessage={blockerMessage}
       payers={payers}
       payerActions={payerActions}
+      onBack={onBack}
       onEditClaims={onEditClaims}
       onFinalize={onFinalize}
     />
@@ -206,11 +209,15 @@ describe("RoomReview", () => {
     expect(onFinalize).not.toHaveBeenCalled();
   });
 
-  it("goes back to the choices from the header", async () => {
+  it("leaves the room from the header and keeps the choices behind their own button", async () => {
     const user = userEvent.setup();
     const onEditClaims = vi.fn();
-    render(<ControlledRoomReview onFinalize={vi.fn()} onEditClaims={onEditClaims} />);
+    const onBack = vi.fn();
+    render(<ControlledRoomReview onFinalize={vi.fn()} onEditClaims={onEditClaims} onBack={onBack} />);
     await user.click(screen.getByRole("button", { name: "Voltar" }));
+    expect(onBack).toHaveBeenCalledOnce();
+    expect(onEditClaims).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Corrigir escolhas" }));
     expect(onEditClaims).toHaveBeenCalledOnce();
   });
 

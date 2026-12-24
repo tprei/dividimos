@@ -4,10 +4,27 @@ import type { AssignmentItemShare, RoomItem, RoomSnapshot, RoomView } from "@/ro
 import { capacityTicks } from "@/rooms/domain/room-preview";
 import { activeParticipants } from "@/rooms/domain/room-snapshot";
 
+export interface SentClaim {
+  participantId: string;
+  from: number;
+  ticks: number;
+  revision: number;
+}
+
+export interface SentMode {
+  revision: number;
+  shares: readonly AssignmentItemShare[];
+}
+
 export type ItemEdit =
   | { kind: "members"; changes: Readonly<Record<string, boolean>> }
-  | { kind: "units"; ticks: Readonly<Record<string, number>> }
-  | { kind: "split"; shares: readonly AssignmentItemShare[]; revision: number };
+  | { kind: "units"; steps: Readonly<Record<string, number>>; sent?: SentClaim }
+  | { kind: "split"; shares: readonly AssignmentItemShare[]; revision: number; modeSent?: SentMode };
+
+export interface ServerItem {
+  item: RoomItem;
+  shares: readonly AssignmentItemShare[];
+}
 
 export type ItemEdits = Readonly<Record<string, ItemEdit>>;
 
@@ -43,32 +60,91 @@ export function freeTicks(room: RoomSnapshot, item: RoomItem): number {
   return itemShares(room, item.id).reduce((free, share) => free - share.ticks, capacityTicks(item));
 }
 
-export function mergeItemEdit(pending: ItemEdit | undefined, next: ItemEdit): ItemEdit {
+type EditOf<Kind extends ItemEdit["kind"]> = Extract<ItemEdit, { kind: Kind }>;
+
+function membersAfterSplit(
+  split: EditOf<"split">,
+  changes: Readonly<Record<string, boolean>>,
+  server: ServerItem | undefined,
+): ItemEdit {
+  const fromThisItem =
+    server !== undefined &&
+    (server.item.revision === split.revision || server.item.revision - 1 === split.modeSent?.revision);
+  const dropped = fromThisItem ? server.shares.map(({ participantId }) => [participantId, false]) : [];
+  const kept = split.shares.map(({ participantId, ticks }) => [participantId, ticks > 0]);
+  return { kind: "members", changes: { ...Object.fromEntries([...dropped, ...kept]), ...changes } };
+}
+
+function steppedSplit(split: EditOf<"split">, steps: Readonly<Record<string, number>>): ItemEdit {
+  const ticks = ticksById(split.shares);
+  for (const [participantId, step] of Object.entries(steps)) {
+    ticks.set(participantId, Math.max(0, (ticks.get(participantId) ?? 0) + step));
+  }
+  return { ...split, shares: [...ticks].map(([participantId, held]) => ({ participantId, ticks: held })) };
+}
+
+export function mergeItemEdit(pending: ItemEdit | undefined, next: ItemEdit, server?: ServerItem): ItemEdit {
   if (pending?.kind === "members" && next.kind === "members") {
     return { kind: "members", changes: { ...pending.changes, ...next.changes } };
   }
   if (pending?.kind === "units" && next.kind === "units") {
-    return { kind: "units", ticks: { ...pending.ticks, ...next.ticks } };
+    const steps = { ...pending.steps };
+    for (const [participantId, step] of Object.entries(next.steps)) {
+      steps[participantId] = (steps[participantId] ?? 0) + step;
+    }
+    return { ...pending, steps };
   }
-  if (pending?.kind === "split" && next.kind === "units") {
-    const ticks = { ...Object.fromEntries(ticksById(pending.shares)), ...next.ticks };
-    return {
-      kind: "split",
-      shares: Object.entries(ticks).map(([participantId, held]) => ({ participantId, ticks: held })),
-      revision: pending.revision,
-    };
+  if (pending?.kind === "split") {
+    if (next.kind === "units") return steppedSplit(pending, next.steps);
+    if (next.kind === "members") return membersAfterSplit(pending, next.changes, server);
+    return { ...next, modeSent: pending.modeSent };
   }
   return next;
 }
 
-function unitShares(
-  room: RoomSnapshot,
-  item: RoomItem,
-  wanted: Readonly<Record<string, number>>,
-): AssignmentItemShare[] {
+/** A claim the server already shows, so its step must not be counted again. */
+export function claimLanded(room: RoomSnapshot, item: RoomItem, sent: SentClaim): boolean {
+  const held = ticksById(itemShares(room, item.id)).get(sent.participantId) ?? 0;
+  return item.revision > sent.revision && held === sent.ticks;
+}
+
+export function withoutSentClaim(edit: ItemEdit, landed: boolean): ItemEdit {
+  if (edit.kind !== "units" || !edit.sent) return edit;
+  const { sent, ...rest } = edit;
+  if (!landed) return rest;
+  const steps = { ...rest.steps };
+  const left = (steps[sent.participantId] ?? 0) - (sent.ticks - sent.from);
+  if (left === 0) delete steps[sent.participantId];
+  else steps[sent.participantId] = left;
+  return { ...rest, steps };
+}
+
+export function ownModeLanded(room: RoomSnapshot, item: RoomItem, sent: SentMode): boolean {
+  const shares = itemShares(room, item.id);
+  return (
+    item.splitMode === "per_unit" &&
+    item.revision === sent.revision + 1 &&
+    shares.length === sent.shares.length &&
+    shares.every(
+      ({ participantId, ticks }, index) =>
+        participantId === sent.shares[index].participantId && ticks === sent.shares[index].ticks,
+    )
+  );
+}
+
+function wantedUnits(room: RoomSnapshot, item: RoomItem, edit: EditOf<"units">): [string, number][] {
+  const held = ticksById(itemShares(room, item.id));
+  const applied = edit.sent && claimLanded(room, item, edit.sent) ? edit.sent : null;
+  return Object.entries(edit.steps).map(([participantId, step]) => {
+    const done = applied?.participantId === participantId ? applied.ticks - applied.from : 0;
+    return [participantId, Math.max(0, (held.get(participantId) ?? 0) + step - done)];
+  });
+}
+
+function unitShares(room: RoomSnapshot, item: RoomItem, edit: EditOf<"units">): AssignmentItemShare[] {
   const held = ticksById(itemShares(room, item.id));
   let free = freeTicks(room, item);
-  const releasesFirst = Object.entries(wanted).sort(
+  const releasesFirst = wantedUnits(room, item, edit).sort(
     ([left, leftTicks], [right, rightTicks]) =>
       leftTicks - (held.get(left) ?? 0) - (rightTicks - (held.get(right) ?? 0)),
   );
@@ -104,7 +180,7 @@ function desiredShares(view: RoomView, item: RoomItem, edit: ItemEdit): Assignme
     case "members":
       return memberShares(view, item, edit.changes);
     case "units":
-      return unitShares(view.room, item, edit.ticks);
+      return unitShares(view.room, item, edit);
     case "split":
       return inRoomOrder(view.room, ticksById(edit.shares));
   }
@@ -113,9 +189,10 @@ function desiredShares(view: RoomView, item: RoomItem, edit: ItemEdit): Assignme
 export function asksMoreThanFree(view: RoomView, item: RoomItem, edit: ItemEdit): boolean {
   if (edit.kind === "split") return false;
   const granted = ticksById(desiredShares(view, item, edit));
+  const requested = new Map(edit.kind === "units" ? wantedUnits(view.room, item, edit) : []);
   return activeParticipants(view.room).some(({ id }) => {
     const ticks = granted.get(id) ?? 0;
-    return edit.kind === "units" ? ticks < (edit.ticks[id] ?? 0) : ticks === 0 && edit.changes[id] === true;
+    return edit.kind === "units" ? ticks < (requested.get(id) ?? 0) : ticks === 0 && edit.changes[id] === true;
   });
 }
 

@@ -158,11 +158,13 @@ vi.mock("@/rooms/ui/board/room-board", () => ({
 }));
 vi.mock("@/rooms/ui/review/room-review", () => ({
   RoomReview: ({
+    onBack,
     onEditClaims,
     onFinalize,
     payerActions,
     routes,
   }: {
+    onBack: () => void;
     onEditClaims: () => void;
     onFinalize: (payload: never) => void;
     payerActions: { setPayerFull: (userId: string) => void };
@@ -171,6 +173,7 @@ vi.mock("@/rooms/ui/review/room-review", () => ({
     <section>
       <p>Revisar conta</p>
       <p>{routes === null ? "rotas:pendentes" : `rotas:${routes.length}`}</p>
+      <button type="button" onClick={onBack}>Voltar da revisão</button>
       <button type="button" onClick={onEditClaims}>Corrigir escolhas</button>
       <button type="button" onClick={() => payerActions.setPayerFull("user-host")}>
         Selecionar pagador
@@ -852,6 +855,18 @@ describe("RoomPageClient", () => {
     expect(screen.getByText("host:closed")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Voltar" }));
     expect(screen.getByText("Revisar conta")).toBeInTheDocument();
+  });
+
+  it("leaves the room from the review instead of looping back to the board", async () => {
+    mocks.refresh.mockImplementation(async () => {
+      useRoomStore.getState().install(roomView("host", "closed"));
+    });
+    const user = userEvent.setup();
+    render(<RoomPageClient roomId={ROOM_ID} />);
+
+    await user.click(await screen.findByRole("button", { name: "Voltar da revisão" }));
+
+    expect(mocks.back).toHaveBeenCalledOnce();
   });
 
   it("loads the finalization routes for a closed host before the review previews the room", async () => {

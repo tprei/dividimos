@@ -96,7 +96,7 @@ describe("tally line", () => {
   const line = { kind: "tally", item: chopp, units: 3 } as const;
   const pick = (claims: RoomClaim[], target: PickTarget) => pickLine(view([chopp], claims), line, target);
   const step = (claims: RoomClaim[], direction: 1 | -1) => stepTally(view([chopp], claims), chopp, "bia", direction);
-  const unitsOf = (ticks: number) => change({ itemId: "chopp", edit: { kind: "units", ticks: { bia: ticks } } });
+  const unitsOf = (ticks: number) => change({ itemId: "chopp", edit: { kind: "units", steps: { bia: ticks } } });
   const split = (shares: Array<[string, number]>) =>
     change({
       itemId: "chopp",
@@ -105,8 +105,8 @@ describe("tally line", () => {
   const refused = { kind: "refused", reason: "none_left" };
 
   it("adds one unit on the row or plus", () => {
-    expect(pick([fixtureClaim("chopp", "bia")], bia)).toEqual(unitsOf(240_000));
-    expect(step([fixtureClaim("chopp", "bia")], 1)).toEqual(unitsOf(240_000));
+    expect(pick([fixtureClaim("chopp", "bia")], bia)).toEqual(unitsOf(120_000));
+    expect(step([fixtureClaim("chopp", "bia")], 1)).toEqual(unitsOf(120_000));
   });
 
   it("adds only the free remainder", () => {
@@ -114,8 +114,8 @@ describe("tally line", () => {
   });
 
   it("takes one unit off without going below zero", () => {
-    expect(step([fixtureClaim("chopp", "bia", 240_000)], -1)).toEqual(unitsOf(120_000));
-    expect(step([fixtureClaim("chopp", "bia", 60_000)], -1)).toEqual(unitsOf(0));
+    expect(step([fixtureClaim("chopp", "bia", 240_000)], -1)).toEqual(unitsOf(-120_000));
+    expect(step([fixtureClaim("chopp", "bia", 60_000)], -1)).toEqual(unitsOf(-60_000));
   });
 
   it("refuses when nothing is free", () => {
@@ -152,12 +152,19 @@ describe("undoDivision", () => {
     });
     const now = { ...after, items: [after.items[0], after.items[1], { ...water, revision: 3 }] };
 
-    expect(undoDivision(before, after, now, ["pizza", "chopp", "agua"])).toEqual({
+    expect(undoDivision(before, after, now, ["pizza", "chopp", "agua"], [])).toEqual({
       changes: [
         members("pizza", { bia: false, caio: false }),
         { itemId: "chopp", edit: { kind: "split", revision: 5, shares: [{ participantId: "ana", ticks: 120_000 }] } },
       ],
       skipped: 1,
     });
+  });
+
+  it("leaves alone an item with a tap that has not been saved", () => {
+    const before = fixtureRoom({ items: [pizza] });
+    const after = fixtureRoom({ items: [{ ...pizza, revision: 2 }], claims: allThree("pizza") });
+
+    expect(undoDivision(before, after, after, ["pizza"], ["pizza"])).toEqual({ changes: [], skipped: 1 });
   });
 });

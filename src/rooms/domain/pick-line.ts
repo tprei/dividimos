@@ -105,8 +105,8 @@ export function stepTally(view: RoomView, item: RoomItem, participantId: string,
   const own = itemShares(view.room, item.id).find((share) => share.participantId === participantId)?.ticks ?? 0;
   const free = freeTicks(view.room, item);
   if (step === 1 && free === 0) return { kind: "refused", reason: "none_left" };
-  const ticks = step === 1 ? own + Math.min(TICKS_PER_UNIT, free) : Math.max(0, own - TICKS_PER_UNIT);
-  return { kind: "change", changes: [{ itemId: item.id, edit: { kind: "units", ticks: { [participantId]: ticks } } }] };
+  const delta = step === 1 ? Math.min(TICKS_PER_UNIT, free) : -Math.min(TICKS_PER_UNIT, own);
+  return { kind: "change", changes: [{ itemId: item.id, edit: { kind: "units", steps: { [participantId]: delta } } }] };
 }
 
 export function pickLine(view: RoomView, line: RoomLine, target: PickTarget): Pick {
@@ -129,13 +129,14 @@ export function undoDivision(
   after: RoomSnapshot,
   now: RoomSnapshot,
   itemIds: readonly string[],
+  unsavedIds: readonly string[],
 ): { changes: ItemChange[]; skipped: number } {
   const changes: ItemChange[] = [];
   let skipped = 0;
   for (const itemId of itemIds) {
     const current = now.items.find((item) => item.id === itemId);
     const divided = after.items.find((item) => item.id === itemId);
-    if (!current || !divided || current.revision !== divided.revision) {
+    if (!current || !divided || current.revision !== divided.revision || unsavedIds.includes(itemId)) {
       skipped += 1;
       continue;
     }

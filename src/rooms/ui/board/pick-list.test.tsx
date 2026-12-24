@@ -162,7 +162,53 @@ describe("PickList", () => {
     const [pizzaRow, cokeRow, beerRow] = screen.getAllByRole("listitem");
     expect(within(pizzaRow).getByText("De Ana e você")).toBeInTheDocument();
     expect(pizzaRow).toHaveTextContent("você R$ 45,00");
-    expect(within(cokeRow).getByText("De Caio")).toBeInTheDocument();
+    expect(within(cokeRow).getByText("De Caio, parte sem dono")).toBeInTheDocument();
     expect(within(beerRow).getByText("2 ×")).toBeVisible();
+  });
+
+  it("keeps focus on the row when the tapped minus goes away", async () => {
+    const user = userEvent.setup();
+    const one = hostRoomView(fixtureRoom({ participants, items: [beer], claims: [fixtureClaim("beer", "ana")] }));
+    const { rerender } = render(<List view={one} />);
+
+    await user.click(screen.getByRole("button", { name: "Tirar 1 Chope" }));
+    rerender(<List view={hostRoomView(fixtureRoom({ participants, items: [beer] }))} />);
+
+    expect(screen.getByRole("button", { name: "Somar 1 Chope" })).toHaveFocus();
+  });
+
+  it("keeps focus on the row when the tapped unit folds into the shared faces", async () => {
+    const user = userEvent.setup();
+    const pair = (ids: string[]) => ids.map((id) => fixtureClaim(id, "ana", 60_000)).concat(
+      ids.map((id) => fixtureClaim(id, "bia", 60_000)),
+    );
+    const units = (claims: ReturnType<typeof pair>) =>
+      hostRoomView(fixtureRoom({ participants, items: cokes, claims }));
+    const { rerender } = render(<List view={units(pair(["coke-1", "coke-2"]))} />);
+
+    await user.click(screen.getByRole("button", { name: "Coca, 3 de 3, sem dono" }));
+    rerender(<List view={units(pair(["coke-1", "coke-2", "coke-3"]))} />);
+
+    expect(screen.getByRole("button", { name: "Tirar Coca" })).toHaveFocus();
+  });
+
+  it("shows and speaks the part of an item nobody owns", () => {
+    const view = hostRoomView(
+      fixtureRoom({ participants, items: [pizza], claims: [fixtureClaim("pizza", "ana", 84_000)] }),
+    );
+    render(<List view={view} />);
+
+    expect(screen.getByRole("listitem")).toHaveTextContent(/falta\sR\$\s27,00/);
+    expect(screen.getByRole("button", { name: "Tirar Pizza" })).toHaveAccessibleDescription("De você, parte sem dono");
+  });
+
+  it("names a full tally by why the tap adds nothing", () => {
+    const view = hostRoomView(
+      fixtureRoom({ participants, items: [beer], claims: [fixtureClaim("beer", "ana", 960_000)] }),
+    );
+    render(<List view={view} target={bia} />);
+
+    expect(screen.getByRole("button", { name: "Chope: todas as unidades já têm dono" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: /Somar/ })).not.toBeInTheDocument();
   });
 });

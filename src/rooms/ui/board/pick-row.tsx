@@ -1,10 +1,11 @@
 "use client";
 
 import { SlidersHorizontal } from "lucide-react";
-import { useId } from "react";
+import { useId, useLayoutEffect, useRef } from "react";
 import { ItemIcon } from "@/expenses/ui/item-icon";
 import type { PickRow, RowShare } from "@/rooms/domain/pick-rows";
 import type { RoomItem } from "@/rooms/domain/room";
+import { lineItems } from "@/rooms/domain/room-lines";
 import type { PickListProps } from "@/rooms/ui/board/pick-list";
 import { rowActionName, rowOwners, targetSuffixes, unitName } from "@/rooms/ui/board/pick-names";
 import { RoomFaces } from "@/rooms/ui/board/room-faces";
@@ -28,6 +29,23 @@ function textRoom(row: PickRow): string {
   if (row.kind !== "single") return "basis-24";
   const oneCircle = row.split === null && (row.holders.everyone || row.holders.faces.length < 2);
   return oneCircle ? "basis-[min-content]" : "basis-28";
+}
+
+/** A tap can remove the very control that had focus, so focus goes to the row's own button. */
+function useFocusKeptInRow() {
+  const mainRef = useRef<HTMLButtonElement>(null);
+  const tapped = useRef<Element | null>(null);
+  useLayoutEffect(() => {
+    if (!tapped.current || tapped.current.isConnected) return;
+    tapped.current = null;
+    if (document.activeElement === document.body) mainRef.current?.focus();
+  });
+  return {
+    mainRef,
+    rememberTap: (event: { target: EventTarget }) => {
+      tapped.current = event.target instanceof Element ? event.target.closest("button") : null;
+    },
+  };
 }
 
 function ShareText({ share, people, selfId }: { share: RowShare; people: RoomPeople; selfId: string }) {
@@ -131,10 +149,12 @@ export function PickRowView({
 }: PickRowViewProps) {
   const ownersId = useId();
   const panelId = useId();
+  const { mainRef, rememberTap } = useFocusKeptInRow();
   const suffixes = targetSuffixes(target, people, selfId);
   const open = splitOpen && !readOnly && row.kind === "single" && row.split !== null;
   return (
     <li
+      onClickCapture={rememberTap}
       className={cn(
         "group/row relative transition-colors first:rounded-t-2xl last:rounded-b-2xl motion-reduce:transition-none",
         row.held && "bg-primary-tint",
@@ -143,6 +163,8 @@ export function PickRowView({
       <div className="relative">
         {!readOnly && (
           <button
+            ref={mainRef}
+            data-room-items={lineItems(row.line).map((item) => item.id).join(" ")}
             type="button"
             aria-label={rowActionName(row, target, suffixes)}
             aria-pressed={row.kind === "single" ? row.held : undefined}
@@ -165,6 +187,11 @@ export function PickRowView({
               </span>
               {row.kind === "single" && row.share && !open && (
                 <ShareText share={row.share} people={people} selfId={selfId} />
+              )}
+              {row.freeCents > 0 && (
+                <span className="min-w-0 text-warning-text">
+                  falta <Money cents={row.freeCents} size="sm" className="font-bold text-warning-text" />
+                </span>
               )}
             </p>
             <p id={ownersId} className="sr-only">

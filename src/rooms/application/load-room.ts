@@ -29,9 +29,9 @@ export function publishRoom(
   return store.install(view, attempt);
 }
 
-export function publishRoomChange(view: RoomView, epoch: number, session: Session): boolean {
+export function publishRoomChange(view: RoomView, epoch: number): boolean {
   const store = useRoomStore.getState();
-  if (!session.isCurrent() || store.epoch !== epoch || !store.rooms[view.room.id]) {
+  if (store.epoch !== epoch || !store.rooms[view.room.id]) {
     return false;
   }
   rememberTransport(view);

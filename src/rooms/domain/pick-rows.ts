@@ -2,7 +2,7 @@ import { hasSeveralUnits } from "@/expenses/domain/claim-mode";
 import { formatRoomTicks, TICKS_PER_UNIT } from "@/rooms/domain/claim-quantity";
 import { isEvenSplit, shareToPercent } from "@/rooms/domain/claims";
 import { freeTicks, itemShares } from "@/rooms/domain/item-edits";
-import { lineHeld, pickAction, type PickAction, type PickTarget } from "@/rooms/domain/pick-line";
+import { lineHeld, pickAction, pickLine, pickUnit, type Pick, type PickAction, type PickTarget } from "@/rooms/domain/pick-line";
 import type { AssignmentItemShare, RoomItem, RoomView } from "@/rooms/domain/room";
 import { lineItems, roomLines, type RoomLine } from "@/rooms/domain/room-lines";
 import { capacityTicks, type RoomMoneyProjection } from "@/rooms/domain/room-preview";
@@ -32,6 +32,7 @@ export interface SplitPanelState {
   people: SplitPerson[];
   even: boolean;
 }
+export type PickBlock = Extract<Pick, { kind: "refused" }>["reason"] | null;
 
 interface PickRowBase {
   key: string;
@@ -42,13 +43,18 @@ interface PickRowBase {
   unitPriceCents: number;
   held: boolean;
   action: PickAction;
+  blocked: PickBlock;
+  /** Some of the line has no owner. */
+  hasFree: boolean;
+  /** What nobody owns on items that already have someone. */
+  freeCents: number;
 }
 export type PickRow = PickRowBase &
   (
     | { kind: "single"; item: RoomItem; holders: FaceGroup; share: RowShare | null; split: SplitPanelState | null }
     | {
         kind: "units";
-        units: Array<{ item: RoomItem; holders: FaceGroup; held: boolean }>;
+        units: Array<{ item: RoomItem; holders: FaceGroup; held: boolean; blocked: PickBlock }>;
         together: FaceGroup | null;
       }
     | {
@@ -58,6 +64,7 @@ export type PickRow = PickRowBase &
         countLabel: string | null;
         canAdd: boolean;
         filled: boolean;
+        holders: FaceGroup;
         strip: PickFace[];
         freeSlots: number;
       }
@@ -136,10 +143,34 @@ function quantityLabel(line: RoomLine): string | null {
   return quantityMilliunits === 1_000 ? null : formatExpenseQuantity(quantityMilliunits as ExpenseQuantity);
 }
 
+function blockedBy(pick: Pick): PickBlock {
+  return pick.kind === "refused" ? pick.reason : null;
+}
+
+/** One slot per unit nobody can still take, shared out by who holds the most of each. */
+function stripFaces(faces: readonly PickFace[], shares: readonly AssignmentItemShare[], slots: number): PickFace[] {
+  const counts = shares.map(({ ticks }) => Math.floor(ticks / TICKS_PER_UNIT));
+  let left = counts.reduce((rest, count) => rest - count, slots);
+  const byRemainder = shares
+    .map(({ ticks }, index) => ({ index, remainder: ticks % TICKS_PER_UNIT }))
+    .sort((a, b) => b.remainder - a.remainder);
+  for (const { index } of byRemainder) {
+    if (left <= 0) break;
+    counts[index] += 1;
+    left -= 1;
+  }
+  return faces.flatMap((face, index) => Array.from({ length: counts[index] }, () => face)).slice(0, slots);
+}
+
 function pickRow(context: RowContext, line: RoomLine): PickRow {
-  const { view, target } = context;
+  const { view, money, target } = context;
   const { room } = view;
-  const [first] = lineItems(line);
+  const items = lineItems(line);
+  const [first] = items;
+  const freeCents = items.reduce(
+    (sum, item) => (itemShares(room, item.id).length > 0 ? sum + money.byItem[item.id].unclaimedCents : sum),
+    0,
+  );
   const base: PickRowBase = {
     key: first.id,
     line,
@@ -149,6 +180,9 @@ function pickRow(context: RowContext, line: RoomLine): PickRow {
     unitPriceCents: first.unitPriceCents,
     held: lineHeld(room, line, target),
     action: pickAction(room, line, target),
+    blocked: blockedBy(pickLine(view, line, target)),
+    hasFree: items.some((item) => freeTicks(room, item) > 0),
+    freeCents,
   };
   switch (line.kind) {
     case "single": {
@@ -170,6 +204,7 @@ function pickRow(context: RowContext, line: RoomLine): PickRow {
           item,
           holders: faceGroup(context, itemShares(room, item.id)),
           held: lineHeld(room, { kind: "single", item }, target),
+          blocked: blockedBy(pickUnit(view, item, target)),
         })),
         together: togetherGroup(context, line.items),
       };
@@ -179,21 +214,20 @@ function pickRow(context: RowContext, line: RoomLine): PickRow {
         target.kind === "person"
           ? shares.find((share) => share.participantId === target.participantId)?.ticks
           : undefined;
-      const strip = faceGroup(context, shares)
-        .faces.flatMap((face, index) =>
-          Array.from({ length: Math.round(shares[index].ticks / TICKS_PER_UNIT) }, () => face),
-        )
-        .slice(0, line.units);
+      const holders = faceGroup(context, shares);
+      const free = freeTicks(room, line.item);
+      const freeSlots = Math.ceil(free / TICKS_PER_UNIT);
       return {
         ...base,
         kind: "tally",
         item: line.item,
         units: line.units,
         countLabel: own === undefined ? null : formatRoomTicks(own),
-        canAdd: freeTicks(room, line.item) > 0,
+        canAdd: free > 0,
         filled: base.held,
-        strip,
-        freeSlots: line.units - strip.length,
+        holders,
+        strip: stripFaces(holders.faces, shares, line.units - freeSlots),
+        freeSlots,
       };
     }
   }

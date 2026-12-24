@@ -2,18 +2,27 @@ import { setRoomClaim, setRoomItemClaims, setRoomItemSplitMode, setRoomShareMemb
 import { splitRoomLeftovers } from "@/rooms/application/divide-leftovers";
 import { loadRoom } from "@/rooms/application/load-room";
 import { useRoomStore } from "@/rooms/application/room-store";
-import { applyItemEdits, asksMoreThanFree, type ItemEdit, itemWrites, type ItemWrite } from "@/rooms/domain/item-edits";
-import type { RoomView } from "@/rooms/domain/room";
-import { currentSession, type Session } from "@/shared/backend/session";
+import {
+  applyItemEdits,
+  asksMoreThanFree,
+  claimLanded,
+  type ItemEdit,
+  itemShares,
+  itemWrites,
+  type ItemWrite,
+  ownModeLanded,
+  withoutSentClaim,
+} from "@/rooms/domain/item-edits";
+import type { RoomItem, RoomView } from "@/rooms/domain/room";
 import { RequestError } from "@/shared/kernel/request-error";
 
 export type RoomEditFailure = { itemId: string; reason: "taken" | "split_changed" | "rejected"; error: RequestError };
+export type SettleOutcome = "saved" | "offline" | "refused";
 
 interface Worker {
   key: string;
   roomId: string;
   itemId: string;
-  session: Session;
   dueAt: number;
   wake: (() => void) | null;
 }
@@ -45,10 +54,11 @@ function writeLimit(size: number) {
 
 const workers = new Map<string, Worker>();
 const listeners = new Map<string, Set<(failure: RoomEditFailure) => void>>();
+const refusals = new Map<string, number>();
 let limited = writeLimit(MAX_WRITES_ON_THE_WAY);
 
 function isRunning(worker: Worker): boolean {
-  return workers.get(worker.key) === worker && worker.session.isCurrent();
+  return workers.get(worker.key) === worker;
 }
 
 function retire(worker: Worker): void {
@@ -106,19 +116,53 @@ function abandon(worker: Worker): void {
   useRoomStore.getState().dropEdit(worker.roomId, worker.itemId);
 }
 
+function amend(worker: Worker, change: (edit: ItemEdit) => ItemEdit): void {
+  useRoomStore.getState().amendEdit(worker.roomId, worker.itemId, change);
+}
+
 function report(worker: Worker, reason: RoomEditFailure["reason"], error: RequestError): void {
   for (const listener of listeners.get(worker.roomId) ?? []) listener({ itemId: worker.itemId, reason, error });
 }
 
-function fail(worker: Worker, reason: RoomEditFailure["reason"], error: RequestError): void {
+/** Counted before the edit is dropped, so whoever is settling sees the refusal. */
+function refuse(worker: Worker): void {
+  refusals.set(worker.roomId, (refusals.get(worker.roomId) ?? 0) + 1);
   abandon(worker);
+}
+
+function fail(worker: Worker, reason: RoomEditFailure["reason"], error: RequestError): void {
+  refuse(worker);
   report(worker, reason, error);
+}
+
+function moveSplit(worker: Worker, revision: number): void {
+  amend(worker, (edit) => (edit.kind === "split" && edit.revision !== revision ? { ...edit, revision } : edit));
 }
 
 function moveToNewestRevision(worker: Worker, views: readonly RoomView[]): void {
   const newest = views.reduce((latest, view) => (view.room.revision > latest.room.revision ? view : latest));
   const item = newest.room.items.find((candidate) => candidate.id === worker.itemId);
-  if (item) useRoomStore.getState().moveSplitRevision(worker.roomId, worker.itemId, item.revision);
+  if (item) moveSplit(worker, item.revision);
+}
+
+function rememberSent(worker: Worker, view: RoomView, edit: ItemEdit, write: ItemWrite): void {
+  if (edit.kind === "units" && write.kind === "claim") {
+    const { participantId, ticks, revision } = write;
+    const from =
+      itemShares(view.room, worker.itemId).find((share) => share.participantId === participantId)?.ticks ?? 0;
+    amend(worker, (pending) =>
+      pending.kind === "units" ? { ...pending, sent: { participantId, from, ticks, revision } } : pending,
+    );
+  } else if (edit.kind === "split" && write.kind === "mode") {
+    const modeSent = { revision: write.revision, shares: itemShares(view.room, worker.itemId) };
+    amend(worker, (pending) => (pending.kind === "split" ? { ...pending, modeSent } : pending));
+  }
+}
+
+function writesFor(view: RoomView, item: RoomItem, edit: ItemEdit): ItemWrite[] {
+  if (edit.kind !== "units" || !edit.sent) return itemWrites(view, item, edit);
+  const { participantId, ticks, revision } = edit.sent;
+  return [{ kind: "claim", participantId, ticks, revision }];
 }
 
 async function work(worker: Worker): Promise<void> {
@@ -129,17 +173,32 @@ async function work(worker: Worker): Promise<void> {
     const pending = readPending(worker);
     if (!pending) return retire(worker);
     const { view, item, edit } = pending;
-    if (asksMoreThanFree(view, item, edit)) {
+    const sent = edit.kind === "units" ? edit.sent : undefined;
+    if (sent && claimLanded(view.room, item, sent)) {
+      amend(worker, (current) => withoutSentClaim(current, true));
+      continue;
+    }
+    if (!sent && asksMoreThanFree(view, item, edit)) {
       return fail(worker, "taken", new RequestError("item_unavailable"));
     }
-    const writes = itemWrites(view, item, edit);
+    const writes = writesFor(view, item, edit);
     if (writes.length === 0) return abandon(worker);
     if (edit.kind === "split" && edit.revision !== item.revision) {
-      return fail(worker, "split_changed", new RequestError("stale_version"));
+      if (!edit.modeSent || !ownModeLanded(view.room, item, edit.modeSent)) {
+        return fail(worker, "split_changed", new RequestError("stale_version"));
+      }
+      moveSplit(worker, item.revision);
+      continue;
     }
 
     const outcomes = await Promise.allSettled(
-      writes.map((write) => limited(async () => (isRunning(worker) ? sendWrite(worker, write) : null))),
+      writes.map((write) =>
+        limited(async () => {
+          if (!isRunning(worker)) return null;
+          rememberSent(worker, view, edit, write);
+          return sendWrite(worker, write);
+        }),
+      ),
     );
     const current = readPending(worker);
     if (!current) return retire(worker);
@@ -150,12 +209,15 @@ async function work(worker: Worker): Promise<void> {
       return [reason instanceof RequestError ? reason : new RequestError("unknown", { cause: reason })];
     });
     const error = errors.find((candidate) => candidate.code !== "network") ?? errors.at(0);
+    if (error?.code !== "network") amend(worker, (latest) => withoutSentClaim(latest, !error));
     if (!error) {
       useRoomStore.getState().setSaveStalled(worker.roomId, false);
-      moveToNewestRevision(
-        worker,
-        outcomes.flatMap((outcome) => (outcome.status === "fulfilled" && outcome.value ? [outcome.value] : [])),
-      );
+      if (edit.kind !== "split" || writes[0].kind !== "mode") {
+        moveToNewestRevision(
+          worker,
+          outcomes.flatMap((outcome) => (outcome.status === "fulfilled" && outcome.value ? [outcome.value] : [])),
+        );
+      }
       outages = 0;
       conflicts = 0;
     } else if (error.code === "network") {
@@ -174,9 +236,10 @@ async function work(worker: Worker): Promise<void> {
     } else if (error.code === "item_unavailable") {
       return fail(worker, "taken", error);
     } else {
-      abandon(worker);
+      const { epoch } = useRoomStore.getState();
+      refuse(worker);
       await loadRoom(worker.roomId).catch(() => undefined);
-      if (worker.session.isCurrent()) report(worker, "rejected", error);
+      if (useRoomStore.getState().epoch === epoch) report(worker, "rejected", error);
       return;
     }
   }
@@ -191,7 +254,7 @@ export function editRoomItem({ roomId, itemId, edit }: { roomId: string; itemId:
   useRoomStore.getState().putEdit(roomId, itemId, edit);
   const key = `${roomId}/${itemId}`;
   const existing = workers.get(key);
-  const worker = existing ?? { key, roomId, itemId, session: currentSession(), dueAt: 0, wake: null };
+  const worker = existing ?? { key, roomId, itemId, dueAt: 0, wake: null };
   if (edit.kind === "split") {
     worker.dueAt = Date.now() + SPLIT_REST_MS;
   } else {
@@ -203,15 +266,18 @@ export function editRoomItem({ roomId, itemId, edit }: { roomId: string; itemId:
   void work(worker);
 }
 
-export function settleRoomEdits(roomId: string): Promise<boolean> {
-  const outcome = (): boolean | null => {
+export function settleRoomEdits(roomId: string): Promise<SettleOutcome> {
+  const refusedBefore = refusals.get(roomId) ?? 0;
+  const outcome = (): SettleOutcome | null => {
     const entry = useRoomStore.getState().rooms[roomId];
-    if (!entry || Object.keys(entry.edits).length === 0) return true;
-    return entry.saveStalled ? false : null;
+    const saved = !entry || Object.keys(entry.edits).length === 0;
+    if (!saved && !entry.saveStalled) return null;
+    if ((refusals.get(roomId) ?? 0) !== refusedBefore) return "refused";
+    return saved ? "saved" : "offline";
   };
   const now = outcome();
   if (now !== null) return Promise.resolve(now);
-  const later = Promise.withResolvers<boolean>();
+  const later = Promise.withResolvers<SettleOutcome>();
   const stop = useRoomStore.subscribe(() => {
     const settled = outcome();
     if (settled === null) return;
@@ -239,6 +305,7 @@ export function onRoomEditFailure(roomId: string, listener: (failure: RoomEditFa
 export function resetRoomEdits(): void {
   const stopped = [...workers.values()];
   workers.clear();
+  refusals.clear();
   limited = writeLimit(MAX_WRITES_ON_THE_WAY);
   for (const worker of stopped) worker.wake?.();
 }

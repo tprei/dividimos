@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { RoomView } from "@/rooms/domain/room";
-import { currentSession } from "@/shared/backend/session";
 import { publishRoomChange } from "./load-room";
 import { useRoomStore } from "./room-store";
 
@@ -85,7 +84,7 @@ describe("assignment room store", () => {
     const { epoch } = useRoomStore.getState();
     useRoomStore.getState().beginRead(ROOM_ID);
 
-    expect(publishRoomChange(view(2), epoch, currentSession())).toBe(true);
+    expect(publishRoomChange(view(2), epoch)).toBe(true);
     expect(useRoomStore.getState().rooms[ROOM_ID].view?.room.revision).toBe(2);
   });
 
@@ -94,7 +93,7 @@ describe("assignment room store", () => {
     const { epoch } = useRoomStore.getState();
     useRoomStore.getState().remove(ROOM_ID);
 
-    expect(publishRoomChange(view(2), epoch, currentSession())).toBe(false);
+    expect(publishRoomChange(view(2), epoch)).toBe(false);
     expect(useRoomStore.getState().rooms[ROOM_ID]).toBeUndefined();
   });
 

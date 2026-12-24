@@ -6,7 +6,6 @@ import { usePayerSplit, type PayerStoreActions } from "@/expenses/ui/division/us
 import { payerSplitProps } from "@/expenses/ui/wizard/payer-split-props";
 import { displayNames } from "@/people/domain/display-name";
 import { RoomFinalBoard } from "@/rooms/ui/finished/room-final-board";
-import { useBackHandler } from "@/shared/device/use-back-handler";
 import { Money } from "@/shared/ui/money";
 import { ScreenHeader } from "@/shared/ui/screen-header";
 import { Skeleton } from "@/shared/ui/skeleton";
@@ -29,6 +28,7 @@ interface RoomReviewProps {
   blockerMessage?: string | null;
   payers: RoomPayerDraft[];
   payerActions: PayerStoreActions;
+  onBack: () => void;
   onEditClaims: () => void;
   onFinalize: () => void;
 }
@@ -79,6 +79,7 @@ export function RoomReview({
   blockerMessage,
   payers,
   payerActions,
+  onBack,
   onEditClaims,
   onFinalize,
 }: RoomReviewProps) {
@@ -104,7 +105,6 @@ export function RoomReview({
     fallbackId: hostUserId ?? "",
     actions: payerActions,
   });
-  useBackHandler(!pending, onEditClaims);
   const divisionResult = buildAssignmentDivision(view);
   const preview = routes !== null && divisionResult.ok ? previewRoomDivision(view, routes) : null;
   const previewBill = preview ? canonicalPreviewBill(view, preview, payers) : null;
@@ -127,7 +127,7 @@ export function RoomReview({
 
   return (
     <div className="flex min-h-full flex-1 flex-col">
-      <ScreenHeader back onBack={onEditClaims} title="Revisão" subtitle={view.room.title} />
+      <ScreenHeader back onBack={onBack} title="Revisão" subtitle={view.room.title} />
       <div className="flex-1 space-y-6 px-4 py-3">
 
       <PayerSplit

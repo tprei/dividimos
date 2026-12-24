@@ -1,7 +1,7 @@
 "use client";
 
 import { create } from "zustand";
-import { type ItemEdit, type ItemEdits, mergeItemEdit } from "@/rooms/domain/item-edits";
+import { type ItemEdit, type ItemEdits, itemShares, mergeItemEdit, type ServerItem } from "@/rooms/domain/item-edits";
 import type { RecentRoomActivity, RoomSnapshot, RoomView } from "@/rooms/domain/room";
 
 import type { RequestErrorCode } from "@/shared/kernel/request-error";
@@ -34,7 +34,7 @@ interface RoomState {
   setConnected(roomId: string, connected: boolean): void;
   putEdit(roomId: string, itemId: string, edit: ItemEdit): void;
   dropEdit(roomId: string, itemId: string): void;
-  moveSplitRevision(roomId: string, itemId: string, revision: number): void;
+  amendEdit(roomId: string, itemId: string, amend: (edit: ItemEdit) => ItemEdit): void;
   setSaveStalled(roomId: string, stalled: boolean): void;
   invalidate(roomId: string): void;
   remove(roomId: string): void;
@@ -67,6 +67,11 @@ function patchRoom(
   const patch = entry ? change(entry) : null;
   if (!patch) return state;
   return { rooms: { ...state.rooms, [roomId]: { ...entry, ...patch } } };
+}
+
+function serverItem(view: RoomView | null, itemId: string): ServerItem | undefined {
+  const item = view?.room.items.find((candidate) => candidate.id === itemId);
+  return view && item ? { item, shares: itemShares(view.room, itemId) } : undefined;
 }
 
 function withoutTopic(view: RoomView): RoomView {
@@ -300,8 +305,8 @@ export const useRoomStore = create<RoomState>((set, get) => ({
 
   putEdit(roomId, itemId, edit) {
     set((state) =>
-      patchRoom(state, roomId, ({ edits }) => ({
-        edits: { ...edits, [itemId]: mergeItemEdit(edits[itemId], edit) },
+      patchRoom(state, roomId, ({ edits, view }) => ({
+        edits: { ...edits, [itemId]: mergeItemEdit(edits[itemId], edit, serverItem(view, itemId)) },
       })),
     );
   },
@@ -317,12 +322,13 @@ export const useRoomStore = create<RoomState>((set, get) => ({
     );
   },
 
-  moveSplitRevision(roomId, itemId, revision) {
+  amendEdit(roomId, itemId, amend) {
     set((state) =>
       patchRoom(state, roomId, ({ edits }) => {
         const edit = edits[itemId];
-        if (edit?.kind !== "split" || edit.revision === revision) return null;
-        return { edits: { ...edits, [itemId]: { ...edit, revision } } };
+        if (!edit) return null;
+        const next = amend(edit);
+        return next === edit ? null : { edits: { ...edits, [itemId]: next } };
       }),
     );
   },

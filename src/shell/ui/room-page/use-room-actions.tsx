@@ -14,8 +14,17 @@ import { RequestError, requestErrorMessage } from "@/shared/kernel/request-error
 import type { RoomEntry } from "./use-room-entry";
 import type { RoomNotices } from "./use-room-notices";
 
-async function settledRoom(roomId: string) {
-  if (!(await settleRoomEdits(roomId))) throw new RequestError("network");
+export const LEFTOVERS_CHANGED = "A sala mudou. Confira o que está sem dono.";
+
+export function isStale(error: unknown): boolean {
+  return error instanceof RequestError && error.code === "stale_version";
+}
+
+/** The room once every choice is on the server, or null when one was refused and its notice must be read first. */
+export async function settledRoom(roomId: string) {
+  const outcome = await settleRoomEdits(roomId);
+  if (outcome === "offline") throw new RequestError("network");
+  if (outcome === "refused") return null;
   return useRoomStore.getState().rooms[roomId]?.view?.room ?? null;
 }
 
@@ -71,7 +80,7 @@ export function useRoomActions(
       const room = await settledRoom(roomId);
       if (!room) return;
       if (roomLeftoverItems(room).length > 0) {
-        notices.show(<Info />, "A sala mudou. Confira o que está sem dono.");
+        notices.show(<Info />, LEFTOVERS_CHANGED);
         return;
       }
       await closeRoom({ roomId, expectedRevision: room.revision });
@@ -79,7 +88,8 @@ export function useRoomActions(
       onClosed();
     } catch (error) {
       haptics.error();
-      setPageError(requestErrorMessage(error));
+      if (isStale(error)) notices.show(<Info />, LEFTOVERS_CHANGED);
+      else setPageError(requestErrorMessage(error));
     } finally {
       setClosePending(false);
     }
@@ -90,7 +100,9 @@ export function useRoomActions(
     setCancelPending(true);
     setPageError(null);
     try {
-      await cancelRoom({ roomId, expectedRevision: view.room.revision });
+      const room = await settledRoom(roomId);
+      if (!room) return;
+      await cancelRoom({ roomId, expectedRevision: room.revision });
       haptics.success();
     } catch (error) {
       haptics.error();
@@ -104,7 +116,7 @@ export function useRoomActions(
     if (view?.room.status !== "open" || donePending) return;
     setDonePending(true);
     try {
-      if (!(await settleRoomEdits(roomId))) throw new RequestError("network");
+      if (!(await settledRoom(roomId))) return;
       await setRoomParticipantDone({ roomId, done });
     } catch (error) {
       haptics.error();
